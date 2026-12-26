@@ -436,7 +436,7 @@ def test_a_stale_allow_entry_fails(tmp_path: Path) -> None:
         "\t$(UV) run --preview-features f --with some-tool x\n",
         "\t$(UV) run --preview-feature f --with some-tool x\n",
         "\t$(UV) run --python-preference system --with some-tool x\n",
-        "\t$(UV) run --python-fetch automatic --with some-tool x\n",
+        "\t$(UV) run --variants-target v.json --with some-tool x\n",
         "\t$(UV) run --max-recursion-depth 3 --with some-tool x\n",
         "\t$(UV) run --config-settings k=v --with some-tool x\n",
         # short flags clustered, or a short option's value attached

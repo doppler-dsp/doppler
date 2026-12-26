@@ -663,7 +663,7 @@ LINT_TOOLS   = conflict ruff ruff-format mdformat clang-format \
                why-param header-file-blocks doc-claims public-symbols \
                namespace-list \
                curl-fail apt-stall \
-               warnings-exempt stock-images uv-pin uv-lock tlm-name-join \
+               warnings-exempt stock-images action-pins uv-pin uv-lock tlm-name-join \
                ring-internals size-mul named-args acq-pfa-split \
                budget-windows \
                finding-citations test-all-ci changelog-fragments dup-include \
@@ -1179,6 +1179,10 @@ STOCK_IMAGES_BASE ?= origin/main
 LINT_stock-images = $(UV) run python scripts/check_stock_images.py \
     --own-prefix $(DOCKER_IMAGE) --vendored "$(VENDORED_FILES) standard.mk" \
     --base $(STOCK_IMAGES_BASE)
+
+# A tag or a branch in `uses:` can move, so the code a job runs changes with
+# no commit here; the PyPI publish step was pinned to a branch (#4152).
+LINT_action-pins = $(UV) run python scripts/check_action_pins.py
 
 # uv.lock's bytes depend on the uv that writes it (doppler#1940), so uv is
 # pinned once, in pyproject.toml's [tool.uv] required-version, and uv refuses

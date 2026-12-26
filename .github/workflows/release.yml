@@ -39,7 +39,7 @@ jobs:
       # dispatch, github.sha is main's head, not the tag's commit.
       sha: ${{ steps.get.outputs.sha }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # The tag under release: pushed, or named by a dispatch.
           ref: ${{ inputs.tag || github.ref }}
@@ -133,7 +133,7 @@ jobs:
       checks: read
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ inputs.tag || github.ref }}
 
@@ -181,7 +181,7 @@ jobs:
           - { tag: x86_64, runner: ubuntu-24.04 }
           - { tag: aarch64, runner: ubuntu-24.04-arm }
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # The tag under release: pushed, or named by a dispatch.
           ref: ${{ inputs.tag || github.ref }}
@@ -227,7 +227,7 @@ jobs:
         run: make wheel-check
 
       - name: Upload wheel (${{ matrix.python }})
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: python-dist-${{ matrix.python }}-${{ matrix.arch.tag }}
           path: dist/*.whl
@@ -259,7 +259,7 @@ jobs:
       matrix:
         python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # The tag under release: pushed, or named by a dispatch.
           ref: ${{ inputs.tag || github.ref }}
@@ -284,7 +284,7 @@ jobs:
         run: make wheel
 
       - name: Upload wheel (Python ${{ matrix.python }})
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: python-dist-macos-${{ matrix.python }}
           path: dist/*.whl
@@ -323,7 +323,7 @@ jobs:
           - { tag: win_amd64, runner: windows-2025, msvc: x64 }
           - { tag: win_arm64, runner: windows-11-arm, msvc: arm64 }
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # The tag under release: pushed, or named by a dispatch.
           ref: ${{ inputs.tag || github.ref }}
@@ -340,7 +340,7 @@ jobs:
         run: make wheel
 
       - name: Upload wheel (Python ${{ matrix.python }})
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: python-dist-${{ matrix.tag }}-${{ matrix.python }}
           path: dist/*.whl
@@ -354,7 +354,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # The tag under release: pushed, or named by a dispatch.
           ref: ${{ inputs.tag || github.ref }}
@@ -369,7 +369,7 @@ jobs:
         run: make sdist
 
       - name: Upload sdist
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: python-dist-sdist
           path: dist/*.tar.gz
@@ -397,7 +397,7 @@ jobs:
     runs-on: ${{ matrix.arch.runner }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # The tag under release: pushed, or named by a dispatch.
           ref: ${{ inputs.tag || github.ref }}
@@ -449,7 +449,7 @@ jobs:
           IN_CONTAINER
 
       - name: Upload C library + starter (Linux ${{ matrix.arch.tag }})
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: c-dist-linux-${{ matrix.arch.tag }}
           # Matches BOTH doppler-<ver>- and doppler-starter-<ver>-, which is
@@ -461,7 +461,7 @@ jobs:
       # job merges every c-dist-* into dist/ and publishes `dist/*`, which
       # does not descend into a subdirectory.
       - name: Upload .deb + .rpm (Linux ${{ matrix.arch.tag }})
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: c-dist-linux-packages-${{ matrix.arch.tag }}
           path: dist/linux-packages/*
@@ -473,7 +473,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # The tag under release: pushed, or named by a dispatch.
           ref: ${{ inputs.tag || github.ref }}
@@ -493,7 +493,7 @@ jobs:
         run: make package-starter-tarball VERSION="${{ needs.verify-version.outputs.version }}"
 
       - name: Upload C library + starter (macOS)
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: c-dist-macos
           path: dist/doppler-*-macos-arm64.tar.gz
@@ -518,7 +518,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # The tag under release: pushed, or named by a dispatch.
           ref: ${{ inputs.tag || github.ref }}
@@ -532,7 +532,7 @@ jobs:
             VERSION="${{ needs.verify-version.outputs.version }}"
 
       - name: Upload C library (Windows)
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: c-dist-${{ matrix.plat }}
           path: dist/doppler-*-${{ matrix.plat }}.zip
@@ -567,12 +567,12 @@ jobs:
       # What make asks uv's Python for; only a Windows leg reads it.
       MSVC_ARCH: ${{ matrix.arch.msvc || 'x64' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # The tag under release: pushed, or named by a dispatch.
           ref: ${{ inputs.tag || github.ref }}
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.12'
 
@@ -586,7 +586,7 @@ jobs:
           python-version: '3.12'
 
       - name: Download the cp312 wheel
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: ${{ matrix.arch.artifact }}
           path: dist/
@@ -614,7 +614,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ inputs.tag || github.ref }}
 
@@ -622,7 +622,7 @@ jobs:
         uses: ./.github/actions/setup-uv
 
       - name: Download the wheels
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: python-dist-*
           merge-multiple: true
@@ -644,7 +644,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ inputs.tag || github.ref }}
 
@@ -652,7 +652,7 @@ jobs:
         uses: ./.github/actions/setup-uv
 
       - name: Download the wheels and the sdist
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: python-dist-*
           merge-multiple: true
@@ -686,14 +686,14 @@ jobs:
       id-token: write   # required for OIDC trusted publishing
     steps:
       - name: Download artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: python-dist-*
           merge-multiple: true
           path: dist/
 
       - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
         with:
           # Idempotent publish: a later job in this release failing (e.g. the
           # container smoke-test) must be recoverable by re-running the run.
@@ -727,7 +727,7 @@ jobs:
       packages: write
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # The tag under release: pushed, or named by a dispatch.
           ref: ${{ inputs.tag || github.ref }}
@@ -764,14 +764,14 @@ jobs:
           exit 1
 
       - name: Log in to GHCR
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
 
       # buildx's docker-container driver pulls each FROM inside BuildKit's own
       # container, with no retry and no mirror. v0.73.0 and v0.74.0 both lost
@@ -807,7 +807,7 @@ jobs:
       # pattern and it is why nothing here names a tag.
       - name: Build and push the runtime image by digest
         id: runtime
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: .
           file: deploy/docker/Dockerfile.cli
@@ -823,7 +823,7 @@ jobs:
       # emulated. Version-lock is by source, so no PyPI wait.
       - name: Build and push the SDK image by digest
         id: sdk
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: .
           file: deploy/docker/Dockerfile.examples
@@ -842,7 +842,7 @@ jobs:
       # full speed instead of under an emulator.
       - name: Build and push the downstream-jm showcase image by digest
         id: downstream
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: .
           file: deploy/docker/Dockerfile.examples
@@ -873,7 +873,7 @@ jobs:
           done
 
       - name: Upload the digests
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: container-digests-${{ matrix.arch.tag }}
           path: /tmp/digests/*
@@ -895,27 +895,27 @@ jobs:
       packages: write
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # The tag under release: pushed, or named by a dispatch.
           ref: ${{ inputs.tag || github.ref }}
 
       - name: Download the digests
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: container-digests-*
           merge-multiple: true
           path: /tmp/digests
 
       - name: Log in to GHCR
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
 
       - name: Create the multi-arch tags
         shell: bash
@@ -946,7 +946,7 @@ jobs:
       # command, not a build — it measured 0 min even when the builds above
       # were 28.
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
         with:
           platforms: arm64
 
@@ -998,20 +998,20 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # The tag under release: pushed, or named by a dispatch.
           ref: ${{ inputs.tag || github.ref }}
 
       - name: Download Python artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: python-dist-*
           merge-multiple: true
           path: dist/
 
       - name: Download C artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           pattern: c-dist-*
           merge-multiple: true
@@ -1037,7 +1037,7 @@ jobs:
           echo "release body: $(wc -l < "${RUNNER_TEMP}/release-notes.md") lines"
 
       - name: Create release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5  # v3.1.1
         with:
           # Named, never inferred: the action defaults to github.ref, which on
           # a dispatch is main, not the tag under release.
@@ -1080,7 +1080,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # The tag under release: pushed, or named by a dispatch.
           ref: ${{ inputs.tag || github.ref }}
@@ -1126,7 +1126,7 @@ jobs:
     runs-on: ${{ matrix.arch.runner }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # The tag under release: pushed, or named by a dispatch.
           ref: ${{ inputs.tag || github.ref }}
@@ -1167,7 +1167,7 @@ jobs:
     runs-on: ${{ matrix.arch.runner }}
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ inputs.tag || github.ref }}
 
@@ -1179,7 +1179,7 @@ jobs:
 
       - name: Keep the transcript
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: docs-walk-${{ matrix.arch.tag }}
           path: docs-walk-published.log
@@ -1237,7 +1237,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           # The tag under release: pushed, or named by a dispatch.
           ref: ${{ inputs.tag || github.ref }}
@@ -1246,7 +1246,7 @@ jobs:
       # installers on Windows, actions/python-versions' builds on Linux);
       # SMOKE_PYTHON below makes the throwaway venv use it and checks it did.
       - if: matrix.tag != 'macos_arm64'
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ matrix.python }}
 

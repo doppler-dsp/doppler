@@ -3058,6 +3058,9 @@ _test_unsized_carrier_lock_is_refused (void)
   uint8_t code[1023];
   dp_dsss_gold_1023 (code);
   static const uint32_t want[2] = { 34u, 43u };
+  /* The symbol lock's, sized for the phase noise of the loop that turns the
+     symbols, the pre-despread one: 1 fewer with none, red. */
+  static const uint32_t want_sym[2] = { 38u, 39u };
   const double          fcs[2]  = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
   for (int f = 0; f < 2; f++)
     {
@@ -3072,6 +3075,9 @@ _test_unsized_carrier_lock_is_refused (void)
                 == want[f]);
       DP_CHECK (dp_async_dsss_receiver_status (rx).carrier_lock_n_noncoh
                 == want[f]);
+      printf ("  symbol lock at the floor, %.1f GHz: %u symbols\n",
+              fcs[f] / 1e9, rx->sym_blk);
+      DP_CHECK (rx->sym_blk == want_sym[f]);
       /* The flag declares after 3 in a row, the least that keeps false
          declares to the header's budget over its span. The control: 2 are
          over it. Sabotage: adr_size_loop_locks() keeps n_up - 1 and both

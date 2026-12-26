@@ -37,7 +37,6 @@ doppler/dp_simd.h::DP_SUMSQ_F32
 doppler/dp_tlm_capture/dp_tlm_capture_core.h::dp_tlm_capture_open
 doppler/dp_tlm/dp_tlm_core.h::DP_DECLARE_BUFFER
 doppler/dp_tlm/dp_tlm_core.h::dp_tlm_demux
-doppler/dsss_receiver/dsss_receiver_core.h::dp_dsss_receiver_create
 doppler/f32_to_uq15/f32_to_uq15_core.h::dp_f32_to_uq15_create
 doppler/farrow/farrow_core.h::dp_farrow_init
 doppler/fft2d/fft2d_core.h::dp_fft2d_create

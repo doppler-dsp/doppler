@@ -291,10 +291,9 @@ extern "C"
    * @param sample_rate  The rate of the samples pushed, Hz: any ratio to
    *                     chip_rate of at least one, or 0 for two samples a
    *                     chip (AsyncDsssReceiver's).
-   * @param m            PSK order: 2 or 4. 8 is refused, as by
-   *                     dp_async_dsss_receiver_create(): its DTTL timing
-   *                     decides each rail by its sign, which is not the
-   *                     8PSK decision.
+   * @param m            PSK order: 2 (BPSK). Any other is refused, and @p why
+   *                     names it: QPSK and 8PSK are not supported yet
+   *                     (doppler#4159).
    * @param cn0_dbhz     Design C/N0, dB-Hz.
    * @param pfa          Search false-alarm probability.
    * @param pd           Search detection probability.
@@ -306,8 +305,8 @@ extern "C"
    * @param refine_samples_per_symbol  With @p refine_n_fft, the refine
    *                     stage's block (AsyncDsssReceiver's).
    * @param refine_design_margin_db  Refine stage's design margin, dB; acts
-   *                     only with the fine estimate off (m = 4, or no
-   *                     design at this configuration).
+   *                     only with the fine estimate off (no design at this
+   *                     configuration).
    * @param refine_n_fft  With @p refine_samples_per_symbol, the refine
    *                     stage's block.
    * @param refine_zero_pad  Refine stage's zero-pad factor; acts only with
@@ -336,6 +335,9 @@ extern "C"
    *                     receiver refuses it, when the search's depth is
    *                     under 25 (dp_async_dsss_receiver_create()). Default
    *                     true.
+   * @param why    Where a refusal's sentence goes when it is @p m that is
+   *               refused; NULL for every other refusal and when the object
+   *               is built. Good until this thread's next refusal. May be NULL.
    * @return A new pool, every receiver idle; NULL on an invalid
    *         argument, or one any receiver refuses.
    * @note Caller must call dp_async_dsss_pool_destroy() when done.
@@ -355,6 +357,42 @@ extern "C"
    * ValueError: AsyncDsssPool: refused: ...
    *
    * @endcode
+   */
+  dp_async_dsss_pool_state_t *dp_async_dsss_pool_create_why (
+      const uint8_t *code, size_t code_len, size_t n_receivers,
+      double chip_rate, double symbol_rate, double sample_rate, int m,
+      double cn0_dbhz, double pfa, double pd, double doppler_uncertainty,
+      size_t segments, size_t sps, int differential,
+      double refine_max_error_db, size_t refine_samples_per_symbol,
+      double refine_design_margin_db, size_t refine_n_fft,
+      size_t refine_zero_pad, bool refine_sequential,
+      size_t refine_max_n_blocks, double carrier_freq_hz,
+      double lost_confirm_s, bool reacquire, double code_only_s,
+      double doppler_rate, int threads, bool refine, const char **why);
+
+  /**
+   * @brief dp_async_dsss_pool_create_why() without the sentence: the same pool,
+   *        and NULL in the same cases.
+   *
+   * @param code,code_len           The code and its length, chips.
+   * @param n_receivers             Receivers, the most signals held.
+   * @param chip_rate,symbol_rate,sample_rate  The rates, Hz.
+   * @param m                       PSK order: 2 (BPSK).
+   * @param cn0_dbhz,pfa,pd         The design point.
+   * @param doppler_uncertainty     Half the searched span, Hz.
+   * @param segments,sps            The tracking chain's grid.
+   * @param differential            Differential demap.
+   * @param refine_max_error_db,refine_samples_per_symbol  The refine's.
+   * @param refine_design_margin_db,refine_n_fft,refine_zero_pad  The refine's.
+   * @param refine_sequential,refine_max_n_blocks  The refine's.
+   * @param carrier_freq_hz         The carrier, Hz; 0 for none.
+   * @param lost_confirm_s,reacquire  The release rule.
+   * @param code_only_s             The code-only window, s.
+   * @param doppler_rate            The Doppler rate bound, Hz/s.
+   * @param threads                 Worker threads; 0 for the default.
+   * @param refine                  Refine before tracking.
+   * @return The pool, or NULL where dp_async_dsss_pool_create_why()
+   *         refuses.
    */
   dp_async_dsss_pool_state_t *dp_async_dsss_pool_create (
       const uint8_t *code, size_t code_len, size_t n_receivers,

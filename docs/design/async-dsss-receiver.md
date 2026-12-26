@@ -1217,9 +1217,9 @@ first `ceil(k · period)` at or past `D − cap`, the oldest sample held at
 every chunking, so the start is the same at any chunking
 (`_test_fallback_is_chunk_invariant`). Only noise reaches it: on noise
 (CODE7, seeded, 2–7.25 samples a chip, 3000–35714 sym/s, three
-`refine_max_error_db`, 11 seeds: 1,320 geometries at each M, 1,089 of them
-decided), 29 refines start at the fallback's sample at M = 4, and none at
-M = 2, whose fine estimate has no lag
+`refine_max_error_db`, 11 seeds: 1,320 geometries with each estimator, 1,089 of them
+decided), 29 refines start at the fallback's sample with `CarrierAcquisition`, and none with
+the fine estimate, which has no lag
 ([`validate_async_dsss_receiver_refine --fallback-sweep`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/native/validation/async_dsss_receiver_refine.c)).
 [An older
 record](async-dsss-receiver-measurements/fallback-454049484/read_fallback.py)
@@ -1411,7 +1411,7 @@ receiver cannot reach.
 
 ### 4.7 The refine without a fine estimate: the data template's estimator
 
-Where the fine estimate ([§4.11](#411-the-hand-over)) cannot be designed (M = 4 and 8, or no `K` fits), the refine is one `CarrierAcquisition` estimator on the despread stream of a seed (`ca`), and only there is it built: the data spectrum's template, `sinc²` over `symbol_rate`, against a block of the despread stream, and a detection when the statistic passes its threshold. That threshold is `CARRIER_ACQ_KAPPA`'s rule, which is fitted, not derived. The hand-over takes its estimate when it decides, and the seed's own Doppler when the total dwell reaches its cap (`get_handover_source()`). Not sequential, it tests once, at its total dwell target, so its per-total-dwell false-alarm rate is its `pfa`.
+Where the fine estimate ([§4.11](#411-the-hand-over)) cannot be designed (no `K` covers the seed's error, or no dwell fits under the cap), the refine is one `CarrierAcquisition` estimator on the despread stream of a seed (`ca`), and only there is it built: the data spectrum's template, `sinc²` over `symbol_rate`, against a block of the despread stream, and a detection when the statistic passes its threshold. That threshold is `CARRIER_ACQ_KAPPA`'s rule, which is fitted, not derived. The hand-over takes its estimate when it decides, and the seed's own Doppler when the total dwell reaches its cap (`get_handover_source()`). Not sequential, it tests once, at its total dwell target, so its per-total-dwell false-alarm rate is its `pfa`.
 
 **Why not beside the fine estimate** ([doppler#4006](https://github.com/doppler-dsp/doppler/issues/4006)). Until #4006 it ran beside the fine estimate at M = 2 and was handed over when the fine check failed. On the search's own hits the fine check does not fail where the receiver is designed to work: of 8,000 dwells at 4 dB it was right on all, and `CarrierAcquisition` was never handed over. Where it was, it was mostly wrong: 198 times in 800 at 0 dB, right on 14 ([read_both.py](https://github.com/doppler-dsp/doppler/blob/c636da502/docs/design/async-dsss-receiver-measurements/estimators-c833269b0/read_both.py)). A refused seed is searched again; a wrong one is tracked and may never lock.
 
@@ -1897,9 +1897,6 @@ is reported within three blocks: 39 ms at the 415.1 point. In about 6 losses in
 100 a block of noise passes too, and the report waits for two new misses:
 13 of 160 measured, the longest 59 ms (`--one-test`'s fades). The declare count holds one flag to 1 false declare in 100 over 600 s of noise.
 
-At `m = 4` the block test does not apply (it is BPSK's). Both names then read
-the demodulator's running average, which the budget does not cover.
-
 The block is never so short that its level passes 0.5
 (`DP_ASYNC_DSSS_RX_LOCK_UP`): a strong signal would otherwise be asked for more
 than a Doppler ramp's steady phase lag leaves.
@@ -2170,7 +2167,7 @@ The receiver meets R_env (§1.8), so at the spec point the axis is off. 41 block
 **What an estimate may cost.** It is `rate hypotheses × transform length` points (`dp_ppe_grid()`), computed inside one call: 16,384 at 2.2 GHz and 32,768 at 2.8 GHz with the axis off, under a millisecond on an x86 core. The points grow as the cube of the dwell with the axis on. A design past `DP_ASYNC_DSSS_RX_FINE_MAX_POINTS` (10^8, a chosen limit: about 2 s on that core at 20 ns a point) would stall its caller at every hand-over, so create refuses it when the refine is on (`too_costly`). The points are counted before anything is allocated (`_test_fine_too_costly`).
 
 - **New code:** the pair sums, their M-th power (one multiply a sum at M = 2), a buffer of `N_s` sums, and the check.
-- **M is the receiver's `m`** (2, 4 or 8). The loss law above is M = 2's; M = 4 and 8 need their own, which is not derived here. 415.1 is M = 2.
+- **M is 2: the receiver takes BPSK only**, as `AsyncDsssPool` and `DsssReceiver` do, and `create()` names any other order it refuses ([#4159](https://github.com/doppler-dsp/doppler/issues/4159)). QPSK and 8PSK are not supported yet. `CarrierNda` itself runs at M = 4 and 8; this receiver sets it up for BPSK, with an averaged denominator and a ratio-of-sums lock that are derived at M = 2 only, and the loss law above is M = 2's too.
 - **Not reused: `CarrierAcquisition`'s detector.** It correlates a spectrum against a template, and against a tone's template that reduces to the periodogram peak `PolynomialPhaseEstimator` already takes.
 - **Not reused: a squared-stream estimator** (`79fa50cfe`): the 12 kSa/s stream after the `RateConverter` squared, at −2.0 dB a sample, and tested with a fitted κ.
 
@@ -2247,7 +2244,7 @@ At 10 dB the same total dwell gives `ρ` 26 to 29 dB and sd 0.05 to 0.07 Hz. At 
 - **Its near-far tolerance is about 23 dB at every lag (at K 5),** below tracking's 60.2 dB on three quarters of the lags: a stronger emitter's partial-period leak can carry the hand-over a whole ambiguity interval onto its own lines. Declared in §8.2, with the measurement and doppler#3263.
 - **Pins, each with its sabotage** (`test_async_dsss_receiver_core.c`):
     - `_test_fine_design`: the six total dwells of the cost table, `K` 5, the rate hypotheses, M 4 and an uncovered `e` refused, and a Monte Carlo through `PolynomialPhaseEstimator` itself (400 draws, 3 failed against a designed 8.1 × 10⁻³). Sabotage: a β of 4.55 gives 32 / 35 and fails the Monte Carlo at that total dwell.
-    - `_test_fine_hands_over`: Gold-1023, 50 dB-Hz, the carrier 500 Hz off and seeded 1,200 Hz off, past a whole-period sum's 781 Hz: hands over at 499.41 Hz with `ho_src` 3; noise alone refuses the check (9.9 dB) and the seed with it, and at M = 4, with no fine hand-over, still tracks the seed. Sabotage: `K` forced to 1 lands one ambiguity interval off, at 2,063.41 Hz.
+    - `_test_fine_hands_over`: Gold-1023, 50 dB-Hz, the carrier 500 Hz off and seeded 1,200 Hz off, past a whole-period sum's 781 Hz: hands over at 499.41 Hz with `ho_src` 3; noise alone refuses the check (9.9 dB) and the seed with it, and without a fine estimate it still tracks the seed. Sabotage: `K` forced to 1 lands one ambiguity interval off, at 2,063.41 Hz.
     - The hand-over's domain test hands the fine estimate over past fs/2 and is refused.
 - **Unchanged:** `PolynomialPhaseEstimator`, the search.
 

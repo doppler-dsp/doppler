@@ -8,6 +8,7 @@
 #include "doppler/async_dsss_pool/async_dsss_pool_private.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
 #include "doppler/correlation/correlation_core.h"
+#include "doppler/dsss_receiver/bpsk_only_private.h"
 #include <assert.h>
 #include <limits.h>
 #include <math.h>
@@ -52,7 +53,7 @@ build_workers (dp_async_dsss_pool_state_t *s, int threads)
 }
 
 dp_async_dsss_pool_state_t *
-dp_async_dsss_pool_create (
+dp_async_dsss_pool_create_why (
     const uint8_t *code, size_t code_len, size_t n_receivers, double chip_rate,
     double symbol_rate, double sample_rate, int m, double cn0_dbhz, double pfa,
     double pd, double doppler_uncertainty, size_t segments, size_t sps,
@@ -61,8 +62,14 @@ dp_async_dsss_pool_create (
     size_t refine_n_fft, size_t refine_zero_pad, bool refine_sequential,
     size_t refine_max_n_blocks, double carrier_freq_hz, double lost_confirm_s,
     bool reacquire, double code_only_s, double doppler_rate, int threads,
-    bool refine)
+    bool refine, const char **why)
 {
+  /* The receivers' own rule, asked first so that a refused order is named. */
+  const char *order = dp_bpsk_only_why (m);
+  if (why)
+    *why = order;
+  if (order)
+    return NULL;
   if (n_receivers == 0 || n_receivers > DP_ASYNC_DSSS_POOL_MAX_RECEIVERS
       || threads < 0)
     return NULL;
@@ -139,6 +146,27 @@ dp_async_dsss_pool_create (
   s->hist_len = dp_xcalloc (n_receivers, sizeof *s->hist_len);
   build_workers (s, threads);
   return s;
+}
+
+dp_async_dsss_pool_state_t *
+dp_async_dsss_pool_create (
+    const uint8_t *code, size_t code_len, size_t n_receivers, double chip_rate,
+    double symbol_rate, double sample_rate, int m, double cn0_dbhz, double pfa,
+    double pd, double doppler_uncertainty, size_t segments, size_t sps,
+    int differential, double refine_max_error_db,
+    size_t refine_samples_per_symbol, double refine_design_margin_db,
+    size_t refine_n_fft, size_t refine_zero_pad, bool refine_sequential,
+    size_t refine_max_n_blocks, double carrier_freq_hz, double lost_confirm_s,
+    bool reacquire, double code_only_s, double doppler_rate, int threads,
+    bool refine)
+{
+  return dp_async_dsss_pool_create_why (
+      code, code_len, n_receivers, chip_rate, symbol_rate, sample_rate, m,
+      cn0_dbhz, pfa, pd, doppler_uncertainty, segments, sps, differential,
+      refine_max_error_db, refine_samples_per_symbol, refine_design_margin_db,
+      refine_n_fft, refine_zero_pad, refine_sequential, refine_max_n_blocks,
+      carrier_freq_hz, lost_confirm_s, reacquire, code_only_s, doppler_rate,
+      threads, refine, NULL);
 }
 
 /* The pool at the 415.1-B-1 point: each receiver's arguments are

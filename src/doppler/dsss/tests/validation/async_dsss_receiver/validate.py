@@ -45,7 +45,7 @@ validate-async-receiver-noise` the noise alone.
 
 **Scope: BPSK.** The receiver accepts m = 2 or 4; the owner scoped this
 certification to BPSK (2026-10-19), and the test library spreads BPSK only,
-so m = 4 and 8 are not certified here.
+and the receiver takes no other order (doppler#4159).
 
 **Three kinds of row.** A claim with a source (a header sentence, a bound,
 a specification row) is asserted. A claim with a source the receiver does
@@ -67,11 +67,15 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Union
+from typing import Any, Union
 
 import numpy as np
 
-from doppler.dsss import Ccsds415Receiver
+from doppler.dsss import (
+    AsyncDsssReceiver,
+    Ccsds415Receiver,
+    DsssReceiver,
+)
 from doppler.tests._repo import build_dir, exe, repo_root
 from doppler.tests._validation_common import (
     Report,
@@ -557,7 +561,7 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
         "while such a hand-over is tracked is not measured: their false-lock "
         "limit needs the lock budget, which waits on the owner "
         "(doppler#3143, doppler#3157). A receiver built with `refine` false, "
-        "or at a configuration with no fine hand-over (m = 4), tracks its "
+        "or at a configuration with no fine hand-over, tracks its "
         "seed unconfirmed. And this noise is white: a self-jammer or another "
         "code's sidelobe is not in it."
     )
@@ -1461,8 +1465,8 @@ def section_object() -> None:
         "C/N0 the true one. The dropout (section 2.3) and the error rate "
         "(section 2.6) run there. The loss harness (section 2.7) still runs "
         "at the retired 3.069 Mcps point, two samples a chip and 2,700 "
-        "sym/s, until it moves. **BPSK only**: m = 4 and 8 are accepted by "
-        "the object and not certified here (the owner's scope, 2026-10-19)."
+        "sym/s, until it moves. **BPSK only**: the receiver refuses every "
+        "other order (doppler#4159)."
     )
     R.md()
     R.md(
@@ -1544,9 +1548,10 @@ def section_object() -> None:
                 "one draw each, both locks up within 1.2 s of 0.3 s",
             ],
             [
-                "with no fine hand-over (`m` other than 2) the seed is "
+                "with no fine hand-over (a seed error past what the "
+                "refine covers) the seed is "
                 "tracked without being confirmed",
-                "`_test_fine_hands_over` (its M = 4 row)",
+                "`_test_fine_hands_over` (its row with no fine estimate)",
             ],
             [
                 "a hand-off that never locks is released, on time",
@@ -2065,6 +2070,11 @@ def limits(
         "The confidence is each point's own, not all of them together."
     )
     R.md()
+    R.limit(
+        all(_takes_only_bpsk(c) for c in _BPSK_ONLY),
+        "[BPSK only] `AsyncDsssReceiver` and `DsssReceiver` build at m = 2, "
+        "and refuse m = 4 and m = 8 with a ValueError that names the value",
+    )
     # Noise alone: false seeds given one after another, so the gate has
     # hundreds of them in seconds where the search makes one a minute.
     refused = [r for r in noise if int(r["ho_src"]) == 0]
@@ -2298,6 +2308,33 @@ def _takeaways(sw: Blocks, bsw: Blocks) -> list[str]:
         f"2.5). Printed, not asserted: the requirement is not set "
         f"(doppler#3157).",
     ]
+
+
+_BPSK_ONLY = (DsssReceiver, AsyncDsssReceiver)
+
+
+def _takes_only_bpsk(cls: Any) -> bool:
+    """Whether `cls` builds at m = 2 and names 4 and 8 as it refuses them.
+
+    The m = 2 build is the control: without it a point the class refuses for
+    another reason would pass.
+    """
+    code = np.asarray(Gold().generate(1023)).astype(np.uint8)
+    point = {
+        "chip_rate": 3.069e6,
+        "symbol_rate": 2700.0,
+        "sample_rate": 6.138e6,
+    }
+    cls(code, m=2, **point)
+    for m in (4, 8):
+        try:
+            cls(code, m=m, **point)
+        except ValueError as e:
+            if not str(e).startswith(f"m = {m} is not supported yet"):
+                return False
+        else:
+            return False
+    return True
 
 
 def build(write: bool = True) -> Report:

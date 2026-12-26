@@ -1831,7 +1831,9 @@ class DsssReceiver:
         rate is refused: this receiver's code loop and carrier stage run
         whole-sample code periods (AsyncDsssReceiver takes any).
     m : int, default 2
-        PSK order, 2/4/8; default 2 (BPSK).
+        PSK order: 2 (BPSK). Any other is refused, and why names it: QPSK and
+        8PSK are not supported yet (doppler#4159). For those, despread the
+        signal and give the result to MpskReceiver, which decodes both.
     cn0_dbhz : float, default 55.0
         Design C/N0 for acquisition sizing, dB-Hz; default 55.0.
     pfa : float, default 1e-3
@@ -1855,15 +1857,16 @@ class DsssReceiver:
     Raises
     ------
     ValueError
-        If construction fails. The exception message is ``DsssReceiver: invalid
-        parameter (need a code of at least 2 chips, a finite chip_rate > 0, a
-        finite symbol_rate > 0 and <= chip_rate, a sample_rate that is a whole
-        number >= 1 of samples a chip, m in {2,4,8}, segments >= 1, sps >= 2 --
-        sps = 1 cannot carry an m_out, whose smallest legal value is 2 and
-        which MpskReceiver requires sps to reach; a chain resampling ratio, sps
-        * symbol_rate * code_len / (chip_rate * segments), that is a normal
-        double; and for the searcher a finite cn0_dbhz, 0 < pfa < 1, 0 < pd <
-        1, a finite doppler_uncertainty >= 0)``.
+        If construction fails. The exception message is the reason the
+        constructor gives, or ``DsssReceiver: invalid parameter (need a code of
+        at least 2 chips, a finite chip_rate > 0, a finite symbol_rate > 0 and
+        <= chip_rate, a sample_rate that is a whole number >= 1 of samples a
+        chip, m = 2 (BPSK), segments >= 1, sps >= 2 -- sps = 1 cannot carry an
+        m_out, whose smallest legal value is 2 and which MpskReceiver requires
+        sps to reach; a chain resampling ratio, sps * symbol_rate * code_len /
+        (chip_rate * segments), that is a normal double; and for the searcher a
+        finite cn0_dbhz, 0 < pfa < 1, 0 < pd < 1, a finite doppler_uncertainty
+        >= 0)`` when it gives none.
 
     Examples
     --------
@@ -2419,10 +2422,9 @@ class AsyncDsssReceiver:
         number of samples (dp_correlator_search_period()); a fractional period
         is resampled, for the search alone, to a power of two.
     m : int, default 2
-        PSK order, 2 (BPSK, the default) or 4 (QPSK). 8 is refused (returns
-        NULL): the demodulator's timing loop is decision-directed (DTTL), which
-        decides each rail by its sign, the nearest decision for BPSK and QPSK
-        but not for 8PSK.
+        PSK order: 2 (BPSK). Any other is refused, and why names it: QPSK and
+        8PSK are not supported yet (doppler#4159). For those, despread the
+        signal and give the result to MpskReceiver, which decodes both.
     cn0_dbhz : float, default 55.0
         Design C/N0, dB-Hz; default 55.0 -- feeds BOTH the embedded search's
         own sizing AND (derated by `refine_design_margin_db`)
@@ -2545,25 +2547,27 @@ class AsyncDsssReceiver:
     Raises
     ------
     ValueError
-        If construction fails. The exception message is ``AsyncDsssReceiver:
-        refused: either the carrier lock cannot be sized at this cn0_dbhz (the
-        design's update SNR, C/N0 x T, is too low for any count up to 10^7
-        updates to reach Pd 0.99 against Pfa 1e-3): raise cn0_dbhz; or a
-        parameter is invalid (need a code of at least 2 chips, a finite
-        chip_rate > 0, a finite symbol_rate > 0 and <= chip_rate, sample_rate
-        >= chip_rate, m in {2,4,8}, segments >= 1, sps >= 2, carrier_freq_hz 0
-        or finite and above sample_rate / 2, lost_confirm_s >= 0 (and at least
-        one input sample with reacquire), refine_samples_per_symbol >= 1,
-        refine_n_fft >= 1, refine_zero_pad >= 1, a symbol of at most 2^20 Dll
-        partials, segments * chip_rate / (code_len * symbol_rate) <= 1048576;
-        and for the searcher a finite cn0_dbhz whose update SNR over a code
-        period is finite and positive with a carrier bandwidth the loop filter
-        accepts, 0 < pfa < 1, 0 < pd < 1, a finite doppler_uncertainty >= 0;
-        refine false needs a search at least 1 / bn code periods deep, bn the
-        carrier loop's (about 101 / 135 at the 415.1-B-1 floor); a symbol of at
-        least a code period; with refine, a fine hand-over whose estimate is
-        within DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a
-        larger refine_max_error_db gives it fewer sums a code period)``.
+        If construction fails. The exception message is the reason the
+        constructor gives, or ``AsyncDsssReceiver: refused: either the carrier
+        lock cannot be sized at this cn0_dbhz (the design's update SNR, C/N0 x
+        T, is too low for any count up to 10^7 updates to reach Pd 0.99 against
+        Pfa 1e-3): raise cn0_dbhz; or a parameter is invalid (need a code of at
+        least 2 chips, a finite chip_rate > 0, a finite symbol_rate > 0 and <=
+        chip_rate, sample_rate >= chip_rate, m = 2 (BPSK), segments >= 1, sps
+        >= 2, carrier_freq_hz 0 or finite and above sample_rate / 2,
+        lost_confirm_s >= 0 (and at least one input sample with reacquire),
+        refine_samples_per_symbol >= 1, refine_n_fft >= 1, refine_zero_pad >=
+        1, a symbol of at most 2^20 Dll partials, segments * chip_rate /
+        (code_len * symbol_rate) <= 1048576; and for the searcher a finite
+        cn0_dbhz whose update SNR over a code period is finite and positive
+        with a carrier bandwidth the loop filter accepts, 0 < pfa < 1, 0 < pd <
+        1, a finite doppler_uncertainty >= 0; refine false needs a search at
+        least 1 / bn code periods deep, bn the carrier loop's (about 101 / 135
+        at the 415.1-B-1 floor); a symbol of at least a code period; with
+        refine, a fine hand-over whose estimate is within
+        DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a larger
+        refine_max_error_db gives it fewer sums a code period)`` when it gives
+        none.
 
     Examples
     --------
@@ -5383,9 +5387,8 @@ class AsyncDsssPool:
         The rate of the samples pushed, Hz: any ratio to chip_rate of at least
         one, or 0 for two samples a chip (AsyncDsssReceiver's).
     m : int, default 2
-        PSK order: 2 or 4. 8 is refused, as by dp_async_dsss_receiver_create():
-        its DTTL timing decides each rail by its sign, which is not the 8PSK
-        decision.
+        PSK order: 2 (BPSK). Any other is refused, and why names it: QPSK and
+        8PSK are not supported yet (doppler#4159).
     cn0_dbhz : float, default 55.0
         Design C/N0, dB-Hz.
     pfa : float, default 1e-3
@@ -5406,7 +5409,7 @@ class AsyncDsssPool:
         With refine_n_fft, the refine stage's block (AsyncDsssReceiver's).
     refine_design_margin_db : float, default 14.0
         Refine stage's design margin, dB; acts only with the fine estimate off
-        (m = 4, or no design at this configuration).
+        (no design at this configuration).
     refine_n_fft : int, default 64
         With refine_samples_per_symbol, the refine stage's block.
     refine_zero_pad : int, default 8
@@ -5441,15 +5444,16 @@ class AsyncDsssPool:
     Raises
     ------
     ValueError
-        If construction fails. The exception message is ``AsyncDsssPool:
-        refused: either the receivers' carrier lock cannot be sized at this
-        cn0_dbhz (no count up to 10^7 updates detects at Pd 0.99 against Pfa
-        1e-3): raise cn0_dbhz; or a parameter is invalid (need 1 <= n_receivers
-        <= 16, threads >= 0, and every parameter AsyncDsssReceiver takes: a
-        code of at least 2 chips, a finite chip_rate > 0, a finite symbol_rate
-        > 0 and <= chip_rate, sample_rate >= chip_rate, m in {2,4,8}, segments
-        >= 1, sps >= 2, carrier_freq_hz 0 or finite and above sample_rate / 2,
-        lost_confirm_s >= 0 (and at least one input sample with reacquire),
+        If construction fails. The exception message is the reason the
+        constructor gives, or ``AsyncDsssPool: refused: either the receivers'
+        carrier lock cannot be sized at this cn0_dbhz (no count up to 10^7
+        updates detects at Pd 0.99 against Pfa 1e-3): raise cn0_dbhz; or a
+        parameter is invalid (need 1 <= n_receivers <= 16, threads >= 0, and
+        every parameter AsyncDsssReceiver takes: a code of at least 2 chips, a
+        finite chip_rate > 0, a finite symbol_rate > 0 and <= chip_rate,
+        sample_rate >= chip_rate, m = 2 (BPSK), segments >= 1, sps >= 2,
+        carrier_freq_hz 0 or finite and above sample_rate / 2, lost_confirm_s
+        >= 0 (and at least one input sample with reacquire),
         refine_samples_per_symbol >= 1, refine_n_fft >= 1, refine_zero_pad >=
         1; and for the searcher a finite cn0_dbhz, 0 < pfa < 1, 0 < pd < 1, a
         finite doppler_uncertainty >= 0; refine false needs a search at least 1
@@ -5457,7 +5461,8 @@ class AsyncDsssPool:
         415.1-B-1 floor); a symbol of at least a code period; with refine, a
         fine hand-over whose estimate is within
         DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a larger
-        refine_max_error_db gives it fewer sums a code period)``.
+        refine_max_error_db gives it fewer sums a code period)`` when it gives
+        none.
 
     Examples
     --------

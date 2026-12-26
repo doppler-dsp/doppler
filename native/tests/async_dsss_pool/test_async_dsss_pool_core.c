@@ -2683,14 +2683,45 @@ _test_ghost_needs_both_tests (void)
   return 0;
 }
 
+/* The pool takes BPSK only, as its receivers do (doppler#4159): 4 and 8 are
+   refused, the sentence naming the order, and 2 builds and leaves none. The
+   failing case is the rule before it, 2 or 4: the 4 row builds, red. */
+static int
+_test_bpsk_only (void)
+{
+  static const int orders[] = { 4, 8, 2 };
+  for (size_t i = 0; i < 3; i++)
+    {
+      const int                   m   = orders[i];
+      const char                 *why = "stale";
+      dp_async_dsss_pool_state_t *p   = dp_async_dsss_pool_create_why (
+          CODE7, 7, 3, 1.0e6, 35714.29, 3.0e6, m, 58.0, 1e-2, 0.9, 500.0, 4, 8,
+          0, 0.5, 4, 14.0, 32, 8, false, 100000, 0.0, 0.0, false, 0.0, 0.0, 1,
+          true, &why);
+      dp_async_dsss_pool_state_t *q = dp_async_dsss_pool_create (
+          CODE7, 7, 3, 1.0e6, 35714.29, 3.0e6, m, 58.0, 1e-2, 0.9, 500.0, 4, 8,
+          0, 0.5, 4, 14.0, 32, 8, false, 100000, 0.0, 0.0, false, 0.0, 0.0, 1,
+          true);
+      char named[16];
+      (void)snprintf (named, sizeof named, "m = %d ", m);
+      DP_CHECK ((p != NULL) == (m == 2) && (q != NULL) == (m == 2));
+      DP_CHECK (m == 2 ? why == NULL
+                       : why && strstr (why, named) && strstr (why, "BPSK"));
+      dp_async_dsss_pool_destroy (p);
+      dp_async_dsss_pool_destroy (q);
+    }
+  return 0;
+}
+
 /* A version-2 AccTrace blob, nested three deep in each receiver, is
    refused through the pool (#2094): pool -> receiver -> CarrierAcquisition
    -> PSD -> AccTrace. A version-2 trace held the mean, which version 3
    reads as a sum. The pool restores whole or nothing, so the refusal
    leaves it exactly as advanced, though its own fields and receiver 0's
-   children decode first. At M = 4, where the refine's estimator is
-   CarrierAcquisition: one trace in each of the three receivers and in the
-   search-only one, so four hits. */
+   children decode first. At 4 kHz of Doppler uncertainty and
+   refine_max_error_db 1, where the refine's estimator is
+   CarrierAcquisition (required): one trace in each of the three receivers and
+   in the search-only one, so four hits. */
 static int
 _test_nested_trace_version_refused (void)
 {
@@ -2699,10 +2730,10 @@ _test_nested_trace_version_refused (void)
   size_t                      n;
   float _Complex             *x = _two_emitters (code, &n);
   dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create (
-      code, 1023, 3, POOL_CR, POOL_RS, POOL_CR * (double)POOL_SPC, 4, 47.0,
-      1e-3, 0.9, 500.0, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0,
+      code, 1023, 3, POOL_CR, POOL_RS, POOL_CR * (double)POOL_SPC, 2, 47.0,
+      1e-3, 0.9, 4.0e3, 4, 8, 0, 1.0, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0,
       false, 0.0, 0.0, 1, true);
-  DP_REQUIRE (p != NULL && x != NULL);
+  DP_REQUIRE (p != NULL && x != NULL && p->rx[0]->ca != NULL);
   (void)dp_async_dsss_pool_push (p, x, 4096);
   DP_STATE_NESTED_VERSION_TEST (
       dp_async_dsss_pool, p, (void)dp_async_dsss_pool_push (p, x + 4096, 4096),
@@ -3155,6 +3186,7 @@ main (int argc, char **argv)
   DP_CHECK (_test_state_round_trip () == 0);
   DP_CHECK (_test_chunk_invariance () == 0);
   DP_CHECK (_test_refused_restore_changes_nothing () == 0);
+  DP_CHECK (_test_bpsk_only () == 0);
   DP_CHECK (_test_nested_trace_version_refused () == 0);
   DP_CHECK (_test_a_pool_row_is_a_lone_receivers_stream () == 0);
   DP_CHECK (_test_rows_follow_a_borrowed_grid () == 0);

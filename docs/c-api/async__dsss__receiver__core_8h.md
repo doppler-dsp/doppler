@@ -100,8 +100,9 @@ _Composed continuous DSSS receiver: Acquisition -&gt; hand-off -&gt; carrier ref
 |  void | [**dp\_async\_dsss\_receiver\_configure\_lock\_raw**](#function-dp_async_dsss_receiver_configure_lock_raw) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, double up\_thresh, double down\_thresh, size\_t n\_looks, double alpha, uint32\_t n\_up, uint32\_t n\_down) <br>_Re-tune the live-tracking Dll's code-lock detector directly. Forwards to_ `dp_dll_configure_lock_raw()` _on the live tracking Dll (the one behind_`get_code_locked()` _), NOT the refine-stage collection Dll. It retunes the pass the receiver is in: every start of the chain (a seed, the hand-over, reset() or configure\_chain\_raw()) puts back the rule sized for the grid, so call it once tracking. The detector is the hysteretic lockdet over the DLL's per-N-look CFAR statistic — the levels and verify counts trade declare latency against false-alarm rate._ |
 |  int | [**dp\_async\_dsss\_receiver\_configure\_reference**](#function-dp_async_dsss_receiver_configure_reference) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t window\_len) <br>_Resolve the 180 degree ambiguity from a known code-only window._  |
 |  int | [**dp\_async\_dsss\_receiver\_configure\_search\_raw**](#function-dp_async_dsss_receiver_configure_search_raw) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t doppler\_bins, size\_t n\_noncoh) <br>_Pin the embedded search's grid directly. Forwards to_ `dp_correlator_configure_search_raw()` __ _the escape hatch under this object's_`symbol_rate` _-driven auto-sizing, for a power user who wants a specific_`(doppler_bins, n_noncoh)` _. The pin replaces the whole auto-sized grid, the window-tiled search included. Only meaningful while searching; the search does not run again until the next_`reset()` _._ |
-|  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_async\_dsss\_receiver\_create**](#function-dp_async_dsss_receiver_create) (const uint8\_t \* code, size\_t code\_len, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double lost\_confirm\_s, bool reacquire, double code\_only\_s, double doppler\_rate, bool refine) <br>_Create an AsyncDsssReceiver in the searching state._  |
+|  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_async\_dsss\_receiver\_create**](#function-dp_async_dsss_receiver_create) (const uint8\_t \* code, size\_t code\_len, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double lost\_confirm\_s, bool reacquire, double code\_only\_s, double doppler\_rate, bool refine) <br>[_**dp\_async\_dsss\_receiver\_create\_why()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create_why) _without the sentence: the same receiver, and NULL in the same cases._ |
 |  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_async\_dsss\_receiver\_create\_ccsds415**](#function-dp_async_dsss_receiver_create_ccsds415) (const uint8\_t \* code, size\_t code\_len, double carrier\_freq\_hz, double lost\_confirm\_s, bool refine, double sample\_rate, const char \*\* why) <br>_The async DSSS receiver at the CCSDS 415.1-B-1 specification point: 3,000 symbols a second, a +/-1,500 Hz search, Doppler rate R\_env, the code-only opening of a frame as the gap, and the chip rate the carrier sets. The carrier lock is designed at the Es/N0 4 dB floor whatever level the signal arrives at, since a receiver is built once, for its weakest signal. From when every lock flag is up and the polarity is declared, until a cycle or symbol slip, the bit error rate of its data symbols is within 1 dB of the BPSK bound Q(sqrt(2 Es/N0)): at 99% confidence at each of 2.2 and 2.8 GHz and Es/N0 4, 5, 6 and 7 dB, with the carrier moving at R\_env, in an 11 or 12 MSa/s capture; at another rate it is not measured. The code-only opening of a frame, which reads closer to the bound, is not counted. How often and how soon it locks, and how often it slips, are no part of that figure. Every method is AsyncDsssReceiver's, and the numbers are_ [_**doppler/ccsds/ccsds\_415.h**_](ccsds__415_8h.md) _'s._ |
+|  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_async\_dsss\_receiver\_create\_why**](#function-dp_async_dsss_receiver_create_why) (const uint8\_t \* code, size\_t code\_len, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double lost\_confirm\_s, bool reacquire, double code\_only\_s, double doppler\_rate, bool refine, const char \*\* why) <br>_Create an AsyncDsssReceiver in the searching state._  |
 |  void | [**dp\_async\_dsss\_receiver\_destroy**](#function-dp_async_dsss_receiver_destroy) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Destroy a receiver and release every child._  |
 |  int | [**dp\_async\_dsss\_receiver\_fine\_design**](#function-dp_async_dsss_receiver_fine_design) (double cn0\_dbhz, double chip\_rate, size\_t code\_len, double p\_flip, double symbol\_rate, int m, size\_t refine\_segments, double e\_hz, double rate\_hz\_s, double eps\_chip, double block\_s, double pfa, double p\_ho, size\_t max\_blocks, [**dp\_async\_dsss\_receiver\_fine\_t**](structdp__async__dsss__receiver__fine__t.md) \* out) <br>_Design the fine hand-over at a design point: K, the dwell and its rates._  |
 |  double | [**dp\_async\_dsss\_receiver\_get\_car\_last\_error**](#function-dp_async_dsss_receiver_get_car_last_error) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The pre-despread carrier loop's last phase error (rad): the residual carrier phase LOOP 1 (which de-rotates before the Dll) is not nulling, as its loop filter takes it_  _carrier\_nda's discriminator divided by its slope (_[_**dp\_carrier\_nda\_loop\_error()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_loop_error) _), so radians near lock. The ".car.e" probe is the raw discriminator, twice this._ |
@@ -698,7 +699,7 @@ int dp_async_dsss_receiver_configure_search_raw (
 
 ### function dp\_async\_dsss\_receiver\_create 
 
-_Create an AsyncDsssReceiver in the searching state._ 
+[_**dp\_async\_dsss\_receiver\_create\_why()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create_why) _without the sentence: the same receiver, and NULL in the same cases._
 ```C++
 dp_async_dsss_receiver_state_t * dp_async_dsss_receiver_create (
     const uint8_t * code,
@@ -732,82 +733,32 @@ dp_async_dsss_receiver_state_t * dp_async_dsss_receiver_create (
 
 
 
-Only `code`/`chip_rate`/`symbol_rate` describe the signal itself. The `refine_*` defaults are sized to close the specification's 4-5 dB, 500 Hz/s combined scenario as they are; a power user can override each one.
-
-
-Three of them, `refine_design_margin_db`, `refine_zero_pad` and `refine_sequential`, are CarrierAcquisition's alone, and act only where the refine runs it: where the fine estimate is off, which is M other than 2 or a design with no dwell under the cap. With the fine estimate on they change nothing.
-
-
-The call runs the search and the fine estimate once each on zeros, so that the first use of their memory is paid here and not by the push that ends the first dwell or the one that starts tracking (doppler#4048). At the CCSDS 415.1-B-1 point that is about a fifth of the call: 47 ms with it and 39 without at 2.2 GHz, 56 and 45 at 2.8 GHz, on one x86-64 machine (the benchmark's `create[...]` rows). To start over, reset() a receiver rather than create another. Where the fine estimate searches chirp rates, its run starts its threads (set\_threads()); the search's starts none. Nothing a caller can read is changed by either.
-
-
 
 
 **Parameters:**
 
 
-* `code` Spreading code, one 0/1 chip per element (0 -&gt; +1, 1 -&gt; -1 BPSK; only the low bit is used, so pass 0/1, not +/-1). 
-* `code_len` Chips in `code`. 
-* `chip_rate` Chip rate, Hz. 
-* `symbol_rate` Data-symbol rate, Hz: finite, &gt; 0, at most `chip_rate`, and at most 2^20 Dll partials per symbol at `segments`. 
-* `sample_rate` The rate of the samples pushed, Hz: any ratio to `chip_rate` of at least one, or 0 for two samples a chip (the default). Refine and tracking run at this rate. The search runs at it too when one code period is a whole number of samples ([**dp\_correlator\_search\_period()**](correlator__core_8h.md#function-dp_correlator_search_period)); a fractional period is resampled, for the search alone, to a power of two. 
-* `m` PSK order, 2 (BPSK, the default) or 4 (QPSK). 8 is refused (returns NULL): the demodulator's timing loop is decision-directed (DTTL), which decides each rail by its sign, the nearest decision for BPSK and QPSK but not for 8PSK. 
-* `cn0_dbhz` Design C/N0, dB-Hz; default 55.0  feeds BOTH the embedded search's own sizing AND (derated by `refine_design_margin_db`) CarrierAcquisition's `design_snr`, AND the fine estimate's dwell. 
-* `pfa` Acquisition false-alarm target; default 1e-3. Also CarrierAcquisition's own `pfa`. 
-* `pd` Acquisition detection-probability target; default 0.9. Also CarrierAcquisition's own `pd`. 
-* `doppler_uncertainty` One-sided Doppler search half-range, Hz; default 100.0. 
-* `segments` Live-tracking Dll's own segments; default 4. 
-* `sps` MpskReceiver's samples/symbol; default 8. 
-* `differential` MpskReceiver's differential demap; default 0 (coherent). It acts in MpskReceiver's bits(), which this object does not offer, so steps()' symbols are the same either way (#2471). 
-* `refine_max_error_db` Max tolerable async-lookback correlation-power loss driving the refine-stage collection Dll's coherent-I&D window count via [**dp\_dll\_lookback\_segments()**](dll__core_8h.md#function-dp_dll_lookback_segments). Oversampling the epoch is required for the asynchronous data: the residual carrier rides a ~symbol\_rate-wide data-modulated spectrum, so segments&gt;1 (the default yields 10) samples it above Nyquist; segments=1 undersamples and aliases it. Default 0.5. 
-* `refine_samples_per_symbol` With `refine_n_fft`, the refine's block, its unit of time: `refine_n_fft / refine_samples_per_symbol` symbols (16 by default, 5.33 ms at 3 ksym/s). Also CarrierAcquisition's operating rate, this \* symbol\_rate; default 4. 
-* `refine_design_margin_db` Fine estimate off only: derating of cn0\_dbhz before CarrierAcquisition's design\_snr; default 14.0. 
-* `refine_n_fft` With `refine_samples_per_symbol`, the refine's block. Also CarrierAcquisition's own block size; default 64. 
-* `refine_zero_pad` Fine estimate off only: CarrierAcquisition's own zero\_pad; default 8. 
-* `refine_sequential` Fine estimate off only: CarrierAcquisition's sequential mode; default false  its early per-block test fires on far too little averaging at the specification's Es/N0 floor (as few as 4 blocks, 150-200+ Hz off), so false waits the full design\_snr-derived dwell. 
-* `refine_max_n_blocks` Cap on the dwell, blocks, with either estimator (the fine estimate is off where its design needs more), and CarrierAcquisition's give-up cap in sequential mode; default 100000. 
-* `carrier_freq_hz` Nominal RF carrier frequency, Hz, enabling carrier-&gt;code aiding; 0.0 (default) = off. When &gt; 0, the coupled code-rate Doppler (carrier\_offset/carrier\_freq) is fed to the tracking Dll via [**dp\_dll\_set\_rate\_aid()**](dll__core_8h.md#function-dp_dll_set_rate_aid) so the code loop rides a dilated clock the discriminator alone can't pull in at low SNR. Set to the receiver's own downlink RF frequency for a physically-coupled Doppler capture. Coupled, it is above half the sample rate ([**dp\_correlator\_carrier\_freq\_ok()**](correlator__core_8h.md#function-dp_correlator_carrier_freq_ok)). 
-* `lost_confirm_s` Release rule: both lock flags down, continuously, for longer than this many seconds puts the receiver in the lost state (see get\_lost()). Size it past the longest fade the link must ride. The clock also runs from the first tracking sample, when neither flag is up yet, so a hand-off that never locks is released too. Until the first lock the interval is longer by the symbols the symbol lock needs to declare (get\_sym\_lock\_rule()'s run of blocks), so a short one still lets it, and a track that never locks is released that much later than this. Default 0.0 = never  the exit is then reset(). 
-* `reacquire` Release on symbol lock alone, and search again by itself. With it set, the release clock counts samples of tracking with the SYMBOL lock flag down (code lock is not consulted), and when it passes lost\_confirm\_s the receiver resets itself to searching instead of entering lost: it never waits for reset(). A pool of receivers that are always online uses it. The clock runs from the first tracking sample, as above, so a track that never locks (a noise false alarm) is released too; size lost\_confirm\_s past the loops' pull-in, or a slow lock is released before it comes. Requires a lost\_confirm\_s of at least one input sample, since a release that never fires would never search again; a blob in the lost state is refused by set\_state(). Default false: the release rule above. 
-* `code_only_s` Seconds of code-only signal the waveform holds at any chip phase (a symbol-free window; design async-dsss-receiver.md §2.3), &gt;= 0 and finite. The receiver hands its searcher `code_only_epochs = floor(code_only_s * chip_rate / code_len) - 1` (at least 1), and the searcher's slow-time depth follows: `coherent_bins = D`, at most `(code_only_epochs + 1)/2`, rounded down to a 7-smooth length ([**dp\_correlator\_create\_continuous()**](correlator__core_8h.md#function-dp_correlator_create_continuous)). Default 0: no window, D = 1. 
-* `doppler_rate` Doppler rate in Hz/s, &gt;= 0 and finite, that the slow-time depth is bounded against: at most `f_epoch / sqrt(2 * doppler_rate)` epochs ([**dp\_correlator\_create\_continuous()**](correlator__core_8h.md#function-dp_correlator_create_continuous)). Default 0: the window is the only bound. 
-* `refine` Whether a seed refines its Doppler before tracking. True (the default): a seed enters refining, the residual is estimated over the refine's dwell, and tracking starts from the refined Doppler (the `refine_*` parameters). False: a seed builds the tracking chain at once, at the seed's own sample, from the seed's code phase and Doppler; the receiver goes from searching (or idle) to tracking and never reads refining, and the `refine_*` parameters are unused. The Doppler handed over is the search's: the block's mean, within one Doppler row of it, since the peak is one of the rows bracketing it and at a near tie noise decides which, not always the nearer one; so within a row plus `doppler_rate` times half the dwell (`coherent_bins` code periods) of the Doppler at the hand-over sample. Past half a row, the carrier loop meets it outside its budgeted edge, and its lock time is the pull-in's, not the budget's (the design page, §2.3). False is sized on the nearer row: it is accepted only while half the search's Doppler row, `chip_rate / (2 * code_len * coherent_bins)`, is inside the carrier loop's acquisition bound, DP\_ASYNC\_DSSS\_RX\_CARRIER\_PULLIN\_HZ: that is `coherent_bins >=  DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS(bn)`, with `bn` the receiver's carrier bandwidth ([**dp\_async\_dsss\_receiver\_carrier\_bn()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_carrier_bn)): 25 at 0.04, at any chip rate. A receiver configured outside it (a one-epoch search, D = 1, among them) is refused, and a blob in the refining state is refused by set\_state(). The name is a placeholder (async-dsss-receiver.md §4.4). 
+* `code` The code and its length, chips. 
+* `chip_rate` The rates, Hz. 
+* `m` PSK order: 2 (BPSK). 
+* `cn0_dbhz` The design point. 
+* `doppler_uncertainty` Half the searched span, Hz. 
+* `segments` The tracking chain's grid. 
+* `differential` Differential demap. 
+* `refine_max_error_db` The refine's. 
+* `refine_design_margin_db` The refine's. 
+* `refine_sequential` The refine's. 
+* `carrier_freq_hz` The carrier, Hz; 0 for none. 
+* `lost_confirm_s` The release rule. 
+* `code_only_s` The code-only window, s. 
+* `doppler_rate` The Doppler rate bound, Hz/s. 
+* `refine` Refine before tracking. 
 
 
 
 **Returns:**
 
-A new receiver, searching; NULL on an invalid argument, including reacquire with a lost\_confirm\_s under one sample, refine false with coherent\_bins under 25, with refine a fine hand-over whose estimate would cover more than [**DP\_ASYNC\_DSSS\_RX\_FINE\_MAX\_POINTS**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_fine_max_points) points ([**dp\_async\_dsss\_receiver\_fine\_design()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_fine_design)'s `too_costly`), and a symbol shorter than a code period (`symbol_rate * code_len > chip_rate`): the pre-despread carrier loop forms its error, once a code period, from one coherent sum over the code-period window the Dll's look-back picks ([**dp\_dll\_get\_window\_sum()**](dll__core_8h.md#function-dp_dll_get_window_sum)), which is free of data transitions only while a symbol spans a code period (async-dsss-receiver.md §4.4). 
-```C++
->>> import numpy as np
->>> from doppler.dsss import AsyncDsssReceiver
->>> from doppler.wfm import Gold
->>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
->>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
-...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
->>> (rx.tracking, rx.refining, rx.lost)       # searching
-(0, 0, 0)
-
-With `refine` false a seed goes straight to tracking; that needs a
-search at least 1 / bn code periods deep (bn the carrier loop's;
-DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS), here a 0.1 s code-only window:
-
->>> fast = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
-...                          sample_rate=6.138e6, doppler_uncertainty=500.0,
-...                          code_only_s=0.1, refine=False)
->>> fast.coherent_bins
-150
->>> fast.seed(chip_phase=512.25, doppler_hz_est=-150.0, cn0_dbhz_est=48.0)
->>> (fast.tracking, fast.refining, fast.doppler_hz)
-(1, 0, -150.0)
->>> try:                                       # one epoch deep: refused
-...     AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
-...                       sample_rate=6.138e6, refine=False)
-... except ValueError:
-...     print("refused")
-refused
-```
- 
+The receiver, or NULL where [**dp\_async\_dsss\_receiver\_create\_why()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create_why) refuses. 
 
 
 
@@ -872,6 +823,131 @@ Traceback (most recent call last):
 ValueError: the code must be 1,023 chips: the point's Gold code ...
 ```
  
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_receiver\_create\_why 
+
+_Create an AsyncDsssReceiver in the searching state._ 
+```C++
+dp_async_dsss_receiver_state_t * dp_async_dsss_receiver_create_why (
+    const uint8_t * code,
+    size_t code_len,
+    double chip_rate,
+    double symbol_rate,
+    double sample_rate,
+    int m,
+    double cn0_dbhz,
+    double pfa,
+    double pd,
+    double doppler_uncertainty,
+    size_t segments,
+    size_t sps,
+    int differential,
+    double refine_max_error_db,
+    size_t refine_samples_per_symbol,
+    double refine_design_margin_db,
+    size_t refine_n_fft,
+    size_t refine_zero_pad,
+    bool refine_sequential,
+    size_t refine_max_n_blocks,
+    double carrier_freq_hz,
+    double lost_confirm_s,
+    bool reacquire,
+    double code_only_s,
+    double doppler_rate,
+    bool refine,
+    const char ** why
+) 
+```
+
+
+
+Only `code`/`chip_rate`/`symbol_rate` describe the signal itself. The `refine_*` defaults are sized to close the specification's 4-5 dB, 500 Hz/s combined scenario as they are; a power user can override each one.
+
+
+Three of them, `refine_design_margin_db`, `refine_zero_pad` and `refine_sequential`, are CarrierAcquisition's alone, and act only where the refine runs it: where the fine estimate is off, which is M other than 2 or a design with no dwell under the cap. With the fine estimate on they change nothing.
+
+
+The call runs the search and the fine estimate once each on zeros, so that the first use of their memory is paid here and not by the push that ends the first dwell or the one that starts tracking (doppler#4048). At the CCSDS 415.1-B-1 point that is about a fifth of the call: 47 ms with it and 39 without at 2.2 GHz, 56 and 45 at 2.8 GHz, on one x86-64 machine (the benchmark's `create[...]` rows). To start over, reset() a receiver rather than create another. Where the fine estimate searches chirp rates, its run starts its threads (set\_threads()); the search's starts none. Nothing a caller can read is changed by either.
+
+
+
+
+**Parameters:**
+
+
+* `code` Spreading code, one 0/1 chip per element (0 -&gt; +1, 1 -&gt; -1 BPSK; only the low bit is used, so pass 0/1, not +/-1). 
+* `code_len` Chips in `code`. 
+* `chip_rate` Chip rate, Hz. 
+* `symbol_rate` Data-symbol rate, Hz: finite, &gt; 0, at most `chip_rate`, and at most 2^20 Dll partials per symbol at `segments`. 
+* `sample_rate` The rate of the samples pushed, Hz: any ratio to `chip_rate` of at least one, or 0 for two samples a chip (the default). Refine and tracking run at this rate. The search runs at it too when one code period is a whole number of samples ([**dp\_correlator\_search\_period()**](correlator__core_8h.md#function-dp_correlator_search_period)); a fractional period is resampled, for the search alone, to a power of two. 
+* `m` PSK order: 2 (BPSK). Any other is refused, and `why` names it: QPSK and 8PSK are not supported yet (doppler#4159). For those, despread the signal and give the result to MpskReceiver, which decodes both. 
+* `cn0_dbhz` Design C/N0, dB-Hz; default 55.0  feeds BOTH the embedded search's own sizing AND (derated by `refine_design_margin_db`) CarrierAcquisition's `design_snr`, AND the fine estimate's dwell. 
+* `pfa` Acquisition false-alarm target; default 1e-3. Also CarrierAcquisition's own `pfa`. 
+* `pd` Acquisition detection-probability target; default 0.9. Also CarrierAcquisition's own `pd`. 
+* `doppler_uncertainty` One-sided Doppler search half-range, Hz; default 100.0. 
+* `segments` Live-tracking Dll's own segments; default 4. 
+* `sps` MpskReceiver's samples/symbol; default 8. 
+* `differential` MpskReceiver's differential demap; default 0 (coherent). It acts in MpskReceiver's bits(), which this object does not offer, so steps()' symbols are the same either way (#2471). 
+* `refine_max_error_db` Max tolerable async-lookback correlation-power loss driving the refine-stage collection Dll's coherent-I&D window count via [**dp\_dll\_lookback\_segments()**](dll__core_8h.md#function-dp_dll_lookback_segments). Oversampling the epoch is required for the asynchronous data: the residual carrier rides a ~symbol\_rate-wide data-modulated spectrum, so segments&gt;1 (the default yields 10) samples it above Nyquist; segments=1 undersamples and aliases it. Default 0.5. 
+* `refine_samples_per_symbol` With `refine_n_fft`, the refine's block, its unit of time: `refine_n_fft / refine_samples_per_symbol` symbols (16 by default, 5.33 ms at 3 ksym/s). Also CarrierAcquisition's operating rate, this \* symbol\_rate; default 4. 
+* `refine_design_margin_db` Fine estimate off only: derating of cn0\_dbhz before CarrierAcquisition's design\_snr; default 14.0. 
+* `refine_n_fft` With `refine_samples_per_symbol`, the refine's block. Also CarrierAcquisition's own block size; default 64. 
+* `refine_zero_pad` Fine estimate off only: CarrierAcquisition's own zero\_pad; default 8. 
+* `refine_sequential` Fine estimate off only: CarrierAcquisition's sequential mode; default false  its early per-block test fires on far too little averaging at the specification's Es/N0 floor (as few as 4 blocks, 150-200+ Hz off), so false waits the full design\_snr-derived dwell. 
+* `refine_max_n_blocks` Cap on the dwell, blocks, with either estimator (the fine estimate is off where its design needs more), and CarrierAcquisition's give-up cap in sequential mode; default 100000. 
+* `carrier_freq_hz` Nominal RF carrier frequency, Hz, enabling carrier-&gt;code aiding; 0.0 (default) = off. When &gt; 0, the coupled code-rate Doppler (carrier\_offset/carrier\_freq) is fed to the tracking Dll via [**dp\_dll\_set\_rate\_aid()**](dll__core_8h.md#function-dp_dll_set_rate_aid) so the code loop rides a dilated clock the discriminator alone can't pull in at low SNR. Set to the receiver's own downlink RF frequency for a physically-coupled Doppler capture. Coupled, it is above half the sample rate ([**dp\_correlator\_carrier\_freq\_ok()**](correlator__core_8h.md#function-dp_correlator_carrier_freq_ok)). 
+* `lost_confirm_s` Release rule: both lock flags down, continuously, for longer than this many seconds puts the receiver in the lost state (see get\_lost()). Size it past the longest fade the link must ride. The clock also runs from the first tracking sample, when neither flag is up yet, so a hand-off that never locks is released too. Until the first lock the interval is longer by the symbols the symbol lock needs to declare (get\_sym\_lock\_rule()'s run of blocks), so a short one still lets it, and a track that never locks is released that much later than this. Default 0.0 = never  the exit is then reset(). 
+* `reacquire` Release on symbol lock alone, and search again by itself. With it set, the release clock counts samples of tracking with the SYMBOL lock flag down (code lock is not consulted), and when it passes lost\_confirm\_s the receiver resets itself to searching instead of entering lost: it never waits for reset(). A pool of receivers that are always online uses it. The clock runs from the first tracking sample, as above, so a track that never locks (a noise false alarm) is released too; size lost\_confirm\_s past the loops' pull-in, or a slow lock is released before it comes. Requires a lost\_confirm\_s of at least one input sample, since a release that never fires would never search again; a blob in the lost state is refused by set\_state(). Default false: the release rule above. 
+* `code_only_s` Seconds of code-only signal the waveform holds at any chip phase (a symbol-free window; design async-dsss-receiver.md §2.3), &gt;= 0 and finite. The receiver hands its searcher `code_only_epochs = floor(code_only_s * chip_rate / code_len) - 1` (at least 1), and the searcher's slow-time depth follows: `coherent_bins = D`, at most `(code_only_epochs + 1)/2`, rounded down to a 7-smooth length ([**dp\_correlator\_create\_continuous()**](correlator__core_8h.md#function-dp_correlator_create_continuous)). Default 0: no window, D = 1. 
+* `doppler_rate` Doppler rate in Hz/s, &gt;= 0 and finite, that the slow-time depth is bounded against: at most `f_epoch / sqrt(2 * doppler_rate)` epochs ([**dp\_correlator\_create\_continuous()**](correlator__core_8h.md#function-dp_correlator_create_continuous)). Default 0: the window is the only bound. 
+* `refine` Whether a seed refines its Doppler before tracking. True (the default): a seed enters refining, the residual is estimated over the refine's dwell, and tracking starts from the refined Doppler (the `refine_*` parameters). False: a seed builds the tracking chain at once, at the seed's own sample, from the seed's code phase and Doppler; the receiver goes from searching (or idle) to tracking and never reads refining, and the `refine_*` parameters are unused. The Doppler handed over is the search's: the block's mean, within one Doppler row of it, since the peak is one of the rows bracketing it and at a near tie noise decides which, not always the nearer one; so within a row plus `doppler_rate` times half the dwell (`coherent_bins` code periods) of the Doppler at the hand-over sample. Past half a row, the carrier loop meets it outside its budgeted edge, and its lock time is the pull-in's, not the budget's (the design page, §2.3). False is sized on the nearer row: it is accepted only while half the search's Doppler row, `chip_rate / (2 * code_len * coherent_bins)`, is inside the carrier loop's acquisition bound, DP\_ASYNC\_DSSS\_RX\_CARRIER\_PULLIN\_HZ: that is `coherent_bins >=  DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS(bn)`, with `bn` the receiver's carrier bandwidth ([**dp\_async\_dsss\_receiver\_carrier\_bn()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_carrier_bn)): 25 at 0.04, at any chip rate. A receiver configured outside it (a one-epoch search, D = 1, among them) is refused, and a blob in the refining state is refused by set\_state(). The name is a placeholder (async-dsss-receiver.md §4.4). 
+* `why` Where a refusal's sentence goes when it is `m` that is refused; NULL for every other refusal and when the object is built. Good until this thread's next refusal. May be NULL. 
+
+
+
+**Returns:**
+
+A new receiver, searching; NULL on an invalid argument, including reacquire with a lost\_confirm\_s under one sample, refine false with coherent\_bins under 25, with refine a fine hand-over whose estimate would cover more than [**DP\_ASYNC\_DSSS\_RX\_FINE\_MAX\_POINTS**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_fine_max_points) points ([**dp\_async\_dsss\_receiver\_fine\_design()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_fine_design)'s `too_costly`), and a symbol shorter than a code period (`symbol_rate * code_len > chip_rate`): the pre-despread carrier loop forms its error, once a code period, from one coherent sum over the code-period window the Dll's look-back picks ([**dp\_dll\_get\_window\_sum()**](dll__core_8h.md#function-dp_dll_get_window_sum)), which is free of data transitions only while a symbol spans a code period (async-dsss-receiver.md §4.4). 
+```C++
+>>> import numpy as np
+>>> from doppler.dsss import AsyncDsssReceiver
+>>> from doppler.wfm import Gold
+>>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
+>>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
+...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
+>>> (rx.tracking, rx.refining, rx.lost)       # searching
+(0, 0, 0)
+
+With `refine` false a seed goes straight to tracking; that needs a
+search at least 1 / bn code periods deep (bn the carrier loop's;
+DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS), here a 0.1 s code-only window:
+
+>>> fast = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
+...                          sample_rate=6.138e6, doppler_uncertainty=500.0,
+...                          code_only_s=0.1, refine=False)
+>>> fast.coherent_bins
+150
+>>> fast.seed(chip_phase=512.25, doppler_hz_est=-150.0, cn0_dbhz_est=48.0)
+>>> (fast.tracking, fast.refining, fast.doppler_hz)
+(1, 0, -150.0)
+>>> try:                                       # one epoch deep: refused
+...     AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
+...                       sample_rate=6.138e6, refine=False)
+... except ValueError:
+...     print("refused")
+refused
+```
+ 
+
+
+
 
 
         
@@ -2206,10 +2282,7 @@ int dp_async_dsss_receiver_get_symbol_locked (
 It is the status record's `demod_carrier_locked` too: one test, two names, always equal, a coast included. So `locked` is four independent tests in five fields.
 
 
-When the signal goes, it drops in about 30 ms at the 415.1 point (the median), and within three blocks, 39 ms, in about 94 losses in 100; in the rest a block of noise passed, and it waits for a new run of misses (59 ms the longest of 160 measured).
-
-
-At `m = 4` both names read the demodulator's running average instead (the block test is BPSK's), and the budget the blocks are sized for (DP\_ASYNC\_DSSS\_RX\_LOCK\_DROP, \_DECLARE) does not cover them. 
+When the signal goes, it drops in about 30 ms at the 415.1 point (the median), and within three blocks, 39 ms, in about 94 losses in 100; in the rest a block of noise passed, and it waits for a new run of misses (59 ms the longest of 160 measured). 
 
 **Parameters:**
 

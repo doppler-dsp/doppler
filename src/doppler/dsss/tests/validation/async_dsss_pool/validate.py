@@ -46,7 +46,7 @@ from typing import Union
 import numpy as np
 
 from doppler.ccsds import ccsds415_chip_rate
-from doppler.dsss import Ccsds415Pool
+from doppler.dsss import AsyncDsssPool, Ccsds415Pool
 from doppler.tests._repo import build_dir, exe, repo_root
 from doppler.tests._validation_common import (
     Report,
@@ -679,6 +679,18 @@ def _python_face() -> dict[str, bool]:
         refuses({"threads": -1}, "threads must be >= 0")
         and Ccsds415Pool(code, threads=0).threads >= 1
     )
+    point = {"chip_rate": 3.069e6, "symbol_rate": 2700.0}
+
+    def names(m: int) -> bool:
+        try:
+            AsyncDsssPool(code, m=m, sample_rate=6.138e6, **point)
+        except ValueError as e:
+            return str(e).startswith(f"m = {m} is not supported yet")
+        return False
+
+    # The m = 2 build is the control: the point itself is a good one.
+    AsyncDsssPool(code, m=2, sample_rate=6.138e6, **point)
+    got["bpsk_only"] = names(4) and names(8)
     st = p.status(2)
     got["past_the_pool"] = st.state == -1 and st.doppler_hz == 0.0
     got["max_out_zero"] = p.symbols_max_out() == 0 and not len(p.symbols(0))
@@ -1008,6 +1020,11 @@ def limits(
             "17 receivers are refused, naming the range; 16 build",
         ),
         ("refuses_threads", "-1 threads is refused; 0 builds"),
+        (
+            "bpsk_only",
+            "`AsyncDsssPool` refuses m = 4 and m = 8, each named in the "
+            "ValueError; m = 2 builds",
+        ),
         (
             "past_the_pool",
             "a receiver past the pool reads NO_RECEIVER, a zeroed record",

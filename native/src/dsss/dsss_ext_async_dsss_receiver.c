@@ -244,6 +244,7 @@ AsyncDsssReceiverObj_init (AsyncDsssReceiverObject *self, PyObject *args,
   size_t         refine_max_n_blocks = (size_t)refine_max_n_blocks_raw;
   bool           reacquire           = (int)reacquire_raw;
   bool           refine              = (int)refine_raw;
+  const char    *_why                = NULL;
   PyArrayObject *code_arr
       = jm_array_arg (code_obj, NPY_UINT8, NPY_ARRAY_C_CONTIGUOUS, "code");
   if (!code_arr)
@@ -251,42 +252,48 @@ AsyncDsssReceiverObj_init (AsyncDsssReceiverObject *self, PyObject *args,
       return -1;
     }
   size_t code_len = (size_t)PyArray_SIZE (code_arr);
-  self->handle    = dp_async_dsss_receiver_create (
+  self->handle    = dp_async_dsss_receiver_create_why (
       (const uint8_t *)PyArray_DATA (code_arr), code_len, chip_rate,
       symbol_rate, sample_rate, m, cn0_dbhz, pfa, pd, doppler_uncertainty,
       segments, sps, differential, refine_max_error_db,
       refine_samples_per_symbol, refine_design_margin_db, refine_n_fft,
       refine_zero_pad, refine_sequential, refine_max_n_blocks, carrier_freq_hz,
-      lost_confirm_s, reacquire, code_only_s, doppler_rate, refine);
+      lost_confirm_s, reacquire, code_only_s, doppler_rate, refine, &_why);
   Py_DECREF (code_arr);
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_ValueError,
-                       "AsyncDsssReceiver: refused: either the carrier lock "
-                       "cannot be sized at this cn0_dbhz (the design's "
-                       "update SNR, C/N0 x T, is too low for any count up to "
-                       "10^7 updates to reach Pd 0.99 against Pfa 1e-3): "
-                       "raise cn0_dbhz; or a parameter is invalid (need a "
-                       "code of at least 2 chips, a finite chip_rate > 0, a "
-                       "finite symbol_rate > 0 and <= chip_rate, sample_rate "
-                       ">= chip_rate, m in {2,4,8}, segments >= 1, sps >= 2, "
-                       "carrier_freq_hz 0 or finite and above sample_rate / "
-                       "2, lost_confirm_s >= 0 (and at least one input "
-                       "sample with reacquire), refine_samples_per_symbol >= "
-                       "1, refine_n_fft >= 1, refine_zero_pad >= 1, a symbol "
-                       "of at most 2^20 Dll partials, segments * chip_rate / "
-                       "(code_len * symbol_rate) <= 1048576; and for the "
-                       "searcher a finite cn0_dbhz whose update SNR over a "
-                       "code period is finite and positive with a carrier "
-                       "bandwidth the loop filter accepts, 0 < pfa < 1, 0 < "
-                       "pd < 1, a finite doppler_uncertainty >= 0; refine "
-                       "false needs a search at least 1 / bn code periods "
-                       "deep, bn the carrier loop's (about 101 / 135 at the "
-                       "415.1-B-1 floor); a symbol of at least a code "
-                       "period; with refine, a fine hand-over whose estimate "
-                       "is within DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another "
-                       "sample_rate or a larger refine_max_error_db gives it "
-                       "fewer sums a code period)");
+      if (_why)
+        PyErr_SetString (PyExc_ValueError, _why);
+      else
+        PyErr_SetString (PyExc_ValueError,
+                         "AsyncDsssReceiver: refused: either the carrier "
+                         "lock cannot be sized at this cn0_dbhz (the "
+                         "design's update SNR, C/N0 x T, is too low for "
+                         "any count up to 10^7 updates to reach Pd 0.99 "
+                         "against Pfa 1e-3): raise cn0_dbhz; or a "
+                         "parameter is invalid (need a code of at least 2 "
+                         "chips, a finite chip_rate > 0, a finite "
+                         "symbol_rate > 0 and <= chip_rate, sample_rate >= "
+                         "chip_rate, m = 2 (BPSK), segments >= 1, sps >= "
+                         "2, carrier_freq_hz 0 or finite and above "
+                         "sample_rate / 2, lost_confirm_s >= 0 (and at "
+                         "least one input sample with reacquire), "
+                         "refine_samples_per_symbol >= 1, refine_n_fft >= "
+                         "1, refine_zero_pad >= 1, a symbol of at most "
+                         "2^20 Dll partials, segments * chip_rate / "
+                         "(code_len * symbol_rate) <= 1048576; and for the "
+                         "searcher a finite cn0_dbhz whose update SNR over "
+                         "a code period is finite and positive with a "
+                         "carrier bandwidth the loop filter accepts, 0 < "
+                         "pfa < 1, 0 < pd < 1, a finite "
+                         "doppler_uncertainty >= 0; refine false needs a "
+                         "search at least 1 / bn code periods deep, bn the "
+                         "carrier loop's (about 101 / 135 at the 415.1-B-1 "
+                         "floor); a symbol of at least a code period; with "
+                         "refine, a fine hand-over whose estimate is "
+                         "within DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another "
+                         "sample_rate or a larger refine_max_error_db "
+                         "gives it fewer sums a code period)");
       return -1;
     }
   return 0;
@@ -3102,12 +3109,10 @@ static PyTypeObject AsyncDsssReceiverObjType = {
     "period\n"
     "    is resampled, for the search alone, to a power of two.\n"
     "m : int, default 2\n"
-    "    PSK order, 2 (BPSK, the default) or 4 (QPSK). 8 is refused (returns\n"
-    "    NULL): the demodulator's timing loop is decision-directed (DTTL), "
-    "which\n"
-    "    decides each rail by its sign, the nearest decision for BPSK and "
-    "QPSK\n"
-    "    but not for 8PSK.\n"
+    "    PSK order: 2 (BPSK). Any other is refused, and why names it: QPSK "
+    "and\n"
+    "    8PSK are not supported yet (doppler#4159). For those, despread the\n"
+    "    signal and give the result to MpskReceiver, which decodes both.\n"
     "cn0_dbhz : float, default 55.0\n"
     "    Design C/N0, dB-Hz; default 55.0 -- feeds BOTH the embedded "
     "search's\n"
@@ -3275,37 +3280,38 @@ static PyTypeObject AsyncDsssReceiverObjType = {
     "Raises\n"
     "------\n"
     "ValueError\n"
-    "    If construction fails. The exception message is "
-    "``AsyncDsssReceiver:\n"
-    "    refused: either the carrier lock cannot be sized at this cn0_dbhz "
-    "(the\n"
-    "    design's update SNR, C/N0 x T, is too low for any count up to 10^7\n"
-    "    updates to reach Pd 0.99 against Pfa 1e-3): raise cn0_dbhz; or a\n"
-    "    parameter is invalid (need a code of at least 2 chips, a finite\n"
-    "    chip_rate > 0, a finite symbol_rate > 0 and <= chip_rate, "
-    "sample_rate\n"
-    "    >= chip_rate, m in {2,4,8}, segments >= 1, sps >= 2, carrier_freq_hz "
-    "0\n"
-    "    or finite and above sample_rate / 2, lost_confirm_s >= 0 (and at "
-    "least\n"
-    "    one input sample with reacquire), refine_samples_per_symbol >= 1,\n"
-    "    refine_n_fft >= 1, refine_zero_pad >= 1, a symbol of at most 2^20 "
-    "Dll\n"
-    "    partials, segments * chip_rate / (code_len * symbol_rate) <= "
-    "1048576;\n"
-    "    and for the searcher a finite cn0_dbhz whose update SNR over a code\n"
-    "    period is finite and positive with a carrier bandwidth the loop "
-    "filter\n"
-    "    accepts, 0 < pfa < 1, 0 < pd < 1, a finite doppler_uncertainty >= "
-    "0;\n"
-    "    refine false needs a search at least 1 / bn code periods deep, bn "
-    "the\n"
-    "    carrier loop's (about 101 / 135 at the 415.1-B-1 floor); a symbol of "
+    "    If construction fails. The exception message is the reason the\n"
+    "    constructor gives, or ``AsyncDsssReceiver: refused: either the "
+    "carrier\n"
+    "    lock cannot be sized at this cn0_dbhz (the design's update SNR, C/N0 "
+    "x\n"
+    "    T, is too low for any count up to 10^7 updates to reach Pd 0.99 "
+    "against\n"
+    "    Pfa 1e-3): raise cn0_dbhz; or a parameter is invalid (need a code of "
     "at\n"
-    "    least a code period; with refine, a fine hand-over whose estimate "
-    "is\n"
-    "    within DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a\n"
-    "    larger refine_max_error_db gives it fewer sums a code period)``.\n"
+    "    least 2 chips, a finite chip_rate > 0, a finite symbol_rate > 0 and "
+    "<=\n"
+    "    chip_rate, sample_rate >= chip_rate, m = 2 (BPSK), segments >= 1, "
+    "sps\n"
+    "    >= 2, carrier_freq_hz 0 or finite and above sample_rate / 2,\n"
+    "    lost_confirm_s >= 0 (and at least one input sample with reacquire),\n"
+    "    refine_samples_per_symbol >= 1, refine_n_fft >= 1, refine_zero_pad "
+    ">=\n"
+    "    1, a symbol of at most 2^20 Dll partials, segments * chip_rate /\n"
+    "    (code_len * symbol_rate) <= 1048576; and for the searcher a finite\n"
+    "    cn0_dbhz whose update SNR over a code period is finite and positive\n"
+    "    with a carrier bandwidth the loop filter accepts, 0 < pfa < 1, 0 < "
+    "pd <\n"
+    "    1, a finite doppler_uncertainty >= 0; refine false needs a search "
+    "at\n"
+    "    least 1 / bn code periods deep, bn the carrier loop's (about 101 / "
+    "135\n"
+    "    at the 415.1-B-1 floor); a symbol of at least a code period; with\n"
+    "    refine, a fine hand-over whose estimate is within\n"
+    "    DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a larger\n"
+    "    refine_max_error_db gives it fewer sums a code period)`` when it "
+    "gives\n"
+    "    none.\n"
     "\n"
     "Examples\n"
     "--------\n"

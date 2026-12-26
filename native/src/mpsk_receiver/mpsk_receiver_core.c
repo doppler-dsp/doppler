@@ -197,19 +197,23 @@ dp_mpsk_rx_set_telemetry (dp_mpsk_rx_loops_t *l, dp_tlm_t *tlm,
     return rc;
   int id_lock = dp_tlm_probe (tlm, name[0], decim);
   int id_e    = dp_tlm_probe (tlm, name[1], decim);
-  int id_freq = dp_tlm_probe (tlm, name[2], decim);
+  /* A loop that is off holds a frequency of 0, which would read as "no
+     carrier offset": its two frequency probes are not registered, and an
+     emit to -1 is dropped. */
+  const bool loop_on = l->bn_carrier > 0.0;
+  int        id_freq = loop_on ? dp_tlm_probe (tlm, name[2], decim) : -1;
   /* The command that actually drives the LO -- integ + kp*e, not the
      integrator alone. That sum is the frequency the receiver is APPLYING and
      is what a consumer watching a Doppler profile wants; `car.freq` is the
      integrator, i.e. the frequency MEMORY the loop carries, and on a
      ramp the two differ by exactly the proportional term. Publishing only the
      integrator made a correctly-tracking loop look like it was lagging. */
-  int id_nco    = dp_tlm_probe (tlm, name[3], decim);
+  int id_nco    = loop_on ? dp_tlm_probe (tlm, name[3], decim) : -1;
   int id_locked = dp_tlm_probe (tlm, name[4], decim);
   int id_sym_i  = dp_tlm_probe (tlm, name[5], decim);
   int id_sym_q  = dp_tlm_probe (tlm, name[6], decim);
-  if (id_lock < 0 || id_e < 0 || id_freq < 0 || id_nco < 0 || id_locked < 0
-      || id_sym_i < 0 || id_sym_q < 0)
+  if (id_lock < 0 || id_e < 0 || (loop_on && (id_freq < 0 || id_nco < 0))
+      || id_locked < 0 || id_sym_i < 0 || id_sym_q < 0)
     {
       /* Table full: undo the timing loop so nothing is left half-armed. */
       (void)dp_ratesync_loop_set_telemetry (&l->timing, NULL, sync, decim);

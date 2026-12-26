@@ -582,7 +582,7 @@ main (int argc, char **argv)
   size_t kicked = 0;
   /* N: one decay time of the demodulator's timing loop, from the library's
      settle time at a 1/e tolerance (symbols, since the bn is
-     symbol-normalized). The full 2 % settle (778.5 symbols) outlasts the
+     symbol-normalized). The full 2 % settle is most of the
      725-symbol payload, so it cannot split a frame; a residual left by the
      gap is largest inside the first decay time. */
   const size_t first_n = (size_t)ceil (

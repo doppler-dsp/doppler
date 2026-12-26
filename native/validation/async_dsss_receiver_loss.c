@@ -317,10 +317,9 @@ burst (point_t *pt, const uint8_t *code, double es, uint32_t seed, double secs,
   dp_mpsk_receiver_state_t *mr = dp_mpsk_receiver_create (
       2, (double)SPS, (size_t)dp_mpsk_rx_derive_m_out ((double)SPS, 0),
       DP_MPSK_RX_PULSE_IANDD, DP_ASYNC_DSSS_RX_DEMOD_RRC_BETA,
-      DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN, DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
-      DP_ASYNC_DSSS_RX_DEMOD_ZETA, DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING,
-      DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0, DP_MPSK_RX_NUM_PHASES, 1,
-      DP_MPSK_RX_AGC_BW_RATIO);
+      DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN, 0.0, DP_ASYNC_DSSS_RX_DEMOD_ZETA,
+      DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING, DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH,
+      0.0, 0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO);
   dp_async_dsss_receiver_state_t *rx = whole ? make_rx (code, cn0) : NULL;
 
   /* One close (SEGMENTS partials) of slack above the bound, so a call that
@@ -447,11 +446,12 @@ burst (point_t *pt, const uint8_t *code, double es, uint32_t seed, double secs,
   }
   if (whole)
     {
-      int    ok     = 0;
-      size_t settle = dp_ber_settle (rx->rx->l.timing.bn, rx->rx->l.bn_carrier,
-                                     NULL, lk4, n4, &ok);
-      size_t base   = symbol_at (first4 == SIZE_MAX ? 0 : first4 * TE);
-      size_t at     = dp_ber_marker_place (
+      int    ok = 0;
+      size_t settle
+          = dp_ber_settle (rx->rx->l.timing.bn, adsss_carrier_bn_symbol (rx),
+                           NULL, lk4, n4, &ok);
+      size_t base = symbol_at (first4 == SIZE_MAX ? 0 : first4 * TE);
+      size_t at   = dp_ber_marker_place (
           bits + base, n_bits - base, y4, n4, 2, settle + DP_BER_LAG_SPAN,
           DP_BER_SYNC_SYMS, DP_BER_LAG_SPAN, DP_BER_SYNC_PFA, 1);
       dp_ber_marker_t mk = { NULL, DP_BER_SYNC_SYMS,

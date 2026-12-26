@@ -182,9 +182,9 @@ python scripts/plot_capture.py rx.tlm --time \
     rx.state rx.sym.locked rx.sym.lock rx.car.nco
 ```
 
-A name matches by suffix, so `car.nco` alone would draw the demodulator's
-carrier loop, `rx.demod.car.nco`, beside the receiver's; the full names pick
-one each.
+A name matches by suffix, so `car.e` alone would draw the demodulator's phase
+error, `rx.demod.car.e`, beside the carrier loop's; the full names pick one
+each.
 
 With `--epoch` in place of `--time` the axis is the code period, which is the
 receiver's own unit of work, and the time is on top. `--flags` puts the lock

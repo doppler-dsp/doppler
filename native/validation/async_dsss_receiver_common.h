@@ -204,4 +204,14 @@ rx_tlm_capture_finish (dp_tlm_capture_t                     *cap,
   return rc == DP_OK && rx_tlm_rules_write (rx, path) == 0 ? 0 : 1;
 }
 
+/** @brief The receiver's carrier loop bandwidth, normalized to the symbol
+ *  rate: what a settling budget in symbols takes. The loop updates once a
+ *  code period; the demodulator's own carrier loop is off. */
+static inline double
+adsss_carrier_bn_symbol (const dp_async_dsss_receiver_state_t *rx)
+{
+  return rx->bn_carrier * rx->chip_rate
+         / ((double)rx->code_len * rx->symbol_rate);
+}
+
 #endif /* ASYNC_DSSS_RECEIVER_COMMON_H */

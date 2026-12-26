@@ -327,7 +327,7 @@ run_trial (const uint8_t *code, int cond, double cn0_dbhz, uint32_t seed,
       if (g_trace_every && b % g_trace_every == 0)
         {
           const double t = (double)n / FS;
-          printf ("  t=%6.2f s  %-8s  dopp est %9.1f Hz  loop2 nco %+.6f  "
+          printf ("  t=%6.2f s  %-8s  dopp est %9.1f Hz  car nco %+.6f  "
                   "err %+.3f  truth %9.1f Hz  code rate %.6f  chip %8.2f  "
                   "lock %.3f/%.3f  code %d sym %d  win %d\n",
                   t,
@@ -335,7 +335,7 @@ run_trial (const uint8_t *code, int cond, double cn0_dbhz, uint32_t seed,
                   : dp_async_dsss_receiver_get_tracking (rx) == 1 ? "tracking"
                                                                   : "refining",
                   dp_async_dsss_receiver_get_doppler_hz (rx),
-                  dp_async_dsss_receiver_get_nco_freq (rx),
+                  dp_async_dsss_receiver_get_car_nco_freq (rx),
                   dp_async_dsss_receiver_get_mpsk_last_error (rx),
                   ch ? CARRIER_HZ * (dp_doppler_channel_scale (ch, t) - 1.0)
                      : 0.0,

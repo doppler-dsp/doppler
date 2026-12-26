@@ -326,10 +326,11 @@ the demodulation.
 
 `AsyncDsssReceiver` wraps the whole acquire → carrier-refine → track chain
 behind one `steps()` call for the continuous *asynchronous* waveform
-(non-integer chips/symbol). It carries two carrier loops — a pre-despread
-Costas that tracks the Doppler dynamics before the code loop, and a
-post-despread mop-up loop — plus carrier→code aiding for coupled clock
-Doppler and a binary symbol-lock indicator. See the gallery page
+(non-integer chips/symbol). One carrier loop, ahead of the despreader, tracks
+the carrier and its Doppler and leaves the symbols on the real axis; the
+demodulator behind it only finds the timing and decides. The carrier loop also
+aids the code loop, for coupled clock Doppler, and a binary flag says when the
+symbols are locked. See the gallery page
 [AsyncDsssReceiver: the CCSDS 415.1-B-1 forward link](../gallery/async-dsss-receiver-415.md)
 for an end-to-end decode through physically-coupled Doppler.
 
@@ -337,8 +338,8 @@ The receiver reports one consistent picture by value through `status()`.
 It carries no timestamp: the caller owns the sample clock and stamps it.
 
 **You get every symbol, from the start of tracking, and choose which to use.**
-`locked` is a guide to how reliable they are. It is up when the code, both
-carrier loops, the symbols and the timing are all locked, and it has latency:
+`locked` is a guide to how reliable they are. It is up when the code, the
+carrier, the symbols and the timing are all locked, and it has latency:
 
 - **After it rises**, symbols are deemed reliable.
 - **Before it rises**, some may be as well. The timing locks last, 0.4 s after

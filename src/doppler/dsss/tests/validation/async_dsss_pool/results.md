@@ -147,7 +147,7 @@ The `--check` rows are re-run on every push (2.8 GHz, one draw a cell); the reco
 | PASS | [check] SECOND ran one draw at each of 38.8, 50.0 dB-Hz | `--check` SECOND | the same rows less one, refused |  |
 | PASS | [check] a distinct emitter at 38.8 dB-Hz on a 70 dB-Hz one's carrier is not released by the ghost rule | `--check` SECOND, B at 38.8 dB-Hz |  |  |
 | PASS | [check] a distinct emitter at 50.0 dB-Hz on a 70 dB-Hz one's carrier is not released by the ghost rule | `--check` SECOND, B at 50.0 dB-Hz |  |  |
-| PASS | [check] 20 dB under the strong emitter, B is held and decodes (BER 3.9e-03 < 1e-02) | `--check` SECOND, B at 50.0 dB-Hz | the same meter on a BER of 0.5 and on NaN: refused |  |
+| PASS | [check] 20 dB under the strong emitter, B is held and decodes (BER 2.5e-03 < 1e-02) | `--check` SECOND, B at 50.0 dB-Hz | the same meter on a BER of 0.5 and on NaN: refused |  |
 | PASS | [check] a distinct emitter the pool's own search takes is scored on that seed, with receiver 0 on the stronger emitter | `--check` SECOND seed 8, B at 50 dB-Hz |  | drop the pool-seeded branch: the draw reads as unscored |
 | PASS | [record] the full sweep is whole: 20 draws in every carrier and k (200 FORCED rows) and every carrier and level (200 SECOND rows) | data/forced.csv, data/second.csv | the record less one row, refused |  |
 | PASS | [record] every ghost-rule release of a forced ghost ended a whole nonzero number of image spacings off its parent (8 of 8) | data/forced.csv |  |  |

@@ -1825,8 +1825,8 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
       d->edge_hz = hb_edge_hz (fc, esn0, d->bn_car);
       if (fabs (d->ho_err_hz) <= d->edge_hz && rx->rx)
         {
-          d->budget_s = (double)dp_ber_settle_syms (rx->rx->l.timing.bn,
-                                                    rx->rx->l.bn_carrier)
+          d->budget_s = (double)dp_ber_settle_syms (
+                            rx->rx->l.timing.bn, adsss_carrier_bn_symbol (rx))
                         / DP_CCSDS_415_SYM;
           if (d->lock20)
             d->early_lock = d->t_lock_s < d->t_track_s + d->budget_s;

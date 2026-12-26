@@ -109,8 +109,8 @@ else is its default. After each push the script reads `status()` and
 
 The checks run on those rows and symbols. The symbol lock comes up while the
 demodulator's timing is still pulling in, so the window starts where the
-hand-off has settled: the receiver's own `settle_time` into the track (779
-symbols, from its demodulator's two loop bandwidths), or where
+hand-off has settled: the receiver's own `settle_time` into the track (its
+carrier loop's settling, then its timing loop's), or where
 the symbol lock is sustained, by
 [`ber.ber_lock_symbol`][doppler.ber.ber_lock_symbol] over each symbol's lock
 flag, if that is later. BER, EVM and M2M4 are scored on the same window.

@@ -771,7 +771,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
       /* The analytic budget, as a check where it predicts: a hand-over
          inside the loop's worst-start edge (carrier_edge.h). */
       const double bn_t = rx->rx->l.timing.bn;
-      const double bn_c = rx->rx->l.bn_carrier;
+      const double bn_c = adsss_carrier_bn_symbol (rx);
       if (fabs (out->handover_err_hz)
           <= hb_edge_hz (fc, esn0_db, rx->car.lf.bn))
         out->early_lock

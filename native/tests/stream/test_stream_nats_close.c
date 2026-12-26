@@ -22,7 +22,9 @@
 #include "doppler/dp_complex.h"
 #include "doppler/dp_interrupt.h"
 #include "doppler/dp_thread.h"
+#include "doppler/timing/timing_core.h"
 #include "dp_nats_test.h"
+#include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -211,6 +213,32 @@ test_retain (void)
   DP_CHECK (strcmp (dp_ctx_last_error (pub), "") == 0); /* still readable */
   dp_ctx_release (sub);
   dp_ctx_release (pub);
+  return 0;
+}
+
+/* ------------------------------------------------------------------
+ * A close whose server is reading takes as long as the close does, not the
+ * second a destroy waits for one that is not. The connection is closed on a
+ * thread of its own, which wakes the destroy: without that signal every
+ * destroy takes the whole second, and still returns DP_OK.
+ * ------------------------------------------------------------------ */
+#define CLOSE_GIVES_UP_MS 1000.0
+
+static int
+test_healthy_close (void)
+{
+  printf ("\n-- a destroy returns when the connection has closed --\n");
+  double best = INFINITY; /* of five: a loaded machine can hold up one */
+  for (int i = 0; i < 5; i++)
+    {
+      dp_pub_t *pub = dp_pub_create (dp_nats_endpoint ("quick"), DP_CF32);
+      DP_REQUIRE (pub != NULL);
+      const uint64_t t0 = dp_mono_ns ();
+      DP_CHECK (dp_pub_destroy (pub) == DP_OK);
+      best = fmin (best, (double)(dp_mono_ns () - t0) / 1e6);
+    }
+  printf ("   the quickest of five took %.2f ms\n", best);
+  DP_CHECK (best < CLOSE_GIVES_UP_MS / 2.0);
   return 0;
 }
 
@@ -496,6 +524,8 @@ main (void)
   if (test_destroy_during_recv () != 0)
     return 1;
   if (test_retain () != 0)
+    return 1;
+  if (test_healthy_close () != 0)
     return 1;
 #ifdef DP_TEST_HOLD_NATS_CALLS
   if (test_destroy_during_send () != 0)

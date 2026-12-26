@@ -18,6 +18,7 @@ import sys
 # --8<-- [start:track]
 import numpy as np
 
+from doppler.examples._extra import require
 from doppler.track import CarrierNda
 
 FS = 8000.0  # samples a second, 8 a symbol
@@ -84,6 +85,7 @@ def main(out_path: str = "carrier_nda_fade_demo.png") -> None:
         f, _ = track(x, present, 2)
         assert abs(f[-1] - truth[-1]) > BN * FS / 4
 
+    require("matplotlib")
     import matplotlib
 
     matplotlib.use("Agg")

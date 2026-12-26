@@ -351,7 +351,7 @@ test_composer_options (void)
     DP_CHECK (c->den == DP_CARRIER_NDA_DEN_LIMITER);
     dp_carrier_nda_update (c, z2, 0.0);
     dp_carrier_nda_disc (z2, 2, &lim, &lk);
-    DP_CHECK (c->last_error == lim);
+    DP_CHECK_NEAR (c->last_error, lim, 1e-6); /* two inlined copies */
     dp_carrier_nda_destroy (c);
     dp_carrier_nda_destroy (q);
   }
@@ -1038,13 +1038,13 @@ composed (double bn)
   return c;
 }
 
-/* The error dp_carrier_nda_steer() hands the third-order filter for @p z. */
+/* The error dp_carrier_nda_steer() handed the third-order filter: the loop's
+ * own last one, since a second dp_carrier_nda_disc() inlined here may round
+ * its single-precision arithmetic differently under -ffast-math. */
 static double
-filter_error (float _Complex z)
+filter_error (const dp_carrier_nda_state_t *c)
 {
-  double pe, lk;
-  dp_carrier_nda_disc (z, 2, &pe, &lk);
-  return pe / DP_CARRIER_NDA_DISC_SLOPE / TWOPI;
+  return c->last_error / DP_CARRIER_NDA_DISC_SLOPE / TWOPI;
 }
 
 /* 23a. The switch: what it refuses, what it carries. Every refusal leaves the
@@ -1175,7 +1175,7 @@ test_order_3_coast (void)
     {
       const float _Complex z = cexpf (I * 0.02f * (float)(1 + u % 7));
       dp_carrier_nda_update (c, z, 0.0);
-      const double cmd = dp_state_filter_step (&ref, filter_error (z));
+      const double cmd = dp_state_filter_step (&ref, filter_error (c));
       same &= fabs (c->ctl_cyc - cmd / 64.0) <= 1e-12 * fabs (cmd);
     }
   DP_CHECK_MSG (same, "an update's command is the state filter's");

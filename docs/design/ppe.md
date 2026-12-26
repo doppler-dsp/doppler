@@ -118,7 +118,7 @@ input takes more, since a rate gets one full row at most. A tone or noise takes
 far less, but a pulse takes it all: one strong sample has a flat spectrum at
 every chirp rate, so none can be ruled out. `validate_ppe_screen` runs such a
 pulse on the grids of two receivers and checks that it takes the points stated.
-At 859 rates over 25,808 samples that is 1.57 × 10^8 points and about 1.4 s on
+At 859 rates over 25,808 samples that is 1.57 × 10^8 points and 1.4 to 1.9 s on
 one x86-64 core, and noise alone 0.23 s. The cost never falls as the segment or
 the span grows, so a designer can bisect on it. `AsyncDsssReceiver` refuses a
 hand-over by it.

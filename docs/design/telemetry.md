@@ -146,6 +146,30 @@ and the one these times exist to measure.
 - **An event that cannot be placed says so**, with a reserved `n` that reads as
     NaN in Python. It is never guessed and never left out silently.
 
+### One counter, latched by the trigger
+
+There is one clock, the count of input samples, and an event's own trigger
+latches it. The triggers are the NCOs the loops already run:
+
+- **the epoch**: the code NCO wraps. The sample it wrapped on is the whole
+    part, and the phase left over, divided by the NCO's step, is how far before
+    that sample's end it did. Both are read at the wrap, before the loop steers,
+    so the step is the one that was running. A partial's edge is latched the same
+    way, where the phase passes it;
+- **the symbol**: the terminal resampler's accumulator passes its strobe, and
+    what is left over is the fraction, in that resampler's own samples.
+
+No second NCO is run for the probes. One at the sample rate would advance by
+exactly one a sample, which is the counter, and it could drift from nothing and
+tell nothing more. The loops' NCOs are read and never written.
+
+**A latch says when the trigger fired, which is not always where the event
+is.** The code NCO works on the input itself, so there the two are one. The
+symbol's strobe fires behind the code loop, a rate converter and the
+demodulator's filters: about 1.2 ms after the symbol's center at 415's rates.
+So the symbol's latch is carried back through those delays to its center, and
+the difference is `.sym.delay`.
+
 ### A part places its event, its owner places the part
 
 A loop knows where its event falls on its own input and nothing beyond that. So
@@ -156,12 +180,11 @@ the input clock.
 
 In `AsyncDsssReceiver` there are two such functions:
 
-- **the epoch's**: the code loop states where its code wrapped in the period it
-    was given (`dp_dll_get_code_wraps()`), and the receiver adds where the
-    period began;
+- **the epoch's**: the code loop states the latch in the period it was given,
+    and the receiver adds where the period began;
 - **the symbol's**: the demodulator states its strobe on its own input, and the
     receiver carries that back through the rate converter's group delay and
-    then between the code loop's partials, which lie between two wraps.
+    then between the code loop's partials, whose edges are latched.
 
 The converters, the NCO and the LO are only read: their group delays are part
 of their contract.
@@ -171,14 +194,14 @@ of their contract.
 One line a step, each with its worst case. Their sum is held under one sample
 at the highest dynamics of 415, on both carriers, at 11 and 12 MSa/s.
 
-| step                        | what is approximate                                                                                 | worst case, samples                                            |
-| --------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| the code wrap               | a straight line through the period, while the loop steers inside it                                 | `δ T / 4` for a relative rate step `δ` in a period of `T`: TBD |
-| a partial between two wraps | the code rate is constant over one epoch                                                            | TBD                                                            |
-| the rate converter          | nothing steers it, so its group delay is exact                                                      | TBD                                                            |
-| the demodulator's strobe    | one group delay for a resampler the timing loop is steering                                         | TBD, **measured first**                                        |
-| the fraction                | 1/65536 of a sample                                                                                 | 0.000015                                                       |
-| the arithmetic              | a double holds a sample count and its fraction to 1/65536 up to 2^37 samples, 3.5 hours at 11 MSa/s | 0.000008 to there                                              |
+| step                            | what is approximate                                                                                 | worst case, samples     |
+| ------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------- |
+| the code wrap, a partial's edge | the NCO's phase word, one part in 2^32 of a code period                                             | under 0.000001          |
+| a place inside a partial        | the code rate is constant over the partial, a quarter of an epoch                                   | TBD                     |
+| the rate converter              | nothing steers it, so its group delay is exact                                                      | TBD                     |
+| the demodulator's strobe        | one group delay for a resampler the timing loop is steering                                         | TBD, **measured first** |
+| the fraction                    | 1/65536 of a sample                                                                                 | 0.000015                |
+| the arithmetic                  | a double holds a sample count and its fraction to 1/65536 up to 2^37 samples, 3.5 hours at 11 MSa/s | 0.000008 to there       |
 
 **The strobe is measured before anything is built on it.** The test the
 receiver has today (`_test_sym_t_on_the_truth`) reads 0.002 symbol rms against

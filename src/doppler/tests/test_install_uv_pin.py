@@ -150,7 +150,7 @@ def _run(
 
 
 def test_a_wrong_version_is_replaced_with_the_pin(tmp_path: Path) -> None:
-    # Failing case: swiftgo-ai9465-two's uv 0.13.13 against a 0.13.6 pin.
+    # Failing case: a box's uv 0.13.13 against a 0.13.6 pin.
     _fake_uv(tmp_path / "bin" / "uv", "0.0.1")
     r, bin_dir, stubs = _run(tmp_path)
     assert r.returncode == 0, r.stderr

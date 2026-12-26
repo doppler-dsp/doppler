@@ -58,6 +58,11 @@ passes, which is what CI does, so this gate's execution home is a developer
 machine and the commit hook. A check that passes on a machine that cannot see
 the names is not a check that the names are absent.
 
+The names are the ones machines have TODAY. A machine that was renamed or
+retired has left every ssh config and tailnet, so its old name is known
+nowhere and passes here. Files that carry one are measurement records, which
+stay as they were written; take an old name out of code by hand.
+
 In CI the set holds only the runner's own name, and the runner's name is not a
 developer's machine. So the check says it is not checking and exits 0 when the
 derived set has nothing beyond the host's own name. That is the intent: CI

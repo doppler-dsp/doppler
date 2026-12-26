@@ -566,21 +566,25 @@ def _name_alternation(lowered: frozenset) -> re.Pattern:
     alt = "|".join(
         re.escape(n) for n in sorted(lowered, key=len, reverse=True)
     )
-    return re.compile(rf"(?=(?<![a-z0-9-])({alt})(?![a-z0-9-]))")
+    return re.compile(rf"(?=(?<![a-z0-9])({alt})(?![a-z0-9]))")
 
 
 def name_hits(text: str, names) -> list[str]:
     """The names in *names* that occur in *text* as WHOLE names.
 
-    Matching is case-insensitive and whole-name: a letter, digit or hyphen on
-    either side means the name is only part of a longer word, so ``box-7``
-    does not match ``box-70`` or ``mybox-7``. A dot on either side still
-    matches, so ``box-7.local`` names ``box-7``.
+    Matching is case-insensitive and whole-name: a letter or digit on either
+    side means the name is only part of a longer word, so ``box-7`` does not
+    match ``box-70`` or ``mybox-7``. Anything else is a boundary, a dot and a
+    hyphen included: ``box-7.local`` and ``box-7-two`` both name ``box-7``.
+    A hyphen must not hide a name: a second system on a machine may be
+    called the machine's name plus a suffix.
 
     >>> name_hits("Linux Box-7 6.18 x86_64", {"box-7"})
     ['box-7']
     >>> name_hits("box-70 and mybox-7", {"box-7"})
     []
+    >>> name_hits("measured on box-7-two", {"box-7"})
+    ['box-7']
     """
     if not names:
         return []

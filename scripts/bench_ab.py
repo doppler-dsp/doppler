@@ -615,7 +615,7 @@ def moved(before: dict, after: dict) -> list:
 #: needs sequential mode, whose floor is 1%.
 #:
 #: What 0.05 flags on identical code, from three parallel nulls on
-#: swiftgo-ai9465 (A = B, K = 5, portable). Only single-CPU paired rows are
+#: a Ryzen AI 9 465 (A = B, K = 5, portable). Only single-CPU paired rows are
 #: counted (each row read under its current name, none `row_threaded`), and
 #: each row's recorded median ratio and band is re-judged at 0.05 by
 #: `paired_verdict`'s rule:
@@ -869,7 +869,7 @@ def render_paired(result: dict, n_classes: int) -> str:
 
 #: The smallest difference, as a fraction of A's min, that is a verdict.
 #: Below it two worktrees of the SAME commit already differ: a null A/A run
-#: on the bench box (cachyos-x8664-ai465, K = 5, 2026-11-02) read every B
+#: on the bench box (a Ryzen AI 9 465, K = 5, 2026-11-02) read every B
 #: pass of two rows above A's best, 0.36% and 0.54% apart, a steady bias of
 #: the checkout (its path, its environment) that no band over passes sees.
 #: 1% is about twice that. A real slowdown under 1% reads as a TIE.

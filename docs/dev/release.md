@@ -56,14 +56,16 @@ release PR. Two rules keep that safe:
     left on local `main` was once measured (v0.57.0's set was stamped with
     a tree that never reached main). Rendering on the bench box mid-run
     would perturb its numbers, so use the second x86 box.
-- **The render box is x86, and the same one every release:**
-    swiftgo-ai9465. Plots move with the toolchain. An aarch64 render moved
-    38 of 59 plots in one release. The first render on swiftgo (GCC 14)
-    moved 26 plots that cachyos (GCC 16) had re-rendered pixel-identical
-    one release earlier. Rendering on one box keeps a moved plot meaning
-    moved code. A toolchain change on the render box (an OS reinstall, a
-    compiler upgrade) breaks that once: say so in the next gallery PR,
-    so its churn is not read as code.
+- **The render box is x86, the same one every release, and not the bench
+    box.** The maintainer's notes say which it is, since more than one box
+    has the same CPU. Before rendering, compare its `cc --version` with the
+    compiler the last gallery commit names. Plots move with the toolchain. An
+    aarch64 render moved 38 of 59 plots in one release. The first render on
+    another x86 box (GCC 14) moved 26 plots that the one before it (GCC 16)
+    had re-rendered pixel-identical one release earlier. Rendering on one
+    box keeps a moved plot meaning moved code. A toolchain change on the
+    render box (an OS reinstall, a compiler upgrade) breaks that once: say
+    so in the next gallery PR, so its churn is not read as code.
 
 If you added a new plot-generating script, add it to `GALLERY_SCRIPTS`
 in the Makefile before running `make gallery`.

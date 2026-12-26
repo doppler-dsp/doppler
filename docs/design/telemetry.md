@@ -161,11 +161,12 @@ the counter.
 fired, on the input's count, and is exact whatever filters lie between. How far
 back the filters reach is the pipeline's delay. It is one constant for each
 enable, in input samples, worked out from the design when the probe is attached
-and listed in the capture's sidecar: 0 for an epoch, the converters' group delay
-for a symbol. A symbol's center is its time less that constant.
+and listed in the capture's sidecar: 0 for an epoch, and for a symbol what
+[the error budget](#the-error-budget) gives. A symbol's center is its time less
+that constant.
 
-`.epoch.delay` and `.sym.delay` are the third quantity: from the enable to the end of the
-code period whose processing reported it. A lock flag is a statement about
+`.epoch.delay` and `.sym.delay` are the third quantity: from the enable to the
+end of the code period whose processing reported it. A lock flag is a statement about
 earlier symbols, and the two delays together are by how much. Neither depends on
 how the caller cuts the input.
 
@@ -188,21 +189,24 @@ The rules:
     attach. They are not in the saved state, which does not depend on whether
     anyone is watching; the sample count is what joins two parts of a run.
     `.sym.n` is thus the symbol's index in what the caller received since the
-    attach. As a probe's value a number is a float, so it is reported modulo
+    attach. Symbols a restored receiver still holds from before come out first
+    and have no record, so the first new one is numbered after them. As a probe's value a number is a float, so it is reported modulo
     2^24, about 70 minutes of epochs at 2.8 GHz; thinning uses the whole number.
-    A hand-over can repeat an epoch's number, so it is not a key: the time is.
+    A hand-over can close one boundary twice, so a number can repeat, and so can
+    a time: neither is a key.
 
-- **An event that cannot be placed** carries the reserved `n` of all ones, which
-    the reader that turns records into times gives as NaN. It must not be used
-    as a number. It keeps its number, and is never guessed or left
-    out.
+- **An event that cannot be placed** carries the reserved `n` of all ones, the
+    largest number there is, so a reader that sorts or searches must not see it.
+    `read_capture()` turns records into times once, for every reader, and gives
+    NaN there. The event keeps its number, and is never guessed or left out.
 
 - **Records come in the order they were known, not in the order of their
     times.** A symbol's strobe can lie behind epochs already reported, and
     in an earlier block. A reader that needs one order sorts by time.
 
 - **The records do not depend on the block size**, for every enable but
-    `block`, which is the block size.
+    `block`, which is the block size. So the count of a probe's records is not
+    the count of the caller's blocks.
 
 ### A part places its event, its owner places the part
 
@@ -229,32 +233,53 @@ at the highest dynamics of 415, on both carriers, at 11 and 12 MSa/s.
 | step                            | what is approximate                                             | worst case, samples |
 | ------------------------------- | --------------------------------------------------------------- | ------------------- |
 | the code wrap, a partial's edge | the NCO's phase word, one part in 2^32 of a code period         | under 0.000001      |
-| a place inside a partial        | nothing: the loop steers only as a partial closes               | under 0.000001      |
-| the symbol's strobe             | the phase words of the symbol NCO and the converter ahead of it | under 0.000001      |
+| a place inside a partial        | the rest of the sample it closed on runs at the old rate        | 0.00001, estimated  |
+| the symbol's strobe             | the phase words of the symbol NCO and the converter ahead of it | 0.0000003           |
 | the fraction                    | 1/65536 of a sample                                             | 0.000015            |
 
-**The pipeline's delay is a constant of the filters, and they have a ripple.** A
-polyphase resampler's arms do not all have quite the same delay, so the center
-of the input samples a symbol was made of lies within 3.4 samples of its time
-less the constant, on both carriers at 11 and 12 MSa/s. That is under 0.001 of
-a symbol. It is a property of the filters, it does not build up, and it moves no
-enable.
+**Nothing builds up.** On the receiver's own two converters, the strobe against
+the center of the samples it was made of moved by at most 0.007 samples over 955
+seconds at 2.2 GHz and 0.0004 over 750 seconds at 2.8 GHz, with no trend. A map
+that divides by the rate moves 1.7 and 1.1 samples there, because a converter
+steps by a 32-bit word of its rate.
+
+**The pipeline's delay for a symbol** is not the sum of the converters' group
+delays. With `G1` the rate converter's in partials and `G2` the demodulator's in
+its own inputs, it is
+
+`(G1 - 0.5) partials + (G2 - 1) demodulator inputs - 0.5 sample`
+
+because each figure counts one input that a place read from a phase word does
+not, a partial's latch is its closing edge, half a partial after its center, and
+the half sample taken off every edge comes off here. It is within 0.4 of a sample
+of the measured mean on both 415 carriers at 11 and 12 MSa/s.
+
+**Its tolerance is 4 samples**, about 0.001 of a symbol. A polyphase resampler's
+arms do not all have quite the same delay, and the delay is fixed in partials, so
+in samples it moves a little with Doppler. That is a property of the filters. It
+moves no enable.
 
 **The reference does not use the maps it judges:**
 
 - *the code wrap*: the code phase read after every single input sample, which
     brackets the wrap between two of them;
-- *the symbol*: the NCOs' phase words followed in whole numbers from the start
-    of the run, one input sample at a time;
-- *both*: the same signal, delayed by a known number of samples. Every event
+- *the symbol's strobe*: the NCOs' phase words followed in whole numbers from the
+    start of the run, one input sample at a time;
+- *the symbol's center*: its time less the constant, against the simulated
+    signal's own symbols, to the tolerance above. The phase words cannot show a
+    wrong constant or a strobe placed one partial out; this does;
+- *all of them*: the same signal, delayed by a known number of samples. Every event
     moves by that number, also after an hour's worth of samples.
+
+Both are also run on a converter with stages ahead of its resampler, which keeps
+its place in other fields.
 
 ### After an attach or a restore
 
 The phases an enable is read from are in the receiver's saved state, and the
 partials' edges are latched as they pass. So after an attach in mid-track or a
 `set_state()`, symbols are unplaced only until the partials they lie between have
-been seen, a few code periods, and not until the next seed.
+been seen, about two code periods, and not until the next seed.
 
 ### From a sample to the caller's timestamp
 
@@ -264,6 +289,9 @@ been seen, a few code periods, and not until the next seed.
 - **A new index that is not where the count stands is a jump**: samples were
     lost, or a recording was entered elsewhere. It holds from that block on,
     and events on samples still held from before keep the earlier numbering.
+    Edges are latched on the receiver's own count and the finished time is
+    converted: between two edges on either side of a jump, the caller's index
+    would put a strobe somewhere in the gap.
 - **A block's timestamp belongs to that block.** A sample clock 1 ppm from its
     nominal rate is 11 samples out after one second at 11 MSa/s, so one
     timestamp at the start of a run is not enough. A caller with a timestamp a

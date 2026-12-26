@@ -156,6 +156,9 @@ void dp_tlm_sink_close (
 
 
 
+If the server has stopped reading, this gives up after 1 s, as [**dp\_pub\_destroy()**](group__pubsub.md#function-dp_pub_destroy) does, and does not report it: records the stream had taken and not yet sent may be lost, and [**dp\_tlm\_sink\_lost()**](tlm__sink_8h.md#function-dp_tlm_sink_lost) does not count them.
+
+
 
 
 **Parameters:**

@@ -345,7 +345,8 @@ buffered when the connection closes — measured, 0 frames lost in 25
 publish-then-close cycles. But that flush is **best-effort, capped at
 500 ms, and reports nothing**, so a backlog that cannot drain in half a
 second is dropped in silence, and on a link slower than loopback that is
-not a large backlog.
+not a large backlog. The destroy reports one case only: a server that has
+stopped reading, so that the connection did not close at all.
 
 `dp_pub_flush()` / `Publisher.flush()` is the round trip: a budget you
 chose and an answer you can act on (`DP_ERR_TIMEOUT` / `TimeoutError`

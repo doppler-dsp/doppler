@@ -124,9 +124,11 @@ int dp_wfm_stream_sink_drain(dp_wfm_stream_sink_t *sink, int timeout_ms);
  * @brief Close the sink and destroy the publisher.
  *
  * Best-effort on its own: the client flushes what is still buffered for at
- * most 500 ms and reports nothing, so a tail it cannot push out in that
- * time is dropped silently. Call dp_wfm_stream_sink_drain() first on any
- * run whose tail matters; close is then just the free.
+ * most 500 ms, and if the server has stopped reading, the close gives up
+ * after 1 s, as dp_pub_destroy() does. This call reports neither, so a tail
+ * that did not get out in time is dropped silently. Call
+ * dp_wfm_stream_sink_drain() first on any run whose tail matters; close is
+ * then just the free.
  *
  * @param sink May be NULL.
  */

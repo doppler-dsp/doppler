@@ -149,6 +149,9 @@ plugins:
 
 markdown_extensions:
   - admonition
+  # `> [!NOTE]`, the callout GitHub renders too: the one form a page uses
+  # (scripts/check_github_view.py refuses `!!!`).
+  - github-callouts
   - attr_list
   - pymdownx.arithmatex:
       generic: true

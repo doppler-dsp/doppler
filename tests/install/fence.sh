@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # fence.sh <file> <heading regex> <line regex> [language, default sh]
-# (a fence indented inside an admonition is read too, its indent removed)
+# (a fence inside a callout, behind `> `, is read too, the `> ` removed)
 #
 # Print the first ```sh block after the heading that contains the line,
 # without its fences. consumer-walk.sh runs what this prints, and
@@ -10,8 +10,11 @@
 set -euo pipefail
 awk -v h="$2" -v l="$3" -v lang="${4:-sh}" '
     $0 ~ h { on = 1 }
-    # A fence may sit inside an admonition (indented); its own indent is
-    # stripped from the block, so the lines come out as the reader types them.
+    # A fence may sit inside a callout, which is a quote: its `> ` becomes an
+    # indent. The indent is stripped from the block, so the lines come out as
+    # the reader types them. A `> ` in a fence that is not quoted is its text.
+    !infence { quoted = /^>( |$)/ }
+    quoted { sub(/^> ?/, "  ") }
     on && !infence && match($0, /^ *```/) && substr($0, RLENGTH + 1) == lang {
         ind = RLENGTH - 3; blk = ""; infence = 1; next
     }

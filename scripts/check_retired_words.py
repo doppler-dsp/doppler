@@ -56,7 +56,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from _docs_pages import pages, prose
+from _docs_pages import page_text, pages, prose
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -264,7 +264,7 @@ def main(argv: list[str] | None = None) -> int:
     where: dict[tuple[str, str], list[tuple[int, Row]]] = {}
     for page in scanned:
         rel = page.relative_to(root).as_posix()
-        text = page.read_text(encoding="utf-8", errors="replace")
+        text = page_text(page)
         for line, row in scan_page(text, rows, _is_design(rel)):
             key = (rel, row.phrase.lower())
             seen[key] += 1

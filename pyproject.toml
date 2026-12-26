@@ -245,6 +245,8 @@ docs = [
     # against the old mkdocstrings fails to render every API page
     # (Highlight.__init__() missing 'md').
     "zensical>=0.1.1; python_version >= '3.11'",
+    # The callout GitHub renders, `> [!NOTE]`, on the site too (#4163).
+    "markdown-callouts>=0.4; python_version >= '3.10'",
     "mkdocs-glightbox>=0.4; python_version >= '3.10'",
     "mkdocstrings[python]>=1.0.8; python_version >= '3.11'",
     "mkdocstrings-python>=2.0.10; python_version >= '3.11'",

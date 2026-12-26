@@ -120,7 +120,7 @@ import re
 import subprocess
 import sys
 
-from _docs_pages import pages, prose
+from _docs_pages import pages, prose, unquoted
 from _gitbase import (
     BaseUnreadableError,
     in_git_repo,
@@ -569,6 +569,8 @@ def main(argv: list[str] | None = None) -> int:
             text = f.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
+        if f.suffix == ".md":
+            text = unquoted(text)
         if f.suffix == ".py" and SPECIMEN_MARK in text:
             continue
         if f.relative_to(root) == BARE_EXEMPT:

@@ -1768,6 +1768,7 @@
 * **dp\_pn\_set\_state** ([**pn\_core.h**](pn__core_8h.md))
 * **dp\_pn\_state\_bytes** ([**pn\_core.h**](pn__core_8h.md))
 * **dp\_pn\_step** ([**pn\_core.h**](pn__core_8h.md))
+* **dp\_ppe\_cost** ([**ppe\_core.h**](ppe__core_8h.md))
 * **dp\_ppe\_create** ([**ppe\_core.h**](ppe__core_8h.md))
 * **dp\_ppe\_destroy** ([**ppe\_core.h**](ppe__core_8h.md))
 * **dp\_ppe\_estimate** ([**ppe\_core.h**](ppe__core_8h.md))

@@ -75,6 +75,8 @@ extern "C"
   int dp_ppe_grid (size_t max_len, double max_rate, size_t *nfft,
                    size_t *n_rate);
 
+  double dp_ppe_cost (size_t max_len, double max_rate);
+
   double dp_ppe_noise_cells (size_t n, double max_rate, double t);
 
   double dp_ppe_noise_design (size_t n, double max_rate, double pfa,

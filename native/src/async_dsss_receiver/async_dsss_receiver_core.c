@@ -296,12 +296,12 @@ adr_fine_cap (size_t d, int k, double T, double block_s)
 }
 
 /* Is an estimate over a dwell of d blocks within
-   DP_ASYNC_DSSS_RX_FINE_MAX_POINTS grid points?
-   Counted, so a design no machine can hold costs nothing to refuse
-   (doppler#3785). The points never fall as the dwell grows, so a dwell that
-   fails this fails it at every longer one. More sums than points are refused
-   before the count is cast. Fewer than an estimate needs have no grid and
-   count as none: too short, not too costly. */
+   DP_ASYNC_DSSS_RX_FINE_MAX_POINTS points?
+   Asked of the estimator before it is built, so a design no machine can hold
+   costs nothing to refuse (doppler#3785). The points never fall as the dwell
+   grows, so a dwell that fails this fails it at every longer one. More sums
+   than points are refused before the count is cast. Fewer than an estimate
+   needs have no cost (NaN): too short, not too costly. */
 static int
 adr_fine_affordable (size_t d, int k, double T, double max_rate,
                      double block_s)
@@ -309,11 +309,8 @@ adr_fine_affordable (size_t d, int k, double T, double max_rate,
   if (!(((double)d * block_s / T + 2.0) * (double)k
         <= (double)DP_ASYNC_DSSS_RX_FINE_MAX_POINTS))
     return 0;
-  size_t nfft = 0, n_rate = 0;
-  (void)dp_ppe_grid (adr_fine_cap (d, k, T, block_s), max_rate, &nfft,
-                     &n_rate);
-  return (double)nfft * (double)n_rate
-         <= (double)DP_ASYNC_DSSS_RX_FINE_MAX_POINTS;
+  return !(dp_ppe_cost (adr_fine_cap (d, k, T, block_s), max_rate)
+           > (double)DP_ASYNC_DSSS_RX_FINE_MAX_POINTS);
 }
 
 /* The sums a dwell of d blocks gives. */

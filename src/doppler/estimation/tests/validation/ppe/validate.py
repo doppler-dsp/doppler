@@ -828,7 +828,16 @@ def _sec_screen(d: Data) -> None:
     )
     R.md()
     R.table(
-        ["samples", "rates", "tone", "draws", "equal", "most full rows"],
+        [
+            "samples",
+            "rates",
+            "tone",
+            "draws",
+            "equal",
+            "most full rows",
+            "points taken",
+            "`dp_ppe_cost()`",
+        ],
         [
             [
                 f"{int(r['n']):,}",
@@ -838,10 +847,18 @@ def _sec_screen(d: Data) -> None:
                 f"{int(r['draws'])}",
                 f"{int(r['same'])}",
                 f"{int(r['full'])}",
+                f"{int(r['took']):,}",
+                f"{int(r['cost']):,}",
             ]
             for r in d.screen
         ],
     )
+    R.md(
+        "The last two columns are the transform points the draw with the most "
+        "full rows took, and the most `dp_ppe_cost()` said an estimate of "
+        "that size would take."
+    )
+    R.md()
     R.md(
         "The larger comparison, at the sizes `AsyncDsssReceiver`'s hand-over "
         "searches, is in `docs/design/ppe.md` section 2, with the command."
@@ -1106,6 +1123,12 @@ def limits(d: Data) -> None:
         s["refused"] == 3,
         "`spectrum()` gives nothing for a segment too short or too long, or "
         "a rate that is not finite",
+    )
+    most = max(r["took"] / r["cost"] for r in d.screen)
+    R.limit(
+        most <= 1.0,
+        f"no draw of a rate search takes more transform points than "
+        f"`dp_ppe_cost()` says: at most {most:.0%} of them",
     )
     draws = int(sum(r["draws"] for r in d.screen))
     R.limit(

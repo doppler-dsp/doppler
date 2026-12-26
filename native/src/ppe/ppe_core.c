@@ -22,6 +22,10 @@
    samples the same spectrum at fewer points, and the parabola misses a little
    between them. validate_ppe_screen measures it. */
 #define PPE_SCREEN_DB 0.25
+/* The most full rows a screened search is counted for: this many, or one rate
+   in PPE_FULL_SHARE where that is more. validate_ppe_screen holds it. */
+#define PPE_FULL_FEW 100u
+#define PPE_FULL_SHARE 4u
 
 int
 dp_ppe_grid (size_t max_len, double max_rate, size_t *nfft, size_t *n_rate)
@@ -66,6 +70,21 @@ screen_len (size_t max_len)
   while (dp_fft_smooth_floor (n) != n)
     n += 32u;
   return n;
+}
+
+double
+dp_ppe_cost (size_t max_len, double max_rate)
+{
+  size_t nfft, n_rate;
+  if (dp_ppe_grid (max_len, max_rate, &nfft, &n_rate) != DP_OK)
+    return NAN;
+  if (n_rate <= PPE_SCREEN_BATCH)
+    return (double)n_rate * (double)nfft;
+  size_t full = n_rate / PPE_FULL_SHARE;
+  full        = full < PPE_FULL_FEW ? PPE_FULL_FEW : full;
+  full        = full > n_rate ? n_rate : full;
+  return (double)n_rate * (double)screen_len (max_len)
+         + (double)full * (double)nfft;
 }
 
 static void

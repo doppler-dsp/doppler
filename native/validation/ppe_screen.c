@@ -37,11 +37,10 @@
  *
  * Asserted: with the tone at -11 dB every answer is equal, and so is every
  * one of --check's. In the other rows at most 1 in 1,000 differs, and by no
- * more than that. No draw of a long search needs a quarter of the full rows.
- * The draw that needs the most is timed, the longest call a receiver's
- * hand-over makes; no time is asserted. A row's draws with no miss still allow
- * a rate of misses: the last lines print its 95% limit for each group of
- * sizes.
+ * more than that. No draw takes more points than dp_ppe_cost() says. The draw
+ * that needs the most is timed, the longest call a receiver's hand-over makes;
+ * no time is asserted. A row's draws with no miss still allow a rate of
+ * misses: the last lines print its 95% limit for each group of sizes.
  *
  * --check: 1,026 samples, 60 draws a row, and four rows of 25 draws, each
  * with a draw one part of the search decides: the margin, the step to a
@@ -51,9 +50,11 @@
  *
  * Without --check a row is N draws, and 20 N of the short one; --short
  * leaves the hand-over's sizes out, for the many draws a rare miss needs.
+ * --size runs noise alone at one other size, N samples and R rates, and
+ * times it.
  *
  * Usage:  validate_ppe_screen [--check] [--emit] [--short] [--draws N]
- *                             [--seed S]
+ *                             [--seed S] [--size N R]
  */
 #include "doppler/awgn/awgn_core.h"
 #include "doppler/detection/detection_core.h"
@@ -225,19 +226,29 @@ run_row (sc_row_t r, int emit)
   qsort (r.gap, r.draws, sizeof *r.gap, cmp);
   const double p99 = r.gap[(size_t)(0.99 * (double)(r.draws - 1))];
   const double max = r.gap[r.draws - 1];
+  /* What the draw with the most full rows took, and what was said before. */
+  const double half
+      = ((double)r.n_rate - 0.5) / (4.0 * (double)r.n * (double)r.n);
+  dp_ppe_state_t *p    = dp_xnn (dp_ppe_create (r.n, half));
+  const size_t    nfft = p->nfft;
+  const double    took
+      = (double)p->n_rate * (double)p->scr_nfft + (double)full * (double)nfft;
+  const double cost = dp_ppe_cost (r.n, half);
+  dp_ppe_destroy (p);
   if (emit)
-    printf ("%zu,%zu,%.0f,%d,%zu,%zu,%zu,%.4f,%.4f,%.0f,%.4f,%zu,%zu\n", r.n,
-            r.n_rate, r.snr_db, r.part, r.draws, same, moved, p99, max, off,
-            low, full, wide);
+    printf (
+        "%zu,%zu,%.0f,%d,%zu,%zu,%zu,%.4f,%.4f,%.0f,%.4f,%zu,%zu,%.0f,%.0f\n",
+        r.n, r.n_rate, r.snr_db, r.part, r.draws, same, moved, p99, max, off,
+        low, full, wide, took, cost);
   else
     printf (
         "  %zu samples, %zu rates, %.0f dB%s: %zu of %zu equal; the winner "
         "read at most %.3f dB under its full row, and was not the "
         "highest screened in %zu. A miss: at most %.0f steps off and "
         "%.3f dB lower. Full rows: at most %zu, %zu with the bound for a "
-        "margin\n",
+        "margin. %.3g points, and at most %.3g said before\n",
         r.n, r.n_rate, r.snr_db, r.part ? ", partly there" : "", same, r.draws,
-        max, moved, off, low, full, wide);
+        max, moved, off, low, full, wide, took, cost);
   if (r.timed && !emit)
     printf ("    the draw with %zu full rows takes %.1f ms on one thread\n",
             full, sc_time (&r, slow));
@@ -247,8 +258,10 @@ run_row (sc_row_t r, int emit)
   DP_CHECK_MSG ((r.draws - same) * 1000 <= r.draws, "a miss is rare");
   DP_CHECK_MSG (low <= fmax (0.0, max - SC_MARGIN_DB),
                 "and loses less than the winner read low by");
-  if (r.n_rate > 100)
-    DP_CHECK_MSG (4 * full < r.n_rate, "most rates are ruled out");
+  DP_CHECK_MSG (took <= cost, "within the cost stated");
+  if (r.n_rate > 400)
+    DP_CHECK_MSG (cost < (double)r.n_rate * (double)nfft,
+                  "and the cost is under the whole surface's");
   if (r.past)
     DP_CHECK_MSG (max > SC_MARGIN_DB, "a winner read past the margin");
   DP_CHECK_MSG (moved > 0, "the control: a margin of 0 would lose some");
@@ -266,8 +279,8 @@ int
 main (int argc, char **argv)
 {
   int      emit = 0, chk = 0, brief = 0;
-  size_t   draws = SC_DRAWS;
-  uint64_t seed  = 1;
+  size_t   draws = SC_DRAWS, one_n = 0, one_r = 0;
+  uint64_t seed = 1;
   for (int i = 1; i < argc; i++)
     {
       emit |= strcmp (argv[i], "--emit") == 0;
@@ -277,13 +290,31 @@ main (int argc, char **argv)
         draws = strtoul (argv[++i], NULL, 10);
       else if (strcmp (argv[i], "--seed") == 0 && i + 1 < argc)
         seed = strtoull (argv[++i], NULL, 10);
+      else if (strcmp (argv[i], "--size") == 0 && i + 2 < argc)
+        {
+          one_n = strtoul (argv[++i], NULL, 10);
+          one_r = strtoul (argv[++i], NULL, 10);
+        }
     }
   DP_REQUIRE (draws >= 1);
   if (emit)
     printf ("# "
             "screen\nn,n_rate,snr_db,part,draws,same,moved,p99_db,max_db,off_"
             "steps,"
-            "off_db,full,wide\n");
+            "off_db,full,wide,took,cost\n");
+  if (one_n)
+    {
+      sc_row_t r = { .n      = one_n,
+                     .n_rate = one_r,
+                     .snr_db = -INFINITY,
+                     .draws  = draws,
+                     .seed   = seed,
+                     .timed  = 1 };
+      (void)run_row (r, emit);
+      if (emit)
+        DP_TEST_EMIT_END ("validate_ppe_screen");
+      DP_TEST_END ("validate_ppe_screen");
+    }
   static const struct
   {
     size_t n, n_rate;

@@ -399,6 +399,44 @@ main (void)
     DP_CHECK (n_rate == 8193);
   }
 
+  /* dp_ppe_cost(): the points of the transforms an estimator makes, counted
+     from the built one's own lengths. One transform, eight rates or fewer in
+     full, then a first pass over every rate and a quarter of them, or 100,
+     again. It never falls with either argument, which lets a designer bisect
+     on it. Sabotage: the quarter alone -> the 53-rate row red; the first
+     pass left out -> the last two red; a floor put only over 400 rates ->
+     the fall is red. */
+  {
+    const double spans[] = { 0.0, 1e-9, 5e-5, 1e-3 };
+    const size_t again[] = { 1, 3, 53, 1049 / 4 };
+    for (int i = 0; i < 4; i++)
+      {
+        dp_ppe_state_t *p = dp_ppe_create (L, spans[i]);
+        DP_REQUIRE (p != NULL);
+        const size_t want = p->n_rate * p->scr_nfft + again[i] * p->nfft;
+        DP_CHECK (dp_ppe_cost (L, spans[i]) == (double)want);
+        dp_ppe_destroy (p);
+      }
+    DP_CHECK (isnan (dp_ppe_cost (2, 0.0)));
+    DP_CHECK (isnan (dp_ppe_cost (64, -1.0)));
+    double was  = 0.0;
+    int    fell = 0;
+    for (double r = 0.0; r < 2e-3; r += 2e-6)
+      {
+        const double c = dp_ppe_cost (L, r);
+        fell += c < was;
+        was = c;
+      }
+    was = 0.0;
+    for (size_t n = 4; n < 2000; n++)
+      {
+        const double c = dp_ppe_cost (n, 1e-3);
+        fell += c < was;
+        was = c;
+      }
+    DP_CHECK (fell == 0);
+  }
+
   float _Complex *y = malloc (L * sizeof *y);
   DP_CHECK (y != NULL);
 

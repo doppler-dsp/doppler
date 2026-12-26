@@ -386,9 +386,8 @@ extern "C"
                                                          size_t code_len,
                                                          size_t segments);
 
-  /** The most work one fine estimate may ask for: points of
-   *  PolynomialPhaseEstimator's grid, chirp-rate hypotheses times transform
-   *  length (dp_ppe_grid()). The estimate runs inside one call, so this is
+  /** The most work one fine estimate may ask for: the transform points
+   *  PolynomialPhaseEstimator says it takes at most (dp_ppe_cost()). The estimate runs inside one call, so this is
    *  the longest a hand-over may hold up the receiver's caller.
    *
    *  A chosen limit, not a derived one: about 2 s on the core below, under
@@ -468,10 +467,9 @@ extern "C"
    * chirp rates join the noise's cells in both terms, and the dwell is
    * designed again with them. Derived, not a threshold.
    *
-   * **What it may cost.** One estimate is counted as `n_rate` transforms of
-   * `nfft` points (dp_ppe_grid()) at the length the receiver buffers, run
-   * inside one call; a rate search costs less than that
-   * (dp_ppe_estimate()). A design whose estimate covers more than
+   * **What it may cost.** One estimate runs inside one call, and the
+   * estimator says what it takes at most at the length the receiver buffers
+   * (dp_ppe_cost()). A design whose estimate covers more than
    * #DP_ASYNC_DSSS_RX_FINE_MAX_POINTS points would stall its caller at every
    * hand-over, so it is refused with `too_costly` set. The points are
    * counted before anything is allocated.

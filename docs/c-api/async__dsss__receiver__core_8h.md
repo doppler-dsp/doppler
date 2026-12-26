@@ -1014,7 +1014,7 @@ One pair sum's SNR is `g = (gamma/K) rho^2/kappa (1 - eps)^2 sinc^2(e T / K)`, w
 **The rate axis.** A carrier changing at `rate_hz_s` Hz/s puts a chirp of `M rate (T/K)^2` cycles a sum squared on the tone. Over the dwell found above, the window's coherent sum loses `chirp_loss_db` at max\_rate 0. The axis turns on exactly when that loss would leave the dwell short of `p_ho`; the estimator then searches that half-span, its chirp rates join the noise's cells in both terms, and the dwell is designed again with them. Derived, not a threshold.
 
 
-**What it may cost.** One estimate is counted as `n_rate` transforms of `nfft` points ([**dp\_ppe\_grid()**](ppe__core_8h.md#function-dp_ppe_grid)) at the length the receiver buffers, run inside one call; a rate search costs less than that ([**dp\_ppe\_estimate()**](ppe__core_8h.md#function-dp_ppe_estimate)). A design whose estimate covers more than [**DP\_ASYNC\_DSSS\_RX\_FINE\_MAX\_POINTS**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_fine_max_points) points would stall its caller at every hand-over, so it is refused with `too_costly` set. The points are counted before anything is allocated.
+**What it may cost.** One estimate runs inside one call, and the estimator says what it takes at most at the length the receiver buffers ([**dp\_ppe\_cost()**](ppe__core_8h.md#function-dp_ppe_cost)). A design whose estimate covers more than [**DP\_ASYNC\_DSSS\_RX\_FINE\_MAX\_POINTS**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_fine_max_points) points would stall its caller at every hand-over, so it is refused with `too_costly` set. The points are counted before anything is allocated.
 
 
 At the 415.1-B-1 floor (C/N0 38.77 dB-Hz, Gold-1023, 3,000 symbols a second, refine\_segments 10, e 3,000 Hz, eps 0.25, blocks of 5.33 ms, pfa 1e-3) K is 5 and the dwell is 40 blocks at 2.2 GHz and 43 at 2.8 GHz, at p\_ho 0.99; 30 / 33 at 0.9 and 49 / 52 at 0.999, with no rate.
@@ -3494,7 +3494,7 @@ Damping factor of both Dlls (the tracker and the refine collector).
 
 
 
-The most work one fine estimate may ask for: points of PolynomialPhaseEstimator's grid, chirp-rate hypotheses times transform length ([**dp\_ppe\_grid()**](ppe__core_8h.md#function-dp_ppe_grid)). The estimate runs inside one call, so this is the longest a hand-over may hold up the receiver's caller.
+The most work one fine estimate may ask for: the transform points PolynomialPhaseEstimator says it takes at most ([**dp\_ppe\_cost()**](ppe__core_8h.md#function-dp_ppe_cost)). The estimate runs inside one call, so this is the longest a hand-over may hold up the receiver's caller.
 
 
 A chosen limit, not a derived one: about 2 s on the core below, under the 113 x 2^20 = 118,489,088 points that stalled a pool (doppler#3785). The 415.1-B-1 point asks for 16,384 or 32,768.

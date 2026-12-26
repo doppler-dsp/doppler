@@ -133,11 +133,8 @@ extern "C"
   /**
    * @brief The grid an estimator of this size searches, without building it.
    *
-   * dp_ppe_create() sizes itself with this, so the two cannot differ. One
-   * dp_ppe_estimate() call answers as `n_rate` transforms of `nfft` points
-   * would, so `n_rate * nfft` is a measure of its cost that a designer can
-   * weigh before any memory is asked for. It is a high one with a rate
-   * search, which transforms most rates at a shorter length.
+   * dp_ppe_create() sizes itself with this, so the two cannot differ. What an
+   * estimate over the grid costs is dp_ppe_cost().
    *
    * @param max_len   Maximum input sequence length (>= 4).
    * @param max_rate  Chirp-rate search half-span (cycles/sample^2), >= 0.
@@ -155,6 +152,34 @@ extern "C"
    */
   int dp_ppe_grid (size_t max_len, double max_rate, size_t *nfft,
                    size_t *n_rate);
+
+  /**
+   * @brief The most one estimate costs, in transform points, without building
+   *        the estimator.
+   *
+   * The points of every transform dp_ppe_estimate() makes, summed, so that a
+   * designer can weigh a search before any memory is asked for. With eight
+   * rates or fewer that is `n_rate * nfft`. A longer search transforms every
+   * rate at a little over `2 * max_len` points and the likely ones again at
+   * `nfft`. How many that is depends on the signal, and noise alone needs the
+   * most: here it is taken as a quarter of the rates or 100, whichever is
+   * more, and never more than there are. The quarter is measured and not a
+   * bound: `validate_ppe_screen` fails when a draw needs more.
+   *
+   * It never falls as either argument grows.
+   *
+   * @param max_len   Maximum input sequence length (>= 4).
+   * @param max_rate  Chirp-rate search half-span (cycles/sample^2), >= 0.
+   * @return The points; NaN for an argument dp_ppe_create() refuses.
+   * @code
+   * if (dp_ppe_cost (512, 0.0) != 2048.0)     // one transform
+   *   return 1;
+   * // 53 rates at 1,024 points, and at most all of them again at 2,048
+   * if (dp_ppe_cost (512, 5e-5) != 53.0 * (1024.0 + 2048.0))
+   *   return 1;
+   * @endcode
+   */
+  double dp_ppe_cost (size_t max_len, double max_rate);
 
   /**
    * @brief How many independent noise cells the search is worth, at a level.

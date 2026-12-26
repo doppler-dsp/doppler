@@ -111,6 +111,15 @@ So its peak is lower than the best by less than what the best read low by, less
 at the hand-over's sizes, for a clean tone, which needs the fewest full rows. The
 harness times the draw that needed the most.
 
+**What a search costs is the estimator's to say.** `dp_ppe_cost()` answers in
+transform points, before anything is built: every rate at the first pass's
+length, and at full length a quarter of the rates or 100, whichever is more. Up
+to eight rates it is every row in full. The number of full rows depends on the
+signal, so that part is measured and not a bound: `validate_ppe_screen` fails
+when a draw needs more than the cost says. It never falls as the segment or the
+span grows, so a designer can bisect on it. `AsyncDsssReceiver` refuses a
+hand-over by it.
+
 ______________________________________________________________________
 
 ## 3. The grid is coarse; the refinement is what makes it accurate
@@ -331,6 +340,7 @@ dp_ppe_result_t dp_ppe_estimate (dp_ppe_state_t *state, const float _Complex *x,
 double dp_ppe_noise_threshold_db (const dp_ppe_state_t *state, size_t n,
                                   double pfa);
 /* without an estimator, for a designer */
+double dp_ppe_cost (size_t max_len, double max_rate);
 double dp_ppe_noise_cells (size_t n, double max_rate, double t);
 double dp_ppe_noise_design (size_t n, double max_rate, double pfa,
                             double *t);

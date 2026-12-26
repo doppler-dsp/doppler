@@ -118,6 +118,66 @@ def test_names_each_kind(tmp_path: Path, body: str, said: str) -> None:
     assert f"FAIL (1)\n  doppler/b/b.h: {said} has no" in r.stdout
 
 
+#: The two places a name hides from the parse: a branch this host skips, and
+#: the other arm of one it takes.
+_SKIPPED = [
+    "#ifdef DP_NO_SUCH_HOST\n%s#endif\n",
+    "#ifndef DP_NO_SUCH_HOST\nstatic inline int dp_f (void) {\n#else\n%s"
+    "static inline int dp_f (void) {\n#endif\nreturn 0; }\n",
+]
+
+
+@needs_clang
+@pytest.mark.parametrize("branch", _SKIPPED)
+@pytest.mark.parametrize(
+    ("body", "said"),
+    [
+        ("typedef HANDLE bad;\n", "type `bad`"),
+        ("typedef struct { HANDLE h; } bad;\n", "type `bad`"),
+        ("typedef DWORD (WINAPI *bad) (LPVOID arg);\n", "type `bad`"),
+        ("struct bad { HANDLE h; };\n", "struct tag `bad`"),
+        ("typedef struct bad dp_q;\n", "struct tag `bad`"),
+        ("struct dp_q { struct bad { int x; } f; };\n", "struct tag `bad`"),
+        ("union bad { LONG x; DWORD y; };\n", "union tag `bad`"),
+        ("enum bad { DP_Q };\n", "enum tag `bad`"),
+        ("enum { DP_Q = (1 << 2), BAD };\n", "enum value `BAD`"),
+        ("struct dp_q { enum { BAD } f; };\n", "enum value `BAD`"),
+        ("static const DWORD bad = 1;\n", "variable `bad`"),
+        ("extern HANDLE bad;\n", "variable `bad`"),
+        ("static const int dp_q = 2, bad[2] = { 1, 2 };\n", "variable `bad`"),
+        (
+            "__declspec(align(64)) static LONG bad;\n",
+            "variable `bad`",
+        ),
+    ],
+)
+def test_names_each_kind_in_a_branch_the_host_skips(
+    tmp_path: Path, branch: str, body: str, said: str
+) -> None:
+    """Text a parse here never reaches, some of it no C without the SDK."""
+    r = _run(_tree(tmp_path, {"a/a.h": _GOOD, "b/b.h": branch % body}))
+    assert r.returncode == 1, r.stdout
+    assert f"FAIL (1)\n  doppler/b/b.h: {said} has no" in r.stdout
+
+
+@needs_clang
+@pytest.mark.parametrize("branch", _SKIPPED)
+def test_a_skipped_branch_names_only_what_it_declares(
+    tmp_path: Path, branch: str
+) -> None:
+    """Members, parameters, locals, uses of a system's tag: no finding."""
+    body = (
+        "typedef struct { HANDLE h; int (*fn) (void *ctx); } dp_w_t;\n"
+        "struct timespec dp_now (struct tm *t, int n);\n"
+        "static inline int dp_g (LPVOID arg)\n"
+        "{ static int once = 0; HANDLE h = arg; return h ? once : 1; }\n"
+        'static const char *const dp_s[] = { "int bad;", "}" };\n'
+        "typedef char dp_check[sizeof (HANDLE) == 8 ? 1 : -1];\n"
+    )
+    r = _run(_tree(tmp_path, {"a/a.h": _GOOD, "b/b.h": branch % body}))
+    assert r.returncode == 0, r.stdout
+
+
 @needs_clang
 def test_a_listed_name_passes_and_must_come_off(tmp_path: Path) -> None:
     line = "OLD  # macro, doppler/a/a.h\n"

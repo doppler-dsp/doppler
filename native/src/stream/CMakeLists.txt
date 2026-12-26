@@ -67,8 +67,8 @@ add_test(NAME test_stream_wire COMMAND test_stream_wire)
 
   # An ack racing its Pull's destroy (#2016). GNU ld and lld route
   # doppler's call to natsMsg_Ack through the test's __wrap_natsMsg_Ack,
-  # which holds one ack in flight so the test can see a teardown that does
-  # not wait for it. ld64 and link.exe have no --wrap: there the binary
+  # which holds one ack in flight so the test can see a teardown that waits
+  # for it. ld64 and link.exe have no --wrap: there the binary
   # still builds, and SKIPS (77), because without the hold it cannot fail.
   add_executable(test_stream_nats_ackrace
       ${CMAKE_SOURCE_DIR}/native/tests/test_stream_nats_ackrace.c)
@@ -118,6 +118,28 @@ add_test(NAME test_stream_wire COMMAND test_stream_wire)
   set_tests_properties(test_stream_nats_close PROPERTIES
       SKIP_RETURN_CODE 77)
 
+  # A context destroyed while the server has stopped reading and the socket
+  # is full (#4122): a relay in the test stands between it and the broker.
+  add_executable(test_stream_nats_stalled
+      ${CMAKE_SOURCE_DIR}/native/tests/stream/test_stream_nats_stalled.c)
+  target_link_libraries(test_stream_nats_stalled PRIVATE
+      $<TARGET_OBJECTS:stream_core_obj> $<TARGET_OBJECTS:dp_interrupt_obj>
+      dp_tlm_core timing_core
+      nats_vendor_static
+      ${DP_MATH_LIBRARY} Threads::Threads)
+  target_include_directories(test_stream_nats_stalled PRIVATE
+      ${CMAKE_SOURCE_DIR}/native/inc
+      ${CMAKE_SOURCE_DIR}/native/tests)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_link_options(test_stream_nats_stalled PRIVATE
+        "LINKER:--wrap=pthread_create")
+    target_compile_definitions(test_stream_nats_stalled PRIVATE
+        DP_TEST_REFUSE_THREAD=1)
+  endif()
+  add_test(NAME test_stream_nats_stalled COMMAND test_stream_nats_stalled)
+  set_tests_properties(test_stream_nats_stalled PROPERTIES
+      SKIP_RETURN_CODE 77)
+
   # Telemetry-ring -> NATS round-trip (skips without a live broker, like
   # test_stream_nats_core).
   add_executable(test_tlm_sink
@@ -163,6 +185,7 @@ else() # DP_WITH_STREAM
     dp_test_not_here(test_stream_nats_core "${DP_STREAM_OFF_WHY}")
     dp_test_not_here(test_stream_nats_ackrace "${DP_STREAM_OFF_WHY}")
     dp_test_not_here(test_stream_nats_close "${DP_STREAM_OFF_WHY}")
+    dp_test_not_here(test_stream_nats_stalled "${DP_STREAM_OFF_WHY}")
     dp_test_not_here(test_tlm_sink "${DP_STREAM_OFF_WHY}")
     dp_test_not_here(test_tlm_sink_lost "${DP_STREAM_OFF_WHY}")
 endif() # DP_WITH_STREAM

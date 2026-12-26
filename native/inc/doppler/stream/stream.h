@@ -377,8 +377,13 @@ extern "C"
    * nothing is sent, so the broker redelivers the message to the next
    * consumer. The message itself stays valid: dp_msg_free() is still the
    * caller's, whenever. An ack racing the destroy on another thread is safe
-   * either way: it completes before the context is torn down, or it is
-   * refused.
+   * either way: it is sent, or it is refused. The destroy does not wait
+   * for it.
+   *
+   * DP_OK means that the client took the ack, not that the server has it.
+   * An ack still in the client when the connection breaks or the process
+   * ends is lost, and the message is delivered again: a consumer must
+   * expect the same message twice.
    *
    * @param msg Message handle returned by a recv function.
    * @return DP_OK on success, and always for a message with nothing to
@@ -634,8 +639,10 @@ extern "C"
    * dp_ctx_retain() for what happens to it.
    *
    * @param ctx Publisher context (may be NULL).
+   * @return What dp_ctx_release() returns: DP_OK, or @ref DP_ERR_TIMEOUT when
+   *         the connection could not be closed in 1 s.
    */
-  void dp_pub_destroy (dp_pub_t *ctx);
+  int dp_pub_destroy (dp_pub_t *ctx);
 
   /**
    * @brief Create a Subscriber and connect to @p endpoint.
@@ -688,8 +695,10 @@ extern "C"
    * dp_ctx_retain() for what happens to it.
    *
    * @param ctx Subscriber context (may be NULL).
+   * @return What dp_ctx_release() returns: DP_OK, or @ref DP_ERR_TIMEOUT when
+   *         the connection could not be closed in 1 s.
    */
-  void dp_sub_destroy (dp_sub_t *ctx);
+  int dp_sub_destroy (dp_sub_t *ctx);
 
   /** @} */ /* end group pubsub */
 
@@ -796,8 +805,10 @@ extern "C"
    * dp_ctx_retain() for what happens to it.
    *
    * @param ctx Push context (may be NULL).
+   * @return What dp_ctx_release() returns: DP_OK, or @ref DP_ERR_TIMEOUT when
+   *         the connection could not be closed in 1 s.
    */
-  void dp_push_destroy (dp_push_t *ctx);
+  int dp_push_destroy (dp_push_t *ctx);
 
   /**
    * @brief Destroy a Pull context and release all resources.
@@ -806,8 +817,10 @@ extern "C"
    * dp_ctx_retain() for what happens to it.
    *
    * @param ctx Pull context (may be NULL).
+   * @return What dp_ctx_release() returns: DP_OK, or @ref DP_ERR_TIMEOUT when
+   *         the connection could not be closed in 1 s.
    */
-  void dp_pull_destroy (dp_pull_t *ctx);
+  int dp_pull_destroy (dp_pull_t *ctx);
 
   /** @} */ /* end group pipeline */
 
@@ -989,8 +1002,10 @@ extern "C"
    * dp_ctx_retain() for what happens to it.
    *
    * @param ctx Requester context (may be NULL).
+   * @return What dp_ctx_release() returns: DP_OK, or @ref DP_ERR_TIMEOUT when
+   *         the connection could not be closed in 1 s.
    */
-  void dp_req_destroy (dp_req_t *ctx);
+  int dp_req_destroy (dp_req_t *ctx);
 
   /**
    * @brief Destroy a Replier context and release all resources.
@@ -999,8 +1014,10 @@ extern "C"
    * dp_ctx_retain() for what happens to it.
    *
    * @param ctx Replier context (may be NULL).
+   * @return What dp_ctx_release() returns: DP_OK, or @ref DP_ERR_TIMEOUT when
+   *         the connection could not be closed in 1 s.
    */
-  void dp_rep_destroy (dp_rep_t *ctx);
+  int dp_rep_destroy (dp_rep_t *ctx);
 
   /** @} */ /* end group reqrep */
 
@@ -1299,24 +1316,20 @@ extern "C"
    * another that destroys it. What a destroy does to the first depends on
    * where that thread is:
    *
-   * - **Inside a call: safe on its own.** Every send, receive, end of
+   * - **Inside a call: safe on its own.** Every send, receive, ack, end of
    *   stream, flush, drain and dp_ctx_delete_stream() holds the context
    *   while it runs. The destroy closes the context and returns without
    *   waiting for the call. A receive returns @ref DP_ERR_CLOSED within
    *   about one interrupt latency (dp_interrupt_latency_ms(), 100 ms by
    *   default). A frame it was already being handed is still delivered; if
    *   that was a Pull's, its ack is refused and the broker redelivers it. A
-   *   send, a flush or a drain runs to its own end. Whichever finishes
-   *   last frees the context, and returns that much later: up to the 500 ms
-   *   dp_ctx_release() can take.
+   *   send, an ack, a flush or a drain runs to its own end. Whichever
+   *   finishes last frees the context, and returns that much later: up to
+   *   the second dp_ctx_release() can take.
    * - **Between two calls: it needs a hold.** A thread that will call
    *   again has only a pointer, which the destroy may have freed. Give that
    *   thread a hold BEFORE it can race the destroy; its next call then
    *   returns @ref DP_ERR_CLOSED instead of reading freed memory.
-   *
-   * One thing a destroy still waits for: a dp_msg_ack() in flight on a
-   * message this context received. That ack completes first, and its
-   * publish can block while the connection's socket is full.
    *
    * A hold keeps the memory, not the socket's use: after the destroy every
    * call is refused. It does not make one context safe for two senders, or
@@ -1357,9 +1370,22 @@ extern "C"
    * that others need. Read dp_ctx_last_error() before it, not after: the
    * string is the context's.
    *
+   * **A server that has stopped reading can keep the connection from
+   * closing.** After 1 s this stops waiting and returns @ref DP_ERR_TIMEOUT.
+   * The context is freed all the same. The connection closes in the
+   * background, once the server reads again or the link breaks; what it had
+   * not sent by then, or by the end of the process, is lost. (That wait
+   * needs a thread. In a process that cannot start one, the close runs here
+   * and has no limit.)
+   *
    * @param ctx  A context the caller holds; NULL is a no-op.
+   * @return DP_OK, or @ref DP_ERR_TIMEOUT if this was the last hold and the
+   *         connection could not be closed in 1 s. DP_OK does not say that
+   *         the server has everything: dp_pub_flush() and dp_stream_drain()
+   *         do. It is also the answer while another thread's call still has
+   *         a hold, for the close is then that call's.
    */
-  void dp_ctx_release (dp_pub_t *ctx);
+  int dp_ctx_release (dp_pub_t *ctx);
 
   /**
    * @brief Delete the work-queue stream backing @p ctx's subject.

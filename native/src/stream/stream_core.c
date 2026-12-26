@@ -571,11 +571,10 @@ dp_ctx_retain (dp_pub_t *ctx)
   return ctx ? dp__nats_ctx_retain (ctx) : DP_ERR_INVALID;
 }
 
-void
+int
 dp_ctx_release (dp_pub_t *ctx)
 {
-  if (ctx)
-    dp__nats_ctx_release (ctx);
+  return ctx ? dp__nats_ctx_release (ctx) : DP_OK;
 }
 
 /* Every call that uses the transport runs as
@@ -595,7 +594,7 @@ dp_ctx_delete_stream (dp_pub_t *ctx)
   if (rc != DP_OK)
     return rc;
   rc = dp__nats_delete_stream (ctx);
-  dp_ctx_release (ctx);
+  (void)dp_ctx_release (ctx);
   return rc;
 }
 
@@ -650,11 +649,10 @@ ctx_create (dp_role_t role, const char *endpoint, dp_frame_kind_t kind,
   return dp__nats_ctx_create (role, endpoint, kind, format);
 }
 
-static void
+static int
 ctx_destroy (struct dp_ctx *ctx)
 {
-  if (ctx)
-    dp__nats_ctx_destroy (ctx);
+  return ctx ? dp__nats_ctx_destroy (ctx) : DP_OK;
 }
 
 static int
@@ -704,7 +702,7 @@ send_signal (struct dp_ctx *ctx, const void *samples, size_t num_samples,
   header.num_samples = num_samples;
 
   rc = dp__nats_send_signal (ctx, &header, samples, data_size);
-  dp_ctx_release (ctx);
+  (void)dp_ctx_release (ctx);
   return rc;
 }
 
@@ -726,7 +724,7 @@ recv_signal (struct dp_ctx *ctx, dp_msg_t **out_msg, dp_header_t *out_hdr)
   if (rc != DP_OK)
     return rc;
   rc = dp__nats_recv_signal (ctx, out_msg, out_hdr);
-  dp_ctx_release (ctx);
+  (void)dp_ctx_release (ctx);
   return rc;
 }
 
@@ -739,7 +737,7 @@ recv_raw (struct dp_ctx *ctx, dp_msg_t **out_msg, size_t *out_size)
   if (rc != DP_OK)
     return rc;
   rc = dp__nats_recv_raw (ctx, out_msg, out_size);
-  dp_ctx_release (ctx);
+  (void)dp_ctx_release (ctx);
   return rc;
 }
 
@@ -752,7 +750,7 @@ send_raw (struct dp_ctx *ctx, const void *data, size_t size)
   if (rc != DP_OK)
     return rc;
   rc = dp__nats_send_raw (ctx, data, size);
-  dp_ctx_release (ctx);
+  (void)dp_ctx_release (ctx);
   return rc;
 }
 
@@ -850,7 +848,7 @@ dp_pub_send_eos (dp_pub_t *ctx)
   header.num_samples          = 0;
 
   rc = dp__nats_send_signal (ctx, &header, NULL, 0);
-  dp_ctx_release (ctx);
+  (void)dp_ctx_release (ctx);
   return rc;
 }
 
@@ -867,7 +865,7 @@ dp_stream_drain (dp_pub_t *ctx, int timeout_ms)
   if (rc != DP_OK)
     return rc;
   rc = dp__nats_drain (ctx, timeout_ms);
-  dp_ctx_release (ctx);
+  (void)dp_ctx_release (ctx);
   return rc;
 }
 
@@ -878,14 +876,14 @@ dp_pub_flush (dp_pub_t *ctx, int timeout_ms)
   if (rc != DP_OK)
     return rc;
   rc = dp__nats_flush (ctx, timeout_ms);
-  dp_ctx_release (ctx);
+  (void)dp_ctx_release (ctx);
   return rc;
 }
 
-void
+int
 dp_pub_destroy (dp_pub_t *ctx)
 {
-  ctx_destroy (ctx);
+  return ctx_destroy (ctx);
 }
 
 dp_sub_t *
@@ -906,10 +904,10 @@ dp_sub_set_timeout (dp_sub_t *ctx, int timeout_ms)
   set_recv_timeout (ctx, timeout_ms);
 }
 
-void
+int
 dp_sub_destroy (dp_sub_t *ctx)
 {
-  ctx_destroy (ctx);
+  return ctx_destroy (ctx);
 }
 
 /* =========================================================================
@@ -980,16 +978,16 @@ dp_pull_set_timeout (dp_pull_t *ctx, int timeout_ms)
   set_recv_timeout (ctx, timeout_ms);
 }
 
-void
+int
 dp_push_destroy (dp_push_t *ctx)
 {
-  ctx_destroy (ctx);
+  return ctx_destroy (ctx);
 }
 
-void
+int
 dp_pull_destroy (dp_pull_t *ctx)
 {
-  ctx_destroy (ctx);
+  return ctx_destroy (ctx);
 }
 
 /* =========================================================================
@@ -1144,14 +1142,14 @@ dp_rep_set_timeout (dp_rep_t *ctx, int timeout_ms)
 
 /* -- Destroy ------------------------------------------------------------ */
 
-void
+int
 dp_req_destroy (dp_req_t *ctx)
 {
-  ctx_destroy (ctx);
+  return ctx_destroy (ctx);
 }
 
-void
+int
 dp_rep_destroy (dp_rep_t *ctx)
 {
-  ctx_destroy (ctx);
+  return ctx_destroy (ctx);
 }

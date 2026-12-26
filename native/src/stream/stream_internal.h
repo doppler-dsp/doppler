@@ -152,10 +152,9 @@ struct dp_ctx
   struct dp_nats_state nats; /**< the NATS transport state */
   /** The context's lifetime (#2063). Its creator holds it, and so does
      every call while it uses the transport; the last hold to go tears the
-     transport down and frees the context. Its own lock, apart from the
-     message link's: an ack holds that one while it publishes (#2016), and
-     neither a receive's check for `closed` nor a binding that holds its
-     interpreter's lock may wait for a publish. Never held across a call. */
+     transport down and frees the context. Never held across a call: a
+     receive's check for `closed`, and a binding that holds its
+     interpreter's lock, must not wait for a publish. */
   dp_mutex_t life_mu;
   size_t     holds;  /**< under life_mu: the creator's, and one a call   */
   int        closed; /**< under life_mu: destroyed, so no call starts    */
@@ -223,11 +222,12 @@ struct dp_ctx *dp__nats_ctx_create (dp_role_t role, const char *endpoint,
 /**
  * @brief Close @p ctx and drop its creator's hold.  A receive in progress
  *        sees the close within one interrupt slice; an ack in flight
- *        finishes first, and later ones are refused.  Messages already
- *        handed out stay valid.
+ *        has a hold of its own, and later ones are refused.  Messages
+ *        already handed out stay valid.
  * @param ctx  Must be non-NULL.
+ * @return What dp__nats_ctx_release() does; DP_OK for a second destroy.
  */
-void dp__nats_ctx_destroy (struct dp_ctx *ctx);
+int dp__nats_ctx_destroy (struct dp_ctx *ctx);
 /**
  * @brief Take a hold on @p ctx, so that it outlives a destroy.
  * @param ctx  Must be non-NULL.
@@ -238,8 +238,10 @@ int dp__nats_ctx_retain (struct dp_ctx *ctx);
  * @brief Drop a hold.  The last one releases the transport (subscription,
  *        JetStream, connection, inbox, reassembly) and frees @p ctx.
  * @param ctx  Must be non-NULL, and held.
+ * @return DP_OK, or DP_ERR_TIMEOUT when this was the last hold and the
+ *         connection had not closed in 1 s: it does so in the background.
  */
-void dp__nats_ctx_release (struct dp_ctx *ctx);
+int dp__nats_ctx_release (struct dp_ctx *ctx);
 /**
  * @brief Delete the JetStream work-queue stream behind this context.
  *        Never called on close: the queue outlives its producers.

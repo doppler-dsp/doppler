@@ -22,6 +22,8 @@
  * |                          | recursion of a `CRITICAL_SECTION`)     |
  * | `pthread_cond_t`         | `CONDITION_VARIABLE`                   |
  * | `pthread_cond_wait`      | `SleepConditionVariableSRW`            |
+ * | `pthread_cond_timedwait`; macOS | the same, with a timeout        |
+ * | `pthread_cond_timedwait_relative_np` |                            |
  * | `pthread_create`/`join`  | `_beginthreadex` / `WaitForSingleObject` |
  * | `sched_getaffinity` (Linux),    | `GetActiveProcessorCount`       |
  * | else `sysconf(_SC_NPROCESSORS_ONLN)` |                            |
@@ -123,6 +125,24 @@ dp_cond_wait (dp_cond_t *c, dp_mutex_t *m)
 {
   SleepConditionVariableSRW (c, m, INFINITE, 0);
 }
+/** @brief dp_cond_wait() with a limit: returns after at most about @p us
+ *  microseconds, whether anybody signaled or not. The limit is measured on a
+ *  clock that no change of the system's time moves.
+ *
+ *  Wakeups may be spurious, and on Windows the limit can come up to a clock
+ *  tick (16 ms) early. So take a deadline once, and wait in a loop for what
+ *  is left of it until the predicate holds or the deadline has passed.
+ *  @param c   Condition variable from dp_cond_init().
+ *  @param m   Mutex the caller holds; held again on return, either way.
+ *  @param us  Longest wait, microseconds.
+ *  @return 1 when the time ran out, 0 when woken. */
+static inline int
+dp_cond_wait_for (dp_cond_t *c, dp_mutex_t *m, unsigned us)
+{
+  const DWORD ms = us / 1000u + (us % 1000u != 0);
+  return !SleepConditionVariableSRW (c, m, ms, 0)
+         && GetLastError () == ERROR_TIMEOUT;
+}
 /** @brief Wakes at least one thread waiting on @p c, if any is waiting.
  *  Usually exactly one, but POSIX allows more, so a woken thread must
  *  re-check its predicate.
@@ -166,6 +186,17 @@ dp_thread_join (dp_thread_t t)
   DWORD waited = WaitForSingleObject (t, INFINITE);
   BOOL  closed = CloseHandle (t);
   return (waited == WAIT_OBJECT_0 && closed) ? 0 : -1;
+}
+
+/** @brief Lets @p t run on with nobody to join it; it frees itself when
+ *  its function returns. For a thread its creator stops waiting for.
+ *  @param t  Thread from dp_thread_create(); not usable afterward, and not
+ *            to be joined.
+ *  @return 0 on success, -1 if the handle close failed. */
+static inline int
+dp_thread_detach (dp_thread_t t)
+{
+  return CloseHandle (t) ? 0 : -1;
 }
 
 /** @brief Processors this process may run on, or 1 if unknown.
@@ -273,7 +304,16 @@ dp_mutex_unlock (dp_mutex_t *m)
 static inline void
 dp_cond_init (dp_cond_t *c)
 {
-  pthread_cond_init (c, NULL);
+#ifdef __APPLE__
+  pthread_cond_init (c, NULL); /* its timed wait is relative: no clock */
+#else
+  /* dp_cond_wait_for()'s deadline is on this clock, not on the wall's. */
+  pthread_condattr_t a;
+  pthread_condattr_init (&a);
+  pthread_condattr_setclock (&a, CLOCK_MONOTONIC);
+  pthread_cond_init (c, &a);
+  pthread_condattr_destroy (&a);
+#endif
 }
 /** @brief Releases @p c (a no-op on Windows); no thread may be waiting.
  *  @param c  Condition variable from dp_cond_init(). */
@@ -291,6 +331,37 @@ static inline void
 dp_cond_wait (dp_cond_t *c, dp_mutex_t *m)
 {
   pthread_cond_wait (c, m);
+}
+/** @brief dp_cond_wait() with a limit: returns after at most about @p us
+ *  microseconds, whether anybody signaled or not. The limit is measured on a
+ *  clock that no change of the system's time moves.
+ *
+ *  Wakeups may be spurious, and on Windows the limit can come up to a clock
+ *  tick (16 ms) early. So take a deadline once, and wait in a loop for what
+ *  is left of it until the predicate holds or the deadline has passed.
+ *  @param c   Condition variable from dp_cond_init().
+ *  @param m   Mutex the caller holds; held again on return, either way.
+ *  @param us  Longest wait, microseconds.
+ *  @return 1 when the time ran out, 0 when woken. */
+static inline int
+dp_cond_wait_for (dp_cond_t *c, dp_mutex_t *m, unsigned us)
+{
+  struct timespec ts;
+#ifdef __APPLE__
+  ts.tv_sec  = (time_t)(us / 1000000u);
+  ts.tv_nsec = (long)(us % 1000000u) * 1000L;
+  return pthread_cond_timedwait_relative_np (c, m, &ts) == ETIMEDOUT;
+#else
+  clock_gettime (CLOCK_MONOTONIC, &ts);
+  ts.tv_sec += (time_t)(us / 1000000u);
+  ts.tv_nsec += (long)(us % 1000000u) * 1000L;
+  if (ts.tv_nsec >= 1000000000L)
+    {
+      ts.tv_sec++;
+      ts.tv_nsec -= 1000000000L;
+    }
+  return pthread_cond_timedwait (c, m, &ts) == ETIMEDOUT;
+#endif
 }
 /** @brief Wakes at least one thread waiting on @p c, if any is waiting.
  *  Usually exactly one, but POSIX allows more, so a woken thread must
@@ -329,6 +400,17 @@ static inline int
 dp_thread_join (dp_thread_t t)
 {
   return pthread_join (t, NULL);
+}
+
+/** @brief Lets @p t run on with nobody to join it; it frees itself when
+ *  its function returns. For a thread its creator stops waiting for.
+ *  @param t  Thread from dp_thread_create(); not usable afterward, and not
+ *            to be joined.
+ *  @return 0 on success, else pthread_detach()'s error number. */
+static inline int
+dp_thread_detach (dp_thread_t t)
+{
+  return pthread_detach (t);
 }
 
 /** @brief Processors this process may run on, or 1 if unknown.

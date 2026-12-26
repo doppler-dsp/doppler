@@ -166,7 +166,7 @@ extern "C"
   DP_NODISCARD
   int dp_stream_drain (dp_pub_t *ctx, int timeout_ms);
 
-  void dp_pub_destroy (dp_pub_t *ctx);
+  int dp_pub_destroy (dp_pub_t *ctx);
 
   dp_sub_t *dp_sub_create (const char *endpoint);
 
@@ -174,7 +174,7 @@ extern "C"
 
   void dp_sub_set_timeout (dp_sub_t *ctx, int timeout_ms);
 
-  void dp_sub_destroy (dp_sub_t *ctx);
+  int dp_sub_destroy (dp_sub_t *ctx);
 
 
   /* -------------------------------------------------------------------------
@@ -215,9 +215,9 @@ extern "C"
 
   void dp_pull_set_timeout (dp_pull_t *ctx, int timeout_ms);
 
-  void dp_push_destroy (dp_push_t *ctx);
+  int dp_push_destroy (dp_push_t *ctx);
 
-  void dp_pull_destroy (dp_pull_t *ctx);
+  int dp_pull_destroy (dp_pull_t *ctx);
 
 
   /* -------------------------------------------------------------------------
@@ -294,9 +294,9 @@ extern "C"
 
   void dp_rep_set_timeout (dp_rep_t *ctx, int timeout_ms);
 
-  void dp_req_destroy (dp_req_t *ctx);
+  int dp_req_destroy (dp_req_t *ctx);
 
-  void dp_rep_destroy (dp_rep_t *ctx);
+  int dp_rep_destroy (dp_rep_t *ctx);
 
 
   /* -------------------------------------------------------------------------
@@ -346,7 +346,7 @@ extern "C"
   DP_NODISCARD
   int dp_ctx_retain (dp_pub_t *ctx);
 
-  void dp_ctx_release (dp_pub_t *ctx);
+  int dp_ctx_release (dp_pub_t *ctx);
 
   int dp_ctx_delete_stream (dp_pub_t *ctx);
 

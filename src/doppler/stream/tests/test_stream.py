@@ -22,7 +22,10 @@ from __future__ import annotations
 
 import gc
 import random
+import select
 import socket
+import subprocess
+import sys
 import threading
 import time
 
@@ -1269,6 +1272,114 @@ def test_close_ends_a_blocked_recv(cls, request):
         assert "closed" in str(blocked.error)
     finally:
         del guard
+
+
+class _StallingRelay:
+    """A TCP hop to the broker that can stop reading from its client.
+
+    Its segments and window are small, so a few frames fill the socket.
+    """
+
+    def __init__(self):
+        self.listener = socket.socket()
+        self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        self.listener.setsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG, 536)
+        self.listener.bind(("127.0.0.1", 0))
+        self.listener.listen(1)
+        self.port = self.listener.getsockname()[1]
+        self.stalled = threading.Event()  # asked to stop reading ...
+        self.parked = threading.Event()  # ... and it has
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        client, _ = self.listener.accept()
+        broker = socket.create_connection(("127.0.0.1", 4222))
+
+        def back():
+            while data := broker.recv(16384):
+                client.sendall(data)
+
+        threading.Thread(target=back, daemon=True).start()
+        while True:
+            if self.stalled.is_set():
+                self.parked.set()
+                time.sleep(0.01)
+            elif select.select([client], [], [], 0.01)[0]:
+                try:
+                    data = client.recv(16384)
+                except ConnectionResetError:  # it left with bytes unread
+                    data = b""
+                if not data:
+                    break
+                broker.sendall(data)
+        broker.close()
+
+    def stall(self):
+        """Stop reading, and return once no read is still under way."""
+        self.stalled.set()
+        assert self.parked.wait(20)
+
+
+# An interpreter of its own, which has to end by itself with the close still
+# blocked. The relay is this test's, not the child's: creating a socket keeps
+# the GIL, so a relay in the same process could not answer it. Sends of
+# 16 KiB, under nats.c's write buffer: each returns and leaves the writing,
+# and the waiting, to nats.c's own thread.
+_CLOSE_WHILE_STALLED = """
+import sys, time, warnings
+import numpy as np
+from doppler.stream import CF64, Publisher
+
+port, sends = sys.argv[1:]
+pub = Publisher(f"nats://127.0.0.1:{port}/pyexit", CF64)
+print("open", flush=True)
+sys.stdin.readline()  # the relay has stalled
+for _ in range(int(sends)):
+    pub.send(np.zeros(1024, dtype=np.complex128))
+    time.sleep(0.01)
+t0 = time.monotonic()
+with warnings.catch_warnings(record=True) as seen:
+    warnings.simplefilter("always")
+    pub.close()
+assert time.monotonic() - t0 < 5
+for w in seen:
+    print(w.category.__name__, w.message)
+"""
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux", reason="fills a socket sized by Linux's rules"
+)
+def test_a_close_that_gives_up_warns_and_lets_python_end():
+    """A server that stops reading holds up neither close() nor the exit.
+
+    How many sends fill the socket is the kernel's to say, so they are
+    counted up. One too few and the close is a normal one, with no warning;
+    one too many and a send would block, which the time limit refuses.
+    """
+    said = ""
+    for sends in range(2, 12):
+        relay = _StallingRelay()
+        args = [str(relay.port), str(sends)]
+        child = subprocess.Popen(
+            [sys.executable, "-c", _CLOSE_WHILE_STALLED, *args],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            assert child.stdout.readline() == "open\n"
+            relay.stall()
+            said, errors = child.communicate("stalled\n", timeout=30)
+        finally:
+            child.kill()
+            relay.stalled.clear()
+        assert child.returncode == 0, errors
+        if said:
+            break
+    assert said.startswith("RuntimeWarning"), "no close gave up"
+    assert "did not close in 1 s" in said
 
 
 def test_a_closed_socket_refuses_every_call():

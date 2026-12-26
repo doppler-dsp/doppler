@@ -9,6 +9,7 @@ target_link_libraries(wfm_sink PRIVATE
     wfm_sink_core
     $<TARGET_OBJECTS:stream_core_obj>
     dp_tlm_core
+    timing_core
     nats_vendor_static
     Threads::Threads
     Python3::NumPy)

@@ -151,7 +151,10 @@ For the resilient NATS work-queue tier (a `nats://` Pull consumer), delivery is 
 A no-op (returns DP\_OK) for transports without acks — NATS core PUB/SUB, REQ/REP and reassembled chunked frames — so callers can ack unconditionally, before or after the receiving context is destroyed.
 
 
-**Ack a Pull message before you close.** Once the Pull context that received `msg` is destroyed, its ack is refused with DP\_ERR\_CLOSED and nothing is sent, so the broker redelivers the message to the next consumer. The message itself stays valid: [**dp\_msg\_free()**](group__msg.md#function-dp_msg_free) is still the caller's, whenever. An ack racing the destroy on another thread is safe either way: it completes before the context is torn down, or it is refused.
+**Ack a Pull message before you close.** Once the Pull context that received `msg` is destroyed, its ack is refused with DP\_ERR\_CLOSED and nothing is sent, so the broker redelivers the message to the next consumer. The message itself stays valid: [**dp\_msg\_free()**](group__msg.md#function-dp_msg_free) is still the caller's, whenever. An ack racing the destroy on another thread is safe either way: it is sent, or it is refused. The destroy does not wait for it.
+
+
+DP\_OK means that the client took the ack, not that the server has it. An ack still in the client when the connection breaks or the process ends is lost, and the message is delivered again: a consumer must expect the same message twice.
 
 
 

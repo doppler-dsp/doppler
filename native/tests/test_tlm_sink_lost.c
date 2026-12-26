@@ -38,10 +38,11 @@ dp_pub_send_tlm16 (dp_pub_t *ctx, const void *records, size_t num_records,
   return refuse ? DP_ERR_SEND : DP_OK;
 }
 
-void
+int
 dp_pub_destroy (dp_pub_t *ctx)
 {
   (void)ctx;
+  return DP_OK;
 }
 
 int

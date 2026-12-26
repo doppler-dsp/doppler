@@ -52,7 +52,7 @@
 | Type | Name |
 | ---: | :--- |
 |  [**dp\_rep\_t**](group__types.md#typedef-dp_rep_t) \* | [**dp\_rep\_create**](#function-dp_rep_create) (const char \* endpoint) <br>_Create a Replier and connect to_ `endpoint` _._ |
-|  void | [**dp\_rep\_destroy**](#function-dp_rep_destroy) ([**dp\_rep\_t**](group__types.md#typedef-dp_rep_t) \* ctx) <br>_Destroy a Replier context and release all resources._  |
+|  int | [**dp\_rep\_destroy**](#function-dp_rep_destroy) ([**dp\_rep\_t**](group__types.md#typedef-dp_rep_t) \* ctx) <br>_Destroy a Replier context and release all resources._  |
 |  int | [**dp\_rep\_recv**](#function-dp_rep_recv) ([**dp\_rep\_t**](group__types.md#typedef-dp_rep_t) \* ctx, [**dp\_msg\_t**](group__types.md#typedef-dp_msg_t) \*\* msg, size\_t \* size) <br>_Block until an incoming request arrives on the Replier (zero-copy)._  |
 |  int | [**dp\_rep\_recv\_signal**](#function-dp_rep_recv_signal) ([**dp\_rep\_t**](group__types.md#typedef-dp_rep_t) \* ctx, [**dp\_msg\_t**](group__types.md#typedef-dp_msg_t) \*\* msg, [**dp\_header\_t**](structdp__header__t.md) \* header) <br>_Receive a signal frame request (zero-copy)._  |
 |  [**DP\_NODISCARD**](clib__common_8h.md#define-dp_nodiscard) int | [**dp\_rep\_send**](#function-dp_rep_send) ([**dp\_rep\_t**](group__types.md#typedef-dp_rep_t) \* ctx, const void \* data, size\_t size) <br>_Send the reply to the most recent request._  |
@@ -63,7 +63,7 @@
 |  [**DP\_NODISCARD**](clib__common_8h.md#define-dp_nodiscard) int | [**dp\_rep\_send\_ci8**](#function-dp_rep_send_ci8) ([**dp\_rep\_t**](group__types.md#typedef-dp_rep_t) \* ctx, const int8\_t \* samples, size\_t num\_samples, double sample\_rate, double center\_freq) <br>_Send CI8 signal frame as a reply._  |
 |  void | [**dp\_rep\_set\_timeout**](#function-dp_rep_set_timeout) ([**dp\_rep\_t**](group__types.md#typedef-dp_rep_t) \* ctx, int timeout\_ms) <br>_Set receive timeout for a Replier socket._  |
 |  [**dp\_req\_t**](group__types.md#typedef-dp_req_t) \* | [**dp\_req\_create**](#function-dp_req_create) (const char \* endpoint) <br>_Create a Requester and connect to_ `endpoint` _._ |
-|  void | [**dp\_req\_destroy**](#function-dp_req_destroy) ([**dp\_req\_t**](group__types.md#typedef-dp_req_t) \* ctx) <br>_Destroy a Requester context and release all resources._  |
+|  int | [**dp\_req\_destroy**](#function-dp_req_destroy) ([**dp\_req\_t**](group__types.md#typedef-dp_req_t) \* ctx) <br>_Destroy a Requester context and release all resources._  |
 |  int | [**dp\_req\_recv**](#function-dp_req_recv) ([**dp\_req\_t**](group__types.md#typedef-dp_req_t) \* ctx, [**dp\_msg\_t**](group__types.md#typedef-dp_msg_t) \*\* msg, size\_t \* size) <br>_Receive the reply to a previously sent request (zero-copy)._  |
 |  int | [**dp\_req\_recv\_signal**](#function-dp_req_recv_signal) ([**dp\_req\_t**](group__types.md#typedef-dp_req_t) \* ctx, [**dp\_msg\_t**](group__types.md#typedef-dp_msg_t) \*\* msg, [**dp\_header\_t**](structdp__header__t.md) \* header) <br>_Receive a signal frame reply (zero-copy)._  |
 |  [**DP\_NODISCARD**](clib__common_8h.md#define-dp_nodiscard) int | [**dp\_req\_send**](#function-dp_req_send) ([**dp\_req\_t**](group__types.md#typedef-dp_req_t) \* ctx, const void \* data, size\_t size) <br>_Send raw bytes as a request._  |
@@ -151,7 +151,7 @@ Non-NULL context on success, NULL on failure.
 
 _Destroy a Replier context and release all resources._ 
 ```
-void dp_rep_destroy (
+int dp_rep_destroy (
     dp_rep_t * ctx
 ) 
 ```
@@ -167,6 +167,13 @@ Does not wait for a send or receive in progress on another thread: see [**dp\_ct
 
 
 * `ctx` Replier context (may be NULL). 
+
+
+
+**Returns:**
+
+What [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) returns: DP\_OK, or [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) when the connection could not be closed in 1 s. 
+
 
 
 
@@ -568,7 +575,7 @@ Non-NULL context on success, NULL on failure.
 
 _Destroy a Requester context and release all resources._ 
 ```
-void dp_req_destroy (
+int dp_req_destroy (
     dp_req_t * ctx
 ) 
 ```
@@ -584,6 +591,13 @@ Does not wait for a send or receive in progress on another thread: see [**dp\_ct
 
 
 * `ctx` Requester context (may be NULL). 
+
+
+
+**Returns:**
+
+What [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) returns: DP\_OK, or [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) when the connection could not be closed in 1 s. 
+
 
 
 

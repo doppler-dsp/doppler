@@ -23,32 +23,30 @@
 #include <stdlib.h>
 
 /* ------------------------------------------------------------------
- * test_ack_racing_close: an ack in flight finishes before the teardown
- * begins, and every ack after it is refused.
+ * test_ack_racing_close: a destroy does not wait for an ack in flight, that
+ * ack still finishes, and every ack after it is refused (#4122).
  *
  * This test links with --wrap=natsMsg_Ack (see
  * native/src/stream/CMakeLists.txt), so doppler's call into nats.c lands
  * in __wrap_natsMsg_Ack first, which HOLDS one ack there: past doppler's
- * closed check, before nats.c reads the subscription. A destroy that waits
- * for an ack in flight cannot return during the hold. One that does not
- * (closed read under the lock, the lock dropped before the ack) returns
- * inside it, and the held ack sees that. Without the hold, such an ack's
- * window is about a microsecond against a teardown tens of microseconds
- * long, so it nearly always won, and the test could not fail.
+ * closed check, before nats.c reads the subscription. It is held until the
+ * destroy has returned, or for ACK_HOLD_US if the destroy waits for it. Then
+ * the ack goes on into nats.c, which reads the subscription and connection:
+ * an ack with no hold on its context reads freed memory there, which `make
+ * test-asan` reports.
  * ------------------------------------------------------------------ */
 enum
 {
   RACE_N = 8
 };
 
-/* Long enough that a destroy which does not wait (a few ms; more under
-   TSan) returns inside it. */
-#define ACK_HOLD_US 500000u
+/* Far longer than a destroy that does not wait: a few ms, more under TSan. */
+#define ACK_HOLD_US 5000000u
 
-static atomic_int ack_hold_armed;   /* hold the next ack in natsMsg_Ack */
-static atomic_int ack_held;         /* an ack is held there             */
-static atomic_int ack_hold_saw_end; /* ... and the destroy returned     */
-static atomic_int race_destroyed;   /* dp_sub_destroy has returned      */
+static atomic_int ack_hold_armed;    /* hold the next ack in natsMsg_Ack    */
+static atomic_int ack_held;          /* an ack is held there                */
+static atomic_int ack_destroy_waits; /* ... and the destroy did not return  */
+static atomic_int race_destroyed;    /* dp_sub_destroy has returned         */
 
 #ifdef DP_TEST_HOLD_NATS_ACK
 natsStatus __real_natsMsg_Ack (natsMsg *msg, jsOptions *opts);
@@ -60,12 +58,14 @@ __wrap_natsMsg_Ack (natsMsg *msg, jsOptions *opts)
   if (atomic_exchange (&ack_hold_armed, 0))
     {
       atomic_store (&ack_held, 1);
-      dp_thread_sleep_us (ACK_HOLD_US);
-      if (atomic_load (&race_destroyed))
+      for (unsigned us = 0; !atomic_load (&race_destroyed); us += 1000)
         {
-          /* The teardown did not wait: what nats.c would read is gone. */
-          atomic_store (&ack_hold_saw_end, 1);
-          return NATS_ILLEGAL_STATE;
+          if (us >= ACK_HOLD_US)
+            {
+              atomic_store (&ack_destroy_waits, 1);
+              break;
+            }
+          dp_thread_sleep_us (1000);
         }
     }
   return __real_natsMsg_Ack (msg, opts);
@@ -108,7 +108,7 @@ DP_THREAD_FN (race_acker, arg)
 static void
 test_ack_racing_close (void)
 {
-  printf ("\n-- an ack racing a close: done before it, or refused --\n");
+  printf ("\n-- an ack racing a close: each is sent, or refused --\n");
   const char *ep = dp_nats_endpoint ("ackrace");
 
   dp_pub_t *push = dp_push_create (ep, DP_CF32);
@@ -166,8 +166,8 @@ test_ack_racing_close (void)
       DP_CHECK_MSG (ok >= 1 && refused >= 1,
                     "the race saw both an ack done and one refused");
       DP_CHECK (r->rc[0] == DP_OK);
-      DP_CHECK_MSG (!atomic_load (&ack_hold_saw_end),
-                    "the destroy waited for the ack in flight");
+      DP_CHECK_MSG (!atomic_load (&ack_destroy_waits),
+                    "the destroy did not wait for the ack in flight");
       DP_CHECK_MSG (r->rc[1] == DP_OK, "the ack in flight completed");
       for (int i = 2; i < RACE_N; i++)
         DP_CHECK (r->rc[i] == DP_ERR_CLOSED);

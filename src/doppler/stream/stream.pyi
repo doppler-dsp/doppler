@@ -510,6 +510,13 @@ class Publisher:
         subsequent calls are no-ops.  After ``close()`` the object
         must not be used for sending.
 
+        Warns
+        -----
+        RuntimeWarning
+            If the server has stopped reading, so that the connection did
+            not close in 1 s. The socket is closed all the same, and what
+            was not yet sent may be lost.
+
         Examples
         --------
         >>> from doppler.stream import Publisher, CF64
@@ -720,6 +727,13 @@ class Subscriber:
 
         Calls ``dp_sub_destroy()``.  Safe to call multiple times.
 
+        Warns
+        -----
+        RuntimeWarning
+            If the server has stopped reading, so that the connection did
+            not close in 1 s. The socket is closed all the same, and what
+            was not yet sent may be lost.
+
         Examples
         --------
         >>> from doppler.stream import Subscriber
@@ -917,6 +931,13 @@ class Push:
 
         Calls ``dp_push_destroy()``.  Safe to call multiple times.
 
+        Warns
+        -----
+        RuntimeWarning
+            If the server has stopped reading, so that the connection did
+            not close in 1 s. The socket is closed all the same, and what
+            was not yet sent may be lost.
+
         Examples
         --------
         >>> from doppler.stream import Push, CF64
@@ -1091,6 +1112,13 @@ class Pull:
         """Destroy the underlying NATS handle and release all resources.
 
         Calls ``dp_pull_destroy()``.  Safe to call multiple times.
+
+        Warns
+        -----
+        RuntimeWarning
+            If the server has stopped reading, so that the connection did
+            not close in 1 s. The socket is closed all the same, and what
+            was not yet sent may be lost.
 
         Examples
         --------
@@ -1297,6 +1325,13 @@ class Requester:
 
         Calls ``dp_req_destroy()``.  Safe to call multiple times.
 
+        Warns
+        -----
+        RuntimeWarning
+            If the server has stopped reading, so that the connection did
+            not close in 1 s. The socket is closed all the same, and what
+            was not yet sent may be lost.
+
         Examples
         --------
         >>> from doppler.stream import Requester, CF64
@@ -1501,6 +1536,13 @@ class Replier:
         """Destroy the underlying NATS handle and release all resources.
 
         Calls ``dp_rep_destroy()``.  Safe to call multiple times.
+
+        Warns
+        -----
+        RuntimeWarning
+            If the server has stopped reading, so that the connection did
+            not close in 1 s. The socket is closed all the same, and what
+            was not yet sent may be lost.
 
         Examples
         --------

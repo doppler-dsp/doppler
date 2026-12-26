@@ -12,7 +12,8 @@ create_fn       = "dp_wfm_stream_sink_open"
 # dp_interrupt_obj: stream_core.c's deprecated dp_stream_interrupt* forward
 # to the core primitive, and this extension embeds stream objects rather
 # than linking libdoppler, so it needs the definitions too.
-extra_link_libs = ["$<TARGET_OBJECTS:stream_core_obj>", "dp_tlm_core", "nats_vendor_static", "Threads::Threads"]
+# timing_core: stream_nats.c bounds a close on dp_mono_ns().
+extra_link_libs = ["$<TARGET_OBJECTS:stream_core_obj>", "dp_tlm_core", "timing_core", "nats_vendor_static", "Threads::Threads"]
 
 # The interrupt primitive, DECLARED rather than spliced -- see
 # [module.sample_clock]. It is `process_global`, and jm generates the

@@ -48,7 +48,7 @@ That is the part worth internalising: the fold does not merely save memory, it
 gives you a control you did not have before. The background is now *one* entry
 in `gains` / `phases` / `enable`, so scaling, rotating or removing the entire
 interference field is a single scalar — and re-rendering it is faster
-(about 5× on the machine that drew this figure; the script prints its own
+(about 4× on the machine that drew this figure; the script prints its own
 ratio), because each render touches 3 buffers instead of 102.
 
 ## Building it

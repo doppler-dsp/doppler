@@ -17,9 +17,10 @@ A file under ``docs/**/<page>-measurements/`` is accepted when
   and so does an entry whose file is gone.
 
 **Run** means that the command starts the line, as
-``$(UV) run python <script> measure``. An ``echo`` of it is not a run, nor
-is one behind a ``#``, a check whose failure make ignores (``-``), or one
-with more after ``--check`` (``|| true``).
+``$(UV) run python <script> measure``, and that its failure is make's. An
+``echo`` of it is not a run, nor is one behind a ``#`` or a ``-``, or one
+with more on its line than ``--check``, or than ``measure`` and its plain
+arguments (``|| true``, ``; true``, ``| tee log``).
 
 **Named** means a string that is the file's name, or a path that ends in it.
 A name in a comment or a sentence does not count, and neither does one put
@@ -30,7 +31,10 @@ record script is exactly what the rule refuses.
 
 What it cannot see is for the reviewer: that ``measure`` really takes the
 data again and writes the files it names, that a listed file was not replaced
-by a new run's output, and a run saved in a folder of another name.
+by a new run's output, and a run saved in a folder of another name. It reads
+the Makefile's text and not what make makes of it, so a ``measure`` in a
+``define`` that nothing calls counts as run, and so does a ``--check`` inside
+an ``ifdef`` that is never set.
 """
 
 from __future__ import annotations
@@ -52,6 +56,9 @@ CHECKS = "DOCS_CHECK_PRE_CMDS"
 FOLDER = re.compile(r"^docs/(?:[^/]+/)*[^/]+-measurements/")
 #: A command that runs a script of such a folder, from the start of a line.
 RUN = r"(?:(?:\$\(UV\)|uv) run )?python3? +(docs/\S+-measurements/\S+\.py)"
+#: The rest of its line: plain arguments, and no shell that could go on after
+#: it fails or take its exit code.
+ARGS = r"(?:[ \t]+[^\s;|&#]+)*[ \t]*"
 
 
 def entries(text: str) -> list[str]:
@@ -93,12 +100,14 @@ def run_scripts(makefile: str) -> set[str]:
     set()
     >>> run_scripts(mk.replace("@$(UV)", "@echo $(UV)"))
     set()
+    >>> run_scripts(mk.replace("measure", "measure || true"))
+    set()
     """
     text = re.sub(r"\\\n\s*", " ", makefile)
     block = re.search(rf"^define {CHECKS}$(.*?)^endef$", text, re.M | re.S)
     checks = block[1] if block else ""
     checked = re.findall(rf"^[ \t]*[@+]*{RUN} +--check[ \t]*$", checks, re.M)
-    measured = re.findall(rf"^\t[@+]*{RUN} +measure(?!\S)", text, re.M)
+    measured = re.findall(rf"^\t[@+]*{RUN} +measure{ARGS}$", text, re.M)
     return set(checked) & set(measured)
 
 

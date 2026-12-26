@@ -255,7 +255,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _c_source import strip_comments
+from _c_source import live_code, strip_comments
 from _gitbase import (
     BaseUnreadableError,
     added_since_base,
@@ -684,12 +684,13 @@ def _example_objects(text: str, names: set[str]) -> set[str]:
 
     Those whose header it includes. An example that includes the umbrella
     header names no object there, so it shows the ones it calls: the owner,
-    by longest name, of each ``dp_<obj>_...(``.
+    by longest name, of each ``dp_<obj>_...(`` in its code. A comment, a
+    string or an ``#if 0`` block that names one calls nothing.
     """
     shown = set(INCLUDE_RE.findall(text))
     if UMBRELLA_RE.search(text):
         prefix = f"{C_PREFIX}_" if C_PREFIX else ""
-        for call in re.findall(rf"\b({prefix}\w+)\s*\(", text):
+        for call in re.findall(rf"\b({prefix}\w+)\s*\(", live_code(text)):
             # dp_tlm_create: `dp_tlm` is an object whose name has the prefix.
             who = owner(call, names) or owner(call[len(prefix) :], names)
             if who:

@@ -194,3 +194,26 @@ def test_an_assertion_macro_outside_the_tests_is_refused(
     )
     (said,) = mod.private_assertions()
     assert said.startswith(f"native/{where}/x.c:2: defines its own")
+
+
+def test_a_prefix_does_not_hide_an_assertion_macro(
+    gate: tuple[Path, ModuleType], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tests, mod = gate
+    monkeypatch.setattr(mod, "NATIVE", tests.parent)
+    path = tests.parent / "examples" / "x.c"
+    path.parent.mkdir(parents=True)
+    # Named for what each asserts or makes: a macro of its own, not a copy.
+    own = "#define DP_ASSERT_2X(t) t\n#define DP_POD_CHECKED(t) t\n"
+    path.write_text(own, encoding="utf-8")
+    subprocess.run(["git", "-C", str(tests), "add", "-A"], check=True)
+    assert mod.private_assertions() == []
+    path.write_text(
+        own + "#define DP_CHECK(c) c\n#define EX_REQUIRE_MSG(c, m) c\n",
+        encoding="utf-8",
+    )
+    said = mod.private_assertions()
+    assert [s.split(" — ")[0].split()[-1] for s in said] == [
+        "DP_CHECK",
+        "EX_REQUIRE_MSG",
+    ]

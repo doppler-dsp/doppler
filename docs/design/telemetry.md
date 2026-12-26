@@ -203,7 +203,9 @@ The rules:
     grid is. Probes on different enables, an epoch's and a symbol's, stay side by
     side on one cadence, which no count of events gives them. It is set after the
     attach, by name, so no object has to offer it. It costs one compare an event
-    and nothing a sample.
+    and nothing a sample. The multiples are of the caller's index, the `n` in the
+    record. An event without a place neither meets the cadence nor moves it, and
+    an index that goes back, as when a recording is rewound, starts it afresh.
 
 - **The counter belongs to the outermost object**, not to the context: two
     objects on one context can stand at different samples. They must share one
@@ -301,10 +303,11 @@ moves no enable.
 - *the code wrap*: the code phase read after every single input sample, which
     brackets the wrap between two of them;
 - *the symbol's strobe*: the NCOs' phase words followed in whole numbers from the
-    start of the run, one input sample at a time;
+    start of the run, one input sample at a time. The neighboring sample is allowed
+    only where the exact place is within the budget of a boundary;
 - *the symbol's center*: its time less the constant, against the simulated
-    signal's own symbols, without noise. The mean over a scene is held to about
-    one sample, which a probe one input sample out exceeds; the limit is
+    signal's own symbols, without noise. The mean over a scene is held to a limit
+    that a probe one input sample out exceeds, so well under one sample; it is
     measured, not chosen. The spread has a limit of its own, because it holds the
     timing loop's own error. The phase words cannot show a wrong constant or a
     strobe placed one partial out; this does;
@@ -327,7 +330,8 @@ times equal those of a run that was never interrupted.
 
 - **`dp_tlm_set_now()` gives the input index of a block's first sample.** The
     receiver counts from there. A caller that never gives one gets the
-    receiver's own count from its first sample.
+    object's own count of samples, or, from an object that keeps none, a count
+    from 0 at the attach.
 - **A new index that is not where the count stands is a jump**: samples were
     lost, or a recording was entered elsewhere. It holds from that block on,
     and events on samples still held from before keep the earlier numbering.

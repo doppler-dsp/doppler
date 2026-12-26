@@ -17,6 +17,7 @@ import sys
 
 import pytest
 
+from doppler.tests._platform import posix_only
 from doppler.tests._repo import repo_root
 
 ROOT = repo_root(__file__)
@@ -43,8 +44,11 @@ needs_tmpfs = pytest.mark.skipif(
     bm.mount_type(TMPFS, bm._mountinfo()) != "tmpfs",
     reason="no tmpfs at /dev/shm: only Linux says what a folder is on",
 )
+#: A mount table names POSIX paths, so no line of one holds a Windows folder.
+posix_paths = posix_only("hands a Linux mount table to a POSIX folder")
 
 
+@posix_paths
 def test_the_examples_in_the_script_hold():
     done = doctest.testmod(bm)
     assert done.attempted and not done.failed
@@ -54,6 +58,7 @@ def info(kind: str) -> str:
     return f"1 0 0:1 / / rw - {kind} none rw\n"
 
 
+@posix_paths
 @pytest.mark.parametrize(
     ("medium", "kind", "said"),
     [
@@ -78,9 +83,15 @@ def test_a_folder_on_the_wrong_filesystem_is_refused(
 def test_a_folder_that_cannot_be_measured_in_is_refused(tmp_path):
     here = str(tmp_path)
     assert "does not exist" in bm.refusal("disk", here + "/no", info("ext4"))
-    assert "MB free" in bm.refusal("disk", here, info("ext4"), need=1 << 62)
-    # A system with no mount table: the label cannot be checked.
+    # A system with no mount table, as Windows and macOS: the label cannot
+    # be checked.
     assert "cannot be checked" in bm.refusal("disk", here, "")
+
+
+@posix_paths
+def test_a_folder_without_room_is_refused(tmp_path):
+    why = bm.refusal("disk", str(tmp_path), info("ext4"), need=1 << 62)
+    assert "MB free" in why
 
 
 def script(env, *args):

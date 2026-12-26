@@ -1132,6 +1132,72 @@ _test_a_grid_change_waits_for_the_store (void)
   return fails;
 }
 
+/* A call that makes five symbols from any input, numbered on from *ctx. */
+static size_t
+_make (void *ctx, const float _Complex *x, size_t x_len, float _Complex *out,
+       size_t max_out)
+{
+  size_t *next = ctx;
+  (void)x;
+  (void)max_out;
+  if (!x_len)
+    return 0;
+  for (size_t i = 0; i < 5; i++)
+    out[i] = (float)(*next)++;
+  return 5;
+}
+
+/* A call that makes more symbols than max_out: exactly max_out are written,
+ * the rest are held, and the next calls deliver them in order before any
+ * input is taken, so none is lost. The store both receivers deliver through
+ * is called directly, because neither receiver makes more than one symbol in
+ * a call that a max_out of 1 or more lets it take. Here a call makes 5
+ * against a room of 2 and a store of 3, twenty times over: 2 written and 3
+ * held, then 2 of the held, then the last one and the input again. A guard
+ * past max_out is never written. Sabotages, in dp_sym_hold_steps(): every
+ * symbol made copied to out -> the guard, red; what does not fit dropped ->
+ * the numbers skip, red; the input taken while symbols are held -> the
+ * order, red; the room not asked for -> a room of 1 takes the input, red. */
+static int
+_test_more_symbols_than_max_out (void)
+{
+  int fails = 0;
+  float _Complex hold[8], out[8], x[1] = { 0 };
+  float _Complex *scr = NULL;
+  size_t len = 0, scap = 0, consumed = 0, next = 0, got = 0, skips = 0;
+  size_t taken = 0, past = 0, held = 0;
+  while (taken < 20 || len > 0)
+    {
+      for (size_t i = 0; i < 8; i++)
+        out[i] = -1.0f;
+      const int    more = taken < 20;
+      const size_t was  = len;
+      const size_t k
+          = dp_sym_hold_steps (hold, &len, 3, &scr, &scap, &consumed,
+                               more ? 5 : 0, _make, &next, x, more, out, 2);
+      DP_REQUIRE (k <= 2 && len <= 3);
+      if (consumed)
+        DP_CHECK (k == 2 && len == was + 5 - 2);
+      held = len > held ? len : held;
+      taken += consumed;
+      for (size_t i = 0; i < k; i++)
+        skips += crealf (out[i]) != (float)got++;
+      for (size_t i = k; i < 8; i++)
+        past += crealf (out[i]) != -1.0f;
+      DP_REQUIRE (k > 0); /* a stall would never end */
+    }
+  DP_CHECK (held == 3); /* the premise: it did hold */
+  DP_CHECK_MSG (got == 100 && skips == 0, "every symbol, in order");
+  DP_CHECK_MSG (past == 0, "nothing past max_out");
+  /* 5 do not fit a room of 1 and a store of 3: nothing is made or taken. */
+  DP_CHECK (dp_sym_hold_steps (hold, &len, 3, &scr, &scap, &consumed, 5, _make,
+                               &next, x, 1, out, 1)
+            == 0);
+  DP_CHECK (consumed == 0 && next == 100);
+  free (scr);
+  return fails;
+}
+
 #ifdef NDEBUG
 /* A call that overruns its bound fills every slot it is handed. */
 static size_t
@@ -1195,6 +1261,7 @@ main (void)
   (void)_test_accessor_coverage ();
   DP_CHECK (_test_no_symbol_is_dropped () == 0);
   DP_CHECK (_test_a_grid_change_waits_for_the_store () == 0);
+  DP_CHECK (_test_more_symbols_than_max_out () == 0);
 #ifdef NDEBUG
   DP_CHECK (_test_a_wrong_bound_cannot_write_past_the_store () == 0);
 #endif

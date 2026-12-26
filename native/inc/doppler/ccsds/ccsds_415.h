@@ -245,8 +245,7 @@ dp_ccsds_415_point_t dp_ccsds_415_point (double fc, double sample_rate);
   ((double)DP_CCSDS_415_SF * DP_CCSDS_415_SYM * (221.0 * 96.0) / 31.0)
 /** The highest carrier the point builds a receiver at, Hz, for a capture at
  *  @p sample_rate: where the chip rate reaches it. Above it a chip is
- *  shorter than a sample. About 6.844, 7.528 and 8.213 GHz at 10, 11 and
- *  12 MSa/s. */
+ *  shorter than a sample. About 7.528 and 8.213 GHz at 11 and 12 MSa/s. */
 #define DP_CCSDS_415_RX_FC_MAX(sample_rate)                                  \
   ((sample_rate) * (221.0 * 96.0) / 31.0)
 

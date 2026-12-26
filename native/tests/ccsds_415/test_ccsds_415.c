@@ -69,8 +69,8 @@ test_the_scene_is_its_ieee_values (void)
         }
       /* The ratio alone follows the capture rate. */
       const dp_ccsds_415_scene_t t
-          = dp_ccsds_415_scene (fcs[i], 2.0, -13.75, 10e6);
-      DP_CHECK (same_bits (t.ratio, 10e6 / (2.0 * lit[i][0])));
+          = dp_ccsds_415_scene (fcs[i], 2.0, -13.75, 12e6);
+      DP_CHECK (same_bits (t.ratio, 12e6 / (2.0 * lit[i][0])));
       DP_CHECK (same_bits (t.chip_rate, s.chip_rate)
                 && same_bits (t.start_ppm, s.start_ppm)
                 && same_bits (t.rate_ppm_s, s.rate_ppm_s));
@@ -88,7 +88,7 @@ test_the_point_holds_each_number_in_its_own_field (void)
 {
   static volatile double fcs[2]   = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
   static const double    chip[2]  = { 3214555.052790347, 4091251.8853695323 };
-  static const double    rates[2] = { DP_CCSDS_415_FS, 10e6 };
+  static const double    rates[2] = { DP_CCSDS_415_FS, 12e6 };
   for (size_t i = 0; i < 2; i++)
     for (size_t r = 0; r < 2; r++)
       {
@@ -99,10 +99,10 @@ test_the_point_holds_each_number_in_its_own_field (void)
           double      got, want;
         } f[] = {
           { "carrier_freq_hz", p.carrier_freq_hz, i ? 2.8e9 : 2.2e9 },
-          { "sample_rate", p.sample_rate, r ? 10e6 : 11e6 },
+          { "sample_rate", p.sample_rate, r ? 12e6 : 11e6 },
           { "chip_rate", p.chip_rate, chip[i] },
           { "samples_per_chip", p.samples_per_chip,
-            (r ? 10e6 : 11e6) / chip[i] },
+            (r ? 12e6 : 11e6) / chip[i] },
           { "symbol_rate", p.symbol_rate, 3000.0 },
           { "doppler_uncertainty", p.doppler_uncertainty, 1500.0 },
           { "doppler_rate", p.doppler_rate, 11.0 },

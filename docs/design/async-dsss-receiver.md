@@ -79,18 +79,22 @@ from (`dp_s415_r_env()`, [`native/tests/dp_s415_test.h`](https://github.com/dopp
 [certification record](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)
 asserts five limits at each of three points: the 4 dB Es/N0 floor at 2.2 and
 2.8 GHz, and 7 dB at 2.8 GHz. The error rate is a sound measurement, it is
-not below the BPSK bound, it is within 1 dB of that bound, no burst slips,
-and every burst is handed over inside the carrier loop's pull-in. A sixth
-holds the committed sweep to the same 1 dB, from 4 to 7 dB at both
-carriers, in an 11 MSa/s capture, and two more hold it at 10 and at 12 MSa/s.
+not below the BPSK bound, its data symbols are within 1 dB of that bound, no
+burst slips, and every burst is handed over inside the carrier loop's pull-in.
+At 7 dB that run has too few errors to show the 1 dB, and asserts that the
+loss is not shown to pass it. A sixth holds the committed sweep to the same
+1 dB, from 4 to 7 dB at both carriers, in an 11 MSa/s capture, and one more
+holds it at 12 MSa/s. Those two are the certified capture rates.
 Four more are about false detections. On noise alone, at 2.8 GHz,
 none is tracked on the seed's own Doppler; at each carrier the share the fine
 check passes is not shown to exceed its design. At 2.8 GHz and the 4 dB floor
 the share of real signals refused is not shown to pass 1%.
 
-**The 1 dB is on symbols that count.** The window opens when every lock flag
+**The 1 dB is on data symbols.** The window opens when every lock flag
 is up and the polarity is declared, the carrier moves at R_env, and a burst
-that slipped is counted and left out. The figure is the upper end of each
+that slipped is counted and left out. The 275 symbols that open a frame carry
+the code alone and read close to the bound, so they are scored apart and their
+loss is printed beside the data's. The figure is the upper end of each
 point's own 99% interval on the loss: the Es/N0 applied, less the Es/N0 at
 which the BPSK bound gives the measured error rate. How often and how soon
 the receiver locks, and how often it slips, are separate measurements.
@@ -805,11 +809,11 @@ rectangular symbol is sampled at one partial, which carries about `1/P` of
 its energy, `P` the partials a symbol spans (4.44 at the 3.069 Mcps
 point's geometry, [§3.7](#37-the-symbol-period-lifts-the-code-locks-coherent-dwell-to-symbol-scale)).
 
-**At the 415.1-B-1 point** the BER of a receiver that has settled sits 0.69
-to 0.78 dB from the bound, `Q(sqrt(2 Es/N0))`, from 4 to 7 dB at both
-carriers, at 4,000 errors a point: 0.85 dB at most at 99% confidence, inside
-the 1 dB limit ([§1](#1-the-specification)). All 503 bursts settled and none
-slipped. The rows, and how the loss spreads from burst to burst, are section
+**At the 415.1-B-1 point** the BER of a receiver that has settled, on data
+symbols, sits 0.76 to 0.87 dB from the bound, `Q(sqrt(2 Es/N0))`, from 4 to
+7 dB at both carriers, in an 11 or 12 MSa/s capture, at 4,000 errors a point:
+0.93 dB at most at 99% confidence, inside the 1 dB limit
+([§1](#1-the-specification)). All 1,283 bursts settled and none slipped. The rows, and how the loss spreads from burst to burst, are section
 2.6 of the
 [certification record](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md);
 `make validate-async-receiver-ber` records them again.
@@ -2225,7 +2229,7 @@ At 10 dB the same total dwell gives `ρ` 26 to 29 dB and sd 0.05 to 0.07 Hz. At 
 - **Lock inside 20 s:** every draw of every cell. The worst is 3.49 s at the floor; the medians are 0.70 / 0.76 s at 4 dB, 0.57 to 0.66 s at 5 dB and 0.41 to 0.54 s at 10 dB.
 - **The first detection** (`seed_t_s`) at 10 dB is 0.092 / 0.090 s on every draw: two total dwells after arrival (2 × 45.8 / 45.0 ms), the partly filled one and a whole one. At the floor the median is 0.138 / 0.135 s, three total dwells. The search's predicted Pd at the design C/N0 (`pd_predicted`, the `# search` section of `--design`) reads 1.000000 at both carriers, so the design Pd has no margin left in which a depth's gain could show. What the R_env sizing buys is the hand-over's frequency error, through the narrower row (§2.3), not detection.
 - **No phase reversal after the declared lock.** The fold crossings after it (`slips_post`) and the net π reversals (`net_rev_post`) are 0 in all 12 cells, over 33,000 s of on-code tracking after the declared lock. The crossings before it (`slips_pre`, 0 to 9 a cell) are printed, never gated. The design reason is the loop SNR: Lindsey's first-order mean time to a slip, `π ρ′ I₀(ρ′)² / (2 B_L)`, at the agreed `ρ_L` of 20 dB, gives about 10²⁰ s at `B_L` 31.1 / 29.6 Hz. `ρ_L` already counts the squaring loss. The further `ρ′ = ρ_L / 4` is the M = 2 loop's phase process, `2φ` (a factor of M² on the phase), not the squaring loss a second time.
-- **The error rate** of the aligned, unslipped draws, pooled: 2.0 × 10⁻² / 1.1 × 10⁻² / 3.3 × 10⁻⁵ at 4 / 5 / 10 dB, against BPSK's 1.25 × 10⁻² / 6.0 × 10⁻³ / 3.9 × 10⁻⁶. As an Es/N0 loss that is 0.76 / 0.78 / 1.0 dB, the same at both carriers. The derived part is the replica's 0.39 dB (§3.6); the rest is open.
+- **The error rate** of the aligned, unslipped draws, pooled: 2.0 × 10⁻² / 1.1 × 10⁻² / 3.3 × 10⁻⁵ at 4 / 5 / 10 dB, against BPSK's 1.25 × 10⁻² / 6.0 × 10⁻³ / 3.9 × 10⁻⁶. As an Es/N0 loss that is 0.76 / 0.78 / 1.0 dB, the same at both carriers. It counts every symbol, the code-only opening's included, so the data's own is larger ([§1](#1-the-specification)). The derived part is the replica's 0.39 dB (§3.6); the rest is open.
     - The loss grows with Es/N0, and thermal timing jitter falls with it even in a loop wider than its stated bn. So the remainder points at something deterministic: the timing detector's pattern self-noise, or the replica and interpolation geometry.
     - Not the `Dll` increment's truncation (#3249). The release's final run, `final-9ce208250` (`read_final.py`), has the carried remainder in, and its 10 dB rate reads 3.26 to 3.57 × 10⁻⁵, the same 1.0 dB. The open remainder is doppler#3292.
     - The draws are not the cause: leaving out the ones that do not work, the 10 dB pooled rate is unchanged, and the per-draw median is 3.1 / 3.4 × 10⁻⁵.

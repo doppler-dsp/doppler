@@ -158,7 +158,8 @@ enum
 /* The recovery verdict's "rest sound" bound: the rest of the TC frames'
    error rate against the BPSK bound PBT_SOUND_DB below the trial's Es/N0
    (the theory floor_n_mapped_pb is read from, moved by that much). The
-   certified receiver sits 0.61 to 0.77 dB from the bound once settled
+   certified receiver's data symbols sit 0.76 to 0.87 dB from the bound
+   once settled
    (src/doppler/dsss/tests/validation/async_dsss_receiver/results.md,
    section 2.6), so 2 dB clears it with room, and a frame read one symbol
    off scores about 0.5, far over it at every Es/N0 of the plan. */

@@ -93,10 +93,10 @@ def test_a_code_that_is_not_1023_chips_is_refused(code, cls):
         cls(code[:511])
 
 
-@pytest.mark.parametrize("fs", [10e6, 12e6])
+@pytest.mark.parametrize("fs", [12e6])
 @pytest.mark.parametrize("fc", CARRIERS)
 def test_the_views_take_the_captures_rate(code, fc, fs):
-    """At 10 and 12 MSa/s each view is the full class at that rate, and not
+    """At 12 MSa/s each view is the full class at that rate, and not
     the one the default builds. Rejects a view that drops the argument."""
     v = Ccsds415Receiver(
         code, carrier_freq_hz=fc, lost_confirm_s=0.4, sample_rate=fs
@@ -121,7 +121,7 @@ def test_the_views_take_the_captures_rate(code, fc, fs):
 FC_MIN = 1023.0 * SYM * 21216.0 / 31.0
 
 
-@pytest.mark.parametrize("fs", [10e6, FS, 12e6])
+@pytest.mark.parametrize("fs", [FS, 12e6])
 @pytest.mark.parametrize("cls", [Ccsds415Receiver, Ccsds415Pool])
 def test_the_carrier_window_refuses_with_its_cause(code, cls, fs):
     """Each edge from both sides: just inside builds, just outside raises

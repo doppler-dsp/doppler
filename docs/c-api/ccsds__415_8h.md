@@ -512,7 +512,7 @@ The lock allocation from arrival, s: 415.1-B-1 §7.4.1's acquisition time, and t
 
 
 
-The highest carrier the point builds a receiver at, Hz, for a capture at `sample_rate:` where the chip rate reaches it. Above it a chip is shorter than a sample. About 6.844, 7.528 and 8.213 GHz at 10, 11 and 12 MSa/s. 
+The highest carrier the point builds a receiver at, Hz, for a capture at `sample_rate:` where the chip rate reaches it. Above it a chip is shorter than a sample. About 7.528 and 8.213 GHz at 11 and 12 MSa/s. 
 
 
         

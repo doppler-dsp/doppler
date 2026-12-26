@@ -24,8 +24,8 @@ the receiver.
 
 ## 1. Use cases
 
-- **Cite the receiver's loss.** The certification puts the receiver 0.60 to
-    0.77 dB from the BPSK bound at 4 to 7 dB
+- **Cite the receiver's loss.** The certification puts the receiver's data
+    symbols 0.76 to 0.87 dB from the BPSK bound at 4 to 7 dB
     (`src/doppler/dsss/tests/validation/async_dsss_receiver/results.md`
     §2.6). Of that, 0.39 dB is the despreading replica's correlation loss
     (#3134), and the rest is unattributed. The genie says how much of the

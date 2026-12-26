@@ -404,6 +404,21 @@ class DDC:
 class MatchedDDC:
     """Create a DDC whose cascade's terminal stage IS a matched filter.
 
+    The matched *flavor* of the same object — same state, same methods, one
+    different constructor (Python: `MatchedDDC`). The pulse is a straight
+    passthrough to the cascade, so everything dp_RateConverter_create_matched()
+    documents holds here unchanged: the terminal fractional stage always
+    exists, the bank is sized by the POST-decimation rate, and the CIC droop
+    folds into the bank rather than costing a stage. What this layer adds is
+    the mix in front of it, and with it the second control port —
+    dp_ddc_execute_ctrl() steers the matched filter's polyphase arm (timing)
+    and the LO's phase accumulator (carrier) together.
+
+    Droop compensation is not a parameter because it is unconditional here: the
+    fold is worth 28 dB of EVM for six taps per arm and no extra pass over the
+    data, so no operating point wants it off. (The plain dp_ddc_create() path
+    compensates only when asked.)
+
     Parameters
     ----------
     norm_freq : float, default 0.0
@@ -1193,6 +1208,17 @@ class Ddcr:
 @final
 class MatchedDdcr:
     """Create a real-input DDC whose terminal stage IS a matched filter.
+
+    The matched flavor of DdcR (Python: `MatchedDdcr`), and identical to
+    dp_ddc_create_matched() from the LO onwards — the halfband R2C front end is
+    a fixed 2:1 integer stage, so the pulse still lands on the cascade's
+    terminal stage and both control ports mean exactly what they mean there.
+
+    Note the rate arithmetic the halfband imposes: the cascade behind it runs
+    at `2*rate`, and this function does that on the caller's behalf, so a
+    caller wanting `m` outputs per symbol still passes the TOTAL `rate =
+    m/sps`. `pulse_sps` is in **output** samples, so the front end does not
+    affect it.
 
     Parameters
     ----------

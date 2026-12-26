@@ -299,6 +299,11 @@ static PyTypeObject InterruptObjType = {
   .tp_doc
   = "Clear the flag, optionally install handlers, and remember what to undo.\n"
     "\n"
+    "Construction is what ARMS: on return the handlers are installed and the\n"
+    "flag is clear. A stale flag would otherwise refuse the first wait "
+    "inside\n"
+    "the very block that just armed it.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "signals : NDArray[np.int32]\n"

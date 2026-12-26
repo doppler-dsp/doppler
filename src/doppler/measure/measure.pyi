@@ -325,6 +325,12 @@ class IMDMetrics(tuple[float, float, float, float, float, float, float, float, f
 class ToneMeasure:
     """Create a ToneMeasure analyser (auto Kaiser window).
 
+    The window is always Kaiser; its shape is chosen automatically so the
+    sidelobes sit below the requested dynamic range (see
+    dp_measure_resolve_dr()), keeping the resolution bandwidth as fine as n
+    allows. The realised RBW is reported back in every result
+    (::dp_tone_meas_t::rbw_hz).
+
     Parameters
     ----------
     n : int, default 8192
@@ -345,6 +351,10 @@ class ToneMeasure:
         derived from bits (or a deep default when both are 0).
     dc_guard : int, default 0
         Extra bins excluded beyond L around DC.
+
+    Notes
+    -----
+    Caller must dp_tonemeas_destroy() when done.
 
     Examples
     --------
@@ -625,6 +635,11 @@ class ToneMeasure:
 class NPRMeasure:
     """Create an NPRMeasure analyser (auto Kaiser window).
 
+    The window is always Kaiser; its shape is auto-selected so the sidelobes
+    sit below the requested dynamic range (see dp_measure_resolve_dr()). The
+    chosen window also sets a minimum notch keep-out so active-band noise
+    cannot leak into the notch average through the window skirt.
+
     Parameters
     ----------
     n : int, default 8192
@@ -845,6 +860,10 @@ class NPRMeasure:
 @final
 class IMDMeasure:
     """Create an IMDMeasure analyser (auto Kaiser window).
+
+    The window is always Kaiser; its shape is auto-selected so the sidelobes
+    sit below the requested dynamic range (see dp_measure_resolve_dr()),
+    keeping the resolution bandwidth as fine as n allows.
 
     Parameters
     ----------

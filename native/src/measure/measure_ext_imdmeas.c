@@ -616,6 +616,11 @@ static PyTypeObject IMDMeasureObjType = {
   .tp_doc
   = "Create an IMDMeasure analyser (auto Kaiser window).\n"
     "\n"
+    "The window is always Kaiser; its shape is auto-selected so the "
+    "sidelobes\n"
+    "sit below the requested dynamic range (see dp_measure_resolve_dr()),\n"
+    "keeping the resolution bandwidth as fine as n allows.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "n : int, default 8192\n"

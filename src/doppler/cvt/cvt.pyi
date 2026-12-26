@@ -9,6 +9,11 @@ from numpy.typing import NDArray
 class F32ToI8:
     """Create a f32_to_i8 instance.
 
+    Allocates state and stores scale. The clipped flag is initialised to 0.
+    Returns NULL for a scale that is not positive and finite, which is the only
+    failure a caller can cause; the allocation itself aborts on exhaustion
+    (dp_xcalloc) rather than handing back an unwind path no test can reach.
+
     Parameters
     ----------
     scale : float, default 128.0
@@ -231,6 +236,9 @@ class F32ToI8:
 class F32ToI16:
     """Create a f32_to_i16 instance.
 
+    Allocates state and stores scale. The clipped flag is initialised to 0. The
+    only validation is that scale must be positive and finite.
+
     Parameters
     ----------
     scale : float, default 32768.0
@@ -451,6 +459,11 @@ class F32ToI16:
 @final
 class F32ToI32:
     """Create a f32_to_i32 instance.
+
+    Allocates state and stores scale. The clipped flag is initialised to 0.
+    Returns NULL for a scale that is not positive and finite, which is the only
+    failure a caller can cause; the allocation itself aborts on exhaustion
+    (dp_xcalloc) rather than handing back an unwind path no test can reach.
 
     Parameters
     ----------
@@ -680,6 +693,8 @@ class F32ToI32:
 @final
 class I8ToF32:
     """Create a i8_to_f32 instance.
+
+    Pre-computes iscale = 1.0f / scale.
 
     Parameters
     ----------
@@ -977,6 +992,10 @@ class U8ToF32:
 class I16ToF32:
     """Create a signed int16 to float32 converter.
 
+    Pre-computes iscale = 1.0f / scale so the hot step path is a single
+    multiply. scale must be positive and finite; zero, a negative value, NaN or
+    an infinity is refused (NULL).
+
     Parameters
     ----------
     scale : float, default 32768.0
@@ -1129,6 +1148,9 @@ class I16ToF32:
 class I32ToF32:
     """Create a i32_to_f32 instance.
 
+    Pre-computes iscale = 1.0f / scale. Any positive, finite float is a valid
+    scale; zero, a negative value, NaN or an infinity is refused.
+
     Parameters
     ----------
     scale : float, default 2147483648.0
@@ -1280,6 +1302,8 @@ class I32ToF32:
 @final
 class F32ToI16U32:
     """Create a f32_to_i16u32 instance.
+
+    Stores scale and initialises the sticky clipped flag to 0.
 
     Parameters
     ----------
@@ -1500,6 +1524,8 @@ class F32ToI16U32:
 class F32ToI16U64:
     """Create a f32_to_i16u64 instance.
 
+    Stores scale and initialises the sticky clipped flag to 0.
+
     Parameters
     ----------
     scale : float, default 32768.0
@@ -1717,6 +1743,9 @@ class F32ToI16U64:
 class I16U32ToF32:
     """Create a i16u32_to_f32 instance.
 
+    Pre-computes iscale = 1.0f / scale so the hot step path is a single
+    multiply after the lower-16-bit extraction.
+
     Parameters
     ----------
     scale : float, default 32768.0
@@ -1868,6 +1897,9 @@ class I16U32ToF32:
 class I16U64ToF32:
     """Create an I16U64ToF32 converter (Q15-in-uint64 to float).
 
+    Pre-computes iscale = 1.0f / scale so the hot step path is a single
+    multiply after the lower-16-bit extraction.
+
     Parameters
     ----------
     scale : float, default 32768.0
@@ -2018,6 +2050,8 @@ class I16U64ToF32:
 @final
 class F32ToUQ15:
     """Create a f32_to_uq15 instance.
+
+    Stores scale and initialises the sticky clipped flag to 0.
 
     Parameters
     ----------
@@ -2240,6 +2274,9 @@ class F32ToUQ15:
 class UQ15ToF32:
     """Create an offset-binary uint16 (UQ15) to float32 converter.
 
+    Pre-computes iscale = 1.0f / scale so the hot step path is a single
+    subtract and multiply.
+
     Parameters
     ----------
     scale : float, default 32768.0
@@ -2392,6 +2429,10 @@ class UQ15ToF32:
 @final
 class ADC:
     """Create an ADC instance.
+
+    Computes scale = 2^(bits-1) * 10^(-dbfs/20), sets the clip bounds, and
+    seeds the xorshift32 PRNG to a fixed constant. Returns NULL if bits is
+    outside `[1, 64]`, if dithering is negative, or on allocation failure.
 
     Parameters
     ----------

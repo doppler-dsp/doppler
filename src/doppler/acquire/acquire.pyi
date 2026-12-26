@@ -11,6 +11,10 @@ class CarrierAcquisition:
     """Create a PSD-template carrier acquisition (residual-carrier detector and
     estimator).
 
+    In C the window is DP_PSD_WINDOW_HANN, DP_PSD_WINDOW_KAISER or
+    DP_PSD_WINDOW_BLACKMAN_HARRIS; any other, the rectangular window included,
+    returns NULL.
+
     Parameters
     ----------
     sample_rate_hz : float
@@ -375,6 +379,28 @@ class CarrierAcquisition:
 class BurstCapture:
     """Create a burst capture: acquisition, refine and retention behind one
     push().
+
+    Give it the preamble -- one period of its SAMPLES -- and the geometry, say
+    how long a burst is, and stream samples in. It searches blindly, recovers
+    the exact preamble start, and hands back the burst's samples once they have
+    all arrived. A doppler_uncertainty wider than the native span `+/- fs/(2n)`
+    is searched in window tiles, and the event carries the absolute Doppler,
+    tile included (doppler#1512) -- for a preamble with a single-peak
+    ambiguity, such as a PN code. A Zadoff-Chu preamble cannot be resolved past
+    the native span: its delay-Doppler ridge correlates at full magnitude at (k
+    tiles, k*u^-1 samples) for every k, so keep its Doppler inside the span.
+
+    The look-back buffer is NOT a parameter. Its span is derived from the
+    geometry here (detection lag + refine search + the burst itself), because
+    every term is already known and a caller asked to size a history buffer is
+    a caller handed a way to lose bursts silently.
+
+    Any repeated preamble: a chirp, a Zadoff-Chu sequence, shaped PSK, or a PN
+    code mapped by dp_bin_to_nrz() and held `spc` samples a chip (at `fs =
+    chip_rate*spc`). One chip is one sample: a period is preamble_len samples.
+    Refine correlates each candidate position against the acquisition engine's
+    own reference row -- the preamble at unit RMS -- so there is one replica of
+    it (doppler#1470).
 
     Parameters
     ----------
@@ -1203,6 +1229,36 @@ class BurstCapture:
 @final
 class PersistentBurstCapture:
     """Create a capture whose look-back lives in a FILE.
+
+    Same object, same behaviour, one difference in where the history ring's
+    pages come from: they are a `MAP_SHARED` mapping of path, so the ring's
+    samples ARE the file's contents. There is no copy and no separate flush
+    path — the kernel writes the pages back, and `get_state()` forces the point
+    so a checkpoint and its history agree.
+
+    Two things follow, and they are the reason to reach for this constructor:
+
+    - **The blob stops carrying the look-back.** For an in-RAM capture the
+      retained history IS the blob (measured 2026-10-10: 8.47 MB at a
+      1029-symbol frame, 33.64 MB at 8029). Backed, `state_bytes()` is the
+      detection queue plus the acquisition child (83-88 kB there), because the
+      samples are already durable and the blob only has to name where in the
+      ring they sit.
+    - **The history outlives the process.** Point a new capture at the same
+      path and the samples are there; restore the blob and it reaches back
+      across the restart into a burst that began before it.
+
+    The file is created if absent and truncated to the ring's mapped size,
+    which zeroes it. An existing file of exactly that size is adopted as it
+    stands. That size is the capacity in bytes, `capacity * sizeof(float
+    _Complex)`, rounded up to a whole page -- do not compute it from
+    `burst_len`. The blob saves exactly the capacity in bytes; on a large-page
+    system the file can be bigger.
+
+    A blob from a backed capture does NOT restore into an in-RAM one, or the
+    reverse: `state_bytes()` differs, so jm's length check rejects it. That is
+    the intent — they are different configurations, and silently accepting one
+    for the other would resume a capture whose history was somewhere else.
 
     Parameters
     ----------

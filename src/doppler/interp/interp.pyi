@@ -9,6 +9,9 @@ from numpy.typing import NDArray
 class InterpolatedTable:
     """Create an InterpolatedTable instance.
 
+    Copies table internally; the caller's own array can be freed or modified
+    afterward with no effect on this instance.
+
     Parameters
     ----------
     table : NDArray[np.complex128]

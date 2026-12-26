@@ -458,6 +458,8 @@ static PyTypeObject F32ToI16U32ObjType = {
   .tp_flags                               = Py_TPFLAGS_DEFAULT,
   .tp_doc     = "Create a f32_to_i16u32 instance.\n"
                 "\n"
+                "Stores scale and initialises the sticky clipped flag to 0.\n"
+                "\n"
                 "Parameters\n"
                 "----------\n"
                 "scale : float, default 32768.0\n"

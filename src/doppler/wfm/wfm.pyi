@@ -93,6 +93,11 @@ class PN:
     lfsr : Literal["galois", "fibonacci"], default "galois"
         One of ``"galois"``, ``"fibonacci"``.
 
+    Notes
+    -----
+    A width with no m-sequence (anything outside 2..64) leaves ``poly`` at 0,
+    which dp_pn_create() takes verbatim: a register with no feedback.
+
     Examples
     --------
     >>> from doppler.wfm import PN
@@ -1253,6 +1258,9 @@ class Gold:
 class Frame:
     """Create a frame instance.
 
+    Three fields as bits, each optional, and the CRC. An omitted field is
+    absent, which is `dp_wfm_seq_t`'s own spelling of absence (a zero length).
+
     Parameters
     ----------
     preamble : NDArray[np.uint8], default None
@@ -2375,6 +2383,29 @@ class Frame:
 @final
 class FrameDesc:
     """The same frame, DEFERRED — a description a caller can extend.
+
+    Every argument dp_frame_create takes, and the flavor is what it does with
+    them: this one stops before materialising, so the fields are a STARTING
+    POINT rather than a finished frame. Append with dp_frame_add_field,
+    dp_frame_add_derived and dp_frame_add_stage_over, then dp_frame_build. Omit
+    all three fields to begin from nothing.
+
+    That is what makes a frame doppler has never heard of describable — a CCSDS
+    CADU among them — without a constructor argument per field of a fixed list:
+    appending is how a fifth field is added without a signature change.
+
+    It is also what makes the CCSDS coding reachable from Python at all.
+    `ccsds_tm` has no binding and is not getting one, so a caller meets the
+    outer code, the randomiser and the inner code by DESCRIBING a CADU rather
+    than through a CCSDS entry point added here.
+
+    An empty description is legal here and refused by dp_frame_create, and the
+    difference is where completeness can be judged: that constructor's
+    description is complete when it returns, and this one is not complete until
+    dp_frame_build is called.
+
+    Read either one through dp_frame_field_index and the indexed accessors
+    beside it, dp_frame_field_off and its siblings.
 
     Parameters
     ----------

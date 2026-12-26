@@ -336,6 +336,11 @@ static PyTypeObject I16ToF32ObjType = {
   .tp_doc
   = "Create a signed int16 to float32 converter.\n"
     "\n"
+    "Pre-computes iscale = 1.0f / scale so the hot step path is a single\n"
+    "multiply. scale must be positive and finite; zero, a negative value, NaN "
+    "or\n"
+    "an infinity is refused (NULL).\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "scale : float, default 32768.0\n"

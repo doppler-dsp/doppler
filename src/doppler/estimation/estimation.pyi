@@ -169,6 +169,11 @@ class PolynomialPhasePerformance(tuple[float, float, float, float, float, float]
 class SymbolTimingEstimator:
     """Create an estimator whose symbol clock runs at sps samples a symbol.
 
+    The bound on sps is the line's own: the power is sampled sps times a symbol
+    and its symbol-rate line sits at `1 / sps` cycles a sample, which is below
+    the Nyquist rate only for `sps > 2`. How close to 2 a given pulse allows is
+    a property of the pulse, not of this object.
+
     Parameters
     ----------
     sps : float, default 4.0
@@ -367,6 +372,15 @@ class SymbolTimingEstimator:
 class MatchedSymbolTimingEstimator:
     """Create an estimator with a matched filter of its own, for a stream of
     sps samples a symbol that nothing has filtered.
+
+    Builds one matched `RateConverter` for the rate `DP_TIMING_EST_MATCHED_SPS
+    / sps`, droop compensation on, and runs the symbol clock on its output at
+    DP_TIMING_EST_MATCHED_SPS samples a symbol. The converter's terminal stage
+    is the matched filter and runs at that fixed rate: nothing steers it.
+    dp_timing_est_estimate() then takes the unfiltered samples, and its
+    record's `symbols` counts the converter outputs the block gave, so a block
+    that ends inside the lead-in reports fewer symbols than it was handed
+    (none, while the lead-in lasts).
 
     Parameters
     ----------

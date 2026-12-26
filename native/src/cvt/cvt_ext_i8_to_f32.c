@@ -331,6 +331,8 @@ static PyTypeObject I8ToF32ObjType = {
   .tp_flags                               = Py_TPFLAGS_DEFAULT,
   .tp_doc                                 = "Create a i8_to_f32 instance.\n"
                                             "\n"
+                                            "Pre-computes iscale = 1.0f / scale.\n"
+                                            "\n"
                                             "Parameters\n"
                                             "----------\n"
                                             "scale : float, default 128.0\n"

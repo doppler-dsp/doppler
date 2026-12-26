@@ -238,14 +238,13 @@ F32BufferObj_wait (F32BufferObject *self, PyObject *args, PyObject *kwds)
     {
       if (PyErr_CheckSignals ())
         return NULL;
-      switch (dp_f32_wait_status (self->handle, n))
+      switch (dp_f32_wait_status (_jm_h, n))
         {
         case DP_WAIT_TOO_LARGE:
           PyErr_Format (
               PyExc_ValueError,
               "wait(%lld) can never be satisfied: the ring holds %lld",
-              (long long)n,
-              (long long)dp_f32_buffer_get_capacity (self->handle));
+              (long long)n, (long long)dp_f32_buffer_get_capacity (_jm_h));
           return NULL;
         case DP_WAIT_CLOSED:
           PyErr_SetString (PyExc_EOFError,
@@ -913,6 +912,24 @@ static PyTypeObject F32BufferObjType = {
   .tp_flags                               = Py_TPFLAGS_DEFAULT,
   .tp_doc
   = "Lock-free SPSC ring buffer for complex64 (CF32) samples.\n"
+    "\n"
+    "Uses virtual-memory double-mapping so the consumer always sees a "
+    "contiguous\n"
+    "window across the wrap boundary. The same physical pages are mapped "
+    "twice\n"
+    "at adjacent virtual addresses, so a read that crosses the end of the "
+    "ring\n"
+    "returns data from the beginning without any memcpy or branch. Intended "
+    "for\n"
+    "single-producer / single-consumer use; do not share one instance "
+    "between\n"
+    "multiple producer threads or multiple consumer threads.\n"
+    "\n"
+    "Head and tail indices are separated by a full cache line (64 bytes) to\n"
+    "prevent false-sharing between the producer and consumer cores. On "
+    "x86-64\n"
+    "the spin-wait loop in :meth:`wait` uses ``PAUSE`` to reduce power\n"
+    "consumption and avoid branch-predictor pollution.\n"
     "\n"
     "Parameters\n"
     "----------\n"

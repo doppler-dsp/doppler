@@ -403,14 +403,13 @@ I16BufferObj_wait (I16BufferObject *self, PyObject *args, PyObject *kwds)
     {
       if (PyErr_CheckSignals ())
         return NULL;
-      switch (dp_i16_wait_status (self->handle, n))
+      switch (dp_i16_wait_status (_jm_h, n))
         {
         case DP_WAIT_TOO_LARGE:
           PyErr_Format (
               PyExc_ValueError,
               "wait(%lld) can never be satisfied: the ring holds %lld",
-              (long long)n,
-              (long long)dp_i16_buffer_get_capacity (self->handle));
+              (long long)n, (long long)dp_i16_buffer_get_capacity (_jm_h));
           return NULL;
         case DP_WAIT_CLOSED:
           PyErr_SetString (PyExc_EOFError,
@@ -1153,6 +1152,28 @@ static PyTypeObject I16BufferObjType = {
   .tp_flags                               = Py_TPFLAGS_DEFAULT,
   .tp_doc
   = "Lock-free SPSC ring buffer for interleaved int16 IQ pairs.\n"
+    "\n"
+    "Stores raw 16-bit integer I/Q samples as they arrive from SDR hardware\n"
+    "(e.g. RTL-SDR, HackRF) before conversion to floating point. Uses the "
+    "same\n"
+    "virtual-memory double-mapping as :class:`F32Buffer` to give zero-copy,\n"
+    "branchless access across the wrap boundary.\n"
+    "\n"
+    "numpy has no complex-integer dtype, so one sample is a RECORD: "
+    "``[(\"i\",\n"
+    "\"<i2\"), (\"q\", \"<i2\")]``. Both faces speak it -- :meth:`write` "
+    "takes a 1-D\n"
+    "array of it and :meth:`wait` lends one -- so the ring is 1-D with one\n"
+    "element per sample, exactly like its float siblings. The storage "
+    "underneath\n"
+    "is still interleaved int16 (I, Q, I, Q, ...), so ``flat.view(IQ16)`` "
+    "and\n"
+    "``view.view(np.int16)`` convert either way with no copy.\n"
+    "\n"
+    "A record rather than a packed ``int32`` on purpose: both are one "
+    "element\n"
+    "per sample, but ``packed + 1`` carries across the I/Q boundary and\n"
+    "increments I only, silently. A record refuses arithmetic instead.\n"
     "\n"
     "Parameters\n"
     "----------\n"

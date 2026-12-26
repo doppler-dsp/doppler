@@ -635,6 +635,13 @@ static PyTypeObject NPRMeasureObjType = {
   .tp_doc
   = "Create an NPRMeasure analyser (auto Kaiser window).\n"
     "\n"
+    "The window is always Kaiser; its shape is auto-selected so the "
+    "sidelobes\n"
+    "sit below the requested dynamic range (see dp_measure_resolve_dr()). "
+    "The\n"
+    "chosen window also sets a minimum notch keep-out so active-band noise\n"
+    "cannot leak into the notch average through the window skirt.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "n : int, default 8192\n"

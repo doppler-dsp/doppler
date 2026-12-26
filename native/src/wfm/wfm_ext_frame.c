@@ -2627,6 +2627,10 @@ static PyTypeObject FrameObjType = {
   .tp_doc
   = "Create a frame instance.\n"
     "\n"
+    "Three fields as bits, each optional, and the CRC. An omitted field is\n"
+    "absent, which is `dp_wfm_seq_t`'s own spelling of absence (a zero "
+    "length).\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "preamble : NDArray[np.uint8], default None\n"

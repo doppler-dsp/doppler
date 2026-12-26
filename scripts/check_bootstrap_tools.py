@@ -63,15 +63,7 @@ ROOT_SOURCES = frozenset({"install-deps"})
 
 #: Where the example may differ from the pinned jm template, until upstream
 #: agrees: table -> (doppler's source, the upstream issue). Shrink only.
-ALLOWED: dict[str, tuple[str, str]] = {
-    # jm 0.142.0 still writes the just-bashit prefix the runner renamed
-    # (doppler#3842); the example follows the runner. jm 0.143.3 writes
-    # ours, so this entry goes red, and goes, on the pin bump to it.
-    "install-deps": (
-        "just-runit:install-deps",
-        "just-buildit/just-makeit#3104",
-    ),
-}
+ALLOWED: dict[str, tuple[str, str]] = {}
 
 
 def sources(doc: dict) -> dict[str, str]:

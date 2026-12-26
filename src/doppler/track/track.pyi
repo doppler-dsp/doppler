@@ -49,6 +49,49 @@ class LoopFilter:
     test_loop_filter_contract.py (the gain formula, and these sentences on
     every face) and test_loop_detector_contract.py (the callers' side).
 
+    ### The contract
+
+    The closed loop's noise bandwidth is `bn` cycles per sample, a fixed
+    function of `kp` and `ki`, provided the rest of the loop has unit gain. The
+    filter cannot see the rest of the loop, so each of these is the caller's to
+    deliver, and each is checkable:
+
+    1. The error detector's slope at lock is 1 per unit of the filter's error
+       input, open loop and noise free. The filter takes the error in the unit
+       the control is applied in, per update: the product of the detector's
+       slope and the actuator's gain, in the units they are given, is 1. A
+       detector that returns radians and an oscillator that takes cycles need
+       the factor of 2*pi once, after the filter (as Costas converts the
+       control to cycles per sample), never inside the loop gain and never
+       twice.
+    2. The actuator applies the control with unit gain, once per update, `t`
+       samples apart.
+    3. The loop is tracking, inside the detector's linear region.
+    4. The error reaches the filter and the control reaches the actuator within
+       the same update: no extra delay (every update of delay widens the loop;
+       docs/design/loop-filter.md sections 11 and 12).
+
+    A loop gain K other than 1 (the detector's slope times the actuator's gain)
+    scales the natural frequency and the damping each by the square root of K,
+    so the noise bandwidth becomes `(4*K*zeta^2 + 1) / (4*zeta^2 + 1)` times
+    `bn`: 5/3 at K = 2 and 3 at K = 4 for zeta = 0.707, and 2/3 at K = 0.5. A
+    detector whose slope is 2 is the first instance found (doppler#3224). A
+    detector whose slope is not 1, or rides on signal level or SNR, is scaled
+    to unit slope before the filter, by dividing by its own slope; a slope that
+    rides on level makes the bandwidth ride on level.
+
+    Held by `native/validation/loop_filter_noise_bw.c` (the promise),
+    `test_loop_filter_contract.py` (the gain formula, and these sentences on
+    every face) and test_loop_detector_contract.py (the callers' side).
+
+    ### Arguments
+
+    This is the untrusted boundary — the Python constructor passes a caller's
+    arbitrary doubles here — so unlike dp_loop_filter_init() it **rejects**
+    anything outside the declared domain rather than computing gains from it.
+    `bn = 0` is inside the domain and is accepted: it means a deliberately
+    frozen loop.
+
     Parameters
     ----------
     bn : float, default 0.01
@@ -388,6 +431,40 @@ class StateFilter:
     Held by the state filter's own tests for the promise,
     test_loop_filter_contract.py for these sentences on every face, and the
     test_loop_detector_contract.py for the callers' side.
+
+    ### The contract
+
+    The closed loop's noise bandwidth is `bn` cycles per sample, a fixed
+    function of `kp`, `ki` and `kr`, provided the rest of the loop has unit
+    gain. The filter cannot see the rest of the loop, so each of these is the
+    caller's to deliver, and each is checkable:
+
+    1. The error detector's slope at lock is 1 per unit of the filter's error
+       input, open loop and noise free, in the unit the control is applied in
+       per update; the radians-to-cycles factor, where the oscillator takes
+       cycles, is applied once after the filter, never inside the loop gain.
+    2. The actuator applies the control with unit gain, once per update, `t`
+       samples apart.
+    3. The loop is tracking, inside the detector's linear region.
+    4. The error reaches the filter and the control the actuator within the
+       same update: the delivered bandwidth is the one asked for at a delay of
+       zero.
+
+    A loop gain K other than 1 changes the delivered bandwidth, and this
+    third-order loop is also stable only for K above a lower edge near
+    `1/(a*b)` of nominal and below an upper edge that falls with the delay
+    (docs/design/loop-filter.md section 12), so a detector slope below that
+    edge breaks the loop with no error reported. The second-order closed form
+    `(4*K*zeta^2 + 1) / (4*zeta^2 + 1)` does not apply to it. A detector whose
+    slope is not 1, or rides on signal level or SNR, is scaled to unit slope
+    before the filter; a slope that rides on level makes the bandwidth ride on
+    level.
+
+    Held by the state filter's own tests for the promise,
+    `test_loop_filter_contract.py` for these sentences on every face, and the
+    test_loop_detector_contract.py for the callers' side.
+
+    ### Arguments
 
     Parameters
     ----------
@@ -752,6 +829,10 @@ class KalmanStateFilter:
     high-gain start that settles a frequency step about 1.7 times as fast,
     within a cap the constructor enforces. `step` and `steps` take loop errors
     and return control values; `kp`, `ki`, `kr` are the gains in force now.
+
+    The figures form is sigma_e and sigma_a both > 0 with bn 0; the automatic
+    form is bn > 0 with sigma_e, sigma_a and sigma_f0 all 0. Both or neither is
+    refused.
 
     Parameters
     ----------
@@ -1691,6 +1772,21 @@ class Costas:
 @final
 class Dll:
     """Create a code/timing delay-locked loop over a spreading code.
+
+    An early/prompt/late DLL that tracks the code phase of a repeating
+    spreading sequence (PN / Gold) on a carrier-wiped sample stream. Each code
+    period it correlates the input against three replica taps — early
+    (`+spacing` chips), prompt, late (`-spacing` chips) — runs the power-domain
+    early-minus-late discriminator, filters it through a 2nd-order loop, and
+    steers a fixed-point code-phase NCO. With `segments == 1` it emits one
+    prompt symbol per period (a coherent full-epoch integrate-and-dump); with
+    `segments > 1` it splits each epoch into that many partial correlations,
+    emits them, and steers on the one-period window its look-back finds free of
+    a data transition, summed coherently: robust to an asynchronous data-symbol
+    clock. An always-on CFAR lock detector (see dp_dll_configure_lock) reports
+    whether the loop is tracking; carrier-aiding (dp_dll_set_rate_aid) lets the
+    code NCO ride a physically-coupled Doppler the discriminator alone cannot
+    pull in at low SNR.
 
     Parameters
     ----------
@@ -2719,6 +2815,8 @@ class Dll:
 class SymbolSync:
     """Create a symbol-timing recovery loop on the heap.
 
+    Validates (bn, zeta), allocates, then runs dp_symsync_init().
+
     Parameters
     ----------
     sps : int, default 4
@@ -3225,6 +3323,31 @@ class SymbolSync:
 class RateSync:
     """Create a RateSync instance.
 
+    Builds a `RateConverter(rate = m/sps, pulse, ..., pulse_sps = m)` with CIC
+    droop compensation on — folded into the bank, so it costs six taps per arm
+    and no extra stage, and is worth ~28 dB of EVM on any cascade that plans a
+    CIC. See dp_RateConverter_create_matched().
+
+    **The level axis is two-sided and it is not monotone**, so "as long as it
+    is not clipping" is not a level check. Both ends cost EVM for one reason:
+    the Gardner error carries an `A^2` factor, so the input level multiplies
+    the loop gain and the level axis IS the `bn` axis — too hot tracks noisily,
+    too cold has not settled. Measured, EVM is flat to within a few tenths of a
+    dB either side of the contracted level and falls off sharply outside that,
+    by well over 15 dB at twice amplitude and again at a quarter of it (report
+    §2.6, regenerated every push).
+
+    **Nothing here reports either end reliably.** Over-drive is reported only
+    on the subset of plans that happen to contain a CIC:
+    dp_ratesync_get_clipped() is a CIC quantiser flag, and whether the plan HAS
+    a CIC is the planner's decision, not the caller's — a CIC-free cascade
+    (which is what `sps = 8` plans) reads 0 however hard it is driven.
+    Under-drive has no flag on any plan at all; that gap is tracked as gh-661.
+    And `locked` is not a substitute for either: it answers "is the eye open",
+    which even a badly mis-levelled loop eventually manages, so it declares
+    lock while demodulating far worse. Judge the input level by measuring it,
+    not by reading a flag off this object.
+
     Parameters
     ----------
     sps : float, default 4.0
@@ -3281,6 +3404,19 @@ class RateSync:
         parameter (need sps >= m, 0 <= beta <= 1, span >= 1, m even in [2, 8],
         num_phases a power of two >= 2, bn >= 0 and zeta > 0 both finite, whose
         loop gains come out finite)``.
+
+    Notes
+    -----
+    The caller owns the input level Present **unit-amplitude symbols**. This
+    object carries no AGC, and that is deliberate: a receiver composing it
+    already levels in its own front-end cascade (dp_RateConverter_enable_agc(),
+    one per receiver), so an AGC here would be a second one integrating against
+    the first. The level to hit is not a tuned number — the TED normalises by
+    its own construct-time slope, and that slope is computed for the reference
+    the bank already defines, `10*log10(bank_e0 / bank_sps)`, which is ~0 dB
+    because the bank normalises by its own pulse energy. See
+    dp_RateConverter_agc_ref_db(), which is defined for any matched cascade
+    whether or not an AGC is enabled.
 
     Examples
     --------
@@ -4970,6 +5106,16 @@ class MpskReceiver:
         power of two >= 2, bn >= 0 and zeta > 0 both finite, whose loop gains
         come out finite, 0 < bn_agc_ratio < 1)``.
 
+    Notes
+    -----
+    **Zero means derive**, for `m_out`, `zeta`, `lock_thresh`, `num_phases` and
+    `bn_agc_ratio` (gh-644). Every one of those validators previously REJECTED
+    zero, so no working call site can be relying on it, which is what makes the
+    derivation additive rather than a break. The derivation runs BEFORE the
+    validation, so a derived answer faces the same guards a supplied one does.
+    Each is reported back by a getter — without that, `0` would be an
+    instruction whose result nobody can see. See docs/design/mpsk.md §8.1.
+
     Examples
     --------
     Create with defaults:
@@ -5523,6 +5669,33 @@ class MpskReceiver:
 @final
 class BpskReceiver:
     """A BPSK receiver stated in the units a caller actually holds: Hz.
+
+    Same core, same loops, same methods — this differs from
+    dp_mpsk_receiver_create() only in what it ASKS FOR, and that is the point.
+    A caller with a capture holds a sample rate, a symbol rate and a carrier
+    frequency, all in Hz. They do not hold `sps`: that is `fs / Rs`, a ratio
+    this library computes for its own use in selecting a cascade and in costing
+    it. Requiring it makes the caller derive an internal quantity, and then it
+    spreads — because `sps` is in the constructor, `init_norm_freq` has to be
+    cycles per SAMPLE, so stating a carrier offset needs `sps` and `fs` both,
+    while the loop bandwidth on the next line is normalised to the SYMBOL rate.
+    One constructor, two normalisations, and the conversion between them is the
+    caller's problem.
+
+    So the conversion happens here, once: `sps = sample_rate_hz /
+    symbol_rate_hz` and the LO centre is `carrier_freq_hz / sample_rate_hz`.
+    Nothing on this signature is normalised to anything.
+
+    **`m` is absent because the type says it.** That is the cheapest parameter
+    to remove and the easiest to miss: a fact carried by the class name is not
+    a parameter on that class.
+
+    Every argument this does not take is a derive-request in the delegate below
+    — `m_out`, `zeta`, `lock_thresh`, `num_phases`, `bn_agc_ratio` all ask
+    create() for the derived answer, and the NDA tap is the one measured to
+    work at every battery point. They are absent because nobody has a use for
+    them here, not because they are unavailable: `MpskReceiver` still takes
+    every one.
 
     Parameters
     ----------
@@ -6133,6 +6306,18 @@ class MpskReceiverR:
     real input rate), `sps` must exceed `2 * m_out` strictly rather than merely
     reaching `m_out`, and `init_norm_freq` is the real IF CENTRE rather than a
     baseband residual.
+
+    The real-input face. **Every parameter means what it means on
+    dp_mpsk_receiver_create()** — same names, same order, same types, same
+    derivations, the same "zero means derive" rule — because this is the same
+    object and not a twin of it. Only the three rate conventions in this file's
+    header block differ, and each is named against the parameter it touches
+    below.
+
+    A real-valued IF is the usual output of a single-ended ADC, so this is the
+    face that takes a digitiser's samples directly. Everything downstream —
+    symbols, bits, telemetry, serialization — is one implementation shared with
+    the complex face.
 
     Parameters
     ----------

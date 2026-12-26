@@ -19,11 +19,13 @@ import pytest
 from doppler.track import CarrierMpsk, CarrierNda, Costas, SymbolSync
 
 LOOP = "bn >= 0 and zeta > 0, both finite, whose loop gains come out finite"
-# A setter's refusal: the whole message every loop's bn setter shares.
+# A setter's refusal: the message every loop's bn setter shares, and what
+# CarrierNda adds to it for its third order.
 SETTER = (
     "bn is outside the loop filter's domain"
-    " (need bn >= 0, finite, whose loop gains come out finite)"
+    " (need bn >= 0, finite, whose loop gains come out finite"
 )
+ALSO = {"CarrierNda": ", and at order 3 at most 0.12"}
 
 # Each loop at a configuration it builds; a case changes only the loop's
 # own bandwidth or damping.
@@ -83,7 +85,7 @@ def test_a_refused_retune_changes_nothing(name):
         for bad in (float("nan"), 1e200):
             with pytest.raises(
                 ValueError,
-                match=re.escape(f"{name}: {SETTER}"),
+                match=re.escape(f"{name}: {SETTER}{ALSO.get(name, '')})"),
             ):
                 loop.bn = bad
     assert loop.bn == bn

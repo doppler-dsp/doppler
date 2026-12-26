@@ -20,6 +20,7 @@ with a concurrent run on the same broker.
 
 from __future__ import annotations
 
+import contextlib
 import gc
 import random
 import select
@@ -1296,8 +1297,9 @@ class _StallingRelay:
         broker = socket.create_connection(("127.0.0.1", 4222))
 
         def back():
-            while data := broker.recv(16384):
-                client.sendall(data)
+            with contextlib.suppress(OSError):  # one of the two has left
+                while data := broker.recv(16384):
+                    client.sendall(data)
 
         threading.Thread(target=back, daemon=True).start()
         while True:
@@ -1330,7 +1332,7 @@ import sys, time, warnings
 import numpy as np
 from doppler.stream import CF64, Publisher
 
-port, sends = sys.argv[1:]
+port, sends, how = sys.argv[1:]
 pub = Publisher(f"nats://127.0.0.1:{port}/pyexit", CF64)
 print("open", flush=True)
 sys.stdin.readline()  # the relay has stalled
@@ -1340,7 +1342,15 @@ for _ in range(int(sends)):
 t0 = time.monotonic()
 with warnings.catch_warnings(record=True) as seen:
     warnings.simplefilter("always")
-    pub.close()
+    if how == "close()":
+        pub.close()
+    else:  # the last reference goes with a TypeError on its way
+        held = [pub]
+        del pub
+        try:
+            len(held.pop())
+        except Exception as e:
+            assert type(e) is TypeError, repr(e)
 assert time.monotonic() - t0 < 5
 for w in seen:
     print(w.category.__name__, w.message)
@@ -1350,8 +1360,12 @@ for w in seen:
 @pytest.mark.skipif(
     sys.platform != "linux", reason="fills a socket sized by Linux's rules"
 )
-def test_a_close_that_gives_up_warns_and_lets_python_end():
+@pytest.mark.parametrize("how", ["close()", "the last reference"])
+def test_a_close_that_gives_up_warns_and_lets_python_end(how):
     """A server that stops reading holds up neither close() nor the exit.
+
+    An object dropped while an exception is on its way warns too, and leaves
+    that exception as it was.
 
     How many sends fill the socket is the kernel's to say, so they are
     counted up. One too few and the close is a normal one, with no warning;
@@ -1360,7 +1374,7 @@ def test_a_close_that_gives_up_warns_and_lets_python_end():
     said = ""
     for sends in range(2, 12):
         relay = _StallingRelay()
-        args = [str(relay.port), str(sends)]
+        args = [str(relay.port), str(sends), how]
         child = subprocess.Popen(
             [sys.executable, "-c", _CLOSE_WHILE_STALLED, *args],
             stdin=subprocess.PIPE,

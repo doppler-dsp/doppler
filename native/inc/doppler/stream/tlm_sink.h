@@ -92,8 +92,16 @@ extern "C"
    */
   uint64_t dp_tlm_sink_lost (const dp_tlm_sink_t *sink);
 
-  /** @brief Close the sink and destroy the publisher. @param sink May be
-   *  NULL. */
+  /**
+   * @brief Close the sink and destroy the publisher.
+   *
+   * If the server has stopped reading, this gives up after 1 s, as
+   * dp_pub_destroy() does, and does not report it: records the stream had
+   * taken and not yet sent may be lost, and dp_tlm_sink_lost() does not
+   * count them.
+   *
+   * @param sink May be NULL.
+   */
   void dp_tlm_sink_close (dp_tlm_sink_t *sink);
 
 #ifdef __cplusplus

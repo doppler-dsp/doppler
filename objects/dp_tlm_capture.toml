@@ -177,7 +177,7 @@ arg_type = "void"
 return_type = "int64_t"
 error_negative = true
 error = "ValueError"
-error_message = "write_csv: close the capture first, name only probes it has, and give a path that can be written"
+error_message = "write_csv: close the capture first, name only probes it has, and give a path that can be written and is not its own file"
 params = [
   { name = "path", type = "path" },
   { name = "probes", type = "const char *", default = "NULL" },

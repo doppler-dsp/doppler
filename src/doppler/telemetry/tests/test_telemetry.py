@@ -8,6 +8,7 @@ the producer/consumer split across real Python threads.
 """
 
 import threading
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -670,6 +671,22 @@ class TestCadenceAndCsv:
             "sample,rx.b",
             "0,0",
         ]
+
+    def test_a_capture_is_not_replaced_by_its_table(self, tmp_path):
+        """By the one that wrote it, or one loaded from it, and by any name:
+        the table would take the place of the records."""
+        path = tmp_path / "rx.tlm"
+        wrote = self._run(lambda t: Capture(t, 50, path, None), Telemetry(256))
+        side = Path(f"{path}-meta")
+        before = path.read_bytes(), side.read_bytes()
+        (tmp_path / "sub").mkdir()
+        other = tmp_path / "sub" / ".." / "rx.tlm"
+        for cap in (wrote, MemoryCapture.load(path)):
+            for own in (path, side, other):
+                with pytest.raises(ValueError):
+                    cap.write_csv(own)
+        assert (path.read_bytes(), side.read_bytes()) == before
+        MemoryCapture.load(path).write_csv(tmp_path / "rx.csv")
 
     def test_refusals(self, tmp_path):
         tlm = Telemetry(1 << 8)

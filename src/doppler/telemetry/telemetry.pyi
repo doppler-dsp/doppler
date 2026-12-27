@@ -906,8 +906,8 @@ class MemoryCapture:
         ValueError
             If the C call returns a negative value. The exception message is
             ``write_csv: close the capture first, name only probes it has, and
-            give a path that can be written``, with the return code appended
-            (gh-869).
+            give a path that can be written and is not its own file``, with the
+            return code appended (gh-869).
 
         Examples
         --------
@@ -1316,8 +1316,8 @@ class Capture:
         ValueError
             If the C call returns a negative value. The exception message is
             ``write_csv: close the capture first, name only probes it has, and
-            give a path that can be written``, with the return code appended
-            (gh-869).
+            give a path that can be written and is not its own file``, with the
+            return code appended (gh-869).
 
         Examples
         --------

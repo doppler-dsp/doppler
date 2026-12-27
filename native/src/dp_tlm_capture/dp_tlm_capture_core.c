@@ -57,6 +57,7 @@ struct dp_tlm_capture
   /* File sink + its writer thread. */
   FILE       *fp;
   char       *path;
+  char       *from; /* the file a loaded one was read from, else NULL */
   dp_thread_t thread;
   dp_mutex_t  mu;
   dp_cond_t   work_cv; /* -> writer: a buffer is pending   */
@@ -634,6 +635,7 @@ dp_tlm_capture_destroy (dp_tlm_capture_t *c)
   free (c->stage[1]);
   free (c->acc);
   free (c->path);
+  free (c->from);
   if (c->owns_tlm)
     dp_tlm_destroy (c->tlm);
   free (c);
@@ -768,7 +770,9 @@ dp_tlm_capture_load (const char *path)
   json        = read_file (side, &(size_t){ 0 });
   if (!json)
     goto done;
-  errno  = 0; /* from here on it is what is in the files */
+  errno   = 0; /* from here on it is what is in the files */
+  c->from = (char *)dp_xmalloc (strlen (path) + 1);
+  strcpy (c->from, path);
   c->tlm = dp_tlm_create (1);
   if (c->tlm && size % sizeof (dp_tlm_rec_t) == 0)
     {
@@ -783,6 +787,7 @@ done:;
   if (rc != DP_OK)
     {
       free (c->acc);
+      free (c->from);
       dp_tlm_destroy (c->tlm);
       free (c);
       c = NULL;
@@ -916,14 +921,18 @@ same_file (const char *a, const char *b)
 #endif
 }
 
-/* Writing the table to `path` would replace the capture, or its sidecar. */
+/* Writing the table to `path` would replace the capture's file, or its
+   sidecar: the one it wrote, or the one it was loaded from. */
 static int
 csv_over_itself (const dp_tlm_capture_t *c, const char *path)
 {
-  const size_t n    = strlen (c->path) + 6;
-  char        *meta = (char *)dp_xmallocn (n, 1);
-  snprintf (meta, n, "%s-meta", c->path);
-  const int hit = same_file (path, c->path) || same_file (path, meta);
+  const char *file = c->path ? c->path : c->from;
+  if (!file)
+    return 0;
+  const size_t n    = strlen (file) + 6;
+  char        *meta = (char *)dp_xmalloc (n);
+  snprintf (meta, n, "%s-meta", file);
+  const int hit = same_file (path, file) || same_file (path, meta);
   free (meta);
   return hit;
 }
@@ -934,10 +943,10 @@ dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
 {
   if (!c || !path || !c->closed)
     return DP_ERR_INVALID;
+  if (csv_over_itself (c, path))
+    return DP_ERR_INVALID;
   if (c->path)
     { /* the file is the capture */
-      if (csv_over_itself (c, path))
-        return DP_ERR_INVALID;
       dp_tlm_capture_t *m = dp_tlm_capture_load (c->path);
       if (!m)
         return DP_ERR_SEND;

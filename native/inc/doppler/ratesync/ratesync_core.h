@@ -1237,10 +1237,17 @@ extern "C"
   JM_FORCEINLINE JM_HOT int
   dp_ratesync_step (dp_ratesync_state_t *s, float _Complex x, float _Complex *y_out)
   {
-    const int r = dp_ratesync_step_ted (s, x, y_out, s->loop.ted);
+    /* Two literal returns, so that a compiler sees that y_out is written
+       whenever this returns 1, past the call between. */
+    if (dp_ratesync_step_ted (s, x, y_out, s->loop.ted))
+      {
+        if (JM_UNLIKELY (s->loop.tlm.ctx != NULL))
+          dp_ratesync_tlm_step (s, 1);
+        return 1;
+      }
     if (JM_UNLIKELY (s->loop.tlm.ctx != NULL))
-      dp_ratesync_tlm_step (s, r);
-    return r;
+      dp_ratesync_tlm_step (s, 0);
+    return 0;
   }
 #endif /* !__cplusplus */
 

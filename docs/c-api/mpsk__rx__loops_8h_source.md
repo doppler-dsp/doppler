@@ -415,6 +415,7 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
 
 #define DP_MPSK_RX_TLM_COLS (7 + DP_RATESYNC_TLM_COLS)
 
+#ifndef __cplusplus
   JM_FORCEINLINE void
   dp_mpsk_rx_tlm_row (const dp_mpsk_rx_loops_t *l, float _Complex y, double *v)
   {
@@ -427,6 +428,7 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
     v[6] = cimagf (y);
     dp_ratesync_loop_tlm_row (&l->timing, v + 7);
   }
+#endif /* !__cplusplus */
 
   void dp_mpsk_rx_tlm_cols (const dp_mpsk_rx_loops_t *l, int32_t *id,
                             double *v, size_t stride, size_t n);

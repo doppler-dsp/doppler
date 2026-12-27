@@ -994,7 +994,14 @@ What a kernel leaves of a symbol: the fields as the loops hold them, a column fo
 
 * `l` Must be non-NULL. 
 * `y` The symbol, for "&lt;prefix&gt;.sym.i/.q". 
-* `v` Receives [**DP\_MPSK\_RX\_TLM\_COLS**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_tlm_cols) values. 
+* `v` Receives [**DP\_MPSK\_RX\_TLM\_COLS**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_tlm_cols) values.
+
+
+
+**Note:**
+
+C only: the body calls crealf() and cimagf(), which C++ does not have ([**dp\_complex.h**](dp__complex_8h.md), "From C++"). C++ uses [**dp\_mpsk\_rx\_tlm\_flush()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_tlm_flush). 
+
 
 
 

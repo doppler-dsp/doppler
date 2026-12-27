@@ -14,6 +14,8 @@ def read_capture(
     path: str | os.PathLike,
     index: bool = False,
     blocks: list[tuple[int, int | None]] | None = None,
+    seconds: bool = False,
+    fs: float = 0.0,
 ) -> dict[str, Any]:
     """Read a filed capture back: each probe's series by its name.
 
@@ -27,18 +29,23 @@ def read_capture(
     index : bool, optional
         When True each series is ``(n, values)``, ``n`` the input sample of
         each event, a whole number. Probes on different events then share
-        one time axis, ``n / fs``.
+        one axis.
     blocks : list of (int, int or None), optional
         One ``(index, nanoseconds)`` a block, as the block was given to
         ``set_now()``: its first input sample, and when that sample was
         taken, or None if nobody knows. Then ``t`` is each event's timestamp,
         ``datetime64[ns]``; NaT where there is none.
+    seconds : bool, optional
+        When True each series is ``(t, values)``, ``t`` the event's sample
+        over the sample rate. ``round(t * fs)`` is the sample again.
+    fs : float, optional
+        The sample rate in Hz; 0 (the default) is the one in the sidecar.
 
     Returns
     -------
     dict
         ``{name: values}``, or ``{name: (n, values)}`` with `index`, or
-        ``{name: (t, values)}`` with `blocks`. Every probe has a
+        ``{name: (t, values)}`` with `blocks` or `seconds`. Every probe has a
         key, also one that recorded nothing.
 
     Examples
@@ -58,6 +65,9 @@ def read_capture(
     >>> n, _ = read_capture(path, index=True)["agc.gain_db"]
     >>> n.tolist()
     [0, 256]
+    >>> t, _ = read_capture(path, seconds=True)["agc.gain_db"]
+    >>> t.tolist()
+    [0.0, 0.000256]
 
     With the time each block was stamped with:
 
@@ -67,4 +77,6 @@ def read_capture(
     [1000000, 1256003]
     """
     capture = MemoryCapture.load(path)
-    return capture.read_dict(index=index, blocks=blocks)
+    return capture.read_dict(
+        index=index, blocks=blocks, seconds=seconds, fs=fs
+    )

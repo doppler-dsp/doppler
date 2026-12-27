@@ -101,16 +101,16 @@ changing nothing else.
 | `MemoryCapture(tlm, block_samples, clock)` | Accumulated in memory; read back with `.records()` |
 | `Capture(tlm, block_samples, path, clock)` | Straight to `path`; the file **is** the capture    |
 
-| Member                                     | Purpose                                                                 |
-| ------------------------------------------ | ----------------------------------------------------------------------- |
-| `records(n=0)`                             | The captured records as a structured array (`MemoryCapture` only)       |
-| `read_dict(n=0, index=False, blocks=None)` | `{name: values}`, or with times (`MemoryCapture` only)                  |
-| `write_csv(path, probes=None)`             | [A table](#csv): input samples on the left, probes as columns           |
-| `MemoryCapture.load(path)`                 | A filed capture, read back into memory                                  |
-| `block()`                                  | Explicit boundary; `set_now()` does this for you                        |
-| `close()`                                  | Final drain and verdict — **raises if anything was dropped**            |
-| `count`                                    | Records captured so far                                                 |
-| `dropped`                                  | Records lost by *this* capture (latched at open); non-zero means a hole |
+| Member                                                          | Purpose                                                                         |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `records(n=0)`                                                  | The captured records as a structured array (`MemoryCapture` only)               |
+| `read_dict(n=0, index=False, blocks=None, seconds=False, fs=0)` | `{name: values}`, or with samples, seconds or timestamps (`MemoryCapture` only) |
+| `write_csv(path, probes=None, seconds=False, fs=0)`             | [A table](#csv): input samples on the left, probes as columns                   |
+| `MemoryCapture.load(path)`                                      | A filed capture, read back into memory                                          |
+| `block()`                                                       | Explicit boundary; `set_now()` does this for you                                |
+| `close()`                                                       | Final drain and verdict — **raises if anything was dropped**                    |
+| `count`                                                         | Records captured so far                                                         |
+| `dropped`                                                       | Records lost by *this* capture (latched at open); non-zero means a hole         |
 
 `block_samples` is the largest number of input samples between two
 boundaries — the step of your own block loop, not a buffer size to tune.
@@ -275,6 +275,35 @@ assert [r.split(",")[0] for r in rows[1:]] == ["0", "1024", "2048", "3072"]
 - **A register holds its value after a signal is gone, too**, when the loops it
     described are released. Write the receiver's state or lock probe beside it:
     that is the column that tells.
+
+<a id="seconds"></a>
+
+## In seconds
+
+A record holds a whole input sample, and the sample rate turns it into time.
+Ask for it when you read: `read_dict(seconds=True)` and `read_capture(path, seconds=True)` give `(t, values)`, and `write_csv(path, seconds=True)` puts a
+`seconds` column beside `sample`. The rate is the capture's clock's; without a
+clock give `fs`. Nothing is lost on the way: `round(t * fs)` is the sample.
+
+```python
+from doppler.telemetry import MemoryCapture, Telemetry
+from doppler.wfm import SampleClock
+
+tlm = Telemetry()
+probe = tlm.probe("rx.snr_db")
+with MemoryCapture(tlm, 4096, SampleClock(1e6)) as cap:
+    for k in range(3):
+        tlm.set_now(k * 4096)
+        tlm.emit(probe, 12.0 + k)
+
+t, snr = cap.read_dict(seconds=True)["rx.snr_db"]
+assert t.tolist() == [0.0, 0.004096, 0.008192]
+cap.write_csv("snr.csv", seconds=True)
+assert open("snr.csv").read().splitlines()[2] == "4096,0.004096,13"
+```
+
+This is the time at the nominal rate, from sample 0. For the time of day, or a
+long run, use timestamps.
 
 ## Timestamps
 

@@ -15,6 +15,7 @@
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include "doppler/timing/timing_core.h" /* dp_sample_clock_t — the ONE time base */
 #include "doppler/dp_interrupt_guard/dp_interrupt_guard_core.h"
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -53,7 +54,7 @@ double dp_tlm_capture_fs (const dp_tlm_capture_t *c);
 dp_tlm_capture_t *dp_tlm_capture_load (const char *path);
 
 int dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
-                              const char *probes);
+                              const char *probes, bool seconds, double fs);
 
 int dp_tlm_capture_destroy (dp_tlm_capture_t *c);
 

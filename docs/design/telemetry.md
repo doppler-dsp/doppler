@@ -318,6 +318,11 @@ sample,rx.code.e,rx.car.freq,rx.sym.lock
 
 Rows rise in time, and need no matching by the reader.
 
+**Seconds are a view.** The record keeps the whole sample, and a reader who asks
+gets `n / fs` beside it: a second column of the table, or the time axis of
+`read_dict()`. They are made when read and never stored, so the sample comes
+back exactly.
+
 ### From a sample to the caller's timestamp
 
 - **A block's timestamp belongs to that block.** A sample clock 1 ppm from its

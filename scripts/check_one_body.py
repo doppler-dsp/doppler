@@ -13,9 +13,14 @@ so at odd lengths the twins differed in the last bits (#3782). The fix both
 times was one compiled body, which every caller then runs: ``DP_ONE_BODY``
 (noinline, noclone; ``native/inc/doppler/dp_one_body_private.h``).
 
-A tracking loop needs no such body to give the same symbols with telemetry
-attached and without: it has one path, watched or not (docs/design/
-telemetry.md). Two of its methods that must agree do, as here.
+A tracking loop gives the same bytes with telemetry attached and without,
+because it has one loop for both (docs/design/telemetry.md). Listed here, that
+loop cannot be compiled a second time for a watched caller, on any machine.
+``SymbolSync`` and ``RateSync`` cannot be listed: their detector is a
+compile-time argument, so each has one copy of the loop for each detector, by
+design. ``test_tlm_changes_nothing.py`` alone holds those, and a second copy
+need not differ on every machine (GCC on AArch64 differed where GCC on x86-64
+and clang did not), so CI runs that file on both.
 
 ``ONE_BODY`` below is the ONE declaration of which functions need it, each
 with the test that relies on it; the tests' comments point here. The gate
@@ -43,6 +48,7 @@ from pathlib import Path
 MACRO = "DP_ONE_BODY"
 
 _CORR = "native/src/correlator/correlator_core.c"
+_WATCHED = "test_tlm_changes_nothing.py"
 
 #: File -> function -> the test that holds its callers to the same bytes.
 ONE_BODY: dict[str, dict[str, str]] = {
@@ -57,6 +63,9 @@ ONE_BODY: dict[str, dict[str, str]] = {
         "mpsk_rx_run_complex": "test_mpsk_receiver_core.c",
         "mpsk_rx_run_real": "test_mpsk_receiver_core.c",
     },
+    "native/src/costas/costas_core.c": {"costas_run": _WATCHED},
+    "native/src/dll/dll_core.c": {"dll_run": _WATCHED},
+    "native/src/despreader/despreader_core.c": {"process_run": _WATCHED},
 }
 
 

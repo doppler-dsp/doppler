@@ -1,5 +1,6 @@
 #include "doppler/dll/dll_core.h"
 #include "doppler/clib_common.h"
+#include "doppler/dp_one_body_private.h"
 
 #include <assert.h>
 #include <math.h>
@@ -1316,7 +1317,7 @@ typedef struct
 /* The samples from x[run->at] on, until the block ends or the periods' rows
    are full. No probe in it and nothing that asks for one: with telemetry
    attached or not, the same machine code runs. */
-JM_FORCEINLINE static void
+DP_ONE_BODY static void
 dll_run (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
          float _Complex *out, size_t max_out, dll_run_t *run, dll_rows_t *rows)
 {

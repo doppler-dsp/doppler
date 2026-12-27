@@ -922,11 +922,13 @@ dp_dll_get_code_phase_ahead function
 dp_dll_get_code_rate function
 dp_dll_get_code_wraps function
 dp_dll_get_last_error function
+dp_dll_get_lock_decisions function
 dp_dll_get_lock_interval function
 dp_dll_get_lock_rule function
 dp_dll_get_lock_stat function
 dp_dll_get_locked function
 dp_dll_get_noise_est function
+dp_dll_get_sample_snr function
 dp_dll_get_segments function
 dp_dll_get_state function
 dp_dll_get_symbol_window function

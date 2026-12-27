@@ -340,7 +340,7 @@ The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits retired with 
 | PASS | [2.8 GHz, noise alone] the fine check passes 67 of 96,000 false seeds: not shown to exceed the 0.1% it is designed to (at most 0.089%, 95%; section 2.4) |
 | PASS | [2.8 GHz 4 dB] of 300 seeds on a real signal 0 are refused: not shown to exceed the 1% the fine hand-over is designed to miss (at most 1.26%, 95%; section 2.4 has the larger run) |
 | PASS | a receiver nobody set a count on searches on four threads, or on every core of a machine with fewer (#4037) |
-| PASS | the carrier loop is third order in all 7 designs read, and where the refine leaves the rate out, 3 of them, what it leaves is at most 0.95 of what the loop can start from (#4130) |
+| PASS | the carrier loop is third order in all 7 designs of `data/refine.csv`, and where the refine leaves the rate out, 3 of them, what it leaves is at most 0.95 of what the loop can start from (#4130) |
 | PASS | precompensated=False builds for the whole Doppler of a pass: its search sums 64 code periods coherently, against 180 |
 | PASS | [2.2 GHz 4 dB] the error rate is a result: settled, aligned, 3727 errors, and its EVM, M2M4 and theory cross-checks agree |
 | PASS | [2.2 GHz 4 dB] the error rate is not below the BPSK bound (the upper limit of its interval, 2.15e-02 on data symbols, reaches 1.25e-02) |

@@ -5411,8 +5411,9 @@ class AsyncDsssPool:
         Doppler rate bound, Hz/s. The receivers' carrier loops are second
         order. A rate steeper than dp_async_dsss_receiver_max_doppler_rate() is
         refused, and why gives the most they hold: 67 Hz/s at the 415.1-B-1
-        floor and 2.2 GHz, 62 at 2.8 GHz. For more, pre-compensate the signals
-        or run an AsyncDsssReceiver with refine on for each.
+        floor and 2.2 GHz, 62 at 2.8 GHz, and half that with refine off. For
+        more, pre-compensate the signals or run an AsyncDsssReceiver with
+        refine on for each.
     threads : int, default 0
         Workers push() steps the receivers on, the calling thread included: 1 =
         serial, 0 = the online cores (default). The receivers' step uses at

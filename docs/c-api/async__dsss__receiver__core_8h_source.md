@@ -53,6 +53,7 @@ extern "C"
 #define DP_ASYNC_DSSS_RX_CAR_DEN_ALPHA (1.0 / 256.0)
 #define DP_ASYNC_DSSS_RX_CAR_SLOPE 0.8
 #define DP_ASYNC_DSSS_RX_FLAG_RATE_SHARE 0.625
+#define DP_ASYNC_DSSS_RX_SEARCH_RATE_SHARE 0.5
 #define DP_ASYNC_DSSS_RX_CAR_LOCK_PFA 1e-3
 #define DP_ASYNC_DSSS_RX_CAR_LOCK_PD 0.99
 #define DP_ASYNC_DSSS_RX_CODE_LOCK_PFA 1e-3
@@ -71,7 +72,7 @@ extern "C"
 
   double dp_async_dsss_receiver_max_doppler_rate (double cn0_dbhz,
                                                   double chip_rate,
-                                                  size_t   code_len);
+                                                  size_t code_len, bool fine);
 
   double dp_async_dsss_receiver_carrier_phase_var (double cn0_dbhz,
                                                    double chip_rate,

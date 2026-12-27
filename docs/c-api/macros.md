@@ -139,6 +139,7 @@
 * **DP\_ASYNC\_DSSS\_RX\_REF\_SIGN\_FRAC** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **DP\_ASYNC\_DSSS\_RX\_REF\_SPAN** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **DP\_ASYNC\_DSSS\_RX\_REF\_TARGET** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
+* **DP\_ASYNC\_DSSS\_RX\_SEARCH\_RATE\_SHARE** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **DP\_ASYNC\_DSSS\_RX\_SEARCH\_THREADS** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **DP\_ASYNC\_DSSS\_RX\_SYM\_LOCK\_PFA** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **DP\_ASYNC\_DSSS\_RX\_SYM\_LOCK\_RUNS** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))

@@ -79,9 +79,9 @@ adr_m_out (size_t sps)
   return (int)dp_mpsk_rx_derive_m_out ((double)sps, 0);
 }
 
-/* Samples the release clock may reach: the confirm interval, and before the
+/* Samples the release clock may reach: the hold time, and before the
  * track's first lock the symbols the symbol lock needs to declare as well.
- * Until then a flag that is down says nothing: a confirm interval shorter
+ * Until then a flag that is down says nothing: a hold time shorter
  * than that would release every signal before it could lock. */
 static uint64_t
 adr_release_limit (const dp_async_dsss_receiver_state_t *s)
@@ -90,7 +90,7 @@ adr_release_limit (const dp_async_dsss_receiver_state_t *s)
                           ? 0.0
                           : (double)(s->sym_up * s->sym_blk) * s->chip_rate
                                 * s->spc / s->symbol_rate;
-  return s->lost_confirm_samples + (uint64_t)ceil (rise);
+  return s->fade_hold_samples + (uint64_t)ceil (rise);
 }
 
 /* Have the timing loop say when its rate has settled, for the window
@@ -1129,7 +1129,7 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
     }
   /* The loop control the two flags drive: had_lock, the coast and the
      hold point's re-mark, once a code period where it is decided; and the
-     release clock against its confirm interval, once a call. */
+     release clock against its hold time, once a call. */
   if (r == DP_OK)
     {
       s->tlm_had_lock = dp_tlm_probe (t, had_lock, d);
@@ -2293,7 +2293,7 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
             size_t refine_samples_per_symbol, double refine_design_margin_db,
             size_t refine_n_fft, size_t refine_zero_pad,
             bool refine_sequential, size_t refine_max_n_blocks,
-            double carrier_freq_hz, double lost_confirm_s, bool reacquire,
+            double carrier_freq_hz, double fade_hold_s, bool reacquire,
             double code_only_s, double doppler_rate, bool refine, bool pooled,
             const char **why)
 {
@@ -2323,20 +2323,20 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
       || refine_zero_pad < 1
       || !dp_correlator_carrier_freq_ok (carrier_freq_hz,
                                          chip_rate * (double)spc)
-      || !(lost_confirm_s >= 0.0))
+      || !(fade_hold_s >= 0.0))
     return NULL;
   /* Reacquire's release is its only way back to searching, so a release
      that never fires would leave it tracking a signal long gone: refused
      rather than accepted as a silent no-op. Checked in the clock's own
      unit, input samples, because a confirm time that rounds to zero of
      them (1e-9 s) IS the disabled clock (adr_release_clock returns at
-     lost_confirm_samples == 0). */
+     fade_hold_samples == 0). */
   /* The release clock in input samples: the rule is a time, and the input
    * rate is the one clock every state of this object is fed at. Computed
    * once, here, refused on, and stored below. */
-  const uint64_t lost_confirm_samples
-      = (uint64_t)llround (lost_confirm_s * chip_rate * (double)spc);
-  if (reacquire && lost_confirm_samples == 0)
+  const uint64_t fade_hold_samples
+      = (uint64_t)llround (fade_hold_s * chip_rate * (double)spc);
+  if (reacquire && fade_hold_samples == 0)
     return NULL;
   /* The carrier estimator built mid-stream under dp_xnn
      (adr_new_carrier_acq) refuses a pfa or pd outside (0, 1), so they are
@@ -2545,12 +2545,12 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   obj->pd           = pd;
   adr_enter (obj, DP_ASYNC_DSSS_RX_SEARCHING);
 
-  obj->lost_confirm_s       = lost_confirm_s;
-  obj->reacquire            = reacquire;
-  obj->refine               = refine;
-  obj->lost_confirm_samples = lost_confirm_samples;
-  obj->code_only_s          = code_only_s;
-  obj->doppler_rate         = doppler_rate;
+  obj->fade_hold_s       = fade_hold_s;
+  obj->reacquire         = reacquire;
+  obj->refine            = refine;
+  obj->fade_hold_samples = fade_hold_samples;
+  obj->code_only_s       = code_only_s;
+  obj->doppler_rate      = doppler_rate;
   /* Sample 0 is on every block boundary: at the search rate the first
      dwell owes nothing. A resampled search owes its filter's start-up. */
   obj->samples_in    = 0;
@@ -2746,7 +2746,7 @@ dp_async_dsss_receiver_create_why (
     double refine_max_error_db, size_t refine_samples_per_symbol,
     double refine_design_margin_db, size_t refine_n_fft,
     size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
-    double carrier_freq_hz, double lost_confirm_s, bool reacquire,
+    double carrier_freq_hz, double fade_hold_s, bool reacquire,
     double code_only_s, double doppler_rate, bool refine, const char **why)
 {
   return adr_create (code, code_len, chip_rate, symbol_rate, sample_rate, m,
@@ -2754,7 +2754,7 @@ dp_async_dsss_receiver_create_why (
                      differential, refine_max_error_db,
                      refine_samples_per_symbol, refine_design_margin_db,
                      refine_n_fft, refine_zero_pad, refine_sequential,
-                     refine_max_n_blocks, carrier_freq_hz, lost_confirm_s,
+                     refine_max_n_blocks, carrier_freq_hz, fade_hold_s,
                      reacquire, code_only_s, doppler_rate, refine, false, why);
 }
 
@@ -2766,7 +2766,7 @@ dp_async_dsss_receiver_create (
     double refine_max_error_db, size_t refine_samples_per_symbol,
     double refine_design_margin_db, size_t refine_n_fft,
     size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
-    double carrier_freq_hz, double lost_confirm_s, bool reacquire,
+    double carrier_freq_hz, double fade_hold_s, bool reacquire,
     double code_only_s, double doppler_rate, bool refine)
 {
   return dp_async_dsss_receiver_create_why (
@@ -2774,7 +2774,7 @@ dp_async_dsss_receiver_create (
       pd, doppler_uncertainty, segments, sps, differential,
       refine_max_error_db, refine_samples_per_symbol, refine_design_margin_db,
       refine_n_fft, refine_zero_pad, refine_sequential, refine_max_n_blocks,
-      carrier_freq_hz, lost_confirm_s, reacquire, code_only_s, doppler_rate,
+      carrier_freq_hz, fade_hold_s, reacquire, code_only_s, doppler_rate,
       refine, NULL);
 }
 
@@ -2786,7 +2786,7 @@ dp__async_dsss_receiver_create_cold (
     double refine_max_error_db, size_t refine_samples_per_symbol,
     double refine_design_margin_db, size_t refine_n_fft,
     size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
-    double carrier_freq_hz, double lost_confirm_s, bool reacquire,
+    double carrier_freq_hz, double fade_hold_s, bool reacquire,
     double code_only_s, double doppler_rate, bool refine, const char **why)
 {
   return adr_create (code, code_len, chip_rate, symbol_rate, sample_rate, m,
@@ -2794,7 +2794,7 @@ dp__async_dsss_receiver_create_cold (
                      differential, refine_max_error_db,
                      refine_samples_per_symbol, refine_design_margin_db,
                      refine_n_fft, refine_zero_pad, refine_sequential,
-                     refine_max_n_blocks, carrier_freq_hz, lost_confirm_s,
+                     refine_max_n_blocks, carrier_freq_hz, fade_hold_s,
                      reacquire, code_only_s, doppler_rate, refine, true, why);
 }
 
@@ -2804,12 +2804,12 @@ dp__async_dsss_receiver_create_cold (
 dp_async_dsss_receiver_state_t *
 dp_async_dsss_receiver_create_ccsds415 (const uint8_t *code, size_t code_len,
                                         double carrier_freq_hz,
-                                        double lost_confirm_s, bool refine,
+                                        double fade_hold_s, bool refine,
                                         double sample_rate,
                                         bool precompensated, const char **why)
 {
   dp_ccsds_415_rx_t a;
-  if (dp_ccsds_415_rx (&a, code_len, carrier_freq_hz, lost_confirm_s, refine,
+  if (dp_ccsds_415_rx (&a, code_len, carrier_freq_hz, fade_hold_s, refine,
                        sample_rate, precompensated, why)
       != 0)
     return NULL;
@@ -2819,7 +2819,7 @@ dp_async_dsss_receiver_create_ccsds415 (const uint8_t *code, size_t code_len,
       a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
       a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
       a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
-      a.lost_confirm_s, a.reacquire, a.code_only_s, a.doppler_rate, a.refine,
+      a.fade_hold_s, a.reacquire, a.code_only_s, a.doppler_rate, a.refine,
       why);
   if (!s && why && !*why)
     *why = "dp_async_dsss_receiver_create() refused the point's arguments";
@@ -3109,7 +3109,7 @@ dp_async_dsss_receiver_seed (dp_async_dsss_receiver_state_t *state,
 static void
 adr_release_clock (dp_async_dsss_receiver_state_t *s, size_t x_len)
 {
-  if (s->lost_confirm_samples == 0)
+  if (s->fade_hold_samples == 0)
     return;
   const bool up = s->reacquire ? s->rx->l.car_lock.locked
                                : (dp_dll_get_locked (s->dll)
@@ -3604,7 +3604,7 @@ adr_steps_call (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
       dp_tlm_emit (state->tlm, state->tlm_phase_car, ph_car);
       dp_tlm_emit (state->tlm, state->tlm_phase_code, ph_code);
       dp_tlm_emit (state->tlm, state->tlm_release,
-                   state->lost_confirm_samples
+                   state->fade_hold_samples
                        ? (double)state->both_down_samples
                              / (double)adr_release_limit (state)
                        : 0.0);

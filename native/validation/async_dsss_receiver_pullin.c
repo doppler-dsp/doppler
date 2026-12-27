@@ -555,7 +555,7 @@ pi_rx (const uint8_t *code, double fc)
       a.refine_max_error_db, a.refine_samples_per_symbol,
       a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
       a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
-      a.lost_confirm_s, a.reacquire, a.code_only_s, pi_design_rate, a.refine);
+      a.fade_hold_s, a.reacquire, a.code_only_s, pi_design_rate, a.refine);
   if (rx
       && dp_async_dsss_receiver_configure_reference (
              rx, DP_CCSDS_415_CODE_ONLY_SYM)

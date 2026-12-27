@@ -5,7 +5,7 @@ async DSSS receiver and pool, built from ``dp_ccsds_415_rx()``'s table
 (``doppler/ccsds/ccsds_415.h``). The table's arguments outside the point's
 numbers equal the binding's defaults, so each view's state blob equals the
 full class's built from the point's numbers alone. A blob does not carry
-every argument (pd, lost_confirm_s and five more are config no blob holds):
+every argument (pd, fade_hold_s and five more are config no blob holds):
 the C test (``_test_the_ccsds415_view_is_the_point``) reads each argument
 back from the built receiver. Here: the blob, and each refusal's sentence
 at both sides of each edge.
@@ -45,7 +45,7 @@ def _point(fc: float, refine: bool, fs: float = FS) -> dict:
         "cn0_dbhz": ccsds415_cn0(FLOOR),
         "doppler_uncertainty": SPAN,
         "carrier_freq_hz": fc,
-        "lost_confirm_s": 0.4,
+        "fade_hold_s": 0.4,
         "code_only_s": CODE_ONLY / SYM,
         "doppler_rate": R_ENV,
         "refine": refine,
@@ -59,7 +59,7 @@ def test_the_receiver_view_is_the_full_receiver_at_the_point(code, fc, refine):
     a view whose table changes a number the blob carries (a pfa of 1e-2);
     the rest is the C test's."""
     v = Ccsds415Receiver(
-        code, carrier_freq_hz=fc, lost_confirm_s=0.4, refine=refine
+        code, carrier_freq_hz=fc, fade_hold_s=0.4, refine=refine
     )
     full = AsyncDsssReceiver(code, **_point(fc, refine))
     # The view resolves the pi ambiguity from its own code-only window, on by
@@ -77,7 +77,7 @@ def test_the_pool_view_is_the_full_pool_at_the_point(code, fc, refine):
         code,
         n_receivers=2,
         carrier_freq_hz=fc,
-        lost_confirm_s=0.4,
+        fade_hold_s=0.4,
         threads=1,
         refine=refine,
     )
@@ -99,20 +99,20 @@ def test_the_views_take_the_captures_rate(code, fc, fs):
     """At 12 MSa/s each view is the full class at that rate, and not
     the one the default builds. Rejects a view that drops the argument."""
     v = Ccsds415Receiver(
-        code, carrier_freq_hz=fc, lost_confirm_s=0.4, sample_rate=fs
+        code, carrier_freq_hz=fc, fade_hold_s=0.4, sample_rate=fs
     )
     full = AsyncDsssReceiver(code, **_point(fc, True, fs))
     full.configure_reference(window_len=CODE_ONLY)
     assert v.get_state() == full.get_state()
     kw = {"n_receivers": 2, "threads": 1}
     pool = Ccsds415Pool(
-        code, carrier_freq_hz=fc, lost_confirm_s=0.4, sample_rate=fs, **kw
+        code, carrier_freq_hz=fc, fade_hold_s=0.4, sample_rate=fs, **kw
     )
     assert (
         pool.get_state()
         == AsyncDsssPool(code, **kw, **_point(fc, True, fs)).get_state()
     )
-    default = Ccsds415Receiver(code, carrier_freq_hz=fc, lost_confirm_s=0.4)
+    default = Ccsds415Receiver(code, carrier_freq_hz=fc, fade_hold_s=0.4)
     assert v.get_state() != default.get_state()
 
 
@@ -138,8 +138,8 @@ def test_the_carrier_window_refuses_with_its_cause(code, cls, fs):
         cls(code, carrier_freq_hz=fc_max * (1 + 1e-9), **kw)
     with pytest.raises(ValueError, match="carrier_freq_hz must be finite"):
         cls(code, carrier_freq_hz=float("nan"), **kw)
-    with pytest.raises(ValueError, match="lost_confirm_s must be >= 0"):
-        cls(code, lost_confirm_s=-1.0, **kw)
+    with pytest.raises(ValueError, match="fade_hold_s must be >= 0"):
+        cls(code, fade_hold_s=-1.0, **kw)
     for bad in (0.0, -fs, float("nan"), float("inf")):
         with pytest.raises(ValueError, match="sample_rate must be finite"):
             cls(code, **{**kw, "sample_rate": bad})

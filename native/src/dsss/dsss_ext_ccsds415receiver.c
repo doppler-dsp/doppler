@@ -47,19 +47,19 @@ static int
 Ccsds415ReceiverObj_init (Ccsds415ReceiverObject *self, PyObject *args,
                           PyObject *kwds)
 {
-  static char *kwlist[] = { "code",   "carrier_freq_hz", "lost_confirm_s",
-                            "refine", "sample_rate",     "precompensated",
-                            NULL };
-  PyObject    *code_obj = NULL;
-  double       carrier_freq_hz    = DP_CCSDS_415_FC_LO;
-  double       lost_confirm_s     = 0.0;
-  int          refine_raw         = true;
-  double       sample_rate        = DP_CCSDS_415_FS;
-  int          precompensated_raw = true;
+  static char *kwlist[]
+      = { "code",        "carrier_freq_hz", "fade_hold_s", "refine",
+          "sample_rate", "precompensated",  NULL };
+  PyObject *code_obj           = NULL;
+  double    carrier_freq_hz    = DP_CCSDS_415_FC_LO;
+  double    fade_hold_s        = 0.0;
+  int       refine_raw         = true;
+  double    sample_rate        = DP_CCSDS_415_FS;
+  int       precompensated_raw = true;
 
   if (!PyArg_ParseTupleAndKeywords (
           args, kwds, "O|ddpdp", kwlist, &code_obj, &carrier_freq_hz,
-          &lost_confirm_s, &refine_raw, &sample_rate, &precompensated_raw))
+          &fade_hold_s, &refine_raw, &sample_rate, &precompensated_raw))
     return -1;
   bool           refine         = (int)refine_raw;
   bool           precompensated = (int)precompensated_raw;
@@ -73,7 +73,7 @@ Ccsds415ReceiverObj_init (Ccsds415ReceiverObject *self, PyObject *args,
   size_t code_len = (size_t)PyArray_SIZE (code_arr);
   self->handle    = dp_async_dsss_receiver_create_ccsds415 (
       (const uint8_t *)PyArray_DATA (code_arr), code_len, carrier_freq_hz,
-      lost_confirm_s, refine, sample_rate, precompensated, &_why);
+      fade_hold_s, refine, sample_rate, precompensated, &_why);
   Py_DECREF (code_arr);
   if (!self->handle)
     {
@@ -1541,11 +1541,11 @@ static PyGetSetDef Ccsds415Receiver_getset[] = {
     NULL },
   { "lost", (getter)Ccsds415Receiver_getprop_lost, NULL,
     "1 once the release rule has fired: both lock flags were down, "
-    "continuously, for longer than `lost_confirm_s` while tracking -- an "
-    "emitter that left, or a seed that never locked. The loops have stopped "
-    "and samples are consumed and discarded; the holder releases the "
-    "assignment and calls reset(). 0 in every other state, and always 0 with "
-    "`lost_confirm_s = 0`.\n",
+    "continuously, for longer than `fade_hold_s` while tracking -- an emitter "
+    "that left, or a seed that never locked. The loops have stopped and "
+    "samples are consumed and discarded; the holder releases the assignment "
+    "and calls reset(). 0 in every other state, and always 0 with "
+    "`fade_hold_s = 0`.\n",
     NULL },
   { "doppler_hz", (getter)Ccsds415Receiver_getprop_doppler_hz, NULL,
     "The HAND-OVER's Doppler, Hz: what the live chain was built from, frozen "
@@ -1717,12 +1717,12 @@ static PyMethodDef Ccsds415ReceiverObj_methods[] = {
     "consumes the samples and emit nothing, so the feeding loop is the same\n"
     "in every state; while tracking, the release clock runs on the two lock\n"
     "flags after every call, or on the symbol lock flag alone with\n"
-    "`reacquire` (see `lost_confirm_s`). Tracking emits symbols whether or\n"
-    "not they are data: a noise false alarm can reach tracking and emit\n"
-    "until the release rule lets it go -- or, at the default lost_confirm_s\n"
-    "of 0, until reset() -- and symbol lock (`symbol_locked`) is what says\n"
-    "the symbols are a signal's, so read it rather than the count (#2439).\n"
-    "Under the specification's coupled offset + 500 Hz/s Doppler ramp the\n"
+    "`reacquire` (see `fade_hold_s`). Tracking emits symbols whether or not\n"
+    "they are data: a noise false alarm can reach tracking and emit until\n"
+    "the release rule lets it go -- or, at the default fade_hold_s of 0,\n"
+    "until reset() -- and symbol lock (`symbol_locked`) is what says the\n"
+    "symbols are a signal's, so read it rather than the count (#2439). Under\n"
+    "the specification's coupled offset + 500 Hz/s Doppler ramp the\n"
     "pre-despread carrier loop removes the full carrier dynamics before the\n"
     "code loop, so the recovered constellation lands cleanly on the BPSK\n"
     "real axis.\n"
@@ -2470,9 +2470,9 @@ static PyMethodDef Ccsds415ReceiverObj_methods[] = {
     "  whenever both are up); once per code period while tracking;\n"
     "- \"<prefix>.release\" -- the release clock: how long both flags have\n"
     "  been down (the symbol flag alone with reacquire), as a fraction of\n"
-    "  the confirm interval, so the receiver is released once it passes 1; 0\n"
-    "  while a flag is up and when there is no release rule. Once per\n"
-    "  steps() call.\n"
+    "  the hold time, so the receiver is released once it passes 1; 0 while\n"
+    "  a flag is up and when there is no release rule. Once per steps()\n"
+    "  call.\n"
     "\n"
     "The carrier and code loops report their filters two ways: \".car.freq\"\n"
     "and \".code.rate\" are the integrators, each loop's frequency memory,\n"
@@ -2850,7 +2850,7 @@ static PyTypeObject Ccsds415ReceiverObjType = {
     "    (DP_CCSDS_415_RX_FC_MIN) to where the chip rate reaches "
     "sample_rate,\n"
     "    about 7.528 GHz at 11 MSa/s.\n"
-    "lost_confirm_s : float, default 0.0\n"
+    "fade_hold_s : float, default 0.0\n"
     "    Both flags down for longer than this enters lost; 0 never does.\n"
     "refine : bool, default True\n"
     "    The refine stage on (true) or off.\n"

@@ -42,7 +42,7 @@ The timeline has six parts:
     lock is up before it.
 1. **Back on the air.** The emitter comes back for 100 ms.
 1. **Departure.** The emitter leaves for 0.3 s. Both lock detectors fall, and
-    after the confirm interval the receiver goes to `lost`. The caller resets it.
+    after the hold time the receiver goes to `lost`. The caller resets it.
 1. **Return.** A returning emitter comes on. The reset receiver searches,
     acquires it and tracks it.
 
@@ -56,7 +56,7 @@ The timeline has six parts:
     [the measurement record](../design/async-dsss-receiver-measurements.md#61-symbol-lock-through-a-dropout),
     under that record's own conditions. This setup is not that measurement, and
     this page does not restate its rate.
-- **The release rule is armed.** `lost_confirm_s` is the interval both lock
+- **The release rule is armed.** `fade_hold_s` is the interval both lock
     detectors must stay down before the receiver gives up on the emitter. The
     setup sets it to 100 ms. Once it passes, the state is `lost`, the loops stop,
     and samples are discarded until `reset()`.
@@ -67,7 +67,7 @@ The timeline has six parts:
 The script prints one line a stage, with the intervals it measured: the arrival
 to tracking, the release after departure, and the re-acquisition after the
 return. Those are this run's numbers. The script asserts the order of these
-events and the confirm interval, so a change that breaks one fails the example.
+events and the hold time, so a change that breaks one fails the example.
 
 ## How it works
 
@@ -100,7 +100,7 @@ before the push, carried over pushes it wrote nothing in.
 ```
 
 The checks run on those rows. Where a bound is physical, the check asserts it: the
-receiver cannot release an emitter before its confirm interval has passed, and it
+receiver cannot release an emitter before its hold time has passed, and it
 cannot emit a symbol before it tracks. The other bounds are
 windows around this run, and they hold the order of the events.
 
@@ -211,7 +211,7 @@ shows the attach, the stamping and the read-back.
 1. **State and symbol lock** (top). The black line is the state: searching,
     refining, tracking, or lost. The green fill is the symbol lock. The grey spans
     mark the signal-off intervals. The lock stays up through the fade and falls once
-    the emitter has gone. The state moves to `lost` only after the confirm interval,
+    the emitter has gone. The state moves to `lost` only after the hold time,
     and the reset takes it back to searching before it tracks the returning emitter.
 1. **The lock metric** (middle). The metric is the SNR-weighted mean of
     cos(2φ) over one block of symbols, held until the next block is in, which is

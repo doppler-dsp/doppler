@@ -173,6 +173,10 @@ dp_wlan_ppdu_why_max_out	dp_wlan_ppdu_max_out
 # One carrier loop (doppler#982): these read the demodulator's, which is off.
 \bdp_async_dsss_receiver_get_(norm_freq|nco_freq)\b	dp_async_dsss_receiver_status().doppler_hz for where the emitter is, dp_async_dsss_receiver_get_car_nco_freq() for the loop's command (#982)
 
+# One name for one setting (doppler#982): how long the receiver holds on when the
+# signal disappears.
+\blost_confirm_(s|samples)\b	fade_hold_s, the same setting in the same place (#982)
+
 # A record is on the input its event was observed on (doppler#4164): one call
 # takes a block of events, and an event has a place always.
 \bdp_ratesync_loop_set_filter_telemetry\b	nothing to call: .prop and .integ are always among RateSync's probes (#4164)

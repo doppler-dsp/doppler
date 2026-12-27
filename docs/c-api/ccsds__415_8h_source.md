@@ -96,7 +96,7 @@ typedef struct
   bool   refine_sequential;         
   size_t refine_max_n_blocks;       
   double carrier_freq_hz;           
-  double lost_confirm_s;            
+  double fade_hold_s;            
   bool   reacquire;                 
   double code_only_s; 
   double doppler_rate; 
@@ -104,7 +104,7 @@ typedef struct
 } dp_ccsds_415_rx_t;
 
 int dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len,
-                     double carrier_freq_hz, double lost_confirm_s,
+                     double carrier_freq_hz, double fade_hold_s,
                      bool refine, double sample_rate, bool precompensated,
                      const char **why);
 

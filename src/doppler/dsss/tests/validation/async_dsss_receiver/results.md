@@ -26,7 +26,7 @@ The header's lock and lifecycle claims, each pinned in `native/tests/async_dsss_
 | claim (header) | C test |
 |---|---|
 | symbol lock: an EMA of cos 2phi over 30 symbols; 30 above 0.5 declare, 15 below 0.3 drop | `_test_symbol_lock_detector_symbol_by_symbol` |
-| both flags down for longer than `lost_confirm_s` -> lost; not a sample early, not a call late | `_test_lost_after_switch_off` |
+| both flags down for longer than `fade_hold_s` -> lost; not a sample early, not a call late | `_test_lost_after_switch_off` |
 | the plain clock restarts when a flag comes back | `_test_plain_clock_restarts_on_a_flag` |
 | one flag down is a degrade, not a release | `_test_one_flag_down_is_a_degrade` |
 | with the fine hand-over on, a seed neither estimator confirms is refused, not tracked, and counted in `refused_hits` (section 4) | `_test_fine_hands_over`, `_test_a_false_seed_leaves_the_receiver_free` |

@@ -63,7 +63,7 @@ _The CCSDS 415.1-B-1 specification point the async DSSS receiver is specified fo
 |  double | [**dp\_ccsds\_415\_chip\_rate**](#function-dp_ccsds_415_chip_rate) (double fc) <br>_Chips a second at carrier_ `fc:` _F\_fwd x 31 / (221 x 96) (415.1-B-1 table 4-1). Fast math off: the same bits everywhere. Python: doppler.ccsds.ccsds415\_chip\_rate()._ |
 |  double | [**dp\_ccsds\_415\_cn0**](#function-dp_ccsds_415_cn0) (double esn0\_db) <br>_C/N0, dB-Hz, of an Es/N0 at the point's symbol rate. Python: doppler.ccsds.ccsds415\_cn0()._  |
 |  [**dp\_ccsds\_415\_point\_t**](structdp__ccsds__415__point__t.md) | [**dp\_ccsds\_415\_point**](#function-dp_ccsds_415_point) (double fc, double sample\_rate) <br>_The point's numbers at carrier_ `fc` _, for a capture at_`sample_rate` _, in one record._ |
-|  int | [**dp\_ccsds\_415\_rx**](#function-dp_ccsds_415_rx) ([**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) \* a, size\_t code\_len, double carrier\_freq\_hz, double lost\_confirm\_s, bool refine, double sample\_rate, bool precompensated, const char \*\* why) <br>_Fills_ `a` _with the receiver's create arguments at the point, or refuses with the reason._ |
+|  int | [**dp\_ccsds\_415\_rx**](#function-dp_ccsds_415_rx) ([**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) \* a, size\_t code\_len, double carrier\_freq\_hz, double fade\_hold\_s, bool refine, double sample\_rate, bool precompensated, const char \*\* why) <br>_Fills_ `a` _with the receiver's create arguments at the point, or refuses with the reason._ |
 |  [**dp\_ccsds\_415\_scene\_t**](structdp__ccsds__415__scene__t.md) | [**dp\_ccsds\_415\_scene**](#function-dp_ccsds_415_scene) (double fc, double spc, double start\_hz, double sample\_rate) <br>_The scene's derived numbers at carrier_ `fc` _, computed once so a C program and its Python twin read the same bits._ |
 
 
@@ -282,7 +282,7 @@ int dp_ccsds_415_rx (
     dp_ccsds_415_rx_t * a,
     size_t code_len,
     double carrier_freq_hz,
-    double lost_confirm_s,
+    double fade_hold_s,
     bool refine,
     double sample_rate,
     bool precompensated,
@@ -292,7 +292,7 @@ int dp_ccsds_415_rx (
 
 
 
-The caller's choices are the code's length, the carrier, the lost confirm time, the refine stage, the capture's sample rate and whether the link is pre-compensated; everything else is the point's ([**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) says which). Refused, each with its own sentence in `why:` a code that is not DP\_CCSDS\_415\_SF chips; a sample rate that is not finite and above 0; a carrier that is not finite, below DP\_CCSDS\_415\_RX\_FC\_MIN or above DP\_CCSDS\_415\_RX\_FC\_MAX at that rate; a negative or NaN `lost_confirm_s`.
+The caller's choices are the code's length, the carrier, the lost hold time, the refine stage, the capture's sample rate and whether the link is pre-compensated; everything else is the point's ([**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) says which). Refused, each with its own sentence in `why:` a code that is not DP\_CCSDS\_415\_SF chips; a sample rate that is not finite and above 0; a carrier that is not finite, below DP\_CCSDS\_415\_RX\_FC\_MIN or above DP\_CCSDS\_415\_RX\_FC\_MAX at that rate; a negative or NaN `fade_hold_s`.
 
 
 
@@ -303,7 +303,7 @@ The caller's choices are the code's length, the carrier, the lost confirm time, 
 * `a` Filled on success; untouched on a refusal. 
 * `code_len` The code's chips; the point's is 1,023. 
 * `carrier_freq_hz` The carrier, F\_fwd, Hz. 
-* `lost_confirm_s` Both flags down for longer than this enters lost; 0 never does. 
+* `fade_hold_s` Both flags down for longer than this enters lost; 0 never does. 
 * `refine` The refine stage on or off. 
 * `sample_rate` The capture's rate, complex samples/s; DP\_CCSDS\_415\_FS unless yours differs. 
 * `precompensated` Whether the transmitter takes the pass's Doppler out. It sets doppler\_uncertainty and doppler\_rate. 

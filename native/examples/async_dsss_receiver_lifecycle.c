@@ -51,7 +51,7 @@
  *       carrier loop's own pull-in bound, which has no Python face: the
  *       twin prints the same two hand-overs, and the pair test compares.
  *
- * The bounds are physical where a bound exists (the confirm interval, and no
+ * The bounds are physical where a bound exists (the hold time, and no
  * symbols before tracking). The rest are generous windows around one run.
  *
  * Both twins run one draw: the same seeds (SEED_PAYLOAD, SEED_NOISE), the
@@ -82,7 +82,7 @@
 #define CARRIER_HZ DP_CCSDS_415_FC_LO
 #define START_HZ 1000.0
 #define ESN0_DB 10.0
-#define LOST_CONFIRM_S 0.1
+#define FADE_HOLD_S 0.1
 #define PUSH 4096u  /* samples a push into the receiver: any size will do */
 #define TX_SPC 2    /* the emitter's samples per chip */
 #define CHUNK 8192u /* emitter samples a pass through the rate converter */
@@ -103,7 +103,7 @@ static const struct segment TIMELINE[] = {
   { 1, 3000 }, /* 1.1 s: acquire, track, and let the lock come up */
   { 0, 27 },   /* 10 ms fade: shorter than the lock detectors' memory */
   { 1, 270 },  /* 100 ms back on the air */
-  { 0, 800 },  /* 0.3 s: the emitter leaves, longer than the confirm time */
+  { 0, 800 },  /* 0.3 s: the emitter leaves, longer than the hold time */
   { 1, 2700 }, /* a returning emitter, on the air for 1 s */
 };
 #define N_SEG (sizeof TIMELINE / sizeof TIMELINE[0])
@@ -319,11 +319,11 @@ main (void)
                       (float)(ESN0_DB - 10.0 * log10 (FS / SYM_RATE)), 1.0f));
   DP_REQUIRE_FMT (em && awg, "the emitter and the noise open");
 
-  /* The receiver. The release rule is armed by the confirm interval; the
+  /* The receiver. The release rule is armed by the hold time; the
      refine stage is on, as it is by default in Python. */
   const char                     *why = NULL;
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
-      code, SF, CARRIER_HZ, LOST_CONFIRM_S, true, FS, true, &why);
+      code, SF, CARRIER_HZ, FADE_HOLD_S, true, FS, true, &why);
   DP_REQUIRE_FMT (rx != NULL, "the receiver opens: %s",
                   why ? why : "no reason given");
 
@@ -443,25 +443,23 @@ main (void)
   size_t released = first_state (rows, depart, back, DP_ASYNC_DSSS_RX_LOST);
   DP_REQUIRE_FMT (released < back, "the departure never released the emitter");
   double release_ms = (double)(released - depart) * ms;
-  DP_REQUIRE_FMT (
-      (double)(released - depart) * PUSH / FS >= LOST_CONFIRM_S,
-      "released %.0f ms after departure, before the confirm interval",
-      release_ms);
+  DP_REQUIRE_FMT ((double)(released - depart) * PUSH / FS >= FADE_HOLD_S,
+                  "released %.0f ms after departure, before the hold time",
+                  release_ms);
   /* The receiver reads both flags as a push ends, and releases on the push
-     that takes them past the confirm interval: that many pushes, the last of
+     that takes them past the hold time: that many pushes, the last of
      them the release, each ended with both down. */
-  const size_t confirm = (size_t)(LOST_CONFIRM_S / (PUSH / FS)) + 1;
+  const size_t confirm = (size_t)(FADE_HOLD_S / (PUSH / FS)) + 1;
   for (size_t i = released + 1 - confirm; i <= released; i++)
-    DP_REQUIRE_FMT (
-        !rows[i].locked && !rows[i].code_locked,
-        "a lock flag was up during the confirm interval (push %zu)", i);
+    DP_REQUIRE_FMT (!rows[i].locked && !rows[i].code_locked,
+                    "a lock flag was up during the hold time (push %zu)", i);
   for (size_t i = released + 1; i < back; i++)
     DP_REQUIRE_FMT (rows[i].state == DP_ASYNC_DSSS_RX_SEARCHING,
                     "left searching during the gap after the reset (push %zu)",
                     i);
   printf ("§4  departure: released %.0f ms later, after the %.0f ms confirm "
           "interval\n",
-          release_ms, 1e3 * LOST_CONFIRM_S);
+          release_ms, 1e3 * FADE_HOLD_S);
 
   /* §5: the returning emitter is acquired afresh. It emits no symbols until
      it tracks, and it tracks again within the bound. */

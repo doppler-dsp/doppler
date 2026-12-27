@@ -60,7 +60,7 @@ dp_async_dsss_pool_create_why (
     int differential, double refine_max_error_db,
     size_t refine_samples_per_symbol, double refine_design_margin_db,
     size_t refine_n_fft, size_t refine_zero_pad, bool refine_sequential,
-    size_t refine_max_n_blocks, double carrier_freq_hz, double lost_confirm_s,
+    size_t refine_max_n_blocks, double carrier_freq_hz, double fade_hold_s,
     bool reacquire, double code_only_s, double doppler_rate, int threads,
     bool refine, const char **why)
 {
@@ -88,8 +88,8 @@ dp_async_dsss_pool_create_why (
           pfa, pd, doppler_uncertainty, segments, sps, differential,
           refine_max_error_db, refine_samples_per_symbol,
           refine_design_margin_db, refine_n_fft, refine_zero_pad,
-          refine_sequential, refine_max_n_blocks, carrier_freq_hz,
-          lost_confirm_s, reacquire, code_only_s, doppler_rate, refine, why);
+          refine_sequential, refine_max_n_blocks, carrier_freq_hz, fade_hold_s,
+          reacquire, code_only_s, doppler_rate, refine, why);
       if (!s->rx[i])
         {
           dp_async_dsss_pool_destroy (s);
@@ -111,7 +111,7 @@ dp_async_dsss_pool_create_why (
       pd, doppler_uncertainty, segments, sps, differential,
       refine_max_error_db, refine_samples_per_symbol, refine_design_margin_db,
       refine_n_fft, refine_zero_pad, refine_sequential, refine_max_n_blocks,
-      carrier_freq_hz, lost_confirm_s, reacquire, code_only_s, doppler_rate,
+      carrier_freq_hz, fade_hold_s, reacquire, code_only_s, doppler_rate,
       refine);
   if (!s->search)
     {
@@ -156,7 +156,7 @@ dp_async_dsss_pool_create (
     int differential, double refine_max_error_db,
     size_t refine_samples_per_symbol, double refine_design_margin_db,
     size_t refine_n_fft, size_t refine_zero_pad, bool refine_sequential,
-    size_t refine_max_n_blocks, double carrier_freq_hz, double lost_confirm_s,
+    size_t refine_max_n_blocks, double carrier_freq_hz, double fade_hold_s,
     bool reacquire, double code_only_s, double doppler_rate, int threads,
     bool refine)
 {
@@ -165,7 +165,7 @@ dp_async_dsss_pool_create (
       cn0_dbhz, pfa, pd, doppler_uncertainty, segments, sps, differential,
       refine_max_error_db, refine_samples_per_symbol, refine_design_margin_db,
       refine_n_fft, refine_zero_pad, refine_sequential, refine_max_n_blocks,
-      carrier_freq_hz, lost_confirm_s, reacquire, code_only_s, doppler_rate,
+      carrier_freq_hz, fade_hold_s, reacquire, code_only_s, doppler_rate,
       threads, refine, NULL);
 }
 
@@ -175,12 +175,12 @@ dp_async_dsss_pool_create (
 dp_async_dsss_pool_state_t *
 dp_async_dsss_pool_create_ccsds415 (const uint8_t *code, size_t code_len,
                                     size_t n_receivers, double carrier_freq_hz,
-                                    double lost_confirm_s, int threads,
+                                    double fade_hold_s, int threads,
                                     bool refine, double sample_rate,
                                     const char **why)
 {
   dp_ccsds_415_rx_t a;
-  if (dp_ccsds_415_rx (&a, code_len, carrier_freq_hz, lost_confirm_s, refine,
+  if (dp_ccsds_415_rx (&a, code_len, carrier_freq_hz, fade_hold_s, refine,
                        sample_rate, true, why)
       != 0)
     return NULL;
@@ -204,7 +204,7 @@ dp_async_dsss_pool_create_ccsds415 (const uint8_t *code, size_t code_len,
       a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
       a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
       a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
-      a.lost_confirm_s, a.reacquire, a.code_only_s, a.doppler_rate, threads,
+      a.fade_hold_s, a.reacquire, a.code_only_s, a.doppler_rate, threads,
       a.refine);
   if (!s && why)
     *why = "dp_async_dsss_pool_create() refused the point's arguments";

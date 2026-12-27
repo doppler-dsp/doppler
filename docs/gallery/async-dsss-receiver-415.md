@@ -27,7 +27,7 @@ The receiver searches, refines the estimate, then tracks and emits symbols.
 Each frame of 1,000 symbols opens with 275 data-free symbols, and the search
 integrates across that window (`code_only_s`). Its symbol lock, `symbol_locked`,
 says when the symbols are the signal's. With `reacquire` armed, a hand-off
-whose carrier never comes up to symbol lock is released once `lost_confirm_s`
+whose carrier never comes up to symbol lock is released once `fade_hold_s`
 has passed, and the receiver searches again by itself.
 
 The receiver forms its carrier error over the code-period window: one
@@ -57,7 +57,7 @@ The script checks, per carrier, that the receiver acquired, locked and
 decoded:
 
 - At least three draws in four reach a sustained symbol lock.
-- Every hand-off that locked pulled in within `lost_confirm_s`, so the release
+- Every hand-off that locked pulled in within `fade_hold_s`, so the release
     rule cut no good hand-off short.
 - Every draw locked before the Doppler's zero crossing, so the receiver holds
     the lock through it.
@@ -126,7 +126,7 @@ Read `lifecycle` first (searching, refining, tracking), then `symbol_locked`, th
 against the Doppler you expect. Searching that never ends means no detection
 at this uncertainty. Tracking with `symbol_locked` low and the live carrier wandering
 away from the Doppler means the hand-off missed the carrier; with `reacquire`
-armed it is released after `lost_confirm_s` and searched again.
+armed it is released after `fade_hold_s` and searched again.
 
 ## What you're seeing
 

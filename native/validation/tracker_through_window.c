@@ -15,7 +15,7 @@
  * symbol-lock detector reads a constant symbol. The design expects: code
  * lock holds, the symbol flag may drop and recovers within its dwell once
  * the data resumes, and the release rule (both flags down for longer than
- * `lost_confirm_s`, §10, §12.3) never fires. If a flag reads a pure-code
+ * `fade_hold_s`, §10, §12.3) never fires. If a flag reads a pure-code
  * stretch as unhealthy, that is a detector finding to fix, not a rule to
  * loosen.
  *
@@ -115,11 +115,11 @@
 /* The frame: docs/design/async-dsss-receiver.md §5 at 4a4c437d0. */
 #define F_SYM 4950u /* frame, symbols                  */
 
-#define SETTLE_BLOCKS 200  /* tracking + symbol lock for this many first */
-#define MAX_LOCK_S 6.0     /* give up on a trial that never settles      */
-#define LOST_CONFIRM_S 2.0 /* the release rule's interval (§12.3)       */
-#define N_FRAMES 10        /* windows watched per trial                 */
-#define CHECK_FRAMES 3     /* --check: fewer, the same code path        */
+#define SETTLE_BLOCKS 200 /* tracking + symbol lock for this many first */
+#define MAX_LOCK_S 6.0    /* give up on a trial that never settles      */
+#define FADE_HOLD_S 2.0   /* the release rule's interval (§12.3)       */
+#define N_FRAMES 10       /* windows watched per trial                 */
+#define CHECK_FRAMES 3    /* --check: fewer, the same code path        */
 #define N_SEEDS 3
 #define CARRIER_HZ 2.5e9 /* the ramp's carrier: ppm -> Hz, and the aid  */
 #define RAMP_D0_PPM 20.0 /* 50 kHz at the carrier                       */
@@ -192,7 +192,7 @@ make_rx (const uint8_t *code, double cn0_dbhz, int cond)
   return dp_async_dsss_receiver_create (
       code, SF, CHIP_RATE, SYM_RATE, CHIP_RATE * (double)SPC, 2, cn0_dbhz,
       1e-2, 0.9, 100.0, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000,
-      cond != COND_STATIC ? CARRIER_HZ : 0.0, LOST_CONFIRM_S, false, 0.0, 0.0,
+      cond != COND_STATIC ? CARRIER_HZ : 0.0, FADE_HOLD_S, false, 0.0, 0.0,
       true);
 }
 
@@ -501,7 +501,7 @@ main (int argc, char **argv)
           "window, %.2f s frame); seeded receiver, release at %.0f s; "
           "block = one epoch (%.3f ms)\n\n",
           W_SYM, F_SYM, (double)W_SYM / SYM_RATE * 1e3,
-          (double)F_SYM / SYM_RATE, LOST_CONFIRM_S, (double)TE / FS * 1e3);
+          (double)F_SYM / SYM_RATE, FADE_HOLD_S, (double)TE / FS * 1e3);
 
   const double cn0s[] = { 45.0, 40.0 };
   /* --check: 45 dB-Hz, one seed, every condition -- with #1249's
@@ -568,7 +568,7 @@ main (int argc, char **argv)
           DP_CHECK_MSG (tot.code_off * 100 <= tot.blocks,
                         "code lock holds through the window (off in at "
                         "most 1% of its blocks)");
-          DP_CHECK_MSG (ms (tot.both_run_max) < 0.5 * LOST_CONFIRM_S * 1e3,
+          DP_CHECK_MSG (ms (tot.both_run_max) < 0.5 * FADE_HOLD_S * 1e3,
                         "the longest both-off run stays under half the "
                         "release interval");
           DP_CHECK_MSG (tot.pull_sym == 0 || ms (tot.pull_sym - 1) <= 100.0,

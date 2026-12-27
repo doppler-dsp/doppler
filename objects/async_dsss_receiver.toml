@@ -29,7 +29,7 @@ create_fn = "dp_async_dsss_receiver_create_why"
 # the sentence names a refused m, a doppler_rate the loop cannot hold, or a search too shallow for refine off
 create_why = true
 create_error = "ValueError"
-create_error_message = "AsyncDsssReceiver: refused: either the carrier lock cannot be sized at this cn0_dbhz (the design's update SNR, C/N0 x T, is too low for any count up to 10^7 updates to reach Pd 0.99 against Pfa 1e-3): raise cn0_dbhz; or a parameter is invalid (need a code of at least 2 chips, a finite chip_rate > 0, a finite symbol_rate > 0 and <= chip_rate, sample_rate >= chip_rate, m = 2 (BPSK), segments >= 1, sps >= 2, carrier_freq_hz 0 or finite and above sample_rate / 2, lost_confirm_s >= 0 (and at least one input sample with reacquire), refine_samples_per_symbol >= 1, refine_n_fft >= 1, refine_zero_pad >= 1, a symbol of at most 2^20 Dll partials, segments * chip_rate / (code_len * symbol_rate) <= 1048576; and for the searcher a finite cn0_dbhz whose update SNR over a code period is finite and positive with a carrier bandwidth the loop filter accepts, 0 < pfa < 1, 0 < pd < 1, a finite doppler_uncertainty >= 0; refine false needs a search at least 1 / bn code periods deep, bn the carrier loop's (about 101 / 135 at the 415.1-B-1 floor); a symbol of at least a code period; with refine, a fine hand-over whose estimate is within DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a larger refine_max_error_db gives it fewer sums a code period)"
+create_error_message = "AsyncDsssReceiver: refused: either the carrier lock cannot be sized at this cn0_dbhz (the design's update SNR, C/N0 x T, is too low for any count up to 10^7 updates to reach Pd 0.99 against Pfa 1e-3): raise cn0_dbhz; or a parameter is invalid (need a code of at least 2 chips, a finite chip_rate > 0, a finite symbol_rate > 0 and <= chip_rate, sample_rate >= chip_rate, m = 2 (BPSK), segments >= 1, sps >= 2, carrier_freq_hz 0 or finite and above sample_rate / 2, fade_hold_s >= 0 (and at least one input sample with reacquire), refine_samples_per_symbol >= 1, refine_n_fft >= 1, refine_zero_pad >= 1, a symbol of at most 2^20 Dll partials, segments * chip_rate / (code_len * symbol_rate) <= 1048576; and for the searcher a finite cn0_dbhz whose update SNR over a code period is finite and positive with a carrier bandwidth the loop filter accepts, 0 < pfa < 1, 0 < pd < 1, a finite doppler_uncertainty >= 0; refine false needs a search at least 1 / bn code periods deep, bn the carrier loop's (about 101 / 135 at the 415.1-B-1 floor); a symbol of at least a code period; with refine, a fine hand-over whose estimate is within DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a larger refine_max_error_db gives it fewer sums a code period)"
 serializable = "true"
 depends_on = [
     # dp_sym_test.h delegates here: the tests' link only, no receiver source
@@ -250,7 +250,7 @@ default = "0.0"
 # samples discarded until reset()), and one flag down is a degrade, not a
 # release. 0.0, the default, never releases.
 [[async_dsss_receiver.init_params]]
-name = "lost_confirm_s"
+name = "fade_hold_s"
 type = "double"
 default = "0.0"
 
@@ -588,7 +588,7 @@ create_error_message = "Ccsds415Receiver: refused (dp_ccsds_415_rx names the cau
 init_params = [
   { name = "code", type = "uint8_t[]", doc = "The mission's spreading code, one chip a byte (0/1): 1,023 chips." },
   { name = "carrier_freq_hz", type = "double", default_raw = "DP_CCSDS_415_FC_LO", doc = "The carrier, F_fwd, Hz: 2.2e9 to 2.8e9 at the point. It sets the chip rate (F_fwd x 31 / 21216). Built from about 2.1004 GHz (DP_CCSDS_415_RX_FC_MIN) to where the chip rate reaches sample_rate, about 7.528 GHz at 11 MSa/s." },
-  { name = "lost_confirm_s", type = "double", default = "0.0", doc = "Both flags down for longer than this enters lost; 0 never does." },
+  { name = "fade_hold_s", type = "double", default = "0.0", doc = "Both flags down for longer than this enters lost; 0 never does." },
   { name = "refine", type = "bool", default = "true", doc = "The refine stage on (true) or off." },
   { name = "sample_rate", type = "double", default_raw = "DP_CCSDS_415_FS", doc = "The rate of the samples steps() is fed, complex samples a second. The error rate is measured at 11 MSa/s only." },
   { name = "precompensated", type = "bool", default = "true", doc = "The transmitter takes the pass's Doppler out (true). False builds for the whole Doppler of a pass from 350 km up, 25.51 ppm of the carrier moving 0.607 ppm a second, with no oscillator error in it." },

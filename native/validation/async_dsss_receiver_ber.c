@@ -71,7 +71,7 @@
  * The truth array is offset to the block where the receiver began to emit:
  * the first symbol out carries a bit from about then, so the lag left to
  * detect is the chain's own delay, inside the DP_BER_LAG_SPAN search. The
- * receiver stays tracking throughout (lost_confirm_s 0).
+ * receiver stays tracking throughout (fade_hold_s 0).
  *
  * Usage:
  *   validate_async_dsss_receiver_ber            the sweep, every Es/N0

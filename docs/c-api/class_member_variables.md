@@ -417,6 +417,8 @@
 * **feed\_n** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md))
 * **feed\_x** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md))
 * **fine\_n** ([**dp\_async\_dsss\_receiver\_extra\_t**](structdp__async__dsss__receiver__extra__t.md), [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md))
+* **fade\_hold\_s** ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md), [**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md))
+* **fade\_hold\_samples** ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md))
 * **fine** ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md))
 * **fine\_buf** ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md))
 * **fine\_cap** ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md))
@@ -670,8 +672,6 @@
 
 * **loop\_bw** ([**dp\_agc\_state\_t**](structdp__agc__state__t.md))
 * **lattice\_hz** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md))
-* **lost\_confirm\_s** ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md), [**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md))
-* **lost\_confirm\_samples** ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md))
 * **lock\_metric** ([**dp\_async\_dsss\_receiver\_status\_t**](structdp__async__dsss__receiver__status__t.md), [**dp\_burst\_despreader\_state\_t**](structdp__burst__despreader__state__t.md), [**dp\_carrier\_mpsk\_state\_t**](structdp__carrier__mpsk__state__t.md), [**dp\_costas\_state\_t**](structdp__costas__state__t.md))
 * **lock\_threshold** ([**dp\_async\_dsss\_receiver\_status\_t**](structdp__async__dsss__receiver__status__t.md))
 * **locked** ([**dp\_async\_dsss\_receiver\_status\_t**](structdp__async__dsss__receiver__status__t.md), [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md))

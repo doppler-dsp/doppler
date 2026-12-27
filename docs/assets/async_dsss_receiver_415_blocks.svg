@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1538" viewBox="0 0 1200 1538" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="t d">
 <title id="t">AsyncDsssReceiver at CCSDS 415.1-B-1, block diagram</title>
-<desc id="d">Block diagram: the capture feeds the search, the refine stage and the tracking stage. The search's hit starts the refine; the refine hands frequency, code phase and start sample to tracking, or refuses the hit and the search goes on. Tracking removes the carrier and the code, then demodulates. Each lock flag is drawn on the box that makes it, and locked is all of them up. With the code and symbol flags both down the loops coast; down for longer than lost_confirm_s, the receiver searches again, by itself with reacquire on, or after the caller's reset() with it off.</desc>
+<desc id="d">Block diagram: the capture feeds the search, the refine stage and the tracking stage. The search's hit starts the refine; the refine hands frequency, code phase and start sample to tracking, or refuses the hit and the search goes on. Tracking removes the carrier and the code, then demodulates. Each lock flag is drawn on the box that makes it, and locked is all of them up. With the code and symbol flags both down the loops coast; down for longer than fade_hold_s, the receiver searches again, by itself with reacquire on, or after the caller's reset() with it off.</desc>
 <defs><marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#444444"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#257de0"/></marker></defs>
 <rect width="1200" height="1538" fill="#ffffff"/>
 <text x="20.0" y="26" font-size="18" font-weight="700" fill="#191919" text-anchor="start" textLength="328.7" lengthAdjust="spacingAndGlyphs">AsyncDsssReceiver at CCSDS 415.1-B-1</text>
@@ -271,7 +271,7 @@
 <polygon points="738,1132 842,1188 738,1244 634,1188" fill="#ffffff" stroke="#444444" stroke-width="1.3" stroke-linejoin="round"/>
 <text x="688.1" y="1183.5" font-size="14" font-weight="600" fill="#191919" text-anchor="start" textLength="99.9" lengthAdjust="spacingAndGlyphs">down too long?</text>
 <text x="686.5" y="1200.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start" textLength="24.2" lengthAdjust="spacingAndGlyphs">over</text>
-<text x="714.1" y="1200.5" font-size="12.5" text-anchor="start" font-style="italic" font-weight="500" fill="#191919" textLength="75.5" lengthAdjust="spacingAndGlyphs">lost_confirm_s</text>
+<text x="714.1" y="1200.5" font-size="12.5" text-anchor="start" font-style="italic" font-weight="500" fill="#191919" textLength="59.3" lengthAdjust="spacingAndGlyphs">fade_hold_s</text>
 <polyline points="738,1244 738,1260 220,1260 220,1245" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <text x="752.0" y="1260" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="start" textLength="78.0" lengthAdjust="spacingAndGlyphs">no: look again</text>
 <polyline points="842,1188 892,1188" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
@@ -348,6 +348,6 @@
 <rect x="200" y="1468" width="26" height="15" fill="#e4f3e6" stroke="#2f7d3b" stroke-width="1.2"/>
 <text x="234.0" y="1480" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start" textLength="680.3" lengthAdjust="spacingAndGlyphs">a lock flag, on the box that makes it. Before the code and symbol flags are first up together nothing coasts: the loops pull in</text>
 <text x="100.0" y="1504" font-size="13" font-weight="700" fill="#191919" text-anchor="start" textLength="46.0" lengthAdjust="spacingAndGlyphs">Release</text>
-<text x="200.0" y="1504" font-size="12.5" text-anchor="start" font-style="italic" font-weight="500" fill="#191919" textLength="75.5" lengthAdjust="spacingAndGlyphs">lost_confirm_s</text>
+<text x="200.0" y="1504" font-size="12.5" text-anchor="start" font-style="italic" font-weight="500" fill="#191919" textLength="59.3" lengthAdjust="spacingAndGlyphs">fade_hold_s</text>
 <text x="278.9" y="1504" font-size="12.5" font-weight="400" fill="#666666" text-anchor="start" textLength="681.0" lengthAdjust="spacingAndGlyphs">at 0, the default, never releases: the receiver coasts on. Until the first lock the wait also allows for the symbol flag's own time</text>
 </svg>

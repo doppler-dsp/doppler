@@ -42,7 +42,7 @@
  * The checks, per carrier:
  *
  *   - at least MIN_LOCK_FRACTION of the draws reach a sustained symbol lock;
- *   - every hand-off that locked pulled in within LOST_CONFIRM_S, so the
+ *   - every hand-off that locked pulled in within FADE_HOLD_S, so the
  *     release rule cut none short;
  *   - every draw locked before the Doppler's zero crossing;
  *   - the pooled BER over the settled windows is at most MAX_BER: the
@@ -82,7 +82,7 @@
 #define ESN0_DB 10.0
 #define CN0_DBHZ (ESN0_DB + 10.0 * log10 (SYM_RATE))
 /* Symbol lock down this long: release, search again. */
-#define LOST_CONFIRM_S 0.4
+#define FADE_HOLD_S 0.4
 
 #define PUSH 4096u  /* samples a push into the receiver */
 #define CHUNK 8192u /* emitter samples a pass through the rate converter */
@@ -298,7 +298,7 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
      named here. The knobs a caller sets: the C/N0 sizes the detectors; the
      carrier uncertainty is one-sided; the RF carrier couples the code rate
      to the tracked carrier; the data-free window the search integrates
-     across, and the Doppler rate that bounds it; the confirm time with
+     across, and the Doppler rate that bounds it; the hold time with
      reacquire releases a track whose symbol lock stays down, and searches
      again. The rest are the defaults. */
   const size_t code_len                = SF;
@@ -321,7 +321,7 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
   const bool   refine_sequential       = false;
   const size_t refine_max_n_blocks     = 100000;
   const double carrier_freq_hz         = r->carrier_hz;
-  const double lost_confirm_s          = LOST_CONFIRM_S;
+  const double fade_hold_s             = FADE_HOLD_S;
   const bool   reacquire               = true;
   const double code_only_s             = CODE_ONLY_SYM / SYM_RATE;
   const double doppler_rate            = DOPPLER_RATE_HZ_S;
@@ -335,7 +335,7 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
       pd, doppler_uncertainty, segments, sps, differential,
       refine_max_error_db, refine_samples_per_sym, refine_design_margin_db,
       refine_n_fft, refine_zero_pad, refine_sequential, refine_max_n_blocks,
-      carrier_freq_hz, lost_confirm_s, reacquire, code_only_s, doppler_rate,
+      carrier_freq_hz, fade_hold_s, reacquire, code_only_s, doppler_rate,
       refine);
   DP_REQUIRE_EXIT (rx != NULL, "the receiver opens");
 
@@ -513,8 +513,8 @@ main (void)
       DP_REQUIRE_EXIT ((double)n_locked / N_DRAWS >= MIN_LOCK_FRACTION,
                        "[%s] symbol lock on %zu of %u draws", REGIMES[r].name,
                        n_locked, N_DRAWS);
-      DP_REQUIRE_EXIT (max_pull_in < LOST_CONFIRM_S,
-                       "[%s] a pull-in of %.2f s reaches the confirm time",
+      DP_REQUIRE_EXIT (max_pull_in < FADE_HOLD_S,
+                       "[%s] a pull-in of %.2f s reaches the hold time",
                        REGIMES[r].name, max_pull_in);
       DP_REQUIRE_EXIT (
           max_lock < zero_s,

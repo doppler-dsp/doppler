@@ -315,7 +315,7 @@ extern "C"
    *                     with the fine estimate off.
    * @param refine_max_n_blocks  Refine stage's block cap.
    * @param carrier_freq_hz  RF carrier for code aiding, Hz; 0 = none.
-   * @param lost_confirm_s  The release rule's confirm time, s (default 2.0
+   * @param fade_hold_s  The release rule's hold time, s (default 2.0
    *                        here: a pool whose receivers never release
    *                        never frees one). 0 = never lost.
    * @param reacquire    The receiver's own release-to-search.
@@ -375,7 +375,7 @@ extern "C"
       double refine_design_margin_db, size_t refine_n_fft,
       size_t refine_zero_pad, bool refine_sequential,
       size_t refine_max_n_blocks, double carrier_freq_hz,
-      double lost_confirm_s, bool reacquire, double code_only_s,
+      double fade_hold_s, bool reacquire, double code_only_s,
       double doppler_rate, int threads, bool refine, const char **why);
 
   /**
@@ -394,7 +394,7 @@ extern "C"
    * @param refine_design_margin_db,refine_n_fft,refine_zero_pad  The refine's.
    * @param refine_sequential,refine_max_n_blocks  The refine's.
    * @param carrier_freq_hz         The carrier, Hz; 0 for none.
-   * @param lost_confirm_s,reacquire  The release rule.
+   * @param fade_hold_s,reacquire  The release rule.
    * @param code_only_s             The code-only window, s.
    * @param doppler_rate            The Doppler rate bound, Hz/s.
    * @param threads                 Worker threads; 0 for the default.
@@ -411,7 +411,7 @@ extern "C"
       double refine_design_margin_db, size_t refine_n_fft,
       size_t refine_zero_pad, bool refine_sequential,
       size_t refine_max_n_blocks, double carrier_freq_hz,
-      double lost_confirm_s, bool reacquire, double code_only_s,
+      double fade_hold_s, bool reacquire, double code_only_s,
       double doppler_rate, int threads, bool refine);
 
   /**
@@ -430,7 +430,7 @@ extern "C"
    * @param carrier_freq_hz  The carrier, F_fwd: 2.2 to 2.8 GHz at the point;
    *                         built from #DP_CCSDS_415_RX_FC_MIN to
    *                         #DP_CCSDS_415_RX_FC_MAX at @p sample_rate.
-   * @param lost_confirm_s   A receiver whose flags are down longer than this
+   * @param fade_hold_s   A receiver whose flags are down longer than this
    *                         is released, as on the full create.
    * @param threads          Worker threads; 0 is the pool's own choice.
    * @param refine           The refine stage on (true) or off.
@@ -454,7 +454,7 @@ extern "C"
    */
   dp_async_dsss_pool_state_t *dp_async_dsss_pool_create_ccsds415 (
       const uint8_t *code, size_t code_len, size_t n_receivers,
-      double carrier_freq_hz, double lost_confirm_s, int threads,
+      double carrier_freq_hz, double fade_hold_s, int threads,
       bool refine, double sample_rate, const char **why);
 
   /**

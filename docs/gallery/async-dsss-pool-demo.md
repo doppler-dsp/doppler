@@ -32,7 +32,7 @@ idle, and the search seeds it again.
     opening, whose first 92 ms are code alone, so these times are a best case: an
     arrival in the data may take longer.
 - **A departure frees a receiver.** After B leaves, its receiver is released
-    once both of its lock detectors have stayed down for `lost_confirm_s`, and it
+    once both of its lock detectors have stayed down for `fade_hold_s`, and it
     returns to idle for the controller's search to seed again.
 - **The freed receiver takes the newcomer.** D is taken by the receiver B freed,
     without disturbing the two that track A and C.
@@ -54,7 +54,7 @@ Es/N0 10 dB, 6 dB above the link's floor. The point's numbers come from
 --8<-- "src/doppler/examples/async_dsss_pool_demo.py:signal"
 ```
 
-The pool is built like one receiver, plus `n_receivers`. `lost_confirm_s` arms
+The pool is built like one receiver, plus `n_receivers`. `fade_hold_s` arms
 each receiver's release rule. The pool works in groups of 16 code periods, and a
 status is as of the last whole group. The script pushes one group at a time,
 5.1 ms, so every `status()` it reads is the push's end.

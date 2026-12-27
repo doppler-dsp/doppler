@@ -16,6 +16,37 @@ overrun so a slow reader can never stall the DSP thread. Design:
 Source:
 [`src/doppler/telemetry/__init__.py`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/telemetry/__init__.py)
 
+<a id="cost"></a>
+
+## What it costs
+
+**Nobody watching: next to nothing.** An object runs the same machine code
+whether or not a context is attached, so its output is the same to the bit. An
+unwatched one stores a few numbers an event and asks once a block whether
+anybody wants them.
+
+**Watching has a price**, paid only while a context is attached. With every probe
+on, in millions of input samples a second:
+
+| object                      | samples a symbol | unwatched | every event | every 10th | cadence of 10,000 samples |
+| --------------------------- | ---------------- | --------- | ----------- | ---------- | ------------------------- |
+| `SymbolSync`                | 4                | 178.0     | 137.1       | 168.4      | 173.5                     |
+| `SymbolSync`                | 8                | 331.6     | 224.8       | 314.4      | 325.2                     |
+| `RateSync`                  | 4                | 63.7      | 54.9        | 62.8       | 60.6                      |
+| `MpskReceiver`              | 8                | 40.2      | 36.8        | 40.4       | 40.3                      |
+| `MpskReceiverR`, real input | 16               | 65.4      | 59.8        | 63.3       | 64.2                      |
+| `Costas`                    | 124              | 1125.9    | 1041.0      | 1093.0     | 1108.1                    |
+| `Dll`                       | 124              | 618.7     | 591.9       | 608.0      | 612.1                     |
+| `Despreader`                | 124              | 184.9     | 180.0       | 183.9      | 184.6                     |
+
+Reading the records is in it. A cadence is the cheap way to watch for long.
+Measured on one x86-64 machine, in blocks of 65,536 samples; from a build tree
+of the library, this prints yours:
+
+```text
+build/native/validation/validate_dp_tlm_cost
+```
+
 ## `Telemetry`
 
 `Telemetry(ring_records=16384)` — ring capacity in records. Any size from 1
@@ -33,7 +64,6 @@ up, and `.capacity` is exactly that number.
 | `read(n=0)`                                  | Drain into a structured array — `0` means everything available; non-blocking, consumer side |
 | `emitted(id)`                                | Records written for one probe (post-decimation, post-drop)                                  |
 | `dropped`                                    | Ring-overrun count (monotonic)                                                              |
-| `unplaced`                                   | Events `read_dict(index=True)` left out, having no place on the input                       |
 | `capacity`, `probe_count`                    | Introspection                                                                               |
 | `_capsule`                                   | The `dp_tlm_t *` attach point for instrumented objects                                      |
 
@@ -41,13 +71,13 @@ up, and `.capacity` is exactly that number.
 `[("n", "<u8"), ("value", "<f4"), ("probe", "<u2"), ("flags", "<u2")]` —
 16 bytes per row, the exact C record layout.
 
-`n` is the input sample the event was at, for an object that places its events.
-For any other it is the first sample of the block the event was in, wherever in
-that block it happened. [The table of objects](#instrumented-objects) says which.
-All ones means that it could not be
-placed. `read_dict(index=True)` leaves those events out and counts them in
-`unplaced`, so its samples can be used as they are: to sort by, or to index the
-input.
+`n` is the input sample the object was taking when the event was observed, on the
+index `set_now()` gives. For an object that does not observe its events yet it
+is the first sample of the block the event was in.
+[The table of objects](#instrumented-objects) says which.
+
+An object hands its records over a stretch at a time: 64 events, or what its call
+had left. So a thread that reads while another runs sees them in groups.
 
 ## `Capture` and `MemoryCapture` — losslessness you can prove
 
@@ -81,7 +111,6 @@ changing nothing else.
 | `close()`                                  | Final drain and verdict — **raises if anything was dropped**            |
 | `count`                                    | Records captured so far                                                 |
 | `dropped`                                  | Records lost by *this* capture (latched at open); non-zero means a hole |
-| `unplaced`                                 | Records of events without a place on the input; no row and no pair      |
 
 `block_samples` is the largest number of input samples between two
 boundaries — the step of your own block loop, not a buffer size to tune.
@@ -166,11 +195,15 @@ A row's record is written when the first event after it comes, and there is none
 where no event came. For `last` that means the value still holds; the others had
 nothing to report.
 
-**A row is exact for a probe whose object places its events.** Until it does,
-the probe's value is its block's last one, so shorter blocks give a finer row,
-and there are never more rows than blocks. [The table](#instrumented-objects)
-says which objects place theirs. An AGC does not, and on a constant input its row
-at sample 0 is the gain at the end of the first block:
+Only a cadence puts probes on common rows. A `decim` counts events, and two
+probes on different events, as a code loop's periods and its steers, keep
+different samples however they are thinned.
+
+**A row is exact for a probe on an event of its own.** For one on the block, the
+value is its block's last one, so shorter blocks give a finer row, and there are
+never more rows than blocks. [The table](#instrumented-objects) says which is
+which. An AGC is on the block, and on a constant input its row at sample 0 is
+the gain at the end of the first block:
 
 ```python
 import numpy as np
@@ -242,8 +275,6 @@ assert [r.split(",")[0] for r in rows[1:]] == ["0", "1024", "2048", "3072"]
 - **A register holds its value after a signal is gone, too**, when the loops it
     described are released. Write the receiver's state or lock probe beside it:
     that is the column that tells.
-- Events that could not be placed have no row; the call returns how many. For
-    every probe that is the capture's `unplaced`.
 
 ## Timestamps
 
@@ -359,29 +390,44 @@ them expose `set_telemetry(tlm, prefix, decim=1)`; compositions forward the
 attach to their embedded loops under a dotted sub-prefix. `None` detaches
 everything the attach armed.
 
-The last column says what a record's `n` is: the input sample of the **event**
-itself, for an object that places its events, or the first sample of the
-**block** it was reported in. No object places its events yet
+<a id="event-sample"></a>
+
+**A record's `n` is the input sample the object was taking when it observed the
+event**: the one that completed the symbol, the code period or the dwell,
+however the input was cut into blocks. Behind a decimation by `D` a symbol comes
+out up to `D - 1` inputs after its strobe, the same number each time the same
+input comes. When the symbol was sent is another question, and the filters'
+delay is part of the answer. Give `set_now()` the index of each block's first
+sample, and `n` is on your index; without it the object counts from the attach.
+
+The last column says where that holds: `n` is the input sample of the **event**
+itself, or the first sample of the **block** it was reported in. An `AGC` is on
+the block, alone or inside another object, and so are `CarrierNda` and
+`AsyncDsssReceiver` with everything under it
 ([#4164](https://github.com/doppler-dsp/doppler/issues/4164)).
 
-| Object                       | Probes under `<prefix>`                                                                                                                                                            | Event rate                                                                                                                       | `n` is of the |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `agc.AGC`                    | `.gain_db`, `.level_db`                                                                                                                                                            | per gain update (amortized)                                                                                                      | block         |
-| `track.Costas`               | `.lock`, `.e`, `.freq`, `.locked`, `.nco`                                                                                                                                          | per dumped symbol                                                                                                                | block         |
-| `track.Dll`                  | `.e`, `.rate`, `.lock`, `.locked`, `.nco`                                                                                                                                          | per code epoch                                                                                                                   | block         |
-| `track.CarrierNda`           | `.lock`, `.e`, `.freq`, `.locked`, `.nco`, `.freq_rate`, `.freq_rate_held`                                                                                                         | per sample — use `decim`                                                                                                         | block         |
-| `track.SymbolSync`           | `.e`, `.freq`, `.rate`, `.lock`, `.locked`                                                                                                                                         | per recovered symbol                                                                                                             | block         |
-| `track.RateSync`             | `.e`, `.ctrl`, `.rate`, `.lock`, `.locked`, `.mu`                                                                                                                                  | per recovered symbol                                                                                                             | block         |
-| `track.MpskReceiver`         | `.lock`; `.car.e`, `.car.freq`, `.car.locked`, `.car.nco`; `.sync.*` (`RateSync`'s six); `.sym.i`, `.sym.q`; `.agc.gain_db`, `.agc.level_db`                                       | per recovered symbol; `.agc.*` per gain update                                                                                   | block         |
-| `track.MpskReceiverR`        | as `MpskReceiver`                                                                                                                                                                  | as `MpskReceiver`                                                                                                                | block         |
-| `track.BpskReceiver`         | as `MpskReceiver`                                                                                                                                                                  | as `MpskReceiver`                                                                                                                | block         |
-| `dsss.Despreader`            | `.car.*` (Costas) + `.code.*` (DLL)                                                                                                                                                | per code period                                                                                                                  | block         |
-| `correlation.Correlator`     | `.stat`, `.gate`, `.noise`, `.peak`, `.row`, `.col`, `.n_peaks`, `.n_held`, `.conc`, `.hit`                                                                                        | per decided dwell                                                                                                                | block         |
-| `acquire.CarrierAcquisition` | `.stat`, `.thr`, `.hz`, `.n`, `.ready`                                                                                                                                             | per tested block of its transform                                                                                                | block         |
-| `dsss.AsyncDsssReceiver`     | `.state`, `.handover_hz`, `.refused`; `.sym.lock`, `.sym.locked`; `.car.*` (Costas), `.code.*` (DLL), `.demod.*` (`MpskReceiver`), `.acq.*` (`Correlator`); `.epoch.n`, `.epoch.t` | the first three per `steps()` call, `.sym.*` per emitted symbol, each child at its own rate, `.epoch.*` last in each code period | block         |
-| `dsss.Ccsds415Receiver`      | as `AsyncDsssReceiver`                                                                                                                                                             | as `AsyncDsssReceiver`                                                                                                           | block         |
-| `dsss.AsyncDsssPool`         | `.r0.*`, `.r1.*` and on, each as `AsyncDsssReceiver`                                                                                                                               | as `AsyncDsssReceiver`                                                                                                           | block         |
-| `dsss.Ccsds415Pool`          | as `AsyncDsssPool`                                                                                                                                                                 | as `AsyncDsssReceiver`                                                                                                           | block         |
+In C, a caller that steps an object by hand and calls its `_tlm_flush()` attaches
+with `_set_telemetry_on(…, 0)`, for the block's index, or latches an enable of
+its own.
+
+| Object                       | Probes under `<prefix>`                                                                                                                                                            | Event rate                                                                                                                       | `n` is of the         |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| `agc.AGC`                    | `.gain_db`, `.level_db`                                                                                                                                                            | per gain update (amortized)                                                                                                      | block                 |
+| `track.Costas`               | `.lock`, `.e`, `.freq`, `.locked`, `.nco`                                                                                                                                          | per dumped symbol                                                                                                                | event                 |
+| `track.Dll`                  | `.e`, `.rate`, `.lock`, `.locked`, `.nco`                                                                                                                                          | per code epoch                                                                                                                   | event                 |
+| `track.CarrierNda`           | `.lock`, `.e`, `.freq`, `.locked`, `.nco`, `.freq_rate`, `.freq_rate_held`                                                                                                         | per sample — use `decim`                                                                                                         | block                 |
+| `track.SymbolSync`           | `.e`, `.freq`, `.rate`, `.lock`, `.locked`                                                                                                                                         | per recovered symbol                                                                                                             | event                 |
+| `track.RateSync`             | `.e`, `.ctrl`, `.rate`, `.lock`, `.locked`, `.mu`, `.prop`, `.integ`                                                                                                               | per recovered symbol                                                                                                             | event                 |
+| `track.MpskReceiver`         | `.lock`; `.car.e`, `.car.freq`, `.car.locked`, `.car.nco`; `.sync.*` (`RateSync`'s eight); `.sym.i`, `.sym.q`; `.agc.gain_db`, `.agc.level_db`                                     | per recovered symbol; `.agc.*` per gain update                                                                                   | event; `.agc.*` block |
+| `track.MpskReceiverR`        | as `MpskReceiver`                                                                                                                                                                  | as `MpskReceiver`                                                                                                                | event; `.agc.*` block |
+| `track.BpskReceiver`         | as `MpskReceiver`                                                                                                                                                                  | as `MpskReceiver`                                                                                                                | event; `.agc.*` block |
+| `dsss.Despreader`            | `.car.*` (Costas) + `.code.*` (DLL)                                                                                                                                                | per code period                                                                                                                  | event                 |
+| `correlation.Correlator`     | `.stat`, `.gate`, `.noise`, `.peak`, `.row`, `.col`, `.n_peaks`, `.n_held`, `.conc`, `.hit`                                                                                        | per decided dwell                                                                                                                | event                 |
+| `acquire.CarrierAcquisition` | `.stat`, `.thr`, `.hz`, `.n`, `.ready`                                                                                                                                             | per tested block of its transform                                                                                                | event                 |
+| `dsss.AsyncDsssReceiver`     | `.state`, `.handover_hz`, `.refused`; `.sym.lock`, `.sym.locked`; `.car.*` (Costas), `.code.*` (DLL), `.demod.*` (`MpskReceiver`), `.acq.*` (`Correlator`); `.epoch.n`, `.epoch.t` | the first three per `steps()` call, `.sym.*` per emitted symbol, each child at its own rate, `.epoch.*` last in each code period | block                 |
+| `dsss.Ccsds415Receiver`      | as `AsyncDsssReceiver`                                                                                                                                                             | as `AsyncDsssReceiver`                                                                                                           | block                 |
+| `dsss.AsyncDsssPool`         | `.r0.*`, `.r1.*` and on, each as `AsyncDsssReceiver`                                                                                                                               | as `AsyncDsssReceiver`                                                                                                           | block                 |
+| `dsss.Ccsds415Pool`          | as `AsyncDsssPool`                                                                                                                                                                 | as `AsyncDsssReceiver`                                                                                                           | block                 |
 
 `resample.RateConverter` has no row because it has no `set_telemetry()` in
 Python: the only probes it carries are its AGC's, and the receiver that builds

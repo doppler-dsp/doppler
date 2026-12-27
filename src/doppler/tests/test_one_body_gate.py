@@ -41,6 +41,7 @@ def _gate() -> ModuleType:
 
 GATE = _gate()
 CORR = "native/src/correlator/correlator_core.c"
+MPSK = "native/src/mpsk_receiver/mpsk_receiver_core.c"
 
 
 def _seed(tmp_path: Path, source: str, old: str, new: str) -> Path:
@@ -99,3 +100,16 @@ def test_a_listed_name_that_names_no_function_fails(tmp_path: Path) -> None:
     assert r.returncode == 1, r.stdout + r.stderr
     assert "corr2d_general_frame is listed" in r.stdout
     assert "defined 0 times" in r.stdout
+
+
+def test_another_file_without_the_attribute_fails(tmp_path: Path) -> None:
+    """Sabotage: a file other than the correlator's is read too."""
+    root = _seed(
+        tmp_path,
+        MPSK,
+        f"{GATE.MACRO} static size_t\nmpsk_rx_run_real (",
+        "static size_t\nmpsk_rx_run_real (",
+    )
+    r = _run(root)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert f"mpsk_rx_run_real does not carry {GATE.MACRO}" in r.stdout

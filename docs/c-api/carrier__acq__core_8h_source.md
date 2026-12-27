@@ -33,6 +33,7 @@ typedef struct {
     int32_t   id_hz;    
     int32_t   id_n;     
     int32_t   id_ready; 
+    dp_tlm_event_t dwell; 
 } dp_carrier_acq_tlm_t;
 
 typedef struct {
@@ -78,6 +79,10 @@ void dp_carrier_acq_steps(dp_carrier_acq_state_t *state, const float _Complex *x
 int dp_carrier_acq_set_telemetry(dp_carrier_acq_state_t *state,
                                  dp_tlm_t *tlm, const char *prefix,
                                  uint32_t decim);
+
+int dp_carrier_acq_set_telemetry_on(dp_carrier_acq_state_t *state,
+                                    dp_tlm_t *tlm, const char *prefix,
+                                    uint32_t decim, int enable);
 
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * Composition: psd + detector children (self-contained sub-blobs) + own

@@ -37,6 +37,7 @@ _Telemetry attachment: a borrowed context + this engine's probe ids (docs/design
 | Type | Name |
 | ---: | :--- |
 |  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**ctx**](#variable-ctx)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**dwell**](#variable-dwell)  <br> |
 |  int32\_t | [**id\_col**](#variable-id_col)  <br> |
 |  int32\_t | [**id\_conc**](#variable-id_conc)  <br> |
 |  int32\_t | [**id\_gate**](#variable-id_gate)  <br> |
@@ -105,6 +106,24 @@ dp_tlm_t* dp_correlator_tlm_t::ctx;
 
 
 NULL = detached 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable dwell 
+
+```C++
+dp_tlm_event_t dp_correlator_tlm_t::dwell;
+```
+
+
+
+A dwell was decided: the probes' enable. 
  
 
 

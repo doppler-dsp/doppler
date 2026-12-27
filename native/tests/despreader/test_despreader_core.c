@@ -14,12 +14,14 @@
  *      (mpsk_core.h), so bits() returns the sent bits raw at phase 0 and
  *      every one complemented at pi -- both bit paths (doppler#2654)
  */
+#include "doppler/awgn/awgn_core.h"
 #include "doppler/despreader/despreader_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/mpsk/mpsk_core.h"
 #include "dp_rng_test.h"
 #include "dp_state_test.h"
 #include "dp_test.h"
+#include "dp_tlm_place_test.h"
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -125,6 +127,18 @@ polarity_run (size_t sf, size_t sps, size_t ppb, float phase, size_t *n_bits,
   free (tx);
   free (rx);
   free (x);
+}
+
+DP_TLM_PLACE_OPS (dp_despreader, dp_despreader_state_t)
+
+/* bits() has a loop of its own. */
+static void
+place_bits (void *o, const float _Complex *x, size_t n)
+{
+  uint8_t *b = malloc (n + 1);
+  if (b)
+    (void)dp_despreader_bits (o, x, n, b, n);
+  free (b);
 }
 
 int
@@ -596,14 +610,16 @@ main (void)
        as a size (docs/design/state-serialization.md), and the old blob is
        refused by it. The pre-change blob is rebuilt exactly: Costas v3 is
        the v4 struct without `sf`, `order` and its pad, which sit together
-       at its end, and every enclosing header is that much smaller. */
+       at its end, and every enclosing header is that much smaller. (Its
+       telemetry attachment has grown since, #4164: today's is kept here, as
+       the refusal is by the size and the size is wrong either way.) */
     {
       const size_t H    = sizeof (dp_state_hdr_t);
       const size_t cut  = offsetof (dp_costas_state_t, sf);
       const size_t gone = sizeof (dp_state_filter_state_t)
                           + 2 * sizeof (int32_t); /* sf, order, pad */
       DP_CHECK (DP_DESPREADER_STATE_VERSION == 7u
-                && DP_COSTAS_STATE_VERSION == 6u);
+                && DP_COSTAS_STATE_VERSION == 7u);
       const size_t   n   = dp_despreader_state_bytes (a);
       unsigned char *now = malloc (n), *old = malloc (n - gone);
       DP_REQUIRE (now != NULL && old != NULL);
@@ -713,6 +729,39 @@ main (void)
               && ch->code.tlm.ctx == NULL);
     dp_despreader_destroy (ch);
     dp_tlm_destroy (tlm);
+  }
+
+  /* Both loops' records are on the sample that closed their code period. */
+  {
+    enum
+    {
+      L = 9000 /* 145 periods */
+    };
+    uint8_t code[31];
+    for (int i = 0; i < 31; i++)
+      code[i] = (uint8_t)((0x2C6F1D35u >> i) & 1u);
+    float _Complex *x = malloc (L * sizeof *x);
+    DP_REQUIRE (x != NULL);
+    dp_awgn_state_t *g = dp_awgn_create (5u, 0.3f);
+    DP_REQUIRE (g != NULL && dp_awgn_generate (g, L, x, L) == L);
+    dp_awgn_destroy (g);
+    for (int i = 0; i < L; i++)
+      x[i] += code[(i / 2) % 31] ? -1.0f : 1.0f;
+    for (int bits = 0; bits < 2; bits++)
+      {
+        dp_despreader_state_t *ch = dp_despreader_create (
+            code, 31, 2, 1e-4, 3.25, 0.05, 0.005, 0.0, 0.707, 0.5, 1);
+        DP_REQUIRE (ch != NULL);
+        dp_tlm_place_ops_t ops = dp_despreader_place;
+        ops.tol = 1e-3f; /* where a stream is cut moves the last bits of the
+                             carrier's mix (dp_lo_mix_down()) */
+        if (bits)
+          ops.steps = place_bits;
+        const char *why = dp_tlm_place_broken (&ops, ch, x, L);
+        DP_CHECK_MSG (why == NULL, why ? why : "");
+        dp_despreader_destroy (ch);
+      }
+    free (x);
   }
 
   DP_TEST_END ("test_despreader_core");

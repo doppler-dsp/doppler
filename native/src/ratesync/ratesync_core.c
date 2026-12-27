@@ -95,8 +95,7 @@ dp_ratesync_loop_init (dp_ratesync_loop_t *l, double sps, size_t m, double bn,
   l->avgs = trans ? DP_RATESYNC_LOCK_TRANS_AVGS : RATESYNC_LOCK_DEFAULT_AVGS;
   dp_lockdet_init (&l->lock, level, level, RATESYNC_LOCK_DEFAULT_N_UP,
                    RATESYNC_LOCK_DEFAULT_N_DOWN);
-  l->tlm.ctx        = NULL;
-  l->tlm.filter_ctx = NULL;
+  l->tlm.ctx = NULL;
   dp_ratesync_loop_reset (l);
 }
 
@@ -393,50 +392,66 @@ dp_ratesync_loop_configure_lock_raw (dp_ratesync_loop_t *l, size_t avgs,
 }
 
 void
-dp_ratesync_loop_tlm_flush (const dp_ratesync_loop_t *l)
+dp_ratesync_loop_tlm_cols (const dp_ratesync_loop_t *l, int32_t *id, double *v,
+                           size_t stride, size_t n)
 {
-  dp_tlm_emit (l->tlm.ctx, l->tlm.id_e, l->last_error);
-  dp_tlm_emit (l->tlm.ctx, l->tlm.id_ctrl, l->ctrl);
-  dp_tlm_emit (l->tlm.ctx, l->tlm.id_rate, l->rate_est);
-  dp_tlm_emit (l->tlm.ctx, l->tlm.id_lock, l->lock_stat);
-  dp_tlm_emit (l->tlm.ctx, l->tlm.id_locked, (double)l->lock.locked);
-  /* The sampling phase this steering produced. 0 when the geometry was bound
-     by hand and there is no stage to read (see dp_ratesync_loop_t::term). */
-  dp_tlm_emit (l->tlm.ctx, l->tlm.id_mu,
-               l->term ? dp_resamp_get_ctrl_acc (l->term) : 0.0);
-  if (l->tlm.filter_ctx) /* dp_ratesync_loop_set_filter_telemetry() */
+  const int32_t own[DP_RATESYNC_TLM_COLS]
+      = { l->tlm.id_e,      l->tlm.id_ctrl, l->tlm.id_rate, l->tlm.id_lock,
+          l->tlm.id_locked, l->tlm.id_mu,   l->tlm.id_prop, l->tlm.id_integ };
+  memcpy (id, own, sizeof own);
+  for (; n--; v += stride)
     {
-      dp_tlm_emit (l->tlm.filter_ctx, l->tlm.id_prop,
-                   l->lf.kp * l->last_error);
-      dp_tlm_emit (l->tlm.filter_ctx, l->tlm.id_integ, l->lf.integ);
+      v[5] = dp_nco_word_to_norm ((uint32_t)v[5]);
+      v[6] = l->lf.kp * v[0];
     }
 }
 
-int
-dp_ratesync_loop_set_filter_telemetry (dp_ratesync_loop_t *l, dp_tlm_t *tlm,
-                                       const char *prefix, uint32_t decim)
+/* What the kernel leaves of each symbol. */
+typedef struct
 {
-  l->tlm.filter_ctx = NULL;
-  if (!tlm)
-    return DP_OK;
-  const char *p = prefix ? prefix : "sync";
-  char        prop[DP_TLM_NAME_MAX], integ[DP_TLM_NAME_MAX];
-  if (dp_tlm_name_join (prop, p, "prop") != DP_OK
-      || dp_tlm_name_join (integ, p, "integ") != DP_OK)
-    return DP_ERR_INVALID;
-  const int id_prop  = dp_tlm_probe (tlm, prop, decim);
-  const int id_integ = dp_tlm_probe (tlm, integ, decim);
-  if (id_prop < 0 || id_integ < 0)
-    return DP_ERR_INVALID;
-  l->tlm.id_prop    = id_prop;
-  l->tlm.id_integ   = id_integ;
-  l->tlm.filter_ctx = tlm; /* set last: the emit site gates on it */
-  return DP_OK;
+  size_t at[DP_TLM_ROWS]; /* the sample of the block it came out on */
+  double v[DP_TLM_ROWS][DP_RATESYNC_TLM_COLS];
+} ratesync_rows_t;
+
+static void
+ratesync_tlm (const dp_ratesync_loop_t *l, ratesync_rows_t *r, size_t n)
+{
+  int32_t id[DP_RATESYNC_TLM_COLS];
+  if (!l->tlm.ctx)
+    return;
+  dp_ratesync_loop_tlm_cols (l, id, r->v[0], DP_RATESYNC_TLM_COLS, n);
+  dp_tlm_events (l->tlm.ctx, &l->tlm.symbol, id, DP_RATESYNC_TLM_COLS, r->at,
+                 r->v[0], n);
+}
+
+void
+dp_ratesync_loop_tlm_flush (const dp_ratesync_loop_t *l)
+{
+  ratesync_rows_t r;
+  r.at[0] = 0;
+  dp_ratesync_loop_tlm_row (l, r.v[0]);
+  ratesync_tlm (l, &r, 1);
+}
+
+void
+dp_ratesync_tlm_step (dp_ratesync_state_t *s, int symbol)
+{
+  dp_tlm_event_take (s->loop.tlm.ctx, &s->loop.tlm.symbol, 1);
+  if (symbol)
+    dp_ratesync_loop_tlm_flush (&s->loop);
 }
 
 int
 dp_ratesync_loop_set_telemetry (dp_ratesync_loop_t *l, dp_tlm_t *tlm,
                                 const char *prefix, uint32_t decim)
+{
+  return dp_ratesync_loop_set_telemetry_on (l, tlm, prefix, decim, DP_TLM_OWN);
+}
+
+int
+dp_ratesync_loop_set_telemetry_on (dp_ratesync_loop_t *l, dp_tlm_t *tlm,
+                                   const char *prefix, uint32_t decim,
+                                   int enable)
 {
   if (!tlm) /* detach: probe sites revert to the single-branch cost */
     {
@@ -444,27 +459,30 @@ dp_ratesync_loop_set_telemetry (dp_ratesync_loop_t *l, dp_tlm_t *tlm,
       return DP_OK;
     }
   const char              *p = prefix ? prefix : "sync";
-  static const char *const sfx[6]
-      = { "e", "ctrl", "rate", "lock", "locked", "mu" };
-  char name[6][DP_TLM_NAME_MAX];
-  for (size_t i = 0; i < 6; i++) /* all names before any registration */
+  static const char *const sfx[DP_RATESYNC_TLM_COLS]
+      = { "e", "ctrl", "rate", "lock", "locked", "mu", "prop", "integ" };
+  char name[DP_RATESYNC_TLM_COLS][DP_TLM_NAME_MAX];
+  /* all names before any registration */
+  for (size_t i = 0; i < DP_RATESYNC_TLM_COLS; i++)
     if (dp_tlm_name_join (name[i], p, sfx[i]) != DP_OK)
       return DP_ERR_INVALID; /* overlong prefix: nothing registered */
-  int id_e      = dp_tlm_probe (tlm, name[0], decim);
-  int id_ctrl   = dp_tlm_probe (tlm, name[1], decim);
-  int id_rate   = dp_tlm_probe (tlm, name[2], decim);
-  int id_lock   = dp_tlm_probe (tlm, name[3], decim);
-  int id_locked = dp_tlm_probe (tlm, name[4], decim);
-  int id_mu     = dp_tlm_probe (tlm, name[5], decim);
-  if (id_e < 0 || id_ctrl < 0 || id_rate < 0 || id_lock < 0 || id_locked < 0
-      || id_mu < 0)
-    return DP_ERR_INVALID; /* table full: attach fails whole */
-  l->tlm.id_e      = id_e;
-  l->tlm.id_ctrl   = id_ctrl;
-  l->tlm.id_rate   = id_rate;
-  l->tlm.id_lock   = id_lock;
-  l->tlm.id_locked = id_locked;
-  l->tlm.id_mu     = id_mu;
+  dp_tlm_event_t ev;
+  const int      en = dp_tlm_event_attach (&ev, tlm, enable, p, "symbol");
+  if (en < 0)
+    return DP_ERR_INVALID; /* no room for the enable, or not one of tlm's */
+  int id[DP_RATESYNC_TLM_COLS];
+  for (size_t i = 0; i < DP_RATESYNC_TLM_COLS; i++)
+    if ((id[i] = dp_tlm_probe_on (tlm, name[i], decim, en)) < 0)
+      return DP_ERR_INVALID; /* table full: attach fails whole */
+  l->tlm.id_e      = id[0];
+  l->tlm.id_ctrl   = id[1];
+  l->tlm.id_rate   = id[2];
+  l->tlm.id_lock   = id[3];
+  l->tlm.id_locked = id[4];
+  l->tlm.id_mu     = id[5];
+  l->tlm.id_prop   = id[6];
+  l->tlm.id_integ  = id[7];
+  l->tlm.symbol    = ev;
   l->tlm.ctx       = tlm; /* set last: emit sites gate on ctx */
   return DP_OK;
 }
@@ -692,6 +710,7 @@ dp_ratesync_reset (dp_ratesync_state_t *state)
 {
   dp_RateConverter_reset (state->mf);
   dp_ratesync_loop_reset (&state->loop);
+  dp_tlm_event_restart (state->loop.tlm.ctx, &state->loop.tlm.symbol);
   if (state->est)
     dp_timing_est_reset (state->est);
   state->in_count   = 0;
@@ -816,46 +835,64 @@ dp_ratesync_steps_max_out (dp_ratesync_state_t *state)
   return 0; /* sps >= m >= 2, so symbols <= inputs; the caller's length wins */
 }
 
+/* How far a call of steps() has got. */
+typedef struct
+{
+  size_t at;      /* inputs taken        */
+  size_t emitted; /* and symbols written */
+} ratesync_run_t;
+
+/* The inputs from x[run->at] on, until the block ends, `out` is full or the
+   rows are; returns the rows. No probe in it and nothing that asks for one:
+   with telemetry attached or not, the same machine code runs. */
+JM_FORCEINLINE static size_t
+ratesync_run (dp_ratesync_state_t *state, const float _Complex *x,
+              size_t x_len, float _Complex *out, size_t max_out,
+              ratesync_run_t *run, ratesync_rows_t *rows, int ted)
+{
+  size_t i = run->at, n = run->emitted, r = 0;
+  while (i < x_len && n < max_out)
+    {
+      if (!dp_ratesync_step_ted (state, x[i++], &out[n], ted))
+        continue;
+      n++;
+      rows->at[r] = i - 1;
+      dp_ratesync_loop_tlm_row (&state->loop, rows->v[r]);
+      if (++r == DP_TLM_ROWS)
+        break;
+    }
+  run->at      = i;
+  run->emitted = n;
+  return r;
+}
+
 size_t
 dp_ratesync_steps (dp_ratesync_state_t *state, const float _Complex *x,
                    size_t x_len, float _Complex *out, size_t max_out)
 {
-  size_t n = 0;
-  /* Specialise on the configured detector so the branch folds away, exactly
-     as dp_symsync_steps does. */
-  if (state->loop.ted == DP_RATESYNC_TED_DTTL)
+  ratesync_run_t  run = { 0 };
+  ratesync_rows_t rows;
+  size_t          r;
+  /* The whole block, though a full `out` ends the call early. */
+  dp_tlm_event_take (state->loop.tlm.ctx, &state->loop.tlm.symbol, x_len);
+  do
     {
-      for (size_t i = 0; i < x_len && n < max_out; i++)
-        if (dp_ratesync_step_ted (state, x[i], &out[n], DP_RATESYNC_TED_DTTL))
-          {
-            n++;
-            if (state->loop.tlm.ctx)
-              dp_ratesync_loop_tlm_flush (&state->loop);
-          }
+      /* A literal detector, so its branch folds away, as in
+         dp_symsync_steps(). */
+      const int ted = state->loop.ted;
+      if (ted == DP_RATESYNC_TED_DTTL)
+        r = ratesync_run (state, x, x_len, out, max_out, &run, &rows,
+                          DP_RATESYNC_TED_DTTL);
+      else if (ted == DP_RATESYNC_TED_DTTL_INPHASE)
+        r = ratesync_run (state, x, x_len, out, max_out, &run, &rows,
+                          DP_RATESYNC_TED_DTTL_INPHASE);
+      else
+        r = ratesync_run (state, x, x_len, out, max_out, &run, &rows,
+                          DP_RATESYNC_TED_GARDNER);
+      ratesync_tlm (&state->loop, &rows, r);
     }
-  else if (state->loop.ted == DP_RATESYNC_TED_DTTL_INPHASE)
-    {
-      for (size_t i = 0; i < x_len && n < max_out; i++)
-        if (dp_ratesync_step_ted (state, x[i], &out[n],
-                                  DP_RATESYNC_TED_DTTL_INPHASE))
-          {
-            n++;
-            if (state->loop.tlm.ctx)
-              dp_ratesync_loop_tlm_flush (&state->loop);
-          }
-    }
-  else
-    {
-      for (size_t i = 0; i < x_len && n < max_out; i++)
-        if (dp_ratesync_step_ted (state, x[i], &out[n],
-                                  DP_RATESYNC_TED_GARDNER))
-          {
-            n++;
-            if (state->loop.tlm.ctx)
-              dp_ratesync_loop_tlm_flush (&state->loop);
-          }
-    }
-  return n;
+  while (r == DP_TLM_ROWS);
+  return run.emitted;
 }
 
 int
@@ -1055,5 +1092,6 @@ dp_ratesync_set_state (dp_ratesync_state_t *state, const void *blob)
   state->acq_symbols = (size_t)acq_syms;
   state->acq_run     = (int)acq_run;
   state->acq_quality = acq_q;
+  dp_tlm_event_restart (state->loop.tlm.ctx, &state->loop.tlm.symbol);
   return DP_OK;
 }

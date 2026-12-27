@@ -20,7 +20,9 @@
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
 #include "doppler/RateConverter/RateConverter_private.h"
 #include "doppler/ddc/ddc_private.h"
+#include "doppler/dp_one_body_private.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_private.h"
+#include "doppler/ratesync/ratesync_private.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -150,26 +152,63 @@ dp_mpsk_rx_symbol_to_bits (dp_mpsk_rx_loops_t *l, float _Complex y,
 }
 
 void
+dp_mpsk_rx_tlm_cols (const dp_mpsk_rx_loops_t *l, int32_t *id, double *v,
+                     size_t stride, size_t n)
+{
+  /* .sym is the symbol its row is ABOUT: it lands on the same sample as the
+     loop state that produced it, so a reader rebuilds the constellation by
+     zipping the two, with no way for them to disagree. */
+  const int32_t own[7]
+      = { l->tlm.id_lock,   l->tlm.id_e,     l->tlm.id_freq, l->tlm.id_nco,
+          l->tlm.id_locked, l->tlm.id_sym_i, l->tlm.id_sym_q };
+  memcpy (id, own, sizeof own);
+  dp_ratesync_loop_tlm_cols (&l->timing, id + 7, v + 7, stride, n);
+  /* .car.freq as dp_mpsk_rx_freq_est() has it; .car.nco in the receiver's
+     convention: the front end holds the conjugate. */
+  for (; n--; v += stride)
+    {
+      v[2] *= l->freq_scale;
+      v[3] = -v[3];
+    }
+}
+
+/* What the kernel leaves of each symbol. */
+typedef struct
+{
+  size_t at[DP_TLM_ROWS]; /* the sample of the block it came out on */
+  double v[DP_TLM_ROWS][DP_MPSK_RX_TLM_COLS];
+} mpsk_rx_rows_t;
+
+static void
+mpsk_rx_tlm (const dp_mpsk_rx_loops_t *l, mpsk_rx_rows_t *r, size_t n)
+{
+  int32_t id[DP_MPSK_RX_TLM_COLS];
+  if (!l->tlm.ctx)
+    return;
+  dp_mpsk_rx_tlm_cols (l, id, r->v[0], DP_MPSK_RX_TLM_COLS, n);
+  dp_tlm_events (l->tlm.ctx, &l->tlm.symbol, id, DP_MPSK_RX_TLM_COLS, r->at,
+                 r->v[0], n);
+}
+
+void
 dp_mpsk_rx_tlm_flush (const dp_mpsk_rx_loops_t *l, float _Complex y)
 {
-  dp_tlm_emit (l->tlm.ctx, l->tlm.id_lock, l->lock);
-  dp_tlm_emit (l->tlm.ctx, l->tlm.id_e, l->car_error);
-  dp_tlm_emit (l->tlm.ctx, l->tlm.id_freq, dp_mpsk_rx_freq_est (l));
-  /* Receiver convention: the front end holds the conjugate. */
-  dp_tlm_emit (l->tlm.ctx, l->tlm.id_nco, -l->freq_ctrl);
-  dp_tlm_emit (l->tlm.ctx, l->tlm.id_locked, (double)l->car_lock.locked);
-  /* The symbol this flush is ABOUT. Every probe here fires once per
-     recovered symbol, so the pair lands on the same sample index as the loop
-     state that produced it and a reader rebuilds the constellation by zipping
-     them -- no separate stream, and no way for the two to disagree. */
-  dp_tlm_emit (l->tlm.ctx, l->tlm.id_sym_i, (double)crealf (y));
-  dp_tlm_emit (l->tlm.ctx, l->tlm.id_sym_q, (double)cimagf (y));
-  dp_ratesync_loop_tlm_flush (&l->timing);
+  mpsk_rx_rows_t r;
+  r.at[0] = 0;
+  dp_mpsk_rx_tlm_row (l, y, r.v[0]);
+  mpsk_rx_tlm (l, &r, 1);
 }
 
 int
 dp_mpsk_rx_set_telemetry (dp_mpsk_rx_loops_t *l, dp_tlm_t *tlm,
                           const char *prefix, uint32_t decim)
+{
+  return dp_mpsk_rx_set_telemetry_on (l, tlm, prefix, decim, DP_TLM_OWN);
+}
+
+int
+dp_mpsk_rx_set_telemetry_on (dp_mpsk_rx_loops_t *l, dp_tlm_t *tlm,
+                             const char *prefix, uint32_t decim, int enable)
 {
   if (!tlm) /* detach the receiver AND the timing loop */
     {
@@ -190,28 +229,34 @@ dp_mpsk_rx_set_telemetry (dp_mpsk_rx_loops_t *l, dp_tlm_t *tlm,
       return DP_ERR_INVALID;
   if (dp_tlm_name_join (sync, p, "sync") != DP_OK)
     return DP_ERR_INVALID;
-  /* The timing loop attaches first: it validates its own names before its
-   * first probe, so a refusal from it leaves this loop set untouched too. */
-  int rc = dp_ratesync_loop_set_telemetry (&l->timing, tlm, sync, decim);
+  /* One event for both loops: the symbol. The timing loop attaches first: it
+   * validates its own names before its first probe, so a refusal from it
+   * leaves this loop set untouched too. */
+  dp_tlm_event_t ev;
+  const int      en = dp_tlm_event_attach (&ev, tlm, enable, p, "symbol");
+  if (en < 0)
+    return DP_ERR_INVALID; /* no room for the enable, or not one of tlm's */
+  int rc
+      = dp_ratesync_loop_set_telemetry_on (&l->timing, tlm, sync, decim, en);
   if (rc != DP_OK)
     return rc;
-  int id_lock = dp_tlm_probe (tlm, name[0], decim);
-  int id_e    = dp_tlm_probe (tlm, name[1], decim);
+  int id_lock = dp_tlm_probe_on (tlm, name[0], decim, en);
+  int id_e    = dp_tlm_probe_on (tlm, name[1], decim, en);
   /* A loop that is off holds a frequency of 0, which would read as "no
      carrier offset": its two frequency probes are not registered, and an
      emit to -1 is dropped. */
   const bool loop_on = l->bn_carrier > 0.0;
-  int        id_freq = loop_on ? dp_tlm_probe (tlm, name[2], decim) : -1;
+  int id_freq = loop_on ? dp_tlm_probe_on (tlm, name[2], decim, en) : -1;
   /* The command that actually drives the LO -- integ + kp*e, not the
      integrator alone. That sum is the frequency the receiver is APPLYING and
      is what a consumer watching a Doppler profile wants; `car.freq` is the
      integrator, i.e. the frequency MEMORY the loop carries, and on a
      ramp the two differ by exactly the proportional term. Publishing only the
      integrator made a correctly-tracking loop look like it was lagging. */
-  int id_nco    = loop_on ? dp_tlm_probe (tlm, name[3], decim) : -1;
-  int id_locked = dp_tlm_probe (tlm, name[4], decim);
-  int id_sym_i  = dp_tlm_probe (tlm, name[5], decim);
-  int id_sym_q  = dp_tlm_probe (tlm, name[6], decim);
+  int id_nco    = loop_on ? dp_tlm_probe_on (tlm, name[3], decim, en) : -1;
+  int id_locked = dp_tlm_probe_on (tlm, name[4], decim, en);
+  int id_sym_i  = dp_tlm_probe_on (tlm, name[5], decim, en);
+  int id_sym_q  = dp_tlm_probe_on (tlm, name[6], decim, en);
   if (id_lock < 0 || id_e < 0 || (loop_on && (id_freq < 0 || id_nco < 0))
       || id_locked < 0 || id_sym_i < 0 || id_sym_q < 0)
     {
@@ -226,6 +271,7 @@ dp_mpsk_rx_set_telemetry (dp_mpsk_rx_loops_t *l, dp_tlm_t *tlm,
   l->tlm.id_freq   = id_freq;
   l->tlm.id_nco    = id_nco;
   l->tlm.id_locked = id_locked;
+  l->tlm.symbol    = ev;
   l->tlm.ctx       = tlm; /* set last: emit sites gate on ctx */
   return DP_OK;
 }
@@ -602,6 +648,7 @@ dp_mpsk_receiver_reset (dp_mpsk_receiver_state_t *state)
   else
     dp_ddc_reset (state->fe.c);
   dp_mpsk_rx_loops_reset (&state->l);
+  dp_tlm_event_restart (state->l.tlm.ctx, &state->l.tlm.symbol);
 }
 
 /* ── the block API: one body per verb, two input types ─────────────────────
@@ -640,83 +687,133 @@ mpsk_rx_step_at (dp_mpsk_receiver_state_t *s, const void *x, size_t i,
   return took;
 }
 
-JM_FORCEINLINE static size_t
-mpsk_rx_steps_impl (dp_mpsk_receiver_state_t *state, const void *x,
-                    size_t x_len, float _Complex *out, size_t max_out,
-                    int real, double *at)
+/* How far a call has got. */
+typedef struct
 {
-  size_t emitted = 0;
-  /* With `at` (a literal NULL from every public entry, so all of this folds
-     away there): the conversion's two constants, read once a call -- neither
-     moves while the cascade's plan stands, and nothing in a call re-plans
-     it. */
-  double decim = 0.0, gd = 0.0;
-  if (at && !real)
+  size_t at;      /* inputs taken        */
+  size_t emitted; /* and symbols written */
+} mpsk_rx_run_t;
+
+/* The inputs from run->at on, until `to` or until the rows are full; returns
+   the rows. No probe in it and nothing that asks for one: with telemetry
+   attached or not, the same machine code runs. The bodies below are its
+   faces. `at` is NULL, or receives where each symbol's strobe was. */
+JM_FORCEINLINE static size_t
+mpsk_rx_run (dp_mpsk_receiver_state_t *state, const void *x, size_t to,
+             float _Complex *out, size_t max_out, mpsk_rx_run_t *run,
+             mpsk_rx_rows_t *rows, int real, double *at, double decim,
+             double gd)
+{
+  size_t i = run->at, emitted = run->emitted, r = 0;
+  while (i < to)
     {
-      const dp_RateConverter_state_t *rc = mpsk_rx_fe_rc (state);
-      decim                              = dp__RateConverter_pre_decim (rc);
-      gd = dp_RateConverter_get_group_delay (rc);
-    }
-  /* Telemetry hoisted to loop entry (attach is setup-time only): the detached
-     loop carries no call site, so the compiler keeps the hot loop state in
-     registers — an extern call per iteration forces everything to memory
-     (measured ~20% slower detached on the previous engine). */
-  if (!state->l.tlm.ctx)
-    {
-      for (size_t i = 0; i < x_len; i++)
+      float _Complex y = 0.0f; /* written when the step returns 1 */
+      double t         = 0.0;
+      if (!mpsk_rx_step_at (state, x, i++, &y, real, at ? &t : NULL, decim,
+                            gd))
+        continue;
+      if (emitted < max_out)
         {
-          float _Complex y = 0.0f; /* written when the step returns 1 */
-          double t         = 0.0;
-          if (mpsk_rx_step_at (state, x, i, &y, real, at ? &t : NULL, decim,
-                               gd)
-              && emitted < max_out)
-            {
-              if (at)
-                at[emitted] = t;
-              out[emitted++] = y;
-            }
+          if (at)
+            at[emitted] = t;
+          out[emitted++] = y;
         }
+      rows->at[r] = i - 1;
+      dp_mpsk_rx_tlm_row (&state->l, y, rows->v[r]);
+      if (++r == DP_TLM_ROWS)
+        break;
     }
-  else
-    {
-      for (size_t i = 0; i < x_len; i++)
-        {
-          float _Complex y = 0.0f; /* written when the step returns 1 */
-          double t         = 0.0;
-          if (mpsk_rx_step_at (state, x, i, &y, real, at ? &t : NULL, decim,
-                               gd))
-            {
-              if (emitted < max_out)
-                {
-                  if (at)
-                    at[emitted] = t;
-                  out[emitted++] = y;
-                }
-              dp_mpsk_rx_tlm_flush (&state->l, y);
-            }
-        }
-    }
-  return emitted;
+  run->at      = i;
+  run->emitted = emitted;
+  return r;
 }
 
-JM_FORCEINLINE static size_t
-mpsk_rx_bits_impl (dp_mpsk_receiver_state_t *state, const void *x,
-                   size_t x_len, uint8_t *out, size_t max_out, int real)
+/* steps() and bits() call these, and each is one body: they give one stream
+   of symbols. */
+DP_ONE_BODY static size_t
+mpsk_rx_run_complex (dp_mpsk_receiver_state_t *state, const void *x, size_t to,
+                     float _Complex *out, size_t max_out, mpsk_rx_run_t *run,
+                     mpsk_rx_rows_t *rows)
+{
+  return mpsk_rx_run (state, x, to, out, max_out, run, rows, 0, NULL, 0.0,
+                      0.0);
+}
+
+DP_ONE_BODY static size_t
+mpsk_rx_run_real (dp_mpsk_receiver_state_t *state, const void *x, size_t to,
+                  float _Complex *out, size_t max_out, mpsk_rx_run_t *run,
+                  mpsk_rx_rows_t *rows)
+{
+  return mpsk_rx_run (state, x, to, out, max_out, run, rows, 1, NULL, 0.0,
+                      0.0);
+}
+
+DP_ONE_BODY static size_t
+mpsk_rx_run_at (dp_mpsk_receiver_state_t *state, const void *x, size_t to,
+                float _Complex *out, size_t max_out, mpsk_rx_run_t *run,
+                mpsk_rx_rows_t *rows, double *at)
+{
+  /* The conversion's two constants, read once a call: neither moves while the
+     cascade's plan stands, and nothing in a call re-plans it. */
+  const dp_RateConverter_state_t *rc = mpsk_rx_fe_rc (state);
+  return mpsk_rx_run (state, x, to, out, max_out, run, rows, 0, at,
+                      dp__RateConverter_pre_decim (rc),
+                      dp_RateConverter_get_group_delay (rc));
+}
+
+/* Inputs [from, to) of a block the caller has counted, and what they report.
+   The state and `at` choose the face. */
+static size_t
+mpsk_rx_symbols (dp_mpsk_receiver_state_t *state, const void *x, size_t from,
+                 size_t to, float _Complex *out, size_t max_out, double *at)
+{
+  mpsk_rx_run_t  run = { .at = from };
+  mpsk_rx_rows_t rows;
+  while (run.at < to)
+    {
+      const size_t r
+          = state->real
+                ? mpsk_rx_run_real (state, x, to, out, max_out, &run, &rows)
+            : at ? mpsk_rx_run_at (state, x, to, out, max_out, &run, &rows, at)
+                 : mpsk_rx_run_complex (state, x, to, out, max_out, &run,
+                                        &rows);
+      mpsk_rx_tlm (&state->l, &rows, r);
+    }
+  return run.emitted;
+}
+
+static size_t
+mpsk_rx_steps (dp_mpsk_receiver_state_t *state, const void *x, size_t x_len,
+               float _Complex *out, size_t max_out, double *at)
+{
+  dp_tlm_event_take (state->l.tlm.ctx, &state->l.tlm.symbol, x_len);
+  return mpsk_rx_symbols (state, x, 0, x_len, out, max_out, at);
+}
+
+/* Inputs a run of bits() takes: at most as many symbols, on the stack. */
+#define MPSK_BITS_RUN 256u
+
+/* steps(), and each symbol decided. */
+static size_t
+mpsk_rx_bits (dp_mpsk_receiver_state_t *state, const void *x, size_t x_len,
+              uint8_t *out, size_t max_out)
 {
   size_t emitted = 0;
-  /* Guarded in-loop flush (not the steps() split): this loop already makes a
-     per-symbol call, so there is no pristine register-resident fast path. */
-  for (size_t i = 0; i < x_len; i++)
+  float _Complex y[MPSK_BITS_RUN];
+  dp_tlm_event_take (state->l.tlm.ctx, &state->l.tlm.symbol, x_len);
+  for (size_t from = 0; from < x_len; from += MPSK_BITS_RUN)
     {
-      float _Complex y;
-      if (!mpsk_rx_step_at (state, x, i, &y, real, NULL, 0.0, 0.0))
-        continue;
-      if (state->l.tlm.ctx)
-        dp_mpsk_rx_tlm_flush (&state->l, y);
-      uint8_t bits[3];
-      int     nb = dp_mpsk_rx_symbol_to_bits (&state->l, y, bits);
-      for (int b = 0; b < nb && emitted < max_out; b++)
-        out[emitted++] = bits[b];
+      const size_t left = x_len - from;
+      const size_t to   = from + (left < MPSK_BITS_RUN ? left : MPSK_BITS_RUN);
+      const size_t n
+          = mpsk_rx_symbols (state, x, from, to, y, MPSK_BITS_RUN, NULL);
+      for (size_t k = 0; k < n; k++)
+        {
+          uint8_t bits[3];
+          int     nb = dp_mpsk_rx_symbol_to_bits (&state->l, y[k], bits);
+          for (int b = 0; b < nb && emitted < max_out; b++)
+            out[emitted++] = bits[b];
+        }
     }
   return emitted;
 }
@@ -733,7 +830,7 @@ dp_mpsk_receiver_steps (dp_mpsk_receiver_state_t *state,
                         const float _Complex *x, size_t x_len,
                         float _Complex *out, size_t max_out)
 {
-  return mpsk_rx_steps_impl (state, x, x_len, out, max_out, 0, NULL);
+  return mpsk_rx_steps (state, x, x_len, out, max_out, NULL);
 }
 
 size_t
@@ -743,7 +840,7 @@ dp__mpsk_receiver_steps_at (dp_mpsk_receiver_state_t *state,
 {
   /* dp_mpsk_receiver_steps() with `at`: the one body, so the symbols and the
      loops' telemetry are its own. */
-  return mpsk_rx_steps_impl (state, x, x_len, out, max_out, 0, at);
+  return mpsk_rx_steps (state, x, x_len, out, max_out, at);
 }
 
 size_t
@@ -757,7 +854,7 @@ size_t
 dp_mpsk_receiver_steps_real (dp_mpsk_receiver_state_t *state, const float *x,
                              size_t x_len, float _Complex *out, size_t max_out)
 {
-  return mpsk_rx_steps_impl (state, x, x_len, out, max_out, 1, NULL);
+  return mpsk_rx_steps (state, x, x_len, out, max_out, NULL);
 }
 
 size_t
@@ -775,7 +872,7 @@ dp_mpsk_receiver_bits (dp_mpsk_receiver_state_t *state,
                        const float _Complex *x, size_t x_len, uint8_t *out,
                        size_t max_out)
 {
-  return mpsk_rx_bits_impl (state, x, x_len, out, max_out, 0);
+  return mpsk_rx_bits (state, x, x_len, out, max_out);
 }
 
 size_t
@@ -789,7 +886,7 @@ size_t
 dp_mpsk_receiver_bits_real (dp_mpsk_receiver_state_t *state, const float *x,
                             size_t x_len, uint8_t *out, size_t max_out)
 {
-  return mpsk_rx_bits_impl (state, x, x_len, out, max_out, 1);
+  return mpsk_rx_bits (state, x, x_len, out, max_out);
 }
 
 /* ── the frequency accessors: the rate convention, and nothing else ────────
@@ -885,6 +982,15 @@ int
 dp_mpsk_receiver_set_telemetry (dp_mpsk_receiver_state_t *state, dp_tlm_t *tlm,
                                 const char *prefix, uint32_t decim)
 {
+  return dp_mpsk_receiver_set_telemetry_on (state, tlm, prefix, decim,
+                                            DP_TLM_OWN);
+}
+
+int
+dp_mpsk_receiver_set_telemetry_on (dp_mpsk_receiver_state_t *state,
+                                   dp_tlm_t *tlm, const char *prefix,
+                                   uint32_t decim, int enable)
+{
   /* The front end's AGC under "<prefix>.agc". It is the third loop in this
      receiver and was the only one emitting nothing, which made its settling
      the one thing a caller had to infer rather than read -- see
@@ -895,7 +1001,7 @@ dp_mpsk_receiver_set_telemetry (dp_mpsk_receiver_state_t *state, dp_tlm_t *tlm,
   char name[DP_TLM_NAME_MAX] = "";
   if (tlm && dp_tlm_name_join (name, prefix ? prefix : "rx", "agc") != DP_OK)
     return DP_ERR_INVALID;
-  int rc = dp_mpsk_rx_set_telemetry (&state->l, tlm, prefix, decim);
+  int rc = dp_mpsk_rx_set_telemetry_on (&state->l, tlm, prefix, decim, enable);
   if (rc != DP_OK)
     return rc;
   int rc_agc = state->real
@@ -1077,5 +1183,6 @@ dp_mpsk_receiver_set_state (dp_mpsk_receiver_state_t *s, const void *blob)
   /* Last, once both children accepted: the centre, and the LO it maps to,
      which the front end's blob restored at the target's own frequency. */
   mpsk_rx_apply_centre (s, centre);
+  dp_tlm_event_restart (s->l.tlm.ctx, &s->l.tlm.symbol);
   return DP_OK;
 }

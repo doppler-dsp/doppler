@@ -84,7 +84,8 @@
  * `DP_RATESYNC_TED_GARDNER`; this harness needs DTTL, so it steps and flushes
  * itself. Omitting that flush is why an earlier version of this measurement
  * came back with only the two AGC probes populated and every loop probe
- * silent -- the telemetry was wired correctly and the caller was not.
+ * silent -- the telemetry was wired correctly and the caller was not. The
+ * records are on the block's enable (0), so they carry the block's index.
  *
  * Usage:
  *   rx_dynamics              the full record, printed
@@ -287,7 +288,8 @@ rx_dyn_measure (int ted, const char *path)
       {
         /* Probes FIRST: the capture sizes its ring from the probe table. */
         tlm = dp_tlm_create (1u << 16);
-        if (tlm && dp_mpsk_receiver_set_telemetry (rx, tlm, "rx", 1) == 0)
+        if (tlm
+            && dp_mpsk_receiver_set_telemetry_on (rx, tlm, "rx", 1, 0) == 0)
           {
             dp_sample_clock_init (&clk, fs, 0);
             cap = dp_tlm_capture_open (tlm, BL, path, &clk);

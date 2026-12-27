@@ -15,7 +15,7 @@
  *
  * No public call can make an allocation fail, so this test compiles
  * async_dsss_receiver_core.c into itself. The build renames dp_tlm_create
- * and dp_correlator_set_telemetry for this file only (-D on the target),
+ * and dp_correlator_set_telemetry_on for this file only (-D on the target),
  * routing them through the counted stand-ins in adr_tlm_hook.c, and fails the
  * Nth call of either. Each case runs from a detached receiver and from one
  * already attached elsewhere, and each requires the armed failure to have
@@ -56,7 +56,7 @@ typedef struct
 {
   const char *name;
   int         tlm_at; /* fail this dp_tlm_create call; 0 = none */
-  int acq_at; /* fail this dp_correlator_set_telemetry call; 0 = none */
+  int acq_at; /* fail this dp_correlator_set_telemetry_on call; 0 = none */
 } oom_case_t;
 
 static const oom_case_t CASES[] = {

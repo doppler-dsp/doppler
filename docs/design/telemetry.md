@@ -17,8 +17,10 @@ budget:
 
 What it must stay, whatever is added:
 
-- **Nearly free.** Nobody watching costs that one branch, and an object nobody
+- **Free while nobody watches.** That costs the one branch, and an object nobody
     watches carries nothing for it but a pointer. Compiled out, it costs nothing.
+    Watching is paid for by who watches:
+    [the guide has the figures](../guide/telemetry.md#cost).
 - **Any object.** A probe is a name and a number, and an event is a name an
     object chooses. The library holds no list of either.
 - **Read-only.** A probe reads a field and writes only to the ring. The output and
@@ -29,26 +31,13 @@ What it must stay, whatever is added:
 <a id="designed-and-not-built-yet"></a>
 
 > [!IMPORTANT]
-> **Designed, and not built yet**
-> ([#4164](https://github.com/doppler-dsp/doppler/issues/4164)). This page states the
-> whole design. The context, the enables, the counts, the cadence and the table
-> are in the code. These parts are not, and each leaves this list with the change
-> that builds it:
->
-> - **The parts' places**: every object still reports on the `block` enable, so
->     a record's `n` is its block's first sample
->     ([which](../guide/telemetry.md#instrumented-objects)), and a cadence's row
->     holds the last value of a whole block.
-> - **`AsyncDsssReceiver`'s enables**, their delays, `.epoch.delay` and
->     `.sym.delay`, `.sym.n`, and
->     [the two functions that carry a part's place](#a-part-places-its-event-its-owner-places-the-part):
->     with them, [the error budget](#the-error-budget) and
->     [what follows an attach or a restore](#after-an-attach-or-a-restore). Today
->     `.epoch.t` and `.sym.t` say where a code period closed and a symbol strobed.
->     They go when the records say it themselves.
-> - **The epochs' own records.** Until then the pair `.epoch.n`, `.epoch.t` comes
->     last in its group, and every record since the last pair is that epoch's
->     ([§4.14](async-dsss-receiver.md#414-what-the-receiver-shows-of-itself)).
+> **Not built yet**
+> ([#4164](https://github.com/doppler-dsp/doppler/issues/4164)): the enables of
+> `CarrierNda` and `AsyncDsssReceiver`, and of the parts the receiver composes.
+> They report on the `block` enable, so a record's `n` is its block's first
+> sample ([which](../guide/telemetry.md#instrumented-objects)), and `.epoch.t`
+> and `.sym.t` say where a code period closed and a symbol came out. Those two
+> go when the records say it themselves.
 
 ______________________________________________________________________
 
@@ -78,6 +67,9 @@ Two properties keep the "next to nothing" claim honest:
     SPSC write from `buffer/buffer.h`: on overrun the record is dropped and
     counted (`dp_tlm_dropped`), so a slow — or entirely absent — reader can
     never backpressure the DSP thread.
+
+A cadence is the cheap way to watch: of a stretch of rows it reads those its
+windows need. [The figures](../guide/telemetry.md#cost) are in the guide.
 
 There is deliberately **no callback mechanism**. The doppler C API is a handle
 model with readable state structs and explicit drains; a telemetry callback
@@ -151,152 +143,158 @@ int main(void)
 
 ______________________________________________________________________
 
+## A block in, a block of telemetry out
+
+`steps()` takes a block of input and gives a block of output. Its telemetry is a
+block too, and every object makes it the same way:
+
+1. **The kernel leaves a row for each event**: the input it was taking, and one
+    value for each of its probes. It calls nothing and does not ask whether
+    anyone is watching.
+1. **After the kernel the rows become records in one call**, `dp_tlm_events()`.
+    Decimation, cadence and samplers are applied there, over the rows, and the
+    ring sees one write.
+1. **A `step()` is a block of one**, through the same call.
+
+<!-- docs-snippet: skip=the shape of a steps(), whose run() and arrays are each object's own -->
+
+```c
+double row[DP_TLM_ROWS][COLS]; /* on the stack: 64 events */
+size_t at[DP_TLM_ROWS];        /* the input each was observed on */
+
+dp_tlm_event_take (tlm, &ev, x_len);
+while (i < x_len)
+  {
+    size_t r = run (state, x, x_len, &i, out, max_out, &n_out, row, at);
+    dp_tlm_events (tlm, &ev, id, COLS, at, &row[0][0], r);
+  }
+```
+
+- **The time of an event is the input being taken when it was observed.** For a
+    symbol that is the input whose push brought it out. Behind a decimation that
+    is up to one decimation less one input after its strobe, always the same way
+    for the same input. It is not when the symbol was sent: the pipeline's delay
+    is a matter of its own.
+- **Watching changes nothing in the signal path.** The kernel is one compiled
+    body, and it writes its rows whether or not they are used. Detached,
+    what follows it is one branch for each stretch.
+- **A row holds what the loop already has**, in its own units. A scale, a sign
+    or a frequency from a phase word is worked out after the kernel, over the
+    rows, so that an unwatched loop pays for the stores alone.
+- **The rows are a fixed number, on the stack.** Nothing is allocated. A kernel
+    returns when its 64 rows are full and goes on where it was, so a long call
+    is worked in stretches. The state carries over and the times are offsets in
+    the caller's block, so neither the stretches nor the caller's blocks leave a
+    trace in the records.
+- **A live reader sees a stretch at a time**: 64 events, or what the call had
+    left.
+- **One enable, one writer.** The object whose loop it is owns the enable and
+    writes its block. A part stepped inside that loop has no telemetry call
+    there: it fills its columns of the owner's row, `X_tlm_row()`, and
+    `X_tlm_cols()` names and converts them after the kernel. A part that runs a loop
+    of its own, as a demodulator does over a period's partials, has its own
+    enable and writes its own block. Its input is then not the caller's, so its
+    owner hands it the time of each of its inputs, and `at` picks from those.
+    Rows of two enables meet by their time.
+- **In the ring the records lie event by event**, and those of one probe are in
+    order. A block that does not fit is cut after its last whole event, and the
+    rest is counted as dropped.
+- **`dp_tlm_emit()` is for a caller's own probe**, one value at a time. Which
+    records are due is decided in the same function for both.
+
+______________________________________________________________________
+
 ## The input clock
 
-> **Every epoch, partial, symbol and dwell is placed on the input within one
-> sample, in the worst case, and converts to the input's own timestamp.**
+> **A record's `n` is the input sample its object was taking when the event was
+> observed.**
 
-That is every one of them, not a mean or an rms. An event that cannot be placed
-says so and is never guessed. The one enable without the promise is `block`,
-whose time is its block's first sample.
+That is the whole design: one counter runs on the input samples. An event is an
+enable: when it fires, the probes on it are sampled together, under one event
+number. There is one rule for every object and every event, no fraction, and
+nothing to correct for.
 
-It is about where *the receiver's own* event sits: the input sample at which its
-code period closed, or its symbol clock strobed. How far that is from the
-transmitted signal is the loops' tracking error, which is a different number,
-and the one these times exist to measure.
+An enable is a name its object chooses, `<prefix>.symbol` or
+`<prefix>.dwell`, and `block`, which every context has.
 
-### A sample counter with probe enables
+| enable | observed on                                               | whose                                                            |
+| ------ | --------------------------------------------------------- | ---------------------------------------------------------------- |
+| symbol | the input whose push brought the symbol out               | `Costas`, `SymbolSync`, `RateSync`, `MpskReceiver`               |
+| epoch  | the input that closed the code period                     | `Dll`, `Despreader`                                              |
+| steer  | the input that closed the window the code loop steered on | `Dll`                                                            |
+| dwell  | the last input of the dwell                               | `Correlator`, `CarrierAcquisition`                               |
+| block  | not observed: it is the block's first sample              | an AGC, and [what is not built yet](#designed-and-not-built-yet) |
 
-That is the whole design. One counter runs on the input samples. An event is an
-enable: when it fires, it latches the counter, and the probes on it are sampled
-together, under one event number.
-
-An enable is a name its object chooses. These are the ones `AsyncDsssReceiver` and
-its parts will choose ([not built yet](#designed-and-not-built-yet)), and `block`, which every context has. An AGC, a spectrum's frame
-or a burst names its own.
-
-| enable  | fires                                      | the time latched         | probes on it                                                                                                    |
-| ------- | ------------------------------------------ | ------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| epoch   | as a code period closes                    | where it closed          | the code loop, the carrier loop ahead of it, coast, hold, the lifecycle, how full the search and the refine are |
-| partial | as one of the refine's sums closes         | where it closed          | the refine's I and Q                                                                                            |
-| symbol  | as the symbol NCO strobes                  | where it strobed         | the demodulator, the symbol lock                                                                                |
-| dwell   | as the search or the refine decides        | the end of its dwell     | the search, the carrier estimate                                                                                |
-| block   | once a block, where nothing finer is known | the block's first sample | an AGC inside a plain `DDC`                                                                                     |
-
-**The enables are the NCOs the loops already run**, read and never written, and
-none is added: one at the sample rate would advance by one a sample, which is
-the counter.
-
-- **The epoch's is the code NCO's wrap.** The input sample it wraps on is the
-    time, and the loop has that sample's index in hand there. A partial's edge is
-    latched the same way. It holds only when the edge was crossed on that sample.
-    A despreader seeded inside a period closes the partials it is already past
-    without crossing them, and those are unplaced.
-- **The symbol's is the symbol NCO's strobe.** It is latched the same way, on
-    the stream it runs on, and carried to the input by the latches of the
-    streams ahead of it: the strobe falls between two outputs of the rate
-    converter, each of those between two partials, and each partial's edge is
-    latched on the input. Every step reads the phase word the NCO holds, never a
-    rate, so nothing builds up however long the receiver tracks.
-
-**The enable and the pipeline are separate.** An enable says when something
-fired, on the input's count, and is exact whatever filters lie between. How far
-back the filters reach is the pipeline's delay. It is one constant for each
-enable, in input samples, worked out from the design when the probe is attached
-and listed in the capture's sidecar: 0 for an epoch, and for a symbol what
-[the error budget](#the-error-budget) gives. A symbol's center is its time less
-that constant.
-
-`.epoch.delay` and `.sym.delay` are the third quantity: from the enable to the
-end of the code period whose processing reported it. A lock flag is a statement about
-earlier symbols, and the two delays together are by how much. Neither depends on
-how the caller cuts the input.
+**Observed is not sent.** A filter reaches back over its own length, and behind
+a decimation by `D` a symbol comes out up to `D - 1` inputs after its strobe. It
+is the same number of inputs each time the same input comes, however it is cut
+into blocks. Where the signal was when a loop reported it is a question to the
+pipeline, `group_delay`, and not to the telemetry.
 
 The rules:
-
-- **`n` is the input sample being taken when the enable fired**, and a whole
-    number. Nothing finer is kept or promised.
-
-- **The first event on every enable is number 0**, so it is kept at any `decim`.
-    The `block` enable is the one exception to thinning by number: its probes can
-    report many times in a block, so each counts its own reports.
-
-- **A cadence reads every probe at the same input samples.** A probe can be
-    thinned by event number, or be given a cadence of `N` samples. It is then a
-    register read at sample 0, `N`, `2N` and so on: the record's `n` is the
-    multiple, and its value is the one the probe held there, from its last event
-    before it. A probe that is silent, as in a coast, goes on holding. So probes
-    on different enables, an epoch's and a symbol's, have records at the same
-    samples, which no count of events gives them.
-
-    The value is written at the first event past the multiple, once: one compare
-    and one store an event, nothing a sample, and never a loop, so a jump of the
-    caller's index costs nothing. The multiples a silent probe passes get no
-    record. No record on a cadence means still that value, and the reader fills it
-    in. The cadence is set after the attach, by name, so no object has to offer it.
-    An event on a multiple counts for it. A probe on the `block` enable reports all
-    of a block at its first sample, so its row holds that block's last value. An event without a place does not change
-    what is held, and an index that goes back, as when a recording is rewound,
-    starts afresh with nothing held.
-
-- **On a cadence a probe has a sampler**: what it reports for the window of `N`
-    samples that ends on the multiple.
-
-    | sampler | reports                          | for                                                        |
-    | ------- | -------------------------------- | ---------------------------------------------------------- |
-    | `last`  | the value held at the multiple   | states, phases, frequency; the default                     |
-    | `min`   | the least of the window's events | a lock flag: any drop inside the window shows              |
-    | `max`   | the greatest                     | loop stress: a spike inside the window shows               |
-    | `mean`  | their average                    | noisy loop errors; not a phase that wraps, and not a state |
-
-    `last` alone would miss what happens between two multiples. It holds through a
-    silence, and the others do not: a window without an event has no least value,
-    so it has no record and its cell is empty. The mean is over events, not over
-    samples. One probe can have several, each a column of its own: `rx.code.e.min`.
-    Only a probe on a cadence pays for it, a compare or an add an event. Thinning
-    by event number picks and never combines.
 
 - **The counter belongs to the outermost object**, not to the context: two
     objects on one context can stand at different samples. They must share one
     input, since `dp_tlm_set_now()` numbers one stream. An object fed another's
-    output at another rate has a context of its own. It is kept in the context
-    from the attach on, so an object nobody watches does not carry it.
+    output at another rate has a context of its own. The count is kept in the
+    context, so an object nobody watches does not carry it.
+- **It advances by the samples taken**, not by those offered: a call that is
+    refused is offered again.
+- **`dp_tlm_set_now()` gives the input index of a block's first sample**, and
+    the object counts from there. Without it the count runs from 0 at the
+    attach.
+- **The first event on every enable is number 0**, so it is kept at any `decim`.
+    The numbers start over at `reset()`, at `set_state()` and at a new attach.
+    The `block` enable is the exception: its probes can report many times in a
+    block, so each counts its own reports.
+- **The attach decides, not the event.** An object attached with
+    `X_set_telemetry_on(…, 0)` reports on the block's index. An enable that has
+    not fired yet stands at the block's index too.
+- **Records of one probe are in the order of their events.** Those of two
+    enables, as a `Dll`'s periods and steers, come in blocks of their own. A
+    reader that needs one order sorts by `n`.
+- **The records do not depend on how the input is cut into blocks**, for every
+    enable but `block`.
 
-- **The counter advances by the samples taken**, not by those offered: a call
-    that is refused is offered again.
+### Parts that hold samples
 
-- **A place between two samples of a slower stream needs a fraction on the way.**
-    A partial is hundreds of input samples long, and a symbol strobes inside one.
-    The fraction is kept while a place is carried and becomes a whole input
-    sample once, at the end. The whole part is never held in a double, so a long
-    run rounds as a short one.
+*For the receiver, [not built yet](#designed-and-not-built-yet).* A part whose
+input is not the caller's, as a demodulator that runs over a code period's
+partial sums, is handed the input sample of each of its inputs. **A partial's is
+the sample on which that partial closed**, noted by the code loop as it closes.
+The end of the period will not do for all of them: a symbol would then be
+observed a period late or not, depending on which partial brought it out, and a
+counter of symbol slips read from those times reports slips where there are
+none. `native/validation/dp_tlm_clock.c` counts them both ways (`partials()`).
 
-- **Event numbers count from the attach.** They run on through a release and the
-    next signal, and start over at `reset()`, at `set_state()` and at a new
-    attach. They are not in the saved state, which does not depend on whether
-    anyone is watching; the sample count is what joins two parts of a run.
-    `.sym.n` is thus the symbol's index in what the caller received since the
-    attach. Symbols a restored receiver still holds from before come out first
-    and have no record, so the first new one is numbered after them. As a probe's value a number is a float, so it is reported modulo
-    2^24, about 70 minutes of epochs at 2.8 GHz; thinning uses the whole number.
-    A hand-over can close one boundary twice, so a number can repeat, and so can
-    a time: neither is a key.
+### A cadence
 
-- **An event that cannot be placed** carries the reserved `n` of all ones, the
-    largest number there is, so a reader that sorts or searches must not see it.
-    Every reader that pairs values with input samples leaves such an event out,
-    time and value together, so the samples are whole numbers that index the
-    input as they are returned. `unplaced` says how many there were. The raw
-    records keep them, with the mark. The event keeps its number, and its place
-    is never guessed.
+**A cadence reads every probe at the same input samples.** A probe is thinned by
+event number, or is given a cadence of `N` samples. It is then a register read at
+sample 0, `N`, `2N` and so on: the record's `n` is the multiple, and its value is
+the one the probe held there, from its last event up to and on it. So probes on
+different enables, an epoch's and a symbol's, have records at the same samples.
+No count of events gives them that, so a `decim` never does.
 
-- **Records come in the order they were known, not in the order of their
-    times.** A symbol's strobe can lie behind epochs already reported, and
-    in an earlier block. A reader that needs one order sorts by time.
+The value is written at the first event past the multiple, once, so a jump of the
+caller's index costs nothing. The multiples a silent probe passes get no record:
+the value still holds, and the reader fills it in. An index that goes back, as
+when a recording is rewound, starts afresh. The cadence is set after the attach,
+by name, so no object has to offer it.
 
-- **The records do not depend on the block size**, for every enable but
-    `block`, which is the block size. So the count of a probe's records is not
-    the count of the caller's blocks.
+A **sampler** is what a probe reports for the window that ends on the multiple:
+
+| sampler | reports                          | for                                                        |
+| ------- | -------------------------------- | ---------------------------------------------------------- |
+| `last`  | the value held at the multiple   | states, phases, frequency; the default                     |
+| `min`   | the least of the window's events | a lock flag: any drop inside the window shows              |
+| `max`   | the greatest                     | loop stress: a spike inside the window shows               |
+| `mean`  | their average                    | noisy loop errors; not a phase that wraps, and not a state |
+
+`last` alone would miss what happens between two multiples. It holds through a
+silence, and the others do not: a window without an event has no least value, so
+it has no record. The mean is over events, not over samples. One probe can have
+several, each a column of its own: `rx.code.e.min`.
 
 ### A table: samples on the left, probes as columns
 
@@ -318,118 +316,18 @@ sample,rx.code.e,rx.car.freq,rx.sym.lock
 - **On events of several enables** there is a row for each sample at which one
     fired, and a cell is empty where a probe has no record.
 
-Rows rise in time. An event without a place has no row, and the call says how many
-there were. This is what the numbering is for: it needs no matching by the reader.
-
-### A part places its event, its owner places the part
-
-*For the receiver, designed and not built yet: [what the code does today](#designed-and-not-built-yet).*
-
-A loop knows where its event falls on its own input and nothing beyond that. So
-it states that place, and whoever composes it has registered one function that
-carries a place on the loop's input to the owner's. Composed twice, the two
-functions follow one another. A loop used alone has none, and its own input is
-the input clock.
-
-In `AsyncDsssReceiver` there are two such functions:
-
-- **the epoch's**: the code loop states the latch in the period it was given,
-    and the receiver adds where the period began;
-- **the symbol's**: the demodulator states its strobe on its own input, and the
-    receiver carries it to the partials and their latched edges.
-
-The converters, the NCO and the LO are used as they are. None of them changes.
-
-### The error budget
-
-*Designed, and not built yet: [what the code does today](#designed-and-not-built-yet).*
-
-One line a step, each with its worst case. Their sum is one sample
-at the highest dynamics of 415, on both carriers, at 11 and 12 MSa/s.
-
-| step                            | what is approximate                                             | worst case, samples |
-| ------------------------------- | --------------------------------------------------------------- | ------------------- |
-| the code wrap                   | nothing: it is the sample the code NCO wrapped on               | 0                   |
-| a partial's edge, and inside it | the phase word, and the sample it closed on runs at two rates   | 0.00001, estimated  |
-| the symbol's strobe             | the phase words of the symbol NCO and the converter ahead of it | 0.0000003           |
-| the whole sample                | the place is cut to the sample it lies in                       | under 1             |
-
-**Nothing builds up.** On the receiver's own two converters, the strobe against
-the center of the samples it was made of moved by at most 0.007 samples over 955
-seconds at 2.2 GHz and 0.0004 over 750 seconds at 2.8 GHz, with no trend. A map
-that divides by the rate moves 1.7 and 1.1 samples there, because a converter
-steps by a 32-bit word of its rate.
-
-**The pipeline's delay for a symbol** is not the sum of the converters' group
-delays. For converters of one stage, as at 415's rates, with `G1` the rate
-converter's in partials and `G2` the demodulator's in its own inputs, it is
-
-`(G1 - 0.5) partials + (G2 - 1) demodulator inputs`
-
-because each figure counts one input that a place read from a phase word does
-not, and a partial's latch is its closing edge, half a partial after its center.
-It is within a sample of the measured mean on both 415 carriers at 11 and
-12 MSa/s.
-
-**Its tolerance is 4 samples**, about 0.001 of a symbol, for one symbol against
-the center of the input samples it was made of. A polyphase resampler's
-arms do not all have quite the same delay, and the delay is fixed in partials, so
-in samples it moves a little with Doppler. That is a property of the filters. It
-moves no enable.
-
-**The reference does not use the maps it judges:**
-
-- *the code wrap*: the code phase read after every single input sample, which
-    brackets the wrap between two of them;
-- *the symbol's strobe*: the NCOs' phase words followed in whole numbers from the
-    start of the run, one input sample at a time. The neighboring sample is allowed
-    only where the exact place is within the budget of a boundary;
-- *the symbol's center*: its time less the constant, against the simulated
-    signal's own symbols, without noise. The mean over a scene is held to a limit
-    that a probe one input sample out exceeds, so well under one sample; it is
-    measured, not chosen. The spread has a limit of its own, because it holds the
-    timing loop's own error. The phase words cannot show a wrong constant or a
-    strobe placed one partial out; this does;
-- *all of them*: the same signal, delayed by a known number of samples. Every event
-    moves by that number, also after an hour's worth of samples.
-
-A converter with stages ahead of its resampler keeps its place in other fields,
-and its resampler's input is no longer a partial. It gets a constant of its own,
-checked the same way.
-
-### After an attach or a restore
-
-*Designed, and not built yet: [what the code does today](#designed-and-not-built-yet).*
-
-The phases an enable is read from are in the receiver's saved state, and the
-partials' edges are latched as they pass. So after an attach in mid-track or a
-`set_state()`, symbols are unplaced only until the partials they lie between have
-been seen, about two code periods, and not until the next seed. From there their
-times equal those of a run that was never interrupted.
+Rows rise in time, and need no matching by the reader.
 
 ### From a sample to the caller's timestamp
 
-- **`dp_tlm_set_now()` gives the input index of a block's first sample.** The
-    receiver counts from there. A caller that never gives one gets the
-    object's own count of samples, or, from an object that keeps none, a count
-    from 0 at the attach.
-- **A new index that is not where the count stands is a jump**: samples were
-    lost, or a recording was entered elsewhere. It holds from that block on,
-    and events on samples still held from before keep the earlier numbering.
-    Edges are latched on the receiver's own count and the finished time is
-    converted: between two edges on either side of a jump, the caller's index
-    would put a strobe somewhere in the gap.
 - **A block's timestamp belongs to that block.** A sample clock 1 ppm from its
     nominal rate is 11 samples out after one second at 11 MSa/s, so one
     timestamp at the start of a run is not enough. The caller has both numbers
     of a block, the index it gave and the timestamp it owns, and hands the rows
-    to the reader. An event converts through the block that holds its sample, over which 1 ppm is 0.004 of a sample at 4,096 samples.
+    to the reader. An event converts through the block that holds its sample,
+    over which 1 ppm is 0.004 of a sample at 4,096 samples.
     `dp_sample_clock_track()` corrects the epoch only past a tolerance, so the
     tolerance has to be under a sample as well.
-- **The last 64 stretches of numbering are kept**, in place, since a symbol can
-    be reported blocks after its strobe. An event from before the oldest is
-    unplaced, never placed by its neighbor's numbering. At 415's rates, with
-    about 5,500 samples held, that takes a jump every 86 samples.
 - **Without timestamps** the time is `t0 + n / fs`, on the clock the caller
     supplied ([below](#the-time-base-belongs-to-the-data-not-the-process)), and
     is as good as the `fs` it was given.
@@ -455,7 +353,7 @@ ______________________________________________________________________
 
 ## Instrumenting an object
 
-Instrumentation is a four-part, ~15-line pattern. Using the AGC as the
+Instrumentation is a five-part, ~20-line pattern. Using the AGC as the
 canonical example:
 
 **1. Attachment member** — a small POD tail on the state struct
@@ -521,11 +419,10 @@ DP_TLM (state->tlm.ctx, state->tlm.id_gain, state->gain_db);
 
 The inline `DP_TLM` form is right when the event site is already outside
 the per-sample inner loop (the AGC's gain update is amortised by
-`gain_update_period`). **When the event fires inside a force-inlined
-per-sample step — a symbol sync emitting per recovered symbol — do NOT
-put emits (or any call site) in the step body.** Two compiler effects,
-both measured at ~20-30% detached slowdown on the 64k-block bench even
-though no telemetry code ever executed:
+`gain_update_period`). **When the event fires inside a per-sample
+loop — a symbol sync, once per recovered symbol — put no emit and no call in the
+loop.** Two compiler effects, both measured at ~20-30% detached slowdown on the
+64k-block bench even though no telemetry code ever executed:
 
 - *Inlined emit bloat*: each `dp_tlm_emit` expansion enlarges the inlined
     step body; several of them spill the register-cached loop state.
@@ -534,34 +431,65 @@ though no telemetry code ever executed:
     per iteration, reloading the NCO/interpolator hot state from memory
     each sample — even when the call is behind a never-taken branch.
 
-The pattern that benchmarks at parity with the untouched baseline
-(symsync/mpsk_receiver): an **out-of-line flush function** per object
-(`dp_symsync_tlm_flush` — reads the state fields, emits every probe) and an
-**attachment check hoisted to block-loop entry**, so the detached loops
-contain no call site at all:
+**4. A block of events** — so such a loop leaves
+[a row for each event](#a-block-in-a-block-of-telemetry-out), and the rows
+become records after it. The attachment holds a `dp_tlm_event_t`
+(`native/src/costas/costas_core.c`):
 
-<!-- docs-snippet: skip=pseudocode (comment bodies stand in for real code), not compilable -->
+<!-- docs-snippet: skip=illustrative excerpt from costas_core.c, not standalone -->
 
 ```c
-if (!state->tlm.ctx)
-  { /* pristine specialised loops — the pre-telemetry code, verbatim */ }
-else
-  { /* instrumented loops: ... if (step (...)) dp_symsync_tlm_flush (state); */ }
+/* the attach: probes go on the event's enable */
+int en = dp_tlm_event_attach (&ev, tlm, enable, p, "symbol");
+int id = dp_tlm_probe_on (tlm, name, decim, en);
+
+/* steps(): the block's samples, then a stretch of rows at a time */
+dp_tlm_event_take (state->tlm.ctx, &state->tlm.symbol, x_len);
+while (at < x_len)
+  {
+    n = costas_run (state, x, x_len, &at, out, max_out, &emitted, &rows);
+    costas_tlm (state, &rows, n);
+  }
+
+/* in costas_run(), at the symbol: stores, and no call */
+rows->at[r] = n - 1;
+dp_costas_tlm_row (state, rows->v[r]);
+
+/* costas_tlm(): names and units, then the records */
+dp_costas_tlm_cols (s, id, r->v[0], DP_COSTAS_TLM_COLS, n);
+dp_tlm_events (s->tlm.ctx, &s->tlm.symbol, id, DP_COSTAS_TLM_COLS, r->at,
+               r->v[0], n);
+
+/* reset() and a set_state() that succeeded */
+dp_tlm_event_restart (state->tlm.ctx, &state->tlm.symbol);
 ```
 
-Hoisting the check is legal because attach/detach is setup-path-only on
-the producer thread (the SPSC contract): `tlm.ctx` cannot change inside a
-block.
+A part that another object runs inside its own loop has the row and the columns
+in its header. `Despreader` puts `Costas` and `Dll` side by side in one row that
+way. A part's `_tlm_flush()` is a block of one, for a caller that steps it by
+hand.
 
-When the block loop is too large to duplicate textually (the DLL carries
-two ~40-line correlator variants), the same split is expressed as a
-**literal parameter on a forced-inline kernel** — `dll_steps_impl(..., int tlm_on)` called with a literal `0`/`1` from the hoisted branch. The
-`tlm_on == 0` instantiation dead-code-eliminates the flush call site
-entirely, so it compiles to the pre-telemetry loop verbatim; this is the
-same constant-folding mechanism as `dp_symsync_step_ted`'s literal TED
-selector.
+**An object somebody watches runs the loop an unwatched one runs**, the same
+machine code and not only the same source. The library builds with
+`-ffast-math`, so two copies of one loop are fused and reordered each on its
+own and can differ in the last bit: a probe in a copy measures another
+function. With the rows there is one loop and one call of it.
+`src/doppler/telemetry/tests/test_tlm_changes_nothing.py` holds every class with
+probes to it: attached, thinned or detached, the output and the saved state are
+the same bytes.
 
-**4. Serialization** — swap the POD-state macro for the TLM-aware variant and
+A sum carried from one block to the next has the same trouble with the cuts:
+under `-ffast-math` the compiler may add a block's own samples first and the
+carried sum last. Costas passes each addition through `dp_in_order_cf32()`
+(`native/inc/doppler/dp_one_body_private.h`), which keeps it in place at no
+instruction's cost.
+
+`native/tests/dp_tlm_place_test.h` holds an object to its samples: the input goes
+in one sample at a time, and the push that brought a record is the sample it has
+to name. Then in one block, in uneven ones, after a reset and a restore, and
+under an owner.
+
+**5. Serialization** — swap the POD-state macro for the TLM-aware variant and
 bump the object's state version (the struct grew):
 
 <!-- docs-snippet: skip=usage excerpt (real macro invocation, but not a standalone compilable program) -->
@@ -570,6 +498,9 @@ bump the object's state version (the struct grew):
 DP_DEFINE_POD_STATE_TLM (dp_agc, dp_agc_state_t, DP_AGC_STATE_MAGIC,
                          DP_AGC_STATE_VERSION, tlm)
 ```
+
+An object with an event uses `DP_DEFINE_POD_STATE_TLM_RESTART`, which also
+starts its events over when a blob is accepted.
 
 ### Why `DP_DEFINE_POD_STATE_TLM` exists
 

@@ -47,8 +47,8 @@ _SymbolSync component API._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-| enum  | [**symsync\_\_core\_8h\_1a05589fbab0657f08285ebdfe93f5ec9e**](#enum-symsync__core_8h_1a05589fbab0657f08285ebdfe93f5ec9e)  <br>_Timing-error-detector selection for_ [_**dp\_symsync\_state\_t::ted**_](structdp__symsync__state__t.md#variable-ted) _._ |
-| enum  | [**symsync\_\_core\_8h\_1a16af7b253440dadd46a80a4b9fddba4d**](#enum-symsync__core_8h_1a16af7b253440dadd46a80a4b9fddba4d)  <br>_Pulse code for_ [_**dp\_symsync\_ted\_slope()**_](symsync__core_8h.md#function-dp_symsync_ted_slope) _; values match dp\_rc\_pulse\_t._ |
+| enum  | [**symsync\_\_core\_8h\_1a05589fbab0657f08285ebdfe93f5ec9e**](#enum-symsync__core_8h_1a05589fbab0657f08285ebdfe93f5ec9e)  <br>_Pulse code for_ [_**dp\_symsync\_ted\_slope()**_](symsync__core_8h.md#function-dp_symsync_ted_slope) _; values match dp\_rc\_pulse\_t._ |
+| enum  | [**symsync\_\_core\_8h\_1ac36f475ca5b446f4fde4c9b90bec77c8**](#enum-symsync__core_8h_1ac36f475ca5b446f4fde4c9b90bec77c8)  <br>_Timing-error-detector selection for_ [_**dp\_symsync\_state\_t::ted**_](structdp__symsync__state__t.md#variable-ted) _._ |
 
 
 
@@ -90,14 +90,16 @@ _SymbolSync component API._ [More...](#detailed-description)
 |  void | [**dp\_symsync\_reset**](#function-dp_symsync_reset) ([**dp\_symsync\_state\_t**](structdp__symsync__state__t.md) \* state) <br>_Re-seed the timing loop to its nominal rate and zero phase._  |
 |  int | [**dp\_symsync\_set\_bn**](#function-dp_symsync_set_bn) ([**dp\_symsync\_state\_t**](structdp__symsync__state__t.md) \* state, double val) <br>_Retune bn, keeping zeta:_ [_**dp\_symsync\_configure()**_](symsync__core_8h.md#function-dp_symsync_configure) _'s refusal and status. As a writable property a refusal raises ValueError and the value stays put (doppler#1987)._ |
 |  int | [**dp\_symsync\_set\_state**](#function-dp_symsync_set_state) ([**dp\_symsync\_state\_t**](structdp__symsync__state__t.md) \* state, const void \* blob) <br>_Restore the state from a blob made by_ [_**dp\_symsync\_get\_state()**_](symsync__core_8h.md#function-dp_symsync_get_state) _, keeping this object's live telemetry attachment._ |
-|  int | [**dp\_symsync\_set\_telemetry**](#function-dp_symsync_set_telemetry) ([**dp\_symsync\_state\_t**](structdp__symsync__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context and register the timing loop's probes on it. Registers five probes, emitted once per recovered symbol and further thinned by decim: "&lt;prefix&gt;.e" (the normalised TED error — the loop stress), "&lt;prefix&gt;.freq" (the loop-filter control steering the timing NCO, fractional rate offset), "&lt;prefix&gt;.rate" (the smoothed tracked samples/symbol), "&lt;prefix&gt;.lock" (the last block-averaged lock\_signal, held between avgs-look updates) and "&lt;prefix&gt;.locked" (the verify-counted lockdet decision, 0/1). Passing NULL detaches. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in_ [_**dp\_tlm/dp\_tlm\_core.h**_](dp__tlm__core_8h.md) _)._ |
+|  int | [**dp\_symsync\_set\_telemetry**](#function-dp_symsync_set_telemetry) ([**dp\_symsync\_state\_t**](structdp__symsync__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context and register the timing loop's probes on it. Registers five probes, emitted once per recovered symbol and further thinned by decim: "&lt;prefix&gt;.e" (the normalised TED error — the loop stress), "&lt;prefix&gt;.freq" (the loop-filter control steering the timing NCO, fractional rate offset), "&lt;prefix&gt;.rate" (the smoothed tracked samples/symbol), "&lt;prefix&gt;.lock" (the last block-averaged lock\_signal, held between avgs-look updates) and "&lt;prefix&gt;.locked" (the verify-counted lockdet decision, 0/1). Passing NULL detaches._  |
+|  int | [**dp\_symsync\_set\_telemetry\_on**](#function-dp_symsync_set_telemetry_on) ([**dp\_symsync\_state\_t**](structdp__symsync__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim, int enable) <br>[_**dp\_symsync\_set\_telemetry()**_](symsync__core_8h.md#function-dp_symsync_set_telemetry) _for a SymbolSync inside another object: its probes go on an enable that object registered._ |
 |  size\_t | [**dp\_symsync\_state\_bytes**](#function-dp_symsync_state_bytes) (const [**dp\_symsync\_state\_t**](structdp__symsync__state__t.md) \* state) <br>_Size in bytes of this object's state blob._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_symsync\_step**](#function-dp_symsync_step) ([**dp\_symsync\_state\_t**](structdp__symsync__state__t.md) \* s, float \_Complex x, float \_Complex \* y\_out) <br>_Per-sample symbol-timing step (the inline composition API)._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_symsync\_step\_ted**](#function-dp_symsync_step_ted) ([**dp\_symsync\_state\_t**](structdp__symsync__state__t.md) \* s, float \_Complex x, float \_Complex \* y\_out, int ted) <br>_Per-sample symbol-timing step with the TED selection as a parameter._  |
 |  size\_t | [**dp\_symsync\_steps**](#function-dp_symsync_steps) ([**dp\_symsync\_state\_t**](structdp__symsync__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_Recover symbol timing from an oversampled cf32 baseband block._  |
 |  size\_t | [**dp\_symsync\_steps\_max\_out**](#function-dp_symsync_steps_max_out) ([**dp\_symsync\_state\_t**](structdp__symsync__state__t.md) \* state) <br>_Minimum output capacity_ [_**dp\_symsync\_steps()**_](symsync__core_8h.md#function-dp_symsync_steps) _asks for beyond the input length._ |
 |  double | [**dp\_symsync\_ted\_slope**](#function-dp_symsync_ted_slope) (int ted, int pulse, double beta, size\_t span) <br>_The detector's OWN contribution to the loop gain:_ `|dS/dtau|` _at the lock point, for a unit-amplitude symbol stream._ |
-|  void | [**dp\_symsync\_tlm\_flush**](#function-dp_symsync_tlm_flush) (const [**dp\_symsync\_state\_t**](structdp__symsync__state__t.md) \* s) <br>_Emit the timing loop's telemetry records for the symbol just recovered._  |
+|  void | [**dp\_symsync\_tlm\_flush**](#function-dp_symsync_tlm_flush) (const [**dp\_symsync\_state\_t**](structdp__symsync__state__t.md) \* s) <br>_Report the symbol just recovered: a block of one event._  |
+|  void | [**dp\_symsync\_tlm\_step**](#function-dp_symsync_tlm_step) ([**dp\_symsync\_state\_t**](structdp__symsync__state__t.md) \* s, int symbol) <br>[_**dp\_symsync\_step()**_](symsync__core_8h.md#function-dp_symsync_step) _'s telemetry: count the sample, and place and report the symbol if one came out on it._ |
 
 
 
@@ -157,11 +159,11 @@ dp_symsync_destroy(obj);
 
 ### enum symsync\_\_core\_8h\_1a05589fbab0657f08285ebdfe93f5ec9e 
 
-_Timing-error-detector selection for_ [_**dp\_symsync\_state\_t::ted**_](structdp__symsync__state__t.md#variable-ted) _._
+_Pulse code for_ [_**dp\_symsync\_ted\_slope()**_](symsync__core_8h.md#function-dp_symsync_ted_slope) _; values match dp\_rc\_pulse\_t._
 ```C++
 enum symsync__core_8h_1a05589fbab0657f08285ebdfe93f5ec9e {
-    DP_SYMSYNC_TED_GARDNER = 0,
-    DP_SYMSYNC_TED_DTTL = 1
+    DP_SYMSYNC_PULSE_IANDD = 0,
+    DP_SYMSYNC_PULSE_RRC = 1
 };
 ```
 
@@ -172,13 +174,13 @@ enum symsync__core_8h_1a05589fbab0657f08285ebdfe93f5ec9e {
 
 
 
-### enum symsync\_\_core\_8h\_1a16af7b253440dadd46a80a4b9fddba4d 
+### enum symsync\_\_core\_8h\_1ac36f475ca5b446f4fde4c9b90bec77c8 
 
-_Pulse code for_ [_**dp\_symsync\_ted\_slope()**_](symsync__core_8h.md#function-dp_symsync_ted_slope) _; values match dp\_rc\_pulse\_t._
+_Timing-error-detector selection for_ [_**dp\_symsync\_state\_t::ted**_](structdp__symsync__state__t.md#variable-ted) _._
 ```C++
-enum symsync__core_8h_1a16af7b253440dadd46a80a4b9fddba4d {
-    DP_SYMSYNC_PULSE_IANDD = 0,
-    DP_SYMSYNC_PULSE_RRC = 1
+enum symsync__core_8h_1ac36f475ca5b446f4fde4c9b90bec77c8 {
+    DP_SYMSYNC_TED_GARDNER = 0,
+    DP_SYMSYNC_TED_DTTL = 1
 };
 ```
 
@@ -884,7 +886,7 @@ int dp_symsync_set_state (
 
 ### function dp\_symsync\_set\_telemetry 
 
-_Attach (or detach) a telemetry context and register the timing loop's probes on it. Registers five probes, emitted once per recovered symbol and further thinned by decim: "&lt;prefix&gt;.e" (the normalised TED error — the loop stress), "&lt;prefix&gt;.freq" (the loop-filter control steering the timing NCO, fractional rate offset), "&lt;prefix&gt;.rate" (the smoothed tracked samples/symbol), "&lt;prefix&gt;.lock" (the last block-averaged lock\_signal, held between avgs-look updates) and "&lt;prefix&gt;.locked" (the verify-counted lockdet decision, 0/1). Passing NULL detaches. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in_ [_**dp\_tlm/dp\_tlm\_core.h**_](dp__tlm__core_8h.md) _)._
+_Attach (or detach) a telemetry context and register the timing loop's probes on it. Registers five probes, emitted once per recovered symbol and further thinned by decim: "&lt;prefix&gt;.e" (the normalised TED error — the loop stress), "&lt;prefix&gt;.freq" (the loop-filter control steering the timing NCO, fractional rate offset), "&lt;prefix&gt;.rate" (the smoothed tracked samples/symbol), "&lt;prefix&gt;.lock" (the last block-averaged lock\_signal, held between avgs-look updates) and "&lt;prefix&gt;.locked" (the verify-counted lockdet decision, 0/1). Passing NULL detaches._ 
 ```C++
 int dp_symsync_set_telemetry (
     dp_symsync_state_t * state,
@@ -896,7 +898,7 @@ int dp_symsync_set_telemetry (
 
 
 
-
+A record's `n` is the input sample whose arrival completed the symbol, whatever blocks the input came in: the probes are on the enable "&lt;prefix&gt;.symbol", numbered from the attach, and from a reset or a restored state on. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)). 
 
 **Parameters:**
 
@@ -927,6 +929,51 @@ DP\_OK, or DP\_ERR\_INVALID when the probe table cannot take all five probes (th
 True
 ```
  
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_symsync\_set\_telemetry\_on 
+
+[_**dp\_symsync\_set\_telemetry()**_](symsync__core_8h.md#function-dp_symsync_set_telemetry) _for a SymbolSync inside another object: its probes go on an enable that object registered._
+```C++
+int dp_symsync_set_telemetry_on (
+    dp_symsync_state_t * state,
+    dp_tlm_t * tlm,
+    const char * prefix,
+    uint32_t decim,
+    int enable
+) 
+```
+
+
+
+See [**dp\_dll\_set\_telemetry\_on()**](dll__core_8h.md#function-dp_dll_set_telemetry_on), which it is the same as.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `tlm` Telemetry context to attach, or NULL to detach. 
+* `prefix` Probe-name prefix, as there. 
+* `decim` Emit every decim-th symbol; &gt;= 1. 
+* `enable` The composer's enable, 0 for the block's, or DP\_TLM\_OWN for what [**dp\_symsync\_set\_telemetry()**](symsync__core_8h.md#function-dp_symsync_set_telemetry) does. 
+
+
+
+**Returns:**
+
+As [**dp\_symsync\_set\_telemetry()**](symsync__core_8h.md#function-dp_symsync_set_telemetry); also DP\_ERR\_INVALID on an enable the context never issued. 
 
 
 
@@ -1217,7 +1264,7 @@ printf ("%.3f\n", k);   // 1.077
 
 ### function dp\_symsync\_tlm\_flush 
 
-_Emit the timing loop's telemetry records for the symbol just recovered._ 
+_Report the symbol just recovered: a block of one event._ 
 ```C++
 void dp_symsync_tlm_flush (
     const dp_symsync_state_t * s
@@ -1226,7 +1273,35 @@ void dp_symsync_tlm_flush (
 
 
 
-Out-of-line on purpose: the emit machinery must not inline into the per-sample hot loops (three inlined ring-write expansions measured ~20% slower detached, from sheer body growth). Callers gate on `s->tlm.ctx` and call this once per emitted symbol — the detached cost stays one predicted-not-taken branch per symbol, outside the force-inlined step. Records "&lt;prefix&gt;.e" (last TED error), "&lt;prefix&gt;.freq" (the NCO rate control, reconstructed as phase\_inc/base\_inc - 1), "&lt;prefix&gt;.rate" (tracked samples/symbol), "&lt;prefix&gt;.lock" (the last block-averaged lock\_signal, refreshed every avgs looks) and "&lt;prefix&gt;.locked" (the verify-counted lockdet decision, 0/1).
+For a caller that steps the loop itself ([**dp\_symsync\_step\_ted()**](symsync__core_8h.md#function-dp_symsync_step_ted)), once a symbol. On an enable of its own the event is on the first sample of the last [**dp\_tlm\_event\_take()**](dp__tlm__core_8h.md#function-dp_tlm_event_take).
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL; detached, this does nothing. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_symsync\_tlm\_step 
+
+[_**dp\_symsync\_step()**_](symsync__core_8h.md#function-dp_symsync_step) _'s telemetry: count the sample, and place and report the symbol if one came out on it._
+```C++
+void dp_symsync_tlm_step (
+    dp_symsync_state_t * s,
+    int symbol
+) 
+```
+
 
 
 
@@ -1235,6 +1310,7 @@ Out-of-line on purpose: the emit machinery must not inline into the per-sample h
 
 
 * `s` State with a non-NULL tlm.ctx (caller-checked). 
+* `symbol` What the step returned. 
 
 
 

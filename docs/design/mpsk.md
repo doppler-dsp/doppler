@@ -1087,13 +1087,13 @@ cannot quietly grow past what a user can see.
 Mode 1 puts two different clocks on that one ring, and they must be compared
 by **time, never by record index**:
 
-| probe group                                              | clock                                        |
-| -------------------------------------------------------- | -------------------------------------------- |
-| `rx.lock`                                                | symbol — computed on the on-time strobe (§4) |
-| `rx.car.e`, `rx.car.freq`, `rx.car.nco`, `rx.car.locked` | symbol — the discriminator reads the strobe  |
-| `rx.sym.i`, `rx.sym.q`                                   | symbol — the recovered symbol, `Re`/`Im`     |
-| `rx.sync.e`, `.ctrl`, `.rate`, `.lock`, `.locked`, `.mu` | symbol                                       |
-| `rx.agc.gain_db`, `rx.agc.level_db`                      | the pre-terminal gain-update grid            |
+| probe group                                                                 | clock                                        |
+| --------------------------------------------------------------------------- | -------------------------------------------- |
+| `rx.lock`                                                                   | symbol — computed on the on-time strobe (§4) |
+| `rx.car.e`, `rx.car.freq`, `rx.car.nco`, `rx.car.locked`                    | symbol — the discriminator reads the strobe  |
+| `rx.sym.i`, `rx.sym.q`                                                      | symbol — the recovered symbol, `Re`/`Im`     |
+| `rx.sync.e`, `.ctrl`, `.rate`, `.lock`, `.locked`, `.mu`, `.prop`, `.integ` | symbol                                       |
+| `rx.agc.gain_db`, `rx.agc.level_db`                                         | the pre-terminal gain-update grid            |
 
 The AGC probes are the only ones off the symbol grid, which is why the capture
 demo plots real seconds rather than record indices. One change from the
@@ -1101,7 +1101,7 @@ earlier surface:
 
 - **`rx.tracking` is GONE** (#877). With no handover it was a constant 0, and
     a probe that cannot vary is not a diagnostic. It returns with Mode 2, if
-    Mode 2 does. The receiver publishes 15 probes, not 16.
+    Mode 2 does. The receiver publishes 17 probes.
 
 ______________________________________________________________________
 

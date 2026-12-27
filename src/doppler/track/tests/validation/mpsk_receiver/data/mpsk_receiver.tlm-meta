@@ -1,5 +1,5 @@
 {
-  "records": 1920,
+  "records": 2176,
   "dropped": 0,
   "capacity": 1048576,
   "block_samples": 8192,
@@ -11,14 +11,36 @@
     "rx.sync.lock": 3,
     "rx.sync.locked": 4,
     "rx.sync.mu": 5,
-    "rx.lock": 6,
-    "rx.car.e": 7,
-    "rx.car.freq": 8,
-    "rx.car.nco": 9,
-    "rx.car.locked": 10,
-    "rx.sym.i": 11,
-    "rx.sym.q": 12,
-    "rx.agc.gain_db": 13,
-    "rx.agc.level_db": 14
-  }
+    "rx.sync.prop": 6,
+    "rx.sync.integ": 7,
+    "rx.lock": 8,
+    "rx.car.e": 9,
+    "rx.car.freq": 10,
+    "rx.car.nco": 11,
+    "rx.car.locked": 12,
+    "rx.sym.i": 13,
+    "rx.sym.q": 14,
+    "rx.agc.gain_db": 15,
+    "rx.agc.level_db": 16
+  },
+  "probe_enables": {
+    "rx.sync.e": "rx.symbol",
+    "rx.sync.ctrl": "rx.symbol",
+    "rx.sync.rate": "rx.symbol",
+    "rx.sync.lock": "rx.symbol",
+    "rx.sync.locked": "rx.symbol",
+    "rx.sync.mu": "rx.symbol",
+    "rx.sync.prop": "rx.symbol",
+    "rx.sync.integ": "rx.symbol",
+    "rx.lock": "rx.symbol",
+    "rx.car.e": "rx.symbol",
+    "rx.car.freq": "rx.symbol",
+    "rx.car.nco": "rx.symbol",
+    "rx.car.locked": "rx.symbol",
+    "rx.sym.i": "rx.symbol",
+    "rx.sym.q": "rx.symbol",
+    "rx.agc.gain_db": "block",
+    "rx.agc.level_db": "block"
+  },
+  "cadences": {}
 }

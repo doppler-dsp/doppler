@@ -164,7 +164,11 @@ def main(out_path="telemetry_fanin_demo.png"):
         chunks.append(tlm.read())  # ONE consumer, keeping up
     recs = np.concatenate(chunks)
     assert tlm.dropped == 0  # the drain cadence kept the ring ahead
-    assert np.all(np.diff(recs["n"].astype(np.int64)) >= 0)  # time-ordered
+    # Each emitter's records are in time order. Between emitters the order is
+    # that of the steps() calls, a block at a time.
+    for p in np.unique(recs["probe"]):
+        n = recs["n"][recs["probe"] == p].astype(np.int64)
+        assert np.all(np.diff(n) >= 0)
 
     # ── the disk model: the capture IS the wire format ───────────────
     cap = Path(tempfile.mkdtemp()) / "tlm_capture.npy"
@@ -190,8 +194,8 @@ def main(out_path="telemetry_fanin_demo.png"):
 
     # ── figure: three emitters on one shared sample axis ────────────
     # Each probe emits at a fixed event rate (per symbol / code period /
-    # gain update), so the event ordinal maps back to sample time; the
-    # block-level `n` stamp (set_now) keeps the sources aligned.
+    # gain update), so the event ordinal maps back to sample time. Every
+    # record's `n` is on that one clock too, from set_now().
     lock = series("rx.lock")
     trk = series("rx.car.locked")
     clk = series("code0.lock")

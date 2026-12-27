@@ -64,6 +64,7 @@ extern "C"
     int32_t   id_rate;   /**< "<prefix>.rate"   — rate estimate   */
     int32_t   id_lock;   /**< "<prefix>.lock"   — lock_signal mean */
     int32_t   id_locked; /**< "<prefix>.locked" — lockdet flag    */
+    dp_tlm_event_t symbol; /**< A symbol came out: the probes' enable */
   } dp_symsync_tlm_t;
 
   /**
@@ -362,24 +363,24 @@ extern "C"
 #endif /* !__cplusplus */
 
   /**
-   * @brief Emit the timing loop's telemetry records for the symbol just
-   * recovered.
+   * @brief Report the symbol just recovered: a block of one event.
    *
-   * Out-of-line on purpose: the emit machinery must not inline into the
-   * per-sample hot loops (three inlined ring-write expansions measured
-   * ~20% slower detached, from sheer body growth). Callers gate on
-   * `s->tlm.ctx` and call this once per emitted symbol — the detached
-   * cost stays one predicted-not-taken branch per symbol, outside the
-   * force-inlined step. Records "<prefix>.e" (last TED error),
-   * "<prefix>.freq" (the NCO rate control, reconstructed as
-   * phase_inc/base_inc - 1), "<prefix>.rate" (tracked samples/symbol),
-   * "<prefix>.lock" (the last block-averaged lock_signal, refreshed every
-   * avgs looks) and "<prefix>.locked" (the verify-counted lockdet
-   * decision, 0/1).
+   * For a caller that steps the loop itself (dp_symsync_step_ted()), once a
+   * symbol. On an enable of its own the event is on the first sample of the
+   * last dp_tlm_event_take().
    *
-   * @param s  State with a non-NULL tlm.ctx (caller-checked).
+   * @param s  Must be non-NULL; detached, this does nothing.
    */
   void dp_symsync_tlm_flush (const dp_symsync_state_t *s);
+
+  /**
+   * @brief dp_symsync_step()'s telemetry: count the sample, and place and
+   * report the symbol if one came out on it.
+   *
+   * @param s       State with a non-NULL tlm.ctx (caller-checked).
+   * @param symbol  What the step returned.
+   */
+  void dp_symsync_tlm_step (dp_symsync_state_t *s, int symbol);
 
   /**
    * @brief Per-sample symbol-timing step (the inline composition API).
@@ -403,8 +404,8 @@ extern "C"
                    float _Complex     *y_out)
   {
     int r = dp_symsync_step_ted (s, x, y_out, s->ted);
-    if (r && s->tlm.ctx)
-      dp_symsync_tlm_flush (s);
+    if (s->tlm.ctx)
+      dp_symsync_tlm_step (s, r);
     return r;
   }
 #endif /* !__cplusplus */
@@ -710,7 +711,13 @@ extern "C"
    * samples/symbol), "<prefix>.lock" (the last block-averaged lock_signal,
    * held between avgs-look updates) and "<prefix>.locked" (the
    * verify-counted lockdet decision, 0/1).
-   * Passing NULL detaches.  Setup path, never hot: call before the
+   * Passing NULL detaches.
+   *
+   * A record's `n` is the input sample whose arrival completed the symbol,
+   * whatever blocks the input came in: the probes are on the enable
+   * "<prefix>.symbol", numbered from the attach, and from a reset or a
+   * restored state on.
+   * Setup path, never hot: call before the
    * producer thread starts stepping; the context is borrowed and must
    * outlive the attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
    * @param state  Must be non-NULL.
@@ -739,6 +746,25 @@ extern "C"
    */
   int dp_symsync_set_telemetry (dp_symsync_state_t *state, dp_tlm_t *tlm,
                              const char *prefix, uint32_t decim);
+
+  /**
+   * @brief dp_symsync_set_telemetry() for a SymbolSync inside another object: its probes
+   *        go on an enable that object registered.
+   *
+   * See dp_dll_set_telemetry_on(), which it is the same as.
+   *
+   * @param state  Must be non-NULL.
+   * @param tlm    Telemetry context to attach, or NULL to detach.
+   * @param prefix Probe-name prefix, as there.
+   * @param decim  Emit every decim-th symbol; >= 1.
+   * @param enable The composer's enable, 0 for the block's, or DP_TLM_OWN for
+   *               what dp_symsync_set_telemetry() does.
+   * @return As dp_symsync_set_telemetry(); also DP_ERR_INVALID on an enable the
+   *         context never issued.
+   */
+  int dp_symsync_set_telemetry_on (dp_symsync_state_t *state, dp_tlm_t *tlm,
+                                   const char *prefix, uint32_t decim,
+                                   int enable);
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * pointer-free composition: nco + farrow + loop_filter embedded by value
  * (all POD) + scalar timing state — a whole-struct snapshot. */
@@ -746,7 +772,8 @@ extern "C"
 #define DP_SYMSYNC_STATE_MAGIC DP_FOURCC ('S', 'Y', 'N', 'C')
 /** @brief State-blob layout version; set_state() rejects any other. */
 #define DP_SYMSYNC_STATE_VERSION                                              \
-  6u /* v6: LockDet's stated rates (#4046); v5: block-averaged lock_signal    \
+  7u /* v7: the telemetry attachment's event, zero in the blob (#4164);       \
+      * v6: LockDet's stated rates (#4046); v5: block-averaged lock_signal    \
       * statistic (avgs/lock_sum/lock_count)                                  \
       */
   /**

@@ -90,7 +90,8 @@ _Continuous DSSS despreader — Costas carrier loop + DLL code loop._ [More...](
 |  int | [**dp\_despreader\_set\_bn\_code**](#function-dp_despreader_set_bn_code) ([**dp\_despreader\_state\_t**](structdp__despreader__state__t.md) \* state, double val) <br>_Retune the code loop bandwidth, keeping zeta (_ [_**dp\_dll\_set\_bn()**_](dll__core_8h.md#function-dp_dll_set_bn) _)._ |
 |  void | [**dp\_despreader\_set\_norm\_freq**](#function-dp_despreader_set_norm_freq) ([**dp\_despreader\_state\_t**](structdp__despreader__state__t.md) \* state, double val) <br>_Re-seed the carrier NCO at_ `val` _(_[_**dp\_costas\_set\_norm\_freq()**_](costas__core_8h.md#function-dp_costas_set_norm_freq) _)._ |
 |  int | [**dp\_despreader\_set\_state**](#function-dp_despreader_set_state) ([**dp\_despreader\_state\_t**](structdp__despreader__state__t.md) \* state, const void \* blob) <br>_Restore state written by_ [_**dp\_despreader\_get\_state()**_](despreader__core_8h.md#function-dp_despreader_get_state) _._ |
-|  int | [**dp\_despreader\_set\_telemetry**](#function-dp_despreader_set_telemetry) ([**dp\_despreader\_state\_t**](structdp__despreader__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context across the despreader. Pure forwarder — the despreader registers no probes of its own: the carrier loop registers "&lt;prefix&gt;.car.lock" / ".e" / ".freq" / ".locked" / ".nco" / ".freq\_rate" / ".order" and the code loop registers "&lt;prefix&gt;.code.e" / ".rate" / ".lock" / ".locked" / ".nco" / ".prompt\_amp" / ".offset\_pwr" (the ".locked" pair are the loops' verify-counted lockdet decisions, 0/1; ".freq" / ".rate" the filters' integrators and ".nco" their complete commands, see_ [_**dp\_costas\_set\_telemetry()**_](costas__core_8h.md#function-dp_costas_set_telemetry) _and_[_**dp\_dll\_set\_telemetry()**_](dll__core_8h.md#function-dp_dll_set_telemetry) _) — fourteen probes, all thinned by_`decim` _and emitted once per code period (the despreader flushes both loops at its per-period update). Passing NULL detaches both loops. Setup path, never hot; the context is borrowed and must outlive the attachment (SPSC rules in_[_**dp\_tlm/dp\_tlm\_core.h**_](dp__tlm__core_8h.md) _)._ |
+|  int | [**dp\_despreader\_set\_telemetry**](#function-dp_despreader_set_telemetry) ([**dp\_despreader\_state\_t**](structdp__despreader__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context across the despreader. Pure forwarder — the despreader registers no probes of its own: the carrier loop registers "&lt;prefix&gt;.car.lock" / ".e" / ".freq" / ".locked" / ".nco" / ".freq\_rate" / ".order" and the code loop registers "&lt;prefix&gt;.code.e" / ".rate" / ".lock" / ".locked" / ".nco" / ".prompt\_amp" / ".offset\_pwr" (the ".locked" pair are the loops' verify-counted lockdet decisions, 0/1; ".freq" / ".rate" the filters' integrators and ".nco" their complete commands, see_ [_**dp\_costas\_set\_telemetry()**_](costas__core_8h.md#function-dp_costas_set_telemetry) _and_[_**dp\_dll\_set\_telemetry()**_](dll__core_8h.md#function-dp_dll_set_telemetry) _) — fourteen probes, all thinned by_`decim` _and emitted once per code period (the despreader flushes both loops at its per-period update). A record's_`n` _is the input sample whose arrival completed the period, whatever blocks the input came in: both loops' probes are on the enable "&lt;prefix&gt;.epoch", numbered from the attach, and from a reset or a restored state on. Passing NULL detaches both loops. Setup path, never hot; the context is borrowed and must outlive the attachment (SPSC rules in_[_**dp\_tlm/dp\_tlm\_core.h**_](dp__tlm__core_8h.md) _)._ |
+|  int | [**dp\_despreader\_set\_telemetry\_on**](#function-dp_despreader_set_telemetry_on) ([**dp\_despreader\_state\_t**](structdp__despreader__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim, int enable) <br>[_**dp\_despreader\_set\_telemetry()**_](despreader__core_8h.md#function-dp_despreader_set_telemetry) _for a despreader inside another object: its probes go on an enable that object registered._ |
 |  size\_t | [**dp\_despreader\_state\_bytes**](#function-dp_despreader_state_bytes) (const [**dp\_despreader\_state\_t**](structdp__despreader__state__t.md) \* state) <br>_Byte size of the state blob._  |
 |  size\_t | [**dp\_despreader\_steps**](#function-dp_despreader_steps) ([**dp\_despreader\_state\_t**](structdp__despreader__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_Track carrier and code and despread a CF32 block, one prompt symbol per code period._  |
 |  size\_t | [**dp\_despreader\_steps\_max\_out**](#function-dp_despreader_steps_max_out) ([**dp\_despreader\_state\_t**](structdp__despreader__state__t.md) \* state) <br>_No fixed cap on steps() output (one prompt per code period, so never more prompts than input samples)._  |
@@ -1059,7 +1060,7 @@ DP\_OK, or DP\_ERR\_INVALID if the envelope or a child blob is rejected.
 
 ### function dp\_despreader\_set\_telemetry 
 
-_Attach (or detach) a telemetry context across the despreader. Pure forwarder — the despreader registers no probes of its own: the carrier loop registers "&lt;prefix&gt;.car.lock" / ".e" / ".freq" / ".locked" / ".nco" / ".freq\_rate" / ".order" and the code loop registers "&lt;prefix&gt;.code.e" / ".rate" / ".lock" / ".locked" / ".nco" / ".prompt\_amp" / ".offset\_pwr" (the ".locked" pair are the loops' verify-counted lockdet decisions, 0/1; ".freq" / ".rate" the filters' integrators and ".nco" their complete commands, see_ [_**dp\_costas\_set\_telemetry()**_](costas__core_8h.md#function-dp_costas_set_telemetry) _and_[_**dp\_dll\_set\_telemetry()**_](dll__core_8h.md#function-dp_dll_set_telemetry) _) — fourteen probes, all thinned by_`decim` _and emitted once per code period (the despreader flushes both loops at its per-period update). Passing NULL detaches both loops. Setup path, never hot; the context is borrowed and must outlive the attachment (SPSC rules in_[_**dp\_tlm/dp\_tlm\_core.h**_](dp__tlm__core_8h.md) _)._
+_Attach (or detach) a telemetry context across the despreader. Pure forwarder — the despreader registers no probes of its own: the carrier loop registers "&lt;prefix&gt;.car.lock" / ".e" / ".freq" / ".locked" / ".nco" / ".freq\_rate" / ".order" and the code loop registers "&lt;prefix&gt;.code.e" / ".rate" / ".lock" / ".locked" / ".nco" / ".prompt\_amp" / ".offset\_pwr" (the ".locked" pair are the loops' verify-counted lockdet decisions, 0/1; ".freq" / ".rate" the filters' integrators and ".nco" their complete commands, see_ [_**dp\_costas\_set\_telemetry()**_](costas__core_8h.md#function-dp_costas_set_telemetry) _and_[_**dp\_dll\_set\_telemetry()**_](dll__core_8h.md#function-dp_dll_set_telemetry) _) — fourteen probes, all thinned by_`decim` _and emitted once per code period (the despreader flushes both loops at its per-period update). A record's_`n` _is the input sample whose arrival completed the period, whatever blocks the input came in: both loops' probes are on the enable "&lt;prefix&gt;.epoch", numbered from the attach, and from a reset or a restored state on. Passing NULL detaches both loops. Setup path, never hot; the context is borrowed and must outlive the attachment (SPSC rules in_[_**dp\_tlm/dp\_tlm\_core.h**_](dp__tlm__core_8h.md) _)._
 ```C++
 int dp_despreader_set_telemetry (
     dp_despreader_state_t * state,
@@ -1107,6 +1108,51 @@ DP\_OK, or DP\_ERR\_INVALID when the probe table cannot take all fourteen probes
 True
 ```
  
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_despreader\_set\_telemetry\_on 
+
+[_**dp\_despreader\_set\_telemetry()**_](despreader__core_8h.md#function-dp_despreader_set_telemetry) _for a despreader inside another object: its probes go on an enable that object registered._
+```C++
+int dp_despreader_set_telemetry_on (
+    dp_despreader_state_t * state,
+    dp_tlm_t * tlm,
+    const char * prefix,
+    uint32_t decim,
+    int enable
+) 
+```
+
+
+
+See [**dp\_dll\_set\_telemetry\_on()**](dll__core_8h.md#function-dp_dll_set_telemetry_on), which it is the same as.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `tlm` Telemetry context to attach, or NULL to detach. 
+* `prefix` Probe-name prefix, as there. 
+* `decim` Emit every decim-th code period; &gt;= 1. 
+* `enable` The composer's enable, 0 for the block's, or DP\_TLM\_OWN for what [**dp\_despreader\_set\_telemetry()**](despreader__core_8h.md#function-dp_despreader_set_telemetry) does. 
+
+
+
+**Returns:**
+
+As [**dp\_despreader\_set\_telemetry()**](despreader__core_8h.md#function-dp_despreader_set_telemetry); also DP\_ERR\_INVALID on an enable the context never issued. 
 
 
 

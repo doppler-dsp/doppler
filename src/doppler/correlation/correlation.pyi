@@ -1201,9 +1201,14 @@ class Correlator:
         straddles two tiles, about 0.5 when a data transition splits it into
         twins two or more tiles away, lower still when a coherent block
         straddles data — the discriminator between one emitter's splatter and a
-        second emitter) and "<prefix>.hit" (1 when the gate fired). Passing
-        NULL detaches. Setup path, never hot; the context is borrowed and must
-        outlive the attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
+        second emitter) and "<prefix>.hit" (1 when the gate fired). A record's
+        `n` is the last input sample of its dwell, whatever pushes the input
+        came in: one before the position a hit of that dwell reports
+        (`samples_consumed`), on the caller's index. The probes are on the
+        enable "<prefix>.dwell", numbered from the attach, and from a reset, a
+        re-sized search or a restored state on. Passing NULL detaches. Setup
+        path, never hot; the context is borrowed and must outlive the
+        attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
 
         Parameters
         ----------

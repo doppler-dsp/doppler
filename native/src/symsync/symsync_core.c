@@ -240,16 +240,31 @@ dp_symsync_destroy (dp_symsync_state_t *state)
   free (state);
 }
 
+/* The symbols are numbered from here on, the input as from its start. */
+static void
+symsync_tlm_restart (dp_symsync_state_t *s)
+{
+  dp_tlm_event_restart (s->tlm.ctx, &s->tlm.symbol);
+}
+
 void
 dp_symsync_reset (dp_symsync_state_t *state)
 {
   dp_loop_filter_reset (&state->lf);
   seed (state);
+  symsync_tlm_restart (state);
 }
 
 int
 dp_symsync_set_telemetry (dp_symsync_state_t *state, dp_tlm_t *tlm,
                           const char *prefix, uint32_t decim)
+{
+  return dp_symsync_set_telemetry_on (state, tlm, prefix, decim, DP_TLM_OWN);
+}
+
+int
+dp_symsync_set_telemetry_on (dp_symsync_state_t *state, dp_tlm_t *tlm,
+                             const char *prefix, uint32_t decim, int enable)
 {
   if (!tlm) /* detach: probe sites revert to the single-branch cost */
     {
@@ -262,40 +277,28 @@ dp_symsync_set_telemetry (dp_symsync_state_t *state, dp_tlm_t *tlm,
   for (size_t i = 0; i < 5; i++) /* all names before any registration */
     if (dp_tlm_name_join (name[i], p, sfx[i]) != DP_OK)
       return DP_ERR_INVALID; /* overlong prefix: nothing registered */
-  int id_e      = dp_tlm_probe (tlm, name[0], decim);
-  int id_freq   = dp_tlm_probe (tlm, name[1], decim);
-  int id_rate   = dp_tlm_probe (tlm, name[2], decim);
-  int id_lock   = dp_tlm_probe (tlm, name[3], decim);
-  int id_locked = dp_tlm_probe (tlm, name[4], decim);
-  if (id_e < 0 || id_freq < 0 || id_rate < 0 || id_lock < 0 || id_locked < 0)
-    return DP_ERR_INVALID; /* table full: attach fails whole */
-  state->tlm.id_e      = id_e;
-  state->tlm.id_freq   = id_freq;
-  state->tlm.id_rate   = id_rate;
-  state->tlm.id_lock   = id_lock;
-  state->tlm.id_locked = id_locked;
+  dp_tlm_event_t ev;
+  const int      en = dp_tlm_event_attach (&ev, tlm, enable, p, "symbol");
+  if (en < 0)
+    return DP_ERR_INVALID; /* no room for the enable, or not one of tlm's */
+  int32_t id[5];
+  for (size_t i = 0; i < 5; i++)
+    if ((id[i] = dp_tlm_probe_on (tlm, name[i], decim, en)) < 0)
+      return DP_ERR_INVALID; /* table full: attach fails whole */
+  state->tlm.id_e      = id[0];
+  state->tlm.id_freq   = id[1];
+  state->tlm.id_rate   = id[2];
+  state->tlm.id_lock   = id[3];
+  state->tlm.id_locked = id[4];
+  state->tlm.symbol    = ev;
   state->tlm.ctx       = tlm; /* set last: emit sites gate on ctx */
   return DP_OK;
-}
-
-void
-dp_symsync_tlm_flush (const dp_symsync_state_t *s)
-{
-  /* The loop control isn't retained per symbol; reconstruct it from the
-   * NCO increment it steered (float32 records — the uint32 rounding is
-   * far below record precision). */
-  double control = (double)s->timing.phase_inc / (double)s->base_inc - 1.0;
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_e, s->last_error);
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_freq, control);
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_rate, s->rate_est);
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_lock, s->lock_stat);
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_locked, (double)s->lock.locked);
 }
 
 /* Serializable state — pointer-free composition (nco + farrow + loop_filter
  * embedded by value, all POD) + scalar timing state: a whole-struct snapshot,
  * with the telemetry attachment zeroed in blobs and kept live across restore
- * (see DP_DEFINE_POD_STATE_TLM_CHECKED in dp_state.h). A snapshot
+ * (see DP_DEFINE_POD_STATE_TLM_RESTART in dp_state.h). A snapshot
  * symsync_state_ok() rejects is refused untouched. */
 static int
 symsync_state_ok (const dp_symsync_state_t *s)
@@ -314,10 +317,10 @@ symsync_state_ok (const dp_symsync_state_t *s)
          && dp_farrow_state_ok (&s->farrow) && dp_lockdet_state_ok (&s->lock);
 }
 
-DP_DEFINE_POD_STATE_TLM_CHECKED (dp_symsync, dp_symsync_state_t,
+DP_DEFINE_POD_STATE_TLM_RESTART (dp_symsync, dp_symsync_state_t,
                                  DP_SYMSYNC_STATE_MAGIC,
                                  DP_SYMSYNC_STATE_VERSION, tlm,
-                                 symsync_state_ok)
+                                 symsync_state_ok, symsync_tlm_restart)
 
 int
 dp_symsync_configure (dp_symsync_state_t *state, double bn, double zeta)
@@ -339,59 +342,104 @@ dp_symsync_steps_max_out (dp_symsync_state_t *state)
   return 0; /* one symbol per sps >= 1 inputs, so symbols <= inputs */
 }
 
+/* What the kernel leaves of each symbol, in the order of symsync_tlm()'s ids.
+ */
+typedef struct
+{
+  size_t at[DP_TLM_ROWS]; /* the sample of the block it came out on */
+  double v[DP_TLM_ROWS][5];
+} symsync_rows_t;
+
+JM_FORCEINLINE static void
+symsync_row (const dp_symsync_state_t *s, symsync_rows_t *r, size_t i,
+             size_t at)
+{
+  r->at[i]   = at;
+  r->v[i][0] = s->last_error;
+  r->v[i][1] = s->timing.phase_inc;
+  r->v[i][2] = s->rate_est;
+  r->v[i][3] = s->lock_stat;
+  r->v[i][4] = s->lock.locked;
+}
+
+/* The rows of a stretch, as records. The loop control is what it steered the
+   NCO's increment by, over the nominal one. */
+static void
+symsync_tlm (const dp_symsync_state_t *s, symsync_rows_t *r, size_t n)
+{
+  if (!s->tlm.ctx)
+    return;
+  const int32_t id[5] = { s->tlm.id_e, s->tlm.id_freq, s->tlm.id_rate,
+                          s->tlm.id_lock, s->tlm.id_locked };
+  const double  base  = s->base_inc;
+  for (size_t i = 0; i < n; i++)
+    r->v[i][1] = (r->v[i][1] - base) / base;
+  dp_tlm_events (s->tlm.ctx, &s->tlm.symbol, id, 5, r->at, r->v[0], n);
+}
+
+void
+dp_symsync_tlm_flush (const dp_symsync_state_t *s)
+{
+  symsync_rows_t r;
+  symsync_row (s, &r, 0, 0);
+  symsync_tlm (s, &r, 1);
+}
+
+void
+dp_symsync_tlm_step (dp_symsync_state_t *s, int symbol)
+{
+  dp_tlm_event_take (s->tlm.ctx, &s->tlm.symbol, 1);
+  if (symbol)
+    dp_symsync_tlm_flush (s);
+}
+
+/* The samples from x[*at] on, until the block ends or the rows are full;
+   returns the rows. No probe in it and nothing that asks for one: with
+   telemetry attached or not, the same machine code runs, and no call in the
+   loop makes the compiler spill the NCO and Farrow state it keeps in
+   registers. The TED selection is hoisted out of the loop: a literal ted lets
+   the force-inlined step fold the detector branch. The runtime `s->ted`
+   branch inside the loop kept both detectors live across the per-sample path
+   and measured ~30% slower at 64k blocks. */
+JM_FORCEINLINE static size_t
+symsync_run (dp_symsync_state_t *state, const float _Complex *x, size_t x_len,
+             size_t *at, float _Complex *out, size_t max_out, size_t *n_out,
+             symsync_rows_t *rows, int ted)
+{
+  size_t n       = *at;
+  size_t emitted = *n_out;
+  size_t r       = 0;
+  float _Complex y;
+  while (n < x_len)
+    if (dp_symsync_step_ted (state, x[n++], &y, ted))
+      {
+        if (emitted < max_out)
+          out[emitted++] = y;
+        symsync_row (state, rows, r, n - 1);
+        if (++r == DP_TLM_ROWS)
+          break;
+      }
+  *at    = n;
+  *n_out = emitted;
+  return r;
+}
+
 size_t
 dp_symsync_steps (dp_symsync_state_t *state, const float _Complex *x,
                   size_t x_len, float _Complex *out, size_t max_out)
 {
-  size_t emitted = 0;
-  float _Complex y;
-  /* The TED selection is hoisted out of the hot loop: a literal ted lets
-   * the force-inlined step constant-fold the detector branch, so each
-   * specialised loop body carries exactly one TED. The runtime `s->ted`
-   * branch inside the loop kept both detector bodies live across the
-   * per-sample path and measured ~30% slower at 64k blocks. */
-  /* The telemetry check is hoisted to loop entry (attach is setup-time
-   * only — SPSC contract), so the detached loops contain NO call site:
-   * an extern call inside the loop forces the compiler to assume every
-   * state field is clobbered per iteration, spilling the register-cached
-   * NCO/Farrow hot state (measured ~20% slower detached even though the
-   * call never executed). */
-  if (!state->tlm.ctx)
+  symsync_rows_t rows;
+  size_t         at = 0, emitted = 0;
+  dp_tlm_event_take (state->tlm.ctx, &state->tlm.symbol, x_len);
+  while (at < x_len)
     {
-      if (state->ted == DP_SYMSYNC_TED_DTTL)
-        {
-          for (size_t n = 0; n < x_len; n++)
-            if (dp_symsync_step_ted (state, x[n], &y, DP_SYMSYNC_TED_DTTL)
-                && emitted < max_out)
-              out[emitted++] = y;
-        }
-      else
-        {
-          for (size_t n = 0; n < x_len; n++)
-            if (dp_symsync_step_ted (state, x[n], &y, DP_SYMSYNC_TED_GARDNER)
-                && emitted < max_out)
-              out[emitted++] = y;
-        }
-    }
-  else if (state->ted == DP_SYMSYNC_TED_DTTL)
-    {
-      for (size_t n = 0; n < x_len; n++)
-        if (dp_symsync_step_ted (state, x[n], &y, DP_SYMSYNC_TED_DTTL))
-          {
-            if (emitted < max_out)
-              out[emitted++] = y;
-            dp_symsync_tlm_flush (state);
-          }
-    }
-  else
-    {
-      for (size_t n = 0; n < x_len; n++)
-        if (dp_symsync_step_ted (state, x[n], &y, DP_SYMSYNC_TED_GARDNER))
-          {
-            if (emitted < max_out)
-              out[emitted++] = y;
-            dp_symsync_tlm_flush (state);
-          }
+      const size_t r
+          = state->ted == DP_SYMSYNC_TED_DTTL
+                ? symsync_run (state, x, x_len, &at, out, max_out, &emitted,
+                               &rows, DP_SYMSYNC_TED_DTTL)
+                : symsync_run (state, x, x_len, &at, out, max_out, &emitted,
+                               &rows, DP_SYMSYNC_TED_GARDNER);
+      symsync_tlm (state, &rows, r);
     }
   return emitted;
 }

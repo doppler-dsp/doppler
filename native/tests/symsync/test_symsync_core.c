@@ -16,6 +16,7 @@
 #include "dp_rng_test.h"
 #include "dp_state_test.h"
 #include "dp_test.h"
+#include "dp_tlm_place_test.h"
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -94,6 +95,8 @@ tail_ber (const float _Complex *sym, size_t nsym, const int *bits,
   free (truth);
   return ber;
 }
+
+DP_TLM_PLACE_OPS (dp_symsync, dp_symsync_state_t)
 
 int
 main (void)
@@ -296,10 +299,8 @@ main (void)
     dp_symsync_state_t *d = dp_symsync_create (4, 0.01, 0.707, DP_FARROW_CUBIC,
                                                DP_SYMSYNC_TED_GARDNER);
     DP_CHECK (d != NULL);
-    *d          = *a;
-    d->tlm.ctx  = NULL;
-    d->tlm.id_e = d->tlm.id_freq = d->tlm.id_rate = d->tlm.id_lock
-        = d->tlm.id_locked                        = 0;
+    *d = *a;
+    memset (&d->tlm, 0, sizeof d->tlm);
     uint8_t blob_a[sizeof (dp_state_hdr_t) + sizeof (dp_symsync_state_t)];
     uint8_t blob_d[sizeof (blob_a)];
     DP_CHECK (dp_symsync_state_bytes (a) == sizeof (blob_a));
@@ -559,6 +560,37 @@ main (void)
         sizeof lf0);
     dp_symsync_destroy (s);
   }
+
+  /* A record is on the sample its symbol came out on, by the block call and
+     by the per-sample step, with either detector. */
+  for (int ted = DP_SYMSYNC_TED_GARDNER; ted <= DP_SYMSYNC_TED_DTTL; ted++)
+    {
+      static float _Complex rx[400 * SPS];
+      static int          bits[400];
+      const size_t        n = make_signal (rx, bits, 400, 1.3, 1.0003, 4164u);
+      dp_symsync_state_t *a
+          = dp_symsync_create (4, 0.01, 0.707, DP_FARROW_CUBIC, ted);
+      dp_symsync_state_t *b
+          = dp_symsync_create (4, 0.01, 0.707, DP_FARROW_CUBIC, ted);
+      dp_tlm_t *t = dp_tlm_create (4096);
+      DP_REQUIRE (a && b && t);
+      DP_TLM_PLACE_CHECK (dp_symsync, a, rx, n);
+      DP_CHECK (dp_symsync_set_telemetry (b, t, "s", 1) == DP_OK);
+      size_t syms = 0;
+      for (size_t i = 0; i < n; i++)
+        {
+          float _Complex y;
+          dp_tlm_rec_t r[5];
+          const int    got = dp_symsync_step (b, rx[i], &y);
+          DP_CHECK (dp_tlm_read (t, 0, r, 5) == (got ? 5u : 0u));
+          DP_CHECK (!got || (r[0].n == i && r[4].n == i));
+          syms += (size_t)got;
+        }
+      DP_CHECK (syms > 300);
+      dp_tlm_destroy (t);
+      dp_symsync_destroy (b);
+      dp_symsync_destroy (a);
+    }
 
   DP_TEST_END ("test_symsync_core");
 }

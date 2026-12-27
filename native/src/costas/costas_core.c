@@ -1,4 +1,5 @@
 #include "doppler/costas/costas_core.h"
+#include "doppler/dp_one_body_private.h"
 #include "doppler/nco/nco_core.h"
 
 #include <stdio.h>
@@ -84,6 +85,13 @@ dp_costas_destroy (dp_costas_state_t *state)
   free (state);
 }
 
+/* The symbols are numbered from here on, the input as from its start. */
+static void
+costas_tlm_restart (dp_costas_state_t *s)
+{
+  dp_tlm_event_restart (s->tlm.ctx, &s->tlm.symbol);
+}
+
 void
 dp_costas_reset (dp_costas_state_t *state)
 {
@@ -93,11 +101,19 @@ dp_costas_reset (dp_costas_state_t *state)
   if (state->order == 3)
     dp_state_filter_reset (&state->sf);
   seed (state, state->seed_norm_freq);
+  costas_tlm_restart (state);
 }
 
 int
 dp_costas_set_telemetry (dp_costas_state_t *state, dp_tlm_t *tlm,
                          const char *prefix, uint32_t decim)
+{
+  return dp_costas_set_telemetry_on (state, tlm, prefix, decim, DP_TLM_OWN);
+}
+
+int
+dp_costas_set_telemetry_on (dp_costas_state_t *state, dp_tlm_t *tlm,
+                            const char *prefix, uint32_t decim, int enable)
 {
   if (!tlm) /* detach: probe sites revert to the single-branch cost */
     {
@@ -111,13 +127,17 @@ dp_costas_set_telemetry (dp_costas_state_t *state, dp_tlm_t *tlm,
   for (size_t i = 0; i < 7; i++) /* all names before any registration */
     if (dp_tlm_name_join (name[i], p, sfx[i]) != DP_OK)
       return DP_ERR_INVALID; /* overlong prefix: nothing registered */
-  int id_lock   = dp_tlm_probe (tlm, name[0], decim);
-  int id_e      = dp_tlm_probe (tlm, name[1], decim);
-  int id_freq   = dp_tlm_probe (tlm, name[2], decim);
-  int id_locked = dp_tlm_probe (tlm, name[3], decim);
-  int id_nco    = dp_tlm_probe (tlm, name[4], decim);
-  int id_frate  = dp_tlm_probe (tlm, name[5], decim);
-  int id_order  = dp_tlm_probe (tlm, name[6], decim);
+  dp_tlm_event_t ev;
+  const int      en = dp_tlm_event_attach (&ev, tlm, enable, p, "symbol");
+  if (en < 0)
+    return DP_ERR_INVALID; /* no room for the enable, or not one of tlm's */
+  int id_lock   = dp_tlm_probe_on (tlm, name[0], decim, en);
+  int id_e      = dp_tlm_probe_on (tlm, name[1], decim, en);
+  int id_freq   = dp_tlm_probe_on (tlm, name[2], decim, en);
+  int id_locked = dp_tlm_probe_on (tlm, name[3], decim, en);
+  int id_nco    = dp_tlm_probe_on (tlm, name[4], decim, en);
+  int id_frate  = dp_tlm_probe_on (tlm, name[5], decim, en);
+  int id_order  = dp_tlm_probe_on (tlm, name[6], decim, en);
   if (id_lock < 0 || id_e < 0 || id_freq < 0 || id_locked < 0 || id_nco < 0
       || id_frate < 0 || id_order < 0)
     return DP_ERR_INVALID; /* table full: attach fails whole */
@@ -128,20 +148,58 @@ dp_costas_set_telemetry (dp_costas_state_t *state, dp_tlm_t *tlm,
   state->tlm.id_e         = id_e;
   state->tlm.id_freq      = id_freq;
   state->tlm.id_locked    = id_locked;
+  state->tlm.symbol       = ev;
   state->tlm.ctx          = tlm; /* set last: emit sites gate on ctx */
   return DP_OK;
 }
 
 void
+dp_costas_tlm_cols (const dp_costas_state_t *s, int32_t *id, double *v,
+                    size_t stride, size_t n)
+{
+  const int32_t own[DP_COSTAS_TLM_COLS]
+      = { s->tlm.id_lock,   s->tlm.id_e,   s->tlm.id_freq,
+          s->tlm.id_locked, s->tlm.id_nco, s->tlm.id_freq_rate,
+          s->tlm.id_order };
+  memcpy (id, own, sizeof own);
+  /* dp_costas_get_nco_freq() and dp_costas_get_norm_rate(), of each row. */
+  const double ts    = (double)s->tsamps;
+  const double kp    = s->order == 3 ? s->sf.kp : s->lf.kp;
+  const double nudge = kp / (2.0 * M_PI * ts);
+  const double rate  = s->order == 3 ? 1.0 / (2.0 * M_PI * ts * ts) : 0.0;
+  for (; n--; v += stride)
+    {
+      v[4] = v[2] + nudge * v[1];
+      v[5] *= rate;
+      v[6] = s->order;
+    }
+}
+
+/* What the kernel leaves of each symbol. */
+typedef struct
+{
+  size_t at[DP_TLM_ROWS]; /* the sample of the block it was dumped on */
+  double v[DP_TLM_ROWS][DP_COSTAS_TLM_COLS];
+} costas_rows_t;
+
+static void
+costas_tlm (const dp_costas_state_t *s, costas_rows_t *r, size_t n)
+{
+  int32_t id[DP_COSTAS_TLM_COLS];
+  if (!s->tlm.ctx)
+    return;
+  dp_costas_tlm_cols (s, id, r->v[0], DP_COSTAS_TLM_COLS, n);
+  dp_tlm_events (s->tlm.ctx, &s->tlm.symbol, id, DP_COSTAS_TLM_COLS, r->at,
+                 r->v[0], n);
+}
+
+void
 dp_costas_tlm_flush (const dp_costas_state_t *s)
 {
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_lock, s->lock_metric);
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_e, s->last_error);
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_freq, s->nco.norm_freq);
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_locked, (double)s->lock.locked);
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_nco, dp_costas_get_nco_freq (s));
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_freq_rate, dp_costas_get_norm_rate (s));
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_order, (double)dp_costas_get_order (s));
+  costas_rows_t r;
+  r.at[0] = 0;
+  dp_costas_tlm_row (s, r.v[0]);
+  costas_tlm (s, &r, 1);
 }
 
 /* A snapshot this object could hold: its embedded loop filter's gains are
@@ -182,10 +240,11 @@ costas_state_ok (const dp_costas_state_t *s)
 /* Serializable state — pointer-free POD whole-struct snapshot, with the
  * telemetry attachment zeroed in blobs and kept live across restore, and a
  * snapshot costas_state_ok() rejects refused untouched (see
- * DP_DEFINE_POD_STATE_TLM_CHECKED in dp_state.h). */
-DP_DEFINE_POD_STATE_TLM_CHECKED (dp_costas, dp_costas_state_t,
+ * DP_DEFINE_POD_STATE_TLM_RESTART in dp_state.h). */
+DP_DEFINE_POD_STATE_TLM_RESTART (dp_costas, dp_costas_state_t,
                                  DP_COSTAS_STATE_MAGIC,
-                                 DP_COSTAS_STATE_VERSION, tlm, costas_state_ok)
+                                 DP_COSTAS_STATE_VERSION, tlm, costas_state_ok,
+                                 costas_tlm_restart)
 
 int
 dp_costas_configure (dp_costas_state_t *state, double bn, double zeta)
@@ -217,49 +276,66 @@ dp_costas_steps_max_out (dp_costas_state_t *state)
   return 0; /* one symbol per tsamps >= 1 inputs, so symbols <= inputs */
 }
 
+/* The samples from x[*at] on, until the block ends or the rows are full;
+   returns the rows. No probe in it and nothing that asks for one: with
+   telemetry attached or not, the same machine code runs, and no call in the
+   loop makes the compiler spill the NCO and the sum it keeps in registers.
+
+   The sum is a local, taken from the state and put back once a symbol or a
+   block, and each addition is fenced: under -ffast-math GCC otherwise sums the
+   block's own samples first and adds what the last block left to that, or
+   keeps a second sum for the steer, and then the loop depends on where the
+   input was cut into blocks. */
+JM_FORCEINLINE static size_t
+costas_run (dp_costas_state_t *state, const float _Complex *x, size_t x_len,
+            size_t *at, float _Complex *out, size_t max_out, size_t *n_out,
+            costas_rows_t *rows)
+{
+  size_t n       = *at;
+  size_t emitted = *n_out;
+  size_t r       = 0;
+  while (n < x_len)
+    {
+      const size_t left
+          = state->acc_n < state->tsamps ? state->tsamps - state->acc_n : 1u;
+      const size_t k     = left < x_len - n ? left : x_len - n;
+      float _Complex sum = state->acc;
+      for (size_t i = 0; i < k; i++)
+        sum = dp_in_order_cf32 (sum + dp_costas_wipeoff (state, x[n + i]));
+      n += k;
+      if (k < left)
+        {
+          state->acc = sum;
+          state->acc_n += k;
+          break;
+        }
+      /* symbol boundary: dump, steer the loop, emit the prompt */
+      dp_costas_update (state, sum);
+      if (emitted < max_out)
+        out[emitted++] = sum / (float)state->tsamps;
+      state->acc   = 0.0f;
+      state->acc_n = 0;
+      rows->at[r]  = n - 1;
+      dp_costas_tlm_row (state, rows->v[r]);
+      if (++r == DP_TLM_ROWS)
+        break;
+    }
+  *at    = n;
+  *n_out = emitted;
+  return r;
+}
+
 size_t
 dp_costas_steps (dp_costas_state_t *state, const float _Complex *x,
                  size_t x_len, float _Complex *out, size_t max_out)
 {
-  size_t emitted = 0;
-  /* The telemetry check is hoisted to loop entry (attach is setup-time
-   * only — SPSC contract), so the detached loop contains NO call site:
-   * an extern call inside the loop forces the compiler to assume every
-   * state field is clobbered per iteration, spilling the register-cached
-   * NCO/accumulator hot state (measured ~20% slower detached on the
-   * symsync loops even though the call never executed). */
-  if (!state->tlm.ctx)
-    {
-      for (size_t n = 0; n < x_len; n++)
-        {
-          state->acc += dp_costas_wipeoff (state, x[n]);
-          if (++state->acc_n < state->tsamps)
-            continue;
-          /* symbol boundary: dump, steer the loop, emit the prompt */
-          float _Complex prompt = state->acc;
-          dp_costas_update (state, prompt);
-          if (emitted < max_out)
-            out[emitted++] = prompt / (float)state->tsamps;
-          state->acc   = 0.0f;
-          state->acc_n = 0;
-        }
-    }
-  else
-    {
-      for (size_t n = 0; n < x_len; n++)
-        {
-          state->acc += dp_costas_wipeoff (state, x[n]);
-          if (++state->acc_n < state->tsamps)
-            continue;
-          float _Complex prompt = state->acc;
-          dp_costas_update (state, prompt);
-          if (emitted < max_out)
-            out[emitted++] = prompt / (float)state->tsamps;
-          state->acc   = 0.0f;
-          state->acc_n = 0;
-          dp_costas_tlm_flush (state);
-        }
-    }
+  costas_rows_t rows;
+  size_t        at = 0, emitted = 0;
+  dp_tlm_event_take (state->tlm.ctx, &state->tlm.symbol, x_len);
+  while (at < x_len)
+    costas_tlm (
+        state, &rows,
+        costas_run (state, x, x_len, &at, out, max_out, &emitted, &rows));
   return emitted;
 }
 

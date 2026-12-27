@@ -181,9 +181,14 @@ class CarrierAcquisition:
         - "<prefix>.ready": the decision, 0 or 1.
 
         A dwell that reaches its give-up cap without deciding shows as a last
-        record with ".ready" 0 at ".n" equal to the cap. Setup path, never hot;
-        the context is borrowed and must outlive the attachment (SPSC rules in
-        dp_tlm/dp_tlm_core.h). Passing NULL detaches.
+        record with ".ready" 0 at ".n" equal to the cap.
+
+        A record's `n` is the last input sample of the block tested, whatever
+        blocks the input came in: the probes are on the enable
+        "<prefix>.dwell", numbered from the attach, and from a reset or a
+        restored state on. Setup path, never hot; the context is borrowed and
+        must outlive the attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
+        Passing NULL detaches.
 
         Parameters
         ----------

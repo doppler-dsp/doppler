@@ -2950,7 +2950,7 @@ def limits(R, d):
         "and a clobbered blob is rejected rather than reinterpreted",
     )
     R.limit(
-        li["nprobe"] == 15,
+        li["nprobe"] == 17,
         f"the receiver publishes {li['nprobe']} telemetry probes spanning "
         f"all three subsystems (`rx.car.*`, `rx.sync.*`, `rx.agc.*`)",
     )

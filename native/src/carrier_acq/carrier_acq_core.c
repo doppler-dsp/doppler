@@ -198,6 +198,7 @@ dp_carrier_acq_reset (dp_carrier_acq_state_t *state)
   state->n_blocks    = 0;
   state->ready       = false;
   state->residual_hz = 0.0;
+  dp_tlm_event_restart (state->tlm.ctx, &state->tlm.dwell);
 }
 
 /* Sub-bin refine the peak at `lag` directly off the detector's own
@@ -286,9 +287,10 @@ carrier_acq_ratio_threshold (const dp_carrier_acq_state_t *s, size_t n_blocks)
   return (float)(1.0 + z * spread);
 }
 
+/* `last` is where the block ends in the input of this steps() call. */
 static void
 carrier_acq_process_block (dp_carrier_acq_state_t *s,
-                           const float _Complex   *block)
+                           const float _Complex *block, size_t last)
 {
   dp_psd_accumulate (s->psd, block, s->psd->k.n);
   s->n_blocks++;
@@ -315,18 +317,27 @@ carrier_acq_process_block (dp_carrier_acq_state_t *s,
      state is public; the statistic is not recomputed here). */
   if (s->tlm.ctx)
     {
-      dp_tlm_emit (s->tlm.ctx, s->tlm.id_stat, s->det->test_stat);
-      dp_tlm_emit (s->tlm.ctx, s->tlm.id_thr, eta_nc);
-      dp_tlm_emit (s->tlm.ctx, s->tlm.id_hz,
-                   carrier_acq_lag_hz (s, (size_t)s->det->peak_col));
-      dp_tlm_emit (s->tlm.ctx, s->tlm.id_n, (double)s->n_blocks);
-      dp_tlm_emit (s->tlm.ctx, s->tlm.id_ready, (double)s->ready);
+      const int32_t id[5] = { s->tlm.id_stat, s->tlm.id_thr, s->tlm.id_hz,
+                              s->tlm.id_n, s->tlm.id_ready };
+      const double  v[5]  = { s->det->test_stat, eta_nc,
+                              carrier_acq_lag_hz (s, (size_t)s->det->peak_col),
+                              (double)s->n_blocks, (double)s->ready };
+      dp_tlm_events (s->tlm.ctx, &s->tlm.dwell, id, 5, &last, v, 1);
     }
 }
 
 int
 dp_carrier_acq_set_telemetry (dp_carrier_acq_state_t *state, dp_tlm_t *tlm,
                               const char *prefix, uint32_t decim)
+{
+  return dp_carrier_acq_set_telemetry_on (state, tlm, prefix, decim,
+                                          DP_TLM_OWN);
+}
+
+int
+dp_carrier_acq_set_telemetry_on (dp_carrier_acq_state_t *state, dp_tlm_t *tlm,
+                                 const char *prefix, uint32_t decim,
+                                 int enable)
 {
   if (!tlm) /* detach: the probe site reverts to one branch */
     {
@@ -341,15 +352,20 @@ dp_carrier_acq_set_telemetry (dp_carrier_acq_state_t *state, dp_tlm_t *tlm,
   for (size_t i = 0; i < 5; i++) /* every name before any registration */
     if (dp_tlm_name_join (name[i], p, sfx[i]) != DP_OK)
       return DP_ERR_INVALID;
+  dp_tlm_event_t ev;
+  const int      en = dp_tlm_event_attach (&ev, tlm, enable, p, "dwell");
+  if (en < 0)
+    return DP_ERR_INVALID; /* no room for the enable, or not one of tlm's */
   int id[5];
   for (size_t i = 0; i < 5; i++)
-    if ((id[i] = dp_tlm_probe (tlm, name[i], decim)) < 0)
+    if ((id[i] = dp_tlm_probe_on (tlm, name[i], decim, en)) < 0)
       return DP_ERR_INVALID; /* table full: attach fails whole */
   state->tlm.id_stat  = id[0];
   state->tlm.id_thr   = id[1];
   state->tlm.id_hz    = id[2];
   state->tlm.id_n     = id[3];
   state->tlm.id_ready = id[4];
+  state->tlm.dwell    = ev;
   state->tlm.ctx      = tlm; /* last: the emit site gates on ctx */
   return DP_OK;
 }
@@ -359,6 +375,9 @@ dp_carrier_acq_steps (dp_carrier_acq_state_t *state, const float _Complex *x,
                       size_t x_len)
 {
   size_t cap = carrier_acq_giveup_cap (state);
+  /* All of it, also what is ignored once decided: none of it is offered
+     again. */
+  dp_tlm_event_take (state->tlm.ctx, &state->tlm.dwell, x_len);
   if (state->ready || state->n_blocks >= cap)
     return;
 
@@ -375,14 +394,14 @@ dp_carrier_acq_steps (dp_carrier_acq_state_t *state, const float _Complex *x,
       off += take;
       if (state->carry_len == n_fft)
         {
-          carrier_acq_process_block (state, state->carry_buf);
+          carrier_acq_process_block (state, state->carry_buf, off - 1);
           state->carry_len = 0;
         }
     }
 
   while (!state->ready && state->n_blocks < cap && off + n_fft <= x_len)
     {
-      carrier_acq_process_block (state, x + off);
+      carrier_acq_process_block (state, x + off, off + n_fft - 1);
       off += n_fft;
     }
 
@@ -485,5 +504,6 @@ dp_carrier_acq_set_state (dp_carrier_acq_state_t *s, const void *blob)
   s->ready       = (bool)extra.ready;
   s->residual_hz = extra.residual_hz;
   s->carry_len   = (size_t)extra.carry_len;
+  dp_tlm_event_restart (s->tlm.ctx, &s->tlm.dwell);
   return DP_OK;
 }

@@ -44,6 +44,7 @@ _Telemetry attachment: a borrowed context + this object's probe ids. NULL ctx (t
 |  int32\_t | [**id\_locked**](#variable-id_locked)  <br> |
 |  int32\_t | [**id\_nco**](#variable-id_nco)  <br> |
 |  int32\_t | [**id\_order**](#variable-id_order)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**symbol**](#variable-symbol)  <br> |
 
 
 
@@ -225,6 +226,23 @@ int32_t dp_costas_tlm_t::id_order;
 
 
 "&lt;prefix&gt;.order" — publishes the order property ([**dp\_costas\_get\_order()**](costas__core_8h.md#function-dp_costas_get_order)), 2 or 3 
+
+
+        
+
+<hr>
+
+
+
+### variable symbol 
+
+```C++
+dp_tlm_event_t dp_costas_tlm_t::symbol;
+```
+
+
+
+A symbol was dumped: the probes' enable. 
 
 
         

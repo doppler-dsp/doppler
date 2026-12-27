@@ -1782,9 +1782,7 @@ typedef struct
    *   (dp_mpsk_receiver_set_telemetry(): its lock, the symbols' phase error
    *   ".demod.car.e" and its flag ".demod.car.locked", its timing loop, the
    *   symbols, its AGC), once per recovered symbol (the AGC's
-   *   pair once per gain update), and the timing loop's two filter terms
-   *   beside them, ".demod.sync.prop" and ".demod.sync.integ"
-   *   (dp_ratesync_loop_set_filter_telemetry());
+   *   pair once per gain update);
    * - "<prefix>.acq" -- the acquisition engine
    *   (dp_correlator_set_telemetry()), once per decided dwell;
    * - "<prefix>.rc" -- the rate converter between the code loop and the

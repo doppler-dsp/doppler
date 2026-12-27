@@ -522,9 +522,13 @@ class Despreader:
         integrators and ".nco" their complete commands, see
         dp_costas_set_telemetry() and dp_dll_set_telemetry()) — fourteen
         probes, all thinned by decim and emitted once per code period (the
-        despreader flushes both loops at its per-period update). Passing NULL
-        detaches both loops. Setup path, never hot; the context is borrowed and
-        must outlive the attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
+        despreader flushes both loops at its per-period update). A record's `n`
+        is the input sample whose arrival completed the period, whatever blocks
+        the input came in: both loops' probes are on the enable
+        "<prefix>.epoch", numbered from the attach, and from a reset or a
+        restored state on. Passing NULL detaches both loops. Setup path, never
+        hot; the context is borrowed and must outlive the attachment (SPSC
+        rules in dp_tlm/dp_tlm_core.h).
 
         Parameters
         ----------
@@ -3353,9 +3357,7 @@ class AsyncDsssReceiver:
           (dp_mpsk_receiver_set_telemetry(): its lock, the symbols' phase error
           ".demod.car.e" and its flag ".demod.car.locked", its timing loop, the
           symbols, its AGC), once per recovered symbol (the AGC's pair once per
-          gain update), and the timing loop's two filter terms beside them,
-          ".demod.sync.prop" and ".demod.sync.integ"
-          (dp_ratesync_loop_set_filter_telemetry());
+          gain update);
         - "<prefix>.acq" -- the acquisition engine
           (dp_correlator_set_telemetry()), once per decided dwell;
         - "<prefix>.rc" -- the rate converter between the code loop and the
@@ -4745,9 +4747,7 @@ class Ccsds415Receiver:
           (dp_mpsk_receiver_set_telemetry(): its lock, the symbols' phase error
           ".demod.car.e" and its flag ".demod.car.locked", its timing loop, the
           symbols, its AGC), once per recovered symbol (the AGC's pair once per
-          gain update), and the timing loop's two filter terms beside them,
-          ".demod.sync.prop" and ".demod.sync.integ"
-          (dp_ratesync_loop_set_filter_telemetry());
+          gain update);
         - "<prefix>.acq" -- the acquisition engine
           (dp_correlator_set_telemetry()), once per decided dwell;
         - "<prefix>.rc" -- the rate converter between the code loop and the

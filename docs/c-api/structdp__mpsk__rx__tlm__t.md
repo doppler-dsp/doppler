@@ -44,6 +44,7 @@ _Telemetry attachment for the receiver's own seven probes._ [More...](#detailed-
 |  int32\_t | [**id\_nco**](#variable-id_nco)  <br> |
 |  int32\_t | [**id\_sym\_i**](#variable-id_sym_i)  <br> |
 |  int32\_t | [**id\_sym\_q**](#variable-id_sym_q)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**symbol**](#variable-symbol)  <br> |
 
 
 
@@ -235,6 +236,23 @@ int32_t dp_mpsk_rx_tlm_t::id_sym_q;
 
 "&lt;prefix&gt;.sym.q" — recovered symbol, imag 
  
+
+
+        
+
+<hr>
+
+
+
+### variable symbol 
+
+```C++
+dp_tlm_event_t dp_mpsk_rx_tlm_t::symbol;
+```
+
+
+
+A symbol came out: both loops' enable. 
 
 
         

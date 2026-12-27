@@ -91,11 +91,14 @@ _Costas carrier-tracking loop (integer-NCO de-rotation + PI loop)._ [More...](#d
 |  int | [**dp\_costas\_set\_norm\_rate**](#function-dp_costas_set_norm_rate) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state, double val) <br>_Seed the third-order filter's carrier rate, as_ [_**dp\_costas\_set\_norm\_freq()**_](costas__core_8h.md#function-dp_costas_set_norm_freq) _seeds the frequency._ |
 |  int | [**dp\_costas\_set\_order**](#function-dp_costas_set_order) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state, int order, double bn) <br>_Select the active loop filter on a live loop: order 2 (the PI loop every Costas starts on) or order 3 (StateFilter, which also tracks the carrier's rate), at loop bandwidth_ `bn` _._ |
 |  int | [**dp\_costas\_set\_state**](#function-dp_costas_set_state) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state, const void \* blob) <br>_Restore a state written by_ [_**dp\_costas\_get\_state()**_](costas__core_8h.md#function-dp_costas_get_state) _._ |
-|  int | [**dp\_costas\_set\_telemetry**](#function-dp_costas_set_telemetry) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context and register the carrier loop's probes on it. Registers seven probes, emitted once per dumped symbol and further thinned by decim: "&lt;prefix&gt;.lock" (the \|Re P\|/\|P\| lock-metric EMA, 1 = phase-locked), "&lt;prefix&gt;.e" (the PLL discriminator output — the loop stress), "&lt;prefix&gt;.freq" (the NCO's frequency register, which holds the loop filter's integrator: the loop's frequency memory, cycles/sample), "&lt;prefix&gt;.locked" (the verify-counted lock decision, 0/1 — see dp\_costas\_configure\_lock) and "&lt;prefix&gt;.nco" (the complete loop-filter output, the integrator plus the proportional term, cycles/sample —_ [_**dp\_costas\_get\_nco\_freq()**_](costas__core_8h.md#function-dp_costas_get_nco_freq) _; its mean rides a frequency ramp with no lag, where ".freq" lags by the loop's ramp error), "&lt;prefix&gt;.freq\_rate" (the norm\_rate property: the third-order filter's rate, cycles/sample^2 —_[_**dp\_costas\_get\_norm\_rate()**_](costas__core_8h.md#function-dp_costas_get_norm_rate) _; a loop's complete output includes every integrator) and "&lt;prefix&gt;.order" (the order property, 2 or 3, so a capture shows when a switch happened). Both are registered and emitted at either order, ".freq\_rate" reading exactly 0 at order 2, which holds no rate: the order can change on a live, attached loop (_[_**dp\_costas\_set\_order()**_](costas__core_8h.md#function-dp_costas_set_order) _), so a probe present only at order 3 would make the probe table depend on when the attach happened. Passing NULL detaches. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in_[_**dp\_tlm/dp\_tlm\_core.h**_](dp__tlm__core_8h.md) _)._ |
+|  int | [**dp\_costas\_set\_telemetry**](#function-dp_costas_set_telemetry) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context and register the carrier loop's probes on it. Registers seven probes, emitted once per dumped symbol and further thinned by decim: "&lt;prefix&gt;.lock" (the \|Re P\|/\|P\| lock-metric EMA, 1 = phase-locked), "&lt;prefix&gt;.e" (the PLL discriminator output — the loop stress), "&lt;prefix&gt;.freq" (the NCO's frequency register, which holds the loop filter's integrator: the loop's frequency memory, cycles/sample), "&lt;prefix&gt;.locked" (the verify-counted lock decision, 0/1 — see dp\_costas\_configure\_lock) and "&lt;prefix&gt;.nco" (the complete loop-filter output, the integrator plus the proportional term, cycles/sample —_ [_**dp\_costas\_get\_nco\_freq()**_](costas__core_8h.md#function-dp_costas_get_nco_freq) _; its mean rides a frequency ramp with no lag, where ".freq" lags by the loop's ramp error), "&lt;prefix&gt;.freq\_rate" (the norm\_rate property: the third-order filter's rate, cycles/sample^2 —_[_**dp\_costas\_get\_norm\_rate()**_](costas__core_8h.md#function-dp_costas_get_norm_rate) _; a loop's complete output includes every integrator) and "&lt;prefix&gt;.order" (the order property, 2 or 3, so a capture shows when a switch happened). Both are registered and emitted at either order, ".freq\_rate" reading exactly 0 at order 2, which holds no rate: the order can change on a live, attached loop (_[_**dp\_costas\_set\_order()**_](costas__core_8h.md#function-dp_costas_set_order) _), so a probe present only at order 3 would make the probe table depend on when the attach happened. Passing NULL detaches._ |
+|  int | [**dp\_costas\_set\_telemetry\_on**](#function-dp_costas_set_telemetry_on) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim, int enable) <br>[_**dp\_costas\_set\_telemetry()**_](costas__core_8h.md#function-dp_costas_set_telemetry) _for a Costas inside another object: its probes go on an enable that object registered._ |
 |  size\_t | [**dp\_costas\_state\_bytes**](#function-dp_costas_state_bytes) (const [**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state) <br>_Serialized-state byte size._  |
 |  size\_t | [**dp\_costas\_steps**](#function-dp_costas_steps) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_De-rotate a cf32 block with the carrier NCO, integrate-and-dump each symbol, and emit one decision-directed Costas prompt per symbol._  |
 |  size\_t | [**dp\_costas\_steps\_max\_out**](#function-dp_costas_steps_max_out) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state) <br>_Output capacity hint for_ [_**dp\_costas\_steps()**_](costas__core_8h.md#function-dp_costas_steps) _: always 0._ |
-|  void | [**dp\_costas\_tlm\_flush**](#function-dp_costas_tlm_flush) (const [**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* s) <br>_Emit the carrier loop's telemetry records for the symbol just dumped._  |
+|  void | [**dp\_costas\_tlm\_cols**](#function-dp_costas_tlm_cols) (const [**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* s, int32\_t \* id, double \* v, size\_t stride, size\_t n) <br>_Name the columns_ [_**dp\_costas\_tlm\_row()**_](costas__core_8h.md#function-dp_costas_tlm_row) _left and convert them to the probes' units, in place._ |
+|  void | [**dp\_costas\_tlm\_flush**](#function-dp_costas_tlm_flush) (const [**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* s) <br>_Report the symbol just dumped: a block of one event._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_costas\_tlm\_row**](#function-dp_costas_tlm_row) (const [**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* s, double \* v) <br>_The telemetry row of the symbol just dumped._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_costas\_update**](#function-dp_costas_update) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* s, float \_Complex P) <br>_Per-symbol carrier update: discriminator -&gt; loop filter -&gt; steer NCO._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**dp\_costas\_wipeoff**](#function-dp_costas_wipeoff) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* s, float \_Complex x) <br>_Per-sample carrier wipe-off: de-rotate_ `x` _by the NCO, advance it._ |
 
@@ -132,7 +135,8 @@ _Costas carrier-tracking loop (integer-NCO de-rotation + PI loop)._ [More...](#d
 | define  | [**DP\_COSTAS\_EPS**](costas__core_8h.md#define-dp_costas_eps)  `1e-12f`<br>_Numerical guard added to \|P\| in the discriminator and lock metric so a zero prompt cannot divide by zero (not tunable)._  |
 | define  | [**DP\_COSTAS\_LOCK\_ALPHA**](costas__core_8h.md#define-dp_costas_lock_alpha)  `0.1`<br>_EMA smoothing factor (per symbol) for the \|Re P\|/\|P\| lock metric, the input to the lock detector._  |
 | define  | [**DP\_COSTAS\_STATE\_MAGIC**](costas__core_8h.md#define-dp_costas_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('C', 'S', 'T', 'S')`<br>_State-blob magic for the Costas loop (FourCC "CSTS")._  |
-| define  | [**DP\_COSTAS\_STATE\_VERSION**](costas__core_8h.md#define-dp_costas_state_version)  `6u /\* v6: StateFilter's mark (#4144); v5: LockDet's stated rates (#4046); v4: sf + order \*/`<br>_State-blob layout version (v4 added the third-order filter and the active order; v3 the lockdet decision rule)._  |
+| define  | [**DP\_COSTAS\_STATE\_VERSION**](costas__core_8h.md#define-dp_costas_state_version)  `7u /\* v7: the telemetry attachment's event, zero in the blob (#4164); v6: StateFilter's mark (#4144); v5: LockDet's stated rates (#4046); v4: sf + order \*/`<br>_State-blob layout version (v4 added the third-order filter and the active order; v3 the lockdet decision rule)._  |
+| define  | [**DP\_COSTAS\_TLM\_COLS**](costas__core_8h.md#define-dp_costas_tlm_cols)  `7`<br> |
 
 ## Detailed Description
 
@@ -1091,7 +1095,7 @@ DP\_OK, or DP\_ERR\_INVALID on a magic, version, endian or size mismatch or a pa
 
 ### function dp\_costas\_set\_telemetry 
 
-_Attach (or detach) a telemetry context and register the carrier loop's probes on it. Registers seven probes, emitted once per dumped symbol and further thinned by decim: "&lt;prefix&gt;.lock" (the \|Re P\|/\|P\| lock-metric EMA, 1 = phase-locked), "&lt;prefix&gt;.e" (the PLL discriminator output — the loop stress), "&lt;prefix&gt;.freq" (the NCO's frequency register, which holds the loop filter's integrator: the loop's frequency memory, cycles/sample), "&lt;prefix&gt;.locked" (the verify-counted lock decision, 0/1 — see dp\_costas\_configure\_lock) and "&lt;prefix&gt;.nco" (the complete loop-filter output, the integrator plus the proportional term, cycles/sample —_ [_**dp\_costas\_get\_nco\_freq()**_](costas__core_8h.md#function-dp_costas_get_nco_freq) _; its mean rides a frequency ramp with no lag, where ".freq" lags by the loop's ramp error), "&lt;prefix&gt;.freq\_rate" (the norm\_rate property: the third-order filter's rate, cycles/sample^2 —_[_**dp\_costas\_get\_norm\_rate()**_](costas__core_8h.md#function-dp_costas_get_norm_rate) _; a loop's complete output includes every integrator) and "&lt;prefix&gt;.order" (the order property, 2 or 3, so a capture shows when a switch happened). Both are registered and emitted at either order, ".freq\_rate" reading exactly 0 at order 2, which holds no rate: the order can change on a live, attached loop (_[_**dp\_costas\_set\_order()**_](costas__core_8h.md#function-dp_costas_set_order) _), so a probe present only at order 3 would make the probe table depend on when the attach happened. Passing NULL detaches. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in_[_**dp\_tlm/dp\_tlm\_core.h**_](dp__tlm__core_8h.md) _)._
+_Attach (or detach) a telemetry context and register the carrier loop's probes on it. Registers seven probes, emitted once per dumped symbol and further thinned by decim: "&lt;prefix&gt;.lock" (the \|Re P\|/\|P\| lock-metric EMA, 1 = phase-locked), "&lt;prefix&gt;.e" (the PLL discriminator output — the loop stress), "&lt;prefix&gt;.freq" (the NCO's frequency register, which holds the loop filter's integrator: the loop's frequency memory, cycles/sample), "&lt;prefix&gt;.locked" (the verify-counted lock decision, 0/1 — see dp\_costas\_configure\_lock) and "&lt;prefix&gt;.nco" (the complete loop-filter output, the integrator plus the proportional term, cycles/sample —_ [_**dp\_costas\_get\_nco\_freq()**_](costas__core_8h.md#function-dp_costas_get_nco_freq) _; its mean rides a frequency ramp with no lag, where ".freq" lags by the loop's ramp error), "&lt;prefix&gt;.freq\_rate" (the norm\_rate property: the third-order filter's rate, cycles/sample^2 —_[_**dp\_costas\_get\_norm\_rate()**_](costas__core_8h.md#function-dp_costas_get_norm_rate) _; a loop's complete output includes every integrator) and "&lt;prefix&gt;.order" (the order property, 2 or 3, so a capture shows when a switch happened). Both are registered and emitted at either order, ".freq\_rate" reading exactly 0 at order 2, which holds no rate: the order can change on a live, attached loop (_[_**dp\_costas\_set\_order()**_](costas__core_8h.md#function-dp_costas_set_order) _), so a probe present only at order 3 would make the probe table depend on when the attach happened. Passing NULL detaches._
 ```C++
 int dp_costas_set_telemetry (
     dp_costas_state_t * state,
@@ -1103,7 +1107,7 @@ int dp_costas_set_telemetry (
 
 
 
-
+A record's `n` is the input sample whose arrival completed the symbol, whatever blocks the input came in: the probes are on the enable "&lt;prefix&gt;.symbol", numbered from the attach, and from a reset or a restored state on. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)). 
 
 **Parameters:**
 
@@ -1134,6 +1138,51 @@ DP\_OK, or DP\_ERR\_INVALID when the prefix is longer than that or the probe tab
 True
 ```
  
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_costas\_set\_telemetry\_on 
+
+[_**dp\_costas\_set\_telemetry()**_](costas__core_8h.md#function-dp_costas_set_telemetry) _for a Costas inside another object: its probes go on an enable that object registered._
+```C++
+int dp_costas_set_telemetry_on (
+    dp_costas_state_t * state,
+    dp_tlm_t * tlm,
+    const char * prefix,
+    uint32_t decim,
+    int enable
+) 
+```
+
+
+
+See [**dp\_dll\_set\_telemetry\_on()**](dll__core_8h.md#function-dp_dll_set_telemetry_on), which it is the same as; a composer that dumps the symbols itself ([**dp\_costas\_update()**](costas__core_8h.md#function-dp_costas_update)) fills [**dp\_costas\_tlm\_row()**](costas__core_8h.md#function-dp_costas_tlm_row) into its own rows.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `tlm` Telemetry context to attach, or NULL to detach. 
+* `prefix` Probe-name prefix, as there. 
+* `decim` Emit every decim-th symbol; &gt;= 1. 
+* `enable` The composer's enable, 0 for the block's, or DP\_TLM\_OWN for what [**dp\_costas\_set\_telemetry()**](costas__core_8h.md#function-dp_costas_set_telemetry) does. 
+
+
+
+**Returns:**
+
+As [**dp\_costas\_set\_telemetry()**](costas__core_8h.md#function-dp_costas_set_telemetry); also DP\_ERR\_INVALID on an enable the context never issued. 
 
 
 
@@ -1280,9 +1329,44 @@ The output is one prompt per `tsamps` inputs, so it never exceeds the input leng
 
 
 
+### function dp\_costas\_tlm\_cols 
+
+_Name the columns_ [_**dp\_costas\_tlm\_row()**_](costas__core_8h.md#function-dp_costas_tlm_row) _left and convert them to the probes' units, in place._
+```C++
+void dp_costas_tlm_cols (
+    const dp_costas_state_t * s,
+    int32_t * id,
+    double * v,
+    size_t stride,
+    size_t n
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+* `id` Receives the probe id of each column. 
+* `v` The first row's first Costas column. 
+* `stride` Values from one row to the next. 
+* `n` Rows. 
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_costas\_tlm\_flush 
 
-_Emit the carrier loop's telemetry records for the symbol just dumped._ 
+_Report the symbol just dumped: a block of one event._ 
 ```C++
 void dp_costas_tlm_flush (
     const dp_costas_state_t * s
@@ -1291,7 +1375,7 @@ void dp_costas_tlm_flush (
 
 
 
-Out-of-line on purpose: the emit machinery must not inline into a per-sample hot loop (inlined ring-write expansions bloat the loop body and an extern call site forces per-iteration state reloads — both measured ~20% slower detached on other loops). Callers gate on `s->tlm.ctx` and call this once per dumped symbol. Records the seven probes [**dp\_costas\_set\_telemetry()**](costas__core_8h.md#function-dp_costas_set_telemetry) registers, in its order. A composing tracking channel (the DSSS despreader) calls this from its own per-epoch update.
+For a caller that steps the loop itself, once a symbol. On an enable of its own the event is on the first sample of the last [**dp\_tlm\_event\_take()**](dp__tlm__core_8h.md#function-dp_tlm_event_take).
 
 
 
@@ -1299,7 +1383,39 @@ Out-of-line on purpose: the emit machinery must not inline into a per-sample hot
 **Parameters:**
 
 
-* `s` State with a non-NULL tlm.ctx (caller-checked). 
+* `s` Must be non-NULL; detached, this does nothing. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_costas\_tlm\_row 
+
+_The telemetry row of the symbol just dumped._ 
+```C++
+JM_FORCEINLINE void dp_costas_tlm_row (
+    const dp_costas_state_t * s,
+    double * v
+) 
+```
+
+
+
+What a kernel leaves of a symbol: the fields as the loop holds them, a column for each probe in the order of [**dp\_costas\_tlm\_cols()**](costas__core_8h.md#function-dp_costas_tlm_cols), which names and converts them after the kernel. An object that runs this part inside its own loop puts them in its own row.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+* `v` Receives [**DP\_COSTAS\_TLM\_COLS**](costas__core_8h.md#define-dp_costas_tlm_cols) values. 
 
 
 
@@ -1437,11 +1553,28 @@ _State-blob magic for the Costas loop (FourCC "CSTS")._
 
 _State-blob layout version (v4 added the third-order filter and the active order; v3 the lockdet decision rule)._ 
 ```C++
-#define DP_COSTAS_STATE_VERSION `6u /* v6: StateFilter's mark (#4144); v5: LockDet's stated rates (#4046); v4: sf + order */`
+#define DP_COSTAS_STATE_VERSION `7u /* v7: the telemetry attachment's event, zero in the blob (#4164); v6: StateFilter's mark (#4144); v5: LockDet's stated rates (#4046); v4: sf + order */`
 ```
 
 
 
+
+<hr>
+
+
+
+### define DP\_COSTAS\_TLM\_COLS 
+
+```C++
+#define DP_COSTAS_TLM_COLS `7`
+```
+
+
+
+Probes of a Costas loop: the columns of its row. 
+
+
+        
 
 <hr>
 

@@ -297,7 +297,7 @@ def run_sync(
 ):
     """Push one stream through a RateSync and return it with its symbols.
 
-    With `probes`, the loop's six telemetry channels are captured — the
+    With `probes`, the loop's eight telemetry channels are captured — the
     object's own instrumentation, rather than anything recomputed here.
 
     `ted` selects the detector. It is a real parameter rather than a
@@ -639,7 +639,7 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
     ),
     (
         "C34",
-        "set_telemetry registers six probes; the attach fails WHOLE",
+        "set_telemetry registers eight probes; the attach fails WHOLE",
         "§16 NEW",
     ),
     ("C35", "rate_est departs from nominal by the sample-clock offset", "§4"),
@@ -1687,10 +1687,11 @@ def characterise() -> Data:
     rs, y, rec = run_sync(x, 8.0, bn=0.01, probes=True)
     d.tlm_names = sorted(rec)
     R.md(
-        "Six probes, emitted once per recovered symbol: `e` is what the "
-        "detector saw, `ctrl` is what the filter did about it, and `mu` is "
-        "where the sampling instant ended up — the only one of the three "
-        "that is a physical position rather than a correction. This report "
+        "Eight probes, emitted once per recovered symbol: `e` is what the "
+        "detector saw, `ctrl` is what the filter did about it, `prop` and "
+        "`integ` are the filter's two terms, and `mu` is where the sampling "
+        "instant ended up — the only one of them that is a physical "
+        "position rather than a correction. This report "
         "reads the loop through them rather than recomputing anything."
     )
     R.md()
@@ -2574,8 +2575,8 @@ def limits(d: Data) -> None:
 
     # --- telemetry --------------------------------------------------------
     R.limit(
-        len(d.tlm_names) == 6,
-        f"the loop publishes exactly six probes ({len(d.tlm_names)})",
+        len(d.tlm_names) == 8,
+        f"the loop publishes exactly eight probes ({len(d.tlm_names)})",
     )
     R.limit(
         set(d.tlm_names)
@@ -2586,8 +2587,10 @@ def limits(d: Data) -> None:
             "sync.lock",
             "sync.locked",
             "sync.mu",
+            "sync.prop",
+            "sync.integ",
         },
-        "and they are e / ctrl / rate / lock / locked / mu",
+        "and they are e / ctrl / rate / lock / locked / mu / prop / integ",
     )
     worst = max(abs(got / say - 1) for _, got, say in d.intervals)
     R.limit(

@@ -13,6 +13,10 @@ so at odd lengths the twins differed in the last bits (#3782). The fix both
 times was one compiled body, which every caller then runs: ``DP_ONE_BODY``
 (noinline, noclone; ``native/inc/doppler/dp_one_body_private.h``).
 
+A tracking loop needs no such body to give the same symbols with telemetry
+attached and without: it has one path, watched or not (docs/design/
+telemetry.md). Two of its methods that must agree do, as here.
+
 ``ONE_BODY`` below is the ONE declaration of which functions need it, each
 with the test that relies on it; the tests' comments point here. The gate
 fails when a listed function is not defined in its file, so a rename
@@ -47,6 +51,11 @@ ONE_BODY: dict[str, dict[str, str]] = {
         "corr2d_dd_row": "test_correlator_core.c _test_row_groups_dd",
         "corr2d_group": "test_correlator_core.c _test_row_groups",
         "corr2d_general_frame": "test_correlator_core.c _test_batch",
+    },
+    "native/src/mpsk_receiver/mpsk_receiver_core.c": {
+        "mpsk_rx_run_at": "test_mpsk_receiver_core.c",
+        "mpsk_rx_run_complex": "test_mpsk_receiver_core.c",
+        "mpsk_rx_run_real": "test_mpsk_receiver_core.c",
     },
 }
 

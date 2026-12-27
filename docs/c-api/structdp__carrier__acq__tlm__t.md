@@ -37,6 +37,7 @@ _Telemetry attachment: a borrowed context and this object's probe ids. NULL ctx 
 | Type | Name |
 | ---: | :--- |
 |  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**ctx**](#variable-ctx)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**dwell**](#variable-dwell)  <br> |
 |  int32\_t | [**id\_hz**](#variable-id_hz)  <br> |
 |  int32\_t | [**id\_n**](#variable-id_n)  <br> |
 |  int32\_t | [**id\_ready**](#variable-id_ready)  <br> |
@@ -100,6 +101,24 @@ dp_tlm_t* dp_carrier_acq_tlm_t::ctx;
 
 
 NULL = detached. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable dwell 
+
+```C++
+dp_tlm_event_t dp_carrier_acq_tlm_t::dwell;
+```
+
+
+
+A block was tested: the probes' enable. 
  
 
 

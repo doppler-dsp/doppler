@@ -1,4 +1,5 @@
 #include "doppler/despreader/despreader_core.h"
+#include "doppler/dp_one_body_private.h"
 #include "doppler/mpsk/mpsk_core.h" /* dp_mpsk_bpsk_bit -- the ONE polarity */
 
 #include <stdio.h>
@@ -117,11 +118,20 @@ dp_despreader_reset (dp_despreader_state_t *state)
   dp_costas_reset (&state->car);
   dp_dll_reset (&state->code);
   bitsync_reset (state);
+  dp_tlm_event_restart (state->tlm_ctx, &state->tlm_epoch);
 }
 
 int
 dp_despreader_set_telemetry (dp_despreader_state_t *state, dp_tlm_t *tlm,
                              const char *prefix, uint32_t decim)
+{
+  return dp_despreader_set_telemetry_on (state, tlm, prefix, decim,
+                                         DP_TLM_OWN);
+}
+
+int
+dp_despreader_set_telemetry_on (dp_despreader_state_t *state, dp_tlm_t *tlm,
+                                const char *prefix, uint32_t decim, int enable)
 {
   if (!tlm) /* detach both embedded loops */
     {
@@ -148,14 +158,27 @@ dp_despreader_set_telemetry (dp_despreader_state_t *state, dp_tlm_t *tlm,
   dp_tlm_t *scratch = dp_tlm_create (1);
   if (!scratch)
     return DP_ERR_MEMORY;
-  int rc = dp_costas_set_telemetry (&state->car, scratch, car, decim);
+  /* A composer's enable is on its context already, and needs no room: the
+   * block's stands for it here. */
+  dp_tlm_event_t ev;
+  int            en = dp_tlm_event_attach (
+      &ev, scratch, enable == DP_TLM_OWN ? DP_TLM_OWN : 0, p, "epoch");
+  int rc = en < 0 ? DP_ERR_INVALID
+                  : dp_costas_set_telemetry_on (&state->car, scratch, car,
+                                                decim, en);
   if (rc == DP_OK)
-    rc = dp_dll_set_telemetry (&state->code, scratch, code, decim);
+    rc = dp_dll_set_telemetry_on (&state->code, scratch, code, decim, en);
   if (rc == DP_OK && !dp_tlm_has_room_for (tlm, scratch))
     rc = DP_ERR_INVALID;
   (void)dp_costas_set_telemetry (&state->car, NULL, p, decim);
   (void)dp_dll_set_telemetry (&state->code, NULL, p, decim);
   dp_tlm_destroy (scratch);
+  if (rc == DP_OK)
+    {
+      en = dp_tlm_event_attach (&ev, tlm, enable, p, "epoch");
+      if (en < 0) /* not one of tlm's */
+        rc = DP_ERR_INVALID;
+    }
   if (rc != DP_OK)
     {
       state->tlm_ctx = NULL;
@@ -164,26 +187,58 @@ dp_despreader_set_telemetry (dp_despreader_state_t *state, dp_tlm_t *tlm,
   /* Pure forwarder: the carrier loop under "<prefix>.car", the code loop
    * under "<prefix>.code". After the dry run neither can refuse; if one
    * did, the first is unwound so nothing is left half-armed. */
-  rc = dp_costas_set_telemetry (&state->car, tlm, car, decim);
+  rc = dp_costas_set_telemetry_on (&state->car, tlm, car, decim, en);
   if (rc != DP_OK)
     return rc;
-  rc = dp_dll_set_telemetry (&state->code, tlm, code, decim);
+  rc = dp_dll_set_telemetry_on (&state->code, tlm, code, decim, en);
   if (rc != DP_OK)
     {
       (void)dp_costas_set_telemetry (&state->car, NULL, p, decim);
       return rc;
     }
-  state->tlm_ctx = tlm; /* the block loops gate on this */
+  state->tlm_epoch = ev;
+  state->tlm_ctx   = tlm; /* the block loops gate on this */
   return DP_OK;
 }
 
-/* Emit both loops' telemetry for the code period just closed. Out-of-line
- * on purpose (see the hoisted split in dp_despreader_steps). */
-static void
-despreader_tlm_flush_ (const dp_despreader_state_t *ch)
+/* What a block leaves of each code period: both loops', which this object
+   closes the periods of. */
+enum
 {
-  dp_costas_tlm_flush (&ch->car);
-  dp_dll_tlm_flush (&ch->code);
+  DESPREAD_COLS = DP_COSTAS_TLM_COLS + DP_DLL_TLM_COLS
+};
+typedef struct
+{
+  size_t n;               /* periods in it                          */
+  size_t at[DP_TLM_ROWS]; /* the sample of the block each closed on */
+  double v[DP_TLM_ROWS][DESPREAD_COLS];
+} despread_rows_t;
+
+/* The periods in `r`, as records; and none are left in it. */
+static void
+despreader_tlm (const dp_despreader_state_t *ch, despread_rows_t *r)
+{
+  const size_t n = r->n;
+  int32_t      id[DESPREAD_COLS];
+  r->n = 0;
+  if (!ch->tlm_ctx)
+    return;
+  dp_costas_tlm_cols (&ch->car, id, r->v[0], DESPREAD_COLS, n);
+  dp_dll_tlm_cols (&ch->code, id + DP_COSTAS_TLM_COLS,
+                   r->v[0] + DP_COSTAS_TLM_COLS, DESPREAD_COLS, n);
+  dp_tlm_events (ch->tlm_ctx, &ch->tlm_epoch, id, DESPREAD_COLS, r->at,
+                 r->v[0], n);
+}
+
+/* Sample `at` of the block closed a period: its row. */
+static void
+despreader_row (const dp_despreader_state_t *ch, despread_rows_t *r, size_t at)
+{
+  r->at[r->n] = at;
+  dp_costas_tlm_row (&ch->car, r->v[r->n]);
+  dp_dll_tlm_row (&ch->code, r->v[r->n] + DP_COSTAS_TLM_COLS);
+  if (++r->n == DP_TLM_ROWS)
+    despreader_tlm (ch, r);
 }
 
 /* Serializable state — costas + dll children as nested sub-blobs, then the
@@ -230,6 +285,7 @@ dp_despreader_set_state (dp_despreader_state_t *s, const void *blob)
   s->bit_acc       = dp_r_f64 (&_r);
   s->prev_sign     = (int)dp_r_u32 (&_r);
   s->have_prev     = (int)dp_r_u32 (&_r);
+  dp_tlm_event_restart (s->tlm_ctx, &s->tlm_epoch);
   return DP_OK;
 }
 
@@ -243,8 +299,8 @@ dp_despreader_set_state (dp_despreader_state_t *s, const void *blob)
  * steers only at a period's close, so one frequency holds for the run and
  * the next applies from the sample after it. On a code-period boundary, dump
  * the prompt, update both loops, and return 1 with the normalised prompt in
- * *prompt. */
-static int
+ * *prompt. One body, for steps() and bits(), watched or not. */
+DP_ONE_BODY static int
 process_run (dp_despreader_state_t *ch, const float _Complex *x, size_t x_len,
              size_t *n, float _Complex *prompt)
 {
@@ -296,35 +352,20 @@ size_t
 dp_despreader_steps (dp_despreader_state_t *state, const float _Complex *x,
                      size_t x_len, float _Complex *out, size_t max_out)
 {
-  size_t emitted = 0;
-  /* The telemetry check is hoisted to loop entry (attach is setup-time
-   * only — SPSC contract), so the detached loop contains NO call site:
-   * an extern call inside the loop forces the compiler to assume every
-   * state field is clobbered per iteration, spilling the register-cached
-   * correlator/NCO hot state (measured ~20% slower detached on the
-   * symsync loops even though the call never executed). */
-  if (!state->tlm_ctx)
+  size_t          emitted = 0;
+  despread_rows_t rows;
+  rows.n = 0;
+  dp_tlm_event_take (state->tlm_ctx, &state->tlm_epoch, x_len);
+  for (size_t n = 0; n < x_len;)
     {
-      for (size_t n = 0; n < x_len;)
-        {
-          float _Complex prompt;
-          if (process_run (state, x, x_len, &n, &prompt) && emitted < max_out)
-            out[emitted++] = prompt;
-        }
+      float _Complex prompt;
+      if (!process_run (state, x, x_len, &n, &prompt))
+        continue;
+      if (emitted < max_out)
+        out[emitted++] = prompt;
+      despreader_row (state, &rows, n - 1);
     }
-  else
-    {
-      for (size_t n = 0; n < x_len;)
-        {
-          float _Complex prompt;
-          if (process_run (state, x, x_len, &n, &prompt))
-            {
-              if (emitted < max_out)
-                out[emitted++] = prompt;
-              despreader_tlm_flush_ (state);
-            }
-        }
-    }
+  despreader_tlm (state, &rows);
   return emitted;
 }
 
@@ -386,21 +427,21 @@ size_t
 dp_despreader_bits (dp_despreader_state_t *state, const float _Complex *x,
                     size_t x_len, uint8_t *out, size_t max_out)
 {
-  size_t emitted = 0;
-  /* Guarded in-loop flush (not the steps() split): this loop already
-   * makes a per-period call (bit_sync), so there is no pristine
-   * register-resident fast path to protect. */
+  size_t          emitted = 0;
+  despread_rows_t rows;
+  rows.n = 0;
+  dp_tlm_event_take (state->tlm_ctx, &state->tlm_epoch, x_len);
   for (size_t n = 0; n < x_len;)
     {
       float _Complex prompt;
       if (!process_run (state, x, x_len, &n, &prompt))
         continue;
-      if (state->tlm_ctx)
-        despreader_tlm_flush_ (state);
+      despreader_row (state, &rows, n - 1);
       uint8_t bit;
       if (bit_sync (state, prompt, &bit) && emitted < max_out)
         out[emitted++] = bit;
     }
+  despreader_tlm (state, &rows);
   return emitted;
 }
 

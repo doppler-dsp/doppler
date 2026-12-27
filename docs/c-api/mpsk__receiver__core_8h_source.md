@@ -140,6 +140,10 @@ extern "C"
 
   int dp_mpsk_receiver_set_telemetry (dp_mpsk_receiver_state_t *state, dp_tlm_t *tlm,
                                    const char *prefix, uint32_t decim);
+
+  int dp_mpsk_receiver_set_telemetry_on (dp_mpsk_receiver_state_t *state,
+                                         dp_tlm_t *tlm, const char *prefix,
+                                         uint32_t decim, int enable);
   double dp_mpsk_receiver_get_timing_rate (const dp_mpsk_receiver_state_t *state);
   int    dp_mpsk_receiver_get_m (const dp_mpsk_receiver_state_t *state);
   double dp_mpsk_receiver_get_sps (const dp_mpsk_receiver_state_t *state);

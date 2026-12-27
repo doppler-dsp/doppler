@@ -90,6 +90,7 @@ typedef struct {
     int32_t   id_hz;    /**< "<prefix>.hz"    -- the peak's frequency.  */
     int32_t   id_n;     /**< "<prefix>.n"     -- blocks folded.         */
     int32_t   id_ready; /**< "<prefix>.ready" -- the decision, 0/1.     */
+    dp_tlm_event_t dwell; /**< A block was tested: the probes' enable.   */
 } dp_carrier_acq_tlm_t;
 
 /**
@@ -304,7 +305,12 @@ void dp_carrier_acq_steps(dp_carrier_acq_state_t *state, const float _Complex *x
  * - "<prefix>.ready": the decision, 0 or 1.
  *
  * A dwell that reaches its give-up cap without deciding shows as a last
- * record with ".ready" 0 at ".n" equal to the cap. Setup path, never
+ * record with ".ready" 0 at ".n" equal to the cap.
+ *
+ * A record's `n` is the last input sample of the block tested, whatever
+ * blocks the input came in: the probes are on the enable "<prefix>.dwell",
+ * numbered from the attach, and from a reset or a restored state on.
+ * Setup path, never
  * hot; the context is borrowed and must outlive the attachment (SPSC
  * rules in dp_tlm/dp_tlm_core.h). Passing NULL detaches.
  *
@@ -345,6 +351,25 @@ void dp_carrier_acq_steps(dp_carrier_acq_state_t *state, const float _Complex *x
 int dp_carrier_acq_set_telemetry(dp_carrier_acq_state_t *state,
                                  dp_tlm_t *tlm, const char *prefix,
                                  uint32_t decim);
+
+/**
+ * @brief dp_carrier_acq_set_telemetry() for an estimator inside another
+ *        object: its probes go on an enable that object registered.
+ *
+ * See dp_dll_set_telemetry_on(), which it is the same as.
+ *
+ * @param state  Must be non-NULL.
+ * @param tlm    Telemetry context to attach, or NULL to detach.
+ * @param prefix Probe-name prefix, as there.
+ * @param decim  Emit every decim-th tested block; >= 1.
+ * @param enable The composer's enable, 0 for the block's, or DP_TLM_OWN for
+ *               what dp_carrier_acq_set_telemetry() does.
+ * @return As dp_carrier_acq_set_telemetry(); also DP_ERR_INVALID on an
+ *         enable the context never issued.
+ */
+int dp_carrier_acq_set_telemetry_on(dp_carrier_acq_state_t *state,
+                                    dp_tlm_t *tlm, const char *prefix,
+                                    uint32_t decim, int enable);
 
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * Composition: psd + detector children (self-contained sub-blobs) + own

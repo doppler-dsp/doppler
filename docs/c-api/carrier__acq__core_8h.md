@@ -73,6 +73,7 @@ _CarrierAcquisition — PSDMF residual-carrier frequency refinement._ [More...](
 |  void | [**dp\_carrier\_acq\_reset**](#function-dp_carrier_acq_reset) ([**dp\_carrier\_acq\_state\_t**](structdp__carrier__acq__state__t.md) \* state) <br>_Reset to the post-create state: discard the running PSD average and detection state; n\_blocks/ready/residual\_hz return to their initial values. Config (psd/detector/dwell\_target) is untouched._  |
 |  int | [**dp\_carrier\_acq\_set\_state**](#function-dp_carrier_acq_set_state) ([**dp\_carrier\_acq\_state\_t**](structdp__carrier__acq__state__t.md) \* state, const void \* blob) <br>_Restore the running state from a_ [_**dp\_carrier\_acq\_get\_state()**_](carrier__acq__core_8h.md#function-dp_carrier_acq_get_state) _blob._ |
 |  int | [**dp\_carrier\_acq\_set\_telemetry**](#function-dp_carrier_acq_set_telemetry) ([**dp\_carrier\_acq\_state\_t**](structdp__carrier__acq__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context and register the estimator's probes on it._  |
+|  int | [**dp\_carrier\_acq\_set\_telemetry\_on**](#function-dp_carrier_acq_set_telemetry_on) ([**dp\_carrier\_acq\_state\_t**](structdp__carrier__acq__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim, int enable) <br>[_**dp\_carrier\_acq\_set\_telemetry()**_](carrier__acq__core_8h.md#function-dp_carrier_acq_set_telemetry) _for an estimator inside another object: its probes go on an enable that object registered._ |
 |  size\_t | [**dp\_carrier\_acq\_state\_bytes**](#function-dp_carrier_acq_state_bytes) (const [**dp\_carrier\_acq\_state\_t**](structdp__carrier__acq__state__t.md) \* state) <br>_Size of this instance's serialized state blob._  |
 |  void | [**dp\_carrier\_acq\_steps**](#function-dp_carrier_acq_steps) ([**dp\_carrier\_acq\_state\_t**](structdp__carrier__acq__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len) <br>_Fold raw complex samples into the running PSD average and test for a detection. Accepts any chunk size across repeated calls_  _a partial trailing block is carried to the next call. A no-op once ready is true or the give-up cap (max\_n\_blocks in sequential mode, dwell\_target otherwise) has been reached._ |
 
@@ -405,7 +406,10 @@ Five probes, emitted once per TESTED block  every block in sequential mode, once
 
 
 
-A dwell that reaches its give-up cap without deciding shows as a last record with ".ready" 0 at ".n" equal to the cap. Setup path, never hot; the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)). Passing NULL detaches.
+A dwell that reaches its give-up cap without deciding shows as a last record with ".ready" 0 at ".n" equal to the cap.
+
+
+A record's `n` is the last input sample of the block tested, whatever blocks the input came in: the probes are on the enable "&lt;prefix&gt;.dwell", numbered from the attach, and from a reset or a restored state on. Setup path, never hot; the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)). Passing NULL detaches.
 
 
 
@@ -449,6 +453,51 @@ DP\_OK, or DP\_ERR\_INVALID on decim 0, a prefix too long for a probe's name, or
 (1.0, 123, True)
 ```
  
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_carrier\_acq\_set\_telemetry\_on 
+
+[_**dp\_carrier\_acq\_set\_telemetry()**_](carrier__acq__core_8h.md#function-dp_carrier_acq_set_telemetry) _for an estimator inside another object: its probes go on an enable that object registered._
+```C++
+int dp_carrier_acq_set_telemetry_on (
+    dp_carrier_acq_state_t * state,
+    dp_tlm_t * tlm,
+    const char * prefix,
+    uint32_t decim,
+    int enable
+) 
+```
+
+
+
+See [**dp\_dll\_set\_telemetry\_on()**](dll__core_8h.md#function-dp_dll_set_telemetry_on), which it is the same as.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `tlm` Telemetry context to attach, or NULL to detach. 
+* `prefix` Probe-name prefix, as there. 
+* `decim` Emit every decim-th tested block; &gt;= 1. 
+* `enable` The composer's enable, 0 for the block's, or DP\_TLM\_OWN for what [**dp\_carrier\_acq\_set\_telemetry()**](carrier__acq__core_8h.md#function-dp_carrier_acq_set_telemetry) does. 
+
+
+
+**Returns:**
+
+As [**dp\_carrier\_acq\_set\_telemetry()**](carrier__acq__core_8h.md#function-dp_carrier_acq_set_telemetry); also DP\_ERR\_INVALID on an enable the context never issued. 
 
 
 

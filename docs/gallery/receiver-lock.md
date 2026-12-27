@@ -48,12 +48,13 @@ cold-start receiver climbs, made visible because every loop reports
 Each loop runs at its own internal rate: the `Dll` decides once per
 code epoch, `Costas` once per partial, `SymbolSync` once per recovered
 symbol. Rather than plot three unrelated indices, every probe is
-stamped with the **raw input sample index** at the start of the block
-that produced it (`tlm.set_now(i)` before each block's three
-`.steps()` calls, the same pattern
+stamped on the **raw input sample index**: `tlm.set_now(i)` before each
+block's three `.steps()` calls, the same pattern
 [Many Emitters, One Consumer](telemetry-fanin.md) uses for unrelated
-objects) — so all three land on one shared timeline even though they
-never see the same sample count.
+objects. The `Dll` takes the raw input, so its records are on the very
+sample. `Costas` and `SymbolSync` take the partials, and count those from
+the block's start, so theirs are right to within one block — too little to
+see on this axis.
 
 ```python
 --8<-- "src/doppler/examples/receiver_lock_demo.py:chain"

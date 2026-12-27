@@ -38,6 +38,7 @@ typedef struct {
     int32_t id_nco;    
     int32_t id_freq_rate; 
     int32_t id_order;  
+    dp_tlm_event_t symbol; 
 } dp_costas_tlm_t;
 
 typedef struct {
@@ -143,13 +144,30 @@ void dp_costas_destroy(dp_costas_state_t *state);
 
 void dp_costas_reset(dp_costas_state_t *state);
 
+#define DP_COSTAS_TLM_COLS 7
+
+JM_FORCEINLINE void
+dp_costas_tlm_row(const dp_costas_state_t *s, double *v)
+{
+    v[0] = s->lock_metric;
+    v[1] = s->last_error;
+    v[2] = s->nco.norm_freq;
+    v[3] = s->lock.locked;
+    v[4] = 0.0; /* .nco and .order are made after the kernel */
+    v[5] = s->sf.rate;
+    v[6] = 0.0;
+}
+
+void dp_costas_tlm_cols(const dp_costas_state_t *s, int32_t *id, double *v,
+                        size_t stride, size_t n);
+
 void dp_costas_tlm_flush(const dp_costas_state_t *s);
 
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * Pointer-free POD struct (embedded NCO + loop filter + I&D accumulators), so
  * a whole-struct snapshot resumes the loop exactly. */
 #define DP_COSTAS_STATE_MAGIC DP_FOURCC('C', 'S', 'T', 'S')
-#define DP_COSTAS_STATE_VERSION 6u /* v6: StateFilter's mark (#4144); v5: LockDet's stated rates (#4046); v4: sf + order */
+#define DP_COSTAS_STATE_VERSION 7u /* v7: the telemetry attachment's event, zero in the blob (#4164); v6: StateFilter's mark (#4144); v5: LockDet's stated rates (#4046); v4: sf + order */
 
 size_t dp_costas_state_bytes(const dp_costas_state_t *state);
 void dp_costas_get_state(const dp_costas_state_t *state, void *blob);
@@ -190,6 +208,9 @@ int dp_costas_get_locked(const dp_costas_state_t *state);
 dp_lockdet_rule_t dp_costas_get_lock_rule(const dp_costas_state_t *state);
 
 int dp_costas_set_telemetry(dp_costas_state_t *state, dp_tlm_t * tlm, const char * prefix, uint32_t decim);
+
+int dp_costas_set_telemetry_on(dp_costas_state_t *state, dp_tlm_t *tlm,
+                               const char *prefix, uint32_t decim, int enable);
 #ifdef __cplusplus
 }
 #endif

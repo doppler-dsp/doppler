@@ -407,6 +407,7 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
        recomputable from the evidence (doppler#846). */
     int32_t id_sym_i; /**< "<prefix>.sym.i" — recovered symbol, real  */
     int32_t id_sym_q; /**< "<prefix>.sym.q" — recovered symbol, imag  */
+    dp_tlm_event_t symbol; /**< A symbol came out: both loops' enable. */
   } dp_mpsk_rx_tlm_t;
 
   /**
@@ -768,10 +769,49 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
    * Telemetry
    * ------------------------------------------------------------------ */
 
-  /** @brief Emit the receiver's own probes plus the timing loop's.
-   *  Out-of-line on purpose; callers gate on `l->tlm.ctx`.
-   *  @param l  Loops with a live attachment (`l->tlm.ctx` non-NULL).
-   *  @param y  The symbol just recovered, emitted as "<prefix>.sym.i/.q". */
+  /** Probes of both loops: the columns of a symbol's row, this loop set's
+   *  seven and then the timing loop's. */
+#define DP_MPSK_RX_TLM_COLS (7 + DP_RATESYNC_TLM_COLS)
+
+  /** @brief The telemetry row of the symbol just recovered, both loops'.
+   *
+   *  What a kernel leaves of a symbol: the fields as the loops hold them, a
+   *  column for each probe in the order of dp_mpsk_rx_tlm_cols(), which names
+   *  and converts them after the kernel.
+   *  @param l  Must be non-NULL.
+   *  @param y  The symbol, for "<prefix>.sym.i/.q".
+   *  @param v  Receives ::DP_MPSK_RX_TLM_COLS values. */
+  JM_FORCEINLINE void
+  dp_mpsk_rx_tlm_row (const dp_mpsk_rx_loops_t *l, float _Complex y, double *v)
+  {
+    v[0] = l->lock;
+    v[1] = l->car_error;
+    v[2] = l->car_lf.integ;
+    v[3] = l->freq_ctrl;
+    v[4] = l->car_lock.locked;
+    v[5] = crealf (y);
+    v[6] = cimagf (y);
+    dp_ratesync_loop_tlm_row (&l->timing, v + 7);
+  }
+
+  /** @brief Name the columns dp_mpsk_rx_tlm_row() left and convert them to
+   *         the probes' units, in place.
+   *  @param l       Must be non-NULL.
+   *  @param id      Receives the probe id of each column.
+   *  @param v       The first row's first column of these loops.
+   *  @param stride  Values from one row to the next.
+   *  @param n       Rows. */
+  void dp_mpsk_rx_tlm_cols (const dp_mpsk_rx_loops_t *l, int32_t *id,
+                            double *v, size_t stride, size_t n);
+
+  /** @brief Report the symbol just recovered, both loops': a block of one
+   *         event.
+   *
+   *  For a caller that steps the loops itself, once a symbol. On an enable
+   *  of its own the event is on the first sample of the last
+   *  dp_tlm_event_take().
+   *  @param l  Must be non-NULL; detached, this does nothing.
+   *  @param y  The symbol, emitted as "<prefix>.sym.i/.q". */
   void dp_mpsk_rx_tlm_flush (const dp_mpsk_rx_loops_t *l, float _Complex y);
 
   /** @brief Attach (or detach) telemetry across both loops; see
@@ -788,6 +828,18 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
    *          table is full (nothing is left attached). */
   int dp_mpsk_rx_set_telemetry (dp_mpsk_rx_loops_t *l, dp_tlm_t *tlm,
                              const char *prefix, uint32_t decim);
+
+  /** @brief dp_mpsk_rx_set_telemetry() on an enable of the owner's; see
+   *  dp_mpsk_receiver_set_telemetry_on(), which forwards here.
+   *  @param l       As there.
+   *  @param tlm     As there.
+   *  @param prefix  As there.
+   *  @param decim   As there.
+   *  @param enable  The owner's enable, 0 for the block's, or DP_TLM_OWN.
+   *  @return As there. */
+  int dp_mpsk_rx_set_telemetry_on (dp_mpsk_rx_loops_t *l, dp_tlm_t *tlm,
+                                   const char *prefix, uint32_t decim,
+                                   int enable);
 
 /* ── Serializable state — the loops alone (nested by every owner) ──────────
  * Envelope, the carrier/demapper running scalars, then the timing

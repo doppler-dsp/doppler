@@ -83,6 +83,7 @@ typedef struct
   int32_t id_n_held;  
   int32_t id_conc;    
   int32_t id_hit;     
+  dp_tlm_event_t dwell; 
 } dp_correlator_tlm_t;
 
 typedef void (*dp_correlator_surface_sink_fn) (void *ctx, const float *surface,
@@ -846,6 +847,10 @@ int dp_correlator_carrier_freq_ok (double carrier_freq_hz, double sample_rate_hz
 int dp_correlator_set_threads (dp_correlator_state_t *state, int n);
 int dp_correlator_set_telemetry (dp_correlator_state_t *state, dp_tlm_t *tlm,
                        const char *prefix, uint32_t decim, const char **why);
+
+int dp_correlator_set_telemetry_on (dp_correlator_state_t *state,
+                       dp_tlm_t *tlm, const char *prefix, uint32_t decim,
+                       int enable, const char **why);
 
 size_t dp_correlator_surface (dp_correlator_state_t *state, float *out, size_t n_out);
 

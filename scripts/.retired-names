@@ -172,3 +172,9 @@ dp_wlan_ppdu_why_max_out	dp_wlan_ppdu_max_out
 
 # One carrier loop (doppler#982): these read the demodulator's, which is off.
 \bdp_async_dsss_receiver_get_(norm_freq|nco_freq)\b	dp_async_dsss_receiver_status().doppler_hz for where the emitter is, dp_async_dsss_receiver_get_car_nco_freq() for the loop's command (#982)
+
+# A record is on the input its event was observed on (doppler#4164): one call
+# takes a block of events, and an event has a place always.
+\bdp_ratesync_loop_set_filter_telemetry\b	nothing to call: .prop and .integ are always among RateSync's probes (#4164)
+\bdp_tlm_(count|count_take|count_carry|count_restart|count_renumber_|enable_carry|enable_restart)\b	dp_tlm_event_t, with dp_tlm_event_take() and dp_tlm_events() (#4164)
+\bdp_tlm_(enable_delay|placed|read_placed|unplaced|capture_unplaced)\b	nothing: every record is on the input its event was observed on (#4164)

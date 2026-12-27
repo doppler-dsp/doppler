@@ -1024,17 +1024,16 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
       demod[DP_TLM_NAME_MAX], acq[DP_TLM_NAME_MAX], sym_lock[DP_TLM_NAME_MAX],
       sym_locked[DP_TLM_NAME_MAX], st[DP_TLM_NAME_MAX],
       sym_num[DP_TLM_NAME_MAX], sym_den[DP_TLM_NAME_MAX],
-      code_steer[DP_TLM_NAME_MAX], sync[DP_TLM_NAME_MAX],
-      handover[DP_TLM_NAME_MAX], refused[DP_TLM_NAME_MAX],
-      ref[DP_TLM_NAME_MAX], ph_car[DP_TLM_NAME_MAX], ph_code[DP_TLM_NAME_MAX],
-      cn0[DP_TLM_NAME_MAX], ho_src[DP_TLM_NAME_MAX], had_lock[DP_TLM_NAME_MAX],
-      coast[DP_TLM_NAME_MAX], hold[DP_TLM_NAME_MAX], release[DP_TLM_NAME_MAX],
-      fine_hz[DP_TLM_NAME_MAX], fine_snr[DP_TLM_NAME_MAX],
-      fine_n[DP_TLM_NAME_MAX], fine_i[DP_TLM_NAME_MAX],
-      fine_q[DP_TLM_NAME_MAX], fine_fill[DP_TLM_NAME_MAX],
-      fine_thr[DP_TLM_NAME_MAX], epoch_n[DP_TLM_NAME_MAX],
-      epoch_t[DP_TLM_NAME_MAX], acq_fill[DP_TLM_NAME_MAX],
-      sym_t[DP_TLM_NAME_MAX];
+      code_steer[DP_TLM_NAME_MAX], handover[DP_TLM_NAME_MAX],
+      refused[DP_TLM_NAME_MAX], ref[DP_TLM_NAME_MAX], ph_car[DP_TLM_NAME_MAX],
+      ph_code[DP_TLM_NAME_MAX], cn0[DP_TLM_NAME_MAX], ho_src[DP_TLM_NAME_MAX],
+      had_lock[DP_TLM_NAME_MAX], coast[DP_TLM_NAME_MAX], hold[DP_TLM_NAME_MAX],
+      release[DP_TLM_NAME_MAX], fine_hz[DP_TLM_NAME_MAX],
+      fine_snr[DP_TLM_NAME_MAX], fine_n[DP_TLM_NAME_MAX],
+      fine_i[DP_TLM_NAME_MAX], fine_q[DP_TLM_NAME_MAX],
+      fine_fill[DP_TLM_NAME_MAX], fine_thr[DP_TLM_NAME_MAX],
+      epoch_n[DP_TLM_NAME_MAX], epoch_t[DP_TLM_NAME_MAX],
+      acq_fill[DP_TLM_NAME_MAX], sym_t[DP_TLM_NAME_MAX];
   if (dp_tlm_name_join (car, p, "car") != DP_OK
       || dp_tlm_name_join (code, p, "code") != DP_OK
       || dp_tlm_name_join (rc, p, "rc") != DP_OK
@@ -1045,7 +1044,6 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
       || dp_tlm_name_join (sym_num, p, "sym.num") != DP_OK
       || dp_tlm_name_join (sym_den, p, "sym.den") != DP_OK
       || dp_tlm_name_join (code_steer, p, "code.steer") != DP_OK
-      || dp_tlm_name_join (sync, p, "demod.sync") != DP_OK
       || dp_tlm_name_join (st, p, "state") != DP_OK
       || dp_tlm_name_join (handover, p, "handover_hz") != DP_OK
       || dp_tlm_name_join (refused, p, "refused") != DP_OK
@@ -1074,28 +1072,25 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
      scratch context of its own, checked before it registers anything), so
      an out-of-memory refusal comes before any loop has put a name on the
      caller's table (#2846). The loops after it only register. */
-  int r
-      = s->acq ? dp_correlator_set_telemetry (s->acq, t, acq, d, NULL) : DP_OK;
+  int r = s->acq ? dp_correlator_set_telemetry_on (s->acq, t, acq, d, 0, NULL)
+                 : DP_OK;
   if (r == DP_OK)
     r = dp_carrier_nda_set_telemetry (&s->car, t, car, d);
   if (r == DP_OK)
-    r = dp_dll_set_telemetry (s->dll, t, code, d);
+    r = dp_dll_set_telemetry_on (s->dll, t, code, d, 0);
   /* The code loop's filter at its own cadence, each steer of the symbol
      aid (async-dsss-receiver-measurements.md §4.11 (as planned), B). */
   if (r == DP_OK)
-    r = dp_dll_set_steer_telemetry (s->dll, t, code_steer, d);
+    r = dp_dll_set_steer_telemetry_on (s->dll, t, code_steer, d, 0);
   if (r == DP_OK)
     r = dp_RateConverter_set_telemetry (s->rc, t, rc, d);
   if (r == DP_OK)
-    r = dp_mpsk_receiver_set_telemetry (s->rx, t, demod, d);
-  /* The timing loop's two filter terms, beside its six probes. */
-  if (r == DP_OK)
-    r = dp_ratesync_loop_set_filter_telemetry (&s->rx->l.timing, t, sync, d);
+    r = dp_mpsk_receiver_set_telemetry_on (s->rx, t, demod, d, 0);
   /* CarrierAcquisition, where the refine runs it (the fine hand-over off):
      each test beside its threshold, while refining
      (dp_carrier_acq_set_telemetry()). */
   if (r == DP_OK && s->ca)
-    r = dp_carrier_acq_set_telemetry (s->ca, t, ref, d);
+    r = dp_carrier_acq_set_telemetry_on (s->ca, t, ref, d, 0);
   /* The receiver's own decision, the one its users act on: the symbol-lock
      metric and the lockdet's flag, once per emitted symbol. */
   if (r == DP_OK)
@@ -1196,7 +1191,6 @@ adr_tlm_detach (dp_async_dsss_receiver_state_t *s)
   (void)dp_dll_set_steer_telemetry (s->dll, NULL, p, 1);
   (void)dp_RateConverter_set_telemetry (s->rc, NULL, p, 1);
   (void)dp_mpsk_receiver_set_telemetry (s->rx, NULL, p, 1);
-  (void)dp_ratesync_loop_set_filter_telemetry (&s->rx->l.timing, NULL, p, 1);
   if (s->acq)
     (void)dp_correlator_set_telemetry (s->acq, NULL, p, 1, NULL);
   if (s->ca)

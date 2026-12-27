@@ -37,6 +37,7 @@ _Telemetry attachment: a borrowed context + this object's probe ids. NULL ctx (t
 | Type | Name |
 | ---: | :--- |
 |  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**ctx**](#variable-ctx)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**epoch**](#variable-epoch)  <br> |
 |  int32\_t | [**id\_e**](#variable-id_e)  <br> |
 |  int32\_t | [**id\_lock**](#variable-id_lock)  <br> |
 |  int32\_t | [**id\_locked**](#variable-id_locked)  <br> |
@@ -49,6 +50,7 @@ _Telemetry attachment: a borrowed context + this object's probe ids. NULL ctx (t
 |  int32\_t | [**id\_s\_e**](#variable-id_s_e)  <br> |
 |  int32\_t | [**id\_s\_integ**](#variable-id_s_integ)  <br> |
 |  int32\_t | [**id\_s\_prop**](#variable-id_s_prop)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**steer**](#variable-steer)  <br> |
 |  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**steer\_ctx**](#variable-steer_ctx)  <br> |
 
 
@@ -108,6 +110,24 @@ dp_tlm_t* dp_dll_tlm_t::ctx;
 
 
 NULL = detached 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable epoch 
+
+```C++
+dp_tlm_event_t dp_dll_tlm_t::epoch;
+```
+
+
+
+A code period closed: the epoch set's. 
  
 
 
@@ -319,6 +339,24 @@ int32_t dp_dll_tlm_t::id_s_prop;
 
 
 "&lt;prefix&gt;.prop" — kp \* e 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable steer 
+
+```C++
+dp_tlm_event_t dp_dll_tlm_t::steer;
+```
+
+
+
+The aid steered: the per-steer set's. 
  
 
 

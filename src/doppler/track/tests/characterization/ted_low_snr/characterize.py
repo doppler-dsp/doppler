@@ -176,7 +176,7 @@ N_MARKER = 256
 #: lag, so a slow accumulation of slips never walks off the search's edge.
 LAG_SPAN = 16
 
-#: Samples pushed per `steps` call: a block's telemetry, six probes a
+#: Samples pushed per `steps` call: a block's telemetry, eight probes a
 #: symbol, must fit the ring before it is drained.
 BLOCK = 1 << 18
 

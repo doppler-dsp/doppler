@@ -169,12 +169,10 @@ This inheritance list is sorted roughly, but not completely, alphabetically:
 * **struct** [**dp\_timing\_est\_state\_t**](structdp__timing__est__state__t.md) _SymbolTimingEstimator state._ 
 * **struct** [**dp\_timing\_estimate\_t**](structdp__timing__estimate__t.md) _One feedforward symbol-timing estimate._ 
 * **struct** [**dp\_tlm**](structdp__tlm.md) _Telemetry context: probe registry + SPSC record ring._ 
-* **struct** [**dp\_tlm\_at\_t**](structdp__tlm__at__t.md) _A place on a stream of samples: a whole sample and a fraction._ 
-* **struct** [**dp\_tlm\_count**](structdp__tlm__count.md) _An attached object's sample count, numbered as its caller numbers it._ 
-* **struct** [**dp\_tlm\_enable\_t**](structdp__tlm__enable__t.md) _One enable: what it is, how it is placed, and its latest event._ 
+* **struct** [**dp\_tlm\_enable\_t**](structdp__tlm__enable__t.md) _One enable: its latest event, and the count of its object's input._ 
+* **struct** [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) _One of an object's events: the enable its probes are on._ 
 * **struct** [**dp\_tlm\_probe\_t**](structdp__tlm__probe__t.md) _Per-probe registry entry: name, enable, thinning and accounting._ 
 * **struct** [**dp\_tlm\_rec\_t**](structdp__tlm__rec__t.md) _One telemetry sample: a probe's scalar value at an input sample._ 
-* **struct** [**dp\_tlm\_span\_t**](structdp__tlm__span__t.md) _One stretch of samples numbered in step: see_ [_**dp\_tlm\_count()**_](structdp__tlm__count.md) _._
 * **struct** [**dp\_tlm\_stats\_t**](structdp__tlm__stats__t.md) _Context-wide counters, snapshotted together._ 
 * **struct** [**dp\_tone\_meas\_t**](structdp__tone__meas__t.md) _Single-tone dynamic-measurement bag._ 
 * **struct** [**dp\_tonemeas\_state\_t**](structdp__tonemeas__state__t.md) _ToneMeasure state: owned window, FFT plan and analysis scratch._ 

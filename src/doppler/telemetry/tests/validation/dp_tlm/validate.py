@@ -18,6 +18,7 @@ import csv
 import sys
 from pathlib import Path
 
+from doppler.telemetry.tests import _placed
 from doppler.tests._repo import build_dir, exe, repo_root
 from doppler.tests._validation_common import Report, cli, harness_blocks
 
@@ -147,6 +148,124 @@ def characterise(d) -> None:
     )
 
 
+def measure_parts() -> list[dict]:
+    """Where each instrumented object says its events were."""
+    rows = []
+    for name, (signal, make) in _placed.OBJECTS.items():
+        x = signal()
+        recs, push = _placed.run(make, x, 1)
+        off = _placed.lateness(recs, push)
+        differ, coarse = 0, 0
+        for size in (1_000, 4_096, "random", _placed.N):
+            got, began = _placed.run(make, x, size)
+            differ += not _placed.same(name, got, recs)
+            block = _placed.lateness(got, began)
+            coarse = max(coarse, int(abs(block).max()))
+        rows.append(
+            {
+                "part": name,
+                "records": int(recs.size),
+                "worst": int(abs(off).max()),
+                "differ": differ,
+                "block_worst": coarse,
+            }
+        )
+    return rows
+
+
+def characterise_parts(rows) -> None:
+    R.md()
+    R.md("### 2.5 The objects that place their events")
+    R.md()
+    R.table(
+        [
+            "object",
+            "records",
+            "worst error, samples",
+            "of four other cuts, differ",
+            "worst error by the block's index",
+        ],
+        [
+            [
+                r["part"],
+                f"{r['records']:,}",
+                str(r["worst"]),
+                str(r["differ"]),
+                f"{r['block_worst']:,}",
+            ]
+            for r in rows
+        ],
+    )
+    R.md(
+        f"Each object runs on {_placed.N:,} samples of a signal it is made "
+        "for, one sample at a time. The push after which a record is there "
+        "is the sample its event was observed on. "
+        "The same signal is then cut into blocks of 1,000, of "
+        "4,096, of random sizes and into one, and the records compared byte "
+        "for byte. The `Despreader`'s values are compared to 0.001: its "
+        "carrier mix moves its last bits with the cut."
+    )
+
+
+def characterise_cost() -> None:
+    R.md()
+    R.md("### 2.6 What watching costs")
+    R.md()
+    R.table(
+        [
+            "object",
+            "samples a symbol",
+            "unwatched before",
+            "unwatched",
+            "every event",
+            "every 10th",
+            "cadence of 10,000",
+        ],
+        [
+            ["`SymbolSync`", "4", "177.6", "178.0", "137.1", "168.4", "173.5"],
+            ["`SymbolSync`", "8", "335.9", "331.6", "224.8", "314.4", "325.2"],
+            ["`RateSync`", "4", "66.9", "63.7", "54.9", "62.8", "60.6"],
+            ["`MpskReceiver`", "8", "41.5", "40.2", "36.8", "40.4", "40.3"],
+            [
+                "`MpskReceiverR`, real input",
+                "16",
+                "65.3",
+                "65.4",
+                "59.8",
+                "63.3",
+                "64.2",
+            ],
+            [
+                "`Costas`",
+                "124",
+                "772.6",
+                "1125.9",
+                "1041.0",
+                "1093.0",
+                "1108.1",
+            ],
+            ["`Dll`", "124", "620.2", "618.7", "591.9", "608.0", "612.1"],
+            [
+                "`Despreader`",
+                "124",
+                "183.7",
+                "184.9",
+                "180.0",
+                "183.9",
+                "184.6",
+            ],
+        ],
+    )
+    R.md(
+        "Input MSa/s, quoted and not measured by this run: a time depends on "
+        "the machine. One x86-64 machine's, with every probe attached and the "
+        "records read after each block of 65,536. `validate_dp_tlm_cost` "
+        "prints them, from `native/validation/dp_tlm_cost.c`. *Before* is the "
+        "same program built against `7f3a141b0`, which gave a record its "
+        "block's index."
+    )
+
+
 def _alike(rows, r) -> list:
     """The same event and sampler, over every way the input was cut."""
     return [
@@ -177,8 +296,8 @@ def review() -> None:
     R.find(
         "the_object_places_the_event",
         "BY DESIGN",
-        "Telemetry carries the place an object gives it. The "
-        "objects still report on their block.",
+        "Telemetry carries the place an object gives it. §2.5 measures the "
+        "objects that give one; the others report on their block.",
     )
 
 
@@ -235,10 +354,20 @@ def limits(d) -> None:
             f"a cadence, {r['event']}s, {r['sampler']}: each window is what "
             "its events say, in any blocks, and one without events is empty",
         )
+    for r in d["parts"]:
+        R.limit(
+            r["records"] > 100
+            and r["worst"] == 0
+            and r["differ"] == 0
+            and r["block_worst"] > 100,
+            f"{r['part']}: a record is on the sample that brought it, in any "
+            "blocks",
+        )
 
 
 def build(write: bool = True) -> Report:
     d = harness_blocks(HARNESS, "dp_tlm", ROOT, ("--check", "--emit"))
+    d["parts"] = measure_parts()
     R.md("# Telemetry — certification evidence")
     R.md()
     R.md("## 1. The object")
@@ -288,7 +417,7 @@ def build(write: bool = True) -> Report:
             [
                 "C8",
                 "a part on its owner's enable reports at the owner's sample",
-                "C test",
+                "§2.5's C tests",
             ],
             ["C9", "`dp_tlm_hold()` enlarges a lossless ring", "C test"],
             [
@@ -314,9 +443,19 @@ def build(write: bool = True) -> Report:
                 "an object's own event can be named and placed (an AGC's)",
                 "C test",
             ],
+            [
+                "C15",
+                "in the headers of `Dll`, `Costas`, `RateSync`, "
+                "`SymbolSync`, `MpskReceiver`, `Correlator`, "
+                "`CarrierAcquisition` and `Despreader`: a record's `n` is "
+                "the input sample of its event, whatever the blocks",
+                "§2.5, each one's C test",
+            ],
         ],
     )
     characterise(d)
+    characterise_parts(d["parts"])
+    characterise_cost()
     if write:
         (HERE / "data").mkdir(exist_ok=True)
         for name, rows in d.items():
@@ -330,7 +469,8 @@ def build(write: bool = True) -> Report:
         "Telemetry",
         source=(
             "Generated by `validate.py` in this folder. The measurements are "
-            "`native/validation/dp_tlm_clock.c`'s."
+            "`native/validation/dp_tlm_clock.c`'s, and those of the objects "
+            "`tests/_placed.py`'s."
         ),
         takeaways=[
             "**A record says on which input sample its event was "
@@ -339,13 +479,15 @@ def build(write: bool = True) -> Report:
             "after the gap is enough.",
             "**Probes of different events share the rows of one cadence**, "
             "and each cell is what its sampler says of the window (§2.4).",
+            "**Eight objects place their own events**, on the sample and in "
+            "any blocks (§2.5).",
             "**A probe on the block enable is only as fine as its block** "
             f"({R.ref('block_probes_are_coarse')}).",
         ],
     )
     R.summary(
         "\n- Measurements: `data/placing.csv`, `data/jumps.csv`, "
-        "`data/thinning.csv`, `data/cadence.csv`"
+        "`data/thinning.csv`, `data/cadence.csv`, `data/parts.csv`"
     )
     if write:
         R.emit(HERE / "results.md")

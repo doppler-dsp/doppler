@@ -486,6 +486,7 @@ dp_carrier_nda_init function
 dp_carrier_nda_loop_error function
 dp_carrier_nda_max_norm_rate function
 dp_carrier_nda_reset function
+dp_carrier_nda_rest_phase function
 dp_carrier_nda_set_block_lock function
 dp_carrier_nda_set_bn function
 dp_carrier_nda_set_coast function

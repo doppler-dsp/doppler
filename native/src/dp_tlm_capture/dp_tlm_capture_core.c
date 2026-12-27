@@ -867,9 +867,14 @@ csv_value (FILE *f, float v)
 }
 
 static void
-csv_row (FILE *f, uint64_t n, csv_table_t *k, const uint8_t *held)
+csv_row (FILE *f, uint64_t n, double fs, csv_table_t *k, const uint8_t *held)
 {
   fprintf (f, "%llu", (unsigned long long)n);
+  if (fs > 0.0)
+    { /* 15 digits: the sample again at any rate, and 0.1 as 0.1 */
+      fputc (',', f);
+      put_real (f, (double)n / fs, 15);
+    }
   for (size_t c = 0; c < k->n; c++)
     {
       fputc (',', f);
@@ -914,9 +919,12 @@ csv_over_itself (const dp_tlm_capture_t *c, const char *path)
 
 int
 dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
-                          const char *probes)
+                          const char *probes, bool seconds, double fs)
 {
   if (!c || !path || !c->closed)
+    return DP_ERR_INVALID;
+  const double rate = !seconds ? 0.0 : fs == 0.0 ? c->fs : fs;
+  if (seconds && !(rate > 0.0 && isfinite (rate)))
     return DP_ERR_INVALID;
   if (csv_over_itself (c, path))
     return DP_ERR_INVALID;
@@ -925,7 +933,7 @@ dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
       dp_tlm_capture_t *m = dp_tlm_capture_load (c->path);
       if (!m)
         return DP_ERR_SEND;
-      const int rc = dp_tlm_capture_write_csv (m, path, probes);
+      const int rc = dp_tlm_capture_write_csv (m, path, probes, seconds, rate);
       (void)dp_tlm_capture_destroy (m);
       return rc;
     }
@@ -968,7 +976,7 @@ dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
       rc = DP_ERR_SEND;
       goto done;
     }
-  fputs ("sample", f);
+  fputs (seconds ? "sample,seconds" : "sample", f);
   for (size_t i = 0; i < k->n; i++)
     {
       fputc (',', f);
@@ -983,7 +991,7 @@ dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
       k->now[col] = k->ever[col] = 1;
       if (i + 1 == n || key[i + 1].n != key[i].n
           || key[i + 1].rep != key[i].rep)
-        csv_row (f, key[i].n, k, c->held);
+        csv_row (f, key[i].n, rate, k, c->held);
     }
   const int bad = ferror (f);
   if (fclose (f) != 0 || bad)

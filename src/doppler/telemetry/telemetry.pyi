@@ -505,7 +505,9 @@ class Telemetry:
         self,
         n: int = 0,
         index: bool = False,
-    ) -> dict[str, NDArray[np.float32] | tuple[NDArray[np.uint64], NDArray[np.float32]]]:
+        seconds: bool = False,
+        fs: float = 0.0,
+    ) -> dict[str, NDArray[np.float32] | tuple[NDArray[np.uint64], NDArray[np.float32]] | tuple[NDArray[np.float64], NDArray[np.float32]]]:
         """Drains like read(), but grouped by probe name.
 
         The same records read() returns, split per probe so a consumer never
@@ -523,14 +525,24 @@ class Telemetry:
             Records wanted; 0 (the default) means everything available.
         index : bool, optional
             When True each value is ``(n, values)`` — the input sample of each
-            event, a whole number, so a real time axis is ``n / fs``. When False (the default) each value is just
+            event, a whole number. When False (the default) each value is just
             the values array, with every record in it.
+        seconds : bool, optional
+            When True each value is ``(t, values)``, ``t`` the event's sample over
+            `fs`. ``round(t * fs)`` is the sample again.
+        fs : float, optional
+            The sample rate in Hz, which `seconds` needs: nothing here knows it.
 
         Returns
         -------
         dict
             ``{probe_name: values}``, or ``{probe_name: (n, values)}`` when
-            `index` is True.
+            `index` is True, or ``{probe_name: (t, values)}`` when `seconds` is.
+
+        Raises
+        ------
+        ValueError
+            `seconds` without an `fs` above 0, or with `index`.
 
         Examples
         --------
@@ -857,6 +869,8 @@ class MemoryCapture:
         self,
         path: str | os.PathLike,
         probes: str | None = None,
+        seconds: bool = False,
+        fs: float = 0.0,
     ) -> None:
         """Writes a closed capture as CSV: input samples, then the probes.
 
@@ -874,6 +888,10 @@ class MemoryCapture:
 
         A probe that reports twice at one n gets a second row.
 
+        With seconds there is a second column, seconds: the sample over the
+        rate. The sample is what was recorded and the time is made from it
+        here, so `round (seconds * fs)` is the sample again.
+
         Parameters
         ----------
         path : str | os.PathLike
@@ -882,14 +900,19 @@ class MemoryCapture:
         probes : str | None, default None
             Probes or prefixes, with commas between, in the order of the
             columns: "rx.state,rx.code". NULL or "" is every probe.
+        seconds : bool, default False
+            Write the seconds column too.
+        fs : float, default 0.0
+            Its rate in Hz; 0 is the capture's own, from its clock.
 
         Raises
         ------
         ValueError
             If the C call returns a non-zero status. The exception message is
             ``write_csv: close the capture first, name only probes it has, and
-            give a path that can be written and is not its own file``, with the
-            return code appended (gh-869).
+            give a path that can be written and is not its own file; seconds
+            needs a sample rate, the clock's or fs``, with the return code
+            appended (gh-869).
 
         Examples
         --------
@@ -912,6 +935,13 @@ class MemoryCapture:
         100,12.5,1
         200,12.5,1
         300,12.5,1
+        >>> cap.write_csv(path, "agc.p_avg", seconds=True, fs=1e6)
+        >>> print(open(path).read(), end="")
+        sample,seconds,agc.p_avg
+        0,0,1
+        100,0.0001,1
+        200,0.0002,1
+        300,0.0003,1
 
         """
 
@@ -920,6 +950,8 @@ class MemoryCapture:
         n: int = 0,
         index: bool = False,
         blocks: list[tuple[int, int | None]] | None = None,
+        seconds: bool = False,
+        fs: float = 0.0,
     ) -> dict[str, Any]:
         """The captured records, grouped by probe name.
 
@@ -937,26 +969,33 @@ class MemoryCapture:
             Records to take from the front; 0 (the default) means all.
         index : bool, optional
             When True each value is ``(n, values)`` — the input sample of each
-            event, a whole number, so a real time axis is ``n / fs``.
+            event, a whole number.
         blocks : list of (int, int or None), optional
             One ``(index, nanoseconds)`` a block: its first input sample, as given
             to ``set_now()``, and when that sample was taken, or None if nobody
             knows. Each value is then ``(t, values)`` with ``t`` a timestamp,
             ``datetime64[ns]``: NaT for an event that lies before the first row or
-            in a block without a time. Every block needs its row, and the indices rise. It needs a sample rate, from the capture's
+            in a block without a time. Every block needs its row, and the indices rise. It needs a sample rate.
+        seconds : bool, optional
+            When True each value is ``(t, values)``, ``t`` the event's sample over
+            the sample rate, from sample 0. ``round(t * fs)`` is the sample again.
+        fs : float, optional
+            The sample rate in Hz; 0 (the default) is the capture's own, from its
             clock.
 
         Returns
         -------
         dict
             ``{probe_name: values}``, or ``{probe_name: (n, values)}`` when
-            `index` is True, or ``{probe_name: (t, values)}`` when `blocks` is
-            given.
+            `index` is True, or ``{probe_name: (t, values)}`` with `blocks` or
+            `seconds`.
 
         Raises
         ------
         ValueError
-            `blocks` is empty or does not rise, or the capture has no sample rate.
+            `blocks` is empty or does not rise; `seconds` or `blocks` has no sample
+            rate; or more than one of `index`, `blocks` and `seconds` is asked for
+            with `seconds`.
 
         Examples
         --------
@@ -972,6 +1011,9 @@ class MemoryCapture:
         array([0.25], dtype=float32)
         >>> n
         array([0], dtype=uint64)
+        >>> t, v = cap.read_dict(seconds=True, fs=1e6)["sync.e"]
+        >>> t
+        array([0.])
 
         """
 
@@ -1245,6 +1287,8 @@ class Capture:
         self,
         path: str | os.PathLike,
         probes: str | None = None,
+        seconds: bool = False,
+        fs: float = 0.0,
     ) -> None:
         """Writes a closed capture as CSV: input samples, then the probes.
 
@@ -1262,6 +1306,10 @@ class Capture:
 
         A probe that reports twice at one n gets a second row.
 
+        With seconds there is a second column, seconds: the sample over the
+        rate. The sample is what was recorded and the time is made from it
+        here, so `round (seconds * fs)` is the sample again.
+
         Parameters
         ----------
         path : str | os.PathLike
@@ -1270,14 +1318,19 @@ class Capture:
         probes : str | None, default None
             Probes or prefixes, with commas between, in the order of the
             columns: "rx.state,rx.code". NULL or "" is every probe.
+        seconds : bool, default False
+            Write the seconds column too.
+        fs : float, default 0.0
+            Its rate in Hz; 0 is the capture's own, from its clock.
 
         Raises
         ------
         ValueError
             If the C call returns a non-zero status. The exception message is
             ``write_csv: close the capture first, name only probes it has, and
-            give a path that can be written and is not its own file``, with the
-            return code appended (gh-869).
+            give a path that can be written and is not its own file; seconds
+            needs a sample rate, the clock's or fs``, with the return code
+            appended (gh-869).
 
         Examples
         --------
@@ -1300,6 +1353,13 @@ class Capture:
         100,12.5,1
         200,12.5,1
         300,12.5,1
+        >>> cap.write_csv(path, "agc.p_avg", seconds=True, fs=1e6)
+        >>> print(open(path).read(), end="")
+        sample,seconds,agc.p_avg
+        0,0,1
+        100,0.0001,1
+        200,0.0002,1
+        300,0.0003,1
 
         """
 

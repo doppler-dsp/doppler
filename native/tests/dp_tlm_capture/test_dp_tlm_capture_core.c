@@ -670,14 +670,15 @@ main (void)
               dp_tlm_emit (t, c, (double)NAN);
           }
         const char *cols = "rx.epoch,rx.sym,a";
-        DP_CHECK (dp_tlm_capture_write_csv (cap, csv[file], NULL)
+        DP_CHECK (dp_tlm_capture_write_csv (cap, csv[file], NULL, false, 0.0)
                   == DP_ERR_INVALID); /* still open */
         DP_REQUIRE (dp_tlm_capture_close (cap) == DP_OK);
         DP_CHECK (dp_tlm_capture_fs (cap) == 1e6);
         /* "a" is no prefix of the quoted name, which has no dot. */
-        DP_CHECK (dp_tlm_capture_write_csv (cap, csv[file], cols)
+        DP_CHECK (dp_tlm_capture_write_csv (cap, csv[file], cols, false, 0.0)
                   == DP_ERR_INVALID);
-        DP_CHECK (dp_tlm_capture_write_csv (cap, csv[file], NULL) == DP_OK);
+        DP_CHECK (dp_tlm_capture_write_csv (cap, csv[file], NULL, false, 0.0)
+                  == DP_OK);
         size_t len = 0;
         char  *got = slurp (csv[file], &len);
         DP_REQUIRE (got != NULL);
@@ -686,9 +687,9 @@ main (void)
           DP_TEST_ERR ("%s\n---\n%s\n", got, want);
         free (got);
         /* Columns in the order asked for, a probe named twice once. */
-        DP_CHECK (
-            dp_tlm_capture_write_csv (cap, csv[file], "rx.sym.i,rx.epoch.e,rx")
-            == 0);
+        DP_CHECK (dp_tlm_capture_write_csv (
+                      cap, csv[file], "rx.sym.i,rx.epoch.e,rx", false, 0.0)
+                  == 0);
         got = slurp (csv[file], &len);
         DP_REQUIRE (got != NULL);
         DP_CHECK (
@@ -696,9 +697,10 @@ main (void)
             == 0);
         free (got);
         remove (csv[file]);
-        DP_CHECK (dp_tlm_capture_write_csv (cap, "no/such/dir/x.csv", NULL)
+        DP_CHECK (dp_tlm_capture_write_csv (cap, "no/such/dir/x.csv", NULL,
+                                            false, 0.0)
                   == DP_ERR_SEND);
-        DP_CHECK (dp_tlm_capture_write_csv (cap, NULL, NULL)
+        DP_CHECK (dp_tlm_capture_write_csv (cap, NULL, NULL, false, 0.0)
                   == DP_ERR_INVALID);
         /* A file's own path would be the end of it, however it is spelled,
          * and so would its sidecar's. */
@@ -709,8 +711,9 @@ main (void)
             snprintf (own[1], sizeof own[1], "%s-meta", path[file]);
             snprintf (own[2], sizeof own[2], "./%s", path[file]);
             for (int k = 0; k < (path[file][0] == '/' ? 2 : 3); k++)
-              DP_CHECK (dp_tlm_capture_write_csv (cap, own[k], NULL)
-                        == DP_ERR_INVALID);
+              DP_CHECK (
+                  dp_tlm_capture_write_csv (cap, own[k], NULL, false, 0.0)
+                  == DP_ERR_INVALID);
             dp_tlm_capture_t *still = dp_tlm_capture_load (path[file]);
             DP_CHECK (still != NULL);
             dp_tlm_capture_destroy (still);
@@ -718,7 +721,7 @@ main (void)
         dp_tlm_capture_destroy (cap);
         dp_tlm_destroy (t);
       }
-    DP_CHECK (dp_tlm_capture_write_csv (NULL, "x.csv", NULL)
+    DP_CHECK (dp_tlm_capture_write_csv (NULL, "x.csv", NULL, false, 0.0)
               == DP_ERR_INVALID);
 
     /* ── the file read back, its names and what they mean ──────────────── */
@@ -741,7 +744,8 @@ main (void)
     snprintf (own[1], sizeof own[1], "%s-meta", path[1]);
     snprintf (own[2], sizeof own[2], "./%s", path[1]);
     for (int k = 0; k < 3; k++)
-      DP_CHECK (dp_tlm_capture_write_csv (m, own[k], NULL) == DP_ERR_INVALID);
+      DP_CHECK (dp_tlm_capture_write_csv (m, own[k], NULL, false, 0.0)
+                == DP_ERR_INVALID);
     size_t again = 0;
     char  *kept  = slurp (path[1], &again);
     DP_CHECK (kept && again == len && memcmp (kept, raw, len) == 0);
@@ -808,7 +812,8 @@ main (void)
             size_t      len[2];
             for (int k = 0; k < 2; k++)
               {
-                DP_CHECK (dp_tlm_capture_write_csv (m, csv, NULL) == 0);
+                DP_CHECK (dp_tlm_capture_write_csv (m, csv, NULL, false, 0.0)
+                          == 0);
                 tab[k] = slurp (csv, &len[k]);
                 DP_REQUIRE (tab[k] != NULL);
                 (void)setlocale (LC_NUMERIC, "C");

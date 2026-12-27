@@ -75,6 +75,7 @@
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include "doppler/timing/timing_core.h" /* dp_sample_clock_t — the ONE time base */
 #include "doppler/dp_interrupt_guard/dp_interrupt_guard_core.h"
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -461,13 +462,20 @@ dp_tlm_capture_t *dp_tlm_capture_load (const char *path);
  *
  * A probe that reports twice at one @c n gets a second row.
  *
+ * With @p seconds there is a second column, @c seconds: the sample over the
+ * rate.  The sample is what was recorded and the time is made from it here,
+ * so `round (seconds * fs)` is the sample again.
+ *
  * @param c       A closed capture, of memory or of a file.
  * @param path    CSV file; truncated if it exists.  Not the capture's own
  *                file or sidecar, which is refused.
  * @param probes  Probes or prefixes, with commas between, in the order of the
  *                columns: "rx.state,rx.code".  NULL or "" is every probe.
+ * @param seconds Write the @c seconds column too.
+ * @param fs      Its rate in Hz; 0 is the capture's own, from its clock.
  * @return ::DP_OK; ::DP_ERR_INVALID on a NULL, a capture still open, a name
- *         no probe has or the capture's own file; ::DP_ERR_MEMORY; or
+ *         no probe has, the capture's own file, or @p seconds with a rate that
+ *         is not above 0 or with none at all; ::DP_ERR_MEMORY; or
  *         ::DP_ERR_SEND if a file cannot be read or written.
  *
  * @code
@@ -490,11 +498,18 @@ dp_tlm_capture_t *dp_tlm_capture_load (const char *path);
  * 100,12.5,1
  * 200,12.5,1
  * 300,12.5,1
+ * >>> cap.write_csv(path, "agc.p_avg", seconds=True, fs=1e6)
+ * >>> print(open(path).read(), end="")
+ * sample,seconds,agc.p_avg
+ * 0,0,1
+ * 100,0.0001,1
+ * 200,0.0002,1
+ * 300,0.0003,1
  *
  * @endcode
  */
 int dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
-                              const char *probes);
+                              const char *probes, bool seconds, double fs);
 
 /**
  * @brief Closes if still open, then frees.  NULL-safe.

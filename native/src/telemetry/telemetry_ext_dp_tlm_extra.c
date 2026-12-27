@@ -26,12 +26,15 @@ TelemetryObj_read_dict (PyObject *obj, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  static char       *_kwlist[] = { "n", "index", NULL };
+  static char       *_kwlist[] = { "n", "index", "seconds", "fs", NULL };
   PyObject          *n_obj     = NULL;
   unsigned long long n_raw     = 0;
-  int                with_idx  = 0;
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|Op", _kwlist, &n_obj,
-                                    &with_idx))
+  int                with_idx = 0, seconds = 0;
+  double             fs = 0.0, rate = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|Oppd", _kwlist, &n_obj,
+                                    &with_idx, &seconds, &fs))
+    return NULL;
+  if (seconds && (rate = tlm_seconds_rate (fs, 0.0, with_idx)) < 0.0)
     return NULL;
   /* The conversion jm renders for read()'s `n`, so both faces refuse a
    * count outside size_t identically: `K` masked it, so -1 meant "all" and
@@ -68,7 +71,7 @@ TelemetryObj_read_dict (PyObject *obj, PyObject *args, PyObject *kwds)
     }
 
   PyObject *out
-      = tlm_build_read_dict (self->handle, recs, n_out, with_idx, NULL);
+      = tlm_build_read_dict (self->handle, recs, n_out, with_idx, NULL, rate);
   PyMem_Free (recs);
   return out;
 }

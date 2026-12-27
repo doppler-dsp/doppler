@@ -101,13 +101,19 @@ MemoryCaptureObj_read_dict (PyObject *obj, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  static char       *_kwlist[] = { "n", "index", "blocks", NULL };
-  PyObject          *n_obj     = NULL;
-  unsigned long long n_raw     = 0;
-  int                with_idx  = 0;
-  PyObject          *blocks    = Py_None;
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|OpO", _kwlist, &n_obj,
-                                    &with_idx, &blocks))
+  static char *_kwlist[]   = { "n", "index", "blocks", "seconds", "fs", NULL };
+  PyObject    *n_obj       = NULL;
+  unsigned long long n_raw = 0;
+  int                with_idx = 0, seconds = 0;
+  double             fs = 0.0, rate = 0.0;
+  PyObject          *blocks = Py_None;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|OpOpd", _kwlist, &n_obj,
+                                    &with_idx, &blocks, &seconds, &fs))
+    return NULL;
+  const double own = dp_tlm_capture_fs (self->handle);
+  if (seconds
+      && (rate = tlm_seconds_rate (fs, own, with_idx || blocks != Py_None))
+             < 0.0)
     return NULL;
   /* The conversion jm renders for read()'s `n`, so both faces refuse a
    * count outside size_t identically: `K` masked it, so -1 meant "all" and
@@ -146,7 +152,7 @@ MemoryCaptureObj_read_dict (PyObject *obj, PyObject *args, PyObject *kwds)
     n_out = (size_t)n_raw;
 
   if (blocks == Py_None)
-    return tlm_build_read_dict (tlm, recs, n_out, with_idx, NULL);
+    return tlm_build_read_dict (tlm, recs, n_out, with_idx, NULL, rate);
 
   uint64_t        *index  = NULL;
   int64_t         *ns     = NULL;
@@ -158,16 +164,16 @@ MemoryCaptureObj_read_dict (PyObject *obj, PyObject *args, PyObject *kwds)
       stamps = (int64_t *)PyMem_Malloc ((n_out + 1) * sizeof *stamps);
       if (!stamps)
         PyErr_NoMemory ();
-      else if (dp_tlm_capture_fs (self->handle) == 0.0)
+      else if (!((fs == 0.0 ? own : fs) > 0.0))
         PyErr_SetString (PyExc_ValueError,
-                         "blocks: the capture has no sample rate");
+                         "blocks: the capture has no sample rate: give fs");
       else if (dp_tlm_stamps (recs, n_out, index, ns, (size_t)rows,
-                              dp_tlm_capture_fs (self->handle), stamps)
+                              fs == 0.0 ? own : fs, stamps)
                != DP_OK)
         PyErr_SetString (PyExc_ValueError,
                          "blocks: give rows, with rising sample indices");
       else
-        out = tlm_build_read_dict (tlm, recs, n_out, with_idx, stamps);
+        out = tlm_build_read_dict (tlm, recs, n_out, with_idx, stamps, 0.0);
     }
   PyMem_Free (index);
   PyMem_Free (ns);

@@ -265,12 +265,16 @@ CaptureObj_write_csv (CaptureObject *self, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  static char *_kwlist[] = { "path", "probes", NULL };
-  PyObject    *path      = NULL; /* fspath -> bytes */
-  const char  *probes    = NULL;
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O&|z", _kwlist,
-                                    PyUnicode_FSConverter, &path, &probes))
+  static char *_kwlist[]   = { "path", "probes", "seconds", "fs", NULL };
+  PyObject    *path        = NULL; /* fspath -> bytes */
+  const char  *probes      = NULL;
+  int          seconds_raw = false;
+  double       fs          = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O&|zpd", _kwlist,
+                                    PyUnicode_FSConverter, &path, &probes,
+                                    &seconds_raw, &fs))
     return NULL;
+  bool seconds = (int)seconds_raw;
   if (!self->handle)
     {
       Py_XDECREF (path);
@@ -278,14 +282,15 @@ CaptureObj_write_csv (CaptureObject *self, PyObject *args, PyObject *kwds)
       return NULL;
     }
   int _rc = dp_tlm_capture_write_csv (self->handle, PyBytes_AS_STRING (path),
-                                      probes);
+                                      probes, seconds, fs);
   Py_XDECREF (path);
   if (_rc != 0)
     {
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
                     "write_csv: close the capture first, name only probes it "
                     "has, and give a path that can be written and is not its "
-                    "own file",
+                    "own file; seconds needs a sample rate, the clock's or "
+                    "fs",
                     (long long)_rc);
       return NULL;
     }
@@ -463,7 +468,7 @@ static PyMethodDef CaptureObj_methods[] = {
     "ValueError: the capture has a hole: ...\n" },
   { "write_csv", (PyCFunction)(void *)CaptureObj_write_csv,
     METH_VARARGS | METH_KEYWORDS,
-    "write_csv(path, probes) -> None\n"
+    "write_csv(path, probes, seconds, fs) -> None\n"
     "\n"
     "Writes a closed capture as CSV: input samples, then the probes.\n"
     "\n"
@@ -481,6 +486,10 @@ static PyMethodDef CaptureObj_methods[] = {
     "\n"
     "A probe that reports twice at one n gets a second row.\n"
     "\n"
+    "With seconds there is a second column, seconds: the sample over the\n"
+    "rate. The sample is what was recorded and the time is made from it\n"
+    "here, so `round (seconds * fs)` is the sample again.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "path : str | os.PathLike\n"
@@ -489,14 +498,19 @@ static PyMethodDef CaptureObj_methods[] = {
     "probes : str | None, default None\n"
     "    Probes or prefixes, with commas between, in the order of the\n"
     "    columns: \"rx.state,rx.code\". NULL or \"\" is every probe.\n"
+    "seconds : bool, default False\n"
+    "    Write the seconds column too.\n"
+    "fs : float, default 0.0\n"
+    "    Its rate in Hz; 0 is the capture's own, from its clock.\n"
     "\n"
     "Raises\n"
     "------\n"
     "ValueError\n"
     "    If the C call returns a non-zero status. The exception message is\n"
     "    ``write_csv: close the capture first, name only probes it has, and\n"
-    "    give a path that can be written and is not its own file``, with the\n"
-    "    return code appended (gh-869).\n"
+    "    give a path that can be written and is not its own file; seconds\n"
+    "    needs a sample rate, the clock's or fs``, with the return code\n"
+    "    appended (gh-869).\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -518,7 +532,14 @@ static PyMethodDef CaptureObj_methods[] = {
     "0,0,1\n"
     "100,12.5,1\n"
     "200,12.5,1\n"
-    "300,12.5,1\n" },
+    "300,12.5,1\n"
+    ">>> cap.write_csv(path, \"agc.p_avg\", seconds=True, fs=1e6)\n"
+    ">>> print(open(path).read(), end=\"\")\n"
+    "sample,seconds,agc.p_avg\n"
+    "0,0,1\n"
+    "100,0.0001,1\n"
+    "200,0.0002,1\n"
+    "300,0.0003,1\n" },
   { "destroy", (PyCFunction)CaptureObj_destroy, METH_NOARGS,
     "Release the underlying C resources immediately.\n"
     "\n"

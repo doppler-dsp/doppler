@@ -177,10 +177,12 @@ arg_type = "void"
 return_type = "int"
 status_return = true
 error = "ValueError"
-error_message = "write_csv: close the capture first, name only probes it has, and give a path that can be written and is not its own file"
+error_message = "write_csv: close the capture first, name only probes it has, and give a path that can be written and is not its own file; seconds needs a sample rate, the clock's or fs"
 params = [
   { name = "path", type = "path" },
   { name = "probes", type = "const char *", default = "NULL" },
+  { name = "seconds", type = "bool", default = "false" },
+  { name = "fs", type = "double", default = "0.0" },
 ]
 
 # `exit = "close"` (gh-805 §H) sends `with` exit to the FINALIZER rather than
@@ -244,7 +246,7 @@ link = true
 name = "read_dict"
 fn = "MemoryCaptureObj_read_dict"
 flags = "METH_VARARGS | METH_KEYWORDS"
-args = "n: int = 0, index: bool = False, blocks: list[tuple[int, int | None]] | None = None"
+args = "n: int = 0, index: bool = False, blocks: list[tuple[int, int | None]] | None = None, seconds: bool = False, fs: float = 0.0"
 returns = "dict[str, Any]"
 doc = """The captured records, grouped by probe name.
 
@@ -262,26 +264,33 @@ n : int, optional
     Records to take from the front; 0 (the default) means all.
 index : bool, optional
     When True each value is ``(n, values)`` — the input sample of each
-    event, a whole number, so a real time axis is ``n / fs``.
+    event, a whole number.
 blocks : list of (int, int or None), optional
     One ``(index, nanoseconds)`` a block: its first input sample, as given
     to ``set_now()``, and when that sample was taken, or None if nobody
     knows. Each value is then ``(t, values)`` with ``t`` a timestamp,
     ``datetime64[ns]``: NaT for an event that lies before the first row or
-    in a block without a time. Every block needs its row, and the indices rise. It needs a sample rate, from the capture's
+    in a block without a time. Every block needs its row, and the indices rise. It needs a sample rate.
+seconds : bool, optional
+    When True each value is ``(t, values)``, ``t`` the event's sample over
+    the sample rate, from sample 0. ``round(t * fs)`` is the sample again.
+fs : float, optional
+    The sample rate in Hz; 0 (the default) is the capture's own, from its
     clock.
 
 Returns
 -------
 dict
     ``{probe_name: values}``, or ``{probe_name: (n, values)}`` when
-    `index` is True, or ``{probe_name: (t, values)}`` when `blocks` is
-    given.
+    `index` is True, or ``{probe_name: (t, values)}`` with `blocks` or
+    `seconds`.
 
 Raises
 ------
 ValueError
-    `blocks` is empty or does not rise, or the capture has no sample rate.
+    `blocks` is empty or does not rise; `seconds` or `blocks` has no sample
+    rate; or more than one of `index`, `blocks` and `seconds` is asked for
+    with `seconds`.
 
 Examples
 --------
@@ -297,6 +306,9 @@ Examples
 array([0.25], dtype=float32)
 >>> n
 array([0], dtype=uint64)
+>>> t, v = cap.read_dict(seconds=True, fs=1e6)["sync.e"]
+>>> t
+array([0.])
 """
 
 # A classmethod, because reading a file back is another way to make the same

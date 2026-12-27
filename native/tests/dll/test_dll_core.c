@@ -3001,11 +3001,11 @@ test_lock_decisions_start_over (void)
   uint8_t code[SF];
   make_code (code, SF, 17u);
   float _Complex x[TE], y[8];
-  uint32_t       st = 5u;
+  uint32_t st = 5u;
   for (size_t i = 0; i < TE; i++)
     x[i] = (code[i / SPS] ? -1.0f : 1.0f) + dp_cgauss (&st);
-  static const char *const how[] = { "a reset", "a new lock configuration",
-                                     "a new raw one" };
+  static const char *const how[]
+      = { "a reset", "a new lock configuration", "a new raw one" };
   for (int k = 0; k < 3; k++)
     {
       dp_dll_state_t *d

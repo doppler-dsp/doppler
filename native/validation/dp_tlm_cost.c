@@ -166,9 +166,9 @@ air_make (double fc)
     bits[i] = dp_bit (&rng);
   dp_awgn_state_t *g = dp_awgn_create (
       4164u,
-      dp_awgn_amplitude_for_snr ((float)(dp_ccsds_415_cn0 (10.0)
-                                         - 10.0 * log10 (DP_CCSDS_415_FS)),
-                                 1.0f));
+      dp_awgn_amplitude_for_snr (
+          (float)(dp_ccsds_415_cn0 (10.0) - 10.0 * log10 (DP_CCSDS_415_FS)),
+          1.0f));
   if (!g || dp_awgn_generate (g, air_n, air, air_n) != air_n)
     return 0;
   dp_awgn_destroy (g);
@@ -267,9 +267,9 @@ static const object_t objects[] = {
   ROW (cos, "Costas, 124 a symbol", SF *CHIP),
   ROW (dl, "Dll, 124 a period", SF *CHIP),
   ROW (desp, "Despreader, 124 a period", SF *CHIP),
-  { "415.1 receiver, 2.2 GHz", SF *CHIP, on_lo_make, on_adr_attach,
+  { "415.1 receiver, 2.2 GHz", SF * CHIP, on_lo_make, on_adr_attach,
     on_adr_steps, on_adr_destroy },
-  { "415.1 receiver, 2.8 GHz", SF *CHIP, on_hi_make, on_adr_attach,
+  { "415.1 receiver, 2.8 GHz", SF * CHIP, on_hi_make, on_adr_attach,
     on_adr_steps, on_adr_destroy },
 };
 

@@ -1812,8 +1812,8 @@ _test_telemetry_the_largest_pool_fits (void)
     }
   DP_CHECK (dp_async_dsss_pool_set_telemetry (p, full, NULL, 1)
             == DP_ERR_INVALID);
-  DP_CHECK (p->tlm == t && dp_tlm_probe_count (full)
-                               == DP_TLM_MAX_PROBES - n + 1);
+  DP_CHECK (p->tlm == t
+            && dp_tlm_probe_count (full) == DP_TLM_MAX_PROBES - n + 1);
   dp_async_dsss_pool_destroy (p);
   dp_tlm_destroy (t);
   dp_tlm_destroy (full);

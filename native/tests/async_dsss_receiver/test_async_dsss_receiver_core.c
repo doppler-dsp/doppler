@@ -6943,14 +6943,13 @@ _test_tlm_names_documented (void)
   static const char *const children[]
       = { "rx.car.", "rx.code.", "rx.demod.",
           "rx.acq.", "rx.ref.",  "rx.ref_fine." };
-  static const char *const own[]
-      = { "rx.state",      "rx.handover_hz", "rx.refused",
-          "rx.sym.lock",   "rx.sym.locked",  "rx.ho_src",
-          "rx.cn0",        "rx.phase.car",   "rx.phase.code",
-          "rx.had_lock",   "rx.coast",       "rx.hold",
-          "rx.release",    "rx.sym.num",     "rx.sym.den",
-          "rx.epoch.n",    "rx.polarity_known",
-          "rx.despread.i", "rx.despread.q" };
+  static const char *const own[] = {
+    "rx.state",          "rx.handover_hz", "rx.refused",   "rx.sym.lock",
+    "rx.sym.locked",     "rx.ho_src",      "rx.cn0",       "rx.phase.car",
+    "rx.phase.code",     "rx.had_lock",    "rx.coast",     "rx.hold",
+    "rx.release",        "rx.sym.num",     "rx.sym.den",   "rx.epoch.n",
+    "rx.polarity_known", "rx.despread.i",  "rx.despread.q"
+  };
   enum
   {
     N_CHILD = sizeof children / sizeof children[0],
@@ -11476,11 +11475,10 @@ _test_tlm_a_fault_shows (void)
             id_c = dp_tlm_probe_id (t, "rx.cn0"),
             id_s = dp_tlm_probe_id (t, "rx.demod.sym.i"),
             id_e = dp_tlm_probe_id (t, "rx.epoch.n");
-  DP_REQUIRE (id_i >= 0 && id_q >= 0 && id_c >= 0 && id_s >= 0
-              && id_e >= 0);
+  DP_REQUIRE (id_i >= 0 && id_q >= 0 && id_c >= 0 && id_s >= 0 && id_e >= 0);
   size_t   n_out = 0, sums = 0, unpaired = 0, closes = 0, astray = 0;
   size_t   values = 0, unlike = 0, elsewhere = 0;
-  uint64_t at_sum = 0;
+  uint64_t at_sum  = 0;
   double   on_i[2] = { 0 }, on_q[2] = { 0 }, lin[3] = { 0 };
   size_t   n_on[2] = { 0 }, n_lin[3] = { 0 };
   float    i_was = 0.0f;
@@ -11884,8 +11882,7 @@ _pl_on_the_block (const char *name)
 static size_t
 _pl_next (const pl_recs_t *got, size_t i, int p, uint64_t before)
 {
-  while (i < got->n
-         && ((int)got->r[i].probe != p || got->r[i].n >= before))
+  while (i < got->n && ((int)got->r[i].probe != p || got->r[i].n >= before))
     i++;
   return i;
 }

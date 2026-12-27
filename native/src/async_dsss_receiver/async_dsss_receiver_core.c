@@ -1250,7 +1250,7 @@ adr_tlm_detach (dp_async_dsss_receiver_state_t *s)
   s->tlm_fine_hz = s->tlm_fine_snr = s->tlm_fine_n = -1;
   s->tlm_fine_i = s->tlm_fine_q = s->tlm_fine_fill = s->tlm_fine_thr = -1;
   s->tlm_epoch_n = s->tlm_acq_fill = -1;
-  s->tlm_pol_known = -1;
+  s->tlm_pol_known                 = -1;
   s->tlm_desp_i = s->tlm_desp_q = -1;
   adr_strobe_lost (s);
 }
@@ -2113,10 +2113,10 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
   dp_dll_set_coast (s->dll, car_coast);
   if (s->tlm && s->tlm_coast >= 0)
     {
-      const int32_t id[4] = { s->tlm_had_lock, s->tlm_coast, s->tlm_hold,
-                              s->tlm_pol_known };
-      const double  v[4]  = { (double)s->had_lock, (double)car_coast,
-                              (double)code_mark, (double)s->ref_known };
+      const int32_t id[4]
+          = { s->tlm_had_lock, s->tlm_coast, s->tlm_hold, s->tlm_pol_known };
+      const double v[4] = { (double)s->had_lock, (double)car_coast,
+                            (double)code_mark, (double)s->ref_known };
       adr_tlm_record (s, &s->tlm_period, t0, id, v, 4);
     }
   /* The period's wipe-off, at the loop's last command. */
@@ -2200,9 +2200,9 @@ static void
 adr_estimate_record (const dp_async_dsss_receiver_state_t *s, size_t n,
                      double thr)
 {
-  const int32_t id[4] = { s->tlm_fine_hz, s->tlm_fine_snr, s->tlm_fine_n,
-                          s->tlm_fine_thr };
-  const double  v[4]  = { s->fine_hz, s->fine_snr_db, (double)n, thr };
+  const int32_t id[4]
+      = { s->tlm_fine_hz, s->tlm_fine_snr, s->tlm_fine_n, s->tlm_fine_thr };
+  const double v[4] = { s->fine_hz, s->fine_snr_db, (double)n, thr };
   adr_tlm_record (s, &s->tlm_estimate, s->tlm_on, id, v, 4);
 }
 

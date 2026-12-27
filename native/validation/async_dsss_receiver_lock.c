@@ -2222,8 +2222,8 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
               worst = x > worst ? x : worst;
             }
           falls += after && was && !s.locked && !isnan (back);
-          was            = s.locked;
-          const size_t n = dp_tlm_read (tlm, FD_RECS, recs, FD_RECS);
+          was             = s.locked;
+          const size_t  n = dp_tlm_read (tlm, FD_RECS, recs, FD_RECS);
           size_t        n_st;
           const double *strobe
               = dp__async_dsss_receiver_get_strobes (rx, &n_st);

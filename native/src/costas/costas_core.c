@@ -286,7 +286,7 @@ dp_costas_steps_max_out (dp_costas_state_t *state)
    block's own samples first and adds what the last block left to that, or
    keeps a second sum for the steer, and then the loop depends on where the
    input was cut into blocks. */
-JM_FORCEINLINE static size_t
+DP_ONE_BODY static size_t
 costas_run (dp_costas_state_t *state, const float _Complex *x, size_t x_len,
             size_t *at, float _Complex *out, size_t max_out, size_t *n_out,
             costas_rows_t *rows)

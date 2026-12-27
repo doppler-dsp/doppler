@@ -409,6 +409,13 @@ jobs:
     - name: Build Python C extensions
       run: make pyext
 
+    # A watched object is the unwatched one, to the bit (#4164). Two compiled
+    # copies of a loop break that, and GCC on aarch64 is where they differ:
+    # with a second copy put into SymbolSync this file was red here and green
+    # on x86_64. This one file; the rest of the suite runs on x86_64.
+    - name: Telemetry changes nothing (watched against unwatched)
+      run: make test-python TEST_PATHS=src/doppler/telemetry/tests/test_tlm_changes_nothing.py
+
     - name: Python example smoke tests
       run: make test-examples-python
 

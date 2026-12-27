@@ -42,6 +42,7 @@ def _gate() -> ModuleType:
 GATE = _gate()
 CORR = "native/src/correlator/correlator_core.c"
 MPSK = "native/src/mpsk_receiver/mpsk_receiver_core.c"
+COSTAS = "native/src/costas/costas_core.c"
 
 
 def _seed(tmp_path: Path, source: str, old: str, new: str) -> Path:
@@ -113,3 +114,16 @@ def test_another_file_without_the_attribute_fails(tmp_path: Path) -> None:
     r = _run(root)
     assert r.returncode == 1, r.stdout + r.stderr
     assert f"mpsk_rx_run_real does not carry {GATE.MACRO}" in r.stdout
+
+
+def test_a_watched_loop_without_the_attribute_fails(tmp_path: Path) -> None:
+    """Sabotage: a loop the compiler may build again for a watched caller."""
+    root = _seed(
+        tmp_path,
+        COSTAS,
+        f"{GATE.MACRO} static size_t\ncostas_run (",
+        "JM_FORCEINLINE static size_t\ncostas_run (",
+    )
+    r = _run(root)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert f"costas_run does not carry {GATE.MACRO}" in r.stdout

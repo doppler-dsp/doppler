@@ -34,12 +34,9 @@ on different clocks -- once a symbol, once a dwell, once a block -- line
 up in seconds.
 
 `--epoch` puts every record at its code epoch, for a capture of an object
-that counts them (`AsyncDsssReceiver`'s `epoch.n` and `epoch.t`), with the
-time in ms along the top. A record is placed as the header of its
-`set_telemetry()` says it belongs: one of an epoch's group at the epoch
-that closes the group, several of them evenly through it; a symbol where
-`sym.t` puts it between two epochs; anything reported once a call or once a
-dwell at its own stamp. It needs a capture made with decimation 1.
+that counts them (`AsyncDsssReceiver`'s `epoch.n`), with the time in ms along
+the top. A record is placed by its input sample, between the two closes it
+falls between, so a record on the sample that closed epoch 7 is drawn at 7.
 
 `--flags PROBE,PROBE,...` draws 0/1 probes as bars on one panel, a row
 each, on while the probe reads other than 0.
@@ -214,79 +211,6 @@ def _running_mean(values, n):
     return out
 
 
-#: What an epoch's group holds (dp_async_dsss_receiver_set_telemetry(),
-#: "Which epoch a record belongs to"), as the object names it.
-_GROUPED = (
-    "code.",
-    "car.",
-    "ref_fine.i",
-    "ref_fine.q",
-    "ref_fine.fill",
-    "had_lock",
-    "coast",
-    "hold",
-)
-
-
-def _in_group(name):
-    """Whether a probe's records belong to the epoch that closes their group.
-
-    >>> [_in_group(n) for n in ("rx.code.e", "rx.car.nco", "rx.coast")]
-    [True, True, True]
-    >>> [_in_group(n) for n in ("rx.demod.car.e", "rx.sym.t", "rx.state")]
-    [False, False, False]
-    """
-    return name.split(".", 1)[-1].startswith(_GROUPED)
-
-
-def _place_group(at, closes, numbers, last_wins):
-    """The epoch of each record of a group probe.
-
-    ``at`` is where in the stream the probe's records are, ``closes`` where
-    the epochs' are and ``numbers`` what they read, all in stream order. A
-    record belongs to the first close after it, and one after the last close
-    to none (NaN). Closes with none of the stream's other records between
-    them share a group: its j-th record is the j-th close's, or, with
-    ``last_wins``, the last one's, as the carrier's one update a period is.
-    Several records to one close sit evenly through the epoch.
-
-    >>> _place_group([0, 3, 4], [1, 5], [7, 8], False)
-    [7.0, 7.5, 8.0]
-    >>> _place_group([0, 1], [2, 4], [7, 8], False)
-    [7.0, 8.0]
-    >>> _place_group([0], [2, 4], [7, 8], True)
-    [8.0]
-    >>> _place_group([9], [2], [7], False)
-    [nan]
-    """
-    import bisect
-
-    # An epoch's pair is two records, so two closes 2 apart are one group.
-    groups = []
-    for k, c in enumerate(closes):
-        if groups and c - closes[k - 1] == 2:
-            groups[-1].append(k)
-        else:
-            groups.append([k])
-    heads = [closes[g[0]] for g in groups]
-    members = {}
-    for i, pos in enumerate(at):
-        members.setdefault(bisect.bisect_left(heads, pos), []).append(i)
-    out = [float("nan")] * len(at)
-    for g, idx in members.items():
-        if g == len(groups):
-            continue
-        ks = groups[g]
-        for j, i in enumerate(idx):
-            if last_wins and len(ks) > 1:
-                out[i] = float(numbers[ks[-1]])
-            elif len(ks) > 1:
-                out[i] = float(numbers[ks[min(j, len(ks) - 1)]])
-            else:
-                out[i] = numbers[ks[0]] - 1 + (j + 1) / len(idx)
-    return out
-
-
 def _epoch_axis(path, fs):
     """Each probe's epochs, and the two maps between epochs and ms."""
     import numpy as np
@@ -306,13 +230,17 @@ def _epoch_axis(path, fs):
     closes = where[one("epoch.n")]
     if len(closes) == 0:
         raise SystemExit(f"{path.name} holds no epoch to draw on")
+    if any(n.split(".", 1)[-1] == "epoch.t" for n in ids):
+        raise SystemExit(
+            f"{path.name} is from doppler 0.94 or before, whose records are "
+            "on their block's first sample: draw it with that release's "
+            "plot_capture.py"
+        )
     numbers = rec["value"][closes].astype(float)
-    t = rec[where[one("epoch.t")]]
-    times = t["n"].astype(float) + t["value"]
-    placed = np.isfinite(times)
+    times = rec["n"][closes].astype(float)
     # A number can repeat at a hand-over: np.interp wants it to rise.
-    en, first = np.unique(numbers[placed], return_index=True)
-    et = np.maximum.accumulate(times[placed][first])
+    en, first = np.unique(numbers, return_index=True)
+    et = np.maximum.accumulate(times[first])
 
     # Past either end the count goes on at the capture's own mean period.
     period = (et[-1] - et[0]) / (en[-1] - en[0]) if len(en) > 1 else 1.0
@@ -330,32 +258,7 @@ def _epoch_axis(path, fs):
         s = np.where(e > en[-1], et[-1] + (e - en[-1]) * period, s)
         return s / fs * 1e3
 
-    sym = [n for n in ids if n.split(".", 1)[-1] == "sym.t"]
-    strobe = None
-    if sym:
-        r = rec[where[ids[sym[0]]]]
-        strobe = r["n"].astype(float) + r["value"]
-    xs = {}
-    for name, pid in ids.items():
-        tail = name.split(".", 1)[-1]
-        r = rec[where[pid]]
-        if _in_group(name):
-            xs[name] = np.array(
-                _place_group(
-                    where[pid].tolist(),
-                    closes.tolist(),
-                    numbers.tolist(),
-                    tail.startswith("car."),
-                )
-            )
-        elif (
-            strobe is not None
-            and tail.startswith(("sym.", "demod."))
-            and len(r) == len(strobe)
-        ):
-            xs[name] = to_epoch(strobe)
-        else:
-            xs[name] = to_epoch(r["n"])
+    xs = {n: to_epoch(rec["n"][where[pid]]) for n, pid in ids.items()}
     return xs, to_epoch, to_ms
 
 
@@ -379,7 +282,7 @@ def main(argv=None):
         "--epoch",
         action="store_true",
         help="x is the code epoch each record belongs to, for a capture that "
-        "counts them (epoch.n, epoch.t), the time in ms on top",
+        "counts them (epoch.n), the time in ms on top",
     )
     ap.add_argument(
         "--flags",

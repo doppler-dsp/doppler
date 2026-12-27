@@ -354,6 +354,7 @@ dp_carrier_nda_loop_error (double pe)
     int32_t   id_nco;    /**< "<prefix>.nco" — the full NCO command    */
     int32_t   id_rate;   /**< "<prefix>.freq_rate" — the rate in use   */
     int32_t   id_rate_held; /**< "<prefix>.freq_rate_held" — a coast's */
+    dp_tlm_event_t update; /**< The loop updated: the probes' enable.  */
   } dp_carrier_nda_tlm_t;
 
   /**
@@ -876,15 +877,50 @@ dp_carrier_nda_loop_error (double pe)
    */
   void dp_carrier_nda_reset (dp_carrier_nda_state_t *state);
 
+  /** Probes of the carrier loop: the columns of its row. */
+#define DP_CARRIER_NDA_TLM_COLS 7
+
   /**
-   * @brief Emit the carrier loop's telemetry records for the current sample.
+   * @brief The telemetry row of the update just made.
    *
-   * Out-of-line on purpose: the emit machinery must not inline into the
-   * per-sample hot loop (inlined ring-write expansions bloat the loop body
-   * and an extern call site forces per-iteration state reloads — both
-   * measured ~20% slower detached on other loops). Callers gate on
-   * `s->tlm.ctx`. This loop updates every sample, so the natural call rate
-   * is per sample — decim (set at attach) is the throttle. Records
+   * What a kernel leaves of an update: the fields as the loop holds them, a
+   * column for each probe in the order of dp_carrier_nda_tlm_cols(), which
+   * names and converts them after the kernel. An object that runs this loop
+   * inside its own puts them in its own row.
+   *
+   * @param s  Must be non-NULL.
+   * @param v  Receives ::DP_CARRIER_NDA_TLM_COLS values.
+   */
+  JM_FORCEINLINE void
+  dp_carrier_nda_tlm_row (const dp_carrier_nda_state_t *s, double *v)
+  {
+    v[0] = s->lock;
+    v[1] = s->last_error;
+    v[2] = s->order == 3 ? s->sf.integ : s->lf.integ;
+    v[3] = s->lockdet.locked;
+    v[4] = s->ctl_cyc;
+    v[5] = s->sf.rate;
+    v[6] = s->sf.rate_avg;
+  }
+
+  /**
+   * @brief Name the columns dp_carrier_nda_tlm_row() left and convert them to
+   *        the probes' units, in place.
+   *
+   * @param s       Must be non-NULL.
+   * @param id      Receives the probe id of each column.
+   * @param v       The first row's first column of this loop.
+   * @param stride  Values from one row to the next.
+   * @param n       Rows.
+   */
+  void dp_carrier_nda_tlm_cols (const dp_carrier_nda_state_t *s, int32_t *id,
+                                double *v, size_t stride, size_t n);
+
+  /**
+   * @brief Report the update just made: a block of one event.
+   *
+   * For a caller that steps the loop itself. On an enable of its own the event
+   * is on the first sample of the last dp_tlm_event_take(). Records
    * "<prefix>.lock" (the lock-signal EMA), "<prefix>.e" (the M-th-power
    * phase discriminator — the loop stress), "<prefix>.freq" (the tracked
    * carrier, NCO centre + integrated correction, cycles/sample) and
@@ -895,15 +931,15 @@ dp_carrier_nda_loop_error (double pe)
    * A composer that updates once a block calls this once an update; summed
    * over the update's samples, `.nco` is the phase the LO advanced by.
    *
-   * @param s  State with a non-NULL tlm.ctx (caller-checked).
+   * @param s  Must be non-NULL; detached, this does nothing.
    */
   void dp_carrier_nda_tlm_flush (const dp_carrier_nda_state_t *s);
 
   /**
    * @brief Attach (or detach) a telemetry context and register the carrier
    * loop's probes on it.
-   * Registers seven probes, emitted once per input sample (this is a
-   * sample-rate loop — use @p decim to thin the stream): "<prefix>.lock"
+   * Registers seven probes, a record of each at every update, which is every
+   * input sample (use @p decim to thin the stream): "<prefix>.lock"
    * (the lock statistic: the EMA, ~1 when phase-locked, or the last block's
    * R), "<prefix>.e" (the M-th-power phase discriminator — the loop
    * stress), "<prefix>.freq" (the tracked carrier frequency,
@@ -918,7 +954,7 @@ dp_carrier_nda_loop_error (double pe)
    * @param state  Must be non-NULL.
    * @param tlm    Telemetry context to attach, or NULL to detach.
    * @param prefix Probe-name prefix, e.g. "car" or "rx.car".
-   * @param decim  Emit every decim-th sample; >= 1.
+   * @param decim  Emit every decim-th update; >= 1.
    * @return DP_OK, or DP_ERR_INVALID when the probe table cannot take all
    *         seven probes (the attach fails whole; everything stays
    *         detached).
@@ -942,6 +978,27 @@ dp_carrier_nda_loop_error (double pe)
    */
   int dp_carrier_nda_set_telemetry (dp_carrier_nda_state_t *state, dp_tlm_t *tlm,
                                  const char *prefix, uint32_t decim);
+
+  /**
+   * @brief dp_carrier_nda_set_telemetry() for a CarrierNda inside another
+   *        object: its probes go on an enable that object registered.
+   *
+   * See dp_dll_set_telemetry_on(), which it is the same as; a composer that
+   * updates the loop itself (dp_carrier_nda_update()) fills
+   * dp_carrier_nda_tlm_row() into its own rows.
+   *
+   * @param state  Must be non-NULL.
+   * @param tlm    Telemetry context to attach, or NULL to detach.
+   * @param prefix Probe-name prefix, as there.
+   * @param decim  Emit every decim-th update; >= 1.
+   * @param enable The composer's enable, 0 for the block's, or DP_TLM_OWN for
+   *               what dp_carrier_nda_set_telemetry() does.
+   * @return As dp_carrier_nda_set_telemetry(); also DP_ERR_INVALID on an
+   *         enable the context never issued.
+   */
+  int dp_carrier_nda_set_telemetry_on (dp_carrier_nda_state_t *state,
+                                       dp_tlm_t *tlm, const char *prefix,
+                                       uint32_t decim, int enable);
 
   /**
    * @brief Re-tune the carrier lock detector's geometry directly.
@@ -1543,7 +1600,7 @@ dp_carrier_nda_loop_error (double pe)
 #define DP_CARRIER_NDA_STATE_MAGIC DP_FOURCC ('C', 'N', 'D', 'A')
 /** @brief State-blob layout version (v6: the composer's options). */
 #define DP_CARRIER_NDA_STATE_VERSION                                          \
-  9u /* v9: the third order (#4145); v8: the hold point (#4098); v7: LockDet's stated rates (#4046); v6: the update period, the        \
+  10u /* v10: the telemetry attachment's event, zero in the blob (#4164); v9: the third order (#4145); v8: the hold point (#4098); v7: LockDet's stated rates (#4046); v6: the update period, the        \
         denominator, the block lock and their running sums; v5: the arm AGC                                                \
         is gone -- dp_carrier_nda_disc                                        \
         \ normalises by its own |z|^M (gh-657) */

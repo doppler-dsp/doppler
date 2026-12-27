@@ -491,7 +491,7 @@ noise = AWGN(1, 1.0)
 push = 4096
 with MemoryCapture(tlm, push, SampleClock(11e6)) as cap:  # your input rate
     for k in range(20):
-        tlm.set_now(k * push)  # the stamp of this push's first sample
+        tlm.set_now(k * push)  # the number of this push's first sample
         rx.steps(noise.generate(push))
 records = cap.records()
 ids = tlm.probe_names
@@ -499,12 +499,73 @@ epochs = records["value"][records["probe"] == ids["rx.epoch.n"]]
 assert epochs[0] == 1.0 and epochs[-1] == len(epochs)
 ```
 
-**Use the code epoch as the axis.** `rx.epoch.n` numbers the code periods from
-when you attached, and `rx.epoch.t` says where each one ended: the record's
-stamp plus the value, in samples. The records of the code loop, the carrier
-loop and the refine that came since the last pair belong to that epoch. The
-symbols do not line up with the code, so place them by `rx.sym.t`, which works
-the same way. Use the default `decim=1`, or records go missing from the groups.
+**Every record is on its input sample.** A record's `n` is the sample on which
+what it reports happened, so records of different stages line up by it. The
+size of your pushes does not matter. A symbol's sample is where it came out,
+later than it was sent by the filters' delay.
+
+**Or use the code epoch as the axis.** `rx.epoch.n` numbers the code periods from
+when you attached, each on the sample that closed it.
+
+**What went wrong shows in one probe or two.** All are free until you attach:
+
+| look at                                   | and it shows                                                      |
+| ----------------------------------------- | ----------------------------------------------------------------- |
+| `rx.cn0`                                  | how strong the despread signal is now, through a fade and a coast |
+| `rx.code.early`, `rx.code.late`           | an echo: both above 0.54, where a clean signal has them           |
+| `rx.despread.i`, `rx.despread.q`          | a phase jump, a carrier left over, code without data              |
+| `rx.coast`, `rx.hold`                     | when the loops coast, and when the hold point moves               |
+| `rx.polarity_known`                       | when the sign of the bits is known, and each loss that ends it    |
+
+**Does the code move with the carrier?** Motion shifts both by the same share,
+so the two loops can be held against each other. `rx.code.nco` is the code's rate
+over its nominal one, and `rx.car.freq` is in cycles a sample. Here the signal is
+5 ppm fast:
+
+```python
+import numpy as np
+
+from doppler.dsss import AsyncDsssReceiver
+from doppler.impairment import DopplerChannel
+from doppler.source import AWGN
+from doppler.telemetry import MemoryCapture, Telemetry
+from doppler.wfm import PN, Gold, Synth
+
+fs, fc = 6.138e6, 2.2e9
+code = Gold().generate(1023)
+sent = Synth(
+    type="dsss",
+    fs=fs,
+    sps=2,
+    data_code=code.tobytes(),
+    symbol_rate=2700.0,
+    data=PN(seed=1, length=15).generate(2000).tobytes(),
+).steps(4_000_000)
+heard = DopplerChannel(fs=fs, carrier_hz=fc, doppler_ppm=5.0).execute(sent)
+heard = heard + AWGN(seed=2, amplitude=1.0).generate(len(heard))
+
+rx = AsyncDsssReceiver(
+    code,
+    chip_rate=fs / 2,
+    symbol_rate=2700.0,
+    sample_rate=fs,
+    doppler_uncertainty=12_000.0,
+    carrier_freq_hz=fc,
+)
+tlm = Telemetry()
+rx.set_telemetry(tlm, "rx")
+with MemoryCapture(tlm, 10_000, None) as cap:
+    for i in range(0, len(heard), 10_000):
+        rx.steps(heard[i : i + 10_000])
+got = cap.read_dict()
+code_ppm = (got["rx.code.nco"][-500:].mean() - 1) * 1e6
+carrier_ppm = got["rx.car.freq"][-500:].mean() * fs / fc * 1e6
+assert abs(carrier_ppm - 5.0) < 0.1
+assert abs(code_ppm - carrier_ppm) < 0.5
+```
+
+If they differ and stay so, one of the two is not on the signal: a carrier locked
+on a wrong line, a code loop on an echo, or the wrong `carrier_freq_hz`.
 
 To see it all, write a file with `Capture` instead of `MemoryCapture` and draw
 it with the repository's `scripts/plot_capture.py --epoch`. The commands are on
@@ -559,6 +620,8 @@ sign, and multiplies what follows by it:
     turn round. While it is 0 the symbols go on coming with the last sign, so
     they may be inverted. They are not revised later.
 - `polarity` is the sign applied: +1, or -1 for an inverted lock.
+
+The probe `rx.polarity_known` says on which input sample it rose.
 
 It is off by default on `AsyncDsssReceiver`, and on at `Ccsds415Receiver`,
 whose frame has the window. Here the same signal arrives half a turn round,

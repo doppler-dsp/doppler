@@ -1112,61 +1112,63 @@ EPOCH_STORIES = {
     "lifecycle-10db-lo": 2.2e9,
     "lifecycle-4db-lo": 2.2e9,
 }
-#: A close is placed to a hundredth of a chip, the count to one epoch.
+#: The code NCO's phase is on its sample to a hundredth of a chip, the count of
+#: epochs to one.
 EPOCH_CHIP = 0.01
 EPOCH_COUNT = 1.0
 
 
-def epoch_closes(path: Path, fc: float, moved: float = 0.0) -> dict:
-    """How far one capture's code epochs close from where they should.
+def code_phases(path: Path, fc: float, moved: float = 0.0) -> dict:
+    """How far one capture's code phases are from where they should be.
 
-    A close is the wrap of the receiver's own code NCO. The emitter's code
-    phase at that instant is its truth at the block's start run on at its
-    chip rate; what the receiver's own error (``err.code_chip``) does not
-    account for is the close's misplacing. The receiver's code reads half an
-    input sample low (the header, ``<prefix>.phase.code``). ``moved`` puts
-    every close that many chips late: the case the limit rejects.
+    ``rx.phase.code`` is the receiver's own code NCO on the record's input
+    sample, once a code period while it tracks. The emitter's code phase on
+    that sample is its truth at the block's start run on at its chip rate; what
+    the receiver's own error (``err.code_chip``) does not account for is the
+    record's misplacing: a sample is 0.28 of a chip. The receiver's code reads
+    half an input sample low (the header, ``<prefix>.phase.code``). ``moved``
+    puts every record that many chips late: the case the limit rejects.
     """
     cap = read_capture(path, index=True)
     chip = fc * 31.0 / (221.0 * 96.0)
-    number = cap["rx.epoch.n"][1]
-    at = cap["rx.epoch.t"][0] + cap["rx.epoch.t"][1] + moved * FS_IN / chip
+    closed, number = cap["rx.epoch.n"]
+    at, own = cap["rx.phase.code"]
+    at = at.astype(np.float64)
     block, code = cap["truth.code"]
     k = np.clip(np.searchsorted(block, at, "right") - 1, 0, None)
     rate = chip * (1.0 + cap["truth.hz"][1][k] / fc)
-    phase = code[k] + (at - block[k]) / FS_IN * rate - 0.5 * chip / FS_IN
-    off = (phase + 511.5) % 1023.0 - 511.5
-    off = off + np.interp(at, *cap["err.code_chip"])
-    # Tracking in this block and in the one before: the closes of the block
-    # that hands over are the refine's and the tracker's both.
-    when, state = cap["rx.state"]
-    j = np.searchsorted(when, at, "right") - 1
-    live = (state[np.clip(j, 0, None)] == 2) & (
-        state[np.clip(j - 1, 0, None)] == 2
-    )
+    truth = code[k] + (at - block[k]) / FS_IN * rate - 0.5 * chip / FS_IN
+    err_at, err = cap["err.code_chip"]
+    off = own + moved - truth - np.interp(at, err_at, err)
+    off = (off + 511.5) % 1023.0 - 511.5
+    # Between two blocks that both have an error: the loops ran in between.
+    j = np.searchsorted(err_at, at, "right")
+    inside = (j > 0) & (j < len(err_at))
+    j = np.clip(j, 1, len(err_at) - 1)
+    live = inside & (err_at[j] - err_at[j - 1] <= np.diff(block).max())
     return {
         "tracked": int(live.sum()),
         "placed": int((live & np.isfinite(off)).sum()),
         "worst": float(np.max(np.abs(off[live]))),
         "last": float(number[-1]),
-        "elapsed": float(at[-1] / FS_IN * chip / 1023.0),
+        "elapsed": float(closed[-1] / FS_IN * chip / 1023.0),
         "steps": sorted({int(x) for x in np.diff(number)}),
     }
 
 
 def epoch_rows() -> Rows:
-    """The four stories' closes, and the first one's moved half a chip."""
+    """The four stories' phases, and the first one's moved half a chip."""
     with tempfile.TemporaryDirectory() as tmp:
         _run(["--telemetry", tmp, "--emit"])
         rows = [
             {"story": s, "moved": 0.0}
-            | epoch_closes(Path(tmp) / f"{s}.tlm", fc)
+            | code_phases(Path(tmp) / f"{s}.tlm", fc)
             for s, fc in EPOCH_STORIES.items()
         ]
         s, fc = next(iter(EPOCH_STORIES.items()))
         rows.append(
             {"story": s, "moved": 0.5}
-            | epoch_closes(Path(tmp) / f"{s}.tlm", fc, moved=0.5)
+            | code_phases(Path(tmp) / f"{s}.tlm", fc, moved=0.5)
         )
     return rows
 
@@ -1178,12 +1180,14 @@ def section_epoch(rows: Rows) -> None:
     R.md(
         "Four captures of one emitter's life, noise, arrival, three fades "
         "and departure (`validate_async_dsss_receiver_lock --telemetry DIR "
-        "--emit`, 2.6 s each). While the receiver tracks, `.epoch.t` says "
-        "where each code period closed. The table compares that with where "
-        "the emitter's own code period ended, less the code error the "
-        "receiver has at that instant. The count is `.epoch.n` at the end, "
+        "--emit`, 2.6 s each). While the receiver tracks, `.phase.code` is "
+        "its code NCO's phase on the record's own input sample, once a code "
+        "period. The table compares that with the emitter's code phase on "
+        "the same sample, less the code error the receiver has there. A "
+        "record one sample off would read 0.28 of a chip or more. The count "
+        "is `.epoch.n` at the end, "
         "against the time gone by in nominal code periods. The last row is "
-        "the first capture with every close moved half a chip. What each "
+        "the first capture with every phase moved half a chip. What each "
         "probe shows is drawn in the "
         "[measurements](../../../../../../docs/design/"
         "async-dsss-receiver-measurements.md"
@@ -1193,7 +1197,7 @@ def section_epoch(rows: Rows) -> None:
     R.table(
         [
             "story",
-            "closes while tracking",
+            "phases while tracking",
             "placed",
             "furthest off, chips",
             "last number",
@@ -1727,10 +1731,9 @@ def section_object() -> None:
                 "`_test_differential_does_not_change_the_symbols`",
             ],
             [
-                "telemetry's `.epoch.n` and `.epoch.t` name each code period "
-                "and where it closed: on the nominal period while it "
-                "searches, on the despreader's own code after; the pair "
-                "comes last in its group",
+                "telemetry's `.epoch.n` numbers each code period on the "
+                "sample that closed it: on the nominal period while it "
+                "searches, on the despreader's own code after",
                 "`_test_tlm_epoch_axis`; against the emitter's truth, "
                 "section 2.12",
             ],
@@ -2476,14 +2479,14 @@ def limits(
             r["placed"] == r["tracked"] > 0 and r["worst"] <= EPOCH_CHIP
             for r in good
         ),
-        f"[415.1-B-1, 4 and 10 dB, both carriers] every code epoch the "
-        f"telemetry closes while tracking is within {EPOCH_CHIP:g} chip of "
-        f"the receiver's code against the emitter's",
+        f"[415.1-B-1, 4 and 10 dB, both carriers] the code phase on "
+        f"every telemetry record while tracking is within {EPOCH_CHIP:g} chip "
+        f"of the receiver's code against the emitter's",
     )
     R.limit(
         bad["worst"] > EPOCH_CHIP,
-        f"[2.8 GHz 10 dB] and the limit rejects closes {bad['moved']:g} "
-        f"chip late",
+        f"[2.8 GHz 10 dB] and the limit rejects phases {bad['moved']:g} "
+        f"chip off",
     )
     R.limit(
         all(abs(r["last"] - r["elapsed"]) <= EPOCH_COUNT for r in good),

@@ -249,11 +249,11 @@ def test_panel_height_sets_the_figure_height(tmp_path: Path) -> None:
 
 
 def _epoch_capture(tmp_path: Path) -> Path:
-    """Four epochs of 100 samples in one stream, one of each kind of group.
+    """Four epochs of 100 samples in one stream, each closing on its 100th.
 
-    Epoch 1 closes with no despreader running, 2 holds two refine sums, 3
-    and 4 close in one period, with two code records and one carrier record
-    between them, and a symbol's strobe sits halfway through epoch 3."""
+    Epoch 2 holds two refine sums, 3 and 4 close in one period of the
+    receiver's, with a code record on each and the carrier's on the later, and
+    a symbol came out halfway through epoch 3."""
     dt = np.dtype(
         {
             "names": ["n", "value", "probe", "flags"],
@@ -264,35 +264,28 @@ def _epoch_capture(tmp_path: Path) -> Path:
     )
     probes = {
         "rx.epoch.n": 0,
-        "rx.epoch.t": 1,
-        "rx.ref_fine.i": 2,
-        "rx.code.e": 3,
-        "rx.car.e": 4,
-        "rx.sym.t": 5,
-        "rx.demod.sym.i": 6,
-        "rx.state": 7,
-        "rx.code.locked": 8,
+        "rx.ref_fine.i": 1,
+        "rx.code.e": 2,
+        "rx.car.e": 3,
+        "rx.demod.sym.i": 4,
+        "rx.state": 5,
+        "rx.code.locked": 6,
     }
     rows = [
-        (0, 1, "rx.epoch.n"),
-        (0, 100, "rx.epoch.t"),
         (0, 1, "rx.state"),
-        (100, 0.1, "rx.ref_fine.i"),
-        (100, 0.2, "rx.ref_fine.i"),
-        (100, 2, "rx.epoch.n"),
-        (100, 100, "rx.epoch.t"),
+        (100, 1, "rx.epoch.n"),
+        (150, 0.1, "rx.ref_fine.i"),
+        (200, 0.2, "rx.ref_fine.i"),
+        (200, 2, "rx.epoch.n"),
         (100, 2, "rx.state"),
-        (200, 0.3, "rx.code.e"),
-        (200, 1, "rx.code.locked"),
-        (200, 0.4, "rx.code.e"),
-        (200, 0, "rx.code.locked"),
-        (200, 0.5, "rx.car.e"),
-        (200, 1.0, "rx.demod.sym.i"),
-        (200, 3, "rx.epoch.n"),
-        (200, 100, "rx.epoch.t"),
-        (200, 4, "rx.epoch.n"),
-        (200, 200, "rx.epoch.t"),
-        (200, 50, "rx.sym.t"),
+        (300, 0.3, "rx.code.e"),
+        (300, 1, "rx.code.locked"),
+        (400, 0.4, "rx.code.e"),
+        (400, 0, "rx.code.locked"),
+        (400, 0.5, "rx.car.e"),
+        (250, 1.0, "rx.demod.sym.i"),
+        (300, 3, "rx.epoch.n"),
+        (400, 4, "rx.epoch.n"),
         (200, 2, "rx.state"),
     ]
     rec = np.array([(n, v, probes[p], 0) for n, v, p in rows], dtype=dt)
@@ -304,10 +297,10 @@ def _epoch_capture(tmp_path: Path) -> Path:
     return path
 
 
-def test_the_epoch_axis_follows_the_records_order(tmp_path: Path) -> None:
-    """Each record at the epoch the receiver's header gives it. Sabotage:
-    a carrier record given to the first of two closes, or the sums of an
-    epoch stacked on its end, is red."""
+def test_the_epoch_axis_follows_the_records_samples(tmp_path: Path) -> None:
+    """Each record between the closes its sample falls between, whatever the
+    stream's order. Sabotage: the closes read by their place in the stream, or
+    epoch 1 taken to close on sample 0, is red."""
     xs, to_epoch, to_ms = plot_capture._epoch_axis(
         _epoch_capture(tmp_path), 1000.0
     )
@@ -315,8 +308,7 @@ def test_the_epoch_axis_follows_the_records_order(tmp_path: Path) -> None:
     assert list(xs["rx.code.e"]) == [3.0, 4.0]
     assert list(xs["rx.car.e"]) == [4.0]
     assert list(xs["rx.demod.sym.i"]) == [2.5]
-    # Once a call, by the stamp; the count begins one period before its
-    # first close.
+    # The count begins one period before its first close.
     assert list(xs["rx.state"]) == [0.0, 1.0, 2.0]
     assert [float(to_ms(e)) for e in (0.0, 2.5, 4.0, 5.0)] == [
         0.0,
@@ -325,6 +317,18 @@ def test_the_epoch_axis_follows_the_records_order(tmp_path: Path) -> None:
         500.0,
     ]
     assert float(to_epoch(250.0)) == 2.5
+
+
+def test_the_epoch_axis_refuses_an_old_capture(tmp_path: Path) -> None:
+    """Through 0.94 a record was on its block's first sample and `epoch.t` said
+    where: drawn by its sample it would be wrong without a word."""
+    cap = _epoch_capture(tmp_path)
+    side = Path(f"{cap}-meta")
+    meta = json.loads(side.read_text())
+    meta["probes"]["rx.epoch.t"] = 99
+    side.write_text(json.dumps(meta))
+    with pytest.raises(SystemExit, match=r"0\.94"):
+        plot_capture._epoch_axis(cap, 1000.0)
 
 
 def test_the_epoch_axis_draws_and_refuses(tmp_path: Path) -> None:

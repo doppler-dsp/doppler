@@ -131,6 +131,7 @@
  */
 #include "async_dsss_receiver_common.h" /* trial_rng, draw_bits */
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
+#include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
 #include "doppler/awgn/awgn_core.h"
 #include "doppler/clib_common.h"
 #include "doppler/detection/detection_core.h"
@@ -2126,7 +2127,7 @@ one_test_rows (const uint8_t *code, unsigned shard, unsigned shards,
  * (doppler#4040). `locked` says that the timing rate is within
  * dp_ratesync_settle_rule()'s bound, so it is read beside the rate
  * itself, and beside what a rate over the bound costs: a symbol slip. A slip
- * is counted on the truth: "rx.sym.t" gives each symbol's strobe,
+ * is counted on the truth: the receiver places each symbol's strobe,
  * dp_air_truth() the transmitted symbol it falls in, and the two counts part
  * by a symbol. A strobe is held to be in the next symbol only FD_SLIP from
  * where it was, so jitter over a symbol's edge is no slip. Printed, not
@@ -2172,6 +2173,7 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
      places for its strobes (NaN). What fills while it settles is discarded. */
   DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1)
               == DP_OK);
+  dp__async_dsss_receiver_keep_strobes (rx, 1);
   printf ("%.1f,%.1f,%.0f,%u,", fc / 1e9, esn0_db, fade_s * 1e3, seed);
   if (!lk_settle (&air, g, rx, lock_b, 0, band, 0, sig, noi, syms, cap, &fed,
                   up_ms)
@@ -2181,7 +2183,6 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
     {
       while (dp_tlm_read (tlm, FD_RECS, recs, FD_RECS) > 0)
         continue;
-      const int      id     = dp_tlm_probe_id (tlm, "rx.sym.t");
       const double   cps    = dp_ccsds_415_chip_rate (fc) / DP_CCSDS_415_SYM;
       const uint64_t t0     = air.n_out;
       const uint64_t cut    = t0 + (uint64_t)(lead * DP_CCSDS_415_FS);
@@ -2191,7 +2192,6 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
       size_t         over = 0, over_back = 0, falls = 0, slip[2] = { 0, 0 };
       long           out  = 0;
       int            fell = 0, was = 1;
-      DP_REQUIRE (id >= 0);
       for (size_t b = 0; b < m; b++)
         {
           const uint64_t at = air.n_out;
@@ -2224,11 +2224,12 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
           falls += after && was && !s.locked && !isnan (back);
           was            = s.locked;
           const size_t n = dp_tlm_read (tlm, FD_RECS, recs, FD_RECS);
-          for (size_t j = 0; j < n; j++)
+          size_t        n_st;
+          const double *strobe
+              = dp__async_dsss_receiver_get_strobes (rx, &n_st);
+          for (size_t q = 0; q < n_st; q++)
             {
-              if ((int)recs[j].probe != id)
-                continue;
-              const double T = (double)recs[j].n + (double)recs[j].value;
+              const double T = (double)at + strobe[q];
               if (!isfinite (T) || T < 0.0)
                 continue;
               /* The strobe's place in transmitted symbols, less the count of

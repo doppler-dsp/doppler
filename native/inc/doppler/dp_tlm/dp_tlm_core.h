@@ -153,6 +153,9 @@ typedef struct
   uint64_t next;   /**< The one after those the object has taken.           */
   uint64_t seen;   /**< dp_tlm_t.stamps as of that block.                   */
   char     name[DP_TLM_NAME_MAX]; /**< e.g. "rx.epoch".                     */
+  const uint64_t *place; /**< dp_tlm_event_block()'s, for the next block. */
+  const uint64_t *map;   /**< The block's: input i was taken at map[i];
+                              NULL: at first + i.                         */
 } dp_tlm_enable_t;
 
 /** What a probe on a cadence keeps between multiples; owned by the context. */
@@ -1284,6 +1287,66 @@ int dp_tlm_event_attach (dp_tlm_event_t *ev, dp_tlm_t *t, int enable,
 void dp_tlm_event_restart (dp_tlm_t *t, const dp_tlm_event_t *ev);
 
 /**
+ * @brief Says where a part's next block lies on the context's input.
+ *
+ * For an owner that runs a part on what it made of its own input: it takes the
+ * part attached with ::DP_TLM_OWN, under a prefix of its own, and calls this
+ * before each of the part's blocks. The part then writes its events as it does
+ * alone, on the owner's samples.
+ *
+ * @param t     Context; NULL is a no-op.
+ * @param ev    The part's event.
+ * @param first The input sample its block starts on, where its samples are the
+ *              input's; not read with @p place.
+ * @param place Where they are not, as the partial sums a demodulator runs on:
+ *              the input sample each of the block's was observed on, never
+ *              falling. It has to stay until the block is done. NULL for none.
+ *
+ * @code
+ * #include <assert.h>
+ *
+ * dp_tlm_t      *tlm = dp_tlm_create (1 << 10);
+ * dp_tlm_event_t sym = { 0 };
+ * int en = dp_tlm_event_attach (&sym, tlm, DP_TLM_OWN, "demod", "symbol");
+ * const int32_t e = dp_tlm_probe_on (tlm, "demod.e", 1, en);
+ *
+ * // The demodulator is fed three sums, and its symbol comes with the second.
+ * const uint64_t place[] = { 5100, 5350, 5600 };
+ * const size_t   at      = 1;
+ * const double   v       = 0.25;
+ * dp_tlm_event_block (tlm, &sym, 0, place);
+ * dp_tlm_event_take (tlm, &sym, 3);
+ * dp_tlm_events (tlm, &sym, &e, 1, &at, &v, 1);
+ *
+ * dp_tlm_rec_t r;
+ * assert (dp_tlm_read (tlm, 1, &r, 1) == 1 && r.n == 5350);
+ * dp_tlm_destroy (tlm);
+ * @endcode
+ */
+JM_FORCEINLINE void
+dp_tlm_event_block (dp_tlm_t *t, const dp_tlm_event_t *ev, uint64_t first,
+                    const uint64_t *place)
+{
+#ifndef DP_TLM_DISABLE
+  if (!t || !ev->own)
+    return;
+  dp_tlm_enable_t *e = &t->enables[ev->enable];
+  e->seen  = t->stamps;
+  e->next  = first;
+  e->place = place;
+#else
+  (void) t;
+  (void) ev;
+  (void) first;
+  (void) place;
+#endif
+}
+
+/** Out-of-line half of dp_tlm_event_take(): a call an object with nobody
+ *  watching never makes. */
+void dp_tlm_event_take_ (dp_tlm_t *t, const dp_tlm_event_t *ev, size_t n);
+
+/**
  * @brief Takes a block: numbers it, and counts its samples.
  *
  * Once a block for each event of an attached object, before its events,
@@ -1303,14 +1366,7 @@ dp_tlm_event_take (dp_tlm_t *t, const dp_tlm_event_t *ev, size_t n)
 #ifndef DP_TLM_DISABLE
   if (!t || !ev->own)
     return;
-  dp_tlm_enable_t *e = &t->enables[ev->enable];
-  if (e->seen != t->stamps)
-    {
-      e->seen = t->stamps;
-      e->next = t->enables[0].n;
-    }
-  e->first = e->next;
-  e->next += n;
+  dp_tlm_event_take_ (t, ev, n);
 #else
   (void) t;
   (void) ev;

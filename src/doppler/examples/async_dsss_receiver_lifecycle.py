@@ -202,8 +202,8 @@ def receive(pushes) -> dict:
 
     ``set_telemetry(tlm, "rx")`` registers every probe the receiver and its
     loops publish, under ``rx.``. The memory capture keeps every record, and
-    ``set_now()`` stamps each push with its first sample, so every record
-    carries the sample index of the push that wrote it.
+    ``set_now()`` numbers each push's first sample, so every record carries
+    the input sample on which what it reports happened.
 
     The caller does nothing when the emitter goes: the receiver lets go and
     searches again.
@@ -227,21 +227,24 @@ def receive(pushes) -> dict:
             emitted += len(rx.steps(x))
             assert STATES[rx.status().state] == rx.lifecycle
     series = cap.read_dict(index=True)
-    # The lock metric reports once an emitted symbol: its records count them.
+    # A record for every symbol, in the order steps() gave them.
     assert len(series["rx.sym.lock"][1]) == emitted
+    # The state reports every code period, shorter than a push, to the end.
+    at = series["rx.state"][0]
+    assert np.diff(at).max() <= PUSH and at[-1] >= k * PUSH
     return series
 
 
 def per_push(series: dict, name: str, n: int) -> np.ndarray:
     """``name``'s value as each of ``n`` pushes left it.
 
-    Each probe reports at its own rate: the state once a push, the symbol
-    lock once a symbol, the code lock once a discriminator update. So the
-    value a push left is the probe's last record at or before that push's
-    stamp, carried over pushes that wrote none, and 0 before its first.
+    Each probe reports at its own rate: the state once a code period, the
+    symbol lock once a symbol, the code lock once a discriminator update. So
+    the value a push left is the probe's last record before the next push's
+    first sample, carried over pushes that wrote none, and 0 before its first.
     """
     at, value = series[name]
-    last = np.searchsorted(at, np.arange(n) * PUSH, side="right") - 1
+    last = np.searchsorted(at, np.arange(1, n + 1) * PUSH, side="left") - 1
     return np.where(last >= 0, value[np.maximum(last, 0)], 0.0)
 
 
@@ -249,7 +252,7 @@ def rows_of(series: dict) -> dict[str, np.ndarray]:
     """The receiver's records as one row per push: its state, its two lock
     decisions, its lock metric, the symbols it emitted and the Doppler it
     handed over."""
-    n = len(series["rx.state"][1])  # one state record a push
+    n = spans()[-1][2]
     return {
         "state": per_push(series, "rx.state", n).astype(int),
         "code_locked": per_push(series, "rx.code.locked", n) > 0.5,
@@ -283,8 +286,6 @@ def check(rows: dict[str, np.ndarray]) -> dict[str, float]:
     depart = seg[4][1]  # the departure
     back = seg[5][1]  # the returning emitter
     state = rows["state"]
-    assert len(state) == seg[-1][2], "the receiver did not report every push"
-
     # Noise alone: the receiver searches and emits nothing.
     assert (state[:on_at] == SEARCHING).all(), "left searching before arrival"
 

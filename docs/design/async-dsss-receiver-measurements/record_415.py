@@ -1612,8 +1612,6 @@ LIFE_PAGES_OF = "lifecycle-4db"
 #: What no page draws, and why.
 LIFE_NOT_DRAWN = {
     "rx.epoch.n": "the axis itself",
-    "rx.epoch.t": "the axis itself",
-    "rx.sym.t": "places the symbols on the axis",
     "stim.on": "the grey",
     "rx.ref_fine.i": "one of the sums refine.png is made from",
     "rx.ref_fine.q": "one of the sums refine.png is made from",

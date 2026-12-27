@@ -3,6 +3,7 @@
 #include "doppler/correlation/correlation_core.h"
 #include "doppler/correlator/correlator_private.h"
 #include "doppler/detection/detection_core.h"
+#include "doppler/dll/dll_private.h"
 #include "doppler/dp_parallel.h"
 #include "doppler/dsss_receiver/bpsk_only_private.h"
 #include "doppler/dsss_receiver/sym_hold_private.h"
@@ -775,6 +776,7 @@ adr_build_refine_chain (dp_async_dsss_receiver_state_t *s)
   s->refine_dll_out_cap = s->tsamps;
   s->refine_dll_out_buf
       = dp_xmallocn (s->refine_dll_out_cap, sizeof (*s->refine_dll_out_buf));
+  s->refine_at = dp_xmallocn (s->refine_dll_out_cap, sizeof *s->refine_at);
 
   /* The fine hand-over estimates from the dumps themselves (doppler#4006).
      Without it CarrierAcquisition does, at its own rate. */
@@ -794,6 +796,8 @@ adr_build_refine_chain (dp_async_dsss_receiver_state_t *s)
   s->refine_rc_out_cap = (size_t)((double)s->tsamps * s->refine_rc->rate) + 64;
   s->refine_rc_out_buf
       = dp_xmallocn (s->refine_rc_out_cap, sizeof (*s->refine_rc_out_buf));
+  s->refine_place
+      = dp_xmallocn (s->refine_rc_out_cap, sizeof (*s->refine_place));
   adr_prime_rc (s->refine_rc, s->refine_segments, s->refine_dll_out_buf,
                 s->refine_dll_out_cap, s->refine_rc_out_buf,
                 s->refine_rc_out_cap);
@@ -806,12 +810,16 @@ adr_free_refine_chain (dp_async_dsss_receiver_state_t *s)
   dp_RateConverter_destroy (s->refine_rc);
   dp_dll_destroy (s->refine_dll);
   free (s->refine_dll_out_buf);
+  free (s->refine_at);
   free (s->refine_rc_out_buf);
+  free (s->refine_place);
   s->ca                 = NULL;
   s->refine_rc          = NULL;
   s->refine_dll         = NULL;
   s->refine_dll_out_buf = NULL;
+  s->refine_at          = NULL;
   s->refine_rc_out_buf  = NULL;
+  s->refine_place       = NULL;
 }
 
 static int adr_tlm_attach (dp_async_dsss_receiver_state_t *s);
@@ -1032,8 +1040,9 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
       fine_snr[DP_TLM_NAME_MAX], fine_n[DP_TLM_NAME_MAX],
       fine_i[DP_TLM_NAME_MAX], fine_q[DP_TLM_NAME_MAX],
       fine_fill[DP_TLM_NAME_MAX], fine_thr[DP_TLM_NAME_MAX],
-      epoch_n[DP_TLM_NAME_MAX], epoch_t[DP_TLM_NAME_MAX],
-      acq_fill[DP_TLM_NAME_MAX], sym_t[DP_TLM_NAME_MAX];
+      epoch_n[DP_TLM_NAME_MAX], acq_fill[DP_TLM_NAME_MAX],
+      pol_known[DP_TLM_NAME_MAX], desp_i[DP_TLM_NAME_MAX],
+      desp_q[DP_TLM_NAME_MAX];
   if (dp_tlm_name_join (car, p, "car") != DP_OK
       || dp_tlm_name_join (code, p, "code") != DP_OK
       || dp_tlm_name_join (rc, p, "rc") != DP_OK
@@ -1064,41 +1073,66 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
       || dp_tlm_name_join (fine_fill, p, "ref_fine.fill") != DP_OK
       || dp_tlm_name_join (fine_thr, p, "ref_fine.thr_db") != DP_OK
       || dp_tlm_name_join (epoch_n, p, "epoch.n") != DP_OK
-      || dp_tlm_name_join (epoch_t, p, "epoch.t") != DP_OK
       || dp_tlm_name_join (acq_fill, p, "acq.fill") != DP_OK
-      || dp_tlm_name_join (sym_t, p, "sym.t") != DP_OK)
+      || dp_tlm_name_join (pol_known, p, "polarity_known") != DP_OK
+      || dp_tlm_name_join (desp_i, p, "despread.i") != DP_OK
+      || dp_tlm_name_join (desp_q, p, "despread.q") != DP_OK)
     return DP_ERR_INVALID;
   /* The searcher first: it is the one child whose attach allocates (a
      scratch context of its own, checked before it registers anything), so
      an out-of-memory refusal comes before any loop has put a name on the
      caller's table (#2846). The loops after it only register. */
-  int r = s->acq ? dp_correlator_set_telemetry_on (s->acq, t, acq, d, 0, NULL)
+  int r = s->acq ? dp_correlator_set_telemetry_on (s->acq, t, acq, d,
+                                                   DP_TLM_OWN, NULL)
                  : DP_OK;
+  if (r == DP_OK
+      && (dp_tlm_event_attach (&s->tlm_call, t, DP_TLM_OWN, p, "call") < 0
+          || dp_tlm_event_attach (&s->tlm_period, t, DP_TLM_OWN, p, "period")
+                 < 0
+          || dp_tlm_event_attach (&s->tlm_epoch, t, DP_TLM_OWN, p, "epoch") < 0
+          || dp_tlm_event_attach (&s->tlm_sum, t, DP_TLM_OWN, p,
+                                  "ref_fine.sum")
+                 < 0
+          || dp_tlm_event_attach (&s->tlm_estimate, t, DP_TLM_OWN, p,
+                                  "ref_fine.estimate")
+                 < 0
+          || dp_tlm_event_attach (&s->tlm_status, t, DP_TLM_OWN, p, "status")
+                 < 0
+          || dp_tlm_event_attach (&s->tlm_desp, t, DP_TLM_OWN, p, "despread")
+                 < 0
+          || dp_tlm_event_attach (&s->tlm_decided, t, DP_TLM_OWN, p,
+                                  "code.decision")
+                 < 0))
+    r = DP_ERR_INVALID;
   if (r == DP_OK)
     r = dp_carrier_nda_set_telemetry (&s->car, t, car, d);
   if (r == DP_OK)
-    r = dp_dll_set_telemetry_on (s->dll, t, code, d, 0);
+    r = dp_dll_set_telemetry_on (s->dll, t, code, d, DP_TLM_OWN);
   /* The code loop's filter at its own cadence, each steer of the symbol
      aid (async-dsss-receiver-measurements.md §4.11 (as planned), B). */
   if (r == DP_OK)
-    r = dp_dll_set_steer_telemetry_on (s->dll, t, code_steer, d, 0);
+    r = dp_dll_set_steer_telemetry_on (s->dll, t, code_steer, d, DP_TLM_OWN);
   if (r == DP_OK)
     r = dp_RateConverter_set_telemetry (s->rc, t, rc, d);
   if (r == DP_OK)
-    r = dp_mpsk_receiver_set_telemetry_on (s->rx, t, demod, d, 0);
+    r = dp_mpsk_receiver_set_telemetry_on (s->rx, t, demod, d, DP_TLM_OWN);
   /* CarrierAcquisition, where the refine runs it (the fine hand-over off):
      each test beside its threshold, while refining
      (dp_carrier_acq_set_telemetry()). */
   if (r == DP_OK && s->ca)
-    r = dp_carrier_acq_set_telemetry_on (s->ca, t, ref, d, 0);
+    r = dp_carrier_acq_set_telemetry_on (s->ca, t, ref, d, DP_TLM_OWN);
   /* The receiver's own decision, the one its users act on: the symbol-lock
      metric and the lockdet's flag, once per emitted symbol. */
   if (r == DP_OK)
     {
-      s->tlm_sym_lock   = dp_tlm_probe (t, sym_lock, d);
-      s->tlm_sym_locked = dp_tlm_probe (t, sym_locked, d);
-      s->tlm_sym_num    = dp_tlm_probe (t, sym_num, d);
-      s->tlm_sym_den    = dp_tlm_probe (t, sym_den, d);
+      s->tlm_sym_lock
+          = dp_tlm_probe_on (t, sym_lock, d, s->rx->l.tlm.symbol.enable);
+      s->tlm_sym_locked
+          = dp_tlm_probe_on (t, sym_locked, d, s->rx->l.tlm.symbol.enable);
+      s->tlm_sym_num
+          = dp_tlm_probe_on (t, sym_num, d, s->rx->l.tlm.symbol.enable);
+      s->tlm_sym_den
+          = dp_tlm_probe_on (t, sym_den, d, s->rx->l.tlm.symbol.enable);
       if (s->tlm_sym_lock < 0 || s->tlm_sym_locked < 0 || s->tlm_sym_num < 0
           || s->tlm_sym_den < 0)
         r = DP_ERR_INVALID;
@@ -1109,22 +1143,31 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
      registered name returns its own id, so these stay one series each. */
   if (r == DP_OK)
     {
-      s->tlm_state    = dp_tlm_probe (t, st, d);
-      s->tlm_handover = dp_tlm_probe (t, handover, d);
-      s->tlm_refused  = dp_tlm_probe (t, refused, d);
+      s->tlm_state    = dp_tlm_probe_on (t, st, d, s->tlm_status.enable);
+      s->tlm_handover = dp_tlm_probe_on (t, handover, d, s->tlm_status.enable);
+      s->tlm_refused  = dp_tlm_probe_on (t, refused, d, s->tlm_status.enable);
       if (s->tlm_state < 0 || s->tlm_handover < 0 || s->tlm_refused < 0)
         r = DP_ERR_INVALID;
     }
-  /* With them, once a call: the hand-over's source, the seed's C/N0, and
-     the loops' NCO phases at the call's first sample. */
+  /* What the code loop made of the signal, and how strong it found it: from
+     its next decision on, for this loop may be a new one. */
   if (r == DP_OK)
     {
-      s->tlm_ho_src     = dp_tlm_probe (t, ho_src, d);
-      s->tlm_cn0        = dp_tlm_probe (t, cn0, d);
-      s->tlm_phase_car  = dp_tlm_probe (t, ph_car, d);
-      s->tlm_phase_code = dp_tlm_probe (t, ph_code, d);
-      if (s->tlm_ho_src < 0 || s->tlm_cn0 < 0 || s->tlm_phase_car < 0
-          || s->tlm_phase_code < 0)
+      s->tlm_desp_i = dp_tlm_probe_on (t, desp_i, d, s->tlm_desp.enable);
+      s->tlm_desp_q = dp_tlm_probe_on (t, desp_q, d, s->tlm_desp.enable);
+      s->tlm_cn0    = dp_tlm_probe_on (t, cn0, d, s->tlm_decided.enable);
+      if (s->tlm_desp_i < 0 || s->tlm_desp_q < 0 || s->tlm_cn0 < 0)
+        r = DP_ERR_INVALID;
+      s->cn0_seen = dp_dll_get_lock_decisions (s->dll);
+    }
+  /* With the status: the hand-over's source and the loops' NCO phases. */
+  if (r == DP_OK)
+    {
+      s->tlm_ho_src    = dp_tlm_probe_on (t, ho_src, d, s->tlm_status.enable);
+      s->tlm_phase_car = dp_tlm_probe_on (t, ph_car, d, s->tlm_status.enable);
+      s->tlm_phase_code
+          = dp_tlm_probe_on (t, ph_code, d, s->tlm_status.enable);
+      if (s->tlm_ho_src < 0 || s->tlm_phase_car < 0 || s->tlm_phase_code < 0)
         r = DP_ERR_INVALID;
     }
   /* The loop control the two flags drive: had_lock, the coast and the
@@ -1132,10 +1175,11 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
      release clock against its hold time, once a call. */
   if (r == DP_OK)
     {
-      s->tlm_had_lock = dp_tlm_probe (t, had_lock, d);
-      s->tlm_coast    = dp_tlm_probe (t, coast, d);
-      s->tlm_hold     = dp_tlm_probe (t, hold, d);
-      s->tlm_release  = dp_tlm_probe (t, release, d);
+      const int per   = s->tlm_period.enable;
+      s->tlm_had_lock = dp_tlm_probe_on (t, had_lock, d, per);
+      s->tlm_coast    = dp_tlm_probe_on (t, coast, d, per);
+      s->tlm_hold     = dp_tlm_probe_on (t, hold, d, per);
+      s->tlm_release  = dp_tlm_probe_on (t, release, d, s->tlm_status.enable);
       if (s->tlm_had_lock < 0 || s->tlm_coast < 0 || s->tlm_hold < 0
           || s->tlm_release < 0)
         r = DP_ERR_INVALID;
@@ -1144,42 +1188,45 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
      refine's decision. */
   if (r == DP_OK)
     {
-      s->tlm_fine_hz  = dp_tlm_probe (t, fine_hz, d);
-      s->tlm_fine_snr = dp_tlm_probe (t, fine_snr, d);
-      s->tlm_fine_n   = dp_tlm_probe (t, fine_n, d);
+      s->tlm_fine_hz = dp_tlm_probe_on (t, fine_hz, d, s->tlm_estimate.enable);
+      s->tlm_fine_snr
+          = dp_tlm_probe_on (t, fine_snr, d, s->tlm_estimate.enable);
+      s->tlm_fine_n = dp_tlm_probe_on (t, fine_n, d, s->tlm_estimate.enable);
       if (s->tlm_fine_hz < 0 || s->tlm_fine_snr < 0 || s->tlm_fine_n < 0)
-        r = DP_ERR_INVALID;
-    }
-  /* Each emitted symbol's strobe on the input clock (doppler#3177).
-     Registered last, so every probe before it keeps the id it had. */
-  if (r == DP_OK)
-    {
-      s->tlm_sym_t = dp_tlm_probe (t, sym_t, d);
-      if (s->tlm_sym_t < 0)
         r = DP_ERR_INVALID;
     }
   /* The refine as it collects, and the epoch every record above belongs to
      (doppler#4079). */
   if (r == DP_OK)
     {
-      s->tlm_fine_i    = dp_tlm_probe (t, fine_i, d);
-      s->tlm_fine_q    = dp_tlm_probe (t, fine_q, d);
-      s->tlm_fine_fill = dp_tlm_probe (t, fine_fill, d);
-      s->tlm_fine_thr  = dp_tlm_probe (t, fine_thr, d);
-      s->tlm_epoch_n   = dp_tlm_probe (t, epoch_n, d);
-      s->tlm_epoch_t   = dp_tlm_probe (t, epoch_t, d);
+      s->tlm_fine_i    = dp_tlm_probe_on (t, fine_i, d, s->tlm_sum.enable);
+      s->tlm_fine_q    = dp_tlm_probe_on (t, fine_q, d, s->tlm_sum.enable);
+      s->tlm_fine_fill = dp_tlm_probe_on (t, fine_fill, d, s->tlm_sum.enable);
+      s->tlm_fine_thr
+          = dp_tlm_probe_on (t, fine_thr, d, s->tlm_estimate.enable);
+      s->tlm_epoch_n = dp_tlm_probe_on (t, epoch_n, d, s->tlm_epoch.enable);
       if (s->tlm_fine_i < 0 || s->tlm_fine_q < 0 || s->tlm_fine_fill < 0
-          || s->tlm_fine_thr < 0 || s->tlm_epoch_n < 0 || s->tlm_epoch_t < 0)
+          || s->tlm_fine_thr < 0 || s->tlm_epoch_n < 0)
         r = DP_ERR_INVALID;
       if (r == DP_OK && s->acq)
         {
-          s->tlm_acq_fill = dp_tlm_probe (t, acq_fill, d);
+          s->tlm_acq_fill
+              = dp_tlm_probe_on (t, acq_fill, d, s->tlm_status.enable);
           if (s->tlm_acq_fill < 0)
             r = DP_ERR_INVALID;
         }
     }
+  if (r == DP_OK)
+    {
+      s->tlm_pol_known
+          = dp_tlm_probe_on (t, pol_known, d, s->tlm_period.enable);
+      if (s->tlm_pol_known < 0)
+        r = DP_ERR_INVALID;
+    }
   return r;
 }
+
+static void adr_strobe_lost (dp_async_dsss_receiver_state_t *s);
 
 /* Detach every loop. The request itself is the caller's to clear. */
 static void
@@ -1202,11 +1249,135 @@ adr_tlm_detach (dp_async_dsss_receiver_state_t *s)
   s->tlm_had_lock = s->tlm_coast = s->tlm_hold = s->tlm_release = -1;
   s->tlm_fine_hz = s->tlm_fine_snr = s->tlm_fine_n = -1;
   s->tlm_fine_i = s->tlm_fine_q = s->tlm_fine_fill = s->tlm_fine_thr = -1;
-  s->tlm_epoch_n = s->tlm_epoch_t = s->tlm_acq_fill = -1;
-  s->tlm_sym_t                                      = -1;
+  s->tlm_epoch_n = s->tlm_acq_fill = -1;
+  s->tlm_pol_known = -1;
+  s->tlm_desp_i = s->tlm_desp_q = -1;
+  adr_strobe_lost (s);
 }
 
-/* ── The epoch count, "<prefix>.epoch.n" and ".epoch.t" (doppler#4079) ──
+/* Input sample @p at, by the receiver's own count, on the context's index. One
+   the context had not started at yet is on its first. */
+static uint64_t
+adr_tlm_place (const dp_async_dsss_receiver_state_t *s, double at)
+{
+  const int64_t n = (int64_t)at + s->tlm_off;
+  return n > 0 ? (uint64_t)n : 0;
+}
+
+/* One event of the receiver's own on input sample @p at: the @p n probes
+   @p id, with @p v. */
+static void
+adr_tlm_record (const dp_async_dsss_receiver_state_t *s,
+                const dp_tlm_event_t *ev, double at, const int32_t *id,
+                const double *v, size_t n)
+{
+  const size_t first = 0;
+  dp_tlm_event_block (s->tlm, ev, adr_tlm_place (s, at), NULL);
+  dp_tlm_event_take (s->tlm, ev, 1);
+  dp_tlm_events (s->tlm, ev, id, n, &first, v, 1);
+}
+
+/* The search samples input before index @p i has made, adr_search_to_input()
+   the other way round; below 0 before the search's origin. */
+static double
+adr_input_to_search (const dp_async_dsss_receiver_state_t *s, double i)
+{
+  const double n = i - (double)s->srch_origin;
+  if (!s->srch_rs)
+    return n;
+  return floor ((n + dp_resamp_get_execute_delay (s->srch_rs)) * s->srch_ratio
+                + 1e-9);
+}
+
+/* The first sample a live chain can start on at or past @p at: the smallest
+ * ceil(k * period), k whole periods from the hand-off, that is >= at. With a
+ * fractional period (17.5) the starts are 0, 18, 35, 53 ...; the phase
+ * carries each one's fraction (adr_handover_phase()). The same rounding as
+ * the hand-over's estimate, `ceil(k * period - 1e-9)`. The first guess is
+ * within one of k, so each loop runs at most once or twice. */
+static uint64_t
+adr_period_start_at (double period, uint64_t at)
+{
+  uint64_t k = (uint64_t)floor ((double)at / period);
+  while (k > 0 && (uint64_t)ceil ((double)(k - 1) * period - 1e-9) >= at)
+    k--;
+  while ((uint64_t)ceil ((double)k * period - 1e-9) < at)
+    k++;
+  return (uint64_t)ceil ((double)k * period - 1e-9);
+}
+
+/* The receiver's status on input sample @p p: where it is in its lifecycle,
+   what its chain was built from, the hits refused so far, the release clock
+   and, while the loops run, their NCOs' phases there. @p next is the first
+   sample not run yet, @p seen the search samples the engine has
+   taken: with them each value is @p p's own, whatever has been pushed since.
+ */
+static void
+adr_status (dp_async_dsss_receiver_state_t *s, double p, double next,
+            uint64_t seen)
+{
+  const int tracking = s->state == DP_ASYNC_DSSS_RX_TRACKING && p >= next;
+  double    down     = (double)s->both_down_samples;
+  /* Lost counts on by the call. */
+  if (s->state == DP_ASYNC_DSSS_RX_LOST)
+    down -= next - 1.0 - p;
+  double fill = NAN;
+  if (s->state == DP_ASYNC_DSSS_RX_SEARCHING && s->tlm_acq_fill >= 0)
+    {
+      const double to   = adr_input_to_search (s, p + 1.0);
+      const double back = (double)seen - to;
+      fill = to < 0.0 ? 0.0 : dp__correlator_dwell_fill_at (s->acq, back);
+    }
+  const int32_t id[]  = { s->tlm_state,
+                          s->tlm_handover,
+                          s->tlm_refused,
+                          s->tlm_ho_src,
+                          s->tlm_release,
+                          tracking ? s->tlm_phase_car : -1,
+                          tracking ? s->tlm_phase_code : -1,
+                          isnan (fill) ? -1 : s->tlm_acq_fill };
+  const size_t  ahead = tracking ? (size_t)(p - next) : 0;
+  const double  v[]
+      = { (double)s->state,
+          s->doppler_hz_est,
+          (double)s->refused_hits,
+          (double)s->ho_src,
+          s->fade_hold_samples ? down / (double)adr_release_limit (s) : 0.0,
+          tracking ? dp_carrier_nda_get_nco_phase_ahead (&s->car, ahead) : 0.0,
+          tracking ? dp_dll_get_code_phase_ahead (s->dll, ahead) : 0.0,
+          fill };
+  adr_tlm_record (s, &s->tlm_status, p, id, v, sizeof id / sizeof id[0]);
+  s->tlm_state_was = s->state;
+}
+
+/* The status of each nominal code period, counted from the receiver's first
+   sample, that begins before input sample @p upto and has not been reported.
+   Called before anything that changes what it says, so each has the values in
+   force on its own sample. */
+static void
+adr_status_upto (dp_async_dsss_receiver_state_t *s, double upto, double next,
+                 uint64_t seen)
+{
+  if (!s->tlm)
+    return;
+  const double period = (double)s->code_len * s->spc;
+  while ((double)s->tlm_due < upto)
+    {
+      adr_status (s, (double)s->tlm_due, next, seen);
+      s->tlm_due = adr_period_start_at (period, s->tlm_due + 1);
+    }
+}
+
+/* The status has periods to report again from the next input sample on. */
+static void
+adr_status_restart (dp_async_dsss_receiver_state_t *s)
+{
+  s->tlm_due
+      = adr_period_start_at ((double)s->code_len * s->spc, s->samples_in);
+  s->tlm_state_was = s->state;
+}
+
+/* ── The epoch count, "<prefix>.epoch.n" (doppler#4079) ────────────────
  *
  * One number for every code period since the count began, whichever
  * despreader closed it, so records of the search, the refine and the
@@ -1222,8 +1393,8 @@ typedef struct
   int    placed;   /* the two agree, so each close is one of the wraps   */
 } adr_epochs_t;
 
-/* The count starts over: number 0 is at input sample `at`, the next one the
-   receiver sees. */
+/* The count starts over: number 0 is input sample @p at, the next one the
+   receiver works on, which after a release is inside the call. */
 static void
 adr_epoch_restart (dp_async_dsss_receiver_state_t *s, uint64_t at)
 {
@@ -1232,15 +1403,16 @@ adr_epoch_restart (dp_async_dsss_receiver_state_t *s, uint64_t at)
   s->ep_free           = 1;
 }
 
-/* Report one close. @p t is where, an input-sample time, NaN when it cannot
-   be placed. A placed epoch is numbered by its distance from the last placed
-   one, in nominal periods, not by adding one: a despreader that starts over
-   (the hand-over) may close the epoch its predecessor closed, or begin just
-   after a boundary neither of them closed, and the count must say so. The
-   one exception is a seed, which moves the grid by any fraction of a period:
-   its first epoch is always a new one. */
+/* Report one close, observed on input sample @p on. @p t is where the code
+   itself wrapped, an input-sample time, NaN when it cannot be placed. A placed
+   epoch is numbered by its distance from the last placed one, in nominal
+   periods, not by adding one: a despreader that starts over (the hand-over)
+   may close the epoch its predecessor closed, or begin just after a boundary
+   neither of them closed, and the count must say so. The one exception is a
+   seed, which moves the grid by any fraction of a period: its first epoch is
+   always a new one. */
 static void
-adr_epoch_close (dp_async_dsss_receiver_state_t *s, double t)
+adr_epoch_close (dp_async_dsss_receiver_state_t *s, double t, double on)
 {
   if (isfinite (t))
     {
@@ -1255,8 +1427,8 @@ adr_epoch_close (dp_async_dsss_receiver_state_t *s, double t)
     }
   else
     s->ep_last++;
-  dp_tlm_emit (s->tlm, s->tlm_epoch_n, (double)s->ep_last);
-  dp_tlm_emit (s->tlm, s->tlm_epoch_t, t - (double)s->call_in0);
+  const double n = (double)s->ep_last;
+  adr_tlm_record (s, &s->tlm_epoch, on, &s->tlm_epoch_n, &n, 1);
 }
 
 /* With no despreader running the count goes on by the nominal period, up to
@@ -1266,7 +1438,7 @@ adr_epoch_idle (dp_async_dsss_receiver_state_t *s, double upto)
 {
   const double period = (double)s->code_len * s->spc;
   while (s->ep_t + period <= upto)
-    adr_epoch_close (s, s->ep_t + period);
+    adr_epoch_close (s, s->ep_t + period, ceil (s->ep_t + period));
   s->ep_free = 1;
 }
 
@@ -1281,12 +1453,12 @@ adr_epoch_begin (dp_async_dsss_receiver_state_t *s, double t0)
   s->ep_free = 2;
 }
 
-/* Report the @p e-th epoch the block closed. */
+/* Report the @p e-th epoch the block closed, on input sample @p on. */
 static void
 adr_epoch_report (dp_async_dsss_receiver_state_t *s, const adr_epochs_t *ep,
-                  size_t e)
+                  size_t e, double on)
 {
-  adr_epoch_close (s, ep->placed ? ep->wraps[e] : NAN);
+  adr_epoch_close (s, ep->placed ? ep->wraps[e] : NAN, on);
 }
 
 /* Size the track chain's per-period scratch for the chain just built. One
@@ -1303,22 +1475,27 @@ adr_size_track_scratch (dp_async_dsss_receiver_state_t *s)
       free (s->track_dll_out_buf);
       s->track_dll_out_buf
           = dp_xmallocn (need_dll, sizeof *s->track_dll_out_buf);
+      free (s->track_at);
+      s->track_at          = dp_xmallocn (need_dll, sizeof *s->track_at);
       s->track_dll_out_cap = need_dll;
     }
   if (s->track_rc_out_cap < need_rc)
     {
       free (s->track_rc_out_buf);
       s->track_rc_out_buf = dp_xmallocn (need_rc, sizeof *s->track_rc_out_buf);
+      free (s->track_place);
+      s->track_place      = dp_xmallocn (need_rc, sizeof *s->track_place);
       s->track_rc_out_cap = need_rc;
     }
 }
 
-/* ── The strobe-time probe (doppler#3177) ──────────────────────────────────
+/* ── Where a strobe sits inside its symbol (doppler#3177) ──────────────────
  *
- * "<prefix>.sym.t" is each emitted symbol's strobe on the receiver's INPUT
- * clock: where in the pushed samples the decided symbol's energy sits. The
- * demodulator's own probes place its strobe only on its terminal stage's
- * clock, which leaves out the code loop and the stream between them, so
+ * Each symbol's strobe on the receiver's INPUT clock: where in the pushed
+ * samples the decided symbol's energy sits. For the library's own measurements
+ * (dp__async_dsss_receiver_keep_strobes()); a symbol's record says only which
+ * partial it came out on. The demodulator places its strobe on its own input,
+ * which leaves out the code loop and the stream between them, so
  * three maps are composed here, each the one its stage owns:
  *
  * 1. MpskReceiver's strobe on ITS input (dp__mpsk_receiver_steps_at()):
@@ -1333,10 +1510,26 @@ adr_size_track_scratch (dp_async_dsss_receiver_state_t *s)
  *    and after each period, linear in between: the loop steers the rate by
  *    parts per million a period, so the line is good to far under a sample.
  *    This is the map that carries the code loop's own error onto the input
- *    clock -- the reason the probe exists.
+ *    clock -- the reason this exists.
  *
  * Every map only reads. Nothing here steers, and the symbols are the
  * chain's either way (test_async_dsss_receiver_core.c holds both). */
+
+struct dp__adr_strobes
+{
+  double *ring;    /* each partial's centre, an input-sample time, by partial
+                      mod cap                                                */
+  size_t   cap;    /* a power of two, from the chain's delays at its build   */
+  uint64_t n;      /* partials the Dll has emitted since                     */
+  uint64_t rc_out; /* rate-converter outputs since                           */
+  double   wrap_t; /* the code NCO's last wrap, an input-sample time: where
+                      the epoch in progress began; NaN until one is seen     */
+  double  rc_gd;   /* the rate converter's group delay, partials             */
+  int     valid;   /* the counts are of the chain that runs                  */
+  double *at;      /* the call's strobes, from its first sample              */
+  size_t  at_cap;  /* grow-only                                              */
+  size_t  at_n;    /* symbols the call has demodulated                       */
+};
 
 /* Size the ring and start the maps for the chain just built. The ring must
    reach back as far as a strobe's content can lie behind the newest
@@ -1347,6 +1540,9 @@ adr_size_track_scratch (dp_async_dsss_receiver_state_t *s)
 static void
 adr_strobe_build (dp_async_dsss_receiver_state_t *s)
 {
+  struct dp__adr_strobes *p = s->strobes;
+  if (!p)
+    return;
   const double rate  = s->rc->rate;
   const double rc_gd = dp_RateConverter_get_group_delay (s->rc);
   const double rx_gd = dp_RateConverter_get_group_delay (s->rx->fe.c->rc);
@@ -1356,17 +1552,17 @@ adr_strobe_build (dp_async_dsss_receiver_state_t *s)
   size_t       cap   = 64;
   while ((double)cap < need)
     cap <<= 1;
-  if (s->pt_cap != cap)
+  if (p->cap != cap)
     {
-      free (s->pt_ring);
-      s->pt_ring = dp_xmallocn (cap, sizeof *s->pt_ring);
-      s->pt_cap  = cap;
+      free (p->ring);
+      p->ring = dp_xmallocn (cap, sizeof *p->ring);
+      p->cap  = cap;
     }
-  s->pt_n      = 0;
-  s->pt_rc_out = 0;
-  s->pt_wrap_t = NAN;
-  s->pt_rc_gd  = rc_gd;
-  s->pt_valid  = 1;
+  p->n      = 0;
+  p->rc_out = 0;
+  p->wrap_t = NAN;
+  p->rc_gd  = rc_gd;
+  p->valid  = 1;
 }
 
 /* Where one period's Dll call closed its epochs. @p t0 is the period's
@@ -1395,22 +1591,25 @@ static void
 adr_strobe_partials (dp_async_dsss_receiver_state_t *s, const adr_epochs_t *ep,
                      size_t n_out)
 {
-  const size_t w = s->segments;
+  struct dp__adr_strobes *p = s->strobes;
+  const size_t            w = s->segments;
+  if (!p)
+    return;
   if (ep->placed)
     for (size_t e = 0; e < ep->n_wraps; e++)
       {
-        const double start = s->pt_wrap_t, end = ep->wraps[e];
+        const double start = p->wrap_t, end = ep->wraps[e];
         for (size_t j = 0; j < w; j++)
-          s->pt_ring[s->pt_n++ & (s->pt_cap - 1)]
+          p->ring[p->n++ & (p->cap - 1)]
               = start + ((double)j + 0.5) / (double)w * (end - start);
-        s->pt_wrap_t = end;
+        p->wrap_t = end;
       }
   else
     {
       for (size_t k = 0; k < n_out; k++)
-        s->pt_ring[s->pt_n++ & (s->pt_cap - 1)] = NAN;
+        p->ring[p->n++ & (p->cap - 1)] = NAN;
       if (ep->n_wraps)
-        s->pt_wrap_t = ep->wraps[ep->n_wraps - 1];
+        p->wrap_t = ep->wraps[ep->n_wraps - 1];
     }
 }
 
@@ -1422,26 +1621,72 @@ adr_strobe_partials (dp_async_dsss_receiver_state_t *s, const adr_epochs_t *ep,
 static double
 adr_strobe_time (const dp_async_dsss_receiver_state_t *s, double m)
 {
-  if (!s->pt_valid || !isfinite (m))
+  const struct dp__adr_strobes *p = s->strobes;
+  if (!p->valid || !isfinite (m))
     return NAN;
-  const double p = m / s->rc->rate - s->pt_rc_gd;
-  if (!(p >= 0.0))
+  const double q = m / s->rc->rate - p->rc_gd;
+  if (!(q >= 0.0))
     return NAN;
-  const double   f  = floor (p);
+  const double   f  = floor (q);
   const uint64_t j0 = (uint64_t)f;
-  if (j0 + 1 >= s->pt_n || s->pt_n - j0 > s->pt_cap)
+  if (j0 + 1 >= p->n || p->n - j0 > p->cap)
     return NAN;
-  const double a = s->pt_ring[j0 & (s->pt_cap - 1)];
-  const double b = s->pt_ring[(j0 + 1) & (s->pt_cap - 1)];
-  return a + (p - f) * (b - a);
+  const double a = p->ring[j0 & (p->cap - 1)];
+  const double b = p->ring[(j0 + 1) & (p->cap - 1)];
+  return a + (q - f) * (b - a);
 }
 
-/* Whether this call does the probe's per-symbol work: attached, and not
-   silenced by the test hook. */
-static int
-adr_strobe_on (const dp_async_dsss_receiver_state_t *s)
+/* The counts no longer name the chain that runs: NaN until the next seed. */
+static void
+adr_strobe_lost (dp_async_dsss_receiver_state_t *s)
 {
-  return s->tlm && s->tlm_sym_t >= 0 && !s->sym_t_off;
+  if (s->strobes)
+    s->strobes->valid = 0;
+}
+
+void
+dp__async_dsss_receiver_keep_strobes (dp_async_dsss_receiver_state_t *state,
+                                      int                             on)
+{
+  if (on && !state->strobes)
+    {
+      state->strobes = dp_xmallocn (1, sizeof *state->strobes);
+      memset (state->strobes, 0, sizeof *state->strobes);
+    }
+  if (on || !state->strobes)
+    return;
+  free (state->strobes->ring);
+  free (state->strobes->at);
+  free (state->strobes);
+  state->strobes = NULL;
+}
+
+const double *
+dp__async_dsss_receiver_get_strobes (
+    const dp_async_dsss_receiver_state_t *state, size_t *n)
+{
+  *n = state->strobes ? state->strobes->at_n : 0;
+  return state->strobes ? state->strobes->at : NULL;
+}
+
+/* Room for the strobes of up to @p more symbols, after the call's so far;
+   NULL when none are kept. */
+static double *
+adr_strobe_room (dp_async_dsss_receiver_state_t *s, size_t more)
+{
+  struct dp__adr_strobes *p = s->strobes;
+  if (!s->tlm || !p)
+    return NULL;
+  if (p->at_cap < p->at_n + more)
+    {
+      double *at = dp_xmallocn (p->at_n + more, sizeof *at);
+      if (p->at_n)
+        memcpy (at, p->at, p->at_n * sizeof *at);
+      free (p->at);
+      p->at     = at;
+      p->at_cap = p->at_n + more;
+    }
+  return p->at + p->at_n;
 }
 
 /* Start the live chain from a hand-over's phase, Doppler and rate, in place:
@@ -1559,6 +1804,19 @@ adr_new_carrier_acq (const dp_async_dsss_receiver_state_t *s,
   return ca;
 }
 
+/* One of the refine's sums @p z of @p grp dumps, as a mean over them, on the
+   input sample its last dump closed on; and, with an epoch's last, the part of
+   the dwell that is in, NaN else. */
+static void
+adr_sum_record (const dp_async_dsss_receiver_state_t *s, float _Complex z,
+                size_t grp, double at, double fill)
+{
+  const int32_t id[3] = { s->tlm_fine_i, s->tlm_fine_q, s->tlm_fine_fill };
+  const double  v[3]  = { (double)crealf (z) / (double)grp,
+                          (double)cimagf (z) / (double)grp, fill };
+  adr_tlm_record (s, &s->tlm_sum, at, id, v, isnan (fill) ? 2 : 3);
+}
+
 /* One code period, mixed down by the refine's LO, through refine_dll, and its
  * dumps to the estimator: the fine hand-over's sums, or where that is off
  * refine_rc -> CarrierAcquisition. `period` must be exactly s->tsamps samples.
@@ -1587,8 +1845,10 @@ adr_refine_period (dp_async_dsss_receiver_state_t *s,
   dp_lo_mix_down (&s->refine_lo, period, s->tsamps, 0.0, s->car_wiped_buf,
                   s->tsamps);
 
-  size_t n_dll = dp_dll_steps (s->refine_dll, s->car_wiped_buf, s->tsamps,
-                               s->refine_dll_out_buf, s->refine_dll_out_cap);
+  size_t n_dll = dp__dll_steps_at (
+      s->refine_dll, s->car_wiped_buf, s->tsamps, s->refine_dll_out_buf,
+      s->tlm ? s->refine_at : NULL, s->refine_dll_out_cap);
+  s->tlm_on = t0 + (double)(s->tsamps - 1);
   if (n_dll == 0)
     return;
   const adr_epochs_t ep = adr_epochs (s->refine_dll, t0, n_dll);
@@ -1619,17 +1879,14 @@ adr_refine_period (dp_async_dsss_receiver_state_t *s,
               /* The sum as collected, a mean over its dumps, so on the
                  Dll's own output level; then, with an epoch's last, how
                  much of the dwell is in and the epoch itself. */
-              dp_tlm_emit (s->tlm, s->tlm_fine_i,
-                           (double)crealf (z) / (double)grp);
-              dp_tlm_emit (s->tlm, s->tlm_fine_q,
-                           (double)cimagf (z) / (double)grp);
+              const double at = t0 + (double)s->refine_at[i + grp - 1];
+              adr_sum_record (s, z, grp, at,
+                              (i + grp) % s->refine_segments == 0
+                                  ? (double)(s->refine_periods + 1)
+                                        / (double)s->refine_dwell_periods
+                                  : NAN);
               if ((i + grp) % s->refine_segments == 0)
-                {
-                  dp_tlm_emit (s->tlm, s->tlm_fine_fill,
-                               (double)(s->refine_periods + 1)
-                                   / (double)s->refine_dwell_periods);
-                  adr_epoch_report (s, &ep, i / s->refine_segments);
-                }
+                adr_epoch_report (s, &ep, i / s->refine_segments, at);
             }
         }
       return;
@@ -1639,10 +1896,20 @@ adr_refine_period (dp_async_dsss_receiver_state_t *s,
       = dp_RateConverter_execute (s->refine_rc, s->refine_dll_out_buf, n_dll,
                                   s->refine_rc_out_buf, s->refine_rc_out_cap);
   if (n_rc)
-    dp_carrier_acq_steps (s->ca, s->refine_rc_out_buf, n_rc);
+    {
+      /* The whole period went in, so a block is tested on its last sample. */
+      if (s->tlm)
+        for (size_t k = 0; k < n_rc; k++)
+          s->refine_place[k] = adr_tlm_place (s, t0 + (double)(s->tsamps - 1));
+      dp_tlm_event_block (s->ca->tlm.ctx, &s->ca->tlm.dwell, 0,
+                          s->refine_place);
+      dp_carrier_acq_steps (s->ca, s->refine_rc_out_buf, n_rc);
+    }
   if (s->tlm)
     for (size_t e = 0; e < ep.n_closed; e++)
-      adr_epoch_report (s, &ep, e);
+      adr_epoch_report (
+          s, &ep, e,
+          t0 + (double)s->refine_at[(e + 1) * s->refine_segments - 1]);
 }
 
 /* The refine has decided: the fine hand-over's dwell is in, counted in code
@@ -1664,23 +1931,6 @@ dp__async_dsss_receiver_refine_decided (
     const dp_async_dsss_receiver_state_t *state)
 {
   return adr_refine_decided (state);
-}
-
-/* The first sample a live chain can start on at or past @p at: the smallest
- * ceil(k * period), k whole periods from the hand-off, that is >= at. With a
- * fractional period (17.5) the starts are 0, 18, 35, 53 ...; the phase
- * carries each one's fraction (adr_handover_phase()). The same rounding as
- * the hand-over's estimate, `ceil(k * period - 1e-9)`. The first guess is
- * within one of k, so each loop runs at most once or twice. */
-static uint64_t
-adr_period_start_at (double period, uint64_t at)
-{
-  uint64_t k = (uint64_t)floor ((double)at / period);
-  while (k > 0 && (uint64_t)ceil ((double)(k - 1) * period - 1e-9) >= at)
-    k--;
-  while ((uint64_t)ceil ((double)k * period - 1e-9) < at)
-    k++;
-  return (uint64_t)ceil ((double)k * period - 1e-9);
 }
 
 /* The live chain's first sample, counted from the hand-off, once the refine
@@ -1863,16 +2113,33 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
   dp_dll_set_coast (s->dll, car_coast);
   if (s->tlm && s->tlm_coast >= 0)
     {
-      dp_tlm_emit (s->tlm, s->tlm_had_lock, (double)s->had_lock);
-      dp_tlm_emit (s->tlm, s->tlm_coast, (double)car_coast);
-      dp_tlm_emit (s->tlm, s->tlm_hold, (double)code_mark);
+      const int32_t id[4] = { s->tlm_had_lock, s->tlm_coast, s->tlm_hold,
+                              s->tlm_pol_known };
+      const double  v[4]  = { (double)s->had_lock, (double)car_coast,
+                              (double)code_mark, (double)s->ref_known };
+      adr_tlm_record (s, &s->tlm_period, t0, id, v, 4);
     }
   /* The period's wipe-off, at the loop's last command. */
   dp_carrier_nda_wipeoff_block (&s->car, period, s->tsamps, s->car_wiped_buf);
+  dp_tlm_event_block (s->dll->tlm.ctx, &s->dll->tlm.epoch,
+                      adr_tlm_place (s, t0), NULL);
+  dp_tlm_event_block (s->dll->tlm.steer_ctx, &s->dll->tlm.steer,
+                      adr_tlm_place (s, t0), NULL);
   size_t n_out
-      = dp_dll_steps (s->dll, s->car_wiped_buf, s->tsamps, dll_out, max_out);
+      = dp__dll_steps_at (s->dll, s->car_wiped_buf, s->tsamps, dll_out,
+                          s->tlm ? s->track_at : NULL, max_out);
+  /* What the carrier's loop reports this period is on the sample its window
+     was closed by: the last partial's. */
+  if (n_out > 0 && s->car.tlm.ctx)
+    {
+      dp_tlm_event_block (
+          s->car.tlm.ctx, &s->car.tlm.update,
+          adr_tlm_place (s, t0 + (double)s->track_at[n_out - 1]), NULL);
+      dp_tlm_event_take (s->car.tlm.ctx, &s->car.tlm.update, 1);
+    }
   *ep = adr_epochs (s->dll, t0, n_out);
-  adr_strobe_partials (s, ep, n_out);
+  if (s->tlm)
+    adr_strobe_partials (s, ep, n_out);
   /* The Dll emits nothing until an epoch closes, then that epoch's dumps
      (or, with one segment, one output), so n_out > 0 is exactly "a new
      window sum exists" (dll_core.c's epoch close). A block that closes two
@@ -1907,10 +2174,11 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
          are not reported. */
       if (n_out > 0 && s->car.tlm.ctx)
         {
-          dp_tlm_emit (s->car.tlm.ctx, s->car.tlm.id_freq,
-                       dp_carrier_nda_get_norm_freq (&s->car));
-          dp_tlm_emit (s->car.tlm.ctx, s->car.tlm.id_locked,
-                       (double)s->car.lockdet.locked);
+          const int32_t id[2] = { s->car.tlm.id_freq, s->car.tlm.id_locked };
+          const double  v[2]  = { dp_carrier_nda_get_norm_freq (&s->car),
+                                  (double)s->car.lockdet.locked };
+          const size_t  on    = 0;
+          dp_tlm_events (s->car.tlm.ctx, &s->car.tlm.update, id, 2, &on, v, 1);
         }
     }
   /* Continuous carrier->code aiding: the pre-despread loop has the full
@@ -1926,12 +2194,24 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
   return n_out;
 }
 
-/* The symbol lock's records, one an emitted symbol: the demodulator's carrier
- * lock, which is the same test. Once a code period, not once a call: a symbol
- * is at least a period, so the @p k just emitted are the ones it stands for.
- */
+/* The estimate just made, fine_hz and fine_snr_db, of @p n sums, and the
+   threshold it had to pass: all on the last sample of the dwell. */
 static void
-adr_sym_records (const dp_async_dsss_receiver_state_t *s, size_t k)
+adr_estimate_record (const dp_async_dsss_receiver_state_t *s, size_t n,
+                     double thr)
+{
+  const int32_t id[4] = { s->tlm_fine_hz, s->tlm_fine_snr, s->tlm_fine_n,
+                          s->tlm_fine_thr };
+  const double  v[4]  = { s->fine_hz, s->fine_snr_db, (double)n, thr };
+  adr_tlm_record (s, &s->tlm_estimate, s->tlm_on, id, v, 4);
+}
+
+/* The symbol lock's records, one an emitted symbol: the demodulator's carrier
+ * lock, which is the same test. After each partial's run of it, so the @p k
+ * just emitted, one at most, are what its state stands for: a period can close
+ * two symbols, on two of its partials. */
+static void
+adr_sym_records (dp_async_dsss_receiver_state_t *s, size_t k)
 {
   if (!s->tlm || s->tlm_sym_lock < 0)
     return;
@@ -1943,6 +2223,41 @@ adr_sym_records (const dp_async_dsss_receiver_state_t *s, size_t k)
       dp_tlm_emit (s->tlm, s->tlm_sym_num, l->blk_num);
       dp_tlm_emit (s->tlm, s->tlm_sym_den, l->blk_den);
     }
+}
+
+/* What the tracking Dll made of one period, its @p n_dll dumps in
+ * track_dll_out_buf: the refine's sums, on the samples they closed on, and,
+ * where the code lock has decided, the C/N0. */
+static void
+adr_despread_records (dp_async_dsss_receiver_state_t *s, size_t n_dll,
+                      double t0)
+{
+  if (s->tlm_desp_i < 0)
+    return;
+  const size_t f   = s->fine_on ? (size_t)s->fine.k : 0;
+  const size_t k   = f && s->segments % f == 0 ? f : s->segments;
+  const size_t grp = s->segments / k;
+  for (size_t i = 0; i + grp <= n_dll; i += grp)
+    {
+      float _Complex z = 0.0f;
+      for (size_t j = 0; j < grp; j++)
+        z += s->track_dll_out_buf[i + j];
+      const int32_t id[2] = { s->tlm_desp_i, s->tlm_desp_q };
+      const double  v[2]  = { (double)crealf (z) / (double)grp,
+                              (double)cimagf (z) / (double)grp };
+      adr_tlm_record (s, &s->tlm_desp, t0 + (double)s->track_at[i + grp - 1],
+                      id, v, 2);
+    }
+  const uint64_t decided = dp_dll_get_lock_decisions (s->dll);
+  if (n_dll == 0 || decided == s->cn0_seen)
+    return;
+  s->cn0_seen     = decided;
+  const double fs = s->chip_rate * (double)s->spc;
+  /* No signal has no level in dB: 1 Hz stands for it. */
+  const double snr = fmax (dp_dll_get_sample_snr (s->dll), 1.0 / fs);
+  const double cn0 = dp_det_snr_to_cn0 (sqrt (snr), fs);
+  adr_tlm_record (s, &s->tlm_decided, t0 + (double)s->track_at[n_dll - 1],
+                  &s->tlm_cn0, &cn0, 1);
 }
 
 /* One carrier-wiped code period through the live chain: the Dll's
@@ -1957,28 +2272,63 @@ adr_track_period_chain (dp_async_dsss_receiver_state_t *s,
                         float _Complex *out, double *at, size_t max_out)
 {
   adr_epochs_t ep;
+  adr_status_upto (s, t0 + (double)s->tsamps, t0, 0);
   if (s->tlm)
     adr_epoch_begin (s, t0);
   size_t n_dll = adr_track_period (s, period, t0, s->track_dll_out_buf,
                                    s->track_dll_out_cap, &ep);
-  size_t n_rc
-      = dp_RateConverter_execute (s->rc, s->track_dll_out_buf, n_dll,
-                                  s->track_rc_out_buf, s->track_rc_out_cap);
-  const uint64_t m0 = s->pt_rc_out;
-  s->pt_rc_out += n_rc;
-  /* With the probe, the same symbols and each strobe's place on the
-     demodulator's input (map 1), carried onto the receiver's (maps 2 and
-     3). */
-  const size_t n = at ? dp__mpsk_receiver_steps_at (s->rx, s->track_rc_out_buf,
-                                                    n_rc, out, at, max_out)
-                      : dp_mpsk_receiver_steps (s->rx, s->track_rc_out_buf,
-                                                n_rc, out, max_out);
+  s->tlm_on    = t0 + (double)(s->tsamps - 1);
+  if (s->tlm)
+    adr_despread_records (s, n_dll, t0);
+  /* One partial at a time: what comes out belongs to the partial that went
+     in, which is how a symbol knows the input it was observed on. */
+  size_t n_rc = 0;
+  for (size_t i = 0; i < n_dll; i++)
+    {
+      const size_t to
+          = n_rc
+            + dp_RateConverter_execute (s->rc, s->track_dll_out_buf + i, 1,
+                                        s->track_rc_out_buf + n_rc,
+                                        s->track_rc_out_cap - n_rc);
+      if (s->tlm)
+        for (size_t j = n_rc; j < to; j++)
+          s->track_place[j] = adr_tlm_place (s, t0 + (double)s->track_at[i]);
+      n_rc = to;
+    }
+  const uint64_t m0 = at ? s->strobes->rc_out : 0;
+  if (at)
+    s->strobes->rc_out += n_rc;
+  /* The whole period at once, or, watched, what each partial made of it: the
+     same calls on the same samples, so the same symbols, and the lock's
+     records are read where the symbol came out. Where the strobes are kept,
+     each one's place on the demodulator's input (map 1), carried onto the
+     receiver's below (maps 2 and 3). */
+  size_t n = 0;
+  for (size_t k = 0, to; k < n_rc; k = to)
+    {
+      to = s->tlm ? k + 1 : n_rc;
+      while (to < n_rc && s->track_place[to] == s->track_place[k])
+        to++;
+      if (s->tlm)
+        dp_tlm_event_block (s->rx->l.tlm.ctx, &s->rx->l.tlm.symbol, 0,
+                            s->track_place + k);
+      const float _Complex *in = s->track_rc_out_buf + k;
+      const size_t          got
+          = at ? dp__mpsk_receiver_steps_at (s->rx, in, to - k, out + n,
+                                             at + n, max_out - n)
+               : dp_mpsk_receiver_steps (s->rx, in, to - k, out + n,
+                                         max_out - n);
+      for (size_t q = 0; at && q < got; q++)
+        at[n + q] += (double)k;
+      adr_sym_records (s, got);
+      n += got;
+    }
   (void)dp_ratesync_loop_settle (&s->rx->l.timing, out, n, (int)s->car.coast);
-  adr_sym_records (s, n);
   /* Last, so it closes the group of records the period's stages emitted. */
   if (s->tlm)
     for (size_t e = 0; e < ep.n_closed; e++)
-      adr_epoch_report (s, &ep, e);
+      adr_epoch_report (s, &ep, e,
+                        t0 + (double)s->track_at[(e + 1) * s->segments - 1]);
   if (!at)
     return n;
   for (size_t k = 0; k < n; k++)
@@ -2027,17 +2377,7 @@ adr_track_chain (dp_async_dsss_receiver_state_t *s, const float _Complex *x,
   /* x[0] on the input clock: every tail this runs on ends where the call's
      input does (adr_steps_call()). */
   const double x0 = (double)(s->samples_in - x_len);
-  double      *at = NULL;
-  if (adr_strobe_on (s))
-    {
-      if (s->sym_t_cap < max_out)
-        {
-          free (s->sym_t_buf);
-          s->sym_t_buf = dp_xmallocn (max_out, sizeof *s->sym_t_buf);
-          s->sym_t_cap = max_out;
-        }
-      at = s->sym_t_buf;
-    }
+  double      *at = adr_strobe_room (s, max_out);
 
   if (s->car_carry_len > 0)
     {
@@ -2077,10 +2417,10 @@ adr_track_chain (dp_async_dsss_receiver_state_t *s, const float _Complex *x,
   s->car_carry_len = leftover;
   *used            = pos + leftover;
 
-  /* The strobe's time, as an offset from the record's stamp: the stamp
-     carries the absolute index, the float only what is left. */
   for (size_t i = 0; at && i < emitted; i++)
-    dp_tlm_emit (s->tlm, s->tlm_sym_t, at[i] - (double)s->call_in0);
+    at[i] -= (double)s->call_in0;
+  if (at)
+    s->strobes->at_n += emitted;
   return emitted;
 }
 
@@ -2449,13 +2789,13 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
 
   dp_async_dsss_receiver_state_t *obj = dp_xcalloc (1, sizeof (*obj));
   obj->tlm_sym_lock = obj->tlm_sym_locked = -1; /* detached */
-  obj->tlm_sym_t                          = -1;
   obj->tlm_sym_num = obj->tlm_sym_den = -1;
+  obj->tlm_desp_i = obj->tlm_desp_q = -1;
   obj->tlm_state = obj->tlm_handover = obj->tlm_refused = -1;
   obj->tlm_fine_hz = obj->tlm_fine_snr = obj->tlm_fine_n = -1;
   obj->tlm_fine_i = obj->tlm_fine_q = obj->tlm_fine_fill = -1;
-  obj->tlm_fine_thr = obj->tlm_epoch_n = obj->tlm_epoch_t = -1;
-  obj->tlm_acq_fill                                       = -1;
+  obj->tlm_fine_thr = obj->tlm_epoch_n = -1;
+  obj->tlm_acq_fill                    = -1;
   obj->tlm_ho_src = obj->tlm_cn0 = obj->tlm_phase_car = obj->tlm_phase_code
       = -1;
   obj->tlm_had_lock = obj->tlm_coast = obj->tlm_hold = obj->tlm_release = -1;
@@ -2890,6 +3230,8 @@ dp_async_dsss_receiver_destroy (dp_async_dsss_receiver_state_t *state)
   adr_free_refine_chain (state);
   free (state->track_dll_out_buf);
   free (state->track_rc_out_buf);
+  free (state->track_at);
+  free (state->track_place);
   free (state->car_wiped_buf);
   free (state->car_carry_buf);
   free (state->hold_buf);
@@ -2897,11 +3239,11 @@ dp_async_dsss_receiver_destroy (dp_async_dsss_receiver_state_t *state)
   free (state->steps_buf);
   dp_correlator_destroy (state->acq);
   dp_resamp_destroy (state->srch_rs);
+  free (state->srch_place);
   free (state->srch_buf);
   free (state->srch_hist);
   free (state->refine_hist);
-  free (state->pt_ring);
-  free (state->sym_t_buf);
+  dp__async_dsss_receiver_keep_strobes (state, 0);
   free (state->fine_buf);
   dp_ppe_destroy (state->fine_ppe);
   free (state->code);
@@ -3001,6 +3343,7 @@ dp_async_dsss_receiver_set_telemetry (dp_async_dsss_receiver_state_t *state,
       if (a == DP_OK)
         {
           adr_epoch_restart (state, state->samples_in);
+          adr_status_restart (state);
           return DP_OK;
         }
       if (a == DP_ERR_MEMORY)
@@ -3234,6 +3577,24 @@ adr_collect_picks (dp_async_dsss_receiver_state_t *s,
   memcpy (s->excl, saved, sizeof saved);
 }
 
+/* The input sample each of the next @p n search samples is on, for the
+   records of the dwells they end: the last one before the sample a live chain
+   built on a hit there starts at, so a dwell and the state it leads to are on
+   the same sample. */
+static void
+adr_search_places (dp_async_dsss_receiver_state_t *s, size_t n)
+{
+  if (n > s->srch_place_cap)
+    {
+      free (s->srch_place);
+      s->srch_place     = dp_xmallocn (n, sizeof *s->srch_place);
+      s->srch_place_cap = n;
+    }
+  for (size_t j = 0; j < n; j++)
+    s->srch_place[j] = adr_tlm_place (
+        s, ceil (adr_search_to_input (s, s->srch_n + j + 1) - 1e-9) - 1.0);
+}
+
 /* steps()'s body. A hit, a refused hand-over, a decided refine or a release
  * hands the rest of the call to itself here, so a call may pass through
  * several states; the public steps() below reports once, after all of them. */
@@ -3278,6 +3639,8 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
         }
       const uint64_t in0 = state->samples_in - x_len; /* x[0]'s index */
       size_t         yp  = 0;
+      if (state->tlm)
+        adr_search_places (state, ny);
       while (yp < ny)
         {
           /* A restarted search first runs out to the block grid. */
@@ -3294,8 +3657,16 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
            * dsss_receiver_core.c's steps(), which hands off the same way. */
           const uint64_t      before = dp_correlator_position (state->acq);
           dp_correlator_hit_t hits[DP_ASYNC_DSSS_RX_MAX_PEAKS];
-          size_t              n_hits = dp_correlator_push (
+          dp_correlator_tlm_t *const w = &state->acq->search->tlm;
+          if (w->ctx)
+            dp_tlm_event_block (w->ctx, &w->dwell, 0, state->srch_place + yp);
+          size_t n_hits = dp_correlator_push (
               state->acq, y + yp, ny - yp, hits, DP_ASYNC_DSSS_RX_MAX_PEAKS);
+          /* It counted search samples: where it has come to, in input's. */
+          const size_t upto = yp + dp_correlator_consumed (state->acq);
+          if (w->ctx && upto)
+            dp_tlm_event_block (w->ctx, &w->dwell,
+                                state->srch_place[upto - 1] + 1, NULL);
           /* With room for a whole dwell's list the push reports ONE dwell,
              every peak sharing its samples_consumed, and may frame on past
              it to the next dwell boundary. The hand-off resumes at the
@@ -3350,17 +3721,23 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
                                                   ho.doppler_hz_est))
             {
               if (picked)
-                state->refused_hits++;
+                {
+                  adr_status_upto (state, i0, 0.0, state->srch_n + taken);
+                  state->refused_hits++;
+                }
               state->srch_n += taken;
               yp += taken;
               continue;
             }
           const double phase = ho.chip_phase;
+          adr_status_upto (state, i0, 0.0, state->srch_n + taken);
           state->srch_n += ny - yp;
           /* Accepted: the domain was just checked, and the receiver is
              searching, so the seed cannot refuse for either reason. */
           (void)dp_async_dsss_receiver_seed (state, phase, ho.doppler_hz_est,
                                              ho.cn0_dbhz_est);
+          if (state->tlm)
+            adr_status (state, i0 - 1.0, i0, 0);
           if (i0 >= (double)in0)
             {
               const size_t off = (size_t)((uint64_t)i0 - in0);
@@ -3473,14 +3850,6 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
           state->fine_hz
               = f_end * (double)state->fine.k / T / (double)state->m;
           state->fine_snr_db = r.snr_db;
-          if (state->tlm)
-            {
-              dp_tlm_emit (state->tlm, state->tlm_fine_hz, state->fine_hz);
-              dp_tlm_emit (state->tlm, state->tlm_fine_snr, r.snr_db);
-              dp_tlm_emit (state->tlm, state->tlm_fine_n,
-                           (double)state->fine_n);
-              dp_tlm_emit (state->tlm, state->tlm_fine_thr, thr);
-            }
           if (r.snr_db >= thr)
             {
               refined_doppler_hz_est
@@ -3492,6 +3861,8 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
                   = r.rate_norm * sum_hz * sum_hz / (double)state->m;
               ho_src = DP_ASYNC_DSSS_RX_HO_FINE;
             }
+          if (state->tlm)
+            adr_estimate_record (state, state->fine_n, thr);
         }
       const size_t tail_len = (size_t)(fed_total - samples_consumed_refine);
       const float _Complex *tail;
@@ -3551,6 +3922,8 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
          the seed still stands in. */
       const int declined
           = state->fine_on && ho_src == DP_ASYNC_DSSS_RX_HO_SEED;
+      const double start = (double)(state->samples_in - tail_len);
+      adr_status_upto (state, start, start, 0);
       if (declined
           || !dp_async_dsss_receiver_seed_ok (state, handover_chip_phase,
                                               refined_doppler_hz_est))
@@ -3575,6 +3948,8 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
           state->doppler_hz_est = refined_doppler_hz_est;
           state->ho_src         = ho_src;
         }
+      if (state->tlm)
+        adr_status (state, start - 1.0, start, state->srch_n);
       const size_t n_out = adr_steps (state, tail, tail_len, out, max_out);
       free (join);
       return n_out;
@@ -3586,10 +3961,15 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
       = adr_track_chain (state, x, x_len, out, max_out, &used, &gone);
   if (!gone)
     return n_out;
+  /* What is due before it, then the release on its period's last sample. */
+  const uint64_t end = state->samples_in - (x_len - used);
+  adr_status_upto (state, (double)end, (double)end, 0);
   if (state->reacquire)
-    adr_reset_at (state, state->samples_in - (x_len - used));
+    adr_reset_at (state, end);
   else
     adr_enter (state, DP_ASYNC_DSSS_RX_LOST);
+  if (state->tlm)
+    adr_status (state, (double)end - 1.0, (double)end, state->srch_n);
   /* The same call goes on in the state the release left. */
   return n_out
          + adr_steps (state, x + used, x_len - used, out + n_out,
@@ -3606,46 +3986,41 @@ adr_steps_call (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
      call's input ends, so a tail of t samples starts at samples_in - t. */
   state->samples_in += x_len;
   state->call_in0 = state->samples_in - x_len;
-  /* The loops' NCO phases at this call's first sample, before it runs:
-     the chain still holds car_carry_len samples it has not wiped, so the
-     first new sample is that many past the NCOs' next one. */
-  double ph_car = 0.0, ph_code = 0.0;
-  if (state->tlm && x_len)
+  if (state->strobes)
+    state->strobes->at_n = 0;
+  if (state->tlm)
     {
-      ph_car  = dp_carrier_nda_get_nco_phase_ahead (&state->car,
-                                                    state->car_carry_len);
-      ph_code = dp_dll_get_code_phase_ahead (state->dll, state->car_carry_len);
+      dp_tlm_event_take (state->tlm, &state->tlm_call, x_len);
+      state->tlm_off
+          = (int64_t)(state->tlm->enables[state->tlm_call.enable].first
+                      - state->call_in0);
+    }
+  /* A state the caller changed since: a seed from outside, a reset. */
+  if (state->tlm && x_len && state->state != state->tlm_state_was)
+    {
+      state->tlm_due = adr_period_start_at (
+          (double)state->code_len * state->spc, state->call_in0);
+      adr_status (state, (double)state->call_in0, (double)state->call_in0,
+                  state->srch_n);
     }
   size_t n_out = adr_steps (state, x, x_len, out, max_out);
-  /* The lifecycle, once a call and after it, on the block's stamp: where
-     the receiver ended up, the Doppler its chain was built from, and the
-     hits refused so far. An empty call changed nothing and reports nothing,
-     which also keeps every probe within one record per input sample. */
   if (state->tlm && x_len)
     {
+      const double in = (double)state->samples_in;
+      const int    st = state->state;
       /* No despreader: the count goes on, less the samples a hit can still
          reach back into, so where it stops never depends on the push. */
-      if (state->state != DP_ASYNC_DSSS_RX_REFINING
-          && state->state != DP_ASYNC_DSSS_RX_TRACKING)
-        adr_epoch_idle (state, (double)state->samples_in
-                                   - (double)state->srch_hist_cap);
-      if (state->state == DP_ASYNC_DSSS_RX_SEARCHING
-          && state->tlm_acq_fill >= 0)
-        dp_tlm_emit (state->tlm, state->tlm_acq_fill,
-                     dp_correlator_dwell_fill (state->acq));
-      dp_tlm_emit (state->tlm, state->tlm_state, (double)state->state);
-      dp_tlm_emit (state->tlm, state->tlm_handover, state->doppler_hz_est);
-      dp_tlm_emit (state->tlm, state->tlm_refused,
-                   (double)state->refused_hits);
-      dp_tlm_emit (state->tlm, state->tlm_ho_src, (double)state->ho_src);
-      dp_tlm_emit (state->tlm, state->tlm_cn0, state->cn0_dbhz_est);
-      dp_tlm_emit (state->tlm, state->tlm_phase_car, ph_car);
-      dp_tlm_emit (state->tlm, state->tlm_phase_code, ph_code);
-      dp_tlm_emit (state->tlm, state->tlm_release,
-                   state->fade_hold_samples
-                       ? (double)state->both_down_samples
-                             / (double)adr_release_limit (state)
-                       : 0.0);
+      if (st != DP_ASYNC_DSSS_RX_REFINING && st != DP_ASYNC_DSSS_RX_TRACKING)
+        adr_epoch_idle (state, in - (double)state->srch_hist_cap);
+      /* The status too, and it waits as long for a hand-over that can start
+         behind the call. */
+      const size_t back = st == DP_ASYNC_DSSS_RX_SEARCHING
+                              ? state->srch_hist_cap
+                          : st == DP_ASYNC_DSSS_RX_REFINING && !state->fine_on
+                              ? state->refine_hist_cap
+                              : 0;
+      adr_status_upto (state, in - (double)back,
+                       in - (double)state->car_carry_len, state->srch_n);
     }
   return n_out;
 }
@@ -4621,10 +4996,12 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
   memcpy (s->pick_at, extra.pick_at, sizeof s->pick_at);
   s->excl_at = extra.excl_at;
   s->ho_src  = (int)extra.ho_src;
-  /* The strobe probe's maps count from the chain's build, which the blob
-     does not carry: silent (NaN) until the next seed rebuilds it. */
-  s->pt_valid = 0;
+  /* The strobes' maps count from the chain's build, which the blob does not
+     carry: NaN until the next seed starts it again. */
+  adr_strobe_lost (s);
   /* Nor does it carry the epoch count, which starts over here. */
   adr_epoch_restart (s, s->samples_in);
+  s->cn0_seen = dp_dll_get_lock_decisions (s->dll);
+  adr_status_restart (s);
   return DP_OK;
 }

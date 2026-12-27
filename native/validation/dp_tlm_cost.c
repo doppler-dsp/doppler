@@ -14,6 +14,9 @@
  *   validate_dp_tlm_cost --check    two passes, and what they must not change:
  *                                   the output of an object that is watched
  */
+#include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
+#include "doppler/awgn/awgn_core.h"
+#include "doppler/ccsds/ccsds_415.h"
 #include "doppler/costas/costas_core.h"
 #include "doppler/despreader/despreader_core.h"
 #include "doppler/dll/dll_core.h"
@@ -21,6 +24,7 @@
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
 #include "doppler/ratesync/ratesync_core.h"
 #include "doppler/symsync/symsync_core.h"
+#include "dp_dsss_test.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
 #include "jm_bench.h"
@@ -118,6 +122,123 @@ on_real_make (void)
                                        0.0, 0.25, 0, 0, 1, 0.0);
 }
 
+/* The receiver at 415.1-B-1, tracking: its Gold code and rates at one end of
+ * its band, 10 dB a symbol, taken at 11 MSa/s. What it hears repeats after
+ * air_n samples, the whole count of code periods that comes nearest to a whole
+ * count of symbols, so any run of it is one signal without a break; the two
+ * rates are then within 2e-4 of the standard's, which the loops take up. It is
+ * seeded and has settled before it is watched. */
+#define AIR_PERIODS 88u
+#define AIR_MAX (3520u * AIR_PERIODS)
+static float _Complex air[AIR_MAX + N];
+static uint8_t gold[DP_CCSDS_415_SF];
+static double  air_fc;
+static size_t  air_n;
+
+static int
+air_make (double fc)
+{
+  if (air_fc == fc)
+    return 1;
+  const double period
+      = DP_CCSDS_415_SF * DP_CCSDS_415_FS / dp_ccsds_415_chip_rate (fc);
+  const double per_sym = DP_CCSDS_415_FS / DP_CCSDS_415_SYM;
+  size_t       periods = 0, symbols = 0;
+  double       off = 1.0;
+  for (size_t k = 60; k <= AIR_PERIODS; k++)
+    {
+      const double syms = (double)k * period / per_sym;
+      const double miss = fabs (syms - round (syms)) / syms;
+      if (miss < off)
+        {
+          off     = miss;
+          periods = k;
+          symbols = (size_t)lround (syms);
+        }
+    }
+  air_n = (size_t)lround ((double)periods * period);
+  if (off > 2e-4 || air_n > AIR_MAX)
+    return 0;
+  uint32_t rng = 1023u;
+  double   bits[128];
+  dp_dsss_gold_1023 (gold);
+  for (size_t i = 0; i < symbols; i++)
+    bits[i] = dp_bit (&rng);
+  dp_awgn_state_t *g = dp_awgn_create (
+      4164u,
+      dp_awgn_amplitude_for_snr ((float)(dp_ccsds_415_cn0 (10.0)
+                                         - 10.0 * log10 (DP_CCSDS_415_FS)),
+                                 1.0f));
+  if (!g || dp_awgn_generate (g, air_n, air, air_n) != air_n)
+    return 0;
+  dp_awgn_destroy (g);
+  for (size_t i = 0; i < air_n; i++)
+    {
+      const size_t chip = i * periods * DP_CCSDS_415_SF / air_n;
+      air[i] += (float)(bits[i * symbols / air_n]
+                        * (gold[chip % DP_CCSDS_415_SF] ? -1 : 1));
+    }
+  memcpy (air + air_n, air, N * sizeof *air);
+  air_fc = fc;
+  return 1;
+}
+
+typedef struct
+{
+  dp_async_dsss_receiver_state_t *rx;
+  size_t                          at;
+} tuned_t;
+
+static int
+on_adr_attach (void *o, dp_tlm_t *t, uint32_t decim)
+{
+  return dp_async_dsss_receiver_set_telemetry (((tuned_t *)o)->rx, t, "o",
+                                               decim);
+}
+static size_t
+on_adr_steps (void *o)
+{
+  tuned_t     *u = o;
+  const size_t n
+      = dp_async_dsss_receiver_steps (u->rx, air + u->at, N, out, N);
+  u->at = (u->at + N) % air_n;
+  return n;
+}
+static void
+on_adr_destroy (void *o)
+{
+  dp_async_dsss_receiver_destroy (((tuned_t *)o)->rx);
+  free (o);
+}
+static void *
+tuned_make (double fc)
+{
+  if (!air_make (fc))
+    return NULL;
+  tuned_t *u = calloc (1, sizeof *u);
+  if (!u)
+    return NULL;
+  u->rx = dp_async_dsss_receiver_create_ccsds415 (
+      gold, DP_CCSDS_415_SF, fc, 0.0, true, DP_CCSDS_415_FS, true, NULL);
+  if (!u->rx
+      || dp_async_dsss_receiver_seed (u->rx, 0.0, 0.0, dp_ccsds_415_cn0 (10.0))
+             != DP_OK)
+    return NULL;
+  for (int k = 0; k < 90; k++)
+    (void)on_adr_steps (u);
+  return dp_async_dsss_receiver_get_locked (u->rx) ? u : NULL;
+}
+static void *
+on_lo_make (void)
+{
+  return tuned_make (DP_CCSDS_415_FC_LO);
+}
+static void *
+on_hi_make (void)
+{
+  return tuned_make (DP_CCSDS_415_FC_HI);
+}
+
 typedef struct
 {
   const char *name;
@@ -146,6 +267,10 @@ static const object_t objects[] = {
   ROW (cos, "Costas, 124 a symbol", SF *CHIP),
   ROW (dl, "Dll, 124 a period", SF *CHIP),
   ROW (desp, "Despreader, 124 a period", SF *CHIP),
+  { "415.1 receiver, 2.2 GHz", SF *CHIP, on_lo_make, on_adr_attach,
+    on_adr_steps, on_adr_destroy },
+  { "415.1 receiver, 2.8 GHz", SF *CHIP, on_hi_make, on_adr_attach,
+    on_adr_steps, on_adr_destroy },
 };
 
 static const struct

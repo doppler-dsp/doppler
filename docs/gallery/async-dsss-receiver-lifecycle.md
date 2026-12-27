@@ -90,10 +90,12 @@ sigma that [`wfm_awgn_amplitude`][doppler.wfm.wfm_awgn_amplitude] gives for the 
 `set_telemetry(tlm, "rx")` registers every probe the receiver and its
 loops publish, under `rx.`, and a
 [`MemoryCapture`][doppler.telemetry.MemoryCapture]
-keeps every record. `set_now()` stamps each push with its first sample. The caller
-resets the receiver when it reports `lost`. Each probe reports at its own rate, so
-`per_push()` turns the records into one row a push: a probe's last value at or
-before the push, carried over pushes it wrote nothing in.
+keeps every record. The caller resets the receiver when it reports `lost`.
+`set_now()` numbers each push's first sample, and a record
+carries the input sample on which what it reports happened. Each probe reports
+at its own rate, so `per_push()` turns the records into one row a push: a
+probe's last value before the push ended, carried over pushes it wrote nothing
+in.
 
 ```python
 --8<-- "src/doppler/examples/async_dsss_receiver_lifecycle.py:receiver"
@@ -124,6 +126,8 @@ Read the probes in this order:
 1. `rx.code.locked`: the code loop's lock detector.
 1. `rx.sym.locked`: the symbol lock.
 1. `rx.sym.lock`: the lock metric, the value the symbol lock thresholds.
+1. `rx.cn0`: how strong the signal is as despread, while tracking.
+1. `rx.polarity_known`: whether the sign of the symbols is known.
 
 Searching that never ends means no detection at this uncertainty. Refining that
 never ends means the carrier estimate has not converged, and `rx.handover_hz`

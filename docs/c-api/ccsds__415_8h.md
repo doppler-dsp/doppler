@@ -63,7 +63,7 @@ _The CCSDS 415.1-B-1 specification point the async DSSS receiver is specified fo
 |  double | [**dp\_ccsds\_415\_chip\_rate**](#function-dp_ccsds_415_chip_rate) (double fc) <br>_Chips a second at carrier_ `fc:` _F\_fwd x 31 / (221 x 96) (415.1-B-1 table 4-1). Fast math off: the same bits everywhere. Python: doppler.ccsds.ccsds415\_chip\_rate()._ |
 |  double | [**dp\_ccsds\_415\_cn0**](#function-dp_ccsds_415_cn0) (double esn0\_db) <br>_C/N0, dB-Hz, of an Es/N0 at the point's symbol rate. Python: doppler.ccsds.ccsds415\_cn0()._  |
 |  [**dp\_ccsds\_415\_point\_t**](structdp__ccsds__415__point__t.md) | [**dp\_ccsds\_415\_point**](#function-dp_ccsds_415_point) (double fc, double sample\_rate) <br>_The point's numbers at carrier_ `fc` _, for a capture at_`sample_rate` _, in one record._ |
-|  int | [**dp\_ccsds\_415\_rx**](#function-dp_ccsds_415_rx) ([**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) \* a, size\_t code\_len, double carrier\_freq\_hz, double lost\_confirm\_s, bool refine, double sample\_rate, const char \*\* why) <br>_Fills_ `a` _with the receiver's create arguments at the point, or refuses with the reason._ |
+|  int | [**dp\_ccsds\_415\_rx**](#function-dp_ccsds_415_rx) ([**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) \* a, size\_t code\_len, double carrier\_freq\_hz, double lost\_confirm\_s, bool refine, double sample\_rate, bool precompensated, const char \*\* why) <br>_Fills_ `a` _with the receiver's create arguments at the point, or refuses with the reason._ |
 |  [**dp\_ccsds\_415\_scene\_t**](structdp__ccsds__415__scene__t.md) | [**dp\_ccsds\_415\_scene**](#function-dp_ccsds_415_scene) (double fc, double spc, double start\_hz, double sample\_rate) <br>_The scene's derived numbers at carrier_ `fc` _, computed once so a C program and its Python twin read the same bits._ |
 
 
@@ -103,6 +103,8 @@ _The CCSDS 415.1-B-1 specification point the async DSSS receiver is specified fo
 | define  | [**DP\_CCSDS\_415\_FRAME\_SYM**](ccsds__415_8h.md#define-dp_ccsds_415_frame_sym)  `1000u`<br> |
 | define  | [**DP\_CCSDS\_415\_FS**](ccsds__415_8h.md#define-dp_ccsds_415_fs)  `11e6`<br> |
 | define  | [**DP\_CCSDS\_415\_LOCK\_S**](ccsds__415_8h.md#define-dp_ccsds_415_lock_s)  `20.0`<br> |
+| define  | [**DP\_CCSDS\_415\_RAW\_RATE\_PPM\_S**](ccsds__415_8h.md#define-dp_ccsds_415_raw_rate_ppm_s)  `0.607`<br> |
+| define  | [**DP\_CCSDS\_415\_RAW\_SPAN\_PPM**](ccsds__415_8h.md#define-dp_ccsds_415_raw_span_ppm)  `25.51`<br> |
 | define  | [**DP\_CCSDS\_415\_RX\_FC\_MAX**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_max) (sample\_rate) `((sample\_rate) \* (221.0 \* 96.0) / 31.0)`<br> |
 | define  | [**DP\_CCSDS\_415\_RX\_FC\_MIN**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_min)  `((double)[**DP\_CCSDS\_415\_SF**](ccsds__415_8h.md#define-dp_ccsds_415_sf) \* [**DP\_CCSDS\_415\_SYM**](ccsds__415_8h.md#define-dp_ccsds_415_sym) \* (221.0 \* 96.0) / 31.0)`<br> |
 | define  | [**DP\_CCSDS\_415\_R\_ENV\_HZ\_S**](ccsds__415_8h.md#define-dp_ccsds_415_r_env_hz_s)  `11.0`<br> |
@@ -283,13 +285,14 @@ int dp_ccsds_415_rx (
     double lost_confirm_s,
     bool refine,
     double sample_rate,
+    bool precompensated,
     const char ** why
 ) 
 ```
 
 
 
-The caller's choices are the code's length, the carrier, the lost confirm time, the refine stage and the capture's sample rate; everything else is the point's ([**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) says which). Refused, each with its own sentence in `why:` a code that is not DP\_CCSDS\_415\_SF chips; a sample rate that is not finite and above 0; a carrier that is not finite, below DP\_CCSDS\_415\_RX\_FC\_MIN or above DP\_CCSDS\_415\_RX\_FC\_MAX at that rate; a negative or NaN `lost_confirm_s`.
+The caller's choices are the code's length, the carrier, the lost confirm time, the refine stage, the capture's sample rate and whether the link is pre-compensated; everything else is the point's ([**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) says which). Refused, each with its own sentence in `why:` a code that is not DP\_CCSDS\_415\_SF chips; a sample rate that is not finite and above 0; a carrier that is not finite, below DP\_CCSDS\_415\_RX\_FC\_MIN or above DP\_CCSDS\_415\_RX\_FC\_MAX at that rate; a negative or NaN `lost_confirm_s`.
 
 
 
@@ -303,6 +306,7 @@ The caller's choices are the code's length, the carrier, the lost confirm time, 
 * `lost_confirm_s` Both flags down for longer than this enters lost; 0 never does. 
 * `refine` The refine stage on or off. 
 * `sample_rate` The capture's rate, complex samples/s; DP\_CCSDS\_415\_FS unless yours differs. 
+* `precompensated` Whether the transmitter takes the pass's Doppler out. It sets doppler\_uncertainty and doppler\_rate. 
 * `why` Set to the reason on a refusal; may be NULL. 
 
 
@@ -316,7 +320,7 @@ The caller's choices are the code's length, the carrier, the lost confirm time, 
 ```C++
 dp_ccsds_415_rx_t a;
 const char       *why = NULL;
-if (dp_ccsds_415_rx (&a, 1023, 2.0e9, 0.0, true, DP_CCSDS_415_FS, &why))
+if (dp_ccsds_415_rx (&a, 1023, 2.0e9, 0.0, true, DP_CCSDS_415_FS, true, &why))
   printf ("%s\n", why);
 // carrier_freq_hz is below DP_CCSDS_415_RX_FC_MIN (about 2.1004 GHz):
 // its chip rate is under 1,023 x 3,000, so a symbol is shorter than a
@@ -494,6 +498,40 @@ The default capture rate, complex samples a second. The rate is the caller's, no
 
 
 The lock allocation from arrival, s: 415.1-B-1 §7.4.1's acquisition time, and the owner's "typically allocated 20 seconds to lock". 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_CCSDS\_415\_RAW\_RATE\_PPM\_S 
+
+```C++
+#define DP_CCSDS_415_RAW_RATE_PPM_S `0.607`
+```
+
+
+
+The fastest that Doppler moves, ppm of the carrier a second: overhead, on the lowest pass. As [**DP\_CCSDS\_415\_RAW\_SPAN\_PPM**](ccsds__415_8h.md#define-dp_ccsds_415_raw_span_ppm). 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_CCSDS\_415\_RAW\_SPAN\_PPM 
+
+```C++
+#define DP_CCSDS_415_RAW_SPAN_PPM `25.51`
+```
+
+
+
+The largest Doppler of a link with no pre-compensation, one side, ppm of the carrier: a pass from 350 km up, seen above 10 degrees, any inclination, the Earth turning. The pass model's, rounded up, and held to it by a test; no oscillator error is in it. 
 
 
         

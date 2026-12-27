@@ -48,6 +48,7 @@ _Composed receiver state._ [More...](#detailed-description)
 |  size\_t | [**car\_carry\_len**](#variable-car_carry_len)  <br> |
 |  uint32\_t | [**car\_down**](#variable-car_down)  <br> |
 |  double | [**car\_gamma**](#variable-car_gamma)  <br> |
+|  int | [**car\_order**](#variable-car_order)  <br> |
 |  uint32\_t | [**car\_up**](#variable-car_up)  <br> |
 |  float \_Complex \* | [**car\_wiped\_buf**](#variable-car_wiped_buf)  <br> |
 |  double | [**carrier\_freq\_hz**](#variable-carrier_freq_hz)  <br> |
@@ -464,6 +465,23 @@ double dp_async_dsss_receiver_state_t::car_gamma;
 
 
 Config: the carrier loop's update SNR at cn0\_dbhz, linear (C/N0 over a code period): the unit denominator's clamp and the block lock's sizing read it. Set and restored by create(). 
+
+
+        
+
+<hr>
+
+
+
+### variable car\_order 
+
+```C++
+int dp_async_dsss_receiver_state_t::car_order;
+```
+
+
+
+Config: the carrier loop's order: 3 where doppler\_rate is above 0 and the fine hand-over is on, 2 otherwise and in a pool. Set by create(); a blob of the other order is refused. 
 
 
         

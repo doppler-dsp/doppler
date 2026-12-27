@@ -48,6 +48,7 @@ extern "C"
 #endif
 
 #define DP_ASYNC_DSSS_RX_BN_CARRIER 0.04
+#define DP_ASYNC_DSSS_RX_CAR_RATE_AVG_S 0.3
 #define DP_ASYNC_DSSS_RX_CARRIER_LOOP_SNR_DB 20.0
 #define DP_ASYNC_DSSS_RX_CAR_DEN_ALPHA (1.0 / 256.0)
 #define DP_ASYNC_DSSS_RX_CAR_LOCK_PFA 1e-3
@@ -69,12 +70,13 @@ extern "C"
   double dp_async_dsss_receiver_carrier_phase_var (double cn0_dbhz,
                                                    double chip_rate,
                                                    size_t code_len,
-                                                   size_t segments);
+                                                   size_t segments, int order);
 
   uint32_t dp_async_dsss_receiver_carrier_lock_n_noncoh (double cn0_dbhz,
                                                          double chip_rate,
                                                          size_t code_len,
-                                                         size_t segments);
+                                                         size_t segments,
+                                                         int order);
 
 #define DP_ASYNC_DSSS_RX_FINE_MAX_POINTS 200000000u
 
@@ -93,6 +95,7 @@ extern "C"
     double chirp_loss_db; 
     double max_rate; 
     size_t n_rate;   
+    double start_share; 
     int too_costly;  
   } dp_async_dsss_receiver_fine_t;
 
@@ -239,6 +242,7 @@ typedef struct
   double symbol_rate; 
   double bn_carrier;  
   double car_gamma;   
+  int      car_order; 
   uint32_t car_blk;   
   uint32_t car_up;    
   uint32_t car_down;  
@@ -450,7 +454,7 @@ typedef struct
   dp_async_dsss_receiver_state_t *dp_async_dsss_receiver_create_ccsds415 (
       const uint8_t *code, size_t code_len, double carrier_freq_hz,
       double lost_confirm_s, bool refine, double sample_rate,
-      const char **why);
+      bool precompensated, const char **why);
 
   void dp_async_dsss_receiver_destroy (dp_async_dsss_receiver_state_t *state);
 

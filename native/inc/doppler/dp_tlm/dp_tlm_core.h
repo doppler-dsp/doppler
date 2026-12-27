@@ -126,8 +126,9 @@ typedef char dp_tlm_rec_fits_slot[sizeof (dp_tlm_rec_t)
  * Maximum probes per context.  Registration fails once full.
  *
  * Sized for the largest composition on one context: an AsyncDsssPool of 16
- * receivers, every probe on, with room beside it. The table is a flat array
- * in the context and nothing on the emit path scales with it; the lossless
+ * receivers, each with 73 probes on 13 enables, so 1,168 probes and, with the
+ * block's, 209 enables, and room beside them. The table is a flat array in the
+ * context and nothing on the emit path scales with it; the lossless
  * capture's ring is sized from the probes actually registered
  * (dp_tlm_block_bound()), not from this.
  */
@@ -136,7 +137,7 @@ typedef char dp_tlm_rec_fits_slot[sizeof (dp_tlm_rec_t)
 #define DP_TLM_MAX_COLUMNS 512
 /** Maximum probe-name length including the NUL terminator. */
 #define DP_TLM_NAME_MAX 32
-/** Maximum enables per context, the block's included; sized as the probes. */
+/** Maximum enables per context, the block's included. */
 #define DP_TLM_MAX_ENABLES 512
 
 /**

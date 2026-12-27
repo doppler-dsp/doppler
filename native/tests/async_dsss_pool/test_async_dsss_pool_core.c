@@ -1782,8 +1782,9 @@ _test_refused_restore_changes_nothing (void)
 }
 
 /* The largest pool fits on one context with every probe on, under the default
-   prefix. Every receiver has the same
-   names, so a probe too many in one of them is red here. Sabotage:
+   prefix. The
+   header sizes the two tables from what one receiver registers, so a new
+   probe is red here until that sum is done again. Sabotage:
    DP_TLM_MAX_PROBES or DP_TLM_MAX_ENABLES back to what seven receivers need
    -> red. The control: with one slot too few left beside other probes, it is
    refused whole. */
@@ -1802,7 +1803,7 @@ _test_telemetry_the_largest_pool_fits (void)
   printf ("  the largest pool: %zu receivers, %zu probes of %d, %u enables "
           "of %d\n",
           most, n, DP_TLM_MAX_PROBES, t->n_enables, DP_TLM_MAX_ENABLES);
-  DP_CHECK (n % most == 0 && n / most > 70);
+  DP_CHECK (n == most * 73 && t->n_enables == most * 13 + 1);
   char name[DP_TLM_NAME_MAX];
   for (size_t i = 0; i < DP_TLM_MAX_PROBES - n + 1; i++)
     {

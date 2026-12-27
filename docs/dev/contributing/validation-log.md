@@ -83,7 +83,7 @@ listed the moment its folder exists. There is no list here to update.
 | [syncword](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/detection/tests/validation/syncword/results.md)                         | `detection`   | 28/28  | 3        | none                       |
 | [dp_dft_matrix](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dft/tests/validation/dft_matrix/results.md)                        | `dft`         | 15/15  | 5        | none                       |
 | [AsyncDsssPool](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/async_dsss_pool/results.md)                  | `dsss`        | 23/23  | 10       | 5 — F2, F4, F5, F6, F7     |
-| [AsyncDsssReceiver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)          | `dsss`        | 34/34  | 6        | 2 — F2, F3                 |
+| [AsyncDsssReceiver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)          | `dsss`        | 38/38  | 6        | 2 — F2, F3                 |
 | [BurstDemod](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/burst_demod/results.md)                         | `dsss`        | 15/15  | 5        | none                       |
 | [BurstDespreader](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/burst_despreader/results.md)               | `dsss`        | 15/15  | 5        | none                       |
 | [DsssBurstReceiver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/dsss_burst_receiver/results.md)          | `dsss`        | 27/27  | 10       | none                       |
@@ -98,7 +98,7 @@ listed the moment its folder exists. There is no list here to update.
 | [The Spectrogram](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/spectral/tests/validation/spectrogram/results.md)                | `spectral`    | 36/36  | 12       | none                       |
 | [Telemetry](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/telemetry/tests/validation/dp_tlm/results.md)                          | `telemetry`   | 34/34  | 3        | none                       |
 | [Telemetry capture](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/telemetry/tests/validation/dp_tlm_capture/results.md)          | `telemetry`   | 20/20  | 1        | none                       |
-| [CarrierNda](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/carrier_nda/results.md)                        | `track`       | 57/57  | 14       | 6 — F4, F5, F6, F7, F8, F9 |
+| [CarrierNda](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/carrier_nda/results.md)                        | `track`       | 58/58  | 14       | 6 — F4, F5, F6, F7, F8, F9 |
 | [Dll: its lock interval and its code wraps](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/dll/results.md) | `track`       | 4/4    | 2        | none                       |
 | [LoopFilter](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/loop_filter/results.md)                        | `track`       | 26/26  | 10       | 1 — F6                     |
 | [MpskReceiver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/mpsk_receiver/results.md)                    | `track`       | 78/78  | 8        | 2 — F5, F6                 |

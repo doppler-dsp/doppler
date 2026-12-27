@@ -728,11 +728,10 @@ It is the rate of [**dp\_resamp\_execute()**](resamp__core_8h.md#function-dp_res
 
 ```C++
 dp_resamp_state_t *r = dp_resamp_create (0.3);
-// 0.3 * 2^32 = 1288490188.8, so the step is 1288490188
-double asked = dp_resamp_get_rate (r);        // 0.3
+double asked = dp_resamp_get_rate (r);        // 0.3, no whole step
 double real  = dp_resamp_get_actual_rate (r); // 0.29999999981...
 dp_resamp_destroy (r);
-if (asked != 0.3 || real != 1288490188.0 / 4294967296.0)
+if (asked != 0.3 || real >= asked || asked - real > 1e-9)
   return 1;
 ```
 

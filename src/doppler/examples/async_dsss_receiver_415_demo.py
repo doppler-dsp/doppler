@@ -55,7 +55,7 @@ DOPPLER_RATE_HZ_S = POINT.doppler_rate
 ESN0_DB = 10.0
 CN0_DBHZ = ESN0_DB + 10.0 * np.log10(SYM_RATE)  # the same, as C/N0 in dB-Hz
 # Symbol lock down this long: release, search again.
-LOST_CONFIRM_S = 0.4
+FADE_HOLD_S = 0.4
 
 PUSH = 4096  # samples a push into the receiver
 CHUNK = 8192  # emitter samples a pass through the rate converter
@@ -182,7 +182,7 @@ def receive(regime: tuple, seed: int) -> tuple[np.ndarray, np.ndarray, int]:
     - ``code_only_s`` is the data-free window that opens each frame, which
       the search integrates across, and ``doppler_rate`` bounds how far the
       Doppler moves while it does.
-    - ``lost_confirm_s`` with ``reacquire``: a track whose symbol lock stays
+    - ``fade_hold_s`` with ``reacquire``: a track whose symbol lock stays
       down that long is released, and the receiver searches again.
 
     Everything else is the receiver's default.
@@ -206,7 +206,7 @@ def receive(regime: tuple, seed: int) -> tuple[np.ndarray, np.ndarray, int]:
         cn0_dbhz=CN0_DBHZ,
         doppler_uncertainty=DOPPLER_UNCERTAINTY_HZ,
         carrier_freq_hz=fc,
-        lost_confirm_s=LOST_CONFIRM_S,
+        fade_hold_s=FADE_HOLD_S,
         reacquire=True,
         code_only_s=CODE_ONLY_SYM / SYM_RATE,
         doppler_rate=DOPPLER_RATE_HZ_S,
@@ -329,7 +329,7 @@ def check(draws: list[dict], meter: BerMeter) -> dict:
     """Assert one carrier's outcome over its draws, and return its summary.
 
     - At least :data:`MIN_LOCK_FRACTION` of the draws reach symbol lock.
-    - Every hand-off that locked pulled in within :data:`LOST_CONFIRM_S`, so
+    - Every hand-off that locked pulled in within :data:`FADE_HOLD_S`, so
       the release rule cut none short.
     - Every draw locked before the Doppler's zero crossing, so the receiver
       holds the lock through it.
@@ -342,8 +342,8 @@ def check(draws: list[dict], meter: BerMeter) -> dict:
         f"symbol lock on {len(locked)} of {len(draws)} draws"
     )
     max_pull_in_s = max(d["pull_in_s"] for d in locked)
-    assert max_pull_in_s < LOST_CONFIRM_S, (
-        f"a pull-in of {max_pull_in_s:.2f} s reaches the confirm time"
+    assert max_pull_in_s < FADE_HOLD_S, (
+        f"a pull-in of {max_pull_in_s:.2f} s reaches the hold time"
     )
     zero_s = -START_HZ / DOPPLER_RATE_HZ_S
     late = max(d["lock_s"] for d in locked)

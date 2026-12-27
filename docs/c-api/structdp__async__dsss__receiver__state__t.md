@@ -72,6 +72,8 @@ _Composed receiver state._ [More...](#detailed-description)
 |  double | [**ep\_t**](#variable-ep_t)  <br> |
 |  double | [**excl**](#variable-excl)  <br> |
 |  uint64\_t | [**excl\_at**](#variable-excl_at)  <br> |
+|  double | [**fade\_hold\_s**](#variable-fade_hold_s)  <br> |
+|  uint64\_t | [**fade\_hold\_samples**](#variable-fade_hold_samples)  <br> |
 |  [**dp\_async\_dsss\_receiver\_fine\_t**](structdp__async__dsss__receiver__fine__t.md) | [**fine**](#variable-fine)  <br> |
 |  float \_Complex \* | [**fine\_buf**](#variable-fine_buf)  <br> |
 |  size\_t | [**fine\_cap**](#variable-fine_cap)  <br> |
@@ -85,8 +87,6 @@ _Composed receiver state._ [More...](#detailed-description)
 |  float \_Complex \* | [**hold\_buf**](#variable-hold_buf)  <br> |
 |  size\_t | [**hold\_cap**](#variable-hold_cap)  <br> |
 |  size\_t | [**hold\_len**](#variable-hold_len)  <br> |
-|  double | [**lost\_confirm\_s**](#variable-lost_confirm_s)  <br> |
-|  uint64\_t | [**lost\_confirm\_samples**](#variable-lost_confirm_samples)  <br> |
 |  int | [**m**](#variable-m)  <br> |
 |  int | [**n**](#variable-n)  <br> |
 |  size\_t | [**n\_excl**](#variable-n_excl)  <br> |
@@ -899,6 +899,41 @@ samples\_in when they were set: the sample they name, which a dwell decided late
 
 
 
+### variable fade\_hold\_s 
+
+```C++
+double dp_async_dsss_receiver_state_t::fade_hold_s;
+```
+
+
+
+Config: both flags down for longer than this is "gone"; 0 = never. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable fade\_hold\_samples 
+
+```C++
+uint64_t dp_async_dsss_receiver_state_t::fade_hold_samples;
+```
+
+
+
+fade\_hold\_s at the input rate. 
+
+
+        
+
+<hr>
+
+
+
 ### variable fine 
 
 ```C++
@@ -1124,41 +1159,6 @@ size_t dp_async_dsss_receiver_state_t::hold_len;
 
 Running: symbols held, &lt;= hold\_cap. 
  
-
-
-        
-
-<hr>
-
-
-
-### variable lost\_confirm\_s 
-
-```C++
-double dp_async_dsss_receiver_state_t::lost_confirm_s;
-```
-
-
-
-Config: both flags down for longer than this is "gone"; 0 = never. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable lost\_confirm\_samples 
-
-```C++
-uint64_t dp_async_dsss_receiver_state_t::lost_confirm_samples;
-```
-
-
-
-lost\_confirm\_s at the input rate. 
 
 
         

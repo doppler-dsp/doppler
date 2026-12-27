@@ -31,8 +31,7 @@ row.*
 > - **The mark, the trial, the refine in place, the longer clock before the first lock,
 >     `handovers`, and the 0.3 s default**:
 >     [§10](#10-the-release-the-lock-flags-decide-gone). Today the receiver coasts
->     while its flags are down and lets go by `lost_confirm_s`, which `fade_hold_s`
->     will be the new name of.
+>     while its flags are down and lets go by `fade_hold_s`.
 > - **The runs of [§4.15](#415-the-certification-of-the-two-links).**
 
 ______________________________________________________________________

@@ -48,19 +48,19 @@ static const uint8_t CODE7[7] = { 1, 1, 1, 0, 1, 0, 0 };
 /* A pool on the Gold-1023 design point; the receiver tests' _slow_rx()
    numbers, n receivers, the release rule off unless asked. */
 static dp_async_dsss_pool_state_t *
-_pool_span (const uint8_t *code, size_t n, double lost_confirm_s, int threads,
+_pool_span (const uint8_t *code, size_t n, double fade_hold_s, int threads,
             double span_hz)
 {
   return dp_async_dsss_pool_create (
       code, 1023, n, POOL_CR, POOL_RS, POOL_CR * (double)POOL_SPC, 2, 47.0,
       1e-3, 0.9, span_hz, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, 0.0,
-      lost_confirm_s, false, 0.0, 0.0, threads, true);
+      fade_hold_s, false, 0.0, 0.0, threads, true);
 }
 
 static dp_async_dsss_pool_state_t *
-_pool (const uint8_t *code, size_t n, double lost_confirm_s, int threads)
+_pool (const uint8_t *code, size_t n, double fade_hold_s, int threads)
 {
-  return _pool_span (code, n, lost_confirm_s, threads, 500.0);
+  return _pool_span (code, n, fade_hold_s, threads, 500.0);
 }
 
 /* Two emitters on one Gold code, ~400 chips apart: A at 200 Hz carries the
@@ -2478,7 +2478,7 @@ _test_ghost_parent_is_the_stronger (void)
    ghost on A's own carrier (k = 0) is NOT taken by the ghost rule -- a
    co-located true emitter looks the same to it (§8, doppler#2551). With A
    at 55 dB-Hz it holds neither flag and the loss release frees it
-   (lost_confirm_s 0.5 s). The 60 dB-Hz k = 0 case under the shipped
+   (fade_hold_s 0.5 s). The 60 dB-Hz k = 0 case under the shipped
    refine is _test_shipped_pool_holds_a_ghost_while_its_emitter_stays: the
    fine hand-over carries the k = 2 seed to A's carrier, where the ghost
    keeps a flag up and is held until A leaves (doppler#3263).
@@ -2775,14 +2775,14 @@ _test_refine_passes_through (void)
 }
 
 /* The k = 2 scene under the shipped pool: the release rules as shipped
-   (lost_confirm_s at the pool's default, 2.0 s; the duplicate and ghost
+   (fade_hold_s at the pool's default, 2.0 s; the duplicate and ghost
    rules always on), run to the lock allocation (DP_CCSDS_415_LOCK_S) at 2.8
    GHz. The fine hand-over takes the seed two lattice steps off A to A's own
    carrier, where the ghost rule leaves it (a k = 0 ghost and a co-located
    true emitter look the same to it, §8, doppler#2551).
 
    There it is HELD while A is on the air. The loss release frees a receiver
-   only when its code and symbol flags are both down for lost_confirm_s
+   only when its code and symbol flags are both down for fade_hold_s
    without a break, and on this ghost, a -24 dB sidelobe of a 60 dB-Hz A,
    one of them is always up again sooner. It looks like a weak emitter to
    every flag but the code lock, and a weak emitter keeps its receiver.
@@ -2796,11 +2796,11 @@ _test_refine_passes_through (void)
    Wilson), and which would be is a property of the build. So the test walks
    to the first held seed, and GHOST_HELD_SEEDS of them in a row miss with
    probability 0.037^3 = 5e-5. On those 100 both receivers were free 2.03 to
-   2.06 s after A's end; GHOST_GONE_S allows lost_confirm_s twice, so one
+   2.06 s after A's end; GHOST_GONE_S allows fade_hold_s twice, so one
    flag up on noise, which starts it over, does not fail the test.
 
    Sabotages: do not restart the release's clock when a flag comes up -> no
-   seed is held, red; lost_confirm_s 0 (never) -> held, and nothing is freed
+   seed is held, red; fade_hold_s 0 (never) -> held, and nothing is freed
    after A's end, red. */
 #define GHOST_LOST_S 2.0
 #define GHOST_GONE_S (2.0 * GHOST_LOST_S)
@@ -2948,8 +2948,8 @@ _test_a_pool_refuses_a_rate_it_cannot_follow (void)
           a.sps, a.differential, a.refine_max_error_db,
           a.refine_samples_per_symbol, a.refine_design_margin_db,
           a.refine_n_fft, a.refine_zero_pad, a.refine_sequential,
-          a.refine_max_n_blocks, a.carrier_freq_hz, a.lost_confirm_s,
-          a.reacquire, a.code_only_s, rates[i], 1, a.refine, &why);
+          a.refine_max_n_blocks, a.carrier_freq_hz, a.fade_hold_s, a.reacquire,
+          a.code_only_s, rates[i], 1, a.refine, &why);
       DP_CHECK ((p != NULL) == (i < 2));
       if (p)
         DP_CHECK (why == NULL && p->rx[0]->car_order == 2);
@@ -2969,7 +2969,7 @@ _test_a_pool_refuses_a_rate_it_cannot_follow (void)
 /* Ccsds415Pool's refusals, in C (#3267, P29): each returns NULL with @p why
    naming its own cause, and a NULL @p why is allowed. The cases are the
    table's (a code that is not 1,023 chips, a carrier past either edge, a
-   negative lost_confirm_s), the receiver count out of 1 to MAX, and a
+   negative fade_hold_s), the receiver count out of 1 to MAX, and a
    negative thread count. Each row's sentence is matched on a phrase only
    its cause's sentence holds, so a refusal reporting another cause is red.
    Sabotage: drop the threads < 0 check -> the -1 row builds a pool; swap
@@ -2996,8 +2996,7 @@ _test_the_ccsds415_pool_refuses_with_its_cause (void)
       "above DP_CCSDS_415_RX_FC_MAX" },
     { DP_CCSDS_415_SF, 2, DP_CCSDS_415_FC_LO, 0.4, 1, 0.0,
       "sample_rate must be" },
-    { DP_CCSDS_415_SF, 2, DP_CCSDS_415_FC_LO, -1.0, 1, 11e6,
-      "lost_confirm_s" },
+    { DP_CCSDS_415_SF, 2, DP_CCSDS_415_FC_LO, -1.0, 1, 11e6, "fade_hold_s" },
     { DP_CCSDS_415_SF, 0, DP_CCSDS_415_FC_LO, 0.4, 1, 11e6, "n_receivers" },
     { DP_CCSDS_415_SF, DP_ASYNC_DSSS_POOL_MAX_RECEIVERS + 1,
       DP_CCSDS_415_FC_LO, 0.4, 1, 11e6, "n_receivers" },

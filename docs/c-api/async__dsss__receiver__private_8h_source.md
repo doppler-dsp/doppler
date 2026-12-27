@@ -31,7 +31,7 @@ dp_async_dsss_receiver_state_t *dp__async_dsss_receiver_create_cold (
     double refine_max_error_db, size_t refine_samples_per_symbol,
     double refine_design_margin_db, size_t refine_n_fft,
     size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
-    double carrier_freq_hz, double lost_confirm_s, bool reacquire,
+    double carrier_freq_hz, double fade_hold_s, bool reacquire,
     double code_only_s, double doppler_rate, bool refine, const char **why);
 
 int dp_async_dsss_receiver_set_pooled (dp_async_dsss_receiver_state_t *state,

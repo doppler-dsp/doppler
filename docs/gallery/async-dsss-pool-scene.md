@@ -57,7 +57,7 @@ weakest, F, is at 6 dB, 2 dB above the link's floor.
 --8<-- "src/doppler/examples/async_dsss_pool_scene.py:signal"
 ```
 
-The pool is built like one receiver, plus `n_receivers`. `lost_confirm_s` arms the
+The pool is built like one receiver, plus `n_receivers`. `fade_hold_s` arms the
 release that frees a receiver. The script pushes one group of 16 code periods at a
 time, so that every `status()` it reads is the push's end.
 
@@ -93,7 +93,7 @@ counts the wrong bits.
     lock: its emitter left. Once code lock drops too, both loops coast: each is
     reset to its state at the last moment both locks were up and runs on at that
     rate, its error read but not applied, while the receiver waits out
-    `lost_confirm_s` before the release
+    `fade_hold_s` before the release
     ([the design, §10](../design/async-dsss-receiver.md#10-the-release-the-lock-flags-decide-gone)).
     It does not search. A gap is an idle receiver, waiting for the controller's
     search to seed it.

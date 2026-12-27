@@ -64,7 +64,7 @@
  *   RELOCK_MS      whether lock fell in a dropout of that length, and when
  *                  it is back after the signal returned (`-1` if not
  *                  within RELOCK_WATCH_S); the receiver stays tracking
- *                  throughout (lost_confirm_s = 0)
+ *                  throughout (fade_hold_s = 0)
  *
  * None of the dropout's times is asserted. How soon a receiver must drop
  * symbol lock when its signal is gone is a requirement nobody has set: the
@@ -1476,7 +1476,7 @@ code_lock_rows (const uint8_t *code, int check, int emit)
 
 /* LONG DROPOUT (visionary-architect, 2026-11-23; §10's "a genuine return
    lands on the replica"). At the point, 10 dB, both carriers: the release
-   armed at the manifest's default (lost_confirm_s 2.0 s, no reacquire), a
+   armed at the manifest's default (fade_hold_s 2.0 s, no reacquire), a
    trial settled as DROPOUT's, then its signal cut for LD_S[k] s inside the
    frame (the noise on), then back, and watched LD_WATCH_S past the return.
    Each length runs the trial afresh from the same seeds, so every length
@@ -1507,7 +1507,7 @@ code_lock_rows (const uint8_t *code, int check, int emit)
 static const double LD_S[] = { 0.1, 0.2, 0.5, 1.0, 2.0 };
 #define N_LD (sizeof LD_S / sizeof LD_S[0])
 #define LD_WATCH_S 1.0
-#define LD_LOST_S 2.0 /* the manifest's lost_confirm_s */
+#define LD_LOST_S 2.0 /* the manifest's fade_hold_s */
 #define LD_TRIALS 20u
 
 /* --longdrop's options: the cut a set time after the hand-over instead of
@@ -1587,7 +1587,7 @@ ld_rx_no_aid (const uint8_t *code, double fc)
       a.cn0_dbhz, a.pfa, a.pd, a.doppler_uncertainty, a.segments, a.sps,
       a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
       a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
-      a.refine_sequential, a.refine_max_n_blocks, 0.0, a.lost_confirm_s,
+      a.refine_sequential, a.refine_max_n_blocks, 0.0, a.fade_hold_s,
       a.reacquire, a.code_only_s, a.doppler_rate, a.refine);
 }
 
@@ -1706,7 +1706,7 @@ longdrop_rows (const uint8_t *code, const ld_opt_t *o, int emit,
             "drop_s,carrier_hz,settled,outcome,"
             "e_cut_chip,e_ret_chip,drift_chip,e_end_chip,back_ms\n");
   else
-    dp_say ("long dropout: 415.1-B-1%s, %g dB, lost_confirm_s %.1f s, the "
+    dp_say ("long dropout: 415.1-B-1%s, %g dB, fade_hold_s %.1f s, the "
             "signal cut%s, %s%.2f s, the noise on; printed, not asserted\n",
             o->no_aid ? ", not told its carrier" : "", o->esn0_db, LD_LOST_S,
             o->hold ? ", the loop's rate held" : "",

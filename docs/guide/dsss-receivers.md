@@ -379,7 +379,7 @@ do nothing; a count that climbs while nothing is tracked is a search looking at
 noise. The check is not perfect. It can refuse a real signal, seldom at the
 C/N0 you designed for and more often below it; the search then looks for it
 again. And noise passes it now and then: that detection is tracked until both
-lock flags have been down for `lost_confirm_s`. That is 0 by default, which
+lock flags have been down for `fade_hold_s`. That is 0 by default, which
 never lets go, so set it. How long the dwell is, how often a false detection
 happens and how often one gets through are measured in
 [section 2.4 of the validation report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone). With
@@ -403,7 +403,7 @@ decide whether a fade is ridden out:
     Longer fades, and signals below the C/N0 you designed for, were not
     measured.
 
-A signal that returns too far off stays unlocked. Set `lost_confirm_s` to the
+A signal that returns too far off stays unlocked. Set `fade_hold_s` to the
 longest fade you want to wait for: the receiver then lets go and, with
 `reacquire=True`, searches again. The counts are in
 [section 12.34 of the measurements](../design/async-dsss-receiver-measurements.md#1234-what-was-measured-2026-12-24-the-rate-a-dropout-holds)
@@ -735,12 +735,12 @@ on how the stream is blocked nor on the thread count.
 **A second receiver on a strong signal stays until that signal ends.** A
 receiver can settle on a sidelobe of a strong signal's code, on the same
 carrier: a ghost. The pool cannot tell it from a weak signal beside a strong
-one, so it keeps it, and frees it `lost_confirm_s` after the strong signal
+one, so it keeps it, and frees it `fade_hold_s` after the strong signal
 goes. Seeded by hand on a sidelobe, a receiver was held in nearly every run;
 left to its own search, a pool took one in 0 of 120
 ([section 8.2 of the design](../design/async-dsss-receiver.md#82-the-near-far-limit-declared)).
 If you expect one signal far stronger than the rest, give the pool a receiver
-to spare, and set `lost_confirm_s`: at 0 a receiver is never freed. A rule
+to spare, and set `fade_hold_s`: at 0 a receiver is never freed. A rule
 that finds these ghosts is
 [#3263](https://github.com/doppler-dsp/doppler/issues/3263).
 

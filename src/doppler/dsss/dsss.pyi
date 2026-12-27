@@ -2487,7 +2487,7 @@ class AsyncDsssReceiver:
         downlink RF frequency for a physically-coupled Doppler capture.
         Coupled, it is above half the sample rate
         (dp_correlator_carrier_freq_ok()).
-    lost_confirm_s : float, default 0.0
+    fade_hold_s : float, default 0.0
         Release rule: both lock flags down, continuously, for longer than this
         many seconds puts the receiver in the lost state (see get_lost()). Size
         it past the longest fade the link must ride. The clock also runs from
@@ -2500,16 +2500,15 @@ class AsyncDsssReceiver:
     reacquire : bool, default False
         Release on symbol lock alone, and search again by itself. With it set,
         the release clock counts samples of tracking with the SYMBOL lock flag
-        down (code lock is not consulted), and when it passes lost_confirm_s
-        the receiver resets itself to searching instead of entering lost: it
-        never waits for reset(). A pool of receivers that are always online
-        uses it. The clock runs from the first tracking sample, as above, so a
-        track that never locks (a noise false alarm) is released too; size
-        lost_confirm_s past the loops' pull-in, or a slow lock is released
-        before it comes. Requires a lost_confirm_s of at least one input
-        sample, since a release that never fires would never search again; a
-        blob in the lost state is refused by set_state(). Default false: the
-        release rule above.
+        down (code lock is not consulted), and when it passes fade_hold_s the
+        receiver resets itself to searching instead of entering lost: it never
+        waits for reset(). A pool of receivers that are always online uses it.
+        The clock runs from the first tracking sample, as above, so a track
+        that never locks (a noise false alarm) is released too; size
+        fade_hold_s past the loops' pull-in, or a slow lock is released before
+        it comes. Requires a fade_hold_s of at least one input sample, since a
+        release that never fires would never search again; a blob in the lost
+        state is refused by set_state(). Default false: the release rule above.
     code_only_s : float, default 0.0
         Seconds of code-only signal the waveform holds at any chip phase (a
         symbol-free window; design async-dsss-receiver.md §2.3), >= 0 and
@@ -2564,7 +2563,7 @@ class AsyncDsssReceiver:
         least 2 chips, a finite chip_rate > 0, a finite symbol_rate > 0 and <=
         chip_rate, sample_rate >= chip_rate, m = 2 (BPSK), segments >= 1, sps
         >= 2, carrier_freq_hz 0 or finite and above sample_rate / 2,
-        lost_confirm_s >= 0 (and at least one input sample with reacquire),
+        fade_hold_s >= 0 (and at least one input sample with reacquire),
         refine_samples_per_symbol >= 1, refine_n_fft >= 1, refine_zero_pad >=
         1, a symbol of at most 2^20 Dll partials, segments * chip_rate /
         (code_len * symbol_rate) <= 1048576; and for the searcher a finite
@@ -2632,7 +2631,7 @@ class AsyncDsssReceiver:
         refine_sequential: bool = False,
         refine_max_n_blocks: int = 100000,
         carrier_freq_hz: float = 0.0,
-        lost_confirm_s: float = 0.0,
+        fade_hold_s: float = 0.0,
         reacquire: bool = False,
         code_only_s: float = 0.0,
         doppler_rate: float = 0.0,
@@ -2673,12 +2672,12 @@ class AsyncDsssReceiver:
         consumes the samples and emit nothing, so the feeding loop is the same
         in every state; while tracking, the release clock runs on the two lock
         flags after every call, or on the symbol lock flag alone with
-        `reacquire` (see `lost_confirm_s`). Tracking emits symbols whether or
-        not they are data: a noise false alarm can reach tracking and emit
-        until the release rule lets it go -- or, at the default lost_confirm_s
-        of 0, until reset() -- and symbol lock (`symbol_locked`) is what says
-        the symbols are a signal's, so read it rather than the count (#2439).
-        Under the specification's coupled offset + 500 Hz/s Doppler ramp the
+        `reacquire` (see `fade_hold_s`). Tracking emits symbols whether or not
+        they are data: a noise false alarm can reach tracking and emit until
+        the release rule lets it go -- or, at the default fade_hold_s of 0,
+        until reset() -- and symbol lock (`symbol_locked`) is what says the
+        symbols are a signal's, so read it rather than the count (#2439). Under
+        the specification's coupled offset + 500 Hz/s Doppler ramp the
         pre-despread carrier loop removes the full carrier dynamics before the
         code loop, so the recovered constellation lands cleanly on the BPSK
         real axis.
@@ -3411,9 +3410,9 @@ class AsyncDsssReceiver:
           whenever both are up); once per code period while tracking;
         - "<prefix>.release" -- the release clock: how long both flags have
           been down (the symbol flag alone with reacquire), as a fraction of
-          the confirm interval, so the receiver is released once it passes 1; 0
-          while a flag is up and when there is no release rule. Once per
-          steps() call.
+          the hold time, so the receiver is released once it passes 1; 0 while
+          a flag is up and when there is no release rule. Once per steps()
+          call.
 
         The carrier and code loops report their filters two ways: ".car.freq"
         and ".code.rate" are the integrators, each loop's frequency memory,
@@ -3782,11 +3781,11 @@ class AsyncDsssReceiver:
     @property
     def lost(self) -> int:
         """1 once the release rule has fired: both lock flags were down,
-        continuously, for longer than `lost_confirm_s` while tracking -- an
+        continuously, for longer than `fade_hold_s` while tracking -- an
         emitter that left, or a seed that never locked. The loops have stopped
         and samples are consumed and discarded; the holder releases the
         assignment and calls reset(). 0 in every other state, and always 0 with
-        `lost_confirm_s = 0`.
+        `fade_hold_s = 0`.
         """
 
     @property
@@ -3987,7 +3986,7 @@ class Ccsds415Receiver:
         rate (F_fwd x 31 / 21216). Built from about 2.1004 GHz
         (DP_CCSDS_415_RX_FC_MIN) to where the chip rate reaches sample_rate,
         about 7.528 GHz at 11 MSa/s.
-    lost_confirm_s : float, default 0.0
+    fade_hold_s : float, default 0.0
         Both flags down for longer than this enters lost; 0 never does.
     refine : bool, default True
         The refine stage on (true) or off.
@@ -4024,7 +4023,7 @@ class Ccsds415Receiver:
         self,
         code: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
         carrier_freq_hz: float = ...,
-        lost_confirm_s: float = 0.0,
+        fade_hold_s: float = 0.0,
         refine: bool = True,
         sample_rate: float = ...,
         precompensated: bool = True,
@@ -4064,12 +4063,12 @@ class Ccsds415Receiver:
         consumes the samples and emit nothing, so the feeding loop is the same
         in every state; while tracking, the release clock runs on the two lock
         flags after every call, or on the symbol lock flag alone with
-        `reacquire` (see `lost_confirm_s`). Tracking emits symbols whether or
-        not they are data: a noise false alarm can reach tracking and emit
-        until the release rule lets it go -- or, at the default lost_confirm_s
-        of 0, until reset() -- and symbol lock (`symbol_locked`) is what says
-        the symbols are a signal's, so read it rather than the count (#2439).
-        Under the specification's coupled offset + 500 Hz/s Doppler ramp the
+        `reacquire` (see `fade_hold_s`). Tracking emits symbols whether or not
+        they are data: a noise false alarm can reach tracking and emit until
+        the release rule lets it go -- or, at the default fade_hold_s of 0,
+        until reset() -- and symbol lock (`symbol_locked`) is what says the
+        symbols are a signal's, so read it rather than the count (#2439). Under
+        the specification's coupled offset + 500 Hz/s Doppler ramp the
         pre-despread carrier loop removes the full carrier dynamics before the
         code loop, so the recovered constellation lands cleanly on the BPSK
         real axis.
@@ -4802,9 +4801,9 @@ class Ccsds415Receiver:
           whenever both are up); once per code period while tracking;
         - "<prefix>.release" -- the release clock: how long both flags have
           been down (the symbol flag alone with reacquire), as a fraction of
-          the confirm interval, so the receiver is released once it passes 1; 0
-          while a flag is up and when there is no release rule. Once per
-          steps() call.
+          the hold time, so the receiver is released once it passes 1; 0 while
+          a flag is up and when there is no release rule. Once per steps()
+          call.
 
         The carrier and code loops report their filters two ways: ".car.freq"
         and ".code.rate" are the integrators, each loop's frequency memory,
@@ -5173,11 +5172,11 @@ class Ccsds415Receiver:
     @property
     def lost(self) -> int:
         """1 once the release rule has fired: both lock flags were down,
-        continuously, for longer than `lost_confirm_s` while tracking -- an
+        continuously, for longer than `fade_hold_s` while tracking -- an
         emitter that left, or a seed that never locked. The loops have stopped
         and samples are consumed and discarded; the holder releases the
         assignment and calls reset(). 0 in every other state, and always 0 with
-        `lost_confirm_s = 0`.
+        `fade_hold_s = 0`.
         """
 
     @property
@@ -5402,8 +5401,8 @@ class AsyncDsssPool:
         Refine stage's block cap.
     carrier_freq_hz : float, default 0.0
         RF carrier for code aiding, Hz; 0 = none.
-    lost_confirm_s : float, default 2.0
-        The release rule's confirm time, s (default 2.0 here: a pool whose
+    fade_hold_s : float, default 2.0
+        The release rule's hold time, s (default 2.0 here: a pool whose
         receivers never release never frees one). 0 = never lost.
     reacquire : bool, default False
         The receiver's own release-to-search.
@@ -5439,8 +5438,8 @@ class AsyncDsssPool:
         every parameter AsyncDsssReceiver takes: a code of at least 2 chips, a
         finite chip_rate > 0, a finite symbol_rate > 0 and <= chip_rate,
         sample_rate >= chip_rate, m = 2 (BPSK), segments >= 1, sps >= 2,
-        carrier_freq_hz 0 or finite and above sample_rate / 2, lost_confirm_s
-        >= 0 (and at least one input sample with reacquire),
+        carrier_freq_hz 0 or finite and above sample_rate / 2, fade_hold_s >= 0
+        (and at least one input sample with reacquire),
         refine_samples_per_symbol >= 1, refine_n_fft >= 1, refine_zero_pad >=
         1; and for the searcher a finite cn0_dbhz, 0 < pfa < 1, 0 < pd < 1, a
         finite doppler_uncertainty >= 0; refine false needs a search at least 1
@@ -5492,7 +5491,7 @@ class AsyncDsssPool:
         refine_sequential: bool = False,
         refine_max_n_blocks: int = 100000,
         carrier_freq_hz: float = 0.0,
-        lost_confirm_s: float = 2.0,
+        fade_hold_s: float = 2.0,
         reacquire: bool = False,
         code_only_s: float = 0.0,
         doppler_rate: float = 0.0,
@@ -5910,7 +5909,7 @@ class Ccsds415Pool:
         Receivers in the pool.
     carrier_freq_hz : float, default DP_CCSDS_415_FC_LO
         The carrier, F_fwd, Hz: 2.2e9 to 2.8e9 at the point.
-    lost_confirm_s : float, default 2.0
+    fade_hold_s : float, default 2.0
         A receiver whose flags are down longer than this is released.
     threads : int, default 0
         Worker threads; 0 is the pool's own choice.
@@ -5944,7 +5943,7 @@ class Ccsds415Pool:
         code: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
         n_receivers: int = 3,
         carrier_freq_hz: float = ...,
-        lost_confirm_s: float = 2.0,
+        fade_hold_s: float = 2.0,
         threads: int = 0,
         refine: bool = True,
         sample_rate: float = ...,

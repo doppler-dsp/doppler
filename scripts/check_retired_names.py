@@ -89,6 +89,10 @@ RECORDS = (
     # it into the correlator): the records and the scripts they ran.
     "docs/design/acq-surface-measurements.md",
     "docs/design/async-dsss-receiver-measurements.md",
+    # and the scripts two of its dated runs were read with.
+    "docs/design/async-dsss-receiver-measurements/final-9ce208250/STATUS",
+    "docs/design/async-dsss-receiver-measurements/final-9ce208250/read_ghosts.py",
+    "docs/design/async-dsss-receiver-measurements/run-b-34cfdce9b/read_b.py",
     "docs/design/acq-surface-measurements/equiv-2825/sabotage.py",
     "docs/design/acq-surface-measurements/schedules-2831/sabotage.py",
 )

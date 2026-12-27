@@ -161,7 +161,7 @@ def test_lost_after_switch_off_then_reset_to_searching():
     confirm_s = 0.02
     off = _noise(int(0.2 * FS), 70.0, seed=99)
 
-    rx = _new_receiver(70.0, lost_confirm_s=confirm_s)
+    rx = _new_receiver(70.0, fade_hold_s=confirm_s)
     rx.seed(0.0, 0.0, 70.0)
     _feed(rx, x[PRE_SILENCE:])
     assert (rx.tracking, rx.code_locked, rx.locked, rx.lost) == (1, 1, 1, 0)
@@ -179,7 +179,7 @@ def test_lost_after_switch_off_then_reset_to_searching():
     assert rx.chip_phase == chip_before
     with pytest.raises(ValueError, match="seed refused"):
         rx.seed(0.0, 0.0, 70.0)
-    rx2 = _new_receiver(70.0, lost_confirm_s=confirm_s)
+    rx2 = _new_receiver(70.0, fade_hold_s=confirm_s)
     rx2.set_state(rx.get_state())
     assert rx2.lost == 1
     rx.reset()
@@ -188,10 +188,10 @@ def test_lost_after_switch_off_then_reset_to_searching():
     assert rx.refining == 1
 
 
-def test_lost_confirm_zero_never_releases():
+def test_fade_hold_zero_never_releases():
     x, _data = _make_ramp_signal(70.0, seed=21)
     off = _noise(int(0.2 * FS), 70.0, seed=99)
-    rx = _new_receiver(70.0, lost_confirm_s=0.0)
+    rx = _new_receiver(70.0, fade_hold_s=0.0)
     rx.seed(0.0, 0.0, 70.0)
     _feed(rx, x[PRE_SILENCE:])
     assert rx.tracking == 1
@@ -206,10 +206,10 @@ def test_reacquire_needs_a_release_interval():
     # is refused, not accepted as a silent no-op.
     msg = "at least one input sample with reacquire"
     with pytest.raises(ValueError, match=msg):
-        _new_receiver(70.0, lost_confirm_s=0.0, reacquire=True)
+        _new_receiver(70.0, fade_hold_s=0.0, reacquire=True)
     with pytest.raises(ValueError, match=msg):  # rounds to zero samples
-        _new_receiver(70.0, lost_confirm_s=1e-9, reacquire=True)
-    _new_receiver(70.0, lost_confirm_s=0.02, reacquire=True)
+        _new_receiver(70.0, fade_hold_s=1e-9, reacquire=True)
+    _new_receiver(70.0, fade_hold_s=0.02, reacquire=True)
 
 
 def test_an_unsizable_carrier_lock_is_refused():
@@ -270,7 +270,7 @@ def test_lifecycle_walks_every_state():
     # the emitter gone -- is lost.
     x, _data = _make_ramp_signal(70.0, seed=21)
     off = _noise(int(0.25 * FS), 70.0, seed=99)
-    rx = _new_receiver(70.0, lost_confirm_s=0.02)
+    rx = _new_receiver(70.0, fade_hold_s=0.02)
     seen = [rx.lifecycle]
     for block in (x, off):
         for pos in range(0, len(block) - TE, TE):
@@ -287,7 +287,7 @@ def test_reacquire_returns_to_searching_never_lost():
     # is the keyword reaching it.
     x, _data = _make_ramp_signal(70.0, seed=21)
     off = _noise(int(0.25 * FS), 70.0, seed=99)
-    rx = _new_receiver(70.0, lost_confirm_s=0.02, reacquire=True)
+    rx = _new_receiver(70.0, fade_hold_s=0.02, reacquire=True)
     _feed(rx, x)
     assert rx.tracking == 1
     states = set()
@@ -304,7 +304,7 @@ def test_reacquire_returns_to_searching_never_lost():
 
 def test_status_record_is_the_getters_other_face():
     x, _data = _make_ramp_signal(70.0, seed=21)
-    rx = _new_receiver(70.0, lost_confirm_s=0.02)
+    rx = _new_receiver(70.0, fade_hold_s=0.02)
     st = rx.status()
     assert isinstance(st, ReceiverStatus)
     assert (st.state, st.doppler_hz, st.code_locked, st.locked) == (

@@ -73,12 +73,12 @@
  *     residual. A pure PLL: no FLL.
  *   - **lost**: the emitter is gone. Without `reacquire`, entered from
  *     tracking when BOTH lock flags have been down, without a break, for
- *     longer than `lost_confirm_s` (docs/design/async-dsss-receiver.md §10,
+ *     longer than `fade_hold_s` (docs/design/async-dsss-receiver.md §10,
  *     §11.2); the loops stop and samples are discarded until `reset()`.
- *     `lost_confirm_s = 0` (the default) never enters
+ *     `fade_hold_s = 0` (the default) never enters
  *     it. With `reacquire` the release is symbol lock alone and returns the
  *     receiver to searching instead, so it never reads lost
- *     (docs/design/async-dsss-receiver.md §10). While the confirm interval
+ *     (docs/design/async-dsss-receiver.md §10). While the hold time
  *     runs the
  *     loops HOLD rather than run on noise: the carrier the rate it had with
  *     both flags up, the code the rate that carrier gives it, or with
@@ -134,7 +134,7 @@
  * const bool   refine_sequential   = false;
  * const size_t refine_max_blocks   = 100000;
  * const double carrier_freq_hz     = 0.0;    // 0 = aiding off
- * const double lost_confirm_s      = 0.0;    // 0 = never lost
+ * const double fade_hold_s      = 0.0;    // 0 = never lost
  * const bool   reacquire           = false;  // lost waits for reset()
  * const double code_only_s         = 0.0;    // no window: D = 1
  * const double doppler_rate        = 0.0;
@@ -145,7 +145,7 @@
  *     pd, doppler_uncertainty, segments, sps, differential,
  *     refine_max_error_db, refine_sps, refine_margin_db, refine_n_fft,
  *     refine_zero_pad, refine_sequential, refine_max_blocks, carrier_freq_hz,
- *     lost_confirm_s, reacquire, code_only_s, doppler_rate, refine);
+ *     fade_hold_s, reacquire, code_only_s, doppler_rate, refine);
  * float _Complex syms[4096];
  * size_t n = dp_async_dsss_receiver_steps(rx, x, x_len, syms, 4096);
  * dp_async_dsss_receiver_destroy(rx);
@@ -363,7 +363,7 @@ extern "C"
    *
    * On a steeper rate a start can fail to pull in. Such a start stays in
    * tracking, off the carrier, with its code flag up and its symbol flag
-   * down. Only `reacquire` ends that, after `lost_confirm_s`, with a new
+   * down. Only `reacquire` ends that, after `fade_hold_s`, with a new
    * search.
    *
    * @param cn0_dbhz   Design C/N0, dB-Hz.
@@ -972,9 +972,9 @@ typedef struct
                                not running state -- restored by create). */
 
   int    state; /**< One of the DP_ASYNC_DSSS_RX_SEARCHING .. _LOST values.  */
-  double lost_confirm_s;         /**< Config: both flags down for longer
+  double fade_hold_s;         /**< Config: both flags down for longer
                                       than this is "gone"; 0 = never.  */
-  uint64_t lost_confirm_samples; /**< lost_confirm_s at the input rate. */
+  uint64_t fade_hold_samples; /**< fade_hold_s at the input rate. */
   bool     reacquire;            /**< Config: release on symbol lock alone
                                       and reset to searching, never lost
                                       (see dp_async_dsss_receiver_create()). */
@@ -1363,7 +1363,7 @@ typedef struct
    *                                   physically-coupled Doppler capture.
    *                                   Coupled, it is above half the sample
    *                                   rate (dp_correlator_carrier_freq_ok()).
-   * @param lost_confirm_s             Release rule: both lock flags down,
+   * @param fade_hold_s             Release rule: both lock flags down,
    *                                   continuously, for longer than this
    *                                   many seconds puts the receiver in
    *                                   the lost state (see get_lost()).
@@ -1386,7 +1386,7 @@ typedef struct
    *                                   the release clock counts samples of
    *                                   tracking with the SYMBOL lock flag
    *                                   down (code lock is not consulted),
-   *                                   and when it passes lost_confirm_s the
+   *                                   and when it passes fade_hold_s the
    *                                   receiver resets itself to searching
    *                                   instead of entering lost: it never
    *                                   waits for reset(). A pool of
@@ -1395,10 +1395,10 @@ typedef struct
    *                                   first tracking sample, as above, so
    *                                   a track that never locks (a noise
    *                                   false alarm) is released too; size
-   *                                   lost_confirm_s past the loops' pull-in,
+   *                                   fade_hold_s past the loops' pull-in,
    *                                   or a slow lock is released before it
    *                                   comes. Requires a
-   *                                   lost_confirm_s of at least one input
+   *                                   fade_hold_s of at least one input
    *                                   sample, since a release that never
    *                                   fires would never search again; a
    *                                   blob in the lost state is refused by
@@ -1462,7 +1462,7 @@ typedef struct
    *               other refusal and when the object is built. Good until
    *               this thread's next refusal. May be NULL.
    * @return A new receiver, searching; NULL on an invalid argument,
-   *         including reacquire with a lost_confirm_s under one sample,
+   *         including reacquire with a fade_hold_s under one sample,
    *         refine false with coherent_bins under 25, a @p doppler_rate a
    *         second-order carrier loop cannot hold, with refine a fine
    *         hand-over whose estimate would cover more than
@@ -1514,7 +1514,7 @@ typedef struct
       size_t refine_samples_per_symbol, double refine_design_margin_db,
       size_t refine_n_fft, size_t refine_zero_pad, bool refine_sequential,
       size_t refine_max_n_blocks, double carrier_freq_hz,
-      double lost_confirm_s, bool reacquire, double code_only_s,
+      double fade_hold_s, bool reacquire, double code_only_s,
       double doppler_rate, bool refine, const char **why);
 
   /**
@@ -1532,7 +1532,7 @@ typedef struct
    * @param refine_design_margin_db,refine_n_fft,refine_zero_pad  The refine's.
    * @param refine_sequential,refine_max_n_blocks  The refine's.
    * @param carrier_freq_hz         The carrier, Hz; 0 for none.
-   * @param lost_confirm_s,reacquire  The release rule.
+   * @param fade_hold_s,reacquire  The release rule.
    * @param code_only_s             The code-only window, s.
    * @param doppler_rate            The Doppler rate bound, Hz/s.
    * @param refine                  Refine before tracking.
@@ -1548,7 +1548,7 @@ typedef struct
       size_t refine_samples_per_symbol, double refine_design_margin_db,
       size_t refine_n_fft, size_t refine_zero_pad, bool refine_sequential,
       size_t refine_max_n_blocks, double carrier_freq_hz,
-      double lost_confirm_s, bool reacquire, double code_only_s,
+      double fade_hold_s, bool reacquire, double code_only_s,
       double doppler_rate, bool refine);
 
   /**
@@ -1586,7 +1586,7 @@ typedef struct
    *                         loop's code aid. Built from
    *                         #DP_CCSDS_415_RX_FC_MIN to
    *                         #DP_CCSDS_415_RX_FC_MAX at @p sample_rate.
-   * @param lost_confirm_s   Both flags down for longer than this enters
+   * @param fade_hold_s   Both flags down for longer than this enters
    *                         lost (0: never), as on the full create.
    * @param refine           The refine stage on (true) or off.
    * @param sample_rate      The rate of the samples steps() is fed, complex
@@ -1614,7 +1614,7 @@ typedef struct
    * @param why              Set to the refusal's sentence; may be NULL.
    * @return The receiver, or NULL with @p why set: dp_ccsds_415_rx()'s
    *         refusals (the code's length, the sample rate, the carrier's
-   *         window, @p lost_confirm_s).
+   *         window, @p fade_hold_s).
    *
    * @code
    * >>> import numpy as np
@@ -1630,7 +1630,7 @@ typedef struct
    */
   dp_async_dsss_receiver_state_t *dp_async_dsss_receiver_create_ccsds415 (
       const uint8_t *code, size_t code_len, double carrier_freq_hz,
-      double lost_confirm_s, bool refine, double sample_rate,
+      double fade_hold_s, bool refine, double sample_rate,
       bool precompensated, const char **why);
 
   /** @brief Destroy a receiver and release every child.
@@ -1836,7 +1836,7 @@ typedef struct
    *   whenever both are up); once per code period while tracking;
    * - "<prefix>.release" -- the release clock: how long both flags have
    *   been down (the symbol flag alone with reacquire), as a fraction of
-   *   the confirm interval, so the receiver is released once it passes 1;
+   *   the hold time, so the receiver is released once it passes 1;
    *   0 while a flag is up and when there is no release rule. Once per
    *   steps() call.
    *
@@ -2025,9 +2025,9 @@ typedef struct
    * no seam. Lost (after the release rule fires) consumes the samples and emit nothing, so the feeding loop is the
    * same in every state; while tracking, the release clock runs on the two
    * lock flags after every call, or on the symbol lock flag alone with
-   * `reacquire` (see `lost_confirm_s`). Tracking emits symbols whether or
+   * `reacquire` (see `fade_hold_s`). Tracking emits symbols whether or
    * not they are data: a noise false alarm can reach tracking and emit
-   * until the release rule lets it go -- or, at the default lost_confirm_s
+   * until the release rule lets it go -- or, at the default fade_hold_s
    * of 0, until reset() -- and symbol lock (`symbol_locked`) is what says the
    * symbols are a signal's, so read it rather than the count (#2439).
    * Under the specification's coupled offset + 500 Hz/s Doppler ramp the pre-despread
@@ -2356,11 +2356,11 @@ typedef struct
       const dp_async_dsss_receiver_state_t *state);
 
   /** @brief 1 once the release rule has fired: both lock flags were down,
-   * continuously, for longer than `lost_confirm_s` while tracking -- an
+   * continuously, for longer than `fade_hold_s` while tracking -- an
    * emitter that left, or a seed that never locked. The loops have stopped
    * and samples are consumed and discarded; the holder releases the
    * assignment and calls reset(). 0 in every other state, and always 0
-   * with `lost_confirm_s = 0`.
+   * with `fade_hold_s = 0`.
    * @param state  Must be non-NULL.
    * @return 1 in the lost state, else 0. */
   int dp_async_dsss_receiver_get_lost (const dp_async_dsss_receiver_state_t *state);

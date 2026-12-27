@@ -269,8 +269,8 @@ typedef struct
   size_t refine_min_blocks;         
   double carrier_freq_hz; 
   int    state; 
-  double lost_confirm_s;         
-  uint64_t lost_confirm_samples; 
+  double fade_hold_s;         
+  uint64_t fade_hold_samples; 
   bool     reacquire;            
   bool refine;                   
   uint64_t state_samples;        
@@ -443,7 +443,7 @@ typedef struct
       size_t refine_samples_per_symbol, double refine_design_margin_db,
       size_t refine_n_fft, size_t refine_zero_pad, bool refine_sequential,
       size_t refine_max_n_blocks, double carrier_freq_hz,
-      double lost_confirm_s, bool reacquire, double code_only_s,
+      double fade_hold_s, bool reacquire, double code_only_s,
       double doppler_rate, bool refine, const char **why);
 
   dp_async_dsss_receiver_state_t *dp_async_dsss_receiver_create (
@@ -455,12 +455,12 @@ typedef struct
       size_t refine_samples_per_symbol, double refine_design_margin_db,
       size_t refine_n_fft, size_t refine_zero_pad, bool refine_sequential,
       size_t refine_max_n_blocks, double carrier_freq_hz,
-      double lost_confirm_s, bool reacquire, double code_only_s,
+      double fade_hold_s, bool reacquire, double code_only_s,
       double doppler_rate, bool refine);
 
   dp_async_dsss_receiver_state_t *dp_async_dsss_receiver_create_ccsds415 (
       const uint8_t *code, size_t code_len, double carrier_freq_hz,
-      double lost_confirm_s, bool refine, double sample_rate,
+      double fade_hold_s, bool refine, double sample_rate,
       bool precompensated, const char **why);
 
   void dp_async_dsss_receiver_destroy (dp_async_dsss_receiver_state_t *state);

@@ -44,7 +44,7 @@ def test_defaults():
         {"n_receivers": 0},
         {"n_receivers": 17},
         {"threads": -1},
-        {"lost_confirm_s": -1.0},
+        {"fade_hold_s": -1.0},
     ],
 )
 def test_refuses(kw):

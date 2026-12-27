@@ -5,13 +5,13 @@
  *
  * The continuous async-DSSS design (docs/design/async-dsss-receiver.md §10,
  * §11.2) releases a tracking receiver on a lock-flag rule: without
- * `reacquire`, both flags down for a confirm interval, one flag down being
+ * `reacquire`, both flags down for a hold time, one flag down being
  * a degrade; with it, symbol lock alone. This validator runs the first.
  * The rule rests on two claims about the receiver as built, neither of
  * which anything measured: that code lock is the flag that follows PRESENCE
  * (an emitter that leaves takes its code with it, promptly), and that it
  * rides through what only disturbs the carrier -- a phase step, a deep fade
- * -- which symbol lock does not. And the confirm interval is sized from a
+ * -- which symbol lock does not. And the hold time is sized from a
  * false-release budget, which needs the per-block miss probability of each
  * flag while the emitter is simply on.
  *
@@ -84,7 +84,7 @@
  * #1264 (a look whose window overlapped the last look's read the same
  * noise again). For `on`: the fraction of blocks
  * with each flag off, and the count of separate drop episodes -- the
- * per-look miss probability the confirm interval is sized from.
+ * per-look miss probability the hold time is sized from.
  *
  * Usage:
  *   validate_async_dsss_receiver_release            full table

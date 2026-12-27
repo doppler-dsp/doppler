@@ -1501,7 +1501,7 @@ def section_object() -> None:
                 "`_test_symbol_lock_detector_symbol_by_symbol`",
             ],
             [
-                "both flags down for longer than `lost_confirm_s` -> lost; "
+                "both flags down for longer than `fade_hold_s` -> lost; "
                 "not a sample early, not a call late",
                 "`_test_lost_after_switch_off`",
             ],

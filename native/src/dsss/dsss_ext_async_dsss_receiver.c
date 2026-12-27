@@ -67,7 +67,7 @@ AsyncDsssReceiverObj_init (AsyncDsssReceiverObject *self, PyObject *args,
                                              "refine_sequential",
                                              "refine_max_n_blocks",
                                              "carrier_freq_hz",
-                                             "lost_confirm_s",
+                                             "fade_hold_s",
                                              "reacquire",
                                              "code_only_s",
                                              "doppler_rate",
@@ -99,7 +99,7 @@ AsyncDsssReceiverObj_init (AsyncDsssReceiverObject *self, PyObject *args,
   PyObject          *refine_max_n_blocks_obj       = NULL;
   unsigned long long refine_max_n_blocks_raw       = 100000;
   double             carrier_freq_hz               = 0.0;
-  double             lost_confirm_s                = 0.0;
+  double             fade_hold_s                   = 0.0;
   int                reacquire_raw                 = false;
   double             code_only_s                   = 0.0;
   double             doppler_rate                  = 0.0;
@@ -112,7 +112,7 @@ AsyncDsssReceiverObj_init (AsyncDsssReceiverObject *self, PyObject *args,
           &refine_max_error_db, &refine_samples_per_symbol_obj,
           &refine_design_margin_db, &refine_n_fft_obj, &refine_zero_pad_obj,
           &refine_sequential_raw, &refine_max_n_blocks_obj, &carrier_freq_hz,
-          &lost_confirm_s, &reacquire_raw, &code_only_s, &doppler_rate,
+          &fade_hold_s, &reacquire_raw, &code_only_s, &doppler_rate,
           &refine_raw))
     return -1;
   if (segments_obj != NULL)
@@ -258,7 +258,7 @@ AsyncDsssReceiverObj_init (AsyncDsssReceiverObject *self, PyObject *args,
       segments, sps, differential, refine_max_error_db,
       refine_samples_per_symbol, refine_design_margin_db, refine_n_fft,
       refine_zero_pad, refine_sequential, refine_max_n_blocks, carrier_freq_hz,
-      lost_confirm_s, reacquire, code_only_s, doppler_rate, refine, &_why);
+      fade_hold_s, reacquire, code_only_s, doppler_rate, refine, &_why);
   Py_DECREF (code_arr);
   if (!self->handle)
     {
@@ -276,8 +276,8 @@ AsyncDsssReceiverObj_init (AsyncDsssReceiverObject *self, PyObject *args,
                          "symbol_rate > 0 and <= chip_rate, sample_rate >= "
                          "chip_rate, m = 2 (BPSK), segments >= 1, sps >= "
                          "2, carrier_freq_hz 0 or finite and above "
-                         "sample_rate / 2, lost_confirm_s >= 0 (and at "
-                         "least one input sample with reacquire), "
+                         "sample_rate / 2, fade_hold_s >= 0 (and at least "
+                         "one input sample with reacquire), "
                          "refine_samples_per_symbol >= 1, refine_n_fft >= "
                          "1, refine_zero_pad >= 1, a symbol of at most "
                          "2^20 Dll partials, segments * chip_rate / "
@@ -1752,11 +1752,11 @@ static PyGetSetDef AsyncDsssReceiver_getset[] = {
     NULL },
   { "lost", (getter)AsyncDsssReceiver_getprop_lost, NULL,
     "1 once the release rule has fired: both lock flags were down, "
-    "continuously, for longer than `lost_confirm_s` while tracking -- an "
-    "emitter that left, or a seed that never locked. The loops have stopped "
-    "and samples are consumed and discarded; the holder releases the "
-    "assignment and calls reset(). 0 in every other state, and always 0 with "
-    "`lost_confirm_s = 0`.\n",
+    "continuously, for longer than `fade_hold_s` while tracking -- an emitter "
+    "that left, or a seed that never locked. The loops have stopped and "
+    "samples are consumed and discarded; the holder releases the assignment "
+    "and calls reset(). 0 in every other state, and always 0 with "
+    "`fade_hold_s = 0`.\n",
     NULL },
   { "doppler_hz", (getter)AsyncDsssReceiver_getprop_doppler_hz, NULL,
     "The HAND-OVER's Doppler, Hz: what the live chain was built from, frozen "
@@ -1928,12 +1928,12 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     "consumes the samples and emit nothing, so the feeding loop is the same\n"
     "in every state; while tracking, the release clock runs on the two lock\n"
     "flags after every call, or on the symbol lock flag alone with\n"
-    "`reacquire` (see `lost_confirm_s`). Tracking emits symbols whether or\n"
-    "not they are data: a noise false alarm can reach tracking and emit\n"
-    "until the release rule lets it go -- or, at the default lost_confirm_s\n"
-    "of 0, until reset() -- and symbol lock (`symbol_locked`) is what says\n"
-    "the symbols are a signal's, so read it rather than the count (#2439).\n"
-    "Under the specification's coupled offset + 500 Hz/s Doppler ramp the\n"
+    "`reacquire` (see `fade_hold_s`). Tracking emits symbols whether or not\n"
+    "they are data: a noise false alarm can reach tracking and emit until\n"
+    "the release rule lets it go -- or, at the default fade_hold_s of 0,\n"
+    "until reset() -- and symbol lock (`symbol_locked`) is what says the\n"
+    "symbols are a signal's, so read it rather than the count (#2439). Under\n"
+    "the specification's coupled offset + 500 Hz/s Doppler ramp the\n"
     "pre-despread carrier loop removes the full carrier dynamics before the\n"
     "code loop, so the recovered constellation lands cleanly on the BPSK\n"
     "real axis.\n"
@@ -2682,9 +2682,9 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     "  whenever both are up); once per code period while tracking;\n"
     "- \"<prefix>.release\" -- the release clock: how long both flags have\n"
     "  been down (the symbol flag alone with reacquire), as a fraction of\n"
-    "  the confirm interval, so the receiver is released once it passes 1; 0\n"
-    "  while a flag is up and when there is no release rule. Once per\n"
-    "  steps() call.\n"
+    "  the hold time, so the receiver is released once it passes 1; 0 while\n"
+    "  a flag is up and when there is no release rule. Once per steps()\n"
+    "  call.\n"
     "\n"
     "The carrier and code loops report their filters two ways: \".car.freq\"\n"
     "and \".code.rate\" are the integrators, each loop's frequency memory,\n"
@@ -3150,7 +3150,7 @@ static PyTypeObject AsyncDsssReceiverObjType = {
     "    downlink RF frequency for a physically-coupled Doppler capture.\n"
     "    Coupled, it is above half the sample rate\n"
     "    (dp_correlator_carrier_freq_ok()).\n"
-    "lost_confirm_s : float, default 0.0\n"
+    "fade_hold_s : float, default 0.0\n"
     "    Release rule: both lock flags down, continuously, for longer than "
     "this\n"
     "    many seconds puts the receiver in the lost state (see get_lost()). "
@@ -3171,21 +3171,22 @@ static PyTypeObject AsyncDsssReceiverObjType = {
     "set,\n"
     "    the release clock counts samples of tracking with the SYMBOL lock "
     "flag\n"
-    "    down (code lock is not consulted), and when it passes "
-    "lost_confirm_s\n"
-    "    the receiver resets itself to searching instead of entering lost: "
-    "it\n"
-    "    never waits for reset(). A pool of receivers that are always online\n"
-    "    uses it. The clock runs from the first tracking sample, as above, so "
-    "a\n"
-    "    track that never locks (a noise false alarm) is released too; size\n"
-    "    lost_confirm_s past the loops' pull-in, or a slow lock is released\n"
-    "    before it comes. Requires a lost_confirm_s of at least one input\n"
-    "    sample, since a release that never fires would never search again; "
-    "a\n"
-    "    blob in the lost state is refused by set_state(). Default false: "
+    "    down (code lock is not consulted), and when it passes fade_hold_s "
     "the\n"
-    "    release rule above.\n"
+    "    receiver resets itself to searching instead of entering lost: it "
+    "never\n"
+    "    waits for reset(). A pool of receivers that are always online uses "
+    "it.\n"
+    "    The clock runs from the first tracking sample, as above, so a track\n"
+    "    that never locks (a noise false alarm) is released too; size\n"
+    "    fade_hold_s past the loops' pull-in, or a slow lock is released "
+    "before\n"
+    "    it comes. Requires a fade_hold_s of at least one input sample, since "
+    "a\n"
+    "    release that never fires would never search again; a blob in the "
+    "lost\n"
+    "    state is refused by set_state(). Default false: the release rule "
+    "above.\n"
     "code_only_s : float, default 0.0\n"
     "    Seconds of code-only signal the waveform holds at any chip phase (a\n"
     "    symbol-free window; design async-dsss-receiver.md §2.3), >= 0 and\n"
@@ -3266,7 +3267,7 @@ static PyTypeObject AsyncDsssReceiverObjType = {
     "    chip_rate, sample_rate >= chip_rate, m = 2 (BPSK), segments >= 1, "
     "sps\n"
     "    >= 2, carrier_freq_hz 0 or finite and above sample_rate / 2,\n"
-    "    lost_confirm_s >= 0 (and at least one input sample with reacquire),\n"
+    "    fade_hold_s >= 0 (and at least one input sample with reacquire),\n"
     "    refine_samples_per_symbol >= 1, refine_n_fft >= 1, refine_zero_pad "
     ">=\n"
     "    1, a symbol of at most 2^20 Dll partials, segments * chip_rate /\n"

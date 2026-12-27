@@ -141,7 +141,12 @@ for ex in "${examples[@]}"; do
     fi
 
     printf "  %-26s" "$ex"
-    if "$DEADLINE" "$TIMEOUT" 1 "$BIN_DIR/$ex" > /dev/null 2>&1; then
+    if out=$("$DEADLINE" "$TIMEOUT" 1 "$BIN_DIR/$ex" 2> /dev/null); then
+        # An example that left its point out says so, and has not passed.
+        if why=$(printf '%s\n' "$out" | grep -m1 '^NOT RUN: '); then
+            echo "SKIP (${why#NOT RUN: })"
+            continue
+        fi
         echo "PASS"
         ran=$((ran + 1))
     else

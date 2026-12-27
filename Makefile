@@ -2677,7 +2677,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 check-wheel-tags release-wheel-tags \
                 vendor-notices-check vendor-notices-write check-artifact-licenses \
                 release-smoke-packages consumer-walk docs-walk docs-walk-docker \
-                bench-python bench-pool-keepup bench-rx bench-rx-threads bench-fft-split-sweep bench-fft-alone-sweep \
+                bench-python bench-pool-keepup bench-pool-live bench-rx bench-rx-threads bench-fft-split-sweep bench-fft-alone-sweep \
                 bench-fft-gather64-sweep \
                 bench-preflight bench-interleaved bench-interpreter bench-levels bench-levels-table bench-ab bench-ab-replay bench-publish \
                 bench-docs \
@@ -6783,6 +6783,12 @@ bench-rx-threads: ## Print the AsyncDsssReceiver search's slowest pushes, wall a
 bench-pool-keepup: ## Print the AsyncDsssPool's average and latest push against real time, over rates, threads and telemetry
 	@$(MAKE) --no-print-directory build BUILD_TARGET=bench_async_dsss_pool_core
 	DP_POOL_KEEPUP=1 $(BUILD_DIR)/native/src/async_dsss_pool/bench_async_dsss_pool_core
+
+# Red when a sample is lost, and when the live part did not run.
+POOL_LIVE_ARGS ?= seconds=60 threads=1
+bench-pool-live: ## Run a pool of ten against samples at their real rate (POOL_LIVE_ARGS='seconds=300 threads=1 telemetry=1 carrier_ghz=2.8 msps=12')
+	@$(MAKE) --no-print-directory build BUILD_TARGET=async_dsss_pool_live
+	$(EXAMPLE_BIN_DIR)/async_dsss_pool_live $(POOL_LIVE_ARGS) must=1
 
 bench-rx: ## Time the AsyncDsssReceiver alone: tracking and searching at 415.1-B-1
 	@$(MAKE) -s bench BENCH_ARGS="--c-only async_dsss_receiver"

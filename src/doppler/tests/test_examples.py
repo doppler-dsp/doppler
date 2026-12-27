@@ -220,6 +220,32 @@ def test_example_runs(script: Path, tmp_path: Path) -> None:
         f"--- stdout (tail) ---\n{proc.stdout[-2000:]}\n"
         f"--- stderr (tail) ---\n{proc.stderr[-2000:]}"
     )
+    if why := not_run(proc.stdout):
+        pytest.skip(why)
+
+
+def not_run(stdout: str) -> str | None:
+    """The line in which an example says it left its point out, or None.
+
+    An example that needs a fast enough computer exits 0 on a slow one, and
+    says ``NOT RUN: <what>; <why>``. That is no failure and no pass either.
+    """
+    lines = stdout.splitlines()
+    return next((x for x in lines if x.startswith("NOT RUN: ")), None)
+
+
+def test_a_live_part_not_run_is_said() -> None:
+    """The pool's live run, refused on any computer, is not a pass."""
+    assert not_run("unpaced: 0.1\nlive: 3.0 s\n") is None
+    script = EXAMPLES_DIR / "async_dsss_pool_live.py"
+    proc = subprocess.run(
+        [sys.executable, str(script), "--most", "0"],
+        capture_output=True,
+        text=True,
+        timeout=TIMEOUT_S,
+    )
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    assert not_run(proc.stdout), proc.stdout
 
 
 #: Conversions, and whether each is one an example may keep.

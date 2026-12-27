@@ -29,8 +29,12 @@
  * Build:
  *   make build
  *   ./build/native/examples/async_dsss_pool_live
- *   ./build/native/examples/async_dsss_pool_live 300       # seconds
- *   ./build/native/examples/async_dsss_pool_live 300 50 4  # ms, threads
+ *   ./build/native/examples/async_dsss_pool_live seconds=300 threads=1
+ *
+ * The other arguments: buffer_ms=500, carrier_ghz=2.2, msps=11, telemetry=1
+ * (every probe on; one thread), and most=0.8, the share of real time above
+ * which a computer is too slow to run it live. That prints "NOT RUN" and is
+ * no failure, unless must=1. `make bench-pool-live` sets it.
  */
 #include "dp_air_test.h" /* from native/tests: the scene */
 #include "dp_rng_test.h" /* the payloads */
@@ -40,17 +44,56 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define N 10 /* emitters, and receivers */
-#define FS DP_CCSDS_415_FS
-#define CARRIER_HZ DP_CCSDS_415_FC_LO
 /* The loop: nine frames, 3 s, the emitters on the air for seven. */
 #define FRAME_S (DP_CCSDS_415_FRAME_SYM / DP_CCSDS_415_SYM)
-#define LOOP ((size_t)33000000)
+#define LOOP_S 3
 #define ON_S (7 * FRAME_S)
-#define WRITE ((size_t)11000) /* the writer's block, 1 ms: divides LOOP */
-#define IDLE_US 500u          /* the reader's sleep when no group is ready */
+#define WRITES 1000  /* the writer's blocks a second */
+#define IDLE_US 500u /* the reader's sleep when no group is ready */
 #define MAX_SLOW 32u
+#define RECORDS ((size_t)1 << 18) /* the telemetry ring */
+
+/** @brief The program's arguments, name=value; every one a number. */
+enum
+{
+  SECONDS,
+  BUFFER_MS,
+  THREADS,
+  CARRIER_GHZ,
+  MSPS,
+  TELEMETRY,
+  MOST,
+  MUST,
+  N_ARGS
+};
+static const char *const NAMES[N_ARGS]
+    = { "seconds", "buffer_ms", "threads", "carrier_ghz",
+        "msps",    "telemetry", "most",    "must" };
+static double ARG[N_ARGS]
+    = { LOOP_S, 500.0, 0.0, DP_CCSDS_415_FC_LO / 1e9, DP_CCSDS_415_FS / 1e6,
+        0.0,    0.8,   0.0 };
+
+static int
+read_args (int argc, char **argv)
+{
+  for (int i = 1; i < argc; i++)
+    {
+      const char  *eq = strchr (argv[i], '=');
+      const size_t n  = eq ? (size_t)(eq - argv[i]) : 0;
+      int          k  = 0;
+      while (k < N_ARGS
+             && (strlen (NAMES[k]) != n || strncmp (NAMES[k], argv[i], n)))
+        k++;
+      if (k == N_ARGS)
+        return 0;
+      ARG[k] = atof (eq + 1);
+    }
+  return ARG[SECONDS] >= LOOP_S && ARG[BUFFER_MS] > 0.0
+         && ARG[THREADS] >= 0.0 && ARG[MSPS] >= 1.0;
+}
 
 /** @brief Emitter @p k's Doppler @p t seconds into the loop, Hz. */
 static double
@@ -63,7 +106,7 @@ emitter_hz (int k, double t)
 /** @brief The loop's samples: ten emitters at the link's floor, each with its
  *  own code phase, Doppler and data, and the noise. NULL if one fails. */
 static float _Complex *
-render (const uint8_t *code)
+render (const uint8_t *code, double carrier_hz, double fs)
 {
   static uint8_t   bits[N][8000]; /* a payload outlasts its time on the air */
   dp_air_emitter_t e[N] = { 0 };
@@ -74,9 +117,9 @@ render (const uint8_t *code)
         bits[k][i] = dp_bit (&seed) > 0;
       e[k].code          = code;
       e[k].code_len      = DP_CCSDS_415_SF;
-      e[k].chip_rate     = dp_ccsds_415_chip_rate (CARRIER_HZ);
+      e[k].chip_rate     = dp_ccsds_415_chip_rate (carrier_hz);
       e[k].sym_rate      = DP_CCSDS_415_SYM;
-      e[k].carrier_hz    = CARRIER_HZ;
+      e[k].carrier_hz    = carrier_hz;
       e[k].f0_hz         = emitter_hz (k, 0.0);
       e[k].rate_hz_s     = emitter_hz (k, 1.0) - emitter_hz (k, 0.0);
       e[k].cn0_dbhz      = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
@@ -89,10 +132,11 @@ render (const uint8_t *code)
       e[k].seed          = 100u + (uint32_t)k;
     }
   dp_air_t        air;
-  float _Complex *x  = malloc (LOOP * sizeof *x);
-  int             ok = dp_air_init (&air, e, N, FS, e[0].cn0_dbhz, 5u, WRITE);
-  for (size_t at = 0; ok && x && at < LOOP; at += WRITE)
-    ok = dp_air_next (&air, x + at, WRITE);
+  const size_t    block = (size_t)(fs / WRITES);
+  float _Complex *x     = malloc (LOOP_S * WRITES * block * sizeof *x);
+  int ok = dp_air_init (&air, e, N, fs, e[0].cn0_dbhz, 5u, block);
+  for (size_t i = 0; ok && x && i < LOOP_S * WRITES; i++)
+    ok = dp_air_next (&air, x + i * block, block);
   dp_air_free (&air);
   if (!ok)
     {
@@ -106,7 +150,11 @@ render (const uint8_t *code)
 struct watch
 {
   dp_async_dsss_pool_state_t *pool;
+  dp_tlm_t                   *tlm; /* NULL: telemetry off */
+  dp_tlm_rec_t               *rec;
+  double                      fs;
   size_t                      pushes, slow, turns_held;
+  uint64_t                    records;
   double                      busy_s, worst_s;
   struct look
   {
@@ -145,15 +193,18 @@ all_held (dp_async_dsss_pool_state_t *pool, double t)
   return n == N;
 }
 
-/** @brief Push one group, time it, and say so if it took longer than it
- *  lasts. */
+/** @brief Push one group, and read its telemetry if it is on; time it, and
+ *  say so if it took longer than it lasts. */
 static void
 push_group (struct watch *w, const float _Complex *x)
 {
   const size_t   group = w->pool->group;
-  const double   lasts = (double)group / FS;
+  const double   lasts = (double)group / w->fs;
   const uint64_t t0    = dp_mono_ns ();
+  dp_tlm_set_now (w->tlm, w->pushes * group);
   (void)dp_async_dsss_pool_push (w->pool, x, group);
+  if (w->tlm)
+    w->records += dp_tlm_read (w->tlm, 0, w->rec, RECORDS);
   const double      took = 1e-9 * (double)(dp_mono_ns () - t0);
   const struct look now = look (w->pool), was = w->before;
   if (took > lasts && w->slow++ < MAX_SLOW)
@@ -168,7 +219,7 @@ push_group (struct watch *w, const float _Complex *x)
   w->worst_s = took > w->worst_s ? took : w->worst_s;
   w->pushes++;
   /* The emitters' last whole group of this turn. */
-  const double at = (double)(w->pushes * group % LOOP) / FS;
+  const double at = fmod ((double)(w->pushes * group) / w->fs, LOOP_S);
   if (at > ON_S - lasts && at <= ON_S)
     w->turns_held += (size_t)all_held (w->pool, at);
 }
@@ -178,6 +229,7 @@ struct writer
 {
   dp_f32_t             *ring;
   const float _Complex *signal;
+  double                fs;
   size_t                blocks, fullest;
 };
 
@@ -185,13 +237,14 @@ DP_THREAD_FN (front_end, arg)
 {
   struct writer    *w = arg;
   dp_sample_clock_t clock;
-  dp_sample_clock_init (&clock, FS, 0);
+  const size_t n = (size_t)(w->fs / WRITES);
+  dp_sample_clock_init (&clock, w->fs, 0);
   for (size_t i = 0; i < w->blocks; i++)
     {
       /* Sleeps until the block's last sample is due. */
-      (void)dp_sample_clock_pace (&clock, WRITE);
-      const float _Complex *x = w->signal + i * WRITE % LOOP;
-      (void)dp_f32_write (w->ring, (const float *)x, WRITE);
+      (void)dp_sample_clock_pace (&clock, n);
+      const float _Complex *x = w->signal + i % (LOOP_S * WRITES) * n;
+      (void)dp_f32_write (w->ring, (const float *)x, n);
       const size_t held = dp_f32_available (w->ring);
       w->fullest        = held > w->fullest ? held : w->fullest;
     }
@@ -202,44 +255,60 @@ DP_THREAD_FN (front_end, arg)
 int
 main (int argc, char **argv)
 {
-  const double secs    = argc > 1 ? atof (argv[1]) : 3.0;
-  const double buf_ms  = argc > 2 ? atof (argv[2]) : 500.0;
-  const int    threads = argc > 3 ? atoi (argv[3]) : 0; /* the pool's own */
-  DP_REQUIRE_FMT (secs >= 3.0 && buf_ms > 0.0 && threads >= 0,
-                  "usage: async_dsss_pool_live [seconds >= 3] [buffer ms] "
-                  "[threads]");
+  DP_REQUIRE_FMT (read_args (argc, argv),
+                  "name=value arguments; the file's head lists them");
+  const double carrier_hz = ARG[CARRIER_GHZ] * 1e9;
+  const double fs         = ARG[MSPS] * 1e6;
+  const size_t loop       = LOOP_S * WRITES * (size_t)(fs / WRITES);
 
   uint8_t          code[DP_CCSDS_415_SF];
   dp_gold_state_t *gold = dp_gold_create (934, 350, 567, 73, 10);
   DP_REQUIRE_FMT (gold != NULL, "the Gold generator opens");
   dp_gold_generate (gold, sizeof code, code, sizeof code);
   dp_gold_destroy (gold);
-  float _Complex *signal = render (code);
+  float _Complex *signal = render (code, carrier_hz, fs);
   DP_REQUIRE_FMT (signal != NULL, "the signal renders");
 
   const char                 *why  = NULL;
   dp_async_dsss_pool_state_t *pool = dp_async_dsss_pool_create_ccsds415 (
-      code, sizeof code, N, CARRIER_HZ, DP_CCSDS_415_FADE_HOLD_S, threads,
-      true, FS, &why);
+      code, sizeof code, N, carrier_hz, DP_CCSDS_415_FADE_HOLD_S,
+      (int)ARG[THREADS], true, fs, &why);
   DP_REQUIRE_FMT (pool != NULL, "the pool opens: %s", why ? why : "?");
-  const size_t group = pool->group;
+  const size_t  group = pool->group;
+  const double  lasts = (double)group / fs;
+  dp_tlm_t     *tlm   = NULL;
+  dp_tlm_rec_t *rec   = NULL;
+  if (ARG[TELEMETRY] != 0.0)
+    {
+      tlm = dp_tlm_create (RECORDS);
+      rec = malloc (RECORDS * sizeof *rec);
+      DP_REQUIRE_FMT (tlm && rec, "the telemetry opens");
+      DP_REQUIRE_FMT (dp_async_dsss_pool_set_telemetry (pool, tlm, NULL, 1)
+                          == DP_OK,
+                      "telemetry is for a pool on one thread: threads=1");
+    }
 
   /* First as fast as it goes: is this computer fast enough at all? */
-  struct watch w = { .pool = pool, .before = look (pool) };
-  for (size_t at = 0; at + group <= LOOP; at += group)
+  struct watch w = {
+    .pool = pool, .tlm = tlm, .rec = rec, .fs = fs, .before = look (pool)
+  };
+  for (size_t at = 0; at + group <= loop; at += group)
     push_group (&w, signal + at);
   DP_REQUIRE_FMT (w.turns_held == 1, "not every emitter was held");
-  const double share = w.busy_s * FS / (double)(w.pushes * group);
+  const double share = w.busy_s / ((double)w.pushes * lasts);
   printf ("unpaced: %d receivers take %.3f of real time on average\n", N,
           share);
-  if (share <= 0.8)
+  if (share <= ARG[MOST])
     {
       dp_async_dsss_pool_reset (pool);
-      w = (struct watch){ .pool = pool, .before = look (pool) };
+      w = (struct watch){
+        .pool = pool, .tlm = tlm, .rec = rec, .fs = fs, .before = look (pool)
+      };
       struct writer fe
-          = { .ring   = dp_f32_create ((size_t)(buf_ms * 1e-3 * FS)),
+          = { .ring   = dp_f32_create ((size_t)(ARG[BUFFER_MS] * 1e-3 * fs)),
               .signal = signal,
-              .blocks = (size_t)(secs * FS) / WRITE };
+              .fs     = fs,
+              .blocks = (size_t)(ARG[SECONDS] * WRITES) };
       DP_REQUIRE_FMT (fe.ring != NULL, "the buffer opens");
       printf ("live:\n");
       dp_thread_t tid;
@@ -263,20 +332,26 @@ main (int argc, char **argv)
         }
       dp_thread_join (tid);
 
-      const double lasted = (double)(fe.blocks * WRITE) / FS;
+      const double lasted = (double)fe.blocks / WRITES;
       const size_t lost   = fe.ring->dropped;
-      printf ("  %.1f s at %.0f MSa/s, %zu lost\n", lasted, FS / 1e6, lost);
+      printf ("  %.1f s at %.1f GHz, %.0f MSa/s, %zu lost\n", lasted,
+              ARG[CARRIER_GHZ], ARG[MSPS], lost);
       printf ("  the pool took %.3f of real time on average; its slowest "
               "block %.2f ms of %.2f\n",
-              w.busy_s / lasted, w.worst_s * 1e3, (double)group / FS * 1e3);
+              w.busy_s / lasted, w.worst_s * 1e3, lasts * 1e3);
       printf ("  the buffer held %.1f ms at the most, of %.0f\n",
-              (double)fe.fullest / FS * 1e3,
-              (double)fe.ring->capacity / FS * 1e3);
+              (double)fe.fullest / fs * 1e3,
+              (double)fe.ring->capacity / fs * 1e3);
       printf ("  %zu blocks took longer than they last\n", w.slow);
       const size_t turns
-          = (w.pushes * group + LOOP - (size_t)(ON_S * FS)) / LOOP;
+          = (w.pushes * group + loop - (size_t)(ON_S * fs)) / loop;
       DP_REQUIRE_FMT (lost == 0, "the buffer was too small: samples were "
                                  "lost");
+      if (tlm)
+        printf ("  telemetry: %llu records, %llu dropped\n",
+                (unsigned long long)w.records,
+                (unsigned long long)dp_tlm_dropped (tlm));
+      DP_REQUIRE_FMT (dp_tlm_dropped (tlm) == 0, "telemetry was dropped");
       DP_REQUIRE_FMT (w.turns_held == turns,
                       "every emitter held in %zu of %zu turns", w.turns_held,
                       turns);
@@ -285,9 +360,16 @@ main (int argc, char **argv)
       dp_f32_destroy (fe.ring);
     }
   else
-    printf ("this computer is too slow to run it live; stopping here\n");
+    {
+      printf ("NOT RUN: the live part; this computer needs %.2f of real time "
+              "and at most %.2f is allowed\n",
+              share, ARG[MOST]);
+      DP_REQUIRE_FMT (ARG[MUST] == 0.0, "the live part had to run");
+    }
 
   dp_async_dsss_pool_destroy (pool);
+  dp_tlm_destroy (tlm);
+  free (rec);
   free (signal);
   printf ("OK\n");
   return 0;

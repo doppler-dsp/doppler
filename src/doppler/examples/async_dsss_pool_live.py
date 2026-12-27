@@ -180,6 +180,12 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--seconds", type=float, default=3.0)
     ap.add_argument("--buffer-ms", type=float, default=500.0)
+    ap.add_argument(
+        "--most",
+        type=float,
+        default=0.8,
+        help="the share of real time above which it is not run live",
+    )
     ap.add_argument("--threads", type=int, default=0, help="0: the pool's own")
     args = ap.parse_args()
 
@@ -201,8 +207,11 @@ def main() -> None:
     assert watch.turns_held == 1, "not every emitter was held"
     share = watch.busy_s / (watch.pushes * PUSH_S)
     print(f"unpaced: {N} receivers take {share:.3f} of real time on average")
-    if share > 0.8:
-        print("this computer is too slow to run it live; stopping here")
+    if share > args.most:
+        print(
+            f"NOT RUN: the live part; this computer needs {share:.2f} of"
+            f" real time and at most {args.most:.2f} is allowed"
+        )
         return
 
     pool.reset()

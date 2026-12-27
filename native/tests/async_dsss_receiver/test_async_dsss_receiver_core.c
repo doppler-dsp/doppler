@@ -3519,11 +3519,12 @@ _point_rx (const uint8_t *code, double fc, double hz_s, bool pooled,
  * sentence and what to do about it; with a fine estimate a receiver on its own
  * takes it, third order. The locks are sized for the angle the loop rests at:
  * longer at the limit, and at the link's own 11 Hz/s what a loop at rest at 0
- * is given. That the loop holds at the limit and not past it is
- * async_dsss_receiver_rate.c's.
+ * is given. A loop that the search alone starts takes half. That the loop
+ * starts and holds at the limit is async_dsss_receiver_rate.c's.
  *
- * Sabotage: only a pool's checked -> the two others are built, red; the locks
- * left at angle 0 -> not longer, red. */
+ * Sabotage: any of the four shares a quarter higher, or the search's left out
+ * -> the limit's number, red; only a pool's checked -> the two others are
+ * built, red; the locks left at angle 0 -> not longer, red. */
 static int
 _a_rate_past_the_loop_is_refused (const uint8_t *code)
 {
@@ -3545,7 +3546,11 @@ _a_rate_past_the_loop_is_refused (const uint8_t *code)
                          who[w].blocks, NULL);
         DP_REQUIRE (rx != NULL && rx->car_order == 2);
         const double top = dp_async_dsss_receiver_max_doppler_rate (
-            rx->cn0_dbhz, rx->chip_rate, DP_CCSDS_415_SF);
+            rx->cn0_dbhz, rx->chip_rate, DP_CCSDS_415_SF, w == 0);
+        /* The number itself, at the point's floor: the runs behind it are
+           `async_dsss_receiver_rate.c hold` and `search`, and no run short
+           enough for here tells it from one a quarter higher. */
+        DP_CHECK (fabs (top - (f ? 62.1 : 67.9) * (w == 0 ? 1.0 : 0.5)) < 0.1);
         const uint32_t flat = dp_async_dsss_receiver_carrier_lock_n_noncoh (
             rx->cn0_dbhz, rx->chip_rate, DP_CCSDS_415_SF, 4, 2);
         const uint32_t car0 = rx->car_blk, sym0 = rx->sym_blk;
@@ -3554,12 +3559,13 @@ _a_rate_past_the_loop_is_refused (const uint8_t *code)
         rx = _point_rx (code, fcs[f], 0.999 * top, who[w].pooled,
                         who[w].refine, who[w].blocks, NULL);
         DP_REQUIRE (rx != NULL);
-        if (w == 0)
-          printf ("  %.1f GHz: second order holds %.1f Hz/s, the link's %.0f "
-                  "is %.2f of it; lock blocks %u and %u there, %u and %u at "
-                  "the limit\n",
-                  fcs[f] / 1e9, top, env, env / top, car0, sym0, rx->car_blk,
-                  rx->sym_blk);
+        if (w < 2)
+          printf (
+              "  %.1f GHz, %s: second order takes %.1f Hz/s, the link's %.0f "
+              "is %.2f of it; lock blocks %u and %u there, %u and %u at "
+              "the limit\n",
+              fcs[f] / 1e9, w ? "no refine" : "refine", top, env, env / top,
+              car0, sym0, rx->car_blk, rx->sym_blk);
         DP_CHECK (rx->car_blk > car0 && rx->sym_blk > sym0);
         dp_async_dsss_receiver_destroy (rx);
         const char *why = NULL;
@@ -7542,7 +7548,7 @@ _test_fine_estimate_takes_the_threads (void)
           = _slow_rx_by (true, code, 45.0, 5000.0, 0.0, 0.0);
       DP_REQUIRE (cold != NULL);
       const double steepest = dp_async_dsss_receiver_max_doppler_rate (
-          cold->cn0_dbhz, cold->chip_rate, 1023);
+          cold->cn0_dbhz, cold->chip_rate, 1023, true);
       dp_async_dsss_receiver_destroy (cold);
       DP_CHECK (_slow_rx_by (true, code, 45.0, 5000.0, 0.0, 1.001 * steepest)
                 == NULL);

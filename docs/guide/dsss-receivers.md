@@ -526,7 +526,8 @@ those numbers. If either end has one worth counting, build an
 
 Without `refine` there is nothing to measure the rate with, and the loop holds
 only a slow one. The receivers of a pool are the same: at the 415.1-B-1 floor
-they hold 67 Hz/s at 2.2 GHz and 62 at 2.8 GHz. Both refuse a steeper
+they hold 67 Hz/s at 2.2 GHz and 62 at 2.8 GHz. With `refine=False` it is half
+that, since the search alone starts the loop further off. Both refuse a steeper
 `doppler_rate`, and the error says how much they can hold.
 
 ### Inverted bits: resolving the half turn with `configure_reference`

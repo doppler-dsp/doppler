@@ -163,6 +163,9 @@ HOLD_DRAWS = 100
 RATE = DATA / "rate.txt"
 RATE_PROVENANCE = DATA / "rate_provenance.txt"
 RATE_DRAWS = 600
+#: Starts a carrier from the receiver's own search, and past either limit.
+RATE_SEARCH_DRAWS = 1200
+RATE_PAST_DRAWS = 200
 #: The harness's START_S: a start has its flags up this long after the
 #: hand-over.
 RATE_START_S = 2.0
@@ -222,7 +225,7 @@ Blocks = dict[str, Rows]
 
 #: Columns kept as text: the dropout's per-length hold profile is a bit
 #: string, which float() would read as a 60-digit number.
-_TEXT = {"held"}
+_TEXT = {"held", "start"}
 
 
 def _run(args: list[str], harness: Path = HARNESS) -> str:
@@ -2199,18 +2202,24 @@ def limits(
     # The steepest rate a second-order loop is given: it starts and holds
     # there, the slope the limit counts on is there, and past it create()
     # says what to do.
-    n, *bad = _rate_sum(
-        rate["hold"], "draws", "starts_lost", "slipped", "flag_down"
-    )
-    kept = min(float(r["shortest_hold_s"]) for r in rate["hold"])
-    R.limit(
-        n >= 2 * RATE_DRAWS and bad == [0, 0, 0],
-        f"at the steepest `doppler_rate` a second-order carrier loop is "
-        f"given, at the 4 dB floor, {n} starts all lock, slip nowhere and "
-        f"keep every flag for {kept:.0f} s (at most "
-        f"{1 - 0.05 ** (1 / n):.2%} of such runs would not, 95%; "
-        "section 2.13)",
-    )
+    for start, most, how in (
+        ("pool", RATE_DRAWS, "with a refine"),
+        ("search", RATE_SEARCH_DRAWS, "with none, from the search alone"),
+    ):
+        got = [r for r in rate["hold"] if r["start"] == start]
+        n, *bad = _rate_sum(
+            got, "draws", "starts_lost", "slipped", "flag_down"
+        )
+        kept = min(float(r["shortest_hold_s"]) for r in got)
+        R.limit(
+            n >= 2 * most and bad == [0, 0, 0],
+            f"at the steepest `doppler_rate` a second-order carrier loop is "
+            f"given {how}, at the 4 dB floor, {n} starts all lock, slip "
+            f"nowhere and "
+            f"keep every flag for {kept:.0f} s (at most "
+            f"{1 - 0.05 ** (1 / n):.2%} of such runs would not, 95%; "
+            "section 2.13)",
+        )
     least = min(float(r["slope"]) for r in rate["slope"])
     R.limit(
         least >= RATE_SLOPE,
@@ -2383,33 +2392,49 @@ def _rate_sum(rows: Rows, *keys: str) -> list[int]:
     return [sum(int(r[k]) for r in rows) for k in keys]
 
 
-def section_rate(hold: Rows, slope: Rows, third: Rows) -> None:
+def section_rate(hold: Rows, past: Rows, slope: Rows, third: Rows) -> None:
     """Section 2.13: the steepest rate, for either order of the loop."""
     R.md("### 2.13 The steepest Doppler rate (`data/rate.txt`)")
     R.md()
     R.md(
-        "`validate_async_dsss_receiver_rate` seeds the 415.1-B-1 receiver at "
-        "the truth and runs its own refine, on an emitter that keeps moving. "
+        "`validate_async_dsss_receiver_rate` runs the 415.1-B-1 receiver on "
+        "an emitter that keeps moving: seeded at the truth and through its "
+        "own refine, or with no refine, from its own search on a carrier "
+        "anywhere in the span. The search's Doppler is older and coarser, so "
+        "that limit is half the other. "
         "A receiver of a pool, or one with no refine, has a second-order "
         "carrier loop, and create() refuses it a rate over "
         "`dp_async_dsss_receiver_max_doppler_rate()`. These runs are at that "
-        "limit, at the 4 dB floor. A start has all five flags up within "
+        "limit, at the 4 dB floor, and past it, where a flag gives first with "
+        "a refine and the start without one. A start has all five flags up "
+        "within "
         f"{RATE_START_S:g} s; a slip is a half turn of the carrier after "
         "that. Run on "
         + RATE_PROVENANCE.read_text(encoding="utf-8").strip()
         + "."
     )
     R.md()
+    names = {"pool": "the refine", "search": "the search alone"}
+    runs: dict[tuple[str, float], Rows] = {}
+    for r in hold + past:
+        key = str(r["start"]), float(r["of_limit"])
+        runs.setdefault(key, []).append(r)
     table = []
-    for (fc, es), rows in _rate_cells(hold).items():
+    for (start, of), (fc, es), rows in (
+        (key, *cell)
+        for key in sorted(runs)
+        for cell in _rate_cells(runs[key]).items()
+    ):
         n, lost, slip, flag = _rate_sum(
             rows, "draws", "starts_lost", "slipped", "flag_down"
         )
         table.append(
             [
+                names[start],
                 f"{fc} GHz",
                 f"{es} dB",
                 f"{float(rows[0]['rate_hz_s']):.1f} Hz/s",
+                f"{of:.1f}",
                 f"{lost} of {n}",
                 f"{slip}",
                 f"{flag}",
@@ -2419,9 +2444,11 @@ def section_rate(hold: Rows, slope: Rows, third: Rows) -> None:
         )
     R.table(
         [
+            "started by",
             "carrier",
             "Es/N0",
             "rate",
+            "of its limit",
             "starts lost",
             "slipped",
             "a flag down",
@@ -2592,9 +2619,9 @@ def build(write: bool = True) -> Report:
     section_epoch(epochs)
     rate = {
         name: _noise_data(RATE, name, "rate")
-        for name in ("hold", "slope", "third")
+        for name in ("hold", "past", "slope", "third")
     }
-    section_rate(rate["hold"], rate["slope"], rate["third"])
+    section_rate(rate["hold"], rate["past"], rate["slope"], rate["third"])
     review(sw, bsw)
     limits(
         d, bsw["ber"], noise, signal, nr, hits, ns, hold, rates, epochs, rate
@@ -2619,7 +2646,8 @@ def build(write: bool = True) -> Report:
         "`data/pullin_windows.txt` -- the pull-in harness's `--windows 25` "
         "on the bank as built; "
         "`data/hold.txt` -- the lock harness's `--longdrop`; "
-        "`data/rate.txt` -- the rate harness's `hold`, `slope` and `third`; "
+        "`data/rate.txt` -- the rate harness's `hold`, `search`, `past`, "
+        "`slope` and `third`; "
         "`data/speed_*.json` -- `make bench-levels`' records of the C "
         "benchmark; "
         "`data/noise_search.txt`, `data/noise_rates.txt` and "
@@ -2751,6 +2779,14 @@ def _sweep_rate() -> None:
     n = 60
     each = RATE_DRAWS // n
     jobs = [["hold", str(each), str(1 + i * each), "--emit"] for i in range(n)]
+    jobs += [
+        ["search", "10", str(1 + i), "--emit"]
+        for i in range(0, RATE_SEARCH_DRAWS, 10)
+    ]
+    jobs += [
+        ["past", "10", str(1 + i), "--emit"]
+        for i in range(0, RATE_PAST_DRAWS, 10)
+    ]
     jobs += [["third", "30", str(1 + i * 30), "--emit"] for i in range(5)]
     jobs += [["slope", "4", str(1 + 4 * i), "--emit"] for i in range(2)]
     with ThreadPoolExecutor(os.cpu_count() or 1) as pool:

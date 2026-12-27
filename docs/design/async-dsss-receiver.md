@@ -1542,7 +1542,7 @@ receiver's symbol lock starts to drop its flag. So `create()` refuses a
 `doppler_rate` over a share of that, for a pool's receiver and for one with no
 refine alike (`dp_async_dsss_receiver_max_doppler_rate()`):
 
-`R·T² ≤ 0.625 · 0.5 · 0.8 · ki / 2`
+`R·T² ≤ 0.625 · 0.5 · 0.8 · ki / 2`, and half of it with no refine
 
 | Es/N0 | 2.2 GHz    | 2.8 GHz    |
 | ----- | ---------- | ---------- |
@@ -1556,6 +1556,16 @@ refine alike (`dp_async_dsss_receiver_max_doppler_rate()`):
     1,200 runs of 20 s over both carriers lost no start, slipped nowhere and
     dropped no flag (`async_dsss_receiver_rate.c hold 600`): at most 0.25 % of
     such runs would, at 95 %.
+- **The half without a refine is the start's.** The search hands over a Doppler that is half
+    a dwell old and up to a row off, further out than the 0.1 `bn` above. At the
+    full limit the receiver lost 43 of 400 starts from its own search at 4 dB, and at half of it none of
+    2,400, over both carriers and 20 s each (`async_dsss_receiver_rate.c past`
+    and `search`). A lost start does not recover by itself. It holds the code flag, so
+    only `reacquire` ends it, with a new search.
+    A refine whose design has no fine estimate is given the half too; its
+    starts have not been measured.
+- **What gives first past the limit** is a flag, with a refine: at 1.6 times it no
+    start is lost, and 59 of 400 runs drop one.
 - **The 0.8 is the detector's slope here**, against the 1 its loop is designed for.
     The least read is 0.81, at 2.8 GHz and 4 dB, and it rises with the SNR
     (`async_dsss_receiver_rate.c slope`). It is read at four segments, at those

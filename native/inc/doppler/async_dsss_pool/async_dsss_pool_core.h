@@ -324,7 +324,8 @@ extern "C"
    *                     are second order. A rate steeper than
    *                     dp_async_dsss_receiver_max_doppler_rate() is refused,
    *                     and @p why gives the most they hold: 67 Hz/s at the
-   *                     415.1-B-1 floor and 2.2 GHz, 62 at 2.8 GHz. For more,
+   *                     415.1-B-1 floor and 2.2 GHz, 62 at 2.8 GHz, and half
+   *                     that with @p refine off. For more,
    *                     pre-compensate the signals or run an
    *                     AsyncDsssReceiver with @p refine on for each.
    * @param threads      Workers push() steps the receivers on, the calling

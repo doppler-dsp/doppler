@@ -780,7 +780,11 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
    *  and converts them after the kernel.
    *  @param l  Must be non-NULL.
    *  @param y  The symbol, for "<prefix>.sym.i/.q".
-   *  @param v  Receives ::DP_MPSK_RX_TLM_COLS values. */
+   *  @param v  Receives ::DP_MPSK_RX_TLM_COLS values.
+   *
+   *  @note C only: the body calls crealf() and cimagf(), which C++ does not
+   *    have (dp_complex.h, "From C++"). C++ uses dp_mpsk_rx_tlm_flush(). */
+#ifndef __cplusplus
   JM_FORCEINLINE void
   dp_mpsk_rx_tlm_row (const dp_mpsk_rx_loops_t *l, float _Complex y, double *v)
   {
@@ -793,6 +797,7 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
     v[6] = cimagf (y);
     dp_ratesync_loop_tlm_row (&l->timing, v + 7);
   }
+#endif /* !__cplusplus */
 
   /** @brief Name the columns dp_mpsk_rx_tlm_row() left and convert them to
    *         the probes' units, in place.

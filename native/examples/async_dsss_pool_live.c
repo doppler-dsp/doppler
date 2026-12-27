@@ -51,8 +51,8 @@
 #define FRAME_S (DP_CCSDS_415_FRAME_SYM / DP_CCSDS_415_SYM)
 #define LOOP_S 3
 #define ON_S (7 * FRAME_S)
-#define WRITES 1000  /* the writer's blocks a second */
-#define IDLE_US 500u /* the reader's sleep when no group is ready */
+#define WRITES 1000    /* the writer's blocks a second */
+#define IDLE_US 500u   /* the reader's sleep when no group is ready */
 #define MAX_SLOW 1000u /* printed; all are counted */
 #define RECORDS ((size_t)1 << 18) /* the telemetry ring */
 
@@ -91,8 +91,8 @@ read_args (int argc, char **argv)
         return 0;
       ARG[k] = atof (eq + 1);
     }
-  return ARG[SECONDS] >= LOOP_S && ARG[BUFFER_MS] > 0.0
-         && ARG[THREADS] >= 0.0 && ARG[MSPS] >= 1.0;
+  return ARG[SECONDS] >= LOOP_S && ARG[BUFFER_MS] > 0.0 && ARG[THREADS] >= 0.0
+         && ARG[MSPS] >= 1.0;
 }
 
 /** @brief Emitter @p k's Doppler @p t seconds into the loop, Hz. */
@@ -134,7 +134,7 @@ render (const uint8_t *code, double carrier_hz, double fs)
   dp_air_t        air;
   const size_t    block = (size_t)(fs / WRITES);
   float _Complex *x     = malloc (LOOP_S * WRITES * block * sizeof *x);
-  int ok = dp_air_init (&air, e, N, fs, e[0].cn0_dbhz, 5u, block);
+  int             ok = dp_air_init (&air, e, N, fs, e[0].cn0_dbhz, 5u, block);
   for (size_t i = 0; ok && x && i < LOOP_S * WRITES; i++)
     ok = dp_air_next (&air, x + i * block, block);
   dp_air_free (&air);
@@ -237,7 +237,7 @@ DP_THREAD_FN (front_end, arg)
 {
   struct writer    *w = arg;
   dp_sample_clock_t clock;
-  const size_t n = (size_t)(w->fs / WRITES);
+  const size_t      n = (size_t)(w->fs / WRITES);
   dp_sample_clock_init (&clock, w->fs, 0);
   for (size_t i = 0; i < w->blocks; i++)
     {

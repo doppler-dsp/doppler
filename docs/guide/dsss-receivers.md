@@ -4,6 +4,11 @@ description: "Despread, track and demodulate direct-sequence spread spectrum: th
 
 # DSSS Receivers
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/dsss-receivers/">Read it on the documentation site</a>.
+</p>
+
 The `doppler.dsss` module provides a full DSSS receiver: two despreaders
 that track and despread once a signal is acquired — **`Despreader`**, the
 continuous DLL+Costas receiver (GPS-like, always tracking), and
@@ -509,13 +514,13 @@ when you attached, each on the sample that closed it.
 
 **What went wrong shows in one probe or two.** All are free until you attach:
 
-| look at                                   | and it shows                                                      |
-| ----------------------------------------- | ----------------------------------------------------------------- |
-| `rx.cn0`                                  | how strong the despread signal is now, through a fade and a coast |
-| `rx.code.early`, `rx.code.late`           | an echo: both above 0.54, where a clean signal has them           |
-| `rx.despread.i`, `rx.despread.q`          | a phase jump, a carrier left over, code without data              |
-| `rx.coast`, `rx.hold`                     | when the loops coast, and when the hold point moves               |
-| `rx.polarity_known`                       | when the sign of the bits is known, and each loss that ends it    |
+| look at                          | and it shows                                                      |
+| -------------------------------- | ----------------------------------------------------------------- |
+| `rx.cn0`                         | how strong the despread signal is now, through a fade and a coast |
+| `rx.code.early`, `rx.code.late`  | an echo: both above 0.54, where a clean signal has them           |
+| `rx.despread.i`, `rx.despread.q` | a phase jump, a carrier left over, code without data              |
+| `rx.coast`, `rx.hold`            | when the loops coast, and when the hold point moves               |
+| `rx.polarity_known`              | when the sign of the bits is known, and each loss that ends it    |
 
 **Does the code move with the carrier?** Motion shifts both by the same share,
 so the two loops can be held against each other. `rx.code.nco` is the code's rate
@@ -833,6 +838,7 @@ A buffer between the two covers it. One thread writes into an
 [`F32Buffer`](ring-buffers.md), another takes a group at a time and pushes it:
 
 <!-- docs-snippet: skip=two functions of a tested example, which starts both threads -->
+
 ```python
 --8<-- "src/doppler/examples/async_dsss_pool_live.py:live"
 ```
@@ -843,6 +849,7 @@ prints how much of real time the pool took, the most the buffer held, and any
 block that took longer than it lasts, with what the pool was doing.
 
 <!-- docs-snippet: no-exec=runs for a minute -->
+
 ```sh
 python -m doppler.examples.async_dsss_pool_live --seconds 60
 ```

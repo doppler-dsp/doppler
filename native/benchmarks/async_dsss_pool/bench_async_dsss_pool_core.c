@@ -475,8 +475,7 @@ keep_pass (const uint8_t *code, const air_pt_t *pt, double sym, double fs_in,
   if (!p
       || (cfg.tlm
           && (!rec || !tlm
-              || dp_async_dsss_pool_set_telemetry (p, tlm, NULL, 1)
-                     != DP_OK)))
+              || dp_async_dsss_pool_set_telemetry (p, tlm, NULL, 1) != DP_OK)))
     why = "setup failed";
   const size_t block = p ? p->group : 1;
   const double last  = (double)block / fs_in;
@@ -540,9 +539,8 @@ keep_scene (const uint8_t *code, const air_pt_t *pt, double sym, double fs_in,
   const size_t    groups = (size_t)ceil (secs * fs_in / (double)block);
   air_src_t       src    = { 0 };
   float _Complex *x      = malloc (groups * block * sizeof *x);
-  int             ok     = x
-                           && air_src_init (&src, code, w, pt, sym, fs_in, block,
-                                            secs + 1.0);
+  int             ok
+      = x && air_src_init (&src, code, w, pt, sym, fs_in, block, secs + 1.0);
   for (size_t g = 0; ok && g < groups; g++)
     ok = air_src_next (&src, x + g * block, block);
   air_src_free (&src);
@@ -594,14 +592,14 @@ bench_keepup (jm_bench_t *bench, const uint8_t *code, const air_pt_t *pt,
   int ok = n_cfg <= MOST && rounds <= MOST;
   for (int s = 0; ok && s < 2; s++)
     {
-      const air_row_t w     = { "keepup", s ? 9 : 10, KEEP_RX, 1 };
-      size_t          n     = 0;
-      float _Complex *x     = keep_scene (code, pt, sym, fs_in, &w,
-                                          KEEP_JOIN_S + hold_s, &n);
-      static keep_t   k[3][MOST][MOST];
-      double          last  = 0.0;
-      size_t          block = 0;
-      ok                    = x != NULL;
+      const air_row_t w = { "keepup", s ? 9 : 10, KEEP_RX, 1 };
+      size_t          n = 0;
+      float _Complex *x
+          = keep_scene (code, pt, sym, fs_in, &w, KEEP_JOIN_S + hold_s, &n);
+      static keep_t k[3][MOST][MOST];
+      double        last  = 0.0;
+      size_t        block = 0;
+      ok                  = x != NULL;
       for (int r = 0; ok && r < rounds; r++)
         for (int c = 0; ok && c < n_cfg; c++)
           {
@@ -658,11 +656,12 @@ keep_head (int rounds)
 {
   char cpu[160];
   dp_host_cpu_model (cpu, sizeof cpu);
-  printf ("\nAsyncDsssPool, ten receivers, against real time: CCSDS 415.1-B-1, "
-          "4 dB Es/N0, one group a push\n%s, %d logical cores; %d passes\n"
-          "  %-10s  %-3s  %-3s  %-3s  %-3s  %7s %7s  %7s  %7s  %7s  %7s\n",
-          cpu, dp_host_cores (), rounds, "scene", "GHz", "MSa", "thr", "tlm",
-          "average", "worst", "slowest", "latest", "behind", "buffer");
+  printf (
+      "\nAsyncDsssPool, ten receivers, against real time: CCSDS 415.1-B-1, "
+      "4 dB Es/N0, one group a push\n%s, %d logical cores; %d passes\n"
+      "  %-10s  %-3s  %-3s  %-3s  %-3s  %7s %7s  %7s  %7s  %7s  %7s\n",
+      cpu, dp_host_cores (), rounds, "scene", "GHz", "MSa", "thr", "tlm",
+      "average", "worst", "slowest", "latest", "behind", "buffer");
 }
 
 static void

@@ -3963,7 +3963,7 @@ Declared, not derived: a per-window budget of 5e-4 on each side. At span 126 and
 
 
 
-What is left of that for a loop that starts from the search alone. The search's Doppler is half a dwell old and up to a row off, so the start fails before the hold does. The larger of 0.5 and 0.375 that lost none of 2,400 starts of 20 s from the receiver's own search, at the 415.1-B-1 floor and over 2.2 and 2.8 GHz (`async_dsss_receiver_rate.c search`); at 1 it loses about one start in ten (`past`). 
+What is left of that for a loop that starts from the search alone. The search's Doppler is half a dwell old and up to a row off, so the start fails before the hold does. The larger of 0.5 and 0.375 that lost none of 2,400 starts of 20 s from the receiver's own search, at the 415.1-B-1 floor and over 2.2 and 2.8 GHz (`async_dsss_receiver_rate.c search`): at most 0.12 % of such starts are lost, at 95 %, and only `reacquire` ends one that is. At 1 it loses about one start in ten (`past`). 
 
 
         

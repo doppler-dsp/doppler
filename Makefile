@@ -2630,7 +2630,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 jm-pin \
                 issue-link-check bootstrap-cmd-check \
                 validate validate-py validate-c validate-check \
-                 validate-async-receiver-sweep validate-async-receiver-noise validate-async-receiver-hits validate-async-receiver-hold validate-async-receiver-rate validate-async-receiver-ber validate-ppe-noise validate-async-pool-sweep validate-mpsk-receiver-pullin validate-mpsk-receiver-timing \
+                 validate-async-receiver-sweep validate-async-receiver-noise validate-async-receiver-hits validate-async-receiver-hold validate-async-receiver-leaves validate-async-receiver-rate validate-async-receiver-ber validate-ppe-noise validate-async-pool-sweep validate-mpsk-receiver-pullin validate-mpsk-receiver-timing \
                 validate-spellings-check \
                 limits-tests-check \
                 test-sweep validation-time-baseline \
@@ -4949,6 +4949,11 @@ validate-async-receiver-hits: ## Re-run the fine estimate on the search's own hi
 # 2,400 draws, a process a shard on every core. It needs `make build` first.
 validate-async-receiver-hold: ## Re-run the one-second dropouts into the AsyncDsssReceiver's data/, then its report
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-hold
+
+# The signal leaves, and another or the same one comes (data/leaves.txt,
+# #982), a process a shard on every core. It needs `make build` first.
+validate-async-receiver-leaves: ## Re-run the signals that leave and return into the AsyncDsssReceiver's data/, then its report
+	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-leaves
 
 # The steepest Doppler rate either order of the carrier loop is given
 # (data/rate.txt, #982): 1,200 starts held for 20 s and 900 third-order starts,

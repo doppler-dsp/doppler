@@ -722,7 +722,7 @@ main (void)
          * and so would its sidecar's. */
         if (file)
           {
-            char own[4][300];
+            char own[3][sizeof path + 8]; /* and "./" or "-meta" */
             snprintf (own[0], sizeof own[0], "%s", path[file]);
             snprintf (own[1], sizeof own[1], "%s-meta", path[file]);
             snprintf (own[2], sizeof own[2], "./%s", path[file]);

@@ -338,6 +338,12 @@ class Resampler:
         """
 
     @property
+    def actual_rate(self) -> float:
+        """The output-to-input rate execute() really runs at
+        (dp_resamp_get_actual_rate()).
+        """
+
+    @property
     def delay(self) -> float:
         """Group delay of the interpolator, in input samples: the delay of
         execute_ctrl() at every rate, and of execute() at rate >= 1.

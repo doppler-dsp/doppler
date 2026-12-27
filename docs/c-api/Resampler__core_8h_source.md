@@ -80,6 +80,8 @@ extern "C"
   double dp_Resampler_get_rate (const dp_Resampler_state_t *state);
   int dp_Resampler_set_rate (dp_Resampler_state_t *state, double rate);
 
+  double dp_Resampler_get_actual_rate (const dp_Resampler_state_t *state);
+
   double dp_Resampler_get_ctrl_acc (const dp_Resampler_state_t *state);
 
   size_t dp_Resampler_get_consumed (const dp_Resampler_state_t *state);

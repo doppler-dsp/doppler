@@ -584,11 +584,50 @@ extern "C"
    * ------------------------------------------------------------------ */
 
   /**
-   * @brief Base output/input rate ratio.
+   * @brief Base output/input rate ratio, as it was asked for.
+   *
+   * dp_resamp_execute() runs at dp_resamp_get_actual_rate(), which is this
+   * one cut to a 32-bit step.
+   *
    * @param state  Must be non-NULL.
    * @return The create() rate, or the last dp_resamp_set_rate() value.
    */
   double dp_resamp_get_rate (const dp_resamp_state_t *state);
+
+  /**
+   * @brief The output/input rate dp_resamp_execute() really runs at.
+   *
+   * The free-running accumulator advances by a 32-bit step: 2^32 / rate an
+   * output interpolating, 2^32 * rate an input decimating, cut to a whole
+   * number. The rate that step gives is this one. It equals
+   * dp_resamp_get_rate() where the step was whole before the cut, as at
+   * every power of two; elsewhere the two part by less than 2^-32 of an
+   * input an output interpolating, of an output an input decimating. That is
+   * nothing over a block and grows with the count: a caller that places
+   * output `k` of a long stream on the input divides by this rate.
+   *
+   * A step of 0 is rate 1 on both paths, one input an output. Besides rate 1
+   * itself, a rate so far from 1 that its step is cut to 0 (below 2^-32, or
+   * above 2^32) runs at 1, and 1 is what is returned.
+   *
+   * It is the rate of dp_resamp_execute() and dp_resamp_interp_fill(). The
+   * control forms take their step from the asked rate and the control at each
+   * output, and are not described by it.
+   *
+   * @code
+   * dp_resamp_state_t *r = dp_resamp_create (0.3);
+   * // 0.3 * 2^32 = 1288490188.8, so the step is 1288490188
+   * double asked = dp_resamp_get_rate (r);        // 0.3
+   * double real  = dp_resamp_get_actual_rate (r); // 0.29999999981...
+   * dp_resamp_destroy (r);
+   * if (asked != 0.3 || real != 1288490188.0 / 4294967296.0)
+   *   return 1;
+   * @endcode
+   *
+   * @param state  Must be non-NULL.
+   * @return Outputs per input, > 0.
+   */
+  double dp_resamp_get_actual_rate (const dp_resamp_state_t *state);
 
   /** @brief Update rate and recompute phase_inc.
    *
@@ -663,7 +702,8 @@ extern "C"
    *  and 0.50 and holds it to this value.
    *
    *  What it is for: output `k` of dp_resamp_execute() carries the input at
-   *  index `k / rate - dp_resamp_get_execute_delay()` from a fresh stream; a
+   *  index `k / dp_resamp_get_actual_rate() - dp_resamp_get_execute_delay()`
+   *  from a fresh stream (the rate asked for drifts off it as `k` grows); a
    *  caller mapping a position found on the output timeline back to the
    *  input (a search run on resampled samples handing off to a loop on the
    *  original ones) subtracts this.

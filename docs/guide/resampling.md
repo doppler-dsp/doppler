@@ -236,6 +236,11 @@ r3 = Resampler(44100 / 48000)
 y3 = r3.execute(x)
 ```
 
+The rate is held as a 32-bit step, so `execute` runs at `r.actual_rate`, a few
+parts in 10^10 from the `r.rate` you asked for. Use `actual_rate` to place an
+output on the input in a stream that runs for minutes:
+`k / r.actual_rate - r.execute_delay`.
+
 ### Rate-controlled resampling (FM/Doppler correction)
 
 Per-sample rate deviation via `execute_ctrl`:

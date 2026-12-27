@@ -36,6 +36,7 @@
  *       with its delay line running resumes in both
  *   §24 Steered, every output's arm, input and phase word are what an integer
  *       model of the documented step gives, at steady and at moving rates
+ *   §25 The actual rate is the one execute() counts by, over 2^20 inputs
  *
  * Sections numbered §10 onward were added by the validation campaign, which
  * enumerated resamp_core.h's prose claims and asked of each whether anything
@@ -53,6 +54,7 @@
  */
 
 #include "doppler/dp_complex.h"
+#include "doppler/nco/nco_core.h"
 #include "doppler/resamp/resamp_impl.h"
 #include "doppler/resample/resample_core.h"
 #include "dp_chunk_inv.h"
@@ -1853,6 +1855,113 @@ shared_bank_state_equals_owned (double rate)
   return ok;
 }
 
+/* ── §25 — the actual rate is the one execute() counts by ────────────────
+ * Over N ticks the count and the phase word say exactly how far the other
+ * timeline moved: whole samples, and the fraction left in the phase. That
+ * over the ticks is the rate the resampler ran at, and dp_resamp_execute()'s
+ * own, whatever was asked for. The asked rate misses it by up to N * 2^-32
+ * samples, so at each rate whose step was cut it is held to miss: the rows
+ * are ones where get_rate() in the accessor's place is red. Powers of two and
+ * rate 1 lose nothing to the cut, and there the two are the same number. A
+ * step cut to 0 runs at rate 1 on either path. After a set_rate() the count
+ * goes on from the phase it had. */
+static void
+one_actual_rate (dp_resamp_state_t *r, const char *what, int cut)
+{
+  enum
+  {
+    N     = 1 << 20, /* inputs, at least */
+    BLOCK = 4096
+  };
+  static float _Complex in[BLOCK], out[4 * BLOCK];
+  const double actual = dp_resamp_get_actual_rate (r);
+  const double asked  = dp_resamp_get_rate (r);
+  const double from   = dp_nco_word_to_norm (r->phase);
+  /* It reads the step and keeps nothing: the state's bytes are the same
+     before and after, and a state restored gives the same rate. */
+  const size_t   bytes = dp_resamp_state_bytes (r);
+  unsigned char *was = calloc (1, bytes), *now = calloc (1, bytes);
+  DP_CHECK (was && now);
+  if (was && now)
+    {
+      dp_resamp_get_state (r, was);
+      DP_CHECK (dp_resamp_get_actual_rate (r) == actual);
+      dp_resamp_get_state (r, now);
+      DP_CHECK (dp_resamp_state_bytes (r) == bytes
+                && memcmp (was, now, bytes) == 0);
+      DP_CHECK (dp_resamp_set_state (r, was) == DP_OK
+                && dp_resamp_get_actual_rate (r) == actual);
+    }
+  free (was);
+  free (now);
+  uint64_t nin = 0, nout = 0;
+  while (nin < N)
+    {
+      nout += dp_resamp_execute (r, in, BLOCK, out, 4 * BLOCK);
+      nin += dp_resamp_consumed (r);
+    }
+  /* The phase is the fraction of the next input interpolating, of the next
+     output decimating. */
+  const double frac = dp_nco_word_to_norm (r->phase) - from;
+  const double x    = (double)nin + (r->upsample ? frac : 0.0);
+  const double y    = (double)nout + (r->upsample ? 0.0 : frac);
+  const double miss = fabs (x * actual - y), miss_asked = fabs (x * asked - y);
+  printf ("  §25 %s: %.0f outputs, off by %.1e at the actual rate, %.1e at "
+          "the one asked for\n",
+          what, y, miss, miss_asked);
+  DP_CHECK_MSG (miss < 1e-8, what);
+  if (cut)
+    DP_CHECK_MSG (miss_asked > 1e-5, what);
+  else
+    DP_CHECK_MSG (actual == asked, what);
+}
+
+static void
+the_actual_rate_is_the_one_it_counts_by (void)
+{
+  static const struct
+  {
+    double      rate;
+    int         cut;
+    const char *what;
+  } rows[] = { { 0.3, 1, "decimating, 0.3" },
+               { 0.91, 1, "decimating, 0.91" },
+               { 1.37, 1, "interpolating, 1.37" },
+               { 3.0, 1, "interpolating, 3" },
+               { 1.0, 0, "rate 1" },
+               { 0.25, 0, "a power of two, 0.25" },
+               { 2.0, 0, "a power of two, 2" } };
+  for (size_t k = 0; k < sizeof rows / sizeof rows[0]; k++)
+    {
+      dp_resamp_state_t *r = dp_resamp_create (rows[k].rate);
+      DP_CHECK (r != NULL);
+      if (!r)
+        return;
+      one_actual_rate (r, rows[k].what, rows[k].cut);
+      /* On from the phase that run left: the same side of 1, then across. */
+      DP_CHECK (dp_resamp_set_rate (r, rows[k].rate < 1.0 ? 0.7 : 1.7)
+                == DP_OK);
+      one_actual_rate (r, "after set_rate(), the same side", 1);
+      DP_CHECK (dp_resamp_set_rate (r, rows[k].rate < 1.0 ? 1.1 : 0.9)
+                == DP_OK);
+      one_actual_rate (r, "after set_rate(), across 1", 1);
+      dp_resamp_destroy (r);
+    }
+  /* A rate the step cannot hold: one input an output, either way. */
+  static const double zero[] = { 1e-10, 1e10 };
+  for (int k = 0; k < 2; k++)
+    {
+      dp_resamp_state_t *r = dp_resamp_create (zero[k]);
+      DP_CHECK (r != NULL);
+      if (!r)
+        return;
+      float _Complex x[64] = { 0 }, y[128];
+      DP_CHECK (dp_resamp_execute (r, x, 64, y, 128) == 64);
+      DP_CHECK (dp_resamp_get_actual_rate (r) == 1.0);
+      dp_resamp_destroy (r);
+    }
+}
+
 /* ── §23 — a decimated output is the sum the bank says it is ─────────────
  *
  * A bank of 19 taps runs a vector loop of its own; every other tap count runs
@@ -2863,6 +2972,7 @@ main (void)
   }
 
   the_steered_steps_are_the_rules ();
+  the_actual_rate_is_the_one_it_counts_by ();
 
   DP_TEST_END ("test_resamp_core");
 }

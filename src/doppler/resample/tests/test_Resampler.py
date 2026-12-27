@@ -411,6 +411,25 @@ def test_execute_delay_is_what_execute_delays(rate):
         assert r.execute_delay == r.delay
 
 
+@pytest.mark.parametrize("rate", [0.25, 0.3, 0.91, 1.0, 1.37, 2.0, 3.0])
+def test_actual_rate_is_the_rate_cut_to_a_step(rate):
+    """The step is cut down to a whole number: a smaller step is a lower
+    rate decimating, where it is outputs per input, and a higher one
+    interpolating, where it is inputs per output. A power of two loses
+    nothing. It follows the rate, and it cannot be written."""
+    r = Resampler(rate=rate)
+    if rate in (0.25, 1.0, 2.0):
+        assert r.actual_rate == rate
+    elif rate < 1.0:
+        assert 0 < rate - r.actual_rate < 1e-9
+    else:
+        assert 0 < r.actual_rate - rate < 1e-8
+    r.rate = 0.7
+    assert r.actual_rate == Resampler(rate=0.7).actual_rate
+    with pytest.raises(AttributeError):
+        r.actual_rate = 0.5
+
+
 # -- the second bank and the paired call (#3423) ------------------------------
 
 _P, _T, _N = 8, 5, 600

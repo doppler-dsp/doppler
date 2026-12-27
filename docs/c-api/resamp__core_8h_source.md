@@ -169,6 +169,8 @@ extern "C"
 
   double dp_resamp_get_rate (const dp_resamp_state_t *state);
 
+  double dp_resamp_get_actual_rate (const dp_resamp_state_t *state);
+
   int dp_resamp_set_rate (dp_resamp_state_t *state, double rate);
 
   size_t dp_resamp_get_num_phases (const dp_resamp_state_t *state);

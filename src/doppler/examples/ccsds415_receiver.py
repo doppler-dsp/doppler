@@ -19,10 +19,10 @@ What the run shows:
   with the numbers :func:`~doppler.ccsds.ccsds415_point` returns.
 - **The carrier sets the chip rate.** 2.2 GHz is 3.21 Mcps, 2.8 GHz 4.09.
 - **A code that is not 1,023 chips is refused,** with a message saying so.
-- **The pool is the full pool at the same point,** byte for byte. Its
-  receivers differ from the view in one thing: the view settles the half turn
-  of a carrier lock from its own code-only window, and the pool does not
-  (#4041), so a pooled receiver's bits can come out inverted.
+- **The pool's receivers settle the sign too.** Each finds the half turn of
+  its carrier lock from the frame's code-only opening, as the view does.
+  :class:`~doppler.dsss.AsyncDsssPool` assumes no such opening, so the two
+  pools' states differ.
 """
 
 from __future__ import annotations
@@ -76,10 +76,10 @@ for fc in BAND:
     assert view.get_state() != full.get_state(), fc
     full.configure_reference(window_len=p.code_only_sym)
     assert view.get_state() == full.get_state(), fc
-    # The pool is the full pool as built, with no such window.
+    # The pool's receivers have that window; the full pool's have none.
     assert Ccsds415Pool(
         CODE, n_receivers=2, carrier_freq_hz=fc, threads=1
-    ).get_state() == (
+    ).get_state() != (
         AsyncDsssPool(CODE, n_receivers=2, threads=1, **point).get_state()
     ), fc
 

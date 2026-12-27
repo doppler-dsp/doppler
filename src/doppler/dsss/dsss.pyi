@@ -6,10 +6,10 @@ import numpy.typing as npt
 from numpy.typing import NDArray
 
 @final
-class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, int, int, float, float, float, float, int, int, int, int]):
+class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, int, int, float, float, float, float, int, int, int, int, int]):
     """AsyncDsssReceiver's status record: state (0 searching, 1 refining, 2
-    tracking, 4 lost), the live estimates, the five lock flags, and the two
-    clocks in input samples.
+    tracking, 4 lost), the live estimates, the five lock flags, the two clocks
+    in input samples, and whether the symbols' sign is known.
 
     Attributes
     ----------
@@ -51,6 +51,8 @@ class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, 
         Hits refused as seeds by the seed domain (a Doppler at or past fs/2), and seeds the refine declined because neither estimator found a signal, since create or reset. The search went on over each one's tail.
     carrier_lock_n_noncoh : int
         The carrier lock's non-coherent count, the updates one decision sums (dp_async_dsss_receiver_get_carrier_lock_n_noncoh()): fixed at create.
+    polarity_known : int
+        The symbols' sign is known, so they are not inverted: dp_async_dsss_receiver_get_polarity_known(). `locked` does not wait for it. Always 0 with the reference off (dp_async_dsss_receiver_configure_reference()).
     """
 
     @property
@@ -178,14 +180,22 @@ class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, 
         """The carrier lock's non-coherent count, the updates one decision sums
         (dp_async_dsss_receiver_get_carrier_lock_n_noncoh()): fixed at
         create.
+        """
+
+    @property
+    def polarity_known(self) -> int:
+        """The symbols' sign is known, so they are not inverted:
+        dp_async_dsss_receiver_get_polarity_known(). `locked` does not wait for
+        it. Always 0 with the reference off
+        (dp_async_dsss_receiver_configure_reference()).
         """
 
 @final
-class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, int, int, float, float, float, float, int, int, int, int]):
+class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, int, int, float, float, float, float, int, int, int, int, int]):
     """One AsyncDsssPool receiver's status record, read after the controller's
     step: state (1 refining, 2 tracking, 3 idle, 4 lost; a pooled receiver
-    never searches), the live estimates, the five lock flags, and the two
-    clocks in input samples.
+    never searches), the live estimates, the five lock flags, the two clocks in
+    input samples, and whether the symbols' sign is known.
 
     Attributes
     ----------
@@ -227,6 +237,8 @@ class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, i
         Hits refused as seeds by the seed domain (a Doppler at or past fs/2), and seeds the refine declined because neither estimator found a signal, since create or reset. The search went on over each one's tail.
     carrier_lock_n_noncoh : int
         The carrier lock's non-coherent count, the updates one decision sums (dp_async_dsss_receiver_get_carrier_lock_n_noncoh()): fixed at create.
+    polarity_known : int
+        The symbols' sign is known, so they are not inverted: dp_async_dsss_receiver_get_polarity_known(). `locked` does not wait for it. Always 0 with the reference off (dp_async_dsss_receiver_configure_reference()).
     """
 
     @property
@@ -354,6 +366,14 @@ class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, i
         """The carrier lock's non-coherent count, the updates one decision sums
         (dp_async_dsss_receiver_get_carrier_lock_n_noncoh()): fixed at
         create.
+        """
+
+    @property
+    def polarity_known(self) -> int:
+        """The symbols' sign is known, so they are not inverted:
+        dp_async_dsss_receiver_get_polarity_known(). `locked` does not wait for
+        it. Always 0 with the reference off
+        (dp_async_dsss_receiver_configure_reference()).
         """
 
 ASYNC_DSSS_RX_STATE: dict[int, str]
@@ -5913,7 +5933,12 @@ class Ccsds415Pool:
     doppler/ccsds/ccsds_415.h's. Every method is AsyncDsssPool's.
 
     dp_async_dsss_pool_create() with the arguments dp_ccsds_415_rx() fills, as
-    dp_async_dsss_receiver_create_ccsds415() reads them for one receiver.
+    dp_async_dsss_receiver_create_ccsds415() reads them for one receiver, and
+    like that receiver each of these finds its bits' sign in the frame's
+    code-only window (dp_async_dsss_receiver_configure_reference()).
+    status().polarity_known says when; until then its symbols may be inverted.
+    A released receiver forgets the sign, so the next signal it takes starts
+    without one.
 
     Parameters
     ----------

@@ -428,15 +428,20 @@ static PyStructSequence_Field AsyncDsssPoolObj_status_fields[] = {
   { "carrier_lock_n_noncoh",
     "The carrier lock's non-coherent count, the updates one decision sums "
     "(dp_async_dsss_receiver_get_carrier_lock_n_noncoh()): fixed at create." },
+  { "polarity_known", "The symbols' sign is known, so they are not inverted: "
+                      "dp_async_dsss_receiver_get_polarity_known(). `locked` "
+                      "does not wait for it. Always 0 with the reference off "
+                      "(dp_async_dsss_receiver_configure_reference())." },
   { NULL, NULL },
 };
-static PyStructSequence_Desc AsyncDsssPoolObj_status_desc
-    = { "doppler.dsss.PoolReceiverStatus",
-        "One AsyncDsssPool receiver's status record, read after the "
-        "controller's step: state (1 refining, 2 tracking, 3 idle, 4 lost; a "
-        "pooled receiver never searches), the live estimates, the five lock "
-        "flags, and the two clocks in input samples.",
-        AsyncDsssPoolObj_status_fields, 19 };
+static PyStructSequence_Desc AsyncDsssPoolObj_status_desc = {
+  "doppler.dsss.PoolReceiverStatus",
+  "One AsyncDsssPool receiver's status record, read after the controller's "
+  "step: state (1 refining, 2 tracking, 3 idle, 4 lost; a pooled receiver "
+  "never searches), the live estimates, the five lock flags, the two clocks "
+  "in input samples, and whether the symbols' sign is known.",
+  AsyncDsssPoolObj_status_fields, 20
+};
 static PyTypeObject *AsyncDsssPoolObj_status_type = NULL;
 
 static PyObject *
@@ -521,6 +526,8 @@ AsyncDsssPoolObj_status (AsyncDsssPoolObject *self, PyObject *args,
       _o, 18,
       PyLong_FromUnsignedLongLong (
           (unsigned long long)_r.carrier_lock_n_noncoh));
+  PyStructSequence_SET_ITEM (_o, 19,
+                             PyLong_FromLong ((long)_r.polarity_known));
   return _o;
 }
 
@@ -1120,7 +1127,7 @@ static PyMethodDef AsyncDsssPoolObj_methods[] = {
     "chip_phase, code_rate, cn0_dbhz_est, code_locked, locked, symbol_locked, "
     "carrier_locked, demod_carrier_locked, sync_locked, lock_metric, "
     "lock_threshold, car_last_error, mpsk_last_error, state_samples, "
-    "both_down_samples, refused_hits, carrier_lock_n_noncoh)\n"
+    "both_down_samples, refused_hits, carrier_lock_n_noncoh, polarity_known)\n"
     "\n"
     "Receiver receiver's status, now.\n"
     "\n"

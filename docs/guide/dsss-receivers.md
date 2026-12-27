@@ -560,8 +560,9 @@ sign, and multiplies what follows by it:
     they may be inverted. They are not revised later.
 - `polarity` is the sign applied: +1, or -1 for an inverted lock.
 
-It is off by default on `AsyncDsssReceiver`, and on at `Ccsds415Receiver`,
-whose frame has the window. Here the same signal arrives half a turn round,
+It is off by default on `AsyncDsssReceiver`, and on at `Ccsds415Receiver` and in
+`Ccsds415Pool`, whose frame has the window. The pool shows it as
+`status(i).polarity_known`. Here the same signal arrives half a turn round,
 with the reference on and off:
 
 ```python
@@ -703,12 +704,9 @@ pool = Ccsds415Pool(code, n_receivers=4, carrier_freq_hz=2.8e9)
 rx_12 = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, sample_rate=12e6)
 ```
 
-The pool's receivers do not have the reference on, and the pool has no setting
-for it
-([#4041](https://github.com/doppler-dsp/doppler/issues/4041)). Its symbols are known
-only to a half turn. The code-only symbols that open a frame give it: they are all
-sent with one sign. The [pool demo](../gallery/async-dsss-pool-demo.md), which knows
-what was sent, reads it from [`ber.BerMeter`][doppler.ber.BerMeter].
+The pool's receivers have the reference on too, so read a receiver's bits once
+`status(i).locked` and `status(i).polarity_known` are both 1. The
+[pool demo](../gallery/async-dsss-pool-demo.md) shows it.
 
 Each is the full class with the point's numbers, byte for byte:
 `src/doppler/examples/ccsds415_receiver.py` shows it and checks it.

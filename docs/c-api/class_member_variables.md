@@ -939,6 +939,7 @@
 * **pt\_ring** ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md))
 * **pt\_valid** ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md))
 * **pt\_wrap\_t** ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md))
+* **polarity\_known** ([**dp\_async\_dsss\_receiver\_status\_t**](structdp__async__dsss__receiver__status__t.md))
 * **phase** ([**dp\_ber\_align\_t**](structdp__ber__align__t.md), [**dp\_burst\_capture\_pending\_t**](structdp__burst__capture__pending__t.md), [**dp\_cic\_state\_t**](structdp__cic__state__t.md), [**dp\_conv\_enc\_t**](structdp__conv__enc__t.md), [**dp\_lo\_state\_t**](structdp__lo__state__t.md), [**dp\_nco\_state\_t**](structdp__nco__state__t.md), [**dp\_node\_sync\_t**](structdp__node__sync__t.md), [**dp\_ofdm\_fixed\_t**](structdp__ofdm__fixed__t.md), [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md), [**dp\_timing\_est\_state\_t**](structdp__timing__est__state__t.md), [**dp\_tlm\_probe\_t**](structdp__tlm__probe__t.md), [**dp\_viterbi\_state\_t**](structdp__viterbi__state__t.md))
 * **p\_hat** ([**dp\_ber\_interval\_t**](structdp__ber__interval__t.md), [**dp\_det\_rate\_t**](structdp__det__rate__t.md))
 * **pos** ([**dp\_boxcar\_state\_t**](structdp__boxcar__state__t.md), [**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md))

@@ -69,9 +69,9 @@ The checks find the emitter each receiver holds from its code phase, and assert 
 claims above from the pool's own reports. Each emitter's data is measured with
 [`ber.BerMeter`][doppler.ber.BerMeter], as in the
 [pool demo](async-dsss-pool-demo.md#how-it-is-built): the meter detects where the
-symbols lie in what was sent and which half turn the carrier lock took, which the pool
-does not settle ([#4041](https://github.com/doppler-dsp/doppler/issues/4041)). It then
-counts the wrong bits.
+symbols lie in what was sent, then counts the wrong bits. It starts once
+`status().locked` and `status().polarity_known` are both 1, and an emitter that comes
+out inverted fails the run.
 
 ```python
 --8<-- "src/doppler/examples/async_dsss_pool_scene.py:validate"

@@ -420,7 +420,11 @@ extern "C"
    *
    * dp_async_dsss_pool_create() with the arguments dp_ccsds_415_rx() fills,
    * as dp_async_dsss_receiver_create_ccsds415() reads them for one
-   * receiver.
+   * receiver, and like that receiver each of these finds its bits' sign in
+   * the frame's code-only window
+   * (dp_async_dsss_receiver_configure_reference()). status().polarity_known
+   * says when; until then its symbols may be inverted. A released receiver
+   * forgets the sign, so the next signal it takes starts without one.
    *
    * @param code             The mission's spreading code, one chip a byte
    *                         (0/1): 1,023 chips. Any other length is refused.

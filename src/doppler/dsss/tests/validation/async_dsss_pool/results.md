@@ -159,7 +159,7 @@ The `--check` rows are re-run on every push (2.8 GHz, one draw a cell); the reco
 | PASS | [python] 17 receivers are refused, naming the range; 16 build | section 2.4 |  |  |
 | PASS | [python] -1 threads is refused; 0 builds | section 2.4 |  |  |
 | PASS | [python] `AsyncDsssPool` refuses m = 4 and m = 8, each named in the ValueError; m = 2 builds | section 2.4 |  |  |
-| PASS | [python] a pool refuses a Doppler rate its loops cannot follow, 1,335 Hz/s, and says so; 11 Hz/s builds | section 2.4 |  |  |
+| PASS | [python] a pool refuses a Doppler rate its loops cannot hold, 1,335 Hz/s, and says how much they can; 11 Hz/s builds | section 2.4 |  |  |
 | PASS | [python] a receiver past the pool reads NO_RECEIVER, a zeroed record | section 2.4 |  |  |
 | PASS | [python] symbols_max_out() is 0 and symbols() empty before the first push | section 2.4 |  |  |
 | PASS | [python] a pool restored from another's blob mid-stream, at 4 threads instead of 1, ends on the same bytes | section 2.4 |  |  |

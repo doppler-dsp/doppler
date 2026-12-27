@@ -96,8 +96,9 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 |  void | [**dp\_carrier\_nda\_hold\_here**](#function-dp_carrier_nda_hold_here) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Mark the point a coast returns to: this frequency, and the averages and the lock's block as they are._  |
 |  void | [**dp\_carrier\_nda\_init**](#function-dp_carrier_nda_init) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, double bn, double zeta, double init\_norm\_freq, size\_t sps, int n, int m) <br>_Initialise an NDA carrier loop in place (no allocation)._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**dp\_carrier\_nda\_loop\_error**](#function-dp_carrier_nda_loop_error) (double pe) <br>_The discriminator's error as a unit-slope loop takes it: divided by DP\_CARRIER\_NDA\_DISC\_SLOPE. The one place every loop on this discriminator scales it_  __[_**dp\_carrier\_nda\_steer()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_steer) _and MpskReceiver's_[_**dp\_mpsk\_rx\_steer()**_](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_steer) __ _so_`bn` _means the closed loop's noise bandwidth at high SNR for every M (#3224). Dividing by 2 is exact._ |
-|  double | [**dp\_carrier\_nda\_max\_norm\_rate**](#function-dp_carrier_nda_max_norm_rate) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_The steepest steady rate the loop has a phase to rest at on._  |
+|  double | [**dp\_carrier\_nda\_max\_norm\_rate**](#function-dp_carrier_nda_max_norm_rate) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, double slope) <br>_The steepest steady rate a second-order loop starts on and holds._  |
 |  void | [**dp\_carrier\_nda\_reset**](#function-dp_carrier_nda_reset) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Re-seed the loop to its create-time frequency/phase; keep config._  |
+|  double | [**dp\_carrier\_nda\_rest\_phase**](#function-dp_carrier_nda_rest_phase) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, double rate, double slope) <br>_How far off the signal's phase a loop rests on a steady rate._  |
 |  int | [**dp\_carrier\_nda\_set\_block\_lock**](#function-dp_carrier_nda_set_block_lock) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, uint32\_t len, double pfa, uint32\_t n\_up, uint32\_t n\_down) <br>_Decide the lock on a block: the ratio of sums over_ `len` _updates, against the exact threshold at_`pfa` _._ |
 |  int | [**dp\_carrier\_nda\_set\_bn**](#function-dp_carrier_nda_set_bn) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, double val) <br>_Retune bn, keeping zeta. A bn outside_ [_**dp\_loop\_filter\_params\_ok()**_](loop__filter__core_8h.md#function-dp_loop_filter_params_ok) _is refused (_`DP_ERR_INVALID` _) and changes nothing: the gains, their rad-&gt;cycle scale and the reported bn all stay (doppler#2112). As a writable property a refusal raises ValueError (doppler#1987)._ |
 |  void | [**dp\_carrier\_nda\_set\_coast**](#function-dp_carrier_nda_set_coast) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, int coast) <br>_Hold the loop through a dropout, or run it (the default)._  |
@@ -160,6 +161,7 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 | define  | [**DP\_CARRIER\_NDA\_DEN\_UNIT**](carrier__nda__core_8h.md#define-dp_carrier_nda_den_unit)  `2`<br>_That average less the caller's noise power, clamped between avg \* gamma\_d/(gamma\_d + 1) and avg, with gamma\_d the design update SNR: gain 1 where the estimate holds, never above the design point's, never the averaged form's sign. M = 2 only._  |
 | define  | [**DP\_CARRIER\_NDA\_DISC\_SLOPE**](carrier__nda__core_8h.md#define-dp_carrier_nda_disc_slope)  `2.0`<br>_The discriminator's slope at lock, error per radian of carrier phase, at every M:_ `sin 2 theta` _at M = 2 and the {1, 1/2, 1/4} scale that makes it 2 at 4 and 8 too._**What has slope 2** _is the raw discriminator output:_[_**dp\_carrier\_nda\_disc()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_disc) _,_`last_error` _, the_`.e` _probe and_[_**dp\_carrier\_nda\_get\_last\_error()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_get_last_error) _._**What the filter is handed** _has slope 1: a loop filter's gains assume the rest of its loop has unit gain (_[_**dp\_loop\_filter\_init()**_](loop__filter__core_8h.md#function-dp_loop_filter_init) _), so the error reaches the filter divided by this, through_[_**dp\_carrier\_nda\_loop\_error()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_loop_error) _, and_`bn` _and_`zeta` _are then the closed loop's (#3224)._ |
 | define  | [**DP\_CARRIER\_NDA\_EPS**](carrier__nda__core_8h.md#define-dp_carrier_nda_eps)  `1e-12`<br>_Numerical guard on the arm sample's power \|z\|^2: at or below it (or NaN) the discriminator outputs 0 for both phase error and lock signal (not tunable)._  |
+| define  | [**DP\_CARRIER\_NDA\_HOLD\_SHARE**](carrier__nda__core_8h.md#define-dp_carrier_nda_hold_share)  `0.5`<br>_The share of a second-order loop's noise-free limit that it starts on and holds with noise._ [_**dp\_carrier\_nda\_max\_norm\_rate()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_max_norm_rate) _has the evidence._ |
 | define  | [**DP\_CARRIER\_NDA\_INV\_2PI**](carrier__nda__core_8h.md#define-dp_carrier_nda_inv_2pi)  `0.15915494309189535 /\* 1 / (2\*pi) \*/`<br>_1/(2\*pi): rad -&gt; cycles scale folded into the loop gains so the loop filter outputs the NCO control in cycles/sample._  |
 | define  | [**DP\_CARRIER\_NDA\_LOCK\_ALPHA**](carrier__nda__core_8h.md#define-dp_carrier_nda_lock_alpha)  `0.05`<br>_EMA smoothing (per sample) for the lock metric: alpha = det\_ema\_alpha(0.0, 15.9), giving N\_eff = (2-alpha)/alpha = 39 effective looks (&gt;= the 30-look floor)._  |
 | define  | [**DP\_CARRIER\_NDA\_LOCK\_NORM\_SD**](carrier__nda__core_8h.md#define-dp_carrier_nda_lock_norm_sd)  `0.11322770341445956`<br>_Analytic H0 sd of the limited lock statistic AFTER the EMA above: sqrt(Var\_look \* alpha/(2-alpha)) with Var\_look = 1/2 exactly, for every M. A threshold of_ `eta * this` _has per-look Pfa = Q(eta)._ |
@@ -1298,16 +1300,17 @@ The error in radians of carrier phase, slope 1 at lock.
 
 ### function dp\_carrier\_nda\_max\_norm\_rate 
 
-_The steepest steady rate the loop has a phase to rest at on._ 
+_The steepest steady rate a second-order loop starts on and holds._ 
 ```C++
 double dp_carrier_nda_max_norm_rate (
-    const dp_carrier_nda_state_t * state
+    const dp_carrier_nda_state_t * state,
+    double slope
 ) 
 ```
 
 
 
-A second-order loop follows a ramp with a steady phase error, `rate / ki`, and its discriminator gives no more than `1/m` radians of error, so past `ki / m` it slips without end. That is the limit without noise: with it the loop starts to slip sooner, and an owner takes a share of this. A third-order loop follows a steady rate with no error and has no limit.
+A second-order loop follows a ramp from a phase that is off by a steady angle ([**dp\_carrier\_nda\_rest\_phase()**](carrier__nda__core_8h.md#function-dp_carrier_nda_rest_phase)), and its discriminator gives no more than `1/m` radians of error. Past `slope * ki / m` it has no angle to rest at and slips without end; with noise it slips sooner. This is DP\_CARRIER\_NDA\_HOLD\_SHARE of that:  The share is measured at `m` = 2 with the SNR-true denominator ([**dp\_carrier\_nda\_set\_denominator()**](carrier__nda__core_8h.md#function-dp_carrier_nda_set_denominator)) and a phase variance of 1/200 rad^2, at `bn` from 0.0074 to 0.04. `carrier_nda_fade.c hold` prints it: no slip in 300 runs of 600 s, and no start lost of 4,000 that began within 0.1 `bn` of the carrier. That is the loop's alone: an owner's lock flags may need a lower rate. Nothing is claimed for `m` of 4 or 8, or for a noisier loop. A third-order loop follows a steady rate with no angle and has no limit.
 
 
 
@@ -1316,12 +1319,27 @@ A second-order loop follows a ramp with a steady phase error, `rate / ki`, and i
 
 
 * `state` Must be non-NULL. 
+* `slope` The detector's slope over the one the loop is designed for, &gt; 0: 1 where the signal and the noise are what [**dp\_carrier\_nda\_set\_denominator()**](carrier__nda__core_8h.md#function-dp_carrier_nda_set_denominator) was told, less where the owner's arm sum loses some of the signal. 
 
 
 
 **Returns:**
 
 Cycles per sample per sample, as [**dp\_carrier\_nda\_set\_norm\_rate()**](carrier__nda__core_8h.md#function-dp_carrier_nda_set_norm_rate) takes them; infinity at order 3. 
+```C++
+#include "doppler/carrier_nda/carrier_nda_core.h"
+#include <stdio.h>
+int main (void)
+{
+  dp_carrier_nda_state_t *c
+      = dp_carrier_nda_create (0.01, 0.707, 0.0, 8, 1, 2);
+  const double top = dp_carrier_nda_max_norm_rate (c, 1.0);
+  printf ("%.3f\n", dp_carrier_nda_rest_phase (c, top, 1.0));
+  dp_carrier_nda_destroy (c);
+  return 0;  // prints 0.262: 15 degrees
+}
+```
+ 
 
 
 
@@ -1371,6 +1389,47 @@ Restores the object to its post-create state: the carrier NCO is reset to the se
 (0.0, 0.0)
 ```
  
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_carrier\_nda\_rest\_phase 
+
+_How far off the signal's phase a loop rests on a steady rate._ 
+```C++
+double dp_carrier_nda_rest_phase (
+    const dp_carrier_nda_state_t * state,
+    double rate,
+    double slope
+) 
+```
+
+
+
+A second-order loop rests where its discriminator's mean output is the rate over `ki`: `asin (m |rate| / (slope ki)) / m`. A lock statistic formed on the loop's output is lower by `cos (m angle)`, so an owner sizes its locks for it. A third-order loop rests at 0.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `rate` Cycles per sample per sample, as [**dp\_carrier\_nda\_set\_norm\_rate()**](carrier__nda__core_8h.md#function-dp_carrier_nda_set_norm_rate) takes them. 
+* `slope` As [**dp\_carrier\_nda\_max\_norm\_rate()**](carrier__nda__core_8h.md#function-dp_carrier_nda_max_norm_rate) takes it. 
+
+
+
+**Returns:**
+
+The angle's size, radians; NaN for a rate with nowhere to rest. 
+
 
 
 
@@ -2508,6 +2567,20 @@ _The discriminator's slope at lock, error per radian of carrier phase, at every 
 _Numerical guard on the arm sample's power \|z\|^2: at or below it (or NaN) the discriminator outputs 0 for both phase error and lock signal (not tunable)._ 
 ```C++
 #define DP_CARRIER_NDA_EPS `1e-12`
+```
+
+
+
+
+<hr>
+
+
+
+### define DP\_CARRIER\_NDA\_HOLD\_SHARE 
+
+_The share of a second-order loop's noise-free limit that it starts on and holds with noise._ [_**dp\_carrier\_nda\_max\_norm\_rate()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_max_norm_rate) _has the evidence._
+```C++
+#define DP_CARRIER_NDA_HOLD_SHARE `0.5`
 ```
 
 

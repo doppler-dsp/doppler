@@ -2671,16 +2671,17 @@ class AsyncDsssReceiver:
         frames of any length with no seam. Lost (after the release rule fires)
         consumes the samples and emit nothing, so the feeding loop is the same
         in every state; while tracking, the release clock runs on the two lock
-        flags after every call, or on the symbol lock flag alone with
-        `reacquire` (see `fade_hold_s`). Tracking emits symbols whether or not
-        they are data: a noise false alarm can reach tracking and emit until
-        the release rule lets it go -- or, at the default fade_hold_s of 0,
-        until reset() -- and symbol lock (`symbol_locked`) is what says the
-        symbols are a signal's, so read it rather than the count (#2439). Under
-        the specification's coupled offset + 500 Hz/s Doppler ramp the
-        pre-despread carrier loop removes the full carrier dynamics before the
-        code loop, so the recovered constellation lands cleanly on the BPSK
-        real axis.
+        flags after every code period, or on the symbol lock flag alone with
+        `reacquire` (see `fade_hold_s`). A release inside a call hands the rest
+        of the call to the search, so nothing depends on how the input is cut
+        into calls. Tracking emits symbols whether or not they are data: a
+        noise false alarm can reach tracking and emit until the release rule
+        lets it go -- or, at the default fade_hold_s of 0, until reset() -- and
+        symbol lock (`symbol_locked`) is what says the symbols are a signal's,
+        so read it rather than the count (#2439). Under the specification's
+        coupled offset + 500 Hz/s Doppler ramp the pre-despread carrier loop
+        removes the full carrier dynamics before the code loop, so the
+        recovered constellation lands cleanly on the BPSK real axis.
 
         Parameters
         ----------
@@ -2762,18 +2763,22 @@ class AsyncDsssReceiver:
           input;
         - a hand-over restarts the Dll and the RateConverter with fresh phases,
           one more close and one more output: `ceil(segments x ratio) + 1`. A
-          call holds at most one: the release clock runs once a call, at its
-          end, and the call returns after it, so no call can release, search,
-          refine and hand over again.
+          call holds at most `N` of them: one, and with `reacquire` one more
+          for every `fade_hold_s` the call is long, since a signal handed over
+          inside the call is let go only past that.
 
         So `P(x_len) = ceil(ratio x dp_dll_steps_max_out(dll, x_len + H)) + 1 +
-        ceil(segments x ratio) + 1`. It is 0 in a state that cannot reach the
-        chain within a call: a search-only receiver
+        N x (ceil(segments x ratio) + 1)`. It is 0 in a state that cannot reach
+        the chain within a call: a search-only receiver
         (dp_async_dsss_receiver_set_search_only()) reports its hits and never
         seeds, a pooled receiver waits idle for a seed given between calls, and
         lost leaves only through reset(); so such a receiver consumes into any
         out, 0 included. A Debug build holds the bound to the chain: a call
         that produces more than it aborts (#2469).
+
+        So it grows with the call: with its samples, and with `reacquire` by
+        one hand-over's few symbols for each `fade_hold_s`. Ask again before a
+        longer call; the answer for one length holds for every shorter one.
 
         Parameters
         ----------
@@ -4061,16 +4066,17 @@ class Ccsds415Receiver:
         frames of any length with no seam. Lost (after the release rule fires)
         consumes the samples and emit nothing, so the feeding loop is the same
         in every state; while tracking, the release clock runs on the two lock
-        flags after every call, or on the symbol lock flag alone with
-        `reacquire` (see `fade_hold_s`). Tracking emits symbols whether or not
-        they are data: a noise false alarm can reach tracking and emit until
-        the release rule lets it go -- or, at the default fade_hold_s of 0,
-        until reset() -- and symbol lock (`symbol_locked`) is what says the
-        symbols are a signal's, so read it rather than the count (#2439). Under
-        the specification's coupled offset + 500 Hz/s Doppler ramp the
-        pre-despread carrier loop removes the full carrier dynamics before the
-        code loop, so the recovered constellation lands cleanly on the BPSK
-        real axis.
+        flags after every code period, or on the symbol lock flag alone with
+        `reacquire` (see `fade_hold_s`). A release inside a call hands the rest
+        of the call to the search, so nothing depends on how the input is cut
+        into calls. Tracking emits symbols whether or not they are data: a
+        noise false alarm can reach tracking and emit until the release rule
+        lets it go -- or, at the default fade_hold_s of 0, until reset() -- and
+        symbol lock (`symbol_locked`) is what says the symbols are a signal's,
+        so read it rather than the count (#2439). Under the specification's
+        coupled offset + 500 Hz/s Doppler ramp the pre-despread carrier loop
+        removes the full carrier dynamics before the code loop, so the
+        recovered constellation lands cleanly on the BPSK real axis.
 
         Parameters
         ----------
@@ -4152,18 +4158,22 @@ class Ccsds415Receiver:
           input;
         - a hand-over restarts the Dll and the RateConverter with fresh phases,
           one more close and one more output: `ceil(segments x ratio) + 1`. A
-          call holds at most one: the release clock runs once a call, at its
-          end, and the call returns after it, so no call can release, search,
-          refine and hand over again.
+          call holds at most `N` of them: one, and with `reacquire` one more
+          for every `fade_hold_s` the call is long, since a signal handed over
+          inside the call is let go only past that.
 
         So `P(x_len) = ceil(ratio x dp_dll_steps_max_out(dll, x_len + H)) + 1 +
-        ceil(segments x ratio) + 1`. It is 0 in a state that cannot reach the
-        chain within a call: a search-only receiver
+        N x (ceil(segments x ratio) + 1)`. It is 0 in a state that cannot reach
+        the chain within a call: a search-only receiver
         (dp_async_dsss_receiver_set_search_only()) reports its hits and never
         seeds, a pooled receiver waits idle for a seed given between calls, and
         lost leaves only through reset(); so such a receiver consumes into any
         out, 0 included. A Debug build holds the bound to the chain: a call
         that produces more than it aborts (#2469).
+
+        So it grows with the call: with its samples, and with `reacquire` by
+        one hand-over's few symbols for each `fade_hold_s`. Ask again before a
+        longer call; the answer for one length holds for every shorter one.
 
         Parameters
         ----------

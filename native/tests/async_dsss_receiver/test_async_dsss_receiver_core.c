@@ -1740,7 +1740,7 @@ _test_lost_after_switch_off (void)
           DP_CHECK (rx->fade_hold_samples
                     == (uint64_t)llround (confirm_s * fs));
           DP_CHECK (run > rx->fade_hold_samples);
-          /* Nor late (#2461 #15): the clock is read after every call, so
+          /* Nor late (#2461 #15): the clock is read after every period, so
            * the release lands within one call past the interval. */
           DP_CHECK (run <= rx->fade_hold_samples + (uint64_t)chunk);
           DP_CHECK (fed < (uint64_t)tail_n); /* well inside the tail */
@@ -1967,7 +1967,7 @@ _test_reacquire_after_switch_off (void)
           int st = dp_async_dsss_receiver_status (rx).state;
           lost |= st == DP_ASYNC_DSSS_RX_LOST;
           /* The chunk symbol lock first reads down after: the release
-             clock counts whole calls, from that one on. */
+             clock counts code periods, from the one that dropped it. */
           if (!dropped && st == DP_ASYNC_DSSS_RX_TRACKING
               && !dp_async_dsss_receiver_get_symbol_locked (rx))
             {
@@ -1989,7 +1989,8 @@ _test_reacquire_after_switch_off (void)
           /* On time, to the call: from the start of the chunk symbol
            * lock first read down after, the release lands past
            * fade_hold_s and within one more call of it -- the clock
-           * counts whole calls. Neither early nor late. */
+           * counts code periods, the flag is read once a call. Neither
+           * early nor late. */
           DP_CHECK (rx->fade_hold_samples
                     == (uint64_t)llround (confirm_s * fs));
           DP_CHECK (dropped == 1);
@@ -11877,6 +11878,130 @@ _test_telemetry_moves_no_output (void)
   return 0;
 }
 
+typedef struct
+{
+  uint32_t nco;
+  double   chip, hz;
+  uint64_t state_samples, down, in;
+  size_t   carry;
+} same_end_t;
+
+/* The release and the search after it fall on the same input sample however
+ * the input is cut into calls. The signal, 60 ms of nothing against a 20 ms
+ * hold, and the signal again: fed a period at a time, in calls of 1,000 and
+ * of 4,096 samples, and all at once, the symbols are the same to the bit, and
+ * so is where each receiver ends (its blob is not compared: a search that is
+ * over leaves its own buffers cut as the calls were). The last has the whole
+ * release and the second hand-over inside one call.
+ *
+ * Then a flag inside a long call: cuts of 6 ms with the signal back between
+ * them, against the same 20 ms. They add to more than the hold time, but no
+ * loss is that long, so nothing is let go, however long the call.
+ * Sabotage: the clock read once a call, by the call's length -> both red. */
+static int
+_test_a_release_falls_on_one_sample (int flicker)
+{
+  const size_t    sf = 7, spc = 4, te = sf * spc, n_sym = 3000;
+  const double    fs = 4.0e6, sym_rate = 35714.29, cn0 = 70.0;
+  float _Complex *x;
+  size_t          n;
+  double         *data;
+  dp_dsss_capture (CODE7, sf, spc, fs, fs / sym_rate, 0.0, cn0, n_sym,
+                   te * 5 + 3, 7, &x, &n, &data);
+  const size_t    off = (size_t)(0.06 * fs), len = 2 * n + off;
+  float _Complex *y    = malloc (len * sizeof *y);
+  float _Complex *z    = _noise_tail (off, fs, cn0, 31);
+  size_t          used = len;
+  if (flicker)
+    {
+      const size_t cut = (size_t)(0.006 * fs), on = (size_t)(0.008 * fs);
+      used = n;
+      memcpy (y, x, n * sizeof *y);
+      for (size_t at = (size_t)(0.02 * fs); at + cut + on < n; at += cut + on)
+        memcpy (y + at, z, cut * sizeof *y);
+    }
+  else
+    {
+      memcpy (y, x, n * sizeof *y);
+      memcpy (y + n, z, off * sizeof *y);
+      memcpy (y + n + off, x, n * sizeof *y);
+    }
+  const size_t    calls[4] = { te, 1000, 4096, used };
+  float _Complex *ref      = NULL;
+  size_t          n_ref    = 0;
+  same_end_t      end      = { 0 };
+  for (int k = 0; k < 4; k++)
+    {
+      dp_async_dsss_receiver_state_t *rx
+          = _searching_rx (cn0, sym_rate, 0.02, true);
+      DP_REQUIRE (rx != NULL);
+      float _Complex *s;
+      const size_t    m = _stream (rx, y, used, calls[k], &s);
+      const dp_async_dsss_receiver_status_t st
+          = dp_async_dsss_receiver_status (rx);
+      DP_CHECK (st.state == DP_ASYNC_DSSS_RX_TRACKING);
+      /* Tracking since the second signal, or since the start of the one. */
+      DP_CHECK (flicker ? st.state_samples > n - n / 4 : st.state_samples < n);
+      /* Where it ends: the carrier's phase, the place in the code, the clocks
+         and the phase of the loss. */
+      const same_end_t e
+          = { rx->car.nco.phase, st.chip_phase,        st.doppler_hz,
+              st.state_samples,  st.both_down_samples, rx->samples_in,
+              rx->car_carry_len };
+      if (k == 0)
+        {
+          ref   = s;
+          n_ref = m;
+          end   = e;
+        }
+      else
+        {
+          DP_CHECK (m == n_ref && memcmp (s, ref, m * sizeof *s) == 0);
+          DP_CHECK (e.nco == end.nco && e.chip == end.chip && e.hz == end.hz);
+          DP_CHECK_EQ_SZ (e.state_samples, end.state_samples);
+          DP_CHECK_EQ_SZ (e.down, end.down);
+          DP_CHECK (e.in == end.in && e.carry == end.carry);
+          free (s);
+        }
+      dp_async_dsss_receiver_destroy (rx);
+    }
+  free (ref);
+  free (x);
+  free (y);
+  free (z);
+  free (data);
+  return 0;
+}
+
+/* The bound on a call's output counts the hand-overs it can hold: with a
+ * release that searches again, one more for every hold time it is long.
+ * Without that release, one, whatever the length. */
+static int
+_test_the_output_bound_counts_the_handovers (void)
+{
+  const double sym_rate = 35714.29, hold = 0.02;
+  size_t       more[2];
+  for (int re = 0; re < 2; re++)
+    {
+      dp_async_dsss_receiver_state_t *rx
+          = _searching_rx (70.0, sym_rate, hold, re != 0);
+      dp_async_dsss_receiver_state_t *never
+          = _searching_rx (70.0, sym_rate, 0.0, false);
+      DP_REQUIRE (rx != NULL && never != NULL);
+      const size_t len = 5 * (size_t)(rx->fade_hold_samples + 1);
+      more[re]         = dp_async_dsss_receiver_steps_max_out (rx, len)
+                         - dp_async_dsss_receiver_steps_max_out (never, len);
+      if (re)
+        DP_CHECK_EQ_SZ (
+            more[re],
+            5 * ((size_t)ceil ((double)rx->segments * rx->rc->rate) + 1));
+      dp_async_dsss_receiver_destroy (rx);
+      dp_async_dsss_receiver_destroy (never);
+    }
+  DP_CHECK_EQ_SZ (more[0], 0);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -11908,6 +12033,10 @@ main (void)
   (void)_test_telemetry_reaches_the_search ();
   (void)_test_seed_on_searching_flavor ();
   (void)_test_lost_after_switch_off ();
+  DP_CHECK (_test_a_release_falls_on_one_sample (0) == 0);
+  /* The flag that rises and falls inside a long call. */
+  DP_CHECK (_test_a_release_falls_on_one_sample (1) == 0);
+  DP_CHECK (_test_the_output_bound_counts_the_handovers () == 0);
   (void)_test_reacquire_after_switch_off ();
   (void)_test_release_clock_ignores_constant_runs ();
   (void)_test_reacquire_is_symbol_lock_alone ();

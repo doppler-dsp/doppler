@@ -597,7 +597,7 @@ dp_async_dsss_pool_push (dp_async_dsss_pool_state_t *s,
   s->samples += x_len;
   /* Every receiver call is exactly one period on the shared grid, so where
      each call starts and ends -- and where a receiver reads its release
-     clock, once per call -- is a position in the stream. The carry first,
+     clock, once a period -- is a position in the stream. The carry first,
      then whole periods straight from x, then the rest into the carry. */
   size_t pos = 0;
   if (s->carry_len)

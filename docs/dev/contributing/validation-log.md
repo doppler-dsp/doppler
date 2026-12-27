@@ -67,7 +67,7 @@ listed the moment its folder exists. There is no list here to update.
 
 <!-- validation-log:start -->
 
-**48 objects certified** — 34 of the 93 `objects/*.toml` jm fragments, plus 14 with no object manifest at all (`buffer`, `ccsds_tm`, `conv`, `detection`, `dp_parallel`, `ema`, `framer`, `mpsk`, `resamp`, `rs`, `wfm_compose`, `wfm_frame`, `wfm_plan`, `wfmgen`): a function primitive, or a core declared another way. Not every fragment is a DSP object with an envelope worth certifying, so read the denominator as a ceiling rather than a target — and note the two counts are different populations, not a percentage.
+**50 objects certified** — 36 of the 93 `objects/*.toml` jm fragments, plus 14 with no object manifest at all (`buffer`, `ccsds_tm`, `conv`, `detection`, `dp_parallel`, `ema`, `framer`, `mpsk`, `resamp`, `rs`, `wfm_compose`, `wfm_frame`, `wfm_plan`, `wfmgen`): a function primitive, or a core declared another way. Not every fragment is a DSP object with an envelope worth certifying, so read the denominator as a ceiling rather than a target — and note the two counts are different populations, not a percentage.
 
 | object                                                                                                                                          | module        | limits | findings | still open                 |
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------ | -------- | -------------------------- |
@@ -96,6 +96,8 @@ listed the moment its folder exists. There is no list here to update.
 | [NCO](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/source/tests/validation/nco/results.md)                                      | `source`      | 18/18  | 9        | none                       |
 | [PSD](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/spectral/tests/validation/psd/results.md)                                    | `spectral`    | 30/30  | 16       | 3 — F11, F12, F14          |
 | [The Spectrogram](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/spectral/tests/validation/spectrogram/results.md)                | `spectral`    | 36/36  | 12       | none                       |
+| [Telemetry](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/telemetry/tests/validation/dp_tlm/results.md)                          | `telemetry`   | 34/34  | 3        | none                       |
+| [Telemetry capture](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/telemetry/tests/validation/dp_tlm_capture/results.md)          | `telemetry`   | 20/20  | 1        | none                       |
 | [CarrierNda](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/carrier_nda/results.md)                        | `track`       | 55/55  | 14       | 6 — F4, F5, F6, F7, F8, F9 |
 | [Dll: its lock interval and its code wraps](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/dll/results.md) | `track`       | 4/4    | 2        | none                       |
 | [LoopFilter](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/loop_filter/results.md)                        | `track`       | 26/26  | 10       | 1 — F6                     |

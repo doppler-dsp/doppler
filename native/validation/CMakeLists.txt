@@ -401,6 +401,18 @@ dp_gnu_compile_options(validate_lock_combine_verify PRIVATE -O3)
 add_test(NAME validate_lock_combine_verify
          COMMAND validate_lock_combine_verify --check)
 
+# Where telemetry places an event, against integer arithmetic, for one input
+# cut into blocks in several ways and with samples lost.
+add_executable(validate_dp_tlm_clock
+               ${CMAKE_CURRENT_SOURCE_DIR}/dp_tlm_clock.c)
+target_include_directories(validate_dp_tlm_clock
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_dp_tlm_clock PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_dp_tlm_clock PRIVATE -O3)
+add_test(NAME validate_dp_tlm_clock
+         COMMAND validate_dp_tlm_clock --check)
+
 # The sync word search's false alarms and its place, against the closed form
 # and against the search without a span.
 add_executable(validate_syncword_verify

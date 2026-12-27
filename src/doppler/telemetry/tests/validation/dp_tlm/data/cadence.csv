@@ -1,0 +1,41 @@
+cut,event,sampler,windows,empty,wrong,off_grid,dropped
+whole,epoch,last,250.0,0.0,0.0,910.0,0.0
+whole,epoch,min,250.0,0.0,0.0,910.0,0.0
+whole,epoch,max,250.0,0.0,0.0,910.0,0.0
+whole,epoch,mean,250.0,0.0,0.0,910.0,0.0
+whole,symbol,last,188.0,62.0,0.0,507.0,0.0
+whole,symbol,min,188.0,62.0,0.0,507.0,0.0
+whole,symbol,max,188.0,62.0,0.0,507.0,0.0
+whole,symbol,mean,188.0,62.0,0.0,507.0,0.0
+one sample,epoch,last,250.0,0.0,0.0,910.0,0.0
+one sample,epoch,min,250.0,0.0,0.0,910.0,0.0
+one sample,epoch,max,250.0,0.0,0.0,910.0,0.0
+one sample,epoch,mean,250.0,0.0,0.0,910.0,0.0
+one sample,symbol,last,188.0,62.0,0.0,507.0,0.0
+one sample,symbol,min,188.0,62.0,0.0,507.0,0.0
+one sample,symbol,max,188.0,62.0,0.0,507.0,0.0
+one sample,symbol,mean,188.0,62.0,0.0,507.0,0.0
+1000.0,epoch,last,250.0,0.0,0.0,910.0,0.0
+1000.0,epoch,min,250.0,0.0,0.0,910.0,0.0
+1000.0,epoch,max,250.0,0.0,0.0,910.0,0.0
+1000.0,epoch,mean,250.0,0.0,0.0,910.0,0.0
+1000.0,symbol,last,188.0,62.0,0.0,507.0,0.0
+1000.0,symbol,min,188.0,62.0,0.0,507.0,0.0
+1000.0,symbol,max,188.0,62.0,0.0,507.0,0.0
+1000.0,symbol,mean,188.0,62.0,0.0,507.0,0.0
+4096.0,epoch,last,250.0,0.0,0.0,910.0,0.0
+4096.0,epoch,min,250.0,0.0,0.0,910.0,0.0
+4096.0,epoch,max,250.0,0.0,0.0,910.0,0.0
+4096.0,epoch,mean,250.0,0.0,0.0,910.0,0.0
+4096.0,symbol,last,188.0,62.0,0.0,507.0,0.0
+4096.0,symbol,min,188.0,62.0,0.0,507.0,0.0
+4096.0,symbol,max,188.0,62.0,0.0,507.0,0.0
+4096.0,symbol,mean,188.0,62.0,0.0,507.0,0.0
+random,epoch,last,250.0,0.0,0.0,910.0,0.0
+random,epoch,min,250.0,0.0,0.0,910.0,0.0
+random,epoch,max,250.0,0.0,0.0,910.0,0.0
+random,epoch,mean,250.0,0.0,0.0,910.0,0.0
+random,symbol,last,188.0,62.0,0.0,507.0,0.0
+random,symbol,min,188.0,62.0,0.0,507.0,0.0
+random,symbol,max,188.0,62.0,0.0,507.0,0.0
+random,symbol,mean,188.0,62.0,0.0,507.0,0.0

@@ -59,11 +59,11 @@ from doppler.wfm import SampleClock, wfm_awgn_amplitude
 
 N = 10  # emitters, and receivers
 ESN0_DB = 4.0  # each emitter's Es/N0: the link's floor
-FADE_HOLD_S = 0.1  # the signal gone this long before a receiver lets go
-#: The loop: nine frames, 3 s. The emitters are on the air for eight.
+FADE_HOLD_S = 0.3  # the signal gone this long before a receiver lets go
+#: The loop: nine frames, 3 s. The emitters are on the air for seven.
 FRAME = round(POINT.frame_sym * FS / POINT.symbol_rate * 3) / 3  # samples
 LOOP = round(9 * FRAME)
-ON = round(8 * FRAME)
+ON = round(7 * FRAME)
 WRITE = 11_000  # the writer's block, 1 ms: a divisor of LOOP
 IDLE_S = 0.5e-3  # the reader's sleep when no group is ready
 TRACKING = 2

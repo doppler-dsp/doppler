@@ -8,7 +8,7 @@
 
 
 
-_One telemetry sample: a probe's scalar value at sample index_ `n` _._[More...](#detailed-description)
+_One telemetry sample: a probe's scalar value at an input sample._ [More...](#detailed-description)
 
 * `#include <dp_tlm_core.h>`
 
@@ -87,7 +87,7 @@ _One telemetry sample: a probe's scalar value at sample index_ `n` _._[More...](
 ## Detailed Description
 
 
-16 bytes, 8-aligned — one ring slot. `value` is float: ~7 significant digits is ample for diagnostics (timing error, dB gains, lock metrics); `flags` reserves room for a future wide-value record class. 
+16 bytes, 8-aligned — one ring slot. `value` is float: ~7 significant digits is ample for diagnostics (timing error, dB gains, lock metrics). The time is a whole input sample: the one being taken at the event. 
 
 
     
@@ -104,7 +104,7 @@ uint16_t dp_tlm_rec_t::flags;
 
 
 
-Reserved; 0. 
+Reserved; always 0. 
  
 
 
@@ -122,7 +122,8 @@ uint64_t dp_tlm_rec_t::n;
 
 
 
-Caller-stamped sample index (dp\_tlm\_set\_now). 
+The event's input sample, or [**DP\_TLM\_UNPLACED**](dp__tlm__core_8h.md#define-dp_tlm_unplaced) if it could not be placed. 
+ 
 
 
         

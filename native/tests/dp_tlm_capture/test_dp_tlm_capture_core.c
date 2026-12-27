@@ -15,6 +15,8 @@
 #include "doppler/dp_tlm_capture/dp_tlm_capture_core.h"
 #include "dp_test.h"
 
+#include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -250,6 +252,9 @@ main (void)
     DP_CHECK (dp_tlm_probe (t, "rx.car.e", 1) == 0);
     DP_CHECK (dp_tlm_probe (t, "rx.car.freq", 1) == 1);
     DP_CHECK (dp_tlm_probe (t, "rx.sync.mu", 4) == 2);
+    int en = dp_tlm_enable (t, "rx.symbol");
+    DP_CHECK (dp_tlm_probe_on (t, "rx.sym.i", 1, en) == 3);
+    DP_CHECK (dp_tlm_enable_delay (t, en, 1234.5) == DP_OK);
 
     /* A clock that exists but states NO rate -- raw and CSV sources carry
        none. "rate unknown" and "exactly 0 Hz" must not be the same bytes, so
@@ -270,6 +275,11 @@ main (void)
         DP_CHECK (strstr (js, "\"rx.car.e\": 0") != NULL);
         DP_CHECK (strstr (js, "\"rx.car.freq\": 1") != NULL);
         DP_CHECK (strstr (js, "\"rx.sync.mu\": 2") != NULL);
+        /* Which event each is sampled on, and each event's delay. */
+        DP_CHECK (strstr (js, "\"rx.car.e\": \"block\"") != NULL);
+        DP_CHECK (strstr (js, "\"rx.sym.i\": \"rx.symbol\"") != NULL);
+        DP_CHECK (strstr (js, "\"block\": {\"delay\": 0}") != NULL);
+        DP_CHECK (strstr (js, "\"rx.symbol\": {\"delay\": 1234.5}") != NULL);
         DP_CHECK (strstr (js, "\"fs\"") == NULL);
         /* An omitted probe would make a record's `probe` field unresolvable,
            so silence about a silent probe is not acceptable. */
@@ -609,6 +619,148 @@ main (void)
     dp_tlm_destroy (t);
   }
   DP_CHECK (dp_tlm_capture_destroy (NULL) == DP_OK); /* NULL-safe, and quiet */
+
+  /* ── a table, from memory and from the file: the same bytes ──────────── */
+  {
+    static const char want[]
+        = "sample,rx.epoch.e,rx.sym.i,rx.sym.i.min,\"a,\"\"b\"\"\"\n"
+          "0,0.100000001,,,\n"
+          "100,0.200000003,5,-1,7\n"
+          "100,0.200000003,5,,8\n" /* that probe reported twice */
+          "200,0.300000012,5,,nan\n"
+          "300,inf,6,6,\n"
+          "400,-inf,6,,\n"; /* flushed at close: 400 was taken */
+    char path[2][256], csv[2][64];
+    for (int file = 0; file < 2; file++)
+      {
+        dp_tlm_t *t = dp_tlm_create (8);
+        const int e = dp_tlm_enable (t, "rx.epoch");
+        const int s = dp_tlm_enable (t, "rx.symbol");
+        DP_REQUIRE (dp_tlm_enable_delay (t, s, 12.5) == DP_OK);
+        const int a = dp_tlm_probe_on (t, "rx.epoch.e", 1, e);
+        const int b = dp_tlm_probe_on (t, "rx.sym.i", 1, s);
+        DP_REQUIRE (dp_tlm_set_cadence (t, "rx.epoch", 100, NULL) == DP_OK);
+        DP_REQUIRE (dp_tlm_set_cadence (t, "rx.sym", 100, "min,last")
+                    == DP_OK);
+        const int c = dp_tlm_probe (t, "a,\"b\"", 1); /* a name to quote */
+        snprintf (path[file], sizeof path[file], "%s", scratch ("table"));
+        snprintf (csv[file], sizeof csv[file], "tlm_capture_%d.csv", file);
+        dp_sample_clock_t clk;
+        dp_sample_clock_init (&clk, 1e6, 1);
+        dp_tlm_capture_t *cap
+            = dp_tlm_capture_open (t, 200, file ? path[file] : NULL, &clk);
+        DP_REQUIRE (cap != NULL);
+        const float ev[] = { 0.1f, 0.2f, 0.3f, INFINITY, -INFINITY };
+        for (int k = 0; k < 5; k++)
+          {
+            dp_tlm_set_now (t, (uint64_t)k * 100);
+            dp_tlm_latch (t, e, (dp_tlm_at_t){ k * 100 - (k > 0), 0, 0 });
+            dp_tlm_emit (t, a, ev[k]);
+            const int64_t at[] = { 10, 100, 250 };
+            const double  v[]  = { -1.0, 5.0, 6.0 };
+            for (int m = 0; m < 3; m++)
+              if (at[m] / 100 == k)
+                {
+                  dp_tlm_latch (t, s, (dp_tlm_at_t){ at[m], 0, 0 });
+                  dp_tlm_emit (t, b, v[m]);
+                }
+            if (k == 1)
+              {
+                dp_tlm_emit (t, c, 7.0);
+                dp_tlm_emit (t, c, 8.0);
+                /* Two events nobody could place: no row, and counted. */
+                dp_tlm_probe_on (t, "lost", 1, e);
+                dp_tlm_latch (t, e, (dp_tlm_at_t){ 0, 0, 1 });
+                dp_tlm_emit (t, dp_tlm_probe_id (t, "lost"), 1.0);
+                dp_tlm_emit (t, dp_tlm_probe_id (t, "lost"), 1.0);
+              }
+            if (k == 2)
+              dp_tlm_emit (t, c, (double)NAN);
+          }
+        const char *cols = "rx.epoch,rx.sym,a";
+        DP_CHECK (dp_tlm_capture_write_csv (cap, csv[file], NULL)
+                  == DP_ERR_INVALID); /* still open */
+        DP_REQUIRE (dp_tlm_capture_close (cap) == DP_OK);
+        DP_CHECK (dp_tlm_capture_fs (cap) == 1e6);
+        /* "a" is no prefix of the quoted name, which has no dot. */
+        DP_CHECK (dp_tlm_capture_write_csv (cap, csv[file], cols)
+                  == DP_ERR_INVALID);
+        DP_CHECK (dp_tlm_capture_write_csv (cap, csv[file], NULL) == 2);
+        DP_CHECK (dp_tlm_capture_unplaced (cap) == 2);
+        size_t len = 0;
+        char  *got = slurp (csv[file], &len);
+        DP_REQUIRE (got != NULL);
+        /* All but the last column, which is "lost" and empty. */
+        char *w = got, *r = got;
+        for (; *r; r++)
+          if (r[0] == ',' && (r[1] == '\n' || strncmp (r, ",lost", 5) == 0))
+            r += r[1] == '\n' ? 0 : 4;
+          else
+            *w++ = *r;
+        *w = '\0';
+        DP_CHECK (strcmp (got, want) == 0);
+        if (strcmp (got, want) != 0)
+          DP_TEST_ERR ("%s\n---\n%s\n", got, want);
+        free (got);
+        /* Columns in the order asked for, a probe named twice once. */
+        DP_CHECK (
+            dp_tlm_capture_write_csv (cap, csv[file], "rx.sym.i,rx.epoch.e,rx")
+            == 0);
+        got = slurp (csv[file], &len);
+        DP_REQUIRE (got != NULL);
+        DP_CHECK (
+            strncmp (got, "sample,rx.sym.i,rx.sym.i.min,rx.epoch.e\n", 40)
+            == 0);
+        free (got);
+        remove (csv[file]);
+        DP_CHECK (dp_tlm_capture_write_csv (cap, "no/such/dir/x.csv", NULL)
+                  == DP_ERR_SEND);
+        DP_CHECK (dp_tlm_capture_write_csv (cap, NULL, NULL)
+                  == DP_ERR_INVALID);
+        dp_tlm_capture_destroy (cap);
+        dp_tlm_destroy (t);
+      }
+    DP_CHECK (dp_tlm_capture_write_csv (NULL, "x.csv", NULL)
+              == DP_ERR_INVALID);
+
+    /* ── the file read back, its names and what they mean ──────────────── */
+    dp_tlm_capture_t *m = dp_tlm_capture_load (path[1]);
+    DP_REQUIRE (m != NULL);
+    dp_tlm_t *t = dp_tlm_capture_context (m);
+    DP_CHECK (dp_tlm_probe_id (t, "rx.sym.i.min") == 2);
+    DP_CHECK (strcmp (dp_tlm_probe_name (t, 3), "a,\"b\"") == 0);
+    DP_CHECK (strcmp (t->enables[t->probes[1].enable].name, "rx.symbol") == 0);
+    DP_CHECK (t->enables[t->probes[1].enable].delay == 12.5);
+    DP_CHECK (t->probes[3].enable == 0);
+    DP_CHECK (dp_tlm_capture_fs (m) == 1e6);
+    DP_CHECK (dp_tlm_capture_unplaced (m) == 2);
+    DP_CHECK (dp_tlm_capture_unplaced (NULL) == 0);
+    size_t len = 0;
+    char  *raw = slurp (path[1], &len);
+    DP_REQUIRE (raw != NULL);
+    DP_CHECK (len == dp_tlm_capture_count (m) * sizeof (dp_tlm_rec_t));
+    DP_CHECK (memcmp (raw, dp_tlm_capture_records (m), len) == 0);
+    DP_CHECK (dp_tlm_capture_destroy (m) == DP_OK);
+
+    /* A file with its end missing, or part of a record too much, is refused,
+     * and errno says it was not the system; one that is not there is refused
+     * by the system. */
+    FILE *f = fopen (path[1], "wb");
+    DP_REQUIRE (f != NULL);
+    fwrite (raw, sizeof (dp_tlm_rec_t), 2, f);
+    fclose (f);
+    DP_CHECK (dp_tlm_capture_load (path[1]) == NULL && errno == 0);
+    f = fopen (path[1], "wb");
+    DP_REQUIRE (f != NULL);
+    fwrite (raw, 1, len, f);
+    fputc (0, f); /* every record, and part of one more */
+    fclose (f);
+    free (raw);
+    DP_CHECK (dp_tlm_capture_load (path[1]) == NULL && errno == 0);
+    (void)scratch ("table"); /* removes the file and its sidecar */
+    DP_CHECK (dp_tlm_capture_load (path[1]) == NULL && errno != 0);
+    DP_CHECK (dp_tlm_capture_load (NULL) == NULL);
+  }
 
   DP_TEST_END ("test_dp_tlm_capture_core");
 }

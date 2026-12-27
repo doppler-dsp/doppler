@@ -29,6 +29,8 @@ const jm_any_fn jm_bound_symbols_dp_tlm[] = {
     (jm_any_fn)dp_tlm_probe_id,
     (jm_any_fn)dp_tlm_emit_checked,
     (jm_any_fn)dp_tlm_set_decim,
+    (jm_any_fn)dp_tlm_set_cadence,
+    (jm_any_fn)dp_tlm_flush,
     (jm_any_fn)dp_tlm_probe_name,
     (jm_any_fn)dp_tlm_probe_count,
     (jm_any_fn)dp_tlm_capacity,
@@ -37,6 +39,8 @@ const jm_any_fn jm_bound_symbols_dp_tlm[] = {
     (jm_any_fn)dp_tlm_stats,
     (jm_any_fn)dp_tlm_read_max_out,
     (jm_any_fn)dp_tlm_read,
+    (jm_any_fn)dp_tlm_read_placed,
+    (jm_any_fn)dp_tlm_unplaced,
     (jm_any_fn)dp_tlm_dropped,
     (jm_any_fn)dp_tlm_emitted,
 };

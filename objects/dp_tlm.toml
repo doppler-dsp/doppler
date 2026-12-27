@@ -70,7 +70,7 @@ record_dtype = "dp_tlm_rec_t"
 # just-makeit#803.
 params = [{ name = "n", type = "size_t", default = "0" }]
 result_fields = [
-  { name = "n", type = "uint64_t", doc = "Caller-stamped sample index (dp_tlm_set_now)." },
+  { name = "n", type = "uint64_t", doc = "The event's input sample; all ones if it was not placed." },
   { name = "value", type = "float", doc = "The scalar, narrowed to float." },
   { name = "probe", type = "uint16_t", doc = "Probe id; index into the registry." },
   { name = "flags", type = "uint16_t", doc = "Reserved; always 0." },
@@ -112,6 +112,22 @@ params = [
   { name = "name", type = "const char *" },
   { name = "decim", type = "uint32_t" },
 ]
+
+[[dp_tlm.methods]]
+name = "set_cadence"
+arg_type = "void"
+return_type = "int"
+status_return = true
+params = [
+  { name = "name", type = "const char *" },
+  { name = "samples", type = "uint64_t" },
+  { name = "sampler", type = "const char *", default = '"last"' },
+]
+
+[[dp_tlm.methods]]
+name = "flush"
+arg_type = "void"
+return_type = "void"
 
 # `fn` (just-makeit#805 §A2) binds the VALIDATING twin, not the hot-path
 # inline. `dp_tlm_emit` is JM_FORCEINLINE and checks only the array bound —
@@ -191,6 +207,12 @@ expr = "dp_tlm_dropped(self->handle)"
 doc = "Records lost to ring overrun over this context's lifetime, monotonic. Non-zero means a hole; prefer a `Capture`, which makes overrun arithmetically impossible rather than merely countable."
 
 [[dp_tlm.properties]]
+name = "unplaced"
+type = "uint64_t"
+expr = "dp_tlm_unplaced(self->handle)"
+doc = "Events that could not be placed on the input and that `read_dict(index=True)` left out, over this context's lifetime."
+
+[[dp_tlm.properties]]
 name = "probe_count"
 type = "size_t"
 expr = "dp_tlm_probe_count(self->handle)"
@@ -241,9 +263,11 @@ Parameters
 n : int, optional
     Records wanted; 0 (the default) means everything available.
 index : bool, optional
-    When True each value is ``(n, values)`` — the sample indices
-    alongside the values, so a real time axis is ``n / fs``. When
-    False (the default) each value is just the values array.
+    When True each value is ``(n, values)`` — the input sample of each
+    event, a whole number, so a real time axis is ``n / fs``. Events that
+    could not be placed on the input are left out of these pairs, and
+    counted in ``unplaced``. When False (the default) each value is just
+    the values array, with every record in it.
 
 Returns
 -------

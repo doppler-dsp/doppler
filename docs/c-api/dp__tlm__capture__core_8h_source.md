@@ -46,7 +46,16 @@ size_t dp_tlm_capture_read (const dp_tlm_capture_t *c, size_t n,
 
 uint64_t dp_tlm_capture_dropped (const dp_tlm_capture_t *c);
 
+uint64_t dp_tlm_capture_unplaced (const dp_tlm_capture_t *c);
+
 dp_tlm_t *dp_tlm_capture_context (const dp_tlm_capture_t *c);
+
+double dp_tlm_capture_fs (const dp_tlm_capture_t *c);
+
+dp_tlm_capture_t *dp_tlm_capture_load (const char *path);
+
+int64_t dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
+                                  const char *probes);
 
 int dp_tlm_capture_destroy (dp_tlm_capture_t *c);
 

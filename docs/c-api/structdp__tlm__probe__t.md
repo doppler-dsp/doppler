@@ -8,7 +8,7 @@
 
 
 
-_Per-probe registry entry: name, decimation and accounting._ [More...](#detailed-description)
+_Per-probe registry entry: name, enable, thinning and accounting._ [More...](#detailed-description)
 
 * `#include <dp_tlm_core.h>`
 
@@ -36,10 +36,15 @@ _Per-probe registry entry: name, decimation and accounting._ [More...](#detailed
 
 | Type | Name |
 | ---: | :--- |
-|  uint32\_t | [**decim**](#variable-decim)  <br> |
-|  uint64\_t | [**emitted**](#variable-emitted)  <br> |
-|  char | [**name**](#variable-name)  <br> |
-|  uint32\_t | [**phase**](#variable-phase)  <br> |
+|  [**uint32\_t**](structdp__tlm__probe__t.md#variable-enable) | [**decim**](#variable-decim)  <br> |
+|  [**uint8\_t**](structdp__tlm__probe__t.md#variable-enable) | [**derived**](#variable-derived)  <br> |
+|  [**uint64\_t**](structdp__tlm__probe__t.md#variable-enable) | [**emitted**](#variable-emitted)  <br> |
+|  uint16\_t | [**enable**](#variable-enable)  <br> |
+|  [**uint32\_t**](structdp__tlm__probe__t.md#variable-enable) | [**every**](#variable-every)  <br> |
+|  [**char**](structdp__tlm__probe__t.md#variable-enable) | [**name**](#variable-name)  <br> |
+|  [**uint32\_t**](structdp__tlm__probe__t.md#variable-enable) | [**phase**](#variable-phase)  <br> |
+|  [**uint8\_t**](structdp__tlm__probe__t.md#variable-enable) | [**routed**](#variable-routed)  <br> |
+|  [**dp\_tlm\_window\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_window_t) \* | [**window**](#variable-window)  <br> |
 
 
 
@@ -87,7 +92,7 @@ _Per-probe registry entry: name, decimation and accounting._ [More...](#detailed
 ## Detailed Description
 
 
-`phase` counts events between emits and is producer-owned (hot path); `emitted` counts records actually written (post-decimation, post-drop), so a consumer can reconcile losses against the ring's dropped counter. 
+`phase` is producer-owned (hot path); `emitted` counts records actually written (post-decimation, post-drop), so a consumer can reconcile losses against the ring's dropped counter. 
 
 
     
@@ -113,6 +118,24 @@ Emit every decim-th event, &gt;= 1.
 
 
 
+### variable derived 
+
+```C++
+uint8_t dp_tlm_probe_t::derived;
+```
+
+
+
+A sampler's, not an object's. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable emitted 
 
 ```C++
@@ -122,6 +145,42 @@ uint64_t dp_tlm_probe_t::emitted;
 
 
 Records written into the ring. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable enable 
+
+```C++
+uint16_t dp_tlm_probe_t::enable;
+```
+
+
+
+Enable it reports on. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable every 
+
+```C++
+uint32_t dp_tlm_probe_t::every;
+```
+
+
+
+What `phase` counts to: `decim`, or 1 if `routed`. 
  
 
 
@@ -157,7 +216,43 @@ uint32_t dp_tlm_probe_t::phase;
 
 
 
-Producer-owned event counter. 
+Producer-owned report counter. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable routed 
+
+```C++
+uint8_t dp_tlm_probe_t::routed;
+```
+
+
+
+Not a plain probe of the block: on an enable of its own, or on a cadence. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable window 
+
+```C++
+dp_tlm_window_t* dp_tlm_probe_t::window;
+```
+
+
+
+Its cadence; NULL: by `decim`. 
  
 
 

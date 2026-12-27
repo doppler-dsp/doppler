@@ -14,6 +14,7 @@ target_include_directories(
                              ${CMAKE_SOURCE_DIR}/native/inc/doppler/dp_tlm_capture)
 target_link_libraries(dp_tlm_capture_core PUBLIC
     Threads::Threads
+    wfm_cjson_core
     dp_interrupt_guard_core
     dp_tlm_core
     timing_core)
@@ -38,6 +39,7 @@ add_executable(test_dp_tlm_capture_core
                ${CMAKE_SOURCE_DIR}/native/tests/dp_tlm_capture/test_dp_tlm_capture_symbols.c)
 target_link_libraries(test_dp_tlm_capture_core
                       PRIVATE dp_tlm_capture_core Threads::Threads
+    wfm_cjson_core
     dp_interrupt_guard_core
     dp_tlm_core
     timing_core
@@ -53,6 +55,7 @@ add_executable(
   ${CMAKE_SOURCE_DIR}/native/benchmarks/dp_tlm_capture/bench_dp_tlm_capture_core.c)
 target_link_libraries(bench_dp_tlm_capture_core
                       PRIVATE dp_tlm_capture_core Threads::Threads
+    wfm_cjson_core
     dp_interrupt_guard_core
     dp_tlm_core
     timing_core

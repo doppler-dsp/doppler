@@ -32,6 +32,10 @@ const jm_any_fn jm_bound_symbols_dp_tlm_capture[] = {
     (jm_any_fn)dp_tlm_capture_read_max_out,
     (jm_any_fn)dp_tlm_capture_read,
     (jm_any_fn)dp_tlm_capture_dropped,
+    (jm_any_fn)dp_tlm_capture_unplaced,
     (jm_any_fn)dp_tlm_capture_context,
+    (jm_any_fn)dp_tlm_capture_fs,
+    (jm_any_fn)dp_tlm_capture_load,
+    (jm_any_fn)dp_tlm_capture_write_csv,
     (jm_any_fn)dp_tlm_capture_destroy,
 };

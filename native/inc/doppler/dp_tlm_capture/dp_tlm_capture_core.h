@@ -220,7 +220,8 @@ int dp_tlm_capture_block (dp_tlm_capture_t *c);
 /**
  * @brief Final boundary, then flush, join, and write the sidecar.
  *
- * Sweeps the tail the last block left behind, drains the staging buffers,
+ * Sweeps the tail the last block left behind, writes the complete windows of
+ * probes on a cadence (dp_tlm_flush()), drains the staging buffers,
  * joins the writer thread, closes the file and writes `<path>-meta`.
  * Idempotent: a second call is a no-op returning the first call's verdict.
  *
@@ -389,6 +390,18 @@ size_t dp_tlm_capture_read (const dp_tlm_capture_t *c, size_t n,
 uint64_t dp_tlm_capture_dropped (const dp_tlm_capture_t *c);
 
 /**
+ * @brief Records of events that have no place on the input.
+ *
+ * They are among dp_tlm_capture_count()'s and in dp_tlm_capture_records(),
+ * their @c n ::DP_TLM_UNPLACED.  dp_tlm_capture_write_csv() leaves them out,
+ * and so does a reader that pairs values with their input samples.
+ *
+ * @param c  The capture; NULL returns 0.
+ * @return How many the boundaries so far have collected.
+ */
+uint64_t dp_tlm_capture_unplaced (const dp_tlm_capture_t *c);
+
+/**
  * @brief The context this capture drains, borrowed.
  *
  * A capture's records carry probe *ids*; turning those back into names needs
@@ -404,6 +417,99 @@ uint64_t dp_tlm_capture_dropped (const dp_tlm_capture_t *c);
  * @return The context passed to open, borrowed.
  */
 dp_tlm_t *dp_tlm_capture_context (const dp_tlm_capture_t *c);
+
+/**
+ * @brief The nominal sample rate, from the clock at close or the sidecar.
+ *
+ * @param c  The capture; NULL returns 0.
+ * @return Samples per second, or 0 if none was stated or it is still open.
+ */
+double dp_tlm_capture_fs (const dp_tlm_capture_t *c);
+
+/**
+ * @brief Reads a filed capture back: a closed capture held in memory.
+ *
+ * It has the records, and a context of its own with the probes, enables and
+ * delays the sidecar names, so everything that works on a capture made here
+ * works on one from a file.  Nothing can be attached to it.
+ *
+ * @param path  The file dp_tlm_capture_open() was given; its `<path>-meta`
+ *              has to lie beside it.
+ * @return New capture, to be freed with dp_tlm_capture_destroy(), or NULL: a
+ *         file that cannot be read (@c errno says why), or, with @c errno 0,
+ *         one that is not a capture or not all of it.
+ *
+ * @code
+ * >>> import os, tempfile
+ * >>> from doppler.telemetry import Capture, MemoryCapture, Telemetry
+ * >>> tlm = Telemetry(1 << 12)
+ * >>> pid = tlm.probe("agc.gain_db")
+ * >>> path = os.path.join(tempfile.mkdtemp(), "rx.tlm")
+ * >>> with Capture(tlm, 256, path, None):
+ * ...     tlm.set_now(256)
+ * ...     tlm.emit(pid, 1.5)
+ * >>> n, v = MemoryCapture.load(path).read_dict(index=True)["agc.gain_db"]
+ * >>> n.tolist(), v.tolist()
+ * ([256], [1.5])
+ *
+ * @endcode
+ */
+dp_tlm_capture_t *dp_tlm_capture_load (const char *path);
+
+/**
+ * @brief Writes a closed capture as CSV: input samples, then the probes.
+ *
+ * The first column is @c sample, the others are the probes by name.  There is
+ * a row for each @c n at which some probe written has a record, in rising
+ * order; so with a cadence shorter than the time between events the sample
+ * column has gaps.  A value reads back to the same float.
+ *
+ * A cell is empty where its probe has no record at that @c n, with one
+ * exception: a probe on a cadence with the sampler last is a register, and
+ * its cell holds the value it still has, from its first record on.  That is
+ * so after a signal is lost and its loops are released, too: the value stays
+ * and describes nothing any more.  Write the object's state or lock probe
+ * beside it, which is the column that tells.
+ *
+ * A probe that reports twice at one @c n gets a second row.  Events without a
+ * place have no row; the return value says how many there were, which for
+ * every probe is dp_tlm_capture_unplaced().
+ *
+ * @param c       A closed capture, of memory or of a file.
+ * @param path    CSV file; truncated if it exists.
+ * @param probes  Probes or prefixes, with commas between, in the order of the
+ *                columns: "rx.state,rx.code".  NULL or "" is every probe.
+ * @return Events left out because they had no place; or ::DP_ERR_INVALID on
+ *         a NULL, a capture still open or a name no probe has,
+ *         ::DP_ERR_MEMORY, or ::DP_ERR_SEND if a file cannot be read or
+ *         written.
+ *
+ * @code
+ * >>> import os, tempfile
+ * >>> from doppler.telemetry import MemoryCapture, Telemetry
+ * >>> tlm = Telemetry(1 << 12)
+ * >>> a, b = tlm.probe("agc.gain_db"), tlm.probe("agc.p_avg")
+ * >>> tlm.set_cadence("agc.gain_db", 100)
+ * >>> with MemoryCapture(tlm, 100, None) as cap:
+ * ...     for n in range(0, 400, 100):
+ * ...         tlm.set_now(n)
+ * ...         if n < 200:
+ * ...             tlm.emit(a, n / 8)
+ * ...         tlm.emit(b, 1.0)
+ * >>> path = os.path.join(tempfile.mkdtemp(), "agc.csv")
+ * >>> cap.write_csv(path)
+ * 0
+ * >>> print(open(path).read(), end="")
+ * sample,agc.gain_db,agc.p_avg
+ * 0,0,1
+ * 100,12.5,1
+ * 200,12.5,1
+ * 300,12.5,1
+ *
+ * @endcode
+ */
+int64_t dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
+                                  const char *probes);
 
 /**
  * @brief Closes if still open, then frees.  NULL-safe.

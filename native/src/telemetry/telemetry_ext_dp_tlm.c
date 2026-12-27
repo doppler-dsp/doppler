@@ -444,6 +444,75 @@ TelemetryObj_set_decim (TelemetryObject *self, PyObject *args, PyObject *kwds)
 }
 
 static PyObject *
+TelemetryObj_set_cadence (TelemetryObject *self, PyObject *args,
+                          PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char       *_kwlist[]   = { "name", "samples", "sampler", NULL };
+  const char        *name        = NULL;
+  PyObject          *samples_obj = NULL;
+  unsigned long long samples_raw = 0ULL;
+  const char        *sampler     = "last";
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "sO|s", _kwlist, &name,
+                                    &samples_obj, &sampler))
+    return NULL;
+  if (samples_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (samples_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      samples_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((samples_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || samples_raw > (unsigned long long)UINT64_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "samples: %S is out of range for uint64_t [0, %llu]",
+                        _ix, (unsigned long long)UINT64_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  uint64_t samples = (uint64_t)samples_raw;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  int _rc = dp_tlm_set_cadence (self->handle, name, samples, sampler);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)", "set_cadence failed",
+                    (long long)_rc);
+      return NULL;
+    }
+  Py_RETURN_NONE;
+}
+
+static PyObject *
+TelemetryObj_flush (TelemetryObject *self, PyObject *Py_UNUSED (ignored))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  dp_tlm_flush (self->handle);
+  Py_RETURN_NONE;
+}
+
+static PyObject *
 TelemetryObj_emit (TelemetryObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
@@ -656,6 +725,17 @@ Telemetry_getprop_dropped (TelemetryObject *self, void *Py_UNUSED (closure))
       (unsigned long long)(dp_tlm_dropped (self->handle)));
 }
 static PyObject *
+Telemetry_getprop_unplaced (TelemetryObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromUnsignedLongLong (
+      (unsigned long long)(dp_tlm_unplaced (self->handle)));
+}
+static PyObject *
 Telemetry_getprop_probe_count (TelemetryObject *self,
                                void            *Py_UNUSED (closure))
 {
@@ -706,6 +786,10 @@ static PyGetSetDef Telemetry_getset[]
           "Records lost to ring overrun over this context's lifetime, "
           "monotonic. Non-zero means a hole; prefer a `Capture`, which makes "
           "overrun arithmetically impossible rather than merely countable.\n",
+          NULL },
+        { "unplaced", (getter)Telemetry_getprop_unplaced, NULL,
+          "Events that could not be placed on the input and that "
+          "`read_dict(index=True)` left out, over this context's lifetime.\n",
           NULL },
         { "probe_count", (getter)Telemetry_getprop_probe_count, NULL,
           "Number of registered probes.\n", NULL },
@@ -781,7 +865,7 @@ static PyMethodDef TelemetryObj_methods[] = {
     "    One row per `dp_tlm_rec_t` record, with fields:\n"
     "\n"
     "    n : int\n"
-    "        Caller-stamped sample index (dp_tlm_set_now).\n"
+    "        The event's input sample; all ones if it was not placed.\n"
     "    value : float\n"
     "        The scalar, narrowed to float.\n"
     "    probe : int\n"
@@ -825,6 +909,15 @@ static PyMethodDef TelemetryObj_methods[] = {
     "Idempotent by name: registering an existing name returns its id and\n"
     "updates decim (re-attach after a reset keeps ids stable). The\n"
     "decimation phase is primed so the FIRST event after registration emits.\n"
+    "\n"
+    "The probe reports on the block enable, for a value nothing places finer\n"
+    "than its block; dp_tlm_probe_on() registers one on an event. Such a\n"
+    "probe can report many times in one block, so it is thinned by its own\n"
+    "reports. It is the only one that is.\n"
+    "\n"
+    "A cadence the name was given (dp_tlm_set_cadence()) stays and goes\n"
+    "before decim, so an object that attaches its parts again in mid-run\n"
+    "does not undo what the caller asked for.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -897,7 +990,8 @@ static PyMethodDef TelemetryObj_methods[] = {
     "\n"
     "Distinct from dp_tlm_probe(), which registers on a miss: this refuses\n"
     "an unknown name rather than quietly creating a probe nothing emits to,\n"
-    "which is what a typo in a retune call deserves.\n"
+    "which is what a typo in a retune call deserves. A cadence on the probe\n"
+    "(dp_tlm_set_cadence()) ends: a probe is thinned one way or the other.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -921,6 +1015,107 @@ static PyMethodDef TelemetryObj_methods[] = {
     ">>> tlm.set_decim(\"typo.e\", 8)      # refused, not silently created\n"
     "Traceback (most recent call last):\n"
     "ValueError: set_decim failed (rc=-4)\n" },
+  { "set_cadence", (PyCFunction)(void *)TelemetryObj_set_cadence,
+    METH_VARARGS | METH_KEYWORDS,
+    "set_cadence(name, samples, sampler) -> None\n"
+    "\n"
+    "Puts probes on a cadence in input samples, by name or prefix.\n"
+    "\n"
+    "On a cadence of N every record has a multiple of N as its n, on the\n"
+    "caller's own index, whatever event the probe is on. So probes of\n"
+    "different events, one a code period and one a symbol, share their rows.\n"
+    "\n"
+    "What is recorded is the sampler's choice, over the window of the events\n"
+    "after the multiple before, up to and on this one:\n"
+    "\n"
+    "- **last** (the default): the latest value, as if a register were read\n"
+    "  right after sample n. No record at a multiple means that there was no\n"
+    "  event since, and the register still holds the value before.\n"
+    "- **min**, **max**, **mean**: over the values of the window's events. A\n"
+    "  window without an event has no record. The mean is over events, not\n"
+    "  over samples; it says nothing of a state, or of a phase that wraps. A\n"
+    "  NaN makes the mean NaN; min and max pass over it.\n"
+    "\n"
+    "last keeps the probe's name. Each other sampler asked for gets a probe\n"
+    "of its own, on the same enable: \"rx.code.e.min\", \".max\", \".mean\". "
+    "If\n"
+    "last is not asked for, the probe itself writes nothing until its\n"
+    "cadence ends.\n"
+    "\n"
+    "A window is written at the first event past it, one record for each\n"
+    "sampler however many multiples went by, and by dp_tlm_flush(). An event\n"
+    "without a place is left out and moves nothing. An index that goes back,\n"
+    "as when a recording is played again, drops the window that was open.\n"
+    "\n"
+    "Call it after the attach that registers the probes, from the thread\n"
+    "that steps them: any object's probes take one, and the object does not\n"
+    "know. It lasts until dp_tlm_set_decim() or a samples of 0, also if the\n"
+    "object is attached again. Setting one again replaces it and drops an\n"
+    "open window.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "name : str\n"
+    "    A probe (\"rx.code.e\"), or a prefix (\"rx.code\", \"rx\") for "
+    "every\n"
+    "    probe registered under it so far.\n"
+    "samples : int\n"
+    "    Input samples, >= 1; or 0 to go back to the decimation.\n"
+    "sampler : str, default \"last\"\n"
+    "    One or more of \"last\", \"min\", \"max\" and \"mean\", with commas\n"
+    "    between: \"min,max\". NULL is \"last\".\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns a non-zero status. The exception message is\n"
+    "    ``set_cadence failed``, with the return code appended (gh-869).\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.telemetry import Telemetry\n"
+    ">>> tlm = Telemetry(1 << 12)\n"
+    ">>> pid = tlm.probe(\"agc.gain_db\")\n"
+    ">>> tlm.set_cadence(\"agc\", 1000)\n"
+    ">>> for n in range(0, 3000, 300):\n"
+    "...     tlm.set_now(n)\n"
+    "...     tlm.emit(pid, float(n))\n"
+    ">>> [(int(r[\"n\"]), float(r[\"value\"])) for r in tlm.read()]\n"
+    "[(0, 0.0), (1000, 900.0), (2000, 1800.0)]\n"
+    ">>> tlm.set_cadence(\"agc.gain_db\", 1000, \"min,max\")\n"
+    ">>> list(tlm.probe_names)\n"
+    "['agc.gain_db', 'agc.gain_db.min', 'agc.gain_db.max']\n"
+    ">>> tlm.set_cadence(\"typo\", 1000)\n"
+    "Traceback (most recent call last):\n"
+    "ValueError: set_cadence failed (rc=-4)\n" },
+  { "flush", (PyCFunction)TelemetryObj_flush, METH_NOARGS,
+    "flush() -> None\n"
+    "\n"
+    "Writes the windows that are complete but still open.\n"
+    "\n"
+    "A probe on a cadence writes a window at the first event past it, so the\n"
+    "last one of a run is still open when the run ends. This writes each\n"
+    "whose multiple the input has reached: a sample dp_tlm_set_now() has\n"
+    "named, or one an object's count has taken. A multiple still ahead stays\n"
+    "open.\n"
+    "\n"
+    "Closing a capture does it for you. Call it yourself, between blocks and\n"
+    "from the thread that steps, before the last read of a bare ring.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.telemetry import Telemetry\n"
+    ">>> tlm = Telemetry(1 << 12)\n"
+    ">>> pid = tlm.probe(\"agc.gain_db\")\n"
+    ">>> tlm.set_cadence(\"agc\", 1000)\n"
+    ">>> tlm.set_now(700)\n"
+    ">>> tlm.emit(pid, 1.5)\n"
+    ">>> tlm.set_now(1100)\n"
+    ">>> len(tlm.read())                # no event past 1000 yet\n"
+    "0\n"
+    ">>> tlm.flush()\n"
+    ">>> tlm.read()[\"n\"].tolist()\n"
+    "[1000]\n" },
   { "emit", (PyCFunction)(void *)TelemetryObj_emit,
     METH_VARARGS | METH_KEYWORDS,
     "emit(id, v) -> None\n"
@@ -969,8 +1164,12 @@ static PyMethodDef TelemetryObj_methods[] = {
     METH_VARARGS | METH_KEYWORDS,
     "set_now(n) -> None\n"
     "\n"
-    "Stamps the sample index carried by subsequent records, and — when a\n"
+    "Gives the input index of the next block's first sample, and — when a\n"
     "capture is open — closes out the block just finished.\n"
+    "\n"
+    "It latches the block enable, so probes registered with dp_tlm_probe()\n"
+    "report at it, and it is what an object's dp_tlm_count() numbers the\n"
+    "block's samples from.\n"
     "\n"
     "Call once per block from whoever owns the pipeline's sample clock\n"
     "(`dp_tlm_set_now (tlm, clk->n)`). NULL-safe so pipeline glue can call\n"
@@ -983,15 +1182,14 @@ static PyMethodDef TelemetryObj_methods[] = {
     "sized against, so an existing `set_now / steps / read` loop becomes\n"
     "lossless by opening a capture and changing nothing else.\n"
     "\n"
-    "With no capture open the behaviour is byte-identical to a bare\n"
-    "assignment. The delegation is a cold branch on a per-block call, never\n"
-    "a per-sample one, so it is nowhere near the hot loops dp_tlm_emit()\n"
-    "cares about.\n"
+    "With no capture open it is two stores. The delegation is a cold branch\n"
+    "on a per-block call, never a per-sample one, so it is nowhere near the\n"
+    "hot loops dp_tlm_emit() cares about.\n"
     "\n"
     "Parameters\n"
     "----------\n"
     "n : int\n"
-    "    Sample index stamped into every subsequent record.\n"
+    "    Input index of the block's first sample.\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -1072,9 +1270,13 @@ static PyMethodDef TelemetryObj_methods[] = {
     "n : int, optional\n"
     "    Records wanted; 0 (the default) means everything available.\n"
     "index : bool, optional\n"
-    "    When True each value is ``(n, values)`` — the sample indices\n"
-    "    alongside the values, so a real time axis is ``n / fs``. When\n"
-    "    False (the default) each value is just the values array.\n"
+    "    When True each value is ``(n, values)`` — the input sample of each\n"
+    "    event, a whole number, so a real time axis is ``n / fs``. Events "
+    "that\n"
+    "    could not be placed on the input are left out of these pairs, and\n"
+    "    counted in ``unplaced``. When False (the default) each value is "
+    "just\n"
+    "    the values array, with every record in it.\n"
     "\n"
     "Returns\n"
     "-------\n"

@@ -12,8 +12,8 @@ would drift; this one cannot disagree with the gate, because it reads the
 gate's own output.
 
 The 16-byte record layout IS the file (``n:u8, value:f4, probe:u2,
-flags:u2``) plus a JSON sidecar naming the probes, so the read-back needs
-nothing doppler-specific — see ``dp_tlm_capture_core.h``.
+flags:u2``) plus a JSON sidecar naming the probes, read by the validators' own
+``read_capture()``.
 
 Writes ``docs/assets/rx-dynamics.png``.
 
@@ -31,18 +31,12 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from doppler.telemetry import read_capture  # noqa: E402
+
 VALIDATOR = ROOT / "build" / "native" / "validation" / "validate_rx_dynamics"
 OUT = ROOT / "docs" / "assets" / "rx-dynamics.png"
-
-# The record layout, straight from the header's own doctest.
-DT = np.dtype(
-    {
-        "names": ["n", "value", "probe", "flags"],
-        "formats": ["<u8", "<f4", "<u2", "<u2"],
-        "offsets": [0, 8, 12, 14],
-        "itemsize": 16,
-    }
-)
 
 TAPS = ("strobe", "mf_out", "mf_in")
 COLORS = {"strobe": "#1565c0", "mf_out": "#ef6c00", "mf_in": "#6a1b9a"}
@@ -66,20 +60,14 @@ def smooth(n: np.ndarray, v: np.ndarray, w: int) -> tuple:
     ]
 
 
-def load(d: Path, tap: str) -> tuple[dict[str, tuple], dict]:
-    """Read one capture into ``{probe_name: (sample_index, value)}``."""
-    meta = json.loads((d / f"rx-dyn-{tap}.tlm-meta").read_text())
-    rec = np.fromfile(d / f"rx-dyn-{tap}.tlm", dtype=DT)
-    if meta["dropped"]:
-        raise SystemExit(f"{tap}: capture dropped {meta['dropped']} records")
-    out = {}
-    for name, pid in meta["probes"].items():
-        m = rec["probe"] == pid
-        out[name] = (
-            rec["n"][m].astype(float) / FS,
-            rec["value"][m].astype(float),
-        )
-    return out, meta
+def load(d: Path, tap: str) -> dict[str, tuple]:
+    """Read one capture into ``{probe_name: (seconds, value)}``."""
+    path = d / f"rx-dyn-{tap}.tlm"
+    dropped = json.loads(Path(f"{path}-meta").read_text())["dropped"]
+    if dropped:
+        raise SystemExit(f"{tap}: capture dropped {dropped} records")
+    series = read_capture(path, index=True)
+    return {name: (t / FS, v) for name, (t, v) in series.items()}
 
 
 def main() -> None:
@@ -94,7 +82,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as td:
         d = Path(td)
         subprocess.run([str(VALIDATOR), "--out", str(d)], check=True)
-        series = {tap: load(d, tap)[0] for tap in TAPS}
+        series = {tap: load(d, tap) for tap in TAPS}
 
     onset_s = ONSET_SYM * SPS / FS
     rows = [

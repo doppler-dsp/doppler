@@ -27,7 +27,7 @@ from pathlib import Path
 
 ROOT = Path.cwd()
 sys.path.insert(0, str(ROOT / "src"))
-from doppler.tests._validation_common import read_capture  # noqa: E402
+from doppler.telemetry import read_capture  # noqa: E402
 
 PY = str(ROOT / ".venv/bin/python")
 PLOT = str(ROOT / "scripts/plot_capture.py")

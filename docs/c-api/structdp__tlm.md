@@ -38,10 +38,15 @@ _Telemetry context: probe registry + SPSC record ring._ [More...](#detailed-desc
 | ---: | :--- |
 |  [**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* | [**capture**](#variable-capture)  <br> |
 |  int(\* | [**capture\_drain**](#variable-capture_drain)  <br> |
+|  [**dp\_tlm\_count\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_count_t) \* | [**counts**](#variable-counts)  <br> |
+|  [**dp\_tlm\_enable\_t**](structdp__tlm__enable__t.md) | [**enables**](#variable-enables)  <br> |
+|  size\_t | [**held**](#variable-held)  <br> |
+|  uint32\_t | [**n\_enables**](#variable-n_enables)  <br> |
 |  uint32\_t | [**n\_probes**](#variable-n_probes)  <br> |
-|  uint64\_t | [**now**](#variable-now)  <br> |
 |  [**dp\_tlm\_probe\_t**](structdp__tlm__probe__t.md) | [**probes**](#variable-probes)  <br> |
 |  dp\_tlmr\_t \* | [**ring**](#variable-ring)  <br> |
+|  uint64\_t | [**stamps**](#variable-stamps)  <br> |
+|  uint64\_t | [**unplaced**](#variable-unplaced)  <br> |
 
 
 
@@ -92,7 +97,7 @@ _Telemetry context: probe registry + SPSC record ring._ [More...](#detailed-desc
 Public (not opaque) because the emit path is inline; treat the fields as read-only outside dp\_tlm\_core.c and dp\_tlm\_emit.
 
 
-`capture` is deliberately LAST: the emit hot path touches `ring`, `now` and `probes`, and appending here leaves their cache layout untouched. 
+`capture` is deliberately LAST: the emit hot path touches `ring`, `probes` and `enables`, and appending here leaves their cache layout untouched. 
 
 
     
@@ -138,6 +143,76 @@ A function POINTER rather than a direct call, so this translation unit never ref
 
 
 
+### variable counts 
+
+```C++
+dp_tlm_count_t* dp_tlm::counts;
+```
+
+
+
+What [**dp\_tlm\_count()**](structdp__tlm__count.md) made; owned. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable enables 
+
+```C++
+dp_tlm_enable_t dp_tlm::enables[DP_TLM_MAX_ENABLES];
+```
+
+
+
+Enables, by id. 
+
+
+        
+
+<hr>
+
+
+
+### variable held 
+
+```C++
+size_t dp_tlm::held;
+```
+
+
+
+Most samples an attached object holds. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable n\_enables 
+
+```C++
+uint32_t dp_tlm::n_enables;
+```
+
+
+
+Enables; id 0 is always the block's. 
+
+
+        
+
+<hr>
+
+
+
 ### variable n\_probes 
 
 ```C++
@@ -147,23 +222,6 @@ uint32_t dp_tlm::n_probes;
 
 
 Registered probes; ids 0..n\_probes-1. 
-
-
-        
-
-<hr>
-
-
-
-### variable now 
-
-```C++
-uint64_t dp_tlm::now;
-```
-
-
-
-Caller-stamped sample index for records. 
 
 
         
@@ -198,6 +256,42 @@ dp_tlmr_t* dp_tlm::ring;
 
 
 Lock-free SPSC record ring. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable stamps 
+
+```C++
+uint64_t dp_tlm::stamps;
+```
+
+
+
+dp\_tlm\_set\_now() calls so far. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable unplaced 
+
+```C++
+uint64_t dp_tlm::unplaced;
+```
+
+
+
+Left out by [**dp\_tlm\_read\_placed()**](dp__tlm__core_8h.md#function-dp_tlm_read_placed). 
  
 
 

@@ -17,6 +17,7 @@ if _sys.platform == "win32" and hasattr(_os, "add_dll_directory"):
     _os.add_dll_directory(_os.path.dirname(_os.path.abspath(__file__)))
 del _os, _sys
 
+from .read import read_capture  # noqa: E402
 from .telemetry import (  # noqa: E402
     ENDIAN,
     STYPE,
@@ -35,4 +36,5 @@ __all__ = [
     "EventLog",
     "STYPE",
     "ENDIAN",
+    "read_capture",
 ]

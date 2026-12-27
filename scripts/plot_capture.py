@@ -90,10 +90,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from doppler.tests._validation_common import (  # noqa: E402
-    read_capture,
-    read_records,
-)
+from doppler.telemetry import read_capture  # noqa: E402
+from doppler.tests._validation_common import read_records  # noqa: E402
 
 
 def _match(available, wanted):

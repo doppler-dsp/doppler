@@ -1,5 +1,6 @@
 #include "doppler/dll/dll_core.h"
 #include "doppler/clib_common.h"
+#include "doppler/dll/dll_private.h"
 #include "doppler/dp_one_body_private.h"
 
 #include <assert.h>
@@ -85,6 +86,7 @@ lock_clear (dp_dll_state_t *s)
   s->noise_ema       = 0.0;
   s->lock_sum        = 0.0;
   s->lock_count      = 0;
+  s->lock_n          = 0;
   s->lock_nz         = 0;
   s->lock_stat       = 0.0;
   s->look_prompt_amp = 0.0;
@@ -111,13 +113,14 @@ seed (dp_dll_state_t *s)
   s->acc_l              = 0.0f;
   s->acc_o              = 0.0f;
   s->last_error         = 0.0;
-  s->seg_idx            = 0;
-  s->wrap_pending       = 0;
-  s->wrap_await         = 0;
-  s->have_prev_epoch    = 0;
-  s->out_level          = 0.0;
-  s->out_level_n        = 0;
-  s->win_p              = 0.0f;
+  s->disc_pwr[0] = s->disc_pwr[1] = s->disc_pwr[2] = 0.0;
+  s->seg_idx                                       = 0;
+  s->wrap_pending                                  = 0;
+  s->wrap_await                                    = 0;
+  s->have_prev_epoch                               = 0;
+  s->out_level                                     = 0.0;
+  s->out_level_n                                   = 0;
+  s->win_p                                         = 0.0f;
   s->call_ph0 = s->call_ph1 = s->call_n = 0.0;
   /* A hold is the old signal's: the loop runs again, with no point to hold
      at, and the error a holder has not taken goes with it. */
@@ -192,6 +195,7 @@ lock_look (dp_dll_state_t *s, float _Complex prompt, float _Complex offset)
       (void)dp_lockdet_step (&s->lock, s->lock_stat);
       s->lock_sum   = 0.0;
       s->lock_count = 0;
+      s->lock_n++;
     }
 }
 
@@ -493,7 +497,7 @@ dp_dll_init (dp_dll_state_t *s, const uint8_t *code, size_t code_len,
   return DP_OK;
 }
 
-/* Allocate the segments>1 chunk/lookback buffers (seven arrays, length
+/* Allocate the segments>1 chunk/lookback buffers (eight arrays, length
  * segments); on any failure, free whatever succeeded and return 0. Only
  * ever called from dp_dll_create() -- dp_dll_init()'s embedded/borrowed path
  * is always segments==1 (see dp_dll_init()'s own comment), so this never needs
@@ -511,6 +515,7 @@ alloc_segment_buffers (dp_dll_state_t *s, size_t segments)
   s->last_backward_p = calloc (segments, sizeof (*s->last_backward_p));
   s->last_e          = calloc (segments, sizeof (*s->last_e));
   s->last_l          = calloc (segments, sizeof (*s->last_l));
+  s->chunk_at        = dp_xcalloc (segments, sizeof (*s->chunk_at));
   return s->chunk_p && s->chunk_e && s->chunk_l && s->sums
          && s->last_backward_p && s->last_e && s->last_l;
 }
@@ -540,8 +545,10 @@ free_segment_buffers (dp_dll_state_t *s)
   free (s->last_backward_p);
   free (s->last_e);
   free (s->last_l);
+  free (s->chunk_at);
   s->chunk_p = s->chunk_e = s->chunk_l = s->sums = NULL;
   s->last_backward_p = s->last_e = s->last_l = NULL;
+  s->chunk_at                                = NULL;
 }
 
 /* Chip sign at grid point i of the replica, i from -1 to 2 sf + 2: the grid
@@ -672,10 +679,11 @@ dp_dll_set_telemetry_on (dp_dll_state_t *state, dp_tlm_t *tlm,
       return DP_OK;
     }
   const char              *p = prefix ? prefix : "code";
-  static const char *const sfx[7]
-      = { "e", "rate", "lock", "locked", "nco", "prompt_amp", "offset_pwr" };
-  char name[7][DP_TLM_NAME_MAX];
-  for (size_t i = 0; i < 7; i++) /* all names before any registration */
+  static const char *const sfx[9]
+      = { "e",          "rate",       "lock",  "locked", "nco",
+          "prompt_amp", "offset_pwr", "early", "late" };
+  char name[9][DP_TLM_NAME_MAX];
+  for (size_t i = 0; i < 9; i++) /* all names before any registration */
     if (dp_tlm_name_join (name[i], p, sfx[i]) != DP_OK)
       return DP_ERR_INVALID; /* overlong prefix: nothing registered */
   dp_tlm_event_t ev;
@@ -689,11 +697,15 @@ dp_dll_set_telemetry_on (dp_dll_state_t *state, dp_tlm_t *tlm,
   int id_nco    = dp_tlm_probe_on (tlm, name[4], decim, en);
   int id_pamp   = dp_tlm_probe_on (tlm, name[5], decim, en);
   int id_opwr   = dp_tlm_probe_on (tlm, name[6], decim, en);
+  int id_early  = dp_tlm_probe_on (tlm, name[7], decim, en);
+  int id_late   = dp_tlm_probe_on (tlm, name[8], decim, en);
   if (id_e < 0 || id_rate < 0 || id_lock < 0 || id_locked < 0 || id_nco < 0
-      || id_pamp < 0 || id_opwr < 0)
+      || id_pamp < 0 || id_opwr < 0 || id_early < 0 || id_late < 0)
     return DP_ERR_INVALID; /* table full: attach fails whole */
   state->tlm.id_pamp   = id_pamp;
   state->tlm.id_opwr   = id_opwr;
+  state->tlm.id_early  = id_early;
+  state->tlm.id_late   = id_late;
   state->tlm.id_nco    = id_nco;
   state->tlm.id_e      = id_e;
   state->tlm.id_rate   = id_rate;
@@ -746,14 +758,20 @@ void
 dp_dll_tlm_cols (const dp_dll_state_t *s, int32_t *id, double *v,
                  size_t stride, size_t n)
 {
-  const int32_t own[DP_DLL_TLM_COLS]
-      = { s->tlm.id_e,   s->tlm.id_rate, s->tlm.id_lock, s->tlm.id_locked,
-          s->tlm.id_nco, s->tlm.id_pamp, s->tlm.id_opwr };
+  const int32_t own[DP_DLL_TLM_COLS] = { s->tlm.id_e,    s->tlm.id_rate,
+                                         s->tlm.id_lock, s->tlm.id_locked,
+                                         s->tlm.id_nco,  s->tlm.id_pamp,
+                                         s->tlm.id_opwr, s->tlm.id_early,
+                                         s->tlm.id_late, -1 };
   memcpy (id, own, sizeof own);
   /* What the NCO is commanded: phase_inc is code periods per sample as a
      phase word, so over inv_tsamps it is periods per nominal period. */
   for (; n--; v += stride)
-    v[4] = dp_nco_word_to_norm ((uint32_t)v[4]) / s->inv_tsamps;
+    {
+      v[4] = dp_nco_word_to_norm ((uint32_t)v[4]) / s->inv_tsamps;
+      v[7] = sqrt (v[7] / (v[9] + DP_DLL_EPS));
+      v[8] = sqrt (v[8] / (v[9] + DP_DLL_EPS));
+    }
 }
 
 static void
@@ -797,7 +815,10 @@ aid_bytes (const dp_dll_state_t *s)
 size_t
 dp_dll_state_bytes (const dp_dll_state_t *s)
 {
-  size_t extra = s->segments > 1 ? 6 * s->segments * sizeof (*s->chunk_p) : 0;
+  size_t extra
+      = s->segments > 1
+            ? s->segments * (6 * sizeof (*s->chunk_p) + sizeof (*s->chunk_at))
+            : 0;
   return sizeof (dp_state_hdr_t) + sizeof (dp_dll_state_t) + extra
          + aid_bytes (s);
 }
@@ -808,7 +829,7 @@ dp_dll_get_state (const dp_dll_state_t *s, void *blob)
   DP_GET_OPEN (DP_DLL_STATE_MAGIC, DP_DLL_STATE_VERSION,
                dp_dll_state_bytes (s));
   /* Snapshot the struct but NULL the borrowed `code` pointer + its ownership,
-   * and the seven segments>1 buffer pointers (six packed separately below;
+   * and the eight segments>1 buffer pointers (seven packed separately below;
    * `sums` is pure epoch-local scratch, never meaningful across calls, so
    * it is NULLed here and simply not packed at all -- serializing a raw
    * address would make the blob differ across otherwise-identical
@@ -822,6 +843,7 @@ dp_dll_get_state (const dp_dll_state_t *s, void *blob)
   tmp.rtab           = NULL;
   tmp.chunk_p = tmp.chunk_e = tmp.chunk_l = tmp.sums = NULL;
   tmp.last_backward_p = tmp.last_e = tmp.last_l = NULL;
+  tmp.chunk_at                                  = NULL;
   tmp.aid_ring_p = tmp.aid_ring_o = NULL;
   tmp.aid_ring_e = tmp.aid_ring_l = NULL;
   tmp.aid_power                   = NULL;
@@ -838,6 +860,12 @@ dp_dll_get_state (const dp_dll_state_t *s, void *blob)
       dp_w_bytes (&_w, s->last_backward_p, n * sizeof (*s->last_backward_p));
       dp_w_bytes (&_w, s->last_e, n * sizeof (*s->last_e));
       dp_w_bytes (&_w, s->last_l, n * sizeof (*s->last_l));
+      /* What is behind seg_idx is of an epoch already out. */
+      for (size_t j = 0; j < n; j++)
+        {
+          const int64_t at = j < s->seg_idx ? s->chunk_at[j] : 0;
+          dp_w_bytes (&_w, &at, sizeof at);
+        }
     }
   if (s->sym_period > 0.0)
     {
@@ -956,6 +984,7 @@ dp_dll_set_state (dp_dll_state_t *s, const void *blob)
   const void *lst_p = dp_r_reserve (&_r, n_seg * sizeof (*s->last_backward_p));
   const void *lst_e = dp_r_reserve (&_r, n_seg * sizeof (*s->last_e));
   const void *lst_l = dp_r_reserve (&_r, n_seg * sizeof (*s->last_l));
+  const void *seg_a = dp_r_reserve (&_r, n_seg * sizeof (*s->chunk_at));
   const void *aid_p = dp_r_reserve (&_r, n_aid * sizeof (*s->aid_ring_p));
   const void *aid_o = dp_r_reserve (&_r, n_aid * sizeof (*s->aid_ring_o));
   const void *aid_e = dp_r_reserve (&_r, n_aid * sizeof (*s->aid_ring_e));
@@ -963,6 +992,16 @@ dp_dll_set_state (dp_dll_state_t *s, const void *blob)
   const void *aid_w = dp_r_reserve (&_r, n_hyp * sizeof (*s->aid_power));
   if (_r.err)
     return DP_ERR_INVALID;
+  /* The partials closed one after another, before the next sample. */
+  for (size_t j = 0; j < n_seg; j++)
+    {
+      int64_t at[2] = { INT64_MIN, 0 };
+      memcpy (j ? &at[0] : &at[1],
+              (const char *)seg_a + (j ? j - 1 : 0) * sizeof at[0],
+              (j ? 2 : 1) * sizeof at[0]);
+      if (j < t.seg_idx ? at[1] >= 0 || at[1] < at[0] : at[1] != 0)
+        return DP_ERR_INVALID;
+    }
 
   /* COMMIT. The blob carries NULLs where this instance's code, buffers and
      telemetry attachment are; those stay this instance's (sized by ITS
@@ -980,6 +1019,7 @@ dp_dll_set_state (dp_dll_state_t *s, const void *blob)
   t.last_backward_p = s->last_backward_p;
   t.last_e          = s->last_e;
   t.last_l          = s->last_l;
+  t.chunk_at        = s->chunk_at;
   t.aid_ring_p      = s->aid_ring_p;
   t.aid_ring_o      = s->aid_ring_o;
   t.aid_ring_e      = s->aid_ring_e;
@@ -1016,6 +1056,7 @@ dp_dll_set_state (dp_dll_state_t *s, const void *blob)
       memcpy (s->last_backward_p, lst_p, n_seg * sizeof (*s->last_backward_p));
       memcpy (s->last_e, lst_e, n_seg * sizeof (*s->last_e));
       memcpy (s->last_l, lst_l, n_seg * sizeof (*s->last_l));
+      memcpy (s->chunk_at, seg_a, n_seg * sizeof (*s->chunk_at));
     }
   if (n_aid)
     {
@@ -1309,9 +1350,10 @@ dll_rate_in_headroom (const dp_dll_state_t *s)
 /* How far a call of steps() has got. */
 typedef struct
 {
-  size_t at;          /* samples taken                                     */
-  size_t emitted;     /* and outputs written                               */
-  int    in_headroom; /* a debug build's: the rate, all through the call   */
+  size_t   at;          /* samples taken                                     */
+  size_t   emitted;     /* and outputs written                               */
+  int      in_headroom; /* a debug build's: the rate, all through the call   */
+  int64_t *closed;      /* where each output closed, or NULL                 */
 } dll_run_t;
 
 /* The samples from x[run->at] on, until the block ends or the periods' rows
@@ -1366,7 +1408,11 @@ dll_run (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
           DLL_BOUND_STEERED (state);
           lock_look (state, prompt, noise);
           if (emitted < max_out)
-            out[emitted++] = prompt;
+            {
+              if (run->closed)
+                run->closed[emitted] = (int64_t)n;
+              out[emitted++] = prompt;
+            }
           else
             DLL_BOUND_REFUSED (max_out);
           state->acc_e = 0.0f;
@@ -1466,13 +1512,14 @@ dll_run (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
             }
           else
             lock_look (state, part, noise);
-          state->chunk_p[state->seg_idx] = state->acc_p;
-          state->chunk_e[state->seg_idx] = state->acc_e;
-          state->chunk_l[state->seg_idx] = state->acc_l;
-          state->acc_e                   = 0.0f;
-          state->acc_p                   = 0.0f;
-          state->acc_l                   = 0.0f;
-          state->acc_o                   = 0.0f;
+          state->chunk_p[state->seg_idx]  = state->acc_p;
+          state->chunk_e[state->seg_idx]  = state->acc_e;
+          state->chunk_l[state->seg_idx]  = state->acc_l;
+          state->chunk_at[state->seg_idx] = (int64_t)n;
+          state->acc_e                    = 0.0f;
+          state->acc_p                    = 0.0f;
+          state->acc_l                    = 0.0f;
+          state->acc_o                    = 0.0f;
           state->seg_idx++;
           if (state->seg_idx == w)
             {
@@ -1621,8 +1668,12 @@ dll_run (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
               for (size_t k = 0; k < w; k++)
                 {
                   if (emitted < max_out)
-                    out[emitted++]
-                        = state->chunk_p[k] / (float)(state->seg_norm * lvl);
+                    {
+                      if (run->closed)
+                        run->closed[emitted] = state->chunk_at[k];
+                      out[emitted++]
+                          = state->chunk_p[k] / (float)(state->seg_norm * lvl);
+                    }
                   else
                     DLL_BOUND_REFUSED (max_out);
                 }
@@ -1669,7 +1720,14 @@ size_t
 dp_dll_steps (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
               float _Complex *out, size_t max_out)
 {
-  dll_run_t  run = { 0, 0, 1 };
+  return dp__dll_steps_at (state, x, x_len, out, NULL, max_out);
+}
+
+size_t
+dp__dll_steps_at (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
+                  float _Complex *out, int64_t *at, size_t max_out)
+{
+  dll_run_t  run = { 0, 0, 1, at };
   dll_rows_t rows;
   rows.n = rows.n_steer = 0;
   state->call_ph0       = state->chip_pos;
@@ -1681,6 +1739,9 @@ dp_dll_steps (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
       dll_tlm_epochs (state, &rows);
     }
   dll_tlm_steers (state, &rows);
+  if (state->segments > 1)
+    for (size_t j = 0; j < state->seg_idx; j++)
+      state->chunk_at[j] -= (int64_t)x_len;
   state->call_ph1 = state->chip_pos;
   state->call_n   = (double)x_len;
   return run.emitted;
@@ -1992,6 +2053,7 @@ dp_dll_configure_lock_raw (dp_dll_state_t *state, double up_thresh,
      decision uses only looks gathered under the new config. */
   state->lock_sum        = 0.0;
   state->lock_count      = 0;
+  state->lock_n          = 0;
   state->lock_nz         = 0;
   state->noise_ema       = 0.0;
   state->lock_stat       = 0.0;
@@ -2058,4 +2120,27 @@ dp_dll_get_window_noise (const dp_dll_state_t *state)
                            : 1.0;
   return state->noise_ema * (double)state->sf * state->sps * state->seg_norm
          / looks;
+}
+
+uint64_t
+dp_dll_get_lock_decisions (const dp_dll_state_t *state)
+{
+  return state->lock_n;
+}
+
+double
+dp_dll_get_sample_snr (const dp_dll_state_t *state)
+{
+  if (state->lock_stat == 0.0)
+    return 0.0;
+  const double parts = state->segments > 1 && state->sym_period > 0.0
+                           ? (double)state->aid_len
+                           : 1.0;
+  const double look
+      = state->lock_stat * state->lock_stat / (2.0 * (double)state->n_looks)
+        - 1.0;
+  /* 49/64 of the signal over 5/6 of the noise, dp_dll_replica_word()'s. */
+  const double kept = 147.0 / 160.0;
+  return look / kept * (double)state->segments
+         / (parts * (double)state->sf * state->sps);
 }

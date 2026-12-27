@@ -118,6 +118,31 @@ dp_dsss_gold_1023 (uint8_t code[1023])
 }
 
 /**
+ * A code at `sps` samples a chip, which need not be whole, with an echo of
+ * itself half a chip late. No data, no noise; it starts on chip 0.
+ *
+ * @param x     receives `n` samples.
+ * @param n     samples.
+ * @param code  its chips, 0 or 1.
+ * @param sf    how many.
+ * @param sps   samples a chip.
+ * @param a     the signal's amplitude.
+ * @param echo  the echo's; 0 for none.
+ */
+static inline void
+dp_dsss_echo (float _Complex *x, size_t n, const uint8_t *code, size_t sf,
+              double sps, float a, float echo)
+{
+  for (size_t i = 0; i < n; i++)
+    {
+      const double c    = (double)i / sps + (double)sf;
+      const size_t now  = (size_t)c % sf;
+      const size_t late = (size_t)(c - 0.5) % sf;
+      x[i]              = (code[now] ? -a : a) + (code[late] ? -echo : echo);
+    }
+}
+
+/**
  * The continuous asynchronous-data DSSS emitter, clean, from the shipped
  * generator: `wfm_synth` continuous DSSS, the generator wfmgen renders the
  * waveform with, at carrier `freq_hz`.

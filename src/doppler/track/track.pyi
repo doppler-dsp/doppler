@@ -2396,7 +2396,7 @@ class Dll:
         decim: int = 1,
     ) -> None:
         """Attach (or detach) a telemetry context and register the code loop's
-        probes on it. Registers seven probes, emitted once per code epoch
+        probes on it. Registers nine probes, emitted once per code epoch
         (period) and further thinned by decim: "<prefix>.e" (the
         early-minus-late envelope discriminator — the loop stress),
         "<prefix>.rate" (the tracked code rate, chips advanced per nominal
@@ -2419,8 +2419,18 @@ class Dll:
         terms -- the epoch's last look -- not the epoch's sum: with segments >
         1 an epoch holds several looks, and R sums |P|^2 over n_looks of them,
         so R = sqrt(2 sum |P|^2 / E|O|^2) is rebuilt from these only as their
-        moments (n_looks E|P|^2 over E|O|^2), never from one epoch's pair.
-        Passing NULL detaches.
+        moments (n_looks E|P|^2 over E|O|^2), never from one epoch's pair. The
+        last two are the correlation beside the prompt: "<prefix>.early" and
+        "<prefix>.late", the magnitudes of the early and the late tap over the
+        prompt's, all three summed over the window the last ".e" was formed on,
+        so that `e = (early^2 - late^2) / 2` where it is not clamped. On a
+        clean signal at lock both read `4 (1 + s) / (7 + s)` at a `spacing` of
+        half a chip, `s` the code's own correlation one chip apart: 0.57 for a
+        code that has none, 0.54 for the CCSDS 415.1-B-1 Gold code, whose is
+        -65 / 1023. The replica changes sign over half a chip, which rounds the
+        correlation's peak to 7/8. The loop holds the two equal, so an echo
+        within a chip shows as both above that, and as one against the other
+        while the loop is held. Noise adds to both. Passing NULL detaches.
 
         A record's `n` is the input sample whose arrival closed the code
         period, whatever blocks the input came in: the probes are on the enable
@@ -2455,11 +2465,11 @@ class Dll:
         >>> d = Dll(code=code, sps=2)
         >>> d.set_telemetry(tlm, "code")
         >>> sorted(tlm.probe_names)
-        ['code.e', 'code.lock', 'code.locked', 'code.nco', 'code.offset_pwr', 'code.prompt_amp', 'code.rate']
+        ['code.e', 'code.early', 'code.late', 'code.lock', 'code.locked', 'code.nco', 'code.offset_pwr', 'code.prompt_amp', 'code.rate']
         >>> x = np.ones(31 * 2 * 50 + 31, dtype=np.complex64)  # 50.5 periods
         >>> _ = d.steps(x)
-        >>> recs = tlm.read()   # seven records per code epoch
-        >>> len(recs) > 0 and len(recs) % 7 == 0
+        >>> recs = tlm.read()   # nine records per code epoch
+        >>> len(recs) > 0 and len(recs) % 9 == 0
         True
 
         """

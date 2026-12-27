@@ -41,6 +41,8 @@ typedef struct {
     int32_t id_locked; 
     int32_t id_nco;    
     int32_t id_pamp;   
+    int32_t id_early;  
+    int32_t id_late;   
     int32_t id_opwr;   
     /* The per-steer set (dp_dll_set_steer_telemetry()), its own context:
        emitted at each steer of the symbol-period aid, beside the epoch
@@ -119,6 +121,7 @@ typedef struct {
     float _Complex *last_backward_p; 
     float _Complex *last_e;          
     float _Complex *last_l;          
+    int64_t *chunk_at;       
     int have_prev_epoch;     
     uint32_t out_level_n;    
     double   out_level;      
@@ -145,10 +148,12 @@ typedef struct {
     double lock_sum;         
     size_t lock_count;       
     size_t n_looks;          
+    uint64_t lock_n;         
     double lock_stat;        
     size_t lock_nz;          
     double look_prompt_amp;  
     double look_offset_pwr;  
+    double disc_pwr[3];      
     dp_lockdet_state_t lock;    
     /* ── symbol-timing aid (segments>1 only; period 0 = off).
      *    The same max-power search the per-epoch look-back runs, lifted to
@@ -270,6 +275,9 @@ dp_dll_steer(dp_dll_state_t *s, double ep, double lp, double pp)
     else if (e < -DP_DLL_DISC_CLAMP)
         e = -DP_DLL_DISC_CLAMP;
     s->last_error = e;
+    s->disc_pwr[0] = ep;
+    s->disc_pwr[1] = lp;
+    s->disc_pwr[2] = pp;
     s->err_sum += e;
     s->err_n++;
     if (s->coast)
@@ -387,7 +395,11 @@ double dp_dll_get_noise_est(const dp_dll_state_t *state);
 
 double dp_dll_get_window_noise(const dp_dll_state_t *state);
 
-#define DP_DLL_TLM_COLS 7
+double dp_dll_get_sample_snr(const dp_dll_state_t *state);
+
+uint64_t dp_dll_get_lock_decisions(const dp_dll_state_t *state);
+
+#define DP_DLL_TLM_COLS 10
 
 JM_FORCEINLINE void
 dp_dll_tlm_row(const dp_dll_state_t *s, double *v)
@@ -399,6 +411,9 @@ dp_dll_tlm_row(const dp_dll_state_t *s, double *v)
     v[4] = s->code_nco.phase_inc;
     v[5] = s->look_prompt_amp;
     v[6] = s->look_offset_pwr;
+    v[7] = s->disc_pwr[0];
+    v[8] = s->disc_pwr[1];
+    v[9] = s->disc_pwr[2];
 }
 
 void dp_dll_tlm_cols(const dp_dll_state_t *s, int32_t *id, double *v,
@@ -418,7 +433,7 @@ int dp_dll_set_telemetry_on(dp_dll_state_t *state, dp_tlm_t *tlm,
  * pointers, NOT part of the whole-struct snapshot) are packed/restored
  * field-wise when segments > 1. */
 #define DP_DLL_STATE_MAGIC DP_FOURCC ('D','L','L',' ')
-#define DP_DLL_STATE_VERSION 23u /* v23: the telemetry attachment's events, zero in the blob (#4164); v22: call_ph0/call_ph1/call_n, scratch, zero in the blob (#4098); v21: LockDet's stated rates (#4046); v20: the last look's |P| and |O|^2, look_prompt_amp/look_offset_pwr (#3134); v19: rtab, a heap pointer, zero in the blob; v18: win_p, scratch, zero in the blob; v17: the conversion's carried remainder, inc_resid, so a command under one phase-word step still moves the increment (#3249); v16: the one-segment gain table is unit gain, so an older blob would resume the loop sf times too wide (#3234); v15: the output level, out_level/out_level_n (#2495); v14: the taps' phase words (#2397); v13: wrap_pending/wrap_await (#1287); v12: the gain table and err_sum/err_n (#1280); v11: coast (#1271); v10: aid_last_end (#1264); v9: the aid's early/late rings + inv_upd
+#define DP_DLL_STATE_VERSION 25u /* v25: the last steer's powers, disc_pwr (#4164); v24: chunk_at, where the running period's partials closed (#4164); v23: the telemetry attachment's events, zero in the blob (#4164); v22: call_ph0/call_ph1/call_n, scratch, zero in the blob (#4098); v21: LockDet's stated rates (#4046); v20: the last look's |P| and |O|^2, look_prompt_amp/look_offset_pwr (#3134); v19: rtab, a heap pointer, zero in the blob; v18: win_p, scratch, zero in the blob; v17: the conversion's carried remainder, inc_resid, so a command under one phase-word step still moves the increment (#3249); v16: the one-segment gain table is unit gain, so an older blob would resume the loop sf times too wide (#3234); v15: the output level, out_level/out_level_n (#2495); v14: the taps' phase words (#2397); v13: wrap_pending/wrap_await (#1287); v12: the gain table and err_sum/err_n (#1280); v11: coast (#1271); v10: aid_last_end (#1264); v9: the aid's early/late rings + inv_upd
                                 (the loop steers once per symbol on the
                                 aided window).
                                 v8: symbol-period aid fields + rings;

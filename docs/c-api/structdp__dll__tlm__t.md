@@ -39,6 +39,8 @@ _Telemetry attachment: a borrowed context + this object's probe ids. NULL ctx (t
 |  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**ctx**](#variable-ctx)  <br> |
 |  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**epoch**](#variable-epoch)  <br> |
 |  int32\_t | [**id\_e**](#variable-id_e)  <br> |
+|  int32\_t | [**id\_early**](#variable-id_early)  <br> |
+|  int32\_t | [**id\_late**](#variable-id_late)  <br> |
 |  int32\_t | [**id\_lock**](#variable-id_lock)  <br> |
 |  int32\_t | [**id\_locked**](#variable-id_locked)  <br> |
 |  int32\_t | [**id\_nco**](#variable-id_nco)  <br> |
@@ -146,6 +148,42 @@ int32_t dp_dll_tlm_t::id_e;
 
 
 "&lt;prefix&gt;.e" — E-L discriminator 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable id\_early 
+
+```C++
+int32_t dp_dll_tlm_t::id_early;
+```
+
+
+
+"&lt;prefix&gt;.early" — \|E\| / \|P\| of the steer 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable id\_late 
+
+```C++
+int32_t dp_dll_tlm_t::id_late;
+```
+
+
+
+"&lt;prefix&gt;.late" — \|L\| / \|P\| of the steer 
  
 
 

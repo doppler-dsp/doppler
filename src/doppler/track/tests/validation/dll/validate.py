@@ -1,4 +1,4 @@
-"""Dll: certification evidence for two of its functions, and only those.
+"""Dll: certification evidence for what it says of its time and its signal.
 
 Run directly to regenerate ``results.md``:
 
@@ -8,8 +8,8 @@ Run directly to regenerate ``results.md``:
 limit is asserted by ``src/doppler/track/tests/test_validation_limits.py``.
 
 C measures and Python renders: ``native/validation/dll_timing.c`` counts the
-lock's decisions and follows the code's phase a sample at a time. The rest of
-the Dll is https://github.com/doppler-dsp/doppler/issues/4135.
+lock's decisions, follows the code's phase a sample at a time, and gives the
+loop an echo and a known SNR. The rest of the Dll is https://github.com/doppler-dsp/doppler/issues/4135.
 """
 
 from __future__ import annotations
@@ -25,8 +25,9 @@ ROOT = repo_root(__file__)
 HARNESS = exe(build_dir(__file__) / "native/validation/validate_dll_timing")
 REST = "https://github.com/doppler-dsp/doppler/issues/4135"
 SCOPE = (
-    "**It covers two functions only, `dp_dll_get_lock_interval()` and "
-    "`dp_dll_get_code_wraps()`. The rest of the Dll is not certified** "
+    "**It covers `dp_dll_get_lock_interval()`, `dp_dll_get_code_wraps()`, "
+    "`dp_dll_get_sample_snr()`, `dp_dll_get_lock_decisions()` and the probes "
+    "`.early` and `.late` only. The rest of the Dll is not certified** "
     f"([#4135]({REST}))."
 )
 
@@ -211,6 +212,77 @@ def characterise(d) -> None:
     )
     R.md("The last two columns are samples, the worst of the run.")
     R.md()
+    R.md("### 2.3 The correlation beside the prompt")
+    R.md()
+    R.md(
+        "The means of `.early` and `.late` once settled, on a 1,023-chip Gold "
+        "code at 3.42 samples a chip without noise: alone, and with an echo "
+        "of half its amplitude half a chip late. The last column is `.e`, "
+        "which a tracking loop holds at 0 with the echo there. *Theory* is "
+        "from the code's own correlation: one chip apart this one has "
+        "-65/1023, so a clean one reads 0.54, where a code with none there "
+        "reads 0.57."
+    )
+    R.md()
+    R.table(
+        [
+            "echo",
+            "loop",
+            "window",
+            "`.early`",
+            "theory",
+            "`.late`",
+            "theory",
+            "`.e`",
+        ],
+        [
+            [
+                f"{r['echo']}",
+                f"{r['loop']}",
+                f"{r['window']}",
+                f"{r['early']:.3f}",
+                f"{r['want_early']:.3f}",
+                f"{r['late']:.3f}",
+                f"{r['want_late']:.3f}",
+                f"{r['e'] + 0.0:.3f}",
+            ]
+            for r in d["beside"]
+        ],
+    )
+    R.md("### 2.4 The signal's SNR, from the lock statistic")
+    R.md()
+    R.md(
+        "`dp_dll_get_sample_snr()` times a period's samples, the mean over "
+        "the decisions, against the SNR given. *Within* is four of the "
+        "mean's deviations by the header's spread, and 4 %; on noise with "
+        "the symbol aid, 0.2 more. The next column is the same with the "
+        "noise left in the prompt. The last two count the values that "
+        "changed, and what `dp_dll_get_lock_decisions()` says."
+    )
+    R.md()
+    R.table(
+        [
+            "window",
+            "a period's SNR",
+            "read",
+            "within",
+            "noise left in",
+            "values",
+            "said",
+        ],
+        [
+            [
+                f"{r['window']}",
+                f"{r['snr']:g}",
+                f"{r['read']:.3f}",
+                f"{r['by']:.3f}",
+                f"{r['without']:.3f}",
+                f"{int(r['decisions'])}",
+                f"{int(r['said'])}",
+            ]
+            for r in d["sample_snr"]
+        ],
+    )
 
 
 def review() -> None:
@@ -291,6 +363,55 @@ def limits(d) -> None:
         "the phase at the call's start taken as 0",
     )
 
+    beside = d["beside"]
+    by = "`test_early_and_late`"
+    red = "the two probes exchanged, or not over the prompt"
+
+    def near(echo: str) -> bool:
+        rows = [r for r in beside if r["echo"] == echo]
+        return bool(rows) and all(
+            abs(r[k] - r[f"want_{k}"]) < 0.03
+            for r in rows
+            for k in ("early", "late")
+        )
+
+    clean = beside[0]["want_early"]
+    echoed = [r for r in beside if r["echo"] == "yes"]
+    R.limit(
+        near("none") and all(r["late"] - clean > 0.03 for r in echoed),
+        "`.early` and `.late` both read what the code's own correlation "
+        "gives on a clean signal at lock, 0.54 on the 415.1-B-1 Gold code, "
+        "to 0.03",
+        by,
+        "the code with an echo",
+        red,
+    )
+    R.limit(
+        near("yes") and all(r["apart"] > 0.06 for r in echoed),
+        "an echo of half the amplitude half a chip late raises both while "
+        "the loop tracks and splits them while it is held, to 0.03 of theory",
+        by,
+        "the clean code's two values",
+        red,
+    )
+    snr = d["sample_snr"]
+    by = "`test_sample_snr`"
+    R.limit(
+        all(abs(r["read"] - r["snr"]) < r["by"] for r in snr)
+        and all(abs(r["without"] - r["snr"]) > r["by"] for r in snr),
+        "`dp_dll_get_sample_snr()` is the signal's SNR in a sample, by the "
+        "spread the header gives and 4 %, at 10 and 0 dB a period and on "
+        "noise",
+        by,
+        "the statistic with the noise left in the prompt",
+        "the `- 1`, or what the replica costs, left out",
+    )
+    R.limit(
+        all(r["decisions"] == r["said"] > 0 for r in snr),
+        "`dp_dll_get_lock_decisions()` moves once for each new value",
+        "this run",
+    )
+
 
 def build(write: bool = True) -> Report:
     global R
@@ -301,7 +422,7 @@ def build(write: bool = True) -> Report:
     R.md(
         "The code loop of every DSSS receiver here. This report covers what "
         "it says about its own time, which a receiver sizes its locks and "
-        "draws its telemetry with:"
+        "draws its telemetry with, and what it says of its signal:"
     )
     R.md()
     R.md(
@@ -322,7 +443,7 @@ def build(write: bool = True) -> Report:
         if r["by_window"]
     ]
     R.executive(
-        "Dll: its lock interval and its code wraps",
+        "Dll: its lock interval, its code wraps and its signal",
         source=(
             f"{SCOPE} Generated by `validate.py` in this folder; the counts "
             "are `native/validation/dll_timing.c`'s, on real loops."
@@ -338,6 +459,9 @@ def build(write: bool = True) -> Report:
             f"(§2.1, {R.ref('interval_is_nominal')}).",
             "**A call can finish no code period, or two.** Read the count "
             "from `dp_dll_get_code_wraps()`; do not assume one (§2.2).",
+            "**An echo shows in `.early` and `.late`, not in `.e`**: both "
+            "rise above their clean 0.54 while the loop holds `.e` at 0 "
+            "(§2.3).",
         ],
     )
     R.summary()

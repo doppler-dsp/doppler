@@ -377,6 +377,35 @@ extern "C"
   int dp_Resampler_set_rate (dp_Resampler_state_t *state, double rate);
 
   /**
+   * @brief The output-to-input rate execute() really runs at
+   *        (dp_resamp_get_actual_rate()).
+   *
+   * execute() steps a 32-bit phase, so the rate asked for is cut to a whole
+   * step. The two are equal at every power of two; elsewhere this one is just
+   * below rate when decimating and just above it when interpolating. The gap
+   * shows only in a count that runs for minutes: output `k` of a long stream
+   * is at input `k / actual_rate - execute_delay`. execute_ctrl() takes its
+   * step from rate and the control, and is not described by it.
+   *
+   * @code
+   * >>> from doppler.resample import Resampler
+   * >>> r = Resampler(rate=0.5)
+   * >>> r.actual_rate == r.rate
+   * True
+   * >>> r = Resampler(rate=0.3)
+   * >>> 0 < r.rate - r.actual_rate < 1e-9
+   * True
+   * >>> r = Resampler(rate=1.3)
+   * >>> 0 < r.actual_rate - r.rate < 1e-9
+   * True
+   * @endcode
+   *
+   * @param state  Pointer to a valid dp_Resampler_state_t.
+   * @return Outputs per input, > 0.
+   */
+  double dp_Resampler_get_actual_rate (const dp_Resampler_state_t *state);
+
+  /**
    * @brief The control accumulator's fractional phase, in [0, 1).
    *
    * The timing NCO's state, and the only way to see what a closed timing
@@ -491,8 +520,8 @@ extern "C"
    * At rate >= 1 it is the delay property's. Below unity execute() runs
    * the decimator, whose delay is `8.5 / rate` input samples for the
    * built-in bank: output `k` of execute() carries the input at
-   * `k / rate - execute_delay` from a fresh stream. A caller mapping a
-   * position found on the output back to the input subtracts this.
+   * `k / actual_rate - execute_delay` from a fresh stream. A caller mapping
+   * a position found on the output back to the input subtracts this.
    *
    * @code
    * >>> from doppler.resample import Resampler

@@ -8,7 +8,7 @@ re-derived without re-running the measurement.
 Three phases, in order: **characterise -> review -> limits**.
 
 This is a C library, so nothing here is where a claim is first tested.
-``native/tests/resamp/test_resamp_core.c`` §1-§23 is the evidence; this file
+``native/tests/resamp/test_resamp_core.c`` §1-§25 is the evidence; this file
 characterises the same properties **through the Python binding**, which is
 a genuinely different surface — it certifies that the binding delivers what
 the C proves, and produces the plots the C cannot. Every section names the
@@ -182,7 +182,7 @@ def section_summary() -> None:
         "claim"
     )
     R.md(
-        "- `native/tests/resamp/test_resamp_core.c` — §1-§23, where every "
+        "- `native/tests/resamp/test_resamp_core.c` — §1-§25, where every "
         "claim "
         "below is actually certified"
     )
@@ -645,7 +645,8 @@ def characterise() -> Data:
     R.md("### 2.12 Claims the binding cannot reach (C-ONLY)")
     R.md()
     R.md(
-        "`Resampler` binds `execute`, `execute_ctrl`, `rate`, `ctrl_acc`, "
+        "`Resampler` binds `execute`, `execute_ctrl`, `rate`, "
+        "`actual_rate`, `ctrl_acc`, "
         "`consumed`, "
         "`num_phases`, `num_taps`, `reset` and the state triplet. Four "
         "public C entry points still have no binding, so their claims are "
@@ -990,6 +991,19 @@ def limits(d: Data) -> None:
         d.mu_fixed == 0.0,
         "`ctrl_acc` reports the CONTROL accumulator, so it stays 0.0 for "
         "a caller driving the object through `execute()`",
+    )
+    cut = [(r, Resampler(rate=r).actual_rate) for r in d.rates]
+    whole = [(r, a) for r, a in cut if np.log2(r).is_integer()]
+    down = [(r, a) for r, a in cut if r < 1 and (r, a) not in whole]
+    up = [(r, a) for r, a in cut if r > 1 and (r, a) not in whole]
+    R.limit(
+        all(a == r for r, a in whole)
+        and all(0 <= r - a < 2.0**-32 for r, a in down)
+        and all(0 <= 1 / r - 1 / a < 2.0**-32 for r, a in up),
+        "`actual_rate` is `rate` at every power of two, and elsewhere below "
+        "it by under 2^-32 output an input decimating, above it by under "
+        "2^-32 input an output interpolating; that `execute` counts by it "
+        "to the last bit is C §25's",
     )
     R.limit(
         all(ok for _, ok in d.roundtrip),

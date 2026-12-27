@@ -70,13 +70,14 @@ _Continuously-variable polyphase resampler for CF32 IQ._ [More...](#detailed-des
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_push**](#function-dp_resamp_execute_ctrl_push) ([**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, float \_Complex x, double ctrl, float \_Complex \* out, size\_t max\_out) <br>_Push one input at an instantaneous rate deviation; emit any outputs._  |
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_push\_pair**](#function-dp_resamp_execute_ctrl_push_pair) ([**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, float \_Complex x, double ctrl, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, size\_t max\_out) <br>[_**dp\_resamp\_execute\_ctrl\_push()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push) _, also returning each output's second-bank value and the arm both were read at._ |
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_push\_pos**](#function-dp_resamp_execute_ctrl_push_pos) ([**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, float \_Complex x, double ctrl, float \_Complex \* out, double \* pos, size\_t max\_out) <br>[_**dp\_resamp\_execute\_ctrl\_push()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push) _, also returning where each output sits on the input timeline._ |
+|  double | [**dp\_resamp\_get\_actual\_rate**](#function-dp_resamp_get_actual_rate) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_The output/input rate_ [_**dp\_resamp\_execute()**_](resamp__core_8h.md#function-dp_resamp_execute) _really runs at._ |
 |  double | [**dp\_resamp\_get\_ctrl\_acc**](#function-dp_resamp_get_ctrl_acc) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_The control accumulator's fractional phase, in [0, 1)._  |
 |  double | [**dp\_resamp\_get\_ctrl\_lead**](#function-dp_resamp_get_ctrl_lead) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_Where the next steered output sits, in input intervals past the newest input the delay line holds._  |
 |  double | [**dp\_resamp\_get\_delay**](#function-dp_resamp_get_delay) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_Group delay of the interpolating structure, in INPUT samples._  |
 |  double | [**dp\_resamp\_get\_execute\_delay**](#function-dp_resamp_get_execute_delay) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_Group delay of_ [_**dp\_resamp\_execute()**_](resamp__core_8h.md#function-dp_resamp_execute) _, in INPUT samples, on the path its rate runs._ |
 |  size\_t | [**dp\_resamp\_get\_num\_phases**](#function-dp_resamp_get_num_phases) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_Polyphase arms in the bank._  |
 |  size\_t | [**dp\_resamp\_get\_num\_taps**](#function-dp_resamp_get_num_taps) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_Taps per polyphase arm._  |
-|  double | [**dp\_resamp\_get\_rate**](#function-dp_resamp_get_rate) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_Base output/input rate ratio._  |
+|  double | [**dp\_resamp\_get\_rate**](#function-dp_resamp_get_rate) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_Base output/input rate ratio, as it was asked for._  |
 |  void | [**dp\_resamp\_get\_state**](#function-dp_resamp_get_state) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, void \* blob) <br>_Serialize_ `state's` _mutable state into_`blob` _._ |
 |  int | [**dp\_resamp\_has\_dbank**](#function-dp_resamp_has_dbank) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_Whether a second bank is attached (_ [_**dp\_resamp\_set\_dbank()**_](resamp__core_8h.md#function-dp_resamp_set_dbank) _)._ |
 |  size\_t | [**dp\_resamp\_interp\_fill**](#function-dp_resamp_interp_fill) ([**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, const float \_Complex \* in, float \_Complex \* out, size\_t max\_out) <br>_Emit exactly_ `max_out` _interpolated outputs, pulling inputs on overflow._ |
@@ -704,6 +705,62 @@ Number of outputs emitted.
 
 
 
+### function dp\_resamp\_get\_actual\_rate 
+
+_The output/input rate_ [_**dp\_resamp\_execute()**_](resamp__core_8h.md#function-dp_resamp_execute) _really runs at._
+```C++
+double dp_resamp_get_actual_rate (
+    const dp_resamp_state_t * state
+) 
+```
+
+
+
+The free-running accumulator advances by a 32-bit step: 2^32 / rate an output interpolating, 2^32 \* rate an input decimating, cut to a whole number. The rate that step gives is this one. It equals [**dp\_resamp\_get\_rate()**](resamp__core_8h.md#function-dp_resamp_get_rate) where the step was whole before the cut, as at every power of two; elsewhere the two part by less than 2^-32 of an input an output interpolating, of an output an input decimating. That is nothing over a block and grows with the count: a caller that places output `k` of a long stream on the input divides by this rate.
+
+
+A step of 0 is rate 1 on both paths, one input an output. Besides rate 1 itself, a rate so far from 1 that its step is cut to 0 (below 2^-32, or above 2^32) runs at 1, and 1 is what is returned.
+
+
+It is the rate of [**dp\_resamp\_execute()**](resamp__core_8h.md#function-dp_resamp_execute) and [**dp\_resamp\_interp\_fill()**](resamp__core_8h.md#function-dp_resamp_interp_fill). The control forms take their step from the asked rate and the control at each output, and are not described by it.
+
+
+
+```C++
+dp_resamp_state_t *r = dp_resamp_create (0.3);
+// 0.3 * 2^32 = 1288490188.8, so the step is 1288490188
+double asked = dp_resamp_get_rate (r);        // 0.3
+double real  = dp_resamp_get_actual_rate (r); // 0.29999999981...
+dp_resamp_destroy (r);
+if (asked != 0.3 || real != 1288490188.0 / 4294967296.0)
+  return 1;
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+Outputs per input, &gt; 0. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_resamp\_get\_ctrl\_acc 
 
 _The control accumulator's fractional phase, in [0, 1)._ 
@@ -847,7 +904,7 @@ double dp_resamp_get_execute_delay (
 At rate &gt;= 1 it is the interpolating structure's, [**dp\_resamp\_get\_delay()**](resamp__core_8h.md#function-dp_resamp_get_delay). Below unity [**dp\_resamp\_execute()**](resamp__core_8h.md#function-dp_resamp_execute) runs the decimator, the transposed form, which runs at the OUTPUT rate and emits each interval's output as the interval closes, one output period ahead of the prototype's centre: `(centre - 1)` output samples, `8.5 / rate` input samples for the built-in bank. test\_resamp\_core.c §3b measures it at 0.91, 0.80, 0.67 and 0.50 and holds it to this value.
 
 
-What it is for: output `k` of [**dp\_resamp\_execute()**](resamp__core_8h.md#function-dp_resamp_execute) carries the input at index `k / rate -  dp_resamp_get_execute_delay()` from a fresh stream; a caller mapping a position found on the output timeline back to the input (a search run on resampled samples handing off to a loop on the original ones) subtracts this.
+What it is for: output `k` of [**dp\_resamp\_execute()**](resamp__core_8h.md#function-dp_resamp_execute) carries the input at index `k /  dp_resamp_get_actual_rate() - dp_resamp_get_execute_delay()` from a fresh stream (the rate asked for drifts off it as `k` grows); a caller mapping a position found on the output timeline back to the input (a search run on resampled samples handing off to a loop on the original ones) subtracts this.
 
 
 
@@ -943,13 +1000,16 @@ num\_taps (19 for the built-in bank).
 
 ### function dp\_resamp\_get\_rate 
 
-_Base output/input rate ratio._ 
+_Base output/input rate ratio, as it was asked for._ 
 ```C++
 double dp_resamp_get_rate (
     const dp_resamp_state_t * state
 ) 
 ```
 
+
+
+[**dp\_resamp\_execute()**](resamp__core_8h.md#function-dp_resamp_execute) runs at [**dp\_resamp\_get\_actual\_rate()**](resamp__core_8h.md#function-dp_resamp_get_actual_rate), which is this one cut to a 32-bit step.
 
 
 

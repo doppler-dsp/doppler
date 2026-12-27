@@ -68,6 +68,7 @@ _Continuously-variable polyphase resampler, CF32 IQ._ [More...](#detailed-descri
 |  int64\_t | [**dp\_Resampler\_execute\_ctrl\_pair**](#function-dp_resampler_execute_ctrl_pair) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state, const float \_Complex \* x, size\_t x\_len, const double \* ctrl, size\_t ctrl\_len, float \_Complex \* out, float \_Complex \* out1, uint32\_t \* out2, size\_t max\_out) <br>[_**dp\_Resampler\_execute\_ctrl()**_](Resampler__core_8h.md#function-dp_resampler_execute_ctrl) _, also returning each output's second-bank value and the arm both were read at (_[_**dp\_resamp\_execute\_ctrl\_pair()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_pair) _)._ |
 |  size\_t | [**dp\_Resampler\_execute\_ctrl\_pair\_max\_out**](#function-dp_resampler_execute_ctrl_pair_max_out) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_Output-capacity hint for_ [_**dp\_Resampler\_execute\_ctrl\_pair()**_](Resampler__core_8h.md#function-dp_resampler_execute_ctrl_pair) _._ |
 |  size\_t | [**dp\_Resampler\_execute\_max\_out**](#function-dp_resampler_execute_max_out) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_Output-capacity hint for_ [_**dp\_Resampler\_execute()**_](Resampler__core_8h.md#function-dp_resampler_execute) _._ |
+|  double | [**dp\_Resampler\_get\_actual\_rate**](#function-dp_resampler_get_actual_rate) (const [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_The output-to-input rate execute() really runs at (_ [_**dp\_resamp\_get\_actual\_rate()**_](resamp__core_8h.md#function-dp_resamp_get_actual_rate) _)._ |
 |  size\_t | [**dp\_Resampler\_get\_consumed**](#function-dp_resampler_get_consumed) (const [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_Input samples the last execute() or execute\_ctrl() took._  |
 |  double | [**dp\_Resampler\_get\_ctrl\_acc**](#function-dp_resampler_get_ctrl_acc) (const [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_The control accumulator's fractional phase, in [0, 1)._  |
 |  double | [**dp\_Resampler\_get\_delay**](#function-dp_resampler_get_delay) (const [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_Group delay of the interpolator, in input samples: the delay of execute\_ctrl() at every rate, and of execute() at rate &gt;= 1._  |
@@ -601,6 +602,59 @@ Always DP\_RESAMPLER\_MAX\_OUT.
 
 
 
+### function dp\_Resampler\_get\_actual\_rate 
+
+_The output-to-input rate execute() really runs at (_ [_**dp\_resamp\_get\_actual\_rate()**_](resamp__core_8h.md#function-dp_resamp_get_actual_rate) _)._
+```C++
+double dp_Resampler_get_actual_rate (
+    const dp_Resampler_state_t * state
+) 
+```
+
+
+
+execute() steps a 32-bit phase, so the rate asked for is cut to a whole step. The two are equal at every power of two; elsewhere this one is just below rate when decimating and just above it when interpolating. The gap shows only in a count that runs for minutes: output `k` of a long stream is at input `k / actual_rate - execute_delay`. execute\_ctrl() takes its step from rate and the control, and is not described by it.
+
+
+
+```C++
+>>> from doppler.resample import Resampler
+>>> r = Resampler(rate=0.5)
+>>> r.actual_rate == r.rate
+True
+>>> r = Resampler(rate=0.3)
+>>> 0 < r.rate - r.actual_rate < 1e-9
+True
+>>> r = Resampler(rate=1.3)
+>>> 0 < r.actual_rate - r.rate < 1e-9
+True
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Pointer to a valid dp\_Resampler\_state\_t. 
+
+
+
+**Returns:**
+
+Outputs per input, &gt; 0. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_Resampler\_get\_consumed 
 
 _Input samples the last execute() or execute\_ctrl() took._ 
@@ -761,7 +815,7 @@ double dp_Resampler_get_execute_delay (
 
 
 
-At rate &gt;= 1 it is the delay property's. Below unity execute() runs the decimator, whose delay is `8.5 / rate` input samples for the built-in bank: output `k` of execute() carries the input at `k / rate - execute_delay` from a fresh stream. A caller mapping a position found on the output back to the input subtracts this.
+At rate &gt;= 1 it is the delay property's. Below unity execute() runs the decimator, whose delay is `8.5 / rate` input samples for the built-in bank: output `k` of execute() carries the input at `k / actual_rate - execute_delay` from a fresh stream. A caller mapping a position found on the output back to the input subtracts this.
 
 
 

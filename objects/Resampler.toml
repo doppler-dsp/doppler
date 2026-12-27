@@ -116,6 +116,10 @@ name = "num_taps"
 type = "size_t"
 
 [[Resampler.properties]]
+name = "actual_rate"
+type = "double"
+
+[[Resampler.properties]]
 name = "delay"
 type = "double"
 

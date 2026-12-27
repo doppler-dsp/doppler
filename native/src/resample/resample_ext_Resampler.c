@@ -824,6 +824,17 @@ Resampler_getprop_num_taps (ResamplerObject *self, void *Py_UNUSED (closure))
       (unsigned long long)dp_Resampler_get_num_taps (self->handle));
 }
 static PyObject *
+Resampler_getprop_actual_rate (ResamplerObject *self,
+                               void            *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble (dp_Resampler_get_actual_rate (self->handle));
+}
+static PyObject *
 Resampler_getprop_delay (ResamplerObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
@@ -876,6 +887,10 @@ static PyGetSetDef Resampler_getset[] = {
   { "num_taps", (getter)Resampler_getprop_num_taps, NULL,
     "Taps per polyphase branch. Total prototype filter length is num_phases * "
     "num_taps - 1. The built-in bank uses 19 taps per branch.\n",
+    NULL },
+  { "actual_rate", (getter)Resampler_getprop_actual_rate, NULL,
+    "The output-to-input rate execute() really runs at "
+    "(dp_resamp_get_actual_rate()).\n",
     NULL },
   { "delay", (getter)Resampler_getprop_delay, NULL,
     "Group delay of the interpolator, in input samples: the delay of "

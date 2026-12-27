@@ -138,6 +138,12 @@ dp_Resampler_set_rate (dp_Resampler_state_t *state, double rate)
 }
 
 double
+dp_Resampler_get_actual_rate (const dp_Resampler_state_t *state)
+{
+  return dp_resamp_get_actual_rate (state);
+}
+
+double
 dp_Resampler_get_ctrl_acc (const dp_Resampler_state_t *state)
 {
   return dp_resamp_get_ctrl_acc (state);

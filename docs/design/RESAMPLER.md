@@ -55,6 +55,15 @@ Idea 1 below is a tried, shipped, and retired approach, not an untried one.
 > sample of group-delay difference between the block and per-sample entry
 > points.
 
+**The step is cut to 32 bits, and the cut accumulates.** The rate `execute`
+runs at is the step's, `dp_resamp_get_actual_rate()`; `dp_resamp_get_rate()` is
+the one asked for. They differ by less than `2^-32` of a sample a tick, which no
+block shows. A caller that counts outputs for minutes and maps them back to the
+input does see it: at 11 million ticks a second the bound is one sample in
+6.5 minutes (`2^32 / 11e6` s). So it divides by the actual rate.
+The control forms take a step from the asked rate and the control at each
+output, and the actual rate does not describe them.
+
 ```
                                   ┌────────────────────────────┐
                                   │   Polyphase filter bank    │

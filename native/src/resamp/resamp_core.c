@@ -404,6 +404,17 @@ dp_resamp_get_rate (const dp_resamp_state_t *s)
   return s->rate;
 }
 
+double
+dp_resamp_get_actual_rate (const dp_resamp_state_t *s)
+{
+  /* The step execute() advances by, read back. 0 is a whole period a tick on
+     either path (`u(k) <= u(k-1)` holds at every one): rate 1. */
+  if (s->phase_inc == 0u)
+    return 1.0;
+  const double step = dp_nco_word_to_norm (s->phase_inc);
+  return s->upsample ? 1.0 / step : step;
+}
+
 int
 dp_resamp_set_rate (dp_resamp_state_t *s, double rate)
 {

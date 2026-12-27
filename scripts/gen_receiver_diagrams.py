@@ -691,7 +691,8 @@ def main() -> int:
         path = ASSETS / name
         svg = draw()
         if args.write:
-            path.write_text(svg, encoding="utf-8", newline="\n")
+            with path.open("w", encoding="utf-8", newline="\n") as f:
+                f.write(svg)
         elif not path.is_file() or path.read_text(encoding="utf-8") != svg:
             bad.append(name)
     for name in bad:

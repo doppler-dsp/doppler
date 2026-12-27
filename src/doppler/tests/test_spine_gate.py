@@ -1189,10 +1189,12 @@ def test_a_held_gap_is_not_answered_by_a_line_for_code(
 
 GAUGE = "src/doppler/sig/tests/validation/gauge/results.md"
 HELD_AT = "Widget: the seed is dropped, in any blocks"
+OF_GADGET = "Gadget: the seed is dropped, in any blocks"
 MEASURED = (
     "# gauge — validation report\n\n## 3. Review\n\n| PASS | not a limit |\n\n"
     f"## 4. Limits\n\n| verdict | claim |\n|---|---|\n| PASS | {HELD_AT} |\n"
-    "| PASS | and another | C test |\n\n## 5. Summary\n\n"
+    "| PASS | Widget: and another | C test |\n"
+    f"| PASS | {OF_GADGET} |\n\n## 5. Summary\n\n"
     "`Widget` is measured here.\n"
 )
 IN_GAUGE = f"Spine-same: Certify widget: certified in gauge, {HELD_AT}\n"
@@ -1225,7 +1227,7 @@ def test_a_claim_certified_in_one_report_for_several(branch: Branch) -> None:
     assert "held by" in ok.cells["Certify"]
     assert f"certified in gauge, {HELD_AT}" in ok.cells["Certify"]
     # A limit whose report also says what holds it is found by its claim.
-    line = "Spine-same: Certify widget: certified in gauge, and another\n"
+    line = IN_GAUGE.replace(HELD_AT, "Widget: and another")
     assert _gate(branch(change, before=before, msg=CLOSES + line)).rc == 0
     # Control: the same branch without the line.
     r = _gate(branch(change, before=before))
@@ -1266,8 +1268,22 @@ def test_a_claim_certified_in_one_report_for_several(branch: Branch) -> None:
             "Spine-same: Certify widget: certified in gauge\n",
             "the form is `certified in <report>, <the limit's name>`",
         ),
+        (
+            MEASURED,
+            "",
+            IN_GAUGE.replace(HELD_AT, OF_GADGET),
+            f"the limit '{OF_GADGET}' does not name widget",
+        ),
     ],
-    ids=["unchanged", "unnamed", "no-limit", "section", "report", "form"],
+    ids=[
+        "unchanged",
+        "unnamed",
+        "no-limit",
+        "section",
+        "report",
+        "form",
+        "another-object",
+    ],
 )
 def test_what_a_certified_in_line_lacks_is_said(
     branch: Branch, text: str, on_main: str, line: str, lacks: str
@@ -1284,7 +1300,7 @@ def test_what_a_certified_in_line_lacks_is_said(
     ("on_main", "passes"),
     [
         (MEASURED, False),
-        (MEASURED.replace("`Widget` is", "A Widget is"), True),
+        (MEASURED.replace("`Widget` is", "A Widget is"), False),
         (MEASURED.replace(f"| PASS | {HELD_AT} |\n", ""), True),
     ],
     ids=["both-old", "named-now", "limit-now"],

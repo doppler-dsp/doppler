@@ -160,13 +160,13 @@ Spine-same: Certify <object>: certified in <report>, <the limit's name>
 `<report>` is the report's directory name, and the limit's name is its claim
 as section 4 of that report has it. The gate accepts the line only if the
 branch changes that report, the report names the object's class or header in
-backticks, and the limit is there. The limit or the naming has to be new on the
-branch: a limit `main` already had for that object measured it as it was. The
-naming is enough so that a later object can join a limit the report already
-has, once the report measures it too. It answers Certify alone: Explore and the
-pages keep their own lines, and an object with no report of its own keeps its
-line in `scripts/.spine-gaps`. Do not use it for a claim about one object: that
-one belongs in the object's own report.
+backticks, the limit is there, and the limit's own text names the object: one
+about another object certifies nothing here. The limit has to be new on the
+branch: one `main` already had measured the object as it was. A later object
+therefore brings a limit of its own to the report. It answers Certify alone:
+Explore and the pages keep their own lines, and an object with no report of its
+own keeps its line in `scripts/.spine-gaps`. Do not use it for a claim about
+one object: that one belongs in the object's own report.
 
 Any other claim that is new has no such line. It brings a C test seen to fail
 and a limit in the report. Until that evidence is ready, leave the sentence out of

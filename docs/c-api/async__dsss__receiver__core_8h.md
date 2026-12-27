@@ -142,7 +142,7 @@ despreading" lock, de-chattered by up/down hysteresis._  |
 |  int | [**dp\_async\_dsss\_receiver\_get\_threads**](#function-dp_async_dsss_receiver_get_threads) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Workers the searcher runs, the calling thread included; 1 = serial. At most four on a new receiver; set with_ [_**dp\_async\_dsss\_receiver\_set\_threads()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_set_threads) _._ |
 |  int | [**dp\_async\_dsss\_receiver\_get\_tracking**](#function-dp_async_dsss_receiver_get_tracking) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_1 once the live tracking chain is built and demodulating; 0 in every other state._  |
 |  size\_t | [**dp\_async\_dsss\_receiver\_get\_window\_len**](#function-dp_async_dsss_receiver_get_window_len) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The code-only reference's window: the_ `window_len` _the last_[_**dp\_async\_dsss\_receiver\_configure\_reference()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_configure_reference) _took, 0 when off._ |
-|  double | [**dp\_async\_dsss\_receiver\_max\_doppler\_rate**](#function-dp_async_dsss_receiver_max_doppler_rate) (double cn0\_dbhz, double chip\_rate, size\_t code\_len) <br>_The steepest_ `doppler_rate` _a receiver with a second-order carrier loop is built for._ |
+|  double | [**dp\_async\_dsss\_receiver\_max\_doppler\_rate**](#function-dp_async_dsss_receiver_max_doppler_rate) (double cn0\_dbhz, double chip\_rate, size\_t code\_len, bool fine) <br>_The steepest_ `doppler_rate` _a receiver with a second-order carrier loop is built for._ |
 |  void | [**dp\_async\_dsss\_receiver\_reset**](#function-dp_async_dsss_receiver_reset) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Return to the searching state. Resets the embedded search and restarts the refine-stage chain and the live tracking chain from their placeholder seed (phase 0, no Doppler). A receiver that has locked cannot be "reset back to tracking the same signal," only back to searching_  _every object's reset() semantics in this codebase._ |
 |  int | [**dp\_async\_dsss\_receiver\_seed**](#function-dp_async_dsss_receiver_seed) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, double chip\_phase, double doppler\_hz\_est, double cn0\_dbhz\_est) <br>_Take a detection from outside and start refining from it._  |
 |  int | [**dp\_async\_dsss\_receiver\_seed\_ok**](#function-dp_async_dsss_receiver_seed_ok) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, double chip\_phase, double doppler\_hz\_est) <br>_The seed domain: whether_ `(chip_phase, doppler_hz_est)` _is one_[_**dp\_async\_dsss\_receiver\_seed()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_seed) _accepts, and one a live receiver can hold._ |
@@ -231,6 +231,7 @@ despreading" lock, de-chattered by up/down hysteresis._  |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_REF\_SIGN\_FRAC**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_ref_sign_frac)  `0.5`<br> |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_REF\_SPAN**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_ref_span)  `126u`<br> |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_REF\_TARGET**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_ref_target)  `5e-4`<br> |
+| define  | [**DP\_ASYNC\_DSSS\_RX\_SEARCH\_RATE\_SHARE**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_search_rate_share)  `0.5`<br> |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_SEARCH\_THREADS**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_search_threads)  `4`<br> |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_SYM\_LOCK\_PFA**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_sym_lock_pfa)  `3e-2`<br> |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_SYM\_LOCK\_RUNS**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_sym_lock_runs)  `2.0`<br> |
@@ -2359,13 +2360,17 @@ _The steepest_ `doppler_rate` _a receiver with a second-order carrier loop is bu
 double dp_async_dsss_receiver_max_doppler_rate (
     double cn0_dbhz,
     double chip_rate,
-    size_t code_len
+    size_t code_len,
+    bool fine
 ) 
 ```
 
 
 
-That is a receiver of a pool, and one with no refine to start a third-order loop from. create() refuses a steeper one. It is DP\_ASYNC\_DSSS\_RX\_FLAG\_RATE\_SHARE of what the loop holds at the detector's slope here, DP\_ASYNC\_DSSS\_RX\_CAR\_SLOPE.
+That is a receiver of a pool, and one with no refine to start a third-order loop from. create() refuses a steeper one. It is DP\_ASYNC\_DSSS\_RX\_FLAG\_RATE\_SHARE of what the loop holds at the detector's slope here, DP\_ASYNC\_DSSS\_RX\_CAR\_SLOPE, and DP\_ASYNC\_DSSS\_RX\_SEARCH\_RATE\_SHARE of that where no fine estimate starts the loop.
+
+
+On a steeper rate a start can fail to pull in. Such a start stays in tracking, off the carrier, with its code flag up and its symbol flag down. Only `reacquire` ends that, after `lost_confirm_s`, with a new search.
 
 
 
@@ -2376,6 +2381,7 @@ That is a receiver of a pool, and one with no refine to start a third-order loop
 * `cn0_dbhz` Design C/N0, dB-Hz. 
 * `chip_rate` Chips per second, &gt; 0. 
 * `code_len` Chips a code period, &gt; 0. 
+* `fine` Whether a fine estimate starts the loop: `refine` is on and the design has one. 
 
 
 
@@ -2388,9 +2394,10 @@ The rate, Hz/s.
 int main (void)
 {
   double chip = 2.2e9 * 31.0 / 21216.0;  // 415.1-B-1 at 2.2 GHz
-  printf ("%.0f\n",
-          dp_async_dsss_receiver_max_doppler_rate (38.77, chip, 1023));
-  return 0;  // prints 68
+  for (int fine = 1; fine >= 0; fine--)
+    printf ("%.0f\n", dp_async_dsss_receiver_max_doppler_rate (
+                          38.77, chip, 1023, fine));
+  return 0;  // prints 68 then 34
 }
 ```
  
@@ -3940,6 +3947,23 @@ Target false-update and miss probability of the reference threshold.
 
 
 Declared, not derived: a per-window budget of 5e-4 on each side. At span 126 and Pe 0.019 it gives the threshold 17; the two error rates it is held to are printed by the two [**dp\_det\_transition\_tail()**](detection__core_8h.md#function-dp_det_transition_tail) calls above. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_ASYNC\_DSSS\_RX\_SEARCH\_RATE\_SHARE 
+
+```C++
+#define DP_ASYNC_DSSS_RX_SEARCH_RATE_SHARE `0.5`
+```
+
+
+
+What is left of that for a loop that starts from the search alone. The search's Doppler is half a dwell old and up to a row off, so the start fails before the hold does. The larger of 0.5 and 0.375 that lost none of 2,400 starts of 20 s from the receiver's own search, at the 415.1-B-1 floor and over 2.2 and 2.8 GHz (`async_dsss_receiver_rate.c search`); at 1 it loses about one start in ten (`past`). 
 
 
         

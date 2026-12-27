@@ -32,7 +32,7 @@
  *
  * Today it is circular for the arithmetic: dp_correlator_create_1d IS
  * dp_correlator_create_2d at ny = 1, and both sides run one compiled body
- * of the row, corr2d_row, which CORR2D_ONE_BODY keeps out of line: two
+ * of the row, corr2d_row, which DP_ONE_BODY keeps out of line: two
  * inlined copies of it were vectorized differently by GCC 16 at
  * -march=native with AVX-512, and the twins differed in the last bits at
  * odd lengths (#3782); scripts/check_one_body.py lists it. It is kept for

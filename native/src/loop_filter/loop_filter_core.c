@@ -1,4 +1,5 @@
 #include "doppler/loop_filter/loop_filter_core.h"
+#include "doppler/dp_one_body_private.h"
 #include <float.h>
 #include <math.h>
 #include <stdlib.h>
@@ -100,13 +101,6 @@ dp_loop_filter_settle_time (double bn, double zeta, double eps)
  * copies with different bits (clang-cl did), so a gain computed by create
  * and one computed by a restore disagreed on the last bit. Forbidding the
  * inline and the clone keeps every caller on the one body (doppler#2103). */
-#if defined(_MSC_VER)
-#define LF_GAINS_OUT_OF_LINE __declspec (noinline)
-#elif defined(__GNUC__) && !defined(__clang__)
-#define LF_GAINS_OUT_OF_LINE __attribute__ ((noinline, noclone))
-#else
-#define LF_GAINS_OUT_OF_LINE __attribute__ ((noinline))
-#endif
 
 /* Standard 2nd-order PI loop-filter gains. bn is the loop noise bandwidth
  * (normalized, cycles/sample), zeta the damping factor, t the update period
@@ -114,7 +108,7 @@ dp_loop_filter_settle_time (double bn, double zeta, double eps)
  * canonical bilinear-mapped form (e.g. Stephens & Thomas). The one formula:
  * init writes it, and the predicate checks what it gives, so the two cannot
  * disagree about which inputs make a loop. */
-static LF_GAINS_OUT_OF_LINE void
+static DP_ONE_BODY void
 lf_gains (double bn, double zeta, double t, double *kp, double *ki)
 {
   double wn  = dp_loop_filter_wn (bn, zeta);

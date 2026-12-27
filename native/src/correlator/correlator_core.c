@@ -1,3 +1,4 @@
+#include "doppler/dp_one_body_private.h"
 #include "doppler/correlator/correlator_core.h"
 #include "correlator_map.h"
 #include "doppler/correlator/correlator_private.h"
@@ -933,21 +934,14 @@ corr2d_row_inverse (const dp_correlator_state_t *s, size_t t,
    last bit, and a batch map stopped equalling a fresh object's (#2831).
    Forbidding the inline and the clone keeps every caller on the one body,
    as loop_filter_core.c does for its gains (doppler#2103). */
-#if defined(_MSC_VER)
-#define CORR2D_ONE_BODY __declspec (noinline)
-#elif defined(__GNUC__) && !defined(__clang__)
-#define CORR2D_ONE_BODY __attribute__ ((noinline, noclone))
-#else
-#define CORR2D_ONE_BODY __attribute__ ((noinline))
-#endif
 
 /* One correlator row: the forward transform, the accumulate and, on the dump
-   frame, the inverse. One body (CORR2D_ONE_BODY): the 1-D flavors call it
+   frame, the inverse. One body (DP_ONE_BODY): the 1-D flavors call it
    directly and the 2-D ones through the single-row path, and GCC 16 at
    -march=native with AVX-512 gave the two inlined copies of the accumulate
    different epilogues (a masked 32-byte one and a 16-byte one), so at an odd
    length the twins differed in the last bits (#3782). */
-CORR2D_ONE_BODY static void
+DP_ONE_BODY static void
 corr2d_row (const dp_correlator_state_t *s, size_t t, const float _Complex *x,
             float _Complex *a, float _Complex *w, float _Complex *pad,
             float _Complex *d, int dump)
@@ -1002,7 +996,7 @@ corr2d_dd_fused (const dp_correlator_state_t *s)
 
 /* One delay-Doppler row: accumulated; on the dump frame of a fused map,
    inverted through the map's epoch stage into blk and cleared. */
-CORR2D_ONE_BODY static void
+DP_ONE_BODY static void
 corr2d_dd_row (const dp_correlator_state_t *s, size_t t, size_t i,
                const float _Complex *x, float _Complex *a, float _Complex *w,
                float _Complex *blk, int dump)
@@ -1019,7 +1013,7 @@ corr2d_dd_row (const dp_correlator_state_t *s, size_t t, size_t i,
    corr2d_dd_row() does to each, with x, a, w, pad and d the group's rows, one
    after another.  Out of line for the same reason: every caller makes a map
    with the one body. */
-CORR2D_ONE_BODY static void
+DP_ONE_BODY static void
 corr2d_group (const dp_correlator_state_t *s, size_t t, size_t i,
               const float _Complex *x, float _Complex *a, float _Complex *w,
               float _Complex *pad, float _Complex *d, int dump)
@@ -1229,11 +1223,11 @@ corr2d_execute_fast (dp_correlator_state_t *state, const float _Complex *in,
  * stays the native 1/n (not 1/n_out) so the interpolated peak equals the
  * native peak.  acc is then cleared.  work_fft, work_pad and the zero-pad
  * scratch are scratch, not state, so a batch shares them; it brings its own
- * acc.  One body (CORR2D_ONE_BODY): execute, a batch and the bank call it,
+ * acc.  One body (DP_ONE_BODY): execute, a batch and the bank call it,
  * test_correlator_core holds a batch's maps to execute's bit for bit, and
  * GCC 16 at -march=native with AVX-512 gave two inlined copies of its
  * accumulate different epilogues, as it did corr2d_row's (#3782). */
-CORR2D_ONE_BODY static void
+DP_ONE_BODY static void
 corr2d_general_frame (const dp_correlator_state_t *s, const float _Complex *in,
                       float _Complex *acc, float _Complex *dst, int dump)
 {
@@ -1290,7 +1284,7 @@ corr2d_execute (dp_correlator_state_t *state, const float _Complex *in,
      pool dispatch and none of the other flavors' branches. Through
      corr2d_execute_fast the short frames ran 1-2% slower than Corr's own
      path did on main (n = 31 and 63, docs/design/archive/correlator-step3.md
-     U1); this call is the one compiled corr2d_row (CORR2D_ONE_BODY, #3782),
+     U1); this call is the one compiled corr2d_row (DP_ONE_BODY, #3782),
      so test_corr_equiv still holds it to the 2-D flavor at one row byte for
      byte.  The 1-D detector is the same
      row, so it takes the same call (test_detector_equiv). */
@@ -3263,7 +3257,7 @@ dp__dd_ramp_table (const dp__dd_geom_t *g, double dq,
    own both run it, and inlined into each, -ffast-math rounded the ramp's
    products differently in the two (aarch64, a tiled block with a carrier),
    so the surface depended on when its epochs were transformed. */
-static CORR2D_ONE_BODY void
+static DP_ONE_BODY void
 dd_epoch (const dp__dd_map_t *m, dd_slot_t *s, const float _Complex *x,
           size_t k, const dp__dd_tile_t *tl, float _Complex *dst)
 {

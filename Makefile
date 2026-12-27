@@ -1866,6 +1866,7 @@ $(UV) run python scripts/gen_example_projects.py --check
 $(MAKE) -s user-docs-check USER_DOCS_FLAGS=--no-ratchet
 $(UV) run python scripts/gen_readme.py --check
 $(UV) run python scripts/gen_install_scripts.py --check
+$(UV) run python scripts/gen_receiver_diagrams.py --check
 $(UV) run python scripts/gen_wfm_defaults.py --check
 $(UV) run python scripts/gen_stage_kinds.py --check
 $(UV) run python scripts/gen_validation_log.py --check
@@ -4856,6 +4857,7 @@ docs-relink: ## Regenerate every generated doc region
 	$(UV) run python scripts/gen_example_projects.py --write
 	$(UV) run python scripts/gen_readme.py --write
 	$(UV) run python scripts/gen_install_scripts.py --write
+	$(UV) run python scripts/gen_receiver_diagrams.py --write
 	$(UV) run python scripts/gen_validation_log.py --write
 	$(UV) run python scripts/gen_doc_versions.py --write
 	$(UV) run python scripts/gen_jm_pin.py --write
@@ -4870,6 +4872,7 @@ docs-drift-check: ## Check the generated doc regions are up to date
 	$(UV) run python scripts/gen_example_projects.py --check
 	$(UV) run python scripts/gen_readme.py --check
 	$(UV) run python scripts/gen_install_scripts.py --check
+	$(UV) run python scripts/gen_receiver_diagrams.py --check
 	$(UV) run python scripts/gen_validation_log.py --check
 
 # Every object certified under the validation campaign owns

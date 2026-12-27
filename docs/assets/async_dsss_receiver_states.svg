@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="452" viewBox="0 0 1080 452" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">AsyncDsssReceiver, its states</title>
+<desc id="d">State diagram: searching, refining, pull in, locked, hold. The code and symbol flags both down lead from locked to hold, and either one up leads back. The symbol flag down for longer than fade_hold_s, or no lock in time, leads back to searching.</desc>
+<defs><marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#444444"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#257de0"/></marker></defs>
+<rect width="1080" height="452" fill="#ffffff"/>
+<text x="20.0" y="28" font-size="18" font-weight="700" fill="#191919" textLength="261.1" lengthAdjust="spacingAndGlyphs">AsyncDsssReceiver: its states</text>
+<text x="20.0" y="48" font-size="13.5" font-weight="400" fill="#666666" textLength="270.9" lengthAdjust="spacingAndGlyphs">The flags are the code and symbol lock flags;</text>
+<text x="294.6" y="48" font-size="13.5" font-weight="500" fill="#191919" font-style="italic" textLength="56.3" lengthAdjust="spacingAndGlyphs">reacquire</text>
+<text x="354.7" y="48" font-size="13.5" font-weight="400" fill="#666666" textLength="18.8" lengthAdjust="spacingAndGlyphs">on.</text>
+<rect x="50" y="84" width="150" height="58" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="92.3" y="109.5" font-size="14" font-weight="600" fill="#191919" textLength="65.4" lengthAdjust="spacingAndGlyphs">Searching</text>
+<text x="86.4" y="126.5" font-size="12.5" font-weight="400" fill="#666666" textLength="77.1" lengthAdjust="spacingAndGlyphs">no signal held</text>
+<rect x="300" y="84" width="150" height="58" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="348.2" y="109.5" font-size="14" font-weight="600" fill="#191919" textLength="53.7" lengthAdjust="spacingAndGlyphs">Refining</text>
+<text x="317.7" y="126.5" font-size="12.5" font-weight="400" fill="#666666" textLength="114.6" lengthAdjust="spacingAndGlyphs">measures the carrier</text>
+<rect x="550" y="84" width="150" height="58" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="605.0" y="109.5" font-size="14" font-weight="600" fill="#191919" textLength="40.1" lengthAdjust="spacingAndGlyphs">Pull in</text>
+<text x="574.6" y="126.5" font-size="12.5" font-weight="400" fill="#666666" textLength="100.8" lengthAdjust="spacingAndGlyphs">both loops settling</text>
+<rect x="830" y="84" width="150" height="58" rx="5" fill="#e4f3e6" stroke="#2f7d3b" stroke-width="1.6"/>
+<text x="881.5" y="109.5" font-size="14" font-weight="600" fill="#191919" textLength="47.1" lengthAdjust="spacingAndGlyphs">Locked</text>
+<text x="865.4" y="126.5" font-size="12.5" font-weight="400" fill="#666666" textLength="79.2" lengthAdjust="spacingAndGlyphs">both loops run</text>
+<polyline points="200,113 300,113" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<text x="216.1" y="105" font-size="12.5" font-weight="400" fill="#191919" textLength="61.9" lengthAdjust="spacingAndGlyphs">code found</text>
+<polyline points="450,113 550,113" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<text x="461.9" y="105" font-size="12.5" font-weight="400" fill="#191919" textLength="70.2" lengthAdjust="spacingAndGlyphs">carrier found</text>
+<polyline points="700,113 830,113" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<text x="726.2" y="105" font-size="12.5" font-weight="400" fill="#191919" textLength="71.6" lengthAdjust="spacingAndGlyphs">both flags up</text>
+<polyline points="375,142 375,172 160,172 160,142" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<text x="226.0" y="166" font-size="12.5" font-weight="400" fill="#191919" textLength="84.1" lengthAdjust="spacingAndGlyphs">no good carrier</text>
+<polyline points="625,142 625,206 120,206 120,142" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<text x="458.1" y="200" font-size="12.5" font-weight="400" fill="#191919" textLength="79.9" lengthAdjust="spacingAndGlyphs">no lock in time</text>
+<rect x="830" y="292" width="150" height="58" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="890.0" y="317.5" font-size="14" font-weight="600" fill="#191919" textLength="29.9" lengthAdjust="spacingAndGlyphs">Hold</text>
+<text x="862.6" y="334.5" font-size="12.5" font-weight="400" fill="#666666" textLength="84.8" lengthAdjust="spacingAndGlyphs">both loops held</text>
+<polyline points="870,142 870,292" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<text x="807.8" y="226" font-size="12.5" font-weight="400" fill="#191919" textLength="54.2" lengthAdjust="spacingAndGlyphs">both flags</text>
+<text x="832.1" y="242" font-size="12.5" font-weight="400" fill="#191919" textLength="29.9" lengthAdjust="spacingAndGlyphs">down</text>
+<polyline points="940,292 940,142" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<text x="948.0" y="226" font-size="12.5" font-weight="400" fill="#191919" textLength="54.9" lengthAdjust="spacingAndGlyphs">either flag</text>
+<text x="948.0" y="242" font-size="12.5" font-weight="400" fill="#191919" textLength="43.8" lengthAdjust="spacingAndGlyphs">back up</text>
+<polyline points="830,321 80,321 80,142" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<text x="295.1" y="314" font-size="12.5" font-weight="400" fill="#191919" textLength="114.6" lengthAdjust="spacingAndGlyphs">symbol flag down for</text>
+<text x="413.2" y="314" font-size="12.5" font-weight="500" fill="#191919" font-style="italic" textLength="68.1" lengthAdjust="spacingAndGlyphs">fade_hold_s</text>
+<text x="481.3" y="314" font-size="12.5" font-weight="400" fill="#191919" textLength="103.5" lengthAdjust="spacingAndGlyphs">, held or not: let go</text>
+<text x="20.0" y="410" font-size="13" font-weight="400" fill="#191919" textLength="26.0" lengthAdjust="spacingAndGlyphs">With</text>
+<text x="49.6" y="410" font-size="13" font-weight="500" fill="#191919" font-style="italic" textLength="54.2" lengthAdjust="spacingAndGlyphs">reacquire</text>
+<text x="107.4" y="410" font-size="13" font-weight="400" fill="#191919" textLength="449.4" lengthAdjust="spacingAndGlyphs">off, letting go takes both flags down and ends in LOST, which waits for reset().</text>
+<text x="20.0" y="432" font-size="13" font-weight="400" fill="#666666" textLength="341.8" lengthAdjust="spacingAndGlyphs">A stretch with no data drops neither flag, so it never lets go.</text>
+</svg>

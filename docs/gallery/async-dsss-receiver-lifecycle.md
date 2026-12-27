@@ -1,5 +1,5 @@
 ---
-description: "one packaged receiver through an emitter's life: searched, tracked through a fade, released when it departs, reset, and re-acquired on its return, read from its own state after every push"
+description: "one packaged receiver through an emitter's life: searched, tracked through a fade, released when it departs, and re-acquired on its return, read from its own state after every push"
 ---
 
 # AsyncDsssReceiver: a signal's lifecycle
@@ -28,7 +28,7 @@ at 10 dB Es/N0, 6 dB above the link's 4 dB floor. Its Doppler starts at 1,000 Hz
 and climbs at 11 Hz/s, the fastest the link specifies. The receiver searches
 ±1,500 Hz. The link's numbers are read from
 [`ccsds415_point()`][doppler.ccsds.ccsds415_point], and the receiver has them
-already: it is given the code, the carrier and the release interval.
+already: it is given the code, the carrier and the hold time.
 
 The timeline has six parts:
 
@@ -41,9 +41,10 @@ The timeline has six parts:
 1. **A short fade.** The emitter drops for 10 ms, and the page checks that the
     lock is up before it.
 1. **Back on the air.** The emitter comes back for 100 ms.
-1. **Departure.** The emitter leaves for 0.3 s. Both lock detectors fall, and
-    after the hold time the receiver goes to `lost`. The caller resets it.
-1. **Return.** A returning emitter comes on. The reset receiver searches,
+1. **Departure.** The emitter leaves for 0.3 s. The symbol lock falls, and
+    after the hold time the receiver lets go and searches again. The caller does
+    nothing.
+1. **Return.** A returning emitter comes on. The receiver, already searching,
     acquires it and tracks it.
 
 ## What the receiver does at each stage
@@ -56,13 +57,12 @@ The timeline has six parts:
     [the measurement record](../design/async-dsss-receiver-measurements.md#61-symbol-lock-through-a-dropout),
     under that record's own conditions. This setup is not that measurement, and
     this page does not restate its rate.
-- **The release rule is armed.** `fade_hold_s` is the interval both lock
-    detectors must stay down before the receiver gives up on the emitter. The
-    setup sets it to 100 ms. Once it passes, the state is `lost`, the loops stop,
-    and samples are discarded until `reset()`.
-- **Reset returns the receiver to searching.** A receiver that has locked cannot
-    be reset onto the same signal. It searches again, and a returning emitter is
-    acquired afresh.
+- **It lets go by itself.** `fade_hold_s` is how long the symbol lock must stay
+    down before the receiver gives up on the emitter. The setup sets it to 100 ms;
+    the default is 0.3 s. Once it passes, the receiver is searching again, and no
+    one calls `reset()`.
+- **A returning emitter is acquired afresh.** The receiver keeps nothing of the
+    signal it let go, so the one that comes next can be any other.
 
 The script prints one line a stage, with the intervals it measured: the arrival
 to tracking, the release after departure, and the re-acquisition after the
@@ -90,8 +90,8 @@ sigma that [`wfm_awgn_amplitude`][doppler.wfm.wfm_awgn_amplitude] gives for the 
 `set_telemetry(tlm, "rx")` registers every probe the receiver and its
 loops publish, under `rx.`, and a
 [`MemoryCapture`][doppler.telemetry.MemoryCapture]
-keeps every record. `set_now()` stamps each push with its first sample. The caller
-resets the receiver when it reports `lost`. Each probe reports at its own rate, so
+keeps every record. `set_now()` stamps each push with its first sample. Each probe
+reports at its own rate, so
 `per_push()` turns the records into one row a push: a probe's last value at or
 before the push, carried over pushes it wrote nothing in.
 
@@ -120,7 +120,7 @@ and a test requires the twins to agree.
 
 Read the probes in this order:
 
-1. `rx.state`: searching (0), refining (1), tracking (2) or lost (4).
+1. `rx.state`: searching (0), refining (1) or tracking (2).
 1. `rx.code.locked`: the code loop's lock detector.
 1. `rx.sym.locked`: the symbol lock.
 1. `rx.sym.lock`: the lock metric, the value the symbol lock thresholds.
@@ -209,10 +209,10 @@ shows the attach, the stamping and the read-back.
 ## What you're seeing
 
 1. **State and symbol lock** (top). The black line is the state: searching,
-    refining, tracking, or lost. The green fill is the symbol lock. The grey spans
+    refining or tracking. The green fill is the symbol lock. The grey spans
     mark the signal-off intervals. The lock stays up through the fade and falls once
-    the emitter has gone. The state moves to `lost` only after the hold time,
-    and the reset takes it back to searching before it tracks the returning emitter.
+    the emitter has gone. The state goes back to searching only after the hold
+    time, and then the receiver tracks the returning emitter.
 1. **The lock metric** (middle). The metric is the SNR-weighted mean of
     cos(2φ) over one block of symbols, held until the next block is in, which is
     why it moves in steps. It is the value the lock flag reads. The panel shows how far

@@ -142,7 +142,7 @@ dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len, double carrier_freq_hz,
     .refine_max_n_blocks       = 100000,
     .carrier_freq_hz           = carrier_freq_hz,
     .fade_hold_s               = fade_hold_s,
-    .reacquire                 = false,
+    .reacquire                 = fade_hold_s > 0.0,
     .code_only_s  = (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM,
     .doppler_rate = precompensated
                         ? DP_CCSDS_415_R_ENV_HZ_S

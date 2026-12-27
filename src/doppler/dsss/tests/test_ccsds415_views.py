@@ -61,12 +61,37 @@ def test_the_receiver_view_is_the_full_receiver_at_the_point(code, fc, refine):
     v = Ccsds415Receiver(
         code, carrier_freq_hz=fc, fade_hold_s=0.4, refine=refine
     )
-    full = AsyncDsssReceiver(code, **_point(fc, refine))
+    full = AsyncDsssReceiver(code, **_point(fc, refine), reacquire=True)
     # The view resolves the pi ambiguity from its own code-only window, on by
     # default; the full receiver is given the same window, so the blobs are
     # the same state. Left off, the blobs differ in the ring's size.
     full.configure_reference(window_len=CODE_ONLY)
     assert v.get_state() == full.get_state()
+
+
+def test_the_default_lets_go_and_zero_does_not(code):
+    """On noise after a seed, the receiver as it comes is searching again
+    within a second, by the push the same one built with 0.3 s is, and
+    `fade_hold_s=0` still tracks. Rejects the old default, which never let
+    go."""
+    rng = np.random.default_rng(982)
+    push = 8192
+    left = {}
+    for name, kw in {
+        "default": {},
+        "0.3": {"fade_hold_s": 0.3},
+        "0": {"fade_hold_s": 0.0},
+    }.items():
+        rx = Ccsds415Receiver(code, refine=False, **kw)
+        rx.seed(0.0, 0.0, ccsds415_cn0(FLOOR))
+        for k in range(int(FS) // push):
+            x = rng.standard_normal((push, 2), np.float32)
+            rx.steps(x.view(np.complex64)[:, 0])
+            if rx.lifecycle == "searching":
+                left[name] = k
+                break
+    assert set(left) == {"default", "0.3"}
+    assert left["default"] == left["0.3"]
 
 
 @pytest.mark.parametrize("refine", [True, False])
@@ -101,7 +126,7 @@ def test_the_views_take_the_captures_rate(code, fc, fs):
     v = Ccsds415Receiver(
         code, carrier_freq_hz=fc, fade_hold_s=0.4, sample_rate=fs
     )
-    full = AsyncDsssReceiver(code, **_point(fc, True, fs))
+    full = AsyncDsssReceiver(code, **_point(fc, True, fs), reacquire=True)
     full.configure_reference(window_len=CODE_ONLY)
     assert v.get_state() == full.get_state()
     kw = {"n_receivers": 2, "threads": 1}

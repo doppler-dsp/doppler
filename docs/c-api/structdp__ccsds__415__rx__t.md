@@ -311,7 +311,7 @@ bool dp_ccsds_415_rx_t::reacquire;
 
 
 
-false. 
+true, unless fade\_hold\_s is 0. 
 
 
         

@@ -3,14 +3,14 @@
 
 The receiver follows one continuous DSSS emitter from the first sample it
 searches to the moment the emitter leaves. It searches, refines the carrier
-estimate, and tracks the emitter. When the emitter goes, both of its lock
-detectors fall. Once they have been down for longer than a confirm
-interval, the receiver moves to ``lost``. The caller resets it, and it
-acquires the same emitter again when the emitter returns.
+estimate, and tracks the emitter. When the emitter goes, the symbol lock
+falls. The receiver holds on for a time the caller sets, then lets go and
+searches again by itself, and it acquires the same emitter again when the
+emitter returns.
 
 The link is the CCSDS 415.1-B-1 forward link at the low end of its band, and
 the receiver is :class:`~doppler.dsss.AsyncDsssReceiver` built with that
-point's numbers: it is given the code, the carrier and the release interval.
+point's numbers: it is given the code, the carrier and the hold time.
 
 The receiver is fed 4,096 samples a push, with its telemetry attached. It
 reports its own state, its code and symbol lock decisions, its lock metric,
@@ -24,14 +24,13 @@ things about the states show in the run:
   and the symbol lock through a 10 ms fade. The measurement record, under its
   own conditions, says how often a fade is ridden out; this setup is not that
   measurement.
-- **The release rule is armed.** ``fade_hold_s`` is the interval both lock
-  detectors must stay down before the receiver gives up on the emitter.
-- **Reset returns the receiver to searching.** A receiver that has locked
-  cannot be reset onto the same signal; it searches again, and a returning
-  emitter is acquired afresh.
+- **It holds on for ``fade_hold_s``.** That is how long the symbol lock must
+  stay down before the receiver gives up on the emitter.
+- **Then it searches again.** Nobody resets it. A returning emitter is
+  acquired afresh.
 
 When the receiver does not behave as this run does, read its probes in this
-order: ``rx.state`` (searching, refining, tracking, lost), then
+order: ``rx.state`` (searching, refining, tracking), then
 ``rx.code.locked`` (the code loop's detector), then ``rx.sym.locked`` (the
 symbol lock), then ``rx.sym.lock``, the metric the lock flag thresholds.
 Searching that never ends means no detection at this uncertainty. Refining
@@ -68,7 +67,7 @@ FS = POINT.sample_rate  # the capture's sample rate
 # The demo's own choices.
 START_HZ = 1000.0  # the emitter's Doppler at the first sample
 ESN0_DB = 10.0  # Es/N0 at the receiver input: 6 dB above the floor
-FADE_HOLD_S = 0.1  # both lock detectors down this long before LOST
+FADE_HOLD_S = 0.1  # the symbol lock down this long, then let go
 SEED_PAYLOAD = 1  # the payload's PN
 SEED_NOISE = 2  # the noise draw
 PUSH = 4096  # samples a push into the receiver: any size will do
@@ -188,8 +187,8 @@ from doppler.wfm import SampleClock
 #: states. The receiver names its current state as ``lifecycle``; this table
 #: decodes the integers its telemetry carries, and
 #: :func:`receive` checks it against ``lifecycle`` after every push.
-STATES = {0: "searching", 1: "refining", 2: "tracking", 4: "lost"}
-SEARCHING, REFINING, TRACKING, LOST = STATES
+STATES = {0: "searching", 1: "refining", 2: "tracking"}
+SEARCHING, REFINING, TRACKING = STATES
 
 
 # --8<-- [start:receiver]
@@ -199,15 +198,15 @@ def receive(pushes) -> dict:
 
     :class:`~doppler.dsss.Ccsds415Receiver` takes the code and the carrier;
     the rates, the Doppler search and the detectors' sizes are the point's.
-    ``fade_hold_s`` arms the release rule.
+    ``fade_hold_s`` is how long it holds on when the signal disappears.
 
     ``set_telemetry(tlm, "rx")`` registers every probe the receiver and its
     loops publish, under ``rx.``. The memory capture keeps every record, and
     ``set_now()`` stamps each push with its first sample, so every record
     carries the sample index of the push that wrote it.
 
-    When the receiver reports ``lost``, the caller resets it. The receiver
-    decides that an emitter has gone; the caller decides what to do about it.
+    The caller does nothing when the emitter goes: the receiver lets go and
+    searches again.
 
     Returns
     -------
@@ -227,8 +226,6 @@ def receive(pushes) -> dict:
             tlm.set_now(k * PUSH)
             emitted += len(rx.steps(x))
             assert STATES[rx.status().state] == rx.lifecycle
-            if rx.lost:
-                rx.reset()
     series = cap.read_dict(index=True)
     # The lock metric reports once an emitted symbol: its records count them.
     assert len(series["rx.sym.lock"][1]) == emitted
@@ -305,38 +302,36 @@ def check(rows: dict[str, np.ndarray]) -> dict[str, float]:
         "this run: the lock was not up before the fade"
     )
     assert tracking[first:depart].all(), "left tracking before the departure"
-    lost = state == LOST
-    assert not lost[first:depart].any(), "LOST before the departure"
     assert rows["locked"][fade:depart].all(), (
         "this run: the lock fell before the departure"
     )
 
-    # The departure: both lock detectors fall, and LOST comes only after the
-    # hold time, since both must be down for that long first.
-    assert lost[depart:back].any(), "the departure never released the emitter"
-    released = depart + int(np.argmax(lost[depart:back]))
+    # The departure: the symbol lock falls, and the receiver lets go only
+    # after the hold time, since it must be down for that long first.
+    gone = ~tracking[depart:back]
+    assert gone.any(), "the departure never released the emitter"
+    released = depart + int(np.argmax(gone))
     assert (released - depart) * PUSH_S >= FADE_HOLD_S, (
         "released before the hold time"
     )
-    # The receiver reads both flags as a push ends, and releases on the push
-    # that takes them past the hold time: that many pushes, the last
-    # of them the release, each ended with both down.
-    confirm = int(FADE_HOLD_S / PUSH_S) + 1
+    # The receiver reads the symbol lock after every code period and lets go
+    # once it has been down for longer than the hold time. That can begin and
+    # end inside a push, so the whole pushes in the hold time, the last of
+    # them the release, each ended with it down. The code lock may still be
+    # up: a receiver that searches again by itself does not ask it.
+    confirm = int(FADE_HOLD_S / PUSH_S)
     down = slice(released + 1 - confirm, released + 1)
-    assert not rows["code_locked"][down].any(), (
-        "code lock was up during the hold time"
-    )
     assert not rows["locked"][down].any(), (
         "symbol lock was up during the hold time"
     )
     release_ms = (released - depart) * ms
 
-    # The reset: the caller's reset returns the receiver to searching.
-    assert (state[released + 1 : back] == SEARCHING).all(), (
-        "left searching during the gap after the reset"
+    # It searches again, by itself, from the push it let go in.
+    assert (state[released:back] == SEARCHING).all(), (
+        "left searching during the gap after the release"
     )
 
-    # The return: the reset receiver acquires the new arrival afresh. It emits
+    # The return: the receiver acquires the new arrival afresh. It emits
     # no symbols until it tracks, and it tracks again within the bound.
     assert tracking[back:].any(), "the returning emitter was never acquired"
     reacquired = back + int(np.argmax(tracking[back:]))
@@ -436,7 +431,7 @@ def main(out_path: str = "async_dsss_receiver_lifecycle.png") -> None:
     top.fill_between(
         t_ms,
         0,
-        rows["locked"] * 4,
+        rows["locked"] * 2,
         step="post",
         color="#2ca02c",
         alpha=0.35,
@@ -444,7 +439,7 @@ def main(out_path: str = "async_dsss_receiver_lifecycle.png") -> None:
     )
     top.set_yticks(list(STATES))
     top.set_yticklabels(list(STATES.values()))
-    top.set_ylim(-0.3, 4.6)
+    top.set_ylim(-0.3, 2.9)
     top.set_title("State and symbol lock (grey: signal off)", fontsize=9)
     top.legend(fontsize=7, loc="upper left", ncol=3)
     top.grid(alpha=0.25)

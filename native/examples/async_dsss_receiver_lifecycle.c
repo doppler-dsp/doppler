@@ -1,8 +1,8 @@
 /**
  * async_dsss_receiver_lifecycle.c -- the async DSSS receiver at the CCSDS
  * 415.1-B-1 point through a signal's life, in C: searching, acquisition and
- * tracking, a short fade, a departure that releases the emitter, a reset, and
- * a returning emitter acquired afresh.
+ * tracking, a short fade, a departure that releases the emitter, and a
+ * returning emitter acquired afresh.
  *
  * This is the C twin of
  * `src/doppler/examples/async_dsss_receiver_lifecycle.py`, which runs the same
@@ -10,7 +10,7 @@
  * the binding does for you and therefore hides:
  *
  *   - dp_async_dsss_receiver_create_ccsds415() takes the code, the carrier,
- *     the release interval and the capture's rate; the point's other numbers
+ *     the hold time and the capture's rate; the point's other numbers
  *     are its own. The object copies what it needs: the code array is the
  *     caller's to keep only until the call returns. Refused, it returns NULL
  *     and says why.
@@ -21,9 +21,8 @@
  *     on a dp_tlm context the CALLER owns, and a memory capture keeps every
  *     record. The receiver keeps no history; the capture is the history,
  *     and the rows below are read from it.
- *   - the receiver decides that an emitter has gone (LOST); the caller
- *     decides what to do about it, here reset(), which returns it to
- *     searching.
+ *   - the caller does nothing when the emitter goes: past the hold time the
+ *     receiver lets go and searches again.
  *   - destroy() frees the receiver's internals; the buffers are freed here.
  *
  * The waveform is not built here. The payload is doppler's PN, the emitter
@@ -44,8 +43,8 @@
  *       once it is tracking.
  *   §3  A 10 ms fade: in this run, tracking and the symbol lock hold through
  *       it. Lock-up time varies by draw.
- *   §4  A 0.3 s departure: the receiver goes LOST, no earlier than its confirm
- *       interval; the caller resets it, and the reset receiver is searching.
+ *   §4  A 0.3 s departure: the receiver lets go, no earlier than its hold
+ *       time, and is searching again.
  *   §5  A returning emitter: it is acquired afresh, emits no symbols until it
  *       tracks, and emits them once it does. Both hand-overs are inside the
  *       carrier loop's own pull-in bound, which has no Python face: the
@@ -365,10 +364,6 @@ main (void)
 
         dp_tlm_set_now (tlm, (uint64_t)k * PUSH);
         emitted += dp_async_dsss_receiver_steps (rx, x, PUSH, syms, syms_cap);
-        /* The receiver has decided the emitter is gone. The caller acts on
-           it: reset() returns the receiver to searching. */
-        if (dp_async_dsss_receiver_get_lost (rx))
-          dp_async_dsss_receiver_reset (rx);
       }
   /* The synth sends the payload once, then silence: had it run dry, the
      return would be no signal at all. */
@@ -424,41 +419,42 @@ main (void)
                     "symbols emitted before tracking (push %zu)", i);
 
   /* §3: the lock is up before the fade, and from the first tracking push to
-     the departure the receiver tracks, the lock stays up, and nothing enters
-     LOST. The fade is inside that stretch, so one check covers it. */
+     the departure the receiver tracks and the lock stays up. The fade is
+     inside that stretch, so one check covers it. */
   DP_REQUIRE_FMT (rows[fade - 1].locked == 1,
                   "the lock was not up before the fade");
   DP_REQUIRE_FMT (all_tracking (rows, first, depart),
                   "left tracking before the departure");
   DP_REQUIRE_FMT (first_locked (rows, fade, depart, 0) == depart,
                   "the symbol lock fell before the departure");
-  DP_REQUIRE_FMT (first_state (rows, first, depart, DP_ASYNC_DSSS_RX_LOST)
-                      == depart,
-                  "entered LOST before the departure");
   printf ("§3  a %.0f ms fade: tracking and the symbol lock held\n",
           (double)(seg_at[3] - fade) * ms);
 
-  /* §4: the departure releases the emitter. LOST comes only after the confirm
-     interval, since both flags must be down for longer than that first. */
-  size_t released = first_state (rows, depart, back, DP_ASYNC_DSSS_RX_LOST);
+  /* §4: the departure releases the emitter, only after the hold time, since
+     the symbol lock must be down for longer than that first. */
+  size_t released
+      = first_state (rows, depart, back, DP_ASYNC_DSSS_RX_SEARCHING);
   DP_REQUIRE_FMT (released < back, "the departure never released the emitter");
   double release_ms = (double)(released - depart) * ms;
   DP_REQUIRE_FMT ((double)(released - depart) * PUSH / FS >= FADE_HOLD_S,
                   "released %.0f ms after departure, before the hold time",
                   release_ms);
-  /* The receiver reads both flags as a push ends, and releases on the push
-     that takes them past the hold time: that many pushes, the last of
-     them the release, each ended with both down. */
-  const size_t confirm = (size_t)(FADE_HOLD_S / (PUSH / FS)) + 1;
+  /* The receiver reads the symbol lock after every code period and lets go
+     once it has been down for longer than the hold time. That can begin and
+     end inside a push, so the whole pushes in the hold time, the last of
+     them the release, each ended with it down. The code lock may still be
+     up: a receiver that searches again by itself does not ask it. */
+  const size_t confirm = (size_t)(FADE_HOLD_S / (PUSH / FS));
   for (size_t i = released + 1 - confirm; i <= released; i++)
-    DP_REQUIRE_FMT (!rows[i].locked && !rows[i].code_locked,
-                    "a lock flag was up during the hold time (push %zu)", i);
-  for (size_t i = released + 1; i < back; i++)
-    DP_REQUIRE_FMT (rows[i].state == DP_ASYNC_DSSS_RX_SEARCHING,
-                    "left searching during the gap after the reset (push %zu)",
+    DP_REQUIRE_FMT (!rows[i].locked,
+                    "the symbol lock was up during the hold time (push %zu)",
                     i);
-  printf ("§4  departure: released %.0f ms later, after the %.0f ms confirm "
-          "interval\n",
+  for (size_t i = released; i < back; i++)
+    DP_REQUIRE_FMT (
+        rows[i].state == DP_ASYNC_DSSS_RX_SEARCHING,
+        "left searching during the gap after the release (push %zu)", i);
+  printf ("§4  departure: released %.0f ms later, after the %.0f ms hold "
+          "time\n",
           release_ms, 1e3 * FADE_HOLD_S);
 
   /* §5: the returning emitter is acquired afresh. It emits no symbols until

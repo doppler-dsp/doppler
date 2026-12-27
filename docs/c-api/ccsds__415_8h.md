@@ -97,6 +97,7 @@ _The CCSDS 415.1-B-1 specification point the async DSSS receiver is specified fo
 | Type | Name |
 | ---: | :--- |
 | define  | [**DP\_CCSDS\_415\_CODE\_ONLY\_SYM**](ccsds__415_8h.md#define-dp_ccsds_415_code_only_sym)  `275u`<br> |
+| define  | [**DP\_CCSDS\_415\_FADE\_HOLD\_S**](ccsds__415_8h.md#define-dp_ccsds_415_fade_hold_s)  `0.3`<br> |
 | define  | [**DP\_CCSDS\_415\_FC\_HI**](ccsds__415_8h.md#define-dp_ccsds_415_fc_hi)  `2.8e9`<br> |
 | define  | [**DP\_CCSDS\_415\_FC\_LO**](ccsds__415_8h.md#define-dp_ccsds_415_fc_lo)  `2.2e9`<br> |
 | define  | [**DP\_CCSDS\_415\_FLOOR\_ESN0\_DB**](ccsds__415_8h.md#define-dp_ccsds_415_floor_esn0_db)  `4.0`<br> |
@@ -292,7 +293,7 @@ int dp_ccsds_415_rx (
 
 
 
-The caller's choices are the code's length, the carrier, the lost hold time, the refine stage, the capture's sample rate and whether the link is pre-compensated; everything else is the point's ([**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) says which). Refused, each with its own sentence in `why:` a code that is not DP\_CCSDS\_415\_SF chips; a sample rate that is not finite and above 0; a carrier that is not finite, below DP\_CCSDS\_415\_RX\_FC\_MIN or above DP\_CCSDS\_415\_RX\_FC\_MAX at that rate; a negative or NaN `fade_hold_s`.
+The caller's choices are the code's length, the carrier, the hold time, the refine stage, the capture's sample rate and whether the link is pre-compensated; everything else is the point's ([**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) says which). Refused, each with its own sentence in `why:` a code that is not DP\_CCSDS\_415\_SF chips; a sample rate that is not finite and above 0; a carrier that is not finite, below DP\_CCSDS\_415\_RX\_FC\_MIN or above DP\_CCSDS\_415\_RX\_FC\_MAX at that rate; a negative or NaN `fade_hold_s`.
 
 
 
@@ -303,7 +304,7 @@ The caller's choices are the code's length, the carrier, the lost hold time, the
 * `a` Filled on success; untouched on a refusal. 
 * `code_len` The code's chips; the point's is 1,023. 
 * `carrier_freq_hz` The carrier, F\_fwd, Hz. 
-* `fade_hold_s` Both flags down for longer than this enters lost; 0 never does. 
+* `fade_hold_s` How long to hold on when the signal disappears, s: [**DP\_CCSDS\_415\_FADE\_HOLD\_S**](ccsds__415_8h.md#define-dp_ccsds_415_fade_hold_s) unless yours differs. After that the receiver searches again. 0 never lets go, and turns `reacquire` off. 
 * `refine` The refine stage on or off. 
 * `sample_rate` The capture's rate, complex samples/s; DP\_CCSDS\_415\_FS unless yours differs. 
 * `precompensated` Whether the transmitter takes the pass's Doppler out. It sets doppler\_uncertainty and doppler\_rate. 
@@ -396,6 +397,23 @@ printf ("%.17g %.17g\n", s.start_ppm, s.rate_ppm_s);
 
 
 Of a frame's symbols, the code-only ones that open it. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_CCSDS\_415\_FADE\_HOLD\_S 
+
+```C++
+#define DP_CCSDS_415_FADE_HOLD_S `0.3`
+```
+
+
+
+How long a 415.1 receiver holds on when the signal disappears, seconds: a new signal waits for the old one to be let go, so it is short. 
 
 
         

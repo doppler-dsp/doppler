@@ -463,7 +463,7 @@ dp_s415_table_is_expected (const dp_ccsds_415_rx_t *a, double fc,
   S415_EXPECT (refine_max_n_blocks, 100000u);
   S415_EXPECT (carrier_freq_hz, fc);
   S415_EXPECT (fade_hold_s, lost_s);
-  S415_EXPECT (reacquire, false);
+  S415_EXPECT (reacquire, lost_s > 0.0);
   S415_EXPECT (code_only_s, 275.0 / 3000.0);
   S415_EXPECT (doppler_rate, 11.0);
   S415_EXPECT (refine, refine);

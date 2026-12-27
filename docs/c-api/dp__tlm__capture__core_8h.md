@@ -909,14 +909,14 @@ A probe that reports twice at one `n` gets a second row. Events without a place 
 
 
 * `c` A closed capture, of memory or of a file. 
-* `path` CSV file; truncated if it exists. 
+* `path` CSV file; truncated if it exists. Not the capture's own file or sidecar, which is refused. 
 * `probes` Probes or prefixes, with commas between, in the order of the columns: "rx.state,rx.code". NULL or "" is every probe. 
 
 
 
 **Returns:**
 
-Events left out because they had no place; or [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid) on a NULL, a capture still open or a name no probe has, [**DP\_ERR\_MEMORY**](clib__common_8h.md#define-dp_err_memory), or [**DP\_ERR\_SEND**](clib__common_8h.md#define-dp_err_send) if a file cannot be read or written.
+Events left out because they had no place; or [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid) on a NULL, a capture still open, a name no probe has or the capture's own file, [**DP\_ERR\_MEMORY**](clib__common_8h.md#define-dp_err_memory), or [**DP\_ERR\_SEND**](clib__common_8h.md#define-dp_err_send) if a file cannot be read or written.
 
 
 

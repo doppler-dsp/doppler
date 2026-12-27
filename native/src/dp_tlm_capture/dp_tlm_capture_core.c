@@ -21,6 +21,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 
 /* Staging buffers hold several blocks so the writer gets useful-sized writes
  * rather than one syscall per block, but never so many that a wide context on
@@ -233,6 +236,19 @@ resize_for (dp_tlm_capture_t *c, size_t bound)
 
 /* ── sidecar ────────────────────────────────────────────────────────────── */
 
+/* A finite number, with a point whatever the program's locale writes, in
+   enough digits to read back the same: 9 for a float, 17 for a double. */
+static void
+put_real (FILE *f, double v, int digits)
+{
+  char b[40];
+  snprintf (b, sizeof b, "%.*g", digits, v);
+  char *comma = strchr (b, ',');
+  if (comma)
+    *comma = '.';
+  fputs (b, f);
+}
+
 /* Minimal JSON string escaping.  Probe names are ASCII identifiers by
    construction, but a sidecar that can emit invalid JSON for an unexpected
    name is a worse bug than a few lines of escaping. */
@@ -281,7 +297,11 @@ write_sidecar (const dp_tlm_capture_t *c)
   if (c->clock)
     {
       if (c->clock->fs != 0.0)
-        fprintf (f, "  \"fs\": %.17g,\n", c->clock->fs);
+        {
+          fputs ("  \"fs\": ", f);
+          put_real (f, c->clock->fs, 17);
+          fputs (",\n", f);
+        }
       /* Gated on has_anchor, NOT on the epoch being non-zero. dp_sample_clock
          _init() captures CLOCK_REALTIME at construction, so an unanchored
          clock always has a plausible-looking epoch -- and it is "now", which
@@ -335,7 +355,9 @@ write_sidecar (const dp_tlm_capture_t *c)
     {
       fprintf (f, "%s\n    ", i ? "," : "");
       json_str (f, c->tlm->enables[i].name);
-      fprintf (f, ": {\"delay\": %.17g}", c->tlm->enables[i].delay);
+      fputs (": {\"delay\": ", f);
+      put_real (f, c->tlm->enables[i].delay, 17);
+      fputc ('}', f);
     }
   fprintf (f, "\n  }\n}\n");
   return fclose (f) == 0 ? DP_OK : DP_ERR_SEND;
@@ -861,13 +883,7 @@ csv_value (FILE *f, float v)
       fputs (isnan (v) ? "nan" : v < 0 ? "-inf" : "inf", f);
       return;
     }
-  char b[32];
-  snprintf (b, sizeof b, "%.9g", (double)v); /* 9 digits: the same float */
-  /* The program's locale may write a comma for the point. */
-  char *comma = strchr (b, ',');
-  if (comma)
-    *comma = '.';
-  fputs (b, f);
+  put_real (f, (double)v, 9);
 }
 
 static void
@@ -884,6 +900,34 @@ csv_row (FILE *f, uint64_t n, csv_table_t *k, const uint8_t *held)
   fputc ('\n', f);
 }
 
+/* Whether two paths name one file that exists, by any spelling or link. */
+static int
+same_file (const char *a, const char *b)
+{
+#ifdef _WIN32
+  char full_a[_MAX_PATH], full_b[_MAX_PATH];
+  return _fullpath (full_a, a, sizeof full_a)
+         && _fullpath (full_b, b, sizeof full_b)
+         && _stricmp (full_a, full_b) == 0;
+#else
+  struct stat sa, sb;
+  return stat (a, &sa) == 0 && stat (b, &sb) == 0 && sa.st_dev == sb.st_dev
+         && sa.st_ino == sb.st_ino;
+#endif
+}
+
+/* Writing the table to `path` would replace the capture, or its sidecar. */
+static int
+csv_over_itself (const dp_tlm_capture_t *c, const char *path)
+{
+  const size_t n    = strlen (c->path) + 6;
+  char        *meta = (char *)dp_xmallocn (n, 1);
+  snprintf (meta, n, "%s-meta", c->path);
+  const int hit = same_file (path, c->path) || same_file (path, meta);
+  free (meta);
+  return hit;
+}
+
 int64_t
 dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
                           const char *probes)
@@ -892,6 +936,8 @@ dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
     return DP_ERR_INVALID;
   if (c->path)
     { /* the file is the capture */
+      if (csv_over_itself (c, path))
+        return DP_ERR_INVALID;
       dp_tlm_capture_t *m = dp_tlm_capture_load (c->path);
       if (!m)
         return DP_ERR_SEND;

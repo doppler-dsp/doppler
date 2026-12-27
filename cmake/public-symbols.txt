@@ -1971,6 +1971,7 @@ dp_tlm_enable_delay function
 dp_tlm_enable_restart function
 dp_tlm_flush function
 dp_tlm_hold function
+dp_tlm_is_sampler_ function
 dp_tlm_latch function
 dp_tlm_name_join function
 dp_tlm_name_under function

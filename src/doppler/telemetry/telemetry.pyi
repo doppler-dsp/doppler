@@ -165,7 +165,8 @@ class Telemetry:
         -------
         int
             Probe id (>= 0), or DP_ERR_INVALID on NULL/overlong name, decim ==
-            0, or a full table.
+            0, a full table, or a name a cadence's sampler reports under
+            (dp_tlm_set_cadence()).
 
         Raises
         ------
@@ -275,6 +276,12 @@ class Telemetry:
           over samples; it says nothing of a state, or of a phase that wraps. A
           NaN makes the mean NaN; min and max pass over it.
 
+        A row is exact for a probe on an event its object places
+        (dp_tlm_probe_on()). A probe on the block (dp_tlm_probe()) reports all
+        it has at the block's first sample, so its row holds the last value of
+        a whole block, up to a block later than n, and there are no more rows
+        than blocks. Shorter blocks give finer rows.
+
         last keeps the probe's name. Each other sampler asked for gets a probe
         of its own, on the same enable: "rx.code.e.min", ".max", ".mean". If
         last is not asked for, the probe itself writes nothing until its
@@ -334,7 +341,8 @@ class Telemetry:
         A probe on a cadence writes a window at the first event past it, so the
         last one of a run is still open when the run ends. This writes each
         whose multiple the input has reached: a sample dp_tlm_set_now() has
-        named, or one an object's count has taken. A multiple still ahead stays
+        named, or one taken since by the object that places the probe's event,
+        or for a probe that none does, by any. A multiple still ahead stays
         open.
 
         Closing a capture does it for you. Call it yourself, between blocks and
@@ -879,7 +887,8 @@ class MemoryCapture:
         Parameters
         ----------
         path : str | os.PathLike
-            CSV file; truncated if it exists.
+            CSV file; truncated if it exists. Not the capture's own file or
+            sidecar, which is refused.
         probes : str | None, default None
             Probes or prefixes, with commas between, in the order of the
             columns: "rx.state,rx.code". NULL or "" is every probe.
@@ -888,8 +897,9 @@ class MemoryCapture:
         -------
         int
             Events left out because they had no place; or ::DP_ERR_INVALID on a
-            NULL, a capture still open or a name no probe has, ::DP_ERR_MEMORY,
-            or ::DP_ERR_SEND if a file cannot be read or written.
+            NULL, a capture still open, a name no probe has or the capture's
+            own file, ::DP_ERR_MEMORY, or ::DP_ERR_SEND if a file cannot be
+            read or written.
 
         Raises
         ------
@@ -1287,7 +1297,8 @@ class Capture:
         Parameters
         ----------
         path : str | os.PathLike
-            CSV file; truncated if it exists.
+            CSV file; truncated if it exists. Not the capture's own file or
+            sidecar, which is refused.
         probes : str | None, default None
             Probes or prefixes, with commas between, in the order of the
             columns: "rx.state,rx.code". NULL or "" is every probe.
@@ -1296,8 +1307,9 @@ class Capture:
         -------
         int
             Events left out because they had no place; or ::DP_ERR_INVALID on a
-            NULL, a capture still open or a name no probe has, ::DP_ERR_MEMORY,
-            or ::DP_ERR_SEND if a file cannot be read or written.
+            NULL, a capture still open, a name no probe has or the capture's
+            own file, ::DP_ERR_MEMORY, or ::DP_ERR_SEND if a file cannot be
+            read or written.
 
         Raises
         ------

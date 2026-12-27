@@ -81,7 +81,14 @@ dp_tlm_probe (dp_tlm_t *t, const char *name, uint32_t decim)
 }
 
 int
-dp_tlm_probe_on (dp_tlm_t *t, const char *name, uint32_t decim, int enable)
+dp_tlm_is_sampler_ (const dp_tlm_t *t, int id)
+{
+  /* Marked, and some cadence still reports under it. */
+  return t->probes[id].derived && dp_tlm_cadence (t, id, NULL) != 0;
+}
+
+static int
+register_probe (dp_tlm_t *t, const char *name, uint32_t decim, int enable)
 {
   if (!t || !name || decim == 0 || strlen (name) >= DP_TLM_NAME_MAX
       || enable < 0 || (uint32_t)enable >= t->n_enables)
@@ -98,6 +105,18 @@ dp_tlm_probe_on (dp_tlm_t *t, const char *name, uint32_t decim, int enable)
   t->probes[id].decim  = decim;
   t->probes[id].enable = (uint16_t)enable;
   route (&t->probes[id]);
+  return id;
+}
+
+int
+dp_tlm_probe_on (dp_tlm_t *t, const char *name, uint32_t decim, int enable)
+{
+  const int had = dp_tlm_probe_id (t, name);
+  if (had >= 0 && dp_tlm_is_sampler_ (t, had))
+    return DP_ERR_INVALID; /* two would write to one probe */
+  const int id = register_probe (t, name, decim, enable);
+  if (id >= 0)
+    t->probes[id].derived = 0; /* left behind by a cadence that ended */
   return id;
 }
 
@@ -354,24 +373,39 @@ dp_tlm_sample_ (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t n, float v)
   w->sum                    = v;
 }
 
+/* The furthest sample known to be taken, for the events of one enable: the
+ * latest block's first, or the last one counted since. An enable that is
+ * placed on an object's count goes by that one, and any other by all of them.
+ * A count that has taken nothing since the latest index stands on the one
+ * before, wherever that was: its object may be gone. */
+static uint64_t
+reached (const dp_tlm_t *t, const dp_tlm_enable_t *e)
+{
+  const void *own = NULL;
+  if (e->n_carry && e->carry[e->n_carry - 1].fn == dp_tlm_count_carry)
+    own = e->carry[e->n_carry - 1].owner;
+  uint64_t end = t->enables[0].n;
+  for (const dp_tlm_count_t *c = t->counts; c; c = c->next)
+    {
+      const dp_tlm_span_t *s = &c->span[c->n - 1];
+      if ((own && own != c) || c->seen != t->stamps || c->taken <= s->own)
+        continue;
+      const uint64_t last = s->n + (uint64_t)(c->taken - s->own) - 1;
+      end                 = last > end ? last : end;
+    }
+  return end;
+}
+
 void
 dp_tlm_flush (dp_tlm_t *t)
 {
   if (!t)
     return;
-  /* The furthest sample known to be taken: the latest block's first, or the
-     last one an attached object has counted. */
-  uint64_t end = t->enables[0].n;
-  for (const dp_tlm_count_t *c = t->counts; c; c = c->next)
-    {
-      const dp_tlm_span_t *s = &c->span[c->n - 1];
-      if (c->taken > s->own && s->n + (uint64_t)(c->taken - s->own) - 1 > end)
-        end = s->n + (uint64_t)(c->taken - s->own) - 1;
-    }
   for (uint32_t i = 0; i < t->n_probes; i++)
     {
       dp_tlm_probe_t *p = &t->probes[i];
-      if (p->window && p->window->events != 0 && p->window->due <= end)
+      if (p->window && p->window->events != 0
+          && p->window->due <= reached (t, &t->enables[p->enable]))
         close_window (t, p);
     }
 }
@@ -470,7 +504,7 @@ dp_tlm_set_cadence (dp_tlm_t *t, const char *name, uint64_t samples,
           if (!(want & (DP_TLM_MIN << k)))
             continue;
           (void)dp_tlm_name_join (aux, p->name, aux_name[k]);
-          p->window->aux[k] = dp_tlm_probe_on (t, aux, 1, (int)p->enable);
+          p->window->aux[k] = register_probe (t, aux, 1, (int)p->enable);
           t->probes[p->window->aux[k]].derived = 1;
         }
     }

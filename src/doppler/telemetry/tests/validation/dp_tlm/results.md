@@ -54,23 +54,23 @@ The harness's object has an event every 2,750 and a bit input samples, known exa
 |---|---|---|---|---|---|---|
 | whole | 0 | 1 | 906 | 0 | 2,492,060 | 0 |
 | one sample | 0 | 1 | 906 | 0 | 6,000 | 0 |
-| 1000.0 | 0 | 1 | 906 | 0 | 6,000 | 0 |
-| 4096.0 | 0 | 1 | 906 | 0 | 5,998 | 0 |
+| 1,000 | 0 | 1 | 906 | 0 | 6,000 | 0 |
+| 4,096 | 0 | 1 | 906 | 0 | 5,998 | 0 |
 | random | 0 | 1 | 906 | 0 | 5,992 | 0 |
 | whole | 0 | 8 | 114 | 0 | 2,489,310 | 0 |
 | one sample | 0 | 8 | 114 | 0 | 6,000 | 0 |
-| 1000.0 | 0 | 8 | 114 | 0 | 5,998 | 0 |
-| 4096.0 | 0 | 8 | 114 | 0 | 5,973 | 0 |
+| 1,000 | 0 | 8 | 114 | 0 | 5,998 | 0 |
+| 4,096 | 0 | 8 | 114 | 0 | 5,973 | 0 |
 | random | 0 | 8 | 114 | 0 | 5,945 | 0 |
 | whole | 2^37 + 12345 | 1 | 906 | 0 | 2,492,060 | 0 |
 | one sample | 2^37 + 12345 | 1 | 906 | 0 | 6,000 | 0 |
-| 1000.0 | 2^37 + 12345 | 1 | 906 | 0 | 6,000 | 0 |
-| 4096.0 | 2^37 + 12345 | 1 | 906 | 0 | 5,998 | 0 |
+| 1,000 | 2^37 + 12345 | 1 | 906 | 0 | 6,000 | 0 |
+| 4,096 | 2^37 + 12345 | 1 | 906 | 0 | 5,998 | 0 |
 | random | 2^37 + 12345 | 1 | 906 | 0 | 5,992 | 0 |
 | whole | 2^37 + 12345 | 8 | 114 | 0 | 2,489,310 | 0 |
 | one sample | 2^37 + 12345 | 8 | 114 | 0 | 6,000 | 0 |
-| 1000.0 | 2^37 + 12345 | 8 | 114 | 0 | 5,998 | 0 |
-| 4096.0 | 2^37 + 12345 | 8 | 114 | 0 | 5,973 | 0 |
+| 1,000 | 2^37 + 12345 | 8 | 114 | 0 | 5,998 | 0 |
+| 4,096 | 2^37 + 12345 | 8 | 114 | 0 | 5,973 | 0 |
 | random | 2^37 + 12345 | 8 | 114 | 0 | 5,945 | 0 |
 
 An error of 0 is a record on the very sample that holds the event. The last column compares records byte for byte with the uncut run's. *By the block's index* is the same event reported on the block enable, which says only which block reported it.
@@ -125,23 +125,23 @@ Claims a caller may rely on, asserted by this run.
 |---|---|
 | PASS | blocks whole, from 0, every 1: on the sample that holds the event, and the cut leaves no trace |
 | PASS | blocks one sample, from 0, every 1: on the sample that holds the event, and the cut leaves no trace |
-| PASS | blocks 1000.0, from 0, every 1: on the sample that holds the event, and the cut leaves no trace |
-| PASS | blocks 4096.0, from 0, every 1: on the sample that holds the event, and the cut leaves no trace |
+| PASS | blocks 1,000, from 0, every 1: on the sample that holds the event, and the cut leaves no trace |
+| PASS | blocks 4,096, from 0, every 1: on the sample that holds the event, and the cut leaves no trace |
 | PASS | blocks random, from 0, every 1: on the sample that holds the event, and the cut leaves no trace |
 | PASS | blocks whole, from 0, every 8: on the sample that holds the event, and the cut leaves no trace |
 | PASS | blocks one sample, from 0, every 8: on the sample that holds the event, and the cut leaves no trace |
-| PASS | blocks 1000.0, from 0, every 8: on the sample that holds the event, and the cut leaves no trace |
-| PASS | blocks 4096.0, from 0, every 8: on the sample that holds the event, and the cut leaves no trace |
+| PASS | blocks 1,000, from 0, every 8: on the sample that holds the event, and the cut leaves no trace |
+| PASS | blocks 4,096, from 0, every 8: on the sample that holds the event, and the cut leaves no trace |
 | PASS | blocks random, from 0, every 8: on the sample that holds the event, and the cut leaves no trace |
 | PASS | blocks whole, from 2^37 + 12345, every 1: on the sample that holds the event, and the cut leaves no trace |
 | PASS | blocks one sample, from 2^37 + 12345, every 1: on the sample that holds the event, and the cut leaves no trace |
-| PASS | blocks 1000.0, from 2^37 + 12345, every 1: on the sample that holds the event, and the cut leaves no trace |
-| PASS | blocks 4096.0, from 2^37 + 12345, every 1: on the sample that holds the event, and the cut leaves no trace |
+| PASS | blocks 1,000, from 2^37 + 12345, every 1: on the sample that holds the event, and the cut leaves no trace |
+| PASS | blocks 4,096, from 2^37 + 12345, every 1: on the sample that holds the event, and the cut leaves no trace |
 | PASS | blocks random, from 2^37 + 12345, every 1: on the sample that holds the event, and the cut leaves no trace |
 | PASS | blocks whole, from 2^37 + 12345, every 8: on the sample that holds the event, and the cut leaves no trace |
 | PASS | blocks one sample, from 2^37 + 12345, every 8: on the sample that holds the event, and the cut leaves no trace |
-| PASS | blocks 1000.0, from 2^37 + 12345, every 8: on the sample that holds the event, and the cut leaves no trace |
-| PASS | blocks 4096.0, from 2^37 + 12345, every 8: on the sample that holds the event, and the cut leaves no trace |
+| PASS | blocks 1,000, from 2^37 + 12345, every 8: on the sample that holds the event, and the cut leaves no trace |
+| PASS | blocks 4,096, from 2^37 + 12345, every 8: on the sample that holds the event, and the cut leaves no trace |
 | PASS | blocks random, from 2^37 + 12345, every 8: on the sample that holds the event, and the cut leaves no trace |
 | PASS | the measurement can tell: the block's own index fails both |
 | PASS | samples lost every 50,000: every event keeps its own sample's numbering |

@@ -32,6 +32,11 @@ def _start(row) -> str:
     return "0" if row["base"] == 0 else "2^37 + 12345"
 
 
+def _cut(row) -> str:
+    cut = row["cut"]
+    return cut if isinstance(cut, str) else f"{cut:,.0f}"
+
+
 def characterise(d) -> None:
     R.md("## 2. Characterisation")
     R.md()
@@ -56,7 +61,7 @@ def characterise(d) -> None:
         ],
         [
             [
-                str(r["cut"]),
+                _cut(r),
                 _start(r),
                 f"{r['decim']:.0f}",
                 f"{r['events']:.0f}",
@@ -189,7 +194,7 @@ def limits(d) -> None:
             and r["worst"] == 0
             and r["differ"] == 0
             and r["dropped"] == 0,
-            f"blocks {r['cut']}, from {_start(r)}, every {r['decim']:.0f}: "
+            f"blocks {_cut(r)}, from {_start(r)}, every {r['decim']:.0f}: "
             "on the sample that holds the event, and the cut leaves no trace",
         )
     R.limit(

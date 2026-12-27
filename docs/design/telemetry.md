@@ -26,6 +26,30 @@ What it must stay, whatever is added:
 - **On events or on a cadence, in input samples.** Both are placed on the input's
     own count, and a cadence is a number of input samples.
 
+<a id="designed-and-not-built-yet"></a>
+
+> [!IMPORTANT]
+> **Designed, and not built yet**
+> ([#4164](https://github.com/doppler-dsp/doppler/issues/4164)). This page states the
+> whole design. The context, the enables, the counts, the cadence and the table
+> are in the code. These parts are not, and each leaves this list with the change
+> that builds it:
+>
+> - **The parts' places**: every object still reports on the `block` enable, so
+>     a record's `n` is its block's first sample
+>     ([which](../guide/telemetry.md#instrumented-objects)), and a cadence's row
+>     holds the last value of a whole block.
+> - **`AsyncDsssReceiver`'s enables**, their delays, `.epoch.delay` and
+>     `.sym.delay`, `.sym.n`, and
+>     [the two functions that carry a part's place](#a-part-places-its-event-its-owner-places-the-part):
+>     with them, [the error budget](#the-error-budget) and
+>     [what follows an attach or a restore](#after-an-attach-or-a-restore). Today
+>     `.epoch.t` and `.sym.t` say where a code period closed and a symbol strobed.
+>     They go when the records say it themselves.
+> - **The epochs' own records.** Until then the pair `.epoch.n`, `.epoch.t` comes
+>     last in its group, and every record since the last pair is that epoch's
+>     ([§4.14](async-dsss-receiver.md#414-what-the-receiver-shows-of-itself)).
+
 ______________________________________________________________________
 
 ## The cost model
@@ -148,7 +172,7 @@ enable: when it fires, it latches the counter, and the probes on it are sampled
 together, under one event number.
 
 An enable is a name its object chooses. These are the ones `AsyncDsssReceiver` and
-its parts choose, and `block`, which every context has. An AGC, a spectrum's frame
+its parts will choose ([not built yet](#designed-and-not-built-yet)), and `block`, which every context has. An AGC, a spectrum's frame
 or a burst names its own.
 
 | enable  | fires                                      | the time latched         | probes on it                                                                                                    |
@@ -210,7 +234,8 @@ The rules:
     caller's index costs nothing. The multiples a silent probe passes get no
     record. No record on a cadence means still that value, and the reader fills it
     in. The cadence is set after the attach, by name, so no object has to offer it.
-    An event on a multiple counts for it. An event without a place does not change
+    An event on a multiple counts for it. A probe on the `block` enable reports all
+    of a block at its first sample, so its row holds that block's last value. An event without a place does not change
     what is held, and an index that goes back, as when a recording is rewound,
     starts afresh with nothing held.
 
@@ -298,6 +323,8 @@ there were. This is what the numbering is for: it needs no matching by the reade
 
 ### A part places its event, its owner places the part
 
+*For the receiver, designed and not built yet: [what the code does today](#designed-and-not-built-yet).*
+
 A loop knows where its event falls on its own input and nothing beyond that. So
 it states that place, and whoever composes it has registered one function that
 carries a place on the loop's input to the owner's. Composed twice, the two
@@ -314,6 +341,8 @@ In `AsyncDsssReceiver` there are two such functions:
 The converters, the NCO and the LO are used as they are. None of them changes.
 
 ### The error budget
+
+*Designed, and not built yet: [what the code does today](#designed-and-not-built-yet).*
 
 One line a step, each with its worst case. Their sum is one sample
 at the highest dynamics of 415, on both carriers, at 11 and 12 MSa/s.
@@ -369,6 +398,8 @@ and its resampler's input is no longer a partial. It gets a constant of its own,
 checked the same way.
 
 ### After an attach or a restore
+
+*Designed, and not built yet: [what the code does today](#designed-and-not-built-yet).*
 
 The phases an enable is read from are in the receiver's saved state, and the
 partials' edges are latched as they pass. So after an attach in mid-track or a

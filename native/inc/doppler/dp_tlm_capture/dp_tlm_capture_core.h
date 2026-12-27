@@ -476,11 +476,13 @@ dp_tlm_capture_t *dp_tlm_capture_load (const char *path);
  * every probe is dp_tlm_capture_unplaced().
  *
  * @param c       A closed capture, of memory or of a file.
- * @param path    CSV file; truncated if it exists.
+ * @param path    CSV file; truncated if it exists.  Not the capture's own
+ *                file or sidecar, which is refused.
  * @param probes  Probes or prefixes, with commas between, in the order of the
  *                columns: "rx.state,rx.code".  NULL or "" is every probe.
  * @return Events left out because they had no place; or ::DP_ERR_INVALID on
- *         a NULL, a capture still open or a name no probe has,
+ *         a NULL, a capture still open, a name no probe has or the
+ *         capture's own file,
  *         ::DP_ERR_MEMORY, or ::DP_ERR_SEND if a file cannot be read or
  *         written.
  *

@@ -102,6 +102,7 @@ _Lightweight scalar telemetry taps for running DSP objects._ [More...](#detailed
 |  int | [**dp\_tlm\_enable\_restart**](#function-dp_tlm_enable_restart) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, int enable, uint64\_t first) <br>_Starts an enable's events over: the next one is number_ `first` _._ |
 |  void | [**dp\_tlm\_flush**](#function-dp_tlm_flush) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t) <br>_Writes the windows that are complete but still open._  |
 |  void | [**dp\_tlm\_hold**](#function-dp_tlm_hold) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, size\_t samples) <br>_An object states the most input samples it holds, as it attaches._  |
+|  int | [**dp\_tlm\_is\_sampler\_**](#function-dp_tlm_is_sampler_) (const [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, int id) <br>_Whether a probe is a cadence's sampler's own. Internal._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_tlm\_latch**](#function-dp_tlm_latch) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, int32\_t enable, [**dp\_tlm\_at\_t**](structdp__tlm__at__t.md) at) <br>_An enable fired: count the event and place it on the input._  |
 |  int | [**dp\_tlm\_name\_join**](#function-dp_tlm_name_join) (char name, const char \* prefix, const char \* suffix) <br>_Builds a probe name_ `"<prefix>.<suffix>"` _into a fixed buffer, or refuses if it would not fit._ |
 |  int | [**dp\_tlm\_name\_under**](#function-dp_tlm_name_under) (const char \* name, const char \* prefix) <br>_Whether_ `name` _is_`prefix` _, or stands under it._ |
@@ -1320,7 +1321,7 @@ void dp_tlm_flush (
 
 
 
-A probe on a cadence writes a window at the first event past it, so the last one of a run is still open when the run ends. This writes each whose multiple the input has reached: a sample dp\_tlm\_set\_now() has named, or one an object's count has taken. A multiple still ahead stays open.
+A probe on a cadence writes a window at the first event past it, so the last one of a run is still open when the run ends. This writes each whose multiple the input has reached: a sample dp\_tlm\_set\_now() has named, or one taken since by the object that places the probe's event, or for a probe that none does, by any. A multiple still ahead stays open.
 
 
 Closing a capture does it for you. Call it yourself, between blocks and from the thread that steps, before the last read of a bare ring.
@@ -1382,6 +1383,42 @@ The largest value stated holds, and a smaller one changes nothing: the bound is 
 
 * `t` Context; NULL is a no-op. 
 * `samples` Most samples processed in a block beyond the block's own. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_tlm\_is\_sampler\_ 
+
+_Whether a probe is a cadence's sampler's own. Internal._ 
+```C++
+int dp_tlm_is_sampler_ (
+    const dp_tlm_t * t,
+    int id
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `t` Context. 
+* `id` A registered probe. 
+
+
+
+**Returns:**
+
+1 while a cadence reports under the probe's name, else 0. 
+
 
 
 
@@ -1621,7 +1658,7 @@ A cadence the name was given ([**dp\_tlm\_set\_cadence()**](dp__tlm__core_8h.md#
 
 **Returns:**
 
-Probe id (&gt;= 0), or DP\_ERR\_INVALID on NULL/overlong name, decim == 0, or a full table.
+Probe id (&gt;= 0), or DP\_ERR\_INVALID on NULL/overlong name, decim == 0, a full table, or a name a cadence's sampler reports under ([**dp\_tlm\_set\_cadence()**](dp__tlm__core_8h.md#function-dp_tlm_set_cadence)).
 
 
 
@@ -2094,6 +2131,9 @@ What is recorded is the sampler's choice, over the window of the events after th
 * **min**, **max**, **mean**: over the values of the window's events. A window without an event has no record. The mean is over events, not over samples; it says nothing of a state, or of a phase that wraps. A NaN makes the mean NaN; min and max pass over it.
 
 
+
+
+A row is exact for a probe on an event its object places ([**dp\_tlm\_probe\_on()**](dp__tlm__core_8h.md#function-dp_tlm_probe_on)). A probe on the block ([**dp\_tlm\_probe()**](dp__tlm__core_8h.md#function-dp_tlm_probe)) reports all it has at the block's first sample, so its row holds the last value of a whole block, up to a block later than `n`, and there are no more rows than blocks. Shorter blocks give finer rows.
 
 
 last keeps the probe's name. Each other sampler asked for gets a probe of its own, on the same enable: "rx.code.e.min", ".max", ".mean". If last is not asked for, the probe itself writes nothing until its cadence ends.

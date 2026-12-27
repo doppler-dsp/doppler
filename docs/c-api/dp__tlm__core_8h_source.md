@@ -165,14 +165,21 @@ size_t dp_tlm_capacity (const dp_tlm_t *t);
 
 int dp_tlm_probe_id_at (const dp_tlm_t *t, size_t i);
 
+int dp_tlm_is_sampler_ (const dp_tlm_t *t, int id);
+
 static inline int
 dp_tlm_has_room_for (const dp_tlm_t *t, const dp_tlm_t *want)
 {
   size_t       missing = 0;
   const size_t n       = dp_tlm_probe_count (want);
   for (size_t i = 0; i < n; i++)
-    if (dp_tlm_probe_id (t, dp_tlm_probe_name (want, (int)i)) < 0)
-      missing++;
+    {
+      const int id = dp_tlm_probe_id (t, dp_tlm_probe_name (want, (int)i));
+      if (id < 0)
+        missing++;
+      else if (dp_tlm_is_sampler_ (t, id))
+        return 0; /* the name is a cadence's sampler's: refused there too */
+    }
   if (dp_tlm_probe_count (t) + missing > DP_TLM_MAX_PROBES)
     return 0;
   missing = 0;

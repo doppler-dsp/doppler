@@ -782,13 +782,12 @@ void
 dp_tlm_demux (const dp_tlm_rec_t *recs, size_t n, float *const *values,
               uint64_t *const *index, const size_t *caps, size_t nbuf)
 {
-  size_t written[DP_TLM_MAX_PROBES];
-
   if (!recs || !caps || nbuf == 0)
     return;
   if (nbuf > DP_TLM_MAX_PROBES)
     nbuf = DP_TLM_MAX_PROBES;
-  memset (written, 0, nbuf * sizeof *written);
+  /* On the heap: a reader's thread may have a small stack. */
+  size_t *written = (size_t *)dp_xcalloc (nbuf, sizeof *written);
 
   /* One pass over the records, not one pass per probe: each record is placed
    * where it belongs as it is read, so the split is O(n). */
@@ -807,6 +806,7 @@ dp_tlm_demux (const dp_tlm_rec_t *recs, size_t n, float *const *values,
         index[id][w] = recs[i].n;
       written[id] = w + 1;
     }
+  free (written);
 }
 
 int

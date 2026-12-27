@@ -1586,8 +1586,12 @@ typedef struct
    *                         loop's code aid. Built from
    *                         #DP_CCSDS_415_RX_FC_MIN to
    *                         #DP_CCSDS_415_RX_FC_MAX at @p sample_rate.
-   * @param fade_hold_s   Both flags down for longer than this enters
-   *                         lost (0: never), as on the full create.
+   * @param fade_hold_s      How long to hold on when the signal disappears,
+   *                         in seconds: #DP_CCSDS_415_FADE_HOLD_S by default.
+   *                         After that the receiver lets go and searches
+   *                         again by itself, by the full create's rule for
+   *                         `reacquire`. 0 never lets go: dp_ccsds_415_rx()
+   *                         turns `reacquire` off with it.
    * @param refine           The refine stage on (true) or off.
    * @param sample_rate      The rate of the samples steps() is fed, complex
    *                         samples a second: 11 MSa/s (#DP_CCSDS_415_FS)

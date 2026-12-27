@@ -52,7 +52,7 @@ Ccsds415ReceiverObj_init (Ccsds415ReceiverObject *self, PyObject *args,
           "sample_rate", "precompensated",  NULL };
   PyObject *code_obj           = NULL;
   double    carrier_freq_hz    = DP_CCSDS_415_FC_LO;
-  double    fade_hold_s        = 0.0;
+  double    fade_hold_s        = DP_CCSDS_415_FADE_HOLD_S;
   int       refine_raw         = true;
   double    sample_rate        = DP_CCSDS_415_FS;
   int       precompensated_raw = true;
@@ -2856,8 +2856,11 @@ static PyTypeObject Ccsds415ReceiverObjType = {
     "    (DP_CCSDS_415_RX_FC_MIN) to where the chip rate reaches "
     "sample_rate,\n"
     "    about 7.528 GHz at 11 MSa/s.\n"
-    "fade_hold_s : float, default 0.0\n"
-    "    Both flags down for longer than this enters lost; 0 never does.\n"
+    "fade_hold_s : float, default DP_CCSDS_415_FADE_HOLD_S\n"
+    "    How long to hold on when the signal disappears, in seconds: 0.3 by\n"
+    "    default. After that the receiver lets go and searches again. 0 "
+    "never\n"
+    "    lets go.\n"
     "refine : bool, default True\n"
     "    The refine stage on (true) or off.\n"
     "sample_rate : float, default DP_CCSDS_415_FS\n"

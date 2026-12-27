@@ -204,8 +204,8 @@ dp_async_dsss_pool_create_ccsds415 (const uint8_t *code, size_t code_len,
       a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
       a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
       a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
-      a.fade_hold_s, a.reacquire, a.code_only_s, a.doppler_rate, threads,
-      a.refine);
+      /* Not the table's reacquire, which is for a receiver of its own. */
+      a.fade_hold_s, false, a.code_only_s, a.doppler_rate, threads, a.refine);
   if (!s && why)
     *why = "dp_async_dsss_pool_create() refused the point's arguments";
   return s;

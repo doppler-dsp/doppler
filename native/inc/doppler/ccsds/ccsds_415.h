@@ -96,6 +96,9 @@ extern "C"
 #define DP_CCSDS_415_FLOOR_ESN0_DB 4.0
 /** Symbols a frame. */
 #define DP_CCSDS_415_FRAME_SYM 1000u
+/** How long a 415.1 receiver holds on when the signal disappears, seconds: a
+ *  new signal waits for the old one to be let go, so it is short. */
+#define DP_CCSDS_415_FADE_HOLD_S 0.3
 /** Of a frame's symbols, the code-only ones that open it. */
 #define DP_CCSDS_415_CODE_ONLY_SYM 275u
 /** The lock allocation from arrival, s: 415.1-B-1 §7.4.1's acquisition
@@ -292,7 +295,7 @@ typedef struct
   size_t refine_max_n_blocks;       /**< 100000. */
   double carrier_freq_hz;           /**< The caller's carrier. */
   double fade_hold_s;            /**< The caller's. */
-  bool   reacquire;                 /**< false. */
+  bool   reacquire;              /**< true, unless fade_hold_s is 0. */
   double code_only_s; /**< DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM. */
   double doppler_rate; /**< DP_CCSDS_415_R_ENV_HZ_S, or without
                             pre-compensation DP_CCSDS_415_RAW_RATE_PPM_S of
@@ -304,7 +307,7 @@ typedef struct
  * @brief Fills @p a with the receiver's create arguments at the point, or
  *        refuses with the reason.
  *
- * The caller's choices are the code's length, the carrier, the lost
+ * The caller's choices are the code's length, the carrier, the
  * hold time, the refine stage, the capture's sample rate and whether the
  * link is pre-compensated; everything
  * else is the point's (dp_ccsds_415_rx_t says which). Refused, each with
@@ -316,8 +319,10 @@ typedef struct
  * @param a                Filled on success; untouched on a refusal.
  * @param code_len         The code's chips; the point's is 1,023.
  * @param carrier_freq_hz  The carrier, F_fwd, Hz.
- * @param fade_hold_s   Both flags down for longer than this enters
- *                         lost; 0 never does.
+ * @param fade_hold_s      How long to hold on when the signal disappears, s:
+ *                         #DP_CCSDS_415_FADE_HOLD_S unless yours differs.
+ *                         After that the receiver searches again. 0 never
+ *                         lets go, and turns `reacquire` off.
  * @param refine           The refine stage on or off.
  * @param sample_rate      The capture's rate, complex samples/s;
  *                         DP_CCSDS_415_FS unless yours differs.

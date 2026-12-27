@@ -3991,8 +3991,10 @@ class Ccsds415Receiver:
         rate (F_fwd x 31 / 21216). Built from about 2.1004 GHz
         (DP_CCSDS_415_RX_FC_MIN) to where the chip rate reaches sample_rate,
         about 7.528 GHz at 11 MSa/s.
-    fade_hold_s : float, default 0.0
-        Both flags down for longer than this enters lost; 0 never does.
+    fade_hold_s : float, default DP_CCSDS_415_FADE_HOLD_S
+        How long to hold on when the signal disappears, in seconds: 0.3 by
+        default. After that the receiver lets go and searches again. 0 never
+        lets go.
     refine : bool, default True
         The refine stage on (true) or off.
     sample_rate : float, default DP_CCSDS_415_FS
@@ -4028,7 +4030,7 @@ class Ccsds415Receiver:
         self,
         code: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
         carrier_freq_hz: float = ...,
-        fade_hold_s: float = 0.0,
+        fade_hold_s: float = ...,
         refine: bool = True,
         sample_rate: float = ...,
         precompensated: bool = True,

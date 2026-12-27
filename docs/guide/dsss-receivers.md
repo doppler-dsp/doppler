@@ -378,19 +378,36 @@ block boundary of the stream. What the refine listened to is not searched. You
 do nothing; a count that climbs while nothing is tracked is a search looking at
 noise. The check is not perfect. It can refuse a real signal, seldom at the
 C/N0 you designed for and more often below it; the search then looks for it
-again. And noise passes it now and then: that detection is tracked until both
-lock flags have been down for `fade_hold_s`. That is 0 by default, which
-never lets go, so set it. How long the dwell is, how often a false detection
-happens and how often one gets through are measured in
+again. And noise passes it now and then: that detection is tracked until the
+receiver has gone `fade_hold_s` without a lock. `Ccsds415Receiver` sets that to
+0.3 s. On `AsyncDsssReceiver` it is 0 by default, which never lets go, so set
+it. How long the dwell is, how often a false detection happens and how often
+one gets through are measured in
 [section 2.4 of the validation report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone). With
 `refine=False` nothing confirms a detection: every one is tracked, until the
 release rule lets go of it.
 
-**A short fade does not lose the signal.** While both lock flags are down the
-receiver keeps its place in the code and picks the signal up when it returns.
-`Ccsds415Receiver` got all of 1,000 one-second dropouts back at the lowest
-C/N0 it is designed for, 4 dB Es/N0. There is nothing to call, but two things
-decide whether a fade is ridden out:
+**When the signal goes, the receiver lets go and searches again.** One signal
+leaves, another arrives, and `Ccsds415Receiver` finds it by itself: once the
+symbols have been bad for `fade_hold_s`, 0.3 s by default, it drops what it had
+and searches. You call nothing. Watch `status().locked` to see when the next
+signal is good.
+
+- **`fade_hold_s` is how long it waits.** A shorter time finds the next signal
+    sooner. A longer one rides out longer dropouts on the same signal.
+- **`fade_hold_s=0` never lets go.** The receiver then stays on what it had until
+    you call `reset()`.
+- **A stretch with no data is not a loss.** The receiver stays on the signal.
+- **On `AsyncDsssReceiver`** pass both `fade_hold_s` and `reacquire=True` for the
+    same behavior. Without `reacquire` the receiver stops in the `lost` state and
+    waits for `reset()`.
+
+**A short dropout does not lose the signal.** While both lock flags are down the
+receiver keeps its place in the code and picks the signal up when it returns
+within `fade_hold_s`. With that at 0, `Ccsds415Receiver` got all of 1,000
+one-second dropouts back at the lowest C/N0 it is designed for, 4 dB Es/N0.
+There is nothing to call, but two things decide whether a dropout is ridden
+out:
 
 - **Pass `carrier_freq_hz`.** The receiver then works the code rate out from
     the carrier's Doppler, and it does not matter how soon after the lock the
@@ -403,9 +420,7 @@ decide whether a fade is ridden out:
     Longer fades, and signals below the C/N0 you designed for, were not
     measured.
 
-A signal that returns too far off stays unlocked. Set `fade_hold_s` to the
-longest fade you want to wait for: the receiver then lets go and, with
-`reacquire=True`, searches again. The counts are in
+The counts are in
 [section 12.34 of the measurements](../design/async-dsss-receiver-measurements.md#1234-what-was-measured-2026-12-24-the-rate-a-dropout-holds)
 and [section 12.3](../design/async-dsss-receiver-measurements.md#123-what-was-measured-2026-09-02-step-6-the-release).
 
@@ -539,8 +554,10 @@ known run of symbols that carry data bit 0. `configure_reference(window_len)`
 says how many. The receiver then finds that run in its own output, reads its
 sign, and multiplies what follows by it:
 
-- `polarity_known` is 0 until the first window is found, then stays 1.
-    Output before that is not corrected, and is not revised later.
+- `polarity_known` is 0 until the first window after the symbol lock came up,
+    and 0 again when that lock is lost, since the signal can come back half a
+    turn round. While it is 0 the symbols go on coming with the last sign, so
+    they may be inverted. They are not revised later.
 - `polarity` is the sign applied: +1, or -1 for an inverted lock.
 
 It is off by default on `AsyncDsssReceiver`, and on at `Ccsds415Receiver`,

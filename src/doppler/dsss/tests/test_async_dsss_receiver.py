@@ -234,7 +234,7 @@ def test_refine_false_needs_a_deep_search():
     # refused, in the receiver and in the pool it builds them for.
     code = np.asarray(Gold().generate(SF)).astype(np.uint8)
     kw = {"chip_rate": CHIP_RATE, "symbol_rate": SYM_RATE, "sample_rate": FS}
-    msg = "refine false needs a search at least 1 / bn code periods deep"
+    msg = "with refine off the search has to be deeper than this design gives"
     with pytest.raises(ValueError, match=msg):
         AsyncDsssReceiver(code, refine=False, **kw)
     with pytest.raises(ValueError, match=msg):

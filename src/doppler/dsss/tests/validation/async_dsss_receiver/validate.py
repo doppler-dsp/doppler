@@ -2165,7 +2165,7 @@ def limits(
         and all(r["order"] == 3 and r["sum"] <= 1.0 for r in d["refine"])
         and all(r["rates"] > 1 for r in d["refine"] if r not in left),
         f"the carrier loop is third order in all {len(d['refine'])} designs "
-        "read, and where the refine leaves the rate out, "
+        "of `data/refine.csv`, and where the refine leaves the rate out, "
         f"{len(left)} of them, what it leaves is at most "
         f"{max(r['sum'] for r in left):.2f} of what the loop can start from "
         "(#4130)",

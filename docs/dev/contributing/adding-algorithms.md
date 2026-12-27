@@ -149,8 +149,24 @@ the command run for a code change says nothing about the header, so it does not
 answer; it may stand beside one that does. That one line answers the missing
 pages too. A page that exists and was left alone keeps its own line.
 
-A claim that is new has no such line. It brings a C test seen to fail and a
-limit in the report. Until that evidence is ready, leave the sentence out of
+One claim, the same for several objects and measured once, is certified in one
+report for all of them: that a telemetry record is on its event's input sample
+is one. Each object then says where:
+
+```text
+Spine-same: Certify <object>: certified in <report>, <the limit's name>
+```
+
+`<report>` is the report's directory name, and the limit's name is its claim
+as section 4 of that report has it. The gate accepts the line only if the
+branch changes that report, the report names the object's class or header in
+backticks, and the limit is there. It answers Certify alone: Explore and the
+pages keep their own lines, and an object with no report of its own keeps its
+line in `scripts/.spine-gaps`. Do not use it for a claim about one object: that
+one belongs in the object's own report.
+
+Any other claim that is new has no such line. It brings a C test seen to fail
+and a limit in the report. Until that evidence is ready, leave the sentence out of
 the header: a `Spine-skip` does not answer a row asked for a claim. The gate
 drops what structure alone can tell is no claim (examples, `@see` paragraphs,
 issue links, comments that say a field or a `static` function is internal) and

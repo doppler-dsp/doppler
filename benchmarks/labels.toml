@@ -4781,3 +4781,15 @@ unit = "call"
 definition = "The same with four records written every 1,000 events: the latest value, the least, the greatest and the mean."
 domain = "call"
 count = 1
+
+["c:mpsk_receiver::bits[sps=4,agc=1]"]
+name = "M-PSK receiver to bits, 4 samples per symbol"
+unit = "sample"
+definition = "The full receive chain with the AGC on, BPSK, delivering hard bits, at 4 samples per symbol, per input sample."
+samples = 1
+
+["c:mpsk_receiver::bits[sps=8,agc=1]"]
+name = "M-PSK receiver to bits, 8 samples per symbol"
+unit = "sample"
+definition = "The full receive chain with the AGC on, BPSK, delivering hard bits, at 8 samples per symbol, per input sample."
+samples = 1

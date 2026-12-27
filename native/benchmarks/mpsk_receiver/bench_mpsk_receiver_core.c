@@ -15,6 +15,9 @@
  *             a real capture, so its cost belongs in the headline number
  *             rather than in a footnote.
  *
+ * bits() has a loop of its own beside steps(), so it has its own rows, with
+ * the AGC on.
+ *
  * Compare the per-sample figure against carrier_mpsk's and ratesync's: the
  * receiver is those two plus a matched filter, so the difference is what
  * composition costs over its parts.
@@ -55,7 +58,9 @@ main (void)
 
   float _Complex *x   = malloc (BENCH_N * sizeof *x);
   float _Complex *out = malloc (BENCH_N * sizeof *out);
-  if (!x || !out)
+  /* BPSK: one bit a symbol, so never more than one an input. */
+  uint8_t *bits = malloc (BENCH_N);
+  if (!x || !out || !bits)
     return 1;
 
   /* BPSK with a small carrier offset, so both loops have something to
@@ -76,6 +81,7 @@ main (void)
   const double  spss[2] = { 4.0, 8.0 };
   const int     agcs[2] = { 0, 1 };
   static double t_st[2][2][ITERATIONS];
+  static double t_bit[ITERATIONS];
 
   for (int p = 0; p < 2; p++)
     for (int a = 0; a < 2; a++)
@@ -132,6 +138,35 @@ main (void)
         printf ("  %-24s %7.2f ns/sample  %8.1f MSa/s  %7.2f Msym/s\n", name,
                 sec / (double)BENCH_N * 1e9, (double)BENCH_N / sec / 1e6,
                 (double)BENCH_N / spss[p] / sec / 1e6);
+        if (agcs[a])
+          {
+            /* The receiver is warm and tracking from the rounds above. */
+            if (dp_mpsk_receiver_bits (rx, x, BENCH_N, bits, BENCH_N)
+                < want_lo)
+              {
+                (void)fprintf (stderr,
+                               "bench_mpsk_receiver: bits(sps=%.0f) "
+                               "came out short\n",
+                               spss[p]);
+                return 1;
+              }
+            for (int r = 0; r < ITERATIONS; r++)
+              {
+                t0 = jm_bench_now_ns ();
+                sink += dp_mpsk_receiver_bits (rx, x, BENCH_N, bits, BENCH_N);
+                t1       = jm_bench_now_ns ();
+                t_bit[r] = jm_bench_elapsed_sec (t0, t1);
+              }
+            (void)snprintf (name, sizeof name, "bits[sps=%.0f,agc=1]",
+                            spss[p]);
+            jm_bench_add_unit (&_bench, name, t_bit, ITERATIONS, BENCH_N,
+                               JM_BENCH_SAMPLE);
+            sec = min_sec (t_bit, ITERATIONS);
+            printf ("  %-24s %7.2f ns/sample  %8.1f MSa/s  %7.2f Msym/s\n",
+                    name, sec / (double)BENCH_N * 1e9,
+                    (double)BENCH_N / sec / 1e6,
+                    (double)BENCH_N / spss[p] / sec / 1e6);
+          }
         dp_mpsk_receiver_destroy (rx);
       }
 
@@ -158,6 +193,7 @@ main (void)
   (void)sink;
   free (x);
   free (out);
+  free (bits);
   jm_bench_write_json (&_bench, "mpsk_receiver");
   return 0;
 }

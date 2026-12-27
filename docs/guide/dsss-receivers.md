@@ -830,9 +830,10 @@ A front end hands over samples at their own rate and does not wait. The pool
 is faster than that on average, but not in every block: when ten signals
 arrive together, the block that takes them can last longer than its samples.
 A buffer between the two covers it. One thread writes into an
-[`F32Buffer`](buffers.md), another takes a group at a time and pushes it:
+[`F32Buffer`](ring-buffers.md), another takes a group at a time and pushes it:
 
-```python skip="two functions of a tested example, which starts both threads"
+<!-- docs-snippet: skip=two functions of a tested example, which starts both threads -->
+```python
 --8<-- "src/doppler/examples/async_dsss_pool_live.py:live"
 ```
 
@@ -841,7 +842,8 @@ is the whole program: ten emitters, ten receivers, paced at 11 MSa/s. It
 prints how much of real time the pool took, the most the buffer held, and any
 block that took longer than it lasts, with what the pool was doing.
 
-```sh no-exec="runs for a minute"
+<!-- docs-snippet: no-exec=runs for a minute -->
+```sh
 python -m doppler.examples.async_dsss_pool_live --seconds 60
 ```
 

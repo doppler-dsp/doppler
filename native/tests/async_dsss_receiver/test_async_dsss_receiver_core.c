@@ -12059,8 +12059,8 @@ _test_a_release_falls_on_one_sample (int flicker)
           const int is_t = (int)rec[i].probe == id_t;
           if (!is_t && (int)rec[i].probe != id_n)
             continue;
-          const double v = is_t ? (double)rec[i].n + rec[i].value
-                                : (double)rec[i].value;
+          const double v
+              = is_t ? (double)rec[i].n + rec[i].value : (double)rec[i].value;
           restarts += !is_t && n_e > 0 && v == 1.0;
           if (k == 0)
             ep[n_e] = v;

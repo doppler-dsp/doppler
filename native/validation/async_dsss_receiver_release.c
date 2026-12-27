@@ -98,13 +98,16 @@
  *   code        no data for a while, after data or from the arrival on: the
  *               receiver stays on it
  *   steady      nothing happens, for ten minutes at 4 dB
- *   held-phase  the known limit, printed and not claimed: another signal takes
+ *   held-phase  the false lock, printed and not claimed: another signal takes
  *               over at once, on the held code phase, half the symbol rate off
  *
  * A row says whether the receiver ends `locked` on the signal that is there,
  * the time to that from the signal's arrival, how often it left tracking, and
  * the symbols that came out with every flag and the sign up against the bits
  * sent. A run of LV_RUN symbols with half of them wrong is an inverted one.
+ * And the carrier flag: how long after the hand-over it first came up, and the
+ * longest it was down after that, which is what the 415 carrier hold times
+ * (doppler#4180). A signal that stays keeps it up.
  *
  * Usage:
  *   validate_async_dsss_receiver_release            full table
@@ -669,6 +672,8 @@ typedef struct
   double     back_ms; /* INFINITY: never */
   size_t     left;    /* times it left tracking after the event */
   double     false_ms, false_run_ms; /* `locked`, not on the signal */
+  double     car_up_ms;   /* hand-over to the carrier flag's first up */
+  double     car_down_ms; /* its longest time down after that */
   lv_sense_t sense[2];               /* under `locked`; and the sign known */
 } lv_out_t;
 
@@ -686,7 +691,8 @@ lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
   for (int i = 0; i < 4; i++)
     (void)dp_uni64 (&rng);
   memset (o, 0, sizeof *o);
-  o->back_ms = INFINITY;
+  o->back_ms   = INFINITY;
+  o->car_up_ms = -1.0;
 
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
       code, DP_CCSDS_415_SF, fc, DP_CCSDS_415_FADE_HOLD_S, true, fs, !raw,
@@ -757,7 +763,7 @@ lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
      arrival the times count from, and the end; seconds of the input. */
   const double jitter = dp_uni64 (&rng);
   double       ev = INFINITY, arrives = INFINITY, end = LV_LOCK_S;
-  double       since = -1.0, false_run = 0.0;
+  double       since = -1.0, false_run = 0.0, car_run = 0.0;
   uint64_t     b_at = 0; /* the input sample the second scene starts at */
   int          was = rx->state, sign_was = 0;
   for (;;)
@@ -828,6 +834,15 @@ lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
         o->left += was == DP_ASYNC_DSSS_RX_TRACKING
                    && q.state != DP_ASYNC_DSSS_RX_TRACKING;
       was = q.state;
+      /* The carrier flag, while it tracks: what the carrier hold times. */
+      if (q.state == DP_ASYNC_DSSS_RX_TRACKING)
+        {
+          car_run = q.carrier_locked ? 0.0 : car_run + 1e3 * dt;
+          if (o->car_up_ms < 0.0 && q.carrier_locked)
+            o->car_up_ms = 1e3 * (double)q.state_samples / fs;
+          else if (o->car_up_ms >= 0.0)
+            o->car_down_ms = fmax (o->car_down_ms, car_run);
+        }
       if (t >= arrives)
         {
           false_run = q.locked && !on ? false_run + dt : 0.0;
@@ -902,7 +917,7 @@ lv_rows (const uint8_t *code, const char *what, unsigned draws, unsigned shard,
   unsigned            at    = 0;
   printf ("case,t_s,fc_ghz,esn0_db,link,draw,settled,ends_on,back_ms,left,"
           "false_ms,false_run_ms,locked_sym,locked_wrong,locked_runs,"
-          "known_sym,known_wrong,known_runs\n");
+          "known_sym,known_wrong,known_runs,car_up_ms,car_down_ms\n");
   for (size_t r = 0; r < sizeof lv_row / sizeof lv_row[0]; r++)
     for (int c = 0; c < 8; c++)
       for (unsigned d = 0; d < draws; d++)
@@ -915,14 +930,14 @@ lv_rows (const uint8_t *code, const char *what, unsigned draws, unsigned shard,
           DP_REQUIRE (lv_draw (code, fcs[c & 1], es, c >> 2, r, d, twin, &o)
                       == 0);
           printf ("%s%s,%g,%.1f,%.0f,%s,%u,%d,%d,%.1f,%zu,%.1f,%.1f,%zu,%zu,"
-                  "%zu,%zu,%zu,%zu\n",
+                  "%zu,%zu,%zu,%zu,%.1f,%.1f\n",
                   lv_row[r].name,
                   lv_row[r].kind == LV_CODE_FIRST ? "-first" : "",
                   lv_row[r].t_s, fcs[c & 1] / 1e9, es, c >> 2 ? "raw" : "pre",
                   d, o.settled, o.ends_on, o.back_ms, o.left, o.false_ms,
                   o.false_run_ms, o.sense[0].scored, o.sense[0].wrong,
                   o.sense[0].runs, o.sense[1].scored, o.sense[1].wrong,
-                  o.sense[1].runs);
+                  o.sense[1].runs, o.car_up_ms, o.car_down_ms);
           (void)fflush (stdout);
           if (lv_row[r].kind == LV_HELD_PHASE)
             continue;
@@ -930,6 +945,11 @@ lv_rows (const uint8_t *code, const char *what, unsigned draws, unsigned shard,
                         "it ends locked on the signal that is there");
           DP_CHECK_MSG (lv_row[r].kind < LV_CODE || o.left == 0,
                         "a signal that stays is not let go");
+          DP_CHECK_MSG (lv_row[r].kind < LV_CODE
+                            || (o.car_up_ms >= 0.0
+                                && o.car_down_ms
+                                       < 1e3 * DP_CCSDS_415_FADE_HOLD_S),
+                        "a signal that stays keeps its carrier flag up");
           DP_CHECK_MSG (o.sense[1].runs == 0,
                         "no run is inverted with every flag and the sign up");
         }

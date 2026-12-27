@@ -397,6 +397,11 @@ signal is good.
     sooner. A longer one rides out longer dropouts on the same signal.
 - **`fade_hold_s=0` never lets go.** The receiver then stays on what it had until
     you call `reset()`.
+- **A lock on the wrong carrier is let go too.** After another signal has crossed
+    yours, the receiver can end up half the symbol rate off, with good-looking
+    symbols that are wrong. `status().carrier_locked` is 0 there, and after 3 s of
+    that `Ccsds415Receiver` searches again. `locked` stays 0 or comes up only
+    briefly meanwhile.
 - **A stretch with no data is not a loss.** The receiver stays on the signal.
 - **On `AsyncDsssReceiver`** pass both `fade_hold_s` and `reacquire=True` for the
     same behavior. Without `reacquire` the receiver stops in the `lost` state and
@@ -706,8 +711,8 @@ rx_12 = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, sample_rate=12e6)
 
 The pool's receivers behave as `Ccsds415Receiver` does. Each has the reference on, so
 read its bits once `status(i).locked` and `status(i).polarity_known` are both 1. And
-each lets go when its symbols have been bad for `fade_hold_s`, 0.3 s by default. It
-is then free for the next signal the pool's search finds. The
+each lets go when its symbols have been bad for `fade_hold_s`, 0.3 s by default, or
+its carrier flag has been down for 3 s. It is then free for the next signal the pool's search finds. The
 [pool demo](../gallery/async-dsss-pool-demo.md) shows both.
 
 Each is the full class with the point's numbers, byte for byte:

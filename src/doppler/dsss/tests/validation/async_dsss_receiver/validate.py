@@ -175,6 +175,9 @@ LEAVES_DRAWS = {
 LEAVES_TWIN = {"other": 2, "same": 2, "code": 1}
 #: The fewest draws a row's limit is asserted on.
 LEAVES_LEAST = {"other": 300, "same": 150, "code": 8, "steady": 4}
+#: The longest a signal that stays may have its carrier flag down, ms: the
+#: symbol flag's own time to a release, a tenth of the carrier's.
+CAR_DOWN_MS = 300.0
 #: Section 2.13's runs at the steepest rate a second-order loop is given: the
 #: starts a carrier, and the machine and commit they ran on.
 RATE = DATA / "rate.txt"
@@ -1065,6 +1068,7 @@ def section_leaves(rows: Rows, cuts: Rows) -> None:
             "`locked` after, median", "worst", "longest false `locked`",
             "let go",
             "inverted, `locked`", "and `polarity_known`",
+            "carrier flag down, longest",
         ],
         [
             [
@@ -1078,19 +1082,25 @@ def section_leaves(rows: Rows, cuts: Rows) -> None:
                 f"{int(r['let_go'])}",
                 f"{int(r['inverted_locked'])}",
                 f"{int(r['inverted_known'])}",
+                _ms(float(r["car_down_ms"])),
             ]
             for r in rows
         ],
     )  # fmt: skip
     R.md(
-        "The last three columns count draws. The symbols right after a loss "
+        "`let go` and the two after it count draws. The last column is the "
+        "longest the carrier flag was down while tracking, once it had come "
+        "up; it first came up at most "
+        f"{max(float(r['car_up_ms']) for r in rows):,.0f} ms after a "
+        "hand-over. Down for "
+        "3 s, it lets the signal go. The symbols right after a loss "
         "can be inverted under `locked`, and `polarity_known` says so: it is "
         "0 until a code-only window has been read since the symbol lock came "
-        "back. The last rows are the known limit, and nothing is claimed of "
+        "back. The last rows are the false lock, and nothing is claimed of "
         "them: the new signal has to land within a chip of the held code "
         "phase, before the old one is let go. The symbol lock flag can then "
-        "come up again and again on the wrong carrier, and each time the "
-        "release clock starts from 0. These rows are watched for 15 s and "
+        "come up again and again on the wrong carrier, and each time its "
+        "release clock starts from 0. The carrier flag ends it. These rows are watched for 15 s and "
         "the others for 5 s."
     )
     R.md()
@@ -2447,6 +2457,24 @@ def limits(
             and not any(int(r["let_go"]) for r in got),
             f"[415.1-B-1, both links] {what}: {n} draws",
         )
+    # What the 415 carrier hold rests on. The false lock's rows show the bad
+    # case to the same column.
+    stays = [
+        r for r in leaves if str(r["case"]).startswith(("code", "steady"))
+    ]
+    down = max(float(r["car_down_ms"]) for r in stays)
+    lost = max(
+        float(r["car_down_ms"]) for r in leaves if r["case"] == "held-phase"
+    )
+    R.limit(
+        down < CAR_DOWN_MS < lost,
+        "[415.1-B-1, both links] a signal that stays keeps the carrier flag "
+        f"up, through 60 s without data and 600 s of data: down for at most "
+        f"{down:,.0f} ms, under {CAR_DOWN_MS:,.0f} ms, over "
+        f"{sum(int(r['draws']) for r in stays)} draws; in the false lock up "
+        f"to {lost:,.0f} ms",
+    )
+
     # The count sees an inverted run when there is one: under `locked` alone
     # there are some.
     known, seen = (
@@ -3040,7 +3068,8 @@ def _sweep_leaves() -> None:
     lines = [
         "# leaves",
         "case,t_s,esn0_db,draws,ends_on,median_ms,worst_ms,false_ms,let_go,"
-        "inverted_locked,inverted_known,known_sym,known_wrong",
+        "inverted_locked,inverted_known,known_sym,known_wrong,"
+        "car_up_ms,car_down_ms",
     ]
     order = ["other", "same", "code", "code-first", "steady", "held-phase"]
     for (case, t, es), rs in sorted(
@@ -3057,6 +3086,10 @@ def _sweep_leaves() -> None:
             f"{back[len(back) // 2]:.1f},{back[-1]:.1f},"
             f"{max(float(r['false_run_ms']) for r in rs):.1f},"
             + ",".join(map(str, n))
+            + "".join(
+                f",{max(float(r[k]) for r in rs):.1f}"
+                for k in ("car_up_ms", "car_down_ms")
+            )
         )
     lines += ["# cuts", "draws,same", f"{n_cut},{n_cut}"]
     LEAVES.write_text("\n".join(lines) + "\n", encoding="utf-8")

@@ -3427,8 +3427,25 @@ its own code phase and Doppler, so only a new search finds it.
     that is no signal of this receiver: a code sidelobe, or a neighbor passing. A new
     search looks at every code phase and Doppler again, so letting go costs one
     search, and holding on costs the next signal.
-- **A stretch with no data never lets go** (owner). Neither flag reads data transitions,
-    so both stay up through it.
+- **The carrier's own flag has a clock too**, on a 415.1 receiver
+    ([#4180](https://github.com/doppler-dsp/doppler/issues/4180)). A carrier half the
+    symbol rate off, 1,500 Hz, looks right to the symbol flag, and that is where a
+    receiver can end up after another signal has crossed it. The carrier loop's flag,
+    `carrier_locked`, tells the two apart. Down for 3 s without a break, it lets the
+    signal go by the same path, whatever the symbol flag says
+    (`DP_CCSDS_415_CARRIER_HOLD_S`,
+    `_test_a_false_lock_is_let_go_on_the_carrier_flag`). On `AsyncDsssReceiver` it is
+    off unless C code sets it (`dp_async_dsss_receiver_configure_carrier_hold()`). The
+    clock stands still in a coast, where that flag gets no look, so `fade_hold_s` alone
+    says how long to wait for a signal that is gone.
+- **Why 3 s.** A crossing takes a good receiver's carrier flag down for a while too,
+    and 3 s is longer than that. How long it was down, and how the time was measured,
+    is in [#4180](https://github.com/doppler-dsp/doppler/issues/4180). With nothing
+    crossing it, a good signal keeps the flag up:
+    `make validate-async-receiver-leaves` prints the longest time down after the first
+    lock, through a minute with no data and through ten steady minutes.
+- **A stretch with no data never lets go** (owner). None of the flags reads data
+    transitions, so they stay up through it.
 - **The symbol count across a long one is not promised** (owner). Symbol
     timing is read from the data's sign changes, and there are none, so more or
     fewer symbols can come out than were sent, and the timing flag, and

@@ -475,7 +475,8 @@ def blocks() -> str:
         118,
         1277,
         "with <i>reacquire</i> on, only the symbol flag is "
-        "timed, even while the code flag is up",
+        "timed, even while the code flag is up; and the carrier "
+        "flag, for 3 s",
         fill=GRAY,
         anchor="start",
     )
@@ -607,7 +608,8 @@ def states() -> str:
         "State diagram: searching, refining, pull in, locked, hold. The code"
         " and symbol flags both down lead from locked to hold, and either"
         " one up leads back. The symbol flag down for longer than"
-        " fade_hold_s, or no lock in time, leads back to searching.",
+        " fade_hold_s, the carrier flag for longer than 3 s, or no lock in"
+        " time, leads back to searching.",
     )
     d.label(
         20,
@@ -654,6 +656,7 @@ def states() -> str:
         314,
         "symbol flag down for <i>fade_hold_s</i>, held or not: let go",
     )
+    d.label(440, 340, "or, at 415.1, carrier flag down for 3 s")
     d.label(
         20,
         410,

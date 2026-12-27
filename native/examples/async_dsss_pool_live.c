@@ -33,7 +33,8 @@
  *   ./build/native/examples/async_dsss_pool_live 300 50 4  # ms, threads
  */
 #include "dp_air_test.h" /* from native/tests: the scene */
-#include "dp_test.h"     /* from native/tests: copy both with their includes */
+#include "dp_rng_test.h" /* the payloads */
+#include "dp_test.h"     /* from native/tests: copy them with their includes */
 #include <doppler/doppler.h>
 #include <doppler/dp_thread.h>
 #include <math.h>

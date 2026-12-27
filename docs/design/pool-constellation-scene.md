@@ -123,7 +123,8 @@ chips over a pass at 2.2 GHz and 635 at 2.8, so two emitters that are both up
 come within one chip some 14 to 16 times a scene. On one code they then overlap
 completely, and losing one for that time is physics, not a fault. What the block
 prints is the recovery: how long they were within a chip, which receiver was
-dropped and how, how long after they part each is held with `locked` again,
+dropped and how, whether it had `locked` up just before and whether the one kept
+did, how long after they part each is held with `locked` again,
 whether a receiver ended on the other emitter, by code phase and by its bits,
 and whether its `locked` ever fell on the way. A crossing with no release prints
 the same row.

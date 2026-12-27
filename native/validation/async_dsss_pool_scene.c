@@ -526,6 +526,8 @@ typedef struct
   int    data[2];     /* the emitter its bits were, first verdict after */
   double t_drop[2];   /* its release inside the crossing, NAN none */
   int    drop_end[2];
+  int    good[2];   /* the dropped one's `locked` just before, -1 none */
+  int    kept[2];   /* and that of the receiver nearest it in code phase */
   double t_back[2]; /* held with `locked` again after t_out */
 } ps_cross_t;
 
@@ -601,6 +603,13 @@ ps_tenure_end (ps_score_t *c, int r, double t, int end)
   ps_tenure_t *q = &c->ten[c->cur[r]];
   q->t1          = t;
   q->end         = end;
+  int twin       = -1;
+  for (int i = 0; i < PS_RX; i++)
+    if (i != r && c->last[i].state == DP_ASYNC_DSSS_RX_TRACKING
+        && (twin < 0
+            || fabs (ps_chips (c->last[i].chip, c->last[r].chip))
+                   < fabs (ps_chips (c->last[twin].chip, c->last[r].chip))))
+      twin = i;
   for (size_t j = 0; j < c->n_x; j++)
     for (int z = 0; z < 2; z++)
       if (c->x[j].ten[z] == c->cur[r] && isnan (c->x[j].t_far)
@@ -608,6 +617,8 @@ ps_tenure_end (ps_score_t *c, int r, double t, int end)
         {
           c->x[j].t_drop[z]   = t;
           c->x[j].drop_end[z] = end;
+          c->x[j].good[z]     = c->last[r].locked;
+          c->x[j].kept[z]     = twin < 0 ? -1 : c->last[twin].locked;
         }
   c->cur[r] = -1;
 }
@@ -640,6 +651,8 @@ ps_step_crossings (ps_score_t *c, const ps_obs_t *o, const int on[PS_RX])
                                           .after  = { -1, -1 },
                                           .data   = { -1, -1 },
                                           .t_drop = { NAN, NAN },
+                                          .good   = { -1, -1 },
+                                          .kept   = { -1, -1 },
                                           .t_back = { NAN, NAN } };
             for (int r = 0; r < PS_RX; r++)
               for (int z = 0; z < 2; z++)
@@ -1053,9 +1066,10 @@ ps_report (const ps_score_t *c, double from, double to)
      `locked` fell on the way */
   printf ("# crossings\nem_a,em_b,near_s,in_s,out_s,within_s");
   for (int z = 0; z < 2; z++)
-    printf (",rx_%c,drop_%c,drop_%c_s,back_%c_s,after_%c,data_%c,"
-            "unlocked_%c",
-            'a' + z, 'a' + z, 'a' + z, 'a' + z, 'a' + z, 'a' + z, 'a' + z);
+    printf (",rx_%c,drop_%c,drop_%c_s,drop_%c_locked,kept_%c_locked,"
+            "back_%c_s,after_%c,data_%c,unlocked_%c",
+            'a' + z, 'a' + z, 'a' + z, 'a' + z, 'a' + z, 'a' + z, 'a' + z,
+            'a' + z, 'a' + z);
   printf ("\n");
   for (size_t j = 0; j < c->n_x; j++)
     {
@@ -1063,11 +1077,11 @@ ps_report (const ps_score_t *c, double from, double to)
       printf ("%d,%d,%.3f,%.3f,%.3f,%.3f", x->em[0] + 1, x->em[1] + 1,
               x->t_near, x->t_in, x->t_out, x->within_s);
       for (int z = 0; z < 2; z++)
-        printf (",%d,%s,%.3f,%.3f,%d,%d,%d",
+        printf (",%d,%s,%.3f,%d,%d,%.3f,%d,%d,%d",
                 x->ten[z] < 0 ? -1 : c->ten[x->ten[z]].rx,
                 isnan (x->t_drop[z]) ? "kept" : ps_end_name[x->drop_end[z]],
-                x->t_drop[z], x->t_back[z] - x->t_out, x->after[z] + 1,
-                x->data[z] + 1, x->unlocked[z]);
+                x->t_drop[z], x->good[z], x->kept[z], x->t_back[z] - x->t_out,
+                x->after[z] + 1, x->data[z] + 1, x->unlocked[z]);
       printf ("\n");
     }
 }
@@ -1326,8 +1340,8 @@ ps_check_scorer (void)
   /* crossings: 0 and 1 pass through each other at 2 chips a second.
      mode 0: receiver 1 is dropped as a duplicate and comes back 1 s after
      they part; mode 1: receiver 0 leaves on 1's code, `locked` up; mode 2:
-     both hold on. */
-  for (int mode = 0; mode < 3; mode++)
+     both hold on; mode 3: as 0, and receiver 0's `locked` is down. */
+  for (int mode = 0; mode < 4; mode++)
     {
       ps_score_init (&c, &s);
       for (int k = 1; k <= 60; k++)
@@ -1339,12 +1353,12 @@ ps_check_scorer (void)
           if (mode == 1 && past)
             ps_put (&o, 0, o.em[1].code, o.em[1].car, 1);
           else
-            ps_put (&o, 0, o.em[0].code, o.em[0].car, 1);
-          if (mode != 0 || k < 28 || k >= 46)
+            ps_put (&o, 0, o.em[0].code, o.em[0].car, mode != 3);
+          if (mode % 3 || k < 28 || k >= 46)
             ps_put (&o, 1, o.em[1].code, o.em[1].car, 1);
           if (mode == 1 && past)
             ps_put (&o, 1, o.em[0].code, o.em[0].car, k >= 40);
-          o.released[1] = mode == 0 && k >= 28;
+          o.released[1] = mode % 3 == 0 && k >= 28;
           ps_step (&c, &o);
         }
       DP_REQUIRE (c.n_x == 1);
@@ -1352,6 +1366,10 @@ ps_check_scorer (void)
       DP_CHECK_MSG (fabs (x->within_s - 1.0) < 1e-9
                         && fabs (x->t_out - 3.6) < 1e-9,
                     "control: a crossing's time within a chip");
+      if (mode % 3 == 0)
+        DP_CHECK_MSG (x->good[1] == 1 && x->kept[1] == (mode == 0)
+                          && x->good[0] == -1 && x->kept[0] == -1,
+                      "control: which of the two was `locked` at a drop");
       if (mode == 0)
         DP_CHECK_MSG (isnan (x->t_drop[0]) && fabs (x->t_drop[1] - 2.8) < 1e-9
                           && x->drop_end[1] == PS_END_DUP
@@ -1363,7 +1381,7 @@ ps_check_scorer (void)
                           && x->unlocked[1] && isnan (x->t_drop[0]),
                       "control: a receiver that left on the other emitter, "
                       "and whether it said so");
-      else
+      else if (mode == 2)
         DP_CHECK_MSG (x->after[0] == 0 && x->after[1] == 1
                           && isnan (x->t_drop[0]) && isnan (x->t_drop[1]),
                       "control: a crossing both hold through");

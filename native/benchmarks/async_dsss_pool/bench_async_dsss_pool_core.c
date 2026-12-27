@@ -422,7 +422,7 @@ bench_on_air (jm_bench_t *bench, const uint8_t *code, const air_pt_t *pt,
 #define KEEP_HOLD_PUB_S 2.0
 #define KEEP_ROUNDS 3
 #define KEEP_RX 10u
-#define KEEP_TLM_RING ((size_t)1 << 20)
+#define KEEP_TLM_RING ((size_t)1 << 17)
 
 /* What a window of consecutive pushes cost. */
 typedef struct
@@ -450,8 +450,27 @@ keep_add (keep_t *k, double sec, double last)
 typedef struct
 {
   int threads;
-  int tlm; /* every probe on, and the ring read after each push */
+  int tlm; /* every probe on, and the rings read after each push */
 } keep_cfg_t;
+
+/* Every probe of every receiver on. One context holds the names of fewer
+   than ten receivers (DP_TLM_MAX_PROBES), so dp_async_dsss_pool_set_telemetry()
+   refuses ten, and each has its own here. The pool's rule against it is about
+   threads, and this is for one. */
+static int
+keep_watch (dp_async_dsss_pool_state_t *p, dp_tlm_t **tlm, size_t rx)
+{
+  for (size_t i = 0; i < rx; i++)
+    {
+      tlm[i] = dp_tlm_create (KEEP_TLM_RING);
+      if (!tlm[i]
+          || dp_async_dsss_receiver_set_telemetry (
+                 dp_async_dsss_pool_receiver (p, i), tlm[i], "rx", 1)
+                 != DP_OK)
+        return 0;
+    }
+  return 1;
+}
 
 /* One pass over a scene of w->k emitters: `join` is its first sample to the
    push after which every emitter is held, `hold` the `hold_s` after that.
@@ -463,16 +482,15 @@ keep_pass (const uint8_t *code, const air_pt_t *pt, double sym, double fs_in,
 {
   dp_async_dsss_pool_state_t *p
       = air_pool (code, pt, sym, fs_in, w->rx, cfg.threads);
-  dp_tlm_t     *tlm = cfg.tlm ? dp_tlm_create (KEEP_TLM_RING) : NULL;
+  dp_tlm_t     *tlm[KEEP_RX] = { NULL };
   dp_tlm_rec_t *rec = cfg.tlm ? malloc (KEEP_TLM_RING * sizeof *rec) : NULL;
   const char   *why = NULL;
   *join             = (keep_t){ 0 };
   *hold             = (keep_t){ 0 };
   if (!p
       || (cfg.tlm
-          && (!tlm || !rec
-              || dp_async_dsss_pool_set_telemetry (p, tlm, "pool", 1)
-                     != DP_OK)))
+          && (!rec || w->rx > KEEP_RX || cfg.threads != 1
+              || !keep_watch (p, tlm, w->rx))))
     why = "setup failed";
   const size_t block = p ? p->group : 1;
   const double last  = (double)block / fs_in;
@@ -487,11 +505,11 @@ keep_pass (const uint8_t *code, const air_pt_t *pt, double sym, double fs_in,
           break;
         }
       const uint64_t t0 = jm_bench_now_ns ();
-      if (tlm)
-        dp_tlm_set_now (tlm, at);
+      for (size_t i = 0; cfg.tlm && i < w->rx; i++)
+        dp_tlm_set_now (tlm[i], at);
       (void)dp_async_dsss_pool_push (p, x + at, block);
-      if (tlm)
-        recs += dp_tlm_read (tlm, 0, rec, KEEP_TLM_RING);
+      for (size_t i = 0; cfg.tlm && i < w->rx; i++)
+        recs += dp_tlm_read (tlm[i], 0, rec, KEEP_TLM_RING);
       keep_add (held ? hold : join,
                 jm_bench_elapsed_sec (t0, jm_bench_now_ns ()), last);
       const int all = air_holds (p, w, pt, (double)(at + block) / fs_in) >= 0;
@@ -500,7 +518,10 @@ keep_pass (const uint8_t *code, const air_pt_t *pt, double sym, double fs_in,
       else if (!all && hold->pushes == want)
         why = "an emitter was lost, or a receiver holds what is none";
     }
-  if (!why && tlm && (dp_tlm_dropped (tlm) || !recs))
+  uint64_t dropped = 0;
+  for (size_t i = 0; cfg.tlm && i < w->rx; i++)
+    dropped += tlm[i] ? dp_tlm_dropped (tlm[i]) : 1;
+  if (!why && cfg.tlm && (dropped || !recs))
     why = "telemetry records were dropped, or there were none";
   if (why)
     {
@@ -517,7 +538,8 @@ keep_pass (const uint8_t *code, const air_pt_t *pt, double sym, double fs_in,
           }
     }
   dp_async_dsss_pool_destroy (p);
-  dp_tlm_destroy (tlm);
+  for (size_t i = 0; i < KEEP_RX; i++)
+    dp_tlm_destroy (tlm[i]);
   free (rec);
   return !why;
 }
@@ -671,7 +693,7 @@ keep_foot (void)
       "a group's last sample to its push's return. behind: how much of that "
       "is\npast the next group's arrival. buffer: what a ring in front holds "
       "at most, the group and latest.\nWith telemetry every probe is on and "
-      "the ring is read after each push, both in the time.\n");
+      "its records are read after each push, both in the time.\n");
 }
 
 /* The 415.1-B-1 rows at 2.2 GHz and 2.8 GHz. The one-receiver row has no

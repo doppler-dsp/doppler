@@ -37,6 +37,10 @@
  * `threads=all` run the search on every core, asked for by name
  * (set_threads (0)): a receiver's own default is at most four.
  *
+ * The same receiver is then watched (run_spec_watched(), doppler#4164): every
+ * probe on, thinned by a count or on a cadence, the records read after each
+ * round and that in the time. steps[track,...] is what they compare with.
+ *
  * PUSH times single calls of PUSH_N samples, the ones that do far more work
  * than the rest (doppler#3972): the push that finds a signal, the push that
  * starts tracking, and the push that ends a dwell of a search that finds
@@ -53,6 +57,7 @@
  */
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/dp_complex.h"
+#include "doppler/dp_tlm/dp_tlm_core.h"
 #include "doppler/gold/gold_core.h"
 #include "doppler/timing/timing_core.h"
 #include "dp_air_test.h"
@@ -384,6 +389,82 @@ run_spec_refine (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
   return 0;
 }
 
+/* What a user can choose when watching the receiver: every event of every
+   probe, a tenth or a hundredth of them, or a row each 1,000 or 10,000 input
+   samples. */
+static const struct
+{
+  const char *tag;
+  uint32_t    decim;
+  uint64_t    cadence; /* 0: none */
+} WATCHES[] = { { "watched", 1, 0 },
+                { "watched,decim=10", 10, 0 },
+                { "watched,decim=100", 100, 0 },
+                { "watched,cadence=1000", 1, 1000 },
+                { "watched,cadence=10000", 1, 10000 } };
+enum
+{
+  N_WATCH  = sizeof WATCHES / sizeof WATCHES[0],
+  TLM_RING = 1 << 18
+};
+
+/* `rx`, tracking the stream of `src` at input sample `at`, timed with each of
+   WATCHES. The settings take turns, a block each, so all are timed over the
+   same stretch of signal. */
+static int
+run_spec_watched (jm_bench_t *bench, dp_async_dsss_receiver_state_t *rx,
+                  spec_src_t *src, uint64_t at, float _Complex *x,
+                  float _Complex *out, const spec_pt_t *pt)
+{
+  dp_tlm_t     *t[N_WATCH] = { NULL };
+  dp_tlm_rec_t *rec        = malloc ((size_t)TLM_RING * sizeof *rec);
+  double        times[N_WATCH][ITERATIONS];
+  size_t        got[N_WATCH] = { 0 };
+  int           ok           = rec != NULL;
+  for (int w = 0; w < N_WATCH; w++)
+    ok = ok && (t[w] = dp_tlm_create (TLM_RING)) != NULL;
+  for (int r = 0; ok && r < ITERATIONS; r++)
+    for (int w = 0; ok && w < N_WATCH; w++)
+      {
+        ok = dp_async_dsss_receiver_set_telemetry (rx, t[w], "rx",
+                                                   WATCHES[w].decim)
+                 == DP_OK
+             && (!WATCHES[w].cadence
+                 || dp_tlm_set_cadence (t[w], "rx", WATCHES[w].cadence, "last")
+                        == DP_OK)
+             && spec_src_next (src, x, BLOCK);
+        const uint64_t t0 = jm_bench_now_ns ();
+        dp_tlm_set_now (t[w], at);
+        (void)dp_async_dsss_receiver_steps (rx, x, BLOCK, out, BLOCK);
+        got[w] += dp_tlm_read (t[w], 0, rec, TLM_RING);
+        times[w][r] = jm_bench_elapsed_sec (t0, jm_bench_now_ns ());
+        at += BLOCK;
+      }
+  (void)dp_async_dsss_receiver_set_telemetry (rx, NULL, NULL, 1);
+  for (int w = 0; w < N_WATCH; w++)
+    {
+      ok = ok && got[w] > 0 && dp_tlm_dropped (t[w]) == 0;
+      char name[JM_BENCH_NAME_LEN];
+      (void)snprintf (name, sizeof name, "steps[track,415.1,%s,%s]", pt->tag,
+                      WATCHES[w].tag);
+      if (ok)
+        {
+          jm_bench_add_unit (bench, name, times[w], ITERATIONS, BLOCK,
+                             JM_BENCH_SAMPLE);
+          spec_print (name, min_sec (times[w], ITERATIONS), BLOCK,
+                      DP_CCSDS_415_FS);
+        }
+      dp_tlm_destroy (t[w]);
+    }
+  free (rec);
+  if (!ok)
+    (void)fprintf (stderr,
+                   "bench_async_dsss_receiver[watched %s]: no records, or "
+                   "some were dropped\n",
+                   pt->tag);
+  return ok && tracking_code_locked (rx, "after the watched rounds") ? 0 : 1;
+}
+
 static int
 run_spec_track (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
 {
@@ -470,11 +551,14 @@ run_spec_track (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
           dp_async_dsss_receiver_get_symbol_locked (rx) == 1 ? "up" : "DOWN",
           symbol_up_blocks, ITERATIONS);
   (void)sink;
+  const int bad = run_spec_watched (
+      bench, rx, &src, (uint64_t)(b + 1 + TRACK_SETTLE + ITERATIONS) * BLOCK,
+      x, out, pt);
   dp_async_dsss_receiver_destroy (rx);
   spec_src_free (&src);
   free (x);
   free (out);
-  return 0;
+  return bad;
 }
 
 /* ── The slow pushes (doppler#3972) ───────────────────────────────────────

@@ -209,7 +209,7 @@ double dp_ccsds_415_rx_t::doppler_rate;
 
 
 
-DP\_CCSDS\_415\_R\_ENV\_HZ\_S. 
+DP\_CCSDS\_415\_R\_ENV\_HZ\_S, or without pre-compensation DP\_CCSDS\_415\_RAW\_RATE\_PPM\_S of the carrier. 
 
 
         
@@ -226,7 +226,7 @@ double dp_ccsds_415_rx_t::doppler_uncertainty;
 
 
 
-DP\_CCSDS\_415\_SPAN\_HZ. 
+DP\_CCSDS\_415\_SPAN\_HZ, or without pre-compensation DP\_CCSDS\_415\_RAW\_SPAN\_PPM of the carrier. 
 
 
         

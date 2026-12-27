@@ -94,14 +94,14 @@ _Composed continuous DSSS receiver: Acquisition -&gt; hand-off -&gt; carrier ref
 | Type | Name |
 | ---: | :--- |
 |  double | [**dp\_async\_dsss\_receiver\_carrier\_bn**](#function-dp_async_dsss_receiver_carrier_bn) (double cn0\_dbhz, double chip\_rate, size\_t code\_len) <br>_The pre-despread carrier loop's bandwidth at a design C/N0: the loop-SNR rule (async-dsss-receiver.md §1.3), no wider than DP\_ASYNC\_DSSS\_RX\_BN\_CARRIER._  |
-|  uint32\_t | [**dp\_async\_dsss\_receiver\_carrier\_lock\_n\_noncoh**](#function-dp_async_dsss_receiver_carrier_lock_n_noncoh) (double cn0\_dbhz, double chip\_rate, size\_t code\_len, size\_t segments) <br>_The pre-despread carrier lock's non-coherent count at a design C/N0: the updates one lock decision sums._  |
-|  double | [**dp\_async\_dsss\_receiver\_carrier\_phase\_var**](#function-dp_async_dsss_receiver_carrier_phase_var) (double cn0\_dbhz, double chip\_rate, size\_t code\_len, size\_t segments) <br>_The pre-despread carrier loop's phase variance at a design C/N0, the one the carrier lock is sized at._  |
+|  uint32\_t | [**dp\_async\_dsss\_receiver\_carrier\_lock\_n\_noncoh**](#function-dp_async_dsss_receiver_carrier_lock_n_noncoh) (double cn0\_dbhz, double chip\_rate, size\_t code\_len, size\_t segments, int order) <br>_The pre-despread carrier lock's non-coherent count at a design C/N0: the updates one lock decision sums._  |
+|  double | [**dp\_async\_dsss\_receiver\_carrier\_phase\_var**](#function-dp_async_dsss_receiver_carrier_phase_var) (double cn0\_dbhz, double chip\_rate, size\_t code\_len, size\_t segments, int order) <br>_The pre-despread carrier loop's phase variance at a design C/N0, the one the carrier lock is sized at._  |
 |  int | [**dp\_async\_dsss\_receiver\_configure\_chain\_raw**](#function-dp_async_dsss_receiver_configure_chain_raw) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t segments, size\_t sps, int n) <br>_Pin the live-tracking despread/resample/demod grid directly. The escape hatch for the composition-specific knob:_ `segments` _(the live Dll's tracking parameter) and_`sps` _/_`n` _(MpskReceiver's samples and terminal outputs per symbol) are independently overridable, still bridged by a freshly-sized_`RateConverter` _and never coupled to each other. While searching/refining it re-pins the grid used to build the next tracking chain; once tracking it rebuilds_`dll` _/_`rc` _/_`rx` _in place, allocating every replacement before adopting it, and re-seeds the rebuilt chain from the carrier status() reports, so a retune keeps the signal it was tracking._ |
 |  void | [**dp\_async\_dsss\_receiver\_configure\_lock\_raw**](#function-dp_async_dsss_receiver_configure_lock_raw) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, double up\_thresh, double down\_thresh, size\_t n\_looks, double alpha, uint32\_t n\_up, uint32\_t n\_down) <br>_Re-tune the live-tracking Dll's code-lock detector directly. Forwards to_ `dp_dll_configure_lock_raw()` _on the live tracking Dll (the one behind_`get_code_locked()` _), NOT the refine-stage collection Dll. It retunes the pass the receiver is in: every start of the chain (a seed, the hand-over, reset() or configure\_chain\_raw()) puts back the rule sized for the grid, so call it once tracking. The detector is the hysteretic lockdet over the DLL's per-N-look CFAR statistic — the levels and verify counts trade declare latency against false-alarm rate._ |
 |  int | [**dp\_async\_dsss\_receiver\_configure\_reference**](#function-dp_async_dsss_receiver_configure_reference) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t window\_len) <br>_Resolve the 180 degree ambiguity from a known code-only window._  |
 |  int | [**dp\_async\_dsss\_receiver\_configure\_search\_raw**](#function-dp_async_dsss_receiver_configure_search_raw) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t doppler\_bins, size\_t n\_noncoh) <br>_Pin the embedded search's grid directly. Forwards to_ `dp_correlator_configure_search_raw()` __ _the escape hatch under this object's_`symbol_rate` _-driven auto-sizing, for a power user who wants a specific_`(doppler_bins, n_noncoh)` _. The pin replaces the whole auto-sized grid, the window-tiled search included. Only meaningful while searching; the search does not run again until the next_`reset()` _._ |
 |  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_async\_dsss\_receiver\_create**](#function-dp_async_dsss_receiver_create) (const uint8\_t \* code, size\_t code\_len, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double lost\_confirm\_s, bool reacquire, double code\_only\_s, double doppler\_rate, bool refine) <br>[_**dp\_async\_dsss\_receiver\_create\_why()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create_why) _without the sentence: the same receiver, and NULL in the same cases._ |
-|  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_async\_dsss\_receiver\_create\_ccsds415**](#function-dp_async_dsss_receiver_create_ccsds415) (const uint8\_t \* code, size\_t code\_len, double carrier\_freq\_hz, double lost\_confirm\_s, bool refine, double sample\_rate, const char \*\* why) <br>_The async DSSS receiver at the CCSDS 415.1-B-1 specification point: 3,000 symbols a second, a +/-1,500 Hz search, Doppler rate R\_env, the code-only opening of a frame as the gap, and the chip rate the carrier sets. The carrier lock is designed at the Es/N0 4 dB floor whatever level the signal arrives at, since a receiver is built once, for its weakest signal. From when every lock flag is up and the polarity is declared, until a cycle or symbol slip, the bit error rate of its data symbols is within 1 dB of the BPSK bound Q(sqrt(2 Es/N0)): at 99% confidence at each of 2.2 and 2.8 GHz and Es/N0 4, 5, 6 and 7 dB, with the carrier moving at R\_env, in an 11 or 12 MSa/s capture; at another rate it is not measured. The code-only opening of a frame, which reads closer to the bound, is not counted. How often and how soon it locks, and how often it slips, are no part of that figure. Every method is AsyncDsssReceiver's, and the numbers are_ [_**doppler/ccsds/ccsds\_415.h**_](ccsds__415_8h.md) _'s._ |
+|  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_async\_dsss\_receiver\_create\_ccsds415**](#function-dp_async_dsss_receiver_create_ccsds415) (const uint8\_t \* code, size\_t code\_len, double carrier\_freq\_hz, double lost\_confirm\_s, bool refine, double sample\_rate, bool precompensated, const char \*\* why) <br>_The async DSSS receiver at the CCSDS 415.1-B-1 specification point: 3,000 symbols a second, a +/-1,500 Hz search, Doppler rate R\_env, the code-only opening of a frame as the gap, and the chip rate the carrier sets. The carrier lock is designed at the Es/N0 4 dB floor whatever level the signal arrives at, since a receiver is built once, for its weakest signal. From when every lock flag is up and the polarity is declared, until a cycle or symbol slip, the bit error rate of its data symbols is within 1 dB of the BPSK bound Q(sqrt(2 Es/N0)): at 99% confidence at each of 2.2 and 2.8 GHz and Es/N0 4, 5, 6 and 7 dB, with the carrier moving at R\_env, in an 11 or 12 MSa/s capture; at another rate it is not measured. The code-only opening of a frame, which reads closer to the bound, is not counted. How often and how soon it locks, and how often it slips, are no part of that figure. Every method is AsyncDsssReceiver's, and the numbers are_ [_**doppler/ccsds/ccsds\_415.h**_](ccsds__415_8h.md) _'s._ |
 |  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_async\_dsss\_receiver\_create\_why**](#function-dp_async_dsss_receiver_create_why) (const uint8\_t \* code, size\_t code\_len, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double lost\_confirm\_s, bool reacquire, double code\_only\_s, double doppler\_rate, bool refine, const char \*\* why) <br>_Create an AsyncDsssReceiver in the searching state._  |
 |  void | [**dp\_async\_dsss\_receiver\_destroy**](#function-dp_async_dsss_receiver_destroy) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Destroy a receiver and release every child._  |
 |  int | [**dp\_async\_dsss\_receiver\_fine\_design**](#function-dp_async_dsss_receiver_fine_design) (double cn0\_dbhz, double chip\_rate, size\_t code\_len, double p\_flip, double symbol\_rate, int m, size\_t refine\_segments, double e\_hz, double rate\_hz\_s, double eps\_chip, double block\_s, double pfa, double p\_ho, size\_t max\_blocks, [**dp\_async\_dsss\_receiver\_fine\_t**](structdp__async__dsss__receiver__fine__t.md) \* out) <br>_Design the fine hand-over at a design point: K, the dwell and its rates._  |
@@ -196,6 +196,7 @@ despreading" lock, de-chattered by up/down hysteresis._  |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_CAR\_LOCK\_PD**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_car_lock_pd)  `0.99`<br> |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_CAR\_LOCK\_PFA**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_car_lock_pfa)  `1e-3`<br> |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_CAR\_LOOP\_DELAY**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_car_loop_delay) (segments) `(2.0 - 1.0 / (double)(segments))`<br> |
+| define  | [**DP\_ASYNC\_DSSS\_RX\_CAR\_RATE\_AVG\_S**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_car_rate_avg_s)  `0.3`<br> |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_CODE\_LOCK\_MISS**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_code_lock_miss)  `0.02`<br> |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_CODE\_LOCK\_PFA**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_code_lock_pfa)  `1e-3`<br> |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_DEMOD\_BN\_TIMING**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_demod_bn_timing)  `0.005`<br> |
@@ -392,7 +393,8 @@ uint32_t dp_async_dsss_receiver_carrier_lock_n_noncoh (
     double cn0_dbhz,
     double chip_rate,
     size_t code_len,
-    size_t segments
+    size_t segments,
+    int order
 ) 
 ```
 
@@ -410,12 +412,13 @@ The lock is the ratio of sums of `I^2 - Q^2` over `I^2 + Q^2` over a run of upda
 * `chip_rate` Chips per second, &gt; 0. 
 * `code_len` Chips a code period, &gt; 0. 
 * `segments` The Dll's segments a code period (create()'s), &gt;= 1. 
+* `order` The carrier loop's order, 2 or 3. 
 
 
 
 **Returns:**
 
-The count, updates; 0 as above, for an update SNR that is not finite and positive, or for segments 0. 
+The count, updates; 0 as above, for an update SNR that is not finite and positive, for segments 0, or for another order. 
 
 
 
@@ -435,13 +438,14 @@ double dp_async_dsss_receiver_carrier_phase_var (
     double cn0_dbhz,
     double chip_rate,
     size_t code_len,
-    size_t segments
+    size_t segments,
+    int order
 ) 
 ```
 
 
 
-`B_d (1 + 1/(2 gamma)) / gamma` rad^2, `gamma = C/N0 T` the update's SNR and `B_d` the bandwidth the loop delivers: the rule's bandwidth ([**dp\_async\_dsss\_receiver\_carrier\_bn()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_carrier_bn)) through [**dp\_loop\_filter\_init()**](loop__filter__core_8h.md#function-dp_loop_filter_init)'s gains at the detector delay [**DP\_ASYNC\_DSSS\_RX\_CAR\_LOOP\_DELAY(segments)**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_car_loop_delay) and unit slope ([**dp\_state\_filter\_loop\_bandwidth()**](state__filter__core_8h.md#function-dp_state_filter_loop_bandwidth)). The unit denominator's error, divided by its slope, has variance `(1 + 1/(2 gamma)) / (2 gamma)` an update, and the closed loop passes `2 B_d` of it. At the 415.1-B-1 floor and 4 segments `B_d` is 1.059 / 1.044 times the rule's at 2.2 / 2.8 GHz, where the rule's alone gives 1/200 rad^2. Its callers: [**dp\_async\_dsss\_receiver\_carrier\_lock\_n\_noncoh()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_carrier_lock_n_noncoh), which sizes the lock at it; validate\_async\_dsss\_receiver\_pullin design's `# carrier_lock` and `# carrier_lock_segments`, which print it; and the design page's carrier-lock section, which quotes it.
+`B_d (1 + 1/(2 gamma)) / gamma` rad^2, `gamma = C/N0 T` the update's SNR and `B_d` the bandwidth the loop delivers: the rule's bandwidth ([**dp\_async\_dsss\_receiver\_carrier\_bn()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_carrier_bn)) through [**dp\_loop\_filter\_init()**](loop__filter__core_8h.md#function-dp_loop_filter_init)'s gains at the detector delay [**DP\_ASYNC\_DSSS\_RX\_CAR\_LOOP\_DELAY(segments)**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_car_loop_delay) and unit slope ([**dp\_state\_filter\_loop\_bandwidth()**](state__filter__core_8h.md#function-dp_state_filter_loop_bandwidth)). The unit denominator's error, divided by its slope, has variance `(1 + 1/(2 gamma)) / (2 gamma)` an update, and the closed loop passes `2 B_d` of it. At the 415.1-B-1 floor and 4 segments `B_d` is 1.059 / 1.044 times the rule's at 2.2 / 2.8 GHz, where the rule's alone gives 1/200 rad^2; at third order, through [**dp\_state\_filter\_init()**](state__filter__core_8h.md#function-dp_state_filter_init)'s gains, 1.045 / 1.033. Its callers: [**dp\_async\_dsss\_receiver\_carrier\_lock\_n\_noncoh()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_carrier_lock_n_noncoh), which sizes the lock at it; validate\_async\_dsss\_receiver\_pullin design's `# carrier_lock` and `# carrier_lock_segments`, which print it; and the design page's carrier-lock section, which quotes it.
 
 
 
@@ -453,12 +457,13 @@ double dp_async_dsss_receiver_carrier_phase_var (
 * `chip_rate` Chips per second, &gt; 0. 
 * `code_len` Chips a code period, &gt; 0. 
 * `segments` The Dll's segments a code period, &gt;= 1. 
+* `order` The carrier loop's order, 2 or 3. 
 
 
 
 **Returns:**
 
-The variance, rad^2; NaN for an update SNR that is not finite and positive, segments 0, or a loop not stable at that delay. 
+The variance, rad^2; NaN for an update SNR that is not finite and positive, segments 0, another order, or a loop not stable at that delay. 
 
 
 
@@ -778,6 +783,7 @@ dp_async_dsss_receiver_state_t * dp_async_dsss_receiver_create_ccsds415 (
     double lost_confirm_s,
     bool refine,
     double sample_rate,
+    bool precompensated,
     const char ** why
 ) 
 ```
@@ -798,6 +804,7 @@ It is the `Ccsds415Receiver` view: [**dp\_async\_dsss\_receiver\_create()**](asy
 * `lost_confirm_s` Both flags down for longer than this enters lost (0: never), as on the full create. 
 * `refine` The refine stage on (true) or off. 
 * `sample_rate` The rate of the samples steps() is fed, complex samples a second: 11 MSa/s ([**DP\_CCSDS\_415\_FS**](ccsds__415_8h.md#define-dp_ccsds_415_fs)) by default. The error rate above is measured at 11 MSa/s only. 
+* `precompensated` Whether the transmitter takes the pass's Doppler out (true, the default), leaving at most [**DP\_CCSDS\_415\_SPAN\_HZ**](ccsds__415_8h.md#define-dp_ccsds_415_span_hz) and [**DP\_CCSDS\_415\_R\_ENV\_HZ\_S**](ccsds__415_8h.md#define-dp_ccsds_415_r_env_hz_s). False builds the receiver for the whole Doppler of a pass from 350 km up, seen above 10 degrees: [**DP\_CCSDS\_415\_RAW\_SPAN\_PPM**](ccsds__415_8h.md#define-dp_ccsds_415_raw_span_ppm) of the carrier, moving [**DP\_CCSDS\_415\_RAW\_RATE\_PPM\_S**](ccsds__415_8h.md#define-dp_ccsds_415_raw_rate_ppm_s) of it a second. That has no oscillator error in it, at either end: a signal pushed past the span is not searched for. A caller with such an error builds an AsyncDsssReceiver and adds it to `doppler_uncertainty`, which widens the search. The receiver's own oscillator moves the carrier and not the code, so its error also makes the carrier's aid to the code wrong, by the error times `chip_rate / carrier_freq_hz`. The error rate above is measured with it true. 
 * `why` Set to the refusal's sentence; may be NULL. 
 
 
@@ -903,7 +910,7 @@ The call runs the search and the fine estimate once each on zeros, so that the f
 * `lost_confirm_s` Release rule: both lock flags down, continuously, for longer than this many seconds puts the receiver in the lost state (see get\_lost()). Size it past the longest fade the link must ride. The clock also runs from the first tracking sample, when neither flag is up yet, so a hand-off that never locks is released too. Until the first lock the interval is longer by the symbols the symbol lock needs to declare (get\_sym\_lock\_rule()'s run of blocks), so a short one still lets it, and a track that never locks is released that much later than this. Default 0.0 = never  the exit is then reset(). 
 * `reacquire` Release on symbol lock alone, and search again by itself. With it set, the release clock counts samples of tracking with the SYMBOL lock flag down (code lock is not consulted), and when it passes lost\_confirm\_s the receiver resets itself to searching instead of entering lost: it never waits for reset(). A pool of receivers that are always online uses it. The clock runs from the first tracking sample, as above, so a track that never locks (a noise false alarm) is released too; size lost\_confirm\_s past the loops' pull-in, or a slow lock is released before it comes. Requires a lost\_confirm\_s of at least one input sample, since a release that never fires would never search again; a blob in the lost state is refused by set\_state(). Default false: the release rule above. 
 * `code_only_s` Seconds of code-only signal the waveform holds at any chip phase (a symbol-free window; design async-dsss-receiver.md §2.3), &gt;= 0 and finite. The receiver hands its searcher `code_only_epochs = floor(code_only_s * chip_rate / code_len) - 1` (at least 1), and the searcher's slow-time depth follows: `coherent_bins = D`, at most `(code_only_epochs + 1)/2`, rounded down to a 7-smooth length ([**dp\_correlator\_create\_continuous()**](correlator__core_8h.md#function-dp_correlator_create_continuous)). Default 0: no window, D = 1. 
-* `doppler_rate` Doppler rate in Hz/s, &gt;= 0 and finite, that the slow-time depth is bounded against: at most `f_epoch / sqrt(2 * doppler_rate)` epochs ([**dp\_correlator\_create\_continuous()**](correlator__core_8h.md#function-dp_correlator_create_continuous)). Default 0: the window is the only bound. 
+* `doppler_rate` Doppler rate in Hz/s, &gt;= 0 and finite, that the slow-time depth is bounded against: at most `f_epoch / sqrt(2 * doppler_rate)` epochs ([**dp\_correlator\_create\_continuous()**](correlator__core_8h.md#function-dp_correlator_create_continuous)). Default 0: the window is the only bound. Above 0, with `refine`, it also makes the carrier loop third order, which follows a steady rate with no lag, and the refine searches the rate wherever the loop could not start without it. A faster carrier than this is outside what the receiver is built for. 
 * `refine` Whether a seed refines its Doppler before tracking. True (the default): a seed enters refining, the residual is estimated over the refine's dwell, and tracking starts from the refined Doppler (the `refine_*` parameters). False: a seed builds the tracking chain at once, at the seed's own sample, from the seed's code phase and Doppler; the receiver goes from searching (or idle) to tracking and never reads refining, and the `refine_*` parameters are unused. The Doppler handed over is the search's: the block's mean, within one Doppler row of it, since the peak is one of the rows bracketing it and at a near tie noise decides which, not always the nearer one; so within a row plus `doppler_rate` times half the dwell (`coherent_bins` code periods) of the Doppler at the hand-over sample. Past half a row, the carrier loop meets it outside its budgeted edge, and its lock time is the pull-in's, not the budget's (the design page, §2.3). False is sized on the nearer row: it is accepted only while half the search's Doppler row, `chip_rate / (2 * code_len * coherent_bins)`, is inside the carrier loop's acquisition bound, DP\_ASYNC\_DSSS\_RX\_CARRIER\_PULLIN\_HZ: that is `coherent_bins >=  DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS(bn)`, with `bn` the receiver's carrier bandwidth ([**dp\_async\_dsss\_receiver\_carrier\_bn()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_carrier_bn)): 25 at 0.04, at any chip rate. A receiver configured outside it (a one-epoch search, D = 1, among them) is refused, and a blob in the refining state is refused by set\_state(). The name is a placeholder (async-dsss-receiver.md §4.4). 
 * `why` Where a refusal's sentence goes when it is `m` that is refused; NULL for every other refusal and when the object is built. Good until this thread's next refusal. May be NULL. 
 
@@ -1012,6 +1019,9 @@ One pair sum's SNR is `g = (gamma/K) rho^2/kappa (1 - eps)^2 sinc^2(e T / K)`, w
 
 
 **The rate axis.** A carrier changing at `rate_hz_s` Hz/s puts a chirp of `M rate (T/K)^2` cycles a sum squared on the tone. Over the dwell found above, the window's coherent sum loses `chirp_loss_db` at max\_rate 0. The axis turns on exactly when that loss would leave the dwell short of `p_ho`; the estimator then searches that half-span, its chirp rates join the noise's cells in both terms, and the dwell is designed again with them. Derived, not a threshold.
+
+
+It turns on too where the carrier loop could not start without the rate: where `start_share` would pass 1. A strong signal's dwell is short enough to lose no peak to the chirp, and the loop would still be handed the whole rate as an error, and a frequency half a dwell old ([#4130](https://github.com/doppler-dsp/doppler/issues/4130)).
 
 
 **What it may cost.** One estimate runs inside one call, and the estimator says what it takes at most at the length the receiver buffers ([**dp\_ppe\_cost()**](ppe__core_8h.md#function-dp_ppe_cost)). A design whose estimate covers more than [**DP\_ASYNC\_DSSS\_RX\_FINE\_MAX\_POINTS**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_fine_max_points) points would stall its caller at every hand-over, so it is refused with `too_costly` set. The points are counted before anything is allocated.
@@ -3291,6 +3301,23 @@ The pre-despread carrier loop's detector delay, updates, at `segments` Dll segme
 * **the look-back's borrow**: the window may start in the previous period, by at most `segments - 1` of its `segments` chunks (the candidate loop in dll\_core.c, `best_widx <= w - 1`), so at most `(segments - 1)/segments` of a period. Their sum is under `1 + (segments - 1)/segments = 2 - 1/segments`: 1.75 at the receiver's 4. The carrier lock is sized at the loop's delivered bandwidth at this delay (the delay widens it). [**dp\_async\_dsss\_receiver\_carrier\_lock\_n\_noncoh()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_carrier_lock_n_noncoh). 
 
 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_ASYNC\_DSSS\_RX\_CAR\_RATE\_AVG\_S 
+
+```C++
+#define DP_ASYNC_DSSS_RX_CAR_RATE_AVG_S `0.3`
+```
+
+
+
+How long a third-order carrier loop averages the rate it holds through a loss of signal, seconds ([**dp\_carrier\_nda\_set\_rate\_average()**](carrier__nda__core_8h.md#function-dp_carrier_nda_set_rate_average)): long enough that its noise does not carry a coast of half a second off, short enough that the largest change of rate of a low pass does not (`carrier_nda_fade.c fade 1000`). 
 
 
         

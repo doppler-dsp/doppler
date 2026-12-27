@@ -48,6 +48,7 @@
 |  double | [**p\_w**](#variable-p_w)  <br> |
 |  double | [**rho**](#variable-rho)  <br> |
 |  double | [**sd\_hz**](#variable-sd_hz)  <br> |
+|  double | [**start\_share**](#variable-start_share)  <br> |
 |  double | [**thr\_db**](#variable-thr_db)  <br> |
 |  int | [**too\_costly**](#variable-too_costly)  <br> |
 
@@ -311,6 +312,24 @@ double dp_async_dsss_receiver_fine_t::sd_hz;
 
 
 the estimate's sd, Hz, once divided by M. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable start\_share 
+
+```C++
+double dp_async_dsss_receiver_fine_t::start_share;
+```
+
+
+
+what starting the carrier loop without the rate uses of what it can start from, at most 1 ([**dp\_carrier\_nda\_start\_share()**](carrier__nda__core_8h.md#function-dp_carrier_nda_start_share)): the design rate, and the drift over half the dwell with 3 sd\_hz. 0 with the rate axis on, which gives the loop its rate. 
  
 
 

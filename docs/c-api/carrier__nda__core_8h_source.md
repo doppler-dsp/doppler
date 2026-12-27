@@ -473,6 +473,13 @@ dp_carrier_nda_loop_error (double pe)
 
   double dp_carrier_nda_get_norm_rate (const dp_carrier_nda_state_t *state);
 
+#define DP_CARRIER_NDA_START_RATE 0.1
+#define DP_CARRIER_NDA_START_FREQ 0.38
+
+  double dp_carrier_nda_start_share (double bn, double rate, double freq);
+
+  double dp_carrier_nda_max_norm_rate (const dp_carrier_nda_state_t *state);
+
   int dp_carrier_nda_set_rate_average (dp_carrier_nda_state_t *state,
                                        double                  t_avg);
 

@@ -27,6 +27,8 @@ extern "C"
 #define DP_CCSDS_415_FC_HI 2.8e9
 #define DP_CCSDS_415_SPAN_HZ 1500.0
 #define DP_CCSDS_415_R_ENV_HZ_S 11.0
+#define DP_CCSDS_415_RAW_SPAN_PPM 25.51
+#define DP_CCSDS_415_RAW_RATE_PPM_S 0.607
 #define DP_CCSDS_415_FLOOR_ESN0_DB 4.0
 #define DP_CCSDS_415_FRAME_SYM 1000u
 #define DP_CCSDS_415_CODE_ONLY_SYM 275u
@@ -103,7 +105,8 @@ typedef struct
 
 int dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len,
                      double carrier_freq_hz, double lost_confirm_s,
-                     bool refine, double sample_rate, const char **why);
+                     bool refine, double sample_rate, bool precompensated,
+                     const char **why);
 
 #ifdef __cplusplus
 }

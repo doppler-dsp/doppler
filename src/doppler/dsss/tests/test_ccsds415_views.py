@@ -4,7 +4,8 @@
 async DSSS receiver and pool, built from ``dp_ccsds_415_rx()``'s table
 (``doppler/ccsds/ccsds_415.h``). The table's arguments outside the point's
 numbers equal the binding's defaults, so the receiver view's state blob equals
-the full class's built from the point's numbers alone, given its window; the
+the full class's built from the point's numbers alone, given its window, but for
+the carrier hold, which only C sets; the
 pool's receivers have the window too, and the full pool cannot. A blob does not
 carry every argument (pd, fade_hold_s and five more are config no blob holds):
 the C test (``_test_the_ccsds415_view_is_the_point``) reads each argument back
@@ -53,10 +54,24 @@ def _point(fc: float, refine: bool, fs: float = FS) -> dict:
     }
 
 
+def _same_but_the_carrier_hold(view, full, fs):
+    """The two states are one but for the link's carrier hold, 3 s in input
+    samples, which no Python argument sets: the full receiver has 0 there."""
+    a, b = (np.frombuffer(r.get_state(), np.uint8) for r in (view, full))
+    assert a.size == b.size
+    at = np.flatnonzero(a != b)
+    hold = np.frombuffer(np.uint64(3.0 * fs).tobytes(), np.uint8)
+    first = at[0] - np.flatnonzero(hold)[0]
+    assert at[-1] < first + hold.size
+    assert np.array_equal(a[first : first + hold.size], hold)
+    assert not b[first : first + hold.size].any()
+
+
 @pytest.mark.parametrize("refine", [True, False])
 @pytest.mark.parametrize("fc", CARRIERS)
 def test_the_receiver_view_is_the_full_receiver_at_the_point(code, fc, refine):
-    """Same state, byte for byte: the blob's share of the arguments. Rejects
+    """Same state but for the carrier hold: the blob's share of the
+    arguments. Rejects
     a view whose table changes a number the blob carries (a pfa of 1e-2);
     the rest is the C test's."""
     v = Ccsds415Receiver(
@@ -67,7 +82,7 @@ def test_the_receiver_view_is_the_full_receiver_at_the_point(code, fc, refine):
     # default; the full receiver is given the same window, so the blobs are
     # the same state. Left off, the blobs differ in the ring's size.
     full.configure_reference(window_len=CODE_ONLY)
-    assert v.get_state() == full.get_state()
+    _same_but_the_carrier_hold(v, full, FS)
 
 
 def test_the_default_lets_go_and_zero_does_not(code):
@@ -151,7 +166,7 @@ def test_the_views_take_the_captures_rate(code, fc, fs):
     )
     full = AsyncDsssReceiver(code, **_point(fc, True, fs), reacquire=True)
     full.configure_reference(window_len=CODE_ONLY)
-    assert v.get_state() == full.get_state()
+    _same_but_the_carrier_hold(v, full, fs)
     kw = {"n_receivers": 2, "threads": 1}
     pool = Ccsds415Pool(
         code, carrier_freq_hz=fc, fade_hold_s=0.4, sample_rate=fs, **kw

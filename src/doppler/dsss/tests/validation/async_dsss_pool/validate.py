@@ -36,6 +36,7 @@ its C test.
 from __future__ import annotations
 
 import csv
+import math
 import os
 import statistics
 import subprocess
@@ -555,7 +556,9 @@ def section_second(rows: Rows) -> None:
         "a count near the line may move under the shipped meter, not "
         "re-measured here. `decodes` counts "
         "the draws under "
-        f"{DECODES:.0e}. Held is not decoding: A shares B's code and "
+        f"{DECODES:.0e}. `with a rate` counts the draws with symbols enough "
+        "to have one; the median is over all of them, a draw with no rate "
+        "counted as the worst, and `none` where that is the middle. Held is not decoding: A shares B's code and "
         "carrier, and A's data flips inside most code periods, so A leaks "
         "into B's despread at about 1/1023 of its power at any lag. At 31 "
         "dB below A, B is held and decodes nothing; with A at 48.8 dB-Hz "
@@ -574,7 +577,16 @@ def section_second(rows: Rows) -> None:
             ]
             sc = _scored(cell)
             n = len(sc)
-            ber = [float(r["b_ber"]) for r in sc if r["b_ber"] == r["b_ber"]]
+            ber = [float(r["b_ber"]) for r in sc]
+            rated = sum(math.isfinite(v) for v in ber)
+            # A draw with too few usable symbols has no rate: a failed one.
+            mid = (
+                statistics.median(
+                    v if math.isfinite(v) else math.inf for v in ber
+                )
+                if ber
+                else math.inf
+            )
             before = [float(r["b_before"]) for r in sc]
             out.append(
                 [
@@ -585,7 +597,8 @@ def section_second(rows: Rows) -> None:
                     _rate(sum(int(r["any_k"]) for r in sc), n),
                     _rate(sum(int(r["by_pool"]) for r in sc), n),
                     _rate(sum(_decodes(r) for r in sc), n),
-                    f"{statistics.median(ber):.1e}" if ber else "—",
+                    f"{rated} of {n}",
+                    f"{mid:.1e}" if math.isfinite(mid) else "none",
                     f"{statistics.median(before):.0f}" if before else "—",
                 ]
             )
@@ -598,6 +611,7 @@ def section_second(rows: Rows) -> None:
             "if k = 0 were admitted",
             "seeded by the pool",
             "decodes",
+            "with a rate",
             "B's median BER",
             "before",
         ],

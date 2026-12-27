@@ -1071,6 +1071,14 @@ typedef struct
                                         lost keeps it counting. With
                                         reacquire it counts the symbol
                                         lock flag alone.                 */
+  uint64_t car_hold_samples;       /**< configure_carrier_hold()'s time at
+                                        the input rate; 0 = off. In the
+                                        blob: a mutator's value (#2022). */
+  uint64_t car_down_samples;       /**< Running: samples tracked with the
+                                        carrier loop's flag down, without
+                                        a break; it stands still in a
+                                        coast, and at 0 with the hold
+                                        off. In the blob.                */
   int had_lock;                    /**< Running: both lock flags have been
                                         up since the hand-over. After that
                                         both down holds both loops
@@ -1844,8 +1852,9 @@ typedef struct
    * - "<prefix>.release" -- the release clock: how long both flags have
    *   been down (the symbol flag alone with reacquire), as a fraction of
    *   the hold time, so the receiver is released once it passes 1;
-   *   0 while a flag is up and when there is no release rule. Once per
-   *   steps() call.
+   *   0 while a flag is up and when there is no release rule. With
+   *   dp_async_dsss_receiver_configure_carrier_hold() set, that clock's
+   *   fraction where it is the larger. Once per steps() call.
    *
    * The carrier and code loops report their filters two ways: ".car.freq"
    * and ".code.rate" are the integrators, each loop's frequency memory,
@@ -2806,6 +2815,33 @@ typedef struct
       dp_async_dsss_receiver_state_t *state, size_t window_len);
 
   /**
+   * @brief Let go of a lock whose carrier flag stays down.
+   *
+   * The symbol flag reads a carrier half the symbol rate off as well as the
+   * right one, so a receiver can stay on such a false lock. The carrier
+   * loop's own flag (`carrier_locked` in the status record) is down there.
+   * With a time set, the receiver also lets go once that flag has been down
+   * for longer than @p hold_s without a break, exactly as it does at
+   * `fade_hold_s`, and either clock is enough.
+   *
+   * The clock runs from the hand-over on, so @p hold_s must be longer than
+   * the carrier takes to lock. It stands still while the loops hold (both the
+   * code and the symbol flag down): how long to wait for a signal that is
+   * gone is `fade_hold_s`'s to say. With `fade_hold_s` 0 nothing is ever let
+   * go, by this rule either.
+   *
+   * The 415 constructors set #DP_CCSDS_415_CARRIER_HOLD_S.
+   *
+   * @param state   Must be non-NULL.
+   * @param hold_s  Seconds; 0 switches the rule off (the default). Setting
+   *                it starts the clock again from 0.
+   * @return `DP_OK`, or `DP_ERR_INVALID` for a negative time or one under
+   *         half an input sample (nothing is changed then).
+   */
+  int dp_async_dsss_receiver_configure_carrier_hold (
+      dp_async_dsss_receiver_state_t *state, double hold_s);
+
+  /**
    * @brief Pin the live-tracking despread/resample/demod grid directly.
    * The escape hatch for the composition-specific knob: `segments` (the
    * live Dll's tracking parameter) and `sps`/`n` (MpskReceiver's samples
@@ -3192,12 +3228,15 @@ typedef struct
                                   clock, checked against the samples fed. */
     uint64_t refine_dwell_periods; /**< v28: the fine estimate's dwell, whole
                                         code periods; 0 with it off. */
+    uint64_t car_down_samples; /**< v39: the carrier flag's clock.        */
+    uint64_t car_hold_samples; /**< v39: configure_carrier_hold()'s value
+                                    (#2022).                              */
   } dp_async_dsss_receiver_extra_t;
 
 /** @brief Envelope magic ("ADRX") identifying an AsyncDsssReceiver blob. */
 #define DP_ASYNC_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('A', 'D', 'R', 'X')
 /** @brief Layout version of the AsyncDsssReceiver blob (history below). */
-#define DP_ASYNC_DSSS_RECEIVER_STATE_VERSION 38u /* v38: the held symbols have their sign already (#982); v37: the demodulator's carrier loop is off (#982), so an older blob, whose demodulator brings its loop back, is refused; v36: the carrier's hold point is the carrier's own (#4098); v35: the timing rate's hold is the timing loop's own (#4098); v34: v31's count is gone (#4090); v33: the timing rate's hold, and the symbol lock's sums are the demodulator's (#4040); v32: LockDet's stated rates (#4046); v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
+#define DP_ASYNC_DSSS_RECEIVER_STATE_VERSION 39u /* v39: the carrier flag's clock and its hold time (#4180); v38: the held symbols have their sign already (#982); v37: the demodulator's carrier loop is off (#982), so an older blob, whose demodulator brings its loop back, is refused; v36: the carrier's hold point is the carrier's own (#4098); v35: the timing rate's hold is the timing loop's own (#4098); v34: v31's count is gone (#4090); v33: the timing rate's hold, and the symbol lock's sums are the demodulator's (#4040); v32: LockDet's stated rates (#4046); v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
 
   /**
    * @brief Size in bytes of the blob dp_async_dsss_receiver_get_state()

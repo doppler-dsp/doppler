@@ -3624,6 +3624,71 @@ _test_idle_pool_searches_once (void)
   return 0;
 }
 
+/* A 415 pool frees a receiver from a lock half the symbol rate off
+ * (doppler#4180): the held emitter's carrier steps by half the symbol rate
+ * and its code goes on as it was. The control is the same pool with the
+ * carrier hold switched off on its receivers, and it holds on.
+ *
+ * Sabotage: no configure_carrier_hold() in
+ * dp_async_dsss_pool_create_ccsds415() -> the pool holds on too. */
+static int
+_test_a_415_pool_lets_go_of_a_false_lock (void)
+{
+  const double fc = DP_CCSDS_415_FC_LO, fs = DP_CCSDS_415_FS;
+  const double cn0 = dp_ccsds_415_cn0 (10.0), step_at_s = 2.0, end_s = 40.0;
+  const double step_hz = 0.5 * DP_CCSDS_415_SYM;
+  uint8_t      code[DP_CCSDS_415_SF];
+  dp_dsss_gold_1023 (code);
+  dp_async_dsss_pool_state_t *p[2];
+  for (int k = 0; k < 2; k++)
+    {
+      p[k] = dp_s415_pool (code, fc, 1, DP_CCSDS_415_FADE_HOLD_S, 1);
+      DP_REQUIRE (p[k] != NULL);
+    }
+  DP_CHECK (dp_async_dsss_receiver_configure_carrier_hold (p[1]->rx[0], 0.0)
+            == DP_OK);
+  dp_air_emitter_t em   = dp_s415_emitter (code, fc, -400.0, 0.0, cn0,
+                                           dp_s415_start_s (4180u), 4180u);
+  const size_t     push = p[0]->group;
+  float _Complex  *x    = malloc (push * sizeof *x);
+  dp_air_t         air;
+  DP_REQUIRE (x != NULL && dp_air_init (&air, &em, 1, fs, cn0, 4180u, push));
+  double freed_at = -1.0;
+  int    locked   = 0;
+  for (size_t at = 0; (double)at < end_s * fs && freed_at < 0.0; at += push)
+    {
+      DP_REQUIRE (dp_air_next (&air, x, push));
+      for (size_t i = 0; i < push; i++)
+        {
+          const double ts = (double)(at + i) / fs - step_at_s;
+          if (ts > 0.0)
+            x[i] *= (float _Complex)cexp (I * 2.0 * M_PI * step_hz * ts);
+        }
+      for (int k = 0; k < 2; k++)
+        (void)dp_async_dsss_pool_push (p[k], x, push);
+      if ((double)at <= step_at_s * fs)
+        locked = dp_async_dsss_pool_status (p[0], 0).locked
+                 && dp_async_dsss_pool_status (p[1], 0).locked;
+      if (p[0]->released_lost)
+        freed_at = (double)(at + push) / fs;
+    }
+  printf ("415 pool, false lock: freed %.3f s after the step\n",
+          freed_at - step_at_s);
+  DP_REQUIRE_MSG (locked, "locked before the step");
+  DP_CHECK_MSG (freed_at > step_at_s + DP_CCSDS_415_CARRIER_HOLD_S
+                    && p[0]->released_lost == 1,
+                "freed on the carrier flag, and counted once");
+  DP_CHECK_MSG (p[1]->released_lost == 0
+                    && dp_async_dsss_pool_status (p[1], 0).state
+                           == DP_ASYNC_DSSS_RX_TRACKING,
+                "without the rule the false lock is held");
+  dp_air_free (&air);
+  free (x);
+  for (int k = 0; k < 2; k++)
+    dp_async_dsss_pool_destroy (p[k]);
+  return 0;
+}
+
 int
 main (int argc, char **argv)
 {
@@ -3633,6 +3698,7 @@ main (int argc, char **argv)
   DP_CHECK (_test_the_ccsds415_pool_is_the_point () == 0);
   DP_CHECK (_test_the_ccsds415_pool_finds_the_sign () == 0);
   DP_CHECK (_test_a_415_pool_lets_go_with_the_code_flag_up () == 0);
+  DP_CHECK (_test_a_415_pool_lets_go_of_a_false_lock () == 0);
   DP_CHECK (_test_a_pool_long_up_takes_a_signal_as_a_fresh_one () == 0);
   DP_CHECK (_test_a_pool_refuses_a_rate_it_cannot_follow () == 0);
   DP_CHECK (_test_the_ccsds415_pool_refuses_with_its_cause () == 0);

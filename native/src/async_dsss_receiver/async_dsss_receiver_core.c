@@ -185,6 +185,7 @@ adr_enter (dp_async_dsss_receiver_state_t *s, int state)
    * the flags dropped"); every other entry restarts it. */
   if (state != DP_ASYNC_DSSS_RX_LOST)
     s->both_down_samples = 0;
+  s->car_down_samples = 0;
 }
 
 /* The carrier loop's design point and block lock, from the design C/N0.
@@ -1997,6 +1998,13 @@ static void adr_ref_period (dp_async_dsss_receiver_state_t *s,
  * searching instead of parking the receiver in lost. Returns 1 when the
  * signal is to be let go.
  *
+ * Beside it, where configure_carrier_hold() set a time: the carrier loop's
+ * own flag down for longer than that. The symbol flag cannot tell a carrier
+ * half the symbol rate off from the right one, and this flag can
+ * (doppler#4180). A coasting loop takes no look, so its flag says nothing and
+ * the count stands still: how long to wait for a signal that is gone is the
+ * hold time's to say.
+ *
  * Once a period and not once a call, so that it does not depend on how the
  * input was cut: read at a call's end and counted by the call's length, a
  * call of a second let a good signal go for one low look at its end. */
@@ -2009,10 +2017,15 @@ adr_release_clock (dp_async_dsss_receiver_state_t *s)
       || (!s->reacquire && dp_dll_get_locked (s->dll)))
     {
       s->both_down_samples = 0;
-      return 0;
     }
-  s->both_down_samples += s->tsamps;
-  return s->both_down_samples > adr_release_limit (s);
+  else
+    s->both_down_samples += s->tsamps;
+  if (dp_carrier_nda_get_locked (&s->car))
+    s->car_down_samples = 0;
+  else if (s->car_hold_samples && !s->car.coast)
+    s->car_down_samples += s->tsamps;
+  return s->both_down_samples > adr_release_limit (s)
+         || (s->car_hold_samples && s->car_down_samples > s->car_hold_samples);
 }
 
 /* Track over x, a code period at a time. *used is what it took of x: all of
@@ -2595,6 +2608,7 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   obj->reacquire         = reacquire;
   obj->refine            = refine;
   obj->fade_hold_samples = fade_hold_samples;
+  obj->car_hold_samples  = 0; /* off until configure_carrier_hold() */
   obj->code_only_s       = code_only_s;
   obj->doppler_rate      = doppler_rate;
   /* Sample 0 is on every block boundary: at the search rate the first
@@ -2873,13 +2887,16 @@ dp_async_dsss_receiver_create_ccsds415 (const uint8_t *code, size_t code_len,
      ambiguity by default (owner ruling #2664); the knob stays for callers
      that build a receiver directly. */
   if (s
-      && dp_async_dsss_receiver_configure_reference (
-             s, DP_CCSDS_415_CODE_ONLY_SYM)
-             != DP_OK)
+      && (dp_async_dsss_receiver_configure_reference (
+              s, DP_CCSDS_415_CODE_ONLY_SYM)
+              != DP_OK
+          || dp_async_dsss_receiver_configure_carrier_hold (
+                 s, DP_CCSDS_415_CARRIER_HOLD_S)
+                 != DP_OK))
     {
       dp_async_dsss_receiver_destroy (s);
       if (why)
-        *why = "configure_reference() refused the 415 window";
+        *why = "the 415 window or carrier hold was refused";
       return NULL;
     }
   return s;
@@ -3043,12 +3060,15 @@ adr_chain_bound (const dp_async_dsss_receiver_state_t *s, size_t x_len)
   const double ratio = s->rc->rate;
   /* The hand-overs: one, and with a release that searches again one more for
      every hold time the call is long, since a signal handed over inside it is
-     let go only past one. */
-  const double n_ho
-      = 1.0
-        + (s->reacquire && !s->pooled
-               ? floor ((double)x_len / (double)(s->fade_hold_samples + 1))
-               : 0.0);
+     let go only past one: the shorter of the two, and the carrier's is read
+     at a code period's end. */
+  uint64_t hold = s->fade_hold_samples;
+  if (s->car_hold_samples && s->car_hold_samples < hold)
+    hold = s->car_hold_samples > s->tsamps ? s->car_hold_samples : s->tsamps;
+  const double n_ho = 1.0
+                      + (s->reacquire && !s->pooled
+                             ? floor ((double)x_len / (double)(hold + 1))
+                             : 0.0);
   /* the stream's partials, the RateConverter's +1, and each hand-over's
      fresh Dll close and fresh RateConverter output */
   const double p = ceil (ratio * (double)parts) + 1.0
@@ -3645,11 +3665,17 @@ adr_steps_call (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
       dp_tlm_emit (state->tlm, state->tlm_cn0, state->cn0_dbhz_est);
       dp_tlm_emit (state->tlm, state->tlm_phase_car, ph_car);
       dp_tlm_emit (state->tlm, state->tlm_phase_code, ph_code);
+      /* The clock nearer its end. */
+      const double sym_part = state->fade_hold_samples
+                                  ? (double)state->both_down_samples
+                                        / (double)adr_release_limit (state)
+                                  : 0.0;
+      const double car_part = state->car_hold_samples
+                                  ? (double)state->car_down_samples
+                                        / (double)state->car_hold_samples
+                                  : 0.0;
       dp_tlm_emit (state->tlm, state->tlm_release,
-                   state->fade_hold_samples
-                       ? (double)state->both_down_samples
-                             / (double)adr_release_limit (state)
-                       : 0.0);
+                   sym_part > car_part ? sym_part : car_part);
     }
   return n_out;
 }
@@ -3806,6 +3832,21 @@ dp_async_dsss_receiver_configure_reference (
   state->ref_known = 0;
   state->ref_trans = 0;
   adr_size_settle (state);
+  return DP_OK;
+}
+
+int
+dp_async_dsss_receiver_configure_carrier_hold (
+    dp_async_dsss_receiver_state_t *state, double hold_s)
+{
+  /* In input samples, the release clock's unit. A time that rounds to none
+     would read as off, so it is refused; the last test keeps the cast
+     defined. */
+  const double n = rint (hold_s * state->chip_rate * state->spc);
+  if (hold_s != 0.0 && !(n >= 1.0 && n < 0x1p63))
+    return DP_ERR_INVALID;
+  state->car_hold_samples = (uint64_t)n;
+  state->car_down_samples = 0;
   return DP_OK;
 }
 
@@ -4322,6 +4363,8 @@ dp_async_dsss_receiver_get_state (const dp_async_dsss_receiver_state_t *s,
   memcpy (extra.pick_phase, s->pick_phase, sizeof extra.pick_phase);
   memcpy (extra.pick_doppler, s->pick_doppler, sizeof extra.pick_doppler);
   memcpy (extra.pick_cn0, s->pick_cn0, sizeof extra.pick_cn0);
+  extra.car_down_samples     = s->car_down_samples;
+  extra.car_hold_samples     = s->car_hold_samples;
   extra.ref_win              = (uint64_t)s->ref_win;
   extra.ref_len              = (uint64_t)s->ref_len;
   extra.ref_head             = (uint64_t)s->ref_head;
@@ -4606,6 +4649,8 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
   s->car_carry_len        = (size_t)extra.car_carry_len;
   s->state_samples        = extra.state_samples;
   s->both_down_samples    = extra.both_down_samples;
+  s->car_down_samples     = extra.car_down_samples;
+  s->car_hold_samples     = extra.car_hold_samples;
   s->had_lock             = extra.had_lock;
   s->refused_hits         = extra.refused_hits;
   s->refine_min_blocks    = (size_t)extra.refine_min_blocks;

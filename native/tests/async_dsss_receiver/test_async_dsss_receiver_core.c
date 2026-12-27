@@ -12255,6 +12255,207 @@ _test_the_output_bound_counts_the_handovers (void)
   return 0;
 }
 
+/* A lock half the symbol rate off is let go on the carrier's own flag
+ * (doppler#4180, configure_carrier_hold()). The receiver holds a signal, then
+ * its carrier steps by half the symbol rate and its code goes on as it was:
+ * the code flag stays up, the symbol flag comes up on the wrong carrier, and
+ * only the carrier flag is down. Four receivers take the same samples, a code
+ * period a call:
+ *
+ *   - COUNT, whose hold is far longer than the scene, so its clock is only
+ *     read: every other verdict is held against it;
+ *   - VIEW, as the 415 constructor builds it, is tracking on every call up to
+ *     the one where that clock passes DP_CCSDS_415_CARRIER_HOLD_S, and
+ *     searching after it. So a flag down for one code period less is kept;
+ *   - RESTORED takes VIEW's blob halfway through the wait, and is let go on
+ *     the same call;
+ *   - OFF, the rule switched off, holds on: the false lock is there;
+ *   - the clock ran while the carrier pulled in, and is 0 in the lock.
+ *
+ * Then a signal that is gone, with a fade_hold_s longer than the carrier's
+ * hold: the loops hold, the carrier's clock stands still, and the receiver
+ * stays, as its caller asked.
+ *
+ * Sabotage, each red: no car_down_samples test in adr_release_clock() (VIEW
+ * holds on); the limit less a period (VIEW goes early); the clock never set
+ * back to 0 (it runs on in the lock); the
+ * clock left out of set_state() (RESTORED goes late); the coast's test left
+ * out (the last scene lets go). */
+static int
+_test_a_false_lock_is_let_go_on_the_carrier_flag (void)
+{
+  enum
+  {
+    COUNT,
+    VIEW,
+    OFF,
+    RESTORED,
+    N_RX
+  };
+  const double fc = DP_CCSDS_415_FC_LO, fs = DP_CCSDS_415_FS;
+  const double cn0 = dp_ccsds_415_cn0 (10.0), step_at_s = 2.0, end_s = 40.0;
+  const double step_hz = 0.5 * DP_CCSDS_415_SYM;
+  uint8_t      code[DP_CCSDS_415_SF];
+  dp_dsss_gold_1023 (code);
+  dp_async_dsss_receiver_state_t *rx[N_RX];
+  for (int k = 0; k < N_RX; k++)
+    {
+      rx[k] = dp_async_dsss_receiver_create_ccsds415 (
+          code, DP_CCSDS_415_SF, fc, DP_CCSDS_415_FADE_HOLD_S, true, fs, true,
+          NULL);
+      DP_REQUIRE (rx[k] != NULL);
+    }
+  const uint64_t limit = (uint64_t)llround (DP_CCSDS_415_CARRIER_HOLD_S * fs);
+  DP_CHECK_MSG (rx[VIEW]->car_hold_samples == limit,
+                "the 415 receiver has the link's carrier hold");
+
+  /* The setter: a refusal changes nothing, a taken value restarts the
+     clock. */
+  rx[OFF]->car_down_samples = 7;
+  DP_CHECK (dp_async_dsss_receiver_configure_carrier_hold (rx[OFF], -1.0)
+            == DP_ERR_INVALID);
+  DP_CHECK (dp_async_dsss_receiver_configure_carrier_hold (rx[OFF], 0.4 / fs)
+            == DP_ERR_INVALID);
+  DP_CHECK (rx[OFF]->car_hold_samples == limit
+            && rx[OFF]->car_down_samples == 7);
+  DP_CHECK (dp_async_dsss_receiver_configure_carrier_hold (rx[OFF], 0.0)
+            == DP_OK);
+  DP_CHECK (rx[OFF]->car_hold_samples == 0 && rx[OFF]->car_down_samples == 0);
+  DP_CHECK (dp_async_dsss_receiver_configure_carrier_hold (rx[COUNT], 1000.0)
+            == DP_OK);
+
+  const size_t     push = rx[VIEW]->tsamps;
+  dp_air_emitter_t em   = dp_s415_emitter (code, fc, -400.0, 0.0, cn0,
+                                           dp_s415_start_s (4180u), 4180u);
+  const size_t     cap = dp_async_dsss_receiver_steps_max_out (rx[VIEW], push);
+  float _Complex  *x   = malloc (push * sizeof *x);
+  float _Complex  *y   = malloc (cap * sizeof *y);
+  dp_air_t         air;
+  DP_REQUIRE (x && y && dp_air_init (&air, &em, 1, fs, cn0, 4180u, push));
+
+  int      locked = 0, restored = 0, early = 0, code_down = 0, clear = 0;
+  size_t   sym_up = 0, calls = 0, resets = 0;
+  uint64_t was = 0, longest = 0, pull_in = 0;
+  double   over_at = -1.0, gone_at = -1.0, gone_restored_at = -1.0;
+  for (size_t at = 0; (double)at < end_s * fs && over_at < 0.0; at += push)
+    {
+      DP_REQUIRE (dp_air_next (&air, x, push));
+      for (size_t i = 0; i < push; i++)
+        {
+          const double ts = (double)(at + i) / fs - step_at_s;
+          if (ts > 0.0)
+            x[i] *= (float _Complex)cexp (I * 2.0 * M_PI * step_hz * ts);
+        }
+      const int    stepped = (double)at > step_at_s * fs;
+      const double t       = (double)(at + push) / fs;
+      for (int k = 0; k < N_RX; k++)
+        if (k != RESTORED || restored)
+          (void)dp_async_dsss_receiver_steps (rx[k], x, push, y, cap);
+      if (!stepped)
+        {
+          locked  = dp_async_dsss_receiver_get_locked (rx[VIEW]);
+          pull_in = rx[COUNT]->car_down_samples > pull_in
+                        ? rx[COUNT]->car_down_samples
+                        : pull_in;
+          clear   = rx[COUNT]->car_down_samples == 0;
+          continue;
+        }
+      const dp_async_dsss_receiver_status_t s
+          = dp_async_dsss_receiver_status (rx[OFF]);
+      const uint64_t n = rx[COUNT]->car_down_samples;
+      calls++;
+      sym_up += s.symbol_locked;
+      code_down += !s.code_locked;
+      resets += n == 0 && was > 0;
+      was = n;
+      if (n > limit)
+        over_at = t;
+      else
+        longest = n;
+      if (gone_at < 0.0 && rx[VIEW]->state != DP_ASYNC_DSSS_RX_TRACKING)
+        gone_at = t;
+      early += gone_at > 0.0 && over_at < 0.0;
+      if (restored && gone_restored_at < 0.0
+          && rx[RESTORED]->state != DP_ASYNC_DSSS_RX_TRACKING)
+        gone_restored_at = t;
+      if (!restored && n > limit / 2)
+        {
+          void *blob = malloc (dp_async_dsss_receiver_state_bytes (rx[VIEW]));
+          DP_REQUIRE (blob != NULL);
+          dp_async_dsss_receiver_get_state (rx[VIEW], blob);
+          DP_CHECK (
+              dp_async_dsss_receiver_configure_carrier_hold (rx[RESTORED], 0.0)
+              == DP_OK);
+          DP_CHECK (dp_async_dsss_receiver_set_state (rx[RESTORED], blob)
+                    == DP_OK);
+          DP_CHECK_MSG (rx[RESTORED]->car_hold_samples == limit,
+                        "the hold time travels in the blob");
+          free (blob);
+          restored = 1;
+        }
+    }
+  printf ("false lock: symbol flag up %.1f %% of %.2f s, the clock restarted "
+          "%zu times; past %.1f s at %.3f s, let go at %.3f s\n",
+          100.0 * (double)sym_up / (double)calls,
+          (double)calls * (double)push / fs, resets,
+          DP_CCSDS_415_CARRIER_HOLD_S, over_at - step_at_s,
+          gone_at - step_at_s);
+  DP_REQUIRE_MSG (locked && over_at > 0.0 && restored,
+                  "locked, then the carrier flag stayed down");
+  DP_CHECK_MSG (pull_in > 0 && clear,
+                "the clock ran in the pull-in and is 0 once the flag is up");
+  DP_CHECK_MSG (code_down == 0 && 2 * sym_up > calls
+                    && rx[OFF]->state == DP_ASYNC_DSSS_RX_TRACKING,
+                "without the rule the false lock is held");
+  DP_CHECK_MSG (early == 0 && longest > limit - 2 * push,
+                "a flag down for a code period less is kept");
+  DP_CHECK_MSG (gone_at == over_at, "let go as the clock passes the hold");
+  DP_CHECK_MSG (gone_restored_at == over_at,
+                "a restore in the wait lets go on the same call");
+  DP_CHECK (rx[VIEW]->car_down_samples == 0);
+  dp_air_free (&air);
+  for (int k = 0; k < N_RX; k++)
+    dp_async_dsss_receiver_destroy (rx[k]);
+
+  /* The signal gone, and a caller who waits longer than the carrier's
+     hold. */
+  const double off_s = 2.0, wait_s = DP_CCSDS_415_CARRIER_HOLD_S + 0.5;
+  dp_async_dsss_receiver_state_t *h = dp_async_dsss_receiver_create_ccsds415 (
+      code, DP_CCSDS_415_SF, fc, 2.0 * wait_s, true, fs, true, NULL);
+  dp_awgn_state_t *g = dp_awgn_create (
+      4180u,
+      dp_awgn_amplitude_for_snr ((float)(cn0 - 10.0 * log10 (fs)), 1.0f));
+  DP_REQUIRE (h && g && dp_air_init (&air, &em, 1, fs, NAN, 0u, push));
+  float _Complex *w = malloc (push * sizeof *w);
+  DP_REQUIRE (w != NULL);
+  int left = 0;
+  locked   = 0;
+  for (size_t at = 0; (double)at < (off_s + wait_s) * fs; at += push)
+    {
+      DP_REQUIRE (dp_air_next (&air, x, push));
+      dp_awgn_generate (g, push, w, push);
+      const int gone = (double)at >= off_s * fs;
+      for (size_t i = 0; i < push; i++)
+        x[i] = (gone ? 0.0f : x[i]) + w[i];
+      (void)dp_async_dsss_receiver_steps (h, x, push, y, cap);
+      if (!gone)
+        locked = dp_async_dsss_receiver_get_locked (h);
+      left += gone && h->state != DP_ASYNC_DSSS_RX_TRACKING;
+    }
+  printf ("gone for %.1f s: the carrier's clock stands at %.3f s\n", wait_s,
+          (double)h->car_down_samples / fs);
+  DP_REQUIRE (locked);
+  DP_CHECK_MSG (left == 0 && h->both_down_samples > limit,
+                "a hold longer than the carrier's is kept");
+  dp_awgn_destroy (g);
+  dp_air_free (&air);
+  dp_async_dsss_receiver_destroy (h);
+  free (w);
+  free (x);
+  free (y);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -12293,6 +12494,7 @@ main (void)
   (void)_test_reacquire_after_switch_off ();
   (void)_test_release_clock_ignores_constant_runs ();
   (void)_test_reacquire_is_symbol_lock_alone ();
+  (void)_test_a_false_lock_is_let_go_on_the_carrier_flag ();
   DP_CHECK (_test_coast_runs_on_the_integrator () == 0);
   DP_CHECK (_test_what_a_hold_keeps () == 0);
   DP_CHECK (_test_carrier_config_is_a_reject_key () == 0);

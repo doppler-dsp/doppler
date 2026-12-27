@@ -99,6 +99,11 @@ extern "C"
 /** How long a 415.1 receiver holds on when the signal disappears, seconds: a
  *  new signal waits for the old one to be let go, so it is short. */
 #define DP_CCSDS_415_FADE_HOLD_S 0.3
+/** How long a 415.1 receiver tracks with its carrier flag down, seconds,
+ *  before it lets go (dp_async_dsss_receiver_configure_carrier_hold()): twice
+ *  what a good signal's flag was seen down for while another signal crossed
+ *  it (async-dsss-receiver.md section 10). */
+#define DP_CCSDS_415_CARRIER_HOLD_S 3.0
 /** Of a frame's symbols, the code-only ones that open it. */
 #define DP_CCSDS_415_CODE_ONLY_SYM 275u
 /** The lock allocation from arrival, s: 415.1-B-1 §7.4.1's acquisition

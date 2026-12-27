@@ -212,16 +212,20 @@ dp_async_dsss_pool_create_ccsds415 (const uint8_t *code, size_t code_len,
         *why = "dp_async_dsss_pool_create() refused the point's arguments";
       return NULL;
     }
-  /* The link's code-only window, on every receiver, as the single 415
-     receiver has it. The search emits no symbols, so it needs none. */
+  /* The link's code-only window and carrier hold, on every receiver, as the
+     single 415 receiver has them. The search tracks nothing, so it needs
+     neither. */
   for (size_t i = 0; i < n_receivers; i++)
     if (dp_async_dsss_receiver_configure_reference (s->rx[i],
                                                     DP_CCSDS_415_CODE_ONLY_SYM)
-        != DP_OK)
+            != DP_OK
+        || dp_async_dsss_receiver_configure_carrier_hold (
+               s->rx[i], DP_CCSDS_415_CARRIER_HOLD_S)
+               != DP_OK)
       {
         dp_async_dsss_pool_destroy (s);
         if (why)
-          *why = "configure_reference() refused the 415 window";
+          *why = "the 415 window or carrier hold was refused";
         return NULL;
       }
   return s;

@@ -11172,22 +11172,24 @@ _test_reference_run_of_ones_is_taken_for_a_window (void)
 /* A second detection re-sets the sign with the flag held. The stream is a
  * window, then 400 ones (a run the detector takes for a window, so it sets
  * the polarity to the sign of the ones), then a true window of zeros that
- * sets it back. polarity_known must stay 1 from the first detection to the
- * end, and polarity must change sign while it does. */
+ * sets it back. The first window is long, since the ring takes only what
+ * comes after the symbol lock. polarity_known must stay 1 from the first
+ * detection to the end, and polarity must change sign while it does. */
 static int
 _test_reference_second_detection_resets_the_sign (void)
 {
-  const size_t sf = 1023, step = 1023 * 2, window = 275, n_ones = 400,
-               n_tail = 300, n_sym = 2 * window + n_ones + n_tail;
-  uint8_t     *code = malloc (sf);
+  const size_t sf = 1023, step = 1023 * 2, first = 1100, window = 275,
+               n_ones = 400, n_tail = 300,
+               n_sym = first + n_ones + window + n_tail;
+  uint8_t     *code  = malloc (sf);
   dp_dsss_gold_1023 (code);
   uint8_t *bits = malloc (n_sym);
   uint32_t st   = 0x9e3779b9u;
   for (size_t i = 0; i < n_sym; i++)
     {
-      if (i < window || (i >= window + n_ones && i < 2 * window + n_ones))
+      if (i < first || (i >= first + n_ones && i < first + n_ones + window))
         bits[i] = 0;
-      else if (i < window + n_ones)
+      else if (i < first + n_ones)
         bits[i] = 1;
       else
         bits[i] = (uint8_t)(dp_xs32 (&st) & 1u);
@@ -11237,70 +11239,142 @@ _test_reference_second_detection_resets_the_sign (void)
   return 0;
 }
 
-/* A low lock flag does not discard a resolved polarity. The window resolves
- * on an inverted stream of constant data (all zeros, so every decision is
- * the same bit), then a silent stretch drops the symbol lock. The polarity
- * and its known flag must hold through the drop: the reference is not
- * gated on the lock, by construction. Sabotage: clear ref_known whenever
- * the lock reads low; the known flag then falls and the pin is red. */
+/* A lost carrier can come back half a turn off, so a loss takes the sign down
+ * and a window that began after the symbol flag rose brings it back
+ * (dp_async_dsss_receiver_get_polarity_known()). The scene is one signal,
+ * code only, so that a window is always there to be read: inverted, then cut
+ * for `cut` symbols, then upright, on the same noise throughout. Held at
+ * every code period:
+ *
+ * - the sign is known only while the symbol flag is up, and not before
+ *   REF_SPAN outputs have come since it rose, the first lock's included;
+ * - it stays known while that flag does;
+ * - what comes out is the last sign times what a receiver without the
+ *   reference gives, to the bit, in a loss too, and that receiver's lock is
+ *   the same and its sign never known;
+ * - after the return, no run of symbols is inverted once the sign is known,
+ *   and some are before it (or the case shows nothing);
+ * - with the input cut another way the outputs are the same.
+ *
+ * Sabotage: the sign left up in a loss -> red; the ring kept through one, so
+ * that a window begins before the flag -> red; the flip held off while the
+ * sign is unknown -> red; the signs applied once a call -> red. */
 static int
-_test_reference_a_low_lock_keeps_the_polarity (void)
+_test_reference_a_loss_takes_the_sign_down (void)
 {
-  const size_t sf = 1023, step = 1023 * 2, n_sym = 1200, silence = 600000;
-  const size_t window = DP_CCSDS_415_CODE_ONLY_SYM;
+  const size_t sf = 1023, step = sf * 2, before = 1100, after = 1100;
+  const size_t cuts[] = { 150, 400 }; /* symbols: 50 and 133 ms */
   uint8_t     *code   = malloc (sf);
   dp_dsss_gold_1023 (code);
-  uint8_t        *bits = calloc (n_sym, 1);
-  size_t          pre = 0, tot = 0;
-  float _Complex *x
-      = _ref_signal (code, bits, n_sym, -1.0, 0x10c4u, &pre, &tot);
-  dp_async_dsss_receiver_state_t *rx = _ref_rx_make (code);
-  DP_REQUIRE (rx != NULL);
-  DP_REQUIRE (dp_async_dsss_receiver_configure_reference (rx, window)
-              == DP_OK);
-
-  const size_t    cap = tot + silence + step;
-  float _Complex *out = malloc (cap * sizeof *out);
-  /* Noise alone at the design C/N0: no carrier, so the locks fall. About
-     100 ms at this rate, past the measured worst dropout. */
-  float _Complex *z  = calloc (silence, sizeof *z);
-  const double    fs = dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_HI) * 2.0;
-  dp_dsss_add_awgn (z, silence, fs,
-                    dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB), 0x5c1u);
-  size_t n           = 0;
-  int    locked_seen = 0, dropped = 0;
-
-  /* The signal, chunk by chunk, until the window has resolved and the lock
-     has come up, or the stretch below proves nothing. */
-  for (size_t pos = 0;
-       pos < tot
-       && !(locked_seen && dp_async_dsss_receiver_get_polarity_known (rx));
-       pos += step)
+  for (size_t c = 0; c < sizeof cuts / sizeof cuts[0]; c++)
     {
-      const size_t take = pos + step <= tot ? step : tot - pos;
-      n += dp_async_dsss_receiver_steps (rx, x + pos, take, out + n, cap - n);
-      locked_seen |= dp_async_dsss_receiver_get_symbol_locked (rx) != 0;
-    }
-  DP_REQUIRE (dp_async_dsss_receiver_get_polarity_known (rx) == 1);
-  DP_REQUIRE (dp_async_dsss_receiver_get_polarity (rx) == -1);
-  DP_REQUIRE (locked_seen);
+      const size_t    n_sym = before + cuts[c] + after;
+      uint8_t        *bits  = calloc (n_sym, 1);
+      size_t          pre = 0, tot = 0;
+      float _Complex *x
+          = _ref_signal (code, bits, n_sym, -1.0, 0x10c4u, &pre, &tot);
+      float _Complex *quiet
+          = _ref_signal (code, bits, n_sym, 0.0, 0x10c4u, &pre, &tot);
+      float _Complex *up
+          = _ref_signal (code, bits, n_sym, 1.0, 0x10c4u, &pre, &tot);
+      const double sps = (double)(tot - pre) / (double)n_sym;
+      const size_t off = pre + (size_t)((double)before * sps);
+      const size_t on  = off + (size_t)((double)cuts[c] * sps);
+      memcpy (x + off, quiet + off, (on - off) * sizeof *x);
+      memcpy (x + on, up + on, (tot - on) * sizeof *x);
+      free (quiet);
+      free (up);
 
-  /* The silent stretch: the symbol lock must fall, and the polarity hold. */
-  for (size_t pos = 0; pos < silence; pos += step)
-    {
-      const size_t take = pos + step <= silence ? step : silence - pos;
-      n += dp_async_dsss_receiver_steps (rx, z + pos, take, out + n, cap - n);
-      dropped |= dp_async_dsss_receiver_get_symbol_locked (rx) == 0;
-      DP_CHECK (dp_async_dsss_receiver_get_polarity_known (rx) == 1);
-      DP_CHECK (dp_async_dsss_receiver_get_polarity (rx) == -1);
-    }
-  DP_CHECK (dropped);
+      /* 0: with the reference; 1: without; 2: with, cut another way. */
+      dp_async_dsss_receiver_state_t *rx[3];
+      float _Complex                 *out[3];
+      size_t                          n[3] = { 0, 0, 0 };
+      const size_t                    cap  = 2 * n_sym;
+      for (int r = 0; r < 3; r++)
+        {
+          rx[r]  = _ref_rx_make (code);
+          out[r] = malloc (cap * sizeof *out[r]);
+          DP_REQUIRE (rx[r] != NULL && out[r] != NULL);
+          if (r != 1)
+            DP_REQUIRE (dp_async_dsss_receiver_configure_reference (
+                            rx[r], DP_CCSDS_415_CODE_ONLY_SYM)
+                        == DP_OK);
+        }
+      size_t since = 0, unheld = 0, early = 0, dropped = 0, apart = 0,
+             back_at = 0, losses = 0;
+      int    was = 0, was_sym = 0, sign = 1;
+      for (size_t pos = 0; pos < tot; pos += step)
+        {
+          const size_t take = pos + step <= tot ? step : tot - pos;
+          const size_t n0   = n[0];
+          for (int r = 0; r < 2; r++)
+            n[r] += dp_async_dsss_receiver_steps (rx[r], x + pos, take,
+                                                  out[r] + n[r], cap - n[r]);
+          const int sym = dp_async_dsss_receiver_get_symbol_locked (rx[0]);
+          const int now = dp_async_dsss_receiver_get_polarity_known (rx[0]);
+          const int pol = dp_async_dsss_receiver_get_polarity (rx[0]);
+          since         = sym && was_sym ? since + n[0] - n0 : 0;
+          unheld += now && !sym;
+          early += now && !was && since < rx[0]->ref_span;
+          dropped += was && !now && sym && was_sym;
+          losses += was && !now;
+          if (now && !was && pos > on)
+            back_at = n[0];
+          apart += n[0] != n[1];
+          apart += dp_async_dsss_receiver_get_locked (rx[0])
+                   != dp_async_dsss_receiver_get_locked (rx[1]);
+          apart += dp_async_dsss_receiver_get_polarity_known (rx[1]) != 0;
+          apart += dp_async_dsss_receiver_get_polarity (rx[1]) != 1;
+          /* A sign that changes does so inside the call. */
+          for (size_t k = n0; k < n[0] && n[0] == n[1]; k++)
+            {
+              if (sign != pol
+                  && crealf (out[0][k]) != sign * crealf (out[1][k]))
+                sign = pol;
+              apart += out[0][k] != (float)sign * out[1][k];
+            }
+          apart += sign != pol;
+          was     = now;
+          was_sym = sym;
+        }
+      printf ("  a loss of %zu symbols: the sign down %zu times, back at "
+              "output %zu of %zu\n",
+              cuts[c], losses, back_at, n[0]);
+      DP_CHECK_MSG (unheld == 0, "never known with the symbol flag down");
+      DP_CHECK_MSG (early == 0, "known from a window wholly after the flag");
+      DP_CHECK_MSG (dropped == 0, "and for as long as the flag is up");
+      DP_CHECK_MSG (losses > 0, "the loss took the sign down");
+      DP_CHECK_MSG (apart == 0, "nothing but the last sign was applied");
+      DP_REQUIRE (back_at > 200 && back_at + 200 < n[0]);
+      size_t inv_before = 0, inv_after = 0;
+      for (size_t k = 0; k < 100; k++)
+        inv_before += crealf (out[0][back_at - 150 + k]) < 0.0f;
+      for (size_t k = back_at; k < n[0]; k++)
+        inv_after += crealf (out[0][k]) < 0.0f;
+      DP_CHECK_MSG (inv_before > 90, "it came back half a turn off");
+      DP_CHECK_MSG (inv_after * 20 < n[0] - back_at,
+                    "and is upright once the sign is known");
+      DP_CHECK (dp_async_dsss_receiver_get_polarity_known (rx[0]) == 1);
 
-  dp_async_dsss_receiver_destroy (rx);
-  free (out);
-  free (z);
-  free (x);
-  free (bits);
+      for (size_t pos = 0, k = 0; pos < tot; k++)
+        {
+          const size_t want = 1 + (k * 2654435761u) % (5 * step);
+          const size_t take = pos + want <= tot ? want : tot - pos;
+          n[2] += dp_async_dsss_receiver_steps (rx[2], x + pos, take,
+                                                out[2] + n[2], cap - n[2]);
+          pos += take;
+        }
+      DP_CHECK_MSG (n[2] == n[0]
+                        && memcmp (out[2], out[0], n[0] * sizeof *out[0]) == 0,
+                    "the same symbols however the input is cut");
+      for (int r = 0; r < 3; r++)
+        {
+          dp_async_dsss_receiver_destroy (rx[r]);
+          free (out[r]);
+        }
+      free (x);
+      free (bits);
+    }
   free (code);
   return 0;
 }
@@ -12020,7 +12094,7 @@ main (void)
   DP_CHECK (_test_reference_pi_flip_survives_a_split () == 0);
   DP_CHECK (_test_reference_run_of_ones_is_taken_for_a_window () == 0);
   DP_CHECK (_test_reference_second_detection_resets_the_sign () == 0);
-  DP_CHECK (_test_reference_a_low_lock_keeps_the_polarity () == 0);
+  DP_CHECK (_test_reference_a_loss_takes_the_sign_down () == 0);
   DP_CHECK (_test_the_ccsds415_view_is_the_point () == 0);
   DP_CHECK (_test_seed_domain () == 0);
   DP_CHECK (_test_forged_residual_refused () == 0);

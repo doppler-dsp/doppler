@@ -7,7 +7,7 @@
  * tree, which made "don't regress the emit path" unfalsifiable — the very
  * constraint that shapes dll_core.c's compile-time `tlm_on` dispatch.
  *
- * Four arms, in the order a reader cares about:
+ * Nine arms, in the order a reader cares about:
  *
  *   detached   NULL context — one predicted-not-taken branch. The number every
  *              uninstrumented pipeline in doppler actually pays.
@@ -16,6 +16,14 @@
  *   emit       attached at decim=1, drained between rounds so the ring never
  *              fills: the real per-record cost, one 16-byte store plus the
  *              acquire/release pair.
+ *   latch_off  dp_tlm_latch() on a NULL context: what an event site pays
+ *              beside its emits when nobody is watching.
+ *   latch      one event placed and one probe reporting on it, drained as
+ *              `emit` is.
+ *   latch_2    the same through two carries, a composed part's and the
+ *              object's own count.
+ *   cadence    a probe on a cadence of 1000 events, its latest value.
+ *   cadence_4  the same with all four samplers.
  *   full       attached at decim=1 with NOBODY draining. Exercises the
  *              overrun branch — "what if the consumer dies?".
  *
@@ -50,6 +58,15 @@
 
 #define BENCH_N 65536
 #define ITERATIONS 200
+
+/* A part that takes every other sample of what feeds it. */
+static dp_tlm_at_t
+half_rate (const void *owner, dp_tlm_at_t at)
+{
+  (void)owner;
+  at.n *= 2;
+  return at;
+}
 
 int
 main (void)
@@ -120,6 +137,46 @@ main (void)
        dp_tlm_read (t, BENCH_N, sink, BENCH_N));
   ARM ("emit", dp_tlm_probe (t, "bench.x", 1), dp_tlm_emit (t, id, (double)i),
        dp_tlm_read (t, BENCH_N, sink, BENCH_N));
+  int en = dp_tlm_enable (t, "bench.epoch");
+  int on = dp_tlm_probe_on (t, "bench.on", 1, en);
+  ARM ("latch_off", (void)0,
+       dp_tlm_latch (detached, en, (dp_tlm_at_t){ i, 0, 0 }), (void)0);
+  ARM (
+      "latch", (void)0,
+      {
+        dp_tlm_latch (t, en, (dp_tlm_at_t){ i, 0, 0 });
+        dp_tlm_emit (t, on, (double)i);
+      },
+      dp_tlm_read (t, BENCH_N, sink, BENCH_N));
+  int             two   = dp_tlm_enable (t, "bench.two");
+  int             on2   = dp_tlm_probe_on (t, "bench.on2", 1, two);
+  dp_tlm_count_t *count = dp_tlm_count (t, "bench", 0);
+  if (!count)
+    return 1;
+  dp_tlm_enable_carry (t, two, half_rate, NULL);
+  dp_tlm_enable_carry (t, two, dp_tlm_count_carry, count);
+  ARM (
+      "latch_2", (void)0,
+      {
+        dp_tlm_latch (t, two, (dp_tlm_at_t){ i, 0, 0 });
+        dp_tlm_emit (t, on2, (double)i);
+      },
+      dp_tlm_read (t, BENCH_N, sink, BENCH_N));
+  ARM (
+      "cadence", dp_tlm_set_cadence (t, "bench.on", 1000, NULL),
+      {
+        dp_tlm_latch (t, en, (dp_tlm_at_t){ i, 0, 0 });
+        dp_tlm_emit (t, on, (double)i);
+      },
+      dp_tlm_read (t, BENCH_N, sink, BENCH_N));
+  ARM (
+      "cadence_4",
+      dp_tlm_set_cadence (t, "bench.on", 1000, "last,min,max,mean"),
+      {
+        dp_tlm_latch (t, en, (dp_tlm_at_t){ i, 0, 0 });
+        dp_tlm_emit (t, on, (double)i);
+      },
+      dp_tlm_read (t, BENCH_N, sink, BENCH_N));
   ARM ("full", (void)0, dp_tlm_emit (t, id, (double)i), (void)0);
 
 #undef ARM

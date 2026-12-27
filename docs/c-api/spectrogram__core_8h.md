@@ -43,7 +43,7 @@ _Streaming spectrogram: a stream of any-size chunks in, rows of nfft-bin spectra
 
 | Type | Name |
 | ---: | :--- |
-| enum  | [**spectrogram\_\_core\_8h\_1a385c44f6fb256e5716a2302a5b940388**](#enum-spectrogram__core_8h_1a385c44f6fb256e5716a2302a5b940388)  <br> |
+| enum  | [**spectrogram\_\_core\_8h\_1ac36f475ca5b446f4fde4c9b90bec77c8**](#enum-spectrogram__core_8h_1ac36f475ca5b446f4fde4c9b90bec77c8)  <br> |
 
 
 
@@ -136,10 +136,10 @@ Not thread-safe on one object (the kernel uses the object's scratch). Complex fl
 
 
 
-### enum spectrogram\_\_core\_8h\_1a385c44f6fb256e5716a2302a5b940388 
+### enum spectrogram\_\_core\_8h\_1ac36f475ca5b446f4fde4c9b90bec77c8 
 
 ```C++
-enum spectrogram__core_8h_1a385c44f6fb256e5716a2302a5b940388 {
+enum spectrogram__core_8h_1ac36f475ca5b446f4fde4c9b90bec77c8 {
     DP_SPECTROGRAM_POWER = 0,
     DP_SPECTROGRAM_DB = 1
 };

@@ -52,8 +52,8 @@ _Synth component API._ [More...](#detailed-description)
 | ---: | :--- |
 | typedef int(\* | [**dp\_wfm\_synth\_frame\_fn**](#typedef-dp_wfm_synth_frame_fn)  <br>_Renders one frame: a frame's bits in, the frame's samples out._  |
 | typedef int(\* | [**dp\_wfm\_synth\_refill\_fn**](#typedef-dp_wfm_synth_refill_fn)  <br>_Where a BITS synth's next frame (or a dsss burst's next burst) comes from, in place of the cycle._  |
-| enum  | [**wfm\_\_synth\_\_core\_8h\_1aaf105ae5beaca1dee30ae54530691fce**](#enum-wfm__synth__core_8h_1aaf105ae5beaca1dee30ae54530691fce)  <br> |
-| enum  | [**wfm\_\_synth\_\_core\_8h\_1aba01db17f4a2bfbc3db60dc172972a25**](#enum-wfm__synth__core_8h_1aba01db17f4a2bfbc3db60dc172972a25)  <br> |
+| enum  | [**wfm\_\_synth\_\_core\_8h\_1a6b7b47dd702d9e331586d485013fd1ea**](#enum-wfm__synth__core_8h_1a6b7b47dd702d9e331586d485013fd1ea)  <br> |
+| enum  | [**wfm\_\_synth\_\_core\_8h\_1a80155586fa275b28773c9b203f52caba**](#enum-wfm__synth__core_8h_1a80155586fa275b28773c9b203f52caba)  <br> |
 
 
 
@@ -250,10 +250,10 @@ Called when the synth has read the last of its `n` bits: write the next frame's 
 
 
 
-### enum wfm\_\_synth\_\_core\_8h\_1aaf105ae5beaca1dee30ae54530691fce 
+### enum wfm\_\_synth\_\_core\_8h\_1a6b7b47dd702d9e331586d485013fd1ea 
 
 ```C++
-enum wfm__synth__core_8h_1aaf105ae5beaca1dee30ae54530691fce {
+enum wfm__synth__core_8h_1a6b7b47dd702d9e331586d485013fd1ea {
     DP_WFM_DSSS_DATA_NONE = 0,
     DP_WFM_DSSS_DATA_BITS = 1,
     DP_WFM_DSSS_DATA_PRBS = 2
@@ -271,10 +271,10 @@ Continuous-DSSS data-symbol source (dp\_wfm\_synth\_set\_dsss\_cont's data\_mode
 
 
 
-### enum wfm\_\_synth\_\_core\_8h\_1aba01db17f4a2bfbc3db60dc172972a25 
+### enum wfm\_\_synth\_\_core\_8h\_1a80155586fa275b28773c9b203f52caba 
 
 ```C++
-enum wfm__synth__core_8h_1aba01db17f4a2bfbc3db60dc172972a25 {
+enum wfm__synth__core_8h_1a80155586fa275b28773c9b203f52caba {
     DP_WFM_SYNTH_TONE = 0,
     DP_WFM_SYNTH_NOISE = 1,
     DP_WFM_SYNTH_PN = 2,

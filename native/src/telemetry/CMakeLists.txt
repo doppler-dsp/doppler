@@ -18,10 +18,10 @@ target_link_libraries(telemetry PRIVATE
     dp_tlm_capture_core
     dp_event_log_core
     Threads::Threads
+    wfm_cjson_core
     dp_interrupt_guard_core
     timing_core
     wfm_writer_core
-    wfm_cjson_core
     wfm_keywords_core
     wfm_draw_core
     Python3::NumPy)

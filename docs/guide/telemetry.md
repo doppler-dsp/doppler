@@ -21,22 +21,30 @@ Source:
 `Telemetry(ring_records=16384)` — ring capacity in records. Any size from 1
 up, and `.capacity` is exactly that number.
 
-| Member                    | Purpose                                                                                     |
-| ------------------------- | ------------------------------------------------------------------------------------------- |
-| `probe(name, decim=1)`    | Register (idempotent by name); emit every `decim`-th event                                  |
-| `probe_id(name)`          | Name → id (`KeyError` if unknown)                                                           |
-| `probe_names`             | Full `name -> id` map (a **property**, not a call)                                          |
-| `emit(id, v)`             | Producer-side record (Python events / tests)                                                |
-| `set_now(n)`              | Stamp the sample index carried by subsequent records                                        |
-| `read(n=0)`               | Drain into a structured array — `0` means everything available; non-blocking, consumer side |
-| `emitted(id)`             | Records written for one probe (post-decimation, post-drop)                                  |
-| `dropped`                 | Ring-overrun count (monotonic)                                                              |
-| `capacity`, `probe_count` | Introspection                                                                               |
-| `_capsule`                | The `dp_tlm_t *` attach point for instrumented objects                                      |
+| Member                                       | Purpose                                                                                     |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `probe(name, decim=1)`                       | Register (idempotent by name); emit every `decim`-th event                                  |
+| `probe_id(name)`                             | Name → id (`KeyError` if unknown)                                                           |
+| `probe_names`                                | Full `name -> id` map (a **property**, not a call)                                          |
+| `emit(id, v)`                                | Producer-side record (Python events / tests)                                                |
+| `set_cadence(name, samples, sampler="last")` | Put a probe, or all under a prefix, on [a cadence](#cadence)                                |
+| `flush()`                                    | Write the windows a cadence has completed; a capture's `close()` does it                    |
+| `set_now(n)`                                 | Give the input index of the next block's first sample                                       |
+| `read(n=0)`                                  | Drain into a structured array — `0` means everything available; non-blocking, consumer side |
+| `emitted(id)`                                | Records written for one probe (post-decimation, post-drop)                                  |
+| `dropped`                                    | Ring-overrun count (monotonic)                                                              |
+| `unplaced`                                   | Events `read_dict(index=True)` left out, having no place on the input                       |
+| `capacity`, `probe_count`                    | Introspection                                                                               |
+| `_capsule`                                   | The `dp_tlm_t *` attach point for instrumented objects                                      |
 
 `read()` returns a NumPy structured array with dtype
 `[("n", "<u8"), ("value", "<f4"), ("probe", "<u2"), ("flags", "<u2")]` —
 16 bytes per row, the exact C record layout.
+
+`n` is the input sample the event was at. All ones means that it could not be
+placed. `read_dict(index=True)` leaves those events out and counts them in
+`unplaced`, so its samples can be used as they are: to sort by, or to index the
+input.
 
 ## `Capture` and `MemoryCapture` — losslessness you can prove
 
@@ -47,7 +55,8 @@ and does so by arithmetic rather than by a ring size you were asked to
 guess:
 
 > No probe emits more than once per input sample, so a block of `N` inputs
-> emits at most `probe_count * N` records. Size the ring to that bound and
+> emits at most `probe_count * N` records, plus the same for the samples an
+> object holds from earlier blocks. Size the ring to that bound and
 > drain it to empty at every block boundary, and it **cannot** overflow.
 
 `set_now()` already sits at the top of your block loop, so an existing
@@ -59,13 +68,17 @@ changing nothing else.
 | `MemoryCapture(tlm, block_samples, clock)` | Accumulated in memory; read back with `.records()` |
 | `Capture(tlm, block_samples, path, clock)` | Straight to `path`; the file **is** the capture    |
 
-| Member         | Purpose                                                                 |
-| -------------- | ----------------------------------------------------------------------- |
-| `records(n=0)` | The captured records as a structured array (`MemoryCapture` only)       |
-| `block()`      | Explicit boundary; `set_now()` does this for you                        |
-| `close()`      | Final drain and verdict — **raises if anything was dropped**            |
-| `count`        | Records captured so far                                                 |
-| `dropped`      | Records lost by *this* capture (latched at open); non-zero means a hole |
+| Member                                     | Purpose                                                                 |
+| ------------------------------------------ | ----------------------------------------------------------------------- |
+| `records(n=0)`                             | The captured records as a structured array (`MemoryCapture` only)       |
+| `read_dict(n=0, index=False, blocks=None)` | `{name: values}`, or with times (`MemoryCapture` only)                  |
+| `write_csv(path, probes=None)`             | [A table](#csv): input samples on the left, probes as columns           |
+| `MemoryCapture.load(path)`                 | A filed capture, read back into memory                                  |
+| `block()`                                  | Explicit boundary; `set_now()` does this for you                        |
+| `close()`                                  | Final drain and verdict — **raises if anything was dropped**            |
+| `count`                                    | Records captured so far                                                 |
+| `dropped`                                  | Records lost by *this* capture (latched at open); non-zero means a hole |
+| `unplaced`                                 | Records of events without a place on the input; no row and no pair      |
 
 `block_samples` is the largest number of input samples between two
 boundaries — the step of your own block loop, not a buffer size to tune.
@@ -85,9 +98,10 @@ Three things are worth knowing before you use it:
     an `AttributeError` says that, where an empty array would read as
     "nothing was captured".
 
-A file capture writes raw 16-byte records with no framing, so `np.fromfile`
-reads it directly, plus a `<path>-meta` JSON sidecar carrying the probe
-table, the counters and the time base. The time base is **borrowed** from
+A file capture writes raw 16-byte records with no framing, plus a `<path>-meta` JSON sidecar carrying the probe
+table, the event and the cadence of each probe, the counters and the time
+base. `read_capture(path)` reads both and gives each probe's values by name;
+with `index=True`, each value's input sample too. The time base is **borrowed** from
 the pipeline's `wfm.SampleClock` rather than restated — two copies of a
 time base drift, and the one written into a file is the copy nobody can
 correct afterwards.
@@ -110,10 +124,9 @@ with MemoryCapture(tlm, BLOCK, SampleClock(1e6)) as cap:
     for i in range(0, len(x), BLOCK):
         tlm.set_now(i)  # drains the block just finished
         agc.steps(x[i : i + BLOCK])
-    cap.close()  # raises if anything was lost
-    # Read inside the block: leaving it frees the capture, and touching it
-    # afterwards is a RuntimeError rather than a stale answer.
-    recs, dropped = cap.records(), cap.dropped
+# Leaving the block closed the capture, and would have raised if a record was
+# lost. What it holds can still be read.
+recs, dropped = cap.records(), cap.dropped
 
 # Every gain update the AGC made, none missing, each with the sample index
 # it happened at — which is what "lossless" buys over a polled read().
@@ -122,6 +135,102 @@ assert len(recs) > 0
 print(f"{len(recs)} records, gain {recs['value'][0]:.1f} -> "
       f"{recs['value'][-1]:.1f} dB")
 ```
+
+<a id="cadence"></a>
+
+## A cadence: every probe on the same rows
+
+Probes report on events of their own: a code loop once a code period, a timing
+loop once a symbol. Their records have no samples in common, and thinning each
+by a count does not give them any. A cadence does. `set_cadence("rx", 10_000)`
+puts every probe under `rx` on rows at input sample 0, 10,000, 20,000 and so on.
+Call it after the object's `set_telemetry()`; the object needs to know nothing.
+
+Each row says something about the events since the row before, up to and on it:
+
+| `sampler=` | The record                          | Its name       |
+| ---------- | ----------------------------------- | -------------- |
+| `"last"`   | the latest value, as of that sample | the probe's    |
+| `"min"`    | the least                           | `<probe>.min`  |
+| `"max"`    | the greatest                        | `<probe>.max`  |
+| `"mean"`   | the mean over the events            | `<probe>.mean` |
+
+Ask for several with commas, `"last,min"`. A lock flag that drops for one code
+period between two rows shows in its `min` and not in its `last`. A mean says
+nothing of a state, or of a phase that wraps.
+
+A row's record is written when the first event after it comes, and there is none
+where no event came. For `last` that means the value still holds; the others had
+nothing to report.
+
+<a id="csv"></a>
+
+## As a table: `write_csv()`
+
+`capture.write_csv("rx.csv")` writes the input sample on the left and a column
+for each probe, in memory or from a file. `probes="rx.state,rx.code"` picks
+probes and prefixes, in that order.
+
+```python
+import numpy as np
+
+from doppler.agc import AGC
+from doppler.telemetry import MemoryCapture, Telemetry
+
+x = np.full(4096, 0.125 + 0j, dtype=np.complex64)
+
+tlm = Telemetry()
+agc = AGC()
+agc.set_telemetry(tlm, "agc", 1)
+tlm.set_cadence("agc", 1024)
+with MemoryCapture(tlm, 256, None) as cap:
+    for i in range(0, len(x), 256):
+        tlm.set_now(i)
+        agc.steps(x[i : i + 256])
+
+cap.write_csv("agc.csv")
+rows = open("agc.csv").read().splitlines()
+assert rows[0].startswith("sample,agc.")
+assert [r.split(",")[0] for r in rows[1:]] == ["0", "1024", "2048", "3072"]
+```
+
+- There is a row where some probe has a record, so with a cadence shorter than
+    the time between events the sample column has gaps.
+- A cell is empty where its probe has no record at that sample. A probe on a
+    cadence with `last` is the exception: it is a register, and its cell holds
+    the value it has, from its first record on.
+- **A register holds its value after a signal is gone, too**, when the loops it
+    described are released. Write the receiver's state or lock probe beside it:
+    that is the column that tells.
+- Events that could not be placed have no row; the call returns how many. For
+    every probe that is the capture's `unplaced`.
+
+## Timestamps
+
+A sample clock is never exactly at its nominal rate, so one timestamp at the
+start of a run drifts away from it: 11 samples a second at 11 MSa/s and 1 ppm.
+Keep each block's own, and give the rows when you read. Each event is then
+stamped through the block that holds it:
+
+```python
+from doppler.telemetry import Capture, Telemetry, read_capture
+from doppler.wfm import SampleClock
+
+tlm = Telemetry()
+probe = tlm.probe("rx.snr_db")
+blocks = []  # (first input sample, nanoseconds)
+with Capture(tlm, 4096, "rx.tlm", SampleClock(1e6)):
+    for k in range(3):
+        blocks.append((k * 4096, 1_000_000_000 + k * 4_096_004))
+        tlm.set_now(k * 4096)
+        tlm.emit(probe, 12.0 + k)
+
+t, snr = read_capture("rx.tlm", blocks=blocks)["rx.snr_db"]
+assert t.astype("int64").tolist() == [ns for _, ns in blocks]
+```
+
+`None` in place of the nanoseconds says that nobody knows the time of that
+block; its events are then `NaT`.
 
 ## `EventLog` — the run's events, as SigMF annotations
 

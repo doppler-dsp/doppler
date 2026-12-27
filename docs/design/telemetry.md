@@ -259,8 +259,11 @@ The rules:
 
 - **An event that cannot be placed** carries the reserved `n` of all ones, the
     largest number there is, so a reader that sorts or searches must not see it.
-    The library's reader turns records into times once, for every caller, and
-    gives NaN there. The event keeps its number, and is never guessed or left out.
+    Every reader that pairs values with input samples leaves such an event out,
+    time and value together, so the samples are whole numbers that index the
+    input as they are returned. `unplaced` says how many there were. The raw
+    records keep them, with the mark. The event keeps its number, and its place
+    is never guessed.
 
 - **Records come in the order they were known, not in the order of their
     times.** A symbol's strobe can lie behind epochs already reported, and
@@ -1075,7 +1078,7 @@ SPSC invariant and the fixed-capacity VM mirror. Over-allocating a few MB is
 the cheapest of the three.
 
 **2 — `read_dict()` — no struct-array parsing.**
-`{probe_name: values}`, or `{name: (n, values)}` with `index=True` when the
+`{probe_name: values}`, or `{name: (t, values)}` with `index=True` when the
 x-axis is wanted. This retires the `series()` helper each example currently
 rewrites. It lives **in the C extension beside `read()`** — the `Telemetry`
 fragment is hand-owned, so that is its normal home, and it keeps

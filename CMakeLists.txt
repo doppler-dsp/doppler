@@ -996,7 +996,7 @@ target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:rs_core>)
 add_executable(test_tlm_bound_real native/tests/test_tlm_bound_real.c)
 target_link_libraries(
   test_tlm_bound_real
-  PRIVATE dp_tlm_capture_core dp_tlm_core carrier_nda_core lo_core
+  PRIVATE dp_tlm_capture_core dp_tlm_core wfm_cjson_core carrier_nda_core lo_core
           loop_filter_core state_filter_core boxcar_core agc_core lockdet_core
           detection_core
           Threads::Threads ${DP_MATH_LIBRARY})

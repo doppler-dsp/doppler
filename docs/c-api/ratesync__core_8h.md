@@ -56,8 +56,8 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 | Type | Name |
 | ---: | :--- |
 | enum  | [**dp\_ratesync\_lifecycle\_t**](#enum-dp_ratesync_lifecycle_t)  <br> |
-| enum  | [**ratesync\_\_core\_8h\_1ab04a0655cd1e3bcac5e8f48c18df1a57**](#enum-ratesync__core_8h_1ab04a0655cd1e3bcac5e8f48c18df1a57)  <br>_Matched-filter pulse shape._  |
-| enum  | [**ratesync\_\_core\_8h\_1abed82baf7f470b522273a3e37c24c600**](#enum-ratesync__core_8h_1abed82baf7f470b522273a3e37c24c600)  <br>_Timing-error-detector selection for dp\_ratesync\_state\_t::ted._  |
+| enum  | [**ratesync\_\_core\_8h\_1a385c44f6fb256e5716a2302a5b940388**](#enum-ratesync__core_8h_1a385c44f6fb256e5716a2302a5b940388)  <br>_Timing-error-detector selection for dp\_ratesync\_state\_t::ted._  |
+| enum  | [**ratesync\_\_core\_8h\_1abc5c98fcc1211af2b80116dd6e0a035d**](#enum-ratesync__core_8h_1abc5c98fcc1211af2b80116dd6e0a035d)  <br>_Matched-filter pulse shape._  |
 
 
 
@@ -280,11 +280,29 @@ then tracking"). A loop with no estimator beside it ([**dp\_ratesync\_loop\_set\
 
 
 
-### enum ratesync\_\_core\_8h\_1ab04a0655cd1e3bcac5e8f48c18df1a57 
+### enum ratesync\_\_core\_8h\_1a385c44f6fb256e5716a2302a5b940388 
+
+_Timing-error-detector selection for dp\_ratesync\_state\_t::ted._ 
+```C++
+enum ratesync__core_8h_1a385c44f6fb256e5716a2302a5b940388 {
+    DP_RATESYNC_TED_GARDNER = 0,
+    DP_RATESYNC_TED_DTTL = 1,
+    DP_RATESYNC_TED_DTTL_INPHASE = 2
+};
+```
+
+
+
+
+<hr>
+
+
+
+### enum ratesync\_\_core\_8h\_1abc5c98fcc1211af2b80116dd6e0a035d 
 
 _Matched-filter pulse shape._ 
 ```C++
-enum ratesync__core_8h_1ab04a0655cd1e3bcac5e8f48c18df1a57 {
+enum ratesync__core_8h_1abc5c98fcc1211af2b80116dd6e0a035d {
     DP_RATESYNC_PULSE_IANDD = DP_RC_PULSE_IANDD,
     DP_RATESYNC_PULSE_RRC = DP_RC_PULSE_RRC
 };
@@ -296,24 +314,6 @@ Aliases of the cascade's own vocabulary (`dp_rc_pulse_t`) so one set of names co
 
 
         
-
-<hr>
-
-
-
-### enum ratesync\_\_core\_8h\_1abed82baf7f470b522273a3e37c24c600 
-
-_Timing-error-detector selection for dp\_ratesync\_state\_t::ted._ 
-```C++
-enum ratesync__core_8h_1abed82baf7f470b522273a3e37c24c600 {
-    DP_RATESYNC_TED_GARDNER = 0,
-    DP_RATESYNC_TED_DTTL = 1,
-    DP_RATESYNC_TED_DTTL_INPHASE = 2
-};
-```
-
-
-
 
 <hr>
 ## Public Functions Documentation

@@ -74,12 +74,12 @@ from doppler.dsss import (
     Ccsds415Receiver,
     DsssReceiver,
 )
+from doppler.telemetry import read_capture
 from doppler.tests._repo import build_dir, exe, repo_root
 from doppler.tests._validation_common import (
     Report,
     cli,
     parse_blocks,
-    read_capture,
     run_stamp,
     wilson,
 )

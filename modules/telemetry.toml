@@ -1,4 +1,5 @@
 [module.telemetry]
+applied_reexports = ["read"]
 doc = """
 Telemetry: lightweight in-band probes (Telemetry) that record loop internals -- error, control, lock -- to a sink for offline analysis, and the run's events (EventLog) as SigMF annotations beside them.
 
@@ -16,3 +17,8 @@ objects = ["dp_tlm", "dp_tlm_capture", "dp_event_log"]
 # owner: the holder that stamps both off the same sample clock, and gets one
 # SigMF sidecar indexing both --- the events as annotations, the telemetry as a
 # `doppler:telemetry` global pointing at the record file (design 8.1).
+
+# Python over MemoryCapture.load() and read_dict(): one call for a filed
+# capture.
+[module.telemetry.reexports]
+read = ["read_capture"]

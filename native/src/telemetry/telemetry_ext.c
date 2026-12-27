@@ -196,6 +196,7 @@ static PyObject *TelemetryObj_read_dict (PyObject *, PyObject *, PyObject *);
  * included after the types; declared here for the method tables. */
 static PyObject *MemoryCaptureObj_read_dict (PyObject *, PyObject *,
                                              PyObject *);
+static PyObject *MemoryCaptureObj_load (PyObject *, PyObject *);
 #include "telemetry_ext_capture.c"
 #include "telemetry_ext_dp_event_log.c"
 #include "telemetry_ext_dp_tlm_capture.c"

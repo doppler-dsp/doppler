@@ -22,6 +22,21 @@
 #ifndef DP_TLM_READ_DICT_H
 #define DP_TLM_READ_DICT_H
 
+/** @brief A new datetime64[ns] vector of @p n, not filled. */
+static PyObject *
+tlm_new_stamps (npy_intp n)
+{
+  PyArray_Descr *d    = NULL;
+  PyObject      *spec = PyUnicode_FromString ("M8[ns]");
+  if (!spec)
+    return NULL;
+  const int ok = PyArray_DescrConverter (spec, &d);
+  Py_DECREF (spec);
+  return ok ? PyArray_NewFromDescr (&PyArray_Type, d, 1, &n, NULL, NULL, 0,
+                                    NULL)
+            : NULL;
+}
+
 /**
  * @brief Builds `{probe_name: values}` (or `{name: (n, values)}`) from
  * records.
@@ -29,12 +44,16 @@
  * @param tlm      Context whose registry names the probes.
  * @param recs     Records to split; borrowed, only read.
  * @param n        Records in @p recs.
- * @param with_idx Non-zero to pair each value array with its sample indices.
+ * @param with_idx Non-zero to pair each value array with its input samples.
+ *                 The caller has taken the events without a place out, by
+ *                 dp_tlm_placed(), since those are no samples.
+ * @param stamps   Each record's timestamp (dp_tlm_stamps()), to pair the
+ *                 values with instead; NULL for none.
  * @return New reference to the dict, or NULL with an exception set.
  */
 static PyObject *
 tlm_build_read_dict (dp_tlm_t *tlm, const dp_tlm_rec_t *recs, size_t n,
-                     int with_idx)
+                     int with_idx, const int64_t *stamps)
 {
   float    *values[DP_TLM_MAX_PROBES];
   uint64_t *index[DP_TLM_MAX_PROBES];
@@ -103,9 +122,11 @@ tlm_build_read_dict (dp_tlm_t *tlm, const dp_tlm_rec_t *recs, size_t n,
       index[i]  = NULL;
 
       PyObject *entry = v; /* the dict takes ownership below */
-      if (with_idx)
+      if (with_idx || stamps)
         {
-          PyObject *nn = PyArray_SimpleNew (1, &dim, NPY_UINT64);
+          /* Both are 8 bytes a time, so one table serves either. */
+          PyObject *nn = stamps ? tlm_new_stamps (dim)
+                                : PyArray_SimpleNew (1, &dim, NPY_UINT64);
           if (!nn)
             {
               Py_DECREF (v);
@@ -132,7 +153,19 @@ tlm_build_read_dict (dp_tlm_t *tlm, const dp_tlm_rec_t *recs, size_t n,
     }
 
   /* The dict owns every buffer above, so the pointers stay valid here. */
-  dp_tlm_demux (recs, n, values, with_idx ? index : NULL, caps, nprobes);
+  dp_tlm_demux (recs, n, values, with_idx && !stamps ? index : NULL, caps,
+                nprobes);
+  if (stamps)
+    {
+      /* The records' order within a probe, as dp_tlm_demux() keeps it. */
+      size_t w[DP_TLM_MAX_PROBES] = { 0 };
+      for (size_t i = 0; i < n; i++)
+        if (recs[i].probe < nprobes)
+          {
+            const size_t id = recs[i].probe;
+            memcpy (&index[id][w[id]++], &stamps[i], sizeof stamps[i]);
+          }
+    }
   return out;
 
 fail:

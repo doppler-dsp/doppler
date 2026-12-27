@@ -99,7 +99,7 @@ class Telemetry:
             One row per `dp_tlm_rec_t` record, with fields:
 
             n : int
-                Caller-stamped sample index (dp_tlm_set_now).
+                The event's input sample; all ones if it was not placed.
             value : float
                 The scalar, narrowed to float.
             probe : int
@@ -143,6 +143,15 @@ class Telemetry:
         Idempotent by name: registering an existing name returns its id and
         updates decim (re-attach after a reset keeps ids stable). The
         decimation phase is primed so the FIRST event after registration emits.
+
+        The probe reports on the block enable, for a value nothing places finer
+        than its block; dp_tlm_probe_on() registers one on an event. Such a
+        probe can report many times in one block, so it is thinned by its own
+        reports. It is the only one that is.
+
+        A cadence the name was given (dp_tlm_set_cadence()) stays and goes
+        before decim, so an object that attaches its parts again in mid-run
+        does not undo what the caller asked for.
 
         Parameters
         ----------
@@ -215,7 +224,8 @@ class Telemetry:
 
         Distinct from dp_tlm_probe(), which registers on a miss: this refuses
         an unknown name rather than quietly creating a probe nothing emits to,
-        which is what a typo in a retune call deserves.
+        which is what a typo in a retune call deserves. A cadence on the probe
+        (dp_tlm_set_cadence()) ends: a probe is thinned one way or the other.
 
         Parameters
         ----------
@@ -239,6 +249,111 @@ class Telemetry:
         >>> tlm.set_decim("typo.e", 8)      # refused, not silently created
         Traceback (most recent call last):
         ValueError: set_decim failed (rc=-4)
+
+        """
+
+    def set_cadence(
+        self,
+        name: str,
+        samples: int,
+        sampler: str = "last",
+    ) -> None:
+        """Puts probes on a cadence in input samples, by name or prefix.
+
+        On a cadence of N every record has a multiple of N as its n, on the
+        caller's own index, whatever event the probe is on. So probes of
+        different events, one a code period and one a symbol, share their rows.
+
+        What is recorded is the sampler's choice, over the window of the events
+        after the multiple before, up to and on this one:
+
+        - **last** (the default): the latest value, as if a register were read
+          right after sample n. No record at a multiple means that there was no
+          event since, and the register still holds the value before.
+        - **min**, **max**, **mean**: over the values of the window's events. A
+          window without an event has no record. The mean is over events, not
+          over samples; it says nothing of a state, or of a phase that wraps. A
+          NaN makes the mean NaN; min and max pass over it.
+
+        last keeps the probe's name. Each other sampler asked for gets a probe
+        of its own, on the same enable: "rx.code.e.min", ".max", ".mean". If
+        last is not asked for, the probe itself writes nothing until its
+        cadence ends.
+
+        A window is written at the first event past it, one record for each
+        sampler however many multiples went by, and by dp_tlm_flush(). An event
+        without a place is left out and moves nothing. An index that goes back,
+        as when a recording is played again, drops the window that was open.
+
+        Call it after the attach that registers the probes, from the thread
+        that steps them: any object's probes take one, and the object does not
+        know. It lasts until dp_tlm_set_decim() or a samples of 0, also if the
+        object is attached again. Setting one again replaces it and drops an
+        open window.
+
+        Parameters
+        ----------
+        name : str
+            A probe ("rx.code.e"), or a prefix ("rx.code", "rx") for every
+            probe registered under it so far.
+        samples : int
+            Input samples, >= 1; or 0 to go back to the decimation.
+        sampler : str, default "last"
+            One or more of "last", "min", "max" and "mean", with commas
+            between: "min,max". NULL is "last".
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            ``set_cadence failed``, with the return code appended (gh-869).
+
+        Examples
+        --------
+        >>> from doppler.telemetry import Telemetry
+        >>> tlm = Telemetry(1 << 12)
+        >>> pid = tlm.probe("agc.gain_db")
+        >>> tlm.set_cadence("agc", 1000)
+        >>> for n in range(0, 3000, 300):
+        ...     tlm.set_now(n)
+        ...     tlm.emit(pid, float(n))
+        >>> [(int(r["n"]), float(r["value"])) for r in tlm.read()]
+        [(0, 0.0), (1000, 900.0), (2000, 1800.0)]
+        >>> tlm.set_cadence("agc.gain_db", 1000, "min,max")
+        >>> list(tlm.probe_names)
+        ['agc.gain_db', 'agc.gain_db.min', 'agc.gain_db.max']
+        >>> tlm.set_cadence("typo", 1000)
+        Traceback (most recent call last):
+        ValueError: set_cadence failed (rc=-4)
+
+        """
+
+    def flush(self) -> None:
+        """Writes the windows that are complete but still open.
+
+        A probe on a cadence writes a window at the first event past it, so the
+        last one of a run is still open when the run ends. This writes each
+        whose multiple the input has reached: a sample dp_tlm_set_now() has
+        named, or one an object's count has taken. A multiple still ahead stays
+        open.
+
+        Closing a capture does it for you. Call it yourself, between blocks and
+        from the thread that steps, before the last read of a bare ring.
+
+        Examples
+        --------
+        >>> from doppler.telemetry import Telemetry
+        >>> tlm = Telemetry(1 << 12)
+        >>> pid = tlm.probe("agc.gain_db")
+        >>> tlm.set_cadence("agc", 1000)
+        >>> tlm.set_now(700)
+        >>> tlm.emit(pid, 1.5)
+        >>> tlm.set_now(1100)
+        >>> len(tlm.read())                # no event past 1000 yet
+        0
+        >>> tlm.flush()
+        >>> tlm.read()["n"].tolist()
+        [1000]
 
         """
 
@@ -287,8 +402,12 @@ class Telemetry:
         """
 
     def set_now(self, n: int) -> None:
-        """Stamps the sample index carried by subsequent records, and — when a
+        """Gives the input index of the next block's first sample, and — when a
         capture is open — closes out the block just finished.
+
+        It latches the block enable, so probes registered with dp_tlm_probe()
+        report at it, and it is what an object's dp_tlm_count() numbers the
+        block's samples from.
 
         Call once per block from whoever owns the pipeline's sample clock
         (`dp_tlm_set_now (tlm, clk->n)`). NULL-safe so pipeline glue can call
@@ -301,15 +420,14 @@ class Telemetry:
         sized against, so an existing `set_now / steps / read` loop becomes
         lossless by opening a capture and changing nothing else.
 
-        With no capture open the behaviour is byte-identical to a bare
-        assignment. The delegation is a cold branch on a per-block call, never
-        a per-sample one, so it is nowhere near the hot loops dp_tlm_emit()
-        cares about.
+        With no capture open it is two stores. The delegation is a cold branch
+        on a per-block call, never a per-sample one, so it is nowhere near the
+        hot loops dp_tlm_emit() cares about.
 
         Parameters
         ----------
         n : int
-            Sample index stamped into every subsequent record.
+            Input index of the block's first sample.
 
         Examples
         --------
@@ -396,9 +514,11 @@ class Telemetry:
         n : int, optional
             Records wanted; 0 (the default) means everything available.
         index : bool, optional
-            When True each value is ``(n, values)`` — the sample indices
-            alongside the values, so a real time axis is ``n / fs``. When
-            False (the default) each value is just the values array.
+            When True each value is ``(n, values)`` — the input sample of each
+            event, a whole number, so a real time axis is ``n / fs``. Events that
+            could not be placed on the input are left out of these pairs, and
+            counted in ``unplaced``. When False (the default) each value is just
+            the values array, with every record in it.
 
         Returns
         -------
@@ -444,6 +564,12 @@ class Telemetry:
         """Records lost to ring overrun over this context's lifetime,
         monotonic. Non-zero means a hole; prefer a `Capture`, which makes
         overrun arithmetically impossible rather than merely countable.
+        """
+
+    @property
+    def unplaced(self) -> int:
+        """Events that could not be placed on the input and that
+        `read_dict(index=True)` left out, over this context's lifetime.
         """
 
     @property
@@ -604,7 +730,7 @@ class MemoryCapture:
             One row per `dp_tlm_rec_t` record, with fields:
 
             n : int
-                Caller-stamped sample index (Telemetry.set_now).
+                The event's input sample; all ones if it was not placed.
             value : float
                 The scalar, narrowed to float.
             probe : int
@@ -685,7 +811,8 @@ class MemoryCapture:
     def close(self) -> None:
         """Final boundary, then flush, join, and write the sidecar.
 
-        Sweeps the tail the last block left behind, drains the staging buffers,
+        Sweeps the tail the last block left behind, writes the complete windows
+        of probes on a cadence (dp_tlm_flush()), drains the staging buffers,
         joins the writer thread, closes the file and writes `<path>-meta`.
         Idempotent: a second call is a no-op returning the first call's
         verdict.
@@ -726,11 +853,83 @@ class MemoryCapture:
 
         """
 
+    def write_csv(
+        self,
+        path: str | os.PathLike,
+        probes: str | None = None,
+    ) -> int:
+        """Writes a closed capture as CSV: input samples, then the probes.
+
+        The first column is sample, the others are the probes by name. There is
+        a row for each n at which some probe written has a record, in rising
+        order; so with a cadence shorter than the time between events the
+        sample column has gaps. A value reads back to the same float.
+
+        A cell is empty where its probe has no record at that n, with one
+        exception: a probe on a cadence with the sampler last is a register,
+        and its cell holds the value it still has, from its first record on.
+        That is so after a signal is lost and its loops are released, too: the
+        value stays and describes nothing any more. Write the object's state or
+        lock probe beside it, which is the column that tells.
+
+        A probe that reports twice at one n gets a second row. Events without a
+        place have no row; the return value says how many there were, which for
+        every probe is dp_tlm_capture_unplaced().
+
+        Parameters
+        ----------
+        path : str | os.PathLike
+            CSV file; truncated if it exists.
+        probes : str | None, default None
+            Probes or prefixes, with commas between, in the order of the
+            columns: "rx.state,rx.code". NULL or "" is every probe.
+
+        Returns
+        -------
+        int
+            Events left out because they had no place; or ::DP_ERR_INVALID on a
+            NULL, a capture still open or a name no probe has, ::DP_ERR_MEMORY,
+            or ::DP_ERR_SEND if a file cannot be read or written.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a negative value. The exception message is
+            ``write_csv: close the capture first, name only probes it has, and
+            give a path that can be written``, with the return code appended
+            (gh-869).
+
+        Examples
+        --------
+        >>> import os, tempfile
+        >>> from doppler.telemetry import MemoryCapture, Telemetry
+        >>> tlm = Telemetry(1 << 12)
+        >>> a, b = tlm.probe("agc.gain_db"), tlm.probe("agc.p_avg")
+        >>> tlm.set_cadence("agc.gain_db", 100)
+        >>> with MemoryCapture(tlm, 100, None) as cap:
+        ...     for n in range(0, 400, 100):
+        ...         tlm.set_now(n)
+        ...         if n < 200:
+        ...             tlm.emit(a, n / 8)
+        ...         tlm.emit(b, 1.0)
+        >>> path = os.path.join(tempfile.mkdtemp(), "agc.csv")
+        >>> cap.write_csv(path)
+        0
+        >>> print(open(path).read(), end="")
+        sample,agc.gain_db,agc.p_avg
+        0,0,1
+        100,12.5,1
+        200,12.5,1
+        300,12.5,1
+
+        """
+
     def read_dict(
         self,
         n: int = 0,
         index: bool = False,
-    ) -> dict[str, NDArray[np.float32] | tuple[NDArray[np.uint64], NDArray[np.float32]]]:
+        blocks: list[tuple[int, int | None]] | None = None,
+    ) -> dict[str, Any]:
         """The captured records, grouped by probe name.
 
         records() hands back one structured array carrying every probe
@@ -746,14 +945,31 @@ class MemoryCapture:
         n : int, optional
             Records to take from the front; 0 (the default) means all.
         index : bool, optional
-            When True each value is ``(n, values)`` — the sample indices
-            alongside the values, so a real time axis is ``n / fs``.
+            When True each value is ``(n, values)`` — the input sample of each
+            event, a whole number, so a real time axis is ``n / fs``. Events that
+            could not be placed on the input are left out of these pairs, and
+            counted in ``unplaced``.
+        blocks : list of (int, int or None), optional
+            One ``(index, nanoseconds)`` a block: its first input sample, as given
+            to ``set_now()``, and when that sample was taken, or None if nobody
+            knows. Each value is then ``(t, values)`` with ``t`` a timestamp,
+            ``datetime64[ns]``: NaT for an event that lies before the first row or
+            in a block without a time. One that was not placed is left out here,
+            too. Every block needs its
+            row, and the indices rise. It needs a sample rate, from the capture's
+            clock.
 
         Returns
         -------
         dict
             ``{probe_name: values}``, or ``{probe_name: (n, values)}`` when
-            `index` is True.
+            `index` is True, or ``{probe_name: (t, values)}`` when `blocks` is
+            given.
+
+        Raises
+        ------
+        ValueError
+            `blocks` is empty or does not rise, or the capture has no sample rate.
 
         Examples
         --------
@@ -772,6 +988,44 @@ class MemoryCapture:
 
         """
 
+    def load(self, path: str | os.PathLike, /) -> "MemoryCapture":
+        """A filed capture, read back into memory.
+
+        What a `Capture` wrote, closed and with the names from its sidecar, so
+        records(), read_dict() and write_csv() work on it as on one made here.
+
+        Parameters
+        ----------
+        path : str or os.PathLike
+            The file `Capture` was given; its ``<path>-meta`` has to lie beside it.
+
+        Returns
+        -------
+        MemoryCapture
+            Closed, with a context of its own.
+
+        Raises
+        ------
+        OSError
+            A file cannot be read.
+        ValueError
+            It is not a capture, or not all of one.
+
+        Examples
+        --------
+        >>> import os, tempfile
+        >>> from doppler.telemetry import Capture, MemoryCapture, Telemetry
+        >>> tlm = Telemetry(1 << 12)
+        >>> pid = tlm.probe("agc.gain_db")
+        >>> path = os.path.join(tempfile.mkdtemp(), "rx.tlm")
+        >>> with Capture(tlm, 256, path, None):
+        ...     tlm.set_now(256)
+        ...     tlm.emit(pid, 1.5)
+        >>> MemoryCapture.load(path).read_dict()
+        {'agc.gain_db': array([1.5], dtype=float32)}
+
+        """
+
     @property
     def count(self) -> int:
         """Records captured so far, across memory and file alike."""
@@ -780,6 +1034,13 @@ class MemoryCapture:
     def dropped(self) -> int:
         """Records the ring dropped during THIS capture (latched at open
         against the context's monotonic counter). Non-zero means a hole.
+        """
+
+    @property
+    def unplaced(self) -> int:
+        """Records whose event could not be placed on the input. `read_dict()`
+        leaves them out of its pairs, and `write_csv()` out of its rows;
+        records() and the file keep them.
         """
 
     def destroy(self) -> None:
@@ -958,7 +1219,8 @@ class Capture:
     def close(self) -> None:
         """Final boundary, then flush, join, and write the sidecar.
 
-        Sweeps the tail the last block left behind, drains the staging buffers,
+        Sweeps the tail the last block left behind, writes the complete windows
+        of probes on a cadence (dp_tlm_flush()), drains the staging buffers,
         joins the writer thread, closes the file and writes `<path>-meta`.
         Idempotent: a second call is a no-op returning the first call's
         verdict.
@@ -999,6 +1261,77 @@ class Capture:
 
         """
 
+    def write_csv(
+        self,
+        path: str | os.PathLike,
+        probes: str | None = None,
+    ) -> int:
+        """Writes a closed capture as CSV: input samples, then the probes.
+
+        The first column is sample, the others are the probes by name. There is
+        a row for each n at which some probe written has a record, in rising
+        order; so with a cadence shorter than the time between events the
+        sample column has gaps. A value reads back to the same float.
+
+        A cell is empty where its probe has no record at that n, with one
+        exception: a probe on a cadence with the sampler last is a register,
+        and its cell holds the value it still has, from its first record on.
+        That is so after a signal is lost and its loops are released, too: the
+        value stays and describes nothing any more. Write the object's state or
+        lock probe beside it, which is the column that tells.
+
+        A probe that reports twice at one n gets a second row. Events without a
+        place have no row; the return value says how many there were, which for
+        every probe is dp_tlm_capture_unplaced().
+
+        Parameters
+        ----------
+        path : str | os.PathLike
+            CSV file; truncated if it exists.
+        probes : str | None, default None
+            Probes or prefixes, with commas between, in the order of the
+            columns: "rx.state,rx.code". NULL or "" is every probe.
+
+        Returns
+        -------
+        int
+            Events left out because they had no place; or ::DP_ERR_INVALID on a
+            NULL, a capture still open or a name no probe has, ::DP_ERR_MEMORY,
+            or ::DP_ERR_SEND if a file cannot be read or written.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a negative value. The exception message is
+            ``write_csv: close the capture first, name only probes it has, and
+            give a path that can be written``, with the return code appended
+            (gh-869).
+
+        Examples
+        --------
+        >>> import os, tempfile
+        >>> from doppler.telemetry import MemoryCapture, Telemetry
+        >>> tlm = Telemetry(1 << 12)
+        >>> a, b = tlm.probe("agc.gain_db"), tlm.probe("agc.p_avg")
+        >>> tlm.set_cadence("agc.gain_db", 100)
+        >>> with MemoryCapture(tlm, 100, None) as cap:
+        ...     for n in range(0, 400, 100):
+        ...         tlm.set_now(n)
+        ...         if n < 200:
+        ...             tlm.emit(a, n / 8)
+        ...         tlm.emit(b, 1.0)
+        >>> path = os.path.join(tempfile.mkdtemp(), "agc.csv")
+        >>> cap.write_csv(path)
+        0
+        >>> print(open(path).read(), end="")
+        sample,agc.gain_db,agc.p_avg
+        0,0,1
+        100,12.5,1
+        200,12.5,1
+        300,12.5,1
+
+        """
+
     @property
     def count(self) -> int:
         """Records captured so far, across memory and file alike."""
@@ -1007,6 +1340,13 @@ class Capture:
     def dropped(self) -> int:
         """Records the ring dropped during THIS capture (latched at open
         against the context's monotonic counter). Non-zero means a hole.
+        """
+
+    @property
+    def unplaced(self) -> int:
+        """Records whose event could not be placed on the input. `read_dict()`
+        leaves them out of its pairs, and `write_csv()` out of its rows;
+        records() and the file keep them.
         """
 
     def destroy(self) -> None:

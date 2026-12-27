@@ -32,7 +32,7 @@ create_fn = "dp_tlm_capture_open_memory"
 # on an older one -- doppler's glibc 2.28 / Debian 10 job is what catches it,
 # and it caught exactly this when the hand-written CMakeLists' Threads::Threads
 # was dropped on the way to being generated.
-extra_link_libs = ["Threads::Threads"]
+extra_link_libs = ["Threads::Threads", "wfm_cjson_core"]
 
 # The interrupt primitive: this component links timing_core, whose pace()
 # consults dp_interrupted() so a paced loop can be stopped, and its C test
@@ -138,7 +138,7 @@ pass_capacity = true
 record_dtype = "dp_tlm_rec_t"
 params = [{ name = "n", type = "size_t", default = "0" }]
 result_fields = [
-  { name = "n", type = "uint64_t", doc = "Caller-stamped sample index (Telemetry.set_now)." },
+  { name = "n", type = "uint64_t", doc = "The event's input sample; all ones if it was not placed." },
   { name = "value", type = "float", doc = "The scalar, narrowed to float." },
   { name = "probe", type = "uint16_t", doc = "Probe id; index into the registry." },
   { name = "flags", type = "uint16_t", doc = "Reserved; always 0." },
@@ -170,6 +170,18 @@ status_return = true
 # from asking.
 error = "ValueError"
 error_message = "the capture has a hole: records were dropped, which the block bound makes impossible unless a step ran longer than block_samples or no boundary was reached at all — see Capture.dropped"
+
+[[dp_tlm_capture.methods]]
+name = "write_csv"
+arg_type = "void"
+return_type = "int64_t"
+error_negative = true
+error = "ValueError"
+error_message = "write_csv: close the capture first, name only probes it has, and give a path that can be written"
+params = [
+  { name = "path", type = "path" },
+  { name = "probes", type = "const char *", default = "NULL" },
+]
 
 # `exit = "close"` (gh-805 §H) sends `with` exit to the FINALIZER rather than
 # the teardown. close() drains the tail, joins the writer, writes the sidecar
@@ -213,6 +225,12 @@ type = "uint64_t"
 expr = "dp_tlm_capture_dropped(self->handle)"
 doc = "Records the ring dropped during THIS capture (latched at open against the context's monotonic counter). Non-zero means a hole."
 
+[[dp_tlm_capture.properties]]
+name = "unplaced"
+type = "uint64_t"
+expr = "dp_tlm_capture_unplaced(self->handle)"
+doc = "Records whose event could not be placed on the input. `read_dict()` leaves them out of its pairs, and `write_csv()` out of its rows; records() and the file keep them."
+
 [[dp_tlm_capture.depends_on]]
 name = "dp_tlm"
 link = true
@@ -232,8 +250,8 @@ link = true
 name = "read_dict"
 fn = "MemoryCaptureObj_read_dict"
 flags = "METH_VARARGS | METH_KEYWORDS"
-args = "n: int = 0, index: bool = False"
-returns = "dict[str, NDArray[np.float32] | tuple[NDArray[np.uint64], NDArray[np.float32]]]"
+args = "n: int = 0, index: bool = False, blocks: list[tuple[int, int | None]] | None = None"
+returns = "dict[str, Any]"
 doc = """The captured records, grouped by probe name.
 
 records() hands back one structured array carrying every probe
@@ -249,14 +267,31 @@ Parameters
 n : int, optional
     Records to take from the front; 0 (the default) means all.
 index : bool, optional
-    When True each value is ``(n, values)`` — the sample indices
-    alongside the values, so a real time axis is ``n / fs``.
+    When True each value is ``(n, values)`` — the input sample of each
+    event, a whole number, so a real time axis is ``n / fs``. Events that
+    could not be placed on the input are left out of these pairs, and
+    counted in ``unplaced``.
+blocks : list of (int, int or None), optional
+    One ``(index, nanoseconds)`` a block: its first input sample, as given
+    to ``set_now()``, and when that sample was taken, or None if nobody
+    knows. Each value is then ``(t, values)`` with ``t`` a timestamp,
+    ``datetime64[ns]``: NaT for an event that lies before the first row or
+    in a block without a time. One that was not placed is left out here,
+    too. Every block needs its
+    row, and the indices rise. It needs a sample rate, from the capture's
+    clock.
 
 Returns
 -------
 dict
     ``{probe_name: values}``, or ``{probe_name: (n, values)}`` when
-    `index` is True.
+    `index` is True, or ``{probe_name: (t, values)}`` when `blocks` is
+    given.
+
+Raises
+------
+ValueError
+    `blocks` is empty or does not rise, or the capture has no sample rate.
 
 Examples
 --------
@@ -272,4 +307,48 @@ Examples
 array([0.25], dtype=float32)
 >>> n
 array([0], dtype=uint64)
+"""
+
+# A classmethod, because reading a file back is another way to make the same
+# object. Not a view: a view shares the parent's methods but not read_dict.
+[[dp_tlm_capture.extra_methods]]
+name = "load"
+fn = "MemoryCaptureObj_load"
+flags = "METH_CLASS | METH_O"
+args = "path: str | os.PathLike"
+returns = '"MemoryCapture"'
+doc = """A filed capture, read back into memory.
+
+What a `Capture` wrote, closed and with the names from its sidecar, so
+records(), read_dict() and write_csv() work on it as on one made here.
+
+Parameters
+----------
+path : str or os.PathLike
+    The file `Capture` was given; its ``<path>-meta`` has to lie beside it.
+
+Returns
+-------
+MemoryCapture
+    Closed, with a context of its own.
+
+Raises
+------
+OSError
+    A file cannot be read.
+ValueError
+    It is not a capture, or not all of one.
+
+Examples
+--------
+>>> import os, tempfile
+>>> from doppler.telemetry import Capture, MemoryCapture, Telemetry
+>>> tlm = Telemetry(1 << 12)
+>>> pid = tlm.probe("agc.gain_db")
+>>> path = os.path.join(tempfile.mkdtemp(), "rx.tlm")
+>>> with Capture(tlm, 256, path, None):
+...     tlm.set_now(256)
+...     tlm.emit(pid, 1.5)
+>>> MemoryCapture.load(path).read_dict()
+{'agc.gain_db': array([1.5], dtype=float32)}
 """

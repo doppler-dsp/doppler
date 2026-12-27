@@ -483,12 +483,16 @@ MemoryCaptureObj_write_csv (MemoryCaptureObject *self, PyObject *args,
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  static char *_kwlist[] = { "path", "probes", NULL };
-  PyObject    *path      = NULL; /* fspath -> bytes */
-  const char  *probes    = NULL;
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O&|z", _kwlist,
-                                    PyUnicode_FSConverter, &path, &probes))
+  static char *_kwlist[]   = { "path", "probes", "seconds", "fs", NULL };
+  PyObject    *path        = NULL; /* fspath -> bytes */
+  const char  *probes      = NULL;
+  int          seconds_raw = false;
+  double       fs          = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O&|zpd", _kwlist,
+                                    PyUnicode_FSConverter, &path, &probes,
+                                    &seconds_raw, &fs))
     return NULL;
+  bool seconds = (int)seconds_raw;
   if (!self->handle)
     {
       Py_XDECREF (path);
@@ -496,14 +500,15 @@ MemoryCaptureObj_write_csv (MemoryCaptureObject *self, PyObject *args,
       return NULL;
     }
   int _rc = dp_tlm_capture_write_csv (self->handle, PyBytes_AS_STRING (path),
-                                      probes);
+                                      probes, seconds, fs);
   Py_XDECREF (path);
   if (_rc != 0)
     {
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
                     "write_csv: close the capture first, name only probes it "
                     "has, and give a path that can be written and is not its "
-                    "own file",
+                    "own file; seconds needs a sample rate, the clock's or "
+                    "fs",
                     (long long)_rc);
       return NULL;
     }
@@ -753,7 +758,7 @@ static PyMethodDef MemoryCaptureObj_methods[] = {
     "ValueError: the capture has a hole: ...\n" },
   { "write_csv", (PyCFunction)(void *)MemoryCaptureObj_write_csv,
     METH_VARARGS | METH_KEYWORDS,
-    "write_csv(path, probes) -> None\n"
+    "write_csv(path, probes, seconds, fs) -> None\n"
     "\n"
     "Writes a closed capture as CSV: input samples, then the probes.\n"
     "\n"
@@ -771,6 +776,10 @@ static PyMethodDef MemoryCaptureObj_methods[] = {
     "\n"
     "A probe that reports twice at one n gets a second row.\n"
     "\n"
+    "With seconds there is a second column, seconds: the sample over the\n"
+    "rate. The sample is what was recorded and the time is made from it\n"
+    "here, so `round (seconds * fs)` is the sample again.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "path : str | os.PathLike\n"
@@ -779,14 +788,19 @@ static PyMethodDef MemoryCaptureObj_methods[] = {
     "probes : str | None, default None\n"
     "    Probes or prefixes, with commas between, in the order of the\n"
     "    columns: \"rx.state,rx.code\". NULL or \"\" is every probe.\n"
+    "seconds : bool, default False\n"
+    "    Write the seconds column too.\n"
+    "fs : float, default 0.0\n"
+    "    Its rate in Hz; 0 is the capture's own, from its clock.\n"
     "\n"
     "Raises\n"
     "------\n"
     "ValueError\n"
     "    If the C call returns a non-zero status. The exception message is\n"
     "    ``write_csv: close the capture first, name only probes it has, and\n"
-    "    give a path that can be written and is not its own file``, with the\n"
-    "    return code appended (gh-869).\n"
+    "    give a path that can be written and is not its own file; seconds\n"
+    "    needs a sample rate, the clock's or fs``, with the return code\n"
+    "    appended (gh-869).\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -808,7 +822,14 @@ static PyMethodDef MemoryCaptureObj_methods[] = {
     "0,0,1\n"
     "100,12.5,1\n"
     "200,12.5,1\n"
-    "300,12.5,1\n" },
+    "300,12.5,1\n"
+    ">>> cap.write_csv(path, \"agc.p_avg\", seconds=True, fs=1e6)\n"
+    ">>> print(open(path).read(), end=\"\")\n"
+    "sample,seconds,agc.p_avg\n"
+    "0,0,1\n"
+    "100,0.0001,1\n"
+    "200,0.0002,1\n"
+    "300,0.0003,1\n" },
   { "read_dict", (PyCFunction)(void (*) (void))MemoryCaptureObj_read_dict,
     METH_VARARGS | METH_KEYWORDS,
     "The captured records, grouped by probe name.\n"
@@ -827,7 +848,7 @@ static PyMethodDef MemoryCaptureObj_methods[] = {
     "    Records to take from the front; 0 (the default) means all.\n"
     "index : bool, optional\n"
     "    When True each value is ``(n, values)`` — the input sample of each\n"
-    "    event, a whole number, so a real time axis is ``n / fs``.\n"
+    "    event, a whole number.\n"
     "blocks : list of (int, int or None), optional\n"
     "    One ``(index, nanoseconds)`` a block: its first input sample, as "
     "given\n"
@@ -836,21 +857,32 @@ static PyMethodDef MemoryCaptureObj_methods[] = {
     "    ``datetime64[ns]``: NaT for an event that lies before the first row "
     "or\n"
     "    in a block without a time. Every block needs its row, and the "
-    "indices rise. It needs a sample rate, from the capture's\n"
+    "indices rise. It needs a sample rate.\n"
+    "seconds : bool, optional\n"
+    "    When True each value is ``(t, values)``, ``t`` the event's sample "
+    "over\n"
+    "    the sample rate, from sample 0. ``round(t * fs)`` is the sample "
+    "again.\n"
+    "fs : float, optional\n"
+    "    The sample rate in Hz; 0 (the default) is the capture's own, from "
+    "its\n"
     "    clock.\n"
     "\n"
     "Returns\n"
     "-------\n"
     "dict\n"
     "    ``{probe_name: values}``, or ``{probe_name: (n, values)}`` when\n"
-    "    `index` is True, or ``{probe_name: (t, values)}`` when `blocks` is\n"
-    "    given.\n"
+    "    `index` is True, or ``{probe_name: (t, values)}`` with `blocks` or\n"
+    "    `seconds`.\n"
     "\n"
     "Raises\n"
     "------\n"
     "ValueError\n"
-    "    `blocks` is empty or does not rise, or the capture has no sample "
-    "rate.\n"
+    "    `blocks` is empty or does not rise; `seconds` or `blocks` has no "
+    "sample\n"
+    "    rate; or more than one of `index`, `blocks` and `seconds` is asked "
+    "for\n"
+    "    with `seconds`.\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -865,7 +897,10 @@ static PyMethodDef MemoryCaptureObj_methods[] = {
     ">>> v\n"
     "array([0.25], dtype=float32)\n"
     ">>> n\n"
-    "array([0], dtype=uint64)\n" },
+    "array([0], dtype=uint64)\n"
+    ">>> t, v = cap.read_dict(seconds=True, fs=1e6)[\"sync.e\"]\n"
+    ">>> t\n"
+    "array([0.])\n" },
   { "load", (PyCFunction)(void (*) (void))MemoryCaptureObj_load,
     METH_CLASS | METH_O,
     "A filed capture, read back into memory.\n"

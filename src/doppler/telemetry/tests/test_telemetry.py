@@ -603,6 +603,64 @@ class TestCadenceAndCsv:
             "0,0",
         ]
 
+    def test_seconds_are_the_sample_again(self, tmp_path):
+        """For a day at 12 MSa/s, in the arrays, in the table and from a file;
+        a rate comes from the clock or from the caller. Sabotage: the column
+        in 9 digits, as a value is, is red."""
+        fs = 12e6
+        day = int(86400 * fs)
+        at = [0, 1, 7, 12_000_001, day - 12_345, day - 1, day]
+        path = tmp_path / "day.tlm"
+        tlm = Telemetry(1 << 8)
+        a = tlm.probe("rx.a")
+        with Capture(tlm, 1, path, SampleClock(fs)):
+            for n in at:
+                tlm.set_now(n)
+                tlm.emit(a, 1.0)
+        cap = MemoryCapture.load(path)
+        for t in (
+            cap.read_dict(seconds=True)["rx.a"][0],
+            read_capture(path, seconds=True)["rx.a"][0],
+        ):
+            assert t.dtype == np.float64
+            assert np.round(t * fs).astype(np.uint64).tolist() == at
+        out = tmp_path / "day.csv"
+        cap.write_csv(out, seconds=True)
+        rows = [r.split(",") for r in out.read_text("utf-8").splitlines()]
+        assert rows[0] == ["sample", "seconds", "rx.a"]
+        assert [int(r[0]) for r in rows[1:]] == at
+        assert [round(float(r[1]) * fs) for r in rows[1:]] == at
+        # The caller's rate, over the clock's.
+        t, _ = cap.read_dict(seconds=True, fs=1.0)["rx.a"]
+        assert t.tolist() == at
+
+    def test_seconds_ask_for_a_rate(self, tmp_path):
+        tlm = Telemetry(1 << 8)
+        a = tlm.probe("rx.a")
+        with MemoryCapture(tlm, 50, None) as cap:
+            tlm.set_now(50)
+            tlm.emit(a, 1.0)
+        with pytest.raises(ValueError, match="give fs"):
+            cap.read_dict(seconds=True)
+        with pytest.raises(ValueError, match="fs"):
+            cap.write_csv(tmp_path / "x.csv", seconds=True)
+        for bad in (-1.0, float("nan"), float("inf")):
+            with pytest.raises(ValueError):
+                cap.read_dict(seconds=True, fs=bad)
+            with pytest.raises(ValueError):
+                cap.write_csv(tmp_path / "x.csv", seconds=True, fs=bad)
+        with pytest.raises(ValueError, match="ask for one"):
+            cap.read_dict(index=True, seconds=True, fs=1.0)
+        assert cap.read_dict(seconds=True, fs=100.0)["rx.a"][0].tolist() == [
+            0.5
+        ]
+        # Off the ring nothing knows the rate.
+        tlm.emit(a, 2.0)
+        with pytest.raises(ValueError, match="give fs"):
+            tlm.read_dict(seconds=True)
+        t, v = tlm.read_dict(seconds=True, fs=100.0)["rx.a"]
+        assert (t.tolist(), v.tolist()) == ([0.5], [2.0])
+
     def test_a_capture_is_not_replaced_by_its_table(self, tmp_path):
         """By the one that wrote it, or one loaded from it, and by any name:
         the table would take the place of the records."""

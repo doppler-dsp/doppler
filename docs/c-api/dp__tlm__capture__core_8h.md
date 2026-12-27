@@ -13,6 +13,7 @@ _Lossless telemetry capture: sized by arithmetic, not by guesswork._ [More...](#
 * `#include "doppler/dp_tlm/dp_tlm_core.h"`
 * `#include "doppler/timing/timing_core.h"`
 * `#include "doppler/dp_interrupt_guard/dp_interrupt_guard_core.h"`
+* `#include <stdbool.h>`
 
 
 
@@ -72,7 +73,7 @@ _Lossless telemetry capture: sized by arithmetic, not by guesswork._ [More...](#
 |  size\_t | [**dp\_tlm\_capture\_read**](#function-dp_tlm_capture_read) (const [**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* c, size\_t n, [**dp\_tlm\_rec\_t**](structdp__tlm__rec__t.md) \* out, size\_t max\_out) <br>_Copies accumulated records out. Memory mode only._  |
 |  size\_t | [**dp\_tlm\_capture\_read\_max\_out**](#function-dp_tlm_capture_read_max_out) (const [**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* c) <br>_Upper bound on what_ [_**dp\_tlm\_capture\_read()**_](dp__tlm__capture__core_8h.md#function-dp_tlm_capture_read) _can return right now._ |
 |  const [**dp\_tlm\_rec\_t**](structdp__tlm__rec__t.md) \* | [**dp\_tlm\_capture\_records**](#function-dp_tlm_capture_records) (const [**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* c) <br>_The accumulated records, contiguous and in emission order._  |
-|  int | [**dp\_tlm\_capture\_write\_csv**](#function-dp_tlm_capture_write_csv) (const [**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* c, const char \* path, const char \* probes) <br>_Writes a closed capture as CSV: input samples, then the probes._  |
+|  int | [**dp\_tlm\_capture\_write\_csv**](#function-dp_tlm_capture_write_csv) (const [**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* c, const char \* path, const char \* probes, bool seconds, double fs) <br>_Writes a closed capture as CSV: input samples, then the probes._  |
 
 
 
@@ -850,7 +851,9 @@ _Writes a closed capture as CSV: input samples, then the probes._
 int dp_tlm_capture_write_csv (
     const dp_tlm_capture_t * c,
     const char * path,
-    const char * probes
+    const char * probes,
+    bool seconds,
+    double fs
 ) 
 ```
 
@@ -865,6 +868,9 @@ A cell is empty where its probe has no record at that `n`, with one exception: a
 A probe that reports twice at one `n` gets a second row.
 
 
+With `seconds` there is a second column, `seconds:` the sample over the rate. The sample is what was recorded and the time is made from it here, so `round (seconds * fs)` is the sample again.
+
+
 
 
 **Parameters:**
@@ -873,12 +879,14 @@ A probe that reports twice at one `n` gets a second row.
 * `c` A closed capture, of memory or of a file. 
 * `path` CSV file; truncated if it exists. Not the capture's own file or sidecar, which is refused. 
 * `probes` Probes or prefixes, with commas between, in the order of the columns: "rx.state,rx.code". NULL or "" is every probe. 
+* `seconds` Write the `seconds` column too. 
+* `fs` Its rate in Hz; 0 is the capture's own, from its clock. 
 
 
 
 **Returns:**
 
-[**DP\_OK**](clib__common_8h.md#define-dp_ok); [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid) on a NULL, a capture still open, a name no probe has or the capture's own file; [**DP\_ERR\_MEMORY**](clib__common_8h.md#define-dp_err_memory); or [**DP\_ERR\_SEND**](clib__common_8h.md#define-dp_err_send) if a file cannot be read or written.
+[**DP\_OK**](clib__common_8h.md#define-dp_ok); [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid) on a NULL, a capture still open, a name no probe has, the capture's own file, or `seconds` with a rate that is not above 0 or with none at all; [**DP\_ERR\_MEMORY**](clib__common_8h.md#define-dp_err_memory); or [**DP\_ERR\_SEND**](clib__common_8h.md#define-dp_err_send) if a file cannot be read or written.
 
 
 
@@ -902,6 +910,13 @@ sample,agc.gain_db,agc.p_avg
 100,12.5,1
 200,12.5,1
 300,12.5,1
+>>> cap.write_csv(path, "agc.p_avg", seconds=True, fs=1e6)
+>>> print(open(path).read(), end="")
+sample,seconds,agc.p_avg
+0,0,1
+100,0.0001,1
+200,0.0002,1
+300,0.0003,1
 ```
  
 

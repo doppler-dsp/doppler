@@ -23,6 +23,7 @@ import numpy as np
 
 from doppler.telemetry import Capture, MemoryCapture, Telemetry
 from doppler.tests._validation_common import Report, cli
+from doppler.wfm import SampleClock
 
 HERE = Path(__file__).resolve().parent
 R = Report()
@@ -216,6 +217,30 @@ def early(tmp: Path) -> dict:
     return out
 
 
+def seconds(tmp: Path) -> dict:
+    """Samples drawn over a day at 12 MSa/s, back from the seconds alone."""
+    fs = 12e6
+    day = int(86400 * fs)
+    rng = np.random.default_rng(4164)
+    at = np.unique(np.r_[0, 1, day - 1, day, rng.integers(0, day, 2000)])
+    tlm = Telemetry(1 << 12)
+    a = tlm.probe("rx.a")
+    with MemoryCapture(tlm, 1, SampleClock(fs)) as cap:
+        for n in at.tolist():
+            tlm.set_now(n)
+            tlm.emit(a, 1.0)
+    path = tmp / "day.csv"
+    cap.write_csv(path, seconds=True)
+    rows = list(csv.DictReader(path.open(encoding="utf-8")))
+    text = np.array([float(r["seconds"]) for r in rows])
+    array = cap.read_dict(seconds=True)["rx.a"][0]
+    short = np.array([float(f"{t:.9g}") for t in text])
+    out = {"samples": len(at)}
+    for key, t in (("table", text), ("array", array), ("short", short)):
+        out[key] = int((np.round(t * fs).astype(np.int64) != at).sum())
+    return out
+
+
 def damage(tmp: Path) -> dict:
     """A filed capture cut at every byte, and one with bytes to spare."""
     blocks = 400
@@ -245,6 +270,7 @@ def build(write: bool = True) -> Report:
         rows = measure(Path(d))
         dmg = damage(Path(d))
         soon = early(Path(d))
+        day = seconds(Path(d))
     R.md("# Telemetry capture — certification evidence")
     R.md()
     R.md("## 1. The object")
@@ -305,6 +331,11 @@ def build(write: bool = True) -> Report:
                 "C11",
                 "names, enables and delays come back, and names are quoted",
                 "C test",
+            ],
+            [
+                "C12",
+                "a sample comes back from its `seconds`",
+                "§2.3, C test",
             ],
         ],
     )
@@ -367,6 +398,23 @@ def build(write: bool = True) -> Report:
             ["whole", "1", str(dmg["whole_refused"])],
         ],
     )
+    R.md("### 2.3 The sample, back from its seconds")
+    R.md()
+    R.md(
+        f"{day['samples']:,} samples over a day at 12 MSa/s, its first and "
+        "last among them. A sample is wrong if `round(seconds * fs)` is "
+        "another. The last row is the table's column cut to the nine digits "
+        "a value has."
+    )
+    R.md()
+    R.table(
+        ["seconds from", "wrong"],
+        [
+            ["`write_csv(seconds=True)`", str(day["table"])],
+            ["`read_dict(seconds=True)`", str(day["array"])],
+            ["nine digits", f"{day['short']:,}"],
+        ],
+    )
     if write:
         (HERE / "data").mkdir(exist_ok=True)
         with (HERE / "data" / "table.csv").open("w", newline="") as fh:
@@ -415,6 +463,11 @@ def build(write: bool = True) -> Report:
         soon["open_refused"] == 1 and soon["closed_refused"] == 0,
         "a table is refused while the capture is open, and written once it "
         "is closed",
+    )
+    R.limit(
+        day["table"] == day["array"] == 0 and day["short"] > 0,
+        "over a day at 12 MSa/s, `round(seconds * fs)` is the sample again, "
+        "from the table and from the arrays",
     )
     R.executive(
         "Telemetry capture",

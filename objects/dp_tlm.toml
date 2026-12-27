@@ -239,8 +239,8 @@ capsule = "doppler.telemetry.dp_tlm"
 name = "read_dict"
 fn = "TelemetryObj_read_dict"
 flags = "METH_VARARGS | METH_KEYWORDS"
-args = "n: int = 0, index: bool = False"
-returns = "dict[str, NDArray[np.float32] | tuple[NDArray[np.uint64], NDArray[np.float32]]]"
+args = "n: int = 0, index: bool = False, seconds: bool = False, fs: float = 0.0"
+returns = "dict[str, NDArray[np.float32] | tuple[NDArray[np.uint64], NDArray[np.float32]] | tuple[NDArray[np.float64], NDArray[np.float32]]]"
 doc = """Drains like read(), but grouped by probe name.
 
 The same records read() returns, split per probe so a consumer never
@@ -258,14 +258,24 @@ n : int, optional
     Records wanted; 0 (the default) means everything available.
 index : bool, optional
     When True each value is ``(n, values)`` — the input sample of each
-    event, a whole number, so a real time axis is ``n / fs``. When False (the default) each value is just
+    event, a whole number. When False (the default) each value is just
     the values array, with every record in it.
+seconds : bool, optional
+    When True each value is ``(t, values)``, ``t`` the event's sample over
+    `fs`. ``round(t * fs)`` is the sample again.
+fs : float, optional
+    The sample rate in Hz, which `seconds` needs: nothing here knows it.
 
 Returns
 -------
 dict
     ``{probe_name: values}``, or ``{probe_name: (n, values)}`` when
-    `index` is True.
+    `index` is True, or ``{probe_name: (t, values)}`` when `seconds` is.
+
+Raises
+------
+ValueError
+    `seconds` without an `fs` above 0, or with `index`.
 
 Examples
 --------

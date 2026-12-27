@@ -38,6 +38,28 @@ tlm_new_stamps (npy_intp n)
 }
 
 /**
+ * @brief What read_dict(seconds=True) divides by, or -1 with an exception set.
+ *
+ * @param fs     The caller's rate; 0 for the capture's.
+ * @param own    The capture's rate; 0 when it has none.
+ * @param other  Non-zero when another time was asked for as well.
+ */
+static double
+tlm_seconds_rate (double fs, double own, int other)
+{
+  const double rate = fs == 0.0 ? own : fs;
+  if (other)
+    PyErr_SetString (PyExc_ValueError,
+                     "seconds: ask for one of index, blocks and seconds");
+  else if (!(rate > 0.0 && isfinite (rate)))
+    PyErr_SetString (PyExc_ValueError,
+                     "seconds: no sample rate: give fs, in Hz");
+  else
+    return rate;
+  return -1.0;
+}
+
+/**
  * @brief Builds `{probe_name: values}` (or `{name: (n, values)}`) from
  * records.
  *
@@ -47,11 +69,12 @@ tlm_new_stamps (npy_intp n)
  * @param with_idx Non-zero to pair each value array with its input samples.
  * @param stamps   Each record's timestamp (dp_tlm_stamps()), to pair the
  *                 values with instead; NULL for none.
+ * @param fs       Above 0, pair the values with their sample over this rate.
  * @return New reference to the dict, or NULL with an exception set.
  */
 static PyObject *
 tlm_build_read_dict (dp_tlm_t *tlm, const dp_tlm_rec_t *recs, size_t n,
-                     int with_idx, const int64_t *stamps)
+                     int with_idx, const int64_t *stamps, double fs)
 {
   float    *values[DP_TLM_MAX_PROBES];
   uint64_t *index[DP_TLM_MAX_PROBES];
@@ -120,11 +143,13 @@ tlm_build_read_dict (dp_tlm_t *tlm, const dp_tlm_rec_t *recs, size_t n,
       index[i]  = NULL;
 
       PyObject *entry = v; /* the dict takes ownership below */
-      if (with_idx || stamps)
+      if (with_idx || stamps || fs > 0.0)
         {
-          /* Both are 8 bytes a time, so one table serves either. */
-          PyObject *nn = stamps ? tlm_new_stamps (dim)
-                                : PyArray_SimpleNew (1, &dim, NPY_UINT64);
+          /* Each is 8 bytes a time, so one table serves all three. */
+          PyObject *nn
+              = stamps ? tlm_new_stamps (dim)
+                       : PyArray_SimpleNew (
+                             1, &dim, fs > 0.0 ? NPY_DOUBLE : NPY_UINT64);
           if (!nn)
             {
               Py_DECREF (v);
@@ -151,9 +176,10 @@ tlm_build_read_dict (dp_tlm_t *tlm, const dp_tlm_rec_t *recs, size_t n,
     }
 
   /* The dict owns every buffer above, so the pointers stay valid here. */
-  dp_tlm_demux (recs, n, values, with_idx && !stamps ? index : NULL, caps,
+  dp_tlm_demux (recs, n, values,
+                with_idx && !stamps && !(fs > 0.0) ? index : NULL, caps,
                 nprobes);
-  if (stamps)
+  if (stamps || fs > 0.0)
     {
       /* The records' order within a probe, as dp_tlm_demux() keeps it. */
       size_t w[DP_TLM_MAX_PROBES] = { 0 };
@@ -161,7 +187,9 @@ tlm_build_read_dict (dp_tlm_t *tlm, const dp_tlm_rec_t *recs, size_t n,
         if (recs[i].probe < nprobes)
           {
             const size_t id = recs[i].probe;
-            memcpy (&index[id][w[id]++], &stamps[i], sizeof stamps[i]);
+            const double t  = fs > 0.0 ? (double)recs[i].n / fs : 0.0;
+            memcpy (&index[id][w[id]++],
+                    stamps ? (const void *)&stamps[i] : (const void *)&t, 8);
           }
     }
   return out;

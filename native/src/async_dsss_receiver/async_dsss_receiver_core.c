@@ -1986,6 +1986,9 @@ adr_track_period_chain (dp_async_dsss_receiver_state_t *s,
   return n;
 }
 
+static void adr_ref_period (dp_async_dsss_receiver_state_t *s,
+                            float _Complex *out, size_t n_out, int held);
+
 /* The release rule of async-dsss-receiver.md section 10, run once a code
  * period on the flags as it left them: both lock flags down, without a
  * break, for longer than the hold time means the emitter is gone. One flag
@@ -2047,18 +2050,22 @@ adr_track_chain (dp_async_dsss_receiver_state_t *s, const float _Complex *x,
       *used = take;
       if (s->car_carry_len < s->tsamps)
         return 0;
-      emitted += adr_track_period_chain (
-          s, s->car_carry_buf, t0, out + emitted, at ? at + emitted : NULL,
-          max_out - emitted);
+      const int held = s->rx->l.car_lock.locked;
+      emitted
+          = adr_track_period_chain (s, s->car_carry_buf, t0, out, at, max_out);
+      adr_ref_period (s, out, emitted, held);
       s->car_carry_len = 0;
       *gone            = adr_release_clock (s);
     }
 
   while (!*gone && pos + s->tsamps <= x_len)
     {
-      emitted += adr_track_period_chain (
+      const int    held = s->rx->l.car_lock.locked;
+      const size_t n    = adr_track_period_chain (
           s, x + pos, x0 + (double)pos, out + emitted,
           at ? at + emitted : NULL, max_out - emitted);
+      adr_ref_period (s, out + emitted, n, held);
+      emitted += n;
       pos += s->tsamps;
       *gone = adr_release_clock (s);
     }
@@ -3726,13 +3733,19 @@ adr_ref_trans_of (const dp_async_dsss_receiver_state_t *s)
   return n;
 }
 
-/* The outputs of one call, in order. The receiver emits one output per
+/* The outputs of one code period, in order. The receiver emits one output per
    symbol (measured: a 4275-symbol record gives 3879 outputs once locked), so
-   each output is a decision. A flip is applied once a window has been
-   found, to every output from that detection on. */
+   each output is a decision. The last sign found is applied to every output
+   from that detection on.
+
+   A signal that was lost comes back with either sign, so what was read before
+   says nothing: with the symbol flag down as the period begins (@p held 0) or
+   ends, the ring is emptied and the sign is not known. The next window then
+   lies wholly after the flag. Once a period and not once a call, so that
+   neither depends on how the input was cut. */
 static void
-adr_ref_apply (dp_async_dsss_receiver_state_t *s, float _Complex *out,
-               size_t n_out)
+adr_ref_period (dp_async_dsss_receiver_state_t *s, float _Complex *out,
+                size_t n_out, int held)
 {
   if (!s->ref_span)
     return;
@@ -3740,9 +3753,11 @@ adr_ref_apply (dp_async_dsss_receiver_state_t *s, float _Complex *out,
     {
       adr_ref_push (s, out[k]);
       adr_ref_detect (s);
-      if (s->ref_known && s->ref_pol < 0)
+      if (s->ref_pol < 0)
         out[k] = -out[k];
     }
+  if (!held || !s->rx->l.car_lock.locked)
+    s->ref_len = s->ref_head = s->ref_trans = 0, s->ref_known = 0;
 }
 
 int
@@ -3795,12 +3810,10 @@ dp_async_dsss_receiver_steps (dp_async_dsss_receiver_state_t *state,
                               const float _Complex *x, size_t x_len,
                               float _Complex *out, size_t max_out)
 {
-  const size_t n = dp_sym_hold_steps (
-      state->hold_buf, &state->hold_len, state->hold_cap, &state->steps_buf,
-      &state->steps_cap, &state->consumed, adr_steps_bound (state, x_len),
-      adr_steps_call_cb, state, x, x_len, out, max_out);
-  adr_ref_apply (state, out, n);
-  return n;
+  return dp_sym_hold_steps (state->hold_buf, &state->hold_len, state->hold_cap,
+                            &state->steps_buf, &state->steps_cap,
+                            &state->consumed, adr_steps_bound (state, x_len),
+                            adr_steps_call_cb, state, x, x_len, out, max_out);
 }
 
 int

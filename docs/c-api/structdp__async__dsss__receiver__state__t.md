@@ -1619,7 +1619,8 @@ int dp_async_dsss_receiver_state_t::ref_known;
 
 
 
-Running: 1 once a window has been found. 
+Running: 1 when a window has been found since the symbol flag last rose. 
+ 
 
 
         

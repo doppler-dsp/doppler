@@ -98,9 +98,65 @@ tail_ber (const float _Complex *sym, size_t nsym, const int *bits,
 
 DP_TLM_PLACE_OPS (dp_symsync, dp_symsync_state_t)
 
+/* step() in the loop a user writes: the symbols from the first lock on, each
+   with the lock flag it came out under. The symbol is not initialized, and is
+   read only after a 1. The build is the test too: this loop is one where
+   -Wmaybe-uninitialized fires when step() hides from the compiler that a 1
+   means the symbol is written (warnings-check). */
+static size_t
+from_lock_on (dp_symsync_state_t *s, const float _Complex *x, size_t n,
+              float _Complex *out, int *locked)
+{
+  size_t k    = 0;
+  int    seen = 0;
+  for (size_t i = 0; i < n; i++)
+    {
+      float _Complex y;
+      const int was = dp_symsync_get_locked (s);
+      const int got = dp_symsync_step (s, x[i], &y);
+      if (was)
+        seen = 1;
+      if (!got || !seen)
+        continue;
+      locked[k] = dp_symsync_get_locked (s);
+      out[k++]  = y;
+    }
+  return k;
+}
+
+/* Those symbols are the last ones steps() gives, to rounding. */
+static int
+test_step_in_a_plain_loop (void)
+{
+  static float _Complex x[NSYM * SPS], all[NSYM * SPS], tail[NSYM * SPS];
+  static int          bits[NSYM], locked[NSYM * SPS];
+  const size_t        n = make_signal (x, bits, NSYM, 1.3, 1.0003, 4164u);
+  dp_symsync_state_t *a = dp_symsync_create (4, 0.01, 0.707, DP_FARROW_CUBIC,
+                                             DP_SYMSYNC_TED_GARDNER);
+  dp_symsync_state_t *b = dp_symsync_create (4, 0.01, 0.707, DP_FARROW_CUBIC,
+                                             DP_SYMSYNC_TED_GARDNER);
+  DP_REQUIRE (a && b);
+  const size_t n_all = dp_symsync_steps (a, x, n, all, n);
+  const size_t k     = from_lock_on (b, x, n, tail, locked);
+  DP_REQUIRE (k > NSYM / 4 && k < n_all);
+  double worst = 0.0;
+  for (size_t i = 0; i < k; i++)
+    {
+      const float _Complex d = tail[i] - all[n_all - k + i];
+      worst = fmax (worst, hypot ((double)crealf (d), (double)cimagf (d)));
+    }
+  DP_CHECK (worst < 1e-3);
+  DP_CHECK (locked[k - 1]);
+  dp_symsync_destroy (b);
+  dp_symsync_destroy (a);
+  return 0;
+}
+
 int
 main (void)
 {
+  DP_REQUIRE (test_step_in_a_plain_loop () == 0);
+
   float _Complex *rx   = malloc (NSYM * SPS * sizeof (*rx));
   int            *bits = malloc (NSYM * sizeof (int));
   float _Complex *sym  = malloc (NSYM * sizeof (*sym));

@@ -824,6 +824,32 @@ to spare, and set `fade_hold_s`: at 0 a receiver is never freed. A rule
 that finds these ghosts is
 [#3263](https://github.com/doppler-dsp/doppler/issues/3263).
 
+### Keep up with a live stream
+
+A front end hands over samples at their own rate and does not wait. The pool
+is faster than that on average, but not in every block: when ten signals
+arrive together, the block that takes them can last longer than its samples.
+A buffer between the two covers it. One thread writes into an
+[`F32Buffer`](buffers.md), another takes a group at a time and pushes it:
+
+```python skip="two functions of a tested example, which starts both threads"
+--8<-- "src/doppler/examples/async_dsss_pool_live.py:live"
+```
+
+[`async_dsss_pool_live.py`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/examples/async_dsss_pool_live.py)
+is the whole program: ten emitters, ten receivers, paced at 11 MSa/s. It
+prints how much of real time the pool took, the most the buffer held, and any
+block that took longer than it lasts, with what the pool was doing.
+
+```sh no-exec="runs for a minute"
+python -m doppler.examples.async_dsss_pool_live --seconds 60
+```
+
+Give the buffer room to spare: it costs memory, not delay, since the reader
+takes a group as soon as it is there. `make bench-pool-keepup` in the source
+tree prints the same margins without a clock, over carriers, sample rates and
+threads.
+
 ## `Acquirer` — a coarse-Doppler bank of burst searches
 
 `Acquirer` covers a Doppler uncertainty wider than one burst search's native

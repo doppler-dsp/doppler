@@ -803,6 +803,78 @@ unit = "sample"
 definition = "One receiver on 1 thread takes one emitter from silence to tracking: search, refine and hand-over. The stream is fed one group at a time, 16 code periods of 3,182 samples at 10 MSa/s, and the row is the slowest of those pushes over its samples, so the stream stays on time while this is under one sample period. The point is CCSDS 415.1-B-1 (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 3.215 Mcps, 3,000 sym/s, 4 dB Es/N0."
 samples = 1
 
+["c:async_dsss_pool::keepup[arrive,415.1,2.2GHz]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: ten signals arriving together, average push, 1 thread"
+unit = "sample"
+definition = "Ten emitters start on the air at one moment, on one frame clock, and ten idle receivers take them: from the stream's first sample to the push after which every emitter is held. The row is the time inside push() over the samples pushed, so the pool is faster than real time on average while this is under one sample period, 90.9 ns. The AsyncDsssPool runs on 1 thread, fed one group of 16 code periods a push at 11 MSa/s. The point is CCSDS 415.1-B-1 (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 3.215 Mcps, 3,000 sym/s, 4 dB Es/N0."
+samples = 1
+
+["c:async_dsss_pool::latest[arrive,415.1,2.2GHz]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: ten signals arriving together, longest wait for a group's result, 1 thread"
+unit = "call"
+definition = "Ten emitters start on the air at one moment, on one frame clock, and ten idle receivers take them: from the stream's first sample to the push after which every emitter is held. The row is the longest time from a group's last sample to the return of the push that takes it, waiting for earlier pushes included, had the samples come in at their own rate. A buffer in front of the pool has to hold this much and one group more. The AsyncDsssPool runs on 1 thread, fed one group of 16 code periods a push at 11 MSa/s. The point is CCSDS 415.1-B-1 (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 3.215 Mcps, 3,000 sym/s, 4 dB Es/N0."
+samples = 1
+
+["c:async_dsss_pool::keepup[held,415.1,2.2GHz]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: ten signals held, average push, 1 thread"
+unit = "sample"
+definition = "Ten receivers each hold one of ten emitters, so the search does not run: 2 s of consecutive pushes after the last arrival. The row is the time inside push() over the samples pushed, so the pool is faster than real time on average while this is under one sample period, 90.9 ns. The AsyncDsssPool runs on 1 thread, fed one group of 16 code periods a push at 11 MSa/s. The point is CCSDS 415.1-B-1 (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 3.215 Mcps, 3,000 sym/s, 4 dB Es/N0."
+samples = 1
+
+["c:async_dsss_pool::latest[held,415.1,2.2GHz]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: ten signals held, longest wait for a group's result, 1 thread"
+unit = "call"
+definition = "Ten receivers each hold one of ten emitters, so the search does not run: 2 s of consecutive pushes after the last arrival. The row is the longest time from a group's last sample to the return of the push that takes it, waiting for earlier pushes included, had the samples come in at their own rate. A buffer in front of the pool has to hold this much and one group more. The AsyncDsssPool runs on 1 thread, fed one group of 16 code periods a push at 11 MSa/s. The point is CCSDS 415.1-B-1 (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 3.215 Mcps, 3,000 sym/s, 4 dB Es/N0."
+samples = 1
+
+["c:async_dsss_pool::keepup[search,415.1,2.2GHz]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: nine held and the search, average push, 1 thread"
+unit = "sample"
+definition = "Nine receivers each hold one of nine emitters and the tenth is idle, so the search runs: 2 s of consecutive pushes after the last arrival. The row is the time inside push() over the samples pushed, so the pool is faster than real time on average while this is under one sample period, 90.9 ns. The AsyncDsssPool runs on 1 thread, fed one group of 16 code periods a push at 11 MSa/s. The point is CCSDS 415.1-B-1 (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 3.215 Mcps, 3,000 sym/s, 4 dB Es/N0."
+samples = 1
+
+["c:async_dsss_pool::latest[search,415.1,2.2GHz]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: nine held and the search, longest wait for a group's result, 1 thread"
+unit = "call"
+definition = "Nine receivers each hold one of nine emitters and the tenth is idle, so the search runs: 2 s of consecutive pushes after the last arrival. The row is the longest time from a group's last sample to the return of the push that takes it, waiting for earlier pushes included, had the samples come in at their own rate. A buffer in front of the pool has to hold this much and one group more. The AsyncDsssPool runs on 1 thread, fed one group of 16 code periods a push at 11 MSa/s. The point is CCSDS 415.1-B-1 (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 3.215 Mcps, 3,000 sym/s, 4 dB Es/N0."
+samples = 1
+
+["c:async_dsss_pool::keepup[arrive,415.1,2.8GHz]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: ten signals arriving together, average push, 1 thread"
+unit = "sample"
+definition = "Ten emitters start on the air at one moment, on one frame clock, and ten idle receivers take them: from the stream's first sample to the push after which every emitter is held. The row is the time inside push() over the samples pushed, so the pool is faster than real time on average while this is under one sample period, 90.9 ns. The AsyncDsssPool runs on 1 thread, fed one group of 16 code periods a push at 11 MSa/s. The point is CCSDS 415.1-B-1 (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 4.091 Mcps, 3,000 sym/s, 4 dB Es/N0."
+samples = 1
+
+["c:async_dsss_pool::latest[arrive,415.1,2.8GHz]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: ten signals arriving together, longest wait for a group's result, 1 thread"
+unit = "call"
+definition = "Ten emitters start on the air at one moment, on one frame clock, and ten idle receivers take them: from the stream's first sample to the push after which every emitter is held. The row is the longest time from a group's last sample to the return of the push that takes it, waiting for earlier pushes included, had the samples come in at their own rate. A buffer in front of the pool has to hold this much and one group more. The AsyncDsssPool runs on 1 thread, fed one group of 16 code periods a push at 11 MSa/s. The point is CCSDS 415.1-B-1 (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 4.091 Mcps, 3,000 sym/s, 4 dB Es/N0."
+samples = 1
+
+["c:async_dsss_pool::keepup[held,415.1,2.8GHz]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: ten signals held, average push, 1 thread"
+unit = "sample"
+definition = "Ten receivers each hold one of ten emitters, so the search does not run: 2 s of consecutive pushes after the last arrival. The row is the time inside push() over the samples pushed, so the pool is faster than real time on average while this is under one sample period, 90.9 ns. The AsyncDsssPool runs on 1 thread, fed one group of 16 code periods a push at 11 MSa/s. The point is CCSDS 415.1-B-1 (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 4.091 Mcps, 3,000 sym/s, 4 dB Es/N0."
+samples = 1
+
+["c:async_dsss_pool::latest[held,415.1,2.8GHz]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: ten signals held, longest wait for a group's result, 1 thread"
+unit = "call"
+definition = "Ten receivers each hold one of ten emitters, so the search does not run: 2 s of consecutive pushes after the last arrival. The row is the longest time from a group's last sample to the return of the push that takes it, waiting for earlier pushes included, had the samples come in at their own rate. A buffer in front of the pool has to hold this much and one group more. The AsyncDsssPool runs on 1 thread, fed one group of 16 code periods a push at 11 MSa/s. The point is CCSDS 415.1-B-1 (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 4.091 Mcps, 3,000 sym/s, 4 dB Es/N0."
+samples = 1
+
+["c:async_dsss_pool::keepup[search,415.1,2.8GHz]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: nine held and the search, average push, 1 thread"
+unit = "sample"
+definition = "Nine receivers each hold one of nine emitters and the tenth is idle, so the search runs: 2 s of consecutive pushes after the last arrival. The row is the time inside push() over the samples pushed, so the pool is faster than real time on average while this is under one sample period, 90.9 ns. The AsyncDsssPool runs on 1 thread, fed one group of 16 code periods a push at 11 MSa/s. The point is CCSDS 415.1-B-1 (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 4.091 Mcps, 3,000 sym/s, 4 dB Es/N0."
+samples = 1
+
+["c:async_dsss_pool::latest[search,415.1,2.8GHz]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: nine held and the search, longest wait for a group's result, 1 thread"
+unit = "call"
+definition = "Nine receivers each hold one of nine emitters and the tenth is idle, so the search runs: 2 s of consecutive pushes after the last arrival. The row is the longest time from a group's last sample to the return of the push that takes it, waiting for earlier pushes included, had the samples come in at their own rate. A buffer in front of the pool has to hold this much and one group more. The AsyncDsssPool runs on 1 thread, fed one group of 16 code periods a push at 11 MSa/s. The point is CCSDS 415.1-B-1 (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 4.091 Mcps, 3,000 sym/s, 4 dB Es/N0."
+samples = 1
+
 ["c:async_dsss_pool::push[415.1,2.2GHz,K=10,no-search,threads=1]"]
 name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: 10 tracking, no search, 1 thread"
 unit = "sample"

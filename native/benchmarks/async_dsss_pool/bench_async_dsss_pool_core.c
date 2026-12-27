@@ -59,7 +59,11 @@
  * the group itself. The groups arrive on the sample clock, and a push that
  * runs over delays the ones behind it. Three scenes: ten emitters that
  * arrive at once, from the first sample until all ten are held; ten held;
- * and nine held while the tenth receiver searches. `make bench-pool-keepup`
+ * and nine held while the tenth receiver searches. The sources send on one
+ * frame clock, as the use case has it, so the code-only gaps line up in all
+ * three: an emitter lags the first by its code phase alone, 0.28 ms at most
+ * for ten. Every receiver is then in its gap, and back on data, at one
+ * moment. `make bench-pool-keepup`
  * prints the table over both carriers, 11 and 12 MSa/s, 1, 4 and 8 threads,
  * and telemetry on; the published set has one thread at 11 MSa/s.
  *

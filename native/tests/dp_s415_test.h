@@ -301,6 +301,41 @@ dp_s415_rx_at (const uint8_t *code, double fc, bool refine, double fs)
                                                  0.0, refine, fs, true, NULL);
 }
 
+/** A search that has run on, without running it. After a whole number of
+ *  outputs over a whole number of inputs the resampler's phase is back where
+ *  it was. The receiver moved on by those counts is the one that searched so
+ *  long, to the last bit of the resampler, and the phases it was told are
+ *  moved with it. The counts are the smallest at the rate the resampler says
+ *  it runs at (dp_resamp_get_actual_rate()): one of the two is a power of
+ *  two, the other is that times the rate, or over it. It moves at least
+ *  @p seconds, and @p after_s (may be NULL) is how far.
+ *  @return How far the rate asked for and the one it runs at have parted
+ *          meanwhile, chips. */
+static inline double
+dp_search_runs_on (dp_async_dsss_receiver_state_t *rx, double fs,
+                   double seconds, double *after_s)
+{
+  DP_REQUIRE (rx->srch_rs != NULL);
+  const double asked  = dp_resamp_get_rate (rx->srch_rs);
+  const double actual = dp_resamp_get_actual_rate (rx->srch_rs);
+  const double per    = actual < 1.0 ? actual : 1.0 / actual;
+  /* Whole to a double's rounding, far below the least fraction a count of
+     this size can have. */
+  double count = 1.0;
+  while (fabs (count * per - round (count * per)) > 1e-12 * count)
+    count *= 2.0;
+  const double   other = round (count * per);
+  const uint64_t in    = (uint64_t)(actual < 1.0 ? count : other);
+  const uint64_t n     = (uint64_t)(actual < 1.0 ? other : count);
+  const uint64_t many  = (uint64_t)ceil (seconds * fs / (double)in);
+  rx->samples_in += many * in;
+  rx->excl_at += many * in;
+  rx->srch_n += many * n;
+  if (after_s)
+    *after_s = (double)(many * in) / fs;
+  return fabs ((double)(many * n) / asked - (double)(many * in)) / rx->spc;
+}
+
 /** As dp_s415_pool(), with the refine stage on or off (@p refine). */
 static inline dp_async_dsss_pool_state_t *
 dp_s415_pool_refine (const uint8_t *code, double fc, size_t n, double lost_s,

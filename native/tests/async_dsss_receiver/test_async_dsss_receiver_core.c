@@ -8723,6 +8723,120 @@ _test_resampled_search_hands_off_into_its_history (void)
   return 0;
 }
 
+/* A receiver that has searched for 20 minutes takes a new signal as a fresh
+ * one does. The search reads a resampled stream and a pick's sample is mapped
+ * back to the input's, by the rate the resampler really runs at: its step is
+ * 32 bits, so the rate asked for is off by up to 2.3e-10 of a period a tick,
+ * and counted since the search began that comes to a chip in some 14 minutes
+ * (row 1; the least a row may part is DRIFT_MIN). A receiver handed over a
+ * chip off finds nothing there.
+ *
+ * Two receivers in the same samples, one moved on by dp_search_runs_on() while
+ * both search in noise; then the signal comes. Both track from the same push,
+ * at the same code phase (within 0.05 chip) and Doppler, and both lock.
+ *
+ * And a search that starts again after so long keeps the block grid every
+ * receiver of the stream counts from its first sample: its first dwell starts
+ * a whole number of blocks on, to a search sample either way.
+ *
+ * Rows: the 415 point at both carriers, which decimate, and at 5 MSa/s, which
+ * interpolates. Sabotage: srch_ratio left at the rate asked for -> red. */
+static int
+_test_a_long_search_takes_a_signal_as_a_fresh_one (void)
+{
+  enum
+  {
+    PUSH = 8192
+  };
+  const double DRIFT_MIN = 0.5; /* chips: half the code's correlation */
+  static const struct
+  {
+    double fc, fs;
+  } rows[] = { { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FS },
+               { DP_CCSDS_415_FC_HI, DP_CCSDS_415_FS },
+               { DP_CCSDS_415_FC_LO, 5.0e6 } };
+  uint8_t code[DP_CCSDS_415_SF];
+  dp_dsss_gold_1023 (code);
+  float _Complex *x   = malloc (PUSH * sizeof *x);
+  float _Complex *out = malloc (PUSH * sizeof *out);
+  DP_REQUIRE (x != NULL && out != NULL);
+  for (size_t r = 0; r < sizeof rows / sizeof rows[0]; r++)
+    {
+      const double fs = rows[r].fs, cn0 = dp_ccsds_415_cn0 (10.0);
+      const double signal_s = 0.2; /* after this much noise */
+      dp_async_dsss_receiver_state_t *rx[2];
+      for (int k = 0; k < 2; k++)
+        {
+          rx[k] = dp_s415_rx_at (code, rows[r].fc, true, fs);
+          DP_REQUIRE (rx[k] != NULL && rx[k]->srch_rs != NULL);
+        }
+      dp_air_emitter_t e
+          = dp_s415_emitter (code, rows[r].fc, 600.0, 0.0, cn0,
+                             signal_s + dp_s415_start_s (7u), 7u);
+      dp_air_t air;
+      DP_REQUIRE (dp_air_init (&air, &e, 1, fs, cn0, 77u, PUSH));
+      double drift = 0.0, after_s = 0.0, chip[2] = { 0 }, hz[2] = { 0 };
+      size_t track[2] = { 0 }, push = 0;
+      int    locked[2] = { 0 };
+      for (; (double)push * PUSH < (signal_s + 0.9) * fs; push++)
+        {
+          DP_REQUIRE (dp_air_next (&air, x, PUSH));
+          for (int k = 0; k < 2; k++)
+            (void)dp_async_dsss_receiver_steps (rx[k], x, PUSH, out, PUSH);
+          if (drift == 0.0 && (double)push * PUSH > 0.5 * signal_s * fs)
+            {
+              DP_REQUIRE (rx[1]->state == DP_ASYNC_DSSS_RX_SEARCHING
+                          && !rx[1]->align_pending);
+              drift = dp_search_runs_on (rx[1], fs, 1200.0, &after_s);
+            }
+          for (int k = 0; k < 2; k++)
+            {
+              const dp_async_dsss_receiver_status_t st
+                  = dp_async_dsss_receiver_status (rx[k]);
+              if (!track[k] && st.state == DP_ASYNC_DSSS_RX_TRACKING)
+                {
+                  track[k] = push;
+                  chip[k]  = st.chip_phase;
+                  hz[k]    = st.doppler_hz;
+                }
+              locked[k] |= st.locked;
+            }
+        }
+      printf ("  a search %.0f s long, %.1f GHz at %.0f MSa/s: the rates part "
+              "by %.2f chips; tracking %.0f and %.0f ms in\n",
+              after_s, rows[r].fc / 1e9, fs / 1e6, drift,
+              (double)track[0] * PUSH / fs * 1e3,
+              (double)track[1] * PUSH / fs * 1e3);
+      DP_CHECK_MSG (drift > DRIFT_MIN, "the row shows the error it is for");
+      DP_CHECK (track[0] > 0 && track[1] == track[0]);
+      DP_CHECK (fabs (remainder (chip[1] - chip[0], DP_CCSDS_415_SF)) < 0.05);
+      DP_CHECK (fabs (hz[1] - hz[0]) < 1.0);
+      DP_CHECK (locked[0] && locked[1]);
+
+      /* The search again, by the one that has run on. */
+      dp_async_dsss_receiver_reset (rx[1]);
+      while (rx[1]->align_pending)
+        {
+          DP_REQUIRE (dp_air_next (&air, x, PUSH));
+          (void)dp_async_dsss_receiver_steps (rx[1], x, PUSH, out, PUSH);
+        }
+      const double block = (double)(rx[1]->acq->search->coherent_bins
+                                    * rx[1]->acq->search->code_bins);
+      const double at    = (double)rx[1]->srch_origin
+                           * dp_resamp_get_actual_rate (rx[1]->srch_rs);
+      const double first = at + (double)rx[1]->srch_n
+                           - (double)dp_correlator_position (rx[1]->acq);
+      DP_CHECK_MSG (fabs (remainder (first, block)) <= 1.0,
+                    "a new search's first dwell is on the block grid");
+      dp_air_free (&air);
+      for (int k = 0; k < 2; k++)
+        dp_async_dsss_receiver_destroy (rx[k]);
+    }
+  free (x);
+  free (out);
+  return 0;
+}
+
 /* The #2974 tests' receiver, the harness's arg: CODE7 at 1 Mchip/s. */
 typedef struct
 {
@@ -12253,6 +12367,7 @@ main (void)
   DP_CHECK (_test_pooled_and_search_only () == 0);
   DP_CHECK (_test_picks_and_exclusions_carry () == 0);
   DP_CHECK (_test_resampled_search_hands_off_into_its_history () == 0);
+  DP_CHECK (_test_a_long_search_takes_a_signal_as_a_fresh_one () == 0);
   DP_CHECK (_test_chunking_changes_nothing () == 0);
   DP_CHECK (_test_no_refine_hands_over_the_search_doppler () == 0);
   DP_CHECK (_test_no_refine_hands_over_at_the_seed () == 0);

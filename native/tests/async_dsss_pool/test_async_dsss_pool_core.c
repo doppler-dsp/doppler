@@ -2471,6 +2471,30 @@ _test_ghost_parent_is_the_stronger (void)
   return 0;
 }
 
+/* The k = 0 scene: a ghost of a 55 dB-Hz A, seeded on A's carrier, the
+   shipped refine on. Its premise: the ghost tracks on A's carrier to the
+   end, with neither flag up. Which seeds give it is a property of the
+   build. The census (`--seeds 1 200`, gcc Release on x86-64) meets it on
+   150 of 200, and the loss release frees all 150. On 21 more both flags
+   stay down, but the fine hand-over left the ghost a whole lattice step off
+   A: those are the ghost rule's, and it takes all 21. So a seed misses with
+   probability at most 0.32 (95% Wilson), and K0_SEEDS in a row with 0.32^12
+   = 1e-6. */
+#define K0_SEEDS 12
+static dp_async_dsss_pool_state_t *
+_k0_ghost_scene (const uint8_t *code, uint32_t seed, _g415_t *z)
+{
+  return _g415_scene (code, seed, 55.0, 0, 0.5, 4.0, true, z) == 0 ? z->p
+                                                                   : NULL;
+}
+
+static int
+_k0_ghost_met (const _g415_t *z)
+{
+  return z->tracked && z->n > 0 && z->both_down == z->n
+         && fabs (z->df_end) < 0.5 * z->p->lattice_hz;
+}
+
 /* The ghost rule at 415.1 (§8): a sidelobe ghost two lattice steps off A's
    carrier, its code lock low, is released by the ghost rule (the loss
    release off, so nothing else can); A is kept, and the released
@@ -2495,16 +2519,23 @@ _test_ghost_is_released (void)
   uint8_t code[1023];
   dp_dsss_gold_1023 (code);
   {
-    /* (2b) A weaker parent (55 dB-Hz): the k = 0 seed holds neither flag,
-       and the loss release frees it. */
-    _g415_t z;
-    DP_REQUIRE (_g415_scene (code, 1, 55.0, 0, 0.5, 4.0, true, &z) == 0);
-    dp_async_dsss_pool_state_t *p = z.p;
-    DP_REQUIRE_MSG (z.tracked && z.n > 0 && z.both_down == z.n,
-                    "a k = 0 ghost with both flags down");
-    DP_CHECK_MSG (p->released_ghost == 0 && p->released_lost == 1,
-                  "the loss release frees it");
-    dp_async_dsss_pool_destroy (p);
+    /* (2b) A weaker parent (55 dB-Hz): the seed on A's carrier holds
+       neither flag, and the loss release frees it. The walk stops at the
+       first seed that gives that ghost, whatever then becomes of it. */
+    int met = 0;
+    for (uint32_t seed = 1; seed <= K0_SEEDS && !met; seed++)
+      {
+        _g415_t                     z;
+        dp_async_dsss_pool_state_t *p = _k0_ghost_scene (code, seed, &z);
+        DP_REQUIRE (p != NULL);
+        met = _k0_ghost_met (&z);
+        if (met)
+          DP_CHECK_MSG (p->released_ghost == 0 && p->released_lost == 1,
+                        "the loss release frees it, not the ghost rule");
+        dp_async_dsss_pool_destroy (p);
+      }
+    DP_CHECK_MSG (met, "a k = 0 ghost with both flags down, on a seed of the "
+                       "walk");
   }
   /* The refine is OFF here, and only that keeps the seed on its lattice
      image: the shipped pool refines, and its fine hand-over takes this
@@ -2855,15 +2886,17 @@ _test_shipped_pool_holds_a_ghost_while_its_emitter_stays (void)
   return 0;
 }
 
-/* The census behind GHOST_SEEDS: `test_async_dsss_pool_core --seeds A B`
-   runs both ghost pins' scenes on seeds A..B, prints each seed's line and
-   the count meeting each premise, and runs no test. */
+/* The census behind GHOST_SEEDS and K0_SEEDS:
+   `test_async_dsss_pool_core --seeds A B` runs the ghost pins' scenes on
+   seeds A..B, prints each seed's line and the count meeting each premise,
+   and runs no test. */
 static int
 _ghost_census (uint32_t a, uint32_t b)
 {
   uint8_t code[1023];
   dp_dsss_gold_1023 (code);
   unsigned over = 0, held = 0, freed = 0, n = 0;
+  unsigned k0 = 0, k0_lost = 0, off = 0, off_ghost = 0;
   for (uint32_t seed = a; seed <= b; seed++, n++)
     {
       dp_async_dsss_pool_state_t *p = _ghost_over_a_scene (code, seed);
@@ -2880,11 +2913,26 @@ _ghost_census (uint32_t a, uint32_t b)
           freed += !isnan (z.freed_s);
           dp_async_dsss_pool_destroy (p);
         }
+      p = _k0_ghost_scene (code, seed, &z);
+      if (p)
+        {
+          const int met  = _k0_ghost_met (&z);
+          const int gone = z.tracked && z.both_down == z.n && !met;
+          k0 += (unsigned)met;
+          k0_lost += met && p->released_lost == 1 && p->released_ghost == 0;
+          off += (unsigned)gone;
+          off_ghost += gone && p->released_ghost == 1;
+          dp_async_dsss_pool_destroy (p);
+        }
     }
   printf ("census, seeds %u..%u: ghost over A recognized on %u of %u; "
           "shipped pool's ghost held on %u of %u, and freed after A's end "
           "on %u of those\n",
           a, b, over, n, held, n, freed);
+  printf ("census, k = 0 at 55 dB-Hz: both flags down on A's carrier on %u "
+          "of %u, freed by the loss release on %u; both down and off A's "
+          "carrier on %u, taken by the ghost rule on %u\n",
+          k0, n, k0_lost, off, off_ghost);
   return 0;
 }
 
@@ -2921,6 +2969,107 @@ _test_the_ccsds415_pool_is_the_point (void)
       dp_s415_rx_is_the_table (p->search, &a);
       dp_async_dsss_pool_destroy (p);
     }
+  return 0;
+}
+
+/* A pool long up with a receiver free takes a new signal as a fresh one does,
+ * and leaves the signal it holds alone. While a receiver is free the search
+ * runs on, from one signal to the next, so its clock is what a pool wears out:
+ * a pick mapped to the input by the wrong rate comes out a chip off the signal
+ * after some 14 minutes. The one it holds is then not excluded and is seeded
+ * again, and a new one is handed over where it is not.
+ *
+ * Two pools of three in the same samples. A is held from the start; then the
+ * second pool is moved on 20 minutes (dp_search_runs_on()); then B comes. Both
+ * take B in the same group, end on the same code phases, and hand out no
+ * receiver twice. Sabotage: the receiver's srch_ratio left at the rate asked
+ * for -> red. */
+static int
+_test_a_pool_long_up_takes_a_signal_as_a_fresh_one (void)
+{
+  enum
+  {
+    N_RX  = 3,
+    N_BIT = 4000
+  };
+  const double fc = DP_CCSDS_415_FC_LO, fs = DP_CCSDS_415_FS;
+  const double cn0 = dp_ccsds_415_cn0 (10.0), b_s = 0.6, end_s = 1.4;
+  uint8_t      code[DP_CCSDS_415_SF];
+  dp_dsss_gold_1023 (code);
+  uint8_t *bits = malloc (N_BIT);
+  uint32_t st   = 982u;
+  DP_REQUIRE (bits != NULL);
+  for (int i = 0; i < N_BIT; i++)
+    bits[i] = (uint8_t)dp_bit (&st);
+  dp_air_emitter_t em[2]
+      = { dp_s415_emitter (code, fc, 500.0, 0.0, cn0, DP_S415_START_DRAWN,
+                           21u),
+          dp_s415_emitter (code, fc, -800.0, 0.0, cn0,
+                           b_s + dp_s415_start_s (22u), 22u) };
+  em[1].bits   = bits;
+  em[1].n_bits = N_BIT;
+  dp_async_dsss_pool_state_t *p[2];
+  for (int k = 0; k < 2; k++)
+    {
+      p[k] = dp_s415_pool (code, fc, N_RX, 0.3, 1);
+      DP_REQUIRE (p[k] != NULL);
+    }
+  const size_t    push = p[0]->group;
+  float _Complex *x    = malloc (push * sizeof *x);
+  dp_air_t        air;
+  DP_REQUIRE (x != NULL && dp_air_init (&air, em, 2, fs, cn0, 23u, push));
+  double drift   = 0.0;
+  size_t took[2] = { 0 }, most[2] = { 0 }, g = 0;
+  for (; (double)(g * push) < end_s * fs; g++)
+    {
+      DP_REQUIRE (dp_air_next (&air, x, push));
+      for (int k = 0; k < 2; k++)
+        {
+          const size_t n = dp_async_dsss_pool_push (p[k], x, push);
+          if (n > most[k])
+            most[k] = n;
+          if (n >= 2 && !took[k])
+            took[k] = g;
+        }
+      if (drift == 0.0 && (double)(g * push) > 0.9 * b_s * fs)
+        {
+          DP_REQUIRE (most[1] == 1 && p[1]->searching
+                      && !p[1]->search->align_pending);
+          const uint64_t was = p[1]->search->samples_in;
+          drift = dp_search_runs_on (p[1]->search, fs, 1200.0, NULL);
+          /* The rest of the pool counts the same samples. */
+          const uint64_t on = p[1]->search->samples_in - was;
+          p[1]->samples += on;
+          for (size_t i = 0; i < N_RX; i++)
+            p[1]->rx[i]->samples_in += on;
+        }
+    }
+  DP_CHECK_MSG (drift > 1.0, "the clocks part by more than a chip");
+  DP_CHECK (took[0] > 0 && took[1] == took[0]);
+  DP_CHECK (most[0] == 2 && most[1] == 2);
+  for (int k = 0; k < 2; k++)
+    DP_CHECK (p[k]->released_duplicate == 0 && p[k]->released_lost == 0
+              && p[k]->released_ghost == 0);
+  int held = 0;
+  for (size_t i = 0; i < N_RX; i++)
+    {
+      const dp_async_dsss_receiver_status_t a
+          = dp_async_dsss_pool_status (p[0], i);
+      const dp_async_dsss_receiver_status_t b
+          = dp_async_dsss_pool_status (p[1], i);
+      DP_CHECK (a.state == b.state && a.symbol_locked == b.symbol_locked);
+      if (a.state != DP_ASYNC_DSSS_RX_TRACKING)
+        continue;
+      held += a.symbol_locked;
+      DP_CHECK (_chip_dist (a.chip_phase, b.chip_phase, DP_CCSDS_415_SF)
+                < 0.05);
+    }
+  DP_CHECK (held == 2);
+  dp_air_free (&air);
+  for (int k = 0; k < 2; k++)
+    dp_async_dsss_pool_destroy (p[k]);
+  free (x);
+  free (bits);
   return 0;
 }
 
@@ -3198,6 +3347,7 @@ main (int argc, char **argv)
     return _ghost_census ((uint32_t)atoi (argv[2]), (uint32_t)atoi (argv[3]));
   DP_CHECK (_test_create_domain () == 0);
   DP_CHECK (_test_the_ccsds415_pool_is_the_point () == 0);
+  DP_CHECK (_test_a_pool_long_up_takes_a_signal_as_a_fresh_one () == 0);
   DP_CHECK (_test_a_pool_refuses_a_rate_it_cannot_follow () == 0);
   DP_CHECK (_test_the_ccsds415_pool_refuses_with_its_cause () == 0);
   DP_CHECK (_test_refine_passes_through () == 0);

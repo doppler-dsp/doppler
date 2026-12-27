@@ -1530,12 +1530,44 @@ second.
     rules of its own ([#3263](https://github.com/doppler-dsp/doppler/issues/3263)). The marks and the trial do not carry
     over: they take the code flag as the signal's, and in a pool it can be a
     stronger neighbor's sidelobe. Without them a third-order loop would run through
-    each fade. `AsyncDsssPool` refuses a rate that a second-order loop cannot follow.
-    The two-loop receiver's pool took it, though its loop has no point to rest at there; the refusal has a Breaking entry, which says to
-    pre-compensate, or to run an `AsyncDsssReceiver` for each signal.
+    each fade.
 - **The loop is `CarrierNda`'s third order** ([carrier-nda.md](carrier-nda.md)),
     certified by itself. The receiver sets the order, and an averaging time for the
     held rate of 0.3 s. Its bandwidth is [§4.8](#48-the-carrier-loops-bandwidth)'s.
+
+**The rate a second-order receiver takes.** The loop follows a rate `R` from a phase
+that is off by `asin(2·R·T² / (g·ki)) / 2`, with `g` the detector's slope. Past
+`g·ki/2` there is no such phase. With noise it slips sooner, and before that the
+receiver's symbol lock starts to drop its flag. So `create()` refuses a
+`doppler_rate` over a share of that, for a pool's receiver and for one with no
+refine alike (`dp_async_dsss_receiver_max_doppler_rate()`):
+
+`R·T² ≤ 0.625 · 0.5 · 0.8 · ki / 2`
+
+| Es/N0 | 2.2 GHz    | 2.8 GHz    |
+| ----- | ---------- | ---------- |
+| 4 dB  | 67.9 Hz/s  | 62.1 Hz/s  |
+| 7 dB  | 318.6 Hz/s | 304.8 Hz/s |
+
+- **The 0.5 is the loop's** (`dp_carrier_nda_max_norm_rate()`): by itself it
+    holds half its ceiling, with no slip in 300 runs of 600 s and no start lost
+    of 4,000 within 0.1 `bn` (`carrier_nda_fade.c hold 300`).
+- **The 0.625 is the receiver's**, and it is the symbol flag's. At the limit and 4 dB,
+    1,200 runs of 20 s over both carriers lost no start, slipped nowhere and
+    dropped no flag (`async_dsss_receiver_rate.c hold 600`): at most 0.25 % of
+    such runs would, at 95 %.
+- **The 0.8 is the detector's slope here**, against the 1 its loop is designed for.
+    The least read is 0.81, at 2.8 GHz and 4 dB, and it rises with the SNR
+    (`async_dsss_receiver_rate.c slope`). It is read at four segments, at those
+    two carriers and 4, 7 and 10 dB, and nowhere else: at another point the
+    limit rests on a slope nobody has read.
+- **The lock blocks are sized for the angle the loop rests at.** A phase that is off
+    by `a` costs both lock detectors `cos 2a` of their mean, so at the limit
+    and the floor the carrier's block is 39 updates and not 34 at 2.2 GHz, and 50
+    and not 43 at 2.8; the symbol's is 44 and not 38, and 45 and not 39. At the pre-compensated link's
+    11 Hz/s, 0.16 and 0.18 of the limit, the blocks are what they are with no rate.
+- **A refused design is told what to do**: the most its loop holds, and that
+    the refine, or an `AsyncDsssReceiver` in a pool's place, follows more.
 
 **When the refine may leave the rate out.** The loop then starts with two errors at
 once: the whole rate `R`, and the frequency the carrier drifted from the

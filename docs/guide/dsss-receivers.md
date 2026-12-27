@@ -524,8 +524,10 @@ of the carrier, moving 0.607 ppm of it a second. No oscillator error is in
 those numbers. If either end has one worth counting, build an
 `AsyncDsssReceiver` and add it to `doppler_uncertainty`.
 
-The receivers of a pool follow a slower carrier than one receiver does, and
-`AsyncDsssPool` refuses a `doppler_rate` that is too steep for them.
+Without `refine` there is nothing to measure the rate with, and the loop holds
+only a slow one. The receivers of a pool are the same: at the 415.1-B-1 floor
+they hold 67 Hz/s at 2.2 GHz and 62 at 2.8 GHz. Both refuse a steeper
+`doppler_rate`, and the error says how much they can hold.
 
 ### Inverted bits: resolving the half turn with `configure_reference`
 

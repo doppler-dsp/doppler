@@ -1402,20 +1402,71 @@ dp_carrier_nda_loop_error (double pe)
    */
   double dp_carrier_nda_start_share (double bn, double rate, double freq);
 
+/** @brief The share of a second-order loop's noise-free limit that it starts
+ *  on and holds with noise. dp_carrier_nda_max_norm_rate() has the evidence.
+ */
+#define DP_CARRIER_NDA_HOLD_SHARE 0.5
+
   /**
-   * @brief The steepest steady rate the loop has a phase to rest at on.
+   * @brief The steepest steady rate a second-order loop starts on and holds.
    *
-   * A second-order loop follows a ramp with a steady phase error, `rate / ki`,
-   * and its discriminator gives no more than `1/m` radians of error, so past
-   * `ki / m` it slips without end. That is the limit without noise: with it the
-   * loop starts to slip sooner, and an owner takes a share of this. A
-   * third-order loop follows a steady rate with no error and has no limit.
+   * A second-order loop follows a ramp from a phase that is off by a steady
+   * angle (dp_carrier_nda_rest_phase()), and its discriminator gives no more
+   * than `1/m` radians of error. Past `slope * ki / m` it has no angle to rest
+   * at and slips without end; with noise it slips sooner. This is
+   * DP_CARRIER_NDA_HOLD_SHARE of that:
+   *
+   *     DP_CARRIER_NDA_HOLD_SHARE * slope * ki / m
+   *
+   * The share is measured at `m` = 2 with the SNR-true denominator
+   * (dp_carrier_nda_set_denominator()) and a phase variance of 1/200 rad^2,
+   * at `bn` from 0.0074 to 0.04. `carrier_nda_fade.c hold` prints it: no slip
+   * in 300 runs of 600 s, and no start lost of 4,000 that began within
+   * 0.1 `bn` of the carrier. That is the loop's alone: an owner's lock flags
+   * may need a lower rate. Nothing is claimed for `m` of 4 or 8, or for a
+   * noisier loop. A third-order loop follows a steady rate with
+   * no angle and has no limit.
    *
    * @param state  Must be non-NULL.
+   * @param slope  The detector's slope over the one the loop is designed for,
+   *               > 0: 1 where the signal and the noise are what
+   *               dp_carrier_nda_set_denominator() was told, less where the
+   *               owner's arm sum loses some of the signal.
    * @return Cycles per sample per sample, as dp_carrier_nda_set_norm_rate()
    *         takes them; infinity at order 3.
+   * @code
+   * #include "doppler/carrier_nda/carrier_nda_core.h"
+   * #include <stdio.h>
+   * int main (void)
+   * {
+   *   dp_carrier_nda_state_t *c
+   *       = dp_carrier_nda_create (0.01, 0.707, 0.0, 8, 1, 2);
+   *   const double top = dp_carrier_nda_max_norm_rate (c, 1.0);
+   *   printf ("%.3f\n", dp_carrier_nda_rest_phase (c, top, 1.0));
+   *   dp_carrier_nda_destroy (c);
+   *   return 0;  // prints 0.262: 15 degrees
+   * }
+   * @endcode
    */
-  double dp_carrier_nda_max_norm_rate (const dp_carrier_nda_state_t *state);
+  double dp_carrier_nda_max_norm_rate (const dp_carrier_nda_state_t *state,
+                                       double slope);
+
+  /**
+   * @brief How far off the signal's phase a loop rests on a steady rate.
+   *
+   * A second-order loop rests where its discriminator's mean output is the
+   * rate over `ki`: `asin (m |rate| / (slope ki)) / m`. A lock statistic
+   * formed on the loop's output is lower by `cos (m angle)`, so an owner sizes
+   * its locks for it. A third-order loop rests at 0.
+   *
+   * @param state  Must be non-NULL.
+   * @param rate   Cycles per sample per sample, as
+   *               dp_carrier_nda_set_norm_rate() takes them.
+   * @param slope  As dp_carrier_nda_max_norm_rate() takes it.
+   * @return The angle's size, radians; NaN for a rate with nowhere to rest.
+   */
+  double dp_carrier_nda_rest_phase (const dp_carrier_nda_state_t *state,
+                                    double rate, double slope);
 
   /**
    * @brief Average the rate a coast runs on, over @p t_avg updates.

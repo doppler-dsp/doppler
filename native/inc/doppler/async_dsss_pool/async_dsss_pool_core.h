@@ -321,11 +321,12 @@ extern "C"
    * @param reacquire    The receiver's own release-to-search.
    * @param code_only_s  Code-only window, s: sets the slow-time depth D.
    * @param doppler_rate Doppler rate bound, Hz/s. The receivers' carrier loops
-   *                     are second order, so a rate steeper than one can
-   *                     follow (dp_carrier_nda_max_norm_rate()) is refused,
-   *                     and @p why says so: about 275 Hz/s at the 415.1-B-1
-   *                     floor. For more, pre-compensate the signals or run an
-   *                     AsyncDsssReceiver for each.
+   *                     are second order. A rate steeper than
+   *                     dp_async_dsss_receiver_max_doppler_rate() is refused,
+   *                     and @p why gives the most they hold: 67 Hz/s at the
+   *                     415.1-B-1 floor and 2.2 GHz, 62 at 2.8 GHz. For more,
+   *                     pre-compensate the signals or run an
+   *                     AsyncDsssReceiver with @p refine on for each.
    * @param threads      Workers push() steps the receivers on, the calling
    *                     thread included: 1 = serial, 0 = the online cores
    *                     (default). The receivers' step uses at most
@@ -341,8 +342,9 @@ extern "C"
    *                     under 25 (dp_async_dsss_receiver_create()). Default
    *                     true.
    * @param why    Where a refusal's sentence goes when it is @p m or
-   *               @p doppler_rate that is refused; NULL for every other refusal and when the object
-   *               is built. Good until this thread's next refusal. May be NULL.
+   *               @p doppler_rate that is refused; NULL for every other
+   *               refusal and when the object is built. Good until this
+   *               thread's next refusal. May be NULL.
    * @return A new pool, every receiver idle; NULL on an invalid
    *         argument, or one any receiver refuses.
    * @note Caller must call dp_async_dsss_pool_destroy() when done.

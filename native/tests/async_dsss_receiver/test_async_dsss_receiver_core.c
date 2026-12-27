@@ -2384,6 +2384,22 @@ _test_fine_too_costly (void)
             == DP_OK);
   DP_CHECK (e.too_costly == 0 && e.k == 1 && e.blocks >= 4
             && e.n_s == e.blocks);
+  /* A start the loop cannot make is no design. At 17 dB and 8,000 Hz/s, in
+     blocks of one period, 13 blocks meet the detection with no rate searched,
+     and the loop's start budget is spent several times over; the rate search
+     needs 14. Sabotage: refused only where neither dwell is found -> the 13
+     are taken, red. */
+  for (size_t most = 13; most <= 14; most++)
+    {
+      dp_async_dsss_receiver_fine_t o = { .too_costly = 0 };
+      DP_CHECK (dp_async_dsss_receiver_fine_design (
+                    dp_ccsds_415_cn0 (17.0), chip, 1023, 544.0 / 1023.0,
+                    DP_CCSDS_415_SYM, 2, 10, 3000.0, 8000.0, 0.25,
+                    1023.0 / chip, 1e-3, 0.99, most, &o)
+                == (most == 13 ? DP_ERR_INVALID : DP_OK));
+      if (most == 14)
+        DP_CHECK (o.blocks == 14 && o.n_rate > 1);
+    }
   uint8_t code[1023];
   dp_dsss_gold_1023 (code);
   DP_CHECK (_fine_receiver (code, DP_CCSDS_415_FC_LO, 9.5e6, 0.0451, true)
@@ -3476,6 +3492,97 @@ static dp_async_dsss_receiver_state_t *_slow_rx (const uint8_t *code,
                                                  double code_only_s,
                                                  double doppler_rate);
 
+/* The 415.1-B-1 point's receiver at another rate: a pool's, or one of its
+ * own. */
+static dp_async_dsss_receiver_state_t *
+_point_rx (const uint8_t *code, double fc, double hz_s, bool pooled,
+           bool refine, size_t most_blocks, const char **why)
+{
+  dp_ccsds_415_rx_t a;
+  if (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, 0.0, refine, DP_CCSDS_415_FS,
+                       true, why)
+      != 0)
+    return NULL;
+  return (pooled ? dp__async_dsss_receiver_create_cold
+                 : dp_async_dsss_receiver_create_why) (
+      code, DP_CCSDS_415_SF, a.chip_rate, a.symbol_rate, a.sample_rate, a.m,
+      a.cn0_dbhz, a.pfa, a.pd, a.doppler_uncertainty, a.segments, a.sps,
+      a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
+      a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
+      a.refine_sequential, most_blocks, a.carrier_freq_hz, 0.0, false,
+      a.code_only_s, hz_s, a.refine, why);
+}
+
+/* A second-order loop holds a rate up to its own limit, whoever runs it: a
+ * pool's receiver, one with no refine, and one whose refine has no design.
+ * Each takes the limit's 0.999 and refuses 1.001 with the limit in the
+ * sentence and what to do about it; with a fine estimate a receiver on its own
+ * takes it, third order. The locks are sized for the angle the loop rests at:
+ * longer at the limit, and at the link's own 11 Hz/s what a loop at rest at 0
+ * is given. That the loop holds at the limit and not past it is
+ * async_dsss_receiver_rate.c's.
+ *
+ * Sabotage: only a pool's checked -> the two others are built, red; the locks
+ * left at angle 0 -> not longer, red. */
+static int
+_a_rate_past_the_loop_is_refused (const uint8_t *code)
+{
+  static const double fcs[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
+  static const struct
+  {
+    bool        pooled, refine;
+    size_t      blocks; /* the refine's cap: 1 is too few for a design */
+    const char *says;
+  } who[] = { { true, true, 100000u, "for each" },
+              { false, false, 100000u, "turn refine on" },
+              { false, true, 1u, "none of" } };
+  for (int f = 0; f < 2; f++)
+    for (int w = 0; w < 3; w++)
+      {
+        const double                    env = DP_CCSDS_415_R_ENV_HZ_S;
+        dp_async_dsss_receiver_state_t *rx
+            = _point_rx (code, fcs[f], env, who[w].pooled, who[w].refine,
+                         who[w].blocks, NULL);
+        DP_REQUIRE (rx != NULL && rx->car_order == 2);
+        const double top = dp_async_dsss_receiver_max_doppler_rate (
+            rx->cn0_dbhz, rx->chip_rate, DP_CCSDS_415_SF);
+        const uint32_t flat = dp_async_dsss_receiver_carrier_lock_n_noncoh (
+            rx->cn0_dbhz, rx->chip_rate, DP_CCSDS_415_SF, 4, 2);
+        const uint32_t car0 = rx->car_blk, sym0 = rx->sym_blk;
+        DP_CHECK (car0 == flat);
+        dp_async_dsss_receiver_destroy (rx);
+        rx = _point_rx (code, fcs[f], 0.999 * top, who[w].pooled,
+                        who[w].refine, who[w].blocks, NULL);
+        DP_REQUIRE (rx != NULL);
+        if (w == 0)
+          printf ("  %.1f GHz: second order holds %.1f Hz/s, the link's %.0f "
+                  "is %.2f of it; lock blocks %u and %u there, %u and %u at "
+                  "the limit\n",
+                  fcs[f] / 1e9, top, env, env / top, car0, sym0, rx->car_blk,
+                  rx->sym_blk);
+        DP_CHECK (rx->car_blk > car0 && rx->sym_blk > sym0);
+        dp_async_dsss_receiver_destroy (rx);
+        const char *why = NULL;
+        rx              = _point_rx (code, fcs[f], 1.001 * top, who[w].pooled,
+                                     who[w].refine, who[w].blocks, &why);
+        DP_CHECK (rx == NULL);
+        char most[32];
+        (void)snprintf (most, sizeof most, "at most %.0f Hz/s", floor (top));
+        DP_CHECK (why && strstr (why, most) && strstr (why, who[w].says));
+        dp_async_dsss_receiver_destroy (rx);
+        rx = _point_rx (code, fcs[f], 1.001 * top, false, true, 100000u, NULL);
+        DP_CHECK (rx != NULL && rx->car_order == 3);
+        dp_async_dsss_receiver_destroy (rx);
+      }
+  const char *why = NULL;
+  DP_CHECK (dp_async_dsss_receiver_create_ccsds415 (
+                code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, 0.0, false,
+                DP_CCSDS_415_FS, false, &why)
+            == NULL);
+  DP_CHECK (why && strstr (why, "turn refine on"));
+  return 0;
+}
+
 /* The carrier loop's order: third where a rate is named and the fine estimate
  * is there to start it from, second otherwise; and a blob from one is refused
  * by the other. Sabotage: the order test dropped from set_state() -> red. */
@@ -3496,6 +3603,7 @@ _test_the_carrier_loops_order (void)
   DP_REQUIRE (raw != NULL && raw->doppler_rate > 0.0);
   DP_CHECK_MSG (raw->car_order == 2, "no refine, no estimate to start from");
   dp_async_dsss_receiver_destroy (raw);
+  DP_CHECK (_a_rate_past_the_loop_is_refused (code) == 0);
 
   /* The lock is sized for the loop that runs. The two orders' phase noise
      differs by 1 %, so it shows only at a design where that turns the count:
@@ -3520,17 +3628,15 @@ _test_the_carrier_loops_order (void)
       dp_async_dsss_receiver_destroy (q);
     }
 
+  /* One size, so the refusal below is the order's and not the size's. */
   const size_t n = dp_async_dsss_receiver_state_bytes (three);
-  if (n == dp_async_dsss_receiver_state_bytes (two))
-    {
-      void *blob = malloc (n);
-      DP_REQUIRE (blob != NULL);
-      dp_async_dsss_receiver_get_state (three, blob);
-      DP_CHECK (dp_async_dsss_receiver_set_state (three, blob) == DP_OK);
-      DP_CHECK (dp_async_dsss_receiver_set_state (two, blob)
-                == DP_ERR_INVALID);
-      free (blob);
-    }
+  DP_REQUIRE (n == dp_async_dsss_receiver_state_bytes (two));
+  void *blob = malloc (n);
+  DP_REQUIRE (blob != NULL);
+  dp_async_dsss_receiver_get_state (three, blob);
+  DP_CHECK (dp_async_dsss_receiver_set_state (three, blob) == DP_OK);
+  DP_CHECK (dp_async_dsss_receiver_set_state (two, blob) == DP_ERR_INVALID);
+  free (blob);
   DP_CHECK (two->car.order == 2);
   dp_async_dsss_receiver_destroy (two);
   dp_async_dsss_receiver_destroy (three);
@@ -3538,15 +3644,17 @@ _test_the_carrier_loops_order (void)
 }
 
 /* The link with no pre-compensation, at its steepest: the fine estimate's
- * rate starts the loop and the loop keeps it. the receiver of
+ * rate starts the loop and the loop keeps it. The receiver of
  * `precompensated` false, seeded at the
  * truth of a 50 dB-Hz emitter moving at the design rate; at the hand-over the
- * loop's rate is within 5 % of the truth, a second later its frequency is
- * within 1 Hz, and when the signal then stops for 0.4 s the frequency goes on
- * moving, and the code with it: 0.2 chip is what the rate moves the code past
- * a held aid in that time.
+ * loop's rate is within 5 % of the truth. A second into the signal the
+ * tracking grid is changed, and the new chain starts at the rate the old one
+ * had. At the signal's end the frequency is within 1 Hz, and when the signal
+ * then stops for 0.4 s the frequency goes on moving, and the code with it: 0.2
+ * chip is what the rate moves the code past a held aid in that time.
  *
- * Sabotage: the rate not handed over -> the first check red; the aid
+ * Sabotage: the rate not handed over -> the first check red; the rate dropped
+ * at the grid change -> the check of it red; the aid
  * refreshed only on an update -> the last red. */
 static int
 _test_a_raw_pass_hands_its_rate_over (void)
@@ -3578,6 +3686,7 @@ _test_a_raw_pass_hands_its_rate_over (void)
                   t0.car_hz, 41.0)
               == DP_OK);
   double ho_rate = NAN, ho_chip = NAN, f_late = NAN, f_end = NAN, chips = NAN;
+  double kept = NAN; /* the rate after the grid change, of that before */
   for (int was = rx->state; rx->samples_in < (uint64_t)(2.4 * fs);)
     {
       DP_REQUIRE (dp_air_next (&air, x, push));
@@ -3593,6 +3702,15 @@ _test_a_raw_pass_hands_its_rate_over (void)
                                DP_CCSDS_415_SF);
         }
       was = rx->state;
+      if (isnan (kept) && rx->samples_in > (uint64_t)fs)
+        {
+          DP_REQUIRE (rx->state == DP_ASYNC_DSSS_RX_TRACKING);
+          const double had = dp_carrier_nda_get_norm_rate (&rx->car);
+          DP_REQUIRE (dp_async_dsss_receiver_configure_chain_raw (
+                          rx, 4, 16, (int)dp_async_dsss_receiver_get_n (rx))
+                      == 0);
+          kept = dp_carrier_nda_get_norm_rate (&rx->car) / had;
+        }
       if (rx->samples_in < (uint64_t)(1.99 * fs))
         f_late = df;
       f_end = df;
@@ -3606,6 +3724,7 @@ _test_a_raw_pass_hands_its_rate_over (void)
           rate, ho_rate, ho_chip, f_late, f_end, chips);
   DP_CHECK (fabs (ho_rate / rate - 1.0) < 0.05);
   DP_CHECK (fabs (ho_chip) < 0.03);
+  DP_CHECK_NEAR (kept, 1.0, 1e-9);
   DP_CHECK (fabs (f_late) < 1.0);
   DP_CHECK (fabs (f_end) < 20.0);
   DP_CHECK (fabs (chips) < 0.1);
@@ -7422,8 +7541,8 @@ _test_fine_estimate_takes_the_threads (void)
       dp_async_dsss_receiver_state_t *cold
           = _slow_rx_by (true, code, 45.0, 5000.0, 0.0, 0.0);
       DP_REQUIRE (cold != NULL);
-      const double steepest
-          = dp_carrier_nda_max_norm_rate (&cold->car) * fs * fs;
+      const double steepest = dp_async_dsss_receiver_max_doppler_rate (
+          cold->cn0_dbhz, cold->chip_rate, 1023);
       dp_async_dsss_receiver_destroy (cold);
       DP_CHECK (_slow_rx_by (true, code, 45.0, 5000.0, 0.0, 1.001 * steepest)
                 == NULL);

@@ -13,13 +13,14 @@
  *   start   (section 4) what the averaged rate should start from
  *   rate    the rate's error a coast hands to the return
  *   norate  (section 2b) a start with no rate given, at three bandwidths
+ *   hold    how steep a rate the second-order loop starts on and holds
  *   pullin  (section 6) a coast that ends some hertz off, on a rate that is
  *           off too: the share that comes back, and the time it takes
  *
- * `slope`, `ramp`, `fade`, `told` and pullin's `shipped` run CarrierNda
- * itself. The alternatives `start` and `pullin` compare it with are not in the
- * library: a StateFilter closes those loops here, and CarrierNda, at a
- * bandwidth of 0, is the detector and the lock.
+ * `slope`, `ramp`, `hold`, `fade`, `told` and pullin's `shipped` run
+ * CarrierNda itself. The alternatives `start` and `pullin` compare it with are
+ * not in the library: a StateFilter closes those loops here, and CarrierNda,
+ * at a bandwidth of 0, is the detector and the lock.
  *
  * The operating point is the CCSDS 415.1 one, and the loop's bandwidth, the
  * lock's length and its counts are the receiver's own rules. The Doppler rates
@@ -823,8 +824,8 @@ sweep_ramp (int trials, int quick)
     }
 }
 
-/** The steepest rate each order of the receiver's loop has a phase to rest at
- *  on (dp_carrier_nda_max_norm_rate()), Hz/s. */
+/** The steepest rate each order of the receiver's loop holds
+ *  (dp_carrier_nda_max_norm_rate() at the designed slope), Hz/s. */
 static void
 max_rate_rows (void)
 {
@@ -836,8 +837,108 @@ max_rate_rows (void)
         loop_t        l;
         ship_init (&l, &p, order, 1u);
         printf ("%.1f,%d,%.1f\n", c ? 2.8 : 2.2, order,
-                dp_carrier_nda_max_norm_rate (&l.det) * p.up_s * p.up_s);
+                dp_carrier_nda_max_norm_rate (&l.det, 1.0) * p.up_s * p.up_s);
       }
+}
+
+/** The receiver's loop at carrier @p fc, designed for @p es dB Es/N0. */
+static point_t
+point_at (double fc, double es)
+{
+  point_t      p    = point (fc);
+  const double cn0  = dp_ccsds_415_cn0 (es);
+  const double chip = (double)DP_CCSDS_415_SF * p.up_s;
+  p.gamma           = pow (10.0, cn0 / 10.0) / p.up_s;
+  p.bn  = dp_async_dsss_receiver_carrier_bn (cn0, chip, DP_CCSDS_415_SF);
+  p.blk = dp_async_dsss_receiver_carrier_lock_n_noncoh (
+      cn0, chip, DP_CCSDS_415_SF, SEG, 2);
+  return p;
+}
+
+/** The second-order loop on @p share of the rate its detector could just
+ *  stand, for @p n updates. From rest it is watched for a slip; with
+ *  @p start it begins at a random phase, @p df cycles an update off, and is
+ *  watched for being lost: five cycles off at the end. 1 where that happened.
+ */
+static int
+hold_run (const point_t *p, double share, int start, double df, long n,
+          uint64_t seed)
+{
+  loop_t l;
+  ship_init (&l, p, 2, seed);
+  l.r = share / DP_CARRIER_NDA_HOLD_SHARE
+        * dp_carrier_nda_max_norm_rate (&l.det, 1.0);
+  l.e = start ? dp_uni64 (&l.rng) - 0.5
+              : dp_carrier_nda_rest_phase (&l.det, l.r, 1.0) / TWO_PI;
+  l.f = start ? (seed & 1u ? df : -df) : 0.0;
+  for (long i = 0; i < n; i++)
+    {
+      ship_step (&l, 1.0);
+      if (!start && !(fabs (l.e) <= 0.5))
+        return 1;
+    }
+  return !(fabs (l.e) <= (start ? 5.0 : 0.5));
+}
+
+/** How long one hold is watched, s, and one start, in 1/bn updates. */
+#define HOLD_S 600.0
+#define HOLD_START 30.0
+/** The frequency errors a start is given, in units of bn. */
+static const double hold_df[] = { 0.0, 0.05, 0.1, 0.2, 0.3 };
+#define HOLD_NDF (int)(sizeof hold_df / sizeof hold_df[0])
+
+/** One row: runs that slipped, and starts lost at each frequency error. */
+static void
+hold_row (double fc, double es, double share, int runs, double secs,
+          int starts, int *slips, int lost[])
+{
+  const point_t p = point_at (fc, es);
+  *slips          = 0;
+  for (int t = 0; t < runs; t++)
+    *slips += hold_run (&p, share, 0, 0.0, lround (secs * p.up_s),
+                        0x4099u + 7919u * (uint64_t)t);
+  for (int f = 0; f < HOLD_NDF; f++)
+    {
+      lost[f] = 0;
+      for (int t = 0; t < starts; t++)
+        lost[f] += hold_run (&p, share, 1, hold_df[f] * p.bn,
+                             lround (HOLD_START / p.bn),
+                             0x515u + 7919u * (uint64_t)t);
+    }
+  printf ("%.1f,%.0f,%.5f,%u,%.2f,%d,%.0f,%d,%d", fc / 1e9, es, p.bn, arm_age,
+          share, runs, secs, *slips, starts);
+  for (int f = 0; f < HOLD_NDF; f++)
+    printf (",%d", lost[f]);
+  printf ("\n");
+  fflush (stdout);
+}
+
+static void
+sweep_hold (int trials, int quick)
+{
+  static const double es[] = { 4.0, 7.0, 10.0 };
+  static const double sh[] = { 0.5, 0.6 };
+  dp_say ("hold: the second-order loop on a share of ki / m: runs that "
+          "slipped, and starts lost by the frequency they began off, in "
+          "bn\n");
+  printf ("# hold\nfc_ghz,design_esn0_db,bn,age,share,runs,seconds,slipped,"
+          "starts,lost_0,lost_0p05,lost_0p1,lost_0p2,lost_0p3\n");
+  int slips, lost[HOLD_NDF];
+  for (int c = 0; c < 2; c++)
+    for (int e = 0; e < (quick ? 2 : 3); e++)
+      for (int k = 0; k < (quick ? 1 : 2); k++)
+        {
+          hold_row (c ? DP_CCSDS_415_FC_HI : DP_CCSDS_415_FC_LO, es[e], sh[k],
+                    quick ? 4 : trials, quick ? 30.0 : HOLD_S,
+                    quick ? 50 : 4000, &slips, lost);
+          DP_CHECK_MSG (slips == 0 && lost[0] + lost[1] + lost[2] == 0,
+                        "at its limit the loop starts and holds");
+        }
+  if (!quick)
+    return;
+  /* The failing side, past where the loop alone holds. */
+  hold_row (DP_CCSDS_415_FC_HI, 4.0, 0.9, 4, 30.0, 50, &slips, lost);
+  DP_CHECK_MSG (slips == 4, "well past it every run slips");
 }
 
 enum
@@ -1186,6 +1287,7 @@ main (int argc, char **argv)
           sweep_pullin (50, 1);
           sweep_norate (50, 1);
           max_rate_rows ();
+          sweep_hold (4, 1);
           DP_TEST_EMIT_END ("carrier_nda_fade");
         }
       DP_TEST_END ("carrier_nda_fade");
@@ -1199,6 +1301,8 @@ main (int argc, char **argv)
     sweep_need (100000, 0);
   if (!*what || strcmp (what, "ramp") == 0)
     sweep_ramp (trials / 10 + 1, 0);
+  if (strcmp (what, "hold") == 0) /* hours: by name only */
+    sweep_hold (trials, 0);
   if (!*what || strcmp (what, "fade") == 0)
     sweep_fade (trials, 0);
   if (!*what || strcmp (what, "told") == 0)

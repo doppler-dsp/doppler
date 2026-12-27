@@ -229,6 +229,21 @@ extern "C"
  *  "The averaging length": 81 / 64 ms at the floor, 10 to 12 times the
  *  loop's memory). */
 #define DP_ASYNC_DSSS_RX_CAR_DEN_ALPHA (1.0 / 256.0)
+/** The carrier detector's slope in this receiver, over the one its loop is
+ *  designed for: the least read at 4 segments, at 2.2 and 2.8 GHz and 4, 7
+ *  and 10 dB Es/N0 of the 415.1-B-1 point (`async_dsss_receiver_rate.c slope`
+ *  prints them). It is lowest at the lowest SNR. The steepest `doppler_rate`
+ *  a second-order loop is given rests on it, and is measured there and
+ *  nowhere else. */
+#define DP_ASYNC_DSSS_RX_CAR_SLOPE 0.8
+/** The share of the steepest rate a second-order carrier loop holds
+ *  (dp_carrier_nda_max_norm_rate()) that this receiver takes. The loop would
+ *  stand more: it is the symbol lock's flag that a steeper rate drops, since
+ *  the loop rests off the signal's phase. Measured at the 415.1-B-1 floor, at
+ *  2.2 and 2.8 GHz (`async_dsss_receiver_rate.c hold`): no start lost, no
+ *  slip and no flag down in 1,200 runs of 20 s, so at most 0.25 % of such
+ *  runs have one, at 95 %. */
+#define DP_ASYNC_DSSS_RX_FLAG_RATE_SHARE 0.625
 /** The carrier block lock's false-alarm rate a block, the code lock's. */
 #define DP_ASYNC_DSSS_RX_CAR_LOCK_PFA 1e-3
 /** The carrier block lock's detection probability a block at the design
@@ -326,6 +341,35 @@ extern "C"
    */
   double dp_async_dsss_receiver_carrier_bn (double cn0_dbhz, double chip_rate,
                                             size_t code_len);
+
+  /**
+   * @brief The steepest `doppler_rate` a receiver with a second-order carrier
+   *        loop is built for.
+   *
+   * That is a receiver of a pool, and one with no refine to start a
+   * third-order loop from. create() refuses a steeper one. It is
+   * DP_ASYNC_DSSS_RX_FLAG_RATE_SHARE of what the loop holds at the detector's
+   * slope here, DP_ASYNC_DSSS_RX_CAR_SLOPE.
+   *
+   * @param cn0_dbhz   Design C/N0, dB-Hz.
+   * @param chip_rate  Chips per second, > 0.
+   * @param code_len   Chips a code period, > 0.
+   * @return The rate, Hz/s.
+   * @code
+   * #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
+   * #include <stdio.h>
+   * int main (void)
+   * {
+   *   double chip = 2.2e9 * 31.0 / 21216.0;  // 415.1-B-1 at 2.2 GHz
+   *   printf ("%.0f\n",
+   *           dp_async_dsss_receiver_max_doppler_rate (38.77, chip, 1023));
+   *   return 0;  // prints 68
+   * }
+   * @endcode
+   */
+  double dp_async_dsss_receiver_max_doppler_rate (double cn0_dbhz,
+                                                  double chip_rate,
+                                                  size_t   code_len);
 
   /**
    * @brief The pre-despread carrier loop's phase variance at a design
@@ -1361,7 +1405,10 @@ typedef struct
    *                      follows a steady rate with no lag, and the refine
    *                      searches the rate wherever the loop could not start
    *                      without it. A faster carrier than this is outside
-   *                      what the receiver is built for.
+   *                      what the receiver is built for. With no refine to
+   *                      start it, the loop is second order, and a rate
+   *                      steeper than
+   *                      dp_async_dsss_receiver_max_doppler_rate() is refused.
    * @param refine  Whether a seed refines its Doppler before tracking. True
    *                (the default): a seed enters refining, the residual is
    *                estimated over the refine's dwell, and tracking starts
@@ -1391,12 +1438,15 @@ typedef struct
    *                search, D = 1, among them) is refused, and a blob in the
    *                refining state is refused by set_state(). The name is a
    *                placeholder (async-dsss-receiver.md §4.4).
-   * @param why    Where a refusal's sentence goes when it is @p m that is
-   *               refused; NULL for every other refusal and when the object
-   *               is built. Good until this thread's next refusal. May be NULL.
+   * @param why    Where a refusal's sentence goes when it is for @p m, for a
+   *               @p doppler_rate the carrier loop cannot hold, or for a
+   *               search too shallow for @p refine false; NULL for every
+   *               other refusal and when the object is built. Good until
+   *               this thread's next refusal. May be NULL.
    * @return A new receiver, searching; NULL on an invalid argument,
    *         including reacquire with a lost_confirm_s under one sample,
-   *         refine false with coherent_bins under 25, with refine a fine
+   *         refine false with coherent_bins under 25, a @p doppler_rate a
+   *         second-order carrier loop cannot hold, with refine a fine
    *         hand-over whose estimate would cover more than
    *         #DP_ASYNC_DSSS_RX_FINE_MAX_POINTS points
    *         (dp_async_dsss_receiver_fine_design()'s `too_costly`), and a

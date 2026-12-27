@@ -703,7 +703,7 @@ def _python_face() -> dict[str, bool]:
                 doppler_rate=rate,
             )
         except ValueError as e:
-            return "steeper than a pool's" in str(e)
+            return "at most" in str(e) and "for each" in str(e)
         return False
 
     got["rate_refused"] = steep(1335.0) and not steep(11.0)
@@ -1043,8 +1043,8 @@ def limits(
         ),
         (
             "rate_refused",
-            "a pool refuses a Doppler rate its loops cannot follow, 1,335 "
-            "Hz/s, and says so; 11 Hz/s builds",
+            "a pool refuses a Doppler rate its loops cannot hold, 1,335 "
+            "Hz/s, and says how much they can; 11 Hz/s builds",
         ),
         (
             "past_the_pool",

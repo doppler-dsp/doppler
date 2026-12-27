@@ -756,6 +756,21 @@ dp_gnu_compile_options(validate_async_dsss_receiver_release
 add_test(NAME validate_async_dsss_receiver_release
          COMMAND validate_async_dsss_receiver_release --check)
 
+# How steep a Doppler rate the receiver's second-order carrier loop holds: at
+# the limit create() takes, past it, and the slope of the detector the limit
+# rests on, one draw a cell. `hold` and `slope` are the sweeps.
+add_executable(validate_async_dsss_receiver_rate
+               ${CMAKE_CURRENT_SOURCE_DIR}/async_dsss_receiver_rate.c)
+target_include_directories(validate_async_dsss_receiver_rate
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_async_dsss_receiver_rate
+                      PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_async_dsss_receiver_rate
+                       PRIVATE -O3 -funroll-loops)
+add_test(NAME validate_async_dsss_receiver_rate
+         COMMAND validate_async_dsss_receiver_rate --check)
+
 # Symbol lock through a signal's life at the parallel receivers' operating
 # point, 3.069 Mcps with the receiver's own search over +/-1/T_E: arrival to
 # tracking and to symbol lock, and lock through a dropout and after a loss

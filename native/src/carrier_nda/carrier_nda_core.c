@@ -788,13 +788,32 @@ dp_carrier_nda_start_share (double bn, double rate, double freq)
          + fabs (freq) / (DP_CARRIER_NDA_START_FREQ * bn);
 }
 
+/* The rate at which the discriminator's mean output is all it can give, `1/m`
+   radians times its slope. The stored ki takes radians and gives cycles an
+   update. */
+static double
+rate_ceiling (const dp_carrier_nda_state_t *s, double slope)
+{
+  return slope * s->lf.ki / (double)s->m / (s->t_upd * s->t_upd);
+}
+
 double
-dp_carrier_nda_max_norm_rate (const dp_carrier_nda_state_t *state)
+dp_carrier_nda_max_norm_rate (const dp_carrier_nda_state_t *state,
+                              double                        slope)
 {
   if (state->order == 3)
     return INFINITY;
-  /* The stored ki takes radians and gives cycles an update. */
-  return state->lf.ki / (double)state->m / (state->t_upd * state->t_upd);
+  return DP_CARRIER_NDA_HOLD_SHARE * rate_ceiling (state, slope);
+}
+
+double
+dp_carrier_nda_rest_phase (const dp_carrier_nda_state_t *state, double rate,
+                           double slope)
+{
+  if (state->order == 3)
+    return 0.0;
+  /* asin's NaN past 1 is the answer there. */
+  return asin (fabs (rate) / rate_ceiling (state, slope)) / (double)state->m;
 }
 
 int

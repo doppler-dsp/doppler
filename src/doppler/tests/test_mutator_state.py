@@ -26,7 +26,9 @@ Registration-free
     ``capsule`` is one of ``_HANDLES``), whose other required parameters
     are ``const char *`` labels -- reads ``HANDLE`` and passes: the design
     page's rule is that a handle to the outside world is never in a blob. A
-    defaulted parameter configures the attachment (a sink's ``decim``);
+    defaulted parameter configures the attachment (a sink's ``decim``). Its
+    C-only form for a composer, ``<fn>_on``, attaches the same handle and is
+    one too;
   - a **stream call** -- a method whose own ``arg_type`` is not ``void``, or
     jm's built-in ``step``/``steps`` over the component's ``arg_type`` --
     takes the object's input, not a value to keep, so its arguments are
@@ -522,7 +524,16 @@ def _pure(d: Declared, name: str) -> bool:
     return _const_state_query(header.read_text("utf-8"), f"dp_{d.comp}_{name}")
 
 
-def _c_only(cls: str, comp: str, bound: set[str]) -> list[Mutator]:
+def _is_handle_on(fn: str, comp: str, handles: set[str]) -> bool:
+    """``<fn>_on``: a handle call's form for an object inside another, whose
+    one more argument is the enable its probes go on. By the exact name of a
+    call the manifest already says attaches a handle, and by no other."""
+    return fn in {f"dp_{comp}_{h}_on" for h in handles}
+
+
+def _c_only(
+    cls: str, comp: str, bound: set[str], handles: set[str]
+) -> list[Mutator]:
     header = ROOT / "native" / "inc" / "doppler" / comp / f"{comp}_core.h"
     if not header.exists():
         return []
@@ -537,7 +548,11 @@ def _c_only(cls: str, comp: str, bound: set[str]) -> list[Mutator]:
             continue
         if fn[len(prefix) :] in bound or not _C_MUTATOR.search(fn):
             continue
-        found.append(Mutator(cls, comp, fn, "c"))
+        found.append(
+            Mutator(
+                cls, comp, fn, "c", handle=_is_handle_on(fn, comp, handles)
+            )
+        )
     return found
 
 
@@ -589,7 +604,8 @@ def discover() -> list[Mutator]:
                 )
             )
         if d.view is None:  # a view shares its parent's core and its header
-            found += _c_only(d.cls, d.comp, bound_by[d.comp])
+            handles = {m for m in methods if _is_handle(d, m)}
+            found += _c_only(d.cls, d.comp, bound_by[d.comp], handles)
     return found
 
 
@@ -1243,10 +1259,10 @@ def _aggregate(seen: list[Verdict]) -> Verdict:
 
 
 def _verdict(mut: Mutator) -> Verdict:
-    if mut.kind == "c":
-        return Verdict("C_ONLY", "no Python face to probe")
     if mut.handle:
         return Verdict("HANDLE")
+    if mut.kind == "c":
+        return Verdict("C_ONLY", "no Python face to probe")
     recipes = _RECIPES.get(mut.cls)
     if not recipes:
         return Verdict("NO_RECIPE", "no row in test_state_serialization.CASES")
@@ -1366,6 +1382,16 @@ def test_every_serializable_class_resolves_to_its_type_and_stub() -> None:
         except (KeyError, AttributeError, ImportError) as e:
             unresolved.append(f"{d.cls}: {e!r}")
     assert not unresolved, unresolved
+
+
+def test_only_a_handle_calls_own_on_form_is_a_handle() -> None:
+    """``dp_dll_set_telemetry_on`` attaches what ``set_telemetry`` does; a
+    setter that only ends in ``_on`` is still one Python cannot probe."""
+    handles = {"set_telemetry"}
+    assert _is_handle_on("dp_dll_set_telemetry_on", "dll", handles)
+    assert not _is_handle_on("dp_dll_set_aid_on", "dll", handles)
+    assert not _is_handle_on("dp_dll_set_telemetry", "dll", handles)
+    assert not _is_handle_on("dp_dll_set_telemetry_on", "dll", set())
 
 
 def test_every_entry_names_a_mutator() -> None:

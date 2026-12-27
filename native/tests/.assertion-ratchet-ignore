@@ -108,3 +108,13 @@ test_async_dsss_receiver_core.c  -124: the cell mode (`CellAsyncDsssReceiver`,
   carried -- seed, release, lost, degrade, status, telemetry, the round trip
   -- moved onto the searching receiver in this file, seeded through seed(),
   and is still asserted, now with DP_STATE_ROUNDTRIP_TEST at a tracking split.
+test_dp_tlm_core.c  -24: an event's place is the input being taken when it was
+  observed (#4164), so what the unreleased design needed beside that is gone
+  and its tests with it: an enable's delay, a place carried from a part to its
+  owner, a fraction of a sample, the mark for an event without a place, and
+  the list of index jumps. What holds an object to its samples is
+  dp_tlm_place_test.h, run by each object's own test.
+test_dp_tlm_disabled.c  -1: that DP_TLM_TAKE() gave 0 when compiled out; the macro is
+  gone, and dp_tlm_event_take() returns nothing.
+test_dp_tlm_capture_core.c  -3: an enable's delay in the sidecar and the count
+  of events without a place, both gone with the design above.

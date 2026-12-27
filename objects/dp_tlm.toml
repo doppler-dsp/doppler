@@ -70,7 +70,7 @@ record_dtype = "dp_tlm_rec_t"
 # just-makeit#803.
 params = [{ name = "n", type = "size_t", default = "0" }]
 result_fields = [
-  { name = "n", type = "uint64_t", doc = "The event's input sample; all ones if it was not placed." },
+  { name = "n", type = "uint64_t", doc = "The event's input sample." },
   { name = "value", type = "float", doc = "The scalar, narrowed to float." },
   { name = "probe", type = "uint16_t", doc = "Probe id; index into the registry." },
   { name = "flags", type = "uint16_t", doc = "Reserved; always 0." },
@@ -207,12 +207,6 @@ expr = "dp_tlm_dropped(self->handle)"
 doc = "Records lost to ring overrun over this context's lifetime, monotonic. Non-zero means a hole; prefer a `Capture`, which makes overrun arithmetically impossible rather than merely countable."
 
 [[dp_tlm.properties]]
-name = "unplaced"
-type = "uint64_t"
-expr = "dp_tlm_unplaced(self->handle)"
-doc = "Events that could not be placed on the input and that `read_dict(index=True)` left out, over this context's lifetime."
-
-[[dp_tlm.properties]]
 name = "probe_count"
 type = "size_t"
 expr = "dp_tlm_probe_count(self->handle)"
@@ -264,9 +258,7 @@ n : int, optional
     Records wanted; 0 (the default) means everything available.
 index : bool, optional
     When True each value is ``(n, values)`` — the input sample of each
-    event, a whole number, so a real time axis is ``n / fs``. Events that
-    could not be placed on the input are left out of these pairs, and
-    counted in ``unplaced``. When False (the default) each value is just
+    event, a whole number, so a real time axis is ``n / fs``. When False (the default) each value is just
     the values array, with every record in it.
 
 Returns

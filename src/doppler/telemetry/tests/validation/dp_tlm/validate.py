@@ -9,7 +9,7 @@ limit is asserted by ``src/doppler/telemetry/tests/test_validation_limits.py``.
 
 C measures and Python renders: an event is placed by an object's own C, so
 ``native/validation/dp_tlm_clock.c`` is a small instrumented object, and the
-places it reports are held against integer arithmetic.
+samples it reports are held against integer arithmetic.
 """
 
 from __future__ import annotations
@@ -41,10 +41,9 @@ def characterise(d) -> None:
     R.md("## 2. Characterisation")
     R.md()
     R.md(
-        "The harness's object has an event every 2,750 and a bit input "
-        "samples, known exactly in 1/2^32 of a sample. It reports each one "
-        "6,000 samples later, as a receiver reports a symbol that its "
-        "filters held, through a part that runs at half the input's rate."
+        "The harness's object has an event every 2,753 input samples, a "
+        "period that divides none of the blocks below, and reports each one "
+        "on the sample that brought it."
     )
     R.md()
     R.md("### 2.1 One input, cut into blocks five ways")
@@ -73,7 +72,7 @@ def characterise(d) -> None:
         ],
     )
     R.md(
-        "An error of 0 is a record on the very sample that holds the event. "
+        "An error of 0 is a record on the very sample that brought the event. "
         "The last column compares records byte for byte with the uncut run's. "
         "*By the block's index* is the same event reported on the block "
         "enable, which says only which block reported it."
@@ -85,26 +84,23 @@ def characterise(d) -> None:
         [
             "777 lost every",
             "events",
-            "jumps behind",
-            "unplaced",
-            "placed wrong",
-            "wrong by the block's own numbering",
+            "wrong",
+            "wrong, object not told",
         ],
         [
             [
                 f"{r['every']:,.0f}",
                 f"{r['events']:.0f}",
-                f"{r['behind']:.0f}",
-                f"{r['unplaced']:.0f}",
                 f"{r['wrong']:.0f}",
-                f"{r['naive_wrong']:.0f}",
+                f"{r['untold_wrong']:.0f}",
             ]
             for r in d["jumps"]
         ],
     )
     R.md(
-        "*Jumps behind* is how many whole gaps lie between an event and its "
-        "report. The count keeps the last 64 stretches of input."
+        "The caller gives the index once after each gap, and the object "
+        "counts on from it over the blocks that follow. *Not told* is the "
+        "same object without that call: its count runs on over the gap."
     )
     R.md()
     R.md("### 2.3 Two probes, one silent now and then, both every 8th")
@@ -170,16 +166,19 @@ def review() -> None:
         "in** (§2.1). It is for a value nothing places finer.",
     )
     R.find(
-        "old_events_lose_their_place",
+        "observed_not_sent",
         "BY DESIGN",
-        "**An event from before the last 64 stretches is unplaced** (§2.2). "
-        "The list is fixed so that nothing allocates inside a call.",
+        "**A record says when its event was observed, not when it was "
+        "sent.** Behind a decimation a symbol is there up to one decimation "
+        "less one input after its strobe, always the same way for the same "
+        "input, whatever the blocks. A pipeline's delay is the caller's to "
+        "take off.",
     )
     R.find(
         "the_object_places_the_event",
         "BY DESIGN",
-        "Telemetry carries the place an object gives it. Whether a receiver "
-        "gives the right one is measured in that receiver's own report.",
+        "Telemetry carries the place an object gives it. The "
+        "objects still report on their block.",
     )
 
 
@@ -195,25 +194,23 @@ def limits(d) -> None:
             and r["differ"] == 0
             and r["dropped"] == 0,
             f"blocks {_cut(r)}, from {_start(r)}, every {r['decim']:.0f}: "
-            "on the sample that holds the event, and the cut leaves no trace",
+            "on the sample that brought the event, and the cut leaves no "
+            "trace",
         )
     R.limit(
-        all(r["block_worst"] > 100 for r in d["placing"])
-        and all(r["block_differ"] > 0 for r in d["placing"][1:5]),
+        all(
+            r["block_worst"] > 100
+            and (r["cut"] == "whole" or r["block_differ"] > 0)
+            for r in d["placing"]
+            if r["cut"] != "one sample"
+        ),
         "the measurement can tell: the block's own index fails both",
     )
     for r in d["jumps"]:
-        kept = r["behind"] < 64
         R.limit(
-            r["wrong"] == 0
-            and r["naive_wrong"] > 0
-            and r["unplaced"] == (0 if kept else r["events"]),
-            f"samples lost every {r['every']:,.0f}: "
-            + (
-                "every event keeps its own sample's numbering"
-                if kept
-                else "an event behind more jumps than are kept is unplaced"
-            ),
+            r["events"] > 100 and r["wrong"] == 0 and r["untold_wrong"] > 0,
+            f"samples lost every {r['every']:,.0f}: every event has its own "
+            "stretch's numbering, given once at the gap",
         )
     t = d["thinning"][0]
     R.limit(
@@ -269,26 +266,31 @@ def build(write: bool = True) -> Report:
         [
             [
                 "C1",
-                "a record's `n` is the input sample that holds the event, "
-                "at any input index",
+                "a record's `n` is the input sample its event was observed "
+                "on, at any input index",
                 "§2.1",
             ],
-            ["C2", "the place does not depend on the blocks", "§2.1"],
-            ["C3", "a jump in the input moves no other event", "§2.2"],
-            ["C4", "an event too old to place is unplaced", "§2.2, C test"],
+            ["C2", "`n` does not depend on the blocks", "§2.1"],
+            ["C3", "an index given once numbers every block after it", "§2.2"],
+            [
+                "C4",
+                "one write of an event's values is an emit for each",
+                "C test",
+            ],
             ["C5", "one decimation keeps the same events", "§2.3, C test"],
             [
                 "C6",
-                "carries run in order; an unplaced event skips them",
+                "a probe whose enable has no event yet reports at the "
+                "block's index",
                 "C test",
             ],
-            ["C7", "a second attach replaces the carries", "C test"],
+            ["C7", "a second attach starts the events over", "C test"],
             [
                 "C8",
-                "an event before the caller's sample 0 is unplaced",
+                "a part on its owner's enable reports at the owner's sample",
                 "C test",
             ],
-            ["C9", "`dp_tlm_hold()` enlarges a lossless ring", "§2.1, C test"],
+            ["C9", "`dp_tlm_hold()` enlarges a lossless ring", "C test"],
             [
                 "C10",
                 "on a cadence each record is at a multiple, whatever the "
@@ -331,11 +333,10 @@ def build(write: bool = True) -> Report:
             "`native/validation/dp_tlm_clock.c`'s."
         ),
         takeaways=[
-            "**A record says where its event was, not when it was "
-            "reported**, to the input sample, however the input was cut into "
-            "blocks (§2.1).",
-            "**Lost samples do not move other events** (§2.2). An event "
-            "behind more than the last 64 stretches says it has no place.",
+            "**A record says on which input sample its event was "
+            "observed**, however the input was cut into blocks (§2.1).",
+            "**Lost samples do not move other events** (§2.2): one index "
+            "after the gap is enough.",
             "**Probes of different events share the rows of one cadence**, "
             "and each cell is what its sampler says of the window (§2.4).",
             "**A probe on the block enable is only as fine as its block** "

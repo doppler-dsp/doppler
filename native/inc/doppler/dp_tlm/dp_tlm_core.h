@@ -11,8 +11,8 @@
  *     predicted-not-taken branch, and only at *event* rate (per recovered
  *     symbol, per gain update) — never per input sample.  Consumers who want
  *     literal zero can compile with `-DDP_TLM_DISABLE`, which turns the
- *     probe-site macros, DP_TLM(), DP_TLM_LATCH() and DP_TLM_TAKE(), into
- *     nothing.
+ *     probe-site macros, DP_TLM() and DP_TLM_LATCH(), and the calls on a
+ *     ::dp_tlm_event_t into nothing.
  *   - **Attached**: each emit is a per-probe decimation check plus one
  *     16-byte record written into a lock-free VM-mirrored SPSC ring
  *     (buffer/buffer.h).  The write never blocks and never allocates; on
@@ -42,10 +42,11 @@
  *     written unlocked at setup time.
  *
  * @section tlm_time Times: a sample counter with probe enables
- * An event is an ENABLE: when it fires, dp_tlm_latch() places it on the input
- * and counts it, and every probe registered on it (dp_tlm_probe_on()) reports
- * at that place, under that number.  Probes on one enable therefore cannot
- * disagree about when it was, and thinned alike they keep the same events.
+ * An event is an ENABLE: when it fires, dp_tlm_latch() notes the input sample
+ * that was being taken and counts the event, and every probe registered on it
+ * (dp_tlm_probe_on()) reports at that sample, under that number.  Probes on one
+ * enable therefore cannot disagree about when it was, and thinned alike they
+ * keep the same events.
  *
  * Where nothing finer is known there is the BLOCK enable, which
  * dp_tlm_set_now() latches with the index of the block's first sample.  It is
@@ -92,20 +93,11 @@ DP_DECLARE_BUFFER (tlmr, uint64_t)
  */
 typedef struct
 {
-  uint64_t n;     /**< The event's input sample, or ::DP_TLM_UNPLACED
-                       if it could not be placed.                     */
+  uint64_t n;     /**< The event's input sample.                      */
   float    value; /**< The scalar, narrowed to float.                 */
   uint16_t probe; /**< Probe id (index into the context's table).     */
   uint16_t flags; /**< Reserved; always 0.                           */
 } dp_tlm_rec_t;
-
-/**
- * @brief The @c n of an event that could not be placed on the input.
- *
- * All ones, so it is the largest number there is: a reader that sorts or
- * searches on @c n has to take these records out first: dp_tlm_placed().
- */
-#define DP_TLM_UNPLACED UINT64_MAX
 
 /** Compile-time check that one ::dp_tlm_rec_t fills exactly one 16-byte
  *  ring slot (a C99-portable static assert: a negative array size fails
@@ -144,56 +136,23 @@ typedef char dp_tlm_rec_fits_slot[sizeof (dp_tlm_rec_t)
 #define DP_TLM_NAME_MAX 32
 /** Maximum enables per context, the block's included. */
 #define DP_TLM_MAX_ENABLES 128
-/** Maximum carries on one enable; see dp_tlm_enable_carry(). */
-#define DP_TLM_MAX_CARRIES 4
 
 /**
- * @brief A place on a stream of samples: a whole sample and a fraction.
+ * @brief One enable: its latest event, and the count of its object's input.
  *
- * The two are kept apart, never as one double, so a place late in a run is
- * as exact as an early one.  The fraction is for the way only: a place
- * between two samples of a slow stream can be hundreds of input samples from
- * either.  A record holds the whole input sample the place ends up in.
- *
- * @c n is signed, because a place on the way can lie before a stream's first
- * sample.  Only the finished place has to be one a record can hold.
+ * All but the name is producer-owned (hot path).
  */
 typedef struct
 {
-  int64_t  n;        /**< Whole sample, rounded down.                  */
-  uint32_t frac;     /**< The fraction above it, 1/2^32 of a sample.   */
-  uint32_t unplaced; /**< Non-zero: not known where, @c n and @c frac
-                          say nothing.                                 */
-} dp_tlm_at_t;
-
-/**
- * @brief Carries a place on one stream to the stream that feeds it.
- *
- * Registered with dp_tlm_enable_carry() by whoever composes a part, since
- * only the composer knows where the part's input sits on its own.  Never
- * called with an unplaced event.  Returns one with @c unplaced set when it
- * cannot place this one.
- */
-typedef dp_tlm_at_t (*dp_tlm_carry_fn) (const void *owner, dp_tlm_at_t at);
-
-/**
- * @brief One enable: what it is, how it is placed, and its latest event.
- *
- * @c events, @c number and @c n are producer-owned (hot path).
- */
-typedef struct
-{
-  uint64_t n;        /**< The latest event's sample, as a record holds it. */
-  uint64_t number;   /**< The latest event's number; the first is 0.       */
-  uint64_t events;   /**< Events latched since the last restart.           */
-  uint32_t n_carry;  /**< Carries registered.                              */
-  struct
-  {
-    dp_tlm_carry_fn fn;    /**< The function.                       */
-    const void     *owner; /**< Passed back to it; borrowed.        */
-  } carry[DP_TLM_MAX_CARRIES]; /**< Applied in this order.          */
-  double delay;                 /**< Pipeline delay, input samples.  */
-  char   name[DP_TLM_NAME_MAX]; /**< e.g. "rx.epoch".               */
+  uint64_t n;      /**< The latest event's sample.                          */
+  uint64_t number; /**< The latest event's number; the first is 0.          */
+  uint64_t events; /**< Events latched since the last restart; 0 until the
+                        first, and its probes then report at the block's
+                        index.                                              */
+  uint64_t first;  /**< Input sample the object's latest block began at.    */
+  uint64_t next;   /**< The one after those the object has taken.           */
+  uint64_t seen;   /**< dp_tlm_t.stamps as of that block.                   */
+  char     name[DP_TLM_NAME_MAX]; /**< e.g. "rx.epoch".                     */
 } dp_tlm_enable_t;
 
 /** What a probe on a cadence keeps between multiples; owned by the context. */
@@ -221,9 +180,6 @@ typedef struct
   uint64_t emitted;               /**< Records written into the ring.   */
   dp_tlm_window_t *window;        /**< Its cadence; NULL: by @c decim.  */
 } dp_tlm_probe_t;
-
-/** An attached object's sample count; see dp_tlm_count(). */
-typedef struct dp_tlm_count dp_tlm_count_t;
 
 /** Opaque lossless capture (dp_tlm_capture_core.h); see dp_tlm_set_now. */
 typedef struct dp_tlm_capture dp_tlm_capture_t;
@@ -261,8 +217,6 @@ typedef struct dp_tlm
    * the ring and not the other way round. NULL when no capture is open.
    */
   int (*capture_drain) (dp_tlm_capture_t *);
-  dp_tlm_count_t *counts;   /**< What dp_tlm_count() made; owned.       */
-  uint64_t        unplaced; /**< Left out by dp_tlm_read_placed().      */
 } dp_tlm_t;
 
 /**
@@ -342,12 +296,10 @@ int dp_tlm_probe (dp_tlm_t *t, const char *name, uint32_t decim);
  * The name is the object's to choose, under its prefix as its probes' are
  * ("rx.epoch", "agc.update"): the library holds no list of events.
  * Idempotent by name, because an object that rebuilds its parts attaches them
- * again in mid-run: the id and the event count stay, and the carries and the
- * delay are cleared for the caller to give again, so a second attach does not
- * run them twice.  dp_tlm_enable_restart() is what starts the count over.
+ * again in mid-run: the id and the event count stay.
  *
- * Until its first dp_tlm_latch() an enable has no place, and what its probes
- * report is unplaced (::DP_TLM_UNPLACED).
+ * Until its first dp_tlm_latch() its probes report at the block's index, as
+ * those of dp_tlm_probe() do.
  *
  * @param t      Context.
  * @param name   Enable name; shorter than ::DP_TLM_NAME_MAX.  "block" is
@@ -364,7 +316,7 @@ int dp_tlm_probe (dp_tlm_t *t, const char *name, uint32_t decim);
  * int       f   = dp_tlm_probe_on (tlm, "rx.car.freq", 1, en);
  *
  * // A period closed on input sample 2750.
- * dp_tlm_latch (tlm, en, (dp_tlm_at_t){ 2750, 0, 0 });
+ * dp_tlm_latch (tlm, en, 2750);
  * dp_tlm_emit (tlm, e, 0.01);
  * dp_tlm_emit (tlm, f, 1e-6);
  *
@@ -392,54 +344,6 @@ int dp_tlm_enable (dp_tlm_t *t, const char *name);
  */
 int dp_tlm_probe_on (dp_tlm_t *t, const char *name, uint32_t decim,
                      int enable);
-
-/**
- * @brief Adds a carry to an enable: one step from its part to the input.
- *
- * Carries run in the order they were added, so the part's composer adds its
- * own first and that one's composer the next.  With none, the place given to
- * dp_tlm_latch() is the input's.
- *
- * @param t      Context.
- * @param enable Enable from dp_tlm_enable().
- * @param fn     The carry.
- * @param owner  Passed back to @p fn; borrowed, and followed only inside
- *               dp_tlm_latch(), so it must live while the part can latch.
- * @return ::DP_OK, or ::DP_ERR_INVALID on a NULL @p t or @p fn, the block's
- *         or an unknown enable, or more than ::DP_TLM_MAX_CARRIES.
- */
-int dp_tlm_enable_carry (dp_tlm_t *t, int enable, dp_tlm_carry_fn fn,
-                         const void *owner);
-
-/**
- * @brief States an enable's pipeline delay, for a capture's sidecar.
- *
- * How far before the enable the center of the samples it reports on lies: a
- * constant of the filters between them.  It is written down and never
- * applied, since the enable's own time is exact without it.
- *
- * @param t       Context.
- * @param enable  Enable from dp_tlm_enable().
- * @param samples Delay in input samples; finite.
- * @return ::DP_OK, or ::DP_ERR_INVALID on a NULL @p t, the block's or an
- *         unknown enable, or a delay that is not finite.
- */
-int dp_tlm_enable_delay (dp_tlm_t *t, int enable, double samples);
-
-/**
- * @brief Starts an enable's events over: the next one is number @p first.
- *
- * For a new attach, a reset and a restored state.  Until that next event the
- * enable has no place.
- *
- * @param t      Context.
- * @param enable Enable from dp_tlm_enable().
- * @param first  0, or how many events a restored object reports without a
- *               record before its first new one.
- * @return ::DP_OK, or ::DP_ERR_INVALID on a NULL @p t, the block's or an
- *         unknown enable.
- */
-int dp_tlm_enable_restart (dp_tlm_t *t, int enable, uint64_t first);
 
 /**
  * @brief Builds a probe name `"<prefix>.<suffix>"` into a fixed buffer, or
@@ -968,53 +872,6 @@ size_t dp_tlm_read (dp_tlm_t *t, size_t n, dp_tlm_rec_t *out,
                     size_t max_out);
 
 /**
- * @brief Takes out the records of events that have no place on the input.
- *
- * What a reader does before it uses @c n as a time or an index: the records
- * whose @c n is ::DP_TLM_UNPLACED go, the others stay as they are and in
- * their order.  @p n less the return value is how many were left out.
- *
- * @param recs  Records; may be NULL when @p n is 0.
- * @param n     Records in @p recs.
- * @param out   Receives those with a place, room for @p n; may be @p recs
- *              itself, or NULL to count only.
- * @return Records with a place.
- *
- * @code
- * #include <assert.h>
- *
- * dp_tlm_rec_t recs[3] = { { 1000, 1.0f, 0, 0 },
- *                          { DP_TLM_UNPLACED, 2.0f, 0, 0 },
- *                          { 3000, 3.0f, 0, 0 } };
- * assert (dp_tlm_placed (recs, 3, recs) == 2);
- * assert (recs[0].n == 1000 && recs[1].n == 3000);
- * @endcode
- */
-size_t dp_tlm_placed (const dp_tlm_rec_t *recs, size_t n, dp_tlm_rec_t *out);
-
-/**
- * @brief Drains as dp_tlm_read() does, without the events that have no place.
- *
- * They are counted in dp_tlm_unplaced(), not dropped in silence.
- *
- * @param t        Context.
- * @param n        Records to drain, 0 for all, those left out included.
- * @param out      Destination, @p max_out records.
- * @param max_out  Capacity of @p out, in records.
- * @return Records in @p out.
- */
-size_t dp_tlm_read_placed (dp_tlm_t *t, size_t n, dp_tlm_rec_t *out,
-                           size_t max_out);
-
-/**
- * @brief Events without a place that dp_tlm_read_placed() has left out.
- *
- * @param t  Context; NULL returns 0.
- * @return Records left out over the context's lifetime.
- */
-uint64_t dp_tlm_unplaced (const dp_tlm_t *t);
-
-/**
  * @brief Counts each probe's records in @p recs, in ONE pass.
  *
  * Sizing half of the demux.  Probe ids are registry slots
@@ -1057,8 +914,6 @@ void dp_tlm_demux_counts (const dp_tlm_rec_t *recs, size_t n, size_t *counts,
  * table skips that probe's component; @p index may itself be NULL when only
  * the values are wanted.  Writes stop at each probe's capacity, so a buffer
  * sized from a stale count truncates rather than overruns.
- * An event without a place keeps its mark here, ::DP_TLM_UNPLACED; take
- * those out first with dp_tlm_placed() where @p index is used as a time.
  *
  * @param recs   Records to split; borrowed, only read.
  * @param n      Records in @p recs.
@@ -1100,8 +955,8 @@ void dp_tlm_demux (const dp_tlm_rec_t *recs, size_t n, float *const *values,
  * @param n_blocks Rows in @p index and @p ns, >= 1.
  * @param fs       Nominal sample rate, used only inside a block; > 0.
  * @param out      Receives @p n timestamps: ::DP_TLM_NO_STAMP for an event
- *                 that has no place, lies before the first row, or is in a
- *                 block without a time.
+ *                 that lies before the first row, or is in a block without a
+ *                 time.
  * @return ::DP_OK, or ::DP_ERR_INVALID on a NULL, no rows, rows that do not
  *         rise, or a bad @p fs.
  *
@@ -1158,8 +1013,8 @@ uint64_t dp_tlm_emitted (const dp_tlm_t *t, int id);
  *        capture is open — closes out the block just finished.
  *
  * It latches the block enable, so probes registered with dp_tlm_probe()
- * report at it, and it is what an object's dp_tlm_count() numbers the block's
- * samples from.
+ * report at it, and it is what an object's dp_tlm_event_take() numbers the
+ * block's samples from.
  *
  * Call once per block from whoever owns the pipeline's sample clock
  * (`dp_tlm_set_now (tlm, clk->n)`).  NULL-safe so pipeline glue can call it
@@ -1203,39 +1058,27 @@ dp_tlm_set_now (dp_tlm_t *t, uint64_t n)
 }
 
 /**
- * @brief An enable fired: count the event and place it on the input.
+ * @brief An enable fired: counts the event and notes its input sample.
  *
  * Call it where the event happens and before the emits that report it.  An
  * enable holds ONE event, so of several found in one block each one's probes
  * have to emit before the next is latched.
- * @p at is where it fell on the part's own input; the enable's carries take
- * it from there to the input clock, and the record gets the whole sample it
- * ends up in.
  *
- * An event given as unplaced, or that a carry could not place, is still
- * counted and its probes still report; no later carry runs, and its records
- * are unplaced.  So are those of one that ends before the input's sample 0,
- * which a record cannot hold.
- *
- * Detached (@p t NULL) this is one branch, as dp_tlm_emit() is.  Attached it
- * calls the carries, so like an emit it belongs in an out-of-line flush and
- * not in a per-sample step.
+ * Detached (@p t NULL) this is one branch, as dp_tlm_emit() is.
  *
  * @param t      Context; NULL is a no-op.
  * @param enable Enable from dp_tlm_enable() on THIS context.  Out of range,
  *               and the block's, are no-ops.
- * @param at     The event's place on the part's own input.
+ * @param n      The input sample being taken when the event was observed.
  */
 JM_FORCEINLINE void
-dp_tlm_latch (dp_tlm_t *t, int32_t enable, dp_tlm_at_t at)
+dp_tlm_latch (dp_tlm_t *t, int32_t enable, uint64_t n)
 {
   if (!t || enable <= 0 || enable >= DP_TLM_MAX_ENABLES)
     return;
   dp_tlm_enable_t *e = &t->enables[enable];
   e->number          = e->events++;
-  for (uint16_t i = 0; i < e->n_carry && !at.unplaced; i++)
-    at = e->carry[i].fn (e->carry[i].owner, at);
-  e->n = !at.unplaced && at.n >= 0 ? (uint64_t)at.n : DP_TLM_UNPLACED;
+  e->n               = n;
 }
 
 /**
@@ -1246,10 +1089,48 @@ dp_tlm_latch (dp_tlm_t *t, int32_t enable, dp_tlm_at_t at)
  *
  * @param t Context.
  * @param p The probe.
- * @param n Input sample of its event, or ::DP_TLM_UNPLACED.
+ * @param n Input sample of its event.
  * @param v Its value.
  */
 void dp_tlm_sample_ (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t n, float v);
+
+/**
+ * @brief One report of probe @p id: the record it makes, if any; internal to
+ *        dp_tlm_emit().
+ *
+ * @param t  Context, not NULL.
+ * @param id Probe id.
+ * @param v  Its value.
+ * @param r  Receives the record.
+ * @return Non-zero if @p r is to be written; 0 where the probe passes over
+ *         this event, or keeps it in its cadence.
+ */
+JM_FORCEINLINE int
+dp_tlm_due_ (dp_tlm_t *t, int32_t id, float v, dp_tlm_rec_t *r)
+{
+  if ((uint32_t) id >= DP_TLM_MAX_PROBES)
+    return 0;
+  dp_tlm_probe_t *p = &t->probes[id];
+  if (++p->phase < p->every)
+    return 0;
+  p->phase   = 0;
+  uint64_t n = t->enables[0].n;
+  if (JM_UNLIKELY (p->routed))
+    {
+      const dp_tlm_enable_t *e = &t->enables[p->enable];
+      if (e->events)
+        n = e->n;
+      if (p->window)
+        {
+          dp_tlm_sample_ (t, p, n, v);
+          return 0;
+        }
+      if (p->decim > 1 && e->number % p->decim != 0)
+        return 0;
+    }
+  *r = (dp_tlm_rec_t){ n, v, (uint16_t) id, 0 };
+  return 1;
+}
 
 /**
  * @brief Records one scalar for probe @p id.  The hot-path primitive.
@@ -1302,204 +1183,192 @@ void dp_tlm_sample_ (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t n, float v);
 JM_FORCEINLINE void
 dp_tlm_emit (dp_tlm_t *t, int32_t id, double v)
 {
-  if (!t || (uint32_t) id >= DP_TLM_MAX_PROBES)
-    return;
-  dp_tlm_probe_t *p = &t->probes[id];
-  if (++p->phase < p->every)
-    return;
-  p->phase   = 0;
-  uint64_t n = t->enables[0].n;
-  if (JM_UNLIKELY (p->routed))
-    {
-      const dp_tlm_enable_t *e = &t->enables[p->enable];
-      if (p->window)
-        {
-          dp_tlm_sample_ (t, p, e->n, (float) v);
-          return;
-        }
-      if (p->decim > 1 && e->number % p->decim != 0)
-        return;
-      n = e->n;
-    }
-  dp_tlm_rec_t r = { n, (float) v, (uint16_t) id, 0 };
-  if (dp_tlmr_write (t->ring, (const uint64_t *) &r, 1))
-    p->emitted++;
+  dp_tlm_rec_t r;
+  if (t && dp_tlm_due_ (t, id, (float) v, &r)
+      && dp_tlmr_write (t->ring, (const uint64_t *) &r, 1))
+    t->probes[id].emitted++;
 }
 
-/** Stretches a ::dp_tlm_count_t keeps, so the jumps behind it are one less. */
-#define DP_TLM_COUNT_SPANS 64
+/**
+ * @def DP_TLM(ctx, id, v)
+ * @brief Probe-site wrapper around dp_tlm_emit().
+ *
+ * Instrumented hot loops use these two forms, so that a consumer building
+ * with `-DDP_TLM_DISABLE` compiles every probe site out entirely: none of
+ * the arguments is evaluated and nothing of this library is called.
+ */
+/**
+ * @def DP_TLM_LATCH(ctx, enable, n)
+ * @brief Probe-site wrapper around dp_tlm_latch(); see DP_TLM().
+ */
+#ifndef DP_TLM_DISABLE
+#define DP_TLM(ctx, id, v) dp_tlm_emit ((ctx), (id), (v))
+#define DP_TLM_LATCH(ctx, enable, n) dp_tlm_latch ((ctx), (enable), (n))
+#else
+#define DP_TLM(ctx, id, v) ((void) 0)
+#define DP_TLM_LATCH(ctx, enable, n) ((void) 0)
+#endif
+
+/** For dp_tlm_event_attach(): the object is the caller's, not a part. */
+#define DP_TLM_OWN (-1)
 
 /**
- * @brief One stretch of samples numbered in step: see dp_tlm_count().
+ * @brief One of an object's events: the enable its probes are on.
+ *
+ * A member of the object's attachment, so it is zeroed in state blobs with
+ * it; all zeros is detached.
+ *
+ * There is one clock, the input of the OUTERMOST object, the one the caller
+ * attached.  That object counts the samples it takes and writes the events.  A
+ * part of another object on its enable counts nothing: what it reports is at
+ * the sample its owner's event was on.
+ *
+ * A context has one index, so it serves objects on one input.  One that is
+ * fed another's output, at another rate, needs a context of its own.
  */
 typedef struct
 {
-  int64_t  own; /**< The object's own count where the stretch begins. */
-  uint64_t n;   /**< The caller's index of that sample.               */
-} dp_tlm_span_t;
+  int32_t enable; /**< Enable the event's probes are on.                  */
+  int32_t own;    /**< Non-zero: the caller's object, which counts.       */
+} dp_tlm_event_t;
 
 /**
- * @brief An attached object's sample count, numbered as its caller numbers it.
+ * @brief Makes the enable an object's probes go on.  Setup.
  *
- * Owned by the context, so an object nobody watches holds one NULL pointer.
- * Read-only outside dp_tlm_core.c and dp_tlm_count_take().
- */
-struct dp_tlm_count
-{
-  const dp_tlm_t *tlm;   /**< The context it belongs to.                  */
-  int64_t         taken; /**< Samples the object has taken.               */
-  uint64_t        seen;  /**< dp_tlm_t.stamps as of the last block.       */
-  size_t          n;     /**< Stretches kept.                             */
-  int             lost;  /**< Non-zero once a stretch was forgotten.      */
-  dp_tlm_count_t *next;  /**< The context's next count.                   */
-  char            name[DP_TLM_NAME_MAX];    /**< The object's prefix.     */
-  dp_tlm_span_t   span[DP_TLM_COUNT_SPANS]; /**< Stretches, oldest first. */
-};
-
-/**
- * @brief Makes an object's sample count, or starts it over.  Setup.
+ * With ::DP_TLM_OWN the object is the one the caller attached: this registers
+ * `"<prefix>.<event>"` and starts its events and its count over.  Any other
+ * @p enable is a composer's; one that has none for it gives 0, the block's.
  *
- * An object places its events on the samples IT has taken.  The caller may
- * number them otherwise (dp_tlm_set_now()), and may jump: samples were lost,
- * or a recording was entered elsewhere.  The count keeps where the two
- * numberings part, so an event is placed on the object's count and only the
- * finished place is renumbered.  An event on samples still held from before a
- * jump keeps the numbering they came with.
- *
- * The last ::DP_TLM_COUNT_SPANS stretches are kept and nothing allocates
- * after this call.  An event from before the oldest one kept is unplaced,
- * never given a neighbor's numbering.
- *
- * One belongs to the OUTERMOST object of a composition, the one the caller
- * attached: two objects on one context can stand at different counts.  It
- * registers dp_tlm_count_carry() as the last carry on each of its enables, and
- * a part inside it makes no count.  Detaching, the object drops its pointer;
- * the context frees the count.
- *
- * A context has one index, so it serves objects on one input.  One that is
- * fed another's output, at another rate, needs a context of its own: on a
- * shared one every block would look like a jump.
- *
+ * @param ev     Filled in; left alone when refused.
  * @param t      Context.
- * @param prefix The object's prefix, as for its probes.  Given again, the
- *               count is the same one, started over.
- * @param start  Samples the object has taken already, if it counts them
- *               itself; otherwise 0.
- * @return The count, valid while @p t lives; or NULL on a NULL argument or
- *         an overlong prefix, and the attach is to be refused.
+ * @param enable ::DP_TLM_OWN, or an enable of @p t.
+ * @param prefix The object's prefix, as for its probes.
+ * @param event  The event's name under it.
+ * @return The enable to register the probes on, or ::DP_ERR_INVALID on an
+ *         overlong name, a full table, or an enable @p t never issued.
  *
  * @code
  * #include <assert.h>
  *
- * dp_tlm_t       *tlm = dp_tlm_create (1 << 10);
- * dp_tlm_count_t *c   = dp_tlm_count (tlm, "agc", 0);
- * int             en  = dp_tlm_enable (tlm, "agc.update");
- * int             g   = dp_tlm_probe_on (tlm, "agc.gain_db", 1, en);
- * dp_tlm_enable_carry (tlm, en, dp_tlm_count_carry, c);
+ * dp_tlm_t      *tlm = dp_tlm_create (1 << 10);
+ * dp_tlm_event_t up  = { 0 };
+ * int en = dp_tlm_event_attach (&up, tlm, DP_TLM_OWN, "agc", "update");
+ * const int32_t g = dp_tlm_probe_on (tlm, "agc.gain_db", 1, en);
  *
- * // The caller's side: which input sample the block begins at.
+ * // A block of 1000 samples from input sample 5000, and an update on the
+ * // 40th of them.
+ * const size_t at   = 39;
+ * const double gain = -3.0;
  * dp_tlm_set_now (tlm, 5000);
- * // The object's: 1000 samples taken, and an update on the 40th of them.
- * int64_t own = DP_TLM_TAKE (c, 1000);
- * DP_TLM_LATCH (tlm, en, (dp_tlm_at_t){ own + 39, 0, 0 });
- * DP_TLM (tlm, g, -3.0);
+ * dp_tlm_event_take (tlm, &up, 1000);
+ * dp_tlm_events (tlm, &up, &g, 1, &at, &gain, 1);
  *
  * dp_tlm_rec_t r;
  * assert (dp_tlm_read (tlm, 1, &r, 1) == 1 && r.n == 5039);
  * dp_tlm_destroy (tlm);
  * @endcode
  */
-dp_tlm_count_t *dp_tlm_count (dp_tlm_t *t, const char *prefix, uint64_t start);
+int dp_tlm_event_attach (dp_tlm_event_t *ev, dp_tlm_t *t, int enable,
+                         const char *prefix, const char *event);
 
 /**
- * @brief Starts a count over at @p start, forgetting every jump.
+ * @brief Starts an object's event over: for its reset and a restored state.
  *
- * For a reset and a restored state, where the object's own count was set
- * anew.  An index the caller gave for a block already taken is not used again.
+ * The next event is number 0 and the next sample input sample 0, or the one
+ * dp_tlm_set_now() names; an index given for a block already taken is not used
+ * again.  A part's is its composer's to start over, so there this does nothing.
  *
- * @param c     Count; NULL, for an object nobody watches, is a no-op.
- * @param start As for dp_tlm_count().
+ * @param t  Context; NULL, for an object nobody watches, is a no-op.
+ * @param ev The event.
  */
-void dp_tlm_count_restart (dp_tlm_count_t *c, uint64_t start);
-
-/**
- * @brief Takes the caller's new index for the block that begins where the
- * count stands; the seldom part of dp_tlm_count_take(), and internal to it.
- *
- * @param c Count.
- */
-void dp_tlm_count_renumber_ (dp_tlm_count_t *c);
+void dp_tlm_event_restart (dp_tlm_t *t, const dp_tlm_event_t *ev);
 
 /**
  * @brief Takes a block: numbers it, and counts its samples.
  *
- * Call it once a block, before the block's first event, with the samples the
- * object WILL take and not those it was offered: samples that are refused
- * come again, under their own index, and are counted then.
+ * Once a block for each event of an attached object, before its events,
+ * with the samples the object WILL take and not those it was offered: samples
+ * that are refused come again, under their own index, and are counted then.
  *
  * An index given by dp_tlm_set_now() since the last block numbers this one;
- * without a new index the count runs on.  One that is where the count stands
- * already changes nothing, so the blocks' sizes leave no trace.
+ * without a new one the count runs on, so the blocks' sizes leave no trace.
  *
- * @param c Count; NULL, for an object nobody watches, is one branch.
- * @param n Samples taken in this block.
- * @return The object's own count of the block's first sample, for placing the
- *         block's events; 0 with a NULL @p c.
+ * @param t  Context; NULL is a no-op.
+ * @param ev The event.
+ * @param n  Samples the object takes.
  */
-JM_FORCEINLINE int64_t
-dp_tlm_count_take (dp_tlm_count_t *c, size_t n)
+JM_FORCEINLINE void
+dp_tlm_event_take (dp_tlm_t *t, const dp_tlm_event_t *ev, size_t n)
 {
-  if (!c)
-    return 0;
-  if (c->seen != c->tlm->stamps)
-    dp_tlm_count_renumber_ (c);
-  const int64_t own = c->taken;
-  c->taken += (int64_t)n;
-  return own;
+#ifndef DP_TLM_DISABLE
+  if (!t || !ev->own)
+    return;
+  dp_tlm_enable_t *e = &t->enables[ev->enable];
+  if (e->seen != t->stamps)
+    {
+      e->seen = t->stamps;
+      e->next = t->enables[0].n;
+    }
+  e->first = e->next;
+  e->next += n;
+#else
+  (void) t;
+  (void) ev;
+  (void) n;
+#endif
 }
 
-/**
- * @brief Renumbers a place on the object's own count as the caller does.
- *
- * A ::dp_tlm_carry_fn, to be registered as it is.
- *
- * @param count The ::dp_tlm_count_t.
- * @param at    A place on the object's own count.
- * @return The same place in the caller's numbering, or unplaced if the
- *         stretch it lies in has been forgotten.
- */
-dp_tlm_at_t dp_tlm_count_carry (const void *count, dp_tlm_at_t at);
+/** Events an object's kernel leaves rows for before it hands them over. */
+#define DP_TLM_ROWS 64
 
 /**
- * @def DP_TLM(ctx, id, v)
- * @brief Probe-site wrapper around dp_tlm_emit().
+ * @brief A block of events: each one's sample, and a row of its values.
  *
- * Instrumented hot loops use these three forms, so that a consumer building
- * with `-DDP_TLM_DISABLE` compiles every probe site out entirely: none of
- * the arguments is evaluated and nothing of this library is called.
- */
-/**
- * @def DP_TLM_LATCH(ctx, enable, at)
- * @brief Probe-site wrapper around dp_tlm_latch(); see DP_TLM().
+ * What an object calls after its kernel, once a stretch.  The kernel has left
+ * a row for each event and called nothing.  Here the rows become records: each
+ * probe's decimation or cadence is applied, and the ring sees one write.
  *
- * Takes the place as a compound literal, commas and all.
- */
-/**
- * @def DP_TLM_TAKE(count, n)
- * @brief Probe-site wrapper around dp_tlm_count_take(); see DP_TLM().
+ * The records lie event by event.  Of a block the ring has no room for, the
+ * first whole events are written and the rest is counted as dropped.
  *
- * Compiled out it is the constant 0.
+ * Call dp_tlm_event_take() for the block first; @p at counts from there, so a
+ * block handed over in stretches needs one take.
+ *
+ * @param t    Context; NULL is a no-op.
+ * @param ev   The event.
+ * @param id   Its probes, one a column; a negative one is skipped.
+ * @param n_id Columns, at most ::DP_TLM_MAX_PROBES.
+ * @param at   The sample of the block each event was observed on, from 0 and
+ *             never falling.
+ * @param row  The values, @p n rows of @p n_id, as the loop holds them; a
+ *             record's value is a float, and is made here.
+ * @param n    Events.
+ *
+ * @code
+ * #include <assert.h>
+ *
+ * dp_tlm_t      *tlm = dp_tlm_create (1 << 10);
+ * dp_tlm_event_t up  = { 0 };
+ * int en = dp_tlm_event_attach (&up, tlm, DP_TLM_OWN, "agc", "update");
+ * const int32_t id[] = { dp_tlm_probe_on (tlm, "agc.gain_db", 1, en),
+ *                        dp_tlm_probe_on (tlm, "agc.p_avg", 1, en) };
+ *
+ * // A block of 1000 samples from input sample 5000, with two updates.
+ * const size_t at[]     = { 39, 103 };
+ * const double row[][2] = { { -3.0, 0.5 }, { -2.9, 0.6 } };
+ * dp_tlm_set_now (tlm, 5000);
+ * dp_tlm_event_take (tlm, &up, 1000);
+ * dp_tlm_events (tlm, &up, id, 2, at, row[0], 2);
+ *
+ * dp_tlm_rec_t r[4];
+ * assert (dp_tlm_read (tlm, 0, r, 4) == 4);
+ * assert (r[1].n == 5039 && r[2].n == 5103 && r[2].value == -2.9f);
+ * dp_tlm_destroy (tlm);
+ * @endcode
  */
-#ifndef DP_TLM_DISABLE
-#define DP_TLM(ctx, id, v) dp_tlm_emit ((ctx), (id), (v))
-#define DP_TLM_LATCH(ctx, enable, ...)                                        \
-  dp_tlm_latch ((ctx), (enable), (__VA_ARGS__))
-#define DP_TLM_TAKE(count, n) dp_tlm_count_take ((count), (n))
-#else
-#define DP_TLM(ctx, id, v) ((void) 0)
-#define DP_TLM_LATCH(ctx, enable, ...) ((void) 0)
-#define DP_TLM_TAKE(count, n) ((int64_t) 0)
-#endif
+void dp_tlm_events (dp_tlm_t *t, const dp_tlm_event_t *ev, const int32_t *id,
+                    size_t n_id, const size_t *at, const double *row,
+                    size_t n);
 
 #ifdef __cplusplus
 }

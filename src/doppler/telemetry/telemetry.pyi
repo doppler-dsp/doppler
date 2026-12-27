@@ -99,7 +99,7 @@ class Telemetry:
             One row per `dp_tlm_rec_t` record, with fields:
 
             n : int
-                The event's input sample; all ones if it was not placed.
+                The event's input sample.
             value : float
                 The scalar, narrowed to float.
             probe : int
@@ -414,8 +414,8 @@ class Telemetry:
         capture is open — closes out the block just finished.
 
         It latches the block enable, so probes registered with dp_tlm_probe()
-        report at it, and it is what an object's dp_tlm_count() numbers the
-        block's samples from.
+        report at it, and it is what an object's dp_tlm_event_take() numbers
+        the block's samples from.
 
         Call once per block from whoever owns the pipeline's sample clock
         (`dp_tlm_set_now (tlm, clk->n)`). NULL-safe so pipeline glue can call
@@ -523,9 +523,7 @@ class Telemetry:
             Records wanted; 0 (the default) means everything available.
         index : bool, optional
             When True each value is ``(n, values)`` — the input sample of each
-            event, a whole number, so a real time axis is ``n / fs``. Events that
-            could not be placed on the input are left out of these pairs, and
-            counted in ``unplaced``. When False (the default) each value is just
+            event, a whole number, so a real time axis is ``n / fs``. When False (the default) each value is just
             the values array, with every record in it.
 
         Returns
@@ -572,12 +570,6 @@ class Telemetry:
         """Records lost to ring overrun over this context's lifetime,
         monotonic. Non-zero means a hole; prefer a `Capture`, which makes
         overrun arithmetically impossible rather than merely countable.
-        """
-
-    @property
-    def unplaced(self) -> int:
-        """Events that could not be placed on the input and that
-        `read_dict(index=True)` left out, over this context's lifetime.
         """
 
     @property
@@ -738,7 +730,7 @@ class MemoryCapture:
             One row per `dp_tlm_rec_t` record, with fields:
 
             n : int
-                The event's input sample; all ones if it was not placed.
+                The event's input sample.
             value : float
                 The scalar, narrowed to float.
             probe : int
@@ -865,7 +857,7 @@ class MemoryCapture:
         self,
         path: str | os.PathLike,
         probes: str | None = None,
-    ) -> int:
+    ) -> None:
         """Writes a closed capture as CSV: input samples, then the probes.
 
         The first column is sample, the others are the probes by name. There is
@@ -880,9 +872,7 @@ class MemoryCapture:
         value stays and describes nothing any more. Write the object's state or
         lock probe beside it, which is the column that tells.
 
-        A probe that reports twice at one n gets a second row. Events without a
-        place have no row; the return value says how many there were, which for
-        every probe is dp_tlm_capture_unplaced().
+        A probe that reports twice at one n gets a second row.
 
         Parameters
         ----------
@@ -893,18 +883,10 @@ class MemoryCapture:
             Probes or prefixes, with commas between, in the order of the
             columns: "rx.state,rx.code". NULL or "" is every probe.
 
-        Returns
-        -------
-        int
-            Events left out because they had no place; or ::DP_ERR_INVALID on a
-            NULL, a capture still open, a name no probe has or the capture's
-            own file, ::DP_ERR_MEMORY, or ::DP_ERR_SEND if a file cannot be
-            read or written.
-
         Raises
         ------
         ValueError
-            If the C call returns a negative value. The exception message is
+            If the C call returns a non-zero status. The exception message is
             ``write_csv: close the capture first, name only probes it has, and
             give a path that can be written and is not its own file``, with the
             return code appended (gh-869).
@@ -924,7 +906,6 @@ class MemoryCapture:
         ...         tlm.emit(b, 1.0)
         >>> path = os.path.join(tempfile.mkdtemp(), "agc.csv")
         >>> cap.write_csv(path)
-        0
         >>> print(open(path).read(), end="")
         sample,agc.gain_db,agc.p_avg
         0,0,1
@@ -956,17 +937,13 @@ class MemoryCapture:
             Records to take from the front; 0 (the default) means all.
         index : bool, optional
             When True each value is ``(n, values)`` — the input sample of each
-            event, a whole number, so a real time axis is ``n / fs``. Events that
-            could not be placed on the input are left out of these pairs, and
-            counted in ``unplaced``.
+            event, a whole number, so a real time axis is ``n / fs``.
         blocks : list of (int, int or None), optional
             One ``(index, nanoseconds)`` a block: its first input sample, as given
             to ``set_now()``, and when that sample was taken, or None if nobody
             knows. Each value is then ``(t, values)`` with ``t`` a timestamp,
             ``datetime64[ns]``: NaT for an event that lies before the first row or
-            in a block without a time. One that was not placed is left out here,
-            too. Every block needs its
-            row, and the indices rise. It needs a sample rate, from the capture's
+            in a block without a time. Every block needs its row, and the indices rise. It needs a sample rate, from the capture's
             clock.
 
         Returns
@@ -1044,13 +1021,6 @@ class MemoryCapture:
     def dropped(self) -> int:
         """Records the ring dropped during THIS capture (latched at open
         against the context's monotonic counter). Non-zero means a hole.
-        """
-
-    @property
-    def unplaced(self) -> int:
-        """Records whose event could not be placed on the input. `read_dict()`
-        leaves them out of its pairs, and `write_csv()` out of its rows;
-        records() and the file keep them.
         """
 
     def destroy(self) -> None:
@@ -1275,7 +1245,7 @@ class Capture:
         self,
         path: str | os.PathLike,
         probes: str | None = None,
-    ) -> int:
+    ) -> None:
         """Writes a closed capture as CSV: input samples, then the probes.
 
         The first column is sample, the others are the probes by name. There is
@@ -1290,9 +1260,7 @@ class Capture:
         value stays and describes nothing any more. Write the object's state or
         lock probe beside it, which is the column that tells.
 
-        A probe that reports twice at one n gets a second row. Events without a
-        place have no row; the return value says how many there were, which for
-        every probe is dp_tlm_capture_unplaced().
+        A probe that reports twice at one n gets a second row.
 
         Parameters
         ----------
@@ -1303,18 +1271,10 @@ class Capture:
             Probes or prefixes, with commas between, in the order of the
             columns: "rx.state,rx.code". NULL or "" is every probe.
 
-        Returns
-        -------
-        int
-            Events left out because they had no place; or ::DP_ERR_INVALID on a
-            NULL, a capture still open, a name no probe has or the capture's
-            own file, ::DP_ERR_MEMORY, or ::DP_ERR_SEND if a file cannot be
-            read or written.
-
         Raises
         ------
         ValueError
-            If the C call returns a negative value. The exception message is
+            If the C call returns a non-zero status. The exception message is
             ``write_csv: close the capture first, name only probes it has, and
             give a path that can be written and is not its own file``, with the
             return code appended (gh-869).
@@ -1334,7 +1294,6 @@ class Capture:
         ...         tlm.emit(b, 1.0)
         >>> path = os.path.join(tempfile.mkdtemp(), "agc.csv")
         >>> cap.write_csv(path)
-        0
         >>> print(open(path).read(), end="")
         sample,agc.gain_db,agc.p_avg
         0,0,1
@@ -1352,13 +1311,6 @@ class Capture:
     def dropped(self) -> int:
         """Records the ring dropped during THIS capture (latched at open
         against the context's monotonic counter). Non-zero means a hole.
-        """
-
-    @property
-    def unplaced(self) -> int:
-        """Records whose event could not be placed on the input. `read_dict()`
-        leaves them out of its pairs, and `write_csv()` out of its rows;
-        records() and the file keep them.
         """
 
     def destroy(self) -> None:

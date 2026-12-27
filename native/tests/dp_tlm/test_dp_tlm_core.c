@@ -40,34 +40,6 @@ typedef struct
 DP_DEFINE_POD_STATE_TLM (mock, mock_state_t, MOCK_STATE_MAGIC,
                          MOCK_STATE_VERSION, tlm)
 
-/* ── carries for the enable tests ──────────────────────────────────────────
- */
-
-/* A part that starts `*owner` samples into its owner's stream. */
-static dp_tlm_at_t
-carry_add (const void *owner, dp_tlm_at_t at)
-{
-  at.n += *(const int64_t *)owner;
-  return at;
-}
-
-/* A part whose input runs at half its owner's rate. */
-static dp_tlm_at_t
-carry_twice (const void *owner, dp_tlm_at_t at)
-{
-  (void)owner;
-  uint64_t f = (uint64_t)at.frac * 2;
-  return (dp_tlm_at_t){ at.n * 2 + (int64_t)(f >> 32), (uint32_t)f, 0 };
-}
-
-/* Cannot place anything before sample `*owner`. */
-static dp_tlm_at_t
-carry_from (const void *owner, dp_tlm_at_t at)
-{
-  at.unplaced = at.n < *(const int64_t *)owner;
-  return at;
-}
-
 /* ── producer thread for the SPSC smoke test ────────────────────────────── */
 
 typedef struct
@@ -107,9 +79,9 @@ typedef struct
 } cad_rec_t;
 
 static void
-cad_event (dp_tlm_t *t, int e, int id, int64_t n, double v)
+cad_event (dp_tlm_t *t, int e, int id, uint64_t n, double v)
 {
-  dp_tlm_latch (t, e, (dp_tlm_at_t){ n, 0, 0 });
+  dp_tlm_latch (t, e, n);
   dp_tlm_emit (t, id, v);
 }
 
@@ -144,7 +116,7 @@ cad_run (size_t size, cad_rec_t *out)
           const double v = (double)(uint32_t)(i * 2654435761u) / 1e9 - 2.0;
           if (i % 2750 == 0)
             {
-              dp_tlm_latch (t, ep, (dp_tlm_at_t){ (int64_t)i, 0, 0 });
+              dp_tlm_latch (t, ep, i);
               dp_tlm_emit (t, e, v);
               dp_tlm_emit (t, re, v);
               dp_tlm_emit (t, l, i != 2750 * 41);
@@ -152,7 +124,7 @@ cad_run (size_t size, cad_rec_t *out)
             }
           if (i % 3701 == 0 && (i <= 100000 || i > 200000))
             {
-              dp_tlm_latch (t, sy, (dp_tlm_at_t){ (int64_t)i, 0, 0 });
+              dp_tlm_latch (t, sy, i);
               dp_tlm_emit (t, s, v);
               dp_tlm_emit (t, rs, v);
             }
@@ -714,64 +686,219 @@ main (void)
     dp_tlm_demux (recs, 6, values, index, NULL, 3);
   }
 
-  /* ── events without a place taken out, and counted ───────────────────── */
+  /* ── an object's event: its own, or on its composer's enable ─────────── */
   {
-    const dp_tlm_rec_t recs[4] = { { DP_TLM_UNPLACED, 1.0f, 0, 0 },
-                                   { 1000, 2.0f, 1, 0 },
-                                   { DP_TLM_UNPLACED, 3.0f, 1, 0 },
-                                   { DP_TLM_UNPLACED - 1, 4.0f, 0, 0 } };
-    dp_tlm_rec_t       out[4]  = { { 0 } };
-    DP_CHECK (dp_tlm_placed (recs, 4, NULL) == 2);
-    DP_CHECK (dp_tlm_placed (recs, 4, out) == 2);
-    DP_CHECK (out[0].n == 1000 && out[0].value == 2.0f && out[0].probe == 1);
-    DP_CHECK (out[1].n == DP_TLM_UNPLACED - 1 && out[1].value == 4.0f);
-    DP_CHECK (out[2].value == 0.0f); /* nothing past what it kept */
-    DP_CHECK (dp_tlm_placed (NULL, 4, out) == 0);
+    dp_tlm_t      *t  = dp_tlm_create (64);
+    dp_tlm_event_t ev = { 0, 0 };
+    dp_tlm_rec_t   r[4];
+    const int      en = dp_tlm_event_attach (&ev, t, DP_TLM_OWN, "a", "up");
+    const int      p  = dp_tlm_probe_on (t, "a.v", 1, en);
+    DP_CHECK (en > 0 && ev.enable == en && ev.own && p >= 0);
+    DP_CHECK (strcmp (t->enables[en].name, "a.up") == 0);
+    const int32_t id  = p;
+    const double  one = 1.0;
+#define EVENT(ev_, taken, at)                                                 \
+  (dp_tlm_event_take (t, (ev_), (taken)),                                     \
+   dp_tlm_events (t, (ev_), &id, 1, &(size_t){ (at) }, &one, 1))
+
+    /* No index given: the samples it has taken. One given numbers the next
+       block, and the one after that goes on from it. */
+    EVENT (&ev, 100, 39);
+    dp_tlm_set_now (t, 5000);
+    EVENT (&ev, 100, 39);
+    EVENT (&ev, 100, 39);
+    DP_CHECK (dp_tlm_read (t, 0, r, 4) == 3);
+    DP_CHECK (r[0].n == 39 && r[1].n == 5039 && r[2].n == 5139);
+
+    /* Samples lost, and then a recording entered earlier on; two indices with
+       no sample between them, of which the later one holds. 2^60 + 1 is a
+       number no double can hold. */
+    const uint64_t late = ((uint64_t)1 << 60) + 1;
+    dp_tlm_set_now (t, late);
+    EVENT (&ev, 64, 0);
+    dp_tlm_set_now (t, 77);
+    dp_tlm_set_now (t, 30);
+    EVENT (&ev, 0, 0); /* a block may take nothing yet */
+    EVENT (&ev, 8, 7);
+    DP_CHECK (dp_tlm_read (t, 0, r, 4) == 3);
+    DP_CHECK (r[0].n == late && r[1].n == 30 && r[2].n == 37);
+
+    /* Started over: number 0, sample 0, and the index given for a block
+       already taken is not used again. */
+    dp_tlm_event_restart (t, &ev);
+    DP_CHECK (t->enables[en].events == 0);
+    EVENT (&ev, 10, 4);
+    DP_CHECK (dp_tlm_read (t, 0, r, 4) == 1 && r[0].n == 4);
+    DP_CHECK (t->enables[en].number == 0 && t->enables[en].events == 1);
+    dp_tlm_event_restart (NULL, &ev); /* nobody watches */
+    dp_tlm_event_take (NULL, &ev, 1);
+    dp_tlm_events (NULL, &ev, &id, 1, &(size_t){ 0 }, &one, 1);
+
+    /* A part's calls do nothing: it reports at the sample its owner latched,
+       and its reset leaves the owner's events and count alone. */
+    dp_tlm_event_t part = { 0, 0 };
+    DP_CHECK (dp_tlm_event_attach (&part, t, en, "a.b", "up") == en);
+    DP_CHECK (part.enable == en && !part.own);
+    dp_tlm_event_take (t, &ev, 100);
+    dp_tlm_latch (t, en, t->enables[en].first + 50);
+    EVENT (&part, 1000, 7);
+    dp_tlm_event_restart (t, &part);
+    DP_CHECK (t->enables[en].events == 2);
+    EVENT (&ev, 1, 0);
+    DP_CHECK (dp_tlm_read (t, 0, r, 4) == 2 && r[0].n == 60 && r[1].n == 110);
+
+    /* And keeps the events its owner's numbers say: every row of number 4,
+       none of number 3. */
+    const int32_t half = dp_tlm_probe_on (t, "a.half", 2, en);
+    DP_CHECK (t->enables[en].number == 2);
+    for (uint64_t at = 200; at < 202; at++)
+      {
+        dp_tlm_latch (t, en, at);
+        dp_tlm_events (t, &part, &half, 1, (size_t[]){ 5, 6 },
+                       (double[]){ 1.0, 2.0 }, 2);
+      }
+    DP_CHECK (dp_tlm_read (t, 0, r, 4) == 2 && r[0].n == 201 && r[1].n == 201);
+    DP_CHECK (r[1].value == 2.0f && dp_tlm_emitted (t, half) == 2);
+
+    /* Refused, and what was there stays. */
+    const dp_tlm_event_t was = ev;
+    DP_CHECK (dp_tlm_event_attach (&ev, t, 99, "a", "up") == DP_ERR_INVALID);
+    DP_CHECK (dp_tlm_event_attach (&ev, t, -2, "a", "up") == DP_ERR_INVALID);
+    DP_CHECK (dp_tlm_event_attach (&ev, NULL, 0, "a", "up") == DP_ERR_INVALID);
+    DP_CHECK (dp_tlm_event_attach (&ev, t, DP_TLM_OWN,
+                                   "a.prefix.too.long.for.a.name.xx", "up")
+              == DP_ERR_INVALID);
+    DP_CHECK (ev.own == was.own && ev.enable == was.enable);
+
+    /* Attached again, both its samples and its events start at 0. */
+    DP_CHECK (t->enables[en].events != 0);
+    DP_CHECK (dp_tlm_event_attach (&ev, t, DP_TLM_OWN, "a", "up") == en);
+    DP_CHECK (t->enables[en].events == 0);
+    EVENT (&ev, 1, 0);
+    DP_CHECK (dp_tlm_read (t, 0, r, 4) == 1 && r[0].n == 0);
+#undef EVENT
+    dp_tlm_destroy (t);
   }
 
-  /* ── attached in mid-track: symbols from before the input's start ─────── */
+  /* ── a block of events: what an emit for each value gives ───────────── */
   {
-    dp_tlm_t       *t = dp_tlm_create (64);
-    dp_tlm_count_t *c = dp_tlm_count (t, "rx", 1000); /* taken already */
-    int             e = dp_tlm_enable (t, "rx.symbol");
-    int             i = dp_tlm_probe_on (t, "rx.sym.i", 1, e);
-    int             q = dp_tlm_probe_on (t, "rx.sym.q", 1, e);
-    DP_REQUIRE (c != NULL && i >= 0 && q >= 0);
-    dp_tlm_enable_carry (t, e, dp_tlm_count_carry, c);
-    dp_tlm_rec_t raw[16], r[16];
-    for (int pass = 0; pass < 2; pass++)
+    enum
+    {
+      ON  = 7,
+      NEV = 200 /* over three stretches */
+    };
+    static const char *const name[ON]
+        = { "r.a", "r.b", "r.cad", "r.d3", "r.all", "r.d70", "r.own" };
+    static const uint32_t decim[ON] = { 1, 1, 1, 3, 1, 70, 4 };
+    static dp_tlm_rec_t   got[3][ON * NEV * 2];
+    size_t                n[3];
+    uint64_t              made[3][ON];
+    static double         v[NEV][ON + 1];
+    static size_t         at[NEV];
+    for (size_t i = 0; i < NEV; i++)
       {
-        dp_tlm_count_restart (c, 1000);
-        dp_tlm_set_now (t, 0);
-        dp_tlm_count_take (c, 100);
-        /* Held from before: 990 and 995 are ahead of the caller's 0. */
-        for (int64_t at = 990; at < 1020; at += 5)
-          {
-            dp_tlm_latch (t, e, (dp_tlm_at_t){ at, 0, 0 });
-            dp_tlm_emit (t, i, (double)at);
-            dp_tlm_emit (t, q, (double)-at);
-          }
-        if (pass == 0)
-          { /* dp_tlm_read() keeps every record, and counts nothing. */
-            DP_CHECK (dp_tlm_read (t, 0, raw, 16) == 12);
-            DP_CHECK (raw[0].n == DP_TLM_UNPLACED);
-            DP_CHECK (dp_tlm_unplaced (t) == 0);
-          }
+        at[i] = 7 * i + (i > 90 ? 500 : 0) - (i % 5 == 1 ? 7 : 0);
+        for (int c = 0; c <= ON; c++)
+          v[i][c] = (double)((i * 37 + (size_t)c * 11) % 101) / 3.0 - 17.0;
       }
-    /* A request counts the records left out, too: these two are gone. */
-    DP_CHECK (dp_tlm_read_placed (t, 2, r, 16) == 0);
-    DP_CHECK (dp_tlm_unplaced (t) == 2);
-    DP_CHECK (dp_tlm_read_placed (t, 0, r, 16) == 8);
-    DP_CHECK (dp_tlm_unplaced (t) == 4);
-    for (int k = 0; k < 8; k += 2)
-      DP_CHECK (r[k].probe == i && r[k + 1].probe == q
-                && r[k].n == (uint64_t)(k / 2 * 5) && r[k + 1].n == r[k].n
-                && r[k].value == 1000.0f + (float)r[k].n
-                && r[k + 1].value == -r[k].value);
-    DP_CHECK (dp_tlm_read_placed (t, 0, r, 16) == 0);
-    DP_CHECK (dp_tlm_read_placed (NULL, 0, r, 16) == 0);
-    DP_CHECK (dp_tlm_unplaced (t) == 4 && dp_tlm_unplaced (NULL) == 0);
+    v[20][4] = NAN;
+    for (int way = 0; way < 3; way++) /* by emits, in one call, cut up */
+      {
+        dp_tlm_t      *t = dp_tlm_create (1 << 13);
+        dp_tlm_event_t ev;
+        const int      e = dp_tlm_event_attach (&ev, t, DP_TLM_OWN, "r", "up");
+        int32_t        id[ON + 1];
+        for (int c = 0; c < ON; c++)
+          id[c] = dp_tlm_probe_on (t, name[c], decim[c], e);
+        id[ON] = -1; /* a probe the object does not have */
+        DP_REQUIRE (dp_tlm_set_cadence (t, "r.cad", 100, NULL) == DP_OK);
+        DP_REQUIRE (dp_tlm_set_cadence (t, "r.all", 50, "last,min,max,mean")
+                    == DP_OK);
+        dp_tlm_set_now (t, 1000);
+        dp_tlm_event_take (t, &ev, 5000);
+        for (size_t i = 0; way == 0 && i < NEV; i++)
+          {
+            dp_tlm_latch (t, e, t->enables[e].first + at[i]);
+            for (int c = 0; c <= ON; c++)
+              dp_tlm_emit (t, id[c], v[i][c]);
+          }
+        if (way == 1)
+          dp_tlm_events (t, &ev, id, ON + 1, at, v[0], NEV);
+        for (size_t i = 0, k = 0; way == 2 && i < NEV; i += k)
+          {
+            k = 1 + i % 23 < NEV - i ? 1 + i % 23 : NEV - i;
+            dp_tlm_events (t, &ev, id, ON + 1, at + i, v[i], k);
+          }
+        DP_CHECK (t->enables[e].events == NEV);
+        DP_CHECK (t->enables[e].number == NEV - 1);
+        DP_CHECK (t->enables[e].n == 1000 + at[NEV - 1]);
+        /* Probe by probe: a window's record may come before its event's. */
+        static dp_tlm_rec_t all[ON * NEV * 2];
+        const size_t        m = dp_tlm_read (t, 0, all, ON * NEV * 2);
+        n[way]                = 0;
+        for (size_t q = 0; q < dp_tlm_probe_count (t); q++)
+          for (size_t i = 0; i < m; i++)
+            if (all[i].probe == q)
+              got[way][n[way]++] = all[i];
+        DP_CHECK (n[way] == m && dp_tlm_dropped (t) == 0);
+        for (int c = 0; c < ON; c++)
+          made[way][c] = dp_tlm_emitted (t, id[c]);
+        dp_tlm_destroy (t);
+      }
+    DP_CHECK (made[0][0] == NEV && made[0][3] == 67 && made[0][5] == 3);
+    DP_CHECK (made[0][2] > 10 && made[0][4] > 20);
+    for (int way = 1; way < 3; way++)
+      {
+        DP_CHECK (n[way] == n[0]);
+        DP_CHECK (memcmp (got[way], got[0], n[0] * sizeof got[0][0]) == 0);
+        DP_CHECK (memcmp (made[way], made[0], sizeof made[0]) == 0);
+      }
+
+    /* On the block's enable every report is on its index, and is thinned by
+       its probe's own count. */
+    dp_tlm_t      *t = dp_tlm_create (64);
+    dp_tlm_event_t ev;
+    dp_tlm_rec_t   r[64];
+    DP_CHECK (dp_tlm_event_attach (&ev, t, 0, "b", "up") == 0);
+    int32_t id[2] = { dp_tlm_probe (t, "b.x", 3), dp_tlm_probe (t, "b.y", 1) };
+    dp_tlm_set_now (t, 4096);
+    const double w[4][2] = { { 0, 10 }, { 1, 11 }, { 2, 12 }, { 3, 13 } };
+    dp_tlm_events (t, &ev, id, 2, at, w[0], 4);
+    dp_tlm_events (t, &ev, id, 2, at, w[0], 4);
+    DP_CHECK (dp_tlm_read (t, 0, r, 64) == 8 + 3);
+    DP_CHECK (r[0].probe == id[0] && r[0].value == 0.0f && r[0].n == 4096);
+    DP_CHECK (r[4].probe == id[0] && r[4].value == 3.0f);
+    DP_CHECK (r[8].probe == id[0] && r[8].value == 2.0f);
+    dp_tlm_events (NULL, &ev, id, 2, at, w[0], 4);
     dp_tlm_destroy (t);
+
+    /* A ring with room for two and a half events takes two, whole; what it
+       has no room for is counted, and is no probe's record. */
+    t = dp_tlm_create (5);
+    DP_REQUIRE (dp_tlm_event_attach (&ev, t, DP_TLM_OWN, "f", "up") > 0);
+    id[0] = dp_tlm_probe_on (t, "f.x", 1, ev.enable);
+    id[1] = dp_tlm_probe_on (t, "f.y", 1, ev.enable);
+    dp_tlm_events (t, &ev, id, 2, at, w[0], 4);
+    DP_CHECK (dp_tlm_dropped (t) == 4);
+    DP_CHECK (dp_tlm_emitted (t, id[0]) == 2
+              && dp_tlm_emitted (t, id[1]) == 2);
+    DP_CHECK (dp_tlm_read (t, 0, r, 64) == 4 && r[3].value == 11.0f);
+    dp_tlm_destroy (t);
+
+    /* A block of more samples than 32 bits count: the place is not cut. */
+    if (sizeof (size_t) > 4)
+      {
+        const size_t places[2] = { 5, (size_t)0xffffffffu + 6u };
+        t                      = dp_tlm_create (8);
+        DP_REQUIRE (dp_tlm_event_attach (&ev, t, DP_TLM_OWN, "g", "up") > 0);
+        id[0] = dp_tlm_probe_on (t, "g.x", 1, ev.enable);
+        id[1] = -1;
+        dp_tlm_event_take (t, &ev, places[1] + 1);
+        dp_tlm_events (t, &ev, id, 2, places, w[0], 2);
+        DP_CHECK (dp_tlm_read (t, 0, r, 64) == 2 && r[0].n == 5);
+        DP_CHECK (r[1].n == (uint64_t)0x100000005);
+        dp_tlm_destroy (t);
+      }
   }
 
   /* ── an enable: probes on it share its place and its number ──────────── */
@@ -785,35 +912,28 @@ main (void)
 
     dp_tlm_rec_t r[8];
     dp_tlm_set_now (t, 4096);
-    /* Never latched: unplaced, and still reported. */
+    /* Never latched: at the block's index, as a probe of the block is. */
     dp_tlm_emit (t, a, 1.0);
     /* Then two events in one block, each at its own place, while the block's
      * probe stays at the block. */
-    dp_tlm_latch (t, e, (dp_tlm_at_t){ 5000, 0x40000000u, 0 });
+    dp_tlm_latch (t, e, 5000);
     dp_tlm_emit (t, a, 2.0);
     dp_tlm_emit (t, b, 3.0);
-    dp_tlm_latch (t, e, (dp_tlm_at_t){ 7750, 0, 0 });
+    dp_tlm_latch (t, e, 7750);
     dp_tlm_emit (t, b, 4.0);
     dp_tlm_emit (t, k, 5.0);
     DP_CHECK (dp_tlm_read (t, 0, r, 8) == 5);
-    DP_CHECK (r[0].n == DP_TLM_UNPLACED && r[0].value == 1.0f);
+    DP_CHECK (r[0].n == 4096 && r[0].value == 1.0f);
     DP_CHECK (r[1].n == 5000 && r[2].n == 5000);
     DP_CHECK (r[3].n == 7750 && r[4].n == 4096);
     for (int i = 0; i < 5; i++)
       DP_CHECK (r[i].flags == 0);
 
-    /* The sample the event lies IN, however near the next one is, also
-     * where a double could not tell the two apart. */
-    const int64_t late = ((int64_t)1 << 60) + 1;
-    dp_tlm_latch (t, e, (dp_tlm_at_t){ late, 0xFFFFFFFFu, 0 });
-    dp_tlm_emit (t, a, 0.0);
-    DP_CHECK (dp_tlm_read (t, 0, r, 8) == 1 && r[0].n == (uint64_t)late);
-
     /* Detached, and enables that are not one's to latch: no-ops. */
-    dp_tlm_latch (NULL, e, (dp_tlm_at_t){ 1, 0, 0 });
-    dp_tlm_latch (t, 0, (dp_tlm_at_t){ 1, 0, 0 });
-    dp_tlm_latch (t, -1, (dp_tlm_at_t){ 1, 0, 0 });
-    dp_tlm_latch (t, DP_TLM_MAX_ENABLES, (dp_tlm_at_t){ 1, 0, 0 });
+    dp_tlm_latch (NULL, e, 1);
+    dp_tlm_latch (t, 0, 1);
+    dp_tlm_latch (t, -1, 1);
+    dp_tlm_latch (t, DP_TLM_MAX_ENABLES, 1);
     dp_tlm_emit (t, k, 0.0);
     DP_CHECK (dp_tlm_read (t, 0, r, 8) == 1 && r[0].n == 4096);
     dp_tlm_destroy (t);
@@ -826,9 +946,9 @@ main (void)
     int       a = dp_tlm_probe_on (t, "a", 8, e);
     int       b = dp_tlm_probe_on (t, "b", 8, e);
     int       c = dp_tlm_probe (t, "c", 8); /* its own reports */
-    for (int64_t i = 0; i < 64; i++)
+    for (uint64_t i = 0; i < 64; i++)
       {
-        dp_tlm_latch (t, e, (dp_tlm_at_t){ i, 0, 0 });
+        dp_tlm_latch (t, e, i);
         dp_tlm_emit (t, a, 0.0);
         if (i < 16 || i >= 29) /* silent for 13 events, 16 to 28 */
           {
@@ -854,60 +974,24 @@ main (void)
     dp_tlm_destroy (t);
   }
 
-  /* ── carries run in the order added, and pass an unplaced event on ───── */
+  /* ── registered again in mid-run: the id and the events stay ─────────── */
   {
-    dp_tlm_t     *t    = dp_tlm_create (256);
-    const int64_t add  = 100;
-    const int64_t from = 300;
-    int           e    = dp_tlm_enable (t, "rx.symbol");
-    int           p    = dp_tlm_probe_on (t, "rx.sym", 1, e);
-    dp_tlm_rec_t  r[8];
-    DP_CHECK (dp_tlm_enable_carry (t, e, carry_twice, NULL) == DP_OK);
-    DP_CHECK (dp_tlm_enable_carry (t, e, carry_from, &from) == DP_OK);
-    DP_CHECK (dp_tlm_enable_carry (t, e, carry_add, &add) == DP_OK);
-
-    dp_tlm_latch (t, e, (dp_tlm_at_t){ 200, 0x80000000u, 0 });
-    dp_tlm_emit (t, p, 0.0);
-    /* Before 300: not placed, and carry_add, which would make a number of
-     * it again, does not run. */
-    dp_tlm_latch (t, e, (dp_tlm_at_t){ 100, 0, 0 });
-    dp_tlm_emit (t, p, 1.0);
-    /* Unplaced from the start: carry_twice would hand back 1000, placed. */
-    dp_tlm_latch (t, e, (dp_tlm_at_t){ 500, 0, 1 });
-    dp_tlm_emit (t, p, 2.0);
-    DP_CHECK (dp_tlm_read (t, 0, r, 8) == 3);
-    /* 200.5 -> 401 -> 501. Cut to a sample on the way it would be 500, and
-     * with the 100 added first 601. */
-    DP_CHECK (r[0].n == 501);
-    DP_CHECK (r[1].n == DP_TLM_UNPLACED && r[2].n == DP_TLM_UNPLACED);
-
-    /* Registered again in mid-run: same id, the carries gone and not run a
-     * second time, the events counted on. A restart is what starts them over.
-     */
-    DP_CHECK (dp_tlm_enable (t, "rx.symbol") == e);
-    dp_tlm_probe_on (t, "rx.sym", 2, e);
-    for (int i = 0; i < 2; i++) /* events 3 and 4: only 4 is kept */
+    dp_tlm_t    *t = dp_tlm_create (256);
+    const int    e = dp_tlm_enable (t, "rx.symbol");
+    const int    p = dp_tlm_probe_on (t, "rx.sym", 1, e);
+    dp_tlm_rec_t r[8];
+    for (uint64_t i = 0; i < 5; i++)
       {
-        dp_tlm_latch (t, e, (dp_tlm_at_t){ i, 0, 0 });
+        if (i == 3) /* events 3 and 4 follow: only 4 is kept */
+          {
+            DP_CHECK (dp_tlm_read (t, 0, r, 8) == 3);
+            DP_CHECK (dp_tlm_enable (t, "rx.symbol") == e);
+            DP_CHECK (dp_tlm_probe_on (t, "rx.sym", 2, e) == p);
+          }
+        dp_tlm_latch (t, e, 100 + i);
         dp_tlm_emit (t, p, 0.0);
       }
-    DP_CHECK (dp_tlm_read (t, 0, r, 8) == 1 && r[0].n == 1);
-    DP_CHECK (dp_tlm_enable_restart (t, e, 0) == DP_OK);
-    for (int i = 0; i < 2; i++) /* events 0 and 1: only 0 is kept */
-      {
-        dp_tlm_latch (t, e, (dp_tlm_at_t){ i, 0, 0 });
-        dp_tlm_emit (t, p, 0.0);
-      }
-    DP_CHECK (dp_tlm_read (t, 0, r, 8) == 1 && r[0].n == 0);
-    /* Three symbols held from before a restore go unreported: the first new
-     * one is number 3, so of 3 and 4 it is 4 that decim 2 keeps. */
-    DP_CHECK (dp_tlm_enable_restart (t, e, 3) == DP_OK);
-    for (int i = 3; i < 5; i++)
-      {
-        dp_tlm_latch (t, e, (dp_tlm_at_t){ i, 0, 0 });
-        dp_tlm_emit (t, p, 0.0);
-      }
-    DP_CHECK (dp_tlm_read (t, 0, r, 8) == 1 && r[0].n == 4);
+    DP_CHECK (dp_tlm_read (t, 0, r, 8) == 1 && r[0].n == 104);
     dp_tlm_destroy (t);
   }
 
@@ -925,16 +1009,6 @@ main (void)
     DP_CHECK (dp_tlm_probe_on (t, "p", 1, -1) == DP_ERR_INVALID);
     DP_CHECK (dp_tlm_probe_on (t, "p", 1, e + 3) == DP_ERR_INVALID);
     DP_CHECK (dp_tlm_probe_count (t) == 0); /* refused, not half made */
-    DP_CHECK (dp_tlm_enable_carry (t, 0, carry_twice, NULL) == DP_ERR_INVALID);
-    DP_CHECK (dp_tlm_enable_carry (t, e, NULL, NULL) == DP_ERR_INVALID);
-    for (int i = 0; i < DP_TLM_MAX_CARRIES; i++)
-      DP_CHECK (dp_tlm_enable_carry (t, e, carry_twice, NULL) == DP_OK);
-    DP_CHECK (dp_tlm_enable_carry (t, e, carry_twice, NULL) == DP_ERR_INVALID);
-    DP_CHECK (dp_tlm_enable_delay (t, e, 12.5) == DP_OK);
-    DP_CHECK (dp_tlm_enable_delay (t, e, (double)NAN) == DP_ERR_INVALID);
-    DP_CHECK (dp_tlm_enable_delay (t, 0, 1.0) == DP_ERR_INVALID);
-    DP_CHECK (dp_tlm_enable_restart (t, 0, 0) == DP_ERR_INVALID);
-    DP_CHECK (dp_tlm_enable_restart (NULL, e, 0) == DP_ERR_INVALID);
 
     /* A full table refuses the next, and has_room_for() says so before. */
     dp_tlm_t *want = dp_tlm_create (1);
@@ -950,128 +1024,6 @@ main (void)
     DP_CHECK (dp_tlm_enable (t, "new.epoch") == DP_ERR_INVALID);
     DP_CHECK (dp_tlm_enable (t, "rx.epoch") == e); /* known: fits */
     dp_tlm_destroy (want);
-    dp_tlm_destroy (t);
-  }
-
-  /* ── an object's count: the caller's index, jumps, and what is held ──── */
-  {
-    dp_tlm_t       *t = dp_tlm_create (1);
-    dp_tlm_count_t *c = dp_tlm_count (t, "rx", 0);
-    DP_REQUIRE (c != NULL);
-#define AT(x) dp_tlm_count_carry (c, (dp_tlm_at_t){ (x), 7, 0 })
-
-    /* No index given: the object's own count, and the fraction untouched. */
-    DP_CHECK (dp_tlm_count_take (c, 64) == 0);
-    DP_CHECK (dp_tlm_count_take (c, 0) == 64);
-    DP_CHECK (dp_tlm_count_take (NULL, 10) == 0);
-    DP_CHECK (AT (50).n == 50 && AT (50).frac == 7);
-
-    /* Given once, it runs on; blocks in step with it leave no trace. */
-    const int64_t base = (int64_t)1 << 40;
-    dp_tlm_set_now (t, (uint64_t)base);
-    DP_CHECK (dp_tlm_count_take (c, 64) == 64);
-    DP_CHECK (dp_tlm_count_take (c, 64) == 128); /* no new index */
-    DP_CHECK (AT (200).n == base + 136);
-    size_t kept = c->n;
-    for (uint64_t own = 192; own < 1024; own += 64)
-      {
-        dp_tlm_set_now (t, (uint64_t)base + own - 64);
-        dp_tlm_count_take (c, own < 960 ? 64 : 40);
-      }
-    DP_CHECK (c->n == kept && c->taken == 1000);
-
-    /* 40 of 64 were taken at 960: the rest comes again under its own index,
-     * and is no jump. An object that counts what it was OFFERED makes one. */
-    dp_tlm_count_t *offered = dp_tlm_count (t, "wrong", 0);
-    *offered                = *c;
-    offered->taken          = 1024;
-    dp_tlm_set_now (t, (uint64_t)base + 1000 - 64);
-    dp_tlm_count_take (c, 24);
-    dp_tlm_count_take (offered, 64);
-    DP_CHECK (c->n == kept && AT (1010).n == base + 946);
-    DP_CHECK (offered->n > kept);
-    /* It was copied whole, links and all: put it back among the others. */
-    offered->next = c;
-    strcpy (offered->name, "wrong");
-
-    /* A jump moves what comes after it and nothing before, on or back. */
-    dp_tlm_set_now (t, (uint64_t)base + 5000);
-    dp_tlm_count_take (c, 76);
-    DP_CHECK (AT (1023).n == base + 959);
-    DP_CHECK (AT (1024).n == base + 5000);
-    dp_tlm_set_now (t, 30); /* a recording entered earlier on */
-    dp_tlm_count_take (c, 0);
-    DP_CHECK (AT (1099).n == base + 5075);
-    DP_CHECK (AT (1100).n == 30);
-
-    /* Two indices with no sample between them: the later one holds. */
-    dp_tlm_set_now (t, 77);
-    dp_tlm_count_take (c, 1);
-    DP_CHECK (AT (1100).n == 77 && AT (1099).n == base + 5075);
-
-    /* A jump at every one-sample block. What is kept is placed right, and
-     * what is not is unplaced: never by the stretch beside it. */
-    int wrong = 0, placed = 0;
-    for (int64_t own = 1101; own < 3000; own++)
-      {
-        dp_tlm_set_now (t, (uint64_t)own * 10);
-        dp_tlm_count_take (c, 1);
-        for (int64_t old = own; own >= 1300 && old > own - 100; old--)
-          {
-            const dp_tlm_at_t r = AT (old);
-            wrong += !r.unplaced && r.n != old * 10;
-            placed += !r.unplaced;
-          }
-      }
-    DP_CHECK (wrong == 0);
-    DP_CHECK (placed == (3000 - 1300) * DP_TLM_COUNT_SPANS);
-
-    /* Started over: the object's own count again, until a new index. The
-     * one given for the block before is not taken for the next. */
-    dp_tlm_set_now (t, 123456);
-    dp_tlm_count_take (c, 1);
-    dp_tlm_count_restart (c, 0);
-    DP_CHECK (dp_tlm_count_take (c, 64) == 0 && AT (5).n == 5);
-    dp_tlm_set_now (t, 1000);
-    dp_tlm_count_take (c, 1);
-    DP_CHECK (AT (64).n == 1000 && AT (63).n == 63);
-    dp_tlm_count_restart (NULL, 0);
-
-    /* The prefix given again: the same count, started where it is told. An
-     * object that has taken 5000 still holds the last few of them, and they
-     * are numbered back from the first index. */
-    DP_CHECK (dp_tlm_count (t, "rx", 5000) == c);
-    dp_tlm_set_now (t, 9000);
-    DP_CHECK (dp_tlm_count_take (c, 1) == 5000);
-    DP_CHECK (AT (5000).n == 9000 && AT (4990).n == 8990);
-    DP_CHECK (dp_tlm_count (t, "tx", 0) != c);
-    DP_CHECK (dp_tlm_count (NULL, "rx", 0) == NULL);
-    DP_CHECK (dp_tlm_count (t, NULL, 0) == NULL);
-    DP_CHECK (dp_tlm_count (t, "a_name_of_thirty_two_characters_", 0) == NULL);
-#undef AT
-    dp_tlm_destroy (t);
-  }
-
-  /* ── an event before the caller's sample 0 ───────────────────────────── */
-  {
-    /* Five before its first sample: wrapped, a number far past every end. */
-    dp_tlm_t       *t = dp_tlm_create (8);
-    dp_tlm_count_t *c = dp_tlm_count (t, "rx", 0);
-    int             e = dp_tlm_enable (t, "rx.epoch");
-    int             p = dp_tlm_probe_on (t, "rx.e", 1, e);
-    dp_tlm_rec_t    r[2];
-    DP_REQUIRE (c != NULL);
-    dp_tlm_enable_carry (t, e, dp_tlm_count_carry, c);
-    for (int k = 0; k < 2; k++)
-      {
-        dp_tlm_count_restart (c, 0);
-        dp_tlm_set_now (t, k ? 1 : 1000);
-        dp_tlm_count_take (c, 1);
-        dp_tlm_latch (t, e, (dp_tlm_at_t){ -5, 0xFFFFFFFFu, 0 });
-        dp_tlm_emit (t, p, 0.0);
-      }
-    DP_CHECK (dp_tlm_read (t, 0, r, 2) == 2);
-    DP_CHECK (r[0].n == 995 && r[1].n == DP_TLM_UNPLACED);
     dp_tlm_destroy (t);
   }
 
@@ -1138,11 +1090,6 @@ main (void)
     DP_CHECK (r[1].n == 1000 && r[1].value == 2.0f);
     DP_CHECK (r[2].n == 2000 && r[2].value == 4.0f);
 
-    /* Attached in mid-track the first events have no place, and `n` of all
-     * ones is past every multiple: they write and change nothing. */
-    dp_tlm_latch (t, e, (dp_tlm_at_t){ 0, 0, 1 });
-    dp_tlm_emit (t, a, 99.0);
-    DP_CHECK (dp_tlm_read (t, 0, r, 64) == 0);
     cad_event (t, e, a, 3001, 6.0);
     DP_CHECK (dp_tlm_read (t, 0, r, 64) == 1);
     DP_CHECK (r[0].n == 3000 && r[0].value == 5.0f);
@@ -1173,49 +1120,31 @@ main (void)
     DP_CHECK (dp_tlm_read (t, 0, r, 64) == 1);
     DP_CHECK (r[0].n == 2000 && r[0].value == 10.0f);
     dp_tlm_flush (NULL);
-    /* Or the last sample an object's count has taken. */
-    dp_tlm_count_t *c = dp_tlm_count (t, "rx", 0);
-    DP_REQUIRE (c != NULL);
-    cad_event (t, e, a, 2500, 11.0);
-    (void)dp_tlm_count_take (c, 1000); /* 2000 to 2999 */
-    dp_tlm_flush (t);
-    DP_CHECK (dp_tlm_read (t, 0, r, 64) == 0);
-    (void)dp_tlm_count_take (c, 1);
-    dp_tlm_flush (t);
-    DP_CHECK (dp_tlm_read (t, 0, r, 64) == 1 && r[0].n == 3000);
-
-    /* Not one that has taken nothing since the index went back: its object is
-     * gone, and stood at 1,000,000. */
-    (void)dp_tlm_count_take (c, 1000000);
-    dp_tlm_set_now (t, 0);
-    dp_tlm_count_t *c2 = dp_tlm_count (t, "new", 0);
-    DP_REQUIRE (c2 != NULL);
-    (void)dp_tlm_count_take (c2, 600);
-    cad_event (t, e, a, 500, 12.0);
-    dp_tlm_flush (t);
-    DP_CHECK (dp_tlm_read (t, 0, r, 64) == 0);
-    (void)dp_tlm_count_take (c2, 401); /* to 1000 */
-    dp_tlm_flush (t);
-    DP_CHECK (dp_tlm_read (t, 0, r, 64) == 1 && r[0].n == 1000);
-    /* And an event on an object's own count goes by that count, where nobody
-     * gives an index and the gone one cannot be told from it. */
+    /* Or the last sample an object has taken. Not one that has taken nothing
+     * since the index went back: it is gone, and stood at 1,000,000. */
     {
-      dp_tlm_t       *u   = dp_tlm_create (64);
-      dp_tlm_count_t *was = dp_tlm_count (u, "was", 0);
-      (void)dp_tlm_count_take (was, 1000000);
-      dp_tlm_count_t *is = dp_tlm_count (u, "is", 0);
-      const int       en = dp_tlm_enable (u, "is.event");
-      const int       p  = dp_tlm_probe_on (u, "is.x", 1, en);
-      DP_CHECK (dp_tlm_enable_carry (u, en, dp_tlm_count_carry, is) == DP_OK);
+      dp_tlm_t      *u   = dp_tlm_create (64);
+      dp_tlm_event_t was = { 0, 0 }, is = { 0, 0 };
+      DP_REQUIRE (dp_tlm_event_attach (&was, u, DP_TLM_OWN, "was", "up") > 0);
+      const int en = dp_tlm_event_attach (&is, u, DP_TLM_OWN, "is", "up");
+      const int p  = dp_tlm_probe_on (u, "is.x", 1, en);
+      const int k  = dp_tlm_probe (u, "is.block", 1);
       DP_CHECK (dp_tlm_set_cadence (u, "is", 1000, NULL) == DP_OK);
-      const int64_t at = dp_tlm_count_take (is, 600);
-      dp_tlm_latch (u, en, (dp_tlm_at_t){ at + 500, 0, 0 });
-      dp_tlm_emit (u, p, 1.0);
+      dp_tlm_set_now (u, 0);
+      dp_tlm_event_take (u, &was, 1000001);
+      dp_tlm_set_now (u, 0);
+      dp_tlm_event_take (u, &is, 600);
+      dp_tlm_events (u, &is, &(int32_t){ p }, 1, &(size_t){ 500 },
+                     &(double){ 1.0 }, 1);
+      dp_tlm_set_now (u, 600);
+      dp_tlm_emit (u, k, 2.0);
+      dp_tlm_event_take (u, &is, 400); /* to 999 */
       dp_tlm_flush (u);
       DP_CHECK (dp_tlm_read (u, 0, r, 64) == 0);
-      (void)dp_tlm_count_take (is, 401);
+      dp_tlm_event_take (u, &is, 1);
       dp_tlm_flush (u);
-      DP_CHECK (dp_tlm_read (u, 0, r, 64) == 1 && r[0].n == 1000);
+      DP_CHECK (dp_tlm_read (u, 0, r, 64) == 2);
+      DP_CHECK (r[0].n == 1000 && r[1].n == 1000);
       dp_tlm_destroy (u);
     }
 
@@ -1335,9 +1264,8 @@ main (void)
   /* ── timestamps: each event by its own block ─────────────────────────── */
   {
     const dp_tlm_rec_t r[]
-        = { { 5, 0.0f, 0, 0 },    { 10, 0.0f, 0, 0 },
-            { 1010, 0.0f, 0, 0 }, { DP_TLM_UNPLACED, 0.0f, 0, 0 },
-            { 2500, 0.0f, 0, 0 }, { 3001, 0.0f, 0, 0 } };
+        = { { 5, 0.0f, 0, 0 }, { 10, 0.0f, 0, 0 },   { 1010, 0.0f, 0, 0 },
+            { 7, 0.0f, 0, 0 }, { 2500, 0.0f, 0, 0 }, { 3001, 0.0f, 0, 0 } };
     const uint64_t at[] = { 10, 1000, 2000, 3000 };
     /* The clock runs 7 ns late by the second block; nobody timed the third. */
     const int64_t ns[] = { 5000, 995007, DP_TLM_NO_STAMP, 2995000 };
@@ -1366,17 +1294,16 @@ main (void)
         const size_t    size = pass ? 77 : N;
         dp_tlm_t       *t    = dp_tlm_create (1024);
         dp_agc_state_t *agc  = dp_agc_create (0.0, 0.0025, 0.05);
-        dp_tlm_count_t *c    = dp_tlm_count (t, "agc", 0);
-        DP_REQUIRE (agc != NULL && c != NULL);
+        dp_tlm_event_t  ev;
+        DP_REQUIRE (agc != NULL);
         agc->gain_update_period = 64;
-        int en                  = dp_tlm_enable (t, "agc.update");
-        int id                  = dp_tlm_probe_on (t, "agc.gain", 1, en);
-        dp_tlm_enable_carry (t, en, dp_tlm_count_carry, c);
+        int en = dp_tlm_event_attach (&ev, t, DP_TLM_OWN, "agc", "update");
+        const int32_t id = dp_tlm_probe_on (t, "agc.gain", 1, en);
         for (size_t at = 0; at < N; at += size)
           {
             const size_t len = N - at < size ? N - at : size;
             dp_tlm_set_now (t, 70000 + at);
-            const int64_t own = DP_TLM_TAKE (c, len);
+            dp_tlm_event_take (t, &ev, len);
             for (size_t i = 0; i < len; i++)
               {
                 const double was = agc->gain_db;
@@ -1385,8 +1312,7 @@ main (void)
                   continue;
                 if (!pass && n_want < 256)
                   want[n_want++] = 70000 + at + i;
-                DP_TLM_LATCH (t, en, (dp_tlm_at_t){ own + (int64_t)i, 0, 0 });
-                DP_TLM (t, id, agc->gain_db);
+                dp_tlm_events (t, &ev, &id, 1, &i, &agc->gain_db, 1);
               }
           }
         dp_tlm_rec_t r[256];

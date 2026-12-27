@@ -122,7 +122,7 @@ uint64_t dp_tlm_rec_t::n;
 
 
 
-The event's input sample, or [**DP\_TLM\_UNPLACED**](dp__tlm__core_8h.md#define-dp_tlm_unplaced) if it could not be placed. 
+The event's input sample. 
  
 
 

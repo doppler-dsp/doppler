@@ -20,8 +20,8 @@
  *              beside its emits when nobody is watching.
  *   latch      one event placed and one probe reporting on it, drained as
  *              `emit` is.
- *   latch_2    the same through two carries, a composed part's and the
- *              object's own count.
+ *   events_7   an event with seven values, handed over 64 events at a time by
+ *              dp_tlm_events(), as an object does with its symbols.
  *   cadence    a probe on a cadence of 1000 events, its latest value.
  *   cadence_4  the same with all four samplers.
  *   full       attached at decim=1 with NOBODY draining. Exercises the
@@ -59,21 +59,12 @@
 #define BENCH_N 65536
 #define ITERATIONS 200
 
-/* A part that takes every other sample of what feeds it. */
-static dp_tlm_at_t
-half_rate (const void *owner, dp_tlm_at_t at)
-{
-  (void)owner;
-  at.n *= 2;
-  return at;
-}
-
 int
 main (void)
 {
   /* Ring comfortably larger than one round, so the `emit` arm measures the
      write and not the overrun branch — `full` is the arm for that. */
-  dp_tlm_t *t = dp_tlm_create (1 << 17);
+  dp_tlm_t *t = dp_tlm_create (1 << 19);
   if (!t)
     {
       fprintf (stderr, "OOM\n");
@@ -88,7 +79,7 @@ main (void)
      real uninstrumented object pays. */
   dp_tlm_t *volatile detached = NULL;
 
-  dp_tlm_rec_t *sink = malloc (BENCH_N * sizeof (dp_tlm_rec_t));
+  dp_tlm_rec_t *sink = malloc (7 * BENCH_N * sizeof (dp_tlm_rec_t));
   if (!sink)
     {
       fprintf (stderr, "OOM\n");
@@ -139,33 +130,43 @@ main (void)
        dp_tlm_read (t, BENCH_N, sink, BENCH_N));
   int en = dp_tlm_enable (t, "bench.epoch");
   int on = dp_tlm_probe_on (t, "bench.on", 1, en);
-  ARM ("latch_off", (void)0,
-       dp_tlm_latch (detached, en, (dp_tlm_at_t){ i, 0, 0 }), (void)0);
+  ARM ("latch_off", (void)0, dp_tlm_latch (detached, en, (uint64_t)i),
+       (void)0);
   ARM (
       "latch", (void)0,
       {
-        dp_tlm_latch (t, en, (dp_tlm_at_t){ i, 0, 0 });
+        dp_tlm_latch (t, en, (uint64_t)i);
         dp_tlm_emit (t, on, (double)i);
       },
       dp_tlm_read (t, BENCH_N, sink, BENCH_N));
-  int             two   = dp_tlm_enable (t, "bench.two");
-  int             on2   = dp_tlm_probe_on (t, "bench.on2", 1, two);
-  dp_tlm_count_t *count = dp_tlm_count (t, "bench", 0);
-  if (!count)
+  /* What an object pays for a symbol: seven values, 64 symbols a call. */
+  int32_t        seven[7];
+  static double  row[DP_TLM_ROWS][7];
+  size_t         at[DP_TLM_ROWS];
+  char           name[DP_TLM_NAME_MAX];
+  dp_tlm_event_t sy = { 0, 0 };
+  if (dp_tlm_event_attach (&sy, t, DP_TLM_OWN, "bench", "symbol") < 0)
     return 1;
-  dp_tlm_enable_carry (t, two, half_rate, NULL);
-  dp_tlm_enable_carry (t, two, dp_tlm_count_carry, count);
-  ARM (
-      "latch_2", (void)0,
-      {
-        dp_tlm_latch (t, two, (dp_tlm_at_t){ i, 0, 0 });
-        dp_tlm_emit (t, on2, (double)i);
-      },
-      dp_tlm_read (t, BENCH_N, sink, BENCH_N));
+  for (int k = 0; k < 7; k++)
+    {
+      (void)snprintf (name, sizeof name, "bench.s%d", k);
+      seven[k] = dp_tlm_probe_on (t, name, 1, sy.enable);
+    }
+  for (int k = 0; k < DP_TLM_ROWS; k++)
+    at[k] = (size_t)k;
+#define EVENTS_7                                                              \
+  if (i % DP_TLM_ROWS == 0)                                                   \
+    {                                                                         \
+      dp_tlm_event_take (t, &sy, DP_TLM_ROWS);                                \
+      dp_tlm_events (t, &sy, seven, 7, at, row[0], DP_TLM_ROWS);              \
+    }
+  ARM ("events_7", (void)0, EVENTS_7,
+       dp_tlm_read (t, 7 * BENCH_N, sink, 7 * BENCH_N));
+#undef EVENTS_7
   ARM (
       "cadence", dp_tlm_set_cadence (t, "bench.on", 1000, NULL),
       {
-        dp_tlm_latch (t, en, (dp_tlm_at_t){ i, 0, 0 });
+        dp_tlm_latch (t, en, (uint64_t)i);
         dp_tlm_emit (t, on, (double)i);
       },
       dp_tlm_read (t, BENCH_N, sink, BENCH_N));
@@ -173,7 +174,7 @@ main (void)
       "cadence_4",
       dp_tlm_set_cadence (t, "bench.on", 1000, "last,min,max,mean"),
       {
-        dp_tlm_latch (t, en, (dp_tlm_at_t){ i, 0, 0 });
+        dp_tlm_latch (t, en, (uint64_t)i);
         dp_tlm_emit (t, on, (double)i);
       },
       dp_tlm_read (t, BENCH_N, sink, BENCH_N));

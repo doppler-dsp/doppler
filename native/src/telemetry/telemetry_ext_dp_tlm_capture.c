@@ -495,10 +495,10 @@ MemoryCaptureObj_write_csv (MemoryCaptureObject *self, PyObject *args,
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  int64_t _rc = dp_tlm_capture_write_csv (self->handle,
-                                          PyBytes_AS_STRING (path), probes);
+  int _rc = dp_tlm_capture_write_csv (self->handle, PyBytes_AS_STRING (path),
+                                      probes);
   Py_XDECREF (path);
-  if (_rc < 0)
+  if (_rc != 0)
     {
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
                     "write_csv: close the capture first, name only probes it "
@@ -507,7 +507,7 @@ MemoryCaptureObj_write_csv (MemoryCaptureObject *self, PyObject *args,
                     (long long)_rc);
       return NULL;
     }
-  return PyLong_FromLongLong ((long long)_rc);
+  Py_RETURN_NONE;
 }
 static PyObject *
 MemoryCapture_getprop_count (MemoryCaptureObject *self,
@@ -533,18 +533,6 @@ MemoryCapture_getprop_dropped (MemoryCaptureObject *self,
   return PyLong_FromUnsignedLongLong (
       (unsigned long long)(dp_tlm_capture_dropped (self->handle)));
 }
-static PyObject *
-MemoryCapture_getprop_unplaced (MemoryCaptureObject *self,
-                                void                *Py_UNUSED (closure))
-{
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
-      return NULL;
-    }
-  return PyLong_FromUnsignedLongLong (
-      (unsigned long long)(dp_tlm_capture_unplaced (self->handle)));
-}
 
 static PyGetSetDef MemoryCapture_getset[]
     = { { "count", (getter)MemoryCapture_getprop_count, NULL,
@@ -552,11 +540,6 @@ static PyGetSetDef MemoryCapture_getset[]
         { "dropped", (getter)MemoryCapture_getprop_dropped, NULL,
           "Records the ring dropped during THIS capture (latched at open "
           "against the context's monotonic counter). Non-zero means a hole.\n",
-          NULL },
-        { "unplaced", (getter)MemoryCapture_getprop_unplaced, NULL,
-          "Records whose event could not be placed on the input. "
-          "`read_dict()` leaves them out of its pairs, and `write_csv()` out "
-          "of its rows; records() and the file keep them.\n",
           NULL },
         { NULL, NULL, NULL, NULL, NULL } };
 
@@ -648,7 +631,7 @@ static PyMethodDef MemoryCaptureObj_methods[] = {
     "    One row per `dp_tlm_rec_t` record, with fields:\n"
     "\n"
     "    n : int\n"
-    "        The event's input sample; all ones if it was not placed.\n"
+    "        The event's input sample.\n"
     "    value : float\n"
     "        The scalar, narrowed to float.\n"
     "    probe : int\n"
@@ -770,7 +753,7 @@ static PyMethodDef MemoryCaptureObj_methods[] = {
     "ValueError: the capture has a hole: ...\n" },
   { "write_csv", (PyCFunction)(void *)MemoryCaptureObj_write_csv,
     METH_VARARGS | METH_KEYWORDS,
-    "write_csv(path, probes) -> int\n"
+    "write_csv(path, probes) -> None\n"
     "\n"
     "Writes a closed capture as CSV: input samples, then the probes.\n"
     "\n"
@@ -786,9 +769,7 @@ static PyMethodDef MemoryCaptureObj_methods[] = {
     "value stays and describes nothing any more. Write the object's state or\n"
     "lock probe beside it, which is the column that tells.\n"
     "\n"
-    "A probe that reports twice at one n gets a second row. Events without a\n"
-    "place have no row; the return value says how many there were, which for\n"
-    "every probe is dp_tlm_capture_unplaced().\n"
+    "A probe that reports twice at one n gets a second row.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -799,18 +780,10 @@ static PyMethodDef MemoryCaptureObj_methods[] = {
     "    Probes or prefixes, with commas between, in the order of the\n"
     "    columns: \"rx.state,rx.code\". NULL or \"\" is every probe.\n"
     "\n"
-    "Returns\n"
-    "-------\n"
-    "int\n"
-    "    Events left out because they had no place; or ::DP_ERR_INVALID on a\n"
-    "    NULL, a capture still open, a name no probe has or the capture's\n"
-    "    own file, ::DP_ERR_MEMORY, or ::DP_ERR_SEND if a file cannot be\n"
-    "    read or written.\n"
-    "\n"
     "Raises\n"
     "------\n"
     "ValueError\n"
-    "    If the C call returns a negative value. The exception message is\n"
+    "    If the C call returns a non-zero status. The exception message is\n"
     "    ``write_csv: close the capture first, name only probes it has, and\n"
     "    give a path that can be written and is not its own file``, with the\n"
     "    return code appended (gh-869).\n"
@@ -830,7 +803,6 @@ static PyMethodDef MemoryCaptureObj_methods[] = {
     "...         tlm.emit(b, 1.0)\n"
     ">>> path = os.path.join(tempfile.mkdtemp(), \"agc.csv\")\n"
     ">>> cap.write_csv(path)\n"
-    "0\n"
     ">>> print(open(path).read(), end=\"\")\n"
     "sample,agc.gain_db,agc.p_avg\n"
     "0,0,1\n"
@@ -855,10 +827,7 @@ static PyMethodDef MemoryCaptureObj_methods[] = {
     "    Records to take from the front; 0 (the default) means all.\n"
     "index : bool, optional\n"
     "    When True each value is ``(n, values)`` — the input sample of each\n"
-    "    event, a whole number, so a real time axis is ``n / fs``. Events "
-    "that\n"
-    "    could not be placed on the input are left out of these pairs, and\n"
-    "    counted in ``unplaced``.\n"
+    "    event, a whole number, so a real time axis is ``n / fs``.\n"
     "blocks : list of (int, int or None), optional\n"
     "    One ``(index, nanoseconds)`` a block: its first input sample, as "
     "given\n"
@@ -866,11 +835,8 @@ static PyMethodDef MemoryCaptureObj_methods[] = {
     "    knows. Each value is then ``(t, values)`` with ``t`` a timestamp,\n"
     "    ``datetime64[ns]``: NaT for an event that lies before the first row "
     "or\n"
-    "    in a block without a time. One that was not placed is left out "
-    "here,\n"
-    "    too. Every block needs its\n"
-    "    row, and the indices rise. It needs a sample rate, from the "
-    "capture's\n"
+    "    in a block without a time. Every block needs its row, and the "
+    "indices rise. It needs a sample rate, from the capture's\n"
     "    clock.\n"
     "\n"
     "Returns\n"

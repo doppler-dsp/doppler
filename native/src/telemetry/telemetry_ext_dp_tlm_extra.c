@@ -64,9 +64,7 @@ TelemetryObj_read_dict (PyObject *obj, PyObject *args, PyObject *kwds)
       recs = (dp_tlm_rec_t *)PyMem_Malloc (cap * sizeof *recs);
       if (!recs)
         return PyErr_NoMemory ();
-      n_out = with_idx
-                  ? dp_tlm_read_placed (self->handle, (size_t)n_raw, recs, cap)
-                  : dp_tlm_read (self->handle, (size_t)n_raw, recs, cap);
+      n_out = dp_tlm_read (self->handle, (size_t)n_raw, recs, cap);
     }
 
   PyObject *out

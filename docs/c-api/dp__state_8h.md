@@ -113,11 +113,13 @@ _The standard state_ **bytes interface** _for doppler._[More...](#detailed-descr
 | define  | [**DP\_DEFINE\_POD\_STATE**](dp__state_8h.md#define-dp_define_pod_state) (pfx, STATE\_T, MAGIC, VERSION) `[**DP\_DEFINE\_POD\_STATE\_CHECKED**](dp__state_8h.md#define-dp_define_pod_state_checked) (pfx, STATE\_T, MAGIC, VERSION, [**DP\_POD\_ANY\_OK**](dp__state_8h.md#define-dp_pod_any_ok))`<br>_DP\_DEFINE\_POD\_STATE\_CHECKED with no predicate._  |
 | define  | [**DP\_DEFINE\_POD\_STATE\_CHECKED**](dp__state_8h.md#define-dp_define_pod_state_checked) (pfx, STATE\_T, MAGIC, VERSION, OK) `/* multi line expression */`<br>_Define the whole-struct state triplet for a pointer-free POD object, refusing a snapshot its object could never hold._  |
 | define  | [**DP\_DEFINE\_POD\_STATE\_TLM**](dp__state_8h.md#define-dp_define_pod_state_tlm) (pfx, STATE\_T, MAGIC, VERSION, MEMBER) `/* multi line expression */`<br>_DP\_DEFINE\_POD\_STATE\_TLM\_CHECKED with no predicate._  |
-| define  | [**DP\_DEFINE\_POD\_STATE\_TLM\_CHECKED**](dp__state_8h.md#define-dp_define_pod_state_tlm_checked) (pfx, STATE\_T, MAGIC, VERSION, MEMBER, OK) `/* multi line expression */`<br>_Whole-struct POD triplet for an object carrying a live telemetry attachment (or any other non-state member that must not travel in the blob), refusing a snapshot its object could never hold._  |
+| define  | [**DP\_DEFINE\_POD\_STATE\_TLM\_CHECKED**](dp__state_8h.md#define-dp_define_pod_state_tlm_checked) (pfx, STATE\_T, MAGIC, VERSION, MEMBER, OK) `/* multi line expression */`<br>_DP\_DEFINE\_POD\_STATE\_TLM\_RESTART for an object whose telemetry numbers nothing._  |
+| define  | [**DP\_DEFINE\_POD\_STATE\_TLM\_RESTART**](dp__state_8h.md#define-dp_define_pod_state_tlm_restart) (pfx, STATE\_T, MAGIC, VERSION, MEMBER, OK, RESTART) `/* multi line expression */`<br>_Whole-struct POD triplet for an object carrying a live telemetry attachment (or any other non-state member that must not travel in the blob), refusing a snapshot its object could never hold._  |
 | define  | [**DP\_DEFINE\_RUN**](dp__state_8h.md#define-dp_define_run) (pfx, STATE\_T, IN\_T, OUT\_T) `/* multi line expression */`<br>_Define the standard_ `<pfx>_run` _pure-transducer wrapper._ |
 | define  | [**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) (a, b, c, d) `/* multi line expression */`<br> |
 | define  | [**DP\_GET\_OPEN**](dp__state_8h.md#define-dp_get_open) (MAGIC, VERSION, BYTES) `/* multi line expression */`<br> |
 | define  | [**DP\_POD\_ANY\_OK**](dp__state_8h.md#define-dp_pod_any_ok) (p) `((void)(p), 1)`<br> |
+| define  | [**DP\_POD\_NO\_RESTART**](dp__state_8h.md#define-dp_pod_no_restart) (s) `((void)(s))`<br>_DP\_DEFINE\_POD\_STATE\_TLM\_RESTART's no-op._  |
 | define  | [**DP\_R\_CHILD**](dp__state_8h.md#define-dp_r_child) (r, pfx, child\_ptr) `/* multi line expression */`<br> |
 | define  | [**DP\_SET\_OPEN**](dp__state_8h.md#define-dp_set_open) (MAGIC, VERSION, BYTES) `/* multi line expression */`<br> |
 | define  | [**DP\_STATE\_ENDIAN**](dp__state_8h.md#define-dp_state_endian)  `1u /\* little-endian (x86-64, arm64 — doppler targets) \*/`<br> |
@@ -681,7 +683,7 @@ _DP\_DEFINE\_POD\_STATE\_TLM\_CHECKED with no predicate._
 
 ### define DP\_DEFINE\_POD\_STATE\_TLM\_CHECKED 
 
-_Whole-struct POD triplet for an object carrying a live telemetry attachment (or any other non-state member that must not travel in the blob), refusing a snapshot its object could never hold._ 
+_DP\_DEFINE\_POD\_STATE\_TLM\_RESTART for an object whose telemetry numbers nothing._ 
 ```C++
 #define DP_DEFINE_POD_STATE_TLM_CHECKED (
     pfx,
@@ -690,12 +692,37 @@ _Whole-struct POD triplet for an object carrying a live telemetry attachment (or
     VERSION,
     MEMBER,
     OK
+) `DP_DEFINE_POD_STATE_TLM_RESTART (pfx, STATE_T, MAGIC, VERSION, MEMBER, OK,  \ DP_POD_NO_RESTART )`
+```
+
+
+
+
+<hr>
+
+
+
+### define DP\_DEFINE\_POD\_STATE\_TLM\_RESTART 
+
+_Whole-struct POD triplet for an object carrying a live telemetry attachment (or any other non-state member that must not travel in the blob), refusing a snapshot its object could never hold._ 
+```C++
+#define DP_DEFINE_POD_STATE_TLM_RESTART (
+    pfx,
+    STATE_T,
+    MAGIC,
+    VERSION,
+    MEMBER,
+    OK,
+    RESTART
 ) `/* multi line expression */`
 ```
 
 
 
-Identical to DP\_DEFINE\_POD\_STATE\_CHECKED except that `MEMBER`  a struct member holding live pointers/ids (e.g. an object's `tlm` attachment)  is zeroed in the serialized copy (deterministic blobs, no leaked address) and kept live across set\_state (a restore must not clobber the receiving instance's attachment with the sender's stale one). 
+Identical to DP\_DEFINE\_POD\_STATE\_CHECKED except that `MEMBER`  a struct member holding live pointers/ids (e.g. an object's `tlm` attachment)  is zeroed in the serialized copy (deterministic blobs, no leaked address) and kept live across set\_state (a restore must not clobber the receiving instance's attachment with the sender's stale one).
+
+
+`RESTART` (s) runs once the snapshot is in place, and not when it is refused: an attachment that numbers its events ([**dp\_tlm\_event\_restart()**](dp__tlm__core_8h.md#function-dp_tlm_event_restart)) starts them over there, as the object's reset does. 
 
 
         
@@ -785,6 +812,22 @@ A POD predicate that accepts every snapshot: the unchecked form's.
 
 
         
+
+<hr>
+
+
+
+### define DP\_POD\_NO\_RESTART 
+
+_DP\_DEFINE\_POD\_STATE\_TLM\_RESTART's no-op._ 
+```C++
+#define DP_POD_NO_RESTART (
+    s
+) `((void)(s))`
+```
+
+
+
 
 <hr>
 

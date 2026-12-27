@@ -45,8 +45,6 @@ tlm_new_stamps (npy_intp n)
  * @param recs     Records to split; borrowed, only read.
  * @param n        Records in @p recs.
  * @param with_idx Non-zero to pair each value array with its input samples.
- *                 The caller has taken the events without a place out, by
- *                 dp_tlm_placed(), since those are no samples.
  * @param stamps   Each record's timestamp (dp_tlm_stamps()), to pair the
  *                 values with instead; NULL for none.
  * @return New reference to the dict, or NULL with an exception set.

@@ -74,7 +74,6 @@ struct dp_tlm_capture
   uint64_t dropped_at_open;
   uint64_t dropped;
   size_t   count;
-  uint64_t unplaced; /* of them, without a place on the input */
   int      closed;
   int      verdict; /* close()'s result, replayed on a second call */
 
@@ -351,16 +350,7 @@ write_sidecar (const dp_tlm_capture_t *c)
                                        : "mean");
       sep = ",";
     }
-  fprintf (f, "%s},\n  \"enables\": {", *sep ? "\n  " : "");
-  for (uint32_t i = 0; i < c->tlm->n_enables; i++)
-    {
-      fprintf (f, "%s\n    ", i ? "," : "");
-      json_str (f, c->tlm->enables[i].name);
-      fputs (": {\"delay\": ", f);
-      put_real (f, c->tlm->enables[i].delay, 17);
-      fputc ('}', f);
-    }
-  fprintf (f, "\n  }\n}\n");
+  fprintf (f, "%s}\n}\n", *sep ? "\n  " : "");
   return fclose (f) == 0 ? DP_OK : DP_ERR_SEND;
 }
 
@@ -450,13 +440,12 @@ drain (dp_tlm_capture_t *c)
             return rc;
           continue;
         }
-      dp_tlm_rec_t *to  = c->stage[c->active] + c->stage_n[c->active];
-      size_t        got = dp_tlm_read (c->tlm, room, to, room);
+      size_t got = dp_tlm_read (
+          c->tlm, room, c->stage[c->active] + c->stage_n[c->active], room);
       if (got == 0)
         break;
       c->stage_n[c->active] += got;
       c->count += got;
-      c->unplaced += got - dp_tlm_placed (to, got, NULL);
     }
 
   /* Probes registered since the last boundary raise the bound; catch up now,
@@ -603,12 +592,6 @@ dp_tlm_capture_dropped (const dp_tlm_capture_t *c)
   return c ? c->dropped : 0;
 }
 
-uint64_t
-dp_tlm_capture_unplaced (const dp_tlm_capture_t *c)
-{
-  return c ? c->unplaced : 0;
-}
-
 dp_tlm_t *
 dp_tlm_capture_context (const dp_tlm_capture_t *c)
 {
@@ -707,7 +690,6 @@ load_meta (dp_tlm_capture_t *c, const cJSON *meta)
   const cJSON *probes = cJSON_GetObjectItemCaseSensitive (meta, "probes");
   const cJSON *on   = cJSON_GetObjectItemCaseSensitive (meta, "probe_enables");
   const cJSON *cads = cJSON_GetObjectItemCaseSensitive (meta, "cadences");
-  const cJSON *ens  = cJSON_GetObjectItemCaseSensitive (meta, "enables");
   const cJSON *num  = cJSON_GetObjectItemCaseSensitive (meta, "records");
   if (!cJSON_IsObject (probes)
       || (cJSON_IsNumber (num) && num->valuedouble != (double)c->acc_n))
@@ -721,13 +703,7 @@ load_meta (dp_tlm_capture_t *c, const cJSON *meta)
       const cJSON *e      = cJSON_GetObjectItemCaseSensitive (on, p->string);
       int          enable = 0;
       if (cJSON_IsString (e) && strcmp (e->valuestring, "block") != 0)
-        {
-          enable             = dp_tlm_enable (c->tlm, e->valuestring);
-          const cJSON *delay = cJSON_GetObjectItemCaseSensitive (
-              cJSON_GetObjectItemCaseSensitive (ens, e->valuestring), "delay");
-          if (cJSON_IsNumber (delay))
-            (void)dp_tlm_enable_delay (c->tlm, enable, delay->valuedouble);
-        }
+        enable = dp_tlm_enable (c->tlm, e->valuestring);
       if (dp_tlm_probe_on (c->tlm, p->string, 1, enable) != id)
         return DP_ERR_INVALID;
       const cJSON *sampler = cJSON_GetObjectItemCaseSensitive (
@@ -766,8 +742,7 @@ dp_tlm_capture_load (const char *path)
   if (!c->acc)
     goto done;
   c->acc_n = c->acc_cap = c->count = size / sizeof (dp_tlm_rec_t);
-  c->unplaced = c->count - dp_tlm_placed (c->acc, c->acc_n, NULL);
-  json        = read_file (side, &(size_t){ 0 });
+  json                             = read_file (side, &(size_t){ 0 });
   if (!json)
     goto done;
   errno   = 0; /* from here on it is what is in the files */
@@ -937,7 +912,7 @@ csv_over_itself (const dp_tlm_capture_t *c, const char *path)
   return hit;
 }
 
-int64_t
+int
 dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
                           const char *probes)
 {
@@ -950,32 +925,29 @@ dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
       dp_tlm_capture_t *m = dp_tlm_capture_load (c->path);
       if (!m)
         return DP_ERR_SEND;
-      const int64_t rc = dp_tlm_capture_write_csv (m, path, probes);
+      const int rc = dp_tlm_capture_write_csv (m, path, probes);
       (void)dp_tlm_capture_destroy (m);
       return rc;
     }
 
-  const size_t np   = dp_tlm_probe_count (c->tlm);
-  int64_t      lost = DP_ERR_MEMORY;
-  size_t       n    = 0;
-  csv_table_t *k    = (csv_table_t *)dp_xcalloc (1, sizeof *k);
-  csv_key_t *key = (csv_key_t *)dp_reallocn (NULL, c->acc_n + 1, sizeof *key);
-  FILE      *f   = NULL;
+  const size_t np = dp_tlm_probe_count (c->tlm);
+  int          rc = DP_ERR_MEMORY;
+  size_t       n  = 0;
+  csv_table_t *k  = (csv_table_t *)dp_xcalloc (1, sizeof *k);
+  csv_key_t *key  = (csv_key_t *)dp_reallocn (NULL, c->acc_n + 1, sizeof *key);
+  FILE      *f    = NULL;
   if (!key)
     goto done;
-  lost = DP_ERR_INVALID;
+  rc = DP_ERR_INVALID;
   if (!csv_columns (k, c->tlm, probes))
     goto done;
-  lost = 0;
+  rc = DP_OK;
   for (size_t i = 0; i < c->acc_n; i++)
     {
       const dp_tlm_rec_t *r = &c->acc[i];
       if (r->probe >= np || k->col[r->probe] < 0)
         continue;
-      if (r->n == DP_TLM_UNPLACED)
-        lost++;
-      else
-        key[n++] = (csv_key_t){ r->n, 0, i };
+      key[n++] = (csv_key_t){ r->n, 0, i };
     }
   qsort (key, n, sizeof *key, csv_order);
   /* A cadence's record is written after others of its sample, so the rows of
@@ -993,7 +965,7 @@ dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
   f = fopen (path, "wb");
   if (!f)
     {
-      lost = DP_ERR_SEND;
+      rc = DP_ERR_SEND;
       goto done;
     }
   fputs ("sample", f);
@@ -1015,9 +987,9 @@ dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
     }
   const int bad = ferror (f);
   if (fclose (f) != 0 || bad)
-    lost = DP_ERR_SEND;
+    rc = DP_ERR_SEND;
 done:
   free (key);
   free (k);
-  return lost;
+  return rc;
 }

@@ -255,7 +255,6 @@ main (void)
     DP_CHECK (dp_tlm_probe (t, "rx.sync.mu", 4) == 2);
     int en = dp_tlm_enable (t, "rx.symbol");
     DP_CHECK (dp_tlm_probe_on (t, "rx.sym.i", 1, en) == 3);
-    DP_CHECK (dp_tlm_enable_delay (t, en, 1234.5) == DP_OK);
 
     /* A clock that exists but states NO rate -- raw and CSV sources carry
        none. "rate unknown" and "exactly 0 Hz" must not be the same bytes, so
@@ -276,11 +275,9 @@ main (void)
         DP_CHECK (strstr (js, "\"rx.car.e\": 0") != NULL);
         DP_CHECK (strstr (js, "\"rx.car.freq\": 1") != NULL);
         DP_CHECK (strstr (js, "\"rx.sync.mu\": 2") != NULL);
-        /* Which event each is sampled on, and each event's delay. */
+        /* Which event each is sampled on. */
         DP_CHECK (strstr (js, "\"rx.car.e\": \"block\"") != NULL);
         DP_CHECK (strstr (js, "\"rx.sym.i\": \"rx.symbol\"") != NULL);
-        DP_CHECK (strstr (js, "\"block\": {\"delay\": 0}") != NULL);
-        DP_CHECK (strstr (js, "\"rx.symbol\": {\"delay\": 1234.5}") != NULL);
         DP_CHECK (strstr (js, "\"fs\"") == NULL);
         /* An omitted probe would make a record's `probe` field unresolvable,
            so silence about a silent probe is not acceptable. */
@@ -637,7 +634,6 @@ main (void)
         dp_tlm_t *t = dp_tlm_create (8);
         const int e = dp_tlm_enable (t, "rx.epoch");
         const int s = dp_tlm_enable (t, "rx.symbol");
-        DP_REQUIRE (dp_tlm_enable_delay (t, s, 12.5) == DP_OK);
         const int a = dp_tlm_probe_on (t, "rx.epoch.e", 1, e);
         const int b = dp_tlm_probe_on (t, "rx.sym.i", 1, s);
         DP_REQUIRE (dp_tlm_set_cadence (t, "rx.epoch", 100, NULL) == DP_OK);
@@ -655,25 +651,20 @@ main (void)
         for (int k = 0; k < 5; k++)
           {
             dp_tlm_set_now (t, (uint64_t)k * 100);
-            dp_tlm_latch (t, e, (dp_tlm_at_t){ k * 100 - (k > 0), 0, 0 });
+            dp_tlm_latch (t, e, (uint64_t)(k * 100 - (k > 0)));
             dp_tlm_emit (t, a, ev[k]);
-            const int64_t at[] = { 10, 100, 250 };
-            const double  v[]  = { -1.0, 5.0, 6.0 };
+            const uint64_t at[] = { 10, 100, 250 };
+            const double   v[]  = { -1.0, 5.0, 6.0 };
             for (int m = 0; m < 3; m++)
-              if (at[m] / 100 == k)
+              if (at[m] / 100 == (uint64_t)k)
                 {
-                  dp_tlm_latch (t, s, (dp_tlm_at_t){ at[m], 0, 0 });
+                  dp_tlm_latch (t, s, at[m]);
                   dp_tlm_emit (t, b, v[m]);
                 }
             if (k == 1)
               {
                 dp_tlm_emit (t, c, 7.0);
                 dp_tlm_emit (t, c, 8.0);
-                /* Two events nobody could place: no row, and counted. */
-                dp_tlm_probe_on (t, "lost", 1, e);
-                dp_tlm_latch (t, e, (dp_tlm_at_t){ 0, 0, 1 });
-                dp_tlm_emit (t, dp_tlm_probe_id (t, "lost"), 1.0);
-                dp_tlm_emit (t, dp_tlm_probe_id (t, "lost"), 1.0);
               }
             if (k == 2)
               dp_tlm_emit (t, c, (double)NAN);
@@ -686,19 +677,10 @@ main (void)
         /* "a" is no prefix of the quoted name, which has no dot. */
         DP_CHECK (dp_tlm_capture_write_csv (cap, csv[file], cols)
                   == DP_ERR_INVALID);
-        DP_CHECK (dp_tlm_capture_write_csv (cap, csv[file], NULL) == 2);
-        DP_CHECK (dp_tlm_capture_unplaced (cap) == 2);
+        DP_CHECK (dp_tlm_capture_write_csv (cap, csv[file], NULL) == DP_OK);
         size_t len = 0;
         char  *got = slurp (csv[file], &len);
         DP_REQUIRE (got != NULL);
-        /* All but the last column, which is "lost" and empty. */
-        char *w = got, *r = got;
-        for (; *r; r++)
-          if (r[0] == ',' && (r[1] == '\n' || strncmp (r, ",lost", 5) == 0))
-            r += r[1] == '\n' ? 0 : 4;
-          else
-            *w++ = *r;
-        *w = '\0';
         DP_CHECK (strcmp (got, want) == 0);
         if (strcmp (got, want) != 0)
           DP_TEST_ERR ("%s\n---\n%s\n", got, want);
@@ -746,11 +728,8 @@ main (void)
     DP_CHECK (dp_tlm_probe_id (t, "rx.sym.i.min") == 2);
     DP_CHECK (strcmp (dp_tlm_probe_name (t, 3), "a,\"b\"") == 0);
     DP_CHECK (strcmp (t->enables[t->probes[1].enable].name, "rx.symbol") == 0);
-    DP_CHECK (t->enables[t->probes[1].enable].delay == 12.5);
     DP_CHECK (t->probes[3].enable == 0);
     DP_CHECK (dp_tlm_capture_fs (m) == 1e6);
-    DP_CHECK (dp_tlm_capture_unplaced (m) == 2);
-    DP_CHECK (dp_tlm_capture_unplaced (NULL) == 0);
     size_t len = 0;
     char  *raw = slurp (path[1], &len);
     DP_REQUIRE (raw != NULL);
@@ -796,20 +775,24 @@ main (void)
     const char *got = NULL;
     for (size_t i = 0; !got && i < sizeof names / sizeof *names; i++)
       got = setlocale (LC_NUMERIC, names[i]);
+#if defined __APPLE__ || defined _WIN32
+    /* Part of these systems, so the check runs there; on Linux the locales
+     * are the installation's choice. */
+    DP_REQUIRE (got != NULL);
+#endif
     printf ("decimal comma: %s\n", got ? got : "no such locale here, not run");
     if (got)
       {
         char path[200];
         snprintf (path, sizeof path, "%s", scratch ("comma"));
-        dp_tlm_t *t  = dp_tlm_create (64);
-        const int e  = dp_tlm_enable (t, "rx.symbol");
-        const int id = dp_tlm_probe_on (t, "rx.x", 1, e);
-        DP_CHECK (dp_tlm_enable_delay (t, e, 12.5) == DP_OK);
+        dp_tlm_t         *t  = dp_tlm_create (64);
+        const int         e  = dp_tlm_enable (t, "rx.symbol");
+        const int         id = dp_tlm_probe_on (t, "rx.x", 1, e);
         dp_sample_clock_t clk;
         dp_sample_clock_init (&clk, 1234567.25, 1);
         dp_tlm_capture_t *c = dp_tlm_capture_open (t, 8, path, &clk);
         DP_REQUIRE (c != NULL);
-        dp_tlm_latch (t, e, (dp_tlm_at_t){ 3, 0, 0 });
+        dp_tlm_latch (t, e, 3);
         dp_tlm_emit (t, id, 0.5);
         DP_CHECK (dp_tlm_capture_close (c) == DP_OK);
         dp_tlm_capture_destroy (c);
@@ -819,7 +802,22 @@ main (void)
         if (m)
           {
             DP_CHECK (dp_tlm_capture_fs (m) == 1234567.25);
-            DP_CHECK (dp_tlm_capture_context (m)->enables[1].delay == 12.5);
+            /* The table's bytes are the same: a comma would split a cell. */
+            const char *csv = "tlm_capture_comma.csv";
+            char       *tab[2];
+            size_t      len[2];
+            for (int k = 0; k < 2; k++)
+              {
+                DP_CHECK (dp_tlm_capture_write_csv (m, csv, NULL) == 0);
+                tab[k] = slurp (csv, &len[k]);
+                DP_REQUIRE (tab[k] != NULL);
+                (void)setlocale (LC_NUMERIC, "C");
+              }
+            DP_CHECK (strcmp (tab[1], "sample,rx.x\n3,0.5\n") == 0);
+            DP_CHECK (len[0] == len[1] && strcmp (tab[0], tab[1]) == 0);
+            free (tab[0]);
+            free (tab[1]);
+            remove (csv);
             dp_tlm_capture_destroy (m);
           }
         (void)scratch ("comma");

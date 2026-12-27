@@ -2,13 +2,14 @@
  * @file dp_tlm_clock.c
  * @brief Where telemetry says an event was, against integer arithmetic.
  *
- * A stand-in for an instrumented object: an event every 2750 and a bit input
- * samples, a period no block size divides, known exactly in 1/2^32 of a
- * sample. Each event is reported only once the object has taken HELD more
- * samples, as a symbol is that comes out of filters behind its strobe. The
- * same input is cut into blocks in several ways, numbered from 0 and from
- * above 2^37, with and without samples lost, and every record is compared
- * with where its event was.
+ * A stand-in for an instrumented object: an event every 2753 input samples, a
+ * period that divides none of the blocks. The same input is cut into blocks
+ * in several ways, numbered from 0 and from above 2^37, with and without
+ * samples lost, and every record is compared with the sample its event was
+ * observed on.
+ *
+ * And a symbol made of partial sums: what a counter of slips reads from each
+ * partial's own sample, and from the end of its code period.
  *
  * And a cadence: what each sampler wrote, against the same figure worked out
  * from the records of every event, over a fade.
@@ -20,6 +21,7 @@
  *   validate_dp_tlm_clock --check    the regression subset
  *   ... --emit                       CSV blocks, for the report
  */
+#include "doppler/ccsds/ccsds_415.h"
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include "doppler/dp_tlm_capture/dp_tlm_capture_core.h"
 #include "dp_rng_test.h"
@@ -29,10 +31,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The event's period, in 1/2^32 of a sample. */
-#define PERIOD (((uint64_t)2750 << 32) + 0x9E3779B9u)
-/* Two code periods and a bit: what a symbol can lie behind the input. */
-#define HELD 6000
+/* Samples from one event to the next. */
+#define PERIOD 2753
 
 static int g_emit;
 
@@ -40,64 +40,45 @@ static int g_emit;
 
 typedef struct
 {
-  dp_tlm_t       *tlm;
-  dp_tlm_count_t *count;
-  int             en, id, blk; /* the enable, its probe, a block probe */
-  uint64_t        own;         /* samples taken                        */
-  uint64_t        k;           /* the next event to report             */
+  dp_tlm_t      *tlm;
+  dp_tlm_event_t ev;
+  int            id, blk; /* its probe, and one of the block */
+  uint64_t       own;     /* samples taken                   */
+  uint64_t       k;       /* the next event to report        */
 } obj_t;
 
-/* The part inside runs at half the object's rate and starts 8 samples in:
-   what the object adds as the part's composer. */
-static dp_tlm_at_t
-part_to_object (const void *owner, dp_tlm_at_t at)
-{
-  (void)owner;
-  const uint64_t f = (uint64_t)at.frac * 2;
-  at.n             = at.n * 2 + (int64_t)(f >> 32) + 8;
-  at.frac          = (uint32_t)f;
-  return at;
-}
-
-/* Event k on the object's own count, in 1/2^32 of a sample. Even, so that
-   the part can state half of it. */
+/* The sample event k is observed on, on the object's own count. */
 static uint64_t
 place (uint64_t k)
 {
-  return ((k + 1) * PERIOD) & ~(uint64_t)1;
+  return (k + 1) * PERIOD;
 }
 
 static int
 obj_attach (obj_t *o, dp_tlm_t *tlm, uint32_t decim)
 {
   memset (o, 0, sizeof *o);
-  o->tlm   = tlm;
-  o->en    = dp_tlm_enable (tlm, "o.event");
-  o->count = dp_tlm_count (tlm, "o", 0);
-  DP_REQUIRE (o->count != NULL);
-  DP_REQUIRE (dp_tlm_enable_carry (tlm, o->en, part_to_object, NULL) == DP_OK);
-  DP_REQUIRE (dp_tlm_enable_carry (tlm, o->en, dp_tlm_count_carry, o->count)
-              == DP_OK);
-  o->id  = dp_tlm_probe_on (tlm, "o.k", decim, o->en);
-  o->blk = dp_tlm_probe (tlm, "o.block", decim);
-  DP_REQUIRE (o->id >= 0 && o->blk >= 0);
-  dp_tlm_hold (tlm, HELD);
+  o->tlm       = tlm;
+  const int en = dp_tlm_event_attach (&o->ev, tlm, DP_TLM_OWN, "o", "event");
+  o->id        = dp_tlm_probe_on (tlm, "o.k", decim, en);
+  o->blk       = dp_tlm_probe (tlm, "o.block", decim);
+  DP_REQUIRE (en > 0 && o->id >= 0 && o->blk >= 0);
   return 0;
 }
 
 static void
 obj_steps (obj_t *o, uint64_t n)
 {
-  (void)dp_tlm_count_take (o->count, n);
-  o->own += n;
-  for (; (place (o->k) >> 32) + HELD < o->own; o->k++)
+  dp_tlm_event_take (o->tlm, &o->ev, n);
+  for (; place (o->k) < o->own + n; o->k++)
     {
-      const uint64_t half = (place (o->k) - ((uint64_t)8 << 32)) / 2;
-      dp_tlm_latch (o->tlm, o->en,
-                    (dp_tlm_at_t){ (int64_t)(half >> 32), (uint32_t)half, 0 });
-      dp_tlm_emit (o->tlm, o->id, (double)(o->k & 0xFFFFFF));
-      dp_tlm_emit (o->tlm, o->blk, (double)(o->k & 0xFFFFFF));
+      const int32_t id = o->id;
+      const size_t  at = (size_t)(place (o->k) - o->own);
+      const double  v  = (double)(o->k & 0xFFFFFF);
+      dp_tlm_events (o->tlm, &o->ev, &id, 1, &at, &v, 1);
+      dp_tlm_emit (o->tlm, o->blk, v);
     }
+  o->own += n;
 }
 
 /* ── the cuts ───────────────────────────────────────────────────────────── */
@@ -150,11 +131,11 @@ run (const cut_t *c, uint64_t total, uint64_t base, uint32_t decim,
   return 0;
 }
 
-/* How many samples a record is from the one that holds `base` + `q32`/2^32. */
+/* How many samples a record is from the one its event was on. */
 static double
-off_by (const dp_tlm_rec_t *r, uint64_t base, uint64_t q32)
+off_by (const dp_tlm_rec_t *r, uint64_t base, uint64_t at)
 {
-  return (double)(int64_t)(r->n - base - (q32 >> 32));
+  return (double)(int64_t)(r->n - base - at);
 }
 
 /* Every record of `probe`, against its event's place. */
@@ -214,8 +195,9 @@ placing (uint64_t total)
                       "worst %g, by the block %.4g, differ %zu\n",
                       CUTS[c].name, b ? 37 : 0, decim, seen, w, k, differ);
             DP_CHECK_MSG (seen > 100, "events were reported");
-            DP_CHECK_MSG (w == 0.0, "on the sample that holds the event");
-            DP_CHECK_MSG (k > 100.0, "the block's index is seen to be worse");
+            DP_CHECK_MSG (w == 0.0, "on the sample that brought the event");
+            DP_CHECK_MSG (CUTS[c].size == 1 ? k == 0.0 : k > 100.0,
+                          "the block's index is only as fine as its block");
             DP_CHECK_MSG (differ == 0 && drop == 0, "the cut leaves no trace");
             DP_CHECK_MSG (c == 0 || blk > 0, "and that comparison can tell");
             free (r);
@@ -225,57 +207,55 @@ placing (uint64_t total)
   return 0;
 }
 
-/* Samples lost every `every` samples: each event keeps the numbering of the
-   sample it was on, or is unplaced; it never takes a neighbor's. */
+/* Samples lost every `every` samples, and the caller's index given only
+   there: each event has the numbering of the stretch it was in. Beside it an
+   object that is never told, whose count runs on over the gap. */
 static int
 jumps (uint64_t total)
 {
   const uint64_t every[] = { 50000, 5000, 500, 50 };
   if (g_emit)
-    printf ("# jumps\nevery,events,unplaced,wrong,behind,naive_wrong\n");
+    printf ("# jumps\nevery,events,wrong,untold_wrong\n");
   for (size_t j = 0; j < sizeof every / sizeof every[0]; j++)
     {
-      const uint64_t gap = 777;
-      dp_tlm_t      *tlm = dp_tlm_create (1u << 12);
-      obj_t          o;
-      size_t         seen = 0, lost = 0, wrong = 0, naive = 0;
-      DP_REQUIRE (tlm != NULL);
-      DP_REQUIRE (obj_attach (&o, tlm, 1) == 0);
-      for (uint64_t b = 0; b * every[j] < total; b++)
+      const uint64_t gap   = 777;
+      size_t         seen  = 0;
+      size_t         bad[] = { 0, 0 };
+      for (int told = 0; told < 2; told++)
         {
-          dp_tlm_rec_t r[64];
-          size_t       n;
-          dp_tlm_set_now (tlm, b * (every[j] + gap));
-          obj_steps (&o, every[j]);
-          while ((n = dp_tlm_read (tlm, 0, r, 64)) > 0)
-            for (size_t i = 0; i < n; i++)
-              if (r[i].probe == 0)
-                {
-                  const uint64_t q  = place (seen++);
-                  const uint64_t at = (q >> 32) / every[j] * gap;
-                  const double   d  = off_by (&r[i], at, q);
-                  /* The numbering of the block it was reported in. */
-                  naive += b * gap != at;
-                  if (r[i].n == DP_TLM_UNPLACED)
-                    lost++;
-                  else
-                    wrong += d != 0.0;
-                }
+          dp_tlm_t *tlm = dp_tlm_create (1u << 12);
+          obj_t     o;
+          DP_REQUIRE (tlm != NULL);
+          DP_REQUIRE (obj_attach (&o, tlm, 1) == 0);
+          seen = 0;
+          for (uint64_t b = 0; b * every[j] < total; b++)
+            {
+              dp_tlm_rec_t r[64];
+              size_t       n;
+              if (told)
+                dp_tlm_set_now (tlm, b * (every[j] + gap));
+              obj_steps (&o, every[j] / 2); /* two blocks a stretch */
+              obj_steps (&o, every[j] - every[j] / 2);
+              while ((n = dp_tlm_read (tlm, 0, r, 64)) > 0)
+                for (size_t i = 0; i < n; i++)
+                  if (r[i].probe == o.id)
+                    {
+                      const uint64_t at = place (seen++);
+                      bad[told]
+                          += off_by (&r[i], at / every[j] * gap, at) != 0.0;
+                    }
+            }
+          dp_tlm_destroy (tlm);
         }
-      /* An event is unplaced when it lies behind more jumps than are kept. */
-      const uint64_t behind = HELD / every[j];
       if (g_emit)
-        printf ("%llu,%zu,%zu,%zu,%llu,%zu\n", (unsigned long long)every[j],
-                seen, lost, wrong, (unsigned long long)behind, naive);
+        printf ("%llu,%zu,%zu,%zu\n", (unsigned long long)every[j], seen,
+                bad[1], bad[0]);
       else
-        printf ("jumps    every %5llu: %zu events, %zu unplaced, %zu wrong, "
-                "%zu by the block's own\n",
-                (unsigned long long)every[j], seen, lost, wrong, naive);
-      DP_CHECK_MSG (seen > 100 && wrong == 0, "no event is placed wrong");
-      DP_CHECK_MSG (naive > 0, "the block's own numbering would be");
-      DP_CHECK_MSG (behind < DP_TLM_COUNT_SPANS ? lost == 0 : lost == seen,
-                    "unplaced only behind more jumps than are kept");
-      dp_tlm_destroy (tlm);
+        printf ("jumps    every %5llu: %zu events, %zu wrong, %zu where the "
+                "object is not told\n",
+                (unsigned long long)every[j], seen, bad[1], bad[0]);
+      DP_CHECK_MSG (seen > 100 && bad[1] == 0, "no event is placed wrong");
+      DP_CHECK_MSG (bad[0] > 0, "an object that is not told would be");
     }
   return 0;
 }
@@ -302,7 +282,7 @@ thinning (uint64_t events)
       const uint32_t len   = 1 + dp_xs32 (&rng) % 100;
       if (silent == 0 && start == 0)
         silent = len;
-      dp_tlm_latch (t, e, (dp_tlm_at_t){ (int64_t)k, 0, 0 });
+      dp_tlm_latch (t, e, k);
       dp_tlm_emit (t, always, 0.0);
       if (silent)
         silent--;
@@ -405,24 +385,24 @@ cadence (uint64_t total)
             "dropped\n");
   for (size_t c = 0; c < NCUTS; c++)
     {
-      dp_tlm_t *t   = dp_tlm_create (1);
-      uint32_t  rng = 4164u;
-      int       en[2], id[2], raw[2];
+      dp_tlm_t      *t   = dp_tlm_create (1);
+      uint32_t       rng = 4164u;
+      int            id[2], raw[2];
+      dp_tlm_event_t ev[2];
       DP_REQUIRE (t != NULL);
       for (int e = 0; e < 2; e++)
         {
-          char name[DP_TLM_NAME_MAX];
-          en[e] = dp_tlm_enable (t, EVENT[e]);
+          char      name[DP_TLM_NAME_MAX];
+          const int en
+              = dp_tlm_event_attach (&ev[e], t, DP_TLM_OWN, "at", EVENT[e]);
           snprintf (name, sizeof name, "on.%s", EVENT[e]);
-          id[e] = dp_tlm_probe_on (t, name, 1, en[e]);
+          id[e] = dp_tlm_probe_on (t, name, 1, en);
           snprintf (name, sizeof name, "raw.%s", EVENT[e]);
-          raw[e] = dp_tlm_probe_on (t, name, 1, en[e]);
+          raw[e] = dp_tlm_probe_on (t, name, 1, en);
           DP_REQUIRE (id[e] >= 0 && raw[e] >= 0);
         }
       DP_REQUIRE (dp_tlm_set_cadence (t, "on", STEP, "last,min,max,mean")
                   == DP_OK);
-      dp_tlm_count_t *count = dp_tlm_count (t, "on", 0);
-      DP_REQUIRE (count != NULL);
       const cut_t      *cut = &CUTS[c];
       dp_tlm_capture_t *cap = dp_tlm_capture_open (
           t, cut->size ? (size_t)cut->size : (size_t)total, NULL, NULL);
@@ -437,19 +417,19 @@ cadence (uint64_t total)
           if (len > total - at)
             len = total - at;
           dp_tlm_set_now (t, base + at);
-          (void)dp_tlm_count_take (count, len);
           for (int e = 0; e < 2; e++)
-            for (; next[e] < at + len; next[e] += e ? 3701 : 2750)
+            for (dp_tlm_event_take (t, &ev[e], len); next[e] < at + len;
+                 next[e] += e ? 3701 : 2750)
               {
                 const uint64_t n = next[e];
                 if (e && n > total / 4 && n < total / 2)
                   continue; /* the fade: many cadences, many blocks */
                 const double v
                     = (double)(uint32_t)(n * 2654435761u) / 1e9 - 2.0;
-                dp_tlm_latch (t, en[e],
-                              (dp_tlm_at_t){ (int64_t)(base + n), 0, 0 });
-                dp_tlm_emit (t, id[e], v);
-                dp_tlm_emit (t, raw[e], v);
+                const int32_t on[2]  = { id[e], raw[e] };
+                const double  row[2] = { v, v };
+                const size_t  i      = (size_t)(n - at);
+                dp_tlm_events (t, &ev[e], on, 2, &i, row, 1);
               }
           at += len;
         }
@@ -494,6 +474,56 @@ cadence (uint64_t total)
   return 0;
 }
 
+/* ── a symbol made of partial sums ──────────────────────────────────────── */
+
+/* A counter of slips reads a symbol's time, takes off the symbols before it,
+   and calls a step of over 0.75 symbol a slip. None slips here, so what it
+   counts is false. `w` partials a code period; the symbol comes out with the
+   partial that holds its last input, `lead` symbols after its middle. Its
+   time is where that partial closed, or where the period did. */
+static size_t
+false_slips (double rc, int w, double lead, int by_partial, size_t symbols)
+{
+  const double fs = 11e6, rs = 3000.0, period = 1023.0 / rc;
+  const double step = by_partial ? period / w : period;
+  double       ref  = 0.0;
+  size_t       n    = 0;
+  for (size_t k = 0; k < symbols; k++)
+    {
+      const double out  = ((double)k + 0.5 + lead) / rs;
+      const double tick = floor (ceil (out / step) * step * fs);
+      const double off  = tick / fs * rs - 0.5 - (double)k;
+      if (k && fabs (off - ref) <= 0.75)
+        continue;
+      n += k != 0;
+      ref = round (off);
+    }
+  return n;
+}
+
+/* 415's chip rates at 2.2 and 2.8 GHz, by the pipeline's delay in tenths of a
+   symbol. */
+static int
+partials (size_t symbols)
+{
+  const double RC[2]
+      = { dp_ccsds_415_chip_rate (2.2e9), dp_ccsds_415_chip_rate (2.8e9) };
+  size_t own = 0, late = 0;
+  for (int r = 0; r < 2; r++)
+    for (int d = 0; d < 10; d++)
+      {
+        own += false_slips (RC[r], 4, d / 10.0, 1, symbols);
+        late += false_slips (RC[r], 4, d / 10.0, 0, symbols);
+      }
+  if (!g_emit)
+    printf ("slips counted where there are none: %zu by each partial's own "
+            "sample, %zu by its period's end\n",
+            own, late);
+  DP_CHECK_MSG (own == 0, "a partial's own sample shows no false slip");
+  DP_CHECK_MSG (late > 0, "the period's end would");
+  return 0;
+}
+
 int
 main (int argc, char **argv)
 {
@@ -509,6 +539,7 @@ main (int argc, char **argv)
   DP_REQUIRE (jumps (total) == 0);
   DP_REQUIRE (thinning (check ? 20000u : 5000000u) == 0);
   DP_REQUIRE (cadence (total) == 0);
+  DP_REQUIRE (partials (60000) == 0);
   if (g_emit)
     return dp_test_fails_ ? 1 : 0;
   DP_TEST_END ("validate_dp_tlm_clock");

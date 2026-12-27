@@ -260,8 +260,8 @@ dp_ring_head_ok (size_t head, size_t cap)
 #define DP_DEFINE_POD_STATE(pfx, STATE_T, MAGIC, VERSION)                     \
   DP_DEFINE_POD_STATE_CHECKED (pfx, STATE_T, MAGIC, VERSION, DP_POD_ANY_OK)
 
-#define DP_DEFINE_POD_STATE_TLM_CHECKED(pfx, STATE_T, MAGIC, VERSION, MEMBER, \
-                                        OK)                                   \
+#define DP_DEFINE_POD_STATE_TLM_RESTART(pfx, STATE_T, MAGIC, VERSION, MEMBER, \
+                                        OK, RESTART)                                   \
   size_t pfx##_state_bytes (const STATE_T *s)                                 \
   {                                                                           \
     (void)s;                                                                  \
@@ -289,8 +289,16 @@ dp_ring_head_ok (size_t head, size_t cap)
       return DP_ERR_INVALID;                                                  \
     _c.MEMBER = s->MEMBER; /* keep the live attachment */                     \
     *s = _c;                                                                  \
+    RESTART (s);                                                              \
     return DP_OK;                                                             \
   }
+
+#define DP_POD_NO_RESTART(s) ((void)(s))
+
+#define DP_DEFINE_POD_STATE_TLM_CHECKED(pfx, STATE_T, MAGIC, VERSION, MEMBER, \
+                                        OK)                                   \
+  DP_DEFINE_POD_STATE_TLM_RESTART (pfx, STATE_T, MAGIC, VERSION, MEMBER, OK,  \
+                                   DP_POD_NO_RESTART)
 
 #define DP_DEFINE_POD_STATE_TLM(pfx, STATE_T, MAGIC, VERSION, MEMBER)         \
   DP_DEFINE_POD_STATE_TLM_CHECKED (pfx, STATE_T, MAGIC, VERSION, MEMBER,      \

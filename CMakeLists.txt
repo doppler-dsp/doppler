@@ -1345,6 +1345,16 @@ target_include_directories(test_dp_s415_draw
 target_compile_options(test_dp_s415_draw PRIVATE -O2)
 add_test(NAME test_dp_s415_draw COMMAND test_dp_s415_draw)
 
+# native/tests/dp_tlm_place_test.h: where an object's telemetry says its events
+# were. The self-test hands it an object with one fault at a time.
+add_executable(test_dp_tlm_place native/tests/test_dp_tlm_place.c)
+target_link_libraries(test_dp_tlm_place PRIVATE doppler_lib_static
+                                                ${DP_MATH_LIBRARY})
+target_include_directories(test_dp_tlm_place
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+add_test(NAME test_dp_tlm_place COMMAND test_dp_tlm_place)
+
 # native/tests/dp_state_test.h is 12 lines and 31 test files call it -- the
 # highest leverage per line in the family, and the only evidence most
 # serializable objects have that their state interface works. Its macro pastes

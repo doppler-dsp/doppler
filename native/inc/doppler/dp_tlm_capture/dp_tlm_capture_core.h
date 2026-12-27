@@ -390,18 +390,6 @@ size_t dp_tlm_capture_read (const dp_tlm_capture_t *c, size_t n,
 uint64_t dp_tlm_capture_dropped (const dp_tlm_capture_t *c);
 
 /**
- * @brief Records of events that have no place on the input.
- *
- * They are among dp_tlm_capture_count()'s and in dp_tlm_capture_records(),
- * their @c n ::DP_TLM_UNPLACED.  dp_tlm_capture_write_csv() leaves them out,
- * and so does a reader that pairs values with their input samples.
- *
- * @param c  The capture; NULL returns 0.
- * @return How many the boundaries so far have collected.
- */
-uint64_t dp_tlm_capture_unplaced (const dp_tlm_capture_t *c);
-
-/**
  * @brief The context this capture drains, borrowed.
  *
  * A capture's records carry probe *ids*; turning those back into names needs
@@ -429,8 +417,8 @@ double dp_tlm_capture_fs (const dp_tlm_capture_t *c);
 /**
  * @brief Reads a filed capture back: a closed capture held in memory.
  *
- * It has the records, and a context of its own with the probes, enables and
- * delays the sidecar names, so everything that works on a capture made here
+ * It has the records, and a context of its own with the probes and
+ * enables the sidecar names, so everything that works on a capture made here
  * works on one from a file.  Nothing can be attached to it.
  *
  * @param path  The file dp_tlm_capture_open() was given; its `<path>-meta`
@@ -471,20 +459,16 @@ dp_tlm_capture_t *dp_tlm_capture_load (const char *path);
  * and describes nothing any more.  Write the object's state or lock probe
  * beside it, which is the column that tells.
  *
- * A probe that reports twice at one @c n gets a second row.  Events without a
- * place have no row; the return value says how many there were, which for
- * every probe is dp_tlm_capture_unplaced().
+ * A probe that reports twice at one @c n gets a second row.
  *
  * @param c       A closed capture, of memory or of a file.
  * @param path    CSV file; truncated if it exists.  Not the capture's own
  *                file or sidecar, which is refused.
  * @param probes  Probes or prefixes, with commas between, in the order of the
  *                columns: "rx.state,rx.code".  NULL or "" is every probe.
- * @return Events left out because they had no place; or ::DP_ERR_INVALID on
- *         a NULL, a capture still open, a name no probe has or the
- *         capture's own file,
- *         ::DP_ERR_MEMORY, or ::DP_ERR_SEND if a file cannot be read or
- *         written.
+ * @return ::DP_OK; ::DP_ERR_INVALID on a NULL, a capture still open, a name
+ *         no probe has or the capture's own file; ::DP_ERR_MEMORY; or
+ *         ::DP_ERR_SEND if a file cannot be read or written.
  *
  * @code
  * >>> import os, tempfile
@@ -500,7 +484,6 @@ dp_tlm_capture_t *dp_tlm_capture_load (const char *path);
  * ...         tlm.emit(b, 1.0)
  * >>> path = os.path.join(tempfile.mkdtemp(), "agc.csv")
  * >>> cap.write_csv(path)
- * 0
  * >>> print(open(path).read(), end="")
  * sample,agc.gain_db,agc.p_avg
  * 0,0,1
@@ -510,8 +493,8 @@ dp_tlm_capture_t *dp_tlm_capture_load (const char *path);
  *
  * @endcode
  */
-int64_t dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
-                                  const char *probes);
+int dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
+                              const char *probes);
 
 /**
  * @brief Closes if still open, then frees.  NULL-safe.

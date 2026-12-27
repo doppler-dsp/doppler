@@ -29,6 +29,7 @@
 #include "dp_state_test.h"
 #include "dp_swept_test.h"
 #include "dp_test.h"
+#include "dp_tlm_place_test.h"
 #include <float.h>
 #include <math.h>
 #include <stddef.h>
@@ -4522,6 +4523,72 @@ _test_peak_zone (void)
   return 0;
 }
 
+static int
+dp_correlator_place_attach (void *o, dp_tlm_t *t, const char *p, int en)
+{
+  return dp_correlator_set_telemetry_on (o, t, p, 1, en, NULL);
+}
+
+static void
+dp_correlator_place_steps (void *o, const float _Complex *x, size_t n)
+{
+  dp_correlator_hit_t hit[256]; /* room for all, so all is taken */
+  (void)dp_correlator_push (o, x, n, hit, 256);
+}
+
+DP_TLM_PLACE_OPS_OF (dp_correlator, dp_correlator_state_t)
+
+/* A dwell's records are on its last sample, which is one before where a hit
+ * of that dwell says it ended, also where a push had no room and the rest of
+ * its input came again. */
+static int
+_test_telemetry_is_placed_on_the_input (void)
+{
+  enum
+  {
+    SF = 7,
+    NX = 2 * SF,
+    N  = 200 * NX + 5
+  };
+  float _Complex *x = malloc (N * sizeof *x);
+  DP_REQUIRE (x != NULL);
+  uint32_t st = 8u;
+  for (size_t k = 0; k < N; k++)
+    x[k] = ((CODE7[(k / 2) % SF] & 1u) ? -1.0f : 1.0f)
+           + 0.2f * (float)dp_gauss (&st);
+  dp_correlator_state_t *c = dp_correlator_create_continuous (
+      CODE7, SF, 2.0e6, 1.0e6, 0.0, 60.0, 200.0e3, 1e-2, 0.9, 0, 1, 0.0);
+  dp_tlm_t *t = dp_tlm_create (1 << 14);
+  DP_REQUIRE (c != NULL && t != NULL);
+  DP_TLM_PLACE_CHECK (dp_correlator, c, x, N);
+
+  dp_correlator_reset (c);
+  DP_CHECK (dp_correlator_set_telemetry (c, t, "acq", 1, NULL) == DP_OK);
+  const uint16_t id   = (uint16_t)dp_tlm_probe_id (t, "acq.hit");
+  size_t         seen = 0, off = 0, hits = 0;
+  while (off < N)
+    {
+      dp_correlator_hit_t hit;
+      const size_t        want = off + 100 * NX < N ? 100 * NX : N - off;
+      const size_t        k = dp_correlator_push (c, x + off, want, &hit, 1);
+      off += dp_correlator_consumed (c);
+      static dp_tlm_rec_t r[1 << 14];
+      const size_t        n = dp_tlm_read (t, 0, r, 1 << 14);
+      hits += k;
+      for (size_t i = 0; i < n; i++)
+        if (r[i].probe == id && r[i].value > 0.0f)
+          {
+            seen++;
+            DP_CHECK (k == 1 && r[i].n + 1 == hit.samples_consumed);
+          }
+    }
+  DP_CHECK (seen > 5 && seen == hits);
+  dp_tlm_destroy (t);
+  dp_correlator_destroy (c);
+  free (x);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -6584,5 +6651,6 @@ main (void)
   /* A blob restores only into its own flavor (#2930 review). */
   DP_CHECK (_search_flavor_cross_load_check () == 0);
 
+  DP_REQUIRE (_test_telemetry_is_placed_on_the_input () == 0);
   DP_TEST_END ("test_correlator_search");
 }

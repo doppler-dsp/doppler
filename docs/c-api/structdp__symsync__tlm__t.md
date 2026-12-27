@@ -42,6 +42,7 @@ _Telemetry attachment: a borrowed context + this object's probe ids. NULL ctx (t
 |  int32\_t | [**id\_lock**](#variable-id_lock)  <br> |
 |  int32\_t | [**id\_locked**](#variable-id_locked)  <br> |
 |  int32\_t | [**id\_rate**](#variable-id_rate)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**symbol**](#variable-symbol)  <br> |
 
 
 
@@ -190,6 +191,23 @@ int32_t dp_symsync_tlm_t::id_rate;
 
 "&lt;prefix&gt;.rate" — rate estimate 
  
+
+
+        
+
+<hr>
+
+
+
+### variable symbol 
+
+```C++
+dp_tlm_event_t dp_symsync_tlm_t::symbol;
+```
+
+
+
+A symbol came out: the probes' enable 
 
 
         

@@ -207,11 +207,10 @@ extern "C"
     int32_t   id_lock;   /**< "<prefix>.lock"   — lock_signal mean     */
     int32_t   id_locked; /**< "<prefix>.locked" — lockdet flag         */
     int32_t   id_mu;     /**< "<prefix>.mu"     — timing NCO phase     */
-    /* The loop-filter set (dp_ratesync_loop_set_filter_telemetry()), its
-       own context, emitted beside the set above. NULL = detached. */
-    dp_tlm_t *filter_ctx; /**< NULL = the filter set detached          */
-    int32_t   id_prop;    /**< "<prefix>.prop"  — kp * e               */
-    int32_t   id_integ;   /**< "<prefix>.integ" — the filter's integrator */
+    int32_t   id_prop;   /**< "<prefix>.prop"   — kp * e               */
+    int32_t   id_integ;  /**< "<prefix>.integ"  — the loop filter's
+                              integrator                               */
+    dp_tlm_event_t symbol; /**< A symbol came out: the probes' enable */
   } dp_ratesync_tlm_t;
 
   /** The timing loop's states (docs/design/ratesync-timing.md, "Acquisition,
@@ -647,7 +646,7 @@ extern "C"
    *          whose looks are transitions, half of random data's symbols. */
   double dp_ratesync_loop_lock_interval (const dp_ratesync_loop_t *l);
 
-  /** @brief Register the six timing probes; see dp_ratesync_set_telemetry(),
+  /** @brief Register the eight timing probes; see dp_ratesync_set_telemetry(),
    *         which forwards here. NULL @p tlm detaches.
    *  @param l       Must be non-NULL.
    *  @param tlm     Telemetry context to attach (borrowed), or NULL.
@@ -658,36 +657,69 @@ extern "C"
   int dp_ratesync_loop_set_telemetry (dp_ratesync_loop_t *l, dp_tlm_t *tlm,
                                    const char *prefix, uint32_t decim);
 
-  /** @brief Attach (or detach) the timing loop-filter set: "<prefix>.prop"
-   *         (kp * e) and "<prefix>.integ" (the filter's integrator), once a
-   *         recovered symbol, beside the six probes.
+  /**
+   * @brief dp_ratesync_loop_set_telemetry() for a timing loop inside another object: its probes
+   *        go on an enable that object registered.
    *
-   *  ".ctrl" is the filter's output times the terminal stage's rate and
-   *  ".rate" is `sps / (1 + integ)`, clamped, so neither shows the two
-   *  terms apart; this set does. It is emitted from
-   *  dp_ratesync_loop_tlm_flush(), so it reports only while the six-probe
-   *  set is attached too. Its own context, so a composer that does not ask
-   *  for it (MpskReceiver's own attach) registers nothing more.
-   *  Observation only: no decision reads it.
-   *  @param l       Must be non-NULL.
-   *  @param tlm     Telemetry context (borrowed), or NULL to detach this set.
-   *  @param prefix  Probe-name prefix; NULL means "sync".
-   *  @param decim   Emit every decim-th symbol.
-   *  @return DP_OK, or DP_ERR_INVALID (an overlong prefix or a full probe
-   *          table), the set then detached. */
-  int dp_ratesync_loop_set_filter_telemetry (dp_ratesync_loop_t *l,
-                                             dp_tlm_t *tlm,
-                                             const char *prefix,
-                                             uint32_t decim);
+   * See dp_dll_set_telemetry_on(), which it is the same as.
+   *
+   * @param l      Must be non-NULL.
+   * @param tlm    Telemetry context to attach, or NULL to detach.
+   * @param prefix Probe-name prefix, as there.
+   * @param decim  Emit every decim-th symbol; >= 1.
+   * @param enable The composer's enable, 0 for the block's, or DP_TLM_OWN for
+   *               what dp_ratesync_loop_set_telemetry() does.
+   * @return As dp_ratesync_loop_set_telemetry(); also DP_ERR_INVALID on an enable the
+   *         context never issued.
+   */
+  int dp_ratesync_loop_set_telemetry_on (dp_ratesync_loop_t *l, dp_tlm_t *tlm,
+                                         const char *prefix, uint32_t decim,
+                                         int enable);
 
-  /** @brief Emit the timing loop's telemetry for the symbol just recovered.
+  /** Probes of the timing loop: the columns of its row. */
+#define DP_RATESYNC_TLM_COLS 8
+
+  /** @brief The telemetry row of the symbol just recovered.
    *
-   *  Out-of-line on purpose: the emit machinery must not inline into the
-   *  per-sample hot loop (the same body-growth cost symsync measured).
-   *  Callers gate on `l->tlm.ctx`, so the detached cost is one
-   *  predicted-not-taken branch per symbol.
+   *  What a kernel leaves of a symbol: the fields as the loop holds them, a
+   *  column for each probe in the order of dp_ratesync_loop_tlm_cols(), which
+   *  names and converts them after the kernel. An object that runs this loop
+   *  inside its own puts them in its own row.
+   *  @param l  Must be non-NULL.
+   *  @param v  Receives ::DP_RATESYNC_TLM_COLS values. */
+  JM_FORCEINLINE void
+  dp_ratesync_loop_tlm_row (const dp_ratesync_loop_t *l, double *v)
+  {
+    v[0] = l->last_error;
+    v[1] = l->ctrl;
+    v[2] = l->rate_est;
+    v[3] = l->lock_stat;
+    v[4] = l->lock.locked;
+    /* The sampling phase this steering produced; 0 when the geometry was
+       bound by hand and there is no stage to read. This word, converted
+       after the kernel, stands for dp_resamp_get_ctrl_acc(), which would be a
+       call for every symbol, watched or not. */
+    v[5] = l->term ? l->term->ctrl_phase : 0u;
+    v[6] = 0.0; /* .prop is made after the kernel */
+    v[7] = l->lf.integ;
+  }
+
+  /** @brief Name the columns dp_ratesync_loop_tlm_row() left and convert them
+   *         to the probes' units, in place.
+   *  @param l       Must be non-NULL.
+   *  @param id      Receives the probe id of each column.
+   *  @param v       The first row's first column of this loop.
+   *  @param stride  Values from one row to the next.
+   *  @param n       Rows. */
+  void dp_ratesync_loop_tlm_cols (const dp_ratesync_loop_t *l, int32_t *id,
+                                  double *v, size_t stride, size_t n);
+
+  /** @brief Report the symbol just recovered: a block of one event.
    *
-   *  @param l  Loop with a non-NULL tlm.ctx (caller-checked). */
+   *  For a caller that steps the loop itself, once a symbol. On an enable of
+   *  its own the event is on the first sample of the last
+   *  dp_tlm_event_take().
+   *  @param l  Must be non-NULL; detached, this does nothing. */
   void dp_ratesync_loop_tlm_flush (const dp_ratesync_loop_t *l);
 
 /* ── Serializable state — the loop alone (nested by every owner) ───────────
@@ -1182,6 +1214,12 @@ extern "C"
   }
 #endif /* !__cplusplus */
 
+  /** @brief After dp_ratesync_step()'s push, with telemetry attached: counts
+   *         the input, and reports the symbol if one came out on it.
+   *  @param s       State with a non-NULL loop.tlm.ctx (caller-checked).
+   *  @param symbol  What the push returned. */
+  void dp_ratesync_tlm_step (dp_ratesync_state_t *s, int symbol);
+
   /**
    * @brief Per-input timing step (the inline composition API).
    *
@@ -1199,9 +1237,9 @@ extern "C"
   JM_FORCEINLINE JM_HOT int
   dp_ratesync_step (dp_ratesync_state_t *s, float _Complex x, float _Complex *y_out)
   {
-    int r = dp_ratesync_step_ted (s, x, y_out, s->loop.ted);
-    if (r && s->loop.tlm.ctx)
-      dp_ratesync_loop_tlm_flush (&s->loop);
+    const int r = dp_ratesync_step_ted (s, x, y_out, s->loop.ted);
+    if (JM_UNLIKELY (s->loop.tlm.ctx != NULL))
+      dp_ratesync_tlm_step (s, r);
     return r;
   }
 #endif /* !__cplusplus */
@@ -1576,13 +1614,22 @@ extern "C"
   /**
    * @brief Attach (or detach) a telemetry context and register the probes.
    *
-   * Registers six probes, emitted once per recovered symbol and further
+   * Registers eight probes, emitted once per recovered symbol and further
    * thinned by @p decim: "<prefix>.e" (normalised TED error),
    * "<prefix>.ctrl" (the per-input control steering the strobe),
    * "<prefix>.rate" (tracked samples/symbol), "<prefix>.lock" (last
-   * block-averaged lock_signal), "<prefix>.locked" (0/1) and "<prefix>.mu"
-   * (the timing NCO's fractional phase — see dp_resamp_get_ctrl_acc()). Passing
-   * NULL detaches. Setup path, never hot: the context is borrowed and must
+   * block-averaged lock_signal), "<prefix>.locked" (0/1), "<prefix>.mu"
+   * (the timing NCO's fractional phase — see dp_resamp_get_ctrl_acc()),
+   * "<prefix>.prop" (the loop filter's proportional term, kp times `e`) and
+   * "<prefix>.integ" (its integrator). Passing NULL detaches.
+   *
+   * A record's `n` is the input sample whose push brought the symbol out,
+   * whatever blocks the input came in: when it was observed. Behind a
+   * decimation by D that is up to D - 1 inputs after the timing NCO strobed;
+   * the symbol's center is dp_RateConverter_get_group_delay() inputs before the
+   * strobe. The probes are on the enable "<prefix>.symbol", numbered from the
+   * attach, and from a reset or a restored state on.
+   * Setup path, never hot: the context is borrowed and must
    * outlive the attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
    *
    * The three form one readable picture of the loop: `e` is what the detector
@@ -1595,15 +1642,15 @@ extern "C"
    * @param prefix Probe-name prefix, e.g. "sync".
    * @param decim  Emit every decim-th symbol; >= 1.
    * @return DP_OK, or DP_ERR_INVALID when the probe table cannot take all
-   *         six probes (the attach fails whole; the object stays detached).
+   *         eight probes (the attach fails whole; the object stays detached).
    * @code
    * >>> from doppler.track import RateSync
    * >>> from doppler.telemetry import Telemetry
    * >>> tlm = Telemetry(1 << 14)
    * >>> rs = RateSync(sps=8.0, pulse="iandd", m=4, bn=0.01)
-   * >>> rs.set_telemetry(tlm, "sync")   # register the six timing probes
+   * >>> rs.set_telemetry(tlm, "sync")   # register the eight timing probes
    * >>> tlm.probe_count
-   * 6
+   * 8
    * >>> "sync.rate" in tlm.probe_names   # tracked samples/symbol
    * True
    *

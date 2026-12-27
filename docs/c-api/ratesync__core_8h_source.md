@@ -68,11 +68,9 @@ extern "C"
     int32_t   id_lock;   
     int32_t   id_locked; 
     int32_t   id_mu;     
-    /* The loop-filter set (dp_ratesync_loop_set_filter_telemetry()), its
-       own context, emitted beside the set above. NULL = detached. */
-    dp_tlm_t *filter_ctx; 
-    int32_t   id_prop;    
-    int32_t   id_integ;   
+    int32_t   id_prop;   
+    int32_t   id_integ;  
+    dp_tlm_event_t symbol; 
   } dp_ratesync_tlm_t;
 
   /* SSOT: enum=ratesync_lifecycle */
@@ -229,10 +227,31 @@ extern "C"
   int dp_ratesync_loop_set_telemetry (dp_ratesync_loop_t *l, dp_tlm_t *tlm,
                                    const char *prefix, uint32_t decim);
 
-  int dp_ratesync_loop_set_filter_telemetry (dp_ratesync_loop_t *l,
-                                             dp_tlm_t *tlm,
-                                             const char *prefix,
-                                             uint32_t decim);
+  int dp_ratesync_loop_set_telemetry_on (dp_ratesync_loop_t *l, dp_tlm_t *tlm,
+                                         const char *prefix, uint32_t decim,
+                                         int enable);
+
+#define DP_RATESYNC_TLM_COLS 8
+
+  JM_FORCEINLINE void
+  dp_ratesync_loop_tlm_row (const dp_ratesync_loop_t *l, double *v)
+  {
+    v[0] = l->last_error;
+    v[1] = l->ctrl;
+    v[2] = l->rate_est;
+    v[3] = l->lock_stat;
+    v[4] = l->lock.locked;
+    /* The sampling phase this steering produced; 0 when the geometry was
+       bound by hand and there is no stage to read. This word, converted
+       after the kernel, stands for dp_resamp_get_ctrl_acc(), which would be a
+       call for every symbol, watched or not. */
+    v[5] = l->term ? l->term->ctrl_phase : 0u;
+    v[6] = 0.0; /* .prop is made after the kernel */
+    v[7] = l->lf.integ;
+  }
+
+  void dp_ratesync_loop_tlm_cols (const dp_ratesync_loop_t *l, int32_t *id,
+                                  double *v, size_t stride, size_t n);
 
   void dp_ratesync_loop_tlm_flush (const dp_ratesync_loop_t *l);
 
@@ -495,15 +514,17 @@ extern "C"
   }
 #endif /* !__cplusplus */
 
+  void dp_ratesync_tlm_step (dp_ratesync_state_t *s, int symbol);
+
 #ifndef __cplusplus
   /* C only: calls dp_ratesync_loop_take_output(), which is C only
      (dp_complex.h, "From C++"). A C++ caller uses dp_ratesync_steps(). */
   JM_FORCEINLINE JM_HOT int
   dp_ratesync_step (dp_ratesync_state_t *s, float _Complex x, float _Complex *y_out)
   {
-    int r = dp_ratesync_step_ted (s, x, y_out, s->loop.ted);
-    if (r && s->loop.tlm.ctx)
-      dp_ratesync_loop_tlm_flush (&s->loop);
+    const int r = dp_ratesync_step_ted (s, x, y_out, s->loop.ted);
+    if (JM_UNLIKELY (s->loop.tlm.ctx != NULL))
+      dp_ratesync_tlm_step (s, r);
     return r;
   }
 #endif /* !__cplusplus */

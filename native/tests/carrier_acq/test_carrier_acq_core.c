@@ -3,6 +3,7 @@
 #include "dp_rng_test.h"
 #include "dp_state_test.h"
 #include "dp_test.h"
+#include "dp_tlm_place_test.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -153,11 +154,56 @@ _test_give_up_leaves_ready_false (void)
   return 0;
 }
 
+static int
+dp_carrier_acq_place_attach (void *o, dp_tlm_t *t, const char *p, int en)
+{
+  return dp_carrier_acq_set_telemetry_on (o, t, p, 1, en);
+}
+
+static void
+dp_carrier_acq_place_steps (void *o, const float _Complex *x, size_t n)
+{
+  dp_carrier_acq_steps (o, x, n);
+}
+
+DP_TLM_PLACE_OPS_OF (dp_carrier_acq, dp_carrier_acq_state_t)
+
+/* A block's records are on its last sample, tested every block and tested
+ * once at the end of the dwell. */
+static int
+_test_telemetry_is_placed_on_the_input (void)
+{
+  enum
+  {
+    N = 9000
+  };
+  float _Complex *x = malloc (N * sizeof *x);
+  DP_REQUIRE (x != NULL);
+  uint32_t st = 41u;
+  for (size_t i = 0; i < N; i++)
+    x[i] = (float _Complex)dp_cgauss (&st);
+  for (int sequential = 0; sequential < 2; sequential++)
+    {
+      dp_carrier_acq_state_t *ca = dp_carrier_acq_create (
+          SAMPLE_RATE_HZ, SYMBOL_RATE_HZ, 0.0, 4, DP_PSD_WINDOW_HANN, 0.0f,
+          NULL, 0, 1e-6, 0.9, 2.0, sequential, MAX_N_BLOCKS);
+      DP_REQUIRE (ca != NULL);
+      if (!sequential)
+        ca->dwell_target = 5;
+      DP_TLM_PLACE_CHECK (dp_carrier_acq, ca, x, N);
+      DP_CHECK (ca->n_blocks >= 5 && !ca->ready);
+      dp_carrier_acq_destroy (ca);
+    }
+  free (x);
+  return 0;
+}
+
 int
 main (void)
 {
   DP_CHECK (_test_give_up_leaves_ready_false () == 0);
   DP_CHECK (_test_telemetry_pairs_decision_with_statistic () == 0);
+  DP_CHECK (_test_telemetry_is_placed_on_the_input () == 0);
   /* ── sequential=true: fires early, accurate residual_hz ── */
   {
     size_t          n;

@@ -76,7 +76,7 @@ The campaign's order is header first: enumerate what the header asserts, then as
 | C31 | reset() reproduces the first run bit for bit | §6 |
 | C32 | configure() preserves the integrator, and so the lock | §17 NEW |
 | C33 | configure_lock_raw() drops the lock and clears the block; avgs is clamped >= 1 | §17 NEW |
-| C34 | set_telemetry registers six probes; the attach fails WHOLE | §16 NEW |
+| C34 | set_telemetry registers eight probes; the attach fails WHOLE | §16 NEW |
 | C35 | rate_est departs from nominal by the sample-clock offset | §4 |
 | C36 | lock_stat, not EVM, is the honest lock indicator | §2.4 |
 | C37 | steps() is block-boundary invariant | §5 |
@@ -291,15 +291,17 @@ The readout is nearest-sample, so the stimulus itself carries a sub-sample quant
 ### 2.9 The observability surface
 *(section 16)*
 
-Six probes, emitted once per recovered symbol: `e` is what the detector saw, `ctrl` is what the filter did about it, and `mu` is where the sampling instant ended up — the only one of the three that is a physical position rather than a correction. This report reads the loop through them rather than recomputing anything.
+Eight probes, emitted once per recovered symbol: `e` is what the detector saw, `ctrl` is what the filter did about it, `prop` and `integ` are the filter's two terms, and `mu` is where the sampling instant ended up — the only one of them that is a physical position rather than a correction. This report reads the loop through them rather than recomputing anything.
 
 | probe | samples | range |
 |---|---|---|
 | `sync.ctrl` | 2981 | [-0.03571, +0.05271] |
 | `sync.e` | 2981 | [-1.355, +2.005] |
+| `sync.integ` | 2981 | [-0.003106, +0.0005038] |
 | `sync.lock` | 2981 | [+0, +0.7991] |
 | `sync.locked` | 2981 | [+0, +1] |
 | `sync.mu` | 2981 | [+0, +1] |
+| `sync.prop` | 2981 | [-0.03564, +0.05275] |
 | `sync.rate` | 2981 | [+7.996, +8.025] |
 
 ![loop trajectory](trajectory.png)
@@ -440,8 +442,8 @@ Claims a caller may rely on. A failure here is a regression, not a new finding.
 | PASS | a small m costs the rectangle EVM, in order (-20.0 dB at m = 2, -26.1 dB at m = 4, exact above), while the RRC opens the eye at every supported m |
 | PASS | a sample-clock offset is tracked into `rate` to better than 0.01 samples/symbol across +-2000 ppm (worst 1.43e-04) |
 | PASS | and departs from the nominal sps in the right DIRECTION at both signs — `rate` is a signed estimator, not a magnitude |
-| PASS | the loop publishes exactly six probes (6) |
-| PASS | and they are e / ctrl / rate / lock / locked / mu |
+| PASS | the loop publishes exactly eight probes (8) |
+| PASS | and they are e / ctrl / rate / lock / locked / mu / prop / integ |
 | PASS | `lock_interval` is the samples between two lock decisions on every detector (worst 1.0% off the count, a 5% limit) |
 
 

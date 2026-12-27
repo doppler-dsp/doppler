@@ -48,6 +48,7 @@ _Despreader state._ [More...](#detailed-description)
 |  size\_t | [**periods\_per\_bit**](#variable-periods_per_bit)  <br> |
 |  int | [**prev\_sign**](#variable-prev_sign)  <br> |
 |  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**tlm\_ctx**](#variable-tlm_ctx)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_epoch**](#variable-tlm_epoch)  <br> |
 
 
 
@@ -311,6 +312,24 @@ dp_tlm_t* dp_despreader_state_t::tlm_ctx;
 
 
 telemetry gate: non-NULL when the embedded loops are attached (dp\_despreader\_set\_telemetry); the probes live on car.tlm / code.tlm. Not serialized (field-wise triplet skips it). 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_epoch 
+
+```C++
+dp_tlm_event_t dp_despreader_state_t::tlm_epoch;
+```
+
+
+
+A code period closed: both loops' enable. Not serialized, as tlm\_ctx. 
  
 
 

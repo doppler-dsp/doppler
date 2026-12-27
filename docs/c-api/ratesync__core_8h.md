@@ -56,8 +56,8 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 | Type | Name |
 | ---: | :--- |
 | enum  | [**dp\_ratesync\_lifecycle\_t**](#enum-dp_ratesync_lifecycle_t)  <br> |
-| enum  | [**ratesync\_\_core\_8h\_1a385c44f6fb256e5716a2302a5b940388**](#enum-ratesync__core_8h_1a385c44f6fb256e5716a2302a5b940388)  <br>_Timing-error-detector selection for dp\_ratesync\_state\_t::ted._  |
-| enum  | [**ratesync\_\_core\_8h\_1abc5c98fcc1211af2b80116dd6e0a035d**](#enum-ratesync__core_8h_1abc5c98fcc1211af2b80116dd6e0a035d)  <br>_Matched-filter pulse shape._  |
+| enum  | [**ratesync\_\_core\_8h\_1a385c44f6fb256e5716a2302a5b940388**](#enum-ratesync__core_8h_1a385c44f6fb256e5716a2302a5b940388)  <br>_Matched-filter pulse shape._  |
+| enum  | [**ratesync\_\_core\_8h\_1ab04a0655cd1e3bcac5e8f48c18df1a57**](#enum-ratesync__core_8h_1ab04a0655cd1e3bcac5e8f48c18df1a57)  <br>_Timing-error-detector selection for dp\_ratesync\_state\_t::ted._  |
 
 
 
@@ -114,15 +114,17 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 |  int | [**dp\_ratesync\_loop\_seed**](#function-dp_ratesync_loop_seed) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, double ahead, double rate, int set\_rate) <br>_Seed the loop: say where the symbol clock is and close on it._  |
 |  void | [**dp\_ratesync\_loop\_set\_acquisition**](#function-dp_ratesync_loop_set_acquisition) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, int on) <br>_Say whether the loop's owner acquires for it._  |
 |  void | [**dp\_ratesync\_loop\_set\_cascade**](#function-dp_ratesync_loop_set_cascade) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, double term\_rate, size\_t prime\_taps) <br>_Tell the loop the geometry of the accumulator it steers._  |
-|  int | [**dp\_ratesync\_loop\_set\_filter\_telemetry**](#function-dp_ratesync_loop_set_filter_telemetry) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) the timing loop-filter set: "&lt;prefix&gt;.prop" (kp \* e) and "&lt;prefix&gt;.integ" (the filter's integrator), once a recovered symbol, beside the six probes._  |
 |  void | [**dp\_ratesync\_loop\_set\_presence**](#function-dp_ratesync_loop_set_presence) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, int present) <br>_The owner's presence input: is the signal known to be there by evidence other than the symbol lock?_  |
 |  int | [**dp\_ratesync\_loop\_set\_state**](#function-dp_ratesync_loop_set_state) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, const void \* blob) <br>_Restore the loop's mutable state from_ `blob` _._ |
-|  int | [**dp\_ratesync\_loop\_set\_telemetry**](#function-dp_ratesync_loop_set_telemetry) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Register the six timing probes; see_ [_**dp\_ratesync\_set\_telemetry()**_](ratesync__core_8h.md#function-dp_ratesync_set_telemetry) _, which forwards here. NULL_`tlm` _detaches._ |
+|  int | [**dp\_ratesync\_loop\_set\_telemetry**](#function-dp_ratesync_loop_set_telemetry) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Register the eight timing probes; see_ [_**dp\_ratesync\_set\_telemetry()**_](ratesync__core_8h.md#function-dp_ratesync_set_telemetry) _, which forwards here. NULL_`tlm` _detaches._ |
+|  int | [**dp\_ratesync\_loop\_set\_telemetry\_on**](#function-dp_ratesync_loop_set_telemetry_on) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim, int enable) <br>[_**dp\_ratesync\_loop\_set\_telemetry()**_](ratesync__core_8h.md#function-dp_ratesync_loop_set_telemetry) _for a timing loop inside another object: its probes go on an enable that object registered._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_ratesync\_loop\_settle**](#function-dp_ratesync_loop_settle) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, const float \_Complex \* y, size\_t n, int coasting) <br>_Has the rate settled, over the symbols the loop just gave?_  |
 |  double | [**dp\_ratesync\_loop\_settle\_time**](#function-dp_ratesync_loop_settle_time) (const [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l) <br>_Symbols the loop emits before its timing has settled._  |
 |  size\_t | [**dp\_ratesync\_loop\_state\_bytes**](#function-dp_ratesync_loop_state_bytes) (const [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l) <br>_Bytes_ [_**dp\_ratesync\_loop\_get\_state()**_](ratesync__core_8h.md#function-dp_ratesync_loop_get_state) _writes (envelope + payload + the loop filter's child blob)._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_ratesync\_loop\_take\_output**](#function-dp_ratesync_loop_take_output) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* s, float \_Complex y, float \_Complex \* y\_out, int ted) <br>_Fold one terminal-stage output into the timing loop._  |
-|  void | [**dp\_ratesync\_loop\_tlm\_flush**](#function-dp_ratesync_loop_tlm_flush) (const [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l) <br>_Emit the timing loop's telemetry for the symbol just recovered._  |
+|  void | [**dp\_ratesync\_loop\_tlm\_cols**](#function-dp_ratesync_loop_tlm_cols) (const [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, int32\_t \* id, double \* v, size\_t stride, size\_t n) <br>_Name the columns_ [_**dp\_ratesync\_loop\_tlm\_row()**_](ratesync__core_8h.md#function-dp_ratesync_loop_tlm_row) _left and convert them to the probes' units, in place._ |
+|  void | [**dp\_ratesync\_loop\_tlm\_flush**](#function-dp_ratesync_loop_tlm_flush) (const [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l) <br>_Report the symbol just recovered: a block of one event._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_ratesync\_loop\_tlm\_row**](#function-dp_ratesync_loop_tlm_row) (const [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, double \* v) <br>_The telemetry row of the symbol just recovered._  |
 |  int | [**dp\_ratesync\_m\_ok**](#function-dp_ratesync_m_ok) (size\_t m) <br>_The domain of_ `m` _, the terminal outputs per symbol: even, and_`2 <= m <= DP_RATESYNC_MAX_M` _._ |
 |  void | [**dp\_ratesync\_reset**](#function-dp_ratesync_reset) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Reset to the post-create state: the cascade, the loop integrator, the lock detector, the strobe ring and the prime countdown._  |
 |  int | [**dp\_ratesync\_seed**](#function-dp_ratesync_seed) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, double eye, double rate) <br>_Seed the loop from a timing a caller already has._  |
@@ -137,6 +139,7 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 |  size\_t | [**dp\_ratesync\_steps**](#function-dp_ratesync_steps) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_Recover symbols from a block of oversampled cf32 baseband._  |
 |  size\_t | [**dp\_ratesync\_steps\_max\_out**](#function-dp_ratesync_steps_max_out) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Output-buffer hint for the generated binding; 0 means "the input
 length is already a safe bound" — with_ `sps >= m >= 2` _a block can never yield more symbols than it has samples (mirrors symsync)._ |
+|  void | [**dp\_ratesync\_tlm\_step**](#function-dp_ratesync_tlm_step) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* s, int symbol) <br>_After_ [_**dp\_ratesync\_step()**_](ratesync__core_8h.md#function-dp_ratesync_step) _'s push, with telemetry attached: counts the input, and reports the symbol if one came out on it._ |
 
 
 ## Public Static Functions
@@ -187,6 +190,7 @@ budget), n\_down = dp\_det\_verify\_count(1 - DP\_RATESYNC\_LOCK\_PD, budget). 1
 | define  | [**DP\_RATESYNC\_MAX\_M**](ratesync__core_8h.md#define-dp_ratesync_max_m)  `8`<br> |
 | define  | [**DP\_RATESYNC\_STATE\_MAGIC**](ratesync__core_8h.md#define-dp_ratesync_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('R', 'A', 'T', 'S')`<br>_State-blob magic for RateSync (FourCC "RATS")._  |
 | define  | [**DP\_RATESYNC\_STATE\_VERSION**](ratesync__core_8h.md#define-dp_ratesync_state_version)  `6u /\* v6: the loop's child carries the settle test (#4098); v5: the loop's child packs its lock's configuration (#2083, #4046); v4: the loop's child packs its detector as a reject key; v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop \*/`<br>_RateSync blob layout version._  |
+| define  | [**DP\_RATESYNC\_TLM\_COLS**](ratesync__core_8h.md#define-dp_ratesync_tlm_cols)  `8`<br> |
 
 ## Detailed Description
 
@@ -282,27 +286,9 @@ then tracking"). A loop with no estimator beside it ([**dp\_ratesync\_loop\_set\
 
 ### enum ratesync\_\_core\_8h\_1a385c44f6fb256e5716a2302a5b940388 
 
-_Timing-error-detector selection for dp\_ratesync\_state\_t::ted._ 
-```C++
-enum ratesync__core_8h_1a385c44f6fb256e5716a2302a5b940388 {
-    DP_RATESYNC_TED_GARDNER = 0,
-    DP_RATESYNC_TED_DTTL = 1,
-    DP_RATESYNC_TED_DTTL_INPHASE = 2
-};
-```
-
-
-
-
-<hr>
-
-
-
-### enum ratesync\_\_core\_8h\_1abc5c98fcc1211af2b80116dd6e0a035d 
-
 _Matched-filter pulse shape._ 
 ```C++
-enum ratesync__core_8h_1abc5c98fcc1211af2b80116dd6e0a035d {
+enum ratesync__core_8h_1a385c44f6fb256e5716a2302a5b940388 {
     DP_RATESYNC_PULSE_IANDD = DP_RC_PULSE_IANDD,
     DP_RATESYNC_PULSE_RRC = DP_RC_PULSE_RRC
 };
@@ -314,6 +300,24 @@ Aliases of the cascade's own vocabulary (`dp_rc_pulse_t`) so one set of names co
 
 
         
+
+<hr>
+
+
+
+### enum ratesync\_\_core\_8h\_1ab04a0655cd1e3bcac5e8f48c18df1a57 
+
+_Timing-error-detector selection for dp\_ratesync\_state\_t::ted._ 
+```C++
+enum ratesync__core_8h_1ab04a0655cd1e3bcac5e8f48c18df1a57 {
+    DP_RATESYNC_TED_GARDNER = 0,
+    DP_RATESYNC_TED_DTTL = 1,
+    DP_RATESYNC_TED_DTTL_INPHASE = 2
+};
+```
+
+
+
 
 <hr>
 ## Public Functions Documentation
@@ -1565,46 +1569,6 @@ void dp_ratesync_loop_set_cascade (
 
 
 
-### function dp\_ratesync\_loop\_set\_filter\_telemetry 
-
-_Attach (or detach) the timing loop-filter set: "&lt;prefix&gt;.prop" (kp \* e) and "&lt;prefix&gt;.integ" (the filter's integrator), once a recovered symbol, beside the six probes._ 
-```C++
-int dp_ratesync_loop_set_filter_telemetry (
-    dp_ratesync_loop_t * l,
-    dp_tlm_t * tlm,
-    const char * prefix,
-    uint32_t decim
-) 
-```
-
-
-
-".ctrl" is the filter's output times the terminal stage's rate and ".rate" is `sps / (1 + integ)`, clamped, so neither shows the two terms apart; this set does. It is emitted from [**dp\_ratesync\_loop\_tlm\_flush()**](ratesync__core_8h.md#function-dp_ratesync_loop_tlm_flush), so it reports only while the six-probe set is attached too. Its own context, so a composer that does not ask for it (MpskReceiver's own attach) registers nothing more. Observation only: no decision reads it. 
-
-**Parameters:**
-
-
-* `l` Must be non-NULL. 
-* `tlm` Telemetry context (borrowed), or NULL to detach this set. 
-* `prefix` Probe-name prefix; NULL means "sync". 
-* `decim` Emit every decim-th symbol. 
-
-
-
-**Returns:**
-
-DP\_OK, or DP\_ERR\_INVALID (an overlong prefix or a full probe table), the set then detached. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
 ### function dp\_ratesync\_loop\_set\_presence 
 
 _The owner's presence input: is the signal known to be there by evidence other than the symbol lock?_ 
@@ -1678,7 +1642,7 @@ DP\_OK, or DP\_ERR\_INVALID if any envelope rejects.
 
 ### function dp\_ratesync\_loop\_set\_telemetry 
 
-_Register the six timing probes; see_ [_**dp\_ratesync\_set\_telemetry()**_](ratesync__core_8h.md#function-dp_ratesync_set_telemetry) _, which forwards here. NULL_`tlm` _detaches._
+_Register the eight timing probes; see_ [_**dp\_ratesync\_set\_telemetry()**_](ratesync__core_8h.md#function-dp_ratesync_set_telemetry) _, which forwards here. NULL_`tlm` _detaches._
 ```C++
 int dp_ratesync_loop_set_telemetry (
     dp_ratesync_loop_t * l,
@@ -1705,6 +1669,51 @@ int dp_ratesync_loop_set_telemetry (
 **Returns:**
 
 DP\_OK, or DP\_ERR\_INVALID if the prefix is too long or the probe table cannot take all six (nothing is attached). 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ratesync\_loop\_set\_telemetry\_on 
+
+[_**dp\_ratesync\_loop\_set\_telemetry()**_](ratesync__core_8h.md#function-dp_ratesync_loop_set_telemetry) _for a timing loop inside another object: its probes go on an enable that object registered._
+```C++
+int dp_ratesync_loop_set_telemetry_on (
+    dp_ratesync_loop_t * l,
+    dp_tlm_t * tlm,
+    const char * prefix,
+    uint32_t decim,
+    int enable
+) 
+```
+
+
+
+See [**dp\_dll\_set\_telemetry\_on()**](dll__core_8h.md#function-dp_dll_set_telemetry_on), which it is the same as.
+
+
+
+
+**Parameters:**
+
+
+* `l` Must be non-NULL. 
+* `tlm` Telemetry context to attach, or NULL to detach. 
+* `prefix` Probe-name prefix, as there. 
+* `decim` Emit every decim-th symbol; &gt;= 1. 
+* `enable` The composer's enable, 0 for the block's, or DP\_TLM\_OWN for what [**dp\_ratesync\_loop\_set\_telemetry()**](ratesync__core_8h.md#function-dp_ratesync_loop_set_telemetry) does. 
+
+
+
+**Returns:**
+
+As [**dp\_ratesync\_loop\_set\_telemetry()**](ratesync__core_8h.md#function-dp_ratesync_loop_set_telemetry); also DP\_ERR\_INVALID on an enable the context never issued. 
 
 
 
@@ -1873,9 +1882,44 @@ The whole of the loop's per-output work, and the reason the loop is a struct of 
 
 
 
+### function dp\_ratesync\_loop\_tlm\_cols 
+
+_Name the columns_ [_**dp\_ratesync\_loop\_tlm\_row()**_](ratesync__core_8h.md#function-dp_ratesync_loop_tlm_row) _left and convert them to the probes' units, in place._
+```C++
+void dp_ratesync_loop_tlm_cols (
+    const dp_ratesync_loop_t * l,
+    int32_t * id,
+    double * v,
+    size_t stride,
+    size_t n
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `l` Must be non-NULL. 
+* `id` Receives the probe id of each column. 
+* `v` The first row's first column of this loop. 
+* `stride` Values from one row to the next. 
+* `n` Rows. 
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_ratesync\_loop\_tlm\_flush 
 
-_Emit the timing loop's telemetry for the symbol just recovered._ 
+_Report the symbol just recovered: a block of one event._ 
 ```C++
 void dp_ratesync_loop_tlm_flush (
     const dp_ratesync_loop_t * l
@@ -1884,15 +1928,41 @@ void dp_ratesync_loop_tlm_flush (
 
 
 
-Out-of-line on purpose: the emit machinery must not inline into the per-sample hot loop (the same body-growth cost symsync measured). Callers gate on `l->tlm.ctx`, so the detached cost is one predicted-not-taken branch per symbol.
-
-
-
+For a caller that steps the loop itself, once a symbol. On an enable of its own the event is on the first sample of the last [**dp\_tlm\_event\_take()**](dp__tlm__core_8h.md#function-dp_tlm_event_take). 
 
 **Parameters:**
 
 
-* `l` Loop with a non-NULL tlm.ctx (caller-checked). 
+* `l` Must be non-NULL; detached, this does nothing. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ratesync\_loop\_tlm\_row 
+
+_The telemetry row of the symbol just recovered._ 
+```C++
+JM_FORCEINLINE void dp_ratesync_loop_tlm_row (
+    const dp_ratesync_loop_t * l,
+    double * v
+) 
+```
+
+
+
+What a kernel leaves of a symbol: the fields as the loop holds them, a column for each probe in the order of [**dp\_ratesync\_loop\_tlm\_cols()**](ratesync__core_8h.md#function-dp_ratesync_loop_tlm_cols), which names and converts them after the kernel. An object that runs this loop inside its own puts them in its own row. 
+
+**Parameters:**
+
+
+* `l` Must be non-NULL. 
+* `v` Receives [**DP\_RATESYNC\_TLM\_COLS**](ratesync__core_8h.md#define-dp_ratesync_tlm_cols) values. 
 
 
 
@@ -2160,7 +2230,10 @@ int dp_ratesync_set_telemetry (
 
 
 
-Registers six probes, emitted once per recovered symbol and further thinned by `decim:` "&lt;prefix&gt;.e" (normalised TED error), "&lt;prefix&gt;.ctrl" (the per-input control steering the strobe), "&lt;prefix&gt;.rate" (tracked samples/symbol), "&lt;prefix&gt;.lock" (last block-averaged lock\_signal), "&lt;prefix&gt;.locked" (0/1) and "&lt;prefix&gt;.mu" (the timing NCO's fractional phase — see [**dp\_resamp\_get\_ctrl\_acc()**](resamp__core_8h.md#function-dp_resamp_get_ctrl_acc)). Passing NULL detaches. Setup path, never hot: the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)).
+Registers eight probes, emitted once per recovered symbol and further thinned by `decim:` "&lt;prefix&gt;.e" (normalised TED error), "&lt;prefix&gt;.ctrl" (the per-input control steering the strobe), "&lt;prefix&gt;.rate" (tracked samples/symbol), "&lt;prefix&gt;.lock" (last block-averaged lock\_signal), "&lt;prefix&gt;.locked" (0/1), "&lt;prefix&gt;.mu" (the timing NCO's fractional phase — see [**dp\_resamp\_get\_ctrl\_acc()**](resamp__core_8h.md#function-dp_resamp_get_ctrl_acc)), "&lt;prefix&gt;.prop" (the loop filter's proportional term, kp times `e`) and "&lt;prefix&gt;.integ" (its integrator). Passing NULL detaches.
+
+
+A record's `n` is the input sample whose push brought the symbol out, whatever blocks the input came in: when it was observed. Behind a decimation by D that is up to D - 1 inputs after the timing NCO strobed; the symbol's center is [**dp\_RateConverter\_get\_group\_delay()**](RateConverter__core_8h.md#function-dp_rateconverter_get_group_delay) inputs before the strobe. The probes are on the enable "&lt;prefix&gt;.symbol", numbered from the attach, and from a reset or a restored state on. Setup path, never hot: the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)).
 
 
 The three form one readable picture of the loop: `e` is what the detector saw, `ctrl` is what the filter did about it, and `mu` is where the sampling instant ended up as a result — the only one of the three that is a physical position rather than a correction.
@@ -2180,15 +2253,15 @@ The three form one readable picture of the loop: `e` is what the detector saw, `
 
 **Returns:**
 
-DP\_OK, or DP\_ERR\_INVALID when the probe table cannot take all six probes (the attach fails whole; the object stays detached). 
+DP\_OK, or DP\_ERR\_INVALID when the probe table cannot take all eight probes (the attach fails whole; the object stays detached). 
 ```C++
 >>> from doppler.track import RateSync
 >>> from doppler.telemetry import Telemetry
 >>> tlm = Telemetry(1 << 14)
 >>> rs = RateSync(sps=8.0, pulse="iandd", m=4, bn=0.01)
->>> rs.set_telemetry(tlm, "sync")   # register the six timing probes
+>>> rs.set_telemetry(tlm, "sync")   # register the eight timing probes
 >>> tlm.probe_count
-6
+8
 >>> "sync.rate" in tlm.probe_names   # tracked samples/symbol
 True
 ```
@@ -2468,6 +2541,35 @@ size_t dp_ratesync_steps_max_out (
         
 
 <hr>
+
+
+
+### function dp\_ratesync\_tlm\_step 
+
+_After_ [_**dp\_ratesync\_step()**_](ratesync__core_8h.md#function-dp_ratesync_step) _'s push, with telemetry attached: counts the input, and reports the symbol if one came out on it._
+```C++
+void dp_ratesync_tlm_step (
+    dp_ratesync_state_t * s,
+    int symbol
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` State with a non-NULL loop.tlm.ctx (caller-checked). 
+* `symbol` What the push returned. 
+
+
+
+
+        
+
+<hr>
 ## Public Static Functions Documentation
 
 
@@ -2719,6 +2821,23 @@ _RateSync blob layout version._
 
 
 
+
+<hr>
+
+
+
+### define DP\_RATESYNC\_TLM\_COLS 
+
+```C++
+#define DP_RATESYNC_TLM_COLS `8`
+```
+
+
+
+Probes of the timing loop: the columns of its row. 
+
+
+        
 
 <hr>
 

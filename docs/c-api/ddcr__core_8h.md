@@ -1367,7 +1367,7 @@ int dp_ddcr_set_telemetry (
 
 
 
-The twin of [**dp\_ddc\_set\_telemetry()**](ddc__core_8h.md#function-dp_ddc_set_telemetry), forwarded to the same [**dp\_RateConverter\_set\_telemetry()**](RateConverter__core_8h.md#function-dp_rateconverter_set_telemetry) over the same cascade: the R2C front end and the fixed stages have no loop to report, so the one instrumented child is the pre-terminal AGC ("&lt;prefix&gt;.gain\_db" and "&lt;prefix&gt;.level\_db"). DP\_OK with no probes when the cascade has no AGC enabled.
+The twin of [**dp\_ddc\_set\_telemetry()**](ddc__core_8h.md#function-dp_ddc_set_telemetry), forwarded to the same [**dp\_RateConverter\_set\_telemetry()**](RateConverter__core_8h.md#function-dp_rateconverter_set_telemetry) over the same cascade: the R2C front end and the fixed stages have no loop to report, so the one instrumented child is the pre-terminal AGC ("&lt;prefix&gt;.gain\_db" and "&lt;prefix&gt;.level\_db"). DP\_OK with no probes when the cascade has no AGC enabled. A record's `n` is the block's index, dp\_tlm\_set\_now()'s, and not the sample of the gain update.
 
 
 

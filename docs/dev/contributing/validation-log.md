@@ -96,7 +96,7 @@ listed the moment its folder exists. There is no list here to update.
 | [NCO](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/source/tests/validation/nco/results.md)                                      | `source`      | 18/18  | 9        | none                       |
 | [PSD](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/spectral/tests/validation/psd/results.md)                                    | `spectral`    | 30/30  | 16       | 3 — F11, F12, F14          |
 | [The Spectrogram](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/spectral/tests/validation/spectrogram/results.md)                | `spectral`    | 36/36  | 12       | none                       |
-| [Telemetry](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/telemetry/tests/validation/dp_tlm/results.md)                          | `telemetry`   | 34/34  | 3        | none                       |
+| [Telemetry](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/telemetry/tests/validation/dp_tlm/results.md)                          | `telemetry`   | 44/44  | 3        | none                       |
 | [Telemetry capture](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/telemetry/tests/validation/dp_tlm_capture/results.md)          | `telemetry`   | 20/20  | 1        | none                       |
 | [CarrierNda](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/carrier_nda/results.md)                        | `track`       | 58/58  | 14       | 6 — F4, F5, F6, F7, F8, F9 |
 | [Dll: its lock interval and its code wraps](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/dll/results.md) | `track`       | 4/4    | 2        | none                       |

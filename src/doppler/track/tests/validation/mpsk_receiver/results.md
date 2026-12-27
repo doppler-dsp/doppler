@@ -294,16 +294,16 @@ The surfaces a composing caller needs and no earlier section reaches. A receiver
 | serialized size | 1212 bytes |
 | resume from a blob, mid-stream | bit-exact: True |
 | a clobbered blob is rejected | ValueError: True |
-| telemetry probes published | 15 |
-| trajectories filed | `data/mpsk_receiver.tlm`, 15 probes |
+| telemetry probes published | 17 |
+| trajectories filed | `data/mpsk_receiver.tlm`, 17 probes |
 | records per probe over 8192 samples at decim 8 | 128 |
 
 
 **The resume is checked against a WARM instance, not a fresh one.** A `set_state` into a newly constructed receiver would pass on an object that restores nothing at all, because the fresh state and the restored state agree wherever the blob is silent. The instance here is driven through the same first half, then overwritten from the blob, so the assertion is that the blob DETERMINES the continuation rather than merely not contradicting it — the vacuity discipline the campaign applies to reject tests, applied to a round-trip.
 
-**15 probes, and they emit once per SYMBOL** — 128 records each over 8192 input samples at `decim = 8`, which is 8192/`sps`/8 and not 8192/8. Worth knowing, because `carrier_nda`'s probes emit per input SAMPLE (`carrier_nda/results.md`, its lifecycle section) and a caller reading both at one `decim` gets two different time bases. Every probe carries the same count, which is the attach-fails-whole property: a partially attached composition would show a short probe rather than an error. The set spans all three subsystems — `rx.car.*` for the carrier loop, `rx.sync.*` for timing, `rx.agc.*` for the level — so the composition is observable per constituent and not only at its output.
+**17 probes, and they emit once per SYMBOL** — 128 records each over 8192 input samples at `decim = 8`, which is 8192/`sps`/8 and not 8192/8. Worth knowing, because `carrier_nda`'s probes emit per input SAMPLE (`carrier_nda/results.md`, its lifecycle section) and a caller reading both at one `decim` gets two different time bases. Every probe carries the same count, which is the attach-fails-whole property: a partially attached composition would show a short probe rather than an error. The set spans all three subsystems — `rx.car.*` for the carrier loop, `rx.sync.*` for timing, `rx.agc.*` for the level — so the composition is observable per constituent and not only at its output.
 
-**With the carrier loop off (`bn_carrier = 0`)** 13 probes are registered: `rx.car.freq`, `rx.car.nco` are absent, since a loop that is off has no frequency to report and a 0 there would read as no carrier offset.
+**With the carrier loop off (`bn_carrier = 0`)** 15 probes are registered: `rx.car.freq`, `rx.car.nco` are absent, since a loop that is off has no frequency to report and a 0 there would read as no carrier offset.
 
 ### 2.11 The pull-in transient the scored window leaves out
 
@@ -571,9 +571,9 @@ Claims a caller may rely on. A failure here is a regression, not a new finding �
 | PASS | `reset()` reproduces the first run bit for bit |
 | PASS | a 1212-byte blob resumes the receiver bit-exactly mid-stream, checked by overwriting a WARM instance so the blob has to DETERMINE the continuation rather than not contradict it |
 | PASS | and a clobbered blob is rejected rather than reinterpreted |
-| PASS | the receiver publishes 15 telemetry probes spanning all three subsystems (`rx.car.*`, `rx.sync.*`, `rx.agc.*`) |
+| PASS | the receiver publishes 17 telemetry probes spanning all three subsystems (`rx.car.*`, `rx.sync.*`, `rx.agc.*`) |
 | PASS | and the attach succeeds WHOLE: every probe carries the same record count (128), emitted once per symbol and thinned by `decim` alone |
-| PASS | with `bn_carrier = 0` the carrier loop's two frequency probes, and no others, are absent: 13 of 15 |
+| PASS | with `bn_carrier = 0` the carrier loop's two frequency probes, and no others, are absent: 15 of 17 |
 
 
 ## 5. Summary

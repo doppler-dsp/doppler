@@ -79,6 +79,7 @@ typedef struct {
                             0 at order 2 */
     int32_t id_order;  /**< "<prefix>.order" — publishes the order property
                             (dp_costas_get_order()), 2 or 3 */
+    dp_tlm_event_t symbol; /**< A symbol was dumped: the probes' enable. */
 } dp_costas_tlm_t;
 
 /**
@@ -306,19 +307,52 @@ void dp_costas_destroy(dp_costas_state_t *state);
  */
 void dp_costas_reset(dp_costas_state_t *state);
 
+/** Probes of a Costas loop: the columns of its row. */
+#define DP_COSTAS_TLM_COLS 7
+
 /**
- * @brief Emit the carrier loop's telemetry records for the symbol just
- * dumped.
+ * @brief The telemetry row of the symbol just dumped.
  *
- * Out-of-line on purpose: the emit machinery must not inline into a
- * per-sample hot loop (inlined ring-write expansions bloat the loop body
- * and an extern call site forces per-iteration state reloads — both
- * measured ~20% slower detached on other loops). Callers gate on
- * `s->tlm.ctx` and call this once per dumped symbol. Records the seven
- * probes dp_costas_set_telemetry() registers, in its order. A composing tracking channel
- * (the DSSS despreader) calls this from its own per-epoch update.
+ * What a kernel leaves of a symbol: the fields as the loop holds them, a
+ * column for each probe in the order of dp_costas_tlm_cols(), which names and
+ * converts them after the kernel. An object that runs this part inside its own
+ * loop puts them in its own row.
  *
- * @param s  State with a non-NULL tlm.ctx (caller-checked).
+ * @param s  Must be non-NULL.
+ * @param v  Receives ::DP_COSTAS_TLM_COLS values.
+ */
+JM_FORCEINLINE void
+dp_costas_tlm_row(const dp_costas_state_t *s, double *v)
+{
+    v[0] = s->lock_metric;
+    v[1] = s->last_error;
+    v[2] = s->nco.norm_freq;
+    v[3] = s->lock.locked;
+    v[4] = 0.0; /* .nco and .order are made after the kernel */
+    v[5] = s->sf.rate;
+    v[6] = 0.0;
+}
+
+/**
+ * @brief Name the columns dp_costas_tlm_row() left and convert them to the
+ *        probes' units, in place.
+ *
+ * @param s       Must be non-NULL.
+ * @param id      Receives the probe id of each column.
+ * @param v       The first row's first Costas column.
+ * @param stride  Values from one row to the next.
+ * @param n       Rows.
+ */
+void dp_costas_tlm_cols(const dp_costas_state_t *s, int32_t *id, double *v,
+                        size_t stride, size_t n);
+
+/**
+ * @brief Report the symbol just dumped: a block of one event.
+ *
+ * For a caller that steps the loop itself, once a symbol. On an enable of its
+ * own the event is on the first sample of the last dp_tlm_event_take().
+ *
+ * @param s  Must be non-NULL; detached, this does nothing.
  */
 void dp_costas_tlm_flush(const dp_costas_state_t *s);
 
@@ -329,7 +363,7 @@ void dp_costas_tlm_flush(const dp_costas_state_t *s);
 #define DP_COSTAS_STATE_MAGIC DP_FOURCC('C', 'S', 'T', 'S')
 /** @brief State-blob layout version (v4 added the third-order filter and the
  *  active order; v3 the lockdet decision rule). */
-#define DP_COSTAS_STATE_VERSION 6u /* v6: StateFilter's mark (#4144); v5: LockDet's stated rates (#4046); v4: sf + order */
+#define DP_COSTAS_STATE_VERSION 7u /* v7: the telemetry attachment's event, zero in the blob (#4164); v6: StateFilter's mark (#4144); v5: LockDet's stated rates (#4046); v4: sf + order */
 
 /**
  * @brief Serialized-state byte size.
@@ -707,7 +741,13 @@ dp_lockdet_rule_t dp_costas_get_lock_rule(const dp_costas_state_t *state);
  * no rate: the order can change on a live, attached loop
  * (dp_costas_set_order()), so a probe present only at order 3 would make
  * the probe table depend on when the attach happened. Passing NULL
- * detaches.  Setup path, never hot:
+ * detaches.
+ *
+ * A record's `n` is the input sample whose arrival completed the symbol,
+ * whatever blocks the input came in: the probes are on the enable
+ * "<prefix>.symbol", numbered from the attach, and from a reset or a
+ * restored state on.
+ * Setup path, never hot:
  * call before the producer thread starts stepping; the context is
  * borrowed and must outlive the attachment (SPSC rules in
  * dp_tlm/dp_tlm_core.h).
@@ -739,6 +779,26 @@ dp_lockdet_rule_t dp_costas_get_lock_rule(const dp_costas_state_t *state);
  * @endcode
  */
 int dp_costas_set_telemetry(dp_costas_state_t *state, dp_tlm_t * tlm, const char * prefix, uint32_t decim);
+
+/**
+ * @brief dp_costas_set_telemetry() for a Costas inside another object: its probes
+ *        go on an enable that object registered.
+ *
+ * See dp_dll_set_telemetry_on(), which it is the same as; a
+ * composer that dumps the symbols itself (dp_costas_update()) fills
+ * dp_costas_tlm_row() into its own rows.
+ *
+ * @param state  Must be non-NULL.
+ * @param tlm    Telemetry context to attach, or NULL to detach.
+ * @param prefix Probe-name prefix, as there.
+ * @param decim  Emit every decim-th symbol; >= 1.
+ * @param enable The composer's enable, 0 for the block's, or DP_TLM_OWN for
+ *               what dp_costas_set_telemetry() does.
+ * @return As dp_costas_set_telemetry(); also DP_ERR_INVALID on an enable the
+ *         context never issued.
+ */
+int dp_costas_set_telemetry_on(dp_costas_state_t *state, dp_tlm_t *tlm,
+                               const char *prefix, uint32_t decim, int enable);
 #ifdef __cplusplus
 }
 #endif

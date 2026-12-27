@@ -683,6 +683,8 @@ bool dp_ddc_get_clipped(const dp_ddc_state_t *state);
    * cascade's pre-terminal AGC ("<prefix>.gain_db" and "<prefix>.level_db").
    * DP_OK with no probes when the cascade has no AGC enabled. Setup path,
    * never hot; the context is borrowed and must outlive the attachment.
+   * A record's `n` is the block's index, dp_tlm_set_now()'s, and not the
+   * sample of the gain update.
    *
    * @param state  Must be non-NULL.
    * @param tlm    Telemetry context to attach, or NULL to detach.

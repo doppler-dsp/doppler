@@ -109,8 +109,10 @@ _Delay-lock loop (DLL) — non-coherent early/prompt/late code tracking._ [More.
 |  void | [**dp\_dll\_set\_rate\_aid**](#function-dp_dll_set_rate_aid) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, double rate\_aid) <br>_Set the carrier-aiding code-rate deviation (ratio; 0 = off)._  |
 |  int | [**dp\_dll\_set\_state**](#function-dp_dll_set_state) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, const void \* blob) <br>_Restore from_ `blob` _._ |
 |  int | [**dp\_dll\_set\_steer\_telemetry**](#function-dp_dll_set_steer_telemetry) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) the per-steer telemetry set: the loop filter's outputs at each steer of the symbol-period aid._  |
+|  int | [**dp\_dll\_set\_steer\_telemetry\_on**](#function-dp_dll_set_steer_telemetry_on) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim, int enable) <br>[_**dp\_dll\_set\_steer\_telemetry()**_](dll__core_8h.md#function-dp_dll_set_steer_telemetry) _for a Dll inside another object, on that object's enable; see_[_**dp\_dll\_set\_telemetry\_on()**_](dll__core_8h.md#function-dp_dll_set_telemetry_on) _._ |
 |  int | [**dp\_dll\_set\_symbol\_period**](#function-dp_dll_set_symbol_period) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, double partials\_per\_symbol) <br>_Give the loop the data-symbol period, so the lock detector's looks and the code discriminator's windows are coherent over a symbol instead of a quarter-epoch partial._  |
-|  int | [**dp\_dll\_set\_telemetry**](#function-dp_dll_set_telemetry) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context and register the code loop's probes on it. Registers seven probes, emitted once per code epoch (period) and further thinned by decim: "&lt;prefix&gt;.e" (the early-minus-late envelope discriminator — the loop stress), "&lt;prefix&gt;.rate" (the tracked code rate, chips advanced per nominal chip, ~1.0 at lock —_ [_**dp\_dll\_get\_code\_rate()**_](dll__core_8h.md#function-dp_dll_get_code_rate) _, the loop's own rate, without the carrier aid; a held loop reports its held integrator's), "&lt;prefix&gt;.lock" (the CFAR lock statistic R; compare against the configured threshold), "&lt;prefix&gt;.locked" (the verify-counted lock decision, 0/1 — the lockdet output, so a consumer sees where the declare/drop rule fired without re-deriving it from the statistic) and "&lt;prefix&gt;.nco" (what the code NCO is commanded: the complete loop-filter output, the integrator, the proportional term and the carrier aid, as chips per nominal chip, at the NCO's resolution of one phase-increment step; a held loop's held command), and the two terms the lock statistic is formed from, for its decomposition (#3134): "&lt;prefix&gt;.prompt\_amp" (the epoch's last look's prompt magnitude \|P\|, the signal term) and "&lt;prefix&gt;.offset\_pwr" (that look's offset (noise) tap power \|O\|^2, the noise reference's input, of which R's denominator E\|O\|^2 is the running mean). Both are in the units the statistic is formed in_ _the look's normalized correlation. They are ONE look's terms_ _the epoch's last look_ _not the epoch's sum: with segments &gt; 1 an epoch holds several looks, and R sums \|P\|^2 over n\_looks of them, so R = sqrt(2 sum \|P\|^2 / E\|O\|^2) is rebuilt from these only as their moments (n\_looks E\|P\|^2 over E\|O\|^2), never from one epoch's pair. Passing NULL detaches. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in_[_**dp\_tlm/dp\_tlm\_core.h**_](dp__tlm__core_8h.md) _)._ |
+|  int | [**dp\_dll\_set\_telemetry**](#function-dp_dll_set_telemetry) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context and register the code loop's probes on it. Registers seven probes, emitted once per code epoch (period) and further thinned by decim: "&lt;prefix&gt;.e" (the early-minus-late envelope discriminator — the loop stress), "&lt;prefix&gt;.rate" (the tracked code rate, chips advanced per nominal chip, ~1.0 at lock —_ [_**dp\_dll\_get\_code\_rate()**_](dll__core_8h.md#function-dp_dll_get_code_rate) _, the loop's own rate, without the carrier aid; a held loop reports its held integrator's), "&lt;prefix&gt;.lock" (the CFAR lock statistic R; compare against the configured threshold), "&lt;prefix&gt;.locked" (the verify-counted lock decision, 0/1 — the lockdet output, so a consumer sees where the declare/drop rule fired without re-deriving it from the statistic) and "&lt;prefix&gt;.nco" (what the code NCO is commanded: the complete loop-filter output, the integrator, the proportional term and the carrier aid, as chips per nominal chip, at the NCO's resolution of one phase-increment step; a held loop's held command), and the two terms the lock statistic is formed from, for its decomposition (#3134): "&lt;prefix&gt;.prompt\_amp" (the epoch's last look's prompt magnitude \|P\|, the signal term) and "&lt;prefix&gt;.offset\_pwr" (that look's offset (noise) tap power \|O\|^2, the noise reference's input, of which R's denominator E\|O\|^2 is the running mean). Both are in the units the statistic is formed in_ _the look's normalized correlation. They are ONE look's terms_ _the epoch's last look_ _not the epoch's sum: with segments &gt; 1 an epoch holds several looks, and R sums \|P\|^2 over n\_looks of them, so R = sqrt(2 sum \|P\|^2 / E\|O\|^2) is rebuilt from these only as their moments (n\_looks E\|P\|^2 over E\|O\|^2), never from one epoch's pair. Passing NULL detaches._ |
+|  int | [**dp\_dll\_set\_telemetry\_on**](#function-dp_dll_set_telemetry_on) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim, int enable) <br>[_**dp\_dll\_set\_telemetry()**_](dll__core_8h.md#function-dp_dll_set_telemetry) _for a Dll inside another object: its probes go on an enable that object registered._ |
 |  size\_t | [**dp\_dll\_state\_bytes**](#function-dp_dll_state_bytes) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state) <br>_Serialized-state byte size._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_dll\_steer**](#function-dp_dll_steer) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* s, double ep, double lp, double pp) <br>_The code discriminator, its filter and the NCO steer_  _the ONE steer both correlation paths call (doppler#1280)._ |
 |  size\_t | [**dp\_dll\_steps**](#function-dp_dll_steps) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_Correlate a carrier-wiped block against the local code and steer the code NCO once per code period._  |
@@ -119,7 +121,9 @@ _Delay-lock loop (DLL) — non-coherent early/prompt/late code tracking._ [More.
 |  size\_t | [**dp\_dll\_take\_error**](#function-dp_dll_take_error) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, double \* sum) <br>_Take the discriminator's running sum: the steers since the last take, their sum, both zeroed._  |
 |  double | [**dp\_dll\_take\_error\_mean**](#function-dp_dll_take_error_mean) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state) <br>[_**dp\_dll\_take\_error()**_](dll__core_8h.md#function-dp_dll_take_error) _as one number: the mean of the steers taken, or NaN when none were_ _the Python face of the primitive._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) uint32\_t | [**dp\_dll\_tap\_base**](#function-dp_dll_tap_base) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* s) <br>_This sample's prompt tap as a phase word: its dwell CENTER (_ [_**dp\_nco\_dwell\_center()**_](nco__core_8h.md#function-dp_nco_dwell_center) _, the zero-order-hold rule), on the replica grid's origin._ |
-|  void | [**dp\_dll\_tlm\_flush**](#function-dp_dll_tlm_flush) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* s) <br>_Emit the code loop's telemetry records for the epoch just closed._  |
+|  void | [**dp\_dll\_tlm\_cols**](#function-dp_dll_tlm_cols) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* s, int32\_t \* id, double \* v, size\_t stride, size\_t n) <br>_Name the columns_ [_**dp\_dll\_tlm\_row()**_](dll__core_8h.md#function-dp_dll_tlm_row) _left and convert them to the probes' units, in place._ |
+|  void | [**dp\_dll\_tlm\_flush**](#function-dp_dll_tlm_flush) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* s) <br>_Report the code period just closed: a block of one event._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_dll\_tlm\_row**](#function-dp_dll_tlm_row) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* s, double \* v) <br>_The telemetry row of the code period just closed._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_dll\_update**](#function-dp_dll_update) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* s) <br>_Per-period code discriminator + loop update + NCO steer on the dumped accumulators (the coherent full-epoch path)._  |
 
 
@@ -158,6 +162,7 @@ _Delay-lock loop (DLL) — non-coherent early/prompt/late code tracking._ [More.
 | define  | [**DP\_DLL\_OUT\_LEVEL\_PERIODS**](dll__core_8h.md#define-dp_dll_out_level_periods)  `32u`<br> |
 | define  | [**DP\_DLL\_STATE\_MAGIC**](dll__core_8h.md#define-dp_dll_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('D','L','L',' ')`<br>_State-blob magic for the DLL (FourCC "DLL ")._  |
 | define  | [**DP\_DLL\_STATE\_VERSION**](dll__core_8h.md#define-dp_dll_state_version)  `/* multi line expression */`<br>_DLL blob layout version; the trailing comment is its history._  |
+| define  | [**DP\_DLL\_TLM\_COLS**](dll__core_8h.md#define-dp_dll_tlm_cols)  `7`<br> |
 
 ## Detailed Description
 
@@ -1846,7 +1851,7 @@ int dp_dll_set_steer_telemetry (
 
 
 
-[**dp\_dll\_set\_telemetry()**](dll__core_8h.md#function-dp_dll_set_telemetry)'s probes flush once a code epoch, but with the symbol-period aid on ([**dp\_dll\_set\_symbol\_period()**](dll__core_8h.md#function-dp_dll_set_symbol_period)) the loop steers once a symbol window, so those probes hold the last steer. This set is emitted at the steer itself, in aid\_look(): "&lt;prefix&gt;.e" (the discriminator), ".prop" (kp \* e), ".integ" (the filter's integrator), ".ctrl" (what the steer adds to the nominal code rate, code periods a sample, the rate aid excluded) and ".aid" (the rate aid, [**dp\_dll\_set\_rate\_aid()**](dll__core_8h.md#function-dp_dll_set_rate_aid)). A held loop ([**dp\_dll\_set\_coast()**](dll__core_8h.md#function-dp_dll_set_coast)) still emits: its discriminator reads, and its filter outputs are the held ones. With the aid off nothing is emitted: the steer is the epoch's, and the epoch set shows it. Its own context, so a composer that does not ask for it (the despreader) registers and emits nothing more. Observation only: no decision reads it. 
+[**dp\_dll\_set\_telemetry()**](dll__core_8h.md#function-dp_dll_set_telemetry)'s probes flush once a code epoch, but with the symbol-period aid on ([**dp\_dll\_set\_symbol\_period()**](dll__core_8h.md#function-dp_dll_set_symbol_period)) the loop steers once a symbol window, so those probes hold the last steer. This set is emitted at the steer itself, in aid\_look(): "&lt;prefix&gt;.e" (the discriminator), ".prop" (kp \* e), ".integ" (the filter's integrator), ".ctrl" (what the steer adds to the nominal code rate, code periods a sample, the rate aid excluded) and ".aid" (the rate aid, [**dp\_dll\_set\_rate\_aid()**](dll__core_8h.md#function-dp_dll_set_rate_aid)). A held loop ([**dp\_dll\_set\_coast()**](dll__core_8h.md#function-dp_dll_set_coast)) still emits: its discriminator reads, and its filter outputs are the held ones. With the aid off nothing is emitted: the steer is the epoch's, and the epoch set shows it. Its own context, so a composer that does not ask for it (the despreader) registers and emits nothing more. Observation only: no decision reads it. A record's `n` is the input sample whose arrival closed the window the loop steered on (enable "&lt;prefix&gt;.steer"). 
 
 **Parameters:**
 
@@ -1873,6 +1878,48 @@ DP\_OK, or DP\_ERR\_INVALID (an overlong prefix or a full probe table), the set 
 ['aid', 'ctrl', 'e', 'integ', 'prop']
 ```
  
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_dll\_set\_steer\_telemetry\_on 
+
+[_**dp\_dll\_set\_steer\_telemetry()**_](dll__core_8h.md#function-dp_dll_set_steer_telemetry) _for a Dll inside another object, on that object's enable; see_[_**dp\_dll\_set\_telemetry\_on()**_](dll__core_8h.md#function-dp_dll_set_telemetry_on) _._
+```C++
+int dp_dll_set_steer_telemetry_on (
+    dp_dll_state_t * state,
+    dp_tlm_t * tlm,
+    const char * prefix,
+    uint32_t decim,
+    int enable
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` As there. 
+* `tlm` As there. 
+* `prefix` As there. 
+* `decim` As there. 
+* `enable` The composer's enable, 0 for the block's, or DP\_TLM\_OWN. 
+
+
+
+**Returns:**
+
+As there. 
 
 
 
@@ -1941,7 +1988,7 @@ DP\_OK; DP\_ERR\_INVALID when `segments <= 1`, or the period is not finite, is n
 
 ### function dp\_dll\_set\_telemetry 
 
-_Attach (or detach) a telemetry context and register the code loop's probes on it. Registers seven probes, emitted once per code epoch (period) and further thinned by decim: "&lt;prefix&gt;.e" (the early-minus-late envelope discriminator — the loop stress), "&lt;prefix&gt;.rate" (the tracked code rate, chips advanced per nominal chip, ~1.0 at lock —_ [_**dp\_dll\_get\_code\_rate()**_](dll__core_8h.md#function-dp_dll_get_code_rate) _, the loop's own rate, without the carrier aid; a held loop reports its held integrator's), "&lt;prefix&gt;.lock" (the CFAR lock statistic R; compare against the configured threshold), "&lt;prefix&gt;.locked" (the verify-counted lock decision, 0/1 — the lockdet output, so a consumer sees where the declare/drop rule fired without re-deriving it from the statistic) and "&lt;prefix&gt;.nco" (what the code NCO is commanded: the complete loop-filter output, the integrator, the proportional term and the carrier aid, as chips per nominal chip, at the NCO's resolution of one phase-increment step; a held loop's held command), and the two terms the lock statistic is formed from, for its decomposition (#3134): "&lt;prefix&gt;.prompt\_amp" (the epoch's last look's prompt magnitude \|P\|, the signal term) and "&lt;prefix&gt;.offset\_pwr" (that look's offset (noise) tap power \|O\|^2, the noise reference's input, of which R's denominator E\|O\|^2 is the running mean). Both are in the units the statistic is formed in_ _the look's normalized correlation. They are ONE look's terms_ _the epoch's last look_ _not the epoch's sum: with segments &gt; 1 an epoch holds several looks, and R sums \|P\|^2 over n\_looks of them, so R = sqrt(2 sum \|P\|^2 / E\|O\|^2) is rebuilt from these only as their moments (n\_looks E\|P\|^2 over E\|O\|^2), never from one epoch's pair. Passing NULL detaches. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in_[_**dp\_tlm/dp\_tlm\_core.h**_](dp__tlm__core_8h.md) _)._
+_Attach (or detach) a telemetry context and register the code loop's probes on it. Registers seven probes, emitted once per code epoch (period) and further thinned by decim: "&lt;prefix&gt;.e" (the early-minus-late envelope discriminator — the loop stress), "&lt;prefix&gt;.rate" (the tracked code rate, chips advanced per nominal chip, ~1.0 at lock —_ [_**dp\_dll\_get\_code\_rate()**_](dll__core_8h.md#function-dp_dll_get_code_rate) _, the loop's own rate, without the carrier aid; a held loop reports its held integrator's), "&lt;prefix&gt;.lock" (the CFAR lock statistic R; compare against the configured threshold), "&lt;prefix&gt;.locked" (the verify-counted lock decision, 0/1 — the lockdet output, so a consumer sees where the declare/drop rule fired without re-deriving it from the statistic) and "&lt;prefix&gt;.nco" (what the code NCO is commanded: the complete loop-filter output, the integrator, the proportional term and the carrier aid, as chips per nominal chip, at the NCO's resolution of one phase-increment step; a held loop's held command), and the two terms the lock statistic is formed from, for its decomposition (#3134): "&lt;prefix&gt;.prompt\_amp" (the epoch's last look's prompt magnitude \|P\|, the signal term) and "&lt;prefix&gt;.offset\_pwr" (that look's offset (noise) tap power \|O\|^2, the noise reference's input, of which R's denominator E\|O\|^2 is the running mean). Both are in the units the statistic is formed in_ _the look's normalized correlation. They are ONE look's terms_ _the epoch's last look_ _not the epoch's sum: with segments &gt; 1 an epoch holds several looks, and R sums \|P\|^2 over n\_looks of them, so R = sqrt(2 sum \|P\|^2 / E\|O\|^2) is rebuilt from these only as their moments (n\_looks E\|P\|^2 over E\|O\|^2), never from one epoch's pair. Passing NULL detaches._
 ```C++
 int dp_dll_set_telemetry (
     dp_dll_state_t * state,
@@ -1953,7 +2000,7 @@ int dp_dll_set_telemetry (
 
 
 
-
+A record's `n` is the input sample whose arrival closed the code period, whatever blocks the input came in: the probes are on the enable "&lt;prefix&gt;.epoch", numbered from the attach, and from a reset or a restored state on. `decim` keeps the periods whose number it divides. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)). 
 
 **Parameters:**
 
@@ -1985,6 +2032,51 @@ DP\_OK, or DP\_ERR\_INVALID when the probe table cannot take all seven probes (t
 True
 ```
  
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_dll\_set\_telemetry\_on 
+
+[_**dp\_dll\_set\_telemetry()**_](dll__core_8h.md#function-dp_dll_set_telemetry) _for a Dll inside another object: its probes go on an enable that object registered._
+```C++
+int dp_dll_set_telemetry_on (
+    dp_dll_state_t * state,
+    dp_tlm_t * tlm,
+    const char * prefix,
+    uint32_t decim,
+    int enable
+) 
+```
+
+
+
+The Dll's records are at the sample of the composer's event ([**dp\_tlm\_event\_t**](structdp__tlm__event__t.md)). With enable 0, the block's, they carry the block's index.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `tlm` Telemetry context to attach, or NULL to detach. 
+* `prefix` Probe-name prefix, e.g. "rx.code". 
+* `decim` Emit every decim-th epoch; &gt;= 1. 
+* `enable` The composer's enable, 0 for the block's, or DP\_TLM\_OWN for what [**dp\_dll\_set\_telemetry()**](dll__core_8h.md#function-dp_dll_set_telemetry) does. 
+
+
+
+**Returns:**
+
+As [**dp\_dll\_set\_telemetry()**](dll__core_8h.md#function-dp_dll_set_telemetry); also DP\_ERR\_INVALID on an enable the context never issued. 
 
 
 
@@ -2381,9 +2473,44 @@ The prompt tap's phase word.
 
 
 
+### function dp\_dll\_tlm\_cols 
+
+_Name the columns_ [_**dp\_dll\_tlm\_row()**_](dll__core_8h.md#function-dp_dll_tlm_row) _left and convert them to the probes' units, in place._
+```C++
+void dp_dll_tlm_cols (
+    const dp_dll_state_t * s,
+    int32_t * id,
+    double * v,
+    size_t stride,
+    size_t n
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+* `id` Receives the probe id of each column. 
+* `v` The first row's first Dll column. 
+* `stride` Values from one row to the next. 
+* `n` Rows. 
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_dll\_tlm\_flush 
 
-_Emit the code loop's telemetry records for the epoch just closed._ 
+_Report the code period just closed: a block of one event._ 
 ```C++
 void dp_dll_tlm_flush (
     const dp_dll_state_t * s
@@ -2392,7 +2519,7 @@ void dp_dll_tlm_flush (
 
 
 
-Out-of-line on purpose: the emit machinery must not inline into the per-sample correlator loop (inlined ring-write expansions bloat the loop body and an extern call site forces per-iteration state reloads — both measured ~20% slower detached on other loops). Callers gate on `s->tlm.ctx` and call this once per code-epoch update. Records "&lt;prefix&gt;.e" (the E-L envelope discriminator — the loop stress), "&lt;prefix&gt;.rate" (the tracked code rate, chips per nominal chip), "&lt;prefix&gt;.lock" (the CFAR lock statistic R, refreshed every n\_looks looks) and "&lt;prefix&gt;.locked" (the verify-counted lockdet decision, 0/1 — plotted against .lock it shows exactly where the declare/drop rule fired). A composing tracking channel (the DSSS despreader) calls this from its own per-epoch update.
+For a caller that steps the loop itself, once a period. On an enable of its own the event is on the first sample of the last [**dp\_tlm\_event\_take()**](dp__tlm__core_8h.md#function-dp_tlm_event_take).
 
 
 
@@ -2400,7 +2527,39 @@ Out-of-line on purpose: the emit machinery must not inline into the per-sample c
 **Parameters:**
 
 
-* `s` State with a non-NULL tlm.ctx (caller-checked). 
+* `s` Must be non-NULL; detached, this does nothing. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_dll\_tlm\_row 
+
+_The telemetry row of the code period just closed._ 
+```C++
+JM_FORCEINLINE void dp_dll_tlm_row (
+    const dp_dll_state_t * s,
+    double * v
+) 
+```
+
+
+
+What a kernel leaves of a code period: the fields as the loop holds them, a column for each probe in the order of [**dp\_dll\_tlm\_cols()**](dll__core_8h.md#function-dp_dll_tlm_cols), which names and converts them after the kernel. An object that runs this part inside its own loop puts them in its own row.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+* `v` Receives [**DP\_DLL\_TLM\_COLS**](dll__core_8h.md#define-dp_dll_tlm_cols) values. 
 
 
 
@@ -2547,6 +2706,23 @@ _DLL blob layout version; the trailing comment is its history._
 
 
 
+
+<hr>
+
+
+
+### define DP\_DLL\_TLM\_COLS 
+
+```C++
+#define DP_DLL_TLM_COLS `7`
+```
+
+
+
+Probes of a code loop once a code period: the columns of its row. 
+
+
+        
 
 <hr>
 

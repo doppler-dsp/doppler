@@ -53,7 +53,7 @@ _Multi-segment waveform composer (Phase B)._ [More...](#detailed-description)
 | typedef struct [**dp\_wfm\_scene\_ops**](structdp__wfm__scene__ops.md) | [**dp\_wfm\_scene\_ops\_t**](#typedef-dp_wfm_scene_ops_t)  <br>_The composer's own entry points, as a table its state starts with._  |
 | enum  | [**dp\_wfm\_seed\_advance\_t**](#enum-dp_wfm_seed_advance_t)  <br>_Per-repeat seed policy for a looped/continuous stream._  |
 | enum  | [**dp\_wfm\_snr\_mode\_t**](#enum-dp_wfm_snr_mode_t)  <br>_What a source's_ `snr` _is measured against._ |
-| enum  | [**wfm\_\_compose\_8h\_1aba01db17f4a2bfbc3db60dc172972a25**](#enum-wfm__compose_8h_1aba01db17f4a2bfbc3db60dc172972a25)  <br>_Per-field "draw uniformly each repeat" flags (_ `ranged` _bitmask)._ |
+| enum  | [**wfm\_\_compose\_8h\_1a16af7b253440dadd46a80a4b9fddba4d**](#enum-wfm__compose_8h_1a16af7b253440dadd46a80a4b9fddba4d)  <br>_Per-field "draw uniformly each repeat" flags (_ `ranged` _bitmask)._ |
 
 
 
@@ -430,11 +430,11 @@ The scale a number in dB is quoted on is not a detail a caller can infer, and it
 
 
 
-### enum wfm\_\_compose\_8h\_1aba01db17f4a2bfbc3db60dc172972a25 
+### enum wfm\_\_compose\_8h\_1a16af7b253440dadd46a80a4b9fddba4d 
 
 _Per-field "draw uniformly each repeat" flags (_ `ranged` _bitmask)._
 ```C++
-enum wfm__compose_8h_1aba01db17f4a2bfbc3db60dc172972a25 {
+enum wfm__compose_8h_1a16af7b253440dadd46a80a4b9fddba4d {
     DP_WFM_RANGE_FREQ = 1u << 0,
     DP_WFM_RANGE_SNR = 1u << 1,
     DP_WFM_RANGE_LEVEL = 1u << 2,

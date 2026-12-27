@@ -44,6 +44,7 @@ extern "C"
     int       prev_sign;     
     int       have_prev;     
     dp_tlm_t *tlm_ctx;       
+    dp_tlm_event_t tlm_epoch; 
   } dp_despreader_state_t;
 
   int dp_despreader_init (dp_despreader_state_t *ch, const uint8_t *code,
@@ -96,6 +97,10 @@ extern "C"
 
   int dp_despreader_set_telemetry (dp_despreader_state_t *state, dp_tlm_t *tlm,
                                 const char *prefix, uint32_t decim);
+
+  int dp_despreader_set_telemetry_on (dp_despreader_state_t *state,
+                                      dp_tlm_t *tlm, const char *prefix,
+                                      uint32_t decim, int enable);
 
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * composition: costas + dll children + running bit-sync histogram/state;

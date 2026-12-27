@@ -36,6 +36,7 @@
 #include "dp_rng_test.h"
 #include "dp_state_test.h"
 #include "dp_test.h"
+#include "dp_tlm_place_test.h"
 #include <float.h>
 #include <math.h>
 #include <stddef.h>
@@ -881,6 +882,48 @@ forged_state_is_refused_or_recomputed (void)
  * that was never serialized. The held snapshot keeps the bandwidth it was
  * taken with, so the retune after the hold must not change what the coast
  * replays. Returns the number of failed checks. */
+/* Both sets, the period's and the steer's, each under its own prefix. */
+static int
+dll_attach_both (dp_dll_state_t *d, dp_tlm_t *t, const char *p, uint32_t decim,
+                 int enable)
+{
+  char      steer[DP_TLM_NAME_MAX];
+  const int rc = dp_dll_set_telemetry_on (d, t, p, decim, enable);
+  if (rc != DP_OK || dp_tlm_name_join (steer, p, "steer") != DP_OK)
+    return rc;
+  return dp_dll_set_steer_telemetry_on (d, t, steer, decim, enable);
+}
+
+DP_TLM_PLACE_OPS_WITH (dp_dll, dp_dll_state_t, dll_attach_both)
+
+/* A record is on the sample that closed the period, or that the loop steered
+ * on: at one partial a period, at four, and with the symbol aid, the one form
+ * that steers apart from the period. */
+static int
+telemetry_is_placed_on_the_input (void)
+{
+  enum
+  {
+    N = 9000 /* 145 periods */
+  };
+  int     fails = 0;
+  uint8_t code[31];
+  make_code (code, 31, 3215u);
+  static float _Complex rx[N];
+  make_async_signal (rx, N, code, 31, 2, 1e-4, 111.6, 17.0, 3.0, 5u, 9u);
+  for (int form = 0; form < 3; form++)
+    {
+      dp_dll_state_t *d = dp_dll_create (code, 31, 2, 3.25, 0.01, 0.707, 0.5,
+                                         form == 0 ? 1 : 4);
+      DP_REQUIRE (d != NULL);
+      if (form == 2)
+        DP_CHECK (dp_dll_set_symbol_period (d, 7.2) == DP_OK);
+      DP_TLM_PLACE_CHECK (dp_dll, d, rx, N);
+      dp_dll_destroy (d);
+    }
+  return fails;
+}
+
 /* The per-steer telemetry set (dp_dll_set_steer_telemetry()) reports at
  * the symbol aid's steers and moves nothing: two Dlls on one stream, one
  * with the set attached, give the same bytes out and end in the same
@@ -4138,6 +4181,7 @@ main (void)
   DP_CHECK (tap_words_track_their_inputs () == 0);
   DP_CHECK (hold_then_retune_resumes_exact () == 0);
   DP_CHECK (steer_telemetry_reports_the_steer_and_moves_nothing () == 0);
+  DP_CHECK (telemetry_is_placed_on_the_input () == 0);
   reset_is_create (1);
   reset_is_create (4);
   DP_CHECK (coast_order_resumes_exact (0) == 0);

@@ -50,7 +50,7 @@ _The two loops an M-PSK receiver closes, independent of its front end._ [More...
 
 | Type | Name |
 | ---: | :--- |
-| enum  | [**mpsk\_\_rx\_\_loops\_8h\_1a726ca809ffd3d67ab4b8476646f26635**](#enum-mpsk__rx__loops_8h_1a726ca809ffd3d67ab4b8476646f26635)  <br>_Matched-filter pulse shape. Aliases of the cascade's own vocabulary so one set of names covers the whole family._  |
+| enum  | [**mpsk\_\_rx\_\_loops\_8h\_1a61dadd085c1777f559549e05962b2c9e**](#enum-mpsk__rx__loops_8h_1a61dadd085c1777f559549e05962b2c9e)  <br>_Matched-filter pulse shape. Aliases of the cascade's own vocabulary so one set of names covers the whole family._  |
 
 
 
@@ -90,10 +90,13 @@ _The two loops an M-PSK receiver closes, independent of its front end._ [More...
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_mpsk\_rx\_m\_out\_ok**](#function-dp_mpsk_rx_m_out_ok) (double cap, size\_t m\_out, int strict) <br>_Is_ `m_out` _a terminal-output count a chain bounded by_`cap` _can be built with? The validity rule_[_**dp\_mpsk\_rx\_derive\_m\_out()**_](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_derive_m_out) _derives inside, ONE home for both._ |
 |  void | [**dp\_mpsk\_rx\_set\_freq\_est**](#function-dp_mpsk_rx_set_freq_est) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, double val) <br>_Overwrite the tracked carrier offset (cycles/sample at the LO's rate) so the next output de-rotates by exactly_ `val` _._ |
 |  int | [**dp\_mpsk\_rx\_set\_telemetry**](#function-dp_mpsk_rx_set_telemetry) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) telemetry across both loops; see_ [_**dp\_mpsk\_receiver\_set\_telemetry()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_set_telemetry) _, which forwards here._ |
+|  int | [**dp\_mpsk\_rx\_set\_telemetry\_on**](#function-dp_mpsk_rx_set_telemetry_on) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim, int enable) <br>[_**dp\_mpsk\_rx\_set\_telemetry()**_](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_set_telemetry) _on an enable of the owner's; see_[_**dp\_mpsk\_receiver\_set\_telemetry\_on()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_set_telemetry_on) _, which forwards here._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_mpsk\_rx\_steer**](#function-dp_mpsk_rx_steer) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, double pe) <br>_Filter a carrier phase error and update_ `freq_ctrl` _._ |
 |  int | [**dp\_mpsk\_rx\_symbol\_to\_bits**](#function-dp_mpsk_rx_symbol_to_bits) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, float \_Complex y, uint8\_t \* bits) <br>_Slice one recovered symbol to its log2(M) hard bits (LSB-first)._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_mpsk\_rx\_take\_output**](#function-dp_mpsk_rx_take_output) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, float \_Complex y, float \_Complex \* sym, int ted) <br>_Fold one terminal-stage output into both loops._  |
-|  void | [**dp\_mpsk\_rx\_tlm\_flush**](#function-dp_mpsk_rx_tlm_flush) (const [**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, float \_Complex y) <br>_Emit the receiver's own probes plus the timing loop's. Out-of-line on purpose; callers gate on_ `l->tlm.ctx` _._ |
+|  void | [**dp\_mpsk\_rx\_tlm\_cols**](#function-dp_mpsk_rx_tlm_cols) (const [**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, int32\_t \* id, double \* v, size\_t stride, size\_t n) <br>_Name the columns_ [_**dp\_mpsk\_rx\_tlm\_row()**_](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_tlm_row) _left and convert them to the probes' units, in place._ |
+|  void | [**dp\_mpsk\_rx\_tlm\_flush**](#function-dp_mpsk_rx_tlm_flush) (const [**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, float \_Complex y) <br>_Report the symbol just recovered, both loops': a block of one event._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_mpsk\_rx\_tlm\_row**](#function-dp_mpsk_rx_tlm_row) (const [**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, float \_Complex y, double \* v) <br>_The telemetry row of the symbol just recovered, both loops'._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**dp\_mpsk\_rx\_updates\_per\_symbol**](#function-dp_mpsk_rx_updates_per_symbol) (const [**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l) <br>_How many times per symbol the carrier loop updates._  |
 
 
@@ -138,6 +141,7 @@ _The two loops an M-PSK receiver closes, independent of its front end._ [More...
 | define  | [**DP\_MPSK\_RX\_M\_OUT\_DEFAULT**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_m_out_default)  `8`<br> |
 | define  | [**DP\_MPSK\_RX\_NUM\_PHASES**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_num_phases)  `1024u`<br> |
 | define  | [**DP\_MPSK\_RX\_NUM\_PHASES\_DEFAULT**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_num_phases_default)  `64u`<br>_Matched-filter bank arms, derived: the measured saturation point._  |
+| define  | [**DP\_MPSK\_RX\_TLM\_COLS**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_tlm_cols)  `(7 + [**DP\_RATESYNC\_TLM\_COLS**](ratesync__core_8h.md#define-dp_ratesync_tlm_cols))`<br> |
 | define  | [**DP\_MPSK\_RX\_ZETA\_DEFAULT**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_zeta_default)  `0.70710678118654752`<br>_Loop damping, derived:_ `1/sqrt(2)` _, underdamped (1.0 is critical)._ |
 
 ## Detailed Description
@@ -188,11 +192,11 @@ There is no second, decision-directed discriminator to hand over to. One sat beh
 
 
 
-### enum mpsk\_\_rx\_\_loops\_8h\_1a726ca809ffd3d67ab4b8476646f26635 
+### enum mpsk\_\_rx\_\_loops\_8h\_1a61dadd085c1777f559549e05962b2c9e 
 
 _Matched-filter pulse shape. Aliases of the cascade's own vocabulary so one set of names covers the whole family._ 
 ```C++
-enum mpsk__rx__loops_8h_1a726ca809ffd3d67ab4b8476646f26635 {
+enum mpsk__rx__loops_8h_1a61dadd085c1777f559549e05962b2c9e {
     DP_MPSK_RX_PULSE_IANDD = DP_RC_PULSE_IANDD,
     DP_MPSK_RX_PULSE_RRC = DP_RC_PULSE_RRC
 };
@@ -751,6 +755,48 @@ DP\_OK, or DP\_ERR\_INVALID when a name is too long or the probe table is full (
 
 
 
+### function dp\_mpsk\_rx\_set\_telemetry\_on 
+
+[_**dp\_mpsk\_rx\_set\_telemetry()**_](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_set_telemetry) _on an enable of the owner's; see_[_**dp\_mpsk\_receiver\_set\_telemetry\_on()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_set_telemetry_on) _, which forwards here._
+```C++
+int dp_mpsk_rx_set_telemetry_on (
+    dp_mpsk_rx_loops_t * l,
+    dp_tlm_t * tlm,
+    const char * prefix,
+    uint32_t decim,
+    int enable
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `l` As there. 
+* `tlm` As there. 
+* `prefix` As there. 
+* `decim` As there. 
+* `enable` The owner's enable, 0 for the block's, or DP\_TLM\_OWN. 
+
+
+
+**Returns:**
+
+As there. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_mpsk\_rx\_steer 
 
 _Filter a carrier phase error and update_ `freq_ctrl` _._
@@ -864,13 +910,16 @@ The receiver's whole per-output body, shared verbatim by the complex- and real-i
 
 
 
-### function dp\_mpsk\_rx\_tlm\_flush 
+### function dp\_mpsk\_rx\_tlm\_cols 
 
-_Emit the receiver's own probes plus the timing loop's. Out-of-line on purpose; callers gate on_ `l->tlm.ctx` _._
+_Name the columns_ [_**dp\_mpsk\_rx\_tlm\_row()**_](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_tlm_row) _left and convert them to the probes' units, in place._
 ```C++
-void dp_mpsk_rx_tlm_flush (
+void dp_mpsk_rx_tlm_cols (
     const dp_mpsk_rx_loops_t * l,
-    float _Complex y
+    int32_t * id,
+    double * v,
+    size_t stride,
+    size_t n
 ) 
 ```
 
@@ -881,8 +930,71 @@ void dp_mpsk_rx_tlm_flush (
 **Parameters:**
 
 
-* `l` Loops with a live attachment (`l->tlm.ctx` non-NULL). 
-* `y` The symbol just recovered, emitted as "&lt;prefix&gt;.sym.i/.q". 
+* `l` Must be non-NULL. 
+* `id` Receives the probe id of each column. 
+* `v` The first row's first column of these loops. 
+* `stride` Values from one row to the next. 
+* `n` Rows. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_rx\_tlm\_flush 
+
+_Report the symbol just recovered, both loops': a block of one event._ 
+```C++
+void dp_mpsk_rx_tlm_flush (
+    const dp_mpsk_rx_loops_t * l,
+    float _Complex y
+) 
+```
+
+
+
+For a caller that steps the loops itself, once a symbol. On an enable of its own the event is on the first sample of the last [**dp\_tlm\_event\_take()**](dp__tlm__core_8h.md#function-dp_tlm_event_take). 
+
+**Parameters:**
+
+
+* `l` Must be non-NULL; detached, this does nothing. 
+* `y` The symbol, emitted as "&lt;prefix&gt;.sym.i/.q". 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_rx\_tlm\_row 
+
+_The telemetry row of the symbol just recovered, both loops'._ 
+```C++
+JM_FORCEINLINE void dp_mpsk_rx_tlm_row (
+    const dp_mpsk_rx_loops_t * l,
+    float _Complex y,
+    double * v
+) 
+```
+
+
+
+What a kernel leaves of a symbol: the fields as the loops hold them, a column for each probe in the order of [**dp\_mpsk\_rx\_tlm\_cols()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_tlm_cols), which names and converts them after the kernel. 
+
+**Parameters:**
+
+
+* `l` Must be non-NULL. 
+* `y` The symbol, for "&lt;prefix&gt;.sym.i/.q". 
+* `v` Receives [**DP\_MPSK\_RX\_TLM\_COLS**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_tlm_cols) values. 
 
 
 
@@ -1159,6 +1271,23 @@ _Matched-filter bank arms, derived: the measured saturation point._
 
 
 64 against a shipped 1024 — a 16x bank for no measurable gain. The arms set the fractional-timing resolution to 1/N of an output period, and the measurement (design/mpsk.md §8) finds it saturating at 64 on RRC and inert at every value on I&D. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_MPSK\_RX\_TLM\_COLS 
+
+```C++
+#define DP_MPSK_RX_TLM_COLS `(7 + DP_RATESYNC_TLM_COLS )`
+```
+
+
+
+Probes of both loops: the columns of a symbol's row, this loop set's seven and then the timing loop's. 
 
 
         

@@ -113,7 +113,8 @@ _Pulse-shaped M-PSK receiver: a tuned matched front end and two loops._ [More...
 |  void | [**dp\_mpsk\_receiver\_reset**](#function-dp_mpsk_receiver_reset) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_Re-seed the front end and both loops to their create-time state._  |
 |  void | [**dp\_mpsk\_receiver\_set\_norm\_freq**](#function-dp_mpsk_receiver_set_norm_freq) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, double val) <br>_Retune to_ `val` _cycles/sample: moves the LO centre there and zeroes the loop's residual estimate, so norm\_freq reads back exactly._ |
 |  int | [**dp\_mpsk\_receiver\_set\_state**](#function-dp_mpsk_receiver_set_state) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, const void \* blob) <br>_Restore running state from a blob taken by_ [_**dp\_mpsk\_receiver\_get\_state()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_state) _._ |
-|  int | [**dp\_mpsk\_receiver\_set\_telemetry**](#function-dp_mpsk_receiver_set_telemetry) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context across the receiver. Registers the receiver's own "&lt;prefix&gt;.lock" probe (the carrier lock EMA), the carrier loop's "&lt;prefix&gt;.car.e" / ".freq" / ".nco" / ".locked", the decided symbol's "&lt;prefix&gt;.sym.i" / ".sym.q", and the symbol-timing loop's "&lt;prefix&gt;.sync.e" / ".ctrl" / ".rate" / ".lock" / ".locked" / ".mu"_  _thirteen probes emitted once per recovered symbol_ _then the front end's AGC under "&lt;prefix&gt;.agc" ("&lt;prefix&gt;.agc.gain\_db" and "&lt;prefix&gt;.agc.level\_db"; see_[_**dp\_agc\_set\_telemetry()**_](agc__core_8h.md#function-dp_agc_set_telemetry) _). Fifteen probes total, all thinned by_`decim` _. Passing NULL detaches everything._ |
+|  int | [**dp\_mpsk\_receiver\_set\_telemetry**](#function-dp_mpsk_receiver_set_telemetry) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context across the receiver. Registers the receiver's own "&lt;prefix&gt;.lock" probe (the carrier lock EMA), the carrier loop's "&lt;prefix&gt;.car.e" / ".freq" / ".nco" / ".locked", the decided symbol's "&lt;prefix&gt;.sym.i" / ".sym.q", and the symbol-timing loop's "&lt;prefix&gt;.sync.e" / ".ctrl" / ".rate" / ".lock" / ".locked" / ".mu" / ".prop" / ".integ"_  _fifteen probes emitted once per recovered symbol_ _then the front end's AGC under "&lt;prefix&gt;.agc" ("&lt;prefix&gt;.agc.gain\_db" and "&lt;prefix&gt;.agc.level\_db"; see_[_**dp\_agc\_set\_telemetry()**_](agc__core_8h.md#function-dp_agc_set_telemetry) _). Seventeen probes total, all thinned by_`decim` _. Passing NULL detaches everything._ |
+|  int | [**dp\_mpsk\_receiver\_set\_telemetry\_on**](#function-dp_mpsk_receiver_set_telemetry_on) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim, int enable) <br>[_**dp\_mpsk\_receiver\_set\_telemetry()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_set_telemetry) _for an MpskReceiver inside another object: its probes go on an enable that object registered._ |
 |  size\_t | [**dp\_mpsk\_receiver\_state\_bytes**](#function-dp_mpsk_receiver_state_bytes) (const [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_Size of this receiver's serialized state blob, in bytes._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_mpsk\_receiver\_step\_real\_ted**](#function-dp_mpsk_receiver_step_real_ted) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* s, float x, float \_Complex \* y\_out, int ted) <br>_Push one REAL input sample; emit a symbol if it completed one._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_mpsk\_receiver\_step\_ted**](#function-dp_mpsk_receiver_step_ted) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* s, float \_Complex x, float \_Complex \* y\_out, int ted) <br>_Push one input sample; emit a symbol if it completed one._  |
@@ -1729,7 +1730,7 @@ DP\_OK on success, or DP\_ERR\_INVALID if any envelope is rejected. A rejection 
 
 ### function dp\_mpsk\_receiver\_set\_telemetry 
 
-_Attach (or detach) a telemetry context across the receiver. Registers the receiver's own "&lt;prefix&gt;.lock" probe (the carrier lock EMA), the carrier loop's "&lt;prefix&gt;.car.e" / ".freq" / ".nco" / ".locked", the decided symbol's "&lt;prefix&gt;.sym.i" / ".sym.q", and the symbol-timing loop's "&lt;prefix&gt;.sync.e" / ".ctrl" / ".rate" / ".lock" / ".locked" / ".mu"_  _thirteen probes emitted once per recovered symbol_ _then the front end's AGC under "&lt;prefix&gt;.agc" ("&lt;prefix&gt;.agc.gain\_db" and "&lt;prefix&gt;.agc.level\_db"; see_[_**dp\_agc\_set\_telemetry()**_](agc__core_8h.md#function-dp_agc_set_telemetry) _). Fifteen probes total, all thinned by_`decim` _. Passing NULL detaches everything._
+_Attach (or detach) a telemetry context across the receiver. Registers the receiver's own "&lt;prefix&gt;.lock" probe (the carrier lock EMA), the carrier loop's "&lt;prefix&gt;.car.e" / ".freq" / ".nco" / ".locked", the decided symbol's "&lt;prefix&gt;.sym.i" / ".sym.q", and the symbol-timing loop's "&lt;prefix&gt;.sync.e" / ".ctrl" / ".rate" / ".lock" / ".locked" / ".mu" / ".prop" / ".integ"_  _fifteen probes emitted once per recovered symbol_ _then the front end's AGC under "&lt;prefix&gt;.agc" ("&lt;prefix&gt;.agc.gain\_db" and "&lt;prefix&gt;.agc.level\_db"; see_[_**dp\_agc\_set\_telemetry()**_](agc__core_8h.md#function-dp_agc_set_telemetry) _). Seventeen probes total, all thinned by_`decim` _. Passing NULL detaches everything._
 ```C++
 int dp_mpsk_receiver_set_telemetry (
     dp_mpsk_receiver_state_t * state,
@@ -1745,13 +1746,16 @@ int dp_mpsk_receiver_set_telemetry (
 
 **Warning:**
 
-The two AGC probes are NOT at the symbol rate the other thirteen are. That AGC sits pre-terminal in the cascade (RateConverter's tap, ahead of the stage the timing loop steers) and emits once per gain-update event, i.e. every `DP_AGC_DECIM_DEFAULT` samples of that fixed-rate stream  so it reports on a grid that depends on the planned cascade, not on recovered symbols, and a run yields a different number of AGC records than carrier records. Compare the two by TIME, never by record index. This is deliberate: the AGC's bandwidth is quoted in the pre-terminal stream's units precisely so it is not coupled to the loop that is stretching the symbol grid (see [**dp\_RateConverter\_enable\_agc()**](RateConverter__core_8h.md#function-dp_rateconverter_enable_agc)).
+The two AGC probes are NOT at the symbol rate the other fifteen are. That AGC sits pre-terminal in the cascade (RateConverter's tap, ahead of the stage the timing loop steers) and emits once per gain-update event, i.e. every `DP_AGC_DECIM_DEFAULT` samples of that fixed-rate stream  so it reports on a grid that depends on the planned cascade, not on recovered symbols, and a run yields a different number of AGC records than carrier records. Compare the two by TIME, never by record index. Their time is the block's index (dp\_tlm\_set\_now()), not the gain update's own sample: that stream has no enable yet. The cadence is deliberate: the AGC's bandwidth is quoted in the pre-terminal stream's units precisely so it is not coupled to the loop that is stretching the symbol grid (see [**dp\_RateConverter\_enable\_agc()**](RateConverter__core_8h.md#function-dp_rateconverter_enable_agc)).
 
 
 Instrumenting it matters because it is FIRST in the chain, and a level error is the one kind no downstream loop can correct for itself: a TED normalises by its own construct-time slope, so it reads a level error as a loop-gain error (A^2 Gardner, A DTTL) with no other reference to catch it. This receiver also makes the AGC the slowest of its three loops by construction  [**dp\_mpsk\_rx\_agc\_bn()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_agc_bn) derives its bandwidth as a fraction of the slowest loop it feeds, and bn\_agc\_ratio is validated to (0, 1)  but that is a choice of THIS composition, and slowest does not by itself mean longest: settling is set by the bandwidth AND by how far the level starts from the reference, which is unknown at construction. Which is exactly why it has to be measured rather than inferred; the zero-referenced "&lt;prefix&gt;.agc.level\_db" is what makes that possible.
 
 
 With `agc` = 0 at construction there is no AGC to attach and the two probes are simply absent; this still returns DP\_OK. With `bn_carrier` 0 the carrier loop is off and has no frequency to report, so ".car.freq" and ".car.nco" are absent; ".car.e" and ".car.locked" still measure the symbols' phase.
+
+
+The other records' `n` is the input sample whose push brought the symbol out, whatever blocks the input came in, on either face: they are on the enable "&lt;prefix&gt;.symbol", numbered from the attach, and from a reset or a restored state on. It is when the symbol was observed: behind a decimation by D that is up to D - 1 inputs after the timing NCO strobed, and the front end's group delay after the symbol's center.
 
 
 Setup path, never hot; the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)). 
@@ -1773,11 +1777,11 @@ DP\_OK, or DP\_ERR\_INVALID when the probe table cannot take the probes (the att
 >>> import numpy as np
 >>> from doppler.track import MpskReceiver
 >>> from doppler.telemetry import Telemetry
->>> tlm = Telemetry(1 << 14)   # 15 probes x ~512 syms + headroom
+>>> tlm = Telemetry(1 << 14)   # 17 probes x ~512 syms + headroom
 >>> rx = MpskReceiver(m=4, sps=4, m_out=2)
 >>> rx.set_telemetry(tlm, "rx")
 >>> len(tlm.probe_names)
-15
+17
 >>> rng = np.random.default_rng(7)
 >>> syms = (1 - 2 * rng.integers(0, 2, 512)).astype(np.complex64)
 >>> x = np.repeat(syms, 4)
@@ -1794,6 +1798,51 @@ True
 True
 ```
  
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_receiver\_set\_telemetry\_on 
+
+[_**dp\_mpsk\_receiver\_set\_telemetry()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_set_telemetry) _for an MpskReceiver inside another object: its probes go on an enable that object registered._
+```C++
+int dp_mpsk_receiver_set_telemetry_on (
+    dp_mpsk_receiver_state_t * state,
+    dp_tlm_t * tlm,
+    const char * prefix,
+    uint32_t decim,
+    int enable
+) 
+```
+
+
+
+See [**dp\_dll\_set\_telemetry\_on()**](dll__core_8h.md#function-dp_dll_set_telemetry_on), which it is the same as.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `tlm` Telemetry context to attach, or NULL to detach. 
+* `prefix` Probe-name prefix, as there. 
+* `decim` As there; &gt;= 1. 
+* `enable` The composer's enable, 0 for the block's, or DP\_TLM\_OWN for what [**dp\_mpsk\_receiver\_set\_telemetry()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_set_telemetry) does. 
+
+
+
+**Returns:**
+
+As [**dp\_mpsk\_receiver\_set\_telemetry()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_set_telemetry); also DP\_ERR\_INVALID on an enable the context never issued. 
 
 
 

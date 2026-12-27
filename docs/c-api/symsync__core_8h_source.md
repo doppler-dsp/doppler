@@ -45,6 +45,7 @@ extern "C"
     int32_t   id_rate;   
     int32_t   id_lock;   
     int32_t   id_locked; 
+    dp_tlm_event_t symbol; 
   } dp_symsync_tlm_t;
 
   typedef struct
@@ -194,6 +195,8 @@ extern "C"
 
   void dp_symsync_tlm_flush (const dp_symsync_state_t *s);
 
+  void dp_symsync_tlm_step (dp_symsync_state_t *s, int symbol);
+
 #ifndef __cplusplus
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_symsync_steps(). */
@@ -202,8 +205,8 @@ extern "C"
                    float _Complex     *y_out)
   {
     int r = dp_symsync_step_ted (s, x, y_out, s->ted);
-    if (r && s->tlm.ctx)
-      dp_symsync_tlm_flush (s);
+    if (s->tlm.ctx)
+      dp_symsync_tlm_step (s, r);
     return r;
   }
 #endif /* !__cplusplus */
@@ -242,12 +245,17 @@ extern "C"
 
   int dp_symsync_set_telemetry (dp_symsync_state_t *state, dp_tlm_t *tlm,
                              const char *prefix, uint32_t decim);
+
+  int dp_symsync_set_telemetry_on (dp_symsync_state_t *state, dp_tlm_t *tlm,
+                                   const char *prefix, uint32_t decim,
+                                   int enable);
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * pointer-free composition: nco + farrow + loop_filter embedded by value
  * (all POD) + scalar timing state — a whole-struct snapshot. */
 #define DP_SYMSYNC_STATE_MAGIC DP_FOURCC ('S', 'Y', 'N', 'C')
 #define DP_SYMSYNC_STATE_VERSION                                              \
-  6u /* v6: LockDet's stated rates (#4046); v5: block-averaged lock_signal    \
+  7u /* v7: the telemetry attachment's event, zero in the blob (#4164);       \
+      * v6: LockDet's stated rates (#4046); v5: block-averaged lock_signal    \
       * statistic (avgs/lock_sum/lock_count)                                  \
       */
   size_t dp_symsync_state_bytes (const dp_symsync_state_t *state);

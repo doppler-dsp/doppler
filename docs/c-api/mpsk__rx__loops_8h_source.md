@@ -210,6 +210,7 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
        recomputable from the evidence (doppler#846). */
     int32_t id_sym_i; 
     int32_t id_sym_q; 
+    dp_tlm_event_t symbol; 
   } dp_mpsk_rx_tlm_t;
 
   typedef struct
@@ -412,10 +413,32 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
    * Telemetry
    * ------------------------------------------------------------------ */
 
+#define DP_MPSK_RX_TLM_COLS (7 + DP_RATESYNC_TLM_COLS)
+
+  JM_FORCEINLINE void
+  dp_mpsk_rx_tlm_row (const dp_mpsk_rx_loops_t *l, float _Complex y, double *v)
+  {
+    v[0] = l->lock;
+    v[1] = l->car_error;
+    v[2] = l->car_lf.integ;
+    v[3] = l->freq_ctrl;
+    v[4] = l->car_lock.locked;
+    v[5] = crealf (y);
+    v[6] = cimagf (y);
+    dp_ratesync_loop_tlm_row (&l->timing, v + 7);
+  }
+
+  void dp_mpsk_rx_tlm_cols (const dp_mpsk_rx_loops_t *l, int32_t *id,
+                            double *v, size_t stride, size_t n);
+
   void dp_mpsk_rx_tlm_flush (const dp_mpsk_rx_loops_t *l, float _Complex y);
 
   int dp_mpsk_rx_set_telemetry (dp_mpsk_rx_loops_t *l, dp_tlm_t *tlm,
                              const char *prefix, uint32_t decim);
+
+  int dp_mpsk_rx_set_telemetry_on (dp_mpsk_rx_loops_t *l, dp_tlm_t *tlm,
+                                   const char *prefix, uint32_t decim,
+                                   int enable);
 
 /* ── Serializable state — the loops alone (nested by every owner) ──────────
  * Envelope, the carrier/demapper running scalars, then the timing

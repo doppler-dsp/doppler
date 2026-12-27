@@ -1341,7 +1341,7 @@ _test_telemetry_follows_the_loops (void)
   DP_CHECK (_tlm_emitted (t, "rx.sym.num") == n_syms
             && _tlm_emitted (t, "rx.sym.den") == n_syms);
   /* The steer set reports at the steers, one record a steer, and the
-     timing loop's terms with its own six probes. */
+     timing loop's terms with its other probes. */
   DP_CHECK_MSG (_tlm_emitted (t, "rx.code.steer.e") > 0
                     && _tlm_emitted (t, "rx.code.steer.e")
                            == _tlm_emitted (t, "rx.code.steer.integ"),

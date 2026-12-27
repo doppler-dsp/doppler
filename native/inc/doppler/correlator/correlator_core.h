@@ -275,6 +275,7 @@ typedef struct
   int32_t id_n_held;  /**< "<prefix>.n_held"  — picks held as twins        */
   int32_t id_conc;    /**< "<prefix>.conc"    — the peak's concentration   */
   int32_t id_hit;     /**< "<prefix>.hit"     — 1 when the gate fired      */
+  dp_tlm_event_t dwell; /**< A dwell was decided: the probes' enable.      */
 } dp_correlator_tlm_t;
 
 /**
@@ -3267,7 +3268,12 @@ int dp_correlator_set_threads (dp_correlator_state_t *state, int n);
  * it into twins two or more tiles away, lower still when a coherent
  * block straddles data — the discriminator between one emitter's
  * splatter and a second emitter) and
- * "<prefix>.hit" (1 when the gate fired). Passing NULL detaches. Setup
+ * "<prefix>.hit" (1 when the gate fired). A record's `n` is the last input
+ * sample of its dwell, whatever pushes the input came in: one before the
+ * position a hit of that dwell reports (`samples_consumed`), on the caller's
+ * index. The probes are on the enable "<prefix>.dwell", numbered from the
+ * attach, and from a reset, a re-sized search or a restored state on.
+ * Passing NULL detaches. Setup
  * path, never hot; the context is borrowed and must outlive the
  * attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
  *
@@ -3309,6 +3315,26 @@ int dp_correlator_set_threads (dp_correlator_state_t *state, int n);
  */
 int dp_correlator_set_telemetry (dp_correlator_state_t *state, dp_tlm_t *tlm,
                        const char *prefix, uint32_t decim, const char **why);
+
+/**
+ * @brief dp_correlator_set_telemetry() for a search inside another object:
+ *        its probes go on an enable that object registered.
+ *
+ * See dp_dll_set_telemetry_on(), which it is the same as.
+ *
+ * @param state  Must be non-NULL.
+ * @param tlm    Telemetry context to attach, or NULL to detach.
+ * @param prefix Probe-name prefix, as there.
+ * @param decim  Emit every decim-th decided dwell; >= 1.
+ * @param enable The composer's enable, 0 for the block's, or DP_TLM_OWN for
+ *               what dp_correlator_set_telemetry() does.
+ * @param why    As there.
+ * @return As dp_correlator_set_telemetry(); also DP_ERR_INVALID on an enable
+ *         the context never issued.
+ */
+int dp_correlator_set_telemetry_on (dp_correlator_state_t *state,
+                       dp_tlm_t *tlm, const char *prefix, uint32_t decim,
+                       int enable, const char **why);
 
 /**
  * @brief The last decided dwell's surface, in the gate's own units.

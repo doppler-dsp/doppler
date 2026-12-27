@@ -51,6 +51,8 @@ typedef struct {
     int32_t id_s_integ;  
     int32_t id_s_ctrl;   
     int32_t id_s_aid;    
+    dp_tlm_event_t epoch; 
+    dp_tlm_event_t steer; 
 } dp_dll_tlm_t;
 
 typedef struct {
@@ -106,7 +108,7 @@ typedef struct {
      *    This is the direct C port of the coupled-despreader
      *    prototype's `find_max_power()`/`get_window()` (also
      *    `docs/design/async-dsss-receiver.md` §3.6's own reference
-     *    pseudocode) -- see dll_steps_impl()'s segments>1 branch, which
+     *    pseudocode) -- see dll_run()'s segments>1 branch, which
      *    builds the SAME named artifacts (`sums`, `backward_sums`,
      *    `correlations`) in the same order so it can be checked directly
      *    against that Python function line for line. */
@@ -369,6 +371,10 @@ float _Complex dp_dll_get_window_sum(const dp_dll_state_t *state);
 int dp_dll_set_steer_telemetry(dp_dll_state_t *state, dp_tlm_t *tlm,
                                const char *prefix, uint32_t decim);
 
+int dp_dll_set_steer_telemetry_on(dp_dll_state_t *state, dp_tlm_t *tlm,
+                                  const char *prefix, uint32_t decim,
+                                  int enable);
+
 int dp_dll_get_locked(const dp_dll_state_t *state);
 
 dp_lockdet_rule_t dp_dll_get_lock_rule(const dp_dll_state_t *state);
@@ -381,9 +387,29 @@ double dp_dll_get_noise_est(const dp_dll_state_t *state);
 
 double dp_dll_get_window_noise(const dp_dll_state_t *state);
 
+#define DP_DLL_TLM_COLS 7
+
+JM_FORCEINLINE void
+dp_dll_tlm_row(const dp_dll_state_t *s, double *v)
+{
+    v[0] = s->last_error;
+    v[1] = s->code_rate;
+    v[2] = s->lock_stat;
+    v[3] = s->lock.locked;
+    v[4] = s->code_nco.phase_inc;
+    v[5] = s->look_prompt_amp;
+    v[6] = s->look_offset_pwr;
+}
+
+void dp_dll_tlm_cols(const dp_dll_state_t *s, int32_t *id, double *v,
+                     size_t stride, size_t n);
+
 void dp_dll_tlm_flush(const dp_dll_state_t *s);
 
 int dp_dll_set_telemetry(dp_dll_state_t *state, dp_tlm_t * tlm, const char * prefix, uint32_t decim);
+
+int dp_dll_set_telemetry_on(dp_dll_state_t *state, dp_tlm_t *tlm,
+                            const char *prefix, uint32_t decim, int enable);
 
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * composition+field-wise: loop_filter child (POD-embedded) + embedded NCO
@@ -392,7 +418,7 @@ int dp_dll_set_telemetry(dp_dll_state_t *state, dp_tlm_t * tlm, const char * pre
  * pointers, NOT part of the whole-struct snapshot) are packed/restored
  * field-wise when segments > 1. */
 #define DP_DLL_STATE_MAGIC DP_FOURCC ('D','L','L',' ')
-#define DP_DLL_STATE_VERSION 22u /* v22: call_ph0/call_ph1/call_n, scratch, zero in the blob (#4098); v21: LockDet's stated rates (#4046); v20: the last look's |P| and |O|^2, look_prompt_amp/look_offset_pwr (#3134); v19: rtab, a heap pointer, zero in the blob; v18: win_p, scratch, zero in the blob; v17: the conversion's carried remainder, inc_resid, so a command under one phase-word step still moves the increment (#3249); v16: the one-segment gain table is unit gain, so an older blob would resume the loop sf times too wide (#3234); v15: the output level, out_level/out_level_n (#2495); v14: the taps' phase words (#2397); v13: wrap_pending/wrap_await (#1287); v12: the gain table and err_sum/err_n (#1280); v11: coast (#1271); v10: aid_last_end (#1264); v9: the aid's early/late rings + inv_upd
+#define DP_DLL_STATE_VERSION 23u /* v23: the telemetry attachment's events, zero in the blob (#4164); v22: call_ph0/call_ph1/call_n, scratch, zero in the blob (#4098); v21: LockDet's stated rates (#4046); v20: the last look's |P| and |O|^2, look_prompt_amp/look_offset_pwr (#3134); v19: rtab, a heap pointer, zero in the blob; v18: win_p, scratch, zero in the blob; v17: the conversion's carried remainder, inc_resid, so a command under one phase-word step still moves the increment (#3249); v16: the one-segment gain table is unit gain, so an older blob would resume the loop sf times too wide (#3234); v15: the output level, out_level/out_level_n (#2495); v14: the taps' phase words (#2397); v13: wrap_pending/wrap_await (#1287); v12: the gain table and err_sum/err_n (#1280); v11: coast (#1271); v10: aid_last_end (#1264); v9: the aid's early/late rings + inv_upd
                                 (the loop steers once per symbol on the
                                 aided window).
                                 v8: symbol-period aid fields + rings;

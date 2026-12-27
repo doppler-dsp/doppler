@@ -73,7 +73,7 @@ cold-start BPSK pull-in leaves a complete record of the whole receiver:
     rather than here.
 
 Nothing is decimated (`decim=1`) and nothing is dropped — the script
-prints the full capture on stdout: 15 probes, one 16-byte record per event.
+prints the full capture on stdout: 17 probes, one 16-byte record per event.
 For the thirteen carrier, timing and symbol probes an event is a recovered
 symbol; the two `rx.agc.*` probes are tapped **pre-terminal**, ahead of the stage the timing
 loop steers, and emit once per gain update instead, so they are denser and

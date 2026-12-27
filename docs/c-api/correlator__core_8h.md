@@ -190,6 +190,7 @@ _The one FFT cross-correlator, with coherent integrate-and-dump._ [More...](#det
 |  int | [**dp\_correlator\_set\_state**](#function-dp_correlator_set_state) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state, const void \* blob) <br>_Restore a mid-dwell correlator from_ [_**dp\_correlator\_get\_state()**_](correlator__core_8h.md#function-dp_correlator_get_state) _'s blob._ |
 |  int | [**dp\_correlator\_set\_surface\_sink**](#function-dp_correlator_set_surface_sink) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state, [**dp\_correlator\_surface\_sink\_fn**](correlator__core_8h.md#typedef-dp_correlator_surface_sink_fn) fn, void \* ctx, uint32\_t decim) <br>_Attach (or detach) a C surface sink: every_ `decim-th` _decided dwell's surface, in test-statistic units, handed to_`fn` _on the pushing thread (docs/design/async-dsss-receiver.md §2.4)._ |
 |  int | [**dp\_correlator\_set\_telemetry**](#function-dp_correlator_set_telemetry) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim, const char \*\* why) <br>_Attach (or detach) a telemetry context and register the engine's probes on it (docs/design/async-dsss-receiver.md §2.4)._  |
+|  int | [**dp\_correlator\_set\_telemetry\_on**](#function-dp_correlator_set_telemetry_on) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim, int enable, const char \*\* why) <br>[_**dp\_correlator\_set\_telemetry()**_](correlator__core_8h.md#function-dp_correlator_set_telemetry) _for a search inside another object: its probes go on an enable that object registered._ |
 |  int | [**dp\_correlator\_set\_threads**](#function-dp_correlator_set_threads) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state, int n) <br>_Set how many threads the searcher fans its stages across (docs/design/acq-surface.md §13, §18.3: persistent workers)._  |
 |  int | [**dp\_correlator\_set\_threshold**](#function-dp_correlator_set_threshold) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state, float threshold) <br>_Change a detector flavor's threshold without rebuilding it._  |
 |  double | [**dp\_correlator\_sidelobe\_ratio**](#function-dp_correlator_sidelobe_ratio) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state, const [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md) \* from, const [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md) \* to) <br>_How far up the sidelobes of the emitter behind one hit can reach at another hit's cell, relative to that emitter's own peak._  |
@@ -5516,7 +5517,7 @@ int dp_correlator_set_telemetry (
 
 
 
-Registers ten probes, emitted once per DECIDED dwell (a coherent dump, or the dwell that completes `n_noncoh` looks) and further thinned by `decim:` "&lt;prefix&gt;.stat" (the dwell's test statistic — the strongest cell against the CFAR reference, in the units the gate is set in), "&lt;prefix&gt;.gate" (that gate: `threshold` on the coherent path, `eta_nc` on the non-coherent one — plotted together they show exactly where a hit fired), "&lt;prefix&gt;.noise" (the CFAR reference `noise_est`), "&lt;prefix&gt;.peak" (the strongest cell's raw value), "&lt;prefix&gt;.row" and "&lt;prefix&gt;.col" (its native Doppler row and code-phase column — a surface coordinate, not a physical unit; [**dp\_correlator\_surface\_doppler\_hz()**](correlator__core_8h.md#function-dp_correlator_surface_doppler_hz) and [**dp\_correlator\_surface\_chip\_phase()**](correlator__core_8h.md#function-dp_correlator_surface_chip_phase) convert), "&lt;prefix&gt;.n\_peaks" (picks in the dwell, held twins included), "&lt;prefix&gt;.n\_held" (picks held as same-code-phase twins rather than listed, §7.1), "&lt;prefix&gt;.conc" (the strongest pick's concentration — see `peak_conc`: its main lobe's power over its whole column's, near 1 for one clean emitter even when it straddles two tiles, about 0.5 when a data transition splits it into twins two or more tiles away, lower still when a coherent block straddles data — the discriminator between one emitter's splatter and a second emitter) and "&lt;prefix&gt;.hit" (1 when the gate fired). Passing NULL detaches. Setup path, never hot; the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)).
+Registers ten probes, emitted once per DECIDED dwell (a coherent dump, or the dwell that completes `n_noncoh` looks) and further thinned by `decim:` "&lt;prefix&gt;.stat" (the dwell's test statistic — the strongest cell against the CFAR reference, in the units the gate is set in), "&lt;prefix&gt;.gate" (that gate: `threshold` on the coherent path, `eta_nc` on the non-coherent one — plotted together they show exactly where a hit fired), "&lt;prefix&gt;.noise" (the CFAR reference `noise_est`), "&lt;prefix&gt;.peak" (the strongest cell's raw value), "&lt;prefix&gt;.row" and "&lt;prefix&gt;.col" (its native Doppler row and code-phase column — a surface coordinate, not a physical unit; [**dp\_correlator\_surface\_doppler\_hz()**](correlator__core_8h.md#function-dp_correlator_surface_doppler_hz) and [**dp\_correlator\_surface\_chip\_phase()**](correlator__core_8h.md#function-dp_correlator_surface_chip_phase) convert), "&lt;prefix&gt;.n\_peaks" (picks in the dwell, held twins included), "&lt;prefix&gt;.n\_held" (picks held as same-code-phase twins rather than listed, §7.1), "&lt;prefix&gt;.conc" (the strongest pick's concentration — see `peak_conc`: its main lobe's power over its whole column's, near 1 for one clean emitter even when it straddles two tiles, about 0.5 when a data transition splits it into twins two or more tiles away, lower still when a coherent block straddles data — the discriminator between one emitter's splatter and a second emitter) and "&lt;prefix&gt;.hit" (1 when the gate fired). A record's `n` is the last input sample of its dwell, whatever pushes the input came in: one before the position a hit of that dwell reports (`samples_consumed`), on the caller's index. The probes are on the enable "&lt;prefix&gt;.dwell", numbered from the attach, and from a reset, a re-sized search or a restored state on. Passing NULL detaches. Setup path, never hot; the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)).
 
 
 
@@ -5554,6 +5555,53 @@ DP\_OK; DP\_ERR\_INVALID for an overlong `prefix`, a `decim` of 0, or a probe ta
 0
 ```
  
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_correlator\_set\_telemetry\_on 
+
+[_**dp\_correlator\_set\_telemetry()**_](correlator__core_8h.md#function-dp_correlator_set_telemetry) _for a search inside another object: its probes go on an enable that object registered._
+```C++
+int dp_correlator_set_telemetry_on (
+    dp_correlator_state_t * state,
+    dp_tlm_t * tlm,
+    const char * prefix,
+    uint32_t decim,
+    int enable,
+    const char ** why
+) 
+```
+
+
+
+See [**dp\_dll\_set\_telemetry\_on()**](dll__core_8h.md#function-dp_dll_set_telemetry_on), which it is the same as.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `tlm` Telemetry context to attach, or NULL to detach. 
+* `prefix` Probe-name prefix, as there. 
+* `decim` Emit every decim-th decided dwell; &gt;= 1. 
+* `enable` The composer's enable, 0 for the block's, or DP\_TLM\_OWN for what [**dp\_correlator\_set\_telemetry()**](correlator__core_8h.md#function-dp_correlator_set_telemetry) does. 
+* `why` As there. 
+
+
+
+**Returns:**
+
+As [**dp\_correlator\_set\_telemetry()**](correlator__core_8h.md#function-dp_correlator_set_telemetry); also DP\_ERR\_INVALID on an enable the context never issued. 
 
 
 

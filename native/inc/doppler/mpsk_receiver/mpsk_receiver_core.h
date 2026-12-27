@@ -978,19 +978,21 @@ extern "C"
    * EMA), the carrier loop's "<prefix>.car.e" / ".freq" / ".nco" / ".locked",
    * the decided symbol's "<prefix>.sym.i" / ".sym.q", and the symbol-timing
    * loop's "<prefix>.sync.e" / ".ctrl" / ".rate" / ".lock" / ".locked" /
-   * ".mu" -- thirteen probes emitted once per recovered symbol -- then the
+   * ".mu" / ".prop" / ".integ" -- fifteen probes emitted once per recovered symbol -- then the
    * front end's AGC under "<prefix>.agc" ("<prefix>.agc.gain_db" and
-   * "<prefix>.agc.level_db"; see dp_agc_set_telemetry()).  Fifteen probes
+   * "<prefix>.agc.level_db"; see dp_agc_set_telemetry()).  Seventeen probes
    * total, all thinned by @p decim.  Passing NULL detaches everything.
    *
    * @warning The two AGC probes are NOT at the symbol rate the other
-   * thirteen are.  That AGC sits pre-terminal in the cascade (RateConverter's tap,
+   * fifteen are.  That AGC sits pre-terminal in the cascade (RateConverter's tap,
    * ahead of the stage the timing loop steers) and emits once per
    * gain-update event, i.e. every @c DP_AGC_DECIM_DEFAULT samples of that
    * fixed-rate stream -- so it reports on a grid that depends on the planned
    * cascade, not on recovered symbols, and a run yields a different number of
    * AGC records than carrier records.  Compare the two by TIME, never by
-   * record index.  This is deliberate: the AGC's bandwidth is quoted in the
+   * record index.  Their time is the block's index (dp_tlm_set_now()), not
+   * the gain update's own sample: that stream has no enable yet.  The cadence
+   * is deliberate: the AGC's bandwidth is quoted in the
    * pre-terminal stream's units precisely so it is not coupled to the loop
    * that is stretching the symbol grid (see dp_RateConverter_enable_agc()).
    *
@@ -1013,6 +1015,13 @@ extern "C"
    * and ".car.nco" are absent; ".car.e" and ".car.locked" still measure the
    * symbols' phase.
    *
+   * The other records' `n` is the input sample whose push brought the symbol
+   * out, whatever blocks the input came in, on either face: they are on the
+   * enable "<prefix>.symbol", numbered from the attach, and from a reset or a
+   * restored state on. It is when the symbol was observed: behind a decimation
+   * by D that is up to D - 1 inputs after the timing NCO strobed, and the front
+   * end's group delay after the symbol's center.
+   *
    * Setup path, never hot; the context is borrowed and must outlive the
    * attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
    * @param state  Must be non-NULL.
@@ -1026,11 +1035,11 @@ extern "C"
    * >>> import numpy as np
    * >>> from doppler.track import MpskReceiver
    * >>> from doppler.telemetry import Telemetry
-   * >>> tlm = Telemetry(1 << 14)   # 15 probes x ~512 syms + headroom
+   * >>> tlm = Telemetry(1 << 14)   # 17 probes x ~512 syms + headroom
    * >>> rx = MpskReceiver(m=4, sps=4, m_out=2)
    * >>> rx.set_telemetry(tlm, "rx")
    * >>> len(tlm.probe_names)
-   * 15
+   * 17
    * >>> rng = np.random.default_rng(7)
    * >>> syms = (1 - 2 * rng.integers(0, 2, 512)).astype(np.complex64)
    * >>> x = np.repeat(syms, 4)
@@ -1050,6 +1059,25 @@ extern "C"
    */
   int dp_mpsk_receiver_set_telemetry (dp_mpsk_receiver_state_t *state, dp_tlm_t *tlm,
                                    const char *prefix, uint32_t decim);
+
+  /**
+   * @brief dp_mpsk_receiver_set_telemetry() for an MpskReceiver inside another
+   *        object: its probes go on an enable that object registered.
+   *
+   * See dp_dll_set_telemetry_on(), which it is the same as.
+   *
+   * @param state  Must be non-NULL.
+   * @param tlm    Telemetry context to attach, or NULL to detach.
+   * @param prefix Probe-name prefix, as there.
+   * @param decim  As there; >= 1.
+   * @param enable The composer's enable, 0 for the block's, or DP_TLM_OWN for
+   *               what dp_mpsk_receiver_set_telemetry() does.
+   * @return As dp_mpsk_receiver_set_telemetry(); also DP_ERR_INVALID on an
+   *         enable the context never issued.
+   */
+  int dp_mpsk_receiver_set_telemetry_on (dp_mpsk_receiver_state_t *state,
+                                         dp_tlm_t *tlm, const char *prefix,
+                                         uint32_t decim, int enable);
   /** @brief Smoothed tracked samples per symbol — departs from the nominal
    *  `sps` by exactly the sample-clock offset the timing loop is tracking.
    * @param state  Receiver state. Must be non-NULL.

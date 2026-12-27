@@ -96,11 +96,13 @@ def make_signal(seed=7):
 def run_chain(code, rx, tlm=None, block=2 * TE, each_block=None):
     """Dll(segments=K) -> Costas -> boxcar MF -> SymbolSync, block-wise.
 
-    Telemetry (if attached) is stamped with the RAW input sample index at
-    the start of each block, so all three loops' probes -- despite running
+    Telemetry (if attached) is told the RAW input sample index of each
+    block's first sample, so all three loops' probes -- despite running
     at different internal rates (epochs, partials, symbols) -- land on one
-    shared timeline. ``each_block(i, dll, costas, sync)``, if given, is
-    called after each block that produced symbols.
+    shared timeline: the Dll's on the sample of the event, the other two,
+    which count partials, right to within a block.
+    ``each_block(i, dll, costas, sync)``, if given, is called after each
+    block that produced symbols.
     """
     d = Dll(code, SPS, 0.0, 0.002, 0.707, 0.5, segments=K)
     cos = Costas(bn=0.02, zeta=0.707, tsamps=1)

@@ -1,0 +1,169 @@
+"""Every object that places its events, and how to run it.
+
+One table for the test that holds the objects to the claim and for the report
+that states it. The signal is the same for every way of cutting it into blocks.
+"""
+
+from collections.abc import Callable
+from typing import NamedTuple
+
+import numpy as np
+
+from doppler.acquire import CarrierAcquisition
+from doppler.correlation import Correlator
+from doppler.dsss import Despreader
+from doppler.telemetry import Telemetry
+from doppler.track import (
+    Costas,
+    Dll,
+    MpskReceiver,
+    RateSync,
+    SymbolSync,
+)
+
+START = 2**37 + 5
+N = 20_000
+
+
+def _noise(n):
+    rng = np.random.default_rng(4164)
+    x = rng.standard_normal(2 * n, dtype=np.float32).view(np.complex64)
+    return x * np.float32(0.3)
+
+
+def _code(sf):
+    return np.random.default_rng(1).integers(0, 2, sf, dtype=np.uint8)
+
+
+def _spread():
+    """A code at 2 samples a chip with data on it, in noise."""
+    chips = 1.0 - 2.0 * _code(31)
+    bits = 1.0 - 2.0 * np.random.default_rng(2).integers(0, 2, N)
+    k = np.arange(N) // 2
+    return (chips[k % 31] * bits[k // 31] + _noise(N)).astype(np.complex64)
+
+
+def _symbols():
+    """BPSK, rectangular, 8 samples a symbol, a carrier and noise."""
+    k = np.arange(N)
+    bits = 1.0 - 2.0 * np.random.default_rng(3).integers(0, 2, N)
+    x = bits[k // 8] * np.exp(2j * np.pi * 1e-4 * k)
+    return (x + _noise(N)).astype(np.complex64)
+
+
+def _dll(segments, aid=0.0):
+    dll = Dll(code=_code(31), sps=2, init_chip=3.25, segments=segments)
+    if aid:
+        dll.set_symbol_period(aid)
+    return dll
+
+
+def _searcher():
+    ref = (1 - 2 * _code(31).astype(np.int8)).astype(np.complex64)
+    return Correlator(
+        ref, framing="continuous", sample_rate=2e6, chip_rate=1e6, cn0_dbhz=70
+    )
+
+
+def _refiner():
+    return CarrierAcquisition(
+        sample_rate_hz=8000.0,
+        symbol_rate_hz=1000.0,
+        psd_template=np.array([], dtype=np.float32),
+        pfa=1e-9,
+    )
+
+
+class Placed(NamedTuple):
+    """A row: the signal and the object."""
+
+    signal: Callable
+    make: Callable
+
+
+OBJECTS = {
+    "Dll": Placed(_spread, lambda: _dll(1)),
+    "Dll, partials": Placed(_spread, lambda: _dll(4)),
+    "Dll, aided": Placed(_spread, lambda: _dll(4, 4.0)),
+    "Costas": Placed(_symbols, lambda: Costas(tsamps=8)),
+    "SymbolSync": Placed(_symbols, lambda: SymbolSync(sps=8)),
+    "RateSync": Placed(
+        _symbols, lambda: RateSync(sps=8.0, pulse="iandd", m=2)
+    ),
+    "MpskReceiver": Placed(
+        _symbols, lambda: MpskReceiver(m=2, sps=8, m_out=2, agc=0)
+    ),
+    "Correlator": Placed(_spread, _searcher),
+    "CarrierAcquisition": Placed(lambda: _noise(N), _refiner),
+    "Despreader": Placed(
+        _spread, lambda: Despreader(code=_code(31), sps=2, init_chip=3.25)
+    ),
+}
+
+
+def attach(obj, tlm, decim=1):
+    """Every probe the object has, on one context."""
+    obj.set_telemetry(tlm, "p", decim)
+    if hasattr(obj, "set_steer_telemetry"):
+        obj.set_steer_telemetry(tlm, "p.steer", decim)
+
+
+# The Despreader's carrier mix moves its last bits with where a stream is cut.
+NEAR = {"Despreader": 1e-3}
+
+
+def cuts(size):
+    """Block lengths, without end."""
+    if size == "random":
+        rng = np.random.default_rng(7)
+        while True:
+            yield int(rng.integers(1, 3000))
+    while True:
+        yield size
+
+
+def run(make, x, size, number=True):
+    """Each push's records, and the sample each push began at."""
+    tlm = Telemetry(1 << 16)
+    obj = make()
+    attach(obj, tlm)
+    steps = obj.push if hasattr(obj, "push") else obj.steps
+    at, recs, pushes = 0, [], []
+    for n in cuts(size):
+        if at >= x.size:
+            break
+        if number:
+            tlm.set_now(START + at)
+        steps(x[at : at + n])
+        got = tlm.read()
+        recs.append(got)
+        pushes.append(np.full(got.size, at))
+        at += n
+    assert tlm.dropped == 0
+    return np.concatenate(recs), np.concatenate(pushes)
+
+
+def lateness(recs, push):
+    """How many samples before the push that brought it each record is on."""
+    return push - (recs["n"] - np.uint64(START)).astype(np.int64)
+
+
+def same(name, got, recs):
+    """Whether two runs' records agree: to the bit, but for ``NEAR``.
+
+    Probe by probe: an object with two events, as a `Dll` with its periods
+    and its steers, hands each one's over in blocks of its own, so how the
+    two lie among each other depends on the cut.
+    """
+    got = got[np.argsort(got["probe"], kind="stable")]
+    recs = recs[np.argsort(recs["probe"], kind="stable")]
+    near = NEAR.get(name)
+    if near is None:
+        return got.tobytes() == recs.tobytes()
+    return (
+        got.size == recs.size
+        and all(
+            np.array_equal(got[f], recs[f]) for f in ("n", "probe", "flags")
+        )
+        and np.allclose(got["value"], recs["value"], rtol=near, atol=near)
+    )

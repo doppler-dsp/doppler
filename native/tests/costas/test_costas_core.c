@@ -16,6 +16,7 @@
 #include "dp_rng_test.h"
 #include "dp_state_test.h"
 #include "dp_test.h"
+#include "dp_tlm_place_test.h"
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -81,6 +82,8 @@ run (dp_costas_state_t *c, const float _Complex *rx, const int *bits,
   *out_biterr = err < n - err ? err : n - err; /* min(err, n-err) */
   free (sym);
 }
+
+DP_TLM_PLACE_OPS (dp_costas, dp_costas_state_t)
 
 int
 main (void)
@@ -1226,6 +1229,24 @@ main (void)
     free (out);
     free (ref);
   }
+
+  /* A record is on the sample that completed its symbol, at both orders. */
+  for (int order = 2; order <= 3; order++)
+    {
+      enum
+      {
+        TS = 7,
+        NS = 200
+      };
+      float _Complex rx[TS * NS];
+      int bits[NS];
+      make_signal (rx, bits, NS, TS, 1e-3, 0.0, 0.1f, 4164u);
+      dp_costas_state_t *c = dp_costas_create (0.05, 0.707, 0.0, TS, 0.0);
+      DP_REQUIRE (c != NULL);
+      DP_CHECK (dp_costas_set_order (c, order, 0.05) == DP_OK);
+      DP_TLM_PLACE_CHECK (dp_costas, c, rx, TS * NS);
+      dp_costas_destroy (c);
+    }
 
   DP_TEST_END ("test_costas_core");
 }

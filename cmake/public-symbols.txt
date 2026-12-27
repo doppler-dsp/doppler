@@ -434,6 +434,7 @@ dp_carrier_acq_get_state function
 dp_carrier_acq_reset function
 dp_carrier_acq_set_state function
 dp_carrier_acq_set_telemetry function
+dp_carrier_acq_set_telemetry_on function
 dp_carrier_acq_state_bytes function
 dp_carrier_acq_steps function
 dp_carrier_mpsk_configure function
@@ -712,6 +713,7 @@ dp_correlator_set_ref function
 dp_correlator_set_state function
 dp_correlator_set_surface_sink function
 dp_correlator_set_telemetry function
+dp_correlator_set_telemetry_on function
 dp_correlator_set_threads function
 dp_correlator_set_threshold function
 dp_correlator_sidelobe_ratio function
@@ -747,10 +749,13 @@ dp_costas_set_norm_rate function
 dp_costas_set_order function
 dp_costas_set_state function
 dp_costas_set_telemetry function
+dp_costas_set_telemetry_on function
 dp_costas_state_bytes function
 dp_costas_steps function
 dp_costas_steps_max_out function
+dp_costas_tlm_cols function
 dp_costas_tlm_flush function
+dp_costas_tlm_row function
 dp_costas_update function
 dp_costas_wipeoff function
 dp_crc16 function
@@ -853,6 +858,7 @@ dp_despreader_set_bn_code function
 dp_despreader_set_norm_freq function
 dp_despreader_set_state function
 dp_despreader_set_telemetry function
+dp_despreader_set_telemetry_on function
 dp_despreader_state_bytes function
 dp_despreader_steps function
 dp_despreader_steps_max_out function
@@ -943,8 +949,10 @@ dp_dll_set_lock_verify function
 dp_dll_set_rate_aid function
 dp_dll_set_state function
 dp_dll_set_steer_telemetry function
+dp_dll_set_steer_telemetry_on function
 dp_dll_set_symbol_period function
 dp_dll_set_telemetry function
+dp_dll_set_telemetry_on function
 dp_dll_state_bytes function
 dp_dll_steer function
 dp_dll_steps function
@@ -953,7 +961,9 @@ dp_dll_symbol_period_ok function
 dp_dll_take_error function
 dp_dll_take_error_mean function
 dp_dll_tap_base function
+dp_dll_tlm_cols function
 dp_dll_tlm_flush function
+dp_dll_tlm_row function
 dp_dll_update function
 dp_doppler_channel_consumed function
 dp_doppler_channel_create function
@@ -1432,6 +1442,7 @@ dp_mpsk_receiver_reset function
 dp_mpsk_receiver_set_norm_freq function
 dp_mpsk_receiver_set_state function
 dp_mpsk_receiver_set_telemetry function
+dp_mpsk_receiver_set_telemetry_on function
 dp_mpsk_receiver_state_bytes function
 dp_mpsk_receiver_step_real_ted function
 dp_mpsk_receiver_step_ted function
@@ -1454,10 +1465,13 @@ dp_mpsk_rx_loops_state_bytes function
 dp_mpsk_rx_m_out_ok function
 dp_mpsk_rx_set_freq_est function
 dp_mpsk_rx_set_telemetry function
+dp_mpsk_rx_set_telemetry_on function
 dp_mpsk_rx_steer function
 dp_mpsk_rx_symbol_to_bits function
 dp_mpsk_rx_take_output function
+dp_mpsk_rx_tlm_cols function
 dp_mpsk_rx_tlm_flush function
+dp_mpsk_rx_tlm_row function
 dp_mpsk_rx_updates_per_symbol function
 dp_mpsk_slice function
 dp_mpsk_soft_demap function
@@ -1673,11 +1687,14 @@ dp_ratesync_loop_set_cascade function
 dp_ratesync_loop_set_presence function
 dp_ratesync_loop_set_state function
 dp_ratesync_loop_set_telemetry function
+dp_ratesync_loop_set_telemetry_on function
 dp_ratesync_loop_settle function
 dp_ratesync_loop_settle_time function
 dp_ratesync_loop_state_bytes function
 dp_ratesync_loop_take_output function
+dp_ratesync_loop_tlm_cols function
 dp_ratesync_loop_tlm_flush function
+dp_ratesync_loop_tlm_row function
 dp_ratesync_m_ok function
 dp_ratesync_reset function
 dp_ratesync_seed function
@@ -1691,6 +1708,7 @@ dp_ratesync_step function
 dp_ratesync_step_ted function
 dp_ratesync_steps function
 dp_ratesync_steps_max_out function
+dp_ratesync_tlm_step function
 dp_rc_h function
 dp_real_ns function
 dp_rep_create function
@@ -1911,6 +1929,7 @@ dp_symsync_reset function
 dp_symsync_set_bn function
 dp_symsync_set_state function
 dp_symsync_set_telemetry function
+dp_symsync_set_telemetry_on function
 dp_symsync_state_bytes function
 dp_symsync_step function
 dp_symsync_step_ted function
@@ -1918,6 +1937,7 @@ dp_symsync_steps function
 dp_symsync_steps_max_out function
 dp_symsync_ted_slope function
 dp_symsync_tlm_flush function
+dp_symsync_tlm_step function
 dp_syncword_create function
 dp_syncword_destroy function
 dp_syncword_find function
@@ -1959,6 +1979,7 @@ dp_tlm_demux function
 dp_tlm_demux_counts function
 dp_tlm_destroy function
 dp_tlm_dropped function
+dp_tlm_due_ function
 dp_tlm_emit function
 dp_tlm_emit_checked function
 dp_tlm_emitted function

@@ -214,6 +214,38 @@ aid_window_starts (const dp_dll_state_t *s, size_t h, uint64_t start)
   return (uint64_t)floor ((double)h + nd * P + 0.5) == start;
 }
 
+/* What the kernel leaves of each code period and of each steer of the aid:
+   two events, so rows of their own. */
+typedef struct
+{
+  size_t n;               /* periods in it                          */
+  size_t n_steer;         /* and steers                             */
+  size_t at[DP_TLM_ROWS]; /* the sample of the block each closed on */
+  size_t at_steer[DP_TLM_ROWS];
+  double v[DP_TLM_ROWS][DP_DLL_TLM_COLS];
+  double steer[DP_TLM_ROWS][5]; /* .e, .prop, .integ, .ctrl, .aid */
+} dll_rows_t;
+
+/* The steers in `r`, as records; and none are left in it. */
+static void
+dll_tlm_steers (const dp_dll_state_t *s, dll_rows_t *r)
+{
+  const size_t n = r->n_steer;
+  r->n_steer     = 0;
+  if (!s->tlm.steer_ctx)
+    return;
+  const int32_t id[5] = { s->tlm.id_s_e, s->tlm.id_s_prop, s->tlm.id_s_integ,
+                          s->tlm.id_s_ctrl, s->tlm.id_s_aid };
+  for (size_t i = 0; i < n; i++)
+    {
+      double *v = r->steer[i];
+      v[1]      = s->lf.kp * v[0];
+      v[3]      = s->inv_upd * (s->ctrl_i * v[2] + s->ctrl_p * v[1]);
+    }
+  dp_tlm_events (s->tlm.steer_ctx, &s->tlm.steer, id, 5, r->at_steer,
+                 r->steer[0], n);
+}
+
 /* Symbol-timing-aided look (dp_dll_set_symbol_period()): one partial arrives;
  * the rings keep the last `aid_ring` prompt, offset (noise), early and late
  * partials, and every boundary-phase hypothesis whose window ends on this
@@ -226,10 +258,10 @@ aid_window_starts (const dp_dll_state_t *s, size_t h, uint64_t start)
  * hypothesis first, then one look and one steer for the winner, so a
  * change of winner on this very partial fires one update, not two (two
  * hypotheses end a window on the same partial whenever P is not an
- * integer). */
+ * integer). `at` is the input sample of the call the partial closed on. */
 static void
 aid_look (dp_dll_state_t *s, float _Complex part, float _Complex noise,
-          float _Complex early, float _Complex late)
+          float _Complex early, float _Complex late, size_t at, dll_rows_t *r)
 {
   const size_t   mask     = s->aid_ring - 1;
   const uint64_t i        = s->aid_count++;
@@ -277,16 +309,13 @@ aid_look (dp_dll_state_t *s, float _Complex part, float _Complex noise,
   lock_look (s, sp, so);
   float me = cabsf (se), ml = cabsf (sl), mp = cabsf (sp);
   dp_dll_steer (s, (double)me * me, (double)ml * ml, (double)mp * mp);
-  if (s->tlm.steer_ctx) /* the per-steer set (dp_dll_set_steer_telemetry) */
-    {
-      const double pe = s->lf.kp * s->last_error;
-      dp_tlm_emit (s->tlm.steer_ctx, s->tlm.id_s_e, s->last_error);
-      dp_tlm_emit (s->tlm.steer_ctx, s->tlm.id_s_prop, pe);
-      dp_tlm_emit (s->tlm.steer_ctx, s->tlm.id_s_integ, s->lf.integ);
-      dp_tlm_emit (s->tlm.steer_ctx, s->tlm.id_s_ctrl,
-                   s->inv_upd * (s->ctrl_i * s->lf.integ + s->ctrl_p * pe));
-      dp_tlm_emit (s->tlm.steer_ctx, s->tlm.id_s_aid, s->rate_aid);
-    }
+  if (r->n_steer == DP_TLM_ROWS)
+    dll_tlm_steers (s, r);
+  double *v                 = r->steer[r->n_steer];
+  v[0]                      = s->last_error;
+  v[2]                      = s->lf.integ;
+  v[4]                      = s->rate_aid;
+  r->at_steer[r->n_steer++] = at;
 }
 
 /* Composition faces of the lock detector (dll_core.h): thin extern
@@ -385,7 +414,7 @@ configure_geometry (dp_dll_state_t *s, size_t code_len, double sps,
   /* sf/sps are create-time invariants (no setter changes them after
      this), so their reciprocals are computed exactly once, here --
      never re-derived (let alone divided) in the tracking loop's
-     per-epoch execution code (dp_dll_update(), dll_steps_impl()'s
+     per-epoch execution code (dp_dll_update(), dll_run()'s
      segments>1 branch). */
   double tsamps    = (double)s->sf * s->sps;
   s->inv_tsamps    = 1.0 / tsamps;
@@ -468,7 +497,7 @@ dp_dll_init (dp_dll_state_t *s, const uint8_t *code, size_t code_len,
  * ever called from dp_dll_create() -- dp_dll_init()'s embedded/borrowed path
  * is always segments==1 (see dp_dll_init()'s own comment), so this never needs
  * a matching deinit for that lifecycle. `sums` is pure epoch-local scratch
- * (rebuilt from chunk_p every epoch boundary; see dll_steps_impl's
+ * (rebuilt from chunk_p every epoch boundary; see dll_run()'s
  * segments>1 branch) but is persisted here rather than allocated per-epoch,
  * matching this codebase's "no allocation in the hot loop" rule. */
 static int
@@ -593,11 +622,20 @@ dp_dll_destroy (dp_dll_state_t *state)
   free (state);
 }
 
+/* The events are numbered from here on, the input as from its start. */
+static void
+dll_tlm_restart (dp_dll_state_t *s)
+{
+  dp_tlm_event_restart (s->tlm.ctx, &s->tlm.epoch);
+  dp_tlm_event_restart (s->tlm.steer_ctx, &s->tlm.steer);
+}
+
 void
 dp_dll_reset (dp_dll_state_t *state)
 {
   dp_loop_filter_reset (&state->lf);
   seed (state);
+  dll_tlm_restart (state);
 }
 
 size_t
@@ -620,6 +658,13 @@ int
 dp_dll_set_telemetry (dp_dll_state_t *state, dp_tlm_t *tlm, const char *prefix,
                       uint32_t decim)
 {
+  return dp_dll_set_telemetry_on (state, tlm, prefix, decim, DP_TLM_OWN);
+}
+
+int
+dp_dll_set_telemetry_on (dp_dll_state_t *state, dp_tlm_t *tlm,
+                         const char *prefix, uint32_t decim, int enable)
+{
   if (!tlm) /* detach: probe sites revert to the single-branch cost */
     {
       state->tlm.ctx = NULL;
@@ -632,13 +677,17 @@ dp_dll_set_telemetry (dp_dll_state_t *state, dp_tlm_t *tlm, const char *prefix,
   for (size_t i = 0; i < 7; i++) /* all names before any registration */
     if (dp_tlm_name_join (name[i], p, sfx[i]) != DP_OK)
       return DP_ERR_INVALID; /* overlong prefix: nothing registered */
-  int id_e      = dp_tlm_probe (tlm, name[0], decim);
-  int id_rate   = dp_tlm_probe (tlm, name[1], decim);
-  int id_lock   = dp_tlm_probe (tlm, name[2], decim);
-  int id_locked = dp_tlm_probe (tlm, name[3], decim);
-  int id_nco    = dp_tlm_probe (tlm, name[4], decim);
-  int id_pamp   = dp_tlm_probe (tlm, name[5], decim);
-  int id_opwr   = dp_tlm_probe (tlm, name[6], decim);
+  dp_tlm_event_t ev;
+  const int      en = dp_tlm_event_attach (&ev, tlm, enable, p, "epoch");
+  if (en < 0)
+    return DP_ERR_INVALID; /* no room for the enable, or not one of tlm's */
+  int id_e      = dp_tlm_probe_on (tlm, name[0], decim, en);
+  int id_rate   = dp_tlm_probe_on (tlm, name[1], decim, en);
+  int id_lock   = dp_tlm_probe_on (tlm, name[2], decim, en);
+  int id_locked = dp_tlm_probe_on (tlm, name[3], decim, en);
+  int id_nco    = dp_tlm_probe_on (tlm, name[4], decim, en);
+  int id_pamp   = dp_tlm_probe_on (tlm, name[5], decim, en);
+  int id_opwr   = dp_tlm_probe_on (tlm, name[6], decim, en);
   if (id_e < 0 || id_rate < 0 || id_lock < 0 || id_locked < 0 || id_nco < 0
       || id_pamp < 0 || id_opwr < 0)
     return DP_ERR_INVALID; /* table full: attach fails whole */
@@ -649,6 +698,7 @@ dp_dll_set_telemetry (dp_dll_state_t *state, dp_tlm_t *tlm, const char *prefix,
   state->tlm.id_rate   = id_rate;
   state->tlm.id_lock   = id_lock;
   state->tlm.id_locked = id_locked;
+  state->tlm.epoch     = ev;
   state->tlm.ctx       = tlm; /* set last: emit sites gate on ctx */
   return DP_OK;
 }
@@ -656,6 +706,13 @@ dp_dll_set_telemetry (dp_dll_state_t *state, dp_tlm_t *tlm, const char *prefix,
 int
 dp_dll_set_steer_telemetry (dp_dll_state_t *state, dp_tlm_t *tlm,
                             const char *prefix, uint32_t decim)
+{
+  return dp_dll_set_steer_telemetry_on (state, tlm, prefix, decim, DP_TLM_OWN);
+}
+
+int
+dp_dll_set_steer_telemetry_on (dp_dll_state_t *state, dp_tlm_t *tlm,
+                               const char *prefix, uint32_t decim, int enable)
 {
   state->tlm.steer_ctx = NULL;
   if (!tlm)
@@ -666,32 +723,59 @@ dp_dll_set_steer_telemetry (dp_dll_state_t *state, dp_tlm_t *tlm,
   for (size_t i = 0; i < 5; i++) /* all names before any registration */
     if (dp_tlm_name_join (name[i], p, sfx[i]) != DP_OK)
       return DP_ERR_INVALID;
+  dp_tlm_event_t ev;
+  const int      en = dp_tlm_event_attach (&ev, tlm, enable, p, "steer");
+  if (en < 0)
+    return DP_ERR_INVALID;
   int id[5];
   for (size_t i = 0; i < 5; i++)
-    if ((id[i] = dp_tlm_probe (tlm, name[i], decim)) < 0)
+    if ((id[i] = dp_tlm_probe_on (tlm, name[i], decim, en)) < 0)
       return DP_ERR_INVALID; /* table full: the set stays detached */
   state->tlm.id_s_e     = id[0];
   state->tlm.id_s_prop  = id[1];
   state->tlm.id_s_integ = id[2];
   state->tlm.id_s_ctrl  = id[3];
   state->tlm.id_s_aid   = id[4];
+  state->tlm.steer      = ev;
   state->tlm.steer_ctx  = tlm; /* set last: the emit site gates on it */
   return DP_OK;
 }
 
 void
-dp_dll_tlm_flush (const dp_dll_state_t *s)
+dp_dll_tlm_cols (const dp_dll_state_t *s, int32_t *id, double *v,
+                 size_t stride, size_t n)
 {
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_e, s->last_error);
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_rate, s->code_rate);
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_lock, s->lock_stat);
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_locked, (double)s->lock.locked);
+  const int32_t own[DP_DLL_TLM_COLS]
+      = { s->tlm.id_e,   s->tlm.id_rate, s->tlm.id_lock, s->tlm.id_locked,
+          s->tlm.id_nco, s->tlm.id_pamp, s->tlm.id_opwr };
+  memcpy (id, own, sizeof own);
   /* What the NCO is commanded: phase_inc is code periods per sample as a
      phase word, so over inv_tsamps it is periods per nominal period. */
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_nco,
-               dp_nco_word_to_norm (s->code_nco.phase_inc) / s->inv_tsamps);
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_pamp, s->look_prompt_amp);
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_opwr, s->look_offset_pwr);
+  for (; n--; v += stride)
+    v[4] = dp_nco_word_to_norm ((uint32_t)v[4]) / s->inv_tsamps;
+}
+
+static void
+dll_tlm_epochs (const dp_dll_state_t *s, dll_rows_t *r)
+{
+  int32_t id[DP_DLL_TLM_COLS];
+  if (s->tlm.ctx)
+    {
+      dp_dll_tlm_cols (s, id, r->v[0], DP_DLL_TLM_COLS, r->n);
+      dp_tlm_events (s->tlm.ctx, &s->tlm.epoch, id, DP_DLL_TLM_COLS, r->at,
+                     r->v[0], r->n);
+    }
+  r->n = 0;
+}
+
+void
+dp_dll_tlm_flush (const dp_dll_state_t *s)
+{
+  dll_rows_t r;
+  r.n     = 1;
+  r.at[0] = 0;
+  dp_dll_tlm_row (s, r.v[0]);
+  dll_tlm_epochs (s, &r);
 }
 
 /* Serializable state — whole-struct snapshot (loop_filter child and the
@@ -940,6 +1024,7 @@ dp_dll_set_state (dp_dll_state_t *s, const void *blob)
       memcpy (s->aid_ring_l, aid_l, n_aid * sizeof (*s->aid_ring_l));
       memcpy (s->aid_power, aid_w, n_hyp * sizeof (*s->aid_power));
     }
+  dll_tlm_restart (s);
   return DP_OK;
 }
 
@@ -1140,9 +1225,9 @@ dll_step_one (dp_dll_state_t *s, float _Complex d)
 /* How many of the next `left` samples close nothing: each one's post-advance
    phase word stays below `limit`, the wrap or, before an epoch's last
    partial, four words under the word that partial closes at (the margin
-   keeps dll_steps_impl's double compare, chip_pos against the partial's
+   keeps dll_run()'s double compare, chip_pos against the partial's
    chip, false for every sample taken). Nothing while a put is pending
-   either way (wrap_await, wrap_pending): dll_steps_impl handles those one
+   either way (wrap_await, wrap_pending): dll_run() handles those one
    sample at a time. */
 static JM_FORCEINLINE size_t
 dll_block_len (const dp_dll_state_t *s, size_t left)
@@ -1204,32 +1289,45 @@ dll_rate_in_headroom (const dp_dll_state_t *s)
 {
   return dp_nco_word_to_norm (s->code_nco.phase_inc) <= 2.0 * s->inv_tsamps;
 }
-#define DLL_BOUND_ENTER(state, x_len)                                         \
+#define DLL_BOUND_ENTER(state, x_len, run)                                    \
   const size_t dbg_bound = dp_dll_steps_max_out ((state), (x_len));           \
-  int          dbg_in    = dll_rate_in_headroom (state)
+  int          dbg_in    = (run)->in_headroom && dll_rate_in_headroom (state)
+#define DLL_BOUND_LEAVE(run) ((run)->in_headroom = dbg_in)
 #define DLL_BOUND_STEERED(state) (dbg_in &= dll_rate_in_headroom (state))
 #define DLL_BOUND_REFUSED(max_out)                                            \
   assert (!(dbg_in && (max_out) >= dbg_bound)                                 \
           && "dp_dll_steps: an emission was refused within the headroom "     \
              "dp_dll_steps_max_out() covers: the bound is wrong")
 #else
-#define DLL_BOUND_ENTER(state, x_len) ((void)0)
+#define DLL_BOUND_ENTER(state, x_len, run) ((void)0)
+#define DLL_BOUND_LEAVE(run) ((void)0)
 #define DLL_BOUND_STEERED(state) ((void)0)
 #define DLL_BOUND_REFUSED(max_out) ((void)0)
 #endif
 
-static JM_FORCEINLINE size_t
-dll_steps_impl (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
-                float _Complex *out, size_t max_out, int tlm_on)
+/* How far a call of steps() has got. */
+typedef struct
 {
-  size_t emitted = 0;
-  DLL_BOUND_ENTER (state, x_len);
+  size_t at;          /* samples taken                                     */
+  size_t emitted;     /* and outputs written                               */
+  int    in_headroom; /* a debug build's: the rate, all through the call   */
+} dll_run_t;
+
+/* The samples from x[run->at] on, until the block ends or the periods' rows
+   are full. No probe in it and nothing that asks for one: with telemetry
+   attached or not, the same machine code runs. */
+JM_FORCEINLINE static void
+dll_run (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
+         float _Complex *out, size_t max_out, dll_run_t *run, dll_rows_t *rows)
+{
+  size_t emitted = run->emitted;
+  DLL_BOUND_ENTER (state, x_len, run);
   /* segments == 1: coherent full-epoch integrate-and-dump (one prompt/period).
    */
   if (state->segments <= 1)
     {
       double tsamps = (double)state->sf * state->sps;
-      for (size_t n = 0; n < x_len; n++)
+      for (size_t n = run->at; n < x_len; n++)
         {
           if (dll_block (state, x, x_len, &n))
             continue;
@@ -1275,10 +1373,20 @@ dll_steps_impl (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
           state->acc_l = 0.0f;
           state->acc_o = 0.0f;
           draw_offset (state); /* fresh noise phase for the next epoch */
-          if (tlm_on)
-            dp_dll_tlm_flush (state);
+          rows->at[rows->n] = n;
+          dp_dll_tlm_row (state, rows->v[rows->n]);
+          if (++rows->n == DP_TLM_ROWS)
+            {
+              run->at      = n + 1;
+              run->emitted = emitted;
+              DLL_BOUND_LEAVE (run);
+              return;
+            }
         }
-      return emitted;
+      run->at      = x_len;
+      run->emitted = emitted;
+      DLL_BOUND_LEAVE (run);
+      return;
     }
   /* segments > 1: chunked output + a one-epoch-deep lookback for a clean
      power reference -- a direct C port of the coupled-despreader
@@ -1305,7 +1413,7 @@ dll_steps_impl (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
      behavior -- removed). */
   size_t w      = state->segments;
   double tsamps = (double)state->sf * state->sps;
-  for (size_t n = 0; n < x_len; n++)
+  for (size_t n = run->at; n < x_len; n++)
     {
       if (dll_block (state, x, x_len, &n))
         continue;
@@ -1352,7 +1460,7 @@ dll_steps_impl (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
               /* the symbol aid steers here, once per symbol window */
               aid_look (state, part, noise,
                         state->acc_e / (float)state->seg_norm,
-                        state->acc_l / (float)state->seg_norm);
+                        state->acc_l / (float)state->seg_norm, n, rows);
               DLL_BOUND_STEERED (state);
             }
           else
@@ -1539,28 +1647,42 @@ dll_steps_impl (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
               state->seg_idx      = 0;
               state->wrap_pending = 0;
               draw_offset (state); /* fresh noise phase for the next epoch */
-              if (tlm_on)
-                dp_dll_tlm_flush (state);
+              rows->at[rows->n] = n;
+              dp_dll_tlm_row (state, rows->v[rows->n++]);
             }
         }
+      if (rows->n == DP_TLM_ROWS)
+        {
+          run->at      = n + 1;
+          run->emitted = emitted;
+          DLL_BOUND_LEAVE (run);
+          return;
+        }
     }
-  return emitted;
+  run->at      = x_len;
+  run->emitted = emitted;
+  DLL_BOUND_LEAVE (run);
 }
 
 size_t
 dp_dll_steps (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
               float _Complex *out, size_t max_out)
 {
-  /* Telemetry hoisted to a literal at entry (attach is setup-time only —
-   * SPSC contract): the detached instantiation is the pre-telemetry code
-   * verbatim. */
-  state->call_ph0 = state->chip_pos;
-  const size_t n  = state->tlm.ctx
-                        ? dll_steps_impl (state, x, x_len, out, max_out, 1)
-                        : dll_steps_impl (state, x, x_len, out, max_out, 0);
+  dll_run_t  run = { 0, 0, 1 };
+  dll_rows_t rows;
+  rows.n = rows.n_steer = 0;
+  state->call_ph0       = state->chip_pos;
+  dp_tlm_event_take (state->tlm.ctx, &state->tlm.epoch, x_len);
+  dp_tlm_event_take (state->tlm.steer_ctx, &state->tlm.steer, x_len);
+  while (run.at < x_len)
+    {
+      dll_run (state, x, x_len, out, max_out, &run, &rows);
+      dll_tlm_epochs (state, &rows);
+    }
+  dll_tlm_steers (state, &rows);
   state->call_ph1 = state->chip_pos;
   state->call_n   = (double)x_len;
-  return n;
+  return run.emitted;
 }
 
 size_t

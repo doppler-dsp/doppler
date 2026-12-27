@@ -24,6 +24,7 @@
 #include "doppler/ratesync/ratesync_private.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
+#include "dp_tlm_place_test.h"
 
 #include "dp_sym_test.h" /* EVM / M2M4 / settling — the shared primitives */
 #include "dp_tx_test.h"  /* the shaped symbol stream — the shared stimulus */
@@ -1160,7 +1161,7 @@ test_loop_state_roundtrip (void)
 /* ── §16 — a telemetry attach fails WHOLE ────────────────────────────────
  *
  * C30: "@return DP_OK, or DP_ERR_INVALID when the probe table cannot take all
- * six probes (the attach fails whole; the object stays detached)."
+ * eight probes (the attach fails whole; the object stays detached)."
  *
  * The Python doctest pins the success path. The failure path is the one that
  * matters: a partial attach would leave emit sites firing on ids that were
@@ -1176,14 +1177,14 @@ test_telemetry_attach_is_atomic (void)
   if (s && t)
     {
       DP_CHECK (dp_ratesync_set_telemetry (s, t, "ok", 1) == DP_OK);
-      DP_CHECK (dp_tlm_probe_count (t) == 6);
+      DP_CHECK (dp_tlm_probe_count (t) == 8);
       DP_CHECK (s->loop.tlm.ctx == t);
 
       /* NULL detaches, and detaching cannot fail. */
       DP_CHECK (dp_ratesync_set_telemetry (s, NULL, NULL, 1) == DP_OK);
       DP_CHECK (s->loop.tlm.ctx == NULL);
 
-      /* Fill the table so that fewer than six slots remain, then attach from
+      /* Fill the table so that fewer than eight slots remain, then attach from
          the DETACHED state: the object must still be detached afterwards.
          Starting from an attached state would pass whether or not the
          partial registration went live, since ctx would equal `t` either
@@ -2923,6 +2924,99 @@ test_lock_interval (void)
   free (x);
 }
 
+static int
+ratesync_attach_on (dp_ratesync_state_t *s, dp_tlm_t *t, const char *p,
+                    uint32_t decim, int enable)
+{
+  return dp_ratesync_loop_set_telemetry_on (&s->loop, t, p, decim, enable);
+}
+
+DP_TLM_PLACE_OPS_WITH (dp_ratesync, dp_ratesync_state_t, ratesync_attach_on)
+
+/* A record is on the input whose push brought the symbol out: with an input
+ * that can yield two outputs (sps = m), behind a decimation, and at a rate
+ * that is no whole number; by the block call and by the step. And `.mu` is
+ * what the resampler itself answers for its phase after that symbol: the loop
+ * reads the word and converts it, so two places know what it means. */
+static void
+test_telemetry_is_placed_on_the_input (void)
+{
+  static const struct
+  {
+    double sps;
+    size_t m;
+  } geo[] = { { 4.0, 4 }, { 8.0, 2 }, { 17.333, 4 }, { 64.0, 4 } };
+  for (size_t k = 0; k < sizeof geo / sizeof geo[0]; k++)
+    for (int ted = DP_RATESYNC_TED_GARDNER; ted <= DP_RATESYNC_TED_DTTL; ted++)
+      {
+        const double    sps = geo[k].sps;
+        const size_t    n   = (size_t)(600.0 * sps);
+        float _Complex *x   = malloc (n * sizeof *x);
+        DP_REQUIRE_EXIT (x != NULL, "memory");
+        uint32_t st = 4164u;
+        double   b  = 1.0;
+        long     at = -1;
+        for (size_t i = 0; i < n; i++)
+          {
+            const long sym = (long)((double)i / (sps * 1.0003));
+            if (sym != at)
+              b = dp_bit (&st);
+            at   = sym;
+            x[i] = (float)b;
+          }
+        dp_ratesync_state_t *s[2];
+        for (int j = 0; j < 2; j++)
+          {
+            s[j]
+                = dp_ratesync_create (sps, DP_RATESYNC_PULSE_IANDD, _BETA,
+                                      _SPAN, geo[k].m, 1024, 0.01, 0.707, ted);
+            DP_REQUIRE_EXIT (s[j] != NULL, "create");
+          }
+        dp_tlm_t *t = dp_tlm_create (4096);
+        DP_REQUIRE_EXIT (t != NULL, "create");
+        DP_TLM_PLACE_CHECK (dp_ratesync, s[0], x, n);
+
+        DP_CHECK (dp_ratesync_set_telemetry (s[1], t, "s", 1) == DP_OK);
+        size_t syms = 0, moved = 0;
+        float  mu = -1.0f;
+        for (size_t i = 0; i < n; i++)
+          {
+            float _Complex y;
+            dp_tlm_rec_t r[8];
+            const int    got = dp_ratesync_step (s[1], x[i], &y);
+            DP_CHECK (dp_tlm_read (t, 0, r, 8) == (got ? 8u : 0u));
+            if (got)
+              {
+                DP_CHECK (r[0].n == i && r[7].n == i);
+                DP_CHECK (r[5].probe == (uint32_t)s[1]->loop.tlm.id_mu);
+                DP_CHECK (r[5].value
+                          == (float)dp_resamp_get_ctrl_acc (s[1]->loop.term));
+                moved += r[5].value != mu;
+                mu = r[5].value;
+              }
+            syms += got != 0;
+          }
+        DP_CHECK (syms > 400);
+        DP_CHECK (moved > 300); /* a phase that stood still shows nothing */
+
+        /* A full output ends the call early; its input still went by. */
+        float _Complex y1;
+        dp_tlm_rec_t r[8];
+        dp_ratesync_reset (s[1]);
+        (void)dp_ratesync_steps (s[1], x, n, &y1, 1);
+        DP_CHECK (dp_tlm_read (t, 0, r, 8) == 8);
+        size_t i = 0;
+        do
+          (void)dp_ratesync_steps (s[1], x + i, 1, &y1, 1);
+        while (!dp_tlm_read (t, 0, r, 8) && ++i < n);
+        DP_CHECK (r[0].n == n + i);
+        dp_tlm_destroy (t);
+        for (int j = 0; j < 2; j++)
+          dp_ratesync_destroy (s[j]);
+        free (x);
+      }
+}
+
 int
 main (int argc, char **argv)
 {
@@ -2948,6 +3042,7 @@ main (int argc, char **argv)
   test_iandd_locks_at_m2 ();
   test_loop_state_roundtrip ();
   test_telemetry_attach_is_atomic ();
+  test_telemetry_is_placed_on_the_input ();
   test_configure_semantics ();
   test_max_out ();
   test_sps_equals_m_boundary ();

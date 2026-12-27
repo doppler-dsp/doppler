@@ -39,7 +39,7 @@ _PN component API._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-| enum  | [**pn\_\_core\_8h\_1a0411cd49bb5b71852cecd93bcbf0ca2d**](#enum-pn__core_8h_1a0411cd49bb5b71852cecd93bcbf0ca2d)  <br> |
+| enum  | [**pn\_\_core\_8h\_1a726ca809ffd3d67ab4b8476646f26635**](#enum-pn__core_8h_1a726ca809ffd3d67ab4b8476646f26635)  <br> |
 
 
 
@@ -132,10 +132,10 @@ dp_pn_destroy(obj);
 
 
 
-### enum pn\_\_core\_8h\_1a0411cd49bb5b71852cecd93bcbf0ca2d 
+### enum pn\_\_core\_8h\_1a726ca809ffd3d67ab4b8476646f26635 
 
 ```C++
-enum pn__core_8h_1a0411cd49bb5b71852cecd93bcbf0ca2d {
+enum pn__core_8h_1a726ca809ffd3d67ab4b8476646f26635 {
     DP_PN_GALOIS = 0,
     DP_PN_FIBONACCI = 1
 };

@@ -37,7 +37,6 @@ _Telemetry attachment: a borrowed context + this object's probe ids. NULL ctx (t
 | Type | Name |
 | ---: | :--- |
 |  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**ctx**](#variable-ctx)  <br> |
-|  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**filter\_ctx**](#variable-filter_ctx)  <br> |
 |  int32\_t | [**id\_ctrl**](#variable-id_ctrl)  <br> |
 |  int32\_t | [**id\_e**](#variable-id_e)  <br> |
 |  int32\_t | [**id\_integ**](#variable-id_integ)  <br> |
@@ -46,6 +45,7 @@ _Telemetry attachment: a borrowed context + this object's probe ids. NULL ctx (t
 |  int32\_t | [**id\_mu**](#variable-id_mu)  <br> |
 |  int32\_t | [**id\_prop**](#variable-id_prop)  <br> |
 |  int32\_t | [**id\_rate**](#variable-id_rate)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**symbol**](#variable-symbol)  <br> |
 
 
 
@@ -113,24 +113,6 @@ NULL = detached
 
 
 
-### variable filter\_ctx 
-
-```C++
-dp_tlm_t* dp_ratesync_tlm_t::filter_ctx;
-```
-
-
-
-NULL = the filter set detached 
- 
-
-
-        
-
-<hr>
-
-
-
 ### variable id\_ctrl 
 
 ```C++
@@ -174,7 +156,8 @@ int32_t dp_ratesync_tlm_t::id_integ;
 
 
 
-"&lt;prefix&gt;.integ" — the filter's integrator 
+"&lt;prefix&gt;.integ" — the loop filter's integrator 
+ 
 
 
         
@@ -265,6 +248,23 @@ int32_t dp_ratesync_tlm_t::id_rate;
 
 "&lt;prefix&gt;.rate" — tracked samples/sym 
  
+
+
+        
+
+<hr>
+
+
+
+### variable symbol 
+
+```C++
+dp_tlm_event_t dp_ratesync_tlm_t::symbol;
+```
+
+
+
+A symbol came out: the probes' enable 
 
 
         

@@ -79,6 +79,8 @@ extern "C"
                                   loops are attached (dp_despreader_set_telemetry);
                                   the probes live on car.tlm / code.tlm. Not
                                   serialized (field-wise triplet skips it).   */
+    dp_tlm_event_t tlm_epoch; /**< A code period closed: both loops'
+                                  enable. Not serialized, as tlm_ctx.   */
   } dp_despreader_state_t;
 
   /**
@@ -501,7 +503,11 @@ extern "C"
    * dp_costas_set_telemetry() and dp_dll_set_telemetry()) — fourteen probes,
    * all thinned by @p decim and
    * emitted once per code period (the despreader flushes both loops at
-   * its per-period update). Passing NULL detaches both loops.  Setup
+   * its per-period update). A record's `n` is the input sample whose arrival
+   * completed the period, whatever blocks the input came in: both loops'
+   * probes are on the enable "<prefix>.epoch", numbered from the attach, and
+   * from a reset or a restored state on.
+   * Passing NULL detaches both loops.  Setup
    * path, never hot; the context is borrowed and must outlive the
    * attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
    * @param state  Must be non-NULL.
@@ -534,6 +540,25 @@ extern "C"
    */
   int dp_despreader_set_telemetry (dp_despreader_state_t *state, dp_tlm_t *tlm,
                                 const char *prefix, uint32_t decim);
+
+  /**
+   * @brief dp_despreader_set_telemetry() for a despreader inside another
+   *        object: its probes go on an enable that object registered.
+   *
+   * See dp_dll_set_telemetry_on(), which it is the same as.
+   *
+   * @param state  Must be non-NULL.
+   * @param tlm    Telemetry context to attach, or NULL to detach.
+   * @param prefix Probe-name prefix, as there.
+   * @param decim  Emit every decim-th code period; >= 1.
+   * @param enable The composer's enable, 0 for the block's, or DP_TLM_OWN
+   *               for what dp_despreader_set_telemetry() does.
+   * @return As dp_despreader_set_telemetry(); also DP_ERR_INVALID on an
+   *         enable the context never issued.
+   */
+  int dp_despreader_set_telemetry_on (dp_despreader_state_t *state,
+                                      dp_tlm_t *tlm, const char *prefix,
+                                      uint32_t decim, int enable);
 
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * composition: costas + dll children + running bit-sync histogram/state;

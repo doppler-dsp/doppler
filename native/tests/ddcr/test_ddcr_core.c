@@ -788,6 +788,83 @@ test_compensate_off_is_its_stages (void)
   return 0;
 }
 
+/* Telemetry changes nothing: the same input with the AGC's probes attached,
+   thinned and detached gives the same samples and the same state, to the byte.
+   No Python class has these probes, so test_tlm_changes_nothing.py cannot
+   hold this one. */
+static int
+test_telemetry_changes_nothing (void)
+{
+  enum
+  {
+    L = 20000
+  };
+  static const size_t   block[] = { 1, 1000, 4096 };
+  static const uint32_t decim[] = { 0, 1, 7 }; /* 0: detached */
+  float                *x       = malloc (L * sizeof *x);
+  float _Complex       *ref     = malloc (L * sizeof *ref);
+  float _Complex       *out     = malloc (L * sizeof *out);
+  DP_REQUIRE (x && ref && out);
+  for (size_t i = 0; i < L; i++)
+    x[i] = (float)cos (0.6 * (double)i);
+  for (size_t b = 0; b < sizeof block / sizeof *block; b++)
+    {
+      size_t         n_ref    = 0;
+      unsigned char *ref_blob = NULL;
+      for (size_t d = 0; d < sizeof decim / sizeof *decim; d++)
+        {
+          dp_ddcr_state_t *s = dp_ddcr_create_matched (
+              0.1, 0.25, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+          DP_REQUIRE (s != NULL);
+          DP_REQUIRE (dp_RateConverter_enable_agc (s->rc, 0.01, 0.01)
+                      == DP_OK);
+          dp_tlm_t *t = NULL;
+          if (decim[d])
+            {
+              t = dp_tlm_create (1 << 16);
+              DP_REQUIRE (t != NULL);
+              DP_REQUIRE (dp_ddcr_set_telemetry (s, t, "agc", decim[d])
+                          == DP_OK);
+            }
+          size_t n = 0;
+          for (size_t i = 0; i < L; i += block[b])
+            n += dp_ddcr_execute (
+                s, x + i, L - i < block[b] ? L - i : block[b], out + n, L - n);
+          const size_t   bytes = dp_ddcr_state_bytes (s);
+          unsigned char *blob  = calloc (1, bytes);
+          DP_REQUIRE (blob != NULL);
+          dp_ddcr_get_state (s, blob);
+          if (!t)
+            {
+              n_ref    = n;
+              ref_blob = blob;
+              memcpy (ref, out, n * sizeof *ref);
+              DP_REQUIRE (n > 0);
+            }
+          else
+            {
+              dp_tlm_rec_t r;
+              DP_CHECK (dp_tlm_read (t, 1, &r, 1) == 1); /* it was watched */
+              DP_CHECK (n == n_ref);
+              DP_CHECK (memcmp (out, ref, n_ref * sizeof *ref) == 0);
+              DP_CHECK (memcmp (blob, ref_blob, bytes) == 0);
+              /* and the comparison can fail: one input more is seen */
+              dp_ddcr_execute (s, x, 1, out, L);
+              dp_ddcr_get_state (s, blob);
+              DP_CHECK (memcmp (blob, ref_blob, bytes) != 0);
+              free (blob);
+            }
+          dp_ddcr_destroy (s);
+          dp_tlm_destroy (t);
+        }
+      free (ref_blob);
+    }
+  free (x);
+  free (ref);
+  free (out);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -799,6 +876,7 @@ main (void)
   dp_ddcr_destroy (obj);
 
   test_state_roundtrip ();
+  DP_CHECK (test_telemetry_changes_nothing () == 0);
   test_run_roundtrip (-0.1, 0.0625); /* RC 0.125 -> CIC(/8)   */
   test_run_roundtrip (0.2, 0.375);   /* RC 0.75  -> Resampler */
   test_flavors_and_invalid_params ();

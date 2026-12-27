@@ -69,7 +69,11 @@ TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 def _mentioned_tokens(path: str) -> set[str]:
     """Every identifier in a backtick span or a link's text on this page."""
     with open(path, encoding="utf-8") as fh:
-        text = fh.read()
+        return mentioned_in(fh.read())
+
+
+def mentioned_in(text: str) -> set[str]:
+    """The same, of a page's text."""
     tokens: set[str] = set()
     for span in BACKTICK_RE.findall(text) + LINK_TEXT_RE.findall(text):
         tokens.update(TOKEN_RE.findall(span))

@@ -1280,6 +1280,25 @@ def test_what_a_certified_in_line_lacks_is_said(
     assert "a held gap does not excuse a new claim" in r.err
 
 
+@pytest.mark.parametrize(
+    ("on_main", "passes"),
+    [
+        (MEASURED, False),
+        (MEASURED.replace("`Widget` is", "A Widget is"), True),
+        (MEASURED.replace(f"| PASS | {HELD_AT} |\n", ""), True),
+    ],
+    ids=["both-old", "named-now", "limit-now"],
+)
+def test_an_old_limit_does_not_certify_a_new_claim(
+    branch: Branch, on_main: str, passes: bool
+) -> None:
+    """The report changed; what matters is what the change brought."""
+    before, change = _measured(MEASURED + "\nOne more line.\n", on_main)
+    r = _gate(branch(change, before=before, msg=CLOSES + IN_GAUGE))
+    assert (r.rc == 0) is passes, r.err
+    assert ("had that limit before this branch" in r.err) is not passes
+
+
 def test_certified_in_answers_certify_alone(branch: Branch) -> None:
     """The claim is new, so the pages and the sweep are still asked for."""
     before = _lacks(DESIGN, RATCHET, "widget why/design-page: none (#2)\n")

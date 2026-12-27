@@ -5,6 +5,8 @@
 
 # ── vendored cJSON (compiled once, shared by the JSON + writer libs) ──────────
 add_library(wfm_cjson_core OBJECT ${CMAKE_SOURCE_DIR}/vendor/cjson/cJSON.c)
+# Numbers have a point in JSON, also in a program whose locale writes a comma.
+target_compile_definitions(wfm_cjson_core PRIVATE ENABLE_LOCALES)
 target_include_directories(wfm_cjson_core PUBLIC ${CMAKE_SOURCE_DIR}/vendor/cjson)
 
 # ── ranged-draw hash + span replayer (no deps — the writer's sidecar and the

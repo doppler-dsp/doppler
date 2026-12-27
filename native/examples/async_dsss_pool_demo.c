@@ -43,7 +43,7 @@
  * each emitter on the stream:
  *
  *   - one receiver per emitter while it is on the air (from 0.5 s after it
- *     arrives), and none on it once it has gone (from lost_confirm_s plus
+ *     arrives), and none on it once it has gone (from fade_hold_s plus
  *     0.2 s after it leaves);
  *   - a departure freed a receiver (released_lost), and the newcomer D was
  *     taken by the receiver B freed;
@@ -76,7 +76,7 @@
 #define SYM_RATE DP_CCSDS_415_SYM
 #define CARRIER_HZ DP_CCSDS_415_FC_LO
 #define ESN0_DB 10.0
-#define LOST_CONFIRM_S 0.1
+#define FADE_HOLD_S 0.1
 #define N_RECEIVERS 3u
 #define SEED_NOISE 5u
 #define TX_SPC 2    /* an emitter's samples per chip */
@@ -357,13 +357,13 @@ main (void)
   dp_gold_generate (gd, SF, code, SF);
   dp_gold_destroy (gd);
 
-  /* The pool. lost_confirm_s arms each receiver's release rule, which is what
+  /* The pool. fade_hold_s arms each receiver's release rule, which is what
      frees a receiver whose emitter left; the refine stage is on, as it is by
      default in Python. threads 0 is the pool's own choice: the result does not
      depend on it. */
   const char                 *why  = NULL;
   dp_async_dsss_pool_state_t *pool = dp_async_dsss_pool_create_ccsds415 (
-      code, SF, N_RECEIVERS, CARRIER_HZ, LOST_CONFIRM_S, 0, true, FS, &why);
+      code, SF, N_RECEIVERS, CARRIER_HZ, FADE_HOLD_S, 0, true, FS, &why);
   DP_REQUIRE_FMT (pool != NULL, "the pool opens: %s",
                   why ? why : "no reason given");
   const size_t push   = pool->group; /* 56,000 samples, 5.1 ms */
@@ -471,7 +471,7 @@ main (void)
 
   /* ── the checks, on the rows ──────────────────────────────────────────── */
   const size_t settle = (size_t)(0.5 / push_s);
-  const size_t gone   = (size_t)((LOST_CONFIRM_S + 0.2) / push_s);
+  const size_t gone   = (size_t)((FADE_HOLD_S + 0.2) / push_s);
   double       arrive_ms[N_EM], release_ms = 0.0;
   for (size_t k = 0; k < N_EM; k++)
     {

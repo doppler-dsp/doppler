@@ -81,9 +81,9 @@ _AsyncDsssPool_  _N AsyncDsssReceivers on one stream under a controller (docs/de
 
 | Type | Name |
 | ---: | :--- |
-|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create**](#function-dp_async_dsss_pool_create) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double lost\_confirm\_s, bool reacquire, double code\_only\_s, double doppler\_rate, int threads, bool refine) <br>[_**dp\_async\_dsss\_pool\_create\_why()**_](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_create_why) _without the sentence: the same pool, and NULL in the same cases._ |
-|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create\_ccsds415**](#function-dp_async_dsss_pool_create_ccsds415) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double carrier\_freq\_hz, double lost\_confirm\_s, int threads, bool refine, double sample\_rate, const char \*\* why) <br>_A pool of receivers at the CCSDS 415.1-B-1 specification point (_ [_**doppler/ccsds/ccsds\_415.h**_](ccsds__415_8h.md) _): the_`Ccsds415Pool` _view._ |
-|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create\_why**](#function-dp_async_dsss_pool_create_why) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double lost\_confirm\_s, bool reacquire, double code\_only\_s, double doppler\_rate, int threads, bool refine, const char \*\* why) <br>_Create a pool of_ `n_receivers` _receivers built alike._ |
+|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create**](#function-dp_async_dsss_pool_create) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double fade\_hold\_s, bool reacquire, double code\_only\_s, double doppler\_rate, int threads, bool refine) <br>[_**dp\_async\_dsss\_pool\_create\_why()**_](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_create_why) _without the sentence: the same pool, and NULL in the same cases._ |
+|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create\_ccsds415**](#function-dp_async_dsss_pool_create_ccsds415) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double carrier\_freq\_hz, double fade\_hold\_s, int threads, bool refine, double sample\_rate, const char \*\* why) <br>_A pool of receivers at the CCSDS 415.1-B-1 specification point (_ [_**doppler/ccsds/ccsds\_415.h**_](ccsds__415_8h.md) _): the_`Ccsds415Pool` _view._ |
+|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create\_why**](#function-dp_async_dsss_pool_create_why) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double fade\_hold\_s, bool reacquire, double code\_only\_s, double doppler\_rate, int threads, bool refine, const char \*\* why) <br>_Create a pool of_ `n_receivers` _receivers built alike._ |
 |  void | [**dp\_async\_dsss\_pool\_destroy**](#function-dp_async_dsss_pool_destroy) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Destroy a pool and every receiver._  |
 |  size\_t | [**dp\_async\_dsss\_pool\_get\_coherent\_bins**](#function-dp_async_dsss_pool_get_coherent_bins) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_The receivers' slow-time depth D, epochs per coherent block (_ [_**dp\_async\_dsss\_receiver\_get\_coherent\_bins()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_get_coherent_bins) _); alike for all._ |
 |  void | [**dp\_async\_dsss\_pool\_get\_state**](#function-dp_async_dsss_pool_get_state) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, void \* blob) <br>_Write the state into_ `blob:` _the clock, the release counts, the thread count (a mutator's value, #2022), the samples carried to the next whole period, the ghost rule's history (each receiver's carriers and code-lock flags over its window), and each receiver's state, and the search's, which carries the exclusions the controller gave it. The last push's symbols do not travel._ |
@@ -224,7 +224,7 @@ dp_async_dsss_pool_state_t * dp_async_dsss_pool_create (
     bool refine_sequential,
     size_t refine_max_n_blocks,
     double carrier_freq_hz,
-    double lost_confirm_s,
+    double fade_hold_s,
     bool reacquire,
     double code_only_s,
     double doppler_rate,
@@ -252,7 +252,7 @@ dp_async_dsss_pool_state_t * dp_async_dsss_pool_create (
 * `refine_design_margin_db` The refine's. 
 * `refine_sequential` The refine's. 
 * `carrier_freq_hz` The carrier, Hz; 0 for none. 
-* `lost_confirm_s` The release rule. 
+* `fade_hold_s` The release rule. 
 * `code_only_s` The code-only window, s. 
 * `doppler_rate` The Doppler rate bound, Hz/s. 
 * `threads` Worker threads; 0 for the default. 
@@ -283,7 +283,7 @@ dp_async_dsss_pool_state_t * dp_async_dsss_pool_create_ccsds415 (
     size_t code_len,
     size_t n_receivers,
     double carrier_freq_hz,
-    double lost_confirm_s,
+    double fade_hold_s,
     int threads,
     bool refine,
     double sample_rate,
@@ -305,7 +305,7 @@ dp_async_dsss_pool_state_t * dp_async_dsss_pool_create_ccsds415 (
 * `code_len` Its length; must be [**DP\_CCSDS\_415\_SF**](ccsds__415_8h.md#define-dp_ccsds_415_sf). 
 * `n_receivers` Receivers in the pool, 1 to [**DP\_ASYNC\_DSSS\_POOL\_MAX\_RECEIVERS**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_max_receivers). 
 * `carrier_freq_hz` The carrier, F\_fwd: 2.2 to 2.8 GHz at the point; built from [**DP\_CCSDS\_415\_RX\_FC\_MIN**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_min) to [**DP\_CCSDS\_415\_RX\_FC\_MAX**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_max) at `sample_rate`. 
-* `lost_confirm_s` A receiver whose flags are down longer than this is released, as on the full create. 
+* `fade_hold_s` A receiver whose flags are down longer than this is released, as on the full create. 
 * `threads` Worker threads; 0 is the pool's own choice. 
 * `refine` The refine stage on (true) or off. 
 * `sample_rate` The rate of the samples push() is fed, complex samples a second: 11 MSa/s ([**DP\_CCSDS\_415\_FS**](ccsds__415_8h.md#define-dp_ccsds_415_fs)) by default. The receivers' error rate is measured at 11 MSa/s only. 
@@ -364,7 +364,7 @@ dp_async_dsss_pool_state_t * dp_async_dsss_pool_create_why (
     bool refine_sequential,
     size_t refine_max_n_blocks,
     double carrier_freq_hz,
-    double lost_confirm_s,
+    double fade_hold_s,
     bool reacquire,
     double code_only_s,
     double doppler_rate,
@@ -406,7 +406,7 @@ Every parameter after `n_receivers` and before `threads` is [**dp\_async\_dsss\_
 * `refine_sequential` Refine stage's sequential mode; acts only with the fine estimate off. 
 * `refine_max_n_blocks` Refine stage's block cap. 
 * `carrier_freq_hz` RF carrier for code aiding, Hz; 0 = none. 
-* `lost_confirm_s` The release rule's confirm time, s (default 2.0 here: a pool whose receivers never release never frees one). 0 = never lost. 
+* `fade_hold_s` The release rule's hold time, s (default 2.0 here: a pool whose receivers never release never frees one). 0 = never lost. 
 * `reacquire` The receiver's own release-to-search. 
 * `code_only_s` Code-only window, s: sets the slow-time depth D. 
 * `doppler_rate` Doppler rate bound, Hz/s. The receivers' carrier loops are second order. A rate steeper than [**dp\_async\_dsss\_receiver\_max\_doppler\_rate()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_max_doppler_rate) is refused, and `why` gives the most they hold: 67 Hz/s at the 415.1-B-1 floor and 2.2 GHz, 62 at 2.8 GHz, and half that with `refine` off. For more, pre-compensate the signals or run an AsyncDsssReceiver with `refine` on for each. 

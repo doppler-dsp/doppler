@@ -29,7 +29,7 @@
  *
  * The multi-emitter additions (docs/design/async-dsss-receiver.md section
  * 11.1-11.2): seed() and its range checks, assigned once, the release rule
- * (both flags down past lost_confirm_s -> lost, not before, never at 0)
+ * (both flags down past fade_hold_s -> lost, not before, never at 0)
  * and the state round trip.
  */
 #include "../src/correlator/correlator_map.h" /* the map's work counter */
@@ -225,12 +225,12 @@ _test_arg_validation (void)
                                            55.0, 1e-3, 0.9, 100.0, 4, 8, 0,
                                            0.5, 4, 14.0, 64, 8, false, 100000,
                                            0.0, -1.0, false, 0.0, 0.0, true)
-            == NULL); /* lost_confirm_s < 0 */
+            == NULL); /* fade_hold_s < 0 */
   DP_CHECK (dp_async_dsss_receiver_create (CODE7, 7, 1e6, 1e3, 2.0 * 1e6, 2,
                                            55.0, 1e-3, 0.9, 100.0, 4, 8, 0,
                                            0.5, 4, 14.0, 64, 8, false, 100000,
                                            0.0, NAN, false, 0.0, 0.0, true)
-            == NULL); /* lost_confirm_s NaN */
+            == NULL); /* fade_hold_s NaN */
 
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
       CODE7, 7, 1.0e6, 35714.29, 4.0 * 1.0e6, 2, 70.0, 1e-2, 0.9, 500.0, 4, 8,
@@ -584,7 +584,7 @@ _test_symbol_domain (void)
  * net advance only on an undilated clock. At 20 ppm the code runs
  * 100 chips/s ahead, 4 chips over the 42 ms refine the floor's C/N0
  * sizes, and a Dll seeded 4 chips off never pulls in: the receiver
- * reported tracking, code lock never came, and after `lost_confirm_s` it
+ * reported tracking, code lock never came, and after `fade_hold_s` it
  * released an emitter that was there all along. The hand-over now
  * advances the seed's phase by the refined Doppler's dilation over the
  * refine's whole periods. Sabotage: seed the live chain with the original
@@ -1229,21 +1229,19 @@ _noise_tail (size_t n, double fs, double cn0_dbhz, uint32_t seed)
  * needs the receiver whose refine is CarrierAcquisition, which tracks a
  * seed unconfirmed (NO_FINE_*). */
 static dp_async_dsss_receiver_state_t *
-_searching_rx_est (int fine, double cn0, double sym_rate,
-                   double lost_confirm_s, bool reacquire)
+_searching_rx_est (int fine, double cn0, double sym_rate, double fade_hold_s,
+                   bool reacquire)
 {
   return dp_async_dsss_receiver_create (
       CODE7, 7, 1.0e6, sym_rate, 4.0 * 1.0e6, 2, cn0, 1e-2, 0.9,
       fine ? 500.0 : NO_FINE_CODE7_HZ, 4, 8, 0, fine ? 0.5 : NO_FINE_DB, 4,
-      14.0, 32, 8, false, 100000, 0.0, lost_confirm_s, reacquire, 0.0, 0.0,
-      true);
+      14.0, 32, 8, false, 100000, 0.0, fade_hold_s, reacquire, 0.0, 0.0, true);
 }
 
 static dp_async_dsss_receiver_state_t *
-_searching_rx (double cn0, double sym_rate, double lost_confirm_s,
-               bool reacquire)
+_searching_rx (double cn0, double sym_rate, double fade_hold_s, bool reacquire)
 {
-  return _searching_rx_est (1, cn0, sym_rate, lost_confirm_s, reacquire);
+  return _searching_rx_est (1, cn0, sym_rate, fade_hold_s, reacquire);
 }
 
 /* Records a probe has written, from the context's own table (the
@@ -1685,7 +1683,7 @@ _feed_until_lost (dp_async_dsss_receiver_state_t *rx, const float _Complex *x,
 }
 
 /* The release rule, section 11.2: both flags down, without a break, for
- * longer than lost_confirm_s -> lost; not a sample before; never at 0; and
+ * longer than fade_hold_s -> lost; not a sample before; never at 0; and
  * lost is inert until reset(), which hands the object back idle. */
 static int
 _test_lost_after_switch_off (void)
@@ -1739,12 +1737,12 @@ _test_lost_after_switch_off (void)
           /* Not a sample early: the run of both-down at the transition is
            * longer than the interval, and the interval is what it was
            * asked to be. */
-          DP_CHECK (rx->lost_confirm_samples
+          DP_CHECK (rx->fade_hold_samples
                     == (uint64_t)llround (confirm_s * fs));
-          DP_CHECK (run > rx->lost_confirm_samples);
+          DP_CHECK (run > rx->fade_hold_samples);
           /* Nor late (#2461 #15): the clock is read after every call, so
            * the release lands within one call past the interval. */
-          DP_CHECK (run <= rx->lost_confirm_samples + (uint64_t)chunk);
+          DP_CHECK (run <= rx->fade_hold_samples + (uint64_t)chunk);
           DP_CHECK (fed < (uint64_t)tail_n); /* well inside the tail */
           DP_CHECK (dp_async_dsss_receiver_get_tracking (rx) == 0);
 
@@ -1799,11 +1797,11 @@ _test_lost_after_switch_off (void)
  * searching receiver created with it releases on symbol lock alone and goes
  * back to SEARCHING by itself -- never lost, never waiting for reset() -- and
  * locks the next signal that arrives. Three phases on one object: the signal
- * (it tracks and decodes), the emitter switched off past the confirm interval
+ * (it tracks and decodes), the emitter switched off past the hold time
  * (it returns to searching, and keeps searching: samples are consumed, nothing
  * is emitted), and the signal back (it acquires and decodes again). The same
  * object without reacquire goes lost on the same tail, which is the flag's
- * whole difference. And reacquire with no confirm interval is refused at
+ * whole difference. And reacquire with no hold time is refused at
  * create: its release is the only way back to searching. Sabotage: enter lost
  * instead of resetting -> phase 2 red; never release -> phase 2 red. */
 /* The release clock across stretches with no data transitions
@@ -1815,7 +1813,7 @@ _test_lost_after_switch_off (void)
  * information off a constant run -- is report-only here.
  *
  * Frames of 400 symbols whose first 300 are +1, so three quarters of the
- * stream after lock has no transition; reacquire on, and a confirm time of
+ * stream after lock has no transition; reacquire on, and a hold time of
  * 200 symbols: longer than the symbol lock's own rise after tracking starts
  * (its run of blocks, checked below, during which the clock already counts),
  * and well inside the 300-symbol constant stretch, so a flag that fell there
@@ -1921,7 +1919,7 @@ _test_reacquire_after_switch_off (void)
   const size_t chunk       = 1024;
 
   /* Refused: a release that never fires would never search again -- at
-     zero, and at a confirm time under one input sample (1e-9 s), which is
+     zero, and at a hold time under one input sample (1e-9 s), which is
      the disabled clock. One sample is the smallest accepted. */
   DP_CHECK (_searching_rx (cn0, sym_rate, 0.0, true) == NULL);
   DP_CHECK (_searching_rx (cn0, sym_rate, 1e-9, true) == NULL);
@@ -1990,14 +1988,14 @@ _test_reacquire_after_switch_off (void)
           DP_CHECK (searched == 1);
           /* On time, to the call: from the start of the chunk symbol
            * lock first read down after, the release lands past
-           * lost_confirm_s and within one more call of it -- the clock
+           * fade_hold_s and within one more call of it -- the clock
            * counts whole calls. Neither early nor late. */
-          DP_CHECK (rx->lost_confirm_samples
+          DP_CHECK (rx->fade_hold_samples
                     == (uint64_t)llround (confirm_s * fs));
           DP_CHECK (dropped == 1);
-          DP_CHECK (fed_at_release - first_drop > rx->lost_confirm_samples);
+          DP_CHECK (fed_at_release - first_drop > rx->fade_hold_samples);
           DP_CHECK (fed_at_release - first_drop
-                    <= rx->lost_confirm_samples + chunk);
+                    <= rx->fade_hold_samples + chunk);
 
           /* Phase 3: the signal back -- found again, with no reset(). */
           n_syms = _stream (rx, x, n, te, &syms);
@@ -4712,7 +4710,7 @@ _test_refine_min_blocks_travels (void)
  * ("released the same way as an emitter that leaves"): the samples fed since
  * tracking began, counted here from the status record's state_samples at the
  * first tracking read, land in (L, L + chunk] at the release, L =
- * lost_confirm_samples plus the symbol lock's run of blocks -- #15's bound.
+ * fade_hold_samples plus the symbol lock's run of blocks -- #15's bound.
  * Sabotages: start the clock only once a flag has been up -> red; release a
  * never-locked track 8x late -> red. */
 static int
@@ -4775,7 +4773,7 @@ _test_a_handoff_that_never_locks_is_released (void)
       else
         DP_CHECK (lost == 1);
       const uint64_t L
-          = rx->lost_confirm_samples
+          = rx->fade_hold_samples
             + (uint64_t)ceil (rx->sym_up * rx->sym_blk * fs / sym_rate);
       DP_CHECK (since_track > L);
       DP_CHECK (since_track <= L + (uint64_t)chunk);
@@ -4870,7 +4868,7 @@ _test_plain_clock_restarts_on_a_flag (void)
  * the counts with its own counters -- not the library's step or lockdet
  * -- and holds the receiver's per-symbol telemetry (rx.sym.lock,
  * rx.sym.locked) to both, over a signal that locks and a noise tail that
- * drops it (lost_confirm_s 0, so the track rides on). It requires the
+ * drops it (fade_hold_s 0, so the track rides on). It requires the
  * lock to rise AND fall. A locked metric reads near +1 there, and
  * `demod_carrier_locked` is the same flag throughout. Sabotage: declare at
  * sym_up - 1, or emit the records once a call -> red. */
@@ -5674,7 +5672,7 @@ _test_one_flag_down_is_a_degrade (void)
         break;
     }
   /* The premise held: code lock was down for nearly all of it and symbol
-   * lock up for all of it, over many confirm intervals. */
+   * lock up for all of it, over many hold times. */
   DP_CHECK ((double)(n - split) / fs > 5.0 * confirm_s);
   DP_CHECK (code_down_blocks > blocks * 9 / 10);
   DP_CHECK (sym_up_blocks == blocks);
@@ -6081,7 +6079,7 @@ _test_status_record (void)
   DP_CHECK (_feed_until_lost (rx, off, (size_t)(0.25 * fs), 1024, &run, &fed));
   st = dp_async_dsss_receiver_status (rx);
   DP_CHECK (st.state == DP_ASYNC_DSSS_RX_LOST);
-  DP_CHECK (st.both_down_samples > rx->lost_confirm_samples);
+  DP_CHECK (st.both_down_samples > rx->fade_hold_samples);
   DP_CHECK (st.both_down_samples == rx->both_down_samples);
   DP_CHECK (st.code_locked == 0 && st.symbol_locked == 0);
   /* Frozen: more input changes nothing the record reports. */
@@ -10209,9 +10207,9 @@ _test_what_a_hold_keeps (void)
    release armed (dp_s415_rx_is_the_table), and the table is the test's
    own typed expectation of it (dp_s415_table_is_expected). A state blob
    would not show it: pd, differential, the
-   refine design margin and sequential flag, lost_confirm_s, reacquire and
+   refine design margin and sequential flag, fade_hold_s, reacquire and
    doppler_rate are config no blob carries, so a view body passing pd 0.5
-   or a hard 0.0 for lost_confirm_s built a receiver whose blob was
+   or a hard 0.0 for fade_hold_s built a receiver whose blob was
    identical. Each refusal names its cause, and the carrier window's two
    edges are tested on both sides. And the point's R_env, a constant in
    the installed header, is the pass model's (dp_s415_r_env(), the
@@ -10289,7 +10287,7 @@ _test_the_ccsds415_view_is_the_point (void)
   DP_CHECK (_refused_for (code, 511, DP_CCSDS_415_FC_LO, 0.0, fs,
                           "the code must be 1,023 chips"));
   DP_CHECK (_refused_for (code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, -1.0, fs,
-                          "lost_confirm_s must be >= 0"));
+                          "fade_hold_s must be >= 0"));
   static const double bad_fs[] = { NAN, INFINITY, 0.0, -11e6 };
   for (size_t k = 0; k < sizeof bad_fs / sizeof bad_fs[0]; k++)
     DP_CHECK (_refused_for (code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, 0.0,
@@ -11350,7 +11348,7 @@ _ep_run_free (ep_run_t *r)
 
 /* The scene's receiver, the 415.1-B-1 table's, which it leaves in @p a. */
 static dp_async_dsss_receiver_state_t *
-_ep_rx (const uint8_t *code, double fc, double lost_confirm_s, bool reacquire,
+_ep_rx (const uint8_t *code, double fc, double fade_hold_s, bool reacquire,
         dp_ccsds_415_rx_t *a)
 {
   if (dp_ccsds_415_rx (a, DP_CCSDS_415_SF, fc, 0.0, false, DP_CCSDS_415_FS,
@@ -11363,7 +11361,7 @@ _ep_rx (const uint8_t *code, double fc, double lost_confirm_s, bool reacquire,
       a->sps, a->differential, a->refine_max_error_db,
       a->refine_samples_per_symbol, a->refine_design_margin_db,
       a->refine_n_fft, a->refine_zero_pad, a->refine_sequential,
-      a->refine_max_n_blocks, a->carrier_freq_hz, lost_confirm_s, reacquire,
+      a->refine_max_n_blocks, a->carrier_freq_hz, fade_hold_s, reacquire,
       a->code_only_s, a->doppler_rate, true);
 }
 

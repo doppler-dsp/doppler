@@ -109,7 +109,7 @@ extern "C"
       double refine_design_margin_db, size_t refine_n_fft,
       size_t refine_zero_pad, bool refine_sequential,
       size_t refine_max_n_blocks, double carrier_freq_hz,
-      double lost_confirm_s, bool reacquire, double code_only_s,
+      double fade_hold_s, bool reacquire, double code_only_s,
       double doppler_rate, int threads, bool refine, const char **why);
 
   dp_async_dsss_pool_state_t *dp_async_dsss_pool_create (
@@ -121,12 +121,12 @@ extern "C"
       double refine_design_margin_db, size_t refine_n_fft,
       size_t refine_zero_pad, bool refine_sequential,
       size_t refine_max_n_blocks, double carrier_freq_hz,
-      double lost_confirm_s, bool reacquire, double code_only_s,
+      double fade_hold_s, bool reacquire, double code_only_s,
       double doppler_rate, int threads, bool refine);
 
   dp_async_dsss_pool_state_t *dp_async_dsss_pool_create_ccsds415 (
       const uint8_t *code, size_t code_len, size_t n_receivers,
-      double carrier_freq_hz, double lost_confirm_s, int threads,
+      double carrier_freq_hz, double fade_hold_s, int threads,
       bool refine, double sample_rate, const char **why);
 
   void dp_async_dsss_pool_destroy (dp_async_dsss_pool_state_t *state);

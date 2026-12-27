@@ -67,7 +67,7 @@ AsyncDsssPoolObj_init (AsyncDsssPoolObject *self, PyObject *args,
                                              "refine_sequential",
                                              "refine_max_n_blocks",
                                              "carrier_freq_hz",
-                                             "lost_confirm_s",
+                                             "fade_hold_s",
                                              "reacquire",
                                              "code_only_s",
                                              "doppler_rate",
@@ -102,7 +102,7 @@ AsyncDsssPoolObj_init (AsyncDsssPoolObject *self, PyObject *args,
   PyObject          *refine_max_n_blocks_obj       = NULL;
   unsigned long long refine_max_n_blocks_raw       = 100000;
   double             carrier_freq_hz               = 0.0;
-  double             lost_confirm_s                = 2.0;
+  double             fade_hold_s                   = 2.0;
   int                reacquire_raw                 = false;
   double             code_only_s                   = 0.0;
   double             doppler_rate                  = 0.0;
@@ -116,8 +116,8 @@ AsyncDsssPoolObj_init (AsyncDsssPoolObject *self, PyObject *args,
           &differential, &refine_max_error_db, &refine_samples_per_symbol_obj,
           &refine_design_margin_db, &refine_n_fft_obj, &refine_zero_pad_obj,
           &refine_sequential_raw, &refine_max_n_blocks_obj, &carrier_freq_hz,
-          &lost_confirm_s, &reacquire_raw, &code_only_s, &doppler_rate,
-          &threads, &refine_raw))
+          &fade_hold_s, &reacquire_raw, &code_only_s, &doppler_rate, &threads,
+          &refine_raw))
     return -1;
   if (n_receivers_obj != NULL)
     {
@@ -282,7 +282,7 @@ AsyncDsssPoolObj_init (AsyncDsssPoolObject *self, PyObject *args,
       doppler_uncertainty, segments, sps, differential, refine_max_error_db,
       refine_samples_per_symbol, refine_design_margin_db, refine_n_fft,
       refine_zero_pad, refine_sequential, refine_max_n_blocks, carrier_freq_hz,
-      lost_confirm_s, reacquire, code_only_s, doppler_rate, threads, refine,
+      fade_hold_s, reacquire, code_only_s, doppler_rate, threads, refine,
       &_why);
   Py_DECREF (code_arr);
   if (!self->handle)
@@ -302,8 +302,8 @@ AsyncDsssPoolObj_init (AsyncDsssPoolObject *self, PyObject *args,
                          "symbol_rate > 0 and <= chip_rate, sample_rate >= "
                          "chip_rate, m = 2 (BPSK), segments >= 1, sps >= "
                          "2, carrier_freq_hz 0 or finite and above "
-                         "sample_rate / 2, lost_confirm_s >= 0 (and at "
-                         "least one input sample with reacquire), "
+                         "sample_rate / 2, fade_hold_s >= 0 (and at least "
+                         "one input sample with reacquire), "
                          "refine_samples_per_symbol >= 1, refine_n_fft >= "
                          "1, refine_zero_pad >= 1; and for the searcher a "
                          "finite cn0_dbhz, 0 < pfa < 1, 0 < pd < 1, a "
@@ -1465,8 +1465,8 @@ static PyTypeObject AsyncDsssPoolObjType = {
     "    Refine stage's block cap.\n"
     "carrier_freq_hz : float, default 0.0\n"
     "    RF carrier for code aiding, Hz; 0 = none.\n"
-    "lost_confirm_s : float, default 2.0\n"
-    "    The release rule's confirm time, s (default 2.0 here: a pool whose\n"
+    "fade_hold_s : float, default 2.0\n"
+    "    The release rule's hold time, s (default 2.0 here: a pool whose\n"
     "    receivers never release never frees one). 0 = never lost.\n"
     "reacquire : bool, default False\n"
     "    The receiver's own release-to-search.\n"
@@ -1510,9 +1510,9 @@ static PyTypeObject AsyncDsssPoolObjType = {
     "a\n"
     "    finite chip_rate > 0, a finite symbol_rate > 0 and <= chip_rate,\n"
     "    sample_rate >= chip_rate, m = 2 (BPSK), segments >= 1, sps >= 2,\n"
-    "    carrier_freq_hz 0 or finite and above sample_rate / 2, "
-    "lost_confirm_s\n"
-    "    >= 0 (and at least one input sample with reacquire),\n"
+    "    carrier_freq_hz 0 or finite and above sample_rate / 2, fade_hold_s "
+    ">= 0\n"
+    "    (and at least one input sample with reacquire),\n"
     "    refine_samples_per_symbol >= 1, refine_n_fft >= 1, refine_zero_pad "
     ">=\n"
     "    1; and for the searcher a finite cn0_dbhz, 0 < pfa < 1, 0 < pd < 1, "

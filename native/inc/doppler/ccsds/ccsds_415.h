@@ -291,7 +291,7 @@ typedef struct
   bool   refine_sequential;         /**< false. */
   size_t refine_max_n_blocks;       /**< 100000. */
   double carrier_freq_hz;           /**< The caller's carrier. */
-  double lost_confirm_s;            /**< The caller's. */
+  double fade_hold_s;            /**< The caller's. */
   bool   reacquire;                 /**< false. */
   double code_only_s; /**< DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM. */
   double doppler_rate; /**< DP_CCSDS_415_R_ENV_HZ_S, or without
@@ -305,18 +305,18 @@ typedef struct
  *        refuses with the reason.
  *
  * The caller's choices are the code's length, the carrier, the lost
- * confirm time, the refine stage, the capture's sample rate and whether the
+ * hold time, the refine stage, the capture's sample rate and whether the
  * link is pre-compensated; everything
  * else is the point's (dp_ccsds_415_rx_t says which). Refused, each with
  * its own sentence in @p why: a code that is not DP_CCSDS_415_SF chips; a
  * sample rate that is not finite and above 0; a carrier that is not finite,
  * below DP_CCSDS_415_RX_FC_MIN or above DP_CCSDS_415_RX_FC_MAX at that
- * rate; a negative or NaN @p lost_confirm_s.
+ * rate; a negative or NaN @p fade_hold_s.
  *
  * @param a                Filled on success; untouched on a refusal.
  * @param code_len         The code's chips; the point's is 1,023.
  * @param carrier_freq_hz  The carrier, F_fwd, Hz.
- * @param lost_confirm_s   Both flags down for longer than this enters
+ * @param fade_hold_s   Both flags down for longer than this enters
  *                         lost; 0 never does.
  * @param refine           The refine stage on or off.
  * @param sample_rate      The capture's rate, complex samples/s;
@@ -337,7 +337,7 @@ typedef struct
  * @endcode
  */
 int dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len,
-                     double carrier_freq_hz, double lost_confirm_s,
+                     double carrier_freq_hz, double fade_hold_s,
                      bool refine, double sample_rate, bool precompensated,
                      const char **why);
 

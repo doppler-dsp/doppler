@@ -55,7 +55,7 @@ from doppler.source import AWGN
 from doppler.wfm import wfm_awgn_amplitude
 
 ESN0_REF_DB = 14.0  # Es/N0 of an emitter at level 0 dB; the floor is 4 dB
-LOST_CONFIRM_S = 0.1  # both lock detectors down this long before a release
+FADE_HOLD_S = 0.1  # both lock detectors down this long before a release
 N_RECEIVERS = 6
 SEED_NOISE = 5
 
@@ -122,7 +122,7 @@ def run(pushes) -> dict:
 
     The pool is built like one :class:`~doppler.dsss.Ccsds415Receiver`, plus
     ``n_receivers``. The carrier it is given lets each receiver's code loop
-    follow the clock stretch its Doppler implies, and ``lost_confirm_s`` arms
+    follow the clock stretch its Doppler implies, and ``fade_hold_s`` arms
     the release rule that frees a receiver whose emitter left.
 
     Returns
@@ -137,7 +137,7 @@ def run(pushes) -> dict:
         GOLD,
         n_receivers=N_RECEIVERS,
         carrier_freq_hz=POINT.carrier_freq_hz,
-        lost_confirm_s=LOST_CONFIRM_S,
+        fade_hold_s=FADE_HOLD_S,
     )
     shape = (N_PUSHES, N_RECEIVERS)
     rec = {
@@ -175,7 +175,7 @@ def run(pushes) -> dict:
 
 # --8<-- [start:validate]
 SETTLE_S = 0.5  # time allowed from arrival to a hold, and to symbol lock
-GONE_S = LOST_CONFIRM_S + 0.2  # time allowed from departure to release
+GONE_S = FADE_HOLD_S + 0.2  # time allowed from departure to release
 #: How far a locked carrier may sit from its emitter: what the link's fastest
 #: Doppler moves in a second. One that stood still would soon be past it.
 FOLLOW_HZ = POINT.doppler_rate * 1.0

@@ -18,7 +18,7 @@ What the run shows:
   held by exactly one receiver, and no two receivers hold one signal.
 - **A departure frees a receiver.** After B leaves, its receiver is
   released once both of its lock detectors have stayed down for
-  ``lost_confirm_s``, and it returns to idle for the controller's search to
+  ``fade_hold_s``, and it returns to idle for the controller's search to
   seed again.
 - **The freed receiver takes the newcomer.** D is acquired by the receiver
   that was free, without disturbing the two that track A and C.
@@ -56,7 +56,7 @@ SF = POINT.code_len  # Gold code period, chips
 FS = POINT.sample_rate  # the capture's sample rate
 # The demo's own choices.
 ESN0_DB = 10.0  # Es/N0 of each emitter at the input: 6 dB above the floor
-LOST_CONFIRM_S = 0.1  # both lock detectors down this long before a release
+FADE_HOLD_S = 0.1  # both lock detectors down this long before a release
 N_RECEIVERS = 3
 DATA_STEP = 3000  # symbols between the starts of two emitters' data
 SEED_NOISE = 5
@@ -207,7 +207,7 @@ def run(pushes) -> dict:
 
     The pool is built like one :class:`~doppler.dsss.Ccsds415Receiver`, plus
     ``n_receivers``: it takes the code and the carrier, and the rest is the
-    point's. ``lost_confirm_s`` arms each receiver's release rule, which is
+    point's. ``fade_hold_s`` arms each receiver's release rule, which is
     what frees a receiver whose emitter left.
 
     Returns
@@ -223,7 +223,7 @@ def run(pushes) -> dict:
         GOLD,
         n_receivers=N_RECEIVERS,
         carrier_freq_hz=POINT.carrier_freq_hz,
-        lost_confirm_s=LOST_CONFIRM_S,
+        fade_hold_s=FADE_HOLD_S,
     )
     shape = (N_PUSHES, N_RECEIVERS)
     state = np.zeros(shape, int)
@@ -377,10 +377,10 @@ def check(rec: dict, held: np.ndarray, emitters) -> dict:
     """The run's claims, asserted from the pool's own reports.
 
     Settling margins: an emitter is counted from 0.5 s after it arrives,
-    and a departed one from ``lost_confirm_s`` plus 0.2 s after it leaves.
+    and a departed one from ``fade_hold_s`` plus 0.2 s after it leaves.
     """
     settle = int(0.5 / PUSH_S)
-    gone = int((LOST_CONFIRM_S + 0.2) / PUSH_S)
+    gone = int((FADE_HOLD_S + 0.2) / PUSH_S)
     arrive_ms = {}
     for k, (name, _, _, (a, b)) in enumerate(EMITTERS):
         span = held[a + settle : b]
@@ -391,7 +391,7 @@ def check(rec: dict, held: np.ndarray, emitters) -> dict:
         first = np.flatnonzero((held[a:b] == k).any(axis=1))[0]
         # Read at the end of the push it was first held in.
         arrive_ms[name] = (first + 1) * PUSH_S * 1e3
-        if b < N_PUSHES:  # left: released within the confirm time
+        if b < N_PUSHES:  # left: released within the hold time
             assert not (held[b + gone :] == k).any(), (
                 f"{name} still held after it left"
             )

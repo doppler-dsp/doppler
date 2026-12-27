@@ -46,21 +46,20 @@ static int
 Ccsds415PoolObj_init (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
 {
   static char *kwlist[]
-      = { "code",    "n_receivers", "carrier_freq_hz", "lost_confirm_s",
+      = { "code",    "n_receivers", "carrier_freq_hz", "fade_hold_s",
           "threads", "refine",      "sample_rate",     NULL };
   PyObject          *code_obj        = NULL;
   PyObject          *n_receivers_obj = NULL;
   unsigned long long n_receivers_raw = 3;
   double             carrier_freq_hz = DP_CCSDS_415_FC_LO;
-  double             lost_confirm_s  = 2.0;
+  double             fade_hold_s     = 2.0;
   int                threads         = 0;
   int                refine_raw      = true;
   double             sample_rate     = DP_CCSDS_415_FS;
 
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O|Oddipd", kwlist, &code_obj,
-                                    &n_receivers_obj, &carrier_freq_hz,
-                                    &lost_confirm_s, &threads, &refine_raw,
-                                    &sample_rate))
+  if (!PyArg_ParseTupleAndKeywords (
+          args, kwds, "O|Oddipd", kwlist, &code_obj, &n_receivers_obj,
+          &carrier_freq_hz, &fade_hold_s, &threads, &refine_raw, &sample_rate))
     return -1;
   if (n_receivers_obj != NULL)
     {
@@ -93,7 +92,7 @@ Ccsds415PoolObj_init (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
   size_t code_len = (size_t)PyArray_SIZE (code_arr);
   self->handle    = dp_async_dsss_pool_create_ccsds415 (
       (const uint8_t *)PyArray_DATA (code_arr), code_len, n_receivers,
-      carrier_freq_hz, lost_confirm_s, threads, refine, sample_rate, &_why);
+      carrier_freq_hz, fade_hold_s, threads, refine, sample_rate, &_why);
   Py_DECREF (code_arr);
   if (!self->handle)
     {
@@ -1202,7 +1201,7 @@ static PyTypeObject Ccsds415PoolObjType = {
     "    Receivers in the pool.\n"
     "carrier_freq_hz : float, default DP_CCSDS_415_FC_LO\n"
     "    The carrier, F_fwd, Hz: 2.2e9 to 2.8e9 at the point.\n"
-    "lost_confirm_s : float, default 2.0\n"
+    "fade_hold_s : float, default 2.0\n"
     "    A receiver whose flags are down longer than this is released.\n"
     "threads : int, default 0\n"
     "    Worker threads; 0 is the pool's own choice.\n"

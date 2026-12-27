@@ -462,7 +462,7 @@ dp_s415_table_is_expected (const dp_ccsds_415_rx_t *a, double fc,
   S415_EXPECT (refine_sequential, false);
   S415_EXPECT (refine_max_n_blocks, 100000u);
   S415_EXPECT (carrier_freq_hz, fc);
-  S415_EXPECT (lost_confirm_s, lost_s);
+  S415_EXPECT (fade_hold_s, lost_s);
   S415_EXPECT (reacquire, false);
   S415_EXPECT (code_only_s, 275.0 / 3000.0);
   S415_EXPECT (doppler_rate, 11.0);
@@ -474,7 +474,7 @@ dp_s415_table_is_expected (const dp_ccsds_415_rx_t *a, double fc,
  *  built receiver @p v, equals the table @p a: the 22 it stores, the
  *  sample rate through spc, and doppler_uncertainty through its search. A
  *  state blob cannot show this: pd, differential, the refine margin and
- *  sequential flag, lost_confirm_s, reacquire and doppler_rate are config
+ *  sequential flag, fade_hold_s, reacquire and doppler_rate are config
  *  no blob carries. The receiver view's test and the pool view's (over
  *  each receiver and the search) both call it. */
 static inline void
@@ -499,7 +499,7 @@ dp_s415_rx_is_the_table (const dp_async_dsss_receiver_state_t *v,
   S415_SAME (refine_sequential);
   S415_SAME (refine_max_n_blocks);
   S415_SAME (carrier_freq_hz);
-  S415_SAME (lost_confirm_s);
+  S415_SAME (fade_hold_s);
   S415_SAME (reacquire);
   S415_SAME (code_only_s);
   S415_SAME (doppler_rate);

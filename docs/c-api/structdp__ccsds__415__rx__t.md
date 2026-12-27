@@ -43,7 +43,7 @@ _The async DSSS receiver's create arguments at the point, every one but the code
 |  int | [**differential**](#variable-differential)  <br> |
 |  double | [**doppler\_rate**](#variable-doppler_rate)  <br> |
 |  double | [**doppler\_uncertainty**](#variable-doppler_uncertainty)  <br> |
-|  double | [**lost\_confirm\_s**](#variable-lost_confirm_s)  <br> |
+|  double | [**fade\_hold\_s**](#variable-fade_hold_s)  <br> |
 |  int | [**m**](#variable-m)  <br> |
 |  double | [**pd**](#variable-pd)  <br> |
 |  double | [**pfa**](#variable-pfa)  <br> |
@@ -235,10 +235,10 @@ DP\_CCSDS\_415\_SPAN\_HZ, or without pre-compensation DP\_CCSDS\_415\_RAW\_SPAN\
 
 
 
-### variable lost\_confirm\_s 
+### variable fade\_hold\_s 
 
 ```C++
-double dp_ccsds_415_rx_t::lost_confirm_s;
+double dp_ccsds_415_rx_t::fade_hold_s;
 ```
 
 

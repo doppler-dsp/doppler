@@ -24,7 +24,7 @@
  * with code lock, on A's sidelobe SIDE chips from A's phase (a Gold
  * sidelobe at the in-phase level, 63 of 1023) and on A's carrier plus k
  * image spacings, k in -2..2, at the C/N0 the search would report for that
- * peak. Run FORCED_S after the seed with lost_confirm_s 2.0. Each ends
+ * peak. Run FORCED_S after the seed with fade_hold_s 2.0. Each ends
  * released by the ghost rule, freed by the loss release, or held; with
  * its code- and symbol-lock fractions while tracking.
  *
@@ -139,7 +139,7 @@ typedef struct
      flags down, s; for the ghost, its first and last code-up group after
      the seed (NaN: none) and its carrier's offset from the parent's at the
      end, Hz. The release rules' two candidates read against
-     lost_confirm_s. */
+     fade_hold_s. */
   double code_down_s[2], both_down_s[2];
   double t_code_first_s, t_code_last_s, df_end_hz, df_end_lat;
   /* The pool's spacing, Hz (lattice_hz), and over the ghost rule's own

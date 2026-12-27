@@ -4746,3 +4746,38 @@ definition = "det_snr_power for a detection probability of 0.9 in 4 looks, per c
 domain = "call"
 count = 1
 libm = true
+
+["c:dp_tlm::latch_off"]
+name = "Placing an event, nobody watching"
+unit = "call"
+definition = "dp_tlm_latch() on no context: what an event's site costs beside its probes when no telemetry is attached."
+domain = "call"
+count = 1
+
+["c:dp_tlm::latch"]
+name = "Placing an event, one probe"
+unit = "call"
+definition = "One event placed on an input sample and one probe reporting on it, a record written each time; the reader's drain is not timed."
+domain = "call"
+count = 1
+
+["c:dp_tlm::latch_2"]
+name = "Placing a part's event, one probe"
+unit = "call"
+definition = "The same with the place carried twice, through a part that takes every other sample and through the object's own count of its input."
+domain = "call"
+count = 1
+
+["c:dp_tlm::cadence"]
+name = "A probe on a cadence"
+unit = "call"
+definition = "One event placed and one probe reporting on it, with a record written every 1,000 events: the latest value."
+domain = "call"
+count = 1
+
+["c:dp_tlm::cadence_4"]
+name = "A probe on a cadence, four samplers"
+unit = "call"
+definition = "The same with four records written every 1,000 events: the latest value, the least, the greatest and the mean."
+domain = "call"
+count = 1

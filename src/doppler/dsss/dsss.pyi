@@ -3042,9 +3042,10 @@ class AsyncDsssReceiver:
         the summed real parts over that same span, and the receiver's outputs
         from there on are multiplied by it. The window is data bit 0, which the
         library's 1 - 2b map reads +1, so a window that sums negative is an
-        inverted lock. It is recomputed at every detection and held in between,
-        so `polarity_known` is false, and outputs unflipped, until the first
-        window is found.
+        inverted lock. It is recomputed at every detection and held in between.
+        Until the first one the outputs are unflipped. Losing the symbol lock
+        starts the search for a window over
+        (dp_async_dsss_receiver_get_polarity_known()).
 
         A decision is one output of the receiver, which emits one output per
         symbol.
@@ -3730,8 +3731,8 @@ class AsyncDsssReceiver:
 
     @property
     def polarity_known(self) -> int:
-        """Whether the code-only reference has found its window, so the outputs
-        are polarity-corrected.
+        """Whether the sign of the outputs is known: a code-only window has
+        been read since the symbol lock came up.
         """
 
     @property
@@ -4440,9 +4441,10 @@ class Ccsds415Receiver:
         the summed real parts over that same span, and the receiver's outputs
         from there on are multiplied by it. The window is data bit 0, which the
         library's 1 - 2b map reads +1, so a window that sums negative is an
-        inverted lock. It is recomputed at every detection and held in between,
-        so `polarity_known` is false, and outputs unflipped, until the first
-        window is found.
+        inverted lock. It is recomputed at every detection and held in between.
+        Until the first one the outputs are unflipped. Losing the symbol lock
+        starts the search for a window over
+        (dp_async_dsss_receiver_get_polarity_known()).
 
         A decision is one output of the receiver, which emits one output per
         symbol.
@@ -5128,8 +5130,8 @@ class Ccsds415Receiver:
 
     @property
     def polarity_known(self) -> int:
-        """Whether the code-only reference has found its window, so the outputs
-        are polarity-corrected.
+        """Whether the sign of the outputs is known: a code-only window has
+        been read since the symbol lock came up.
         """
 
     @property

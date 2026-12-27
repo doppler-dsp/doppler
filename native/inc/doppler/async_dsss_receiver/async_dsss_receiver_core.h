@@ -1216,7 +1216,8 @@ typedef struct
   size_t          ref_head; /**< Running: next write.                  */
   int             ref_pol;  /**< Running: +1, or -1 when the window
                                  summed negative (the flip applied).   */
-  int    ref_known;         /**< Running: 1 once a window has been found.*/
+  int    ref_known;         /**< Running: 1 when a window has been found
+                                 since the symbol flag last rose.      */
   size_t ref_trans;         /**< Running: adjacent decision pairs that
                                  differ among the live entries. Derived
                                  from the ring on set_state().          */
@@ -1977,15 +1978,20 @@ typedef struct
       const dp_async_dsss_receiver_state_t *state);
 
   /**
-   * @brief Whether the code-only reference has found its window, so the
-   *        outputs are polarity-corrected.
+   * @brief Whether the sign of the outputs is known: a code-only window has
+   *        been read since the symbol lock came up.
    *
-   * Before the first window the outputs are not flipped, and this reads 0.
-   * It stays 1 once found: a later detection re-sets the polarity, it does
-   * not clear the flag.
+   * A signal that is lost can come back half a turn off, so this goes to 0
+   * when the symbol lock (`symbol_locked`) falls, however briefly. It is 1
+   * again with the first window whose symbols all came after that flag rose,
+   * which is the rule for the first lock too.
+   *
+   * While it is 0 the symbols go on coming out, with the last sign found
+   * (none before the first), and may be inverted. No lock flag waits for it.
    *
    * @param state  Must be non-NULL.
-   * @return 1 once a window has been found, else 0.
+   * @return 1 while the sign is known, else 0; always 0 with the reference
+   *         off.
    */
   int dp_async_dsss_receiver_get_polarity_known (
       const dp_async_dsss_receiver_state_t *state);
@@ -1994,7 +2000,8 @@ typedef struct
    * @brief The polarity the outputs are flipped by: +1, or -1 when the
    *        window summed negative.
    *
-   * Reads +1 before any window is found, when nothing is flipped.
+   * Reads +1 before any window is found, when nothing is flipped, and the
+   * last one found while dp_async_dsss_receiver_get_polarity_known() is 0.
    *
    * @param state  Must be non-NULL.
    * @return +1 or -1.
@@ -2741,8 +2748,9 @@ typedef struct
    * the receiver's outputs from there on are multiplied by it. The window is
    * data bit 0, which the library's 1 - 2b map reads +1, so a window that
    * sums negative is an inverted lock. It is recomputed at every detection
-   * and held in between, so `polarity_known` is false, and outputs
-   * unflipped, until the first window is found.
+   * and held in between. Until the first one the outputs are unflipped.
+   * Losing the symbol lock starts the search for a window over
+   * (dp_async_dsss_receiver_get_polarity_known()).
    *
    * A decision is one output of the receiver, which emits one output per
    * symbol.
@@ -3181,7 +3189,7 @@ typedef struct
 /** @brief Envelope magic ("ADRX") identifying an AsyncDsssReceiver blob. */
 #define DP_ASYNC_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('A', 'D', 'R', 'X')
 /** @brief Layout version of the AsyncDsssReceiver blob (history below). */
-#define DP_ASYNC_DSSS_RECEIVER_STATE_VERSION 37u /* v37: the demodulator's carrier loop is off (#982), so an older blob, whose demodulator brings its loop back, is refused; v36: the carrier's hold point is the carrier's own (#4098); v35: the timing rate's hold is the timing loop's own (#4098); v34: v31's count is gone (#4090); v33: the timing rate's hold, and the symbol lock's sums are the demodulator's (#4040); v32: LockDet's stated rates (#4046); v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
+#define DP_ASYNC_DSSS_RECEIVER_STATE_VERSION 38u /* v38: the held symbols have their sign already (#982); v37: the demodulator's carrier loop is off (#982), so an older blob, whose demodulator brings its loop back, is refused; v36: the carrier's hold point is the carrier's own (#4098); v35: the timing rate's hold is the timing loop's own (#4098); v34: v31's count is gone (#4090); v33: the timing rate's hold, and the symbol lock's sums are the demodulator's (#4040); v32: LockDet's stated rates (#4046); v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
 
   /**
    * @brief Size in bytes of the blob dp_async_dsss_receiver_get_state()

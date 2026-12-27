@@ -1502,8 +1502,8 @@ static PyGetSetDef Ccsds415Receiver_getset[] = {
     "dp_async_dsss_receiver_configure_reference() took, 0 when off.\n",
     NULL },
   { "polarity_known", (getter)Ccsds415Receiver_getprop_polarity_known, NULL,
-    "Whether the code-only reference has found its window, so the outputs are "
-    "polarity-corrected.\n",
+    "Whether the sign of the outputs is known: a code-only window has been "
+    "read since the symbol lock came up.\n",
     NULL },
   { "polarity", (getter)Ccsds415Receiver_getprop_polarity, NULL,
     "The polarity the outputs are flipped by: +1, or -1 when the window "
@@ -2091,9 +2091,10 @@ static PyMethodDef Ccsds415ReceiverObj_methods[] = {
     "the summed real parts over that same span, and the receiver's outputs\n"
     "from there on are multiplied by it. The window is data bit 0, which the\n"
     "library's 1 - 2b map reads +1, so a window that sums negative is an\n"
-    "inverted lock. It is recomputed at every detection and held in between,\n"
-    "so `polarity_known` is false, and outputs unflipped, until the first\n"
-    "window is found.\n"
+    "inverted lock. It is recomputed at every detection and held in between.\n"
+    "Until the first one the outputs are unflipped. Losing the symbol lock\n"
+    "starts the search for a window over\n"
+    "(dp_async_dsss_receiver_get_polarity_known()).\n"
     "\n"
     "A decision is one output of the receiver, which emits one output per\n"
     "symbol.\n"

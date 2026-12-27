@@ -8,12 +8,12 @@
  * (dp_s415_pass_table(), async-dsss-receiver.md §1.8): the widest range
  * sweep its carrier has, 850 km at 2.2 GHz and 1,050 km at 2.8. All send
  * one code. An emitter's level is its slant range's, Es/N0 4 dB at the
- * 10-degree mask, so one transmitter power for every altitude is not
- * covered. Its Doppler is what an ephemeris `dt` early or late leaves,
- * f(t) - f(t - dt), dt drawn over the range that keeps it within
- * DP_CCSDS_415_SPAN_HZ. The first ten rise a tenth of a pass apart, each
- * PS_GAP_S or less late. The 11th rises soon after the 1st sets, while the
- * pool still keeps its slot (PS_HOLD_S), and the 12th later after the 2nd
+ * 10-degree mask unless `--esn0` says otherwise, so one transmitter power for
+ * every altitude is not covered. Its Doppler is what an ephemeris `dt` early
+ * or late leaves, f(t) - f(t - dt), dt drawn over the range that keeps it
+ * within DP_CCSDS_415_SPAN_HZ. The first ten rise a tenth of a pass apart,
+ * each PS_GAP_S or less late. The 11th rises soon after the 1st sets, about
+ * when the pool frees its slot (PS_HOLD_S), and the 12th later after the 2nd
  * (ps_schedule()). Never more than ten are up.
  *
  * TWO ASSUMPTIONS. The sources share one frame clock, so their code-only
@@ -71,17 +71,17 @@
 /** The first ten rises' drawn delay, s. */
 #define PS_GAP_S 3.0
 /** The 11th's rise after the 1st's set, and the 12th's after the 2nd's, s:
- *  each side of PS_HOLD_S. */
+ *  the first may find the slot still held, the second never does. */
 #define PS_SOON_LO 0.0
 #define PS_SOON_HI 1.5
 #define PS_LATE_LO 2.5
 #define PS_LATE_HI 3.0
 /** How long the pool keeps a receiver whose flags are down, s, and its
- *  refine: lost_confirm_s and refine as Ccsds415Pool ships them
+ *  refine: fade_hold_s and refine as Ccsds415Pool ships them
  *  (objects/async_dsss_pool.toml). */
-#define PS_HOLD_S 2.0
+#define PS_HOLD_S DP_CCSDS_415_FADE_HOLD_S
 #define PS_REFINE true
-/** Es/N0 at the mask, dB: the design floor. */
+/** Es/N0 at the mask, dB, unless `--esn0` gives another: the design floor. */
 #define PS_MASK_ESN0_DB 4.0
 /** Groups rendered at once. */
 #define PS_GROUPS 8u
@@ -123,6 +123,7 @@ typedef struct
 typedef struct
 {
   double        fc, alt_km, el_deg, dur_s, mask_km, dt_max;
+  double        esn0_db; /* every emitter's Es/N0 at the mask */
   dp_pass_geo_t g;
   ps_pass_t     e[PS_K];
   double        end_s;
@@ -187,6 +188,7 @@ ps_schedule (ps_scene_t *s, int carrier, uint32_t seed)
   DP_REQUIRE (best >= 0);
   memset (s, 0, sizeof *s);
   s->fc      = fc;
+  s->esn0_db = PS_MASK_ESN0_DB;
   s->alt_km  = rows[best].alt_km;
   s->el_deg  = rows[best].el_deg;
   s->dur_s   = rows[best].dur_s;
@@ -338,9 +340,8 @@ ps_part_build (ps_render_t *r, int i)
   for (size_t j = 0; j < DP_CCSDS_415_SF; j++)
     p->code[j] = r->code[(j + p->code0) % DP_CCSDS_415_SF];
   p->track = (dp_air_track_t){ p->knots, p->knots + n, p->knots + 2 * n, n };
-  dp_air_emitter_t a
-      = dp_s415_emitter (p->code, s->fc, 0.0, 0.0,
-                         dp_ccsds_415_cn0 (PS_MASK_ESN0_DB), lag, e->seed);
+  dp_air_emitter_t a = dp_s415_emitter (
+      p->code, s->fc, 0.0, 0.0, dp_ccsds_415_cn0 (s->esn0_db), lag, e->seed);
   a.frame_off = (size_t)(sym
                          - DP_CCSDS_415_FRAME_SYM
                                * floor (sym / DP_CCSDS_415_FRAME_SYM));
@@ -415,7 +416,7 @@ ps_render_init (ps_render_t *r, const ps_scene_t *s, const uint8_t *code,
   r->x       = dp_xmallocn (block, sizeof *r->x);
   r->workers = dp_pool_create (dp_threads_resolve (threads, PS_K + 1));
   return dp_air_init (&r->noise, NULL, 0, DP_CCSDS_415_FS,
-                      dp_ccsds_415_cn0 (PS_MASK_ESN0_DB), seed, block);
+                      dp_ccsds_415_cn0 (s->esn0_db), seed, block);
 }
 
 /* The next block into r->x; 0 on a refusal. */
@@ -894,19 +895,13 @@ typedef struct
   double t0;
 } ps_win_t;
 
-/* `ref` sets the receivers' polarity reference, which the pool as shipped
-   leaves off: the scorer's own control only. */
 static int
 ps_run (ps_score_t *c, const ps_scene_t *s, const uint8_t *code, double from,
-        double to, uint32_t seed, int threads, int ref)
+        double to, uint32_t seed, int threads)
 {
   dp_async_dsss_pool_state_t *p = dp_s415_pool_refine (
       code, s->fc, PS_RX, PS_HOLD_S, threads, PS_REFINE);
   DP_REQUIRE (p != NULL);
-  for (size_t j = 0; ref && j < PS_RX; j++)
-    DP_REQUIRE (dp_async_dsss_receiver_configure_reference (
-                    p->rx[j], DP_CCSDS_415_CODE_ONLY_SYM)
-                == DP_OK);
   const size_t g = p->group;
   ps_render_t  r;
   DP_REQUIRE (ps_render_init (&r, s, code, from, PS_GROUPS * g,
@@ -1002,8 +997,8 @@ ps_report (const ps_score_t *c, double from, double to)
           "mask_km,mask_esn0_db,peak_esn0_db,dt_max_s,from_s,to_s\n");
   printf ("%.1f,%.0f,%.1f,%.0f,%.1f,%.0f,%.0f,%.2f,%.2f,%.2f,%.1f,%.1f\n",
           s->fc / 1e9, s->alt_km, s->el_deg, DP_S415_PASS_MASK_DEG, s->dur_s,
-          dp_pass_range_at (&s->g, 0.0), s->mask_km, PS_MASK_ESN0_DB,
-          PS_MASK_ESN0_DB + ps_lvl (s, s->g.tmax), s->dt_max, from, to);
+          dp_pass_range_at (&s->g, 0.0), s->mask_km, s->esn0_db,
+          s->esn0_db + ps_lvl (s, s->g.tmax), s->dt_max, from, to);
   /* found: a receiver first refining or tracking on it; the three times are
      from the rise, or from the window's start when it was up already, and
      rise_frame_sym is the shared frame's symbol then */
@@ -1117,8 +1112,9 @@ ps_check_schedule (void)
                       "the residual Doppler stays in the span");
         const double a = s.e[10].rise - s.e[0].set;
         const double b = s.e[11].rise - s.e[1].set;
-        DP_CHECK_MSG (a >= 0.0 && a < PS_HOLD_S && b > PS_HOLD_S && b <= 3.0,
-                      "one rise while a set's slot is kept, one past it");
+        DP_CHECK_MSG (a >= PS_SOON_LO && a < PS_SOON_HI && b > PS_HOLD_S
+                          && b >= PS_LATE_LO && b < PS_LATE_HI,
+                      "one rise soon after a set, one past its slot's hold");
       }
   return 0;
 }
@@ -1160,6 +1156,7 @@ ps_check_render (const uint8_t *code)
 {
   ps_scene_t s;
   DP_REQUIRE (ps_schedule (&s, 1, 1) == 0);
+  s.esn0_db = PS_MASK_ESN0_DB + 10.0; /* not the default: it must arrive */
   /* two emitters up, one of them setting, and one rising, in 0.08 s */
   const double from = 100.0;
   for (int i = 0; i < PS_K; i++)
@@ -1199,11 +1196,12 @@ ps_check_render (const uint8_t *code)
           dp_air_emitter_t em[2] = { r.p[0].air.em[0], r.p[1].air.em[0] };
           dp_air_t         air;
           DP_REQUIRE (dp_air_init (&air, em, 2, DP_CCSDS_415_FS,
-                                   dp_ccsds_415_cn0 (PS_MASK_ESN0_DB), 5,
-                                   block));
-          float _Complex *x   = dp_xmallocn (block, sizeof *x);
-          double          mx  = 0.0;
-          size_t          cmp = (size_t)(0.029 * DP_CCSDS_415_FS);
+                                   dp_ccsds_415_cn0 (s.esn0_db), 5, block));
+          float _Complex *x  = dp_xmallocn (block, sizeof *x);
+          double          mx = 0.0;
+          DP_CHECK_NEAR (em[0].cn0_dbhz,
+                         dp_ccsds_415_cn0 (PS_MASK_ESN0_DB + 10.0), 1e-9);
+          size_t cmp = (size_t)(0.029 * DP_CCSDS_415_FS);
           for (size_t b = 0; b * block < cmp; b++)
             {
               DP_REQUIRE (dp_air_next (&air, x, block));
@@ -1222,9 +1220,9 @@ ps_check_render (const uint8_t *code)
 }
 
 /* The scorer on the real thing: the first emitter alone, a minute into its
-   pass, on the pool with its receivers' polarity reference on. That it is
-   held, and its bits come back upright, says the truth's code phase, carrier,
-   symbol count and sign are the receiver's own. */
+   pass, on the pool. That it is held, and its bits come back upright, says the
+   truth's code phase, carrier, symbol count and sign are the receiver's own.
+ */
 static int
 ps_check_alone (const uint8_t *code)
 {
@@ -1232,7 +1230,7 @@ ps_check_alone (const uint8_t *code)
   ps_score_t c;
   DP_REQUIRE (ps_schedule (&s, 0, 1) == 0);
   ps_score_init (&c, &s);
-  DP_REQUIRE (ps_run (&c, &s, code, 60.0, 63.0, 1, 0, 1) == 0);
+  DP_REQUIRE (ps_run (&c, &s, code, 60.0, 63.0, 1, 0) == 0);
   DP_CHECK_MSG (c.em[0].lock_s > 0.5 && c.em[0].win_ok > 0
                     && c.em[0].win_flip == 0
                     && c.ten[0].win_none + c.ten[0].win_other == 0,
@@ -1411,7 +1409,7 @@ main (int argc, char **argv)
 {
   int      check = 0, threads = 0, carrier = 0;
   uint32_t seed = 1;
-  double   from = 0.0, to = INFINITY;
+  double   from = 0.0, to = INFINITY, esn0_db = PS_MASK_ESN0_DB;
   for (int i = 1; i < argc; i++)
     {
       if (strcmp (argv[i], "--check") == 0)
@@ -1424,6 +1422,13 @@ main (int argc, char **argv)
         }
       else if (strcmp (argv[i], "--seed") == 0 && i + 1 < argc)
         seed = (uint32_t)strtoul (argv[++i], NULL, 10);
+      else if (strcmp (argv[i], "--esn0") == 0 && i + 1 < argc)
+        {
+          char *end;
+          esn0_db = strtod (argv[++i], &end);
+          DP_REQUIRE_MSG (*end == 0 && end != argv[i] && isfinite (esn0_db),
+                          "--esn0 takes the Es/N0 at the mask, dB");
+        }
       else if (strcmp (argv[i], "--threads") == 0 && i + 1 < argc)
         threads = atoi (argv[++i]);
       else if (strcmp (argv[i], "--from") == 0 && i + 1 < argc)
@@ -1446,11 +1451,12 @@ main (int argc, char **argv)
     }
   ps_scene_t s;
   DP_REQUIRE (ps_schedule (&s, carrier, seed) == 0);
-  to = fmin (to, s.end_s);
+  s.esn0_db = esn0_db;
+  to        = fmin (to, s.end_s);
   DP_REQUIRE (from >= 0.0 && from < to);
   ps_score_t c;
   ps_score_init (&c, &s);
-  DP_REQUIRE (ps_run (&c, &s, code, from, to, seed, threads, 0) == 0);
+  DP_REQUIRE (ps_run (&c, &s, code, from, to, seed, threads) == 0);
   ps_report (&c, from, to);
   ps_score_free (&c);
   DP_TEST_EMIT_END ("validate_async_dsss_pool_scene");

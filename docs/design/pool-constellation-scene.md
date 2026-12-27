@@ -24,8 +24,8 @@ holds every receiver against the truth ([§6](#6-how-a-receiver-is-scored)). `--
 
 - **The first ten** rise a tenth of a pass apart, each 0 to 3 s late by its own
     draw.
-- **The 11th** rises 0 to 1.5 s after the 1st sets, while the pool still keeps
-    the departed emitter's receiver: the pool ships with a 2.0 s hold.
+- **The 11th** rises 0 to 1.5 s after the 1st sets, so it can find the departed
+    emitter's receiver still held: the pool ships with a 0.3 s hold.
 - **The 12th** rises 2.5 to 3 s after the 2nd sets, when that receiver is free.
 
 Never more than ten are up. The scene lasts about 1,400 s at 2.2 GHz and 1,655 s
@@ -74,7 +74,9 @@ mask. The scene takes the pass with the widest range sweep its carrier has.
 
 **Level.** Es/N0 is `4 dB + 20 log10(mask range / range)`. The floor, 4 dB
 (38.77 dB-Hz), is the design point, met at rise and at set. There is no power
-offset between emitters.
+offset between emitters. `--esn0` sets another level at the mask for all of
+them, and the report prints it: at `--esn0 14` the closest approach is at 22.8
+and 22.5 dB. The stream is complex float, so no level clips.
 
 **Not covered: one transmitter power for every altitude.** Each pass is at the
 floor at its own mask. If one power had to serve all altitudes, a low satellite
@@ -134,7 +136,7 @@ the same row.
 The instrument, never the pool's results:
 
 - the schedule, over five draws a carrier: ten up at most, the leftover Doppler in
-    the span, and the 11th and 12th on each side of the 2.0 s hold;
+    the span, the 11th soon after a set, and the 12th past the 0.3 s hold;
 - the stream: the same bytes on 1, 3 and 8 threads, equal to one
     `dp_air_test.h` scene of the same emitters, and every emitter at one place in
     its frame;
@@ -143,8 +145,8 @@ The instrument, never the pool's results:
     one released and seeded again in a single step, and crossings with a drop, with
     an exchange and with neither;
 - a window cut out of a scene opens on the scene's code phases;
-- one emitter alone on the real pool, with its receivers' polarity reference
-    turned on for this check only: it is held, and its own bits come back upright.
+- one emitter alone on the real pool: it is held, and its own bits come back
+    upright.
 
 ## 9. A figure the ghost report uses
 

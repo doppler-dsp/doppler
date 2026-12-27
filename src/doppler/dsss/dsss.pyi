@@ -3243,13 +3243,20 @@ class AsyncDsssReceiver:
         """Attach (or detach) a telemetry context across the receiver's loops,
         and register the receiver's own lifecycle and symbol-lock decision.
 
-        The receiver reports under the prefix, once per steps() call that
-        carries samples, after the call, so on the time axis at the stamp the
-        caller set for that block (dp_tlm_set_now()):
+        A record's sample is the input sample on which what it reports
+        happened, whatever blocks the input came in; dp_tlm_set_now() gives a
+        block's first sample its number. What is reported once a call is only
+        the AGC of the demodulator, ".demod.agc.*", on the call's first sample.
 
-        - "<prefix>.state" -- where the call left the receiver, the
-          DP_ASYNC_DSSS_RX_* value: 0 searching, 1 refining, 2 tracking, 3 idle
-          (a pooled receiver holding nothing), 4 lost (status().state);
+        The receiver's status, under the prefix, once a code period of its
+        nominal length, counted from its first sample, and again at each change
+        of state, on the last sample before it. While it searches, a period is
+        reported once no hit can reach back to it, so up to a push or two after
+        its samples went in, and with its own sample all the same:
+
+        - "<prefix>.state" -- the state on that sample, the DP_ASYNC_DSSS_RX_*
+          value: 0 searching, 1 refining, 2 tracking, 3 idle (a pooled receiver
+          holding nothing), 4 lost (status().state);
         - "<prefix>.handover_hz" -- the Doppler the chain was built from, Hz
           (dp_async_dsss_receiver_get_doppler_hz()): 0 before a seed, the
           seed's while refining, the refined value from the hand-over on, and 0
@@ -3271,63 +3278,51 @@ class AsyncDsssReceiver:
         - "<prefix>.acq.fill" -- how much of the search's current dwell is in,
           0 to 1, while searching: it falls back when a dwell is decided, which
           is when the ".acq" records come;
-        - "<prefix>.cn0" -- the seed's C/N0 estimate, dB-Hz
-          (status().cn0_dbhz_est): constant over a tenure, since the receiver
-          keeps no running estimate while tracking;
-        - "<prefix>.phase.car" -- the pre-despread carrier NCO's phase at the
-          call's FIRST sample, cycles in [0, 1)
-          (dp_carrier_nda_get_nco_phase_ahead() past the samples the chain
-          still carries), exact: the loop steers only at a period's end. The
-          phase of the tracking chain; while searching or refining it is the
-          placeholder chain's, and ".state" says which;
-        - "<prefix>.phase.code" -- the code NCO's prompt phase at the call's
-          first sample, chips (dp_dll_get_code_phase_ahead()), exact to within
-          a code-loop update inside the carried samples. It is the code NCO's
-          word, the START of a sample's dwell; the Dll takes its prompt at the
-          dwell's CENTRE, half an increment later (dp_dll_tap_base(),
-          dp_nco_dwell_center(): the zero-order-hold rule). So a prompt on the
-          continuous code phase reads here half a sample BEFORE it (0.5
-          chip_rate / fs chips), with no correlation lost -- measured in the
-          pull-in captures, -0.186 chip at 2.69 samples a chip (0.500 sample)
-          and -0.148 at 3.42 (0.505).
+        - "<prefix>.cn0" -- the C/N0 while tracking, dB-Hz, once per decision
+          of the code lock, on the sample that closed the code period it was
+          made in. It is "<prefix>.code.lock" in dB-Hz and not a second
+          reading: the two rise and fall together. dp_dll_get_sample_snr() is
+          the ratio, with its spread, and dp_det_snr_to_cn0() puts it over the
+          sample rate. It is the signal as despread, so it goes down with a
+          fade and through a coast; an estimate of 1 Hz or less, which noise
+          alone gives about half the time, reads 0. The seed's own estimate is
+          in status().cn0_dbhz_est;
+        - "<prefix>.phase.car" -- the pre-despread carrier NCO's phase on the
+          record's sample, cycles in [0, 1), exact: the loop steers only at a
+          period's end. Only while tracking;
+        - "<prefix>.phase.code" -- the code NCO's prompt phase on the record's
+          sample, chips, exact to within a code-loop update inside the period.
+          Only while tracking. It is the code NCO's word, the START of a
+          sample's dwell; the Dll takes its prompt at the dwell's CENTRE, half
+          an increment later (dp_dll_tap_base(), dp_nco_dwell_center(): the
+          zero-order-hold rule). So a prompt on the continuous code phase reads
+          here half a sample BEFORE it (0.5 chip_rate / fs chips), with no
+          correlation lost -- measured in the pull-in captures, -0.186 chip at
+          2.69 samples a chip (0.500 sample) and -0.148 at 3.42 (0.505).
 
-        The two phases are stamped at the call's first sample, which is the
-        stamp the caller set (dp_tlm_set_now()) for this block, so a caller who
-        knows the transmitted carrier and code phase at that sample subtracts
-        them for the loops' true errors -- the stress the discriminator outputs
-        ".car.e" and ".code.e" only estimate.
-
-        Feed blocks of about a code period, as the examples do, and these read
-        as a time series of the lifecycle: when the search hit, how long the
-        refine took, what it handed over, when the release came.
+        A caller who knows the transmitted carrier and code phase on that
+        sample subtracts the two phases for the loops' true errors -- the
+        stress the discriminator outputs ".car.e" and ".code.e" only estimate.
 
         The axis every stage shares is the code epoch:
 
-        - "<prefix>.epoch.n" and "<prefix>.epoch.t" -- one pair for each code
-        period, from the first sample after the attach: its number, and where
-        it closed. The time is on the input clock as ".sym.t"'s is, the
-        record's stamp plus the value, in samples. While the receiver searches
-        the count runs on the nominal period; while it refines or tracks each
-        close is where the running despreader's code NCO wrapped, so the number
-        follows the emitter's code, Doppler and all. A number is the distance
-        from the last placed close in nominal periods, not one more than the
-        last: where a despreader starts, at a seed and at a hand-over, it can
-        skip one, and at a hand-over repeat one. A close that cannot be placed
-        (the hand-over moved the code across its wrap) takes the next number
-        and reads NaN in ".epoch.t". The count starts over at an attach, a
-        reset() and a set_state(), and is not in the blob. A record is a float,
-        so the number is exact to 2^24, over an hour at 4,000 epochs a second.
+        - "<prefix>.epoch.n" -- the number of each code period, from the first
+        sample after the attach, on the sample that closed it. While the
+        receiver searches the count runs on the nominal period; while it
+        refines or tracks each close is where the running despreader's code NCO
+        wrapped, so the number follows the emitter's code, Doppler and all. A
+        number is the distance from the last placed close in nominal periods,
+        not one more than the last: where a despreader starts, at a seed and at
+        a hand-over, it can skip one, and at a hand-over repeat one. A close
+        that cannot be placed (the hand-over moved the code across its wrap)
+        takes the next number. The count starts over at an attach, a reset()
+        and a set_state(), and is not in the blob. A record is a float, so the
+        number is exact to 2^24, over an hour at 4,000 epochs a second.
 
-        **Which epoch a record belongs to.** With decim 1 the epoch's pair
-        comes last in its group: every record of the code loop, the carrier
-        loop, the refine's sums and the loop control since the last pair
-        belongs to this one. A period that closes two epochs, as the code clock
-        slides past the receiver's own period, reports both pairs at its end:
-        the j-th record of ".code.*" belongs to the j-th of them, and what is
-        reported once a period, the carrier's update, to the later. Two kinds
-        of record are placed by time and not by their group: the demodulator's
-        symbols, by ".sym.t", and everything reported once a call or once a
-        dwell, by its stamp.
+        A record belongs to the first epoch that closes on its sample or later.
+        The code loop's are on the sample that closes one; a symbol,
+        asynchronous to the code, is on the sample of the partial sum it came
+        out with, later than it was sent by the filters' delay.
 
         While the receiver refines, once a sum and in order:
 
@@ -3377,33 +3372,24 @@ class AsyncDsssReceiver:
           "<prefix>.sym.den", the two sums of the block now filling (0 at a
           block's end, when their ratio becomes ".sym.lock"), on the same
           symbols;
-        - "<prefix>.sym.t" -- where each emitted symbol's strobe sits on the
-          INPUT clock, once per emitted symbol beside ".sym.lock": the record's
-          stamp is the call's first sample (as every once-a-call probe here),
-          and the value the samples past it, so the time is `n + value` and
-          reads negative by the chain's delay. It names the symbol's CONTENT --
-          an I&D symbol's centre -- through the demodulator's strobe, the rate
-          converter's group delay and the code loop's partials placed between
-          its NCO's wraps, so it follows everything the code and timing loops
-          steer. On a noiseless scene it is on the sent symbols to under 0.002
-          symbol rms and its mean to one input sample
-          (test_async_dsss_receiver_core.c, `_test_sym_t_on_the_truth`).
-          Read-only: the symbols and every other record are the same attached
-          or not. Not in the blob: after dp_async_dsss_receiver_set_state() it
-          reads NaN until the next seed restarts the chain, as does a symbol
-          from the first code period after a start, before the code NCO has
-          wrapped twice to place its partials between;
+        - "<prefix>.despread.i" and ".despread.q" -- the despread signal while
+          tracking, after the carrier is taken off and before the demodulator,
+          in units of the code loop's running output level: the sums a code
+          period that ".ref_fine.i" and ".q" are while refining, each the mean
+          of an equal share of the loop's segments and on the sample that
+          closed it; a segment each where the refine makes no such sums. A
+          phase jump turns them, a residual carrier spins them, and data flips
+          their sign. They go on through a coast;
         - "<prefix>.ref" -- CarrierAcquisition's
           (dp_carrier_acq_set_telemetry(): ".stat", ".thr", ".hz", ".n",
           ".ready"), once per tested block while refining: registered only on a
           receiver whose refine runs it, the fine estimate off.
         - "<prefix>.state", "<prefix>.handover_hz", "<prefix>.refused",
-          "<prefix>.ho_src", "<prefix>.cn0", "<prefix>.phase.car" and
-          "<prefix>.phase.code" -- the lifecycle (a dp_async_dsss_rx_state_t),
-          the Doppler the chain was built from (Hz), the refused hits, the
-          hand-over's source (DP_ASYNC_DSSS_RX_HO_*), the seed's C/N0 (dB-Hz)
-          and the loops' NCO phases (cycles, chips) at the call's first sample,
-          once per steps() call;
+          "<prefix>.ho_src", "<prefix>.phase.car" and "<prefix>.phase.code" --
+          the lifecycle (a dp_async_dsss_rx_state_t), the Doppler the chain was
+          built from (Hz), the refused hits, the hand-over's source
+          (DP_ASYNC_DSSS_RX_HO_*) and, while tracking, the loops' NCO phases
+          (cycles, chips), with the status;
         - "<prefix>.had_lock", "<prefix>.coast" and "<prefix>.hold" -- the loop
           control the receiver decides once a code period from the code and
           symbol flags, each 0 or 1: whether both have been up together since
@@ -3414,11 +3400,15 @@ class AsyncDsssReceiver:
           period re-marked the code loop's hold point (both up; always 0 with
           carrier_freq_hz set, where the seed's stays; the carrier's moves
           whenever both are up); once per code period while tracking;
+        - "<prefix>.polarity_known" -- whether the sign of the symbols is
+          known, 0 or 1 (dp_async_dsss_receiver_get_polarity_known()), as each
+          period begins; always 0 with the reference off; once per code period
+          while tracking;
         - "<prefix>.release" -- the release clock: how long both flags have
           been down (the symbol flag alone with reacquire), as a fraction of
           the hold time, so the receiver is released once it passes 1; 0 while
-          a flag is up and when there is no release rule. Once per steps()
-          call.
+          a flag is up and when there is no release rule. With the status, and
+          on the last sample of the code period that released it.
 
         The carrier and code loops report their filters two ways: ".car.freq"
         and ".code.rate" are the integrators, each loop's frequency memory,
@@ -3473,13 +3463,13 @@ class AsyncDsssReceiver:
         ['rx.car.e', 'rx.car.freq', 'rx.car.freq_rate', 'rx.car.freq_rate_held', 'rx.car.lock', 'rx.car.locked', 'rx.car.nco', 'rx.code.e', 'rx.code.early', 'rx.code.late', 'rx.code.lock', 'rx.code.locked', 'rx.code.nco', 'rx.code.offset_pwr', 'rx.code.prompt_amp', 'rx.code.rate', 'rx.code.steer.aid', 'rx.code.steer.ctrl', 'rx.code.steer.e', 'rx.code.steer.integ', 'rx.code.steer.prop']
         >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.s", "rx.h",
         ...                                                    "rx.refu")))
-        ['rx.had_lock', 'rx.handover_hz', 'rx.ho_src', 'rx.hold', 'rx.refused', 'rx.state', 'rx.sym.den', 'rx.sym.lock', 'rx.sym.locked', 'rx.sym.num', 'rx.sym.t']
-        >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.ph", "rx.cn")))
-        ['rx.cn0', 'rx.phase.car', 'rx.phase.code']
+        ['rx.had_lock', 'rx.handover_hz', 'rx.ho_src', 'rx.hold', 'rx.refused', 'rx.state', 'rx.sym.den', 'rx.sym.lock', 'rx.sym.locked', 'rx.sym.num']
+        >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.p", "rx.cn")))
+        ['rx.cn0', 'rx.phase.car', 'rx.phase.code', 'rx.polarity_known']
         >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ref"))
         ['rx.ref_fine.fill', 'rx.ref_fine.hz', 'rx.ref_fine.i', 'rx.ref_fine.n', 'rx.ref_fine.q', 'rx.ref_fine.snr_db', 'rx.ref_fine.thr_db', 'rx.refused']
         >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ep"))
-        ['rx.epoch.n', 'rx.epoch.t']
+        ['rx.epoch.n']
         >>> rx.set_telemetry(None, "rx")      # detach
 
         """
@@ -4642,13 +4632,20 @@ class Ccsds415Receiver:
         """Attach (or detach) a telemetry context across the receiver's loops,
         and register the receiver's own lifecycle and symbol-lock decision.
 
-        The receiver reports under the prefix, once per steps() call that
-        carries samples, after the call, so on the time axis at the stamp the
-        caller set for that block (dp_tlm_set_now()):
+        A record's sample is the input sample on which what it reports
+        happened, whatever blocks the input came in; dp_tlm_set_now() gives a
+        block's first sample its number. What is reported once a call is only
+        the AGC of the demodulator, ".demod.agc.*", on the call's first sample.
 
-        - "<prefix>.state" -- where the call left the receiver, the
-          DP_ASYNC_DSSS_RX_* value: 0 searching, 1 refining, 2 tracking, 3 idle
-          (a pooled receiver holding nothing), 4 lost (status().state);
+        The receiver's status, under the prefix, once a code period of its
+        nominal length, counted from its first sample, and again at each change
+        of state, on the last sample before it. While it searches, a period is
+        reported once no hit can reach back to it, so up to a push or two after
+        its samples went in, and with its own sample all the same:
+
+        - "<prefix>.state" -- the state on that sample, the DP_ASYNC_DSSS_RX_*
+          value: 0 searching, 1 refining, 2 tracking, 3 idle (a pooled receiver
+          holding nothing), 4 lost (status().state);
         - "<prefix>.handover_hz" -- the Doppler the chain was built from, Hz
           (dp_async_dsss_receiver_get_doppler_hz()): 0 before a seed, the
           seed's while refining, the refined value from the hand-over on, and 0
@@ -4670,63 +4667,51 @@ class Ccsds415Receiver:
         - "<prefix>.acq.fill" -- how much of the search's current dwell is in,
           0 to 1, while searching: it falls back when a dwell is decided, which
           is when the ".acq" records come;
-        - "<prefix>.cn0" -- the seed's C/N0 estimate, dB-Hz
-          (status().cn0_dbhz_est): constant over a tenure, since the receiver
-          keeps no running estimate while tracking;
-        - "<prefix>.phase.car" -- the pre-despread carrier NCO's phase at the
-          call's FIRST sample, cycles in [0, 1)
-          (dp_carrier_nda_get_nco_phase_ahead() past the samples the chain
-          still carries), exact: the loop steers only at a period's end. The
-          phase of the tracking chain; while searching or refining it is the
-          placeholder chain's, and ".state" says which;
-        - "<prefix>.phase.code" -- the code NCO's prompt phase at the call's
-          first sample, chips (dp_dll_get_code_phase_ahead()), exact to within
-          a code-loop update inside the carried samples. It is the code NCO's
-          word, the START of a sample's dwell; the Dll takes its prompt at the
-          dwell's CENTRE, half an increment later (dp_dll_tap_base(),
-          dp_nco_dwell_center(): the zero-order-hold rule). So a prompt on the
-          continuous code phase reads here half a sample BEFORE it (0.5
-          chip_rate / fs chips), with no correlation lost -- measured in the
-          pull-in captures, -0.186 chip at 2.69 samples a chip (0.500 sample)
-          and -0.148 at 3.42 (0.505).
+        - "<prefix>.cn0" -- the C/N0 while tracking, dB-Hz, once per decision
+          of the code lock, on the sample that closed the code period it was
+          made in. It is "<prefix>.code.lock" in dB-Hz and not a second
+          reading: the two rise and fall together. dp_dll_get_sample_snr() is
+          the ratio, with its spread, and dp_det_snr_to_cn0() puts it over the
+          sample rate. It is the signal as despread, so it goes down with a
+          fade and through a coast; an estimate of 1 Hz or less, which noise
+          alone gives about half the time, reads 0. The seed's own estimate is
+          in status().cn0_dbhz_est;
+        - "<prefix>.phase.car" -- the pre-despread carrier NCO's phase on the
+          record's sample, cycles in [0, 1), exact: the loop steers only at a
+          period's end. Only while tracking;
+        - "<prefix>.phase.code" -- the code NCO's prompt phase on the record's
+          sample, chips, exact to within a code-loop update inside the period.
+          Only while tracking. It is the code NCO's word, the START of a
+          sample's dwell; the Dll takes its prompt at the dwell's CENTRE, half
+          an increment later (dp_dll_tap_base(), dp_nco_dwell_center(): the
+          zero-order-hold rule). So a prompt on the continuous code phase reads
+          here half a sample BEFORE it (0.5 chip_rate / fs chips), with no
+          correlation lost -- measured in the pull-in captures, -0.186 chip at
+          2.69 samples a chip (0.500 sample) and -0.148 at 3.42 (0.505).
 
-        The two phases are stamped at the call's first sample, which is the
-        stamp the caller set (dp_tlm_set_now()) for this block, so a caller who
-        knows the transmitted carrier and code phase at that sample subtracts
-        them for the loops' true errors -- the stress the discriminator outputs
-        ".car.e" and ".code.e" only estimate.
-
-        Feed blocks of about a code period, as the examples do, and these read
-        as a time series of the lifecycle: when the search hit, how long the
-        refine took, what it handed over, when the release came.
+        A caller who knows the transmitted carrier and code phase on that
+        sample subtracts the two phases for the loops' true errors -- the
+        stress the discriminator outputs ".car.e" and ".code.e" only estimate.
 
         The axis every stage shares is the code epoch:
 
-        - "<prefix>.epoch.n" and "<prefix>.epoch.t" -- one pair for each code
-        period, from the first sample after the attach: its number, and where
-        it closed. The time is on the input clock as ".sym.t"'s is, the
-        record's stamp plus the value, in samples. While the receiver searches
-        the count runs on the nominal period; while it refines or tracks each
-        close is where the running despreader's code NCO wrapped, so the number
-        follows the emitter's code, Doppler and all. A number is the distance
-        from the last placed close in nominal periods, not one more than the
-        last: where a despreader starts, at a seed and at a hand-over, it can
-        skip one, and at a hand-over repeat one. A close that cannot be placed
-        (the hand-over moved the code across its wrap) takes the next number
-        and reads NaN in ".epoch.t". The count starts over at an attach, a
-        reset() and a set_state(), and is not in the blob. A record is a float,
-        so the number is exact to 2^24, over an hour at 4,000 epochs a second.
+        - "<prefix>.epoch.n" -- the number of each code period, from the first
+        sample after the attach, on the sample that closed it. While the
+        receiver searches the count runs on the nominal period; while it
+        refines or tracks each close is where the running despreader's code NCO
+        wrapped, so the number follows the emitter's code, Doppler and all. A
+        number is the distance from the last placed close in nominal periods,
+        not one more than the last: where a despreader starts, at a seed and at
+        a hand-over, it can skip one, and at a hand-over repeat one. A close
+        that cannot be placed (the hand-over moved the code across its wrap)
+        takes the next number. The count starts over at an attach, a reset()
+        and a set_state(), and is not in the blob. A record is a float, so the
+        number is exact to 2^24, over an hour at 4,000 epochs a second.
 
-        **Which epoch a record belongs to.** With decim 1 the epoch's pair
-        comes last in its group: every record of the code loop, the carrier
-        loop, the refine's sums and the loop control since the last pair
-        belongs to this one. A period that closes two epochs, as the code clock
-        slides past the receiver's own period, reports both pairs at its end:
-        the j-th record of ".code.*" belongs to the j-th of them, and what is
-        reported once a period, the carrier's update, to the later. Two kinds
-        of record are placed by time and not by their group: the demodulator's
-        symbols, by ".sym.t", and everything reported once a call or once a
-        dwell, by its stamp.
+        A record belongs to the first epoch that closes on its sample or later.
+        The code loop's are on the sample that closes one; a symbol,
+        asynchronous to the code, is on the sample of the partial sum it came
+        out with, later than it was sent by the filters' delay.
 
         While the receiver refines, once a sum and in order:
 
@@ -4776,33 +4761,24 @@ class Ccsds415Receiver:
           "<prefix>.sym.den", the two sums of the block now filling (0 at a
           block's end, when their ratio becomes ".sym.lock"), on the same
           symbols;
-        - "<prefix>.sym.t" -- where each emitted symbol's strobe sits on the
-          INPUT clock, once per emitted symbol beside ".sym.lock": the record's
-          stamp is the call's first sample (as every once-a-call probe here),
-          and the value the samples past it, so the time is `n + value` and
-          reads negative by the chain's delay. It names the symbol's CONTENT --
-          an I&D symbol's centre -- through the demodulator's strobe, the rate
-          converter's group delay and the code loop's partials placed between
-          its NCO's wraps, so it follows everything the code and timing loops
-          steer. On a noiseless scene it is on the sent symbols to under 0.002
-          symbol rms and its mean to one input sample
-          (test_async_dsss_receiver_core.c, `_test_sym_t_on_the_truth`).
-          Read-only: the symbols and every other record are the same attached
-          or not. Not in the blob: after dp_async_dsss_receiver_set_state() it
-          reads NaN until the next seed restarts the chain, as does a symbol
-          from the first code period after a start, before the code NCO has
-          wrapped twice to place its partials between;
+        - "<prefix>.despread.i" and ".despread.q" -- the despread signal while
+          tracking, after the carrier is taken off and before the demodulator,
+          in units of the code loop's running output level: the sums a code
+          period that ".ref_fine.i" and ".q" are while refining, each the mean
+          of an equal share of the loop's segments and on the sample that
+          closed it; a segment each where the refine makes no such sums. A
+          phase jump turns them, a residual carrier spins them, and data flips
+          their sign. They go on through a coast;
         - "<prefix>.ref" -- CarrierAcquisition's
           (dp_carrier_acq_set_telemetry(): ".stat", ".thr", ".hz", ".n",
           ".ready"), once per tested block while refining: registered only on a
           receiver whose refine runs it, the fine estimate off.
         - "<prefix>.state", "<prefix>.handover_hz", "<prefix>.refused",
-          "<prefix>.ho_src", "<prefix>.cn0", "<prefix>.phase.car" and
-          "<prefix>.phase.code" -- the lifecycle (a dp_async_dsss_rx_state_t),
-          the Doppler the chain was built from (Hz), the refused hits, the
-          hand-over's source (DP_ASYNC_DSSS_RX_HO_*), the seed's C/N0 (dB-Hz)
-          and the loops' NCO phases (cycles, chips) at the call's first sample,
-          once per steps() call;
+          "<prefix>.ho_src", "<prefix>.phase.car" and "<prefix>.phase.code" --
+          the lifecycle (a dp_async_dsss_rx_state_t), the Doppler the chain was
+          built from (Hz), the refused hits, the hand-over's source
+          (DP_ASYNC_DSSS_RX_HO_*) and, while tracking, the loops' NCO phases
+          (cycles, chips), with the status;
         - "<prefix>.had_lock", "<prefix>.coast" and "<prefix>.hold" -- the loop
           control the receiver decides once a code period from the code and
           symbol flags, each 0 or 1: whether both have been up together since
@@ -4813,11 +4789,15 @@ class Ccsds415Receiver:
           period re-marked the code loop's hold point (both up; always 0 with
           carrier_freq_hz set, where the seed's stays; the carrier's moves
           whenever both are up); once per code period while tracking;
+        - "<prefix>.polarity_known" -- whether the sign of the symbols is
+          known, 0 or 1 (dp_async_dsss_receiver_get_polarity_known()), as each
+          period begins; always 0 with the reference off; once per code period
+          while tracking;
         - "<prefix>.release" -- the release clock: how long both flags have
           been down (the symbol flag alone with reacquire), as a fraction of
           the hold time, so the receiver is released once it passes 1; 0 while
-          a flag is up and when there is no release rule. Once per steps()
-          call.
+          a flag is up and when there is no release rule. With the status, and
+          on the last sample of the code period that released it.
 
         The carrier and code loops report their filters two ways: ".car.freq"
         and ".code.rate" are the integrators, each loop's frequency memory,
@@ -4872,13 +4852,13 @@ class Ccsds415Receiver:
         ['rx.car.e', 'rx.car.freq', 'rx.car.freq_rate', 'rx.car.freq_rate_held', 'rx.car.lock', 'rx.car.locked', 'rx.car.nco', 'rx.code.e', 'rx.code.early', 'rx.code.late', 'rx.code.lock', 'rx.code.locked', 'rx.code.nco', 'rx.code.offset_pwr', 'rx.code.prompt_amp', 'rx.code.rate', 'rx.code.steer.aid', 'rx.code.steer.ctrl', 'rx.code.steer.e', 'rx.code.steer.integ', 'rx.code.steer.prop']
         >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.s", "rx.h",
         ...                                                    "rx.refu")))
-        ['rx.had_lock', 'rx.handover_hz', 'rx.ho_src', 'rx.hold', 'rx.refused', 'rx.state', 'rx.sym.den', 'rx.sym.lock', 'rx.sym.locked', 'rx.sym.num', 'rx.sym.t']
-        >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.ph", "rx.cn")))
-        ['rx.cn0', 'rx.phase.car', 'rx.phase.code']
+        ['rx.had_lock', 'rx.handover_hz', 'rx.ho_src', 'rx.hold', 'rx.refused', 'rx.state', 'rx.sym.den', 'rx.sym.lock', 'rx.sym.locked', 'rx.sym.num']
+        >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.p", "rx.cn")))
+        ['rx.cn0', 'rx.phase.car', 'rx.phase.code', 'rx.polarity_known']
         >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ref"))
         ['rx.ref_fine.fill', 'rx.ref_fine.hz', 'rx.ref_fine.i', 'rx.ref_fine.n', 'rx.ref_fine.q', 'rx.ref_fine.snr_db', 'rx.ref_fine.thr_db', 'rx.refused']
         >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ep"))
-        ['rx.epoch.n', 'rx.epoch.t']
+        ['rx.epoch.n']
         >>> rx.set_telemetry(None, "rx")      # detach
 
         """

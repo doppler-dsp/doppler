@@ -248,8 +248,9 @@ extern "C"
  *  search's Doppler is half a dwell old and up to a row off, so the start
  *  fails before the hold does. The larger of 0.5 and 0.375 that lost none of
  *  2,400 starts of 20 s from the receiver's own search, at the 415.1-B-1
- *  floor and over 2.2 and 2.8 GHz (`async_dsss_receiver_rate.c search`); at 1
- *  it loses about one start in ten (`past`). */
+ *  floor and over 2.2 and 2.8 GHz (`async_dsss_receiver_rate.c search`): at
+ *  most 0.12 % of such starts are lost, at 95 %, and only `reacquire` ends
+ *  one that is. At 1 it loses about one start in ten (`past`). */
 #define DP_ASYNC_DSSS_RX_SEARCH_RATE_SHARE 0.5
 /** The carrier block lock's false-alarm rate a block, the code lock's. */
 #define DP_ASYNC_DSSS_RX_CAR_LOCK_PFA 1e-3

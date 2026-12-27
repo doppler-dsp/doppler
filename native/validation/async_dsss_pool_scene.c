@@ -285,6 +285,24 @@ typedef struct
   dp_pool_t        *workers;
 } ps_render_t;
 
+/* The chips to roll emitter i's code by when its part starts at `t0`, on the
+   frame clock's symbol `sym`, and not at its rise. Three things move: the
+   chips sent since, the chip the synth starts on, which is its place in the
+   frame's, and what the leftover Doppler has gained. */
+static double
+ps_moved (const ps_scene_t *s, int i, double t0, double sym)
+{
+  const double cps = dp_ccsds_415_chip_rate (s->fc) / DP_CCSDS_415_SYM;
+  const double at  = floor (ps_frame_sym (s, s->e[i].rise)) + 1.0;
+  const double f   = (double)DP_CCSDS_415_FRAME_SYM;
+  if (t0 <= s->e[i].rise)
+    return 0.0;
+  return fmod ((sym - at) * cps + ceil (fmod (at, f) * cps)
+                   - ceil (fmod (sym, f) * cps)
+                   + ps_gain (s, i, t0 - s->e[i].rise),
+               (double)DP_CCSDS_415_SF);
+}
+
 /* Build emitter `i`, its clock starting with the block about to be made. */
 static int
 ps_part_build (ps_render_t *r, int i)
@@ -313,7 +331,7 @@ ps_part_build (ps_render_t *r, int i)
         = dp_wfm_draw_range (e->seed, 0u, 0, 0, j, DP_S415_DRAW_DATA, 0.0, 2.0)
           >= 1.0;
   /* a window opens on the phases the scene has there, to a chip */
-  const long gain = lround (ps_gain (s, i, t0 > e->rise ? t0 - e->rise : 0.0));
+  const long gain = lround (ps_moved (s, i, t0, sym));
   p->code0        = (size_t)(((long)e->code0 + gain) % (long)DP_CCSDS_415_SF
                              + (long)DP_CCSDS_415_SF)
                     % DP_CCSDS_415_SF;
@@ -492,7 +510,9 @@ typedef struct
 {
   double t_found, t_track, t_lock; /* first receiver on it, NAN never */
   double up_s, held_s, lock_s, unheld_s, no_free_s;
-  int    win_ok, win_flip;
+  double dark_s, dark_most_s, dark_at; /* up without `locked`: now, the
+                                          longest, and when that began */
+  int win_ok, win_flip;
 } ps_em_score_t;
 
 typedef struct
@@ -762,6 +782,12 @@ ps_step (ps_score_t *c, const ps_obs_t *o)
         e->lock_s += lock[i] ? o->dt : 0.0;
         e->unheld_s += held[i] ? 0.0 : o->dt;
         e->no_free_s += !seen[i] && !idle ? o->dt : 0.0;
+        e->dark_s = lock[i] ? 0.0 : e->dark_s + o->dt;
+        if (e->dark_s > e->dark_most_s)
+          {
+            e->dark_most_s = e->dark_s;
+            e->dark_at     = o->t - e->dark_s;
+          }
         if (held[i] && isnan (e->t_track))
           e->t_track = o->t;
         if (lock[i] && isnan (e->t_lock))
@@ -970,7 +996,8 @@ ps_report (const ps_score_t *c, double from, double to)
      rise_frame_sym is the shared frame's symbol then */
   printf ("# emitters\nem,rise_s,set_s,dt_s,rise_frame_sym,rise_in_gap,"
           "found_s,track_s,locked_s,up_s,"
-          "held,held_locked,unheld_s,no_free_s,win_ok,win_flip\n");
+          "held,held_locked,longest_unlocked_s,unlocked_from_s,unheld_s,"
+          "no_free_s,win_ok,win_flip\n");
   for (int i = 0; i < PS_K; i++)
     {
       const ps_em_score_t *e = &c->em[i];
@@ -979,13 +1006,14 @@ ps_report (const ps_score_t *c, double from, double to)
       const double t0 = fmax (s->e[i].rise, from);
       const double at = ps_frame_pos (s, t0);
       printf ("%d,%.3f,%.3f,%.3f,%.1f,%d,%.3f,%.3f,%.3f,%.2f,%.4f,%.4f,%.3f,%."
+              "3f,%.3f,%."
               "3f,%d,"
               "%d\n",
               i + 1, s->e[i].rise, s->e[i].set, s->e[i].dt, at,
               at < DP_CCSDS_415_CODE_ONLY_SYM, e->t_found - t0,
               e->t_track - t0, e->t_lock - t0, e->up_s, e->held_s / e->up_s,
-              e->lock_s / e->up_s, e->unheld_s, e->no_free_s, e->win_ok,
-              e->win_flip);
+              e->lock_s / e->up_s, e->dark_most_s, e->dark_at, e->unheld_s,
+              e->no_free_s, e->win_ok, e->win_flip);
     }
   printf ("# tenures\nrx,t0_s,t1_s,end,first_em,last_em,moves,held_s,"
           "shared_s,nothing_s,after_set_s,locked_on_nothing_s,win_ok,"
@@ -1078,6 +1106,36 @@ ps_check_schedule (void)
         DP_CHECK_MSG (a >= 0.0 && a < PS_HOLD_S && b > PS_HOLD_S && b <= 3.0,
                       "one rise while a set's slot is kept, one past it");
       }
+  return 0;
+}
+
+/* A window cut out of a scene has the scene's own code phases. */
+static int
+ps_check_window (const uint8_t *code)
+{
+  ps_scene_t s;
+  DP_REQUIRE (ps_schedule (&s, 0, 1) == 0);
+  for (int i = 1; i < PS_K; i++)
+    s.e[i].rise = s.e[i].set = 1e9;
+  s.e[0].rise = 1.0, s.e[0].set = 1e3;
+  const size_t block = 1u << 17, late = 150, last = 155;
+  const double from = 0.99, dt = (double)block / DP_CCSDS_415_FS;
+  ps_render_t  a, b;
+  DP_REQUIRE (ps_render_init (&a, &s, code, from, block, 5, 0));
+  DP_REQUIRE (
+      ps_render_init (&b, &s, code, from + (double)late * dt, block, 5, 0));
+  for (size_t j = 0; j < last; j++)
+    DP_REQUIRE (ps_render_next (&a));
+  for (size_t j = late; j < last; j++)
+    DP_REQUIRE (ps_render_next (&b));
+  const dp_air_truth_t u = dp_air_truth (&a.p[0].air, 0, a.k - a.p[0].k0);
+  const dp_air_truth_t v = dp_air_truth (&b.p[0].air, 0, b.k - b.p[0].k0);
+  DP_CHECK_MSG (fabs (ps_chips (u.code_chips + (double)a.p[0].code0,
+                                v.code_chips + (double)b.p[0].code0))
+                    < 1.0,
+                "a window opens on the scene's code phases");
+  ps_render_free (&a);
+  ps_render_free (&b);
   return 0;
 }
 
@@ -1219,6 +1277,20 @@ ps_check_scorer (void)
                 "control: bits that are another emitter's are counted so");
   ps_score_free (&c);
 
+  /* held throughout, `locked` down for 0.4 s and then for 0.2 s */
+  ps_score_init (&c, &s);
+  for (int k = 1; k <= 20; k++)
+    {
+      ps_obs_t o = ps_made (0.1 * k);
+      ps_put (&o, 0, 100.0, 300.0,
+              !((k >= 6 && k <= 9) || k == 13 || k == 14));
+      ps_step (&c, &o);
+    }
+  DP_CHECK_MSG (fabs (c.em[0].dark_most_s - 0.4) < 1e-9
+                    && fabs (c.em[0].dark_at - 0.5) < 1e-9,
+                "control: the longest time without `locked`, and its start");
+  ps_score_free (&c);
+
   /* a departed emitter's slot: held 0.5 s past the set, then released and
      seeded again in one step */
   ps_score_init (&c, &s);
@@ -1349,6 +1421,7 @@ main (int argc, char **argv)
     {
       DP_REQUIRE (ps_check_schedule () == 0);
       DP_REQUIRE (ps_check_render (code) == 0);
+      DP_REQUIRE (ps_check_window (code) == 0);
       DP_REQUIRE (ps_check_scorer () == 0);
       DP_REQUIRE (ps_check_alone (code) == 0);
       DP_TEST_END ("validate_async_dsss_pool_scene");

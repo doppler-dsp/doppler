@@ -108,8 +108,9 @@ CSV blocks, each with its header row:
 - **emitters**: rise, set and `dt`; where in the shared frame it rose, and
     whether that was in the gap; the time from its rise to a receiver found on it,
     to tracking, and to `locked`; the share of its time held, and held with
-    `locked`; how long it was up with no receiver on it and none free; and its
-    windows of bits right and inverted.
+    `locked`; its longest time up without `locked`, and when that began; how long
+    it was up with no receiver on it and none free; and its windows of bits right
+    and inverted.
 - **tenures**: one row a receiver, from seed to release: which emitter it held,
     how it ended, the time it was on nothing real, the time it stayed after its
     emitter set, and whose bits it sent.
@@ -140,6 +141,7 @@ The instrument, never the pool's results:
     nothing real, one on the wrong emitter, a receiver kept past its emitter's set,
     one released and seeded again in a single step, and crossings with a drop, with
     an exchange and with neither;
+- a window cut out of a scene opens on the scene's code phases;
 - one emitter alone on the real pool, with its receivers' polarity reference
     turned on for this check only: it is held, and its own bits come back upright.
 

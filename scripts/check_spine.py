@@ -188,8 +188,21 @@ that has them does, and a second line for the run may stand beside it.
 That one line answers the missing pages too. A page that exists and was left
 alone keeps its own line: whether it is still true is another question.
 
-A claim that IS new has no such line: it brings a C test seen to fail and a
-limit in the report. Until that is ready the sentence stays out of the
+A claim that is new, the same for several objects and measured once, is
+certified in one report for all of them. Each object's line says where::
+
+    Spine-same: Certify <object>: certified in <report>, <the limit's name>
+
+``<report>`` is the report's directory (``dp_tlm``), and the limit's name is
+its claim as section 4 of the report has it. The gate accepts the line only if
+the branch changes that ``results.md``, the report names the object
+(:func:`names_object`) and section 4 holds that limit, and says which of the
+three is missing (:func:`certified_in`). It answers Certify and nothing else:
+the claim is new, so a missing page is still owed, and Explore keeps its own
+line for the code. A held missing report stays held.
+
+Any other claim that IS new has no such line: it brings a C test seen to fail
+and a limit in the report. Until that is ready the sentence stays out of the
 header: a ``Spine-skip`` does not answer a row asked for a claim, though it
 answers every other row as before. The gate cannot tell the two apart, so the
 reviewer judges the sentence.
@@ -352,7 +365,9 @@ ARRIVES = {
 NEW_CLAIM = (
     "this gate cannot tell a new claim from a reworded one. A new claim "
     "brings a C test seen to fail and a limit in the report's section 4 "
-    "(docs/dev/contributing/validation.md), and has no Spine-same line; "
+    "(docs/dev/contributing/validation.md), and has no Spine-same line, but "
+    "where one report measures it for several objects: `certified in "
+    "<report>, <the limit's name>`; "
     "until that evidence is ready, leave the sentence out of the header. A "
     "Spine-skip does not answer it, nor does a Spine-same whose reason does "
     "not start with 'no new claim' and then say why"
@@ -372,6 +387,15 @@ COMMENT_RE = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 #: How the reason of a line that answers a possible new claim starts: the
 #: words, then why.
 NONE_NEW_RE = re.compile(r"no new claim\b\W+\w", re.I)
+#: How the reason of a line for a claim measured in one report for several
+#: objects starts, and the whole of it.
+CERTIFIED_IN = "certified in"
+CERTIFIED_RE = re.compile(
+    rf"{CERTIFIED_IN}\s+(?P<report>[^\s,]+),\s*(?P<limit>\S.*)$", re.I
+)
+#: Section 4 of a report, and a limit in it: the verdict, then the claim.
+LIMITS_RE = re.compile(r"^## 4\. Limits$(.*?)(?=^## |\Z)", re.M | re.S)
+LIMIT_RE = re.compile(r"^\| PASS \| (.*?) \|", re.M)
 #: The backslash that carries a macro on to its next line.
 CONTINUED_RE = re.compile(r"\\(?=[ \t]*$)", re.M)
 #: What a comment holds that is no claim: an example, a cross-reference up
@@ -1338,27 +1362,54 @@ def check_explore(t: Tree, obj: str) -> list[Item]:
     ]
 
 
+def names_object(t: Tree, rel: str, obj: str) -> bool:
+    """Whether a report names the object, in backticks.
+
+    By its class, its header (``<obj>_core``) or a C symbol of its own.
+    """
+    tokens = _mentioned_tokens(str(t.root / rel))
+    symbols = {
+        owner(tok[len(C_PREFIX) + 1 :], t.names)
+        for tok in tokens
+        if C_PREFIX and tok.startswith(f"{C_PREFIX}_")
+    }
+    classes = set(t.classes[obj].values())
+    return bool(classes & tokens or f"{obj}_core" in tokens or obj in symbols)
+
+
+def certified_in(t: Tree, obj: str, reason: str) -> str:
+    """What a "certified in" reason lacks, or empty when it holds.
+
+    The report has to be one this branch changes, name the object
+    (:func:`names_object`) and have a limit of that name in section 4.
+    """
+    m = CERTIFIED_RE.match(reason)
+    if not m:
+        return f"the form is `{CERTIFIED_IN} <report>, <the limit's name>`"
+    rel = t.reports.get(m["report"], "")
+    if not rel:
+        return f"there is no report `{m['report']}`"
+    if rel not in t.changed:
+        return f"the branch does not change `{rel}`"
+    if not names_object(t, rel, obj):
+        return f"`{rel}` does not name {obj}, by class or header, in backticks"
+    section = LIMITS_RE.search(_read(t.root / rel))
+    if m["limit"] not in LIMIT_RE.findall(section[1] if section else ""):
+        return f"section 4 of `{rel}` has no limit '{m['limit']}'"
+    return ""
+
+
 def shared_report(t: Tree, obj: str) -> str:
     """The report of a shared name that this branch says covers ``obj``.
 
     A stand-in until a report declares its objects (doppler#3989): one whose
     directory is no object's, that the branch adds or changes, and that
-    names the object's class, its header (``<obj>_core``) or a C symbol of
-    its own in backticks. Empty when there is none.
+    names the object (:func:`names_object`). Empty when there is none.
     """
-    classes = set(t.classes[obj].values())
     for name, rel in sorted(t.reports.items()):
         if name in t.objects or name in t.wraps:
             continue
-        if rel not in t.changed:
-            continue
-        tokens = _mentioned_tokens(str(t.root / rel))
-        symbols = {
-            owner(tok[len(C_PREFIX) + 1 :], t.names)
-            for tok in tokens
-            if C_PREFIX and tok.startswith(f"{C_PREFIX}_")
-        }
-        if classes & tokens or f"{obj}_core" in tokens or obj in symbols:
+        if rel in t.changed and names_object(t, rel, obj):
             return rel
     return ""
 
@@ -1703,22 +1754,38 @@ def judge(
     A held gap in ``CLAIMED`` does not excuse a new claim: it fails too,
     unless a ``Spine-same`` says there is none (Certify's answers the pages
     too). Where a claim is asked for, only a reason that starts with "no new
-    claim" says so; a ``Spine-skip`` does not answer.
+    claim" says so; a ``Spine-skip`` does not answer. A new claim that one
+    report measures for several objects is answered by the line that names it
+    (:func:`certified_in`), for Certify alone.
 
     A row is then asked for what describes the change and was left alone
     (:func:`left_alone`): *unchanged*, and a failure unless it is ``SHOWN``,
     a ``Spine-same`` says it is still true (Certify's answers Explore too),
     or a ``Spine-skip`` says which issue owns the edit.
     """
+    errors: list[str] = []
     skipped = {(s.obj, s.phase): s for s in skips}
-    same = {(s.obj, s.phase): s for s in sames}
-    for s in sames:
+    # The lines that name a report are checked, and answer Certify alone.
+    named = [
+        s
+        for s in sames
+        if s.phase == "certify" and s.reason.lower().startswith(CERTIFIED_IN)
+    ]
+    elsewhere: dict[str, Skip] = {}
+    for s in named:
+        lacks = certified_in(t, s.obj, s.reason)
+        if lacks:
+            errors.append(f"Spine-same certify {s.obj}: {lacks}")
+        else:
+            elsewhere[s.obj] = s
+    plain = [s for s in sames if s not in named]
+    same = {(s.obj, s.phase): s for s in plain}
+    for s in plain:
         if s.phase == "certify":
             same.setdefault((s.obj, "explore"), s)
     none_new = {
-        (s.obj, s.phase): s for s in sames if NONE_NEW_RE.match(s.reason)
+        (s.obj, s.phase): s for s in plain if NONE_NEW_RE.match(s.reason)
     }
-    errors: list[str] = []
     for s in sames:
         if s.phase not in CURRENT:
             errors.append(
@@ -1817,6 +1884,8 @@ def judge(
                     )
                     if still:
                         note += f"; still true: {still.reason}"
+                    elif p.slug == "certify" and obj in elsewhere:
+                        note += f"; the new claim: {elsewhere[obj].reason}"
                     else:
                         errors.append(
                             f"{line}: its public header changed, and a held "
@@ -1833,7 +1902,9 @@ def judge(
                     said = none_new.get((obj, p.slug))
                 else:
                     said = said or skip
-                if said and said.issue:
+                if p.slug == "certify" and obj in elsewhere:
+                    cells.append(elsewhere[obj].reason)
+                elif said and said.issue:
                     states.append(SKIPPED)
                     cells.append(f"skipped: {said.reason} (#{said.issue})")
                 elif said:

@@ -387,6 +387,64 @@ test_step_equals_steps (void)
   free (c);
 }
 
+/* step() in the loop a user writes: the energy of the symbols from the first
+   lock on. The symbol is not initialized, and is read only after a 1. The
+   build is the test too: this loop is one where -Wmaybe-uninitialized fires
+   when step() hides from the compiler that a 1 means the symbol is written
+   (warnings-check). */
+static double
+_energy_from_lock_on (dp_ratesync_state_t *s, const float _Complex *x,
+                      size_t n, size_t *k)
+{
+  double sum  = 0.0;
+  int    seen = 0;
+  for (size_t i = 0; i < n; i++)
+    {
+      float _Complex y;
+      const int was = s->loop.lock.locked;
+      const int got = dp_ratesync_step (s, x[i], &y);
+      if (was)
+        seen = 1;
+      if (!got || !seen)
+        continue;
+      sum += (double)(crealf (y) * crealf (y) + cimagf (y) * cimagf (y));
+      ++*k;
+    }
+  return sum;
+}
+
+/* Those symbols are the last ones steps() gives, so the energy is theirs. */
+static void
+test_step_in_a_plain_loop (void)
+{
+  size_t               n = 0;
+  float _Complex      *x = _tx (4.0, 0.3, &n);
+  float _Complex      *a = calloc (n ? n : 1, sizeof *a);
+  dp_ratesync_state_t *s1
+      = dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
+                            0.01, 0.707, DP_RATESYNC_TED_GARDNER);
+  dp_ratesync_state_t *s2
+      = dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
+                            0.01, 0.707, DP_RATESYNC_TED_GARDNER);
+  DP_CHECK (x && a && s1 && s2);
+  if (x && a && s1 && s2)
+    {
+      const size_t na  = dp_ratesync_steps (s1, x, n, a, n);
+      size_t       k   = 0;
+      const double got = _energy_from_lock_on (s2, x, n, &k);
+      DP_CHECK (k > 0 && k < na);
+      double want = 0.0;
+      for (size_t i = na - (k < na ? k : na); i < na; i++)
+        want += (double)(crealf (a[i]) * crealf (a[i])
+                         + cimagf (a[i]) * cimagf (a[i]));
+      DP_CHECK (fabs (got - want) <= 1e-6 * want);
+    }
+  dp_ratesync_destroy (s1);
+  dp_ratesync_destroy (s2);
+  free (x);
+  free (a);
+}
+
 static void
 test_reset (void)
 {
@@ -3030,6 +3088,7 @@ main (int argc, char **argv)
   test_locks_across_planned_cascades ();
   test_tracks_a_clock_offset ();
   test_step_equals_steps ();
+  test_step_in_a_plain_loop ();
   test_reset ();
   test_state_roundtrip ();
   test_loop_refused_blob_changes_nothing ();

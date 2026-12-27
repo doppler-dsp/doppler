@@ -204,10 +204,17 @@ extern "C"
   dp_symsync_step (dp_symsync_state_t *s, float _Complex x,
                    float _Complex     *y_out)
   {
-    int r = dp_symsync_step_ted (s, x, y_out, s->ted);
+    /* Two literal returns, so that a compiler sees that y_out is written
+       whenever this returns 1, past the call between. */
+    if (dp_symsync_step_ted (s, x, y_out, s->ted))
+      {
+        if (s->tlm.ctx)
+          dp_symsync_tlm_step (s, 1);
+        return 1;
+      }
     if (s->tlm.ctx)
-      dp_symsync_tlm_step (s, r);
-    return r;
+      dp_symsync_tlm_step (s, 0);
+    return 0;
   }
 #endif /* !__cplusplus */
 

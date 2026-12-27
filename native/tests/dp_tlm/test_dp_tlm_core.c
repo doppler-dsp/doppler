@@ -311,7 +311,7 @@ main (void)
     dp_tlm_emit (t, -1, 2.0);                /* negative */
     dp_tlm_emit (t, -1000000, 3.0);          /* very negative */
     dp_tlm_emit (t, DP_TLM_MAX_PROBES, 4.0); /* one past the array */
-    dp_tlm_emit (t, 1000000, 5.0);           /* late past it */
+    dp_tlm_emit (t, 1000000, 5.0);           /* far past it */
 
     dp_tlm_rec_t recs[8];
     DP_CHECK (dp_tlm_read (t, 8, recs, 8) == 0);
@@ -1184,6 +1184,41 @@ main (void)
     dp_tlm_flush (t);
     DP_CHECK (dp_tlm_read (t, 0, r, 64) == 1 && r[0].n == 3000);
 
+    /* Not one that has taken nothing since the index went back: its object is
+     * gone, and stood at 1,000,000. */
+    (void)dp_tlm_count_take (c, 1000000);
+    dp_tlm_set_now (t, 0);
+    dp_tlm_count_t *c2 = dp_tlm_count (t, "new", 0);
+    DP_REQUIRE (c2 != NULL);
+    (void)dp_tlm_count_take (c2, 600);
+    cad_event (t, e, a, 500, 12.0);
+    dp_tlm_flush (t);
+    DP_CHECK (dp_tlm_read (t, 0, r, 64) == 0);
+    (void)dp_tlm_count_take (c2, 401); /* to 1000 */
+    dp_tlm_flush (t);
+    DP_CHECK (dp_tlm_read (t, 0, r, 64) == 1 && r[0].n == 1000);
+    /* And an event on an object's own count goes by that count, where nobody
+     * gives an index and the gone one cannot be told from it. */
+    {
+      dp_tlm_t       *u   = dp_tlm_create (64);
+      dp_tlm_count_t *was = dp_tlm_count (u, "was", 0);
+      (void)dp_tlm_count_take (was, 1000000);
+      dp_tlm_count_t *is = dp_tlm_count (u, "is", 0);
+      const int       en = dp_tlm_enable (u, "is.event");
+      const int       p  = dp_tlm_probe_on (u, "is.x", 1, en);
+      DP_CHECK (dp_tlm_enable_carry (u, en, dp_tlm_count_carry, is) == DP_OK);
+      DP_CHECK (dp_tlm_set_cadence (u, "is", 1000, NULL) == DP_OK);
+      const int64_t at = dp_tlm_count_take (is, 600);
+      dp_tlm_latch (u, en, (dp_tlm_at_t){ at + 500, 0, 0 });
+      dp_tlm_emit (u, p, 1.0);
+      dp_tlm_flush (u);
+      DP_CHECK (dp_tlm_read (u, 0, r, 64) == 0);
+      (void)dp_tlm_count_take (is, 401);
+      dp_tlm_flush (u);
+      DP_CHECK (dp_tlm_read (u, 0, r, 64) == 1 && r[0].n == 1000);
+      dp_tlm_destroy (u);
+    }
+
     /* A NaN: the mean is one, min and max pass over it, wherever it is. */
     DP_CHECK (dp_tlm_set_cadence (t, "rx.code.e", 1000, "min,mean,max")
               == DP_OK);
@@ -1221,6 +1256,21 @@ main (void)
               == DP_ERR_INVALID);
     DP_CHECK (dp_tlm_set_decim (t, "rx.code.e.min", 5) == DP_ERR_INVALID);
     DP_CHECK (dp_tlm_cadence (t, hi, NULL) == 0); /* no longer asked for */
+    /* Nor does an object get one: two would write to it. A dry run sees it
+     * too. One no cadence reports under any more is free. */
+    DP_CHECK (dp_tlm_probe_on (t, "rx.code.e.min", 1, e) == DP_ERR_INVALID);
+    DP_CHECK (dp_tlm_probe (t, "rx.code.e.min", 1) == DP_ERR_INVALID);
+    {
+      dp_tlm_t *want = dp_tlm_create (1);
+      DP_CHECK (dp_tlm_probe (want, "rx.code.e.max", 1) == 0);
+      DP_CHECK (dp_tlm_has_room_for (t, want));
+      DP_CHECK (dp_tlm_probe (want, "rx.code.e.min", 1) == 1);
+      DP_CHECK (!dp_tlm_has_room_for (t, want));
+      dp_tlm_destroy (want);
+    }
+    DP_CHECK (dp_tlm_probe_on (t, "rx.code.e.max", 1, e) == hi);
+    DP_CHECK (dp_tlm_set_cadence (t, "rx.code.e", 5, "max")
+              == DP_ERR_INVALID); /* it is the object's now */
 
     /* A part attached again in mid-run keeps the caller's cadence; setting
      * the decimation, or 0, ends it. */
@@ -1245,6 +1295,16 @@ main (void)
       }
     DP_CHECK (dp_tlm_read (t, 0, r, 64) == 2 && r[0].n == 10 && r[1].n == 20
               && r[1].value == 1.0f);
+    /* All a block reports is on its first sample: a row takes the last of
+     * it, and none falls inside. */
+    dp_tlm_set_now (t, 30);
+    for (int k = 0; k < 40; k++)
+      dp_tlm_emit (t, y, 100.0 + k);
+    dp_tlm_set_now (t, 70);
+    dp_tlm_emit (t, y, 200.0);
+    DP_CHECK (dp_tlm_read (t, 0, r, 64) == 1 && r[0].n == 30
+              && r[0].value == 139.0f);
+    dp_tlm_set_now (t, 21);
     DP_CHECK (dp_tlm_set_cadence (t, "blk", 0, NULL) == DP_OK);
     for (int k = 0; k < 4; k++)
       dp_tlm_emit (t, y, 10.0 + k);

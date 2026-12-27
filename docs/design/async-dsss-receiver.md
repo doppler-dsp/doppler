@@ -1361,12 +1361,14 @@ estimate measures worse than the search's ([the record](async-dsss-receiver-meas
 - **Telemetry** is attached on demand: `set_telemetry` in
     `async_dsss_receiver_core.h`. Telemetry is single-producer, so each
     receiver steps on one thread with its own context (§8).
-    Every record of a symbol carries the input sample its symbol clock strobed
-    at ([#4164](https://github.com/doppler-dsp/doppler/issues/4164)), and the
-    pipeline's delay is one constant beside it
-    ([how](telemetry.md#a-sample-counter-with-probe-enables)). It is what a
-    timing-loop measurement compares against the scene's truth. It is
-    read-only, and not in the blob.
+    `<prefix>.sym.t` places each emitted symbol's strobe on the input
+    clock ([#3177](https://github.com/doppler-dsp/doppler/issues/3177)):
+    the demodulator's strobe, back through the rate converter's group
+    delay, then between the code loop's partials, each placed between its
+    NCO's wraps. It is what a timing-loop measurement compares against the
+    scene's truth; the header states its contract and
+    `_test_sym_t_on_the_truth` holds it (0.002 symbol rms, the mean to one
+    input sample, noiseless). It is read-only, and not in the blob.
 - **What it costs**: tracking is the published row
     `async_dsss_receiver::steps[track,sf=1023,3.069Mcps]` in
     [the benchmarks](../benchmarks.md), at the 3.069 Mcps point, and searching
@@ -1980,7 +1982,7 @@ symbol.
     floor the detector's noise is `S_e(0)/Kd²` = 0.0954
     ([DTTL at the receiver's plan](ratesync-timing.md)), so the strobe
     jitters by `sqrt (2 bn · 0.0954)` = 0.031 symbol rms. The strobe's
-    input-sample time is the time of the symbol's telemetry records
+    input-sample time is the telemetry probe `<prefix>.sym.t`
     ([§4.1](#41-the-parts)).
 
 - **Through the code-only window the strobe runs on the rate the loop
@@ -2639,24 +2641,23 @@ polarity: a silent stretch that drops the symbol lock leaves `polarity` and
 sums, the carrier loop, the code loop, the symbol timing, the locks and
 the release clock. The header lists each probe with its unit and its rate.
 
-**Every record is on the input clock**, within one sample
-([the requirement, and how it is met](telemetry.md#the-input-clock)). Each is
-taken on the event it describes, a code period or a symbol, and carries that
-event's input sample. So records of different stages are compared by their
-times, whatever the size of the blocks the caller pushed.
+**They share one axis, the code epoch**
+([#4079](https://github.com/doppler-dsp/doppler/issues/4079)). The stages
+report at their own rates, once a dwell, a sum, a code period or a symbol, so
+time alone does not say which records belong together. The code period is the
+receiver's own unit of work: the despreader sums over one, the loops update
+once in one. `.epoch.n` numbers them from the attach and `.epoch.t` says where
+each closed.
 
-- **Once a code period, where it closed**: the code loop, the carrier loop, the
-    refine's sums, the coast and hold decisions, and the lifecycle with its
-    release clock. `.epoch.n` numbers the periods from the attach.
-- **Once a symbol, as its clock strobes**: the demodulator and the symbol lock.
-    `.sym.n` is the symbol's index in the output. A symbol is asynchronous to
-    the code, about 1.05 code periods long at 2.2 GHz and 1.33 at 2.8 GHz.
-- **While it searches** there is no code to count, so the epochs run on the
-    nominal period. A change of state is on the epoch it happened in, also when
-    it falls inside a long block.
+- **While it searches** there is no code to count, so the count runs on the
+    nominal period.
 - **While it refines or tracks** an epoch closes where the running despreader's
-    code NCO wraps (`dp_dll_get_code_wraps()`), so the number follows the
-    emitter's code, its Doppler included.
+    code NCO wraps (`dp_dll_get_code_wraps()`), so the number follows the emitter's code, its Doppler
+    included.
+- **The pair comes last in its group.** Every record of the code loop, the
+    carrier loop, the refine's sums and the loop control since the last pair is
+    that epoch's. Symbols are asynchronous to the code, so they are placed by
+    their time, `.sym.t`.
 
 **It costs a receiver that is not watched nothing it would notice**: the count
 and the time are worked out only with a probe attached, are not in the blob, and

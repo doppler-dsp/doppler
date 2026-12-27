@@ -319,7 +319,8 @@ void dp_tlm_destroy (dp_tlm_t *t);
  *              DP_TLM_NAME_MAX.
  * @param decim Emit every decim-th event; >= 1.
  * @return Probe id (>= 0), or DP_ERR_INVALID on NULL/overlong name,
- *         decim == 0, or a full table.
+ *         decim == 0, a full table, or a name a cadence's sampler reports
+ *         under (dp_tlm_set_cadence()).
  *
  * @code
  * >>> from doppler.telemetry import Telemetry
@@ -600,6 +601,12 @@ enum
  *     over samples; it says nothing of a state, or of a phase that wraps.  A
  *     NaN makes the mean NaN; min and max pass over it.
  *
+ * A row is exact for a probe on an event its object places
+ * (dp_tlm_probe_on()).  A probe on the block (dp_tlm_probe()) reports all it
+ * has at the block's first sample, so its row holds the last value of a whole
+ * block, up to a block later than @c n, and there are no more rows than
+ * blocks.  Shorter blocks give finer rows.
+ *
  * last keeps the probe's name.  Each other sampler asked for gets a probe of
  * its own, on the same enable: "rx.code.e.min", ".max", ".mean".  If last is
  * not asked for, the probe itself writes nothing until its cadence ends.
@@ -675,7 +682,8 @@ int dp_tlm_name_under (const char *name, const char *prefix);
  * A probe on a cadence writes a window at the first event past it, so the
  * last one of a run is still open when the run ends.  This writes each whose
  * multiple the input has reached: a sample dp_tlm_set_now() has named, or one
- * an object's count has taken.  A multiple still ahead stays open.
+ * taken since by the object that places the probe's event, or for a probe that
+ * none does, by any.  A multiple still ahead stays open.
  *
  * Closing a capture does it for you.  Call it yourself, between blocks and
  * from the thread that steps, before the last read of a bare ring.
@@ -738,6 +746,14 @@ size_t dp_tlm_capacity (const dp_tlm_t *t);
 int dp_tlm_probe_id_at (const dp_tlm_t *t, size_t i);
 
 /**
+ * @brief Whether a probe is a cadence's sampler's own.  Internal.
+ * @param t   Context.
+ * @param id  A registered probe.
+ * @return 1 while a cadence reports under the probe's name, else 0.
+ */
+int dp_tlm_is_sampler_ (const dp_tlm_t *t, int id);
+
+/**
  * @brief Whether every probe and enable registered on @p want would also
  *        register on @p t: the names @p t lacks fit in its free slots.
  *
@@ -768,8 +784,13 @@ dp_tlm_has_room_for (const dp_tlm_t *t, const dp_tlm_t *want)
   size_t       missing = 0;
   const size_t n       = dp_tlm_probe_count (want);
   for (size_t i = 0; i < n; i++)
-    if (dp_tlm_probe_id (t, dp_tlm_probe_name (want, (int)i)) < 0)
-      missing++;
+    {
+      const int id = dp_tlm_probe_id (t, dp_tlm_probe_name (want, (int)i));
+      if (id < 0)
+        missing++;
+      else if (dp_tlm_is_sampler_ (t, id))
+        return 0; /* the name is a cadence's sampler's: refused there too */
+    }
   if (dp_tlm_probe_count (t) + missing > DP_TLM_MAX_PROBES)
     return 0;
   missing = 0;

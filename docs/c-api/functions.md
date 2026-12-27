@@ -1183,6 +1183,7 @@
 * **dp\_tlm\_flush** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **dp\_tlm\_has\_room\_for** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **dp\_tlm\_hold** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
+* **dp\_tlm\_is\_sampler\_** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **dp\_tlm\_latch** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **dp\_tlm\_name\_join** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **dp\_tlm\_name\_under** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))

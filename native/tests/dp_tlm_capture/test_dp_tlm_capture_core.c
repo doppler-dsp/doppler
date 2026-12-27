@@ -16,6 +16,7 @@
 #include "dp_test.h"
 
 #include <errno.h>
+#include <locale.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -717,6 +718,21 @@ main (void)
                   == DP_ERR_SEND);
         DP_CHECK (dp_tlm_capture_write_csv (cap, NULL, NULL)
                   == DP_ERR_INVALID);
+        /* A file's own path would be the end of it, however it is spelled,
+         * and so would its sidecar's. */
+        if (file)
+          {
+            char own[4][300];
+            snprintf (own[0], sizeof own[0], "%s", path[file]);
+            snprintf (own[1], sizeof own[1], "%s-meta", path[file]);
+            snprintf (own[2], sizeof own[2], "./%s", path[file]);
+            for (int k = 0; k < (path[file][0] == '/' ? 2 : 3); k++)
+              DP_CHECK (dp_tlm_capture_write_csv (cap, own[k], NULL)
+                        == DP_ERR_INVALID);
+            dp_tlm_capture_t *still = dp_tlm_capture_load (path[file]);
+            DP_CHECK (still != NULL);
+            dp_tlm_capture_destroy (still);
+          }
         dp_tlm_capture_destroy (cap);
         dp_tlm_destroy (t);
       }
@@ -760,6 +776,44 @@ main (void)
     (void)scratch ("table"); /* removes the file and its sidecar */
     DP_CHECK (dp_tlm_capture_load (path[1]) == NULL && errno != 0);
     DP_CHECK (dp_tlm_capture_load (NULL) == NULL);
+  }
+
+  /* In a locale that writes a decimal comma, the sidecar is still JSON. */
+  {
+    static const char *const names[]
+        = { "de_DE.UTF-8", "de_DE.utf8", "de_DE", "fr_FR.UTF-8", "German" };
+    const char *got = NULL;
+    for (size_t i = 0; !got && i < sizeof names / sizeof *names; i++)
+      got = setlocale (LC_NUMERIC, names[i]);
+    printf ("decimal comma: %s\n", got ? got : "no such locale here, not run");
+    if (got)
+      {
+        char path[200];
+        snprintf (path, sizeof path, "%s", scratch ("comma"));
+        dp_tlm_t *t  = dp_tlm_create (64);
+        const int e  = dp_tlm_enable (t, "rx.symbol");
+        const int id = dp_tlm_probe_on (t, "rx.x", 1, e);
+        DP_CHECK (dp_tlm_enable_delay (t, e, 12.5) == DP_OK);
+        dp_sample_clock_t clk;
+        dp_sample_clock_init (&clk, 1234567.25, 1);
+        dp_tlm_capture_t *c = dp_tlm_capture_open (t, 8, path, &clk);
+        DP_REQUIRE (c != NULL);
+        dp_tlm_latch (t, e, (dp_tlm_at_t){ 3, 0, 0 });
+        dp_tlm_emit (t, id, 0.5);
+        DP_CHECK (dp_tlm_capture_close (c) == DP_OK);
+        dp_tlm_capture_destroy (c);
+        dp_tlm_destroy (t);
+        dp_tlm_capture_t *m = dp_tlm_capture_load (path);
+        DP_CHECK (m != NULL);
+        if (m)
+          {
+            DP_CHECK (dp_tlm_capture_fs (m) == 1234567.25);
+            DP_CHECK (dp_tlm_capture_context (m)->enables[1].delay == 12.5);
+            dp_tlm_capture_destroy (m);
+          }
+        (void)scratch ("comma");
+        (void)setlocale (LC_NUMERIC, "C");
+      }
   }
 
   DP_TEST_END ("test_dp_tlm_capture_core");

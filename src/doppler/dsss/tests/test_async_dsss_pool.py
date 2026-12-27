@@ -12,7 +12,8 @@ binding adds: the Python face reaches each of those C entry points.
 import numpy as np
 import pytest
 
-from doppler.dsss import AsyncDsssPool
+from doppler.ccsds import ccsds415_point
+from doppler.dsss import AsyncDsssPool, Ccsds415Pool
 from doppler.wfm import Gold
 
 CODE = np.asarray(Gold().generate(1023)).astype(np.uint8)
@@ -99,3 +100,40 @@ def test_telemetry_one_worker():
     p.set_telemetry(None, "p")
     p.set_threads(2)
     assert p.threads == 2
+
+
+def test_415_pool_sign_and_release():
+    """With no argument past the code, the 415 pool finds the sign of a
+    signal sent half a turn round, and frees its receiver 0.3 s after the
+    signal ends."""
+    code = np.asarray(Gold().generate(1023), np.uint8)
+    p = Ccsds415Pool(code, n_receivers=1)
+    point = ccsds415_point(2.2e9)
+    fs = point.sample_rate
+    group = 16 * round(fs * 1023 / point.chip_rate)
+    rng = np.random.default_rng(5)
+    off, end = 0.6, 1.2
+    down = freed = None
+    known = []
+    for at in range(0, int(end * fs), group):
+        i = np.arange(at, at + group)
+        x = rng.normal(size=(group, 2)) @ np.array([1, 1j]) / 2**0.5
+        if at < off * fs:
+            # The opening of a frame, code alone, at a C/N0 of 50 dB-Hz.
+            chip = (i * point.chip_rate / fs).astype(np.int64) % 1023
+            x -= (1e5 / fs) ** 0.5 * (1 - 2.0 * code[chip])
+        p.push(x.astype(np.complex64))
+        st = p.status(0)
+        if at < off * fs:
+            if st.polarity_known:
+                known.append(p.symbols(0).real)
+        elif down is None and not st.symbol_locked:
+            down = at
+        if freed is None and p.released_lost:
+            freed = at
+    # The push that finds the sign holds symbols from before it.
+    y = np.concatenate(known[1:])
+    assert y.size > 100 and (y > 0).all()
+    assert down is not None and freed is not None
+    assert abs((freed - down) / fs - 0.3) <= 1.01 * group / fs
+    assert p.status(0).polarity_known == 0

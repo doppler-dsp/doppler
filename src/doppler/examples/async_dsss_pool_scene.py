@@ -55,7 +55,7 @@ from doppler.source import AWGN
 from doppler.wfm import wfm_awgn_amplitude
 
 ESN0_REF_DB = 14.0  # Es/N0 of an emitter at level 0 dB; the floor is 4 dB
-FADE_HOLD_S = 0.1  # both lock detectors down this long before a release
+FADE_HOLD_S = 0.1  # the symbol lock down this long before a release
 N_RECEIVERS = 6
 SEED_NOISE = 5
 

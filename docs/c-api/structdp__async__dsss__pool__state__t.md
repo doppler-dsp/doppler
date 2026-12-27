@@ -413,7 +413,7 @@ uint64_t dp_async_dsss_pool_state_t::released_lost;
 
 
 
-Lost receivers the controller reset. 
+Tracks that ended by the release rule. 
 
 
         

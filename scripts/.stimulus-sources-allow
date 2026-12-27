@@ -68,4 +68,4 @@ lag::native/validation/wlan_tx_quality.c::for (long c = -mid + half; c + half <=
 
 # ── KNOWN VIOLATION: a best-lag error rate, recorded as debt ──────────
 
-lag::native/validation/async_dsss_pool_ghosts.c::for (int lag = -250; lag <= 250; lag++) | VIOLATION: gh_b_ber() takes the best of 501 lags with the sign folded. Moving it to dp_ber_sync() can move the counts its record publishes, so it goes with a re-measurement of them.
+lag::native/validation/async_dsss_pool_ghosts.c::for (int lag = -250; lag <= 250; lag++) | VIOLATION: gh_b_ber() takes the best of 501 lags. Moving it to dp_ber_sync() can move the counts its record publishes, so it goes with a re-measurement of them.

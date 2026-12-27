@@ -1001,7 +1001,7 @@ static PyGetSetDef AsyncDsssPool_getset[] = {
     "Input samples pushed since create or reset: the pool's shared clock.\n",
     NULL },
   { "released_lost", (getter)AsyncDsssPool_getprop_released_lost, NULL,
-    "Lost receivers the controller reset.\n", NULL },
+    "Tracks that ended by the release rule.\n", NULL },
   { "released_duplicate", (getter)AsyncDsssPool_getprop_released_duplicate,
     NULL, "Duplicate holders it reset.\n", NULL },
   { "released_ghost", (getter)AsyncDsssPool_getprop_released_ghost, NULL,

@@ -204,8 +204,8 @@ dp_async_dsss_pool_create_ccsds415 (const uint8_t *code, size_t code_len,
       a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
       a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
       a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
-      /* Not the table's reacquire, which is for a receiver of its own. */
-      a.fade_hold_s, false, a.code_only_s, a.doppler_rate, threads, a.refine);
+      a.fade_hold_s, a.reacquire, a.code_only_s, a.doppler_rate, threads,
+      a.refine);
   if (!s)
     {
       if (why)
@@ -313,19 +313,19 @@ hist_clear (dp_async_dsss_pool_state_t *s, size_t i)
   s->hist_len[i] = 0;
 }
 
-/* This step's carrier and code-lock flag into a tracking receiver's ring;
-   any other state clears it, so a ring is always one unbroken track. */
+/* This step's carrier and code-lock flag into a tracking receiver's ring.
+   A track that has ended adds nothing, and its ring is left for the
+   controller, which runs at the group's end: a ring on a receiver that no
+   longer tracks is how it sees one that let go by itself. No receiver starts a
+   track again inside a group, since only the controller seeds one, so a ring
+   is always one unbroken track. */
 static void
 hist_record (dp_async_dsss_pool_state_t *s, size_t i,
              const dp_async_dsss_receiver_status_t *st, size_t pos)
 {
   const size_t w = s->ghost_window;
   if (st->state != DP_ASYNC_DSSS_RX_TRACKING)
-    {
-      if (s->hist_len[i])
-        hist_clear (s, i);
-      return;
-    }
+    return;
   s->car_hist[i * w + pos] = st->doppler_hz;
   s->cl_hist[i * w + pos]  = (uint8_t)(st->code_locked != 0);
   if (s->hist_len[i] < w)
@@ -425,6 +425,12 @@ control (dp_async_dsss_pool_state_t *s)
         {
           dp_async_dsss_receiver_reset (s->rx[i]);
           st[i] = dp_async_dsss_receiver_status (s->rx[i]);
+        }
+      /* A track ended since the last step, and the two rules below reset a
+         receiver only after this: it lost its signal, whether it let go by
+         itself (reacquire) or was reset here. */
+      if (s->hist_len[i] && st[i].state != DP_ASYNC_DSSS_RX_TRACKING)
+        {
           hist_clear (s, i);
           s->released_lost++;
         }

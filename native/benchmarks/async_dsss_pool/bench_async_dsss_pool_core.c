@@ -50,11 +50,26 @@
  * cost once depended on how the rate factored: at 10 MSa/s, 3,182 samples a
  * period, it took 1.8 s (doppler#3785).
  *
+ * The keep-up rows leave nothing out (doppler#3359). Ten receivers are fed
+ * one group at a time and every push counts, the slow ones that end a dwell
+ * or refine a signal among them: `keepup` is the time of all of them, so its
+ * ratio to real time is the average a stream has to stay under 1 on, and
+ * `latest` is how long after a group's last sample its push returned at
+ * worst, which is what a buffer in front of the pool has to cover besides
+ * the group itself. The groups arrive on the sample clock, and a push that
+ * runs over delays the ones behind it. Three scenes: ten emitters that
+ * arrive at once, from the first sample until all ten are held; ten held;
+ * and nine held while the tenth receiver searches. `make bench-pool-keepup`
+ * prints the table over both carriers, 11 and 12 MSa/s, 1, 4 and 8 threads,
+ * and telemetry on; the published set has one thread at 11 MSa/s.
+ *
  * On one thread the ten-receiver row answers: a pool of N idle receivers
  * costs one search, or N (docs/design/async-dsss-receiver.md section 5). */
 #include "doppler/async_dsss_pool/async_dsss_pool_core.h"
+#include "doppler/dp_tlm/dp_tlm_core.h"
 #include "doppler/gold/gold_core.h"
 #include "dp_air_test.h"
+#include "dp_host.h"
 #include "dp_rng_test.h"
 #include "dp_s415_test.h"
 #include "jm_bench.h"
@@ -399,6 +414,266 @@ bench_on_air (jm_bench_t *bench, const uint8_t *code, const air_pt_t *pt,
   return ok;
 }
 
+/* Keeping up: the longest an arrival may take, and what a held window lasts.
+   A scene is made once and kept, so a pass times the pool and not the
+   source: 9 s at 12 MSa/s is 864 MB. The published rows hold for less. */
+#define KEEP_JOIN_S 4.0
+#define KEEP_HOLD_S 5.0
+#define KEEP_HOLD_PUB_S 2.0
+#define KEEP_ROUNDS 3
+#define KEEP_RX 10u
+#define KEEP_TLM_RING ((size_t)1 << 20)
+
+/* What a window of consecutive pushes cost. */
+typedef struct
+{
+  size_t pushes;
+  double busy;    /* time inside push(), s */
+  double slowest; /* the longest push, s */
+  double latest;  /* a group's last sample to its push's return, longest, s */
+  double done;    /* when the last push returned, on the sample clock, s */
+} keep_t;
+
+/* One push of `sec`, of a group that lasts `last`: it starts when the group is
+   whole or when the push before it is done, whichever is later. */
+static void
+keep_add (keep_t *k, double sec, double last)
+{
+  const double due = (double)++k->pushes * last;
+  k->done          = (k->done > due ? k->done : due) + sec;
+  k->busy += sec;
+  k->slowest = sec > k->slowest ? sec : k->slowest;
+  k->latest  = k->done - due > k->latest ? k->done - due : k->latest;
+}
+
+/* How the pool runs a pass. */
+typedef struct
+{
+  int threads;
+  int tlm; /* every probe on, and the ring read after each push */
+} keep_cfg_t;
+
+/* One pass over a scene of w->k emitters: `join` is its first sample to the
+   push after which every emitter is held, `hold` the `hold_s` after that.
+   Returns 1, or 0 with the reason printed. */
+static int
+keep_pass (const uint8_t *code, const air_pt_t *pt, double sym, double fs_in,
+           const air_row_t *w, keep_cfg_t cfg, const float _Complex *x,
+           size_t n, double hold_s, keep_t *join, keep_t *hold)
+{
+  dp_async_dsss_pool_state_t *p
+      = air_pool (code, pt, sym, fs_in, w->rx, cfg.threads);
+  dp_tlm_t     *tlm = cfg.tlm ? dp_tlm_create (KEEP_TLM_RING) : NULL;
+  dp_tlm_rec_t *rec = cfg.tlm ? malloc (KEEP_TLM_RING * sizeof *rec) : NULL;
+  const char   *why = NULL;
+  *join             = (keep_t){ 0 };
+  *hold             = (keep_t){ 0 };
+  if (!p
+      || (cfg.tlm
+          && (!tlm || !rec
+              || dp_async_dsss_pool_set_telemetry (p, tlm, "pool", 1)
+                     != DP_OK)))
+    why = "setup failed";
+  const size_t block = p ? p->group : 1;
+  const double last  = (double)block / fs_in;
+  const size_t want  = (size_t)ceil (hold_s / last);
+  int          held  = 0;
+  uint64_t     recs  = 0;
+  for (size_t at = 0; !why && hold->pushes < want; at += block)
+    {
+      if (at + block > n)
+        {
+          why = held ? "the stream ended early" : "not every emitter is held";
+          break;
+        }
+      const uint64_t t0 = jm_bench_now_ns ();
+      if (tlm)
+        dp_tlm_set_now (tlm, at);
+      (void)dp_async_dsss_pool_push (p, x + at, block);
+      if (tlm)
+        recs += dp_tlm_read (tlm, 0, rec, KEEP_TLM_RING);
+      keep_add (held ? hold : join,
+                jm_bench_elapsed_sec (t0, jm_bench_now_ns ()), last);
+      const int all = air_holds (p, w, pt, (double)(at + block) / fs_in) >= 0;
+      if (!held)
+        held = all;
+      else if (!all && hold->pushes == want)
+        why = "an emitter was lost, or a receiver holds what is none";
+    }
+  if (!why && tlm && (dp_tlm_dropped (tlm) || !recs))
+    why = "telemetry records were dropped, or there were none";
+  if (why)
+    {
+      printf ("  %d emitters, %.1f GHz, %.0f MSa/s, threads=%d%s: %s\n", w->k,
+              pt->carrier_hz / 1e9, fs_in / 1e6, cfg.threads,
+              cfg.tlm ? ", telemetry" : "", why);
+      if (p)
+        for (size_t i = 0; i < w->rx; i++)
+          {
+            const dp_async_dsss_receiver_status_t st
+                = dp_async_dsss_pool_status (p, i);
+            printf ("    receiver %zu: state %d, %.0f Hz\n", i, (int)st.state,
+                    st.doppler_hz);
+          }
+    }
+  dp_async_dsss_pool_destroy (p);
+  dp_tlm_destroy (tlm);
+  free (rec);
+  return !why;
+}
+
+/* `secs` of a scene of w->k emitters, kept whole; NULL when it cannot be
+   made. *n is its length, whole groups of the pool. */
+static float _Complex *
+keep_scene (const uint8_t *code, const air_pt_t *pt, double sym, double fs_in,
+            const air_row_t *w, double secs, size_t *n)
+{
+  dp_async_dsss_pool_state_t *p = air_pool (code, pt, sym, fs_in, w->rx, 1);
+  const size_t                block = p ? p->group : 0;
+  dp_async_dsss_pool_destroy (p);
+  if (!block)
+    return NULL;
+  const size_t    groups = (size_t)ceil (secs * fs_in / (double)block);
+  air_src_t       src    = { 0 };
+  float _Complex *x      = malloc (groups * block * sizeof *x);
+  int             ok     = x
+                           && air_src_init (&src, code, w, pt, sym, fs_in, block,
+                                            secs + 1.0);
+  for (size_t g = 0; ok && g < groups; g++)
+    ok = air_src_next (&src, x + g * block, block);
+  air_src_free (&src);
+  *n = groups * block;
+  if (ok)
+    return x;
+  free (x);
+  return NULL;
+}
+
+static const char *const KEEP_WHAT[]
+    = { "ten arrive", "ten held", "nine held" };
+
+/* A line of the table: the passes' average, and the worst of them all. */
+static void
+keep_print (const air_pt_t *pt, double fs_in, keep_cfg_t cfg, const char *what,
+            const keep_t *k, int rounds, double last)
+{
+  double busy = 0.0, span = 0.0, slowest = 0.0, latest = 0.0, most = 0.0;
+  for (int r = 0; r < rounds; r++)
+    {
+      const double s = (double)k[r].pushes * last;
+      busy += k[r].busy;
+      span += s;
+      most    = k[r].busy / s > most ? k[r].busy / s : most;
+      slowest = k[r].slowest > slowest ? k[r].slowest : slowest;
+      latest  = k[r].latest > latest ? k[r].latest : latest;
+    }
+  printf ("  %-10s  %.1f  %3.0f  %3d  %-3s  %7.3f %7.3f  %7.2f  %7.2f  %7.2f  "
+          "%7.2f\n",
+          what, pt->carrier_hz / 1e9, fs_in / 1e6, cfg.threads,
+          cfg.tlm ? "on" : "off", busy / span, most, slowest / last,
+          latest * 1e3, latest > last ? (latest - last) * 1e3 : 0.0,
+          (latest + last) * 1e3);
+}
+
+/* The keep-up scenes at one carrier and rate, each configuration in turn, the
+   passes on the outside. Recorded in `bench` when it is given, else printed as
+   the table's lines. */
+static int
+bench_keepup (jm_bench_t *bench, const uint8_t *code, const air_pt_t *pt,
+              double sym, double fs_in, const keep_cfg_t *cfg, int n_cfg,
+              double hold_s, int rounds)
+{
+  enum
+  {
+    MOST = 8
+  };
+  int ok = n_cfg <= MOST && rounds <= MOST;
+  for (int s = 0; ok && s < 2; s++)
+    {
+      const air_row_t w     = { "keepup", s ? 9 : 10, KEEP_RX, 1 };
+      size_t          n     = 0;
+      float _Complex *x     = keep_scene (code, pt, sym, fs_in, &w,
+                                          KEEP_JOIN_S + hold_s, &n);
+      static keep_t   k[3][MOST][MOST];
+      double          last  = 0.0;
+      size_t          block = 0;
+      ok                    = x != NULL;
+      for (int r = 0; ok && r < rounds; r++)
+        for (int c = 0; ok && c < n_cfg; c++)
+          {
+            keep_t join, hold;
+            ok = keep_pass (code, pt, sym, fs_in, &w, cfg[c], x, n, hold_s,
+                            &join, &hold);
+            k[s ? 2 : 1][c][r] = hold;
+            if (!s)
+              k[0][c][r] = join;
+          }
+      free (x);
+      if (ok)
+        {
+          dp_async_dsss_pool_state_t *p
+              = air_pool (code, pt, sym, fs_in, 1, 1);
+          block = p ? p->group : 0;
+          last  = (double)block / fs_in;
+          dp_async_dsss_pool_destroy (p);
+        }
+      for (int q = s ? 2 : 0; ok && q < (s ? 3 : 2); q++)
+        for (int c = 0; c < n_cfg; c++)
+          {
+            keep_print (pt, fs_in, cfg[c], KEEP_WHAT[q], k[q][c], rounds,
+                        last);
+            if (!bench)
+              continue;
+            static const char *const tag[] = { "arrive", "held", "search" };
+            double                   busy[MOST], late[MOST];
+            char                     name[JM_BENCH_NAME_LEN];
+            /* One pass ends its arrival a group sooner than another: each
+               round is scaled to the first one's length. */
+            const size_t len = k[q][c][0].pushes * block;
+            for (int r = 0; r < rounds; r++)
+              {
+                busy[r] = k[q][c][r].busy * (double)k[q][c][0].pushes
+                          / (double)k[q][c][r].pushes;
+                late[r] = k[q][c][r].latest;
+              }
+            (void)snprintf (name, sizeof name, "keepup[%s,415.1,%.1fGHz]",
+                            tag[q], pt->carrier_hz / 1e9);
+            jm_bench_add_unit (bench, name, busy, rounds, (int)len,
+                               JM_BENCH_SAMPLE);
+            (void)snprintf (name, sizeof name, "latest[%s,415.1,%.1fGHz]",
+                            tag[q], pt->carrier_hz / 1e9);
+            jm_bench_add_unit (bench, name, late, rounds, 1, JM_BENCH_CALL);
+          }
+      (void)fflush (stdout);
+    }
+  return ok;
+}
+
+static void
+keep_head (int rounds)
+{
+  char cpu[160];
+  dp_host_cpu_model (cpu, sizeof cpu);
+  printf ("\nAsyncDsssPool, ten receivers, against real time: CCSDS 415.1-B-1, "
+          "4 dB Es/N0, one group a push\n%s, %d logical cores; %d passes\n"
+          "  %-10s  %-3s  %-3s  %-3s  %-3s  %7s %7s  %7s  %7s  %7s  %7s\n",
+          cpu, dp_host_cores (), rounds, "scene", "GHz", "MSa", "thr", "tlm",
+          "average", "worst", "slowest", "latest", "behind", "buffer");
+}
+
+static void
+keep_foot (void)
+{
+  printf (
+      "\naverage: time in push() over the time the samples last, all passes; "
+      "worst: the pass with the\nhighest. slowest: the longest push over its "
+      "group's time. The rest in ms, the longest of all\npasses. latest: from "
+      "a group's last sample to its push's return. behind: how much of that "
+      "is\npast the next group's arrival. buffer: what a ring in front holds "
+      "at most, the group and latest.\nWith telemetry every probe is on and "
+      "the ring is read after each push, both in the time.\n");
+}
+
 /* The 415.1-B-1 rows at 2.2 GHz and 2.8 GHz. The one-receiver row has no
    emitter, so it searches noise alone; the ten-receiver rows hold nine
    emitters and leave the tenth idle, so the search runs every period. */
@@ -436,6 +711,9 @@ main (void)
   const double     spec_cn0 = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
   const double     fcs[2]   = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
   const air_row_t *spec_rows[2] = { AIR_SPEC_22_ROWS, AIR_SPEC_28_ROWS };
+  const char      *sweep        = getenv ("DP_POOL_KEEPUP");
+  if (sweep && *sweep)
+    keep_head (KEEP_ROUNDS);
   for (int i = 0; i < 2; i++)
     {
       /* The residual's rate bound (dp_s415_r_env(), 11 Hz/s), a 275-symbol
@@ -454,6 +732,16 @@ main (void)
                             .tol_hz        = 150.0,
                             .code_only_sym = DP_CCSDS_415_CODE_ONLY_SYM,
                             .frame_sym     = AIR_FRAME_SYM };
+      if (sweep && *sweep)
+        {
+          static const keep_cfg_t all[]
+              = { { 1, 0 }, { 4, 0 }, { 8, 0 }, { 1, 1 } };
+          for (double fs = 11e6; fs < 12.5e6; fs += 1e6)
+            if (!bench_keepup (NULL, code, &sp, sym, fs, all, 4, KEEP_HOLD_S,
+                               KEEP_ROUNDS))
+              return 1;
+          continue;
+        }
       printf ("\n=== async_dsss_pool at 415.1-B-1, %.1f GHz: %.4f Mcps, "
               "11 MSa/s in, 4 dB Es/N0, 9 emitters, 10 receivers ===\n",
               fcs[i] / 1e9, sp.chip / 1e6);
@@ -467,6 +755,16 @@ main (void)
           && !bench_join (&_bench, code, &sp, sym, 10e6,
                           "join[415.1,2.2GHz,10MSa/s,threads=1]"))
         return 1;
+      static const keep_cfg_t one = { 1, 0 };
+      keep_head (KEEP_ROUNDS);
+      if (!bench_keepup (&_bench, code, &sp, sym, 11e6, &one, 1,
+                         KEEP_HOLD_PUB_S, KEEP_ROUNDS))
+        return 1;
+    }
+  if (sweep && *sweep)
+    {
+      keep_foot ();
+      return 0;
     }
   jm_bench_write_json (&_bench, "async_dsss_pool");
   return 0;

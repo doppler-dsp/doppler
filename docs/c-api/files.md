@@ -132,6 +132,7 @@ Here is a list of all files with brief descriptions:
                 * **file** [**dft\_matrix\_core.h**](dft__matrix__core_8h.md) _Matrix DFT: a few off-grid DFT bins of a 2-D section, with no FFT._     
             * **dir** [**dll**](dir_c5ff741ba8e1e68126223ee4df379547.md)     
                 * **file** [**dll\_core.h**](dll__core_8h.md) _Delay-lock loop (DLL) — non-coherent early/prompt/late code tracking._     
+                * **file** [**dll\_private.h**](dll__private_8h.md) [_**dp\_dll\_steps()**_](dll__core_8h.md#function-dp_dll_steps) _, saying also where its partials closed._    
             * **dir** [**doppler\_channel**](dir_8380ecb58e2e244790f54835382515ec.md)     
                 * **file** [**doppler\_channel\_core.h**](doppler__channel__core_8h.md) _Clock Doppler as a propagation impairment: dilate the time base and shift the carrier, coherently, from one physical parameter._     
             * **dir** [**dp\_event\_log**](dir_3dd394e4a68853f038b67a354736a79d.md)     

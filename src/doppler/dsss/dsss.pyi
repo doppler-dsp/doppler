@@ -517,18 +517,18 @@ class Despreader:
         loop registers "<prefix>.car.lock" / ".e" / ".freq" / ".locked" /
         ".nco" / ".freq_rate" / ".order" and the code loop registers
         "<prefix>.code.e" / ".rate" / ".lock" / ".locked" / ".nco" /
-        ".prompt_amp" / ".offset_pwr" (the ".locked" pair are the loops'
-        verify-counted lockdet decisions, 0/1; ".freq" / ".rate" the filters'
-        integrators and ".nco" their complete commands, see
-        dp_costas_set_telemetry() and dp_dll_set_telemetry()) — fourteen
-        probes, all thinned by decim and emitted once per code period (the
-        despreader flushes both loops at its per-period update). A record's `n`
-        is the input sample whose arrival completed the period, whatever blocks
-        the input came in: both loops' probes are on the enable
-        "<prefix>.epoch", numbered from the attach, and from a reset or a
-        restored state on. Passing NULL detaches both loops. Setup path, never
-        hot; the context is borrowed and must outlive the attachment (SPSC
-        rules in dp_tlm/dp_tlm_core.h).
+        ".prompt_amp" / ".offset_pwr" / ".early" / ".late" (the ".locked" pair
+        are the loops' verify-counted lockdet decisions, 0/1; ".freq" / ".rate"
+        the filters' integrators and ".nco" their complete commands, see
+        dp_costas_set_telemetry() and dp_dll_set_telemetry()) — sixteen probes,
+        all thinned by decim and emitted once per code period (the despreader
+        flushes both loops at its per-period update). A record's `n` is the
+        input sample whose arrival completed the period, whatever blocks the
+        input came in: both loops' probes are on the enable "<prefix>.epoch",
+        numbered from the attach, and from a reset or a restored state on.
+        Passing NULL detaches both loops. Setup path, never hot; the context is
+        borrowed and must outlive the attachment (SPSC rules in
+        dp_tlm/dp_tlm_core.h).
 
         Parameters
         ----------
@@ -558,12 +558,12 @@ class Despreader:
         >>> names[:7]
         ['ch0.car.e', 'ch0.car.freq', 'ch0.car.freq_rate', 'ch0.car.lock', 'ch0.car.locked', 'ch0.car.nco', 'ch0.car.order']
         >>> names[7:]
-        ['ch0.code.e', 'ch0.code.lock', 'ch0.code.locked', 'ch0.code.nco', 'ch0.code.offset_pwr', 'ch0.code.prompt_amp', 'ch0.code.rate']
+        ['ch0.code.e', 'ch0.code.early', 'ch0.code.late', 'ch0.code.lock', 'ch0.code.locked', 'ch0.code.nco', 'ch0.code.offset_pwr', 'ch0.code.prompt_amp', 'ch0.code.rate']
         >>> chips = 1.0 - 2.0 * (np.arange(31) % 2)
         >>> x = np.tile(np.repeat(chips, 4), 40).astype(np.complex64)
         >>> _ = ch.steps(x)
-        >>> recs = tlm.read()   # fourteen records per code period
-        >>> len(recs) > 0 and len(recs) % 14 == 0
+        >>> recs = tlm.read()   # sixteen records per code period
+        >>> len(recs) > 0 and len(recs) % 16 == 0
         True
 
         """
@@ -3347,9 +3347,10 @@ class AsyncDsssReceiver:
           nothing is measured, and only ".freq" and ".locked" are reported,
           once a code period, each the value held;
         - "<prefix>.code" -- the code loop (dp_dll_set_telemetry(): ".e",
-          ".rate", ".lock", ".locked", ".nco", and the lock statistic's two
-          terms ".prompt_amp" and ".offset_pwr"), once per code period (with
-          the symbol aid on, the last steer held);
+          ".rate", ".lock", ".locked", ".nco", the lock statistic's two terms
+          ".prompt_amp" and ".offset_pwr", and the correlation beside the
+          prompt, ".early" and ".late"), once per code period (with the symbol
+          aid on, the last steer held);
         - "<prefix>.code.steer" -- the code loop's filter at each steer of the
           symbol aid (dp_dll_set_steer_telemetry(): ".e", ".prop", ".integ",
           ".ctrl", ".aid"), the loop's own cadence;
@@ -3464,7 +3465,7 @@ class AsyncDsssReceiver:
         >>> rx.set_telemetry(tlm, "rx")
         >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.car",
         ...                                                    "rx.code")))
-        ['rx.car.e', 'rx.car.freq', 'rx.car.freq_rate', 'rx.car.freq_rate_held', 'rx.car.lock', 'rx.car.locked', 'rx.car.nco', 'rx.code.e', 'rx.code.lock', 'rx.code.locked', 'rx.code.nco', 'rx.code.offset_pwr', 'rx.code.prompt_amp', 'rx.code.rate', 'rx.code.steer.aid', 'rx.code.steer.ctrl', 'rx.code.steer.e', 'rx.code.steer.integ', 'rx.code.steer.prop']
+        ['rx.car.e', 'rx.car.freq', 'rx.car.freq_rate', 'rx.car.freq_rate_held', 'rx.car.lock', 'rx.car.locked', 'rx.car.nco', 'rx.code.e', 'rx.code.early', 'rx.code.late', 'rx.code.lock', 'rx.code.locked', 'rx.code.nco', 'rx.code.offset_pwr', 'rx.code.prompt_amp', 'rx.code.rate', 'rx.code.steer.aid', 'rx.code.steer.ctrl', 'rx.code.steer.e', 'rx.code.steer.integ', 'rx.code.steer.prop']
         >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.s", "rx.h",
         ...                                                    "rx.refu")))
         ['rx.had_lock', 'rx.handover_hz', 'rx.ho_src', 'rx.hold', 'rx.refused', 'rx.state', 'rx.sym.den', 'rx.sym.lock', 'rx.sym.locked', 'rx.sym.num', 'rx.sym.t']
@@ -4737,9 +4738,10 @@ class Ccsds415Receiver:
           nothing is measured, and only ".freq" and ".locked" are reported,
           once a code period, each the value held;
         - "<prefix>.code" -- the code loop (dp_dll_set_telemetry(): ".e",
-          ".rate", ".lock", ".locked", ".nco", and the lock statistic's two
-          terms ".prompt_amp" and ".offset_pwr"), once per code period (with
-          the symbol aid on, the last steer held);
+          ".rate", ".lock", ".locked", ".nco", the lock statistic's two terms
+          ".prompt_amp" and ".offset_pwr", and the correlation beside the
+          prompt, ".early" and ".late"), once per code period (with the symbol
+          aid on, the last steer held);
         - "<prefix>.code.steer" -- the code loop's filter at each steer of the
           symbol aid (dp_dll_set_steer_telemetry(): ".e", ".prop", ".integ",
           ".ctrl", ".aid"), the loop's own cadence;
@@ -4854,7 +4856,7 @@ class Ccsds415Receiver:
         >>> rx.set_telemetry(tlm, "rx")
         >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.car",
         ...                                                    "rx.code")))
-        ['rx.car.e', 'rx.car.freq', 'rx.car.freq_rate', 'rx.car.freq_rate_held', 'rx.car.lock', 'rx.car.locked', 'rx.car.nco', 'rx.code.e', 'rx.code.lock', 'rx.code.locked', 'rx.code.nco', 'rx.code.offset_pwr', 'rx.code.prompt_amp', 'rx.code.rate', 'rx.code.steer.aid', 'rx.code.steer.ctrl', 'rx.code.steer.e', 'rx.code.steer.integ', 'rx.code.steer.prop']
+        ['rx.car.e', 'rx.car.freq', 'rx.car.freq_rate', 'rx.car.freq_rate_held', 'rx.car.lock', 'rx.car.locked', 'rx.car.nco', 'rx.code.e', 'rx.code.early', 'rx.code.late', 'rx.code.lock', 'rx.code.locked', 'rx.code.nco', 'rx.code.offset_pwr', 'rx.code.prompt_amp', 'rx.code.rate', 'rx.code.steer.aid', 'rx.code.steer.ctrl', 'rx.code.steer.e', 'rx.code.steer.integ', 'rx.code.steer.prop']
         >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.s", "rx.h",
         ...                                                    "rx.refu")))
         ['rx.had_lock', 'rx.handover_hz', 'rx.ho_src', 'rx.hold', 'rx.refused', 'rx.state', 'rx.sym.den', 'rx.sym.lock', 'rx.sym.locked', 'rx.sym.num', 'rx.sym.t']

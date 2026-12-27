@@ -57,6 +57,7 @@ _DLL state._ [More...](#detailed-description)
 |  double | [**call\_ph0**](#variable-call_ph0)  <br> |
 |  double | [**call\_ph1**](#variable-call_ph1)  <br> |
 |  double | [**chip\_pos**](#variable-chip_pos)  <br> |
+|  int64\_t \* | [**chunk\_at**](#variable-chunk_at)  <br> |
 |  float \_Complex \* | [**chunk\_e**](#variable-chunk_e)  <br> |
 |  float \_Complex \* | [**chunk\_l**](#variable-chunk_l)  <br> |
 |  float \_Complex \* | [**chunk\_p**](#variable-chunk_p)  <br> |
@@ -66,6 +67,7 @@ _DLL state._ [More...](#detailed-description)
 |  double | [**code\_rate**](#variable-code_rate)  <br> |
 |  double | [**ctrl\_i**](#variable-ctrl_i)  <br> |
 |  double | [**ctrl\_p**](#variable-ctrl_p)  <br> |
+|  double | [**disc\_pwr**](#variable-disc_pwr)  <br> |
 |  uint64\_t | [**err\_n**](#variable-err_n)  <br> |
 |  double | [**err\_sum**](#variable-err_sum)  <br> |
 |  int | [**have\_prev\_epoch**](#variable-have_prev_epoch)  <br> |
@@ -85,6 +87,7 @@ _DLL state._ [More...](#detailed-description)
 |  [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) | [**lock**](#variable-lock)  <br> |
 |  double | [**lock\_alpha**](#variable-lock_alpha)  <br> |
 |  size\_t | [**lock\_count**](#variable-lock_count)  <br> |
+|  uint64\_t | [**lock\_n**](#variable-lock_n)  <br> |
 |  size\_t | [**lock\_nz**](#variable-lock_nz)  <br> |
 |  double | [**lock\_stat**](#variable-lock_stat)  <br> |
 |  double | [**lock\_sum**](#variable-lock_sum)  <br> |
@@ -552,6 +555,24 @@ current prompt code phase, chips; DERIVED from code\_nco.phase on every dp\_dll\
 
 
 
+### variable chunk\_at 
+
+```C++
+int64_t* dp_dll_state_t::chunk_at;
+```
+
+
+
+The sample each of this epoch's partials closed on, counted from the last call's first: below 0 from the next call on. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable chunk\_e 
 
 ```C++
@@ -705,6 +726,23 @@ double dp_dll_state_t::ctrl_p;
 
 kp\*e -&gt; phase\_inc, per inv\_upd. 
  
+
+
+        
+
+<hr>
+
+
+
+### variable disc\_pwr 
+
+```C++
+double dp_dll_state_t::disc_pwr[3];
+```
+
+
+
+\|E\|^2, \|L\|^2 and \|P\|^2 the last steer read. 
 
 
         
@@ -1041,6 +1079,24 @@ size_t dp_dll_state_t::lock_count;
 
 
 looks accumulated in the current window. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable lock\_n 
+
+```C++
+uint64_t dp_dll_state_t::lock_n;
+```
+
+
+
+decisions made since the detector's clear. 
  
 
 

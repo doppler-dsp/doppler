@@ -30,9 +30,11 @@
 #include "doppler/awgn/awgn_core.h"
 #include "doppler/detection/detection_core.h"
 #include "doppler/dll/dll_core.h"
+#include "doppler/dll/dll_private.h"
 #include "doppler/dp_complex.h"
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include "dp_chunk_inv.h"
+#include "dp_dsss_test.h"
 #include "dp_rng_test.h"
 #include "dp_state_test.h"
 #include "dp_test.h"
@@ -175,11 +177,11 @@ forged_is_refused (dp_dll_state_t *x, size_t off, const void *val, size_t len,
  * the next push dereferenced NULL -- and leaked its own. The size check is no
  * guard: it compares the header with THIS instance's size and never reads the
  * blob's fields. A 4-segment Dll with the aid at 13.5 partials and a
- * 49-segment one without it have the same state_bytes() (48*45 = 32*64 +
- * 8*14), and any one field forged keeps the size. Each blob below is refused
+ * 42-segment one without it have the same state_bytes() (56*38 = 32*64 +
+ * 8*10), and any one field forged keeps the size. Each blob below is refused
  * by the SAME instance, which then gives the same blob it gave before, keeps
  * its telemetry, tracks on and destroys cleanly. Refused: the collision;
- * another code length or samples per chip; a forged segment count (into 49
+ * another code length or samples per chip; a forged segment count (into 42
  * segments it overran the chunk buffers, into 1 it left chunk_p NULL); a
  * chunk index past the segments; a non-finite or out-of-code noise offset; a
  * non-finite or negative noise guard; the aid switched on for an unaided
@@ -200,23 +202,23 @@ refused_blob_changes_nothing (void)
   make_code (code, SF, 2092u);
   float _Complex rx[40 * SF * SPS];
   size_t nrx = make_signal (rx, code, SF, SPS, 0.0, 40, 2092u, 0);
-  /* the bound for the largest call below: 49 segments, 3 samples a chip, 5080
-     samples is 3,969 partials (dp_dll_steps_max_out) */
+  /* the bound for the largest call below: 42 segments, 3 samples a chip, 5080
+     samples is 3,402 partials (dp_dll_steps_max_out) */
   float _Complex out[4096];
   dp_tlm_rec_t recs[512];
 
   dp_dll_state_t *b
-      = dp_dll_create (code, SF, SPS, 0.0, 0.002, 0.707, 0.5, 49);
+      = dp_dll_create (code, SF, SPS, 0.0, 0.002, 0.707, 0.5, 42);
   dp_dll_state_t *a = dp_dll_create (code, SF, SPS, 0.0, 0.002, 0.707, 0.5, 4);
   dp_dll_state_t *f
-      = dp_dll_create (code, 63, SPS, 0.0, 0.002, 0.707, 0.5, 49);
-  dp_dll_state_t *g = dp_dll_create (code, SF, 3, 0.0, 0.002, 0.707, 0.5, 49);
+      = dp_dll_create (code, 63, SPS, 0.0, 0.002, 0.707, 0.5, 42);
+  dp_dll_state_t *g = dp_dll_create (code, SF, 3, 0.0, 0.002, 0.707, 0.5, 42);
   dp_dll_state_t *c = dp_dll_create (code, SF, SPS, 0.0, 0.002, 0.707, 0.5, 4);
   dp_dll_state_t *h = dp_dll_create (code, SF, SPS, 0.0, 0.002, 0.707, 0.5, 1);
   dp_tlm_t       *tlm = dp_tlm_create (4096);
   if (!a || !b || !c || !f || !g || !h || !tlm
-      || dp_dll_set_symbol_period (a, 13.5) != DP_OK
-      || dp_dll_set_symbol_period (c, 13.5) != DP_OK)
+      || dp_dll_set_symbol_period (a, 9.5) != DP_OK
+      || dp_dll_set_symbol_period (c, 9.5) != DP_OK)
     return 1;
   dp_dll_state_t *all[6] = { a, b, c, f, g, h };
   for (size_t k = 0; k < 6u; k++)
@@ -250,14 +252,14 @@ refused_blob_changes_nothing (void)
     }
 
   /* One field forged in the instance's own blob. */
-  DLL_FORGE (b, segments, size_t, 50, "a forged segment count, into 49");
+  DLL_FORGE (b, segments, size_t, 43, "a forged segment count, into 42");
   DLL_FORGE (h, segments, size_t, 2, "a forged segment count, into 1");
-  DLL_FORGE (b, seg_idx, size_t, 49, "a chunk index past the segments");
+  DLL_FORGE (b, seg_idx, size_t, 42, "a chunk index past the segments");
   DLL_FORGE (b, off_chips, double, NAN, "a NaN noise offset");
   DLL_FORGE (b, off_chips, double, SF, "a noise offset past the code");
   DLL_FORGE (b, noise_guard, double, NAN, "a NaN noise guard");
   DLL_FORGE (b, noise_guard, double, -1.0, "a negative noise guard");
-  DLL_FORGE (b, sym_period, double, 13.5,
+  DLL_FORGE (b, sym_period, double, 9.5,
              "the aid switched on for an unaided instance");
   DLL_FORGE (c, aid_ring, size_t, 2u * c->aid_ring, "a forged aid ring");
   DLL_FORGE (c, aid_nhyp, size_t, c->aid_nhyp + 1u, "forged aid hypotheses");
@@ -2712,9 +2714,279 @@ _test_code_wraps_are_where_the_phase_falls (void)
   return 0;
 }
 
+/* dp__dll_steps_at() says on which input each partial closed. The truth is a
+ * Dll fed one sample at a time: the sample after which seg_idx has moved.
+ * Cut any way, and saved and restored on the way, the places are those, and
+ * the outputs are dp_dll_steps()'s. Sabotage: a partial placed on its epoch's
+ * close, the places not moved on at a call's end, or left out of the blob ->
+ * red. */
+static int
+_test_partials_close_where_they_say (void)
+{
+  enum
+  {
+    SF  = 31,
+    SPS = 4,
+    N   = 40 * SF * SPS
+  };
+  static float _Complex x[N], y[256], z[256];
+  static int64_t truth[256];
+  uint8_t        code[SF];
+  uint32_t       st = 41u;
+  make_code (code, SF, 17u);
+  for (size_t i = 0; i < N; i++)
+    x[i] = dp_cgauss (&st);
+  for (size_t w = 1; w <= 4; w += 3)
+    {
+      size_t          n_truth = 0, open = 0;
+      dp_dll_state_t *one
+          = dp_dll_create (code, SF, SPS, 11.3, 1e-4, 0.707, 0.5, w);
+      DP_REQUIRE (one != NULL);
+      for (size_t i = 0; i < N; i++)
+        {
+          float _Complex o[4];
+          const size_t was = one->seg_idx;
+          const size_t got = dp_dll_steps (one, x + i, 1, o, 4);
+          if (w > 1 ? one->seg_idx != was || got : got)
+            truth[n_truth + open++] = (int64_t)i;
+          for (size_t k = 0; k < got; k++)
+            z[n_truth + k] = o[k];
+          if (got)
+            {
+              DP_REQUIRE (open == w && got == w && n_truth + w < 256);
+              n_truth += w;
+              open = 0;
+            }
+        }
+      dp_dll_destroy (one);
+      DP_CHECK (n_truth >= 39 * w);
+      const size_t cut[] = { 1, 7, SF * SPS, 1000 };
+      for (size_t c = 0; c < sizeof cut / sizeof *cut; c++)
+        {
+          size_t          n_y = 0;
+          int             ok  = 1;
+          dp_dll_state_t *d
+              = dp_dll_create (code, SF, SPS, 11.3, 1e-4, 0.707, 0.5, w);
+          DP_REQUIRE (d != NULL);
+          for (size_t i = 0; i < N; i += cut[c])
+            {
+              int64_t      at[64];
+              const size_t n = N - i < cut[c] ? N - i : cut[c];
+              const size_t k = dp__dll_steps_at (d, x + i, n, y + n_y, at, 64);
+              for (size_t j = 0; j < k; j++)
+                ok &= (int64_t)i + at[j] == truth[n_y + j];
+              n_y += k;
+              if (i / cut[c] % 5 == 2) /* on another Dll, from the blob */
+                {
+                  void           *b = malloc (dp_dll_state_bytes (d));
+                  dp_dll_state_t *e = dp_dll_create (code, SF, SPS, 11.3, 1e-4,
+                                                     0.707, 0.5, w);
+                  DP_REQUIRE (b != NULL && e != NULL);
+                  dp_dll_get_state (d, b);
+                  DP_REQUIRE (dp_dll_set_state (e, b) == DP_OK);
+                  free (b);
+                  dp_dll_destroy (d);
+                  d = e;
+                }
+            }
+          DP_CHECK_MSG (ok, "each partial closed where a sample-by-sample Dll "
+                            "closes it");
+          DP_CHECK (n_y == n_truth && memcmp (y, z, n_y * sizeof *y) == 0);
+          dp_dll_destroy (d);
+        }
+    }
+  /* A blob whose partials closed after the call, or out of order. */
+  dp_dll_state_t *d = dp_dll_create (code, SF, SPS, 11.3, 1e-4, 0.707, 0.5, 4);
+  DP_REQUIRE (d != NULL);
+  while (d->seg_idx < 2)
+    (void)dp_dll_steps (d, x, 1, y, 256);
+  void *b = malloc (dp_dll_state_bytes (d));
+  DP_REQUIRE (b != NULL);
+  const int64_t was[2] = { d->chunk_at[0], d->chunk_at[1] };
+  dp_dll_get_state (d, b);
+  DP_CHECK (dp_dll_set_state (d, b) == DP_OK);
+  d->chunk_at[1] = 0;
+  dp_dll_get_state (d, b);
+  DP_CHECK (dp_dll_set_state (d, b) == DP_ERR_INVALID);
+  d->chunk_at[1] = was[0] - 1;
+  dp_dll_get_state (d, b);
+  DP_CHECK (dp_dll_set_state (d, b) == DP_ERR_INVALID);
+  free (b);
+  dp_dll_destroy (d);
+  return 0;
+}
+
+/* ".early" and ".late" are what ".e" was formed from, in each way the loop
+ * takes its window, and they show an echo. The replica's sign changes over
+ * half a chip, so the correlation R(t) is the code's triangle averaged over a
+ * quarter chip either side: R(0) = 7/8, R(1/2) = 1/2, R(1) = 1/16. With an
+ * echo of half the amplitude, half a chip late:
+ *
+ *   clean, at lock:   E = L = R(1/2), over R(0):           0.571
+ *   echo, held:       E = 17/32, P = 9/8, L = 15/16:       0.472 and 0.833
+ *   echo, tracking:   0.163 chip late, where E = L:        0.649
+ *
+ * The code is random, so its sidelobes are a few hundredths. Sabotage: the two
+ * exchanged, or not over the prompt -> red. */
+static int
+test_early_and_late (void)
+{
+  enum
+  {
+    SF  = 1023,
+    M   = 3500, /* samples a period: 3.42 a chip */
+    NEP = 800,
+    L   = M * NEP
+  };
+  uint8_t        *code = malloc (SF);
+  float _Complex *x    = malloc (L * sizeof *x);
+  float _Complex *out  = malloc (8 * NEP * sizeof *out);
+  dp_tlm_rec_t   *rec  = malloc (16 * NEP * sizeof *rec);
+  DP_REQUIRE (code && x && out && rec);
+  make_code (code, SF, 11u);
+  const double sps = (double)M / SF;
+  for (int echo = 0; echo < 2; echo++)
+    {
+      dp_dsss_echo (x, L, code, SF, sps, 1.0f, echo ? 0.5f : 0.0f);
+      /* A window of the period, of the look-back's and of the symbol aid's. */
+      for (int way = 0; way < 3; way++)
+        for (int held = 0; held < 2; held++)
+          {
+            /* The prompt is taken at a sample's centre, so this is on the
+               signal from the first one (dp_dll_tap_base()). */
+            dp_dll_state_t *d = dp_dll_create (code, SF, sps, SF - 0.5 / sps,
+                                               0.02, 0.707, 0.5, way ? 4 : 1);
+            dp_tlm_t       *tlm = dp_tlm_create (1u << 14);
+            DP_REQUIRE (d && tlm);
+            if (way == 2)
+              DP_REQUIRE (dp_dll_set_symbol_period (d, 4.0) == DP_OK);
+            dp_dll_set_coast (d, held);
+            DP_REQUIRE (dp_dll_set_telemetry (d, tlm, "code", 1) == DP_OK);
+            (void)dp_dll_steps (d, x, L, out, 8 * NEP);
+            const size_t n     = dp_tlm_read (tlm, 0, rec, 16 * NEP);
+            const int    e     = dp_tlm_probe_id (tlm, "code.e"),
+                         ea    = dp_tlm_probe_id (tlm, "code.early"),
+                         la    = dp_tlm_probe_id (tlm, "code.late");
+            double       early = 0.0, late = 0.0, off = 0.0;
+            size_t       m = 0, all = 0;
+            for (size_t i = 0; i + 8 < n; i++)
+              if (rec[i].probe == e)
+                {
+                  const double E = rec[i + 7].value, La = rec[i + 8].value;
+                  DP_REQUIRE (rec[i + 7].probe == ea
+                              && rec[i + 8].probe == la);
+                  off = fmax (off,
+                              fabs (0.5 * (E * E - La * La) - rec[i].value));
+                  if (2 * ++all > NEP)
+                    {
+                      early += E;
+                      late += La;
+                      m++;
+                    }
+                }
+            DP_REQUIRE (m > NEP / 4);
+            early /= (double)m;
+            late /= (double)m;
+            const double want_e = !echo ? 0.571 : held ? 0.472 : 0.649;
+            const double want_l = !echo ? 0.571 : held ? 0.833 : 0.649;
+            DP_CHECK_MSG (off < 1e-5, "the two are what .e was formed from");
+            printf ("early/late: echo %d way %d held %d: %.3f %.3f\n", echo,
+                    way, held, early, late);
+            DP_CHECK_NEAR (early, want_e, 0.03);
+            DP_CHECK_NEAR (late, want_l, 0.03);
+            dp_dll_destroy (d);
+            dp_tlm_destroy (tlm);
+          }
+    }
+  free (code);
+  free (x);
+  free (out);
+  free (rec);
+  return 0;
+}
+
+/* dp_dll_get_sample_snr() is the signal's power over the noise's in a sample,
+ * on the mean over many decisions, at 10 and at 0 dB a period and with no
+ * signal, in each way the loop takes its look. The limit is four of the mean's
+ * deviations by the header's spread, and 4 % for the code's sidelobes (a
+ * partial of 256 chips at 4 dB: 1 %) and the loop's jitter. With no signal the
+ * symbol aid's is the header's, 0 to 0.2 of a look's noise. Sabotage: without
+ * the - 1 -> red; a look's samples taken as a period's, or without what the
+ * replica costs -> red. */
+static int
+test_sample_snr (void)
+{
+  enum
+  {
+    SF = 1023,
+    M  = 3500, /* samples a period */
+    N  = 20,   /* looks a decision */
+    D  = 200,  /* decisions a row  */
+    L  = M * N * D
+  };
+  uint8_t        *code = malloc (SF);
+  float _Complex *x    = malloc (L * sizeof *x);
+  float _Complex *z    = malloc (L * sizeof *z);
+  float _Complex out[64];
+  DP_REQUIRE (code && x && z);
+  make_code (code, SF, 5u);
+  dp_awgn_state_t *g = dp_awgn_create (99u, 1.0f); /* a power of 2 */
+  DP_REQUIRE (g && dp_awgn_generate (g, L, z, L) == L);
+  dp_awgn_destroy (g);
+  const double sps  = (double)M / SF;
+  const double at[] = { 10.0, 1.0, 0.0 }; /* a period's SNR */
+  for (int c = 0; c < 3; c++)
+    {
+      const double snr = at[c] / M;
+      dp_dsss_echo (x, L, code, SF, sps, (float)sqrt (2.0 * snr), 0.0f);
+      for (size_t i = 0; i < L; i++)
+        x[i] += z[i];
+      for (int way = 0; way < 3; way++)
+        {
+          dp_dll_state_t *d = dp_dll_create (code, SF, sps, 0.0, 0.0005, 0.707,
+                                             0.5, way ? 4 : 1);
+          DP_REQUIRE (d != NULL);
+          if (way == 2)
+            DP_REQUIRE (dp_dll_set_symbol_period (d, 4.0) == DP_OK);
+          DP_REQUIRE (dp_dll_configure_lock (d, 1e-3, N, 0.0) == DP_OK);
+          DP_CHECK (dp_dll_get_sample_snr (d) == 0.0);
+          double sum = 0.0, last = 0.0;
+          size_t n = 0;
+          for (size_t i = 0; i + M <= L; i += M)
+            {
+              (void)dp_dll_steps (d, x + i, M, out, 64);
+              const double v = dp_dll_get_sample_snr (d);
+              if (v != last && 4 * i > L) /* the reference has filled */
+                {
+                  sum += v;
+                  n++;
+                }
+              last = v;
+            }
+          DP_REQUIRE (n > D / 2);
+          const double m  = way == 1 ? M / 4.0 : M;
+          const double sd = sqrt ((1.0 + 2.0 * snr * m) / N) / m;
+          const double by = 4.0 * sd / sqrt ((double)n) + 0.04 * snr;
+          const double v  = sum / (double)n;
+          printf ("sample snr: period %4.1f way %d: %.3f of a period's\n",
+                  at[c], way, v * M);
+          if (way == 2 && at[c] == 0.0)
+            DP_CHECK (v > -by && v < 0.2 / M + by);
+          else
+            DP_CHECK_NEAR (v, snr, by);
+          dp_dll_destroy (d);
+        }
+    }
+  free (code);
+  free (x);
+  free (z);
+  return 0;
+}
+
 int
 main (void)
 {
+  DP_CHECK (_test_partials_close_where_they_say () == 0);
   DP_CHECK (_test_code_wraps_are_where_the_phase_falls () == 0);
   DP_CHECK (replica_terms_follow_transitions () == 0);
   DP_CHECK (_test_lock_interval_is_the_looks () == 0);
@@ -3517,7 +3789,10 @@ main (void)
     dp_dll_destroy (d);
   }
 
-  /* telemetry attach — seven records per code epoch in both the coherent
+  DP_CHECK (test_early_and_late () == 0);
+  DP_CHECK (test_sample_snr () == 0);
+
+  /* telemetry attach — nine records per code epoch in both the coherent
    * (segments == 1) and partial-correlation (segments > 1) loops; blobs
    * stay attachment-independent; a live attachment survives set_state. */
   {
@@ -3552,20 +3827,20 @@ main (void)
     dp_dll_set_rate_aid (d, 1e-4);
     size_t k     = dp_dll_steps (d, rx, L, out, 256);
     size_t n_rec = dp_tlm_read (tlm, 512, recs, 512);
-    /* e, rate, lock, locked, nco, prompt_amp, offset_pwr */
-    DP_CHECK (k > 0 && n_rec == 7 * k);
+    /* e, rate, lock, locked, nco, prompt_amp, offset_pwr, early, late */
+    DP_CHECK (k > 0 && n_rec == 9 * k);
     /* The final epoch's records mirror the tracked state (flush order per
-     * epoch: e, rate, lock, locked, nco, prompt_amp, offset_pwr); ".nco"
-     * is the commanded increment in chips per chip, and the last two are
-     * the epoch's last look's |P| and |O|^2. */
-    DP_CHECK (recs[n_rec - 6].value == (float)d->code_rate);
-    DP_CHECK (recs[n_rec - 5].value == (float)d->lock_stat);
-    DP_CHECK (recs[n_rec - 4].value == (float)dp_dll_get_locked (d));
+     * epoch: as above); ".nco"
+     * is the commanded increment in chips per chip, and the two after
+     * it the epoch's last look's |P| and |O|^2. */
+    DP_CHECK (recs[n_rec - 8].value == (float)d->code_rate);
+    DP_CHECK (recs[n_rec - 7].value == (float)d->lock_stat);
+    DP_CHECK (recs[n_rec - 6].value == (float)dp_dll_get_locked (d));
     const double nco_cmd
         = dp_nco_word_to_norm (d->code_nco.phase_inc) / d->inv_tsamps;
-    DP_CHECK (recs[n_rec - 3].value == (float)nco_cmd);
-    DP_CHECK (recs[n_rec - 2].value == (float)d->look_prompt_amp);
-    DP_CHECK (recs[n_rec - 1].value == (float)d->look_offset_pwr);
+    DP_CHECK (recs[n_rec - 5].value == (float)nco_cmd);
+    DP_CHECK (recs[n_rec - 4].value == (float)d->look_prompt_amp);
+    DP_CHECK (recs[n_rec - 3].value == (float)d->look_offset_pwr);
     DP_CHECK_MSG (d->look_prompt_amp > 0.0 && d->look_offset_pwr >= 0.0,
                   "the look's terms are recorded");
     DP_CHECK_MSG (fabs (nco_cmd - d->code_rate) > 5e-5,
@@ -3579,9 +3854,9 @@ main (void)
     DP_CHECK (dp_dll_set_telemetry (s2, tlm, "code2", 1) == DP_OK);
     size_t k2 = dp_dll_steps (s2, rx, L, out, 256);
     size_t n2 = dp_tlm_read (tlm, 512, recs, 512);
-    DP_CHECK (k2 > 0 && n2 > 0 && n2 % 7 == 0);
+    DP_CHECK (k2 > 0 && n2 > 0 && n2 % 9 == 0);
     DP_CHECK (n2
-              <= 7 * (k2 / 2 + 1)); /* one flush per epoch, not per partial */
+              <= 9 * (k2 / 2 + 1)); /* one flush per epoch, not per partial */
     dp_dll_destroy (s2);
 
     /* Blobs zero the attachment (deterministic) and set_state into an

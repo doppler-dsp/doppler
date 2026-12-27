@@ -951,8 +951,8 @@ def test_dll_refused_blob_changes_nothing() -> None:
     """A refused blob changes nothing on the instance that refused it
     (doppler#2092).
 
-    A 4-segment Dll with the symbol aid on and a 49-segment one without it
-    have blobs of the same size (48*45 = 32*64 + 8*14 bytes), so the
+    A 4-segment Dll with the symbol aid on and a 42-segment one without it
+    have blobs of the same size (56*38 = 32*64 + 8*10 bytes), so the
     binding's length check passes and the C restore is what refuses. It used
     to read the whole struct in first and check after, leaving the refusing
     instance with the blob's NULLs for its code and buffers. Asserted on the
@@ -973,8 +973,8 @@ def test_dll_refused_blob_changes_nothing() -> None:
         )
 
     aided = make(4)
-    aided.set_symbol_period(13.5)
-    b, twin = make(49), make(49)
+    aided.set_symbol_period(9.5)
+    b, twin = make(42), make(42)
     x = _stream(4 * 127 * 2, seed=3)
     for o in (aided, b, twin):
         o.steps(x)

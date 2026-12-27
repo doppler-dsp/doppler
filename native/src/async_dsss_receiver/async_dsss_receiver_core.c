@@ -1222,12 +1222,13 @@ typedef struct
   int    placed;   /* the two agree, so each close is one of the wraps   */
 } adr_epochs_t;
 
-/* The count starts over: number 0 is the next sample the receiver sees. */
+/* The count starts over: number 0 is at input sample `at`, the next one the
+   receiver sees. */
 static void
-adr_epoch_restart (dp_async_dsss_receiver_state_t *s)
+adr_epoch_restart (dp_async_dsss_receiver_state_t *s, uint64_t at)
 {
   s->ep_n = s->ep_last = 0;
-  s->ep_t              = (double)s->samples_in;
+  s->ep_t              = (double)at;
   s->ep_free           = 1;
 }
 
@@ -1985,9 +1986,38 @@ adr_track_period_chain (dp_async_dsss_receiver_state_t *s,
   return n;
 }
 
+/* The release rule of async-dsss-receiver.md section 10, run once a code
+ * period on the flags as it left them: both lock flags down, without a
+ * break, for longer than the hold time means the emitter is gone. One flag
+ * down is a degrade and leaves the clock alone; either flag up restarts it.
+ * With reacquire the rule is symbol lock alone, and the release goes back to
+ * searching instead of parking the receiver in lost. Returns 1 when the
+ * signal is to be let go.
+ *
+ * Once a period and not once a call, so that it does not depend on how the
+ * input was cut: read at a call's end and counted by the call's length, a
+ * call of a second let a good signal go for one low look at its end. */
+static int
+adr_release_clock (dp_async_dsss_receiver_state_t *s)
+{
+  if (s->fade_hold_samples == 0)
+    return 0;
+  if (s->rx->l.car_lock.locked
+      || (!s->reacquire && dp_dll_get_locked (s->dll)))
+    {
+      s->both_down_samples = 0;
+      return 0;
+    }
+  s->both_down_samples += s->tsamps;
+  return s->both_down_samples > adr_release_limit (s);
+}
+
+/* Track over x, a code period at a time. *used is what it took of x: all of
+ * it, or up to the period that let the signal go, with *gone set. */
 static size_t
 adr_track_chain (dp_async_dsss_receiver_state_t *s, const float _Complex *x,
-                 size_t x_len, float _Complex *out, size_t max_out)
+                 size_t x_len, float _Complex *out, size_t max_out,
+                 size_t *used, int *gone)
 {
   size_t emitted = 0;
   size_t pos     = 0;
@@ -2013,27 +2043,32 @@ adr_track_chain (dp_async_dsss_receiver_state_t *s, const float _Complex *x,
       const double t0   = x0 - (double)s->car_carry_len;
       memcpy (s->car_carry_buf + s->car_carry_len, x, take * sizeof (*x));
       s->car_carry_len += take;
-      pos = take;
+      pos   = take;
+      *used = take;
       if (s->car_carry_len < s->tsamps)
         return 0;
       emitted += adr_track_period_chain (
           s, s->car_carry_buf, t0, out + emitted, at ? at + emitted : NULL,
           max_out - emitted);
       s->car_carry_len = 0;
+      *gone            = adr_release_clock (s);
     }
 
-  while (pos + s->tsamps <= x_len)
+  while (!*gone && pos + s->tsamps <= x_len)
     {
       emitted += adr_track_period_chain (
           s, x + pos, x0 + (double)pos, out + emitted,
           at ? at + emitted : NULL, max_out - emitted);
       pos += s->tsamps;
+      *gone = adr_release_clock (s);
     }
 
-  size_t leftover = x_len - pos;
+  /* Let go: what is left of x is the next state's. */
+  const size_t leftover = *gone ? 0 : x_len - pos;
   if (leftover > 0)
     memcpy (s->car_carry_buf, x + pos, leftover * sizeof (*x));
   s->car_carry_len = leftover;
+  *used            = pos + leftover;
 
   /* The strobe's time, as an offset from the record's stamp: the stamp
      carries the absolute index, the float only what is left. */
@@ -2868,11 +2903,13 @@ dp_async_dsss_receiver_destroy (dp_async_dsss_receiver_state_t *state)
 
 static int adr_unheld (const dp_async_dsss_receiver_state_t *s);
 
-void
-dp_async_dsss_receiver_reset (dp_async_dsss_receiver_state_t *state)
+/* reset(), with the search's next sample at `at`: a release inside a call
+ * leaves the rest of the call to it. */
+static void
+adr_reset_at (dp_async_dsss_receiver_state_t *state, uint64_t at)
 {
-  adr_restart_search (state, state->samples_in);
-  adr_epoch_restart (state);
+  adr_restart_search (state, at);
+  adr_epoch_restart (state, at);
   adr_seed_refine_chain (state, 0.0, 0.0);
   adr_seed_track_chain (state, 0.0, 0.0, 0.0);
   adr_enter (state, adr_unheld (state));
@@ -2892,6 +2929,12 @@ dp_async_dsss_receiver_reset (dp_async_dsss_receiver_state_t *state)
   state->ref_pol   = 1;
   state->ref_known = 0;
   state->ref_trans = 0;
+}
+
+void
+dp_async_dsss_receiver_reset (dp_async_dsss_receiver_state_t *state)
+{
+  adr_reset_at (state, state->samples_in);
 }
 
 int
@@ -2950,7 +2993,7 @@ dp_async_dsss_receiver_set_telemetry (dp_async_dsss_receiver_state_t *state,
       const int a = adr_tlm_attach (state);
       if (a == DP_OK)
         {
-          adr_epoch_restart (state);
+          adr_epoch_restart (state, state->samples_in);
           return DP_OK;
         }
       if (a == DP_ERR_MEMORY)
@@ -2987,10 +3030,18 @@ adr_chain_bound (const dp_async_dsss_receiver_state_t *s, size_t x_len)
   if (parts == SIZE_MAX)
     return SIZE_MAX;
   const double ratio = s->rc->rate;
-  /* the stream's partials, the RateConverter's +1, and one hand-over's
+  /* The hand-overs: one, and with a release that searches again one more for
+     every hold time the call is long, since a signal handed over inside it is
+     let go only past one. */
+  const double n_ho
+      = 1.0
+        + (s->reacquire && !s->pooled
+               ? floor ((double)x_len / (double)(s->fade_hold_samples + 1))
+               : 0.0);
+  /* the stream's partials, the RateConverter's +1, and each hand-over's
      fresh Dll close and fresh RateConverter output */
   const double p = ceil (ratio * (double)parts) + 1.0
-                   + ceil ((double)s->segments * ratio) + 1.0;
+                   + n_ho * (ceil ((double)s->segments * ratio) + 1.0);
   size_t       bound;
   return dp_size_from_double (p, &bound) ? bound : SIZE_MAX;
 }
@@ -3097,37 +3148,6 @@ dp_async_dsss_receiver_seed (dp_async_dsss_receiver_state_t *state,
   return DP_OK;
 }
 
-/* The release rule of async-dsss-receiver.md section 10, run once per
- * tracking call: both lock flags down, without a break, for longer than
- * the confirm interval means the emitter is gone. One flag down is a
- * degrade and leaves the clock alone; either flag up restarts it.
- *
- * With reacquire the rule is the pool's (async-dsss-receiver.md section
- * 10): symbol lock alone, and the release resets the receiver to
- * searching instead of parking it in lost, so a receiver that is always
- * online finds the next signal without anyone calling reset(). */
-static void
-adr_release_clock (dp_async_dsss_receiver_state_t *s, size_t x_len)
-{
-  if (s->fade_hold_samples == 0)
-    return;
-  const bool up = s->reacquire ? s->rx->l.car_lock.locked
-                               : (dp_dll_get_locked (s->dll)
-                                  || s->rx->l.car_lock.locked);
-  if (up)
-    {
-      s->both_down_samples = 0;
-      return;
-    }
-  s->both_down_samples += x_len;
-  if (s->both_down_samples <= adr_release_limit (s))
-    return;
-  if (s->reacquire)
-    dp_async_dsss_receiver_reset (s);
-  else
-    adr_enter (s, DP_ASYNC_DSSS_RX_LOST);
-}
-
 /* The state a receiver that holds nothing is in: its own search, or, pooled,
  * idle until the controller seeds it (docs/design/async-dsss-receiver.md
  * §6). */
@@ -3207,9 +3227,9 @@ adr_collect_picks (dp_async_dsss_receiver_state_t *s,
   memcpy (s->excl, saved, sizeof saved);
 }
 
-/* steps()'s body. A hit, a refused hand-over or a decided refine hands the
- * rest of the call to itself here, so a call may pass through several
- * states; the public steps() below reports once, after all of them. */
+/* steps()'s body. A hit, a refused hand-over, a decided refine or a release
+ * hands the rest of the call to itself here, so a call may pass through
+ * several states; the public steps() below reports once, after all of them. */
 static size_t
 adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
            size_t x_len, float _Complex *out, size_t max_out)
@@ -3553,9 +3573,20 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
       return n_out;
     }
 
-  size_t n_out = adr_track_chain (state, x, x_len, out, max_out);
-  adr_release_clock (state, x_len);
-  return n_out;
+  size_t       used = 0;
+  int          gone = 0;
+  const size_t n_out
+      = adr_track_chain (state, x, x_len, out, max_out, &used, &gone);
+  if (!gone)
+    return n_out;
+  if (state->reacquire)
+    adr_reset_at (state, state->samples_in - (x_len - used));
+  else
+    adr_enter (state, DP_ASYNC_DSSS_RX_LOST);
+  /* The same call goes on in the state the release left. */
+  return n_out
+         + adr_steps (state, x + used, x_len - used, out + n_out,
+                      max_out - n_out);
 }
 
 /* One call's work as it was before the store: every symbol it produces is
@@ -4581,6 +4612,6 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
      does not carry: silent (NaN) until the next seed rebuilds it. */
   s->pt_valid = 0;
   /* Nor does it carry the epoch count, which starts over here. */
-  adr_epoch_restart (s);
+  adr_epoch_restart (s, s->samples_in);
   return DP_OK;
 }

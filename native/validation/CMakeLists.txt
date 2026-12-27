@@ -1121,6 +1121,22 @@ dp_gnu_compile_options(validate_async_dsss_pool_ghosts
 add_test(NAME validate_async_dsss_pool_ghosts
          COMMAND validate_async_dsss_pool_ghosts --check)
 
+# Twelve satellite passes over a pool of ten at the 415.1-B-1 point, scored
+# against the truth (docs/design/pool-constellation-scene.md). A report: a
+# whole scene is run by hand. The spot check holds the instrument only, the
+# schedule, the render at any thread count and the scorer's controls.
+add_executable(validate_async_dsss_pool_scene
+               ${CMAKE_CURRENT_SOURCE_DIR}/async_dsss_pool_scene.c)
+target_include_directories(validate_async_dsss_pool_scene
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_async_dsss_pool_scene
+                      PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_async_dsss_pool_scene
+                       PRIVATE -O3 -funroll-loops)
+add_test(NAME validate_async_dsss_pool_scene
+         COMMAND validate_async_dsss_pool_scene --check)
+
 # The refine at the 415.1-B-1 point: its per-dwell false-alarm rate on
 # noise against the design (one test an estimator, refine_sequential
 # false: pfa each, 2 pfa the hand-over taking either), and the hand-over

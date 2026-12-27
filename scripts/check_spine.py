@@ -197,7 +197,9 @@ certified in one report for all of them. Each object's line says where::
 its claim as section 4 of the report has it. The gate accepts the line only if
 the branch changes that ``results.md``, the report names the object
 (:func:`names_object`) and section 4 holds that limit, and says which of the
-three is missing (:func:`certified_in`). It answers Certify and nothing else:
+three is missing (:func:`certified_in`). The limit or the naming has to be new
+on the branch: a limit the base already had for that object measured the
+object as it was. It answers Certify and nothing else:
 the claim is new, so a missing page is still owed, and Explore keeps its own
 line for the code. A held missing report stays held.
 
@@ -286,6 +288,7 @@ from check_user_docs import (
 from check_user_docs import (
     _mentioned_tokens,
     example_names,
+    mentioned_in,
     names_used,
     parse_entries,
 )
@@ -524,6 +527,7 @@ class Tree(NamedTuple):
     guide: dict[str, set[str]]
     wraps: dict[str, str]
     changed: set[str]
+    was: dict[str, str]
     touched: set[str]
     contract: set[str]
     code: set[str]
@@ -982,6 +986,17 @@ def claims(text: str) -> tuple[list[str], list[str]]:
     return tokens, [w for w in bare if w.strip("-*")]
 
 
+def _at(root: Path, rev: str, rel: str) -> str:
+    """A file as ``rev`` has it, or empty."""
+    return subprocess.run(
+        ["git", "show", f"{rev}:{rel}"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+
+
 def changed_c(
     root: Path, rev: str, paths: Iterable[str]
 ) -> tuple[set[str], set[str], set[str]]:
@@ -1000,13 +1015,7 @@ def changed_c(
         source = rel.startswith("native/src/") and rel.endswith((".c", ".h"))
         if not (header or source) or "_ext" in rel.rsplit("/", 1)[-1]:
             continue
-        old = subprocess.run(
-            ["git", "show", f"{rev}:{rel}"],
-            cwd=root,
-            capture_output=True,
-            text=True,
-            check=False,
-        ).stdout
+        old = _at(root, rev, rel)
         new = _read(root / rel)
         was, now = code_and_words(old), code_and_words(new)
         if was[0] != now[0]:
@@ -1231,6 +1240,7 @@ def survey(
         guide=guide,
         wraps=wraps,
         changed=changed,
+        was={},
         touched=touched(changed, objects, names, wraps),
         contract=touched(contract, objects, names, wraps),
         code=touched(code, objects, names, wraps),
@@ -1362,12 +1372,12 @@ def check_explore(t: Tree, obj: str) -> list[Item]:
     ]
 
 
-def names_object(t: Tree, rel: str, obj: str) -> bool:
-    """Whether a report names the object, in backticks.
+def names_object(t: Tree, report: str, obj: str) -> bool:
+    """Whether a report's text names the object, in backticks.
 
     By its class, its header (``<obj>_core``) or a C symbol of its own.
     """
-    tokens = _mentioned_tokens(str(t.root / rel))
+    tokens = mentioned_in(report)
     symbols = {
         owner(tok[len(C_PREFIX) + 1 :], t.names)
         for tok in tokens
@@ -1377,11 +1387,19 @@ def names_object(t: Tree, rel: str, obj: str) -> bool:
     return bool(classes & tokens or f"{obj}_core" in tokens or obj in symbols)
 
 
+def limits_of(report: str) -> list[str]:
+    """The claims that hold in section 4 of a report's text."""
+    section = LIMITS_RE.search(report)
+    return LIMIT_RE.findall(section[1] if section else "")
+
+
 def certified_in(t: Tree, obj: str, reason: str) -> str:
     """What a "certified in" reason lacks, or empty when it holds.
 
     The report has to be one this branch changes, name the object
-    (:func:`names_object`) and have a limit of that name in section 4.
+    (:func:`names_object`) and have a limit of that name in section 4. The
+    limit or the naming has to be new on the branch: with both on the base
+    already, the change to the report is about something else.
     """
     m = CERTIFIED_RE.match(reason)
     if not m:
@@ -1391,11 +1409,16 @@ def certified_in(t: Tree, obj: str, reason: str) -> str:
         return f"there is no report `{m['report']}`"
     if rel not in t.changed:
         return f"the branch does not change `{rel}`"
-    if not names_object(t, rel, obj):
+    now, was = _read(t.root / rel), t.was.get(rel, "")
+    if not names_object(t, now, obj):
         return f"`{rel}` does not name {obj}, by class or header, in backticks"
-    section = LIMITS_RE.search(_read(t.root / rel))
-    if m["limit"] not in LIMIT_RE.findall(section[1] if section else ""):
+    if m["limit"] not in limits_of(now):
         return f"section 4 of `{rel}` has no limit '{m['limit']}'"
+    if m["limit"] in limits_of(was) and names_object(t, was, obj):
+        return (
+            f"`{rel}` named {obj} and had that limit before this branch, so "
+            "it does not measure what is new"
+        )
     return ""
 
 
@@ -1409,7 +1432,7 @@ def shared_report(t: Tree, obj: str) -> str:
     for name, rel in sorted(t.reports.items()):
         if name in t.objects or name in t.wraps:
             continue
-        if rel in t.changed and names_object(t, rel, obj):
+        if rel in t.changed and names_object(t, _read(t.root / rel), obj):
             return rel
     return ""
 
@@ -2065,6 +2088,14 @@ def main(argv: list[str] | None = None) -> int:
 
     gallery = {Path(g).name for g in a.gallery}
     t = survey(root, gallery, land, changed, contract, code, claimed)
+    # Each report the branch changes, as the base has it.
+    t = t._replace(
+        was={
+            rel: _at(root, rev, rel)
+            for rel in t.reports.values()
+            if rel in changed
+        }
+    )
     skips, bad_skips = parse_skips(messages, phases, t.objects)
     sames, bad_sames = parse_skips(messages, phases, t.objects, "Spine-same")
     errors += bad_skips + bad_sames

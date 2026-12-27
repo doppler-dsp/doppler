@@ -284,7 +284,8 @@ CaptureObj_write_csv (CaptureObject *self, PyObject *args, PyObject *kwds)
     {
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
                     "write_csv: close the capture first, name only probes it "
-                    "has, and give a path that can be written",
+                    "has, and give a path that can be written and is not its "
+                    "own file",
                     (long long)_rc);
       return NULL;
     }
@@ -520,8 +521,8 @@ static PyMethodDef CaptureObj_methods[] = {
     "ValueError\n"
     "    If the C call returns a negative value. The exception message is\n"
     "    ``write_csv: close the capture first, name only probes it has, and\n"
-    "    give a path that can be written``, with the return code appended\n"
-    "    (gh-869).\n"
+    "    give a path that can be written and is not its own file``, with the\n"
+    "    return code appended (gh-869).\n"
     "\n"
     "Examples\n"
     "--------\n"

@@ -756,6 +756,17 @@ main (void)
     DP_REQUIRE (raw != NULL);
     DP_CHECK (len == dp_tlm_capture_count (m) * sizeof (dp_tlm_rec_t));
     DP_CHECK (memcmp (raw, dp_tlm_capture_records (m), len) == 0);
+    /* Nor does a loaded one write its table over the file it came from. */
+    char own[3][sizeof path + 8];
+    snprintf (own[0], sizeof own[0], "%s", path[1]);
+    snprintf (own[1], sizeof own[1], "%s-meta", path[1]);
+    snprintf (own[2], sizeof own[2], "./%s", path[1]);
+    for (int k = 0; k < 3; k++)
+      DP_CHECK (dp_tlm_capture_write_csv (m, own[k], NULL) == DP_ERR_INVALID);
+    size_t again = 0;
+    char  *kept  = slurp (path[1], &again);
+    DP_CHECK (kept && again == len && memcmp (kept, raw, len) == 0);
+    free (kept);
     DP_CHECK (dp_tlm_capture_destroy (m) == DP_OK);
 
     /* A file with its end missing, or part of a record too much, is refused,

@@ -125,17 +125,19 @@ typedef char dp_tlm_rec_fits_slot[sizeof (dp_tlm_rec_t)
 /**
  * Maximum probes per context.  Registration fails once full.
  *
- * Sized for a composed object and all its children on one context (an
- * AsyncDsssReceiver registers about thirty probes). The table is a
- * flat array in the context, 64 bytes a probe, and nothing on the emit
- * path scales with it; the lossless capture's ring is sized from the
- * probes actually registered (dp_tlm_block_bound()), not from this.
+ * Sized for the largest composition on one context: an AsyncDsssPool of 16
+ * receivers, every probe on, with room beside it. The table is a flat array
+ * in the context and nothing on the emit path scales with it; the lossless
+ * capture's ring is sized from the probes actually registered
+ * (dp_tlm_block_bound()), not from this.
  */
-#define DP_TLM_MAX_PROBES 512
+#define DP_TLM_MAX_PROBES 2048
+/** Maximum columns of one dp_tlm_events() call. */
+#define DP_TLM_MAX_COLUMNS 512
 /** Maximum probe-name length including the NUL terminator. */
 #define DP_TLM_NAME_MAX 32
-/** Maximum enables per context, the block's included. */
-#define DP_TLM_MAX_ENABLES 128
+/** Maximum enables per context, the block's included; sized as the probes. */
+#define DP_TLM_MAX_ENABLES 512
 
 /**
  * @brief One enable: its latest event, and the count of its object's input.
@@ -1393,7 +1395,7 @@ dp_tlm_event_take (dp_tlm_t *t, const dp_tlm_event_t *ev, size_t n)
  * @param t    Context; NULL is a no-op.
  * @param ev   The event.
  * @param id   Its probes, one a column; a negative one is skipped.
- * @param n_id Columns, at most ::DP_TLM_MAX_PROBES.
+ * @param n_id Columns, at most ::DP_TLM_MAX_COLUMNS; more write nothing.
  * @param at   The sample of the block each event was observed on, from 0 and
  *             never falling.
  * @param row  The values, @p n rows of @p n_id, as the loop holds them; a

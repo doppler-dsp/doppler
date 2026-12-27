@@ -352,11 +352,11 @@ stretch (dp_tlm_t *t, const dp_tlm_event_t *ev, const int32_t *id, size_t n_id,
   {
     ROOM = 1024 /* records; no fewer than one event can have */
   };
-  typedef char one_event_fits[DP_TLM_MAX_PROBES <= ROOM ? 1 : -1];
+  typedef char one_event_fits[DP_TLM_MAX_COLUMNS <= ROOM ? 1 : -1];
   (void)sizeof (one_event_fits);
   dp_tlm_rec_t     r[ROOM];
   uint16_t         end[DP_TLM_ROWS];
-  kept_t           kept[DP_TLM_MAX_PROBES];
+  kept_t           kept[DP_TLM_MAX_COLUMNS];
   dp_tlm_enable_t *e = &t->enables[ev->enable];
   /* An enable somebody else latches: the rows are all of its latest event. */
   const int      theirs = !ev->own && ev->enable > 0;
@@ -435,7 +435,7 @@ void
 dp_tlm_events (dp_tlm_t *t, const dp_tlm_event_t *ev, const int32_t *id,
                size_t n_id, const size_t *at, const double *row, size_t n)
 {
-  if (!t || n_id > DP_TLM_MAX_PROBES)
+  if (!t || n_id > DP_TLM_MAX_COLUMNS)
     return;
   for (size_t i = 0; i < n; i += DP_TLM_ROWS)
     stretch (t, ev, id, n_id, at + i, row + i * n_id,

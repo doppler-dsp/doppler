@@ -30,18 +30,18 @@ on, in millions of input samples a second:
 
 | object                      | samples a symbol | unwatched | every event | every 10th | cadence of 10,000 samples |
 | --------------------------- | ---------------- | --------- | ----------- | ---------- | ------------------------- |
-| `SymbolSync`                | 4                | 178.0     | 137.1       | 168.4      | 173.5                     |
-| `SymbolSync`                | 8                | 331.6     | 224.8       | 314.4      | 325.2                     |
-| `RateSync`                  | 4                | 63.7      | 54.9        | 62.8       | 60.6                      |
-| `MpskReceiver`              | 8                | 40.2      | 36.8        | 40.4       | 40.3                      |
-| `MpskReceiverR`, real input | 16               | 65.4      | 59.8        | 63.3       | 64.2                      |
-| `Costas`                    | 124              | 1125.9    | 1041.0      | 1093.0     | 1108.1                    |
-| `Dll`                       | 124              | 618.7     | 591.9       | 608.0      | 612.1                     |
-| `Despreader`                | 124              | 184.9     | 180.0       | 183.9      | 184.6                     |
+| `SymbolSync`                | 4                | 178.7     | 138.7       | 169.4      | 174.9                     |
+| `SymbolSync`                | 8                | 332.6     | 261.9       | 315.1      | 326.5                     |
+| `RateSync`                  | 4                | 64.6      | 55.6        | 62.5       | 62.4                      |
+| `MpskReceiver`              | 8                | 42.0      | 37.7        | 40.5       | 40.6                      |
+| `MpskReceiverR`, real input | 16               | 64.6      | 59.2        | 63.6       | 64.2                      |
+| `Costas`                    | 124              | 1125.5    | 1040.3      | 1091.1     | 1108.2                    |
+| `Dll`                       | 124              | 620.7     | 593.1       | 609.5      | 614.3                     |
+| `Despreader`                | 124              | 184.6     | 180.2       | 184.0      | 184.9                     |
 
 Reading the records is in it. A cadence is the cheap way to watch for long.
-Measured on one x86-64 machine, in blocks of 65,536 samples; from a build tree
-of the library, this prints yours:
+The better of two runs on one x86-64 machine, in blocks of 65,536 samples; from
+a build tree of the library, this prints yours:
 
 ```text
 build/native/validation/validate_dp_tlm_cost

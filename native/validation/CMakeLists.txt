@@ -413,6 +413,19 @@ dp_gnu_compile_options(validate_dp_tlm_clock PRIVATE -O3)
 add_test(NAME validate_dp_tlm_clock
          COMMAND validate_dp_tlm_clock --check)
 
+# What watching costs (doppler#4164). The table is a timing, so it is printed
+# on purpose and not checked; `--check` holds only that no output changes.
+add_executable(validate_dp_tlm_cost
+               ${CMAKE_CURRENT_SOURCE_DIR}/dp_tlm_cost.c)
+target_include_directories(validate_dp_tlm_cost
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests
+                                   ${CMAKE_SOURCE_DIR}/native/benchmarks)
+target_link_libraries(validate_dp_tlm_cost PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_dp_tlm_cost PRIVATE -O3)
+add_test(NAME validate_dp_tlm_cost
+         COMMAND validate_dp_tlm_cost --check)
+
 # The sync word search's false alarms and its place, against the closed form
 # and against the search without a span.
 add_executable(validate_syncword_verify

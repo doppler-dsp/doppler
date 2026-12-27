@@ -115,6 +115,12 @@ definition = "A Gardner-style symbol synchronizer with an interpolating resample
 samples = 1
 headline = true
 
+["c:symsync::steps_sps8"]
+name = "Symbol timing recovery, 8 samples a symbol"
+unit = "sample"
+definition = "The symbol synchronizer of `steps` on a signal with twice the samples a symbol, per input sample."
+samples = 1
+
 ["c:mpsk_receiver::steps[sps=4,agc=0]"]
 name = "M-PSK receiver, 4 samples per symbol"
 unit = "sample"
@@ -4761,10 +4767,10 @@ definition = "One event placed on an input sample and one probe reporting on it,
 domain = "call"
 count = 1
 
-["c:dp_tlm::latch_2"]
-name = "Placing a part's event, one probe"
+["c:dp_tlm::events_7"]
+name = "Placing an event, seven probes"
 unit = "call"
-definition = "The same with the place carried twice, through a part that takes every other sample and through the object's own count of its input."
+definition = "An event with seven values, handed over 64 events at a time, as an object does with its symbols."
 domain = "call"
 count = 1
 
@@ -4792,4 +4798,10 @@ samples = 1
 name = "M-PSK receiver to bits, 8 samples per symbol"
 unit = "sample"
 definition = "The full receive chain with the AGC on, BPSK, delivering hard bits, at 8 samples per symbol, per input sample."
+samples = 1
+
+["py:ratesync::test_bench_steps_gardner_watched"]
+name = "Symbol timing recovery with telemetry on"
+unit = "sample"
+definition = "The matched-filter timing loop with the Gardner detector and all eight probes attached, the records read after each block, over a 65,536-sample block; throughput counts input samples."
 samples = 1

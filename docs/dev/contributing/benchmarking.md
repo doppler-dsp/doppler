@@ -12,13 +12,21 @@ per-iteration data, and writes dated JSON snapshots to
 
 Which target answers which question:
 
-| question                         | target                                                            |
-| -------------------------------- | ----------------------------------------------------------------- |
-| how fast is this tree, here, now | `make bench` (all, a `GROUP=` or a `ROW=`)                        |
-| is commit B slower than commit A | [`make bench-ab`](#comparing-two-commits-make-bench-ab)           |
-| what does a release publish      | [a release set, end to end](#a-release-set-end-to-end)            |
-| where did a pass's time go       | [the timing record](#where-the-time-in-a-pass-went)               |
-| does a row answer at two floors  | [`make bench-levels`](#levels-the-rows-that-answer-at-two-floors) |
+| question                          | target                                                            |
+| --------------------------------- | ----------------------------------------------------------------- |
+| how fast is this tree, here, now  | `make bench` (all, a `GROUP=` or a `ROW=`)                        |
+| is commit B slower than commit A  | [`make bench-ab`](#comparing-two-commits-make-bench-ab)           |
+| what does a release publish       | [a release set, end to end](#a-release-set-end-to-end)            |
+| where did a pass's time go        | [the timing record](#where-the-time-in-a-pass-went)               |
+| does a row answer at two floors   | [`make bench-levels`](#levels-the-rows-that-answer-at-two-floors) |
+| what does watching an object cost | `validate_dp_tlm_cost`, below                                     |
+
+`native/validation/dp_tlm_cost.c` prints
+[the guide's table](../../guide/telemetry.md#cost): every object that reports,
+unwatched and at each decimation and cadence, taking turns in one process. Run
+it after a change to `dp_tlm` or to an object's rows, and copy the table. It
+gives no verdict on a commit. Whether an object got slower, watched or not, is
+`make bench-ab`'s to say, on the object's own rows.
 
 ______________________________________________________________________
 

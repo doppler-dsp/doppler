@@ -519,6 +519,7 @@ typedef struct
     uint64_t both_down_samples; 
     uint64_t refused_hits;      
     uint64_t carrier_lock_n_noncoh; 
+    int polarity_known; 
   } dp_async_dsss_receiver_status_t;
 
   dp_async_dsss_receiver_status_t dp_async_dsss_receiver_status (

@@ -2331,6 +2331,12 @@ typedef struct
                                      count, the updates one decision sums
                                      (dp_async_dsss_receiver_get_carrier_lock_n_noncoh()):
                                      fixed at create.                     */
+    int polarity_known; /**< The symbols' sign is known, so they are not
+                             inverted:
+                             dp_async_dsss_receiver_get_polarity_known().
+                             `locked` does not wait for it. Always 0 with
+                             the reference off
+                             (dp_async_dsss_receiver_configure_reference()). */
   } dp_async_dsss_receiver_status_t;
 
   /**

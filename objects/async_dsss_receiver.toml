@@ -331,10 +331,11 @@ result_fields = [
     { name = "both_down_samples", type = "uint64_t" },
     { name = "refused_hits", type = "uint64_t" },
     { name = "carrier_lock_n_noncoh", type = "uint64_t" },
+    { name = "polarity_known", type = "int" },
 ]
 single = true
 record_name = "ReceiverStatus"
-record_doc = "AsyncDsssReceiver's status record: state (0 searching, 1 refining, 2 tracking, 4 lost), the live estimates, the five lock flags, and the two clocks in input samples."
+record_doc = "AsyncDsssReceiver's status record: state (0 searching, 1 refining, 2 tracking, 4 lost), the live estimates, the five lock flags, the two clocks in input samples, and whether the symbols' sign is known."
 record_module = "doppler.dsss"
 
 [[async_dsss_receiver.methods]]

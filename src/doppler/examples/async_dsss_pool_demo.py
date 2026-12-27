@@ -214,7 +214,8 @@ def run(pushes) -> dict:
     -------
     rec : dict
         ``state``, ``phase``, ``locked`` (symbol lock) and ``usable``
-        (``status().locked``, all locks up), each ``(pushes, receivers)``;
+        (``status().locked``, all locks up, and ``polarity_known``, so the
+        symbols are not inverted), each ``(pushes, receivers)``;
         ``symbols``, every symbol each receiver emitted, and ``sym_push``,
         the push that emitted each; and the pool's ``released_lost`` and
         ``released_duplicate`` counts.
@@ -242,7 +243,7 @@ def run(pushes) -> dict:
                 st.chip_phase,
                 st.symbol_locked,
             )
-            usable[e, i] = st.locked
+            usable[e, i] = st.locked and st.polarity_known
             symbols[i].append(np.array(pool.symbols(i)))
     return {
         "state": state,
@@ -301,14 +302,15 @@ def own_symbols(rec: dict, held: np.ndarray, k: int, end: int):
     """Give emitter ``k``'s symbols, and the push each came from.
 
     They are those of the first receiver to hold it, from the first push that
-    ends with ``status().locked`` up until the emitter leaves at push ``end``.
-    Symbol lock comes up sooner, while the timing is still settling. Once
-    ``locked`` has been up nothing is left out, even where it drops: a missing
-    piece would read as lost symbols.
+    starts with ``status().locked`` up and the sign known until the emitter
+    leaves at push ``end``: the push that finds the sign still holds symbols
+    from before. Symbol lock comes up sooner, while the timing is still
+    settling. From there nothing is left out, even where a flag drops: a
+    missing piece would read as lost symbols.
     """
     i = int(np.flatnonzero((held == k).any(axis=0))[0])
     up = rec["usable"][:, i] == 1
-    first = int(np.argmax(up & (held[:, i] == k)))
+    first = int(np.argmax(up & (held[:, i] == k))) + 1
     push = rec["sym_push"][i]
     on = (push >= first) & (push < end)
     return rec["symbols"][i][on], push[on]
@@ -320,17 +322,15 @@ def read_data(sym, push, em):
     :class:`~doppler.ber.BerMeter` finds where the symbols lie in what the
     emitter sent by detecting a marker, a stretch of its data, against a
     false-alarm limit, or it refuses. The pushes the symbols came in say
-    where to look. The marker's phase is the receiver's half turn, which the
-    pool does not settle (#4041), so the errors choose neither the place nor
-    the sign.
+    where to look. The marker's phase says whether the symbols are inverted,
+    and the pool has settled that, so an inverted one is refused. The errors
+    choose neither the place nor the sign.
 
     One marker is near the stream's start and one near its end. A symbol lost
     or repeated between them moves the second, so both must give one lag.
 
     Returns
     -------
-    sign : int
-        The receiver's half turn, +1 or -1.
     ber : BerInterval
         The bit error rate over the data symbols, the code-only ones left
         out and the first marker too, with its confidence interval.
@@ -361,16 +361,15 @@ def read_data(sym, push, em):
         assert meter.align(
             sym, t0=t0 - base, n_marker=MARKER, lag_span=2 * SLACK
         ), "its data was not found in the symbols"
-        at.append((meter.lag, 1 if np.cos(meter.phase) > 0 else -1))
-    assert at[0][0] == at[1][0], "a symbol was lost or repeated"
-    assert at[0][1] == at[1][1], "the sign changed"
-    lag, sign = at[1]
-    sent = base + lag  # the symbol sent, for the first one read
+        assert np.cos(meter.phase) > 0, "its symbols are inverted"
+        at.append(meter.lag)
+    assert at[0] == at[1], "a symbol was lost or repeated"
+    sent = base + at[1]  # the symbol sent, for the first one read
     for f in range(sent // frame * frame, sent + len(sym), frame):
         meter.score(sym, max(f + only - sent, 0), max(f + frame - sent, 0))
     ber = meter.ber()
     assert ber.lo < MAX_BER, f"{ber.errors} of {ber.symbols} bits wrong"
-    return sign, ber
+    return ber
 
 
 def check(rec: dict, held: np.ndarray, emitters) -> dict:
@@ -405,7 +404,7 @@ def check(rec: dict, held: np.ndarray, emitters) -> dict:
     # Every receiver holding a signal at the end has symbol lock.
     for i in range(N_RECEIVERS):
         assert rec["locked"][-1, i] == 1, f"receiver {i} not symbol-locked"
-    # Each emitter's data is its own.
+    # Each emitter's data is its own, and not inverted.
     data = {}
     for k, (name, _, _, (_, b)) in enumerate(EMITTERS):
         try:
@@ -442,10 +441,10 @@ def main(out_path: str = "async_dsss_pool_demo.png") -> None:
         f"({rec['released_lost']} release(s), "
         f"{rec['released_duplicate']} duplicate(s)) and took D"
     )
-    for name, (sign, ber) in t["data"].items():
+    for name, ber in t["data"].items():
         print(
-            f"{name}: half turn {sign:+d}; with it, {ber.errors} of "
-            f"{ber.symbols} data bits wrong, a rate of at most {ber.hi:.1e}"
+            f"{name}: {ber.errors} of {ber.symbols} data bits wrong, "
+            f"a rate of at most {ber.hi:.1e}"
         )
 
     colors = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728"]

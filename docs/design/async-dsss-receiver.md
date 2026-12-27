@@ -2620,6 +2620,11 @@ every output from the declaring sample on is multiplied by it.
 an upright lock reads it positive, and a window that sums negative is an
 inverted lock. The payload harness scores under the same map.
 
+**Where it is on.** `Ccsds415Receiver` and each receiver of `Ccsds415Pool`. The
+pool's search emits no symbols and has none. `AsyncDsssReceiver` and
+`AsyncDsssPool` do not assume the frame has a window; the first takes one with
+`configure_reference()`, the second has no setting.
+
 **The window contract.** Every window of 43 or more is taken; 1 is always
 refused; a window is refused when no transition count meets the target at
 its span. Windows below 43 are whatever the threshold returns and carry no

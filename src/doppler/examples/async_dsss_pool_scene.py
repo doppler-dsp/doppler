@@ -129,7 +129,8 @@ def run(pushes) -> dict:
     -------
     rec : dict
         ``state``, ``doppler``, ``phase``, ``locked`` (symbol lock) and
-        ``usable`` (``status().locked``), each ``(pushes, receivers)``;
+        ``usable`` (``status().locked`` and ``polarity_known``), each
+        ``(pushes, receivers)``;
         ``symbols``, every symbol each receiver emitted, and ``sym_push``,
         the push that emitted each; and the pool's release counts.
     """
@@ -156,7 +157,7 @@ def run(pushes) -> dict:
             rec["doppler"][e, i] = st.doppler_hz
             rec["phase"][e, i] = st.chip_phase
             rec["locked"][e, i] = st.symbol_locked
-            rec["usable"][e, i] = st.locked
+            rec["usable"][e, i] = st.locked and st.polarity_known
             symbols[i].append(np.array(pool.symbols(i)))
     rec["symbols"] = [np.concatenate(s) for s in symbols]
     rec["sym_push"] = [
@@ -260,11 +261,11 @@ def main(out_path: str = "async_dsss_pool_scene.png") -> None:
     held = holder_of(rec, emitters)
     res = check(rec, held, emitters)
     for name, ms in res["held_ms"].items():
-        sign, ber = res["data"][name]
+        ber = res["data"][name]
         print(
             f"{name}: held {ms:.0f} ms after it arrived; locked, its carrier "
-            f"stays within {res['off_hz'][name]:.1f} Hz; half turn "
-            f"{sign:+d}, {ber.errors} of {ber.symbols} data bits wrong, a "
+            f"stays within {res['off_hz'][name]:.1f} Hz; "
+            f"{ber.errors} of {ber.symbols} data bits wrong, a "
             f"rate of at most {ber.hi:.1e}"
         )
     r = rec["released"]

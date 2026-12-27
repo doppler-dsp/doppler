@@ -49,8 +49,9 @@
  *     taken by the receiver B freed;
  *   - every receiver has symbol lock at the end;
  *   - each emitter's data is what it sent, measured by the library's BER
- *     meter. The pool leaves the half turn of a carrier lock unsettled
- *     (#4041), so the sign is the phase of the marker the meter detects.
+ *     meter, and not inverted. The pool settles the half turn of a carrier
+ *     lock from the frame's code-only opening (status().polarity_known), and
+ *     the phase of the marker the meter detects checks it.
  *
  * The design is docs/design/async-dsss-receiver.md, sections 5 to 9.
  *
@@ -268,20 +269,19 @@ holder_of (const dp_async_dsss_receiver_status_t *st,
  *  The meter finds where the symbols lie in what the emitter sent by
  *  detecting a marker, a stretch of its data, against a false-alarm limit, or
  *  it refuses. The pushes the symbols came in say where to look. The marker's
- *  phase is the receiver's half turn, which the pool does not settle (#4041),
- *  so the errors choose neither the place nor the sign.
+ *  phase says whether the symbols are inverted, and the pool has settled
+ *  that, so an inverted one is refused. The errors choose neither the place
+ *  nor the sign.
  *
  *  One marker is near the stream's start and one near its end. A symbol lost
  *  or repeated between them moves the second, so both must give one lag.
  *
- *  @param sign  The receiver's half turn, +1 or -1.
  *  @param ber   The bit error rate over the data symbols, the code-only ones
  *               left out and the first marker too, with its interval.
  *  @return NULL, or what is wrong. */
 static const char *
 read_data (const float complex *sym, const size_t *at, size_t n,
-           const struct source *em, size_t push, int *sign,
-           dp_ber_interval_t *ber)
+           const struct source *em, size_t push, dp_ber_interval_t *ber)
 {
   const long frame = DP_CCSDS_415_FRAME_SYM;
   const long only  = DP_CCSDS_415_CODE_ONLY_SYM;
@@ -310,7 +310,7 @@ read_data (const float complex *sym, const size_t *at, size_t n,
   const long            base  = ends[0] > SLACK ? ends[0] - SLACK : 0;
   dp_ber_meter_state_t *meter = dp_ber_meter_create (2, 0, 0.0);
   const char           *why   = NULL;
-  int                   lag[2], turn[2];
+  int                   lag[2];
   if (!meter
       || dp_ber_meter_set_truth (meter, em->payload + base,
                                  em->n_sym - (size_t)base)
@@ -323,13 +323,12 @@ read_data (const float complex *sym, const size_t *at, size_t n,
       if (!dp_ber_meter_align (meter, sym, n, (size_t)t0, MARKER, 0, 2 * SLACK,
                                0.0))
         why = "its data was not found in the symbols";
-      lag[i]  = dp_ber_meter_get_lag (meter);
-      turn[i] = cos (dp_ber_meter_get_phase (meter)) > 0.0 ? 1 : -1;
+      else if (cos (dp_ber_meter_get_phase (meter)) < 0.0)
+        why = "its symbols are inverted";
+      lag[i] = dp_ber_meter_get_lag (meter);
     }
   if (!why && lag[0] != lag[1])
     why = "a symbol was lost or repeated";
-  if (!why && turn[0] != turn[1])
-    why = "the sign changed";
   if (!why)
     {
       const long sent = base + lag[1]; /* sent, for the first one read */
@@ -339,8 +338,7 @@ read_data (const float complex *sym, const size_t *at, size_t n,
           dp_ber_meter_score (meter, sym, n, from > 0 ? (size_t)from : 0,
                               to > 0 ? (size_t)to : 0);
         }
-      *sign = turn[1];
-      *ber  = dp_ber_meter_ber (meter);
+      *ber = dp_ber_meter_ber (meter);
       if (ber->lo >= MAX_BER)
         why = "too many of its bits are wrong";
     }
@@ -394,11 +392,13 @@ main (void)
   int *locked = malloc ((size_t)N_PUSHES * N_RECEIVERS * sizeof *locked);
   DP_REQUIRE_FMT (x && noise && sym && held && locked, "the buffers allocate");
   /* What each emitter's holder gave while it was on the air, from when the
-     receiver was locked, and the push each symbol came from: at most a symbol
-     and a bit for each it sent. */
+     receiver was locked and knew the sign, and the push each symbol came
+     from: at most a symbol and a bit for each it sent. */
   float complex *own[N_EM];
   size_t        *own_at[N_EM], own_n[N_EM] = { 0 }, own_cap[N_EM];
   size_t         own_rx[N_EM] = { 0 }; /* the receiver, from 1; 0 is none */
+  int            ready[N_RECEIVERS] = { 0 }; /* locked and the sign known, as
+                                                the last push left it */
   for (size_t k = 0; k < N_EM; k++)
     {
       own_cap[k] = src[k]->n_sym;
@@ -445,11 +445,13 @@ main (void)
                           "receiver %zu gave %zu symbols past the bound %zu",
                           i, n, need);
           /* An emitter's symbols are those of the first receiver to hold it,
-             from the first push that ends with `locked` up until it leaves.
-             Nothing is left out after that, even where it drops: a missing
-             piece would read as lost symbols. */
-          if (k >= 0 && !own_rx[k] && st.locked)
+             from the first push that starts with `locked` up and the sign
+             known until it leaves: the push that finds the sign still holds
+             symbols from before. Nothing is left out after that, even where
+             a flag drops: a missing piece would read as lost symbols. */
+          if (k >= 0 && !own_rx[k] && ready[i])
             own_rx[k] = i + 1;
+          ready[i] = k >= 0 && st.locked && st.polarity_known;
           for (size_t m = 0; m < N_EM; m++)
             {
               if (own_rx[m] != i + 1 || e >= EMITTERS[m].end)
@@ -510,16 +512,15 @@ main (void)
         }
     }
 
-  /* Each emitter's data is its own, read with the sign its own code-only
-     openings gave. It counts from when the receiver is locked:
-     symbol lock comes up sooner, while the timing is still settling. */
-  int               half_turn[N_EM] = { 0 };
-  dp_ber_interval_t ber[N_EM]       = { 0 };
+  /* Each emitter's data is its own, and not inverted. It counts from when the
+     receiver is locked and has settled the sign: symbol lock comes up sooner,
+     while the timing is still settling. */
+  dp_ber_interval_t ber[N_EM] = { 0 };
   for (size_t k = 0; k < N_EM; k++)
     {
       const char *name = EMITTERS[k].name;
-      const char *why  = read_data (own[k], own_at[k], own_n[k], src[k], push,
-                                    &half_turn[k], &ber[k]);
+      const char *why
+          = read_data (own[k], own_at[k], own_n[k], src[k], push, &ber[k]);
       DP_REQUIRE_FMT (why == NULL, "%s: %s", name, why);
     }
 
@@ -551,11 +552,8 @@ main (void)
           b_rx, release_ms, (unsigned long long)pool->released_lost,
           (unsigned long long)pool->released_duplicate);
   for (size_t k = 0; k < N_EM; k++)
-    printf (
-        "%s: half turn %+d; with it, %zu of %zu data bits wrong, a rate of "
-        "at most %.1e\n",
-        EMITTERS[k].name, half_turn[k], ber[k].errors, ber[k].symbols,
-        ber[k].hi);
+    printf ("%s: %zu of %zu data bits wrong, a rate of at most %.1e\n",
+            EMITTERS[k].name, ber[k].errors, ber[k].symbols, ber[k].hi);
 
   /* The pool owns its receivers and its search; destroy() frees them all.
      The buffers and the sources are the caller's. */

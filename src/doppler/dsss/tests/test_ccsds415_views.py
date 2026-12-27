@@ -3,12 +3,13 @@
 ``Ccsds415Receiver`` and ``Ccsds415Pool`` are second constructors over the
 async DSSS receiver and pool, built from ``dp_ccsds_415_rx()``'s table
 (``doppler/ccsds/ccsds_415.h``). The table's arguments outside the point's
-numbers equal the binding's defaults, so each view's state blob equals the
-full class's built from the point's numbers alone. A blob does not carry
-every argument (pd, fade_hold_s and five more are config no blob holds):
-the C test (``_test_the_ccsds415_view_is_the_point``) reads each argument
-back from the built receiver. Here: the blob, and each refusal's sentence
-at both sides of each edge.
+numbers equal the binding's defaults, so the receiver view's state blob equals
+the full class's built from the point's numbers alone, given its window; the
+pool's receivers have the window too, and the full pool cannot. A blob does not
+carry every argument (pd, fade_hold_s and five more are config no blob holds):
+the C test (``_test_the_ccsds415_view_is_the_point``) reads each argument back
+from the built receiver. Here: the blob, and each refusal's sentence at both
+sides of each edge.
 """
 
 from __future__ import annotations
@@ -94,10 +95,23 @@ def test_the_default_lets_go_and_zero_does_not(code):
     assert left["default"] == left["0.3"]
 
 
+def _window_bytes(code, fc, refine, *fs):
+    """What a code-only window adds to one receiver's state."""
+    rx = AsyncDsssReceiver(code, **_point(fc, refine, *fs), reacquire=True)
+    before = len(rx.get_state())
+    rx.configure_reference(window_len=CODE_ONLY)
+    return len(rx.get_state()) - before
+
+
 @pytest.mark.parametrize("refine", [True, False])
 @pytest.mark.parametrize("fc", CARRIERS)
 def test_the_pool_view_is_the_full_pool_at_the_point(code, fc, refine):
-    """As the receiver's, for a pool of two on one thread."""
+    """The full pool of two on one thread, and each receiver's code-only
+    window besides, which only the 415 pool has: its state is longer by
+    what the window adds to a receiver of its own, twice. Which arguments
+    each receiver is built from is C's to check, on the receivers
+    themselves (_test_the_ccsds415_pool_is_the_point). Rejects a view that
+    drops the carrier or the refine, whose state would not change with it."""
     v = Ccsds415Pool(
         code,
         n_receivers=2,
@@ -107,7 +121,16 @@ def test_the_pool_view_is_the_full_pool_at_the_point(code, fc, refine):
         refine=refine,
     )
     full = AsyncDsssPool(code, n_receivers=2, threads=1, **_point(fc, refine))
-    assert v.get_state() == full.get_state()
+    assert len(v.get_state()) - len(full.get_state()) == 2 * _window_bytes(
+        code, fc, refine
+    )
+    for other in (
+        {"carrier_freq_hz": sum(CARRIERS) - fc},
+        {"refine": not refine},
+    ):
+        kw = {"carrier_freq_hz": fc, "refine": refine, **other}
+        w = Ccsds415Pool(code, n_receivers=2, fade_hold_s=0.4, threads=1, **kw)
+        assert v.get_state() != w.get_state(), other
 
 
 @pytest.mark.parametrize("cls", [Ccsds415Receiver, Ccsds415Pool])
@@ -133,12 +156,16 @@ def test_the_views_take_the_captures_rate(code, fc, fs):
     pool = Ccsds415Pool(
         code, carrier_freq_hz=fc, fade_hold_s=0.4, sample_rate=fs, **kw
     )
-    assert (
-        pool.get_state()
-        == AsyncDsssPool(code, **kw, **_point(fc, True, fs)).get_state()
-    )
+    full_pool = AsyncDsssPool(code, **kw, **_point(fc, True, fs))
+    assert len(pool.get_state()) - len(
+        full_pool.get_state()
+    ) == 2 * _window_bytes(code, fc, True, fs)
     default = Ccsds415Receiver(code, carrier_freq_hz=fc, fade_hold_s=0.4)
     assert v.get_state() != default.get_state()
+    default_pool = Ccsds415Pool(
+        code, carrier_freq_hz=fc, fade_hold_s=0.4, **kw
+    )
+    assert pool.get_state() != default_pool.get_state()
 
 
 #: The carrier window's low edge as ccsds_415.h derives it: a symbol is one

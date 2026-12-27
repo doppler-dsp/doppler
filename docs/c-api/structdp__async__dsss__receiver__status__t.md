@@ -50,6 +50,7 @@ _One consistent picture of what the receiver is doing, by value._ [More...](#det
 |  double | [**lock\_threshold**](#variable-lock_threshold)  <br> |
 |  int | [**locked**](#variable-locked)  <br> |
 |  double | [**mpsk\_last\_error**](#variable-mpsk_last_error)  <br> |
+|  int | [**polarity\_known**](#variable-polarity_known)  <br> |
 |  uint64\_t | [**refused\_hits**](#variable-refused_hits)  <br> |
 |  int | [**state**](#variable-state)  <br> |
 |  uint64\_t | [**state\_samples**](#variable-state_samples)  <br> |
@@ -351,6 +352,23 @@ double dp_async_dsss_receiver_status_t::mpsk_last_error;
 
 Post-despread carrier residual, rad. 
  
+
+
+        
+
+<hr>
+
+
+
+### variable polarity\_known 
+
+```C++
+int dp_async_dsss_receiver_status_t::polarity_known;
+```
+
+
+
+The symbols' sign is known, so they are not inverted: [**dp\_async\_dsss\_receiver\_get\_polarity\_known()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_get_polarity_known). `locked` does not wait for it. Always 0 with the reference off ([**dp\_async\_dsss\_receiver\_configure\_reference()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_configure_reference)). 
 
 
         

@@ -2972,6 +2972,178 @@ _test_the_ccsds415_pool_is_the_point (void)
   return 0;
 }
 
+/* Ccsds415Pool finds the sign of each receiver's bits, as Ccsds415Receiver
+ * does (#4041). BPSK carrier recovery leaves it to chance, so two pools are
+ * fed one stream, the second one's negated: every loop is even in the signal,
+ * so the second pool's receivers do what the first's do and lock half a turn
+ * away, and between them every emitter is met with both signs.
+ *
+ * A and B are on the air from the start, B leaves and C takes the receiver it
+ * freed. Each of the three:
+ *   - has its sign found, and the two pools find opposite ones;
+ *   - from then on the two pools' symbols are the same, to the bit;
+ *   - and they are not inverted: over whole frames the symbols sum to about
+ *     the code-only share, 0.275 of the amplitude a symbol, since a code-only
+ *     symbol reads +1 and the data averages out. The least accepted, 0.15, is
+ *     over four spreads of 1,000 symbols (sqrt (725) / 1,000 = 0.027) under
+ * it. A freed receiver forgets: idle and refining read 0, and C's sign is
+ * found anew. A pool restored in mid-stream from the first one's blob gives
+ * its symbols.
+ *
+ * Sabotage: no configure_reference() in dp_async_dsss_pool_create_ccsds415()
+ * -> no sign is ever known; status() without the field set -> the same. */
+static int
+_test_the_ccsds415_pool_finds_the_sign (void)
+{
+  enum
+  {
+    N_RX  = 2,
+    N_EM  = 3,
+    N_BIT = 8000,
+    FRAME = DP_CCSDS_415_FRAME_SYM
+  };
+  const double fc = DP_CCSDS_415_FC_LO, fs = DP_CCSDS_415_FS;
+  const double cn0 = dp_ccsds_415_cn0 (10.0), end_s = 2.4, cut_s = 1.0;
+  uint8_t      code[DP_CCSDS_415_SF];
+  dp_dsss_gold_1023 (code);
+  uint8_t         *bits = malloc (N_EM * N_BIT);
+  uint32_t         st   = 4041u;
+  dp_air_emitter_t em[N_EM];
+  DP_REQUIRE (bits != NULL);
+  for (int e = 0; e < N_EM; e++)
+    {
+      /* A drawn start, B's 0.5 ms after A's; C's after B has left. */
+      const double lag
+          = dp_s415_start_s (41u) + (double[]){ 0.0, 5e-4, 1.1 }[e];
+      em[e] = dp_s415_emitter (code, fc, (double[]){ 400.0, -700.0, 900.0 }[e],
+                               0.0, cn0, lag, 41u + (uint32_t)e);
+      for (int i = 0; i < N_BIT; i++)
+        bits[e * N_BIT + i] = (uint8_t)dp_bit (&st);
+      em[e].bits   = bits + e * N_BIT;
+      em[e].n_bits = N_BIT;
+    }
+  em[1].off_s = cut_s;
+
+  dp_async_dsss_pool_state_t *p[3];
+  for (int k = 0; k < 3; k++)
+    {
+      p[k] = dp_s415_pool (code, fc, N_RX, 0.1, 1);
+      DP_REQUIRE (p[k] != NULL);
+    }
+  const size_t    push = p[0]->group;
+  float _Complex *x    = malloc (2 * push * sizeof *x);
+  float _Complex *y[3];
+  size_t          cap[3] = { 0 };
+  dp_air_t        air;
+  DP_REQUIRE (x != NULL && dp_air_init (&air, em, N_EM, fs, cn0, 415u, push));
+  memset (y, 0, sizeof y);
+
+  int    known[N_RX] = { 0 }, freed = -1, found = 0, restored = 0;
+  int    before_track = 0, apart = 0, apart_restored = 0, same_sign = 0;
+  double sum[N_RX] = { 0 }, mag[N_RX] = { 0 }, share[N_EM];
+  size_t n_sum[N_RX] = { 0 }, n_share = 0, compared = 0;
+  for (size_t at = 0; (double)at < end_s * fs; at += push)
+    {
+      DP_REQUIRE (dp_air_next (&air, x, push));
+      for (size_t i = 0; i < push; i++)
+        x[push + i] = -x[i];
+      (void)dp_async_dsss_pool_push (p[0], x, push);
+      (void)dp_async_dsss_pool_push (p[1], x + push, push);
+      if (restored)
+        (void)dp_async_dsss_pool_push (p[2], x, push);
+      for (size_t r = 0; r < N_RX; r++)
+        {
+          const dp_async_dsss_receiver_status_t s0
+              = dp_async_dsss_pool_status (p[0], r);
+          const dp_async_dsss_receiver_status_t s1
+              = dp_async_dsss_pool_status (p[1], r);
+          size_t n[3] = { 0 };
+          for (int k = 0; k < 2 + restored; k++)
+            {
+              const size_t most = dp_async_dsss_pool_symbols_max_out (p[k]);
+              if (most > cap[k])
+                {
+                  free (y[k]);
+                  y[k]   = malloc (most * sizeof *y[k]);
+                  cap[k] = most;
+                  DP_REQUIRE (y[k] != NULL);
+                }
+              n[k] = dp_async_dsss_pool_symbols (p[k], r, y[k], most);
+            }
+          apart += s0.state != s1.state || n[0] != n[1]
+                   || s0.polarity_known != s1.polarity_known;
+          if (restored)
+            apart_restored
+                += n[2] != n[0]
+                   || (n[0] && memcmp (y[2], y[0], n[0] * sizeof *y[0]));
+          before_track += s0.state != DP_ASYNC_DSSS_RX_TRACKING
+                          && (s0.polarity_known || s1.polarity_known);
+          /* Known before this push and after it: every symbol of the push has
+             its sign. The push that finds it holds symbols from before. */
+          if (known[r] && s0.polarity_known && n[0] == n[1])
+            {
+              apart += n[0] && memcmp (y[0], y[1], n[0] * sizeof *y[0]) != 0;
+              compared += n[0];
+              for (size_t i = 0; i < n[0] && n_sum[r] < FRAME; i++, n_sum[r]++)
+                {
+                  sum[r] += (double)crealf (y[0][i]);
+                  mag[r] += fabs ((double)crealf (y[0][i]));
+                }
+              if (n_sum[r] == FRAME && mag[r] > 0.0)
+                {
+                  DP_REQUIRE (n_share < N_EM);
+                  share[n_share++] = sum[r] / mag[r];
+                  mag[r]           = 0.0; /* once a tenure */
+                }
+            }
+          if (!known[r] && s0.polarity_known)
+            {
+              found++;
+              same_sign
+                  += dp_async_dsss_receiver_get_polarity (p[0]->rx[r])
+                     == dp_async_dsss_receiver_get_polarity (p[1]->rx[r]);
+            }
+          known[r] = s0.polarity_known;
+          if (s0.state == DP_ASYNC_DSSS_RX_IDLE && (double)at > cut_s * fs)
+            {
+              freed    = (int)r;
+              n_sum[r] = 0;
+              sum[r] = mag[r] = 0.0;
+            }
+        }
+      if (!restored && (double)at > 0.9 * fs)
+        {
+          const size_t len  = dp_async_dsss_pool_state_bytes (p[0]);
+          void        *blob = malloc (len);
+          DP_REQUIRE (blob != NULL);
+          dp_async_dsss_pool_get_state (p[0], blob);
+          DP_CHECK (dp_async_dsss_pool_set_state (p[2], blob) == DP_OK);
+          free (blob);
+          restored = 1;
+        }
+    }
+  DP_CHECK_MSG (freed >= 0, "B left, and its receiver was freed");
+  DP_CHECK (found == N_EM);
+  DP_CHECK (same_sign == 0);
+  DP_CHECK (apart == 0);
+  DP_CHECK (apart_restored == 0);
+  DP_CHECK (before_track == 0);
+  DP_CHECK (compared > N_EM * FRAME);
+  DP_CHECK (n_share == N_EM);
+  for (size_t i = 0; i < n_share; i++)
+    DP_CHECK_MSG (share[i] > 0.15, "the symbols are not inverted");
+
+  dp_air_free (&air);
+  for (int k = 0; k < 3; k++)
+    {
+      dp_async_dsss_pool_destroy (p[k]);
+      free (y[k]);
+    }
+  free (x);
+  free (bits);
+  return 0;
+}
+
 /* A pool long up with a receiver free takes a new signal as a fresh one does,
  * and leaves the signal it holds alone. While a receiver is free the search
  * runs on, from one signal to the next, so its clock is what a pool wears out:
@@ -3347,6 +3519,7 @@ main (int argc, char **argv)
     return _ghost_census ((uint32_t)atoi (argv[2]), (uint32_t)atoi (argv[3]));
   DP_CHECK (_test_create_domain () == 0);
   DP_CHECK (_test_the_ccsds415_pool_is_the_point () == 0);
+  DP_CHECK (_test_the_ccsds415_pool_finds_the_sign () == 0);
   DP_CHECK (_test_a_pool_long_up_takes_a_signal_as_a_fresh_one () == 0);
   DP_CHECK (_test_a_pool_refuses_a_rate_it_cannot_follow () == 0);
   DP_CHECK (_test_the_ccsds415_pool_refuses_with_its_cause () == 0);

@@ -411,14 +411,18 @@ static PyStructSequence_Field Ccsds415ReceiverObj_status_fields[] = {
   { "carrier_lock_n_noncoh",
     "The carrier lock's non-coherent count, the updates one decision sums "
     "(dp_async_dsss_receiver_get_carrier_lock_n_noncoh()): fixed at create." },
+  { "polarity_known", "The symbols' sign is known, so they are not inverted: "
+                      "dp_async_dsss_receiver_get_polarity_known(). `locked` "
+                      "does not wait for it. Always 0 with the reference off "
+                      "(dp_async_dsss_receiver_configure_reference())." },
   { NULL, NULL },
 };
 static PyStructSequence_Desc Ccsds415ReceiverObj_status_desc
     = { "doppler.dsss.ReceiverStatus",
         "AsyncDsssReceiver's status record: state (0 searching, 1 refining, 2 "
-        "tracking, 4 lost), the live estimates, the five lock flags, and the "
-        "two clocks in input samples.",
-        Ccsds415ReceiverObj_status_fields, 19 };
+        "tracking, 4 lost), the live estimates, the five lock flags, the two "
+        "clocks in input samples, and whether the symbols' sign is known.",
+        Ccsds415ReceiverObj_status_fields, 20 };
 static PyTypeObject *Ccsds415ReceiverObj_status_type = NULL;
 
 static PyObject *
@@ -476,6 +480,8 @@ Ccsds415ReceiverObj_status (Ccsds415ReceiverObject *self,
       _o, 18,
       PyLong_FromUnsignedLongLong (
           (unsigned long long)_r.carrier_lock_n_noncoh));
+  PyStructSequence_SET_ITEM (_o, 19,
+                             PyLong_FromLong ((long)_r.polarity_known));
   return _o;
 }
 
@@ -1927,7 +1933,7 @@ static PyMethodDef Ccsds415ReceiverObj_methods[] = {
     "code_rate, cn0_dbhz_est, code_locked, locked, symbol_locked, "
     "carrier_locked, demod_carrier_locked, sync_locked, lock_metric, "
     "lock_threshold, car_last_error, mpsk_last_error, state_samples, "
-    "both_down_samples, refused_hits, carrier_lock_n_noncoh)\n"
+    "both_down_samples, refused_hits, carrier_lock_n_noncoh, polarity_known)\n"
     "\n"
     "Read the status record, by value: the state; where the emitter is\n"
     "now (the live carrier), its chip phase, code rate and C/N0; the five\n"

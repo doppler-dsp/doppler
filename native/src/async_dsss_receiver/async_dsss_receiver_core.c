@@ -4077,6 +4077,7 @@ dp_async_dsss_receiver_status (const dp_async_dsss_receiver_state_t *s)
     .both_down_samples     = s->both_down_samples,
     .refused_hits          = s->refused_hits,
     .carrier_lock_n_noncoh = s->car_blk,
+    .polarity_known        = dp_async_dsss_receiver_get_polarity_known (s),
   };
   return r;
 }

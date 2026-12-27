@@ -206,8 +206,24 @@ dp_async_dsss_pool_create_ccsds415 (const uint8_t *code, size_t code_len,
       a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
       /* Not the table's reacquire, which is for a receiver of its own. */
       a.fade_hold_s, false, a.code_only_s, a.doppler_rate, threads, a.refine);
-  if (!s && why)
-    *why = "dp_async_dsss_pool_create() refused the point's arguments";
+  if (!s)
+    {
+      if (why)
+        *why = "dp_async_dsss_pool_create() refused the point's arguments";
+      return NULL;
+    }
+  /* The link's code-only window, on every receiver, as the single 415
+     receiver has it. The search emits no symbols, so it needs none. */
+  for (size_t i = 0; i < n_receivers; i++)
+    if (dp_async_dsss_receiver_configure_reference (s->rx[i],
+                                                    DP_CCSDS_415_CODE_ONLY_SYM)
+        != DP_OK)
+      {
+        dp_async_dsss_pool_destroy (s);
+        if (why)
+          *why = "configure_reference() refused the 415 window";
+        return NULL;
+      }
   return s;
 }
 

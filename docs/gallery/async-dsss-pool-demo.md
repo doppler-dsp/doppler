@@ -74,12 +74,13 @@ what was received, must give the same place: a symbol lost or repeated between t
 would move the second. The meter then counts the wrong bits over the data symbols, and
 gives the rate with its confidence interval.
 
-A carrier lock is known only to a half turn, and the pool does not settle which
-([#4041](https://github.com/doppler-dsp/doppler/issues/4041)). The marker's phase says
-which it is. In this run A, B and C come out at +1, and D at -1. The errors never
-choose the sign: trying both and keeping the better would hide a wrong one. The
-measurement starts when `status().locked` first comes up. Symbol lock comes up sooner,
-while the timing is still settling.
+A carrier lock is known only to a half turn. Each of the pool's receivers settles it
+from the first code-only opening after its symbol lock, and says so in
+`status().polarity_known`
+([the design, §4.13](../design/async-dsss-receiver.md#413-the-code-only-reference-the-polarity-from-the-window)).
+From then on its bits are the right way round, and the measurement starts: once
+`status().locked` is up and the polarity is known. The marker's phase is a check on
+the pool: an inverted emitter fails the run.
 
 ```python
 --8<-- "src/doppler/examples/async_dsss_pool_demo.py:validate"
@@ -99,10 +100,9 @@ while the timing is still settling.
 1. **Each receiver's last 600 symbols** (bottom): A, D and C, one BPSK
     constellation each.
 
-B's code-only openings are drawn at +1 and D's at -1: the half turn above. A single
-[`dsss.Ccsds415Receiver`][doppler.dsss.Ccsds415Receiver] settles the sign from those
-openings
-([the design, §4.13](../design/async-dsss-receiver.md#413-the-code-only-reference-the-polarity-from-the-window)).
+B's openings and D's are both drawn at +1. D's first one starts at -1: the carrier
+locked half a turn out, and the receiver turned the symbols round once it had seen
+enough of the opening to tell.
 
 ## Reproduce
 

@@ -1405,14 +1405,12 @@ _test_search_restarts_and_names_survive (void)
   return 0;
 }
 
-/* With `reacquire`, a receiver whose emitter leaves releases itself: it
-   goes back to idle with the controller's lost count at 0, where without
-   it the controller releases it (#3267, P11). Two pools on the stream
-   where B leaves, the same arguments but `reacquire`; status() reads lost
-   in neither (P21), so what tells the two apart is who released the
-   receiver. Sabotage: let a reacquire receiver enter lost (its release
-   clock's reacquire branch) -> the controller releases it and the count
-   reads 1. */
+/* A receiver whose emitter leaves goes back to idle and is counted once in
+   released_lost, whoever does it: with `reacquire` the receiver lets go by
+   itself, without it the controller resets a lost one (#3267, P11). Two pools
+   on the stream where B leaves, the same arguments but `reacquire`; status()
+   reads lost in neither (P21). Sabotage: count only the receivers the
+   controller finds lost -> the reacquire row reads 0. */
 static int
 _test_reacquire_releases_itself (void)
 {
@@ -1458,12 +1456,7 @@ _test_reacquire_releases_itself (void)
       /* Released by neither of the controller's other rules. */
       DP_CHECK (p->released_duplicate == 0 && p->released_ghost == 0);
       DP_CHECK (lost_read == 0);
-      if (reacquire)
-        DP_CHECK_MSG (p->released_lost == 0,
-                      "a reacquire receiver releases itself");
-      else
-        DP_CHECK_MSG (p->released_lost >= 1,
-                      "without reacquire the controller releases it");
+      DP_CHECK_MSG (p->released_lost == 1, "B's leaving is counted once");
       dp_async_dsss_pool_destroy (p);
     }
   free (x);
@@ -2941,9 +2934,8 @@ _ghost_census (uint32_t a, uint32_t b)
    back from each of them, is the table's. The pool view makes its own
    call into dp_async_dsss_pool_create(), so a slip there (pfa and pd
    swapped, reacquire for differential) shows only here: a state blob
-   carries neither. One argument is not the table's: a lone receiver searches
-   again by itself, and a pool's never does. Both carriers, refine on and
-   off. Sabotage: the pool passes the table's reacquire on -> red. */
+   carries neither. Both carriers, refine on and off. Sabotage: the pool
+   passes false for the table's reacquire -> red. */
 static int
 _test_the_ccsds415_pool_is_the_point (void)
 {
@@ -2960,7 +2952,6 @@ _test_the_ccsds415_pool_is_the_point (void)
                                    fs, true, NULL)
                   == 0);
       dp_s415_table_is_expected (&a, fcs[f], 0.4, refine, fs);
-      a.reacquire = false; /* the pool releases its receivers itself */
       dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
           code, DP_CCSDS_415_SF, 2, fcs[f], 0.4, 1, refine, fs, NULL);
       DP_REQUIRE (p);
@@ -3141,6 +3132,127 @@ _test_the_ccsds415_pool_finds_the_sign (void)
     }
   free (x);
   free (bits);
+  return 0;
+}
+
+/* A 415 pool lets go on the symbol lock alone (doppler#4180): its receiver
+ * holds an emitter, then the emitter's carrier steps by STEP_HZ. The code
+ * goes on arriving where it was, so the code flag stays up, and the carrier
+ * loop has nothing it can follow, so the symbol flag falls.
+ *
+ *   - Ccsds415Pool frees the receiver fade_hold_s after the symbol flag fell,
+ *     within a group, counts one loss, and nothing reads lost;
+ *   - a pool restored in the middle of that wait frees it on the same push;
+ *   - the control, the same table with `reacquire` off, waits for both flags
+ *     and still holds the receiver when the scene ends, the code flag up all
+ *     the while: the case is there, and only the rule differs.
+ *
+ * Sabotage: false for the table's reacquire in
+ * dp_async_dsss_pool_create_ccsds415() -> the first pool holds on too. */
+static int
+_test_a_415_pool_lets_go_with_the_code_flag_up (void)
+{
+  enum
+  {
+    POOL,
+    CONTROL,
+    RESTORED,
+    N_POOL
+  };
+  const double fc = DP_CCSDS_415_FC_LO, fs = DP_CCSDS_415_FS;
+  const double hold_s    = DP_CCSDS_415_FADE_HOLD_S;
+  const double step_at_s = 0.9, end_s = step_at_s + 2.0 * hold_s;
+  const double step_hz = 1000.0, cn0 = dp_ccsds_415_cn0 (10.0);
+  uint8_t      code[DP_CCSDS_415_SF];
+  dp_dsss_gold_1023 (code);
+  dp_ccsds_415_rx_t a;
+  DP_REQUIRE (
+      dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, hold_s, true, fs, true, NULL)
+      == 0);
+  dp_async_dsss_pool_state_t *p[N_POOL];
+  p[POOL]     = dp_s415_pool (code, fc, 1, hold_s, 1);
+  p[RESTORED] = dp_s415_pool (code, fc, 1, hold_s, 1);
+  p[CONTROL]  = dp_async_dsss_pool_create (
+      code, DP_CCSDS_415_SF, 1, a.chip_rate, a.symbol_rate, a.sample_rate, a.m,
+      a.cn0_dbhz, a.pfa, a.pd, a.doppler_uncertainty, a.segments, a.sps,
+      a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
+      a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
+      a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
+      a.fade_hold_s, false, a.code_only_s, a.doppler_rate, 1, a.refine);
+  DP_REQUIRE (p[POOL] && p[CONTROL] && p[RESTORED]);
+
+  dp_air_emitter_t em    = dp_s415_emitter (code, fc, -400.0, 0.0, cn0,
+                                            dp_s415_start_s (4180u), 4180u);
+  const size_t     push  = p[POOL]->group;
+  const double     grp_s = (double)push / fs;
+  float _Complex  *x     = malloc (push * sizeof *x);
+  dp_air_t         air;
+  DP_REQUIRE (x != NULL && dp_air_init (&air, &em, 1, fs, cn0, 4180u, push));
+
+  double down_at = -1.0, freed_at = -1.0, freed_restored_at = -1.0;
+  int    locked = 0, restored = 0, code_down = 0, read_lost = 0;
+  for (size_t at = 0; (double)at < end_s * fs; at += push)
+    {
+      DP_REQUIRE (dp_air_next (&air, x, push));
+      const double t = (double)(at + push) / fs;
+      for (size_t i = 0; i < push; i++)
+        {
+          const double ts = (double)(at + i) / fs - step_at_s;
+          if (ts > 0.0)
+            x[i] *= (float _Complex)cexp (I * 2.0 * M_PI * step_hz * ts);
+        }
+      const int stepped = (double)at > step_at_s * fs;
+      for (int k = 0; k < 2 + restored; k++)
+        {
+          (void)dp_async_dsss_pool_push (p[k], x, push);
+          read_lost += dp_async_dsss_pool_status (p[k], 0).state
+                       == DP_ASYNC_DSSS_RX_LOST;
+        }
+      const dp_async_dsss_receiver_status_t s
+          = dp_async_dsss_pool_status (p[POOL], 0);
+      const dp_async_dsss_receiver_status_t c
+          = dp_async_dsss_pool_status (p[CONTROL], 0);
+      if (!stepped)
+        locked = s.locked && c.locked;
+      else
+        code_down += !c.code_locked;
+      if (stepped && down_at < 0.0 && !s.symbol_locked)
+        down_at = t;
+      if (freed_at < 0.0 && p[POOL]->released_lost)
+        freed_at = t;
+      if (restored && freed_restored_at < 0.0 && p[RESTORED]->released_lost)
+        freed_restored_at = t;
+      if (!restored && down_at > 0.0 && t > down_at + 0.5 * hold_s)
+        {
+          DP_REQUIRE (freed_at < 0.0);
+          void *blob = malloc (dp_async_dsss_pool_state_bytes (p[POOL]));
+          DP_REQUIRE (blob != NULL);
+          dp_async_dsss_pool_get_state (p[POOL], blob);
+          DP_CHECK (dp_async_dsss_pool_set_state (p[RESTORED], blob) == DP_OK);
+          free (blob);
+          restored = 1;
+        }
+    }
+  printf ("415 pool, code flag up: symbol flag down at %.3f s, freed %.3f s "
+          "later; the control: code down on %d pushes, %llu freed\n",
+          down_at, freed_at - down_at, code_down,
+          (unsigned long long)p[CONTROL]->released_lost);
+  DP_REQUIRE_MSG (locked && down_at > 0.0 && restored,
+                  "locked, then the symbol flag fell");
+  DP_CHECK_MSG (freed_at > 0.0
+                    && fabs (freed_at - down_at - hold_s) <= grp_s * 1.001,
+                "freed fade_hold_s after the symbol flag fell, to a group");
+  DP_CHECK_MSG (freed_restored_at == freed_at,
+                "a restore in the wait frees on the same push");
+  DP_CHECK (p[POOL]->released_lost == 1 && p[POOL]->released_ghost == 0
+            && p[POOL]->released_duplicate == 0);
+  DP_CHECK (read_lost == 0);
+  DP_CHECK_MSG (code_down == 0 && p[CONTROL]->released_lost == 0,
+                "the control holds on, its code flag up throughout");
+  dp_air_free (&air);
+  free (x);
+  for (int k = 0; k < N_POOL; k++)
+    dp_async_dsss_pool_destroy (p[k]);
   return 0;
 }
 
@@ -3520,6 +3632,7 @@ main (int argc, char **argv)
   DP_CHECK (_test_create_domain () == 0);
   DP_CHECK (_test_the_ccsds415_pool_is_the_point () == 0);
   DP_CHECK (_test_the_ccsds415_pool_finds_the_sign () == 0);
+  DP_CHECK (_test_a_415_pool_lets_go_with_the_code_flag_up () == 0);
   DP_CHECK (_test_a_pool_long_up_takes_a_signal_as_a_fresh_one () == 0);
   DP_CHECK (_test_a_pool_refuses_a_rate_it_cannot_follow () == 0);
   DP_CHECK (_test_the_ccsds415_pool_refuses_with_its_cause () == 0);

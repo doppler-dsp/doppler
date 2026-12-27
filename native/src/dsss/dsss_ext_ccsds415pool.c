@@ -52,7 +52,7 @@ Ccsds415PoolObj_init (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
   PyObject          *n_receivers_obj = NULL;
   unsigned long long n_receivers_raw = 3;
   double             carrier_freq_hz = DP_CCSDS_415_FC_LO;
-  double             fade_hold_s     = 2.0;
+  double             fade_hold_s     = DP_CCSDS_415_FADE_HOLD_S;
   int                threads         = 0;
   int                refine_raw      = true;
   double             sample_rate     = DP_CCSDS_415_FS;
@@ -785,7 +785,7 @@ static PyGetSetDef Ccsds415Pool_getset[] = {
     "Input samples pushed since create or reset: the pool's shared clock.\n",
     NULL },
   { "released_lost", (getter)Ccsds415Pool_getprop_released_lost, NULL,
-    "Lost receivers the controller reset.\n", NULL },
+    "Tracks that ended by the release rule.\n", NULL },
   { "released_duplicate", (getter)Ccsds415Pool_getprop_released_duplicate,
     NULL, "Duplicate holders it reset.\n", NULL },
   { "released_ghost", (getter)Ccsds415Pool_getprop_released_ghost, NULL,
@@ -1216,8 +1216,12 @@ static PyTypeObject Ccsds415PoolObjType = {
     "    Receivers in the pool.\n"
     "carrier_freq_hz : float, default DP_CCSDS_415_FC_LO\n"
     "    The carrier, F_fwd, Hz: 2.2e9 to 2.8e9 at the point.\n"
-    "fade_hold_s : float, default 2.0\n"
-    "    A receiver whose flags are down longer than this is released.\n"
+    "fade_hold_s : float, default DP_CCSDS_415_FADE_HOLD_S\n"
+    "    How long a receiver holds on when its signal disappears, in "
+    "seconds:\n"
+    "    0.3 by default. After that it lets go and is free for another "
+    "signal. 0\n"
+    "    never lets go.\n"
     "threads : int, default 0\n"
     "    Worker threads; 0 is the pool's own choice.\n"
     "refine : bool, default True\n"

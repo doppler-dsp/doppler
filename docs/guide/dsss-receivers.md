@@ -704,9 +704,11 @@ pool = Ccsds415Pool(code, n_receivers=4, carrier_freq_hz=2.8e9)
 rx_12 = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, sample_rate=12e6)
 ```
 
-The pool's receivers have the reference on too, so read a receiver's bits once
-`status(i).locked` and `status(i).polarity_known` are both 1. The
-[pool demo](../gallery/async-dsss-pool-demo.md) shows it.
+The pool's receivers behave as `Ccsds415Receiver` does. Each has the reference on, so
+read its bits once `status(i).locked` and `status(i).polarity_known` are both 1. And
+each lets go when its symbols have been bad for `fade_hold_s`, 0.3 s by default. It
+is then free for the next signal the pool's search finds. The
+[pool demo](../gallery/async-dsss-pool-demo.md) shows both.
 
 Each is the full class with the point's numbers, byte for byte:
 `src/doppler/examples/ccsds415_receiver.py` shows it and checks it.
@@ -750,8 +752,8 @@ on how the stream is blocked nor on the thread count.
 **A second receiver on a strong signal stays until that signal ends.** A
 receiver can settle on a sidelobe of a strong signal's code, on the same
 carrier: a ghost. The pool cannot tell it from a weak signal beside a strong
-one, so it keeps it, and frees it `fade_hold_s` after the strong signal
-goes. Seeded by hand on a sidelobe, a receiver was held in nearly every run;
+one, so it keeps it while it has symbol lock, and frees it `fade_hold_s` after the
+strong signal goes. Seeded by hand on a sidelobe, a receiver was held in nearly every run;
 left to its own search, a pool took one in 0 of 120
 ([section 8.2 of the design](../design/async-dsss-receiver.md#82-the-near-far-limit-declared)).
 If you expect one signal far stronger than the rest, give the pool a receiver

@@ -2857,10 +2857,11 @@ A pooled `AsyncDsssReceiver` has three states: **idle**, refining and
 tracking (§4). Idle is state value 3 (`DP_ASYNC_DSSS_RX_IDLE`,
 §11.1). A seed from the controller (`seed()`, §2.2's three fields) starts the
 refine at the seed's sample; a release returns the receiver to idle, and
-the controller's search picks the next signal for it. At the manifest's
-default, `reacquire` false (`objects/async_dsss_pool.toml`), the release is
-§10's both-flags rule: the receiver enters lost and the controller frees it
-(`released_lost`).
+the controller's search picks the next signal for it. `Ccsds415Pool` builds its
+receivers from the same table as `Ccsds415Receiver`, `reacquire` on: a receiver
+lets go by itself on §10's symbol-lock rule. `AsyncDsssPool` has `reacquire` off
+by default (`objects/async_dsss_pool.toml`): the receiver enters lost on the
+both-flags rule and the controller resets it. `released_lost` counts either.
 A standalone `AsyncDsssReceiver` keeps its own search, unchanged.
 
 - **The search covers the whole carrier range**, in coherent dwells of D epochs back
@@ -2871,8 +2872,8 @@ A standalone `AsyncDsssReceiver` keeps its own search, unchanged.
     the whole range: the only fine frequency search, and nothing commands
     it. At the 5 Mcps point the 500 Hz/s rate allows D = 154, run at the
     7-smooth 150 (§9).
-- **Tracking ends on §10's rule:** both flags down for `fade_hold_s` at
-    the manifest's default, symbol lock alone with `reacquire`.
+- **Tracking ends on §10's rule:** symbol lock alone at `Ccsds415Pool`, both
+    flags down at `AsyncDsssPool`'s default, for `fade_hold_s` either way.
     A signal changes only after a data-free block, so a loss there is
     normally its signal leaving, and symbol lock lets go of a signal gone
     for good well inside one data-free block. Inside a frame it is less
@@ -3153,7 +3154,7 @@ A's carrier:
     A's, with code lock up 99.6 and 99.7% of the time over 4 s
     (`run-ho-74185cf38`, `handover.csv`'s `end_b_chips`, `end_a_chips` and
     `code_frac`).
-- **Seldom released by the ghost rule.** 1 of 40 draws (the pool's
+- **Not released by the ghost rule.** 0 of 40 draws (the pool's
     [validation report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_pool/results.md),
     section 2.2).
 - **Decoded.** B's error rate is 1 × 10⁻⁴ (median) on a −1 lag, and 7 × 10⁻⁴
@@ -3410,10 +3411,10 @@ its own code phase and Doppler, so only a new search finds it.
 
 [![State diagram of the receiver: searching, refining, pull in, locked, hold](../assets/async_dsss_receiver_states.svg)](../assets/async_dsss_receiver_states.svg)
 
-|                                                          | the release clock runs while                         | at its end                                                          |
-| -------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------- |
-| `reacquire` on (a 415.1 receiver, the pool's own search) | the symbol flag is down, whatever the code flag says | the receiver resets itself to searching, and nobody calls `reset()` |
-| `reacquire` off                                          | the code and the symbol flag are both down           | it enters lost and waits for `reset()`                              |
+|                                                               | the release clock runs while                         | at its end                                                                                |
+| ------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `reacquire` on (a 415.1 receiver, alone or in `Ccsds415Pool`) | the symbol flag is down, whatever the code flag says | the receiver resets itself to searching, or to idle in a pool, and nobody calls `reset()` |
+| `reacquire` off                                               | the code and the symbol flag are both down           | it enters lost and waits for `reset()`                                                    |
 
 - **The clock** runs once a code period, on the flags as that period left them, and
     starts again from 0 whenever a flag it reads is up. A release inside a call hands
@@ -3443,8 +3444,9 @@ its own code phase and Doppler, so only a new search finds it.
 **The 415.1 default is 0.3 s, with `reacquire` on**, on both links. A new signal waits
 for the old one to be let go, so the time is short. `fade_hold_s` of 0 turns the clock
 off and `reacquire` with it: `dp_ccsds_415_rx()` does that in one place, for a caller
-who wants a receiver that never lets go. The pool's default stays 2 s, without
-`reacquire`: its controller frees a receiver and seeds it again.
+who wants a receiver that never lets go. `Ccsds415Pool` has the same two defaults.
+`AsyncDsssPool`'s stays 2 s, without `reacquire`: its controller frees a receiver and
+seeds it again.
 
 `validate_async_dsss_receiver_release --leaves` measures it at the 415.1-B-1 point: another
 signal at once, 0.3 s and 1 s after the first, the same one back after 50 ms to 1 s,
@@ -3583,10 +3585,10 @@ Without `reacquire` the receiver enters **lost** on §10's rule.
 In it the loops stop updating, samples are consumed and discarded, and
 `get_lost()` reports it until `reset()`. `fade_hold_s = 0` never enters
 it. With `reacquire` the receiver releases itself back to searching and is
-never lost. The pool's manifest default is `reacquire` false
-(`objects/async_dsss_pool.toml`), so a pooled receiver is released through
-lost; whether that default becomes `reacquire` is the owner's
-([#3092](https://github.com/doppler-dsp/doppler/issues/3092)).
+never lost. `Ccsds415Pool`'s receivers have it on. `AsyncDsssPool`'s manifest
+default is `reacquire` false (`objects/async_dsss_pool.toml`), so its receivers
+are released through lost; whether that default becomes `reacquire` is the
+owner's ([#3092](https://github.com/doppler-dsp/doppler/issues/3092)).
 
 ### 11.3 The status record is one consistent picture, by value
 

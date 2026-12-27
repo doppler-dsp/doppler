@@ -35,10 +35,11 @@
  *    next, and a release or a seed comes up to a group's periods less one
  *    after the period that called for it. It reads every receiver's
  *    status() and:
- *    - **releases the lost.** A receiver in the lost state (its release
- *      rule fired: the emitter left, or the seed never locked) is reset to
- *      idle. With `reacquire` the receiver does this itself and is never
- *      lost.
+ *    - **releases the lost.** A receiver whose release rule fired (the
+ *      emitter left, or the seed never locked) goes back to idle, and
+ *      `released_lost` counts it. With `reacquire` the receiver lets go by
+ *      itself, on its symbol lock alone; without it, it is lost once both
+ *      lock flags are down, and the controller resets it.
  *    - **resolves duplicates.** Two receivers that hold a signal
  *      (refining or tracking) within one chip of each other's code phase,
  *      circularly, hold the same signal. The one that keeps it is the one
@@ -74,8 +75,8 @@
  *      parent's own carrier (k = 0) is not this rule's: a true emitter
  *      sharing a stronger one's carrier looks the same
  *      (docs/design/async-dsss-receiver.md §8). It leaves by the loss
- *      release when both its lock flags are down, and is held while it
- *      decodes its parent's data (its symbol lock up).
+ *      release, and is held while it decodes its parent's data (its symbol
+ *      lock up).
  *      dp_async_dsss_pool_ghost_of() is the test. The ghost is reset to
  *      idle, its ring emptied. Whether the search seeds that cell again is
  *      the search's sidelobe rule
@@ -253,7 +254,7 @@ extern "C"
     size_t   n_receivers;        /**< Receivers, fixed at create.         */
     uint64_t samples;            /**< Input samples pushed since create or
                                       reset: the pool's shared clock.   */
-    uint64_t released_lost;      /**< Lost receivers the controller reset. */
+    uint64_t released_lost;      /**< Tracks that ended by the release rule. */
     uint64_t released_duplicate; /**< Duplicate holders it reset.          */
     uint64_t released_ghost;     /**< Sidelobe ghosts it reset.            */
     double   lattice_hz;   /**< The ghost lattice spacing: chip_rate /
@@ -434,8 +435,9 @@ extern "C"
    * @param carrier_freq_hz  The carrier, F_fwd: 2.2 to 2.8 GHz at the point;
    *                         built from #DP_CCSDS_415_RX_FC_MIN to
    *                         #DP_CCSDS_415_RX_FC_MAX at @p sample_rate.
-   * @param fade_hold_s   A receiver whose flags are down longer than this
-   *                         is released, as on the full create.
+   * @param fade_hold_s      A receiver whose symbol lock is down longer than
+   *                         this is released, whatever its code lock says; 0
+   *                         never releases one.
    * @param threads          Worker threads; 0 is the pool's own choice.
    * @param refine           The refine stage on (true) or off.
    * @param sample_rate      The rate of the samples push() is fed, complex

@@ -32,7 +32,7 @@ idle, and the search seeds it again.
     opening, whose first 92 ms are code alone, so these times are a best case: an
     arrival in the data may take longer.
 - **A departure frees a receiver.** After B leaves, its receiver is released
-    once both of its lock detectors have stayed down for `fade_hold_s`, and it
+    once its symbol lock has stayed down for `fade_hold_s`, and it
     returns to idle for the controller's search to seed again.
 - **The freed receiver takes the newcomer.** D is taken by the receiver B freed,
     without disturbing the two that track A and C.

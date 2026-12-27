@@ -5844,7 +5844,7 @@ class AsyncDsssPool:
 
     @property
     def released_lost(self) -> int:
-        """Lost receivers the controller reset."""
+        """Tracks that ended by the release rule."""
 
     @property
     def released_duplicate(self) -> int:
@@ -5948,8 +5948,10 @@ class Ccsds415Pool:
         Receivers in the pool.
     carrier_freq_hz : float, default DP_CCSDS_415_FC_LO
         The carrier, F_fwd, Hz: 2.2e9 to 2.8e9 at the point.
-    fade_hold_s : float, default 2.0
-        A receiver whose flags are down longer than this is released.
+    fade_hold_s : float, default DP_CCSDS_415_FADE_HOLD_S
+        How long a receiver holds on when its signal disappears, in seconds:
+        0.3 by default. After that it lets go and is free for another signal. 0
+        never lets go.
     threads : int, default 0
         Worker threads; 0 is the pool's own choice.
     refine : bool, default True
@@ -5982,7 +5984,7 @@ class Ccsds415Pool:
         code: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
         n_receivers: int = 3,
         carrier_freq_hz: float = ...,
-        fade_hold_s: float = 2.0,
+        fade_hold_s: float = ...,
         threads: int = 0,
         refine: bool = True,
         sample_rate: float = ...,
@@ -6297,7 +6299,7 @@ class Ccsds415Pool:
 
     @property
     def released_lost(self) -> int:
-        """Lost receivers the controller reset."""
+        """Tracks that ended by the release rule."""
 
     @property
     def released_duplicate(self) -> int:

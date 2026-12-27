@@ -4969,9 +4969,9 @@ validate-ppe-noise: ## Re-run the PolynomialPhaseEstimator certification's noise
 
 # The AsyncDsssPool certification commits its full ghost sweep as
 # data/forced.csv, data/second.csv and data/alone.csv (twenty draws a cell,
-# both carriers; 502 s in 8 shards on a Ryzen AI 9 465, 20 threads,
-# 2026-12-07) and renders them, never re-running them on a push. This re-runs it on purpose, after the pool, the
-# receiver, the harness or the toolchain changes, then the report. It needs
+# both carriers; 459 s in 8 shards on a Core Ultra X7 358H, 2026-12-27) and
+# renders them, never re-running them on a push. This re-runs it on purpose,
+# after the pool, the receiver, the harness or the toolchain changes, then the report. It needs
 # `make build` first: the sweep is the C harness's.
 validate-async-pool-sweep: ## Re-run the AsyncDsssPool certification's full ghost sweep into its data/, then its report
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_pool/validate.py --sweep

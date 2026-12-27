@@ -179,10 +179,13 @@ typedef struct
   size_t n_rho;
   /* SECOND: the code's autocorrelation at B's first phase difference
      (the lag class: 63, -65 or -1 of 1023), and B's own error rate
-     against its payload over the symbols it emitted while both tracked
-     (best of a +-250 lag, the sign folded; NaN when not scored). */
+     against its payload over the symbols a caller may use, `locked` and
+     `polarity_known` both up, with the sign they came with (best of a
+     +-250 lag; NaN when not scored). b_scored: how many symbols that is;
+     b_before: how many came before the first of them. */
   long   lag_r;
   double b_ber;
+  size_t b_scored, b_before;
   /* The centered data-copy test: each block less its mean before the
      normalized |sum|, so a code-only run (constant in both streams)
      centers away. At blocks of 100 and 25 symbols, at the lag the
@@ -309,6 +312,8 @@ typedef struct
   /* Both receivers' symbols over the pushes both track. */
   float _Complex *s[2];
   size_t          ns[2], cap;
+  uint8_t        *use; /* the second receiver's symbols, usable or not */
+  int             usable;
   uint64_t        first_n; /* the receive sample of the first push */
 } gh_acc_t;
 
@@ -431,6 +436,7 @@ gh_collect (const dp_async_dsss_pool_state_t      *p,
   const size_t m = dp_async_dsss_pool_symbols_max_out (p);
   if (!a->cap)
     a->first_n = n_out;
+  const size_t was = a->ns[1];
   for (int r = 0; r < 2; r++)
     {
       if (a->ns[r] + m > a->cap)
@@ -438,11 +444,18 @@ gh_collect (const dp_async_dsss_pool_state_t      *p,
           const size_t c = 2 * (a->ns[r] + m) + 4096;
           a->s[0]        = dp_xrealloc (a->s[0], c * sizeof *a->s[0]);
           a->s[1]        = dp_xrealloc (a->s[1], c * sizeof *a->s[1]);
+          a->use         = dp_xrealloc (a->use, c);
           a->cap         = c;
         }
       a->ns[r]
           += dp_async_dsss_pool_symbols (p, (size_t)r, a->s[r] + a->ns[r], m);
     }
+  /* A push's symbols are usable when the flags were up at both its ends:
+     the push that finds the sign holds symbols from before it. */
+  const int    up  = s1->locked && s1->polarity_known;
+  const size_t got = a->ns[1] - was;
+  memset (a->use + was, up && a->usable, got);
+  a->usable = up;
 }
 
 /* The data-copy test over the collected symbols: rho_coh and rho_nc at
@@ -621,39 +634,53 @@ gh_rho_centered (const gh_acc_t *a, gh_t *o)
   free (v);
 }
 
-/* B's error rate against its payload: the symbols receiver 1 emitted while
-   both tracked, from the truth's symbol at the first such push, the best of
-   a +-250 lag with the sign folded.
+/* The least symbols an error rate is read on: 300 without an error bound it
+   under 1e-2, the line a draw decodes by, with 95% confidence (3 / n). */
+#define GH_BER_MIN_N 300u
 
-   A declared deviation: this is a private best-lag meter, one lag and one
-   sign over the whole run, not the shipped dp_ber_sync(). A run with a
-   slip reads high, so a count of draws under a threshold near 1e-2 may
-   move under the shipped meter; it has not been re-measured. doppler#3396
-   moves these meters onto the shipped one. */
+/* B's error rate against its payload, as a caller has it: receiver 1's
+   symbols while both tracked and its `locked` and `polarity_known` were up,
+   with the sign they came with, from the truth's symbol at the first such
+   push, at the best of a +-250 lag.
+
+   A declared deviation: this is a private best-lag meter, one lag over the
+   whole run, not the shipped dp_ber_sync(). A run with a slip reads high, so
+   a count of draws under a threshold near 1e-2 may move under the shipped
+   meter; it has not been re-measured. doppler#3396 moves these meters onto
+   the shipped one. */
 static double
-gh_b_ber (const dp_air_t *air, const gh_acc_t *a)
+gh_b_ber (const dp_air_t *air, int emitter, const gh_acc_t *a, size_t *scored,
+          size_t *before)
 {
-  if (a->ns[1] < 1000)
+  *scored = 0;
+  *before = a->ns[1];
+  for (size_t i = a->ns[1]; i-- > 0;)
+    if (a->use[i])
+      {
+        (*scored)++;
+        *before = i;
+      }
+  if (*scored < GH_BER_MIN_N)
     return NAN;
-  const long s0 = dp_air_truth (air, 1, a->first_n).symbol;
+  const long s0 = dp_air_truth (air, emitter, a->first_n).symbol;
   if (s0 < 0)
     return NAN;
-  double best = 0.5;
+  double best = NAN;
   for (int lag = -250; lag <= 250; lag++)
     {
       size_t errs = 0, cnt = 0;
-      for (size_t i = 0; i < a->ns[1]; i++)
+      for (size_t i = *before; i < a->ns[1]; i++)
         {
-          const int b = dp_air_symbol_bit (air, 1, s0 + (long)i + lag);
+          const int b = a->use[i] ? dp_air_symbol_bit (air, emitter,
+                                                       s0 + (long)i + lag)
+                                  : -1;
           if (b < 0)
             continue;
           errs += (crealf (a->s[1][i]) > 0.0f) != (b == 0);
           cnt++;
         }
-      if (cnt < a->ns[1] / 2)
-        continue;
-      const double r = (double)errs / (double)cnt;
-      best           = fmin (best, fmin (r, 1.0 - r));
+      if (cnt >= *scored / 2)
+        best = fmin (best, (double)errs / (double)cnt);
     }
   return best;
 }
@@ -696,6 +723,7 @@ gh_acc_free (gh_acc_t *a)
 {
   free (a->s[0]);
   free (a->s[1]);
+  free (a->use);
 }
 
 /* FORCED: receiver 1 on A's sidelobe at k image spacings. */
@@ -837,7 +865,10 @@ gh_second (const uint8_t *code, double fc, double b_dbhz, uint32_t seed,
   DP_REQUIRE (dp_air_init (&air, em, 2, DP_CCSDS_415_FS, GH_A2_DBHZ,
                            7919u + seed, p->group));
   double t_seed = -1.0, t = 0.0, t_full = -1.0;
-  long   n = 0, code_up = 0;
+  /* A is the emitter receiver 0 holds. At equal levels the search may take
+     either first, so there the two names go by what it took. */
+  int  ea = 0, eb = 1;
+  long n = 0, code_up = 0;
   memset (o, 0, sizeof *o);
   o->ho_src  = -1;
   o->ho_b_hz = o->ho_a_hz = o->t_ho_s = NAN;
@@ -860,8 +891,14 @@ gh_second (const uint8_t *code, double fc, double b_dbhz, uint32_t seed,
           /* Receiver 0 holds A: tracking, code lock up, within a chip of
              A's phase. Index 0 is the strongest pick's (the pool's seed
              order), so a scene that puts A anywhere else is a failure. */
-          const dp_air_truth_t ta0 = dp_air_truth (&air, 0, air.n_out);
-          const dp_air_truth_t tb0 = dp_air_truth (&air, 1, air.n_out);
+          if (b_dbhz == GH_A2_DBHZ && s0.state == DP_ASYNC_DSSS_RX_TRACKING)
+            {
+              const double c = dp_air_truth (&air, 1, air.n_out).code_chips;
+              ea             = fabs (gh_wrap (s0.chip_phase, c, 1023.0)) < 1.0;
+              eb             = !ea;
+            }
+          const dp_air_truth_t ta0 = dp_air_truth (&air, ea, air.n_out);
+          const dp_air_truth_t tb0 = dp_air_truth (&air, eb, air.n_out);
           const int            a_held
               = s0.state == DP_ASYNC_DSSS_RX_TRACKING && s0.code_locked
                 && fabs (gh_wrap (s0.chip_phase, ta0.code_chips, 1023.0))
@@ -910,8 +947,8 @@ gh_second (const uint8_t *code, double fc, double b_dbhz, uint32_t seed,
         }
       if (s1.state == DP_ASYNC_DSSS_RX_TRACKING)
         {
-          const dp_air_truth_t ta = dp_air_truth (&air, 0, air.n_out);
-          const dp_air_truth_t tb = dp_air_truth (&air, 1, air.n_out);
+          const dp_air_truth_t ta = dp_air_truth (&air, ea, air.n_out);
+          const dp_air_truth_t tb = dp_air_truth (&air, eb, air.n_out);
           if (isnan (o->t_ho_s))
             {
               o->ho_src
@@ -952,7 +989,7 @@ gh_second (const uint8_t *code, double fc, double b_dbhz, uint32_t seed,
                                              : 0;
   o->code_frac = n ? (double)code_up / (double)n : NAN;
   gh_close (code, &acc, o);
-  o->b_ber = gh_b_ber (&air, &acc);
+  o->b_ber = gh_b_ber (&air, eb, &acc, &o->b_scored, &o->b_before);
   gh_acc_free (&acc);
   free (pay[0]);
   free (pay[1]);
@@ -1296,8 +1333,12 @@ main (int argc, char **argv)
     draws = 1;
   uint8_t code[1023];
   dp_dsss_gold_1023 (code);
-  static const double fcs[2]    = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
-  static const double b_lvls[5] = { 38.8, 42.0, 44.0, 46.0, 50.0 };
+  static const double fcs[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
+  /* B's levels under A's 70 dB-Hz: the floor, then 28, 26, 24, 20, 14, 10,
+     6 and 0 dB. */
+  static const double b_lvls[]
+      = { 38.8, 42.0, 44.0, 46.0, 50.0, 56.0, 60.0, 64.0, GH_A2_DBHZ };
+  const int n_lvls = check ? 5 : (int)(sizeof b_lvls / sizeof *b_lvls);
 
   if (gh_ho_only)
     {
@@ -1307,7 +1348,7 @@ main (int argc, char **argv)
               "ho_src,t_ho_s,ho_b_hz,ho_a_hz,t_end_s,end_b_lat,end_a_lat,"
               "end_b_chips,end_a_chips\n");
       for (int f = 0; f < 2; f++)
-        for (int l = 0; l < 5; l++)
+        for (int l = 0; l < n_lvls; l++)
           for (uint32_t s = 1; s <= draws; s++)
             {
               int named = gh_n_seeds == 0;
@@ -1442,12 +1483,12 @@ main (int argc, char **argv)
             "ratio_med_db,ratio_p10_db,ratio_p90_db,dphi_start,dphi_end,"
             "dphi_spread,acf_start_db,dphi_win_med,rho_coh,rho_nc,n_rho,"
             "lag_r,b_ber,rc100,rc25,nl100,nl25,ns25,thr25,nb25,t_cross_s,"
-            "win_dev_hz,by_pool,df_end_hz\n");
+            "win_dev_hz,by_pool,df_end_hz,b_scored,b_before\n");
   else
     printf ("  SECOND: a distinct emitter on a %.0f dB-Hz one's carrier\n",
             GH_A2_DBHZ);
   for (int f = check ? 1 : 0; f < 2; f++)
-    for (int l = 0; l < 5; l++)
+    for (int l = 0; l < n_lvls; l++)
       {
         if (check && l != 0 && l != 4)
           continue;
@@ -1461,14 +1502,14 @@ main (int argc, char **argv)
             if (emit)
               printf ("%.1f,%.1f,%u,%d,%.3f,%d,%.2f,%.2f,%.2f,%.3f,%.3f,"
                       "%.3f,%.2f,%.3f,%.4f,%.4f,%zu,%ld,%.5f,%.4f,%.4f,%.4f,"
-                      "%.4f,%.4f,%.4f,%zu,%.2f,%.2f,%d,%.1f\n",
+                      "%.4f,%.4f,%.4f,%zu,%.2f,%.2f,%d,%.1f,%zu,%zu\n",
                       fcs[f] / 1e9, b_lvls[l], s, o.outcome, o.code_frac,
                       o.any_k, o.ratio_med_db, o.ratio_p10_db, o.ratio_p90_db,
                       o.dphi_start, o.dphi_end, o.dphi_spread, o.acf_start_db,
                       o.dphi_win_med, o.rho_coh, o.rho_nc, o.n_rho, o.lag_r,
                       o.b_ber, o.rc100, o.rc25, o.nl100, o.nl25, o.ns25,
                       o.thr25, o.nb25, o.t_cross, o.win_dev_hz, o.by_pool,
-                      o.df_end_hz);
+                      o.df_end_hz, o.b_scored, o.b_before);
             /* The seed order puts the 70 dB-Hz A on receiver 0. A draw
                with no scene is counted, not scored. */
             DP_CHECK_MSG (!o.no_parent, "receiver 0 tracks A with code lock");

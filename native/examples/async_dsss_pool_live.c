@@ -53,7 +53,7 @@
 #define ON_S (7 * FRAME_S)
 #define WRITES 1000  /* the writer's blocks a second */
 #define IDLE_US 500u /* the reader's sleep when no group is ready */
-#define MAX_SLOW 32u
+#define MAX_SLOW 1000u /* printed; all are counted */
 #define RECORDS ((size_t)1 << 18) /* the telemetry ring */
 
 /** @brief The program's arguments, name=value; every one a number. */

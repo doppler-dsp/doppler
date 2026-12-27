@@ -31,6 +31,7 @@ extern "C"
 #define DP_CCSDS_415_RAW_RATE_PPM_S 0.607
 #define DP_CCSDS_415_FLOOR_ESN0_DB 4.0
 #define DP_CCSDS_415_FRAME_SYM 1000u
+#define DP_CCSDS_415_FADE_HOLD_S 0.3
 #define DP_CCSDS_415_CODE_ONLY_SYM 275u
 #define DP_CCSDS_415_LOCK_S 20.0
 
@@ -97,7 +98,7 @@ typedef struct
   size_t refine_max_n_blocks;       
   double carrier_freq_hz;           
   double fade_hold_s;            
-  bool   reacquire;                 
+  bool   reacquire;              
   double code_only_s; 
   double doppler_rate; 
   bool   refine;       

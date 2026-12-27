@@ -10265,6 +10265,15 @@ _test_the_ccsds415_view_is_the_point (void)
       dp_s415_rx_is_the_table (v, &a);
       dp_async_dsss_receiver_destroy (v);
     }
+  /* With no hold time it never lets go, so there is nothing to search again
+     after: the table turns reacquire off, which create() refuses with 0.
+     Sabotage: reacquire always on -> nothing is built, red. */
+  dp_async_dsss_receiver_state_t *v = dp_async_dsss_receiver_create_ccsds415 (
+      code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, 0.0, true, DP_CCSDS_415_FS,
+      true, NULL);
+  DP_REQUIRE (v != NULL);
+  DP_CHECK (!v->reacquire && v->fade_hold_samples == 0);
+  dp_async_dsss_receiver_destroy (v);
   /* The carrier window, each edge from both sides: inside builds, outside
      is refused with its own cause. The upper edge is the rate's: at 10 and
      at 12 MSa/s it is not the 11 MSa/s one, so an edge left at the default

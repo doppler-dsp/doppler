@@ -207,6 +207,7 @@
 * **DP\_CARRIER\_NDA\_STATE\_MAGIC** ([**carrier\_nda\_core.h**](carrier__nda__core_8h.md))
 * **DP\_CARRIER\_NDA\_STATE\_VERSION** ([**carrier\_nda\_core.h**](carrier__nda__core_8h.md))
 * **DP\_CCSDS\_415\_CODE\_ONLY\_SYM** ([**ccsds\_415.h**](ccsds__415_8h.md))
+* **DP\_CCSDS\_415\_FADE\_HOLD\_S** ([**ccsds\_415.h**](ccsds__415_8h.md))
 * **DP\_CCSDS\_415\_FC\_HI** ([**ccsds\_415.h**](ccsds__415_8h.md))
 * **DP\_CCSDS\_415\_FC\_LO** ([**ccsds\_415.h**](ccsds__415_8h.md))
 * **DP\_CCSDS\_415\_FLOOR\_ESN0\_DB** ([**ccsds\_415.h**](ccsds__415_8h.md))

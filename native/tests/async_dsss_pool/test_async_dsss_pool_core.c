@@ -2893,7 +2893,9 @@ _ghost_census (uint32_t a, uint32_t b)
    back from each of them, is the table's. The pool view makes its own
    call into dp_async_dsss_pool_create(), so a slip there (pfa and pd
    swapped, reacquire for differential) shows only here: a state blob
-   carries neither. Both carriers, refine on and off. */
+   carries neither. One argument is not the table's: a lone receiver searches
+   again by itself, and a pool's never does. Both carriers, refine on and
+   off. Sabotage: the pool passes the table's reacquire on -> red. */
 static int
 _test_the_ccsds415_pool_is_the_point (void)
 {
@@ -2910,6 +2912,7 @@ _test_the_ccsds415_pool_is_the_point (void)
                                    fs, true, NULL)
                   == 0);
       dp_s415_table_is_expected (&a, fcs[f], 0.4, refine, fs);
+      a.reacquire = false; /* the pool releases its receivers itself */
       dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
           code, DP_CCSDS_415_SF, 2, fcs[f], 0.4, 1, refine, fs, NULL);
       DP_REQUIRE (p);

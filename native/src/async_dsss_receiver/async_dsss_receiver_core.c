@@ -2491,6 +2491,10 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
         }
       else
         {
+          /* The rate it runs at, not the one asked for: a position is
+             counted from the search's start, and in minutes the two part by
+             a chip. */
+          obj->srch_ratio = dp_resamp_get_actual_rate (obj->srch_rs);
           obj->srch_hist_cap
               = (size_t)ceil (dp_resamp_get_execute_delay (obj->srch_rs)) + 3;
           /* The filter's span, twice its delay, in search samples. */

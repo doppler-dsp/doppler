@@ -2436,7 +2436,7 @@ double dp_async_dsss_receiver_state_t::srch_ratio;
 
 
 
-Search rate over input rate. 
+Search rate over input rate, as srch\_rs runs it ([**dp\_resamp\_get\_actual\_rate()**](resamp__core_8h.md#function-dp_resamp_get_actual_rate)). 
  
 
 

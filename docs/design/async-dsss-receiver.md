@@ -162,6 +162,13 @@ period. A pool has no front end of its own: its one search resamples
 inside its own receiver, and every pooled receiver reads the caller's
 capture as it arrives (§5).
 
+A detection's search sample is mapped back to the input's by the rate the
+resampler really runs at, `dp_resamp_get_actual_rate()`, counted from where the
+search last restarted. The rate asked for differs from it by the cut to a 32-bit
+step, which at 2.2 GHz and 11 MSa/s comes to a chip in some 14 minutes. A pool's
+search runs on from one signal to the next while a receiver is free, so its
+count does get that long.
+
 **Why a power of two.** Every search transform is one code period long. At
 two samples a chip that is $2 \times 1023 = 2 \cdot 3 \cdot 11 \cdot 31$,
 and pocketfft has no radix-31 or fast radix-11 pass: profiling one total dwell of

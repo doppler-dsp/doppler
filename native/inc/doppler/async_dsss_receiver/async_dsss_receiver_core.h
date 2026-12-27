@@ -1007,7 +1007,9 @@ typedef struct
    * own contract), which is how a hit's position is mapped back. */
   dp_resamp_state_t *srch_rs; /**< Owned search-path resampler, or
                                 NULL at the search rate already.  */
-  double          srch_ratio; /**< Search rate over input rate.      */
+  double          srch_ratio; /**< Search rate over input rate, as
+                                   srch_rs runs it
+                                   (dp_resamp_get_actual_rate()).    */
   float _Complex *srch_buf;   /**< Owned scratch: one call's input,
                                    resampled.                        */
   size_t   srch_cap;          /**< Capacity of srch_buf, samples.    */

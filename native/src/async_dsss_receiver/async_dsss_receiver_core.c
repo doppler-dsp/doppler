@@ -642,12 +642,13 @@ adr_second_order_loop (double cn0_dbhz, double chip_rate, size_t code_len)
 
 double
 dp_async_dsss_receiver_max_doppler_rate (double cn0_dbhz, double chip_rate,
-                                         size_t code_len)
+                                         size_t code_len, bool fine)
 {
   const double                 T = (double)code_len / chip_rate;
   const dp_carrier_nda_state_t car
       = adr_second_order_loop (cn0_dbhz, chip_rate, code_len);
   return DP_ASYNC_DSSS_RX_FLAG_RATE_SHARE
+         * (fine ? 1.0 : DP_ASYNC_DSSS_RX_SEARCH_RATE_SHARE)
          * dp_carrier_nda_max_norm_rate (&car, DP_ASYNC_DSSS_RX_CAR_SLOPE)
          / (T * T);
 }
@@ -2670,7 +2671,7 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
       const dp_carrier_nda_state_t car
           = adr_second_order_loop (cn0_dbhz, chip_rate, code_len);
       const double most = dp_async_dsss_receiver_max_doppler_rate (
-          cn0_dbhz, chip_rate, code_len);
+          cn0_dbhz, chip_rate, code_len, refine && obj->fine_on);
       const int held = doppler_rate <= most;
       if (!held
           || !adr_size_ratio_locks (

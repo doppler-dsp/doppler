@@ -2936,7 +2936,7 @@ _test_a_pool_refuses_a_rate_it_cannot_follow (void)
                                true, DP_CCSDS_415_FS, false, NULL)
               == 0);
   const double top = dp_async_dsss_receiver_max_doppler_rate (
-      a.cn0_dbhz, a.chip_rate, DP_CCSDS_415_SF);
+      a.cn0_dbhz, a.chip_rate, DP_CCSDS_415_SF, true);
   const double rates[]
       = { DP_CCSDS_415_R_ENV_HZ_S, 0.999 * top, 1.001 * top, a.doppler_rate };
   for (int i = 0; i < 4; i++)

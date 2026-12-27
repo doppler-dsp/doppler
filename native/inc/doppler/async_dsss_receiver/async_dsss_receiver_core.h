@@ -244,6 +244,13 @@ extern "C"
  *  slip and no flag down in 1,200 runs of 20 s, so at most 0.25 % of such
  *  runs have one, at 95 %. */
 #define DP_ASYNC_DSSS_RX_FLAG_RATE_SHARE 0.625
+/** What is left of that for a loop that starts from the search alone. The
+ *  search's Doppler is half a dwell old and up to a row off, so the start
+ *  fails before the hold does. The larger of 0.5 and 0.375 that lost none of
+ *  2,400 starts of 20 s from the receiver's own search, at the 415.1-B-1
+ *  floor and over 2.2 and 2.8 GHz (`async_dsss_receiver_rate.c search`); at 1
+ *  it loses about one start in ten (`past`). */
+#define DP_ASYNC_DSSS_RX_SEARCH_RATE_SHARE 0.5
 /** The carrier block lock's false-alarm rate a block, the code lock's. */
 #define DP_ASYNC_DSSS_RX_CAR_LOCK_PFA 1e-3
 /** The carrier block lock's detection probability a block at the design
@@ -349,11 +356,20 @@ extern "C"
    * That is a receiver of a pool, and one with no refine to start a
    * third-order loop from. create() refuses a steeper one. It is
    * DP_ASYNC_DSSS_RX_FLAG_RATE_SHARE of what the loop holds at the detector's
-   * slope here, DP_ASYNC_DSSS_RX_CAR_SLOPE.
+   * slope here, DP_ASYNC_DSSS_RX_CAR_SLOPE, and
+   * DP_ASYNC_DSSS_RX_SEARCH_RATE_SHARE of that where no fine estimate starts
+   * the loop.
+   *
+   * On a steeper rate a start can fail to pull in. Such a start stays in
+   * tracking, off the carrier, with its code flag up and its symbol flag
+   * down. Only `reacquire` ends that, after `lost_confirm_s`, with a new
+   * search.
    *
    * @param cn0_dbhz   Design C/N0, dB-Hz.
    * @param chip_rate  Chips per second, > 0.
    * @param code_len   Chips a code period, > 0.
+   * @param fine       Whether a fine estimate starts the loop: `refine` is on
+   *                   and the design has one.
    * @return The rate, Hz/s.
    * @code
    * #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
@@ -361,15 +377,16 @@ extern "C"
    * int main (void)
    * {
    *   double chip = 2.2e9 * 31.0 / 21216.0;  // 415.1-B-1 at 2.2 GHz
-   *   printf ("%.0f\n",
-   *           dp_async_dsss_receiver_max_doppler_rate (38.77, chip, 1023));
-   *   return 0;  // prints 68
+   *   for (int fine = 1; fine >= 0; fine--)
+   *     printf ("%.0f\n", dp_async_dsss_receiver_max_doppler_rate (
+   *                           38.77, chip, 1023, fine));
+   *   return 0;  // prints 68 then 34
    * }
    * @endcode
    */
   double dp_async_dsss_receiver_max_doppler_rate (double cn0_dbhz,
                                                   double chip_rate,
-                                                  size_t   code_len);
+                                                  size_t code_len, bool fine);
 
   /**
    * @brief The pre-despread carrier loop's phase variance at a design

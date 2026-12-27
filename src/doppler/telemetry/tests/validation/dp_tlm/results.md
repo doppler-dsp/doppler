@@ -132,16 +132,16 @@ Each object runs on 20,000 samples of a signal it is made for, one sample at a t
 
 | object | samples a symbol | unwatched before | unwatched | every event | every 10th | cadence of 10,000 |
 |---|---|---|---|---|---|---|
-| `SymbolSync` | 4 | 177.6 | 178.0 | 137.1 | 168.4 | 173.5 |
-| `SymbolSync` | 8 | 335.9 | 331.6 | 224.8 | 314.4 | 325.2 |
-| `RateSync` | 4 | 66.9 | 63.7 | 54.9 | 62.8 | 60.6 |
-| `MpskReceiver` | 8 | 41.5 | 40.2 | 36.8 | 40.4 | 40.3 |
-| `MpskReceiverR`, real input | 16 | 65.3 | 65.4 | 59.8 | 63.3 | 64.2 |
-| `Costas` | 124 | 772.6 | 1125.9 | 1041.0 | 1093.0 | 1108.1 |
-| `Dll` | 124 | 620.2 | 618.7 | 591.9 | 608.0 | 612.1 |
-| `Despreader` | 124 | 183.7 | 184.9 | 180.0 | 183.9 | 184.6 |
+| `SymbolSync` | 4 | 177.5 | 178.7 | 138.7 | 169.4 | 174.9 |
+| `SymbolSync` | 8 | 336.0 | 332.6 | 261.9 | 315.1 | 326.5 |
+| `RateSync` | 4 | 66.8 | 64.6 | 55.6 | 62.5 | 62.4 |
+| `MpskReceiver` | 8 | 41.7 | 42.0 | 37.7 | 40.5 | 40.6 |
+| `MpskReceiverR`, real input | 16 | 65.4 | 64.6 | 59.2 | 63.6 | 64.2 |
+| `Costas` | 124 | 773.8 | 1125.5 | 1040.3 | 1091.1 | 1108.2 |
+| `Dll` | 124 | 622.9 | 620.7 | 593.1 | 609.5 | 614.3 |
+| `Despreader` | 124 | 184.6 | 184.6 | 180.2 | 184.0 | 184.9 |
 
-Input MSa/s, quoted and not measured by this run: a time depends on the machine. One x86-64 machine's, with every probe attached and the records read after each block of 65,536. `validate_dp_tlm_cost` prints them, from `native/validation/dp_tlm_cost.c`. *Before* is the same program built against `7f3a141b0`, which gave a record its block's index.
+Input MSa/s, quoted and not measured by this run: a time depends on the machine. One x86-64 machine's, with every probe attached and the records read after each block of 65,536, the better of two runs. `validate_dp_tlm_cost` prints them, from `native/validation/dp_tlm_cost.c`. *Before* is the same program built against `ccd16e046`, which gave a record its block's index.
 ## 3. Review
 
 - **F1 · BY DESIGN** — **A probe on the block enable says only which block it was reported in** (§2.1). It is for a value nothing places finer.

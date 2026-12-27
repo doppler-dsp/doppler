@@ -6,13 +6,13 @@ This file was a jm scaffold that took the `benchmark` fixture and never
 called it, so the timing loop every M-PSK receiver runs reached the Python
 snapshot in no row at all (doppler#1010).
 
-Two rows over the SAME 64k block, one per TED, because the detector is the
-one thing a caller still chooses after the link is fixed: `sps` comes from
-the clock ratio and the pulse from the modulation, while `ted` is a free
-choice between a blind detector (Gardner: one product on the transition
-gate) and a decision-directed one (DTTL: slice first, then correlate the
-sign). Whether that slice is free is the question the pair answers, and a
-single blended figure over both would answer neither.
+The two detector rows run over the SAME 64k block, one per TED, because the
+detector is the one thing a caller still chooses after the link is fixed:
+`sps` comes from the clock ratio and the pulse from the modulation, while
+`ted` is a free choice between a blind detector (Gardner: one product on the
+transition gate) and a decision-directed one (DTTL: slice first, then
+correlate the sign). Whether that slice is free is the question the pair
+answers, and a single blended figure over both would answer neither.
 
 Both rows publish MSa/s and Msym/s, and Msym/s is the one to size a link
 with: the loop runs per input SAMPLE and delivers per SYMBOL, so `sps`
@@ -38,6 +38,7 @@ import numpy as np
 import pytest
 
 from doppler.ber import ber_evm_db, ber_settle_syms
+from doppler.telemetry import Telemetry
 from doppler.track import RateSync
 from doppler.wfm import PN, Synth
 
@@ -168,3 +169,26 @@ def test_bench_steps_dttl(benchmark, rx):
     """The decision-directed one: a slicer per symbol ahead of the same PI
     loop. Lower self-noise near lock — this row is what it costs."""
     _measure(benchmark, "dttl", rx)
+
+
+def test_bench_steps_gardner_watched(benchmark, rx):
+    """The first row with every probe attached and read out each pass: what
+    watching the loop costs."""
+    rs = _ratesync("gardner")
+    tlm = Telemetry(1 << 18)
+    rs.set_telemetry(tlm, "rs")
+
+    def run():
+        out = rs.steps(rx)
+        tlm.read()
+        return out
+
+    run()
+    out = benchmark(run)
+    assert out.size == pytest.approx(NSYM_OUT, rel=0.01)
+    assert rs.locked
+    assert tlm.dropped == 0
+    if benchmark.stats:
+        sec = benchmark.stats["min"]
+        benchmark.extra_info["MSa_s"] = BLOCK_64K / sec / 1e6
+        benchmark.extra_info["Msym_s"] = out.size / sec / 1e6

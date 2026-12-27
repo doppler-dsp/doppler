@@ -1,0 +1,251 @@
+/**
+ * @file dp_tlm_cost.c
+ * @brief What watching an object costs, in input samples a second.
+ *
+ * Every tracking object that reports, on a block of 65,536 samples, with all
+ * its probes attached: unwatched, thinned by a count, and on a cadence. The
+ * ring is read after each block and that is in the time. The settings take
+ * turns, pass by pass, and a figure is the fastest pass.
+ *
+ * It uses no call that a release before the block of events lacks, so the
+ * same file built against an older tree gives the figures to compare with.
+ *
+ *   validate_dp_tlm_cost            the table
+ *   validate_dp_tlm_cost --check    two passes, and what they must not change:
+ *                                   the output of an object that is watched
+ */
+#include "doppler/costas/costas_core.h"
+#include "doppler/despreader/despreader_core.h"
+#include "doppler/dll/dll_core.h"
+#include "doppler/dp_tlm/dp_tlm_core.h"
+#include "doppler/mpsk_receiver/mpsk_receiver_core.h"
+#include "doppler/ratesync/ratesync_core.h"
+#include "doppler/symsync/symsync_core.h"
+#include "dp_rng_test.h"
+#include "dp_test.h"
+#include "jm_bench.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define N 65536u
+#define RING (1u << 18)
+#define SF 31u
+#define CHIP 4u
+
+static float _Complex x[N], out[N], ref[N];
+static float        xr[N];
+static dp_tlm_rec_t rec[RING];
+static uint8_t      code[SF];
+
+/* The objects, each at one geometry: attached, stepped, destroyed. */
+#define OBJECT(name, pfx, STATE_T)                                            \
+  static int on_##name##_attach (void *o, dp_tlm_t *t, uint32_t decim)        \
+  {                                                                           \
+    return pfx##_set_telemetry ((STATE_T *)o, t, "o", decim);                 \
+  }                                                                           \
+  static size_t on_##name##_steps (void *o)                                   \
+  {                                                                           \
+    return pfx##_steps ((STATE_T *)o, x, N, out, N);                          \
+  }                                                                           \
+  static void on_##name##_destroy (void *o) { pfx##_destroy ((STATE_T *)o); }
+
+OBJECT (cos, dp_costas, dp_costas_state_t)
+static void *
+on_cos_make (void)
+{
+  return dp_costas_create (0.05, 0.707, 0.0, SF * CHIP, 0.0);
+}
+
+OBJECT (dl, dp_dll, dp_dll_state_t)
+static void *
+on_dl_make (void)
+{
+  return dp_dll_create (code, SF, CHIP, 0.0, 0.005, 0.707, 0.5, 1);
+}
+
+OBJECT (desp, dp_despreader, dp_despreader_state_t)
+static void *
+on_desp_make (void)
+{
+  return dp_despreader_create (code, SF, CHIP, 0.0, 0.0, 0.05, 0.005, 0.0,
+                               0.707, 0.5, 1);
+}
+
+OBJECT (sym4, dp_symsync, dp_symsync_state_t)
+static void *
+on_sym4_make (void)
+{
+  return dp_symsync_create (4, 0.01, 0.707, DP_FARROW_CUBIC,
+                            DP_SYMSYNC_TED_GARDNER);
+}
+
+OBJECT (sym8, dp_symsync, dp_symsync_state_t)
+static void *
+on_sym8_make (void)
+{
+  return dp_symsync_create (8, 0.01, 0.707, DP_FARROW_CUBIC,
+                            DP_SYMSYNC_TED_GARDNER);
+}
+
+OBJECT (rate, dp_ratesync, dp_ratesync_state_t)
+static void *
+on_rate_make (void)
+{
+  return dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, 0.35, 8, 2, 32, 0.01,
+                             0.707, DP_RATESYNC_TED_GARDNER);
+}
+
+OBJECT (rx, dp_mpsk_receiver, dp_mpsk_receiver_state_t)
+static void *
+on_rx_make (void)
+{
+  return dp_mpsk_receiver_create (2, 8.0, 0, 0, 0.35, 8, 0.01, 0.0, 0.01, 0.0,
+                                  0.0, 0, 0, 1, 0.0);
+}
+
+static size_t
+on_real_steps (void *o)
+{
+  return dp_mpsk_receiver_steps_real ((dp_mpsk_receiver_state_t *)o, xr, N,
+                                      out, N);
+}
+static void *
+on_real_make (void)
+{
+  return dp_mpsk_receiver_create_real (2, 16.0, 0, 0, 0.35, 8, 0.01, 0.0, 0.01,
+                                       0.0, 0.25, 0, 0, 1, 0.0);
+}
+
+typedef struct
+{
+  const char *name;
+  unsigned    sps; /* samples a symbol of its input */
+  void *(*make) (void);
+  int (*attach) (void *, dp_tlm_t *, uint32_t);
+  size_t (*steps) (void *);
+  void (*destroy) (void *);
+} object_t;
+
+#define ROW(name, text, sps)                                                  \
+  { text,                                                                     \
+    sps,                                                                      \
+    on_##name##_make,                                                         \
+    on_##name##_attach,                                                       \
+    on_##name##_steps,                                                        \
+    on_##name##_destroy }
+
+static const object_t objects[] = {
+  ROW (sym4, "SymbolSync, 4 a symbol", 4),
+  ROW (sym8, "SymbolSync, 8 a symbol", 8),
+  ROW (rate, "RateSync, 4 a symbol", 4),
+  ROW (rx, "MpskReceiver, 8 a symbol", 8),
+  { "MpskReceiverR, 16 a symbol", 16, on_real_make, on_rx_attach,
+    on_real_steps, on_rx_destroy },
+  ROW (cos, "Costas, 124 a symbol", SF *CHIP),
+  ROW (dl, "Dll, 124 a period", SF *CHIP),
+  ROW (desp, "Despreader, 124 a period", SF *CHIP),
+};
+
+static const struct
+{
+  const char *name;
+  uint32_t    decim;   /* 0: unwatched              */
+  uint64_t    cadence; /* 0: thinned by decim alone */
+  const char *sampler;
+} settings[] = {
+  { "unwatched", 0, 0, NULL },       { "decim 1", 1, 0, NULL },
+  { "decim 10", 10, 0, NULL },       { "decim 100", 100, 0, NULL },
+  { "cad 1,000", 1, 1000, "last" },  { "cad 10,000", 1, 10000, "last" },
+  { "10,000 max", 1, 10000, "max" },
+};
+enum
+{
+  SETTINGS = sizeof settings / sizeof settings[0]
+};
+
+/* BPSK at `sps`, spread by the code where a period is a symbol. */
+static void
+make_input (unsigned sps)
+{
+  uint32_t rng = 4164u;
+  double   b   = 1.0;
+  for (size_t i = 0; i < N; i++)
+    {
+      if (i % sps == 0)
+        b = dp_bit (&rng);
+      const double c = sps == SF * CHIP && code[(i / CHIP) % SF] ? -1.0 : 1.0;
+      x[i]           = (float)(b * c);
+      xr[i]          = (float)(b * cos (0.5 * M_PI * (double)i));
+    }
+}
+
+static int
+measure (const object_t *ob, int passes)
+{
+  void     *o[SETTINGS];
+  dp_tlm_t *t[SETTINGS];
+  double    best[SETTINGS];
+  size_t    records[SETTINGS] = { 0 };
+  make_input (ob->sps);
+  for (int s = 0; s < SETTINGS; s++)
+    {
+      best[s] = INFINITY;
+      o[s]    = ob->make ();
+      t[s]    = dp_tlm_create (RING);
+      DP_REQUIRE (o[s] != NULL && t[s] != NULL);
+      if (settings[s].decim)
+        DP_REQUIRE (ob->attach (o[s], t[s], settings[s].decim) == DP_OK);
+      if (settings[s].cadence)
+        DP_REQUIRE (dp_tlm_set_cadence (t[s], "o", settings[s].cadence,
+                                        settings[s].sampler)
+                    == DP_OK);
+    }
+  for (int p = 0; p < passes; p++)
+    for (int s = 0; s < SETTINGS; s++)
+      {
+        size_t         got = 0;
+        const uint64_t t0  = jm_bench_now_ns ();
+        dp_tlm_set_now (t[s], (uint64_t)p * N);
+        const size_t n = ob->steps (o[s]);
+        if (settings[s].decim)
+          got = dp_tlm_read (t[s], 0, rec, RING);
+        const double took = jm_bench_elapsed_sec (t0, jm_bench_now_ns ());
+        best[s]           = took < best[s] ? took : best[s];
+        records[s] += got;
+        /* Watching changes no bit of the output. */
+        if (s == 0)
+          memcpy (ref, out, sizeof ref);
+        DP_CHECK (n > 0 && memcmp (out, ref, n * sizeof *out) == 0);
+      }
+  printf ("| %-26s |", ob->name);
+  for (int s = 0; s < SETTINGS; s++)
+    {
+      DP_CHECK ((records[s] > 0) == (settings[s].decim != 0));
+      DP_CHECK (dp_tlm_dropped (t[s]) == 0);
+      printf (" %10.1f |", N / best[s] / 1e6);
+      ob->destroy (o[s]);
+      dp_tlm_destroy (t[s]);
+    }
+  puts ("");
+  return 0;
+}
+
+int
+main (int argc, char **argv)
+{
+  const int check = argc > 1 && strcmp (argv[1], "--check") == 0;
+  uint32_t  rng   = 7u;
+  for (size_t i = 0; i < SF; i++)
+    code[i] = dp_bit (&rng) > 0.0;
+  printf ("Input MSa/s, blocks of %u, every probe, ring read after each "
+          "block\n\n| %-26s |",
+          N, "object");
+  for (int s = 0; s < SETTINGS; s++)
+    printf (" %10s |", settings[s].name);
+  puts ("");
+  for (size_t i = 0; i < sizeof objects / sizeof objects[0]; i++)
+    DP_REQUIRE (measure (&objects[i], check ? 2 : 400) == 0);
+  DP_TEST_END ("validate_dp_tlm_cost");
+}

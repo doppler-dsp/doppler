@@ -196,12 +196,12 @@ certified in one report for all of them. Each object's line says where::
 ``<report>`` is the report's directory (``dp_tlm``), and the limit's name is
 its claim as section 4 of the report has it. The gate accepts the line only if
 the branch changes that ``results.md``, the report names the object
-(:func:`names_object`) and section 4 holds that limit, and says which of the
-three is missing (:func:`certified_in`). The limit or the naming has to be new
-on the branch: a limit the base already had for that object measured the
-object as it was. It answers Certify and nothing else:
-the claim is new, so a missing page is still owed, and Explore keeps its own
-line for the code. A held missing report stays held.
+(:func:`names_object`), section 4 holds that limit and the limit names the
+object too, and says which is missing (:func:`certified_in`): a limit about
+another object certifies nothing here. The limit has to be new on the branch:
+one the base already had measured the object as it was. It answers Certify and
+nothing else: the claim is new, so a missing page is still owed, and Explore
+keeps its own line for the code. A held missing report stays held.
 
 Any other claim that IS new has no such line: it brings a C test seen to fail
 and a limit in the report. Until that is ready the sentence stays out of the
@@ -1375,9 +1375,16 @@ def check_explore(t: Tree, obj: str) -> list[Item]:
 def names_object(t: Tree, report: str, obj: str) -> bool:
     """Whether a report's text names the object, in backticks.
 
-    By its class, its header (``<obj>_core``) or a C symbol of its own.
+    See :func:`is_named`.
     """
-    tokens = mentioned_in(report)
+    return is_named(t, mentioned_in(report), obj)
+
+
+def is_named(t: Tree, tokens: set[str], obj: str) -> bool:
+    """Whether one of the words is the object's.
+
+    Its class, its header (``<obj>_core``) or a C symbol of its own.
+    """
     symbols = {
         owner(tok[len(C_PREFIX) + 1 :], t.names)
         for tok in tokens
@@ -1398,8 +1405,9 @@ def certified_in(t: Tree, obj: str, reason: str) -> str:
 
     The report has to be one this branch changes, name the object
     (:func:`names_object`) and have a limit of that name in section 4. The
-    limit or the naming has to be new on the branch: with both on the base
-    already, the change to the report is about something else.
+    limit has to name the object itself, or it is about another one, and be
+    new on the branch: with it on the base already, the change to the report
+    is about something else.
     """
     m = CERTIFIED_RE.match(reason)
     if not m:
@@ -1414,10 +1422,15 @@ def certified_in(t: Tree, obj: str, reason: str) -> str:
         return f"`{rel}` does not name {obj}, by class or header, in backticks"
     if m["limit"] not in limits_of(now):
         return f"section 4 of `{rel}` has no limit '{m['limit']}'"
-    if m["limit"] in limits_of(was) and names_object(t, was, obj):
+    if not is_named(t, set(re.findall(r"\w+", m["limit"])), obj):
         return (
-            f"`{rel}` named {obj} and had that limit before this branch, so "
-            "it does not measure what is new"
+            f"the limit '{m['limit']}' does not name {obj}, by class or "
+            "header, so it is about something else"
+        )
+    if m["limit"] in limits_of(was):
+        return (
+            f"`{rel}` had that limit before this branch, so it does not "
+            "measure what is new"
         )
     return ""
 

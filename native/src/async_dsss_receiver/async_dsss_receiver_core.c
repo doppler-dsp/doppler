@@ -13,6 +13,7 @@
 #include "doppler/util/util_core.h"
 #include <assert.h>
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -229,15 +230,26 @@ dp_async_dsss_receiver_carrier_phase_var (double cn0_dbhz, double chip_rate,
   return bd * (1.0 + 1.0 / (2.0 * g)) / g; /* NaN: not stable there */
 }
 
-uint32_t
-dp_async_dsss_receiver_carrier_lock_n_noncoh (double cn0_dbhz,
-                                              double chip_rate,
-                                              size_t code_len, size_t segments,
-                                              int order)
+/* The phase variance the ratio-of-sums locks are sized at, for a loop that
+ * rests @p rest radians off. The mean of such a ratio is E cos (2 phi), which
+ * for a Gaussian phase about @p rest is exp (-2 var) cos (2 rest), so an angle
+ * at rest costs a lock what this much more variance would. */
+static double
+adr_lock_var (double cn0_dbhz, double chip_rate, size_t code_len,
+              size_t segments, int order, double rest)
 {
-  const double g   = adr_carrier_gamma (cn0_dbhz, chip_rate, code_len);
-  const double var = dp_async_dsss_receiver_carrier_phase_var (
-      cn0_dbhz, chip_rate, code_len, segments, order);
+  return dp_async_dsss_receiver_carrier_phase_var (cn0_dbhz, chip_rate,
+                                                   code_len, segments, order)
+         - 0.5 * log (cos (2.0 * rest));
+}
+
+static uint32_t
+adr_carrier_lock_len (double cn0_dbhz, double chip_rate, size_t code_len,
+                      size_t segments, int order, double rest)
+{
+  const double g = adr_carrier_gamma (cn0_dbhz, chip_rate, code_len);
+  const double var
+      = adr_lock_var (cn0_dbhz, chip_rate, code_len, segments, order, rest);
   if (!(isfinite (var) && var > 0.0))
     return 0u;
   /* No higher a level than the symbol lock's, or a ramp's few degrees of
@@ -245,6 +257,16 @@ dp_async_dsss_receiver_carrier_lock_n_noncoh (double cn0_dbhz,
   return (uint32_t)dp_det_ratio_lock_len (
       g, var, DP_ASYNC_DSSS_RX_CAR_LOCK_PFA, DP_ASYNC_DSSS_RX_CAR_LOCK_PD,
       DP_ASYNC_DSSS_RX_LOCK_UP, (int)DP_CARRIER_NDA_BLOCK_MAX_LEN);
+}
+
+uint32_t
+dp_async_dsss_receiver_carrier_lock_n_noncoh (double cn0_dbhz,
+                                              double chip_rate,
+                                              size_t code_len, size_t segments,
+                                              int order)
+{
+  return adr_carrier_lock_len (cn0_dbhz, chip_rate, code_len, segments, order,
+                               0.0);
 }
 
 /* The share of a rectangular chip's power inside a band of @p spc chip rates:
@@ -304,8 +326,8 @@ adr_size_sym_lock (double cn0_dbhz, double symbol_rate, double spc, double var,
 }
 
 /* The two ratio-of-sums locks' lengths and the symbol lock's counts, both
- * sized for the phase noise of a carrier loop of @p order. 0 when either has
- * no length that does. */
+ * sized for the phase noise of a carrier loop of @p order that rests @p rest
+ * radians off. 0 when either has no length that does. */
 typedef struct
 {
   uint32_t car_blk, sym_blk, sym_up, sym_down;
@@ -314,16 +336,33 @@ typedef struct
 static int
 adr_size_ratio_locks (double cn0_dbhz, double chip_rate, size_t code_len,
                       size_t segments, double symbol_rate, double spc,
-                      int order, adr_ratio_locks_t *r)
+                      int order, double rest, adr_ratio_locks_t *r)
 {
-  r->car_blk = dp_async_dsss_receiver_carrier_lock_n_noncoh (
-      cn0_dbhz, chip_rate, code_len, segments, order);
+  r->car_blk = adr_carrier_lock_len (cn0_dbhz, chip_rate, code_len, segments,
+                                     order, rest);
   return r->car_blk != 0u
-         && adr_size_sym_lock (
-             cn0_dbhz, symbol_rate, spc,
-             dp_async_dsss_receiver_carrier_phase_var (
-                 cn0_dbhz, chip_rate, code_len, segments, order),
-             &r->sym_blk, &r->sym_up, &r->sym_down);
+         && adr_size_sym_lock (cn0_dbhz, symbol_rate, spc,
+                               adr_lock_var (cn0_dbhz, chip_rate, code_len,
+                                             segments, order, rest),
+                               &r->sym_blk, &r->sym_up, &r->sym_down);
+}
+
+/* Why a second-order receiver refuses a rate, with the steepest it takes. */
+static const char *
+adr_rate_why (double most_hz_s, bool pooled, bool refine)
+{
+  static _Thread_local char buf[288];
+  (void)snprintf (
+      buf, sizeof buf,
+      "doppler_rate is steeper than this receiver can hold at this cn0_dbhz: "
+      "at most %.0f Hz/s. %s",
+      floor (most_hz_s),
+      pooled   ? "Pre-compensate the signals, or run an AsyncDsssReceiver "
+                 "with refine on for each."
+      : refine ? "Pre-compensate the signal: a steeper rate needs the fine "
+                 "estimate, which this design has none of."
+               : "Pre-compensate the signal, or turn refine on.");
+  return buf;
 }
 
 /* The sums the receiver buffers for a dwell of d blocks, and the length its
@@ -586,6 +625,31 @@ dp_async_dsss_receiver_carrier_bn (double cn0_dbhz, double chip_rate,
       = rho / (1.0 + 1.0 / (2.0 * rho))
         / (2.0 * pow (10.0, DP_ASYNC_DSSS_RX_CARRIER_LOOP_SNR_DB / 10.0));
   return bn < DP_ASYNC_DSSS_RX_BN_CARRIER ? bn : DP_ASYNC_DSSS_RX_BN_CARRIER;
+}
+
+/* The carrier loop a receiver with no refine runs, at rest: what its limits
+   are asked of. One update a code period. */
+static dp_carrier_nda_state_t
+adr_second_order_loop (double cn0_dbhz, double chip_rate, size_t code_len)
+{
+  dp_carrier_nda_state_t car;
+  memset (&car, 0, sizeof car);
+  dp_carrier_nda_init (
+      &car, dp_async_dsss_receiver_carrier_bn (cn0_dbhz, chip_rate, code_len),
+      0.707, 0.0, 8, 1, 2);
+  return car;
+}
+
+double
+dp_async_dsss_receiver_max_doppler_rate (double cn0_dbhz, double chip_rate,
+                                         size_t code_len)
+{
+  const double                 T = (double)code_len / chip_rate;
+  const dp_carrier_nda_state_t car
+      = adr_second_order_loop (cn0_dbhz, chip_rate, code_len);
+  return DP_ASYNC_DSSS_RX_FLAG_RATE_SHARE
+         * dp_carrier_nda_max_norm_rate (&car, DP_ASYNC_DSSS_RX_CAR_SLOPE)
+         / (T * T);
 }
 
 /* Size a converter's cascade buffers now, for the most one period's Dll
@@ -2343,7 +2407,7 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   if (!(isfinite (car_gamma) && car_gamma > 0.0)
       || !dp_loop_filter_params_ok (car_bn, 0.707, 1.0)
       || !adr_size_ratio_locks (cn0_dbhz, chip_rate, code_len, segments,
-                                symbol_rate, spc, 2, &locks))
+                                symbol_rate, spc, 2, 0.0, &locks))
     return NULL;
 
   dp_async_dsss_receiver_state_t *obj = dp_xcalloc (1, sizeof (*obj));
@@ -2448,6 +2512,10 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
              < DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS (obj->bn_carrier))
     {
       dp_async_dsss_receiver_destroy (obj);
+      if (why)
+        *why = "with refine off the search has to be deeper than this design "
+               "gives: turn refine on, or give it a longer code_only_s or a "
+               "lower doppler_rate";
       return NULL;
     }
   (void)dp_correlator_set_max_peaks (obj->acq, DP_ASYNC_DSSS_RX_MAX_PEAKS,
@@ -2592,27 +2660,35 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
       = !pooled && refine && obj->fine_on && doppler_rate > 0.0 ? 3 : 2;
   if (obj->car_order == 3
       && !adr_size_ratio_locks (cn0_dbhz, chip_rate, code_len, segments,
-                                symbol_rate, spc, 3, &locks))
+                                symbol_rate, spc, 3, 0.0, &locks))
     abort (); /* less phase noise than the order-2 loop sized above */
+  if (obj->car_order == 2 && doppler_rate > 0.0)
+    {
+      /* A second-order loop rests off the signal's phase under a rate. The
+         loop says where, and the locks are sized for that angle. */
+      const double                 T = (double)code_len / chip_rate;
+      const dp_carrier_nda_state_t car
+          = adr_second_order_loop (cn0_dbhz, chip_rate, code_len);
+      const double most = dp_async_dsss_receiver_max_doppler_rate (
+          cn0_dbhz, chip_rate, code_len);
+      const int held = doppler_rate <= most;
+      if (!held
+          || !adr_size_ratio_locks (
+              cn0_dbhz, chip_rate, code_len, segments, symbol_rate, spc, 2,
+              dp_carrier_nda_rest_phase (&car, doppler_rate * T * T,
+                                         DP_ASYNC_DSSS_RX_CAR_SLOPE),
+              &locks))
+        {
+          dp_async_dsss_receiver_destroy (obj);
+          if (why && !held)
+            *why = adr_rate_why (most, pooled, refine);
+          return NULL;
+        }
+    }
   obj->car_blk  = locks.car_blk;
   obj->sym_blk  = locks.sym_blk;
   obj->sym_up   = locks.sym_up;
   obj->sym_down = locks.sym_down;
-  if (pooled)
-    {
-      const double           fs = chip_rate * spc;
-      dp_carrier_nda_state_t car;
-      adr_init_carrier (obj, &car, 0.0, 0.0, 1, 1);
-      if (doppler_rate / (fs * fs) > dp_carrier_nda_max_norm_rate (&car))
-        {
-          dp_async_dsss_receiver_destroy (obj);
-          if (why)
-            *why = "doppler_rate is steeper than a pool's receivers can "
-                   "follow: pre-compensate the signals, or run an "
-                   "AsyncDsssReceiver for each";
-          return NULL;
-        }
-    }
   /* Placeholder chains (phase 0, no Doppler) -- always allocated, seeded
    * for real the moment a hit fires (fixed shape, same rationale
    * dsss_receiver_core.c's own state struct doc comment gives). */
@@ -2742,14 +2818,15 @@ dp_async_dsss_receiver_create_ccsds415 (const uint8_t *code, size_t code_len,
                        sample_rate, precompensated, why)
       != 0)
     return NULL;
-  dp_async_dsss_receiver_state_t *s = dp_async_dsss_receiver_create (
+  dp_async_dsss_receiver_state_t *s = dp_async_dsss_receiver_create_why (
       code, code_len, a.chip_rate, a.symbol_rate, a.sample_rate, a.m,
       a.cn0_dbhz, a.pfa, a.pd, a.doppler_uncertainty, a.segments, a.sps,
       a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
       a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
       a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
-      a.lost_confirm_s, a.reacquire, a.code_only_s, a.doppler_rate, a.refine);
-  if (!s && why)
+      a.lost_confirm_s, a.reacquire, a.code_only_s, a.doppler_rate, a.refine,
+      why);
+  if (!s && why && !*why)
     *why = "dp_async_dsss_receiver_create() refused the point's arguments";
   /* The 415 view knows its own code-only window, so it resolves the pi
      ambiguity by default (owner ruling #2664); the knob stays for callers

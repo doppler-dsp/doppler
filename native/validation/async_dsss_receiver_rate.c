@@ -1,0 +1,396 @@
+/**
+ * @file async_dsss_receiver_rate.c
+ * @brief How steep a Doppler rate the receiver's second-order carrier loop
+ *        starts on and holds, on the 415.1-B-1 scene.
+ *
+ * A pool's receivers, and one with no refine to start a third-order loop from,
+ * track with a second-order loop, and create() refuses them a rate steeper
+ * than dp_async_dsss_receiver_max_doppler_rate(): a share of what that loop
+ * holds, DP_ASYNC_DSSS_RX_FLAG_RATE_SHARE, at the slope of the detector in
+ * this receiver, DP_ASYNC_DSSS_RX_CAR_SLOPE. This prints and holds both.
+ *
+ * One pool's receiver, seeded at the truth of one emitter on a steady rate,
+ * through its own refine and hand-over. The ramp is centered on zero, so its
+ * length is kept inside the +/-1,500 Hz the receiver is built for. A draw
+ * draws the frame's start, the data, the noise and the ramp's sign.
+ *
+ *   slope   the angle the output symbols rest at, half that of the mean of
+ *           their squares; `share / sin (2 angle)` is the detector's slope
+ *   hold    starts and holds at the limit: started (the five flags up within
+ *           START_S of the hand-over), slips (the loop's phase against the
+ *           channel's, moved to another lock point), and flags lost after
+ *   third   a receiver on its own, third order, at the steepest rate whose
+ *           refine leaves the rate out: the start that uses the most of
+ *           dp_carrier_nda_start_share()'s budget
+ *
+ * Usage:
+ *   async_dsss_receiver_rate --check [--emit]     a few draws, asserted (CI)
+ *   async_dsss_receiver_rate slope|hold|third [draws [first]]
+ */
+#include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
+#include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
+#include "doppler/carrier_nda/carrier_nda_core.h"
+#include "doppler/ccsds/ccsds_415.h"
+#include "doppler/dp_complex.h"
+#include "dp_air_test.h"
+#include "dp_dsss_test.h"
+#include "dp_s415_test.h"
+#include "dp_test.h"
+#include <math.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define PUSH 4096
+/** A start has the five flags up this long after the hand-over, s. */
+#define START_S 2.0
+/** The slope is read from this long after the hand-over, s. */
+#define SETTLE_S 0.5
+
+typedef struct
+{
+  double   ho_s;   /* the hand-over, s; -1 for none                    */
+  double   lock_s; /* from it to the five flags up; -1 for never       */
+  double   held_s; /* from there to the end                            */
+  int      slips;  /* moves to another lock point after it             */
+  int      drops;  /* pushes after it at which a flag had gone down    */
+  double   angle;  /* what the output symbols rest at, radians         */
+  uint32_t car_blk, sym_blk;
+} run_t;
+
+/** A receiver of the 415.1 point's table but for its C/N0 and its rate; a
+ *  pool's, or one of its own. */
+static dp_async_dsss_receiver_state_t *
+build (const uint8_t *code, double fc, double es, double rate, bool pooled,
+       const char **why)
+{
+  dp_ccsds_415_rx_t a;
+  if (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, 0.0, true, DP_CCSDS_415_FS,
+                       true, why)
+      != 0)
+    return NULL;
+  dp_async_dsss_receiver_state_t *rx
+      = (pooled ? dp__async_dsss_receiver_create_cold
+                : dp_async_dsss_receiver_create_why) (
+          code, DP_CCSDS_415_SF, a.chip_rate, a.symbol_rate, a.sample_rate,
+          a.m, dp_ccsds_415_cn0 (es), a.pfa, a.pd, a.doppler_uncertainty,
+          a.segments, a.sps, a.differential, a.refine_max_error_db,
+          a.refine_samples_per_symbol, a.refine_design_margin_db,
+          a.refine_n_fft, a.refine_zero_pad, a.refine_sequential,
+          a.refine_max_n_blocks, a.carrier_freq_hz, 0.0, false, a.code_only_s,
+          rate, a.refine, why);
+  if (rx && pooled)
+    (void)dp_async_dsss_receiver_set_pooled (rx, true);
+  return rx;
+}
+
+/** The limit of the loop such a receiver runs, Hz/s: what create() takes. */
+static double
+limit (double fc, double es)
+{
+  return dp_async_dsss_receiver_max_doppler_rate (
+      dp_ccsds_415_cn0 (es), dp_ccsds_415_chip_rate (fc), DP_CCSDS_415_SF);
+}
+
+/** The loop's phase less the channel's, cycles in [-0.5, 0.5), at the last
+ *  sample the loop has taken. */
+static double
+phase_error (const dp_async_dsss_receiver_state_t *rx, const dp_air_t *air)
+{
+  const dp_air_truth_t t
+      = dp_air_truth (air, 0, rx->samples_in - rx->car_carry_len);
+  const double e = (double)rx->car.nco.phase / 4294967296.0 - t.car_cycles;
+  return e - floor (e + 0.5);
+}
+
+/** One receiver, told @p told Hz/s, on a carrier moving at @p rate. */
+static int
+run (const uint8_t *code, double fc, double es, double told, double rate,
+     bool pooled, double secs, unsigned seed, run_t *r)
+{
+  *r              = (run_t){ .ho_s = -1.0, .lock_s = -1.0, .angle = NAN };
+  const double fs = DP_CCSDS_415_FS, cn0 = dp_ccsds_415_cn0 (es);
+  const double sgn = seed & 1u ? 1.0 : -1.0;
+  dp_async_dsss_receiver_state_t *rx
+      = build (code, fc, es, told, pooled, NULL);
+  DP_REQUIRE_MSG (rx != NULL, "a rate up to the limit is taken");
+  r->car_blk = rx->car_blk;
+  r->sym_blk = rx->sym_blk;
+  dp_air_emitter_t e
+      = dp_s415_emitter (code, fc, -0.5 * sgn * rate * secs, sgn * rate, cn0,
+                         DP_S415_START_DRAWN, 100u + seed);
+  dp_air_t air;
+  DP_REQUIRE (dp_air_init (&air, &e, 1, fs, cn0, 4242u + seed, PUSH));
+  float _Complex *x = dp_xmalloc (PUSH * sizeof *x);
+  float _Complex *y = dp_xmalloc (PUSH * sizeof *y);
+  DP_REQUIRE (dp_air_next (&air, x, PUSH));
+  const dp_air_truth_t t0   = dp_air_truth (&air, 0, air.n_out);
+  const double         chip = dp_ccsds_415_chip_rate (fc);
+  rx->samples_in            = air.n_out;
+  DP_REQUIRE (dp_async_dsss_receiver_seed (
+                  rx,
+                  fmod (t0.code_chips - 0.5 * chip / fs + DP_CCSDS_415_SF,
+                        DP_CCSDS_415_SF),
+                  t0.car_hz, 41.0)
+              == DP_OK);
+  double was = 0.0, turned = 0.0, at = 0.0;
+  double _Complex z2 = 0.0;
+  while ((double)rx->samples_in < secs * fs)
+    {
+      DP_REQUIRE (dp_air_next (&air, x, PUSH));
+      const size_t n = dp_async_dsss_receiver_steps (rx, x, PUSH, y, PUSH);
+      const double t = (double)rx->samples_in / fs;
+      if (rx->state != DP_ASYNC_DSSS_RX_TRACKING)
+        continue;
+      const double ph = phase_error (rx, &air);
+      if (r->ho_s < 0.0)
+        {
+          r->ho_s = t;
+          was     = ph;
+        }
+      const double d = ph - was;
+      turned += d - floor (d + 0.5);
+      was = ph;
+      if (t > r->ho_s + SETTLE_S)
+        for (size_t i = 0; i < n; i++)
+          z2 += (double _Complex)y[i] * (double _Complex)y[i];
+      const dp_async_dsss_receiver_status_t q
+          = dp_async_dsss_receiver_status (rx);
+      if (r->lock_s < 0.0)
+        {
+          if (!q.locked)
+            continue;
+          r->lock_s = t - r->ho_s;
+          at        = turned;
+        }
+      r->held_s = t - r->ho_s - r->lock_s;
+      r->drops += !(q.locked && q.code_locked && q.carrier_locked
+                    && q.sync_locked && q.symbol_locked);
+      if (fabs (turned - at) > 0.4) /* the lock points are 0.5 apart */
+        {
+          r->slips++;
+          at = turned;
+        }
+    }
+  r->angle = 0.5 * fabs (carg (z2));
+  free (x);
+  free (y);
+  dp_async_dsss_receiver_destroy (rx);
+  dp_air_free (&air);
+  return 0;
+}
+
+/** The share of the limit the sweeps run at: the limit itself is taken, and
+ *  this keeps its rounding out of it. */
+#define AT_LIMIT 0.999
+
+static const double FC[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
+
+/** How long a ramp may last and stay inside the span, at most @p most s. */
+static double
+inside (double rate, double most)
+{
+  return fmin (most, 1.9 * DP_CCSDS_415_SPAN_HZ / rate);
+}
+
+/** @p draws runs at @p of times the limit, told no more than the limit.
+ *  Prints one row; returns the runs that started, slipped nowhere and kept
+ *  every flag. */
+static int
+hold_cell (const uint8_t *code, double fc, double es, double of, int draws,
+           int first, double most_s)
+{
+  const double lim = limit (fc, es), rate = of * lim;
+  int          lost = 0, slipped = 0, dropped = 0, good = 0;
+  double       late = 0.0, least = INFINITY;
+  run_t        r = { 0 };
+  for (int k = 0; k < draws; k++)
+    {
+      (void)run (code, fc, es, fmin (rate, AT_LIMIT * lim), rate, true,
+                 inside (rate, most_s), (unsigned)(first + k), &r);
+      const int up = r.lock_s >= 0.0 && r.lock_s <= START_S;
+      lost += !up;
+      slipped += up && r.slips > 0;
+      dropped += up && r.drops > 0;
+      good += up && !r.slips && !r.drops;
+      late  = fmax (late, r.lock_s);
+      least = fmin (least, r.held_s);
+    }
+  printf ("%.1f,%.0f,%.2f,%.1f,%u,%u,%d,%d,%d,%d,%.2f,%.1f\n", fc / 1e9, es,
+          of, rate, r.car_blk, r.sym_blk, draws, lost, slipped, dropped, late,
+          least);
+  fflush (stdout);
+  return good;
+}
+
+static void
+hold_header (void)
+{
+  printf ("# hold\nfc_ghz,esn0_db,of_limit,rate_hz_s,carrier_block,"
+          "symbol_block,draws,starts_lost,slipped,flag_down,latest_lock_s,"
+          "shortest_hold_s\n");
+}
+
+/** The detector's slope at one point, over @p draws runs at the limit. */
+static double
+slope_cell (const uint8_t *code, double fc, double es, int draws, int first,
+            double most_s)
+{
+  const double lim = limit (fc, es), rate = AT_LIMIT * lim;
+  const double share = AT_LIMIT * DP_ASYNC_DSSS_RX_FLAG_RATE_SHARE
+                       * DP_CARRIER_NDA_HOLD_SHARE
+                       * DP_ASYNC_DSSS_RX_CAR_SLOPE;
+  double       sum = 0.0, sq = 0.0;
+  for (int k = 0; k < draws; k++)
+    {
+      run_t r;
+      (void)run (code, fc, es, rate, rate, true, inside (rate, most_s),
+                 (unsigned)(first + k), &r);
+      const double s = share / sin (2.0 * r.angle);
+      sum += s / draws;
+      sq += s * s / draws;
+    }
+  printf ("%.1f,%.0f,%.1f,%d,%.3f,%.3f\n", fc / 1e9, es, rate, draws, sum,
+          sqrt (fmax (0.0, sq - sum * sum)));
+  fflush (stdout);
+  return sum;
+}
+
+/** The steepest rate, Hz/s, at which a receiver on its own still leaves the
+ *  rate out of its fine estimate, and the start budget it then uses. */
+static double
+rate_left_out (const uint8_t *code, double fc, double es, double *share)
+{
+  double lo = 0.0, hi = 2000.0;
+  *share = NAN;
+  for (int i = 0; i < 12; i++)
+    {
+      const double                    mid = 0.5 * (lo + hi);
+      dp_async_dsss_receiver_state_t *rx
+          = build (code, fc, es, mid, false, NULL);
+      const int out = rx && rx->fine_on && rx->fine.max_rate == 0.0;
+      if (out)
+        {
+          lo     = mid;
+          *share = rx->fine.start_share;
+        }
+      else
+        hi = mid;
+      dp_async_dsss_receiver_destroy (rx);
+    }
+  return lo;
+}
+
+static int
+third_cell (const uint8_t *code, double fc, double es, int draws, int first,
+            double secs)
+{
+  double       share;
+  const double rate = rate_left_out (code, fc, es, &share);
+  int          lost = 0, slipped = 0;
+  double       late = 0.0;
+  for (int k = 0; k < draws; k++)
+    {
+      run_t r;
+      (void)run (code, fc, es, rate, rate, false, secs, (unsigned)(first + k),
+                 &r);
+      const int up = r.lock_s >= 0.0 && r.lock_s <= START_S;
+      lost += !up;
+      slipped += up && r.slips > 0;
+      late = fmax (late, r.lock_s);
+    }
+  printf ("%.1f,%.0f,%.1f,%.3f,%d,%d,%d,%.2f\n", fc / 1e9, es, rate, share,
+          draws, lost, slipped, late);
+  fflush (stdout);
+  return draws - lost;
+}
+
+static const char THIRD_HEADER[]
+    = "# third\nfc_ghz,esn0_db,rate_hz_s,start_share,draws,starts_lost,"
+      "slipped,latest_lock_s\n";
+static const char SLOPE_HEADER[]
+    = "# slope\nfc_ghz,esn0_db,rate_hz_s,draws,slope,spread\n";
+
+static void
+check (const uint8_t *code)
+{
+  hold_header ();
+  for (int c = 0; c < 2; c++)
+    for (int k = 0; k < 2; k++)
+      DP_CHECK_MSG (hold_cell (code, FC[c], k ? 7.0 : 4.0, AT_LIMIT, 1, 1, 4.0)
+                        == 1,
+                    "at the limit it starts, slips nowhere and keeps its "
+                    "flags");
+  /* The pre-compensated link's own rate, a small part of the limit. */
+  for (int c = 0; c < 2; c++)
+    DP_CHECK_MSG (hold_cell (code, FC[c], 4.0,
+                             DP_CCSDS_415_R_ENV_HZ_S / limit (FC[c], 4.0), 1,
+                             1, 3.0)
+                      == 1,
+                  "the link's own rate is held");
+  for (int c = 0; c < 2; c++)
+    DP_CHECK_MSG (hold_cell (code, FC[c], 4.0, 3.0, 1, 1, 4.0) == 0,
+                  "well past the limit it does not hold");
+  printf (THIRD_HEADER);
+  DP_CHECK_MSG (third_cell (code, FC[1], 7.0, 1, 1, 3.0) == 1,
+                "third order starts at the most of its budget it uses");
+  printf (SLOPE_HEADER);
+  const double s = slope_cell (code, FC[1], 4.0, 1, 1, 6.0);
+  DP_CHECK_MSG (s > 0.9 * DP_ASYNC_DSSS_RX_CAR_SLOPE
+                    && s < 1.1 * DP_ASYNC_DSSS_RX_CAR_SLOPE,
+                "the detector's slope is the one the limit rests on");
+}
+
+int
+main (int argc, char **argv)
+{
+  const char *what  = argc > 1 ? argv[1] : "--check";
+  const int   chk   = strcmp (what, "--check") == 0;
+  const int   emit  = argc > 2 && strcmp (argv[argc - 1], "--emit") == 0;
+  const int   n     = argc - emit;
+  const int   draws = n > 2 ? atoi (argv[2]) : 600;
+  const int   first = n > 3 ? atoi (argv[3]) : 1;
+  DP_SAY_TO (emit ? stderr : stdout);
+  DP_REQUIRE_MSG (draws > 0 && first >= 0, "draws are a positive count");
+  uint8_t code[DP_CCSDS_415_SF];
+  dp_dsss_gold_1023 (code);
+  if (chk)
+    {
+      check (code);
+      if (emit)
+        DP_TEST_EMIT_END ("async_dsss_receiver_rate");
+      DP_TEST_END ("async_dsss_receiver_rate");
+    }
+  if (strcmp (what, "slope") == 0)
+    {
+      printf (SLOPE_HEADER);
+      for (int c = 0; c < 2; c++)
+        for (int e = 0; e < 3; e++)
+          (void)slope_cell (code, FC[c], 4.0 + 3.0 * e, draws, first, 20.0);
+    }
+  else if (strcmp (what, "hold") == 0)
+    {
+      hold_header ();
+      for (int c = 0; c < 2; c++)
+        DP_CHECK_MSG (
+            hold_cell (code, FC[c], 4.0, AT_LIMIT, draws, first, 20.0)
+                == draws,
+            "at the limit every draw starts and holds");
+    }
+  else if (strcmp (what, "third") == 0)
+    {
+      printf (THIRD_HEADER);
+      for (int c = 0; c < 2; c++)
+        for (int e = 0; e < 3; e++)
+          DP_CHECK_MSG (
+              third_cell (code, FC[c], 4.0 + 3.0 * e, draws, first, 4.0)
+                  == draws,
+              "every start pulls in");
+    }
+  else
+    DP_REQUIRE_MSG (0, "slope, hold, third or --check");
+  if (emit)
+    DP_TEST_EMIT_END ("async_dsss_receiver_rate");
+  DP_TEST_END ("async_dsss_receiver_rate");
+}

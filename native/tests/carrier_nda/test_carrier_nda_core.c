@@ -1654,7 +1654,8 @@ test_max_norm_rate (void)
             = dp_carrier_nda_create (0.02, 0.707, 0.0, 1, 1, m);
         DP_REQUIRE (c != NULL);
         const double share = over ? 1.05 : 0.95;
-        const double rate  = share * dp_carrier_nda_max_norm_rate (c);
+        const double rate  = share / DP_CARRIER_NDA_HOLD_SHARE
+                             * dp_carrier_nda_max_norm_rate (c, 1.0);
         const double at    = asin (fmin (share, 1.0)) / m;
         for (int i = 0; i < N; i++)
           {
@@ -1669,12 +1670,30 @@ test_max_norm_rate (void)
           DP_CHECK (most > M_PI / m);
         else
           DP_CHECK (most < 0.5 * M_PI / m);
-        const double one = dp_carrier_nda_max_norm_rate (c);
+        /* Where it rests is what rest_phase() says, and past the last such
+           angle there is none. A shallower detector is the same as a steeper
+           rate. */
+        const double rest = dp_carrier_nda_rest_phase (c, -rate, 1.0);
+        if (over)
+          DP_CHECK (isnan (rest));
+        else
+          {
+            DP_CHECK_NEAR (rest, at, 1e-9);
+            DP_CHECK_NEAR (fabs (cargf (y[N - 1])), rest, 0.02);
+          }
+        DP_CHECK_NEAR (dp_carrier_nda_rest_phase (c, 0.4 * rate, 0.5),
+                       dp_carrier_nda_rest_phase (c, 0.8 * rate, 1.0), 1e-12);
+        DP_CHECK_NEAR (dp_carrier_nda_max_norm_rate (c, 0.5)
+                           / dp_carrier_nda_max_norm_rate (c, 1.0),
+                       0.5, 1e-12);
+        const double one = dp_carrier_nda_max_norm_rate (c, 1.0);
         DP_REQUIRE (dp_carrier_nda_set_update_period (c, 64.0) == DP_OK);
-        DP_CHECK_NEAR (dp_carrier_nda_max_norm_rate (c) * 64.0 * 64.0 / one,
+        DP_CHECK_NEAR (dp_carrier_nda_max_norm_rate (c, 1.0) * 64.0 * 64.0
+                           / one,
                        1.0, 1e-12);
         DP_REQUIRE (dp_carrier_nda_set_order (c, 3, 0.02) == DP_OK);
-        DP_CHECK (isinf (dp_carrier_nda_max_norm_rate (c)));
+        DP_CHECK (isinf (dp_carrier_nda_max_norm_rate (c, 1.0)));
+        DP_CHECK (dp_carrier_nda_rest_phase (c, rate, 1.0) == 0.0);
         dp_carrier_nda_destroy (c);
       }
   free (x);

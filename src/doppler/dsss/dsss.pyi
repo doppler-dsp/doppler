@@ -2521,7 +2521,9 @@ class AsyncDsssReceiver:
         bound. Above 0, with refine, it also makes the carrier loop third
         order, which follows a steady rate with no lag, and the refine searches
         the rate wherever the loop could not start without it. A faster carrier
-        than this is outside what the receiver is built for.
+        than this is outside what the receiver is built for. With no refine to
+        start it, the loop is second order, and a rate steeper than
+        dp_async_dsss_receiver_max_doppler_rate() is refused.
     refine : bool, default True
         Whether a seed refines its Doppler before tracking. True (the default):
         a seed enters refining, the residual is estimated over the refine's
@@ -5407,10 +5409,10 @@ class AsyncDsssPool:
         Code-only window, s: sets the slow-time depth D.
     doppler_rate : float, default 0.0
         Doppler rate bound, Hz/s. The receivers' carrier loops are second
-        order, so a rate steeper than one can follow
-        (dp_carrier_nda_max_norm_rate()) is refused, and why says so: about 275
-        Hz/s at the 415.1-B-1 floor. For more, pre-compensate the signals or
-        run an AsyncDsssReceiver for each.
+        order. A rate steeper than dp_async_dsss_receiver_max_doppler_rate() is
+        refused, and why gives the most they hold: 67 Hz/s at the 415.1-B-1
+        floor and 2.2 GHz, 62 at 2.8 GHz. For more, pre-compensate the signals
+        or run an AsyncDsssReceiver with refine on for each.
     threads : int, default 0
         Workers push() steps the receivers on, the calling thread included: 1 =
         serial, 0 = the online cores (default). The receivers' step uses at

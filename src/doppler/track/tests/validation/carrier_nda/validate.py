@@ -3094,6 +3094,21 @@ def limits(d: Data) -> None:
         f"order-2 loop, which follows {r2['rate_hz_s']:.0f} and not "
         f"{r3['rate_hz_s']:.0f}, and no limit for order 3",
     )
+    held = [r for r in d.fade["hold"] if r["share"] <= 0.5]
+    past = [r for r in d.fade["hold"] if r["share"] > 0.5]
+    near = ("lost_0", "lost_0p05", "lost_0p1")
+    R.limit(
+        len(held) == 4
+        and all(r["slipped"] == 0 for r in held)
+        and all(r[k] == 0 for r in held for k in near)
+        and past[0]["slipped"] == past[0]["runs"],
+        "the second-order loop holds more than that limit: at 0.5 of the "
+        f"rate it has no rest point past, none of "
+        f"{sum(r['runs'] for r in held):.0f} runs of "
+        f"{held[0]['seconds']:.0f} s slips and none of "
+        f"{sum(r['starts'] for r in held) * len(near):.0f} starts within "
+        f"0.1 `bn` is lost; at {past[0]['share']:.1f} every run slips",
+    )
     need = {int(r["m"]): r["esn0_db"] for r in d.fade["need"]}
     R.limit(
         need[2] < 4.0 - 9.0 and need[4] > 4.0 and need[8] > need[4] + 5.0,

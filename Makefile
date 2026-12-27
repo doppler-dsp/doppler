@@ -2629,7 +2629,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 jm-pin \
                 issue-link-check bootstrap-cmd-check \
                 validate validate-py validate-c validate-check \
-                 validate-async-receiver-sweep validate-async-receiver-noise validate-async-receiver-hits validate-async-receiver-hold validate-async-receiver-ber validate-ppe-noise validate-async-pool-sweep validate-mpsk-receiver-pullin validate-mpsk-receiver-timing \
+                 validate-async-receiver-sweep validate-async-receiver-noise validate-async-receiver-hits validate-async-receiver-hold validate-async-receiver-rate validate-async-receiver-ber validate-ppe-noise validate-async-pool-sweep validate-mpsk-receiver-pullin validate-mpsk-receiver-timing \
                 validate-spellings-check \
                 limits-tests-check \
                 test-sweep validation-time-baseline \
@@ -4946,6 +4946,12 @@ validate-async-receiver-hits: ## Re-run the fine estimate on the search's own hi
 # 2,400 draws, a process a shard on every core. It needs `make build` first.
 validate-async-receiver-hold: ## Re-run the one-second dropouts into the AsyncDsssReceiver's data/, then its report
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-hold
+
+# The steepest Doppler rate either order of the carrier loop is given
+# (data/rate.txt, #982): 1,200 starts held for 20 s and 900 third-order starts,
+# a process a shard on every core. It needs `make build` first.
+validate-async-receiver-rate: ## Re-run the steepest-rate starts and holds into the AsyncDsssReceiver's data/, then its report
+	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-rate
 
 # The PolynomialPhaseEstimator certification's noise run (section 2.9,
 # data/noise.txt): 18.5 million noise dwells against the derived threshold,

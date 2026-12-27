@@ -2922,8 +2922,8 @@ _test_the_ccsds415_pool_is_the_point (void)
 }
 
 /* A pool's receivers are second order, so it refuses a rate one cannot follow
- * and says so, where an AsyncDsssReceiver at the same arguments is built. At
- * the 415.1-B-1 floor and 2.2 GHz the limit is between 270 and 280 Hz/s.
+ * and says so, where an AsyncDsssReceiver at the same arguments is built. The
+ * limit is dp_async_dsss_receiver_max_doppler_rate(), the receiver's.
  * Sabotage: the pool's receivers built as a lone one is -> the last two rows
  * red; the sentence not passed on -> red. */
 static int
@@ -2935,8 +2935,10 @@ _test_a_pool_refuses_a_rate_it_cannot_follow (void)
   DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, 0.4,
                                true, DP_CCSDS_415_FS, false, NULL)
               == 0);
+  const double top = dp_async_dsss_receiver_max_doppler_rate (
+      a.cn0_dbhz, a.chip_rate, DP_CCSDS_415_SF);
   const double rates[]
-      = { DP_CCSDS_415_R_ENV_HZ_S, 270.0, 280.0, a.doppler_rate };
+      = { DP_CCSDS_415_R_ENV_HZ_S, 0.999 * top, 1.001 * top, a.doppler_rate };
   for (int i = 0; i < 4; i++)
     {
       const char                 *why = "untouched";
@@ -2952,7 +2954,8 @@ _test_a_pool_refuses_a_rate_it_cannot_follow (void)
       if (p)
         DP_CHECK (why == NULL && p->rx[0]->car_order == 2);
       else
-        DP_CHECK (why && strstr (why, "steeper than a pool's"));
+        DP_CHECK (
+            why && strstr (why, "AsyncDsssReceiver with refine on for each"));
       dp_async_dsss_pool_destroy (p);
     }
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (

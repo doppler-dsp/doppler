@@ -118,6 +118,9 @@ REFINE_HARNESS = exe(
     build_dir(__file__)
     / "native/validation/validate_async_dsss_receiver_refine"
 )
+RATE_HARNESS = exe(
+    build_dir(__file__) / "native/validation/validate_async_dsss_receiver_rate"
+)
 #: Section 2.4's gated run: false seeds given by hand, one after another.
 NOISE_ARGS = ["--check", "--noise-only", "--emit"]
 #: And its other side: a real signal at the 4 dB floor, given by hand.
@@ -155,6 +158,17 @@ NOISE_PROVENANCE = DATA / "noise_search_provenance.txt"
 HOLD = DATA / "hold.txt"
 HOLD_PROVENANCE = DATA / "hold_provenance.txt"
 HOLD_DRAWS = 100
+#: Section 2.13's runs at the steepest rate a second-order loop is given: the
+#: starts a carrier, and the machine and commit they ran on.
+RATE = DATA / "rate.txt"
+RATE_PROVENANCE = DATA / "rate_provenance.txt"
+RATE_DRAWS = 600
+#: The harness's START_S: a start has its flags up this long after the
+#: hand-over.
+RATE_START_S = 2.0
+#: DP_ASYNC_DSSS_RX_CAR_SLOPE (async_dsss_receiver_core.h); the harness's
+#: --check holds the run to the header's own.
+RATE_SLOPE = 0.8
 #: The scenes, a cut this long after the hand-over each: plain, the point's
 #: ramp (11 Hz/s) and the most the chip rate may be off the carrier's ratio
 #: (415.1-B-1 table 4-2, 0.01 chips/s), either sign.
@@ -2060,6 +2074,7 @@ def limits(
     hold: Rows,
     other: Rows,
     epochs: Rows,
+    rate: Blocks,
 ) -> None:
     R.md("## 4. Limits — claims a caller may rely on")
     R.md()
@@ -2180,6 +2195,49 @@ def limits(
         "precompensated=False builds for the whole Doppler of a pass: its "
         f"search sums {whole.coherent_bins} code periods coherently, against "
         f"{rx.coherent_bins}",
+    )
+    # The steepest rate a second-order loop is given: it starts and holds
+    # there, the slope the limit counts on is there, and past it create()
+    # says what to do.
+    n, *bad = _rate_sum(
+        rate["hold"], "draws", "starts_lost", "slipped", "flag_down"
+    )
+    kept = min(float(r["shortest_hold_s"]) for r in rate["hold"])
+    R.limit(
+        n >= 2 * RATE_DRAWS and bad == [0, 0, 0],
+        f"at the steepest `doppler_rate` a second-order carrier loop is "
+        f"given, at the 4 dB floor, {n} starts all lock, slip nowhere and "
+        f"keep every flag for {kept:.0f} s (at most "
+        f"{1 - 0.05 ** (1 / n):.2%} of such runs would not, 95%; "
+        "section 2.13)",
+    )
+    least = min(float(r["slope"]) for r in rate["slope"])
+    R.limit(
+        least >= RATE_SLOPE,
+        f"the carrier detector's slope is {least:.2f} of the loop's design "
+        f"or more, and that limit counts on {RATE_SLOPE:g}",
+    )
+    n, lost = _rate_sum(rate["third"], "draws", "starts_lost")
+    R.limit(
+        n >= 900 and lost == 0,
+        f"a third-order start on the steepest rate the refine leaves out "
+        f"locks: none of {n} lost, with up to "
+        f"{max(float(r['start_share']) for r in rate['third']):.2f} of the "
+        "loop's start budget used",
+    )
+    try:
+        Ccsds415Receiver(
+            np.asarray(Gold().generate(1023), np.uint8),
+            refine=False,
+            precompensated=False,
+        )
+        said = ""
+    except ValueError as e:
+        said = str(e)
+    R.limit(
+        "turn refine on" in said,
+        "precompensated=False with refine off is refused, and the error says "
+        "to turn refine on",
     )
     # The error rate at 415.1: what the harness asserts, read from the row
     # it asserted -- valid, not below the bound, and no burst handed over
@@ -2312,6 +2370,113 @@ def limits(
         )
 
 
+def _rate_cells(rows: Rows) -> dict[tuple[str, int], Rows]:
+    """The shards' rows of `data/rate.txt`, by carrier and Es/N0."""
+    cells: dict[tuple[str, int], Rows] = {}
+    for r in rows:
+        key = f"{float(r['fc_ghz']):.1f}", int(r["esn0_db"])
+        cells.setdefault(key, []).append(r)
+    return cells
+
+
+def _rate_sum(rows: Rows, *keys: str) -> list[int]:
+    return [sum(int(r[k]) for r in rows) for k in keys]
+
+
+def section_rate(hold: Rows, slope: Rows, third: Rows) -> None:
+    """Section 2.13: the steepest rate, for either order of the loop."""
+    R.md("### 2.13 The steepest Doppler rate (`data/rate.txt`)")
+    R.md()
+    R.md(
+        "`validate_async_dsss_receiver_rate` seeds the 415.1-B-1 receiver at "
+        "the truth and runs its own refine, on an emitter that keeps moving. "
+        "A receiver of a pool, or one with no refine, has a second-order "
+        "carrier loop, and create() refuses it a rate over "
+        "`dp_async_dsss_receiver_max_doppler_rate()`. These runs are at that "
+        "limit, at the 4 dB floor. A start has all five flags up within "
+        f"{RATE_START_S:g} s; a slip is a half turn of the carrier after "
+        "that. Run on "
+        + RATE_PROVENANCE.read_text(encoding="utf-8").strip()
+        + "."
+    )
+    R.md()
+    table = []
+    for (fc, es), rows in _rate_cells(hold).items():
+        n, lost, slip, flag = _rate_sum(
+            rows, "draws", "starts_lost", "slipped", "flag_down"
+        )
+        table.append(
+            [
+                f"{fc} GHz",
+                f"{es} dB",
+                f"{float(rows[0]['rate_hz_s']):.1f} Hz/s",
+                f"{lost} of {n}",
+                f"{slip}",
+                f"{flag}",
+                f"{max(float(r['latest_lock_s']) for r in rows):.2f} s",
+                f"{min(float(r['shortest_hold_s']) for r in rows):.1f} s",
+            ]
+        )
+    R.table(
+        [
+            "carrier",
+            "Es/N0",
+            "rate",
+            "starts lost",
+            "slipped",
+            "a flag down",
+            "latest lock",
+            "held at least",
+        ],
+        table,
+    )
+    R.md(
+        "The limit counts on a detector slope of 0.8 of the one the loop is "
+        "designed for. The slope read from the angle the loop rests at:"
+    )
+    R.md()
+    R.table(
+        ["carrier", "Es/N0", "runs", "slope, least and most of the means"],
+        [
+            [
+                f"{fc} GHz",
+                f"{es} dB",
+                f"{_rate_sum(rows, 'draws')[0]}",
+                f"{min(float(r['slope']) for r in rows):.3f} to "
+                f"{max(float(r['slope']) for r in rows):.3f}",
+            ]
+            for (fc, es), rows in _rate_cells(slope).items()
+        ],
+    )
+    R.md(
+        "With a refine the loop is third order and has no such limit. What "
+        "it can fail on is its start, where the refine leaves the rate out. "
+        "These starts are at the steepest rate for which it does:"
+    )
+    R.md()
+    R.table(
+        [
+            "carrier",
+            "Es/N0",
+            "rate",
+            "of the start budget",
+            "starts lost",
+            "latest lock",
+        ],
+        [
+            [
+                f"{fc} GHz",
+                f"{es} dB",
+                f"{float(rows[0]['rate_hz_s']):.1f} Hz/s",
+                f"{float(rows[0]['start_share']):.2f}",
+                "{1} of {0}".format(*_rate_sum(rows, "draws", "starts_lost")),
+                f"{max(float(r['latest_lock_s']) for r in rows):.2f} s",
+            ]
+            for (fc, es), rows in _rate_cells(third).items()
+        ],
+    )
+
+
 def _takeaways(sw: Blocks, bsw: Blocks) -> list[str]:
     loss = [float(r["data_loss_db"]) for r in bsw["ber"]]
     es = [float(r["esn0_db"]) for r in bsw["ber"]]
@@ -2425,8 +2590,15 @@ def build(write: bool = True) -> Report:
     section_hold(hold)
     epochs = epoch_rows()
     section_epoch(epochs)
+    rate = {
+        name: _noise_data(RATE, name, "rate")
+        for name in ("hold", "slope", "third")
+    }
+    section_rate(rate["hold"], rate["slope"], rate["third"])
     review(sw, bsw)
-    limits(d, bsw["ber"], noise, signal, nr, hits, ns, hold, rates, epochs)
+    limits(
+        d, bsw["ber"], noise, signal, nr, hits, ns, hold, rates, epochs, rate
+    )
     R.executive("AsyncDsssReceiver", _takeaways(sw, bsw))
     R.summary(
         "\n- Raw run: `data/dropout.csv`, `data/ramp.csv`, "
@@ -2447,6 +2619,7 @@ def build(write: bool = True) -> Report:
         "`data/pullin_windows.txt` -- the pull-in harness's `--windows 25` "
         "on the bank as built; "
         "`data/hold.txt` -- the lock harness's `--longdrop`; "
+        "`data/rate.txt` -- the rate harness's `hold`, `slope` and `third`; "
         "`data/speed_*.json` -- `make bench-levels`' records of the C "
         "benchmark; "
         "`data/noise_search.txt`, `data/noise_rates.txt` and "
@@ -2573,6 +2746,25 @@ def _sweep_hold() -> None:
     HOLD_PROVENANCE.write_text(run_stamp(ROOT) + "\n", encoding="utf-8")
 
 
+def _sweep_rate() -> None:
+    """Section 2.13's starts and holds into data/, a process a shard."""
+    n = 60
+    each = RATE_DRAWS // n
+    jobs = [["hold", str(each), str(1 + i * each), "--emit"] for i in range(n)]
+    jobs += [["third", "30", str(1 + i * 30), "--emit"] for i in range(5)]
+    jobs += [["slope", "4", str(1 + 4 * i), "--emit"] for i in range(2)]
+    with ThreadPoolExecutor(os.cpu_count() or 1) as pool:
+        outs = list(pool.map(lambda a: _run(a, RATE_HARNESS), jobs))
+    RATE.write_text(
+        "".join(
+            "\n".join([f"# {name}", *lines]) + "\n"
+            for name, lines in _join(outs).items()
+        ),
+        encoding="utf-8",
+    )
+    RATE_PROVENANCE.write_text(run_stamp(ROOT) + "\n", encoding="utf-8")
+
+
 def _sweep_ber() -> None:
     """The error-rate sweep into data/: one process a point, and the pool's.
 
@@ -2675,6 +2867,9 @@ def _run_sweeps() -> None:
 
 
 if __name__ == "__main__":
+    if "--sweep-rate" in sys.argv:
+        sys.argv.remove("--sweep-rate")
+        _sweep_rate()
     if "--sweep-hold" in sys.argv:
         sys.argv.remove("--sweep-hold")
         _sweep_hold()

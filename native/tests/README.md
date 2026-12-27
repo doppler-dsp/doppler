@@ -9,27 +9,28 @@ shared parts live in the `dp_*_test.h` family rather than in each file.
 
 ## The family
 
-| header               | owns                                                                |
-| -------------------- | ------------------------------------------------------------------- |
-| `dp_test.h`          | **assertions, the counters, the epilogue** — everything below       |
-| `dp_rng_test.h`      | **randomness**: the generator, the uniforms, the Gaussians          |
-| `dp_state_test.h`    | the serialize → restore → reject round trip; every byte written     |
-| `dp_tx_test.h`       | stimulus: one shaped symbol stream, one place                       |
-| `dp_dsss_test.h`     | stimulus: the code-spread BPSK capture, fixed or ramped             |
-| `dp_air_test.h`      | stimulus: emitters on the air at any input rate, and their truth    |
-| `dp_truth_test.h`    | a scene's truth, and the loops' errors, beside a receiver's records |
-| `dp_edge_test.h`     | the DSSS symbol clock's edges in integers, for its tests            |
-| `dp_s415_test.h`     | the 415.1-B-1 point, once: geometry, receiver, pool, the draw       |
-| `dp_sym_test.h`      | truth-free symbol-quality verdicts for receiver tests               |
-| `dp_ber_test.h`      | error-rate measurement: settling, alignment, sampling, the CI       |
-| `dp_mf_test.h`       | matched-filter fixtures (RRC-BPSK on a carrier, EVM)                |
-| `dp_frame_test.h`    | the named frame set — what a framed stimulus transmits              |
-| `dp_rx_test.h`       | **the receiver instrument**: one struct, one run, every receiver    |
-| `dp_nats_test.h`     | the live-broker fixture: reachable?, a unique subject, the settle   |
-| `dp_round_test.h`    | two readings of one polyphase arm, against a dot product's rounding |
-| `dp_wlan_ref_test.h` | one 802.11 non-HT PPDU from its PSDU, and samples compared with it  |
-| `dp_tmpdir_test.h`   | the scratch directory, `dp_test_tmpdir()`; `dp_test.h` includes it  |
-| `dp_thread_test.h`   | separate instances on separate threads give the serial bytes        |
+| header                | owns                                                                |
+| --------------------- | ------------------------------------------------------------------- |
+| `dp_test.h`           | **assertions, the counters, the epilogue** — everything below       |
+| `dp_rng_test.h`       | **randomness**: the generator, the uniforms, the Gaussians          |
+| `dp_state_test.h`     | the serialize → restore → reject round trip; every byte written     |
+| `dp_tlm_place_test.h` | an object's telemetry is on the input sample its event fell on      |
+| `dp_tx_test.h`        | stimulus: one shaped symbol stream, one place                       |
+| `dp_dsss_test.h`      | stimulus: the code-spread BPSK capture, fixed or ramped             |
+| `dp_air_test.h`       | stimulus: emitters on the air at any input rate, and their truth    |
+| `dp_truth_test.h`     | a scene's truth, and the loops' errors, beside a receiver's records |
+| `dp_edge_test.h`      | the DSSS symbol clock's edges in integers, for its tests            |
+| `dp_s415_test.h`      | the 415.1-B-1 point, once: geometry, receiver, pool, the draw       |
+| `dp_sym_test.h`       | truth-free symbol-quality verdicts for receiver tests               |
+| `dp_ber_test.h`       | error-rate measurement: settling, alignment, sampling, the CI       |
+| `dp_mf_test.h`        | matched-filter fixtures (RRC-BPSK on a carrier, EVM)                |
+| `dp_frame_test.h`     | the named frame set — what a framed stimulus transmits              |
+| `dp_rx_test.h`        | **the receiver instrument**: one struct, one run, every receiver    |
+| `dp_nats_test.h`      | the live-broker fixture: reachable?, a unique subject, the settle   |
+| `dp_round_test.h`     | two readings of one polyphase arm, against a dot product's rounding |
+| `dp_wlan_ref_test.h`  | one 802.11 non-HT PPDU from its PSDU, and samples compared with it  |
+| `dp_tmpdir_test.h`    | the scratch directory, `dp_test_tmpdir()`; `dp_test.h` includes it  |
+| `dp_thread_test.h`    | separate instances on separate threads give the serial bytes        |
 
 `dp_test.h` is the one every other member depends on. Include it first;
 include the others as the test needs them.
@@ -48,27 +49,28 @@ the lag is detected or refused, never the best of a few.
 
 Every member has a self-test, registered in CTest and run by `make test`:
 
-| member               | its own test                                               |
-| -------------------- | ---------------------------------------------------------- |
-| `dp_test.h`          | `test_dp_test.c`, `test_dp_test_end.c`                     |
-| `dp_rng_test.h`      | `test_dp_rng.c`                                            |
-| `dp_state_test.h`    | `test_dp_state.c`                                          |
-| `dp_tx_test.h`       | `test_dp_tx.c`                                             |
-| `dp_dsss_test.h`     | `test_dp_dsss.c`                                           |
-| `dp_air_test.h`      | `test_dp_air.c`                                            |
-| `dp_truth_test.h`    | none: the async receiver report's §2.12 reads its code     |
-| `dp_edge_test.h`     | `test_dp_edge.c`                                           |
-| `dp_pass_test.h`     | `test_dp_pass.c`                                           |
-| `dp_s415_test.h`     | `test_dp_air.c` §0, `test_dp_s415_draw.c`                  |
-| `dp_sym_test.h`      | `test_dp_sym.c`                                            |
-| `dp_ber_test.h`      | `test_dp_ber.c`                                            |
-| `dp_mf_test.h`       | `test_dp_mf.c`                                             |
-| `dp_frame_test.h`    | `test_dp_frame.c`                                          |
-| `dp_round_test.h`    | `test_dp_round.c`                                          |
-| `dp_wlan_ref_test.h` | the controls in `test_wlan_core.c`, section 13             |
-| `dp_thread_test.h`   | `test_dp_thread.c`                                         |
-| `dp_tmpdir_test.h`   | none: a constant on POSIX, used by every scratch-file test |
-| `dp_rx_test.h`       | `test_dp_rx.c`: the per-frame scorer only                  |
+| member                | its own test                                               |
+| --------------------- | ---------------------------------------------------------- |
+| `dp_test.h`           | `test_dp_test.c`, `test_dp_test_end.c`                     |
+| `dp_rng_test.h`       | `test_dp_rng.c`                                            |
+| `dp_state_test.h`     | `test_dp_state.c`                                          |
+| `dp_tlm_place_test.h` | `test_dp_tlm_place.c`                                      |
+| `dp_tx_test.h`        | `test_dp_tx.c`                                             |
+| `dp_dsss_test.h`      | `test_dp_dsss.c`                                           |
+| `dp_air_test.h`       | `test_dp_air.c`                                            |
+| `dp_truth_test.h`     | none: the async receiver report's §2.12 reads its code     |
+| `dp_edge_test.h`      | `test_dp_edge.c`                                           |
+| `dp_pass_test.h`      | `test_dp_pass.c`                                           |
+| `dp_s415_test.h`      | `test_dp_air.c` §0, `test_dp_s415_draw.c`                  |
+| `dp_sym_test.h`       | `test_dp_sym.c`                                            |
+| `dp_ber_test.h`       | `test_dp_ber.c`                                            |
+| `dp_mf_test.h`        | `test_dp_mf.c`                                             |
+| `dp_frame_test.h`     | `test_dp_frame.c`                                          |
+| `dp_round_test.h`     | `test_dp_round.c`                                          |
+| `dp_wlan_ref_test.h`  | the controls in `test_wlan_core.c`, section 13             |
+| `dp_thread_test.h`    | `test_dp_thread.c`                                         |
+| `dp_tmpdir_test.h`    | none: a constant on POSIX, used by every scratch-file test |
+| `dp_rx_test.h`        | `test_dp_rx.c`: the per-frame scorer only                  |
 
 This is not symmetry for its own sake. These headers decide what every other
 test in the directory *means*, so their failure mode is not a red suite but a

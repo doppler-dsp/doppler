@@ -37,8 +37,6 @@ typedef struct
   uint16_t flags; 
 } dp_tlm_rec_t;
 
-#define DP_TLM_UNPLACED UINT64_MAX
-
 typedef char dp_tlm_rec_fits_slot[sizeof (dp_tlm_rec_t)
                                           == 2 * sizeof (uint64_t)
                                       ? 1
@@ -51,30 +49,16 @@ typedef char dp_tlm_rec_fits_slot[sizeof (dp_tlm_rec_t)
 #define DP_TLM_MAX_PROBES 512
 #define DP_TLM_NAME_MAX 32
 #define DP_TLM_MAX_ENABLES 128
-#define DP_TLM_MAX_CARRIES 4
 
 typedef struct
 {
-  int64_t  n;        
-  uint32_t frac;     
-  uint32_t unplaced; 
-} dp_tlm_at_t;
-
-typedef dp_tlm_at_t (*dp_tlm_carry_fn) (const void *owner, dp_tlm_at_t at);
-
-typedef struct
-{
-  uint64_t n;        
-  uint64_t number;   
-  uint64_t events;   
-  uint32_t n_carry;  
-  struct
-  {
-    dp_tlm_carry_fn fn;    
-    const void     *owner; 
-  } carry[DP_TLM_MAX_CARRIES]; 
-  double delay;                 
-  char   name[DP_TLM_NAME_MAX]; 
+  uint64_t n;      
+  uint64_t number; 
+  uint64_t events; 
+  uint64_t first;  
+  uint64_t next;   
+  uint64_t seen;   
+  char     name[DP_TLM_NAME_MAX]; 
 } dp_tlm_enable_t;
 
 typedef struct dp_tlm_window dp_tlm_window_t;
@@ -92,8 +76,6 @@ typedef struct
   dp_tlm_window_t *window;        
 } dp_tlm_probe_t;
 
-typedef struct dp_tlm_count dp_tlm_count_t;
-
 typedef struct dp_tlm_capture dp_tlm_capture_t;
 
 typedef struct dp_tlm
@@ -107,8 +89,6 @@ typedef struct dp_tlm
   dp_tlm_enable_t enables[DP_TLM_MAX_ENABLES]; 
   dp_tlm_capture_t *capture;
   int (*capture_drain) (dp_tlm_capture_t *);
-  dp_tlm_count_t *counts;   
-  uint64_t        unplaced; 
 } dp_tlm_t;
 
 typedef dp_tlm_t dp_tlm_state_t;
@@ -123,13 +103,6 @@ int dp_tlm_enable (dp_tlm_t *t, const char *name);
 
 int dp_tlm_probe_on (dp_tlm_t *t, const char *name, uint32_t decim,
                      int enable);
-
-int dp_tlm_enable_carry (dp_tlm_t *t, int enable, dp_tlm_carry_fn fn,
-                         const void *owner);
-
-int dp_tlm_enable_delay (dp_tlm_t *t, int enable, double samples);
-
-int dp_tlm_enable_restart (dp_tlm_t *t, int enable, uint64_t first);
 
 int dp_tlm_name_join (char name[DP_TLM_NAME_MAX], const char *prefix,
                       const char *suffix);
@@ -217,13 +190,6 @@ size_t dp_tlm_read_max_out (dp_tlm_t *t);
 size_t dp_tlm_read (dp_tlm_t *t, size_t n, dp_tlm_rec_t *out,
                     size_t max_out);
 
-size_t dp_tlm_placed (const dp_tlm_rec_t *recs, size_t n, dp_tlm_rec_t *out);
-
-size_t dp_tlm_read_placed (dp_tlm_t *t, size_t n, dp_tlm_rec_t *out,
-                           size_t max_out);
-
-uint64_t dp_tlm_unplaced (const dp_tlm_t *t);
-
 void dp_tlm_demux_counts (const dp_tlm_rec_t *recs, size_t n, size_t *counts,
                           size_t ncounts);
 
@@ -252,96 +218,100 @@ dp_tlm_set_now (dp_tlm_t *t, uint64_t n)
 }
 
 JM_FORCEINLINE void
-dp_tlm_latch (dp_tlm_t *t, int32_t enable, dp_tlm_at_t at)
+dp_tlm_latch (dp_tlm_t *t, int32_t enable, uint64_t n)
 {
   if (!t || enable <= 0 || enable >= DP_TLM_MAX_ENABLES)
     return;
   dp_tlm_enable_t *e = &t->enables[enable];
   e->number          = e->events++;
-  for (uint16_t i = 0; i < e->n_carry && !at.unplaced; i++)
-    at = e->carry[i].fn (e->carry[i].owner, at);
-  e->n = !at.unplaced && at.n >= 0 ? (uint64_t)at.n : DP_TLM_UNPLACED;
+  e->n               = n;
 }
 
 void dp_tlm_sample_ (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t n, float v);
 
-JM_FORCEINLINE void
-dp_tlm_emit (dp_tlm_t *t, int32_t id, double v)
+JM_FORCEINLINE int
+dp_tlm_due_ (dp_tlm_t *t, int32_t id, float v, dp_tlm_rec_t *r)
 {
-  if (!t || (uint32_t) id >= DP_TLM_MAX_PROBES)
-    return;
+  if ((uint32_t) id >= DP_TLM_MAX_PROBES)
+    return 0;
   dp_tlm_probe_t *p = &t->probes[id];
   if (++p->phase < p->every)
-    return;
+    return 0;
   p->phase   = 0;
   uint64_t n = t->enables[0].n;
   if (JM_UNLIKELY (p->routed))
     {
       const dp_tlm_enable_t *e = &t->enables[p->enable];
+      if (e->events)
+        n = e->n;
       if (p->window)
         {
-          dp_tlm_sample_ (t, p, e->n, (float) v);
-          return;
+          dp_tlm_sample_ (t, p, n, v);
+          return 0;
         }
       if (p->decim > 1 && e->number % p->decim != 0)
-        return;
-      n = e->n;
+        return 0;
     }
-  dp_tlm_rec_t r = { n, (float) v, (uint16_t) id, 0 };
-  if (dp_tlmr_write (t->ring, (const uint64_t *) &r, 1))
-    p->emitted++;
+  *r = (dp_tlm_rec_t){ n, v, (uint16_t) id, 0 };
+  return 1;
 }
 
-#define DP_TLM_COUNT_SPANS 64
-
-typedef struct
+JM_FORCEINLINE void
+dp_tlm_emit (dp_tlm_t *t, int32_t id, double v)
 {
-  int64_t  own; 
-  uint64_t n;   
-} dp_tlm_span_t;
-
-struct dp_tlm_count
-{
-  const dp_tlm_t *tlm;   
-  int64_t         taken; 
-  uint64_t        seen;  
-  size_t          n;     
-  int             lost;  
-  dp_tlm_count_t *next;  
-  char            name[DP_TLM_NAME_MAX];    
-  dp_tlm_span_t   span[DP_TLM_COUNT_SPANS]; 
-};
-
-dp_tlm_count_t *dp_tlm_count (dp_tlm_t *t, const char *prefix, uint64_t start);
-
-void dp_tlm_count_restart (dp_tlm_count_t *c, uint64_t start);
-
-void dp_tlm_count_renumber_ (dp_tlm_count_t *c);
-
-JM_FORCEINLINE int64_t
-dp_tlm_count_take (dp_tlm_count_t *c, size_t n)
-{
-  if (!c)
-    return 0;
-  if (c->seen != c->tlm->stamps)
-    dp_tlm_count_renumber_ (c);
-  const int64_t own = c->taken;
-  c->taken += (int64_t)n;
-  return own;
+  dp_tlm_rec_t r;
+  if (t && dp_tlm_due_ (t, id, (float) v, &r)
+      && dp_tlmr_write (t->ring, (const uint64_t *) &r, 1))
+    t->probes[id].emitted++;
 }
-
-dp_tlm_at_t dp_tlm_count_carry (const void *count, dp_tlm_at_t at);
 
 #ifndef DP_TLM_DISABLE
 #define DP_TLM(ctx, id, v) dp_tlm_emit ((ctx), (id), (v))
-#define DP_TLM_LATCH(ctx, enable, ...)                                        \
-  dp_tlm_latch ((ctx), (enable), (__VA_ARGS__))
-#define DP_TLM_TAKE(count, n) dp_tlm_count_take ((count), (n))
+#define DP_TLM_LATCH(ctx, enable, n) dp_tlm_latch ((ctx), (enable), (n))
 #else
 #define DP_TLM(ctx, id, v) ((void) 0)
-#define DP_TLM_LATCH(ctx, enable, ...) ((void) 0)
-#define DP_TLM_TAKE(count, n) ((int64_t) 0)
+#define DP_TLM_LATCH(ctx, enable, n) ((void) 0)
 #endif
+
+#define DP_TLM_OWN (-1)
+
+typedef struct
+{
+  int32_t enable; 
+  int32_t own;    
+} dp_tlm_event_t;
+
+int dp_tlm_event_attach (dp_tlm_event_t *ev, dp_tlm_t *t, int enable,
+                         const char *prefix, const char *event);
+
+void dp_tlm_event_restart (dp_tlm_t *t, const dp_tlm_event_t *ev);
+
+JM_FORCEINLINE void
+dp_tlm_event_take (dp_tlm_t *t, const dp_tlm_event_t *ev, size_t n)
+{
+#ifndef DP_TLM_DISABLE
+  if (!t || !ev->own)
+    return;
+  dp_tlm_enable_t *e = &t->enables[ev->enable];
+  if (e->seen != t->stamps)
+    {
+      e->seen = t->stamps;
+      e->next = t->enables[0].n;
+    }
+  e->first = e->next;
+  e->next += n;
+#else
+  (void) t;
+  (void) ev;
+  (void) n;
+#endif
+}
+
+#define DP_TLM_ROWS 64
+
+void dp_tlm_events (dp_tlm_t *t, const dp_tlm_event_t *ev, const int32_t *id,
+                    size_t n_id, const size_t *at, const double *row,
+                    size_t n);
 
 #ifdef __cplusplus
 }

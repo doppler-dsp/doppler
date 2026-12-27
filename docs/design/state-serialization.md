@@ -166,7 +166,7 @@ these rules, with nothing to register.
 
 Two exact rules come from the manifest. A **handle** call (a telemetry sink
 or event log, plus labels) passes as `HANDLE`, because a handle is never in a
-blob. A **stream call** (a non-void `arg_type`, or jm's built-in
+blob; so does its `_on` form, which an object that composes this one calls. A **stream call** (a non-void `arg_type`, or jm's built-in
 `step`/`steps`) takes the object's input, not a value to keep, so its effect
 is judged against the uncalled object.
 

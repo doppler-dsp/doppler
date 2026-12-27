@@ -138,7 +138,7 @@ pass_capacity = true
 record_dtype = "dp_tlm_rec_t"
 params = [{ name = "n", type = "size_t", default = "0" }]
 result_fields = [
-  { name = "n", type = "uint64_t", doc = "The event's input sample; all ones if it was not placed." },
+  { name = "n", type = "uint64_t", doc = "The event's input sample." },
   { name = "value", type = "float", doc = "The scalar, narrowed to float." },
   { name = "probe", type = "uint16_t", doc = "Probe id; index into the registry." },
   { name = "flags", type = "uint16_t", doc = "Reserved; always 0." },
@@ -174,8 +174,8 @@ error_message = "the capture has a hole: records were dropped, which the block b
 [[dp_tlm_capture.methods]]
 name = "write_csv"
 arg_type = "void"
-return_type = "int64_t"
-error_negative = true
+return_type = "int"
+status_return = true
 error = "ValueError"
 error_message = "write_csv: close the capture first, name only probes it has, and give a path that can be written and is not its own file"
 params = [
@@ -225,12 +225,6 @@ type = "uint64_t"
 expr = "dp_tlm_capture_dropped(self->handle)"
 doc = "Records the ring dropped during THIS capture (latched at open against the context's monotonic counter). Non-zero means a hole."
 
-[[dp_tlm_capture.properties]]
-name = "unplaced"
-type = "uint64_t"
-expr = "dp_tlm_capture_unplaced(self->handle)"
-doc = "Records whose event could not be placed on the input. `read_dict()` leaves them out of its pairs, and `write_csv()` out of its rows; records() and the file keep them."
-
 [[dp_tlm_capture.depends_on]]
 name = "dp_tlm"
 link = true
@@ -268,17 +262,13 @@ n : int, optional
     Records to take from the front; 0 (the default) means all.
 index : bool, optional
     When True each value is ``(n, values)`` — the input sample of each
-    event, a whole number, so a real time axis is ``n / fs``. Events that
-    could not be placed on the input are left out of these pairs, and
-    counted in ``unplaced``.
+    event, a whole number, so a real time axis is ``n / fs``.
 blocks : list of (int, int or None), optional
     One ``(index, nanoseconds)`` a block: its first input sample, as given
     to ``set_now()``, and when that sample was taken, or None if nobody
     knows. Each value is then ``(t, values)`` with ``t`` a timestamp,
     ``datetime64[ns]``: NaT for an event that lies before the first row or
-    in a block without a time. One that was not placed is left out here,
-    too. Every block needs its
-    row, and the indices rise. It needs a sample rate, from the capture's
+    in a block without a time. Every block needs its row, and the indices rise. It needs a sample rate, from the capture's
     clock.
 
 Returns

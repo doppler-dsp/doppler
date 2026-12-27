@@ -554,75 +554,6 @@ class TestReadingAFileBack:
             read_capture(path)
 
 
-class TestEventsWithoutAPlace:
-    """Left out of the pairs, a time and its value together, and counted.
-
-    All ones is the mark of a record whose event was not placed, so a block
-    given that index makes such records.
-    """
-
-    MARK = 2**64 - 1
-    AT = (MARK, 100, 200, MARK, 300)
-
-    def _emit(self, tlm):
-        a, b = tlm.probe("rx.a"), tlm.probe("rx.b")
-        for k, n in enumerate(self.AT):
-            tlm.set_now(n)
-            tlm.emit(a, k)
-            if n != 200:
-                tlm.emit(b, -k)
-
-    def _pairs_are_right(self, d):
-        assert [x.tolist() for x in d["rx.a"]] == [[100, 200, 300], [1, 2, 4]]
-        assert [x.tolist() for x in d["rx.b"]] == [[100, 300], [-1, -4]]
-        # A time is used as it is returned: as an index, here.
-        assert d["rx.a"][0].dtype == np.uint64
-        assert np.arange(301)[d["rx.a"][0]].tolist() == [100, 200, 300]
-
-    def test_from_the_ring(self):
-        tlm = Telemetry(1 << 8)
-        self._emit(tlm)
-        self._pairs_are_right(tlm.read_dict(index=True))
-        assert tlm.unplaced == 4
-        self._emit(tlm)
-        # Without times every value is there, and nothing is left out.
-        assert tlm.read_dict()["rx.a"].tolist() == [0, 1, 2, 3, 4]
-        assert tlm.unplaced == 4
-        self._emit(tlm)
-        assert (tlm.read()["n"] == self.MARK).sum() == 4
-
-    def test_from_a_capture_and_its_file(self, tmp_path):
-        path = tmp_path / "rx.tlm"
-        clock = SampleClock(1e9)
-        caps = []
-        for make in (
-            lambda t: MemoryCapture(t, 64, clock),
-            lambda t: Capture(t, 64, path, clock),
-        ):
-            tlm = Telemetry(1 << 8)
-            tlm.probe("rx.a")
-            tlm.probe("rx.b")
-            with make(tlm) as cap:
-                self._emit(tlm)
-            caps.append(cap)
-        mem, filed = caps
-        back = MemoryCapture.load(path)
-        assert [c.unplaced for c in (mem, filed, back)] == [4, 4, 4]
-        assert filed.write_csv(tmp_path / "rx.csv") == 4
-        for d in (
-            mem.read_dict(index=True),
-            back.read_dict(index=True),
-            read_capture(path, index=True),
-        ):
-            self._pairs_are_right(d)
-        assert mem.read_dict()["rx.a"].tolist() == [0, 1, 2, 3, 4]
-        assert (back.records()["n"] == self.MARK).sum() == 4
-
-        t, v = read_capture(path, blocks=[(0, 7)])["rx.a"]
-        assert t.astype("int64").tolist() == [107, 207, 307]
-        assert v.tolist() == [1, 2, 4]
-
-
 class TestCadenceAndCsv:
     def _run(self, cap_of, tlm):
         a, b = tlm.probe("rx.a"), tlm.probe("rx.b")
@@ -640,7 +571,7 @@ class TestCadenceAndCsv:
         tlm = Telemetry(1 << 8)
         cap = self._run(lambda t: MemoryCapture(t, 50, None), tlm)
         out = tmp_path / "rx.csv"
-        assert cap.write_csv(out) == 0
+        cap.write_csv(out)
         got = np.genfromtxt(out, delimiter=",", names=True, dtype=np.float32)
         assert (
             out.read_text("utf-8").splitlines()[0]
@@ -664,7 +595,7 @@ class TestCadenceAndCsv:
                 lambda t: Capture(t, 50, path, None),
             ),
         ):
-            assert self._run(make, Telemetry(1 << 8)).write_csv(f) == 0
+            self._run(make, Telemetry(1 << 8)).write_csv(f)
         assert out[0].read_bytes() == out[1].read_bytes()
         MemoryCapture.load(path).write_csv(out[0], "rx.b")
         assert out[0].read_text("utf-8").splitlines()[:2] == [

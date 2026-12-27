@@ -36,12 +36,6 @@ dp_tlm_destroy (dp_tlm_t *t)
 {
   if (!t)
     return;
-  while (t->counts)
-    {
-      dp_tlm_count_t *c = t->counts;
-      t->counts         = c->next;
-      free (c);
-    }
   for (uint32_t i = 0; i < t->n_probes; i++)
     free (t->probes[i].window);
   dp_tlmr_destroy (t->ring);
@@ -130,171 +124,45 @@ dp_tlm_enable (dp_tlm_t *t, const char *name)
     i++;
   if (i == 0 || i >= DP_TLM_MAX_ENABLES) /* the block's, or no room */
     return DP_ERR_INVALID;
-  dp_tlm_enable_t *e = &t->enables[i];
   if (i == t->n_enables)
-    {
-      t->n_enables++;
-      strcpy (e->name, name);
-      e->n = DP_TLM_UNPLACED;
-    }
-  /* The count and the latest event stay: a part is attached again on every
-     rebuild, in the middle of a run. */
-  e->n_carry = 0;
-  e->delay   = 0.0;
+    strcpy (t->enables[t->n_enables++].name, name);
+  /* Else the count and the latest event stay: a part is attached again on
+     every rebuild, in the middle of a run. */
   return (int)i;
 }
 
-/* An enable a caller may set up: registered, and not the block's. */
-static dp_tlm_enable_t *
-own_enable (dp_tlm_t *t, int enable)
-{
-  return t && enable > 0 && (uint32_t)enable < t->n_enables
-             ? &t->enables[enable]
-             : NULL;
-}
+/* ── an object's events ────────────────────────────────────────────────── */
 
 int
-dp_tlm_enable_carry (dp_tlm_t *t, int enable, dp_tlm_carry_fn fn,
-                     const void *owner)
+dp_tlm_event_attach (dp_tlm_event_t *ev, dp_tlm_t *t, int enable,
+                     const char *prefix, const char *event)
 {
-  dp_tlm_enable_t *e = own_enable (t, enable);
-  if (!e || !fn || e->n_carry >= DP_TLM_MAX_CARRIES)
+  if (!ev || !t)
     return DP_ERR_INVALID;
-  e->carry[e->n_carry].fn    = fn;
-  e->carry[e->n_carry].owner = owner;
-  e->n_carry++;
-  return DP_OK;
-}
-
-int
-dp_tlm_enable_delay (dp_tlm_t *t, int enable, double samples)
-{
-  dp_tlm_enable_t *e = own_enable (t, enable);
-  if (!e || !isfinite (samples))
-    return DP_ERR_INVALID;
-  e->delay = samples;
-  return DP_OK;
-}
-
-int
-dp_tlm_enable_restart (dp_tlm_t *t, int enable, uint64_t first)
-{
-  dp_tlm_enable_t *e = own_enable (t, enable);
-  if (!e)
-    return DP_ERR_INVALID;
-  e->events = first;
-  e->number = first;
-  e->n      = DP_TLM_UNPLACED;
-  return DP_OK;
-}
-
-/* ── an object's own count ──────────────────────────────────────────────── */
-
-dp_tlm_count_t *
-dp_tlm_count (dp_tlm_t *t, const char *prefix, uint64_t start)
-{
-  if (!t || !prefix || strlen (prefix) >= DP_TLM_NAME_MAX)
-    return NULL;
-  dp_tlm_count_t *c = t->counts;
-  while (c && strcmp (c->name, prefix) != 0)
-    c = c->next;
-  if (!c)
+  dp_tlm_event_t e = { enable, enable == DP_TLM_OWN };
+  if (e.own)
     {
-      c = (dp_tlm_count_t *)dp_xcalloc (1, sizeof *c);
-      strcpy (c->name, prefix);
-      c->tlm    = t;
-      c->next   = t->counts;
-      t->counts = c;
+      char name[DP_TLM_NAME_MAX];
+      if (dp_tlm_name_join (name, prefix, event) != DP_OK
+          || (e.enable = dp_tlm_enable (t, name)) < 0)
+        return DP_ERR_INVALID;
+      dp_tlm_event_restart (t, &e);
     }
-  dp_tlm_count_restart (c, start);
-  return c;
+  else if (enable < 0 || (uint32_t)enable >= t->n_enables)
+    return DP_ERR_INVALID;
+  *ev = e;
+  return e.enable;
 }
 
 void
-dp_tlm_count_restart (dp_tlm_count_t *c, uint64_t start)
+dp_tlm_event_restart (dp_tlm_t *t, const dp_tlm_event_t *ev)
 {
-  if (!c)
+  if (!t || !ev->own)
     return;
-  /* One stretch: the object's own numbering, until an index is given. */
-  c->taken   = (int64_t)start;
-  c->span[0] = (dp_tlm_span_t){ (int64_t)start, start };
-  c->n       = 1;
-  c->lost    = 0;
-}
-
-void
-dp_tlm_count_renumber_ (dp_tlm_count_t *c)
-{
-  c->seen                   = c->tlm->stamps;
-  const uint64_t       now  = c->tlm->enables[0].n;
-  const dp_tlm_span_t *last = &c->span[c->n - 1];
-  if (now - last->n == (uint64_t)(c->taken - last->own))
-    return;
-  /* An index given twice with no sample between: the later one holds. */
-  if (last->own == c->taken)
-    c->n--;
-  else if (c->n == DP_TLM_COUNT_SPANS)
-    {
-      memmove (c->span, c->span + 1, --c->n * sizeof *c->span);
-      c->lost = 1;
-    }
-  c->span[c->n++] = (dp_tlm_span_t){ c->taken, now };
-}
-
-dp_tlm_at_t
-dp_tlm_count_carry (const void *count, dp_tlm_at_t at)
-{
-  const dp_tlm_count_t *c = (const dp_tlm_count_t *)count;
-  /* From the newest: that is where nearly every event lies. */
-  size_t i = c->n - 1;
-  while (i > 0 && at.n < c->span[i].own)
-    i--;
-  /* The first stretch of all reaches back before its first sample, to what
-     the object held when it was attached. The oldest kept does not, once one
-     before it was forgotten. */
-  if (at.n < c->span[i].own && c->lost)
-    at.unplaced = 1;
-  else
-    at.n = (int64_t)((uint64_t)at.n - (uint64_t)c->span[i].own + c->span[i].n);
-  return at;
-}
-
-int
-dp_tlm_probe_id (const dp_tlm_t *t, const char *name)
-{
-  if (!t || !name)
-    return DP_ERR_INVALID;
-  for (uint32_t i = 0; i < t->n_probes; i++)
-    if (strcmp (t->probes[i].name, name) == 0)
-      return (int)i;
-  return DP_ERR_INVALID;
-}
-
-int
-dp_tlm_emit_checked (dp_tlm_t *t, int32_t id, double v)
-{
-  /* The registry bound, which the inline emit deliberately does not pay for.
-     Unsigned compare, so a negative id fails it too. */
-  if (!t || (uint32_t)id >= t->n_probes)
-    return DP_ERR_INVALID;
-  dp_tlm_emit (t, id, v);
-  return DP_OK;
-}
-
-int
-dp_tlm_set_decim (dp_tlm_t *t, const char *name, uint32_t decim)
-{
-  /* Retune only. dp_tlm_probe() would register a new probe on a miss, so a
-     mistyped name there silently creates a probe no emit site references and
-     the caller sees success. Here a miss is an error. */
-  int id = dp_tlm_probe_id (t, name);
-  if (id < 0 || decim == 0 || t->probes[id].derived)
-    return DP_ERR_INVALID;
-  t->probes[id].decim = decim;
-  free (t->probes[id].window);
-  t->probes[id].window = NULL;
-  route (&t->probes[id]);
-  return DP_OK;
+  dp_tlm_enable_t *e = &t->enables[ev->enable];
+  e->events          = 0;
+  e->number          = 0;
+  e->next            = 0;
 }
 
 /* ── a cadence ──────────────────────────────────────────────────────────── */
@@ -339,32 +207,18 @@ close_window (dp_tlm_t *t, dp_tlm_probe_t *p)
   w->events = 0;
 }
 
-void
-dp_tlm_sample_ (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t n, float v)
+/* Start a window with the event on sample `n`; the open one is written if its
+   end was passed, once, however far the index went. An index that went back
+   never reached the end: that window is dropped. */
+static void
+open_window (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t n, float v)
 {
   dp_tlm_window_t *w = p->window;
-  if (n == DP_TLM_UNPLACED)
-    return;
-  if (w->events != 0 && n >= w->n && n <= w->due)
-    {
-      w->events++;
-      w->n    = n;
-      w->last = v;
-      w->sum += v;
-      /* As fmin() and fmax(): a NaN gives way to a number. */
-      if (v < w->min || isnan (w->min))
-        w->min = v;
-      if (v > w->max || isnan (w->max))
-        w->max = v;
-      return;
-    }
-  /* Past the window's end it is written, once, however far the index went.
-     An index that went back never reached the end: the window is dropped. */
   if (w->events != 0 && n > w->due)
     close_window (t, p);
   const uint64_t into = n % w->cadence;
   const uint64_t step = into ? w->cadence - into : 0;
-  if (n > DP_TLM_UNPLACED - 1 - step)
+  if (n > UINT64_MAX - step)
     return; /* its multiple is past the last sample a record can hold */
   w->events = 1;
   w->due    = n + step;
@@ -373,25 +227,194 @@ dp_tlm_sample_ (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t n, float v)
   w->sum                    = v;
 }
 
-/* The furthest sample known to be taken, for the events of one enable: the
- * latest block's first, or the last one counted since. An enable that is
- * placed on an object's count goes by that one, and any other by all of them.
- * A count that has taken nothing since the latest index stands on the one
- * before, wherever that was: its object may be gone. */
-static uint64_t
-reached (const dp_tlm_t *t, const dp_tlm_enable_t *e)
+/* `n` reports of a probe on a cadence, `stride` values apart, on the samples
+   first + at[i], or all on `first` where `at` is NULL. */
+static void
+sample_rows (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t first, const size_t *at,
+             const double *v, size_t stride, size_t n)
 {
-  const void *own = NULL;
-  if (e->n_carry && e->carry[e->n_carry - 1].fn == dp_tlm_count_carry)
-    own = e->carry[e->n_carry - 1].owner;
-  uint64_t end = t->enables[0].n;
-  for (const dp_tlm_count_t *c = t->counts; c; c = c->next)
+#define ON(i) (first + (at ? at[i] : 0))
+  dp_tlm_window_t *w = p->window;
+  for (size_t i = 0; i < n;)
     {
-      const dp_tlm_span_t *s = &c->span[c->n - 1];
-      if ((own && own != c) || c->seen != t->stamps || c->taken <= s->own)
+      if (w->events == 0 || ON (i) < w->n || ON (i) > w->due)
+        {
+          open_window (t, p, ON (i), (float)v[i * stride]);
+          i++;
+          continue;
+        }
+      /* The rows of the open window: mostly all that are left. */
+      size_t end = n;
+      if (ON (n - 1) > w->due)
+        for (end = i + 1; ON (end) <= w->due;)
+          end++;
+      w->events += end - i;
+      w->n    = ON (end - 1);
+      w->last = (float)v[(end - 1) * stride];
+      if (w->samplers != DP_TLM_LAST)
+        for (; i < end; i++)
+          {
+            const float a = (float)v[i * stride];
+            w->sum += a;
+            /* As fmin() and fmax(): a NaN gives way to a number. */
+            if (a < w->min || isnan (w->min))
+              w->min = a;
+            if (a > w->max || isnan (w->max))
+              w->max = a;
+          }
+      i = end;
+    }
+#undef ON
+}
+
+void
+dp_tlm_sample_ (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t n, float v)
+{
+  const double wide = v;
+  sample_rows (t, p, n, NULL, &wide, 1, 1);
+}
+
+/* Write the records of `n` events, event i's ending at end[i]: all of them,
+   or as many whole events as the ring has room for. They are counted as
+   written already; what is not is taken off again. */
+static void
+write_events (dp_tlm_t *t, const dp_tlm_rec_t *r, const uint16_t *end,
+              size_t n)
+{
+  const size_t all  = end[n - 1];
+  const size_t room = t->ring->capacity - dp_tlm_avail (t);
+  while (n && end[n - 1] > room)
+    n--;
+  const size_t k = n ? end[n - 1] : 0;
+  if (k)
+    (void)dp_tlmr_write (t->ring, (const uint64_t *)r, k);
+  if (k == all)
+    return;
+  __atomic_fetch_add (&t->ring->dropped, all - k, __ATOMIC_RELAXED);
+  for (size_t i = k; i < all; i++)
+    t->probes[r[i].probe].emitted--;
+}
+
+/* A column of the block that keeps every `decim`-th event. */
+typedef struct
+{
+  size_t   next; /* the row it keeps next */
+  size_t   decim;
+  uint16_t col, id;
+} kept_t;
+
+/* One stretch of dp_tlm_events(), n >= 1 rows. */
+static void
+stretch (dp_tlm_t *t, const dp_tlm_event_t *ev, const int32_t *id, size_t n_id,
+         const size_t *at, const double *row, size_t n)
+{
+  enum
+  {
+    ROOM = 1024 /* records; no fewer than one event can have */
+  };
+  typedef char one_event_fits[DP_TLM_MAX_PROBES <= ROOM ? 1 : -1];
+  (void)sizeof (one_event_fits);
+  dp_tlm_rec_t     r[ROOM];
+  uint16_t         end[DP_TLM_ROWS];
+  kept_t           kept[DP_TLM_MAX_PROBES];
+  dp_tlm_enable_t *e = &t->enables[ev->enable];
+  /* An enable somebody else latches: the rows are all of its latest event. */
+  const int      theirs = !ev->own && ev->enable > 0;
+  const uint64_t number = theirs ? e->number : e->events;
+  uint64_t       first  = theirs && e->events ? e->n : t->enables[0].n;
+  if (ev->own)
+    {
+      first     = e->first;
+      e->events = number + n;
+      e->number = number + n - 1;
+      e->n      = first + at[n - 1];
+    }
+  else /* every report is on that event's sample, or the block's index */
+    at = NULL;
+
+  size_t n_kept = 0, i = n;
+  for (size_t c = 0; c < n_id; c++)
+    {
+      if ((uint32_t)id[c] >= DP_TLM_MAX_PROBES)
         continue;
-      const uint64_t last = s->n + (uint64_t)(c->taken - s->own) - 1;
-      end                 = last > end ? last : end;
+      dp_tlm_probe_t *p = &t->probes[id[c]];
+      if (p->window)
+        {
+          sample_rows (t, p, first, at, row + c, n_id, n);
+          continue;
+        }
+      /* By the event's number, or on the block's enable by its own count. */
+      size_t next, step = p->decim;
+      if (theirs)
+        {
+          next = number % p->decim ? n : 0;
+          step = 1;
+        }
+      else if (p->routed)
+        next = (size_t)((p->decim - number % p->decim) % p->decim);
+      else
+        {
+          next     = p->every - 1 - p->phase;
+          p->phase = (uint32_t)((p->phase + n) % p->every);
+        }
+      if (next >= n)
+        continue;
+      kept[n_kept++] = (kept_t){ next, step, (uint16_t)c, (uint16_t)id[c] };
+      p->emitted += (n - 1 - next) / step + 1;
+      i = next < i ? next : i;
+    }
+
+  size_t k = 0, m = 0;
+  while (i < n)
+    {
+      if (k + n_kept > ROOM)
+        {
+          write_events (t, r, end, m);
+          k = m = 0;
+        }
+      const uint64_t on = first + (at ? at[i] : 0);
+      size_t         to = n;
+      for (size_t c = 0; c < n_kept; c++)
+        {
+          kept_t *q = &kept[c];
+          if (q->next == i)
+            {
+              r[k++] = (dp_tlm_rec_t){ on, (float)row[i * n_id + q->col],
+                                       q->id, 0 };
+              q->next += q->decim;
+            }
+          to = q->next < to ? q->next : to;
+        }
+      end[m++] = (uint16_t)k;
+      i        = to;
+    }
+  if (m)
+    write_events (t, r, end, m);
+}
+
+void
+dp_tlm_events (dp_tlm_t *t, const dp_tlm_event_t *ev, const int32_t *id,
+               size_t n_id, const size_t *at, const double *row, size_t n)
+{
+  if (!t || n_id > DP_TLM_MAX_PROBES)
+    return;
+  for (size_t i = 0; i < n; i += DP_TLM_ROWS)
+    stretch (t, ev, id, n_id, at + i, row + i * n_id,
+             n - i < DP_TLM_ROWS ? n - i : DP_TLM_ROWS);
+}
+
+/* The furthest sample known to be taken, for the events of enable `on`: the
+ * latest block's first, or the last one its object has taken since. The
+ * block's own events are anyone's, so there every object's count answers. */
+static uint64_t
+reached (const dp_tlm_t *t, uint32_t on)
+{
+  uint64_t end = t->enables[0].n;
+  for (uint32_t i = 1; i < t->n_enables; i++)
+    {
+      const dp_tlm_enable_t *e = &t->enables[i];
+      if ((on == 0 || on == i) && e->seen == t->stamps && e->next > end)
+        end = e->next - 1;
     }
   return end;
 }
@@ -405,7 +428,7 @@ dp_tlm_flush (dp_tlm_t *t)
     {
       dp_tlm_probe_t *p = &t->probes[i];
       if (p->window && p->window->events != 0
-          && p->window->due <= reached (t, &t->enables[p->enable]))
+          && p->window->due <= reached (t, p->enable))
         close_window (t, p);
     }
 }
@@ -529,6 +552,44 @@ dp_tlm_cadence (const dp_tlm_t *t, int id, uint32_t *sampler)
   if (sampler)
     *sampler = s;
   return n;
+}
+
+int
+dp_tlm_probe_id (const dp_tlm_t *t, const char *name)
+{
+  if (!t || !name)
+    return DP_ERR_INVALID;
+  for (uint32_t i = 0; i < t->n_probes; i++)
+    if (strcmp (t->probes[i].name, name) == 0)
+      return (int)i;
+  return DP_ERR_INVALID;
+}
+
+int
+dp_tlm_emit_checked (dp_tlm_t *t, int32_t id, double v)
+{
+  /* The registry bound, which the inline emit deliberately does not pay for.
+     Unsigned compare, so a negative id fails it too. */
+  if (!t || (uint32_t)id >= t->n_probes)
+    return DP_ERR_INVALID;
+  dp_tlm_emit (t, id, v);
+  return DP_OK;
+}
+
+int
+dp_tlm_set_decim (dp_tlm_t *t, const char *name, uint32_t decim)
+{
+  /* Retune only. dp_tlm_probe() would register a new probe on a miss, so a
+     mistyped name there silently creates a probe no emit site references and
+     the caller sees success. Here a miss is an error. */
+  int id = dp_tlm_probe_id (t, name);
+  if (id < 0 || decim == 0 || t->probes[id].derived)
+    return DP_ERR_INVALID;
+  t->probes[id].decim = decim;
+  free (t->probes[id].window);
+  t->probes[id].window = NULL;
+  route (&t->probes[id]);
+  return DP_OK;
 }
 
 const char *
@@ -659,37 +720,6 @@ dp_tlm_read (dp_tlm_t *t, size_t n, dp_tlm_rec_t *out, size_t max_out)
   return have;
 }
 
-size_t
-dp_tlm_placed (const dp_tlm_rec_t *recs, size_t n, dp_tlm_rec_t *out)
-{
-  size_t kept = 0;
-  for (size_t i = 0; recs && i < n; i++)
-    if (recs[i].n != DP_TLM_UNPLACED)
-      {
-        if (out)
-          out[kept] = recs[i];
-        kept++;
-      }
-  return kept;
-}
-
-size_t
-dp_tlm_read_placed (dp_tlm_t *t, size_t n, dp_tlm_rec_t *out, size_t max_out)
-{
-  const size_t got = dp_tlm_read (t, n, out, max_out);
-  if (got == 0)
-    return 0;
-  const size_t kept = dp_tlm_placed (out, got, out);
-  t->unplaced += got - kept;
-  return kept;
-}
-
-uint64_t
-dp_tlm_unplaced (const dp_tlm_t *t)
-{
-  return t ? t->unplaced : 0;
-}
-
 void
 dp_tlm_demux_counts (const dp_tlm_rec_t *recs, size_t n, size_t *counts,
                      size_t ncounts)
@@ -754,7 +784,7 @@ dp_tlm_stamps (const dp_tlm_rec_t *recs, size_t n, const uint64_t *index,
     {
       const uint64_t at = recs[i].n;
       out[i]            = DP_TLM_NO_STAMP;
-      if (at == DP_TLM_UNPLACED || at < index[0])
+      if (at < index[0])
         continue;
       size_t lo = 0, hi = n_blocks; /* index[lo] <= at < index[hi] */
       while (hi - lo > 1)

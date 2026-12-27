@@ -72,8 +72,7 @@ _Lossless telemetry capture: sized by arithmetic, not by guesswork._ [More...](#
 |  size\_t | [**dp\_tlm\_capture\_read**](#function-dp_tlm_capture_read) (const [**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* c, size\_t n, [**dp\_tlm\_rec\_t**](structdp__tlm__rec__t.md) \* out, size\_t max\_out) <br>_Copies accumulated records out. Memory mode only._  |
 |  size\_t | [**dp\_tlm\_capture\_read\_max\_out**](#function-dp_tlm_capture_read_max_out) (const [**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* c) <br>_Upper bound on what_ [_**dp\_tlm\_capture\_read()**_](dp__tlm__capture__core_8h.md#function-dp_tlm_capture_read) _can return right now._ |
 |  const [**dp\_tlm\_rec\_t**](structdp__tlm__rec__t.md) \* | [**dp\_tlm\_capture\_records**](#function-dp_tlm_capture_records) (const [**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* c) <br>_The accumulated records, contiguous and in emission order._  |
-|  uint64\_t | [**dp\_tlm\_capture\_unplaced**](#function-dp_tlm_capture_unplaced) (const [**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* c) <br>_Records of events that have no place on the input._  |
-|  int64\_t | [**dp\_tlm\_capture\_write\_csv**](#function-dp_tlm_capture_write_csv) (const [**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* c, const char \* path, const char \* probes) <br>_Writes a closed capture as CSV: input samples, then the probes._  |
+|  int | [**dp\_tlm\_capture\_write\_csv**](#function-dp_tlm_capture_write_csv) (const [**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* c, const char \* path, const char \* probes) <br>_Writes a closed capture as CSV: input samples, then the probes._  |
 
 
 
@@ -516,7 +515,7 @@ dp_tlm_capture_t * dp_tlm_capture_load (
 
 
 
-It has the records, and a context of its own with the probes, enables and delays the sidecar names, so everything that works on a capture made here works on one from a file. Nothing can be attached to it.
+It has the records, and a context of its own with the probes and enables the sidecar names, so everything that works on a capture made here works on one from a file. Nothing can be attached to it.
 
 
 
@@ -844,48 +843,11 @@ Borrowed pointer to [**dp\_tlm\_capture\_read\_max\_out()**](dp__tlm__capture__c
 
 
 
-### function dp\_tlm\_capture\_unplaced 
-
-_Records of events that have no place on the input._ 
-```C++
-uint64_t dp_tlm_capture_unplaced (
-    const dp_tlm_capture_t * c
-) 
-```
-
-
-
-They are among [**dp\_tlm\_capture\_count()**](dp__tlm__capture__core_8h.md#function-dp_tlm_capture_count)'s and in [**dp\_tlm\_capture\_records()**](dp__tlm__capture__core_8h.md#function-dp_tlm_capture_records), their `n` [**DP\_TLM\_UNPLACED**](dp__tlm__core_8h.md#define-dp_tlm_unplaced). [**dp\_tlm\_capture\_write\_csv()**](dp__tlm__capture__core_8h.md#function-dp_tlm_capture_write_csv) leaves them out, and so does a reader that pairs values with their input samples.
-
-
-
-
-**Parameters:**
-
-
-* `c` The capture; NULL returns 0. 
-
-
-
-**Returns:**
-
-How many the boundaries so far have collected. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
 ### function dp\_tlm\_capture\_write\_csv 
 
 _Writes a closed capture as CSV: input samples, then the probes._ 
 ```C++
-int64_t dp_tlm_capture_write_csv (
+int dp_tlm_capture_write_csv (
     const dp_tlm_capture_t * c,
     const char * path,
     const char * probes
@@ -900,7 +862,7 @@ The first column is `sample`, the others are the probes by name. There is a row 
 A cell is empty where its probe has no record at that `n`, with one exception: a probe on a cadence with the sampler last is a register, and its cell holds the value it still has, from its first record on. That is so after a signal is lost and its loops are released, too: the value stays and describes nothing any more. Write the object's state or lock probe beside it, which is the column that tells.
 
 
-A probe that reports twice at one `n` gets a second row. Events without a place have no row; the return value says how many there were, which for every probe is [**dp\_tlm\_capture\_unplaced()**](dp__tlm__capture__core_8h.md#function-dp_tlm_capture_unplaced).
+A probe that reports twice at one `n` gets a second row.
 
 
 
@@ -916,7 +878,7 @@ A probe that reports twice at one `n` gets a second row. Events without a place 
 
 **Returns:**
 
-Events left out because they had no place; or [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid) on a NULL, a capture still open, a name no probe has or the capture's own file, [**DP\_ERR\_MEMORY**](clib__common_8h.md#define-dp_err_memory), or [**DP\_ERR\_SEND**](clib__common_8h.md#define-dp_err_send) if a file cannot be read or written.
+[**DP\_OK**](clib__common_8h.md#define-dp_ok); [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid) on a NULL, a capture still open, a name no probe has or the capture's own file; [**DP\_ERR\_MEMORY**](clib__common_8h.md#define-dp_err_memory); or [**DP\_ERR\_SEND**](clib__common_8h.md#define-dp_err_send) if a file cannot be read or written.
 
 
 
@@ -934,7 +896,6 @@ Events left out because they had no place; or [**DP\_ERR\_INVALID**](clib__commo
 ...         tlm.emit(b, 1.0)
 >>> path = os.path.join(tempfile.mkdtemp(), "agc.csv")
 >>> cap.write_csv(path)
-0
 >>> print(open(path).read(), end="")
 sample,agc.gain_db,agc.p_avg
 0,0,1

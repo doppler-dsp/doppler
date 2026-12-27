@@ -725,17 +725,6 @@ Telemetry_getprop_dropped (TelemetryObject *self, void *Py_UNUSED (closure))
       (unsigned long long)(dp_tlm_dropped (self->handle)));
 }
 static PyObject *
-Telemetry_getprop_unplaced (TelemetryObject *self, void *Py_UNUSED (closure))
-{
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
-      return NULL;
-    }
-  return PyLong_FromUnsignedLongLong (
-      (unsigned long long)(dp_tlm_unplaced (self->handle)));
-}
-static PyObject *
 Telemetry_getprop_probe_count (TelemetryObject *self,
                                void            *Py_UNUSED (closure))
 {
@@ -786,10 +775,6 @@ static PyGetSetDef Telemetry_getset[]
           "Records lost to ring overrun over this context's lifetime, "
           "monotonic. Non-zero means a hole; prefer a `Capture`, which makes "
           "overrun arithmetically impossible rather than merely countable.\n",
-          NULL },
-        { "unplaced", (getter)Telemetry_getprop_unplaced, NULL,
-          "Events that could not be placed on the input and that "
-          "`read_dict(index=True)` left out, over this context's lifetime.\n",
           NULL },
         { "probe_count", (getter)Telemetry_getprop_probe_count, NULL,
           "Number of registered probes.\n", NULL },
@@ -865,7 +850,7 @@ static PyMethodDef TelemetryObj_methods[] = {
     "    One row per `dp_tlm_rec_t` record, with fields:\n"
     "\n"
     "    n : int\n"
-    "        The event's input sample; all ones if it was not placed.\n"
+    "        The event's input sample.\n"
     "    value : float\n"
     "        The scalar, narrowed to float.\n"
     "    probe : int\n"
@@ -1176,8 +1161,8 @@ static PyMethodDef TelemetryObj_methods[] = {
     "capture is open — closes out the block just finished.\n"
     "\n"
     "It latches the block enable, so probes registered with dp_tlm_probe()\n"
-    "report at it, and it is what an object's dp_tlm_count() numbers the\n"
-    "block's samples from.\n"
+    "report at it, and it is what an object's dp_tlm_event_take() numbers\n"
+    "the block's samples from.\n"
     "\n"
     "Call once per block from whoever owns the pipeline's sample clock\n"
     "(`dp_tlm_set_now (tlm, clk->n)`). NULL-safe so pipeline glue can call\n"
@@ -1279,11 +1264,8 @@ static PyMethodDef TelemetryObj_methods[] = {
     "    Records wanted; 0 (the default) means everything available.\n"
     "index : bool, optional\n"
     "    When True each value is ``(n, values)`` — the input sample of each\n"
-    "    event, a whole number, so a real time axis is ``n / fs``. Events "
-    "that\n"
-    "    could not be placed on the input are left out of these pairs, and\n"
-    "    counted in ``unplaced``. When False (the default) each value is "
-    "just\n"
+    "    event, a whole number, so a real time axis is ``n / fs``. When False "
+    "(the default) each value is just\n"
     "    the values array, with every record in it.\n"
     "\n"
     "Returns\n"

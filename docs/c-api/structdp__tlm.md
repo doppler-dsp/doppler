@@ -38,7 +38,6 @@ _Telemetry context: probe registry + SPSC record ring._ [More...](#detailed-desc
 | ---: | :--- |
 |  [**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* | [**capture**](#variable-capture)  <br> |
 |  int(\* | [**capture\_drain**](#variable-capture_drain)  <br> |
-|  [**dp\_tlm\_count\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_count_t) \* | [**counts**](#variable-counts)  <br> |
 |  [**dp\_tlm\_enable\_t**](structdp__tlm__enable__t.md) | [**enables**](#variable-enables)  <br> |
 |  size\_t | [**held**](#variable-held)  <br> |
 |  uint32\_t | [**n\_enables**](#variable-n_enables)  <br> |
@@ -46,7 +45,6 @@ _Telemetry context: probe registry + SPSC record ring._ [More...](#detailed-desc
 |  [**dp\_tlm\_probe\_t**](structdp__tlm__probe__t.md) | [**probes**](#variable-probes)  <br> |
 |  dp\_tlmr\_t \* | [**ring**](#variable-ring)  <br> |
 |  uint64\_t | [**stamps**](#variable-stamps)  <br> |
-|  uint64\_t | [**unplaced**](#variable-unplaced)  <br> |
 
 
 
@@ -135,24 +133,6 @@ Boundary drain, registered by [**dp\_tlm\_capture\_open()**](dp__tlm__capture__c
 
 
 A function POINTER rather than a direct call, so this translation unit never references a capture symbol: the inline dp\_tlm\_set\_now() below is pulled into every TU that includes this header, and calling [**dp\_tlm\_capture\_block()**](dp__tlm__capture__core_8h.md#function-dp_tlm_capture_block) by name would make the capture a link-time dependency of everything  an inversion, since the capture depends on the ring and not the other way round. NULL when no capture is open. 
-
-
-        
-
-<hr>
-
-
-
-### variable counts 
-
-```C++
-dp_tlm_count_t* dp_tlm::counts;
-```
-
-
-
-What [**dp\_tlm\_count()**](structdp__tlm__count.md) made; owned. 
- 
 
 
         
@@ -274,24 +254,6 @@ uint64_t dp_tlm::stamps;
 
 
 dp\_tlm\_set\_now() calls so far. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable unplaced 
-
-```C++
-uint64_t dp_tlm::unplaced;
-```
-
-
-
-Left out by [**dp\_tlm\_read\_placed()**](dp__tlm__core_8h.md#function-dp_tlm_read_placed). 
  
 
 

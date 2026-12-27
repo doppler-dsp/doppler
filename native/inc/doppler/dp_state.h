@@ -409,9 +409,13 @@ dp_ring_head_ok (size_t head, size_t cap)
  * zeroed in the serialized copy (deterministic blobs, no leaked address) and
  * kept live across set_state (a restore must not clobber the receiving
  * instance's attachment with the sender's stale one).
+ *
+ * @p RESTART (s) runs once the snapshot is in place, and not when it is
+ * refused: an attachment that numbers its events (dp_tlm_event_restart())
+ * starts them over there, as the object's reset does.
  */
-#define DP_DEFINE_POD_STATE_TLM_CHECKED(pfx, STATE_T, MAGIC, VERSION, MEMBER, \
-                                        OK)                                   \
+#define DP_DEFINE_POD_STATE_TLM_RESTART(pfx, STATE_T, MAGIC, VERSION, MEMBER, \
+                                        OK, RESTART)                                   \
   size_t pfx##_state_bytes (const STATE_T *s)                                 \
   {                                                                           \
     (void)s;                                                                  \
@@ -439,8 +443,19 @@ dp_ring_head_ok (size_t head, size_t cap)
       return DP_ERR_INVALID;                                                  \
     _c.MEMBER = s->MEMBER; /* keep the live attachment */                     \
     *s = _c;                                                                  \
+    RESTART (s);                                                              \
     return DP_OK;                                                             \
   }
+
+/** @brief DP_DEFINE_POD_STATE_TLM_RESTART's no-op. */
+#define DP_POD_NO_RESTART(s) ((void)(s))
+
+/** @brief DP_DEFINE_POD_STATE_TLM_RESTART for an object whose telemetry
+ *         numbers nothing. */
+#define DP_DEFINE_POD_STATE_TLM_CHECKED(pfx, STATE_T, MAGIC, VERSION, MEMBER, \
+                                        OK)                                   \
+  DP_DEFINE_POD_STATE_TLM_RESTART (pfx, STATE_T, MAGIC, VERSION, MEMBER, OK,  \
+                                   DP_POD_NO_RESTART)
 
 /** @brief DP_DEFINE_POD_STATE_TLM_CHECKED with no predicate. */
 #define DP_DEFINE_POD_STATE_TLM(pfx, STATE_T, MAGIC, VERSION, MEMBER)         \

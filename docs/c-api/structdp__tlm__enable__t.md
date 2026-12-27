@@ -8,7 +8,7 @@
 
 
 
-_One enable: what it is, how it is placed, and its latest event._ [More...](#detailed-description)
+_One enable: its latest event, and the count of its object's input._ [More...](#detailed-description)
 
 * `#include <dp_tlm_core.h>`
 
@@ -36,15 +36,13 @@ _One enable: what it is, how it is placed, and its latest event._ [More...](#det
 
 | Type | Name |
 | ---: | :--- |
-|  struct [**dp\_tlm\_enable\_t**](structdp__tlm__enable__t.md) | [**carry**](#variable-carry)  <br> |
-|  double | [**delay**](#variable-delay)  <br> |
 |  uint64\_t | [**events**](#variable-events)  <br> |
-|  [**dp\_tlm\_carry\_fn**](dp__tlm__core_8h.md#typedef-dp_tlm_carry_fn) | [**fn**](#variable-fn)  <br> |
+|  uint64\_t | [**first**](#variable-first)  <br> |
 |  uint64\_t | [**n**](#variable-n)  <br> |
-|  uint32\_t | [**n\_carry**](#variable-n_carry)  <br> |
 |  char | [**name**](#variable-name)  <br> |
+|  uint64\_t | [**next**](#variable-next)  <br> |
 |  uint64\_t | [**number**](#variable-number)  <br> |
-|  const void \* | [**owner**](#variable-owner)  <br> |
+|  uint64\_t | [**seen**](#variable-seen)  <br> |
 
 
 
@@ -92,48 +90,12 @@ _One enable: what it is, how it is placed, and its latest event._ [More...](#det
 ## Detailed Description
 
 
-`events`, `number` and `n` are producer-owned (hot path). 
+All but the name is producer-owned (hot path). 
 
 
     
 ## Public Attributes Documentation
 
-
-
-
-### variable carry 
-
-```C++
-struct dp_tlm_enable_t dp_tlm_enable_t::carry[DP_TLM_MAX_CARRIES];
-```
-
-
-
-Applied in this order. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable delay 
-
-```C++
-double dp_tlm_enable_t::delay;
-```
-
-
-
-Pipeline delay, input samples. 
- 
-
-
-        
-
-<hr>
 
 
 
@@ -145,7 +107,7 @@ uint64_t dp_tlm_enable_t::events;
 
 
 
-Events latched since the last restart. 
+Events latched since the last restart; 0 until the first, and its probes then report at the block's index. 
  
 
 
@@ -155,15 +117,15 @@ Events latched since the last restart.
 
 
 
-### variable fn 
+### variable first 
 
 ```C++
-dp_tlm_carry_fn dp_tlm_enable_t::fn;
+uint64_t dp_tlm_enable_t::first;
 ```
 
 
 
-The function. 
+Input sample the object's latest block began at. 
  
 
 
@@ -181,24 +143,7 @@ uint64_t dp_tlm_enable_t::n;
 
 
 
-The latest event's sample, as a record holds it. 
-
-
-        
-
-<hr>
-
-
-
-### variable n\_carry 
-
-```C++
-uint32_t dp_tlm_enable_t::n_carry;
-```
-
-
-
-Carries registered. 
+The latest event's sample. 
  
 
 
@@ -226,6 +171,24 @@ e.g. "rx.epoch".
 
 
 
+### variable next 
+
+```C++
+uint64_t dp_tlm_enable_t::next;
+```
+
+
+
+The one after those the object has taken. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable number 
 
 ```C++
@@ -244,15 +207,15 @@ The latest event's number; the first is 0.
 
 
 
-### variable owner 
+### variable seen 
 
 ```C++
-const void* dp_tlm_enable_t::owner;
+uint64_t dp_tlm_enable_t::seen;
 ```
 
 
 
-Passed back to it; borrowed. 
+[**dp\_tlm\_t.stamps**](structdp__tlm.md#variable-stamps) as of that block. 
  
 
 

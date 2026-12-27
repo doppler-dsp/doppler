@@ -277,10 +277,10 @@ CaptureObj_write_csv (CaptureObject *self, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  int64_t _rc = dp_tlm_capture_write_csv (self->handle,
-                                          PyBytes_AS_STRING (path), probes);
+  int _rc = dp_tlm_capture_write_csv (self->handle, PyBytes_AS_STRING (path),
+                                      probes);
   Py_XDECREF (path);
-  if (_rc < 0)
+  if (_rc != 0)
     {
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
                     "write_csv: close the capture first, name only probes it "
@@ -289,7 +289,7 @@ CaptureObj_write_csv (CaptureObject *self, PyObject *args, PyObject *kwds)
                     (long long)_rc);
       return NULL;
     }
-  return PyLong_FromLongLong ((long long)_rc);
+  Py_RETURN_NONE;
 }
 static PyObject *
 Capture_getprop_count (CaptureObject *self, void *Py_UNUSED (closure))
@@ -313,17 +313,6 @@ Capture_getprop_dropped (CaptureObject *self, void *Py_UNUSED (closure))
   return PyLong_FromUnsignedLongLong (
       (unsigned long long)(dp_tlm_capture_dropped (self->handle)));
 }
-static PyObject *
-Capture_getprop_unplaced (CaptureObject *self, void *Py_UNUSED (closure))
-{
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
-      return NULL;
-    }
-  return PyLong_FromUnsignedLongLong (
-      (unsigned long long)(dp_tlm_capture_unplaced (self->handle)));
-}
 
 static PyGetSetDef Capture_getset[]
     = { { "count", (getter)Capture_getprop_count, NULL,
@@ -331,11 +320,6 @@ static PyGetSetDef Capture_getset[]
         { "dropped", (getter)Capture_getprop_dropped, NULL,
           "Records the ring dropped during THIS capture (latched at open "
           "against the context's monotonic counter). Non-zero means a hole.\n",
-          NULL },
-        { "unplaced", (getter)Capture_getprop_unplaced, NULL,
-          "Records whose event could not be placed on the input. "
-          "`read_dict()` leaves them out of its pairs, and `write_csv()` out "
-          "of its rows; records() and the file keep them.\n",
           NULL },
         { NULL, NULL, NULL, NULL, NULL } };
 
@@ -479,7 +463,7 @@ static PyMethodDef CaptureObj_methods[] = {
     "ValueError: the capture has a hole: ...\n" },
   { "write_csv", (PyCFunction)(void *)CaptureObj_write_csv,
     METH_VARARGS | METH_KEYWORDS,
-    "write_csv(path, probes) -> int\n"
+    "write_csv(path, probes) -> None\n"
     "\n"
     "Writes a closed capture as CSV: input samples, then the probes.\n"
     "\n"
@@ -495,9 +479,7 @@ static PyMethodDef CaptureObj_methods[] = {
     "value stays and describes nothing any more. Write the object's state or\n"
     "lock probe beside it, which is the column that tells.\n"
     "\n"
-    "A probe that reports twice at one n gets a second row. Events without a\n"
-    "place have no row; the return value says how many there were, which for\n"
-    "every probe is dp_tlm_capture_unplaced().\n"
+    "A probe that reports twice at one n gets a second row.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -508,18 +490,10 @@ static PyMethodDef CaptureObj_methods[] = {
     "    Probes or prefixes, with commas between, in the order of the\n"
     "    columns: \"rx.state,rx.code\". NULL or \"\" is every probe.\n"
     "\n"
-    "Returns\n"
-    "-------\n"
-    "int\n"
-    "    Events left out because they had no place; or ::DP_ERR_INVALID on a\n"
-    "    NULL, a capture still open, a name no probe has or the capture's\n"
-    "    own file, ::DP_ERR_MEMORY, or ::DP_ERR_SEND if a file cannot be\n"
-    "    read or written.\n"
-    "\n"
     "Raises\n"
     "------\n"
     "ValueError\n"
-    "    If the C call returns a negative value. The exception message is\n"
+    "    If the C call returns a non-zero status. The exception message is\n"
     "    ``write_csv: close the capture first, name only probes it has, and\n"
     "    give a path that can be written and is not its own file``, with the\n"
     "    return code appended (gh-869).\n"
@@ -539,7 +513,6 @@ static PyMethodDef CaptureObj_methods[] = {
     "...         tlm.emit(b, 1.0)\n"
     ">>> path = os.path.join(tempfile.mkdtemp(), \"agc.csv\")\n"
     ">>> cap.write_csv(path)\n"
-    "0\n"
     ">>> print(open(path).read(), end=\"\")\n"
     "sample,agc.gain_db,agc.p_avg\n"
     "0,0,1\n"

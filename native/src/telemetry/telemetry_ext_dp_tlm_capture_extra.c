@@ -145,25 +145,8 @@ MemoryCaptureObj_read_dict (PyObject *obj, PyObject *args, PyObject *kwds)
   if (n_raw != 0 && n_out > (size_t)n_raw)
     n_out = (size_t)n_raw;
 
-  /* An event without a place is no input sample and has no time: it is not
-   * among the pairs, and `unplaced` says how many there were. */
-  dp_tlm_rec_t *placed = NULL;
-  if ((with_idx || blocks != Py_None)
-      && dp_tlm_capture_unplaced (self->handle) != 0)
-    {
-      placed = (dp_tlm_rec_t *)PyMem_Malloc ((n_out + 1) * sizeof *placed);
-      if (!placed)
-        return PyErr_NoMemory ();
-      n_out = dp_tlm_placed (recs, n_out, placed);
-      recs  = placed;
-    }
-
   if (blocks == Py_None)
-    {
-      PyObject *dict = tlm_build_read_dict (tlm, recs, n_out, with_idx, NULL);
-      PyMem_Free (placed);
-      return dict;
-    }
+    return tlm_build_read_dict (tlm, recs, n_out, with_idx, NULL);
 
   uint64_t        *index  = NULL;
   int64_t         *ns     = NULL;
@@ -189,6 +172,5 @@ MemoryCaptureObj_read_dict (PyObject *obj, PyObject *args, PyObject *kwds)
   PyMem_Free (index);
   PyMem_Free (ns);
   PyMem_Free (stamps);
-  PyMem_Free (placed);
   return out;
 }

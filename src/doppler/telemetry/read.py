@@ -27,15 +27,12 @@ def read_capture(
     index : bool, optional
         When True each series is ``(n, values)``, ``n`` the input sample of
         each event, a whole number. Probes on different events then share
-        one time axis, ``n / fs``. Events that could not be placed on the
-        input are left out; ``MemoryCapture.load(path).unplaced`` counts
-        them.
+        one time axis, ``n / fs``.
     blocks : list of (int, int or None), optional
         One ``(index, nanoseconds)`` a block, as the block was given to
         ``set_now()``: its first input sample, and when that sample was
         taken, or None if nobody knows. Then ``t`` is each event's timestamp,
-        ``datetime64[ns]``; NaT where there is none. Events that could not
-        be placed are left out here, too.
+        ``datetime64[ns]``; NaT where there is none.
 
     Returns
     -------

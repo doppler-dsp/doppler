@@ -29,9 +29,10 @@ sweeps are committed and rendered: `data/sweep.txt` -- twenty settled dropout
 draws a carrier at 10 and 4 dB -- in section 2.5, `data/ber_sweep.txt` -- the
 error rate at both carriers, 4 to 7 dB, 4,000 errors on data symbols a point --
 in section 2.6,
-`data/noise_search.txt` -- three hours of noise through the receiver's own
-search -- in section 2.4, `data/loss_sweep.txt` -- the loss by stage at 5 and 8
-dB -- in section 2.7, and `data/pullin_windows.txt` -- the errors in the
+`data/noise_search.txt` -- hours of noise through the receiver's own
+search, on either link -- and `data/noise_track.txt` -- noise tracked, and its
+control -- in section 2.4, `data/loss_sweep.txt` -- the loss by stage at 5
+and 8 dB -- in section 2.7, and `data/pullin_windows.txt` -- the errors in the
 demodulator's timing pull-in after each hand-over -- in section 2.8, and
 `data/speed_*.json` -- the C benchmark's times, which `make bench-levels`
 records and no sweep refreshes -- in section 2.9. `data/hold.txt` -- one-second
@@ -159,6 +160,13 @@ SIGNAL_ARGS = ["--check", "--signal-rates", "--emit"]
 NOISE_DWELLS = 96_000
 NOISE_RATES = DATA / "noise_rates.txt"
 NOISE_SEARCH = DATA / "noise_search.txt"
+#: The noise the receiver tracks, and the real signals that show the count
+#: sees `locked`: seeds a carrier and link. The search on the raw link runs
+#: at about a tenth the speed, so on fewer streams.
+NOISE_TRACK = DATA / "noise_track.txt"
+TRACK_SEEDS = 50_000
+TRACK_SIGNALS = 200
+RAW_STREAMS = 4
 #: The fewest tests a carrier at which 1.8 times the pfa would be rejected
 #: with room: the committed run makes about 117,000 (#4042).
 SEARCH_TESTS = 100_000
@@ -488,8 +496,154 @@ def _rate_span(k: int, n: int) -> str:
     return f"{lo:.3%} to {hi:.3%}"
 
 
-def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
+def _link(r: dict[str, float | str]) -> str:
+    """A noise row's carrier and link, for a table's cell or a limit."""
+    raw = ", not pre-compensated" if float(r["raw"]) else ""
+    return f"{float(r['fc_ghz']):.1f} GHz{raw}"
+
+
+def _none_in(n: float) -> float:
+    """The most a rate can be, 95%, when `n` of something showed none."""
+    return -math.log(0.05) / n
+
+
+def _tracked(rows: Rows, signal: int) -> Rows:
+    return [r for r in rows if int(float(r["signal"])) == signal]
+
+
+def _section_track(ns: Rows, tr: Rows) -> None:
+    """Section 2.4's last part: does `locked` come up on noise?"""
+    R.md("#### 2.4.1 `locked` on noise")
+    R.md()
+    R.md(
+        "`locked` must not come up on noise, ever (#3143). It can only "
+        "while the receiver tracks, and the fine check lets so few "
+        "false seeds through that the search alone gives next to no time on "
+        "noise. So a third run lets nearly every false seed through: the "
+        "check's "
+        "false-alarm rate is raised to all but one in a million once the "
+        "receiver is built, where nothing but that decision reads it, and "
+        "all else is the receiver a user gets, its 0.3 s hold time and its "
+        "new search included. Each seed has a drawn code phase, a Doppler "
+        "drawn over the whole searched range and noise of its own, and is "
+        "followed until the receiver lets go by itself. The flags are read "
+        "every 0.19 ms, less than a code period. The control is the same loop "
+        "and count "
+        "with a real signal at the 4 dB floor under each seed, in runs of "
+        "its own, so none of its time is in the noise's "
+        "(`validate_async_dsss_receiver_refine --track-noise`, "
+        "`data/noise_track.txt`):"
+    )
+    R.md()
+    flags = ("code", "carrier", "timing", "symbol", "demod")
+    R.table(
+        [
+            "receiver",
+            "seeds",
+            "refused still",
+            "tracked",
+            "a track",
+            *[f"`{f}` came up" for f in flags],
+            "most tests up at once",
+            "`locked` came up",
+        ],
+        [
+            [
+                _link(r) + (", a real signal" if signal else ""),
+                f"{int(r['seeds']):,}",
+                f"{int(r['refused']):,}",
+                f"{float(r['tracked_s']):,.0f} s",
+                f"{float(r['shortest_s']):.2f} to "
+                f"{float(r['longest_s']):.2f} s",
+                *[f"{int(r[f'{f}_rises']):,}" for f in flags],
+                f"{int(r['most_up'])} of 4",
+                f"**{int(r['locked_rises']):,}**",
+            ]
+            for signal in (0, 1)
+            for r in _tracked(tr, signal)
+        ],
+    )
+    R.md()
+    noise = _tracked(tr, 0)
+    secs = sum(float(r["tracked_s"]) for r in noise)
+    least = min(float(r["tracked_s"]) for r in noise)
+    rose = sum(int(r["locked_rises"]) for r in noise)
+    code = sum(int(r["code_rises"]) for r in noise)
+    tracks = sum(int(r["tracks"]) for r in noise)
+    R.md(
+        f"`locked` came up {rose} times in {secs:,.0f} s of tracked noise. "
+        + (
+            f"None in that long shows at most {600 * _none_in(secs):.3f} in "
+            "600 s of tracking noise (95%, all four cases together), and "
+            f"{600 * _none_in(least):.1f} for one case alone. "
+            if rose == 0
+            else ""
+        )
+        + "With and without pre-compensation, a carrier's runs draw the "
+        "same noise and code phases, and only the Doppler differs. "
+        "`symbol` and `demod` are one test under two names."
+    )
+    R.md()
+    R.md(
+        f"The `code` flag alone came up {code} times, {600 * code / secs:.1f} "
+        "in 600 s of tracked noise. That is above the limit for a flag "
+        "alone, a 1 in 100 chance in 600 s, and is open in "
+        "[doppler#3143](https://github.com/doppler-dsp/doppler/issues/3143)."
+    )
+    R.md()
+    R.md(
+        "How often the receiver tracks noise by itself is the search's to "
+        "say:"
+    )
+    R.md()
+    cells = sorted({(float(r["raw"]), float(r["fc_ghz"])) for r in ns})
+    table = []
+    for raw, fc in cells:
+        rs = [
+            r for r in ns if (float(r["raw"]), float(r["fc_ghz"])) == (raw, fc)
+        ]
+        t = sum(float(r["secs"]) for r in rs)
+        n = sum(int(r["seeds"]) - int(r["open"]) for r in rs)
+        k = sum(int(r["fine"]) for r in rs)
+        most = 600 * n / t * wilson(k, n)[1]
+        table.append(
+            [
+                _link(rs[0]),
+                f"{t:,.0f} s",
+                f"{n}",
+                f"{k}",
+                f"{sum(float(r['tracked_s']) for r in rs):.1f} s",
+                f"{most:.2f}",
+                f"**{sum(int(r['locked_rises']) for r in rs)}**",
+                f"{most * _none_in(tracks):.1e}" if rose == 0 else "",
+            ]
+        )
+    R.table(
+        [
+            "receiver",
+            "noise searched",
+            "false seeds",
+            "passed the check",
+            "tracked",
+            "tracks in 600 s, at most",
+            "`locked` came up",
+            "`locked` in 600 s of noise, at most",
+        ],
+        table,
+    )
+    R.md()
+    R.md(
+        "This second table's own tracked time is too short to say anything "
+        "of `locked` alone. Its last column is the most tracks 600 s of "
+        "noise can give, times the most a track can give by the first table "
+        "(each at 95%)."
+    )
+    R.md()
+
+
+def section_noise(ns: Rows, nr: Rows, sr: Rows, tr: Rows) -> None:
     """Section 2.4: what a false detection does to the receiver."""
+    every, ns = ns, [r for r in ns if not float(r["raw"])]
     R.md("### 2.4 False detections: noise alone")
     R.md()
     R.md(
@@ -637,16 +791,13 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
     R.md()
     R.md(
         "**What it does not.** How often a signal weaker than the design "
-        "C/N0 is refused is not measured. Whether the lock flags declare on "
-        "noise "
-        "while such a hand-over is tracked is not measured: their false-lock "
-        "limit needs the lock budget, which waits on the owner "
-        "(doppler#3143, doppler#3157). A receiver built with `refine` false, "
-        "or at a configuration with no fine hand-over, tracks its "
+        "C/N0 is refused is not measured. A receiver built with `refine` "
+        "false, or at a configuration with no fine hand-over, tracks its "
         "seed unconfirmed. And this noise is white: a self-jammer or another "
         "code's sidelobe is not in it."
     )
     R.md()
+    _section_track(every, tr)
 
 
 #: The loss harness's stages, in the order they compose, and what each adds.
@@ -2129,7 +2280,13 @@ def section_object() -> None:
 
 
 def characterise(
-    d: Blocks, sw: Blocks, bsw: Blocks, ns: Rows, nr: Rows, sr: Rows
+    d: Blocks,
+    sw: Blocks,
+    bsw: Blocks,
+    ns: Rows,
+    nr: Rows,
+    sr: Rows,
+    tr: Rows,
 ) -> None:
     R.md("## 2. Characterisation")
     R.md()
@@ -2201,7 +2358,7 @@ def characterise(
     )
     R.md()
 
-    section_noise(ns, nr, sr)
+    section_noise(ns, nr, sr, tr)
 
     R.md("### 2.5 The full sweep (`data/sweep.txt`)")
     R.md()
@@ -2546,6 +2703,7 @@ def limits(
     rates: Rows,
     hits: Rows,
     search: Rows,
+    track: Rows,
     hold: Rows,
     leaves: Rows,
     cuts: Rows,
@@ -2565,7 +2723,7 @@ def limits(
         "(415.1-B-1 section 7.4.1); the dropout time and "
         "the decoding time wait on the owner, and their rows are printed "
         "(doppler#3157); what a false detection does is asserted below, and "
-        "the lock flags on noise wait on the lock budget (doppler#3143). "
+        "so is that `locked` never comes up on noise (doppler#3143). "
         "The error rate below is at 415.1-B-1, held to the BPSK bound and "
         "to within 1 dB of it, on the data symbols. The run on every push "
         "holds the 4 dB floor at both carriers to it; at 7 dB and 2.8 GHz it "
@@ -2609,13 +2767,44 @@ def limits(
     )
     # The harness holds the same test to the receiver's own pfa, and shows
     # that it rejects 1.8 times it on as many tests.
-    for fc in sorted({float(r["fc_ghz"]) for r in search}):
-        m, k = _false_alarms([r for r in search if float(r["fc_ghz"]) == fc])
+    for link, fc in sorted({(r["raw"], r["fc_ghz"]) for r in search}):
+        cell = [r for r in search if (r["raw"], r["fc_ghz"]) == (link, fc)]
+        m, k = _false_alarms(cell)
         R.limit(
             m >= SEARCH_TESTS and wilson(k, m)[0] <= FINE_PFA,
-            f"[{fc:.1f} GHz, noise alone] the search declares on {k} of "
+            f"[{_link(cell[0])}, noise alone] the search declares on {k} of "
             f"{m:,} tests: not shown to exceed the {FINE_PFA:.1%} it is "
             f"configured for ({_rate_span(k, m)}, 95%; section 2.4)",
+        )
+        rose = sum(int(r["locked_rises"]) for r in cell)
+        secs = sum(float(r["secs"]) for r in cell)
+        R.limit(
+            rose == 0,
+            f"[{_link(cell[0])}, noise alone] `locked` came up {rose} times "
+            f"in {secs:,.0f} s of the receiver's own search on noise "
+            "(section 2.4)",
+        )
+    # `locked` on noise: zero, and no other number (#3143). The same count
+    # has to see it on a signal, and a single flag on noise, or it watched
+    # nothing.
+    for r in _tracked(track, 0):
+        seeds, secs = int(r["seeds"]), float(r["tracked_s"])
+        rose, held = int(r["locked_rises"]), int(r["held"])
+        R.limit(
+            seeds == TRACK_SEEDS
+            and int(r["tracks"]) + int(r["refused"]) == seeds
+            and rose == held == 0
+            and int(r["code_rises"]) > 0,
+            f"[{_link(r)}, tracking noise] `locked` came up {rose} times in "
+            f"{secs:,.0f} s over {int(r['tracks']):,} false seeds it "
+            f"tracked, and the receiver let all but {held} go (section 2.4)",
+        )
+    for r in _tracked(track, 1):
+        seeds, seen = int(r["seeds"]), int(r["with_lock"])
+        R.limit(
+            seeds == TRACK_SIGNALS and seen > 0,
+            f"[{_link(r)}, the control] the same count sees `locked` come up "
+            f"on {seen} of {seeds} real signals (section 2.4)",
         )
     # A regression check, named for what it is: the committed run is not
     # shown to exceed the design. One cell a sum, the count before #3293,
@@ -3269,6 +3458,7 @@ def build(write: bool = True) -> Report:
     )["noise"]
     ns = _noise_data(NOISE_SEARCH, "search_noise")
     nr = _noise_data(NOISE_RATES, "noise_rates")
+    tr = _noise_data(NOISE_TRACK, "track_noise")
     sr = _noise_data(SIGNAL_RATES, "signal_rates")
     signal = _blocks(
         _run(SIGNAL_ARGS, REFINE_HARNESS), "the signal run", ("signal_rates",)
@@ -3291,7 +3481,7 @@ def build(write: bool = True) -> Report:
     if write:
         _plot_ber(bsw["ber"])
         _plot_loss(bsw["burst"])
-    characterise(d, sw, bsw, ns, nr, sr)
+    characterise(d, sw, bsw, ns, nr, sr, tr)
     section_rates(rates, raw)
     section_loss(lsw)
     section_pullin(_pullin_windows())
@@ -3329,6 +3519,7 @@ def build(write: bool = True) -> Report:
         nr,
         hits,
         ns,
+        tr,
         hold,
         leaves,
         cuts,
@@ -3365,11 +3556,13 @@ def build(write: bool = True) -> Report:
         "`slope` and `third`; "
         "`data/speed_*.json` -- `make bench-levels`' records of the C "
         "benchmark; "
-        "`data/noise_search.txt`, `data/noise_rates.txt` and "
-        "`data/signal_rates.txt` -- the refine harness's `--search-noise`, "
-        "`--noise-only --rates` and `--signal-rates`, run on "
+        "`data/noise_search.txt`, `data/noise_track.txt`, "
+        "`data/noise_rates.txt` and `data/signal_rates.txt` -- the refine "
+        "harness's `--search-noise`, `--track-noise`, `--noise-only "
+        "--rates` and `--signal-rates`, run on "
         + NOISE_PROVENANCE.read_text(encoding="utf-8").strip()
-        + ". "
+        + ". The searches and the rates ran before the tracking did, and "
+        "only the tracking part of the harness was changed in between. "
         + (
             "The full sweeps ran on "
             + SWEEP_PROVENANCE.read_text(encoding="utf-8").strip()
@@ -3389,26 +3582,69 @@ def build(write: bool = True) -> Report:
     return R
 
 
-def _sweep_noise() -> None:
-    # Five runs of one core each, side by side; the two carriers' rows are
-    # one block.
-    rates = ["--noise-only", "--rates", "--emit", "--dwells"]
-    jobs = [["--search-noise", "--emit"]] + [
-        [*rates, str(NOISE_DWELLS), "--fc", fc] for fc in ("2.2", "2.8")
+def _one_block(outs: list[str]) -> str:
+    """Runs of one block, each with its two head lines, as one block."""
+    return outs[0] + "".join(
+        "".join(o.splitlines(keepends=True)[2:]) for o in outs[1:]
+    )
+
+
+def _track_cell(outs: list[str]) -> dict[str, float]:
+    """The shards of one carrier and link, as one row."""
+    rows = [
+        r
+        for o in outs
+        for r in _blocks(o, "a shard of --track-noise", ("track_noise",))[
+            "track_noise"
+        ]
     ]
+    how = {
+        **dict.fromkeys(("fc_ghz", "raw", "signal", "longest_s"), max),
+        "most_up": max,
+        "shortest_s": min,
+    }
+    return {
+        k: round(how.get(k, sum)(float(r[k]) for r in rows), 4)
+        for k in rows[0]
+    }
+
+
+def _sweep_track(run: Any) -> str:
+    """Noise tracked, and the control, a process a shard on every core."""
+    n = 2 * (os.cpu_count() or 1)
+    cells = []
+    for extra, seeds in ((), TRACK_SEEDS), (("--signal",), TRACK_SIGNALS):
+        for raw in (), ("--raw",):
+            for fc in "2.2", "2.8":
+                one = ["--track-noise", "--emit", *extra, *raw, "--fc", fc]
+                one += ["--seeds", str(seeds), "--shard"]
+                cells.append(
+                    _track_cell(run([[*one, f"{i}/{n}"] for i in range(n)]))
+                )
+    rows = [",".join(f"{v:.12g}" for v in c.values()) for c in cells]
+    return "\n".join(["# track_noise", ",".join(cells[0]), *rows]) + "\n"
+
+
+def _sweep_noise() -> None:
+    # Eight runs side by side, then the shards; the carriers' and the links'
+    # rows are one block.
+    both = ("2.2", "2.8")
+    find = ["--search-noise", "--emit"]
+    wide = [*find, "--raw", "--streams", str(RAW_STREAMS)]
+    rates = ["--noise-only", "--rates", "--emit", "--dwells"]
     sig = ["--signal-rates", "--emit", "--dwells", str(SIGNAL_DWELLS)]
-    jobs += [[*sig, "--fc", fc] for fc in ("2.2", "2.8")]
-    with ThreadPoolExecutor(len(jobs)) as pool:
-        found, lo, hi, slo, shi = pool.map(
-            lambda a: _run(a, REFINE_HARNESS), jobs
-        )
-    NOISE_SEARCH.write_text(found, encoding="utf-8")
-    NOISE_RATES.write_text(
-        lo + "".join(hi.splitlines(keepends=True)[2:]), encoding="utf-8"
-    )
-    SIGNAL_RATES.write_text(
-        slo + "".join(shi.splitlines(keepends=True)[2:]), encoding="utf-8"
-    )
+    kinds = (find, wide, [*rates, str(NOISE_DWELLS)], sig)
+    with ThreadPoolExecutor(os.cpu_count() or 1) as pool:
+
+        def run(jobs: list[list[str]]) -> list[str]:
+            return list(pool.map(lambda a: _run(a, REFINE_HARNESS), jobs))
+
+        outs = run([[*kind, "--fc", fc] for kind in kinds for fc in both])
+        track = _sweep_track(run)
+    NOISE_SEARCH.write_text(_one_block(outs[:4]), encoding="utf-8")
+    NOISE_RATES.write_text(_one_block(outs[4:6]), encoding="utf-8")
+    SIGNAL_RATES.write_text(_one_block(outs[6:]), encoding="utf-8")
+    NOISE_TRACK.write_text(track, encoding="utf-8")
     NOISE_PROVENANCE.write_text(run_stamp(ROOT) + "\n", encoding="utf-8")
 
 

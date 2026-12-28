@@ -4930,9 +4930,11 @@ validate-async-receiver-ber: ## Re-run the AsyncDsssReceiver certification's err
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-ber
 
 # Its noise runs alone (section 2.4, data/noise_search.txt and
-# noise_rates.txt): three hours of noise through the receiver's own search,
-# and 96,000 false seeds at each carrier; and data/signal_rates.txt, 8,000
-# real seeds at each carrier. Five cores, under an hour.
+# noise_rates.txt): hours of noise through the receiver's own search on either
+# link, and 96,000 false seeds at each carrier; data/signal_rates.txt, 8,000
+# real seeds at each carrier; and data/noise_track.txt, 200,000 false seeds
+# tracked until the receiver lets go, where `locked` must never come up
+# (#3143). Every core.
 validate-async-receiver-noise: ## Re-run the AsyncDsssReceiver certification's noise-only sweep into its data/, then its report
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-noise
 

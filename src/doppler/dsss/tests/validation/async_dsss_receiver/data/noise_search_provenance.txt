@@ -1,1 +1,1 @@
-AMD Ryzen AI 9 465 w/ Radeon 880M at 00b0fa4e7
+Cortex-X925 at d42678729, with the harness as this file's commit has it

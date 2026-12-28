@@ -49,12 +49,12 @@ A 415 frame says its own length in its header, and a description today has one f
 
 The coding is BCH, from [CCSDS 231.0-B-4](https://ccsds.org/Pubs/231x0b4e1.pdf) (the owner, 2026-12-28). One transmission is:
 
-| part                                                      | bits                                                         | coded                                      | section    |
-| --------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------ | ---------- |
-| acquisition sequence                                      | 128                                                          | no                                         | 7.2.2      |
-| start sequence, EB90                                      | 16                                                           | no                                         | 5.2.2.2    |
-| codewords: the transfer frame, header included, then fill | 64 each: 56 of the frame, 7 of parity (sent inverted), one 0 | **BCH (63,56)**                            | 3.2 to 3.4 |
-| tail sequence                                             | 64                                                           | no: made so that no decoder can correct it | 5.2.4.1    |
+| part                                                      | bits                                                         | coded                                                    | section    |
+| --------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------- | ---------- |
+| acquisition sequence                                      | 128                                                          | no                                                       | 7.2.2      |
+| start sequence, EB90                                      | 16                                                           | no                                                       | 5.2.2.2    |
+| codewords: the transfer frame, header included, then fill | 64 each: 56 of the frame, 7 of parity (sent inverted), one 0 | **BCH (63,56)**                                          | 3.2 to 3.4 |
+| tail sequence                                             | 64                                                           | no: refused by the decoder, unless it has two bit errors | 5.2.4.1    |
 
 The randomizer is applied to the frame before the coding, and taken off after decoding (6.3.1, 6.3.3). It is required with BCH unless the system is shown to work without it (6.1).
 
@@ -62,7 +62,7 @@ The randomizer is applied to the frame before the coding, and taken off after de
 
 - **The length needs nothing special.** The header is inside the first codeword, and the code sends its data bits as they are. The receiver decodes 64 symbols and reads it.
 - **It decodes as symbols arrive**, one codeword every 64 symbols. There is no slow call at the end of a frame, and no soft values to keep: the decoder takes hard decisions (3.5).
-- **The end shows twice:** the length says it, and the tail is a codeword that fails to decode.
+- **The length ends the frame; the tail only confirms it.** With exactly two bit errors in it, a decoder that corrects takes the tail for a good codeword every time: 14 % of frames at 4 dB, 0.5 % at 6.3 dB.
 - **A codeword that fails ends the frame.** The receiver goes back to looking for the marker, as the standard's own state diagram does (5.3).
 
 **What the library is missing:**

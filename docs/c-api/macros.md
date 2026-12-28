@@ -320,6 +320,7 @@
 * **DP\_INTERRUPT\_GUARD\_PG\_OWNER** ([**dp\_interrupt\_guard\_procglobal.h**](dp__interrupt__guard__procglobal_8h.md))
 * **DP\_TLM** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **DP\_TLM\_LATCH** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
+* **DP\_TLM\_MAX\_COLUMNS** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **DP\_TLM\_MAX\_ENABLES** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **DP\_TLM\_MAX\_PROBES** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **DP\_TLM\_NAME\_MAX** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))

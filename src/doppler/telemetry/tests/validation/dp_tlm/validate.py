@@ -459,6 +459,12 @@ def build(write: bool = True) -> Report:
                 "(`dp_tlm_event_block()`)",
                 "C test",
             ],
+            [
+                "C17",
+                "one context holds an `AsyncDsssPool` of 16 receivers with "
+                "every probe (`DP_TLM_MAX_PROBES`, `DP_TLM_MAX_ENABLES`)",
+                "C test, `_test_telemetry_the_largest_pool_fits`",
+            ],
         ],
     )
     characterise(d)

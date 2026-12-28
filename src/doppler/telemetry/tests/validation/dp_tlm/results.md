@@ -46,6 +46,7 @@ This report certifies where a record says its event was. The ring, the registry 
 | C14 | an object's own event can be named and placed (an AGC's) | C test |
 | C15 | in the headers of `Dll`, `Costas`, `CarrierNda`, `RateSync`, `SymbolSync`, `MpskReceiver`, `Correlator`, `CarrierAcquisition` and `Despreader`: a record's `n` is the input sample of its event, whatever the blocks | §2.5, each one's C test |
 | C16 | a part an owner runs writes its events on the samples the owner gave its block, in order or by a map (`dp_tlm_event_block()`) | C test |
+| C17 | one context holds an `AsyncDsssPool` of 16 receivers with every probe (`DP_TLM_MAX_PROBES`, `DP_TLM_MAX_ENABLES`) | C test, `_test_telemetry_the_largest_pool_fits` |
 
 ## 2. Characterisation
 

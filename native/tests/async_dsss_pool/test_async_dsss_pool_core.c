@@ -1780,6 +1780,45 @@ _test_refused_restore_changes_nothing (void)
   return 0;
 }
 
+/* The largest pool fits on one context with every probe on, under the default
+   prefix. The
+   header sizes the two tables from what one receiver registers, so a new
+   probe is red here until that sum is done again. Sabotage:
+   DP_TLM_MAX_PROBES or DP_TLM_MAX_ENABLES back to what seven receivers need
+   -> red. The control: with one slot too few left beside other probes, it is
+   refused whole. */
+static int
+_test_telemetry_the_largest_pool_fits (void)
+{
+  const size_t most = DP_ASYNC_DSSS_POOL_MAX_RECEIVERS;
+  uint8_t      code[1023];
+  dp_dsss_gold_1023 (code);
+  dp_async_dsss_pool_state_t *p = _pool (code, most, 0.0, 1);
+  dp_tlm_t *t = dp_tlm_create (1 << 12), *full = dp_tlm_create (1 << 12);
+  DP_REQUIRE (p && t && full);
+  DP_REQUIRE_MSG (dp_async_dsss_pool_set_telemetry (p, t, NULL, 1) == DP_OK,
+                  "the largest pool fits on one context");
+  const size_t n = dp_tlm_probe_count (t);
+  printf ("  the largest pool: %zu receivers, %zu probes of %d, %u enables "
+          "of %d\n",
+          most, n, DP_TLM_MAX_PROBES, t->n_enables, DP_TLM_MAX_ENABLES);
+  DP_CHECK (n == most * 73 && t->n_enables == most * 13 + 1);
+  char name[DP_TLM_NAME_MAX];
+  for (size_t i = 0; i < DP_TLM_MAX_PROBES - n + 1; i++)
+    {
+      (void)snprintf (name, sizeof name, "other.%zu", i);
+      DP_REQUIRE (dp_tlm_probe (full, name, 1) >= 0);
+    }
+  DP_CHECK (dp_async_dsss_pool_set_telemetry (p, full, NULL, 1)
+            == DP_ERR_INVALID);
+  DP_CHECK (p->tlm == t
+            && dp_tlm_probe_count (full) == DP_TLM_MAX_PROBES - n + 1);
+  dp_async_dsss_pool_destroy (p);
+  dp_tlm_destroy (t);
+  dp_tlm_destroy (full);
+  return 0;
+}
+
 /* Telemetry is one context across every receiver, "<prefix>.r<i>", and
    one producer: refused unless push() runs on one worker, and set_threads()
    and set_state() then refuse more. A refusal leaves the previous
@@ -3740,6 +3779,7 @@ main (int argc, char **argv)
   DP_CHECK (_test_reset_and_restore_edges () == 0);
   DP_CHECK (_test_reset_clears_the_carry () == 0);
   DP_CHECK (_test_telemetry_one_producer () == 0);
+  DP_CHECK (_test_telemetry_the_largest_pool_fits () == 0);
   DP_CHECK (_test_lost_is_released () == 0);
   DP_CHECK (_test_false_alarm_seed_is_declined () == 0);
   DP_CHECK (_test_declined_seed_is_idle_again () == 0);

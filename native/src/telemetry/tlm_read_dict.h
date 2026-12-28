@@ -59,6 +59,16 @@ tlm_seconds_rate (double fs, double own, int other)
   return -1.0;
 }
 
+/** @brief What the split works with; on the heap, as a reader's thread may
+ *         have a small stack. */
+typedef struct
+{
+  float    *values[DP_TLM_MAX_PROBES];
+  uint64_t *index[DP_TLM_MAX_PROBES];
+  size_t    caps[DP_TLM_MAX_PROBES];
+  size_t    w[DP_TLM_MAX_PROBES]; /* times written, by probe */
+} tlm_split_t;
+
 /**
  * @brief Builds `{probe_name: values}` (or `{name: (n, values)}`) from
  * records.
@@ -76,10 +86,7 @@ static PyObject *
 tlm_build_read_dict (dp_tlm_t *tlm, const dp_tlm_rec_t *recs, size_t n,
                      int with_idx, const int64_t *stamps, double fs)
 {
-  float    *values[DP_TLM_MAX_PROBES];
-  uint64_t *index[DP_TLM_MAX_PROBES];
-  size_t    caps[DP_TLM_MAX_PROBES];
-  size_t    nprobes = dp_tlm_probe_count (tlm);
+  size_t nprobes = dp_tlm_probe_count (tlm);
 
   /* The destination tables are fixed at DP_TLM_MAX_PROBES, and the counting
      and filling passes must agree on the SAME bound or the pair goes wrong in
@@ -92,11 +99,14 @@ tlm_build_read_dict (dp_tlm_t *tlm, const dp_tlm_rec_t *recs, size_t n,
   if (nprobes > DP_TLM_MAX_PROBES)
     nprobes = DP_TLM_MAX_PROBES;
 
-  dp_tlm_demux_counts (recs, n, caps, nprobes);
+  tlm_split_t *s = (tlm_split_t *)PyMem_Calloc (1, sizeof *s);
+  if (!s)
+    return PyErr_NoMemory ();
+  dp_tlm_demux_counts (recs, n, s->caps, nprobes);
 
   PyObject *out = PyDict_New ();
   if (!out)
-    return NULL;
+    goto fail;
 
   /* Every REGISTERED probe gets a key, including one that emitted nothing:
      a caller plotting per probe wants a stable key set, and an absent key
@@ -113,7 +123,7 @@ tlm_build_read_dict (dp_tlm_t *tlm, const dp_tlm_rec_t *recs, size_t n,
         }
 
       /* Two probes sharing a name would make the second insert REPLACE the
-         first, dropping the dict's only reference to an array that values[]
+         first, dropping the dict's only reference to an array that s->values[]
          still points into — a use-after-free the moment dp_tlm_demux writes
          through it. dp_tlm_probe() is idempotent by name so the registry
          cannot hold two, but that invariant lives in another module and
@@ -132,15 +142,14 @@ tlm_build_read_dict (dp_tlm_t *tlm, const dp_tlm_rec_t *recs, size_t n,
           goto fail;
         }
 
-      npy_intp  dim = (npy_intp)caps[i];
+      npy_intp  dim = (npy_intp)s->caps[i];
       PyObject *v   = PyArray_SimpleNew (1, &dim, NPY_FLOAT);
       if (!v)
         {
           Py_DECREF (key);
           goto fail;
         }
-      values[i] = (float *)PyArray_DATA ((PyArrayObject *)v);
-      index[i]  = NULL;
+      s->values[i] = (float *)PyArray_DATA ((PyArrayObject *)v);
 
       PyObject *entry = v; /* the dict takes ownership below */
       if (with_idx || stamps || fs > 0.0)
@@ -156,7 +165,7 @@ tlm_build_read_dict (dp_tlm_t *tlm, const dp_tlm_rec_t *recs, size_t n,
               Py_DECREF (key);
               goto fail;
             }
-          index[i] = (uint64_t *)PyArray_DATA ((PyArrayObject *)nn);
+          s->index[i] = (uint64_t *)PyArray_DATA ((PyArrayObject *)nn);
           /* (n, values) — index first, so `for name, (n, v) in ...` reads in
              the same order as a plot's (x, y). */
           entry = PyTuple_Pack (2, nn, v);
@@ -176,26 +185,27 @@ tlm_build_read_dict (dp_tlm_t *tlm, const dp_tlm_rec_t *recs, size_t n,
     }
 
   /* The dict owns every buffer above, so the pointers stay valid here. */
-  dp_tlm_demux (recs, n, values,
-                with_idx && !stamps && !(fs > 0.0) ? index : NULL, caps,
+  dp_tlm_demux (recs, n, s->values,
+                with_idx && !stamps && !(fs > 0.0) ? s->index : NULL, s->caps,
                 nprobes);
   if (stamps || fs > 0.0)
     {
       /* The records' order within a probe, as dp_tlm_demux() keeps it. */
-      size_t w[DP_TLM_MAX_PROBES] = { 0 };
       for (size_t i = 0; i < n; i++)
         if (recs[i].probe < nprobes)
           {
             const size_t id = recs[i].probe;
             const double t  = fs > 0.0 ? (double)recs[i].n / fs : 0.0;
-            memcpy (&index[id][w[id]++],
+            memcpy (&s->index[id][s->w[id]++],
                     stamps ? (const void *)&stamps[i] : (const void *)&t, 8);
           }
     }
+  PyMem_Free (s);
   return out;
 
 fail:
-  Py_DECREF (out);
+  PyMem_Free (s);
+  Py_XDECREF (out);
   return NULL;
 }
 

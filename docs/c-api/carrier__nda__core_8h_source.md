@@ -426,23 +426,6 @@ dp_carrier_nda_loop_error (double pe)
 
   void dp_carrier_nda_reset (dp_carrier_nda_state_t *state);
 
-#define DP_CARRIER_NDA_TLM_COLS 7
-
-  JM_FORCEINLINE void
-  dp_carrier_nda_tlm_row (const dp_carrier_nda_state_t *s, double *v)
-  {
-    v[0] = s->lock;
-    v[1] = s->last_error;
-    v[2] = s->order == 3 ? s->sf.integ : s->lf.integ;
-    v[3] = s->lockdet.locked;
-    v[4] = s->ctl_cyc;
-    v[5] = s->sf.rate;
-    v[6] = s->sf.rate_avg;
-  }
-
-  void dp_carrier_nda_tlm_cols (const dp_carrier_nda_state_t *s, int32_t *id,
-                                double *v, size_t stride, size_t n);
-
   void dp_carrier_nda_tlm_flush (const dp_carrier_nda_state_t *s);
 
   int dp_carrier_nda_set_telemetry (dp_carrier_nda_state_t *state, dp_tlm_t *tlm,

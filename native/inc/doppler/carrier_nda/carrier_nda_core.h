@@ -877,45 +877,6 @@ dp_carrier_nda_loop_error (double pe)
    */
   void dp_carrier_nda_reset (dp_carrier_nda_state_t *state);
 
-  /** Probes of the carrier loop: the columns of its row. */
-#define DP_CARRIER_NDA_TLM_COLS 7
-
-  /**
-   * @brief The telemetry row of the update just made.
-   *
-   * What a kernel leaves of an update: the fields as the loop holds them, a
-   * column for each probe in the order of dp_carrier_nda_tlm_cols(), which
-   * names and converts them after the kernel. An object that runs this loop
-   * inside its own puts them in its own row.
-   *
-   * @param s  Must be non-NULL.
-   * @param v  Receives ::DP_CARRIER_NDA_TLM_COLS values.
-   */
-  JM_FORCEINLINE void
-  dp_carrier_nda_tlm_row (const dp_carrier_nda_state_t *s, double *v)
-  {
-    v[0] = s->lock;
-    v[1] = s->last_error;
-    v[2] = s->order == 3 ? s->sf.integ : s->lf.integ;
-    v[3] = s->lockdet.locked;
-    v[4] = s->ctl_cyc;
-    v[5] = s->sf.rate;
-    v[6] = s->sf.rate_avg;
-  }
-
-  /**
-   * @brief Name the columns dp_carrier_nda_tlm_row() left and convert them to
-   *        the probes' units, in place.
-   *
-   * @param s       Must be non-NULL.
-   * @param id      Receives the probe id of each column.
-   * @param v       The first row's first column of this loop.
-   * @param stride  Values from one row to the next.
-   * @param n       Rows.
-   */
-  void dp_carrier_nda_tlm_cols (const dp_carrier_nda_state_t *s, int32_t *id,
-                                double *v, size_t stride, size_t n);
-
   /**
    * @brief Report the update just made: a block of one event.
    *
@@ -984,8 +945,8 @@ dp_carrier_nda_loop_error (double pe)
    *        object: its probes go on an enable that object registered.
    *
    * See dp_dll_set_telemetry_on(), which it is the same as; a composer that
-   * updates the loop itself (dp_carrier_nda_update()) fills
-   * dp_carrier_nda_tlm_row() into its own rows.
+   * updates the loop itself (dp_carrier_nda_update()) reports each update
+   * with dp_carrier_nda_tlm_flush().
    *
    * @param state  Must be non-NULL.
    * @param tlm    Telemetry context to attach, or NULL to detach.

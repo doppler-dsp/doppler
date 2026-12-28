@@ -118,9 +118,7 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_carrier\_nda\_steer\_at**](#function-dp_carrier_nda_steer_at) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, double pe, int order) <br>[_**dp\_carrier\_nda\_steer()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_steer) _with the loop's order given._ |
 |  size\_t | [**dp\_carrier\_nda\_steps**](#function-dp_carrier_nda_steps) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_De-rotate a cf32 block with the recovered carrier and return the de-rotated stream (one output per input sample)._  |
 |  size\_t | [**dp\_carrier\_nda\_steps\_max\_out**](#function-dp_carrier_nda_steps_max_out) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Output capacity hint for_ [_**dp\_carrier\_nda\_steps()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_steps) _: always 0._ |
-|  void | [**dp\_carrier\_nda\_tlm\_cols**](#function-dp_carrier_nda_tlm_cols) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, int32\_t \* id, double \* v, size\_t stride, size\_t n) <br>_Name the columns_ [_**dp\_carrier\_nda\_tlm\_row()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_tlm_row) _left and convert them to the probes' units, in place._ |
 |  void | [**dp\_carrier\_nda\_tlm\_flush**](#function-dp_carrier_nda_tlm_flush) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s) <br>_Report the update just made: a block of one event._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_carrier\_nda\_tlm\_row**](#function-dp_carrier_nda_tlm_row) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, double \* v) <br>_The telemetry row of the update just made._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_carrier\_nda\_update**](#function-dp_carrier_nda_update) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, float \_Complex z, double noise\_pw) <br>_One loop update on a caller's integrate-and-dump_ `z:` _the discriminator with the configured denominator, the configured lock statistic, and the steer._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_carrier\_nda\_update\_at**](#function-dp_carrier_nda_update_at) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, float \_Complex z, double noise\_pw, int order) <br>[_**dp\_carrier\_nda\_update()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_update) _with the loop's order given, as_[_**dp\_carrier\_nda\_steer\_at()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_steer_at) _._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**dp\_carrier\_nda\_wipeoff**](#function-dp_carrier_nda_wipeoff) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, float \_Complex x) <br>_Per-sample carrier wipe-off: de-rotate_ `x` _by the NCO, advance it._ |
@@ -172,7 +170,6 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 | define  | [**DP\_CARRIER\_NDA\_START\_RATE**](carrier__nda__core_8h.md#define-dp_carrier_nda_start_rate)  `0.1`<br>_The fastest carrier a third-order loop finds by itself, with no frequency error, in units of_ `bn` _^2 cycles an update squared._[_**dp\_carrier\_nda\_start\_share()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_start_share) _has the evidence._ |
 | define  | [**DP\_CARRIER\_NDA\_STATE\_MAGIC**](carrier__nda__core_8h.md#define-dp_carrier_nda_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('C', 'N', 'D', 'A')`<br>_State-blob magic for CarrierNda (FourCC "CNDA")._  |
 | define  | [**DP\_CARRIER\_NDA\_STATE\_VERSION**](carrier__nda__core_8h.md#define-dp_carrier_nda_state_version)  `/* multi line expression */`<br>_State-blob layout version (v6: the composer's options)._  |
-| define  | [**DP\_CARRIER\_NDA\_TLM\_COLS**](carrier__nda__core_8h.md#define-dp_carrier_nda_tlm_cols)  `7`<br> |
 
 ## Detailed Description
 
@@ -1955,7 +1952,7 @@ int dp_carrier_nda_set_telemetry_on (
 
 
 
-See [**dp\_dll\_set\_telemetry\_on()**](dll__core_8h.md#function-dp_dll_set_telemetry_on), which it is the same as; a composer that updates the loop itself ([**dp\_carrier\_nda\_update()**](carrier__nda__core_8h.md#function-dp_carrier_nda_update)) fills [**dp\_carrier\_nda\_tlm\_row()**](carrier__nda__core_8h.md#function-dp_carrier_nda_tlm_row) into its own rows.
+See [**dp\_dll\_set\_telemetry\_on()**](dll__core_8h.md#function-dp_dll_set_telemetry_on), which it is the same as; a composer that updates the loop itself ([**dp\_carrier\_nda\_update()**](carrier__nda__core_8h.md#function-dp_carrier_nda_update)) reports each update with [**dp\_carrier\_nda\_tlm\_flush()**](carrier__nda__core_8h.md#function-dp_carrier_nda_tlm_flush).
 
 
 
@@ -2331,41 +2328,6 @@ The output is one sample per input, so size `out` to the input length.
 
 
 
-### function dp\_carrier\_nda\_tlm\_cols 
-
-_Name the columns_ [_**dp\_carrier\_nda\_tlm\_row()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_tlm_row) _left and convert them to the probes' units, in place._
-```C++
-void dp_carrier_nda_tlm_cols (
-    const dp_carrier_nda_state_t * s,
-    int32_t * id,
-    double * v,
-    size_t stride,
-    size_t n
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `s` Must be non-NULL. 
-* `id` Receives the probe id of each column. 
-* `v` The first row's first column of this loop. 
-* `stride` Values from one row to the next. 
-* `n` Rows. 
-
-
-
-
-        
-
-<hr>
-
-
-
 ### function dp\_carrier\_nda\_tlm\_flush 
 
 _Report the update just made: a block of one event._ 
@@ -2386,38 +2348,6 @@ For a caller that steps the loop itself. On an enable of its own the event is on
 
 
 * `s` Must be non-NULL; detached, this does nothing. 
-
-
-
-
-        
-
-<hr>
-
-
-
-### function dp\_carrier\_nda\_tlm\_row 
-
-_The telemetry row of the update just made._ 
-```C++
-JM_FORCEINLINE void dp_carrier_nda_tlm_row (
-    const dp_carrier_nda_state_t * s,
-    double * v
-) 
-```
-
-
-
-What a kernel leaves of an update: the fields as the loop holds them, a column for each probe in the order of [**dp\_carrier\_nda\_tlm\_cols()**](carrier__nda__core_8h.md#function-dp_carrier_nda_tlm_cols), which names and converts them after the kernel. An object that runs this loop inside its own puts them in its own row.
-
-
-
-
-**Parameters:**
-
-
-* `s` Must be non-NULL. 
-* `v` Receives [**DP\_CARRIER\_NDA\_TLM\_COLS**](carrier__nda__core_8h.md#define-dp_carrier_nda_tlm_cols) values. 
 
 
 
@@ -2799,23 +2729,6 @@ _State-blob layout version (v6: the composer's options)._
 
 
 
-
-<hr>
-
-
-
-### define DP\_CARRIER\_NDA\_TLM\_COLS 
-
-```C++
-#define DP_CARRIER_NDA_TLM_COLS `7`
-```
-
-
-
-Probes of the carrier loop: the columns of its row. 
-
-
-        
 
 <hr>
 

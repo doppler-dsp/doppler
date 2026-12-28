@@ -261,41 +261,52 @@ dp_carrier_nda_set_telemetry_on (dp_carrier_nda_state_t *state, dp_tlm_t *tlm,
   return DP_OK;
 }
 
-void
-dp_carrier_nda_tlm_cols (const dp_carrier_nda_state_t *s, int32_t *id,
-                         double *v, size_t stride, size_t n)
+/* A column for each probe. */
+enum
 {
-  const int32_t own[DP_CARRIER_NDA_TLM_COLS]
-      = { s->tlm.id_lock, s->tlm.id_e,    s->tlm.id_freq,     s->tlm.id_locked,
-          s->tlm.id_nco,  s->tlm.id_rate, s->tlm.id_rate_held };
-  memcpy (id, own, sizeof own);
-  /* dp_carrier_nda_get_norm_freq(), _get_nco_freq() and _get_norm_rate(), of
-     each row. The last column is what mark() would hold then: the average. */
-  const double ctr = s->nco.norm_freq;
-  const double t   = s->t_upd;
-  for (; n--; v += stride)
-    {
-      v[2] = ctr + v[2] / t;
-      v[4] = ctr + v[4];
-      v[5] /= t * t;
-      v[6] /= t * t;
-    }
-}
+  NDA_COLS = 7
+};
 
 /* What the kernel leaves of each update. */
 typedef struct
 {
   size_t at[DP_TLM_ROWS]; /* the sample of the block it was made on */
-  double v[DP_TLM_ROWS][DP_CARRIER_NDA_TLM_COLS];
+  double v[DP_TLM_ROWS][NDA_COLS];
 } nda_rows_t;
+
+/* The update just made, the fields as the loop holds them; nda_tlm() names
+   and converts them after the kernel. */
+static JM_FORCEINLINE void
+nda_row (const dp_carrier_nda_state_t *s, double *v)
+{
+  v[0] = s->lock;
+  v[1] = s->last_error;
+  v[2] = s->order == 3 ? s->sf.integ : s->lf.integ;
+  v[3] = s->lockdet.locked;
+  v[4] = s->ctl_cyc;
+  v[5] = s->sf.rate;
+  v[6] = s->sf.rate_avg;
+}
 
 static void
 nda_tlm (const dp_carrier_nda_state_t *s, nda_rows_t *r, size_t n)
 {
-  int32_t id[DP_CARRIER_NDA_TLM_COLS];
-  dp_carrier_nda_tlm_cols (s, id, r->v[0], DP_CARRIER_NDA_TLM_COLS, n);
-  dp_tlm_events (s->tlm.ctx, &s->tlm.update, id, DP_CARRIER_NDA_TLM_COLS,
-                 r->at, r->v[0], n);
+  const int32_t id[NDA_COLS]
+      = { s->tlm.id_lock, s->tlm.id_e,    s->tlm.id_freq,     s->tlm.id_locked,
+          s->tlm.id_nco,  s->tlm.id_rate, s->tlm.id_rate_held };
+  /* dp_carrier_nda_get_norm_freq(), _get_nco_freq() and _get_norm_rate(), of
+     each row. The last column is what mark() would hold then: the average. */
+  const double ctr = s->nco.norm_freq;
+  const double t   = s->t_upd;
+  for (size_t i = 0; i < n; i++)
+    {
+      double *v = r->v[i];
+      v[2]      = ctr + v[2] / t;
+      v[4]      = ctr + v[4];
+      v[5] /= t * t;
+      v[6] /= t * t;
+    }
+  dp_tlm_events (s->tlm.ctx, &s->tlm.update, id, NDA_COLS, r->at, r->v[0], n);
 }
 
 void
@@ -305,7 +316,7 @@ dp_carrier_nda_tlm_flush (const dp_carrier_nda_state_t *s)
   if (!s->tlm.ctx)
     return;
   r.at[0] = 0;
-  dp_carrier_nda_tlm_row (s, r.v[0]);
+  nda_row (s, r.v[0]);
   nda_tlm (s, &r, 1);
 }
 
@@ -451,7 +462,7 @@ dp_carrier_nda_steps_max_out (dp_carrier_nda_state_t *state)
 /* The samples x[from..to), with what does not change in a call as constants:
    the order, and whether anyone watches. Watched, each update leaves its row,
    so from..to is at most ::DP_TLM_ROWS then. Returns the samples written. */
-JM_FORCEINLINE JM_HOT size_t
+static JM_FORCEINLINE JM_HOT size_t
 steps_loop (dp_carrier_nda_state_t *state, const float _Complex *x,
             size_t from, size_t to, float _Complex *out, size_t max_out,
             int order, nda_rows_t *rows)
@@ -469,7 +480,7 @@ steps_loop (dp_carrier_nda_state_t *state, const float _Complex *x,
       if (rows)
         {
           rows->at[i - from] = i;
-          dp_carrier_nda_tlm_row (state, rows->v[i - from]);
+          nda_row (state, rows->v[i - from]);
         }
     }
   return emitted;

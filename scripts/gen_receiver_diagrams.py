@@ -1,4 +1,4 @@
-"""Draw the async DSSS receiver's block and state diagrams.
+"""Draw the async DSSS receiver's diagrams, and its pool's.
 
 Each function draws one picture into ``docs/assets/`` with ``svg_diagram``.
 Change the picture here and run ``make docs-relink``; ``--check``, which CI
@@ -26,6 +26,7 @@ from svg_diagram import (
     GREEN,
     GREEN_FILL,
     GREEN_INK,
+    LINE,
     Diagram,
 )
 
@@ -673,9 +674,148 @@ def states() -> str:
     return d.render()
 
 
+def pool_threads() -> str:
+    """Return how the pool hands out one group: the steps and the threads."""
+    d = Diagram(
+        1000,
+        744,
+        "AsyncDsssPool: one group, its tasks and its threads",
+        "A block diagram. For each group of 16 code periods the pool asks"
+        " whether a search dwell ends in it. If not, the search is one more"
+        " task beside the receivers. If so, the search runs first with its"
+        " own helpers, then the receivers. The controller then reads every"
+        " receiver on the calling thread. Under it, both kinds of group in"
+        " time on four threads.",
+    )
+    d.label(
+        20,
+        28,
+        "AsyncDsssPool: one group, its tasks and its threads",
+        size=18,
+        weight=700,
+        anchor="start",
+    )
+    d.label(
+        20,
+        48,
+        "One group is 16 code periods of the capture. The search takes part"
+        " while a receiver is idle.",
+        size=13.5,
+        fill=GRAY,
+        anchor="start",
+    )
+    d.box(410, 68, 180, 42, "One group")
+    d.line("500,110 500,138")
+    d.box(
+        320,
+        138,
+        360,
+        58,
+        "Does a search dwell end in it?",
+        ("the search answers before the group runs",),
+    )
+    d.line("320,167 260,167 260,246")
+    d.line("680,167 740,167 740,236")
+    d.label(248, 212, "No: most groups", 14, 600, anchor="end")
+    d.label(752, 212, "Yes: once a dwell", 14, 600, anchor="start")
+    d.rect(80, 246, 360, 112, GREEN_FILL, GREEN, 1.6, 6)
+    d.label(260, 274, "Search beside the receivers", 14, 600)
+    d.label(260, 298, "eleven tasks: the search, ten receivers", 13, fill=GRAY)
+    d.label(260, 317, "one counter hands them to all threads", 13, fill=GRAY)
+    d.label(260, 342, "nobody waits for the search", 13, 600, GREEN_INK)
+    d.box(560, 236, 360, 56, "Search first", ("with helpers of its own",))
+    d.line("740,292 740,314")
+    d.box(560, 314, 360, 56, "Receivers", ("ten tasks, one counter",))
+    d.line("260,358 260,436 320,436")
+    d.line("740,370 740,436 680,436")
+    d.box(
+        320,
+        408,
+        360,
+        56,
+        "Controller",
+        ("calling thread: reads each status, seeds, releases",),
+    )
+    # In time.
+    d.label(
+        20,
+        506,
+        "In time, on four threads",
+        size=16,
+        weight=700,
+        anchor="start",
+    )
+    d.label(
+        20,
+        526,
+        "A sketch: a pool of ten with nine receivers (rx) busy and the search"
+        " running.",
+        size=13.5,
+        fill=GRAY,
+        anchor="start",
+    )
+    unit, rx, search, surface, pick = 600, 0.11, 0.16, 0.34, 0.09
+    top = 566
+
+    def lanes(x: float) -> None:
+        for i in range(4):
+            d.label(
+                x - 10, top + 19 + 32 * i, f"thread {i + 1}", 13, anchor="end"
+            )
+
+    def part(x: float, lane: int, w: float, text: str) -> None:
+        d.rect(x, top + 32 * lane, w, 27, "#ffffff", LINE, 1.3, 4)
+        d.label(x + w / 2, top + 18 + 32 * lane, text, 12.5)
+
+    def receiver(x: float, lane: int, name: int) -> None:
+        d.rect(x, top + 32 * lane, unit * rx, 27, BAND, LINE, 1.3, 4)
+        d.label(x + unit * rx / 2, top + 18 + 32 * lane, f"rx {name}", 12.5)
+
+    def asleep(x: float, lane: int, w: float) -> None:
+        d.rect(x, top + 32 * lane, w, 27, "#ffffff", BAND_EDGE, 1, 4, "4 4")
+        d.label(x + w / 2, top + 18 + 32 * lane, "asleep", 12.5, fill=GRAY)
+
+    x = 90.0
+    d.label(x, 554, "Most groups", 14, 600, anchor="start")
+    lanes(x)
+    d.rect(x, top, unit * search, 27, GREEN_FILL, GREEN, 1.6, 4)
+    d.label(x + unit * search / 2, top + 18, "search", 12.5, 600)
+    receiver(x + unit * search, 0, 7)
+    for i, held in enumerate(((1, 4, 8), (2, 5, 9), (3, 6))):
+        for k, name in enumerate(held):
+            receiver(x + unit * rx * k, i + 1, name)
+    x = 440.0
+    d.label(x, 554, "A group where a dwell ends", 14, 600, anchor="start")
+    lanes(x)
+    part(x, 0, unit * search, "search")
+    for i in range(1, 4):
+        asleep(x, i, unit * search)
+    x += unit * search
+    for i in range(4):
+        part(x, i, unit * surface, "the Doppler surface, shared")
+    x += unit * surface
+    part(x, 0, unit * pick, "pick")
+    for i in range(1, 4):
+        asleep(x, i, unit * pick)
+    x += unit * pick
+    for k in range(9):
+        receiver(x + unit * rx * (k // 4), k % 4, k + 1)
+    d.label(
+        20,
+        724,
+        "The operating system picks each thread's core; the pool pins none."
+        " Asleep, a thread uses no core.",
+        size=13.5,
+        fill=GRAY,
+        anchor="start",
+    )
+    return d.render()
+
+
 DIAGRAMS = {
     "async_dsss_receiver_415_blocks.svg": blocks,
     "async_dsss_receiver_states.svg": states,
+    "async_dsss_pool_threads.svg": pool_threads,
 }
 
 

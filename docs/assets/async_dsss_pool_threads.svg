@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="744" viewBox="0 0 1000 744" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">AsyncDsssPool: one group, its tasks and its threads</title>
+<desc id="d">A block diagram. For each group of 16 code periods the pool asks whether a search dwell ends in it. If not, the search is one more task beside the receivers. If so, the search runs first with its own helpers, then the receivers. The controller then reads every receiver on the calling thread. Under it, both kinds of group in time on four threads.</desc>
+<defs><marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#444444"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#257de0"/></marker></defs>
+<rect width="1000" height="744" fill="#ffffff"/>
+<text x="20.0" y="28" font-size="18" font-weight="700" fill="#191919" textLength="450.1" lengthAdjust="spacingAndGlyphs">AsyncDsssPool: one group, its tasks and its threads</text>
+<text x="20.0" y="48" font-size="13.5" font-weight="400" fill="#666666" textLength="541.0" lengthAdjust="spacingAndGlyphs">One group is 16 code periods of the capture. The search takes part while a receiver is idle.</text>
+<rect x="410" y="68" width="180" height="42" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="465.8" y="94.0" font-size="14" font-weight="600" fill="#191919" textLength="68.5" lengthAdjust="spacingAndGlyphs">One group</text>
+<polyline points="500,110 500,138" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<rect x="320" y="138" width="360" height="58" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="403.3" y="163.5" font-size="14" font-weight="600" fill="#191919" textLength="193.4" lengthAdjust="spacingAndGlyphs">Does a search dwell end in it?</text>
+<text x="384.3" y="180.5" font-size="12.5" font-weight="400" fill="#666666" textLength="231.4" lengthAdjust="spacingAndGlyphs">the search answers before the group runs</text>
+<polyline points="320,167 260,167 260,246" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<polyline points="680,167 740,167 740,236" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<text x="140.6" y="212" font-size="14" font-weight="600" fill="#191919" textLength="107.4" lengthAdjust="spacingAndGlyphs">No: most groups</text>
+<text x="752.0" y="212" font-size="14" font-weight="600" fill="#191919" textLength="113.2" lengthAdjust="spacingAndGlyphs">Yes: once a dwell</text>
+<rect x="80" y="246" width="360" height="112" rx="6" fill="#e4f3e6" stroke="#2f7d3b" stroke-width="1.6"/>
+<text x="170.3" y="274" font-size="14" font-weight="600" fill="#191919" textLength="179.4" lengthAdjust="spacingAndGlyphs">Search beside the receivers</text>
+<text x="149.1" y="298" font-size="13" font-weight="400" fill="#666666" textLength="221.8" lengthAdjust="spacingAndGlyphs">eleven tasks: the search, ten receivers</text>
+<text x="150.9" y="317" font-size="13" font-weight="400" fill="#666666" textLength="218.2" lengthAdjust="spacingAndGlyphs">one counter hands them to all threads</text>
+<text x="177.1" y="342" font-size="13" font-weight="600" fill="#1f5f2a" textLength="165.8" lengthAdjust="spacingAndGlyphs">nobody waits for the search</text>
+<rect x="560" y="236" width="360" height="56" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="703.0" y="260.5" font-size="14" font-weight="600" fill="#191919" textLength="73.9" lengthAdjust="spacingAndGlyphs">Search first</text>
+<text x="678.5" y="277.5" font-size="12.5" font-weight="400" fill="#666666" textLength="123.0" lengthAdjust="spacingAndGlyphs">with helpers of its own</text>
+<polyline points="740,292 740,314" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<rect x="560" y="314" width="360" height="56" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="707.9" y="338.5" font-size="14" font-weight="600" fill="#191919" textLength="64.2" lengthAdjust="spacingAndGlyphs">Receivers</text>
+<text x="678.5" y="355.5" font-size="12.5" font-weight="400" fill="#666666" textLength="123.0" lengthAdjust="spacingAndGlyphs">ten tasks, one counter</text>
+<polyline points="260,358 260,436 320,436" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<polyline points="740,370 740,436 680,436" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<rect x="320" y="408" width="360" height="56" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="468.1" y="432.5" font-size="14" font-weight="600" fill="#191919" textLength="63.8" lengthAdjust="spacingAndGlyphs">Controller</text>
+<text x="362.8" y="449.5" font-size="12.5" font-weight="400" fill="#666666" textLength="274.4" lengthAdjust="spacingAndGlyphs">calling thread: reads each status, seeds, releases</text>
+<text x="20.0" y="506" font-size="16" font-weight="700" fill="#191919" textLength="177.8" lengthAdjust="spacingAndGlyphs">In time, on four threads</text>
+<text x="20.0" y="526" font-size="13.5" font-weight="400" fill="#666666" textLength="451.0" lengthAdjust="spacingAndGlyphs">A sketch: a pool of ten with nine receivers (rx) busy and the search running.</text>
+<text x="90.0" y="554" font-size="14" font-weight="600" fill="#191919" textLength="80.5" lengthAdjust="spacingAndGlyphs">Most groups</text>
+<text x="32.3" y="585" font-size="13" font-weight="400" fill="#191919" textLength="47.7" lengthAdjust="spacingAndGlyphs">thread 1</text>
+<text x="32.3" y="617" font-size="13" font-weight="400" fill="#191919" textLength="47.7" lengthAdjust="spacingAndGlyphs">thread 2</text>
+<text x="32.3" y="649" font-size="13" font-weight="400" fill="#191919" textLength="47.7" lengthAdjust="spacingAndGlyphs">thread 3</text>
+<text x="32.3" y="681" font-size="13" font-weight="400" fill="#191919" textLength="47.7" lengthAdjust="spacingAndGlyphs">thread 4</text>
+<rect x="90.0" y="566" width="96.0" height="27" rx="4" fill="#e4f3e6" stroke="#2f7d3b" stroke-width="1.6"/>
+<text x="118.5" y="584" font-size="12.5" font-weight="600" fill="#191919" textLength="38.9" lengthAdjust="spacingAndGlyphs">search</text>
+<rect x="186.0" y="566" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="208.6" y="584" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 7</text>
+<rect x="90.0" y="598" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="112.6" y="616" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 1</text>
+<rect x="156.0" y="598" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="178.6" y="616" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 4</text>
+<rect x="222.0" y="598" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="244.6" y="616" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 8</text>
+<rect x="90.0" y="630" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="112.6" y="648" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 2</text>
+<rect x="156.0" y="630" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="178.6" y="648" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 5</text>
+<rect x="222.0" y="630" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="244.6" y="648" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 9</text>
+<rect x="90.0" y="662" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="112.6" y="680" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 3</text>
+<rect x="156.0" y="662" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="178.6" y="680" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 6</text>
+<text x="440.0" y="554" font-size="14" font-weight="600" fill="#191919" textLength="179.0" lengthAdjust="spacingAndGlyphs">A group where a dwell ends</text>
+<text x="382.3" y="585" font-size="13" font-weight="400" fill="#191919" textLength="47.7" lengthAdjust="spacingAndGlyphs">thread 1</text>
+<text x="382.3" y="617" font-size="13" font-weight="400" fill="#191919" textLength="47.7" lengthAdjust="spacingAndGlyphs">thread 2</text>
+<text x="382.3" y="649" font-size="13" font-weight="400" fill="#191919" textLength="47.7" lengthAdjust="spacingAndGlyphs">thread 3</text>
+<text x="382.3" y="681" font-size="13" font-weight="400" fill="#191919" textLength="47.7" lengthAdjust="spacingAndGlyphs">thread 4</text>
+<rect x="440.0" y="566" width="96.0" height="27" rx="4" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="469.2" y="584" font-size="12.5" font-weight="400" fill="#191919" textLength="37.5" lengthAdjust="spacingAndGlyphs">search</text>
+<rect x="440.0" y="598" width="96.0" height="27" rx="4" fill="#ffffff" stroke="#d5d8dd" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="469.6" y="616" font-size="12.5" font-weight="400" fill="#666666" textLength="36.8" lengthAdjust="spacingAndGlyphs">asleep</text>
+<rect x="440.0" y="630" width="96.0" height="27" rx="4" fill="#ffffff" stroke="#d5d8dd" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="469.6" y="648" font-size="12.5" font-weight="400" fill="#666666" textLength="36.8" lengthAdjust="spacingAndGlyphs">asleep</text>
+<rect x="440.0" y="662" width="96.0" height="27" rx="4" fill="#ffffff" stroke="#d5d8dd" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="469.6" y="680" font-size="12.5" font-weight="400" fill="#666666" textLength="36.8" lengthAdjust="spacingAndGlyphs">asleep</text>
+<rect x="536.0" y="566" width="204.00000000000003" height="27" rx="4" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="560.9" y="584" font-size="12.5" font-weight="400" fill="#191919" textLength="154.2" lengthAdjust="spacingAndGlyphs">the Doppler surface, shared</text>
+<rect x="536.0" y="598" width="204.00000000000003" height="27" rx="4" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="560.9" y="616" font-size="12.5" font-weight="400" fill="#191919" textLength="154.2" lengthAdjust="spacingAndGlyphs">the Doppler surface, shared</text>
+<rect x="536.0" y="630" width="204.00000000000003" height="27" rx="4" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="560.9" y="648" font-size="12.5" font-weight="400" fill="#191919" textLength="154.2" lengthAdjust="spacingAndGlyphs">the Doppler surface, shared</text>
+<rect x="536.0" y="662" width="204.00000000000003" height="27" rx="4" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="560.9" y="680" font-size="12.5" font-weight="400" fill="#191919" textLength="154.2" lengthAdjust="spacingAndGlyphs">the Doppler surface, shared</text>
+<rect x="740.0" y="566" width="54.0" height="27" rx="4" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="755.9" y="584" font-size="12.5" font-weight="400" fill="#191919" textLength="22.2" lengthAdjust="spacingAndGlyphs">pick</text>
+<rect x="740.0" y="598" width="54.0" height="27" rx="4" fill="#ffffff" stroke="#d5d8dd" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="748.6" y="616" font-size="12.5" font-weight="400" fill="#666666" textLength="36.8" lengthAdjust="spacingAndGlyphs">asleep</text>
+<rect x="740.0" y="630" width="54.0" height="27" rx="4" fill="#ffffff" stroke="#d5d8dd" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="748.6" y="648" font-size="12.5" font-weight="400" fill="#666666" textLength="36.8" lengthAdjust="spacingAndGlyphs">asleep</text>
+<rect x="740.0" y="662" width="54.0" height="27" rx="4" fill="#ffffff" stroke="#d5d8dd" stroke-width="1" stroke-dasharray="4 4"/>
+<text x="748.6" y="680" font-size="12.5" font-weight="400" fill="#666666" textLength="36.8" lengthAdjust="spacingAndGlyphs">asleep</text>
+<rect x="794.0" y="566" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="816.6" y="584" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 1</text>
+<rect x="794.0" y="598" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="816.6" y="616" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 2</text>
+<rect x="794.0" y="630" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="816.6" y="648" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 3</text>
+<rect x="794.0" y="662" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="816.6" y="680" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 4</text>
+<rect x="860.0" y="566" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="882.6" y="584" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 5</text>
+<rect x="860.0" y="598" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="882.6" y="616" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 6</text>
+<rect x="860.0" y="630" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="882.6" y="648" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 7</text>
+<rect x="860.0" y="662" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="882.6" y="680" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 8</text>
+<rect x="926.0" y="566" width="66.0" height="27" rx="4" fill="#f5f6f8" stroke="#444444" stroke-width="1.3"/>
+<text x="948.6" y="584" font-size="12.5" font-weight="400" fill="#191919" textLength="20.8" lengthAdjust="spacingAndGlyphs">rx 9</text>
+<text x="20.0" y="724" font-size="13.5" font-weight="400" fill="#666666" textLength="587.5" lengthAdjust="spacingAndGlyphs">The operating system picks each thread's core; the pool pins none. Asleep, a thread uses no core.</text>
+</svg>

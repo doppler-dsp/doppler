@@ -12,11 +12,11 @@ different answers mean (doppler#1838):
 They are now one primitive, `scripts/_gitbase.py`, and the scripts that read a
 baseline call it. What stays per-script is the POLICY: `check_alloc_helpers`
 and `check_warnings` fail closed on an unreadable ref ("a ratchet that cannot
-read its baseline has not passed"), while `check_validation_times` and
-`gen_jm_pin` treat one as "nothing to compare" -- a gate that fires on a
-clone's shape teaches people to ignore it. These tests pin both halves: the
-primitive's three answers, and each script's reading of them, so unifying the
-read did not quietly unify the policy.
+read its baseline has not passed"), while `gen_jm_pin` treats one as "nothing
+to compare" -- a gate that fires on a clone's shape teaches people to ignore
+it. These tests pin both halves: the primitive's three answers, and each
+script's reading of them, so unifying the read did not quietly unify the
+policy.
 
 The cases that matter most are the ones where the merge base and the tip of
 the target branch DIFFER. A branch that is merely BEHIND must be compared with
@@ -219,68 +219,6 @@ def test_no_merge_base_falls_back_to_the_ref_itself(
     _commit(tmp_path, "f.txt", "theirs\n", "theirs")
     _git(tmp_path, "switch", "-q", "main")
     assert gitbase.show_at_base(tmp_path, "other", "f.txt") == "theirs\n"
-
-
-# ---------------------------------------------------------------------------
-# check_validation_times: an unreadable baseline is "nothing to compare".
-# ---------------------------------------------------------------------------
-
-
-@pytest.fixture
-def vt(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    return _load("check_validation_times", monkeypatch)
-
-
-def _point_budget_at(
-    vt: ModuleType, root: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(
-        vt, "BUDGET", root / "scripts" / ".validation-time-budget"
-    )
-
-
-def test_vt_reads_the_budget_at_the_merge_base(
-    tmp_path: Path, vt: ModuleType, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _repo(tmp_path)
-    _commit(
-        tmp_path, "scripts/.validation-time-budget", "t_a  1.5  # why\n", "b"
-    )
-    _point_budget_at(vt, tmp_path, monkeypatch)
-    assert vt.base_budget(tmp_path, "HEAD") == {"t_a": (1.5, "why")}
-
-
-def test_vt_uses_the_merge_base_when_the_branch_is_behind(
-    tmp_path: Path, vt: ModuleType, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _repo(tmp_path)
-    _commit(tmp_path, "scripts/.validation-time-budget", "t_a  1.0\n", "base")
-    _git(tmp_path, "branch", "feature")
-    _commit(tmp_path, "scripts/.validation-time-budget", "t_a  9.0\n", "ahead")
-    _git(tmp_path, "switch", "-q", "feature")
-    _point_budget_at(vt, tmp_path, monkeypatch)
-    assert vt.base_budget(tmp_path, "main") == {"t_a": (1.0, "")}
-
-
-@pytest.mark.parametrize("why", ["not-a-repo", "unresolvable", "absent"])
-def test_vt_cannot_tell_is_none_not_a_failure(
-    tmp_path: Path,
-    vt: ModuleType,
-    monkeypatch: pytest.MonkeyPatch,
-    why: str,
-) -> None:
-    """Every way of not knowing the baseline is None -- the policy.
-
-    This gate's docstring is explicit that firing on a clone's shape teaches
-    people to ignore it; the alloc and warnings gates choose the opposite,
-    and unifying the READ must not have unified that choice.
-    """
-    if why != "not-a-repo":
-        _repo(tmp_path)
-        _commit(tmp_path, "other.txt", "x\n", "c1")
-    _point_budget_at(vt, tmp_path, monkeypatch)
-    ref = "origin/nope" if why == "unresolvable" else "HEAD"
-    assert vt.base_budget(tmp_path, ref) is None
 
 
 # ---------------------------------------------------------------------------

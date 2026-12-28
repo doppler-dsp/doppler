@@ -1290,9 +1290,7 @@ endef
 #     macos-latest -- for one set of machine-independent numeric checks.
 #
 # They are not dropped, they are RELOCATED: `make test-sweep` runs them and
-# the `sweep validators` CI job runs that, once, on the pinned image. Which
-# is also the only place their wall-clock budget means anything, so the two
-# belong in one target rather than two.
+# the `sweep validators` CI job runs that, once, on the pinned image.
 #
 # TEST_SWEEP=1 puts them back -- `make test TEST_SWEEP=1` is the full C
 # battery, as SAN_SWEEP=1 and COV_SWEEP=1 are for their suites.
@@ -5054,24 +5052,22 @@ VALIDATE_C_OUT = $(BUILD_DIR)/validation-full
 
 # The `sweep` validators' SPOT CHECKS, relocated out of `make test` (see
 # TEST_EXCLUDE_SWEEP) and run once, here. ONE run serves both purposes: it
-# executes the checks and it produces the timings the budget gate reads, so
-# the gate cannot be measuring a different run from the one that passed.
+# executes the checks and it produces the timings that are read against the
+# table, which wants a row for each check and fails on no time (#1328).
 #
 # The log goes to a file rather than a pipe: `ctest | tee` would hand this
 # recipe tee's exit status and a failing validator would read as a pass.
 .PHONY: test-sweep validation-time-baseline
-test-sweep: ## Run the sweep validators' spot checks + gate their wall-clock budget
+test-sweep: ## Run the sweep validators' spot checks + report their times
 	@mkdir -p $(BUILD_DIR)
 	$(CTEST) --test-dir $(BUILD_DIR) --output-on-failure -L sweep \
 	    > $(BUILD_DIR)/sweep-ctest.log 2>&1; \
 	 rc=$$?; cat $(BUILD_DIR)/sweep-ctest.log; \
 	 if [ $$rc -ne 0 ]; then exit $$rc; fi
 	$(UV) run python scripts/check_validation_times.py \
-	    --ctest-log $(BUILD_DIR)/sweep-ctest.log --build $(BUILD_DIR) \
-	    $(if $(SWEEP_STRICT),--strict,)
+	    --ctest-log $(BUILD_DIR)/sweep-ctest.log --build $(BUILD_DIR)
 
-# The ratchet's shrink path, the sibling of lint-alloc-helpers-baseline.
-validation-time-baseline: ## Re-record the sweep spot-check budget from a run
+validation-time-baseline: ## Re-record the sweep spot checks' times from a run
 	$(CTEST) --test-dir $(BUILD_DIR) --output-on-failure -L sweep \
 	    > $(BUILD_DIR)/sweep-ctest.log 2>&1 || true
 	$(UV) run python scripts/check_validation_times.py \

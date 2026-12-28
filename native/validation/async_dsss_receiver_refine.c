@@ -75,7 +75,31 @@
  * printed, and at each carrier its false detections a test are not shown to
  * exceed the receiver's pfa (doppler#4042). The control: the same test
  * rejects 1.8 times pfa, what a threshold priced over too few cells gave
- * (doppler#2218), on as many tests. It is the report's committed run.
+ * (doppler#2218), on as many tests. It is the report's committed run. A seed
+ * the check passes is tracked until the receiver's own release, in the 415.1
+ * defaults, and watched as `--track-noise` watches it.
+ *
+ * `--track-noise` asks what no search on noise can: whether `locked` comes up
+ * while the receiver tracks noise (doppler#3143). So few false seeds pass the
+ * fine check that its rate, the receiver's pfa, is raised here to RF_PASS_ALL
+ * once the receiver is built, where nothing but that one decision reads it.
+ * All else is the 415.1 receiver: the same seed, estimate, hand-over and
+ * third-order loops, and its release after DP_CCSDS_415_FADE_HOLD_S. Each of
+ * `--seeds N` a carrier is given a code phase and a Doppler anywhere in the
+ * searched range, both drawn, on noise of its own, and is followed until the
+ * receiver lets go by itself. Every RF_LOOK samples, under a code period, the
+ * flags are read: how often each came up and for how long, and the most of the
+ * four tests up at once. Asserted: every seed is tracked and let go, but for
+ * the few that even that rate refuses, which are named and counted, and
+ * `locked` rose zero times; the report asserts too that a single flag came up
+ * in the whole run, else nothing was watched. A rise prints its seed, which
+ * `--seed0 D --seeds 1` runs again. With `--signal` a real one at the 4 dB
+ * floor stands on each seed's place, and `locked` must rise: the control, by
+ * the same loop and count, in a run of its own. `--fc` keeps one carrier and
+ * `--shard i/n` every n-th seed. --check runs a few of both.
+ * `--raw` builds the receiver of the link with no pre-compensation, whose
+ * range is +/-DP_CCSDS_415_RAW_SPAN_PPM of the carrier; `--search-noise` takes
+ * it too.
  *
  * `--hits` asks whether the fine estimate is right (doppler#4006). A cell is
  * a carrier, an Es/N0 of 4 to 0 dB at the antenna (the receiver stays
@@ -116,7 +140,10 @@
  *             [--fc GHZ] [--esn0 DB] [--range search|row|bound|past]
  *         validate_async_dsss_receiver_refine --hits --check
  *         validate_async_dsss_receiver_refine --search-noise [--emit]
- *             [--streams N] [--secs S]
+ *             [--raw] [--fc GHZ] [--streams N] [--secs S]
+ *         validate_async_dsss_receiver_refine --track-noise [--signal]
+ *             [--raw] [--emit] [--seeds N] [--seed0 D] [--shard i/n]
+ *             [--fc GHZ]
  */
 #include "async_dsss_receiver_common.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
@@ -134,7 +161,15 @@
 #define RF_CHECK_DWELLS 300u
 #define RF_OFFSETS 20u
 #define RF_NOISE_SEEDS 4u
-#define RF_MAX_S 3.0 /* a refine longer than this is stuck */
+#define RF_MAX_S 3.0  /* a refine longer than this is stuck */
+#define RF_LOOK 2048u /* samples between two looks at the flags: 0.19 ms */
+#define RF_LEAD 16    /* looks before a seed: 3 ms */
+#define RF_PASS_ALL 0.999999 /* the fine check's rate: it passes noise */
+#define RF_SEEDS 2000u
+#define RF_CHECK_SEEDS 5u
+#define RF_CHECK_SIGNALS 1u
+#define RF_LET_GO_S 60.0 /* a track of noise longer than this is stuck */
+#define RF_SIGNAL_S 2.0  /* how long a real signal is watched */
 
 static dp_async_dsss_receiver_state_t *
 rf_rx (const uint8_t *code, double fc)
@@ -157,6 +192,64 @@ rf_until_decided (dp_async_dsss_receiver_state_t *rx, dp_air_t *air,
       fed += RF_PUSH;
     }
   return rx->state == DP_ASYNC_DSSS_RX_REFINING ? 0 : fed;
+}
+
+/* The Doppler either receiver searches, one side, Hz. */
+static double
+rf_span (double fc, int raw)
+{
+  return raw ? DP_CCSDS_415_RAW_SPAN_PPM * 1e-6 * fc : DP_CCSDS_415_SPAN_HZ;
+}
+
+/* What is read at each look: four tests, the fourth under its two names,
+   whether the timing rate has settled, and the answer, `locked`. */
+enum
+{
+  RF_CODE,
+  RF_CARRIER,
+  RF_TIMING,
+  RF_SYMBOL,
+  RF_DEMOD,
+  RF_SETTLED,
+  RF_LOCKED,
+  RF_FLAGS
+};
+#define RF_TESTS 4 /* RF_CODE to RF_SYMBOL */
+static const char *const rf_flag[RF_FLAGS]
+    = { "code", "carrier", "timing", "symbol", "demod", "settled", "locked" };
+
+typedef struct
+{
+  size_t   rises[RF_FLAGS];
+  uint64_t up[RF_FLAGS]; /* samples each was up, by whole looks */
+  int      was[RF_FLAGS];
+  int      most;  /* of the four tests, up at one look */
+  uint64_t three; /* samples with three of them up or more */
+} rf_watch_t;
+
+/* One look, after `len` more samples. Out of tracking every flag is down. */
+static void
+rf_look (const dp_async_dsss_receiver_state_t *rx, size_t len, rf_watch_t *w)
+{
+  const dp_async_dsss_receiver_status_t q = dp_async_dsss_receiver_status (rx);
+  const int tr            = q.state == DP_ASYNC_DSSS_RX_TRACKING;
+  const int now[RF_FLAGS] = { tr && q.code_locked,
+                              tr && q.carrier_locked,
+                              tr && q.sync_locked,
+                              tr && q.symbol_locked,
+                              tr && q.demod_carrier_locked,
+                              tr && rx->rx->l.timing.settled,
+                              q.locked };
+  int       n             = 0;
+  for (int i = 0; i < RF_FLAGS; i++)
+    {
+      w->rises[i] += now[i] && !w->was[i];
+      w->up[i] += now[i] ? len : 0;
+      w->was[i] = now[i];
+      n += i < RF_TESTS && now[i];
+    }
+  w->most = n > w->most ? n : w->most;
+  w->three += n >= RF_TESTS - 1 ? len : 0;
 }
 
 static void
@@ -233,40 +326,47 @@ noise_rows (const uint8_t *code, double fc, size_t n, int emit, int rates)
 
 /* SEARCH ON NOISE: `streams` streams of `secs` seconds a carrier, noise
    alone, the receiver seeding itself. A seed is the search leaving
-   searching; a hand-over is counted by its source, and the receiver reset,
-   so each false seed is one trial. */
+   searching; a hand-over is counted by its source, and what is handed over is
+   tracked until the receiver lets go by itself, its flags watched. */
 static int
-search_noise (const uint8_t *code, unsigned streams, double secs, int emit)
+search_noise (const uint8_t *code, unsigned streams, double secs, int raw,
+              double only_fc, int emit)
 {
   static const double fcs[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
   const double        cn0    = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
   const size_t        ocap   = 1u << 14;
-  const size_t        pushes = (size_t)(secs * DP_CCSDS_415_FS / RF_PUSH);
-  float complex      *x      = dp_xmalloc (RF_PUSH * sizeof *x);
+  const size_t        pushes = (size_t)(secs * DP_CCSDS_415_FS / RF_LOOK);
+  float complex      *x      = dp_xmalloc (RF_LOOK * sizeof *x);
   float complex      *out    = dp_xmalloc (ocap * sizeof *out);
   size_t              seeds = 0, refused = 0;
   size_t              tests[2] = { 0, 0 }, hits[2] = { 0, 0 };
   double              pfa = 0.0;
   if (emit)
     printf ("# search_noise\n"
-            "fc_ghz,stream,secs,tests,seeds,refused,fine,open\n");
+            "fc_ghz,raw,stream,secs,tests,seeds,refused,fine,open,tracked_s,"
+            "locked_rises,locked_s\n");
   for (int f = 0; f < 2; f++)
-    for (unsigned s = 0; s < streams; s++)
+    for (unsigned s = 0; (only_fc == 0.0 || only_fc == fcs[f]) && s < streams;
+         s++)
       {
         dp_air_t air;
         DP_REQUIRE (dp_air_init (&air, NULL, 0, DP_CCSDS_415_FS, cn0,
-                                 9001u + 2u * s + (unsigned)f, RF_PUSH));
-        dp_async_dsss_receiver_state_t *rx = rf_rx (code, fcs[f]);
+                                 9001u + 2u * s + (unsigned)f, RF_LOOK));
+        dp_async_dsss_receiver_state_t *rx
+            = dp_s415_rx_shipped (code, fcs[f], DP_CCSDS_415_FS, !raw);
         DP_REQUIRE (rx != NULL);
-        pfa      = rx->pfa;
-        size_t n = 0, no = 0, fine = 0;
-        size_t made = 0;
+        pfa          = rx->pfa;
+        size_t     n = 0, no = 0, fine = 0;
+        size_t     made = 0;
+        rf_watch_t w;
+        uint64_t   tracked = 0;
+        memset (&w, 0, sizeof w);
         for (size_t k = 0; k < pushes; k++)
           {
             const int      was = rx->state;
             const uint64_t d0  = rx->acq->search->dwells;
-            DP_REQUIRE (dp_air_next (&air, x, RF_PUSH));
-            (void)dp_async_dsss_receiver_steps (rx, x, RF_PUSH, out, ocap);
+            DP_REQUIRE (dp_air_next (&air, x, RF_LOOK));
+            (void)dp_async_dsss_receiver_steps (rx, x, RF_LOOK, out, ocap);
             const int      now = rx->state;
             const uint64_t d1  = rx->acq->search->dwells;
             /* A push is shorter than a dwell, so it decides one at most. The
@@ -277,20 +377,22 @@ search_noise (const uint8_t *code, unsigned streams, double secs, int emit)
             n += was == DP_ASYNC_DSSS_RX_SEARCHING && now != was;
             no += was == DP_ASYNC_DSSS_RX_REFINING
                   && now == DP_ASYNC_DSSS_RX_SEARCHING;
-            if (now == DP_ASYNC_DSSS_RX_TRACKING)
-              {
-                fine += dp_async_dsss_receiver_get_handover_source (rx)
-                        == DP_ASYNC_DSSS_RX_HO_FINE;
-                dp_async_dsss_receiver_reset (rx);
-              }
+            fine += now == DP_ASYNC_DSSS_RX_TRACKING && now != was
+                    && dp_async_dsss_receiver_get_handover_source (rx)
+                           == DP_ASYNC_DSSS_RX_HO_FINE;
+            tracked += now == DP_ASYNC_DSSS_RX_TRACKING ? RF_LOOK : 0;
+            rf_look (rx, RF_LOOK, &w);
           }
         const size_t open = rx->state == DP_ASYNC_DSSS_RX_REFINING;
         DP_CHECK_MSG (n == no + fine + open,
                       "every false seed is refused or handed over by the "
                       "fine estimate");
+        DP_CHECK_MSG (w.rises[RF_LOCKED] == 0, "`locked` never rose on noise");
         if (emit)
-          printf ("%.1f,%u,%.0f,%zu,%zu,%zu,%zu,%zu\n", fcs[f] / 1e9, s, secs,
-                  made, n, no, fine, open);
+          printf ("%.1f,%d,%u,%.0f,%zu,%zu,%zu,%zu,%zu,%.3f,%zu,%.4f\n",
+                  fcs[f] / 1e9, raw, s, secs, made, n, no, fine, open,
+                  (double)tracked / DP_CCSDS_415_FS, w.rises[RF_LOCKED],
+                  (double)w.up[RF_LOCKED] / DP_CCSDS_415_FS);
         seeds += n - open;
         tests[f] += made;
         hits[f] += n;
@@ -302,12 +404,14 @@ search_noise (const uint8_t *code, unsigned streams, double secs, int emit)
   DP_CHECK_MSG (seeds > 0, "the search made false seeds to refuse");
   if (!emit)
     printf ("  search on noise: %.0f s, %zu false seeds, %zu refused\n",
-            2.0 * streams * secs, seeds, refused);
+            (only_fc == 0.0 ? 2.0 : 1.0) * streams * secs, seeds, refused);
   if (seeds > 0)
     rate_row ("a false seed is handed over", seeds - refused, seeds, pfa,
               emit);
   for (int f = 0; f < 2; f++)
     {
+      if (only_fc != 0.0 && only_fc != fcs[f])
+        continue;
       DP_CHECK_MSG (tests[f] > hits[f], "the search made tests");
       if (!emit)
         printf ("  %.1f GHz: ", fcs[f] / 1e9);
@@ -777,11 +881,159 @@ fallback_sweep (int fine)
   return 0;
 }
 
+/* TRACKING NOISE: `n` seeds at carrier `fc` from number `d0`, every
+   `shards`-th; with `signal` a real signal under each. A row a shard. */
+static int
+track_rows (const uint8_t *code, double fc, uint32_t d0, uint32_t n,
+            unsigned shard, unsigned shards, int raw, int signal, int emit)
+{
+  const double   cn0  = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+  const double   chip = dp_ccsds_415_chip_rate (fc);
+  const size_t   ocap = 1u << 14;
+  float complex *x    = dp_xmalloc (RF_LOOK * sizeof *x);
+  float complex *out  = dp_xmalloc (ocap * sizeof *out);
+  dp_async_dsss_receiver_state_t *rx
+      = dp_s415_rx_shipped (code, fc, DP_CCSDS_415_FS, !raw);
+  DP_REQUIRE (rx != NULL && rx->fine_on && rx->reacquire);
+  rx->pfa = RF_PASS_ALL;
+  rf_watch_t w;
+  memset (&w, 0, sizeof w);
+  size_t   seeds = 0, tracks = 0, refused = 0, held = 0, with_lock = 0;
+  uint64_t sum = 0, least = UINT64_MAX, longest = 0;
+  for (uint32_t d = d0 + shard; d < d0 + n; d += shards)
+    {
+      /* A stream a seed, so that any one runs again alone. */
+      const uint32_t id  = 2u * d + (fc > 2.5e9);
+      uint32_t       st  = trial_rng (700001u + id);
+      double         ph  = SF * dp_uni (&st);
+      const double   dop = rf_span (fc, raw) * (2.0 * dp_uni (&st) - 1.0);
+      dp_air_t       air;
+      uint8_t       *bits = NULL;
+      if (signal)
+        {
+          dp_air_emitter_t e
+              = dp_s415_emitter (code, fc, dop, 0.0, cn0,
+                                 dp_s415_start_s (700001u + id), 700001u + id);
+          e.frame_off = dp_s415_start_sym (700001u + id);
+          bits        = draw_bits (&st, RF_BITS);
+          e.bits      = bits;
+          e.n_bits    = RF_BITS;
+          DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, cn0,
+                                   700001u + id, RF_LOOK));
+        }
+      else
+        DP_REQUIRE (dp_air_init (&air, NULL, 0, DP_CCSDS_415_FS, cn0,
+                                 700001u + id, RF_LOOK));
+      /* The seed is given in the middle of a stream, the emitter's start
+         behind it. */
+      for (int k = 0; k < RF_LEAD; k++)
+        DP_REQUIRE (dp_air_next (&air, x, RF_LOOK));
+      if (signal) /* where the code NCO reads it, as one_handover() has it */
+        ph = fmod (dp_air_truth (&air, 0, air.n_out).code_chips
+                       - 0.5 * chip / DP_CCSDS_415_FS + SF,
+                   SF);
+      dp_async_dsss_receiver_reset (rx);
+      DP_REQUIRE (dp_async_dsss_receiver_seed (rx, ph, dop, cn0) == DP_OK);
+      seeds++;
+      const size_t   rose = w.rises[RF_LOCKED];
+      const uint64_t had  = w.up[RF_LOCKED];
+      uint64_t       from = 0, to = 0;
+      const uint64_t most
+          = (uint64_t)((signal ? RF_SIGNAL_S : RF_LET_GO_S) * DP_CCSDS_415_FS);
+      const uint64_t start = air.n_out;
+      while (!to && air.n_out - (from ? from : start) < most)
+        {
+          DP_REQUIRE (dp_air_next (&air, x, RF_LOOK));
+          (void)dp_async_dsss_receiver_steps (rx, x, RF_LOOK, out, ocap);
+          rf_look (rx, RF_LOOK, &w);
+          if (rx->state == DP_ASYNC_DSSS_RX_TRACKING && !from)
+            from = air.n_out - rx->state_samples;
+          else if (rx->state == DP_ASYNC_DSSS_RX_SEARCHING)
+            to = air.n_out - rx->state_samples;
+        }
+      if (from)
+        {
+          const uint64_t len = (to ? to : air.n_out) - from;
+          tracks++;
+          held += !to;
+          sum += len;
+          least   = len < least ? len : least;
+          longest = len > longest ? len : longest;
+        }
+      /* RF_PASS_ALL is not 1: a seed whose estimate has next to no peak is
+         refused still, and never tracked. */
+      if (!from && rx->refused_hits == 1)
+        {
+          refused++;
+          fprintf (
+              stderr,
+              "refused: %.1f GHz%s seed %u, a peak of %.2f dB where the "
+              "check asks %.2f\n",
+              fc / 1e9, raw ? " raw" : "", d, rx->fine_snr_db,
+              dp_ppe_noise_threshold_db (rx->fine_ppe, rx->fine_cap, rx->pfa));
+        }
+      with_lock += w.rises[RF_LOCKED] > rose;
+      if (!signal && w.rises[RF_LOCKED] > rose)
+        fprintf (
+            stderr,
+            "`locked` on noise: %.1f GHz%s seed %u (phase %.3f chips, "
+            "%.1f Hz), %zu times, %.1f ms, in a track of %.1f ms\n",
+            fc / 1e9, raw ? " raw" : "", d, ph, dop, w.rises[RF_LOCKED] - rose,
+            1e3 * (double)(w.up[RF_LOCKED] - had) / DP_CCSDS_415_FS,
+            1e3 * (double)((to ? to : air.n_out) - from) / DP_CCSDS_415_FS);
+      /* The next seed starts with every flag down. */
+      memset (w.was, 0, sizeof w.was);
+      dp_air_free (&air);
+      free (bits);
+    }
+  const double fs = DP_CCSDS_415_FS;
+  if (emit)
+    {
+      printf ("%.1f,%d,%d,%zu,%zu,%zu,%zu,%zu,%.3f,%.4f,%.4f", fc / 1e9, raw,
+              signal, seeds, refused, tracks, held, with_lock,
+              (double)sum / fs, tracks ? (double)least / fs : 0.0,
+              (double)longest / fs);
+      for (int i = 0; i < RF_FLAGS; i++)
+        printf (",%zu,%.4f", w.rises[i], (double)w.up[i] / fs);
+      printf (",%d,%.4f\n", w.most, (double)w.three / fs);
+    }
+  else
+    {
+      printf (
+          "  %s at %.1f GHz%s: %zu seeds, %zu tracked, %.1f s in all, %.2f "
+          "to %.2f s each; at most %d of four tests up at once, three or "
+          "more for %.1f ms\n    came up:",
+          signal ? "a real signal" : "tracking noise", fc / 1e9,
+          raw ? ", not pre-compensated" : "", seeds, tracks, (double)sum / fs,
+          tracks ? (double)least / fs : 0.0, (double)longest / fs, w.most,
+          1e3 * (double)w.three / fs);
+      for (int i = 0; i < RF_FLAGS; i++)
+        printf (" %s %zu (%.1f ms)%s", rf_flag[i], w.rises[i],
+                1e3 * (double)w.up[i] / fs, i + 1 < RF_FLAGS ? "," : "\n");
+    }
+  DP_CHECK_MSG (tracks > 0 && tracks + refused == seeds,
+                "every seed is tracked, or refused by the fine check");
+  if (signal)
+    DP_CHECK_MSG (
+        w.rises[RF_LOCKED] > 0,
+        "the control: the same count sees `locked` rise on a signal");
+  else
+    {
+      DP_CHECK_MSG (held == 0, "the receiver lets every track of noise go");
+      DP_CHECK_MSG (w.rises[RF_LOCKED] == 0, "`locked` never rose on noise");
+    }
+  free (x);
+  free (out);
+  dp_async_dsss_receiver_destroy (rx);
+  return 0;
+}
+
 int
 main (int argc, char **argv)
 {
   int         check = 0, emit = 0, fb = 0, noise = 0, search = 0, nrates = 0;
-  int         signal = 0, hits = 0;
+  int         signal = 0, hits = 0, track = 0, real = 0, raw = 0;
+  unsigned    seeds = RF_SEEDS, seed0 = 0, shard = 0, shards = 1;
   double      only_es    = NAN;
   const char *only_range = NULL;
   double      only_fc    = 0.0;
@@ -797,6 +1049,16 @@ main (int argc, char **argv)
       nrates |= strcmp (argv[i], "--rates") == 0;
       signal |= strcmp (argv[i], "--signal-rates") == 0;
       hits |= strcmp (argv[i], "--hits") == 0;
+      track |= strcmp (argv[i], "--track-noise") == 0;
+      real |= strcmp (argv[i], "--signal") == 0;
+      raw |= strcmp (argv[i], "--raw") == 0;
+      if (strcmp (argv[i], "--seeds") == 0 && i + 1 < argc)
+        seeds = (unsigned)strtoul (argv[++i], NULL, 10);
+      if (strcmp (argv[i], "--seed0") == 0 && i + 1 < argc)
+        seed0 = (unsigned)strtoul (argv[++i], NULL, 10);
+      if (strcmp (argv[i], "--shard") == 0 && i + 1 < argc)
+        DP_REQUIRE (sscanf (argv[++i], "%u/%u", &shard, &shards) == 2
+                    && shards > 0 && shard < shards);
       if (strcmp (argv[i], "--range") == 0 && i + 1 < argc)
         only_range = argv[++i];
       if (strcmp (argv[i], "--esn0") == 0 && i + 1 < argc)
@@ -824,7 +1086,7 @@ main (int argc, char **argv)
   if (search)
     {
       DP_REQUIRE (streams >= 1 && secs > 0.0);
-      DP_REQUIRE (search_noise (code, streams, secs, emit) == 0);
+      DP_REQUIRE (search_noise (code, streams, secs, raw, only_fc, emit) == 0);
       if (emit)
         DP_TEST_EMIT_END ("validate_async_dsss_receiver_refine");
       DP_TEST_END ("validate_async_dsss_receiver_refine --search-noise");
@@ -837,6 +1099,26 @@ main (int argc, char **argv)
             "estimate a dwell; C/N0 at the antenna\n");
   DP_REQUIRE_MSG (only_fc == 0.0 || only_fc == fcs[0] || only_fc == fcs[1],
                   "--fc is one of the two carriers");
+  if (track)
+    {
+      DP_REQUIRE_MSG (seeds > shard, "a shard has a seed");
+      if (emit)
+        {
+          printf ("# track_noise\nfc_ghz,raw,signal,seeds,refused,tracks,held,"
+                  "with_lock,tracked_s,shortest_s,longest_s");
+          for (int i = 0; i < RF_FLAGS; i++)
+            printf (",%s_rises,%s_s", rf_flag[i], rf_flag[i]);
+          printf (",most_up,three_s\n");
+        }
+      for (int f = 0; f < 2; f++)
+        if (only_fc == 0.0 || only_fc == fcs[f])
+          DP_REQUIRE (track_rows (code, fcs[f], seed0, seeds, shard, shards,
+                                  raw, real, emit)
+                      == 0);
+      if (emit)
+        DP_TEST_EMIT_END ("validate_async_dsss_receiver_refine");
+      DP_TEST_END ("validate_async_dsss_receiver_refine --track-noise");
+    }
   if (hits && check)
     {
       int always = 0;
@@ -918,6 +1200,16 @@ main (int argc, char **argv)
         DP_TEST_EMIT_END ("validate_async_dsss_receiver_refine");
       DP_TEST_END ("validate_async_dsss_receiver_refine --noise-only");
     }
+  if (check && !emit)
+    for (int k = 0; k < 4; k++)
+      {
+        const double fc = fcs[k % 2];
+        DP_REQUIRE (track_rows (code, fc, 0, RF_CHECK_SEEDS, 0, 1, k / 2, 0, 0)
+                    == 0);
+        DP_REQUIRE (
+            track_rows (code, fc, 0, RF_CHECK_SIGNALS, 0, 1, k / 2, 1, 0)
+            == 0);
+      }
   if (emit)
     printf ("# handover\nfc_ghz,esn0_db,rate_hz_s,seed,offset_rows,"
             "err_hz,ho_src\n");

@@ -113,8 +113,13 @@ that it can be missed.
 - **Not measured at this point:** where the loss goes, stage by stage. The
     record's [table, §2.7](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#27-where-the-loss-goes-dataloss_sweeptxt) is the 3.069 Mcps point's
     ([#3156](https://github.com/doppler-dsp/doppler/issues/3156)).
-- **No limit set:** false locks on noise
+- **`locked` never comes up on noise.** The limit is zero, over false seeds
+    that are tracked until the receiver lets go and over its own search on
+    noise, at both carriers, with pre-compensation and without
     ([#3143](https://github.com/doppler-dsp/doppler/issues/3143)).
+    `make validate-async-receiver-noise` counts it, and the record says what
+    none in that long shows. A short lock as a real signal comes or goes is
+    allowed.
 
 ### 1.1 The signals
 

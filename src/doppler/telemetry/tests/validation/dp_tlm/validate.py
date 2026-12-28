@@ -254,6 +254,24 @@ def characterise_cost() -> None:
                 "184.0",
                 "184.9",
             ],
+            [
+                "`AsyncDsssReceiver`, 415.1-B-1 at 2.2 GHz",
+                "3,667",
+                "—",
+                "576.7",
+                "522.8",
+                "547.4",
+                "537.0",
+            ],
+            [
+                "`AsyncDsssReceiver`, 415.1-B-1 at 2.8 GHz",
+                "3,667",
+                "—",
+                "565.3",
+                "506.3",
+                "532.3",
+                "520.1",
+            ],
         ],
     )
     R.md(
@@ -262,7 +280,8 @@ def characterise_cost() -> None:
         "records read after each block of 65,536, the better of two runs. "
         "`validate_dp_tlm_cost` prints them, from "
         "`native/validation/dp_tlm_cost.c`. *Before* is the same program "
-        "built against `ccd16e046`, which gave a record its block's index."
+        "built against `ccd16e046`, which gave a record its block's index; "
+        "the receiver has none."
     )
 
 

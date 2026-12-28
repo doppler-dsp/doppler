@@ -143,8 +143,10 @@ Each object runs on 20,000 samples of a signal it is made for, one sample at a t
 | `Costas` | 124 | 773.8 | 1125.5 | 1040.3 | 1091.1 | 1108.2 |
 | `Dll` | 124 | 622.9 | 620.7 | 593.1 | 609.5 | 614.3 |
 | `Despreader` | 124 | 184.6 | 184.6 | 180.2 | 184.0 | 184.9 |
+| `AsyncDsssReceiver`, 415.1-B-1 at 2.2 GHz | 3,667 | — | 576.7 | 522.8 | 547.4 | 537.0 |
+| `AsyncDsssReceiver`, 415.1-B-1 at 2.8 GHz | 3,667 | — | 565.3 | 506.3 | 532.3 | 520.1 |
 
-Input MSa/s, quoted and not measured by this run: a time depends on the machine. One x86-64 machine's, with every probe attached and the records read after each block of 65,536, the better of two runs. `validate_dp_tlm_cost` prints them, from `native/validation/dp_tlm_cost.c`. *Before* is the same program built against `ccd16e046`, which gave a record its block's index.
+Input MSa/s, quoted and not measured by this run: a time depends on the machine. One x86-64 machine's, with every probe attached and the records read after each block of 65,536, the better of two runs. `validate_dp_tlm_cost` prints them, from `native/validation/dp_tlm_cost.c`. *Before* is the same program built against `ccd16e046`, which gave a record its block's index; the receiver has none.
 ## 3. Review
 
 - **F1 · BY DESIGN** — **A probe on the block enable says only which block it was reported in** (§2.1). It is for a value nothing places finer.

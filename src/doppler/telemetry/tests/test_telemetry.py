@@ -634,6 +634,27 @@ class TestCadenceAndCsv:
         t, _ = cap.read_dict(seconds=True, fs=1.0)["rx.a"]
         assert t.tolist() == at
 
+    @pytest.mark.parametrize("load", [False, True])
+    def test_a_filed_table_takes_the_callers_rate(self, tmp_path, load):
+        """Over the clock's, and the clock's without one: from the capture
+        that wrote the file, which reads it back, and from the file loaded.
+        Sabotage: the capture's reload not given fs, or the clock's rate
+        first, is red."""
+        path = tmp_path / "x.tlm"
+        tlm = Telemetry(1 << 8)
+        a = tlm.probe("rx.a")
+        cap = Capture(tlm, 1, path, SampleClock(1e3))
+        for n in (0, 500):
+            tlm.set_now(n)
+            tlm.emit(a, 1.0)
+        cap.close()
+        table = MemoryCapture.load(path) if load else cap
+        out = tmp_path / "x.csv"
+        for more, last in (({}, 0.5), ({"fs": 250.0}, 2.0)):
+            table.write_csv(out, seconds=True, **more)
+            rows = out.read_text("utf-8").splitlines()
+            assert [float(r.split(",")[1]) for r in rows[1:]] == [0.0, last]
+
     def test_seconds_ask_for_a_rate(self, tmp_path):
         tlm = Telemetry(1 << 8)
         a = tlm.probe("rx.a")

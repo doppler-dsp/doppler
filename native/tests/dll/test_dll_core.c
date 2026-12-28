@@ -2983,6 +2983,54 @@ test_sample_snr (void)
   return 0;
 }
 
+/* dp_dll_get_lock_decisions() counts from the create, a reset or a new lock
+ * configuration, with looks left over from before it going into no decision
+ * after it. Each case feeds 5 decisions of 10 looks and 7 looks more, starts
+ * over, and feeds 3 decisions. Sabotage: the count kept in lock_clear(), or in
+ * dp_dll_configure_lock_raw() -> red. */
+static int
+test_lock_decisions_start_over (void)
+{
+  enum
+  {
+    SF    = 63,
+    SPS   = 4,
+    TE    = SF * SPS,
+    LOOKS = 10
+  };
+  uint8_t code[SF];
+  make_code (code, SF, 17u);
+  float _Complex x[TE], y[8];
+  uint32_t st = 5u;
+  for (size_t i = 0; i < TE; i++)
+    x[i] = (code[i / SPS] ? -1.0f : 1.0f) + dp_cgauss (&st);
+  static const char *const how[]
+      = { "a reset", "a new lock configuration", "a new raw one" };
+  for (int k = 0; k < 3; k++)
+    {
+      dp_dll_state_t *d
+          = dp_dll_create (code, SF, SPS, 0.0, 0.002, 0.707, 0.5, 1);
+      DP_REQUIRE (d != NULL);
+      DP_REQUIRE (dp_dll_configure_lock (d, 1e-3, LOOKS, 0.0) == DP_OK);
+      DP_CHECK (dp_dll_get_lock_decisions (d) == 0);
+      for (int p = 0; p < 5 * LOOKS + 7; p++)
+        (void)dp_dll_steps (d, x, TE, y, 8);
+      DP_CHECK (dp_dll_get_lock_decisions (d) == 5);
+      if (k == 0)
+        dp_dll_reset (d);
+      else if (k == 1)
+        DP_REQUIRE (dp_dll_configure_lock (d, 1e-3, LOOKS, 0.0) == DP_OK);
+      else
+        dp_dll_configure_lock_raw (d, 3.0, 2.5, LOOKS, 1.0 / 1024.0, 1, 1);
+      DP_CHECK_MSG (dp_dll_get_lock_decisions (d) == 0, how[k]);
+      for (int p = 0; p < 3 * LOOKS; p++)
+        (void)dp_dll_steps (d, x, TE, y, 8);
+      DP_CHECK_MSG (dp_dll_get_lock_decisions (d) == 3, how[k]);
+      dp_dll_destroy (d);
+    }
+  return 0;
+}
+
 int
 main (void)
 {
@@ -3791,6 +3839,7 @@ main (void)
 
   DP_CHECK (test_early_and_late () == 0);
   DP_CHECK (test_sample_snr () == 0);
+  DP_CHECK (test_lock_decisions_start_over () == 0);
 
   /* telemetry attach — nine records per code epoch in both the coherent
    * (segments == 1) and partial-correlation (segments > 1) loops; blobs

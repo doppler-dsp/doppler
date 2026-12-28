@@ -38,10 +38,12 @@ _One enable: its latest event, and the count of its object's input._ [More...](#
 | ---: | :--- |
 |  uint64\_t | [**events**](#variable-events)  <br> |
 |  uint64\_t | [**first**](#variable-first)  <br> |
+|  const uint64\_t \* | [**map**](#variable-map)  <br> |
 |  uint64\_t | [**n**](#variable-n)  <br> |
 |  char | [**name**](#variable-name)  <br> |
 |  uint64\_t | [**next**](#variable-next)  <br> |
 |  uint64\_t | [**number**](#variable-number)  <br> |
+|  const uint64\_t \* | [**place**](#variable-place)  <br> |
 |  uint64\_t | [**seen**](#variable-seen)  <br> |
 
 
@@ -135,6 +137,24 @@ Input sample the object's latest block began at.
 
 
 
+### variable map 
+
+```C++
+const uint64_t* dp_tlm_enable_t::map;
+```
+
+
+
+The block's: input i was taken at map[i]; NULL: at first + i. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable n 
 
 ```C++
@@ -199,6 +219,23 @@ uint64_t dp_tlm_enable_t::number;
 
 The latest event's number; the first is 0. 
  
+
+
+        
+
+<hr>
+
+
+
+### variable place 
+
+```C++
+const uint64_t* dp_tlm_enable_t::place;
+```
+
+
+
+[**dp\_tlm\_event\_block()**](dp__tlm__core_8h.md#function-dp_tlm_event_block)'s, for the next block. 
 
 
         

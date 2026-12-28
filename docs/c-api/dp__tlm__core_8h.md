@@ -90,8 +90,10 @@ _Lightweight scalar telemetry taps for running DSP objects._ [More...](#detailed
 |  uint64\_t | [**dp\_tlm\_emitted**](#function-dp_tlm_emitted) (const [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, int id) <br>_Records written for probe_ `id` _(post-decimation, post-drop)._ |
 |  int | [**dp\_tlm\_enable**](#function-dp_tlm_enable) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const char \* name) <br>_Registers an enable: an event that probes can report on. Setup._  |
 |  int | [**dp\_tlm\_event\_attach**](#function-dp_tlm_event_attach) ([**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, int enable, const char \* prefix, const char \* event) <br>_Makes the enable an object's probes go on. Setup._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_tlm\_event\_block**](#function-dp_tlm_event_block) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, uint64\_t first, const uint64\_t \* place) <br>_Says where a part's next block lies on the context's input._  |
 |  void | [**dp\_tlm\_event\_restart**](#function-dp_tlm_event_restart) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev) <br>_Starts an object's event over: for its reset and a restored state._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_tlm\_event\_take**](#function-dp_tlm_event_take) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, size\_t n) <br>_Takes a block: numbers it, and counts its samples._  |
+|  void | [**dp\_tlm\_event\_take\_**](#function-dp_tlm_event_take_) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, size\_t n) <br> |
 |  void | [**dp\_tlm\_events**](#function-dp_tlm_events) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, const int32\_t \* id, size\_t n\_id, const size\_t \* at, const double \* row, size\_t n) <br>_A block of events: each one's sample, and a row of its values._  |
 |  void | [**dp\_tlm\_flush**](#function-dp_tlm_flush) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t) <br>_Writes the windows that are complete but still open._  |
 |  void | [**dp\_tlm\_hold**](#function-dp_tlm_hold) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, size\_t samples) <br>_An object states the most input samples it holds, as it attaches._  |
@@ -1033,6 +1035,63 @@ dp_tlm_destroy (tlm);
 
 
 
+### function dp\_tlm\_event\_block 
+
+_Says where a part's next block lies on the context's input._ 
+```C++
+JM_FORCEINLINE void dp_tlm_event_block (
+    dp_tlm_t * t,
+    const dp_tlm_event_t * ev,
+    uint64_t first,
+    const uint64_t * place
+) 
+```
+
+
+
+For an owner that runs a part on what it made of its own input: it takes the part attached with [**DP\_TLM\_OWN**](dp__tlm__core_8h.md#define-dp_tlm_own), under a prefix of its own, and calls this before each of the part's blocks. The part then writes its events as it does alone, on the owner's samples.
+
+
+
+
+**Parameters:**
+
+
+* `t` Context; NULL is a no-op. 
+* `ev` The part's event. 
+* `first` The input sample its block starts on, where its samples are the input's; not read with `place`. 
+* `place` Where they are not, as the partial sums a demodulator runs on: the input sample each of the block's was observed on, never falling. It has to stay until the block is done. NULL for none.
+
+
+```C++
+#include <assert.h>
+
+dp_tlm_t      *tlm = dp_tlm_create (1 << 10);
+dp_tlm_event_t sym = { 0 };
+int en = dp_tlm_event_attach (&sym, tlm, DP_TLM_OWN, "demod", "symbol");
+const int32_t e = dp_tlm_probe_on (tlm, "demod.e", 1, en);
+
+// The demodulator is fed three sums, and its symbol comes with the second.
+const uint64_t place[] = { 5100, 5350, 5600 };
+const size_t   at      = 1;
+const double   v       = 0.25;
+dp_tlm_event_block (tlm, &sym, 0, place);
+dp_tlm_event_take (tlm, &sym, 3);
+dp_tlm_events (tlm, &sym, &e, 1, &at, &v, 1);
+
+dp_tlm_rec_t r;
+assert (dp_tlm_read (tlm, 1, &r, 1) == 1 && r.n == 5350);
+dp_tlm_destroy (tlm);
+```
+ 
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_tlm\_event\_restart 
 
 _Starts an object's event over: for its reset and a restored state._ 
@@ -1094,6 +1153,27 @@ An index given by dp\_tlm\_set\_now() since the last block numbers this one; wit
 * `n` Samples the object takes. 
 
 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_tlm\_event\_take\_ 
+
+```C++
+void dp_tlm_event_take_ (
+    dp_tlm_t * t,
+    const dp_tlm_event_t * ev,
+    size_t n
+) 
+```
+
+
+
+Out-of-line half of [**dp\_tlm\_event\_take()**](dp__tlm__core_8h.md#function-dp_tlm_event_take): a call an object with nobody watching never makes. 
 
 
         

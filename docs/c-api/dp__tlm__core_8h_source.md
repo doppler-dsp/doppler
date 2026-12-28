@@ -59,6 +59,8 @@ typedef struct
   uint64_t next;   
   uint64_t seen;   
   char     name[DP_TLM_NAME_MAX]; 
+  const uint64_t *place; 
+  const uint64_t *map;   
 } dp_tlm_enable_t;
 
 typedef struct dp_tlm_window dp_tlm_window_t;
@@ -287,19 +289,33 @@ int dp_tlm_event_attach (dp_tlm_event_t *ev, dp_tlm_t *t, int enable,
 void dp_tlm_event_restart (dp_tlm_t *t, const dp_tlm_event_t *ev);
 
 JM_FORCEINLINE void
-dp_tlm_event_take (dp_tlm_t *t, const dp_tlm_event_t *ev, size_t n)
+dp_tlm_event_block (dp_tlm_t *t, const dp_tlm_event_t *ev, uint64_t first,
+                    const uint64_t *place)
 {
 #ifndef DP_TLM_DISABLE
   if (!t || !ev->own)
     return;
   dp_tlm_enable_t *e = &t->enables[ev->enable];
-  if (e->seen != t->stamps)
-    {
-      e->seen = t->stamps;
-      e->next = t->enables[0].n;
-    }
-  e->first = e->next;
-  e->next += n;
+  e->seen  = t->stamps;
+  e->next  = first;
+  e->place = place;
+#else
+  (void) t;
+  (void) ev;
+  (void) first;
+  (void) place;
+#endif
+}
+
+void dp_tlm_event_take_ (dp_tlm_t *t, const dp_tlm_event_t *ev, size_t n);
+
+JM_FORCEINLINE void
+dp_tlm_event_take (dp_tlm_t *t, const dp_tlm_event_t *ev, size_t n)
+{
+#ifndef DP_TLM_DISABLE
+  if (!t || !ev->own)
+    return;
+  dp_tlm_event_take_ (t, ev, n);
 #else
   (void) t;
   (void) ev;

@@ -2136,7 +2136,6 @@ static const double fd_s[] = { 0.05, 0.1, 0.2, 0.25, 1.0 };
 #define N_FD (sizeof fd_s / sizeof fd_s[0])
 #define FD_AFTER_S 2.0
 #define FD_SLIP 0.75
-#define FD_RECS (1u << 14) /* telemetry records a block, far more than any */
 
 static int
 fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
@@ -2160,17 +2159,16 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
                           bits, n_bits));
   dp_awgn_state_t                *g   = lk_noise (seed + 300000u, cn0);
   dp_async_dsss_receiver_state_t *rx  = lk_rx (code, fc);
-  dp_tlm_t                       *tlm = dp_tlm_create (FD_RECS);
+  dp_tlm_t                       *tlm = dp_tlm_create (1024);
   DP_REQUIRE (g != NULL && rx != NULL && tlm != NULL);
   float complex *sig      = dp_xmalloc (PUSH * sizeof *sig);
   float complex *noi      = dp_xmalloc (PUSH * sizeof *noi);
-  dp_tlm_rec_t  *recs     = dp_xmalloc (FD_RECS * sizeof *recs);
   const size_t   cap      = dp_async_dsss_receiver_steps_max_out (rx, PUSH);
   float complex *syms     = dp_xmalloc (cap * sizeof *syms);
   size_t         fed      = 0;
   double         up_ms[5] = { -1, -1, -1, -1, -1 };
-  /* Before the track starts: a probe attached to a running chain has no
-     places for its strobes (NaN). What fills while it settles is discarded. */
+  /* The receiver places its strobes only while telemetry is attached. Nobody
+     reads the records: a full ring drops them, and that changes nothing. */
   DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1)
               == DP_OK);
   dp__async_dsss_receiver_keep_strobes (rx, 1);
@@ -2181,8 +2179,6 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
     printf ("0,0,nan,nan,0,0,nan,0,0,0\n");
   else
     {
-      while (dp_tlm_read (tlm, FD_RECS, recs, FD_RECS) > 0)
-        continue;
       const double   cps    = dp_ccsds_415_chip_rate (fc) / DP_CCSDS_415_SYM;
       const uint64_t t0     = air.n_out;
       const uint64_t cut    = t0 + (uint64_t)(lead * DP_CCSDS_415_FS);
@@ -2195,7 +2191,6 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
       for (size_t b = 0; b < m; b++)
         {
           const uint64_t at = air.n_out;
-          dp_tlm_set_now (tlm, at); /* the strobes' time counts from it */
           DP_REQUIRE (dp_air_next (&air, sig, PUSH));
           dp_awgn_generate (g, PUSH, noi, PUSH);
           for (size_t i = 0; i < PUSH; i++)
@@ -2222,8 +2217,7 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
               worst = x > worst ? x : worst;
             }
           falls += after && was && !s.locked && !isnan (back);
-          was             = s.locked;
-          const size_t  n = dp_tlm_read (tlm, FD_RECS, recs, FD_RECS);
+          was = s.locked;
           size_t        n_st;
           const double *strobe
               = dp__async_dsss_receiver_get_strobes (rx, &n_st);
@@ -2256,7 +2250,6 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
               slip[1]);
     }
   free (syms);
-  free (recs);
   free (noi);
   free (sig);
   free (bits);

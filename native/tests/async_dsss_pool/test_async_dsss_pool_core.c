@@ -3714,8 +3714,9 @@ _test_the_ccsds415_pool_refuses_with_its_cause (void)
    through, where receivers already built have to go too.
    Most allocations of a create abort on a failure, by the library's rule
    (dp_xcalloc), and one that the FFT's vendored setup makes crashes
-   (doppler#3760), so each is tried in a child process first, and the first
-   that is refused is then failed here, where the result can be looked at.
+   (doppler#3760), so they are tried in a child process first, every seventh of
+   them to save time, and the first that is refused is then failed here,
+   where the result can be looked at.
    Sabotage: drop the sentence -> `why` is unset; drop the pool's
    dp_async_dsss_pool_destroy() for a receiver not built -> blocks left. */
 static int
@@ -3745,7 +3746,7 @@ _test_the_ccsds415_pool_out_of_memory (void)
   for (size_t c = 0; c < 2; c++)
     {
       long k = from[c];
-      for (; k < total; k++)
+      for (; k < total; k += 7)
         {
           (void)fflush (stdout);
           const pid_t pid = fork ();

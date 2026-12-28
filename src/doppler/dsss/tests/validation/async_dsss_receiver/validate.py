@@ -59,6 +59,7 @@ from __future__ import annotations
 
 import csv
 import functools
+import hashlib
 import json
 import math
 import os
@@ -110,8 +111,9 @@ RELEASE_MORE = 1.06
 #: The most the median time to `locked` may be behind the release's, ms: the
 #: one figure here that is a decision, not derived.
 RELEASE_LATER_MS = 100.0
-#: Doppler rates a release without the raw setting is still at home with,
-#: Hz/s, and the bursts a cell there.
+#: Doppler rates the raw setting is run at beside a release without it, Hz/s,
+#: and the bursts a cell there. The first the two-loop receiver follows; at the
+#: second it settles few.
 RELEASE_RATES = ("29.4", "100")
 RELEASE_BURSTS = 20
 #: Short starts a cell, and how long each runs, s.
@@ -123,6 +125,8 @@ LOSS_SWEEP = DATA / "loss_sweep.txt"
 SWEEP_PROVENANCE = DATA / "sweep_provenance.txt"
 PULLIN_WINDOWS = DATA / "pullin_windows.txt"
 ROOT = repo_root(__file__)
+#: Every run's own output, by a hash of its command, which is its first line.
+RUNS = build_dir(__file__) / "validation-runs"
 HARNESS = exe(
     build_dir(__file__) / "native/validation/validate_async_dsss_receiver_lock"
 )
@@ -292,8 +296,16 @@ def _run(
             f"-- run `make build` first. Every number in this report is the "
             f"C harnesses'."
         )
-    run = subprocess.run(
-        [str(harness), *args], capture_output=True, text=True, check=False
+    cmd = [str(harness), *args]
+    run = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    # One failure stops a sweep that ran for an hour: what each run printed
+    # is kept, whatever it says.
+    RUNS.mkdir(exist_ok=True)
+    name = hashlib.sha256(" ".join(cmd).encode()).hexdigest()[:16]
+    (RUNS / f"{name}.txt").write_text(
+        f"$ {' '.join(cmd)}\n# exit {run.returncode}\n{run.stdout}"
+        f"# stderr\n{run.stderr}",
+        encoding="utf-8",
     )
     if run.returncode != 0 and (passing or not run.stdout):
         raise SystemExit(
@@ -1383,6 +1395,17 @@ def section_release(b: Blocks) -> None:
             ]
             for r in b["starts"]
         ],
+    )
+    R.md()
+    R.md(
+        "The comparison's failing case is this tree at 4 dB against "
+        f"{name} at 10 dB, the same starts: "
+        + ", ".join(
+            f"{float(r['diff_ms']):.0f} ms later ({float(r['fc_ghz']):.1f} "
+            f"GHz, {float(r['rate_hz_s']):g} Hz/s)"
+            for r in b["control"]
+        )
+        + "."
     )
     R.md()
 
@@ -2533,21 +2556,25 @@ def limits(
         "slipped",
         "flag_down",
     )
+    # A row of the control is one draw, and each has to have failed.
     ctl = [r for c, at in cells.items() if c[0] != "refine" for r in at]
-    n_ctl, *lost = _rate_sum(ctl, "draws", "late", "slipped", "flag_down")
     R.limit(
         len(good) == 4
         and all(
             _rate_sum(at, "draws")[0] >= PASS_DRAWS for at in good.values()
         )
         and bad == [0, 0, 0]
-        and n_ctl > 0
-        and sum(lost) >= n_ctl,
+        and len(ctl) == 4 * PASS_NO_RATE_DRAWS
+        and all(
+            int(r["draws"]) == 1
+            and int(r["late"]) + int(r["slipped"]) + int(r["flag_down"]) > 0
+            for r in ctl
+        ),
         f"without pre-compensation, over the peak of the steepest pass, "
         f"{n} runs of a minute at 4 and 10 dB are all `locked` within "
         f"{PASS_LOCK_S:g} s and stay so to the end with no slip, "
         f"{PASS_DRAWS} a cell; with the loop's rate taken away none of "
-        f"{n_ctl} is",
+        f"{len(ctl)} is",
     )
     try:
         Ccsds415Receiver(
@@ -2763,17 +2790,26 @@ def limits(
     late = max(
         (float(r["diff_ms"]) for r in against["starts"]), default=math.nan
     )
+    over = min(
+        (float(r["diff_lo"]) for r in against["control"]), default=math.nan
+    )
     R.limit(
         len(against["starts"]) == 8
         and all(
             int(r["starts"]) >= RELEASE_STARTS
             and float(r["diff_hi"]) <= RELEASE_LATER_MS
             for r in against["starts"]
+        )
+        and len(against["control"]) == 4
+        and all(
+            float(r["diff_lo"]) > RELEASE_LATER_MS for r in against["control"]
         ),
         f"[{len(against['starts'])} cells of {RELEASE_STARTS} starts, the "
         f"same draws as {name}] the median start has `locked` at most "
         f"{RELEASE_LATER_MS:.0f} ms later than on {name}, at 99% confidence: "
-        f"{late:.0f} ms at the most",
+        f"{late:.0f} ms at the most. With 6 dB less signal than {name} is "
+        "given it is over that in every cell, at least "
+        f"{over:.0f} ms",
     )
 
 
@@ -3085,7 +3121,7 @@ def build(write: bool = True) -> Report:
     section_pass(rate["pass"])
     section_leaves(leaves, cuts)
     against = _blocks(
-        _release_text(), "data/release.txt", ("bursts", "starts")
+        _release_text(), "data/release.txt", ("bursts", "starts", "control")
     )
     section_release(against)
     review(sw, bsw)
@@ -3583,6 +3619,35 @@ def _sweep_certify(base: Path, name: str, errors: int) -> None:
                     ),
                 }
             )
+    # The lock times' control: this tree with 6 dB less signal than the
+    # release is given, start by start.
+    control: list[dict[str, object]] = []
+    for fc in ("2.2", "2.8"):
+        weak, strong = (
+            [
+                r
+                for run in starts[fc, es][i]
+                for r in _blocks(run.result(), "the starts", ())["pullin"]
+            ]
+            for i, es in ((0, "4"), (1, "10"))
+        )
+        for rate in sorted({abs(float(r["rate_hz_s"])) for r in weak}):
+            control.append(
+                {
+                    "fc_ghz": fc,
+                    "rate_hz_s": f"{rate:g}",
+                    **_starts_cell(
+                        *(
+                            [
+                                r
+                                for r in rows
+                                if abs(float(r["rate_hz_s"])) == rate
+                            ]
+                            for rows in (weak, strong)
+                        )
+                    ),
+                }
+            )
     # Every result is in: now the files and their stamps.
     stamp = run_stamp(ROOT)
     BER_SWEEP.write_text(
@@ -3603,7 +3668,8 @@ def _sweep_certify(base: Path, name: str, errors: int) -> None:
         join_rates([raw[at].result() for at in points]), encoding="utf-8"
     )
     RELEASE.write_text(
-        _csv("bursts", ber) + _csv("starts", lock), encoding="utf-8"
+        _csv("bursts", ber) + _csv("starts", lock) + _csv("control", control),
+        encoding="utf-8",
     )
     for path in (BER_PROVENANCE, BER_RATES_PROVENANCE):
         path.write_text(stamp + "\n", encoding="utf-8")

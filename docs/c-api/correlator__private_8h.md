@@ -69,6 +69,7 @@ _The correlator's detection layer: the ring, the noise estimate, the one peak pi
 
 | Type | Name |
 | ---: | :--- |
+|  double | [**dp\_\_correlator\_dwell\_fill\_at**](#function-dp__correlator_dwell_fill_at) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state, double back) <br>[_**dp\_correlator\_dwell\_fill()**_](correlator__core_8h.md#function-dp_correlator_dwell_fill) _as it was_`back` _samples ago; 0 before the engine's first sample._ |
 |  size\_t | [**dp\_\_search\_consumed**](#function-dp__search_consumed) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st) <br>[_**dp\_correlator\_consumed()**_](correlator__core_8h.md#function-dp_correlator_consumed) _on a search flavor._ |
 |  void | [**dp\_\_search\_destroy**](#function-dp__search_destroy) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st) <br>[_**dp\_correlator\_destroy()**_](correlator__core_8h.md#function-dp_correlator_destroy) _on a search flavor._ |
 |  void | [**dp\_\_search\_get\_state**](#function-dp__search_get_state) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, void \* blob) <br>[_**dp\_correlator\_get\_state()**_](correlator__core_8h.md#function-dp_correlator_get_state) _on a search flavor._ |
@@ -164,6 +165,23 @@ typedef int(* dp_det_frame_step_fn) (void *obj, const float _Complex *frame, voi
 <hr>
 ## Public Functions Documentation
 
+
+
+
+### function dp\_\_correlator\_dwell\_fill\_at 
+
+[_**dp\_correlator\_dwell\_fill()**_](correlator__core_8h.md#function-dp_correlator_dwell_fill) _as it was_`back` _samples ago; 0 before the engine's first sample._
+```C++
+double dp__correlator_dwell_fill_at (
+    const dp_correlator_state_t * state,
+    double back
+) 
+```
+
+
+
+
+<hr>
 
 
 

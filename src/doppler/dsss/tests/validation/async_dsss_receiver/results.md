@@ -48,7 +48,9 @@ The header's lock and lifecycle claims, each pinned in `native/tests/async_dsss_
 | at 5 dB on a 500 Hz/s ramp, the same point, it reaches tracking with a finite Doppler (whether it decodes there is not asserted) | `_test_spec_combined_scenario_at_spec_floor` |
 | a state saved by an earlier version is refused, and nothing in the receiver changes | `_test_an_older_state_is_refused_whole` |
 | `differential` acts in a demap this object does not offer: steps()' symbols are the same either way (`@param differential`, #2471) | `_test_differential_does_not_change_the_symbols` |
-| telemetry's `.epoch.n` and `.epoch.t` name each code period and where it closed: on the nominal period while it searches, on the despreader's own code after; the pair comes last in its group | `_test_tlm_epoch_axis`; against the emitter's truth, section 2.12 |
+| telemetry's `.epoch.n` numbers each code period on the sample that closed it: on the nominal period while it searches, on the despreader's own code after | `_test_tlm_epoch_axis`; against the emitter's truth, section 2.12 |
+| a telemetry record is on the input sample of its event, the same however the input is cut into blocks | `_test_tlm_part_places`, `_test_tlm_life_places`, `_test_tlm_refine_places`; against the emitter's truth, section 2.12 |
+| and that place does not drift: ten minutes of tracking on, each record is on the same sample | `_test_tlm_places_do_not_drift` |
 | a probe attached changes no symbol, no flag and no state, through a search, a refine, tracking, a coast and a release, nor does attaching or detaching in mid-track | `_test_telemetry_moves_no_output` |
 | a new receiver's search asks for four threads (`DP_ASYNC_DSSS_RX_SEARCH_THREADS`), or the online cores when there are fewer, and starts none before its first steps() call; the symbols are the same at any count (section 4) | `_test_search_threads_default`, `_test_threads_change_nothing_but_cost` |
 | the hand-over's fine estimate, where it searches chirp rates, runs on the count `set_threads()` asked for, and the symbols are the same | `_test_fine_estimate_takes_the_threads`; the estimator's own report, section 2.12, for the search |
@@ -301,15 +303,15 @@ Not covered: a dropout longer than 1 s, a signal below the design C/N0, and a re
 
 ### 2.12 The code epoch the telemetry counts
 
-Four captures of one emitter's life, noise, arrival, three fades and departure (`validate_async_dsss_receiver_lock --telemetry DIR --emit`, 2.6 s each). While the receiver tracks, `.epoch.t` says where each code period closed. The table compares that with where the emitter's own code period ended, less the code error the receiver has at that instant. The count is `.epoch.n` at the end, against the time gone by in nominal code periods. The last row is the first capture with every close moved half a chip. What each probe shows is drawn in the [measurements](../../../../../../docs/design/async-dsss-receiver-measurements.md#1235-what-was-measured-2026-12-24-a-signals-life-on-the-code-epoch).
+Four captures of one emitter's life, noise, arrival, three fades and departure (`validate_async_dsss_receiver_lock --telemetry DIR --emit`, 2.6 s each). While the receiver tracks, `.phase.code` is its code NCO's phase on the record's own input sample, once a code period. The table compares that with the emitter's code phase on the same sample, less the code error the receiver has there. A record one sample off would read 0.28 of a chip or more. The count is `.epoch.n` at the end, against the time gone by in nominal code periods. The last row is the first capture with every phase moved half a chip. What each probe shows is drawn in the [measurements](../../../../../../docs/design/async-dsss-receiver-measurements.md#1235-what-was-measured-2026-12-24-a-signals-life-on-the-code-epoch).
 
-| story | closes while tracking | placed | furthest off, chips | last number | elapsed, periods | steps |
+| story | phases while tracking | placed | furthest off, chips | last number | elapsed, periods | steps |
 |---|---|---|---|---|---|---|
-| lifecycle-10db | 9,098 | 9,098 | 0.0029 | 10398 | 10397.97 | 1, 2 |
-| lifecycle-4db | 9,098 | 9,098 | 0.0031 | 10398 | 10397.97 | 1, 2 |
-| lifecycle-10db-lo | 7,193 | 7,193 | 0.0018 | 8169 | 8169.26 | 1 |
-| lifecycle-4db-lo | 7,193 | 7,193 | 0.0025 | 8169 | 8169.26 | 1 |
-| lifecycle-10db, moved 0.5 chip | 9,098 | 9,098 | 0.5025 | 10398 | 10397.97 | 1, 2 |
+| lifecycle-10db | 9,097 | 9,097 | 0.0035 | 10398 | 10397.97 | 1, 2 |
+| lifecycle-4db | 9,097 | 9,097 | 0.0035 | 10398 | 10397.97 | 1, 2 |
+| lifecycle-10db-lo | 7,192 | 7,192 | 0.0027 | 8169 | 8169.26 | 1 |
+| lifecycle-4db-lo | 7,192 | 7,192 | 0.0028 | 8169 | 8169.26 | 1 |
+| lifecycle-10db, moved 0.5 chip | 9,097 | 9,097 | 0.5035 | 10398 | 10397.97 | 1, 2 |
 
 
 ### 2.13 The steepest Doppler rate (`data/rate.txt`)
@@ -454,8 +456,8 @@ The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits retired with 
 | PASS | [415.1-B-1, both links] a steady signal is never let go in 600 s, at 4 dB: 4 draws |
 | PASS | [415.1-B-1] no run of symbols is inverted while `locked` and `polarity_known` are both up (337 draws have one under `locked` alone) |
 | PASS | [415.1-B-1] a signal that leaves, returns or carries no data gives the same symbols and the same release in calls of a second: 192 of 192 draws, byte for byte |
-| PASS | [415.1-B-1, 4 and 10 dB, both carriers] every code epoch the telemetry closes while tracking is within 0.01 chip of the receiver's code against the emitter's |
-| PASS | [2.8 GHz 10 dB] and the limit rejects closes 0.5 chip late |
+| PASS | [415.1-B-1, 4 and 10 dB, both carriers] the code phase on every telemetry record while tracking is within 0.01 chip of the receiver's code against the emitter's |
+| PASS | [2.8 GHz 10 dB] and the limit rejects phases 0.5 chip off |
 | PASS | [415.1-B-1, 4 and 10 dB, both carriers] over a story the epoch count stays within one of the time gone by |
 | PASS | [the committed sweep, 8 points] on data symbols the receiver is within 1 dB of the BPSK bound at every point: at most 0.93 dB, at 2.8 GHz and 5 dB |
 | PASS | [the committed sweep in a 12 MSa/s capture, 8 points] on data symbols the receiver is within 1 dB of the BPSK bound at every point, at most 0.86 dB at 99% confidence, and every burst settles and ends aligned |

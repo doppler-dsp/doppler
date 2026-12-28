@@ -152,7 +152,7 @@ it back), and it is measured directly:
 - A trial's recovery is one of four verdicts, in precedence order:
 
     - **slipped**: a whole-symbol slip in a scored period. The count is the
-        receiver's strobe-time probe `rx.sym.t` read against the truth
+        receiver's own place for each strobe, read against the truth
         (`n_slips`, `slip_net` per period; `--tau-trace FILE` writes the
         trace): consecutive strobes in consecutive transmitted symbols, a
         step of 0 a symbol emitted twice, a step of 2 one skipped. A slip

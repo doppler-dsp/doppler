@@ -120,6 +120,7 @@
  *                                                   within CHECK_MAX_S
  */
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
+#include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
 #include "doppler/awgn/awgn_core.h"
 #include "doppler/clib_common.h"
 #include "doppler/doppler_channel/doppler_channel_core.h"
@@ -539,7 +540,6 @@ crossing_in_watch (int ev)
 #define LV_ON_HZ 100.0  /* on the signal: its carrier and its chip */
 #define LV_ON_CHIP 1.0
 #define LV_RUN 32 /* symbols in a run                                  */
-#define LV_RECS (1u << 14)
 
 enum
 {
@@ -691,11 +691,13 @@ lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
       code, DP_CCSDS_415_SF, fc, DP_CCSDS_415_FADE_HOLD_S, true, fs, !raw,
       NULL);
-  dp_tlm_t *tlm = dp_tlm_create (LV_RECS);
+  /* The receiver places its strobes while telemetry is attached. Nobody
+     reads the records here, so each probe writes its first and no more. */
+  dp_tlm_t *tlm = dp_tlm_create (1u << 12);
   DP_REQUIRE (rx != NULL && tlm != NULL && rx->reacquire);
-  DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1)
+  DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", UINT32_MAX)
               == DP_OK);
-  const int    id = dp_tlm_probe_id (tlm, "rx.sym.t");
+  dp__async_dsss_receiver_keep_strobes (rx, 1);
   const double unc
       = raw ? DP_CCSDS_415_RAW_SPAN_PPM * 1e-6 * fc : DP_CCSDS_415_SPAN_HZ;
   /* A run over ten seconds cannot move at the steepest rate and stay in the
@@ -731,11 +733,10 @@ lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
   dp_awgn_state_t *g = dp_awgn_create (
       seed * 7919u + 1u,
       dp_awgn_amplitude_for_snr ((float)(cn0 - 10.0 * log10 (fs)), 1.0f));
-  const size_t    cap  = dp_async_dsss_receiver_steps_max_out (rx, LV_PUSH);
-  float _Complex *x    = dp_xmallocn (LV_PUSH, sizeof *x);
-  float _Complex *w    = dp_xmallocn (LV_PUSH, sizeof *w);
-  float _Complex *y    = dp_xmallocn (cap, sizeof *y);
-  dp_tlm_rec_t   *recs = dp_xmallocn (LV_RECS, sizeof *recs);
+  const size_t    cap = dp_async_dsss_receiver_steps_max_out (rx, LV_PUSH);
+  float _Complex *x   = dp_xmallocn (LV_PUSH, sizeof *x);
+  float _Complex *w   = dp_xmallocn (LV_PUSH, sizeof *w);
+  float _Complex *y   = dp_xmallocn (cap, sizeof *y);
   DP_REQUIRE (g != NULL);
 
   lv_twin_t tw = { 0 };
@@ -838,17 +839,15 @@ lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
               && t + dt >= since + LV_HOLD_S)
             o->back_ms = 1e3 * (since - arrives);
         }
-      o->ends_on         = q.locked && on;
-      size_t       k_sym = 0;
-      const size_t nr    = dp_tlm_read (tlm, LV_RECS, recs, LV_RECS);
-      for (size_t j = 0; j < nr; j++)
+      o->ends_on = q.locked && on;
+      /* A strobe for each symbol, in order. */
+      size_t        n_st;
+      const double *strobe = dp__async_dsss_receiver_get_strobes (rx, &n_st);
+      DP_REQUIRE (n_st == n);
+      for (size_t k = 0; k < n; k++)
         {
-          if ((int)recs[j].probe != id)
-            continue;
-          const size_t k = k_sym++;
-          const double T
-              = (double)recs[j].n + (double)recs[j].value - (double)b_at;
-          if (!(q.locked && on) || k >= n || !(T >= 0.0))
+          const double T = (double)(at - b_at) + strobe[k];
+          if (!(q.locked && on) || !(T >= 0.0))
             continue;
           const long sym = dp_air_truth (air, 0, (uint64_t)T).symbol;
           if (sym < 0)
@@ -878,7 +877,6 @@ lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
       free (tw.y);
       dp_async_dsss_receiver_destroy (tw.rx);
     }
-  free (recs);
   free (y);
   free (w);
   free (x);

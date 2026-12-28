@@ -53,8 +53,8 @@
  * mapped back through the channel's dilation and delay
  * (dp_doppler_channel_excess(), dp_doppler_channel_get_delay_samples()), the
  * converter's group delay and the emitter's lag, onto the synth's own chip
- * clock. A receiver's ".phase.car" and ".phase.code" probes, stamped at the
- * same sample, are compared against these.
+ * clock. A receiver's ".phase.car" and ".phase.code" records are compared
+ * against these at their own samples.
  *
  * The truth is not bit-identical across the refactor that added the carrier
  * track: under -ffast-math the reassociated closed forms move code_chips and

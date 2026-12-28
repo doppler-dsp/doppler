@@ -533,6 +533,9 @@ typedef struct
 #define DP_CORRELATOR_SEARCH_EXTRA_OFF                                       \
   (sizeof (dp_state_hdr_t) + sizeof (uint64_t))
 
+double dp__correlator_dwell_fill_at (const dp_correlator_state_t *state,
+                                     double back);
+
 #endif /* DP_CORRELATOR_PRIVATE_H */
 ```
 

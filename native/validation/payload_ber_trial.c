@@ -55,6 +55,7 @@
  */
 #include "async_dsss_receiver_common.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
+#include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
 #include "doppler/ber/ber_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/dp_tlm/dp_tlm_core.h"
@@ -481,14 +482,11 @@ pbt_align_all (const pbt_rx_t *r, const dp_s415_draw_t *pd, const uint8_t *cls,
     }
 }
 
-/* The strobe trace, placed on the truth: one rx.sym.t record becomes one
-   strobe (time, symbol, phase within it, step). The per-block read and the
-   end-of-run read of a --tlm-trace capture both feed this one function, so
-   the two paths cannot drift. */
+/* The strobe trace, placed on the truth: each symbol's strobe becomes one row
+   (time, symbol, phase within it, step). */
 typedef struct
 {
   const dp_air_t *air;
-  int             id_t;
   double          cps;
   long           *sym;
   int            *dq;
@@ -499,18 +497,21 @@ typedef struct
   FILE           *trace;
 } pbt_strobes_t;
 
+/* The strobes of the call @p rx has just made, whose first sample was @p at.
+ */
 static void
-pbt_strobes_take (pbt_strobes_t *s, const dp_tlm_rec_t *recs, size_t ng)
+pbt_strobes_take (pbt_strobes_t *s, const dp_async_dsss_receiver_state_t *rx,
+                  uint64_t at)
 {
-  for (size_t j = 0; j < ng && s->n < s->cap; j++)
+  size_t        n;
+  const double *strobe = dp__async_dsss_receiver_get_strobes (rx, &n);
+  for (size_t j = 0; j < n && s->n < s->cap; j++)
     {
-      if ((int)recs[j].probe != s->id_t)
-        continue;
-      const double T = (double)recs[j].n + (double)recs[j].value;
+      const double T = (double)at + strobe[j];
       if (!isfinite (T) || T < 0.0)
         continue; /* no chain to place it on: before the first seed */
       /* tx_chips at a fractional sample: the line between the samples
-         either side, as _test_sym_t_on_the_truth reads it. */
+         either side, as _test_strobes_on_the_truth reads it. */
       const uint64_t k  = (uint64_t)floor (T);
       const double   c0 = dp_air_truth (s->air, 0, k).tx_chips;
       const double   c1 = dp_air_truth (s->air, 0, k + 1).tx_chips;
@@ -709,10 +710,11 @@ main (int argc, char **argv)
   const size_t   n_blk  = (size_t)(n_samp / PBT_PUSH);
   const size_t   cap    = (size_t)(secs * DP_CCSDS_415_SYM) + 4096;
 
-  /* The strobe trace, the slip count's source: the receiver's "rx.sym.t"
-     probe places each emitted symbol's strobe on the input clock (pinned to
-     the truth by test_async_dsss_receiver_core.c, _test_sym_t_on_the_truth,
-     and changing nothing it reports beside, _test_sym_t_changes_nothing).
+  /* The strobe trace, the slip count's source: the receiver places each
+     symbol's strobe on the input clock (pinned to the truth by
+     test_async_dsss_receiver_core.c, _test_strobes_on_the_truth, and changing
+     nothing, _test_strobes_change_nothing). It does so with telemetry
+     attached.
      Through the truth's transmitted chip count that is a position in
      transmitted symbols: on time, the strobe sits mid-symbol. Consecutive
      strobes land in consecutive symbols; a step of 0 is a symbol emitted
@@ -723,13 +725,11 @@ main (int argc, char **argv)
   dp_tlm_t *tlm = dp_tlm_create (1u << 16);
   DP_REQUIRE (
       tlm && dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1) == DP_OK);
-  const int id_t = dp_tlm_probe_id (tlm, "rx.sym.t");
-  DP_REQUIRE (id_t >= 0);
+  dp__async_dsss_receiver_keep_strobes (rx, 1);
   /* --tlm-trace: every record the receiver delivers, filed by the
      capture (scripts/plot_capture.py reads it). The trial's own
      get_locked is an emitted probe, so the plot shows it on the same
-     axis. The ring is drained at each block boundary, so the strobes
-     are placed from the filed records at the end of the run. */
+     axis. */
   const char *tlm_path = NULL;
   for (int i = 1; i + 1 < argc; i++)
     if (strcmp (argv[i], "--tlm-trace") == 0)
@@ -753,7 +753,7 @@ main (int argc, char **argv)
   FILE *trace = tpath ? fopen (tpath, "w") : NULL;
   DP_REQUIRE (!tpath || trace);
   pbt_strobes_t sb
-      = { &air, id_t, cps, st_sym, st_dq, st_ph, 0, cap, LONG_MIN, trace };
+      = { &air, cps, st_sym, st_dq, st_ph, 0, cap, LONG_MIN, trace };
   float complex *x      = dp_xmalloc (PBT_PUSH * sizeof *x);
   float complex *out    = dp_xmalloc (cap * sizeof *out);
   uint8_t       *lock_j = dp_xmalloc (cap); /* the lock flag at each output */
@@ -815,9 +815,9 @@ main (int argc, char **argv)
                          gy_x, gq_x, 1);
       const size_t got = dp_async_dsss_receiver_steps (
           rx, x, PBT_PUSH, out + n_out, cap - n_out);
-      if (!tcap)
-        pbt_strobes_take (&sb, recs,
-                          dp_tlm_read (tlm, 1u << 16, recs, 1u << 16));
+      pbt_strobes_take (&sb, rx, air.n_out - PBT_PUSH);
+      if (!tcap) /* nobody reads the records: make room for the next */
+        (void)dp_tlm_read (tlm, 1u << 16, recs, 1u << 16);
       const int locked = dp_async_dsss_receiver_get_symbol_locked (rx) != 0;
       if (tlm_path)
         dp_tlm_emit (tlm, id_gl, (double)locked);
@@ -836,13 +836,7 @@ main (int argc, char **argv)
   if (tcap)
     {
       DP_REQUIRE (rx_tlm_capture_finish (tcap, rx, tlm_path, NULL) == 0);
-      tcap     = NULL;
-      FILE *tf = fopen (tlm_path, "rb");
-      DP_REQUIRE (tf != NULL);
-      size_t got_r;
-      while ((got_r = fread (recs, sizeof *recs, 1u << 16, tf)) > 0)
-        pbt_strobes_take (&sb, recs, got_r);
-      DP_REQUIRE (fclose (tf) == 0);
+      tcap = NULL;
     }
   const double t_sync
       = sync_blk < 0 ? NAN

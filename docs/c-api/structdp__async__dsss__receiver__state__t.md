@@ -99,13 +99,6 @@ _Composed receiver state._ [More...](#detailed-description)
 |  double | [**pick\_phase**](#variable-pick_phase)  <br> |
 |  size\_t | [**pick\_want**](#variable-pick_want)  <br> |
 |  bool | [**pooled**](#variable-pooled)  <br> |
-|  size\_t | [**pt\_cap**](#variable-pt_cap)  <br> |
-|  uint64\_t | [**pt\_n**](#variable-pt_n)  <br> |
-|  double | [**pt\_rc\_gd**](#variable-pt_rc_gd)  <br> |
-|  uint64\_t | [**pt\_rc\_out**](#variable-pt_rc_out)  <br> |
-|  double \* | [**pt\_ring**](#variable-pt_ring)  <br> |
-|  int | [**pt\_valid**](#variable-pt_valid)  <br> |
-|  double | [**pt\_wrap\_t**](#variable-pt_wrap_t)  <br> |
 |  size\_t | [**rank**](#variable-rank)  <br> |
 |  [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* | [**rc**](#variable-rc)  <br> |
 |  bool | [**reacquire**](#variable-reacquire)  <br> |
@@ -119,6 +112,7 @@ _Composed receiver state._ [More...](#detailed-description)
 |  size\_t | [**ref\_trans**](#variable-ref_trans)  <br> |
 |  size\_t | [**ref\_win**](#variable-ref_win)  <br> |
 |  bool | [**refine**](#variable-refine)  <br> |
+|  int64\_t \* | [**refine\_at**](#variable-refine_at)  <br> |
 |  double | [**refine\_design\_margin\_db**](#variable-refine_design_margin_db)  <br> |
 |  size\_t | [**refine\_det\_blocks**](#variable-refine_det_blocks)  <br> |
 |  [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* | [**refine\_dll**](#variable-refine_dll)  <br> |
@@ -135,6 +129,7 @@ _Composed receiver state._ [More...](#detailed-description)
 |  size\_t | [**refine\_min\_blocks**](#variable-refine_min_blocks)  <br> |
 |  size\_t | [**refine\_n\_fft**](#variable-refine_n_fft)  <br> |
 |  uint64\_t | [**refine\_periods**](#variable-refine_periods)  <br> |
+|  uint64\_t \* | [**refine\_place**](#variable-refine_place)  <br> |
 |  [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* | [**refine\_rc**](#variable-refine_rc)  <br> |
 |  float \_Complex \* | [**refine\_rc\_out\_buf**](#variable-refine_rc_out_buf)  <br> |
 |  size\_t | [**refine\_rc\_out\_cap**](#variable-refine_rc_out_cap)  <br> |
@@ -158,6 +153,8 @@ _Composed receiver state._ [More...](#detailed-description)
 |  size\_t | [**srch\_hist\_len**](#variable-srch_hist_len)  <br> |
 |  uint64\_t | [**srch\_n**](#variable-srch_n)  <br> |
 |  uint64\_t | [**srch\_origin**](#variable-srch_origin)  <br> |
+|  uint64\_t \* | [**srch\_place**](#variable-srch_place)  <br> |
+|  size\_t | [**srch\_place\_cap**](#variable-srch_place_cap)  <br> |
 |  double | [**srch\_ratio**](#variable-srch_ratio)  <br> |
 |  [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* | [**srch\_rs**](#variable-srch_rs)  <br> |
 |  size\_t | [**srch\_warm**](#variable-srch_warm)  <br> |
@@ -165,20 +162,21 @@ _Composed receiver state._ [More...](#detailed-description)
 |  uint64\_t | [**state\_samples**](#variable-state_samples)  <br> |
 |  float \_Complex \* | [**steps\_buf**](#variable-steps_buf)  <br> |
 |  size\_t | [**steps\_cap**](#variable-steps_cap)  <br> |
+|  struct dp\_\_adr\_strobes \* | [**strobes**](#variable-strobes)  <br> |
 |  uint32\_t | [**sym\_blk**](#variable-sym_blk)  <br> |
 |  uint32\_t | [**sym\_down**](#variable-sym_down)  <br> |
-|  double \* | [**sym\_t\_buf**](#variable-sym_t_buf)  <br> |
-|  size\_t | [**sym\_t\_cap**](#variable-sym_t_cap)  <br> |
-|  int | [**sym\_t\_off**](#variable-sym_t_off)  <br> |
 |  uint32\_t | [**sym\_up**](#variable-sym_up)  <br> |
 |  double | [**symbol\_rate**](#variable-symbol_rate)  <br> |
 |  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**tlm**](#variable-tlm)  <br> |
 |  int32\_t | [**tlm\_acq\_fill**](#variable-tlm_acq_fill)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_call**](#variable-tlm_call)  <br> |
 |  int32\_t | [**tlm\_cn0**](#variable-tlm_cn0)  <br> |
 |  int32\_t | [**tlm\_coast**](#variable-tlm_coast)  <br> |
 |  uint32\_t | [**tlm\_decim**](#variable-tlm_decim)  <br> |
+|  uint64\_t | [**tlm\_due**](#variable-tlm_due)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_epoch**](#variable-tlm_epoch)  <br> |
 |  int32\_t | [**tlm\_epoch\_n**](#variable-tlm_epoch_n)  <br> |
-|  int32\_t | [**tlm\_epoch\_t**](#variable-tlm_epoch_t)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_estimate**](#variable-tlm_estimate)  <br> |
 |  int32\_t | [**tlm\_fine\_fill**](#variable-tlm_fine_fill)  <br> |
 |  int32\_t | [**tlm\_fine\_hz**](#variable-tlm_fine_hz)  <br> |
 |  int32\_t | [**tlm\_fine\_i**](#variable-tlm_fine_i)  <br> |
@@ -190,19 +188,26 @@ _Composed receiver state._ [More...](#detailed-description)
 |  int32\_t | [**tlm\_handover**](#variable-tlm_handover)  <br> |
 |  int32\_t | [**tlm\_ho\_src**](#variable-tlm_ho_src)  <br> |
 |  int32\_t | [**tlm\_hold**](#variable-tlm_hold)  <br> |
+|  int64\_t | [**tlm\_off**](#variable-tlm_off)  <br> |
+|  double | [**tlm\_on**](#variable-tlm_on)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_period**](#variable-tlm_period)  <br> |
 |  int32\_t | [**tlm\_phase\_car**](#variable-tlm_phase_car)  <br> |
 |  int32\_t | [**tlm\_phase\_code**](#variable-tlm_phase_code)  <br> |
 |  char | [**tlm\_prefix**](#variable-tlm_prefix)  <br> |
 |  int32\_t | [**tlm\_refused**](#variable-tlm_refused)  <br> |
 |  int32\_t | [**tlm\_release**](#variable-tlm_release)  <br> |
 |  int32\_t | [**tlm\_state**](#variable-tlm_state)  <br> |
+|  int | [**tlm\_state\_was**](#variable-tlm_state_was)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_status**](#variable-tlm_status)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_sum**](#variable-tlm_sum)  <br> |
 |  int32\_t | [**tlm\_sym\_den**](#variable-tlm_sym_den)  <br> |
 |  int32\_t | [**tlm\_sym\_lock**](#variable-tlm_sym_lock)  <br> |
 |  int32\_t | [**tlm\_sym\_locked**](#variable-tlm_sym_locked)  <br> |
 |  int32\_t | [**tlm\_sym\_num**](#variable-tlm_sym_num)  <br> |
-|  int32\_t | [**tlm\_sym\_t**](#variable-tlm_sym_t)  <br> |
+|  int64\_t \* | [**track\_at**](#variable-track_at)  <br> |
 |  float \_Complex \* | [**track\_dll\_out\_buf**](#variable-track_dll_out_buf)  <br> |
 |  size\_t | [**track\_dll\_out\_cap**](#variable-track_dll_out_cap)  <br> |
+|  uint64\_t \* | [**track\_place**](#variable-track_place)  <br> |
 |  float \_Complex \* | [**track\_rc\_out\_buf**](#variable-track_rc_out_buf)  <br> |
 |  size\_t | [**track\_rc\_out\_cap**](#variable-track_rc_out_cap)  <br> |
 |  size\_t | [**tsamps**](#variable-tsamps)  <br> |
@@ -1380,130 +1385,6 @@ set\_pooled(): not holding means idle, not searching (§6 of the design page).
 
 
 
-### variable pt\_cap 
-
-```C++
-size_t dp_async_dsss_receiver_state_t::pt_cap;
-```
-
-
-
-Ring length, a power of two, from the chain's delays at build. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable pt\_n 
-
-```C++
-uint64_t dp_async_dsss_receiver_state_t::pt_n;
-```
-
-
-
-Partials the Dll has emitted since the build. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable pt\_rc\_gd 
-
-```C++
-double dp_async_dsss_receiver_state_t::pt_rc_gd;
-```
-
-
-
-The rate converter's group delay, partials. 
-
-
-        
-
-<hr>
-
-
-
-### variable pt\_rc\_out 
-
-```C++
-uint64_t dp_async_dsss_receiver_state_t::pt_rc_out;
-```
-
-
-
-Rate-converter outputs since the build. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable pt\_ring 
-
-```C++
-double* dp_async_dsss_receiver_state_t::pt_ring;
-```
-
-
-
-Owned: each partial's centre, an input- sample time; indexed by partial mod pt\_cap. 
-
-
-        
-
-<hr>
-
-
-
-### variable pt\_valid 
-
-```C++
-int dp_async_dsss_receiver_state_t::pt_valid;
-```
-
-
-
-0 after set\_state(): the counts above do not name this chain's stream. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable pt\_wrap\_t 
-
-```C++
-double dp_async_dsss_receiver_state_t::pt_wrap_t;
-```
-
-
-
-Input-sample time of the code NCO's last wrap: the start of the epoch in progress. NaN until one is seen. 
- 
-
-
-        
-
-<hr>
-
-
-
 ### variable rank 
 
 ```C++
@@ -1728,6 +1609,24 @@ bool dp_async_dsss_receiver_state_t::refine;
 
 
 Config: a seed refines its Doppler before tracking; false hands the seed straight to tracking (see [**dp\_async\_dsss\_receiver\_create()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create)). 
+
+
+        
+
+<hr>
+
+
+
+### variable refine\_at 
+
+```C++
+int64_t* dp_async_dsss_receiver_state_t::refine_at;
+```
+
+
+
+Owned: track\_at's, for the refine's Dll. 
+ 
 
 
         
@@ -2011,6 +1910,24 @@ uint64_t dp_async_dsss_receiver_state_t::refine_periods;
 
 
 Code periods the refine stage has processed since the seed. It stops at the period the refine decides in, so it is the same whatever the block size (#2395). With fine\_on it is the refine's clock. In the state blob (v28). 
+
+
+        
+
+<hr>
+
+
+
+### variable refine\_place 
+
+```C++
+uint64_t* dp_async_dsss_receiver_state_t::refine_place;
+```
+
+
+
+Owned scratch: the input sample each of refine\_rc\_out\_buf's is on. 
+ 
 
 
         
@@ -2428,6 +2345,42 @@ Running: input index (of samples\_in) the resampler last restarted at.
 
 
 
+### variable srch\_place 
+
+```C++
+uint64_t* dp_async_dsss_receiver_state_t::srch_place;
+```
+
+
+
+Owned scratch: the input sample each of the search's is on, for its records; grown while attached. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable srch\_place\_cap 
+
+```C++
+size_t dp_async_dsss_receiver_state_t::srch_place_cap;
+```
+
+
+
+Capacity of srch\_place. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable srch\_ratio 
 
 ```C++
@@ -2553,6 +2506,19 @@ Capacity of steps\_buf, symbols.
 
 
 
+### variable strobes 
+
+```C++
+struct dp__adr_strobes* dp_async_dsss_receiver_state_t::strobes;
+```
+
+
+
+
+<hr>
+
+
+
 ### variable sym\_blk 
 
 ```C++
@@ -2580,60 +2546,6 @@ uint32_t dp_async_dsss_receiver_state_t::sym_down;
 
 
 Config: blocks in a row to drop. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable sym\_t\_buf 
-
-```C++
-double* dp_async_dsss_receiver_state_t::sym_t_buf;
-```
-
-
-
-Owned, per call: each symbol's time. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable sym\_t\_cap 
-
-```C++
-size_t dp_async_dsss_receiver_state_t::sym_t_cap;
-```
-
-
-
-Its capacity; grow-only. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable sym\_t\_off 
-
-```C++
-int dp_async_dsss_receiver_state_t::sym_t_off;
-```
-
-
-
-Test hook (dp\_\_async\_dsss\_receiver\_sym\_t\_off): 1 keeps the probe registered and silent. 
  
 
 
@@ -2715,6 +2627,24 @@ int32_t dp_async_dsss_receiver_state_t::tlm_acq_fill;
 
 
 
+### variable tlm\_call 
+
+```C++
+dp_tlm_event_t dp_async_dsss_receiver_state_t::tlm_call;
+```
+
+
+
+A call: what counts the input. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable tlm\_cn0 
 
 ```C++
@@ -2769,6 +2699,42 @@ The attach's decimation.
 
 
 
+### variable tlm\_due 
+
+```C++
+uint64_t dp_async_dsss_receiver_state_t::tlm_due;
+```
+
+
+
+The next period's first sample. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_epoch 
+
+```C++
+dp_tlm_event_t dp_async_dsss_receiver_state_t::tlm_epoch;
+```
+
+
+
+An epoch closes. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable tlm\_epoch\_n 
 
 ```C++
@@ -2787,15 +2753,15 @@ int32_t dp_async_dsss_receiver_state_t::tlm_epoch_n;
 
 
 
-### variable tlm\_epoch\_t 
+### variable tlm\_estimate 
 
 ```C++
-int32_t dp_async_dsss_receiver_state_t::tlm_epoch_t;
+dp_tlm_event_t dp_async_dsss_receiver_state_t::tlm_estimate;
 ```
 
 
 
-"&lt;prefix&gt;.epoch.t" id, -1 detached. 
+It has made its estimate. 
  
 
 
@@ -3002,6 +2968,60 @@ int32_t dp_async_dsss_receiver_state_t::tlm_hold;
 
 
 
+### variable tlm\_off 
+
+```C++
+int64_t dp_async_dsss_receiver_state_t::tlm_off;
+```
+
+
+
+The context's index less the receiver's own count of input samples, for this call. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_on 
+
+```C++
+double dp_async_dsss_receiver_state_t::tlm_on;
+```
+
+
+
+The last input sample the chain has run, by the receiver's own count. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_period 
+
+```C++
+dp_tlm_event_t dp_async_dsss_receiver_state_t::tlm_period;
+```
+
+
+
+A tracked period begins. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable tlm\_phase\_car 
 
 ```C++
@@ -3109,6 +3129,60 @@ int32_t dp_async_dsss_receiver_state_t::tlm_state;
 
 
 
+### variable tlm\_state\_was 
+
+```C++
+int dp_async_dsss_receiver_state_t::tlm_state_was;
+```
+
+
+
+The state last reported. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_status 
+
+```C++
+dp_tlm_event_t dp_async_dsss_receiver_state_t::tlm_status;
+```
+
+
+
+A nominal code period begins, or the state changes. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_sum 
+
+```C++
+dp_tlm_event_t dp_async_dsss_receiver_state_t::tlm_sum;
+```
+
+
+
+The refine has one more sum. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable tlm\_sym\_den 
 
 ```C++
@@ -3180,15 +3254,15 @@ int32_t dp_async_dsss_receiver_state_t::tlm_sym_num;
 
 
 
-### variable tlm\_sym\_t 
+### variable track\_at 
 
 ```C++
-int32_t dp_async_dsss_receiver_state_t::tlm_sym_t;
+int64_t* dp_async_dsss_receiver_state_t::track_at;
 ```
 
 
 
-"&lt;prefix&gt;.sym.t" id, -1 detached. 
+Owned: the input sample each of the live Dll's outputs closed on, from the period's first; track\_dll\_out\_cap of them. 
  
 
 
@@ -3225,6 +3299,24 @@ size_t dp_async_dsss_receiver_state_t::track_dll_out_cap;
 
 
 Capacity of track\_dll\_out\_buf, samples. 
+
+
+        
+
+<hr>
+
+
+
+### variable track\_place 
+
+```C++
+uint64_t* dp_async_dsss_receiver_state_t::track_place;
+```
+
+
+
+Owned: the context's index of the partial that brought each of rc's outputs; track\_rc\_out\_cap of them. 
+ 
 
 
         

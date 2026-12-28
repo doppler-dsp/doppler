@@ -14,6 +14,8 @@ the state-serialization round trip is bespoke here rather than in the
 generic `test_state_serialization.py` matrix.
 """
 
+import json
+
 import numpy as np
 import pytest
 
@@ -22,7 +24,7 @@ from doppler.dsss import (
     AsyncDsssReceiver,
     ReceiverStatus,
 )
-from doppler.telemetry import Telemetry
+from doppler.telemetry import EventLog, MemoryCapture, Telemetry
 from doppler.tests._oom import linux_only, run_capped
 from doppler.track import MpskReceiver
 from doppler.track.tests._mpsk_rx_harness import detect_alignment
@@ -733,6 +735,48 @@ def test_telemetry_reports_every_loop_and_survives_a_reseed():
     _feed(rx, x[PRE_SILENCE:])
     got = tlm.read_dict()
     assert all(len(got[name]) == 0 for name in outputs)
+
+
+def test_an_event_is_on_its_sample_of_the_recording(tmp_path):
+    """A SigMF recording of the receiver's input, pushed in uneven blocks: the
+    annotation of a change of state is on the sample that brought it about. A
+    receiver given the recording up to and with that sample is in the new
+    state, and one given it up to that sample is not. Sabotage: the events on
+    their block's first sample -> red."""
+    x, _data = _make_ramp_signal(70.0, seed=21, n_sym=200)
+    x.tofile(tmp_path / "rx.sigmf-data")
+    rx = _new_receiver(70.0)
+    tlm = Telemetry()
+    rx.set_telemetry(tlm, "rx")
+    pos = k = 0
+    with MemoryCapture(tlm, 30_000, None) as cap:
+        while pos < len(x):
+            block = x[pos : pos + (k * 7919) % 30_000 + 1]
+            tlm.set_now(pos)
+            rx.steps(block)
+            pos, k = pos + len(block), k + 1
+    n, state = cap.read_dict(index=True)["rx.state"]
+    names = {1: "refining", 2: "tracking"}
+    log = EventLog(tmp_path / "rx.events")
+    log.set_dataset("rx.sigmf-data")
+    for k in np.flatnonzero(np.diff(state)) + 1:
+        log.append(int(n[k]), names[int(state[k])])
+    log.finalize(str(tmp_path / "rx.sigmf-meta"), fs=FS)
+    log.close()
+
+    meta = json.loads((tmp_path / "rx.sigmf-meta").read_text("utf-8"))
+    recording = np.fromfile(
+        tmp_path / meta["global"]["core:dataset"], np.complex64
+    )
+    notes = meta["annotations"]
+    assert [a["core:label"] for a in notes] == ["refining", "tracking"]
+    for a in notes:
+        at = a["core:sample_start"]
+        with_it, without = _new_receiver(70.0), _new_receiver(70.0)
+        with_it.steps(recording[: at + 1])
+        without.steps(recording[:at])
+        assert with_it.lifecycle == a["core:label"]
+        assert without.lifecycle != a["core:label"]
 
 
 # set_telemetry first attaches the loops to a scratch context, whose ring

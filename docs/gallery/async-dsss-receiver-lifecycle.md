@@ -90,10 +90,11 @@ sigma that [`wfm_awgn_amplitude`][doppler.wfm.wfm_awgn_amplitude] gives for the 
 `set_telemetry(tlm, "rx")` registers every probe the receiver and its
 loops publish, under `rx.`, and a
 [`MemoryCapture`][doppler.telemetry.MemoryCapture]
-keeps every record. `set_now()` stamps each push with its first sample. Each probe
-reports at its own rate, so
-`per_push()` turns the records into one row a push: a probe's last value at or
-before the push, carried over pushes it wrote nothing in.
+keeps every record. `set_now()` numbers each push's first sample, and a record
+carries the input sample on which what it reports happened. Each probe reports
+at its own rate, so `per_push()` turns the records into one row a push: a
+probe's last value before the push ended, carried over pushes it wrote nothing
+in.
 
 ```python
 --8<-- "src/doppler/examples/async_dsss_receiver_lifecycle.py:receiver"

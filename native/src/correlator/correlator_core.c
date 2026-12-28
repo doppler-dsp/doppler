@@ -7286,13 +7286,20 @@ dp_correlator_position (const dp_correlator_state_t *state)
 double
 dp_correlator_dwell_fill (const dp_correlator_state_t *state)
 {
+  return dp__correlator_dwell_fill_at (state, 0.0);
+}
+
+double
+dp__correlator_dwell_fill_at (const dp_correlator_state_t *state, double back)
+{
   const dp_correlator_search_t *const srch = state->search;
   if (!srch)
     return NAN;
   /* A dwell is a whole number of frames. */
   const uint64_t dwell
       = (uint64_t)srch->n_noncoh * srch->coherent_bins * srch->code_bins;
-  return (double)(dp_correlator_position (state) % dwell) / (double)dwell;
+  const double pos = (double)dp_correlator_position (state) - back;
+  return pos > 0.0 ? fmod (pos, (double)dwell) / (double)dwell : 0.0;
 }
 
 int

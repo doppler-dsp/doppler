@@ -30,14 +30,9 @@ What it must stay, whatever is added:
 
 <a id="designed-and-not-built-yet"></a>
 
-> [!IMPORTANT]
-> **Not built yet**
-> ([#4164](https://github.com/doppler-dsp/doppler/issues/4164)): the enables of
-> `CarrierNda` and `AsyncDsssReceiver`, and of the parts the receiver composes.
-> They report on the `block` enable, so a record's `n` is its block's first
-> sample ([which](../guide/telemetry.md#instrumented-objects)), and `.epoch.t`
-> and `.sym.t` say where a code period closed and a symbol came out. Those two
-> go when the records say it themselves.
+> [!NOTE]
+> **On the block's first sample still**: an `AGC`, also as the demodulator's
+> `.agc.*` inside a receiver ([which](../guide/telemetry.md#instrumented-objects)).
 
 ______________________________________________________________________
 
@@ -217,13 +212,15 @@ nothing to correct for.
 An enable is a name its object chooses, `<prefix>.symbol` or
 `<prefix>.dwell`, and `block`, which every context has.
 
-| enable | observed on                                               | whose                                                            |
-| ------ | --------------------------------------------------------- | ---------------------------------------------------------------- |
-| symbol | the input whose push brought the symbol out               | `Costas`, `SymbolSync`, `RateSync`, `MpskReceiver`               |
-| epoch  | the input that closed the code period                     | `Dll`, `Despreader`                                              |
-| steer  | the input that closed the window the code loop steered on | `Dll`                                                            |
-| dwell  | the last input of the dwell                               | `Correlator`, `CarrierAcquisition`                               |
-| block  | not observed: it is the block's first sample              | an AGC, and [what is not built yet](#designed-and-not-built-yet) |
+| enable | observed on                                               | whose                                              |
+| ------ | --------------------------------------------------------- | -------------------------------------------------- |
+| symbol | the input whose push brought the symbol out               | `Costas`, `SymbolSync`, `RateSync`, `MpskReceiver` |
+| update | the input the loop updated on                             | `CarrierNda`                                       |
+| epoch  | the input that closed the code period                     | `Dll`, `Despreader`, `AsyncDsssReceiver`           |
+| steer  | the input that closed the window the code loop steered on | `Dll`                                              |
+| dwell  | the last input of the dwell                               | `Correlator`, `CarrierAcquisition`                 |
+| status | the first input of a code period, and a change of state   | `AsyncDsssReceiver`                                |
+| block  | not observed: it is the block's first sample              | [an AGC](#designed-and-not-built-yet)              |
 
 **Observed is not sent.** A filter reaches back over its own length, and behind
 a decimation by `D` a symbol comes out up to `D - 1` inputs after its strobe. It
@@ -258,7 +255,7 @@ The rules:
 
 ### Parts that hold samples
 
-*For the receiver, [not built yet](#designed-and-not-built-yet).* A part whose
+A part whose
 input is not the caller's, as a demodulator that runs over a code period's
 partial sums, is handed the input sample of each of its inputs. **A partial's is
 the sample on which that partial closed**, noted by the code loop as it closes.
@@ -266,6 +263,17 @@ The end of the period will not do for all of them: a symbol would then be
 observed a period late or not, depending on which partial brought it out, and a
 counter of symbol slips read from those times reports slips where there are
 none. `native/validation/dp_tlm_clock.c` counts them both ways (`partials()`).
+
+**A cadence a part counts itself starts at whole samples.** The receiver's status
+is once a code period, and a code period need not be a whole number of samples.
+Record `k` is on the first sample at or after `k` periods from the first input,
+worked out from `k` each time, so the starts are uneven by one sample and never
+drift.
+
+**A search's records wait until they are certain.** A hit can reach back over
+samples already in, and the state on them is then not searching. So the receiver
+reports a searched period once no hit can reach it. The record is late in the
+stream and right in its sample.
 
 ### A cadence
 

@@ -57,17 +57,14 @@ _A receiver's roles inside an AsyncDsssPool: pooled (idle until seeded) and sear
 | Type | Name |
 | ---: | :--- |
 |  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_\_async\_dsss\_receiver\_create\_cold**](#function-dp__async_dsss_receiver_create_cold) (const uint8\_t \* code, size\_t code\_len, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double fade\_hold\_s, bool reacquire, double code\_only\_s, double doppler\_rate, bool refine, const char \*\* why) <br>[_**dp\_async\_dsss\_receiver\_create()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create) _without its last step, the one use of the search's memory: for a receiver that will not search._ |
+|  const double \* | [**dp\_\_async\_dsss\_receiver\_get\_strobes**](#function-dp__async_dsss_receiver_get_strobes) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t \* n) <br>_The strobes of the last steps() call, one for each symbol it demodulated, in order._  |
+|  void | [**dp\_\_async\_dsss\_receiver\_keep\_strobes**](#function-dp__async_dsss_receiver_keep_strobes) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, int on) <br>_Keep where each symbol's strobe sits inside its symbol: what a measurement of the symbol timing needs. A user's symbol time is its record's sample._  |
 |  int | [**dp\_\_async\_dsss\_receiver\_refine\_decided**](#function-dp__async_dsss_receiver_refine_decided) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Whether the refine has decided: its carrier estimator is ready (and, with the fine hand-over on, the fine dwell is in), or it has given up at its block cap. The one predicate the receiver's own steps() and its period loop ask, exported for a test that stops a stream at that point (a checkpoint taken there) rather than keep a copy that drifts. No caller is promised it._  |
 |  int | [**dp\_async\_dsss\_receiver\_set\_pooled**](#function-dp_async_dsss_receiver_set_pooled) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, bool on) <br>_Make a receiver a pooled one: while it holds nothing it is idle (DP\_ASYNC\_DSSS\_RX\_IDLE), consuming samples without searching, until a controller seeds it (docs/design/async-dsss-receiver.md §6)._  |
 |  int | [**dp\_async\_dsss\_receiver\_set\_search\_only**](#function-dp_async_dsss_receiver_set_search_only) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t n\_picks) <br>_Make a receiver a controller's search: each dwell's pick runs for ranks 0 …_ `n_picks` _- 1 and the survivors are kept for take\_picks(), and the receiver never seeds itself._ |
 |  size\_t | [**dp\_async\_dsss\_receiver\_take\_picks**](#function-dp_async_dsss_receiver_take_picks) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, double \* chip\_phase, double \* doppler\_hz, double \* cn0\_dbhz, size\_t max) <br>_Take a search-only receiver's waiting picks, in the order their dwells found them (each dwell's strongest first), and clear them._  |
 
 
-## Public Static Functions
-
-| Type | Name |
-| ---: | :--- |
-|  void | [**dp\_\_async\_dsss\_receiver\_sym\_t\_off**](#function-dp__async_dsss_receiver_sym_t_off) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* s, int off) <br>_Silence the strobe-time probe ("&lt;prefix&gt;.sym.t") and stop its per-symbol work, keeping it registered: a test's control._  |
 
 
 
@@ -177,6 +174,77 @@ Every parameter is [**dp\_async\_dsss\_receiver\_create()**](async__dsss__receiv
 
 The receiver, or NULL where [**dp\_async\_dsss\_receiver\_create()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create) refuses. 
 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_async\_dsss\_receiver\_get\_strobes 
+
+_The strobes of the last steps() call, one for each symbol it demodulated, in order._ 
+```C++
+const double * dp__async_dsss_receiver_get_strobes (
+    const dp_async_dsss_receiver_state_t * state,
+    size_t * n
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `n` Receives how many. 
+
+
+
+**Returns:**
+
+Input samples from that call's first one, fractional and below 0 for a symbol sent before it; NaN where it cannot be placed. Valid until the next call. NULL when none are kept. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_async\_dsss\_receiver\_keep\_strobes 
+
+_Keep where each symbol's strobe sits inside its symbol: what a measurement of the symbol timing needs. A user's symbol time is its record's sample._ 
+```C++
+void dp__async_dsss_receiver_keep_strobes (
+    dp_async_dsss_receiver_state_t * state,
+    int on
+) 
+```
+
+
+
+A record's sample is the partial a symbol came out on, a quarter of a code period wide, and later than the symbol by the filters' delay. This is the strobe itself on the receiver's input, a fraction of a sample, with the delays taken out: the demodulator's place for it, carried back through the rate converter and through the code loop's own wraps.
+
+
+Ask before the seed that starts the chain to be measured: a running chain, or one a set\_state() restored, has no places and reads NaN until the next. It runs only with telemetry attached. Nothing of it is kept, allocated or serialized otherwise, and it changes no symbol and no record.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `on` 1 to keep them, 0 to stop and free. 
 
 
 
@@ -334,40 +402,6 @@ A pick waits until taken. Taken calls after the one that found it, its phase is 
 
 The picks written, at most `max`; any past it are dropped. 
 
-
-
-
-
-        
-
-<hr>
-## Public Static Functions Documentation
-
-
-
-
-### function dp\_\_async\_dsss\_receiver\_sym\_t\_off 
-
-_Silence the strobe-time probe ("&lt;prefix&gt;.sym.t") and stop its per-symbol work, keeping it registered: a test's control._ 
-```C++
-static inline void dp__async_dsss_receiver_sym_t_off (
-    dp_async_dsss_receiver_state_t * s,
-    int off
-) 
-```
-
-
-
-With `off` set, the receiver runs the chain exactly as with no attachment of this probe  [**dp\_mpsk\_receiver\_steps()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_steps), not the at form  and emits no ".sym.t" record, while every other probe keeps its id. So a test compares the other records with the probe live and silent, record for record (test\_async\_dsss\_receiver\_core.c). Never set by a caller.
-
-
-
-
-**Parameters:**
-
-
-* `s` Must be non-NULL. 
-* `off` 1 to silence, 0 to restore. 
 
 
 

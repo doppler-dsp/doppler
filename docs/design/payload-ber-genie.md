@@ -167,8 +167,8 @@ case below was run and goes red.
 
 ### What it reads
 
-The trial already places every strobe the receiver emits on the truth (its
-`rx.sym.t` trace): a position in transmitted symbols, 0.5 within its symbol
+The trial already places the strobe of every symbol the receiver emits on the
+truth (`dp__async_dsss_receiver_get_strobes()`): a position in transmitted symbols, 0.5 within its symbol
 when on time. The meter's timing error is that position less 0.5, in
 symbols, read only where it means something:
 

@@ -120,49 +120,66 @@ struct row
 
 /** @brief The rows, from the capture's records.
  *
- *  Each probe reports at its own rate: the state once a push, the symbol
- *  lock once a symbol, the code lock once a discriminator update. Records
- *  arrive in emission order, each stamped with its push's first sample, so a
- *  push's row is the values the records left as the next push began, carried
- *  over pushes a probe wrote nothing in. Returns the pushes that reported a
- *  state. */
+ *  Each record carries the input sample on which what it reports happened,
+ *  so it belongs to the push that holds that sample. Each probe reports at its
+ *  own rate: the state once a code period, the symbol lock once a symbol, the
+ *  code lock once a discriminator update. One probe's records are in order,
+ *  two probes' need not be, so a push first gets the last value of each in it,
+ *  and then a push that a probe wrote nothing in takes the one before. Returns
+ *  the last push that reported a state. */
 static size_t
 rows_from (const dp_tlm_t *tlm, const dp_tlm_rec_t *rec, size_t n_rec,
            struct row *rows, size_t n_pushes)
 {
-  const int  id_state  = dp_tlm_probe_id (tlm, "rx.state");
-  const int  id_locked = dp_tlm_probe_id (tlm, "rx.sym.locked");
-  const int  id_code   = dp_tlm_probe_id (tlm, "rx.code.locked");
-  const int  id_metric = dp_tlm_probe_id (tlm, "rx.sym.lock");
-  const int  id_ho     = dp_tlm_probe_id (tlm, "rx.handover_hz");
-  struct row cur       = { 0, 0, 0, 0.0, 0, 0.0 };
-  size_t     k = 0, states = 0;
+  const int id_state  = dp_tlm_probe_id (tlm, "rx.state");
+  const int id_locked = dp_tlm_probe_id (tlm, "rx.sym.locked");
+  const int id_code   = dp_tlm_probe_id (tlm, "rx.code.locked");
+  const int id_metric = dp_tlm_probe_id (tlm, "rx.sym.lock");
+  const int id_ho     = dp_tlm_probe_id (tlm, "rx.handover_hz");
+  size_t    last      = 0;
+  /* -1 and NaN: nothing in this push. */
+  for (size_t k = 0; k < n_pushes; k++)
+    rows[k] = (struct row){ -1, -1, -1, NAN, 0, NAN };
   for (size_t i = 0; i < n_rec; i++)
     {
-      for (; k < rec[i].n / PUSH && k < n_pushes; k++, cur.symbols = 0)
-        rows[k] = cur;
+      const size_t k = (size_t)(rec[i].n / PUSH);
+      if (k >= n_pushes)
+        continue;
       const int   id = rec[i].probe;
       const float v  = rec[i].value;
       if (id == id_state)
         {
-          cur.state = (int)v;
-          states++;
+          rows[k].state = (int)v;
+          last          = k;
         }
       else if (id == id_locked)
-        cur.locked = v > 0.5f;
+        rows[k].locked = v > 0.5f;
       else if (id == id_code)
-        cur.code_locked = v > 0.5f;
+        rows[k].code_locked = v > 0.5f;
       else if (id == id_metric)
         {
-          cur.metric = v;
-          cur.symbols++; /* the metric reports once an emitted symbol */
+          rows[k].metric = v;
+          rows[k].symbols++; /* the metric reports once an emitted symbol */
         }
       else if (id == id_ho)
-        cur.handover_hz = v;
+        rows[k].handover_hz = v;
     }
-  for (; k < n_pushes; k++, cur.symbols = 0)
-    rows[k] = cur;
-  return states;
+  struct row was = { 0, 0, 0, 0.0, 0, 0.0 };
+  for (size_t k = 0; k < n_pushes; k++)
+    {
+      if (rows[k].state < 0)
+        rows[k].state = was.state;
+      if (rows[k].locked < 0)
+        rows[k].locked = was.locked;
+      if (rows[k].code_locked < 0)
+        rows[k].code_locked = was.code_locked;
+      if (isnan (rows[k].metric))
+        rows[k].metric = was.metric;
+      if (isnan (rows[k].handover_hz))
+        rows[k].handover_hz = was.handover_hz;
+      was = rows[k];
+    }
+  return last;
 }
 
 /** @brief The first index in [lo, hi) whose lock flag equals @p want, or
@@ -328,9 +345,8 @@ main (void)
 
   /* The telemetry. set_telemetry() registers every probe the receiver and
      its loops publish, under "rx."; the memory capture opens after it, since
-     the probes set its bound, and keeps every record. dp_tlm_set_now() at
-     each push stamps the records with the push's first sample, and drains
-     the push before. */
+     the probes set its bound, and keeps every record. dp_tlm_set_now() gives
+     each push's first sample its number, and drains the push before. */
   dp_tlm_t *tlm = dp_tlm_create (1u << 12);
   DP_REQUIRE_FMT (tlm != NULL, "the telemetry context opens");
   DP_REQUIRE_FMT (dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1)
@@ -372,10 +388,11 @@ main (void)
   /* The last push's boundary. DP_OK means no record was dropped. */
   DP_REQUIRE_FMT (dp_tlm_capture_close (cap) == DP_OK,
                   "the capture lost records");
-  const size_t states = rows_from (tlm, dp_tlm_capture_records (cap),
-                                   dp_tlm_capture_count (cap), rows, n_pushes);
-  DP_REQUIRE_FMT (states == n_pushes, "%zu of %zu pushes reported a state",
-                  states, n_pushes);
+  const size_t last = rows_from (tlm, dp_tlm_capture_records (cap),
+                                 dp_tlm_capture_count (cap), rows, n_pushes);
+  DP_REQUIRE_FMT (last == n_pushes - 1,
+                  "the last state is push %zu's, of %zu pushes", last,
+                  n_pushes);
   /* The lock metric reports once an emitted symbol: its records count them. */
   size_t counted = 0;
   for (size_t i = 0; i < n_pushes; i++)

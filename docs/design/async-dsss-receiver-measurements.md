@@ -2405,7 +2405,7 @@ It stays printed, and there is no run for it yet.
 
     So the recovery criterion is not met on a frame without an acquisition sequence: coasting through 275 symbols costs about 0.5 dB of Es/N0 over the first decay time at 4 dB when nothing pulls the loop back before the data. On the 415.1 period a user sends, the gap is followed by the 128-symbol dot pattern; whether that pattern pulls the loop back, and whether "no hold, no special treatment" holds as it stands, is decided by the 400-trial run on that frame ([#3584](https://github.com/doppler-dsp/doppler/pull/3584)).
 
-- **A whole-symbol slip is reported by nothing.** With the timing integrator offset by 0.3 symbol over the gap of each frame without an acquisition sequence (`validate_payload_ber_trial --fc 2.2 --seed 980006 --esn0 4 --secs 20 --gap-kick 0.3`), the demodulator emits an extra symbol seven times in 20 s, read from the strobe-time probe `rx.sym.t` against the truth; the sync flag reads locked throughout, because the symbol lock's statistic (cos 2φ) is the same one symbol later.
+- **A whole-symbol slip is reported by nothing.** With the timing integrator offset by 0.3 symbol over the gap of each frame without an acquisition sequence (`validate_payload_ber_trial --fc 2.2 --seed 980006 --esn0 4 --secs 20 --gap-kick 0.3`), the demodulator emits an extra symbol seven times in 20 s, read from each symbol's strobe against the truth; the sync flag reads locked throughout, because the symbol lock's statistic (cos 2φ) is the same one symbol later.
 
 - **What the gap puts on the timing loop.** Across a 275-symbol code-only gap the DTTL sees no transitions, so the strobe carries the loop's rate error for the whole gap. Measured undisturbed on the 415.1 period with its dot pattern, as the strobe's displacement across each scored gap in symbols (`run_payload_ber_shard.sh OUT 980000 980039` with `SECS=20`, then `summarize_payload_ber.py OUT`, the `gap_drift` column; dfdd279fa on cachyos-x8664-ai465, 20 seeds a carrier):
 
@@ -6434,8 +6434,7 @@ that is neither drawn nor on this list:
 
 | probe                                        | why not                                                    |
 | -------------------------------------------- | ---------------------------------------------------------- |
-| `rx.epoch.n`, `rx.epoch.t`                   | the axis itself                                            |
-| `rx.sym.t`                                   | places the symbols on the axis                             |
+| `rx.epoch.n`                                 | the axis itself                                            |
 | `stim.on`                                    | the grey                                                   |
 | `rx.ref_fine.i`, `.q`                        | the sums the refine figure is made from                    |
 | `rx.ref_fine.hz`, `.snr_db`, `.thr_db`, `.n` | one record a seed: in the refine figure and its table      |

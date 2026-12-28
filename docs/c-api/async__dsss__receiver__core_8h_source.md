@@ -195,6 +195,7 @@ typedef struct
    * partials, then refine_rc's resampled output (none with fine_on). */
   float _Complex *refine_dll_out_buf; 
   size_t refine_dll_out_cap;          
+  uint64_t *refine_place;     
   float _Complex *refine_rc_out_buf;  
   size_t refine_rc_out_cap;           
   /* Track stage. The pre-despread carrier loop is carrier_nda at M = 2,
@@ -290,6 +291,8 @@ typedef struct
   double          srch_ratio; 
   float _Complex *srch_buf;   
   size_t   srch_cap;          
+  uint64_t *srch_place;       
+  size_t   srch_place_cap;    
   uint64_t srch_origin;       
   uint64_t srch_n;            
   /* The hand-off maps a hit to input index t, which the resampler's lag
@@ -385,33 +388,29 @@ typedef struct
   size_t          refine_hist_cap;  
   size_t          refine_hist_len;  
   size_t          refine_hist_head; 
-  /* The strobe-time probe, "<prefix>.sym.t" (doppler#3177): each emitted
-   * symbol's strobe on the INPUT clock. Three maps compose it: the Dll's
-   * partials placed between the code NCO's wraps (pt_ring), the rate
-   * converter's own output-to-input contract (pt_rc_out counts its
-   * outputs), and MpskReceiver's strobe on its input
-   * (dp__mpsk_receiver_steps_at()). Telemetry scratch: never in a blob, so
-   * a set_state() leaves pt_valid 0 and the probe reads NaN until the
-   * next seed restarts the chain. Restarted with the chain. */
-  int32_t tlm_sym_t;  
-  double *pt_ring;    
-  size_t pt_cap;      
-  uint64_t pt_n;      
-  uint64_t pt_rc_out; 
-  double   pt_wrap_t; 
-  double pt_rc_gd;    
-  int    pt_valid;    
-  /* The epoch count, "<prefix>.epoch.n" and ".epoch.t" (doppler#4079).
+  /* Where each symbol's strobe sits inside its symbol, for the library's own
+   * measurements (async_dsss_receiver_private.h): NULL unless one asked. */
+  struct dp__adr_strobes *strobes;
+  /* The epoch count, "<prefix>.epoch.n" (doppler#4079).
    * Telemetry scratch, never in a blob: it runs only while attached. */
   int32_t tlm_epoch_n; 
-  int32_t tlm_epoch_t; 
   int64_t ep_n;        
   int64_t ep_last;     
   double  ep_t;        
   int ep_free;         
-  int sym_t_off;       
-  double  *sym_t_buf;  
-  size_t   sym_t_cap;  
+  dp_tlm_event_t tlm_call; 
+  dp_tlm_event_t tlm_period;   
+  dp_tlm_event_t tlm_epoch;    
+  dp_tlm_event_t tlm_sum;      
+  dp_tlm_event_t tlm_estimate; 
+  dp_tlm_event_t tlm_status;   
+  uint64_t tlm_due;            
+  int      tlm_state_was;      
+  double         tlm_on;       
+  int64_t *refine_at;  
+  int64_t tlm_off;     
+  int64_t *track_at;   
+  uint64_t *track_place; 
   uint64_t call_in0;   
   /* The code-only reference (configure_reference(), v25). Applied to the
    * wrapper's output, so held and tracked symbols are both covered. Last

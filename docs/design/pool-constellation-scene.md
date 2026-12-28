@@ -1,26 +1,169 @@
 ---
-description: "the pool's scene: twelve satellite passes on one code over a pool of ten receivers at the 415.1-B-1 point, the truth they are scored against, and what the report prints"
+description: "the pool's scene: real satellite orbits on one code over a pool of ten receivers at the 415.1-B-1 point, how often two of them meet in code phase, and the truth the pool is scored against"
 ---
 
 # Pool constellation scene
 
-Twelve satellites pass over one receiver pool, all on one code. Each rises and
-sets while others are up, with the level and the leftover Doppler its pass
-gives. The scene says, for every one of the pool's ten receivers, what it holds
-against what is really on the air. It is a report on the pool as it ships:
-nothing the pool does is asserted, and no rule for the pool is proposed here.
+This page is an example of how CCSDS 415.1 holds up with several satellites in
+view on one code. It is built only from the published standard and public orbit
+data, so anyone can repeat it.
 
-It is one validator, `native/validation/async_dsss_pool_scene.c`, over the
-shared test headers `dp_air_test.h`, `dp_pass_test.h` and `dp_s415_test.h`.
+The orbits are those of Starlink satellites, from public data. Only the orbits are
+theirs: the signals are simulated, at the CCSDS 415.1-B-1 point on 2.2 and 2.8 GHz
+carriers, and nothing here describes what those satellites send.
 
-## 1. The parts
+It models no particular mission. The results are what this example shows, not
+requirements. Where it finds an odd case, the case is described and not fixed here.
 
-A schedule says who rises when ([§2](#2-who-rises-when)), a render puts it on the air ([§4](#4-the-render)), and a
-scorer
-holds every receiver against the truth ([§6](#6-how-a-receiver-is-scored)). `--check` tests all three
-([§8](#8-what-check-holds)); a whole scene is run by hand.
+There are two programs. One counts, from the orbits alone, how often two
+satellites meet in code phase ([§3](#3-how-often-two-meet)). The other puts a
+window of the same satellites on the air, runs the pool on it, and scores every
+receiver against the truth ([§4](#4-ten-minutes-over-the-pool)).
 
-## 2. Who rises when
+## 1. The satellites
+
+- **Orbits:** 375 satellites, drawn at random from the 9,072 that operate between
+    460 and 500 km in the [public element sets][gp] of 2026-12-27. Each is a
+    circular orbit fitted to a day of its set, over a turning Earth. Against the
+    full orbit model it is 4.3 km off in range in the middle and 14.1 km at most,
+    at 35° latitude.
+- **Every satellite transmits on every pass**, from 10° up and down to 10° again,
+    with one power for all. Es/N0 is 4 dB for the highest orbit at 10°, the
+    receiver's design point, and rises as the range closes.
+- **The station** is at 35° latitude. `--lat` moves it.
+- **Which 375:** the count ran on 20 random draws of 375, and the one kept is
+    nearest their average in the mean number in view and in the crossings and slow
+    crossings a pass at both carriers, each measured in the spread of the 20
+    (0.31 of it away, over the five figures together). The other 19 gave the same picture
+    ([#3263](https://github.com/doppler-dsp/doppler/issues/3263)).
+
+The two tables behind this are in `native/validation/data/`: the 375 orbits, and
+the timing errors of [§2](#2-what-the-steering-leaves). `scripts/starlink_orbits.py` makes both. The element sets
+themselves are not in the repository. The script downloads the day's once and keeps
+them, as [CelesTrak asks][policy].
+
+## 2. What the steering leaves
+
+The link is steered from a predicted orbit, and what matters is how far along the
+track the prediction is wrong. A prediction that is `dt` seconds early or late
+leaves `f(t) - f(t - dt)`.
+
+- **Where `dt` comes from:** the [public sets][gp] against
+    [CelesTrak's supplemental sets][sup], which are "Derived from latest Starlink
+    ephemeris data from SpaceX's public data repository". For sets 0.43 days old
+    the difference is 0.19 s in the middle, 0.74 s for one in ten and 2.85 s for
+    one in a hundred. At 0.93 days it is 0.52, 1.46 and 4.72 s.
+- **The signs are kept.** Part of the error is common to all satellites (the middle
+    is +0.13 s and +0.43 s), and between two of them a common part cancels.
+- **What it is not:** it is one day's snapshot, against sets fitted to the
+    operator's predictions and not to where the satellites were.
+- **Two published measurements** are of the same size. [Halferty et al.][halferty]
+    timed 61 satellites in 353 observations and found 0.3 ± 0.28 s, mostly along
+    the track. [Jankovic] compared 501 satellites and found a median
+    position error of about 1 km at 6 hours and 38 km at 7 days.
+
+**Outside the specification.** A few errors are so large that a pass leaves the
+±1,500 Hz the link is specified for. Those satellites stay on the air and are
+counted apart.
+
+**The code phases are random.** Each satellite's code starts at a phase of its own
+draw. That matters because two satellites are told apart by code phase: had they
+all started together, they would meet far more often, and the model would have
+decided it and not the link. From there the leftover Doppler moves the code, since
+[one timebase drives both](async-dsss-receiver.md#16-code-and-carrier-are-coherent-the-data-is-not):
+1,000 Hz is 1.46 chips a second.
+
+## 3. How often two meet
+
+Two satellites **cross** from when their code phases come within one chip until
+they are two chips apart. Its length is the time within a chip, and a crossing is
+**slow** over 5 s. A pair that drifts just past a chip and turns back crosses once.
+During one, a receiver cannot tell the two apart by code, so losing one of them for
+that time is physics and not a fault.
+
+`validate_async_dsss_pool_constellation` counts it over 100 days, with ten draws of
+errors and phases: 1.67 million passes a row. On average 7.05 satellites are in view.
+Ten or more are for 17.8% of the time, and 21 is the most.
+
+Crossings a pass, with the satellites outside the specification left out:
+
+| prediction error | crossings, 2.2 GHz | crossings, 2.8 GHz | slow, 2.2 GHz | slow, 2.8 GHz |
+| ---------------- | ------------------ | ------------------ | ------------- | ------------- |
+| ±0.03 s          | 0.029              | 0.033              | 0.028         | 0.032         |
+| ±0.1 s           | 0.067              | 0.082              | 0.065         | 0.079         |
+| 0.43 days old    | 0.202              | 0.240              | 0.121         | 0.129         |
+| 0.93 days old    | 0.348              | 0.400              | 0.140         | 0.130         |
+
+So with a prediction about half a day old, one pass in eight has a slow crossing.
+How long the slow ones last, in seconds:
+
+| prediction error | 2.2 GHz: median | 95%   | longest | 2.8 GHz: median | 95%   | longest |
+| ---------------- | --------------- | ----- | ------- | --------------- | ----- | ------- |
+| ±0.03 s          | 73.2            | 224.3 | 453.1   | 61.5            | 198.1 | 453.1   |
+| ±0.1 s           | 27.5            | 109.6 | 453.1   | 22.2            | 92.5  | 453.1   |
+| 0.43 days old    | 11.5            | 57.4  | 418.2   | 10.5            | 49.4  | 418.2   |
+| 0.93 days old    | 8.5             | 36.4  | 291.5   | 8.1             | 33.7  | 256.4   |
+
+Of the passes, 0.9% leave the specification's span at 2.2 GHz and 1.4% at 2.8 GHz
+when the prediction is 0.43 days old, and 2.5% and 3.9% when it is 0.93. None do at
+the two fixed errors.
+
+- **A better prediction makes slow crossings rarer but longer**: less is left to
+    pull two satellites apart.
+- **The counts are not independent.** The ten draws of errors and phases share the
+    same orbits.
+
+**A known limit: a false lock.** A satellite can cross another's code phase while
+their carriers are 1,500 Hz apart, half the symbol rate. The receiver on the first
+can then settle on the second at the wrong carrier
+([the receiver's page](async-dsss-receiver.md) has the case). The count takes a
+crossing as a chance of it when the two are within 15 Hz of 1,500 and the one being
+tracked is at least 2 dB the weaker. That is a chance and not a lock: a candidate
+need not become a false lock. One would end at the latest when the first satellite
+sets, so the table has the time from the crossing to that.
+
+| prediction error | carrier | chances | one in how many passes | time to the first one's set: median | 95%   | longest |
+| ---------------- | ------- | ------- | ---------------------- | ----------------------------------- | ----- | ------- |
+| 0.43 days old    | 2.2 GHz | 36      | 46,000                 | 83 s                                | 174 s | 194 s   |
+| 0.43 days old    | 2.8 GHz | 47      | 36,000                 | 94 s                                | 176 s | 210 s   |
+| 0.93 days old    | 2.2 GHz | 132     | 13,000                 | 124 s                               | 204 s | 244 s   |
+| 0.93 days old    | 2.8 GHz | 210     | 8,000                  | 86 s                                | 188 s | 214 s   |
+
+At the two fixed errors there are none.
+
+## 4. Ten minutes over the pool
+
+`make validate-async-pool-windows` runs the pool on ten-minute windows of the
+constellation, at both carriers and at 4 and 14 dB. Each window is picked by a
+rule and none by its result:
+
+- **typical**: a time drawn at random, whatever is in view then;
+- **busy**: of the windows that start each minute, the one at the 95% point of the
+    average number in view;
+- **slow50 and slow95**: with the slow crossing of median length in its middle, and
+    with the one at the 95% point.
+
+A window's report has two figures that belong together: the share of the time a
+satellite is held with `locked` while it is not waiting for a receiver, and the
+share of the time it waits for one. **The wait comes from having ten receivers and
+not from the tracking.** A user with more satellites in view builds the pool with
+more, up to 16.
+
+**A satellite outside the specification** is on the air like the others, and it
+shows what such a transmitter does to its neighbors: its code moves past theirs
+quickly, and at a crossing it can cost them their receivers.
+
+**The gaps.** The sources share one frame clock, so their code-only gaps, 275
+symbols in each 1,000, line up at the source. Each satellite joins the frame less
+its own path delay when it rises, and that delay is then kept for the pass.
+
+## 5. Twelve passes, by design
+
+The same program without `--window` runs a made-up schedule, in which every pass is
+the same and the number up is fixed. It asks what the constellation seldom shows in
+a short time: a rise just after a set, with every receiver taken.
+
+### 5.1 Who rises when
 
 - **The first ten** rise a tenth of a pass apart, each 0 to 3 s late by its own
     draw.
@@ -31,32 +174,7 @@ holds every receiver against the truth ([§6](#6-how-a-receiver-is-scored)). `--
 Never more than ten are up. The scene lasts about 1,400 s at 2.2 GHz and 1,655 s
 at 2.8.
 
-## 3. Two assumptions about the sources
-
-- **They share one frame clock**, so the code-only gaps, 275 symbols in each
-    1,000, line up. An emitter that rises joins the frame where it then is, less
-    its path delay. The scene header sets a frame's start once, and its channel
-    carries only the leftover Doppler, so the delay is the one at the emitter's
-    rise and does not follow its range. Every pass rises at the mask, so in the
-    scene the gaps line up to a symbol. On the link, two emitters' gaps would
-    differ by up to 5.3 ms (16 symbols) at 2.2 GHz and 5.9 ms (18) at 2.8 GHz, of a
-    92 ms gap.
-- **They do not share a code phase.** It is drawn for each emitter. All passes
-    rise at the same range, so a common start would put every emitter on one code
-    phase, which would come from the model and not from the link.
-
-## 4. The render
-
-Each emitter is a `dp_air_test.h` scene of its own, with no noise, and the noise
-is one more. They are rendered on any number of threads and summed in one fixed
-order, so the stream is the same bytes at every thread count. An emitter is
-rendered only while it is up.
-
-`--from` and `--to` cut a window out of the scene. The pool is cold there, and
-the emitters already up are on the air from the first sample, at the scene's own
-level, Doppler and code phase (to a chip).
-
-## 5. The geometry
+### 5.2 The geometry
 
 Every emitter of a scene flies the same pass, one of the table's in
 [§1.8](async-dsss-receiver.md#18-the-dynamics-the-receiver-is-specified-for):
@@ -86,7 +204,32 @@ would arrive stronger than this scene shows.
 early or late, so what arrives is `f(t) - f(t - dt)`. `dt` is drawn for each
 emitter over the range that keeps this within ±1,500 Hz, ±3.75 s here.
 
-## 6. How a receiver is scored
+### 5.3 The gaps and the code phases
+
+- **They share one frame clock**, so the code-only gaps, 275 symbols in each
+    1,000, line up. An emitter that rises joins the frame where it then is, less
+    its path delay. The scene header sets a frame's start once, and its channel
+    carries only the leftover Doppler, so the delay is the one at the emitter's
+    rise and does not follow its range. Every pass rises at the mask, so in the
+    scene the gaps line up to a symbol. On the link, two emitters' gaps would
+    differ by up to 5.3 ms (16 symbols) at 2.2 GHz and 5.9 ms (18) at 2.8 GHz, of a
+    92 ms gap.
+- **They do not share a code phase.** It is drawn for each emitter. All passes
+    rise at the same range, so a common start would put every emitter on one code
+    phase, which would come from the model and not from the link.
+
+## 6. The render
+
+Each emitter is a `dp_air_test.h` scene of its own, with no noise, and the noise
+is one more. They are rendered on any number of threads and summed in one fixed
+order, so the stream is the same bytes at every thread count. An emitter is
+rendered only while it is up.
+
+`--from` and `--to` cut a window out of the scene. The pool is cold there, and
+the emitters already up are on the air from the first sample, at the scene's own
+level, Doppler and code phase (to a quarter of a chip).
+
+## 7. How a receiver is scored
 
 The scorer reads the truth and each receiver's public status after every group
 of 16 code periods, about 5 ms, which is the pool's own control step.
@@ -102,11 +245,16 @@ of 16 code periods, about 5 ms, which is the pool's own control step.
 - **The truth's code phase** drifts by about 0.1 chip over a pass
     (`DP_AIR_CONVERTER_DRIFT`), small against the one chip.
 
-## 7. What it prints
+## 8. What it prints
 
 CSV blocks, each with its header row:
 
-- **geometry**: the pass and the window.
+- **geometry**: the pass and the part of the scene that ran, without `--window`.
+- **window**: with `--window`, the two shares of [§4](#4-ten-minutes-over-the-pool) and the number in view; then,
+    for each satellite, the time it was up and what it was without `locked` for: a
+    slot (no receiver on it and none free), its first pickup, or a crossing. Those
+    already up when the window opens have their first pickup apart. The pool's speed
+    on the machine it ran on is last.
 - **emitters**: rise, set and `dt`; where in the shared frame it rose, and
     whether that was in the gap; the time from its rise to a receiver found on it,
     to tracking, and to `locked`; the share of its time held, and held with
@@ -116,7 +264,7 @@ CSV blocks, each with its header row:
 - **tenures**: one row a receiver, from seed to release: which emitter it held,
     how it ended, the time it was on nothing real, the time it stayed after its
     emitter set, and whose bits it sent.
-- **reuse**: for each set, when the receiver was freed, and when the next emitter
+- **reuse**, without `--window`: for each set, when the receiver was freed, and when the next emitter
     rose, was found and was `locked`.
 - **crossings**: below.
 
@@ -131,7 +279,7 @@ whether a receiver ended on the other emitter, by code phase and by its bits,
 and whether its `locked` ever fell on the way. A crossing with no release prints
 the same row.
 
-## 8. What `--check` holds
+## 9. What `--check` holds
 
 The instrument, never the pool's results:
 
@@ -144,11 +292,17 @@ The instrument, never the pool's results:
     nothing real, one on the wrong emitter, a receiver kept past its emitter's set,
     one released and seeded again in a single step, and crossings with a drop, with
     an exchange and with neither;
-- a window cut out of a scene opens on the scene's code phases;
+- a part cut out of the twelve passes opens on their code phases;
+- a window of the constellation has the count's own code phases, to the quarter of
+    a chip a start can be set to, and its carriers and levels;
 - one emitter alone on the real pool: it is held, and its own bits come back
     upright.
 
-## 9. A figure the ghost report uses
+The count's own `--check` holds that every pass is found, and once; that the mean
+number in view is what the orbits alone give; that the crossings are the ones a walk
+in small steps finds, and as many as the Doppler moves codes past.
+
+## 10. A figure the ghost report uses
 
 `validate_async_dsss_pool_ghosts --alone` measures how closely a receiver's
 reported carrier follows a lone emitter's at Es/N0 4 dB: the 99th percentile of
@@ -156,3 +310,17 @@ each tenure's largest error, from one second in. Over 340 tenures a carrier it
 is 2.76 Hz at 2.2 GHz and 2.50 Hz at 2.8. It is stable from 299 tenures, the
 fewest whose largest value bounds a 99th percentile with 95% confidence
 (`0.99^N <= 0.05`). This scene's scorer does not use it.
+
+## References
+
+- [CelesTrak, Starlink element sets][gp]: the orbits ([§1](#1-the-satellites), [§2](#2-what-the-steering-leaves)).
+- [CelesTrak, supplemental element sets][sup]: the timing errors ([§2](#2-what-the-steering-leaves)).
+- [CelesTrak, usage policy][policy]: why the sets are not kept here ([§1](#1-the-satellites)).
+- [Halferty et al., MNRAS 516, 1502, 2022][halferty]: measured timing errors ([§2](#2-what-the-steering-leaves)).
+- [Jankovic, 2026][jankovic]: position errors with age ([§2](#2-what-the-steering-leaves)).
+
+[gp]: https://celestrak.org/NORAD/elements/gp.php?GROUP=starlink&FORMAT=csv
+[halferty]: https://doi.org/10.1093/mnras/stac2080
+[jankovic]: https://arxiv.org/abs/2605.19850
+[policy]: https://celestrak.org/usage-policy.php
+[sup]: https://celestrak.org/NORAD/elements/supplemental/

@@ -125,6 +125,10 @@
  *                                                and fade length, what
  *                                                `locked` says after a fade
  *                                                (fades_rows())
+ *   ... --one-test N SECS --design DB            CSV: N draws of SECS s a
+ *                                                carrier, the receiver sized
+ *                                                for DB: how often each lock's
+ *                                                looks miss, and in what runs
  *   ... --telemetry DIR --emit                   the same, with a `# story`
  *                                                CSV block on stdout, one
  *                                                row a story
@@ -253,6 +257,26 @@ static dp_async_dsss_receiver_state_t *
 lk_rx (const uint8_t *code, double fc)
 {
   return dp_s415_rx (code, fc, true);
+}
+
+/* The same receiver, sized for a signal of @p design_db Es/N0 and not for the
+   floor: the general constructor, with the one argument changed. */
+static dp_async_dsss_receiver_state_t *
+lk_rx_for (const uint8_t *code, double fc, double design_db)
+{
+  dp_ccsds_415_rx_t a;
+  if (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, 0.0, true, DP_CCSDS_415_FS,
+                       true, NULL)
+      != 0)
+    return NULL;
+  return dp_async_dsss_receiver_create (
+      code, DP_CCSDS_415_SF, a.chip_rate, a.symbol_rate, a.sample_rate, a.m,
+      dp_ccsds_415_cn0 (design_db), a.pfa, a.pd, a.doppler_uncertainty,
+      a.segments, a.sps, a.differential, a.refine_max_error_db,
+      a.refine_samples_per_symbol, a.refine_design_margin_db, a.refine_n_fft,
+      a.refine_zero_pad, a.refine_sequential, a.refine_max_n_blocks,
+      a.carrier_freq_hz, a.fade_hold_s, a.reacquire, a.code_only_s,
+      a.doppler_rate, a.refine);
 }
 
 typedef struct
@@ -1771,7 +1795,36 @@ longdrop_rows (const uint8_t *code, const ld_opt_t *o, int emit,
   0.05                    /* and before it at most, so the cut falls any-     \
                              where in a block                           */
 #define OT_STRONG 10.0f   /* a strong slot's amplitude: 20 dB            */
+#define OT_RUN_MIN 3      /* the shortest run of misses counted, after pairs */
+#define OT_RUNS 5         /* and how many lengths, one longer each           */
+#define OT_LAST 8         /* looks of a run shown                            */
 #define OT_P_STRONG 0.075 /* a slot is strong this often: 3 in 40        */
+
+/* Where the data turned in the code lock's last look, 0 at the look's start
+   and 1 at its end; negative when it did not turn inside. The look is the
+   Dll's window of `aid_len` partials, chosen to miss the turns, and `k` the
+   receive sample the Dll has read to. */
+static double
+ot_turn_at (const dp_air_t *air, double fc, const dp_dll_state_t *d,
+            uint64_t k)
+{
+  const double         cps  = dp_ccsds_415_chip_rate (fc) / DP_CCSDS_415_SYM;
+  const double         part = (double)DP_CCSDS_415_SF / (double)d->segments;
+  const double         len  = (double)d->aid_len * part;
+  const dp_air_truth_t t    = dp_air_truth (air, 0, k);
+  /* Back from here: the open partial, then those closed since the look. */
+  const double open = dp_dll_get_code_phase (d) - (double)d->seg_idx * part;
+  const double end
+      = t.tx_chips - open - (double)(d->aid_count - d->aid_last_end) * part;
+  const double edge = floor (end / cps);
+  const double at   = (edge * cps - (end - len)) / len;
+  const long   n    = t.symbol - (long)(floor (t.tx_chips / cps) - edge);
+  if (at < 0.0 || at >= 1.0 || n < 1)
+    return -1.0;
+  return dp_air_symbol_bit (air, 0, n - 1) != dp_air_symbol_bit (air, 0, n)
+             ? at
+             : -1.0;
+}
 
 enum
 {
@@ -1815,8 +1868,8 @@ static const double ot_tail[] = { 1e-1, 1e-2, 1e-3 };
 #define N_OT_TAIL (sizeof ot_tail / sizeof ot_tail[0])
 
 static int
-one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
-              uint32_t seed, double secs, int check)
+one_test_run (const uint8_t *code, double fc, double design_db, double esn0_db,
+              int scene, uint32_t seed, double secs, int check)
 {
   uint32_t     st   = trial_rng (seed + 200000u);
   const double cn0  = dp_ccsds_415_cn0 (esn0_db);
@@ -1837,7 +1890,7 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
                           dp_s415_start_sym (seed + 200000u), seed + 200000u,
                           bits, n_bits));
   dp_awgn_state_t                *g  = lk_noise (seed + 200000u, cn0);
-  dp_async_dsss_receiver_state_t *rx = lk_rx (code, fc);
+  dp_async_dsss_receiver_state_t *rx = lk_rx_for (code, fc, design_db);
   DP_REQUIRE (g != NULL && rx != NULL);
   float complex *sig      = dp_xmalloc (PUSH * sizeof *sig);
   float complex *noi      = dp_xmalloc (PUSH * sizeof *noi);
@@ -1856,13 +1909,12 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
     }
 
   {
-    /* The level the strobes have at the design point, 4 dB, whatever this
-       scene's is: the receiver is sized once. */
-    const double gamma
-        = pow (10.0, (DP_CCSDS_415_FLOOR_ESN0_DB
-                      - dp_s415_capture_loss_db (code, fc, DP_CCSDS_415_FS)
-                      - DP_ASYNC_DSSS_RX_DEMOD_LOSS_DB)
-                         / 10.0);
+    /* The level the strobes have at the design point, whatever this scene's
+       is: the receiver is sized once. */
+    const double gamma = pow (
+        10.0, (design_db - dp_s415_capture_loss_db (code, fc, DP_CCSDS_415_FS)
+               - DP_ASYNC_DSSS_RX_DEMOD_LOSS_DB)
+                  / 10.0);
     /* The phase on the symbols is the pre-despread carrier loop's. */
     const double var = dp_async_dsss_receiver_carrier_phase_var (
         rx->cn0_dbhz, rx->chip_rate, rx->code_len, rx->segments,
@@ -1889,8 +1941,15 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
     int    each_was[4] = { 0 }, rose[3] = { 0 };
     double val_was[3] = { 0.0 };
     size_t looks[3] = { 0 }, look_miss[3] = { 0 };
-    size_t look_pair[3] = { 0 }; /* misses that follow a miss */
-    int    missed[3]    = { 0 };
+    size_t look_pair[3]         = { 0 }; /* misses that follow a miss */
+    size_t look_run[3][OT_RUNS] = { 0 }; /* misses that make a run of
+                                            OT_RUN_MIN and up */
+    int missed[3] = { 0 };               /* misses in a row, now */
+    /* A code decision of one look, by where the data turned in it: ten
+       places, then nowhere. */
+    const int one_look     = !check && rx->dll->n_looks == 1;
+    size_t    at_looks[11] = { 0 }, at_miss[11] = { 0 };
+    double    run_at[OT_LAST] = { 0.0 };
     /* Every flag up, today's five and the four with the one test. */
     size_t all5 = 0, all4 = 0, rest = 0;
     /* A fade's times: the first fall after the cut, and the first return
@@ -2002,7 +2061,30 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
                     const int miss = val[q] < d->down_thresh;
                     look_miss[q] += miss;
                     look_pair[q] += miss && missed[q];
-                    missed[q] = miss;
+                    if (q == 0 && one_look)
+                      {
+                        const double at
+                            = ot_turn_at (&air, fc, rx->dll,
+                                          air.n_out - PUSH + o + OT_PIECE
+                                              - rx->car_carry_len);
+                        const int bin = at < 0.0 ? 10 : (int)(10.0 * at);
+                        at_looks[bin]++;
+                        at_miss[bin] += miss;
+                        if (!miss && missed[0] >= OT_RUN_MIN)
+                          {
+                            printf ("# code_run %.1f,%.1f,%u,%d", fc / 1e9,
+                                    esn0_db, seed, missed[0]);
+                            for (int v = 0; v < missed[0] && v < OT_LAST; v++)
+                              printf (",%.3f", run_at[v]);
+                            printf ("\n");
+                          }
+                        if (miss && missed[0] < OT_LAST)
+                          run_at[missed[0]] = at;
+                      }
+                    missed[q] = miss ? missed[q] + 1 : 0;
+                    if (missed[q] >= OT_RUN_MIN
+                        && missed[q] < OT_RUN_MIN + OT_RUNS)
+                      look_run[q][missed[q] - OT_RUN_MIN]++;
                   }
                 val_was[q] = val[q];
               }
@@ -2051,11 +2133,18 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
                       "a good signal keeps its symbol lock");
         goto done;
       }
+    if (one_look)
+      {
+        printf ("# code_edge %.1f,%.1f,%u", fc / 1e9, esn0_db, seed);
+        for (int v = 0; v < 11; v++)
+          printf (",%zu,%zu", at_looks[v], at_miss[v]);
+        printf ("\n");
+      }
     printf ("%.1f,%.1f,%s,%u,1,%d,%d,%d,%.4f,%zu,%zu,%zu,%zu,%zu,%zu,%zu,"
             "%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%.1f,%.1f,%.1f,%.1f,%.1f,"
             "%.1f,%zu,%zu,%zu,%.4f,%.4f,%.5f,%.4f,%zu,%zu,%zu,%zu,%zu,"
             "%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,"
-            "%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f\n",
+            "%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f",
             fc / 1e9, esn0_db, ot_name[scene], seed, rule.len, rule.n_up,
             rule.n_dn, rule.thr, n_sym, blocks, miss, pair[3], pair[2],
             pair[1], pair[0], vs_sym[2], vs_sym[1], vs_sym[0], vs_dem[2],
@@ -2074,6 +2163,10 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
             faded ? each_fall[0] : NAN, faded ? each_fall[1] : NAN,
             faded ? each_fall[2] : NAN, faded ? each_fall[3] : NAN, up_ms[0],
             up_ms[1], up_ms[2], up_ms[3], up_ms[4]);
+    for (int q = 0; q < 3; q++)
+      for (int k = 0; k < OT_RUNS; k++)
+        printf (",%zu", look_run[q][k]);
+    printf ("\n");
   }
 
 done:
@@ -2087,11 +2180,9 @@ done:
   return 0;
 }
 
-/* Every scene at each carrier, 4 and 10 dB, `trials` draws of `secs`; the
-   shard's share of them. */
-static int
-one_test_rows (const uint8_t *code, unsigned shard, unsigned shards,
-               unsigned trials, double secs)
+/* The rows' columns. */
+static void
+one_test_head (void)
 {
   printf ("# one_test\nfc_ghz,esn0_db,scene,seed,settled,len,n_up,n_down,"
           "thresh,symbols,blocks,misses,both_up,sym_only,demod_only,"
@@ -2105,7 +2196,21 @@ one_test_rows (const uint8_t *code, unsigned shard, unsigned shards,
           "code_looks,code_misses,code_pairs,carrier_looks,"
           "carrier_misses,carrier_pairs,sync_looks,sync_misses,sync_pairs,"
           "code_fall_ms,carrier_fall_ms,sync_fall_ms,locked_fall_ms,"
-          "code_up_ms,carrier_up_ms,sync_up_ms,sym_up_ms,locked_up_ms\n");
+          "code_up_ms,carrier_up_ms,sync_up_ms,sym_up_ms,locked_up_ms");
+  static const char *const flag[3] = { "code", "carrier", "sync" };
+  for (int q = 0; q < 3; q++)
+    for (int k = 0; k < OT_RUNS; k++)
+      printf (",%s_run%d", flag[q], OT_RUN_MIN + k);
+  printf ("\n");
+}
+
+/* Every scene at each carrier, 4 and 10 dB, `trials` draws of `secs`; the
+   shard's share of them. */
+static int
+one_test_rows (const uint8_t *code, unsigned shard, unsigned shards,
+               unsigned trials, double secs)
+{
+  one_test_head ();
   unsigned at = 0;
   for (size_t f = 0; f < N_FC; f++)
     for (size_t e = 0; e < N_ESN0; e++)
@@ -2113,10 +2218,64 @@ one_test_rows (const uint8_t *code, unsigned shard, unsigned shards,
         for (uint32_t s = 1; s <= trials; s++)
           if (at++ % shards == shard)
             {
-              DP_REQUIRE (one_test_run (code, fcs[f], esn0s[e], k, s, secs, 0)
+              DP_REQUIRE (one_test_run (code, fcs[f],
+                                        DP_CCSDS_415_FLOOR_ESN0_DB, esn0s[e],
+                                        k, s, secs, 0)
                           == 0);
               fflush (stdout);
             }
+  return 0;
+}
+
+/* `--one-test N SECS --design DB`: the loops' locks of a receiver sized for
+   DB and not for the floor, on a steady signal at DB and OT_MARGIN_DB over it.
+   What create() chose is printed first: DP_ASYNC_DSSS_RX_*_LOCK_MISS set the
+   drop counts at every design, and were counted at the floor's alone. The
+   intervals are the detectors' own, in ms. Where a code decision is
+   one look, a `# code_run` line a run of misses says where in each look the
+   data turned (negative: it did not), and `# code_edge` counts looks and
+   misses by that place, in tenths, then without a turn. */
+#define OT_MARGIN_DB 3.0
+
+static int
+design_rows (const uint8_t *code, unsigned shard, unsigned shards,
+             unsigned trials, double secs, double design_db)
+{
+  printf ("# design\nfc_ghz,design_db,bn_carrier,car_order,code_up,code_down,"
+          "code_ms,carrier_blk,carrier_up,carrier_down,carrier_ms,sync_up,"
+          "sync_down,sync_ms,sym_blk,sym_up,sym_down\n");
+  for (size_t f = 0; f < N_FC; f++)
+    {
+      dp_async_dsss_receiver_state_t *rx = lk_rx_for (code, fcs[f], design_db);
+      DP_REQUIRE (rx != NULL);
+      const dp_lockdet_state_t *code_d = &rx->dll->lock;
+      const dp_lockdet_state_t *sync_d = &rx->rx->l.timing.lock;
+      const double              fs     = rx->chip_rate * (double)rx->spc;
+      printf (
+          "%.1f,%.1f,%.5f,%d,%u,%u,%.3f,%u,%u,%u,%.3f,%u,%u,%.3f,%u,%u,"
+          "%u\n",
+          fcs[f] / 1e9, design_db, rx->bn_carrier, (int)rx->car_order,
+          code_d->n_up, code_d->n_down,
+          1e3 * dp_dll_get_lock_interval (rx->dll) / fs, (unsigned)rx->car_blk,
+          (unsigned)rx->car_up, (unsigned)rx->car_down,
+          1e3 * (double)rx->car_blk * (double)rx->tsamps / fs, sync_d->n_up,
+          sync_d->n_down, 1e3 * sync_d->interval / rx->symbol_rate,
+          (unsigned)rx->sym_blk, (unsigned)rx->sym_up, (unsigned)rx->sym_down);
+      dp_async_dsss_receiver_destroy (rx);
+    }
+  one_test_head ();
+  unsigned at = 0;
+  for (size_t f = 0; f < N_FC; f++)
+    for (int over = 0; over < 2; over++)
+      for (uint32_t s = 1; s <= trials; s++)
+        if (at++ % shards == shard)
+          {
+            DP_REQUIRE (one_test_run (code, fcs[f], design_db,
+                                      design_db + over * OT_MARGIN_DB,
+                                      OT_STEADY, s, secs, 0)
+                        == 0);
+            fflush (stdout);
+          }
   return 0;
 }
 
@@ -2287,7 +2446,7 @@ main (int argc, char **argv)
   unsigned    shard = 0, shards = 1;
   ld_opt_t    ld        = { 10.0, -1.0, -1.0, 0, 0, 0.0, 0.0, LD_TRIALS };
   unsigned    ot_trials = 0, fd_trials = 0;
-  double      ot_secs = 0.0;
+  double      ot_secs = 0.0, ot_design = NAN;
   const char *tlm_dir = NULL;
   for (int i = 1; i < argc; i++)
     {
@@ -2315,6 +2474,8 @@ main (int argc, char **argv)
           ot_trials = (unsigned)atoi (argv[++i]);
           ot_secs   = atof (argv[++i]);
         }
+      else if (strcmp (argv[i], "--design") == 0 && i + 1 < argc)
+        ot_design = strtod (argv[++i], NULL);
       else if (strcmp (argv[i], "--fades") == 0 && i + 1 < argc)
         fd_trials = (unsigned)strtoul (argv[++i], NULL, 10);
       else if (strcmp (argv[i], "--shard") == 0 && i + 1 < argc)
@@ -2328,8 +2489,12 @@ main (int argc, char **argv)
   dp_dsss_gold_1023 (code);
   if (ot_trials)
     {
-      DP_REQUIRE (one_test_rows (code, shard, shards, ot_trials, ot_secs)
-                  == 0);
+      DP_REQUIRE (
+          (isfinite (ot_design)
+               ? design_rows (code, shard, shards, ot_trials, ot_secs,
+                              ot_design)
+               : one_test_rows (code, shard, shards, ot_trials, ot_secs))
+          == 0);
       DP_TEST_EMIT_END ("validate_async_dsss_receiver_lock --one-test");
     }
   if (fd_trials)
@@ -2395,7 +2560,8 @@ main (int argc, char **argv)
 
   if (check)
     DP_REQUIRE (one_test_run (code, fcs[0], DP_CCSDS_415_FLOOR_ESN0_DB,
-                              OT_STEADY, 1u, 5.0, 1)
+                              DP_CCSDS_415_FLOOR_ESN0_DB, OT_STEADY, 1u, 5.0,
+                              1)
                 == 0);
   DP_REQUIRE (ramp_rows (code, check, emit) == 0);
   /* The code lock's rows (#3134) are the sweep's findings: its statistic

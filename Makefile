@@ -2630,7 +2630,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 jm-pin \
                 issue-link-check bootstrap-cmd-check \
                 validate validate-py validate-c validate-check \
-                 validate-async-receiver-sweep validate-async-receiver-noise validate-async-receiver-hits validate-async-receiver-hold validate-async-receiver-leaves validate-async-receiver-rate validate-async-receiver-ber validate-ppe-noise validate-async-pool-sweep validate-mpsk-receiver-pullin validate-mpsk-receiver-timing \
+                 validate-async-receiver-sweep validate-async-receiver-noise validate-async-receiver-hits validate-async-receiver-hold validate-async-receiver-leaves validate-async-receiver-rate validate-async-receiver-ber validate-ppe-noise validate-async-pool-sweep validate-async-pool-windows validate-mpsk-receiver-pullin validate-mpsk-receiver-timing \
                 validate-spellings-check \
                 limits-tests-check \
                 test-sweep validation-time-baseline \
@@ -4975,6 +4975,30 @@ validate-ppe-noise: ## Re-run the PolynomialPhaseEstimator certification's noise
 # `make build` first: the sweep is the C harness's.
 validate-async-pool-sweep: ## Re-run the AsyncDsssPool certification's full ghost sweep into its data/, then its report
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_pool/validate.py --sweep
+
+# The pool on ten minutes at a time of a real constellation
+# (docs/design/pool-constellation-scene.md, section 5): four windows, each
+# picked by the rule `--windows` prints it by, at both carriers and at 4 and
+# 14 dB at the mask. Sixteen runs of about ten minutes each on a 10-core
+# laptop, so by hand and never on a push. POOL_WINDOWS, POOL_CARRIERS and
+# POOL_ESN0 take a part of them. It needs `make build` first.
+POOL_WINDOWS  ?= typical busy slow50 slow95
+POOL_CARRIERS ?= 2.2 2.8
+POOL_ESN0     ?= 4 14
+POOL_BIN       = $(BUILD_DIR)/native/validation/validate_async_dsss_pool
+POOL_OUT      ?= $(BUILD_DIR)/pool-windows
+validate-async-pool-windows: ## Run the pool on ten-minute windows of a real constellation, one report each into build/pool-windows/
+	@mkdir -p $(POOL_OUT)
+	@$(POOL_BIN)_constellation --windows > $(POOL_OUT)/windows.csv
+	@set -e; for w in $(POOL_WINDOWS); do for c in $(POOL_CARRIERS); do \
+	  from=$$(awk -F, -v w=$$w -v c=$$c '$$1 == w && $$2 == c { print $$3 }' \
+	    $(POOL_OUT)/windows.csv); \
+	  test -n "$$from"; \
+	  for e in $(POOL_ESN0); do \
+	    out=$(POOL_OUT)/$$w-$$c-$$e.csv; \
+	    $(POOL_BIN)_scene --window $$from --carrier $$c --esn0 $$e > $$out; \
+	    echo "$$out"; \
+	  done; done; done
 
 # The MpskReceiver certification renders its pull-in transient (section 2.11)
 # from data/pullin.csv, the C harness's `--pullin` sweep on both rectangle

@@ -333,6 +333,14 @@ dp_pass_cos_g (const dp_pass_t *p, double t, double *dcos)
   return c;
 }
 
+/** The slant range at @p t, km, above the mask or not. */
+static inline double
+dp_pass_range (const dp_pass_t *p, double t)
+{
+  return sqrt (DP_PASS_RE_KM * DP_PASS_RE_KM + p->rs * p->rs
+               - 2.0 * DP_PASS_RE_KM * p->rs * dp_pass_cos_g (p, t, NULL));
+}
+
 /** The pass's Doppler at @p t, Hz, at carrier @p fc: the range rate, in closed
  *  form, above the mask or not. */
 static inline double

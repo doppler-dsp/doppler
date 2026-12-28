@@ -1100,7 +1100,8 @@ def section_leaves(rows: Rows, cuts: Rows) -> None:
         "them: the new signal has to land within a chip of the held code "
         "phase, before the old one is let go. The symbol lock flag can then "
         "come up again and again on the wrong carrier, and each time its "
-        "release clock starts from 0. The carrier flag ends it. These rows are watched for 15 s and "
+        "release clock starts from 0. The carrier flag ends it. These rows "
+        "are watched for 15 s and "
         "the others for 5 s."
     )
     R.md()

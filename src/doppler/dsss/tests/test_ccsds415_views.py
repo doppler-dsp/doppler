@@ -4,8 +4,8 @@
 async DSSS receiver and pool, built from ``dp_ccsds_415_rx()``'s table
 (``doppler/ccsds/ccsds_415.h``). The table's arguments outside the point's
 numbers equal the binding's defaults, so the receiver view's state blob equals
-the full class's built from the point's numbers alone, given its window, but for
-the carrier hold, which only C sets; the
+the full class's built from the point's numbers alone, given its window, but
+for the carrier hold, which only C sets; the
 pool's receivers have the window too, and the full pool cannot. A blob does not
 carry every argument (pd, fade_hold_s and five more are config no blob holds):
 the C test (``_test_the_ccsds415_view_is_the_point``) reads each argument back

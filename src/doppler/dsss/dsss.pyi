@@ -5451,11 +5451,12 @@ class AsyncDsssPool:
         refine on for each.
     threads : int, default 0
         Workers push() steps the receivers on, the calling thread included: 1 =
-        serial, 0 = the online cores (default). The receivers' step uses at
-        most n_receivers of them; the controller's search runs before them on
-        the same request, at most one worker a Doppler tile, with its
-        once-an-epoch stages inline and its once-a-block ones fanned when a
-        block is more than one epoch (async-dsss-receiver.md §5).
+        serial, 0 = the online cores (default). Beside the receivers at most
+        n_receivers + 1 run (one for one receiver): the controller's search is
+        one more task there. Where a dwell of the search ends it runs before
+        them instead, on the requested count. A search one epoch deep takes at
+        most one worker a Doppler tile; a deeper one fans its once-a-block
+        stages (async-dsss-receiver.md §5).
     refine : bool, default True
         The receivers' own refine: false hands a seed straight to tracking, and
         is refused, as the receiver refuses it, when the search's depth is
@@ -5685,7 +5686,9 @@ class AsyncDsssPool:
         Parameters
         ----------
         n : int
-            1 = serial, 0 = the online cores; at most n_receivers run.
+            1 = serial, 0 = the online cores. Beside the receivers at most
+            n_receivers + 1 run (1 for one receiver); where a dwell of the
+            search ends, the search uses the requested count.
 
         Raises
         ------
@@ -5834,8 +5837,9 @@ class AsyncDsssPool:
     @property
     def threads(self) -> int:
         """Workers push() steps the receivers on, the calling thread included:
-        what set_threads() asked for, at most n_receivers, and the online cores
-        for 0.
+        what set_threads() asked for, at most n_receivers + 1 (1 for one
+        receiver), and the online cores for 0. Where a dwell of the search
+        ends, the search uses the requested count instead.
         """
 
     @property
@@ -6148,7 +6152,9 @@ class Ccsds415Pool:
         Parameters
         ----------
         n : int
-            1 = serial, 0 = the online cores; at most n_receivers run.
+            1 = serial, 0 = the online cores. Beside the receivers at most
+            n_receivers + 1 run (1 for one receiver); where a dwell of the
+            search ends, the search uses the requested count.
 
         Raises
         ------
@@ -6295,8 +6301,9 @@ class Ccsds415Pool:
     @property
     def threads(self) -> int:
         """Workers push() steps the receivers on, the calling thread included:
-        what set_threads() asked for, at most n_receivers, and the online cores
-        for 0.
+        what set_threads() asked for, at most n_receivers + 1 (1 for one
+        receiver), and the online cores for 0. Where a dwell of the search
+        ends, the search uses the requested count instead.
         """
 
     @property

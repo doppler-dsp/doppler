@@ -115,6 +115,18 @@ int dp_async_dsss_receiver_set_search_only (
     dp_async_dsss_receiver_state_t *state, size_t n_picks);
 
 /**
+ * @brief Would a call of @p x_len samples end a dwell of the receiver's
+ *        search? The pool runs its search before the receivers in that call,
+ *        and beside them in every other.
+ *
+ * @param state  Must be non-NULL.
+ * @param x_len  Input samples the call would be given.
+ * @return 1 or 0; 0 when the receiver is not searching.
+ */
+int dp__async_dsss_receiver_dwell_ends_in (
+    const dp_async_dsss_receiver_state_t *state, size_t x_len);
+
+/**
  * @brief Take a search-only receiver's waiting picks, in the order their
  *        dwells found them (each dwell's strongest first), and clear them.
  *

@@ -2527,8 +2527,8 @@ adr_search_to_input (const dp_async_dsss_receiver_state_t *s, uint64_t n)
  * code_bins` search samples, counted in the search timebase
  * (adr_search_index()). All of them while the boundary is
  * past the tail; the debt is paid when it is reached. */
-static size_t
-adr_align_skip (dp_async_dsss_receiver_state_t *s, size_t x_len)
+static uint64_t
+adr_align_owed (const dp_async_dsss_receiver_state_t *s)
 {
   const uint64_t block
       = (uint64_t)s->acq->search->coherent_bins * s->acq->search->code_bins;
@@ -2541,7 +2541,13 @@ adr_align_skip (dp_async_dsss_receiver_state_t *s, size_t x_len)
   const uint64_t ready  = adr_search_index (s, s->srch_warm);
   const uint64_t from   = ready > pos ? ready : pos;
   const uint64_t target = (from + block - 1) / block * block;
-  const uint64_t owed   = target - pos;
+  return target - pos;
+}
+
+static size_t
+adr_align_skip (dp_async_dsss_receiver_state_t *s, size_t x_len)
+{
+  const uint64_t owed = adr_align_owed (s);
   if (owed > (uint64_t)x_len)
     return x_len;
   s->align_pending = false;
@@ -3633,6 +3639,20 @@ adr_search_places (dp_async_dsss_receiver_state_t *s, size_t n)
   for (size_t j = 0; j < n; j++)
     s->srch_place[j] = adr_tlm_place (
         s, ceil (adr_search_to_input (s, s->srch_n + j + 1) - 1e-9) - 1.0);
+}
+
+int
+dp__async_dsss_receiver_dwell_ends_in (const dp_async_dsss_receiver_state_t *s,
+                                       size_t x_len)
+{
+  if (s->state != DP_ASYNC_DSSS_RX_SEARCHING)
+    return 0;
+  /* What the call adds to the search: the samples made of its input, less
+     those a restarted search still runs out to the block grid. */
+  const double made = adr_input_to_search (s, (double)(s->samples_in + x_len))
+                      - (double)s->srch_n
+                      - (s->align_pending ? (double)adr_align_owed (s) : 0.0);
+  return made > 0.0 && dp__search_dwell_ends_in (s->acq, (size_t)made);
 }
 
 /* steps()'s body. A hit, a refused hand-over, a decided refine or a release

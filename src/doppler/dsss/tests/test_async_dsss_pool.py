@@ -32,7 +32,7 @@ def _pool(**kw):
 def test_defaults():
     p = AsyncDsssPool(CODE, **SPEC)
     assert p.n_receivers == 3
-    assert 1 <= p.threads <= 3
+    assert 1 <= p.threads <= p.n_receivers + 1
     assert p.samples == 0
     assert p.released_lost == 0 and p.released_duplicate == 0
     assert p.released_ghost == 0

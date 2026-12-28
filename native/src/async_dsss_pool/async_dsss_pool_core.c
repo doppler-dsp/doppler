@@ -8,6 +8,7 @@
 #include "doppler/async_dsss_pool/async_dsss_pool_private.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
 #include "doppler/correlation/correlation_core.h"
+#include "doppler/correlator/correlator_private.h"
 #include "doppler/dsss_receiver/bpsk_only_private.h"
 #include <assert.h>
 #include <limits.h>
@@ -17,7 +18,8 @@
 #include <string.h>
 
 /* What `threads` runs as: the online cores for 0, and never more workers
-   than receivers, since push() hands out one receiver per task. */
+   than tasks: push() hands out one receiver a task, and the search beside
+   them is one more. With one receiver the two never run together. */
 static int
 effective_threads (int threads, size_t n_receivers)
 {
@@ -28,14 +30,16 @@ effective_threads (int threads, size_t n_receivers)
       if (t < 1)
         t = 1;
     }
-  if ((size_t)t > n_receivers)
-    t = (long)n_receivers;
+  const size_t tasks = n_receivers > 1 ? n_receivers + 1 : 1;
+  if ((size_t)t > tasks)
+    t = (long)tasks;
   return (int)t;
 }
 
 /* Rebuild the workers for `threads`. One worker is serial: no helpers,
    and dp_pool_run() runs every task inline on the caller. The workers step
-   the receivers; the search runs before them, on the requested count, and
+   the receivers, and the search beside them; where the search runs before
+   them (feed_group()) it has its own, on the requested count, and
    dp_correlator_set_threads() caps that at one worker a tile at D = 1 (and
    takes it whole at D > 1). On bare metal
    the fan takes a full-span dwell to 0.35-0.58 of the serial time at 2-8
@@ -103,9 +107,8 @@ dp_async_dsss_pool_create_why (
       (void)dp_async_dsss_receiver_set_pooled (s->rx[i], true);
     }
   /* The one search (§5): a receiver of the same parameters that reports
-     each dwell's picks instead of seeding itself. Each group it runs
-     first, its tiles fanned across the workers, and the receivers after
-     it (feed_group()). */
+     each dwell's picks instead of seeding itself. It runs beside the
+     receivers, or before them where a dwell ends (feed_group()). */
   s->search = dp_async_dsss_receiver_create (
       code, code_len, chip_rate, symbol_rate, sample_rate, m, cn0_dbhz, pfa,
       pd, doppler_uncertainty, segments, sps, differential,
@@ -529,6 +532,34 @@ feed_one (size_t i, void *ctx)
     feed_period (ctx, i, k);
 }
 
+/* The search's share of a group, period by period. */
+static void
+feed_search (dp_async_dsss_pool_state_t *s)
+{
+  for (size_t k = 0; k < DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN; k++)
+    {
+      float _Complex none[1];
+      (void)dp_async_dsss_receiver_steps (s->search, s->feed_x + k * s->period,
+                                          s->period, none, 0);
+      /* search-only produces nothing, so it takes every period */
+      assert (dp_async_dsss_receiver_get_consumed (s->search) == s->period
+              && "the search refused a period: search-only produces "
+                 "nothing, so it takes every one");
+      s->search_periods++;
+    }
+}
+
+/* A group's tasks when the search runs beside the receivers: the search,
+   then receiver i - 1. */
+static void
+feed_beside (size_t i, void *ctx)
+{
+  if (i)
+    feed_one (i - 1, ctx);
+  else
+    feed_search (ctx);
+}
+
 static size_t
 count_holders (const dp_async_dsss_pool_state_t *s)
 {
@@ -538,13 +569,12 @@ count_holders (const dp_async_dsss_pool_state_t *s)
   return h;
 }
 
-/* One whole code period to the search while any receiver is idle (§5:
-   with every receiver holding there is nobody to hand a detection to, so
-   it stops, and restarts on the period one is free), its tiles fanned
-   across the workers; then to every receiver, across the workers when at
-   least two hold a signal -- an idle receiver costs nothing, so fanning
-   idle ones out would pay a join for no work; then the controller. `place`
-   is x[0]'s on the telemetry's index. */
+/* One group: to the search while any receiver is idle (§5: with every
+   receiver holding there is nobody to hand a detection to, so it stops, and
+   restarts on the group one is free), and to every receiver, across the
+   workers when at least two tasks have work -- an idle receiver costs
+   nothing, so fanning idle ones out would pay a join for no work; then the
+   controller. `place` is x[0]'s on the telemetry's index. */
 static void
 feed_group (dp_async_dsss_pool_state_t *s, const float _Complex *x,
             uint64_t place)
@@ -554,27 +584,34 @@ feed_group (dp_async_dsss_pool_state_t *s, const float _Complex *x,
     idle += s->rx[i]->state == DP_ASYNC_DSSS_RX_IDLE;
   if (idle && !s->searching)
     dp_async_dsss_receiver_reset (s->search); /* a fresh search, aligned */
-  s->searching = idle > 0;
-  if (idle)
-    for (size_t k = 0; k < DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN; k++)
-      {
-        float _Complex none[1];
-        (void)dp_async_dsss_receiver_steps (s->search, x + k * s->period,
-                                            s->period, none, 0);
-        /* search-only produces nothing, so it takes every period */
-        assert (dp_async_dsss_receiver_get_consumed (s->search) == s->period
-                && "the search refused a period: search-only produces "
-                   "nothing, so it takes every one");
-        s->search_periods++;
-      }
+  s->searching  = idle > 0;
   s->feed_x     = x;
   s->feed_n     = s->group;
   s->feed_place = place;
+  /* With a receiver to run beside it the search is one more task, on one
+     thread. The step that ends a dwell is the exception: it is most of a
+     dwell's work and spreads over the search's own workers, so there the
+     search goes first, as it does with no receiver to run beside. The two
+     share nothing until control(), so either way gives the same bytes. */
+  const size_t busy = s->n_receivers - idle;
+  const int    beside
+      = idle && busy && s->workers
+        && !dp__async_dsss_receiver_dwell_ends_in (s->search, s->group);
+  if (idle && !beside)
+    feed_search (s);
   /* Across the workers, receiver by receiver; serial, period by period,
      so every receiver reads a period while it is still in cache. The
      receivers are independent inside a group, so the order changes no
      byte. */
-  if (s->n_receivers - idle >= 2 && s->workers)
+  if (beside)
+    {
+      int              planned;
+      dp_pool_t *const own
+          = dp__search_take_workers (s->search->acq, &planned);
+      dp_pool_run (s->workers, s->n_receivers + 1, feed_beside, s);
+      dp__search_give_workers (s->search->acq, own, planned);
+    }
+  else if (busy >= 2 && s->workers)
     dp_pool_run (s->workers, s->n_receivers, feed_one, s);
   else
     for (size_t k = 0; k < DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN; k++)

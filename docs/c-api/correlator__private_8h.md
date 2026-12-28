@@ -72,13 +72,16 @@ _The correlator's detection layer: the ring, the noise estimate, the one peak pi
 |  double | [**dp\_\_correlator\_dwell\_fill\_at**](#function-dp__correlator_dwell_fill_at) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state, double back) <br>[_**dp\_correlator\_dwell\_fill()**_](correlator__core_8h.md#function-dp_correlator_dwell_fill) _as it was_`back` _samples ago; 0 before the engine's first sample._ |
 |  size\_t | [**dp\_\_search\_consumed**](#function-dp__search_consumed) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st) <br>[_**dp\_correlator\_consumed()**_](correlator__core_8h.md#function-dp_correlator_consumed) _on a search flavor._ |
 |  void | [**dp\_\_search\_destroy**](#function-dp__search_destroy) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st) <br>[_**dp\_correlator\_destroy()**_](correlator__core_8h.md#function-dp_correlator_destroy) _on a search flavor._ |
+|  int | [**dp\_\_search\_dwell\_ends\_in**](#function-dp__search_dwell_ends_in) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, size\_t n) <br>_Would a push of_ `n` _more samples end a dwell?_ |
 |  void | [**dp\_\_search\_get\_state**](#function-dp__search_get_state) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, void \* blob) <br>[_**dp\_correlator\_get\_state()**_](correlator__core_8h.md#function-dp_correlator_get_state) _on a search flavor._ |
+|  void | [**dp\_\_search\_give\_workers**](#function-dp__search_give_workers) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, [**dp\_pool\_t**](dp__parallel_8h.md#typedef-dp_pool_t) \* workers, int planned) <br>_Give back what_ [_**dp\_\_search\_take\_workers()**_](correlator__private_8h.md#function-dp__search_take_workers) _took._ |
 |  void | [**dp\_\_search\_plan\_threads**](#function-dp__search_plan_threads) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, int n) <br>[_**dp\_correlator\_set\_threads()**_](correlator__core_8h.md#function-dp_correlator_set_threads) _without the start: the count is planned, and the workers start at the first push. For an object that sets its search's default at create, where a pool may set another count before anything is pushed._ |
 |  size\_t | [**dp\_\_search\_push**](#function-dp__search_push) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, const float \_Complex \* x, size\_t n\_in, [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md) \* out, size\_t max\_out) <br>[_**dp\_correlator\_push()**_](correlator__core_8h.md#function-dp_correlator_push) _on a search flavor._ |
 |  void | [**dp\_\_search\_reset**](#function-dp__search_reset) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st) <br>[_**dp\_correlator\_reset()**_](correlator__core_8h.md#function-dp_correlator_reset) _on a search flavor._ |
 |  int | [**dp\_\_search\_set\_state**](#function-dp__search_set_state) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, const void \* blob) <br>[_**dp\_correlator\_set\_state()**_](correlator__core_8h.md#function-dp_correlator_set_state) _on a search flavor._ |
 |  size\_t | [**dp\_\_search\_state\_bytes**](#function-dp__search_state_bytes) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st) <br>[_**dp\_correlator\_state\_bytes()**_](correlator__core_8h.md#function-dp_correlator_state_bytes) _on a search flavor._ |
 |  int | [**dp\_\_search\_state\_check**](#function-dp__search_state_check) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, const void \* blob) <br>[_**dp\_correlator\_state\_check()**_](correlator__core_8h.md#function-dp_correlator_state_check) _on a search flavor._ |
+|  [**dp\_pool\_t**](dp__parallel_8h.md#typedef-dp_pool_t) \* | [**dp\_\_search\_take\_workers**](#function-dp__search_take_workers) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, int \* planned) <br>_Take a search's workers away, so that it runs on the calling thread._  |
 |  void | [**dp\_\_search\_warm**](#function-dp__search_warm) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st) <br>_Use a new search's memory once, so that its first dwell costs what the later ones do._  |
 
 
@@ -265,6 +268,45 @@ void dp__search_destroy (
 
 
 
+### function dp\_\_search\_dwell\_ends\_in 
+
+_Would a push of_ `n` _more samples end a dwell?_
+```C++
+int dp__search_dwell_ends_in (
+    const dp_correlator_state_t * st,
+    size_t n
+) 
+```
+
+
+
+For a caller that plans its work: the dwell's end is where a search does most of it at once. A push with room for every hit ends a dwell exactly when this says so.
+
+
+
+
+**Parameters:**
+
+
+* `st` A search flavor (non-NULL). 
+* `n` Samples the push would be given. 
+
+
+
+**Returns:**
+
+1 or 0. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_\_search\_get\_state 
 
 [_**dp\_correlator\_get\_state()**_](correlator__core_8h.md#function-dp_correlator_get_state) _on a search flavor._
@@ -284,6 +326,37 @@ void dp__search_get_state (
 
 * `st` A search flavor (non-NULL). 
 * `blob` Destination, [**dp\_\_search\_state\_bytes()**](correlator__private_8h.md#function-dp__search_state_bytes) bytes. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_search\_give\_workers 
+
+_Give back what_ [_**dp\_\_search\_take\_workers()**_](correlator__private_8h.md#function-dp__search_take_workers) _took._
+```C++
+void dp__search_give_workers (
+    dp_correlator_state_t * st,
+    dp_pool_t * workers,
+    int planned
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `st` The same search. 
+* `workers` What the call returned. 
+* `planned` What it wrote. 
 
 
 
@@ -487,6 +560,45 @@ int dp__search_state_check (
 **Returns:**
 
 DP\_OK or DP\_ERR\_INVALID; `st` is never written. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_search\_take\_workers 
+
+_Take a search's workers away, so that it runs on the calling thread._ 
+```C++
+dp_pool_t * dp__search_take_workers (
+    dp_correlator_state_t * st,
+    int * planned
+) 
+```
+
+
+
+For a search that is itself a task of a caller's worker pool: it must wake no workers of its own. The count asked for ([**dp\_correlator\_set\_threads()**](correlator__core_8h.md#function-dp_correlator_set_threads)) stands, and the state blob with it. Every stage gives the same bytes on any count, so taking them between two pushes changes no result.
+
+
+
+
+**Parameters:**
+
+
+* `st` A search flavor (non-NULL). 
+* `planned` The planned count, for [**dp\_\_search\_give\_workers()**](correlator__private_8h.md#function-dp__search_give_workers). 
+
+
+
+**Returns:**
+
+Its workers, or NULL when it has none yet. 
 
 
 

@@ -1880,6 +1880,10 @@ pair fails, and it is why the code loop is held only when both flags are down
     raises `ValueError` (`_test_unsized_carrier_lock_is_refused`, and
     `test_an_unsizable_carrier_lock_is_refused` for the receiver and the
     pool). At the 415.1-B-1 point that is below about 5 to 10 dB-Hz.
+    The locks are sized once, for the loop the arguments ask for: third order
+    where a rate is named and refine is on. If the refine then has no design,
+    the loop is second order. They are sized again for it, and a design
+    with no length there is refused after its search was built.
 
 - **The declare time it implies.** A decision sums the count's updates,
     one a code period, and the flag declares after

@@ -7482,7 +7482,8 @@ search_sidelobe_fill (dp_correlator_state_t     *st,
      e^{j w n}| in the best tile it can have been read in */
   double own[DP_CORRELATOR_SIDELOBE_DOPPLER_PTS],
       fpt[DP_CORRELATOR_SIDELOBE_DOPPLER_PTS];
-  double t_from[DP_CORRELATOR_SIDELOBE_TILES_MAX];
+  double       t_from[DP_CORRELATOR_SIDELOBE_TILES_MAX];
+  const double axis = (double)srch->window_bins * srch->fs / (double)cb;
   for (int p = 0; p < DP_CORRELATOR_SIDELOBE_DOPPLER_PTS; p++)
     {
       fpt[p] = f_from
@@ -7490,6 +7491,10 @@ search_sidelobe_fill (dp_correlator_state_t     *st,
                      * ((double)p
                             / (double)(DP_CORRELATOR_SIDELOBE_DOPPLER_PTS - 1)
                         - 0.5);
+      /* The row at the axis's wrap holds emitters from both its ends: a
+         point past one end is an emitter just inside the other. */
+      if (fabs (fpt[p]) > 0.5 * axis + 1e-9 * srch->fs)
+        fpt[p] = dp_fmod_pos (fpt[p] + 0.5 * axis, axis) - 0.5 * axis;
       const size_t n_from
           = search_tiles_of (st, fpt[p], 1e-9 * srch->fs, t_from);
       own[p] = 0.0;

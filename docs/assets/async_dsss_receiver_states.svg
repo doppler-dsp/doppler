@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="452" viewBox="0 0 1080 452" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" role="img" aria-labelledby="t d">
 <title id="t">AsyncDsssReceiver, its states</title>
-<desc id="d">State diagram: searching, refining, pull in, locked, hold. The code and symbol flags both down lead from locked to hold, and either one up leads back. The symbol flag down for longer than fade_hold_s, or no lock in time, leads back to searching.</desc>
+<desc id="d">State diagram: searching, refining, pull in, locked, hold. The code and symbol flags both down lead from locked to hold, and either one up leads back. The symbol flag down for longer than fade_hold_s, the carrier flag for longer than 3 s, or no lock in time, leads back to searching.</desc>
 <defs><marker id="k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#444444"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#257de0"/></marker></defs>
 <rect width="1080" height="452" fill="#ffffff"/>
 <text x="20.0" y="28" font-size="18" font-weight="700" fill="#191919" textLength="261.1" lengthAdjust="spacingAndGlyphs">AsyncDsssReceiver: its states</text>
@@ -42,6 +42,7 @@
 <text x="295.1" y="314" font-size="12.5" font-weight="400" fill="#191919" textLength="114.6" lengthAdjust="spacingAndGlyphs">symbol flag down for</text>
 <text x="413.2" y="314" font-size="12.5" font-weight="500" fill="#191919" font-style="italic" textLength="68.1" lengthAdjust="spacingAndGlyphs">fade_hold_s</text>
 <text x="481.3" y="314" font-size="12.5" font-weight="400" fill="#191919" textLength="103.5" lengthAdjust="spacingAndGlyphs">, held or not: let go</text>
+<text x="339.6" y="340" font-size="12.5" font-weight="400" fill="#191919" textLength="200.8" lengthAdjust="spacingAndGlyphs">or, at 415.1, carrier flag down for 3 s</text>
 <text x="20.0" y="410" font-size="13" font-weight="400" fill="#191919" textLength="26.0" lengthAdjust="spacingAndGlyphs">With</text>
 <text x="49.6" y="410" font-size="13" font-weight="500" fill="#191919" font-style="italic" textLength="54.2" lengthAdjust="spacingAndGlyphs">reacquire</text>
 <text x="107.4" y="410" font-size="13" font-weight="400" fill="#191919" textLength="449.4" lengthAdjust="spacingAndGlyphs">off, letting go takes both flags down and ends in LOST, which waits for reset().</text>

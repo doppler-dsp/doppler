@@ -47,7 +47,9 @@ _Composed receiver state._ [More...](#detailed-description)
 |  float \_Complex \* | [**car\_carry\_buf**](#variable-car_carry_buf)  <br> |
 |  size\_t | [**car\_carry\_len**](#variable-car_carry_len)  <br> |
 |  uint32\_t | [**car\_down**](#variable-car_down)  <br> |
+|  uint64\_t | [**car\_down\_samples**](#variable-car_down_samples)  <br> |
 |  double | [**car\_gamma**](#variable-car_gamma)  <br> |
+|  uint64\_t | [**car\_hold\_samples**](#variable-car_hold_samples)  <br> |
 |  int | [**car\_order**](#variable-car_order)  <br> |
 |  uint32\_t | [**car\_up**](#variable-car_up)  <br> |
 |  float \_Complex \* | [**car\_wiped\_buf**](#variable-car_wiped_buf)  <br> |
@@ -456,6 +458,24 @@ Config: its blocks in a row to drop.
 
 
 
+### variable car\_down\_samples 
+
+```C++
+uint64_t dp_async_dsss_receiver_state_t::car_down_samples;
+```
+
+
+
+Running: samples tracked with the carrier loop's flag down, without a break; it stands still in a coast, and at 0 with the hold off. In the blob. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable car\_gamma 
 
 ```C++
@@ -465,6 +485,23 @@ double dp_async_dsss_receiver_state_t::car_gamma;
 
 
 Config: the carrier loop's update SNR at cn0\_dbhz, linear (C/N0 over a code period): the unit denominator's clamp and the block lock's sizing read it. Set and restored by create(). 
+
+
+        
+
+<hr>
+
+
+
+### variable car\_hold\_samples 
+
+```C++
+uint64_t dp_async_dsss_receiver_state_t::car_hold_samples;
+```
+
+
+
+configure\_carrier\_hold()'s time at the input rate; 0 = off. In the blob: a mutator's value (#2022). 
 
 
         

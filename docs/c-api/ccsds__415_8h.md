@@ -96,6 +96,7 @@ _The CCSDS 415.1-B-1 specification point the async DSSS receiver is specified fo
 
 | Type | Name |
 | ---: | :--- |
+| define  | [**DP\_CCSDS\_415\_CARRIER\_HOLD\_S**](ccsds__415_8h.md#define-dp_ccsds_415_carrier_hold_s)  `3.0`<br> |
 | define  | [**DP\_CCSDS\_415\_CODE\_ONLY\_SYM**](ccsds__415_8h.md#define-dp_ccsds_415_code_only_sym)  `275u`<br> |
 | define  | [**DP\_CCSDS\_415\_FADE\_HOLD\_S**](ccsds__415_8h.md#define-dp_ccsds_415_fade_hold_s)  `0.3`<br> |
 | define  | [**DP\_CCSDS\_415\_FC\_HI**](ccsds__415_8h.md#define-dp_ccsds_415_fc_hi)  `2.8e9`<br> |
@@ -385,6 +386,23 @@ printf ("%.17g %.17g\n", s.start_ppm, s.rate_ppm_s);
 ## Macro Definition Documentation
 
 
+
+
+
+### define DP\_CCSDS\_415\_CARRIER\_HOLD\_S 
+
+```C++
+#define DP_CCSDS_415_CARRIER_HOLD_S `3.0`
+```
+
+
+
+How long a 415.1 receiver tracks with its carrier flag down, seconds, before it lets go ([**dp\_async\_dsss\_receiver\_configure\_carrier\_hold()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_configure_carrier_hold)): twice what a good signal's flag was seen down for while another signal crossed it (async-dsss-receiver.md section 10). 
+
+
+        
+
+<hr>
 
 
 

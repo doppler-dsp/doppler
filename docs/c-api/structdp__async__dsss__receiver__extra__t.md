@@ -40,6 +40,8 @@ _The receiver's own fields in its state blob, after the envelope and before the 
 |  uint64\_t | [**align\_pending**](#variable-align_pending)  <br> |
 |  uint64\_t | [**both\_down\_samples**](#variable-both_down_samples)  <br> |
 |  uint64\_t | [**car\_carry\_len**](#variable-car_carry_len)  <br> |
+|  uint64\_t | [**car\_down\_samples**](#variable-car_down_samples)  <br> |
+|  uint64\_t | [**car\_hold\_samples**](#variable-car_hold_samples)  <br> |
 |  double | [**cn0\_dbhz\_est**](#variable-cn0_dbhz_est)  <br> |
 |  double | [**doppler\_hz\_est**](#variable-doppler_hz_est)  <br> |
 |  double | [**excl**](#variable-excl)  <br> |
@@ -200,6 +202,42 @@ uint64_t dp_async_dsss_receiver_extra_t::car_carry_len;
 
 
 Live carry samples, &lt; tsamps. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable car\_down\_samples 
+
+```C++
+uint64_t dp_async_dsss_receiver_extra_t::car_down_samples;
+```
+
+
+
+v39: the carrier flag's clock. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable car\_hold\_samples 
+
+```C++
+uint64_t dp_async_dsss_receiver_extra_t::car_hold_samples;
+```
+
+
+
+v39: configure\_carrier\_hold()'s value (#2022). 
  
 
 

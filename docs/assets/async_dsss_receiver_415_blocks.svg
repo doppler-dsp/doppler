@@ -292,7 +292,7 @@
 <circle cx="1184" cy="366" r="3.2" fill="#257de0"/>
 <text x="118.0" y="1277" font-size="12.5" font-weight="400" fill="#666666" textLength="22.2" lengthAdjust="spacingAndGlyphs">with</text>
 <text x="143.7" y="1277" font-size="12.5" font-weight="500" fill="#191919" font-style="italic" textLength="52.1" lengthAdjust="spacingAndGlyphs">reacquire</text>
-<text x="199.3" y="1277" font-size="12.5" font-weight="400" fill="#666666" textLength="348.8" lengthAdjust="spacingAndGlyphs">on, only the symbol flag is timed, even while the code flag is up</text>
+<text x="199.3" y="1277" font-size="12.5" font-weight="400" fill="#666666" textLength="501.6" lengthAdjust="spacingAndGlyphs">on, only the symbol flag is timed, even while the code flag is up; and the carrier flag, for 3 s</text>
 <rect x="80" y="1310" width="1080" height="214" rx="8" fill="#ffffff" stroke="#d5d8dd" stroke-width="1"/>
 <text x="100.0" y="1336" font-size="13" font-weight="700" fill="#191919" textLength="20.2" lengthAdjust="spacingAndGlyphs">Set</text>
 <text x="200.0" y="1336" font-size="12.5" font-weight="500" fill="#191919" font-style="italic" textLength="13.9" lengthAdjust="spacingAndGlyphs">Fs</text>

@@ -1,1 +1,1 @@
-Intel(R) Core(TM) Ultra X7 358H by `make validate-async-receiver-leaves`, with the code of the commit that adds the data
+Intel(R) Core(TM) Ultra X7 358H at 3340ac22e

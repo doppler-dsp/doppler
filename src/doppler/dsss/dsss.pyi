@@ -3437,8 +3437,9 @@ class AsyncDsssReceiver:
         - "<prefix>.release" -- the release clock: how long both flags have
           been down (the symbol flag alone with reacquire), as a fraction of
           the hold time, so the receiver is released once it passes 1; 0 while
-          a flag is up and when there is no release rule. Once per steps()
-          call.
+          a flag is up and when there is no release rule. With
+          dp_async_dsss_receiver_configure_carrier_hold() set, that clock's
+          fraction where it is the larger. Once per steps() call.
 
         The carrier and code loops report their filters two ways: ".car.freq"
         and ".code.rate" are the integrators, each loop's frequency memory,
@@ -4836,8 +4837,9 @@ class Ccsds415Receiver:
         - "<prefix>.release" -- the release clock: how long both flags have
           been down (the symbol flag alone with reacquire), as a fraction of
           the hold time, so the receiver is released once it passes 1; 0 while
-          a flag is up and when there is no release rule. Once per steps()
-          call.
+          a flag is up and when there is no release rule. With
+          dp_async_dsss_receiver_configure_carrier_hold() set, that clock's
+          fraction where it is the larger. Once per steps() call.
 
         The carrier and code loops report their filters two ways: ".car.freq"
         and ".code.rate" are the integrators, each loop's frequency memory,

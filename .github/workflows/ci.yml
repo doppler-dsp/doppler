@@ -1360,6 +1360,13 @@ jobs:
     - name: Spot checks, and their times
       run: make test-sweep
 
+    # About half a minute of making signals, so the nightly and a run started by
+    # hand have it and a pull request does not. It fails on its count, never
+    # on its time, and its draws are fixed.
+    - name: Pool wait check (nightly)
+      if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      run: make pool-wait-check
+
     - name: Compiler-cache statistics
       run: make ccache-stats
 

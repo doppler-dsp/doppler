@@ -3086,6 +3086,11 @@ Sidelobes taken, with or without the weaker emitter, over every row: 0. Run `val
 
 <!-- async-dsss-pool:design-near-far:end -->
 
+Several strong signals add up in rule 2 when they are on one Doppler bin, so together they can
+hide a weak one that none of them would alone. It is taken once they drift apart. How long
+that takes over real satellites is
+[in the guide](../guide/dsss-receivers.md#asyncdssspool-n-receivers-one-search).
+
 A signal below the limit is found once the stronger one leaves. Removing
 the stronger one's replica before the search (cancellation) is what would
 move the limit, and is not built (doppler#2531).

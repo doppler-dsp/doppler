@@ -369,6 +369,14 @@ holds `CODE_ONLY` to exactly the jobs gated on `code`, as it holds
 never takes a skip. Its job is the environment, not the tree: hosted runner
 images and unpinned tools move under an unchanged tree, and the nightly is
 where that goes red, rather than on whichever PR meets it first.
+
+One check runs only there and in a run started by hand, not on a pull
+request: `make pool-wait-check`, the *Pool wait check (nightly)* step of
+`sweep-validators`. It plays twelve busy moments of the Starlink scene and
+fails when a receiver pool holds the satellites later than
+[the guide](../guide/dsss-receivers.md#asyncdssspool-n-receivers-one-search)
+says. Nearly all its time is making the signals.
+
 Every heavy job is gated on `if: needs.changes.outputs.src == 'true'`, and
 `scripts/ci_passed.py` treats a skip as green only for a job in the
 aggregator's `SKIPPABLE` list and only on `src=false`.

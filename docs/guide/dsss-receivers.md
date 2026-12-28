@@ -850,6 +850,31 @@ to spare, and set `fade_hold_s`: at 0 a receiver is never freed. A rule
 that finds these ghosts is
 [#3263](https://github.com/doppler-dsp/doppler/issues/3263).
 
+**A satellite near the link's floor can take some seconds to be held.** Several strong
+signals at nearly the same Doppler can together hide it, and the search takes it once they
+have drifted apart. This is how long a pool of ten took, over the satellites of the
+[Starlink scene](../design/pool-constellation-scene.md) as the 415 links see them:
+
+<!-- pool-wait:held:start -->
+
+| Es/N0       | held within 1 s                    | held within 5 s                      | held within 20 s                 |
+| ----------- | ---------------------------------- | ------------------------------------ | -------------------------------- |
+| 4 to 4.5 dB | 82.3% (77.5 to 86.2), 390 of 474   | 97.7% (95.3 to 98.9), 385 of 394     | 100% (96.8 to 100), 220 of 220   |
+| 4.5 to 5 dB | 91.9% (88.3 to 94.5), 340 of 370   | 99.7% (98.5 to 99.95), 366 of 367    | 100% (97.3 to 100), 249 of 249   |
+| 5 dB and up | 99.5% (99.2 to 99.7), 3159 of 3175 | 99.97% (99.8 to 99.99), 3174 of 3175 | 100% (99.8 to 100), 3169 of 3169 |
+| all         | 96.8% (95.9 to 97.4), 3889 of 4019 | 99.7% (99.5 to 99.9), 3925 of 3936   | 100% (99.8 to 100), 3638 of 3638 |
+
+300 moments drawn over 100 days, each played 30 s at 2.2 and 2.8 GHz from a pool that holds nothing: 4512 satellites, one counted at each carrier. A column has only those up that long. Left out: 18 past the 1500 Hz the search covers; 275 within 1.5 chips of another in code phase; 181 waiting while every receiver was on another. Of those left out as close and up 20 s, 22 of 257 were not held within 20 s. In brackets, the 95% interval, by moment. `make pool-wait-count`, the library as of `a57376256`.
+
+<!-- pool-wait:held:end -->
+
+So expect a satellite within a second, and allow a weak one some seconds. None in the table
+needed more than 20, but a satellite within 1.5 chips of another in code phase can: 22 of 257
+did, and 14 of those were not held in the whole 30 s. The scene is an example from public
+orbits, not a model of a mission.
+`make pool-wait-check` holds a short form of this count. It runs nightly and by hand, not on a
+pull request.
+
 ## `Acquirer` — a coarse-Doppler bank of burst searches
 
 `Acquirer` covers a Doppler uncertainty wider than one burst search's native

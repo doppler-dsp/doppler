@@ -33,10 +33,10 @@
  * The waveform is not built here: each emitter is doppler's PN, framed as the
  * link frames it, spread by the shipped `wfm_synth` continuous DSSS, taken to
  * the capture's rate by `RateConverter` and moved by `doppler_channel`; the
- * noise is the shipped awgn at the sigma dp_wfm_awgn_amplitude() gives for the
- * Es/N0 every emitter shares. The stream is summed in the Python twin's order
- * (emitters A to D, then the noise), so the two captures are the same float32
- * samples.
+ * noise is the shipped awgn at the sigma dp_wfm_awgn_amplitude() gives for an
+ * Es/N0 of 0 dB, and each emitter's level is over it. The stream is summed in
+ * the Python twin's order (emitters A to D, then the noise), so the two
+ * captures are the same float32 samples.
  *
  * The checks read only what the pool reports, after every push. An emitter
  * is identified by its code phase, which this file knows because it placed
@@ -70,44 +70,46 @@
 
 /* ── Setup: the 415.1-B-1 forward link ──────────────────────────────────────
  * The point's numbers are the library's (doppler/ccsds/ccsds_415.h), at the
- * low end of the band, 2.2 GHz. Every emitter is at Es/N0 10 dB, 6 dB above
- * the link's floor, and its Doppler climbs at the point's fastest. */
+ * low end of the band, 2.2 GHz. Each emitter's Doppler climbs at the point's
+ * fastest. */
 #define SF DP_CCSDS_415_SF
 #define FS DP_CCSDS_415_FS
 #define SYM_RATE DP_CCSDS_415_SYM
 #define CARRIER_HZ DP_CCSDS_415_FC_LO
-#define ESN0_DB 10.0
 #define FADE_HOLD_S 0.1
 #define N_RECEIVERS 3u
 #define SEED_NOISE 5u
 #define TX_SPC 2    /* an emitter's samples per chip */
 #define CHUNK 8192u /* emitter samples a pass through the rate converter */
 #define STAGE_CAP (2u * CHUNK + 64u) /* a pass's output at FS, at most */
-#define N_PUSHES 560u                /* 2.9 s */
+#define N_PUSHES 760u                /* 3.9 s */
 
 /* The emitters: name, Doppler on arrival (Hz), offset (samples into its first
-   push, so the code phases sit hundreds of chips apart), and the pushes it is
-   on the air, [first, end). One table, read by the stream, the checks and the
-   report. */
+   push, so the code phases sit hundreds of chips apart), the pushes it is on
+   the air, [first, end), and its Es/N0 at the input, dB. D is 16 dB below A,
+   and 2 dB above the link's floor. One table, read by the stream, the checks
+   and the report. */
 struct emitter
 {
   const char *name;
   double      hz;
   size_t      offset;
   size_t      first, end;
+  double      esn0_db;
 };
 static const struct emitter EMITTERS[] = {
-  { "A", 1000.0, 200, 20, 560 },
-  { "B", -1200.0, 2100, 65, 265 },
-  { "C", 400.0, 200, 115, 560 },
-  { "D", -600.0, 500, 335, 560 },
+  { "A", 1000.0, 200, 20, 760, 22.0 },
+  { "B", -1200.0, 2100, 65, 265, 10.0 },
+  { "C", 400.0, 200, 115, 760, 10.0 },
+  { "D", -600.0, 500, 335, 760, 6.0 },
 };
 #define N_EM (sizeof EMITTERS / sizeof EMITTERS[0])
 
 /* Symbols between the starts of two emitters' data. */
 #define DATA_STEP 3000
-/* The marker the BER meter detects: this many of an emitter's data symbols. */
-#define MARKER 128
+/* The marker the BER meter detects: this many of an emitter's data symbols.
+   At 128 the meter refuses some, where the data resembles itself nearby. */
+#define MARKER 256
 /* How far the push a symbol came from may misplace it, in symbols: a push is
    15 long, and the receiver's delay is a few more. */
 #define SLACK 32
@@ -198,9 +200,9 @@ source_open (const uint8_t *code, size_t k, size_t push)
   return e;
 }
 
-/** @brief Add the emitter's next @p n samples to @p x. */
+/** @brief Add the emitter's next @p n samples to @p x, times @p level. */
 static void
-source_add (struct source *e, float complex *x, size_t n)
+source_add (struct source *e, float complex *x, size_t n, float level)
 {
   for (size_t k = 0; k < n;)
     {
@@ -218,7 +220,7 @@ source_add (struct source *e, float complex *x, size_t n)
       const size_t left = e->stage_len - e->stage_pos;
       const size_t take = left < n - k ? left : n - k;
       for (size_t i = 0; i < take; i++)
-        x[k + i] += e->stage[e->stage_pos + i];
+        x[k + i] += level * e->stage[e->stage_pos + i];
       e->stage_pos += take;
       k += take;
     }
@@ -377,8 +379,8 @@ main (void)
       DP_REQUIRE_FMT (src[k] != NULL, "emitter %s opens", EMITTERS[k].name);
     }
   dp_awgn_state_t *awg = dp_awgn_create (
-      SEED_NOISE, dp_wfm_awgn_amplitude (
-                      (float)(ESN0_DB - 10.0 * log10 (FS / SYM_RATE)), 1.0f));
+      SEED_NOISE,
+      dp_wfm_awgn_amplitude ((float)(-10.0 * log10 (FS / SYM_RATE)), 1.0f));
   DP_REQUIRE_FMT (awg != NULL, "the noise opens");
 
   /* The caller's buffers: one push, its noise, one
@@ -416,7 +418,8 @@ main (void)
         if (e >= EMITTERS[k].first && e < EMITTERS[k].end)
           {
             const size_t at = e == EMITTERS[k].first ? EMITTERS[k].offset : 0;
-            source_add (src[k], x + at, push - at);
+            source_add (src[k], x + at, push - at,
+                        (float)pow (10.0, EMITTERS[k].esn0_db / 20.0));
           }
       dp_awgn_generate (awg, push, noise, push);
       for (size_t i = 0; i < push; i++)
@@ -548,9 +551,10 @@ main (void)
     printf ("%s: held %.0f ms after it arrived\n", EMITTERS[k].name,
             arrive_ms[k]);
   printf ("B left; receiver %zu was released %.0f ms later (%llu release(s), "
-          "%llu duplicate(s)) and took D\n",
+          "%llu duplicate(s)) and took D, %.0f dB below A\n",
           b_rx, release_ms, (unsigned long long)pool->released_lost,
-          (unsigned long long)pool->released_duplicate);
+          (unsigned long long)pool->released_duplicate,
+          EMITTERS[0].esn0_db - EMITTERS[3].esn0_db);
   for (size_t k = 0; k < N_EM; k++)
     printf ("%s: %zu of %zu data bits wrong, a rate of at most %.1e\n",
             EMITTERS[k].name, ber[k].errors, ber[k].symbols, ber[k].hi);

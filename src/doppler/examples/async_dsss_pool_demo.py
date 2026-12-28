@@ -22,6 +22,9 @@ What the run shows:
   seed again.
 - **The freed receiver takes the newcomer.** D is acquired by the receiver
   that was free, without disturbing the two that track A and C.
+- **A weak emitter is taken beside a much stronger one.** D arrives 16 dB
+  below A, which stays on the air. The search has to tell D from the
+  sidelobes of the signals already held.
 
 The pool works in groups of code periods, and is fed one group per push, so
 that every status it reports is the push's end. The checks and the figure read
@@ -55,7 +58,6 @@ POINT = ccsds415_point()
 SF = POINT.code_len  # Gold code period, chips
 FS = POINT.sample_rate  # the capture's sample rate
 # The demo's own choices.
-ESN0_DB = 10.0  # Es/N0 of each emitter at the input: 6 dB above the floor
 FADE_HOLD_S = 0.1  # the symbol lock down this long before a release
 N_RECEIVERS = 3
 DATA_STEP = 3000  # symbols between the starts of two emitters' data
@@ -76,12 +78,15 @@ GOLD = Gold().generate(SF)
 #: first push, so the code phases sit hundreds of chips apart), and the
 #: pushes it is on the air, [first, end).
 EMITTERS = (
-    ("A", 1000.0, 200, (20, 560)),
+    ("A", 1000.0, 200, (20, 760)),
     ("B", -1200.0, 2100, (65, 265)),
-    ("C", 400.0, 200, (115, 560)),
-    ("D", -600.0, 500, (335, 560)),
+    ("C", 400.0, 200, (115, 760)),
+    ("D", -600.0, 500, (335, 760)),
 )
-N_PUSHES = 560  # 2.9 s
+#: Each one's Es/N0 at the input, dB. D is 16 dB below A, and 2 dB above the
+#: link's floor.
+ESN0_DB = {"A": 22.0, "B": 10.0, "C": 10.0, "D": 6.0}
+N_PUSHES = 760  # 3.9 s
 
 
 class Emitter:
@@ -181,15 +186,16 @@ def make_emitters():
 
 def stream(emitters, seed: int = SEED_NOISE):
     """The capture, a push at a time: each emitter while it is on the air,
-    plus :class:`~doppler.source.AWGN` at the Es/N0 they share."""
-    snr_db = ESN0_DB - 10.0 * np.log10(FS / POINT.symbol_rate)
+    at its own Es/N0, plus :class:`~doppler.source.AWGN`."""
+    snr_db = -10.0 * np.log10(FS / POINT.symbol_rate)  # Es/N0 of 0 dB
     noise = AWGN(seed=seed, amplitude=float(wfm_awgn_amplitude(snr_db, 1.0)))
     for e in range(N_PUSHES):
         x = np.zeros(PUSH, np.complex64)
-        for em, (_, _, _, (a, b)) in zip(emitters, EMITTERS):
+        for em, (name, _, _, (a, b)) in zip(emitters, EMITTERS):
             if a <= e < b:
                 at = max(em.start - e * PUSH, 0)
-                x[at:] += em.take(PUSH - at)
+                level = np.float32(10 ** (ESN0_DB[name] / 20))
+                x[at:] += level * em.take(PUSH - at)
         yield x + noise.generate(PUSH)
 
 
@@ -289,7 +295,8 @@ def holder_of(rec: dict, emitters) -> np.ndarray:
 
 
 #: The marker the BER meter detects: this many of an emitter's data symbols.
-MARKER = 128
+#: At 128 the meter refuses some, where the data resembles itself nearby.
+MARKER = 256
 #: How far the push a symbol came from may misplace it, in symbols: a push is
 #: 15 long, and the receiver's delay is a few more.
 SLACK = 32
@@ -439,7 +446,8 @@ def main(out_path: str = "async_dsss_pool_demo.png") -> None:
         f"B left; receiver {t['b_rx']} was released "
         f"{t['release_ms']:.0f} ms later "
         f"({rec['released_lost']} release(s), "
-        f"{rec['released_duplicate']} duplicate(s)) and took D"
+        f"{rec['released_duplicate']} duplicate(s)) and took D, "
+        f"{ESN0_DB['A'] - ESN0_DB['D']:.0f} dB below A"
     )
     for name, ber in t["data"].items():
         print(
@@ -463,7 +471,7 @@ def main(out_path: str = "async_dsss_pool_demo.png") -> None:
         top.text(
             a * PUSH_S + 0.02,
             N_RECEIVERS + 0.8 + 0.5 * k,
-            f"{name} ({freq:+.0f} Hz)",
+            f"{name} ({freq:+.0f} Hz, {ESN0_DB[name]:.0f} dB)",
             fontsize=7,
             va="center",
         )
@@ -588,7 +596,7 @@ def main(out_path: str = "async_dsss_pool_demo.png") -> None:
     fig.suptitle(
         f"Ccsds415Pool at {POINT.carrier_freq_hz / 1e9:.1f} GHz: "
         f"{N_RECEIVERS} receivers, {len(EMITTERS)} emitters on Gold-{SF}, "
-        f"Es/N0={ESN0_DB:.0f} dB each",
+        "each at its own Es/N0",
         fontsize=10,
     )
     fig.tight_layout()

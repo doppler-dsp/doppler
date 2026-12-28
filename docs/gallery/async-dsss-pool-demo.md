@@ -1,5 +1,5 @@
 ---
-description: "three receivers, four emitters on one Gold code: each held by one receiver, a departure freeing its receiver, and the newcomer taking it, read from the pool's own status after every push."
+description: "three receivers, four emitters on one Gold code: each held by one receiver, a departure freeing its receiver, and the newcomer taking it, 16 dB below the strongest, read from the pool's own status after every push."
 ---
 
 # Ccsds415Pool: emitters that come and go
@@ -36,8 +36,17 @@ idle, and the search seeds it again.
     returns to idle for the controller's search to seed again.
 - **The freed receiver takes the newcomer.** D is taken by the receiver B freed,
     without disturbing the two that track A and C.
+- **A weak emitter is taken beside a much stronger one.** D arrives 16 dB below A,
+    which stays on the air. The pool's own search has to tell D from the sidelobes of
+    the signals already held. That is inside the limit the design declares for
+    emitters on different carriers, 17 dB
+    ([the design, §8.2](../design/async-dsss-receiver.md#82-the-near-far-limit-declared)).
+    D's data is read back too, with 26 of its 2,691 bits wrong in this run.
 - **Each receiver gives its emitter's data.** Every emitter sends its own, and
-    each is read back from the symbols of the receiver that held it.
+    each is read back from the symbols of the receiver that held it. The script
+    prints how many bits were wrong.
+
+This is one noise draw, seed 5.
 
 ## How it is built
 
@@ -46,8 +55,8 @@ its own data framed as the link frames it: each frame opens with symbols of code
 alone. [`resample.RateConverter`][doppler.resample.RateConverter] takes it to the
 capture's rate, and [`impairment.DopplerChannel`][doppler.impairment.DopplerChannel]
 moves its carrier and its code together, climbing at the fastest rate the link
-allows. [`source.AWGN`][doppler.source.AWGN] adds the noise. Every emitter is at
-Es/N0 10 dB, 6 dB above the link's floor. The point's numbers come from
+allows. [`source.AWGN`][doppler.source.AWGN] adds the noise. A is at
+Es/N0 22 dB, B and C at 10 dB, and D at 6 dB, 2 dB above the link's floor. The point's numbers come from
 [`ccsds415_point()`][doppler.ccsds.ccsds415_point].
 
 ```python
@@ -68,7 +77,7 @@ assert the claims above from the pool's own reports.
 
 Each emitter's data is measured with [`ber.BerMeter`][doppler.ber.BerMeter]. The meter
 is given what the emitter sent, and finds where the received symbols lie in it by
-detecting a marker, 128 of the emitter's data symbols, against a false-alarm limit.
+detecting a marker, 256 of the emitter's data symbols, against a false-alarm limit.
 If it detects none, it refuses and the demo fails. Two markers, one near each end of
 what was received, must give the same place: a symbol lost or repeated between them
 would move the second. The meter then counts the wrong bits over the data symbols, and

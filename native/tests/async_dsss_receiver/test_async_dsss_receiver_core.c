@@ -12218,8 +12218,12 @@ _test_tlm_places_do_not_drift (void)
 }
 
 /* The same two cuts through a whole life: the search, a hit, the refine, the
- * tracking, the emitter gone, the release, and the search again. Each change
- * of state is on a sample of the scene's and not of the pushes'. Sabotages:
+ * tracking, the emitter gone, the release, the search again, and the emitter
+ * back and tracked once more. Each change of state is on a sample of the
+ * scene's and not of the pushes'. The second tracking's first ".cn0" waits for
+ * a decision of its own code lock, as the first one's does. Sabotages: the
+ * decisions reported kept from one tracking to the next -> a ".cn0" of 0 on
+ * the second one's first period, red;
  * the search's periods reported up to the end of the call and not up to where
  * a hit can reach back -> red where the search has a resampler; a change of
  * state on the call's first sample, or a release on its last -> red. */
@@ -12230,8 +12234,8 @@ _test_tlm_life_places (void)
   dp_dsss_gold_1023 (code);
   const double     fs = DP_CCSDS_415_FS, fc = DP_CCSDS_415_FC_LO;
   const double     cn0  = dp_ccsds_415_cn0 (10.0);
-  const size_t     push = 4096, n = (size_t)(1.6 * fs) / push * push;
-  const size_t     off_at = (size_t)(0.9 * fs);
+  const size_t     push = 4096, n = (size_t)(2.2 * fs) / push * push;
+  const size_t     off_at = (size_t)(0.9 * fs), back = (size_t)(1.2 * fs);
   dp_air_emitter_t e
       = dp_s415_emitter (code, fc, 1200.0, 0.0, cn0, DP_S415_START_DRAWN, 79u);
   dp_air_t         air;
@@ -12244,8 +12248,9 @@ _test_tlm_life_places (void)
     {
       DP_REQUIRE (dp_air_next (&air, z, push));
       dp_awgn_generate (g, push, x + i, push);
-      for (size_t k = 0; k < push && i + k < off_at; k++)
-        x[i + k] += z[k];
+      for (size_t k = 0; k < push; k++)
+        if (i + k < off_at || i + k >= back)
+          x[i + k] += z[k];
     }
   dp_tlm_t *t[2] = { dp_tlm_create (1 << 16), dp_tlm_create (1 << 16) };
   pl_recs_t got[2];
@@ -12270,7 +12275,7 @@ _test_tlm_life_places (void)
             on[k][n_path[k]]     = got[k].r[i].n;
             path[k][n_path[k]++] = (int)got[k].r[i].value;
           }
-      DP_REQUIRE (n_path[k] >= 4);
+      DP_REQUIRE (n_path[k] >= 6);
     }
   DP_CHECK_MSG (on[0][3] == on[1][3], "both let go on one sample");
   size_t probes = 0, records = 0;
@@ -12286,7 +12291,26 @@ _test_tlm_life_places (void)
     DP_CHECK (path[k][0] == DP_ASYNC_DSSS_RX_SEARCHING
               && path[k][1] == DP_ASYNC_DSSS_RX_REFINING
               && path[k][2] == DP_ASYNC_DSSS_RX_TRACKING
-              && path[k][3] == DP_ASYNC_DSSS_RX_SEARCHING);
+              && path[k][3] == DP_ASYNC_DSSS_RX_SEARCHING
+              && path[k][4] == DP_ASYNC_DSSS_RX_REFINING
+              && path[k][5] == DP_ASYNC_DSSS_RX_TRACKING);
+  /* The first level of each tracking: the same wait, and a real level. */
+  const double period = 1023.0 * fs / dp_ccsds_415_chip_rate (fc);
+  const int    id_cn0 = dp_tlm_probe_id (t[0], "rx.cn0");
+  double       wait[2];
+  for (int k = 0; k < 2; k++)
+    {
+      size_t m = _pl_next (&got[0], 0, id_cn0, UINT64_MAX);
+      while (m < got[0].n && got[0].r[m].n < on[0][k ? 5 : 2])
+        m = _pl_next (&got[0], m + 1, id_cn0, UINT64_MAX);
+      DP_REQUIRE (m < got[0].n);
+      wait[k] = (double)(got[0].r[m].n - on[0][k ? 5 : 2]);
+      printf ("  tracking %d: first .cn0 %.1f after %.0f samples\n", k + 1,
+              (double)got[0].r[m].value, wait[k]);
+      DP_CHECK_NEAR ((double)got[0].r[m].value, cn0, 6.0);
+    }
+  DP_CHECK (wait[0] > 2.0 * period);
+  DP_CHECK_NEAR (wait[1], wait[0], period);
   /* The dwell with the hit is on the sample the state changes on. */
   const int id_hit = dp_tlm_probe_id (t[0], "rx.acq.hit");
   uint64_t  hit_on = 0;

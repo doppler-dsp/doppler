@@ -233,24 +233,15 @@ dp_hbdecim_q15_create (size_t num_taps, const float *h)
   /* Pad K to multiple of 16 for AVX2 aligned coefficient loads. */
   r->K_pad = (r->K + 15) & ~(size_t)15;
 
-  /* Allocate coefficient array aligned to 32 bytes (AVX2 requirement).
+  /* On a boundary the AVX2 path's aligned loads need (32 bytes).
    * Zero-padding fills positions K..K_pad-1 so SIMD reads past K are
    * harmless (multiply by zero).                                        */
-#ifdef _WIN32
-  r->coeffs = (int16_t *)_aligned_malloc (r->K_pad * sizeof (int16_t), 32);
+  r->coeffs = (int16_t *)dp_mallocn_aligned (r->K_pad, sizeof (int16_t));
   if (!r->coeffs)
     {
       free (r);
       return NULL;
     }
-#else
-  if (posix_memalign ((void **)&r->coeffs, 32, r->K_pad * sizeof (int16_t))
-      != 0)
-    {
-      free (r);
-      return NULL;
-    }
-#endif
   memset (r->coeffs, 0, r->K_pad * sizeof (int16_t));
 
   /* Convert float FIR coefficients to Q15, applying x0.5 rate scaling
@@ -285,11 +276,7 @@ dp_hbdecim_q15_create (size_t num_taps, const float *h)
   return r;
 
 fail:
-#ifdef _WIN32
-  _aligned_free (r->coeffs);
-#else
-  free (r->coeffs);
-#endif
+  dp_free_aligned (r->coeffs);
   free (r->even_I);
   free (r->even_Q);
   free (r->odd_I);
@@ -303,11 +290,7 @@ dp_hbdecim_q15_destroy (dp_hbdecim_q15_state_t *r)
 {
   if (!r)
     return;
-#ifdef _WIN32
-  _aligned_free (r->coeffs);
-#else
-  free (r->coeffs);
-#endif
+  dp_free_aligned (r->coeffs);
   free (r->even_I);
   free (r->even_Q);
   free (r->odd_I);

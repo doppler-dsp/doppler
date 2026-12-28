@@ -42,6 +42,11 @@
  *      not is refused by calloc's own check; the block really is zeroed,
  *      over a freed block of the same size filled with a pattern; and a
  *      zero factor, of either count or size, is a live one-byte block.
+ *   8d. dp_mallocn_aligned / dp_free_aligned: every block starts on the
+ *      boundary and is writable from its first byte to its last (an ASan
+ *      error otherwise); a count that overflows is refused, and so is one
+ *      that fits by itself but not with the room for the boundary; a zero
+ *      count is a live block; freeing NULL does nothing.
  *   9. dp_xmallocn, dp_xreallocn and dp_xcallocn ABORT on an overflowing
  *      count: run as `test_clib_common --abort <which>` by three more
  *      ctests, which pass only when SIGABRT is raised.
@@ -51,7 +56,8 @@
  * loosened to `<= (double)SIZE_MAX`; for 8 and 9, the product checked
  * by dp_size_mul replaced with a plain `n * size` (for 8b, in
  * dp_reallocn; for 8c and xcallocn, `n * m` in dp_callocn and
- * dp_xcallocn).
+ * dp_xcallocn; for 8d, the block returned without the move to the
+ * boundary, and the room added without its overflow check).
  *
  * The factors go through volatile reads so the compiler cannot fold the
  * checks at build time: the function under test runs on every build type.
@@ -501,6 +507,44 @@ main (int argc, char **argv)
     one = dp_xcallocn (5, 3, opaque (0));
     DP_CHECK (one != NULL && one[0] == 0);
     free (one);
+  }
+
+  /* 8d. dp_mallocn_aligned / dp_free_aligned. All blocks live at once, so
+   * the allocator hands out as many different starts as it can. */
+  {
+    unsigned char *b[200];
+    int            on = 1;
+    for (size_t k = 0; k < 200; ++k)
+      {
+        b[k] = dp_mallocn_aligned (opaque (k + 1), 3);
+        DP_REQUIRE (b[k] != NULL);
+        on &= (uintptr_t)b[k] % DP_ALIGNED_BYTES == 0;
+        memset (b[k], (int)k, 3 * (k + 1));
+      }
+    DP_CHECK (on);
+    int intact = 1; /* no block's kept pointer or bytes lie in another's */
+    for (size_t k = 0; k < 200; ++k)
+      for (size_t i = 0; i < 3 * (k + 1); ++i)
+        intact &= b[k][i] == (unsigned char)k;
+    DP_CHECK (intact);
+    for (size_t k = 0; k < 200; ++k)
+      dp_free_aligned (b[k]);
+
+    /* large enough for the allocator to map it on its own */
+    float *big = dp_mallocn_aligned (opaque (1u << 20), sizeof *big);
+    DP_REQUIRE (big != NULL);
+    DP_CHECK ((uintptr_t)big % DP_ALIGNED_BYTES == 0);
+    big[0] = big[(1u << 20) - 1] = 1.0f;
+    dp_free_aligned (big);
+
+    DP_CHECK (dp_mallocn_aligned (opaque (SIZE_MAX / 2 + 1), 2) == NULL);
+    /* the product fits, the product and the room do not */
+    DP_CHECK (dp_mallocn_aligned (opaque (SIZE_MAX), 1) == NULL);
+
+    void *z = dp_mallocn_aligned (opaque (0), 8);
+    DP_CHECK (z != NULL);
+    dp_free_aligned (z);
+    dp_free_aligned (NULL);
   }
 
   DP_TEST_END ("test_clib_common");

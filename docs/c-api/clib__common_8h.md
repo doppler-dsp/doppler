@@ -69,7 +69,9 @@ _Common C99 types and performance macros for doppler._ [More...](#detailed-descr
 |  void \* | [**dp\_callocn**](#function-dp_callocn) (size\_t n, size\_t m, size\_t size) <br>_calloc for_ `n * m` _zeroed elements of_`size` _bytes; NULL when_`n * m` _overflows, or when calloc refuses._ |
 |  double | [**dp\_fftfreq**](#function-dp_fftfreq) (size\_t bin, size\_t n, double fs) <br>_The frequency of an FFT bin, in the units of_ `fs` _._ |
 |  long | [**dp\_fftfreq\_index**](#function-dp_fftfreq_index) (size\_t bin, size\_t n) <br>`numpy.fft.fftfreq(n)[bin] * n` _— the SIGNED index of an FFT bin._ |
+|  void | [**dp\_free\_aligned**](#function-dp_free_aligned) (void \* p) <br>_Free a block from dp\_mallocn\_aligned(); NULL is a no-op._  |
 |  void \* | [**dp\_mallocn**](#function-dp_mallocn) (size\_t n, size\_t size) <br>_malloc for_ `n` _elements of_`size` _bytes; NULL when the byte count would overflow, or on OOM._ |
+|  void \* | [**dp\_mallocn\_aligned**](#function-dp_mallocn_aligned) (size\_t n, size\_t size) <br>_dp\_mallocn on a_ [_**DP\_ALIGNED\_BYTES**_](clib__common_8h.md#define-dp_aligned_bytes) _boundary; NULL when the byte count would overflow, or on OOM._ |
 |  int | [**dp\_positive\_finite**](#function-dp_positive_finite) (double x) <br>_Whether_ `x` _is a positive, finite number._ |
 |  void \* | [**dp\_reallocn**](#function-dp_reallocn) (void \* p, size\_t n, size\_t size) <br>_realloc to_ `n` _elements of_`size` _bytes; NULL when the byte count would overflow, or on OOM, with_`p` _untouched._ |
 |  int | [**dp\_size\_add**](#function-dp_size_add) (size\_t a, size\_t b, size\_t \* out) <br>`a + b` _as a_`size_t` _, or a refusal when the sum does not fit._ |
@@ -113,6 +115,7 @@ _Common C99 types and performance macros for doppler._ [More...](#detailed-descr
 | Type | Name |
 | ---: | :--- |
 | define  | [**CMPLXF**](clib__common_8h.md#define-cmplxf) (r, i) `\_\_builtin\_complex ((float)(r), (float)(i))`<br> |
+| define  | [**DP\_ALIGNED\_BYTES**](clib__common_8h.md#define-dp_aligned_bytes)  `64u`<br> |
 | define  | [**DP\_ERR\_CLOSED**](clib__common_8h.md#define-dp_err_closed)  `(-9)`<br> |
 | define  | [**DP\_ERR\_EOF**](clib__common_8h.md#define-dp_err_eof)  `(-10)`<br> |
 | define  | [**DP\_ERR\_INIT**](clib__common_8h.md#define-dp_err_init)  `(-1)`<br> |
@@ -383,6 +386,49 @@ Signed index in `[-(n/2), +((n-1)/2)]`.
 
 
 
+### function dp\_free\_aligned 
+
+_Free a block from dp\_mallocn\_aligned(); NULL is a no-op._ 
+```C++
+static inline void dp_free_aligned (
+    void * p
+) 
+```
+
+
+
+
+```C++
+#include "doppler/clib_common.h"
+
+int
+main (void)
+{
+  double *acc = dp_mallocn_aligned (1024, sizeof *acc);
+  dp_free_aligned (acc);
+  dp_free_aligned (NULL); // nothing to do
+  return 0;
+}
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `p` A block from dp\_mallocn\_aligned(), or NULL. 
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_mallocn 
 
 _malloc for_ `n` _elements of_`size` _bytes; NULL when the byte count would overflow, or on OOM._
@@ -421,6 +467,83 @@ main (void)
   free (x);
   // 2^(w-1) elements of 2 bytes is 2^w bytes: refused, not wrapped to 0
   printf ("%d\n", dp_mallocn (SIZE_MAX / 2 + 1, 2) == NULL); // 1
+  return 0;
+}
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `n` Element count. 
+* `size` Bytes per element. 
+
+
+
+**Returns:**
+
+The allocation, or NULL on overflow or OOM. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mallocn\_aligned 
+
+_dp\_mallocn on a_ [_**DP\_ALIGNED\_BYTES**_](clib__common_8h.md#define-dp_aligned_bytes) _boundary; NULL when the byte count would overflow, or on OOM._
+```C++
+static inline void * dp_mallocn_aligned (
+    size_t n,
+    size_t size
+) 
+```
+
+
+
+For a buffer a vector kernel streams over. malloc() promises 16 bytes, and a large glibc block starts exactly 16 bytes into a page, so half the 32-byte loads over one straddle two cache lines.
+
+
+The block is a plain malloc() with room to move its start up to the boundary, and the pointer malloc() gave is kept just below the start. One method on every platform, so a block handed to the wrong free is an error everywhere and not on Windows alone.
+
+
+
+
+**Note:**
+
+Return the block with dp\_free\_aligned(), never free(): the pointer is not one malloc() gave. There is no realloc for it. 
+
+
+
+
+**Note:**
+
+As for dp\_mallocn(), a zero count is a live pointer, so NULL means overflow or OOM and nothing else.
+
+
+
+```C++
+#include "doppler/clib_common.h"
+#include <stdint.h>
+#include <stdio.h>
+
+int
+main (void)
+{
+  float *x = dp_mallocn_aligned (256, sizeof *x);
+  if (!x)
+    return 1;
+  x[255] = 1.0f;
+  printf ("%d\n", (int)((uintptr_t)x % DP_ALIGNED_BYTES)); // 0
+  dp_free_aligned (x);
   return 0;
 }
 ```
@@ -1144,6 +1267,23 @@ CMPLXF is C11 but missing on MinGW/ucrt64. \_\_builtin\_complex is the GCC-porta
 * `i` Imaginary part, converted to float. 
 
 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_ALIGNED\_BYTES 
+
+```C++
+#define DP_ALIGNED_BYTES `64u`
+```
+
+
+
+The boundary dp\_mallocn\_aligned() places a block on, in bytes: a cache line, and the widest vector register doppler is built for (AVX-512). 
 
 
         

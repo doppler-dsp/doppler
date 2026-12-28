@@ -333,6 +333,11 @@ rather than slicing it out of something larger.
 > merely slow. doppler cannot reproduce that: `dp_fft_create(n, sign, nthreads)`
 > takes no pointers, so a plan is never tied to one.
 
+In C, a buffer that a vector loop of yours streams over can be put on a 64-byte
+boundary with `dp_mallocn_aligned (n, sizeof *p)` from `doppler/clib_common.h`.
+Give it back with `dp_free_aligned (p)`, never with `free (p)`. The search's
+power surface is allocated this way.
+
 ### Over-allocating on purpose
 
 The corollary is that the cheapest buffer is often bigger than the data. Three

@@ -41,6 +41,7 @@ SIZE_ARGS = {
     "calloc": (0, 1),
     "dp_xcalloc": (0, 1),
     "dp_mallocn": (0, 1),
+    "dp_mallocn_aligned": (0, 1),
     "dp_xmallocn": (0, 1),
     "dp_xreallocn": (1, 2),
 }

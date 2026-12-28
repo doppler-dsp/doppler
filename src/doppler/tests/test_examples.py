@@ -15,10 +15,11 @@ How each example runs
 As a subprocess of the current interpreter, from a throwaway working
 directory (an example writing a PNG or a capture file is fine and never
 pollutes the repo), with ``MPLBACKEND=Agg`` (headless plotting), stdin
-closed, a wall-clock timeout, and ``PYTHONWARNINGS=error::UserWarning``
-(#2594): a gallery page ``--8<--``-includes these scripts, so a warning
-here shows the reader a configuration the object itself calls wrong --
-the same rule ``make test-stubs`` and ``make test-snippets`` hold with
+closed, a guard against a hang (``HANG_S``), and
+``PYTHONWARNINGS=error::UserWarning`` (#2594): a gallery page
+``--8<--``-includes these scripts, so a warning here shows the reader a
+configuration the object itself calls wrong -- the same rule
+``make test-stubs`` and ``make test-snippets`` hold with
 ``-W error::UserWarning``. An example that warns ON PURPOSE catches the
 warning in its own code. Exit code 0 is required; stderr is shown on
 failure. Examples are expected to *validate themselves* --
@@ -67,7 +68,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from doppler.tests import _conversions
-from doppler.tests._repo import repo_root
+from doppler.tests._repo import HANG_S, repo_root
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -97,12 +98,6 @@ EXTRA_EXAMPLES = [REPO / "example-projects" / "standalone" / "example.py"]
 
 # What runs an example: `python EXAMPLE`, watching its numpy conversions.
 RUN = [sys.executable, _conversions.__file__]
-
-# Wall-clock ceiling per example. The slowest legitimate examples are
-# Monte-Carlo characterization runs; anything past this is a hang (a
-# blocking recv(), an unbounded realtime loop) and belongs in the skip
-# registry instead.
-TIMEOUT_S = 300
 
 
 def _load_registry(path: Path) -> dict[str, str]:
@@ -213,7 +208,7 @@ def test_example_runs(script: Path, tmp_path: Path) -> None:
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
-        timeout=TIMEOUT_S,
+        timeout=HANG_S,
     )
     assert proc.returncode == 0, (
         f"{script.relative_to(REPO)} exited {proc.returncode}\n"

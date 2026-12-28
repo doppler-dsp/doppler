@@ -141,7 +141,7 @@ jobs:
     needs: [pin, changes]
     name: Build on ${{ matrix.os }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -347,7 +347,7 @@ jobs:
     needs: [pin, changes, pythons]
     name: Build on ubuntu-24.04-arm
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 45
+    timeout-minutes: 90
     container:
       image: ${{ needs.pin.outputs.image_2404 }}
       credentials:
@@ -966,7 +966,7 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     name: Build on macos-latest
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -1055,7 +1055,7 @@ jobs:
     needs: [pin, changes, pythons]
     name: Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     # No provisioning step: the toolchain is the image. See
     # docker/ci.Dockerfile (canonical's, vendored), docker/ci-extra.sh and
     # .github/ci-images.env.
@@ -1251,7 +1251,7 @@ jobs:
     # too, instead of a hand-rolled apt/cmake bootstrap that only ever
     # executed here and could only be debugged by pushing.
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

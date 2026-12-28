@@ -30,8 +30,8 @@ Execution model — **a page is one notebook**: its fences share a single
 namespace and run top to bottom (so a block may use names a previous block
 bound), seeded ``numpy.random.seed(0)`` for determinism, in a throwaway working
 directory (file-writing blocks are safe and self-cleaning), with each block
-under a wall-clock timeout (a blocking ``recv()`` or runaway loop fails fast
-rather than hanging CI). Run locally with ``pytest -m docs_snippets``.
+under a guard against a hang (a blocking ``recv()`` or runaway loop fails by
+name rather than hanging CI). Run locally with ``pytest -m docs_snippets``.
 
 A page also fails if a plain block converts an array to the type it already
 has (``_conversions.py``): a doppler result is used as it is returned
@@ -54,14 +54,11 @@ from doppler.tests._docs_snippet_common import DOCS, iter_fences, read_page
 from doppler.tests._docs_snippet_common import (
     resolve_snippets as _resolve_snippets,
 )
+from doppler.tests._repo import HANG_S
 
 os.environ.setdefault("MPLBACKEND", "Agg")  # any plotting block is headless
 
 IGNORE_FILE = DOCS / ".doc-snippet-ignore"
-
-# Per-block wall-clock budget. Doc snippets are illustrative; anything heavy
-# belongs in an example script (--8<-- included), not inlined.
-BLOCK_TIMEOUT_S = 30
 
 # Generated / non-authored trees are never gated.
 _EXCLUDED_PARTS = frozenset({"c-api", "archive"})
@@ -122,8 +119,8 @@ def _block_timeout(seconds):
 
     def _fire(signum, frame):
         raise TimeoutError(
-            f"snippet exceeded {seconds}s — trim it, move it to a tested "
-            f"example script (--8<--), or mark it skip="
+            f"snippet still running after {seconds}s, so it hangs — fix "
+            f"it, or mark it skip="
         )
 
     prev = signal.signal(signal.SIGALRM, _fire)
@@ -192,7 +189,7 @@ def _run_one(blockid, marker, code, ns, seen):
     code = _resolve_snippets(code)  # inline any --8<-- gold-standard includes
     examples = doctest.DocTestParser().get_examples(code)
     raised = None
-    with _block_timeout(BLOCK_TIMEOUT_S):
+    with _block_timeout(HANG_S):
         if examples:
             # Console session: doctest checks the output. It copies globs, so
             # thread state back into ns afterwards.

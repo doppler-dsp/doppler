@@ -359,4 +359,67 @@ cn_start (uint32_t seed, double days)
                                    days * CN_DAY_S));
 }
 
+/** The mean number up without finding a pass: a satellite's argument and its
+   node's longitude from the station are both uniform over a long time, so it
+   is the longitude the visible cap spans at each latitude, averaged over the
+   orbit. */
+static inline double
+cn_mean_up (const cn_tables_t *c, double lat_deg)
+{
+  const double R = M_PI / 180.0, em = DP_S415_PASS_MASK_DEG * R;
+  const int    n   = 2000;
+  double       sum = 0.0;
+  for (int i = 0; i < c->n; i++)
+    {
+      const cn_orbit_t *o  = &c->orbit[i];
+      const double      rs = DP_PASS_RE_KM + o->alt_km;
+      const double      g  = acos (DP_PASS_RE_KM * cos (em) / rs) - em;
+      for (int j = 0; j < n; j++)
+        {
+          const double s
+              = sin (o->incl_deg * R) * sin (2.0 * M_PI * (j + 0.5) / n);
+          const double x = (cos (g) - s * sin (lat_deg * R))
+                           / (sqrt (1.0 - s * s) * cos (lat_deg * R));
+          sum += x >= 1.0 ? 0.0 : x <= -1.0 ? 1.0 : acos (x) / M_PI;
+        }
+    }
+  return sum / n;
+}
+
+/** A whole second of @p days with exactly @p want satellites up: the first
+ *  draw of @p seed, each such second as likely and nothing else about them
+ *  asked. @p share is the part of all seconds they are; NAN when there is
+ *  none. */
+static inline double
+cn_start_up (const cn_tables_t *c, double lat_deg, uint32_t seed, double days,
+             int want, int threads, double *share)
+{
+  const size_t n = (size_t)(days * CN_DAY_S);
+  size_t       m;
+  cn_pass_t   *e  = cn_passes (c, lat_deg, (double)n, &m, threads);
+  int         *up = dp_xcalloc (n + 1, sizeof *up); /* the steps, then sums */
+  size_t       k = 0, at = 0;
+  for (size_t i = 0; i < m; i++)
+    {
+      const double a = fmax (0.0, ceil (e[i].rise));
+      const double b = floor (e[i].set) + 1.0;
+      if (a < (double)n)
+        up[(size_t)a]++;
+      if (a < (double)n && b < (double)n)
+        up[(size_t)b]--;
+    }
+  for (size_t j = 1; j < n; j++)
+    up[j] += up[j - 1];
+  for (size_t j = 0; j < n; j++)
+    k += up[j] == want;
+  /* cn_start()'s draw, over those seconds alone */
+  size_t left = (size_t)cn_start (seed, (double)k / CN_DAY_S);
+  while (k && (up[at] != want || left--))
+    at++;
+  *share = (double)k / (double)n;
+  free (up);
+  free (e);
+  return k ? (double)at : NAN;
+}
+
 #endif /* DP_VALIDATION_CONSTELLATION_H */

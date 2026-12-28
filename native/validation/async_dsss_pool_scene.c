@@ -583,7 +583,9 @@ typedef struct
   int    moves;      /* times `own` went from one emitter to another */
   double held_s, shared_s, void_s, after_set_s, locked_void_s;
   int    win_ok, win_flip, win_none, win_other; /* ps_verdict()'s, locked */
-  int    data; /* the last verdict's emitter */
+  /* of win_other, those before it had an emitter: whose, and inverted */
+  int early[PS_MAX][2];
+  int data; /* the last verdict's emitter */
 } ps_tenure_t;
 
 /* Why an emitter that is up is without `locked`, the first that holds. */
@@ -856,6 +858,13 @@ ps_step (ps_score_t *c, const ps_obs_t *o)
       if (m >= 0 && !shared)
         {
           q->moves += q->own >= 0 && q->own != m;
+          if (q->own < 0)
+            {
+              /* its emitter is known: the windows that were m's are its own */
+              q->win_ok += q->early[m][0];
+              q->win_flip += q->early[m][1];
+              q->win_other -= q->early[m][0] + q->early[m][1];
+            }
           q->own = m;
           if (q->first < 0)
             q->first = m;
@@ -972,7 +981,9 @@ ps_expect (const dp_air_t *a, long last, uint8_t *truth)
         = dp_air_symbol_bit (a, 0, last - (PS_WIN + PS_LAGS - 1) + j) == 1;
 }
 
-/* The scorer's note of a verdict on receiver r's window, t0 its start. */
+/* The scorer's note of a verdict on receiver r's window, t0 its start. Until
+   the receiver has been alone with an emitter the window is another's;
+   ps_step() files it again when it has. One that never is keeps it there. */
 static void
 ps_note (ps_score_t *c, int r, double t0, int locked, ps_verdict_t v)
 {
@@ -985,7 +996,11 @@ ps_note (ps_score_t *c, int r, double t0, int locked, ps_verdict_t v)
       if (v.em < 0)
         q->win_none++;
       else if (v.em != q->own)
-        q->win_other++;
+        {
+          q->win_other++;
+          if (q->own < 0)
+            q->early[v.em][v.flip != 0]++;
+        }
       else if (v.flip)
         q->win_flip++;
       else
@@ -1572,6 +1587,39 @@ ps_check_scorer (void)
   DP_CHECK_MSG (c.ten[1].win_other == 1 && c.em[0].win_flip == 1,
                 "control: bits that are another emitter's are counted so");
   ps_score_free (&c);
+
+  /* on 0 while 1 is within a chip of it, for 0.5 s; then alone with 0, or
+     released first. Its windows before that: two of 0's, one of 0's inverted
+     and one of 1's. One of 1's after it is another's too. */
+  for (int named = 0; named < 2; named++)
+    {
+      ps_score_init (&c, &s);
+      for (int k = 1; k <= 10; k++)
+        {
+          ps_obs_t o   = ps_made (0.1 * k);
+          o.em[1].code = k <= 5 ? 100.4 : 600.0;
+          if (k <= 5 || named)
+            ps_put (&o, 0, 100.0, 300.0, 1);
+          ps_step (&c, &o);
+          if (k == 3)
+            {
+              DP_CHECK_MSG (c.ten[0].own == -1, "control: not named yet");
+              ps_note (&c, 0, 0.0, 1, (ps_verdict_t){ 0, 0 });
+              ps_note (&c, 0, 0.0, 1, (ps_verdict_t){ 0, 0 });
+              ps_note (&c, 0, 0.0, 1, (ps_verdict_t){ 0, 1 });
+              ps_note (&c, 0, 0.0, 1, (ps_verdict_t){ 1, 0 });
+            }
+        }
+      if (named)
+        ps_note (&c, 0, 0.0, 1, (ps_verdict_t){ 1, 0 });
+      const ps_tenure_t *q = &c.ten[0];
+      DP_CHECK_MSG (q->own == (named ? 0 : -1) && q->win_ok == (named ? 2 : 0)
+                        && q->win_flip == (named ? 1 : 0) && q->win_none == 0,
+                    "control: a receiver named late has its earlier windows");
+      DP_CHECK_MSG (q->win_other == (named ? 2 : 4),
+                    "control: another's stay another's, and none is lost");
+      ps_score_free (&c);
+    }
 
   /* a window has more satellites than the twelve passes: the first past those
      and the last there can be are matched, held and locked like any other */

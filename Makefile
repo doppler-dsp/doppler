@@ -4970,11 +4970,11 @@ validate-async-receiver-certify: ## Re-run the AsyncDsssReceiver's error rates o
 	$(CMAKE) --build "$$base/build" -j$(NPROC) --target validate_async_dsss_receiver_ber validate_async_dsss_receiver_pullin; \
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-certify "$$base/build" "$(BASE)" "$(ERRORS)"
 
-# Random events at the 415.1-B-1 point (#982): 112 draws of fades, swaps,
-# flicker, Doppler steps and stretches outside the range, then the control
-# with nothing let go. It fails by itself and writes no file: a certification
-# command, run on the commit that ships. It needs `make build` first.
-validate-async-receiver-events: ## Random events at the 415.1 point: every stretch held, on the right signal and sign, and a control that is not
+# Random events at the 415.1-B-1 point (data/events.txt, #982): 112 draws of
+# fades, flicker, and other signals inside and outside the range, then the
+# control with nothing let go. A run that fails by itself writes nothing. It
+# needs `make build` first.
+validate-async-receiver-events: ## Re-run the AsyncDsssReceiver's random events, and a control that must fail, then its report
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --events
 
 # The steepest Doppler rate either order of the carrier loop is given, and the

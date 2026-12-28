@@ -2877,7 +2877,7 @@ static PyTypeObject Ccsds415ReceiverObjType = {
     "sample_rate : float, default DP_CCSDS_415_FS\n"
     "    The rate of the samples steps() is fed, complex samples a second. "
     "The\n"
-    "    error rate is measured at 11 MSa/s only.\n"
+    "    error rate is measured at 11 and 12 MSa/s.\n"
     "precompensated : bool, default True\n"
     "    The transmitter takes the pass's Doppler out (true). False builds "
     "for\n"

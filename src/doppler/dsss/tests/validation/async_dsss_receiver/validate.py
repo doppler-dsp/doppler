@@ -38,7 +38,9 @@ records and no sweep refreshes -- in section 2.9. `data/hold.txt` -- one-second
 dropouts at the 4 dB floor -- is section 2.11's, and `make
 validate-async-receiver-hold` alone refreshes it. `data/leaves.txt` -- the
 signal goes, and another or the same one comes -- is section 2.14's, and `make
-validate-async-receiver-leaves` alone refreshes it. The loss
+validate-async-receiver-leaves` alone refreshes it. `data/events.txt` --
+signals that come and go at random -- is section 2.16's, by `make
+validate-async-receiver-events`. The loss
 harness asserts its own gates in ctest (`--check`); this report renders its
 sweep and asserts nothing on it. The findings and the executive summary quote
 them, computed from those files, never typed. `make
@@ -106,11 +108,8 @@ BER_RAW = DATA / "ber_raw.txt"
 #: draw, and the short starts of both; and where and on what they ran.
 RELEASE = DATA / "release.txt"
 RELEASE_PROVENANCE = DATA / "release_provenance.txt"
-#: Errors on both sides at which 1.06 times as many is just seen at 99%.
-RELEASE_MORE = 1.06
-#: The most the median time to `locked` may be behind the release's, ms: the
-#: one figure here that is a decision, not derived.
-RELEASE_LATER_MS = 100.0
+#: Standard deviations at the ends of a 99% interval.
+Z99 = statistics.NormalDist().inv_cdf(0.995)
 #: Doppler rates the raw setting is run at beside a release without it, Hz/s,
 #: and the bursts a cell there. The first the two-loop receiver follows; at the
 #: second it settles few.
@@ -204,6 +203,11 @@ LEAVES_LEAST = {"other": 300, "same": 150, "code": 8, "steady": 4}
 EVENTS_DRAWS = 112
 EVENTS_CONTROL = 28
 EVENTS_LEAST = 7 * EVENTS_DRAWS
+#: Section 2.16's run, a line an event and Es/N0, and the machine and commit.
+EVENTS = DATA / "events.txt"
+EVENTS_PROVENANCE = DATA / "events_provenance.txt"
+#: The harness's LV_RUN: its inverted runs are of this many symbols.
+EVENTS_RUN = 32
 #: Section 2.13's runs at the steepest rate a second-order loop is given: the
 #: starts a carrier, and the machine and commit they ran on.
 RATE = DATA / "rate.txt"
@@ -215,7 +219,6 @@ RATE_PAST_DRAWS = 200
 #: A minute over the peak of the raw link's steepest pass: draws a cell, and
 #: with the loop's rate taken away.
 PASS_DRAWS = 60
-PASS_LOCK_S = 20.0  # DP_CCSDS_415_LOCK_S
 PASS_NO_RATE_DRAWS = 10
 #: The harness's START_S: a start has its flags up this long after the
 #: hand-over.
@@ -1098,7 +1101,91 @@ LEAVES_WHAT = {
 
 
 def _ms(t: float) -> str:
-    return "none" if math.isinf(t) else f"{t:,.0f} ms"
+    return "none" if not math.isfinite(t) else f"{t:,.0f} ms"
+
+
+#: Section 2.16's rows, as the harness names them. `-out` is the stretch
+#: outside the range, before the first signal is back.
+EVENTS_WHAT = {
+    "start": "the first signal",
+    "fade": "gone for 5 ms to 1.5 s, and back",
+    "partial": "2 to 20 dB weaker for up to 2 s",
+    "flicker": "on and off for 2 s, every 10 to 400 ms",
+    "swap": "another signal, at once or up to 0.6 s later",
+    "pull-in": "back for up to 1.2 s and gone again",
+    "twice": "two short losses close together",
+    "far-out": "another signal, outside the range",
+    "far": "the first one again, after that",
+}
+
+
+def section_events(rows: Rows, total: dict[str, float | str]) -> None:
+    """Section 2.16: what a user sees as signals come and go at random."""
+    R.md("### 2.16 Signals that come and go at random (`data/events.txt`)")
+    R.md()
+    R.md(
+        f"{int(total['draws'])} draws of six events each, in random order and "
+        "at random lengths, each followed by 4 s of steady signal. Two "
+        "emitters, each with its own code phase, Doppler, rate and data; "
+        "2.2 and 2.8 GHz pre-compensated at 4, 10 and 18 dB, and 2.8 GHz at "
+        "10 dB without. A signal never steps in frequency: carrier and code "
+        "change together, because it is another one, or the same one back. "
+        "Run on "
+        + EVENTS_PROVENANCE.read_text(encoding="utf-8").strip()
+        + ", by `make validate-async-receiver-events`."
+    )
+    R.md()
+
+    def three(r: dict[str, float | str], k: str) -> str:
+        return ", ".join(
+            _ms(float(r[f"{k}_{q}"])) for q in ("med", "p95", "max")
+        )
+
+    R.table(
+        [
+            "what happens", "Es/N0", "times",
+            "`locked` for good after: median, 95%, longest", "not by the end",
+            "`locked` up with no signal: median, 95%, longest",
+            "up off the signal there, longest",
+            "went up or down with none; with one",
+            "the last, after its end; its start",
+            "with an inverted run", "until", "too few symbols to see one",
+        ],
+        [
+            [
+                EVENTS_WHAT[str(r["event"])],
+                f"{float(r['esn0_db']):.0f} dB",
+                f"{int(r['n'])}",
+                three(r, "back_ms") if int(r["never"]) < int(r["n"]) else "",
+                f"{int(r['never'])}",
+                three(r, "quiet_ms") if int(r["quiets"]) else "",
+                _ms(float(r["other_ms_max"])),
+                f"{int(r['quiet_turns'])}; {int(r['turns'])}",
+                f"{_ms(float(r['quiet_last_ms']))}; {_ms(float(r['last_ms']))}",  # noqa: E501
+                f"{int(r['inverted'])}",
+                _ms(float(r["inverted_ms_max"])) if int(r["inverted"]) else "",
+                f"{int(r['few_sym'])}",
+            ]
+            for r in rows
+        ],
+    )  # fmt: skip
+    R.md()
+    R.md(
+        "These are what to expect, and nothing is asserted on them. The "
+        "times count from the start of the steady signal, or of the signal "
+        "outside the range. `locked` goes down once after a signal ends and "
+        "up once after one starts, and more than that is it going up and "
+        "down on the way. An inverted run is 32 symbols of which 16 or more "
+        "are wrong, with `locked` and `polarity_known` both up, in the "
+        "steady signal. "
+        f"In {int(total['quiets']):,} stretches with no signal the receiver "
+        f"let go in {int(total['released'])}, at most "
+        f"{_ms(float(total['release_ms']))} after the signal's end, and the "
+        "longest it held on to is "
+        f"{_ms(float(total['kept_ms']))} long. After it let go it was "
+        f"watched on noise for {float(total['noise_s']):.0f} s in all."
+    )
+    R.md()
 
 
 def section_leaves(rows: Rows, cuts: Rows) -> None:
@@ -1124,6 +1211,9 @@ def section_leaves(rows: Rows, cuts: Rows) -> None:
             "`locked` after, median", "worst", "longest false `locked`",
             "let go",
             "inverted, `locked`", "and `polarity_known`",
+            "`locked` up with no signal: median, longest",
+            "went up or down with none; with one", "the last, after",
+            "seconds on noise", "`locked` on noise",
         ],
         [
             [
@@ -1137,12 +1227,26 @@ def section_leaves(rows: Rows, cuts: Rows) -> None:
                 f"{int(r['let_go'])}",
                 f"{int(r['inverted_locked'])}",
                 f"{int(r['inverted_known'])}",
+                f"{_ms(float(r['quiet_med_ms']))}, "
+                f"{_ms(float(r['quiet_max_ms']))}"
+                if int(r["quiets"])
+                else "",
+                f"{int(r['quiet_turns'])}; {int(r['turns'])}",
+                _ms(float(r["last_ms"])),
+                f"{float(r['noise_s']):.0f}" if int(r["quiets"]) else "",
+                f"{int(r['noise_locks'])}" if int(r["released"]) else "",
             ]
             for r in rows
         ],
     )  # fmt: skip
     R.md(
-        "The last three columns count draws. The symbols right after a loss "
+        "`Let go` and the two inverted columns count draws. The next two say "
+        "what `locked` did while the signal went and the next one came: for "
+        "how long it stayed up with nothing there, and how often it went up "
+        "or down in all the draws, where one time each way is normal. The "
+        "last two are the time watched after the receiver let go and before "
+        "a signal came, and how often `locked` came up in it, which fails. "
+        "The symbols right after a loss "
         "can be inverted under `locked`, and `polarity_known` says so: it is "
         "0 until a code-only window has been read since the symbol lock came "
         "back. The last rows are the known limit, and nothing is claimed of "
@@ -1292,17 +1396,45 @@ def _release_text() -> str:
 
 
 def _more(r: dict[str, float | str]) -> tuple[float, float, float]:
-    """How many times the release's errors, and the 99% interval.
+    """How many times the release's errors a symbol, and the 99% interval.
 
+    Over the symbols each scored, which differ by under a percent.
     Two counts of rare errors, taken as independent. The draws are the same,
     so where the errors are the noise's own the interval is too wide.
     """
     new, old = float(r["new_errors"]), float(r["old_errors"])
     if not (new and old):
         return math.nan, math.nan, math.nan
-    ratio = new / old
-    half = math.exp(2.576 * math.sqrt(1.0 / new + 1.0 / old))
+    ratio = (new / float(r["new_scored"])) / (old / float(r["old_scored"]))
+    half = math.exp(Z99 * math.sqrt(1.0 / new + 1.0 / old))
     return ratio, ratio / half, ratio * half
+
+
+@functools.cache
+def _held_to() -> dict[str, dict[str, float]]:
+    """What the runs are held to, by carrier, as the rate harness prints it.
+
+    The time `locked` is due in is the point's, and how much later than a
+    second-order loop's its start may be is the receiver's own loop's: it
+    moves with the loop, and nothing of either is typed here.
+    """
+    out = _run(["limits", "--emit"], RATE_HARNESS)
+    return {
+        f"{float(r['fc_ghz']):g}": {
+            k: float(r[k]) for k in ("lock_s", "order_later_ms")
+        }
+        for r in _blocks(out, "the rate harness's `limits`", ("limits",))[
+            "limits"
+        ]
+    }
+
+
+def _lock_s() -> float:
+    return max(r["lock_s"] for r in _held_to().values())
+
+
+def _later_ms(r: dict[str, float | str]) -> float:
+    return _held_to()[f"{float(r['fc_ghz']):g}"]["order_later_ms"]
 
 
 def section_release(b: Blocks) -> None:
@@ -1315,7 +1447,8 @@ def section_release(b: Blocks) -> None:
         f"The error-rate harness and the pull-in harness as {name} had them, "
         "built from its tag, beside this tree's. A seed is the same signal "
         "and noise on both. Errors are counted over the bursts that settled "
-        "and did not slip on either, every symbol of them. Run on "
+        "and did not slip on either, every symbol of them, and compared a "
+        "symbol scored. Run on "
         f"{said}, by `make validate-async-receiver-certify`."
     )
     R.md()
@@ -1364,10 +1497,14 @@ def section_release(b: Blocks) -> None:
     R.md()
     R.md(
         f"**Time to `locked`**, {RELEASE_STARTS} starts a cell of "
-        f"{RELEASE_START_S} s, from the signal's first sample: the median "
-        "and 95% of the starts, and the median of the differences start by "
-        "start, with its 99% interval (bootstrap). A start not locked in its "
-        "run counts as the latest."
+        f"{RELEASE_START_S} s, from the signal's first sample. `later by` is "
+        "the one to read: each start is compared with itself on the other "
+        "receiver, and this is the median of those differences, with its 99% "
+        "interval (bootstrap). The last two columns are each receiver's own "
+        "median and 95%. They can lie tens of milliseconds apart where "
+        "`later by` is 0: the starts are spread widely, and some "
+        "come a little sooner and some a little later, so another start is in "
+        "the middle. A start not locked in its run counts as the latest."
     )
     R.md()
     R.table(
@@ -1376,9 +1513,9 @@ def section_release(b: Blocks) -> None:
             "Es/N0",
             "Doppler rate",
             f"locked: now, {name}",
+            "later by, start by start",
             "median, 95%: now",
             name,
-            "later by",
         ],
         [
             [
@@ -1386,12 +1523,12 @@ def section_release(b: Blocks) -> None:
                 f"{float(r['esn0_db']):.0f} dB",
                 f"{float(r['rate_hz_s']):g} Hz/s",
                 f"{both(r, 'locked')} of {int(r['starts'])}",
+                f"{float(r['diff_ms']):.0f} ms "
+                f"({float(r['diff_lo']):.0f} to {float(r['diff_hi']):.0f})",
                 f"{float(r['new_med_ms']):.0f}, "
                 f"{float(r['new_p95_ms']):.0f} ms",
                 f"{float(r['old_med_ms']):.0f}, "
                 f"{float(r['old_p95_ms']):.0f} ms",
-                f"{float(r['diff_ms']):.0f} ms "
-                f"({float(r['diff_lo']):.0f} to {float(r['diff_hi']):.0f})",
             ]
             for r in b["starts"]
         ],
@@ -2391,6 +2528,7 @@ def limits(
     rate: Blocks,
     raw: Rows,
     against: Blocks,
+    total: dict[str, float | str],
 ) -> None:
     R.md("## 4. Limits — claims a caller may rely on")
     R.md()
@@ -2572,7 +2710,7 @@ def limits(
         ),
         f"without pre-compensation, over the peak of the steepest pass, "
         f"{n} runs of a minute at 4 and 10 dB are all `locked` within "
-        f"{PASS_LOCK_S:g} s and stay so to the end with no slip, "
+        f"{_lock_s():g} s and stay so to the end with no slip, "
         f"{PASS_DRAWS} a cell; with the loop's rate taken away none of "
         f"{len(ctl)} is",
     )
@@ -2682,6 +2820,14 @@ def limits(
             and not any(int(r["let_go"]) for r in got),
             f"[415.1-B-1, both links] {what}: {n} draws",
         )
+    # On noise alone: after the receiver let go, before a signal came.
+    n = sum(int(r["released"]) for r in leaves)
+    R.limit(
+        n > 0 and not any(int(r["noise_locks"]) for r in leaves),
+        "[415.1-B-1] once the receiver has let go and nothing is there, "
+        f"`locked` does not come up: {n} times, "
+        f"{sum(float(r['noise_s']) for r in leaves):.0f} s",
+    )
     # The count sees an inverted run when there is one: under `locked` alone
     # there are some.
     known, seen = (
@@ -2776,16 +2922,18 @@ def limits(
     R.limit(
         len(at) == len(BER_POINTS) * (1 + len(OTHER_FS))
         and all(
-            _more(r)[0] <= RELEASE_MORE
+            _more(r)[1] <= 1.0
             and float(r["old_errors"]) >= LOSS_ERRORS
             and int(r["new_settled"]) == int(r["bursts"])
             and int(r["new_slipped"]) == 0
             for r in at
         ),
-        f"[{len(at)} points, the same draws as {name}] at most "
-        f"{RELEASE_MORE:g} times {name}'s errors at any point, which is what "
-        f"{BER_ERRORS:,} errors on each can show at 99%: {most:.3f} at the "
-        "most, with every burst settled and none slipped",
+        f"[{len(at)} points, the same draws as {name}] no more errors a "
+        f"symbol than {name} at any point, at 99% confidence: {most:.3f} "
+        "times as many at the most, where "
+        f"{math.exp(Z99 * math.sqrt(2 / BER_ERRORS)):.3f} would be seen at "
+        f"{BER_ERRORS:,} errors on each, with every burst settled and none "
+        "slipped",
     )
     late = max(
         (float(r["diff_ms"]) for r in against["starts"]), default=math.nan
@@ -2797,19 +2945,37 @@ def limits(
         len(against["starts"]) == 8
         and all(
             int(r["starts"]) >= RELEASE_STARTS
-            and float(r["diff_hi"]) <= RELEASE_LATER_MS
+            and float(r["diff_hi"]) <= _later_ms(r)
             for r in against["starts"]
         )
         and len(against["control"]) == 4
         and all(
-            float(r["diff_lo"]) > RELEASE_LATER_MS for r in against["control"]
+            float(r["diff_lo"]) > _later_ms(r) for r in against["control"]
         ),
         f"[{len(against['starts'])} cells of {RELEASE_STARTS} starts, the "
         f"same draws as {name}] the median start has `locked` at most "
-        f"{RELEASE_LATER_MS:.0f} ms later than on {name}, at 99% confidence: "
+        + " and ".join(
+            f"{v['order_later_ms']:.0f} ms ({fc} GHz)"
+            for fc, v in _held_to().items()
+        )
+        + f" later than on {name}, at 99% confidence, what a third-order "
+        "loop takes to settle beyond a second-order one: "
         f"{late:.0f} ms at the most. With 6 dB less signal than {name} is "
         "given it is over that in every cell, at least "
         f"{over:.0f} ms",
+    )
+    R.limit(
+        int(total["draws"]) >= EVENTS_DRAWS
+        and int(total["stretches"]) >= EVENTS_LEAST
+        and int(total["failed"]) == int(total["noise_locks"]) == 0
+        and float(total["noise_s"]) > 0.0
+        and int(total["control_failed"]) > 0,
+        f"[415.1-B-1, 4 to 18 dB] signals that come and go at random: all "
+        f"{int(total['stretches'])} steady stretches of "
+        f"{int(total['draws'])} draws end `locked` on the signal that is "
+        "there, or not `locked` where it is outside the range, and once let "
+        "go `locked` does not come up on noise. With nothing let go "
+        f"{int(total['control_failed'])} of {int(total['control'])} do not",
     )
 
 
@@ -2989,7 +3155,7 @@ def section_pass(rows: Rows) -> None:
             "Es/N0",
             "largest rate",
             "draws",
-            f"not `locked` in {PASS_LOCK_S:g} s",
+            f"not `locked` in {_lock_s():g} s",
             "slipped",
             "a flag down after",
             "latest lock",
@@ -3124,6 +3290,9 @@ def build(write: bool = True) -> Report:
         _release_text(), "data/release.txt", ("bursts", "starts", "control")
     )
     section_release(against)
+    events = _noise_data(EVENTS, "events", "events")
+    total = _noise_data(EVENTS, "total", "events")[0]
+    section_events(events, total)
     review(sw, bsw)
     limits(
         d,
@@ -3141,6 +3310,7 @@ def build(write: bool = True) -> Report:
         rate,
         raw,
         against,
+        total,
     )
     R.executive("AsyncDsssReceiver", _takeaways(sw, bsw))
     R.summary(
@@ -3162,8 +3332,8 @@ def build(write: bool = True) -> Report:
         "`data/pullin_windows.txt` -- the pull-in harness's `--windows 25` "
         "on the bank as built; "
         "`data/hold.txt` -- the lock harness's `--longdrop`; "
-        "`data/leaves.txt` -- the release harness's `--leaves`, a line a "
-        "cell; "
+        "`data/leaves.txt` and `data/events.txt` -- the release harness's "
+        "`--leaves` and `--events`, a line a cell; "
         "`data/rate.txt` -- the rate harness's `hold`, `search`, `past`, "
         "`slope` and `third`; "
         "`data/speed_*.json` -- `make bench-levels`' records of the C "
@@ -3396,7 +3566,9 @@ def _sweep_leaves() -> None:
     lines = [
         "# leaves",
         "case,t_s,esn0_db,draws,ends_on,median_ms,worst_ms,false_ms,let_go,"
-        "inverted_locked,inverted_known,known_sym,known_wrong",
+        "inverted_locked,inverted_known,known_sym,known_wrong,"
+        "quiets,released,quiet_med_ms,quiet_max_ms,quiet_turns,turns,last_ms,"
+        "noise_s,noise_locks",
     ]
     order = ["other", "same", "code", "code-first", "steady", "held-phase"]
     for (case, t, es), rs in sorted(
@@ -3406,13 +3578,23 @@ def _sweep_leaves() -> None:
         n = [
             sum(int(r[k]) > 0 for r in rs)
             for k in ("left", "locked_runs", "known_runs")
-        ] + [sum(int(r[k]) for r in rs) for k in ("known_sym", "known_wrong")]
+        ] + [
+            sum(int(r[k]) for r in rs)
+            for k in ("known_sym", "known_wrong", "quiets", "released")
+        ]
+        quiet = [float(r["quiet_ms"]) for r in rs]
         lines.append(
             f"{case},{t:g},{es:g},{len(rs)},"
             f"{sum(int(r['ends_on']) for r in rs)},"
             f"{back[len(back) // 2]:.1f},{back[-1]:.1f},"
             f"{max(float(r['false_run_ms']) for r in rs):.1f},"
             + ",".join(map(str, n))
+            + f",{statistics.median(quiet):.1f},{max(quiet):.1f},"
+            f"{sum(int(r['quiet_turns']) for r in rs)},"
+            f"{sum(int(r['turns']) for r in rs)},"
+            f"{max(float(r['last_ms']) for r in rs):.1f},"
+            f"{sum(float(r['noise_s']) for r in rs):.1f},"
+            f"{sum(int(r['noise_locks']) for r in rs)}"
         )
     lines += ["# cuts", "draws,same", f"{n_cut},{n_cut}"]
     LEAVES.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -3679,20 +3861,20 @@ def _sweep_certify(base: Path, name: str, errors: int) -> None:
 
 
 def _events() -> None:
-    """Random events at the 415.1-B-1 point, and their control.
+    """Section 2.16's random events, and their control, into data/.
 
-    A certification command and not a sweep: it writes no file. The harness's
-    `--events` draws run a process a shard, and each fails by itself on a
-    stretch that is not held, or on an inverted run (the harness's header has
-    the rule). Then the first EVENTS_CONTROL draws run again with nothing let
-    go, where some stretch has to fail, or the draws could not have shown a
-    receiver that is stuck.
+    The harness's `--events` draws run a process a shard, and each fails by
+    itself on a stretch that does not end held, or on `locked` coming up on
+    noise (the harness's header has the rule). Then the first EVENTS_CONTROL
+    draws run again with nothing let go, where some stretch has to fail, or
+    the draws could not have shown a receiver that is stuck.
 
     Raises
     ------
     SystemExit
         On any failing stretch, on fewer than EVENTS_LEAST of them, or on a
-        control with none.
+        control with none. Nothing is written then; every shard's own output
+        is in RUNS.
     """
     cores = os.cpu_count() or 1
 
@@ -3701,63 +3883,96 @@ def _events() -> None:
         jobs = [["--events", str(draws), f"{i}/{n}", *off] for i in range(n)]
         with ThreadPoolExecutor(cores) as pool:
             outs = list(
-                pool.map(
-                    lambda a: subprocess.run(
-                        [str(RELEASE_HARNESS), *a],
-                        capture_output=True,
-                        text=True,
-                        check=False,
-                    ),
-                    jobs,
-                )
+                pool.map(lambda a: _run(a, RELEASE_HARNESS, False), jobs)
             )
         got: list[dict[str, str]] = []
         for job, out in zip(jobs, outs):
-            table = [x for x in out.stdout.splitlines() if "," in x]
+            table = [x for x in out.splitlines() if "," in x]
             mine = list(csv.DictReader(table))
-            failed = any(r["verdict"] == "FAIL" for r in mine)
             # A shard that died is not a shard with nothing to say.
-            if (out.returncode != 0) != (failed and not off):
+            if len(mine) < 7 * len(range(int(job[2].split("/")[0]), draws, n)):
                 raise SystemExit(
-                    f"async_dsss_receiver: {' '.join(job)} exited "
-                    f"{out.returncode}: {out.stderr[-2000:]}"
+                    f"async_dsss_receiver: {' '.join(job)} stopped early"
                 )
             got += mine
         return got
 
-    if not RELEASE_HARNESS.exists():
-        raise SystemExit("async_dsss_receiver: run `make build` first")
     ran = rows(EVENTS_DRAWS)
     bad = [r for r in ran if r["verdict"] == "FAIL"]
     for r in bad:
         print(",".join(r.values()))
-    inside = [r for r in ran if not r["event"].endswith("-out")]
-    print(f"{EVENTS_DRAWS} draws: {len(ran)} stretches, {len(bad)} failed")
-    for es in sorted({float(r["esn0_db"]) for r in inside}):
-        back = sorted(
-            float(r["back_s"]) for r in inside if float(r["esn0_db"]) == es
-        )
-        print(
-            f"  {es:g} dB: {len(back)} in the range, `locked` after "
-            f"{back[len(back) // 2]:.2f} s in the median, {back[-1]:.2f} s "
-            "at the most"
-        )
-    known = sum(int(r["known_sym"]) for r in ran)
-    print(
-        f"  {known:,} symbols with the sign known, "
-        f"{sum(float(r['inverted_ms']) > 0 for r in ran)} stretches with an "
-        "inverted run as a flag fell, the longest until "
-        f"{max(float(r['inverted_ms']) for r in ran):.0f} ms, and "
-        f"{sum(int(r['late_runs']) > 0 for r in ran)} with one later"
-    )
     control = rows(EVENTS_CONTROL, "off")
     stuck = sum(r["verdict"] == "FAIL" for r in control)
-    print(
-        f"control, nothing let go: {stuck} of {len(control)} stretches failed"
-    )
+    total: dict[str, object] = {
+        "draws": EVENTS_DRAWS,
+        "stretches": len(ran),
+        "failed": len(bad),
+        "control": len(control),
+        "control_failed": stuck,
+        **{
+            k: sum(int(r[k]) for r in ran)
+            for k in ("quiets", "released", "noise_locks", "known_sym")
+        },
+        "noise_s": f"{sum(float(r['noise_s']) for r in ran):.1f}",
+        "kept_ms": max(float(r["kept_ms"]) for r in ran),
+        "release_ms": max(float(r["release_ms"]) for r in ran),
+    }
+    print(", ".join(f"{k} {v}" for k, v in total.items()))
     if bad or not stuck or len(ran) < EVENTS_LEAST:
         raise SystemExit("async_dsss_receiver: the random events FAILED")
-    print("the random events PASSED")
+    order = list(dict.fromkeys(EVENTS_WHAT))
+    cells: dict[tuple[int, float], list[dict[str, str]]] = {}
+    for r in ran:
+        key = (order.index(r["event"]), float(r["esn0_db"]))
+        cells.setdefault(key, []).append(r)
+    EVENTS.write_text(
+        _csv(
+            "events",
+            [_events_cell(order[i], es, rs)
+             for (i, es), rs in sorted(cells.items())],
+        )
+        + _csv("total", [total]),
+        encoding="utf-8",
+    )  # fmt: skip
+    EVENTS_PROVENANCE.write_text(run_stamp(ROOT) + "\n", encoding="utf-8")
+
+
+def _spread(name: str, got: list[float]) -> dict[str, object]:
+    """The median, the 95% and the largest of @p got, or blanks of none."""
+    got = sorted(got)
+    at = [len(got) // 2, math.ceil(0.95 * len(got)) - 1, len(got) - 1]
+    return {
+        f"{name}_{k}": f"{got[i]:.1f}" if got else "nan"
+        for k, i in zip(("med", "p95", "max"), at)
+    }
+
+
+def _events_cell(
+    event: str, es: float, rs: list[dict[str, str]]
+) -> dict[str, object]:
+    """One line of data/events.txt: an event at an Es/N0, over its draws."""
+    back = [1e3 * float(r["back_s"]) for r in rs]
+    known = [int(r["known_sym"]) for r in rs]
+    return {
+        "event": event,
+        "esn0_db": f"{es:g}",
+        "n": len(rs),
+        "never": sum(map(math.isinf, back)),
+        **_spread("back_ms", [t for t in back if math.isfinite(t)]),
+        "quiets": sum(int(r["quiets"]) for r in rs),
+        **_spread(
+            "quiet_ms",
+            [float(r["quiet_ms"]) for r in rs if int(r["quiets"])],
+        ),
+        "other_ms_max": max(float(r["other_ms"]) for r in rs),
+        "quiet_turns": sum(int(r["quiet_turns"]) for r in rs),
+        "turns": sum(int(r["turns"]) for r in rs),
+        "quiet_last_ms": max(float(r["quiet_last_ms"]) for r in rs),
+        "last_ms": max(float(r["last_ms"]) for r in rs),
+        "few_sym": sum(k < EVENTS_RUN for k in known),
+        "inverted": sum(int(r["inverted_runs"]) > 0 for r in rs),
+        "inverted_ms_max": max(float(r["inverted_ms"]) for r in rs),
+    }
 
 
 def join_rates(outs: list[str]) -> str:
@@ -3827,8 +4042,8 @@ def _run_sweeps() -> None:
 
 if __name__ == "__main__":
     if "--events" in sys.argv:
+        sys.argv.remove("--events")
         _events()
-        sys.exit(0)
     if "--sweep-certify" in sys.argv:
         i = sys.argv.index("--sweep-certify")
         _sweep_certify(

@@ -34,11 +34,16 @@
  *           then up to the end, with no slip and never let go
  *   pass-norate  its failing case: the rate the refine gives the carrier loop
  *           taken away at every hand-over
+ *   limits  no signal: what the report holds the runs to, read from the point
+ *           and from the receiver. The time `locked` is due in, and how much
+ *           longer its third-order carrier loop takes to settle than a
+ *           second-order one of the same bandwidth
  *
  * Usage:
  *   async_dsss_receiver_rate --check [--emit]     a few draws, asserted (CI)
  *   async_dsss_receiver_rate slope|hold|search|past|third|pass|
  *                            pass-norate [draws [first]]
+ *   async_dsss_receiver_rate limits
  */
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
@@ -430,6 +435,32 @@ static const char SLOPE_HEADER[]
     = "# slope\nfc_ghz,esn0_db,rate_hz_s,draws,slope,spread\n";
 
 static void
+limits (const uint8_t *code)
+{
+  printf ("# limits\nfc_ghz,lock_s,order_later_ms\n");
+  for (int c = 0; c < 2; c++)
+    {
+      dp_async_dsss_receiver_state_t *rx
+          = dp_async_dsss_receiver_create_ccsds415 (
+              code, DP_CCSDS_415_SF, FC[c], DP_CCSDS_415_FADE_HOLD_S, true,
+              DP_CCSDS_415_FS, true, NULL);
+      DP_REQUIRE_EXIT (rx != NULL, "the point's receiver");
+      dp_carrier_nda_state_t car = rx->car;
+      const double           fs  = rx->chip_rate * (double)rx->spc;
+      const double delay = DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY (rx->segments);
+      DP_CHECK_MSG (car.order == 3, "the point's loop is third order");
+      const double third = dp_carrier_nda_settle_time (&car, delay) / fs;
+      DP_CHECK (dp_carrier_nda_set_order (&car, 2, car.bn) == DP_OK);
+      const double second = dp_carrier_nda_settle_time (&car, delay) / fs;
+      DP_CHECK_MSG (isfinite (third) && third > second && second > 0.0,
+                    "both orders settle, the third later");
+      printf ("%.1f,%g,%.1f\n", FC[c] / 1e9, DP_CCSDS_415_LOCK_S,
+              1e3 * (third - second));
+      dp_async_dsss_receiver_destroy (rx);
+    }
+}
+
+static void
 check (const uint8_t *code)
 {
   hold_header ("hold");
@@ -490,7 +521,9 @@ main (int argc, char **argv)
         DP_TEST_EMIT_END ("async_dsss_receiver_rate");
       DP_TEST_END ("async_dsss_receiver_rate");
     }
-  if (strcmp (what, "slope") == 0)
+  if (strcmp (what, "limits") == 0)
+    limits (code);
+  else if (strcmp (what, "slope") == 0)
     {
       printf (SLOPE_HEADER);
       for (int c = 0; c < 2; c++)
@@ -549,8 +582,9 @@ main (int argc, char **argv)
           }
     }
   else
-    DP_REQUIRE_MSG (0, "slope, hold, search, past, third, pass, pass-norate "
-                       "or --check");
+    DP_REQUIRE_MSG (
+        0, "limits, slope, hold, search, past, third, pass, pass-norate "
+           "or --check");
   if (emit)
     DP_TEST_EMIT_END ("async_dsss_receiver_rate");
   DP_TEST_END ("async_dsss_receiver_rate");

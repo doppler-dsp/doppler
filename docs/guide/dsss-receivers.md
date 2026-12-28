@@ -770,6 +770,20 @@ pool = Ccsds415Pool(code, n_receivers=4, carrier_freq_hz=2.8e9)
 rx_12 = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, sample_rate=12e6)
 ```
 
+**The defaults are what is certified.** Every setting stays open. Any other value works, but
+nobody has certified it:
+
+| setting           | certified at                             |
+| ----------------- | ---------------------------------------- |
+| `carrier_freq_hz` | 2.2 and 2.8 GHz                          |
+| `sample_rate`     | 11 MSa/s; the error rate at 12 MSa/s too |
+| `precompensated`  | both: set it to match the transmitter    |
+| `fade_hold_s`     | 0.3 s                                    |
+| `refine`          | on                                       |
+
+The `configure_..._raw` methods are outside it. What was run, how often, and what each run has to
+show is in [the certification's table](../design/async-dsss-receiver.md#415-the-certification-of-the-two-links).
+
 The pool is an example: it tests how robust the 415 standard is with several satellites
 in view, using readily accessible, public-domain information, and models no particular
 mission. Its receivers behave as `Ccsds415Receiver` does. Each has the reference on, so

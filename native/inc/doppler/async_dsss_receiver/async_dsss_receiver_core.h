@@ -1605,7 +1605,7 @@ typedef struct
    * @param sample_rate      The rate of the samples steps() is fed, complex
    *                         samples a second: 11 MSa/s (#DP_CCSDS_415_FS)
    *                         by default. The error rate above is
-   *                         measured at 11 MSa/s only.
+   *                         measured at 11 and 12 MSa/s.
    * @param precompensated   Whether the transmitter takes the pass's Doppler
    *                         out (true, the default), leaving at most
    *                         #DP_CCSDS_415_SPAN_HZ and

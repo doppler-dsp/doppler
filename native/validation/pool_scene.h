@@ -20,6 +20,18 @@
 #include <stdlib.h>
 #include <string.h>
 
+/** The pool's receivers. */
+#define PS_RX 10
+/** How long the pool keeps a receiver whose flags are down, s, and its
+ *  refine: fade_hold_s and refine as Ccsds415Pool ships them
+ *  (objects/async_dsss_pool.toml). */
+#define PS_HOLD_S DP_CCSDS_415_FADE_HOLD_S
+#define PS_REFINE true
+/** Es/N0 at the mask, dB, unless the caller gives another: the design
+ *  floor. */
+#define PS_MASK_ESN0_DB 4.0
+/** Groups rendered at once. */
+#define PS_GROUPS 8u
 /** The most a window of the constellation has. */
 #define PS_MAX 48
 /** A track's knot spacing, s. */

@@ -353,6 +353,29 @@ is 2.76 Hz at 2.2 GHz and 2.50 Hz at 2.8. It is stable from 299 tenures, the
 fewest whose largest value bounds a 99th percentile with 95% confidence
 (`0.99^N <= 0.05`). This scene's scorer does not use it.
 
+## 11. What a step costs
+
+`make bench-pool` times the pool on two moments of this scene, at each carrier:
+
+- **typical**: the mean number of satellites up at 35 degrees, read from the
+    orbits, timed from when all of them are held. The receivers left over keep the
+    search running;
+- **practical worst**: one satellite fewer than the receivers, from the pool's
+    first sample. It is the most that can be up while the search never stops, and
+    finding them all is inside the time. When every receiver is taken the search
+    ends and the load falls.
+
+Each row gives the throughput, the buffer a real-time stream needs, and the
+slowest step. A step's time is the median of three passes over the same signal, and
+the buffer is the most signal that waits when steps of those times arrive at
+11 MSa/s. A row is refused when a pass does not hold every satellite and keep them
+all. The moment is the first draw of a fixed seed. `make bench-pool MOMENTS=12`
+times that many draws instead and prints how far they spread, with the slowest step
+of any single pass.
+
+The same rows are in the published benchmarks, so `make bench-ab` compares two
+commits on them.
+
 ## References
 
 - [CelesTrak, Starlink element sets][gp]: the orbits ([§1](#1-the-satellites), [§2](#2-what-the-steering-leaves)).

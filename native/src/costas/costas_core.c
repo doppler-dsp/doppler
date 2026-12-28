@@ -298,10 +298,11 @@ costas_run (dp_costas_state_t *state, const float _Complex *x, size_t x_len,
     {
       const size_t left
           = state->acc_n < state->tsamps ? state->tsamps - state->acc_n : 1u;
-      const size_t k     = left < x_len - n ? left : x_len - n;
-      float _Complex sum = state->acc;
+      const size_t  k   = left < x_len - n ? left : x_len - n;
+      dp_sum_cf32_t run = dp_sum_cf32 (state->acc);
       for (size_t i = 0; i < k; i++)
-        sum = dp_in_order_cf32 (sum + dp_costas_wipeoff (state, x[n + i]));
+        run = dp_sum_cf32_add (run, dp_costas_wipeoff (state, x[n + i]));
+      const float _Complex sum = dp_sum_cf32_value (run);
       n += k;
       if (k < left)
         {

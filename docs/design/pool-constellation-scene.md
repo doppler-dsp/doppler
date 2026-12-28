@@ -145,8 +145,11 @@ rule and none by its result:
 
 A window's report has two figures that belong together: the share of the time a
 satellite is held with `locked` while it is not waiting for a receiver, and the
-share of the time it waits for one. **The wait comes from having ten receivers and
-not from the tracking.** A user with more satellites in view builds the pool with
+share of the time it waits for one. The first counts all the time a receiver is
+free, also the 0.6 s or so that each satellite already up takes to be found when the
+window opens with a cold pool. **The wait comes from having ten receivers and
+not from the tracking**, so the report also prints how much of it fell while ten or
+fewer were up. A user with more satellites in view builds the pool with
 more, up to 16.
 
 **A satellite outside the specification** is on the air like the others, and it
@@ -250,10 +253,12 @@ of 16 code periods, about 5 ms, which is the pool's own control step.
 CSV blocks, each with its header row:
 
 - **geometry**: the pass and the part of the scene that ran, without `--window`.
-- **window**: with `--window`, the two shares of [§4](#4-ten-minutes-over-the-pool) and the number in view; then,
+- **window**: with `--window`, the two shares of [§4](#4-ten-minutes-over-the-pool) and the number in view; how
+    long satellites waited, and how much of that with ten or fewer up; and the
+    windows of bits that were right, inverted, another satellite's and nobody's. Then,
     for each satellite, the time it was up and what it was without `locked` for: a
-    slot (no receiver on it and none free), its first pickup, or a crossing. Those
-    already up when the window opens have their first pickup apart. The pool's speed
+    slot (no receiver on it and none free), its first pickup, or a crossing. That
+    of those already up when the window opens is printed apart. The pool's speed
     on the machine it ran on is last.
 - **emitters**: rise, set and `dt`; where in the shared frame it rose, and
     whether that was in the gap; the time from its rise to a receiver found on it,

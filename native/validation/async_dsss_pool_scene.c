@@ -590,7 +590,7 @@ typedef struct
 enum
 {
   PS_WHY_SLOT,   /* no receiver on it and none free */
-  PS_WHY_OPEN,   /* first pickup, up before the run's start */
+  PS_WHY_OPEN,   /* one was free: first pickup, up before the run's start */
   PS_WHY_BESIDE, /* near another in code phase, or lost it there */
   PS_WHY_RISE,   /* first pickup after its rise */
   PS_WHY_OTHER,
@@ -606,6 +606,7 @@ typedef struct
   double dark_s, dark_most_s, dark_at; /* up without `locked`: now, the
                                           longest, and when that began */
   double why_s[PS_WHYS]; /* up without `locked`, by ps_why_name */
+  double few_s;          /* its PS_WHY_SLOT time with PS_RX or fewer up */
   int    beside; /* it has been within PS_NEAR of another since `locked` */
   int    win_ok, win_flip;
 } ps_em_score_t;
@@ -885,6 +886,9 @@ ps_step (ps_score_t *c, const ps_obs_t *o)
           q->locked_void_s += w->locked ? o->dt : 0.0;
         }
     }
+  int n_up = 0;
+  for (int i = 0; i < c->s->k; i++)
+    n_up += o->em[i].up;
   for (int i = 0; i < c->s->k; i++)
     if (o->em[i].up)
       {
@@ -906,12 +910,16 @@ ps_step (ps_score_t *c, const ps_obs_t *o)
               |= j != i && o->em[j].up
                  && fabs (ps_chips (o->em[i].code, o->em[j].code)) < PS_NEAR;
         if (!lock[i])
-          e->why_s[!seen[i] && !idle ? PS_WHY_SLOT
-                   : !isnan (e->t_lock)
-                       ? (e->beside ? PS_WHY_BESIDE : PS_WHY_OTHER)
-                   : c->s->e[i].rise < c->from ? PS_WHY_OPEN
-                   : e->beside                 ? PS_WHY_BESIDE
-                                               : PS_WHY_RISE] += o->dt;
+          {
+            const int why = !seen[i] && !idle ? PS_WHY_SLOT
+                            : !isnan (e->t_lock)
+                                ? (e->beside ? PS_WHY_BESIDE : PS_WHY_OTHER)
+                            : c->s->e[i].rise < c->from ? PS_WHY_OPEN
+                            : e->beside                 ? PS_WHY_BESIDE
+                                                        : PS_WHY_RISE;
+            e->why_s[why] += o->dt;
+            e->few_s += why == PS_WHY_SLOT && n_up <= PS_RX ? o->dt : 0.0;
+          }
         if (held[i] && isnan (e->t_track))
           e->t_track = o->t;
         if (lock[i] && isnan (e->t_lock))
@@ -1112,43 +1120,82 @@ ps_run (ps_score_t *c, const ps_scene_t *s, const uint8_t *code, double from,
 /* ── The report ─────────────────────────────────────────────────────────── */
 
 /* A window's totals. Satellites whose residual leaves the specification's span
-   are on the air and in no total. The two shares belong together: the first is
-   of the time a satellite is not waiting for a receiver, and the second is how
-   much of the time it is. The first pickup of those up already is in
-   neither. */
+   are on the air and in none but the bit windows. */
+typedef struct
+{
+  int    n, out; /* satellites, and those left out */
+  double all_s, up_s, lock_s, why_s[PS_WHYS], few_s;
+  int    win_ok, win_flip, win_other, win_none;
+} ps_total_t;
+
+static ps_total_t
+ps_total (const ps_score_t *c)
+{
+  ps_total_t z = { 0 };
+  for (int i = 0; i < c->s->k; i++)
+    {
+      const ps_em_score_t *e = &c->em[i];
+      z.all_s += e->up_s;
+      if (c->s->e[i].orbit.outside)
+        {
+          z.out++;
+          continue;
+        }
+      z.n++;
+      z.up_s += e->up_s;
+      z.lock_s += e->lock_s;
+      z.few_s += e->few_s;
+      for (int w = 0; w < PS_WHYS; w++)
+        z.why_s[w] += e->why_s[w];
+    }
+  for (size_t j = 0; j < c->n_ten; j++)
+    {
+      z.win_ok += c->ten[j].win_ok;
+      z.win_flip += c->ten[j].win_flip;
+      z.win_other += c->ten[j].win_other;
+      z.win_none += c->ten[j].win_none;
+    }
+  return z;
+}
+
+/* The two shares, which belong together: of the time a satellite is not
+   waiting for a receiver, how much it is held with `locked`; and how much of
+   the time it is waiting. One that is never picked up while a receiver is free
+   is in the first, whether it rose or was up at the start. */
+static double
+ps_locked_pct (const ps_total_t *z)
+{
+  return 100.0 * z->lock_s / (z->up_s - z->why_s[PS_WHY_SLOT]);
+}
+
+static double
+ps_waiting_pct (const ps_total_t *z)
+{
+  return 100.0 * z->why_s[PS_WHY_SLOT] / z->up_s;
+}
+
 static void
 ps_report_window (const ps_score_t *c, double from, double to)
 {
-  const ps_scene_t *s  = c->s;
-  double            up = 0.0, all = 0.0, lock = 0.0, why[PS_WHYS] = { 0.0 };
+  const ps_scene_t *s      = c->s;
+  const ps_total_t  z      = ps_total (c);
   double            signal = 0.0;
-  int               n = 0, out = 0;
-  for (int i = 0; i < s->k; i++)
-    {
-      const ps_em_score_t *e = &c->em[i];
-      all += e->up_s;
-      out += s->e[i].orbit.outside;
-      if (s->e[i].orbit.outside)
-        continue;
-      n++;
-      up += e->up_s;
-      lock += e->lock_s;
-      for (int w = 0; w < PS_WHYS; w++)
-        why[w] += e->why_s[w];
-    }
   for (int b = 0; b <= PS_RX; b++)
     signal += c->busy_s[b][1];
-  const double seen = up - why[PS_WHY_OPEN];
   printf ("# window\nfc_ghz,mask_esn0_db,ref_km,from_s,to_s,satellites,"
           "outside,mean_up,locked_pct_of_time_with_a_receiver,"
-          "waiting_for_one_pct,beside_pct,rise_pct,other_pct,open_s\n");
-  printf ("%.1f,%.2f,%.1f,%.1f,%.1f,%d,%d,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f,%.2f"
-          "\n",
-          s->fc / 1e9, s->esn0_db, s->mask_km, from, to, n, out, all / signal,
-          100.0 * lock / (seen - why[PS_WHY_SLOT]),
-          100.0 * why[PS_WHY_SLOT] / seen, 100.0 * why[PS_WHY_BESIDE] / seen,
-          100.0 * why[PS_WHY_RISE] / seen, 100.0 * why[PS_WHY_OTHER] / seen,
-          why[PS_WHY_OPEN]);
+          "waiting_for_one_pct,beside_pct,rise_pct,other_pct,open_pct,"
+          "waiting_s,waiting_with_ten_or_fewer_up_s,win_ok,win_flip,"
+          "win_other,win_nobody\n");
+  printf ("%.1f,%.2f,%.1f,%.1f,%.1f,%d,%d,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f,%.3f,"
+          "%.2f,%.2f,%d,%d,%d,%d\n",
+          s->fc / 1e9, s->esn0_db, s->mask_km, from, to, z.n, z.out,
+          z.all_s / signal, ps_locked_pct (&z), ps_waiting_pct (&z),
+          100.0 * z.why_s[PS_WHY_BESIDE] / z.up_s,
+          100.0 * z.why_s[PS_WHY_RISE] / z.up_s,
+          100.0 * z.why_s[PS_WHY_OTHER] / z.up_s,
+          100.0 * z.why_s[PS_WHY_OPEN] / z.up_s, z.why_s[PS_WHY_SLOT], z.few_s,
+          z.win_ok, z.win_flip, z.win_other, z.win_none);
   printf ("# satellites\nem,norad_id,outside,up_s,locked_s");
   for (int w = 0; w < PS_WHYS; w++)
     printf (",%s_s", ps_why_name[w]);
@@ -1545,6 +1592,36 @@ ps_check_scorer (void)
                         && fabs (c.em[i].lock_s - 1.0) < 1e-9
                         && c.em[i].why_s[PS_WHY_SLOT] == 0.0,
                     "control: a satellite past the twelfth is held");
+      ps_score_free (&c);
+    }
+
+  /* 0 held for 1 s and 1 never picked up, both up from before the start. With
+     receivers free that is the pool's miss, and it lowers the share; with none
+     free it is waiting, and here with only two up. */
+  for (int full = 0; full < 2; full++)
+    {
+      ps_scene_t early = s;
+      early.e[0].rise = early.e[1].rise = -100.0;
+      ps_score_init (&c, &early);
+      for (int k = 1; k <= 10; k++)
+        {
+          ps_obs_t o = ps_made (0.1 * k);
+          ps_put (&o, 0, 100.0, 300.0, 1);
+          for (int r = 1; full && r < PS_RX; r++)
+            ps_put (&o, r, 300.0, 0.0, 0);
+          ps_step (&c, &o);
+        }
+      const ps_total_t z = ps_total (&c);
+      DP_CHECK_MSG (fabs (z.why_s[full ? PS_WHY_SLOT : PS_WHY_OPEN] - 1.0)
+                            < 1e-9
+                        && z.why_s[full ? PS_WHY_OPEN : PS_WHY_SLOT] == 0.0
+                        && fabs (z.few_s - full) < 1e-9,
+                    "control: never picked up is a miss with a receiver free, "
+                    "and waiting with none");
+      DP_CHECK_MSG (fabs (ps_locked_pct (&z) - (full ? 100.0 : 50.0)) < 1e-6
+                        && fabs (ps_waiting_pct (&z) - (full ? 50.0 : 0.0))
+                               < 1e-6,
+                    "control: a satellite never picked up lowers the share");
       ps_score_free (&c);
     }
 

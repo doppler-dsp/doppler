@@ -63,7 +63,7 @@ nothing about the receiver here: the retired 3.069 Mcps point, and the
 pool's 5 Mcps sizing point ([§5](#5-the-pool-n-receivers-one-search)). The page is to be rewritten on this point
 alone ([#3993](https://github.com/doppler-dsp/doppler/issues/3993)).
 
-The point's numbers are installed once, in [`doppler/ccsds/ccsds_415.h`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/native/inc/doppler/ccsds/ccsds_415.h):
+The point's numbers are installed once, in [`doppler/ccsds/ccsds_415.h`](https://github.com/doppler-dsp/doppler/blob/v0.95.0/native/inc/doppler/ccsds/ccsds_415.h):
 the table's rows as constants, what a signal at the point is built from as one
 record, at a carrier and a capture rate (`dp_ccsds_415_point()`, in Python
 `doppler.ccsds.ccsds415_point()`), a scene's derived rates
@@ -73,10 +73,10 @@ there (`Ccsds415Receiver`, `Ccsds415Pool`) from one table of arguments
 (`dp_ccsds_415_rx()`). The C harnesses and benches, the 415 demo pair and
 `ccsds415_receiver.py` read them there. `R_env` is a constant that
 `test_async_dsss_receiver_core.c` holds equal to the pass model it comes
-from (`dp_s415_r_env()`, [`native/tests/dp_s415_test.h`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/native/tests/dp_s415_test.h)).
+from (`dp_s415_r_env()`, [`native/tests/dp_s415_test.h`](https://github.com/doppler-dsp/doppler/blob/v0.95.0/native/tests/dp_s415_test.h)).
 
 **What the certification covers.** The receiver's
-[certification record](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)
+[certification record](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)
 asserts five limits at each of three points: the 4 dB Es/N0 floor at 2.2 and
 2.8 GHz, and 7 dB at 2.8 GHz. The error rate is a sound measurement, it is
 not below the BPSK bound, its data symbols are within 1 dB of that bound, no
@@ -103,7 +103,7 @@ that it can be missed.
 
 - **Asserted outside the record:** 415.1-B-1 §7.4.1's acquisition
     requirement, 90% within 20 s, by `validate_async_dsss_receiver_pullin`
-    ([`check_acq()`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/native/validation/async_dsss_receiver_pullin.c)).
+    ([`check_acq()`](https://github.com/doppler-dsp/doppler/blob/v0.95.0/native/validation/async_dsss_receiver_pullin.c)).
     Its full sweep asserts that the probability is demonstrated in every
     cell. Its `--check`, which is what CI runs, asserts only that it is not
     refuted.
@@ -111,7 +111,7 @@ that it can be missed.
     when the signal goes
     ([#3157](https://github.com/doppler-dsp/doppler/issues/3157)).
 - **Not measured at this point:** where the loss goes, stage by stage. The
-    record's [table, §2.7](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#27-where-the-loss-goes-dataloss_sweeptxt) is the 3.069 Mcps point's
+    record's [table, §2.7](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#27-where-the-loss-goes-dataloss_sweeptxt) is the 3.069 Mcps point's
     ([#3156](https://github.com/doppler-dsp/doppler/issues/3156)).
 - **`locked` never comes up on noise.** The limit is zero, over false seeds
     that are tracked until the receiver lets go and over its own search on
@@ -867,17 +867,17 @@ symbols, sits 0.76 to 0.87 dB from the bound, `Q(sqrt(2 Es/N0))`, from 4 to
 0.93 dB at most at 99% confidence, inside the 1 dB limit
 ([§1](#1-the-specification)). All 1,283 bursts settled and none slipped. The rows, and how the loss spreads from burst to burst, are section
 2.6 of the
-[certification record](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md);
+[certification record](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md);
 `make validate-async-receiver-ber` records them again.
 
 **At the retired 3.069 Mcps point**, which says nothing about the one above:
 
 - `_test_awgn_esn0_floor`
-    ([`native/tests/async_dsss_receiver/test_async_dsss_receiver_core.c`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/native/tests/async_dsss_receiver/test_async_dsss_receiver_core.c))
+    ([`native/tests/async_dsss_receiver/test_async_dsss_receiver_core.c`](https://github.com/doppler-dsp/doppler/blob/v0.95.0/native/tests/async_dsss_receiver/test_async_dsss_receiver_core.c))
     holds the BER under 5% at 4, 5, 6, 8 and 10 dB.
-- Where the loss goes is [the record's §2.7](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#27-where-the-loss-goes-dataloss_sweeptxt), measured by
+- Where the loss goes is [the record's §2.7](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#27-where-the-loss-goes-dataloss_sweeptxt), measured by
     `validate_async_dsss_receiver_loss`
-    ([`native/validation/async_dsss_receiver_loss.c`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/native/validation/async_dsss_receiver_loss.c)): that point's stimulus
+    ([`native/validation/async_dsss_receiver_loss.c`](https://github.com/doppler-dsp/doppler/blob/v0.95.0/native/validation/async_dsss_receiver_loss.c)): that point's stimulus
     at known truth, through more and more of the shipped chain, each stage
     scored as a BER-equivalent loss. The same measurement at the 415.1-B-1
     point is not made
@@ -1271,7 +1271,7 @@ every chunking, so the start is the same at any chunking
 `refine_max_error_db`, 11 seeds: 1,320 geometries with each estimator, 1,089 of them
 decided), 29 refines start at the fallback's sample with `CarrierAcquisition`, and none with
 the fine estimate, which has no lag
-([`validate_async_dsss_receiver_refine --fallback-sweep`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/native/validation/async_dsss_receiver_refine.c)).
+([`validate_async_dsss_receiver_refine --fallback-sweep`](https://github.com/doppler-dsp/doppler/blob/v0.95.0/native/validation/async_dsss_receiver_refine.c)).
 [An older
 record](async-dsss-receiver-measurements/fallback-454049484/read_fallback.py)
 reads 0; the difference is not explained
@@ -1620,7 +1620,7 @@ describe another line.
 **The rate it starts from.** The refine's own rate error at 4 dB was 8.1 Hz/s at the
 most in 60 hand-overs. The loop starts from one up to
 100 Hz/s wrong, either way, and loses none of 50
-([`CarrierNda`'s report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/track/tests/validation/carrier_nda/results.md));
+([`CarrierNda`'s report](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/track/tests/validation/carrier_nda/results.md));
 more than that is not measured. A signal whose rate is past
 `doppler_rate` is outside the refine's axis, and nothing is claimed for it.
 
@@ -2030,7 +2030,7 @@ symbol.
 - **What the timing loop does over the 415.1-B-1 frame at 4 dB**, 24,000
     starts of 30 frames a loop, about 65 hours of signal, measured by
     `validate_mpsk_receiver_dttl` and recorded in
-    [MpskReceiver's report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/track/tests/validation/mpsk_receiver/results.md):
+    [MpskReceiver's report](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/track/tests/validation/mpsk_receiver/results.md):
 
     | timing loop          | slips | after the settle time | after twice it | after both locks | drift over the window, symbol rms | jitter in data, symbol rms |
     | -------------------- | ----- | --------------------- | -------------- | ---------------- | --------------------------------- | -------------------------- |
@@ -2485,8 +2485,8 @@ That is the most, and a signal takes far less, as most rates get a short transfo
 **The check.**
 
 - **The rule.** The fine peak is handed over if its peak-to-mean clears what noise alone passes at the receiver's `pfa`: `PolynomialPhaseEstimator`'s `noise_threshold_db()`, derived on [its design page, §6](ppe.md#6-what-noise-alone-reads). At `pfa` 10⁻³ that is 14.45 dB at 2.2 GHz and 14.55 dB at 2.8.
-- **What it delivers.** On squared noise, which is what the check sees, the estimator's certification shows the rate under 10⁻³ at both lengths ([its report, §2.9](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/estimation/tests/validation/ppe/results.md)). The receiver's own runs, 96,000 noise dwells a carrier, are a regression check on the same number ([§2.4](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone); `make validate-async-receiver-noise`).
-- **A refusal refuses the seed**, and the receiver searches again, so a false seed costs a user on the air the refine's time and the wait for the search's next block boundary, and not the acquisition ([the header](https://github.com/doppler-dsp/doppler/blob/v0.94.0/native/inc/doppler/async_dsss_receiver/async_dsss_receiver_core.h)'s `seed()` states what is promised). A real signal the check misses is refused the same way; `1 − P_ho` below is the design's bound on that at the design C/N0, and [§2.4 of the validation report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone) counts it.
+- **What it delivers.** On squared noise, which is what the check sees, the estimator's certification shows the rate under 10⁻³ at both lengths ([its report, §2.9](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/estimation/tests/validation/ppe/results.md)). The receiver's own runs, 96,000 noise dwells a carrier, are a regression check on the same number ([§2.4](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone); `make validate-async-receiver-noise`).
+- **A refusal refuses the seed**, and the receiver searches again, so a false seed costs a user on the air the refine's time and the wait for the search's next block boundary, and not the acquisition ([the header](https://github.com/doppler-dsp/doppler/blob/v0.95.0/native/inc/doppler/async_dsss_receiver/async_dsss_receiver_core.h)'s `seed()` states what is promised). A real signal the check misses is refused the same way; `1 − P_ho` below is the design's bound on that at the design C/N0, and [§2.4 of the validation report](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone) counts it.
 - **A new source:** `ho_src` 3, the fine estimate.
 
 **The total dwell, derived.** It is the smallest whole number of refine blocks (5.33 ms each) with `P_w + P_miss ≤ 1 − P_ho`. Here `P_ho` is the agreed 0.99, and `P_miss` is the check's (non-central χ², Marcum Q). It is evaluated at the design C/N0, `e` 3,000 Hz and `ε` 0.25. The design point's columns are `_test_fine_design`'s printout; the median columns are this section's formulas at the same `N_s`.
@@ -2719,7 +2719,7 @@ The report's section 2.12 holds the closes to the emitter's truth.
 ### 4.15 The certification of the two links
 
 Every row below has a command, and every command fails by itself or through a limit of
-the [validation report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md),
+the [validation report](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md),
 which has the results. All of them run at 2.2 and 2.8 GHz, on the shipped stimulus of
 [§1.4](#14-the-stimulus-one-period). `certify` below is `make validate-async-receiver-certify`,
 and the others are named the same way.
@@ -3244,7 +3244,7 @@ parent's carrier (k = 0), where the ghost rule leaves them (§8,
 doppler#2551): every one forced at k = −1, 0, +1 and +2, at both carriers.
 At k = −2, 7 of 20 at 2.8 GHz and 1 of 20 at 2.2 GHz end 1 or 2 ambiguity
 intervals off instead, and the ghost rule releases each (the pool's
-[validation report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_pool/results.md),
+[validation report](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/dsss/tests/validation/async_dsss_pool/results.md),
 section 2.1).
 
 **The pool holds such a ghost for as long as its parent is on the air.** The
@@ -3258,7 +3258,7 @@ receiver.
     2.8 GHz. The other 8 ended an ambiguity interval or more off their
     parent's carrier, where the ghost rule released them; the loss release
     freed none (the pool's
-    [validation report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_pool/results.md),
+    [validation report](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/dsss/tests/validation/async_dsss_pool/results.md),
     section 2.1). At k = 2 and 2.8 GHz, 100 of 100 for the 20 s allocation
     (`test_async_dsss_pool_core --seeds 1 100`).
 - **Freed when the parent ends:** in the same 100 draws both receivers were
@@ -3486,9 +3486,9 @@ off it, or if `locked` comes up on noise once the receiver has let go.
 Its control lets nothing go, and has to fail.
 
 **What to expect as signals come and go.** From two runs, the random one above
-([the report's §2.16](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#216-signals-that-come-and-go-at-random-dataeventstxt))
+([the report's §2.16](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#216-signals-that-come-and-go-at-random-dataeventstxt))
 and one with a set gap between two signals
-([§2.14](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#214-the-signal-leaves-dataleavestxt)).
+([§2.14](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#214-the-signal-leaves-dataleavestxt)).
 Nothing is asserted on these times:
 
 - **When a signal ends**, `locked` stays up for some 30 ms, 50 at the longest. When another signal
@@ -3739,7 +3739,7 @@ ______________________________________________________________________
 - [the measurement record](async-dsss-receiver-measurements.md) — every run
     behind the numbers here, under the same section numbers, the pool's
     included.
-- [the certification record](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)
+- [the certification record](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)
     — what is asserted of the receiver, and where ([§1](#1-the-specification)); the
     [validation log](../dev/contributing/validation-log.md) holds the stages
     under it.

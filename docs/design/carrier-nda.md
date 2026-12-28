@@ -135,7 +135,7 @@ The error is divided by a signal power averaged over many updates. For the
 length of that average a fade lowers the slope by the fade itself: a quarter
 of the power, a quarter of the slope. The margin is that slope over `K_low`, which
 `dp_state_filter_stable()` gives at the loop's delay and gains.
-[The report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/track/tests/validation/carrier_nda/results.md), §2.14, has the slope for each denominator and each `M`.
+[The report](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/track/tests/validation/carrier_nda/results.md), §2.14, has the slope for each denominator and each `M`.
 
 - **At `M` = 2** the unit form has the margin at the CCSDS 415 point. A deep
     fade takes it under the edge, and the deepest keep it there once the
@@ -167,7 +167,7 @@ Neither rule wins everywhere, which is why there are both. An error in the
 rate of the opposite sign to the frequency's is where the free loop learns a
 wrong rate. One of the same sign, once it is large, is where an endless hold
 never pulls in, and where the hold with its limit loses more than the free
-loop does. [The report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/track/tests/validation/carrier_nda/results.md), §2.16, has the two side by side, with
+loop does. [The report](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/track/tests/validation/carrier_nda/results.md), §2.16, has the two side by side, with
 the row where it turns.
 
 ## 7. The blob, the probes, the bindings
@@ -355,4 +355,4 @@ So the shipped detectors stay.
 
 The analysis is of the linear loop. A cycle slip, a pull-in from outside the
 detector's range and a false lock are outside it, and are measured:
-[the report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/track/tests/validation/carrier_nda/results.md), §2.3, §2.14 to §2.17.
+[the report](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/track/tests/validation/carrier_nda/results.md), §2.3, §2.14 to §2.17.

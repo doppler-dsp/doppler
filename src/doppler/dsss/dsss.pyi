@@ -3388,6 +3388,14 @@ class AsyncDsssReceiver:
           "<prefix>.sym.den", the two sums of the block now filling (0 at a
           block's end, when their ratio becomes ".sym.lock"), on the same
           symbols;
+        - "<prefix>.despread.i" and ".despread.q" -- the despread signal while
+          tracking, after the carrier is taken off and before the demodulator,
+          in units of the code loop's running output level: the sums a code
+          period that ".ref_fine.i" and ".q" are while refining, each the mean
+          of an equal share of the loop's segments and on the sample that
+          closed it; a segment each where the refine makes no such sums. A
+          phase jump turns them, a residual carrier spins them, and data flips
+          their sign. They go on through a coast;
         - "<prefix>.ref" -- CarrierAcquisition's
           (dp_carrier_acq_set_telemetry(): ".stat", ".thr", ".hz", ".n",
           ".ready"), once per tested block while refining: registered only on a
@@ -4762,6 +4770,14 @@ class Ccsds415Receiver:
           "<prefix>.sym.den", the two sums of the block now filling (0 at a
           block's end, when their ratio becomes ".sym.lock"), on the same
           symbols;
+        - "<prefix>.despread.i" and ".despread.q" -- the despread signal while
+          tracking, after the carrier is taken off and before the demodulator,
+          in units of the code loop's running output level: the sums a code
+          period that ".ref_fine.i" and ".q" are while refining, each the mean
+          of an equal share of the loop's segments and on the sample that
+          closed it; a segment each where the refine makes no such sums. A
+          phase jump turns them, a residual carrier spins them, and data flips
+          their sign. They go on through a coast;
         - "<prefix>.ref" -- CarrierAcquisition's
           (dp_carrier_acq_set_telemetry(): ".stat", ".thr", ".hz", ".n",
           ".ready"), once per tested block while refining: registered only on a

@@ -1040,7 +1040,8 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
       fine_snr[DP_TLM_NAME_MAX], fine_n[DP_TLM_NAME_MAX],
       fine_i[DP_TLM_NAME_MAX], fine_q[DP_TLM_NAME_MAX],
       fine_fill[DP_TLM_NAME_MAX], fine_thr[DP_TLM_NAME_MAX],
-      epoch_n[DP_TLM_NAME_MAX], acq_fill[DP_TLM_NAME_MAX];
+      epoch_n[DP_TLM_NAME_MAX], acq_fill[DP_TLM_NAME_MAX],
+      desp_i[DP_TLM_NAME_MAX], desp_q[DP_TLM_NAME_MAX];
   if (dp_tlm_name_join (car, p, "car") != DP_OK
       || dp_tlm_name_join (code, p, "code") != DP_OK
       || dp_tlm_name_join (rc, p, "rc") != DP_OK
@@ -1071,7 +1072,9 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
       || dp_tlm_name_join (fine_fill, p, "ref_fine.fill") != DP_OK
       || dp_tlm_name_join (fine_thr, p, "ref_fine.thr_db") != DP_OK
       || dp_tlm_name_join (epoch_n, p, "epoch.n") != DP_OK
-      || dp_tlm_name_join (acq_fill, p, "acq.fill") != DP_OK)
+      || dp_tlm_name_join (acq_fill, p, "acq.fill") != DP_OK
+      || dp_tlm_name_join (desp_i, p, "despread.i") != DP_OK
+      || dp_tlm_name_join (desp_q, p, "despread.q") != DP_OK)
     return DP_ERR_INVALID;
   /* The searcher first: it is the one child whose attach allocates (a
      scratch context of its own, checked before it registers anything), so
@@ -1092,6 +1095,8 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
                                   "ref_fine.estimate")
                  < 0
           || dp_tlm_event_attach (&s->tlm_status, t, DP_TLM_OWN, p, "status")
+                 < 0
+          || dp_tlm_event_attach (&s->tlm_desp, t, DP_TLM_OWN, p, "despread")
                  < 0))
     r = DP_ERR_INVALID;
   if (r == DP_OK)
@@ -1137,6 +1142,14 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
       s->tlm_handover = dp_tlm_probe_on (t, handover, d, s->tlm_status.enable);
       s->tlm_refused  = dp_tlm_probe_on (t, refused, d, s->tlm_status.enable);
       if (s->tlm_state < 0 || s->tlm_handover < 0 || s->tlm_refused < 0)
+        r = DP_ERR_INVALID;
+    }
+  /* What the code loop made of the signal. */
+  if (r == DP_OK)
+    {
+      s->tlm_desp_i = dp_tlm_probe_on (t, desp_i, d, s->tlm_desp.enable);
+      s->tlm_desp_q = dp_tlm_probe_on (t, desp_q, d, s->tlm_desp.enable);
+      if (s->tlm_desp_i < 0 || s->tlm_desp_q < 0)
         r = DP_ERR_INVALID;
     }
   /* With the status: the hand-over's source, the seed's C/N0 and the loops'
@@ -1225,6 +1238,7 @@ adr_tlm_detach (dp_async_dsss_receiver_state_t *s)
   s->tlm_fine_hz = s->tlm_fine_snr = s->tlm_fine_n = -1;
   s->tlm_fine_i = s->tlm_fine_q = s->tlm_fine_fill = s->tlm_fine_thr = -1;
   s->tlm_epoch_n = s->tlm_acq_fill = -1;
+  s->tlm_desp_i = s->tlm_desp_q = -1;
   adr_strobe_lost (s);
 }
 
@@ -2201,6 +2215,30 @@ adr_sym_records (dp_async_dsss_receiver_state_t *s, size_t k)
     }
 }
 
+/* What the tracking Dll made of one period, its @p n_dll dumps in
+ * track_dll_out_buf: the refine's sums, on the samples they closed on. */
+static void
+adr_despread_records (dp_async_dsss_receiver_state_t *s, size_t n_dll,
+                      double t0)
+{
+  if (s->tlm_desp_i < 0)
+    return;
+  const size_t f   = s->fine_on ? (size_t)s->fine.k : 0;
+  const size_t k   = f && s->segments % f == 0 ? f : s->segments;
+  const size_t grp = s->segments / k;
+  for (size_t i = 0; i + grp <= n_dll; i += grp)
+    {
+      float _Complex z = 0.0f;
+      for (size_t j = 0; j < grp; j++)
+        z += s->track_dll_out_buf[i + j];
+      const int32_t id[2] = { s->tlm_desp_i, s->tlm_desp_q };
+      const double  v[2]  = { (double)crealf (z) / (double)grp,
+                              (double)cimagf (z) / (double)grp };
+      adr_tlm_record (s, &s->tlm_desp, t0 + (double)s->track_at[i + grp - 1],
+                      id, v, 2);
+    }
+}
+
 /* One carrier-wiped code period through the live chain: the Dll's
  * partials, resampled to MpskReceiver's rate, demodulated into `out`. Every
  * stage streams (state carries across calls), so running the chain a period
@@ -2219,6 +2257,8 @@ adr_track_period_chain (dp_async_dsss_receiver_state_t *s,
   size_t n_dll = adr_track_period (s, period, t0, s->track_dll_out_buf,
                                    s->track_dll_out_cap, &ep);
   s->tlm_on    = t0 + (double)(s->tsamps - 1);
+  if (s->tlm)
+    adr_despread_records (s, n_dll, t0);
   /* One partial at a time: what comes out belongs to the partial that went
      in, which is how a symbol knows the input it was observed on. */
   size_t n_rc = 0;
@@ -2729,6 +2769,7 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   dp_async_dsss_receiver_state_t *obj = dp_xcalloc (1, sizeof (*obj));
   obj->tlm_sym_lock = obj->tlm_sym_locked = -1; /* detached */
   obj->tlm_sym_num = obj->tlm_sym_den = -1;
+  obj->tlm_desp_i = obj->tlm_desp_q = -1;
   obj->tlm_state = obj->tlm_handover = obj->tlm_refused = -1;
   obj->tlm_fine_hz = obj->tlm_fine_snr = obj->tlm_fine_n = -1;
   obj->tlm_fine_i = obj->tlm_fine_q = obj->tlm_fine_fill = -1;

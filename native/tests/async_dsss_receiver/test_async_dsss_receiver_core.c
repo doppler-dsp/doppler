@@ -6947,7 +6947,8 @@ _test_tlm_names_documented (void)
       = { "rx.state",      "rx.handover_hz", "rx.refused", "rx.sym.lock",
           "rx.sym.locked", "rx.ho_src",      "rx.cn0",     "rx.phase.car",
           "rx.phase.code", "rx.had_lock",    "rx.coast",   "rx.hold",
-          "rx.release",    "rx.sym.num",     "rx.sym.den", "rx.epoch.n" };
+          "rx.release",    "rx.sym.num",     "rx.sym.den", "rx.epoch.n",
+          "rx.despread.i", "rx.despread.q" };
   enum
   {
     N_CHILD = sizeof children / sizeof children[0],
@@ -11512,6 +11513,161 @@ _test_reference_a_loss_takes_the_sign_down (void)
   return 0;
 }
 
+/* ".despread.i/.q" show what is done to a signal. The
+ * 415.1-B-1 one at its high band edge, at 10 dB Es/N0; its carrier jumps a
+ * quarter turn, it drops 6 dB, and it goes.
+ *
+ * - Each code period gives the refine's sums, the last on the sample its
+ *   ".epoch.n" is on. Until the jump the signal is on I, and the first sums
+ *   wholly after it are on Q, whatever the data's signs. Noise puts part of
+ *   its power on the other axis, and a sum a data transition cuts puts
+ *   more. A quarter turn swaps the two
+ *   shares, and the limits stand either side of a half.
+ * Sabotage: the sums after the period's end only, or one off
+ * -> red. */
+static int
+_test_tlm_a_fault_shows (void)
+{
+  enum
+  {
+    JUMP = 1400,
+    DROP = 1900,
+    GONE = 3100,
+    END  = 3700,
+    CAP  = 1 << 20
+  };
+  const size_t sf = 1023, spc = 2, te = sf * spc;
+  uint8_t     *code = malloc (sf), *bits = malloc (END);
+  DP_REQUIRE (code != NULL && bits != NULL);
+  dp_dsss_gold_1023 (code);
+  uint32_t lfsr = 0x5a5au;
+  for (size_t k = 0; k < END; k++)
+    {
+      lfsr ^= lfsr << 13;
+      lfsr ^= lfsr >> 17;
+      lfsr ^= lfsr << 5;
+      bits[k] = (uint8_t)(lfsr >> 31);
+    }
+  size_t          pre = 0, tot = 0;
+  float _Complex *x = _ref_signal (code, bits, END, 1.0, 0x6dbu, &pre, &tot);
+  float _Complex *z = _ref_signal (code, bits, END, 0.0, 0x6dbu, &pre, &tot);
+  const double    chip = dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_HI);
+  const double    fs   = chip * (double)spc;
+  const double    sps  = fs / DP_CCSDS_415_SYM;
+  const uint64_t  jump = pre + (uint64_t)(JUMP * sps);
+  const uint64_t  drop = pre + (uint64_t)(DROP * sps);
+  const uint64_t  gone = pre + (uint64_t)(GONE * sps);
+  /* _ref_signal()'s is 4 dB with amplitude 1: 10 dB with 2. */
+  const double up = pow (10.0, 6.0 / 20.0);
+  for (size_t i = 0; i < tot; i++)
+    {
+      const float a = i < drop ? (float)up : i < gone ? 1.0f : 0.0f;
+      x[i]          = z[i] + a * (x[i] - z[i]);
+      if (i >= jump)
+        x[i] *= I;
+    }
+  free (z);
+
+  dp_async_dsss_receiver_state_t *rx  = _ref_rx_make (code);
+  dp_tlm_t                       *t   = dp_tlm_create (CAP);
+  dp_tlm_rec_t                   *rec = malloc (CAP * sizeof *rec);
+  float _Complex                 *out = malloc (2 * END * sizeof *out);
+  DP_REQUIRE (rx != NULL && t != NULL && rec != NULL && out != NULL);
+  DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1) == DP_OK);
+  const int id_i = dp_tlm_probe_id (t, "rx.despread.i"),
+            id_q = dp_tlm_probe_id (t, "rx.despread.q"),
+            id_s = dp_tlm_probe_id (t, "rx.demod.sym.i"),
+            id_e = dp_tlm_probe_id (t, "rx.epoch.n");
+  DP_REQUIRE (id_i >= 0 && id_q >= 0 && id_s >= 0 && id_e >= 0);
+  size_t   n_out = 0, sums = 0, unpaired = 0, closes = 0, astray = 0;
+  size_t   values = 0, unlike = 0, elsewhere = 0;
+  uint64_t at_sum  = 0;
+  double   on_i[2] = { 0 }, on_q[2] = { 0 };
+  size_t   n_on[2] = { 0 };
+  float    i_was   = 0.0f;
+  int      half = 0, tracking = 0;
+  size_t   per = 0, k_sums = 0;
+  for (size_t pos = 0; pos < tot;)
+    {
+      const size_t take = tot - pos < 3 * te / 2 ? tot - pos : 3 * te / 2;
+      const size_t got  = dp_async_dsss_receiver_steps (
+          rx, x + pos, take, out + n_out, 2 * END - n_out);
+      const size_t m  = dp_tlm_read (t, 0, rec, CAP);
+      size_t       ks = n_out;
+      for (size_t r = 0; r < m; r++)
+        {
+          const uint64_t at = rec[r].n;
+          const float    v  = rec[r].value;
+          if (rec[r].probe == id_i)
+            {
+              unpaired += half;
+              half   = 1;
+              i_was  = v;
+              at_sum = at;
+            }
+          else if (rec[r].probe == id_q)
+            {
+              unpaired += !half || at != at_sum;
+              half     = 0;
+              tracking = 1;
+              sums++;
+              per++;
+              /* Thirty periods before, and three after, before the loop has
+                 moved; a sum is no longer than a period. */
+              const int side = at < jump ? 0 : 1;
+              if ((at < jump && at + 30 * te >= jump)
+                  || (at >= jump + te && at < jump + 4 * te))
+                {
+                  on_i[side] += (double)i_was * i_was;
+                  on_q[side] += (double)v * v;
+                  n_on[side]++;
+                }
+            }
+          else if (rec[r].probe == id_e && tracking)
+            {
+              /* The sums of a period come before its close. */
+              closes++;
+              astray += at != at_sum;
+              k_sums = per > k_sums ? per : k_sums;
+              astray += per != k_sums;
+              per = 0;
+            }
+          else if (rec[r].probe == id_s)
+            {
+              if (ks < n_out + got)
+                unlike += v != crealf (out[ks]);
+              ks++;
+              values++;
+            }
+        }
+      elsewhere += ks != n_out + got;
+      n_out += got;
+      pos += take;
+    }
+  printf ("  faults: %zu sums, %zu a period; on Q %.3f before the jump, %.3f "
+          "after; %zu symbols\n",
+          sums, k_sums, on_q[0] / (on_i[0] + on_q[0]),
+          on_q[1] / (on_i[1] + on_q[1]), n_out);
+  DP_CHECK (dp_tlm_dropped (t) == 0);
+  DP_CHECK_MSG (unpaired == 0 && sums > END, "each sum has its I and its Q");
+  DP_CHECK_MSG (closes > END / 2 && astray == 0,
+                "as many a period, the last on the sample that closed it");
+  DP_REQUIRE (n_on[0] > 0 && n_on[1] > 0);
+  DP_CHECK_MSG (on_q[0] < 0.35 * (on_i[0] + on_q[0]), "on I until the jump");
+  DP_CHECK_MSG (on_q[1] > 0.65 * (on_i[1] + on_q[1]), "on Q right after it");
+  DP_CHECK_MSG (values == n_out && n_out > END / 2 && unlike == 0
+                    && elsewhere == 0,
+                "the k-th symbol's record is the k-th symbol out");
+  dp_async_dsss_receiver_destroy (rx);
+  dp_tlm_destroy (t);
+  free (rec);
+  free (out);
+  free (x);
+  free (bits);
+  free (code);
+  return 0;
+}
+
 /* The epoch axis and the records it carries (doppler#4079). One emitter at
  * the 415.1-B-1 point, 2.8 GHz and 10 dB, comes on after EP_ALONE_S of noise,
  * is found by the receiver's own search, refined, tracked, cut for EP_AWAY_S
@@ -12784,6 +12940,7 @@ main (void)
   DP_CHECK (_test_reference_run_of_ones_is_taken_for_a_window () == 0);
   DP_CHECK (_test_reference_second_detection_resets_the_sign () == 0);
   DP_CHECK (_test_reference_a_loss_takes_the_sign_down () == 0);
+  DP_CHECK (_test_tlm_a_fault_shows () == 0);
   DP_CHECK (_test_the_ccsds415_view_is_the_point () == 0);
   DP_CHECK (_test_seed_domain () == 0);
   DP_CHECK (_test_forged_residual_refused () == 0);

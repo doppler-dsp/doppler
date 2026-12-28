@@ -289,7 +289,7 @@ For those, despread the signal and give the result to
 >
 > For low signal levels use
 > [`AsyncDsssReceiver`](#asyncdsssreceiver-the-packaged-continuous-async-receiver),
-> and set `cn0_dbhz` to the lowest level you expect.
+> and set `cn0_dbhz` to the weakest signal you want to decode.
 > [At the CCSDS 415.1-B-1 point](#at-the-ccsds-4151-b-1-point-ccsds415receiver-and-ccsds415pool) its
 > bit error rate is measured, from when its locks are up and the polarity is declared, until a slip: on
 > data symbols, within 1 dB of the BPSK bound from 4 to 7 dB Es/N0.
@@ -353,14 +353,15 @@ The delays are measured at the CCSDS 415.1-B-1 point, in
 [one answer from the five](../design/async-dsss-receiver.md#locked-one-answer-from-the-five).
 A framed link can use every symbol and let each frame's check decide.
 
-Tell the receiver the weakest signal you expect (`cn0_dbhz`), because `locked`
+Tell the receiver the weakest signal to decode (`cn0_dbhz`), because `locked`
 is a promise at or above it: a weaker signal can decode while `locked` reads 0.
 `symbol_locked` comes up sooner, while the timing is still settling, and the
 receiver's own release rule acts on it.
 
-**Set `cn0_dbhz` to the lowest C/N0 you expect.** The search, the carrier loop
-and its lock are sized for it, so a signal weaker than that may not hold. The
-default is 55 dB-Hz. `Ccsds415Receiver` sets it for you, to its Es/N0 floor.
+**Set `cn0_dbhz` to the weakest signal you want to decode.** The search, the
+carrier loop and its lock are designed for it, so a signal weaker than that may
+not hold. The default is 55 dB-Hz. `Ccsds415Receiver` sets it for you, to 4 dB
+Es/N0.
 
 **`refine`** decides what a detection hands to tracking. True, the default,
 refines the search's Doppler first. False hands the search's own Doppler
@@ -769,6 +770,8 @@ pool = Ccsds415Pool(code, n_receivers=4, carrier_freq_hz=2.8e9)
 # A capture at another rate says so.
 rx_12 = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, sample_rate=12e6)
 ```
+
+**Both are designed for the weakest signal to decode**, 4 dB Es/N0 at this point.
 
 **The defaults are what is certified.** Every setting stays open. Any other value works, but
 nobody has certified it:

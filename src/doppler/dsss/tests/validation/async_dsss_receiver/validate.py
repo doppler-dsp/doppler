@@ -1184,7 +1184,10 @@ def section_events(rows: Rows, total: dict[str, float | str]) -> None:
         f"{_ms(float(total['release_ms']))} after the signal's end, and the "
         "longest it held on to is "
         f"{_ms(float(total['kept_ms']))} long. After it let go it was "
-        f"watched on noise for {float(total['noise_s']):.0f} s in all."
+        f"watched on noise for {float(total['noise_s']):.0f} s in all. A "
+        "silence that begins while the receiver is searching is not in those: "
+        "[section 2.4.1](#241-locked-on-noise) counts the locks on noise "
+        "during the search."
     )
     R.md()
 

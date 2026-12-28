@@ -154,8 +154,9 @@ _Lightweight scalar telemetry taps for running DSP objects._ [More...](#detailed
 | ---: | :--- |
 | define  | [**DP\_TLM**](dp__tlm__core_8h.md#define-dp_tlm) (ctx, id, v) `[**dp\_tlm\_emit**](dp__tlm__core_8h.md#function-dp_tlm_emit) ((ctx), (id), (v))`<br>_Probe-site wrapper around_ [_**dp\_tlm\_emit()**_](dp__tlm__core_8h.md#function-dp_tlm_emit) _._ |
 | define  | [**DP\_TLM\_LATCH**](dp__tlm__core_8h.md#define-dp_tlm_latch) (ctx, enable, n) `[**dp\_tlm\_latch**](dp__tlm__core_8h.md#function-dp_tlm_latch) ((ctx), (enable), (n))`<br>_Probe-site wrapper around_ [_**dp\_tlm\_latch()**_](dp__tlm__core_8h.md#function-dp_tlm_latch) _; see_[_**DP\_TLM()**_](dp__tlm__core_8h.md#define-dp_tlm) _._ |
-| define  | [**DP\_TLM\_MAX\_ENABLES**](dp__tlm__core_8h.md#define-dp_tlm_max_enables)  `128`<br> |
-| define  | [**DP\_TLM\_MAX\_PROBES**](dp__tlm__core_8h.md#define-dp_tlm_max_probes)  `512`<br> |
+| define  | [**DP\_TLM\_MAX\_COLUMNS**](dp__tlm__core_8h.md#define-dp_tlm_max_columns)  `512`<br> |
+| define  | [**DP\_TLM\_MAX\_ENABLES**](dp__tlm__core_8h.md#define-dp_tlm_max_enables)  `512`<br> |
+| define  | [**DP\_TLM\_MAX\_PROBES**](dp__tlm__core_8h.md#define-dp_tlm_max_probes)  `2048`<br> |
 | define  | [**DP\_TLM\_NAME\_MAX**](dp__tlm__core_8h.md#define-dp_tlm_name_max)  `32`<br> |
 | define  | [**DP\_TLM\_NO\_STAMP**](dp__tlm__core_8h.md#define-dp_tlm_no_stamp)  `INT64\_MIN`<br> |
 | define  | [**DP\_TLM\_OWN**](dp__tlm__core_8h.md#define-dp_tlm_own)  `(-1)`<br> |
@@ -1216,7 +1217,7 @@ Call [**dp\_tlm\_event\_take()**](dp__tlm__core_8h.md#function-dp_tlm_event_take
 * `t` Context; NULL is a no-op. 
 * `ev` The event. 
 * `id` Its probes, one a column; a negative one is skipped. 
-* `n_id` Columns, at most [**DP\_TLM\_MAX\_PROBES**](dp__tlm__core_8h.md#define-dp_tlm_max_probes). 
+* `n_id` Columns, at most [**DP\_TLM\_MAX\_COLUMNS**](dp__tlm__core_8h.md#define-dp_tlm_max_columns); more write nothing. 
 * `at` The sample of the block each event was observed on, from 0 and never falling. 
 * `row` The values, `n` rows of `n_id`, as the loop holds them; a record's value is a float, and is made here. 
 * `n` Events.
@@ -2320,10 +2321,27 @@ _Probe-site wrapper around_ [_**dp\_tlm\_latch()**_](dp__tlm__core_8h.md#functio
 
 
 
+### define DP\_TLM\_MAX\_COLUMNS 
+
+```C++
+#define DP_TLM_MAX_COLUMNS `512`
+```
+
+
+
+Maximum columns of one [**dp\_tlm\_events()**](dp__tlm__core_8h.md#function-dp_tlm_events) call. 
+
+
+        
+
+<hr>
+
+
+
 ### define DP\_TLM\_MAX\_ENABLES 
 
 ```C++
-#define DP_TLM_MAX_ENABLES `128`
+#define DP_TLM_MAX_ENABLES `512`
 ```
 
 
@@ -2340,7 +2358,7 @@ Maximum enables per context, the block's included.
 ### define DP\_TLM\_MAX\_PROBES 
 
 ```C++
-#define DP_TLM_MAX_PROBES `512`
+#define DP_TLM_MAX_PROBES `2048`
 ```
 
 
@@ -2348,7 +2366,7 @@ Maximum enables per context, the block's included.
 Maximum probes per context. Registration fails once full.
 
 
-Sized for a composed object and all its children on one context (an AsyncDsssReceiver registers about thirty probes). The table is a flat array in the context, 64 bytes a probe, and nothing on the emit path scales with it; the lossless capture's ring is sized from the probes actually registered ([**dp\_tlm\_block\_bound()**](dp__tlm__core_8h.md#function-dp_tlm_block_bound)), not from this. 
+Sized for the largest composition on one context: an AsyncDsssPool of 16 receivers, each with 73 probes on 13 enables, so 1,168 probes and, with the block's, 209 enables, and room beside them. The table is a flat array in the context and nothing on the emit path scales with it; the lossless capture's ring is sized from the probes actually registered ([**dp\_tlm\_block\_bound()**](dp__tlm__core_8h.md#function-dp_tlm_block_bound)), not from this. 
 
 
         

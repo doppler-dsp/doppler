@@ -799,6 +799,7 @@ typedef struct
   float   v[DP_TLM_MAX_PROBES];    /* a column's latest value          */
   uint8_t now[DP_TLM_MAX_PROBES];  /* it has a record in this row      */
   uint8_t ever[DP_TLM_MAX_PROBES]; /* it has had one                   */
+  size_t  reps[DP_TLM_MAX_PROBES]; /* records at this sample, by probe */
 } csv_table_t;
 
 /* The columns a list of names and prefixes asks for; 0 if one names none. */
@@ -961,12 +962,11 @@ dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
   /* A cadence's record is written after others of its sample, so the rows of
      one sample are not the records' order: a probe's first record there goes
      into the first row, its second into the second. */
-  size_t reps[DP_TLM_MAX_PROBES];
   for (size_t i = 0; i < n; i++)
     {
       if (i == 0 || key[i].n != key[i - 1].n)
-        memset (reps, 0, np * sizeof *reps);
-      key[i].rep = reps[c->acc[key[i].i].probe]++;
+        memset (k->reps, 0, np * sizeof *k->reps);
+      key[i].rep = k->reps[c->acc[key[i].i].probe]++;
     }
   qsort (key, n, sizeof *key, csv_order);
 

@@ -129,10 +129,10 @@ int main(void)
     on its enable divides by N. Everything thinned alike therefore keeps the
     same events, also when one probe is silent for a while: a counter in each
     probe would leave it on other events afterwards.
-- The table is fixed-capacity (`DP_TLM_MAX_PROBES` = 512 per context,
-    `DP_TLM_NAME_MAX` = 32 chars) — room for a composed object and all its
-    children on one context (an `AsyncDsssReceiver` registers about thirty),
-    and it keeps the context a flat POD with zero hot-path indirection. The
+- The table is fixed-capacity (`DP_TLM_MAX_PROBES` = 2048 and
+    `DP_TLM_MAX_ENABLES` = 512 per context, `DP_TLM_NAME_MAX` = 32 chars) —
+    room for the largest composition, an `AsyncDsssPool` of 16 receivers with
+    every probe on, and it keeps the context a flat POD with zero hot-path indirection. The
     lossless capture's ring is sized from the probes registered, not from
     the capacity.
 

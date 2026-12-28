@@ -51,6 +51,7 @@ The header's claims, each pinned in `native/tests/async_dsss_pool/test_async_dss
 | set_state() refuses another object, version or receiver count, a carry of a group, and a ghost history control() cannot leave; whole or nothing | `_test_refused_restore_changes_nothing`, `_test_reset_and_restore_edges`, `_test_nested_trace_version_refused` | 2.4 |
 | status() past the pool is a zeroed record, NO_RECEIVER; symbols_max_out() 0 before the first push, after reset and set_state; symbols() empty for idle, refining and lost | `_test_reset_and_restore_edges`, `_test_seeds_go_strongest_first_in_index_order` | 2.4 |
 | set_threads(): results unchanged, refuses negative; telemetry one producer, whole or nothing, names survive a controller reset | `_test_reset_and_threads`, `_test_telemetry_one_producer`, `_test_search_restarts_and_names_survive` | — |
+| a telemetry record is on the pushed sample its event closed on, however the input is cut, with the pushes numbered by dp_tlm_set_now() too, and through a restore | `_test_telemetry_a_record_keeps_its_sample` | — |
 | receiver(): NULL past the pool; a lock retuned through the borrow lasts until the next seed or hand-over | `_test_borrowed_lock_lasts_one_chain` | — |
 
 

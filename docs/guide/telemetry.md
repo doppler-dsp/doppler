@@ -520,6 +520,10 @@ The `.agc.*` probes, `.demod.agc.*` among them, are on the first sample of the
 block they came with, not on their event's: the AGC runs inside the resampler,
 which has no telemetry clock of its own.
 
+A pool runs its receivers a group of code periods at a time, so the last samples
+of a push wait for the next one. Their records are still on their own samples, with
+`set_now()` before each push and without.
+
 `AsyncDsssReceiver`'s `.state` is its lifecycle as the C integer: 0
 searching, 1 refining, 2 tracking, 3 idle (a pooled receiver holding
 nothing), 4 lost. `.handover_hz` is the

@@ -273,6 +273,9 @@ extern "C"
     dp_tlm_t *tlm;               /**< Attached context; NULL = detached.  */
     char      tlm_prefix[DP_TLM_NAME_MAX]; /**< Its prefix.               */
     uint32_t  tlm_decim;                   /**< Its decimation.           */
+    dp_tlm_event_t tlm_push; /**< "<prefix>.push": numbers push()'s input. */
+    uint64_t feed_place;     /**< Where feed_x lies on the context's index;
+                                  read only while attached.                */
   } dp_async_dsss_pool_state_t;
 
   /**
@@ -684,6 +687,12 @@ extern "C"
    * refused unless push() runs on one worker (get_threads() 1), and while
    * a context is attached set_threads() refuses more. Parallel telemetry,
    * one context per receiver, is doppler#2547.
+   *
+   * A record is on the pushed sample its event closed on, however the input
+   * is cut into pushes; dp_tlm_set_now() before a push names its first
+   * sample. What a push leaves over, less than a group of code periods, runs
+   * with the next push and keeps its samples: where a caller's numbers jump
+   * between the two, it counts as lying directly before the new push.
    *
    * Whole or nothing: every receiver's names must fit before any
    * registers on @p tlm (they are first attached to a scratch context),

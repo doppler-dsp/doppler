@@ -6996,7 +6996,8 @@ _test_tlm_names_documented (void)
  *   estimate the refine decided with, the fine one at this 70 dB-Hz;
  * - ".ref.*" are registered where the refine runs CarrierAcquisition
  *   (NO_FINE_* here), and report while refining;
- * - ".cn0" is the seed's estimate.
+ * - ".cn0" is the code lock's, so there is none before the chain tracks; the
+ *   seed's estimate stays in the status.
  * And ho_src rides the blob: a restored receiver reports the hand-over it
  * made, and a forged value past _FINE is refused. */
 static int
@@ -7086,7 +7087,8 @@ _test_tlm_in_situ_probes (void)
           else if (recs[j].probe == id_st)
             st = recs[j].value;
         }
-      DP_CHECK (c0 == (float)cn0);
+      DP_CHECK (ran || dp_async_dsss_receiver_get_tracking (rx) || isnan (c0));
+      DP_CHECK (dp_async_dsss_receiver_status (rx).cn0_dbhz_est == cn0);
       DP_CHECK ((int)ho == dp_async_dsss_receiver_get_handover_source (rx));
       DP_CHECK ((int)st == (int)rx->state);
       /* One nominal period begins in it; a call before may have said so. */
@@ -11513,7 +11515,7 @@ _test_reference_a_loss_takes_the_sign_down (void)
   return 0;
 }
 
-/* ".despread.i/.q" show what is done to a signal. The
+/* ".despread.i/.q" and ".cn0" show what is done to a signal. The
  * 415.1-B-1 one at its high band edge, at 10 dB Es/N0; its carrier jumps a
  * quarter turn, it drops 6 dB, and it goes.
  *
@@ -11523,8 +11525,14 @@ _test_reference_a_loss_takes_the_sign_down (void)
  *   its power on the other axis, and a sum a data transition cuts puts
  *   more. A quarter turn swaps the two
  *   shares, and the limits stand either side of a half.
- * Sabotage: the sums after the period's end only, or one off
- * -> red. */
+ * - ".cn0" reads the signal's C/N0 before the drop and 6 dB less after it,
+ *   and with the signal gone, in the coast, it has gone down too. A mean over
+ *   D decisions of N looks strays by sqrt ((1 + 2 r) / (N D)) / r of itself,
+ *   under 2 % here; 0.5 dB is that and what a tracking loop and a data
+ *   transition the window did not dodge take.
+ *
+ * Sabotage: the sums after the period's end only, or one off, ".cn0" from the
+ * seed, held in a coast, or without what the replica costs -> red. */
 static int
 _test_tlm_a_fault_shows (void)
 {
@@ -11558,7 +11566,8 @@ _test_tlm_a_fault_shows (void)
   const uint64_t  drop = pre + (uint64_t)(DROP * sps);
   const uint64_t  gone = pre + (uint64_t)(GONE * sps);
   /* _ref_signal()'s is 4 dB with amplitude 1: 10 dB with 2. */
-  const double up = pow (10.0, 6.0 / 20.0);
+  const double floor_cn0 = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+  const double up        = pow (10.0, 6.0 / 20.0);
   for (size_t i = 0; i < tot; i++)
     {
       const float a = i < drop ? (float)up : i < gone ? 1.0f : 0.0f;
@@ -11576,15 +11585,16 @@ _test_tlm_a_fault_shows (void)
   DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1) == DP_OK);
   const int id_i = dp_tlm_probe_id (t, "rx.despread.i"),
             id_q = dp_tlm_probe_id (t, "rx.despread.q"),
+            id_c = dp_tlm_probe_id (t, "rx.cn0"),
             id_s = dp_tlm_probe_id (t, "rx.demod.sym.i"),
             id_e = dp_tlm_probe_id (t, "rx.epoch.n");
-  DP_REQUIRE (id_i >= 0 && id_q >= 0 && id_s >= 0 && id_e >= 0);
+  DP_REQUIRE (id_i >= 0 && id_q >= 0 && id_c >= 0 && id_s >= 0 && id_e >= 0);
   size_t   n_out = 0, sums = 0, unpaired = 0, closes = 0, astray = 0;
   size_t   values = 0, unlike = 0, elsewhere = 0;
   uint64_t at_sum  = 0;
-  double   on_i[2] = { 0 }, on_q[2] = { 0 };
-  size_t   n_on[2] = { 0 };
-  float    i_was   = 0.0f;
+  double   on_i[2] = { 0 }, on_q[2] = { 0 }, lin[3] = { 0 };
+  size_t   n_on[2] = { 0 }, n_lin[3] = { 0 };
+  float    i_was = 0.0f;
   int      half = 0, tracking = 0;
   size_t   per = 0, k_sums = 0;
   for (size_t pos = 0; pos < tot;)
@@ -11632,6 +11642,18 @@ _test_tlm_a_fault_shows (void)
               astray += per != k_sums;
               per = 0;
             }
+          else if (rec[r].probe == id_c)
+            {
+              const int    part = at < drop ? 0 : at < gone ? 1 : 2;
+              const double t0   = part == 0   ? pre + 900.0 * sps
+                                  : part == 1 ? drop + 200.0 * sps
+                                              : gone + 200.0 * sps;
+              if ((double)at > t0)
+                {
+                  lin[part] += pow (10.0, v / 10.0);
+                  n_lin[part]++;
+                }
+            }
           else if (rec[r].probe == id_s)
             {
               if (ks < n_out + got)
@@ -11645,9 +11667,12 @@ _test_tlm_a_fault_shows (void)
       pos += take;
     }
   printf ("  faults: %zu sums, %zu a period; on Q %.3f before the jump, %.3f "
-          "after; %zu symbols\n",
+          "after; C/N0 %.2f, %.2f, %.2f dB-Hz of %.2f, %.2f, none, in %zu, "
+          "%zu, %zu decisions; %zu symbols\n",
           sums, k_sums, on_q[0] / (on_i[0] + on_q[0]),
-          on_q[1] / (on_i[1] + on_q[1]), n_out);
+          on_q[1] / (on_i[1] + on_q[1]), 10.0 * log10 (lin[0] / n_lin[0]),
+          10.0 * log10 (lin[1] / n_lin[1]), 10.0 * log10 (lin[2] / n_lin[2]),
+          floor_cn0 + 6.0, floor_cn0, n_lin[0], n_lin[1], n_lin[2], n_out);
   DP_CHECK (dp_tlm_dropped (t) == 0);
   DP_CHECK_MSG (unpaired == 0 && sums > END, "each sum has its I and its Q");
   DP_CHECK_MSG (closes > END / 2 && astray == 0,
@@ -11655,6 +11680,11 @@ _test_tlm_a_fault_shows (void)
   DP_REQUIRE (n_on[0] > 0 && n_on[1] > 0);
   DP_CHECK_MSG (on_q[0] < 0.35 * (on_i[0] + on_q[0]), "on I until the jump");
   DP_CHECK_MSG (on_q[1] > 0.65 * (on_i[1] + on_q[1]), "on Q right after it");
+  DP_REQUIRE (n_lin[0] > 3 && n_lin[1] > 3 && n_lin[2] > 3);
+  DP_CHECK_NEAR (10.0 * log10 (lin[0] / n_lin[0]), floor_cn0 + 6.0, 0.5);
+  DP_CHECK_NEAR (10.0 * log10 (lin[1] / n_lin[1]), floor_cn0, 0.5);
+  DP_CHECK_MSG (lin[2] / n_lin[2] < 0.15 * lin[1] / n_lin[1],
+                "gone down with the signal");
   DP_CHECK_MSG (values == n_out && n_out > END / 2 && unlike == 0
                     && elsewhere == 0,
                 "the k-th symbol's record is the k-th symbol out");

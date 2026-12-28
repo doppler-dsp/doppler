@@ -1206,8 +1206,11 @@ re_event (re_plan_t *p, uint64_t *rng, int ev, double unc)
            before, so that it does not step while anybody hears it. */
         p->off[other] = p->seg[p->n - 1].off[other]
             = to - p->f0[other] - p->rate[other] * p->t;
-        if (re_swap (p, rng, ev) || re_add (p, RE_FAR_S, 1.0f, ev, 2)
-            || re_swap (p, rng, ev))
+        if (re_swap (p, rng, ev))
+          return 1;
+        if (re_add (p, RE_FAR_S, 1.0f, ev, 2))
+          return 1;
+        if (re_swap (p, rng, ev))
           return 1;
         p->off[other] = 0.0;
         return 0;

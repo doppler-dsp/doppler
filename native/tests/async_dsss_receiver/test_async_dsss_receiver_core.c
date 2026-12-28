@@ -12232,7 +12232,8 @@ _test_tlm_places_do_not_drift (void)
  * the second one's first period, red;
  * the search's periods reported up to the end of the call and not up to where
  * a hit can reach back -> red where the search has a resampler; a change of
- * state on the call's first sample, or a release on its last -> red. */
+ * state on the call's first sample, or a release on its last -> red; any of
+ * the three changes one sample early or late -> red. */
 static int
 _test_tlm_life_places (void)
 {
@@ -12317,13 +12318,39 @@ _test_tlm_life_places (void)
     }
   DP_CHECK (wait[0] > 2.0 * period);
   DP_CHECK_NEAR (wait[1], wait[0], period);
-  /* The dwell with the hit is on the sample the state changes on. */
-  const int id_hit = dp_tlm_probe_id (t[0], "rx.acq.hit");
-  uint64_t  hit_on = 0;
-  for (size_t i = 0; i < got[0].n && !hit_on; i++)
-    if ((int)got[0].r[i].probe == id_hit && got[0].r[i].value > 0.0f)
-      hit_on = got[0].r[i].n;
-  DP_CHECK (hit_on > 0 && hit_on == on[0][1]);
+  /* Each change of state against probes that are not the status': a dwell with
+     a hit is on the sample the refine begins to be told on, the first tracked
+     period begins on the one after its change, and the release is on the last
+     sample of the last period. The periods are a call of the loops apart. */
+  const int id_hit  = dp_tlm_probe_id (t[0], "rx.acq.hit"),
+            id_lock = dp_tlm_probe_id (t[0], "rx.had_lock");
+  uint64_t hit_on[2] = { 0, 0 }, began[2] = { 0, 0 }, last = 0, call = 0;
+  size_t   hits = 0, uneven = 0;
+  for (size_t i = 0; i < got[0].n; i++)
+    {
+      const dp_tlm_rec_t *q = &got[0].r[i];
+      if ((int)q->probe == id_hit && q->value > 0.0f && hits < 2)
+        hit_on[hits++] = q->n;
+      if ((int)q->probe != id_lock)
+        continue;
+      const int second = q->n > on[0][3];
+      if (!began[second])
+        began[second] = q->n;
+      else if (!second)
+        {
+          uneven += call && q->n - last != call;
+          call = q->n - last;
+        }
+      if (!second)
+        last = q->n;
+    }
+  DP_REQUIRE (hits == 2 && began[0] && began[1] && call && !uneven);
+  DP_CHECK_MSG (on[0][1] == hit_on[0] && on[0][4] == hit_on[1],
+                "a refine begins on its hit's sample");
+  DP_CHECK_MSG (on[0][2] + 1 == began[0] && on[0][5] + 1 == began[1],
+                "a tracking begins on the sample before its first period");
+  DP_CHECK_MSG (on[0][3] == last + call - 1,
+                "a release is on its period's last sample");
   for (int k = 0; k < 2; k++)
     {
       free (got[k].r);

@@ -286,7 +286,7 @@ static int
 ps_n_up (const ps_scene_t *s, double t)
 {
   int n = 0;
-  for (int i = 0; i < PS_K; i++)
+  for (int i = 0; i < s->k; i++)
     n += t >= s->e[i].rise && t < s->e[i].set;
   return n;
 }
@@ -674,10 +674,10 @@ ps_chips (double a, double b)
 /* The emitter a receiver at `chip`, `car` is on, -1 none; *shared when two
    are within a chip and the carrier decided. */
 static int
-ps_match (const ps_obs_t *o, double chip, double car, int *shared)
+ps_match (const ps_obs_t *o, int k, double chip, double car, int *shared)
 {
   int best = -1, n = 0;
-  for (int i = 0; i < PS_K; i++)
+  for (int i = 0; i < k; i++)
     if (o->em[i].up && fabs (ps_chips (chip, o->em[i].code)) < PS_SAME)
       {
         n++;
@@ -851,7 +851,7 @@ ps_step (ps_score_t *c, const ps_obs_t *o)
         }
       ps_tenure_t *q = &c->ten[c->cur[r]];
       int          shared;
-      const int    m = ps_match (o, w->chip, w->car, &shared);
+      const int    m = ps_match (o, c->s->k, w->chip, w->car, &shared);
       if (m >= 0 && !shared)
         {
           q->moves += q->own >= 0 && q->own != m;
@@ -1525,6 +1525,28 @@ ps_check_scorer (void)
   DP_CHECK_MSG (c.ten[1].win_other == 1 && c.em[0].win_flip == 1,
                 "control: bits that are another emitter's are counted so");
   ps_score_free (&c);
+
+  /* a window has more satellites than the twelve passes: the first past those
+     and the last there can be are matched, held and locked like any other */
+  ps_scene_t many = s;
+  many.k          = PS_MAX;
+  for (int i = PS_K; i < PS_MAX; i += PS_MAX - 1 - PS_K)
+    {
+      ps_score_init (&c, &many);
+      for (int k = 1; k <= 10; k++)
+        {
+          ps_obs_t o = ps_made (0.1 * k);
+          o.em[i]    = (ps_em_obs_t){ 1, 850.0, -400.0 };
+          ps_put (&o, 0, 850.2, -400.0, 1);
+          ps_step (&c, &o);
+        }
+      DP_CHECK_MSG (c.ten[0].own == i && c.ten[0].void_s == 0.0
+                        && fabs (c.em[i].held_s - 1.0) < 1e-9
+                        && fabs (c.em[i].lock_s - 1.0) < 1e-9
+                        && c.em[i].why_s[PS_WHY_SLOT] == 0.0,
+                    "control: a satellite past the twelfth is held");
+      ps_score_free (&c);
+    }
 
   /* held throughout, `locked` down for 0.4 s and then for 0.2 s */
   ps_score_init (&c, &s);

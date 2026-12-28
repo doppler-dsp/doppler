@@ -49,11 +49,11 @@ The helpers are made once and sleep between runs.
 
 | machine                    | threads | back to back | after 1 ms idle | after 10 ms idle |
 | -------------------------- | ------- | ------------ | --------------- | ---------------- |
-| x86, Linux                 | 2       | 12 to 20     | 40 to 1,200     | 120 to 1,200     |
-| x86, Linux                 | 4       | 2            | 30 to 40        | 40 to 58         |
-| x86, Linux                 | 8       | 3            | 3.5 to 10       | 29               |
-| x86, Linux                 | 10      | 3            | 3 to 6          | 12 to 30         |
-| x86, Linux                 | 20      | 3            | 6               | 9.4 to 10        |
+| x86, Linux                 | 2       | 6 to 20      | 40 to 400       | 400 to 1,200     |
+| x86, Linux                 | 4       | 1.9 to 2     | 20 to 40        | 43 to 60         |
+| x86, Linux                 | 8       | 2.9 to 3     | 3.5 to 3.9      | 29 to 30         |
+| x86, Linux                 | 10      | 2.9          | 3.9 to 6        | 12 to 29         |
+| x86, Linux                 | 20      | 2.9          | 3 to 6          | 9.6 to 10        |
 | x86, WSL2                  | 2       | 39           | 200 to 310      | 370 to 400       |
 | x86, WSL2                  | 4       | 19 to 20     | 100 to 120      | 110 to 120       |
 | x86, WSL2                  | 8       | 9.4 to 11    | 100             | 39 to 92         |
@@ -77,11 +77,11 @@ The helpers are created and joined inside the call, every time.
 
 | machine                    | threads | back to back | after 1 ms idle | after 10 ms idle |
 | -------------------------- | ------- | ------------ | --------------- | ---------------- |
-| x86, Linux                 | 2       | 40 to 400    | 40 to 1,200     | 120 to 190       |
-| x86, Linux                 | 4       | 20           | 27 to 30        | 40 to 58         |
-| x86, Linux                 | 8       | 12           | 30              | 29               |
-| x86, Linux                 | 10      | 12           | 30              | 29 to 30         |
-| x86, Linux                 | 20      | 30           | 30              | 30               |
+| x86, Linux                 | 2       | 39 to 40     | 40 to 400       | 180 to 190       |
+| x86, Linux                 | 4       | 20           | 20 to 30        | 40 to 60         |
+| x86, Linux                 | 8       | 12           | 30              | 29 to 30         |
+| x86, Linux                 | 10      | 12 to 30     | 30              | 29 to 30         |
+| x86, Linux                 | 20      | 30           | 30              | 30 to 31         |
 | x86, WSL2                  | 2       | 39 to 98     | 400 to 410      | 550 to 1,200     |
 | x86, WSL2                  | 4       | 38 to 40     | 120             | 190 to 200       |
 | x86, WSL2                  | 8       | 29           | 100             | 300 to 310       |
@@ -100,15 +100,15 @@ The helpers are created and joined inside the call, every time.
 ### A Python `ThreadPoolExecutor`
 
 The same question for Python threads over calls that release the GIL, as
-doppler's do. One item runs on the calling thread. *Never* would mean that no
+doppler's do. One item runs on the calling thread. *Never* means that no
 share tried, up to 4 milliseconds, was reliably worth it.
 
 <!-- threads:executor:start -->
 
 | machine                    | threads | back to back | after 1 ms idle |
 | -------------------------- | ------- | ------------ | --------------- |
-| x86, Linux                 | 2       | 300          | 1,000           |
-| x86, Linux                 | 4       | 30           | 300             |
+| x86, Linux                 | 2       | 300          | never           |
+| x86, Linux                 | 4       | 30           | 1,000           |
 | x86, Linux                 | 8       | 30           | 30              |
 | x86, Linux                 | 20      | 30           | 30              |
 | x86, WSL2                  | 2       | 100          | 300             |
@@ -131,7 +131,7 @@ How to read them:
     runs once a frame should read the columns on the right. A benchmark that
     calls in a tight loop measures the left one.
 - **After an idle gap, expect a range.** The share that pays moved by up to
-    30 times between passes, on one machine and one build. That is why
+    nearly 11 times between passes, on one machine and one build. That is why
     these tables give ranges, and why the [benchmarks](../benchmarks.md) have
     no row for many items after a gap.
 - **With fast and slow cores, a few threads can lose to one.** After an idle
@@ -152,11 +152,11 @@ Making the threads has its own price, per helper, in microseconds:
 
 | machine                    | threads | make a pool | destroy it | `dp_parallel_for`, every call |
 | -------------------------- | ------- | ----------- | ---------- | ----------------------------- |
-| x86, Linux                 | 2       | 7.7         | 5.1        | 15                            |
-| x86, Linux                 | 4       | 6.5         | 2          | 8.7                           |
-| x86, Linux                 | 8       | 7.3         | 4.3        | 9.2                           |
-| x86, Linux                 | 10      | 7.7         | 5          | 10                            |
-| x86, Linux                 | 20      | 8.4         | 5.3        | 11                            |
+| x86, Linux                 | 2       | 7.3         | 7.3        | 17                            |
+| x86, Linux                 | 4       | 7           | 1.8        | 9.5                           |
+| x86, Linux                 | 8       | 8.6         | 4.3        | 10                            |
+| x86, Linux                 | 10      | 8.4         | 4.8        | 11                            |
+| x86, Linux                 | 20      | 9.5         | 5.5        | 12                            |
 | x86, WSL2                  | 2       | 55          | 200        | 250                           |
 | x86, WSL2                  | 4       | 41          | 75         | 74                            |
 | x86, WSL2                  | 8       | 24          | 55         | 48                            |
@@ -539,7 +539,7 @@ and a short frame can be slower on threads than on one: see
 
 | machine                    | processor                                     | when                 | commit      | toolchain                                                             | cells left out |
 | -------------------------- | --------------------------------------------- | -------------------- | ----------- | --------------------------------------------------------------------- | -------------- |
-| x86, Linux                 | AMD Ryzen AI 9 465 w/ Radeon 880M, 20 threads | 2026-12-26 03:16 UTC | `0e8774f11` | GNU 16.2.1; glibc 2.44; build Release, flags -O3 -DNDEBUG, native OFF | 15 of 6,175    |
+| x86, Linux                 | AMD Ryzen AI 9 465 w/ Radeon 880M, 20 threads | 2026-12-28 14:34 UTC | `578acef07` | GNU 16.2.1; glibc 2.44; build Release, flags -O3 -DNDEBUG, native OFF | 9 of 6,222     |
 | x86, WSL2                  | Intel(R) Core(TM) Ultra X7 358H, 16 threads   | 2026-12-19 17:56 UTC | `b7f5d1f81` | GNU 15.2.0; glibc 2.43; build Release, flags -O3 -DNDEBUG, native OFF | 165 of 4,735   |
 | four-core ARM board, Linux | Kryo-V2, 4 threads                            | 2026-12-19 17:07 UTC | `b7f5d1f81` | GNU 14.2.0; glibc 2.41; build Release, flags -O3 -DNDEBUG, native OFF | 0 of 3,272     |
 | 18-core ARM laptop, WSL2   | implementer 0x51 part 0x002, 18 threads       | 2026-12-22 14:54 UTC | `f5974e62c` | GNU 15.2.0; glibc 2.43; build Release, flags -O3 -DNDEBUG, native OFF | 1749 of 6,668  |

@@ -2019,8 +2019,8 @@ symbol.
     and the timing loop's 518 symbols. Together about 1,060 symbols at 2.2 GHz and
     1,080 at 2.8, or 0.36 s. A test holds it against a settling that is measured.
     The two-loop receiver reported 778, which is the demodulator's two loops alone. With the loop ahead
-    of the despreader its sum was about 1,025 and 1,040, so third order adds some 30 and
-    40 symbols, 10 to 15 ms.
+    of the despreader its sum was about 1,025 and 1,040, so third order adds 34 and
+    46 symbols, 11 and 16 ms.
 
 - **What the timing loop does over the 415.1-B-1 frame at 4 dB**, 24,000
     starts of 30 frames a loop, about 65 hours of signal, measured by
@@ -2723,7 +2723,7 @@ and the others are named the same way.
 | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | the error rate at 4, 5, 6 and 7 dB, both links, 11 and 12 MSa/s                                                                                     | `certify` | bursts that score 5 s each, to 4,000 errors | within 1 dB of the bound at 99% confidence, every burst settled and none slipped                                                    | the same receiver with 1 dB less signal reads over the limit (`validate_async_dsss_receiver_ber --check`, in CI) |
 | the same pre-compensated bursts through the two-loop receiver, `BASE`, at 11 Hz/s                                                                   | `certify` | the same                                    | no more errors a symbol at any point, at 99% confidence                                                                             | none                                                                                                             |
-| starts on both receivers, 4 and 10 dB, with no Doppler rate and at 11 Hz/s                                                                          | `certify` | 200 of 3 s, paired                          | the median `locked` later by no more than a third-order loop settles after a second-order one, at 99%                               | this one at 4 dB against the other at 10 dB: over the limit in every cell                                        |
+| starts on both receivers, 4 and 10 dB, with no Doppler rate and at 11 Hz/s                                                                          | `certify` | 200 of 3 s, paired                          | the median `locked` later by no more than its loops settle later, at 99%                                                            | this one at 4 dB against the other at 10 dB: over the limit in every cell                                        |
 | not pre-compensated: a minute over the peak of the pass model's steepest pass ([§1.8](#18-the-dynamics-the-receiver-is-specified-for)), 4 and 10 dB | `rate`    | 60                                          | `locked` within 20 s, then up to the end, no slip                                                                                   | the loop's rate taken away at each hand-over: none may hold                                                      |
 | the rate search left out: third-order starts at the steepest rate that leaves it out, 4, 7 and 10 dB                                                | `rate`    | 150                                         | every start pulls in; and at seven design points the sum of [§4.9](#49-the-carrier-loops-order) is under its limit                  | the shorter dwell choosing alone, at 5.5 dB over and 2.2 GHz, and 5.75 dB and 2.8 GHz                            |
 | code only for 1, 10 and 60 s, after data and from the arrival, both links, 4 and 10 dB                                                              | `leaves`  | 2, 96 in all                                | no release, no new search                                                                                                           | another signal arriving, in the same run: let go every time                                                      |
@@ -2740,9 +2740,9 @@ and the others are named the same way.
     puts the raw setting beside it at 29.4 and 100 Hz/s, 4 and 10 dB, 20 bursts a cell. Those
     counts are printed and not asserted: at 10 dB there are too few errors for a ratio, and at
     100 Hz/s the two-loop receiver settles few of its bursts.
-- **The lock may come later than the two-loop receiver's.** The loop ahead of the despreader settles in
-    `5.58/bn` updates and not `2.59/bn`, 0.1 s longer at either carrier. That is the
-    difference allowed, and the measured one is printed.
+- **The lock may come later than the two-loop receiver's**, by as much longer as this one's loops
+    take to settle: 11 ms at 2.2 GHz and 16 ms at 2.8 ([§4.10](#410-the-tracking-stage)).
+    The command computes it from the loops themselves, and the report prints the measured difference.
 - **Every start is the receiver's own**, from its search and its refine, but for the starts
     with the rate search left out: those are seeded at the true code phase and carrier, and go
     through the refine. A third-order loop given no rate does not pull in on an overhead pass at

@@ -3119,6 +3119,59 @@ _test_an_older_state_is_refused_whole (void)
   return 0;
 }
 
+/* Three designs whose locks have no length are refused, each for its own
+ * reason. The refine's cap of one block leaves it no design; the 7-chip
+ * fixture's search is cheap to size at the edge.
+ *
+ * - A receiver asked for a rate, whose refine then has no design, runs the
+ *   second-order loop, and its locks are sized again for that: the one
+ *   create() that sizes them twice. The angle that loop rests at is why.
+ * - A pool's, at a rate its loop would hold with a fine estimate, is refused
+ *   by the first sizing, for the same angle.
+ * - A third-order receiver rests at no angle: no reason, its C/N0 is too low.
+ *
+ * Sabotage: the second sizing's answer ignored -> the build aborts, red; the
+ * first one's reason dropped -> the pool's is NULL, red; the first one's
+ * answer ignored at third order -> the last is refused for its rate, red. */
+static int
+_an_unsizable_lock_says_why (const uint8_t *code, double edge)
+{
+  dp_async_dsss_receiver_state_t *flat = NULL;
+  double                          c    = edge;
+  while (!flat && c < edge + 0.5)
+    flat = dp_async_dsss_receiver_create (
+        CODE7, 7, 1.0e6, 35714.29, 3.0e6, 2, c += 0.05, 1e-2, 0.9, 500.0, 4, 8,
+        0, 0.5, 4, 14.0, 32, 8, false, 1, 0.0, 0.0, false, 0.0, 0.0, true);
+  DP_REQUIRE (flat != NULL && !flat->fine_on && flat->car_order == 2);
+  dp_async_dsss_receiver_destroy (flat);
+  const double top
+      = dp_async_dsss_receiver_max_doppler_rate (c, 1.0e6, 7, false);
+  printf ("  at %.2f dB-Hz the locks have a length at rest and none at "
+          "%.2g Hz/s\n",
+          c, 0.999 * top);
+  for (int pooled = 0; pooled < 2; pooled++)
+    {
+      const char                     *why = NULL;
+      dp_async_dsss_receiver_state_t *rx
+          = (pooled ? dp__async_dsss_receiver_create_cold
+                    : dp_async_dsss_receiver_create_why) (
+              CODE7, 7, 1.0e6, 35714.29, 3.0e6, 2, c, 1e-2, 0.9, 500.0, 4, 8,
+              0, 0.5, 4, 14.0, 32, 8, false, 1, 0.0, 0.0, false, 0.0,
+              (pooled ? 1.5 : 0.999) * top, true, &why);
+      DP_CHECK_MSG (rx == NULL && why && strstr (why, "have no length"),
+                    "refused for the angle the loop rests at");
+      dp_async_dsss_receiver_destroy (rx);
+    }
+  const char                     *why = "unset";
+  dp_async_dsss_receiver_state_t *rx  = dp_async_dsss_receiver_create_why (
+      code, 1023, 3.069e6, 2700.0, 6.138e6, 2, 3.0, 1e-3, 0.9, 5000.0, 4, 8, 0,
+      0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false, 0.02, 100.0, true,
+      &why);
+  DP_CHECK_MSG (rx == NULL && why == NULL, "refused before its rate is asked");
+  dp_async_dsss_receiver_destroy (rx);
+  return 0;
+}
+
 static int
 _test_unsized_carrier_lock_is_refused (void)
 {
@@ -3196,6 +3249,7 @@ _test_unsized_carrier_lock_is_refused (void)
                 == above);
       dp_async_dsss_receiver_destroy (hi);
     }
+  DP_CHECK (_an_unsizable_lock_says_why (code, edge) == 0);
   return 0;
 }
 

@@ -366,6 +366,12 @@ adr_rate_why (double most_hz_s, bool pooled, bool refine)
   return buf;
 }
 
+/* Why it refuses one its loop holds: the locks, at the angle it rests at. */
+static const char adr_rest_why[]
+    = "doppler_rate is steeper than this receiver can hold at this cn0_dbhz: "
+      "off the signal's phase by what the rate leaves, its locks have no "
+      "length that detects it. Lower doppler_rate or raise cn0_dbhz.";
+
 /* The sums the receiver buffers for a dwell of d blocks, and the length its
    estimator is built at: the dwell's and one spare period's. */
 static size_t
@@ -639,6 +645,19 @@ adr_second_order_loop (double cn0_dbhz, double chip_rate, size_t code_len)
       &car, dp_async_dsss_receiver_carrier_bn (cn0_dbhz, chip_rate, code_len),
       0.707, 0.0, 8, 1, 2);
   return car;
+}
+
+/* The angle a second-order loop rests at under @p doppler_rate, off the
+ * signal's phase: what its locks are sized for. */
+static double
+adr_rest_phase (double cn0_dbhz, double chip_rate, size_t code_len,
+                double doppler_rate)
+{
+  const double                 T = (double)code_len / chip_rate;
+  const dp_carrier_nda_state_t car
+      = adr_second_order_loop (cn0_dbhz, chip_rate, code_len);
+  return dp_carrier_nda_rest_phase (&car, doppler_rate * T * T,
+                                    DP_ASYNC_DSSS_RX_CAR_SLOPE);
 }
 
 double
@@ -2860,15 +2879,31 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   const double car_bn
       = dp_async_dsss_receiver_carrier_bn (cn0_dbhz, chip_rate, code_len);
   const double car_gamma = adr_carrier_gamma (cn0_dbhz, chip_rate, code_len);
-  /* At second order, whose phase noise is the larger: what it can size, a
-     third-order loop can. The order is settled with the refine's design,
-     below. */
-  adr_ratio_locks_t locks;
   if (!(isfinite (car_gamma) && car_gamma > 0.0)
-      || !dp_loop_filter_params_ok (car_bn, 0.707, 1.0)
-      || !adr_size_ratio_locks (cn0_dbhz, chip_rate, code_len, segments,
-                                symbol_rate, spc, 2, 0.0, &locks))
+      || !dp_loop_filter_params_ok (car_bn, 0.707, 1.0))
     return NULL;
+  /* The carrier loop's order (docs/design/async-dsss-receiver.md, "The
+     carrier loop's order"): third where a rate is named and there is a fine
+     estimate to start it from, second otherwise and in a pool. The locks are
+     sized for it here, once: it is most of what a create costs. Only a refine
+     that turns out to have no design changes the order, below. */
+  int          car_order = !pooled && refine && doppler_rate > 0.0 ? 3 : 2;
+  const double most      = dp_async_dsss_receiver_max_doppler_rate (
+      cn0_dbhz, chip_rate, code_len, refine);
+  /* A rate past the most this loop could hold is refused below, with its
+     reason: no angle to size for. */
+  const double rest
+      = car_order == 2 && doppler_rate > 0.0 && doppler_rate <= most
+            ? adr_rest_phase (cn0_dbhz, chip_rate, code_len, doppler_rate)
+            : 0.0;
+  adr_ratio_locks_t locks;
+  if (!adr_size_ratio_locks (cn0_dbhz, chip_rate, code_len, segments,
+                             symbol_rate, spc, car_order, rest, &locks))
+    {
+      if (why && rest > 0.0)
+        *why = adr_rest_why;
+      return NULL;
+    }
 
   dp_async_dsss_receiver_state_t *obj = dp_xcalloc (1, sizeof (*obj));
   obj->tlm_sym_lock = obj->tlm_sym_locked = -1; /* detached */
@@ -3118,35 +3153,27 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
         (void)dp_ppe_estimate (obj->fine_ppe, obj->fine_buf, obj->fine_cap);
       }
   }
-  /* The carrier loop's order (docs/design/async-dsss-receiver.md, "The
-     carrier loop's order"): third where a rate is named and there is a fine
-     estimate to start it from, second otherwise and in a pool. */
-  obj->car_order
-      = !pooled && refine && obj->fine_on && doppler_rate > 0.0 ? 3 : 2;
-  if (obj->car_order == 3
-      && !adr_size_ratio_locks (cn0_dbhz, chip_rate, code_len, segments,
-                                symbol_rate, spc, 3, 0.0, &locks))
-    abort (); /* less phase noise than the order-2 loop sized above */
-  if (obj->car_order == 2 && doppler_rate > 0.0)
+  const int no_fine = car_order == 3 && !obj->fine_on;
+  if (no_fine)
+    car_order = 2;
+  obj->car_order = car_order;
+  if (car_order == 2 && doppler_rate > 0.0)
     {
       /* A second-order loop rests off the signal's phase under a rate. The
          loop says where, and the locks are sized for that angle. */
-      const double                 T = (double)code_len / chip_rate;
-      const dp_carrier_nda_state_t car
-          = adr_second_order_loop (cn0_dbhz, chip_rate, code_len);
-      const double most = dp_async_dsss_receiver_max_doppler_rate (
+      const double top = dp_async_dsss_receiver_max_doppler_rate (
           cn0_dbhz, chip_rate, code_len, refine && obj->fine_on);
-      const int held = doppler_rate <= most;
+      const int held = doppler_rate <= top;
       if (!held
-          || !adr_size_ratio_locks (
-              cn0_dbhz, chip_rate, code_len, segments, symbol_rate, spc, 2,
-              dp_carrier_nda_rest_phase (&car, doppler_rate * T * T,
-                                         DP_ASYNC_DSSS_RX_CAR_SLOPE),
-              &locks))
+          || (no_fine
+              && !adr_size_ratio_locks (
+                  cn0_dbhz, chip_rate, code_len, segments, symbol_rate, spc, 2,
+                  adr_rest_phase (cn0_dbhz, chip_rate, code_len, doppler_rate),
+                  &locks)))
         {
           dp_async_dsss_receiver_destroy (obj);
-          if (why && !held)
-            *why = adr_rate_why (most, pooled, refine);
+          if (why)
+            *why = held ? adr_rest_why : adr_rate_why (top, pooled, refine);
           return NULL;
         }
     }

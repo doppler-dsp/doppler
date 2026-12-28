@@ -87,7 +87,7 @@ _AsyncDsssPool_  _N AsyncDsssReceivers on one stream under a controller (docs/de
 |  void | [**dp\_async\_dsss\_pool\_destroy**](#function-dp_async_dsss_pool_destroy) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Destroy a pool and every receiver._  |
 |  size\_t | [**dp\_async\_dsss\_pool\_get\_coherent\_bins**](#function-dp_async_dsss_pool_get_coherent_bins) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_The receivers' slow-time depth D, epochs per coherent block (_ [_**dp\_async\_dsss\_receiver\_get\_coherent\_bins()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_get_coherent_bins) _); alike for all._ |
 |  void | [**dp\_async\_dsss\_pool\_get\_state**](#function-dp_async_dsss_pool_get_state) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, void \* blob) <br>_Write the state into_ `blob:` _the clock, the release counts, the thread count (a mutator's value, #2022), the samples carried to the next whole period, the ghost rule's history (each receiver's carriers and code-lock flags over its window), and each receiver's state, and the search's, which carries the exclusions the controller gave it. The last push's symbols do not travel._ |
-|  int | [**dp\_async\_dsss\_pool\_get\_threads**](#function-dp_async_dsss_pool_get_threads) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Workers push() steps the receivers on, the calling thread included: what set\_threads() asked for, at most n\_receivers, and the online cores for 0._  |
+|  int | [**dp\_async\_dsss\_pool\_get\_threads**](#function-dp_async_dsss_pool_get_threads) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Workers push() steps the receivers on, the calling thread included: what set\_threads() asked for, at most n\_receivers + 1 (1 for one receiver), and the online cores for 0. Where a dwell of the search ends, the search uses the requested count instead._  |
 |  int | [**dp\_async\_dsss\_pool\_ghost\_of**](#function-dp_async_dsss_pool_ghost_of) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t i, size\_t j) <br>_Whether receiver_ `j` _tracks a Doppler-offset sidelobe of receiver_`i's` _signal, by the controller's ghost rule (header step 3) over the history it holds now._ |
 |  size\_t | [**dp\_async\_dsss\_pool\_push**](#function-dp_async_dsss_pool_push) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len) <br>_Step every receiver on one block, running the controller at every group of code periods it completes._  |
 |  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_async\_dsss\_pool\_receiver**](#function-dp_async_dsss_pool_receiver) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver) <br>_Borrow receiver_ `receiver` _, for C-only configuration: its chain settings (_[_**dp\_async\_dsss\_receiver\_configure\_chain\_raw()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_configure_chain_raw) _), which every chain it builds keeps._ |
@@ -410,7 +410,7 @@ Every parameter after `n_receivers` and before `threads` is [**dp\_async\_dsss\_
 * `reacquire` The receiver's own release-to-search. 
 * `code_only_s` Code-only window, s: sets the slow-time depth D. 
 * `doppler_rate` Doppler rate bound, Hz/s. The receivers' carrier loops are second order. A rate steeper than [**dp\_async\_dsss\_receiver\_max\_doppler\_rate()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_max_doppler_rate) is refused, and `why` gives the most they hold: 67 Hz/s at the 415.1-B-1 floor and 2.2 GHz, 62 at 2.8 GHz, and half that with `refine` off. For more, pre-compensate the signals or run an AsyncDsssReceiver with `refine` on for each. 
-* `threads` Workers push() steps the receivers on, the calling thread included: 1 = serial, 0 = the online cores (default). The receivers' step uses at most `n_receivers` of them; the controller's search runs before them on the same request, at most one worker a Doppler tile, with its once-an-epoch stages inline and its once-a-block ones fanned when a block is more than one epoch (async-dsss-receiver.md §5). 
+* `threads` Workers push() steps the receivers on, the calling thread included: 1 = serial, 0 = the online cores (default). Beside the receivers at most `n_receivers` + 1 run (one for one receiver): the controller's search is one more task there. Where a dwell of the search ends it runs before them instead, on the requested count. A search one epoch deep takes at most one worker a Doppler tile; a deeper one fans its once-a-block stages (async-dsss-receiver.md §5). 
 * `refine` The receivers' own refine: false hands a seed straight to tracking, and is refused, as the receiver refuses it, when the search's depth is under 25 ([**dp\_async\_dsss\_receiver\_create()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create)). Default true. 
 * `why` Where a refusal's sentence goes when it is `m` or `doppler_rate` that is refused; NULL for every other refusal and when the object is built. Good until this thread's next refusal. May be NULL. 
 
@@ -545,7 +545,7 @@ void dp_async_dsss_pool_get_state (
 
 ### function dp\_async\_dsss\_pool\_get\_threads 
 
-_Workers push() steps the receivers on, the calling thread included: what set\_threads() asked for, at most n\_receivers, and the online cores for 0._ 
+_Workers push() steps the receivers on, the calling thread included: what set\_threads() asked for, at most n\_receivers + 1 (1 for one receiver), and the online cores for 0. Where a dwell of the search ends, the search uses the requested count instead._ 
 ```C++
 int dp_async_dsss_pool_get_threads (
     const dp_async_dsss_pool_state_t * state
@@ -876,7 +876,7 @@ The receivers' results do not change with it (header step 2); only the time a pu
 
 
 * `state` Must be non-NULL. 
-* `n` 1 = serial, 0 = the online cores; at most n\_receivers run. 
+* `n` 1 = serial, 0 = the online cores. Beside the receivers at most n\_receivers + 1 run (1 for one receiver); where a dwell of the search ends, the search uses the requested count. 
 
 
 

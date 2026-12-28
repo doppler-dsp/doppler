@@ -537,6 +537,39 @@ void dp__search_plan_threads (dp_correlator_state_t *st, int n);
  */
 void dp__search_warm (dp_correlator_state_t *st);
 /**
+ * @brief Would a push of @p n more samples end a dwell?
+ *
+ * For a caller that plans its work: the dwell's end is where a search does
+ * most of it at once. A push with room for every hit ends a dwell exactly
+ * when this says so.
+ *
+ * @param st A search flavor (non-NULL).
+ * @param n  Samples the push would be given.
+ * @return 1 or 0.
+ */
+int dp__search_dwell_ends_in (const dp_correlator_state_t *st, size_t n);
+/**
+ * @brief Take a search's workers away, so that it runs on the calling thread.
+ *
+ * For a search that is itself a task of a caller's worker pool: it must wake
+ * no workers of its own. The count asked for (dp_correlator_set_threads())
+ * stands, and the state blob with it. Every stage gives the same bytes on any
+ * count, so taking them between two pushes changes no result.
+ *
+ * @param st   A search flavor (non-NULL).
+ * @param[out] planned The planned count, for dp__search_give_workers().
+ * @return Its workers, or NULL when it has none yet.
+ */
+dp_pool_t *dp__search_take_workers (dp_correlator_state_t *st, int *planned);
+/**
+ * @brief Give back what dp__search_take_workers() took.
+ * @param st      The same search.
+ * @param workers What the call returned.
+ * @param planned What it wrote.
+ */
+void dp__search_give_workers (dp_correlator_state_t *st, dp_pool_t *workers,
+                              int planned);
+/**
  * @brief dp_correlator_reset() on a search flavor.
  * @param st A search flavor (non-NULL).
  */

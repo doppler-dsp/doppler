@@ -4220,6 +4220,63 @@ _acq_resume_check (void)
   return 0;
 }
 
+/* dp__search_dwell_ends_in() says before a push what the push then does:
+ * whole dwells are walked on every engine above -- one look and several, a
+ * frame a block and a tiled block of four -- in pushes from a few samples to
+ * several frames. The control is the wrong answer, "a frame is completed":
+ * on an engine whose dwell is more than a frame it must differ.
+ * Sabotage: leave the looks, the block's epochs or the framer's carry out of
+ * the count -> an answer differs. */
+static int
+_dwell_ends_in_check (void)
+{
+  uint32_t st = 0x3359u;
+  float _Complex tmpl[64];
+  ci_acq_template (&st, tmpl);
+  int several_looks = 0, blocks = 0;
+  for (int kind = 0; kind < 5; kind++)
+    {
+      const ci_acq_cfg_t     cfg = { kind, tmpl };
+      dp_correlator_state_t *d   = ci_acq_create ((void *)&cfg);
+      DP_REQUIRE (d != NULL);
+      const dp_correlator_search_t *const s       = d->search;
+      const size_t                        frame_n = s->frame_n;
+      const size_t per = (s->window_bins > 1 ? s->coherent_bins : 1)
+                         * (s->n_noncoh > 1 ? s->n_noncoh : 1);
+      several_looks |= s->n_noncoh > 1;
+      blocks |= s->window_bins > 1 && s->coherent_bins > 1;
+      size_t               len;
+      float _Complex      *x = ci_acq_stream (kind, tmpl, frame_n, &st, &len);
+      dp_correlator_hit_t *hits = malloc ((len + 4) * sizeof *hits);
+      DP_REQUIRE (x != NULL && hits != NULL);
+      size_t wrong = 0, ends = 0, control = 0, into = 0;
+      for (size_t pos = 0; pos < len;)
+        {
+          size_t n = 1 + dp_xs32 (&st) % (pos % 3 ? frame_n : 3 * frame_n);
+          n        = n < len - pos ? n : len - pos;
+          const int    said   = dp__search_dwell_ends_in (d, n);
+          const size_t before = s->dwells;
+          (void)dp_correlator_push (d, x + pos, n, hits, len + 4);
+          DP_REQUIRE (dp_correlator_consumed (d) == n);
+          const int did = s->dwells != before;
+          wrong += said != did;
+          ends += did;
+          control += (into + n >= frame_n) != did;
+          into = (into + n) % frame_n;
+          pos += n;
+        }
+      DP_CHECK_MSG (wrong == 0, "the answer is what the push then does");
+      DP_CHECK_MSG (ends > 0, "the walk ends a dwell");
+      DP_CHECK_MSG (per == 1 || control > 0,
+                    "a completed frame alone is not a dwell's end");
+      free (hits);
+      free (x);
+      dp_correlator_destroy (d);
+    }
+  DP_CHECK (several_looks && blocks);
+  return 0;
+}
+
 /* A coupled carrier is 0 or above half the sample rate, and the Doppler
  * prior is finite (doppler#2103). A tiny carrier sent doppler / carrier
  * to inf and the hand-off's seed phase to NaN, which a receiver then
@@ -4985,6 +5042,7 @@ main (void)
   (void)_acq_wideband_coverage_check ();
   (void)_acq_chunk_invariance_check ();
   (void)_acq_resume_check ();
+  (void)_dwell_ends_in_check ();
   (void)_acq_continuous_check ();
 
   /* ── samples_consumed: a per-hit anchor, not a per-call one

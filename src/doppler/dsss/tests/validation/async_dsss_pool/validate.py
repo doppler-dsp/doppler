@@ -255,8 +255,10 @@ CLAIMS = [
         "—",
     ),
     (
-        "the search's tiles across the workers; the receivers in "
-        "parallel; one thread and N give the same bytes",
+        "beside the receivers the search is one more task, at most "
+        "n_receivers + 1 workers, one for one receiver; where its dwell "
+        "ends it runs before them, on the requested count; one thread and "
+        "N give the same bytes",
         "`_test_threads_change_nothing`, `_test_create_domain`",
         "2.4",
     ),
@@ -793,6 +795,10 @@ def _python_face() -> dict[str, bool]:
         refuses({"threads": -1}, "threads must be >= 0")
         and Ccsds415Pool(code, threads=0).threads >= 1
     )
+    got["thread_cap"] = all(
+        Ccsds415Pool(code, n_receivers=n, threads=64).threads == most
+        for n, most in ((1, 1), (2, 3), (3, 4))
+    )
     point = {"chip_rate": 3.069e6, "symbol_rate": 2700.0}
 
     def names(m: int) -> bool:
@@ -857,7 +863,8 @@ def section_python(face: dict[str, bool]) -> None:
     R.md(
         "Driven through the binding, each with its control: both carriers "
         "build; 17 receivers and -1 threads are refused naming the cause, "
-        "while 16 and 0 build; a receiver past the pool reads NO_RECEIVER "
+        "while 16 and 0 build; 64 threads run as at most one more "
+        "than the receivers; a receiver past the pool reads NO_RECEIVER "
         "with a zeroed record; `symbols_max_out()` is 0 before the first "
         "push; a pool restored from another's blob mid-stream, at four "
         "threads instead of one, ends on the same bytes; a blob with its "
@@ -1156,6 +1163,11 @@ def limits(
             "17 receivers are refused, naming the range; 16 build",
         ),
         ("refuses_threads", "-1 threads is refused; 0 builds"),
+        (
+            "thread_cap",
+            "asked for 64 threads, a pool of 1, 2 and 3 receivers runs 1, 3 "
+            "and 4: one more than its receivers, and one for one receiver",
+        ),
         (
             "bpsk_only",
             "`AsyncDsssPool` refuses m = 4 and m = 8, each named in the "

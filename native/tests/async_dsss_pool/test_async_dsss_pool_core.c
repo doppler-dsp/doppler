@@ -194,9 +194,34 @@ _test_create_domain (void)
       dp_async_dsss_pool_destroy (q);
       free (blob);
     }
+  /* One task a receiver and one for the search beside them, so no more
+     workers than that; with one receiver the two never run together.
+     Sabotage: cap at n_receivers, or give one receiver two -> red. */
+  for (size_t n = 1; n <= 3; n++)
+    {
+      dp_async_dsss_pool_state_t *few = _pool (code, n, 0.0, 64);
+      DP_REQUIRE (few != NULL);
+      DP_CHECK (dp_async_dsss_pool_get_threads (few)
+                == (n == 1 ? 1 : (int)n + 1));
+      dp_async_dsss_pool_destroy (few);
+    }
+  /* That cap is beside the receivers. The search, deeper than one epoch
+     here, keeps the requested count for the step its dwell ends in.
+     Sabotage: hand the search the capped count -> 1, red. */
+  {
+    dp_async_dsss_pool_state_t *one = dp_async_dsss_pool_create_ccsds415 (
+        code, 1023, 1, DP_CCSDS_415_FC_LO, 0.3, 1, true, DP_CCSDS_415_FS,
+        NULL);
+    DP_REQUIRE (one != NULL);
+    DP_REQUIRE (one->search->acq->search->coherent_bins > 1);
+    DP_REQUIRE (dp_async_dsss_pool_set_threads (one, 8) == DP_OK);
+    DP_CHECK (dp_async_dsss_pool_get_threads (one) == 1);
+    DP_CHECK (dp_async_dsss_receiver_get_threads (one->search) == 8);
+    dp_async_dsss_pool_destroy (one);
+  }
   DP_CHECK (dp_async_dsss_pool_get_threads (p) >= 1);
   DP_CHECK (dp_async_dsss_pool_get_threads (p)
-            <= (int)DP_ASYNC_DSSS_POOL_MAX_RECEIVERS);
+            <= (int)DP_ASYNC_DSSS_POOL_MAX_RECEIVERS + 1);
   DP_CHECK (dp_async_dsss_pool_get_coherent_bins (p)
             == dp_async_dsss_receiver_get_coherent_bins (p->rx[0]));
   dp_async_dsss_pool_destroy (p);
@@ -1624,7 +1649,7 @@ _test_threads_change_nothing (void)
   DP_REQUIRE (a && b);
   DP_REQUIRE (b->search->acq->search->window_bins > 1); /* a fan to compare */
   DP_REQUIRE (dp_async_dsss_pool_get_threads (a) == 1);
-  /* At most the receivers, and at most the box: 3 on a box of 3 or more. */
+  /* What was asked for: under the cap of the receivers and the search. */
   DP_CHECK (dp_async_dsss_pool_get_threads (b) <= 3);
   int          same_syms = 1;
   const size_t blk       = 1023 * POOL_SPC;
@@ -1657,6 +1682,72 @@ _test_threads_change_nothing (void)
   dp_async_dsss_pool_destroy (a);
   dp_async_dsss_pool_destroy (b);
   free (x);
+  return 0;
+}
+
+/* The search says before a call whether a dwell ends in it, through the
+   resampler and the run-out to the block grid that come before its first
+   dwell: the pool plans on the answer. A group is shorter than a block, so
+   the run-out decides only in a longer call: a search restarted off the
+   grid ends no dwell in its first block and a period, and one in the next.
+   Sabotage: leave the samples still owed to the grid in the count -> the
+   first long call is said to end one; count input samples for search samples
+   -> a group is. */
+static int
+_test_the_search_knows_its_dwell (void)
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  static const double fc[] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
+  for (size_t c = 0; c < 2; c++)
+    {
+      dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
+          code, 1023, 1, fc[c], 0.3, 1, true, DP_CCSDS_415_FS, NULL);
+      DP_REQUIRE (p != NULL);
+      DP_REQUIRE (p->search->srch_rs != NULL);
+      dp_awgn_state_t *noise = dp_awgn_create (0x3359u, 1.0f);
+      float _Complex  *x     = malloc (p->group * sizeof *x);
+      DP_REQUIRE (x != NULL && noise != NULL);
+      size_t wrong = 0, ends = 0;
+      for (size_t g = 0; g < 40; g++)
+        {
+          (void)dp_awgn_generate (noise, p->group, x, p->group);
+          /* The first group starts the search over, its block grid too. */
+          if (!g)
+            dp_async_dsss_receiver_reset (p->search);
+          const int said
+              = dp__async_dsss_receiver_dwell_ends_in (p->search, p->group);
+          const uint64_t before = p->search->acq->search->dwells;
+          (void)dp_async_dsss_pool_push (p, x, p->group);
+          const int did = p->search->acq->search->dwells != before;
+          wrong += said != did;
+          ends += did;
+        }
+      DP_CHECK_MSG (wrong == 0, "a group's dwell end is known before it");
+      DP_CHECK_MSG (ends >= 2 && ends < 20, "a few groups in 40 end one");
+      free (x);
+      dp_async_dsss_receiver_reset (p->search);
+      const size_t n
+          = (dp_async_dsss_pool_get_coherent_bins (p) + 1) * p->period;
+      x = malloc (n * sizeof *x);
+      DP_REQUIRE (x != NULL);
+      for (int call = 0; call < 2; call++)
+        {
+          (void)dp_awgn_generate (noise, n, x, n);
+          const int said
+              = dp__async_dsss_receiver_dwell_ends_in (p->search, n);
+          const uint64_t before = p->search->acq->search->dwells;
+          float _Complex none[1];
+          (void)dp_async_dsss_receiver_steps (p->search, x, n, none, 0);
+          DP_REQUIRE (dp_async_dsss_receiver_get_consumed (p->search) == n);
+          const int did = p->search->acq->search->dwells != before;
+          DP_CHECK_MSG (did == call, "the first dwell starts on the grid");
+          DP_CHECK_MSG (said == did, "a long call's dwell end is known too");
+        }
+      dp_awgn_destroy (noise);
+      free (x);
+      dp_async_dsss_pool_destroy (p);
+    }
   return 0;
 }
 
@@ -4003,6 +4094,7 @@ main (int argc, char **argv)
   DP_CHECK (_test_zone_keeps_a_neighbour_past_the_key () == 0);
   DP_CHECK (_test_zone_seeds_no_ghost () == 0);
   DP_CHECK (_test_threads_change_nothing () == 0);
+  DP_CHECK (_test_the_search_knows_its_dwell () == 0);
   DP_CHECK (_test_state_round_trip () == 0);
   DP_CHECK (_test_chunk_invariance () == 0);
   DP_CHECK (_test_refused_restore_changes_nothing () == 0);

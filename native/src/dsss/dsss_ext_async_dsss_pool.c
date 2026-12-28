@@ -992,8 +992,9 @@ AsyncDsssPool_getprop_search_periods (AsyncDsssPoolObject *self,
 static PyGetSetDef AsyncDsssPool_getset[] = {
   { "threads", (getter)AsyncDsssPool_getprop_threads, NULL,
     "Workers push() steps the receivers on, the calling thread included: what "
-    "set_threads() asked for, at most n_receivers, and the online cores for "
-    "0.\n",
+    "set_threads() asked for, at most n_receivers + 1 (1 for one receiver), "
+    "and the online cores for 0. Where a dwell of the search ends, the search "
+    "uses the requested count instead.\n",
     NULL },
   { "n_receivers", (getter)AsyncDsssPool_getprop_n_receivers, NULL,
     "Receivers, fixed at create.\n", NULL },
@@ -1240,7 +1241,9 @@ static PyMethodDef AsyncDsssPoolObj_methods[] = {
     "Parameters\n"
     "----------\n"
     "n : int\n"
-    "    1 = serial, 0 = the online cores; at most n_receivers run.\n"
+    "    1 = serial, 0 = the online cores. Beside the receivers at most\n"
+    "    n_receivers + 1 run (1 for one receiver); where a dwell of the\n"
+    "    search ends, the search uses the requested count.\n"
     "\n"
     "Raises\n"
     "------\n"
@@ -1497,12 +1500,16 @@ static PyTypeObject AsyncDsssPoolObjType = {
     "threads : int, default 0\n"
     "    Workers push() steps the receivers on, the calling thread included: "
     "1 =\n"
-    "    serial, 0 = the online cores (default). The receivers' step uses at\n"
-    "    most n_receivers of them; the controller's search runs before them "
-    "on\n"
-    "    the same request, at most one worker a Doppler tile, with its\n"
-    "    once-an-epoch stages inline and its once-a-block ones fanned when a\n"
-    "    block is more than one epoch (async-dsss-receiver.md §5).\n"
+    "    serial, 0 = the online cores (default). Beside the receivers at "
+    "most\n"
+    "    n_receivers + 1 run (one for one receiver): the controller's search "
+    "is\n"
+    "    one more task there. Where a dwell of the search ends it runs "
+    "before\n"
+    "    them instead, on the requested count. A search one epoch deep takes "
+    "at\n"
+    "    most one worker a Doppler tile; a deeper one fans its once-a-block\n"
+    "    stages (async-dsss-receiver.md §5).\n"
     "refine : bool, default True\n"
     "    The receivers' own refine: false hands a seed straight to tracking, "
     "and\n"

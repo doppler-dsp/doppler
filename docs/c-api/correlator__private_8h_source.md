@@ -317,6 +317,10 @@ size_t dp__search_push (dp_correlator_state_t *st, const float _Complex *x,
                         size_t max_out);
 void dp__search_plan_threads (dp_correlator_state_t *st, int n);
 void dp__search_warm (dp_correlator_state_t *st);
+int dp__search_dwell_ends_in (const dp_correlator_state_t *st, size_t n);
+dp_pool_t *dp__search_take_workers (dp_correlator_state_t *st, int *planned);
+void dp__search_give_workers (dp_correlator_state_t *st, dp_pool_t *workers,
+                              int planned);
 void dp__search_reset (dp_correlator_state_t *st);
 void dp__search_destroy (dp_correlator_state_t *st);
 size_t dp__search_consumed (const dp_correlator_state_t *st);

@@ -2815,11 +2815,16 @@ from the bound (§2.1).
 - **The controller steps once a group of M code periods**
     (`DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN`, 16), on a grid counted from create
     or reset, so how the stream is cut into pushes changes nothing. In each
-    group the search runs first, one call a period, while any receiver is
-    idle at the group's start; then every receiver takes the group's M
-    periods, one call a period, across the workers when two or more hold a
-    signal, each worker writing its own receiver's ghost history after
-    each period; then the controller reads the statuses once. The workers
+    group the search takes the M periods while any receiver is idle at the
+    group's start, and every receiver takes them, one call a period, each
+    writing its own ghost history after each period; then the controller
+    reads the statuses once. The search is one more task on the workers,
+    beside the receivers, on one thread. In the group where a dwell ends it
+    runs before them instead, on workers of its own: that group holds most
+    of a dwell's work, and it spreads. `dp__search_dwell_ends_in()` says
+    beforehand which group that is, and since the search and the receivers
+    share nothing until the controller reads them, the order changes no
+    result. The workers
     are joined once a group, not once a period: a join costs about as much
     as a receiver's period on WSL2. What moves for a caller: a pushed
     sample reaches the receivers when its group is whole, and the lost,
@@ -2831,8 +2836,8 @@ from the bound (§2.1).
     weak true emitter (44 to 52 dB-Hz, 90 draws) is kept in both. The search carries its exclusions and
     its picks by the sample each names, and a signal picked again in a
     later total dwell of one group replaces its earlier pick. The search runs on
-    the pool's thread count, at most one worker a Doppler tile, so a
-    one-tile search is serial
+    the pool's thread count. One epoch deep it takes at most one worker a
+    Doppler tile, so a one-tile search is serial there
     ([#3055](https://github.com/doppler-dsp/doppler/issues/3055)). It fans the
     stages that run once a coherent dwell, and only when a coherent dwell is
     more than one epoch; the stages that run once an epoch run inline, where a wake-up

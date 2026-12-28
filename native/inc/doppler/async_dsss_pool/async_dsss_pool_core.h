@@ -334,12 +334,13 @@ extern "C"
    *                     AsyncDsssReceiver with @p refine on for each.
    * @param threads      Workers push() steps the receivers on, the calling
    *                     thread included: 1 = serial, 0 = the online cores
-   *                     (default). The receivers' step uses at most
-   *                     @p n_receivers of them; the controller's search
-   *                     runs before them on the same request, at most one
-   *                     worker a Doppler tile, with its once-an-epoch
-   *                     stages inline and its once-a-block ones fanned
-   *                     when a block is more than one epoch
+   *                     (default). Beside the receivers at most
+   *                     @p n_receivers + 1 run (one for one receiver):
+   *                     the controller's search is one more task there.
+   *                     Where a dwell of the search ends it runs before
+   *                     them instead, on the requested count. A search one
+   *                     epoch deep takes at most one worker a Doppler
+   *                     tile; a deeper one fans its once-a-block stages
    *                     (async-dsss-receiver.md §5).
    * @param refine       The receivers' own refine: false hands a seed
    *                     straight to tracking, and is refused, as the
@@ -531,8 +532,9 @@ extern "C"
                                     const void                 *blob);
 
   /** @brief Workers push() steps the receivers on, the calling thread
-   *  included: what set_threads() asked for, at most n_receivers, and
-   *  the online cores for 0.
+   *  included: what set_threads() asked for, at most n_receivers + 1
+   *  (1 for one receiver), and the online cores for 0. Where a dwell of
+   *  the search ends, the search uses the requested count instead.
    *  @param state  Must be non-NULL.
    *  @return The effective worker count, >= 1. */
   int dp_async_dsss_pool_get_threads (const dp_async_dsss_pool_state_t *state);
@@ -656,8 +658,10 @@ extern "C"
    * state blob (#2022).
    *
    * @param state  Must be non-NULL.
-   * @param n      1 = serial, 0 = the online cores; at most n_receivers
-   *               run.
+   * @param n      1 = serial, 0 = the online cores. Beside the receivers at
+   *               most n_receivers + 1 run (1 for one receiver); where a
+   *               dwell of the search ends, the search uses the requested
+   *               count.
    * @return `DP_OK`; `DP_ERR_INVALID` (unchanged) on a negative @p n, or
    *         on one that would run more than one worker while a telemetry
    *         context is attached (dp_async_dsss_pool_set_telemetry()).

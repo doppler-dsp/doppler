@@ -6765,6 +6765,24 @@ dp__search_warm (dp_correlator_state_t *st)
   dp__search_reset (st);
 }
 
+dp_pool_t *
+dp__search_take_workers (dp_correlator_state_t *st, int *planned)
+{
+  dp_pool_t *const workers = st->pool;
+  *planned                 = st->search->threads;
+  st->pool                 = NULL;
+  st->search->threads      = 1;
+  return workers;
+}
+
+void
+dp__search_give_workers (dp_correlator_state_t *st, dp_pool_t *workers,
+                         int planned)
+{
+  st->pool            = workers;
+  st->search->threads = planned;
+}
+
 int
 dp_correlator_set_threads (dp_correlator_state_t *st, int n)
 {
@@ -7118,21 +7136,30 @@ search_make_surface (dp_correlator_state_t *st, const float _Complex *raw)
   return srch->n_surf;
 }
 
-/* Would the NEXT frame end a dwell -- report a list? The twin of
-   dp__search_push's frame loop, below, and it must stay one: the correlator
-   dumps on every frame (its dwell is 1, dp_correlator_regrid) except mid-block
-   in wideband mode, where a block of D = coherent_bins epochs dumps on its
-   D-th; and a dump decides unless non-coherent looks are still
-   accumulating. test_correlator_search's resume checks go red if either clause
-   is wrong. */
-static int
-search_next_frame_decides (const dp_correlator_state_t *st)
+/* How many frames from here end the dwell: 1 when the next one does. The
+   twin of dp__search_push's frame loop, below, and it must stay one: the
+   correlator dumps on every frame (its dwell is 1, dp_correlator_regrid)
+   except mid-block in wideband mode, where a block of D = coherent_bins
+   epochs dumps on its D-th; and a dump decides unless non-coherent looks are
+   still accumulating. test_correlator_search's resume checks and its walk of
+   whole dwells go red if either clause is wrong. */
+static size_t
+search_frames_to_decision (const dp_correlator_state_t *st)
 {
-  dp_correlator_search_t *const srch = st->search;
-  const int dumps = srch->window_bins <= 1 || srch->coherent_bins <= 1
-                    || srch->blk_epoch + 1 >= srch->coherent_bins;
-  return dumps
-         && (srch->n_noncoh <= 1 || srch->nc_count + 1 >= srch->n_noncoh);
+  const dp_correlator_search_t *const srch = st->search;
+  const size_t looks = srch->nc_count + 1 >= srch->n_noncoh
+                           ? 1
+                           : srch->n_noncoh - srch->nc_count;
+  if (srch->window_bins <= 1 || srch->coherent_bins <= 1)
+    return looks;
+  return looks * srch->coherent_bins - srch->blk_epoch;
+}
+
+int
+dp__search_dwell_ends_in (const dp_correlator_state_t *st, size_t n)
+{
+  return dp_f32_framer_frames_in (&st->framer, n)
+         >= search_frames_to_decision (st);
 }
 
 size_t
@@ -7179,7 +7206,8 @@ dp__search_push (dp_correlator_state_t *st, const float _Complex *x,
     {
       const size_t rest = n_in - off;
       if (ndet == max_results
-          || (search_next_frame_decides (st) && max_results - ndet < need))
+          || (search_frames_to_decision (st) == 1
+              && max_results - ndet < need))
         {
           off += dp_f32_framer_feed_carry_view (&st->framer, x + off, rest);
           break;

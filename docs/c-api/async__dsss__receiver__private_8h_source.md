@@ -40,6 +40,9 @@ int dp_async_dsss_receiver_set_pooled (dp_async_dsss_receiver_state_t *state,
 int dp_async_dsss_receiver_set_search_only (
     dp_async_dsss_receiver_state_t *state, size_t n_picks);
 
+int dp__async_dsss_receiver_dwell_ends_in (
+    const dp_async_dsss_receiver_state_t *state, size_t x_len);
+
 size_t dp_async_dsss_receiver_take_picks (
     dp_async_dsss_receiver_state_t *state, double *chip_phase,
     double *doppler_hz, double *cn0_dbhz, size_t max);

@@ -776,8 +776,9 @@ Ccsds415Pool_getprop_search_periods (Ccsds415PoolObject *self,
 static PyGetSetDef Ccsds415Pool_getset[] = {
   { "threads", (getter)Ccsds415Pool_getprop_threads, NULL,
     "Workers push() steps the receivers on, the calling thread included: what "
-    "set_threads() asked for, at most n_receivers, and the online cores for "
-    "0.\n",
+    "set_threads() asked for, at most n_receivers + 1 (1 for one receiver), "
+    "and the online cores for 0. Where a dwell of the search ends, the search "
+    "uses the requested count instead.\n",
     NULL },
   { "n_receivers", (getter)Ccsds415Pool_getprop_n_receivers, NULL,
     "Receivers, fixed at create.\n", NULL },
@@ -1023,7 +1024,9 @@ static PyMethodDef Ccsds415PoolObj_methods[] = {
     "Parameters\n"
     "----------\n"
     "n : int\n"
-    "    1 = serial, 0 = the online cores; at most n_receivers run.\n"
+    "    1 = serial, 0 = the online cores. Beside the receivers at most\n"
+    "    n_receivers + 1 run (1 for one receiver); where a dwell of the\n"
+    "    search ends, the search uses the requested count.\n"
     "\n"
     "Raises\n"
     "------\n"

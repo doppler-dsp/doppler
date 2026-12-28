@@ -163,14 +163,14 @@ busy and slow windows are picked to be hard.
 | busy    | 2.2 | 14        | 10.4 | 99.65   | 9.66       | 1.0                             | 16,675 | 0        | 0         | 4        |
 | busy    | 2.8 | 4         | 10.4 | 99.44   | 9.62       | 1.0                             | 16,645 | 0        | 0         | 8        |
 | busy    | 2.8 | 14        | 10.4 | 99.63   | 9.65       | 1.0                             | 16,670 | 0        | 0         | 4        |
-| slow50  | 2.2 | 4         | 7.7  | 97.84   | 4.34       | 0.3                             | 12,818 | 0        | 3         | 12       |
-| slow50  | 2.2 | 14        | 7.7  | 98.48   | 4.38       | 0.3                             | 12,924 | 0        | 2         | 1        |
+| slow50  | 2.2 | 4         | 7.7  | 97.84   | 4.34       | 0.3                             | 12,821 | 0        | 0         | 12       |
+| slow50  | 2.2 | 14        | 7.7  | 98.48   | 4.38       | 0.3                             | 12,926 | 0        | 0         | 1        |
 | slow50  | 2.8 | 4         | 12.4 | 99.32   | 22.24      | 0.6                             | 17,160 | 0        | 0         | 15       |
-| slow50  | 2.8 | 14        | 12.4 | 99.55   | 22.25      | 0.6                             | 17,195 | 0        | 13        | 5        |
+| slow50  | 2.8 | 14        | 12.4 | 99.55   | 22.25      | 0.6                             | 17,208 | 0        | 0         | 5        |
 | slow95  | 2.2 | 4         | 8.1  | 98.28   | 0.91       | 0.7                             | 14,006 | 0        | 0         | 5        |
 | slow95  | 2.2 | 14        | 8.1  | 98.91   | 0.97       | 0.7                             | 14,069 | 0        | 0         | 12       |
-| slow95  | 2.8 | 4         | 10.0 | 97.74   | 3.55       | 2.3                             | 16,768 | 0        | 27        | 5        |
-| slow95  | 2.8 | 14        | 10.0 | 97.99   | 3.58       | 2.3                             | 16,788 | 0        | 44        | 6        |
+| slow95  | 2.8 | 4         | 10.0 | 97.74   | 3.55       | 2.3                             | 16,795 | 0        | 0         | 5        |
+| slow95  | 2.8 | 14        | 10.0 | 97.99   | 3.58       | 2.3                             | 16,832 | 0        | 0         | 6        |
 
 "Up" is the average number, and Es/N0 is that of the highest orbit at 10°. The
 last four columns count windows of 1,000 symbols that a receiver sent out with
@@ -180,15 +180,10 @@ other than the third of a second or so it takes to let go of a satellite that ha
 - **Three runs held under 98%**: slow50 at 2.2 GHz and 4 dB, 97.84%, and slow95 at
     2.8 GHz, 97.74% and 97.99%. Crossings are the main reason: 75, 105 and 97 s
     without `locked` beside another satellite.
-- **"Another's" is not wrong data.** All 89 are the bits of the receiver's own
-    satellite. In slow50 at 2.2 GHz and 4 dB, for one, `locked` was up and the 3 are
-    satellite 16's own bits (its number in the report), received before it and
-    another had parted. The scorer names a receiver's satellite only once it is alone
-    within a chip, and files what came before as another's.
 - **"Nobody's" windows match no satellite**, and the program does not print when
     each one was. Of the 27 in slow50 at 4 dB, 2 were in a crossing and 2 neither in
     one nor before an end. The other 23 fell on stays that had a crossing or an end,
-    time unknown. Both points are
+    time unknown. This is
     [#4187](https://github.com/doppler-dsp/doppler/issues/4187).
 - **Two kinds of machine:** typical and slow50 ran on x86-64, busy and slow95 on
     ARM64. Busy at 2.2 GHz and 4 dB ran on both, with the same figures to the last

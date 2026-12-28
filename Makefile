@@ -1575,7 +1575,7 @@ GATES_DEPS    = lint lint-dft-isolation changelog-check release-notes-size-check
                 drift-check doxygen-check docs-check \
                 gen-c-api-check \
                 validate-check \
-                test-all test-sweep test-stubs test-snippets \
+                test-all test-sweep pool-wait-check test-stubs test-snippets \
                 test-rust bench-run-check bench-labels-pr-check \
                 abi-check link-check installed-headers-check \
                 cxx-headers-check namespace-check \
@@ -2592,7 +2592,8 @@ endef
 # Named here so they land in `.PHONY` and in generated `help`, and so the same
 # gates cover them: criterion 2 is "help lists EVERY target", not "every
 # standard target" — a local target help omits is exactly as invisible.
-LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
+LOCAL_TARGETS = specan record-demo pool-wait-count \
+                pool-wait-check pool-wait-table pool-record-write acq-surface-record \
                 lint-commit-hostnames lint-commit-hostname-message \
                 lint-tracked-hostnames \
                 corr2d-hypotheses-record \
@@ -3349,6 +3350,34 @@ record-demo: ## Re-record the specan demo frames (docs/specan/frames.json)
 	$(UV) run python -m doppler.specan.record_demo \
 	    --frames 120 --rbw 4000 \
 	    -o docs/specan/frames.json
+
+# How long a pool takes to hold a satellite: drawn moments at both carriers,
+# a line a satellite in build/pool-wait/. To split it over machines, give each
+# its own FIRST and MOMENTS and bring the files together. A file names the last
+# commit that changed the library, which is what was measured. The guide's 300
+# moments a carrier take about 3.7 hours on one 16-thread x86-64 machine.
+FIRST ?= 1
+pool-wait-count: ## Count how long a pool takes to hold a satellite (FIRST=1 MOMENTS=300: that many drawn moments, from that one)
+	@$(MAKE) --no-print-directory build \
+	    BUILD_TARGET=validate_async_dsss_pool_scene
+	@set -e; mkdir -p $(BUILD_DIR)/pool-wait; for fc in 2.2 2.8; do \
+	    f=$(BUILD_DIR)/pool-wait/$$fc-$(FIRST).csv; \
+	    echo "# commit $$(git log -1 --abbrev=9 --format=%h -- \
+	        'native/src/*.c' 'native/inc/*.h')$$(git diff --quiet HEAD || echo -dirty)" > $$f; \
+	    $(BUILD_DIR)/native/validation/validate_async_dsss_pool_scene \
+	        --count $(or $(MOMENTS),300) --first $(FIRST) --carrier $$fc \
+	        >> $$f; done
+
+# It can fail, and by itself: the busiest of the drawn moments against the
+# guide's own share. Not in `--check`, because nearly all its time is making
+# the signals; CI's nightly run has it.
+pool-wait-check: ## Fail if a pool holds the satellites of busy moments later than the guide says
+	@$(MAKE) --no-print-directory build \
+	    BUILD_TARGET=validate_async_dsss_pool_scene
+	$(BUILD_DIR)/native/validation/validate_async_dsss_pool_scene --check-count
+
+pool-wait-table: ## Write the guide's table from the counts in build/pool-wait/
+	$(UV) run python scripts/pool_wait_table.py --write
 
 pool-record-write: ## Re-render the async DSSS pool's record blocks from its data
 	$(UV) run python docs/design/async-dsss-receiver-measurements/record.py \

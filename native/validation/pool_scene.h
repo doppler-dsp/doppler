@@ -126,43 +126,54 @@ ps_n_up (const ps_scene_t *s, double t)
    the errors and phases the count draws for them. `s` has its carrier and
    level; the passes are numbered as cn_passes() has them. */
 static inline int
-ps_window (ps_scene_t *s, const cn_tables_t *c, double lat_deg, int age,
-           uint32_t seed, uint32_t draw, double from, double to, int threads)
+ps_window_of (ps_scene_t *s, const cn_tables_t *c, const cn_pass_t *q,
+              size_t n, int age, uint32_t seed, uint32_t draw, double from,
+              double to)
 {
   const double rc = dp_ccsds_415_chip_rate (s->fc), f = DP_CCSDS_415_FRAME_SYM;
   const double sf = (double)DP_CCSDS_415_SF;
-  size_t       n;
-  cn_pass_t   *q = cn_passes (c, lat_deg, to, &n, threads);
-  s->orbits      = 1;
-  s->k           = 0;
-  s->mask_km     = cn_ref_km (c);
-  s->end_s       = to;
-  for (size_t j = 0; j < n; j++)
+  s->orbits       = 1;
+  s->k            = 0;
+  s->mask_km      = cn_ref_km (c);
+  s->end_s        = to;
+  for (size_t j = 0; j < n && q[j].rise < to; j++)
     {
       if (q[j].set <= from)
         continue;
       DP_REQUIRE_MSG (s->k < PS_MAX, "the window's satellites fit");
       const int  i = s->k++;
       ps_pass_t *e = &s->e[i];
-      cn_draw (&q[j], c, s->fc, age, 0.0, seed, draw, j);
-      *e = (ps_pass_t){ .rise    = q[j].rise,
-                        .set     = q[j].set,
-                        .dt      = q[j].dt,
+      cn_pass_t  p = q[j];
+      cn_draw (&p, c, s->fc, age, 0.0, seed, draw, j);
+      *e = (ps_pass_t){ .rise    = p.rise,
+                        .set     = p.set,
+                        .dt      = p.dt,
                         .seed    = seed * 100u + (uint32_t)i,
-                        .rise_km = cn_range (&q[j], q[j].rise),
-                        .orbit   = q[j],
-                        .id      = c->orbit[q[j].sat].id };
+                        .rise_km = cn_range (&p, p.rise),
+                        .orbit   = p,
+                        .id      = c->orbit[p.sat].id };
       /* the count's phase is against a clock of chips from time 0. Here the
          code starts with a symbol, on the chip that has in its frame, so it
          is what is left of that clock's phase there. */
       const double sym = floor (ps_frame_sym (s, i, e->rise)) + 1.0;
       const double at  = sym / DP_CCSDS_415_SYM + e->rise_km / DP_PASS_C_KMS;
-      const double c0  = fmod (rc * at, sf) + q[j].chip0
+      const double c0  = fmod (rc * at, sf) + p.chip0
                          - ceil (fmod (sym, f) * rc / DP_CCSDS_415_SYM);
       e->code0         = c0 - sf * floor (c0 / sf);
     }
-  free (q);
   return 0;
+}
+
+/* The same, finding the passes over a station at `lat_deg` itself. */
+static inline int
+ps_window (ps_scene_t *s, const cn_tables_t *c, double lat_deg, int age,
+           uint32_t seed, uint32_t draw, double from, double to, int threads)
+{
+  size_t     n;
+  cn_pass_t *q   = cn_passes (c, lat_deg, to, &n, threads);
+  const int  bad = ps_window_of (s, c, q, n, age, seed, draw, from, to);
+  free (q);
+  return bad;
 }
 
 /* ── The render ─────────────────────────────────────────────────────────── */

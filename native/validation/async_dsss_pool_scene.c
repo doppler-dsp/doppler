@@ -46,8 +46,9 @@
  * There the gaps line up at each one's rise, by its own range. The report adds
  * what each was without `locked` for (ps_why_name).
  *
- * Nothing the pool does is asserted: the run is a report. --check holds the
- * instrument only: the render, the schedule and the scorer's controls.
+ * A run is a report. --check holds the instrument only: the render, the
+ * schedule and the scorer's controls. --check-count is what holds the pool:
+ * how soon it has the satellites of busy moments.
  *
  * Output, CSV blocks: geometry, emitters, tenures (a receiver from its seed
  * to its release), reuse (the slot each set leaves, and the rise after it)
@@ -62,6 +63,11 @@
  *                  the constellation from S on, as
  *                  validate_async_dsss_pool_constellation --tracks --from S
  *                  has it.
+ *   --count N [--first K] [--carrier 2.2|2.8] [--length S]
+ *                  how long a pool takes to hold each satellite, over N drawn
+ *                  moments (ps_count()): a line a satellite. Moments K on,
+ *                  so a count splits over machines.
+ *   --check-count  the count, short, and it can fail (ps_check_count()).
  */
 #include "doppler/async_dsss_pool/async_dsss_pool_core.h"
 #include "doppler/correlator/correlator_core.h"
@@ -106,6 +112,15 @@
  *  truth is within one, the receivers' own phases being estimates. */
 #define PS_NEAR 2.0
 #define PS_SAME ((double)DP_CORRELATOR_SAME_PHASE_CHIPS)
+/** The count's moments (ps_count()): drawn over these many days, and played
+ *  this long. Both are choices: every season of the pass pattern, and past the
+ *  longest wait the guide's table asks about, 20 s. */
+#define PS_COUNT_DAYS 100.0
+#define PS_COUNT_S 30.0
+/** Two satellites this near in code phase are one to the search: the zone it
+ *  excludes about a phase it has given out, and half a chip, a choice, for
+ *  how far from the truth it can read that phase. */
+#define PS_COUNT_CHIPS (PS_SAME + 0.5)
 
 /** This validator's drawn fields, after dp_s415_test.h's. */
 enum
@@ -264,6 +279,8 @@ typedef struct
   double why_s[PS_WHYS]; /* up without `locked`, by ps_why_name */
   double few_s;          /* its PS_WHY_SLOT time with PS_RX or fewer up */
   int    beside; /* it has been within PS_NEAR of another since `locked` */
+  int    waited; /* before its first `locked`: none on it and none free */
+  double close;  /* the nearest another came in code phase, chips */
   int    win_ok, win_flip;
 } ps_em_score_t;
 
@@ -307,7 +324,10 @@ ps_score_init (ps_score_t *c, const ps_scene_t *s)
   memset (c, 0, sizeof *c);
   c->s = s;
   for (int i = 0; i < PS_MAX; i++)
-    c->em[i].t_found = c->em[i].t_track = c->em[i].t_lock = NAN;
+    {
+      c->em[i].t_found = c->em[i].t_track = c->em[i].t_lock = NAN;
+      c->em[i].close                                        = INFINITY;
+    }
   for (int r = 0; r < PS_RX; r++)
     {
       c->cur[r]        = -1;
@@ -569,9 +589,13 @@ ps_step (ps_score_t *c, const ps_obs_t *o)
           }
         e->beside = lock[i] ? 0 : e->beside;
         for (int j = 0; j < c->s->k; j++)
-          e->beside
-              |= j != i && o->em[j].up
-                 && fabs (ps_chips (o->em[i].code, o->em[j].code)) < PS_NEAR;
+          if (j != i && o->em[j].up)
+            {
+              const double d = fabs (ps_chips (o->em[i].code, o->em[j].code));
+              e->beside |= d < PS_NEAR;
+              e->close = fmin (e->close, d);
+            }
+        e->waited |= isnan (e->t_lock) && !lock[i] && !seen[i] && !idle;
         if (!lock[i])
           {
             const int why = !seen[i] && !idle ? PS_WHY_SLOT
@@ -981,6 +1005,117 @@ ps_report (const ps_score_t *c, double from, double to)
     }
 }
 
+/* ── The count ──────────────────────────────────────────────────────────── */
+
+/* What a satellite of a moment is to the count. Only PS_COUNTED is in it; the
+   others are cases with an answer of their own. */
+enum
+{
+  PS_COUNTED,
+  PS_OUTSIDE, /* its Doppler is past the span the search covers */
+  PS_CLOSE,   /* within PS_COUNT_CHIPS of another at some time */
+  PS_WAITED,  /* every receiver was on another when it asked for one */
+  PS_BELOW,   /* under the link's floor */
+  PS_CLASSES
+};
+static const char *const ps_class_name[]
+    = { "counted", "outside", "close", "waited", "below" };
+
+/* A satellite's Es/N0 when the pool first has it, dB, and what it is. */
+static int
+ps_class (const ps_score_t *c, int i, double *lvl)
+{
+  const ps_scene_t    *s = c->s;
+  const ps_em_score_t *e = &c->em[i];
+  const double         a = fmax (c->from, s->e[i].rise) - s->e[i].rise;
+  *lvl                   = s->esn0_db + ps_lvl (s, i, a);
+  return fabs (ps_f (s, i, a)) > DP_CCSDS_415_SPAN_HZ ? PS_OUTSIDE
+         : e->close < PS_COUNT_CHIPS                  ? PS_CLOSE
+         : e->waited                                  ? PS_WAITED
+         : *lvl < PS_MASK_ESN0_DB                     ? PS_BELOW
+                                                      : PS_COUNTED;
+}
+
+/* Every pass of PS_COUNT_DAYS, found once for all the moments. */
+typedef struct
+{
+  cn_tables_t c;
+  cn_pass_t  *q;
+  size_t      n;
+} ps_sky_t;
+
+static int
+ps_sky (ps_sky_t *k, const char *orbits, const char *timing, double lat,
+        int threads)
+{
+  DP_REQUIRE_MSG (cn_load (&k->c, orbits, timing), "both tables read");
+  k->q = cn_passes (&k->c, lat, PS_COUNT_DAYS * CN_DAY_S + PS_COUNT_S, &k->n,
+                    threads);
+  return 0;
+}
+
+static void
+ps_sky_free (ps_sky_t *k)
+{
+  free (k->q);
+  cn_free (&k->c);
+}
+
+/* Moment `draw`, played from a cold pool: the constellation from a second
+   drawn evenly over PS_COUNT_DAYS, for `length`. The draw is the seed of all
+   of it, so it is the same moment on every machine. */
+static int
+ps_moment (ps_score_t *c, ps_scene_t *s, const ps_sky_t *k,
+           const uint8_t *code, int carrier, uint32_t draw, double length,
+           int threads)
+{
+  const double from = cn_start (draw, PS_COUNT_DAYS);
+  memset (s, 0, sizeof *s);
+  s->fc      = carrier ? DP_CCSDS_415_FC_HI : DP_CCSDS_415_FC_LO;
+  s->esn0_db = PS_MASK_ESN0_DB;
+  DP_REQUIRE (length <= PS_COUNT_S);
+  DP_REQUIRE (
+      ps_window_of (s, &k->c, k->q, k->n, 0, draw, 0, from, from + length)
+      == 0);
+  ps_score_init (c, s);
+  return ps_run (c, s, code, from, from + length, draw, threads);
+}
+
+/* The count: how long after it is up each satellite is first held with
+   `locked`. A line a satellite; scripts/pool_wait_table.py makes the guide's
+   table of them. The link's numbers it reads there are in the first line. */
+static int
+ps_count (const ps_sky_t *k, const uint8_t *code, int carrier, uint32_t first,
+          uint32_t n, double lat, double length, int threads)
+{
+  printf ("# count floor_db=%g span_hz=%g apart_chips=%g latitude_deg=%g "
+          "length_s=%g days=%g receivers=%d\n",
+          PS_MASK_ESN0_DB, (double)DP_CCSDS_415_SPAN_HZ, PS_COUNT_CHIPS, lat,
+          length, PS_COUNT_DAYS, PS_RX);
+  printf ("fc_ghz,moment,norad_id,what,esn0_db,up_s,locked_after_s\n");
+  for (uint32_t d = first; d < first + n; d++)
+    {
+      static ps_scene_t s;
+      ps_score_t        c;
+      DP_REQUIRE (ps_moment (&c, &s, k, code, carrier, d, length, threads)
+                  == 0);
+      for (int i = 0; i < s.k; i++)
+        {
+          if (c.em[i].up_s <= 0.0)
+            continue;
+          double    lvl;
+          const int what = ps_class (&c, i, &lvl);
+          printf ("%.1f,%u,%d,%s,%.2f,%.2f,%.3f\n", s.fc / 1e9, d, s.e[i].id,
+                  ps_class_name[what], lvl, c.em[i].up_s,
+                  c.em[i].t_lock - fmax (c.from, s.e[i].rise));
+        }
+      (void)fflush (stdout);
+      ps_score_free (&c);
+    }
+  printf ("# moments %u to %u\n", first, first + n - 1u);
+  return 0;
+}
+
 /* ── --check: the instrument ────────────────────────────────────────────── */
 
 /* The scene keeps its own promises, over seeds and both carriers. */
@@ -1186,6 +1321,84 @@ ps_check_alone (const uint8_t *code)
                     && c.ten[0].win_none + c.ten[0].win_other == 0,
                 "a lone emitter is held, and its own bits come back upright");
   ps_score_free (&c);
+  return 0;
+}
+
+/* The count, short: of the first PS_BUSY_OF moments the PS_BUSY with the most
+   satellites up, the earlier first, at 2.2 GHz. The satellites not held a
+   second after they are up are at most what the full count's own rate allows
+   in as many, but once in a thousand. A pick that asks too much of a satellite
+   beside several strong ones is over it: with its sum over them three times
+   what it is, 21 of 122 are late in place of 4 of 119, and nearly all of
+   those are held by 5 s, so a second is what tells. PS_BUSY, PS_BUSY_OF and
+   the second are choices.
+   The draws are fixed, so this is a repeatable check: that sum is over the
+   limit every time. The one in a thousand is the chance that a correct change,
+   one that only moves the noise, is over it. If one is, the answer is the full
+   count (make pool-wait-count) and not a new limit. */
+#define PS_BUSY 12
+#define PS_BUSY_OF 80u
+#define PS_BUSY_S 1.0
+/** The largest share late at PS_BUSY_S that the full count allows: what the
+ *  low end of its 95% interval leaves, over all satellites, in the table of
+ *  docs/guide/dsss-receivers.md. test_pool_wait_table.py holds the two
+ *  together. */
+#define PS_BUSY_LATE 0.041
+
+/* The least m that a binomial count of n at p is over at most 1 time in
+   1,000. */
+static int
+ps_most (int n, double p)
+{
+  double each = pow (1.0 - p, n), sum = each;
+  int    m = 0;
+  for (; m < n && 1.0 - sum > 1e-3; m++)
+    {
+      each *= (double)(n - m) / (m + 1) * p / (1.0 - p);
+      sum += each;
+    }
+  return m;
+}
+
+static int
+ps_check_count (const uint8_t *code, const char *orbits, const char *timing)
+{
+  ps_sky_t k;
+  DP_REQUIRE (ps_sky (&k, orbits, timing, 35.0, 0) == 0);
+  int up[PS_BUSY_OF + 1] = { 0 }, n = 0, late = 0;
+  for (uint32_t d = 1; d <= PS_BUSY_OF; d++)
+    {
+      const double t = cn_start (d, PS_COUNT_DAYS);
+      for (size_t j = 0; j < k.n && k.q[j].rise <= t; j++)
+        up[d] += k.q[j].set > t;
+    }
+  for (int b = 0; b < PS_BUSY; b++)
+    {
+      static ps_scene_t s;
+      ps_score_t        c;
+      uint32_t          d = 1;
+      for (uint32_t e = 2; e <= PS_BUSY_OF; e++)
+        d = up[e] > up[d] ? e : d;
+      up[d] = 0;
+      DP_REQUIRE (ps_moment (&c, &s, &k, code, 0, d, 1.25 * PS_BUSY_S, 0)
+                  == 0);
+      for (int i = 0; i < s.k; i++)
+        {
+          double lvl;
+          if (c.em[i].up_s < PS_BUSY_S || ps_class (&c, i, &lvl) != PS_COUNTED)
+            continue;
+          n++;
+          late += !(c.em[i].t_lock - fmax (c.from, s.e[i].rise) <= PS_BUSY_S);
+        }
+      ps_score_free (&c);
+    }
+  ps_sky_free (&k);
+  const int most = ps_most (n, PS_BUSY_LATE);
+  printf ("  %d busy moments: %d of %d satellites not held in %.0f s, %d "
+          "allowed\n",
+          PS_BUSY, late, n, PS_BUSY_S, most);
+  DP_CHECK_MSG (n > 0 && late <= most,
+                "satellites beside several others are held in time");
   return 0;
 }
 
@@ -1442,18 +1655,21 @@ ps_check_scorer (void)
 int
 main (int argc, char **argv)
 {
-  int         check = 0, threads = 0, carrier = 0;
+  int         check = 0, check_count = 0, threads = 0, carrier = 0;
   uint32_t    seed = 1;
   double      from = 0.0, to = INFINITY, esn0_db = PS_MASK_ESN0_DB;
-  double      window = NAN, length = 600.0, lat = 35.0;
-  int         age    = 0;
-  uint32_t    draw   = 0;
+  double      window = NAN, length = NAN, lat = 35.0;
+  int         age   = 0;
+  uint32_t    draw  = 0;
+  uint32_t    count = 0, first = 1;
   const char *orbits = CC_DATA_DIR "/starlink-orbits.csv";
   const char *timing = CC_DATA_DIR "/starlink-timing.csv";
   for (int i = 1; i < argc; i++)
     {
       if (strcmp (argv[i], "--check") == 0)
         check = 1;
+      else if (strcmp (argv[i], "--check-count") == 0)
+        check_count = 1;
       else if (strcmp (argv[i], "--carrier") == 0 && i + 1 < argc)
         {
           i++;
@@ -1479,6 +1695,10 @@ main (int argc, char **argv)
         window = atof (argv[++i]);
       else if (strcmp (argv[i], "--length") == 0 && i + 1 < argc)
         length = atof (argv[++i]);
+      else if (strcmp (argv[i], "--count") == 0 && i + 1 < argc)
+        count = (uint32_t)strtoul (argv[++i], NULL, 10);
+      else if (strcmp (argv[i], "--first") == 0 && i + 1 < argc)
+        first = (uint32_t)strtoul (argv[++i], NULL, 10);
       else if (strcmp (argv[i], "--lat") == 0 && i + 1 < argc)
         lat = atof (argv[++i]);
       else if (strcmp (argv[i], "--age") == 0 && i + 1 < argc)
@@ -1504,6 +1724,23 @@ main (int argc, char **argv)
       DP_REQUIRE (ps_check_alone (code) == 0);
       DP_TEST_END ("validate_async_dsss_pool_scene");
     }
+  if (check_count)
+    {
+      DP_REQUIRE (ps_check_count (code, orbits, timing) == 0);
+      DP_TEST_END ("validate_async_dsss_pool_scene --check-count");
+    }
+  if (count)
+    {
+      ps_sky_t k;
+      DP_REQUIRE (ps_sky (&k, orbits, timing, lat, threads) == 0);
+      DP_REQUIRE (ps_count (&k, code, carrier, first, count, lat,
+                            isnan (length) ? PS_COUNT_S : length, threads)
+                  == 0);
+      ps_sky_free (&k);
+      DP_TEST_EMIT_END ("validate_async_dsss_pool_scene");
+    }
+  if (isnan (length))
+    length = 600.0;
   ps_scene_t s;
   DP_REQUIRE (ps_schedule (&s, carrier, seed) == 0);
   s.esn0_db = esn0_db;

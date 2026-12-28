@@ -66,6 +66,7 @@
 #include "dp_rng_test.h"
 #include "dp_s415_test.h"
 #include "jm_bench.h"
+#include <limits.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -534,8 +535,9 @@ moment_locked (dp_async_dsss_pool_state_t *p)
 
 /* Play the moment from second `from`, when `up` satellites are up, at
    carrier `fc`. The signal is made once, outside the timing, and every pass
-   is a new pool over the same samples. *held is 0, and nothing is timed, when
-   a pass did not come to hold every satellite and keep them all. */
+   is a new pool over the same samples. *held is 1 when it is timed, 0 when a
+   pass did not come to hold every satellite and keep them all, and -1 when
+   one rises or sets inside the moment: that is another case, not played. */
 static int
 moment_play (const cn_tables_t *c, const uint8_t *code, double fc, double from,
              int up, int typical, moment_time_t *out, int *held)
@@ -546,8 +548,7 @@ moment_play (const cn_tables_t *c, const uint8_t *code, double fc, double from,
   s.esn0_db = PS_MASK_ESN0_DB;
   if (ps_window (&s, c, MOMENT_LAT_DEG, 0, 1u, 0, from, from + MOMENT_S, 0))
     return 1;
-  *held = 0;
-  /* one rising or setting inside it makes it another case */
+  *held = -1;
   for (int i = 0; i < s.k; i++)
     if (s.e[i].rise > from || s.e[i].set < from + MOMENT_S)
       return 0;
@@ -688,7 +689,7 @@ bench_moments (jm_bench_t *bench, const uint8_t *code, int moments)
             if (moment_play (&c, code, fcs[f], from, up, w->typical, &t,
                              &held))
               return 1;
-            if (!held && !moments)
+            if (held != 1 && !moments)
               {
                 (void)fprintf (stderr,
                                "bench_async_dsss_pool[%s]: the pool did not "
@@ -705,7 +706,7 @@ bench_moments (jm_bench_t *bench, const uint8_t *code, int moments)
                         name, up, (double)t.samples / t.sec / 1e6, t.buffer_ms,
                         t.slow_ms, t.load);
               }
-            else if (held)
+            else if (held == 1)
               {
                 v[0][n]   = (double)t.samples / t.sec / 1e6;
                 v[1][n]   = t.buffer_ms;
@@ -713,9 +714,9 @@ bench_moments (jm_bench_t *bench, const uint8_t *code, int moments)
                 v[3][n++] = t.raw_ms;
               }
             else
-              printf ("    from second %.0f: not all held for the whole "
-                      "window, left out\n",
-                      from);
+              printf ("    from second %.0f: left out, %s\n", from,
+                      held ? "one rises or sets inside it"
+                           : "not all found, or not all kept");
           }
         if (moments && n)
           {
@@ -742,7 +743,19 @@ main (int argc, char **argv)
     if (!strcmp (argv[i], "--quick"))
       quick = 1;
     else if (!strcmp (argv[i], "--moments") && i + 1 < argc)
-      moments = atoi (argv[++i]);
+      {
+        char      *end;
+        const long n = strtol (argv[++i], &end, 10);
+        if (end == argv[i] || *end || n < 1 || n > INT_MAX)
+          {
+            (void)fprintf (stderr,
+                           "%s: --moments takes a count of 1 or more, not "
+                           "'%s'\n",
+                           argv[0], argv[i]);
+            return 2;
+          }
+        moments = (int)n;
+      }
     else
       {
         (void)fprintf (stderr, "usage: %s [--quick | --moments N]\n", argv[0]);
@@ -760,7 +773,7 @@ main (int argc, char **argv)
   dp_gold_destroy (gold);
 
   /* by hand, and no JSON: the four rows alone, or their spread */
-  if (quick || moments > 0)
+  if (quick || moments)
     return bench_moments (&_bench, code, moments);
 
   const double     sym      = 3000.0;

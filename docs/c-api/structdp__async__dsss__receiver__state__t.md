@@ -173,6 +173,9 @@ _Composed receiver state._ [More...](#detailed-description)
 |  int32\_t | [**tlm\_cn0**](#variable-tlm_cn0)  <br> |
 |  int32\_t | [**tlm\_coast**](#variable-tlm_coast)  <br> |
 |  uint32\_t | [**tlm\_decim**](#variable-tlm_decim)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_desp**](#variable-tlm_desp)  <br> |
+|  int32\_t | [**tlm\_desp\_i**](#variable-tlm_desp_i)  <br> |
+|  int32\_t | [**tlm\_desp\_q**](#variable-tlm_desp_q)  <br> |
 |  uint64\_t | [**tlm\_due**](#variable-tlm_due)  <br> |
 |  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_epoch**](#variable-tlm_epoch)  <br> |
 |  int32\_t | [**tlm\_epoch\_n**](#variable-tlm_epoch_n)  <br> |
@@ -2690,6 +2693,59 @@ uint32_t dp_async_dsss_receiver_state_t::tlm_decim;
 
 
 The attach's decimation. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_desp 
+
+```C++
+dp_tlm_event_t dp_async_dsss_receiver_state_t::tlm_desp;
+```
+
+
+
+A sum of the period's despread signal. 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_desp\_i 
+
+```C++
+int32_t dp_async_dsss_receiver_state_t::tlm_desp_i;
+```
+
+
+
+"&lt;prefix&gt;.despread.i" id, -1 detached. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_desp\_q 
+
+```C++
+int32_t dp_async_dsss_receiver_state_t::tlm_desp_q;
+```
+
+
+
+"&lt;prefix&gt;.despread.q" id, -1 detached. 
  
 
 

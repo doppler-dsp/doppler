@@ -82,10 +82,9 @@
 #error "CC_DATA_DIR is the directory of the two tables"
 #endif
 
-/** Emitters, the most up at once, and the pool's receivers. */
+/** Emitters, and the most up at once. */
 #define PS_K 12
 #define PS_UP 10
-#define PS_RX 10
 /** The first ten rises' drawn delay, s. */
 #define PS_GAP_S 3.0
 /** The 11th's rise after the 1st's set, and the 12th's after the 2nd's, s:
@@ -94,15 +93,6 @@
 #define PS_SOON_HI 1.5
 #define PS_LATE_LO 2.5
 #define PS_LATE_HI 3.0
-/** How long the pool keeps a receiver whose flags are down, s, and its
- *  refine: fade_hold_s and refine as Ccsds415Pool ships them
- *  (objects/async_dsss_pool.toml). */
-#define PS_HOLD_S DP_CCSDS_415_FADE_HOLD_S
-#define PS_REFINE true
-/** Es/N0 at the mask, dB, unless `--esn0` gives another: the design floor. */
-#define PS_MASK_ESN0_DB 4.0
-/** Groups rendered at once. */
-#define PS_GROUPS 8u
 /** Symbols a verdict reads, one frame, and the latencies it tries, from the
  *  symbol on the air at the window's end back. */
 #define PS_WIN ((long)DP_CCSDS_415_FRAME_SYM)

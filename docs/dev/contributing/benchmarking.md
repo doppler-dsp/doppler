@@ -986,8 +986,9 @@ These are not guarded, on purpose:
 - `bench`, the development run. Its numbers are not a record, and `bench-rx`
     reuses it, so a laptop can run it without the image. It still gets the
     export, so when a pin is present its uv is the one that runs.
-- `bench-levels`, `bench-python`, `bench-save` and `bench-compare` measure,
-    but they produce development numbers, not published rows.
+- `bench-levels`, `bench-python`, `bench-pool`, `bench-save` and
+    `bench-compare` measure, but they produce development numbers, not published
+    rows.
 - `bench-coverage-check` and `bench-assemble` run uv in CI, which has no pin,
     so they keep the PATH uv.
 

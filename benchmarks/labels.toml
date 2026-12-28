@@ -809,6 +809,18 @@ unit = "sample"
 definition = "All ten receivers held by ten emitters, so no receiver is idle and the search does NOT run, by design: a holding cost, not a search cost. On 1 thread: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 3.215 Mcps (a 2.2 GHz carrier times 31/21216), 3,000 sym/s, 4 dB Es/N0, fed 11 MSa/s in, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound. One push is the pool's own dwell; the real-time ratio is against the 11 MSa/s input."
 samples = 1
 
+["c:async_dsss_pool::push[415.1,2.2GHz,typical,threads=all]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: a typical moment, 7 satellites, every core"
+unit = "sample"
+definition = "Three seconds of a drawn moment of the Starlink geometry (docs/design/pool-constellation-scene.md), pre-compensated, each satellite at its own level from 4 dB Es/N0, Doppler and code phase: the mean number of satellites up over a station at 35 degrees, timed from the step after all are held, the search still running for the free receivers. Ten receivers on every core at the CCSDS 415.1-B-1 specification point: a 1,023-chip Gold code at 3.215 Mcps (a 2.2 GHz carrier times 31/21216), 3,000 sym/s, 11 MSa/s in. The signal is made before the timing and fed 16 code periods a step to three new pools; a step's time is the median of the three, and the row is their sum over the samples fed. The row is refused if any pass does not hold every satellite and keep them all."
+samples = 1
+
+["c:async_dsss_pool::push[415.1,2.2GHz,practical-worst,threads=all]"]
+name = "Async DSSS pool at 415.1-B-1, 2.2 GHz: the practical worst moment, 9 satellites, every core"
+unit = "sample"
+definition = "Three seconds of a drawn moment of the Starlink geometry (docs/design/pool-constellation-scene.md), pre-compensated, each satellite at its own level from 4 dB Es/N0, Doppler and code phase: one satellite fewer than the ten receivers, the most that can be up while the search never stops, timed from the first sample of a cold pool, so finding them is in it. Ten receivers on every core at the CCSDS 415.1-B-1 specification point: a 1,023-chip Gold code at 3.215 Mcps (a 2.2 GHz carrier times 31/21216), 3,000 sym/s, 11 MSa/s in. The signal is made before the timing and fed 16 code periods a step to three new pools; a step's time is the median of the three, and the row is their sum over the samples fed. The row is refused if any pass does not hold every satellite and keep them all."
+samples = 1
+
 ["c:async_dsss_pool::push[415.1,2.8GHz,K=9,threads=1]"]
 name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: 9 tracking and the search, 1 thread"
 unit = "sample"
@@ -837,6 +849,18 @@ samples = 1
 name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: 10 tracking, no search, 1 thread"
 unit = "sample"
 definition = "All ten receivers held by ten emitters, so no receiver is idle and the search does NOT run, by design: a holding cost, not a search cost. On 1 thread: the AsyncDsssPool at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md section 1): a 1,023-chip Gold code at 4.091 Mcps (a 2.8 GHz carrier times 31/21216), 3,000 sym/s, 4 dB Es/N0, fed 11 MSa/s in, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound. One push is the pool's own dwell; the real-time ratio is against the 11 MSa/s input."
+samples = 1
+
+["c:async_dsss_pool::push[415.1,2.8GHz,typical,threads=all]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: a typical moment, 7 satellites, every core"
+unit = "sample"
+definition = "Three seconds of a drawn moment of the Starlink geometry (docs/design/pool-constellation-scene.md), pre-compensated, each satellite at its own level from 4 dB Es/N0, Doppler and code phase: the mean number of satellites up over a station at 35 degrees, timed from the step after all are held, the search still running for the free receivers. Ten receivers on every core at the CCSDS 415.1-B-1 specification point: a 1,023-chip Gold code at 4.091 Mcps (a 2.8 GHz carrier times 31/21216), 3,000 sym/s, 11 MSa/s in. The signal is made before the timing and fed 16 code periods a step to three new pools; a step's time is the median of the three, and the row is their sum over the samples fed. The row is refused if any pass does not hold every satellite and keep them all."
+samples = 1
+
+["c:async_dsss_pool::push[415.1,2.8GHz,practical-worst,threads=all]"]
+name = "Async DSSS pool at 415.1-B-1, 2.8 GHz: the practical worst moment, 9 satellites, every core"
+unit = "sample"
+definition = "Three seconds of a drawn moment of the Starlink geometry (docs/design/pool-constellation-scene.md), pre-compensated, each satellite at its own level from 4 dB Es/N0, Doppler and code phase: one satellite fewer than the ten receivers, the most that can be up while the search never stops, timed from the first sample of a cold pool, so finding them is in it. Ten receivers on every core at the CCSDS 415.1-B-1 specification point: a 1,023-chip Gold code at 4.091 Mcps (a 2.8 GHz carrier times 31/21216), 3,000 sym/s, 11 MSa/s in. The signal is made before the timing and fed 16 code periods a step to three new pools; a step's time is the median of the three, and the row is their sum over the samples fed. The row is refused if any pass does not hold every satellite and keep them all."
 samples = 1
 
 ["c:dsss_burst_receiver::push_idle"]

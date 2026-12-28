@@ -26,3 +26,9 @@ target_include_directories(bench_async_dsss_pool_core
 # that emitter needs it, at -O0 even where the start is fixed.
 target_link_libraries(bench_async_dsss_pool_core PRIVATE wfm_draw_core)
 target_link_libraries(test_async_dsss_pool_core PRIVATE wfm_draw_core)
+
+# The bench's typical and practical-worst rows are drawn moments of the
+# Starlink scene, read from the constellation validator's two tables.
+target_compile_definitions(
+  bench_async_dsss_pool_core
+  PRIVATE CC_DATA_DIR="${CMAKE_SOURCE_DIR}/native/validation/data")

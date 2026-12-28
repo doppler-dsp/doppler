@@ -90,6 +90,28 @@ def test_a_new_bare_allocation_fails(tmp_path: Path) -> None:
     assert "dp_xmalloc" in r.stdout
 
 
+@pytest.mark.parametrize(
+    "call",
+    [
+        "p = _aligned_malloc (n, 32)",
+        "rc = posix_memalign (&p, 32, n)",
+        "p = aligned_alloc (32, n)",
+    ],
+)
+def test_a_platforms_aligned_allocator_is_a_bare_allocation(
+    tmp_path: Path, call: str
+) -> None:
+    """`dp_mallocn_aligned` is the one home for a block on a boundary."""
+    a = _seed(
+        tmp_path,
+        {"native/src/x/x_core.c": f"void f (void) {{ {call}; }}\n"},
+        allow="",
+    )
+    r = _run(tmp_path, a)
+    assert r.returncode == 1
+    assert "native/src/x/x_core.c:1" in r.stdout
+
+
 def test_one_more_than_the_baseline_fails(tmp_path: Path) -> None:
     """A ratcheted file may not GROW -- the common case, and the subtle one.
 
@@ -346,6 +368,10 @@ def _seed_products(
             "void f (void) { p = dp_xrealloc (p, (n) * 4); }\n",
             "allows 0",
         ),
+        (
+            "void f (void) { p = dp_mallocn_aligned (a * b, sizeof *p); }\n",
+            "allows 0",
+        ),
         # calloc checks nmemb * size, but not a product INSIDE either
         # argument: `a * b` has wrapped before calloc sees it.
         ("void f (void) { p = calloc (a * b, sizeof *p); }\n", "allows 0"),
@@ -395,6 +421,7 @@ def test_an_inline_product_size_is_named(
                 "native/src/x/x_core.c": "void f (void)\n{\n"
                 "  a = dp_xmallocn (n, sizeof *a);\n"
                 "  b = dp_mallocn (n, sizeof *b);\n"
+                "  d = dp_mallocn_aligned (n, sizeof *d);\n"
                 "  c = dp_xreallocn (c, n, sizeof *c);\n}\n"
             },
             "",

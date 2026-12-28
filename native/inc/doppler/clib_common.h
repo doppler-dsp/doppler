@@ -326,6 +326,11 @@ dp_size_mul_sat (size_t a, size_t b)
 /*    An overflow there is a broken internal guarantee, not a caller's */
 /*    mistake, so it aborts too rather than handing back a short      */
 /*    buffer.                                                          */
+/*  - dp_mallocn_aligned, when a vector kernel streams over the block  */
+/*    and its start decides the speed or the validity of the loads:    */
+/*    dp_mallocn on a DP_ALIGNED_BYTES boundary. Its block goes back   */
+/*    through dp_free_aligned, never free(). A trusted count wraps it  */
+/*    in dp_xnn.                                                       */
 /*                                                                     */
 /* scripts/check_alloc_helpers.py fails on a new allocation with a    */
 /* product written inline in any size argument.                        */
@@ -374,6 +379,95 @@ dp_mallocn (size_t n, size_t size)
   if (!dp_size_mul (n, size, &bytes))
     return NULL;
   return malloc (bytes ? bytes : 1u);
+}
+
+/** The boundary dp_mallocn_aligned() places a block on, in bytes: a cache
+ * line, and the widest vector register doppler is built for (AVX-512). */
+#define DP_ALIGNED_BYTES 64u
+
+/**
+ * @brief dp_mallocn on a @ref DP_ALIGNED_BYTES boundary; NULL when the
+ *        byte count would overflow, or on OOM.
+ *
+ * For a buffer a vector kernel streams over. malloc() promises 16 bytes,
+ * and a large glibc block starts exactly 16 bytes into a page, so half the
+ * 32-byte loads over one straddle two cache lines.
+ *
+ * The block is a plain malloc() with room to move its start up to the
+ * boundary, and the pointer malloc() gave is kept just below the start.
+ * One method on every platform, so a block handed to the wrong free is an
+ * error everywhere and not on Windows alone.
+ *
+ * @note Return the block with dp_free_aligned(), never free(): the pointer
+ *       is not one malloc() gave. There is no realloc for it.
+ * @note As for dp_mallocn(), a zero count is a live pointer, so NULL means
+ *       overflow or OOM and nothing else.
+ *
+ * @code
+ * #include "doppler/clib_common.h"
+ * #include <stdint.h>
+ * #include <stdio.h>
+ *
+ * int
+ * main (void)
+ * {
+ *   float *x = dp_mallocn_aligned (256, sizeof *x);
+ *   if (!x)
+ *     return 1;
+ *   x[255] = 1.0f;
+ *   printf ("%d\n", (int)((uintptr_t)x % DP_ALIGNED_BYTES)); // 0
+ *   dp_free_aligned (x);
+ *   return 0;
+ * }
+ * @endcode
+ *
+ * @param n     Element count.
+ * @param size  Bytes per element.
+ * @return The allocation, or NULL on overflow or OOM.
+ */
+static inline void *
+dp_mallocn_aligned (size_t n, size_t size)
+{
+  /* the kept pointer, then at most DP_ALIGNED_BYTES - 1 to the boundary */
+  const size_t extra = sizeof (void *) + DP_ALIGNED_BYTES - 1u;
+  size_t       bytes;
+  if (!dp_size_mul (n, size, &bytes) || !dp_size_add (bytes, extra, &bytes))
+    return NULL;
+  char *raw = (char *)malloc (bytes);
+  if (!raw)
+    return NULL;
+  const size_t past = (size_t)(((uintptr_t)raw + extra) % DP_ALIGNED_BYTES);
+  char        *p    = raw + (extra - past);
+  memcpy (p - sizeof raw, &raw, sizeof raw);
+  return p;
+}
+
+/**
+ * @brief Free a block from dp_mallocn_aligned(); NULL is a no-op.
+ *
+ * @code
+ * #include "doppler/clib_common.h"
+ *
+ * int
+ * main (void)
+ * {
+ *   double *acc = dp_mallocn_aligned (1024, sizeof *acc);
+ *   dp_free_aligned (acc);
+ *   dp_free_aligned (NULL); // nothing to do
+ *   return 0;
+ * }
+ * @endcode
+ *
+ * @param p  A block from dp_mallocn_aligned(), or NULL.
+ */
+static inline void
+dp_free_aligned (void *p)
+{
+  if (!p)
+    return;
+  void *raw;
+  memcpy (&raw, (char *)p - sizeof raw, sizeof raw);
+  free (raw);
 }
 
 /**

@@ -107,7 +107,7 @@ typedef struct
 {
   size_t n, interp, n_surf, n_noncoh, coherent_bins, window_bins, ring_cap,
       frame_n, sl_cn, sl_cnext, map_f;
-  void *map, *ref, *parts, *peak_tops, *ring, *nc_surface, *ref_spec,
+  void *map, *ref, *mag_buf, *parts, *peak_tops, *ring, *nc_surface, *ref_spec,
       *map_work, *map_tiles, *map_spec, *map_rows, *map_off, *map_wt, *blk_raw;
   double carrier_freq_hz;
 } snap_t;
@@ -128,6 +128,7 @@ snap (const dp_correlator_state_t *s)
                .map_f           = s->search->map_f,
                .map             = s->dd_map,
                .ref             = s->search->ref,
+               .mag_buf         = s->mag_buf,
                .parts           = s->search->parts,
                .peak_tops       = s->search->peak_tops,
                .ring            = s->ring,
@@ -276,6 +277,71 @@ same_hits (dp_correlator_state_t *a, dp_correlator_state_t *b)
   return same;
 }
 
+/* The power surface starts on a vector's boundary wherever it was built: at
+   create, by a regrid, and in an engine a blob was restored into (#4202).
+   Several engines live at once, because one plain malloc() of a small block
+   is on the boundary by luck one time in four. The engines are widened,
+   narrowed and destroyed with their surfaces, so an address sanitizer build
+   also sees every free. Sabotage: surface_alloc() and surface_free() over
+   malloc() and free() -> red at create; free() alone in surface_free() ->
+   the allocator aborts. */
+#define ON_BOUNDARY(e) ((uintptr_t)(e)->mag_buf % DP_ALIGNED_BYTES == 0)
+static int
+the_surface_is_on_a_boundary (void)
+{
+  enum
+  {
+    N = 8
+  };
+  dp_correlator_state_t *e[N];
+  int                    made = 1, wide = 1, narrow = 1, restored = 1;
+  for (int i = 0; i < N; i++)
+    {
+      e[i] = make_engine ();
+      DP_REQUIRE_MSG (e[i], "engine");
+      made &= ON_BOUNDARY (e[i]);
+    }
+  DP_CHECK_MSG (made, "after create");
+  for (int i = 0; i < N; i++)
+    {
+      const float *was = e[i]->mag_buf;
+      DP_REQUIRE_MSG (
+          dp_correlator_regrid (e[i], NEW_D, NEW_NC, NEW_WINDOW, NULL, 0.0)
+              == 0,
+          "widen");
+      DP_CHECK_MSG (e[i]->mag_buf != was, "the regrid built a new surface");
+      wide &= ON_BOUNDARY (e[i]);
+    }
+  DP_CHECK_MSG (wide, "after a widening regrid");
+  for (int i = 0; i < N; i++)
+    {
+      DP_REQUIRE_MSG (
+          dp_correlator_configure_search_raw (e[i], 1, NEW_NC, NULL) == DP_OK,
+          "narrow");
+      narrow &= ON_BOUNDARY (e[i]);
+    }
+  DP_CHECK_MSG (narrow, "after the public regrid");
+
+  dp_correlator_state_t *src = make_tiled (FC2);
+  DP_REQUIRE_MSG (src, "the blob's engine");
+  void *blob = malloc (dp__search_state_bytes (src));
+  dp__search_get_state (src, blob);
+  for (int i = 0; i < N; i++)
+    {
+      dp__search_destroy (e[i]);
+      e[i] = make_tiled (FC1);
+      DP_REQUIRE_MSG (e[i] && dp__search_set_state (e[i], blob) == DP_OK,
+                      "restore");
+      restored &= ON_BOUNDARY (e[i]);
+    }
+  DP_CHECK_MSG (restored, "after a state restore at another carrier");
+  for (int i = 0; i < N; i++)
+    dp__search_destroy (e[i]);
+  free (blob);
+  dp__search_destroy (src);
+  return 0;
+}
+
 /* The carrier's two entries, each with every build it makes failed in
    turn. A build before the commit refuses the change: DP_ERR_MEMORY, and
    the engine's grid and map, and its blob byte for byte, stay as they
@@ -391,6 +457,8 @@ main (void)
 {
   DP_CHECK_MSG (threads_follow_the_request () == 0,
                 "a regrid re-applies the thread request");
+  DP_CHECK_MSG (the_surface_is_on_a_boundary () == 0,
+                "the power surface is on a vector's boundary");
 
   /* The carrier sweep: on, moved, off, through both entries. */
   const double pairs[][2] = { { 0.0, FC1 }, { FC1, FC2 }, { FC1, 0.0 } };

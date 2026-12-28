@@ -66,6 +66,7 @@ import json
 import math
 import os
 import random
+import re
 import statistics
 import subprocess
 import sys
@@ -1411,30 +1412,42 @@ def _more(r: dict[str, float | str]) -> tuple[float, float, float]:
 
 
 @functools.cache
-def _held_to() -> dict[str, dict[str, float]]:
-    """What the runs are held to, by carrier, as the rate harness prints it.
-
-    The time `locked` is due in is the point's, and how much later than a
-    second-order loop's its start may be is the receiver's own loop's: it
-    moves with the loop, and nothing of either is typed here.
-    """
-    out = _run(["limits", "--emit"], RATE_HARNESS)
-    return {
-        f"{float(r['fc_ghz']):g}": {
-            k: float(r[k]) for k in ("lock_s", "order_later_ms")
-        }
-        for r in _blocks(out, "the rate harness's `limits`", ("limits",))[
-            "limits"
-        ]
-    }
-
-
 def _lock_s() -> float:
-    return max(r["lock_s"] for r in _held_to().values())
+    """The time `locked` is due in, s: the point's, as the harness says."""
+    out = _run(["limits", "--emit"], RATE_HARNESS)
+    rows = _blocks(out, "the rate harness's `limits`", ("limits",))["limits"]
+    return float(rows[0]["lock_s"])
 
 
-def _later_ms(r: dict[str, float | str]) -> float:
-    return _held_to()[f"{float(r['fc_ghz']):g}"]["order_later_ms"]
+def _later_ms(b: Blocks) -> dict[float, float]:
+    """The most a start may be later than the release's, ms, by carrier."""
+    return {float(r["fc_ghz"]): float(r["later_ms"]) for r in b["later"]}
+
+
+def _later_block(name: str) -> str:
+    """How much later than the release's this receiver's loops settle.
+
+    The release's demodulator has a carrier loop that this tree's has not:
+    its bandwidth and damping are read from the release's own header, and the
+    rate harness works out the rest from the loops as they are built.
+    """
+    path = "native/inc/doppler/async_dsss_receiver/async_dsss_receiver_core.h"
+    header = subprocess.run(
+        ["git", "show", f"{name}:{path}"],
+        capture_output=True, text=True, check=True, cwd=ROOT,
+    ).stdout  # fmt: skip
+    loop = []
+    for key in ("BN_CARRIER", "ZETA"):
+        full = f"DP_ASYNC_DSSS_RX_DEMOD_{key}"
+        got = re.findall(rf"^#define {full} (\S+)$", header, re.M)
+        if len(got) != 1:
+            raise SystemExit(
+                f"async_dsss_receiver: {name} has no `#define {full}`, so "
+                "how much later a start may lock is not known"
+            )
+        loop += got
+    out = _run(["later", *loop, "--emit"], RATE_HARNESS)
+    return "# later\n" + "\n".join(_join([out])["later"]) + "\n"
 
 
 def section_release(b: Blocks) -> None:
@@ -1532,6 +1545,16 @@ def section_release(b: Blocks) -> None:
             ]
             for r in b["starts"]
         ],
+    )
+    R.md()
+    R.md(
+        "A start may be later by what this receiver's loops take to settle "
+        f"beyond {name}'s: "
+        + " and ".join(
+            f"{v:.1f} ms at {fc:g} GHz" for fc, v in _later_ms(b).items()
+        )
+        + ". This limit was computed after these starts had been read, and is "
+        "tighter than the 100 ms the run was started with."
     )
     R.md()
     R.md(
@@ -2938,6 +2961,7 @@ def limits(
     late = max(
         (float(r["diff_ms"]) for r in against["starts"]), default=math.nan
     )
+    most_ms = _later_ms(against)
     over = min(
         (float(r["diff_lo"]) for r in against["control"]), default=math.nan
     )
@@ -2945,21 +2969,19 @@ def limits(
         len(against["starts"]) == 8
         and all(
             int(r["starts"]) >= RELEASE_STARTS
-            and float(r["diff_hi"]) <= _later_ms(r)
+            and float(r["diff_hi"]) <= most_ms[float(r["fc_ghz"])]
             for r in against["starts"]
         )
         and len(against["control"]) == 4
         and all(
-            float(r["diff_lo"]) > _later_ms(r) for r in against["control"]
+            float(r["diff_lo"]) > most_ms[float(r["fc_ghz"])]
+            for r in against["control"]
         ),
         f"[{len(against['starts'])} cells of {RELEASE_STARTS} starts, the "
         f"same draws as {name}] the median start has `locked` at most "
-        + " and ".join(
-            f"{v['order_later_ms']:.0f} ms ({fc} GHz)"
-            for fc, v in _held_to().items()
-        )
-        + f" later than on {name}, at 99% confidence, what a third-order "
-        "loop takes to settle beyond a second-order one: "
+        + " and ".join(f"{v:.1f} ms ({fc:g} GHz)" for fc, v in most_ms.items())
+        + f" later than on {name}, at 99% confidence, what this receiver's "
+        "loops take to settle beyond that one's: "
         f"{late:.0f} ms at the most. With 6 dB less signal than {name} is "
         "given it is over that in every cell, at least "
         f"{over:.0f} ms",
@@ -3287,7 +3309,9 @@ def build(write: bool = True) -> Report:
     section_pass(rate["pass"])
     section_leaves(leaves, cuts)
     against = _blocks(
-        _release_text(), "data/release.txt", ("bursts", "starts", "control")
+        _release_text(),
+        "data/release.txt",
+        ("bursts", "starts", "control", "later"),
     )
     section_release(against)
     events = _noise_data(EVENTS, "events", "events")
@@ -3830,6 +3854,7 @@ def _sweep_certify(base: Path, name: str, errors: int) -> None:
                     ),
                 }
             )
+    later = _later_block(name)
     # Every result is in: now the files and their stamps.
     stamp = run_stamp(ROOT)
     BER_SWEEP.write_text(
@@ -3850,7 +3875,10 @@ def _sweep_certify(base: Path, name: str, errors: int) -> None:
         join_rates([raw[at].result() for at in points]), encoding="utf-8"
     )
     RELEASE.write_text(
-        _csv("bursts", ber) + _csv("starts", lock) + _csv("control", control),
+        _csv("bursts", ber)
+        + _csv("starts", lock)
+        + _csv("control", control)
+        + later,
         encoding="utf-8",
     )
     for path in (BER_PROVENANCE, BER_RATES_PROVENANCE):

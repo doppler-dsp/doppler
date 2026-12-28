@@ -34,16 +34,19 @@
  *           then up to the end, with no slip and never let go
  *   pass-norate  its failing case: the rate the refine gives the carrier loop
  *           taken away at every hand-over
- *   limits  no signal: what the report holds the runs to, read from the point
- *           and from the receiver. The time `locked` is due in, and how much
- *           longer its third-order carrier loop takes to settle than a
- *           second-order one of the same bandwidth
+ *   limits  no signal: the time `locked` is due in, for the report
+ *   later   no signal: how much later than the two-loop receiver's this one's
+ *           loops have settled, for the report. Its loop ahead of the
+ *           despreader is third order and not second, at the same bandwidth;
+ *           the timing loop is the same; and the demodulator's carrier loop,
+ *           whose bandwidth and damping are given, is gone
  *
  * Usage:
  *   async_dsss_receiver_rate --check [--emit]     a few draws, asserted (CI)
  *   async_dsss_receiver_rate slope|hold|search|past|third|pass|
  *                            pass-norate [draws [first]]
- *   async_dsss_receiver_rate limits
+ *   async_dsss_receiver_rate limits [--emit]
+ *   async_dsss_receiver_rate later BN ZETA [--emit]
  */
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
@@ -435,27 +438,29 @@ static const char SLOPE_HEADER[]
     = "# slope\nfc_ghz,esn0_db,rate_hz_s,draws,slope,spread\n";
 
 static void
-limits (const uint8_t *code)
+later (const uint8_t *code, double bn, double zeta)
 {
-  printf ("# limits\nfc_ghz,lock_s,order_later_ms\n");
+  printf ("# later\nfc_ghz,bn_demod,zeta_demod,third_ms,second_ms,demod_ms,"
+          "later_ms\n");
   for (int c = 0; c < 2; c++)
     {
       dp_async_dsss_receiver_state_t *rx
-          = dp_async_dsss_receiver_create_ccsds415 (
-              code, DP_CCSDS_415_SF, FC[c], DP_CCSDS_415_FADE_HOLD_S, true,
-              DP_CCSDS_415_FS, true, NULL);
+          = dp_s415_rx_shipped (code, FC[c], DP_CCSDS_415_FS, true);
       DP_REQUIRE_EXIT (rx != NULL, "the point's receiver");
       dp_carrier_nda_state_t car = rx->car;
-      const double           fs  = rx->chip_rate * (double)rx->spc;
+      const double           ms  = 1e3 / (rx->chip_rate * (double)rx->spc);
       const double delay = DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY (rx->segments);
       DP_CHECK_MSG (car.order == 3, "the point's loop is third order");
-      const double third = dp_carrier_nda_settle_time (&car, delay) / fs;
+      const double third = ms * dp_carrier_nda_settle_time (&car, delay);
       DP_CHECK (dp_carrier_nda_set_order (&car, 2, car.bn) == DP_OK);
-      const double second = dp_carrier_nda_settle_time (&car, delay) / fs;
-      DP_CHECK_MSG (isfinite (third) && third > second && second > 0.0,
-                    "both orders settle, the third later");
-      printf ("%.1f,%g,%.1f\n", FC[c] / 1e9, DP_CCSDS_415_LOCK_S,
-              1e3 * (third - second));
+      const double second = ms * dp_carrier_nda_settle_time (&car, delay);
+      const double demod
+          = 1e3 / rx->symbol_rate
+            * dp_loop_filter_settle_time (bn, zeta, DP_LOOP_FILTER_SETTLE_EPS);
+      DP_CHECK_MSG (isfinite (third) && isfinite (demod) && second > 0.0,
+                    "every loop settles");
+      printf ("%.1f,%g,%g,%.1f,%.1f,%.1f,%.1f\n", FC[c] / 1e9, bn, zeta, third,
+              second, demod, third - second - demod);
       dp_async_dsss_receiver_destroy (rx);
     }
 }
@@ -508,8 +513,9 @@ main (int argc, char **argv)
   const int   chk   = strcmp (what, "--check") == 0;
   const int   emit  = argc > 2 && strcmp (argv[argc - 1], "--emit") == 0;
   const int   n     = argc - emit;
-  const int   draws = n > 2 ? atoi (argv[2]) : 600;
-  const int   first = n > 3 ? atoi (argv[3]) : 1;
+  const int   lat   = strcmp (what, "later") == 0;
+  const int   draws = n > 2 && !lat ? atoi (argv[2]) : 600;
+  const int   first = n > 3 && !lat ? atoi (argv[3]) : 1;
   DP_SAY_TO (emit ? stderr : stdout);
   DP_REQUIRE_MSG (draws > 0 && first >= 0, "draws are a positive count");
   uint8_t code[DP_CCSDS_415_SF];
@@ -522,7 +528,12 @@ main (int argc, char **argv)
       DP_TEST_END ("async_dsss_receiver_rate");
     }
   if (strcmp (what, "limits") == 0)
-    limits (code);
+    printf ("# limits\nlock_s\n%g\n", DP_CCSDS_415_LOCK_S);
+  else if (lat)
+    {
+      DP_REQUIRE_MSG (n == 4, "later takes a bandwidth and a damping");
+      later (code, atof (argv[2]), atof (argv[3]));
+    }
   else if (strcmp (what, "slope") == 0)
     {
       printf (SLOPE_HEADER);
@@ -583,8 +594,9 @@ main (int argc, char **argv)
     }
   else
     DP_REQUIRE_MSG (
-        0, "limits, slope, hold, search, past, third, pass, pass-norate "
-           "or --check");
+        0,
+        "limits, later, slope, hold, search, past, third, pass, pass-norate "
+        "or --check");
   if (emit)
     DP_TEST_EMIT_END ("async_dsss_receiver_rate");
   DP_TEST_END ("async_dsss_receiver_rate");

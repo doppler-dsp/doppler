@@ -27,14 +27,16 @@
  * Usage:  validate_async_dsss_pool_constellation [--check] [--orbits FILE]
  *             [--timing FILE] [--lat DEG] [--days N] [--draws N] [--seed N]
  *             [--threads N]
- *         validate_async_dsss_pool_constellation --tracks [--from S]
+ *         validate_async_dsss_pool_constellation --tracks [--up N | --from S]
  *             [--length S] [--carrier 2.2|2.8] [--age 0|1] [--draw N]
  *             [the options above]
  *         validate_async_dsss_pool_constellation --windows [the options above]
  *   --tracks  writes the satellites up in a short window instead: cc_tracks().
- *             Its start is drawn from the seed, evenly over the days, unless
- *             --from gives one. With no option it is ten seconds at 2.2 GHz
- *             and 35 degrees, and the start is the first that seed 1 draws.
+ *             Its start is drawn from the seed, evenly over every whole
+ *             second of the days with exactly --up satellites up, or with any
+ *             number at --up 0, unless --from gives one. With no option it is
+ *             ten seconds at 2.2 GHz and 35 degrees with ten up at the start,
+ *             the first that seed 1 draws.
  *   --windows prints the starts of the scene's ten-minute windows, and the
  *             rule each is picked by is cc_windows()'s.
  */
@@ -58,6 +60,7 @@
 /** What is counted unless the options say otherwise. */
 #define CC_DAYS 100.0
 #define CC_DRAWS 10u
+#define CC_UP_START 10 /* satellites up where --tracks starts */
 #define CC_WALK_S 0.04 /* --check's own step */
 #define CC_EDGE_DEG 0.2
 #define CC_HALF_RATE_HZ (0.5 * DP_CCSDS_415_SYM)
@@ -460,14 +463,50 @@ cc_count (cc_run_t *r, uint32_t draws, int threads)
 
 /* ── One window's tracks ────────────────────────────────────────────────── */
 
+/* A start for cc_tracks(): seed's first draw of the whole seconds of the days
+   that have exactly `want` satellites up, each as likely, and nothing else
+   about them asked. Prints the rule. NAN when there is none. */
+static double
+cc_start_up (cc_run_t *r, double days, int want, int threads)
+{
+  const size_t n = (size_t)(days * CN_DAY_S);
+  size_t       m;
+  cn_pass_t   *e  = cn_passes (r->c, r->lat, (double)n, &m, threads);
+  int         *up = dp_xcalloc (n + 1, sizeof *up); /* the steps, then sums */
+  size_t       k = 0, at = 0;
+  for (size_t i = 0; i < m; i++)
+    {
+      const double a = fmax (0.0, ceil (e[i].rise));
+      const double b = floor (e[i].set) + 1.0;
+      if (a < (double)n)
+        up[(size_t)a]++;
+      if (a < (double)n && b < (double)n)
+        up[(size_t)b]--;
+    }
+  for (size_t j = 1; j < n; j++)
+    up[j] += up[j - 1];
+  for (size_t j = 0; j < n; j++)
+    k += up[j] == want;
+  /* cn_start()'s draw, over those seconds alone */
+  size_t left = (size_t)cn_start (r->seed, (double)k / CN_DAY_S);
+  while (k && (up[at] != want || left--))
+    at++;
+  printf ("# start: drawn at random by seed %u from every second of %.0f days "
+          "with exactly %d up,\n# which is %.2f%% of them\n",
+          r->seed, days, want, 100.0 * (double)k / (double)n);
+  free (up);
+  free (e);
+  return k ? (double)at : NAN;
+}
+
 /* The satellites of [from, from + len] and, at every whole second each is up,
    both ends too, where it is, what the steering leaves of its Doppler, its
    level and its code phase. A reader joins the knots with straight lines; the
    last block says how far that is off at most, from halfway between every
    two. */
 static int
-cc_tracks (cc_run_t *r, const char *orbits, double from, double len,
-           int threads)
+cc_tracks (cc_run_t *r, const char *orbits, double days, int want, double from,
+           double len, int threads)
 {
   char  line[512];
   FILE *f = fopen (orbits, "r"); /* its source and date, as they stand */
@@ -475,9 +514,13 @@ cc_tracks (cc_run_t *r, const char *orbits, double from, double len,
     fputs (line, stdout);
   if (f)
     fclose (f);
+  const int drawn = isnan (from) && want > 0;
+  if (isnan (from))
+    from = drawn ? cc_start_up (r, days, want, threads)
+                 : cn_start (r->seed, days);
   const double to = from + len, ref = cn_ref_km (r->c);
   double       off[4] = { 0.0 };
-  size_t       up = 0, last = 0;
+  size_t       up = 0, last = 0, first = 0;
   DP_REQUIRE_MSG (from == floor (from) && len == floor (len),
                   "a window starts and ends on a whole second");
   r->end = to;
@@ -504,6 +547,7 @@ cc_tracks (cc_run_t *r, const char *orbits, double from, double len,
         if (t < e->rise || t > e->set)
           continue;
         last += t == to;
+        first += t == from;
         cn_look (e, t, &az, &el);
         for (int k = 0; k < 3; k++)
           f[k] = cn_f (e, r->fc, t + 0.5 * k);
@@ -532,6 +576,8 @@ cc_tracks (cc_run_t *r, const char *orbits, double from, double len,
           off[0], off[1], off[2], off[3]);
   for (size_t i = 0; i < r->n; i++)
     up += r->e[i].rise <= to && r->e[i].set >= to;
+  DP_CHECK_MSG (!drawn || first == (size_t)want,
+                "as many are up at the start as were asked for");
   DP_CHECK_MSG (up == last, "a satellite still up has its last knot at to_s");
   cc_free (r);
   return 0;
@@ -834,9 +880,9 @@ main (int argc, char **argv)
 {
   const char *orbits = CC_DATA_DIR "/starlink-orbits.csv";
   const char *timing = CC_DATA_DIR "/starlink-timing.csv";
-  int         check = 0, threads = 0, tracks = 0, windows = 0;
-  uint32_t    draws = CC_DRAWS;
-  double      days = CC_DAYS, from = NAN, len = 10.0;
+  int      check = 0, threads = 0, tracks = 0, windows = 0, want = CC_UP_START;
+  uint32_t draws = CC_DRAWS;
+  double   days = CC_DAYS, from = NAN, len = 10.0;
   cn_tables_t c;
   cc_run_t    r = {
     .c = &c, .lat = 35.0, .seed = 1, .fc = DP_CCSDS_415_FC_LO, .which = 2
@@ -876,6 +922,8 @@ main (int argc, char **argv)
         threads = atoi (v);
       else if (strcmp (argv[i - 1], "--from") == 0)
         from = atof (v);
+      else if (strcmp (argv[i - 1], "--up") == 0)
+        want = atoi (v);
       else if (strcmp (argv[i - 1], "--length") == 0)
         len = atof (v);
       else if (strcmp (argv[i - 1], "--draw") == 0)
@@ -891,16 +939,14 @@ main (int argc, char **argv)
   if (check)
     {
       DP_REQUIRE (cc_check (&r, threads) == 0);
-      DP_REQUIRE (cc_tracks (&r, orbits, 40000.0, 2.0, threads) == 0);
+      DP_REQUIRE (cc_tracks (&r, orbits, 2.0, CC_UP_START, NAN, 2.0, threads)
+                  == 0);
       cn_free (&c);
       DP_TEST_END ("validate_async_dsss_pool_constellation");
     }
   if (tracks)
     {
-      DP_REQUIRE (cc_tracks (&r, orbits,
-                             isnan (from) ? cn_start (r.seed, days) : from,
-                             len, threads)
-                  == 0);
+      DP_REQUIRE (cc_tracks (&r, orbits, days, want, from, len, threads) == 0);
       cn_free (&c);
       DP_TEST_EMIT_END ("validate_async_dsss_pool_constellation");
     }

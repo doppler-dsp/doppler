@@ -80,28 +80,28 @@ A 60 dB-Hz emitter A; once receiver 0 tracks it with code lock, receiver 1 is se
 
 ### 2.2 A distinct emitter on a strong one's carrier (harness SECOND, `_test_seeds_go_strongest_first_in_index_order`)
 
-A at 70 dB-Hz and a distinct emitter B within 5 Hz of A's carrier, at a drawn code offset and at B's level, run until both receivers' rings have been full for a second. Receiver 1 is seeded on B by hand once receiver 0 tracks A, unless the pool's own search has already taken B (`seeded by the pool`), which it does more often the stronger B is. `if k = 0 were admitted` runs the ghost rule's same tests on the same rings with k = 0 allowed (`dp__async_dsss_pool_ghost_of_any_k()`): the cost of the choice the header declares. B's error rate is against its own payload, over the symbols a caller may use: receiver 1's `locked` and `polarity_known` both 1, with the sign they came with. `before` is the median count of symbols that came sooner. The two frames start together, so A's code-only opening covers B's. The harness's own best-lag meter reads it (one lag over the run, a declared deviation from the shipped `dp_ber_sync()`, #3396): a run with a slip reads high, so a count near the line may move under the shipped meter, not re-measured here. `decodes` counts the draws under 1e-02. Held is not decoding: A shares B's code and carrier, and A's data flips inside most code periods, so A leaks into B's despread at about 1/1023 of its power at any lag. At 31 dB below A, B is held and decodes nothing; with A at 48.8 dB-Hz instead, 10 dB above, the same seed-1 draw at 38.8 dB-Hz decodes at 0.019 with code lock throughout (a one-off build, not this record).
+A at 70 dB-Hz and a distinct emitter B within 5 Hz of A's carrier, at a drawn code offset and at B's level, run until both receivers' rings have been full for a second. Receiver 1 is seeded on B by hand once receiver 0 tracks A, unless the pool's own search has already taken B (`seeded by the pool`), which it does more often the stronger B is. `if k = 0 were admitted` runs the ghost rule's same tests on the same rings with k = 0 allowed (`dp__async_dsss_pool_ghost_of_any_k()`): the cost of the choice the header declares. B's error rate is against its own payload, over the symbols a caller may use: receiver 1's `locked` and `polarity_known` both 1, with the sign they came with. `before` is the median count of symbols that came sooner. The two frames start together, so A's code-only opening covers B's. The harness's own best-lag meter reads it (one lag over the run, a declared deviation from the shipped `dp_ber_sync()`, #3396): a run with a slip reads high, so a count near the line may move under the shipped meter, not re-measured here. `decodes` counts the draws under 1e-02. `with a rate` counts the draws with symbols enough to have one; the median is over all of them, a draw with no rate counted as the worst, and `none` where that is the middle. Held is not decoding: A shares B's code and carrier, and A's data flips inside most code periods, so A leaks into B's despread at about 1/1023 of its power at any lag. At 31 dB below A, B is held and decodes nothing; with A at 48.8 dB-Hz instead, 10 dB above, the same seed-1 draw at 38.8 dB-Hz decodes at 0.019 with code lock throughout (a one-off build, not this record).
 
-| GHz | B, dB-Hz | scored | released by the rule | if k = 0 were admitted | seeded by the pool | decodes | B's median BER | before |
-|---|---|---|---|---|---|---|---|---|
-| 2.2 | 38.8 | 20 of 20 | 0 of 20 [0.00, 0.16] | 12 of 20 [0.39, 0.78] | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 3.8e-01 | 3616 |
-| 2.2 | 42.0 | 20 of 20 | 1 of 20 [0.01, 0.24] | 10 of 20 [0.30, 0.70] | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 3.4e-01 | 3518 |
-| 2.2 | 44.0 | 20 of 20 | 1 of 20 [0.01, 0.24] | 8 of 20 [0.22, 0.61] | 0 of 20 [0.00, 0.16] | 4 of 20 [0.08, 0.42] | 1.2e-02 | 2776 |
-| 2.2 | 46.0 | 20 of 20 | 1 of 20 [0.01, 0.24] | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 8 of 20 [0.22, 0.61] | 7.5e-04 | 944 |
-| 2.2 | 50.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 5 of 20 [0.11, 0.47] | 18 of 20 [0.70, 0.97] | 0.0e+00 | 944 |
-| 2.2 | 56.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 20 of 20 [0.84, 1.00] | 20 of 20 [0.84, 1.00] | 0.0e+00 | 367 |
-| 2.2 | 60.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 20 of 20 [0.84, 1.00] | 20 of 20 [0.84, 1.00] | 0.0e+00 | 367 |
-| 2.2 | 64.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 20 of 20 [0.84, 1.00] | 20 of 20 [0.84, 1.00] | 0.0e+00 | 367 |
-| 2.2 | 70.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 20 of 20 [0.84, 1.00] | 20 of 20 [0.84, 1.00] | 0.0e+00 | 367 |
-| 2.8 | 38.8 | 20 of 20 | 0 of 20 [0.00, 0.16] | 10 of 20 [0.30, 0.70] | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 3.7e-01 | 1644 |
-| 2.8 | 42.0 | 20 of 20 | 1 of 20 [0.01, 0.24] | 10 of 20 [0.30, 0.70] | 0 of 20 [0.00, 0.16] | 2 of 20 [0.03, 0.30] | 3.8e-01 | 1440 |
-| 2.8 | 44.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 5 of 20 [0.11, 0.47] | 0 of 20 [0.00, 0.16] | 8 of 20 [0.22, 0.61] | 3.0e-01 | 1190 |
-| 2.8 | 46.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 1 of 20 [0.01, 0.24] | 4 of 20 [0.08, 0.42] | 10 of 20 [0.30, 0.70] | 0.0e+00 | 1171 |
-| 2.8 | 50.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 6 of 20 [0.15, 0.52] | 18 of 20 [0.70, 0.97] | 0.0e+00 | 1106 |
-| 2.8 | 56.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 20 of 20 [0.84, 1.00] | 20 of 20 [0.84, 1.00] | 0.0e+00 | 438 |
-| 2.8 | 60.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 20 of 20 [0.84, 1.00] | 20 of 20 [0.84, 1.00] | 0.0e+00 | 438 |
-| 2.8 | 64.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 20 of 20 [0.84, 1.00] | 20 of 20 [0.84, 1.00] | 0.0e+00 | 438 |
-| 2.8 | 70.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 20 of 20 [0.84, 1.00] | 20 of 20 [0.84, 1.00] | 0.0e+00 | 600 |
+| GHz | B, dB-Hz | scored | released by the rule | if k = 0 were admitted | seeded by the pool | decodes | with a rate | B's median BER | before |
+|---|---|---|---|---|---|---|---|---|---|
+| 2.2 | 38.8 | 20 of 20 | 0 of 20 [0.00, 0.16] | 12 of 20 [0.39, 0.78] | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 8 of 20 | none | 3616 |
+| 2.2 | 42.0 | 20 of 20 | 1 of 20 [0.01, 0.24] | 10 of 20 [0.30, 0.70] | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 7 of 20 | none | 3518 |
+| 2.2 | 44.0 | 20 of 20 | 1 of 20 [0.01, 0.24] | 8 of 20 [0.22, 0.61] | 0 of 20 [0.00, 0.16] | 4 of 20 [0.08, 0.42] | 8 of 20 | none | 2776 |
+| 2.2 | 46.0 | 20 of 20 | 1 of 20 [0.01, 0.24] | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 8 of 20 [0.22, 0.61] | 11 of 20 | 1.6e-01 | 944 |
+| 2.2 | 50.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 5 of 20 [0.11, 0.47] | 18 of 20 [0.70, 0.97] | 18 of 20 | 0.0e+00 | 944 |
+| 2.2 | 56.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 20 of 20 [0.84, 1.00] | 20 of 20 [0.84, 1.00] | 20 of 20 | 0.0e+00 | 367 |
+| 2.2 | 60.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 20 of 20 [0.84, 1.00] | 20 of 20 [0.84, 1.00] | 20 of 20 | 0.0e+00 | 367 |
+| 2.2 | 64.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 20 of 20 [0.84, 1.00] | 20 of 20 [0.84, 1.00] | 20 of 20 | 0.0e+00 | 367 |
+| 2.2 | 70.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 20 of 20 [0.84, 1.00] | 20 of 20 [0.84, 1.00] | 20 of 20 | 0.0e+00 | 367 |
+| 2.8 | 38.8 | 20 of 20 | 0 of 20 [0.00, 0.16] | 10 of 20 [0.30, 0.70] | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 13 of 20 | 3.9e-01 | 1644 |
+| 2.8 | 42.0 | 20 of 20 | 1 of 20 [0.01, 0.24] | 10 of 20 [0.30, 0.70] | 0 of 20 [0.00, 0.16] | 2 of 20 [0.03, 0.30] | 15 of 20 | 3.8e-01 | 1440 |
+| 2.8 | 44.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 5 of 20 [0.11, 0.47] | 0 of 20 [0.00, 0.16] | 8 of 20 [0.22, 0.61] | 17 of 20 | 3.6e-01 | 1190 |
+| 2.8 | 46.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 1 of 20 [0.01, 0.24] | 4 of 20 [0.08, 0.42] | 10 of 20 [0.30, 0.70] | 13 of 20 | 1.4e-01 | 1171 |
+| 2.8 | 50.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 6 of 20 [0.15, 0.52] | 18 of 20 [0.70, 0.97] | 18 of 20 | 0.0e+00 | 1106 |
+| 2.8 | 56.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 20 of 20 [0.84, 1.00] | 20 of 20 [0.84, 1.00] | 20 of 20 | 0.0e+00 | 438 |
+| 2.8 | 60.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 20 of 20 [0.84, 1.00] | 20 of 20 [0.84, 1.00] | 20 of 20 | 0.0e+00 | 438 |
+| 2.8 | 64.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 20 of 20 [0.84, 1.00] | 20 of 20 [0.84, 1.00] | 20 of 20 | 0.0e+00 | 438 |
+| 2.8 | 70.0 | 20 of 20 | 0 of 20 [0.00, 0.16] | 0 of 20 [0.00, 0.16] | 20 of 20 [0.84, 1.00] | 20 of 20 [0.84, 1.00] | 20 of 20 | 0.0e+00 | 600 |
 
 
 ### 2.3 One emitter, a pool of four searching (harness ALONE, `_test_duplicates_keep_the_first`)

@@ -1191,6 +1191,7 @@ typedef struct
                                     state changes.                      */
   uint64_t tlm_due;            /**< The next period's first sample.     */
   int      tlm_state_was;      /**< The state last reported.            */
+  int32_t tlm_pol_known; /**< "<prefix>.polarity_known" id, -1 detached. */
   dp_tlm_event_t tlm_desp; /**< A sum of the period's despread signal. */
   int32_t tlm_desp_i;    /**< "<prefix>.despread.i" id, -1 detached.   */
   int32_t tlm_desp_q;    /**< "<prefix>.despread.q" id, -1 detached.   */
@@ -1836,6 +1837,10 @@ typedef struct
    *   this period re-marked the code loop's hold point (both up; always 0
    *   with carrier_freq_hz set, where the seed's stays; the carrier's moves
    *   whenever both are up); once per code period while tracking;
+   * - "<prefix>.polarity_known" -- whether the sign of the symbols is known,
+   *   0 or 1 (dp_async_dsss_receiver_get_polarity_known()), as each period
+   *   begins; always 0 with the reference off; once per code period while
+   *   tracking;
    * - "<prefix>.release" -- the release clock: how long both flags have
    *   been down (the symbol flag alone with reacquire), as a fraction of
    *   the hold time, so the receiver is released once it passes 1; 0 while a
@@ -1889,7 +1894,7 @@ typedef struct
    * ...                                                    "rx.refu")))
    * ['rx.had_lock', 'rx.handover_hz', 'rx.ho_src', 'rx.hold', 'rx.refused', 'rx.state', 'rx.sym.den', 'rx.sym.lock', 'rx.sym.locked', 'rx.sym.num']
    * >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.p", "rx.cn")))
-   * ['rx.cn0', 'rx.phase.car', 'rx.phase.code']
+   * ['rx.cn0', 'rx.phase.car', 'rx.phase.code', 'rx.polarity_known']
    * >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ref"))
    * ['rx.ref_fine.fill', 'rx.ref_fine.hz', 'rx.ref_fine.i', 'rx.ref_fine.n', 'rx.ref_fine.q', 'rx.ref_fine.snr_db', 'rx.ref_fine.thr_db', 'rx.refused']
    * >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ep"))

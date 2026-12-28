@@ -198,6 +198,7 @@ _Composed receiver state._ [More...](#detailed-description)
 |  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_period**](#variable-tlm_period)  <br> |
 |  int32\_t | [**tlm\_phase\_car**](#variable-tlm_phase_car)  <br> |
 |  int32\_t | [**tlm\_phase\_code**](#variable-tlm_phase_code)  <br> |
+|  int32\_t | [**tlm\_pol\_known**](#variable-tlm_pol_known)  <br> |
 |  char | [**tlm\_prefix**](#variable-tlm_prefix)  <br> |
 |  int32\_t | [**tlm\_refused**](#variable-tlm_refused)  <br> |
 |  int32\_t | [**tlm\_release**](#variable-tlm_release)  <br> |
@@ -3143,6 +3144,23 @@ int32_t dp_async_dsss_receiver_state_t::tlm_phase_code;
 
 
 "&lt;prefix&gt;.phase.code" id, -1 detached. 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_pol\_known 
+
+```C++
+int32_t dp_async_dsss_receiver_state_t::tlm_pol_known;
+```
+
+
+
+"&lt;prefix&gt;.polarity\_known" id, -1 detached. 
 
 
         

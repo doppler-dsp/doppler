@@ -115,16 +115,16 @@ Each window's record is held against the same figure worked out from a probe bes
 
 | object | records | worst error, samples | of four other cuts, differ | worst error by the block's index |
 |---|---|---|---|---|
-| Dll | 2,254 | 0 | 0 | 19,955 |
-| Dll, partials | 2,254 | 0 | 0 | 19,955 |
-| Dll, aided | 3,869 | 0 | 0 | 19,960 |
+| Dll | 2,898 | 0 | 0 | 19,955 |
+| Dll, partials | 2,898 | 0 | 0 | 19,955 |
+| Dll, aided | 4,513 | 0 | 0 | 19,960 |
 | Costas | 17,500 | 0 | 0 | 19,999 |
 | SymbolSync | 12,495 | 0 | 0 | 19,997 |
 | RateSync | 19,976 | 0 | 0 | 19,995 |
 | MpskReceiver | 37,455 | 0 | 0 | 19,995 |
 | Correlator | 1,610 | 0 | 0 | 19,963 |
 | CarrierAcquisition | 1,250 | 0 | 0 | 19,999 |
-| Despreader | 4,508 | 0 | 0 | 19,955 |
+| Despreader | 5,152 | 0 | 0 | 19,955 |
 
 Each object runs on 20,000 samples of a signal it is made for, one sample at a time. The push after which a record is there is the sample its event was observed on. The same signal is then cut into blocks of 1,000, of 4,096, of random sizes and into one, and the records compared byte for byte. The `Despreader`'s values are compared to 0.001: its carrier mix moves its last bits with the cut.
 

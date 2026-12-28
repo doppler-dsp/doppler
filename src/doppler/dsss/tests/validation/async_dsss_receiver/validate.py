@@ -58,9 +58,11 @@ gate.
 from __future__ import annotations
 
 import csv
+import functools
 import json
 import math
 import os
+import random
 import statistics
 import subprocess
 import sys
@@ -97,6 +99,24 @@ BER_PROVENANCE = DATA / "ber_sweep_provenance.txt"
 BER_RATES = DATA / "ber_rates.txt"
 BER_RATES_PROVENANCE = DATA / "ber_rates_provenance.txt"
 OTHER_FS = ("12",)
+#: The same points on the link without pre-compensation, at every rate.
+BER_RAW = DATA / "ber_raw.txt"
+#: Section 2.15's runs: the points on the release named by BASE, draw for
+#: draw, and the short starts of both; and where and on what they ran.
+RELEASE = DATA / "release.txt"
+RELEASE_PROVENANCE = DATA / "release_provenance.txt"
+#: Errors on both sides at which 1.06 times as many is just seen at 99%.
+RELEASE_MORE = 1.06
+#: The most the median time to `locked` may be behind the release's, ms: the
+#: one figure here that is a decision, not derived.
+RELEASE_LATER_MS = 100.0
+#: Doppler rates a release without the raw setting is still at home with,
+#: Hz/s, and the bursts a cell there.
+RELEASE_RATES = ("29.4", "100")
+RELEASE_BURSTS = 20
+#: Short starts a cell, and how long each runs, s.
+RELEASE_STARTS = 200
+RELEASE_START_S = 3
 LOSS_SWEEP = DATA / "loss_sweep.txt"
 # Where and on what the full sweeps ran: `--sweep` writes it, the report
 # names it, so a regenerated report carries its machine and commit.
@@ -175,6 +195,11 @@ LEAVES_DRAWS = {
 LEAVES_TWIN = {"other": 2, "same": 2, "code": 1}
 #: The fewest draws a row's limit is asserted on.
 LEAVES_LEAST = {"other": 300, "same": 150, "code": 8, "steady": 4}
+#: The random events' draws, their control's, and the fewest stretches: a draw
+#: has seven, one after each event and the first.
+EVENTS_DRAWS = 112
+EVENTS_CONTROL = 28
+EVENTS_LEAST = 7 * EVENTS_DRAWS
 #: Section 2.13's runs at the steepest rate a second-order loop is given: the
 #: starts a carrier, and the machine and commit they ran on.
 RATE = DATA / "rate.txt"
@@ -183,6 +208,11 @@ RATE_DRAWS = 600
 #: Starts a carrier from the receiver's own search, and past either limit.
 RATE_SEARCH_DRAWS = 1200
 RATE_PAST_DRAWS = 200
+#: A minute over the peak of the raw link's steepest pass: draws a cell, and
+#: with the loop's rate taken away.
+PASS_DRAWS = 60
+PASS_LOCK_S = 20.0  # DP_CCSDS_415_LOCK_S
+PASS_NO_RATE_DRAWS = 10
 #: The harness's START_S: a start has its flags up this long after the
 #: hand-over.
 RATE_START_S = 2.0
@@ -245,13 +275,16 @@ Blocks = dict[str, Rows]
 _TEXT = {"held", "start"}
 
 
-def _run(args: list[str], harness: Path = HARNESS) -> str:
+def _run(
+    args: list[str], harness: Path = HARNESS, passing: bool = True
+) -> str:
     """Run a harness; its stdout, or a hard failure that says why.
 
     A missing binary, or a run whose own assertions failed, is a failure
     rather than a skip: this report has no measurement of its own, and a
     skipped or half-run one is indistinguishable from a passing one in a
-    log. `make build` builds both.
+    log. `make build` builds both. A trial at too few errors to show the
+    loss's limit fails that limit, and is read all the same: `passing` False.
     """
     if not harness.exists():
         raise SystemExit(
@@ -262,7 +295,7 @@ def _run(args: list[str], harness: Path = HARNESS) -> str:
     run = subprocess.run(
         [str(harness), *args], capture_output=True, text=True, check=False
     )
-    if run.returncode != 0:
+    if run.returncode != 0 and (passing or not run.stdout):
         raise SystemExit(
             f"async_dsss_receiver: `{harness.name} {' '.join(args)}` failed "
             f"(exit {run.returncode}):\n{run.stderr[-2000:]}"
@@ -385,16 +418,16 @@ def _ber_sweep() -> Blocks:
     return blocks
 
 
-def _ber_rates() -> Rows:
-    if not BER_RATES.exists():
+def _ber_rates(path: Path = BER_RATES) -> Rows:
+    if not path.exists():
         raise SystemExit(
-            "async_dsss_receiver: data/ber_rates.txt is missing -- run this "
-            "validator with --sweep-ber"
+            f"async_dsss_receiver: data/{path.name} is missing -- run "
+            "`make validate-async-receiver-certify`"
         )
     return _with_kinds(
         _blocks(
-            BER_RATES.read_text(encoding="utf-8"),
-            "data/ber_rates.txt",
+            path.read_text(encoding="utf-8"),
+            f"data/{path.name}",
             ("ber", "split"),
         )
     )
@@ -611,8 +644,8 @@ LOSS_STAGES = (
 )
 
 
-def section_rates(rows: Rows) -> None:
-    """Section 2.6's points again, at the other certified capture rate."""
+def section_rates(rows: Rows, raw: Rows) -> None:
+    """Section 2.6's points again: the other capture rate, the raw link."""
     R.md("#### At the other capture rate (`data/ber_rates.txt`)")
     R.md()
     R.md(
@@ -622,6 +655,20 @@ def section_rates(rows: Rows) -> None:
         "is inside the loss beside it. Held to the same limit (section 4)."
     )
     R.md()
+    _rates_table(rows)
+    R.md("#### Without pre-compensation (`data/ber_raw.txt`)")
+    R.md()
+    R.md(
+        "The same points and error count on the raw link's receiver, at both "
+        "capture rates: the offset uniform over what the link has at its "
+        "carrier, on its way to zero as fast as an overhead pass's moves. "
+        "Held to the same limit."
+    )
+    R.md()
+    _rates_table(raw)
+
+
+def _rates_table(rows: Rows) -> None:
     R.table(
         [
             "capture",
@@ -1218,6 +1265,123 @@ def section_epoch(rows: Rows) -> None:
                 ", ".join(str(x) for x in r["steps"]),
             ]
             for r in rows
+        ],
+    )
+    R.md()
+
+
+def _release_text() -> str:
+    if not RELEASE.exists():
+        raise SystemExit(
+            "async_dsss_receiver: data/release.txt is missing -- run `make "
+            "validate-async-receiver-certify`"
+        )
+    return RELEASE.read_text(encoding="utf-8")
+
+
+def _more(r: dict[str, float | str]) -> tuple[float, float, float]:
+    """How many times the release's errors, and the 99% interval.
+
+    Two counts of rare errors, taken as independent. The draws are the same,
+    so where the errors are the noise's own the interval is too wide.
+    """
+    new, old = float(r["new_errors"]), float(r["old_errors"])
+    if not (new and old):
+        return math.nan, math.nan, math.nan
+    ratio = new / old
+    half = math.exp(2.576 * math.sqrt(1.0 / new + 1.0 / old))
+    return ratio, ratio / half, ratio * half
+
+
+def section_release(b: Blocks) -> None:
+    """Section 2.15: the points and the starts on a release as well."""
+    said = RELEASE_PROVENANCE.read_text(encoding="utf-8").strip()
+    name = said.rsplit(" ", 1)[1]
+    R.md(f"### 2.15 Against {name} (`data/release.txt`)")
+    R.md()
+    R.md(
+        f"The error-rate harness and the pull-in harness as {name} had them, "
+        "built from its tag, beside this tree's. A seed is the same signal "
+        "and noise on both. Errors are counted over the bursts that settled "
+        "and did not slip on either, every symbol of them. Run on "
+        f"{said}, by `make validate-async-receiver-certify`."
+    )
+    R.md()
+    R.md(
+        f"{name} has one receiver for both links, so the raw rows compare it "
+        "with the raw setting, whose offsets are drawn over the raw span: "
+        "the noise is the same, the offset is not. These rows are measured "
+        "and nothing is asserted on them."
+    )
+    R.md()
+
+    def both(r: dict[str, float | str], k: str) -> str:
+        return f"{int(r['new_' + k])}, {int(r['old_' + k])}"
+
+    R.table(
+        [
+            "link",
+            "Doppler rate",
+            "capture",
+            "carrier",
+            "Es/N0",
+            "bursts",
+            f"settled: now, {name}",
+            "slipped",
+            "errors",
+            "times as many (99% interval)",
+        ],
+        [
+            [
+                str(r["link"]),
+                f"{float(r['rate_hz_s']):g} Hz/s",
+                f"{float(r['fs_msps']):.0f} MSa/s",
+                f"{float(r['fc_ghz']):.1f} GHz",
+                f"{float(r['esn0_db']):.0f} dB",
+                f"{int(r['bursts'])}",
+                both(r, "settled"),
+                both(r, "slipped"),
+                both(r, "errors"),
+                "{:.3f} ({:.3f} to {:.3f})".format(*_more(r))
+                if min(float(r["new_errors"]), float(r["old_errors"])) >= 100
+                else "too few",
+            ]
+            for r in b["bursts"]
+        ],
+    )
+    R.md()
+    R.md(
+        f"**Time to `locked`**, {RELEASE_STARTS} starts a cell of "
+        f"{RELEASE_START_S} s, from the signal's first sample: the median "
+        "and 95% of the starts, and the median of the differences start by "
+        "start, with its 99% interval (bootstrap). A start not locked in its "
+        "run counts as the latest."
+    )
+    R.md()
+    R.table(
+        [
+            "carrier",
+            "Es/N0",
+            "Doppler rate",
+            f"locked: now, {name}",
+            "median, 95%: now",
+            name,
+            "later by",
+        ],
+        [
+            [
+                f"{float(r['fc_ghz']):.1f} GHz",
+                f"{float(r['esn0_db']):.0f} dB",
+                f"{float(r['rate_hz_s']):g} Hz/s",
+                f"{both(r, 'locked')} of {int(r['starts'])}",
+                f"{float(r['new_med_ms']):.0f}, "
+                f"{float(r['new_p95_ms']):.0f} ms",
+                f"{float(r['old_med_ms']):.0f}, "
+                f"{float(r['old_p95_ms']):.0f} ms",
+                f"{float(r['diff_ms']):.0f} ms "
+                f"({float(r['diff_lo']):.0f} to {float(r['diff_hi']):.0f})",
+            ]
+            for r in b["starts"]
         ],
     )
     R.md()
@@ -2202,6 +2366,8 @@ def limits(
     other: Rows,
     epochs: Rows,
     rate: Blocks,
+    raw: Rows,
+    against: Blocks,
 ) -> None:
     R.md("## 4. Limits — claims a caller may rely on")
     R.md()
@@ -2357,6 +2523,31 @@ def limits(
         f"locks: none of {n} lost, with up to "
         f"{max(float(r['start_share']) for r in rate['third']):.2f} of the "
         "loop's start budget used",
+    )
+    cells = _pass_cells(rate["pass"])
+    good = {c: at for c, at in cells.items() if c[0] == "refine"}
+    n, *bad = _rate_sum(
+        [r for at in good.values() for r in at],
+        "draws",
+        "late",
+        "slipped",
+        "flag_down",
+    )
+    ctl = [r for c, at in cells.items() if c[0] != "refine" for r in at]
+    n_ctl, *lost = _rate_sum(ctl, "draws", "late", "slipped", "flag_down")
+    R.limit(
+        len(good) == 4
+        and all(
+            _rate_sum(at, "draws")[0] >= PASS_DRAWS for at in good.values()
+        )
+        and bad == [0, 0, 0]
+        and n_ctl > 0
+        and sum(lost) >= n_ctl,
+        f"without pre-compensation, over the peak of the steepest pass, "
+        f"{n} runs of a minute at 4 and 10 dB are all `locked` within "
+        f"{PASS_LOCK_S:g} s and stay so to the end with no slip, "
+        f"{PASS_DRAWS} a cell; with the loop's rate taken away none of "
+        f"{n_ctl} is",
     )
     try:
         Ccsds415Receiver(
@@ -2524,10 +2715,15 @@ def limits(
         f"every point: at most {float(top['data_loss_hi_db']):.2f} dB, at "
         f"{float(top['fc_ghz']):.1f} GHz and {float(top['esn0_db']):.0f} dB",
     )
-    # The other capture rates, held to every condition the 11 MSa/s points
-    # are, and to being all there.
-    for fs in OTHER_FS:
-        at = [r for r in other if float(r["fs_msps"]) == float(fs)]
+    # The other capture rates and the raw link, held to every condition the
+    # 11 MSa/s points are, and to being all there.
+    for where, fs, rows in [
+        (f"in a {fs} MSa/s capture", fs, other) for fs in OTHER_FS
+    ] + [
+        (f"without pre-compensation in a {fs} MSa/s capture", fs, raw)
+        for fs in ("11", *OTHER_FS)
+    ]:
+        at = [r for r in rows if float(r["fs_msps"]) == float(fs)]
         want = {(float(fc), float(es)) for fc, es in BER_POINTS}
         high = max((float(r["data_loss_hi_db"]) for r in at), default=math.nan)
         R.limit(
@@ -2541,12 +2737,44 @@ def limits(
                 and float(r["data_loss_hi_db"]) <= LOSS_LIMIT_DB
                 for r in at
             ),
-            f"[the committed sweep in a {fs} MSa/s capture, {len(at)} points] "
+            f"[the committed sweep {where}, {len(at)} points] "
             f"on data symbols the receiver is within {LOSS_LIMIT_DB:.0f} dB "
             f"of the BPSK bound at every point, at most {high:.2f} dB "
             f"at 99% confidence, and "
             "every burst settles and ends aligned",
         )
+    name = RELEASE_PROVENANCE.read_text(encoding="utf-8").split()[-1]
+    at = [r for r in against["bursts"] if r["link"] != "raw"]
+    most = max((_more(r)[0] for r in at), default=math.nan)
+    R.limit(
+        len(at) == len(BER_POINTS) * (1 + len(OTHER_FS))
+        and all(
+            _more(r)[0] <= RELEASE_MORE
+            and float(r["old_errors"]) >= LOSS_ERRORS
+            and int(r["new_settled"]) == int(r["bursts"])
+            and int(r["new_slipped"]) == 0
+            for r in at
+        ),
+        f"[{len(at)} points, the same draws as {name}] at most "
+        f"{RELEASE_MORE:g} times {name}'s errors at any point, which is what "
+        f"{BER_ERRORS:,} errors on each can show at 99%: {most:.3f} at the "
+        "most, with every burst settled and none slipped",
+    )
+    late = max(
+        (float(r["diff_ms"]) for r in against["starts"]), default=math.nan
+    )
+    R.limit(
+        len(against["starts"]) == 8
+        and all(
+            int(r["starts"]) >= RELEASE_STARTS
+            and float(r["diff_hi"]) <= RELEASE_LATER_MS
+            for r in against["starts"]
+        ),
+        f"[{len(against['starts'])} cells of {RELEASE_STARTS} starts, the "
+        f"same draws as {name}] the median start has `locked` at most "
+        f"{RELEASE_LATER_MS:.0f} ms later than on {name}, at 99% confidence: "
+        f"{late:.0f} ms at the most",
+    )
 
 
 def _rate_cells(rows: Rows) -> dict[tuple[str, int], Rows]:
@@ -2674,6 +2902,66 @@ def section_rate(hold: Rows, past: Rows, slope: Rows, third: Rows) -> None:
     )
 
 
+def _pass_cells(rows: Rows) -> dict[tuple[str, int, float], Rows]:
+    """A pass's rows by where the loop's rate is from, Es/N0 and carrier."""
+    cells: dict[tuple[str, int, float], Rows] = {}
+    for r in rows:
+        key = str(r["rate_from"]), int(r["esn0_db"]), float(r["fc_ghz"])
+        cells.setdefault(key, []).append(r)
+    return dict(sorted(cells.items(), key=lambda c: (c[0][0] == "none", c[0])))
+
+
+def section_pass(rows: Rows) -> None:
+    """The rest of section 2.13: the raw link on its steepest pass."""
+    R.md("#### Over the peak of a pass, without pre-compensation")
+    R.md()
+    R.md(
+        "The receiver the raw link gets, `Ccsds415Receiver` with "
+        "`precompensated=False`, from its own search, on the pass model's "
+        "steepest pass: the lowest altitude, overhead, with the Earth's "
+        "rotation against it. It hears a minute, the largest rate in the "
+        "middle. The code phase and the frame's start are drawn. In the last "
+        "rows the rate the refine measured is taken from the carrier loop at "
+        "every hand-over. 11 MSa/s."
+    )
+    R.md()
+    table = []
+    for (given, es, fc), at in _pass_cells(rows).items():
+        n, late, slip, down = _rate_sum(
+            at, "draws", "late", "slipped", "flag_down"
+        )
+        some = n > late
+        table.append(
+            [
+                "the refine's" if given == "refine" else "taken away",
+                f"{fc:.1f} GHz",
+                f"{es} dB",
+                f"{float(at[0]['peak_hz_s']):,.0f} Hz/s",
+                f"{n}",
+                f"{late}",
+                f"{slip}",
+                f"{down}",
+                f"{max(float(r['latest_lock_s']) for r in at):.2f} s"
+                if some
+                else "none",
+            ]
+        )
+    R.table(
+        [
+            "the loop's rate",
+            "carrier",
+            "Es/N0",
+            "largest rate",
+            "draws",
+            f"not `locked` in {PASS_LOCK_S:g} s",
+            "slipped",
+            "a flag down after",
+            "latest lock",
+        ],
+        table,
+    )
+
+
 def _takeaways(sw: Blocks, bsw: Blocks) -> list[str]:
     loss = [float(r["data_loss_db"]) for r in bsw["ber"]]
     es = [float(r["esn0_db"]) for r in bsw["ber"]]
@@ -2769,7 +3057,7 @@ def build(write: bool = True) -> Report:
     sw = _sweep()
     bsw = _ber_sweep()
     lsw = _loss_sweep()
-    rates = _ber_rates()
+    rates, raw = _ber_rates(), _ber_rates(BER_RAW)
     if write:
         _write_csv(d)
     d["ber"] = _with_kinds(d)
@@ -2777,7 +3065,7 @@ def build(write: bool = True) -> Report:
         _plot_ber(bsw["ber"])
         _plot_loss(bsw["burst"])
     characterise(d, sw, bsw, ns, nr, sr)
-    section_rates(rates)
+    section_rates(rates, raw)
     section_loss(lsw)
     section_pullin(_pullin_windows())
     section_speed()
@@ -2791,10 +3079,15 @@ def build(write: bool = True) -> Report:
     section_epoch(epochs)
     rate = {
         name: _noise_data(RATE, name, "rate")
-        for name in ("hold", "past", "slope", "third")
+        for name in ("hold", "past", "slope", "third", "pass")
     }
     section_rate(rate["hold"], rate["past"], rate["slope"], rate["third"])
+    section_pass(rate["pass"])
     section_leaves(leaves, cuts)
+    against = _blocks(
+        _release_text(), "data/release.txt", ("bursts", "starts")
+    )
+    section_release(against)
     review(sw, bsw)
     limits(
         d,
@@ -2810,6 +3103,8 @@ def build(write: bool = True) -> Report:
         rates,
         epochs,
         rate,
+        raw,
+        against,
     )
     R.executive("AsyncDsssReceiver", _takeaways(sw, bsw))
     R.summary(
@@ -2852,7 +3147,7 @@ def build(write: bool = True) -> Report:
             + " and ".join(OTHER_FS)
             + " MSa/s capture, on "
             + BER_RATES_PROVENANCE.read_text(encoding="utf-8").strip()
-            + "."
+            + ", with `data/ber_raw.txt`."
             if SWEEP_PROVENANCE.exists()
             else ""
         )
@@ -2976,6 +3271,14 @@ def _sweep_rate() -> None:
     ]
     jobs += [["third", "30", str(1 + i * 30), "--emit"] for i in range(5)]
     jobs += [["slope", "4", str(1 + 4 * i), "--emit"] for i in range(2)]
+    jobs += [
+        [what, "1", str(1 + i), "--emit"]
+        for what, draws in (
+            ("pass", PASS_DRAWS),
+            ("pass-norate", PASS_NO_RATE_DRAWS),
+        )
+        for i in range(draws)
+    ]
     with ThreadPoolExecutor(os.cpu_count() or 1) as pool:
         outs = list(pool.map(lambda a: _run(a, RATE_HARNESS), jobs))
     RATE.write_text(
@@ -3080,6 +3383,317 @@ def _sweep_leaves() -> None:
     LEAVES_PROVENANCE.write_text(run_stamp(ROOT) + "\n", encoding="utf-8")
 
 
+def _csv(name: str, rows: list[dict[str, object]]) -> str:
+    lines = [",".join(rows[0])]
+    lines += [",".join(str(v) for v in r.values()) for r in rows]
+    return "\n".join([f"# {name}", *lines]) + "\n"
+
+
+def _release_name(harness: Path, base: Path) -> Path:
+    """The same program in the other tree's build."""
+    return base / "native/validation" / harness.name
+
+
+def _burst(args: list[str], harness: Path) -> dict[str, float]:
+    """The row of one `--burst`, by the names a sweep of it prints."""
+    head = _burst_head(harness)
+    row = _run(args, harness).rstrip("\n").split("\n")[-1].split(",")
+    if len(row) != len(head):
+        raise SystemExit(
+            f"async_dsss_receiver: `{harness.name}`: a burst's "
+            f"row has {len(row)} fields, its header {len(head)}"
+        )
+    return {k: float(v) for k, v in zip(head, row)}
+
+
+@functools.cache
+def _burst_head(harness: Path) -> list[str]:
+    point = ["--point", "2.8", "7", "--errors", "1", "--emit"]
+    lines = _run(point, harness, passing=False).split("\n")
+    return lines[lines.index("# burst") + 1].split(",")
+
+
+def _release_cell(new: Rows, old: Rows) -> dict[str, object]:
+    """Bursts of one cell on both versions, over the draws both ran."""
+    pair = {float(r["seed"]): r for r in old}
+    both = [
+        (r, pair[float(r["seed"])]) for r in new if float(r["seed"]) in pair
+    ]
+    out: dict[str, object] = {"bursts": len(both)}
+    for i, name in enumerate(("new", "old")):
+        rows = [p[i] for p in both]
+        out[f"{name}_settled"] = sum(int(r["settled"]) for r in rows)
+        out[f"{name}_slipped"] = sum(int(r["slipped"]) for r in rows)
+        # Only where both have a figure, so the two count the same bits.
+        rows = [
+            p[i]
+            for p in both
+            if all(int(q["settled"]) and not int(q["slipped"]) for q in p)
+        ]
+        out[f"{name}_errors"] = sum(int(r["errors"]) for r in rows)
+        out[f"{name}_scored"] = sum(int(r["scored"]) for r in rows)
+    return out
+
+
+def _starts_cell(new: Rows, old: Rows) -> dict[str, object]:
+    """Short starts of one cell: `locked` when, on both, and the difference.
+
+    A start that has not locked in its run counts as later than any that has.
+    """
+
+    def at(r: dict[str, float | str]) -> float:
+        t = float(r["t_lock_s"])
+        return math.inf if math.isnan(t) else 1e3 * t
+
+    def key(r: dict[str, float | str]) -> float:
+        return float(r["seed"])
+
+    a, b = ([at(r) for r in sorted(rows, key=key)] for rows in (new, old))
+    if sorted(map(key, new)) != sorted(map(key, old)):
+        raise SystemExit("async_dsss_receiver: the two ran different starts")
+    diff = [0.0 if x == y else x - y for x, y in zip(a, b)]
+    rng = random.Random(1)
+    med = sorted(
+        statistics.median(rng.choices(diff, k=len(diff))) for _ in range(1000)
+    )
+    return {
+        "starts": len(diff),
+        **{
+            f"{name}_{k}": v
+            for name, t in (("new", sorted(a)), ("old", sorted(b)))
+            for k, v in (
+                ("locked", sum(x < math.inf for x in t)),
+                ("med_ms", f"{statistics.median(t):.1f}"),
+                ("p95_ms", f"{t[int(0.95 * len(t))]:.1f}"),
+            )
+        },
+        "diff_ms": f"{statistics.median(diff):.1f}",
+        "diff_lo": f"{med[5]:.1f}",
+        "diff_hi": f"{med[994]:.1f}",
+    }
+
+
+def _sweep_certify(base: Path, name: str, errors: int) -> None:
+    """The error-rate points on both links and rates, and on a release.
+
+    `base` is the release's build tree and `name` what the report calls it.
+    A process a point, a process a burst or a shard of starts, on every core.
+    """
+    n = os.cpu_count() or 1
+    size = ["--errors", str(errors), "--emit"]
+    old_ber = _release_name(BER_HARNESS, base)
+    old_pull = _release_name(PULLIN_HARNESS, base)
+    rates = ("11", *OTHER_FS)
+    points = [(fs, *pt) for fs in rates for pt in BER_POINTS]
+    levels = [(fc, es) for fc in ("2.2", "2.8") for es in ("4", "10")]
+    with ThreadPoolExecutor(n) as pool:
+
+        def point(link: list[str], at: tuple[str, ...], h: Path) -> Any:
+            fs, fc, es = at
+            args = [*size, "--point", fc, es, "--fs", fs, *link]
+            return pool.submit(_run, args, h, errors >= LOSS_ERRORS)
+
+        # The longest first, so that none runs on alone at the end.
+        spec = pool.submit(_run, ["--spec-only", "--emit"], BER_HARNESS)
+        pre, raw, old = {}, {}, {}
+        for at in sorted(points, key=lambda p: -float(p[2])):
+            pre[at] = point([], at, BER_HARNESS)
+            raw[at] = point(["--raw"], at, BER_HARNESS)
+            old[at] = point([], at, old_ber)
+        moved = {
+            (rate, fc, es): [
+                [
+                    pool.submit(
+                        _burst,
+                        [*link, "--burst", fc, es, str(k), "--rate",
+                         rate if k % 2 else f"-{rate}"],
+                        h,
+                    )
+                    for k in range(1, RELEASE_BURSTS + 1)
+                ]
+                for link, h in ((["--raw"], BER_HARNESS), ([], old_ber))
+            ]
+            for rate in RELEASE_RATES
+            for fc, es in levels
+        }  # fmt: skip
+        starts = {
+            (fc, es): [
+                [
+                    pool.submit(
+                        _run,
+                        ["--dynamics", "pass", "--fc", fc, "--esn0", es,
+                         "--draws", str(RELEASE_STARTS), "--secs",
+                         str(RELEASE_START_S), "--shard", f"{i}/{n}",
+                         "--emit"],
+                        h,
+                    )
+                    for i in range(n)
+                ]
+                for h in (PULLIN_HARNESS, old_pull)
+            ]
+            for fc, es in levels
+        }  # fmt: skip
+
+    def bursts(run: Any) -> Rows:
+        return _blocks(run.result(), "the bursts", ("burst",))["burst"]
+
+    ber: list[dict[str, object]] = [
+        {
+            "link": "pre-compensated",
+            "rate_hz_s": 11,
+            **dict(zip(("fs_msps", "fc_ghz", "esn0_db"), at)),
+            **_release_cell(bursts(pre[at]), bursts(old[at])),
+        }
+        for at in points
+    ] + [
+        {
+            "link": "raw",
+            "rate_hz_s": rate,
+            **dict(zip(("fs_msps", "fc_ghz", "esn0_db"), ("11", fc, es))),
+            **_release_cell(*([f.result() for f in runs] for runs in both)),
+        }
+        for (rate, fc, es), both in moved.items()
+    ]
+    lock: list[dict[str, object]] = []
+    for (fc, es), both in starts.items():
+        got = [
+            [
+                r
+                for run in runs
+                for r in _blocks(run.result(), "the starts", ())["pullin"]
+            ]
+            for runs in both
+        ]
+        # The sign alternates from draw to draw: one cell for both.
+        for rate in sorted({abs(float(r["rate_hz_s"])) for r in got[0]}):
+            lock.append(
+                {
+                    "fc_ghz": fc,
+                    "esn0_db": es,
+                    "rate_hz_s": f"{rate:g}",
+                    **_starts_cell(
+                        *(
+                            [
+                                r
+                                for r in rows
+                                if abs(float(r["rate_hz_s"])) == rate
+                            ]
+                            for rows in got
+                        )
+                    ),
+                }
+            )
+    # Every result is in: now the files and their stamps.
+    stamp = run_stamp(ROOT)
+    BER_SWEEP.write_text(
+        "".join(
+            "\n".join([f"# {block}", *lines]) + "\n"
+            for block, lines in _join(
+                [pre[("11", *pt)].result() for pt in BER_POINTS]
+                + [spec.result()]
+            ).items()
+        ),
+        encoding="utf-8",
+    )
+    BER_RATES.write_text(
+        join_rates([pre[at].result() for at in points if at[0] != "11"]),
+        encoding="utf-8",
+    )
+    BER_RAW.write_text(
+        join_rates([raw[at].result() for at in points]), encoding="utf-8"
+    )
+    RELEASE.write_text(
+        _csv("bursts", ber) + _csv("starts", lock), encoding="utf-8"
+    )
+    for path in (BER_PROVENANCE, BER_RATES_PROVENANCE):
+        path.write_text(stamp + "\n", encoding="utf-8")
+    RELEASE_PROVENANCE.write_text(
+        f"{stamp}; the release is {name}\n", encoding="utf-8"
+    )
+
+
+def _events() -> None:
+    """Random events at the 415.1-B-1 point, and their control.
+
+    A certification command and not a sweep: it writes no file. The harness's
+    `--events` draws run a process a shard, and each fails by itself on a
+    stretch that is not held, or on an inverted run (the harness's header has
+    the rule). Then the first EVENTS_CONTROL draws run again with nothing let
+    go, where some stretch has to fail, or the draws could not have shown a
+    receiver that is stuck.
+
+    Raises
+    ------
+    SystemExit
+        On any failing stretch, on fewer than EVENTS_LEAST of them, or on a
+        control with none.
+    """
+    cores = os.cpu_count() or 1
+
+    def rows(draws: int, *off: str) -> list[dict[str, str]]:
+        n = min(draws, 2 * cores)
+        jobs = [["--events", str(draws), f"{i}/{n}", *off] for i in range(n)]
+        with ThreadPoolExecutor(cores) as pool:
+            outs = list(
+                pool.map(
+                    lambda a: subprocess.run(
+                        [str(RELEASE_HARNESS), *a],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    ),
+                    jobs,
+                )
+            )
+        got: list[dict[str, str]] = []
+        for job, out in zip(jobs, outs):
+            table = [x for x in out.stdout.splitlines() if "," in x]
+            mine = list(csv.DictReader(table))
+            failed = any(r["verdict"] == "FAIL" for r in mine)
+            # A shard that died is not a shard with nothing to say.
+            if (out.returncode != 0) != (failed and not off):
+                raise SystemExit(
+                    f"async_dsss_receiver: {' '.join(job)} exited "
+                    f"{out.returncode}: {out.stderr[-2000:]}"
+                )
+            got += mine
+        return got
+
+    if not RELEASE_HARNESS.exists():
+        raise SystemExit("async_dsss_receiver: run `make build` first")
+    ran = rows(EVENTS_DRAWS)
+    bad = [r for r in ran if r["verdict"] == "FAIL"]
+    for r in bad:
+        print(",".join(r.values()))
+    inside = [r for r in ran if not r["event"].endswith("-out")]
+    print(f"{EVENTS_DRAWS} draws: {len(ran)} stretches, {len(bad)} failed")
+    for es in sorted({float(r["esn0_db"]) for r in inside}):
+        back = sorted(
+            float(r["back_s"]) for r in inside if float(r["esn0_db"]) == es
+        )
+        print(
+            f"  {es:g} dB: {len(back)} in the range, `locked` after "
+            f"{back[len(back) // 2]:.2f} s in the median, {back[-1]:.2f} s "
+            "at the most"
+        )
+    known = sum(int(r["known_sym"]) for r in ran)
+    print(
+        f"  {known:,} symbols with the sign known, "
+        f"{sum(float(r['inverted_ms']) > 0 for r in ran)} stretches with an "
+        "inverted run as a flag fell, the longest until "
+        f"{max(float(r['inverted_ms']) for r in ran):.0f} ms, and "
+        f"{sum(int(r['late_runs']) > 0 for r in ran)} with one later"
+    )
+    control = rows(EVENTS_CONTROL, "off")
+    stuck = sum(r["verdict"] == "FAIL" for r in control)
+    print(
+        f"control, nothing let go: {stuck} of {len(control)} stretches failed"
+    )
+    if bad or not stuck or len(ran) < EVENTS_LEAST:
+        raise SystemExit("async_dsss_receiver: the random events FAILED")
+    print("the random events PASSED")
+
+
 def join_rates(outs: list[str]) -> str:
     """The runs' blocks under one header each; their bursts are left out."""
     return "".join(
@@ -3146,6 +3760,15 @@ def _run_sweeps() -> None:
 
 
 if __name__ == "__main__":
+    if "--events" in sys.argv:
+        _events()
+        sys.exit(0)
+    if "--sweep-certify" in sys.argv:
+        i = sys.argv.index("--sweep-certify")
+        _sweep_certify(
+            Path(sys.argv[i + 1]), sys.argv[i + 2], int(sys.argv[i + 3])
+        )
+        del sys.argv[i : i + 4]
     if "--sweep-rate" in sys.argv:
         sys.argv.remove("--sweep-rate")
         _sweep_rate()

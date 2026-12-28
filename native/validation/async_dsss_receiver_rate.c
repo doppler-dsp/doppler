@@ -26,10 +26,19 @@
  *   third   a receiver on its own, third order, at the steepest rate whose
  *           refine leaves the rate out: the start that uses the most of
  *           dp_carrier_nda_start_share()'s budget
+ *   pass    the link without pre-compensation: the receiver a user gets there,
+ *           from its own search, for a minute of the pass model's steepest
+ *           pass (the lowest altitude, overhead, the Earth turning against
+ *           it), the peak of its rate in the middle. The code phase and the
+ *           frame's start are drawn. `locked` within DP_CCSDS_415_LOCK_S,
+ *           then up to the end, with no slip and never let go
+ *   pass-norate  its failing case: the rate the refine gives the carrier loop
+ *           taken away at every hand-over
  *
  * Usage:
  *   async_dsss_receiver_rate --check [--emit]     a few draws, asserted (CI)
- *   async_dsss_receiver_rate slope|hold|search|past|third [draws [first]]
+ *   async_dsss_receiver_rate slope|hold|search|past|third|pass|
+ *                            pass-norate [draws [first]]
  */
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
@@ -38,6 +47,7 @@
 #include "doppler/dp_complex.h"
 #include "dp_air_test.h"
 #include "dp_dsss_test.h"
+#include "dp_pass_test.h"
 #include "dp_rng_test.h"
 #include "dp_s415_test.h"
 #include "dp_test.h"
@@ -52,6 +62,9 @@
 #define START_S 2.0
 /** The slope is read from this long after the hand-over, s. */
 #define SETTLE_S 0.5
+
+/** A pass's run, s, its peak in the middle. */
+#define PASS_S 60.0
 
 typedef struct
 {
@@ -69,9 +82,22 @@ typedef enum
 {
   POOLED, /* a pool's: second order, seeded, from its refine            */
   OWN,    /* on its own: third order, seeded, from its refine           */
-  SEARCH  /* on its own with no refine: second order, from its search   */
+  SEARCH, /* on its own with no refine: second order, from its search   */
+  PASS,   /* the raw link's, as a user gets it, on a pass               */
+  NO_RATE /* the same, its loop's rate taken away at each hand-over     */
 } who_t;
 static const char *const WHO[] = { "pool", "own", "search" };
+
+/** The steepest pass in the raw link's scope. */
+static dp_pass_t
+steepest_pass (void)
+{
+  const dp_pass_scope_t sc = dp_s415_scope_all ();
+  dp_pass_t             p;
+  DP_CHECK_MSG (dp_pass_worst (&p, sc.alt_lo, sc.mask_deg),
+                "the scope has an overhead pass");
+  return p;
+}
 
 /** A receiver of the 415.1 point's table but for its C/N0, its rate and
  *  what @p who says. */
@@ -120,15 +146,20 @@ phase_error (const dp_async_dsss_receiver_state_t *rx, const dp_air_t *air)
   return e - floor (e + 0.5);
 }
 
-/** One receiver, told @p told Hz/s, on a carrier moving at @p rate. */
+/** One receiver, told @p told Hz/s, on a carrier moving at @p rate; for the
+ *  two of a pass, told nothing and on the pass. */
 static int
 run (const uint8_t *code, double fc, double es, double told, double rate,
      who_t who, double secs, unsigned seed, run_t *r)
 {
   *r              = (run_t){ .ho_s = -1.0, .lock_s = -1.0, .angle = NAN };
   const double fs = DP_CCSDS_415_FS, cn0 = dp_ccsds_415_cn0 (es);
-  const double sgn                   = seed & 1u ? 1.0 : -1.0;
-  dp_async_dsss_receiver_state_t *rx = build (code, fc, es, told, who, NULL);
+  const double sgn     = seed & 1u ? 1.0 : -1.0;
+  const int    on_pass = who == PASS || who == NO_RATE;
+  const int    hears   = who == SEARCH || on_pass;
+  dp_async_dsss_receiver_state_t *rx
+      = on_pass ? dp_s415_rx_shipped (code, fc, fs, false)
+                : build (code, fc, es, told, who, NULL);
   DP_REQUIRE_MSG (rx != NULL, "a rate up to the limit is taken");
   r->car_blk = rx->car_blk;
   r->sym_blk = rx->sym_blk;
@@ -143,6 +174,15 @@ run (const uint8_t *code, double fc, double es, double told, double rate,
   dp_air_emitter_t e
       = dp_s415_emitter (code, fc, mid - 0.5 * sgn * rate * secs, sgn * rate,
                          cn0, DP_S415_START_DRAWN, 100u + seed);
+  dp_air_track_t track = { 0 };
+  if (on_pass)
+    {
+      const dp_pass_t p = steepest_pass ();
+      dp_pass_track (&p, fc, p.peak_s - 0.5 * secs, secs + 1.0, NAN, &track);
+      e.f0_hz = e.rate_hz_s = 0.0;
+      e.track               = &track;
+      e.frame_off           = dp_s415_start_sym (100u + seed);
+    }
   dp_air_t air;
   DP_REQUIRE (dp_air_init (&air, &e, 1, fs, cn0, 4242u + seed, PUSH));
   float _Complex *x = dp_xmalloc (PUSH * sizeof *x);
@@ -150,11 +190,11 @@ run (const uint8_t *code, double fc, double es, double told, double rate,
   DP_REQUIRE (dp_air_next (&air, x, PUSH));
   const dp_air_truth_t t0   = dp_air_truth (&air, 0, air.n_out);
   const double         chip = dp_ccsds_415_chip_rate (fc);
-  if (who == SEARCH) /* it has heard the scene from the start */
+  if (hears) /* it has heard the scene from the start */
     (void)dp_async_dsss_receiver_steps (rx, x, PUSH, y, PUSH);
   else
     rx->samples_in = air.n_out;
-  DP_REQUIRE (who == SEARCH
+  DP_REQUIRE (hears
               || dp_async_dsss_receiver_seed (
                      rx,
                      fmod (t0.code_chips - 0.5 * chip / fs + DP_CCSDS_415_SF,
@@ -162,6 +202,7 @@ run (const uint8_t *code, double fc, double es, double told, double rate,
                      t0.car_hz, 41.0)
                      == DP_OK);
   double was = 0.0, turned = 0.0, at = 0.0;
+  int    tracked     = 0;
   double _Complex z2 = 0.0;
   while ((double)rx->samples_in < secs * fs)
     {
@@ -169,7 +210,14 @@ run (const uint8_t *code, double fc, double es, double told, double rate,
       const size_t n = dp_async_dsss_receiver_steps (rx, x, PUSH, y, PUSH);
       const double t = (double)rx->samples_in / fs;
       if (rx->state != DP_ASYNC_DSSS_RX_TRACKING)
-        continue;
+        {
+          r->drops += r->lock_s >= 0.0; /* let go */
+          tracked = 0;
+          continue;
+        }
+      if (who == NO_RATE && !tracked)
+        DP_REQUIRE (dp_carrier_nda_set_norm_rate (&rx->car, 0.0) == DP_OK);
+      tracked         = 1;
       const double ph = phase_error (rx, &air);
       if (r->ho_s < 0.0)
         {
@@ -205,6 +253,8 @@ run (const uint8_t *code, double fc, double es, double told, double rate,
   free (y);
   dp_async_dsss_receiver_destroy (rx);
   dp_air_free (&air);
+  if (on_pass)
+    dp_pass_track_free (&track);
   return 0;
 }
 
@@ -334,6 +384,45 @@ third_cell (const uint8_t *code, double fc, double es, int draws, int first,
   return draws - lost;
 }
 
+/** @p draws of @p secs seconds about the pass's peak. Prints one row; returns
+ *  the ones `locked` in time that then slipped nowhere and kept every flag. */
+static int
+pass_cell (const uint8_t *code, double fc, double es, who_t who, int draws,
+           int first, double secs)
+{
+  const dp_pass_t p    = steepest_pass ();
+  const double    h    = 0.5 * DP_PASS_DT;
+  const double    peak = fabs (dp_pass_f (&p, fc, p.peak_s + h)
+                               - dp_pass_f (&p, fc, p.peak_s - h))
+                         / DP_PASS_DT;
+  int             late = 0, slipped = 0, dropped = 0, good = 0;
+  double          last = 0.0, least = INFINITY;
+  for (int k = 0; k < draws; k++)
+    {
+      run_t r;
+      (void)run (code, fc, es, 0.0, 0.0, who, secs, (unsigned)(first + k), &r);
+      const double t  = r.ho_s + r.lock_s;
+      const int    up = r.lock_s >= 0.0 && t <= DP_CCSDS_415_LOCK_S;
+      late += !up;
+      slipped += up && r.slips > 0;
+      dropped += up && r.drops > 0;
+      good += up && !r.slips && !r.drops;
+      if (up)
+        {
+          last  = fmax (last, t);
+          least = fmin (least, r.held_s);
+        }
+    }
+  printf ("%.1f,%.0f,%s,%.1f,%d,%d,%d,%d,%.2f,%.1f\n", fc / 1e9, es,
+          who == PASS ? "refine" : "none", peak, draws, late, slipped, dropped,
+          last, least);
+  fflush (stdout);
+  return good;
+}
+
+static const char PASS_HEADER[]
+    = "# pass\nfc_ghz,esn0_db,rate_from,peak_hz_s,draws,late,slipped,"
+      "flag_down,latest_lock_s,shortest_hold_s\n";
 static const char THIRD_HEADER[]
     = "# third\nfc_ghz,esn0_db,rate_hz_s,start_share,draws,starts_lost,"
       "slipped,latest_lock_s\n";
@@ -369,6 +458,11 @@ check (const uint8_t *code)
   printf (THIRD_HEADER);
   DP_CHECK_MSG (third_cell (code, FC[1], 7.0, 1, 1, 3.0) == 1,
                 "third order starts at the most of its budget it uses");
+  printf (PASS_HEADER);
+  DP_CHECK_MSG (pass_cell (code, FC[1], 4.0, PASS, 1, 1, 8.0) == 1,
+                "over the peak of the steepest pass it locks and holds");
+  DP_CHECK_MSG (pass_cell (code, FC[1], 4.0, NO_RATE, 1, 1, 8.0) == 0,
+                "and does not with the loop's rate taken away");
   printf (SLOPE_HEADER);
   const double s = slope_cell (code, FC[1], 4.0, 1, 1, 6.0);
   DP_CHECK_MSG (s > 0.9 * DP_ASYNC_DSSS_RX_CAR_SLOPE
@@ -441,8 +535,22 @@ main (int argc, char **argv)
                   == draws,
               "every start pulls in");
     }
+  else if (strcmp (what, "pass") == 0 || strcmp (what, "pass-norate") == 0)
+    {
+      const who_t who = strcmp (what, "pass") == 0 ? PASS : NO_RATE;
+      printf (PASS_HEADER);
+      for (int c = 0; c < 2; c++)
+        for (int e = 0; e < 2; e++)
+          {
+            const int good = pass_cell (code, FC[c], e ? 10.0 : 4.0, who,
+                                        draws, first, PASS_S);
+            DP_CHECK_MSG (who == NO_RATE || good == draws,
+                          "every pass is locked in time and held to its end");
+          }
+    }
   else
-    DP_REQUIRE_MSG (0, "slope, hold, search, past, third or --check");
+    DP_REQUIRE_MSG (0, "slope, hold, search, past, third, pass, pass-norate "
+                       "or --check");
   if (emit)
     DP_TEST_EMIT_END ("async_dsss_receiver_rate");
   DP_TEST_END ("async_dsss_receiver_rate");

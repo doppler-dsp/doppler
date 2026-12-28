@@ -1912,6 +1912,52 @@ test_many_threads_degrade (void)
   return 0;
 }
 
+/* ── a refused pffft setup ─────────────────────────────────────────────
+ * At a pffft length pffft runs one sequence at a time and no lane plan is
+ * built.  When pffft's setup or one of its buffers is refused, the plan
+ * goes without it (pocketfft.c, dp_pocketfft_create_plan), on the lanes in
+ * a build that has them, and the batched transform keeps its bound.  Each
+ * allocation of the create is refused in turn; one the create cannot absorb
+ * returns NULL, the rollback test_many_refusals covers.  Before the two
+ * checks in vendor/pffft/pffft.c the walk crashed in the setup. */
+static void
+test_pffft_setup_refused (void)
+{
+  enum
+  {
+    N = 1024
+  };
+  many_fill ();
+  dp_fft_state_t *whole = dp_fft_create (N, -1, 1);
+  DP_CHECK_MSG (whole && !dp_pocketfft_has_lanes (whole->plan_f32),
+                "control: with pffft set up there is no lane plan");
+  dp_fft_destroy (whole);
+
+  size_t lanes = 0;
+  int    done  = 0;
+  for (long k = 0; k < 256 && !done; k++)
+    {
+      dp_alloc_fail_at  = k;
+      dp_fft_state_t *f = dp_fft_create (N, -1, 1);
+      done              = dp_alloc_fail_at >= 0; /* nothing was refused */
+      dp_alloc_fail_at  = -1;
+      if (f && !done)
+        {
+          lanes += dp_pocketfft_has_lanes (f->plan_f32) != 0;
+          DP_CHECK_MSG (many_case_cf32 (f, many_g32, MANY_R, MANY_C, MANY_C, 1,
+                                        many_w32, 1, (ptrdiff_t)N, MANY_C * N,
+                                        0),
+                        "an engine short of one allocation keeps the bound");
+        }
+      dp_fft_destroy (f);
+    }
+  DP_CHECK_MSG (done, "the walk refused every allocation of the create");
+  DP_CHECK_MSG ((lanes > 0) == DP_EXPECT_LANES,
+                "a refused pffft setup builds the lane plan");
+  printf ("  pffft setup refused: %zu refusal(s) fell back to the lanes\n",
+          lanes);
+}
+
 /* Everything above that refuses an allocation: `test_fft_core --refusals`,
  * a CTest entry of its own (test_fft_refusals).  A build that cannot refuse
  * one reports that entry as skipped, where a line printed by a passing test
@@ -1923,6 +1969,7 @@ test_refusals (void)
   DP_CHECK (test_no_alloc_per_transform () == 0);
   DP_CHECK (test_many_threads_degrade () == 0);
   test_cf64_refusals ();
+  test_pffft_setup_refused ();
 }
 #endif
 

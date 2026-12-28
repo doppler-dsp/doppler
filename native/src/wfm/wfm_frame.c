@@ -763,19 +763,26 @@ dp_wfm_frame_desc_layout (const dp_wfm_frame_desc_t  *d,
    * count that is not `out_bits`. The caller saw a 0 from `assemble` and had
    * no way to learn the description, rather than the data, was wrong.
    *
-   * So the cover must be the whole frame, and there may be only one such
-   * stage -- a second would have to consume the first's output, which
-   * nothing passes it. Both are refused here, where the geometry is decided,
-   * rather than discovered as a silent 0 later. A stage that rewrites PART
-   * of a frame is the in-place kind; that is what a partial cover is for. */
+   * So the cover must be the whole frame, and no running stage may follow --
+   * a second emitter would have to consume the first's output, which nothing
+   * passes it, and an in-place stage would rewrite the frame's old place,
+   * which holds coded bits by then: the frame came out damaged and
+   * full-length (#4217). Both are refused here, where the geometry is
+   * decided, rather than discovered later or not at all. A stage that
+   * rewrites PART of a frame is the in-place kind; that is what a partial
+   * cover is for. */
   out->out_bits = out->frame_bits;
   int emitting  = 0;
   for (unsigned s = 0; s < d->n_stages; s++)
     {
       const dp_wfm_stage_t *st = &d->stage[s];
-      if (!st->emit_num || !st->emit_den || out->stage[s].n == 0)
+      if (out->stage[s].n == 0)
+        continue; /* declared but not running */
+      if (emitting)
+        return -1; /* the emitting stage comes last */
+      if (!st->emit_num || !st->emit_den)
         continue;
-      if (emitting || out->stage[s].n != out->frame_bits)
+      if (out->stage[s].n != out->frame_bits)
         return -1;
       emitting = 1;
       size_t scaled;

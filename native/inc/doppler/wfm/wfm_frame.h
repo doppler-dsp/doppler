@@ -267,13 +267,14 @@ frame's
         @ref dp_wfm_frame_desc_layout_t reports @p frame_bits and @p out_bits
         as two numbers rather than one.
 
-        An emitting stage **covers the WHOLE frame, and a description may
-        hold at most one**. Both are properties of @ref dp_wfm_frame_assemble
-        rather than rules invented for their own sake: it hands @p emit the
-        whole assembled frame and requires exactly `out_bits` back, so a
-        cover narrower than the frame describes something no kernel is ever
-        asked to do, and a second emitting stage would have to consume the
-        first one's output, which nothing passes it.
+        An emitting stage **covers the WHOLE frame and comes last: no stage
+        that runs may follow it, a second emitting one included**. Both are
+        properties of @ref dp_wfm_frame_assemble rather than rules invented
+        for their own sake: it hands @p emit the whole assembled frame and
+        requires exactly `out_bits` back, so a cover narrower than the frame
+        describes something no kernel is ever asked to do, and once the
+        stream is written the frame is gone, so a later stage has nothing to
+        work on.
         @ref dp_wfm_frame_desc_layout refuses both — see there for why that is
         the right place to say so. A stage that rewrites part of the frame
         in place is what a partial cover is FOR; that stage sets
@@ -854,7 +855,7 @@ frame's
    * payload protects nothing and is not emitted.
    *
    * An EMITTING stage (@c emit_num set) is refused unless it covers the
-   * whole frame, and a second one is refused outright. Refusing here is the
+   * whole frame and is the last stage that runs. Refusing here is the
    * point: such a description used to lay out perfectly and then be
    * unassemblable for ever, because `out_bits` was computed from the cover
    * while @ref dp_wfm_frame_assemble hands the kernel the whole frame. The
@@ -881,8 +882,9 @@ frame's
    * @param out  receives the layout.
    * @return 0, or -1 if @p d or @p out is NULL, a count or a cover runs
    *         past its array, a derived field names no producing stage, an
-   *         emitting stage covers less than the whole frame or is not the
-   *         only one, the frame has two data fields, an emitting stage
+   *         emitting stage covers less than the whole frame or has a
+   *         running stage after it, the frame has two data fields, an
+   *         emitting stage
    *         shrinks the frame (its output is shorter than the frame, which
    *         assembly cannot place, #3328), or a size wraps: a
    *         field's bits, a stage's span, the frame's bits or its emitted

@@ -1151,7 +1151,7 @@ The one operation both shipped framers already have, widened: this is the common
 A derived field whose producing stage covers no caller-supplied bits is dropped to zero length — which is the general form of the rule the common frame has always applied, that a CRC over an empty payload protects nothing and is not emitted.
 
 
-An EMITTING stage (`emit_num` set) is refused unless it covers the whole frame, and a second one is refused outright. Refusing here is the point: such a description used to lay out perfectly and then be unassemblable for ever, because `out_bits` was computed from the cover while [**dp\_wfm\_frame\_assemble**](wfm__frame_8h.md#function-dp_wfm_frame_assemble) hands the kernel the whole frame. The caller got a 0 from `assemble` and no way to learn that the geometry, not the data, was wrong. Geometry is decided here, so it is refused here.
+An EMITTING stage (`emit_num` set) is refused unless it covers the whole frame and is the last stage that runs. Refusing here is the point: such a description used to lay out perfectly and then be unassemblable for ever, because `out_bits` was computed from the cover while [**dp\_wfm\_frame\_assemble**](wfm__frame_8h.md#function-dp_wfm_frame_assemble) hands the kernel the whole frame. The caller got a 0 from `assemble` and no way to learn that the geometry, not the data, was wrong. Geometry is decided here, so it is refused here.
 
 
 A field that declares `bits` but supplies no sequence is DERIVED, and one that names no producing stage (`derived_by` zero) is refused for the same reason. It used to lay out at zero length: the frame came out short, the stage that should have filled the field ran over a cover whose tail no longer existed, and the caller got a record rather than an error. Every reader funnels through here, so refusing at this one point covers the scene JSON and the CLI as well as the builder — which cannot reach the state at all, since [**dp\_wfm\_frame\_add\_stage**](wfm__frame_8h.md#function-dp_wfm_frame_add_stage) wires the producer from the cover it is given.
@@ -1172,7 +1172,7 @@ A frame draws from ONE data source, so it carries at most one DP\_WFM\_SEQ\_DATA
 
 **Returns:**
 
-0, or -1 if `d` or `out` is NULL, a count or a cover runs past its array, a derived field names no producing stage, an emitting stage covers less than the whole frame or is not the only one, the frame has two data fields, an emitting stage shrinks the frame (its output is shorter than the frame, which assembly cannot place, #3328), or a size wraps: a field's bits, a stage's span, the frame's bits or its emitted bits does not fit a size\_t (#3321). A description refused here is never assembled, so no caller sizes a buffer from a wrapped frame. 
+0, or -1 if `d` or `out` is NULL, a count or a cover runs past its array, a derived field names no producing stage, an emitting stage covers less than the whole frame or has a running stage after it, the frame has two data fields, an emitting stage shrinks the frame (its output is shorter than the frame, which assembly cannot place, #3328), or a size wraps: a field's bits, a stage's span, the frame's bits or its emitted bits does not fit a size\_t (#3321). A description refused here is never assembled, so no caller sizes a buffer from a wrapped frame. 
 
 
 

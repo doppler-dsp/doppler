@@ -2480,6 +2480,32 @@ main (void)
     DP_CHECK_MSG (dp_wfm_frame_desc_layout (&d, &l) == 0,
                   "a declared-but-not-running emitting stage is ignored, "
                   "not counted against the one-emitter rule");
+
+    /* The emitting stage comes LAST (#4217). An in-place stage after it
+       rewrote the frame's old place, which holds coded bits by then: the
+       layout accepted it and assemble returned a damaged frame at its full
+       length. Sabotage: skip an in-place stage before the order is tested
+       -> the first check is red. */
+    d.stage[1].kind        = DP_WFM_STAGE_RANDOMISE;
+    d.stage[1].first_field = 1u;
+    d.stage[1].n_fields    = 1u;
+    d.stage[1].emit_num    = 0u;
+    d.stage[1].emit_den    = 0u;
+    DP_CHECK_MSG (dp_wfm_frame_desc_layout (&d, &l) == -1,
+                  "an in-place stage after the emitting one is refused");
+
+    /* Declared and switched off, it is allowed there. */
+    d.stage[1].n_fields = 0u;
+    DP_CHECK_MSG (dp_wfm_frame_desc_layout (&d, &l) == 0 && l.out_bits == 96u,
+                  "a stage that does not run may follow the emitting one");
+
+    /* The same two stages in the right order. */
+    d.stage[1].n_fields    = 1u;
+    const dp_wfm_stage_t t = d.stage[0];
+    d.stage[0]             = d.stage[1];
+    d.stage[1]             = t;
+    DP_CHECK_MSG (dp_wfm_frame_desc_layout (&d, &l) == 0 && l.out_bits == 96u,
+                  "the in-place stage first, then the emitting one");
   }
 
   /* ── a DERIVED field must name its producer (doppler#1155) ───────────── */

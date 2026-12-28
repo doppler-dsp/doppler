@@ -346,6 +346,18 @@ dp_s415_pool_refine (const uint8_t *code, double fc, size_t n, double lost_s,
                                              DP_CCSDS_415_FS, NULL);
 }
 
+/** The receiver a user of either link gets: the shipped hold time, so it lets
+ *  a lost signal go and searches again, the refine on, at @p fs samples a
+ *  second. */
+static inline dp_async_dsss_receiver_state_t *
+dp_s415_rx_shipped (const uint8_t *code, double fc, double fs,
+                    bool precompensated)
+{
+  return dp_async_dsss_receiver_create_ccsds415 (
+      code, DP_CCSDS_415_SF, fc, DP_CCSDS_415_FADE_HOLD_S, true, fs,
+      precompensated, NULL);
+}
+
 /** A pool of @p n receivers at the point, as dp_s415_rx() builds each (at
  *  the floor's C/N0), with its release rule (@p lost_s) and @p threads. */
 static inline dp_async_dsss_pool_state_t *

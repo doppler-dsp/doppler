@@ -107,6 +107,29 @@
  * the symbols that came out with every flag and the sign up against the bits
  * sent. A run of LV_RUN symbols with half of them wrong is an inverted one.
  *
+ * Random events at the same point (`--events`): a draw is two emitters, each
+ * with its own code phase, Doppler, rate and data, and six events, each drawn
+ * from the list below with its lengths, and each followed by RE_STEADY_S of
+ * steady signal.
+ *
+ *   fade        no signal for 5 ms to 1.5 s
+ *   partial     2 to 20 dB down for 50 ms to 2 s
+ *   flicker     on and off for 2 s, with a period of 10 to 400 ms
+ *   swap        the other emitter takes over, at once or up to 0.6 s later
+ *   pull-in     gone for 1.5 s, back for 0.05 to 1.2 s, and gone again
+ *   twice       two short losses, 20 to 300 ms apart
+ *   jump        the Doppler steps by 60 to 500 Hz, the code's rate with it
+ *   far         three seconds 300 to 7,500 Hz outside the searched range, and
+ *               back; three in five of a `far` draw's events
+ *
+ * It fails when a steady stretch in the range does not end `locked` on the
+ * signal that is there, when any stretch ends `locked` off it, or when a run
+ * of symbols is inverted with `locked` and `polarity_known` both up later than
+ * RE_FALL_S into a stretch. Until then a flag may still be falling: a step of
+ * 80 Hz turns the symbols over every 6 ms, and the lock takes its blocks to
+ * see it. How long such a run went on is printed (`inverted_ms`), and so are
+ * the other times.
+ *
  * Usage:
  *   validate_async_dsss_receiver_release            full table
  *   validate_async_dsss_receiver_release --leaves KIND DRAWS [i/n [twin]]
@@ -116,6 +139,13 @@
  *                                                   takes the same input in
  *                                                   calls of a second and
  *                                                   gives the same symbols
+ *   validate_async_dsss_receiver_release --events DRAWS [i/n [off]]
+ *                                                   DRAWS of six random events
+ *                                                   each, below; with `off`
+ *                                                   nothing is let go, and
+ *                                                   nothing is checked: the
+ *                                                   control, whose rows must
+ *                                                   not all be ok
  *   validate_async_dsss_receiver_release --check    two switch-off trials:
  *                                                   code lock must drop
  *                                                   within CHECK_MAX_S
@@ -939,6 +969,442 @@ lv_rows (const uint8_t *code, const char *what, unsigned draws, unsigned shard,
   return 0;
 }
 
+/* ── Random events, at the 415.1-B-1 point ──────────────────────────────────
+ */
+
+#define RE_N 6          /* events a draw */
+#define RE_STEADY_S 4.0 /* after each, and before the first */
+#define RE_FAR_S 3.0    /* outside the range */
+#define RE_EDGE_S 0.001 /* a Doppler step takes this long */
+/* `locked` may still be up on a carrier that has gone wrong: 15 blocks of the
+   carrier's lock, which fewer than 1 in 1,000 outlast when 1 block in 1,000
+   passes by chance (async-dsss-receiver.md, "How long `locked` can be
+   wrong"). */
+#define RE_FALL_S 0.162
+#define RE_MAX_SEG 2048 /* a flicker of 10 ms is under 300 */
+#define RE_CELLS 14u    /* what a draw's number picks: see re_cell() */
+
+enum
+{
+  RE_START,
+  RE_FADE,
+  RE_PARTIAL,
+  RE_FLICKER,
+  RE_SWAP,
+  RE_PULL_IN,
+  RE_TWICE,
+  RE_JUMP,
+  RE_FAR
+};
+
+static const char *const re_name[]
+    = { "start",   "fade",  "partial", "flicker", "swap",
+        "pull-in", "twice", "jump",    "far" };
+
+/* A stretch of the draw: until `end`, emitter `who` at `amp`. */
+typedef struct
+{
+  double end;
+  double off[2]; /* each emitter's Doppler off its straight line, Hz */
+  int    who, ev;
+  int    judged; /* 1: steady, in the range; 2: held outside it */
+  float  amp;
+} re_seg_t;
+
+typedef struct
+{
+  re_seg_t seg[RE_MAX_SEG];
+  size_t   n;
+  double   t, off[2];
+  int      who;
+  double   f0[2], rate[2];
+} re_plan_t;
+
+static double
+re_u (uint64_t *rng, double lo, double hi)
+{
+  return lo + (hi - lo) * dp_uni64 (rng);
+}
+
+/* Log-uniform: as many short ones as long ones. */
+static double
+re_log_u (uint64_t *rng, double lo, double hi)
+{
+  return lo * pow (hi / lo, dp_uni64 (rng));
+}
+
+static int
+re_add (re_plan_t *p, double len, float amp, int ev, int judged)
+{
+  DP_REQUIRE (p->n < RE_MAX_SEG);
+  p->t += len;
+  p->seg[p->n++] = (re_seg_t){ .end    = p->t,
+                               .off    = { p->off[0], p->off[1] },
+                               .who    = p->who,
+                               .ev     = ev,
+                               .judged = judged,
+                               .amp    = amp };
+  return 0;
+}
+
+/* One event, without the steady stretch after it. */
+static int
+re_event (re_plan_t *p, uint64_t *rng, int ev, double unc)
+{
+  switch (ev)
+    {
+    case RE_FADE:
+      return re_add (p, re_log_u (rng, 0.005, 1.5), 0.0f, ev, 0);
+    case RE_PARTIAL:
+      {
+        const double len = re_u (rng, 0.05, 2.0);
+        const double db  = re_u (rng, 2.0, 20.0);
+        return re_add (p, len, (float)pow (10.0, -db / 20.0), ev, 0);
+      }
+    case RE_FLICKER:
+      {
+        const double period = re_log_u (rng, 0.01, 0.4);
+        const double duty   = re_u (rng, 0.2, 0.8);
+        for (const double until = p->t + 2.0; p->t < until;)
+          {
+            const double one = period * re_u (rng, 0.5, 1.5);
+            if (re_add (p, one * duty, 1.0f, ev, 0)
+                || re_add (p, one * (1.0 - duty), 0.0f, ev, 0))
+              return 1;
+          }
+        return 0;
+      }
+    case RE_SWAP:
+      {
+        const int    at_once = dp_uni64 (rng) < 0.3;
+        const double gap     = re_u (rng, 0.0, 0.6);
+        const int    rc      = at_once ? 0 : re_add (p, gap, 0.0f, ev, 0);
+        p->who ^= 1;
+        return rc;
+      }
+    case RE_PULL_IN:
+    case RE_TWICE:
+      {
+        const int    in    = ev == RE_PULL_IN;
+        const double first = in ? 1.5 : re_u (rng, 0.06, 0.25);
+        const double on    = re_u (rng, in ? 0.05 : 0.02, in ? 1.2 : 0.3);
+        const double again = re_u (rng, in ? 0.05 : 0.06, in ? 0.4 : 0.25);
+        return re_add (p, first, 0.0f, ev, 0) || re_add (p, on, 1.0f, ev, 0)
+               || re_add (p, again, 0.0f, ev, 0);
+      }
+    case RE_JUMP:
+      {
+        /* Every second one goes back, so that it stays in the range. */
+        const double side = dp_uni64 (rng) < 0.5 ? -1.0 : 1.0;
+        const double step = side * re_u (rng, 60.0, 500.0);
+        p->off[p->who]    = p->off[p->who] != 0.0 ? 0.0 : step;
+        return 0;
+      }
+    default:
+      {
+        const double was  = p->off[p->who];
+        const double side = dp_uni64 (rng) < 0.5 ? -1.0 : 1.0;
+        const double to   = side * (unc + re_u (rng, 300.0, 7500.0));
+        /* Three in ten arrive out there after a gap; the others step. */
+        const int    gap = dp_uni64 (rng) < 0.3;
+        const double len = gap ? re_u (rng, 0.05, 0.8) : 0.0;
+        if (gap && re_add (p, len, 0.0f, ev, 0))
+          return 1;
+        p->off[p->who] = to - p->f0[p->who] - p->rate[p->who] * p->t;
+        const int rc   = re_add (p, RE_FAR_S, 1.0f, ev, 2);
+        p->off[p->who] = was;
+        return rc;
+      }
+    }
+}
+
+/* An emitter's Doppler against time: its straight line, stepped where the
+   plan's offset for it changes. */
+static dp_air_track_t
+re_track (const re_plan_t *p, int who, double *t, double *f, double *lvl)
+{
+  const double f0 = p->f0[who], rate = p->rate[who];
+  size_t       n  = 0;
+  double       at = 0.0, off = 0.0;
+  t[n]   = 0.0;
+  f[n++] = f0;
+  for (size_t j = 0; j < p->n; j++)
+    {
+      if (p->seg[j].off[who] != off)
+        {
+          t[n]   = at;
+          f[n++] = f0 + rate * at + off;
+          off    = p->seg[j].off[who];
+          t[n]   = at + RE_EDGE_S;
+          f[n++] = f0 + rate * (at + RE_EDGE_S) + off;
+        }
+      at = p->seg[j].end;
+    }
+  t[n]   = p->t + 1.0;
+  f[n++] = f0 + rate * (p->t + 1.0) + off;
+  for (size_t i = 0; i < n; i++)
+    lvl[i] = 0.0;
+  return (dp_air_track_t){ t, f, lvl, n };
+}
+
+/* A block of the receiver's, read against the truth. */
+typedef struct
+{
+  dp_async_dsss_receiver_status_t q;
+  int                             on;
+  double                          since; /* `locked` on the signal from here;
+                                            < 0: it is not */
+} re_look_t;
+
+typedef struct
+{
+  int    outside, raw;
+  double fc, es;
+} re_cell_t;
+
+/* A draw's cell: both carriers at 4, 10 and 18 dB with pre-compensation and
+   2.8 GHz at 10 dB without, each with and without the events outside the
+   range. */
+static re_cell_t
+re_cell (uint32_t draw)
+{
+  static const double ess[] = { 4.0, 10.0, 18.0 };
+  const uint32_t      c = draw % RE_CELLS, k = c % (RE_CELLS / 2u);
+  const int           raw = k == 6u;
+  return (re_cell_t){ .outside = c >= RE_CELLS / 2u,
+                      .raw     = raw,
+                      .fc      = raw || k % 2u ? DP_CCSDS_415_FC_HI
+                                               : DP_CCSDS_415_FC_LO,
+                      .es      = raw ? 10.0 : ess[k / 2u] };
+}
+
+static int
+re_draw (const uint8_t *code, uint32_t draw, int off, size_t *n_bad)
+{
+  const re_cell_t c  = re_cell (draw);
+  const double    fs = DP_CCSDS_415_FS, cn0 = dp_ccsds_415_cn0 (c.es);
+  const uint32_t  seed = 1u + draw;
+  uint64_t        rng  = (0x4556u + (uint64_t)draw) * 0x9e3779b97f4a7c15u;
+  for (int i = 0; i < 4; i++)
+    (void)dp_uni64 (&rng);
+
+  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
+      code, DP_CCSDS_415_SF, c.fc, off ? 0.0 : DP_CCSDS_415_FADE_HOLD_S, true,
+      fs, !c.raw, NULL);
+  dp_tlm_t *tlm = dp_tlm_create (1u << 12);
+  DP_REQUIRE (rx != NULL && tlm != NULL && rx->reacquire == !off);
+  DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", UINT32_MAX)
+              == DP_OK);
+  dp__async_dsss_receiver_keep_strobes (rx, 1);
+
+  /* The plan. The rates are such that the straight lines stay in the range
+     for as long as a draw lasts, about 50 s. */
+  const double unc
+      = c.raw ? DP_CCSDS_415_RAW_SPAN_PPM * 1e-6 * c.fc : DP_CCSDS_415_SPAN_HZ;
+  const double rmax = c.raw ? 0.3 * DP_CCSDS_415_RAW_RATE_PPM_S * 1e-6 * c.fc
+                            : DP_CCSDS_415_R_ENV_HZ_S;
+  re_plan_t   *p    = calloc (1, sizeof *p);
+  double       lag[2];
+  DP_REQUIRE (p != NULL);
+  for (int i = 0; i < 2; i++)
+    {
+      p->rate[i] = re_u (&rng, -rmax, rmax);
+      p->f0[i]   = c.raw ? -25.0 * p->rate[i] : re_u (&rng, -1000.0, 1000.0);
+      lag[i]     = re_u (&rng, 0.0, 1e-3);
+    }
+  DP_REQUIRE (re_add (p, 0.1, 0.0f, RE_START, 0) == 0);
+  DP_REQUIRE (re_add (p, RE_STEADY_S, 1.0f, RE_START, 1) == 0);
+  for (int k = 0; k < RE_N; k++)
+    {
+      const int out = c.outside && dp_uni64 (&rng) < 0.6;
+      const int ev  = out ? RE_FAR : 1 + (int)(dp_uni64 (&rng) * RE_JUMP);
+      DP_REQUIRE (re_event (p, &rng, ev, unc) == 0);
+      DP_REQUIRE (re_add (p, RE_STEADY_S, 1.0f, ev, 1) == 0);
+    }
+
+  dp_air_t        air[2];
+  dp_air_track_t  track[2];
+  double         *knots[2];
+  uint8_t        *bits[2];
+  float _Complex *x[2];
+  const size_t    n_knot = 2 * RE_MAX_SEG + 2;
+  const size_t    n_bits = (size_t)((p->t + 4.0) * DP_CCSDS_415_SYM) + 4096;
+  for (int i = 0; i < 2; i++)
+    {
+      knots[i] = dp_xmallocn (3 * n_knot, sizeof *knots[i]);
+      x[i]     = dp_xmallocn (LV_PUSH, sizeof *x[i]);
+      track[i] = re_track (p, i, knots[i], knots[i] + n_knot,
+                           knots[i] + 2 * n_knot);
+      bits[i]  = lv_bits (&rng, n_bits, 0, 0);
+      dp_air_emitter_t e
+          = lv_emitter (code, c.fc, p->f0[i], p->rate[i], cn0, lag[i],
+                        2u * seed + (uint32_t)i + 1u, bits[i], n_bits);
+      e.track = &track[i];
+      DP_REQUIRE (dp_air_init (&air[i], &e, 1, fs, NAN, 0u, LV_PUSH));
+    }
+  dp_awgn_state_t *g = dp_awgn_create (
+      seed * 7919u + 1u,
+      dp_awgn_amplitude_for_snr ((float)(cn0 - 10.0 * log10 (fs)), 1.0f));
+  const size_t    cap = dp_async_dsss_receiver_steps_max_out (rx, LV_PUSH);
+  float _Complex *w   = dp_xmallocn (LV_PUSH, sizeof *w);
+  float _Complex *y   = dp_xmallocn (cap, sizeof *y);
+  DP_REQUIRE (g != NULL);
+
+  /* What a stretch is judged by is two whole blocks before its end: the truth
+     reads its carrier across a block of its channel, so beside a step it is
+     the step's and not the signal's. */
+  const re_look_t none = { .since = -1.0 };
+  re_look_t       look[3];
+  lv_sense_t      sense[3]; /* under `locked`; with the sign known; and that
+                               past RE_FALL_S */
+  double inv_s     = 0.0;   /* the last inverted run's end, sign known */
+  double false_run = 0.0, false_max = 0.0;
+  size_t j        = 0;
+  int    searches = 0, was = rx->state, sign_was = 0;
+  look[0] = look[1] = look[2] = none;
+  memset (sense, 0, sizeof sense);
+  while (j < p->n)
+    {
+      const size_t   j0 = j;
+      const uint64_t at = rx->samples_in;
+      for (int i = 0; i < 2; i++)
+        DP_REQUIRE (dp_air_next (&air[i], x[i], LV_PUSH));
+      dp_awgn_generate (g, LV_PUSH, w, LV_PUSH);
+      for (size_t i = 0; i < LV_PUSH; i++)
+        {
+          while (j < p->n && (double)(at + i) / fs >= p->seg[j].end)
+            j++;
+          if (j < p->n && p->seg[j].amp > 0.0f)
+            w[i] += p->seg[j].amp * x[p->seg[j].who][i];
+        }
+      dp_tlm_set_now (tlm, at);
+      const size_t n = dp_async_dsss_receiver_steps (rx, w, LV_PUSH, y, cap);
+      const dp_async_dsss_receiver_status_t q
+          = dp_async_dsss_receiver_status (rx);
+      const int    sign = dp_async_dsss_receiver_get_polarity_known (rx);
+      const double t = (double)(at + LV_PUSH) / fs, dt = LV_PUSH / fs;
+      searches += q.state == DP_ASYNC_DSSS_RX_SEARCHING && was != q.state;
+      was                = q.state;
+      const re_seg_t *sg = &p->seg[j0];
+      if (j == j0)
+        {
+          const int on = lv_on (&q, &air[sg->who]);
+          false_run    = q.locked && !on ? false_run + dt : 0.0;
+          false_max    = fmax (false_max, false_run);
+          const re_look_t now
+              = { .q     = q,
+                  .on    = on,
+                  .since = !(q.locked && on)     ? -1.0
+                           : look[2].since < 0.0 ? t
+                                                 : look[2].since };
+          look[0] = look[1];
+          look[1] = look[2];
+          look[2] = now;
+          /* The symbols of a steady stretch, `locked` on its signal or
+             not. */
+          const double  from = j0 ? p->seg[j0 - 1].end : 0.0;
+          size_t        n_st;
+          const double *strobe
+              = dp__async_dsss_receiver_get_strobes (rx, &n_st);
+          DP_REQUIRE (n_st == n);
+          for (size_t k = 0; k < n; k++)
+            {
+              const double T = (double)at + strobe[k];
+              if (sg->judged != 1 || !(T >= from * fs))
+                continue;
+              /* A run is of symbols one after another, so each window starts
+                 over where its symbols break off. */
+              const int known = q.locked && sign && sign_was;
+              if (!q.locked)
+                sense[0].n = 0;
+              if (!known)
+                sense[1].n = sense[2].n = 0;
+              if (!q.locked)
+                continue;
+              const dp_air_t *a   = &air[sg->who];
+              const long      sym = dp_air_truth (a, 0, (uint64_t)T).symbol;
+              if (sym < 0)
+                continue;
+              const int wrong = (crealf (y[k]) < 0.0f)
+                                != (dp_air_symbol_bit (a, 0, sym) > 0);
+              lv_sense (&sense[0], wrong);
+              if (!known)
+                continue;
+              const size_t runs = sense[1].runs;
+              lv_sense (&sense[1], wrong);
+              if (sense[1].runs > runs)
+                inv_s = T / fs - from;
+              if (T / fs - from > RE_FALL_S)
+                lv_sense (&sense[2], wrong);
+            }
+        }
+      sign_was = sign;
+      if (j == j0)
+        continue;
+      if (sg->judged)
+        {
+          const double     from = j0 ? p->seg[j0 - 1].end : 0.0;
+          const re_look_t *l    = &look[0];
+          const int        ok   = l->q.locked && l->on;
+          const int bad = (sg->judged == 1 && !ok) || (l->q.locked && !l->on)
+                          || sense[2].runs > 0;
+          *n_bad += (size_t)bad;
+          printf ("%.1f,%.0f,%s,%u,%.2f,%s%s,%s,%.2f,%d,%.0f,%zu,%zu,%zu,%.0f,"
+                  "%zu,%s\n",
+                  c.fc / 1e9, c.es, c.raw ? "raw" : "pre", draw, from,
+                  re_name[sg->ev], sg->judged == 2 ? "-out" : "",
+                  ok            ? "on"
+                  : l->q.locked ? "wrong"
+                                : "unlocked",
+                  ok ? fmax (0.0, l->since - from) : INFINITY, searches,
+                  1e3 * false_max, sense[0].runs, sense[1].scored,
+                  sense[1].wrong, 1e3 * inv_s, sense[2].runs,
+                  bad ? "FAIL" : "ok");
+          (void)fflush (stdout);
+          searches  = 0;
+          false_max = 0.0;
+          inv_s     = 0.0;
+        }
+      false_run = 0.0;
+      look[0] = look[1] = look[2] = none;
+      memset (sense, 0, sizeof sense);
+    }
+
+  free (y);
+  free (w);
+  dp_awgn_destroy (g);
+  for (int i = 0; i < 2; i++)
+    {
+      DP_CHECK_MSG (!dp_air_data_ended (&air[i]),
+                    "the payload covered the draw");
+      dp_air_free (&air[i]);
+      free (x[i]);
+      free (knots[i]);
+      free (bits[i]);
+    }
+  free (p);
+  dp_tlm_destroy (tlm);
+  dp_async_dsss_receiver_destroy (rx);
+  return 0;
+}
+
+static int
+re_rows (const uint8_t *code, unsigned draws, unsigned shard, unsigned shards,
+         int off)
+{
+  size_t n_bad = 0;
+  printf (
+      "fc_ghz,esn0_db,link,draw,at_s,event,ends,back_s,searches,"
+      "false_run_ms,locked_runs,known_sym,known_wrong,inverted_ms,late_runs,"
+      "verdict\n");
+  for (unsigned d = shard; d < draws; d += shards)
+    DP_REQUIRE (re_draw (code, d, off, &n_bad) == 0);
+  if (!off)
+    DP_CHECK_MSG (n_bad == 0, "every stretch is held, on the signal that is "
+                              "there, with no run inverted");
+  return 0;
+}
+
 int
 main (int argc, char **argv)
 {
@@ -953,6 +1419,17 @@ main (int argc, char **argv)
         DP_REQUIRE (sscanf (argv[4], "%u/%u", &i, &n) == 2 && i < n);
       DP_REQUIRE (lv_rows (code, argv[2], (unsigned)atoi (argv[3]), i, n,
                            argc > 5 && strcmp (argv[5], "twin") == 0)
+                  == 0);
+      DP_TEST_END ("validate_async_dsss_receiver_release");
+    }
+
+  if (argc > 2 && strcmp (argv[1], "--events") == 0)
+    {
+      unsigned i = 0, n = 1;
+      if (argc > 3)
+        DP_REQUIRE (sscanf (argv[3], "%u/%u", &i, &n) == 2 && i < n);
+      DP_REQUIRE (re_rows (code, (unsigned)atoi (argv[2]), i, n,
+                           argc > 4 && strcmp (argv[4], "off") == 0)
                   == 0);
       DP_TEST_END ("validate_async_dsss_receiver_release");
     }

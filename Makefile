@@ -2628,7 +2628,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 jm-pin \
                 issue-link-check bootstrap-cmd-check \
                 validate validate-py validate-c validate-check \
-                 validate-async-receiver-sweep validate-async-receiver-noise validate-async-receiver-hits validate-async-receiver-hold validate-async-receiver-leaves validate-async-receiver-rate validate-async-receiver-ber validate-ppe-noise validate-async-pool-sweep validate-async-pool-windows validate-mpsk-receiver-pullin validate-mpsk-receiver-timing \
+                 validate-async-receiver-sweep validate-async-receiver-noise validate-async-receiver-hits validate-async-receiver-hold validate-async-receiver-leaves validate-async-receiver-rate validate-async-receiver-certify validate-async-receiver-events validate-async-receiver-ber validate-ppe-noise validate-async-pool-sweep validate-async-pool-windows validate-mpsk-receiver-pullin validate-mpsk-receiver-timing \
                 validate-spellings-check \
                 limits-tests-check \
                 test-sweep validation-time-baseline \
@@ -4953,9 +4953,34 @@ validate-async-receiver-hold: ## Re-run the one-second dropouts into the AsyncDs
 validate-async-receiver-leaves: ## Re-run the signals that leave and return into the AsyncDsssReceiver's data/, then its report
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-leaves
 
-# The steepest Doppler rate either order of the carrier loop is given
-# (data/rate.txt, #982): 1,200 starts held for 20 s and 900 third-order starts,
-# a process a shard on every core. It needs `make build` first.
+# The error rate at the 415.1 points on both links and at both capture rates
+# (data/ber_sweep.txt, ber_rates.txt, ber_raw.txt), the same draws on the
+# release named by BASE, whose programs are built in a worktree that goes
+# whatever happens, and 200 short starts a cell on both (data/release.txt). A
+# process a point, on every core. ERRORS=100 is a trial: the report's limits
+# refuse it. It needs `make build` first.
+validate-async-receiver-certify: BASE = v0.94.0
+validate-async-receiver-certify: ERRORS = 4000
+validate-async-receiver-certify: ## Re-run the AsyncDsssReceiver's error rates on both links and capture rates, and against BASE=<release>, then its report
+	@set -e; base=$(CURDIR)/build/certify-base; \
+	trap 'git worktree remove --force "$$base" 2>/dev/null || true' EXIT; \
+	git worktree remove --force "$$base" 2>/dev/null || true; \
+	git worktree add --detach "$$base" $(BASE); \
+	$(CMAKE) -S "$$base" -B "$$base/build" -DBUILD_PYTHON=OFF; \
+	$(CMAKE) --build "$$base/build" -j$(NPROC) --target validate_async_dsss_receiver_ber validate_async_dsss_receiver_pullin; \
+	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-certify "$$base/build" "$(BASE)" "$(ERRORS)"
+
+# Random events at the 415.1-B-1 point (#982): 112 draws of fades, swaps,
+# flicker, Doppler steps and stretches outside the range, then the control
+# with nothing let go. It fails by itself and writes no file: a certification
+# command, run on the commit that ships. It needs `make build` first.
+validate-async-receiver-events: ## Random events at the 415.1 point: every stretch held, on the right signal and sign, and a control that is not
+	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --events
+
+# The steepest Doppler rate either order of the carrier loop is given, and the
+# raw link's receiver over the peak of its steepest pass (data/rate.txt,
+# #982): 1,800 starts held for 20 s, 900 third-order starts and 240 passes of
+# a minute, a process a shard on every core. It needs `make build` first.
 validate-async-receiver-rate: ## Re-run the steepest-rate starts and holds into the AsyncDsssReceiver's data/, then its report
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-rate
 

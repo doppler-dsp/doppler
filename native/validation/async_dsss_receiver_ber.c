@@ -17,8 +17,9 @@
  * 2.8 GHz, asynchronous BPSK at 3,000 sym/s in 1,000-symbol frames with a
  * 275-symbol code-only window, at 11 MSa/s or --fs, through the 415.1 scene
  * (native/tests/dp_air_test.h) with the harness's own i.i.d. bits, and
- * the point's receiver (dp_s415_rx()). Each burst draws its carrier offset
- * over +/-1,500 Hz, and moves at the point's Doppler rate,
+ * the receiver a user of the link gets (dp_s415_rx_shipped()). Each burst
+ * draws its carrier offset over +/-1,500 Hz, and moves at the point's Doppler
+ * rate,
  * +/-DP_CCSDS_415_R_ENV_HZ_S, the sign alternating from burst to burst. A
  * point's bursts have seeds of their own, so no two points share a draw.
  *
@@ -71,7 +72,8 @@
  * The truth array is offset to the block where the receiver began to emit:
  * the first symbol out carries a bit from about then, so the lag left to
  * detect is the chain's own delay, inside the DP_BER_LAG_SPAN search. The
- * receiver stays tracking throughout (fade_hold_s 0).
+ * receiver lets go of a signal gone for DP_CCSDS_415_FADE_HOLD_S and searches
+ * again, as shipped; a burst it let go of does not align at its end.
  *
  * Usage:
  *   validate_async_dsss_receiver_ber            the sweep, every Es/N0
@@ -100,6 +102,16 @@
  *                                               --point and --burst; no pool
  *                                               rows, whose pool is the
  *                                               default's. Not with --check
+ *   ... --raw                                   the link without
+ *                                               pre-compensation: its own
+ *                                               receiver and span, and an
+ *                                               overhead pass's Doppler rate,
+ *                                               each offset on its way to
+ *                                               zero. For the sweep, --point
+ *                                               and --burst; not with --check
+ *   ... --rate HZ_S                             every burst's Doppler rate,
+ *                                               the sign alternating, in place
+ *                                               of the link's own; as --raw
  *   ... --spec-only                             the 415.1 pool rows alone
  *   ... --spc N                                 the 415.1 scene at N samples
  *                                               a chip (default 4; 2 is the
@@ -221,11 +233,20 @@ static const double ber_esn0[] = { 4.0, 5.0, 6.0, 7.0 };
 #define SEEDS_PER_POINT 1000u
 _Static_assert (SEEDS_PER_POINT > MAX_BURSTS, "a point's seeds are its own");
 
-/* A burst's Doppler rate: the point's R_env, rising then falling. */
+/* --raw: the link without pre-compensation, its receiver and its span. */
+static int g_raw;
+/* --rate with the sweep: every burst's, Hz/s; NAN: the link's own. */
+static double g_rate = NAN;
+
+/* A burst's Doppler rate, rising then falling: the most the link has, the
+   point's R_env or, without pre-compensation, an overhead pass's. */
 static double
-burst_rate (uint32_t s)
+burst_rate (double fc, uint32_t s)
 {
-  return s & 1u ? DP_CCSDS_415_R_ENV_HZ_S : -DP_CCSDS_415_R_ENV_HZ_S;
+  const double r = !isnan (g_rate) ? g_rate
+                   : g_raw         ? DP_CCSDS_415_RAW_RATE_PPM_S * 1e-6 * fc
+                                   : DP_CCSDS_415_R_ENV_HZ_S;
+  return s & 1u ? r : -r;
 }
 
 /* --check: the band's harder end, 2.8 GHz, at 7 dB, where every
@@ -284,6 +305,10 @@ replica_loss_db (const uint8_t *code, size_t sf)
   return -10.0 * log10 ((1.0 - p / 4.0) * (1.0 - p / 4.0) / (1.0 - p / 3.0));
 }
 
+/* A carrier this far off is another one: half the way to the nearest that a
+   BPSK loop can rest on, half the symbol rate away. */
+#define OFF_LOCKED_HZ (DP_CCSDS_415_SYM / 4.0)
+
 /* One burst's account. */
 typedef struct
 {
@@ -333,6 +358,14 @@ typedef struct
   long drops[DP_S415_N_FLAGS + 1], down[DP_S415_N_FLAGS + 1];
 
   unsigned long refused; /* seeds refused by the run's end */
+
+  /* Hand-overs let go before a window opened. The burst is read from the
+     hand-over after them, its symbols counted from there: a search between
+     the two emits none, and the truth would run ahead of the count. */
+  unsigned let_go;
+  /* Pushes with `locked` up in those, and in the whole run with the carrier
+     OFF_LOCKED_HZ or more from the truth. */
+  unsigned locked_let_go, off_locked;
 } burst_t;
 
 /* Each flag's drops (up at one symbol, down at the next) and symbols down
@@ -594,48 +627,253 @@ split_score (split_t *p, const float complex *syms, size_t lo, size_t hi,
   return 0;
 }
 
+/* A draw's emitter on the 415.1 scene, its truth, and the receiver. */
+typedef struct
+{
+  double                          carrier_hz;
+  uint8_t                        *pay, *bits; /* sent; by symbol from 0 */
+  size_t                          n_sym;
+  dp_air_t                        air;
+  dp_async_dsss_receiver_state_t *rx;
+} scene_t;
+
+static int
+scene_init (scene_t *sc, const uint8_t *code, double fc, double esn0_db,
+            double rate, uint32_t seed, uint32_t *st)
+{
+  const double cn0 = dp_ccsds_415_cn0 (esn0_db);
+  sc->carrier_hz   = (2.0 * dp_uni (st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
+  /* Without pre-compensation an offset is on its way to zero, as a pass's is:
+     it stays inside the span for as long as a burst can last. */
+  if (g_raw)
+    sc->carrier_hz = -copysign (sc->carrier_hz * DP_CCSDS_415_RAW_SPAN_PPM
+                                    * 1e-6 * fc / DP_CCSDS_415_SPAN_HZ,
+                                rate);
+  const size_t n_bits = (size_t)(BURST_S * DP_CCSDS_415_SYM) + 400;
+  sc->pay             = dp_xmalloc (n_bits);
+  for (size_t i = 0; i < n_bits; i++)
+    sc->pay[i] = (uint8_t)(dp_uni (st) < 0.5);
+  dp_air_emitter_t e = dp_s415_emitter (code, fc, sc->carrier_hz, rate, cn0,
+                                        DP_S415_START_DRAWN, seed);
+  e.frame_off        = dp_s415_start_sym (seed);
+  e.bits             = sc->pay;
+  e.n_bits           = n_bits;
+  DP_REQUIRE (
+      dp_air_init (&sc->air, &e, 1, g_fs, cn0, 7919u * seed + 1u, PUSH));
+  /* Whether the emitter sends `pay` needs no check of its own here: the
+     truth alignment is that check, as it was on the 3.069 Mcps point,
+     where the synth's own PRBS left 37 of 38 bursts unaligned and the
+     38th caught as slipped. */
+  /* counted from symbol 0, so past the burst by where it starts */
+  sc->n_sym = e.frame_off + (size_t)(BURST_S * DP_CCSDS_415_SYM) + 200;
+  sc->bits  = dp_xmalloc (sc->n_sym);
+  for (size_t i = 0; i < sc->n_sym; i++)
+    sc->bits[i] = (uint8_t)(dp_air_symbol_bit (&sc->air, 0, (long)i) > 0);
+  sc->rx = dp_s415_rx_shipped (code, fc, g_fs, !g_raw);
+  DP_REQUIRE (sc->rx != NULL);
+  return 0;
+}
+
+static void
+scene_free (scene_t *sc)
+{
+  free (sc->bits);
+  free (sc->pay);
+  dp_async_dsss_receiver_destroy (sc->rx);
+  dp_air_free (&sc->air);
+}
+
+/* --starts: whether the bits have the sent sense once `locked` is up, and
+   what the sign was decided on. A start runs STARTS_S past `locked`: every
+   sign is decided again in each code-only window, three a second. */
+#define STARTS_S 1.2
+/* A stretch is inverted where INV_WRONG of INV_RUN symbols in a row are:
+   at 4 dB, 1.3 % wrong, noise alone does that less than once in 1e30. */
+#define INV_RUN 32
+#define INV_WRONG 24
+
+typedef struct
+{
+  double   carrier_hz, rate_hz_s, t_track_ms;
+  unsigned let_go, locked_let_go; /* before `locked`; pushes with it up */
+  long     lock_at;               /* `locked` first up; -1 never         */
+  long     decl;                  /* the sign first decided              */
+  long     car_up, demod_up;      /* the flags' last rise before `locked` */
+  unsigned known_drops;           /* polarity_known taken back            */
+  long     signs;                 /* times the sign itself changed        */
+  long     again;                 /* first decision after car_up          */
+  long     whole;                 /* and on symbols all after it          */
+  int      aligned, lost;         /* lost: let go after `locked`          */
+  long     inv_first, inv_last, inv_locked; /* inverted; under `locked`   */
+} start_t;
+
+static int
+run_start (const uint8_t *code, double fc, double esn0_db, double rate,
+           uint32_t seed, start_t *o)
+{
+  uint32_t st = trial_rng (seed);
+  scene_t  sc;
+  DP_REQUIRE (scene_init (&sc, code, fc, esn0_db, rate, seed, &st) == 0);
+  dp_async_dsss_receiver_state_t *rx   = sc.rx;
+  const size_t                    tail = (size_t)(STARTS_S * DP_CCSDS_415_SYM);
+  const size_t   ocap = (size_t)(BURST_S * DP_CCSDS_415_SYM) + 64 + OUT_CAP;
+  float complex *blk  = dp_xmalloc (PUSH * sizeof *blk);
+  float complex *syms = dp_xmalloc (ocap * sizeof *syms);
+  unsigned char *up   = dp_xmalloc (ocap);
+  const size_t   lock_blk = (size_t)(DP_CCSDS_415_LOCK_S * g_fs / PUSH);
+  size_t         n = 0, first_in = SIZE_MAX;
+  int            on = 0, known = 0, pol = 1;
+  unsigned       here = 0;
+  memset (o, 0, sizeof *o);
+  o->carrier_hz = sc.carrier_hz;
+  o->rate_hz_s  = rate;
+  o->t_track_ms = NAN;
+  o->lock_at = o->decl = o->car_up = o->demod_up = o->again = o->whole = -1;
+  o->inv_first = o->inv_last = -1;
+  for (size_t b = 0;
+       o->lock_at >= 0 ? n < (size_t)o->lock_at + tail : b < lock_blk; b++)
+    {
+      DP_REQUIRE (dp_air_next (&sc.air, blk, PUSH));
+      const size_t k
+          = dp_async_dsss_receiver_steps (rx, blk, PUSH, syms + n, OUT_CAP);
+      const int was = on;
+      on            = dp_async_dsss_receiver_status (rx).state
+                      == DP_ASYNC_DSSS_RX_TRACKING;
+      if (!on && was && o->lock_at >= 0)
+        {
+          o->lost = 1;
+          break;
+        }
+      if (on && !was)
+        {
+          if (first_in != SIZE_MAX)
+            {
+              memmove (syms, syms + n, k * sizeof *syms);
+              o->let_go++;
+              o->locked_let_go += here;
+            }
+          n             = 0;
+          first_in      = b * PUSH;
+          known         = 0;
+          pol           = 1;
+          here          = 0;
+          o->decl       = -1;
+          o->car_up     = -1;
+          o->demod_up   = -1;
+          o->again      = -1;
+          o->whole      = -1;
+          o->t_track_ms = (double)(first_in + PUSH) / g_fs * 1e3;
+        }
+      if (!on)
+        continue;
+      const int lk = dp_async_dsss_receiver_get_locked (rx);
+      for (size_t j = 0; j < k; j++)
+        up[n + j] = (unsigned char)lk;
+      here += (unsigned)lk;
+      /* The sign: when decided, whether taken back, how often changed. */
+      const int kn = dp_async_dsss_receiver_get_polarity_known (rx);
+      const int po = dp_async_dsss_receiver_get_polarity (rx);
+      if (kn && o->decl < 0)
+        o->decl = (long)n;
+      o->known_drops += known && !kn;
+      o->signs += known && kn && po != pol;
+      known = kn;
+      pol   = po;
+      /* The carrier's flag, and the first window that decides after it: the
+         ring full and under the transition threshold, as the receiver asks
+         it, and then with every symbol in it after the flag. */
+      const int car = dp_carrier_nda_get_locked (&rx->car);
+      if (o->lock_at < 0)
+        {
+          if (!car)
+            o->car_up = o->again = o->whole = -1;
+          else if (o->car_up < 0)
+            o->car_up = (long)n;
+          if (!dp_mpsk_receiver_get_locked (rx->rx))
+            o->demod_up = -1;
+          else if (o->demod_up < 0)
+            o->demod_up = (long)n;
+        }
+      n += k;
+      const int window
+          = rx->ref_len == rx->ref_span && rx->ref_trans < rx->ref_k;
+      if (k && window && o->car_up >= 0)
+        {
+          if (o->again < 0)
+            o->again = (long)n;
+          if (o->whole < 0 && (long)n - (long)rx->ref_span >= o->car_up)
+            o->whole = (long)n;
+        }
+      if (lk && o->lock_at < 0)
+        o->lock_at = (long)(n - k);
+    }
+  DP_CHECK_MSG (!dp_air_data_ended (&sc.air), "the data covered the start");
+  const size_t guard = (size_t)DP_BER_LAG_SPAN + DP_BER_SYNC_SYMS;
+  if (o->lock_at >= 0 && !o->lost && n > guard)
+    {
+      long base = dp_air_truth (&sc.air, 0, first_in).symbol - 60;
+      if (base < 0)
+        base = 0;
+      const uint8_t  *truth = sc.bits + base;
+      const long      nt    = (long)sc.n_sym - base;
+      dp_ber_marker_t mk;
+      dp_ber_sync_t   sy
+          = dp_ber_align_at (syms, n, truth, (size_t)nt, n - guard, 0,
+                             DP_BER_LAG_SPAN, -1, &mk, NULL);
+      o->aligned   = sy.ok;
+      size_t wrong = 0;
+      long   last  = -1; /* the last symbol counted into inv_locked */
+      for (long i = o->decl; sy.ok && i >= 0 && i < (long)n; i++)
+        {
+          /* bit 0 is +1: the sent sense, not the marker's. */
+#define BAD(j)                                                                \
+  ((j) + sy.lag >= 0 && (j) + sy.lag < nt                                     \
+   && (crealf (syms[j]) < 0.0f) != (truth[(j) + sy.lag] != 0))
+          wrong += BAD (i);
+          if (i - INV_RUN >= o->decl)
+            wrong -= BAD (i - INV_RUN);
+#undef BAD
+          if (i - INV_RUN + 1 < o->decl || wrong < INV_WRONG)
+            continue;
+          if (o->inv_first < 0)
+            o->inv_first = i - INV_RUN + 1;
+          o->inv_last = i;
+          for (long j = i - INV_RUN + 1 > last ? i - INV_RUN + 1 : last + 1;
+               j <= i; j++)
+            o->inv_locked += up[j];
+          last = i;
+        }
+    }
+  free (up);
+  free (syms);
+  free (blk);
+  scene_free (&sc);
+  return 0;
+}
+
 /* One burst at carrier `fc` and `esn0_db`: the 415.1 scene
    (native/tests/dp_air_test.h -- the shipped synth sending the harness's
    own i.i.d. bits in the 275-in-1,000 frame, the front end's converter to
    11 MSa/s, a Doppler channel at the carrier, the shipped noise), the
-   point's receiver (dp_s415_rx()); render, receive,
+   shipped receiver (dp_s415_rx_shipped()); render, receive,
    settle, align, check the end's alignment, and score into `acc`. `last`
    keeps the alignment of a scored burst for dp_ber_report(). */
 static int
 run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
            uint32_t seed, dp_ber_t *acc, burst_t *out, dp_ber_sync_t *last)
 {
-  uint32_t     st     = trial_rng (seed);
-  const double cn0    = dp_ccsds_415_cn0 (esn0_db);
-  out->carrier_hz     = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
-  out->rate_hz_s      = rate;
-  const size_t n_blk  = (size_t)(BURST_S * g_fs / PUSH);
-  const size_t n_bits = (size_t)(BURST_S * DP_CCSDS_415_SYM) + 400;
-  uint8_t     *pay    = dp_xmalloc (n_bits);
-  for (size_t i = 0; i < n_bits; i++)
-    pay[i] = (uint8_t)(dp_uni (&st) < 0.5);
-  dp_air_emitter_t e = dp_s415_emitter (code, fc, out->carrier_hz, rate, cn0,
-                                        DP_S415_START_DRAWN, seed);
-  e.frame_off        = dp_s415_start_sym (seed);
-  e.bits             = pay;
-  e.n_bits           = n_bits;
-  dp_air_t air;
-  DP_REQUIRE (dp_air_init (&air, &e, 1, g_fs, cn0, 7919u * seed + 1u, PUSH));
-  /* Whether the emitter sends `pay` needs no check of its own here: the
-     truth alignment is that check, as it was on the 3.069 Mcps point,
-     where the synth's own PRBS left 37 of 38 bursts unaligned and the
-     38th caught as slipped. */
-  /* counted from symbol 0, so past the burst by where it starts */
-  const size_t n_sym
-      = e.frame_off + (size_t)(BURST_S * DP_CCSDS_415_SYM) + 200;
-  uint8_t *bits = dp_xmalloc (n_sym);
-  for (size_t i = 0; i < n_sym; i++)
-    bits[i] = (uint8_t)(dp_air_symbol_bit (&air, 0, (long)i) > 0);
-  dp_async_dsss_receiver_state_t *rx = dp_s415_rx_at (code, fc, true, g_fs);
-  DP_REQUIRE (rx != NULL);
-  dp_tlm_t         *tlm    = NULL;
-  dp_tlm_capture_t *tcap   = NULL;
-  int               id_err = -1;
+  uint32_t st = trial_rng (seed);
+  scene_t  sc;
+  DP_REQUIRE (scene_init (&sc, code, fc, esn0_db, rate, seed, &st) == 0);
+  out->carrier_hz                        = sc.carrier_hz;
+  out->rate_hz_s                         = rate;
+  const size_t                    n_blk  = (size_t)(BURST_S * g_fs / PUSH);
+  const size_t                    n_sym  = sc.n_sym;
+  uint8_t                        *bits   = sc.bits;
+  dp_async_dsss_receiver_state_t *rx     = sc.rx;
+  dp_tlm_t                       *tlm    = NULL;
+  dp_tlm_capture_t               *tcap   = NULL;
+  int                             id_err = -1;
   /* The capture keeps a pointer to its clock, so it lives as long as the
      capture does. */
   dp_sample_clock_t clk;
@@ -675,6 +913,9 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
   size_t       stop_at    = SIZE_MAX;
   size_t       n = 0, first_in = SIZE_MAX;
   out->handover_err_hz = NAN;
+  out->let_go = out->locked_let_go = out->off_locked = 0;
+  int      on                                        = 0; /* tracking */
+  unsigned locked_here = 0; /* pushes with `locked` up, this hand-over */
   for (size_t b = 0; b < n_blk && n < stop_at; b++)
     {
       /* No window opened inside the allocation: the burst has said what
@@ -682,11 +923,36 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
       if (stop_at == SIZE_MAX && b >= lock_blk)
         break;
       if (tlm)
-        dp_tlm_set_now (tlm, air.n_out);
-      DP_REQUIRE (dp_air_next (&air, blk, PUSH));
+        dp_tlm_set_now (tlm, sc.air.n_out);
+      DP_REQUIRE (dp_air_next (&sc.air, blk, PUSH));
       size_t room = ocap - n;
       size_t k    = dp_async_dsss_receiver_steps (
           rx, blk, PUSH, syms + n, room < OUT_CAP ? room : OUT_CAP);
+      /* A new hand-over with no window open yet: the burst starts here. One
+         let go inside its window stays as it is, and does not align at the
+         end. */
+      const int was = on;
+      on            = dp_async_dsss_receiver_status (rx).state
+                      == DP_ASYNC_DSSS_RX_TRACKING;
+      if (on && !was && first_in != SIZE_MAX && stop_at == SIZE_MAX)
+        {
+          memmove (syms, syms + n, k * sizeof *syms);
+          out->let_go++;
+          out->locked_let_go += locked_here;
+          locked_here = 0;
+          n           = 0;
+          first_in = decl_sym = decl_blk = SIZE_MAX;
+          for (int f = 0; f < DP_S415_N_FLAGS; f++)
+            run0[f] = SIZE_MAX;
+        }
+      if (on && dp_async_dsss_receiver_get_locked (rx))
+        {
+          locked_here++;
+          out->off_locked
+              += fabs (dp_carrier_nda_get_norm_freq (&rx->car) * g_fs
+                       - dp_air_truth (&sc.air, 0, (b + 1) * PUSH).car_hz)
+                 >= OFF_LOCKED_HZ;
+        }
       /* The flags after the push, for every symbol it emitted. */
       unsigned char up[DP_S415_N_FLAGS];
       dp_s415_lock_flags (rx, up);
@@ -708,7 +974,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
              that sample, so the measure holds for a ramped emitter too. */
           first_in             = b * PUSH;
           out->handover_err_hz = dp_async_dsss_receiver_get_doppler_hz (rx)
-                                 - dp_air_truth (&air, 0, first_in).car_hz;
+                                 - dp_air_truth (&sc.air, 0, first_in).car_hz;
         }
       if (rx_note_declaration (rx, &decl_sym, n))
         decl_blk = b;
@@ -734,7 +1000,8 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
   out->screened = decl_sym != SIZE_MAX && stop_at != SIZE_MAX
                   && decl_sym >= stop_at - score_syms + PIN_APART
                   && dp_async_dsss_receiver_get_polarity (rx) < 0;
-  DP_CHECK_MSG (!dp_air_data_ended (&air), "the burst's data covered its run");
+  DP_CHECK_MSG (!dp_air_data_ended (&sc.air),
+                "the burst's data covered its run");
 
   out->n_out   = n;
   out->refused = dp_async_dsss_receiver_status (rx).refused_hits;
@@ -785,7 +1052,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
       /* Truth from the symbol the emitter was on when the receiver first
          emitted: the chain's delays are a few dozen symbols, inside the
          alignment's span. */
-      long base = dp_air_truth (&air, 0, first_in).symbol - 60;
+      long base = dp_air_truth (&sc.air, 0, first_in).symbol - 60;
       if (base < 0)
         base = 0;
       const uint8_t *truth   = bits + base;
@@ -936,10 +1203,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
   free (blk_of);
   free (syms);
   free (blk);
-  free (bits);
-  free (pay);
-  dp_async_dsss_receiver_destroy (rx);
-  dp_air_free (&air);
+  scene_free (&sc);
   return 0;
 }
 
@@ -1394,7 +1658,7 @@ burst_row (double fc, double es, uint32_t s, const burst_t *bu)
     printf (",%ld", bu->drops[k]);
   for (int k = 0; k <= DP_S415_N_FLAGS; k++)
     printf (",%ld", bu->down[k]);
-  printf ("\n");
+  printf (",%u,%u,%u\n", bu->let_go, bu->locked_let_go, bu->off_locked);
 }
 
 /* The regression pin for #3629: a burst that locks inverted and declares its
@@ -1474,6 +1738,36 @@ arg_real (const char *s, double *v)
   return end != s && *end == '\0' && isfinite (*v);
 }
 
+/* --starts N at --point's cell: a row a start. The rate is the link's most, up
+   and down in turn; without pre-compensation it is drawn over the span. */
+static int
+starts_rows (const uint8_t *code, double fc, double es, double rate,
+             unsigned long n, unsigned long shard, unsigned long shards)
+{
+  printf ("# starts\nfc_ghz,esn0_db,raw,seed,carrier_hz,rate_hz_s,t_track_ms,"
+          "let_go,locked_let_go,lock_at,decl,car_up,demod_up,known_drops,"
+          "signs,again,whole,aligned,lost,inv_first,inv_last,inv_locked\n");
+  for (unsigned long k = shard; k < n; k += shards)
+    {
+      const uint32_t s  = 200000u + (uint32_t)k;
+      uint32_t       st = trial_rng (s ^ 0x5a5a5a5au);
+      double         r  = burst_rate (fc, s);
+      if (!isnan (rate))
+        r = s & 1u ? rate : -rate;
+      else if (g_raw)
+        r *= dp_uni (&st);
+      start_t o;
+      DP_REQUIRE (run_start (code, fc, es, r, s, &o) == 0);
+      printf ("%.1f,%.1f,%d,%u,%.1f,%.1f,%.2f,%u,%u,%ld,%ld,%ld,%ld,%u,%ld,"
+              "%ld,%ld,%d,%d,%ld,%ld,%ld\n",
+              fc / 1e9, es, g_raw, s, o.carrier_hz, o.rate_hz_s, o.t_track_ms,
+              o.let_go, o.locked_let_go, o.lock_at, o.decl, o.car_up,
+              o.demod_up, o.known_drops, o.signs, o.again, o.whole, o.aligned,
+              o.lost, o.inv_first, o.inv_last, o.inv_locked);
+    }
+  return 0;
+}
+
 int
 main (int argc, char **argv)
 {
@@ -1484,7 +1778,8 @@ main (int argc, char **argv)
   /* --errors, --point: the sweep's precision and one of its points. */
   unsigned long target = LOSS_ERRORS;
   double        p_fc = 0.0, p_es = 0.0;
-  int           one = 0, sized = 0, other_fs = 0;
+  int           one = 0, sized = 0, other_fs = 0, rated = 0;
+  unsigned long starts = 0, shard = 0, shards = 1;
   for (int i = 1; i < argc; i++)
     {
       /* Every argument is one the tool takes, with all its values: an
@@ -1497,7 +1792,8 @@ main (int argc, char **argv)
           = { { "--check", 0 },     { "--emit", 0 },   { "--spec-only", 0 },
               { "--spc", 1 },       { "--errors", 1 }, { "--point", 2 },
               { "--tlm-trace", 1 }, { "--burst", 3 },  { "--rate", 1 },
-              { "--fs", 1 } };
+              { "--fs", 1 },        { "--raw", 0 },    { "--starts", 1 },
+              { "--shard", 2 } };
       int known = 0;
       for (size_t k = 0; k < sizeof takes / sizeof takes[0]; k++)
         known |= strcmp (argv[i], takes[k].name) == 0
@@ -1511,6 +1807,7 @@ main (int argc, char **argv)
       check |= strcmp (argv[i], "--check") == 0;
       emit |= strcmp (argv[i], "--emit") == 0;
       spec_only |= strcmp (argv[i], "--spec-only") == 0;
+      g_raw |= strcmp (argv[i], "--raw") == 0;
       if (strcmp (argv[i], "--spc") == 0)
         spec_spc = (unsigned)strtoul (argv[++i], NULL, 10);
       if (strcmp (argv[i], "--errors") == 0)
@@ -1533,7 +1830,19 @@ main (int argc, char **argv)
           g_fs *= 1e6;
         }
       if (strcmp (argv[i], "--rate") == 0)
-        DP_REQUIRE (arg_real (argv[++i], &b_rate));
+        {
+          rated = 1;
+          DP_REQUIRE (arg_real (argv[++i], &b_rate));
+        }
+      if (strcmp (argv[i], "--starts") == 0)
+        DP_REQUIRE (arg_count (argv[++i], &starts));
+      if (strcmp (argv[i], "--shard") == 0)
+        {
+          DP_REQUIRE (arg_count (argv[i + 2], &shards));
+          shard = strtoul (argv[i + 1], NULL, 10);
+          DP_REQUIRE (shard < shards);
+          i += 2;
+        }
       if (strcmp (argv[i], "--tlm-trace") == 0)
         g_tlm_path = argv[++i];
       if (strcmp (argv[i], "--burst") == 0)
@@ -1550,7 +1859,7 @@ main (int argc, char **argv)
   DP_REQUIRE (!(one || sized) || !(check || g_burst || spec_only));
   /* The regression point's seeds are pinned at the default rate, and the
      pool rows run there. */
-  DP_REQUIRE (!other_fs || !(check || spec_only));
+  DP_REQUIRE (!(other_fs || g_raw || rated) || !(check || spec_only));
   uint8_t code[DP_CCSDS_415_SF];
   dp_dsss_gold_1023 (code);
   /* `--spec-only`: the 415.1 pool rows alone, for a comparison of the
@@ -1562,9 +1871,18 @@ main (int argc, char **argv)
         DP_TEST_EMIT_END ("validate_async_dsss_receiver_ber --spec-only");
       DP_TEST_END ("validate_async_dsss_receiver_ber --spec-only");
     }
+  if (starts)
+    {
+      DP_REQUIRE (one && !sized && !check && !g_burst);
+      DP_REQUIRE (starts_rows (code, p_fc, p_es, rated ? b_rate : NAN, starts,
+                               shard, shards)
+                  == 0);
+      DP_TEST_EMIT_END ("validate_async_dsss_receiver_ber --starts");
+    }
   const double replica_db = replica_loss_db (code, DP_CCSDS_415_SF);
   DP_REQUIRE (!g_tlm_path || g_burst);
-  DP_REQUIRE (b_rate == 0.0 || g_burst); /* the sweep's rate is the point's */
+  if (rated && !g_burst)
+    g_rate = b_rate;
   if (g_burst)
     {
       dp_ber_t      acc;
@@ -1592,7 +1910,7 @@ main (int argc, char **argv)
         "handover_err_hz,n_out,lock_at,lo,hi,settled,slipped,slip_kind,lag,"
         "lock_frac,errors,scored,lock20,unaligned_lock,early_lock,decl_sym,"
         "scored_from_decl,undeclared,inverted,align_tries,"
-        "end_tries," DROP_COLS "\n");
+        "end_tries," DROP_COLS ",let_go,locked_let_go,off_locked\n");
   else
     printf ("AsyncDsssReceiver BER vs the BPSK bound at 415.1-B-1: "
             "Gold-%u, %.0f sym/s, %g MSa/s, %.1f s bursts, %lu errors on "
@@ -1610,6 +1928,7 @@ main (int argc, char **argv)
   dp_ber_report_t reps[N_PTS];
   size_t          n_bursts[N_PTS], n_unsettled[N_PTS], n_slipped[N_PTS];
   size_t          n_inside[N_PTS], n_handed[N_PTS], pt_f[N_PTS], pt_e[N_PTS];
+  size_t          n_off[N_PTS];
   size_t          n_pts = 0;
   split_t         parts[N_PTS];
   for (size_t i = 0; i < (check ? N_CHECK : N_PTS); i++)
@@ -1628,7 +1947,7 @@ main (int argc, char **argv)
       pt_e[q] = e;
       dp_ber_init (&acc, 2, check ? check_pts[i].errors : target);
       n_bursts[q] = n_unsettled[q] = n_slipped[q] = n_inside[q] = 0;
-      n_handed[q]                                               = 0;
+      n_handed[q] = n_off[q] = 0;
       size_t n_undeclared = 0, n_inverted = 0;
       int    n_unaligned = 0;
       dp_ber_init (&parts[q].data, 2, check ? check_pts[i].errors : target);
@@ -1640,11 +1959,12 @@ main (int argc, char **argv)
           const uint32_t s = SEEDS_PER_POINT * (uint32_t)(f * N_ESN0 + e) + k;
           burst_t        bu;
           DP_REQUIRE (
-              run_burst (code, fc, es, burst_rate (k), s, &acc, &bu, &last)
+              run_burst (code, fc, es, burst_rate (fc, k), s, &acc, &bu, &last)
               == 0);
           n_bursts[q]++;
           n_unsettled[q] += !bu.settled;
           n_slipped[q] += (size_t)bu.slipped;
+          n_off[q] += bu.off_locked;
           n_undeclared += (size_t)bu.undeclared;
           n_inverted += (size_t)bu.inverted;
           n_unaligned += bu.unaligned_lock;
@@ -1741,6 +2061,10 @@ main (int argc, char **argv)
       DP_CHECK_MSG (n_inverted == 0,
                     "from its declaration every settled burst reads the "
                     "transmitted sense (#3629)");
+      /* Whatever the rate and the level: `locked` is never up on another
+         carrier. */
+      DP_CHECK_MSG (n_off[q] == 0, "`locked` is never up with the carrier a "
+                                   "quarter of the symbol rate off");
       /* The settle claim's population: without it, a refine that hands
          every burst over outside the pull-in leaves n_inside at 0 and the
          claim green under the defect it exists for. At the regression
@@ -1774,7 +2098,8 @@ main (int argc, char **argv)
         {
           burst_t bu;
           DP_REQUIRE (run_burst (code, DP_CCSDS_415_FC_HI,
-                                 es - LOSS_CONTROL_DB, burst_rate (s),
+                                 es - LOSS_CONTROL_DB,
+                                 burst_rate (DP_CCSDS_415_FC_HI, s),
                                  CONTROL_SEED + s, &acc, &bu, &last)
                       == 0);
           sound &= bu.settled && !bu.slipped && !bu.inverted;
@@ -1867,7 +2192,7 @@ main (int argc, char **argv)
       dp_ber_free (&parts[q].data);
       dp_ber_free (&parts[q].opening);
     }
-  if (!one && !other_fs)
+  if (!one && !other_fs && !g_raw && !rated)
     DP_REQUIRE (spec_rows (code, check, emit) == 0);
   if (emit)
     DP_TEST_EMIT_END ("validate_async_dsss_receiver_ber");

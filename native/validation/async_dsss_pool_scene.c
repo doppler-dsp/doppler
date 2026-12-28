@@ -67,6 +67,7 @@
 #include "doppler/async_dsss_pool/async_dsss_pool_core.h"
 #include "doppler/correlator/correlator_core.h"
 #include "doppler/dp_parallel.h"
+#include "doppler/timing/timing_core.h"
 #include "dp_air_test.h"
 #include "dp_ber_test.h"
 #include "dp_dsss_test.h"
@@ -75,7 +76,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 /** Both tables, from the build (native/validation/CMakeLists.txt). */
 #ifndef CC_DATA_DIR
@@ -1050,13 +1050,10 @@ ps_run (ps_score_t *c, const ps_scene_t *s, const uint8_t *code, double from,
       DP_REQUIRE_MSG (ps_render_next (&r), "the scene renders");
       for (size_t q = 0; q < PS_GROUPS; q++)
         {
-          struct timespec a, b;
-          int             busy = 0;
-          clock_gettime (CLOCK_MONOTONIC, &a);
+          int            busy = 0;
+          const uint64_t t0   = dp_mono_ns ();
           (void)dp_async_dsss_pool_push (p, r.x + q * g, g);
-          clock_gettime (CLOCK_MONOTONIC, &b);
-          const double took = (double)(b.tv_sec - a.tv_sec)
-                              + 1e-9 * (double)(b.tv_nsec - a.tv_nsec);
+          const double took = 1e-9 * (double)(dp_mono_ns () - t0);
           DP_REQUIRE (p->carry_len == 0);
           k += g;
           ps_obs_t o = { .t        = from + (double)k / DP_CCSDS_415_FS,

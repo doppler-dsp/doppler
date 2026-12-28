@@ -2873,6 +2873,8 @@ flowchart LR
     C --> OUT["reports"]
 ```
 
+![One group of the pool: the search as one more task beside the receivers, or first with helpers of its own where a dwell ends, then the controller, and under them both kinds of group in time on four threads](../assets/async_dsss_pool_threads.svg)
+
 **Why the controller owns the search.** Every searching receiver would
 build the same surface: the same samples, the same code, the same grid,
 total dwells on the same coherent-dwell grid (the ranks depend on it). N idle receivers

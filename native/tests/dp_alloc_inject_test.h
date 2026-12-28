@@ -15,7 +15,9 @@
  *                      asks for less on refusal is driven this way.
  *   dp_alloc_live      blocks handed out and not yet freed, to compare across
  *                      a refused call: one that leaks nothing leaves it where
- *                      it was. posix_memalign's blocks are not counted.
+ *                      it was. posix_memalign's blocks are not counted in,
+ *                      but free() counts them out, so one freed inside the
+ *                      call can hide a leak: not for code that uses it.
  *
  * A sanitizer brings its own allocator, and another libc has no such
  * export, so DP_ALLOC_INJECT is defined only where the overrides are real;

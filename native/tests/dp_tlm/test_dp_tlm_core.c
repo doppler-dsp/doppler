@@ -1353,5 +1353,70 @@ main (void)
     DP_CHECK (dp_tlm_name_join (NULL, "x", "y") == DP_ERR_INVALID);
   }
 
+  /* ── dp_tlm_event_block: a part's block lies where its owner says, for that
+     block alone, its events numbered on; and a probe on a cadence reads the
+     same places. Sabotage: the map kept for the next block, or not used by
+     the cadence -> red. ── */
+  {
+    dp_tlm_t      *t  = dp_tlm_create (1 << 8);
+    dp_tlm_event_t ev = { 0 };
+    DP_REQUIRE (t != NULL);
+    const int en = dp_tlm_event_attach (&ev, t, DP_TLM_OWN, "p", "symbol");
+    DP_REQUIRE (en > 0);
+    const int32_t  id[2]    = { dp_tlm_probe_on (t, "p.a", 1, en),
+                                dp_tlm_probe_on (t, "p.b", 2, en) };
+    const uint64_t place[4] = { 5100, 5350, 5350, 5600 };
+    const size_t   at[3]    = { 0, 2, 3 };
+    const double   v[3][2]  = { { 1, 10 }, { 2, 20 }, { 3, 30 } };
+    dp_tlm_event_block (t, &ev, 0, place);
+    dp_tlm_event_take (t, &ev, 4);
+    dp_tlm_events (t, &ev, id, 2, at, v[0], 3);
+    /* The next block has no place given: it follows the last sample. */
+    dp_tlm_event_take (t, &ev, 4);
+    dp_tlm_events (t, &ev, id, 2, at, v[0], 1);
+    /* And one that is the input's own, from sample 9000 on. */
+    dp_tlm_event_block (t, &ev, 9000, NULL);
+    dp_tlm_event_take (t, &ev, 4);
+    dp_tlm_events (t, &ev, id, 2, at + 1, v[1], 2);
+    dp_tlm_rec_t   r[16];
+    const size_t   n      = dp_tlm_read (t, 0, r, 16);
+    const uint64_t a_n[6] = { 5100, 5350, 5600, 5601, 9002, 9003 };
+    const uint64_t b_n[3] = { 5100, 5600, 9002 };
+    size_t         a = 0, b = 0;
+    DP_CHECK (n == 9);
+    for (size_t i = 0; i < n; i++)
+      if (r[i].probe == (uint16_t)id[0])
+        DP_CHECK (a < 6 && r[i].n == a_n[a++]);
+      else
+        DP_CHECK (b < 3 && r[i].n == b_n[b++]);
+    DP_CHECK (a == 6 && b == 3);
+    /* A part on its owner's enable has no block of its own to place. */
+    dp_tlm_event_t part = { 0 };
+    DP_CHECK (dp_tlm_event_attach (&part, t, en, "p", "symbol") == en);
+    const uint64_t was = t->enables[en].next;
+    dp_tlm_event_block (t, &part, 1, NULL);
+    DP_CHECK (t->enables[en].next == was);
+    dp_tlm_event_block (NULL, &ev, 1, NULL);
+    dp_tlm_destroy (t);
+  }
+  {
+    dp_tlm_t      *t  = dp_tlm_create (1 << 8);
+    dp_tlm_event_t ev = { 0 };
+    DP_REQUIRE (t != NULL);
+    const int     en = dp_tlm_event_attach (&ev, t, DP_TLM_OWN, "p", "symbol");
+    const int32_t id = dp_tlm_probe_on (t, "p.a", 1, en);
+    DP_REQUIRE (id >= 0 && dp_tlm_set_cadence (t, "p.a", 100, NULL) == DP_OK);
+    const uint64_t place[3] = { 130, 180, 290 };
+    const size_t   at[3]    = { 0, 1, 2 };
+    const double   v[3]     = { 1, 2, 3 };
+    dp_tlm_event_block (t, &ev, 0, place);
+    dp_tlm_event_take (t, &ev, 3);
+    dp_tlm_events (t, &ev, &id, 1, at, v, 3);
+    dp_tlm_rec_t r[4];
+    DP_CHECK (dp_tlm_read (t, 0, r, 4) == 1);
+    DP_CHECK (r[0].n == 200 && r[0].value == 2.0f);
+    dp_tlm_destroy (t);
+  }
+
   DP_TEST_END ("test_dp_tlm_core");
 }

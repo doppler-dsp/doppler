@@ -45,6 +45,7 @@ This report certifies where a record says its event was. The ring, the registry 
 | C13 | an event is stamped through its own block | C test |
 | C14 | an object's own event can be named and placed (an AGC's) | C test |
 | C15 | in the headers of `Dll`, `Costas`, `RateSync`, `SymbolSync`, `MpskReceiver`, `Correlator`, `CarrierAcquisition` and `Despreader`: a record's `n` is the input sample of its event, whatever the blocks | §2.5, each one's C test |
+| C16 | a part an owner runs writes its events on the samples the owner gave its block, in order or by a map (`dp_tlm_event_block()`) | C test |
 
 ## 2. Characterisation
 

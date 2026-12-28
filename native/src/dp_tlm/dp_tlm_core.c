@@ -163,6 +163,30 @@ dp_tlm_event_restart (dp_tlm_t *t, const dp_tlm_event_t *ev)
   e->events          = 0;
   e->number          = 0;
   e->next            = 0;
+  e->place = e->map = NULL;
+}
+
+void
+dp_tlm_event_take_ (dp_tlm_t *t, const dp_tlm_event_t *ev, size_t n)
+{
+  dp_tlm_enable_t *e = &t->enables[ev->enable];
+  if (e->seen != t->stamps)
+    {
+      e->seen = t->stamps;
+      e->next = t->enables[0].n;
+    }
+  e->map   = e->place;
+  e->place = NULL;
+  if (e->map)
+    {
+      if (n)
+        e->next = e->map[n - 1] + 1;
+    }
+  else
+    {
+      e->first = e->next;
+      e->next += n;
+    }
 }
 
 /* ── a cadence ──────────────────────────────────────────────────────────── */
@@ -227,13 +251,28 @@ open_window (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t n, float v)
   w->sum                    = v;
 }
 
-/* `n` reports of a probe on a cadence, `stride` values apart, on the samples
-   first + at[i], or all on `first` where `at` is NULL. */
+/* Where the events of a block were observed: event i on the input sample
+   map[at[i]], or first + at[i] with no map, or every one on `first` where `at`
+   is NULL. */
+typedef struct
+{
+  uint64_t        first;
+  const size_t   *at;
+  const uint64_t *map;
+} places_t;
+
+static inline uint64_t
+place_of (const places_t *p, size_t i)
+{
+  return !p->at ? p->first : p->map ? p->map[p->at[i]] : p->first + p->at[i];
+}
+
+/* `n` reports of a probe on a cadence, `stride` values apart. */
 static void
-sample_rows (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t first, const size_t *at,
+sample_rows (dp_tlm_t *t, dp_tlm_probe_t *p, const places_t *on,
              const double *v, size_t stride, size_t n)
 {
-#define ON(i) (first + (at ? at[i] : 0))
+#define ON(i) (place_of (on, (i)))
   dp_tlm_window_t *w = p->window;
   for (size_t i = 0; i < n;)
     {
@@ -270,8 +309,9 @@ sample_rows (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t first, const size_t *at,
 void
 dp_tlm_sample_ (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t n, float v)
 {
-  const double wide = v;
-  sample_rows (t, p, n, NULL, &wide, 1, 1);
+  const double   wide = v;
+  const places_t on   = { n, NULL, NULL };
+  sample_rows (t, p, &on, &wide, 1, 1);
 }
 
 /* Write the records of `n` events, event i's ending at end[i]: all of them,
@@ -321,16 +361,15 @@ stretch (dp_tlm_t *t, const dp_tlm_event_t *ev, const int32_t *id, size_t n_id,
   /* An enable somebody else latches: the rows are all of its latest event. */
   const int      theirs = !ev->own && ev->enable > 0;
   const uint64_t number = theirs ? e->number : e->events;
-  uint64_t       first  = theirs && e->events ? e->n : t->enables[0].n;
+  /* A part's reports are all on that event's sample, or the block's index. */
+  places_t on = { theirs && e->events ? e->n : t->enables[0].n, NULL, NULL };
   if (ev->own)
     {
-      first     = e->first;
+      on        = (places_t){ e->first, at, e->map };
       e->events = number + n;
       e->number = number + n - 1;
-      e->n      = first + at[n - 1];
+      e->n      = place_of (&on, n - 1);
     }
-  else /* every report is on that event's sample, or the block's index */
-    at = NULL;
 
   size_t n_kept = 0, i = n;
   for (size_t c = 0; c < n_id; c++)
@@ -340,7 +379,7 @@ stretch (dp_tlm_t *t, const dp_tlm_event_t *ev, const int32_t *id, size_t n_id,
       dp_tlm_probe_t *p = &t->probes[id[c]];
       if (p->window)
         {
-          sample_rows (t, p, first, at, row + c, n_id, n);
+          sample_rows (t, p, &on, row + c, n_id, n);
           continue;
         }
       /* By the event's number, or on the block's enable by its own count. */
@@ -372,14 +411,14 @@ stretch (dp_tlm_t *t, const dp_tlm_event_t *ev, const int32_t *id, size_t n_id,
           write_events (t, r, end, m);
           k = m = 0;
         }
-      const uint64_t on = first + (at ? at[i] : 0);
-      size_t         to = n;
+      const uint64_t here = place_of (&on, i);
+      size_t         to   = n;
       for (size_t c = 0; c < n_kept; c++)
         {
           kept_t *q = &kept[c];
           if (q->next == i)
             {
-              r[k++] = (dp_tlm_rec_t){ on, (float)row[i * n_id + q->col],
+              r[k++] = (dp_tlm_rec_t){ here, (float)row[i * n_id + q->col],
                                        q->id, 0 };
               q->next += q->decim;
             }

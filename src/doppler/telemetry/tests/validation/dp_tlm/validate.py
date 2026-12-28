@@ -451,6 +451,13 @@ def build(write: bool = True) -> Report:
                 "the input sample of its event, whatever the blocks",
                 "§2.5, each one's C test",
             ],
+            [
+                "C16",
+                "a part an owner runs writes its events on the samples the "
+                "owner gave its block, in order or by a map "
+                "(`dp_tlm_event_block()`)",
+                "C test",
+            ],
         ],
     )
     characterise(d)

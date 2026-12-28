@@ -506,6 +506,9 @@ static void
 feed_period (dp_async_dsss_pool_state_t *s, size_t i, size_t k)
 {
   float _Complex *row = s->sym_buf + i * s->sym_cap;
+  /* The pool holds the samples, so it says where the period lies. */
+  dp_tlm_event_block (s->tlm, &s->rx[i]->tlm_call,
+                      s->feed_place + k * s->period, NULL);
   s->n_sym[i] += dp_async_dsss_receiver_steps (
       s->rx[i], s->feed_x + k * s->period, s->period, row + s->n_sym[i],
       s->sym_cap - s->n_sym[i]);
@@ -540,9 +543,11 @@ count_holders (const dp_async_dsss_pool_state_t *s)
    it stops, and restarts on the period one is free), its tiles fanned
    across the workers; then to every receiver, across the workers when at
    least two hold a signal -- an idle receiver costs nothing, so fanning
-   idle ones out would pay a join for no work; then the controller. */
+   idle ones out would pay a join for no work; then the controller. `place`
+   is x[0]'s on the telemetry's index. */
 static void
-feed_group (dp_async_dsss_pool_state_t *s, const float _Complex *x)
+feed_group (dp_async_dsss_pool_state_t *s, const float _Complex *x,
+            uint64_t place)
 {
   size_t idle = 0;
   for (size_t i = 0; i < s->n_receivers; i++)
@@ -562,8 +567,9 @@ feed_group (dp_async_dsss_pool_state_t *s, const float _Complex *x)
                    "nothing, so it takes every one");
         s->search_periods++;
       }
-  s->feed_x = x;
-  s->feed_n = s->group;
+  s->feed_x     = x;
+  s->feed_n     = s->group;
+  s->feed_place = place;
   /* Across the workers, receiver by receiver; serial, period by period,
      so every receiver reads a period while it is still in cache. The
      receivers are independent inside a group, so the order changes no
@@ -613,6 +619,15 @@ dp_async_dsss_pool_push (dp_async_dsss_pool_state_t *s,
   for (size_t i = 0; i < s->n_receivers; i++)
     s->n_sym[i] = 0;
   s->samples += x_len;
+  /* Where x[0] lies on the telemetry's index. What the carry holds lies
+     before it, and before sample 0 the count wraps: a receiver puts such a
+     record on sample 0. */
+  uint64_t place = 0;
+  if (s->tlm)
+    {
+      dp_tlm_event_take (s->tlm, &s->tlm_push, x_len);
+      place = s->tlm->enables[s->tlm_push.enable].first;
+    }
   /* Every receiver call is exactly one period on the shared grid, so where
      each call starts and ends -- and where a receiver reads its release
      clock, once a period -- is a position in the stream. The carry first,
@@ -622,16 +637,17 @@ dp_async_dsss_pool_push (dp_async_dsss_pool_state_t *s,
     {
       const size_t want = s->group - s->carry_len;
       const size_t take = x_len < want ? x_len : want;
+      const size_t held = s->carry_len;
       memcpy (s->carry + s->carry_len, x, take * sizeof *x);
       s->carry_len += take;
       pos = take;
       if (s->carry_len < s->group)
         return count_holders (s);
-      feed_group (s, s->carry);
+      feed_group (s, s->carry, place - held);
       s->carry_len = 0;
     }
   for (; x_len - pos >= s->group; pos += s->group)
-    feed_group (s, x + pos);
+    feed_group (s, x + pos, place + pos);
   s->carry_len = x_len - pos;
   /* The tail, and zeros past it: the blob writes the whole buffer. */
   memcpy (s->carry, x + pos, s->carry_len * sizeof *x);
@@ -715,6 +731,8 @@ static int
 tlm_attach (dp_async_dsss_pool_state_t *s, dp_tlm_t *tlm, const char *p,
             uint32_t decim)
 {
+  if (dp_tlm_event_attach (&s->tlm_push, tlm, DP_TLM_OWN, p, "push") < 0)
+    return DP_ERR_INVALID;
   for (size_t i = 0; i < s->n_receivers; i++)
     {
       char sfx[24], name[DP_TLM_NAME_MAX];

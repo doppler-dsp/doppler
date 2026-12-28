@@ -413,6 +413,13 @@ CLAIMS = [
         "—",
     ),
     (
+        "a telemetry record is on the pushed sample its event closed on, "
+        "however the input is cut, with the pushes numbered by "
+        "dp_tlm_set_now() too, and through a restore",
+        "`_test_telemetry_a_record_keeps_its_sample`",
+        "—",
+    ),
+    (
         "receiver(): NULL past the pool; a lock retuned through the borrow "
         "lasts until the next seed or hand-over",
         "`_test_borrowed_lock_lasts_one_chain`",

@@ -237,6 +237,11 @@ The rules:
     context, so an object nobody watches does not carry it.
 - **It advances by the samples taken**, not by those offered: a call that is
     refused is offered again.
+- **An owner that holds samples back says where they lie.** `AsyncDsssPool` runs
+    its receivers on whole groups of code periods, and what a push leaves over runs
+    with the next. The pool counts its own input (`<prefix>.push`) and gives each
+    receiver its period's place with `dp_tlm_event_block()`, so no receiver knows of
+    the samples held.
 - **`dp_tlm_set_now()` gives the input index of a block's first sample**, and
     the object counts from there. Without it the count runs from 0 at the
     attach.

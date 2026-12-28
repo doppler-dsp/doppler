@@ -127,7 +127,7 @@ typedef char dp_tlm_rec_fits_slot[sizeof (dp_tlm_rec_t)
  *
  * Sized for the largest composition on one context: an AsyncDsssPool of 16
  * receivers, each with 73 probes on 13 enables, so 1,168 probes and, with the
- * block's, 209 enables, and room beside them. The table is a flat array in the
+ * pool's and the block's, 210 enables, and room beside them. The table is a flat array in the
  * context and nothing on the emit path scales with it; the lossless
  * capture's ring is sized from the probes actually registered
  * (dp_tlm_block_bound()), not from this.

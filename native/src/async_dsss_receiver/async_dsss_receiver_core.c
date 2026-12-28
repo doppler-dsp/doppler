@@ -4007,6 +4007,13 @@ adr_steps_call (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
     {
       state->tlm_due = adr_period_start_at (
           (double)state->code_len * state->spc, state->call_in0);
+      /* No period of a tracking is left to say that its sign went with it. */
+      if (state->tlm_state_was == DP_ASYNC_DSSS_RX_TRACKING)
+        {
+          const double known = (double)state->ref_known;
+          adr_tlm_record (state, &state->tlm_period, (double)state->call_in0,
+                          &state->tlm_pol_known, &known, 1);
+        }
       adr_status (state, (double)state->call_in0, (double)state->call_in0,
                   state->srch_n);
     }

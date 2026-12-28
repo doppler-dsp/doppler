@@ -11393,9 +11393,9 @@ _test_reference_second_detection_resets_the_sign (void)
  *   and some are before it (or the case shows nothing);
  * - with the input cut another way the outputs are the same;
  * - ".polarity_known" says, once a code period, whether the sign was known as
- *   that period began, on its first sample.
+ *   that period began, on its first sample, and 0 after a reset().
  *
- * Sabotage: the probe read from another flag, or after the period -> red; the
+ * Sabotage: no record at the reset's change of state -> red; the probe read from another flag, or after the period -> red; the
  * sign left up in a loss -> red; the ring kept through one, so
  * that a window begins before the flag -> red; the flip held off while the
  * sign is unknown -> red; the signs applied once a call -> red. */
@@ -11518,6 +11518,20 @@ _test_reference_a_loss_takes_the_sign_down (void)
       DP_CHECK_MSG (inv_after * 20 < n[0] - back_at,
                     "and is upright once the sign is known");
       DP_CHECK (dp_async_dsss_receiver_get_polarity_known (rx[0]) == 1);
+      dp_async_dsss_receiver_reset (rx[0]);
+      dp_tlm_set_now (tlm, tot);
+      float _Complex none[1];
+      (void)dp_async_dsss_receiver_steps (rx[0], x, step, none, 0);
+      dp_tlm_rec_t rec[256];
+      size_t       ends = 0, others = 0;
+      for (size_t k = 0, m = dp_tlm_read (tlm, 0, rec, 256); k < m; k++)
+        if (rec[k].probe == id_known)
+          {
+            const int end = rec[k].n == tot && rec[k].value == 0.0f;
+            ends += end;
+            others += !end;
+          }
+      DP_CHECK_MSG (ends == 1 && others == 0, "a reset takes the probe down");
 
       for (size_t pos = 0, k = 0; pos < tot; k++)
         {
@@ -11578,12 +11592,7 @@ _test_tlm_a_fault_shows (void)
   dp_dsss_gold_1023 (code);
   uint32_t lfsr = 0x5a5au;
   for (size_t k = 0; k < END; k++)
-    {
-      lfsr ^= lfsr << 13;
-      lfsr ^= lfsr >> 17;
-      lfsr ^= lfsr << 5;
-      bits[k] = (uint8_t)(lfsr >> 31);
-    }
+    bits[k] = (uint8_t)(dp_xs32 (&lfsr) >> 31);
   size_t          pre = 0, tot = 0;
   float _Complex *x = _ref_signal (code, bits, END, 1.0, 0x6dbu, &pre, &tot);
   float _Complex *z = _ref_signal (code, bits, END, 0.0, 0x6dbu, &pre, &tot);
@@ -12022,11 +12031,8 @@ _pl_uneven (size_t k)
 static int
 _pl_on_the_block (const char *name)
 {
-  static const char *const of[] = { "rx.rc.", "rx.demod.agc." };
-  for (size_t i = 0; i < sizeof of / sizeof of[0]; i++)
-    if (!strncmp (name, of[i], strlen (of[i])))
-      return 1;
-  return 0;
+  static const char of[] = "rx.demod.agc.";
+  return !strncmp (name, of, sizeof of - 1);
 }
 
 /* The first record of probe @p p at or past @p i that is on a sample before

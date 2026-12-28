@@ -1840,7 +1840,7 @@ typedef struct
    * - "<prefix>.polarity_known" -- whether the sign of the symbols is known,
    *   0 or 1 (dp_async_dsss_receiver_get_polarity_known()), as each period
    *   begins; always 0 with the reference off; once per code period while
-   *   tracking;
+   *   tracking, and with the change of state after a reset();
    * - "<prefix>.release" -- the release clock: how long both flags have
    *   been down (the symbol flag alone with reacquire), as a fraction of
    *   the hold time, so the receiver is released once it passes 1; 0 while a

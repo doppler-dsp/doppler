@@ -44,6 +44,10 @@ dp_det_ring_create (size_t cap_min)
   return ring;
 }
 
+double dp__search_sidelobe_ceiling (dp_correlator_state_t     *st,
+                                    const dp_correlator_hit_t *from,
+                                    const dp_correlator_hit_t *to);
+
 static int
 dp_det_cmp_f32_asc (const void *a, const void *b)
 {

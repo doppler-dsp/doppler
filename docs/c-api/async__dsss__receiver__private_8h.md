@@ -59,6 +59,7 @@ _A receiver's roles inside an AsyncDsssPool: pooled (idle until seeded) and sear
 |  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_\_async\_dsss\_receiver\_create\_cold**](#function-dp__async_dsss_receiver_create_cold) (const uint8\_t \* code, size\_t code\_len, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double fade\_hold\_s, bool reacquire, double code\_only\_s, double doppler\_rate, bool refine, const char \*\* why) <br>[_**dp\_async\_dsss\_receiver\_create()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create) _without its last step, the one use of the search's memory: for a receiver that will not search._ |
 |  int | [**dp\_\_async\_dsss\_receiver\_dwell\_ends\_in**](#function-dp__async_dsss_receiver_dwell_ends_in) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t x\_len) <br>_Would a call of_ `x_len` _samples end a dwell of the receiver's search? The pool runs its search before the receivers in that call, and beside them in every other._ |
 |  const double \* | [**dp\_\_async\_dsss\_receiver\_get\_strobes**](#function-dp__async_dsss_receiver_get_strobes) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t \* n) <br>_The strobes of the last steps() call, one for each symbol it demodulated, in order._  |
+|  bool | [**dp\_\_async\_dsss\_receiver\_is\_sidelobe**](#function-dp__async_dsss_receiver_is_sidelobe) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, const [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md) \* cand, const [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md) \*const \* em, const double \* stat, size\_t n, double gate) <br>_Is a peak no more than the sidelobes of the stronger ones: the pick's second rule (doppler#2554), exported for its test._  |
 |  void | [**dp\_\_async\_dsss\_receiver\_keep\_strobes**](#function-dp__async_dsss_receiver_keep_strobes) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, int on) <br>_Keep where each symbol's strobe sits inside its symbol: what a measurement of the symbol timing needs. A user's symbol time is its record's sample._  |
 |  int | [**dp\_\_async\_dsss\_receiver\_refine\_decided**](#function-dp__async_dsss_receiver_refine_decided) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Whether the refine has decided: its carrier estimator is ready (and, with the fine hand-over on, the fine dwell is in), or it has given up at its block cap. The one predicate the receiver's own steps() and its period loop ask, exported for a test that stops a stream at that point (a checkpoint taken there) rather than keep a copy that drifts. No caller is promised it._  |
 |  int | [**dp\_async\_dsss\_receiver\_set\_pooled**](#function-dp_async_dsss_receiver_set_pooled) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, bool on) <br>_Make a receiver a pooled one: while it holds nothing it is idle (DP\_ASYNC\_DSSS\_RX\_IDLE), consuming samples without searching, until a controller seeds it (docs/design/async-dsss-receiver.md §6)._  |
@@ -246,6 +247,53 @@ const double * dp__async_dsss_receiver_get_strobes (
 **Returns:**
 
 Input samples from that call's first one, fractional and below 0 for a symbol sent before it; NaN where it cannot be placed. Valid until the next call. NULL when none are kept. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_async\_dsss\_receiver\_is\_sidelobe 
+
+_Is a peak no more than the sidelobes of the stronger ones: the pick's second rule (doppler#2554), exported for its test._ 
+```C++
+bool dp__async_dsss_receiver_is_sidelobe (
+    const dp_async_dsss_receiver_state_t * state,
+    const dp_correlator_hit_t * cand,
+    const dp_correlator_hit_t *const * em,
+    const double * stat,
+    size_t n,
+    double gate
+) 
+```
+
+
+
+True when the statistic of `cand` exceeds what the emitters' sidelobes can read at its cell by no more than `gate`. It reads as few of their exact ratios as the verdict takes, and the verdict is the one all of them give.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `cand` The peak. 
+* `em` The emitters found so far, `n` of them. 
+* `stat` Each one's statistic on its own lag. 
+* `n` At most DP\_ASYNC\_DSSS\_RX\_MAX\_PEAKS; 0 leaves the gate alone. 
+* `gate` The search's gate, as a statistic. 
+
+
+
+**Returns:**
+
+true when the peak is to be dropped as a sidelobe. 
 
 
 

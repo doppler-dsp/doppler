@@ -201,6 +201,9 @@ typedef struct dp_correlator_search
   size_t sl_ccol[DP_CORRELATOR_SIDELOBE_SLOTS]; 
   double sl_ctile[DP_CORRELATOR_SIDELOBE_SLOTS]; 
   size_t sl_cn;    
+  float *sl_amb;   
+  size_t sl_amb_k; 
+  double sl_amb_tail; 
   size_t sl_cnext; 
   uint64_t samples_consumed; 
   uint64_t surface_at; 

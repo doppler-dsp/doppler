@@ -652,6 +652,12 @@ typedef struct dp_correlator_search
   size_t sl_ccol[DP_CORRELATOR_SIDELOBE_SLOTS]; /**< its column,                 */
   double sl_ctile[DP_CORRELATOR_SIDELOBE_SLOTS]; /**< and the tile centre, Hz    */
   size_t sl_cn;    /**< slots filled                                  */
+  float *sl_amb;   /**< dp__search_sidelobe_ceiling()'s table: for each lag
+                        column, the periodic ambiguity at 2 sl_amb_k + 1
+                        whole epoch rates; made on its first call. Derived,
+                        never in a blob. */
+  size_t sl_amb_k; /**< ... its largest epoch rate; 0 = no ceiling here    */
+  double sl_amb_tail; /**< ... and what bounds every rate beyond it        */
   size_t sl_cnext; /**< the slot a full cache overwrites next        */
   uint64_t samples_consumed; /**< Total framed samples (the state's offset).   */
 

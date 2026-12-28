@@ -8461,6 +8461,147 @@ _test_one_signal_holds_one_rank (void)
   return 0;
 }
 
+/* Rule 2 as written: every emitter's exact ratio, then the bound. What
+   dp__async_dsss_receiver_is_sidelobe() has to answer with fewer. */
+static bool
+_sidelobe_rule (const dp_async_dsss_receiver_state_t *s,
+                const dp_correlator_hit_t *cand, const dp_correlator_hit_t *em,
+                const double *stat, size_t n, double gate, double *bound)
+{
+  const bool   deep = s->acq->search->coherent_bins > 1;
+  const double fe   = s->acq->search->chip_rate / (double)s->code_len;
+  const double fl
+      = deep ? pow (10.0, dp_correlator_dsl_db (s->acq) / 20.0) : 0.0;
+  double worst = 0.0, sum = 0.0;
+  for (size_t j = 0; j < n; j++)
+    {
+      const double v
+          = stat[j]
+            * fmax (fl, dp_correlator_sidelobe_ratio (s->acq, &em[j], cand));
+      const double d = dp_fmod_pos (
+          dp_correlator_bin_doppler_hz (s->acq, cand->row)
+              - dp_correlator_bin_doppler_hz (s->acq, em[j].row),
+          fe);
+      worst = fmax (worst, v);
+      if (fmin (d, fe - d) <= 1.5 * s->acq->search->doppler_res_hz)
+        sum += v;
+    }
+  *bound = deep ? fmax (worst, sum) : worst;
+  return (double)cand->test_stat - *bound <= gate;
+}
+
+/* A peak's verdict is rule 2's, however few exact ratios it took: random
+ * lists of up to eight emitters, on one-epoch and deep searches of one tile
+ * and of several, a quarter of them with one on the row at the axis's wrap,
+ * each candidate a little to either side of the line its own
+ * bound and the gate draw, or well past it. And it takes few: a candidate
+ * well past the line reads none at all. The ceiling under it is one: over the
+ * same pairs it never reads below the ratio.
+ * Sabotage: halve the ceiling, or keep a peak on the floor alone -> a verdict
+ * differs; ask for every ratio -> the count. A part missing from the ceiling
+ * is test_correlator_search's to see. */
+static int
+_test_sidelobe_verdict_needs_few_rows (void)
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  /* A carrier: the 415.1 receiver there, pre-compensated or not. None: a
+     search of that span with data on every epoch, one epoch deep. */
+  static const struct
+  {
+    double fc, span;
+    bool   pre;
+  } sc[]       = { { 0.0, 500.0, false },
+                   { 0.0, 5000.0, false },
+                   { DP_CCSDS_415_FC_LO, 0.0, true },
+                   { DP_CCSDS_415_FC_HI, 0.0, true },
+                   { DP_CCSDS_415_FC_LO, 0.0, false } };
+  bool shallow = false, deep = false, tiles = false;
+  for (size_t c = 0; c < sizeof sc / sizeof *sc; c++)
+    {
+      dp_async_dsss_receiver_state_t *s = NULL;
+      if (sc[c].fc > 0.0)
+        s = dp_async_dsss_receiver_create_ccsds415 (
+            code, 1023, sc[c].fc, 0.3, true, DP_CCSDS_415_FS, sc[c].pre, NULL);
+      else
+        s = _slow_rx (code, 47.0, sc[c].span, 0.0, 0.0);
+      DP_REQUIRE (s != NULL);
+      const dp_correlator_search_t *const a = s->acq->search;
+      shallow |= a->coherent_bins == 1;
+      deep |= a->coherent_bins > 1;
+      tiles |= a->window_bins > 1;
+      const size_t rows   = a->window_bins * a->coherent_bins;
+      uint32_t     rng    = 0x2554u + (uint32_t)c;
+      size_t       differ = 0, below = 0, near_rows = 0, far_rows = 0;
+      size_t       asked = 0, dropped = 0, kept = 0;
+      double       least = INFINITY;
+      for (int t = 0; t < 60; t++)
+        {
+          dp_correlator_hit_t        em[8], cand = { 0 };
+          const dp_correlator_hit_t *pe[8];
+          double                     stat[8];
+          const size_t               n = 1 + dp_xs32 (&rng) % 8;
+          for (size_t j = 0; j < n; j++)
+            {
+              em[j]     = (dp_correlator_hit_t){ 0 };
+              em[j].row = dp_xs32 (&rng) % rows;
+              if (j == 0 && t % 4 == 0)
+                em[j].row = rows / 2; /* the wrap row, or next to it */
+              em[j].col = dp_xs32 (&rng) % a->lag_bins;
+              stat[j]   = 20.0 * pow (10.0, dp_uni (&rng));
+              pe[j]     = &em[j];
+            }
+          cand.row          = dp_xs32 (&rng) % rows;
+          cand.col          = dp_xs32 (&rng) % a->lag_bins;
+          const double gate = 4.0;
+          double       bound;
+          (void)_sidelobe_rule (s, &cand, em, stat, n, gate, &bound);
+          for (size_t j = 0; j < n; j++)
+            {
+              const double r
+                  = dp_correlator_sidelobe_ratio (s->acq, &em[j], &cand);
+              const double u
+                  = dp__search_sidelobe_ceiling (s->acq, &em[j], &cand);
+              below += u < r;
+              least = fmin (least, u - r);
+            }
+          for (int side = 0; side < 6; side++)
+            {
+              /* 0.1 and 5 percent to either side of the line, then four
+                 times the strongest there is */
+              static const double at[] = { 0.95, 0.999, 1.001, 1.05 };
+              double              top  = 0.0;
+              for (size_t j = 0; j < n; j++)
+                top += stat[j];
+              cand.test_stat = (float)(side < 4    ? at[side] * (bound + gate)
+                                       : side == 4 ? 4.0 * top + gate
+                                                   : 0.5 * gate);
+              const bool want
+                  = _sidelobe_rule (s, &cand, em, stat, n, gate, &bound);
+              s->acq->search->sl_cn = s->acq->search->sl_cnext = 0;
+              const bool got = dp__async_dsss_receiver_is_sidelobe (
+                  s, &cand, pe, stat, n, gate);
+              differ += got != want;
+              dropped += want;
+              kept += !want;
+              *(side < 4 ? &near_rows : &far_rows) += s->acq->search->sl_cn;
+              asked += side < 4 ? n : 0;
+            }
+        }
+      printf ("  D %zu, %zu tiles: near the line %zu rows of %zu asked; "
+              "ceiling at least %.4f over the ratio\n",
+              a->coherent_bins, a->window_bins, near_rows, asked, least);
+      DP_CHECK_MSG (below == 0, "the ceiling is never under the ratio");
+      DP_CHECK_MSG (differ == 0, "the verdict is the rule's");
+      DP_CHECK_MSG (dropped > 100 && kept > 100, "both verdicts are asked");
+      DP_CHECK_MSG (far_rows == 0, "far from the line no row is built");
+      DP_CHECK_MSG (near_rows < asked, "near it fewer than every row");
+      dp_async_dsss_receiver_destroy (s);
+    }
+  DP_CHECK (shallow && deep && tiles);
+  return 0;
+}
+
 /* A ranked or excluded search takes no sidelobe (#2525). One emitter's
  * dwell list also holds its code's Doppler-offset sidelobes, hundreds of
  * chips from its phase and up to dp_correlator_dsl_db() below it (design
@@ -13444,6 +13585,7 @@ main (void)
   DP_CHECK (_test_two_emitters_sidelobes_stack () == 0);
   DP_CHECK (_test_rank_and_exclusions_domain_and_blob () == 0);
   DP_CHECK (_test_one_signal_holds_one_rank () == 0);
+  DP_CHECK (_test_sidelobe_verdict_needs_few_rows () == 0);
   DP_CHECK (_test_ranked_search_takes_no_sidelobe () == 0);
   DP_CHECK (_test_refining_reports_the_seed_phase () == 0);
   DP_CHECK (_test_nested_trace_version_refused () == 0);

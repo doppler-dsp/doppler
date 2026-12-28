@@ -537,6 +537,32 @@ def section_forced(rows: Rows) -> None:
     R.md()
 
 
+def _found_by_the_pool(rows: Rows) -> str:
+    """Say which of the SECOND arm's weak emitters the pool's own search
+    took, and which were given to a receiver by hand."""
+    by_db: dict[float, Rows] = {}
+    for r in _scored(rows):
+        by_db.setdefault(70.0 - float(r["b_dbhz"]), []).append(r)
+    found = {db: sum(int(r["by_pool"]) for r in c) for db, c in by_db.items()}
+    every = max(
+        (
+            db
+            for db in by_db
+            if all(found[d] == len(c) for d, c in by_db.items() if d <= db)
+        ),
+        default=None,
+    )
+    twenty = f"{found[20.0]} of {len(by_db[20.0])}"
+    out = (
+        f"at 20 dB below the strong one the pool's own search found "
+        f"{twenty}, and the other receivers were seeded on the weak one by "
+        f"hand"
+    )
+    if every is not None:
+        out += f"; up to {every:.0f} dB below, the pool found every one itself"
+    return out
+
+
 def section_second(rows: Rows) -> None:
     R.md(
         "### 2.2 A distinct emitter on a strong one's carrier (harness "
@@ -573,6 +599,12 @@ def section_second(rows: Rows) -> None:
         "instead, 10 dB above, the same seed-1 draw at 38.8 dB-Hz decodes "
         "at 0.019 with code lock throughout (a one-off build, not this "
         "record)."
+    )
+    R.md()
+    found = _found_by_the_pool(rows)
+    R.md(
+        f"**`decodes` is not `found`:** {found}. A decoding count says what "
+        f"a receiver does once it has been given the weak emitter."
     )
     R.md()
     out = []
@@ -932,7 +964,8 @@ def review(forced: Rows, second: Rows, alone: Rows) -> None:
         f"deep search, which the pool shares, takes a weaker emitter only "
         f"to about 14 dB below, at the 3.069 Mcps point (the table in "
         f"async-dsss-receiver.md, section 7.2). #3067 carries the search's "
-        f"side and #3263 the pool's.",
+        f"side and #3263 the pool's. These counts are of receivers already on "
+        f"the weak emitter: {_found_by_the_pool(second)}.",
     )
     R.find(
         "group_size_one_host",
@@ -1178,8 +1211,10 @@ def _takeaways(forced: Rows, second: Rows, alone: Rows) -> list[str]:
         f"every one of {len(sc)} draws (2.2, section 4).",
         f"**Held is not decoding near a strong emitter:** 20 dB under a "
         f"70 dB-Hz neighbour, {sum(map(_decodes, top))} of {len(top)} "
-        f"decode; at the floor, 31 dB under, {sum(map(_decodes, low))} of "
-        f"{len(low)} ({R.ref('near_far_short_of_spec')}, #3067).",
+        f"decode once a receiver is on it, and the pool's own search found "
+        f"{sum(int(r['by_pool']) for r in top)} of {len(top)}; at the floor, "
+        f"31 dB under, {sum(map(_decodes, low))} of {len(low)} decode "
+        f"({R.ref('near_far_short_of_spec')}, #3067).",
         f"**A ghost the hand-over puts on its parent's carrier is held "
         f"until its parent ends:** {held} of {len(forced)} forced ghosts at "
         f"10 s. Left to its own search, a pool took one in "

@@ -2758,7 +2758,9 @@ ______________________________________________________________________
 ## 5. The pool: N receivers, one search
 
 `AsyncDsssPool` (`native/inc/doppler/async_dsss_pool/async_dsss_pool_core.h`)
-holds the signals of §1.1 on one code.
+holds the signals of §1.1 on one code. It is an example: it tests how robust the 415
+standard is with several satellites in view, using readily accessible, public-domain
+information. It is not a model of any particular mission.
 
 **The pool's sizing point** is 5 Mcps:
 
@@ -3144,7 +3146,10 @@ The dense-pass scene, which reports what the pool holds, is in
 **In practice, 20 dB on one carrier; on different carriers, the cross
 lines' bound.** An emitter within 20 dB of the strongest one in the fine
 estimator's range (Rs plus the search's row), on the stronger one's
-carrier, is handed over, held and decoded. On different carriers the
+carrier, is handed over, held and decoded once a receiver is seeded on it.
+Finding it is the search's part, and at 20 dB below the search often does
+not: section 2.2 of the pool's report counts, at each level, how many the pool
+found by itself. On different carriers the
 limit is the cross lines' (below), `10 log10(N / (4K))`: 17.1 dB at K 5
 and 14.1 dB at K 10 (doppler#3295). At the certified point (K 5) the leak
 is 22.9 dB, so 20 dB leaves about 3 dB in hand for estimate bias and
@@ -3278,17 +3283,20 @@ carrier for 20 s. That is the bounding case, and one the use case produces
 only in passing, as two tracks cross. The gallery scene as it was at the
 3.069 Mcps point (ten moving emitters within 16 dB at 2.2 GHz,
 `scene-ghosts`, `read_scene.py`), run on that older pool, showed no ghost,
-with the fine hand-over and without it alike. Today's scene has not been read
-for ghosts; the pool round measures it:
+with the fine hand-over and without it alike:
 
 - 0 ghost and 0 duplicate releases;
 - tracking with no emitter matched only as one pull-in transient (0.025 s
     and 0.017 s).
 
-The pool's real test has not been run: a dense LEO constellation of
-emitters rising and setting on differing pass tracks, with a spread past
-20 dB. The rule that would close the limit, its acceptance scene and the
-candidates are doppler#3263.
+[Today's gallery scene](../gallery/async-dsss-pool-scene.md) is five seconds of real
+orbits. Its script fails if a receiver that is locking or tracking holds no satellite,
+or if two hold the same one.
+
+Satellites that rise and set on real orbits are in
+[the pool's constellation scene](pool-constellation-scene.md), all with one
+transmitter power. The pool has not been tested with a spread past 20 dB. The rule
+that would close the limit, its acceptance scene and the candidates are doppler#3263.
 
 ## 9. What it costs
 
@@ -3462,14 +3470,35 @@ seeds it again.
 signal at once, 0.3 s and 1 s after the first, the same one back after 50 ms to 1 s,
 stretches with no data, and ten minutes of a steady signal.
 
-**A known limit.** Another signal can land on the old lock. It takes three things at
-once: it arrives before the old one is let go, within about a chip of the held code
-phase, and its carrier is half the symbol rate, 1,500 Hz, off the held one. The code
-flag then stays up, and the symbol flag can come up on the wrong carrier, which starts
-the release clock again each time. `make validate-async-receiver-leaves` puts a signal
-there at once, 160 times. All ended `locked` on it: at 4 dB after 1.2 s in the middle
-and 2.2 s at worst, at 10 dB after 2.0 s and 6.9 s. Until then `locked` was wrong for up
-to 229 ms at a time.
+**A known limit: a lock half the symbol rate off.** Two emitters on one code cross in
+code phase, with carriers about 1,500 Hz apart, half the symbol rate. A receiver can then
+lock on the right code and the wrong carrier. The symbol flag stays up for most of the
+time, and each time it comes up the release clock starts again. The carrier flag is down
+for most of it, so `locked` is down too, and nothing else tells the caller.
+
+- **A single receiver leaves it by itself.** `make validate-async-receiver-leaves` puts
+    a second signal there at once, 80 times at each level. All ended `locked` on it.
+    The longest time seen was 2.4 s at Es/N0 4 dB, 5.9 s at 10 dB and 12.7 s at 14 dB:
+    it grows with the level. Above 14 dB it takes longer still. That was not measured
+    here, and [#4180](https://github.com/doppler-dsp/doppler/issues/4180) has what has
+    been seen. None of these times is a bound: another set of 80 draws at 10 dB has
+    shown 6.9 s.
+- **In the pool it can last longer.** The pool does not search on a code phase it holds,
+    so no other receiver takes that emitter meanwhile. In crossings forced to these
+    carriers, a receiver stayed half the symbol rate off until the end of the run
+    ([#4180](https://github.com/doppler-dsp/doppler/issues/4180)). It ends at the
+    latest when the satellite sets.
+- **It is rare.** It takes a crossing within about a chip, at that one spacing of the
+    carriers. [#3263](https://github.com/doppler-dsp/doppler/issues/3263) counts how
+    often real orbits give one. Such a crossing need not end in the false lock: the one
+    that was run through the pool did not.
+- **What a caller can do.** Watch `carrier_locked` in the status: down for seconds while
+    `symbol_locked` keeps coming up is this state, and `reset()` ends it on a receiver of
+    its own. Better predictions make it rarer, since they keep the carriers close
+    together.
+
+A release that reads the carrier flag as well is
+[#4180](https://github.com/doppler-dsp/doppler/issues/4180).
 
 Neither flag the rule reads depends on data transitions: the symbol lock is
 a power-weighted `cos 2φ` of the symbols, a carrier-phase lock, and the code

@@ -50,6 +50,8 @@ cold-start BPSK pull-in leaves a complete record of the whole receiver:
 - **`rx.car.e` / `rx.sync.e` / `rx.sync.ctrl`** — the carrier discriminator
     and the timing TED / loop-filter control settle out of the acquisition
     transient.
+- **`rx.sync.prop` / `rx.sync.integ`** — the two parts of `rx.sync.ctrl`: the
+    proportional arm carries its noise, and the integrator holds the rate.
 - **`rx.sync.rate` / `rx.sync.mu`** — the tracked samples/symbol settles on
     ~8.0 and the fractional interpolation phase sweeps its `[0, 1)` range.
 - **`rx.sync.lock` / `rx.sync.locked`** — the timing lock statistic climbs
@@ -74,7 +76,7 @@ cold-start BPSK pull-in leaves a complete record of the whole receiver:
 
 Nothing is decimated (`decim=1`) and nothing is dropped — the script
 prints the full capture on stdout: 17 probes, one 16-byte record per event.
-For the thirteen carrier, timing and symbol probes an event is a recovered
+For the fifteen carrier, timing and symbol probes an event is a recovered
 symbol; the two `rx.agc.*` probes are tapped **pre-terminal**, ahead of the stage the timing
 loop steers, and emit once per gain update instead, so they are denser and
 carry no symbol index. The x-axis is real time, because each record carries

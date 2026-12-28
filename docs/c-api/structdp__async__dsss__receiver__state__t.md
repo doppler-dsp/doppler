@@ -55,6 +55,7 @@ _Composed receiver state._ [More...](#detailed-description)
 |  double | [**chip\_rate**](#variable-chip_rate)  <br> |
 |  double | [**cn0\_dbhz**](#variable-cn0_dbhz)  <br> |
 |  double | [**cn0\_dbhz\_est**](#variable-cn0_dbhz_est)  <br> |
+|  uint64\_t | [**cn0\_seen**](#variable-cn0_seen)  <br> |
 |  uint8\_t \* | [**code**](#variable-code)  <br> |
 |  size\_t | [**code\_len**](#variable-code_len)  <br> |
 |  double | [**code\_lock\_alpha**](#variable-code_lock_alpha)  <br> |
@@ -172,6 +173,7 @@ _Composed receiver state._ [More...](#detailed-description)
 |  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_call**](#variable-tlm_call)  <br> |
 |  int32\_t | [**tlm\_cn0**](#variable-tlm_cn0)  <br> |
 |  int32\_t | [**tlm\_coast**](#variable-tlm_coast)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_decided**](#variable-tlm_decided)  <br> |
 |  uint32\_t | [**tlm\_decim**](#variable-tlm_decim)  <br> |
 |  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_desp**](#variable-tlm_desp)  <br> |
 |  int32\_t | [**tlm\_desp\_i**](#variable-tlm_desp_i)  <br> |
@@ -595,6 +597,24 @@ double dp_async_dsss_receiver_state_t::cn0_dbhz_est;
 
 
 The seed's C/N0 estimate (its own hit's, or an outside seed's); nothing refreshes it. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable cn0\_seen 
+
+```C++
+uint64_t dp_async_dsss_receiver_state_t::cn0_seen;
+```
+
+
+
+The decisions reported. 
  
 
 
@@ -2675,6 +2695,24 @@ int32_t dp_async_dsss_receiver_state_t::tlm_coast;
 
 
 "&lt;prefix&gt;.coast" id, -1 detached. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_decided 
+
+```C++
+dp_tlm_event_t dp_async_dsss_receiver_state_t::tlm_decided;
+```
+
+
+
+The code lock has decided. 
  
 
 

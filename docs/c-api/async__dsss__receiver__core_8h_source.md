@@ -409,6 +409,8 @@ typedef struct
   dp_tlm_event_t tlm_desp; 
   int32_t tlm_desp_i;    
   int32_t tlm_desp_q;    
+  dp_tlm_event_t tlm_decided; 
+  uint64_t cn0_seen;     
   double         tlm_on;       
   int64_t *refine_at;  
   int64_t tlm_off;     

@@ -125,6 +125,7 @@ Read the probes in this order:
 1. `rx.code.locked`: the code loop's lock detector.
 1. `rx.sym.locked`: the symbol lock.
 1. `rx.sym.lock`: the lock metric, the value the symbol lock thresholds.
+1. `rx.cn0`: how strong the signal is as despread, while tracking.
 
 Searching that never ends means no detection at this uncertainty. Refining that
 never ends means the carrier estimate has not converged, and `rx.handover_hz`

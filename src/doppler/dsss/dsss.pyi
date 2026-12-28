@@ -3298,9 +3298,15 @@ class AsyncDsssReceiver:
         - "<prefix>.acq.fill" -- how much of the search's current dwell is in,
           0 to 1, while searching: it falls back when a dwell is decided, which
           is when the ".acq" records come;
-        - "<prefix>.cn0" -- the seed's C/N0 estimate, dB-Hz
-          (status().cn0_dbhz_est): constant over a tenure, since the receiver
-          keeps no running estimate while tracking;
+        - "<prefix>.cn0" -- the C/N0 while tracking, dB-Hz, once per decision
+          of the code lock, on the sample that closed the code period it was
+          made in. It is "<prefix>.code.lock" in dB-Hz and not a second
+          reading: the two rise and fall together. dp_dll_get_sample_snr() is
+          the ratio, with its spread, and dp_det_snr_to_cn0() puts it over the
+          sample rate. It is the signal as despread, so it goes down with a
+          fade and through a coast; an estimate of 1 Hz or less, which noise
+          alone gives about half the time, reads 0. The seed's own estimate is
+          in status().cn0_dbhz_est;
         - "<prefix>.phase.car" -- the pre-despread carrier NCO's phase on the
           record's sample, cycles in [0, 1), exact: the loop steers only at a
           period's end. Only while tracking;
@@ -3401,12 +3407,11 @@ class AsyncDsssReceiver:
           ".ready"), once per tested block while refining: registered only on a
           receiver whose refine runs it, the fine estimate off.
         - "<prefix>.state", "<prefix>.handover_hz", "<prefix>.refused",
-          "<prefix>.ho_src", "<prefix>.cn0", "<prefix>.phase.car" and
-          "<prefix>.phase.code" -- the lifecycle (a dp_async_dsss_rx_state_t),
-          the Doppler the chain was built from (Hz), the refused hits, the
-          hand-over's source (DP_ASYNC_DSSS_RX_HO_*), the seed's C/N0 (dB-Hz)
-          and, while tracking, the loops' NCO phases (cycles, chips), with the
-          status;
+          "<prefix>.ho_src", "<prefix>.phase.car" and "<prefix>.phase.code" --
+          the lifecycle (a dp_async_dsss_rx_state_t), the Doppler the chain was
+          built from (Hz), the refused hits, the hand-over's source
+          (DP_ASYNC_DSSS_RX_HO_*) and, while tracking, the loops' NCO phases
+          (cycles, chips), with the status;
         - "<prefix>.had_lock", "<prefix>.coast" and "<prefix>.hold" -- the loop
           control the receiver decides once a code period from the code and
           symbol flags, each 0 or 1: whether both have been up together since
@@ -4680,9 +4685,15 @@ class Ccsds415Receiver:
         - "<prefix>.acq.fill" -- how much of the search's current dwell is in,
           0 to 1, while searching: it falls back when a dwell is decided, which
           is when the ".acq" records come;
-        - "<prefix>.cn0" -- the seed's C/N0 estimate, dB-Hz
-          (status().cn0_dbhz_est): constant over a tenure, since the receiver
-          keeps no running estimate while tracking;
+        - "<prefix>.cn0" -- the C/N0 while tracking, dB-Hz, once per decision
+          of the code lock, on the sample that closed the code period it was
+          made in. It is "<prefix>.code.lock" in dB-Hz and not a second
+          reading: the two rise and fall together. dp_dll_get_sample_snr() is
+          the ratio, with its spread, and dp_det_snr_to_cn0() puts it over the
+          sample rate. It is the signal as despread, so it goes down with a
+          fade and through a coast; an estimate of 1 Hz or less, which noise
+          alone gives about half the time, reads 0. The seed's own estimate is
+          in status().cn0_dbhz_est;
         - "<prefix>.phase.car" -- the pre-despread carrier NCO's phase on the
           record's sample, cycles in [0, 1), exact: the loop steers only at a
           period's end. Only while tracking;
@@ -4783,12 +4794,11 @@ class Ccsds415Receiver:
           ".ready"), once per tested block while refining: registered only on a
           receiver whose refine runs it, the fine estimate off.
         - "<prefix>.state", "<prefix>.handover_hz", "<prefix>.refused",
-          "<prefix>.ho_src", "<prefix>.cn0", "<prefix>.phase.car" and
-          "<prefix>.phase.code" -- the lifecycle (a dp_async_dsss_rx_state_t),
-          the Doppler the chain was built from (Hz), the refused hits, the
-          hand-over's source (DP_ASYNC_DSSS_RX_HO_*), the seed's C/N0 (dB-Hz)
-          and, while tracking, the loops' NCO phases (cycles, chips), with the
-          status;
+          "<prefix>.ho_src", "<prefix>.phase.car" and "<prefix>.phase.code" --
+          the lifecycle (a dp_async_dsss_rx_state_t), the Doppler the chain was
+          built from (Hz), the refused hits, the hand-over's source
+          (DP_ASYNC_DSSS_RX_HO_*) and, while tracking, the loops' NCO phases
+          (cycles, chips), with the status;
         - "<prefix>.had_lock", "<prefix>.coast" and "<prefix>.hold" -- the loop
           control the receiver decides once a code period from the code and
           symbol flags, each 0 or 1: whether both have been up together since

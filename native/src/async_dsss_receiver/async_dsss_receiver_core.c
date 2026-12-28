@@ -1097,6 +1097,9 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
           || dp_tlm_event_attach (&s->tlm_status, t, DP_TLM_OWN, p, "status")
                  < 0
           || dp_tlm_event_attach (&s->tlm_desp, t, DP_TLM_OWN, p, "despread")
+                 < 0
+          || dp_tlm_event_attach (&s->tlm_decided, t, DP_TLM_OWN, p,
+                                  "code.decision")
                  < 0))
     r = DP_ERR_INVALID;
   if (r == DP_OK)
@@ -1144,25 +1147,25 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
       if (s->tlm_state < 0 || s->tlm_handover < 0 || s->tlm_refused < 0)
         r = DP_ERR_INVALID;
     }
-  /* What the code loop made of the signal. */
+  /* What the code loop made of the signal, and how strong it found it: from
+     its next decision on, for this loop may be a new one. */
   if (r == DP_OK)
     {
       s->tlm_desp_i = dp_tlm_probe_on (t, desp_i, d, s->tlm_desp.enable);
       s->tlm_desp_q = dp_tlm_probe_on (t, desp_q, d, s->tlm_desp.enable);
-      if (s->tlm_desp_i < 0 || s->tlm_desp_q < 0)
+      s->tlm_cn0    = dp_tlm_probe_on (t, cn0, d, s->tlm_decided.enable);
+      if (s->tlm_desp_i < 0 || s->tlm_desp_q < 0 || s->tlm_cn0 < 0)
         r = DP_ERR_INVALID;
+      s->cn0_seen = dp_dll_get_lock_decisions (s->dll);
     }
-  /* With the status: the hand-over's source, the seed's C/N0 and the loops'
-     NCO phases. */
+  /* With the status: the hand-over's source and the loops' NCO phases. */
   if (r == DP_OK)
     {
       s->tlm_ho_src    = dp_tlm_probe_on (t, ho_src, d, s->tlm_status.enable);
-      s->tlm_cn0       = dp_tlm_probe_on (t, cn0, d, s->tlm_status.enable);
       s->tlm_phase_car = dp_tlm_probe_on (t, ph_car, d, s->tlm_status.enable);
       s->tlm_phase_code
           = dp_tlm_probe_on (t, ph_code, d, s->tlm_status.enable);
-      if (s->tlm_ho_src < 0 || s->tlm_cn0 < 0 || s->tlm_phase_car < 0
-          || s->tlm_phase_code < 0)
+      if (s->tlm_ho_src < 0 || s->tlm_phase_car < 0 || s->tlm_phase_code < 0)
         r = DP_ERR_INVALID;
     }
   /* The loop control the two flags drive: had_lock, the coast and the
@@ -1319,7 +1322,6 @@ adr_status (dp_async_dsss_receiver_state_t *s, double p, double next,
                           s->tlm_handover,
                           s->tlm_refused,
                           s->tlm_ho_src,
-                          s->tlm_cn0,
                           s->tlm_release,
                           tracking ? s->tlm_phase_car : -1,
                           tracking ? s->tlm_phase_code : -1,
@@ -1330,7 +1332,6 @@ adr_status (dp_async_dsss_receiver_state_t *s, double p, double next,
           s->doppler_hz_est,
           (double)s->refused_hits,
           (double)s->ho_src,
-          s->cn0_dbhz_est,
           s->fade_hold_samples ? down / (double)adr_release_limit (s) : 0.0,
           tracking ? dp_carrier_nda_get_nco_phase_ahead (&s->car, ahead) : 0.0,
           tracking ? dp_dll_get_code_phase_ahead (s->dll, ahead) : 0.0,
@@ -2216,7 +2217,8 @@ adr_sym_records (dp_async_dsss_receiver_state_t *s, size_t k)
 }
 
 /* What the tracking Dll made of one period, its @p n_dll dumps in
- * track_dll_out_buf: the refine's sums, on the samples they closed on. */
+ * track_dll_out_buf: the refine's sums, on the samples they closed on, and,
+ * where the code lock has decided, the C/N0. */
 static void
 adr_despread_records (dp_async_dsss_receiver_state_t *s, size_t n_dll,
                       double t0)
@@ -2237,6 +2239,16 @@ adr_despread_records (dp_async_dsss_receiver_state_t *s, size_t n_dll,
       adr_tlm_record (s, &s->tlm_desp, t0 + (double)s->track_at[i + grp - 1],
                       id, v, 2);
     }
+  const uint64_t decided = dp_dll_get_lock_decisions (s->dll);
+  if (n_dll == 0 || decided == s->cn0_seen)
+    return;
+  s->cn0_seen     = decided;
+  const double fs = s->chip_rate * (double)s->spc;
+  /* No signal has no level in dB: 1 Hz stands for it. */
+  const double snr = fmax (dp_dll_get_sample_snr (s->dll), 1.0 / fs);
+  const double cn0 = dp_det_snr_to_cn0 (sqrt (snr), fs);
+  adr_tlm_record (s, &s->tlm_decided, t0 + (double)s->track_at[n_dll - 1],
+                  &s->tlm_cn0, &cn0, 1);
 }
 
 /* One carrier-wiped code period through the live chain: the Dll's
@@ -4985,6 +4997,7 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
   adr_strobe_lost (s);
   /* Nor does it carry the epoch count, which starts over here. */
   adr_epoch_restart (s, s->samples_in);
+  s->cn0_seen = dp_dll_get_lock_decisions (s->dll);
   adr_status_restart (s);
   return DP_OK;
 }

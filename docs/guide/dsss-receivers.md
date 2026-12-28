@@ -512,11 +512,12 @@ when you attached, each on the sample that closed it.
 
 **What went wrong shows in one probe or two.** All are free until you attach:
 
-| look at                          | and it shows                                            |
-| -------------------------------- | ------------------------------------------------------- |
-| `rx.code.early`, `rx.code.late`  | an echo: both above 0.54, where a clean signal has them |
-| `rx.despread.i`, `rx.despread.q` | a phase jump, a carrier left over, code without data    |
-| `rx.coast`, `rx.hold`            | when the loops coast, and when the hold point moves     |
+| look at                          | and it shows                                                      |
+| -------------------------------- | ----------------------------------------------------------------- |
+| `rx.cn0`                         | how strong the despread signal is now, through a fade and a coast |
+| `rx.code.early`, `rx.code.late`  | an echo: both above 0.54, where a clean signal has them           |
+| `rx.despread.i`, `rx.despread.q` | a phase jump, a carrier left over, code without data              |
+| `rx.coast`, `rx.hold`            | when the loops coast, and when the hold point moves               |
 
 **Does the code move with the carrier?** Motion shifts both by the same share,
 so the two loops can be held against each other. `rx.code.nco` is the code's rate

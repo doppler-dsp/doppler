@@ -770,11 +770,17 @@ pool = Ccsds415Pool(code, n_receivers=4, carrier_freq_hz=2.8e9)
 rx_12 = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, sample_rate=12e6)
 ```
 
-The pool's receivers behave as `Ccsds415Receiver` does. Each has the reference on, so
+The pool is an example: it tests how robust the 415 standard is with several satellites
+in view, using readily accessible, public-domain information, and models no particular
+mission. Its receivers behave as `Ccsds415Receiver` does. Each has the reference on, so
 read its bits once `status(i).locked` and `status(i).polarity_known` are both 1. And
 each lets go when its symbols have been bad for `fade_hold_s`, 0.3 s by default. It
 is then free for the next signal the pool's search finds. The
 [pool demo](../gallery/async-dsss-pool-demo.md) shows both.
+
+On rare occasions, when two emitters cross, a receiver can stay on the wrong carrier with
+`symbol_locked` up and `carrier_locked` and `locked` down: see
+[the known limit](../design/async-dsss-receiver.md#10-the-release-the-lock-flags-decide-gone).
 
 Each is the full class with the point's numbers, byte for byte:
 `src/doppler/examples/ccsds415_receiver.py` shows it and checks it.

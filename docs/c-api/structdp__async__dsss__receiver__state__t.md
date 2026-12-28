@@ -2538,6 +2538,10 @@ struct dp__adr_strobes* dp_async_dsss_receiver_state_t::strobes;
 
 
 
+Where each symbol's strobe sits inside its symbol, for the library's own measurements ([**async\_dsss\_receiver\_private.h**](async__dsss__receiver__private_8h.md)): NULL unless one asked. 
+
+
+        
 
 <hr>
 

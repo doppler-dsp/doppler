@@ -41,6 +41,7 @@ _AsyncDsssPool state._ [More...](#detailed-description)
 |  size\_t | [**carry\_len**](#variable-carry_len)  <br> |
 |  uint8\_t \* | [**cl\_hist**](#variable-cl_hist)  <br> |
 |  size\_t | [**feed\_n**](#variable-feed_n)  <br> |
+|  uint64\_t | [**feed\_place**](#variable-feed_place)  <br> |
 |  const float \_Complex \* | [**feed\_x**](#variable-feed_x)  <br> |
 |  size\_t | [**ghost\_window**](#variable-ghost_window)  <br> |
 |  size\_t | [**group**](#variable-group)  <br> |
@@ -64,6 +65,7 @@ _AsyncDsssPool state._ [More...](#detailed-description)
 |  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**tlm**](#variable-tlm)  <br> |
 |  uint32\_t | [**tlm\_decim**](#variable-tlm_decim)  <br> |
 |  char | [**tlm\_prefix**](#variable-tlm_prefix)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_push**](#variable-tlm_push)  <br> |
 |  [**dp\_pool\_t**](dp__parallel_8h.md#typedef-dp_pool_t) \* | [**workers**](#variable-workers)  <br> |
 
 
@@ -201,6 +203,24 @@ size_t dp_async_dsss_pool_state_t::feed_n;
 
 
 Samples in feed\_x: one group while push() steps. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable feed\_place 
+
+```C++
+uint64_t dp_async_dsss_pool_state_t::feed_place;
+```
+
+
+
+Where feed\_x lies on the context's index; read only while attached. 
  
 
 
@@ -610,6 +630,23 @@ char dp_async_dsss_pool_state_t::tlm_prefix[DP_TLM_NAME_MAX];
 
 Its prefix. 
  
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_push 
+
+```C++
+dp_tlm_event_t dp_async_dsss_pool_state_t::tlm_push;
+```
+
+
+
+"&lt;prefix&gt;.push": numbers push()'s input. 
 
 
         

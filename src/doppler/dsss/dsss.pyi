@@ -3425,7 +3425,7 @@ class AsyncDsssReceiver:
         - "<prefix>.polarity_known" -- whether the sign of the symbols is
           known, 0 or 1 (dp_async_dsss_receiver_get_polarity_known()), as each
           period begins; always 0 with the reference off; once per code period
-          while tracking;
+          while tracking, and with the change of state after a reset();
         - "<prefix>.release" -- the release clock: how long both flags have
           been down (the symbol flag alone with reacquire), as a fraction of
           the hold time, so the receiver is released once it passes 1; 0 while
@@ -4816,7 +4816,7 @@ class Ccsds415Receiver:
         - "<prefix>.polarity_known" -- whether the sign of the symbols is
           known, 0 or 1 (dp_async_dsss_receiver_get_polarity_known()), as each
           period begins; always 0 with the reference off; once per code period
-          while tracking;
+          while tracking, and with the change of state after a reset();
         - "<prefix>.release" -- the release clock: how long both flags have
           been down (the symbol flag alone with reacquire), as a fraction of
           the hold time, so the receiver is released once it passes 1; 0 while
@@ -5709,6 +5709,12 @@ class AsyncDsssPool:
         is attached set_threads() refuses more. Parallel telemetry, one context
         per receiver, is doppler#2547.
 
+        A record is on the pushed sample its event closed on, however the input
+        is cut into pushes; dp_tlm_set_now() before a push names its first
+        sample. What a push leaves over, less than a group of code periods,
+        runs with the next push and keeps its samples: where a caller's numbers
+        jump between the two, it counts as lying directly before the new push.
+
         Whole or nothing: every receiver's names must fit before any registers
         on tlm (they are first attached to a scratch context), and a refusal
         leaves the pool on its previous context, or detached. The attachment is
@@ -6165,6 +6171,12 @@ class Ccsds415Pool:
         unless push() runs on one worker (get_threads() 1), and while a context
         is attached set_threads() refuses more. Parallel telemetry, one context
         per receiver, is doppler#2547.
+
+        A record is on the pushed sample its event closed on, however the input
+        is cut into pushes; dp_tlm_set_now() before a push names its first
+        sample. What a push leaves over, less than a group of code periods,
+        runs with the next push and keeps its samples: where a caller's numbers
+        jump between the two, it counts as lying directly before the new push.
 
         Whole or nothing: every receiver's names must fit before any registers
         on tlm (they are first attached to a scratch context), and a refusal

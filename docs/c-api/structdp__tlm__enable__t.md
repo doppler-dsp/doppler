@@ -145,7 +145,7 @@ const uint64_t* dp_tlm_enable_t::map;
 
 
 
-The block's: input i was taken at map[i]; NULL: at first + i. 
+The block's: each input's sample, in order; NULL: at first + i. 
  
 
 

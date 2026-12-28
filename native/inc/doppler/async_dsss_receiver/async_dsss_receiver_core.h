@@ -1169,7 +1169,7 @@ typedef struct
   size_t          refine_hist_len;  /**< Running: samples held.       */
   size_t          refine_hist_head; /**< Running: the next write.     */
 
-  /* Where each symbol's strobe sits inside its symbol, for the library's own
+  /** Where each symbol's strobe sits inside its symbol, for the library's own
    * measurements (async_dsss_receiver_private.h): NULL unless one asked. */
   struct dp__adr_strobes *strobes;
   /* The epoch count, "<prefix>.epoch.n" (doppler#4079).

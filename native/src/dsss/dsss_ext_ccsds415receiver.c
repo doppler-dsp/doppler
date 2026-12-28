@@ -2477,7 +2477,7 @@ static PyMethodDef Ccsds415ReceiverObj_methods[] = {
     "- \"<prefix>.polarity_known\" -- whether the sign of the symbols is\n"
     "  known, 0 or 1 (dp_async_dsss_receiver_get_polarity_known()), as each\n"
     "  period begins; always 0 with the reference off; once per code period\n"
-    "  while tracking;\n"
+    "  while tracking, and with the change of state after a reset();\n"
     "- \"<prefix>.release\" -- the release clock: how long both flags have\n"
     "  been down (the symbol flag alone with reacquire), as a fraction of\n"
     "  the hold time, so the receiver is released once it passes 1; 0 while\n"

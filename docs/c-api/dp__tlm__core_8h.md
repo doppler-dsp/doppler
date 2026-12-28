@@ -93,7 +93,7 @@ _Lightweight scalar telemetry taps for running DSP objects._ [More...](#detailed
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_tlm\_event\_block**](#function-dp_tlm_event_block) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, uint64\_t first, const uint64\_t \* place) <br>_Says where a part's next block lies on the context's input._  |
 |  void | [**dp\_tlm\_event\_restart**](#function-dp_tlm_event_restart) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev) <br>_Starts an object's event over: for its reset and a restored state._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_tlm\_event\_take**](#function-dp_tlm_event_take) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, size\_t n) <br>_Takes a block: numbers it, and counts its samples._  |
-|  void | [**dp\_tlm\_event\_take\_**](#function-dp_tlm_event_take_) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, size\_t n) <br> |
+|  void | [**dp\_tlm\_event\_take\_**](#function-dp_tlm_event_take_) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, size\_t n) <br>_Out-of-line half of_ [_**dp\_tlm\_event\_take()**_](dp__tlm__core_8h.md#function-dp_tlm_event_take) _: a call an object with nobody watching never makes._ |
 |  void | [**dp\_tlm\_events**](#function-dp_tlm_events) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, const int32\_t \* id, size\_t n\_id, const size\_t \* at, const double \* row, size\_t n) <br>_A block of events: each one's sample, and a row of its values._  |
 |  void | [**dp\_tlm\_flush**](#function-dp_tlm_flush) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t) <br>_Writes the windows that are complete but still open._  |
 |  void | [**dp\_tlm\_hold**](#function-dp_tlm_hold) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, size\_t samples) <br>_An object states the most input samples it holds, as it attaches._  |
@@ -1164,6 +1164,7 @@ An index given by dp\_tlm\_set\_now() since the last block numbers this one; wit
 
 ### function dp\_tlm\_event\_take\_ 
 
+_Out-of-line half of_ [_**dp\_tlm\_event\_take()**_](dp__tlm__core_8h.md#function-dp_tlm_event_take) _: a call an object with nobody watching never makes._
 ```C++
 void dp_tlm_event_take_ (
     dp_tlm_t * t,
@@ -1174,7 +1175,16 @@ void dp_tlm_event_take_ (
 
 
 
-Out-of-line half of [**dp\_tlm\_event\_take()**](dp__tlm__core_8h.md#function-dp_tlm_event_take): a call an object with nobody watching never makes. 
+
+
+**Parameters:**
+
+
+* `t` Context, not NULL. 
+* `ev` The event, attached to it. 
+* `n` Samples in the block. 
+
+
 
 
         
@@ -2366,7 +2376,7 @@ Maximum enables per context, the block's included.
 Maximum probes per context. Registration fails once full.
 
 
-Sized for the largest composition on one context: an AsyncDsssPool of 16 receivers, each with 73 probes on 13 enables, so 1,168 probes and, with the block's, 209 enables, and room beside them. The table is a flat array in the context and nothing on the emit path scales with it; the lossless capture's ring is sized from the probes actually registered ([**dp\_tlm\_block\_bound()**](dp__tlm__core_8h.md#function-dp_tlm_block_bound)), not from this. 
+Sized for the largest composition on one context: an AsyncDsssPool of 16 receivers, each with 73 probes on 13 enables, so 1,168 probes and, with the pool's and the block's, 210 enables, and room beside them. The table is a flat array in the context and nothing on the emit path scales with it; the lossless capture's ring is sized from the probes actually registered ([**dp\_tlm\_block\_bound()**](dp__tlm__core_8h.md#function-dp_tlm_block_bound)), not from this. 
 
 
         

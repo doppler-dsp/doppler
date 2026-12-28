@@ -63,10 +63,10 @@ tlm_seconds_rate (double fs, double own, int other)
  *         have a small stack. */
 typedef struct
 {
-  float    *values[DP_TLM_MAX_PROBES];
-  uint64_t *index[DP_TLM_MAX_PROBES];
-  size_t    caps[DP_TLM_MAX_PROBES];
-  size_t    w[DP_TLM_MAX_PROBES]; /* times written, by probe */
+  float    *values[DP_TLM_MAX_PROBES]; /**< Each probe's values.       */
+  uint64_t *index[DP_TLM_MAX_PROBES];  /**< The sample each one is on. */
+  size_t    caps[DP_TLM_MAX_PROBES];   /**< Records of each probe.     */
+  size_t    w[DP_TLM_MAX_PROBES];      /**< Times written, by probe.   */
 } tlm_split_t;
 
 /**

@@ -808,6 +808,9 @@ int dp_async_dsss_pool_set_telemetry (
 Receiver i reports under "&lt;prefix&gt;.r&lt;i&gt;" exactly as [**dp\_async\_dsss\_receiver\_set\_telemetry()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_set_telemetry) describes, on the one context. A context is single-producer, so this needs one producer: it is refused unless push() runs on one worker (get\_threads() 1), and while a context is attached set\_threads() refuses more. Parallel telemetry, one context per receiver, is doppler#2547.
 
 
+A record is on the pushed sample its event closed on, however the input is cut into pushes; dp\_tlm\_set\_now() before a push names its first sample. What a push leaves over, less than a group of code periods, runs with the next push and keeps its samples: where a caller's numbers jump between the two, it counts as lying directly before the new push.
+
+
 Whole or nothing: every receiver's names must fit before any registers on `tlm` (they are first attached to a scratch context), and a refusal leaves the pool on its previous context, or detached. The attachment is a request kept on the pool, so a receiver the controller resets keeps reporting under the same names.
 
 

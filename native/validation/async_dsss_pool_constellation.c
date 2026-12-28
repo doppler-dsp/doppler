@@ -35,7 +35,7 @@
  *             Its start is drawn from the seed, evenly over every whole
  *             second of the days with exactly --up satellites up, or with any
  *             number at --up 0, unless --from gives one. With no option it is
- *             ten seconds at 2.2 GHz and 35 degrees with ten up at the start,
+ *             five seconds at 2.2 GHz and 35 degrees with ten up at the start,
  *             the first that seed 1 draws.
  *   --windows prints the starts of the scene's ten-minute windows, and the
  *             rule each is picked by is cc_windows()'s.
@@ -60,8 +60,9 @@
 /** What is counted unless the options say otherwise. */
 #define CC_DAYS 100.0
 #define CC_DRAWS 10u
-#define CC_UP_START 10 /* satellites up where --tracks starts */
-#define CC_WALK_S 0.04 /* --check's own step */
+#define CC_UP_START 10  /* satellites up where --tracks starts */
+#define CC_TRACKS_S 5.0 /* and how long it runs */
+#define CC_WALK_S 0.04  /* --check's own step */
 #define CC_EDGE_DEG 0.2
 #define CC_HALF_RATE_HZ (0.5 * DP_CCSDS_415_SYM)
 #define CC_NEAR_HZ 15.0
@@ -882,7 +883,7 @@ main (int argc, char **argv)
   const char *timing = CC_DATA_DIR "/starlink-timing.csv";
   int      check = 0, threads = 0, tracks = 0, windows = 0, want = CC_UP_START;
   uint32_t draws = CC_DRAWS;
-  double   days = CC_DAYS, from = NAN, len = 10.0;
+  double   days = CC_DAYS, from = NAN, len = CC_TRACKS_S;
   cn_tables_t c;
   cc_run_t    r = {
     .c = &c, .lat = 35.0, .seed = 1, .fc = DP_CCSDS_415_FC_LO, .which = 2

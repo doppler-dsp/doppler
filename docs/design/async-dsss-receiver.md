@@ -3485,16 +3485,20 @@ stretch in the range does not end `locked` on the signal that is there, if any e
 off it, or if `locked` comes up on noise once the receiver has let go.
 Its control lets nothing go, and has to fail.
 
-**What to expect as signals come and go.** The same run times it, and nothing is asserted on
-these ([the report's §2.16](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)):
+**What to expect as signals come and go.** From two runs, the random one above
+([the report's §2.16](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#216-signals-that-come-and-go-at-random-dataeventstxt))
+and one with a set gap between two signals
+([§2.14](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#214-the-signal-leaves-dataleavestxt)).
+Nothing is asserted on these times:
 
 - **When a signal ends**, `locked` stays up for some 30 ms, 50 at the longest. When another signal
     takes over at once, the symbols of that time are not the new signal's data, though
     `polarity_known` is still up.
-- **When another signal arrives**, `locked` is up on it after 0.6 to 1.0 s, the medians by level. The
-    longest took 1.5 s.
-- **When the same signal is back after a fade**, it takes 0.1 s, the median. The longest took 1.2 s,
-    after the receiver had let go.
+- **When another signal arrives**, `locked` is up on it after 0.6 to 1.2 s, the medians by level and
+    gap. The longest took 1.7 s. One that lands half the symbol rate off can take longer: the next
+    paragraph has it.
+- **When the same signal is back**, it takes 0.1 to 0.4 s, the medians, if the receiver still held
+    on to it, and 0.6 to 0.8 s if it had let go. The longest took 1.3 s.
 - **On the way** `locked` can go up and down more than once.
 
 **A known limit: a lock half the symbol rate off.** Two emitters on one code cross in

@@ -499,6 +499,7 @@ dp_carrier_nda_set_order function
 dp_carrier_nda_set_rate_average function
 dp_carrier_nda_set_state function
 dp_carrier_nda_set_telemetry function
+dp_carrier_nda_set_telemetry_on function
 dp_carrier_nda_set_update_period function
 dp_carrier_nda_settle_time function
 dp_carrier_nda_start_share function
@@ -1989,8 +1990,10 @@ dp_tlm_emit_checked function
 dp_tlm_emitted function
 dp_tlm_enable function
 dp_tlm_event_attach function
+dp_tlm_event_block function
 dp_tlm_event_restart function
 dp_tlm_event_take function
+dp_tlm_event_take_ function
 dp_tlm_events function
 dp_tlm_flush function
 dp_tlm_hold function

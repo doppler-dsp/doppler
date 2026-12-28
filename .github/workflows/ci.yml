@@ -400,10 +400,8 @@ jobs:
     # they ran on x86 only (sweep-validators), so a count that depends on the
     # architecture was held on one of the two: #3838's Field corpus drew in
     # a different order here and read 2605 against x86's 2606. It reuses
-    # this job's build. No SWEEP_STRICT: the wall-clock budget it would gate
-    # is calibrated on the x86 runner, so here it is printed, not enforced;
-    # an aarch64-calibrated budget is a separate decision.
-    - name: Sweep validators' spot checks (budget reported, not gated)
+    # this job's build.
+    - name: Sweep validators' spot checks
       run: make test-sweep
 
     - name: Build Python C extensions
@@ -1312,7 +1310,7 @@ jobs:
       run: make gen-c-api-check
 
   # ------------------------------------------------------------------
-  # The `sweep` validators' spot checks, and their wall-clock budget.
+  # The `sweep` validators' spot checks, and what each of them took.
   #
   # These used to run inside `make test`, which meant on all three platform
   # builds. Measured 2026-09-12: they are 88.5% of the C suite (294.2s of
@@ -1320,10 +1318,9 @@ jobs:
   # checks that do not vary by platform. TEST_EXCLUDE_SWEEP took them out of
   # `make test`; this job is where they went, so nothing stopped running.
   #
-  # It is also the only place their budget means anything. The gate is
-  # wall-clock, and doppler#543 removed a CI wall-clock gate whose verdicts
-  # reversed between CI and a dev box -- so SWEEP_STRICT=1 is set HERE, on
-  # the pinned image, and nowhere else. Locally `make test-sweep` reports.
+  # Their times are read against scripts/.validation-time-budget and reported.
+  # No time fails this job: a runner is not ours to keep the same. A check
+  # with no row in the table does.
   # ------------------------------------------------------------------
   sweep-validators:
     # Docs cannot break this: skipped when code=false; see `changes`.
@@ -1346,7 +1343,7 @@ jobs:
       with:
         key: sweep-validators
 
-    # The budget gate is a Python script the Makefile drives through uv, and
+    # The time report is a Python script the Makefile drives through uv, and
     # the image does not carry uv -- the sanitizer jobs share this image and
     # never need it, so the first run of this job died `uv: No such file or
     # directory` AFTER all 34 checks had passed. A gate that cannot start is
@@ -1360,11 +1357,8 @@ jobs:
     - name: Build
       run: make build
 
-    # One run serves both purposes -- it executes the spot checks AND
-    # produces the timings the budget reads, so the gate cannot be judging a
-    # different run from the one that passed.
-    - name: Spot checks + wall-clock budget
-      run: make test-sweep SWEEP_STRICT=1
+    - name: Spot checks, and their times
+      run: make test-sweep
 
     - name: Compiler-cache statistics
       run: make ccache-stats

@@ -23,9 +23,9 @@ revision) and :func:`show_at_base` (the two together).
 What a caller DOES with each is policy, and it stays the caller's. The
 ratchets that guard a number (`check_alloc_helpers`, `check_warnings`,
 `check_tests_ssot`) fail closed on an unreadable ref, because a ratchet that
-cannot read its baseline has not been checked. `check_validation_times` and
-`gen_jm_pin` treat it as "nothing to compare": a gate that fires on a clone's
-shape teaches people to ignore it. `test_base_ref_reads.py` pins both.
+cannot read its baseline has not been checked. `gen_jm_pin` treats it as
+"nothing to compare": a gate that fires on a clone's shape teaches people to
+ignore it. `test_base_ref_reads.py` pins both.
 
 The commits of THIS branch
 --------------------------

@@ -44,6 +44,7 @@ _Telemetry attachment: a borrowed context + this object's probe ids. NULL ctx (t
 |  int32\_t | [**id\_nco**](#variable-id_nco)  <br> |
 |  int32\_t | [**id\_rate**](#variable-id_rate)  <br> |
 |  int32\_t | [**id\_rate\_held**](#variable-id_rate_held)  <br> |
+|  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**update**](#variable-update)  <br> |
 
 
 
@@ -227,6 +228,24 @@ int32_t dp_carrier_nda_tlm_t::id_rate_held;
 
 
 "&lt;prefix&gt;.freq\_rate\_held" — a coast's 
+
+
+        
+
+<hr>
+
+
+
+### variable update 
+
+```C++
+dp_tlm_event_t dp_carrier_nda_tlm_t::update;
+```
+
+
+
+The loop updated: the probes' enable. 
+ 
 
 
         

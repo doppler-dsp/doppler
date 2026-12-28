@@ -114,6 +114,7 @@ dp_carrier_nda_loop_error (double pe)
     int32_t   id_nco;    
     int32_t   id_rate;   
     int32_t   id_rate_held; 
+    dp_tlm_event_t update; 
   } dp_carrier_nda_tlm_t;
 
   typedef struct
@@ -425,10 +426,31 @@ dp_carrier_nda_loop_error (double pe)
 
   void dp_carrier_nda_reset (dp_carrier_nda_state_t *state);
 
+#define DP_CARRIER_NDA_TLM_COLS 7
+
+  JM_FORCEINLINE void
+  dp_carrier_nda_tlm_row (const dp_carrier_nda_state_t *s, double *v)
+  {
+    v[0] = s->lock;
+    v[1] = s->last_error;
+    v[2] = s->order == 3 ? s->sf.integ : s->lf.integ;
+    v[3] = s->lockdet.locked;
+    v[4] = s->ctl_cyc;
+    v[5] = s->sf.rate;
+    v[6] = s->sf.rate_avg;
+  }
+
+  void dp_carrier_nda_tlm_cols (const dp_carrier_nda_state_t *s, int32_t *id,
+                                double *v, size_t stride, size_t n);
+
   void dp_carrier_nda_tlm_flush (const dp_carrier_nda_state_t *s);
 
   int dp_carrier_nda_set_telemetry (dp_carrier_nda_state_t *state, dp_tlm_t *tlm,
                                  const char *prefix, uint32_t decim);
+
+  int dp_carrier_nda_set_telemetry_on (dp_carrier_nda_state_t *state,
+                                       dp_tlm_t *tlm, const char *prefix,
+                                       uint32_t decim, int enable);
 
   void dp_carrier_nda_configure_lock (dp_carrier_nda_state_t *state,
                                    double up_thresh, double down_thresh,
@@ -502,7 +524,7 @@ dp_carrier_nda_loop_error (double pe)
  */
 #define DP_CARRIER_NDA_STATE_MAGIC DP_FOURCC ('C', 'N', 'D', 'A')
 #define DP_CARRIER_NDA_STATE_VERSION                                          \
-  9u /* v9: the third order (#4145); v8: the hold point (#4098); v7: LockDet's stated rates (#4046); v6: the update period, the        \
+  10u /* v10: the telemetry attachment's event, zero in the blob (#4164); v9: the third order (#4145); v8: the hold point (#4098); v7: LockDet's stated rates (#4046); v6: the update period, the        \
         denominator, the block lock and their running sums; v5: the arm AGC                                                \
         is gone -- dp_carrier_nda_disc                                        \
         \ normalises by its own |z|^M (gh-657) */

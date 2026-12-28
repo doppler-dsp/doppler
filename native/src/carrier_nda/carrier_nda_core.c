@@ -194,16 +194,33 @@ dp_carrier_nda_destroy (dp_carrier_nda_state_t *state)
   free (state);
 }
 
+/* The updates are numbered from here on, the input as from its start. */
+static void
+carrier_nda_tlm_restart (dp_carrier_nda_state_t *s)
+{
+  dp_tlm_event_restart (s->tlm.ctx, &s->tlm.update);
+}
+
 void
 dp_carrier_nda_reset (dp_carrier_nda_state_t *state)
 {
   dp_loop_filter_reset (&state->lf);
   seed (state, state->seed_norm_freq);
+  carrier_nda_tlm_restart (state);
 }
 
 int
 dp_carrier_nda_set_telemetry (dp_carrier_nda_state_t *state, dp_tlm_t *tlm,
                               const char *prefix, uint32_t decim)
+{
+  return dp_carrier_nda_set_telemetry_on (state, tlm, prefix, decim,
+                                          DP_TLM_OWN);
+}
+
+int
+dp_carrier_nda_set_telemetry_on (dp_carrier_nda_state_t *state, dp_tlm_t *tlm,
+                                 const char *prefix, uint32_t decim,
+                                 int enable)
 {
   if (!tlm)
     {
@@ -218,13 +235,17 @@ dp_carrier_nda_set_telemetry (dp_carrier_nda_state_t *state, dp_tlm_t *tlm,
   for (size_t i = 0; i < 7; i++) /* all names before any registration */
     if (dp_tlm_name_join (name[i], p, sfx[i]) != DP_OK)
       return DP_ERR_INVALID; /* overlong prefix: nothing registered */
-  int id_lock   = dp_tlm_probe (tlm, name[0], decim);
-  int id_e      = dp_tlm_probe (tlm, name[1], decim);
-  int id_freq   = dp_tlm_probe (tlm, name[2], decim);
-  int id_locked = dp_tlm_probe (tlm, name[3], decim);
-  int id_nco    = dp_tlm_probe (tlm, name[4], decim);
-  int id_rate   = dp_tlm_probe (tlm, name[5], decim);
-  int id_held   = dp_tlm_probe (tlm, name[6], decim);
+  dp_tlm_event_t ev;
+  const int      en = dp_tlm_event_attach (&ev, tlm, enable, p, "update");
+  if (en < 0)
+    return DP_ERR_INVALID; /* no room for the enable, or not one of tlm's */
+  int id_lock   = dp_tlm_probe_on (tlm, name[0], decim, en);
+  int id_e      = dp_tlm_probe_on (tlm, name[1], decim, en);
+  int id_freq   = dp_tlm_probe_on (tlm, name[2], decim, en);
+  int id_locked = dp_tlm_probe_on (tlm, name[3], decim, en);
+  int id_nco    = dp_tlm_probe_on (tlm, name[4], decim, en);
+  int id_rate   = dp_tlm_probe_on (tlm, name[5], decim, en);
+  int id_held   = dp_tlm_probe_on (tlm, name[6], decim, en);
   if (id_lock < 0 || id_e < 0 || id_freq < 0 || id_locked < 0 || id_nco < 0
       || id_rate < 0 || id_held < 0)
     return DP_ERR_INVALID; /* table full: attach fails whole */
@@ -235,26 +256,57 @@ dp_carrier_nda_set_telemetry (dp_carrier_nda_state_t *state, dp_tlm_t *tlm,
   state->tlm.id_nco       = id_nco;
   state->tlm.id_rate      = id_rate;
   state->tlm.id_rate_held = id_held;
+  state->tlm.update       = ev;
   state->tlm.ctx          = tlm; /* set last: emit sites gate on ctx */
   return DP_OK;
 }
 
 void
+dp_carrier_nda_tlm_cols (const dp_carrier_nda_state_t *s, int32_t *id,
+                         double *v, size_t stride, size_t n)
+{
+  const int32_t own[DP_CARRIER_NDA_TLM_COLS]
+      = { s->tlm.id_lock, s->tlm.id_e,    s->tlm.id_freq,     s->tlm.id_locked,
+          s->tlm.id_nco,  s->tlm.id_rate, s->tlm.id_rate_held };
+  memcpy (id, own, sizeof own);
+  /* dp_carrier_nda_get_norm_freq(), _get_nco_freq() and _get_norm_rate(), of
+     each row. The last column is what mark() would hold then: the average. */
+  const double ctr = s->nco.norm_freq;
+  const double t   = s->t_upd;
+  for (; n--; v += stride)
+    {
+      v[2] = ctr + v[2] / t;
+      v[4] = ctr + v[4];
+      v[5] /= t * t;
+      v[6] /= t * t;
+    }
+}
+
+/* What the kernel leaves of each update. */
+typedef struct
+{
+  size_t at[DP_TLM_ROWS]; /* the sample of the block it was made on */
+  double v[DP_TLM_ROWS][DP_CARRIER_NDA_TLM_COLS];
+} nda_rows_t;
+
+static void
+nda_tlm (const dp_carrier_nda_state_t *s, nda_rows_t *r, size_t n)
+{
+  int32_t id[DP_CARRIER_NDA_TLM_COLS];
+  dp_carrier_nda_tlm_cols (s, id, r->v[0], DP_CARRIER_NDA_TLM_COLS, n);
+  dp_tlm_events (s->tlm.ctx, &s->tlm.update, id, DP_CARRIER_NDA_TLM_COLS,
+                 r->at, r->v[0], n);
+}
+
+void
 dp_carrier_nda_tlm_flush (const dp_carrier_nda_state_t *s)
 {
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_lock, s->lock);
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_e, s->last_error);
-  /* Tracked carrier = NCO centre + the loop's integrated correction
-   * (cycles/sample) — the same reconstruction as get_norm_freq. */
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_freq, dp_carrier_nda_get_norm_freq (s));
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_locked, (double)s->lockdet.locked);
-  /* The full command the LO applies a sample: summed over an update's
-     samples, the phase it advanced by. */
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_nco, dp_carrier_nda_get_nco_freq (s));
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_rate, dp_carrier_nda_get_norm_rate (s));
-  /* What mark() would hold now: the average (0 at order 2). */
-  dp_tlm_emit (s->tlm.ctx, s->tlm.id_rate_held,
-               s->sf.rate_avg / (s->t_upd * s->t_upd));
+  nda_rows_t r;
+  if (!s->tlm.ctx)
+    return;
+  r.at[0] = 0;
+  dp_carrier_nda_tlm_row (s, r.v[0]);
+  nda_tlm (s, &r, 1);
 }
 
 /* A snapshot this object could hold: its embedded loop filter's gains are
@@ -383,10 +435,10 @@ carrier_nda_state_ok (const dp_carrier_nda_state_t *s)
 /* Serializable state — pointer-free POD whole-struct snapshot, with the
  * telemetry attachment zeroed in blobs and kept live across restore, and a
  * snapshot carrier_nda_state_ok() rejects refused untouched. */
-DP_DEFINE_POD_STATE_TLM_CHECKED (dp_carrier_nda, dp_carrier_nda_state_t,
+DP_DEFINE_POD_STATE_TLM_RESTART (dp_carrier_nda, dp_carrier_nda_state_t,
                                  DP_CARRIER_NDA_STATE_MAGIC,
                                  DP_CARRIER_NDA_STATE_VERSION, tlm,
-                                 carrier_nda_state_ok)
+                                 carrier_nda_state_ok, carrier_nda_tlm_restart)
 
 /* Output bound: emitted samples == input length (the de-rotated stream). */
 size_t
@@ -396,14 +448,16 @@ dp_carrier_nda_steps_max_out (dp_carrier_nda_state_t *state)
   return 0; /* one symbol per sps inputs, so symbols <= inputs */
 }
 
-/* One call's samples, with what does not change in it as constants. */
+/* The samples x[from..to), with what does not change in a call as constants:
+   the order, and whether anyone watches. Watched, each update leaves its row,
+   so from..to is at most ::DP_TLM_ROWS then. Returns the samples written. */
 JM_FORCEINLINE JM_HOT size_t
 steps_loop (dp_carrier_nda_state_t *state, const float _Complex *x,
-            size_t x_len, float _Complex *out, size_t max_out, int order,
-            int tlm)
+            size_t from, size_t to, float _Complex *out, size_t max_out,
+            int order, nda_rows_t *rows)
 {
   size_t emitted = 0;
-  for (size_t i = 0; i < x_len; i++)
+  for (size_t i = from; i < to; i++)
     {
       float _Complex d = dp_carrier_nda_wipeoff (state, x[i]);
       /* The arm's moving average, then one update: at the defaults,
@@ -412,8 +466,32 @@ steps_loop (dp_carrier_nda_state_t *state, const float _Complex *x,
                                 order);
       if (emitted < max_out)
         out[emitted++] = d;
-      if (tlm)
-        dp_carrier_nda_tlm_flush (state);
+      if (rows)
+        {
+          rows->at[i - from] = i;
+          dp_carrier_nda_tlm_row (state, rows->v[i - from]);
+        }
+    }
+  return emitted;
+}
+
+/* A watched call: the same loop, ::DP_TLM_ROWS updates at a time. */
+static size_t
+steps_watched (dp_carrier_nda_state_t *state, const float _Complex *x,
+               size_t x_len, float _Complex *out, size_t max_out)
+{
+  nda_rows_t rows;
+  size_t     emitted = 0;
+  dp_tlm_event_take (state->tlm.ctx, &state->tlm.update, x_len);
+  for (size_t i = 0, n; i < x_len; i += n)
+    {
+      n = x_len - i < DP_TLM_ROWS ? x_len - i : DP_TLM_ROWS;
+      emitted += state->order == 3
+                     ? steps_loop (state, x, i, i + n, out + emitted,
+                                   max_out - emitted, 3, &rows)
+                     : steps_loop (state, x, i, i + n, out + emitted,
+                                   max_out - emitted, 2, &rows);
+      nda_tlm (state, &rows, n);
     }
   return emitted;
 }
@@ -427,19 +505,13 @@ dp_carrier_nda_steps (dp_carrier_nda_state_t *state, const float _Complex *x,
   if (state->t_upd != 1.0)
     return 0;
   /* The telemetry check and the order are hoisted to loop entry (neither
-   * changes inside a call), so the detached second-order loop contains NO
-   * call site: an extern call inside the loop forces the compiler to assume
-   * every state field is clobbered per iteration, spilling the
-   * register-cached NCO/arm hot state (measured ~20% slower detached on the
-   * symsync loops even though the call never executed). This loop updates
-   * every sample, so the attached loop flushes per sample -- the per-probe
-   * decim set at attach is the throttle. */
-  const int tlm = state->tlm.ctx != NULL;
-  if (state->order == 3)
-    return tlm ? steps_loop (state, x, x_len, out, max_out, 3, 1)
-               : steps_loop (state, x, x_len, out, max_out, 3, 0);
-  return tlm ? steps_loop (state, x, x_len, out, max_out, 2, 1)
-             : steps_loop (state, x, x_len, out, max_out, 2, 0);
+   * changes inside a call): this loop updates every sample, so an unwatched
+   * one pays for no row. */
+  if (state->tlm.ctx)
+    return steps_watched (state, x, x_len, out, max_out);
+  return state->order == 3
+             ? steps_loop (state, x, 0, x_len, out, max_out, 3, NULL)
+             : steps_loop (state, x, 0, x_len, out, max_out, 2, NULL);
 }
 
 double

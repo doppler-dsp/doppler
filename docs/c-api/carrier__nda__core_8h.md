@@ -108,7 +108,8 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 |  int | [**dp\_carrier\_nda\_set\_order**](#function-dp_carrier_nda_set_order) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, int order, double bn) <br>_Choose the loop's order: 2, the default, or 3._  |
 |  int | [**dp\_carrier\_nda\_set\_rate\_average**](#function-dp_carrier_nda_set_rate_average) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, double t\_avg) <br>_Average the rate a coast runs on, over_ `t_avg` _updates._ |
 |  int | [**dp\_carrier\_nda\_set\_state**](#function-dp_carrier_nda_set_state) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, const void \* blob) <br>_Restore a state written by_ [_**dp\_carrier\_nda\_get\_state()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_get_state) _._ |
-|  int | [**dp\_carrier\_nda\_set\_telemetry**](#function-dp_carrier_nda_set_telemetry) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context and register the carrier loop's probes on it. Registers seven probes, emitted once per input sample (this is a sample-rate loop — use_ `decim` _to thin the stream): "&lt;prefix&gt;.lock" (the lock statistic: the EMA, ~1 when phase-locked, or the last block's R), "&lt;prefix&gt;.e" (the M-th-power phase discriminator — the loop stress), "&lt;prefix&gt;.freq" (the tracked carrier frequency, cycles/sample), "&lt;prefix&gt;.locked" (the verify-counted lockdet decision, 0/1), "&lt;prefix&gt;.nco" (the full NCO command, cycles/sample), "&lt;prefix&gt;.freq\_rate" (the rate in use, cycles/sample^2) and "&lt;prefix&gt;.freq\_rate\_held" (the averaged one a mark would take, the same unit); the last two are 0 at order 2. Passing NULL detaches. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in_[_**dp\_tlm/dp\_tlm\_core.h**_](dp__tlm__core_8h.md) _)._ |
+|  int | [**dp\_carrier\_nda\_set\_telemetry**](#function-dp_carrier_nda_set_telemetry) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context and register the carrier loop's probes on it. Registers seven probes, a record of each at every update, which is every input sample (use_ `decim` _to thin the stream): "&lt;prefix&gt;.lock" (the lock statistic: the EMA, ~1 when phase-locked, or the last block's R), "&lt;prefix&gt;.e" (the M-th-power phase discriminator — the loop stress), "&lt;prefix&gt;.freq" (the tracked carrier frequency, cycles/sample), "&lt;prefix&gt;.locked" (the verify-counted lockdet decision, 0/1), "&lt;prefix&gt;.nco" (the full NCO command, cycles/sample), "&lt;prefix&gt;.freq\_rate" (the rate in use, cycles/sample^2) and "&lt;prefix&gt;.freq\_rate\_held" (the averaged one a mark would take, the same unit); the last two are 0 at order 2. Passing NULL detaches. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in_[_**dp\_tlm/dp\_tlm\_core.h**_](dp__tlm__core_8h.md) _)._ |
+|  int | [**dp\_carrier\_nda\_set\_telemetry\_on**](#function-dp_carrier_nda_set_telemetry_on) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim, int enable) <br>[_**dp\_carrier\_nda\_set\_telemetry()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_set_telemetry) _for a CarrierNda inside another object: its probes go on an enable that object registered._ |
 |  int | [**dp\_carrier\_nda\_set\_update\_period**](#function-dp_carrier_nda_set_update_period) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, double t\_upd) <br>_Set the loop's update period:_ `t_upd` _samples a loop update._ |
 |  double | [**dp\_carrier\_nda\_settle\_time**](#function-dp_carrier_nda_settle_time) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, double delay) <br>_How long this loop takes to settle from a phase step with a detector delay the owner states, in samples._  |
 |  double | [**dp\_carrier\_nda\_start\_share**](#function-dp_carrier_nda_start_share) (double bn, double rate, double freq) <br>_How much of what a third-order loop can start from two errors use up between them: up to 1 it pulls in, past 1 it may not._  |
@@ -117,7 +118,9 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_carrier\_nda\_steer\_at**](#function-dp_carrier_nda_steer_at) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, double pe, int order) <br>[_**dp\_carrier\_nda\_steer()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_steer) _with the loop's order given._ |
 |  size\_t | [**dp\_carrier\_nda\_steps**](#function-dp_carrier_nda_steps) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_De-rotate a cf32 block with the recovered carrier and return the de-rotated stream (one output per input sample)._  |
 |  size\_t | [**dp\_carrier\_nda\_steps\_max\_out**](#function-dp_carrier_nda_steps_max_out) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Output capacity hint for_ [_**dp\_carrier\_nda\_steps()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_steps) _: always 0._ |
-|  void | [**dp\_carrier\_nda\_tlm\_flush**](#function-dp_carrier_nda_tlm_flush) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s) <br>_Emit the carrier loop's telemetry records for the current sample._  |
+|  void | [**dp\_carrier\_nda\_tlm\_cols**](#function-dp_carrier_nda_tlm_cols) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, int32\_t \* id, double \* v, size\_t stride, size\_t n) <br>_Name the columns_ [_**dp\_carrier\_nda\_tlm\_row()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_tlm_row) _left and convert them to the probes' units, in place._ |
+|  void | [**dp\_carrier\_nda\_tlm\_flush**](#function-dp_carrier_nda_tlm_flush) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s) <br>_Report the update just made: a block of one event._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_carrier\_nda\_tlm\_row**](#function-dp_carrier_nda_tlm_row) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, double \* v) <br>_The telemetry row of the update just made._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_carrier\_nda\_update**](#function-dp_carrier_nda_update) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, float \_Complex z, double noise\_pw) <br>_One loop update on a caller's integrate-and-dump_ `z:` _the discriminator with the configured denominator, the configured lock statistic, and the steer._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_carrier\_nda\_update\_at**](#function-dp_carrier_nda_update_at) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, float \_Complex z, double noise\_pw, int order) <br>[_**dp\_carrier\_nda\_update()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_update) _with the loop's order given, as_[_**dp\_carrier\_nda\_steer\_at()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_steer_at) _._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**dp\_carrier\_nda\_wipeoff**](#function-dp_carrier_nda_wipeoff) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, float \_Complex x) <br>_Per-sample carrier wipe-off: de-rotate_ `x` _by the NCO, advance it._ |
@@ -169,6 +172,7 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 | define  | [**DP\_CARRIER\_NDA\_START\_RATE**](carrier__nda__core_8h.md#define-dp_carrier_nda_start_rate)  `0.1`<br>_The fastest carrier a third-order loop finds by itself, with no frequency error, in units of_ `bn` _^2 cycles an update squared._[_**dp\_carrier\_nda\_start\_share()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_start_share) _has the evidence._ |
 | define  | [**DP\_CARRIER\_NDA\_STATE\_MAGIC**](carrier__nda__core_8h.md#define-dp_carrier_nda_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('C', 'N', 'D', 'A')`<br>_State-blob magic for CarrierNda (FourCC "CNDA")._  |
 | define  | [**DP\_CARRIER\_NDA\_STATE\_VERSION**](carrier__nda__core_8h.md#define-dp_carrier_nda_state_version)  `/* multi line expression */`<br>_State-blob layout version (v6: the composer's options)._  |
+| define  | [**DP\_CARRIER\_NDA\_TLM\_COLS**](carrier__nda__core_8h.md#define-dp_carrier_nda_tlm_cols)  `7`<br> |
 
 ## Detailed Description
 
@@ -1881,7 +1885,7 @@ DP\_OK, or DP\_ERR\_INVALID on a magic, version, endian or size mismatch or a pa
 
 ### function dp\_carrier\_nda\_set\_telemetry 
 
-_Attach (or detach) a telemetry context and register the carrier loop's probes on it. Registers seven probes, emitted once per input sample (this is a sample-rate loop — use_ `decim` _to thin the stream): "&lt;prefix&gt;.lock" (the lock statistic: the EMA, ~1 when phase-locked, or the last block's R), "&lt;prefix&gt;.e" (the M-th-power phase discriminator — the loop stress), "&lt;prefix&gt;.freq" (the tracked carrier frequency, cycles/sample), "&lt;prefix&gt;.locked" (the verify-counted lockdet decision, 0/1), "&lt;prefix&gt;.nco" (the full NCO command, cycles/sample), "&lt;prefix&gt;.freq\_rate" (the rate in use, cycles/sample^2) and "&lt;prefix&gt;.freq\_rate\_held" (the averaged one a mark would take, the same unit); the last two are 0 at order 2. Passing NULL detaches. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in_[_**dp\_tlm/dp\_tlm\_core.h**_](dp__tlm__core_8h.md) _)._
+_Attach (or detach) a telemetry context and register the carrier loop's probes on it. Registers seven probes, a record of each at every update, which is every input sample (use_ `decim` _to thin the stream): "&lt;prefix&gt;.lock" (the lock statistic: the EMA, ~1 when phase-locked, or the last block's R), "&lt;prefix&gt;.e" (the M-th-power phase discriminator — the loop stress), "&lt;prefix&gt;.freq" (the tracked carrier frequency, cycles/sample), "&lt;prefix&gt;.locked" (the verify-counted lockdet decision, 0/1), "&lt;prefix&gt;.nco" (the full NCO command, cycles/sample), "&lt;prefix&gt;.freq\_rate" (the rate in use, cycles/sample^2) and "&lt;prefix&gt;.freq\_rate\_held" (the averaged one a mark would take, the same unit); the last two are 0 at order 2. Passing NULL detaches. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in_[_**dp\_tlm/dp\_tlm\_core.h**_](dp__tlm__core_8h.md) _)._
 ```C++
 int dp_carrier_nda_set_telemetry (
     dp_carrier_nda_state_t * state,
@@ -1901,7 +1905,7 @@ int dp_carrier_nda_set_telemetry (
 * `state` Must be non-NULL. 
 * `tlm` Telemetry context to attach, or NULL to detach. 
 * `prefix` Probe-name prefix, e.g. "car" or "rx.car". 
-* `decim` Emit every decim-th sample; &gt;= 1. 
+* `decim` Emit every decim-th update; &gt;= 1. 
 
 
 
@@ -1925,6 +1929,51 @@ DP\_OK, or DP\_ERR\_INVALID when the probe table cannot take all seven probes (t
 True
 ```
  
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_carrier\_nda\_set\_telemetry\_on 
+
+[_**dp\_carrier\_nda\_set\_telemetry()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_set_telemetry) _for a CarrierNda inside another object: its probes go on an enable that object registered._
+```C++
+int dp_carrier_nda_set_telemetry_on (
+    dp_carrier_nda_state_t * state,
+    dp_tlm_t * tlm,
+    const char * prefix,
+    uint32_t decim,
+    int enable
+) 
+```
+
+
+
+See [**dp\_dll\_set\_telemetry\_on()**](dll__core_8h.md#function-dp_dll_set_telemetry_on), which it is the same as; a composer that updates the loop itself ([**dp\_carrier\_nda\_update()**](carrier__nda__core_8h.md#function-dp_carrier_nda_update)) fills [**dp\_carrier\_nda\_tlm\_row()**](carrier__nda__core_8h.md#function-dp_carrier_nda_tlm_row) into its own rows.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `tlm` Telemetry context to attach, or NULL to detach. 
+* `prefix` Probe-name prefix, as there. 
+* `decim` Emit every decim-th update; &gt;= 1. 
+* `enable` The composer's enable, 0 for the block's, or DP\_TLM\_OWN for what [**dp\_carrier\_nda\_set\_telemetry()**](carrier__nda__core_8h.md#function-dp_carrier_nda_set_telemetry) does. 
+
+
+
+**Returns:**
+
+As [**dp\_carrier\_nda\_set\_telemetry()**](carrier__nda__core_8h.md#function-dp_carrier_nda_set_telemetry); also DP\_ERR\_INVALID on an enable the context never issued. 
 
 
 
@@ -2282,9 +2331,44 @@ The output is one sample per input, so size `out` to the input length.
 
 
 
+### function dp\_carrier\_nda\_tlm\_cols 
+
+_Name the columns_ [_**dp\_carrier\_nda\_tlm\_row()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_tlm_row) _left and convert them to the probes' units, in place._
+```C++
+void dp_carrier_nda_tlm_cols (
+    const dp_carrier_nda_state_t * s,
+    int32_t * id,
+    double * v,
+    size_t stride,
+    size_t n
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+* `id` Receives the probe id of each column. 
+* `v` The first row's first column of this loop. 
+* `stride` Values from one row to the next. 
+* `n` Rows. 
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_carrier\_nda\_tlm\_flush 
 
-_Emit the carrier loop's telemetry records for the current sample._ 
+_Report the update just made: a block of one event._ 
 ```C++
 void dp_carrier_nda_tlm_flush (
     const dp_carrier_nda_state_t * s
@@ -2293,7 +2377,7 @@ void dp_carrier_nda_tlm_flush (
 
 
 
-Out-of-line on purpose: the emit machinery must not inline into the per-sample hot loop (inlined ring-write expansions bloat the loop body and an extern call site forces per-iteration state reloads — both measured ~20% slower detached on other loops). Callers gate on `s->tlm.ctx`. This loop updates every sample, so the natural call rate is per sample — decim (set at attach) is the throttle. Records "&lt;prefix&gt;.lock" (the lock-signal EMA), "&lt;prefix&gt;.e" (the M-th-power phase discriminator — the loop stress), "&lt;prefix&gt;.freq" (the tracked carrier, NCO centre + integrated correction, cycles/sample) and "&lt;prefix&gt;.locked" (the verify-counted lockdet decision, 0/1) and "&lt;prefix&gt;.nco" (the full NCO command, centre plus `integ + kp*e` spread over the update, cycles/sample: [**dp\_carrier\_nda\_get\_nco\_freq()**](carrier__nda__core_8h.md#function-dp_carrier_nda_get_nco_freq)), and at order 3 "&lt;prefix&gt;.freq\_rate" and "&lt;prefix&gt;.freq\_rate\_held", 0 at order 2. A composer that updates once a block calls this once an update; summed over the update's samples, `.nco` is the phase the LO advanced by.
+For a caller that steps the loop itself. On an enable of its own the event is on the first sample of the last [**dp\_tlm\_event\_take()**](dp__tlm__core_8h.md#function-dp_tlm_event_take). Records "&lt;prefix&gt;.lock" (the lock-signal EMA), "&lt;prefix&gt;.e" (the M-th-power phase discriminator — the loop stress), "&lt;prefix&gt;.freq" (the tracked carrier, NCO centre + integrated correction, cycles/sample) and "&lt;prefix&gt;.locked" (the verify-counted lockdet decision, 0/1) and "&lt;prefix&gt;.nco" (the full NCO command, centre plus `integ + kp*e` spread over the update, cycles/sample: [**dp\_carrier\_nda\_get\_nco\_freq()**](carrier__nda__core_8h.md#function-dp_carrier_nda_get_nco_freq)), and at order 3 "&lt;prefix&gt;.freq\_rate" and "&lt;prefix&gt;.freq\_rate\_held", 0 at order 2. A composer that updates once a block calls this once an update; summed over the update's samples, `.nco` is the phase the LO advanced by.
 
 
 
@@ -2301,7 +2385,39 @@ Out-of-line on purpose: the emit machinery must not inline into the per-sample h
 **Parameters:**
 
 
-* `s` State with a non-NULL tlm.ctx (caller-checked). 
+* `s` Must be non-NULL; detached, this does nothing. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_carrier\_nda\_tlm\_row 
+
+_The telemetry row of the update just made._ 
+```C++
+JM_FORCEINLINE void dp_carrier_nda_tlm_row (
+    const dp_carrier_nda_state_t * s,
+    double * v
+) 
+```
+
+
+
+What a kernel leaves of an update: the fields as the loop holds them, a column for each probe in the order of [**dp\_carrier\_nda\_tlm\_cols()**](carrier__nda__core_8h.md#function-dp_carrier_nda_tlm_cols), which names and converts them after the kernel. An object that runs this loop inside its own puts them in its own row.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+* `v` Receives [**DP\_CARRIER\_NDA\_TLM\_COLS**](carrier__nda__core_8h.md#define-dp_carrier_nda_tlm_cols) values. 
 
 
 
@@ -2683,6 +2799,23 @@ _State-blob layout version (v6: the composer's options)._
 
 
 
+
+<hr>
+
+
+
+### define DP\_CARRIER\_NDA\_TLM\_COLS 
+
+```C++
+#define DP_CARRIER_NDA_TLM_COLS `7`
+```
+
+
+
+Probes of the carrier loop: the columns of its row. 
+
+
+        
 
 <hr>
 

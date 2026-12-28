@@ -1458,6 +1458,7 @@
 ## u
 
 * **underpowered** ([**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md), [**dp\_correlator\_search**](structdp__correlator__search.md))
+* **update** ([**dp\_carrier\_nda\_tlm\_t**](structdp__carrier__nda__tlm__t.md))
 * **uncorrectable** ([**dp\_ccsds\_tm\_rs\_block\_rx\_t**](structdp__ccsds__tm__rs__block__rx__t.md))
 * **units** ([**dp\_frame\_check\_t**](structdp__frame__check__t.md), [**dp\_wfm\_frame\_stage\_rx\_t**](structdp__wfm__frame__stage__rx__t.md))
 * **unit\_bits** ([**dp\_interleaver\_state\_t**](structdp__interleaver__state__t.md), [**dp\_wfm\_stage\_t**](structdp__wfm__stage__t.md))

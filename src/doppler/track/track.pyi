@@ -4874,8 +4874,8 @@ class CarrierNda:
         decim: int = 1,
     ) -> None:
         """Attach (or detach) a telemetry context and register the carrier
-        loop's probes on it. Registers seven probes, emitted once per input
-        sample (this is a sample-rate loop — use decim to thin the stream):
+        loop's probes on it. Registers seven probes, a record of each at every
+        update, which is every input sample (use decim to thin the stream):
         "<prefix>.lock" (the lock statistic: the EMA, ~1 when phase-locked, or
         the last block's R), "<prefix>.e" (the M-th-power phase discriminator —
         the loop stress), "<prefix>.freq" (the tracked carrier frequency,
@@ -4895,7 +4895,7 @@ class CarrierNda:
         prefix : str
             Probe-name prefix, e.g. "car" or "rx.car".
         decim : int, default 1
-            Emit every decim-th sample; >= 1.
+            Emit every decim-th update; >= 1.
 
         Raises
         ------

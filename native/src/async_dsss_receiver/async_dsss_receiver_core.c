@@ -2614,14 +2614,41 @@ adr_same_code_phase (double a, double b, size_t code_len)
  * below the strongest of six untaken (both on doppler#2554), so the
  * strongest alone bounds it. */
 static double
-adr_sidelobe_bound (const dp_async_dsss_receiver_state_t *s,
-                    const dp_correlator_hit_t            *cand,
-                    const dp_correlator_hit_t *const *em, const double *stat,
-                    size_t n)
+adr_sidelobe_bound (const double *stat, const double *ratio, const bool *row,
+                    size_t n, bool deep)
+{
+  double strongest = 0.0, on_row = 0.0;
+  for (size_t j = 0; j < n; j++)
+    {
+      /* what emitter j's sidelobe can read at this cell */
+      const double v = stat[j] * ratio[j];
+      strongest      = fmax (strongest, v);
+      if (row[j])
+        on_row += v;
+    }
+  return deep ? fmax (strongest, on_row) : strongest;
+}
+
+/* The bound only grows with a ratio, and that is what this rests on. An
+ * emitter's exact ratio (dp_correlator_sidelobe_ratio()) costs a row of
+ * transforms when its cell has moved since it was last read, and the verdict
+ * seldom turns on one. So each ratio starts as an interval, from the floor to
+ * its ceiling (dp__search_sidelobe_ceiling()): the bound only grows with a
+ * ratio, so a candidate dropped at every floor, or kept at every ceiling, has
+ * its verdict. Between the two, the interval that weighs most is made exact
+ * and the question asked again; with every one exact it is the rule itself,
+ * so the verdict is always the rule's. */
+bool
+dp__async_dsss_receiver_is_sidelobe (const dp_async_dsss_receiver_state_t *s,
+                                     const dp_correlator_hit_t        *cand,
+                                     const dp_correlator_hit_t *const *em,
+                                     const double *stat, size_t n, double gate)
 {
   const double fe    = s->acq->search->chip_rate / (double)s->code_len;
   const double reach = 1.5 * s->acq->search->doppler_res_hz;
   const double f_c   = dp_correlator_bin_doppler_hz (s->acq, cand->row);
+  const double test  = (double)cand->test_stat;
+  const bool   deep  = s->acq->search->coherent_bins > 1;
   /* On a deep block the per-cell ambiguity is not yet the whole story: with
      data inside the block, a strong emitter's own data splatter adds to a
      cell, and a cell was measured at 0.134 of the emitter's peak where its
@@ -2629,26 +2656,41 @@ adr_sidelobe_bound (const dp_async_dsss_receiver_state_t *s,
      code's worst sidelobe (dsl, 0.142 there) covers it, so a deep block
      keeps it as a floor until the splatter is modelled (doppler#2730). */
   const double floor_ratio
-      = s->acq->search->coherent_bins > 1
-            ? pow (10.0, dp_correlator_dsl_db (s->acq) / 20.0)
-            : 0.0;
-  double strongest = 0.0, on_row = 0.0;
+      = deep ? pow (10.0, dp_correlator_dsl_db (s->acq) / 20.0) : 0.0;
+  double lo[DP_ASYNC_DSSS_RX_MAX_PEAKS], hi[DP_ASYNC_DSSS_RX_MAX_PEAKS];
+  bool   row[DP_ASYNC_DSSS_RX_MAX_PEAKS];
   for (size_t j = 0; j < n; j++)
     {
-      /* what emitter j's sidelobe can read at this cell */
-      const double v
-          = stat[j]
-            * fmax (floor_ratio,
-                    dp_correlator_sidelobe_ratio (s->acq, em[j], cand));
-      strongest = fmax (strongest, v);
       double d
           = fmod (f_c - dp_correlator_bin_doppler_hz (s->acq, em[j]->row), fe);
-      d = d < 0.0 ? d + fe : d;
-      if (fmin (d, fe - d) <= reach)
-        on_row += v;
+      d      = d < 0.0 ? d + fe : d;
+      row[j] = fmin (d, fe - d) <= reach;
+      lo[j]  = floor_ratio;
     }
-  return s->acq->search->coherent_bins > 1 ? fmax (strongest, on_row)
-                                           : strongest;
+  if (test - adr_sidelobe_bound (stat, lo, row, n, deep) <= gate)
+    return true;
+  for (size_t j = 0; j < n; j++)
+    hi[j] = fmax (floor_ratio,
+                  dp__search_sidelobe_ceiling (s->acq, em[j], cand));
+  for (;;)
+    {
+      if (!(test - adr_sidelobe_bound (stat, hi, row, n, deep) <= gate))
+        return false;
+      size_t open = n;
+      double most = 0.0;
+      for (size_t j = 0; j < n; j++)
+        if (stat[j] * (hi[j] - lo[j]) > most)
+          {
+            most = stat[j] * (hi[j] - lo[j]);
+            open = j;
+          }
+      if (open == n)
+        return true; /* every ratio is exact */
+      lo[open] = hi[open] = fmax (
+          floor_ratio, dp_correlator_sidelobe_ratio (s->acq, em[open], cand));
+      if (test - adr_sidelobe_bound (stat, lo, row, n, deep) <= gate)
+        return true;
+    }
 }
 
 static int
@@ -2682,9 +2724,8 @@ adr_pick (const dp_async_dsss_receiver_state_t *s,
         drop = adr_same_code_phase (ho.chip_phase, seen[j], s->code_len);
       seen[n_seen++] = ho.chip_phase;
       if (drop
-          || (double)hits[i].test_stat
-                     - adr_sidelobe_bound (s, &hits[i], em_hit, em_stat, n_em)
-                 <= gate)
+          || dp__async_dsss_receiver_is_sidelobe (s, &hits[i], em_hit, em_stat,
+                                                  n_em, gate))
         continue;
       /* An emitter's sidelobes keep their level when its own peak falls
          between two lag columns, so the bound they set is its statistic
@@ -2958,7 +2999,8 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   (void)dp_correlator_set_peak_zone (
       obj->acq, 1, DP_CORRELATOR_SAME_PHASE_CHIPS / 2.0, NULL);
   /* A deep block bounds rule 2 with the code's worst sidelobe as a floor
-     (adr_sidelobe_bound()), which the searcher computes on the first read.
+     (dp__async_dsss_receiver_is_sidelobe()), which the searcher computes on
+     the first read.
      Read it here, so that sweep is this create's cost and never a stall
      inside push(); a one-epoch search never reads it. */
   if (obj->acq->search->coherent_bins > 1)
@@ -4299,6 +4341,13 @@ dp_async_dsss_receiver_set_search_only (dp_async_dsss_receiver_state_t *state,
   state->pick_want = n_picks;
   if (n_picks == 0)
     state->n_picks = 0;
+  else
+    {
+      /* A list of picks is held to rule 2, which reads this table: make it
+         now, not inside a push. */
+      const dp_correlator_hit_t cell = { 0 };
+      (void)dp__search_sidelobe_ceiling (state->acq, &cell, &cell);
+    }
   return DP_OK;
 }
 

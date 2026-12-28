@@ -127,6 +127,27 @@ int dp__async_dsss_receiver_dwell_ends_in (
     const dp_async_dsss_receiver_state_t *state, size_t x_len);
 
 /**
+ * @brief Is a peak no more than the sidelobes of the stronger ones: the
+ *        pick's second rule (doppler#2554), exported for its test.
+ *
+ * True when the statistic of @p cand exceeds what the emitters' sidelobes can
+ * read at its cell by no more than @p gate. It reads as few of their exact
+ * ratios as the verdict takes, and the verdict is the one all of them give.
+ *
+ * @param state  Must be non-NULL.
+ * @param cand   The peak.
+ * @param em     The emitters found so far, @p n of them.
+ * @param stat   Each one's statistic on its own lag.
+ * @param n      At most DP_ASYNC_DSSS_RX_MAX_PEAKS; 0 leaves the gate alone.
+ * @param gate   The search's gate, as a statistic.
+ * @return true when the peak is to be dropped as a sidelobe.
+ */
+bool dp__async_dsss_receiver_is_sidelobe (
+    const dp_async_dsss_receiver_state_t *state,
+    const dp_correlator_hit_t *cand, const dp_correlator_hit_t *const *em,
+    const double *stat, size_t n, double gate);
+
+/**
  * @brief Take a search-only receiver's waiting picks, in the order their
  *        dwells found them (each dwell's strongest first), and clear them.
  *

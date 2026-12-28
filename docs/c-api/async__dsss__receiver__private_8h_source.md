@@ -43,6 +43,11 @@ int dp_async_dsss_receiver_set_search_only (
 int dp__async_dsss_receiver_dwell_ends_in (
     const dp_async_dsss_receiver_state_t *state, size_t x_len);
 
+bool dp__async_dsss_receiver_is_sidelobe (
+    const dp_async_dsss_receiver_state_t *state,
+    const dp_correlator_hit_t *cand, const dp_correlator_hit_t *const *em,
+    const double *stat, size_t n, double gate);
+
 size_t dp_async_dsss_receiver_take_picks (
     dp_async_dsss_receiver_state_t *state, double *chip_phase,
     double *doppler_hz, double *cn0_dbhz, size_t max);

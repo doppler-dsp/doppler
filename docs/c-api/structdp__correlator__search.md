@@ -105,6 +105,9 @@ _The search flavors' policy: everything the two search constructors add on top o
 |  [**dp\_correlator\_surface\_sink\_fn**](correlator__core_8h.md#typedef-dp_correlator_surface_sink_fn) | [**sink**](#variable-sink)  <br> |
 |  void \* | [**sink\_ctx**](#variable-sink_ctx)  <br> |
 |  uint32\_t | [**sink\_decim**](#variable-sink_decim)  <br> |
+|  float \* | [**sl\_amb**](#variable-sl_amb)  <br> |
+|  size\_t | [**sl\_amb\_k**](#variable-sl_amb_k)  <br> |
+|  double | [**sl\_amb\_tail**](#variable-sl_amb_tail)  <br> |
 |  size\_t | [**sl\_ccol**](#variable-sl_ccol)  <br> |
 |  double \* | [**sl\_cmax**](#variable-sl_cmax)  <br> |
 |  size\_t | [**sl\_cn**](#variable-sl_cn)  <br> |
@@ -1387,6 +1390,59 @@ uint32_t dp_correlator_search::sink_decim;
 
 
 the sink sees every sink\_decim-th dwell 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable sl\_amb 
+
+```C++
+float* dp_correlator_search::sl_amb;
+```
+
+
+
+[**dp\_\_search\_sidelobe\_ceiling()**](correlator__private_8h.md#function-dp__search_sidelobe_ceiling)'s table: for each lag column, the periodic ambiguity at 2 sl\_amb\_k + 1 whole epoch rates; made on its first call. Derived, never in a blob. 
+
+
+        
+
+<hr>
+
+
+
+### variable sl\_amb\_k 
+
+```C++
+size_t dp_correlator_search::sl_amb_k;
+```
+
+
+
+... its largest epoch rate; 0 = no ceiling here 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable sl\_amb\_tail 
+
+```C++
+double dp_correlator_search::sl_amb_tail;
+```
+
+
+
+... and what bounds every rate beyond it 
  
 
 

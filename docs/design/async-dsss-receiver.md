@@ -3005,7 +3005,10 @@ controller to the one search's. The engine is asked for 16 peaks a total dwell.
     columns put back, since its sidelobes keep their level) times the
     code's ambiguity from it to that cell (`dp_correlator_sidelobe_ratio()`,
     computed the way the surface is made, over what the hits leave
-    unknown). That is the worst sidelobe level only at the worst cells;
+    unknown). That ratio costs a row of transforms, so the pick asks for one
+    only when its verdict turns on it: most are settled by the floor or by a
+    ceiling the ratio never exceeds (`dp__search_sidelobe_ceiling()`). It is
+    the worst sidelobe level only at the worst cells;
     bounded by it everywhere, a signal at the design floor would never be
     taken beside any stronger one its sidelobes could reach. The
     contributions combine so: the strongest one;

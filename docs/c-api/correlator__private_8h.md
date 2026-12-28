@@ -79,6 +79,7 @@ _The correlator's detection layer: the ring, the noise estimate, the one peak pi
 |  size\_t | [**dp\_\_search\_push**](#function-dp__search_push) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, const float \_Complex \* x, size\_t n\_in, [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md) \* out, size\_t max\_out) <br>[_**dp\_correlator\_push()**_](correlator__core_8h.md#function-dp_correlator_push) _on a search flavor._ |
 |  void | [**dp\_\_search\_reset**](#function-dp__search_reset) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st) <br>[_**dp\_correlator\_reset()**_](correlator__core_8h.md#function-dp_correlator_reset) _on a search flavor._ |
 |  int | [**dp\_\_search\_set\_state**](#function-dp__search_set_state) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, const void \* blob) <br>[_**dp\_correlator\_set\_state()**_](correlator__core_8h.md#function-dp_correlator_set_state) _on a search flavor._ |
+|  double | [**dp\_\_search\_sidelobe\_ceiling**](#function-dp__search_sidelobe_ceiling) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, const [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md) \* from, const [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md) \* to) <br>_A value_ [_**dp\_correlator\_sidelobe\_ratio()**_](correlator__core_8h.md#function-dp_correlator_sidelobe_ratio) _of the same two hits never exceeds, for the cost of a table read._ |
 |  size\_t | [**dp\_\_search\_state\_bytes**](#function-dp__search_state_bytes) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st) <br>[_**dp\_correlator\_state\_bytes()**_](correlator__core_8h.md#function-dp_correlator_state_bytes) _on a search flavor._ |
 |  int | [**dp\_\_search\_state\_check**](#function-dp__search_state_check) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, const void \* blob) <br>[_**dp\_correlator\_state\_check()**_](correlator__core_8h.md#function-dp_correlator_state_check) _on a search flavor._ |
 |  [**dp\_pool\_t**](dp__parallel_8h.md#typedef-dp_pool_t) \* | [**dp\_\_search\_take\_workers**](#function-dp__search_take_workers) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, int \* planned) <br>_Take a search's workers away, so that it runs on the calling thread._  |
@@ -490,6 +491,50 @@ int dp__search_set_state (
 **Returns:**
 
 DP\_OK, or DP\_ERR\_INVALID with `st` unchanged. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_search\_sidelobe\_ceiling 
+
+_A value_ [_**dp\_correlator\_sidelobe\_ratio()**_](correlator__core_8h.md#function-dp_correlator_sidelobe_ratio) _of the same two hits never exceeds, for the cost of a table read._
+```C++
+double dp__search_sidelobe_ceiling (
+    dp_correlator_state_t * st,
+    const dp_correlator_hit_t * from,
+    const dp_correlator_hit_t * to
+) 
+```
+
+
+
+The ratio builds a row of transforms for a hit it has not read against before, and a pick mostly needs only to know that a sidelobe is too small, or the peak too strong, for it to matter. The first call builds the table, lag\_bins columns of 65 floats and two a tile; make it where a stall does no harm.
+
+
+It is a bound by derivation (correlator\_core.c), so it holds at every Doppler and wherever the emitter's code wraps inside the epoch. The wrap matters: off a whole epoch rate the mix does not close over a period, and the part of the code past the wrap turns by the rest. [**dp\_correlator\_dsl\_db()**](correlator__core_8h.md#function-dp_correlator_dsl_db) reads one wrap, at the period's start, so it is no such bound: on Gold-1023 the largest sidelobe is 0.120 of the peak there and 0.135 over every wrap, 0.477 of an epoch rate off the tile. The ratio places the wrap where the hit's lag has it.
+
+
+
+
+**Parameters:**
+
+
+* `st` A search flavor (non-NULL). 
+* `from` The hit whose emitter's sidelobes are bounded. 
+* `to` The hit whose cell they are bounded at. 
+
+
+
+**Returns:**
+
+The ceiling, from 0 to 1; 1 where the engine has none (a code too short, or a replica whose samples differ in magnitude). 
 
 
 

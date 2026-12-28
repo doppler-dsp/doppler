@@ -42,6 +42,35 @@ dp_det_ring_create (size_t cap_min)
   return ring;
 }
 
+/**
+ * @brief A value dp_correlator_sidelobe_ratio() of the same two hits never
+ *        exceeds, for the cost of a table read.
+ *
+ * The ratio builds a row of transforms for a hit it has not read against
+ * before, and a pick mostly needs only to know that a sidelobe is too small,
+ * or the peak too strong, for it to matter. The first call builds the table,
+ * lag_bins columns of 65 floats and two a tile; make it where a stall does no
+ * harm.
+ *
+ * It is a bound by derivation (correlator_core.c), so it holds at every
+ * Doppler and wherever the emitter's code wraps inside the epoch. The wrap
+ * matters: off a whole epoch rate the mix does not close over a period, and
+ * the part of the code past the wrap turns by the rest. dp_correlator_dsl_db()
+ * reads one wrap, at the period's start, so it is no such bound: on Gold-1023
+ * the largest sidelobe is 0.120 of the peak there and 0.135 over every wrap,
+ * 0.477 of an epoch rate off the tile. The ratio places the wrap where the
+ * hit's lag has it.
+ *
+ * @param st   A search flavor (non-NULL).
+ * @param from The hit whose emitter's sidelobes are bounded.
+ * @param to   The hit whose cell they are bounded at.
+ * @return The ceiling, from 0 to 1; 1 where the engine has none (a code too
+ *         short, or a replica whose samples differ in magnitude).
+ */
+double dp__search_sidelobe_ceiling (dp_correlator_state_t     *st,
+                                    const dp_correlator_hit_t *from,
+                                    const dp_correlator_hit_t *to);
+
 static int
 dp_det_cmp_f32_asc (const void *a, const void *b)
 {

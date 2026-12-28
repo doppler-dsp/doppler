@@ -290,15 +290,17 @@ ______________________________________________________________________
     ([#4200](https://github.com/doppler-dsp/doppler/issues/4200)).
 
 - **A native build is a few percent slower in three places.** Built with
-    `-march=native` on x86-64, `AsyncDsssReceiver` searches 2 to 5.5% slower
-    on one thread, at 415.1-B-1's rates, and `Costas` and `SymbolSync` run 6%
-    slower. With the wheels' flags none of the three does, and `Costas` is
-    19% faster. The receiver's tracking, its search on all threads and the
-    pool are as fast as before in both builds
+    `-march=native` on x86-64, `AsyncDsssReceiver` searches 2 to 6% slower on
+    one thread at 415.1-B-1's rates, and its slowest push while searching
+    takes 4 to 17% longer (the size is uncertain at 2.8 GHz). `Costas` and
+    `SymbolSync` run 6% slower. With the wheels' flags none of the three
+    does, and `Costas` runs 24% faster. The receiver's tracking, its search on
+    all threads and the pool are as fast as before in both builds
     ([#4202](https://github.com/doppler-dsp/doppler/issues/4202)).
 
-- **`RateSync` runs 2 to 6% slower on x86-64**, with the wheels' flags and
-    in a native build.
+- **`RateSync` runs up to 6% slower in a native build on x86-64**, and up to
+    4% slower with the wheels' flags
+    ([#4202](https://github.com/doppler-dsp/doppler/issues/4202)).
 
 - **`make bench-ab` calls a row SLOWER or FASTER only when its medians agree.**
     The fastest pass of each side decided alone, so one unusually quick pass

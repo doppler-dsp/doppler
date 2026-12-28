@@ -116,7 +116,7 @@ typedef struct
   double   rise, set; /* scene time, s */
   double   dt;        /* the ephemeris error, s */
   uint32_t seed;
-  size_t   code0; /* its code phase against the frame clock at its rise,
+  double   code0; /* its code phase against the frame clock at its rise,
                      chips */
 } ps_pass_t;
 
@@ -333,15 +333,16 @@ ps_part_build (ps_render_t *r, int i)
         = dp_wfm_draw_range (e->seed, 0u, 0, 0, j, DP_S415_DRAW_DATA, 0.0, 2.0)
           >= 1.0;
   /* a window opens on the phases the scene has there, to a chip */
-  const long gain = lround (ps_moved (s, i, t0, sym));
-  p->code0        = (size_t)(((long)e->code0 + gain) % (long)DP_CCSDS_415_SF
-                             + (long)DP_CCSDS_415_SF)
-                    % DP_CCSDS_415_SF;
+  const double phase = e->code0 + ps_moved (s, i, t0, sym);
+  const double roll = ceil (phase), sf = (double)DP_CCSDS_415_SF;
+  p->code0 = (size_t)(roll - sf * floor (roll / sf));
   for (size_t j = 0; j < DP_CCSDS_415_SF; j++)
     p->code[j] = r->code[(j + p->code0) % DP_CCSDS_415_SF];
   p->track = (dp_air_track_t){ p->knots, p->knots + n, p->knots + 2 * n, n };
+  /* the code rolls by whole chips, and the rest of one is a later start */
   dp_air_emitter_t a = dp_s415_emitter (
-      p->code, s->fc, 0.0, 0.0, dp_ccsds_415_cn0 (s->esn0_db), lag, e->seed);
+      p->code, s->fc, 0.0, 0.0, dp_ccsds_415_cn0 (s->esn0_db),
+      lag + (roll - phase) / dp_ccsds_415_chip_rate (s->fc), e->seed);
   a.frame_off = (size_t)(sym
                          - DP_CCSDS_415_FRAME_SYM
                                * floor (sym / DP_CCSDS_415_FRAME_SYM));

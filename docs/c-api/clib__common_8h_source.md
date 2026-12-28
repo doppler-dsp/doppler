@@ -161,6 +161,11 @@ dp_size_mul_sat (size_t a, size_t b)
 /*    An overflow there is a broken internal guarantee, not a caller's */
 /*    mistake, so it aborts too rather than handing back a short      */
 /*    buffer.                                                          */
+/*  - dp_mallocn_aligned, when a vector kernel streams over the block  */
+/*    and its start decides the speed or the validity of the loads:    */
+/*    dp_mallocn on a DP_ALIGNED_BYTES boundary. Its block goes back   */
+/*    through dp_free_aligned, never free(). A trusted count wraps it  */
+/*    in dp_xnn.                                                       */
 /*                                                                     */
 /* scripts/check_alloc_helpers.py fails on a new allocation with a    */
 /* product written inline in any size argument.                        */
@@ -173,6 +178,35 @@ dp_mallocn (size_t n, size_t size)
   if (!dp_size_mul (n, size, &bytes))
     return NULL;
   return malloc (bytes ? bytes : 1u);
+}
+
+#define DP_ALIGNED_BYTES 64u
+
+static inline void *
+dp_mallocn_aligned (size_t n, size_t size)
+{
+  /* the kept pointer, then at most DP_ALIGNED_BYTES - 1 to the boundary */
+  const size_t extra = sizeof (void *) + DP_ALIGNED_BYTES - 1u;
+  size_t       bytes;
+  if (!dp_size_mul (n, size, &bytes) || !dp_size_add (bytes, extra, &bytes))
+    return NULL;
+  char *raw = (char *)malloc (bytes);
+  if (!raw)
+    return NULL;
+  const size_t past = (size_t)(((uintptr_t)raw + extra) % DP_ALIGNED_BYTES);
+  char        *p    = raw + (extra - past);
+  memcpy (p - sizeof raw, &raw, sizeof raw);
+  return p;
+}
+
+static inline void
+dp_free_aligned (void *p)
+{
+  if (!p)
+    return;
+  void *raw;
+  memcpy (&raw, (char *)p - sizeof raw, sizeof raw);
+  free (raw);
 }
 
 static inline void *

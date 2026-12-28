@@ -13,6 +13,24 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* The power surface, `mag_buf`: n floats on a vector's boundary, NULL when
+   refused. The search writes and scans all of it at every dwell. A plain heap
+   block this large starts 16 bytes into a page, and then half of a native
+   build's 32-byte loads and stores straddle two cache lines (#4202). Every
+   path that lets a surface go calls surface_free(): the block is not one the
+   C library's own free can take. */
+static float *
+surface_alloc (size_t n)
+{
+  return (float *)dp_mallocn_aligned (n, sizeof (float));
+}
+
+static void
+surface_free (float *surface)
+{
+  dp_free_aligned (surface);
+}
+
 /* The detector flavors: the stream and detection layers on top of the map
    (docs/design/correlator.md section 2). They take frames through push
    alone, so every execute, batch and bank call refuses them. */
@@ -455,7 +473,7 @@ corr2d_detection_build (dp_correlator_state_t *s, size_t noise_lo,
   /* Sized from the map's own n, already built: only genuine OOM fails
      here, so these abort through the helpers (clib_common.h). */
   s->det_out       = dp_xmallocn (n, sizeof *s->det_out);
-  s->mag_buf       = dp_xmallocn (n, sizeof *s->mag_buf);
+  s->mag_buf       = dp_xnn (surface_alloc (n));
   s->noise_scratch = dp_xmallocn ((s->noise_hi - s->noise_lo + 1),
                                   sizeof *s->noise_scratch);
   return 0;
@@ -647,7 +665,7 @@ dp_correlator_destroy (dp_correlator_state_t *state)
   if (state->ring)
     dp_f32_destroy (state->ring);
   free (state->det_out);
-  free (state->mag_buf);
+  surface_free (state->mag_buf);
   free (state->noise_scratch);
   free (state);
 }
@@ -5524,7 +5542,7 @@ dp_correlator_regrid (dp_correlator_state_t *st, size_t new_db, size_t new_nc,
       if (!strips) /* decided in strips, no complex surface is kept */
         new_out = (float _Complex *)dp_mallocn (new_n_surf,
                                                 sizeof (float _Complex));
-      new_mag     = (float *)dp_mallocn (new_n_surf, sizeof (float));
+      new_mag     = surface_alloc (new_n_surf);
       new_scratch = (float *)dp_mallocn (new_n_surf, sizeof (float));
       /* The masks are surface-sized, like the buffers above, and this
          function has an unwind: a grid too large to allocate is refused
@@ -5589,7 +5607,7 @@ dp_correlator_regrid (dp_correlator_state_t *st, size_t new_db, size_t new_nc,
     {
       free (srch->ref);
       free (srch->out_buf);
-      free (st->mag_buf);
+      surface_free (st->mag_buf);
       free (st->noise_scratch);
       free (st->band_mask);
       free (st->peak_mask);
@@ -5669,7 +5687,7 @@ dp_correlator_regrid (dp_correlator_state_t *st, size_t new_db, size_t new_nc,
 fail:
   free (new_ref);
   free (new_out);
-  free (new_mag);
+  surface_free (new_mag);
   free (new_scratch);
   free (new_band);
   free (new_pmask);
@@ -6721,7 +6739,7 @@ dp__search_destroy (dp_correlator_state_t *st)
   free (st->search->out_buf);
   free (st->search->rate_chirp);
   free (st->search->rate_best);
-  free (st->mag_buf);
+  surface_free (st->mag_buf);
   free (st->noise_scratch);
   free (st->search->nc_surface);
   free (st->band_mask);

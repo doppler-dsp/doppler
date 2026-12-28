@@ -59,7 +59,8 @@ itself, but not a product written INSIDE either argument: `calloc (a * b,
 size)` has wrapped `a * b` before calloc sees it, and so has
 `dp_xmallocn (a * b, size)`. So a top-level binary `*` in any size
 argument of malloc, realloc, calloc, dp_xmalloc, dp_xrealloc, dp_xcalloc,
-dp_mallocn, dp_xmallocn or dp_xreallocn is a site (the rule itself is
+dp_mallocn, dp_mallocn_aligned, dp_xmallocn or dp_xreallocn is a site
+(the rule itself is
 scripts/_alloc_products.py). Read as the
 compiler reads it: comments are blanked, the call's parentheses are
 matched (clang-format breaks long ones across lines), and a `*` inside
@@ -114,7 +115,13 @@ GENERATED = GLUE_FRAGMENT
 
 #: `dp_xmalloc (` must not match: the character before `malloc` is `x`, which
 #: the look-behind rejects. `p->realloc_hook` likewise, via the `.`/`>` guard.
-ALLOC = re.compile(r"(?<![\w.>])(malloc|calloc|realloc)\s*\(")
+#: The platforms' own aligned allocators count too: dp_mallocn_aligned is the
+#: one home for a boundary, and a Windows block from another one needs a free
+#: of its own.
+ALLOC = re.compile(
+    r"(?<![\w.>])(malloc|calloc|realloc"
+    r"|_aligned_malloc|posix_memalign|aligned_alloc|memalign)\s*\("
+)
 
 
 def in_scope(rel: str) -> bool:

@@ -2815,7 +2815,7 @@ The axis every stage shares is the code epoch:
 
 
 
-Every other record is the same with and without a set\_state() in between, when the telemetry is attached before it, but for one: a reset(), a pool's included, or a seed() of the caller's own is not told when the state was taken before the next sample. The next code period's status has the new state, and ".polarity\_known" goes without its 0. A seed a pool gave is told.
+Every other record is the same with and without a set\_state() in between, when the telemetry is attached before it, but for one: a reset(), a pool's included, or a seed() of the caller's own is not told when the state was taken before the next sample. The next code period's status has the new state, and ".polarity\_known" goes without its 0. A seed a pool gave is told, but not the reset() it may have given the same receiver just before.
 
 
 A record belongs to the first epoch that closes on its sample or later. The code loop's are on the sample that closes one; a symbol, asynchronous to the code, is on the sample of the partial sum it came out with. That is when the receiver finished it, on the grid of its partials, each a code period / `segments` long, and not the sample it was sent on: it was sent earlier, by the filters' delay.

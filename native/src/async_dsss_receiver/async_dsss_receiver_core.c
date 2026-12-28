@@ -1390,18 +1390,20 @@ adr_status_wait (const dp_async_dsss_receiver_state_t *s)
 }
 
 /* The status goes on where the receiver the state is from stopped: the periods
-   still waiting are due, and so is the change of state of a pooled receiver
+   still waiting are due, none from before the state began, which the one
+   before it told, and so is the change of state of a pooled receiver
    seeded since its last sample. Such a receiver takes seeds from outside alone
    and was idle before. A reset() since then looks like one long told. */
 static void
 adr_status_resume (dp_async_dsss_receiver_state_t *s)
 {
   const uint64_t wait = adr_status_wait (s);
+  const uint64_t back = s->state_samples < wait ? s->state_samples : wait;
   const int      seeded
       = s->refine ? DP_ASYNC_DSSS_RX_REFINING : DP_ASYNC_DSSS_RX_TRACKING;
   s->tlm_due
       = adr_period_start_at ((double)s->code_len * s->spc,
-                             s->samples_in > wait ? s->samples_in - wait : 0);
+                             s->samples_in > back ? s->samples_in - back : 0);
   s->tlm_state_was = s->pooled && s->state == seeded && !s->state_samples
                          ? DP_ASYNC_DSSS_RX_IDLE
                          : s->state;

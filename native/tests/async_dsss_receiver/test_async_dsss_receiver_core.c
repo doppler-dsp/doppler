@@ -12047,15 +12047,16 @@ _pl_next (const pl_recs_t *got, size_t i, int p, uint64_t before)
 }
 
 /* Every probe's records before sample @p before are the same in both runs,
-   sample and value. */
+   sample and value. @p restored: the epoch count starts over at a restore, so
+   it is left out. */
 static void
 _pl_same (dp_tlm_t *const t[2], const pl_recs_t got[2], uint64_t before,
-          size_t *probes, size_t *records)
+          int restored, size_t *probes, size_t *records)
 {
   for (uint32_t p = 0; p < t[0]->n_probes; p++)
     {
       const char *name = t[0]->probes[p].name;
-      if (_pl_on_the_block (name))
+      if (_pl_on_the_block (name) || (restored && strstr (name, ".epoch.n")))
         continue;
       const int q = dp_tlm_probe_id (t[1], name);
       size_t    i = 0, j = 0, m = 0, wrong = 0;
@@ -12071,8 +12072,11 @@ _pl_same (dp_tlm_t *const t[2], const pl_recs_t got[2], uint64_t before,
                           != 0;
         }
       DP_CHECK_MSG (i == got[0].n && j == got[1].n && !wrong, name);
-      if (wrong)
-        printf ("  %s: %zu of %zu records differ\n", name, wrong, m);
+      if (wrong || i < got[0].n || j < got[1].n)
+        printf ("  %s: %zu of %zu records differ%s\n", name, wrong, m,
+                i < got[0].n   ? ", and some are missing"
+                : j < got[1].n ? ", and some are extra"
+                               : "");
       *probes += m > 0;
       *records += m;
     }
@@ -12107,7 +12111,7 @@ _test_tlm_part_places (void)
                 == 0);
 
   size_t probes = 0, records = 0;
-  _pl_same (t, got, UINT64_MAX, &probes, &records);
+  _pl_same (t, got, UINT64_MAX, 0, &probes, &records);
   DP_CHECK (probes > 15 && records > 5000);
 
   const int    id_code  = dp_tlm_probe_id (t[0], "rx.code.e");
@@ -12208,7 +12212,7 @@ _test_tlm_places_do_not_drift (void)
         got[1].r[i].n -= jump;
         moved++;
       }
-  _pl_same (t, got, UINT64_MAX, &probes, &records);
+  _pl_same (t, got, UINT64_MAX, 0, &probes, &records);
   printf ("  ten minutes on: %zu records of %zu probes on their samples, "
           "%zu after the jump of %llu\n",
           records, probes, moved, (unsigned long long)jump);
@@ -12222,6 +12226,42 @@ _test_tlm_places_do_not_drift (void)
   free (x);
   dp_air_free (&air);
   return 0;
+}
+
+/* A 415.1-B-1 emitter at 2.2 GHz and 10 dB, in noise, for @p n samples: gone
+   from sample @p off_at to @p back. NULL when a part of it is refused; the
+   caller frees. */
+static float _Complex *
+_pl_life (const uint8_t *code, size_t n, size_t off_at, size_t back,
+          size_t push)
+{
+  const double     fs = DP_CCSDS_415_FS, fc = DP_CCSDS_415_FC_LO;
+  const double     cn0 = dp_ccsds_415_cn0 (10.0);
+  dp_air_emitter_t e
+      = dp_s415_emitter (code, fc, 1200.0, 0.0, cn0, DP_S415_START_DRAWN, 79u);
+  dp_air_t         air;
+  dp_awgn_state_t *g = dp_awgn_create (
+      4164u,
+      dp_awgn_amplitude_for_snr ((float)(cn0 - 10.0 * log10 (fs)), 1.0f));
+  float _Complex *x = malloc (n * sizeof *x), *z = malloc (push * sizeof *z);
+  int       ok = x && z && g && dp_air_init (&air, &e, 1, fs, NAN, 0u, push);
+  const int built = ok;
+  for (size_t i = 0; ok && i < n; i += push)
+    {
+      ok = dp_air_next (&air, z, push);
+      dp_awgn_generate (g, push, x + i, push);
+      for (size_t k = 0; k < push; k++)
+        if (i + k < off_at || i + k >= back)
+          x[i + k] += z[k];
+    }
+  if (built)
+    dp_air_free (&air);
+  dp_awgn_destroy (g);
+  free (z);
+  if (ok)
+    return x;
+  free (x);
+  return NULL;
 }
 
 /* The same two cuts through a whole life: the search, a hit, the refine, the
@@ -12240,26 +12280,12 @@ _test_tlm_life_places (void)
 {
   uint8_t code[1023];
   dp_dsss_gold_1023 (code);
-  const double     fs = DP_CCSDS_415_FS, fc = DP_CCSDS_415_FC_LO;
-  const double     cn0  = dp_ccsds_415_cn0 (10.0);
-  const size_t     push = 4096, n = (size_t)(2.2 * fs) / push * push;
-  const size_t     off_at = (size_t)(0.9 * fs), back = (size_t)(1.2 * fs);
-  dp_air_emitter_t e
-      = dp_s415_emitter (code, fc, 1200.0, 0.0, cn0, DP_S415_START_DRAWN, 79u);
-  dp_air_t         air;
-  dp_awgn_state_t *g = dp_awgn_create (
-      4164u,
-      dp_awgn_amplitude_for_snr ((float)(cn0 - 10.0 * log10 (fs)), 1.0f));
-  float _Complex *x = malloc (n * sizeof *x), *z = malloc (push * sizeof *z);
-  DP_REQUIRE (x && z && g && dp_air_init (&air, &e, 1, fs, NAN, 0u, push));
-  for (size_t i = 0; i < n; i += push)
-    {
-      DP_REQUIRE (dp_air_next (&air, z, push));
-      dp_awgn_generate (g, push, x + i, push);
-      for (size_t k = 0; k < push; k++)
-        if (i + k < off_at || i + k >= back)
-          x[i + k] += z[k];
-    }
+  const double    fs = DP_CCSDS_415_FS, fc = DP_CCSDS_415_FC_LO;
+  const double    cn0  = dp_ccsds_415_cn0 (10.0);
+  const size_t    push = 4096, n = (size_t)(2.2 * fs) / push * push;
+  const size_t    off_at = (size_t)(0.9 * fs), back = (size_t)(1.2 * fs);
+  float _Complex *x = _pl_life (code, n, off_at, back, push);
+  DP_REQUIRE (x);
   dp_tlm_t *t[2] = { dp_tlm_create (1 << 16), dp_tlm_create (1 << 16) };
   pl_recs_t got[2];
   dp_ccsds_415_rx_t a;
@@ -12287,7 +12313,7 @@ _test_tlm_life_places (void)
     }
   DP_CHECK_MSG (on[0][3] == on[1][3], "both let go on one sample");
   size_t probes = 0, records = 0;
-  _pl_same (t, got, UINT64_MAX, &probes, &records);
+  _pl_same (t, got, UINT64_MAX, 0, &probes, &records);
   DP_CHECK (probes > 40 && records > 5000);
 
   printf ("  a life's places: %zu records of %zu probes; states", records,
@@ -12358,10 +12384,120 @@ _test_tlm_life_places (void)
       free (got[k].strobe);
       dp_tlm_destroy (t[k]);
     }
-  dp_awgn_destroy (g);
   free (x);
-  free (z);
-  dp_air_free (&air);
+  return 0;
+}
+
+/* A restore loses no record and moves none: a life is run once whole and once
+ * with the receiver replaced by another, from its state, after every push
+ * of less than a period, so that a push ends on every part of one, and
+ * after every single sample from the one the refine decides on to the
+ * hand-over. That is each state's every phase, the search's and the
+ * refine's last samples included. The two receivers take turns, so what
+ * one still holds from its turn before is never the right value. Sabotage:
+ * the sample of the estimate kept in the receiver and not taken from its
+ * state's counts -> ".ref_fine.*" elsewhere, red; it one sample early or
+ * late in both runs -> red; the status's periods from the restore's own
+ * sample on -> the search's records missing, red. */
+static int
+_test_tlm_restored_places (void)
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  const double    fs = DP_CCSDS_415_FS, fc = DP_CCSDS_415_FC_LO;
+  const size_t    push = 4096, n = (size_t)(1.2 * fs) / push * push;
+  float _Complex *x = _pl_life (code, n, (size_t)(0.9 * fs), n, push);
+  DP_REQUIRE (x);
+  dp_tlm_t *t[2] = { dp_tlm_create (1 << 16), dp_tlm_create (1 << 16) };
+  pl_recs_t got[2];
+  dp_ccsds_415_rx_t a;
+  DP_REQUIRE (_pl_run (_ep_rx (code, fc, 0.1, true, &a), x, n, 0, NAN, 0.0,
+                       0.0, _pl_whole, 0, t[0], &got[0])
+              == 0);
+  const size_t fine = _pl_next (
+      &got[0], 0, dp_tlm_probe_id (t[0], "rx.ref_fine.hz"), UINT64_MAX);
+  size_t track = fine;
+  while (track < got[0].n
+         && ((int)got[0].r[track].probe != dp_tlm_probe_id (t[0], "rx.state")
+             || (int)got[0].r[track].value != DP_ASYNC_DSSS_RX_TRACKING))
+    track++;
+  DP_REQUIRE (track < got[0].n);
+  const uint64_t from = got[0].r[fine].n, to = got[0].r[track].n + 2;
+  DP_REQUIRE (to > from && to - from < 4096);
+
+  dp_async_dsss_receiver_state_t *rx[2]
+      = { _ep_rx (code, fc, 0.1, true, &a), _ep_rx (code, fc, 0.1, true, &a) };
+  DP_REQUIRE (rx[0] && rx[1]);
+  /* Both runs place the estimate by one rule, so it is held here to records
+     that do not: whole periods after the refine began, and in the one its last
+     sum closed in. */
+  const int id_st   = dp_tlm_probe_id (t[0], "rx.state"),
+            id_fill = dp_tlm_probe_id (t[0], "rx.ref_fine.fill");
+  uint64_t  began = 0, sum = 0;
+  for (size_t i = 0; i < track; i++)
+    {
+      const dp_tlm_rec_t *q = &got[0].r[i];
+      if (!began && (int)q->probe == id_st
+          && (int)q->value == DP_ASYNC_DSSS_RX_REFINING)
+        began = q->n;
+      if ((int)q->probe == id_fill)
+        sum = q->n;
+    }
+  DP_CHECK (began && sum > began && from > began);
+  DP_CHECK_MSG ((from - began) % rx[0]->tsamps == 0 && sum <= from
+                    && from - sum < rx[0]->tsamps,
+                "the estimate is on its last period's last sample");
+  void           *blob = malloc (dp_async_dsss_receiver_state_bytes (rx[0]));
+  float _Complex *out  = malloc (65536 * sizeof *out);
+  got[1].r             = malloc (PL_MAX * sizeof *got[1].r);
+  got[1].strobe        = NULL;
+  got[1].n = got[1].n_st = 0;
+  DP_REQUIRE (blob && out && got[1].r);
+  DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx[0], t[1], "rx", 1)
+              == DP_OK);
+  size_t moves = 0, single = 0, in[8] = { 0 };
+  for (size_t at = 0; at < n; moves++)
+    {
+      const int                       one  = at + 2 >= from && at < to;
+      const size_t                    want = one         ? 1
+                                             : at < from ? from - 2 - at
+                                                         : n - at,
+                                      take = want < 2999 ? want : 2999;
+      dp_async_dsss_receiver_state_t *p = rx[moves % 2], *q = rx[!(moves % 2)];
+      dp_tlm_set_now (t[1], at);
+      (void)dp_async_dsss_receiver_steps (p, x + at, take, out, 65536);
+      at += take;
+      single += one;
+      in[p->state]++;
+      got[1].n += dp_tlm_read (t[1], PL_MAX - got[1].n, got[1].r + got[1].n,
+                               PL_MAX - got[1].n);
+      DP_REQUIRE (got[1].n < PL_MAX && dp_tlm_dropped (t[1]) == 0);
+      dp_async_dsss_receiver_get_state (p, blob);
+      DP_REQUIRE (
+          dp_async_dsss_receiver_set_telemetry (p, NULL, "rx", 1) == DP_OK
+          && dp_async_dsss_receiver_set_telemetry (q, t[1], "rx", 1) == DP_OK
+          && dp_async_dsss_receiver_set_state (q, blob) == DP_OK);
+    }
+  size_t probes = 0, records = 0;
+  _pl_same (t, got, UINT64_MAX, 1, &probes, &records);
+  printf ("  restored %zu times, %zu of them a sample apart: %zu records of "
+          "%zu probes; %zu in the search, %zu in the refine, %zu tracking\n",
+          moves, single, records, probes, in[DP_ASYNC_DSSS_RX_SEARCHING],
+          in[DP_ASYNC_DSSS_RX_REFINING], in[DP_ASYNC_DSSS_RX_TRACKING]);
+  DP_CHECK (probes > 40 && records > 5000 && single > 2);
+  DP_CHECK (in[DP_ASYNC_DSSS_RX_SEARCHING] > 50
+            && in[DP_ASYNC_DSSS_RX_REFINING] > 50
+            && in[DP_ASYNC_DSSS_RX_TRACKING] > 50);
+  for (int k = 0; k < 2; k++)
+    {
+      dp_async_dsss_receiver_destroy (rx[k]);
+      free (got[k].r);
+      free (got[k].strobe);
+      dp_tlm_destroy (t[k]);
+    }
+  free (blob);
+  free (out);
+  free (x);
   return 0;
 }
 
@@ -12389,7 +12525,7 @@ _test_tlm_refine_places (void)
                          k ? _pl_uneven : _pl_whole, 0, t[k], &got[k])
                 == 0);
   size_t probes = 0, records = 0;
-  _pl_same (t, got, UINT64_MAX, &probes, &records);
+  _pl_same (t, got, UINT64_MAX, 0, &probes, &records);
   const int id  = dp_tlm_probe_id (t[0], "rx.ref.stat");
   size_t    ref = 0, off = 0;
   DP_REQUIRE (id >= 0);
@@ -13116,6 +13252,7 @@ main (void)
   DP_CHECK (_test_tlm_part_places () == 0);
   DP_CHECK (_test_tlm_places_do_not_drift () == 0);
   DP_CHECK (_test_tlm_life_places () == 0);
+  DP_CHECK (_test_tlm_restored_places () == 0);
   DP_CHECK (_test_tlm_refine_places () == 0);
   DP_CHECK (_test_tlm_two_symbols_in_a_period () == 0);
   DP_CHECK (_test_tlm_epoch_axis () == 0);

@@ -3339,6 +3339,13 @@ class AsyncDsssReceiver:
         and a set_state(), and is not in the blob. A record is a float, so the
         number is exact to 2^24, over an hour at 4,000 epochs a second.
 
+        Every other record is the same with and without a set_state() in
+        between, when the telemetry is attached before it, but for one: a
+        reset(), a pool's included, or a seed() of the caller's own is not told
+        when the state was taken before the next sample. The next code period's
+        status has the new state, and ".polarity_known" goes without its 0. A
+        seed a pool gave is told.
+
         A record belongs to the first epoch that closes on its sample or later.
         The code loop's are on the sample that closes one; a symbol,
         asynchronous to the code, is on the sample of the partial sum it came
@@ -4729,6 +4736,13 @@ class Ccsds415Receiver:
         takes the next number. The count starts over at an attach, a reset()
         and a set_state(), and is not in the blob. A record is a float, so the
         number is exact to 2^24, over an hour at 4,000 epochs a second.
+
+        Every other record is the same with and without a set_state() in
+        between, when the telemetry is attached before it, but for one: a
+        reset(), a pool's included, or a seed() of the caller's own is not told
+        when the state was taken before the next sample. The next code period's
+        status has the new state, and ".polarity_known" goes without its 0. A
+        seed a pool gave is told.
 
         A record belongs to the first epoch that closes on its sample or later.
         The code loop's are on the sample that closes one; a symbol,

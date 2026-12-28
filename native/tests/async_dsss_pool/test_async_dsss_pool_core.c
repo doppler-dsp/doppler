@@ -1786,6 +1786,8 @@ typedef struct
   dp_tlm_t     *t;
   dp_tlm_rec_t *r;
   size_t        n;
+  uint64_t      dropped; /* the push the pool dropped a lost signal on ends
+                            here; 0: none                                  */
 } po_recs_t;
 
 enum
@@ -1796,17 +1798,21 @@ enum
 /* The stream through a pool in pushes of cut[], over and over. @p number: the
    caller names each push's first sample, from @p base on. @p moves: the first
    push that ends past the middle with samples left over is followed by a
-   restore into a second pool, on the same context. */
+   restore into a second pool, on the same context; 2: every push is, and the
+   two pools take turns. */
 static int
 _po_run (const uint8_t *code, const float _Complex *x, size_t n,
          const size_t *cut, size_t n_cut, int number, uint64_t base, int moves,
          po_recs_t *got)
 {
   dp_async_dsss_pool_state_t *p = _pool (code, 2, CI_CONFIRM_S, 1);
+  dp_async_dsss_pool_state_t *q = _pool (code, 2, CI_CONFIRM_S, 1);
+  void *blob                    = malloc (dp_async_dsss_pool_state_bytes (p));
   got->t                        = dp_tlm_create (1 << 18);
   got->r                        = malloc (PO_MAX * sizeof *got->r);
   got->n                        = 0;
-  DP_REQUIRE (p && got->t && got->r);
+  got->dropped                  = 0;
+  DP_REQUIRE (p && q && blob && got->t && got->r);
   DP_REQUIRE (dp_async_dsss_pool_set_telemetry (p, got->t, "p", 1) == DP_OK);
   for (size_t at = 0, k = 0; at < n; k++)
     {
@@ -1815,25 +1821,27 @@ _po_run (const uint8_t *code, const float _Complex *x, size_t n,
         dp_tlm_set_now (got->t, base + at);
       (void)dp_async_dsss_pool_push (p, x + at, take);
       at += take;
+      if (p->released_lost && !got->dropped)
+        got->dropped = at;
       got->n += dp_tlm_read (got->t, PO_MAX - got->n, got->r + got->n,
                              PO_MAX - got->n);
       DP_REQUIRE (got->n < PO_MAX && dp_tlm_dropped (got->t) == 0);
-      if (moves && at > n / 2 && p->carry_len)
+      if (moves == 2 || (moves && at > n / 2 && p->carry_len))
         {
-          void *blob = malloc (dp_async_dsss_pool_state_bytes (p));
-          dp_async_dsss_pool_state_t *q = _pool (code, 2, CI_CONFIRM_S, 1);
-          DP_REQUIRE (blob && q);
+          dp_async_dsss_pool_state_t *const was = p;
           dp_async_dsss_pool_get_state (p, blob);
-          dp_async_dsss_pool_destroy (p);
-          DP_REQUIRE (dp_async_dsss_pool_set_telemetry (q, got->t, "p", 1)
-                      == DP_OK);
-          DP_REQUIRE (dp_async_dsss_pool_set_state (q, blob) == DP_OK);
-          free (blob);
+          DP_REQUIRE (
+              dp_async_dsss_pool_set_telemetry (p, NULL, "p", 1) == DP_OK
+              && dp_async_dsss_pool_set_telemetry (q, got->t, "p", 1) == DP_OK
+              && dp_async_dsss_pool_set_state (q, blob) == DP_OK);
           p     = q;
-          moves = 0;
+          q     = was;
+          moves = moves == 2 ? 2 : 0;
         }
     }
-  DP_REQUIRE (!moves);
+  DP_REQUIRE (moves != 1);
+  dp_async_dsss_pool_destroy (q);
+  free (blob);
   dp_async_dsss_pool_destroy (p);
   return 0;
 }
@@ -1841,29 +1849,43 @@ _po_run (const uint8_t *code, const float _Complex *x, size_t n,
 /* The records of @p got that are not @p ref's, a probe at a time: another
    sample once @p base is off, another value, one too many or too few. And
    those behind the one before them. The AGC reports on its call. @p restored:
-   the epoch number starts over there, so its value is not compared. */
+   the epoch number starts over there, so its value is not compared; 2: nor is
+   where the count, begun again at every push, puts it, and @p untold counts
+   the records of the pool's own reset of a lost receiver, which a restore
+   right after it does not tell: they say again what the code period beginning
+   on that sample says. */
 static void
 _po_unlike (const po_recs_t *ref, const po_recs_t *got, uint64_t base,
-            int restored, size_t *records, size_t *unlike, size_t *back)
+            int restored, size_t *records, size_t *unlike, size_t *back,
+            size_t *untold)
 {
-  *records = *unlike = *back = 0;
+  *records = *unlike = *back = *untold = 0;
   for (uint32_t p = 0; p < ref->t->n_probes; p++)
     {
       const char *name = ref->t->probes[p].name;
-      if (strstr (name, ".demod.agc."))
+      if (strstr (name, ".demod.agc.")
+          || (restored == 2 && strstr (name, ".epoch.n")))
         continue;
-      const int      q     = dp_tlm_probe_id (got->t, name);
-      const int      value = !(restored && strstr (name, ".epoch.n"));
-      const uint64_t none  = UINT64_MAX;
-      uint64_t       last  = 0;
+      const size_t   before = *unlike;
+      const int      q      = dp_tlm_probe_id (got->t, name);
+      const int      value  = !(restored && strstr (name, ".epoch.n"));
+      const uint64_t none   = UINT64_MAX;
+      uint64_t       last   = 0;
       for (size_t i = 0, j = 0;; i++, j++)
         {
           while (i < ref->n && ref->r[i].probe != p)
             i++;
           while (j < got->n && (int)got->r[j].probe != q)
             j++;
-          const uint64_t a = i < ref->n ? ref->r[i].n : none;
+          uint64_t       a = i < ref->n ? ref->r[i].n : none;
           const uint64_t b = j < got->n ? got->r[j].n - base : none;
+          if (restored == 2 && a != b && a == got->dropped)
+            {
+              ++*untold;
+              for (i++; i < ref->n && ref->r[i].probe != p; i++)
+                ;
+              a = i < ref->n ? ref->r[i].n : none;
+            }
           if (a == none && b == none)
             break;
           ++*records;
@@ -1880,21 +1902,26 @@ _po_unlike (const po_recs_t *ref, const po_recs_t *got, uint64_t base,
           if (a == none || b == none)
             break;
         }
+      if (restored == 2 && *unlike != before)
+        printf ("  %s: %zu\n", name, *unlike - before);
     }
 }
 
 /* A pool's record is on the pushed sample its event closed on, when the caller
-   numbers the pushes too: a push's last samples wait for a whole group and run
-   with the next push, and they keep their own samples. Both emitters are
-   found, one leaves, and its receiver is released. Pushes of one size that
-   nobody numbers are the reference, held to the stream itself by the first
-   status, on sample 0, and the second, a code period on. Against it: numbered
-   in the same pushes, in uneven ones smaller and larger than a group, and with
-   a restore while samples wait. Sabotage: the pool not telling its receivers
-   where a period lies, as before this test -> thousands of records late, and
-   back in time, red in all three; the waiting samples placed on the new push's
-   first sample -> red. The control: the same records held to a base one sample
-   off are all unlike. */
+   numbers the pushes too: a push's last samples wait for a whole group and
+   run with the next push, and they keep their own samples. Both emitters
+   are found, one leaves, and its receiver is released. Pushes of one size
+   that nobody numbers are the reference, held to the stream itself by the
+   first status, on sample 0, and the second, a code period on. Against it:
+   numbered in the same pushes, in uneven ones smaller and larger than a
+   group, with a restore while samples wait, and with one after every push
+   of a code period, between the pool's own changes and the group they show
+   in included. Sabotage: the pool not telling its receivers where a period
+   lies, as before this test -> thousands of records late, and back in time,
+   red in all three; the waiting samples placed on the new push's first
+   sample -> red; a pool's seed not told after a restore -> red in the last,
+   and so is the refine's estimate off its sample. The control: the same
+   records held to a base one sample off are all unlike. */
 static int
 _test_telemetry_a_record_keeps_its_sample (void)
 {
@@ -1906,13 +1933,15 @@ _test_telemetry_a_record_keeps_its_sample (void)
   const size_t    whole[] = { 65536 };
   const size_t    cut[]
       = { 3000, 1, 2 * POOL_GROUP + 77, 777, POOL_GROUP, 9000, 5 };
-  const size_t n_cut = sizeof cut / sizeof cut[0];
+  const size_t period[] = { 2046 };
+  const size_t n_cut    = sizeof cut / sizeof cut[0];
   DP_REQUIRE (x && whole[0] % POOL_GROUP != 0);
-  po_recs_t got[4];
+  po_recs_t got[5];
   DP_REQUIRE (_po_run (code, x, n, whole, 1, 0, 0, 0, &got[0]) == 0);
   DP_REQUIRE (_po_run (code, x, n, whole, 1, 1, base, 0, &got[1]) == 0);
   DP_REQUIRE (_po_run (code, x, n, cut, n_cut, 1, base, 0, &got[2]) == 0);
   DP_REQUIRE (_po_run (code, x, n, cut, n_cut, 1, base, 1, &got[3]) == 0);
+  DP_REQUIRE (_po_run (code, x, n, period, 1, 1, base, 2, &got[4]) == 0);
 
   const int id_st = dp_tlm_probe_id (got[0].t, "p.r0.state");
   size_t    seen = 0, k = 0;
@@ -1927,21 +1956,26 @@ _test_telemetry_a_record_keeps_its_sample (void)
   DP_CHECK_MSG (tracked > 50, "there is a tracking to place");
 
   static const char *const as[]
-      = { "", "numbered", "numbered, uneven", "numbered, uneven, restored" };
-  for (int r = 1; r < 4; r++)
+      = { "", "numbered", "numbered, uneven", "numbered, uneven, restored",
+          "numbered, restored after every period" };
+  for (int r = 1; r < 5; r++)
     {
-      size_t records, unlike, back;
-      _po_unlike (&got[0], &got[r], base, r == 3, &records, &unlike, &back);
+      size_t records, unlike, back, untold;
+      _po_unlike (&got[0], &got[r], base, r < 3 ? 0 : r - 2, &records, &unlike,
+                  &back, &untold);
       printf ("  a pool's records, %s: %zu, %zu elsewhere, %zu back in "
               "time\n",
               as[r], records, unlike, back);
       DP_CHECK (records > 5000);
       DP_CHECK_MSG (unlike == 0 && back == 0, as[r]);
+      DP_CHECK_MSG (untold == (r == 4 ? 5 : 0),
+                    "one reset's five status records, and no other");
     }
-  size_t records, unlike, back;
-  _po_unlike (&got[0], &got[1], base + 1, 0, &records, &unlike, &back);
+  size_t records, unlike, back, untold;
+  _po_unlike (&got[0], &got[1], base + 1, 0, &records, &unlike, &back,
+              &untold);
   DP_CHECK_MSG (unlike == records, "one sample off is seen");
-  for (int r = 0; r < 4; r++)
+  for (int r = 0; r < 5; r++)
     {
       dp_tlm_destroy (got[r].t);
       free (got[r].r);

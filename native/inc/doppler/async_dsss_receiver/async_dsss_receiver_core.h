@@ -1197,8 +1197,6 @@ typedef struct
   int32_t tlm_desp_q;    /**< "<prefix>.despread.q" id, -1 detached.   */
   dp_tlm_event_t tlm_decided; /**< The code lock has decided.          */
   uint64_t cn0_seen;     /**< The decisions reported.                  */
-  double         tlm_on;       /**< The last input sample the chain has
-                                    run, by the receiver's own count.   */
   int64_t *refine_at;  /**< Owned: track_at's, for the refine's Dll.   */
   int64_t tlm_off;     /**< The context's index less the receiver's own
                             count of input samples, for this call.     */
@@ -1755,6 +1753,13 @@ typedef struct
    *   attach, a reset() and a set_state(), and is not in the blob. A record
    *   is a float, so the number is exact to 2^24, over an hour at 4,000
    *   epochs a second.
+   *
+   * Every other record is the same with and without a set_state() in between,
+   * when the telemetry is attached before it, but for one: a reset(), a pool's
+   * included, or a seed() of the caller's own is not told when the state was
+   * taken before the next sample. The next code period's status has the new
+   * state, and ".polarity_known" goes without its 0. A seed a pool gave is
+   * told.
    *
    * A record belongs to the first epoch that closes on its sample or later.
    * The code loop's are on the sample that closes one; a symbol, asynchronous

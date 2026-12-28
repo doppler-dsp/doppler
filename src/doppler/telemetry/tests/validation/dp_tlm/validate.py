@@ -445,7 +445,8 @@ def build(write: bool = True) -> Report:
             ],
             [
                 "C15",
-                "in the headers of `Dll`, `Costas`, `RateSync`, "
+                "in the headers of `Dll`, `Costas`, `CarrierNda`, "
+                "`RateSync`, "
                 "`SymbolSync`, `MpskReceiver`, `Correlator`, "
                 "`CarrierAcquisition` and `Despreader`: a record's `n` is "
                 "the input sample of its event, whatever the blocks",
@@ -486,7 +487,7 @@ def build(write: bool = True) -> Report:
             "after the gap is enough.",
             "**Probes of different events share the rows of one cadence**, "
             "and each cell is what its sampler says of the window (§2.4).",
-            "**Eight objects place their own events**, on the sample and in "
+            "**Nine objects place their own events**, on the sample and in "
             "any blocks (§2.5).",
             "**A probe on the block enable is only as fine as its block** "
             f"({R.ref('block_probes_are_coarse')}).",

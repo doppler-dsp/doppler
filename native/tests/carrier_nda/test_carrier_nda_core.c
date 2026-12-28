@@ -36,6 +36,7 @@
 #include "dp_state_test.h"
 #include "dp_stats_test.h"
 #include "dp_test.h"
+#include "dp_tlm_place_test.h"
 #include <float.h>
 #include <math.h>
 #include <stddef.h>
@@ -1745,6 +1746,36 @@ test_order_3_probes (void)
   return 0;
 }
 
+DP_TLM_PLACE_OPS (dp_carrier_nda, dp_carrier_nda_state_t)
+
+/* A record is on the sample whose update it reports, at both orders, however
+ * the input is cut. Sabotage: rows->at[] left at 0, or no
+ * dp_tlm_event_take() -> red. */
+static int
+test_record_places (void)
+{
+  enum
+  {
+    N = 1000
+  };
+  static float _Complex x[N];
+  uint32_t st = 4164u;
+  for (int i = 0; i < N; i++)
+    x[i] = (float _Complex)cexp (I * TWOPI * 0.003 * i)
+           + 0.1f * dp_cgauss (&st);
+  for (int order = 2; order <= 3; order++)
+    {
+      dp_carrier_nda_state_t *c
+          = dp_carrier_nda_create (0.02, 0.707, 0.0, 8, 4, 2);
+      DP_REQUIRE (c != NULL);
+      if (order == 3)
+        DP_CHECK (dp_carrier_nda_set_order (c, 3, 0.02) == DP_OK);
+      DP_TLM_PLACE_CHECK (dp_carrier_nda, c, x, N);
+      dp_carrier_nda_destroy (c);
+    }
+  return 0;
+}
+
 int
 main (void)
 {
@@ -2586,6 +2617,8 @@ main (void)
   if (test_order_3_back () != 0)
     return 1;
   if (test_order_3_edges () != 0)
+    return 1;
+  if (test_record_places () != 0)
     return 1;
   if (test_order_3_probes () != 0)
     return 1;

@@ -14,6 +14,7 @@ from doppler.correlation import Correlator
 from doppler.dsss import Despreader
 from doppler.telemetry import Telemetry
 from doppler.track import (
+    CarrierNda,
     Costas,
     Dll,
     MpskReceiver,
@@ -86,6 +87,9 @@ OBJECTS = {
     "Dll, partials": Placed(_spread, lambda: _dll(4)),
     "Dll, aided": Placed(_spread, lambda: _dll(4, 4.0)),
     "Costas": Placed(_symbols, lambda: Costas(tsamps=8)),
+    "CarrierNda": Placed(
+        _symbols, lambda: CarrierNda(bn=0.01, sps=8, n=4, m=2)
+    ),
     "SymbolSync": Placed(_symbols, lambda: SymbolSync(sps=8)),
     "RateSync": Placed(
         _symbols, lambda: RateSync(sps=8.0, pulse="iandd", m=2)
@@ -124,7 +128,9 @@ def cuts(size):
 
 def run(make, x, size, number=True):
     """Each push's records, and the sample each push began at."""
-    tlm = Telemetry(1 << 16)
+    # Room for the whole signal in one push: a CarrierNda updates every 2
+    # samples, and every update is a record of each probe.
+    tlm = Telemetry(1 << 18)
     obj = make()
     attach(obj, tlm)
     steps = obj.push if hasattr(obj, "push") else obj.steps

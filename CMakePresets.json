@@ -50,7 +50,8 @@
         "microsoft.com/VisualStudioSettings/CMake/1.0": {
           "hostOS": [
             "Windows"
-          ]
+          ],
+          "intelliSenseMode": "windows-clangcl-x64"
         }
       }
     },

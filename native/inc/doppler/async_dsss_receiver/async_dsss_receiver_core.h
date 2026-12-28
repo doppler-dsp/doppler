@@ -1759,7 +1759,7 @@ typedef struct
    * included, or a seed() of the caller's own is not told when the state was
    * taken before the next sample. The next code period's status has the new
    * state, and ".polarity_known" goes without its 0. A seed a pool gave is
-   * told.
+   * told, but not the reset() it may have given the same receiver just before.
    *
    * A record belongs to the first epoch that closes on its sample or later.
    * The code loop's are on the sample that closes one; a symbol, asynchronous

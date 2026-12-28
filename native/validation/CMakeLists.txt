@@ -1137,6 +1137,26 @@ dp_gnu_compile_options(validate_async_dsss_pool_scene
 add_test(NAME validate_async_dsss_pool_scene
          COMMAND validate_async_dsss_pool_scene --check)
 
+# How often two satellites of a real constellation meet in code phase at one
+# station, from the two tables of data/ (scripts/starlink_orbits.py makes them)
+# and no signal. The spot check: two days of passes against who is above the
+# mask, the closed-form mean, and a small-step walk of the code phases.
+add_executable(validate_async_dsss_pool_constellation
+               ${CMAKE_CURRENT_SOURCE_DIR}/async_dsss_pool_constellation.c)
+target_include_directories(validate_async_dsss_pool_constellation
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_async_dsss_pool_constellation
+                      PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_async_dsss_pool_constellation
+                       PRIVATE -O3 -funroll-loops)
+add_test(NAME validate_async_dsss_pool_constellation
+         COMMAND validate_async_dsss_pool_constellation --check)
+foreach(t validate_async_dsss_pool_scene validate_async_dsss_pool_constellation)
+  target_compile_definitions(
+    ${t} PRIVATE CC_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+endforeach()
+
 # The refine at the 415.1-B-1 point: its per-dwell false-alarm rate on
 # noise against the design (one test an estimator, refine_sequential
 # false: pfa each, 2 pfa the hand-over taking either), and the hand-over

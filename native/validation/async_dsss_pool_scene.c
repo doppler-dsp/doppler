@@ -40,6 +40,12 @@
  * the receiver SENDS OUT is checked apart from that, against every
  * emitter's own bits (ps_verdict()).
  *
+ * A WINDOW OF THE CONSTELLATION (`--window`) puts real satellites in the
+ * passes' place: those of constellation.h that are up in it, with their own
+ * ranges, levels, timing errors and code phases, at whatever number is up.
+ * There the gaps line up at each one's rise, by its own range. The report adds
+ * what each was without `locked` for (ps_why_name).
+ *
  * Nothing the pool does is asserted: the run is a report. --check holds the
  * instrument only: the render, the schedule and the scorer's controls.
  *
@@ -51,7 +57,13 @@
  *             [--seed N] [--threads N] [--from S] [--to S]
  *   --from / --to  a window of the scene, s: a cold pool, the emitters
  *                  already up on the air from its first sample.
+ *   --window S [--length S] [--lat DEG] [--age 0|1] [--draw N]
+ *             [--orbits FILE] [--timing FILE]
+ *                  the constellation from S on, as
+ *                  validate_async_dsss_pool_constellation --tracks --from S
+ *                  has it.
  */
+#include "constellation.h"
 #include "doppler/async_dsss_pool/async_dsss_pool_core.h"
 #include "doppler/correlator/correlator_core.h"
 #include "doppler/dp_parallel.h"
@@ -63,9 +75,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+
+/** Both tables, from the build (native/validation/CMakeLists.txt). */
+#ifndef CC_DATA_DIR
+#error "CC_DATA_DIR is the directory of the two tables"
+#endif
 
 /** Emitters, the most up at once, and the pool's receivers. */
 #define PS_K 12
+/** The most a window of the constellation has. */
+#define PS_MAX 48
 #define PS_UP 10
 #define PS_RX 10
 /** The first ten rises' drawn delay, s. */
@@ -116,8 +136,11 @@ typedef struct
   double   rise, set; /* scene time, s */
   double   dt;        /* the ephemeris error, s */
   uint32_t seed;
-  double   code0; /* its code phase against the frame clock at its rise,
-                     chips */
+  double   code0;    /* its code phase against the frame clock at its rise,
+                        chips */
+  double    rise_km; /* its range there */
+  cn_pass_t orbit;   /* a window's own satellite */
+  int       id;
 } ps_pass_t;
 
 typedef struct
@@ -125,7 +148,9 @@ typedef struct
   double        fc, alt_km, el_deg, dur_s, mask_km, dt_max;
   double        esn0_db; /* every emitter's Es/N0 at the mask */
   dp_pass_geo_t g;
-  ps_pass_t     e[PS_K];
+  int           k;      /* emitters */
+  int           orbits; /* they are the constellation's, not one pass */
+  ps_pass_t     e[PS_MAX];
   double        end_s;
 } ps_scene_t;
 
@@ -133,6 +158,8 @@ typedef struct
 static double
 ps_f (const ps_scene_t *s, int i, double t)
 {
+  if (s->orbits)
+    return cn_f (&s->e[i].orbit, s->fc, s->e[i].rise + t);
   const double p = t - s->g.tmax;
   return dp_pass_f_at (&s->g, s->fc, p)
          - dp_pass_f_at (&s->g, s->fc, p - s->e[i].dt);
@@ -144,6 +171,9 @@ ps_f (const ps_scene_t *s, int i, double t)
 static double
 ps_gain (const ps_scene_t *s, int i, double t)
 {
+  const cn_pass_t *o = &s->e[i].orbit;
+  if (s->orbits)
+    return cn_chips (o, s->fc, o->rise + t) - cn_chips (o, s->fc, o->rise);
   const double p = t - s->g.tmax, p0 = -s->g.tmax, dt = s->e[i].dt;
   const double km
       = (dp_pass_range_at (&s->g, p) - dp_pass_range_at (&s->g, p - dt))
@@ -153,8 +183,10 @@ ps_gain (const ps_scene_t *s, int i, double t)
 
 /* Its level over the mask's, dB, `t` s after its rise. */
 static double
-ps_lvl (const ps_scene_t *s, double t)
+ps_lvl (const ps_scene_t *s, int i, double t)
 {
+  if (s->orbits)
+    return cn_level (&s->e[i].orbit, s->mask_km, s->e[i].rise + t);
   return 20.0 * log10 (s->mask_km / dp_pass_range_at (&s->g, t - s->g.tmax));
 }
 
@@ -187,6 +219,7 @@ ps_schedule (ps_scene_t *s, int carrier, uint32_t seed)
       best = (int)r;
   DP_REQUIRE (best >= 0);
   memset (s, 0, sizeof *s);
+  s->k       = PS_K;
   s->fc      = fc;
   s->esn0_db = PS_MASK_ESN0_DB;
   s->alt_km  = rows[best].alt_km;
@@ -223,8 +256,9 @@ ps_schedule (ps_scene_t *s, int carrier, uint32_t seed)
         e->rise = s->e[0].set + PS_SOON_LO + u * (PS_SOON_HI - PS_SOON_LO);
       else
         e->rise = s->e[1].set + PS_LATE_LO + u * (PS_LATE_HI - PS_LATE_LO);
-      e->set   = e->rise + s->dur_s;
-      s->end_s = fmax (s->end_s, e->set);
+      e->rise_km = s->mask_km;
+      e->set     = e->rise + s->dur_s;
+      s->end_s   = fmax (s->end_s, e->set);
     }
   /* past the last set, long enough to see its slot freed */
   s->end_s += 3.0 * PS_HOLD_S;
@@ -232,18 +266,18 @@ ps_schedule (ps_scene_t *s, int carrier, uint32_t seed)
 }
 
 /* Where the sources' one frame clock is at receive time `t`, in symbols,
-   through the path delay at the mask, the range every pass rises at. */
+   through emitter i's path delay at its rise. */
 static double
-ps_frame_sym (const ps_scene_t *s, double t)
+ps_frame_sym (const ps_scene_t *s, int i, double t)
 {
-  return (t - s->mask_km / DP_PASS_C_KMS) * DP_CCSDS_415_SYM;
+  return (t - s->e[i].rise_km / DP_PASS_C_KMS) * DP_CCSDS_415_SYM;
 }
 
 /* The same within a frame, [0, 1000): under 275 is the code-only gap. */
 static double
-ps_frame_pos (const ps_scene_t *s, double t)
+ps_frame_pos (const ps_scene_t *s, int i, double t)
 {
-  const double f = DP_CCSDS_415_FRAME_SYM, n = ps_frame_sym (s, t);
+  const double f = DP_CCSDS_415_FRAME_SYM, n = ps_frame_sym (s, i, t);
   return n - f * floor (n / f);
 }
 
@@ -255,6 +289,49 @@ ps_n_up (const ps_scene_t *s, double t)
   for (int i = 0; i < PS_K; i++)
     n += t >= s->e[i].rise && t < s->e[i].set;
   return n;
+}
+
+/* The window [from, to) of the constellation: every satellite up in it, with
+   the errors and phases the count draws for them. `s` has its carrier and
+   level; the passes are numbered as cn_passes() has them. */
+static int
+ps_window (ps_scene_t *s, const cn_tables_t *c, double lat_deg, int age,
+           uint32_t seed, uint32_t draw, double from, double to, int threads)
+{
+  const double rc = dp_ccsds_415_chip_rate (s->fc), f = DP_CCSDS_415_FRAME_SYM;
+  const double sf = (double)DP_CCSDS_415_SF;
+  size_t       n;
+  cn_pass_t   *q = cn_passes (c, lat_deg, to, &n, threads);
+  s->orbits      = 1;
+  s->k           = 0;
+  s->mask_km     = cn_ref_km (c);
+  s->end_s       = to;
+  for (size_t j = 0; j < n; j++)
+    {
+      if (q[j].set <= from)
+        continue;
+      DP_REQUIRE_MSG (s->k < PS_MAX, "the window's satellites fit");
+      const int  i = s->k++;
+      ps_pass_t *e = &s->e[i];
+      cn_draw (&q[j], c, s->fc, age, 0.0, seed, draw, j);
+      *e = (ps_pass_t){ .rise    = q[j].rise,
+                        .set     = q[j].set,
+                        .dt      = q[j].dt,
+                        .seed    = seed * 100u + (uint32_t)i,
+                        .rise_km = cn_range (&q[j], q[j].rise),
+                        .orbit   = q[j],
+                        .id      = c->orbit[q[j].sat].id };
+      /* the count's phase is against a clock of chips from time 0. Here the
+         code starts with a symbol, on the chip that has in its frame, so it
+         is what is left of that clock's phase there. */
+      const double sym = floor (ps_frame_sym (s, i, e->rise)) + 1.0;
+      const double at  = sym / DP_CCSDS_415_SYM + e->rise_km / DP_PASS_C_KMS;
+      const double c0  = fmod (rc * at, sf) + q[j].chip0
+                         - ceil (fmod (sym, f) * rc / DP_CCSDS_415_SYM);
+      e->code0         = c0 - sf * floor (c0 / sf);
+    }
+  free (q);
+  return 0;
 }
 
 /* ── The render ─────────────────────────────────────────────────────────── */
@@ -279,11 +356,11 @@ typedef struct
   double            from;
   size_t            block;
   uint64_t          k; /* samples rendered */
-  ps_part_t         p[PS_K];
+  ps_part_t         p[PS_MAX];
   dp_air_t          noise;
-  float _Complex   *buf; /* PS_K + 1 rows of block, the noise last */
+  float _Complex   *buf; /* s->k + 1 rows of block, the noise last */
   float _Complex   *x;
-  int               bad[PS_K + 1];
+  int               bad[PS_MAX + 1];
   dp_pool_t        *workers;
 } ps_render_t;
 
@@ -295,7 +372,7 @@ static double
 ps_moved (const ps_scene_t *s, int i, double t0, double sym)
 {
   const double cps = dp_ccsds_415_chip_rate (s->fc) / DP_CCSDS_415_SYM;
-  const double at  = floor (ps_frame_sym (s, s->e[i].rise)) + 1.0;
+  const double at  = floor (ps_frame_sym (s, i, s->e[i].rise)) + 1.0;
   const double f   = (double)DP_CCSDS_415_FRAME_SYM;
   if (t0 <= s->e[i].rise)
     return 0.0;
@@ -314,8 +391,8 @@ ps_part_build (ps_render_t *r, int i)
   ps_part_t        *p  = &r->p[i];
   const double      t0 = r->from + (double)r->k / DP_CCSDS_415_FS;
   /* the first whole symbol of the shared clock from its rise, or from here */
-  const double sym = floor (ps_frame_sym (s, fmax (e->rise, t0))) + 1.0;
-  const double lag = sym / DP_CCSDS_415_SYM + s->mask_km / DP_PASS_C_KMS - t0;
+  const double sym = floor (ps_frame_sym (s, i, fmax (e->rise, t0))) + 1.0;
+  const double lag = sym / DP_CCSDS_415_SYM + e->rise_km / DP_PASS_C_KMS - t0;
   const size_t n   = (size_t)ceil ((e->set - t0) / PS_KNOT_S) + 2;
   const size_t n_sym = (size_t)((e->set - t0) * DP_CCSDS_415_SYM)
                        + (size_t)4 * DP_CCSDS_415_FRAME_SYM;
@@ -326,7 +403,7 @@ ps_part_build (ps_render_t *r, int i)
       const double t      = (double)j * PS_KNOT_S;
       p->knots[j]         = t;
       p->knots[n + j]     = ps_f (s, i, t0 + t - e->rise);
-      p->knots[2 * n + j] = ps_lvl (s, t0 + t - e->rise);
+      p->knots[2 * n + j] = ps_lvl (s, i, t0 + t - e->rise);
     }
   for (size_t j = 0; j < n_sym; j++)
     p->bits[j]
@@ -378,7 +455,7 @@ ps_render_one (size_t i, void *ctx)
 {
   ps_render_t    *r = ctx;
   float _Complex *y = r->buf + i * r->block;
-  if (i == PS_K)
+  if (i == (size_t)r->s->k)
     r->bad[i] = !dp_air_next (&r->noise, y, r->block);
   else if (r->p[i].live)
     {
@@ -397,8 +474,9 @@ ps_sum_slice (size_t q, void *ctx)
   ps_render_t *r = ctx;
   const size_t a = q * r->block / PS_SLICES,
                b = (q + 1) * r->block / PS_SLICES;
-  memcpy (r->x + a, r->buf + PS_K * r->block + a, (b - a) * sizeof *r->x);
-  for (int i = 0; i < PS_K; i++)
+  memcpy (r->x + a, r->buf + (size_t)r->s->k * r->block + a,
+          (b - a) * sizeof *r->x);
+  for (int i = 0; i < r->s->k; i++)
     if (r->p[i].live)
       for (size_t j = a; j < b; j++)
         r->x[j] += r->buf[(size_t)i * r->block + j];
@@ -413,9 +491,9 @@ ps_render_init (ps_render_t *r, const ps_scene_t *s, const uint8_t *code,
   r->code    = code;
   r->from    = from;
   r->block   = block;
-  r->buf     = dp_xmallocn ((PS_K + 1) * block, sizeof *r->buf);
+  r->buf     = dp_xmallocn (((size_t)s->k + 1) * block, sizeof *r->buf);
   r->x       = dp_xmallocn (block, sizeof *r->x);
-  r->workers = dp_pool_create (dp_threads_resolve (threads, PS_K + 1));
+  r->workers = dp_pool_create (dp_threads_resolve (threads, (size_t)s->k + 1));
   return dp_air_init (&r->noise, NULL, 0, DP_CCSDS_415_FS,
                       dp_ccsds_415_cn0 (s->esn0_db), seed, block);
 }
@@ -426,7 +504,7 @@ ps_render_next (ps_render_t *r)
 {
   const double t0 = r->from + (double)r->k / DP_CCSDS_415_FS;
   const double t1 = t0 + (double)r->block / DP_CCSDS_415_FS;
-  for (int i = 0; i < PS_K; i++)
+  for (int i = 0; i < r->s->k; i++)
     {
       const ps_pass_t *e = &r->s->e[i];
       if (!r->p[i].built && e->rise < t1 && e->set > t0
@@ -435,10 +513,10 @@ ps_render_next (ps_render_t *r)
       if (r->p[i].live && e->set <= t0)
         r->p[i].live = 0;
     }
-  dp_pool_run (r->workers, PS_K + 1, ps_render_one, r);
+  dp_pool_run (r->workers, (size_t)r->s->k + 1, ps_render_one, r);
   dp_pool_run (r->workers, PS_SLICES, ps_sum_slice, r);
   r->k += r->block;
-  for (int i = 0; i <= PS_K; i++)
+  for (int i = 0; i <= r->s->k; i++)
     if (r->bad[i])
       return 0;
   return 1;
@@ -447,7 +525,7 @@ ps_render_next (ps_render_t *r)
 static void
 ps_render_free (ps_render_t *r)
 {
-  for (int i = 0; i < PS_K; i++)
+  for (int i = 0; i < r->s->k; i++)
     if (r->p[i].built)
       {
         dp_air_free (&r->p[i].air);
@@ -479,7 +557,7 @@ typedef struct
 typedef struct
 {
   double      t, dt; /* the step's end and length, s */
-  ps_em_obs_t em[PS_K];
+  ps_em_obs_t em[PS_MAX];
   ps_rx_obs_t rx[PS_RX];
   uint64_t    released[3]; /* lost, duplicate, ghost: the pool's counts */
 } ps_obs_t;
@@ -508,13 +586,28 @@ typedef struct
   int    data; /* the last verdict's emitter */
 } ps_tenure_t;
 
+/* Why an emitter that is up is without `locked`, the first that holds. */
+enum
+{
+  PS_WHY_SLOT,   /* no receiver on it and none free */
+  PS_WHY_OPEN,   /* first pickup, up before the run's start */
+  PS_WHY_BESIDE, /* near another in code phase, or lost it there */
+  PS_WHY_RISE,   /* first pickup after its rise */
+  PS_WHY_OTHER,
+  PS_WHYS
+};
+static const char *const ps_why_name[]
+    = { "slot", "open", "beside", "rise", "other" };
+
 typedef struct
 {
   double t_found, t_track, t_lock; /* first receiver on it, NAN never */
   double up_s, held_s, lock_s, unheld_s, no_free_s;
   double dark_s, dark_most_s, dark_at; /* up without `locked`: now, the
                                           longest, and when that began */
-  int win_ok, win_flip;
+  double why_s[PS_WHYS]; /* up without `locked`, by ps_why_name */
+  int    beside; /* it has been within PS_NEAR of another since `locked` */
+  int    win_ok, win_flip;
 } ps_em_score_t;
 
 typedef struct
@@ -536,15 +629,19 @@ typedef struct
 typedef struct
 {
   const ps_scene_t *s;
-  ps_em_score_t     em[PS_K];
-  ps_tenure_t      *ten;
-  size_t            n_ten, cap_ten;
-  int               cur[PS_RX]; /* open tenure, -1 idle */
-  ps_rx_obs_t       last[PS_RX];
-  uint64_t          released[3];
-  ps_cross_t       *x;
-  size_t            n_x, cap_x;
-  int               open[PS_K][PS_K]; /* crossing + 1 while within PS_NEAR */
+  double            from;                 /* the run's start */
+  double            push_s, push_most_s;  /* the pool's time, and a push's */
+  double            busy_s[PS_RX + 1][2]; /* by receivers busy: the pool's
+                                             time, and the signal's */
+  ps_em_score_t em[PS_MAX];
+  ps_tenure_t  *ten;
+  size_t        n_ten, cap_ten;
+  int           cur[PS_RX]; /* open tenure, -1 idle */
+  ps_rx_obs_t   last[PS_RX];
+  uint64_t      released[3];
+  ps_cross_t   *x;
+  size_t        n_x, cap_x;
+  int           open[PS_MAX][PS_MAX]; /* crossing + 1 while within PS_NEAR */
 } ps_score_t;
 
 static void
@@ -552,7 +649,7 @@ ps_score_init (ps_score_t *c, const ps_scene_t *s)
 {
   memset (c, 0, sizeof *c);
   c->s = s;
-  for (int i = 0; i < PS_K; i++)
+  for (int i = 0; i < PS_MAX; i++)
     c->em[i].t_found = c->em[i].t_track = c->em[i].t_lock = NAN;
   for (int r = 0; r < PS_RX; r++)
     {
@@ -630,8 +727,8 @@ ps_tenure_end (ps_score_t *c, int r, double t, int end)
 static void
 ps_step_crossings (ps_score_t *c, const ps_obs_t *o, const int on[PS_RX])
 {
-  for (int a = 0; a < PS_K; a++)
-    for (int b = a + 1; b < PS_K; b++)
+  for (int a = 0; a < c->s->k; a++)
+    for (int b = a + 1; b < c->s->k; b++)
       {
         const int    both = o->em[a].up && o->em[b].up;
         const double d
@@ -715,8 +812,8 @@ ps_step (ps_score_t *c, const ps_obs_t *o)
       }
   if (kinds > 1)
     kind = PS_END_MIXED;
-  int on[PS_RX], held[PS_K] = { 0 }, lock[PS_K] = { 0 }, idle = 0;
-  int seen[PS_K] = { 0 }; /* a receiver refining or tracking on it */
+  int on[PS_RX], held[PS_MAX] = { 0 }, lock[PS_MAX] = { 0 }, idle = 0;
+  int seen[PS_MAX] = { 0 }; /* a receiver refining or tracking on it */
   for (int r = 0; r < PS_RX; r++)
     {
       const ps_rx_obs_t *w = &o->rx[r], *l = &c->last[r];
@@ -788,7 +885,7 @@ ps_step (ps_score_t *c, const ps_obs_t *o)
           q->locked_void_s += w->locked ? o->dt : 0.0;
         }
     }
-  for (int i = 0; i < PS_K; i++)
+  for (int i = 0; i < c->s->k; i++)
     if (o->em[i].up)
       {
         ps_em_score_t *e = &c->em[i];
@@ -803,6 +900,18 @@ ps_step (ps_score_t *c, const ps_obs_t *o)
             e->dark_most_s = e->dark_s;
             e->dark_at     = o->t - e->dark_s;
           }
+        e->beside = lock[i] ? 0 : e->beside;
+        for (int j = 0; j < c->s->k; j++)
+          e->beside
+              |= j != i && o->em[j].up
+                 && fabs (ps_chips (o->em[i].code, o->em[j].code)) < PS_NEAR;
+        if (!lock[i])
+          e->why_s[!seen[i] && !idle ? PS_WHY_SLOT
+                   : !isnan (e->t_lock)
+                       ? (e->beside ? PS_WHY_BESIDE : PS_WHY_OTHER)
+                   : c->s->e[i].rise < c->from ? PS_WHY_OPEN
+                   : e->beside                 ? PS_WHY_BESIDE
+                                               : PS_WHY_RISE] += o->dt;
         if (held[i] && isnan (e->t_track))
           e->t_track = o->t;
         if (lock[i] && isnan (e->t_lock))
@@ -911,21 +1020,28 @@ ps_run (ps_score_t *c, const ps_scene_t *s, const uint8_t *code, double from,
   static uint8_t  want[PS_WIN + PS_LAGS];
   float _Complex sym[256];
   memset (win, 0, sizeof win);
+  c->from    = from;
   uint64_t k = 0;
   while (from + (double)(k + PS_GROUPS * g) / DP_CCSDS_415_FS <= to)
     {
       DP_REQUIRE_MSG (ps_render_next (&r), "the scene renders");
       for (size_t q = 0; q < PS_GROUPS; q++)
         {
+          struct timespec a, b;
+          int             busy = 0;
+          clock_gettime (CLOCK_MONOTONIC, &a);
           (void)dp_async_dsss_pool_push (p, r.x + q * g, g);
+          clock_gettime (CLOCK_MONOTONIC, &b);
+          const double took = (double)(b.tv_sec - a.tv_sec)
+                              + 1e-9 * (double)(b.tv_nsec - a.tv_nsec);
           DP_REQUIRE (p->carry_len == 0);
           k += g;
           ps_obs_t o = { .t        = from + (double)k / DP_CCSDS_415_FS,
                          .dt       = (double)g / DP_CCSDS_415_FS,
                          .released = { p->released_lost, p->released_duplicate,
                                        p->released_ghost } };
-          long     at[PS_K];
-          for (int i = 0; i < PS_K; i++)
+          long     at[PS_MAX];
+          for (int i = 0; i < s->k; i++)
             if (r.p[i].live && o.t < s->e[i].set)
               {
                 const dp_air_truth_t w
@@ -941,7 +1057,12 @@ ps_run (ps_score_t *c, const ps_scene_t *s, const uint8_t *code, double from,
                   = dp_async_dsss_pool_status (p, (size_t)j);
               o.rx[j] = (ps_rx_obs_t){ w.state, w.locked, w.state_samples,
                                        w.chip_phase, w.doppler_hz };
+              busy += ps_busy (w.state);
             }
+          c->push_s += took;
+          c->push_most_s = fmax (c->push_most_s, took);
+          c->busy_s[busy][0] += took;
+          c->busy_s[busy][1] += o.dt;
           ps_step (c, &o);
           for (int j = 0; j < PS_RX; j++)
             {
@@ -968,7 +1089,7 @@ ps_run (ps_score_t *c, const ps_scene_t *s, const uint8_t *code, double from,
                  PS_ERR no window is two emitters', so the first is it */
               ps_verdict_t v   = { -1, 0 };
               const int    own = c->ten[c->cur[j]].own;
-              for (int z = -1; z < PS_K && v.em < 0; z++)
+              for (int z = -1; z < s->k && v.em < 0; z++)
                 {
                   const int i    = z < 0 ? own : z;
                   int       flip = 0;
@@ -990,16 +1111,80 @@ ps_run (ps_score_t *c, const ps_scene_t *s, const uint8_t *code, double from,
 
 /* ── The report ─────────────────────────────────────────────────────────── */
 
+/* A window's totals. Satellites whose residual leaves the specification's span
+   are on the air and in no total. The two shares belong together: the first is
+   of the time a satellite is not waiting for a receiver, and the second is how
+   much of the time it is. The first pickup of those up already is in
+   neither. */
+static void
+ps_report_window (const ps_score_t *c, double from, double to)
+{
+  const ps_scene_t *s  = c->s;
+  double            up = 0.0, all = 0.0, lock = 0.0, why[PS_WHYS] = { 0.0 };
+  double            signal = 0.0;
+  int               n = 0, out = 0;
+  for (int i = 0; i < s->k; i++)
+    {
+      const ps_em_score_t *e = &c->em[i];
+      all += e->up_s;
+      out += s->e[i].orbit.outside;
+      if (s->e[i].orbit.outside)
+        continue;
+      n++;
+      up += e->up_s;
+      lock += e->lock_s;
+      for (int w = 0; w < PS_WHYS; w++)
+        why[w] += e->why_s[w];
+    }
+  for (int b = 0; b <= PS_RX; b++)
+    signal += c->busy_s[b][1];
+  const double seen = up - why[PS_WHY_OPEN];
+  printf ("# window\nfc_ghz,mask_esn0_db,ref_km,from_s,to_s,satellites,"
+          "outside,mean_up,locked_pct_of_time_with_a_receiver,"
+          "waiting_for_one_pct,beside_pct,rise_pct,other_pct,open_s\n");
+  printf ("%.1f,%.2f,%.1f,%.1f,%.1f,%d,%d,%.2f,%.2f,%.2f,%.3f,%.3f,%.3f,%.2f"
+          "\n",
+          s->fc / 1e9, s->esn0_db, s->mask_km, from, to, n, out, all / signal,
+          100.0 * lock / (seen - why[PS_WHY_SLOT]),
+          100.0 * why[PS_WHY_SLOT] / seen, 100.0 * why[PS_WHY_BESIDE] / seen,
+          100.0 * why[PS_WHY_RISE] / seen, 100.0 * why[PS_WHY_OTHER] / seen,
+          why[PS_WHY_OPEN]);
+  printf ("# satellites\nem,norad_id,outside,up_s,locked_s");
+  for (int w = 0; w < PS_WHYS; w++)
+    printf (",%s_s", ps_why_name[w]);
+  printf ("\n");
+  for (int i = 0; i < s->k; i++)
+    {
+      printf ("%d,%d,%d,%.2f,%.2f", i + 1, s->e[i].id, s->e[i].orbit.outside,
+              c->em[i].up_s, c->em[i].lock_s);
+      for (int w = 0; w < PS_WHYS; w++)
+        printf (",%.3f", c->em[i].why_s[w]);
+      printf ("\n");
+    }
+  printf ("# the pool's speed on this machine\nbusy,signal_s,"
+          "times_real_time\n");
+  for (int b = 0; b <= PS_RX; b++)
+    if (c->busy_s[b][1] > 0.0)
+      printf ("%d,%.1f,%.1f\n", b, c->busy_s[b][1],
+              c->busy_s[b][1] / c->busy_s[b][0]);
+  printf ("all,%.1f,%.1f\n", signal, signal / c->push_s);
+}
+
 static void
 ps_report (const ps_score_t *c, double from, double to)
 {
   const ps_scene_t *s = c->s;
-  printf ("# geometry\nfc_ghz,alt_km,max_el_deg,mask_deg,pass_s,peak_km,"
-          "mask_km,mask_esn0_db,peak_esn0_db,dt_max_s,from_s,to_s\n");
-  printf ("%.1f,%.0f,%.1f,%.0f,%.1f,%.0f,%.0f,%.2f,%.2f,%.2f,%.1f,%.1f\n",
-          s->fc / 1e9, s->alt_km, s->el_deg, DP_S415_PASS_MASK_DEG, s->dur_s,
-          dp_pass_range_at (&s->g, 0.0), s->mask_km, s->esn0_db,
-          s->esn0_db + ps_lvl (s, s->g.tmax), s->dt_max, from, to);
+  if (s->orbits)
+    ps_report_window (c, from, to);
+  else
+    {
+      printf ("# geometry\nfc_ghz,alt_km,max_el_deg,mask_deg,pass_s,peak_km,"
+              "mask_km,mask_esn0_db,peak_esn0_db,dt_max_s,from_s,to_s\n");
+      printf ("%.1f,%.0f,%.1f,%.0f,%.1f,%.0f,%.0f,%.2f,%.2f,%.2f,%.1f,%.1f\n",
+              s->fc / 1e9, s->alt_km, s->el_deg, DP_S415_PASS_MASK_DEG,
+              s->dur_s, dp_pass_range_at (&s->g, 0.0), s->mask_km, s->esn0_db,
+              s->esn0_db + ps_lvl (s, 0, s->g.tmax), s->dt_max, from, to);
+    }
   /* found: a receiver first refining or tracking on it; the three times are
      from the rise, or from the window's start when it was up already, and
      rise_frame_sym is the shared frame's symbol then */
@@ -1007,13 +1192,13 @@ ps_report (const ps_score_t *c, double from, double to)
           "found_s,track_s,locked_s,up_s,"
           "held,held_locked,longest_unlocked_s,unlocked_from_s,unheld_s,"
           "no_free_s,win_ok,win_flip\n");
-  for (int i = 0; i < PS_K; i++)
+  for (int i = 0; i < s->k; i++)
     {
       const ps_em_score_t *e = &c->em[i];
       if (e->up_s <= 0.0)
         continue;
       const double t0 = fmax (s->e[i].rise, from);
-      const double at = ps_frame_pos (s, t0);
+      const double at = ps_frame_pos (s, i, t0);
       printf ("%d,%.3f,%.3f,%.3f,%.1f,%d,%.3f,%.3f,%.3f,%.2f,%.4f,%.4f,%.3f,%."
               "3f,%.3f,%."
               "3f,%d,"
@@ -1040,9 +1225,10 @@ ps_report (const ps_score_t *c, double from, double to)
     }
   /* the slot each set leaves, and the next emitter to rise after it: every
      time from the set */
-  printf ("# reuse\nem,rx,set_s,freed_after_s,end,next_em,next_rise_s,"
-          "next_found_s,next_locked_s\n");
-  for (int i = 0; i < PS_K; i++)
+  if (!s->orbits)
+    printf ("# reuse\nem,rx,set_s,freed_after_s,end,next_em,next_rise_s,"
+            "next_found_s,next_locked_s\n");
+  for (int i = 0; i < PS_K && !s->orbits; i++)
     for (size_t j = 0; j < c->n_ten; j++)
       {
         const ps_tenure_t *q  = &c->ten[j];
@@ -1126,7 +1312,7 @@ ps_check_window (const uint8_t *code)
 {
   ps_scene_t s;
   DP_REQUIRE (ps_schedule (&s, 0, 1) == 0);
-  for (int i = 1; i < PS_K; i++)
+  for (int i = 1; i < s.k; i++)
     s.e[i].rise = s.e[i].set = 1e9;
   s.e[0].rise = 1.0, s.e[0].set = 1e3;
   const size_t block = 1u << 17, late = 150, last = 155;
@@ -1147,6 +1333,56 @@ ps_check_window (const uint8_t *code)
                 "a window opens on the scene's code phases");
   ps_render_free (&a);
   ps_render_free (&b);
+  return 0;
+}
+
+/* A window of the constellation has the count's own code phases, carriers and
+   levels between any two of its satellites. */
+static int
+ps_check_orbits (const uint8_t *code, const char *orbits, const char *timing)
+{
+  cn_tables_t  c;
+  ps_scene_t   s;
+  ps_render_t  r;
+  const double from  = 40000.0;
+  double       chips = 0.0, hz = 0.0, db = 0.0;
+  int          n = 0;
+  DP_REQUIRE_MSG (cn_load (&c, orbits, timing), "both tables read");
+  DP_REQUIRE (ps_schedule (&s, 1, 1) == 0);
+  DP_REQUIRE (ps_window (&s, &c, 35.0, 0, 1, 0, from, from + 1.0, 0) == 0);
+  DP_REQUIRE (ps_render_init (&r, &s, code, from, 1u << 17, 5, 0));
+  for (int b = 0; b < 6; b++)
+    DP_REQUIRE (ps_render_next (&r));
+  const double   t = from + (double)r.k / DP_CCSDS_415_FS;
+  dp_air_truth_t w[PS_MAX];
+  for (int i = 0; i < s.k; i++)
+    if (r.p[i].live)
+      w[i] = dp_air_truth (&r.p[i].air, 0, r.k - r.p[i].k0);
+  for (int i = 0; i < s.k; i++)
+    for (int j = 0; j < i; j++)
+      if (r.p[i].live && r.p[j].live && w[i].symbol >= 0 && w[j].symbol >= 0)
+        {
+          const cn_pass_t *a = &s.e[i].orbit, *q = &s.e[j].orbit;
+          chips = fmax (
+              chips,
+              fabs (ps_chips (w[i].code_chips + (double)r.p[i].code0
+                                  - w[j].code_chips - (double)r.p[j].code0,
+                              cn_chips (a, s.fc, t) - cn_chips (q, s.fc, t))));
+          hz = fmax (hz, fabs (w[i].car_hz - w[j].car_hz - cn_f (a, s.fc, t)
+                               + cn_f (q, s.fc, t)));
+          db = fmax (db, fabs (w[i].level_db - w[j].level_db
+                               - cn_level (a, 1.0, t) + cn_level (q, 1.0, t)));
+          n++;
+        }
+  printf ("  %d pairs of the constellation: %.3f chips, %.3f Hz and %.4f dB "
+          "from the count at most\n",
+          n, chips, hz, db);
+  /* a start is on the synth's sample, a quarter of a chip apart, and the
+     truth's carrier has the slope of its channel's position log in it */
+  DP_CHECK_MSG (n > 3 && chips <= 0.26 && hz < 1.0 && db < 0.01,
+                "a window's satellites are where the count has them");
+  ps_render_free (&r);
+  cn_free (&c);
   return 0;
 }
 
@@ -1408,9 +1644,14 @@ ps_check_scorer (void)
 int
 main (int argc, char **argv)
 {
-  int      check = 0, threads = 0, carrier = 0;
-  uint32_t seed = 1;
-  double   from = 0.0, to = INFINITY, esn0_db = PS_MASK_ESN0_DB;
+  int         check = 0, threads = 0, carrier = 0;
+  uint32_t    seed = 1;
+  double      from = 0.0, to = INFINITY, esn0_db = PS_MASK_ESN0_DB;
+  double      window = NAN, length = 600.0, lat = 35.0;
+  int         age    = 0;
+  uint32_t    draw   = 0;
+  const char *orbits = CC_DATA_DIR "/starlink-orbits.csv";
+  const char *timing = CC_DATA_DIR "/starlink-timing.csv";
   for (int i = 1; i < argc; i++)
     {
       if (strcmp (argv[i], "--check") == 0)
@@ -1436,6 +1677,20 @@ main (int argc, char **argv)
         from = atof (argv[++i]);
       else if (strcmp (argv[i], "--to") == 0 && i + 1 < argc)
         to = atof (argv[++i]);
+      else if (strcmp (argv[i], "--window") == 0 && i + 1 < argc)
+        window = atof (argv[++i]);
+      else if (strcmp (argv[i], "--length") == 0 && i + 1 < argc)
+        length = atof (argv[++i]);
+      else if (strcmp (argv[i], "--lat") == 0 && i + 1 < argc)
+        lat = atof (argv[++i]);
+      else if (strcmp (argv[i], "--age") == 0 && i + 1 < argc)
+        age = atoi (argv[++i]) != 0;
+      else if (strcmp (argv[i], "--draw") == 0 && i + 1 < argc)
+        draw = (uint32_t)strtoul (argv[++i], NULL, 10);
+      else if (strcmp (argv[i], "--orbits") == 0 && i + 1 < argc)
+        orbits = argv[++i];
+      else if (strcmp (argv[i], "--timing") == 0 && i + 1 < argc)
+        timing = argv[++i];
       else
         DP_REQUIRE_FMT (0, "unknown argument %s", argv[i]);
     }
@@ -1446,6 +1701,7 @@ main (int argc, char **argv)
       DP_REQUIRE (ps_check_schedule () == 0);
       DP_REQUIRE (ps_check_render (code) == 0);
       DP_REQUIRE (ps_check_window (code) == 0);
+      DP_REQUIRE (ps_check_orbits (code, orbits, timing) == 0);
       DP_REQUIRE (ps_check_scorer () == 0);
       DP_REQUIRE (ps_check_alone (code) == 0);
       DP_TEST_END ("validate_async_dsss_pool_scene");
@@ -1453,7 +1709,17 @@ main (int argc, char **argv)
   ps_scene_t s;
   DP_REQUIRE (ps_schedule (&s, carrier, seed) == 0);
   s.esn0_db = esn0_db;
-  to        = fmin (to, s.end_s);
+  if (!isnan (window))
+    {
+      cn_tables_t c;
+      DP_REQUIRE_MSG (cn_load (&c, orbits, timing), "both tables read");
+      from = window;
+      to   = window + length;
+      DP_REQUIRE (ps_window (&s, &c, lat, age, seed, draw, from, to, threads)
+                  == 0);
+      cn_free (&c);
+    }
+  to = fmin (to, s.end_s);
   DP_REQUIRE (from >= 0.0 && from < to);
   ps_score_t c;
   ps_score_init (&c, &s);

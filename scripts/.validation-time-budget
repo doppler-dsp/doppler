@@ -63,7 +63,8 @@
 # Recorded 2026-09-12 from the `sweep validators` job, run 34712193774.
 
 validate_async_dsss_pool_ghosts         34.1  # CI's sweep job on #3298 (run 45313556202): 34.1 s; was a dev-box estimate (9.4 s x 1.77). The 415.1 ghost populations spot check: forced k = 0 and 2, a second emitter at two levels, the pool alone, and the refine-off k = 2 draw that pins the ghost rule's release, 2.8 GHz, one draw each
-validate_async_dsss_pool_scene           9.2  # NEW: the pool scene's instrument, a dev-box estimate (5.2 s x 1.77). Five schedules a carrier, 0.08 s of the stream on 1, 3 and 8 threads against one dp_air scene, the scorer's controls, and 3 s of one emitter on the pool
+validate_async_dsss_pool_constellation   8.7  # NEW: the constellation's count, a dev-box estimate (4.9 s x 1.77). Two days of one station's passes against who is above the mask, eight draws of errors and phases against the closed-form rate, and a 0.04 s walk of a tenth of them
+validate_async_dsss_pool_scene          11.2  # NEW: the pool scene's instrument, a dev-box estimate (6.3 s x 1.77). Five schedules a carrier, 0.08 s of the stream on 1, 3 and 8 threads against one dp_air scene, the scorer's controls, 3 s of one emitter on the pool, and a window of the constellation against the count
 validate_async_dsss_receiver_delay       3.9  # NEW: 1.32 s on the ARM64 box, whose sweep ran at x0.34 of this table
 validate_async_dsss_receiver_refine     22.9  # CI's sweep job, four runners (#3421, #3425, #3468 and its rerun): 18.37, 23.58, 23.68, 18.40 s, x1.75-1.86 of each run's median ratio; was 12.6, a dev-box estimate (7.1 s x 1.77) awaiting this measurement (#3447 review)
 validate_async_dsss_receiver_refine_hits 43.0  # NEW (#4006): the refine's fine estimate on 40 of the search's own hits at 4 dB and 20 seeds past the bound: 24.3 s on a loaded dev box x 1.77, an estimate awaiting CI's own

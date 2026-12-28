@@ -518,6 +518,7 @@ when you attached, each on the sample that closed it.
 | `rx.code.early`, `rx.code.late`  | an echo: both above 0.54, where a clean signal has them           |
 | `rx.despread.i`, `rx.despread.q` | a phase jump, a carrier left over, code without data              |
 | `rx.coast`, `rx.hold`            | when the loops coast, and when the hold point moves               |
+| `rx.polarity_known`              | when the sign of the bits is known, and each loss that ends it    |
 
 **Does the code move with the carrier?** Motion shifts both by the same share,
 so the two loops can be held against each other. `rx.code.nco` is the code's rate
@@ -622,6 +623,8 @@ sign, and multiplies what follows by it:
     turn round. While it is 0 the symbols go on coming with the last sign, so
     they may be inverted. They are not revised later.
 - `polarity` is the sign applied: +1, or -1 for an inverted lock.
+
+The probe `rx.polarity_known` says on which input sample it rose.
 
 It is off by default on `AsyncDsssReceiver`, and on at `Ccsds415Receiver` and in
 `Ccsds415Pool`, whose frame has the window. The pool shows it as

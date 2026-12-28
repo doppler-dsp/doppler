@@ -6943,12 +6943,13 @@ _test_tlm_names_documented (void)
   static const char *const children[]
       = { "rx.car.", "rx.code.", "rx.demod.",
           "rx.acq.", "rx.ref.",  "rx.ref_fine." };
-  static const char *const own[]
-      = { "rx.state",      "rx.handover_hz", "rx.refused", "rx.sym.lock",
-          "rx.sym.locked", "rx.ho_src",      "rx.cn0",     "rx.phase.car",
-          "rx.phase.code", "rx.had_lock",    "rx.coast",   "rx.hold",
-          "rx.release",    "rx.sym.num",     "rx.sym.den", "rx.epoch.n",
-          "rx.despread.i", "rx.despread.q" };
+  static const char *const own[] = {
+    "rx.state",          "rx.handover_hz", "rx.refused",   "rx.sym.lock",
+    "rx.sym.locked",     "rx.ho_src",      "rx.cn0",       "rx.phase.car",
+    "rx.phase.code",     "rx.had_lock",    "rx.coast",     "rx.hold",
+    "rx.release",        "rx.sym.num",     "rx.sym.den",   "rx.epoch.n",
+    "rx.polarity_known", "rx.despread.i",  "rx.despread.q"
+  };
   enum
   {
     N_CHILD = sizeof children / sizeof children[0],
@@ -11390,9 +11391,12 @@ _test_reference_second_detection_resets_the_sign (void)
  *   the same and its sign never known;
  * - after the return, no run of symbols is inverted once the sign is known,
  *   and some are before it (or the case shows nothing);
- * - with the input cut another way the outputs are the same.
+ * - with the input cut another way the outputs are the same;
+ * - ".polarity_known" says, once a code period, whether the sign was known as
+ *   that period began, on its first sample.
  *
- * Sabotage: the sign left up in a loss -> red; the ring kept through one, so
+ * Sabotage: the probe read from another flag, or after the period -> red; the
+ * sign left up in a loss -> red; the ring kept through one, so
  * that a window begins before the flag -> red; the flip held off while the
  * sign is unknown -> red; the signs applied once a call -> red. */
 static int
@@ -11436,16 +11440,36 @@ _test_reference_a_loss_takes_the_sign_down (void)
                             rx[r], DP_CCSDS_415_CODE_ONLY_SYM)
                         == DP_OK);
         }
-      size_t since = 0, unheld = 0, early = 0, dropped = 0, apart = 0,
-             back_at = 0, losses = 0;
-      int    was = 0, was_sym = 0, sign = 1;
+      dp_tlm_t *tlm = dp_tlm_create (1u << 12);
+      DP_REQUIRE (tlm != NULL);
+      DP_REQUIRE (
+          dp_async_dsss_receiver_set_telemetry (rx[0], tlm, "rx", UINT32_MAX)
+          == DP_OK);
+      DP_REQUIRE (dp_tlm_set_decim (tlm, "rx.polarity_known", 1) == DP_OK);
+      const int id_known = dp_tlm_probe_id (tlm, "rx.polarity_known");
+      size_t    reports = 0, unlike = 0;
+      size_t    since = 0, unheld = 0, early = 0, dropped = 0, apart = 0,
+                back_at = 0, losses = 0;
+      int       was = 0, was_sym = 0, sign = 1;
       for (size_t pos = 0; pos < tot; pos += step)
         {
           const size_t take = pos + step <= tot ? step : tot - pos;
           const size_t n0   = n[0];
+          /* A call that began tracking runs one period, from what is carried;
+             the hand-over's own catches up on several. */
+          const int      ran    = dp_async_dsss_receiver_get_tracking (rx[0]);
+          const uint64_t begins = rx[0]->samples_in - rx[0]->car_carry_len;
+          dp_tlm_set_now (tlm, pos);
           for (int r = 0; r < 2; r++)
             n[r] += dp_async_dsss_receiver_steps (rx[r], x + pos, take,
                                                   out[r] + n[r], cap - n[r]);
+          dp_tlm_rec_t rec[256];
+          for (size_t k = 0, m = dp_tlm_read (tlm, 0, rec, 256); k < m; k++)
+            if (ran && rec[k].probe == id_known)
+              {
+                reports++;
+                unlike += rec[k].n != begins || rec[k].value != (float)was;
+              }
           const int sym = dp_async_dsss_receiver_get_symbol_locked (rx[0]);
           const int now = dp_async_dsss_receiver_get_polarity_known (rx[0]);
           const int pol = dp_async_dsss_receiver_get_polarity (rx[0]);
@@ -11480,6 +11504,9 @@ _test_reference_a_loss_takes_the_sign_down (void)
       DP_CHECK_MSG (early == 0, "known from a window wholly after the flag");
       DP_CHECK_MSG (dropped == 0, "and for as long as the flag is up");
       DP_CHECK_MSG (losses > 0, "the loss took the sign down");
+      DP_CHECK_MSG (reports > tot / step / 2 && unlike == 0,
+                    "the probe says so, on each period's first sample");
+      DP_CHECK (dp_tlm_dropped (tlm) == 0);
       DP_CHECK_MSG (apart == 0, "nothing but the last sign was applied");
       DP_REQUIRE (back_at > 200 && back_at + 200 < n[0]);
       size_t inv_before = 0, inv_after = 0;
@@ -11508,6 +11535,7 @@ _test_reference_a_loss_takes_the_sign_down (void)
           dp_async_dsss_receiver_destroy (rx[r]);
           free (out[r]);
         }
+      dp_tlm_destroy (tlm);
       free (x);
       free (bits);
     }

@@ -2837,6 +2837,7 @@ Each loop reports under the prefix, at its own update rate:
 * "&lt;prefix&gt;.ref"  CarrierAcquisition's ([**dp\_carrier\_acq\_set\_telemetry()**](carrier__acq__core_8h.md#function-dp_carrier_acq_set_telemetry): ".stat", ".thr", ".hz", ".n", ".ready"), once per tested block while refining: registered only on a receiver whose refine runs it, the fine estimate off.
 * "&lt;prefix&gt;.state", "&lt;prefix&gt;.handover\_hz", "&lt;prefix&gt;.refused", "&lt;prefix&gt;.ho\_src", "&lt;prefix&gt;.phase.car" and "&lt;prefix&gt;.phase.code"  the lifecycle (a dp\_async\_dsss\_rx\_state\_t), the Doppler the chain was built from (Hz), the refused hits, the hand-over's source (DP\_ASYNC\_DSSS\_RX\_HO\_\*) and, while tracking, the loops' NCO phases (cycles, chips), with the status;
 * "&lt;prefix&gt;.had\_lock", "&lt;prefix&gt;.coast" and "&lt;prefix&gt;.hold"  the loop control the receiver decides once a code period from the code and symbol flags, each 0 or 1: whether both have been up together since the seed (from then on the loops coast rather than run free), whether this period coasts (both down: the carrier restored to its hold point's frequency, running on from the phase it has, the code loop dead-reckoning  one decision drives both loops), and whether this period re-marked the code loop's hold point (both up; always 0 with carrier\_freq\_hz set, where the seed's stays; the carrier's moves whenever both are up); once per code period while tracking;
+* "&lt;prefix&gt;.polarity\_known"  whether the sign of the symbols is known, 0 or 1 ([**dp\_async\_dsss\_receiver\_get\_polarity\_known()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_get_polarity_known)), as each period begins; always 0 with the reference off; once per code period while tracking;
 * "&lt;prefix&gt;.release"  the release clock: how long both flags have been down (the symbol flag alone with reacquire), as a fraction of the hold time, so the receiver is released once it passes 1; 0 while a flag is up and when there is no release rule. With the status, and on the last sample of the code period that released it.
 
 
@@ -2883,7 +2884,7 @@ DP\_OK, or DP\_ERR\_INVALID on decim 0, a prefix too long for some probe's name 
 ...                                                    "rx.refu")))
 ['rx.had_lock', 'rx.handover_hz', 'rx.ho_src', 'rx.hold', 'rx.refused', 'rx.state', 'rx.sym.den', 'rx.sym.lock', 'rx.sym.locked', 'rx.sym.num']
 >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.p", "rx.cn")))
-['rx.cn0', 'rx.phase.car', 'rx.phase.code']
+['rx.cn0', 'rx.phase.car', 'rx.phase.code', 'rx.polarity_known']
 >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ref"))
 ['rx.ref_fine.fill', 'rx.ref_fine.hz', 'rx.ref_fine.i', 'rx.ref_fine.n', 'rx.ref_fine.q', 'rx.ref_fine.snr_db', 'rx.ref_fine.thr_db', 'rx.refused']
 >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ep"))

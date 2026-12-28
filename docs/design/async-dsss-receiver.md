@@ -2685,8 +2685,8 @@ what it reports happened, the same however the input is cut into blocks
 compared by their samples.
 
 - **A code period's** records, the code loop's and the carrier loop's, are on
-    the sample that closed it. The loop control's are what the period
-    runs with, so they are on its first sample.
+    the sample that closed it. The loop control's, and whether the sign is
+    known, are what the period runs with, so they are on its first sample.
 - **A symbol's** are on the sample of the partial sum it came out with. That is
     later than it was sent by the filters' delay, and a symbol is asynchronous
     to the code: about 1.05 code periods long at 2.2 GHz and 1.33 at 2.8 GHz.

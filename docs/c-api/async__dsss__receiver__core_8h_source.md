@@ -406,6 +406,7 @@ typedef struct
   dp_tlm_event_t tlm_status;   
   uint64_t tlm_due;            
   int      tlm_state_was;      
+  int32_t tlm_pol_known; 
   dp_tlm_event_t tlm_desp; 
   int32_t tlm_desp_i;    
   int32_t tlm_desp_q;    

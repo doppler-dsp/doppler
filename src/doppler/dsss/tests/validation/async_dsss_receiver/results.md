@@ -357,41 +357,42 @@ With a refine the loop is third order and has no such limit. What it can fail on
 
 | what happens | Es/N0 | draws | ends `locked` | `locked` after, median | worst | longest false `locked` | let go | inverted, `locked` | and `polarity_known` |
 |---|---|---|---|---|---|---|---|---|---|
-| another signal, 0 s after the first | 4 dB | 160 | 160 | 1,155 ms | 1,664 ms | 43 ms | 160 | 23 | 0 |
+| another signal, 0 s after the first | 4 dB | 160 | 160 | 1,158 ms | 1,664 ms | 43 ms | 160 | 23 | 0 |
 | another signal, 0 s after the first | 10 dB | 160 | 160 | 945 ms | 1,193 ms | 46 ms | 160 | 50 | 0 |
-| another signal, 0.3 s after the first | 4 dB | 160 | 160 | 873 ms | 1,368 ms | 0 ms | 160 | 17 | 0 |
+| another signal, 0.3 s after the first | 4 dB | 160 | 160 | 872 ms | 1,368 ms | 0 ms | 160 | 17 | 0 |
 | another signal, 0.3 s after the first | 10 dB | 160 | 160 | 644 ms | 872 ms | 0 ms | 160 | 41 | 0 |
-| another signal, 1 s after the first | 4 dB | 160 | 160 | 832 ms | 1,466 ms | 0 ms | 160 | 18 | 0 |
+| another signal, 1 s after the first | 4 dB | 160 | 160 | 837 ms | 1,466 ms | 0 ms | 160 | 18 | 0 |
 | another signal, 1 s after the first | 10 dB | 160 | 160 | 598 ms | 861 ms | 0 ms | 160 | 40 | 0 |
-| the same signal, back after 0.05 s | 4 dB | 80 | 80 | 122 ms | 277 ms | 0 ms | 0 | 3 | 0 |
+| the same signal, back after 0.05 s | 4 dB | 80 | 80 | 122 ms | 270 ms | 0 ms | 0 | 4 | 0 |
 | the same signal, back after 0.05 s | 10 dB | 80 | 80 | 134 ms | 255 ms | 0 ms | 0 | 12 | 0 |
-| the same signal, back after 0.1 s | 4 dB | 80 | 80 | 143 ms | 542 ms | 0 ms | 0 | 9 | 0 |
+| the same signal, back after 0.1 s | 4 dB | 80 | 80 | 144 ms | 538 ms | 0 ms | 0 | 9 | 0 |
 | the same signal, back after 0.1 s | 10 dB | 80 | 80 | 156 ms | 304 ms | 0 ms | 0 | 18 | 0 |
-| the same signal, back after 0.2 s | 4 dB | 80 | 80 | 362 ms | 1,271 ms | 0 ms | 2 | 9 | 0 |
-| the same signal, back after 0.2 s | 10 dB | 80 | 80 | 202 ms | 429 ms | 0 ms | 0 | 17 | 0 |
-| the same signal, back after 0.3 s | 4 dB | 80 | 80 | 802 ms | 1,272 ms | 0 ms | 80 | 7 | 0 |
+| the same signal, back after 0.2 s | 4 dB | 80 | 80 | 369 ms | 1,274 ms | 0 ms | 2 | 8 | 0 |
+| the same signal, back after 0.2 s | 10 dB | 80 | 80 | 211 ms | 429 ms | 0 ms | 0 | 17 | 0 |
+| the same signal, back after 0.3 s | 4 dB | 80 | 80 | 809 ms | 1,272 ms | 0 ms | 80 | 7 | 0 |
 | the same signal, back after 0.3 s | 10 dB | 80 | 80 | 641 ms | 877 ms | 0 ms | 79 | 21 | 0 |
-| the same signal, back after 0.5 s | 4 dB | 80 | 80 | 806 ms | 1,289 ms | 0 ms | 80 | 14 | 0 |
+| the same signal, back after 0.5 s | 4 dB | 80 | 80 | 793 ms | 1,290 ms | 0 ms | 80 | 15 | 0 |
 | the same signal, back after 0.5 s | 10 dB | 80 | 80 | 597 ms | 906 ms | 0 ms | 80 | 16 | 0 |
-| the same signal, back after 1 s | 4 dB | 80 | 80 | 800 ms | 1,123 ms | 0 ms | 80 | 6 | 0 |
+| the same signal, back after 1 s | 4 dB | 80 | 80 | 798 ms | 1,262 ms | 0 ms | 80 | 6 | 0 |
 | the same signal, back after 1 s | 10 dB | 80 | 80 | 594 ms | 932 ms | 0 ms | 80 | 16 | 0 |
 | no data for 1 s, after data | 4 dB | 8 | 8 | 1 ms | 1 ms | 0 ms | 0 | 0 | 0 |
 | no data for 1 s, after data | 10 dB | 8 | 8 | 1 ms | 1 ms | 0 ms | 0 | 0 | 0 |
-| no data for 10 s, after data | 4 dB | 8 | 8 | 520 ms | 678 ms | 0 ms | 0 | 0 | 0 |
+| no data for 10 s, after data | 4 dB | 8 | 8 | 508 ms | 856 ms | 0 ms | 0 | 0 | 0 |
 | no data for 10 s, after data | 10 dB | 8 | 8 | 1 ms | 1 ms | 0 ms | 0 | 0 | 0 |
-| no data for 60 s, after data | 4 dB | 8 | 8 | 656 ms | 792 ms | 0 ms | 0 | 0 | 0 |
+| no data for 60 s, after data | 4 dB | 8 | 8 | 431 ms | 978 ms | 0 ms | 0 | 0 | 0 |
 | no data for 60 s, after data | 10 dB | 8 | 8 | 1 ms | 1 ms | 0 ms | 0 | 0 | 0 |
-| no data for 1 s, from the arrival | 4 dB | 8 | 8 | 429 ms | 775 ms | 0 ms | 0 | 0 | 0 |
+| no data for 1 s, from the arrival | 4 dB | 8 | 8 | 408 ms | 775 ms | 0 ms | 0 | 0 | 0 |
 | no data for 1 s, from the arrival | 10 dB | 8 | 8 | 291 ms | 361 ms | 0 ms | 0 | 0 | 0 |
-| no data for 10 s, from the arrival | 4 dB | 8 | 8 | 393 ms | 479 ms | 0 ms | 0 | 0 | 0 |
+| no data for 10 s, from the arrival | 4 dB | 8 | 8 | 377 ms | 539 ms | 0 ms | 0 | 0 | 0 |
 | no data for 10 s, from the arrival | 10 dB | 8 | 8 | 265 ms | 401 ms | 0 ms | 0 | 0 | 0 |
-| no data for 60 s, from the arrival | 4 dB | 8 | 8 | 755 ms | 876 ms | 0 ms | 0 | 0 | 0 |
+| no data for 60 s, from the arrival | 4 dB | 8 | 8 | 527 ms | 614 ms | 0 ms | 0 | 0 | 0 |
 | no data for 60 s, from the arrival | 10 dB | 8 | 8 | 301 ms | 434 ms | 0 ms | 0 | 0 | 0 |
 | a steady signal for 600 s | 4 dB | 4 | 4 | 1 ms | 1 ms | 0 ms | 0 | 0 | 0 |
-| another signal at once, on the held code phase and half the symbol rate off | 4 dB | 80 | 80 | 1,243 ms | 2,156 ms | 142 ms | 80 | 5 | 0 |
-| another signal at once, on the held code phase and half the symbol rate off | 10 dB | 80 | 80 | 1,970 ms | 6,939 ms | 229 ms | 80 | 32 | 0 |
+| another signal at once, on the held code phase and half the symbol rate off | 4 dB | 80 | 80 | 1,242 ms | 2,396 ms | 103 ms | 80 | 10 | 0 |
+| another signal at once, on the held code phase and half the symbol rate off | 10 dB | 80 | 80 | 1,935 ms | 5,949 ms | 234 ms | 80 | 31 | 0 |
+| another signal at once, on the held code phase and half the symbol rate off | 14 dB | 80 | 80 | 3,205 ms | 12,713 ms | 266 ms | 80 | 35 | 0 |
 
-The last three columns count draws. The symbols right after a loss can be inverted under `locked`, and `polarity_known` says so: it is 0 until a code-only window has been read since the symbol lock came back. The last rows are the known limit, and nothing is claimed of them: the new signal has to land within a chip of the held code phase, before the old one is let go. The symbol lock flag can then come up again and again on the wrong carrier, and each time the release clock starts from 0. These rows are watched for 15 s and the others for 5 s.
+The last three columns count draws. The symbols right after a loss can be inverted under `locked`, and `polarity_known` says so: it is 0 until a code-only window has been read since the symbol lock came back. The last rows are the known limit, and nothing is claimed of them: the new signal has to land within a chip of the held code phase, before the old one is let go. The symbol lock flag can then come up again and again on the wrong carrier, and each time the release clock starts from 0. These rows are watched for 30 s and the others for 5 s; a `worst` of none is a draw that was not `locked` on the new signal by then. The worst is the longest of these draws, not a bound.
 
 192 of the draws gave a second receiver the same input in calls of a second and not of 4,096 samples. 192 of them gave the same symbols, byte for byte, and ended in the same state at the same sample.
 
@@ -454,7 +455,7 @@ The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits retired with 
 | PASS | [415.1-B-1, 4 and 10 dB, both links] the same signal returns, and every draw ends `locked` on it: 960 draws |
 | PASS | [415.1-B-1, both links] a stretch with no data, up to 60 s, is never let go: 96 draws |
 | PASS | [415.1-B-1, both links] a steady signal is never let go in 600 s, at 4 dB: 4 draws |
-| PASS | [415.1-B-1] no run of symbols is inverted while `locked` and `polarity_known` are both up (337 draws have one under `locked` alone) |
+| PASS | [415.1-B-1] no run of symbols is inverted while `locked` and `polarity_known` are both up (338 draws have one under `locked` alone) |
 | PASS | [415.1-B-1] a signal that leaves, returns or carries no data gives the same symbols and the same release in calls of a second: 192 of 192 draws, byte for byte |
 | PASS | [415.1-B-1, 4 and 10 dB, both carriers] the code phase on every telemetry record while tracking is within 0.01 chip of the receiver's code against the emitter's |
 | PASS | [2.8 GHz 10 dB] and the limit rejects phases 0.5 chip off |

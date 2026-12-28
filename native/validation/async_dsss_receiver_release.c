@@ -99,7 +99,8 @@
  *               receiver stays on it
  *   steady      nothing happens, for ten minutes at 4 dB
  *   held-phase  the known limit, printed and not claimed: another signal takes
- *               over at once, on the held code phase, half the symbol rate off
+ *               over at once, on the held code phase, half the symbol rate
+ *               off; at 14 dB too
  *
  * A row says whether the receiver ends `locked` on the signal that is there,
  * the time to that from the signal's arrival, how often it left tracking, and
@@ -535,7 +536,7 @@ crossing_in_watch (int ev)
 #define LV_PUSH 4096u
 #define LV_LOCK_S 10.0  /* the first signal's lock, or the draw is no draw */
 #define LV_WATCH_S 5.0  /* the watch from the arrival, or the data's return */
-#define LV_LIMIT_S 15.0 /* the known limit's: some take past ten */
+#define LV_LIMIT_S 30.0 /* the known limit's: some take past fifteen */
 #define LV_HOLD_S 0.2   /* `locked` this long is locked                      */
 #define LV_ON_HZ 100.0  /* on the signal: its carrier and its chip */
 #define LV_ON_CHIP 1.0
@@ -551,30 +552,33 @@ enum
   LV_HELD_PHASE
 };
 
+static const double lv_es[] = { 4.0, 10.0, 14.0 };
+#define LV_LEVELS (sizeof lv_es / sizeof lv_es[0])
+
 static const struct
 {
   const char *name;
   int         kind;
-  double      t_s;  /* the gap, or how long the stretch lasts */
-  int         es10; /* 10 dB too */
+  double      t_s;    /* the gap, or how long the stretch lasts */
+  unsigned    levels; /* of lv_es, from the first */
 } lv_row[] = {
-  { "other", LV_OTHER, 0.0, 1 },
-  { "other", LV_OTHER, 0.3, 1 },
-  { "other", LV_OTHER, 1.0, 1 },
-  { "same", LV_SAME, 0.05, 1 },
-  { "same", LV_SAME, 0.1, 1 },
-  { "same", LV_SAME, 0.2, 1 },
-  { "same", LV_SAME, 0.3, 1 },
-  { "same", LV_SAME, 0.5, 1 },
-  { "same", LV_SAME, 1.0, 1 },
-  { "code", LV_CODE, 1.0, 1 },
-  { "code", LV_CODE, 10.0, 1 },
-  { "code", LV_CODE, 60.0, 1 },
-  { "code", LV_CODE_FIRST, 1.0, 1 },
-  { "code", LV_CODE_FIRST, 10.0, 1 },
-  { "code", LV_CODE_FIRST, 60.0, 1 },
-  { "steady", LV_STEADY, 600.0, 0 },
-  { "held-phase", LV_HELD_PHASE, 0.0, 1 },
+  { "other", LV_OTHER, 0.0, 2 },
+  { "other", LV_OTHER, 0.3, 2 },
+  { "other", LV_OTHER, 1.0, 2 },
+  { "same", LV_SAME, 0.05, 2 },
+  { "same", LV_SAME, 0.1, 2 },
+  { "same", LV_SAME, 0.2, 2 },
+  { "same", LV_SAME, 0.3, 2 },
+  { "same", LV_SAME, 0.5, 2 },
+  { "same", LV_SAME, 1.0, 2 },
+  { "code", LV_CODE, 1.0, 2 },
+  { "code", LV_CODE, 10.0, 2 },
+  { "code", LV_CODE, 60.0, 2 },
+  { "code", LV_CODE_FIRST, 1.0, 2 },
+  { "code", LV_CODE_FIRST, 10.0, 2 },
+  { "code", LV_CODE_FIRST, 60.0, 2 },
+  { "steady", LV_STEADY, 600.0, 1 },
+  { "held-phase", LV_HELD_PHASE, 0.0, 3 },
 };
 
 /* The runs of wrong symbols, of those scored one after another. */
@@ -896,28 +900,29 @@ lv_rows (const uint8_t *code, const char *what, unsigned draws, unsigned shard,
          unsigned shards, int twin)
 {
   static const double fcs[] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
-  static const double ess[] = { 4.0, 10.0 };
   unsigned            at    = 0;
   printf ("case,t_s,fc_ghz,esn0_db,link,draw,settled,ends_on,back_ms,left,"
           "false_ms,false_run_ms,locked_sym,locked_wrong,locked_runs,"
           "known_sym,known_wrong,known_runs\n");
   for (size_t r = 0; r < sizeof lv_row / sizeof lv_row[0]; r++)
-    for (int c = 0; c < 8; c++)
+    for (unsigned c = 0; c < 4 * LV_LEVELS; c++)
       for (unsigned d = 0; d < draws; d++)
         {
-          const double es = ess[c >> 1 & 1];
+          const unsigned lv  = c / 2 % LV_LEVELS;
+          const int      raw = c / 2 >= LV_LEVELS;
+          const double   es  = lv_es[lv];
           if ((strcmp (what, "all") && strcmp (what, lv_row[r].name))
-              || (es > 4.0 && !lv_row[r].es10) || at++ % shards != shard)
+              || lv >= lv_row[r].levels || at++ % shards != shard)
             continue;
           lv_out_t o;
-          DP_REQUIRE (lv_draw (code, fcs[c & 1], es, c >> 2, r, d, twin, &o)
+          DP_REQUIRE (lv_draw (code, fcs[c & 1], es, raw, r, d, twin, &o)
                       == 0);
           printf ("%s%s,%g,%.1f,%.0f,%s,%u,%d,%d,%.1f,%zu,%.1f,%.1f,%zu,%zu,"
                   "%zu,%zu,%zu,%zu\n",
                   lv_row[r].name,
                   lv_row[r].kind == LV_CODE_FIRST ? "-first" : "",
-                  lv_row[r].t_s, fcs[c & 1] / 1e9, es, c >> 2 ? "raw" : "pre",
-                  d, o.settled, o.ends_on, o.back_ms, o.left, o.false_ms,
+                  lv_row[r].t_s, fcs[c & 1] / 1e9, es, raw ? "raw" : "pre", d,
+                  o.settled, o.ends_on, o.back_ms, o.left, o.false_ms,
                   o.false_run_ms, o.sense[0].scored, o.sense[0].wrong,
                   o.sense[0].runs, o.sense[1].scored, o.sense[1].wrong,
                   o.sense[1].runs);

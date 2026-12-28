@@ -1090,8 +1090,10 @@ def section_leaves(rows: Rows, cuts: Rows) -> None:
         "them: the new signal has to land within a chip of the held code "
         "phase, before the old one is let go. The symbol lock flag can then "
         "come up again and again on the wrong carrier, and each time the "
-        "release clock starts from 0. These rows are watched for 15 s and "
-        "the others for 5 s."
+        "release clock starts from 0. These rows are watched for 30 s and "
+        "the others for 5 s; a `worst` of none is a draw that was not "
+        "`locked` on the new signal by then. The worst is the longest of "
+        "these draws, not a bound."
     )
     R.md()
     R.md(

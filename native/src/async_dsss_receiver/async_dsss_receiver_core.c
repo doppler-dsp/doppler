@@ -1741,6 +1741,7 @@ adr_seed_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
 
   s->had_lock      = 0; /* a fresh chain pulls in before it may coast */
   s->car_carry_len = 0;
+  s->cn0_seen      = dp_dll_get_lock_decisions (s->dll); /* none yet */
   adr_strobe_build (s);
 }
 

@@ -1377,6 +1377,36 @@ adr_status_restart (dp_async_dsss_receiver_state_t *s)
   s->tlm_state_was = s->state;
 }
 
+/* The input samples behind a call's end whose status waits: a hand-over can
+   still start there, and it is what says what the status is. */
+static uint64_t
+adr_status_wait (const dp_async_dsss_receiver_state_t *s)
+{
+  if (s->state == DP_ASYNC_DSSS_RX_SEARCHING)
+    return s->srch_hist_cap;
+  if (s->state == DP_ASYNC_DSSS_RX_REFINING && !s->fine_on)
+    return s->refine_hist_cap;
+  return 0;
+}
+
+/* The status goes on where the receiver the state is from stopped: the periods
+   still waiting are due, and so is the change of state of a pooled receiver
+   seeded since its last sample. Such a receiver takes seeds from outside alone
+   and was idle before. A reset() since then looks like one long told. */
+static void
+adr_status_resume (dp_async_dsss_receiver_state_t *s)
+{
+  const uint64_t wait = adr_status_wait (s);
+  const int      seeded
+      = s->refine ? DP_ASYNC_DSSS_RX_REFINING : DP_ASYNC_DSSS_RX_TRACKING;
+  s->tlm_due
+      = adr_period_start_at ((double)s->code_len * s->spc,
+                             s->samples_in > wait ? s->samples_in - wait : 0);
+  s->tlm_state_was = s->pooled && s->state == seeded && !s->state_samples
+                         ? DP_ASYNC_DSSS_RX_IDLE
+                         : s->state;
+}
+
 /* ── The epoch count, "<prefix>.epoch.n" (doppler#4079) ────────────────
  *
  * One number for every code period since the count began, whichever
@@ -1851,7 +1881,6 @@ adr_refine_period (dp_async_dsss_receiver_state_t *s,
   size_t n_dll = dp__dll_steps_at (
       s->refine_dll, s->car_wiped_buf, s->tsamps, s->refine_dll_out_buf,
       s->tlm ? s->refine_at : NULL, s->refine_dll_out_cap);
-  s->tlm_on = t0 + (double)(s->tsamps - 1);
   if (n_dll == 0)
     return;
   const adr_epochs_t ep = adr_epochs (s->refine_dll, t0, n_dll);
@@ -2198,15 +2227,18 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
 }
 
 /* The estimate just made, fine_hz and fine_snr_db, of @p n sums, and the
-   threshold it had to pass: all on the last sample of the dwell. */
+   threshold it had to pass: all on the last sample of the dwell, which the
+   refine's own counts say, so a restore between the two loses nothing. */
 static void
 adr_estimate_record (const dp_async_dsss_receiver_state_t *s, size_t n,
                      double thr)
 {
   const int32_t id[4]
       = { s->tlm_fine_hz, s->tlm_fine_snr, s->tlm_fine_n, s->tlm_fine_thr };
-  const double v[4] = { s->fine_hz, s->fine_snr_db, (double)n, thr };
-  adr_tlm_record (s, &s->tlm_estimate, s->tlm_on, id, v, 4);
+  const double   v[4]  = { s->fine_hz, s->fine_snr_db, (double)n, thr };
+  const uint64_t first = s->samples_in - s->refine_samples_fed;
+  const uint64_t taken = s->refine_periods * (uint64_t)s->tsamps;
+  adr_tlm_record (s, &s->tlm_estimate, (double)(first + taken - 1), id, v, 4);
 }
 
 /* The symbol lock's records, one an emitted symbol: the demodulator's carrier
@@ -2280,7 +2312,6 @@ adr_track_period_chain (dp_async_dsss_receiver_state_t *s,
     adr_epoch_begin (s, t0);
   size_t n_dll = adr_track_period (s, period, t0, s->track_dll_out_buf,
                                    s->track_dll_out_cap, &ep);
-  s->tlm_on    = t0 + (double)(s->tsamps - 1);
   if (s->tlm)
     adr_despread_records (s, n_dll, t0);
   /* One partial at a time: what comes out belongs to the partial that went
@@ -4020,21 +4051,17 @@ adr_steps_call (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
   size_t n_out = adr_steps (state, x, x_len, out, max_out);
   if (state->tlm && x_len)
     {
-      const double in = (double)state->samples_in;
-      const int    st = state->state;
+      const double in   = (double)state->samples_in;
+      const double wait = (double)adr_status_wait (state);
+      const int    st   = state->state;
       /* No despreader: the count goes on, less the samples a hit can still
          reach back into, so where it stops never depends on the push. */
       if (st != DP_ASYNC_DSSS_RX_REFINING && st != DP_ASYNC_DSSS_RX_TRACKING)
         adr_epoch_idle (state, in - (double)state->srch_hist_cap);
       /* The status too, and it waits as long for a hand-over that can start
          behind the call. */
-      const size_t back = st == DP_ASYNC_DSSS_RX_SEARCHING
-                              ? state->srch_hist_cap
-                          : st == DP_ASYNC_DSSS_RX_REFINING && !state->fine_on
-                              ? state->refine_hist_cap
-                              : 0;
-      adr_status_upto (state, in - (double)back,
-                       in - (double)state->car_carry_len, state->srch_n);
+      adr_status_upto (state, in - wait, in - (double)state->car_carry_len,
+                       state->srch_n);
     }
   return n_out;
 }
@@ -5017,6 +5044,6 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
   /* Nor does it carry the epoch count, which starts over here. */
   adr_epoch_restart (s, s->samples_in);
   s->cn0_seen = dp_dll_get_lock_decisions (s->dll);
-  adr_status_restart (s);
+  adr_status_resume (s);
   return DP_OK;
 }

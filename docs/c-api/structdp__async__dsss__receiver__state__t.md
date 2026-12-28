@@ -194,7 +194,6 @@ _Composed receiver state._ [More...](#detailed-description)
 |  int32\_t | [**tlm\_ho\_src**](#variable-tlm_ho_src)  <br> |
 |  int32\_t | [**tlm\_hold**](#variable-tlm_hold)  <br> |
 |  int64\_t | [**tlm\_off**](#variable-tlm_off)  <br> |
-|  double | [**tlm\_on**](#variable-tlm_on)  <br> |
 |  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_period**](#variable-tlm_period)  <br> |
 |  int32\_t | [**tlm\_phase\_car**](#variable-tlm_phase_car)  <br> |
 |  int32\_t | [**tlm\_phase\_code**](#variable-tlm_phase_code)  <br> |
@@ -3076,24 +3075,6 @@ int64_t dp_async_dsss_receiver_state_t::tlm_off;
 
 
 The context's index less the receiver's own count of input samples, for this call. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable tlm\_on 
-
-```C++
-double dp_async_dsss_receiver_state_t::tlm_on;
-```
-
-
-
-The last input sample the chain has run, by the receiver's own count. 
  
 
 

@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 
 __all__ = [
+    "HANG_S",
     "build_dir",
     "exe",
     "extensions",
@@ -34,6 +35,15 @@ __all__ = [
     "nested_make_env",
     "repo_root",
 ]
+
+# How long a test waits for a program it started before it calls it hung, s.
+# Not a speed limit: the coverage build runs an example of 19 s for over 300,
+# and a runner may be slower again. The rule for a CI job that uses it: this
+# plus the latest start of the tests stays under the job's timeout-minutes, so
+# that a hang is named by its test, and not lost with a killed job. They start
+# up to 26 minutes in, in the coverage job about 49, and those jobs have 90.
+# The Makefile's C_EXAMPLE_TIMEOUT is the same number.
+HANG_S = 1800
 
 
 def repo_root(start: Path | str | None = None) -> Path:

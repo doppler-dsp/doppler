@@ -87,6 +87,7 @@ from doppler.tests._docs_snippet_common import (
     page_text,
     resolve_snippets,
 )
+from doppler.tests._repo import HANG_S
 
 pytestmark = pytest.mark.docs_snippets
 
@@ -672,12 +673,12 @@ def _check_fence(
         start_new_session=True,
     )
     try:
-        _, err_b = proc.communicate(timeout=120)
+        _, err_b = proc.communicate(timeout=HANG_S)
     except subprocess.TimeoutExpired:
         os.killpg(proc.pid, signal.SIGKILL)
         proc.wait()
         raise AssertionError(
-            f"{blockid} timed out after 120 s (process group "
+            f"{blockid} still running after {HANG_S} s (process group "
             f"killed):\n--- fence ---\n{code}"
         ) from None
     stderr = err_b.decode(errors="replace")

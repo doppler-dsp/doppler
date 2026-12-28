@@ -57,7 +57,7 @@ from doppler.tests._docs_snippet_common import iter_fences as _iter_fences_raw
 from doppler.tests._docs_snippet_common import (
     resolve_snippets as _resolve_snippets,
 )
-from doppler.tests._repo import build_dir
+from doppler.tests._repo import HANG_S, build_dir
 
 IGNORE_FILE = DOCS / ".c-doc-snippet-ignore"
 # NOT `REPO / "build"`: the coverage job builds only `build-cov`, so a
@@ -75,9 +75,6 @@ BUILD_DIR = build_dir()
 # to the number instead of being an exclusion.
 _INSTRUMENTED = bool(os.environ.get("LLVM_PROFILE_FILE"))
 _COVERAGE_CFLAGS = ["-fprofile-instr-generate", "-fcoverage-mapping"]
-
-# Per-snippet wall-clock budget (compile + run combined).
-SNIPPET_TIMEOUT_S = 30
 
 # Generated / non-authored trees are never gated (matches the Python gate).
 _EXCLUDED_PARTS = frozenset({"c-api", "archive"})
@@ -230,11 +227,11 @@ def _compile_and_run(blockid, code, tmp_path, run=True, extra_cflags=()):
             compile_cmd,
             capture_output=True,
             text=True,
-            timeout=SNIPPET_TIMEOUT_S,
+            timeout=HANG_S,
         )
     except subprocess.TimeoutExpired as exc:
         raise AssertionError(
-            f"{blockid}: compile exceeded {SNIPPET_TIMEOUT_S}s"
+            f"{blockid}: compile still going after {HANG_S}s"
         ) from exc
     if compiled.returncode != 0:
         raise AssertionError(
@@ -251,13 +248,13 @@ def _compile_and_run(blockid, code, tmp_path, run=True, extra_cflags=()):
             [str(exe)],
             capture_output=True,
             text=True,
-            timeout=SNIPPET_TIMEOUT_S,
+            timeout=HANG_S,
             cwd=tmp_path,
         )
     except subprocess.TimeoutExpired as exc:
         raise AssertionError(
-            f"{blockid}: run exceeded {SNIPPET_TIMEOUT_S}s -- trim it, "
-            f"move it to a tested example (--8<--), or mark it skip="
+            f"{blockid}: still running after {HANG_S}s, so it hangs -- "
+            f"fix it, or mark it skip="
         ) from exc
     if ran.returncode != 0:
         raise AssertionError(

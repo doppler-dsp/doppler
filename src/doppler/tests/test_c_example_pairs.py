@@ -43,7 +43,7 @@ import time
 
 import pytest
 
-from doppler.tests._repo import build_dir, repo_root
+from doppler.tests._repo import HANG_S, build_dir, repo_root
 
 pytestmark = pytest.mark.examples
 
@@ -236,8 +236,8 @@ def _result_lines(text: str) -> list[str]:
 
 
 # `examples_wallclock` (pyproject.toml): each case runs a whole example under
-# a 300 s wall-clock limit, and under xdist it competes with every other
-# worker for the cores it needs to finish. Measured 2026-10-22:
+# a guard against a hang (`HANG_S`), and under xdist it competes with every
+# other worker for the cores it needs to finish. Measured 2026-10-22:
 # async_dsss_receiver_415_demo.py takes 21 s on an optimized build and 102 s
 # on the coverage build (llvm instrumentation, -O0) with a 20-core box to
 # itself; on CI's 4-vCPU coverage leg, sharing the machine with `-n auto`,
@@ -261,7 +261,7 @@ def test_twins_print_the_same_lines(name: str, tmp_path) -> None:
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
-        timeout=300,
+        timeout=HANG_S,
     )
     c = subprocess.run(
         [str(binary)],
@@ -269,7 +269,7 @@ def test_twins_print_the_same_lines(name: str, tmp_path) -> None:
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
-        timeout=300,
+        timeout=HANG_S,
     )
     assert py.returncode == 0, py.stderr[-2000:]
     assert c.returncode == 0, c.stderr[-2000:]
@@ -304,7 +304,7 @@ def test_415_demo_rate_is_the_fixtures_r_env() -> None:
         [str(binary), "--design"],
         capture_output=True,
         text=True,
-        timeout=300,
+        timeout=HANG_S,
         check=True,
     ).stdout.splitlines()
     i = out.index("# pass")

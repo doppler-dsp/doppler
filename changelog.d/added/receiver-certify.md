@@ -3,6 +3,6 @@
     pre-compensation at 11 and 12 MSa/s, and the errors and lock times against a
     release you name. `make validate-async-receiver-rate` also holds the link
     without pre-compensation over the peak of its steepest pass, and
-    `make validate-async-receiver-events` draws fades, swaps and Doppler steps at
+    `make validate-async-receiver-events` draws fades and changes of signal at
     random. The design page lists what each one asserts
     ([#982](https://github.com/doppler-dsp/doppler/issues/982)).

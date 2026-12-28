@@ -4020,7 +4020,7 @@ class Ccsds415Receiver:
         The refine stage on (true) or off.
     sample_rate : float, default DP_CCSDS_415_FS
         The rate of the samples steps() is fed, complex samples a second. The
-        error rate is measured at 11 MSa/s only.
+        error rate is measured at 11 and 12 MSa/s.
     precompensated : bool, default True
         The transmitter takes the pass's Doppler out (true). False builds for
         the whole Doppler of a pass from 350 km up, 25.51 ppm of the carrier

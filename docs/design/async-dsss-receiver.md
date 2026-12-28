@@ -3154,9 +3154,9 @@ A's carrier:
     A's, with code lock up 99.6 and 99.7% of the time over 4 s
     (`run-ho-74185cf38`, `handover.csv`'s `end_b_chips`, `end_a_chips` and
     `code_frac`).
-- **Not released by the ghost rule.** 0 of 40 draws (the pool's
-    [validation report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_pool/results.md),
-    section 2.2).
+- **Not released by the ghost rule.** 0 of 40 draws, printed by
+    `make validate-async-pool-sweep` in section 2.2 of the pool's report,
+    `src/doppler/dsss/tests/validation/async_dsss_pool/results.md`.
 - **Decoded.** B's error rate is 1 × 10⁻⁴ (median) on a −1 lag, and 7 × 10⁻⁴
     to 3 × 10⁻³ on the +63 and −65 lags (`run-cen-0373a01d5`, `read_cen.py`).
 
@@ -3223,9 +3223,9 @@ intervals off instead, and the ghost rule releases each (the pool's
 section 2.1).
 
 **The pool holds such a ghost for as long as its parent is on the air.** The
-loss release frees a receiver only when its code and symbol flags are both
-down for `fade_hold_s` without a break ([§10](#10-the-release-the-lock-flags-decide-gone)).
-On this ghost one of them is always up again sooner: it looks like a weak
+loss release frees a receiver only once its symbol flag has been down for
+`fade_hold_s` without a break ([§10](#10-the-release-the-lock-flags-decide-gone)).
+On this ghost it is up again sooner: it looks like a weak
 emitter to every flag but the code lock, and a weak emitter keeps its
 receiver.
 

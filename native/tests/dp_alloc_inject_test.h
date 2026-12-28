@@ -13,6 +13,9 @@
  *   dp_alloc_fail_over every request of MORE than this many bytes fails,
  *                      for as long as it is set; 0 is off. A fallback that
  *                      asks for less on refusal is driven this way.
+ *   dp_alloc_live      blocks handed out and not yet freed, to compare across
+ *                      a refused call: one that leaks nothing leaves it where
+ *                      it was. posix_memalign's blocks are not counted.
  *
  * A sanitizer brings its own allocator, and another libc has no such
  * export, so DP_ALLOC_INJECT is defined only where the overrides are real;
@@ -44,9 +47,12 @@
 extern void *__libc_malloc (size_t);
 extern void *__libc_calloc (size_t, size_t);
 extern void *__libc_realloc (void *, size_t);
+extern void  __libc_free (void *);
 
 static long   dp_alloc_fail_at   = -1;
 static size_t dp_alloc_fail_over = 0;
+/* atomic: a worker thread allocates and frees too */
+static long dp_alloc_live = 0;
 
 static int
 dp_alloc_fail_now (size_t bytes)
@@ -57,22 +63,39 @@ dp_alloc_fail_now (size_t bytes)
     return 0;
   return dp_alloc_fail_at-- == 0;
 }
+static void *
+dp_alloc_count (void *p)
+{
+  if (p)
+    (void)__atomic_add_fetch (&dp_alloc_live, 1, __ATOMIC_RELAXED);
+  return p;
+}
 void *
 malloc (size_t n)
 {
-  return dp_alloc_fail_now (n) ? NULL : __libc_malloc (n);
+  return dp_alloc_fail_now (n) ? NULL : dp_alloc_count (__libc_malloc (n));
 }
 void *
 calloc (size_t m, size_t n)
 {
   /* an overflowing product is calloc's own refusal; let libc make it */
   size_t bytes = (n && m > (size_t)-1 / n) ? (size_t)-1 : m * n;
-  return dp_alloc_fail_now (bytes) ? NULL : __libc_calloc (m, n);
+  return dp_alloc_fail_now (bytes) ? NULL
+                                   : dp_alloc_count (__libc_calloc (m, n));
 }
 void *
 realloc (void *p, size_t n)
 {
-  return dp_alloc_fail_now (n) ? NULL : __libc_realloc (p, n);
+  if (dp_alloc_fail_now (n))
+    return NULL;
+  return p ? __libc_realloc (p, n) : dp_alloc_count (__libc_realloc (p, n));
+}
+void
+free (void *p)
+{
+  if (p)
+    (void)__atomic_sub_fetch (&dp_alloc_live, 1, __ATOMIC_RELAXED);
+  __libc_free (p);
 }
 #endif
 #endif

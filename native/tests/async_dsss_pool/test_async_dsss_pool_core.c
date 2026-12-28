@@ -13,6 +13,7 @@
 #include "doppler/doppler_channel/doppler_channel_core.h"
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include "dp_air_test.h"
+#include "dp_alloc_inject_test.h"
 #include "dp_chunk_inv.h"
 #include "dp_dsss_test.h"
 #include "dp_rng_test.h"
@@ -23,6 +24,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef DP_ALLOC_INJECT
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 /* The design point of the receiver tests' ranked search: the specification's
    Gold-1023 (docs/design/async-dsss-receiver.md) at 3.069 Mcps, 2 samples a
@@ -3458,6 +3464,89 @@ _test_the_ccsds415_pool_refuses_with_its_cause (void)
   return 0;
 }
 
+/* Ccsds415Pool when memory runs out while it is built: no argument reaches
+   that refusal, so an allocation is failed on purpose
+   (dp_alloc_inject_test.h). The pool then returns NULL, names a cause and
+   frees what it had. Twice: in the first receiver, and from half way
+   through, where receivers already built have to go too.
+   Most allocations of a create abort on a failure, by the library's rule
+   (dp_xcalloc), and one that the FFT's vendored setup makes crashes
+   (doppler#3760), so each is tried in a child process first, and the first
+   that is refused is then failed here, where the result can be looked at.
+   Sabotage: drop the sentence -> `why` is unset; drop the pool's
+   dp_async_dsss_pool_destroy() for a receiver not built -> blocks left. */
+static int
+_test_the_ccsds415_pool_out_of_memory (void)
+{
+#ifndef DP_ALLOC_INJECT
+  printf ("  SKIP Ccsds415Pool out of memory: no allocation injection on "
+          "this toolchain\n");
+#else
+  uint8_t code[DP_CCSDS_415_SF];
+  dp_dsss_gold_1023 (code);
+  /* Once untouched, to count the allocations; the library's own one-time
+     tables are built by then as well. */
+  long total = 0;
+  for (int i = 0; i < 2; i++)
+    {
+      dp_alloc_fail_at              = 1000000000L;
+      dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
+          code, sizeof code, 2, DP_CCSDS_415_FC_LO, 0.3, 1, true,
+          DP_CCSDS_415_FS, NULL);
+      total            = 1000000000L - dp_alloc_fail_at;
+      dp_alloc_fail_at = -1;
+      DP_REQUIRE (p != NULL);
+      dp_async_dsss_pool_destroy (p);
+    }
+  const long from[] = { 0, total / 2 };
+  for (size_t c = 0; c < 2; c++)
+    {
+      long k = from[c];
+      for (; k < total; k++)
+        {
+          (void)fflush (stdout);
+          const pid_t pid = fork ();
+          DP_REQUIRE (pid >= 0);
+          if (pid == 0)
+            {
+              const struct rlimit none = { 0, 0 };
+              (void)setrlimit (RLIMIT_CORE, &none);
+              dp_alloc_fail_at = k;
+              _exit (dp_async_dsss_pool_create_ccsds415 (
+                         code, sizeof code, 2, DP_CCSDS_415_FC_LO, 0.3, 1,
+                         true, DP_CCSDS_415_FS, NULL)
+                             == NULL
+                         ? 0
+                         : 1);
+            }
+          int st = 0;
+          DP_REQUIRE (waitpid (pid, &st, 0) == pid);
+          if (WIFEXITED (st) && WEXITSTATUS (st) == 0)
+            break;
+        }
+      DP_REQUIRE_MSG (k < total, "an allocation whose failure is refused");
+      const char *why               = "stale";
+      const long  before            = dp_alloc_live;
+      dp_alloc_fail_at              = k;
+      dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
+          code, sizeof code, 2, DP_CCSDS_415_FC_LO, 0.3, 1, true,
+          DP_CCSDS_415_FS, &why);
+      const int hit    = dp_alloc_fail_at == -1;
+      dp_alloc_fail_at = -1;
+      const long left  = dp_alloc_live - before;
+      printf ("  Ccsds415Pool, allocation %ld of %ld refused: %ld blocks "
+              "left\n",
+              k, total, left);
+      DP_CHECK_MSG (hit && p == NULL, "no pool without its memory");
+      DP_CHECK_MSG (why && strstr (why, "refused the point's arguments"),
+                    "the refusal names a cause");
+      DP_CHECK_MSG (left == 0, "a refused pool leaves nothing behind");
+      dp_async_dsss_pool_destroy (p);
+    }
+#endif
+  return 0;
+}
+
 /* A pool's receiver delivers what a lone receiver fed the same periods
  * delivers, through a hand-over (#3398). One emitter, a one-receiver pool
  * pushed a join group at a time (so its carry stays empty and every
@@ -3636,6 +3725,7 @@ main (int argc, char **argv)
   DP_CHECK (_test_a_pool_long_up_takes_a_signal_as_a_fresh_one () == 0);
   DP_CHECK (_test_a_pool_refuses_a_rate_it_cannot_follow () == 0);
   DP_CHECK (_test_the_ccsds415_pool_refuses_with_its_cause () == 0);
+  DP_CHECK (_test_the_ccsds415_pool_out_of_memory () == 0);
   DP_CHECK (_test_refine_passes_through () == 0);
   DP_CHECK (_test_ghost_test_edges () == 0);
   DP_CHECK (_test_ghost_is_released () == 0);

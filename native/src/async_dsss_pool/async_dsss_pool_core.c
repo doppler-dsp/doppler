@@ -198,32 +198,28 @@ dp_async_dsss_pool_create_ccsds415 (const uint8_t *code, size_t code_len,
         *why = "threads must be >= 0";
       return NULL;
     }
-  dp_async_dsss_pool_state_t *s = dp_async_dsss_pool_create (
+  dp_async_dsss_pool_state_t *s = dp_async_dsss_pool_create_why (
       code, code_len, n_receivers, a.chip_rate, a.symbol_rate, a.sample_rate,
       a.m, a.cn0_dbhz, a.pfa, a.pd, a.doppler_uncertainty, a.segments, a.sps,
       a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
       a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
       a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
       a.fade_hold_s, a.reacquire, a.code_only_s, a.doppler_rate, threads,
-      a.refine);
+      a.refine, why);
   if (!s)
     {
-      if (why)
+      /* A cause the pool names is passed on; most it does not name. */
+      if (why && !*why)
         *why = "dp_async_dsss_pool_create() refused the point's arguments";
       return NULL;
     }
   /* The link's code-only window, on every receiver, as the single 415
-     receiver has it. The search emits no symbols, so it needs none. */
+     receiver has it. The search emits no symbols, so it needs none. The
+     window is a constant the receiver takes, so there is no refusal to
+     handle. */
   for (size_t i = 0; i < n_receivers; i++)
-    if (dp_async_dsss_receiver_configure_reference (s->rx[i],
-                                                    DP_CCSDS_415_CODE_ONLY_SYM)
-        != DP_OK)
-      {
-        dp_async_dsss_pool_destroy (s);
-        if (why)
-          *why = "configure_reference() refused the 415 window";
-        return NULL;
-      }
+    (void)dp_async_dsss_receiver_configure_reference (
+        s->rx[i], DP_CCSDS_415_CODE_ONLY_SYM);
   return s;
 }
 

@@ -388,8 +388,6 @@ typedef struct
   size_t          refine_hist_cap;  
   size_t          refine_hist_len;  
   size_t          refine_hist_head; 
-  /* Where each symbol's strobe sits inside its symbol, for the library's own
-   * measurements (async_dsss_receiver_private.h): NULL unless one asked. */
   struct dp__adr_strobes *strobes;
   /* The epoch count, "<prefix>.epoch.n" (doppler#4079).
    * Telemetry scratch, never in a blob: it runs only while attached. */

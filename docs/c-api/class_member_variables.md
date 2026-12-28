@@ -418,6 +418,7 @@
 ## f
 
 * **feed\_n** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md))
+* **feed\_place** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md))
 * **feed\_x** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md))
 * **fine\_n** ([**dp\_async\_dsss\_receiver\_extra\_t**](structdp__async__dsss__receiver__extra__t.md), [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md))
 * **fade\_hold\_s** ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md), [**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md))
@@ -1360,6 +1361,7 @@
 * **threads** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md), [**dp\_correlator\_search**](structdp__correlator__search.md), [**dp\_fft2d\_state\_t**](structdp__fft2d__state__t.md), [**dp\_fft\_state**](structdp__fft__state.md), [**dp\_ppe\_state\_t**](structdp__ppe__state__t.md))
 * **tlm\_decim** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md), [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md))
 * **tlm\_prefix** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md), [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md))
+* **tlm\_push** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md))
 * **thr\_db** ([**dp\_async\_dsss\_receiver\_fine\_t**](structdp__async__dsss__receiver__fine__t.md))
 * **too\_costly** ([**dp\_async\_dsss\_receiver\_fine\_t**](structdp__async__dsss__receiver__fine__t.md))
 * **tlm\_acq\_fill** ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md))

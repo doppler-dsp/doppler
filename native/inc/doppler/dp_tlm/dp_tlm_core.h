@@ -157,7 +157,7 @@ typedef struct
   uint64_t seen;   /**< dp_tlm_t.stamps as of that block.                   */
   char     name[DP_TLM_NAME_MAX]; /**< e.g. "rx.epoch".                     */
   const uint64_t *place; /**< dp_tlm_event_block()'s, for the next block. */
-  const uint64_t *map;   /**< The block's: input i was taken at map[i];
+  const uint64_t *map;   /**< The block's: each input's sample, in order;
                               NULL: at first + i.                         */
 } dp_tlm_enable_t;
 
@@ -1345,8 +1345,14 @@ dp_tlm_event_block (dp_tlm_t *t, const dp_tlm_event_t *ev, uint64_t first,
 #endif
 }
 
-/** Out-of-line half of dp_tlm_event_take(): a call an object with nobody
- *  watching never makes. */
+/**
+ * @brief Out-of-line half of dp_tlm_event_take(): a call an object with
+ *        nobody watching never makes.
+ *
+ * @param t   Context, not NULL.
+ * @param ev  The event, attached to it.
+ * @param n   Samples in the block.
+ */
 void dp_tlm_event_take_ (dp_tlm_t *t, const dp_tlm_event_t *ev, size_t n);
 
 /**

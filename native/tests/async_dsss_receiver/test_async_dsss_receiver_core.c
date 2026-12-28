@@ -11395,10 +11395,11 @@ _test_reference_second_detection_resets_the_sign (void)
  * - ".polarity_known" says, once a code period, whether the sign was known as
  *   that period began, on its first sample, and 0 after a reset().
  *
- * Sabotage: no record at the reset's change of state -> red; the probe read from another flag, or after the period -> red; the
- * sign left up in a loss -> red; the ring kept through one, so
- * that a window begins before the flag -> red; the flip held off while the
- * sign is unknown -> red; the signs applied once a call -> red. */
+ * Sabotage: no record at the reset's change of state -> red; the probe read
+ * from another flag, or after the period -> red; the sign left up in a loss ->
+ * red; the ring kept through one, so that a window begins before the flag ->
+ * red; the flip held off while the sign is unknown -> red; the signs applied
+ * once a call -> red. */
 static int
 _test_reference_a_loss_takes_the_sign_down (void)
 {
@@ -12322,10 +12323,10 @@ _test_tlm_life_places (void)
      a hit is on the sample the refine begins to be told on, the first tracked
      period begins on the one after its change, and the release is on the last
      sample of the last period. The periods are a call of the loops apart. */
-  const int id_hit  = dp_tlm_probe_id (t[0], "rx.acq.hit"),
-            id_lock = dp_tlm_probe_id (t[0], "rx.had_lock");
-  uint64_t hit_on[2] = { 0, 0 }, began[2] = { 0, 0 }, last = 0, call = 0;
-  size_t   hits = 0, uneven = 0;
+  const int id_hit    = dp_tlm_probe_id (t[0], "rx.acq.hit"),
+            id_lock   = dp_tlm_probe_id (t[0], "rx.had_lock");
+  uint64_t  hit_on[2] = { 0, 0 }, began[2] = { 0, 0 }, last = 0, call = 0;
+  size_t    hits = 0, uneven = 0;
   for (size_t i = 0; i < got[0].n; i++)
     {
       const dp_tlm_rec_t *q = &got[0].r[i];

@@ -1820,8 +1820,7 @@ _po_run (const uint8_t *code, const float _Complex *x, size_t n,
       DP_REQUIRE (got->n < PO_MAX && dp_tlm_dropped (got->t) == 0);
       if (moves && at > n / 2 && p->carry_len)
         {
-          void                       *blob = malloc (
-              dp_async_dsss_pool_state_bytes (p));
+          void *blob = malloc (dp_async_dsss_pool_state_bytes (p));
           dp_async_dsss_pool_state_t *q = _pool (code, 2, CI_CONFIRM_S, 1);
           DP_REQUIRE (blob && q);
           dp_async_dsss_pool_get_state (p, blob);

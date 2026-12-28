@@ -324,7 +324,7 @@ def test_the_epoch_axis_refuses_an_old_capture(tmp_path: Path) -> None:
     where: drawn by its sample it would be wrong without a word."""
     cap = _epoch_capture(tmp_path)
     side = Path(f"{cap}-meta")
-    meta = json.loads(side.read_text())
+    meta = json.loads(side.read_text(encoding="utf-8"))
     meta["probes"]["rx.epoch.t"] = 99
     side.write_text(json.dumps(meta))
     with pytest.raises(SystemExit, match=r"0\.94"):

@@ -181,6 +181,25 @@ double dp__correlator_dwell_fill_at (
 
 
 
+
+**Parameters:**
+
+
+* `state` The engine. 
+* `back` Samples to look back from the newest one taken, &gt;= 0. 
+
+
+
+**Returns:**
+
+The fill, as [**dp\_correlator\_dwell\_fill()**](correlator__core_8h.md#function-dp_correlator_dwell_fill) gives it. 
+
+
+
+
+
+        
+
 <hr>
 
 

@@ -20,16 +20,6 @@ behind the numbers here are
 section numbers, and a cost is a [published benchmark](../benchmarks.md)
 row.*
 
-<a id="designed-and-not-built-yet"></a>
-
-> [!IMPORTANT]
-> **Designed, and not built yet**
-> ([#982](https://github.com/doppler-dsp/doppler/issues/982)). This page states the
-> whole design. This part of it is not in the code, and leaves this list
-> with the change that builds it:
->
-> - **The runs of [§4.15](#415-the-certification-of-the-two-links).**
-
 ______________________________________________________________________
 
 ## 1. The specification
@@ -1623,8 +1613,10 @@ starts from. The grid's nearest rate, used for the frequency alone, would
 describe another line.
 
 **The rate it starts from.** The refine's own rate error at 4 dB was 8.1 Hz/s at the
-most in 60 hand-overs. The certification locates the edge between 100 and
-300 Hz/s ([§4.15](#415-the-certification-of-the-two-links)). A signal whose rate is past
+most in 60 hand-overs. The loop starts from one up to
+100 Hz/s wrong, either way, and loses none of 50
+([`CarrierNda`'s report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/track/tests/validation/carrier_nda/results.md));
+more than that is not measured. A signal whose rate is past
 `doppler_rate` is outside the refine's axis, and nothing is claimed for it.
 
 **The loop's margins, at the delay it has here.** An error is half an update old for
@@ -2719,38 +2711,47 @@ The report's section 2.12 holds the closes to the emitter's truth.
 
 ### 4.15 The certification of the two links
 
-*Designed, and not built yet: [what the code does today](#designed-and-not-built-yet).*
+Every row below has a command, and every command fails by itself or through a limit of
+the [validation report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md),
+which has the results. All of them run at 2.2 and 2.8 GHz, on the shipped stimulus of
+[§1.4](#14-the-stimulus-one-period). `certify` below is `make validate-async-receiver-certify`,
+and the others are named the same way.
 
-Every cell runs at 11 and 12 MSa/s and at 2.2 and 2.8 GHz, on the shipped stimulus of
-[§1.4](#14-the-stimulus-one-period), with passes from the pass model of [§1.8](#18-the-dynamics-the-receiver-is-specified-for). It is
-`validate_async_dsss_receiver_pullin`'s, and its short run is CI's.
+| what runs                                                                                                                                           | command   | draws a cell                                | asserted                                                                                                           | its failing case                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| the error rate at 4, 5, 6 and 7 dB, both links, 11 and 12 MSa/s                                                                                     | `certify` | bursts that score 5 s each, to 4,000 errors | within 1 dB of the bound at 99% confidence, every burst settled and none slipped                                   | the same receiver with 1 dB less signal reads over the limit (`validate_async_dsss_receiver_ber --check`, in CI) |
+| the same pre-compensated bursts through the two-loop receiver, `BASE`, at 11 Hz/s                                                                   | `certify` | the same                                    | no more than 1.06 times its errors, what 4,000 on each can show at 99%                                             | none                                                                                                             |
+| starts on both receivers, 4 and 10 dB, with no Doppler rate and at 11 Hz/s                                                                          | `certify` | 200 of 3 s, paired                          | the median `locked` no more than 0.1 s later, at 99%                                                               | none                                                                                                             |
+| not pre-compensated: a minute over the peak of the pass model's steepest pass ([§1.8](#18-the-dynamics-the-receiver-is-specified-for)), 4 and 10 dB | `rate`    | 60                                          | `locked` within 20 s, then up to the end, no slip                                                                  | the loop's rate taken away at each hand-over: none may hold                                                      |
+| the rate search left out: third-order starts at the steepest rate that leaves it out, 4, 7 and 10 dB                                                | `rate`    | 150                                         | every start pulls in; and at seven design points the sum of [§4.9](#49-the-carrier-loops-order) is under its limit | the shorter dwell choosing alone, at 5.5 dB over and 2.2 GHz, and 5.75 dB and 2.8 GHz                            |
+| code only for 1, 10 and 60 s, after data and from the arrival, both links, 4 and 10 dB                                                              | `leaves`  | 2, 96 in all                                | no release, no new search                                                                                          | none                                                                                                             |
+| the signal leaves; another arrives 0, 0.3 and 1 s later, at any code phase and Doppler, both links, 4 and 10 dB                                     | `leaves`  | 40, 960 in all                              | let go, and `locked` on the new one                                                                                | nothing let go, in `events`                                                                                      |
+| the same signal returns after 50 ms to 1 s, both links, 4 and 10 dB                                                                                 | `leaves`  | 20, 960 in all                              | `locked` on it again                                                                                               | the same                                                                                                         |
+| fades, swaps, flicker and Doppler steps in random order, 4 to 18 dB                                                                                 | `events`  | 8 of six events each, 112 in all            | every steady stretch ends `locked` on the signal that is there, in its sense                                       | nothing let go: some stretch must fail                                                                           |
 
-| what runs                                                                                                                        | asserted                                                                                                                                                                        | its failing case                                                                      |
-| -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| not pre-compensated: arrivals at rise, at random and 1 to 6 s before the peak, 60 s each, 4 and 10 dB                            | every one locks inside 20 s and is held, with the good 4 dB starts let go counted beside the lock times; no slip after lock; the error rate is within 1 dB of the bound at 4 dB | second order at the same bandwidth, near the peak                                     |
-| the error rate at 4, 5, 6 and 7 dB, both links, 4,000 errors a point                                                             | within 1 dB of the bound at 99% confidence, as the two-loop receiver                                                                                                            | the run's own control, which misses the 1 dB                                          |
-| the same bursts through the two-loop receiver, 11 and 29.4 Hz/s, 4 and 10 dB                                                     | errors no more than 1.06 times that receiver's (99% on 4,000 each, 0.09 dB); no slip; the median lock no more than 0.1 s later                                                  | the demodulator's carrier loop turned on again, for the loss                          |
-| the rate search left out: design points 0 to 6 dB over the floor, up to each link's own rate; 400 Hz/s at 4 dB stays without one | every start pulls in, and the sum of [§4.9](#49-the-carrier-loops-order) is at most 1                                                                                           | the shorter dwell choosing alone, at 5.5 dB over and 2.2 GHz, and 5.75 dB and 2.8 GHz |
-| a hand-over whose rate is 0, 50, 100, 150, 200 and 300 Hz/s wrong, both signs                                                    | every start pulls in up to 100                                                                                                                                                  | 300, which must lose some                                                             |
-| code only for 1, 10 and 60 s, after data and from the arrival                                                                    | no release, no new search                                                                                                                                                       | the symbol flag dropped for longer than the hold time, which lets go                  |
-| a second emitter's code crosses a live one slowly                                                                                | the receiver keeps its own emitter, code and carrier                                                                                                                            | the code loop held on one flag                                                        |
-| the signal leaves; another arrives 0, 0.3 and 1 s later, at any code phase and Doppler                                           | let go, and `locked` on the new one                                                                                                                                             | the old default, which never lets go                                                  |
-| the same signal returns after 50 ms to 1 s                                                                                       | `locked` on it again                                                                                                                                                            | the same                                                                              |
-
-- **Every cell starts from the refine's own estimate**, its frequency and its
-    rate, never the true ones. A third-order loop given no rate does not pull in
-    on an overhead pass at all ([carrier-nda.md §4](carrier-nda.md#4-where-the-averaged-rate-starts)), so
-    a cell started from the truth would prove nothing about the receiver. The row
-    of wrong rates is the exception: it adds its error to the refine's.
+- **Two commands stand beside the table**, with limits of their own: `hold`, dropouts of a
+    second at the 4 dB floor, and `hits`, the refine's estimate on the search's own hits.
+- **Only the error rates run at 12 MSa/s.** Every other row runs at 11.
+- **A row of `n` runs with no loss allows `3/n`** (95%). Where a cell has fewer than 60, the limit is
+    on the row's total.
+- **The error rate is compared with the two-loop receiver's where that one works.** The `certify` run also
+    puts the raw setting beside it at 29.4 and 100 Hz/s, 4 and 10 dB, 20 bursts a cell. Those
+    counts are printed and not asserted: at 10 dB there are too few errors for a ratio.
 - **The lock may come later than the two-loop receiver's.** The loop ahead of the despreader settles in
     `5.58/bn` updates and not `2.59/bn`, 0.1 s longer at either carrier. That is the
     difference allowed, and the measured one is printed.
+- **Every start is the receiver's own**, from its search and its refine, but for the starts
+    with the rate search left out: those are seeded at the true code phase and carrier, and go
+    through the refine. A third-order loop given no rate does not pull in on an overhead pass at
+    all ([carrier-nda.md §4](carrier-nda.md#4-where-the-averaged-rate-starts)).
 - **Every signal goes through `dp_doppler_channel`**, so that the code moves with the carrier. A
     carrier offset alone sends the rate aid the wrong way, and the code is
     lost to the test signal.
-- **A row of `n` runs with no loss allows `3/n`** (95%). Each cell has at least 60
-    runs, 5%, and the row's total over cells is printed beside it.
-- **Not covered:** two signals at once, an oscillator's error, Es/N0 below 4 dB, and a pool
+- **Slow crossings are measured and not asserted.** `make validate-async-pool-windows` runs the
+    pool on satellites whose codes cross slowly, and prints what each receiver did. One
+    kind of crossing is known to end in a false lock
+    ([#4180](https://github.com/doppler-dsp/doppler/issues/4180)).
+- **Not covered:** an oscillator's error, Es/N0 below 4 dB, and a pool
     on a link without pre-compensation ([#3263](https://github.com/doppler-dsp/doppler/issues/3263)).
 
 ______________________________________________________________________
@@ -3469,6 +3470,13 @@ seeds it again.
 `validate_async_dsss_receiver_release --leaves` measures it at the 415.1-B-1 point: another
 signal at once, 0.3 s and 1 s after the first, the same one back after 50 ms to 1 s,
 stretches with no data, and ten minutes of a steady signal.
+`make validate-async-receiver-events` draws the events at random: fades, flicker, another
+signal, Doppler steps, and stretches outside the searched range. It fails if a steady
+stretch in the range does not end `locked` on the signal that is there, if any ends `locked`
+off it, or if a run of symbols is inverted with `locked` and `polarity_known` both up
+later than 162 ms into a stretch, when a flag has had its time to fall
+([how long `locked` can be wrong](#locked-one-answer-from-the-five)).
+Its control lets nothing go, and has to fail.
 
 **A known limit: a lock half the symbol rate off.** Two emitters on one code cross in
 code phase, with carriers about 1,500 Hz apart, half the symbol rate. A receiver can then

@@ -939,7 +939,8 @@ main (int argc, char **argv)
   DP_REQUIRE_MSG (cn_load (&c, orbits, timing), "both tables read");
   if (check)
     {
-      DP_REQUIRE (cc_check (&r, threads) == 0);
+      cc_run_t k = r; /* cc_check() moves its carrier, case and draw */
+      DP_REQUIRE (cc_check (&k, threads) == 0);
       DP_REQUIRE (cc_tracks (&r, orbits, 2.0, CC_UP_START, NAN, 2.0, threads)
                   == 0);
       cn_free (&c);

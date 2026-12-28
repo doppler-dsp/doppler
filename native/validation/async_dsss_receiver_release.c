@@ -687,12 +687,12 @@ typedef struct
     double last_s[2]; /* the latest of those, after the end or the start */
     size_t quiets, released; /* stretches with no signal; let go in one */
     double release_s;        /* the latest of those, after the end */
-    double kept_s;           /* the longest stretch without one */
+    double kept_s;           /* the longest that began tracking, not let go */
     double noise_s;          /* watched after letting go */
     size_t noise_locks;      /* `locked` came up in that */
   } n;                       /* what is counted; the rest carries on */
   double run_s[2], start;
-  int    quiet, free, locked, tracks;
+  int    quiet, held, free, locked, tracks;
 } lv_edges_t;
 
 #define LV_EDGES                                                              \
@@ -707,12 +707,15 @@ lv_edges (lv_edges_t *e, const dp_async_dsss_receiver_status_t *q, int quiet,
 {
   const int tracks = q->state == DP_ASYNC_DSSS_RX_TRACKING;
   const int i      = !quiet;
-  if (e->quiet && !e->free && !quiet)
+  if (e->quiet && e->held && !e->free && !quiet)
     e->n.kept_s = fmax (e->n.kept_s, start - e->start);
   if (!quiet)
     e->free = 0;
   if (quiet && !e->quiet)
-    e->n.quiets++;
+    {
+      e->n.quiets++;
+      e->held = e->tracks;
+    }
   if (quiet && e->free)
     {
       e->n.noise_s += dt;

@@ -782,7 +782,7 @@ of 2 the filter's gains are unstable, and that loop holds gains from 0.38 to
 ([#4149](https://github.com/doppler-dsp/doppler/issues/4149)).
 
 The tables and the figure are in
-[the report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/track/tests/validation/state_filter/results.md), §2.9.
+[the report](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/track/tests/validation/state_filter/results.md), §2.9.
 
 ### 12.2 A gain and a delay that change
 

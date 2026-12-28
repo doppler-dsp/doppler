@@ -592,8 +592,7 @@ def _section_track(ns: Rows, tr: Rows) -> None:
     )
     R.md()
     R.md(
-        "How often the receiver tracks noise by itself is the search's to "
-        "say:"
+        "How often the receiver tracks noise by itself is the search's to say:"
     )
     R.md()
     cells = sorted({(float(r["raw"]), float(r["fc_ghz"])) for r in ns})
@@ -1329,7 +1328,9 @@ def section_events(rows: Rows, total: dict[str, float | str]) -> None:
         "up once after one starts, and more than that is it going up and "
         "down on the way. An inverted run is 32 symbols of which 16 or more "
         "are wrong, with `locked` and `polarity_known` both up, in the "
-        "steady signal. "
+        "steady signal. It counts the symbols of a `locked` that is still "
+        "up from the signal before, which are not the new one's data; "
+        "section 2.14 counts only those with `locked` on the signal there. "
         f"In {int(total['quiets']):,} stretches with no signal the receiver "
         f"let go in {int(total['released'])}, at most "
         f"{_ms(float(total['release_ms']))} after the signal's end, and the "

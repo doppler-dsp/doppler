@@ -498,9 +498,10 @@ the same bytes.
 
 A sum carried from one block to the next has the same trouble with the cuts:
 under `-ffast-math` the compiler may add a block's own samples first and the
-carried sum last. Costas passes each addition through `dp_in_order_cf32()`
-(`native/inc/doppler/dp_one_body_private.h`), which keeps it in place at no
-instruction's cost.
+carried sum last. Costas keeps its sum in a `dp_sum_cf32_t`
+(`native/inc/doppler/dp_one_body_private.h`), which keeps each addition in place
+at no instruction's cost. `test_costas_core.c` holds it to that, at both loop
+orders and from 1 to 64 samples a symbol.
 
 `native/tests/dp_tlm_place_test.h` holds an object to its samples: the input goes
 in one sample at a time, and the push that brought a record is the sample it has

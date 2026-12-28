@@ -35,32 +35,93 @@
 #endif
 
 /**
- * @brief A value as computed, which nothing after it is reordered with.
+ * @brief A running sum of complex samples, added one by one in order.
  *
- * For a running sum that is carried from one block to the next:
- * `sum = dp_in_order_cf32 (sum + x)`. `-ffast-math` lets the compiler add a
- * block's samples together first and the carried sum last, and then the
- * rounding depends on where the blocks begin. The value passes through here in its
- * registers, unseen by the compiler and at no instruction's cost, so each
- * addition is done where it stands.
+ * For a sum that is carried from one block to the next. `-ffast-math` lets the
+ * compiler add a block's own samples first and the carried sum last, and then
+ * the rounding depends on where the blocks begin. After each addition the sum
+ * passes through dp_sum_cf32_add() in its register, unseen by the compiler and
+ * at no instruction's cost, so each addition is done where it stands.
  *
- * @param v The value.
- * @return @p v, to the bit.
+ *     dp_sum_cf32_t sum = dp_sum_cf32 (state->acc);
+ *     for (...)
+ *       sum = dp_sum_cf32_add (sum, x[i]);
+ *     state->acc = dp_sum_cf32_value (sum);
+ *
+ * How the sum is held is chosen here, by what the build may use, and no caller
+ * knows of it. One register for both parts makes one addition a sample where
+ * two registers make two. That is the faster form on AArch64 and with AVX or
+ * FMA; without them, on x86-64, two registers are faster. Read on the `steps`
+ * row of bench_costas_core (16 samples a symbol, #4202).
+ *
+ * The two forms, and two builds, need not agree to the bit. A sum that steers
+ * an oscillator moves its phase by a rounding, and a sample whose phase lies
+ * at the edge of a table entry then reads the neighboring one: at most one
+ * entry, 2 pi / 65536 of that sample's level.
  */
-static inline float _Complex
-dp_in_order_cf32 (float _Complex v)
+#if (defined(__GNUC__) || defined(__clang__))                                 \
+    && (defined(__aarch64__)                                                  \
+        || (defined(__x86_64__) && (defined(__AVX__) || defined(__FMA__))))
+typedef float dp_sum_cf32_t __attribute__ ((vector_size (8)));
+
+/** @brief A sum that starts at @p v. */
+static inline dp_sum_cf32_t
+dp_sum_cf32 (float _Complex v)
 {
-  float re = crealf (v), im = cimagf (v);
+  return (dp_sum_cf32_t){ crealf (v), cimagf (v) };
+}
+
+/** @brief @p s with @p x added after everything already in it. */
+static inline dp_sum_cf32_t
+dp_sum_cf32_add (dp_sum_cf32_t s, float _Complex x)
+{
+  s += (dp_sum_cf32_t){ crealf (x), cimagf (x) };
+#if defined(__aarch64__)
+  __asm__ ("" : "+w"(s));
+#else /* as a double: clang takes no 8-byte vector in an SSE register here */
+  double both;
+  memcpy (&both, &s, sizeof both);
+  __asm__ ("" : "+x"(both));
+  memcpy (&s, &both, sizeof s);
+#endif
+  return s;
+}
+
+/** @brief The sum as a complex sample. */
+static inline float _Complex
+dp_sum_cf32_value (dp_sum_cf32_t s)
+{
+  return CMPLXF (s[0], s[1]);
+}
+#else /* two registers, or through memory: the same order, slower */
+typedef float _Complex dp_sum_cf32_t;
+
+static inline dp_sum_cf32_t
+dp_sum_cf32 (float _Complex v)
+{
+  return v;
+}
+
+static inline dp_sum_cf32_t
+dp_sum_cf32_add (dp_sum_cf32_t s, float _Complex x)
+{
+  s += x;
+  float re = crealf (s), im = cimagf (s);
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
   __asm__ ("" : "+x"(re), "+x"(im));
-#elif (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-  __asm__ ("" : "+w"(re), "+w"(im));
-#else /* through memory: the same result, slower */
+#else
   volatile float vre = re, vim = im;
   re = vre;
   im = vim;
 #endif
   return CMPLXF (re, im);
 }
+
+static inline float _Complex
+dp_sum_cf32_value (dp_sum_cf32_t s)
+{
+  return s;
+}
+#endif
 
 #endif /* DP_ONE_BODY_PRIVATE_H */

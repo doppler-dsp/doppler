@@ -28,6 +28,11 @@ _One compiled body for a function, whoever calls it._ [More...](#detailed-descri
 
 
 
+## Public Types
+
+| Type | Name |
+| ---: | :--- |
+| typedef float \_Complex | [**dp\_sum\_cf32\_t**](#typedef-dp_sum_cf32_t)  <br>_A running sum of complex samples, added one by one in order._  |
 
 
 
@@ -54,7 +59,9 @@ _One compiled body for a function, whoever calls it._ [More...](#detailed-descri
 
 | Type | Name |
 | ---: | :--- |
-|  float \_Complex | [**dp\_in\_order\_cf32**](#function-dp_in_order_cf32) (float \_Complex v) <br>_A value as computed, which nothing after it is reordered with._  |
+|  [**dp\_sum\_cf32\_t**](dp__one__body__private_8h.md#typedef-dp_sum_cf32_t) | [**dp\_sum\_cf32**](#function-dp_sum_cf32) (float \_Complex v) <br> |
+|  [**dp\_sum\_cf32\_t**](dp__one__body__private_8h.md#typedef-dp_sum_cf32_t) | [**dp\_sum\_cf32\_add**](#function-dp_sum_cf32_add) ([**dp\_sum\_cf32\_t**](dp__one__body__private_8h.md#typedef-dp_sum_cf32_t) s, float \_Complex x) <br> |
+|  float \_Complex | [**dp\_sum\_cf32\_value**](#function-dp_sum_cf32_value) ([**dp\_sum\_cf32\_t**](dp__one__body__private_8h.md#typedef-dp_sum_cf32_t) s) <br> |
 
 
 
@@ -104,43 +111,75 @@ One function can still hold two loops. An argument that is constant through a lo
 
 
     
+## Public Types Documentation
+
+
+
+
+### typedef dp\_sum\_cf32\_t 
+
+_A running sum of complex samples, added one by one in order._ 
+```C++
+typedef float _Complex dp_sum_cf32_t;
+```
+
+
+
+For a sum that is carried from one block to the next. `-ffast-math` lets the compiler add a block's own samples first and the carried sum last, and then the rounding depends on where the blocks begin. After each addition the sum passes through dp\_sum\_cf32\_add() in its register, unseen by the compiler and at no instruction's cost, so each addition is done where it stands.  How the sum is held is chosen here, by what the build may use, and no caller knows of it. One register for both parts makes one addition a sample where two registers make two. That is the faster form on AArch64 and with AVX or FMA; without them, on x86-64, two registers are faster. Read on the `steps` row of bench\_costas\_core (16 samples a symbol, #4202).
+
+
+The two forms, and two builds, need not agree to the bit. A sum that steers an oscillator moves its phase by a rounding, and a sample whose phase lies at the edge of a table entry then reads the neighboring one: at most one entry, 2 pi / 65536 of that sample's level. 
+
+
+        
+
+<hr>
 ## Public Static Functions Documentation
 
 
 
 
-### function dp\_in\_order\_cf32 
+### function dp\_sum\_cf32 
 
-_A value as computed, which nothing after it is reordered with._ 
 ```C++
-static inline float _Complex dp_in_order_cf32 (
+static inline dp_sum_cf32_t dp_sum_cf32 (
     float _Complex v
 ) 
 ```
 
 
 
-For a running sum that is carried from one block to the next: `sum = dp_in_order_cf32 (sum + x)`. `-ffast-math` lets the compiler add a block's samples together first and the carried sum last, and then the rounding depends on where the blocks begin. The value passes through here in its registers, unseen by the compiler and at no instruction's cost, so each addition is done where it stands.
+
+<hr>
+
+
+
+### function dp\_sum\_cf32\_add 
+
+```C++
+static inline dp_sum_cf32_t dp_sum_cf32_add (
+    dp_sum_cf32_t s,
+    float _Complex x
+) 
+```
 
 
 
 
-**Parameters:**
-
-
-* `v` The value. 
+<hr>
 
 
 
-**Returns:**
+### function dp\_sum\_cf32\_value 
 
-`v`, to the bit. 
+```C++
+static inline float _Complex dp_sum_cf32_value (
+    dp_sum_cf32_t s
+) 
+```
 
 
 
-
-
-        
 
 <hr>
 ## Macro Definition Documentation

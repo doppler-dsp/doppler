@@ -10,6 +10,7 @@
  *   5. Dynamic stress — tracks a frequency ramp (Doppler rate) with bounded
  * err
  *   6. Reset reproducibility
+ *   11. The input's cuts change nothing, to the bit (#4202)
  */
 #include "doppler/costas/costas_core.h"
 #include "doppler/dp_complex.h"
@@ -84,6 +85,69 @@ run (dp_costas_state_t *c, const float _Complex *rx, const int *bits,
 }
 
 DP_TLM_PLACE_OPS (dp_costas, dp_costas_state_t)
+
+/* A noisy stream in one call, and in blocks of 1 to `most` samples: the same
+   symbols and the same state, to the bit. Returns the cut runs that differ.
+   Noise, because a clean +-1 sums without rounding and would hide a sum added
+   in another order. */
+static int
+cuts_that_differ (size_t tsamps, int order, size_t most)
+{
+  enum
+  {
+    N    = 16384,
+    RUNS = 8
+  };
+  const size_t    nsym = N / tsamps;
+  float _Complex *rx   = malloc (N * sizeof *rx);
+  float _Complex *want = malloc (nsym * sizeof *want);
+  float _Complex *got  = malloc (nsym * sizeof *got);
+  int            *bits = malloc (nsym * sizeof *bits);
+  DP_REQUIRE (rx && want && got && bits);
+  make_signal (rx, bits, nsym, tsamps, 1e-4 / (double)tsamps, 0.0, 0.3f,
+               4202u);
+  uint32_t cut = 4202u;
+  int      bad = 0;
+  size_t   n = 0, sb = 0;
+  void    *end = NULL, *blob = NULL;
+  for (int r = 0; r <= RUNS; r++) /* run 0 is the whole stream */
+    {
+      dp_costas_state_t *c = dp_costas_create (0.02, 0.707, 0.0, tsamps, 0.0);
+      DP_REQUIRE (c != NULL);
+      DP_REQUIRE (dp_costas_set_order (c, order, 0.02) == DP_OK);
+      size_t          m = 0;
+      float _Complex *o = r ? got : want;
+      for (size_t i = 0, k; i < N; i += k)
+        {
+          k = r ? 1 + dp_xs32 (&cut) % most : N;
+          k = k < N - i ? k : N - i;
+          m += dp_costas_steps (c, rx + i, k, o + m, nsym - m);
+        }
+      if (r == 0)
+        {
+          n    = m;
+          sb   = dp_costas_state_bytes (c);
+          end  = malloc (sb);
+          blob = malloc (sb);
+          DP_REQUIRE (end && blob && n == nsym);
+          dp_costas_get_state (c, end);
+        }
+      else
+        {
+          dp_costas_get_state (c, blob);
+          bad += m != n || memcmp (want, got, n * sizeof *want) != 0
+                 || memcmp (end, blob, sb) != 0;
+        }
+      dp_costas_destroy (c);
+    }
+  free (rx);
+  free (want);
+  free (got);
+  free (bits);
+  free (end);
+  free (blob);
+  return bad;
+}
 
 int
 main (void)
@@ -1247,6 +1311,26 @@ main (void)
       DP_TLM_PLACE_CHECK (dp_costas, c, rx, TS * NS);
       dp_costas_destroy (c);
     }
+
+  /* 11. The input's cuts change nothing. Short blocks cut every symbol of 16
+     and 64 samples; long ones leave most whole, which is where a compiler
+     would sum a block's own samples first. Sabotage: take the __asm__ out of
+     dp_sum_cf32_add() -> red where the compiler reorders. */
+  {
+    static const size_t T[] = { 1, 2, 4, 16, 64 };
+    for (size_t t = 0; t < sizeof T / sizeof *T; t++)
+      for (int order = 2; order <= 3; order++)
+        {
+          const int s = cuts_that_differ (T[t], order, 13);
+          const int l = cuts_that_differ (T[t], order, 1000);
+          char      msg[96];
+          snprintf (msg, sizeof msg,
+                    "%zu samples a symbol, order %d: %d short and %d long "
+                    "cut runs of 8 differ",
+                    T[t], order, s, l);
+          DP_CHECK_MSG (s == 0 && l == 0, msg);
+        }
+  }
 
   DP_TEST_END ("test_costas_core");
 }

@@ -22,21 +22,67 @@
 #define DP_ONE_BODY __attribute__ ((noinline))
 #endif
 
-static inline float _Complex
-dp_in_order_cf32 (float _Complex v)
+#if (defined(__GNUC__) || defined(__clang__))                                 \
+    && (defined(__aarch64__)                                                  \
+        || (defined(__x86_64__) && (defined(__AVX__) || defined(__FMA__))))
+typedef float dp_sum_cf32_t __attribute__ ((vector_size (8)));
+
+static inline dp_sum_cf32_t
+dp_sum_cf32 (float _Complex v)
 {
-  float re = crealf (v), im = cimagf (v);
+  return (dp_sum_cf32_t){ crealf (v), cimagf (v) };
+}
+
+static inline dp_sum_cf32_t
+dp_sum_cf32_add (dp_sum_cf32_t s, float _Complex x)
+{
+  s += (dp_sum_cf32_t){ crealf (x), cimagf (x) };
+#if defined(__aarch64__)
+  __asm__ ("" : "+w"(s));
+#else /* as a double: clang takes no 8-byte vector in an SSE register here */
+  double both;
+  memcpy (&both, &s, sizeof both);
+  __asm__ ("" : "+x"(both));
+  memcpy (&s, &both, sizeof s);
+#endif
+  return s;
+}
+
+static inline float _Complex
+dp_sum_cf32_value (dp_sum_cf32_t s)
+{
+  return CMPLXF (s[0], s[1]);
+}
+#else /* two registers, or through memory: the same order, slower */
+typedef float _Complex dp_sum_cf32_t;
+
+static inline dp_sum_cf32_t
+dp_sum_cf32 (float _Complex v)
+{
+  return v;
+}
+
+static inline dp_sum_cf32_t
+dp_sum_cf32_add (dp_sum_cf32_t s, float _Complex x)
+{
+  s += x;
+  float re = crealf (s), im = cimagf (s);
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
   __asm__ ("" : "+x"(re), "+x"(im));
-#elif (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-  __asm__ ("" : "+w"(re), "+w"(im));
-#else /* through memory: the same result, slower */
+#else
   volatile float vre = re, vim = im;
   re = vre;
   im = vim;
 #endif
   return CMPLXF (re, im);
 }
+
+static inline float _Complex
+dp_sum_cf32_value (dp_sum_cf32_t s)
+{
+  return s;
+}
+#endif
 
 #endif /* DP_ONE_BODY_PRIVATE_H */
 ```

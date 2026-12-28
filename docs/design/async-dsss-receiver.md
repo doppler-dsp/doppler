@@ -2743,8 +2743,9 @@ and the others are named the same way.
     on the row's total.
 - **The error rate is compared with the two-loop receiver's where that one works.** The `certify` run also
     puts the raw setting beside it at 29.4 and 100 Hz/s, 4 and 10 dB, 20 bursts a cell. Those
-    counts are printed and not asserted: at 10 dB there are too few errors for a ratio, and at
-    100 Hz/s the two-loop receiver settles few of its bursts.
+    counts are printed and not asserted: at 10 dB there are too few errors for a ratio, and the
+    two-loop receiver does not hold 100 Hz/s: it settles 0 to 9 of its 20 bursts a cell, where this
+    one settles all 20.
 - **The lock may come later than the two-loop receiver's**, by as much longer as this one's loops
     take to settle: 11 ms at 2.2 GHz and 16 ms at 2.8 ([§4.10](#410-the-tracking-stage)).
     The command computes it from the loops themselves, and the report prints the measured difference.
@@ -3483,6 +3484,18 @@ signal, and signals outside the searched range. It fails if a steady
 stretch in the range does not end `locked` on the signal that is there, if any ends `locked`
 off it, or if `locked` comes up on noise once the receiver has let go.
 Its control lets nothing go, and has to fail.
+
+**What to expect as signals come and go.** The same run times it, and nothing is asserted on
+these ([the report's §2.16](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)):
+
+- **When a signal ends**, `locked` stays up for some 30 ms, 50 at the longest. When another signal
+    takes over at once, the symbols of that time are not the new signal's data, though
+    `polarity_known` is still up.
+- **When another signal arrives**, `locked` is up on it after 0.6 to 1.0 s, the medians by level. The
+    longest took 1.5 s.
+- **When the same signal is back after a fade**, it takes 0.1 s, the median. The longest took 1.2 s,
+    after the receiver had let go.
+- **On the way** `locked` can go up and down more than once.
 
 **A known limit: a lock half the symbol rate off.** Two emitters on one code cross in
 code phase, with carriers about 1,500 Hz apart, half the symbol rate. A receiver can then

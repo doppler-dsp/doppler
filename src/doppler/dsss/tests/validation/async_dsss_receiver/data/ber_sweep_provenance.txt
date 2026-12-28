@@ -1,1 +1,1 @@
-Intel(R) Core(TM) Ultra 5 325 at d961036f9, with the validator of the commit that adds the data-symbol count; its `# spec` rows on AMD Ryzen AI 9 465 w/ Radeon 880M at 00b0fa4e7
+Intel(R) Core(TM) Ultra X7 358H at d42678729, with the harness as this file's commit has it

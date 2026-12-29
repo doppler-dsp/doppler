@@ -158,19 +158,19 @@ dp_dsss_burst_receiver_create_desc (
      code period. The fastest burst is what min_gap is stated against. With no
      carrier given the clock's rate is unknown, and both are burst_len. */
   s->window_len = s->shortest_len = s->burst_len;
-  if (carrier_hz > 0.0)
+  if (carrier_hz > 0.0 || carrier_hz < 0.0)
     {
       const double range   = fmax (doppler_uncertainty,
                                    chip_rate / (2.0 * (double)acq_code_len));
       const double ratio   = range / carrier_hz;
       const double nominal = (double)s->burst_len;
-      if (!(ratio < 1.0)
+      if (carrier_hz < 0.0 || !(ratio < 1.0)
           || !dp_size_from_double (ceil (nominal / (1.0 - ratio)),
                                    &s->window_len))
         {
           if (why)
-            *why = "DsssBurstReceiver: carrier_hz must be above the Doppler "
-                   "range searched (doppler_uncertainty, and at least "
+            *why = "DsssBurstReceiver: carrier_hz must be 0 or above the "
+                   "Doppler range searched (doppler_uncertainty, and at least "
                    "chip_rate / (2 * acq_code_len))";
           goto fail;
         }

@@ -1638,6 +1638,45 @@ test_marker (void)
   DP_CHECK (dp_wfm_frame_desc_marker (&f, m, sizeof m, &n, &off, &gap, &why)
                 == 0
             && n == 4u && off == 0u && gap == 0u);
+
+  /* the gap alone, by content: the name plays no part */
+  DP_CHECK (dp_wfm_frame_desc_gap (&d) == 20u);
+  DP_CHECK (dp_wfm_frame_desc_gap (&f) == 0u);
+  DP_CHECK (dp_wfm_frame_desc_gap (NULL) == 0u);
+  dp_wfm_frame_desc_t g = { 0 };
+  DP_CHECK (dp_wfm_frame_desc_gap (&g) == 0u);
+  (void)dp_wfm_frame_add_field (&g, "window", &z, 20u);
+  (void)dp_wfm_frame_add_field (&g, "data", &p, 1u);
+  DP_CHECK (dp_wfm_frame_desc_gap (&g) == 20u);
+  DP_REQUIRE (
+      dp_wfm_frame_add_stage (&g, DP_WFM_STAGE_RANDOMISE, "window", "data")
+      == 0);
+  DP_CHECK_MSG (dp_wfm_frame_desc_gap (&g) == 0u,
+                "randomized zeros are not zeros on the air");
+
+  /* a header that opens with 00: covered it is no gap, and with no stage
+     nothing tells it from one */
+  dp_wfm_frame_desc_t h = { 0 };
+  (void)dp_wfm_frame_add_field (&h, "version", &z, 2u);
+  (void)dp_wfm_frame_add_field (&h, "data", &p, 1u);
+  DP_CHECK (dp_wfm_frame_desc_gap (&h) == 2u);
+  (void)dp_wfm_frame_add_derived (&h, "crc", 16u);
+  DP_REQUIRE (dp_wfm_frame_add_stage (&h, DP_WFM_STAGE_CRC16, "version", "crc")
+              == 0);
+  DP_CHECK (dp_wfm_frame_desc_gap (&h) == 0u);
+
+  /* the data field: its place, and LEN * REPS bits for one frame */
+  size_t bits = 99u;
+  DP_CHECK (dp_wfm_frame_desc_data_field (&d, &bits) == 4 && bits == 8u);
+  DP_CHECK (dp_wfm_frame_desc_data_field (&d, NULL) == 4);
+  dp_wfm_frame_desc_t t = { 0 };
+  (void)dp_wfm_frame_add_field (&t, "start", &s, 1u);
+  DP_CHECK_MSG (dp_wfm_frame_desc_data_field (&t, &bits) == -1 && bits == 0u,
+                "no data field: -1, and no bits");
+  (void)dp_wfm_frame_add_field (&t, "data", &p, 3u);
+  DP_CHECK (dp_wfm_frame_desc_data_field (&t, &bits) == 1 && bits == 24u);
+  bits = 99u;
+  DP_CHECK (dp_wfm_frame_desc_data_field (NULL, &bits) == -1 && bits == 0u);
   return 0;
 }
 

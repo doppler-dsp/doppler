@@ -1066,10 +1066,8 @@ dp_wfm_frame_assemble_data (const dp_wfm_frame_desc_t *d,
 
   /* A data field's bits are the caller's chunk; without one the frame is
      refused BEFORE anything is written, like an unrunnable stage below. */
-  for (unsigned i = 0; i < d->n_fields; i++)
-    if (!d->field[i].derived_by && d->field[i].seq.kind == DP_WFM_SEQ_DATA
-        && l.field_bits[i] && !data)
-      return 0;
+  if (!data && dp_wfm_frame_desc_data_field (d, NULL) >= 0)
+    return 0;
 
   /* Every stage must have a kernel BEFORE anything is written. A stage
      discovered to be unrunnable half way through would leave a partly coded
@@ -1471,6 +1469,36 @@ all_zero (const dp_wfm_field_t *f)
 }
 
 int
+dp_wfm_frame_desc_data_field (const dp_wfm_frame_desc_t *d, size_t *bits)
+{
+  size_t n  = 0;
+  int    at = -1;
+  for (unsigned i = 0; d && at < 0 && i < d->n_fields; i++)
+    if (!d->field[i].derived_by && d->field[i].seq.kind == DP_WFM_SEQ_DATA
+        && supplied_bits_checked (&d->field[i], &n) && n)
+      at = (int)i;
+  if (bits)
+    *bits = at >= 0 ? n : 0u;
+  return at;
+}
+
+/* The gap of a description that laid out as `l`. */
+static size_t
+gap_of (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_desc_layout_t *l)
+{
+  return !covered (d, l, 0) && all_zero (&d->field[0]) ? l->field_bits[0] : 0u;
+}
+
+size_t
+dp_wfm_frame_desc_gap (const dp_wfm_frame_desc_t *d)
+{
+  dp_wfm_frame_desc_layout_t l;
+  if (!d || d->n_fields == 0 || dp_wfm_frame_desc_layout (d, &l) != 0)
+    return 0;
+  return gap_of (d, &l);
+}
+
+int
 dp_wfm_frame_desc_marker (const dp_wfm_frame_desc_t *d, uint8_t *marker,
                           size_t max, size_t *len, size_t *off, size_t *gap,
                           const char **why)
@@ -1522,7 +1550,7 @@ dp_wfm_frame_desc_marker (const dp_wfm_frame_desc_t *d, uint8_t *marker,
     }
   *len = l.field_bits[m];
   *off = l.field_off[m];
-  *gap = !covered (d, &l, 0) && all_zero (&d->field[0]) ? l.field_bits[0] : 0u;
+  *gap = gap_of (d, &l);
   return 0;
 }
 

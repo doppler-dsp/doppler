@@ -233,6 +233,24 @@ main (void)
       && n == 16 && gap == DP_CCSDS_415_CODE_ONLY_SYM && at == gap + 128);
   DP_CHECK (bits_value (mk, 16) == DP_CCSDS_415_START_SEQ);
   DP_CHECK (dp_wfm_frame_desc_max_bits (&f.desc) == gap + 144 + 8 * 1024);
+  DP_CHECK (dp_wfm_frame_desc_gap (&f.desc) == DP_CCSDS_415_CODE_ONLY_SYM);
+  /* without its gap, and the transfer frame alone, which opens with version
+     00 under the FECF: neither has one */
+  for (unsigned drop = 1; drop <= 3; drop += 2)
+    {
+      dp_wfm_frame_desc_t part = f.desc;
+      part.n_fields -= drop;
+      memmove (part.field, part.field + drop,
+               part.n_fields * sizeof part.field[0]);
+      part.stage[0].first_field -= drop;
+      for (unsigned i = 0; i < part.n_fields; i++)
+        if (part.field[i].count_fields)
+          part.field[i].count_first -= drop;
+      dp_wfm_frame_desc_layout_t pl;
+      DP_CHECK (dp_wfm_frame_desc_layout (&part, &pl) == 0
+                && pl.frame_bits != 0);
+      DP_CHECK (dp_wfm_frame_desc_gap (&part) == 0);
+    }
   const int kd = dp_wfm_frame_field_index (&f.desc, "data");
   DP_REQUIRE (kd >= 0);
   for (unsigned v = 0; v < 1024; v++)

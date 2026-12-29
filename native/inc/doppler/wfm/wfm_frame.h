@@ -647,6 +647,34 @@ frame's
   size_t dp_wfm_frame_desc_max_bits (const dp_wfm_frame_desc_t *d);
 
   /**
+   * @brief The data field: the one whose bits come from a data source.
+   *
+   * @param d     the description.
+   * @param bits  receives the bits it takes for one frame, `LEN * REPS`:
+   *              how much data one dp_wfm_frame_assemble_data() reads. 0
+   *              without a data field; may be NULL.
+   * @return the field's index, or -1 without one.
+   */
+  int dp_wfm_frame_desc_data_field (const dp_wfm_frame_desc_t *d,
+                                    size_t *bits);
+
+  /**
+   * @brief The gap a frame opens with, in bits.
+   *
+   * A first field of literal zeros that no stage covers. A covered field of
+   * zeros is no gap, because a randomizer or a code sends something else.
+   * The field's name plays no part, so in a description with no stage at all
+   * a header that starts with zeros counts as a gap: nothing in such a
+   * description tells the two apart.
+   *
+   * @param d  the description.
+   * @return the gap's length, or 0 without one or if @p d does not lay out.
+   *
+   * @see docs/design/async-receiver-frame.md, what a receiver uses it for.
+   */
+  size_t dp_wfm_frame_desc_gap (const dp_wfm_frame_desc_t *d);
+
+  /**
    * @brief The marker a receiver finds a frame by, and the gap ahead of it.
    *
    * The marker is the last field of fixed bits ahead of the first field
@@ -655,8 +683,8 @@ frame's
    * never the marker: an alternating run looks the same two symbols later,
    * and inverted one symbol later, so it gives neither place nor sign.
    *
-   * The gap is a first field of zeros that no stage covers; it may be
-   * absent, and it is never the marker.
+   * The gap is dp_wfm_frame_desc_gap()'s; it may be absent, and it is never
+   * the marker.
    *
    * @param d       the description.
    * @param marker  receives the marker's bits, one per byte; NULL only

@@ -1868,6 +1868,8 @@ class Frame:
         last: str,
         depth: int = 0,
         unit_bits: int = 0,
+        emit_num: int = 0,
+        emit_den: int = 0,
     ) -> int:
         """Append a stage covering `[first .. last]` BY NAME --
         `add_stage_over(STAGE_CRC16, "payload", "crc")` says what three
@@ -1882,6 +1884,9 @@ class Frame:
         applies the invariant the layout already enforces rather than adding
         one.
 
+        A convolutional code covers the whole frame, and sends more than it
+        takes:
+
         Parameters
         ----------
         kind : int
@@ -1895,6 +1900,11 @@ class Frame:
             RS / interleave depth; 0 when unused.
         unit_bits : int, default 0
             interleave unit; 0 reads as 1.
+        emit_num : int, default 0
+            with emit_den, the bits a convolutional stage sends for each bit it
+            takes: 2 and 1 for rate 1/2. 0 and 0 when unused.
+        emit_den : int, default 0
+            see emit_num.
 
         Returns
         -------
@@ -1925,6 +1935,18 @@ class Frame:
         >>> d.build()
         >>> d.crc_ok(d.bits())                # its own bits are its own truth
         1
+
+        >>> from doppler.wfm import STAGE_CONV
+        >>> d = FrameDesc()
+        >>> d.add_field("sync", np.array([1, 1, 1, 0, 0, 1, 0, 1], np.uint8))
+        0
+        >>> d.add_field("payload", np.array([0, 1, 1, 0, 1, 0, 0, 1], np.uint8))
+        1
+        >>> d.add_stage_over(STAGE_CONV, "sync", "payload", emit_num=2, emit_den=1)
+        0
+        >>> d.build()
+        >>> d.nbits                           # 16 bits in, 32 symbols out
+        32
 
         """
 
@@ -3153,6 +3175,8 @@ class FrameDesc:
         last: str,
         depth: int = 0,
         unit_bits: int = 0,
+        emit_num: int = 0,
+        emit_den: int = 0,
     ) -> int:
         """Append a stage covering `[first .. last]` BY NAME --
         `add_stage_over(STAGE_CRC16, "payload", "crc")` says what three
@@ -3167,6 +3191,9 @@ class FrameDesc:
         applies the invariant the layout already enforces rather than adding
         one.
 
+        A convolutional code covers the whole frame, and sends more than it
+        takes:
+
         Parameters
         ----------
         kind : int
@@ -3180,6 +3207,11 @@ class FrameDesc:
             RS / interleave depth; 0 when unused.
         unit_bits : int, default 0
             interleave unit; 0 reads as 1.
+        emit_num : int, default 0
+            with emit_den, the bits a convolutional stage sends for each bit it
+            takes: 2 and 1 for rate 1/2. 0 and 0 when unused.
+        emit_den : int, default 0
+            see emit_num.
 
         Returns
         -------
@@ -3210,6 +3242,18 @@ class FrameDesc:
         >>> d.build()
         >>> d.crc_ok(d.bits())                # its own bits are its own truth
         1
+
+        >>> from doppler.wfm import STAGE_CONV
+        >>> d = FrameDesc()
+        >>> d.add_field("sync", np.array([1, 1, 1, 0, 0, 1, 0, 1], np.uint8))
+        0
+        >>> d.add_field("payload", np.array([0, 1, 1, 0, 1, 0, 0, 1], np.uint8))
+        1
+        >>> d.add_stage_over(STAGE_CONV, "sync", "payload", emit_num=2, emit_den=1)
+        0
+        >>> d.build()
+        >>> d.nbits                           # 16 bits in, 32 symbols out
+        32
 
         """
 
@@ -4215,6 +4259,82 @@ class Ccsds415Frame:
 
         """
 
+    def set_marker(self, name: str) -> None:
+        """Name the field a receiver finds the frame by.
+
+        Needed only where no stage tells it. With a stage, the marker is the
+        last given field ahead of what the stages cover. Without one, a
+        header's given bits look like a marker too, and a reader refuses the
+        description until the marker is named. Naming a second field moves the
+        mark. Nothing that is sent changes.
+
+        Parameters
+        ----------
+        name : str
+            a field whose bits are given, and not an alternating run, which
+            looks the same two bits later.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            ``cannot be the marker: no field has the name, its bits are not
+            given (data, a count, a field a stage fills), it is an alternating
+            run, or the frame is already built``, with the return code appended
+            (gh-869).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.wfm import FrameDesc, field_bits
+        >>> d = FrameDesc()
+        >>> d.add_field("sync", field_bits("0x1ACFFC1D"))
+        0
+        >>> d.add_field("id", np.array([0, 1, 1, 0], np.uint8))
+        1
+        >>> d.add_data("payload", 64)
+        2
+        >>> d.set_marker("sync")        # not the id behind it
+        >>> d.build()
+
+        """
+
+    def set_fixed(self, name: str) -> None:
+        """Say that a field holds the described bits in every frame.
+
+        For a receiver: a start with other bits there is no frame. Mark a
+        version or a spare field so. Do not mark an identifier or a sequence
+        number, although the description gives bits for them as well: the next
+        frame has others, and would be thrown away. Nothing is checked unless
+        it is said here, and nothing that is sent changes.
+
+        Parameters
+        ----------
+        name : str
+            a field whose bits are given.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            ``cannot mark the field as fixed: no field has the name, its bits
+            are not given (data, a count, a field a stage fills), or the frame
+            is already built``, with the return code appended (gh-869).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.wfm import FrameDesc
+        >>> d = FrameDesc()
+        >>> d.add_field("version", np.zeros(2, np.uint8))
+        0
+        >>> d.add_data("payload", 64)
+        1
+        >>> d.set_fixed("version")
+        >>> d.build()
+
+        """
+
     def add_data(self, name: str, len: int) -> int:
         """Append a named DATA field: len bits a data source fills, one chunk
         per frame. Returns its index; -1 in C, `ValueError` from Python.
@@ -4285,6 +4405,8 @@ class Ccsds415Frame:
         last: str,
         depth: int = 0,
         unit_bits: int = 0,
+        emit_num: int = 0,
+        emit_den: int = 0,
     ) -> int:
         """Append a stage covering `[first .. last]` BY NAME --
         `add_stage_over(STAGE_CRC16, "payload", "crc")` says what three
@@ -4299,6 +4421,9 @@ class Ccsds415Frame:
         applies the invariant the layout already enforces rather than adding
         one.
 
+        A convolutional code covers the whole frame, and sends more than it
+        takes:
+
         Parameters
         ----------
         kind : int
@@ -4312,6 +4437,11 @@ class Ccsds415Frame:
             RS / interleave depth; 0 when unused.
         unit_bits : int, default 0
             interleave unit; 0 reads as 1.
+        emit_num : int, default 0
+            with emit_den, the bits a convolutional stage sends for each bit it
+            takes: 2 and 1 for rate 1/2. 0 and 0 when unused.
+        emit_den : int, default 0
+            see emit_num.
 
         Returns
         -------
@@ -4342,6 +4472,18 @@ class Ccsds415Frame:
         >>> d.build()
         >>> d.crc_ok(d.bits())                # its own bits are its own truth
         1
+
+        >>> from doppler.wfm import STAGE_CONV
+        >>> d = FrameDesc()
+        >>> d.add_field("sync", np.array([1, 1, 1, 0, 0, 1, 0, 1], np.uint8))
+        0
+        >>> d.add_field("payload", np.array([0, 1, 1, 0, 1, 0, 0, 1], np.uint8))
+        1
+        >>> d.add_stage_over(STAGE_CONV, "sync", "payload", emit_num=2, emit_den=1)
+        0
+        >>> d.build()
+        >>> d.nbits                           # 16 bits in, 32 symbols out
+        32
 
         """
 

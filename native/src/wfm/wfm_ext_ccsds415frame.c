@@ -467,6 +467,68 @@ Ccsds415FrameObj_set_count (Ccsds415FrameObject *self, PyObject *args,
 }
 
 static PyObject *
+Ccsds415FrameObj_set_marker (Ccsds415FrameObject *self, PyObject *args,
+                             PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "name", NULL };
+  const char  *name      = NULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "s", _kwlist, &name))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  int _rc = dp_frame_set_marker (self->handle, name);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
+                    "cannot be the marker: no field has the name, its bits "
+                    "are not given (data, a count, a field a stage fills), "
+                    "it is an alternating run, or the frame is already built",
+                    (long long)_rc);
+      return NULL;
+    }
+  Py_RETURN_NONE;
+}
+
+static PyObject *
+Ccsds415FrameObj_set_fixed (Ccsds415FrameObject *self, PyObject *args,
+                            PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "name", NULL };
+  const char  *name      = NULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "s", _kwlist, &name))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  int _rc = dp_frame_set_fixed (self->handle, name);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
+                    "cannot mark the field as fixed: no field has the name, "
+                    "its bits are not given (data, a count, a field a stage "
+                    "fills), or the frame is already built",
+                    (long long)_rc);
+      return NULL;
+    }
+  Py_RETURN_NONE;
+}
+
+static PyObject *
 Ccsds415FrameObj_add_data (Ccsds415FrameObject *self, PyObject *args,
                            PyObject *kwds)
 {
@@ -530,15 +592,18 @@ Ccsds415FrameObj_add_stage_over (Ccsds415FrameObject *self, PyObject *args,
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  static char *_kwlist[]
-      = { "kind", "first", "last", "depth", "unit_bits", NULL };
-  int         kind          = 0;
-  const char *first         = NULL;
-  const char *last          = NULL;
-  long long   depth_raw     = 0;
-  long long   unit_bits_raw = 0;
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "iss|LL", _kwlist, &kind,
-                                    &first, &last, &depth_raw, &unit_bits_raw))
+  static char *_kwlist[]     = { "kind",      "first",    "last",     "depth",
+                                 "unit_bits", "emit_num", "emit_den", NULL };
+  int          kind          = 0;
+  const char  *first         = NULL;
+  const char  *last          = NULL;
+  long long    depth_raw     = 0;
+  long long    unit_bits_raw = 0;
+  long long    emit_num_raw  = 0;
+  long long    emit_den_raw  = 0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "iss|LLLL", _kwlist, &kind,
+                                    &first, &last, &depth_raw, &unit_bits_raw,
+                                    &emit_num_raw, &emit_den_raw))
     return NULL;
   if (depth_raw < 0 || depth_raw > (long long)UINT32_MAX)
     {
@@ -557,13 +622,31 @@ Ccsds415FrameObj_add_stage_over (Ccsds415FrameObject *self, PyObject *args,
       return NULL;
     }
   uint32_t unit_bits = (uint32_t)unit_bits_raw;
+  if (emit_num_raw < 0 || emit_num_raw > (long long)UINT32_MAX)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "emit_num: %lld is out of range for uint32_t [%lld, %lld]",
+                    (long long)emit_num_raw, (long long)0,
+                    (long long)UINT32_MAX);
+      return NULL;
+    }
+  uint32_t emit_num = (uint32_t)emit_num_raw;
+  if (emit_den_raw < 0 || emit_den_raw > (long long)UINT32_MAX)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "emit_den: %lld is out of range for uint32_t [%lld, %lld]",
+                    (long long)emit_den_raw, (long long)0,
+                    (long long)UINT32_MAX);
+      return NULL;
+    }
+  uint32_t emit_den = (uint32_t)emit_den_raw;
   if (!self->handle)
     {
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
   int _rc = dp_frame_add_stage_over (self->handle, kind, first, last, depth,
-                                     unit_bits);
+                                     unit_bits, emit_num, emit_den);
   if (_rc < 0)
     {
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
@@ -2039,6 +2122,82 @@ static PyMethodDef Ccsds415FrameObj_methods[] = {
     ">>> d.build()\n"
     ">>> d.read_field(d.bits(), \"length\")     # four octets, minus one\n"
     "3\n" },
+  { "set_marker", (PyCFunction)(void *)Ccsds415FrameObj_set_marker,
+    METH_VARARGS | METH_KEYWORDS,
+    "set_marker(name) -> None\n"
+    "\n"
+    "Name the field a receiver finds the frame by.\n"
+    "\n"
+    "Needed only where no stage tells it. With a stage, the marker is the\n"
+    "last given field ahead of what the stages cover. Without one, a\n"
+    "header's given bits look like a marker too, and a reader refuses the\n"
+    "description until the marker is named. Naming a second field moves the\n"
+    "mark. Nothing that is sent changes.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "name : str\n"
+    "    a field whose bits are given, and not an alternating run, which\n"
+    "    looks the same two bits later.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns a non-zero status. The exception message is\n"
+    "    ``cannot be the marker: no field has the name, its bits are not\n"
+    "    given (data, a count, a field a stage fills), it is an alternating\n"
+    "    run, or the frame is already built``, with the return code appended\n"
+    "    (gh-869).\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.wfm import FrameDesc, field_bits\n"
+    ">>> d = FrameDesc()\n"
+    ">>> d.add_field(\"sync\", field_bits(\"0x1ACFFC1D\"))\n"
+    "0\n"
+    ">>> d.add_field(\"id\", np.array([0, 1, 1, 0], np.uint8))\n"
+    "1\n"
+    ">>> d.add_data(\"payload\", 64)\n"
+    "2\n"
+    ">>> d.set_marker(\"sync\")        # not the id behind it\n"
+    ">>> d.build()\n" },
+  { "set_fixed", (PyCFunction)(void *)Ccsds415FrameObj_set_fixed,
+    METH_VARARGS | METH_KEYWORDS,
+    "set_fixed(name) -> None\n"
+    "\n"
+    "Say that a field holds the described bits in every frame.\n"
+    "\n"
+    "For a receiver: a start with other bits there is no frame. Mark a\n"
+    "version or a spare field so. Do not mark an identifier or a sequence\n"
+    "number, although the description gives bits for them as well: the next\n"
+    "frame has others, and would be thrown away. Nothing is checked unless\n"
+    "it is said here, and nothing that is sent changes.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "name : str\n"
+    "    a field whose bits are given.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns a non-zero status. The exception message is\n"
+    "    ``cannot mark the field as fixed: no field has the name, its bits\n"
+    "    are not given (data, a count, a field a stage fills), or the frame\n"
+    "    is already built``, with the return code appended (gh-869).\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.wfm import FrameDesc\n"
+    ">>> d = FrameDesc()\n"
+    ">>> d.add_field(\"version\", np.zeros(2, np.uint8))\n"
+    "0\n"
+    ">>> d.add_data(\"payload\", 64)\n"
+    "1\n"
+    ">>> d.set_fixed(\"version\")\n"
+    ">>> d.build()\n" },
   { "add_data", (PyCFunction)(void *)Ccsds415FrameObj_add_data,
     METH_VARARGS | METH_KEYWORDS,
     "add_data(name, len) -> int\n"
@@ -2105,7 +2264,8 @@ static PyMethodDef Ccsds415FrameObj_methods[] = {
     "62\n" },
   { "add_stage_over", (PyCFunction)(void *)Ccsds415FrameObj_add_stage_over,
     METH_VARARGS | METH_KEYWORDS,
-    "add_stage_over(kind, first, last, depth, unit_bits) -> int\n"
+    "add_stage_over(kind, first, last, depth, unit_bits, emit_num, emit_den) "
+    "-> int\n"
     "\n"
     "Append a stage covering `[first .. last]` BY NAME -- "
     "`add_stage_over(STAGE_CRC16, \"payload\", \"crc\")` says what three "
@@ -2120,6 +2280,9 @@ static PyMethodDef Ccsds415FrameObj_methods[] = {
     "applies the invariant the layout already enforces rather than adding\n"
     "one.\n"
     "\n"
+    "A convolutional code covers the whole frame, and sends more than it\n"
+    "takes:\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "kind : int\n"
@@ -2133,6 +2296,11 @@ static PyMethodDef Ccsds415FrameObj_methods[] = {
     "    RS / interleave depth; 0 when unused.\n"
     "unit_bits : int, default 0\n"
     "    interleave unit; 0 reads as 1.\n"
+    "emit_num : int, default 0\n"
+    "    with emit_den, the bits a convolutional stage sends for each bit it\n"
+    "    takes: 2 and 1 for rate 1/2. 0 and 0 when unused.\n"
+    "emit_den : int, default 0\n"
+    "    see emit_num.\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -2163,7 +2331,21 @@ static PyMethodDef Ccsds415FrameObj_methods[] = {
     "0\n"
     ">>> d.build()\n"
     ">>> d.crc_ok(d.bits())                # its own bits are its own truth\n"
-    "1\n" },
+    "1\n"
+    "\n"
+    ">>> from doppler.wfm import STAGE_CONV\n"
+    ">>> d = FrameDesc()\n"
+    ">>> d.add_field(\"sync\", np.array([1, 1, 1, 0, 0, 1, 0, 1], np.uint8))\n"
+    "0\n"
+    ">>> d.add_field(\"payload\", np.array([0, 1, 1, 0, 1, 0, 0, 1], "
+    "np.uint8))\n"
+    "1\n"
+    ">>> d.add_stage_over(STAGE_CONV, \"sync\", \"payload\", emit_num=2, "
+    "emit_den=1)\n"
+    "0\n"
+    ">>> d.build()\n"
+    ">>> d.nbits                           # 16 bits in, 32 symbols out\n"
+    "32\n" },
   { "build", (PyCFunction)Ccsds415FrameObj_build, METH_NOARGS,
     "build() -> None\n"
     "\n"

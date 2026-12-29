@@ -548,9 +548,9 @@ main (void)
     DP_CHECK (dp_frame_add_field (d, "", pay, 8u) == 1); /* anonymous */
     DP_CHECK (dp_frame_name_field (d, 1u, "payload") == 0);
     DP_CHECK (dp_frame_add_derived (d, "crc", 16u) == 2);
-    DP_CHECK (
-        dp_frame_add_stage_over (d, 0 /* crc16 */, "payload", "crc", 0, 0)
-        == 0);
+    DP_CHECK (dp_frame_add_stage_over (d, 0 /* crc16 */, "payload", "crc", 0,
+                                       0, 0, 0)
+              == 0);
     DP_CHECK (dp_frame_build (d) == 0);
     DP_CHECK_MSG (d->nbits == 12u + 8u + 16u,
                   "12 + 8 + 16 -- the CRC trailer is a FIELD");
@@ -613,7 +613,7 @@ main (void)
         DP_CHECK (dp_frame_add_field (k ? e : d, "version", SYNC, 2u) == 1);
         DP_CHECK (dp_frame_add_derived (k ? e : d, "crc", 16u) == 2);
         DP_CHECK (dp_frame_add_stage_over (k ? e : d, 0 /* crc16 */, "version",
-                                           "crc", 0, 0)
+                                           "crc", 0, 0, 0, 0)
                   == 0);
       }
     DP_CHECK (dp_frame_set_marker (d, "nope") == -1);
@@ -638,6 +638,31 @@ main (void)
     dp_frame_destroy (e);
   }
 
+  /* A stage by name takes everything the numbered form does. The rate of a
+     convolutional code is what sets the length of the whole frame. */
+  {
+    dp_frame_state_t *n = empty_desc (), *i = empty_desc ();
+    DP_REQUIRE (n != NULL && i != NULL);
+    for (int k = 0; k < 2; k++)
+      {
+        dp_frame_state_t *d = k ? i : n;
+        DP_CHECK (dp_frame_add_field (d, "sync", SYNC, 13u) == 0);
+        DP_CHECK (dp_frame_add_field (d, "payload", PAY, 16u) == 1);
+      }
+    DP_CHECK (dp_frame_add_stage_over (n, DP_WFM_STAGE_CONV, "sync", "payload",
+                                       5, 6, 2, 1)
+              == 0);
+    DP_CHECK (dp_frame_add_stage (i, DP_WFM_STAGE_CONV, 0, 2, 5, 2, 1, 6)
+              == 0);
+    DP_CHECK_MSG (memcmp (&n->d.stage[0], &i->d.stage[0], sizeof n->d.stage[0])
+                      == 0,
+                  "the two forms describe the same stage");
+    DP_CHECK (dp_frame_build (n) == 0);
+    DP_CHECK_MSG (n->nbits == 2u * (13u + 16u), "rate 1/2 doubles the frame");
+    dp_frame_destroy (n);
+    dp_frame_destroy (i);
+  }
+
   /* ── a data field: the object spelling of `data:LEN` (doppler#1786) ───
    *
    * `dp_frame_add_data` must build the field the Field parser builds from
@@ -652,9 +677,9 @@ main (void)
     DP_CHECK (dp_frame_add_field (a, "sync", SYNC, 13u) == 0);
     DP_CHECK (dp_frame_add_data (a, "payload", 24u) == 1);
     DP_CHECK (dp_frame_add_derived (a, "crc", 16u) == 2);
-    DP_CHECK (
-        dp_frame_add_stage_over (a, 0 /* crc16 */, "payload", "crc", 0, 0)
-        == 0);
+    DP_CHECK (dp_frame_add_stage_over (a, 0 /* crc16 */, "payload", "crc", 0,
+                                       0, 0, 0)
+              == 0);
 
     /* The text door, field by field as wfm_json.c's frame reader writes
        it: the Field parsed, then its name copied in. */
@@ -757,9 +782,9 @@ main (void)
     DP_CHECK (dp_frame_add_field (d, "sync", sync, 7) == 0);
     DP_CHECK (dp_frame_add_data (d, "payload", 8u) == 1);
     DP_CHECK (dp_frame_add_derived (d, "crc", 16) == 2);
-    DP_CHECK (
-        dp_frame_add_stage_over (d, DP_WFM_STAGE_CRC16, "payload", "crc", 0, 0)
-        == 0);
+    DP_CHECK (dp_frame_add_stage_over (d, DP_WFM_STAGE_CRC16, "payload", "crc",
+                                       0, 0, 0, 0)
+              == 0);
     DP_CHECK_MSG (dp_frame_build (d) == 0, "a data description builds");
     DP_CHECK_MSG (d->nbits == 31, "...to the length its lengths say");
     DP_CHECK_MSG (dp_frame_bits (d, 1, one, sizeof one) == 0,
@@ -782,7 +807,7 @@ main (void)
     DP_REQUIRE (bad != NULL);
     DP_CHECK (dp_frame_add_data (bad, "payload", 8u) == 0);
     DP_CHECK (dp_frame_add_derived (bad, "crc", 16) == 1);
-    DP_CHECK (dp_frame_add_stage_over (bad, 9999, "payload", "crc", 0, 0)
+    DP_CHECK (dp_frame_add_stage_over (bad, 9999, "payload", "crc", 0, 0, 0, 0)
               >= -1);
     DP_CHECK_MSG (dp_frame_build (bad) == -1,
                   "a data description naming a missing kernel is refused");

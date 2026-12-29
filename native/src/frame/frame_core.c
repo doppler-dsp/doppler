@@ -596,7 +596,8 @@ dp_frame_add_data (dp_frame_state_t *state, const char *name, size_t len)
 
 int
 dp_frame_add_stage_over (dp_frame_state_t *state, int kind, const char *first,
-                         const char *last, uint32_t depth, uint32_t unit_bits)
+                         const char *last, uint32_t depth, uint32_t unit_bits,
+                         uint32_t emit_num, uint32_t emit_den)
 {
   if (!state || state->built)
     return -1;
@@ -606,6 +607,8 @@ dp_frame_add_stage_over (dp_frame_state_t *state, int kind, const char *first,
     return -1;
   state->d.stage[s].depth     = depth;
   state->d.stage[s].unit_bits = unit_bits;
+  state->d.stage[s].emit_num  = emit_num;
+  state->d.stage[s].emit_den  = emit_den;
   return s;
 }
 

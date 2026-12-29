@@ -8,6 +8,7 @@
 #include <doppler/pn/pn_core.h>
 #include <doppler/syncword/syncword_core.h>
 #include <doppler/timing/timing_core.h>
+#include <doppler/wfm/wfm_compose.h>
 #include <doppler/wfm/wfm_core.h>
 
 #include <algorithm>
@@ -30,6 +31,7 @@ c_ptr (std::vector<cf32> &v)
 }
 
 constexpr double LEAD_IN_S = 0.05; // noise alone before the signal arrives
+constexpr double SIGNAL_DBFS = -40.0;
 constexpr unsigned PAYLOAD_SEED = 1, PAYLOAD_PN = 15;
 // The data lengths' own PN, apart from the data's.
 constexpr unsigned LENGTH_SEED = 2;
@@ -50,7 +52,7 @@ constexpr double LOCK_MIN_FRAC = 0.0;
 // here; above 7 dB it is carried beyond what the record measured. The
 // owner's allowed loss is doppler#3157's to set.
 constexpr double LOSS_DB = 1.13;
-constexpr long LAG_SPAN = 1000; // symbols the stream may start into the data
+constexpr int LAG_SPAN = 1000; // symbols the stream may start into the data
 
 // The mission's code, a 1,023-chip Gold code from the CCSDS command-link
 // generator (415.0-G-1 §5.2.2.4, Figure 5-1). The library leaves the code
@@ -164,20 +166,6 @@ stimulus (size_t n)
       s.bits.insert (s.bits.end (), period.begin (), period.end ());
     }
   return s;
-}
-
-// Where the BER meter's marker starts: the first data field at least
-// LAG_SPAN into the locked stream that is long enough to be the whole
-// marker. Data, because the gap, the acquisition sequence and the header
-// repeat from period to period, and a marker inside them would match more
-// than one lag.
-size_t
-marker_at (const Stimulus &s, size_t lo)
-{
-  for (size_t i = 0; i < s.at.size (); i++)
-    if (s.data_at[i] >= lo + LAG_SPAN && s.data_len[i] >= DP_BER_SYNC_SYMS)
-      return s.data_at[i];
-  fail ("no data field long enough for the BER marker in the stimulus");
 }
 
 } // namespace
@@ -629,102 +617,77 @@ parse (int argc, char **argv, Options &o, bool tui)
          "--seconds is positive");
 }
 
-// The capture, streamed: a clean emitter at two samples a chip, the rate
-// converter to the capture rate, the Doppler channel, then noise. The
-// converter's and the channel's output lengths vary by a sample from call
-// to call, so a stage holds what the next chunk has not taken yet.
+// The capture, streamed: one composed scene at two samples a chip, then one
+// rate converter to the capture rate.
 class Scene
 {
 public:
-  Scene (const uint8_t *code, const std::vector<uint8_t> &payload, double fc,
+  Scene (std::vector<uint8_t> &code, std::vector<uint8_t> &payload, double fc,
          double esn0_db, double seconds, size_t chunk)
-      : chunk_ (chunk)
+      : chunk_ (chunk), raw_ (chunk)
   {
-    // The point's derived rates, computed once by the library: the chip
-    // rate, the converter's ratio from two samples a chip, and the Doppler
-    // ramp in ppm of the carrier. The ramp crosses zero at mid-run.
+    // The point's rates and its Doppler ramp, in ppm of the carrier. The
+    // ramp crosses zero at mid-run.
     const double start_hz = -DP_CCSDS_415_R_ENV_HZ_S * seconds / 2.0;
-    const dp_ccsds_415_scene_t s = dp_ccsds_415_scene (fc, 2.0, start_hz, DP_CCSDS_415_FS);
-    const double fs2 = 2.0 * s.chip_rate;
-    // The emitter: a continuous DSSS source at two samples a chip, clean
-    // (the noise is added after the channel). Its own PN arguments are
-    // unused, since its data is the payload set below.
-    const int type = DP_WFM_SYNTH_DSSS;
-    const double freq_hz = 0.0;             // no carrier offset of its own
-    const double clean_db = DP_WFM_SYNTH_SNR_CLEAN; // 100 dB and up: no AWGN
-    const int snr_mode = 0;                 // auto; moot with no AWGN
-    const uint32_t seed = 0;                // its PRNG: no AWGN, no PN data
-    const int sps = 2;                      // samples a chip
-    const int pn_length = 15;               // its PN register: unused
-    const uint64_t pn_poly = 0;             // 0: the table's MLS polynomial
-    const int lfsr = DP_PN_GALOIS;
-    const double f_end_hz = 0.0;            // chirps only
-    syn_.reset (dp_wfm_synth_create (type, fs2, freq_hz, clean_db, snr_mode,
-                                     seed, sps, pn_length, pn_poly, lfsr,
-                                     f_end_hz));
-    check (syn_ != nullptr, "the emitter opens");
-    check (dp_wfm_synth_set_dsss_cont (
-               syn_.get (), code, DP_CCSDS_415_SF,
-               s.chip_rate / DP_CCSDS_415_SYM_TEST, DP_WFM_DSSS_DATA_BITS,
-               payload.data (), payload.size ())
-               == 0,
-           "the emitter takes the payload");
+    const dp_ccsds_415_scene_t s
+        = dp_ccsds_415_scene (fc, 2.0, start_hz, DP_CCSDS_415_FS);
+    const double fs = 2.0 * s.chip_rate;
+
+    // The signal, clean, and the noise as a source of its own. The signal
+    // is low enough to keep the noise under 0 dBFS, a level's limit.
+    dp_wfm_source_t src[2] = {};
+    dp_wfm_source_t &sig = src[0], &noise = src[1];
+    sig.type = DP_WFM_SYNTH_DSSS;
+    sig.snr = DP_WFM_SYNTH_SNR_CLEAN;
+    sig.sps = 2;
+    sig.level = SIGNAL_DBFS;
+    sig.symbol_rate = DP_CCSDS_415_SYM_TEST;
+    sig.data_code = literal (code, code.size ());
+    sig.data = literal (payload,
+                        static_cast<size_t> (seconds * DP_CCSDS_415_SYM_TEST));
+    sig.carrier_hz = fc;
+    sig.doppler = s.start_ppm;
+    sig.doppler_rate = s.rate_ppm_s;
+    // Es/N0 over one symbol's fs / SYM samples.
+    noise.type = DP_WFM_SYNTH_NOISE;
+    noise.snr = DP_WFM_SYNTH_SNR_CLEAN;
+    noise.seed = 1;
+    noise.level
+        = sig.level + 10.0 * std::log10 (fs / DP_CCSDS_415_SYM_TEST) - esn0_db;
+
+    // The noise runs through the lead-in, before the signal arrives. The
+    // segment's length is the signal's: its data's end.
+    dp_wfm_segment_t seg = {};
+    seg.sources = src;
+    seg.n_sources = 2;
+    seg.fs = fs;
+    seg.delay_samples = static_cast<size_t> (LEAD_IN_S * fs);
+    const char *why = nullptr;
+    scene_.reset (dp_wfm_compose_create_why (&seg, 1, 0, 0, &why));
+    check (scene_ != nullptr, std::string ("the scene: ") + (why ? why : "?"));
     rc_.reset (dp_RateConverter_create (s.ratio, 0));
-    ch_.reset (dp_doppler_channel_create (DP_CCSDS_415_FS, fc, s.start_ppm,
-                                          s.rate_ppm_s));
-    // Es/N0 over one symbol's FS / SYM samples.
-    const double snr_db
-        = esn0_db
-          - 10.0 * std::log10 (DP_CCSDS_415_FS / DP_CCSDS_415_SYM_TEST);
-    awg_.reset (dp_awgn_create (
-        1, dp_wfm_awgn_amplitude (static_cast<float> (snr_db), 1.0f)));
-    check (rc_ && ch_ && awg_, "the converter, channel and noise open");
-    lead_left_ = lead_in ();
-    clean_left_ = static_cast<size_t> (seconds * fs2);
-    clean_.resize (chunk);
+    check (rc_ != nullptr, "the rate converter opens");
     conv_.resize (2 * chunk + 64);
-    stage_.resize (2 * chunk + 64);
-    noise_.resize (chunk);
   }
 
-  // Fill x with the next chunk; false once the signal ends inside it.
+  // Fill x with the next chunk; false once the signal ends inside it. The
+  // converter's output length varies by a sample from call to call, so what
+  // a chunk does not take waits for the next.
   bool
   next (std::vector<cf32> &x)
   {
-    size_t k = 0;
-    while (k < chunk_)
+    while (held_.size () < chunk_)
       {
-        if (lead_left_)
-          {
-            const size_t take = std::min (lead_left_, chunk_ - k);
-            std::fill (x.begin () + k, x.begin () + k + take, cf32{});
-            lead_left_ -= take;
-            k += take;
-            continue;
-          }
-        if (pos_ == len_)
-          {
-            if (!clean_left_)
-              return false;
-            const size_t n = std::min (clean_left_, chunk_);
-            dp_wfm_synth_steps (syn_.get (), c_ptr (clean_), n);
-            clean_left_ -= n;
-            const size_t m = dp_RateConverter_execute (
-                rc_.get (), c_ptr (clean_), n, c_ptr (conv_), conv_.size ());
-            len_ = dp_doppler_channel_execute (ch_.get (), c_ptr (conv_), m,
-                                               c_ptr (stage_), stage_.size ());
-            pos_ = 0;
-            continue;
-          }
-        const size_t take = std::min (len_ - pos_, chunk_ - k);
-        std::copy (stage_.begin () + pos_, stage_.begin () + pos_ + take,
-                   x.begin () + k);
-        pos_ += take;
-        k += take;
+        const size_t n = dp_wfm_compose_execute (scene_.get (), c_ptr (raw_),
+                                                 raw_.size ());
+        if (!n)
+          return false;
+        const size_t m = dp_RateConverter_execute (
+            rc_.get (), c_ptr (raw_), n, c_ptr (conv_), conv_.size ());
+        held_.insert (held_.end (), conv_.begin (), conv_.begin () + m);
       }
-    dp_awgn_generate (awg_.get (), chunk_, c_ptr (noise_), chunk_);
-    for (size_t i = 0; i < chunk_; i++)
-      x[i] += noise_[i];
+    std::copy_n (held_.begin (), chunk_, x.begin ());
+    held_.erase (held_.begin (), held_.begin () + chunk_);
     return true;
   }
 
@@ -735,14 +698,65 @@ public:
   }
 
 private:
+  static dp_wfm_seq_t
+  literal (std::vector<uint8_t> &bits, size_t n)
+  {
+    dp_wfm_seq_t q = {};
+    q.kind = DP_WFM_SEQ_LITERAL;
+    q.bits = bits.data ();
+    q.len = n;
+    return q;
+  }
+
   size_t chunk_;
-  Owned<dp_wfm_synth_state_t, dp_wfm_synth_destroy> syn_;
+  Owned<dp_wfm_compose_state_t, dp_wfm_compose_destroy> scene_;
   Owned<dp_RateConverter_state_t, dp_RateConverter_destroy> rc_;
-  Owned<dp_doppler_channel_state_t, dp_doppler_channel_destroy> ch_;
-  Owned<dp_awgn_state_t, dp_awgn_destroy> awg_;
-  size_t lead_left_ = 0, clean_left_ = 0, pos_ = 0, len_ = 0;
-  std::vector<cf32> clean_, conv_, stage_, noise_;
+  std::vector<cf32> raw_, conv_, held_;
 };
+
+// The noise is the scene less the same scene all but noiseless, both through
+// equal converters. Over each symbol's worth of samples it is correlated
+// with the clean signal: Es is the clean energy, N0 the correlation's
+// variance over it.
+double
+scene_esn0_db (double fc, double esn0_db, double seconds, size_t &symbols)
+{
+  const size_t chunk = 4096;
+  const double clean_db = 200.0; // Es/N0 with no noise to speak of
+  std::vector<uint8_t> code = gold_code ();
+  Stimulus stim = stimulus (static_cast<size_t> (seconds * DP_CCSDS_415_SYM_TEST));
+  Scene noisy (code, stim.bits, fc, esn0_db, seconds, chunk);
+  Scene clean (code, stim.bits, fc, clean_db, seconds, chunk);
+  std::vector<cf32> x (chunk), s (chunk);
+  const size_t span
+      = static_cast<size_t> (DP_CCSDS_415_FS / DP_CCSDS_415_SYM_TEST);
+  std::complex<double> corr = 0.0;
+  double energy = 0.0, es = 0.0, n0 = 0.0;
+  size_t skip = 2 * Scene::lead_in (), k = 0; // past the signal's arrival
+  symbols = 0;
+  while (noisy.next (x) && clean.next (s))
+    for (size_t i = 0; i < chunk; i++)
+      {
+        if (skip)
+          {
+            skip--;
+            continue;
+          }
+        const std::complex<double> c = s[i];
+        corr += (std::complex<double> (x[i]) - c) * std::conj (c);
+        energy += std::norm (c);
+        if (++k < span)
+          continue;
+        es += energy;
+        n0 += std::norm (corr) / energy;
+        symbols++;
+        corr = 0.0;
+        energy = 0.0;
+        k = 0;
+      }
+  check (symbols > 0, "the scene has symbols to measure");
+  return 10.0 * std::log10 (es / n0);
+}
 
 Run::Run (const Options &o, double fc) : o_ (o), fc_ (fc)
 {
@@ -750,9 +764,11 @@ Run::Run (const Options &o, double fc) : o_ (o), fc_ (fc)
   std::snprintf (name, sizeof name, "ccsds415-%.1fGHz", fc / 1e9);
   name_ = name;
   code_ = gold_code ();
+  // One longest period past the scene's end, so a scene too short for a
+  // whole frame can say when the first one ends.
   stim_ = stimulus (
       static_cast<size_t> ((o.seconds + LEAD_IN_S) * DP_CCSDS_415_SYM_TEST)
-      + 64);
+      + Period (DP_CCSDS_415_DATA_MAX).lay.frame_bits);
   reader_ = std::make_unique<FrameReader> ();
 
   // The receiver the library builds at the point, for Es/N0 4 dB.
@@ -782,7 +798,7 @@ Run::Run (const Options &o, double fc) : o_ (o), fc_ (fc)
       dp_tlm_capture_open (tlm_.get (), o.chunk, path.c_str (), &clock_));
   check (cap_ != nullptr, "the capture opens " + path);
 
-  scene_ = std::make_unique<Scene> (code_.data (), stim_.bits, fc, o.esn0_db,
+  scene_ = std::make_unique<Scene> (code_, stim_.bits, fc, o.esn0_db,
                                     o.seconds, o.chunk);
   x_.resize (o.chunk);
   // The most one call of a chunk can deliver: sized to it, no call holds
@@ -908,7 +924,7 @@ Run::finish ()
     }
 
   // Score: the window opens where the lock is sustained (window_start()),
-  // and the meter finds where the stream sits in the payload from a marker.
+  // and the meter finds where the stream sits in the payload.
   const int64_t lock_lo = window_start ();
   check (lock_lo >= 0, "[" + name_ + "] the five lock flags never all sustained");
   // The polarity is unknown until the receiver declares it, from the first
@@ -940,38 +956,19 @@ Run::finish ()
                                  stim_.bits.size ())
              == 0,
          "the meter takes the stimulus");
-  // Scoring needs the marker, DP_BER_SYNC_SYMS long, starting LAG_SPAN into
-  // the locked stream, and LAG_SPAN more for the alignment's search.
-  const size_t need
-      = marker_at (stim_, static_cast<size_t> (lo)) + DP_BER_SYNC_SYMS + LAG_SPAN;
-  if (need > syms_.size ())
-    {
-      char b[200];
-      std::snprintf (b, sizeof b,
-                     "[%s] the scene is too short to score: scoring needs "
-                     "%zu symbols, %.2f s, and the scene gave %zu; a longer "
-                     "--seconds has them",
-                     name_.c_str (), need,
-                     static_cast<double> (need) / DP_CCSDS_415_SYM_TEST,
-                     syms_.size ());
-      fail (b);
-    }
-  check (dp_ber_meter_align (meter.get (), c_ptr (syms_), syms_.size (),
-                             marker_at (stim_, static_cast<size_t> (lo)), 0, 0,
-                             LAG_SPAN, 0.0),
-         "[" + name_ + "] the payload marker is in the locked stream");
-  dp_ber_meter_score (meter.get (), c_ptr (syms_), syms_.size (),
-                      static_cast<size_t> (lo), syms_.size ());
-  const dp_ber_interval_t b = dp_ber_meter_ber (meter.get ());
-  r.ber = b.p_hat;
-  r.ber_lo = b.lo;
-  r.ber_hi = b.hi;
-  r.conf = b.conf;
-  r.errors = b.errors;
-  r.bits = b.symbols;
-  r.esn0_db = o_.esn0_db;
+  // The meter finds a stretch of data to align on, a lag span into the
+  // window, and scores from its end.
+  r.ber = dp_ber_meter_measure (meter.get (), c_ptr (syms_), syms_.size (),
+                                o_.esn0_db, static_cast<size_t> (lo), 0,
+                                LAG_SPAN, 0.0);
+  check (r.ber.refused == 0,
+         "[" + name_ + "] the BER meter found no alignment: "
+             + dp_ber_align_why (meter->last.refusal) + " (needs at least "
+             + std::to_string (r.ber.least) + " symbols, the scene gave "
+             + std::to_string (syms_.size ()) + ")");
+  r.conf = meter->conf;
   if (o_.errors)
-    print_errors (meter.get (), static_cast<size_t> (lo));
+    print_errors (meter.get (), r.ber.lo);
 
   // The frames, against the truth, at the lag the meter detected
   // (symbol i carries stimulus bit i + lag): every period sent whole
@@ -1018,8 +1015,7 @@ Run::finish ()
     if (static_cast<long> (stim_.at[i]) - lag >= lo)
       {
         r.frames_need_s
-            = static_cast<double> (stim_.at[i] + stim_.len[i])
-              / DP_CCSDS_415_SYM_TEST;
+            = static_cast<double> (stim_.at[i] + stim_.len[i]) / DP_CCSDS_415_SYM_TEST;
         break;
       }
   const std::vector<uint8_t> &rx = reader_->bits ();
@@ -1071,8 +1067,14 @@ Run::finish ()
             r.frames_wrong++;
           continue;
         }
+      // Over what the CRC covers, the transfer frame: it says nothing of a
+      // bit error in the gap or the sequences before it.
+      const size_t covered
+          = Period (static_cast<unsigned> (stim_.data_len[i] / 8))
+                .off ("start")
+            + DP_CCSDS_415_START_BITS;
       bool same = true;
-      for (size_t k = 0; same && k < f.len; k++)
+      for (size_t k = covered; same && k < f.len; k++)
         same = (rx[f.at + k] ^ (f.inverted ? 1 : 0)) == stim_.bits[tp + k];
       if (same != f.crc_ok)
         r.frames_wrong++;
@@ -1226,28 +1228,25 @@ report (const std::string &name, const Result &r, size_t chunk)
   // so a run too short to tell passes, and a receiver worse than theory by
   // more than the loss fails once the bits scored show it.
   const double bound
-      = dp_ber_theory_ber (2, std::pow (10.0, (r.esn0_db - LOSS_DB) / 10.0));
+      = dp_ber_theory_ber (2, std::pow (10.0, (r.ber.esn0_db - LOSS_DB)
+                                                  / 10.0));
   std::printf ("%s: locked %.2f s after arrival (allocation %.0f s); "
                "polarity declared %.2f s after arrival; BER %.1e (%zu errors "
                "in %zu bits; %.0f%% interval %.1e to %.1e)\n",
-               name.c_str (), r.lock_s, DP_CCSDS_415_LOCK_S, r.decl_s, r.ber,
-               r.errors, r.bits, 100.0 * r.conf, r.ber_lo, r.ber_hi);
-  // The loss the rate implies: the Es/N0 the bound needs for it, less the
-  // Es/N0 run. None with no errors, which no finite Es/N0 gives.
-  const double needs = dp_ber_esn0_db_for_ser (2, r.ber);
-  // With no errors there is none to measure; with a rate past the bound at
-  // -10 dB (near chance), the library reads none either, and says so with
-  // a NaN, which is not "no errors".
+               name.c_str (), r.lock_s, DP_CCSDS_415_LOCK_S, r.decl_s,
+               r.ber.ber, r.ber.bit_errors, r.ber.bits, 100.0 * r.conf,
+               r.ber.ber_lo, r.ber.ber_hi);
+  // With no errors there is no loss to state; with a rate near chance the
+  // library reads none either, and says so with a NaN.
   char loss[64] = "none measurable (no errors)";
-  if (r.errors && std::isfinite (needs))
-    std::snprintf (loss, sizeof loss, "%.2f dB", r.esn0_db - needs);
-  else if (r.errors)
+  if (r.ber.errors && std::isfinite (r.ber.loss_db))
+    std::snprintf (loss, sizeof loss, "%.2f dB", r.ber.loss_db);
+  else if (r.ber.errors)
     std::snprintf (loss, sizeof loss,
-                   "more than %.0f dB (the rate is near chance)",
-                   r.esn0_db + 10.0);
+                   "off the curve (the rate is near chance)");
   std::printf ("  the bound at Es/N0 %.1f dB less the allowed %.2f dB: %.1e; "
                "the loss this rate implies: %s\n",
-               r.esn0_db, LOSS_DB, bound, loss);
+               r.ber.esn0_db, LOSS_DB, bound, loss);
   std::printf ("  processing time per sample %.1f ns, sample period %.1f "
                "ns: %.1f%% of the sample period (%.1f times faster than "
                "real time); slowest chunk %.1f ns a sample; %zu chunks of "
@@ -1285,7 +1284,9 @@ report (const std::string &name, const Result &r, size_t chunk)
                     std::ceil (r.frames_need_s * 10.0) / 10.0);
       ok = false;
     }
-  if (r.frames_read != r.frames_sent)
+  // Below that Es/N0 a start sequence is missed now and then by a good
+  // receiver, so there the count is only printed, above.
+  if (r.ber.esn0_db >= ALL_FRAMES_ESN0_DB && r.frames_read != r.frames_sent)
     {
       std::fprintf (stderr, "FAIL: [%s] %zu frames read of %zu sent\n",
                     name.c_str (), r.frames_read, r.frames_sent);
@@ -1300,13 +1301,13 @@ report (const std::string &name, const Result &r, size_t chunk)
     }
   // No bits scored has an interval from 0, which no bound refuses: it
   // fails on its own.
-  if (r.bits == 0 || !(r.ber_lo <= bound))
+  if (r.ber.bits == 0 || !(r.ber.ber_lo <= bound))
     {
       std::fprintf (stderr,
                     "FAIL: [%s] BER %.2e: its %.0f%% interval (%.2e to "
                     "%.2e) lies above the bound, %.2e\n",
-                    name.c_str (), r.ber, 100.0 * r.conf, r.ber_lo,
-                    r.ber_hi, bound);
+                    name.c_str (), r.ber.ber, 100.0 * r.conf, r.ber.ber_lo,
+                    r.ber.ber_hi, bound);
       ok = false;
     }
   return ok;

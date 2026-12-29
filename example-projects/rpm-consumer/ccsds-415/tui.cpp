@@ -278,22 +278,15 @@ main (int argc, char **argv)
             runs.push_back (std::make_unique<ccsds415::Run> (o, fc));
             ccsds415::Run &run = *runs.back ();
             cur = &run;
-            const uint64_t start = dp_mono_ns ();
+            dp_sample_clock_t pace;
+            dp_sample_clock_init (&pace, DP_CCSDS_415_FS, 0);
             uint64_t last_draw = 0;
             bool more = true;
             while (!quit && (more = run.step ()))
               {
                 // Pacing and drawing are outside the receiver's timed span.
                 if (o.paced)
-                  {
-                    const uint64_t due
-                        = start
-                          + static_cast<uint64_t> (run.elapsed_s () * 1e9);
-                    const uint64_t now = dp_mono_ns ();
-                    if (due > now)
-                      std::this_thread::sleep_for (
-                          std::chrono::nanoseconds (due - now));
-                  }
+                  dp_sample_clock_pace (&pace, o.chunk);
                 const uint64_t now = dp_mono_ns ();
                 if (now - last_draw >= 100000000u)
                   {

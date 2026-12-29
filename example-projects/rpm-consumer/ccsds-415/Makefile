@@ -24,7 +24,7 @@ ifneq ($(strip $(PREFIX)),)
 CMAKE_FLAGS += -DCMAKE_PREFIX_PATH=$(abspath $(PREFIX))
 endif
 
-.PHONY: all build run tui plot clean help
+.PHONY: all build run check tui plot clean help
 .DEFAULT_GOAL := build
 
 all: build
@@ -40,6 +40,10 @@ build:
 run: build
 	@mkdir -p $(OUT)
 	$(BUILD_DIR)/ccsds415 --out $(OUT) $(ARGS)
+
+# The scene's Es/N0, measured where the receiver takes it: seconds.
+check: build
+	$(BUILD_DIR)/ccsds415-scene-check
 
 # The same run, drawn live at real time (q quits). Built only where FTXUI
 # is found: see CMakeLists.txt.
@@ -64,6 +68,7 @@ help:
 	@echo
 	@echo "  make build              configure and compile"
 	@echo "  make run                build, then run and self-check"
+	@echo "  make check              measure the scene's Es/N0"
 	@echo "  make tui                the same run drawn live (needs FTXUI)"
 	@echo "  make plot               plot the captures (numpy, matplotlib)"
 	@echo "  make clean              remove $(BUILD_DIR)/"

@@ -31,6 +31,7 @@ Examples
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable
 from typing import Any
 
@@ -47,6 +48,7 @@ from doppler.agc import AGC
 from doppler.analyzer import Specan
 from doppler.arith import AccQ8, AccQ15
 from doppler.ber import BerMeter
+from doppler.ccsds import ccsds415_chip_rate
 from doppler.cellular import Gold3gpp
 from doppler.coding import ConvEncoder, Viterbi
 from doppler.correlation import Correlator
@@ -106,6 +108,7 @@ from doppler.track import (
 from doppler.wfm import (
     PN,
     STAGE_CRC16,
+    Ccsds415Frame,
     FrameDesc,
     FrameReader,
     Gold,
@@ -418,6 +421,62 @@ def _frame_reader() -> Any:
     return FrameReader(_framed(), max_errors=4)
 
 
+def _any_frame() -> FrameDesc:
+    """40 bits with no check: a stream of zeros is full of them, for a reader
+    that allows its marker one wrong bit."""
+    d = FrameDesc()
+    d.add_field("sync", field_bits("0x0001"))
+    d.add_data("data", 24)
+    d.set_marker("sync")
+    d.build()
+    return d
+
+
+def _holding(new: Callable[[], Any], code: Any) -> tuple[Any, _Feed]:
+    """A row for a receiver, or a pool of one, that holds a signal and gives
+    out frames in every call: `new()` with the state of one that has locked
+    on `code` alone, whose symbols are all zeros. The noise rows never hold
+    anything, so there is no frame in them to read. The segments are not
+    used: a signal has to go on where it stopped, at a whole code period."""
+    x = np.tile(np.repeat(1 - 2.0 * code, 2), 131072 // (2 * code.size))
+    x = x.astype(np.complex64)
+
+    def push(o: Any) -> bool:
+        pool = hasattr(o, "n_receivers")
+        (o.push if pool else o.steps)(x)
+        return bool((o.frames(0) if pool else o.frames()).size)
+
+    @functools.lru_cache(maxsize=1)
+    def locked() -> bytes:
+        o = new()
+        assert any(push(o) for _ in range(50)), "it never read a frame"
+        return bytes(o.get_state())
+
+    def make() -> Any:
+        o = new()
+        o.set_state(locked())
+        return o
+
+    def feed(o: Any, seg: Any) -> NDArray[Any]:
+        assert push(o), "it holds no signal"
+        return np.frombuffer(o.get_state(), dtype=np.uint8)
+
+    return make, feed
+
+
+#: Two samples a chip of a 31-chip m-sequence at 1 Mchip/s, in baseband.
+_CODE_M31 = np.asarray(PN(seed=1, length=5).generate(31), np.uint8)
+_HELD = {
+    "chip_rate": 1e6,
+    "symbol_rate": 1000.0,
+    "cn0_dbhz": 60.0,
+    "carrier_freq_hz": 0.0,
+    "fade_hold_s": 0.0,
+    "reacquire": False,
+    "doppler_rate": 0.0,
+    "max_errors": 1,
+}
+
 CASES: dict[str, tuple[Callable[[], Any], _Feed]] = {
     "FrameReader": (
         _frame_reader,
@@ -640,7 +699,16 @@ CASES: dict[str, tuple[Callable[[], Any], _Feed]] = {
     # search has three Doppler tiles and set_threads() a pool to size.
     "AsyncDsssReceiver": (
         lambda: AsyncDsssReceiver(
-            _CODE, cn0_dbhz=50.0, doppler_uncertainty=40000.0
+            _CODE,
+            chip_rate=1e6,
+            symbol_rate=1000.0,
+            cn0_dbhz=50.0,
+            doppler_uncertainty=40000.0,
+            carrier_freq_hz=0.0,
+            fade_hold_s=0.0,
+            reacquire=False,
+            doppler_rate=0.0,
+            frame=None,
         ),
         _track_feed,
     ),
@@ -653,7 +721,14 @@ CASES: dict[str, tuple[Callable[[], Any], _Feed]] = {
         lambda: AsyncDsssPool(
             _CODE,
             n_receivers=2,
+            chip_rate=1e6,
+            symbol_rate=1000.0,
             cn0_dbhz=50.0,
+            carrier_freq_hz=0.0,
+            fade_hold_s=0.0,
+            reacquire=False,
+            doppler_rate=0.0,
+            frame=None,
             doppler_uncertainty=40000.0,
             threads=1,
         ),
@@ -666,7 +741,9 @@ CASES: dict[str, tuple[Callable[[], Any], _Feed]] = {
     # the two above, so their rows put the same setters under #2022's gate
     # on the receiver the point builds, with the point's 1,023-chip code.
     "Ccsds415Receiver": (
-        lambda: Ccsds415Receiver(np.asarray(Gold().generate(1023), np.uint8)),
+        lambda: Ccsds415Receiver(
+            np.asarray(Gold().generate(1023), np.uint8), frame=Ccsds415Frame()
+        ),
         _track_feed,
     ),
     "Ccsds415Pool": (
@@ -674,11 +751,43 @@ CASES: dict[str, tuple[Callable[[], Any], _Feed]] = {
             np.asarray(Gold().generate(1023), np.uint8),
             n_receivers=2,
             threads=1,
+            frame=Ccsds415Frame(),
         ),
         lambda o, seg: (
             o.push(seg),
             np.frombuffer(o.get_state(), dtype=np.uint8),
         )[1],
+    ),
+    # The four again, holding a signal with frames in it.
+    "AsyncDsssReceiver (frames)": _holding(
+        lambda: AsyncDsssReceiver(_CODE_M31, frame=_any_frame(), **_HELD),
+        _CODE_M31,
+    ),
+    "AsyncDsssPool (frames)": _holding(
+        lambda: AsyncDsssPool(
+            _CODE_M31, n_receivers=1, threads=1, frame=_any_frame(), **_HELD
+        ),
+        _CODE_M31,
+    ),
+    "Ccsds415Receiver (frames)": _holding(
+        lambda: Ccsds415Receiver(
+            np.asarray(Gold().generate(1023), np.uint8),
+            sample_rate=2 * ccsds415_chip_rate(2.2e9),
+            frame=_any_frame(),
+            max_errors=1,
+        ),
+        np.asarray(Gold().generate(1023), np.uint8),
+    ),
+    "Ccsds415Pool (frames)": _holding(
+        lambda: Ccsds415Pool(
+            np.asarray(Gold().generate(1023), np.uint8),
+            n_receivers=1,
+            threads=1,
+            sample_rate=2 * ccsds415_chip_rate(2.2e9),
+            frame=_any_frame(),
+            max_errors=1,
+        ),
+        np.asarray(Gold().generate(1023), np.uint8),
     ),
     "MpskReceiver": (lambda: MpskReceiver(m=4, sps=8, m_out=4), _track_feed),
     # sps > 2*m_out for the real twin: the cascade behind its R2C halfband

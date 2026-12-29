@@ -239,6 +239,31 @@ PyInit_dsss (void)
     return NULL;
   if (PyType_Ready (&AsyncDsssReceiverObjType) < 0)
     return NULL;
+  if (!AsyncDsssReceiverObj_fer_type)
+    {
+      /* RateInterval: defined by doppler.ber.ber, shared by this module */
+      PyObject *_mod = PyImport_ImportModule ("doppler.ber.ber");
+      PyObject *_typ
+          = _mod ? PyObject_GetAttrString (_mod, "RateInterval") : NULL;
+      Py_XDECREF (_mod);
+      if (!_typ)
+        return NULL;
+      PyObject *_num = PyObject_GetAttrString (_typ, "n_fields");
+      long      _n   = _num ? PyLong_AsLong (_num) : -1;
+      Py_XDECREF (_num);
+      PyErr_Clear ();
+      if (_n != 7 || !PyType_Check (_typ)
+          || !PyType_IsSubtype ((PyTypeObject *)_typ, &PyTuple_Type))
+        {
+          Py_DECREF (_typ);
+          PyErr_SetString (PyExc_ImportError,
+                           "doppler.ber.ber.RateInterval is not the record of"
+                           " 7 field(s) this module was built for;"
+                           " rebuild both");
+          return NULL;
+        }
+      AsyncDsssReceiverObj_fer_type = (PyTypeObject *)_typ;
+    }
   if (!AsyncDsssReceiverObj_status_type)
     {
       AsyncDsssReceiverObj_status_type
@@ -255,10 +280,16 @@ PyInit_dsss (void)
       if (!AsyncDsssPoolObj_status_type)
         return NULL;
     }
+  AsyncDsssPoolObj_fer_type
+      = AsyncDsssReceiverObj_fer_type; /* RateInterval: one public name, one
+                                          type */
   if (PyType_Ready (&DsssBurstReceiverObjType) < 0)
     return NULL;
   if (PyType_Ready (&Ccsds415ReceiverObjType) < 0)
     return NULL;
+  Ccsds415ReceiverObj_fer_type
+      = AsyncDsssReceiverObj_fer_type; /* RateInterval: one public name, one
+                                          type */
   Ccsds415ReceiverObj_status_type
       = AsyncDsssReceiverObj_status_type; /* ReceiverStatus: one public name,
                                              one type */
@@ -267,6 +298,9 @@ PyInit_dsss (void)
   Ccsds415PoolObj_status_type
       = AsyncDsssPoolObj_status_type; /* PoolReceiverStatus: one public name,
                                          one type */
+  Ccsds415PoolObj_fer_type
+      = AsyncDsssReceiverObj_fer_type; /* RateInterval: one public name, one
+                                          type */
   PyObject *m = PyModule_Create (&dsss_moduledef);
   if (!m)
     return NULL;
@@ -307,6 +341,14 @@ PyInit_dsss (void)
       < 0)
     {
       Py_DECREF (&AsyncDsssReceiverObjType);
+      Py_DECREF (m);
+      return NULL;
+    }
+  if (PyModule_AddObject (m, "RateInterval",
+                          (PyObject *)AsyncDsssReceiverObj_fer_type)
+      < 0)
+    {
+      Py_DECREF (AsyncDsssReceiverObj_fer_type);
       Py_DECREF (m);
       return NULL;
     }

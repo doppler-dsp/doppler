@@ -44,6 +44,7 @@ _The receiver's own fields in its state blob, after the envelope and before the 
 |  double | [**doppler\_hz\_est**](#variable-doppler_hz_est)  <br> |
 |  double | [**excl**](#variable-excl)  <br> |
 |  uint64\_t | [**excl\_at**](#variable-excl_at)  <br> |
+|  double | [**fade\_hold\_s**](#variable-fade_hold_s)  <br> |
 |  uint64\_t | [**fine\_n**](#variable-fine_n)  <br> |
 |  uint8\_t | [**had\_lock**](#variable-had_lock)  <br> |
 |  uint64\_t | [**ho\_src**](#variable-ho_src)  <br> |
@@ -276,6 +277,23 @@ uint64_t dp_async_dsss_receiver_extra_t::excl_at;
 
 v18: the sample the exclusions name. 
  
+
+
+        
+
+<hr>
+
+
+
+### variable fade\_hold\_s 
+
+```C++
+double dp_async_dsss_receiver_extra_t::fade_hold_s;
+```
+
+
+
+v40: set\_fade\_hold\_s()'s value. 
 
 
         

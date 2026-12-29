@@ -1235,7 +1235,8 @@ gh_alone_arm (const uint8_t *code, const double fcs[2], unsigned draws,
      level the bars score from. The parent's 60 dB-Hz is the arm as it has
      always run. */
   const double levels[3]
-      = { dp_ccsds_415_cn0 (4.0), dp_ccsds_415_cn0 (5.0), GH_PARENT_DBHZ };
+      = { dp_ccsds_415_cn0 (4.0, DP_CCSDS_415_SYM_TEST),
+          dp_ccsds_415_cn0 (5.0, DP_CCSDS_415_SYM_TEST), GH_PARENT_DBHZ };
   for (int lv = 0; lv < (design_only ? 1 : 3); lv++)
     for (int f = check ? 1 : 0; f < 2; f++)
       {

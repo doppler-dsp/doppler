@@ -290,15 +290,17 @@ static inline dp_async_dsss_receiver_state_t *
 dp_s415_rx_release (const uint8_t *code, double fc, bool refine, double lost_s)
 {
   return dp_async_dsss_receiver_create_ccsds415 (
-      code, DP_CCSDS_415_SF, fc, lost_s, refine, DP_CCSDS_415_FS, true, NULL);
+      code, DP_CCSDS_415_SF, fc, lost_s, refine, DP_CCSDS_415_FS, true,
+      DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
 }
 
 /** As dp_s415_rx(), for a capture at @p fs samples a second. */
 static inline dp_async_dsss_receiver_state_t *
 dp_s415_rx_at (const uint8_t *code, double fc, bool refine, double fs)
 {
-  return dp_async_dsss_receiver_create_ccsds415 (code, DP_CCSDS_415_SF, fc,
-                                                 0.0, refine, fs, true, NULL);
+  return dp_async_dsss_receiver_create_ccsds415 (
+      code, DP_CCSDS_415_SF, fc, 0.0, refine, fs, true, DP_CCSDS_415_SYM_TEST,
+      dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
 }
 
 /** A search that has run on, without running it. After a whole number of
@@ -341,9 +343,9 @@ static inline dp_async_dsss_pool_state_t *
 dp_s415_pool_refine (const uint8_t *code, double fc, size_t n, double lost_s,
                      int threads, bool refine)
 {
-  return dp_async_dsss_pool_create_ccsds415 (code, DP_CCSDS_415_SF, n, fc,
-                                             lost_s, threads, refine,
-                                             DP_CCSDS_415_FS, NULL);
+  return dp_async_dsss_pool_create_ccsds415 (
+      code, DP_CCSDS_415_SF, n, fc, lost_s, threads, refine, DP_CCSDS_415_FS,
+      DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
 }
 
 /** The receiver a user of either link gets: the shipped hold time, so it lets
@@ -355,7 +357,8 @@ dp_s415_rx_shipped (const uint8_t *code, double fc, double fs,
 {
   return dp_async_dsss_receiver_create_ccsds415 (
       code, DP_CCSDS_415_SF, fc, DP_CCSDS_415_FADE_HOLD_S, true, fs,
-      precompensated, NULL);
+      precompensated, DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1,
+      0, 0.0, NULL);
 }
 
 /** A pool of @p n receivers at the point, as dp_s415_rx() builds each (at
@@ -494,7 +497,7 @@ dp_s415_table_is_expected (const dp_ccsds_415_rx_t *a, double fc,
   S415_EXPECT (symbol_rate, 3000.0);
   S415_EXPECT (sample_rate, fs);
   S415_EXPECT (m, 2);
-  S415_EXPECT (cn0_dbhz, dp_ccsds_415_cn0 (4.0));
+  S415_EXPECT (cn0_dbhz, dp_ccsds_415_cn0 (4.0, DP_CCSDS_415_SYM_TEST));
   S415_EXPECT (pfa, 1e-3);
   S415_EXPECT (pd, 0.9);
   S415_EXPECT (doppler_uncertainty, 1500.0);
@@ -511,7 +514,6 @@ dp_s415_table_is_expected (const dp_ccsds_415_rx_t *a, double fc,
   S415_EXPECT (carrier_freq_hz, fc);
   S415_EXPECT (fade_hold_s, lost_s);
   S415_EXPECT (reacquire, lost_s > 0.0);
-  S415_EXPECT (code_only_s, 275.0 / 3000.0);
   S415_EXPECT (doppler_rate, 11.0);
   S415_EXPECT (refine, refine);
 #undef S415_EXPECT
@@ -548,10 +550,11 @@ dp_s415_rx_is_the_table (const dp_async_dsss_receiver_state_t *v,
   S415_SAME (carrier_freq_hz);
   S415_SAME (fade_hold_s);
   S415_SAME (reacquire);
-  S415_SAME (code_only_s);
   S415_SAME (doppler_rate);
   S415_SAME (refine);
 #undef S415_SAME
+  DP_CHECK_MSG (fabs (v->code_only_s - 275.0 / a->symbol_rate) < 1e-15,
+                "the code-only window is the frame's gap");
   DP_CHECK_MSG (v->spc == a->sample_rate / a->chip_rate,
                 "sample_rate is the table's");
   DP_CHECK_MSG (
@@ -849,10 +852,10 @@ dp_s415_draw_seeded (dp_s415_draw_t *d, const uint8_t *code, int carrier,
 
   /* the emitter: the point's, then filled. A lead-in fixed at 0 is the
      arrival-at-0 control, an edge start on purpose */
-  d->em
-      = dp_s415_emitter (code, d->fc, 0.0, 0.0, dp_ccsds_415_cn0 (esn0_db),
-                         d->lead_s == 0.0 ? DP_S415_START_ON_EDGE : d->lead_s,
-                         seed[DP_S415_DRAW_DATA]);
+  d->em = dp_s415_emitter (
+      code, d->fc, 0.0, 0.0, dp_ccsds_415_cn0 (esn0_db, DP_CCSDS_415_SYM_TEST),
+      d->lead_s == 0.0 ? DP_S415_START_ON_EDGE : d->lead_s,
+      seed[DP_S415_DRAW_DATA]);
   d->em.code_only_sym = 0;
   d->em.frame_sym     = 0;
   d->em.frame_off     = d->frame_off;

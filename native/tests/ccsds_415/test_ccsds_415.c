@@ -33,7 +33,9 @@ test_the_chip_rate_is_the_tables_formula (void)
         DP_TEST_ERR ("chip rate at %g: %a, want %a", fcs[i], got, want[i]);
       DP_CHECK (same_bits (got, want[i]));
     }
-  DP_CHECK (fabs (dp_ccsds_415_cn0 (4.0) - 38.771212547196626) < 1e-12);
+  DP_CHECK (
+      fabs (dp_ccsds_415_cn0 (4.0, DP_CCSDS_415_SYM_TEST) - 38.771212547196626)
+      < 1e-12);
   return 0;
 }
 
@@ -92,7 +94,8 @@ test_the_point_holds_each_number_in_its_own_field (void)
   for (size_t i = 0; i < 2; i++)
     for (size_t r = 0; r < 2; r++)
       {
-        const dp_ccsds_415_point_t p = dp_ccsds_415_point (fcs[i], rates[r]);
+        const dp_ccsds_415_point_t p
+            = dp_ccsds_415_point (fcs[i], rates[r], DP_CCSDS_415_SYM_TEST);
         const struct
         {
           const char *name;
@@ -121,8 +124,9 @@ test_the_point_holds_each_number_in_its_own_field (void)
 
         dp_ccsds_415_rx_t a;
         const char       *why = NULL;
-        const int built = dp_ccsds_415_rx (&a, p.code_len, fcs[i], 0.0, true,
-                                           rates[r], true, &why);
+        const int         built
+            = dp_ccsds_415_rx (&a, p.code_len, fcs[i], 0.0, true, rates[r],
+                               true, DP_CCSDS_415_SYM_TEST, &why);
         DP_CHECK_MSG (built == 0, why ? why : "the receiver's table builds");
         if (built != 0)
           continue; /* a refusal leaves the table unfilled */
@@ -136,7 +140,6 @@ test_the_point_holds_each_number_in_its_own_field (void)
                   && p.doppler_rate == a.doppler_rate
                   && p.carrier_freq_hz == a.carrier_freq_hz);
         DP_CHECK (fabs (p.cn0_dbhz - a.cn0_dbhz) < 1e-12);
-        DP_CHECK (fabs (p.code_only_s - a.code_only_s) < 1e-15);
       }
   return 0;
 }
@@ -147,9 +150,48 @@ static int
 test_the_point_outside_the_band (void)
 {
   static volatile double     fc = 2.0e9;
-  const dp_ccsds_415_point_t p  = dp_ccsds_415_point (fc, DP_CCSDS_415_FS);
+  const dp_ccsds_415_point_t p
+      = dp_ccsds_415_point (fc, DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST);
   DP_CHECK (p.carrier_freq_hz == 2.0e9 && p.carrier_freq_hz < p.carrier_lo_hz);
   DP_CHECK (fabs (p.chip_rate - 2.0e9 * 31.0 / 21216.0) <= 1e-6);
+  return 0;
+}
+
+/* Another symbol rate moves what depends on it and nothing else, and moves
+   the lowest carrier: 2.0 GHz holds a code period in a symbol at 2,000 symbols
+   a second and does not at 3,000. */
+static int
+test_the_point_follows_the_symbol_rate (void)
+{
+  const double               fc = 2.0e9, fs = DP_CCSDS_415_FS;
+  const dp_ccsds_415_point_t p = dp_ccsds_415_point (fc, fs, 2000.0);
+  const dp_ccsds_415_point_t q
+      = dp_ccsds_415_point (fc, fs, DP_CCSDS_415_SYM_TEST);
+  DP_CHECK (p.symbol_rate == 2000.0 && q.symbol_rate == 3000.0);
+  DP_CHECK (fabs (q.cn0_dbhz - p.cn0_dbhz - 10.0 * log10 (1.5)) < 1e-12);
+  DP_CHECK (fabs (p.code_only_s - 0.1375) < 1e-15); /* 275 symbols */
+  DP_CHECK (fabs (q.code_only_s - 275.0 / 3000.0) < 1e-15);
+  DP_CHECK (same_bits (p.chip_rate, q.chip_rate));
+
+  dp_ccsds_415_rx_t a;
+  const char       *why = NULL;
+  DP_CHECK (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, 0.0, true, fs, true,
+                             2000.0, &why)
+            == 0);
+  DP_CHECK (a.symbol_rate == 2000.0 && same_bits (a.cn0_dbhz, p.cn0_dbhz));
+  DP_CHECK (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, 0.0, true, fs, true,
+                             3000.0, &why)
+                != 0
+            && why && strstr (why, "below DP_CCSDS_415_RX_FC_MIN"));
+  static const double bad[] = { 0.0, -1.0, INFINITY, NAN };
+  for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++)
+    {
+      why = NULL;
+      DP_CHECK (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, 2.2e9, 0.0, true, fs,
+                                 true, bad[i], &why)
+                    != 0
+                && why && strstr (why, "symbol_rate must be finite"));
+    }
   return 0;
 }
 
@@ -160,5 +202,6 @@ main (void)
   DP_CHECK (test_the_scene_is_its_ieee_values () == 0);
   DP_CHECK (test_the_point_holds_each_number_in_its_own_field () == 0);
   DP_CHECK (test_the_point_outside_the_band () == 0);
+  DP_CHECK (test_the_point_follows_the_symbol_rate () == 0);
   DP_TEST_END ("test_ccsds_415");
 }

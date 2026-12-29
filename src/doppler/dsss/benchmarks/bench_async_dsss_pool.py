@@ -56,6 +56,7 @@ from doppler.dsss.benchmarks._async_stimulus import (
     Scene,
     code_period_samples,
 )
+from doppler.wfm import Ccsds415Frame
 
 ITERS = 10  # timed pushes, as the C rows' AIR_ITERS (see the warm-up below)
 #: The controller steps on whole groups of code periods
@@ -196,6 +197,7 @@ def _row(benchmark, name, fc, k, n_rx, threads):
         n_receivers=n_rx,
         carrier_freq_hz=fc,
         threads=threads,
+        frame=Ccsds415Frame(),
     )
     assert pool.threads == threads, f"{name}: pool runs {pool.threads} threads"
     chip = ccsds415_chip_rate(fc)

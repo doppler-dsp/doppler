@@ -25,4 +25,4 @@ def _records():
 
 def test_the_interval_has_one_name_in_every_module():
     found = sorted(_records())
-    assert found == [("ber", "RateInterval"), ("wfm", "RateInterval")]
+    assert found == [(m, "RateInterval") for m in ("ber", "dsss", "wfm")]

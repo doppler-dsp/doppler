@@ -220,7 +220,11 @@ def test_odd_sps_still_builds():
 # base the receiver refuses fails here rather than passing every case.
 _RX_BASE = {
     "DsssReceiver": {"chip_rate": 1.023e6, "symbol_rate": 1e3},
-    "AsyncDsssReceiver": {"chip_rate": 1.023e6, "symbol_rate": 1e3},
+    "AsyncDsssReceiver": {
+        "chip_rate": 1.023e6,
+        "symbol_rate": 1e3,
+        "frame": None,
+    },
 }
 _ALL = tuple(_RX_BASE)
 _ASYNC = ("AsyncDsssReceiver",)
@@ -315,7 +319,7 @@ def test_seed_refuses_a_doppler_past_half_the_sample_rate(cls):
     loop (doppler#2103); seed() refuses it, and takes one just inside."""
     import doppler.dsss as dsss
 
-    rx = getattr(dsss, cls)(CODE, chip_rate=1.023e6, symbol_rate=1e3)
+    rx = getattr(dsss, cls)(**_RX_BASE[cls], code=CODE)
     fs = 1.023e6 * 2  # the default spc
     with pytest.raises(ValueError, match="doppler_hz_est is not finite"):
         rx.seed(0.0, 0.5 * fs, 45.0)
@@ -335,7 +339,7 @@ def test_configure_chain_raw_refuses_a_grid_create_would(cls):
     code period, so 2^20 + 1 segments is one partial past the cap."""
     import doppler.dsss as dsss
 
-    rx = getattr(dsss, cls)(CODE, chip_rate=1.023e6, symbol_rate=1e3)
+    rx = getattr(dsss, cls)(**_RX_BASE[cls], code=CODE)
     rx.configure_chain_raw(4, 8, 4)
     held = rx.get_state()
     for grid in ((2**20 + 1, 8, 4), (4, 1, 1)):

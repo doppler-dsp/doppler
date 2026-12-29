@@ -547,7 +547,9 @@ pi_rx (const uint8_t *code, double fc)
   if (isnan (pi_design_cn0))
     return dp_s415_rx_at (code, fc, true, pi_fs);
   dp_ccsds_415_rx_t a;
-  if (dp_ccsds_415_rx (&a, SF, fc, 0.0, true, pi_fs, true, NULL) != DP_OK)
+  if (dp_ccsds_415_rx (&a, SF, fc, 0.0, true, pi_fs, true,
+                       DP_CCSDS_415_SYM_TEST, NULL)
+      != DP_OK)
     return NULL;
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
       code, SF, a.chip_rate, a.symbol_rate, a.sample_rate, a.m, pi_design_cn0,
@@ -555,7 +557,8 @@ pi_rx (const uint8_t *code, double fc)
       a.refine_max_error_db, a.refine_samples_per_symbol,
       a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
       a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
-      a.fade_hold_s, a.reacquire, a.code_only_s, pi_design_rate, a.refine);
+      a.fade_hold_s, a.reacquire, dp_ccsds_415_frame_default (),
+      pi_design_rate, a.refine, -1, 0, 0.0);
   if (rx
       && dp_async_dsss_receiver_configure_reference (
              rx, DP_CCSDS_415_CODE_ONLY_SYM)
@@ -577,7 +580,8 @@ static double
 pi_bn_rule (double fc)
 {
   return dp_async_dsss_receiver_carrier_bn (
-      dp_ccsds_415_cn0 (PI_FLOOR_ESN0_DB), dp_ccsds_415_chip_rate (fc), SF);
+      dp_ccsds_415_cn0 (PI_FLOOR_ESN0_DB, DP_CCSDS_415_SYM_TEST),
+      dp_ccsds_415_chip_rate (fc), SF);
 }
 
 /* The per-update SNR rho = C/N0 T for a carrier fc at Es/N0 esn0. */
@@ -585,7 +589,8 @@ static double
 pi_rho (double fc, double esn0)
 {
   const double chip = dp_ccsds_415_chip_rate (fc), T = (double)SF / chip;
-  return pow (10.0, (dp_ccsds_415_cn0 (esn0)) / 10.0) * T;
+  return pow (10.0, (dp_ccsds_415_cn0 (esn0, DP_CCSDS_415_SYM_TEST)) / 10.0)
+         * T;
 }
 /* The five lock rules each cell's flags were decided by (the same for
    every draw of a cell: the configuration sets them). */
@@ -1078,7 +1083,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
       for (int q = 0; q < PQ_N; q++)
         dp_hist_init (&draw_hist[v][q], PQ[q].lo, PQ[q].hi, PQ[q].nb);
   const double chip = dp_ccsds_415_chip_rate (fc);
-  const double cn0  = dp_ccsds_415_cn0 (esn0);
+  const double cn0  = dp_ccsds_415_cn0 (esn0, DP_CCSDS_415_SYM_TEST);
   uint32_t     st   = trial_rng (seed * 7919u + (uint32_t)(fc / 1e8)
                                  + (uint32_t)(esn0 * 10.0));
   memset (d, 0, sizeof *d);
@@ -2750,7 +2755,7 @@ pi_design (const double fcs[2], const double esn0s[4])
       const size_t seg = rx->segments;
       const double g   = rx->car.den_gamma;
       const double var = dp_async_dsss_receiver_carrier_phase_var (
-          dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB),
+          dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, DP_CCSDS_415_SYM_TEST),
           dp_ccsds_415_chip_rate (fcs[f]), SF, seg, rx->car_order);
       DP_CHECK_MSG (n == pinned[f], "the carrier lock's count at the floor "
                                     "is 34 at 2.2 GHz and 43 at 2.8 GHz");
@@ -2856,16 +2861,16 @@ pi_design (const double fcs[2], const double esn0s[4])
     for (size_t seg = 1; seg <= PI_SEG_MAX; seg++)
       {
         const double chip = dp_ccsds_415_chip_rate (fcs[f]);
-        const double cn0  = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+        const double cn0  = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB,
+                                              DP_CCSDS_415_SYM_TEST);
         uint8_t      code[SF];
         for (size_t i = 0; i < SF; i++)
           code[i] = (uint8_t)(i & 1u);
         dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
             code, DP_CCSDS_415_SF, chip, DP_CCSDS_415_SYM_TEST, pi_fs, 2, cn0,
             1e-3, 0.9, DP_CCSDS_415_SPAN_HZ, seg, 8, 0, 0.5, 4, 14.0, 64, 8,
-            false, 100000, fcs[f], 0.0, false,
-            (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM_TEST,
-            dp_s415_r_env (), true);
+            false, 100000, fcs[f], 0.0, false, dp_ccsds_415_frame_default (),
+            dp_s415_r_env (), true, -1, 0, 0.0);
         const uint32_t n = dp_async_dsss_receiver_carrier_lock_n_noncoh (
             cn0, chip, SF, seg, 3);
         printf (
@@ -2915,7 +2920,7 @@ pi_lock_counts (void)
           code, SF, chip, d[i].sym, d[i].fs > 0.0 ? d[i].fs : pi_fs, 2,
           d[i].esn0 + 10.0 * log10 (d[i].sym), 1e-3, 0.9, DP_CCSDS_415_SPAN_HZ,
           4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, d[i].fc, 0.0, false,
-          0.0, dp_s415_r_env (), true);
+          NULL, dp_s415_r_env (), true, -1, 0, 0.0);
       DP_CHECK_MSG (rx != NULL, "--lock-counts: the design is built");
       if (!rx)
         continue;
@@ -3004,10 +3009,10 @@ pi_refine_scan (const uint8_t *code)
     for (int i = 0; i <= 40; i++)
       for (size_t k = 0; k < sizeof rates / sizeof *rates; k++)
         {
-          const double up                    = 0.25 * i;
-          const double esn0                  = DP_CCSDS_415_FLOOR_ESN0_DB + up;
-          pi_design_cn0                      = dp_ccsds_415_cn0 (esn0);
-          pi_design_rate                     = rates[k];
+          const double up   = 0.25 * i;
+          const double esn0 = DP_CCSDS_415_FLOOR_ESN0_DB + up;
+          pi_design_cn0     = dp_ccsds_415_cn0 (esn0, DP_CCSDS_415_SYM_TEST);
+          pi_design_rate    = rates[k];
           dp_async_dsss_receiver_state_t *rx = pi_rx (code, fcs[f]);
           if (!rx || !rx->fine_on)
             printf ("%.1f,%.2f,%.4g,0,0,nan,nan,nan,nan,0\n", fcs[f] / 1e9, up,
@@ -3049,7 +3054,7 @@ pi_refine_rows (const uint8_t *code, unsigned draws, unsigned shard,
     {
       const pi_refine_t *p    = &pi_refine[c];
       const double       esn0 = DP_CCSDS_415_FLOOR_ESN0_DB + p->up_db;
-      pi_design_cn0           = dp_ccsds_415_cn0 (esn0);
+      pi_design_cn0           = dp_ccsds_415_cn0 (esn0, DP_CCSDS_415_SYM_TEST);
       pi_design_rate          = p->rate;
       dp_async_dsss_receiver_state_t *rx = pi_rx (code, p->fc);
       DP_REQUIRE_MSG (rx != NULL && rx->fine_on, "the refine cell is built");
@@ -3461,11 +3466,11 @@ main (int argc, char **argv)
             = dp_s415_rx_at (code, DP_CCSDS_415_FC_HI, true, pi_fs);
         dp_async_dsss_receiver_state_t *cell = dp_async_dsss_receiver_create (
             code, DP_CCSDS_415_SF, dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_HI),
-            DP_CCSDS_415_SYM_TEST, pi_fs, 2, dp_ccsds_415_cn0 (10.0), 1e-3,
-            0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false,
-            100000, DP_CCSDS_415_FC_HI, 0.0, false,
-            (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM_TEST,
-            dp_s415_r_env (), true);
+            DP_CCSDS_415_SYM_TEST, pi_fs, 2,
+            dp_ccsds_415_cn0 (10.0, DP_CCSDS_415_SYM_TEST), 1e-3, 0.9,
+            DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000,
+            DP_CCSDS_415_FC_HI, 0.0, false, dp_ccsds_415_frame_default (),
+            dp_s415_r_env (), true, -1, 0, 0.0);
         DP_REQUIRE (fl && cell);
         const size_t n_floor = fl->dll->n_looks, n_cell = cell->dll->n_looks;
         dp_say ("  code lock, 2.8 GHz 10 dB static seed %u: sized at %zu "

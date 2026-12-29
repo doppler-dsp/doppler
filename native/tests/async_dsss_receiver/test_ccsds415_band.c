@@ -13,6 +13,7 @@
  */
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/ccsds/ccsds_415.h"
+#include "doppler/ccsds/ccsds_415_frame.h"
 #include "dp_dsss_test.h"
 #include "dp_test.h"
 #include <stdbool.h>
@@ -32,7 +33,8 @@ main (void)
       dp_async_dsss_receiver_state_t *rx
           = dp_async_dsss_receiver_create_ccsds415 (
               code, DP_CCSDS_415_SF, (double)k * 1e7, 0.0, true,
-              DP_CCSDS_415_FS, true, &why);
+              DP_CCSDS_415_FS, true, DP_CCSDS_415_SYM_TEST,
+              dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
       if (!rx)
         printf ("  refused: %s\n", why ? why : "(no reason)");
       DP_CHECK (rx != NULL);

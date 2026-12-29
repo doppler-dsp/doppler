@@ -37,7 +37,7 @@ extern "C"
 
 double dp_ccsds_415_chip_rate (double fc);
 
-double dp_ccsds_415_cn0 (double esn0_db);
+double dp_ccsds_415_cn0 (double esn0_db, double symbol_rate);
 
 typedef struct
 {
@@ -69,10 +69,11 @@ typedef struct
   double carrier_hi_hz;       
 } dp_ccsds_415_point_t;
 
-dp_ccsds_415_point_t dp_ccsds_415_point (double fc, double sample_rate);
+dp_ccsds_415_point_t dp_ccsds_415_point (double fc, double sample_rate,
+                                         double symbol_rate);
 
-#define DP_CCSDS_415_RX_FC_MIN                                               \
-  ((double)DP_CCSDS_415_SF * DP_CCSDS_415_SYM_TEST * (221.0 * 96.0) / 31.0)
+#define DP_CCSDS_415_RX_FC_MIN(symbol_rate)                                  \
+  ((double)DP_CCSDS_415_SF * (symbol_rate) * (221.0 * 96.0) / 31.0)
 #define DP_CCSDS_415_RX_FC_MAX(sample_rate)                                  \
   ((sample_rate) * (221.0 * 96.0) / 31.0)
 
@@ -99,7 +100,6 @@ typedef struct
   double carrier_freq_hz;           
   double fade_hold_s;            
   bool   reacquire;              
-  double code_only_s; 
   double doppler_rate; 
   bool   refine;       
 } dp_ccsds_415_rx_t;
@@ -107,7 +107,7 @@ typedef struct
 int dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len,
                      double carrier_freq_hz, double fade_hold_s,
                      bool refine, double sample_rate, bool precompensated,
-                     const char **why);
+                     double symbol_rate, const char **why);
 
 #ifdef __cplusplus
 }

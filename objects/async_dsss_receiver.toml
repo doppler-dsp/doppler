@@ -48,6 +48,11 @@ depends_on = [
     { name = "mpsk_receiver", link = true },
     # `locked` is dp_lock_combine() over the five flags.
     { name = "lock_combine", link = true },
+    # the frames in its symbols, and what the reader links in turn.
+    { name = "frame_reader", link = true },
+    { name = "frame_meter", link = true },
+    { name = "wfm_frame", link = true },
+    { name = "ccsds_tm", link = true },
     # the carrier lock is sized at the loop's delivered bandwidth
     # (dp_state_filter_loop_bandwidth on dp_loop_filter_init's gains).
     { name = "loop_filter", link = true },
@@ -80,7 +85,7 @@ depends_on = [
 # uses to validate lock independently of BER.
 # ccsds_415_core: the 415.1-B-1 point (ccsds_415.h) the Ccsds415Receiver
 # view builds at.
-extra_link_libs = ["wfm_dsp_core", "gold_core", "snr_core", "ccsds_415_core"]
+extra_link_libs = ["wfm_dsp_core", "gold_core", "snr_core", "ccsds_415_core", "conv_core", "rs_core", "ccsds_415_frame_core", "dp_once_core"]
 fragment = "generated"
 
 # ── Construction: only the signal itself is required ─────────────────────────
@@ -92,12 +97,12 @@ type = "uint8_t[]"
 [[async_dsss_receiver.init_params]]
 name = "chip_rate"
 type = "double"
-default = "1000000.0"
+default = "0.0"
 
 [[async_dsss_receiver.init_params]]
 name = "symbol_rate"
 type = "double"
-default = "1000.0"
+default_raw = "DP_CCSDS_415_SYM_TEST"
 
 [[async_dsss_receiver.init_params]]
 name = "sample_rate"
@@ -112,7 +117,7 @@ default = "2"
 [[async_dsss_receiver.init_params]]
 name = "cn0_dbhz"
 type = "double"
-default = "55.0"
+default = "0.0"
 
 [[async_dsss_receiver.init_params]]
 name = "pfa"
@@ -127,7 +132,7 @@ default = "0.9"
 [[async_dsss_receiver.init_params]]
 name = "doppler_uncertainty"
 type = "double"
-default = "100.0"
+default_raw = "DP_CCSDS_415_SPAN_HZ"
 
 # The LIVE-TRACKING Dll's own segments -- distinct from the refine
 # stage's OWN collection-Dll segments (refine_max_error_db below),
@@ -241,7 +246,7 @@ default = "100000"
 [[async_dsss_receiver.init_params]]
 name = "carrier_freq_hz"
 type = "double"
-default = "0.0"
+default_raw = "DP_CCSDS_415_FC_LO"
 
 # The release rule (docs/design/async-dsss-receiver.md §6 and §10): with `reacquire`, symbol lock
 # down, continuously, for longer than this many seconds while tracking
@@ -252,26 +257,27 @@ default = "0.0"
 [[async_dsss_receiver.init_params]]
 name = "fade_hold_s"
 type = "double"
-default = "0.0"
+default_raw = "DP_CCSDS_415_FADE_HOLD_S"
 
 [[async_dsss_receiver.init_params]]
 name = "reacquire"
 type = "bool"
-default = "false"
+default = "true"
 
-# The searcher's slow-time depth from physical inputs (docs/design/
-# async-dsss-receiver.md §2.3): code_only_epochs = floor(code_only_s *
-# chip_rate / sf) - 1, and the engine rounds D to a 7-smooth length. The
-# defaults are D = 1, the epoch-by-epoch search.
+# What a frame looks like (docs/design/async-receiver-frame.md). The gap it
+# opens with is the code-only window: it sets the searcher's slow-time depth
+# (async-dsss-receiver.md §2.3) and gives the symbols their sign. None reads
+# no frames.
 [[async_dsss_receiver.init_params]]
-name = "code_only_s"
-type = "double"
-default = "0.0"
+name = "frame"
+type = "const dp_wfm_frame_desc_t *"
+capsule = "doppler.wfm.frame_desc"
+header = "doppler/wfm/wfm_frame.h"
 
 [[async_dsss_receiver.init_params]]
 name = "doppler_rate"
 type = "double"
-default = "0.0"
+default_raw = "DP_CCSDS_415_R_ENV_HZ_S"
 
 # The hand-over (docs/design/async-dsss-receiver.md §4.4): false hands a
 # seed straight to tracking, refused under a 25-deep search. The name is a
@@ -280,6 +286,21 @@ default = "0.0"
 name = "refine"
 type = "bool"
 default = "true"
+
+[[async_dsss_receiver.init_params]]
+name = "max_errors"
+type = "int"
+default = "-1"
+
+[[async_dsss_receiver.init_params]]
+name = "target_errors"
+type = "size_t"
+default_raw = "DP_BER_TARGET_ERRORS"
+
+[[async_dsss_receiver.init_params]]
+name = "conf"
+type = "double"
+default_raw = "DP_BER_CONF"
 
 # The pre-despread carrier loop's error window (async-dsss-receiver.md
 # §4.4): `partials` as built, or `code_period`, refused when a symbol is
@@ -293,6 +314,59 @@ variable_output = true
 pass_capacity = true
 nogil = true
 params = [{ name = "x", type = "float _Complex[]" }]
+
+# The frames of the last call, as FrameReader gives them: a structured array,
+# a row a frame.
+[[async_dsss_receiver.methods]]
+name = "frames"
+arg_type = "void"
+return_type = "dp_frame_reader_row_t"
+variable_output = true
+record_dtype = "dp_frame_reader_row_t"
+pass_capacity = true
+result_fields = [
+  { name = "at", type = "uint64_t" },
+  { name = "n_bits", type = "uint64_t" },
+  { name = "data_bits", type = "uint64_t" },
+  { name = "checked", type = "uint32_t" },
+  { name = "units", type = "uint32_t" },
+  { name = "ok", type = "uint32_t" },
+  { name = "corrected", type = "uint32_t" },
+  { name = "symbols", type = "uint32_t" },
+  { name = "inverted", type = "uint8_t" },
+  { name = "passed", type = "uint8_t" },
+]
+
+[[async_dsss_receiver.methods]]
+name = "frame_data"
+arg_type = "void"
+return_type = "uint8_t"
+variable_output = true
+pass_capacity = true
+error_on_empty = true
+why = true
+error = "ValueError"
+params = [{ name = "i", type = "size_t" }]
+
+[[async_dsss_receiver.methods]]
+name = "frame_bits"
+arg_type = "void"
+return_type = "uint8_t"
+variable_output = true
+pass_capacity = true
+error_on_empty = true
+why = true
+error = "ValueError"
+params = [{ name = "i", type = "size_t" }]
+
+[[async_dsss_receiver.methods]]
+name = "fer"
+arg_type = "void"
+return_type = "dp_rate_interval_t"
+single = true
+record_name = "RateInterval"
+record_doc = "Error-rate point estimate with a Gamma/chi-square confidence interval. Assert on `lo`, never `p_hat`."
+record_module = "doppler.ber"
 
 [[async_dsss_receiver.methods]]
 name = "seed"
@@ -413,6 +487,18 @@ params = [
   { name = "prefix", type = "const char *" },
   { name = "decim", type = "uint32_t", default = "1" },
 ]
+
+[[async_dsss_receiver.properties]]
+name = "good_frames"
+type = "size_t"
+
+[[async_dsss_receiver.properties]]
+name = "bad_frames"
+type = "size_t"
+
+[[async_dsss_receiver.properties]]
+name = "enough"
+type = "int"
 
 [[async_dsss_receiver.properties]]
 name = "refine_min_blocks"
@@ -576,6 +662,145 @@ type = "int"
 name = "settle_time"
 type = "double"
 
+[[async_dsss_receiver.properties]]
+name = "chip_rate"
+type = "double"
+expr = "self->handle->chip_rate"
+doc = "Chips a second the receiver was built for; worked out from the carrier where 0 was given."
+
+[[async_dsss_receiver.properties]]
+name = "symbol_rate"
+type = "double"
+expr = "self->handle->symbol_rate"
+doc = "The constructor's `symbol_rate`."
+
+[[async_dsss_receiver.properties]]
+name = "sample_rate"
+type = "double"
+expr = "self->handle->sample_rate"
+doc = "Samples a second it is fed; worked out where 0 was given."
+
+[[async_dsss_receiver.properties]]
+name = "m"
+type = "int"
+expr = "self->handle->m"
+doc = "The constructor's `m`."
+
+[[async_dsss_receiver.properties]]
+name = "cn0_dbhz"
+type = "double"
+expr = "self->handle->cn0_dbhz"
+doc = "Design C/N0, dB-Hz; worked out from symbol_rate where 0 was given."
+
+[[async_dsss_receiver.properties]]
+name = "pfa"
+type = "double"
+expr = "self->handle->pfa"
+doc = "The constructor's `pfa`."
+
+[[async_dsss_receiver.properties]]
+name = "pd"
+type = "double"
+expr = "self->handle->pd"
+doc = "The constructor's `pd`."
+
+[[async_dsss_receiver.properties]]
+name = "doppler_uncertainty"
+type = "double"
+expr = "self->handle->acq->search->doppler_uncertainty"
+doc = "The constructor's `doppler_uncertainty`."
+
+[[async_dsss_receiver.properties]]
+name = "differential"
+type = "int"
+expr = "self->handle->differential"
+doc = "The constructor's `differential`."
+
+[[async_dsss_receiver.properties]]
+name = "refine_max_error_db"
+type = "double"
+expr = "self->handle->refine_max_error_db"
+doc = "The constructor's `refine_max_error_db`."
+
+[[async_dsss_receiver.properties]]
+name = "refine_samples_per_symbol"
+type = "size_t"
+expr = "self->handle->refine_samples_per_symbol"
+doc = "The constructor's `refine_samples_per_symbol`."
+
+[[async_dsss_receiver.properties]]
+name = "refine_design_margin_db"
+type = "double"
+expr = "self->handle->refine_design_margin_db"
+doc = "The constructor's `refine_design_margin_db`."
+
+[[async_dsss_receiver.properties]]
+name = "refine_n_fft"
+type = "size_t"
+expr = "self->handle->refine_n_fft"
+doc = "The constructor's `refine_n_fft`."
+
+[[async_dsss_receiver.properties]]
+name = "refine_zero_pad"
+type = "size_t"
+expr = "self->handle->refine_zero_pad"
+doc = "The constructor's `refine_zero_pad`."
+
+[[async_dsss_receiver.properties]]
+name = "refine_sequential"
+type = "bool"
+expr = "self->handle->refine_sequential"
+doc = "The constructor's `refine_sequential`."
+
+[[async_dsss_receiver.properties]]
+name = "refine_max_n_blocks"
+type = "size_t"
+expr = "self->handle->refine_max_n_blocks"
+doc = "The constructor's `refine_max_n_blocks`."
+
+[[async_dsss_receiver.properties]]
+name = "carrier_freq_hz"
+type = "double"
+expr = "self->handle->carrier_freq_hz"
+doc = "The constructor's `carrier_freq_hz`."
+
+[[async_dsss_receiver.properties]]
+name = "reacquire"
+type = "bool"
+expr = "self->handle->reacquire"
+doc = "The constructor's `reacquire`."
+
+[[async_dsss_receiver.properties]]
+name = "doppler_rate"
+type = "double"
+expr = "self->handle->doppler_rate"
+doc = "The constructor's `doppler_rate`."
+
+[[async_dsss_receiver.properties]]
+name = "refine"
+type = "bool"
+expr = "self->handle->refine"
+doc = "The constructor's `refine`."
+
+[[async_dsss_receiver.properties]]
+name = "fade_hold_s"
+type = "double"
+writable = true
+error = "ValueError"
+error_message = "fade_hold_s must be finite and >= 0, and at least one sample long with reacquire on"
+
+[[async_dsss_receiver.properties]]
+name = "max_errors"
+type = "int"
+
+[[async_dsss_receiver.properties]]
+name = "target_errors"
+type = "size_t"
+
+[[async_dsss_receiver.properties]]
+name = "conf"
+type = "double"
+
 # The receiver at the CCSDS 415.1-B-1 specification point, a second
 # constructor over the same core (the ddc views' shape): every number the
 # point sets comes from doppler/ccsds/ccsds_415.h, the rest are the
@@ -588,9 +813,14 @@ create_why = true
 create_error_message = "Ccsds415Receiver: refused (dp_ccsds_415_rx names the cause)"
 init_params = [
   { name = "code", type = "uint8_t[]", doc = "The mission's spreading code, one chip a byte (0/1): 1,023 chips." },
-  { name = "carrier_freq_hz", type = "double", default_raw = "DP_CCSDS_415_FC_LO", doc = "The carrier, F_fwd, Hz: 2.2e9 to 2.8e9 at the point. It sets the chip rate (F_fwd x 31 / 21216). Built from about 2.1004 GHz (DP_CCSDS_415_RX_FC_MIN) to where the chip rate reaches sample_rate, about 7.528 GHz at 11 MSa/s." },
+  { name = "carrier_freq_hz", type = "double", default_raw = "DP_CCSDS_415_FC_LO", doc = "The carrier, F_fwd, Hz: 2.2e9 to 2.8e9 at the point. It sets the chip rate (F_fwd x 31 / 21216). Built from about 2.1004 GHz (DP_CCSDS_415_RX_FC_MIN) at 3,000 symbols a second to where the chip rate reaches sample_rate, about 7.528 GHz at 11 MSa/s." },
   { name = "fade_hold_s", type = "double", default_raw = "DP_CCSDS_415_FADE_HOLD_S", doc = "How long to hold on when the signal disappears, in seconds: 0.3 by default. After that the receiver lets go and searches again. 0 never lets go." },
   { name = "refine", type = "bool", default = "true", doc = "The refine stage on (true) or off." },
   { name = "sample_rate", type = "double", default_raw = "DP_CCSDS_415_FS", doc = "The rate of the samples steps() is fed, complex samples a second. The error rate is measured at 11 and 12 MSa/s." },
   { name = "precompensated", type = "bool", default = "true", doc = "The transmitter takes the pass's Doppler out (true). False builds for the whole Doppler of a pass from 350 km up, 25.51 ppm of the carrier moving 0.607 ppm a second, with no oscillator error in it." },
+  { name = "symbol_rate", type = "double", default_raw = "DP_CCSDS_415_SYM_TEST", doc = "Data symbols a second: 3,000, the rate the point is tested at, by default. It sets the design C/N0, 4 dB of Es/N0 at this rate." },
+  { name = "frame", type = "const dp_wfm_frame_desc_t *", capsule = "doppler.wfm.frame_desc", header = "doppler/wfm/wfm_frame.h", doc = "What a frame of the signal looks like, a FrameDesc: Ccsds415Frame() is one period of the point. None reads no frames, and leaves the symbols' sign unknown." },
+  { name = "max_errors", type = "int", default = "-1", doc = "Leave it alone. Most wrong bits a frame's marker may have and still be found; -1 works it out from the frame." },
+  { name = "target_errors", type = "size_t", default_raw = "DP_BER_TARGET_ERRORS", doc = "Leave it alone. Bad frames after which enough reads true." },
+  { name = "conf", type = "double", default_raw = "DP_BER_CONF", doc = "Leave it alone. Confidence of fer()'s interval." },
 ]

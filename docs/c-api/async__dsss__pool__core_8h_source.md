@@ -37,6 +37,7 @@
 #include "doppler/carrier_nda/carrier_nda_core.h"
 #include "doppler/ppe/ppe_core.h"
 #include "doppler/correlation/correlation_core.h"
+#include "doppler/wfm/wfm_frame.h" /* jm:header doppler/wfm/wfm_frame.h */
 #ifdef __cplusplus
 extern "C"
 {
@@ -111,8 +112,9 @@ extern "C"
       double refine_design_margin_db, size_t refine_n_fft,
       size_t refine_zero_pad, bool refine_sequential,
       size_t refine_max_n_blocks, double carrier_freq_hz,
-      double fade_hold_s, bool reacquire, double code_only_s,
-      double doppler_rate, int threads, bool refine, const char **why);
+      double fade_hold_s, bool reacquire, const dp_wfm_frame_desc_t *frame,
+      double doppler_rate, int threads, bool refine, int max_errors,
+      size_t target_errors, double conf, const char **why);
 
   dp_async_dsss_pool_state_t *dp_async_dsss_pool_create (
       const uint8_t *code, size_t code_len, size_t n_receivers,
@@ -123,13 +125,31 @@ extern "C"
       double refine_design_margin_db, size_t refine_n_fft,
       size_t refine_zero_pad, bool refine_sequential,
       size_t refine_max_n_blocks, double carrier_freq_hz,
-      double fade_hold_s, bool reacquire, double code_only_s,
-      double doppler_rate, int threads, bool refine);
+      double fade_hold_s, bool reacquire, const dp_wfm_frame_desc_t *frame,
+      double doppler_rate, int threads, bool refine, int max_errors,
+      size_t target_errors, double conf);
 
   dp_async_dsss_pool_state_t *dp_async_dsss_pool_create_ccsds415 (
       const uint8_t *code, size_t code_len, size_t n_receivers,
       double carrier_freq_hz, double fade_hold_s, int threads,
-      bool refine, double sample_rate, const char **why);
+      bool refine, double sample_rate, double symbol_rate,
+      const dp_wfm_frame_desc_t *frame, int max_errors, size_t target_errors,
+      double conf, const char **why);
+
+  int dp_async_dsss_pool_set_fade_hold_s (dp_async_dsss_pool_state_t *state,
+                                          double fade_hold_s);
+
+  double dp_async_dsss_pool_get_fade_hold_s (
+      const dp_async_dsss_pool_state_t *state);
+
+  int dp_async_dsss_pool_get_max_errors (
+      const dp_async_dsss_pool_state_t *state);
+
+  size_t dp_async_dsss_pool_get_target_errors (
+      const dp_async_dsss_pool_state_t *state);
+
+  double dp_async_dsss_pool_get_conf (
+      const dp_async_dsss_pool_state_t *state);
 
   void dp_async_dsss_pool_destroy (dp_async_dsss_pool_state_t *state);
 
@@ -162,6 +182,43 @@ extern "C"
   size_t dp_async_dsss_pool_symbols (const dp_async_dsss_pool_state_t *state,
                                      size_t receiver, float _Complex *out,
                                      size_t max_out);
+
+  size_t
+  dp_async_dsss_pool_frames_max_out (const dp_async_dsss_pool_state_t *state);
+
+  size_t dp_async_dsss_pool_frames (const dp_async_dsss_pool_state_t *state,
+                                    size_t receiver,
+                                    dp_frame_reader_row_t *out,
+                                    size_t max_out);
+
+  size_t dp_async_dsss_pool_frame_data_max_out (
+      const dp_async_dsss_pool_state_t *state);
+
+  size_t dp_async_dsss_pool_frame_data (
+      const dp_async_dsss_pool_state_t *state, size_t receiver, size_t i,
+      uint8_t *out, size_t max_out, const char **why);
+
+  size_t dp_async_dsss_pool_frame_bits_max_out (
+      const dp_async_dsss_pool_state_t *state);
+
+  size_t dp_async_dsss_pool_frame_bits (
+      const dp_async_dsss_pool_state_t *state, size_t receiver, size_t i,
+      uint8_t *out, size_t max_out, const char **why);
+
+  dp_rate_interval_t
+  dp_async_dsss_pool_fer (const dp_async_dsss_pool_state_t *state,
+                          size_t                            receiver);
+
+  size_t
+  dp_async_dsss_pool_good_frames (const dp_async_dsss_pool_state_t *state,
+                                  size_t receiver);
+
+  size_t
+  dp_async_dsss_pool_bad_frames (const dp_async_dsss_pool_state_t *state,
+                                 size_t receiver);
+
+  int dp_async_dsss_pool_enough (const dp_async_dsss_pool_state_t *state,
+                                 size_t receiver);
 
   int dp_async_dsss_pool_set_threads (dp_async_dsss_pool_state_t *state,
                                       int                         n);

@@ -5,7 +5,7 @@ description: "The async receiver built from a frame description: the frame it re
 # The async receiver, built from a frame description
 
 > [!NOTE]
-> **The description part is built** (a length in the frame, its marker and its longest frame); the reader, the receiver and the coding are not yet. The owner agreed to it on 2026-12-28.
+> **The description, the frame reader, the receiver and the pool are built in C.** The BCH coding is not yet, nor is the 415 frame as the default in Python. The owner agreed to it on 2026-12-28.
 > [#4214](https://github.com/doppler-dsp/doppler/issues/4214) has the state
 > of the work.
 
@@ -139,9 +139,9 @@ A simpler rule, no second count inside a frame already counted, was refused: in 
 
 **`f["at"]` in the reader counts the bits pushed**, from creation or `reset()`, over `end()` and over a saved state. So for frames that follow each other, a row's `at` less the last one's `at` plus `n_bits` is 0, and a slip shows there.
 
-**In the receiver, `f["at"]` is the input sample** of the start sequence's first symbol, in whole samples, like the telemetry. That difference is no count of slips there. The receiver knows only the code period unless it records each symbol's sample, so the cost is measured first.
+**In the receiver, `f["at"]` is the input sample** of the start sequence's first symbol, in whole samples, like the telemetry. That difference is no count of slips there. The receiver knows where its newest symbol sits, and counts back from there to the marker at the symbol rate it was built for. So the place is as good as the timing loop is by the end of the frame, not at its start: within 38 samples of 3,667 a symbol once the loop has settled, and 412 in the first half second, while it still pulls in (`native/tests/async_dsss_receiver/test_adr_frames.c`).
 
-**In the pool** each receiver has a row for its frames, as it has for its symbols. A receiver is called 16 times in one step of the pool, so frames kept for one call only would be lost.
+**In the pool** each receiver has a row for its frames, as it has for its symbols. A receiver is called 16 times in one step of the pool, so the pool has it gather its frames until the next `push()`. When the pool takes a receiver back, the counts stay: they are the user's, and only `reset()` clears them. The pool's own search is a receiver that emits no symbols. It takes its depth from the frame's gap and reads no frames.
 
 The counts are those of a `FrameMeter` inside: `good_frames` is its `crc_passed`, `bad_frames` its `errors`, and `fer()` its own. The C++ example project has 298 lines for all of this today.
 
@@ -150,7 +150,13 @@ The counts are those of a `FrameMeter` inside: `good_frames` is its `crc_passed`
 - The symbols: same values, same time, not gated on anything.
 - `locked`: the five flags. A frame with a good CRC is not a sixth.
 - Letting go and searching again. A frame is given out with its last symbol, so nothing whole is lost when the receiver lets go. One that is under way then counts as bad.
-- `frame=None`: a signal with no frame. No window is assumed, and there are no frames.
+- What a loss does to `fer()` is little more than that. Over 1,000 losses at a random moment, with frames that follow each other, 576 cut a frame and 569 of those counted as bad; the rest were cut in their last symbols. The 0.3 s of noise that follow gave 17 bad frames that nobody sent, one in about 60 losses (`validate_async_dsss_receiver_loss_frames`).
+- `frame=None`: a signal with no frame. No window is assumed, and there are no frames. A value for `max_errors`, `target_errors` or `conf` is then refused, since it would do nothing.
+
+## What the receiver refuses
+
+- **A frame whose last stage is a convolutional code.** It covers the marker, so there is nothing to find among the symbols. The refusal names the way round: no frame, a `Viterbi`, and a `FrameReader`.
+- **A saved state from a receiver with another frame**, or with none. The gap and the marker decide what the saved symbols mean.
 
 ## Cost
 

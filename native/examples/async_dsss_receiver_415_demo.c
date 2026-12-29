@@ -323,9 +323,11 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
   const double carrier_freq_hz         = r->carrier_hz;
   const double fade_hold_s             = FADE_HOLD_S;
   const bool   reacquire               = true;
-  const double code_only_s             = CODE_ONLY_SYM / SYM_RATE;
-  const double doppler_rate            = DOPPLER_RATE_HZ_S;
-  const bool   refine                  = true;
+  /* One frame of this link: it says how long the code runs alone, and the
+     receiver reads the frames by it. NULL would read none. */
+  const dp_wfm_frame_desc_t *frame        = dp_ccsds_415_frame_default ();
+  const double               doppler_rate = DOPPLER_RATE_HZ_S;
+  const bool                 refine       = true;
   /* The carrier loop forms its error over one coherent code-period window.
      It can because a symbol, 333 us, is at least a code period, 250 to
      318 us across the band, so some window of one period is free of data
@@ -335,8 +337,8 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
       pd, doppler_uncertainty, segments, sps, differential,
       refine_max_error_db, refine_samples_per_sym, refine_design_margin_db,
       refine_n_fft, refine_zero_pad, refine_sequential, refine_max_n_blocks,
-      carrier_freq_hz, fade_hold_s, reacquire, code_only_s, doppler_rate,
-      refine);
+      carrier_freq_hz, fade_hold_s, reacquire, frame, doppler_rate, refine, -1,
+      0, 0.0);
   DP_REQUIRE_EXIT (rx != NULL, "the receiver opens");
 
   /* The caller's buffers: one push in, one push of symbols out, and the

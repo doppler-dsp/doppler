@@ -1221,6 +1221,17 @@ dp_gnu_compile_options(validate_async_dsss_receiver_delay PRIVATE -O3)
 add_test(NAME validate_async_dsss_receiver_delay
          COMMAND validate_async_dsss_receiver_delay --check)
 
+add_executable(validate_async_dsss_receiver_loss_frames
+               ${CMAKE_CURRENT_SOURCE_DIR}/async_dsss_receiver_loss_frames.c)
+target_include_directories(validate_async_dsss_receiver_loss_frames
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_async_dsss_receiver_loss_frames
+                      PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_async_dsss_receiver_loss_frames PRIVATE -O3)
+add_test(NAME validate_async_dsss_receiver_loss_frames
+         COMMAND validate_async_dsss_receiver_loss_frames --check)
+
 # How far below a stronger emitter a weaker one is still taken, the weak
 # one at the specification's floor and the strong one up to 20 dB above it,
 # one epoch deep and on the deep frame (docs/design/async-dsss-receiver.md

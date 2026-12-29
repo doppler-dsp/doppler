@@ -19,10 +19,7 @@ What the run shows:
   with the numbers :func:`~doppler.ccsds.ccsds415_point` returns.
 - **The carrier sets the chip rate.** 2.2 GHz is 3.21 Mcps, 2.8 GHz 4.09.
 - **A code that is not 1,023 chips is refused,** with a message saying so.
-- **The pool's receivers settle the sign too.** Each finds the half turn of
-  its carrier lock from the frame's code-only opening, as the view does.
-  :class:`~doppler.dsss.AsyncDsssPool` assumes no such opening, so the two
-  pools' states differ.
+- **The view of the pool is the full pool,** in the same way.
 """
 
 from __future__ import annotations
@@ -34,7 +31,7 @@ from doppler.dsss import (
     Ccsds415Pool,
     Ccsds415Receiver,
 )
-from doppler.wfm import Gold
+from doppler.wfm import Ccsds415Frame, Gold
 
 # --8<-- [start:views]
 #: The mission's code: here the CCSDS Gold code, 1,023 chips.
@@ -44,8 +41,10 @@ BAND = (ccsds415_point().carrier_lo_hz, ccsds415_point().carrier_hi_hz)
 
 for fc in BAND:
     point = ccsds415_point(fc)
-    rx = Ccsds415Receiver(CODE, carrier_freq_hz=fc)
-    pool = Ccsds415Pool(CODE, n_receivers=4, carrier_freq_hz=fc)
+    rx = Ccsds415Receiver(CODE, carrier_freq_hz=fc, frame=Ccsds415Frame())
+    pool = Ccsds415Pool(
+        CODE, n_receivers=4, carrier_freq_hz=fc, frame=Ccsds415Frame()
+    )
     print(
         f"{fc / 1e9:.1f} GHz: {point.chip_rate / 1e6:.4f} Mcps, "
         f"designed at C/N0 {point.cn0_dbhz:.2f} dB-Hz, "
@@ -66,20 +65,19 @@ for fc in BAND:
         "cn0_dbhz": p.cn0_dbhz,
         "doppler_uncertainty": p.doppler_uncertainty,
         "carrier_freq_hz": p.carrier_freq_hz,
-        "code_only_s": p.code_only_s,
+        "frame": Ccsds415Frame(),
         "doppler_rate": p.doppler_rate,
     }
     full = AsyncDsssReceiver(CODE, **point)
-    view = Ccsds415Receiver(CODE, carrier_freq_hz=fc)
-    # The 415 view resolves the pi ambiguity from its own code-only window,
-    # on by default; the full receiver takes the same window to be one state.
-    assert view.get_state() != full.get_state(), fc
-    full.configure_reference(window_len=p.code_only_sym)
+    view = Ccsds415Receiver(CODE, carrier_freq_hz=fc, frame=Ccsds415Frame())
     assert view.get_state() == full.get_state(), fc
-    # The pool's receivers have that window; the full pool's have none.
     assert Ccsds415Pool(
-        CODE, n_receivers=2, carrier_freq_hz=fc, threads=1
-    ).get_state() != (
+        CODE,
+        n_receivers=2,
+        carrier_freq_hz=fc,
+        threads=1,
+        frame=Ccsds415Frame(),
+    ).get_state() == (
         AsyncDsssPool(CODE, n_receivers=2, threads=1, **point).get_state()
     ), fc
 
@@ -90,7 +88,7 @@ for fc in BAND:
 
 # The point's code is 1,023 chips; any other length is refused.
 try:
-    Ccsds415Receiver(CODE[:511])
+    Ccsds415Receiver(CODE[:511], frame=Ccsds415Frame())
 except ValueError as e:
     assert "1,023 chips" in str(e)
 else:

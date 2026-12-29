@@ -279,7 +279,8 @@ run_spec_search (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
 {
   const double fs_in = DP_CCSDS_415_FS,
                chip  = dp_ccsds_415_chip_rate (pt->carrier_hz);
-  const double cn0   = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+  const double cn0
+      = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, DP_CCSDS_415_SYM_TEST);
   dp_async_dsss_receiver_state_t *rx = spec_rx (code, pt);
   if (!rx)
     return 1;
@@ -339,7 +340,8 @@ static int
 run_spec_refine (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
 {
   const double fs_in = DP_CCSDS_415_FS;
-  const double cn0   = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+  const double cn0
+      = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, DP_CCSDS_415_SYM_TEST);
   dp_async_dsss_receiver_state_t *rx  = spec_rx (code, pt);
   float _Complex                 *x   = malloc ((size_t)BLOCK * sizeof *x);
   float _Complex                 *out = malloc ((size_t)BLOCK * sizeof *out);
@@ -469,8 +471,9 @@ static int
 run_spec_track (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
 {
   const double fs_in = DP_CCSDS_415_FS;
-  const double cn0   = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
-  const size_t maxb  = (size_t)(SPEC_MAX_LOCK_S * fs_in) / BLOCK;
+  const double cn0
+      = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, DP_CCSDS_415_SYM_TEST);
+  const size_t maxb = (size_t)(SPEC_MAX_LOCK_S * fs_in) / BLOCK;
   dp_async_dsss_receiver_state_t *rx  = spec_rx (code, pt);
   float _Complex                 *x   = malloc ((size_t)BLOCK * sizeof *x);
   float _Complex                 *out = malloc ((size_t)BLOCK * sizeof *out);
@@ -622,9 +625,10 @@ push_failed (const char *tag, const char *what)
 static int
 run_push_life (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
 {
-  const double    fs_in = DP_CCSDS_415_FS;
-  const double    cn0   = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
-  const size_t    maxp  = (size_t)(SPEC_MAX_LOCK_S * fs_in) / PUSH_N;
+  const double fs_in = DP_CCSDS_415_FS;
+  const double cn0
+      = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, DP_CCSDS_415_SYM_TEST);
+  const size_t    maxp = (size_t)(SPEC_MAX_LOCK_S * fs_in) / PUSH_N;
   double          find[PUSH_ITERS * LIVES], start[PUSH_ITERS * LIVES];
   double          other = 0.0; /* the slowest push of no recorded kind */
   size_t          kept  = 0;   /* pushes x holds */
@@ -717,8 +721,9 @@ run_push_life (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
 static int
 run_push_dwell (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
 {
-  const double    fs_in = DP_CCSDS_415_FS;
-  const double    cn0   = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+  const double fs_in = DP_CCSDS_415_FS;
+  const double cn0
+      = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, DP_CCSDS_415_SYM_TEST);
   double          ends[PUSH_ITERS * DWELLS];
   const size_t    maxp = (size_t)(SPEC_MAX_LOCK_S * fs_in) / PUSH_N;
   float _Complex *x    = malloc (maxp * PUSH_N * sizeof *x);
@@ -984,9 +989,10 @@ static int
 run_sweep_carrier (const uint8_t *code, spec_pt_t pt, const sweep_n_t *v,
                    int n, int rounds)
 {
-  const double    fs_in = DP_CCSDS_415_FS;
-  const double    cn0   = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
-  const size_t    maxp  = (size_t)(SPEC_MAX_LOCK_S * fs_in) / PUSH_N;
+  const double fs_in = DP_CCSDS_415_FS;
+  const double cn0
+      = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, DP_CCSDS_415_SYM_TEST);
+  const size_t    maxp = (size_t)(SPEC_MAX_LOCK_S * fs_in) / PUSH_N;
   sweep_cell_t    cell[2][SWEEP_MAX] = { 0 };
   float _Complex *x                  = malloc (maxp * PUSH_N * sizeof *x);
   float _Complex *out                = malloc (maxp * PUSH_N * sizeof *out);
@@ -1130,11 +1136,12 @@ static int
 fresh_round (const uint8_t *code, const spec_pt_t *pt, bool track,
              double sec[2])
 {
-  const double    fs_in = DP_CCSDS_415_FS;
-  const double    cn0   = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
-  const size_t    maxp  = (size_t)(SPEC_MAX_LOCK_S * fs_in) / PUSH_N;
-  float _Complex *x     = malloc ((size_t)PUSH_N * sizeof *x);
-  float _Complex *out   = malloc ((size_t)PUSH_N * sizeof *out);
+  const double fs_in = DP_CCSDS_415_FS;
+  const double cn0
+      = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, DP_CCSDS_415_SYM_TEST);
+  const size_t    maxp = (size_t)(SPEC_MAX_LOCK_S * fs_in) / PUSH_N;
+  float _Complex *x    = malloc ((size_t)PUSH_N * sizeof *x);
+  float _Complex *out  = malloc ((size_t)PUSH_N * sizeof *out);
   spec_src_t      src;
   if (!x || !out
       || !spec_src_init (&src, code, pt->carrier_hz, cn0, fs_in,

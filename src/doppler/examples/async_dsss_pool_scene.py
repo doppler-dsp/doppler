@@ -39,7 +39,7 @@ from doppler.examples.async_dsss_pool_demo import (
     read_data,
 )
 from doppler.source import AWGN
-from doppler.wfm import wfm_awgn_amplitude
+from doppler.wfm import Ccsds415Frame, wfm_awgn_amplitude
 
 FLOOR_DB = 4.0  # Es/N0 where the table has level 0 dB, the link's lowest
 SEED_NOISE = 5
@@ -125,7 +125,10 @@ from doppler.dsss import Ccsds415Pool
 def run(pushes) -> dict:
     """Push the capture; keep every receiver's status and symbols."""
     pool = Ccsds415Pool(
-        GOLD, n_receivers=10, carrier_freq_hz=POINT.carrier_freq_hz
+        GOLD,
+        n_receivers=10,
+        carrier_freq_hz=POINT.carrier_freq_hz,
+        frame=Ccsds415Frame(),
     )
     status, symbols = [], [[] for _ in range(pool.n_receivers)]
     for x in pushes:

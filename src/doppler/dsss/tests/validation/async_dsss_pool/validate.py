@@ -48,6 +48,8 @@ import numpy as np
 
 from doppler.ccsds import ccsds415_chip_rate, ccsds415_point
 from doppler.dsss import AsyncDsssPool, Ccsds415Pool
+from doppler.dsss.tests._frames import CLAIMS as CLAIMS_FRAMES
+from doppler.dsss.tests._frames import face as frames_face
 from doppler.tests._repo import build_dir, exe, repo_root
 from doppler.tests._validation_common import (
     Report,
@@ -55,7 +57,7 @@ from doppler.tests._validation_common import (
     harness_blocks,
     wilson,
 )
-from doppler.wfm import Gold
+from doppler.wfm import Ccsds415Frame, Gold
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
@@ -736,7 +738,7 @@ def _opening_then_noise(code: np.ndarray, sign: int) -> tuple[bool, bool]:
     50 dB-Hz, sent with `sign`, then noise. Returns whether every symbol after
     the push that found the sign reads +1, and whether the receiver was
     freed once, 0.3 s after its symbol lock fell, to a group."""
-    pool = Ccsds415Pool(code, n_receivers=1, threads=1)
+    pool = Ccsds415Pool(code, n_receivers=1, threads=1, frame=Ccsds415Frame())
     point = ccsds415_point(2.2e9)
     fs = point.sample_rate
     group = 16 * round(fs * 1023 / point.chip_rate)
@@ -774,32 +776,50 @@ def _python_face() -> dict[str, bool]:
     code = np.asarray(Gold().generate(1023), np.uint8)
     got: dict[str, bool] = {}
     for fc in (2.2e9, 2.8e9):
-        p = Ccsds415Pool(code, n_receivers=2, carrier_freq_hz=fc, threads=1)
+        p = Ccsds415Pool(
+            code,
+            n_receivers=2,
+            carrier_freq_hz=fc,
+            threads=1,
+            frame=Ccsds415Frame(),
+        )
         got[f"builds_{fc / 1e9:.1f}"] = (
             p.n_receivers == 2 and p.status(0).state == 3
         )
-    p = Ccsds415Pool(code, n_receivers=2, carrier_freq_hz=2.8e9, threads=1)
+    p = Ccsds415Pool(
+        code,
+        n_receivers=2,
+        carrier_freq_hz=2.8e9,
+        threads=1,
+        frame=Ccsds415Frame(),
+    )
 
     def refuses(kw: dict, cause: str) -> bool:
         try:
-            Ccsds415Pool(code, **kw)
+            Ccsds415Pool(code, frame=Ccsds415Frame(), **kw)
         except ValueError as e:
             return cause in str(e)
         return False
 
     got["refuses_n"] = (
         refuses({"n_receivers": 17}, "n_receivers must be 1 to 16")
-        and Ccsds415Pool(code, n_receivers=16, threads=1).n_receivers == 16
+        and Ccsds415Pool(
+            code, n_receivers=16, threads=1, frame=Ccsds415Frame()
+        ).n_receivers
+        == 16
     )
     got["refuses_threads"] = (
         refuses({"threads": -1}, "threads must be >= 0")
-        and Ccsds415Pool(code, threads=0).threads >= 1
+        and Ccsds415Pool(code, threads=0, frame=Ccsds415Frame()).threads >= 1
     )
     got["thread_cap"] = all(
-        Ccsds415Pool(code, n_receivers=n, threads=64).threads == most
+        Ccsds415Pool(
+            code, n_receivers=n, threads=64, frame=Ccsds415Frame()
+        ).threads
+        == most
         for n, most in ((1, 1), (2, 3), (3, 4))
     )
-    point = {"chip_rate": 3.069e6, "symbol_rate": 2700.0}
+    point = {"chip_rate": 3.069e6, "symbol_rate": 2700.0, "frame": None}
 
     def names(m: int) -> bool:
         try:
@@ -821,6 +841,7 @@ def _python_face() -> dict[str, bool]:
                 cn0_dbhz=37.0,
                 carrier_freq_hz=2.2e9,
                 doppler_rate=rate,
+                frame=None,
             )
         except ValueError as e:
             return "at most" in str(e) and "for each" in str(e)
@@ -838,7 +859,13 @@ def _python_face() -> dict[str, bool]:
         np.complex64
     )
     p.push(x[: n // 2])
-    q = Ccsds415Pool(code, n_receivers=2, carrier_freq_hz=2.8e9, threads=4)
+    q = Ccsds415Pool(
+        code,
+        n_receivers=2,
+        carrier_freq_hz=2.8e9,
+        threads=4,
+        frame=Ccsds415Frame(),
+    )
     q.set_state(p.get_state())
     p.push(x[n // 2 :])
     q.push(x[n // 2 :])
@@ -871,7 +898,10 @@ def section_python(face: dict[str, bool]) -> None:
         "magic clobbered is refused and leaves the pool as it was; a frame's "
         "opening sent either way up comes out upright once `polarity_known` "
         "is 1, and its receiver is freed 0.3 s after its symbol lock falls. "
-        "The rows are section 4's."
+        "The frames are nine of 415.1-B-1, 40 octets each at 13 dB of Es/N0, "
+        "one behind the other. The first ones pass while the receiver finds "
+        "the signal; every later one but the last, whose end is still inside "
+        "the receiver, has to come out. The rows are section 4's."
     )
     R.md()
 
@@ -1025,7 +1055,11 @@ def review(forced: Rows, second: Rows, alone: Rows) -> None:
 
 # ── 4. limits ────────────────────────────────────────────────────────────
 def limits(
-    d: Blocks, forced: Rows, second: Rows, face: dict[str, bool]
+    d: Blocks,
+    forced: Rows,
+    second: Rows,
+    face: dict[str, bool],
+    frames: dict[str, bool],
 ) -> None:
     R.md("## 4. Limits — claims a caller may rely on")
     R.md()
@@ -1208,6 +1242,9 @@ def limits(
         ),
     ):
         R.limit(face[key], f"[python] {claim}", by="section 2.4")
+    for key, held in frames.items():
+        claim = CLAIMS_FRAMES[key].format("AsyncDsssPool")
+        R.limit(held, f"[frames] {claim}", by="section 2.4")
 
 
 def _takeaways(forced: Rows, second: Rows, alone: Rows) -> list[str]:
@@ -1260,7 +1297,7 @@ def build(write: bool = True) -> Report:
     section_alone(alone)
     section_python(face)
     review(forced, second, alone)
-    limits(d, forced, second, face)
+    limits(d, forced, second, face, frames_face(pool=True))
     R.executive("AsyncDsssPool", _takeaways(forced, second, alone))
     R.summary(
         "\n- Raw run: `data/forced.csv`, `data/second.csv` and "

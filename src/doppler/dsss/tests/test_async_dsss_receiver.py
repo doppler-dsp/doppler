@@ -28,7 +28,7 @@ from doppler.telemetry import EventLog, MemoryCapture, Telemetry
 from doppler.tests._oom import linux_only, run_capped
 from doppler.track import MpskReceiver
 from doppler.track.tests._mpsk_rx_harness import detect_alignment
-from doppler.wfm import Gold
+from doppler.wfm import Ccsds415Frame, Gold
 
 SF = 1023
 CHIP_RATE = 3.069e6
@@ -69,6 +69,16 @@ def _make_ramp_signal(cn0_dbhz, seed, n_sym=N_SYM):
     return x, data
 
 
+#: A scene with no RF carrier, no frame and no rate, whose receiver holds on.
+BASEBAND = {
+    "carrier_freq_hz": 0.0,
+    "fade_hold_s": 0.0,
+    "reacquire": False,
+    "doppler_rate": 0.0,
+    "frame": None,
+}
+
+
 def _ber(syms, data):
     """Bit error rate over the back half, by the shared BER meter.
 
@@ -90,6 +100,8 @@ def _new_receiver(cn0_dbhz, **kwargs):
     kwargs.setdefault("doppler_uncertainty", 500.0)
     kwargs.setdefault("segments", 4)
     kwargs.setdefault("sps", 8)
+    for name, value in BASEBAND.items():
+        kwargs.setdefault(name, value)
     return AsyncDsssReceiver(
         CODE,
         chip_rate=CHIP_RATE,
@@ -206,7 +218,7 @@ def test_fade_hold_zero_never_releases():
 def test_reacquire_needs_a_release_interval():
     # Its release is the only way back to searching: one that never fires
     # is refused, not accepted as a silent no-op.
-    msg = "at least one input sample with reacquire"
+    msg = "at least one sample long with reacquire on"
     with pytest.raises(ValueError, match=msg):
         _new_receiver(70.0, fade_hold_s=0.0, reacquire=True)
     with pytest.raises(ValueError, match=msg):  # rounds to zero samples
@@ -220,11 +232,12 @@ def test_an_unsizable_carrier_lock_is_refused():
     # with the message naming the fix; a sized one reads its count.
     code = np.asarray(Gold().generate(SF)).astype(np.uint8)
     kw = {"chip_rate": CHIP_RATE, "symbol_rate": SYM_RATE, "sample_rate": FS}
+    kw["frame"] = None
     msg = "carrier lock cannot be sized"
     with pytest.raises(ValueError, match=msg):
-        AsyncDsssReceiver(code, cn0_dbhz=0.0, **kw)
+        AsyncDsssReceiver(code, cn0_dbhz=1.0, **kw)
     with pytest.raises(ValueError, match=msg):
-        AsyncDsssPool(code, n_receivers=2, threads=1, cn0_dbhz=0.0, **kw)
+        AsyncDsssPool(code, n_receivers=2, threads=1, cn0_dbhz=1.0, **kw)
     rx = AsyncDsssReceiver(code, cn0_dbhz=40.0, **kw)
     assert rx.carrier_lock_n_noncoh >= 2
     assert rx.status().carrier_lock_n_noncoh == rx.carrier_lock_n_noncoh
@@ -238,15 +251,18 @@ def test_refine_false_needs_a_deep_search():
     kw = {"chip_rate": CHIP_RATE, "symbol_rate": SYM_RATE, "sample_rate": FS}
     msg = "with refine off the search has to be deeper than this design gives"
     with pytest.raises(ValueError, match=msg):
-        AsyncDsssReceiver(code, refine=False, **kw)
+        AsyncDsssReceiver(code, frame=None, refine=False, **kw)
     with pytest.raises(ValueError, match=msg):
-        AsyncDsssPool(code, n_receivers=2, threads=1, refine=False, **kw)
-    rx = AsyncDsssReceiver(code, code_only_s=0.1, refine=False, **kw)
+        AsyncDsssPool(
+            code, n_receivers=2, threads=1, frame=None, refine=False, **kw
+        )
+    frame = Ccsds415Frame(1, gap_sym=270)  # 0.1 s of code alone
+    rx = AsyncDsssReceiver(code, frame=frame, refine=False, **kw)
     assert rx.coherent_bins >= 25
     rx.seed(chip_phase=512.25, doppler_hz_est=-150.0, cn0_dbhz_est=48.0)
     assert (rx.tracking, rx.refining, rx.doppler_hz) == (1, 0, -150.0)
     AsyncDsssPool(
-        code, n_receivers=2, threads=1, code_only_s=0.1, refine=False, **kw
+        code, n_receivers=2, threads=1, frame=frame, refine=False, **kw
     )
 
 
@@ -255,7 +271,7 @@ def test_symbol_of_at_least_a_code_period():
     # free of data transitions only while a symbol spans a code period: a
     # shorter symbol is refused, in the receiver and the pool.
     code = np.asarray(Gold().generate(SF)).astype(np.uint8)
-    kw = {"chip_rate": CHIP_RATE, "sample_rate": FS}
+    kw = {"chip_rate": CHIP_RATE, "sample_rate": FS, "frame": None}
     AsyncDsssReceiver(code, symbol_rate=SYM_RATE, **kw)
     AsyncDsssPool(code, n_receivers=2, threads=1, symbol_rate=SYM_RATE, **kw)
     short = 2.0 * CHIP_RATE / SF  # two symbols a code period
@@ -410,7 +426,9 @@ def test_only_signal_params_required():
     """code/chip_rate/symbol_rate are the only required constructor args --
     everything else defaults (the refine_* tuning defaults to freq_refine.
     refine_seed_carrier_acq()'s own already-validated recipe)."""
-    rx = AsyncDsssReceiver(CODE, chip_rate=CHIP_RATE, symbol_rate=SYM_RATE)
+    rx = AsyncDsssReceiver(
+        CODE, chip_rate=CHIP_RATE, symbol_rate=SYM_RATE, frame=None
+    )
     assert rx.tracking == 0
     assert rx.segments == 4
     assert rx.sps == 8
@@ -634,6 +652,7 @@ def test_a_non_finite_symbol_rate_is_refused(rate):
             symbol_rate=rate,
             sample_rate=FS,
             cn0_dbhz=70.0,
+            frame=None,
         )
 
 
@@ -799,7 +818,8 @@ from doppler.wfm import Gold
 
 code = np.asarray(Gold().generate(1023)).astype(np.uint8)
 rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
-                       sample_rate=6.138e6, doppler_uncertainty=500.0)
+                       sample_rate=6.138e6, doppler_uncertainty=500.0,
+                       frame=None)
 tlm = Telemetry(1 << 12)
 """
 _TLM_OOM_AFTER = """

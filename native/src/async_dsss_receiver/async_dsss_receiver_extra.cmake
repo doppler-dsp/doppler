@@ -50,6 +50,8 @@ target_link_libraries(test_adr_telemetry_oom PRIVATE
     doppler_channel_core
     ccsds_415_core
     correlation_core
+    frame_reader_core frame_meter_core wfm_frame_core ccsds_tm_core conv_core
+    rs_core
     ${JM_MATH_LIBRARY})
 target_include_directories(test_adr_telemetry_oom PRIVATE
     ${CMAKE_SOURCE_DIR}/native/inc
@@ -84,3 +86,14 @@ set_tests_properties(test_ccsds415_band PROPERTIES TIMEOUT 300)
 # that emitter needs it, at -O0 even where the start is fixed.
 target_link_libraries(bench_async_dsss_receiver_core PRIVATE wfm_draw_core)
 target_link_libraries(test_async_dsss_receiver_core PRIVATE wfm_draw_core)
+
+# The frames in the symbols (doppler#4214): a program of its own, since it
+# runs the receiver over the same 2 s several times.
+add_executable(test_adr_frames
+    ${CMAKE_SOURCE_DIR}/native/tests/async_dsss_receiver/test_adr_frames.c)
+target_link_libraries(test_adr_frames PRIVATE doppler_lib_static wfm_draw_core
+                                              ${JM_MATH_LIBRARY})
+target_include_directories(test_adr_frames PRIVATE
+    ${CMAKE_SOURCE_DIR}/native/inc
+    ${CMAKE_SOURCE_DIR}/native/tests)
+add_test(NAME test_adr_frames COMMAND test_adr_frames)

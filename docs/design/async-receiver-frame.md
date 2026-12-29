@@ -32,13 +32,13 @@ The pool gives the same for each receiver: `pool.frames(i)`.
 
 ## What comes from the description
 
-| the receiver needs                                | today                                                                              | with the description                                                                                                                            |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| the code-only window, for the search and the sign | `code_only_s` and `configure_reference(window_len)`, two numbers that can disagree | the leading field of zeros (`gap`) over the symbol rate                                                                                         |
-| the marker to look for                            | nothing                                                                            | the start sequence: the last field of fixed bits ahead of the frame that no stage covers, 16 bits. The alternating run before it does not count |
-| the frame's length                                | nothing                                                                            | its length field (below)                                                                                                                        |
-| the coding                                        | nothing                                                                            | its BCH stage and its randomizer                                                                                                                |
-| the verdict                                       | nothing                                                                            | its CRC stage, after decoding                                                                                                                   |
+| the receiver needs                                | today                                                                              | with the description                                                                                                                                                                               |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the code-only window, for the search and the sign | `code_only_s` and `configure_reference(window_len)`, two numbers that can disagree | the leading field of zeros (`gap`) over the symbol rate                                                                                                                                            |
+| the marker to look for                            | nothing                                                                            | the start sequence, 16 bits. The description names the field when no stage tells it: without a stage, the header's fixed bits look like a marker too. The alternating run before it does not count |
+| the frame's length                                | nothing                                                                            | its length field (below)                                                                                                                                                                           |
+| the coding                                        | nothing                                                                            | its BCH stage and its randomizer                                                                                                                                                                   |
+| the verdict                                       | nothing                                                                            | its CRC stage, after decoding                                                                                                                                                                      |
 
 `code_only_s` and `window_len` leave the public constructor. The raw configure calls stay for experts. The gap has three readers today: the search, the sign and the timing loop's settling. All three take it from here. A gap too short to settle the sign leaves that part off, and the start sequence settles it.
 
@@ -100,10 +100,10 @@ With no coding stage in the description, frames are read as they are sent today.
 
 One new part, used by the receiver, the pool and anyone with a stream of symbols. It keeps the last symbols received, as many as the longest frame needs.
 
-1. **Look for the start sequence at every symbol**, in either polarity, with at most one bit wrong. That is the standard's own rule for a decoder that corrects (5.3, table 8-2).
+1. **Look for the start sequence at every symbol**, in either polarity, with at most one bit wrong, and none when BCH only detects. That is the standard's own rule (5.3, table 8-2).
 1. **Read the length** as soon as the symbols of the shortest legal frame are in.
 1. **When the last symbol is in, decode and check.** The frame is good: give it out.
-1. **Never stop looking.** Every start found is followed on its own, so a wrong length holds nothing up: a good frame comes out with its last symbol, whatever began before it. A start inside a good frame is dropped.
+1. **Never stop looking.** Every start found is followed on its own, so a wrong length holds nothing up: a good frame comes out with its last symbol, whatever began before it. A start inside a good frame that was given out is dropped.
 
 **Place and sign come from the start sequence alone.** The alternating run before it cannot give them: the standard lets it have any length and begin with a one or a zero (7.2.2), and shifted by one symbol it is its own inverse. Tried with the shipped `SyncFinder`: run and start sequence together, 144 bits, were found 8 to 129 symbols early and inverted for a run that begins with a zero or is 256 long. The start sequence alone, at 4 dB, after runs of 64 to 256: 98.3 % right, 1.7 % missed, none wrong, of 20,000.
 
@@ -111,21 +111,29 @@ One new part, used by the receiver, the pool and anyone with a stream of symbols
 
 **The frame is read before the receiver's own sign correction.** That one can turn over in the middle of a frame: 126 equal data symbols look like a gap to it.
 
+**An earlier start always wins.** Data can hold a whole frame, one that is relayed or recorded. The inner one ends first and is given out first, and the outer one is given out when it ends. Nothing is held back and nothing is taken back, so a caller checks the spacecraft identifier before acting on a frame.
+
+**Another marker** gets the largest tolerance that starts no more often in random data than this one, once in 1,928 symbols, and that its own shifts allow: none for 12 bits, 3 for 24, 5 for 32. One of 11 bits or fewer is refused unless the caller sets the tolerance.
+
 **What is counted:**
 
 - A frame whose check is good always counts, so the count of good frames is exactly the number given out.
 - A frame whose check is bad counts only if its start lies in no good frame. Of two bad ones that overlap, the earlier counts. So a bad frame is counted only when nothing that could still turn out good covers its start: at most one longest frame later.
-- A frame whose start was missed is not seen, and the text for `fer()` says so. The frame's own sequence number shows it.
+- A bad frame covers its stated length. One whose first codeword failed has none, and covers the shortest legal frame.
+- A start with a length that no frame can have, or with a wrong fixed header bit, is no frame and is not counted. At 4 dB without coding that hides 4.9 % of the true frames.
+- A frame whose start was missed is not seen either. The text for `fer()` says both.
 
 A simpler rule, no second count inside a frame already counted, was refused: in a model it left out 5.8 % of the good 8-octet frames at 6 dB, because a true frame with a damaged length hides the ones behind it.
 
-**A false good frame** is rare and not impossible. Without coding, random data looks like a start once in 1,928 symbols, and a 16-bit CRC lets one in 65,536 through: one false frame in about 12 hours of random data at 3,000 symbols a second, for each receiver. So a frame is refused when a field that the standard fixes is wrong, such as the version and the spare bits (16 times fewer), and when it overlaps a good frame already given out.
+**So the meter reads somewhat low for short frames**, because a damaged length covers the frames behind it. In a model without coding, of the frames whose start was found, true against counted: 0.143 against 0.126 for 8 octets at 6 dB, 0.766 against 0.760 for 72 octets. With BCH, the noise after a signal adds 0.19 bad frames for each time the receiver lets go, and a long frame that fails in its first codeword can count more than once. The reader's report measures these. The tests take the true rate from the frames sent, never from the meter.
+
+**A false good frame** is rare and not impossible. Without coding, random data looks like a start once in 1,928 symbols, and a 16-bit CRC lets one in 65,536 through: one false frame in about 126 million symbols of random data for each receiver, 12 hours at the test rate of 3,000 a second. So a frame is refused when a field that the standard fixes is wrong, such as the version and the spare bits (16 times fewer), and when it starts inside a good frame already given out.
 
 **Data may hold the start sequence as often as it likes.** All starts share the one store of symbols, and a start costs work only when its length is in and when its end is. No start is dropped for a limit on their number.
 
 **A frame with no check** in its description is given out as not checked, never as good: -1, as `crc_ok()` has it today.
 
-**`f.at` is the input sample** where the frame starts, in whole samples, like the telemetry. The receiver knows only the code period unless it records each symbol's sample, so the cost is measured first.
+**`f.at` is the input sample** of the start sequence's first symbol, in whole samples, like the telemetry. The receiver knows only the code period unless it records each symbol's sample, so the cost is measured first.
 
 **In the pool** each receiver has a row for its frames, as it has for its symbols. A receiver is called 16 times in one step of the pool, so frames kept for one call only would be lost.
 
@@ -140,7 +148,7 @@ A simpler rule, no second count inside a frame already counted, was refused: in 
 
 ## Cost
 
-- **Memory:** the longest frame is 9,408 symbols with BCH, and the start sequence 16. That is under 10 kB for each receiver at one byte a symbol, and it is part of the saved state. A state saved with another description is refused.
+- **Memory:** the longest frame is 9,408 symbols with BCH, and the start sequence 16. That is under 10 kB for each receiver at one byte a symbol. The saved state is these symbols and how far they were read. The starts and the frames already given out are found again from them. A state saved with another description is refused.
 - **Time:** one comparison of 16 bits a symbol, always, and one decoding for each start found. Random data looks like a start about once in 1,900 symbols. It is timed at 4 dB with long frames, where most fail, as well as on strong signals, with the pool's two-moment benchmark ([#4192](https://github.com/doppler-dsp/doppler/issues/4192)); the limit is no row slower by more than 3 %.
 
 ## What to expect at 4 dB
@@ -175,13 +183,15 @@ The code, the frame reader and the receiver have their own reports. The table is
 | Place and sign are right                      | runs of any length, from a one and from a zero, both polarities                                                                                          |
 | Frames may follow each other                  | no gap, with 0, 8 and 64 idle symbols between them                                                                                                       |
 | A wrong length holds nothing up               | a good frame right after one with a wrong length comes out with its own last symbol                                                                      |
-| Frames are lost only to bit errors            | frame error rate, short and long frames, 4 to 8 dB, 2.2 and 2.8 GHz, against the one the measured bit error rate gives                                   |
+| Frames are lost only to bit errors            | frame error rate, short and long frames, 4 to 8 dB, 2.2 and 2.8 GHz, against the one the measured bit error rate gives, with the starts missed added     |
+| The symbol rate is a setting                  | the same at a second symbol rate ([#4220](https://github.com/doppler-dsp/doppler/issues/4220))                                                           |
 | BCH and the randomizer are the standard's     | the sequence's first 40 bits, from the standard; every single error corrected and every double error detected, over all positions                        |
 | Coded frames are lost as the code predicts    | frame error rate against the one worked out from the measured bit error rate, with the starts missed added: 1.7 % at 4 dB, for every frame, coded or not |
 | Every length works                            | 1 to 1,017 octets, a new length for each frame                                                                                                           |
 | The sign holds                                | a frame with a long run of equal bits, in both polarities, comes out right                                                                               |
 | Any chunking gives the same frames            | the chunk test the receiver has, frames included                                                                                                         |
-| Save and restore in the middle of a frame     | the frame still comes out                                                                                                                                |
+| Save and restore in the middle of a frame     | the frame still comes out, and the outer one when the save was between the inner frame's end and its own                                                 |
+| An earlier start wins                         | a frame in another one's data: both come out, and the count is two                                                                                       |
 | The pool gives each satellite's own frames    | the Starlink scene, each satellite with its own identifier in the header                                                                                 |
 
 ## Not here

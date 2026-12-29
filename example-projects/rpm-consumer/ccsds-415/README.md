@@ -92,7 +92,8 @@ them yet, #3348):
     one CCSDS TC transfer frame (232.0-B-4) of 1 to 1,017 data octets,
     the length drawn per frame. The library describes and assembles each
     period (`dp_ccsds_415_frame_desc()`, `dp_wfm_frame_assemble_data()`);
-    this program draws the lengths and fills the data from doppler's PN15;
+    this program draws the lengths (`dp_random_ints()`) and fills the data
+    from doppler's PN15;
 - the noise: Es/N0 10 dB, 6 dB above the point's Es/N0 4 dB, from 50 ms
     before the signal arrives;
 - one `RateConverter` to the 11 MSa/s capture, at the ratio
@@ -220,12 +221,12 @@ thread, a Release build), it printed
 CCSDS 415 receiver · 3,000 symbols/s · Es/N0 10 dB · 10 s
 
                           2.2 GHz         2.8 GHz
-  Locked after             0.47 s          0.53 s
-  Frames read              3 of 3          3 of 3
-    passed CRC                  3               3
+  Locked after             0.55 s          0.58 s
+  Frames read              5 of 5          5 of 5
+    passed CRC                  5               5
     failed CRC                  0               0
-  Bit errors          0 in 24,869     0 in 24,784
-  Speed            38 × real time  37 × real time
+  Bit errors          0 in 27,871     0 in 27,823
+  Speed            39 × real time  37 × real time
 
   ✓ all checks passed
   Captures in build/out · make plot draws them
@@ -248,18 +249,18 @@ the batch binary's. It draws, five times a second:
 ```text
  CCSDS 415 receiver                                 2.8 GHz · 3,000 symbols/s
 ╭─Signal──────────────────────────────╮╭─Symbols─────────────────────────────╮
-│ Locked                        ● yes ││         ⡀⡀       ⠈         ⠠⠐⡀      │
-│ C/N0                     44.7 dB-Hz ││      ⠄⠴⢚⢀ ⡀      ⠈⠁      ⠂⢀⠦⡀⣀⠐  ⠈  │
-│ Es/N0                        9.9 dB ││  ⠠ ⠂⠍⡢⡣⡫⠴⢡⡒⢀⡄    ⠈  ⠈  ⢀⢁⢤⢖⡆⣯⣧⠔⠂ ⠂⠈ │
-│ Doppler                   +165.0 Hz ││⠄ ⠄⠤⠤⠦⣟⣗⣶⡿⡞⠬⣄⠂⠄ ⠄ ⠌ ⠄ ⠌ ⢌⢃⢼⢻⣾⣯⣷⣌⠍⡀⠅ ⠄│
-│                                     ││    ⠔ ⣁⢿⣞⢎⠰⡀ ⠂ ⠐  ⠈    ⡀ ⠉⢟⣲⡙⣾⢽⢮⣂⠅⡂⠠ │
-│ Speed              37.8 × real time ││    ⢈⠂⠰⠂⡑⠈⠁⡑      ⠈      ⡁⠉⣊⡩⠥⠄⠓⠘⠁   │
-│ Time per sample      2.4 of 90.9 ns ││   ⢀    ⠁⠁ ⠂ ⠁    ⠈        ⠁ ⠡ ⡀     │
+│ Locked                        ● yes ││       ⢄    ⠠     ⠈         ⠂⢀    ⡀  │
+│ C/N0                     44.9 dB-Hz ││ ⠠   ⠁⠁⢀⡐⣂⡁   ⡀   ⠈       ⢀⢴⠐⢀⠈   ⢀  │
+│ Es/N0                       10.2 dB ││  ⢀ ⡠ ⠦⣓⠵⣵⡲⠂⡐⢄    ⠈  ⠈  ⢌⢠⢗⡣⠼⣴⡝⡄⣀⣀   │
+│ Doppler                   +165.5 Hz ││⠄ ⠄ ⠄⢼⣥⣨⡽⣮⣟⠊⠌⢀⠄ ⠄ ⠌ ⠄ ⠄⠁⠔⢊⢮⣧⣯⢷⣖⢇⢄⡀⠄ ⠄│
+│                                     ││  ⠈  ⠈⢈⢯⣾⠮⡉⡷⠂⠂⠆⢀  ⠈    ⠄⠑⠸⠿⢸⡻⠩⣄⠉⢠⠣   │
+│ Speed              38.4 × real time ││     ⠨⠨⡁⡉⠈⠊⠂      ⠈    ⢀⠰⢀⡓⠚⢫⠏⡙⠆     │
+│ Time per sample      2.4 of 90.9 ns ││    ⡀    ⠔ ⠡      ⠈       ⠁⡁ ⢀ ⠈     │
 ╰─────────────────────────────────────╯╰─────────────────────────────────────╯
 ╭─Frames─────────────────────────────────────────────────────────────────────╮
-│ Frames                           15    Last frame               534 octets │
-│   passed CRC                     15    Spacecraft / channel         42 / 1 │
-│   failed CRC                      0    Polarity                     normal │
+│ Frames                           19    Last frame               863 octets │
+│   passed CRC                     18    Spacecraft / channel         42 / 1 │
+│   failed CRC                      1    Polarity                     normal │
 │ Missed                            0    Symbol slips                      0 │
 ╰────────────────────────────────────────────────────────────────────────────╯
  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  30.0 / 30.0 s   done, q quit

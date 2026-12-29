@@ -8,6 +8,7 @@
 #include <doppler/pn/pn_core.h>
 #include <doppler/syncword/syncword_core.h>
 #include <doppler/timing/timing_core.h>
+#include <doppler/util/util_core.h>
 #include <doppler/wfm/wfm_compose.h>
 #include <doppler/wfm/wfm_core.h>
 
@@ -35,7 +36,7 @@ constexpr double LEAD_IN_S = 0.05; // noise alone before the signal arrives
 constexpr double CN0_EVERY_S = 0.2; // the display's, five a second
 constexpr double SIGNAL_DBFS = -40.0;
 constexpr unsigned PAYLOAD_SEED = 1, PAYLOAD_PN = 15;
-// The data lengths' own PN, apart from the data's.
+// The data lengths' own seed.
 constexpr unsigned LENGTH_SEED = 2;
 // The largest shift, in symbols, the frame reader and the truth check read
 // as a receiver slip rather than a frame elsewhere. Below 8: a frame-length
@@ -103,25 +104,6 @@ struct Period
   }
 };
 
-// A data length, 1 to 1,017 octets with every value equally likely: ten
-// bits of the length PN at a time, a draw outside the range rejected. A PN
-// rather than <random>'s distributions, whose output differs between
-// standard libraries, so every build sends the same stimulus.
-unsigned
-draw_octets (dp_pn_state_t *pn)
-{
-  for (;;)
-    {
-      uint8_t b[10];
-      dp_pn_generate (pn, sizeof b, b, sizeof b);
-      unsigned v = 0;
-      for (const uint8_t bit : b)
-        v = (v << 1) | bit;
-      if (v >= DP_CCSDS_415_DATA_MIN && v <= DP_CCSDS_415_DATA_MAX)
-        return v;
-    }
-}
-
 // At least n bits of the stimulus, whole periods of it: the gap, the
 // acquisition and start sequences, and one TC transfer frame, each frame
 // with a data field of a length drawn per frame and filled from doppler's
@@ -132,14 +114,18 @@ stimulus (size_t n)
 {
   Owned<dp_pn_state_t, dp_pn_destroy> data (
       dp_pn_create_mls (0, PAYLOAD_SEED, PAYLOAD_PN, DP_PN_GALOIS));
-  Owned<dp_pn_state_t, dp_pn_destroy> lengths (
-      dp_pn_create_mls (0, LENGTH_SEED, PAYLOAD_PN, DP_PN_GALOIS));
-  check (data && lengths, "the stimulus PNs should open");
+  check (data != nullptr, "the stimulus PN should open");
+  // Enough lengths for n bits even if every one were the shortest.
+  std::vector<int64_t> lengths (
+      n / Period (DP_CCSDS_415_DATA_MIN).lay.frame_bits + 1);
+  dp_random_ints (lengths.size (), DP_CCSDS_415_DATA_MIN,
+                  DP_CCSDS_415_DATA_MAX, LENGTH_SEED, lengths.data (),
+                  nullptr);
   Stimulus s;
   std::vector<uint8_t> chunk (8 * DP_CCSDS_415_DATA_MAX), period;
-  while (s.bits.size () < n)
+  for (size_t i = 0; s.bits.size () < n; i++)
     {
-      const unsigned octets = draw_octets (lengths.get ());
+      const unsigned octets = static_cast<unsigned> (lengths[i]);
       dp_pn_generate (data.get (), 8 * octets, chunk.data (), chunk.size ());
       // The library sizes and assembles the period (§1.4) from its
       // description; NULL out asks for its length.

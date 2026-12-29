@@ -37,8 +37,9 @@ cat steps.sh
 bash -euo pipefail steps.sh > run.log 2>&1 \
     || { tail -n 25 run.log; die "the page's commands failed"; }
 rpm -q libdoppler-dsp libdoppler-dsp-devel
-grep -E '^install-deps: |^ccsds415-.*locked' run.log
-grep -q '^OK$' run.log || die "the project printed no OK"
+grep '^install-deps: ' run.log
+sed -n '/^CCSDS 415/,$p' run.log
+grep -q 'all checks passed' run.log || die "the project did not say so"
 n="$(find ccsds-415/build/out -name '*.png' | wc -l)"
 [ "$n" -eq 2 ] || die "make plot wrote $n plots, want 2"
 # Again: all of it is there, so nothing is installed.

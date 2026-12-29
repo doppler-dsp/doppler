@@ -25,8 +25,8 @@ restated here: the record layout is the sidecar's ``dtype`` (the 16-byte
 its ``probes`` table, and a record's time is ``n / fs`` with ``fs`` the
 sidecar's sample clock.
 
-With ``--save`` it writes ``<capture>.png`` beside each capture and shows
-nothing, so it runs headless.
+With ``--save``, or where there is no display, it writes ``<capture>.png``
+beside each capture and shows nothing.
 """
 
 from __future__ import annotations
@@ -143,17 +143,22 @@ def main(argv: list[str]) -> int:
         matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    # With no display there is no window to show: write the files instead.
+    shown = not save and plt.get_backend().lower() != "agg"
     captures = sorted(Path(args[0]).glob("*.tlm"))
     if not captures:
         print(f"no captures in {args[0]}: run `make run` first")
         return 1
     for path in captures:
         fig = figure(path)
-        if save:
+        if not shown:
             fig.savefig(path.with_suffix(".png"), dpi=100)
-            print(f"wrote {path.with_suffix('.png')}")
-    if not save:
+    names = ", ".join(p.with_suffix(".png").name for p in captures)
+    if shown:
+        print(f"Showing {len(captures)} plots, one a carrier")
         plt.show()
+    else:
+        print(f"Plots in {args[0]}: {names}")
     return 0
 
 

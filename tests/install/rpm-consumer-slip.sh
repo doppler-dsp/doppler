@@ -12,7 +12,7 @@
 # at a frame's first symbol.
 #
 # A forced slip fails the BER check, which is true (the meter keeps the one
-# alignment it detected), so that FAIL line is expected; any other is not.
+# alignment it detected), so that failed check is expected; any other is not.
 set -euo pipefail
 bin="$1"
 out="$2"
@@ -28,15 +28,29 @@ for c in "${cases[@]}"; do
     opt="${c%%|*}"
     what="${c#*|}"
     # shellcheck disable=SC2086  # opt is two words, on purpose
-    log="$("$bin" --carrier hi --seconds 20 $opt --out "$out" 2>&1 || true)"
-    grep -qE 'frames: ([0-9]+) of the \1 sent in the locked stream read' \
-        <<<"$log" || die "$what: not every frame sent was read: $(grep frames: <<<"$log")"
-    grep -qE '; 0 verdicts the truth contradicts' <<<"$log" \
-        || die "$what: the truth check blamed the reader: $(grep frames: <<<"$log")"
-    grep -qE 'slip: [1-9][0-9]* frame\(s\) read shifted .* re-acquired [1-9][0-9]* time\(s\) after a slip' \
-        <<<"$log" || die "$what: the slip was not reported by both: $(grep -E 'slip:|frames:' <<<"$log")"
-    other="$(grep '^FAIL' <<<"$log" | grep -v '\] BER ' || true)"
+    log="$("$bin" --verbose --carrier hi --seconds 20 $opt --out "$out" 2>&1 \
+        || true)"
+    row() { # row <label>: the row must be there; its value, spaces squeezed
+        local line
+        line="$(grep -E "^ *$1  " <<<"$log")" \
+            || die "$what: no row '$1' in: $log"
+        sed -E "s/^ *$1 +//; s/ +/ /g" <<<"$line"
+    }
+    frames="$(row 'Frames read')"
+    [[ "$frames" =~ ^([0-9]+)\ of\ ([0-9]+)$ ]] \
+        && [ "${BASH_REMATCH[1]}" -gt 0 ] \
+        && [ "${BASH_REMATCH[1]}" -eq "${BASH_REMATCH[2]}" ] \
+        || die "$what: not every frame sent was read: $frames"
+    wrong="$(row 'CRC verdicts wrong')"
+    [ "$wrong" = 0 ] || die "$what: the truth check blamed the reader: $wrong"
+    shifted="$(row 'Frames shifted')"
+    seen="$(row 'Slips the reader saw')"
+    { [ "$shifted" -gt 0 ] && [ "$seen" -gt 0 ]; } \
+        || die "$what: the slip was not reported by both: $shifted frames" \
+               "shifted, $seen slips seen"
+    other="$(grep '✗' <<<"$log" | grep -v ': the bit error rate should be' \
+        || true)"
     [ -z "$other" ] || die "$what: a failure besides the BER's: $other"
     echo "rpm-consumer-slip: $what: every frame read, the slip reported" \
-         "($(grep -oE 'the first by [-+][0-9]+ symbol' <<<"$log"))"
+         "(the first by $(row 'the first by'))"
 done

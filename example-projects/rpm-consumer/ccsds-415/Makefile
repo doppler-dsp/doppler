@@ -27,13 +27,16 @@ ifneq ($(strip $(PREFIX)),)
 CMAKE_FLAGS += -DCMAKE_PREFIX_PATH=$(abspath $(PREFIX))
 endif
 
-.PHONY: all install-deps build run check tui plot clean help
+# V=1 shows the build and every command, as `make build` does by itself.
+V                ?=
+
+.PHONY: all install-deps build built run check tui plot clean help
 .DEFAULT_GOAL := build
 
 all: build
 
 install-deps:
-	./install-deps.sh $(DEPS_ARGS)
+	@./install-deps.sh $(DEPS_ARGS)
 
 # Configure every time: cheap, and a cached configure would silently ignore
 # a changed PREFIX.
@@ -41,24 +44,40 @@ build:
 	cmake -S . -B $(BUILD_DIR) $(CMAKE_FLAGS)
 	cmake --build $(BUILD_DIR)
 
+# The same, quiet: one line when there is something to build, and all of the
+# output when it fails.
+ifneq ($(strip $(V)),)
+built: build
+else
+LOG = $(BUILD_DIR)/build.log
+built:
+	@mkdir -p $(BUILD_DIR)
+	@[ -x $(BUILD_DIR)/ccsds415 ] && [ -f $(LOG) ] && \
+	    [ -z "$$(find *.cpp *.hpp CMakeLists.txt -newer $(LOG))" ] \
+	    || echo "Building…"
+	@{ cmake -S . -B $(BUILD_DIR) $(CMAKE_FLAGS) \
+	   && cmake --build $(BUILD_DIR); } >$(LOG) 2>&1 \
+	   || { cat $(LOG); rm -f $(LOG); exit 1; }
+endif
+
 # The program checks itself and exits non-zero on any failed check, so
 # `make run` succeeding is the test.
-run: build
+run: built
 	@mkdir -p $(OUT)
-	$(BUILD_DIR)/ccsds415 --out $(OUT) $(ARGS)
+	@$(BUILD_DIR)/ccsds415 --out $(OUT) $(ARGS)
 
 # The scene's Es/N0, measured where the receiver takes it: seconds.
-check: build
-	$(BUILD_DIR)/ccsds415-scene-check
+check: built
+	@$(BUILD_DIR)/ccsds415-scene-check
 
 # The same run, drawn live at real time (q quits). Built only where FTXUI
 # is found: see CMakeLists.txt.
-tui: build
+tui: built
 	@mkdir -p $(OUT)
 	@[ -x $(BUILD_DIR)/ccsds415-tui ] || { \
 	    echo "make tui needs FTXUI: run make install-deps DEPS_ARGS=--tui"; \
 	    exit 1; }
-	$(BUILD_DIR)/ccsds415-tui --out $(OUT) $(ARGS)
+	@$(BUILD_DIR)/ccsds415-tui --out $(OUT) $(ARGS)
 
 # Plots what `make run` captured: numpy and matplotlib, no doppler wheel.
 # PLOT_ARGS=--save writes PNGs beside the captures instead of showing them.
@@ -72,7 +91,7 @@ plot:
 	    echo "make plot needs Python 3.9 or newer with numpy and" \
 	         "matplotlib, and '$(PYTHON)' is not: run make install-deps"; \
 	    exit 1; }
-	$(PYTHON) plot.py $(OUT) $(PLOT_ARGS)
+	@$(PYTHON) plot.py $(OUT) $(PLOT_ARGS)
 
 clean:
 	rm -rf $(BUILD_DIR)
@@ -94,5 +113,6 @@ help:
 	@echo "  ARGS='<options>'        the program's options (--help lists them)"
 	@echo "  OUT=<dir>               captures and plots (default $(BUILD_DIR)/out)"
 	@echo "  PLOT_ARGS=--save        write PNGs rather than showing them"
+	@echo "  V=1                     show the build"
 	@echo "  CMAKE_BUILD_TYPE=<t>    default Release"
 	@echo "  BUILD_DIR=<dir>         default build"

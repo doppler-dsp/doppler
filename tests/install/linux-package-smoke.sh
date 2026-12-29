@@ -276,7 +276,8 @@ if [ "$fmt" = rpm ]; then
     make -C "$rc_dir" BUILD_DIR="$work/rc" OUT="$work/rc-out" run \
         >"$work/rc.log" 2>&1 \
         || { cat "$work/rc.log" >&2; die "the C++ RPM consumer did not build or run"; }
-    grep -q '^OK$' "$work/rc.log" || die "the C++ RPM consumer printed no OK"
+    grep -q 'all checks passed' "$work/rc.log" \
+        || die "the C++ RPM consumer did not say that its checks passed"
     say "the C++ RPM consumer (rpm-consumer/ccsds-415) builds statically and checks itself"
     if [ -f /etc/fedora-release ]; then
         make -C "$rc_dir" OUT="$work/rc-out" PLOT_ARGS=--save plot \
@@ -317,7 +318,9 @@ if [ "$fmt" = rpm ]; then
         [ "$rc" -eq 0 ] \
             || { tail -c 600 "$work/rc-quit.log" >&2
                  die "the TUI quit early with exit $rc, not 0"; }
-        grep -aq 'stopped at .* by the user;.*: held' "$work/rc-quit.log" \
+        { grep -aq 'stopped by the user at ' "$work/rc-quit.log" \
+            && grep -aq 'the capture is complete' "$work/rc-quit.log" \
+            && grep -aq 'Not checked in a stopped run: ' "$work/rc-quit.log"; } \
             || { tail -c 600 "$work/rc-quit.log" >&2
                  die "the TUI's early quit did not say what it checked"; }
         say "q quits the TUI early: exit 0, partial checks held, the rest named"

@@ -27,8 +27,9 @@ add_library(ccsds_415_frame_core OBJECT
     ${CMAKE_SOURCE_DIR}/native/src/ccsds_415/ccsds_415_frame.c)
 target_include_directories(ccsds_415_frame_core PUBLIC
     ${CMAKE_SOURCE_DIR}/native/inc)
+# dp_once_core: the shared description is built under dp_once().
 target_link_libraries(ccsds_415_frame_core PUBLIC ccsds_415_core
-                                                  wfm_frame_core)
+                                                  wfm_frame_core dp_once_core)
 
 # ── tests ───────────────────────────────────────────────────────────────────
 add_executable(test_ccsds_415

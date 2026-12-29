@@ -40,15 +40,6 @@ struct dp_frame_reader_start
 
 /* ── what the description says, worked out once ───────────────────────── */
 
-/* The largest tolerance as safe as CCSDS 231.0-B-4's own: one error in the 16
-   bits of its start sequence, either polarity. */
-static int
-default_errors (const uint8_t *marker, size_t n)
-{
-  return dp_syncword_stream_errors (marker, n,
-                                    dp_syncword_search_pfa (16u, 1u));
-}
-
 static int
 stage_covers (const dp_wfm_frame_desc_t *d, unsigned s, unsigned field)
 {
@@ -126,7 +117,10 @@ dp_frame_reader_create (const dp_wfm_frame_desc_t *frame, int max_errors,
   s->n_marker = n;
   s->lead     = off;
 
-  s->max_errors = max_errors < 0 ? default_errors (s->marker, n) : max_errors;
+  s->max_errors
+      = max_errors < 0
+            ? dp_syncword_marker_errors (s->marker, n, DP_SYNCWORD_REF_BER)
+            : max_errors;
   if (s->max_errors < 0)
     {
       no = "the marker is too short, or too much like itself a few bits "

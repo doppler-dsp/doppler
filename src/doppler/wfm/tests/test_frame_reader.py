@@ -95,11 +95,11 @@ def test_takes_a_frame_and_a_description_built_or_not():
 
 
 @pytest.mark.parametrize(
-    ("marker", "errors"), [("0xFAF320", 3), ("0x1ACFFC1D", 5)]
+    ("marker", "errors"), [("0xFAF320", 2), ("0x1ACFFC1D", 3)]
 )
 def test_max_errors_is_worked_out_and_shown(marker, errors):
     assert FrameReader(small(marker)).max_errors == errors
-    assert FrameReader(small(marker), max_errors=2).max_errors == 2
+    assert FrameReader(small(marker), max_errors=1).max_errors == 1
 
 
 @pytest.mark.parametrize(

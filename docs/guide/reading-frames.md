@@ -158,12 +158,21 @@ assert np.array_equal(reader.frame_data(0), payload)
     cover it: the reader needs it before the frame has ended.
 
 **Errors in the marker.** Left alone, `max_errors` is -1, and the reader works
-out how many wrong bits the marker can stand without taking random data for a
-frame more than once in 1,928 bits. `reader.max_errors` shows the number:
+out how many wrong bits to allow: as few as it can while still finding the
+marker as surely as CCSDS finds its 16 bits with one wrong. A long marker needs
+few, and then hardly ever starts a frame in noise. `reader.max_errors` shows
+the number:
 
 ```python
-assert reader.max_errors == 5  # for these 32 bits; 1 for the 16 of EB90
+assert reader.max_errors == 3  # for these 32 bits; 1 for the 16 of EB90
 ```
+
+| marker  | errors allowed | starts in random bits, one in |
+| ------- | -------------- | ----------------------------- |
+| 16 bits | 1              | 1,928                         |
+| 24 bits | 2              | 28,000                        |
+| 32 bits | 3              | 390,000                       |
+| 64 bits | 6              | 110,000,000,000               |
 
 A marker that looks like itself a few bits further on, such as `AAAA`, is
 refused, since it cannot give a place.

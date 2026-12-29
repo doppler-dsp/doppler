@@ -38,6 +38,12 @@ MARKER = field_bits("0xEB90")
 FIXED = 16 + 40 + 16
 #: What Ccsds415Frame.bits() puts ahead of the start sequence.
 LEAD = Ccsds415Frame(1).nbits - FIXED - 8
+#: Markers of 16, 24, 32 and 64 bits, all of them CCSDS's.
+LONGER = ("EB90", "FAF320", "1ACFFC1D", "034776C7272895B0")
+#: The bit error rate two markers are compared at (DP_SYNCWORD_REF_BER).
+WORST = 0.1
+#: Markers sent at that rate.
+TRIES = 20_000
 #: Random bits the false starts are counted in.
 NOISE = 20_000_000
 #: Octets of DATA: a short one, the length in the standard's test, a longer
@@ -315,7 +321,7 @@ def telemetry():
     out = []
     for burst in (0, 20, 40, 60, 80, 81):
         bits = sent.bits() ^ np.uint8(1)
-        bits[[2, 9, 14, 21, 30]] ^= 1  # five errors in the marker
+        bits[[2, 14, 30]] ^= 1  # three errors in the marker
         bits[32 + 8 * 100 : 32 + 8 * (100 + burst)] ^= 1
         got = reader.push(bits)
         f = reader.frames()
@@ -347,6 +353,37 @@ def tolerances():
             said = "refused"
         out.append((name, said))
     return out
+
+
+def sensitivity():
+    """Each marker with 1 bit in 10 wrong, and in random bits alone."""
+    rng = np.random.default_rng(421411)
+    noise = draw(rng, NOISE)
+    out = []
+    for name in LONGER:
+        marker = field_bits("0x" + name)
+        n = marker.size
+        d = FrameDesc()
+        d.add_field("sync", marker)
+        d.add_data("data", 8)
+        reader = FrameReader(d)
+        allowed = reader.max_errors
+        clean = np.concatenate([marker, np.zeros(8, np.uint8)])
+        wrong = (rng.random((TRIES, n + 8)) < WORST).astype(np.uint8)
+        missed = 0
+        for bits in clean ^ wrong:
+            reader.reset()
+            missed += reader.push(bits) == 0
+        reader.reset()
+        out.append((n, allowed, missed, reader.push(noise)))
+    return out
+
+
+def within(n, most, p):
+    """The chance of at most `most` wrong bits in `n`."""
+    return sum(
+        math.comb(n, k) * p**k * (1 - p) ** (n - k) for k in range(most + 1)
+    )
 
 
 def refused(make):
@@ -413,6 +450,7 @@ def characterise() -> dict:
         "slips": slips(),
         "tm": telemetry(),
         "tolerance": tolerances(),
+        "sensitivity": sensitivity(),
         "marks": marks(),
     }
     R.md("## 2. Characterisation")
@@ -581,7 +619,7 @@ def characterise() -> dict:
     )
     R.md(
         "CCSDS 131.0-B's frame: a 32-bit marker, five Reed-Solomon codewords "
-        "interleaved and the randomizer, complemented, with five errors in "
+        "interleaved and the randomizer, complemented, with three errors in "
         "its marker as well. The code repairs a burst of 80 symbols, and "
         "`symbols` rises all the way there while `passed` stays 1."
     )
@@ -591,6 +629,38 @@ def characterise() -> dict:
     R.table(
         ["marker", "errors allowed"],
         [[f"`{m}`", e] for m, e in d["tolerance"]],
+    )
+    R.md(
+        "Left alone, `max_errors` is the fewest errors at which a marker is "
+        "missed no more often than `EB90` with its one, with 1 bit in 10 "
+        f"wrong. {TRIES:,} of each sent like that, and {NOISE:,} random bits:"
+    )
+    R.md()
+    rows = []
+    for n, most, missed, starts in d["sensitivity"]:
+        hi = wilson(starts, NOISE, 0.999)[1]
+        rows.append(
+            [
+                f"{n} bits",
+                most,
+                f"{missed / TRIES:.3f}",
+                f"{1 - within(n, most, WORST):.3f}",
+                f"one in {NOISE / starts:,.0f}"
+                if starts
+                else f"none, so over one in {1 / hi:,.0f}",
+                f"one in {0.5 / within(n, most, 0.5):,.0f}",
+            ]
+        )
+    R.table(
+        [
+            "marker",
+            "errors allowed",
+            "missed",
+            "worked out",
+            "starts in random bits",
+            "worked out",
+        ],
+        rows,
     )
     out, _, words = d["marks"]
     R.table(
@@ -709,24 +779,46 @@ def limits(d: dict) -> None:
     )
     errors, rows = d["tm"]
     R.limit(
-        errors == 5
+        errors == 3
         and all(ok and s == b for b, _, ok, s in rows[:-1])
         and rows[-1][1] == 0,
-        "The telemetry frame is right with 5 marker errors and up to 80 "
+        "The telemetry frame is right with 3 marker errors and up to 80 "
         "symbols repaired, `symbols` says how many, and 81 is refused",
     )
     R.limit(
         d["tolerance"]
         == [
             ("EB90", "1"),
-            ("FAF320", "3"),
-            ("1ACFFC1D", "5"),
+            ("FAF320", "2"),
+            ("1ACFFC1D", "3"),
             ("11 bits", "refused"),
             ("AAAAAAAA", "refused"),
             ("FFFF", "refused"),
         ],
         "`max_errors` is worked out from the marker's bits, and a marker "
         "that no tolerance makes safe is refused",
+    )
+    seen = d["sensitivity"]
+    R.limit(
+        [r[:2] for r in seen] == [(16, 1), (24, 2), (32, 3), (64, 6)]
+        and all(
+            lo <= 1 - within(n, most, WORST) <= hi
+            and 1 - within(n, most, WORST) <= 1 - within(16, 1, WORST) + 1e-12
+            for n, most, missed, _ in seen
+            for lo, hi in [wilson(missed, TRIES, 0.999)]
+        ),
+        "With 1 bit in 10 wrong, a marker of 24, 32 or 64 bits is missed no "
+        "more often than `EB90`, and as often as worked out (99.9 % interval)",
+    )
+    R.limit(
+        all(
+            lo <= 2 * within(n, most, 0.5) <= hi
+            for n, most, _, starts in seen
+            for lo, hi in [wilson(starts, NOISE, 0.999)]
+        )
+        and seen[-1][3] == 0,
+        "The longer the marker, the rarer a false start: as often as worked "
+        "out for 24 and 32 bits, and none in 20,000,000 random bits for 64",
     )
     out, same, words = d["marks"]
     R.limit(

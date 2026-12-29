@@ -9,7 +9,7 @@
  *
  * - CCSDS 415.1-B-1, L octets: 1 - S(16, 1) (1-p)^(8L), S(n, t) being the
  *   chance of at most t errors in n bits;
- * - CCSDS telemetry, RS(255,223) five deep: 1 - S(32, 5) C^5, where C is the
+ * - CCSDS telemetry, RS(255,223) five deep: 1 - S(32, 3) C^5, where C is the
  *   chance of at most 16 wrong octets of 255.
  *
  * Each measured rate has to hold that in its interval. The failing case is in
@@ -25,8 +25,15 @@
  * applies the reader's rule a second time, over the whole stream at once, and
  * has to come to the reader's own count.
  *
- * False starts are counted on noise alone, for three markers at the tolerance
- * the reader works out: a description with no check gives out every start.
+ * The tolerance the reader works out for a marker is measured both ways, on
+ * four markers and with a description that has no check, so that every start
+ * is given out:
+ *
+ * - a marker alone, with 1 bit in 80 and 1 in 10 wrong: how often it is
+ *   missed. At 1 in 10, where the tolerance is chosen, none is missed more
+ *   often than 0xEB90 with its one error;
+ * - noise alone: how often it starts. 64 bits start once in 1e11, so there
+ *   none may be seen, and the table gives the bound that leaves.
  *
  *   frame_reader_rates            4,000 lost frames a point, 4 to 10 dB
  *   frame_reader_rates --check    300 a point, at fewer points
@@ -359,7 +366,7 @@ rates_tm (int check, double lost)
     {
       const double e     = 0.5 * erfc (sqrt (pow (10.0, db / 10.0)));
       const double octet = 1.0 - pow (1.0 - e, 8.0);
-      const double found = at_most (32, 5, e);
+      const double found = at_most (32, 3, e);
       const double want  = 1.0 - found * pow (at_most (255, 16, octet), DEPTH);
       const double less  = 1.0 - found * pow (at_most (255, 15, octet), DEPTH);
       counts_t     c;
@@ -373,39 +380,101 @@ rates_tm (int check, double lost)
   return 0;
 }
 
-/* ── noise alone ──────────────────────────────────────────────────────── */
+/* ── the marker alone, and noise alone ──────────────────────────────────── */
+
+/* 0x034776C7272895B0 is CCSDS 131.0-B's marker for its rate 1/2 LDPC codes. */
+static const struct
+{
+  uint32_t word[2];
+  int      n, allowed;
+} M[] = { { { 0xEB90u }, 16, 1 },
+          { { 0xFAF320u }, 24, 2 },
+          { { 0x1ACFFC1Du }, 32, 3 },
+          { { 0x034776C7u, 0x272895B0u }, 64, 6 } };
+
+enum
+{
+  MARKERS = sizeof M / sizeof *M
+};
+
+/* A reader of marker `i` and 8 bits, with no check. */
+static dp_frame_reader_state_t *
+marker_alone (int i, uint8_t bits[64])
+{
+  marker_bits (M[i].word[0], M[i].n < 32 ? M[i].n : 32, bits);
+  if (M[i].n > 32)
+    marker_bits (M[i].word[1], M[i].n - 32, bits + 32);
+  const dp_wfm_seq_t w
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = (size_t)M[i].n };
+  const dp_wfm_seq_t  p = { .kind = DP_WFM_SEQ_DATA, .len = 8 };
+  dp_wfm_frame_desc_t d = { 0 };
+  if (dp_wfm_frame_add_field (&d, "marker", &w, 1) != 0
+      || dp_wfm_frame_add_field (&d, "data", &p, 1) != 1)
+    return NULL;
+  return dp_frame_reader_create (&d, -1, 0, 0, NULL);
+}
 
 static int
-false_starts (double many)
+missed_markers (double trials)
 {
-  static const struct
-  {
-    uint32_t word;
-    int      n, allowed;
-  } M[] = { { 0xEB90u, 16, 1 }, { 0xFAF320u, 24, 3 }, { 0x1ACFFC1Du, 32, 5 } };
+  static const double BER[] = { 1.0 / 80.0, DP_SYNCWORD_REF_BER };
+  uint32_t            st    = 42344u;
+
+  printf ("\na marker alone: marker, errors allowed, bits wrong, sent, "
+          "missed (interval) / worked out\n");
+  for (int e = 0; e < 2; e++)
+    for (int i = 0; i < MARKERS; i++)
+      {
+        uint8_t                  bits[64], got[72];
+        dp_frame_reader_state_t *r = marker_alone (i, bits);
+        DP_REQUIRE (r != NULL);
+        const uint32_t wrong = (uint32_t)(BER[e] * 4294967296.0);
+        const size_t   len   = (size_t)M[i].n + 8u;
+        double         lost  = 0.0, lo, hi;
+        for (double t = 0.0; t < trials; t += 1.0)
+          {
+            for (size_t k = 0; k < len; k++)
+              got[k] = (uint8_t)((k < (size_t)M[i].n ? bits[k] : 0u)
+                                 ^ (dp_xs32 (&st) < wrong));
+            dp_frame_reader_reset (r);
+            lost += dp_frame_reader_push (r, got, len) == 0;
+          }
+        dp_frame_reader_destroy (r);
+        dp_wilson_z (lost, trials, Z_1_IN_1000, &lo, &hi);
+        const double want  = 1.0 - at_most (M[i].n, M[i].allowed, BER[e]);
+        const double less  = 1.0 - at_most (M[i].n, M[i].allowed - 1, BER[e]);
+        const double limit = 1.0 - at_most (16, 1, BER[e]);
+        printf ("%2d bits  %d  1 in %2.0f  %.0f  %.3e (%.3e to %.3e) / %.3e\n",
+                M[i].n, M[i].allowed, 1.0 / BER[e], trials, lost / trials, lo,
+                hi, want);
+        DP_CHECK_MSG (lo <= want && want <= hi, "missed as worked out");
+        DP_CHECK_MSG (want <= limit * (1.0 + 1e-12) && lo <= limit,
+                      "and no more often than 0xEB90 with one error");
+        if (e == 1)
+          DP_CHECK_MSG (!(lo <= less && less <= hi) && less > limit,
+                        "the failing case: one error less misses more often");
+      }
+  return 0;
+}
+
+static int
+false_starts (double many, double most)
+{
   uint32_t st = 42143u;
 
   printf ("\nnoise alone: marker, errors allowed, bits, starts, one in / "
           "worked out\n");
-  for (int i = 0; i < 3; i++)
+  for (int i = 0; i < MARKERS; i++)
     {
-      uint8_t bits[32];
-      marker_bits (M[i].word, M[i].n, bits);
-      const dp_wfm_seq_t  w = { .kind = DP_WFM_SEQ_LITERAL,
-                                .bits = bits,
-                                .len  = (size_t)M[i].n };
-      const dp_wfm_seq_t  p = { .kind = DP_WFM_SEQ_DATA, .len = 8 };
-      dp_wfm_frame_desc_t d = { 0 };
-      DP_REQUIRE (dp_wfm_frame_add_field (&d, "marker", &w, 1) == 0);
-      DP_REQUIRE (dp_wfm_frame_add_field (&d, "data", &p, 1) == 1);
-      dp_frame_reader_state_t *r = dp_frame_reader_create (&d, -1, 0, 0, NULL);
+      uint8_t                  bits[64];
+      dp_frame_reader_state_t *r = marker_alone (i, bits);
       DP_REQUIRE (r != NULL);
       DP_CHECK (dp_frame_reader_get_max_errors (r) == M[i].allowed);
 
       const double want = 2.0 * at_most (M[i].n, M[i].allowed, 0.5);
       const double less = 2.0 * at_most (M[i].n, M[i].allowed - 1, 0.5);
       double       n = 0.0, starts = 0.0, lo, hi;
-      while (n < many / want)
+      while (n < many / want && n < most)
         {
           for (size_t k = 0; k < BATCH; k++)
             rx[k] = (uint8_t)(dp_xs32 (&st) >> 31);
@@ -414,10 +483,20 @@ false_starts (double many)
         }
       dp_frame_reader_destroy (r);
       dp_wilson_z (starts, n, Z_1_IN_1000, &lo, &hi);
-      printf ("%8X  %d  %10.0f  %6.0f   %6.0f (%.0f to %.0f) / %6.0f\n",
-              (unsigned)M[i].word, M[i].allowed, n, starts, n / starts,
-              1.0 / hi, 1.0 / lo, 1.0 / want);
+      if (starts > 0.0)
+        printf ("%2d bits  %d  %.0f  %.0f  %.0f (%.0f to %.0f) / %.0f\n",
+                M[i].n, M[i].allowed, n, starts, n / starts, 1.0 / hi,
+                1.0 / lo, 1.0 / want);
+      else
+        printf ("%2d bits  %d  %.0f  none  over %.0f / %.3g\n", M[i].n,
+                M[i].allowed, n, 1.0 / hi, 1.0 / want);
       DP_CHECK_MSG (lo <= want && want <= hi, "false starts as worked out");
+      /* too rare to tell the two apart by counting */
+      if (want * n < 1.0)
+        {
+          DP_CHECK_MSG (starts == 0.0, "none at all from a long marker");
+          continue;
+        }
       DP_CHECK_MSG (!(lo <= less && less <= hi),
                     "the failing case: not the rate with one error less");
     }
@@ -437,7 +516,9 @@ main (int argc, char **argv)
     return 1;
   if (splits (check, lost))
     return 1;
-  if (false_starts (lost))
+  if (missed_markers (check ? 20000.0 : 1000000.0))
+    return 1;
+  if (false_starts (lost, check ? 4e7 : 2e9))
     return 1;
   DP_TEST_END ("frame_reader_rates");
 }

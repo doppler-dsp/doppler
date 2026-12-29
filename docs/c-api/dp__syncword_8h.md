@@ -62,13 +62,15 @@ _Finding a known bit pattern in an unpacked bit stream — the sync word search,
 
 | Type | Name |
 | ---: | :--- |
+|  int | [**dp\_syncword\_marker\_errors**](#function-dp_syncword_marker_errors) (const uint8\_t \* marker, size\_t n\_marker, double ber) <br>_The tolerance to use for a marker when nobody has chosen one: found as surely as CCSDS 231.0-B-4's, and no less safe than it._  |
 |  int | [**dp\_syncword\_max\_errors**](#function-dp_syncword_max_errors) (size\_t n\_marker, size\_t window\_bits, double pfa) <br>_The largest tolerance whose false-frame rate over a search window still meets_ `pfa` _._ |
 |  int | [**dp\_syncword\_over**](#function-dp_syncword_over) (double rate, double limit) <br>_Is a false-start rate over its limit, a tie apart (_ [_**DP\_SYNCWORD\_TIE**_](dp__syncword_8h.md#define-dp_syncword_tie) _)?_ |
 |  int | [**dp\_syncword\_search**](#function-dp_syncword_search) (const uint8\_t \* bits, size\_t n\_bits, const uint8\_t \* marker, size\_t n\_marker, unsigned max\_errors, [**dp\_syncword\_hit\_t**](structdp__syncword__hit__t.md) \* hit) <br>_Find the first marker in a run of unpacked bits, either polarity._  |
 |  double | [**dp\_syncword\_search\_pfa**](#function-dp_syncword_search_pfa) (size\_t n\_marker, unsigned max\_errors) <br>_Probability that ONE random offset false-hits an_ `n_marker` _-bit marker at a tolerance of_`max_errors` _._ |
 |  int | [**dp\_syncword\_search\_span**](#function-dp_syncword_search_span) (const uint8\_t \* bits, size\_t n\_bits, const uint8\_t \* marker, size\_t n\_marker, unsigned max\_errors, size\_t span, [**dp\_syncword\_hit\_t**](structdp__syncword__hit__t.md) \* hit) <br>_Find a marker that resembles itself a few bits away._  |
 |  int | [**dp\_syncword\_stream\_errors**](#function-dp_syncword_stream_errors) (const uint8\_t \* marker, size\_t n\_marker, double pfa) <br>_The largest tolerance for a marker that is looked for at EVERY offset of a stream, given what the marker's own bits allow._  |
-|  double | [**dp\_syncword\_tail**](#function-dp_syncword_tail) (size\_t k, long t) <br>_Probability that_ `k` _random bits hold at most_`t` _errors._ |
+|  double | [**dp\_syncword\_tail**](#function-dp_syncword_tail) (size\_t k, long t) <br>_Probability that_ `k` _random bits hold at most_`t` _errors: dp\_syncword\_tail\_at() with every bit as likely wrong as right._ |
+|  double | [**dp\_syncword\_tail\_at**](#function-dp_syncword_tail_at) (size\_t k, long t, double ber) <br>_Probability that_ `k` _bits hold at most_`t` _errors, each wrong with probability_`ber` _._ |
 
 
 
@@ -98,6 +100,9 @@ _Finding a known bit pattern in an unpacked bit stream — the sync word search,
 
 | Type | Name |
 | ---: | :--- |
+| define  | [**DP\_SYNCWORD\_REF\_BER**](dp__syncword_8h.md#define-dp_syncword_ref_ber)  `0.1`<br> |
+| define  | [**DP\_SYNCWORD\_REF\_BITS**](dp__syncword_8h.md#define-dp_syncword_ref_bits)  `16u`<br> |
+| define  | [**DP\_SYNCWORD\_REF\_ERRORS**](dp__syncword_8h.md#define-dp_syncword_ref_errors)  `1u`<br> |
 | define  | [**DP\_SYNCWORD\_TIE**](dp__syncword_8h.md#define-dp_syncword_tie)  `1e-9`<br>_How far a rate may lie over its limit and still meet it, as a share of the limit: the room two computations of one number need._  |
 
 ## Detailed Description
@@ -135,6 +140,60 @@ Measured for the 32-bit CCSDS marker (doppler#897, and `src/doppler/tests/valida
     
 ## Public Static Functions Documentation
 
+
+
+
+### function dp\_syncword\_marker\_errors 
+
+_The tolerance to use for a marker when nobody has chosen one: found as surely as CCSDS 231.0-B-4's, and no less safe than it._ 
+```C++
+static inline int dp_syncword_marker_errors (
+    const uint8_t * marker,
+    size_t n_marker,
+    double ber
+) 
+```
+
+
+
+That standard allows one error in the 16 bits of `0xEB90`. This returns the fewest errors at which `marker` is missed no more often than that one is, with `ber` of the bits wrong. A longer marker spends the rest of its length on not starting in noise.
+
+
+It is never more than dp\_syncword\_stream\_errors() allows at the false-start rate of `0xEB90`, one in 1,928 random bits. Where that is the smaller number the marker is missed more often.
+
+
+At DP\_SYNCWORD\_REF\_BER: 1 for `0xEB90`, 2 for `0xFAF320`, 3 for `0x1ACFFC1D`, 6 for a marker of 64 bits.
+
+
+
+
+**Parameters:**
+
+
+* `marker` The pattern, unpacked bits, one per byte. 
+* `n_marker` Its length in bits. 
+* `ber` The bit error rate to compare at, 0 to 0.5; [**DP\_SYNCWORD\_REF\_BER**](dp__syncword_8h.md#define-dp_syncword_ref_ber) unless you know yours. More asks for the same tolerance or a larger one. 
+
+
+
+**Returns:**
+
+Tolerance in bits, or -1 for a marker that dp\_syncword\_stream\_errors() refuses: too short, or one that repeats itself.
+
+
+
+```C++
+static const uint8_t eb90[16]
+    = { 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0 };
+if (dp_syncword_marker_errors (eb90, 16, DP_SYNCWORD_REF_BER) != 1)
+  return 1;
+```
+ 
+
+
+        
+
+<hr>
 
 
 
@@ -394,6 +453,9 @@ dp\_syncword\_max\_errors() knows a marker's length and nothing else, so it allo
 With `pfa` taken from a marker whose tolerance is given, another marker gets the tolerance that is as safe. CCSDS 231.0-B-4 allows one error in the 16 bits of `0xEB90`; held to that, `0xFAF320` may have 3, `0x1ACFFC1D` may have 5, and an alternating run none at all.
 
 
+It is the most a marker may have, not the best: a long one is found as surely with far fewer, and starts far less often in noise (dp\_syncword\_marker\_errors()).
+
+
 
 
 **Parameters:**
@@ -432,7 +494,7 @@ if (dp_syncword_stream_errors (eb90, 16, pfa) != 1
 
 ### function dp\_syncword\_tail 
 
-_Probability that_ `k` _random bits hold at most_`t` _errors._
+_Probability that_ `k` _random bits hold at most_`t` _errors: dp\_syncword\_tail\_at() with every bit as likely wrong as right._
 ```C++
 static inline double dp_syncword_tail (
     size_t k,
@@ -440,9 +502,6 @@ static inline double dp_syncword_tail (
 ) 
 ```
 
-
-
-`sum_{i <= t} C(k, i) / 2^k`, summed in log space rather than as binomial coefficients, so a long marker (`C(1030, 515)` overflows a double) is no different from a short one.
 
 
 
@@ -466,9 +525,104 @@ Probability in &#91;0, 1&#93;.
         
 
 <hr>
+
+
+
+### function dp\_syncword\_tail\_at 
+
+_Probability that_ `k` _bits hold at most_`t` _errors, each wrong with probability_`ber` _._
+```C++
+static inline double dp_syncword_tail_at (
+    size_t k,
+    long t,
+    double ber
+) 
+```
+
+
+
+`sum_{i <= t} C(k, i) ber^i (1 - ber)^(k - i)`, summed in log space rather than as binomial coefficients, so a long marker (`C(1030, 515)` overflows a double) is no different from a short one.
+
+
+One less this is how often a marker of `k` bits is missed at a tolerance of `t`.
+
+
+
+
+**Parameters:**
+
+
+* `k` Number of bits; with 0 there is nothing to get wrong. 
+* `t` Most errors allowed; below 0 nothing is. 
+* `ber` How often a bit is wrong, 0 to 1; 0.5 for random bits. 
+
+
+
+**Returns:**
+
+Probability in &#91;0, 1&#93;. 
+
+
+
+
+
+        
+
+<hr>
 ## Macro Definition Documentation
 
 
+
+
+
+### define DP\_SYNCWORD\_REF\_BER 
+
+```C++
+#define DP_SYNCWORD_REF_BER `0.1`
+```
+
+
+
+The bit error rate two markers are compared at when no better one is known. 1 in 10 is BPSK at an Es/N0 of -0.9 dB, worse than any uncoded link a marker is looked for on (1 in 80 at 4 dB). A worse channel only ever asks for more errors, so a number on the high side errs towards finding the marker. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_SYNCWORD\_REF\_BITS 
+
+```C++
+#define DP_SYNCWORD_REF_BITS `16u`
+```
+
+
+
+Bits of the marker others are measured against: CCSDS 231.0-B-4's `0xEB90`. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_SYNCWORD\_REF\_ERRORS 
+
+```C++
+#define DP_SYNCWORD_REF_ERRORS `1u`
+```
+
+
+
+Errors that standard allows in it. 
+
+
+        
+
+<hr>
 
 
 

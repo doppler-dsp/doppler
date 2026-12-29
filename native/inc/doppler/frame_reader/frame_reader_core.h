@@ -140,10 +140,12 @@ typedef struct
  * @param frame          the description; copied, so it need not outlive the
  *                       call.
  * @param max_errors     errors allowed in the marker. -1 works it out: the
- *                       largest number as safe as CCSDS 231.0-B-4's one
- *                       error in 16 bits, at most one false start in 1,928
- *                       bits of random data (dp_syncword_stream_errors()).
- *                       The property of the same name shows the number used.
+ *                       fewest at which the marker is found as surely as
+ *                       CCSDS 231.0-B-4's, which may have one error in 16
+ *                       bits. It starts at most once in 1,928 bits of random
+ *                       data, a longer marker far less often
+ *                       (dp_syncword_marker_errors()). The property of the
+ *                       same name shows the number used.
  * @param target_errors  bad frames to count before `enough`; 0 takes the
  *                       `FrameMeter` default.
  * @param conf           confidence of the interval; 0 takes its default.

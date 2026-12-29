@@ -183,11 +183,45 @@ dp_syncword_search_span (const uint8_t *bits, size_t n_bits,
 }
 
 /**
- * @brief Probability that @p k random bits hold at most @p t errors.
+ * @brief Probability that @p k bits hold at most @p t errors, each wrong with
+ *        probability @p ber.
  *
- * `sum_{i <= t} C(k, i) / 2^k`, summed in log space rather than as binomial
- * coefficients, so a long marker (`C(1030, 515)` overflows a double) is no
- * different from a short one.
+ * `sum_{i <= t} C(k, i) ber^i (1 - ber)^(k - i)`, summed in log space rather
+ * than as binomial coefficients, so a long marker (`C(1030, 515)` overflows a
+ * double) is no different from a short one.
+ *
+ * One less this is how often a marker of @p k bits is missed at a tolerance
+ * of @p t.
+ *
+ * @param k    Number of bits; with 0 there is nothing to get wrong.
+ * @param t    Most errors allowed; below 0 nothing is.
+ * @param ber  How often a bit is wrong, 0 to 1; 0.5 for random bits.
+ * @return     Probability in &#91;0, 1&#93;.
+ */
+static inline double
+dp_syncword_tail_at (size_t k, long t, double ber)
+{
+  if (t < 0)
+    return 0.0;
+  if ((size_t)t >= k || !(ber > 0.0))
+    return 1.0;
+  if (ber >= 1.0)
+    return 0.0;
+  const double n    = (double)k;
+  const double lgn1 = dp_lgamma (n + 1.0);
+  const double bad  = log (ber);
+  const double good = log1p (-ber);
+  double       s    = 0.0;
+  for (long i = 0; i <= t; i++)
+    s += exp (lgn1 - dp_lgamma ((double)i + 1.0)
+              - dp_lgamma (n - (double)i + 1.0) + (double)i * bad
+              + (n - (double)i) * good);
+  return s;
+}
+
+/**
+ * @brief Probability that @p k random bits hold at most @p t errors:
+ *        dp_syncword_tail_at() with every bit as likely wrong as right.
  *
  * @param k  Number of random bits; with 0 there is nothing to get wrong.
  * @param t  Most errors allowed; below 0 nothing is.
@@ -196,18 +230,7 @@ dp_syncword_search_span (const uint8_t *bits, size_t n_bits,
 static inline double
 dp_syncword_tail (size_t k, long t)
 {
-  if (t < 0)
-    return 0.0;
-  if ((size_t)t >= k)
-    return 1.0;
-  const double n    = (double)k;
-  const double lgn1 = dp_lgamma (n + 1.0);
-  const double lg2  = n * log (2.0);
-  double       s    = 0.0;
-  for (long i = 0; i <= t; i++)
-    s += exp (lgn1 - dp_lgamma ((double)i + 1.0)
-              - dp_lgamma (n - (double)i + 1.0) - lg2);
-  return s;
+  return dp_syncword_tail_at (k, t, 0.5);
 }
 
 /**
@@ -334,6 +357,10 @@ dp_syncword_max_errors (size_t n_marker, size_t window_bits, double pfa)
  * 16 bits of `0xEB90`; held to that, `0xFAF320` may have 3, `0x1ACFFC1D` may
  * have 5, and an alternating run none at all.
  *
+ * It is the most a marker may have, not the best: a long one is found as
+ * surely with far fewer, and starts far less often in noise
+ * (dp_syncword_marker_errors()).
+ *
  * @param marker    The pattern, unpacked bits, one per byte.
  * @param n_marker  Its length in bits.
  * @param pfa       Tolerated false starts per offset.
@@ -379,6 +406,68 @@ dp_syncword_stream_errors (const uint8_t *marker, size_t n_marker, double pfa)
       best = (int)t;
     }
   return best;
+}
+
+/** Bits of the marker others are measured against: CCSDS 231.0-B-4's
+ *  `0xEB90`. */
+#define DP_SYNCWORD_REF_BITS 16u
+/** Errors that standard allows in it. */
+#define DP_SYNCWORD_REF_ERRORS 1u
+/** The bit error rate two markers are compared at when no better one is
+ *  known. 1 in 10 is BPSK at an Es/N0 of -0.9 dB, worse than any uncoded link
+ *  a marker is looked for on (1 in 80 at 4 dB). A worse channel only ever asks
+ *  for more errors, so a number on the high side errs towards finding the
+ *  marker. */
+#define DP_SYNCWORD_REF_BER 0.1
+
+/**
+ * @brief The tolerance to use for a marker when nobody has chosen one: found
+ *        as surely as CCSDS 231.0-B-4's, and no less safe than it.
+ *
+ * That standard allows one error in the 16 bits of `0xEB90`. This returns the
+ * fewest errors at which @p marker is missed no more often than that one is,
+ * with @p ber of the bits wrong. A longer marker spends the rest of its length
+ * on not starting in noise.
+ *
+ * It is never more than dp_syncword_stream_errors() allows at the false-start
+ * rate of `0xEB90`, one in 1,928 random bits. Where that is the smaller number
+ * the marker is missed more often.
+ *
+ * At DP_SYNCWORD_REF_BER: 1 for `0xEB90`, 2 for `0xFAF320`, 3 for
+ * `0x1ACFFC1D`, 6 for a marker of 64 bits.
+ *
+ * @param marker    The pattern, unpacked bits, one per byte.
+ * @param n_marker  Its length in bits.
+ * @param ber       The bit error rate to compare at, 0 to 0.5;
+ *                  #DP_SYNCWORD_REF_BER unless you know yours. More asks for
+ *                  the same tolerance or a larger one.
+ * @return          Tolerance in bits, or -1 for a marker that
+ *                  dp_syncword_stream_errors() refuses: too short, or one that
+ *                  repeats itself.
+ *
+ * @code
+ * static const uint8_t eb90[16]
+ *     = { 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0 };
+ * if (dp_syncword_marker_errors (eb90, 16, DP_SYNCWORD_REF_BER) != 1)
+ *   return 1;
+ * @endcode
+ */
+static inline int
+dp_syncword_marker_errors (const uint8_t *marker, size_t n_marker, double ber)
+{
+  const int most = dp_syncword_stream_errors (
+      marker, n_marker,
+      dp_syncword_search_pfa (DP_SYNCWORD_REF_BITS, DP_SYNCWORD_REF_ERRORS));
+  const double missed
+      = 1.0
+        - dp_syncword_tail_at (DP_SYNCWORD_REF_BITS,
+                               (long)DP_SYNCWORD_REF_ERRORS, ber);
+  int t = 0;
+  while (t < most
+         && dp_syncword_over (
+             1.0 - dp_syncword_tail_at (n_marker, (long)t, ber), missed))
+    t++;
+  return most < 0 ? -1 : t;
 }
 
 #ifdef __cplusplus

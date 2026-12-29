@@ -446,6 +446,78 @@ main (void)
     DP_CHECK (dp_syncword_stream_errors (m, 0u, pfa) == -1);
   }
 
+  /* ── 8c. the tolerance when nobody has chosen one ────────────────────────
+   *
+   * The fewest errors that miss a marker no more often than 0xEB90 with one,
+   * and never more than 8b allows. How often is worked out here bit by bit,
+   * so that the closed form is not held to itself.
+   */
+  {
+    static const struct
+    {
+      uint64_t value;
+      size_t   n;
+      int      want[3]; /* with 1 bit in 80, 20 and 10 wrong */
+    } row[] = {
+      { 0xEB90u, 16, { 1, 1, 1 } },
+      { 0x1D721u, 17, { 1, 1, 1 } }, /* two would start too often */
+      { 0xFAF320u, 24, { 2, 2, 2 } },
+      { 0x1ACFFC1Du, 32, { 2, 3, 3 } },
+      { 0x034776C7272895B0u, 64, { 3, 5, 6 } },
+      { 0xFACu, 12, { 0, 0, 0 } },
+      { 0x7ACu, 11, { -1, -1, -1 } },
+      { 0xAAAAAAAAu, 32, { -1, -1, -1 } },
+    };
+    static const double ber[3] = { 1.0 / 80.0, 1.0 / 20.0, 1.0 / 10.0 };
+    const double        pfa    = dp_syncword_search_pfa (16u, 1u);
+    DP_CHECK (DP_SYNCWORD_REF_BER == ber[2]);
+    for (int e = 0; e < 3; e++)
+      {
+        double limit = 0.0;
+        for (size_t i = 0; i < sizeof row / sizeof *row; i++)
+          {
+            const size_t n = row[i].n;
+            uint8_t      m[64];
+            for (size_t b = 0; b < n; b++)
+              m[b] = (uint8_t)((row[i].value >> (n - 1u - b)) & 1u);
+            const int got = dp_syncword_marker_errors (m, n, ber[e]);
+            DP_CHECK_MSG (got == row[i].want[e], "a known marker's tolerance");
+            if (got != row[i].want[e])
+              printf ("  marker %u at %.4f: %d, not %d\n", (unsigned)i, ber[e],
+                      got, row[i].want[e]);
+            if (got < 0)
+              continue;
+
+            /* p[k]: k of the bits so far are wrong */
+            double p[65] = { 1.0 };
+            for (size_t b = 0; b < n; b++)
+              for (size_t k = b + 2u; k-- > 0u;)
+                p[k] = p[k] * (1.0 - ber[e]) + (k ? p[k - 1u] * ber[e] : 0.0);
+            double missed[2] = { 1.0, 1.0 }; /* at `got`, and one fewer */
+            for (int k = 0; k <= got; k++)
+              {
+                missed[0] -= p[k];
+                missed[1] -= k < got ? p[k] : 0.0;
+              }
+            DP_CHECK (
+                fabs (dp_syncword_tail_at (n, got, ber[e]) - (1.0 - missed[0]))
+                < 1e-12);
+            if (i == 0)
+              limit = missed[0];
+            const int most = dp_syncword_stream_errors (m, n, pfa);
+            DP_CHECK (got <= most);
+            DP_CHECK_MSG (got == most || missed[0] <= limit + 1e-12,
+                          "missed no more often than 0xEB90 with one");
+            DP_CHECK_MSG (got == 0 || missed[1] > limit,
+                          "the failing case: one error fewer misses more");
+          }
+      }
+    uint8_t one[16] = { 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0 };
+    DP_CHECK (dp_syncword_marker_errors (one, 16u, 0.0) == 0);
+    DP_CHECK (dp_syncword_tail_at (16u, 3, 1.0) == 0.0
+              && dp_syncword_tail_at (16u, 16, 1.0) == 1.0);
+  }
+
   /* ── 9. a marker that repeats ─────────────────────────────────────────────
    *
    * An alternating run then a word: 2 bits early it disagrees only where the

@@ -755,10 +755,38 @@ def test_finder_table(capsys: pytest.CaptureFixture[str]) -> None:
             per = list(csv.DictReader(f))
     spb.print_find_table({4: r})
     said = capsys.readouterr().out
-    assert "| 4 | 7 | 4 | 1 | 2 | 0 | 3 | 1 | 0.571 | 1 of 2 |" in said
+    assert (
+        "| 4 | 7 | 4 | 1 | 2 | 0 | 3 | 1 | 0.571 [0.333, 0.75] | 1 of 2 |"
+        in said
+    )
     assert "Read where the finder put them: 1 at 4 dB\n" in said
     assert [p["find_read"] for p in per] == ["0", "1"]
     assert [p["find_misplaced"] for p in per] == ["1", "1"]
+
+
+def test_frame_error_rate_interval() -> None:
+    """The interval is over trials, and never without width: where no frame
+    failed it is the exact one for that many trials, 0 to 3.0 in 10, and not
+    in their 100 frames. Where every frame failed it is the same, mirrored."""
+
+    def t(bad: int) -> dict[str, float]:
+        return {"w_n": 10, "w_miss": bad, "w_off": 0, "w_fecf": 0}
+
+    none_scored = {"w_n": 0, "w_miss": 0, "w_off": 0, "w_fecf": 0}
+    fer, lo, hi = spb.fer_ci([t(0)] * 9 + [t(10)], 0)
+    assert fer == pytest.approx(0.1)
+    assert lo == 0.0
+    assert hi >= 0.3
+    limit = -math.log(0.05) / 10
+    fer, lo, hi = spb.fer_ci([t(0)] * 10 + [none_scored], 0)
+    assert (fer, lo) == (0.0, 0.0)
+    assert hi == pytest.approx(limit, rel=1e-3)
+    fer, lo, hi = spb.fer_ci([t(10)] * 10, 0)
+    assert (fer, hi) == (1.0, 1.0)
+    assert lo == pytest.approx(1 - limit, rel=1e-3)
+    # Too few trials to say anything: the whole range, never past it.
+    assert spb.fer_ci([t(0)], 0) == (0.0, 0.0, 1.0)
+    assert spb.fer_ci([t(10)], 0) == (1.0, 0.0, 1.0)
 
 
 def test_finder_table_without_the_columns(

@@ -110,10 +110,13 @@ RENAME_TOOLS = (
 # `.cmake`: a hand-owned `<obj>_extra.cmake` names C functions in its
 # compile definitions, and #2752 3.4b's rename left one stale there that
 # no file this gate read could show.
+# `.cpp`, `.hpp`: the C++ example project calls the C library by name.
 SUFFIXES = frozenset(
     {
         ".c",
         ".h",
+        ".cpp",
+        ".hpp",
         ".py",
         ".md",
         ".txt",

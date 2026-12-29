@@ -9,7 +9,7 @@
 # and the scene's end. After each, its exit status, the words that follow, and
 # its cursor: never shown while the display is up, and shown again before the
 # words. Last, the terminal goes away: the program must not stay behind.
-# Run with FTXUI 7 (Fedora, package-linux-smoke) and FTXUI 5 (EL8, rpm-walk):
+# package-linux-smoke and rpm-walk run it with FTXUI 7 (Fedora) and 5 (EL8):
 # they leave different things to the program.
 set -euo pipefail
 export LC_ALL=C.UTF-8 # a column is a character, not a byte

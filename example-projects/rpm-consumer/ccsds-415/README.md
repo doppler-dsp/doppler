@@ -313,7 +313,7 @@ make tui
 It is built against FTXUI 5 or later and written to what 5.0.0 through
 7.0.3 share. `--snapshot` needs no terminal: it runs the scene unpaced and
 prints the progress line half-way and the last frame as text. CI runs it on
-Fedora, with FTXUI 7, and each release's check on EL8 too, with FTXUI 5
+Fedora, with FTXUI 7, and on EL8, with FTXUI 5
 (`tests/install/tui-terminal-check.sh`). Every panel row has to carry a value
 of its kind, on lines of one width, and the progress line to keep its places.
 In a terminal, the cursor has to be hidden while the display is up, and back

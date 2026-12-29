@@ -9,6 +9,7 @@ die() { echo "FAIL: $*" >&2; exit 1; }
 glibc="$(getconf GNU_LIBC_VERSION)"
 [ "$glibc" = "glibc 2.28" ] || die "the image is $glibc, not the 2.28 floor"
 command -v pkg-config >/dev/null || die "no pkg-config"
+rpm -q ftxui-devel >/dev/null || die "no ftxui-devel, for the 415 TUI's check"
 
 work="$(mktemp -d)"
 cat >"$work/CMakeLists.txt" <<'EOF'

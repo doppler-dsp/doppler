@@ -342,6 +342,15 @@ packages = [
     "cmake",
     "make",
     "pkgconf-pkg-config",
+    "epel-release",
+]
+
+# After it, from the repository epel-release names: FTXUI 5, for the C++ 415
+# project's TUI. EL8's is the only FTXUI 5 a pull request sees, and it leaves
+# the cursor and Ctrl-C to the program, which 7 does not.
+[pkg-smoke-epel.dnf]
+packages = [
+    "ftxui-devel",
 ]
 
 [packager.dnf]

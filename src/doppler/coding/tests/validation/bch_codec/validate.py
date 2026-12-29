@@ -199,7 +199,7 @@ def measure_patterns(d: Data) -> None:
         got = sent.copy()
         got[i] ^= 1
         singles.add(fix.syndrome(got))
-    odd = {s for s in range(128) if s.bit_count() % 2}
+    odd = {s for s in range(128) if bin(s).count("1") % 2}
     d.odd_left = sorted(odd - singles)
     flipped = sent ^ 1
     d.inverted_taken = int(fix.decode(flipped) >= 0)

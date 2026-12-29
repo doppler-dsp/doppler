@@ -109,9 +109,86 @@ undo (const dp_ccsds_tm_frame_cfg_t *cfg, const uint8_t *cadu, size_t n_cadu,
   return u;
 }
 
+/* The outer code's two kernels by themselves, as dp_wfm_frame_assemble() and
+ * dp_wfm_frame_check() call them: the stage's bits in, the same bits out. The
+ * whole block is compared, check symbols too, because a frame's own reader
+ * sees only the information, and counts that are right say nothing about
+ * whether the repairs were written back. */
+static int
+test_outer_kernels (void)
+{
+  enum
+  {
+    DEPTH = 5,
+    INFO  = DP_CCSDS_TM_RS_K * DEPTH,
+    BLOCK = DP_CCSDS_TM_RS_N * DEPTH
+  };
+  static uint8_t info[INFO], block[BLOCK];
+  static uint8_t sent[BLOCK * 8], bits[BLOCK * 8], came[BLOCK * 8];
+
+  dp_wfm_frame_ops_t ops;
+  dp_ccsds_tm_frame_ops (&ops, NULL);
+  const dp_wfm_stage_op_t *rs = NULL;
+  for (unsigned k = 0; k < ops.n_op; k++)
+    if (ops.op[k].kind == DP_WFM_STAGE_RS)
+      rs = &ops.op[k];
+  DP_REQUIRE (rs != NULL && rs->in_unit != NULL && rs->undo != NULL);
+  dp_wfm_stage_t st = { 0 };
+  st.kind           = DP_WFM_STAGE_RS;
+  st.depth          = DEPTH;
+
+  /* The truth is the block code's own, which rs_certify holds. */
+  for (size_t i = 0; i < INFO; i++)
+    info[i] = (uint8_t)(i * 37u + 11u);
+  DP_REQUIRE (dp_ccsds_tm_rs_encode_block (info, DEPTH, block) != 0);
+  for (size_t i = 0; i < sizeof sent; i++)
+    sent[i] = (uint8_t)((block[i / 8u] >> (7u - i % 8u)) & 1u);
+
+  /* The check symbols' room starts as ones, so leaving it alone shows. */
+  memset (bits, 1, sizeof bits);
+  memcpy (bits, sent, (size_t)INFO * 8u);
+  DP_CHECK (rs->in_unit (&st, bits, sizeof bits, ops.user) == 0);
+  DP_CHECK_MSG (memcmp (bits, sent, sizeof bits) == 0,
+                "coding writes the block's check symbols");
+
+  /* `hit` codewords damaged in `each` symbols, one of those a check symbol. */
+  static const struct
+  {
+    unsigned hit, each;
+  } CASES[] = { { 0, 0 },
+                { 1, 1 },
+                { 1, DP_CCSDS_TM_RS_E },
+                { DEPTH, DP_CCSDS_TM_RS_E },
+                { 1, DP_CCSDS_TM_RS_E + 1 } };
+  for (size_t c = 0; c < sizeof CASES / sizeof CASES[0]; c++)
+    {
+      const int good = CASES[c].each <= DP_CCSDS_TM_RS_E;
+      memcpy (came, sent, sizeof came);
+      for (unsigned w = 0; w < CASES[c].hit; w++)
+        for (unsigned e = 0; e < CASES[c].each; e++)
+          {
+            const size_t row = e == 0 ? DP_CCSDS_TM_RS_N - 1u : e;
+            came[(row * DEPTH + w) * 8u + e % 8u] ^= 1u;
+          }
+      memcpy (bits, came, sizeof bits);
+      dp_wfm_frame_stage_rx_t rx = { 0 };
+      DP_CHECK (rs->undo (&st, bits, sizeof bits, &rx, ops.user) == 0);
+      DP_CHECK (rx.checked && rx.units == DEPTH);
+      DP_CHECK (rx.ok == DEPTH - (good ? 0u : 1u));
+      DP_CHECK (rx.symbols == (good ? CASES[c].hit * CASES[c].each : 0u));
+      DP_CHECK_MSG (memcmp (bits, good ? sent : came, sizeof bits) == 0,
+                    "every repair is written back, and a codeword past "
+                    "repair is left as it came");
+    }
+  return 0;
+}
+
 int
 main (void)
 {
+  /* ── 0. the outer code's kernels by themselves ────────────────────────── */
+  DP_REQUIRE (test_outer_kernels () == 0);
+
   /* ── 1. the coverage table, as spans ──────────────────────────────────── */
   {
     const dp_ccsds_tm_frame_cfg_t cfg = {

@@ -13,27 +13,37 @@ table with a column for each.
 
 ## Build and run it
 
-On Fedora or EL8 (AlmaLinux, Rocky), x86_64 or aarch64, in this folder:
+On Fedora or EL8 (AlmaLinux, Rocky), x86_64 or aarch64, from any folder:
 
-<!-- docs-snippet: no-exec=installs packages; make rpm-walk runs these lines in clean Fedora and EL8 containers -->
+<!-- doc-version:start -->
+
+<!-- docs-snippet: no-exec=downloads the release and installs packages; make rpm-walk runs these lines in clean Fedora and EL8 containers -->
 
 ```sh
-make install-deps
+curl -fsSL https://github.com/doppler-dsp/doppler/archive/refs/tags/v0.95.0.tar.gz \
+  | tar -xz --strip-components=3 doppler-0.95.0/example-projects/rpm-consumer/ccsds-415
+cd ccsds-415
+./install-deps.sh
 make run
 make plot
 ```
 
-`make install-deps` installs doppler's RPMs, `libdoppler-dsp` and
+<!-- doc-version:end -->
+
+The first command gets the project from the latest release, and this page
+describes the development branch: until the next release the two can differ.
+
+`./install-deps.sh` installs doppler's RPMs, `libdoppler-dsp` and
 `libdoppler-dsp-devel`, from its GitHub release; gcc-c++, cmake and make; and
 for the plots Python 3.9 or newer, with numpy and matplotlib in `.venv/` in
-this folder. Without make, run `./install-deps.sh` once instead; `--help`
-lists its options, which go through `DEPS_ARGS` with make.
+this folder. `--help` lists its options; with make there, `make install-deps`
+runs it too.
 
 On a clone of the repository, the project may need something newer than the
 released RPM: `make run` then stops at a compile error that names something
 doppler's headers do not have. If so, run `make package-linux` at the clone's
 root (it needs Docker), and here
-`make install-deps DEPS_ARGS="--rpms ../../../dist/linux-packages"`.
+`./install-deps.sh --rpms ../../../dist/linux-packages`.
 
 The RPM is the install, so CMake finds it with no path. Any other doppler
 install works too: `make PREFIX=<prefix> run` for a `cmake --install` tree
@@ -290,7 +300,7 @@ did not make. `--snapshot` and `ccsds415` keep the full checks.
 <!-- docs-snippet: no-exec=needs the RPM and FTXUI; package-linux-smoke runs the TUI's snapshot on Fedora -->
 
 ```sh
-make install-deps DEPS_ARGS=--tui   # ftxui-devel; on EL8 from EPEL
+./install-deps.sh --tui   # ftxui-devel; on EL8 from EPEL
 make tui
 ```
 

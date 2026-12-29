@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # rpm-walk.sh -- runs INSIDE a clean Fedora or EL8 container (make rpm-walk):
-# do what the C++ RPM consumer's page and README tell a new user to do, with
-# their OWN commands: fetch the project, `make install-deps` (install-deps.sh
-# itself where there is no make, as in a stock image), `make run`, `make plot`.
-# The commands are docs-walk.sh's (`plan rpm`), its one declaration of what to
-# extract. No sudo is stubbed in: as root, the project must not need it.
+# do what the C++ RPM consumer's README tells a new user to do: its first
+# block, as written, from an empty folder. It fetches the project, runs
+# ./install-deps.sh, then `make run` and `make plot`. The commands are
+# docs-walk.sh's (`plan rpm`), its one declaration of what to extract. No sudo
+# is stubbed in: as root, the project must not need it. And the machine must
+# have no make, as a stock one has not: a block that needs one before
+# install-deps.sh has installed it fails here.
 #
 # Usage: rpm-walk.sh <repo dir, read-only> <published|candidate> [rpm dir]
 #   published  the release the page names, as pasted (needs network)
@@ -19,6 +21,8 @@ die() { echo "FAIL: $*" >&2; exit 1; }
 for t in curl tar; do
     command -v "$t" >/dev/null || dnf install -y "$t" >/dev/null
 done
+! command -v make >/dev/null \
+    || die "this image has make, so it cannot show a block that needs one"
 work="$(mktemp -d)"; cd "$work"
 export WALK_REPO="$SRC" WALK_MODE="$MODE"
 if [ "$MODE" = candidate ]; then

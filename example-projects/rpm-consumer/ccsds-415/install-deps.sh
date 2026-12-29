@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # install-deps.sh -- install what this project needs, on Fedora or EL8.
-# `make install-deps` runs it; run it by itself where there is no make yet.
+# The first thing to run: it installs make too. `make install-deps` runs it.
 set -euo pipefail
 
 usage() {

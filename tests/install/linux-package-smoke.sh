@@ -376,7 +376,7 @@ OLD
             || die "the C++ RPM consumer configured, and should not have"
         tr -s ' \n' ' ' <"$work/no.log" >"$work/no.txt"
         grep -qF "$2" "$work/no.txt" \
-            && grep -qF 'make install-deps' "$work/no.txt" \
+            && grep -qF './install-deps.sh' "$work/no.txt" \
             && ! grep -q 'doppler-config.cmake' "$work/no.txt" \
             || { cat "$work/no.log" >&2; die "it did not say: $2"; }
         say "refused: $2"

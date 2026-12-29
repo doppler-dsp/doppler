@@ -1,4 +1,4 @@
-- **The C++ 415 project installs what it needs.** `make install-deps` gets
+- **The C++ 415 project installs what it needs.** `./install-deps.sh` gets
     doppler's two RPMs from the release, the compiler, and Python with
     matplotlib for `make plot`, on Fedora and EL8. With no doppler, or with
     another release series than the project's, the build stops with one message

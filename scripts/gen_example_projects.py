@@ -14,7 +14,9 @@ So the page is GENERATED from the project, and *is* the code:
 2. a **Get the code** block: a link to the folder at the release tag and one
    command that fetches just that folder from the release tarball. It sits in
    a ``doc-version`` region, so ``gen_doc_versions.py`` re-stamps it on every
-   release and this script writes the same version it would,
+   release and this script writes the same version it would. A README that
+   fetches its project itself (:data:`FETCHES`) has the only copy of the
+   command, and its page no such block,
 3. the README's body, included from between the README's own
    ``<!-- --8<-- [start:body] -->`` and ``[end:body]`` markers (invisible on
    GitHub), so the doc-snippet gates still see each fence as the project's
@@ -195,6 +197,11 @@ def released(root: Path, version: str, folder: str) -> bool:
     return state != "present" or in_tag(root, tag, folder)
 
 
+# A README that fetches its own project from a release: the command is its
+# own then, in a doc-version region that gen_doc_versions.py stamps.
+FETCHES = re.compile(r"^curl\S* .*/archive/refs/tags/v\S+\.tar\.gz", re.M)
+
+
 def render_page(root: Path, name: str) -> str:
     """The generated page for one project."""
     base = root / PROJECTS / name
@@ -208,6 +215,20 @@ def render_page(root: Path, name: str) -> str:
         )
     v = current_version(root)
     folder = f"{PROJECTS}/{name}"
+    if FETCHES.search(text):
+        out = [
+            BANNER,
+            "",
+            title,
+            "",
+            f'--8<-- "{folder}/README.md:body"',
+            "",
+            "## The files",
+            "",
+            "As they are on the development branch.",
+            "",
+        ]
+        return _with_files(out, root, name, folder)
     if not released(root, v, folder):
         out = [
             BANNER,

@@ -180,13 +180,13 @@ def main() -> None:
         b = edge + k
         verdict = "ok " if survived[b] else "REFUSED"
         print(
-            f"  {b:>3} symbols  {good[b]}/{DEPTH + 1} units good  "
+            f"  {b:>3} symbols  {good[b]}/{DEPTH} units good  "
             f"{repaired[b]:>3} repaired  {verdict}"
         )
     for k in range(1, DEPTH + 1):
-        assert good[edge + k] == (DEPTH - k) + 1, (
+        assert good[edge + k] == DEPTH - k, (
             f"{k} symbols past the boundary must leave {DEPTH - k} codewords "
-            f"good (plus the randomiser), got {good[edge + k]}"
+            f"good, got {good[edge + k]}"
         )
 
     # ── 3. the plot ──────────────────────────────────────────────────────
@@ -218,8 +218,8 @@ def main() -> None:
     # not repaired at all. Height 0 there means "gave up", not "nothing to do".
     ax1.step(bursts, good, where="mid", color="#1c7ed6", lw=1.6)
     ax1.axvline(DEPTH * E, color="k", ls=":", lw=1)
-    ax1.axhline(DEPTH + 1, color="#2b8a3e", ls="--", lw=1)
-    ax1.set_ylim(0, DEPTH + 1.6)
+    ax1.axhline(DEPTH, color="#2b8a3e", ls="--", lw=1)
+    ax1.set_ylim(0, DEPTH + 0.6)
     ax1.set_xlabel("contiguous burst (symbols)")
     ax1.set_ylabel("units good")
     ax1.grid(True, alpha=0.3)

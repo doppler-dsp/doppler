@@ -958,7 +958,7 @@ It begins AFTER the inner code and after frame synchronisation, for the reason `
 
 **Returns:**
 
-1 when every stage that was checked came out good, 0 when one did not, or -1 if the description is refused. **A description with no checking stage at all returns -1**, not 1: "carries no check" and "the check passed" are different answers, and an FER that conflated them would score every unprotected frame as perfect. 
+1 when every stage that was checked came out good, 0 when one did not, or -1 if the description is refused. **A description with nothing that verifies returns -1**, not 1, and a randomizer or an interleaver verifies nothing: its stage is undone and reports 0 units. "Carries no check" and "the check passed" are different answers, and an FER that conflated them would score every unprotected frame as perfect. 
 
 
 

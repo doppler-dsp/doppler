@@ -216,13 +216,13 @@ whiten_undo (const dp_wfm_stage_t *st, uint8_t *bits, size_t n,
              dp_wfm_frame_stage_rx_t *rx, void *user)
 {
   whiten_in_unit (st, bits, n, user);
-  /* A whitener repairs nothing, so it reverses exactly one unit and
-     corrects none. Saying so is what keeps `checked` honest: a stage that
-     reported nothing would be indistinguishable from one with no undo. */
+  /* A whitener is undone and verifies nothing, so it sets `checked` and
+     reports no units. A unit it could never find bad would let a frame with
+     no CRC pass on noise. */
   if (rx)
     {
-      rx->units     = 1u;
-      rx->ok        = 1u;
+      rx->units     = 0u;
+      rx->ok        = 0u;
       rx->corrected = 0u;
       rx->symbols   = 0u;
       rx->checked   = 1;

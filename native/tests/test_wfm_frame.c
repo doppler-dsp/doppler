@@ -107,8 +107,6 @@ toy_flip_undo (const dp_wfm_stage_t *st, uint8_t *bits, size_t n,
                dp_wfm_frame_stage_rx_t *rx, void *user)
 {
   toy_flip_in_unit (st, bits, n, user);
-  rx->units   = 1u;
-  rx->ok      = 1u;
   rx->checked = 1;
   return 0;
 }
@@ -2317,6 +2315,14 @@ main (void)
     DP_CHECK_MSG (dp_wfm_frame_check (&d, &ops, b, NULL) == -1,
                   "nothing was checked, so the answer is -1, not 1");
 
+    /* Undone, but it can find nothing wrong: still no check (#4223). */
+    dp_wfm_frame_rx_t rx;
+    d.stage[0].kind = DP_WFM_STAGE_RANDOMISE;
+    DP_CHECK_MSG (dp_wfm_frame_check (&d, &ops, b, &rx) == -1,
+                  "a stage that only masks bits verifies nothing");
+    DP_CHECK_MSG (rx.checked == 1u && rx.stage[0].units == 0u,
+                  "it was undone, and reports no units");
+
     d.n_stages = 0u;
     DP_CHECK_MSG (dp_wfm_frame_check (&d, &ops, b, NULL) == -1,
                   "a description with no stages carries no check either");
@@ -2399,8 +2405,11 @@ main (void)
                   "it' is satisfied by doing nothing");
 
     memset (&rx, 0, sizeof rx);
-    DP_CHECK_MSG (dp_wfm_frame_check (&d, NULL, woven, &rx) == 1,
-                  "a built-in needs no ops table to be reversed");
+    DP_CHECK_MSG (dp_wfm_frame_check (&d, NULL, woven, &rx) == -1,
+                  "an interleaver alone verifies nothing (#4223)");
+    DP_CHECK_MSG (rx.checked == 1u && rx.stage[0].units == 0u,
+                  "a built-in needs no ops table to be reversed, and it "
+                  "reports no units");
     DP_CHECK_MSG (memcmp (woven, plain, 32u) == 0,
                   "...and undoing it restores the original bits exactly");
   }

@@ -679,8 +679,8 @@ The receive mirror of [**dp\_frame\_bits**](frame__core_8h.md#function-dp_frame_
 
 **Returns:**
 
-The outcome. `passed` is 0 and `checked` is 0 when the description carries no reversible stage at all — "carries no check" is not "the
-        check passed", and an FER conflating them would score every unprotected frame as perfect.
+The outcome. `passed` is 0 and `units` is 0 when nothing in the description verifies the frame — "carries no check" is not "the
+        check passed", and an FER conflating them would score every unprotected frame as perfect. A randomizer or an interleaver is undone and counted in `checked`, and verifies nothing.
 
 
 
@@ -707,7 +707,7 @@ Carrying no check is NOT passing one -- both are reported, separately:
 >>> n = FrameDesc(sync=sync, payload=payload, crc="none")
 >>> n.build()
 >>> c = n.check(n.bits(1))
->>> c.passed, c.checked
+>>> c.passed, c.units
 (0, 0)
 ```
  
@@ -948,7 +948,7 @@ The receive counterpart of building one, and the layer a receiver stops short of
 Returns the frame with every reversible stage undone, in place order: a randomiser XORed back, an outer code's repairs APPLIED, a CRC checked. The payload is then a slice, at [**dp\_frame\_field\_off**](frame__core_8h.md#function-dp_frame_field_off) of the payload field — which is the caller's arithmetic because a description does not privilege one field over another.
 
 
-The verdict comes back as read-backs (`ok`, `units`, `checked`, `symbols`), not as a return value, since the return is the bits. Read them exactly as [**dp\_frame\_check\_t**](structdp__frame__check__t.md)'s, including the distinction that matters most: `checked == 0` says the description carries no reversible stage at all, which is a different fact from a check that failed.
+The verdict comes back as read-backs (`ok`, `units`, `checked`, `symbols`), not as a return value, since the return is the bits. Read them exactly as [**dp\_frame\_check\_t**](structdp__frame__check__t.md)'s, including the distinction that matters most: `units == 0` says nothing in the description verifies the frame, which is a different fact from a check that failed.
 
 
 A stage with no `undo` kernel — a convolutional inner code, which a receiver cannot even frame-sync through — is reported as not checked rather than as passed.

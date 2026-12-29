@@ -90,17 +90,18 @@ typedef struct {
     dp_wfm_frame_desc_layout_t dl;
     /** What the last dp_frame_deframe() found, summed across the stages it
         reversed. Read-backs rather than a returned record: the call hands
-        back BITS, and jm binds one return value. `rx_checked == 0` means
-        the description carries no reversible stage — which is not the same
-        fact as a failed check, and an FER conflating them would score every
-        unprotected frame as an error. */
+        back BITS, and jm binds one return value. This one counts the stages
+        undone, a randomizer included, and says nothing about whether any of
+        them verified the frame: `rx_units` does. */
     int rx_checked;
     /** Checks the last dp_frame_deframe() performed, summed over every
-        stage it reversed: one per CRC, one per outer-code codeword. 0
-        after a refused call. */
+        stage it reversed: one per CRC, one per outer-code codeword, none
+        for a randomizer or an interleaver. 0 means nothing verified the
+        frame, which is not a failed check. 0 after a refused call. */
     int rx_units;
-    /** Of those checks, how many came out good; `rx_ok == rx_units` is
-        the verdict. 0 after a refused call. */
+    /** Of those checks, how many came out good. The frame is good when
+        `rx_units` is not 0 and `rx_ok == rx_units`. 0 after a refused
+        call. */
     int rx_ok;
     /** Symbol errors the last dp_frame_deframe() repaired, summed over
         its stages: margin being spent, which a CRC alone cannot show. */
@@ -669,8 +670,9 @@ int dp_frame_add_stage_over(dp_frame_state_t *state, int kind, const char *first
  *
  * One record rather than one per stage, because a caller doing frame
  * accounting wants a verdict and a cost. @p units and @p ok count CHECKS —
- * one for a CRC, one per codeword for an interleaved outer code — so
- * `ok == units` is the verdict and @p symbols is what it cost to get there.
+ * one for a CRC, one per codeword for an interleaved outer code, none for a
+ * randomizer or an interleaver — so @p units is 0 when nothing verified the
+ * frame, @p passed is the verdict and @p symbols is what it cost to get there.
  *
  * @p corrected and @p symbols are the honest measure of how hard a link is
  * running: `ok == units` with a rising @p symbols is margin being spent, and
@@ -683,7 +685,7 @@ typedef struct {
                              `pass`: the obvious name is a Python keyword  */
     uint32_t stages;    /**< stages in the description                     */
     uint32_t checked;   /**< how many were reversed HERE (see below)       */
-    uint32_t units;     /**< checks performed across them                  */
+    uint32_t units;     /**< checks performed; 0: nothing verified it      */
     uint32_t ok;        /**< how many came out good                        */
     uint32_t corrected; /**< how many needed and received repair           */
     uint32_t symbols;   /**< symbol errors repaired                        */
@@ -709,10 +711,11 @@ typedef struct {
  * @param state        The frame the bits are laid out by.
  * @param rx_bits      Received bits, one per byte. Copied, not modified.
  * @param rx_bits_len  How many; must be at least one frame.
- * @return The outcome. @p passed is 0 and @p checked is 0 when the description
- *         carries no reversible stage at all — "carries no check" is not "the
+ * @return The outcome. @p passed is 0 and @p units is 0 when nothing in the
+ *         description verifies the frame — "carries no check" is not "the
  *         check passed", and an FER conflating them would score every
- *         unprotected frame as perfect.
+ *         unprotected frame as perfect. A randomizer or an interleaver is
+ *         undone and counted in @p checked, and verifies nothing.
  *
  * @code
  * >>> import numpy as np
@@ -737,7 +740,7 @@ typedef struct {
  * >>> n = FrameDesc(sync=sync, payload=payload, crc="none")
  * >>> n.build()
  * >>> c = n.check(n.bits(1))
- * >>> c.passed, c.checked
+ * >>> c.passed, c.units
  * (0, 0)
  *
  * @endcode
@@ -761,8 +764,8 @@ dp_frame_check_t dp_frame_check(dp_frame_state_t *state, const uint8_t *rx_bits,
  * The verdict comes back as read-backs (`ok`, `units`, `checked`,
  * `symbols`), not as a return value, since the return is the bits. Read
  * them exactly as @ref dp_frame_check_t's, including the distinction that
- * matters most: `checked == 0` says the description carries no reversible
- * stage at all, which is a different fact from a check that failed.
+ * matters most: `units == 0` says nothing in the description verifies the
+ * frame, which is a different fact from a check that failed.
  *
  * A stage with no `undo` kernel — a convolutional inner code, which a
  * receiver cannot even frame-sync through — is reported as not checked

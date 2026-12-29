@@ -305,7 +305,7 @@ def decode_chunk(chunk, *, nominal_hz=NOMINAL_HZ):
         # The demodulator stops at decisions: it returns the frame's bits
         # and the DeFramer says whether they are good (doppler#1022).
         payload = deframer.deframe(frame)[PAYLOAD_OFF : PAYLOAD_OFF + PAYLOAD]
-        if deframer.rx_ok == deframer.rx_units and deframer.rx_checked:
+        if deframer.rx_units and deframer.rx_ok == deframer.rx_units:
             rec.update(
                 frame_valid=True,
                 code_phase=int(start),

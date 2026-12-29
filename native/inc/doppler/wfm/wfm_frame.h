@@ -353,7 +353,9 @@ frame's
    * One shape for every checking stage, because a caller doing frame
    * accounting wants to compare them rather than learn a struct per code. A
    * CRC reports one unit that is either good or not; an interleaved outer
-   * code reports one unit per codeword, with the repair work it did.
+   * code reports one unit per codeword, with the repair work it did. A stage
+   * that only masks or rearranges bits, a randomizer or an interleaver, is
+   * undone and reports 0 units, because it can find nothing wrong.
    *
    * @p corrected and @p symbols are the honest measure of how hard the link
    * is running: `ok == units` with a rising @p symbols is a margin being
@@ -361,7 +363,8 @@ frame's
    */
   typedef struct
   {
-    unsigned units;     /**< things checked: codewords, or 1 for a CRC     */
+    unsigned units;     /**< things checked: codewords, or 1 for a CRC;
+                             0 when the stage cannot find an error        */
     unsigned ok;        /**< how many are good AFTERWARDS — clean or fixed */
     unsigned corrected; /**< how many needed and received repair           */
     unsigned symbols;   /**< symbol errors repaired across the span        */
@@ -436,7 +439,11 @@ frame's
         and emits its decisions `depth` bits late, so it is undone before
         frame synchronisation and a frame checker never sees channel symbols.
         @ref dp_wfm_frame_check reports such a stage as not-checked rather than
-        as passed, which are different answers. */
+        as passed, which are different answers.
+
+        A kernel that verified nothing sets @c checked and leaves @c units at
+        0. It must never report a unit it could not have found bad: a frame
+        of nothing but such stages would then pass on noise. */
     int (*undo) (const dp_wfm_stage_t *st, uint8_t *bits, size_t n,
                  dp_wfm_frame_stage_rx_t *rx, void *user);
   } dp_wfm_stage_op_t;
@@ -1213,10 +1220,12 @@ frame's
    *                 CORRECTED IN PLACE by any stage that repairs.
    * @param rx       receives the per-stage outcome; may be `NULL`.
    * @return 1 when every stage that was checked came out good, 0 when one did
-   *         not, or -1 if the description is refused. **A description with no
-   *         checking stage at all returns -1**, not 1: "carries no check" and
-   *         "the check passed" are different answers, and an FER that
-   *         conflated them would score every unprotected frame as perfect.
+   *         not, or -1 if the description is refused. **A description with
+   *         nothing that verifies returns -1**, not 1, and a randomizer or an
+   *         interleaver verifies nothing: its stage is undone and reports 0
+   *         units. "Carries no check" and "the check passed" are different
+   *         answers, and an FER that conflated them would score every
+   *         unprotected frame as perfect.
    */
   int dp_wfm_frame_check (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_ops_t *ops,
                        uint8_t *bits, dp_wfm_frame_rx_t *rx);

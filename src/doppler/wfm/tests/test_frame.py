@@ -497,7 +497,7 @@ def test_the_outer_code_reports_the_margin_it_spent():
 def test_one_symbol_past_the_radius_fails_and_says_which():
     """E+1 in ONE column is past what that codeword can repair.
 
-    The frame fails and the count says how badly — one bad unit out of six,
+    The frame fails and the count says how badly — one bad unit out of five,
     not "the frame is wrong". That distinction is the whole reason this
     reports counts rather than a verdict.
     """
@@ -510,7 +510,28 @@ def test_one_symbol_past_the_radius_fails_and_says_which():
 
     r = d.check(rx)
     assert r.ok == r.units - 1, "exactly one unit bad"
-    assert r.units == DEPTH + 1, "five codewords plus the randomiser"
+    assert r.units == DEPTH, "five codewords; the randomizer verifies nothing"
+
+
+@pytest.mark.parametrize(
+    ("kind", "depth"), [(STAGE_RANDOMISE, 1), (STAGE_INTERLEAVE, 4)]
+)
+def test_a_frame_only_masked_or_rearranged_never_passes(kind, depth):
+    """Neither stage can find an error, so noise must not pass (#4223)."""
+    d = FrameDesc()
+    d.add_field("sync", SYNC)
+    d.add_field("data", np.zeros(64, np.uint8))
+    d.add_stage(kind, first_field=1, n_fields=1, depth=depth)
+    d.build()
+    noise = np.random.default_rng(4223).integers(
+        0, 2, int(d.nbits), dtype=np.uint8
+    )
+    for bits in (noise, d.bits(1)):
+        r = d.check(bits)
+        assert (r.passed, r.ok, r.units) == (0, 0, 0)
+        assert (r.stages, r.checked) == (1, 1), "it was undone, all the same"
+        d.deframe(bits)
+        assert (d.rx_ok, d.rx_units, d.rx_checked) == (0, 0, 1)
 
 
 def test_a_frame_with_no_reversible_stage_reports_nothing_checked():

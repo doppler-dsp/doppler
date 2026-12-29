@@ -7,20 +7,20 @@ from numpy.typing import NDArray
 
 @final
 class FrameCheck(tuple[int, int, int, int, int, int, int]):
-    """What checking one received frame found. `ok == units` is the verdict;
-    `symbols` is what it cost, which is margin being spent and is visible
-    before it is lost.
+    """What checking one received frame found. `passed` is the verdict and
+    `units == 0` says nothing verified the frame; `symbols` is what it cost,
+    which is margin being spent and is visible before it is lost.
 
     Attributes
     ----------
     passed : int
-        Every check good: 1 yes, 0 no. Also 0 when nothing was checked -- see `checked`. Named `passed` rather than `pass` because the obvious name is a Python keyword and `r.pass` will not parse.
+        Every check good: 1 yes, 0 no. Also 0 when nothing verified the frame -- see `units`. Named `passed` rather than `pass` because the obvious name is a Python keyword and `r.pass` will not parse.
     stages : int
         Stages in the description.
     checked : int
-        How many were reversed here. 0 means the description carries no reversible stage, which is why `pass` is 0: carrying no check is not the same answer as passing one.
+        How many were reversed here. A randomizer or an interleaver counts and verifies nothing: `units` says whether the frame was checked.
     units : int
-        Checks performed: one for a CRC, one per codeword for an interleaved outer code.
+        Checks performed: one for a CRC, one per codeword for an interleaved outer code, none for a randomizer or an interleaver. 0 means nothing verified the frame, and `passed` is then 0: carrying no check is not the same answer as passing one.
     ok : int
         How many came out good -- clean or repaired.
     corrected : int
@@ -31,9 +31,9 @@ class FrameCheck(tuple[int, int, int, int, int, int, int]):
 
     @property
     def passed(self) -> int:
-        """Every check good: 1 yes, 0 no. Also 0 when nothing was checked --
-        see `checked`. Named `passed` rather than `pass` because the obvious
-        name is a Python keyword and `r.pass` will not parse.
+        """Every check good: 1 yes, 0 no. Also 0 when nothing verified the
+        frame -- see `units`. Named `passed` rather than `pass` because the
+        obvious name is a Python keyword and `r.pass` will not parse.
         """
 
     @property
@@ -42,15 +42,16 @@ class FrameCheck(tuple[int, int, int, int, int, int, int]):
 
     @property
     def checked(self) -> int:
-        """How many were reversed here. 0 means the description carries no
-        reversible stage, which is why `pass` is 0: carrying no check is not
-        the same answer as passing one.
+        """How many were reversed here. A randomizer or an interleaver counts
+        and verifies nothing: `units` says whether the frame was checked.
         """
 
     @property
     def units(self) -> int:
         """Checks performed: one for a CRC, one per codeword for an interleaved
-        outer code.
+        outer code, none for a randomizer or an interleaver. 0 means nothing
+        verified the frame, and `passed` is then 0: carrying no check is not
+        the same answer as passing one.
         """
 
     @property
@@ -1938,8 +1939,8 @@ class Frame:
         The verdict comes back as read-backs (`ok`, `units`, `checked`,
         `symbols`), not as a return value, since the return is the bits. Read
         them exactly as dp_frame_check_t's, including the distinction that
-        matters most: `checked == 0` says the description carries no reversible
-        stage at all, which is a different fact from a check that failed.
+        matters most: `units == 0` says nothing in the description verifies the
+        frame, which is a different fact from a check that failed.
 
         A stage with no `undo` kernel — a convolutional inner code, which a
         receiver cannot even frame-sync through — is reported as not checked
@@ -2153,10 +2154,11 @@ class Frame:
         Returns
         -------
         FrameCheck
-            The outcome. passed is 0 and checked is 0 when the description
-            carries no reversible stage at all — "carries no check" is not "the
+            The outcome. passed is 0 and units is 0 when nothing in the
+            description verifies the frame — "carries no check" is not "the
             check passed", and an FER conflating them would score every
-            unprotected frame as perfect.
+            unprotected frame as perfect. A randomizer or an interleaver is
+            undone and counted in checked, and verifies nothing.
 
         Examples
         --------
@@ -2182,7 +2184,7 @@ class Frame:
         >>> n = FrameDesc(sync=sync, payload=payload, crc="none")
         >>> n.build()
         >>> c = n.check(n.bits(1))
-        >>> c.passed, c.checked
+        >>> c.passed, c.units
         (0, 0)
 
         """
@@ -2345,21 +2347,23 @@ class Frame:
     @property
     def rx_ok(self) -> int:
         """Checks that came out good in the last deframe() -- one per CRC, one
-        per outer-code codeword. `rx_ok == rx_units` is the verdict.
+        per outer-code codeword. The frame is good when `rx_units` is not 0 and
+        `rx_ok == rx_units`.
         """
 
     @property
     def rx_units(self) -> int:
-        """Checks the last deframe() performed across every stage it
-        reversed.
+        """Checks the last deframe() performed across every stage it reversed:
+        one per CRC, one per outer-code codeword, none for a randomizer or an
+        interleaver. 0 means nothing verified the frame, which is a different
+        fact from a check that failed.
         """
 
     @property
     def rx_checked(self) -> int:
-        """Stages the last deframe() actually reversed. 0 means the description
-        carries no reversible stage at all -- which is why `rx_ok` is 0 too,
-        and is a different fact from a check that failed. An FER conflating
-        them scores every unprotected frame as an error.
+        """Stages the last deframe() actually reversed. A randomizer counts
+        here and verifies nothing, so read `rx_units` to know whether the frame
+        was checked.
         """
 
     @property
@@ -3144,8 +3148,8 @@ class FrameDesc:
         The verdict comes back as read-backs (`ok`, `units`, `checked`,
         `symbols`), not as a return value, since the return is the bits. Read
         them exactly as dp_frame_check_t's, including the distinction that
-        matters most: `checked == 0` says the description carries no reversible
-        stage at all, which is a different fact from a check that failed.
+        matters most: `units == 0` says nothing in the description verifies the
+        frame, which is a different fact from a check that failed.
 
         A stage with no `undo` kernel — a convolutional inner code, which a
         receiver cannot even frame-sync through — is reported as not checked
@@ -3359,10 +3363,11 @@ class FrameDesc:
         Returns
         -------
         FrameCheck
-            The outcome. passed is 0 and checked is 0 when the description
-            carries no reversible stage at all — "carries no check" is not "the
+            The outcome. passed is 0 and units is 0 when nothing in the
+            description verifies the frame — "carries no check" is not "the
             check passed", and an FER conflating them would score every
-            unprotected frame as perfect.
+            unprotected frame as perfect. A randomizer or an interleaver is
+            undone and counted in checked, and verifies nothing.
 
         Examples
         --------
@@ -3388,7 +3393,7 @@ class FrameDesc:
         >>> n = FrameDesc(sync=sync, payload=payload, crc="none")
         >>> n.build()
         >>> c = n.check(n.bits(1))
-        >>> c.passed, c.checked
+        >>> c.passed, c.units
         (0, 0)
 
         """
@@ -3551,21 +3556,23 @@ class FrameDesc:
     @property
     def rx_ok(self) -> int:
         """Checks that came out good in the last deframe() -- one per CRC, one
-        per outer-code codeword. `rx_ok == rx_units` is the verdict.
+        per outer-code codeword. The frame is good when `rx_units` is not 0 and
+        `rx_ok == rx_units`.
         """
 
     @property
     def rx_units(self) -> int:
-        """Checks the last deframe() performed across every stage it
-        reversed.
+        """Checks the last deframe() performed across every stage it reversed:
+        one per CRC, one per outer-code codeword, none for a randomizer or an
+        interleaver. 0 means nothing verified the frame, which is a different
+        fact from a check that failed.
         """
 
     @property
     def rx_checked(self) -> int:
-        """Stages the last deframe() actually reversed. 0 means the description
-        carries no reversible stage at all -- which is why `rx_ok` is 0 too,
-        and is a different fact from a check that failed. An FER conflating
-        them scores every unprotected frame as an error.
+        """Stages the last deframe() actually reversed. A randomizer counts
+        here and verifies nothing, so read `rx_units` to know whether the frame
+        was checked.
         """
 
     @property

@@ -123,30 +123,30 @@ a time.
 **Bottom panel** — units still good, and it is what keeps the top panel
 honest. Past 80 the repair count **falls**, and on its own that would read as
 "less damage". It is the opposite: a refused codeword is not repaired at all,
-so it contributes nothing to the height. The step down from 6 to 1 is what
+so it contributes nothing to the height. The step down from 5 to 0 is what
 actually happened.
 
 ```text
-   80 symbols  6/6 units good   80 repaired  ok
-   81 symbols  5/6 units good   64 repaired  REFUSED
-   82 symbols  4/6 units good   48 repaired  REFUSED
-   83 symbols  3/6 units good   32 repaired  REFUSED
-   84 symbols  2/6 units good   16 repaired  REFUSED
-   85 symbols  1/6 units good    0 repaired  REFUSED
+   80 symbols  5/5 units good   80 repaired  ok
+   81 symbols  4/5 units good   64 repaired  REFUSED
+   82 symbols  3/5 units good   48 repaired  REFUSED
+   83 symbols  2/5 units good   32 repaired  REFUSED
+   84 symbols  1/5 units good   16 repaired  REFUSED
+   85 symbols  0/5 units good    0 repaired  REFUSED
 ```
 
 Each symbol past the boundary costs exactly one more codeword, because a
 contiguous burst visits the codewords in rotation — so the failure is
-**graded**, not a cliff. The last row is five refused codewords plus the
-randomiser, which cannot fail and is the one unit left.
+**graded**, not a cliff. The last row is five refused codewords. The
+randomiser is undone and counts no unit, because it cannot find an error.
 
 That gradation is the point. A CRC reports one bit — right or wrong. An outer
 code reports **how much of its budget it spent**, so a margin being consumed
 is visible long before it is lost:
 
 ```text
-clean frame        : 6/6 ok, 0 repaired
-   80 symbols  6/6 units good   80 repaired  ok
+clean frame        : 5/5 ok, 0 repaired
+   80 symbols  5/5 units good   80 repaired  ok
 ```
 
 Both lines "pass". Only one of them is healthy: the first spent none of its

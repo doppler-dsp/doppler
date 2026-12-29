@@ -240,7 +240,7 @@ same description the transmitter was given:
 
 - **A frame with no CRC stage** still decodes, but it is never `frame_valid`. Told a
     smaller `frame_syms`, the receiver returns the frame's bits unchanged,
-    and the DeFramer reports `rx_checked == 0`: *carries no check* is not
+    and the DeFramer reports `rx_units == 0`: *carries no check* is not
     *the check failed*, and an FER conflating them would score every
     unprotected frame as an error. The receiver cannot draw that line. It
     knows a frame only by its length, so it reads the last 16 symbols as a

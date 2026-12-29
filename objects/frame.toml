@@ -294,19 +294,19 @@ params = [
 name = "rx_ok"
 type = "int"
 field = true
-doc = "Checks that came out good in the last deframe() -- one per CRC, one per outer-code codeword. `rx_ok == rx_units` is the verdict."
+doc = "Checks that came out good in the last deframe() -- one per CRC, one per outer-code codeword. The frame is good when `rx_units` is not 0 and `rx_ok == rx_units`."
 
 [[frame.properties]]
 name = "rx_units"
 type = "int"
 field = true
-doc = "Checks the last deframe() performed across every stage it reversed."
+doc = "Checks the last deframe() performed across every stage it reversed: one per CRC, one per outer-code codeword, none for a randomizer or an interleaver. 0 means nothing verified the frame, which is a different fact from a check that failed."
 
 [[frame.properties]]
 name = "rx_checked"
 type = "int"
 field = true
-doc = "Stages the last deframe() actually reversed. 0 means the description carries no reversible stage at all -- which is why `rx_ok` is 0 too, and is a different fact from a check that failed. An FER conflating them scores every unprotected frame as an error."
+doc = "Stages the last deframe() actually reversed. A randomizer counts here and verifies nothing, so read `rx_units` to know whether the frame was checked."
 
 [[frame.properties]]
 name = "rx_symbols"
@@ -321,16 +321,16 @@ arg_type = "void"
 return_type = "dp_frame_check_t"
 single = true
 record_name = "FrameCheck"
-record_doc = "What checking one received frame found. `ok == units` is the verdict; `symbols` is what it cost, which is margin being spent and is visible before it is lost."
+record_doc = "What checking one received frame found. `passed` is the verdict and `units == 0` says nothing verified the frame; `symbols` is what it cost, which is margin being spent and is visible before it is lost."
 record_module = "doppler.wfm"
 params = [
     { name = "rx_bits", type = "uint8_t[]", str_hint = "a bit field takes bits (a uint8 array); build them from text with field_bits()" },
 ]
 result_fields = [
-    { name = "passed", type = "int", doc = "Every check good: 1 yes, 0 no. Also 0 when nothing was checked -- see `checked`. Named `passed` rather than `pass` because the obvious name is a Python keyword and `r.pass` will not parse." },
+    { name = "passed", type = "int", doc = "Every check good: 1 yes, 0 no. Also 0 when nothing verified the frame -- see `units`. Named `passed` rather than `pass` because the obvious name is a Python keyword and `r.pass` will not parse." },
     { name = "stages", type = "uint32_t", doc = "Stages in the description." },
-    { name = "checked", type = "uint32_t", doc = "How many were reversed here. 0 means the description carries no reversible stage, which is why `pass` is 0: carrying no check is not the same answer as passing one." },
-    { name = "units", type = "uint32_t", doc = "Checks performed: one for a CRC, one per codeword for an interleaved outer code." },
+    { name = "checked", type = "uint32_t", doc = "How many were reversed here. A randomizer or an interleaver counts and verifies nothing: `units` says whether the frame was checked." },
+    { name = "units", type = "uint32_t", doc = "Checks performed: one for a CRC, one per codeword for an interleaved outer code, none for a randomizer or an interleaver. 0 means nothing verified the frame, and `passed` is then 0: carrying no check is not the same answer as passing one." },
     { name = "ok", type = "uint32_t", doc = "How many came out good -- clean or repaired." },
     { name = "corrected", type = "uint32_t", doc = "How many needed and received repair." },
     { name = "symbols", type = "uint32_t", doc = "Symbol errors repaired across the frame." },

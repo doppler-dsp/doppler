@@ -913,6 +913,8 @@ main (void)
                       && rx.stage[0].corrected == 0
                       && rx.stage[0].symbols == 0,
                   "...with nothing repaired");
+    DP_CHECK_MSG (rx.stage[1].checked && rx.stage[1].units == 0,
+                  "the randomizer is undone and verifies nothing (#4223)");
     /* The randomiser is involutive, so undoing it left the frame derandomised
        -- re-assemble before damaging it. */
     DP_REQUIRE (dp_wfm_frame_assemble (&d, &ops, cadu, sizeof cadu)

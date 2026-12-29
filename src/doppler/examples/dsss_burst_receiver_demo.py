@@ -481,7 +481,7 @@ deframed_ok, payloads = [], []
 for k in range(N_BURSTS):
     frame = ref_bits[k * FRAME_SYMS : (k + 1) * FRAME_SYMS]
     verdict = desc.check(frame)
-    deframed_ok.append(verdict.passed == verdict.checked == 1)
+    deframed_ok.append(verdict.passed == 1)
     got = desc.deframe(frame)
     payloads.append(got[off : off + PAYLOAD])
 

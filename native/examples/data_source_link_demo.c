@@ -200,7 +200,7 @@ main (void)
       uint8_t frame[256]; /* a copy: checking repairs in place */
       memcpy (frame, out + k * NB, NB);
       dp_frame_check_t v = dp_frame_check (d, frame, NB);
-      if (!(v.passed && v.passed == (int)v.checked))
+      if (!v.passed)
         crcs = 0;
       (void)dp_frame_deframe (d, out + k * NB, NB, un,
                               dp_frame_deframe_max_out (d, 0));

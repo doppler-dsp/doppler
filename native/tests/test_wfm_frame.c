@@ -1639,6 +1639,64 @@ test_marker (void)
                 == 0
             && n == 4u && off == 0u && gap == 0u);
 
+  /* Several given fields and no stage behind them: nothing says which is
+     the marker, so it has to be named. The same fields under a CRC tell it. */
+  dp_wfm_frame_desc_t u = { 0 };
+  (void)dp_wfm_frame_add_field (&u, "acq", &a, 1u);
+  (void)dp_wfm_frame_add_field (&u, "start", &s, 1u);
+  (void)dp_wfm_frame_add_field (&u, "head", &z, 3u);
+  (void)dp_wfm_frame_add_field (&u, "data", &p, 1u);
+  why = NULL;
+  DP_CHECK_MSG (
+      dp_wfm_frame_desc_marker (&u, m, sizeof m, &n, &off, &gap, &why) == -1
+          && why && strstr (why, "set_marker"),
+      "two could be the marker and no stage tells: refused");
+  DP_CHECK (dp_wfm_frame_set_marker (&u, "nobody") == -1);
+  DP_CHECK_MSG (dp_wfm_frame_set_marker (&u, "acq") == -1
+                    && dp_wfm_frame_set_marker (&u, "data") == -1,
+                "an alternating run and bits that vary cannot be one");
+  DP_REQUIRE (dp_wfm_frame_set_marker (&u, "head") == 0);
+  DP_CHECK (dp_wfm_frame_desc_marker (&u, m, sizeof m, &n, &off, &gap, &why)
+                == 0
+            && n == 3u && off == 10u);
+  DP_REQUIRE (dp_wfm_frame_set_marker (&u, "start") == 0);
+  DP_CHECK_MSG (
+      dp_wfm_frame_desc_marker (&u, m, sizeof m, &n, &off, &gap, &why) == 0
+          && n == 4u && off == 6u && memcmp (m, start, 4) == 0,
+      "naming a second field moves the mark");
+  (void)dp_wfm_frame_add_derived (&u, "crc", 16u);
+  DP_REQUIRE (dp_wfm_frame_add_stage (&u, DP_WFM_STAGE_CRC16, "start", "crc")
+              == 0);
+  why = NULL;
+  DP_CHECK_MSG (
+      dp_wfm_frame_desc_marker (&u, m, sizeof m, &n, &off, &gap, &why) == -1
+          && why && strstr (why, "covers it"),
+      "a named marker that a stage covers is refused");
+
+  DP_CHECK (dp_wfm_frame_set_marker (&u, "crc") == -1);
+
+  /* fixed: only a field whose bits are given, and nothing sent changes */
+  DP_CHECK (dp_wfm_frame_set_fixed (&u, "nobody") == -1);
+  DP_CHECK (dp_wfm_frame_set_fixed (&u, "data") == -1);
+  DP_CHECK (dp_wfm_frame_set_fixed (&u, "crc") == -1);
+  DP_CHECK (u.field[2].fixed == 0u);
+  uint8_t       w0[64], w1[64];
+  const uint8_t pay[8] = { 1, 0, 0, 1, 1, 0, 1, 0 };
+  const size_t  un     = dp_wfm_frame_assemble_data (&u, NULL, pay, w0, 64u);
+  DP_CHECK (dp_wfm_frame_set_fixed (&u, "head") == 0
+            && u.field[2].fixed != 0u);
+  DP_CHECK (un == 37u
+            && dp_wfm_frame_assemble_data (&u, NULL, pay, w1, 64u) == un
+            && memcmp (w0, w1, un) == 0);
+  dp_wfm_frame_desc_t cnt = { 0 };
+  (void)dp_wfm_frame_add_derived (&cnt, "length", 8u);
+  (void)dp_wfm_frame_add_field (&cnt, "data", &p, 1u);
+  DP_REQUIRE (dp_wfm_frame_set_count (&cnt, "length", "data", "data", 1u, 0)
+              == 0);
+  DP_CHECK_MSG (dp_wfm_frame_set_fixed (&cnt, "length") == -1
+                    && dp_wfm_frame_set_marker (&cnt, "length") == -1,
+                "a count is not given either");
+
   /* the gap alone, by content: the name plays no part */
   DP_CHECK (dp_wfm_frame_desc_gap (&d) == 20u);
   DP_CHECK (dp_wfm_frame_desc_gap (&f) == 0u);

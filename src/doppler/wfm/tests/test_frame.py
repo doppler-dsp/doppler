@@ -621,3 +621,27 @@ def test_a_300000_bit_frame_builds_and_checks():
     b = f.bits()
     assert b.size == 300000 + 16
     assert f.crc_ok(b) == 1
+
+
+@pytest.mark.parametrize("mark", ["set_marker", "set_fixed"])
+def test_a_mark_for_the_receiver_changes_no_bit(mark: str) -> None:
+    """Both marks take a given field, refuse the rest, and send the same."""
+
+    def desc() -> FrameDesc:
+        d = FrameDesc()
+        d.add_field("sync", np.array([1, 1, 1, 0, 1, 0, 1, 1], np.uint8))
+        d.add_field("payload", np.ones(24, np.uint8))
+        d.add_derived("crc", 16)
+        d.add_stage_over(STAGE_CRC16, "payload", "crc")
+        return d
+
+    plain, marked = desc(), desc()
+    for name in ("nope", "crc"):
+        with pytest.raises(ValueError, match="bits are not given"):
+            getattr(marked, mark)(name)
+    getattr(marked, mark)("sync")
+    plain.build()
+    marked.build()
+    assert np.array_equal(plain.bits(), marked.bits())
+    with pytest.raises(ValueError, match="already built"):
+        getattr(marked, mark)("sync")

@@ -1326,6 +1326,8 @@ A **field** is its bits or a stage's output:
 | `derived_by`                  | The stage that fills a derived field: that stage's index **plus one**                                    |
 | `count_first`, `count_fields` | The fields this one counts, by index: a length sent in the frame itself. It has `bits` and no `spec`     |
 | `count_unit`, `count_offset`  | The bits in one unit (`8` for octets), and what is added to the count (`-1` for a length sent minus one) |
+| `marker`                      | `1` on the field a receiver finds the frame by, where no stage tells it                                  |
+| `fixed`                       | `1` on a field with the same bits in every frame: a receiver takes other bits there for no frame         |
 
 A **stage** is a kind and the fields it covers, listed in the order the
 stages are applied:

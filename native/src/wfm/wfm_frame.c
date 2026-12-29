@@ -1510,6 +1510,12 @@ dp_wfm_frame_desc_marker (const dp_wfm_frame_desc_t *d, uint8_t *marker,
       = "no field of fixed bits stands ahead of what the stages cover, so a "
         "receiver has no marker to look for: add a sync word that no stage "
         "covers";
+  static const char *const UNTOLD
+      = "several fields could be the marker and no stage covers what follows "
+        "them: name it with dp_wfm_frame_set_marker";
+  static const char *const BAD_NAMED
+      = "the field named as the marker cannot be one: a stage covers it, or a "
+        "field whose bits vary stands ahead of it";
   static const char *const TOO_BIG
       = "the marker is longer than the buffer for it";
   static const char *const NO_BITS
@@ -1517,24 +1523,38 @@ dp_wfm_frame_desc_marker (const dp_wfm_frame_desc_t *d, uint8_t *marker,
 
   const char                *r = NULL;
   dp_wfm_frame_desc_layout_t l;
-  int                        m = -1;
+  int                        m = -1, named = -1, told = 0;
+  unsigned                   could = 0;
   if (!d || !len || !off || !gap || dp_wfm_frame_desc_layout (d, &l) != 0
       || l.frame_bits == 0)
     r = NO_LAYOUT;
   else
     {
       for (unsigned i = 0; i < d->n_fields; i++)
+        if (d->field[i].marker)
+          named = (int)i;
+      for (unsigned i = 0; i < d->n_fields; i++)
         {
           const dp_wfm_field_t *f = &d->field[i];
-          if (covered (d, &l, i) || f->derived_by || f->count_fields
+          told                    = covered (d, &l, i);
+          if (told || f->derived_by || f->count_fields
               || f->seq.kind == DP_WFM_SEQ_DATA)
             break;
           if (l.field_bits[i] && f->seq.kind != DP_WFM_SEQ_DOTTED
               && !(i == 0 && all_zero (f)))
-            m = (int)i;
+            {
+              m = (int)i;
+              could++;
+              if (m == named)
+                break;
+            }
         }
-      if (m < 0)
+      if (named >= 0 && m != named)
+        r = BAD_NAMED;
+      else if (m < 0)
         r = NO_MARKER;
+      else if (named < 0 && could > 1u && !told)
+        r = UNTOLD;
       else if (marker && l.field_bits[m] > max)
         r = TOO_BIG;
       else if (marker
@@ -1761,6 +1781,42 @@ dp_wfm_frame_set_count (dp_wfm_frame_desc_t *d, const char *name,
   f->count_fields = (unsigned)(b - a) + 1u;
   f->count_unit   = unit_bits;
   f->count_offset = offset;
+  return 0;
+}
+
+/* The field of that name if the description gives its bits, else NULL. */
+static dp_wfm_field_t *
+given_field (dp_wfm_frame_desc_t *d, const char *name)
+{
+  const int i = dp_wfm_frame_field_index (d, name);
+  if (i < 0)
+    return NULL;
+  dp_wfm_field_t *f = &d->field[i];
+  return f->seq.len == 0 || f->derived_by || f->count_fields
+                 || f->seq.kind == DP_WFM_SEQ_DATA
+             ? NULL
+             : f;
+}
+
+int
+dp_wfm_frame_set_marker (dp_wfm_frame_desc_t *d, const char *name)
+{
+  dp_wfm_field_t *f = given_field (d, name);
+  if (!f || f->seq.kind == DP_WFM_SEQ_DOTTED)
+    return -1;
+  for (unsigned i = 0; i < d->n_fields; i++)
+    d->field[i].marker = 0;
+  f->marker = 1u;
+  return 0;
+}
+
+int
+dp_wfm_frame_set_fixed (dp_wfm_frame_desc_t *d, const char *name)
+{
+  dp_wfm_field_t *f = given_field (d, name);
+  if (!f)
+    return -1;
+  f->fixed = 1u;
   return 0;
 }
 

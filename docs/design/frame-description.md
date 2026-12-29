@@ -530,6 +530,14 @@ may cover it. The receiver goes the other way: it reads the field and gives
 the data field the length that makes the count true
 (`dp_wfm_frame_desc_resize()`), or learns that no such frame exists.
 
+Two marks on a field are for the receiver alone and change nothing that is
+sent. **The marker** is the field a frame is found by. Where a stage covers what
+follows it, it needs no mark. Without one, a header's given bits look like a
+marker too, so the caller names it (`dp_wfm_frame_set_marker()`). **A fixed
+field** has the described bits in every frame, as a version has and a sequence
+number has not, and a start with other bits there is no frame
+(`dp_wfm_frame_set_fixed()`).
+
 For the generated kinds, `len` is the **output** length and `reg_bits` the
 register width. They are named apart because conflating them is easy and
 costly: a PN sequence's period is `2^reg_bits - 1` and has nothing to do with

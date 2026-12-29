@@ -1220,6 +1220,8 @@ dp_frame_read_field function
 dp_frame_read_field_bits function
 dp_frame_read_field_bits_max_out function
 dp_frame_set_count function
+dp_frame_set_fixed function
+dp_frame_set_marker function
 dp_frame_stage_bits function
 dp_frame_stage_first function
 dp_gardner_ted function
@@ -2141,6 +2143,8 @@ dp_wfm_frame_free function
 dp_wfm_frame_from_json function
 dp_wfm_frame_refuse_text function
 dp_wfm_frame_set_count function
+dp_wfm_frame_set_fixed function
+dp_wfm_frame_set_marker function
 dp_wfm_frame_to_json function
 dp_wfm_framing_flags_error function
 dp_wfm_kw_check_standard function

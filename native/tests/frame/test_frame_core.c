@@ -602,6 +602,42 @@ main (void)
     dp_frame_destroy (d);
   }
 
+  /* The receiver's two marks: they reach the description, change no bit, and
+     are refused where the bits are not given and once built. */
+  {
+    dp_frame_state_t *d = empty_desc (), *e = empty_desc ();
+    DP_REQUIRE (d != NULL && e != NULL);
+    for (int k = 0; k < 2; k++)
+      {
+        DP_CHECK (dp_frame_add_field (k ? e : d, "sync", SYNC, 13u) == 0);
+        DP_CHECK (dp_frame_add_field (k ? e : d, "version", SYNC, 2u) == 1);
+        DP_CHECK (dp_frame_add_derived (k ? e : d, "crc", 16u) == 2);
+        DP_CHECK (dp_frame_add_stage_over (k ? e : d, 0 /* crc16 */, "version",
+                                           "crc", 0, 0)
+                  == 0);
+      }
+    DP_CHECK (dp_frame_set_marker (d, "nope") == -1);
+    DP_CHECK (dp_frame_set_fixed (d, "nope") == -1);
+    DP_CHECK (dp_frame_set_marker (d, "crc") == -1);
+    DP_CHECK (dp_frame_set_fixed (d, "crc") == -1);
+    DP_CHECK (dp_frame_set_marker (d, "sync") == 0);
+    DP_CHECK (dp_frame_set_fixed (d, "version") == 0);
+    DP_CHECK (d->d.field[0].marker && !d->d.field[1].marker);
+    DP_CHECK (d->d.field[1].fixed && !d->d.field[0].fixed);
+    DP_CHECK (dp_frame_build (d) == 0 && dp_frame_build (e) == 0);
+    uint8_t x[31], y[31];
+    DP_CHECK (dp_frame_bits (d, 1u, x, sizeof x) == 31u
+              && dp_frame_bits (e, 1u, y, sizeof y) == 31u
+              && memcmp (x, y, sizeof x) == 0);
+    DP_CHECK_MSG (dp_frame_set_marker (d, "sync") == -1
+                      && dp_frame_set_fixed (d, "version") == -1,
+                  "a built frame is frozen");
+    DP_CHECK (dp_frame_set_marker (NULL, "sync") == -1
+              && dp_frame_set_fixed (NULL, "sync") == -1);
+    dp_frame_destroy (d);
+    dp_frame_destroy (e);
+  }
+
   /* ── a data field: the object spelling of `data:LEN` (doppler#1786) ───
    *
    * `dp_frame_add_data` must build the field the Field parser builds from

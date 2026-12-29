@@ -1029,6 +1029,8 @@ static const char *const DP_WFM_JSON_KEYS_FIELD[] = {
   "count_offset",
   "count_unit",
   "derived_by",
+  "fixed",
+  "marker",
   "name",
   "spec",
   NULL

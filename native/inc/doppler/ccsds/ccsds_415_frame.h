@@ -32,6 +32,10 @@
  * G(X) = X^16 + X^12 + X^5 + 1, preset to all ones, no final inversion
  * (dp_crc16_ccitt(), DP_CRC_16_IBM_3740), which is 232.0-B-4 §4.1.4.2's.
  *
+ * `version` and `spare` are marked as the same in every frame
+ * (dp_wfm_frame_set_fixed()), so a receiver takes a start with other bits
+ * there for no frame.
+ *
  * **Field 0 is the gap, not the start sequence**, so
  * dp_wfm_frame_desc_rx(), which reads a receiver's sync word from field 0,
  * refuses this description (test_ccsds_415_frame.c pins the refusal). A

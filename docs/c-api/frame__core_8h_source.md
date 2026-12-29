@@ -75,6 +75,10 @@ int dp_frame_set_count(dp_frame_state_t *state, const char *name,
                        const char *first, const char *last,
                        uint32_t unit_bits, int offset);
 
+int dp_frame_set_marker(dp_frame_state_t *state, const char *name);
+
+int dp_frame_set_fixed(dp_frame_state_t *state, const char *name);
+
 int dp_frame_add_data(dp_frame_state_t *state, const char *name, size_t len);
 
 int dp_frame_add_stage_over(dp_frame_state_t *state, int kind, const char *first,

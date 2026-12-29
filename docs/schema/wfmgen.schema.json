@@ -528,6 +528,16 @@
               "count_offset": {
                 "type": "integer",
                 "description": "COUNT fields only: added to the units; -1 for a length sent minus one."
+              },
+              "marker": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "1 on the field a receiver finds the frame by. Needed only where no stage tells it; it changes nothing that is sent."
+              },
+              "fixed": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "1 on a field that has the described bits in every frame: a receiver takes a start with other bits there for no frame. It changes nothing that is sent."
               }
             }
           }

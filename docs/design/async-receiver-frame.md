@@ -52,7 +52,13 @@ A 415 frame says its own length in its header, in octets minus one, and its desc
 - **Sending:** the field is filled first, since the CRC covers it. A length that does not fit the field is refused.
 - **Receiving:** it is read first of all, since everything after depends on it. A length that no frame can have makes the start a false one.
 - A description without one has a fixed length, as today.
-- One description makes frames of one length. A stream with a new length each time comes from the 415 period function, as in the certification.
+
+Two calls on the description are for the receiver, and change nothing that is sent:
+
+- `desc.set_marker("start")` names the field to look for, where no stage tells it.
+- `desc.set_fixed("version")` marks a field with the same bits in every frame: a start with other bits there is no frame. The 415 description marks its version and its spare bits itself.
+
+One description makes frames of one length. A stream with a new length each time comes from the 415 period function, as in the certification.
 
 ## Coding covers the transfer frame
 
@@ -114,7 +120,7 @@ One new part, used by the receiver, the pool and anyone with a stream of symbols
 
 **An earlier start always wins.** Data can hold a whole frame, one that is relayed or recorded. The inner one ends first and is given out first, and the outer one is given out when it ends. Nothing is held back and nothing is taken back, so a caller checks the spacecraft identifier before acting on a frame.
 
-**Another marker** gets the largest tolerance that starts no more often in random data than this one, once in 1,928 symbols, and that its own shifts allow: none for 12 bits, 3 for 24, 5 for 32. One of 11 bits or fewer is refused unless the caller sets the tolerance.
+**Another marker** gets the largest tolerance that starts no more often in random data than this one, once in 1,928 symbols, and that its own shifts allow: 3 for `FAF320`, 5 for `1ACFFC1D`, none for a marker of 12 bits. Its own shifts are the places where a search overlaps the marker early or late. Averaged over them, with random bits around the marker, it may start no more often than random data does. So an alternating run or a run of ones is refused, whatever its length, and `EB90` sent twice gets less than other markers of 32 bits (`dp_syncword_stream_errors()`). One of 11 bits or fewer is refused as well, unless the caller sets the tolerance.
 
 **What is counted:**
 
@@ -128,7 +134,7 @@ A simpler rule, no second count inside a frame already counted, was refused: in 
 
 **So the meter reads somewhat low for short frames**, because a damaged length covers the frames behind it. In a model without coding, of the frames whose start was found, true against counted: 0.143 against 0.126 for 8 octets at 6 dB, 0.766 against 0.760 for 72 octets. With BCH, the 900 symbols of noise before the receiver lets go (0.3 s at the test rate) add 0.19 bad frames each time, and a long frame that fails in its first codeword can count more than once. The reader's report measures these. The tests take the true rate from the frames sent, never from the meter.
 
-**A false good frame** is rare and not impossible. Without coding, random data looks like a start once in 1,928 symbols, and a 16-bit CRC lets one in 65,536 through: one false frame in about 126 million symbols of random data for each receiver, 12 hours at the test rate of 3,000 a second. So a frame is refused when a field that the standard fixes is wrong, such as the version and the spare bits (16 times fewer), and when it starts inside a good frame already given out.
+**A false good frame** is rare and not impossible. Without coding, random data looks like a start once in 1,928 symbols, and a 16-bit CRC lets one in 65,536 through: one false frame in about 126 million symbols of random data for each receiver, 12 hours at the test rate of 3,000 a second. So a frame is refused when a field marked as fixed is wrong, for 415 the version and the spare bits (16 times fewer), and when it starts inside a good frame already given out.
 
 **Data may hold the start sequence as often as it likes.** All starts share the one store of symbols, and a start costs work only when its length is in and when its end is. No start is dropped for a limit on their number.
 

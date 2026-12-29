@@ -97,7 +97,9 @@ def test_synth_sends_the_frames() -> None:
 def test_a_second_gap_is_refused_and_named() -> None:
     """The period opens with its own gap, so the code-only window beside it
     would send a second one."""
-    with pytest.raises(ValueError, match=r'"gap".*code_only_symbols'):
+    with pytest.raises(
+        ValueError, match=r"opens with zeros.*code_only_symbols"
+    ):
         Composer(
             [
                 Segment(

@@ -1856,9 +1856,23 @@ test_continuous_dsss_sends_frames (void)
   DP_REQUIRE (dp_ccsds_415_frame_desc (&g, NULL, 2, NULL) == 0);
   r.frame = &g.desc;
   why     = dp_wfm_source_error (&r);
-  DP_CHECK_MSG (why && strstr (why, "\"gap\"")
+  DP_CHECK_MSG (why && strstr (why, "opens with zeros")
                     && strstr (why, "code_only_symbols"),
                 "a second gap is refused, and the sentence names both");
+  /* By what is sent, not by the field's name. */
+  dp_wfm_frame_desc_t named = g.desc;
+  DP_REQUIRE (strcmp (named.field[0].name, "gap") == 0);
+  (void)snprintf (named.field[0].name, sizeof named.field[0].name, "quiet");
+  r.frame = &named;
+  why     = dp_wfm_source_error (&r);
+  DP_CHECK_MSG (why && strstr (why, "opens with zeros"),
+                "a gap under another name is refused too");
+  named = *src.frame;
+  (void)snprintf (named.field[0].name, sizeof named.field[0].name, "gap");
+  r.data = src.data;
+  DP_CHECK_MSG (dp_wfm_source_error (&r) == NULL,
+                "a field named gap that is not zeros is no gap");
+  r.frame             = &g.desc;
   r.code_only_symbols = r.frame_symbols = 0;
   DP_CHECK_MSG (dp_wfm_source_error (&r) == NULL,
                 "the 415 description alone is a source");

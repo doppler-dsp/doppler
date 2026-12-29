@@ -1027,7 +1027,7 @@ are rejected (exit 2), not silently ignored: `--symbol-rate` with the
 burst-frame flags (`--acq-code`, `--sync`, `--crc`), `--code-only` together
 with a data source or a `--frame`, a code-only window off a continuous stream,
 without `--frame-symbols`, longer than its frame, beside `--code-only`, beside
-a `--frame` whose description has a `gap` field, or filling a frame that has
+a `--frame` whose description opens with zeros that no stage covers, or filling a frame that has
 data to send, a `--frame-symbols` without a window, `--symbol-rate` without
 `--data-code`, a non-positive
 `--symbol-rate`, and a chip rate `fs / sps` below `--symbol-rate`. A stream

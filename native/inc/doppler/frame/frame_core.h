@@ -817,7 +817,8 @@ int dp_frame_add_data(dp_frame_state_t *state, const char *name, size_t len);
  * A convolutional code covers the whole frame, and sends more than it takes:
  *
  * @code
- * >>> from doppler.wfm import STAGE_CONV
+ * >>> import numpy as np
+ * >>> from doppler.wfm import FrameDesc, STAGE_CONV
  * >>> d = FrameDesc()
  * >>> d.add_field("sync", np.array([1, 1, 1, 0, 0, 1, 0, 1], np.uint8))
  * 0

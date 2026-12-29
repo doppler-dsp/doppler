@@ -684,6 +684,66 @@ FrameObj_set_count (FrameObject *self, PyObject *args, PyObject *kwds)
 }
 
 static PyObject *
+FrameObj_set_marker (FrameObject *self, PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "name", NULL };
+  const char  *name      = NULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "s", _kwlist, &name))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  int _rc = dp_frame_set_marker (self->handle, name);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
+                    "cannot be the marker: no field has the name, its bits "
+                    "are not given (data, a count, a field a stage fills), "
+                    "it is an alternating run, or the frame is already built",
+                    (long long)_rc);
+      return NULL;
+    }
+  Py_RETURN_NONE;
+}
+
+static PyObject *
+FrameObj_set_fixed (FrameObject *self, PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "name", NULL };
+  const char  *name      = NULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "s", _kwlist, &name))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  int _rc = dp_frame_set_fixed (self->handle, name);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
+                    "cannot mark the field as fixed: no field has the name, "
+                    "its bits are not given (data, a count, a field a stage "
+                    "fills), or the frame is already built",
+                    (long long)_rc);
+      return NULL;
+    }
+  Py_RETURN_NONE;
+}
+
+static PyObject *
 FrameObj_add_data (FrameObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
@@ -2078,6 +2138,82 @@ static PyMethodDef FrameObj_methods[] = {
     ">>> d.build()\n"
     ">>> d.read_field(d.bits(), \"length\")     # four octets, minus one\n"
     "3\n" },
+  { "set_marker", (PyCFunction)(void *)FrameObj_set_marker,
+    METH_VARARGS | METH_KEYWORDS,
+    "set_marker(name) -> None\n"
+    "\n"
+    "Name the field a receiver finds the frame by.\n"
+    "\n"
+    "Needed only where no stage tells it. With a stage, the marker is the\n"
+    "last given field ahead of what the stages cover. Without one, a\n"
+    "header's given bits look like a marker too, and a reader refuses the\n"
+    "description until the marker is named. Naming a second field moves the\n"
+    "mark. Nothing that is sent changes.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "name : str\n"
+    "    a field whose bits are given, and not an alternating run, which\n"
+    "    looks the same two bits later.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns a non-zero status. The exception message is\n"
+    "    ``cannot be the marker: no field has the name, its bits are not\n"
+    "    given (data, a count, a field a stage fills), it is an alternating\n"
+    "    run, or the frame is already built``, with the return code appended\n"
+    "    (gh-869).\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.wfm import FrameDesc, field_bits\n"
+    ">>> d = FrameDesc()\n"
+    ">>> d.add_field(\"sync\", field_bits(\"0x1ACFFC1D\"))\n"
+    "0\n"
+    ">>> d.add_field(\"id\", np.array([0, 1, 1, 0], np.uint8))\n"
+    "1\n"
+    ">>> d.add_data(\"payload\", 64)\n"
+    "2\n"
+    ">>> d.set_marker(\"sync\")        # not the id behind it\n"
+    ">>> d.build()\n" },
+  { "set_fixed", (PyCFunction)(void *)FrameObj_set_fixed,
+    METH_VARARGS | METH_KEYWORDS,
+    "set_fixed(name) -> None\n"
+    "\n"
+    "Say that a field holds the described bits in every frame.\n"
+    "\n"
+    "For a receiver: a start with other bits there is no frame. Mark a\n"
+    "version or a spare field so. Do not mark an identifier or a sequence\n"
+    "number, although the description gives bits for them as well: the next\n"
+    "frame has others, and would be thrown away. Nothing is checked unless\n"
+    "it is said here, and nothing that is sent changes.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "name : str\n"
+    "    a field whose bits are given.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns a non-zero status. The exception message is\n"
+    "    ``cannot mark the field as fixed: no field has the name, its bits\n"
+    "    are not given (data, a count, a field a stage fills), or the frame\n"
+    "    is already built``, with the return code appended (gh-869).\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.wfm import FrameDesc\n"
+    ">>> d = FrameDesc()\n"
+    ">>> d.add_field(\"version\", np.zeros(2, np.uint8))\n"
+    "0\n"
+    ">>> d.add_data(\"payload\", 64)\n"
+    "1\n"
+    ">>> d.set_fixed(\"version\")\n"
+    ">>> d.build()\n" },
   { "add_data", (PyCFunction)(void *)FrameObj_add_data,
     METH_VARARGS | METH_KEYWORDS,
     "add_data(name, len) -> int\n"

@@ -109,7 +109,10 @@ dp_ccsds_415_frame_desc (dp_ccsds_415_frame_t           *f,
         && dp_wfm_frame_add_stage (d, DP_WFM_STAGE_CRC16, "version", "fecf")
                >= 0
         /* the transfer frame's octets, minus one (§4.1.2.7.2) */
-        && dp_wfm_frame_set_count (d, "length", "version", "fecf", 8, -1) == 0;
+        && dp_wfm_frame_set_count (d, "length", "version", "fecf", 8, -1) == 0
+        /* 00 in every frame (§4.1.2.2.2, §4.1.2.4.2) */
+        && dp_wfm_frame_set_fixed (d, "version") == 0
+        && dp_wfm_frame_set_fixed (d, "spare") == 0;
   if (!ok)
     {
       /* every field fits DP_WFM_FRAME_MAX_FIELDS and every name is new, so

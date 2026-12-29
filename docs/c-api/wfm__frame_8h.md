@@ -101,6 +101,8 @@ _A frame's BIT layout, described once and read from both ends._ [More...](#detai
 |  int | [**dp\_wfm\_frame\_field\_index**](#function-dp_wfm_frame_field_index) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const char \* name) <br>_Index of the field called_ `name` _, or -1._ |
 |  int | [**dp\_wfm\_frame\_fixed**](#function-dp_wfm_frame_fixed) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* preamble, size\_t reps, const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* sync, const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* payload, int crc) <br>_Describe the common frame:_ `[preamble x reps | sync | payload | crc]` _._ |
 |  int | [**dp\_wfm\_frame\_set\_count**](#function-dp_wfm_frame_set_count) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const char \* name, const char \* first, const char \* last, unsigned unit\_bits, int offset) <br>_Make a field the count of others: a length in the frame itself._  |
+|  int | [**dp\_wfm\_frame\_set\_fixed**](#function-dp_wfm_frame_set_fixed) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const char \* name) <br>_Say that a field holds the described bits in every frame._  |
+|  int | [**dp\_wfm\_frame\_set\_marker**](#function-dp_wfm_frame_set_marker) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const char \* name) <br>_Name the field a receiver finds the frame by._  |
 |  int | [**dp\_wfm\_parse\_u64**](#function-dp_wfm_parse_u64) (const char \* p, size\_t n, uint64\_t \* v) <br>_Read an unsigned integer the way a Field's numbers are read._  |
 |  size\_t | [**dp\_wfm\_seq\_bits**](#function-dp_wfm_seq_bits) (const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* s, uint8\_t \* out, size\_t max\_out) <br>_Write_ `s's` _bits, whatever produces them. Returns the count._ |
 |  [**dp\_pn\_state\_t**](structdp__pn__state__t.md) \* | [**dp\_wfm\_seq\_pn\_create**](#function-dp_wfm_seq_pn_create) (const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* s) <br>_The PN generator a_ DP\_WFM\_SEQ\_PN _sequence names, at its first bit. NULL if it names none._ |
@@ -1286,7 +1288,7 @@ int dp_wfm_frame_desc_marker (
 
 
 
-The marker is the last field of fixed bits ahead of the first field that a stage covers or whose bits are not known in advance. For the CCSDS 415.1-B-1 period it is the start sequence. A dotted field is never the marker: an alternating run looks the same two symbols later, and inverted one symbol later, so it gives neither place nor sign.
+The marker is the field [**dp\_wfm\_frame\_set\_marker**](wfm__frame_8h.md#function-dp_wfm_frame_set_marker) named, or else the last field of given bits ahead of the first field that a stage covers or whose bits are not known in advance. For the CCSDS 415.1-B-1 period it is the start sequence. With several such fields and no stage behind them, nothing says which it is, and it has to be named. A dotted field is never the marker: an alternating run looks the same two symbols later, and inverted one symbol later, so it gives neither place nor sign.
 
 
 The gap is [**dp\_wfm\_frame\_desc\_gap()**](wfm__frame_8h.md#function-dp_wfm_frame_desc_gap)'s; it may be absent, and it is never the marker.
@@ -1309,7 +1311,7 @@ The gap is [**dp\_wfm\_frame\_desc\_gap()**](wfm__frame_8h.md#function-dp_wfm_fr
 
 **Returns:**
 
-0, or -1 with `why` set and `len`, `off` and `gap` unwritten: the description does not lay out, no field qualifies (a convolutional code covers the whole frame, so with one there is no marker on the wire), a generated field does not generate, or `max` is too small.
+0, or -1 with `why` set and `len`, `off` and `gap` unwritten: the description does not lay out, the named field does not qualify, several do and none is named, or none does (a convolutional code covers the whole frame, so with one there is no marker on the wire), a generated field does not generate, or `max` is too small.
 
 
 
@@ -1630,6 +1632,109 @@ uint8_t payload[24] = { 0 }, frame[32];
 dp_wfm_frame_assemble_data (&d, NULL, payload, frame, 32);
 // four octets, minus one: frame starts 0 0 0 0 0 0 1 1
 if (frame[5] != 0 || frame[6] != 1 || frame[7] != 1)
+  return 1;
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_wfm\_frame\_set\_fixed 
+
+_Say that a field holds the described bits in every frame._ 
+```C++
+int dp_wfm_frame_set_fixed (
+    dp_wfm_frame_desc_t * d,
+    const char * name
+) 
+```
+
+
+
+For a receiver: a start with other bits there is no frame. A version or a spare field is such a field; an identifier or a sequence number is not, although a description gives bits for it as well, because the next frame has others. Nothing is checked unless it is said here.
+
+
+It changes nothing that is sent.
+
+
+
+
+**Parameters:**
+
+
+* `d` the description. 
+* `name` a field whose bits are given. 
+
+
+
+**Returns:**
+
+0, or -1 with `d` unchanged: no field of that name, or one whose bits are not given (data, a count, a field a stage fills). 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_wfm\_frame\_set\_marker 
+
+_Name the field a receiver finds the frame by._ 
+```C++
+int dp_wfm_frame_set_marker (
+    dp_wfm_frame_desc_t * d,
+    const char * name
+) 
+```
+
+
+
+[**dp\_wfm\_frame\_desc\_marker()**](wfm__frame_8h.md#function-dp_wfm_frame_desc_marker) works the marker out where a stage tells it: the last given field ahead of what the stages cover. Without a stage a header's given bits look like a marker too, and the caller names the one to look for. Naming a second field moves the mark.
+
+
+
+
+**Parameters:**
+
+
+* `d` the description. 
+* `name` a field whose bits are given: a literal, or a generated sequence that is not the alternating run. 
+
+
+
+**Returns:**
+
+0, or -1 with `d` unchanged: no field of that name, or one whose bits are not given (data, a count, a field a stage fills), or an alternating run, which looks the same two bits later. A marker that a stage covers, or that stands behind a field whose bits vary, is refused by [**dp\_wfm\_frame\_desc\_marker()**](wfm__frame_8h.md#function-dp_wfm_frame_desc_marker), once every field and stage is there.
+
+
+
+```C++
+static const uint8_t word[8] = { 1, 1, 1, 0, 1, 0, 1, 1 };
+static const uint8_t id[4]   = { 0, 1, 1, 0 };
+const dp_wfm_seq_t w = { .kind = DP_WFM_SEQ_LITERAL, .bits = word,
+                         .len = 8 };
+const dp_wfm_seq_t i = { .kind = DP_WFM_SEQ_LITERAL, .bits = id,
+                         .len = 4 };
+const dp_wfm_seq_t p = { .kind = DP_WFM_SEQ_DATA, .len = 24 };
+dp_wfm_frame_desc_t d = { 0 };
+dp_wfm_frame_add_field (&d, "sync", &w, 1);
+dp_wfm_frame_add_field (&d, "id", &i, 1);
+dp_wfm_frame_add_field (&d, "data", &p, 1);
+size_t n, off, gap;
+// no stage says where the marker ends: refused until it is named
+if (dp_wfm_frame_desc_marker (&d, NULL, 0, &n, &off, &gap, NULL) == 0)
+  return 1;
+if (dp_wfm_frame_set_marker (&d, "sync") != 0
+    || dp_wfm_frame_desc_marker (&d, NULL, 0, &n, &off, &gap, NULL) != 0
+    || n != 8)
   return 1;
 ```
  

@@ -94,6 +94,8 @@ _A frame's bit layout, held as an object so Python can describe one._ [More...](
 |  size\_t | [**dp\_frame\_read\_field\_bits**](#function-dp_frame_read_field_bits) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const uint8\_t \* rx\_bits, size\_t rx\_bits\_len, const char \* name, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_A named field's received bits, for a field of any length (_ [_**dp\_wfm\_frame\_desc\_field\_bits()**_](wfm__frame_8h.md#function-dp_wfm_frame_desc_field_bits) _)._ |
 |  size\_t | [**dp\_frame\_read\_field\_bits\_max\_out**](#function-dp_frame_read_field_bits_max_out) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t rx\_bits\_len) <br>_Capacity_ [_**dp\_frame\_read\_field\_bits()**_](frame__core_8h.md#function-dp_frame_read_field_bits) _needs: the frame's bits, since a field is at most the whole frame._ |
 |  int | [**dp\_frame\_set\_count**](#function-dp_frame_set_count) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const char \* name, const char \* first, const char \* last, uint32\_t unit\_bits, int offset) <br>_Make a field the count of others: a length in the frame itself._  |
+|  int | [**dp\_frame\_set\_fixed**](#function-dp_frame_set_fixed) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const char \* name) <br>_Say that a field holds the described bits in every frame._  |
+|  int | [**dp\_frame\_set\_marker**](#function-dp_frame_set_marker) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const char \* name) <br>_Name the field a receiver finds the frame by._  |
 |  size\_t | [**dp\_frame\_stage\_bits**](#function-dp_frame_stage_bits) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t i) <br>_Bits stage_ `i` _covers; 0 for a stage that did not run._ |
 |  size\_t | [**dp\_frame\_stage\_first**](#function-dp_frame_stage_first) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t i) <br>_First CADU bit stage_ `i` _covers; 0 for a stage that did not run._ |
 
@@ -1730,6 +1732,110 @@ The field is appended first, with [**dp\_frame\_add\_derived**](frame__core_8h.m
 >>> d.build()
 >>> d.read_field(d.bits(), "length")     # four octets, minus one
 3
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_set\_fixed 
+
+_Say that a field holds the described bits in every frame._ 
+```C++
+int dp_frame_set_fixed (
+    dp_frame_state_t * state,
+    const char * name
+) 
+```
+
+
+
+For a receiver: a start with other bits there is no frame. Mark a version or a spare field so. Do not mark an identifier or a sequence number, although the description gives bits for them as well: the next frame has others, and would be thrown away. Nothing is checked unless it is said here, and nothing that is sent changes.
+
+
+
+
+**Parameters:**
+
+
+* `state` the frame. 
+* `name` a field whose bits are given. 
+
+
+
+**Returns:**
+
+0, or -1 on NULL, a name no field carries, a field whose bits are not given (data, a count, a field a stage fills), or once built.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import FrameDesc
+>>> d = FrameDesc()
+>>> d.add_field("version", np.zeros(2, np.uint8))
+0
+>>> d.add_data("payload", 64)
+1
+>>> d.set_fixed("version")
+>>> d.build()
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_set\_marker 
+
+_Name the field a receiver finds the frame by._ 
+```C++
+int dp_frame_set_marker (
+    dp_frame_state_t * state,
+    const char * name
+) 
+```
+
+
+
+Needed only where no stage tells it. With a stage, the marker is the last given field ahead of what the stages cover. Without one, a header's given bits look like a marker too, and a reader refuses the description until the marker is named. Naming a second field moves the mark. Nothing that is sent changes.
+
+
+
+
+**Parameters:**
+
+
+* `state` the frame. 
+* `name` a field whose bits are given, and not an alternating run, which looks the same two bits later. 
+
+
+
+**Returns:**
+
+0, or -1 on NULL, a name no field carries, a field whose bits are not given (data, a count, a field a stage fills), an alternating run, or once built.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import FrameDesc, field_bits
+>>> d = FrameDesc()
+>>> d.add_field("sync", field_bits("0x1ACFFC1D"))
+0
+>>> d.add_field("id", np.array([0, 1, 1, 0], np.uint8))
+1
+>>> d.add_data("payload", 64)
+2
+>>> d.set_marker("sync")        # not the id behind it
+>>> d.build()
 ```
  
 

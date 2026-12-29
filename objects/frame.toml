@@ -241,6 +241,30 @@ params = [
     { name = "offset", type = "int", default = "0" },
 ]
 
+# Two marks for a receiver (docs/design/async-receiver-frame.md). They change
+# nothing that is sent.
+[[frame.methods]]
+name = "set_marker"
+arg_type = "void"
+return_type = "int"
+status_return = true
+error = "ValueError"
+error_message = "cannot be the marker: no field has the name, its bits are not given (data, a count, a field a stage fills), it is an alternating run, or the frame is already built"
+params = [
+    { name = "name", type = "const char *" },
+]
+
+[[frame.methods]]
+name = "set_fixed"
+arg_type = "void"
+return_type = "int"
+status_return = true
+error = "ValueError"
+error_message = "cannot mark the field as fixed: no field has the name, its bits are not given (data, a count, a field a stage fills), or the frame is already built"
+params = [
+    { name = "name", type = "const char *" },
+]
+
 # The object spelling of the Field text `data:LEN` (rx-frame-description.md
 # §8.2, D5): a field whose bits a data source supplies per frame. A method,
 # not Field text in add_field, because an object takes bits and a data

@@ -73,6 +73,8 @@ extern "C"
     unsigned count_fields; 
     unsigned count_unit;   
     int      count_offset; 
+    unsigned marker;
+    unsigned fixed;
   } dp_wfm_field_t;
 
   typedef enum
@@ -173,6 +175,10 @@ extern "C"
   int dp_wfm_frame_set_count (dp_wfm_frame_desc_t *d, const char *name,
                               const char *first, const char *last,
                               unsigned unit_bits, int offset);
+
+  int dp_wfm_frame_set_marker (dp_wfm_frame_desc_t *d, const char *name);
+
+  int dp_wfm_frame_set_fixed (dp_wfm_frame_desc_t *d, const char *name);
 
   int dp_wfm_frame_desc_resize (dp_wfm_frame_desc_t *d, uint64_t count,
                                 const char **why);

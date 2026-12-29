@@ -234,6 +234,13 @@ main (void)
   DP_CHECK (bits_value (mk, 16) == DP_CCSDS_415_START_SEQ);
   DP_CHECK (dp_wfm_frame_desc_max_bits (&f.desc) == gap + 144 + 8 * 1024);
   DP_CHECK (dp_wfm_frame_desc_gap (&f.desc) == DP_CCSDS_415_CODE_ONLY_SYM);
+  /* the same in every frame: the version and the spare bits, nothing else */
+  for (unsigned i = 0; i < f.desc.n_fields; i++)
+    {
+      const char *nm = f.desc.field[i].name;
+      DP_CHECK ((f.desc.field[i].fixed != 0)
+                == (!strcmp (nm, "version") || !strcmp (nm, "spare")));
+    }
   /* without its gap, and the transfer frame alone, which opens with version
      00 under the FECF: neither has one */
   for (unsigned drop = 1; drop <= 3; drop += 2)

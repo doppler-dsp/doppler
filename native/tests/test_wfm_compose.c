@@ -1159,6 +1159,7 @@ test_frame_count_json (void)
   dp_wfm_frame_desc_layout_t lay;
   uint8_t                    data[8 * 17];
   DP_REQUIRE (dp_ccsds_415_frame_desc (&f, NULL, 17, NULL) == 0);
+  DP_REQUIRE (dp_wfm_frame_set_marker (&f.desc, "start") == 0);
   DP_REQUIRE (dp_wfm_frame_desc_layout (&f.desc, &lay) == 0);
   for (size_t i = 0; i < sizeof data; i++)
     data[i] = (uint8_t)(i % 3 == 0);
@@ -1180,6 +1181,16 @@ test_frame_count_json (void)
   DP_CHECK (
       b->count_first == a->count_first && b->count_fields == a->count_fields
       && b->count_unit == a->count_unit && b->count_offset == a->count_offset);
+  unsigned marked = 0, fixed = 0;
+  for (unsigned i = 0; i < f.desc.n_fields; i++)
+    {
+      DP_CHECK_MSG (back->field[i].marker == f.desc.field[i].marker
+                        && back->field[i].fixed == f.desc.field[i].fixed,
+                    "the receiver's two marks come back on their fields");
+      marked += f.desc.field[i].marker;
+      fixed += f.desc.field[i].fixed;
+    }
+  DP_CHECK (marked == 1u && fixed == 2u);
   DP_CHECK_MSG (dp_wfm_frame_assemble_data (back, NULL, data, again, n) == n
                     && memcmp (sent, again, n) == 0,
                 "and sends the same bits, the length included");

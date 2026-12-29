@@ -666,6 +666,68 @@ int dp_frame_set_count(dp_frame_state_t *state, const char *name,
                        uint32_t unit_bits, int offset);
 
 /**
+ * @brief Name the field a receiver finds the frame by.
+ *
+ * Needed only where no stage tells it. With a stage, the marker is the last
+ * given field ahead of what the stages cover. Without one, a header's given
+ * bits look like a marker too, and a reader refuses the description until
+ * the marker is named. Naming a second field moves the mark. Nothing that is
+ * sent changes.
+ *
+ * @param state  the frame.
+ * @param name   a field whose bits are given, and not an alternating run,
+ *               which looks the same two bits later.
+ * @return 0, or -1 on NULL, a name no field carries, a field whose bits are
+ *         not given (data, a count, a field a stage fills), an alternating
+ *         run, or once built.
+ *
+ * @code
+ * >>> import numpy as np
+ * >>> from doppler.wfm import FrameDesc, field_bits
+ * >>> d = FrameDesc()
+ * >>> d.add_field("sync", field_bits("0x1ACFFC1D"))
+ * 0
+ * >>> d.add_field("id", np.array([0, 1, 1, 0], np.uint8))
+ * 1
+ * >>> d.add_data("payload", 64)
+ * 2
+ * >>> d.set_marker("sync")        # not the id behind it
+ * >>> d.build()
+ *
+ * @endcode
+ */
+int dp_frame_set_marker(dp_frame_state_t *state, const char *name);
+
+/**
+ * @brief Say that a field holds the described bits in every frame.
+ *
+ * For a receiver: a start with other bits there is no frame. Mark a version
+ * or a spare field so. Do not mark an identifier or a sequence number,
+ * although the description gives bits for them as well: the next frame has
+ * others, and would be thrown away. Nothing is checked unless it is said
+ * here, and nothing that is sent changes.
+ *
+ * @param state  the frame.
+ * @param name   a field whose bits are given.
+ * @return 0, or -1 on NULL, a name no field carries, a field whose bits are
+ *         not given (data, a count, a field a stage fills), or once built.
+ *
+ * @code
+ * >>> import numpy as np
+ * >>> from doppler.wfm import FrameDesc
+ * >>> d = FrameDesc()
+ * >>> d.add_field("version", np.zeros(2, np.uint8))
+ * 0
+ * >>> d.add_data("payload", 64)
+ * 1
+ * >>> d.set_fixed("version")
+ * >>> d.build()
+ *
+ * @endcode
+ */
+int dp_frame_set_fixed(dp_frame_state_t *state, const char *name);
+
+/**
  * @brief Append a named DATA field: @p len bits a data source fills, one
  * chunk per frame. Returns its index; -1 in C, `ValueError` from Python.
  *

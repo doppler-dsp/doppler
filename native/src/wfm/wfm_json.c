@@ -190,7 +190,7 @@ _Static_assert (DP_WFM_STAGE_USER >= DP_N_STAGE_KINDS,
 /* One numeric member of a frame's field or stage, named ONCE for both
  * directions.
  *
- * A stage carries six of these and a field three. That is the size at which
+ * A stage carries six of these and a field eight. That is the size at which
  * a hand-written emitter list and a hand-written parser list start to
  * disagree, and the disagreement is silent: every key here has a meaningful
  * zero default, so one added to the writer and forgotten in the reader
@@ -223,6 +223,8 @@ static const num_key_t FIELD_KEYS[] = {
   { "count_fields", offsetof (dp_wfm_field_t, count_fields), 0 },
   { "count_unit", offsetof (dp_wfm_field_t, count_unit), 0 },
   { "count_offset", offsetof (dp_wfm_field_t, count_offset), 2 },
+  { "marker", offsetof (dp_wfm_field_t, marker), 0 },
+  { "fixed", offsetof (dp_wfm_field_t, fixed), 0 },
 };
 #define N_FIELD_KEYS (sizeof FIELD_KEYS / sizeof *FIELD_KEYS)
 
@@ -554,11 +556,12 @@ frame_desc_obj (const dp_wfm_frame_desc_t *d)
       /* A field with bits is its Field text -- `*REPS` included -- through
          the one printer of the grammar; a DERIVED field has no text form
          and is its length and producing stage (frame-description.md F.3),
-         and a COUNT is its length and what it counts. */
-      if (f->derived_by || f->count_fields)
-        add_num_keys (fo, f, FIELD_KEYS, N_FIELD_KEYS);
-      else
+         and a COUNT is its length and what it counts. The numbers are written
+         for every field: one with bits may carry a receiver's mark, and the
+         rest are zero there. */
+      if (!f->derived_by && !f->count_fields)
         add_field_text (fo, "spec", f);
+      add_num_keys (fo, f, FIELD_KEYS, N_FIELD_KEYS);
       cJSON_AddItemToArray (fields, fo);
     }
 

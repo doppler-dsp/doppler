@@ -133,6 +133,9 @@ docs/design/async-dsss-receiver.md §1.4 states the period; this is that table a
 The FECF is the description's own CRC stage, DP\_WFM\_STAGE\_CRC16: CRC-16 with G(X) = X^16 + X^12 + X^5 + 1, preset to all ones, no final inversion (dp\_crc16\_ccitt(), DP\_CRC\_16\_IBM\_3740), which is 232.0-B-4 §4.1.4.2's.
 
 
+`version` and `spare` are marked as the same in every frame ([**dp\_wfm\_frame\_set\_fixed()**](wfm__frame_8h.md#function-dp_wfm_frame_set_fixed)), so a receiver takes a start with other bits there for no frame.
+
+
 **Field 0 is the gap, not the start sequence**, so [**dp\_wfm\_frame\_desc\_rx()**](wfm__frame_8h.md#function-dp_wfm_frame_desc_rx), which reads a receiver's sync word from field 0, refuses this description (test\_ccsds\_415\_frame.c pins the refusal). A receiver takes its marker from [**dp\_wfm\_frame\_desc\_marker()**](wfm__frame_8h.md#function-dp_wfm_frame_desc_marker): the `start` field's 16 bits.
 
 

@@ -198,6 +198,13 @@ frame's
     unsigned count_fields; /**< fields counted; 0 = not a count      */
     unsigned count_unit;   /**< bits a unit; 0 reads as 1            */
     int      count_offset; /**< added to the units: -1 for "minus 1" */
+
+    /** Non-zero on the field a receiver finds the frame by, when the caller
+        names it; see @ref dp_wfm_frame_set_marker. */
+    unsigned marker;
+    /** Non-zero on a field that holds the described bits in every frame;
+        see @ref dp_wfm_frame_set_fixed. */
+    unsigned fixed;
   } dp_wfm_field_t;
 
   /**
@@ -616,6 +623,65 @@ frame's
                               unsigned unit_bits, int offset);
 
   /**
+   * @brief Name the field a receiver finds the frame by.
+   *
+   * dp_wfm_frame_desc_marker() works the marker out where a stage tells it:
+   * the last given field ahead of what the stages cover. Without a stage a
+   * header's given bits look like a marker too, and the caller names the one
+   * to look for. Naming a second field moves the mark.
+   *
+   * @param d     the description.
+   * @param name  a field whose bits are given: a literal, or a generated
+   *              sequence that is not the alternating run.
+   * @return 0, or -1 with @p d unchanged: no field of that name, or one whose
+   *         bits are not given (data, a count, a field a stage fills), or an
+   *         alternating run, which looks the same two bits later. A marker
+   *         that a stage covers, or that stands behind a field whose bits
+   *         vary, is refused by dp_wfm_frame_desc_marker(), once every field
+   *         and stage is there.
+   *
+   * @code
+   * static const uint8_t word[8] = { 1, 1, 1, 0, 1, 0, 1, 1 };
+   * static const uint8_t id[4]   = { 0, 1, 1, 0 };
+   * const dp_wfm_seq_t w = { .kind = DP_WFM_SEQ_LITERAL, .bits = word,
+   *                          .len = 8 };
+   * const dp_wfm_seq_t i = { .kind = DP_WFM_SEQ_LITERAL, .bits = id,
+   *                          .len = 4 };
+   * const dp_wfm_seq_t p = { .kind = DP_WFM_SEQ_DATA, .len = 24 };
+   * dp_wfm_frame_desc_t d = { 0 };
+   * dp_wfm_frame_add_field (&d, "sync", &w, 1);
+   * dp_wfm_frame_add_field (&d, "id", &i, 1);
+   * dp_wfm_frame_add_field (&d, "data", &p, 1);
+   * size_t n, off, gap;
+   * // no stage says where the marker ends: refused until it is named
+   * if (dp_wfm_frame_desc_marker (&d, NULL, 0, &n, &off, &gap, NULL) == 0)
+   *   return 1;
+   * if (dp_wfm_frame_set_marker (&d, "sync") != 0
+   *     || dp_wfm_frame_desc_marker (&d, NULL, 0, &n, &off, &gap, NULL) != 0
+   *     || n != 8)
+   *   return 1;
+   * @endcode
+   */
+  int dp_wfm_frame_set_marker (dp_wfm_frame_desc_t *d, const char *name);
+
+  /**
+   * @brief Say that a field holds the described bits in every frame.
+   *
+   * For a receiver: a start with other bits there is no frame. A version or
+   * a spare field is such a field; an identifier or a sequence number is not,
+   * although a description gives bits for it as well, because the next frame
+   * has others. Nothing is checked unless it is said here.
+   *
+   * It changes nothing that is sent.
+   *
+   * @param d     the description.
+   * @param name  a field whose bits are given.
+   * @return 0, or -1 with @p d unchanged: no field of that name, or one whose
+   *         bits are not given (data, a count, a field a stage fills).
+   */
+  int dp_wfm_frame_set_fixed (dp_wfm_frame_desc_t *d, const char *name);
+
+  /**
    * @brief Give the data field the length a received count says.
    *
    * The receive side of @ref dp_wfm_frame_set_count. A receiver reads the
@@ -677,9 +743,11 @@ frame's
   /**
    * @brief The marker a receiver finds a frame by, and the gap ahead of it.
    *
-   * The marker is the last field of fixed bits ahead of the first field
-   * that a stage covers or whose bits are not known in advance. For the
-   * CCSDS 415.1-B-1 period it is the start sequence. A dotted field is
+   * The marker is the field @ref dp_wfm_frame_set_marker named, or else the
+   * last field of given bits ahead of the first field that a stage covers or
+   * whose bits are not known in advance. For the CCSDS 415.1-B-1 period it is
+   * the start sequence. With several such fields and no stage behind them,
+   * nothing says which it is, and it has to be named. A dotted field is
    * never the marker: an alternating run looks the same two symbols later,
    * and inverted one symbol later, so it gives neither place nor sign.
    *
@@ -696,7 +764,8 @@ frame's
    * @param why     on refusal, receives a static sentence naming the fix;
    *                may be NULL.
    * @return 0, or -1 with @p why set and @p len, @p off and @p gap
-   *         unwritten: the description does not lay out, no field qualifies
+   *         unwritten: the description does not lay out, the named field
+   *         does not qualify, several do and none is named, or none does
    *         (a convolutional code covers the whole frame, so with one there
    *         is no marker on the wire), a generated field does not generate,
    *         or @p max is too small.

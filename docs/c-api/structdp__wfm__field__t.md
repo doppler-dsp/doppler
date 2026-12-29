@@ -42,6 +42,8 @@ _One field of a frame — a run of bits that appears on the wire._ [More...](#de
 |  int | [**count\_offset**](#variable-count_offset)  <br> |
 |  unsigned | [**count\_unit**](#variable-count_unit)  <br> |
 |  unsigned | [**derived\_by**](#variable-derived_by)  <br> |
+|  unsigned | [**fixed**](#variable-fixed)  <br> |
+|  unsigned | [**marker**](#variable-marker)  <br> |
 |  char | [**name**](#variable-name)  <br> |
 |  size\_t | [**reps**](#variable-reps)  <br> |
 |  [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) | [**seq**](#variable-seq)  <br> |
@@ -197,6 +199,40 @@ unsigned dp_wfm_field_t::derived_by;
 
 
 0 when the caller supplies this field; otherwise the index of the producing stage, plus one. The `+1` is so a zero-initialised field is a caller-supplied one rather than silently the output of stage 0. 
+
+
+        
+
+<hr>
+
+
+
+### variable fixed 
+
+```C++
+unsigned dp_wfm_field_t::fixed;
+```
+
+
+
+Non-zero on a field that holds the described bits in every frame; see [**dp\_wfm\_frame\_set\_fixed**](wfm__frame_8h.md#function-dp_wfm_frame_set_fixed). 
+
+
+        
+
+<hr>
+
+
+
+### variable marker 
+
+```C++
+unsigned dp_wfm_field_t::marker;
+```
+
+
+
+Non-zero on the field a receiver finds the frame by, when the caller names it; see [**dp\_wfm\_frame\_set\_marker**](wfm__frame_8h.md#function-dp_wfm_frame_set_marker). 
 
 
         

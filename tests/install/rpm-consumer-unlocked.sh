@@ -28,7 +28,8 @@ for c in "--esn0 -6 --seconds 6|too weak to lock" \
     cat "$out/said" "$out/failed" >"$out/screen"
     lines="$(wc -l <"$out/screen")"
     [ "$lines" -le 22 ] || die "$what: $lines lines, not one screen"
-    wide="$(LC_ALL=C.UTF-8 awk 'length > 78' "$out/screen")"
+    # In characters: grep's are, and mawk's length, Ubuntu's awk, is in bytes.
+    wide="$(LC_ALL=C.UTF-8 grep -E '^.{79,}' "$out/screen" || true)"
     [ -z "$wide" ] || die "$what: wider than 78 columns: $wide"
     ! grep '✗' "$out/said" || die "$what: a failed check went to stdout"
     head -n 1 "$out/failed" | grep 'should lock within' >/dev/null \

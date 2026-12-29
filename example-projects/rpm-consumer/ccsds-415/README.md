@@ -31,8 +31,8 @@ lists its options, which go through `DEPS_ARGS` with make.
 
 On a clone of the repository, the project may need something newer than the
 released RPM: `make run` then stops at a compile error that names something
-doppler's headers do not have. If so, run `make package-linux` at the clone's root (it needs
-Docker), and here
+doppler's headers do not have. If so, run `make package-linux` at the clone's
+root (it needs Docker), and here
 `make install-deps DEPS_ARGS="--rpms ../../../dist/linux-packages"`.
 
 The RPM is the install, so CMake finds it with no path. Any other doppler
@@ -54,12 +54,14 @@ make plot PLOT_ARGS=--save   # writes build/out/<capture>.png instead
 for example `make run ARGS='--carrier hi --esn0 6'`, or the point's Es/N0
 4 dB over 20 s, `make run ARGS='--carrier lo --esn0 4 --seconds 20'`;
 `--help` lists them. `--verbose` adds every other figure to the table: the
-error rate's interval and the most the check allows, the slips, the
-processing time of the slowest chunk. The build is quiet unless it fails:
-`make build`, or `V=1` with any target, shows it. `--errors` prints where the bit errors fall in the
-scored stream: the first and last, the longest run, and a count for each
-tenth of it. `--drop-symbol N` and `--repeat-symbol N` force a whole-symbol
-slip at the receiver's Nth symbol, to see what the frames do across one.
+error rate's interval, the most the check allows and the loss that is, the
+time allowed for lock, the slips, the processing time of the slowest chunk.
+The build is quiet unless it fails: `make build`, or `V=1` with any target,
+shows it. `--errors` prints where the bit errors fall in the scored stream:
+the lag and the phase it is compared at, the first and last error, the
+longest run, and a count for each tenth of it. `--drop-symbol N` and
+`--repeat-symbol N` force a whole-symbol slip at the receiver's Nth symbol,
+to see what the frames do across one.
 
 ## What it runs
 
@@ -119,7 +121,8 @@ count. None is expected: the slips this example once showed are fixed
 
 ## What it checks
 
-`make run` exits non-zero unless, at each carrier:
+`make run` exits non-zero, with a sentence on stderr for each check that
+failed, unless, at each carrier:
 
 1. the lock is sustained within the point's lock allocation, 20 s from
     arrival (`DP_CCSDS_415_LOCK_S`);
@@ -261,7 +264,10 @@ the batch binary's. It draws, five times a second:
 
 A value the receiver does not have yet, such as the C/N0 while it searches,
 is drawn as "–". In a terminal narrower than 78 columns the panels are
-stacked. The other figures are in the capture, which `make plot` draws.
+stacked. The receiver's other readings are in the capture, and `make plot`
+draws the main ones. Three figures are in neither: the time the display
+itself takes, a frame's sequence number, and the place of a slip, which
+`ccsds415 --verbose` prints for the first one.
 
 It runs on one thread. The timed span is the receiver call alone; the
 drawing and the pacing fall outside it. By default each chunk is held to

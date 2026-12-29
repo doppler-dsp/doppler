@@ -117,15 +117,15 @@ One new part, used by the receiver, the pool and anyone with a stream of symbols
 
 **What is counted:**
 
-- A frame whose check is good always counts, so the count of good frames is exactly the number given out.
+- Every frame given out counts as good, and no other does.
 - A frame whose check is bad counts only if its start lies in no good frame. Of two bad ones that overlap, the earlier counts. So a bad frame is counted only when nothing that could still turn out good covers its start: at most one longest frame later.
 - A bad frame covers its stated length. One whose first codeword failed has none, and covers the shortest legal frame.
-- A start with a length that no frame can have, or with a wrong fixed header bit, is no frame and is not counted. At 4 dB without coding that hides 4.9 % of the true frames.
+- A start with a length that no frame can have, or with a wrong fixed header bit, is no frame and is not counted. At 4 dB without coding that hides 4.9 % of the true frames, and about 8.4 % of the shortest, where an error in any of the three low length bits makes the length impossible.
 - A frame whose start was missed is not seen either. The text for `fer()` says both.
 
 A simpler rule, no second count inside a frame already counted, was refused: in a model it left out 5.8 % of the good 8-octet frames at 6 dB, because a true frame with a damaged length hides the ones behind it.
 
-**So the meter reads somewhat low for short frames**, because a damaged length covers the frames behind it. In a model without coding, of the frames whose start was found, true against counted: 0.143 against 0.126 for 8 octets at 6 dB, 0.766 against 0.760 for 72 octets. With BCH, the noise after a signal adds 0.19 bad frames for each time the receiver lets go, and a long frame that fails in its first codeword can count more than once. The reader's report measures these. The tests take the true rate from the frames sent, never from the meter.
+**So the meter reads somewhat low for short frames**, because a damaged length covers the frames behind it. In a model without coding, of the frames whose start was found, true against counted: 0.143 against 0.126 for 8 octets at 6 dB, 0.766 against 0.760 for 72 octets. With BCH, the 900 symbols of noise before the receiver lets go (0.3 s at the test rate) add 0.19 bad frames each time, and a long frame that fails in its first codeword can count more than once. The reader's report measures these. The tests take the true rate from the frames sent, never from the meter.
 
 **A false good frame** is rare and not impossible. Without coding, random data looks like a start once in 1,928 symbols, and a 16-bit CRC lets one in 65,536 through: one false frame in about 126 million symbols of random data for each receiver, 12 hours at the test rate of 3,000 a second. So a frame is refused when a field that the standard fixes is wrong, such as the version and the spare bits (16 times fewer), and when it starts inside a good frame already given out.
 
@@ -148,7 +148,7 @@ A simpler rule, no second count inside a frame already counted, was refused: in 
 
 ## Cost
 
-- **Memory:** the longest frame is 9,408 symbols with BCH, and the start sequence 16. That is under 10 kB for each receiver at one byte a symbol. The saved state is these symbols and how far they were read. The starts and the frames already given out are found again from them. A state saved with another description is refused.
+- **Memory:** the longest frame is 9,408 symbols with BCH, and the start sequence 16. That is under 10 kB for each receiver at one byte a symbol. The saved state is these symbols, how far they were read, and two places in the stream: the furthest end of a good frame whose start has left the store, and the same for a counted bad one. A stored start before that end lies inside such a frame. All else is found again from the symbols. A state saved with another description is refused.
 - **Time:** one comparison of 16 bits a symbol, always, and one decoding for each start found. Random data looks like a start about once in 1,900 symbols. It is timed at 4 dB with long frames, where most fail, as well as on strong signals, with the pool's two-moment benchmark ([#4192](https://github.com/doppler-dsp/doppler/issues/4192)); the limit is no row slower by more than 3 %.
 
 ## What to expect at 4 dB
@@ -175,24 +175,25 @@ That report also decides how BCH comes in. Python cannot supply a stage of its o
 
 The code, the frame reader and the receiver have their own reports. The table is theirs.
 
-| claim                                         | check                                                                                                                                                    |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| False good frames stay at the rate worked out | noise and random data: false starts, and good checks, counted against their rates                                                                        |
-| The meter agrees with the frames              | its good count equals the frames given out, 4 to 10 dB, short and long frames, damaged lengths included                                                  |
-| Many starts at once                           | data that holds the start sequence every 16 symbols: every frame right, and the time measured                                                            |
-| Place and sign are right                      | runs of any length, from a one and from a zero, both polarities                                                                                          |
-| Frames may follow each other                  | no gap, with 0, 8 and 64 idle symbols between them                                                                                                       |
-| A wrong length holds nothing up               | a good frame right after one with a wrong length comes out with its own last symbol                                                                      |
-| Frames are lost only to bit errors            | frame error rate, short and long frames, 4 to 8 dB, 2.2 and 2.8 GHz, against the one the measured bit error rate gives, with the starts missed added     |
-| The symbol rate is a setting                  | the same at a second symbol rate ([#4220](https://github.com/doppler-dsp/doppler/issues/4220))                                                           |
-| BCH and the randomizer are the standard's     | the sequence's first 40 bits, from the standard; every single error corrected and every double error detected, over all positions                        |
-| Coded frames are lost as the code predicts    | frame error rate against the one worked out from the measured bit error rate, with the starts missed added: 1.7 % at 4 dB, for every frame, coded or not |
-| Every length works                            | 1 to 1,017 octets, a new length for each frame                                                                                                           |
-| The sign holds                                | a frame with a long run of equal bits, in both polarities, comes out right                                                                               |
-| Any chunking gives the same frames            | the chunk test the receiver has, frames included                                                                                                         |
-| Save and restore in the middle of a frame     | the frame still comes out, and the outer one when the save was between the inner frame's end and its own                                                 |
-| An earlier start wins                         | a frame in another one's data: both come out, and the count is two                                                                                       |
-| The pool gives each satellite's own frames    | the Starlink scene, each satellite with its own identifier in the header                                                                                 |
+| claim                                                     | check                                                                                                                                                    |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| False good frames stay at the rate worked out             | noise and random data: false starts, and good checks, counted against their rates                                                                        |
+| The meter agrees with the frames                          | its good count equals the frames given out, 4 to 10 dB, short and long frames, damaged lengths included                                                  |
+| Many starts at once                                       | data that holds the start sequence every 16 symbols: every frame right, and the time measured                                                            |
+| Place and sign are right                                  | runs of any length, from a one and from a zero, both polarities                                                                                          |
+| Frames may follow each other                              | no gap, with 0, 8 and 64 idle symbols between them                                                                                                       |
+| A wrong length holds nothing up                           | a good frame right after one with a wrong length comes out with its own last symbol                                                                      |
+| Frames are lost only to bit errors                        | frame error rate, short and long frames, 4 to 8 dB, 2.2 and 2.8 GHz, against the one the measured bit error rate gives, with the starts missed added     |
+| The symbol rate is a setting                              | the same at a second symbol rate ([#4220](https://github.com/doppler-dsp/doppler/issues/4220))                                                           |
+| BCH and the randomizer are the standard's                 | the sequence's first 40 bits, from the standard; every single error corrected and every double error detected, over all positions                        |
+| Coded frames are lost as the code predicts                | frame error rate against the one worked out from the measured bit error rate, with the starts missed added: 1.7 % at 4 dB, for every frame, coded or not |
+| Every length works                                        | 1 to 1,017 octets, a new length for each frame                                                                                                           |
+| The sign holds                                            | a frame with a long run of equal bits, in both polarities, comes out right                                                                               |
+| Any chunking gives the same frames                        | the chunk test the receiver has, frames included                                                                                                         |
+| Save and restore in the middle of a frame                 | the frame still comes out, and the outer one when the save was between the inner frame's end and its own                                                 |
+| Save and restore after a frame's start has left the store | with a false start near its end still open: the same frames and the same two counts as a run without the break                                           |
+| An earlier start wins                                     | a frame in another one's data: both come out, and the count is two                                                                                       |
+| The pool gives each satellite's own frames                | the Starlink scene, each satellite with its own identifier in the header                                                                                 |
 
 ## Not here
 

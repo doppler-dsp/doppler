@@ -57,7 +57,8 @@ double sample_period_ns ();
 // owner's allowed loss is doppler#3157's to set.
 constexpr double LOSS_DB = 1.13;
 
-// The Es/N0 from which every frame sent has to be read, dB.
+// The Es/N0 from which every frame sent has to be read, dB. Read, not
+// passed: at 10 dB a long frame still loses a bit now and then.
 constexpr double ALL_FRAMES_ESN0_DB = 10.0;
 
 // What a run is. The defaults are the batch binary's; the TUI changes the
@@ -66,7 +67,7 @@ struct Options
 {
   std::vector<double> carriers;
   double esn0_db = ALL_FRAMES_ESN0_DB; // 6 dB above the point's 4 dB
-  double seconds = 10.0; // signal after the lead-in: four whole frames
+  double seconds = 10.0; // signal after the lead-in: five whole frames
   size_t chunk = 4096;   // samples a push into the receiver
   std::string out = "."; // directory the captures go to
   bool paced = false;    // the TUI's: hold each chunk to real time

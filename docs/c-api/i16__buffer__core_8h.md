@@ -665,8 +665,8 @@ Zero-copy view of the next `n` samples, one record each.
 >>> buf.write(np.array([10, 20, 30, 40], dtype=np.int16).view(IQ16))
 True
 >>> view = buf.wait(2)
->>> view.dtype
-dtype([('i', '<i2'), ('q', '<i2')])
+>>> view.dtype.names
+('i', 'q')
 >>> view.shape
 (2,)
 >>> view.tolist()

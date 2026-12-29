@@ -422,6 +422,7 @@ BurstCaptureObj_detections_get_dtype (void)
 {
   PyObject      *names = NULL, *formats = NULL;
   PyObject      *offsets = NULL, *spec = NULL;
+  PyObject      *numpy = NULL, *record = NULL, *pair = NULL;
   PyArray_Descr *out = NULL;
   if (BurstCaptureObj_detections_dtype)
     {
@@ -453,9 +454,23 @@ BurstCaptureObj_detections_get_dtype (void)
                         (Py_ssize_t)sizeof (dp_burst_capture_detection_t));
   if (!spec)
     goto done;
-  if (!PyArray_DescrConverter (spec, &out))
+  /* numpy.record as the row type: rows[0].name reads a field as
+     rows[0]["name"] does. The layout is unchanged. */
+  numpy = PyImport_ImportModule ("numpy");
+  if (!numpy)
+    goto done;
+  record = PyObject_GetAttrString (numpy, "record");
+  if (!record)
+    goto done;
+  pair = PyTuple_Pack (2, record, spec);
+  if (!pair)
+    goto done;
+  if (!PyArray_DescrConverter (pair, &out))
     out = NULL;
 done:
+  Py_XDECREF (pair);
+  Py_XDECREF (record);
+  Py_XDECREF (numpy);
   Py_XDECREF (names);
   Py_XDECREF (formats);
   Py_XDECREF (offsets);
@@ -670,6 +685,7 @@ BurstCaptureObj_events_get_dtype (void)
 {
   PyObject      *names = NULL, *formats = NULL;
   PyObject      *offsets = NULL, *spec = NULL;
+  PyObject      *numpy = NULL, *record = NULL, *pair = NULL;
   PyArray_Descr *out = NULL;
   if (BurstCaptureObj_events_dtype)
     {
@@ -703,9 +719,23 @@ BurstCaptureObj_events_get_dtype (void)
                         (Py_ssize_t)sizeof (dp_burst_capture_event_t));
   if (!spec)
     goto done;
-  if (!PyArray_DescrConverter (spec, &out))
+  /* numpy.record as the row type: rows[0].name reads a field as
+     rows[0]["name"] does. The layout is unchanged. */
+  numpy = PyImport_ImportModule ("numpy");
+  if (!numpy)
+    goto done;
+  record = PyObject_GetAttrString (numpy, "record");
+  if (!record)
+    goto done;
+  pair = PyTuple_Pack (2, record, spec);
+  if (!pair)
+    goto done;
+  if (!PyArray_DescrConverter (pair, &out))
     out = NULL;
 done:
+  Py_XDECREF (pair);
+  Py_XDECREF (record);
+  Py_XDECREF (numpy);
   Py_XDECREF (names);
   Py_XDECREF (formats);
   Py_XDECREF (offsets);
@@ -1090,10 +1120,14 @@ BurstCaptureObj_set_state (BurstCaptureObject *self, PyObject *arg)
       PyErr_SetString (PyExc_TypeError, "set_state expects bytes");
       return NULL;
     }
-  if ((size_t)PyBytes_GET_SIZE (arg)
-      != dp_burst_capture_state_bytes (self->handle))
+  size_t _need = dp_burst_capture_state_bytes (self->handle);
+  if ((size_t)PyBytes_GET_SIZE (arg) != _need)
     {
-      PyErr_SetString (PyExc_ValueError, "state blob size mismatch");
+      PyErr_Format (PyExc_ValueError,
+                    "state blob size mismatch: got %zd bytes, this object"
+                    " needs %zu; it was saved by another version or with"
+                    " another configuration, or it is damaged",
+                    PyBytes_GET_SIZE (arg), _need);
       return NULL;
     }
   int _rc = dp_burst_capture_set_state (self->handle, PyBytes_AS_STRING (arg));

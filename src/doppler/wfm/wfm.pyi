@@ -5,6 +5,8 @@ import numpy as np
 import numpy.typing as npt
 from numpy.typing import NDArray
 
+from doppler.ber import RateInterval as RateInterval
+
 @final
 class FrameCheck(tuple[int, int, int, int, int, int, int]):
     """What checking one received frame found. `passed` is the verdict and
@@ -65,59 +67,6 @@ class FrameCheck(tuple[int, int, int, int, int, int, int]):
     @property
     def symbols(self) -> int:
         """Symbol errors repaired across the frame."""
-
-@final
-class RateInterval(tuple[float, float, float, float, float, int, int]):
-    """Error-rate point estimate with a Gamma/chi-square confidence interval.
-    Assert on `lo`, never `p_hat`.
-
-    Attributes
-    ----------
-    p_hat : float
-        Point estimate: unbiased `(r-1)/(N-1)` for r >= 2, `r/N` at r = 1, 0 at r = 0, NAN when N = 0.
-    lo : float
-        Lower confidence limit.
-    hi : float
-        Upper confidence limit.
-    rel : float
-        Relative standard error `1/sqrt(r)`.
-    conf : float
-        Confidence level used.
-    errors : int
-        `r`.
-    symbols : int
-        `N` (or bits, for a BER).
-    """
-
-    @property
-    def p_hat(self) -> float:
-        """Point estimate: unbiased `(r-1)/(N-1)` for r >= 2, `r/N` at r = 1, 0
-        at r = 0, NAN when N = 0.
-        """
-
-    @property
-    def lo(self) -> float:
-        """Lower confidence limit."""
-
-    @property
-    def hi(self) -> float:
-        """Upper confidence limit."""
-
-    @property
-    def rel(self) -> float:
-        """Relative standard error `1/sqrt(r)`."""
-
-    @property
-    def conf(self) -> float:
-        """Confidence level used."""
-
-    @property
-    def errors(self) -> int:
-        """`r`."""
-
-    @property
-    def symbols(self) -> int:
-        """`N` (or bits, for a BER)."""
 
 @final
 class PN:

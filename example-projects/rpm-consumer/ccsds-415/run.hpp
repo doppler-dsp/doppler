@@ -235,8 +235,8 @@ public:
   }
   // The last `n` symbols the receiver returned, or as many as there are.
   std::vector<cf32> last_symbols (size_t n) const;
-  // The symbols' amplitude: the mean of |I| over the run's first `n`, so it
-  // is one figure for the whole run. NAN until there are that many.
+  // The symbols' amplitude: the mean of |I| over the first `n` from the lock
+  // on, so it is one figure for the whole run. NAN until there are that many.
   double symbol_level (size_t n) const;
   // The processing time per sample over the run so far, ns: the receiver
   // call alone.

@@ -54,6 +54,8 @@ int dp_ccsds_415_frame_desc (dp_ccsds_415_frame_t           *f,
                              const dp_ccsds_415_frame_cfg_t *cfg,
                              size_t data_octets, const char **why);
 
+const dp_wfm_frame_desc_t *dp_ccsds_415_frame_default (void);
+
 size_t dp_ccsds_415_period (const dp_ccsds_415_frame_cfg_t *cfg,
                             const uint8_t *data, size_t data_octets,
                             uint8_t *out, size_t max_out, size_t *data_off,

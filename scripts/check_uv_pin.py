@@ -56,12 +56,9 @@ The lock itself is checked by ``make lint-uv-lock``: the committed uv.lock
 must be exactly what the pinned uv writes, which no amount of pin-checking
 can establish.
 
-Usage:  python3 scripts/check_uv_pin.py [--root DIR] [--print-version]
-                                        [--base REF]
-Exit 0 when the pin is exact and every installer reads it. With
-``--print-version``, print the pinned version (the Makefile's UV_VERSION).
-Runs on the floor Python: ``yaml`` is imported only by the check itself, and
-the pin is read without ``tomllib``.
+Usage:  python3 scripts/check_uv_pin.py [--root DIR] [--base REF]
+Exit 0 when the pin is exact and every installer reads it. The pin is read by
+``scripts/uv-pin.sh``, which make's UV_VERSION asks too.
 """
 
 from __future__ import annotations
@@ -88,7 +85,6 @@ _SKIP_FILES = (
     "src/doppler/tests/test_uv_pin_gate.py",
 )
 
-_EXACT = re.compile(r"==\d+\.\d+\.\d+")
 #: A reference to the pin variable: ${UV_VERSION}, $(UV_VERSION),
 #: $UV_VERSION, or a workflow expression naming uv_version.
 _READS_PIN = re.compile(
@@ -312,29 +308,19 @@ def read_bare_uv_allow(root: Path) -> tuple[dict[str, str], list[str]]:
 def read_pin(root: Path) -> tuple[str | None, str | None]:
     """(``X.Y.Z``, None) for an exact pin, else (None, the problem).
 
-    A line scan of the ``[tool.uv]`` table rather than ``tomllib``, which the
-    floor Python (3.9) does not have; rule 1 is what makes the scan sound --
-    a pin it cannot read is a pin the gate refuses.
+    ``uv-pin.sh`` is the one reader, the same that make asks; rule 1 is its
+    refusal.
     """
-    text = (root / "pyproject.toml").read_text(encoding="utf-8")
-    in_table, value = False, None
-    for line in text.splitlines():
-        s = line.strip()
-        if s.startswith("["):
-            in_table = s == "[tool.uv]"
-            continue
-        m = re.match(r'required-version\s*=\s*"([^"]*)"', s)
-        if in_table and m:
-            value = m.group(1)
-    if value is None:
-        return None, "pyproject.toml has no [tool.uv] required-version"
-    if not _EXACT.fullmatch(value):
-        return None, (
-            f'pyproject.toml: required-version = "{value}" is not an exact '
-            '"==X.Y.Z" pin; two uv versions inside a range can write '
-            "different lock bytes"
-        )
-    return value[2:], None
+    r = subprocess.run(
+        [
+            "sh",
+            (ROOT / "scripts" / "uv-pin.sh").as_posix(),
+            (root / "pyproject.toml").as_posix(),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    return (r.stdout.strip() or None), (r.stderr.strip() or None)
 
 
 def _files(root: Path) -> list[str]:
@@ -549,7 +535,7 @@ def _steps_using_setup_uv(doc: object) -> list[dict]:
 
 def setup_uv_offenders(root: Path, files: list[str]) -> tuple[list[str], int]:
     """(problems with setup-uv steps, steps in the composite action)."""
-    import yaml  # the check needs it; --print-version must not
+    import yaml
 
     bad: list[str] = []
     in_composite = 0
@@ -588,7 +574,6 @@ def setup_uv_offenders(root: Path, files: list[str]) -> tuple[list[str], int]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root", type=Path, default=ROOT)
-    ap.add_argument("--print-version", action="store_true")
     ap.add_argument(
         "--base",
         default=None,
@@ -599,13 +584,6 @@ def main() -> int:
     root = args.root.resolve()
 
     pin, problem = read_pin(root)
-    if args.print_version:
-        if pin is None:
-            print(f"check_uv_pin: {problem}", file=sys.stderr)
-            return 1
-        print(pin)
-        return 0
-
     bad = [problem] if problem else []
     uv_toml = root / "uv.toml"
     if uv_toml.is_file() and re.search(

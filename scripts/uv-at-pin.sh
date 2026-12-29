@@ -1,7 +1,7 @@
 #!/bin/sh
 # uv-at-pin.sh -- let any installed uv run doppler's make targets.
 #
-#   sh scripts/uv-at-pin.sh <python> [<PATH separator>]
+#   sh scripts/uv-at-pin.sh [<PATH separator>]
 #
 # Prints the directory to put first on PATH, holding the uv at doppler's pin,
 # or nothing when the uv on PATH will do. The Makefile runs it at parse time.
@@ -23,7 +23,6 @@
 # install-uv-pin.sh is for a box with no uv to ask; it runs astral's
 # installer, which needs `unzip` on Windows, and Git for Windows has none.
 #
-# <python> runs check_uv_pin.py, which reads the pin; it may be several words.
 # <PATH separator> `;` says a native Windows make reads the answer, so it is
 # spelled C:/... rather than /c/...
 #
@@ -40,7 +39,7 @@
 # is not tried, and the caller goes on as after the failure it remembers.
 set -eu
 
-python=$1 separator=${2:-:}
+separator=${1:-:}
 
 command -v uv >/dev/null 2>&1 || exit 0
 said=$(uv cache dir 2>&1 >/dev/null) || :
@@ -55,9 +54,7 @@ if [ -n "${DP_UV_PIN_FAILED:-}" ]; then
     exit 1
 fi
 
-# shellcheck disable=SC2086 # several words: "uv run --no-project python"
-pin=$($python scripts/check_uv_pin.py --print-version)
-pin=$(printf %s "$pin" | tr -d '\r')
+pin=$(sh scripts/uv-pin.sh)
 
 cache=${XDG_CACHE_HOME:-}
 if [ -z "$cache" ] && [ -n "${LOCALAPPDATA:-}" ] &&

@@ -28,6 +28,7 @@
 * `#include "doppler/conv_enc/conv_enc_core.h"`
 * `#include "doppler/viterbi/viterbi_core.h"`
 * `#include "doppler/rs_codec/rs_codec_core.h"`
+* `#include "doppler/bch_codec/bch_codec_core.h"`
 * `#include "doppler/interleaver/interleaver_core.h"`
 * `#include "doppler/correlator/correlator_core.h"`
 * `#include "doppler/f32_to_i8/f32_to_i8_core.h"`

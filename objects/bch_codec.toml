@@ -1,0 +1,87 @@
+# bch_codec — the BCH codec, as an object over the `bch` c_dep, as `rs_codec`
+# is over `rs`. The component is not called `bch` because jm would then
+# generate `dp_bch_encode`, which is the kernel this wraps.
+#
+# No running state, so no serialization: declared in
+# `scripts/.serializable-stateless`.
+[bch_codec]
+arg_type = "uint8_t"
+return_type = "uint8_t"
+mutable = "false"
+no_state = "true"
+no_step = "true"
+no_reset = "true"
+class_name = "Bch"
+create_error = "ValueError"
+create_error_message = "Bch: not a usable code — poly needs its x**0 term, n must be more than the degree of poly and at most the order of x modulo poly, and invert must fit in the parity bits. The defaults describe one code together: for another one give n, poly, invert and filler"
+depends_on = [{ name = "bch", link = true }]
+fragment = "generated"
+
+[[bch_codec.init_params]]
+name = "n"
+type = "uint32_t"
+default = "63"
+doc = "Bits in a codeword, without the filler. Fewer than the polynomial allows is a shortened code."
+
+# 0xC5 is x^7 + x^6 + x^2 + 1 (231.0-B-4 3.3.2).
+[[bch_codec.init_params]]
+name = "poly"
+type = "uint32_t"
+default = "197"
+doc = "The generator polynomial: bit `i` is `x**i`, with the top bit included. Its degree is the number of parity bits. The default 197 is `x**7 + x**6 + x**2 + 1`."
+
+[[bch_codec.init_params]]
+name = "invert"
+type = "uint32_t"
+default = "127"
+doc = "Which parity bits are sent inverted: bit `i` is the parity bit of `x**i`. The default inverts all seven of the default code's."
+
+[[bch_codec.init_params]]
+name = "filler"
+type = "uint32_t"
+default = "1"
+doc = "Zeros sent after the parity. The decoder does not read them."
+
+[[bch_codec.init_params]]
+name = "correct"
+type = "bool"
+default = "true"
+doc = "True corrects one error in a codeword. False refuses every word that is not a codeword."
+
+# ── methods ─────────────────────────────────────────────────────────────────
+
+[[bch_codec.methods]]
+name = "encode"
+arg_type = "uint8_t"
+return_type = "uint8_t"
+variable_output = true
+pass_capacity = true
+
+# In place, like ReedSolomon.decode: `out = true` asks for a writeable array.
+[[bch_codec.methods]]
+name = "decode"
+arg_type = "void"
+return_type = "int"
+params = [{ name = "codeword", type = "uint8_t[]", out = true }]
+
+[[bch_codec.methods]]
+name = "syndrome"
+arg_type = "void"
+return_type = "int"
+params = [{ name = "codeword", type = "uint8_t[]" }]
+
+[[bch_codec.properties]]
+name = "n"
+type = "size_t"
+
+[[bch_codec.properties]]
+name = "k"
+type = "size_t"
+
+[[bch_codec.properties]]
+name = "length"
+type = "size_t"
+
+[[bch_codec.properties]]
+name = "correct"
+type = "bool"

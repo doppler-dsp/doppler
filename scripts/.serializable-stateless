@@ -58,6 +58,7 @@
 # pipeline is bit-identical whether or not it came back. Resume by opening a
 # new log and appending: the annotations already on disk are the record, and
 # a sidecar can be rendered over any number of them.
+bch_codec
 burst_demod
 dp_event_log
 dp_interrupt_guard

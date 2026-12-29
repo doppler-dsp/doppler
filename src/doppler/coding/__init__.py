@@ -2,8 +2,9 @@
 any standard's picks. `ConvEncoder` and `Viterbi` are the two directions of a
 rate-1/n convolutional code and both take the generator polynomials;
 `ReedSolomon` is both directions of an RS code over `GF(2**J)` and takes the
-five numbers that define one. A caller names their own code rather than
-choosing from a menu.
+five numbers that define one; `Bch` is both directions of a code that
+corrects a single bit error, by default the one of CCSDS 231.0-B-4. A caller
+names their own code rather than choosing from a menu.
 
 `ccsds_tm` holds CCSDS 131.0-B's configuration of these, the way any other
 caller would — and note that a standard adds things that are NOT properties
@@ -26,6 +27,10 @@ dtype('uint8')
 >>> rs = ReedSolomon(nroots=32)             # RS(255,223), corrects 16
 >>> rs.n, rs.k, rs.e
 (255, 223, 16)
+>>> from doppler.coding import Bch
+>>> bch = Bch()                             # (63,56), corrects one bit
+>>> bch.n, bch.k, bch.length
+(63, 56, 64)
 
 """
 
@@ -38,6 +43,7 @@ if _sys.platform == "win32" and hasattr(_os, "add_dll_directory"):
 del _os, _sys
 
 from .coding import (  # noqa: E402
+    Bch,
     ConvEncoder,
     Deinterleaver,
     Interleaver,
@@ -51,4 +57,5 @@ __all__ = [
     "ReedSolomon",
     "Interleaver",
     "Deinterleaver",
+    "Bch",
 ]

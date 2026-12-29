@@ -886,6 +886,243 @@ class ReedSolomon:
         """
 
 @final
+class Bch:
+    """A BCH code that corrects a single bit error, or only detects errors.
+
+    Other BCH codes correct two errors or more. This is not a decoder for
+    those.
+
+    With no arguments it is the (63,56) code of CCSDS 231.0-B-4, sent as 64
+    bits, and it corrects. The four numbers describe one code together: for
+    another code, give all four.
+
+    Parameters
+    ----------
+    n : int, default 63
+        Bits in a codeword, without the filler. Fewer than the polynomial
+        allows is a shortened code.
+    poly : int, default 197
+        The generator polynomial: bit `i` is `x**i`, with the top bit included.
+        Its degree is the number of parity bits. The default 197 is `x**7 +
+        x**6 + x**2 + 1`.
+    invert : int, default 127
+        Which parity bits are sent inverted: bit `i` is the parity bit of
+        `x**i`. The default inverts all seven of the default code's.
+    filler : int, default 1
+        Zeros sent after the parity. The decoder does not read them.
+    correct : bool, default True
+        True corrects one error in a codeword. False refuses every word that is
+        not a codeword.
+
+    Raises
+    ------
+    ValueError
+        If construction fails. The exception message is ``Bch: not a usable
+        code — poly needs its x**0 term, n must be more than the degree of poly
+        and at most the order of x modulo poly, and invert must fit in the
+        parity bits. The defaults describe one code together: for another one
+        give n, poly, invert and filler``.
+
+    Examples
+    --------
+    >>> from doppler.coding import Bch
+    >>> code = Bch()                       # CCSDS 231.0-B-4
+    >>> code.n, code.k, code.length
+    (63, 56, 64)
+    >>> hamming = Bch(n=15, poly=0x13, invert=0, filler=0)
+    >>> hamming.n, hamming.k, hamming.length
+    (15, 11, 15)
+
+    """
+
+    def __init__(
+        self,
+        n: int = 63,
+        poly: int = 197,
+        invert: int = 127,
+        filler: int = 1,
+        correct: bool = True,
+    ) -> None: ...
+    def encode(
+        self,
+        x: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
+        out: npt.NDArray[np.uint8] | None = None,
+    ) -> NDArray[np.uint8]:
+        """Encode `k` information bits into the `length` bits that are sent.
+
+        The information bits come first and unchanged, then the parity, then
+        the filler.
+
+        Parameters
+        ----------
+        x : npt.NDArray[np.uint8] | bytes | bytearray | memoryview
+            Exactly `k` bits, one per element, first sent first.
+        out : npt.NDArray[np.uint8] | None
+            Receives `length` bits; may be in.
+
+        Returns
+        -------
+        NDArray[np.uint8]
+            `length`, or 0 if n_in is not `k` or out is too small.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.coding import Bch
+        >>> code = Bch()
+        >>> bits = np.ones(code.k, np.uint8)
+        >>> word = code.encode(bits)
+        >>> word.size, code.decode(word)
+        (64, 0)
+
+        """
+
+    def encode_max_out(self, n_in: int, /) -> int:
+        """Bits dp_bch_codec_encode() writes: a whole codeword, `length`.
+
+        Parameters
+        ----------
+        n_in : int
+            Ignored: a codeword has one length.
+
+        Returns
+        -------
+        int
+            `length`, in bits.
+        """
+
+    def decode(self, codeword: npt.NDArray[np.uint8]) -> int:
+        """Decode one received codeword, IN PLACE.
+
+        The information is the first `k` bits of the word afterwards. A word
+        with three or more errors can be corrected to a wrong codeword, so
+        check a CRC over the whole message as well.
+
+        Parameters
+        ----------
+        codeword : npt.NDArray[np.uint8]
+            `length` bits, as received. Changed only when a bit is corrected.
+
+        Returns
+        -------
+        int
+            0 for a codeword, 1 when one bit was corrected, -1 when the word is
+            refused, -2 when codeword_len is not `length`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.coding import Bch
+        >>> code = Bch()
+        >>> sent = code.encode(np.ones(code.k, np.uint8))
+        >>> word = sent.copy()
+        >>> word[7] ^= 1                       # one error: corrected
+        >>> code.decode(word), bool((word == sent).all())
+        (1, True)
+        >>> word[[7, 30]] ^= 1                 # two: refused, bits left alone
+        >>> code.decode(word)
+        -1
+        >>> word[30] ^= 1
+        >>> Bch(correct=False).decode(word)    # detecting only, one is refused
+        -1
+
+        """
+
+    def syndrome(
+        self,
+        codeword: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
+    ) -> int:
+        """The syndrome of one received codeword: zero for a codeword.
+
+        Parameters
+        ----------
+        codeword : npt.NDArray[np.uint8] | bytes | bytearray | memoryview
+            `length` bits, as received.
+
+        Returns
+        -------
+        int
+            The remainder by `g(x)`, bit `i` for `x**i`, or -2 when
+            codeword_len is not `length`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.coding import Bch
+        >>> code = Bch()
+        >>> word = code.encode(np.zeros(code.k, np.uint8))
+        >>> code.syndrome(word)
+        0
+        >>> word[code.n - 1] ^= 1              # the parity bit of x**0
+        >>> code.syndrome(word)
+        1
+
+        """
+
+    @property
+    def n(self) -> int:
+        """Bits in a codeword, without the filler."""
+
+    @property
+    def k(self) -> int:
+        """Information bits in a codeword."""
+
+    @property
+    def length(self) -> int:
+        """Bits sent for one codeword, the filler included."""
+
+    @property
+    def correct(self) -> bool:
+        """Whether the decoder corrects one error or only detects."""
+
+    def destroy(self) -> None:
+        """Release the underlying C resources immediately.
+
+        Ordinarily unnecessary: the resources are freed when the object is
+        garbage-collected. Call this to release them at a definite point
+        instead, or use the object as a context manager, which calls it on
+        exit.
+
+        Idempotent: calling it again on an already-released object does
+        nothing. Every other method raises ``RuntimeError`` once it has run.
+        """
+
+    def __enter__(self) -> "Bch":
+        """Enter a context manager, returning this object.
+
+        Lets a Bch be used in a `with` statement so its C resources are
+        released deterministically on exit rather than at collection time.
+
+        Returns
+        -------
+        Bch
+            This same object, not a copy.
+        """
+
+    def __exit__(
+        self,
+        exc_type: object | None = ...,
+        exc: object | None = ...,
+        tb: object | None = ...,
+        /,
+    ) -> None:
+        """Exit a context manager, releasing the Bch.
+
+        Equivalent to calling `destroy()`. Returns ``None``, so an exception
+        raised inside the `with` body propagates normally; this never
+        suppresses one.
+
+        Parameters
+        ----------
+        exc_type : object | None
+            Exception class, or None. Ignored.
+        exc : object | None
+            Exception instance, or None. Ignored.
+        tb : object | None
+            Traceback object, or None. Ignored.
+        """
+
+@final
 class Interleaver:
     """Build an interleaver over a rows x cols block of unit_bits units.
 

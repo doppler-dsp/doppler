@@ -19,6 +19,9 @@ This inheritance list is sorted roughly, but not completely, alphabetically:
 * **struct** [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) _Composed receiver state._ 
 * **struct** [**dp\_async\_dsss\_receiver\_status\_t**](structdp__async__dsss__receiver__status__t.md) _One consistent picture of what the receiver is doing, by value._ 
 * **struct** [**dp\_awgn\_state\_t**](structdp__awgn__state__t.md) _AWGN generator state (opaque to callers; use the API)._ 
+* **struct** [**dp\_bch\_code\_t**](structdp__bch__code__t.md) _A single-error-correcting BCH code, and how it is sent._ 
+* **struct** [**dp\_bch\_codec\_state\_t**](structdp__bch__codec__state__t.md) _One code, and whether its decoder corrects._ 
+* **struct** [**dp\_bch\_t**](structdp__bch__t.md) _A code and the sizes that follow from it._ 
 * **struct** [**dp\_ber\_align\_t**](structdp__ber__align__t.md) _Where the recovered stream sits against truth, and how sure._ 
 * **struct** [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) _A rate with its exact interval. Assert on_ `lo` _, never on_`p_hat` _._
 * **struct** [**dp\_ber\_lock\_window\_t**](structdp__ber__lock__window__t.md) _When a link locked, and whether it then stayed locked._ 

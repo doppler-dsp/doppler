@@ -336,7 +336,7 @@ native/inc/doppler/
 │                                  async_dsss_pool/
 ├── modulation/                    mpsk/ (M-PSK map and demap: hard, soft, differential)
 ├── coding/
-│   ├── fec/                       conv_enc/ viterbi/ rs_codec/ (cores conv/, rs/ nest)
+│   ├── fec/                       conv_enc/ viterbi/ rs_codec/ bch_codec/ (cores conv/, rs/, bch/ nest)
 │   ├── crc/                       dp_crc16.h (error detection, the frame trailer)
 │   ├── interleaving/              interleaver/ (dp_interleave.h)
 │   └── ccsds/                     ccsds/ ccsds_tm/

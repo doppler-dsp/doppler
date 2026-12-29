@@ -60,6 +60,8 @@
 
 #include "doppler/rs_codec/rs_codec_core.h"
 
+#include "doppler/bch_codec/bch_codec_core.h"
+
 #include "doppler/interleaver/interleaver_core.h"
 
 #include "doppler/correlator/correlator_core.h"

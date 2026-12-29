@@ -1,5 +1,5 @@
 ---
-description: "Encode and decode with the general channel codes: a soft-decision Viterbi over your own convolutional code, Reed-Solomon by its five numbers, and when interleaving buys anything."
+description: "Encode and decode with the general channel codes: a soft-decision Viterbi over your own convolutional code, Reed-Solomon by its five numbers, a BCH code that corrects one bit, and when interleaving buys anything."
 ---
 
 # Channel Coding
@@ -149,6 +149,66 @@ and decodes against itself perfectly, so a round trip can never catch either.
 For a whole CCSDS CADU — the dual basis, the interleaver and the coverage
 table — describe one with
 [`FrameDesc`](wfmgen/python.md#framedesc-the-same-frame-deferred) instead.
+
+## `Bch` — one bit error, or only the news of it
+
+A short BCH code that corrects one wrong bit in a codeword. Other BCH codes
+correct two or more, and this is not a decoder for those. With no arguments it
+is the uplink's code from
+[CCSDS 231.0-B-4](https://ccsds.org/Pubs/231x0b4e1.pdf): 56 bits in, 64 sent.
+
+```pycon
+>>> import numpy as np
+>>> from doppler.coding import Bch
+>>> code = Bch()
+>>> code.n, code.k, code.length           # 63 bits of code, and one 0 after
+(63, 56, 64)
+>>> sent = code.encode(np.ones(code.k, np.uint8))
+>>> word = sent.copy()
+>>> word[7] ^= 1
+>>> code.decode(word), bool((word == sent).all())   # corrected IN PLACE
+(1, True)
+
+```
+
+`decode` gives 0 for a codeword, 1 for one it corrected, -1 for one it
+refuses, and -2 when the array is not `length` bits long. The information is
+the first `k` bits.
+
+**Correct, or only detect?** Correct, unless a wrong message is much worse than
+a lost one. `Bch(correct=False)` refuses every word that is not a codeword, and
+makes no more messages come through.
+
+**What correcting gains:** at 1,024 octets, 99 % of messages are good at
+8.01 dB, against 10.45 dB with no code (Es/N0 of a sent symbol, BPSK, hard
+decisions). The extra bits cost 0.6 dB of those 2.4, so each information bit
+needs 1.8 dB less. A short message can lose: 8 octets fill two codewords, 128
+sent bits for 64, and need 1.2 dB more for each information bit than without
+the code.
+
+> [!WARNING]
+> **Check a CRC over the message as well.** Two errors are always refused, but
+> three or more can look like one, and then `decode` returns 1 with a wrong
+> codeword. Of the 39,711 ways to have three errors, 39,060 do.
+
+**Another code** takes all four numbers, because they describe one code
+together. This is the Hamming (15,11) code:
+
+```pycon
+>>> hamming = Bch(n=15, poly=0x13, invert=0, filler=0)
+>>> hamming.k
+11
+>>> Bch(n=64)                             # two errors would look the same
+Traceback (most recent call last):
+    ...
+ValueError: Bch: not a usable code — poly needs its x**0 term, n must be more than the degree of poly and at most the order of x modulo poly, and invert must fit in the parity bits. The defaults describe one code together: for another one give n, poly, invert and filler
+
+```
+
+In C the same object is [`dp_bch_codec_create()`](../c-api/bch__codec__core_8h.md)
+and its `encode` and `decode`. What the code does with one, two and three
+errors, and why it is built this way, is on
+[its design page](../design/bch.md).
 
 ## `Interleaver` — spreading a burst across codewords
 

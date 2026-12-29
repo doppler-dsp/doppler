@@ -67,6 +67,10 @@ Here is a list of all files with brief descriptions:
                 * **file** [**async\_dsss\_receiver\_private.h**](async__dsss__receiver__private_8h.md) _A receiver's roles inside an AsyncDsssPool: pooled (idle until seeded) and search-only (the controller's one search)._     
             * **dir** [**awgn**](dir_6240b6c8e1c7fd073a984e370d89f937.md)     
                 * **file** [**awgn\_core.h**](awgn__core_8h.md) _Additive White Gaussian Noise generator._     
+            * **dir** [**bch**](dir_44016781fe1246283b85f718d7b0c64b.md)     
+                * **file** [**bch\_core.h**](bch__core_8h.md) _A BCH code that corrects one bit error, or only detects errors: the description, the encoder, the syndrome and the decoder._     
+            * **dir** [**bch\_codec**](dir_f032c55a614eea04d088b91bfe73516f.md)     
+                * **file** [**bch\_codec\_core.h**](bch__codec__core_8h.md) _A BCH codec that corrects a single bit error, as an object over_ `bch` _._    
             * **dir** [**ber**](dir_742028dd4040117c60c3f886fa044d64.md)     
                 * **file** [**ber\_core.h**](ber__core_8h.md) _Error-rate measurement: settled windows, detected alignment, and an exact confidence interval._     
             * **dir** [**ber\_meter**](dir_88fe8aa1742881a2471cfb33f972e762.md)     

@@ -19,7 +19,9 @@ ASM,
 with the dual basis and the interleaver that are the standard's and not the
 code's. Point this at RS(255,239) — the mother code DVB shortens — at
 RS(15,11) to check something by hand, or at whatever a caller brings; the
-arithmetic is identical and only the table changes.
+arithmetic is identical and only the table changes. From Python the code is
+[`doppler.coding.ReedSolomon`](../guide/channel-coding.md#reedsolomon-both-directions-of-a-block-code),
+the object `rs_codec` over this page's `rs`.
 
 What the table does **not** change is `n = 2^J - 1`, so a *shortened* code is
 not expressible: DVB's RS(204,188) and CCSDS 4.4.2's codeblock are the mother

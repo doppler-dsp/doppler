@@ -23,3 +23,4 @@ fft_padded_columns_demo.py: it checks equal bytes and prints a table of times th
 matrix_dft_demo.py: its output is three checks against a direct sum and a tone peak, printed as numbers; a figure would only restate the assertions
 matrix_dft_refine_demo.py: its output is a coarse and a refined peak, checked against the true tone; a figure would restate the assertions. Its C twin is native/examples/matrix_dft_refine_demo.c
 stream_clean_stop_demo.py: prints how a sender and two listeners ended and checks it; there is no signal to draw. Its C twin is native/examples/stream_clean_stop_demo.c
+bch_demo.py: codes a message, damages it and checks it is back; the loss against Es/N0 is drawn in the object's validation report. Its C twin is native/examples/bch_demo.c

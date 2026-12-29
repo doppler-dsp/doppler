@@ -674,6 +674,18 @@ dp_gnu_compile_options(validate_interleave_burst_gain PRIVATE -O3)
 add_test(NAME validate_interleave_burst_gain
          COMMAND validate_interleave_burst_gain --check)
 
+# A CCSDS 231.0-B-4 BCH codeword through noise, against the rate worked out from
+# the bit error rate.
+add_executable(validate_bch_codec_codeword_rate
+               ${CMAKE_CURRENT_SOURCE_DIR}/bch_codec_codeword_rate.c)
+target_include_directories(validate_bch_codec_codeword_rate
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_bch_codec_codeword_rate PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_bch_codec_codeword_rate PRIVATE -O3)
+add_test(NAME validate_bch_codec_codeword_rate
+         COMMAND validate_bch_codec_codeword_rate --check)
+
 add_executable(validate_wfm_follow_keepup
                ${CMAKE_CURRENT_SOURCE_DIR}/wfm_follow_keepup.c)
 target_include_directories(validate_wfm_follow_keepup

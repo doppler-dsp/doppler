@@ -45,14 +45,6 @@ constexpr size_t SLIP_MAX = 4;
 // own: 0 and 0.0 select its defaults, so this file does not restate them.
 constexpr size_t LOCK_SUSTAIN = 0;
 constexpr double LOCK_MIN_FRAC = 0.0;
-// The receiver's allowed implementation loss against the BPSK bound: the
-// worst settled loss the certification record measured at this point, 1.13
-// dB (2.8 GHz, Es/N0 4 dB; 2.2 and 2.8 GHz from 4 to 7 dB read 0.72 to 1.13
-// dB), in src/doppler/dsss/tests/validation/async_dsss_receiver/results.md
-// §2.6. Measured there over unslipped bursts at 4 to 7 dB, not chosen
-// here; above 7 dB it is carried beyond what the record measured. The
-// owner's allowed loss is doppler#3157's to set.
-constexpr double LOSS_DB = 1.13;
 constexpr int LAG_SPAN = 1000; // symbols the stream may start into the data
 
 // The mission's code, a 1,023-chip Gold code from the CCSDS command-link
@@ -839,7 +831,9 @@ Run::last_symbols (size_t n) const
 
 // The chunk's records wait in the telemetry ring until the capture takes
 // them at the next chunk's start. This looks at them there and leaves them,
-// so the capture still gets every one.
+// so the capture still gets every one. It is not the way to read telemetry in
+// general: that is dp_tlm_read(), which takes the records away, and here the
+// capture needs them too.
 void
 Run::read_cn0 ()
 {
@@ -977,20 +971,6 @@ Run::finish ()
   expect (!refused_, "the receiver should take every chunk whole, and refused "
                      "one: the bound its output is sized from is wrong.");
 
-  // Complete, or the capture has a hole: close says which.
-  expect (dp_tlm_capture_close (cap_.get ()) == DP_OK,
-          "the capture should hold every record, and lost some.");
-  // Every probe the receiver has, and ours, reached the file: a run that
-  // searched, handed over, refined and tracked exercises all of them.
-  const size_t probes = dp_tlm_probe_count (tlm_.get ());
-  for (size_t i = 0; i < probes; i++)
-    {
-      const int id = dp_tlm_probe_id_at (tlm_.get (), i);
-      expect (dp_tlm_emitted (tlm_.get (), id) > 0,
-              std::string ("every probe should record, and ")
-                  + dp_tlm_probe_name (tlm_.get (), id) + " has no record.");
-    }
-
   // Score: the window opens where the lock is sustained (window_start()),
   // and the meter finds where the stream sits in the payload.
   const int64_t lock_lo = window_start ();
@@ -999,6 +979,33 @@ Run::finish ()
       "the receiver should lock within " + fmt ("%g s", DP_CCSDS_415_LOCK_S)
           + " of the signal's arrival, and never did in "
           + fmt ("%g s.", o_.seconds));
+
+  // Complete, or the capture has a hole: close says which.
+  expect (dp_tlm_capture_close (cap_.get ()) == DP_OK,
+          "the capture should hold every record, and lost some.");
+  // Every probe the receiver has, and ours, reached the file: a run that
+  // searched, handed over, refined and tracked exercises all of them. One
+  // that never locked leaves most of them silent, so after the lock's own
+  // check, and in one sentence.
+  std::vector<std::string> silent;
+  const size_t probes = dp_tlm_probe_count (tlm_.get ());
+  for (size_t i = 0; i < probes; i++)
+    {
+      const int id = dp_tlm_probe_id_at (tlm_.get (), i);
+      if (!dp_tlm_emitted (tlm_.get (), id))
+        silent.push_back (dp_tlm_probe_name (tlm_.get (), id));
+    }
+  std::string names;
+  for (size_t i = 0; o_.verbose && i < silent.size (); i++)
+    names += (i ? ", " : ": ") + silent[i];
+  expect (silent.empty (),
+          "every telemetry probe should record: " + grouped (silent.size ())
+              + " did not"
+              + (o_.verbose ? names + "."
+                 : silent.empty ()
+                     ? std::string ()
+                     : ", the first " + silent[0]
+                           + " (--verbose names them all)."));
   if (!r.locked)
     return r;
   r.lock_s = arrival_s (static_cast<size_t> (lock_lo));
@@ -1055,7 +1062,8 @@ Run::finish ()
   expect (r.ber.bits > 0, "bits should be scored, and none were.");
   expect (r.ber.ber_lo <= r.ber_allowed,
           "the bit error rate should be at most "
-              + fmt ("%.1e", r.ber_allowed) + ", and is "
+              + fmt ("%.1e", r.ber_allowed) + ", which is theory's with "
+              + fmt ("%g dB", LOSS_DB) + " of loss, and is "
               + fmt ("%.1e", r.ber.ber) + " (at least "
               + fmt ("%.1e", r.ber.ber_lo) + ", with "
               + fmt ("%.0f%% confidence).", 100.0 * r.conf));
@@ -1250,9 +1258,11 @@ Run::print_errors (const dp_ber_meter_state_t *meter, size_t lo) const
       if (bit != stim_.bits[static_cast<size_t> (t)])
         tenth[std::min<size_t> (9, (i - lo) * 10 / span)]++;
     }
-  std::printf ("Bit errors at %s: %s in %s symbols, from symbol %s on\n",
+  std::printf ("Bit errors at %s: %s in %s symbols, from symbol %s on\n"
+               "  symbol i is sent bit i %+ld, at a phase of %.3f rad\n",
                ghz (fc_).c_str (), grouped (errs).c_str (),
-               grouped (n).c_str (), grouped (lo).c_str ());
+               grouped (n).c_str (), grouped (lo).c_str (), lag,
+               dp_ber_meter_get_phase (meter));
   if (errs)
     std::printf ("  first at symbol %s, last at %s, longest run %s\n"
                  "  from the first on, %.1f%% of the symbols are errors\n",
@@ -1260,7 +1270,8 @@ Run::print_errors (const dp_ber_meter_state_t *meter, size_t lo) const
                  grouped (longest).c_str (),
                  100.0 * static_cast<double> (errs)
                      / static_cast<double> (after));
-  std::printf ("  in each tenth of them:");
+  std::printf ("  in each tenth of them, %s symbols:",
+               grouped (span / 10).c_str ());
   for (const size_t c : tenth)
     std::printf (" %zu", c);
   std::printf ("\n\n");

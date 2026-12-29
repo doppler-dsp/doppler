@@ -47,6 +47,15 @@ constexpr size_t MIN_CHUNK = 1;
 // The sample period, ns: the cost every chunk is held against.
 double sample_period_ns ();
 
+// The receiver's allowed implementation loss against the BPSK bound: the
+// worst settled loss the certification record measured at this point, 1.13
+// dB (2.8 GHz, Es/N0 4 dB; 2.2 and 2.8 GHz from 4 to 7 dB read 0.72 to 1.13
+// dB), in src/doppler/dsss/tests/validation/async_dsss_receiver/results.md
+// §2.6. Measured there over unslipped bursts at 4 to 7 dB, not chosen
+// here; above 7 dB it is carried beyond what the record measured. The
+// owner's allowed loss is doppler#3157's to set.
+constexpr double LOSS_DB = 1.13;
+
 // The Es/N0 from which every frame sent has to be read, dB.
 constexpr double ALL_FRAMES_ESN0_DB = 10.0;
 
@@ -131,12 +140,15 @@ bool report (const std::vector<Result> &results, const Options &o);
 // One row of a table: a label, and a value per column, right-aligned.
 void print_row (const std::string &label,
                 const std::vector<std::string> &values);
-// The checks: `passed` in one line, or a sentence for each that failed.
+// The checks: `passed` in one line, or on stderr a sentence for each that
+// failed.
 void print_verdict (const std::vector<std::string> &failed,
                     const char *passed);
 bool is_terminal (std::FILE *f);
-// Color only on a terminal, and never with NO_COLOR; `code` is the SGR's.
-std::string colored (const char *code, const std::string &s);
+// Color only when `to` is a terminal, and never with NO_COLOR; `code` is
+// the SGR's.
+std::string colored (const char *code, const std::string &s,
+                     std::FILE *to = stdout);
 std::string fmt (const char *f, double v);
 std::string grouped (size_t n); // 25089 as 25,089
 std::string ghz (double fc);

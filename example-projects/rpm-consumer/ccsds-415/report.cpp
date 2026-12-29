@@ -66,15 +66,13 @@ ghz (double fc)
 }
 
 std::string
-colored (const char *code, const std::string &s)
+colored (const char *code, const std::string &s, std::FILE *to)
 {
   // https://no-color.org: set and not empty, it turns color off.
-  static const bool on = [] {
-    const char *no = std::getenv ("NO_COLOR");
-    const char *term = std::getenv ("TERM");
-    return is_terminal (stdout) && !(no && *no)
-           && !(term && !std::strcmp (term, "dumb"));
-  }();
+  const char *no = std::getenv ("NO_COLOR");
+  const char *term = std::getenv ("TERM");
+  const bool on = is_terminal (to) && !(no && *no)
+                  && !(term && !std::strcmp (term, "dumb"));
   return on ? std::string ("\x1b[") + code + "m" + s + "\x1b[0m" : s;
 }
 
@@ -100,10 +98,13 @@ print_verdict (const std::vector<std::string> &failed, const char *passed)
   std::printf ("\n");
   if (failed.empty ())
     std::printf ("  %s %s\n", colored ("32", "✓").c_str (), passed);
+  // The failures on stderr, after all that stdout has so far, so that the
+  // table comes first on a terminal.
+  std::fflush (stdout);
   for (const std::string &why : failed)
     {
       // Wrapped at 78 columns, the later lines under the first.
-      std::string line = "  " + colored ("31", "✗");
+      std::string line = "  " + colored ("31", "✗", stderr);
       size_t at = 3;
       for (size_t i = 0, j; i < why.size (); i = j + 1)
         {
@@ -117,7 +118,7 @@ print_verdict (const std::vector<std::string> &failed, const char *passed)
           line += " " + word;
           at += 1 + columns (word);
         }
-      std::printf ("%s\n", line.c_str ());
+      std::fprintf (stderr, "%s\n", line.c_str ());
     }
 }
 
@@ -193,6 +194,9 @@ report (const std::vector<Result> &results, const Options &o)
         if (r.scored)
           conf = r.conf;
       std::printf ("\n");
+      row ("Lock allowed", &Result::ran, [] (const Result &) {
+        return fmt ("%g s", DP_CCSDS_415_LOCK_S);
+      });
       row ("Polarity known after", &Result::declared,
            [] (const Result &r) { return fmt ("%.2f s", r.decl_s); });
       const auto rate = [] (double v) {
@@ -217,6 +221,8 @@ report (const std::vector<Result> &results, const Options &o)
                    ? fmt ("%.2f dB", r.ber.loss_db)
                    : std::string ("off the curve");
       });
+      row ("  allowed loss", &Result::scored,
+           [] (const Result &) { return fmt ("%g dB", LOSS_DB); });
       row ("CRC verdicts wrong", &Result::scored,
            [&] (const Result &r) { return count (r.frames_wrong); });
       // A whole-symbol slip in the receiver: the frames after it are read a

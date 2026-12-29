@@ -61,6 +61,13 @@ def test_a_cmake_file_is_read() -> None:
     assert ".cmake" in gate.SUFFIXES
 
 
+@pytest.mark.parametrize("name", ["run.cpp", "run.hpp"])
+def test_the_cpp_example_project_is_read(name: str) -> None:
+    # It names the library's C constants, and a rename left it unread (#4220).
+    project = REPO / "example-projects" / "rpm-consumer" / "ccsds-415"
+    assert project / name in gate._files()
+
+
 def _windows_rows() -> list[re.Pattern[str]]:
     rows = [pat for pat, _raw, repl in gate.rows() if "Windows" in repl]
     assert rows, "the retired Windows-support claim has no rows"

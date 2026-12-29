@@ -1,0 +1,992 @@
+
+
+# File frame\_reader\_core.h
+
+
+
+[**FileList**](files.md) **>** [**doppler**](dir_c8eead50fa73fbaea26b38d49c33a8a7.md) **>** [**frame\_reader**](dir_fe4901fd11a25fc927b4a9303b8401c3.md) **>** [**frame\_reader\_core.h**](frame__reader__core_8h.md)
+
+[Go to the source code of this file](frame__reader__core_8h_source.md)
+
+_Frames out of a stream of bits, found by a frame description._ [More...](#detailed-description)
+
+* `#include "doppler/ber/ber_core.h"`
+* `#include "doppler/clib_common.h"`
+* `#include "doppler/dp_state.h"`
+* `#include "doppler/frame_meter/frame_meter_core.h"`
+* `#include "doppler/wfm/wfm_frame.h"`
+* `#include <stddef.h>`
+* `#include <stdint.h>`
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+## Classes
+
+| Type | Name |
+| ---: | :--- |
+| struct | [**dp\_frame\_reader\_row\_t**](structdp__frame__reader__row__t.md) <br>_One frame given out by_ [_**dp\_frame\_reader\_push()**_](frame__reader__core_8h.md#function-dp_frame_reader_push) _._ |
+| struct | [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) <br>_Frame reader. Allocate with_ [_**dp\_frame\_reader\_create()**_](frame__reader__core_8h.md#function-dp_frame_reader_create) _._ |
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+## Public Functions
+
+| Type | Name |
+| ---: | :--- |
+|  [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* | [**dp\_frame\_reader\_create**](#function-dp_frame_reader_create) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, int max\_errors, size\_t target\_errors, double conf, const char \*\* why) <br>_Create a reader for one frame description._  |
+|  void | [**dp\_frame\_reader\_destroy**](#function-dp_frame_reader_destroy) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Release the reader._  |
+|  void | [**dp\_frame\_reader\_end**](#function-dp_frame_reader_end) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_The stream ends here, or a receiver has let go of it._  |
+|  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_frame\_reader\_fer**](#function-dp_frame_reader_fer) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Frame error rate of the frames found, with its exact interval._  |
+|  size\_t | [**dp\_frame\_reader\_frame\_bits**](#function-dp_frame_reader_frame_bits) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state, size\_t i, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_The whole frame, decoded, in the description's own layout._  |
+|  size\_t | [**dp\_frame\_reader\_frame\_bits\_max\_out**](#function-dp_frame_reader_frame_bits_max_out) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Room for any frame of the last push, in bits._  |
+|  size\_t | [**dp\_frame\_reader\_frame\_data**](#function-dp_frame_reader_frame_data) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state, size\_t i, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_A frame's payload: the bits of its data field, decoded._  |
+|  size\_t | [**dp\_frame\_reader\_frame\_data\_max\_out**](#function-dp_frame_reader_frame_data_max_out) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Room for the data of any frame of the last push, in bits._  |
+|  size\_t | [**dp\_frame\_reader\_frames**](#function-dp_frame_reader_frames) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state, size\_t n, [**dp\_frame\_reader\_row\_t**](structdp__frame__reader__row__t.md) \* out, size\_t max\_out) <br>_The frames the last push() gave out, one row each, in the order they ended._  |
+|  size\_t | [**dp\_frame\_reader\_frames\_max\_out**](#function-dp_frame_reader_frames_max_out) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Rows_ [_**dp\_frame\_reader\_frames()**_](frame__reader__core_8h.md#function-dp_frame_reader_frames) _has ready._ |
+|  size\_t | [**dp\_frame\_reader\_get\_bad\_frames**](#function-dp_frame_reader_get_bad_frames) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Frames found whose check failed. A bad frame is counted once no good one can cover its start: at most one longest frame after it._  |
+|  int | [**dp\_frame\_reader\_get\_enough**](#function-dp_frame_reader_get_enough) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Non-zero once_ `target_errors` _bad frames have been counted._ |
+|  size\_t | [**dp\_frame\_reader\_get\_good\_frames**](#function-dp_frame_reader_get_good_frames) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Frames given out whose check passed._  |
+|  int | [**dp\_frame\_reader\_get\_max\_errors**](#function-dp_frame_reader_get_max_errors) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Errors allowed in the marker, as given or as worked out._  |
+|  void | [**dp\_frame\_reader\_get\_state**](#function-dp_frame_reader_get_state) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state, void \* blob) <br>_Serialize the stream position, the stored bits and the counts._  |
+|  size\_t | [**dp\_frame\_reader\_push**](#function-dp_frame_reader_push) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state, const uint8\_t \* bits, size\_t n) <br>_Push the next bits of the stream, any number of them._  |
+|  void | [**dp\_frame\_reader\_reset**](#function-dp_frame_reader_reset) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Forget the stream and the counts; the description stays._  |
+|  int | [**dp\_frame\_reader\_set\_state**](#function-dp_frame_reader_set_state) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state, const void \* blob) <br>_Restore, in the middle of a frame if need be._  |
+|  size\_t | [**dp\_frame\_reader\_state\_bytes**](#function-dp_frame_reader_state_bytes) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Serialized-state byte size, fixed by the description._  |
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+## Macros
+
+| Type | Name |
+| ---: | :--- |
+| define  | [**DP\_FRAME\_READER\_STATE\_MAGIC**](frame__reader__core_8h.md#define-dp_frame_reader_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F', 'R', 'R', 'D')`<br>_Envelope magic ("FRRD") identifying a FrameReader state blob._  |
+| define  | [**DP\_FRAME\_READER\_STATE\_VERSION**](frame__reader__core_8h.md#define-dp_frame_reader_state_version)  `1u`<br>_Layout version of the FrameReader state blob._  |
+
+## Detailed Description
+
+
+The receive side of a description (`doppler/wfm/wfm_frame.h`). Push the bits a demodulator or a Viterbi decides, in pieces of any size, and each frame comes out with its last bit: found by its marker in either polarity, its length read from its own length field, its stages undone, its check made.
+
+
+### What it does with a stream
+
+
+
+
+* It looks for the marker at every bit, and follows every start it finds on its own. A false start holds nothing up, and data may hold the marker as often as it likes.
+* A start with a length no frame has, or with a wrong fixed field ([**dp\_wfm\_frame\_set\_fixed()**](wfm__frame_8h.md#function-dp_wfm_frame_set_fixed)), is no frame.
+* A frame whose check fails is not given out. It counts as bad if it starts in no good frame, and of two that overlap the earlier counts.
+* A frame that starts inside a good one already given out is dropped. A whole frame carried in another one's data ends first, so both come out: look at its identifier before acting on a frame.
+
+
+
+
+How the stream is cut into calls changes nothing.
+
+
+
+### Where a frame is
+
+
+
+`at` counts the bits pushed since creation or [**dp\_frame\_reader\_reset()**](frame__reader__core_8h.md#function-dp_frame_reader_reset), and goes on over [**dp\_frame\_reader\_end()**](frame__reader__core_8h.md#function-dp_frame_reader_end) and over a saved state. So for frames that follow each other, `at` less the previous row's `at` plus `n_bits` is 0, and a bit lost or gained on the way shows there.
+
+
+
+### Rates
+
+
+
+The counts are those of one `FrameMeter` inside, and need no truth. A frame whose marker was missed, or whose length was damaged into one no frame has, is not seen and not counted, so [**dp\_frame\_reader\_fer()**](frame__reader__core_8h.md#function-dp_frame_reader_fer) reads low on a weak signal. Where the frames sent are known, count with a `FrameMeter`.
+
+
+
+
+**See also:** docs/design/async-receiver-frame.md 
+
+
+
+
+    
+## Public Functions Documentation
+
+
+
+
+### function dp\_frame\_reader\_create 
+
+_Create a reader for one frame description._ 
+```C++
+dp_frame_reader_state_t * dp_frame_reader_create (
+    const dp_wfm_frame_desc_t * frame,
+    int max_errors,
+    size_t target_errors,
+    double conf,
+    const char ** why
+) 
+```
+
+
+
+Push bits, and each frame comes out with its last one: found by its marker in either polarity, cut to the length its own header gives, its stages undone and its check made. No block size to choose, and nothing to line up.
+
+
+The description is the transmitter's own. With a length field ([**dp\_wfm\_frame\_set\_count()**](wfm__frame_8h.md#function-dp_wfm_frame_set_count)) each frame may have another length; without one all have the described length. A description whose last stage is a convolutional code is taken without that stage: undo it first, with a `Viterbi`, and push what comes out. Its last stage is then not counted in `checked`.
+
+
+
+
+**Parameters:**
+
+
+* `frame` the description; copied, so it need not outlive the call. 
+* `max_errors` errors allowed in the marker. -1 works it out: the largest number as safe as CCSDS 231.0-B-4's one error in 16 bits, at most one false start in 1,928 bits of random data (dp\_syncword\_stream\_errors()). The property of the same name shows the number used. 
+* `target_errors` bad frames to count before `enough`; 0 takes the `FrameMeter` default. 
+* `conf` confidence of the interval; 0 takes its default. 
+* `why` on refusal, receives a static sentence; may be NULL. 
+
+
+
+**Returns:**
+
+the reader (free it with [**dp\_frame\_reader\_destroy()**](frame__reader__core_8h.md#function-dp_frame_reader_destroy)), or NULL with `why` set: a description with no marker ([**dp\_wfm\_frame\_desc\_marker()**](wfm__frame_8h.md#function-dp_wfm_frame_desc_marker)), a marker too short or too much like itself with `max_errors` negative, a `max_errors` of half the marker or more, a length field behind the data or under a stage other than a CRC, a longest frame that does not lay out, or `conf` outside (0, 1).
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import Ccsds415Frame, FrameReader
+>>> rng = np.random.default_rng(1)
+>>> data = [rng.integers(0, 2, 8 * k, np.uint8) for k in (3, 40, 7)]
+>>> sent = [Ccsds415Frame(d.size // 8).bits(d) for d in data]
+>>> reader = FrameReader(Ccsds415Frame(1))    # it reads every length
+>>> reader.push(np.concatenate(sent))
+3
+>>> reader.frames()["data_bits"].tolist()
+[24, 320, 56]
+>>> bool(np.array_equal(reader.frame_data(1), data[1]))
+True
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_destroy 
+
+_Release the reader._ 
+```C++
+void dp_frame_reader_destroy (
+    dp_frame_reader_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader; may be NULL. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_end 
+
+_The stream ends here, or a receiver has let go of it._ 
+```C++
+void dp_frame_reader_end (
+    dp_frame_reader_state_t * state
+) 
+```
+
+
+
+A frame under way counts as bad, by the same rule as any other: its length has been read, or all frames have one length. What is pushed next is a new stream; `at` goes on counting. The rows of the last push stay.
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader.
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import Ccsds415Frame, FrameReader
+>>> sent = Ccsds415Frame(2)
+>>> reader = FrameReader(sent)
+>>> reader.push(sent.bits(np.zeros(16, np.uint8))[:-1])
+0
+>>> reader.end()                       # one bit short, for good
+>>> reader.bad_frames
+1
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_fer 
+
+_Frame error rate of the frames found, with its exact interval._ 
+```C++
+dp_ber_interval_t dp_frame_reader_fer (
+    const dp_frame_reader_state_t * state
+) 
+```
+
+
+
+Bad frames over all those counted, without knowing what was sent. A frame whose marker was missed, or whose length was damaged into one no frame has, is not among them, and a damaged length can cover bad frames behind it. So the true rate is higher, most of all for short frames on a weak signal: for CCSDS 415 frames of 8 octets one behind the other this reads 43 % low at an Es/N0 of 4 dB, for 64 octets or more at most 2 % (`native/validation/frame_reader_rates.c`).
+
+
+The interval covers chance alone, not the frames the reader cannot see. For short frames on a weak signal take the rate as a lower bound: there it was 0.32 where 0.56 were lost. If you know how many frames were sent, that number less `good_frames` is the exact count of those lost.
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+
+
+
+**Returns:**
+
+the rate with its interval, as [**dp\_frame\_meter\_fer()**](frame__meter__core_8h.md#function-dp_frame_meter_fer) gives it.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import Ccsds415Frame, FrameReader
+>>> sent = Ccsds415Frame(2)
+>>> stream = np.tile(sent.bits(np.zeros(16, np.uint8)), 50)
+>>> stream[-20] ^= 1                   # one bit wrong in the last frame
+>>> reader = FrameReader(sent)
+>>> reader.push(stream)
+49
+>>> reader.end()
+>>> reader.fer().p_hat
+0.02
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_frame\_bits 
+
+_The whole frame, decoded, in the description's own layout._ 
+```C++
+size_t dp_frame_reader_frame_bits (
+    const dp_frame_reader_state_t * state,
+    size_t i,
+    uint8_t * out,
+    size_t max_out,
+    const char ** why
+) 
+```
+
+
+
+In the described polarity, with its stages undone and its errors repaired, so it is ready for `read_field()` and must not go through `check()` or `deframe()` again. The fields ahead of the marker were not looked at: their bits are the description's, not the stream's.
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+* `i` the frame's row in [**dp\_frame\_reader\_frames()**](frame__reader__core_8h.md#function-dp_frame_reader_frames). 
+* `out` receives the bits, one per byte. 
+* `max_out` capacity of `out`. 
+* `why` on refusal, receives a static sentence; may be NULL. 
+
+
+
+**Returns:**
+
+bits written, or 0 with `why` set: the last push gave out no such frame, or `out` is too short.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import Ccsds415Frame, FrameReader
+>>> sent = Ccsds415Frame(2, scid=7)
+>>> reader = FrameReader(Ccsds415Frame(2))
+>>> reader.push(sent.bits(np.zeros(16, np.uint8)))
+1
+>>> sent.read_field(reader.frame_bits(0), "scid")
+7
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_frame\_bits\_max\_out 
+
+_Room for any frame of the last push, in bits._ 
+```C++
+size_t dp_frame_reader_frame_bits_max_out (
+    const dp_frame_reader_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+
+
+
+**Returns:**
+
+the length of the longest. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_frame\_data 
+
+_A frame's payload: the bits of its data field, decoded._ 
+```C++
+size_t dp_frame_reader_frame_data (
+    const dp_frame_reader_state_t * state,
+    size_t i,
+    uint8_t * out,
+    size_t max_out,
+    const char ** why
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+* `i` the frame's row in [**dp\_frame\_reader\_frames()**](frame__reader__core_8h.md#function-dp_frame_reader_frames). 
+* `out` receives the bits, one per byte. 
+* `max_out` capacity of `out`. 
+* `why` on refusal, receives a static sentence; may be NULL. 
+
+
+
+**Returns:**
+
+bits written, or 0 with `why` set: the last push gave out no such frame, the description has no data field, or `out` is too short.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import Ccsds415Frame, FrameReader
+>>> sent = Ccsds415Frame(1)
+>>> reader = FrameReader(sent)
+>>> reader.push(sent.bits(np.array([0, 1, 0, 0, 0, 0, 0, 1], np.uint8)))
+1
+>>> np.packbits(reader.frame_data(0)).tobytes()
+b'A'
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_frame\_data\_max\_out 
+
+_Room for the data of any frame of the last push, in bits._ 
+```C++
+size_t dp_frame_reader_frame_data_max_out (
+    const dp_frame_reader_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+
+
+
+**Returns:**
+
+the length of the longest. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_frames 
+
+_The frames the last push() gave out, one row each, in the order they ended._ 
+```C++
+size_t dp_frame_reader_frames (
+    const dp_frame_reader_state_t * state,
+    size_t n,
+    dp_frame_reader_row_t * out,
+    size_t max_out
+) 
+```
+
+
+
+`corrected` and `symbols` say how much an outer code had to repair. They rise before frames are lost, which `passed` alone does not show.
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+* `n` ignored: every row is returned. 
+* `out` receives the rows. 
+* `max_out` capacity of `out` in rows. 
+
+
+
+**Returns:**
+
+rows written. They are valid until the next push(), reset() or set\_state().
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import Ccsds415Frame, FrameReader
+>>> sent = Ccsds415Frame(2)
+>>> reader = FrameReader(sent)
+>>> reader.push(np.tile(sent.bits(np.zeros(16, np.uint8)), 3))
+3
+>>> f = reader.frames()
+>>> f["passed"].tolist()
+[1, 1, 1]
+>>> f["at"].tolist()                   # 403 bits stand ahead of a marker
+[403, 894, 1385]
+>>> (f["at"][1:] - (f["at"] + f["n_bits"])[:-1]).tolist()    # no slip
+[0, 0]
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_frames\_max\_out 
+
+_Rows_ [_**dp\_frame\_reader\_frames()**_](frame__reader__core_8h.md#function-dp_frame_reader_frames) _has ready._
+```C++
+size_t dp_frame_reader_frames_max_out (
+    const dp_frame_reader_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+
+
+
+**Returns:**
+
+the number of rows. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_get\_bad\_frames 
+
+_Frames found whose check failed. A bad frame is counted once no good one can cover its start: at most one longest frame after it._ 
+```C++
+size_t dp_frame_reader_get_bad_frames (
+    const dp_frame_reader_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+
+
+
+**Returns:**
+
+the count since creation or the last reset. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_get\_enough 
+
+_Non-zero once_ `target_errors` _bad frames have been counted._
+```C++
+int dp_frame_reader_get_enough (
+    const dp_frame_reader_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+
+
+
+**Returns:**
+
+1 or 0. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_get\_good\_frames 
+
+_Frames given out whose check passed._ 
+```C++
+size_t dp_frame_reader_get_good_frames (
+    const dp_frame_reader_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+
+
+
+**Returns:**
+
+the count since creation or the last reset. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_get\_max\_errors 
+
+_Errors allowed in the marker, as given or as worked out._ 
+```C++
+int dp_frame_reader_get_max_errors (
+    const dp_frame_reader_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+
+
+
+**Returns:**
+
+the number of bits. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_get\_state 
+
+_Serialize the stream position, the stored bits and the counts._ 
+```C++
+void dp_frame_reader_get_state (
+    const dp_frame_reader_state_t * state,
+    void * blob
+) 
+```
+
+
+
+The rows of the last push are not part of it: read them first.
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+* `blob` [**dp\_frame\_reader\_state\_bytes()**](frame__reader__core_8h.md#function-dp_frame_reader_state_bytes) bytes. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_push 
+
+_Push the next bits of the stream, any number of them._ 
+```C++
+size_t dp_frame_reader_push (
+    dp_frame_reader_state_t * state,
+    const uint8_t * bits,
+    size_t n
+) 
+```
+
+
+
+Every frame whose last bit is among them is ready afterwards: [**dp\_frame\_reader\_frames()**](frame__reader__core_8h.md#function-dp_frame_reader_frames) describes them, [**dp\_frame\_reader\_frame\_data()**](frame__reader__core_8h.md#function-dp_frame_reader_frame_data) and [**dp\_frame\_reader\_frame\_bits()**](frame__reader__core_8h.md#function-dp_frame_reader_frame_bits) give their bits.
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+* `bits` hard bits, one per element; the lowest bit of each is read. 
+* `n` how many. 
+
+
+
+**Returns:**
+
+frames given out by this call.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import Ccsds415Frame, FrameReader
+>>> sent = Ccsds415Frame(2)
+>>> bits = sent.bits(np.zeros(16, np.uint8))
+>>> reader = FrameReader(sent)
+>>> reader.push(bits[:-1])             # its last bit is not in yet
+0
+>>> reader.push(1 - bits[-1:])         # the wrong one: a bad frame
+0
+>>> reader.push(1 - bits)              # complemented, and good
+1
+>>> reader.frames()["inverted"].tolist()
+[1]
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_reset 
+
+_Forget the stream and the counts; the description stays._ 
+```C++
+void dp_frame_reader_reset (
+    dp_frame_reader_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader.
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import Ccsds415Frame, FrameReader
+>>> sent = Ccsds415Frame(2)
+>>> reader = FrameReader(sent)
+>>> reader.push(sent.bits(np.zeros(16, np.uint8)))
+1
+>>> reader.reset()
+>>> reader.good_frames
+0
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_set\_state 
+
+_Restore, in the middle of a frame if need be._ 
+```C++
+int dp_frame_reader_set_state (
+    dp_frame_reader_state_t * state,
+    const void * blob
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` a reader of the same description and tolerance. 
+* `blob` from [**dp\_frame\_reader\_get\_state()**](frame__reader__core_8h.md#function-dp_frame_reader_get_state). 
+
+
+
+**Returns:**
+
+DP\_OK, or DP\_ERR\_INVALID with `state` unchanged: not such a blob, or one of another description. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_state\_bytes 
+
+_Serialized-state byte size, fixed by the description._ 
+```C++
+size_t dp_frame_reader_state_bytes (
+    const dp_frame_reader_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+
+
+
+**Returns:**
+
+the size in bytes. 
+
+
+
+
+
+        
+
+<hr>
+## Macro Definition Documentation
+
+
+
+
+
+### define DP\_FRAME\_READER\_STATE\_MAGIC 
+
+_Envelope magic ("FRRD") identifying a FrameReader state blob._ 
+```C++
+#define DP_FRAME_READER_STATE_MAGIC `DP_FOURCC ('F', 'R', 'R', 'D')`
+```
+
+
+
+
+<hr>
+
+
+
+### define DP\_FRAME\_READER\_STATE\_VERSION 
+
+_Layout version of the FrameReader state blob._ 
+```C++
+#define DP_FRAME_READER_STATE_VERSION `1u`
+```
+
+
+
+
+<hr>
+
+------------------------------
+The documentation for this class was generated from the following file `native/inc/doppler/frame_reader/frame_reader_core.h`
+

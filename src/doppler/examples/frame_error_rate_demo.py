@@ -1,15 +1,14 @@
 """A frame error rate you can quote: found, checked, and lost frames apart.
 
 Short frames, each a 32-bit sync word, 64 bits of data and a CRC-16, go over
-BPSK in white noise. The receiver knows only the sync word and the layout. It
-looks for the word, checks the CRC, and hands both answers to `FrameMeter`,
-which keeps the two ways to lose a frame apart:
+BPSK in white noise, with bits between them that nobody knows. `FrameReader`
+gets the frame's description and nothing else, and counts two things by itself:
+the frames whose check passed, and those whose check failed. What it cannot
+count is a frame whose sync word it never found. Here the number sent is known,
+so those are the difference, and `FrameMeter` gives both rates their intervals.
 
-- the sync word was not found;
-- it was found, and the check failed.
-
-The figure has both rates against Es/N0, with their 99 % intervals, on the
-curves the bit error rate predicts.
+The figure has both against Es/N0, all the frames lost and those never found,
+with their 99 % intervals, on the curves the bit error rate predicts.
 
 Run:
     python -m doppler.examples.frame_error_rate_demo
@@ -28,13 +27,21 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from doppler.ber import FrameMeter, ber_theory_ber
-from doppler.detection import SyncFinder
 from doppler.source import AWGN
-from doppler.wfm import STAGE_CRC16, FrameDesc, wfm_awgn_amplitude
+from doppler.wfm import (
+    STAGE_CRC16,
+    FrameDesc,
+    FrameReader,
+    wfm_awgn_amplitude,
+)
 
 SYNC = np.array([0x1ACFFC1D >> i & 1 for i in range(31, -1, -1)], np.uint8)
 DATA = 64
 GAP = 40  # symbols before a frame, not known to the receiver
+#: Wrong bits allowed in the sync word. Left out, it is 5, and random bits
+#: look like the word once in 8,800; with 3 it is once in 390,000, so a frame
+#: that was missed is not made up for by a false one that failed.
+ALLOWED = 3
 ESN0_DB = (0.0, 2.0, 4.0, 5.0, 6.0, 7.0)
 
 
@@ -54,77 +61,73 @@ def measure(esn0_db, target_errors=200, seed=1):
     """Send frames until enough were lost; return the meter."""
     rng = np.random.default_rng(seed)
     noise = AWGN(seed=seed, amplitude=wfm_awgn_amplitude(esn0_db, 1.0))
-    layout = frame(np.zeros(DATA, np.uint8))
-    size = layout.bits().size
-    finder = SyncFinder(SYNC)
-    # As many wrong bits as leave 1 false find in 1,000 searches.
-    allowed = finder.max_errors_for(GAP + size, pfa=1e-3)
-    meter = FrameMeter(target_errors=target_errors)
-
-    while not meter.enough:
-        sent = np.concatenate(
+    # Any frame's description will do: the reader looks at the sync word.
+    reader = FrameReader(frame(np.zeros(DATA, np.uint8)), max_errors=ALLOWED)
+    sent = 0
+    while sent - reader.good_frames < target_errors:
+        tx = np.concatenate(
             [
                 rng.integers(0, 2, GAP, dtype=np.uint8),
                 frame(rng.integers(0, 2, DATA, dtype=np.uint8)).bits(),
             ]
         )
-        rx = 1.0 - 2.0 * sent + noise.generate(sent.size)
-        bits = (rx.real < 0).astype(np.uint8)
+        rx = 1.0 - 2.0 * tx + noise.generate(tx.size)
+        reader.push((rx.real < 0).astype(np.uint8))
+        sent += 1
+    reader.end()  # count the last one too, if it failed
 
-        hit = finder.find(bits, allowed)
-        got = bits[hit.offset :][:size] ^ hit.inverted
-        found = hit.found and got.size == size
+    good, bad = reader.good_frames, reader.bad_frames
+    meter = FrameMeter()
+    for frames, found, passed in (
+        (good, 1, 1),
+        (bad, 1, 0),
         # A frame that was not found is an error too: leave it out, and the
         # rate gets better as the receiver gets worse at finding frames.
-        meter.add(
-            sync_ok=int(found),
-            crc=layout.crc_ok(got) if found else 0,
-        )
+        (sent - good - bad, 0, 0),
+    ):
+        for _ in range(frames):
+            meter.add(found, passed)
     return meter
 
 
 # --8<-- [end:measure]
 
 
-def predicted(esn0_db, allowed):
+def predicted(esn0_db):
     """Sync missed, and frame lost, from the bit error rate alone."""
     p = ber_theory_ber(2, 10 ** (esn0_db / 10))
     found = 0.0
     term = (1 - p) ** SYNC.size
-    for k in range(allowed + 1):
+    for k in range(ALLOWED + 1):
         found += term
         term *= (SYNC.size - k) / (k + 1) * p / (1 - p)
     return 1 - found, 1 - found * (1 - p) ** (DATA + 16)
 
 
 def main(out_path="frame_error_rate_demo.png"):
-    n = GAP + SYNC.size + DATA + 16
-    allowed = SyncFinder(SYNC).max_errors_for(n, pfa=1e-3)
     fine = np.linspace(ESN0_DB[0], ESN0_DB[-1], 80)
-    curve = np.array([predicted(e, allowed) for e in fine])
+    curve = np.array([predicted(e) for e in fine])
 
-    print(f"{'Es/N0':>6} {'frames':>7} {'lost':>5}  frame error rate")
+    print(f"{'Es/N0':>6} {'sent':>7} {'lost':>5} {'missed':>6}  rate lost")
     fer, miss, clear = [], [], []
     for e in ESN0_DB:
         meter = measure(e, seed=int(10 * e) + 7)
         r = meter.fer()
         s = meter.sync_miss()
+        missed = meter.frames - meter.sync_detected
         fer.append((r.p_hat, r.p_hat - r.lo, r.hi - r.p_hat))
-        lost = meter.frames - meter.sync_detected
-        if lost:
+        if missed:
             miss.append((e, s.p_hat, s.p_hat - s.lo, s.hi - s.p_hat))
         else:  # none missed: the run still says how many there can be
             clear.append((e, s.hi))
         print(
-            f"{e:6.1f} {meter.frames:7d} {meter.errors:5d}  "
+            f"{e:6.1f} {meter.frames:7d} {meter.errors:5d} {missed:6d}  "
             f"{r.p_hat:.2e} ({r.lo:.2e} to {r.hi:.2e})"
         )
-        # The rate is the one the bit error rate predicts, at every point.
-        _, want = predicted(e, allowed)
-        assert r.lo < want < r.hi, f"{e} dB: {want:.3e} is not in {r}"
-        want = predicted(e, allowed)[0]
-        assert s.lo <= want <= s.hi, f"{e} dB: {want:.3e} is not in {s}"
-        assert meter.errors == lost + meter.sync_detected - meter.crc_passed
+        # Both rates are the ones the bit error rate predicts.
+        want_missed, want_lost = predicted(e)
+        assert r.lo < want_lost < r.hi, f"{e} dB: {want_lost:.3e}, {r}"
+        assert s.lo <= want_missed <= s.hi, f"{e} dB: {want_missed:.3e}, {s}"
 
     # Nearly every loss at 4 dB and up is a failed check, not a missed word.
     assert all(k[1] < 0.02 * f[0] for k, f in zip(miss, fer) if k[0] >= 4)

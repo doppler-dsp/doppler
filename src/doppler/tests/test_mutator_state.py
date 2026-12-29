@@ -346,6 +346,10 @@ def _stubs() -> dict[str, Stub]:
         for node in ast.parse(path.read_text("utf-8")).body:
             if not isinstance(node, ast.ClassDef):
                 continue
+            # A record is a tuple: it has no mutator. Two modules may each
+            # have a class for one C record.
+            if any(ast.unparse(b).startswith("tuple[") for b in node.bases):
+                continue
             methods: dict[str, tuple[tuple[Param, ...], tuple[Param, ...]]]
             methods = {}
             getters: dict[str, str] = {}

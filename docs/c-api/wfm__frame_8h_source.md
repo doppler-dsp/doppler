@@ -185,6 +185,8 @@ extern "C"
 
   size_t dp_wfm_frame_desc_max_bits (const dp_wfm_frame_desc_t *d);
 
+  size_t dp_wfm_frame_desc_min_bits (const dp_wfm_frame_desc_t *d);
+
   int dp_wfm_frame_desc_data_field (const dp_wfm_frame_desc_t *d,
                                     size_t *bits);
 

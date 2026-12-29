@@ -1169,10 +1169,11 @@ class FrameMeter:
             statistic.
         crc : int
             `dp_wfm_frame_desc_crc_ok()`'s return, passed straight through: 1
-            pass, 0 fail, -1 the frame carries no CRC. A frame counts as an
-            error when its sync was not detected, or when it was and the CRC
-            failed. With `crc = -1` a detected frame counts as delivered,
-            because nothing about it can be checked.
+            pass, 0 fail, -1 the frame carries no CRC. From a
+            dp_wfm_frame_check_t: `passed` when `units` is not 0, else -1. A
+            frame counts as an error when its sync was not detected, or when it
+            was and the CRC failed. With `crc = -1` a detected frame counts as
+            delivered, because nothing about it can be checked.
 
         Examples
         --------

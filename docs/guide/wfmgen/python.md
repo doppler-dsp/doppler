@@ -644,8 +644,10 @@ table. Both are self-validating.
 
 ## Acquiring one — where a received frame *starts*
 
-`check()` scores a frame you were **handed**. Finding one in a bit stream is
-the other half, and it lives in `doppler.detection`:
+`check()` scores a frame you were **handed**. In a stream,
+[`FrameReader`](../reading-frames.md) finds each frame and checks it, from the
+same description. The search alone, for one marker, lives in
+`doppler.detection`:
 [`SyncFinder`][doppler.detection.SyncFinder] correlates a known
 marker against every offset, in both polarities. `asm_bits()` is what
 gives it the CCSDS marker without anyone transcribing `0x1ACFFC1D` a second

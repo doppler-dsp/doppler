@@ -808,6 +808,10 @@ main (void)
         DP_REQUIRE_MSG (
             dp_ccsds_tm_frame_describe (&CASES[c].cfg, octets, fbits, &d) == 0,
             CASES[c].what);
+        DP_CHECK_MSG (dp_wfm_frame_field_index (&d, "marker") == 0
+                          && dp_wfm_frame_field_index (&d, "frame") == 1
+                          && dp_wfm_frame_field_index (&d, "parity") == 2,
+                      "the three fields are found by name");
         dp_wfm_frame_ops_t ops;
         dp_ccsds_tm_frame_ops (&ops, NULL);
 

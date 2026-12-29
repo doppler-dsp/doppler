@@ -105,7 +105,7 @@ With no coding stage in the description, frames are read as they are sent today.
 
 ## Reading frames from the stream
 
-One new part, used by the receiver, the pool and anyone with a stream of symbols. It keeps the last symbols received, as many as the longest frame needs.
+One new part, `FrameReader`, used by the receiver, the pool and anyone with a stream of symbols. It keeps the last symbols received, as many as the longest frame needs.
 
 1. **Look for the start sequence at every symbol**, in either polarity, with at most one bit wrong, and none when BCH only detects. That is the standard's own rule (5.3, table 8-2).
 1. **Read the length** as soon as the symbols of the shortest legal frame are in.
@@ -120,7 +120,7 @@ One new part, used by the receiver, the pool and anyone with a stream of symbols
 
 **An earlier start always wins.** Data can hold a whole frame, one that is relayed or recorded. The inner one ends first and is given out first, and the outer one is given out when it ends. Nothing is held back and nothing is taken back, so a caller checks the spacecraft identifier before acting on a frame.
 
-**Another marker** gets the largest tolerance that starts no more often in random data than this one, once in 1,928 symbols, and that its own shifts allow: 3 for `FAF320`, 5 for `1ACFFC1D`, none for a marker of 12 bits. Its own shifts are the places where a search overlaps the marker early or late. Averaged over them, with random bits around the marker, it may start no more often than random data does. So an alternating run or a run of ones is refused, whatever its length, and `EB90` sent twice gets less than other markers of 32 bits (`dp_syncword_stream_errors()`). One of 11 bits or fewer is refused as well, unless the caller sets the tolerance.
+**Another marker** gets, with `max_errors` left at -1, the largest tolerance that starts no more often in random data than this one, once in 1,928 symbols, and that its own shifts allow: 3 for `FAF320`, 5 for `1ACFFC1D`, none for a marker of 12 bits. Its own shifts are the places where a search overlaps the marker early or late. Averaged over them, with random bits around the marker, it may start no more often than random data does. So an alternating run or a run of ones is refused, whatever its length, and `EB90` sent twice gets less than other markers of 32 bits (`dp_syncword_stream_errors()`). One of 11 bits or fewer is refused as well, unless the caller sets the tolerance. `reader.max_errors` shows the number used.
 
 **What is counted:**
 
@@ -132,7 +132,7 @@ One new part, used by the receiver, the pool and anyone with a stream of symbols
 
 A simpler rule, no second count inside a frame already counted, was refused: in a model it left out 5.8 % of the good 8-octet frames at 6 dB, because a true frame with a damaged length hides the ones behind it.
 
-**So the meter reads somewhat low for short frames**, because a damaged length covers the frames behind it. In a model without coding, of the frames whose start was found, true against counted: 0.143 against 0.126 for 8 octets at 6 dB, 0.766 against 0.760 for 72 octets. With BCH, the 900 symbols of noise before the receiver lets go (0.3 s at the test rate) add 0.19 bad frames each time, and a long frame that fails in its first codeword can count more than once. The reader's report measures these. The tests take the true rate from the frames sent, never from the meter.
+**So the meter reads low for short frames**, because a damaged length covers the frames behind it. Measured without coding, for frames one behind the other, the share of them lost against `fer()`: 0.562 against 0.320 for 8 octets at 4 dB, 0.144 against 0.107 at 6 dB, 0.710 against 0.699 for 64 octets at 6 dB, and the same for 1,024 (`native/validation/frame_reader_rates.c`, run in full). Of 5,468 frames of 8 octets lost at 4 dB, 181 had their start missed, 738 were refused for their length or a fixed bit, 2,542 lay in a frame already counted as bad, and 2,007 were counted. So for short frames on a weak signal `fer()` is a lower bound, and its interval covers chance alone. A bad frame could cover only the shortest legal frame instead. From a scratch run, that reads 0.514 for the 0.562, but 0.0373 for a true 0.0304 at 1,024 octets and 10 dB, since each false start in the data of a long bad frame can count again. That is no lower bound, so the rule is not used. In a model with BCH, the 900 symbols of noise before the receiver lets go (0.3 s at the test rate) add 0.19 bad frames each time, and a long frame that fails in its first codeword can count more than once. The tests take the true rate from the frames sent, never from the meter.
 
 **A false good frame** is rare and not impossible. Without coding, random data looks like a start once in 1,928 symbols, and a 16-bit CRC lets one in 65,536 through: one false frame in about 126 million symbols of random data for each receiver, 12 hours at the test rate of 3,000 a second. So a frame is refused when a field marked as fixed is wrong, for 415 the version and the spare bits (16 times fewer), and when it starts inside a good frame already given out.
 
@@ -140,7 +140,9 @@ A simpler rule, no second count inside a frame already counted, was refused: in 
 
 **A frame with no check** in its description is given out as not checked, never as good: `f["passed"]` and `f["units"]` are 0, as `check()` has it.
 
-**`f["at"]` is the input sample** of the start sequence's first symbol, in whole samples, like the telemetry. The receiver knows only the code period unless it records each symbol's sample, so the cost is measured first.
+**`f["at"]` in the reader counts the bits pushed**, from creation or `reset()`, over `end()` and over a saved state. So for frames that follow each other, a row's `at` less the last one's `at` plus `n_bits` is 0, and a slip shows there.
+
+**In the receiver, `f["at"]` is the input sample** of the start sequence's first symbol, in whole samples, like the telemetry. That difference is no count of slips there. The receiver knows only the code period unless it records each symbol's sample, so the cost is measured first.
 
 **In the pool** each receiver has a row for its frames, as it has for its symbols. A receiver is called 16 times in one step of the pool, so frames kept for one call only would be lost.
 

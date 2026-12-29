@@ -98,6 +98,8 @@
 * [**dp\_fir\_state\_t**](structdp__fir__state__t.md)
 * [**dp\_frame\_check\_t**](structdp__frame__check__t.md)
 * [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md)
+* [**dp\_frame\_reader\_row\_t**](structdp__frame__reader__row__t.md)
+* [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md)
 * [**dp\_frame\_state\_t**](structdp__frame__state__t.md)
 * [**dp\_gold\_state\_t**](structdp__gold__state__t.md)
 * [**dp\_hbdecim\_q15\_state\_t**](structdp__hbdecim__q15__state__t.md)

@@ -320,8 +320,8 @@ extern "C"
    * The same fact `dp_CCSDS_TM_CONV` states about the inner code and
    * `dp_CCSDS_TM_RS` about the outer one, at the level of the frame: 131.0-B-3
    * section 9 is a CONFIGURATION of a general description, not a framer of
-   * its own. Three fields — the marker, the Transfer Frame, and the check
-   * symbols the outer code derives — and three stages whose covers are the
+   * its own. Three fields — `marker`, `frame` (the Transfer Frame) and
+   * `parity`, the check symbols the outer code derives — and three stages whose covers are the
    * whole of the coverage table this file opens with.
    *
    * The dependency runs THIS way on purpose. `wfm/wfm_frame.h` knows nothing

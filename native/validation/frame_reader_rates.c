@@ -1,0 +1,443 @@
+/**
+ * @file frame_reader_rates.c
+ * @brief Frames lost, false frames, and how low fer() reads, against Es/N0.
+ *
+ * BPSK, one symbol a bit, noise from `awgn`, hard decisions, no receiver.
+ * Frames follow each other with nothing between them. With `p` the bit error
+ * rate, a frame is lost as often as its marker has more errors than are
+ * allowed or what follows is beyond repair:
+ *
+ * - CCSDS 415.1-B-1, L octets: 1 - S(16, 1) (1-p)^(8L), S(n, t) being the
+ *   chance of at most t errors in n bits;
+ * - CCSDS telemetry, RS(255,223) five deep: 1 - S(32, 5) C^5, where C is the
+ *   chance of at most 16 wrong octets of 255.
+ *
+ * Each measured rate has to hold that in its interval. The failing case is in
+ * the check as well: at the levels where they differ, the rate without the
+ * marker's allowed error, or with one octet less repaired, has to be outside.
+ *
+ * fer() knows nothing of a frame whose marker was missed, and counts one bad
+ * frame where a damaged length covers several. It has to be no higher than
+ * the true rate, and the table says how far below it is.
+ *
+ * Where the rest goes is counted for the shortest frame: starts missed, frames
+ * refused for their length or a fixed bit, and frames a bad one covers. That
+ * applies the reader's rule a second time, over the whole stream at once, and
+ * has to come to the reader's own count.
+ *
+ * False starts are counted on noise alone, for three markers at the tolerance
+ * the reader works out: a description with no check gives out every start.
+ *
+ *   frame_reader_rates            4,000 lost frames a point, 4 to 10 dB
+ *   frame_reader_rates --check    300 a point, at fewer points
+ */
+#include "doppler/awgn/awgn_core.h"
+#include "doppler/ccsds/ccsds_415_frame.h"
+#include "doppler/ccsds_tm/ccsds_tm_frame.h"
+#include "doppler/dp_complex.h"
+#include "doppler/frame_reader/frame_reader_core.h"
+#include "dp_rng_test.h"
+#include "dp_stats_test.h"
+#include "dp_test.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* A normal quantile for 1 false alarm in 1,000 on one comparison. */
+#define Z_1_IN_1000 3.29
+#define CONF_1_IN_1000 0.999
+
+enum
+{
+  LEAD415 = DP_CCSDS_415_CODE_ONLY_SYM + DP_CCSDS_415_ACQ_BITS,
+  START   = 16,
+  DEPTH   = 5,
+  INFO    = 8 * 223 * DEPTH,
+  CODED   = 8 * 255 * DEPTH,
+  BATCH   = 1 << 18, /* bits a call, about */
+  BITS    = BATCH + 32 + CODED,
+  ROWS    = 1 << 14
+};
+
+static uint8_t sent[BITS], rx[BITS], data_bits[BITS];
+
+typedef struct
+{
+  double sent, right, wrong; /* wrong: given out, and not what was sent */
+  double bad;                /* counted bad before end() */
+  dp_ber_interval_t fer;
+} counts_t;
+
+/* Writes one frame with its data; returns the bits from the marker on. */
+typedef size_t (*make_fn) (void *arg, const uint8_t *data, uint8_t *out);
+
+static double
+at_most (int n, int t, double p)
+{
+  double sum = 0.0;
+  for (int k = 0; k <= t; k++)
+    sum += exp (lgamma (n + 1.0) - lgamma (k + 1.0) - lgamma (n - k + 1.0)
+                + k * log (p) + (n - k) * log1p (-p));
+  return sum;
+}
+
+/* `n` bits as hard decisions after noise. */
+static void
+through_noise (dp_awgn_state_t *g, const uint8_t *b, size_t n, uint8_t *got)
+{
+  float complex z[1024];
+  for (size_t i = 0; i < n; i += 1024)
+    {
+      const size_t m = n - i < 1024 ? n - i : 1024;
+      dp_awgn_generate (g, m, z, 1024);
+      for (size_t k = 0; k < m; k++)
+        got[i + k] = (b[i + k] ? -1.0f : 1.0f) + crealf (z[k]) < 0.0f;
+    }
+}
+
+static int
+measure (const dp_wfm_frame_desc_t *d, make_fn make, void *arg, size_t len,
+         size_t n_data, double esn0_db, double frames, counts_t *c,
+         uint8_t *keep, uint8_t *right)
+{
+  static dp_frame_reader_row_t row[ROWS];
+  static uint8_t               got[CODED];
+  const size_t                 many = BATCH / len ? BATCH / len : 1u;
+  uint32_t                     st   = 4214u;
+  dp_frame_reader_state_t     *r
+      = dp_frame_reader_create (d, -1, 0, CONF_1_IN_1000, NULL);
+  dp_awgn_state_t *g = dp_awgn_create (
+      4214u, dp_awgn_amplitude_for_snr ((float)esn0_db, 1.0f));
+  DP_REQUIRE (r != NULL && g != NULL);
+
+  memset (c, 0, sizeof *c);
+  for (uint64_t from = 0; c->sent < frames; from += many * len)
+    {
+      for (size_t i = 0; i < many * n_data; i++)
+        data_bits[i] = (uint8_t)(dp_xs32 (&st) >> 31);
+      for (size_t f = 0; f < many; f++)
+        DP_REQUIRE (make (arg, data_bits + f * n_data, sent + f * len) == len);
+      through_noise (g, sent, many * len, rx);
+      if (keep)
+        memcpy (keep + from, rx, many * len);
+      const size_t k = dp_frame_reader_push (r, rx, many * len);
+      DP_REQUIRE (dp_frame_reader_frames (r, 0, row, ROWS) == k);
+      for (size_t i = 0; i < k; i++)
+        {
+          const uint64_t at = row[i].at - from;
+          const int      ok
+              = row[i].at >= from && at % len == 0 && !row[i].inverted
+                && row[i].passed && row[i].data_bits == n_data
+                && dp_frame_reader_frame_data (r, i, got, sizeof got, NULL)
+                       == n_data
+                && memcmp (got, data_bits + at / len * n_data, n_data) == 0;
+          c->right += ok;
+          if (right && ok)
+            right[row[i].at / len] = 1;
+          c->wrong += !ok;
+        }
+      c->sent += (double)many;
+    }
+  c->bad = (double)dp_frame_reader_get_bad_frames (r);
+  dp_frame_reader_end (r);
+  c->fer = dp_frame_reader_fer (r);
+  dp_awgn_destroy (g);
+  dp_frame_reader_destroy (r);
+  return 0;
+}
+
+/* One row: the rate measured, against the one worked out and against the one
+   of the failing case (0 where the two are too close to tell apart). */
+static void
+judge (const char *what, double db, const counts_t *c, double want,
+       double control)
+{
+  const double n = c->sent, lost = n - c->right;
+  double       lo, hi, wlo, whi;
+  dp_wilson_z (lost, n, Z_1_IN_1000, &lo, &hi);
+  dp_wilson_z (c->wrong, n, Z_1_IN_1000, &wlo, &whi);
+  printf ("%-9s %4.1f  %9.0f %6.0f  %.3e (%.3e to %.3e)  %.3e   %.3e "
+          "(%.3e to %.3e)  %5.1f %%   %2.0f (under %.1e)\n",
+          what, db, n, lost, lost / n, lo, hi, want, c->fer.p_hat, c->fer.lo,
+          c->fer.hi,
+          lost > 0.0 ? 100.0 * (1.0 - c->fer.p_hat / (lost / n)) : 0.0,
+          c->wrong, whi);
+  DP_CHECK_MSG (lo <= want && want <= hi, "frames lost as worked out");
+  if (control > 0.0)
+    DP_CHECK_MSG (!(lo <= control && control <= hi),
+                  "the failing case: not the rate with less repaired");
+  DP_CHECK_MSG (c->fer.lo <= hi, "fer() is not above the true rate");
+  DP_CHECK_MSG (wlo <= lost / n / 65536.0,
+                "no more false frames than a CRC of 16 bits lets through");
+}
+
+static void marker_bits (uint32_t word, int n, uint8_t *bits);
+
+/* ── the 415 frame ────────────────────────────────────────────────────── */
+
+static size_t
+make_415 (void *arg, const uint8_t *data, uint8_t *out)
+{
+  static uint8_t                 period[LEAD415 + START + 8 * 1024];
+  const size_t                   octets = *(const size_t *)arg;
+  const dp_ccsds_415_frame_cfg_t c      = DP_CCSDS_415_FRAME_CFG_DEFAULTS;
+  const size_t n = dp_ccsds_415_period (&c, data, octets - 7u, period,
+                                        sizeof period, NULL, NULL);
+  if (n <= LEAD415)
+    return 0;
+  memcpy (out, period + LEAD415, n - LEAD415);
+  return n - LEAD415;
+}
+
+static int
+rates_415 (int check, double lost)
+{
+  static const size_t  OCTETS[] = { 8, 64, 1024 };
+  dp_ccsds_415_frame_t f;
+  DP_REQUIRE (dp_ccsds_415_frame_desc (&f, NULL, 1, NULL) == 0);
+  for (int i = 0; i < 3; i++)
+    for (double db = 4.0; db <= (check ? 6.0 : 10.0); db += 2.0)
+      {
+        size_t       octets = OCTETS[i];
+        const double p      = 0.5 * erfc (sqrt (pow (10.0, db / 10.0)));
+        const double body   = pow (1.0 - p, 8.0 * (double)octets);
+        const double want   = 1.0 - at_most (START, 1, p) * body;
+        const double exact  = 1.0 - at_most (START, 0, p) * body;
+        char         what[16];
+        counts_t     c;
+        if (measure (&f.desc, make_415, &octets, START + 8u * octets,
+                     8u * (octets - 7u), db, lost / want, &c, NULL, NULL))
+          return 1;
+        snprintf (what, sizeof what, "415 %zu", octets);
+        judge (what, db, &c, want, octets == 8 ? exact : 0.0);
+      }
+  return 0;
+}
+
+/* ── where the frames go that fer() does not count ────────────────────── */
+
+/* The reader's counting rule, applied over the whole stream at once with the
+   frames sent known: every start, in order; one inside a good frame or inside
+   a bad one already counted is not counted. The total has to be the reader's
+   own. `cover` 0: a bad frame covers its stated length; else so many bits. */
+typedef struct
+{
+  double missed, refused, covered, counted, stray;
+} split_t;
+
+static void
+split (const dp_wfm_frame_desc_t *frame, const uint8_t *b, size_t n,
+       size_t len, const uint8_t *right, size_t cover, split_t *o)
+{
+  uint8_t marker[START];
+  marker_bits (DP_CCSDS_415_START_SEQ, START, marker);
+  dp_wfm_frame_desc_layout_t l;
+  dp_wfm_frame_desc_layout (frame, &l);
+  const int k        = dp_wfm_frame_field_index (frame, "length");
+  uint64_t  good_end = 0, bad_end = 0;
+  memset (o, 0, sizeof *o);
+  for (size_t at = 0; at + START + 8u * 1024u <= n; at++)
+    {
+      const int truth = at % len == 0;
+      if (truth && right[at / len])
+        {
+          good_end = at + len;
+          continue;
+        }
+      unsigned d = 0;
+      for (int i = 0; i < START; i++)
+        d += b[at + (size_t)i] ^ marker[i];
+      const unsigned inv = d > 1u;
+      if (inv && START - d > 1u)
+        {
+          o->missed += truth;
+          continue;
+        }
+      uint64_t v   = 0;
+      int      bad = 0;
+      for (size_t i = 0; i < l.field_bits[k]; i++)
+        v = 2u * v + (b[at + l.field_off[k] - LEAD415 + i] ^ inv);
+      for (unsigned i = 0; i < frame->n_fields; i++)
+        if (frame->field[i].fixed)
+          for (size_t j = 0; j < l.field_bits[i]; j++)
+            bad |= b[at + l.field_off[i] - LEAD415 + j] ^ inv;
+      if (bad || v < 7u) /* the field is the octets less one, 8 at least */
+        {
+          o->refused += truth;
+          continue;
+        }
+      if (at < good_end)
+        continue;
+      if (at < bad_end)
+        {
+          o->covered += truth;
+          continue;
+        }
+      o->counted += truth;
+      o->stray += !truth;
+      bad_end = at + (cover ? cover : START + 8u * (size_t)(v + 1u));
+    }
+}
+
+static int
+splits (int check, double lost)
+{
+  dp_ccsds_415_frame_t f;
+  DP_REQUIRE (dp_ccsds_415_frame_desc (&f, NULL, 1, NULL) == 0);
+  printf ("\n415 frames of 8 octets, dB: lost = start missed + refused for "
+          "length or a fixed bit + covered by a bad frame + counted\n");
+  for (double db = 4.0; db <= (check ? 4.0 : 6.0); db += 2.0)
+    {
+      size_t       octets = 8;
+      const size_t len    = START + 8u * octets;
+      const double p      = 0.5 * erfc (sqrt (pow (10.0, db / 10.0)));
+      const double want   = 1.0 - at_most (START, 1, p) * pow (1.0 - p, 64.0);
+      const size_t cap    = (size_t)(lost / want) * len + 2u * BITS;
+      uint8_t     *b = malloc (cap), *right = calloc (cap / len + 1u, 1);
+      DP_REQUIRE (b != NULL && right != NULL);
+      counts_t c;
+      split_t  s, a;
+      if (measure (&f.desc, make_415, &octets, len, 8, db, lost / want, &c, b,
+                   right))
+        return 1;
+      const size_t n = (size_t)c.sent * len;
+      split (&f.desc, b, n, len, right, 0, &s);
+      split (&f.desc, b, n, len, right, len, &a);
+      printf ("%4.1f  %5.0f = %5.0f + %5.0f + %5.0f + %5.0f\n", db,
+              s.missed + s.refused + s.covered + s.counted, s.missed,
+              s.refused, s.covered, s.counted);
+      DP_CHECK_MSG (c.bad == s.counted + s.stray,
+                    "the rule, applied apart, counts what the reader does");
+      DP_CHECK_MSG (c.bad != a.counted + a.stray,
+                    "the failing case: not a cover of the shortest frame");
+      free (b);
+      free (right);
+    }
+  return 0;
+}
+
+/* ── the telemetry frame, with its Reed-Solomon code ──────────────────── */
+
+static size_t
+make_tm (void *arg, const uint8_t *data, uint8_t *out)
+{
+  dp_wfm_frame_ops_t ops;
+  dp_ccsds_tm_frame_ops (&ops, NULL);
+  return dp_wfm_frame_assemble_data (arg, &ops, data, out, 32 + CODED);
+}
+
+static void
+marker_bits (uint32_t word, int n, uint8_t *bits)
+{
+  for (int i = 0; i < n; i++)
+    bits[i] = (uint8_t)((word >> (n - 1 - i)) & 1u);
+}
+
+static int
+rates_tm (int check, double lost)
+{
+  uint8_t asm_bits[32];
+  marker_bits (0x1ACFFC1Du, 32, asm_bits);
+  const dp_wfm_seq_t w
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = asm_bits, .len = 32 };
+  const dp_wfm_seq_t  p = { .kind = DP_WFM_SEQ_DATA, .len = INFO };
+  dp_wfm_frame_desc_t d = { 0 };
+  DP_REQUIRE (dp_wfm_frame_add_field (&d, "marker", &w, 1) == 0);
+  DP_REQUIRE (dp_wfm_frame_add_field (&d, "frame", &p, 1) == 1);
+  DP_REQUIRE (dp_wfm_frame_add_derived (&d, "parity", CODED - INFO) == 2);
+  DP_REQUIRE (dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_RS, "frame", "parity")
+              == 0);
+  d.stage[0].depth = DEPTH;
+  DP_REQUIRE (
+      dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_RANDOMISE, "frame", "parity")
+      == 1);
+
+  const double first = check ? 5.0 : 4.0, last = check ? 5.0 : 6.0;
+  for (double db = first; db <= last; db += 0.5)
+    {
+      const double e     = 0.5 * erfc (sqrt (pow (10.0, db / 10.0)));
+      const double octet = 1.0 - pow (1.0 - e, 8.0);
+      const double found = at_most (32, 5, e);
+      const double want  = 1.0 - found * pow (at_most (255, 16, octet), DEPTH);
+      const double less  = 1.0 - found * pow (at_most (255, 15, octet), DEPTH);
+      counts_t     c;
+      /* a level where nearly nothing is lost ends after 20,000 frames */
+      const double frames = fmin (lost / want, 20000.0);
+      if (measure (&d, make_tm, &d, 32 + CODED, INFO, db, frames, &c, NULL,
+                   NULL))
+        return 1;
+      judge ("telemetry", db, &c, want, db == 5.0 ? less : 0.0);
+    }
+  return 0;
+}
+
+/* ── noise alone ──────────────────────────────────────────────────────── */
+
+static int
+false_starts (double many)
+{
+  static const struct
+  {
+    uint32_t word;
+    int      n, allowed;
+  } M[] = { { 0xEB90u, 16, 1 }, { 0xFAF320u, 24, 3 }, { 0x1ACFFC1Du, 32, 5 } };
+  uint32_t st = 42143u;
+
+  printf ("\nnoise alone: marker, errors allowed, bits, starts, one in / "
+          "worked out\n");
+  for (int i = 0; i < 3; i++)
+    {
+      uint8_t bits[32];
+      marker_bits (M[i].word, M[i].n, bits);
+      const dp_wfm_seq_t  w = { .kind = DP_WFM_SEQ_LITERAL,
+                                .bits = bits,
+                                .len  = (size_t)M[i].n };
+      const dp_wfm_seq_t  p = { .kind = DP_WFM_SEQ_DATA, .len = 8 };
+      dp_wfm_frame_desc_t d = { 0 };
+      DP_REQUIRE (dp_wfm_frame_add_field (&d, "marker", &w, 1) == 0);
+      DP_REQUIRE (dp_wfm_frame_add_field (&d, "data", &p, 1) == 1);
+      dp_frame_reader_state_t *r = dp_frame_reader_create (&d, -1, 0, 0, NULL);
+      DP_REQUIRE (r != NULL);
+      DP_CHECK (dp_frame_reader_get_max_errors (r) == M[i].allowed);
+
+      const double want = 2.0 * at_most (M[i].n, M[i].allowed, 0.5);
+      const double less = 2.0 * at_most (M[i].n, M[i].allowed - 1, 0.5);
+      double       n = 0.0, starts = 0.0, lo, hi;
+      while (n < many / want)
+        {
+          for (size_t k = 0; k < BATCH; k++)
+            rx[k] = (uint8_t)(dp_xs32 (&st) >> 31);
+          starts += (double)dp_frame_reader_push (r, rx, BATCH);
+          n += BATCH;
+        }
+      dp_frame_reader_destroy (r);
+      dp_wilson_z (starts, n, Z_1_IN_1000, &lo, &hi);
+      printf ("%8X  %d  %10.0f  %6.0f   %6.0f (%.0f to %.0f) / %6.0f\n",
+              (unsigned)M[i].word, M[i].allowed, n, starts, n / starts,
+              1.0 / hi, 1.0 / lo, 1.0 / want);
+      DP_CHECK_MSG (lo <= want && want <= hi, "false starts as worked out");
+      DP_CHECK_MSG (!(lo <= less && less <= hi),
+                    "the failing case: not the rate with one error less");
+    }
+  return 0;
+}
+
+int
+main (int argc, char **argv)
+{
+  const int    check = argc > 1 && strcmp (argv[1], "--check") == 0;
+  const double lost  = check ? 300.0 : 4000.0;
+  printf ("frame, Es/N0 dB, sent, lost, rate lost (interval), worked out, "
+          "fer() (interval), how far below, false frames\n");
+  if (rates_415 (check, lost))
+    return 1;
+  if (rates_tm (check, lost))
+    return 1;
+  if (splits (check, lost))
+    return 1;
+  if (false_starts (lost))
+    return 1;
+  DP_TEST_END ("frame_reader_rates");
+}

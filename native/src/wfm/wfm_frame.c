@@ -1442,6 +1442,48 @@ dp_wfm_frame_desc_max_bits (const dp_wfm_frame_desc_t *d)
   return l.frame_bits;
 }
 
+size_t
+dp_wfm_frame_desc_min_bits (const dp_wfm_frame_desc_t *d)
+{
+  dp_wfm_frame_desc_layout_t l;
+  if (!d || dp_wfm_frame_desc_layout (d, &l) != 0)
+    return 0;
+  const int ci = count_field (d);
+  if (ci < 0)
+    return l.frame_bits;
+
+  /* The counts rise by one unit, and resize says which of them is a frame.
+     Below the fixed fields none is, so the search starts there; from there
+     the first is at most one repetition of the data away. */
+  const dp_wfm_field_t *f     = &d->field[ci];
+  const size_t          unit  = f->count_unit ? f->count_unit : 1u;
+  size_t                fixed = 0, reps = 1u;
+  (void)counted_bits (f, &l, &fixed); /* it did not wrap: d lays out */
+  for (unsigned c = 0; c < f->count_fields; c++)
+    {
+      const dp_wfm_field_t *g = &d->field[f->count_first + c];
+      if (l.field_bits[f->count_first + c] && g->seq.kind == DP_WFM_SEQ_DATA)
+        {
+          fixed -= l.field_bits[f->count_first + c];
+          reps = g->reps ? g->reps : 1u;
+        }
+    }
+  for (size_t u = fixed / unit; u - fixed / unit <= reps; u++)
+    {
+      dp_wfm_frame_desc_t shortest = *d;
+      const uint64_t      off
+          = f->count_offset < 0 ? (uint64_t)(-(int64_t)f->count_offset) : 0u;
+      if (u < off)
+        continue;
+      const uint64_t count
+          = f->count_offset < 0 ? u - off : u + (uint64_t)f->count_offset;
+      if (dp_wfm_frame_desc_resize (&shortest, count, NULL) == 0
+          && dp_wfm_frame_desc_layout (&shortest, &l) == 0)
+        return l.frame_bits;
+    }
+  return 0;
+}
+
 /* Is field `i` under a stage that runs? */
 static int
 covered (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_desc_layout_t *l,
@@ -1512,7 +1554,7 @@ dp_wfm_frame_desc_marker (const dp_wfm_frame_desc_t *d, uint8_t *marker,
         "covers";
   static const char *const UNTOLD
       = "several fields could be the marker and no stage covers what follows "
-        "them: name it with dp_wfm_frame_set_marker";
+        "them: name it with set_marker";
   static const char *const BAD_NAMED
       = "the field named as the marker cannot be one: a stage covers it, or a "
         "field whose bits vary stands ahead of it";

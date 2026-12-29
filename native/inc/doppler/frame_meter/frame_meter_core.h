@@ -38,6 +38,13 @@
  * rule would be the wrong sampling model**: that one is binomial, and its
  * interval is `dp_det_rate_interval()` (`doppler.detection`).
  *
+ * ## When `FrameReader` does it for you
+ *
+ * To read frames from a stream and get their error rate, use
+ * `doppler.wfm.FrameReader`: it holds one of these meters and fills it. Use
+ * the meter itself when you find and check frames your own way, or when you
+ * know what was sent and want the frames never found counted too.
+ *
  * @see docs/design/rx-test.md section 2.5
  */
 #ifndef DP_FRAME_METER_CORE_H
@@ -123,7 +130,9 @@ extern "C"
    *                 applied afterwards to a statistic.
    * @param crc      `dp_wfm_frame_desc_crc_ok()`'s return, passed straight
    *                 through:
-   *                 1 pass, 0 fail, -1 the frame carries no CRC.
+   *                 1 pass, 0 fail, -1 the frame carries no CRC. From a
+   *                 dp_wfm_frame_check_t: `passed` when `units` is not 0,
+   *                 else -1.
    *
    * A frame counts as an error when its sync was not detected, or when it was
    * and the CRC failed. With `crc = -1` a detected frame counts as delivered,

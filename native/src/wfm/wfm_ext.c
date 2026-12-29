@@ -1,8 +1,9 @@
 /*
  * wfm_ext.c — Python extension module wfm
  *
- * Objects: PN, _SynthEngine, Gold, Frame, FrameDesc, Ccsds415Frame
- * GENERATED — do not hand-edit. Patches belong in the _ext_<obj>.c fragments.
+ * Objects: PN, _SynthEngine, Gold, Frame, FrameReader, FrameDesc,
+ * Ccsds415Frame GENERATED — do not hand-edit. Patches belong in the
+ * _ext_<obj>.c fragments.
  */
 
 #define PY_SSIZE_T_CLEAN
@@ -202,6 +203,7 @@ static PyObject *_SynthEngine_set_dsss_window (PyObject *, PyObject *,
 static PyObject *_SynthEngine_set_symbols (PyObject *, PyObject *);
 #include "wfm_ext_ccsds415frame.c"
 #include "wfm_ext_frame.c"
+#include "wfm_ext_frame_reader.c"
 #include "wfm_ext_framedesc.c"
 #include "wfm_ext_gold.c"
 #include "wfm_ext_wfm_synth.c"
@@ -1087,6 +1089,15 @@ PyInit_wfm (void)
       if (!FrameObj_check_type)
         return NULL;
     }
+  if (PyType_Ready (&FrameReaderObjType) < 0)
+    return NULL;
+  if (!FrameReaderObj_fer_type)
+    {
+      FrameReaderObj_fer_type
+          = PyStructSequence_NewType (&FrameReaderObj_fer_desc);
+      if (!FrameReaderObj_fer_type)
+        return NULL;
+    }
   if (PyType_Ready (&FrameDescObjType) < 0)
     return NULL;
   FrameDescObj_check_type
@@ -1131,6 +1142,22 @@ PyInit_wfm (void)
       < 0)
     {
       Py_DECREF (FrameObj_check_type);
+      Py_DECREF (m);
+      return NULL;
+    }
+  Py_INCREF (&FrameReaderObjType);
+  if (PyModule_AddObject (m, "FrameReader", (PyObject *)&FrameReaderObjType)
+      < 0)
+    {
+      Py_DECREF (&FrameReaderObjType);
+      Py_DECREF (m);
+      return NULL;
+    }
+  if (PyModule_AddObject (m, "BerInterval",
+                          (PyObject *)FrameReaderObj_fer_type)
+      < 0)
+    {
+      Py_DECREF (FrameReaderObj_fer_type);
       Py_DECREF (m);
       return NULL;
     }

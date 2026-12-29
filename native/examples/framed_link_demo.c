@@ -4,24 +4,24 @@
  *
  * The C twin of `src/doppler/examples/framed_link_demo.py`. wfmgen sends
  * frames built from ONE frame description (a sync word, a payload, a
- * CRC-16); the MPSK receiver recovers the symbols; the SAME description then
- * finds and checks every frame. Nothing about the frame is written twice: the
- * sync word is the description's field 0, the frame length comes from its
- * layout, and the verdict from `dp_wfm_frame_check`.
+ * CRC-16); the MPSK receiver recovers the symbols; a frame reader, given the
+ * SAME description, finds and checks every frame. Nothing about the frame is
+ * written twice.
  *
  * What it shows, in order:
  *
  *  1. Transmit: 200 frames of 48 payload bits at Es/N0 = 14 dB, once as BPSK
  *     and once as QPSK, with a small carrier offset.
  *  2. Receive: the receiver locks and hands back matched-filter symbols. The
- *     carrier loop settles on one of M equivalent phases, so each phase is
- *     tried and the one whose bits repeat the sync word at the frame period
- *     is kept (the sync word resolves the ambiguity, as it does on air).
- *  3. Check: every sliced frame is judged by the description. Every frame
- *     after the lock transient passes, and every passed frame carries exactly
- *     the payload that was sent.
- *  4. The check is a real detector: one flipped bit fails it, and at a low
- *     Es/N0 the damaged frames fail while no damaged frame passes.
+ *     carrier loop settles on one of M equivalent phases. A half turn
+ *     complements the bits, which the reader sees and undoes. A quarter turn
+ *     does not, so QPSK gets two readers, and the one with good frames is
+ *     right.
+ *  3. Check: every frame after the lock transient comes out, one behind the
+ *     other, with exactly the payload that was sent.
+ *  4. The check is a real detector: one flipped bit keeps a frame back, and
+ *     at a low Es/N0 most frames fail while none comes out with a wrong
+ *     payload.
  *
  * Every claim is a check; the program exits non-zero if any fails.
  *
@@ -39,10 +39,6 @@
 #define SPS 8
 #define PAYLOAD 48
 #define SYNC_BITS 32
-#define MAX_NB 256 /* room for one frame; the real length is the layout's */
-
-/* From the description's layout, set once it is built (run_link). */
-static size_t NB, PAY_OFF;
 #define FRAMES 200
 #define SETTLE 12             /* frames the loops may take to settle */
 #define WFM_PULSE_RRC_VALUE 1 /* index into DP_PULSE_NAMES: rect, rrc */
@@ -75,31 +71,12 @@ rng (void)
 typedef struct
 {
   int                 locked;
-  int                 k; /* the carrier-phase ambiguity the sync word chose */
-  size_t              n; /* frames sliced */
-  uint8_t            *bits;   /* n * NB sliced bits */
-  int                *passed; /* n verdicts */
+  int                 k;    /* the quarter turns the sync word chose, 0 or 1 */
   uint8_t            *sent; /* FRAMES * PAYLOAD payload bits that were sent */
   dp_wfm_frame_desc_t desc; /* the description, shared by both ends */
+  dp_wfm_frame_desc_layout_t lay;    /* and what it lays out as */
+  dp_frame_reader_state_t   *reader; /* holds the frames it found */
 } link_t;
-
-/* A real sync hit repeats at the frame period: the next few frames start
-   with the same word. A tolerant search can land on noise, once, in a
-   rotation that is wrong; it will not do so three times in a row. */
-static int
-repeats (const uint8_t *bits, size_t nbit, size_t at, unsigned tol)
-{
-  for (size_t f = 1; f <= 3; f++)
-    {
-      dp_syncword_hit_t h;
-      if (at + f * NB + SYNC_BITS > nbit
-          || !dp_syncword_search (bits + at + f * NB, SYNC_BITS, sync_bits,
-                                  SYNC_BITS, tol, &h)
-          || h.offset != 0 || h.inverted)
-        return 0;
-    }
-  return 1;
-}
 
 /* Symbols -> bits for ambiguity k (MSB first): rotate, demap, expand. */
 static void
@@ -129,12 +106,8 @@ run_link (link_t *L, int wfm_type, int m, double esn0_db)
   const dp_wfm_seq_t data = { .kind = DP_WFM_SEQ_DATA, .len = PAYLOAD };
   if (dp_wfm_frame_fixed (&L->desc, NULL, 0, &sync, &data, 1) != 0)
     return -1;
-  dp_wfm_frame_desc_layout_t lay;
-  if (dp_wfm_frame_desc_layout (&L->desc, &lay) != 0 || lay.n_fields != 3
-      || lay.frame_bits > MAX_NB)
+  if (dp_wfm_frame_desc_layout (&L->desc, &L->lay) != 0)
     return -1;
-  NB      = lay.frame_bits;
-  PAY_OFF = lay.field_off[1]; /* field 1 is the payload */
 
   L->sent = malloc (FRAMES * PAYLOAD);
   if (!L->sent)
@@ -169,7 +142,7 @@ run_link (link_t *L, int wfm_type, int m, double esn0_db)
   dp_wfm_compose_state_t *c = dp_wfm_compose_create (&seg, 1, 0, 0);
   if (!c)
     return -1;
-  const size_t   total = (size_t)FRAMES * NB * SPS;
+  const size_t   total = (size_t)FRAMES * L->lay.frame_bits * SPS;
   float complex *iq    = malloc ((total + 64u) * sizeof *iq);
   if (!iq)
     return -1;
@@ -194,52 +167,37 @@ run_link (link_t *L, int wfm_type, int m, double esn0_db)
   dp_mpsk_receiver_destroy (rx);
   free (iq);
 
-  /* Resolve the phase ambiguity by the sync word. */
-  const int      bps  = m == 2 ? 1 : 2;
-  const size_t   nbit = nsym * bps;
-  uint8_t       *bits = malloc (nbit), *best_bits = malloc (nbit);
-  uint8_t       *lab = malloc (nsym);
+  /* Read the frames: one reader for each quarter turn, and the one that
+     finds good frames has the right one. */
+  const size_t   nbit = nsym * (m == 2 ? 1u : 2u);
+  uint8_t       *bits = malloc (nbit), *lab = malloc (nsym);
   float complex *rot = malloc (nsym * sizeof *rot);
-  if (!bits || !best_bits || !lab || !rot)
+  if (!bits || !lab || !rot)
     return -1;
-  /* The tolerance is the library's: the largest Hamming distance whose
-     false-hit rate over this whole run stays under 1e-3. */
-  const int tol = dp_syncword_max_errors (SYNC_BITS, nbit, 1e-3);
-  if (tol < 0)
-    return -1;
-  int               best_k = -1;
-  dp_syncword_hit_t best   = { 0 };
-  for (int k = 0; k < m; k++)
+  for (int k = 0; k < m / 2; k++)
     {
-      to_bits (sym, nsym, m, k, bits, rot, lab);
-      dp_syncword_hit_t hit;
-      if (dp_syncword_search (bits, nbit, sync_bits, SYNC_BITS, (unsigned)tol,
-                              &hit)
-          && !hit.inverted && repeats (bits, nbit, hit.offset, (unsigned)tol)
-          && (best_k < 0 || hit.errors < best.errors))
+      dp_frame_reader_state_t *r
+          = dp_frame_reader_create (&L->desc, -1, 0, 0.0, &why);
+      if (!r)
         {
-          best_k = k;
-          best   = hit;
-          memcpy (best_bits, bits, nbit);
+          fprintf (stderr, "refused: %s\n", why);
+          return -1;
         }
-    }
-  L->k            = best_k < 0 ? 0 : best_k;
-  const size_t s0 = best_k >= 0 ? best.offset % NB : 0;
-  L->n            = (nbit - s0) / NB;
-  L->bits         = malloc (L->n * NB);
-  L->passed       = calloc (L->n, sizeof *L->passed);
-  if (!L->bits || !L->passed)
-    return -1;
-  memcpy (L->bits, best_bits + s0, L->n * NB);
-  for (size_t i = 0; i < L->n; i++)
-    {
-      uint8_t f[MAX_NB]; /* the check may repair in place: judge a copy */
-      memcpy (f, L->bits + i * NB, NB);
-      L->passed[i] = dp_wfm_frame_check (&L->desc, NULL, f, NULL) == 1;
+      to_bits (sym, nsym, m, k, bits, rot, lab);
+      dp_frame_reader_push (r, bits, nbit);
+      if (k > 0
+          && dp_frame_reader_get_good_frames (r)
+                 <= dp_frame_reader_get_good_frames (L->reader))
+        {
+          dp_frame_reader_destroy (r);
+          continue;
+        }
+      dp_frame_reader_destroy (L->reader);
+      L->reader = r;
+      L->k      = k;
     }
   free (sym);
   free (bits);
-  free (best_bits);
   free (lab);
   free (rot);
   return 0;
@@ -248,19 +206,18 @@ run_link (link_t *L, int wfm_type, int m, double esn0_db)
 static void
 link_free (link_t *L)
 {
-  free (L->bits);
-  free (L->passed);
+  dp_frame_reader_destroy (L->reader);
   free (L->sent);
 }
 
-/* Was this payload one of the frames sent? */
-static int
-was_sent (const link_t *L, const uint8_t *payload)
+/* Which of the frames sent has this payload? FRAMES if none. */
+static size_t
+which (const link_t *L, const uint8_t *payload)
 {
-  for (size_t j = 0; j < FRAMES; j++)
-    if (memcmp (L->sent + j * PAYLOAD, payload, PAYLOAD) == 0)
-      return 1;
-  return 0;
+  size_t j = 0;
+  while (j < FRAMES && memcmp (L->sent + j * PAYLOAD, payload, PAYLOAD) != 0)
+    j++;
+  return j;
 }
 
 int
@@ -286,41 +243,46 @@ main (void)
           fprintf (stderr, "link setup failed\n");
           return 1;
         }
-      size_t first = L.n;
-      for (size_t i = 0; i < L.n; i++)
-        if (L.passed[i] && was_sent (&L, L.bits + i * NB + PAY_OFF))
-          {
-            first = i;
-            break;
-          }
       check (L.locked, "2. the receiver locked");
-      check (first < L.n, "3. some frame passed the check");
+
+      /* Each frame that came out: which one is it, and is it the next? */
+      static dp_frame_reader_row_t row[FRAMES];
+      uint8_t                      payload[PAYLOAD];
+      const size_t n     = dp_frame_reader_frames (L.reader, 0, row, FRAMES);
+      size_t       first = FRAMES, last = FRAMES;
+      int          exact = 1, in_turn = 1;
+      for (size_t i = 0; i < n; i++)
+        {
+          dp_frame_reader_frame_data (L.reader, i, payload, PAYLOAD, NULL);
+          const size_t j = which (&L, payload);
+          exact          = exact && j < FRAMES;
+          if (first < FRAMES && j > SETTLE)
+            in_turn = in_turn && j == last + 1
+                      && row[i].at == row[i - 1].at + row[i - 1].n_bits;
+          if (i == 0)
+            first = j;
+          last = j;
+        }
       check (first < SETTLE, "3. the loops settle within SETTLE frames");
-      size_t n_ok = 0;
-      int    tail = 1, exact = 1;
-      for (size_t i = 0; i < L.n; i++)
-        {
-          n_ok += L.passed[i];
-          if (i >= SETTLE)
-            tail = tail && L.passed[i];
-        }
-      for (size_t i = 0; i < L.n; i++)
-        if (L.passed[i] && !was_sent (&L, L.bits + i * NB + PAY_OFF))
-          exact = 0;
-      check (tail, "3. every frame after the settling window passes");
-      check (n_ok + SETTLE >= FRAMES,
-             "3. all but the transient frames passed");
-      check (exact, "3. every passed payload is one that was sent");
-      if (first < L.n)
-        {
-          uint8_t bad[MAX_NB];
-          memcpy (bad, L.bits + first * NB, NB);
-          bad[PAY_OFF + 4] ^= 1u; /* one payload bit */
-          check (dp_wfm_frame_check (&L.desc, NULL, bad, NULL) == 0,
-                 "4. one flipped payload bit fails the check");
-        }
-      printf ("%s: phase k=%d, %zu/%d frames passed\n", kinds[t].name, L.k,
-              n_ok, FRAMES);
+      check (exact, "3. every payload that came out is one that was sent");
+      check (in_turn, "3. after that they come out one behind the other");
+      /* The last frame's end is still in the receiver's filter. */
+      check (last + 2 == FRAMES, "3. down to the last one but one");
+
+      uint8_t *bad = malloc (L.lay.frame_bits);
+      if (!bad)
+        return 1;
+      const size_t nb = dp_frame_reader_frame_bits (L.reader, 0, bad,
+                                                    L.lay.frame_bits, NULL);
+      dp_frame_reader_reset (L.reader);
+      check (dp_frame_reader_push (L.reader, bad, nb) == 1,
+             "4. a good frame comes out again");
+      bad[L.lay.field_off[1] + 4] ^= 1u; /* one payload bit */
+      check (dp_frame_reader_push (L.reader, bad, nb) == 0,
+             "4. with one payload bit flipped it does not");
+      free (bad);
+      printf ("%s: quarter turns k=%d, %zu/%d frames out\n", kinds[t].name,
+              L.k, n, FRAMES);
       link_free (&L);
     }
 
@@ -332,16 +294,19 @@ main (void)
       fprintf (stderr, "link setup failed\n");
       return 1;
     }
-  size_t n_fail = 0, wrong = 0;
-  for (size_t i = 0; i < L.n; i++)
+  const size_t good  = dp_frame_reader_get_good_frames (L.reader);
+  const size_t bad   = dp_frame_reader_get_bad_frames (L.reader);
+  size_t       wrong = 0;
+  for (size_t i = 0; i < good; i++)
     {
-      n_fail += !L.passed[i];
-      wrong += L.passed[i] && !was_sent (&L, L.bits + i * NB + PAY_OFF);
+      uint8_t payload[PAYLOAD];
+      dp_frame_reader_frame_data (L.reader, i, payload, PAYLOAD, NULL);
+      wrong += which (&L, payload) == FRAMES;
     }
-  check (2 * n_fail > L.n, "4. more than half the frames fail at 4 dB");
-  check (wrong == 0, "4. no damaged frame passes with a wrong payload");
-  printf ("bpsk @ 4 dB: %zu frames failed the check, %zu passed wrong\n",
-          n_fail, wrong);
+  check (bad > good, "4. more than half the frames fail at 4 dB");
+  check (wrong == 0, "4. none comes out with a wrong payload");
+  printf ("bpsk @ 4 dB: %zu frames failed the check, %zu passed, %zu wrong\n",
+          bad, good, wrong);
   link_free (&L);
 
   printf ("%s\n", failures ? "FAILED" : "all checks passed");

@@ -99,6 +99,8 @@ Here are the classes, structs, unions and interfaces with brief descriptions:
 * **struct** [**dp\_fir\_state\_t**](structdp__fir__state__t.md) _Direct-form FIR filter state (opaque to callers; use the API)._     
 * **struct** [**dp\_frame\_check\_t**](structdp__frame__check__t.md) _What_ [_**dp\_frame\_check**_](frame__core_8h.md#function-dp_frame_check) _found, summed across the stages it reversed._    
 * **struct** [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) _Frame-outcome accumulator. Allocate with_ [_**dp\_frame\_meter\_create()**_](frame__meter__core_8h.md#function-dp_frame_meter_create) _._    
+* **struct** [**dp\_frame\_reader\_row\_t**](structdp__frame__reader__row__t.md) _One frame given out by_ [_**dp\_frame\_reader\_push()**_](frame__reader__core_8h.md#function-dp_frame_reader_push) _._    
+* **struct** [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) _Frame reader. Allocate with_ [_**dp\_frame\_reader\_create()**_](frame__reader__core_8h.md#function-dp_frame_reader_create) _._    
 * **struct** [**dp\_frame\_state\_t**](structdp__frame__state__t.md) _Frame state._     
 * **struct** [**dp\_gold\_state\_t**](structdp__gold__state__t.md) _Gold state._     
 * **struct** [**dp\_hbdecim\_q15\_state\_t**](structdp__hbdecim__q15__state__t.md) _HalfbandDecimatorQ15 state: Q15 FIR-branch coefficients, four dual-write int16 delay rings and a one-sample carry._     

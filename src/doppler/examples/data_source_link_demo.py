@@ -116,13 +116,12 @@ check(
 )
 
 # --8<-- [start:deframe]
-off = d.field_off(d.field_index("payload"))
+# The receiver hands back whole frames, one a burst, so there is nothing to
+# find. In a stream of bits, FrameReader finds each frame and checks it.
 chunks = []
-for k in range(frames):
-    frame = out[k * NB : (k + 1) * NB]
-    verdict = d.check(frame)
-    assert verdict.passed, f"frame {k}: CRC failed"
-    chunks.append(d.deframe(frame)[off : off + CHUNK])
+for k, frame in enumerate(out.reshape(-1, NB)):
+    assert d.check(frame).passed, f"frame {k}: CRC failed"
+    chunks.append(d.read_field_bits(frame, "payload"))
 got = np.concatenate(chunks)
 # --8<-- [end:deframe]
 
@@ -138,6 +137,6 @@ check(
     f"3. the last frame's {pad} spare bits are the fill",
 )
 bad = out[:NB].copy()
-bad[off] ^= 1
+bad[d.field_off(d.field_index("payload"))] ^= 1
 check(d.check(bad).passed == 0, "4. a flipped payload bit fails the check")
 print("all checks passed")

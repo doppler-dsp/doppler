@@ -107,24 +107,28 @@ main (void)
   for (size_t i = 0; i < frames * FRAME; i++)
     rx[i] = crealf (x[i * SPS + SPS / 2]) < 0.0f;
 
+  /* These frames have no sync word, and the first begins with the first
+     bit, so each is the next FRAME bits. dp_frame_reader_push() needs a sync
+     word to find frames. The description that built them reads them back. */
   int chunks = 1, crcs = 1, padded = 1;
   for (size_t f = 0; f < frames; f++)
     {
-      const uint8_t *frame = rx + f * FRAME;
+      const uint8_t *rxf = rx + f * FRAME;
       uint8_t        want[LEN];
       for (size_t i = 0; i < LEN; i++)
         {
           const size_t k = f * LEN + i;
           want[i]        = k < 8u * nmsg ? bits[k] : f01[(k - 8u * nmsg) % 2];
-          if (k >= 8u * nmsg && frame[i] != want[i])
+          if (k >= 8u * nmsg && rxf[i] != want[i])
             padded = 0;
         }
-      if (memcmp (frame, want, LEN) != 0)
+      uint8_t got[LEN];
+      if (dp_wfm_frame_desc_field_bits (&frame, rxf, FRAME, "payload", got,
+                                        LEN, NULL)
+              != LEN
+          || memcmp (got, want, LEN) != 0)
         chunks = 0;
-      unsigned got = 0;
-      for (size_t i = 0; i < 16; i++)
-        got = (got << 1) | frame[LEN + i];
-      if (got != dp_crc16_ccitt (want, LEN))
+      if (dp_wfm_frame_desc_crc_ok (&frame, rxf) != 1)
         crcs = 0;
     }
   check (chunks, "1. every frame carries the next chunk, in order");

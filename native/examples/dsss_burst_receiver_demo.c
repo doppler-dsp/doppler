@@ -277,10 +277,14 @@ main (void)
     size_t  d     = decode_in_blocks (cap, n, n, acode, dcode, got);
     int     exact = (d == 1u);
     /* push() hands back the FRAME — this receiver stops at decisions
-       (doppler#1022) — so the payload is a slice, and the trailer is
-       checked by `dp_frame_deframe()` in §5 below. */
-    for (size_t i = 0; i < PAYLOAD && exact; i++)
-      exact = (got[SYNC_LEN + i] == payload[i]);
+       (doppler#1022) — so the payload is read by its name, and the
+       trailer is checked in §6 below. */
+    uint8_t back[PAYLOAD];
+    exact = exact
+            && dp_wfm_frame_desc_field_bits (&frame, got, frame_syms,
+                                             "payload", back, PAYLOAD, NULL)
+                   == PAYLOAD
+            && memcmp (back, payload, PAYLOAD) == 0;
     printf ("§1  %zu-sample capture, one burst: %zu decoded, payload %s\n", n,
             d, exact ? "bit-exact" : "WRONG");
     if (!exact)
@@ -445,47 +449,31 @@ main (void)
     /* ── §6  the frame is undone one layer up ──────────────────────────── */
     {
       /* The receiver stopped at decisions: §5's rows are FRAME BITS and no
-         opinion about them (doppler#1022). Turning those into a payload —
-         and into a verdict — needs the frame's description, which is what
-         `dp_frame_create()` builds and `dp_frame_deframe()` reads. */
-      dp_frame_state_t *f = dp_frame_create (NULL, 0,      /* no preamble */
-                                             sy, SYNC_LEN, /* sync        */
-                                             payload, PAYLOAD, /* payload */
-                                             1); /* crc16 trailer */
-      if (!f)
-        {
-          fprintf (stderr, "dp_frame_create failed\n");
-          return 1;
-        }
-      const size_t nbits  = dp_frame_deframe_max_out (f, 0);
-      uint8_t     *undone = malloc (nbits ? nbits : 1u);
-      int          all_ok = (nbits == frame_syms) && undone != NULL;
-      printf ("§6  deframed by dp_frame_deframe() (the receiver has no "
+         opinion about them (doppler#1022). The verdict and the payload need
+         the frame's description, and it is the SAME one the transmitter
+         spread. Each row is one whole frame, so nothing has to be found:
+         that is dp_frame_reader_push(), for a stream of bits. */
+      int all_ok = 1;
+      printf ("§6  checked against the description (the receiver has no "
               "opinion):\n");
       for (size_t i = 0; i < nev && all_ok; i++)
         {
-          const size_t got_n = dp_frame_deframe (f, out + i * frame_syms,
-                                                 frame_syms, undone, nbits);
-          /* The payload is found by NAME: a frame is a description, and
-             every field in it is read the same way. */
-          const size_t poff = dp_frame_field_off (
-              f, (size_t)dp_frame_field_index (f, "payload"));
-          int same = (got_n == frame_syms);
-          for (size_t k = 0; k < PAYLOAD && same; k++)
-            same = (undone[poff + k] == payload[k]);
-          /* `checked` is the load-bearing half: a frame carrying NO check
-             reports 0 and 0, which is not the same fact as a failed one. */
-          all_ok = same && f->rx_units == 1 && f->rx_ok == 1;
+          const uint8_t *row = out + i * frame_syms;
+          uint8_t        got[PAYLOAD];
+          all_ok
+              = dp_wfm_frame_desc_crc_ok (&frame, row) == 1
+                && dp_wfm_frame_desc_field_bits (&frame, row, frame_syms,
+                                                 "payload", got, PAYLOAD, NULL)
+                       == PAYLOAD
+                && memcmp (got, payload, PAYLOAD) == 0;
         }
       printf ("      %zu/%zu frames check out, payloads bit-exact\n",
               all_ok ? nev : 0u, nev);
-      printf ("      -> decide, then deframe. Two objects, one frame.\n");
-      free (undone);
+      printf ("      -> decide, then check. One description, both ends.\n");
       free (out);
-      dp_frame_destroy (f);
       if (!all_ok)
         {
-          fprintf (stderr, "a returned frame did not deframe cleanly\n");
+          fprintf (stderr, "a returned frame did not check out\n");
           return 1;
         }
     }

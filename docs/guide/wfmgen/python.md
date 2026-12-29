@@ -646,38 +646,37 @@ table. Both are self-validating.
 
 `check()` scores a frame you were **handed**. In a stream,
 [`FrameReader`](../reading-frames.md) finds each frame and checks it, from the
-same description. The search alone, for one marker, lives in
-`doppler.detection`:
-[`SyncFinder`][doppler.detection.SyncFinder] correlates a known
-marker against every offset, in both polarities. `asm_bits()` is what
-gives it the CCSDS marker without anyone transcribing `0x1ACFFC1D` a second
-time — an MSB-first expansion written out twice is one that can disagree with
-itself, and a receiver that disagrees with the assembler about the marker
-syncs to nothing.
+same description, in both polarities:
 
 ```python
-from doppler.detection import SyncFinder
+from doppler.wfm import FrameReader
 
 rng = np.random.default_rng(7)
 lead = rng.integers(0, 2, 96).astype(np.uint8)      # stream before the frame
 stream = np.concatenate([lead, d.bits(1)])
 stream = stream ^ 1                                # ...and a 180-degree flip
 
-f = SyncFinder(asm_bits())
-hit = f.find(stream, max_errors=f.max_errors_for(96, pfa=1e-3))
+reader = FrameReader(d)
+assert reader.push(stream) == 1
 
-assert (hit.found, hit.offset, hit.inverted) == (1, 96, 1)
+row = reader.frames()[0]
+assert (row["at"], row["inverted"], row["passed"]) == (96, 1, 1)
 
-rx = stream[hit.offset : hit.offset + d.nbits] ^ 1  # undo what it reported
-assert d.check(rx).passed == 1
+# the frame with the flip, the randomizer and any errors undone
+assert np.array_equal(reader.frame_bits(0), d.deframe(d.bits(1)))
 ```
 
 The polarity flag is not a convenience. **A complemented CADU passes its own
 outer code**: Reed-Solomon is linear and the all-ones vector is itself a
 full-length codeword, so a global flip lands on another codeword and the
-decoder has nothing to object to. A receiver that acquired at the right offset
-and ignored `inverted` would score a clean PASS on a frame whose every payload
-bit is wrong. The marker is what can see it, because no randomiser covers it.
+decoder has nothing to object to. A receiver that found the right place and
+ignored the polarity would score a clean PASS on a frame whose every payload
+bit is wrong. The marker shows it, because no randomizer covers it, and the
+reader takes the polarity from there.
+
+The search for a marker alone is
+[`SyncFinder`][doppler.detection.SyncFinder], in
+[Detection](../detection.md).
 
 The marker itself is documented with the rest of the standard's
 literals: [Python CCSDS API][doppler.ccsds.asm_bits].

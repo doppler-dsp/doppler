@@ -1350,12 +1350,12 @@ class BurstDemod:
     Give it the data spreading code and the frame description the transmitter
     spread; `demod(x)` then estimates the residual Doppler and Doppler rate
     from the preamble, dechirps the burst, despreads it to soft BPSK symbols,
-    frame-syncs against the description's first field and checks the frame's
-    check field (e.g. a CRC-16). It is one-shot per burst, seeded from
-    acquisition. A description or parameter it cannot use raises `ValueError`
-    naming the rules. C: this is dp_burst_demod_create_desc() without its `why`
-    out-parameter, so a refusal is a NULL return; call the `_desc` form to be
-    told why.
+    finds the frame by the description's first field and returns its bits.
+    Whether they are good is the description's to say, with its `check()`. It
+    is one-shot per burst, seeded from acquisition. A description or parameter
+    it cannot use raises `ValueError` naming the rules. C: this is
+    dp_burst_demod_create_desc() without its `why` out-parameter, so a refusal
+    is a NULL return; call the `_desc` form to be told why.
 
     Parameters
     ----------

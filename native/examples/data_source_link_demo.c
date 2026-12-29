@@ -187,24 +187,20 @@ main (void)
   check (exact && valid == frames,
          "2. every burst is found at its exact sample");
 
-  /* Deframe through the SAME description: the payload is found by name. */
-  const size_t off
-      = dp_frame_field_off (d, (size_t)dp_frame_field_index (d, "payload"));
-  uint8_t *un   = malloc (dp_frame_deframe_max_out (d, 0));
-  uint8_t *gotb = malloc (frames * CHUNK);
-  if (!un || !gotb)
+  /* Check and read through the SAME description, the payload by its name.
+     The receiver hands back whole frames, one a burst, so there is nothing
+     to find; in a stream of bits, dp_frame_reader_push() does that. */
+  uint8_t *gotb = calloc (frames, CHUNK);
+  if (!gotb)
     return 1;
   int crcs = 1;
   for (size_t k = 0; k < frames && (k + 1u) * NB <= nout; k++)
     {
-      uint8_t frame[256]; /* a copy: checking repairs in place */
-      memcpy (frame, out + k * NB, NB);
-      dp_frame_check_t v = dp_frame_check (d, frame, NB);
-      if (!v.passed)
+      const uint8_t *frame = out + k * NB;
+      if (!dp_frame_check (d, frame, NB).passed)
         crcs = 0;
-      (void)dp_frame_deframe (d, out + k * NB, NB, un,
-                              dp_frame_deframe_max_out (d, 0));
-      memcpy (gotb + k * CHUNK, un + off, CHUNK);
+      (void)dp_frame_read_field_bits (d, frame, NB, "payload",
+                                      gotb + k * CHUNK, CHUNK, NULL);
     }
   check (crcs, "2. every frame's CRC-16 checks");
 
@@ -223,11 +219,11 @@ main (void)
 
   uint8_t bad[256];
   memcpy (bad, out, NB);
-  bad[off] ^= 1u;
+  bad[dp_frame_field_off (d, (size_t)dp_frame_field_index (d, "payload"))]
+      ^= 1u;
   check (!dp_frame_check (d, bad, NB).passed,
          "4. a flipped payload bit fails the check");
 
-  free (un);
   free (gotb);
   free (ev);
   free (out);

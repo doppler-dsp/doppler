@@ -1,5 +1,5 @@
 ---
-description: "a data source sent one chunk per burst, received by DsssBurstReceiver, and returned byte for byte by FrameDesc.deframe."
+description: "a data source sent one chunk per burst, received by DsssBurstReceiver, and read back byte for byte with the same FrameDesc."
 ---
 
 # A Message Over DSSS, Received and Deframed
@@ -26,12 +26,15 @@ given: the run length is the frames', derived.
 length are the description's, so the receiver finds all six bursts at their
 exact samples, and `FrameDesc.check` passes every frame's CRC-16.
 
-**The message comes back byte for byte.** `FrameDesc.deframe` hands back each
-corrected frame; the payload is a slice found by name. Concatenated, the
-chunks reproduce the message, and the spare bits of the last frame are the
-fill.
+**The message comes back byte for byte.** `FrameDesc.read_field_bits` reads
+each frame's payload by its name. Concatenated, the chunks reproduce the
+message, and the spare bits of the last frame are the fill.
 
 **The check is a real detector:** one flipped payload bit fails it.
+
+**No frame reader is needed here.** The receiver hands back one whole frame
+for each burst, so there is nothing to find. In a stream of bits,
+[`FrameReader`](../guide/reading-frames.md) finds each frame and checks it.
 
 The script asserts all of this and exits non-zero if any claim breaks. Its C
 twin is `native/examples/data_source_link_demo.c`.

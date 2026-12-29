@@ -239,22 +239,17 @@ same description the transmitter was given:
 --8<-- "src/doppler/examples/dsss_burst_receiver_demo.py:deframe"
 ```
 
-- **A frame with no CRC stage** still decodes, but it is never `frame_valid`. Told a
-    smaller `frame_syms`, the receiver returns the frame's bits unchanged,
-    and the DeFramer reports `rx_units == 0`: *carries no check* is not
-    *the check failed*, and an FER conflating them would score every
-    unprotected frame as an error. The receiver cannot draw that line. It
-    knows a frame only by its length, so it reads the last 16 symbols as a
-    CRC anyway, finds no valid one, and gives every window's span back.
-    A frame with no CRC is not valid by design
-    ([D3](../design/rx-frame-description.md#10-decided)). The cost is that
-    an unprotected burst never suppresses a detection inside its own span
-    ([#1769](https://github.com/doppler-dsp/doppler/issues/1769)).
+- **A frame with no CRC stage** still decodes, but it is never
+    `frame_valid`: the receiver asks the description for the verdict, and
+    this one has none to give. `FrameDesc.check` then reports `units == 0`:
+    *carries no check* is not *the check failed*. The cost is that an
+    unprotected burst never suppresses a detection inside its own span
+    ([D3](../design/rx-frame-description.md#10-decided)).
 - **A randomiser** round-trips when both descriptions carry it; a receiver
     that does not derandomise gets bits the CRC rejects rather than a
     silently wrong payload.
-- **An outer code REPAIRS** inside `deframe()`, before the payload is
-    sliced. Measured on this chain: eight injected bit errors reach the
+- **An outer code REPAIRS** inside `deframe()`: read the payload from what
+    that returns, `read_field_bits(deframe(frame), "payload")`. Measured on this chain: eight injected bit errors reach the
     payload when the description has no `rs` stage, and are gone when it
     has one.
 

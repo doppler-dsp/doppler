@@ -184,9 +184,9 @@ extern "C"
    * Give it the data spreading code and the frame description the
    * transmitter spread; `demod(x)` then estimates the residual Doppler and
    * Doppler rate from the preamble, dechirps the burst, despreads it to soft
-   * BPSK symbols, frame-syncs against the description's first field and checks
-   * the frame's check field (e.g. a CRC-16). It is one-shot per burst, seeded
-   * from acquisition. A description
+   * BPSK symbols, finds the frame by the description's first field and returns
+   * its bits. Whether they are good is the description's to say, with its
+   * `check()`. It is one-shot per burst, seeded from acquisition. A description
    * or parameter it cannot use raises `ValueError` naming the rules. C: this
    * is dp_burst_demod_create_desc() without its `why` out-parameter, so a
    * refusal is a NULL return; call the `_desc` form to be told why.
@@ -507,23 +507,15 @@ extern "C"
    * @code
    * >>> import numpy as np
    * >>> from doppler.dsss import BurstDemod
+   * >>> from doppler.wfm import Frame
    * >>> spc, acq_sf, reps, data_sf = 4, 500, 5, 50
    * >>> sync = np.array([0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0], np.uint8)
    * >>> acode = ((np.arange(acq_sf) * 2654435761 >> 13) & 1).astype(
    * ...     np.uint8)
    * >>> dcode = ((np.arange(data_sf) * 40503 >> 7) & 1).astype(np.uint8)
    * >>> payload = ((np.arange(64) * 7 + 3) & 1).astype(np.uint8)
-   * >>> def crc16(bits):
-   * ...     c = 0xFFFF
-   * ...     for b in bits:
-   * ...         c ^= (int(b) & 1) << 15
-   * ...         c = (((c << 1) ^ 0x1021) & 0xFFFF
-   * ...              if c & 0x8000 else (c << 1) & 0xFFFF)
-   * ...     return c
-   * >>> crc = crc16(payload)
-   * >>> crc_bits = np.array(
-   * ...     [(crc >> (15 - j)) & 1 for j in range(16)], np.uint8)
-   * >>> frame = np.concatenate([sync, payload, crc_bits])
+   * >>> desc = Frame(sync=sync, payload=payload, crc="crc16")
+   * >>> frame = desc.bits()    # sync | payload | CRC-16
    * >>> csign = lambda b: np.where(np.asarray(b) & 1, -1.0, 1.0)
    * >>> chips = ([np.tile(csign(acode), reps)]
    * ...          + [csign(b) * csign(dcode) for b in frame])
@@ -531,16 +523,16 @@ extern "C"
    * >>> n = np.arange(len(bb))
    * >>> f0 = 0.012
    * >>> x = (bb * np.exp(2j * np.pi * f0 * n)).astype(np.complex64)
-   * >>> from doppler.wfm import Frame
-   * >>> desc = Frame(sync=sync, payload=np.zeros(64, np.uint8), crc="crc16")
    * >>> d = BurstDemod(dcode, desc, spc=spc, chip_rate=1e6)
    * >>> d.set_preamble(acode, reps)
    * >>> d.set_prior(f0, 0)
    * >>> bits = d.demod(x)
    * >>> bool(np.array_equal(bits, frame))     # sync | payload | CRC, as sent
    * True
-   * >>> from doppler.wfm import crc16
-   * >>> int(crc16(bits[13:77])) == crc        # the CHECK is the caller's
+   * >>> desc.check(bits).passed               # the CHECK is the description's
+   * 1
+   * >>> got = desc.read_field_bits(bits, "payload")
+   * >>> bool(np.array_equal(got, payload))
    * True
    *
    * @endcode

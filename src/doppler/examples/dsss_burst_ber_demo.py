@@ -146,6 +146,7 @@ BASE_EBN0_DB = 6.0
 FRAME = FrameDesc()  # [sync | data]: no CRC, so nothing follows the payload
 FRAME.add_field("sync", SYNC)
 FRAME.add_data("payload", len(PAYLOAD))
+FRAME.build()
 rx = receiver()  # ONE receiver for the whole sweep: reset() between trials
 # One dsss source is the whole scene, so the Composer takes it directly.
 # snr_mode="ebno" makes `snr` the Eb/N0 of one data bit (a dsss source's
@@ -228,8 +229,10 @@ def measure(ebn0_db: float, seed0: int, meter: BerMeter) -> dict:
         if not hit:
             misses += 1
             continue
-        frame = out[hit[0] * FRAME_SYMS :][:FRAME_SYMS]
-        got = frame[len(SYNC) :]
+        # One whole frame a burst. Nothing in it says whether it is good, so
+        # FrameReader has nothing to add: the bits are scored, not the frame.
+        frame = out.reshape(-1, FRAME_SYMS)[hit[0]]
+        got = FRAME.read_field_bits(frame, "payload")
         errors += int(np.count_nonzero(got != PAYLOAD))
         bits += PAYLOAD.size
     return {

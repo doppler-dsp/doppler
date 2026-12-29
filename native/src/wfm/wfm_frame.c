@@ -47,11 +47,18 @@ dp_wfm_seq_bits (const dp_wfm_seq_t *s, uint8_t *out, size_t cap)
   switch (s->kind)
     {
     case DP_WFM_SEQ_LITERAL:
-      if (!s->bits)
-        return 0;
-      for (size_t i = 0; i < s->len; i++)
-        out[i] = s->bits[i] & 1u;
-      return s->len;
+      {
+        /* In locals: `out` is bytes, so a write to it may change what `s`
+           points at, and the loop would read both again at every bit and
+           copy one bit at a time. */
+        const uint8_t *const bits = s->bits;
+        const size_t         len  = s->len;
+        if (!bits)
+          return 0;
+        for (size_t i = 0; i < len; i++)
+          out[i] = bits[i] & 1u;
+        return len;
+      }
 
     case DP_WFM_SEQ_DOTTED:
       /* 1010… — a line at Rs/2 for an AGC or a timing loop to settle on.

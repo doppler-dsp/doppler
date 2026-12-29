@@ -106,10 +106,10 @@ option(DOPPLER_NATIVE
        "Tune for the build host CPU (-march=native). Local dev/bench ONLY — never for distributed wheels." OFF)
 # The GCC-style SIMD flags below are for gcc and clang. Windows builds with
 # clang (GNU driver), which takes them as-is, or clang-cl, which sets MSVC and
-# gets its numeric policy from the clang-cl block further down instead. MSVC's
+# gets the same flags from the clang-cl block further down instead. MSVC's
 # own cl.exe cannot build doppler at all (no C99 `_Complex`; dp_complex.h
-# `#error`s), so there is deliberately no `/arch:` branch: AVX2-by-default
-# would SIGILL on pre-2013 CPUs, the same trap the -march policy avoids.
+# `#error`s), so there is no `/arch:` branch. No build turns AVX2 on by
+# default: it would SIGILL on pre-2013 CPUs.
 # Supported toolchains per platform: docs/install/source.md.
 if(ENABLE_SIMD AND NOT MSVC)
     if(DOPPLER_NATIVE)
@@ -170,8 +170,49 @@ endif()
 if(MSVC AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
     if(ENABLE_SIMD)
         add_compile_options(/clang:-ffast-math /clang:-fno-finite-math-only)
+        # The x64 baseline of every other build (above). Without it the
+        # compiler has only SSE2, the resampler's SSSE3 kernel is compiled
+        # out, and the async DSSS pool runs at half its speed on Linux
+        # (doppler#4211). The compiler's own target decides, not
+        # CMAKE_SYSTEM_PROCESSOR, which names the host in a cross build.
+        if(CMAKE_C_COMPILER_ARCHITECTURE_ID STREQUAL "x64")
+            add_compile_options(/clang:-march=x86-64-v2)
+        endif()
     else()
         add_compile_options(/clang:-fcx-limited-range)
+    endif()
+endif()
+
+# The baseline is asked of the compiler, with the options set above, because
+# a build without it is correct and only slow: Windows x64 shipped so until
+# doppler#4211. Every configure asks, so a wheel and a C package are held to
+# it as the tests are. Exempt: DOPPLER_NATIVE, whose level is the host's, and
+# a compiler too old to know the level's name (above).
+if(ENABLE_SIMD AND NOT DOPPLER_NATIVE
+   AND NOT (DEFINED _doppler_have_v2 AND NOT _doppler_have_v2))
+    include(CheckCSourceCompiles)
+    get_directory_property(CMAKE_REQUIRED_FLAGS COMPILE_OPTIONS)
+    string(REPLACE ";" " " CMAKE_REQUIRED_FLAGS "${CMAKE_REQUIRED_FLAGS}")
+    # Asked again when the options change, not read from the cache.
+    if(NOT "${CMAKE_REQUIRED_FLAGS}" STREQUAL "${DOPPLER_X64_BASELINE_FLAGS}")
+        unset(DOPPLER_X64_BASELINE CACHE)
+        set(DOPPLER_X64_BASELINE_FLAGS "${CMAKE_REQUIRED_FLAGS}"
+            CACHE INTERNAL "The options DOPPLER_X64_BASELINE was asked with")
+    endif()
+    check_c_source_compiles("
+#if defined(__x86_64__) || defined(_M_X64)
+#if !defined(__SSSE3__) || !defined(__SSE4_2__)
+#error x86-64 without the x86-64-v2 baseline
+#endif
+#endif
+int main (void) { return 0; }" DOPPLER_X64_BASELINE)
+    unset(CMAKE_REQUIRED_FLAGS)
+    if(NOT DOPPLER_X64_BASELINE)
+        message(FATAL_ERROR
+            "doppler: this compiler builds x86-64 without SSE4.2, the "
+            "x86-64-v2 baseline every released binary has (doppler#4211). "
+            "Pass -march=x86-64-v2, or -DENABLE_SIMD=OFF for a build "
+            "without it.")
     endif()
 endif()
 

@@ -191,3 +191,8 @@ dp_wlan_ppdu_why_max_out	dp_wlan_ppdu_max_out
 # bit's, and the name now says so.
 \bBerInterval\b	RateInterval (#4236)
 \bdp_ber_interval_t\b	dp_rate_interval_t (#4236)
+
+# doppler#4224: CCSDS TM kept its own marker search and its own frame decoder
+# beside the general ones. The description of a frame undoes it.
+\bdp_ccsds_tm_asm_(find|hit_t)\b	dp_syncword_search() with dp_ccsds_tm_asm_bits(), or a frame reader (#4224)
+\bdp_ccsds_tm_frame_(decode|rx_t)\b	dp_wfm_frame_check() with dp_ccsds_tm_frame_describe(), or a frame reader (#4224)

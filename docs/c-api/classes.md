@@ -45,7 +45,6 @@
 * [**dp\_ccsds\_415\_scene\_t**](structdp__ccsds__415__scene__t.md)
 * [**dp\_ccsds\_tm\_frame\_cfg\_t**](structdp__ccsds__tm__frame__cfg__t.md)
 * [**dp\_ccsds\_tm\_frame\_layout\_t**](structdp__ccsds__tm__frame__layout__t.md)
-* [**dp\_ccsds\_tm\_frame\_rx\_t**](structdp__ccsds__tm__frame__rx__t.md)
 * [**dp\_ccsds\_tm\_frame\_span\_t**](structdp__ccsds__tm__frame__span__t.md)
 * [**dp\_ccsds\_tm\_rand\_state\_t**](structdp__ccsds__tm__rand__state__t.md)
 * [**dp\_ccsds\_tm\_rand\_t**](structdp__ccsds__tm__rand__t.md)

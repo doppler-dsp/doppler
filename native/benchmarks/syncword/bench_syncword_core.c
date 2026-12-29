@@ -1,23 +1,16 @@
 /* bench_syncword_core.c — the marker search, as a function of marker length.
  *
- * `bench_ccsds_tm_core.c` already times `asm_find` at the one length CCSDS
- * uses, 32 bits, and reports it per received bit — which is the right number
- * for that component, because a demodulator runs it over every bit it
- * recovers. What that cannot show is the shape, and the shape is what a
- * caller choosing a marker needs: the kernel is O(n_bits * n_marker), it
- * examines every offset until it accepts one, and a miss therefore costs the
- * whole window at full price.
+ * A demodulator runs the search over every bit it recovers, so each row is
+ * per received bit. CCSDS TM's marker is 32 bits, the first row. The shape
+ * is what a caller choosing a marker needs: the kernel is O(n_bits *
+ * n_marker), it examines every offset until it accepts one, and a miss
+ * therefore costs the whole window at full price.
  *
  * So the rows sweep the marker LENGTH over a fixed search window with no
  * marker in it — the worst case, and the case a synchroniser hunting for
  * lock is actually in:
  *
  *   find[n=32]  find[n=64]  find[n=128]  find[n=256]
- *
- * A 32-bit row here and the ccsds_tm one measure the same kernel through
- * different faces (this one through the object, that one through CCSDS's
- * configuration of it), so the difference between them IS the per-call
- * binding overhead, which is otherwise invisible.
  *
  * `max_errors_for` gets a row too, for the reason `bench_util_core.c` exists
  * to measure three flops: the question is not whether a design-time helper

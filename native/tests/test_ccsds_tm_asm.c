@@ -18,6 +18,7 @@
 #include "dp_test.h"
 
 #include "doppler/ccsds_tm/ccsds_tm.h"
+#include "doppler/dp_syncword.h"
 
 #include <string.h>
 
@@ -52,10 +53,11 @@ main (void)
       {
         /* Zeros around it: the marker is the only thing to find, so a hit
            anywhere else is the search inventing one. */
-        uint8_t               bits[N] = { 0 };
-        dp_ccsds_tm_asm_hit_t hit     = { 999u, -1, 999u };
+        uint8_t           bits[N] = { 0 };
+        dp_syncword_hit_t hit     = { 999u, -1, 999u };
         memcpy (bits + at, marker, sizeof marker);
-        DP_REQUIRE (dp_ccsds_tm_asm_find (bits, N, 0u, &hit));
+        DP_REQUIRE (
+            dp_syncword_search (bits, N, marker, sizeof marker, 0u, &hit));
         DP_CHECK_MSG (hit.offset == at,
                       "the marker must be found where it is");
         DP_CHECK (hit.errors == 0u && hit.inverted == 0);
@@ -65,11 +67,12 @@ main (void)
        never lands on it, and a search whose loop bound is `<` rather than
        `<=` passes every case above while losing exactly this one -- a frame
        flush against the end of a capture. */
-    uint8_t               bits[N] = { 0 };
-    dp_ccsds_tm_asm_hit_t hit     = { 999u, -1, 999u };
+    uint8_t           bits[N] = { 0 };
+    dp_syncword_hit_t hit     = { 999u, -1, 999u };
     memcpy (bits + (N - DP_CCSDS_TM_ASM_BITS), marker, sizeof marker);
-    DP_REQUIRE_MSG (dp_ccsds_tm_asm_find (bits, N, 0u, &hit),
-                    "a marker at the last possible offset must be found");
+    DP_REQUIRE_MSG (
+        dp_syncword_search (bits, N, marker, sizeof marker, 0u, &hit),
+        "a marker at the last possible offset must be found");
     DP_CHECK (hit.offset == N - DP_CCSDS_TM_ASM_BITS);
   }
 
@@ -86,13 +89,13 @@ main (void)
     {
       N = 200
     };
-    uint8_t               bits[N];
-    dp_ccsds_tm_asm_hit_t hit = { 999u, -1, 999u };
+    uint8_t           bits[N];
+    dp_syncword_hit_t hit = { 999u, -1, 999u };
     for (size_t i = 0; i < N; i++)
       bits[i] = 1u; /* the complement of the zero background */
     for (unsigned i = 0; i < DP_CCSDS_TM_ASM_BITS; i++)
       bits[64 + i] = (uint8_t)(marker[i] ^ 1u);
-    DP_REQUIRE (dp_ccsds_tm_asm_find (bits, N, 0u, &hit));
+    DP_REQUIRE (dp_syncword_search (bits, N, marker, sizeof marker, 0u, &hit));
     DP_CHECK (hit.offset == 64u && hit.errors == 0u);
     DP_CHECK_MSG (hit.inverted, "an inverted marker must report its polarity");
   }
@@ -115,10 +118,11 @@ main (void)
     bits[32 + 11] ^= 1u;
     bits[32 + 29] ^= 1u;
 
-    dp_ccsds_tm_asm_hit_t hit = { 999u, -1, 999u };
-    DP_CHECK_MSG (!dp_ccsds_tm_asm_find (bits, N, 2u, &hit),
-                  "three errors must not be found at a tolerance of two");
-    DP_REQUIRE (dp_ccsds_tm_asm_find (bits, N, 3u, &hit));
+    dp_syncword_hit_t hit = { 999u, -1, 999u };
+    DP_CHECK_MSG (
+        !dp_syncword_search (bits, N, marker, sizeof marker, 2u, &hit),
+        "three errors must not be found at a tolerance of two");
+    DP_REQUIRE (dp_syncword_search (bits, N, marker, sizeof marker, 3u, &hit));
     DP_CHECK (hit.offset == 32u && hit.errors == 3u && hit.inverted == 0);
   }
 
@@ -151,9 +155,10 @@ main (void)
     for (size_t i = 0; i < N; i++)
       bits[i] = (uint8_t)(dp_xs32 (&st) & 1u);
 
-    dp_ccsds_tm_asm_hit_t hit = { 999u, -1, 999u };
-    DP_CHECK_MSG (!dp_ccsds_tm_asm_find (bits, N, 2u, &hit),
-                  "random data must not produce a sync hit");
+    dp_syncword_hit_t hit = { 999u, -1, 999u };
+    DP_CHECK_MSG (
+        !dp_syncword_search (bits, N, marker, sizeof marker, 2u, &hit),
+        "random data must not produce a sync hit");
   }
 
   /* ── 6. FIRST below threshold, not BEST ────────────────────────────────────
@@ -177,8 +182,8 @@ main (void)
       FIRST = 40, /* 3 errors -- inside a tolerance of 3 */
       BEST  = 180 /* clean */
     };
-    uint8_t               bits[N] = { 0 };
-    dp_ccsds_tm_asm_hit_t hit     = { 999u, -1, 999u };
+    uint8_t           bits[N] = { 0 };
+    dp_syncword_hit_t hit     = { 999u, -1, 999u };
 
     memcpy (bits + FIRST, marker, sizeof marker);
     bits[FIRST + 2] ^= 1u;
@@ -186,7 +191,7 @@ main (void)
     bits[FIRST + 27] ^= 1u;
     memcpy (bits + BEST, marker, sizeof marker);
 
-    DP_REQUIRE (dp_ccsds_tm_asm_find (bits, N, 3u, &hit));
+    DP_REQUIRE (dp_syncword_search (bits, N, marker, sizeof marker, 3u, &hit));
     DP_CHECK_MSG (hit.offset == FIRST,
                   "the FIRST marker within tolerance wins, even though a "
                   "cleaner one follows it");
@@ -198,7 +203,7 @@ main (void)
        ranking. Without this, a search hard-wired to return offset FIRST
        would satisfy the check above. */
     hit.offset = 999u;
-    DP_REQUIRE (dp_ccsds_tm_asm_find (bits, N, 2u, &hit));
+    DP_REQUIRE (dp_syncword_search (bits, N, marker, sizeof marker, 2u, &hit));
     DP_CHECK_MSG (hit.offset == BEST && hit.errors == 0u,
                   "at a tighter tolerance the later clean marker is the "
                   "first one that qualifies");
@@ -206,9 +211,10 @@ main (void)
 
   /* ── 7. the refusals ──────────────────────────────────────────────────── */
   {
-    uint8_t               bits[DP_CCSDS_TM_ASM_BITS - 1] = { 0 };
-    dp_ccsds_tm_asm_hit_t hit                            = { 999u, -1, 999u };
-    DP_CHECK_MSG (!dp_ccsds_tm_asm_find (bits, sizeof bits, 32u, &hit),
+    uint8_t           bits[DP_CCSDS_TM_ASM_BITS - 1] = { 0 };
+    dp_syncword_hit_t hit                            = { 999u, -1, 999u };
+    DP_CHECK_MSG (!dp_syncword_search (bits, sizeof bits, marker,
+                                       sizeof marker, 32u, &hit),
                   "a run shorter than the marker cannot contain one");
     DP_CHECK_MSG (hit.offset == 999u,
                   "a miss must leave the caller's hit untouched");

@@ -29,7 +29,7 @@
  * codeword's sphere and miscorrect — a property of the code, not of this
  * implementation. The protection is accounting at the frame level, which is
  * why this reports a count rather than a verdict." That argument is the
- * reason `dp_ccsds_tm_frame_rx_t` reports counts, and until this file it
+ * reason `dp_wfm_frame_rx_t` reports counts, and until this file it
  * rested on a comment in a test quoting `1/E!` from memory.
  *
  * ## Where the numbers come from

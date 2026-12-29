@@ -38,7 +38,7 @@ It produced something else instead. Reading the header against the code turned u
 | # | claim in the headers | C section | here |
 |---|---|---|---|
 | C1 | the ASM is `0x1ACFFC1D`, MSB-first from figure 9-1 | asm §1 | — |
-| C2 | `asm_find` reports the FIRST offset under threshold, not the best | asm §6 | §2.3 |
+| C2 | `dp_syncword_search` reports the FIRST offset under threshold, not the best | asm §6 | §2.3 |
 | C3 | a complemented stream is found and SAID to be complemented | asm §3 | §2.3 |
 | C4 | `max_errors` is the whole of the trade | asm §4 | **§2.2, §2.3** |
 | C5 | it does not invent a marker in random data | asm §5 | **§2.2** |
@@ -89,7 +89,7 @@ Every number below is `native/validation/ccsds_tm_certify.c`'s: 200 codeblocks p
 
 ### 2.2 The marker as a detector: H0 (C asm §5)
 
-`asm_find` reports the first offset within `max_errors` of the marker, in either polarity — a detector with a threshold, and the header calls that threshold "the whole of the trade". Its H0 is random data, where the distance to any fixed 32-bit pattern is `Binomial(32, 1/2)`, giving a per-offset rate of `2 * sum_{i<=t} C(32,i) / 2^32`. The factor two is the complement search.
+`dp_syncword_search` reports the first offset within `max_errors` of the marker, in either polarity — a detector with a threshold, and the header calls that threshold "the whole of the trade". Its H0 is random data, where the distance to any fixed 32-bit pattern is `Binomial(32, 1/2)`, giving a per-offset rate of `2 * sum_{i<=t} C(32,i) / 2^32`. The factor two is the complement search.
 
 | `max_errors` | measured rate / bit | closed form | expected hits | measured hits |
 |---|---|---|---|---|
@@ -104,7 +104,7 @@ Every number below is `native/validation/ccsds_tm_certify.c`'s: 200 codeblocks p
 | 8 | 0.007032 | 7.000e-03 | 14000.7 | 14064 |
 
 
-**The measurement tracks the closed form across five decades**, which is worth more than it looks: the model knows nothing about the implementation, so an `asm_find` correlating against the wrong 32-bit pattern would reproduce this table exactly. It is the C test's transcription of figure 9-1 that fixes *which* pattern, and this that fixes the threshold's cost.
+**The measurement tracks the closed form across five decades**, which is worth more than it looks: the model knows nothing about the implementation, so a search correlating against the wrong 32-bit pattern would reproduce this table exactly. It is the C test's transcription of figure 9-1 that fixes *which* pattern, and this that fixes the threshold's cost.
 
 Read it as a rate per bit of stream searched, because that is how a synchroniser meets it. At `t = 4` a false marker appears about once every 52000 bits; at `t = 8`, once every 143 — inside a single CADU, many times over.
 
@@ -123,7 +123,7 @@ The other tail, against the decoded bit error rate rather than Es/N0 — a synch
 | 0.20 | 0.030 | 0.199 | 0.512 | 0.447 |
 
 
-**A looser threshold is not a better detector, and the table shows where it turns around.** At `t = 8` the marker is found at the right offset only 0.576 of the time on a **clean** stream — no channel errors at all. Nothing is wrong with the correlation; the marker is exactly where it was put and within zero errors of it. What fails is the *search*: `asm_find` reports the FIRST offset under threshold, and at `t = 8` each of the 96 preceding bits is an independent chance to beat it. Treating those 96 offsets as independent predicts a miss rate of `1 - (1 - 7.000e-03)^96` = 0.49; measured is 0.42. The model sits high, and it should: consecutive 32-bit windows share 31 bits, so the offsets are heavily correlated and there are fewer independent chances than there are positions. The independent-offset form is an upper bound, which is the right side to be wrong on when it is being used to choose a threshold.
+**A looser threshold is not a better detector, and the table shows where it turns around.** At `t = 8` the marker is found at the right offset only 0.576 of the time on a **clean** stream — no channel errors at all. Nothing is wrong with the correlation; the marker is exactly where it was put and within zero errors of it. What fails is the *search*: `dp_syncword_search` reports the FIRST offset under threshold, and at `t = 8` each of the 96 preceding bits is an independent chance to beat it. Treating those 96 offsets as independent predicts a miss rate of `1 - (1 - 7.000e-03)^96` = 0.49; measured is 0.42. The model sits high, and it should: consecutive 32-bit windows share 31 bits, so the offsets are heavily correlated and there are fewer independent chances than there are positions. The independent-offset form is an upper bound, which is the right side to be wrong on when it is being used to choose a threshold.
 
 **So the lead-in length is part of the threshold choice, and the header does not say so.** The 96 bits above are not padding — double them and `t = 8` gets worse, halve them and it improves. A caller choosing `max_errors` is choosing it against how far the synchroniser searches before the marker arrives, which is a property of their stream and not of this function.
 
@@ -149,7 +149,7 @@ The measurement is the worst case `ccsds_tm.h` already names: randomise a run of
 
 - **F1 · FIXED** — **`dp_ccsds_tm_randomise`'s docblock described the wrong generator.** It said "131.0-B-3 section 10.4.1: an 8-stage generator over `h(x) = x^8 + x^7 + x^5 + x^3 + 1`", that the register was "initialised to all ones", and that the sequence "repeats after 255 bits". All three are the LEGACY randomiser's. The function applies `dp_CCSDS_TM_RAND` — degree 17, preset `11000111000111000`, period 131071 — which the same header states correctly two declarations above. Three facts, each wrong, each about the function's own behaviour, and invisible to every gate: no test reads prose, and the doctest beside it passes either way. §2.4 is why it matters rather than merely being untidy — the two generators differ by 91 dB in exactly the property the docblock misattributes. Corrected in this certification's own commit — a three-fact prose error with a one-paragraph fix is not worth an issue to carry it, and `FIXED` is the verdict the process defines for a defect a certification finds and repairs.
 
-- **F2 · GAP** — **The threshold's cost depends on the lead-in, and no interface says so.** `asm_find`'s header explains that it reports the FIRST match rather than the best, and separately that a large `max_errors` "invites a false hit on random data". §2.3 shows those two are the same sentence: at `t = 8` the detection rate on a **clean** stream is capped at 0.57 by 96 bits of preceding noise, and the cap moves with the lead-in rather than with the channel. A caller reading either claim alone would choose `max_errors` from the marker length; it has to be chosen from the search window. Tracked as gh-897.
+- **F2 · GAP** — **The threshold's cost depends on the lead-in, and no interface says so.** `dp_syncword.h` explains that it reports the FIRST match rather than the best, and separately that a large `max_errors` "invites a false hit on random data". §2.3 shows those two are the same sentence: at `t = 8` the detection rate on a **clean** stream is capped at 0.57 by 96 bits of preceding noise, and the cap moves with the lead-in rather than with the channel. A caller reading either claim alone would choose `max_errors` from the marker length; it has to be chosen from the search window. Tracked as gh-897.
 
 - **F3 · BY DESIGN** — **The interleaver's edge is deterministic, and that is why this report has no burst-tolerance curve.** §2.1's transition is 200/200 to 0/200 in one symbol at every depth, so there is nothing to characterise statistically — the pigeonhole argument is exact and the measurement confirms it rather than estimating it. A report that plotted a sigmoid here would be plotting its own trial count.
 

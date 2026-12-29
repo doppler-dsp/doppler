@@ -12,7 +12,6 @@ _CCSDS TM channel coding — the transforms a transfer frame passes through on i
 
 * `#include "doppler/clib_common.h"`
 * `#include "doppler/conv/conv_core.h"`
-* `#include "doppler/dp_syncword.h"`
 * `#include "doppler/viterbi/viterbi_core.h"`
 * `#include <stddef.h>`
 * `#include <stdint.h>`
@@ -39,11 +38,6 @@ _CCSDS TM channel coding — the transforms a transfer frame passes through on i
 | struct | [**dp\_ccsds\_tm\_rand\_t**](structdp__ccsds__tm__rand__t.md) <br>_A pseudo-randomiser: a maximal-length generator and its preset._  |
 
 
-## Public Types
-
-| Type | Name |
-| ---: | :--- |
-| typedef [**dp\_syncword\_hit\_t**](structdp__syncword__hit__t.md) | [**dp\_ccsds\_tm\_asm\_hit\_t**](#typedef-dp_ccsds_tm_asm_hit_t)  <br>_Where an ASM was found, and in which polarity._  |
 
 
 
@@ -76,7 +70,6 @@ _CCSDS TM channel coding — the transforms a transfer frame passes through on i
 | Type | Name |
 | ---: | :--- |
 |  void | [**dp\_ccsds\_tm\_asm\_bits**](#function-dp_ccsds_tm_asm_bits) (uint8\_t \* out) <br>_Write the ASM as_ [_**DP\_CCSDS\_TM\_ASM\_BITS**_](ccsds__tm_8h.md#define-dp_ccsds_tm_asm_bits) _unpacked bits._ |
-|  int | [**dp\_ccsds\_tm\_asm\_find**](#function-dp_ccsds_tm_asm_find) (const uint8\_t \* bits, size\_t n\_bits, unsigned max\_errors, [**dp\_ccsds\_tm\_asm\_hit\_t**](ccsds__tm_8h.md#typedef-dp_ccsds_tm_asm_hit_t) \* hit) <br>_Find the first ASM in a run of unpacked bits, either polarity._  |
 |  int | [**dp\_ccsds\_tm\_rand\_init**](#function-dp_ccsds_tm_rand_init) ([**dp\_ccsds\_tm\_rand\_state\_t**](structdp__ccsds__tm__rand__state__t.md) \* s, const [**dp\_ccsds\_tm\_rand\_t**](structdp__ccsds__tm__rand__t.md) \* r) <br>_Load_ `r's` _preset, ready to emit its first bit._ |
 |  const [**dp\_ccsds\_tm\_rand\_t**](structdp__ccsds__tm__rand__t.md) \* | [**dp\_ccsds\_tm\_rand\_select**](#function-dp_ccsds_tm_rand_select) (unsigned which) <br>_The randomiser a numeric choice names: 2 is 10.4.2's legacy one._  |
 |  void | [**dp\_ccsds\_tm\_rand\_seq**](#function-dp_ccsds_tm_rand_seq) (uint8\_t \* out, size\_t n) <br>_Generate the first_ `n` _bits of the randomiser sequence._ |
@@ -194,29 +187,6 @@ Bit convention: every function here takes and returns **unpacked** bits, one per
 
 
     
-## Public Types Documentation
-
-
-
-
-### typedef dp\_ccsds\_tm\_asm\_hit\_t 
-
-_Where an ASM was found, and in which polarity._ 
-```C++
-typedef dp_syncword_hit_t dp_ccsds_tm_asm_hit_t;
-```
-
-
-
-An alias for [**dp\_syncword\_hit\_t**](structdp__syncword__hit__t.md) rather than a struct of its own: two declarations of the same three fields are two things that can drift, and the polarity flag in particular is one a caller reads across the boundary between the general search and this configuration of it.
-
-
-`inverted` is not a curiosity. A BPSK carrier recovered by a loop with a 180-degree ambiguity delivers the whole stream complemented, and the marker is the only thing in a CADU that can say so — the randomiser does not cover it, so it looks the same in every frame and in exactly one polarity. 
-
-
-        
-
-<hr>
 ## Public Attributes Documentation
 
 
@@ -327,60 +297,6 @@ It is a function rather than a table because the marker is wanted at both ends �
 * `out` Receives [**DP\_CCSDS\_TM\_ASM\_BITS**](ccsds__tm_8h.md#define-dp_ccsds_tm_asm_bits) bits, one per byte. 
 
 
-
-
-        
-
-<hr>
-
-
-
-### function dp\_ccsds\_tm\_asm\_find 
-
-_Find the first ASM in a run of unpacked bits, either polarity._ 
-```C++
-int dp_ccsds_tm_asm_find (
-    const uint8_t * bits,
-    size_t n_bits,
-    unsigned max_errors,
-    dp_ccsds_tm_asm_hit_t * hit
-) 
-```
-
-
-
-`dp_syncword_search` configured with [**DP\_CCSDS\_TM\_ASM**](ccsds__tm_8h.md#define-dp_ccsds_tm_asm) — the standard picks the pattern, and the search is not the standard's. Everything about the search itself, including why it reports the FIRST offset under threshold rather than the best one, is documented there.
-
-
-\*\*Choose `max_errors` against the search window, not the marker length.\*\* Half of 32 is 16, so 8 sounds safe, and 8 finds the marker at its true offset only 58 % of the time on a stream with no channel errors at all (doppler#897). Call `dp_syncword_max_errors` with the window the synchroniser actually reads, or reach for the numbers the certification measured for this marker: \*\*`t = 4` survives both tails, and `t = 6` if the link is bad\*\* — over the 96-bit lead-in §2.3 used.
-
-
-
-
-**Parameters:**
-
-
-* `bits` Unpacked bits, one per byte. 
-* `n_bits` Number of bits. 
-* `max_errors` Largest tolerated Hamming distance, in bits. 
-* `hit` Receives the location; untouched when nothing matched. 
-
-
-
-**Returns:**
-
-Non-zero if a marker was found.
-
-
-
-```C++
-uint8_t       cadu[32 + 64] = { 0 };
-dp_ccsds_tm_asm_hit_t hit;
-dp_ccsds_tm_asm_bits (cadu);
-if (dp_ccsds_tm_asm_find (cadu, sizeof cadu, 4u, &hit))
-  printf ("marker at bit %zu\n", hit.offset);   // marker at bit 0
-```
- 
 
 
         

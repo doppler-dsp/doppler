@@ -117,14 +117,14 @@ def _fa_model(t: int) -> float:
     """Probability a random 32-bit window is within `t` of the marker.
 
     A random window's Hamming distance to any fixed pattern is
-    `Binomial(32, 1/2)`, and `asm_find` searches the complement too, so the
-    per-offset rate is::
+    `Binomial(32, 1/2)`, and `dp_syncword_search` searches the complement too,
+    so the per-offset rate is::
 
         P_fa(t) = 2 * sum_{i<=t} C(32, i) / 2^32
 
     This is the closed form the H0 sweep is read against. It needs nothing
     from the implementation, which is what makes it an oracle rather than a
-    restatement: an `asm_find` that compared against the wrong pattern
+    restatement: a search that compared against the wrong pattern
     entirely would produce exactly this rate.
     """
     return (
@@ -267,7 +267,8 @@ def characterise(d) -> None:
     R.md("### 2.2 The marker as a detector: H0 (C asm §5)")
     R.md()
     R.md(
-        "`asm_find` reports the first offset within `max_errors` of the "
+        "`dp_syncword_search` reports the first offset within `max_errors` of "
+        "the "
         "marker, in either polarity — a detector with a threshold, and the "
         'header calls that threshold "the whole of the trade". Its H0 is '
         "random data, where the distance to any fixed 32-bit pattern is "
@@ -305,7 +306,7 @@ def characterise(d) -> None:
     R.md(
         "**The measurement tracks the closed form across five decades**, "
         "which is worth more than it looks: the model knows nothing about "
-        "the implementation, so an `asm_find` correlating against the wrong "
+        "the implementation, so a search correlating against the wrong "
         "32-bit pattern would reproduce this table exactly. It is the C "
         "test's transcription of figure 9-1 that fixes *which* pattern, and "
         "this that fixes the threshold's cost."
@@ -357,7 +358,8 @@ def characterise(d) -> None:
         f"right offset only {clean_hi[1] / clean_hi[0]:.3f} of the time on a "
         "**clean** stream — no channel errors at all. Nothing is wrong with "
         "the correlation; the marker is exactly where it was put and within "
-        "zero errors of it. What fails is the *search*: `asm_find` reports "
+        "zero errors of it. What fails is the *search*: `dp_syncword_search` "
+        "reports "
         "the FIRST offset under threshold, and at `t = 8` each of the 96 "
         "preceding bits is an independent chance to beat it. "
         f"Treating those 96 offsets as independent predicts a miss rate of "
@@ -492,7 +494,7 @@ def review(d) -> None:
         "threshold_cost_depends_lead_no",
         "GAP",
         "**The threshold's cost depends on the lead-in, and no interface "
-        "says so.** `asm_find`'s header explains that it reports the FIRST "
+        "says so.** `dp_syncword.h` explains that it reports the FIRST "
         "match rather than the best, and separately that a large "
         '`max_errors` "invites a false hit on random data". §2.3 shows '
         "those two are the same sentence: at `t = 8` the detection rate on "
@@ -735,7 +737,8 @@ def build(write: bool = True) -> Report:
             ],
             [
                 "C2",
-                "`asm_find` reports the FIRST offset under threshold, not "
+                "`dp_syncword_search` reports the FIRST offset under "
+                "threshold, not "
                 "the best",
                 "asm §6",
                 "§2.3",

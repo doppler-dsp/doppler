@@ -47,6 +47,7 @@
 #include "doppler/ccsds_tm/ccsds_tm.h"
 #include "doppler/ccsds_tm/ccsds_tm_frame.h"
 #include "doppler/ccsds_tm/ccsds_tm_rs.h"
+#include "doppler/dp_syncword.h"
 #include "doppler/psd/psd_core.h"
 #include "dp_rng_test.h"
 
@@ -158,7 +159,7 @@ burst_point (unsigned depth, unsigned burst, uint32_t seed)
 
 /* ── 2. the marker as a detector ─────────────────────────────────────────
  *
- * `dp_ccsds_tm_asm_find` reports the first offset whose Hamming distance to
+ * `dp_syncword_search` reports the first offset whose Hamming distance to
  * the 32-bit marker is at most `max_errors`, in either polarity. That makes it
  * a detector with a threshold, and a threshold has two tails.
  *
@@ -169,7 +170,7 @@ burst_point (unsigned depth, unsigned burst, uint32_t seed)
  *
  * with the factor two for the complement search — the closed form the
  * validator compares this against. It is worth measuring rather than only
- * computing because `asm_find` scans EVERY bit offset, so the per-stream rate
+ * computing because the search scans EVERY bit offset, so the per-stream rate
  * is what a frame synchroniser actually experiences.
  */
 static unsigned
@@ -183,12 +184,14 @@ fa_point (unsigned max_errors, uint32_t seed)
 
   /* Count every hit, not just the first: the rate is per offset, and
      stopping at the first one measures the stream length instead. */
-  unsigned              hits = 0;
-  size_t                from = 0;
-  dp_ccsds_tm_asm_hit_t hit;
-  while (
-      from + DP_CCSDS_TM_ASM_BITS <= FA_BITS
-      && dp_ccsds_tm_asm_find (bits + from, FA_BITS - from, max_errors, &hit))
+  uint8_t marker[DP_CCSDS_TM_ASM_BITS];
+  dp_ccsds_tm_asm_bits (marker);
+  unsigned          hits = 0;
+  size_t            from = 0;
+  dp_syncword_hit_t hit;
+  while (from + DP_CCSDS_TM_ASM_BITS <= FA_BITS
+         && dp_syncword_search (bits + from, FA_BITS - from, marker,
+                                sizeof marker, max_errors, &hit))
     {
       hits++;
       from += hit.offset + 1u;
@@ -219,12 +222,14 @@ pd_point (double ber, unsigned max_errors, int invert, uint32_t seed)
   };
   pd_t    r = { 0 };
   uint8_t bits[N];
+  uint8_t marker[DP_CCSDS_TM_ASM_BITS];
+  dp_ccsds_tm_asm_bits (marker);
 
   for (unsigned t = 0; t < PD_TRIALS; t++)
     {
       for (int i = 0; i < N; i++)
         bits[i] = (uint8_t)(dp_xs32 (&seed) & 1u);
-      dp_ccsds_tm_asm_bits (bits + PAD);
+      memcpy (bits + PAD, marker, sizeof marker);
       if (invert)
         for (int i = 0; i < N; i++)
           bits[i] ^= 1u;
@@ -236,9 +241,10 @@ pd_point (double ber, unsigned max_errors, int invert, uint32_t seed)
         if (dp_uni (&seed) < ber)
           bits[i] ^= 1u;
 
-      dp_ccsds_tm_asm_hit_t hit;
+      dp_syncword_hit_t hit;
       r.trials++;
-      if (dp_ccsds_tm_asm_find (bits, N, max_errors, &hit))
+      if (dp_syncword_search (bits, N, marker, sizeof marker, max_errors,
+                              &hit))
         {
           r.found++;
           if (hit.offset == (size_t)PAD)

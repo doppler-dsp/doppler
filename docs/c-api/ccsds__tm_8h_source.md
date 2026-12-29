@@ -14,7 +14,6 @@
 
 #include "doppler/clib_common.h"
 #include "doppler/conv/conv_core.h"
-#include "doppler/dp_syncword.h"
 #include "doppler/viterbi/viterbi_core.h"
 
 #include <stddef.h>
@@ -58,11 +57,6 @@ extern "C"
 #define DP_CCSDS_TM_CONV_K 7
 
   void dp_ccsds_tm_asm_bits (uint8_t *out);
-
-  typedef dp_syncword_hit_t dp_ccsds_tm_asm_hit_t;
-
-  int dp_ccsds_tm_asm_find (const uint8_t *bits, size_t n_bits,
-                          unsigned max_errors, dp_ccsds_tm_asm_hit_t *hit);
 
   void dp_ccsds_tm_randomise (uint8_t *bits, size_t n);
 

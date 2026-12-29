@@ -30,12 +30,13 @@ about:
 | soft demapping | per-bit LLRs from the constellation                    | `mpsk_soft_demap`                      |
 | node sync      | which symbol starts a `(C1, C2)` pair                  | `dp_node_sync_scan` (§9 of viterbi.md) |
 | inner decode   | soft-decision Viterbi, K = 7, r = 1/2                  | `dp_viterbi_decode`                    |
-| ASM search     | the marker in the **decoded** bits, and its complement | `dp_ccsds_tm_asm_find`                 |
+| ASM search     | the marker in the **decoded** bits, and its complement | `dp_syncword_search`                   |
 | derandomise    | XOR the sequence the link chose (10.4.1 or 10.4.2)     | involutive — the same call             |
 | outer decode   | R-S (255,223) E = 16, de-interleaved                   | `dp_ccsds_tm_rs_decode_block`          |
 
 Every row was a "no" when this table was written. They landed bottom-up in the
-order §7 gives, and the whole chain is `dp_ccsds_tm_frame_decode`.
+order §7 gives, and the chain behind the Viterbi is `dp_wfm_frame_check()` over
+`dp_ccsds_tm_frame_describe()`; `dp_frame_reader_push()` adds the marker search.
 
 The order is not the encoder's reversed, and the reason is the ASM: it is
 inserted *third* on transmit and covered by the inner code, so a receiver must
@@ -282,8 +283,8 @@ ______________________________________________________________________
     `E+1` — checked at three configurations. See
     [Reed-Solomon](reed-solomon.md).
 
-1. **`dp_ccsds_tm_frame_decode`** — the chain, mirroring `dp_ccsds_tm_frame_encode`'s spans,
-    with the ASM search resolving polarity.
+1. **`dp_wfm_frame_check`** — the chain, over the spans of the description
+    the frame was built from, with the marker search resolving polarity.
 
 1. **Coding gain, through the harness that already exists — DONE**, and §8
     is what it found. Coded against uncoded, against 130.1-G. This is the

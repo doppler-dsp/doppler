@@ -544,8 +544,6 @@ dp_ccsds_415_scene function
 dp_ccsds_tc_frame_describe function
 dp_ccsds_tc_frame_ops function
 dp_ccsds_tm_asm_bits function
-dp_ccsds_tm_asm_find function
-dp_ccsds_tm_frame_decode function
 dp_ccsds_tm_frame_describe function
 dp_ccsds_tm_frame_encode function
 dp_ccsds_tm_frame_layout function

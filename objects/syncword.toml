@@ -1,15 +1,13 @@
 # syncword — the frame-sync marker search, as a detector Python can reach.
 #
-# doppler#900 (2b). `dp_ccsds_tm_asm_find` had no Python path at all: a receiver
+# doppler#900 (2b). The marker search had no Python path at all: a receiver
 # could `Frame.check()` a frame it was handed and could not ACQUIRE one, so
 # everything the ccsds_tm certification measured about choosing that
 # detector's threshold (doppler#897) described a function Python could not
 # call.
 #
 # The binding is over the GENERAL kernel, not over CCSDS's configuration of
-# it. `dp_syncword.h` owns correlate-a-known-pattern-in-both-polarities;
-# `dp_ccsds_tm_asm_find` is that kernel with `0x1ACFFC1D` in it, exactly as
-# `dp_CCSDS_TM_CONV` is `dp_conv_code_t` with the standard's polynomials in it. So
+# it. `dp_syncword.h` owns correlate-a-known-pattern-in-both-polarities. So
 # this object takes the marker, and CCSDS reaches it by passing
 # `doppler.wfm.ccsds_asm_bits()` — which is also what keeps `detection`
 # free of any one standard.

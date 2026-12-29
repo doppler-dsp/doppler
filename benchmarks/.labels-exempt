@@ -110,7 +110,6 @@ c:carrier_nda::step
 c:carrier_nda::steps
 c:ccsds::asm_bits
 c:ccsds::dp_ccsds_tm_asm_bits
-c:ccsds_tm::asm_find
 c:ccsds_tm::frame_encode[full]
 c:ccsds_tm::frame_encode[rand]
 c:ccsds_tm::frame_encode[rs+rand]

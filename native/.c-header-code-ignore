@@ -22,7 +22,6 @@ doppler/burst_capture/burst_capture_core.h::DP_FOURCC
 doppler/carrier_acq/carrier_acq_core.h::dp_carrier_acq_create
 doppler/carrier_mpsk/carrier_mpsk_core.h::dp_carrier_mpsk_init
 doppler/carrier_nda/carrier_nda_core.h::dp_carrier_nda_loop_error
-doppler/ccsds_tm/ccsds_tm_frame.h::dp_ccsds_tm_frame_decode
 doppler/ccsds_tm/ccsds_tm.h::dp_ccsds_tm_conv_max_out
 doppler/conv_enc/conv_enc_core.h::dp_conv_enc_create
 doppler/costas/costas_core.h::dp_costas_init

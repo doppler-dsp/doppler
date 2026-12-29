@@ -31,6 +31,7 @@ c_ptr (std::vector<cf32> &v)
 }
 
 constexpr double LEAD_IN_S = 0.05; // noise alone before the signal arrives
+constexpr double CN0_EVERY_S = 0.2; // the display's, five a second
 constexpr double SIGNAL_DBFS = -40.0;
 constexpr unsigned PAYLOAD_SEED = 1, PAYLOAD_PN = 15;
 // The data lengths' own PN, apart from the data's.
@@ -74,7 +75,7 @@ gold_code ()
   const uint32_t length = 10;
   std::vector<uint8_t> code (DP_CCSDS_415_SF);
   dp_gold_state_t *g = dp_gold_create (taps_a, seed_a, taps_b, seed_b, length);
-  check (g != nullptr, "the Gold generator opens");
+  check (g != nullptr, "the Gold generator should open");
   dp_gold_generate (g, code.size (), code.data (), code.size ());
   dp_gold_destroy (g);
   return code;
@@ -140,7 +141,7 @@ stimulus (size_t n)
       dp_pn_create_mls (0, PAYLOAD_SEED, PAYLOAD_PN, DP_PN_GALOIS));
   Owned<dp_pn_state_t, dp_pn_destroy> lengths (
       dp_pn_create_mls (0, LENGTH_SEED, PAYLOAD_PN, DP_PN_GALOIS));
-  check (data && lengths, "the stimulus PNs open");
+  check (data && lengths, "the stimulus PNs should open");
   Stimulus s;
   std::vector<uint8_t> chunk (8 * DP_CCSDS_415_DATA_MAX), period;
   while (s.bits.size () < n)
@@ -215,7 +216,7 @@ public:
            "the marker's period assembles");
     marker_len_ = start_ + DP_CCSDS_415_START_BITS - acq_;
     sw_.reset (dp_syncword_create (&period[acq_], marker_len_));
-    check (sw_ != nullptr, "the marker search opens");
+    check (sw_ != nullptr, "the marker search should open");
     // One offset is tried while tracking.
     track_errors_ = tolerance (1);
   }
@@ -495,7 +496,7 @@ sample_period_ns ()
 [[noreturn]] void
 fail (const std::string &why)
 {
-  std::fprintf (stderr, "FAIL: %s\n", why.c_str ());
+  std::fprintf (stderr, "error: %s\n", why.c_str ());
   std::exit (1);
 }
 
@@ -549,6 +550,7 @@ parse (int argc, char **argv, Options &o, bool tui)
               "  --seconds   signal duration after the lead-in (default %g)\n"
               "  --chunk     samples a push, at least %zu (default %zu)\n"
               "  --out       directory for the captures (default .)\n"
+              "  --verbose   print every figure, not only the main ones\n"
               "  --errors    print where the bit errors fall in the scored "
               "stream\n"
               "  --drop-symbol N, --repeat-symbol N\n"
@@ -571,6 +573,11 @@ parse (int argc, char **argv, Options &o, bool tui)
           check (i + 1 < argc, a + " needs a value");
           const size_t k = count (a, argv[++i]);
           (a == "--drop-symbol" ? o.drop_symbol : o.repeat_symbol) = k;
+          continue;
+        }
+      if (a == "--verbose")
+        {
+          o.verbose = true;
           continue;
         }
       if (a == "--errors")
@@ -666,7 +673,7 @@ public:
     scene_.reset (dp_wfm_compose_create_why (&seg, 1, 0, 0, &why));
     check (scene_ != nullptr, std::string ("the scene: ") + (why ? why : "?"));
     rc_.reset (dp_RateConverter_create (s.ratio, 0));
-    check (rc_ != nullptr, "the rate converter opens");
+    check (rc_ != nullptr, "the rate converter should open");
     conv_.resize (2 * chunk + 64);
   }
 
@@ -754,7 +761,7 @@ scene_esn0_db (double fc, double esn0_db, double seconds, size_t &symbols)
         energy = 0.0;
         k = 0;
       }
-  check (symbols > 0, "the scene has symbols to measure");
+  check (symbols > 0, "the scene should have symbols to measure");
   return 10.0 * std::log10 (es / n0);
 }
 
@@ -782,13 +789,15 @@ Run::Run (const Options &o, double fc) : o_ (o), fc_ (fc)
   // program's own, the chunk's processing time per sample. Probes first:
   // the capture sizes its ring from them.
   tlm_.reset (dp_tlm_create (1 << 12));
-  check (tlm_ != nullptr, "the telemetry context opens");
+  check (tlm_ != nullptr, "the telemetry context should open");
   check (dp_async_dsss_receiver_set_telemetry (rx_.get (), tlm_.get (), "rx",
                                                1)
              == DP_OK,
          "the receiver attaches its probes");
   proc_id_ = dp_tlm_probe (tlm_.get (), "app.proc_ns", 1);
-  check (proc_id_ >= 0, "the timing probe registers");
+  check (proc_id_ >= 0, "the timing probe should register");
+  cn0_id_ = dp_tlm_probe_id (tlm_.get (), "rx.cn0");
+  check (cn0_id_ >= 0, "the receiver should have a C/N0 probe");
 
   // The capture: lossless by construction when every boundary is at most
   // one chunk apart, with the sample clock as its time base.
@@ -796,7 +805,8 @@ Run::Run (const Options &o, double fc) : o_ (o), fc_ (fc)
   const std::string path = o.out + "/" + name_ + ".tlm";
   cap_.reset (
       dp_tlm_capture_open (tlm_.get (), o.chunk, path.c_str (), &clock_));
-  check (cap_ != nullptr, "the capture opens " + path);
+  check (cap_ != nullptr, "the capture should open: does the folder of "
+                              + path + " exist?");
 
   scene_ = std::make_unique<Scene> (code_, stim_.bits, fc, o.esn0_db,
                                     o.seconds, o.chunk);
@@ -811,13 +821,51 @@ Run::~Run () = default;
 double
 Run::elapsed_s () const
 {
-  return static_cast<double> (n_) / DP_CCSDS_415_FS;
+  return std::max (0.0, static_cast<double> (n_) / DP_CCSDS_415_FS
+                            - LEAD_IN_S);
 }
 
 double
 Run::length_s () const
 {
-  return o_.seconds + LEAD_IN_S;
+  return o_.seconds;
+}
+
+std::vector<cf32>
+Run::last_symbols (size_t n) const
+{
+  return { syms_.end () - std::min (n, syms_.size ()), syms_.end () };
+}
+
+// The chunk's records wait in the telemetry ring until the capture takes
+// them at the next chunk's start. This looks at them there and leaves them,
+// so the capture still gets every one.
+void
+Run::read_cn0 ()
+{
+  if (st_.state != DP_ASYNC_DSSS_RX_TRACKING)
+    {
+      cn0_ = NAN;
+      cn0_sum_ = 0.0;
+      cn0_n_ = 0;
+      cn0_from_ = n_;
+      return;
+    }
+  const size_t n = dp_tlm_avail (tlm_.get ());
+  const auto *recs = reinterpret_cast<const dp_tlm_rec_t *> (
+      dp_tlmr_peek (tlm_->ring, n));
+  for (size_t i = 0; recs && i < n; i++)
+    if (recs[i].probe == cn0_id_)
+      {
+        cn0_sum_ += recs[i].value > 0.0f ? recs[i].value : NAN; // 0: no signal
+        cn0_n_++;
+      }
+  if (static_cast<double> (n_ - cn0_from_) < CN0_EVERY_S * DP_CCSDS_415_FS)
+    return;
+  cn0_ = cn0_n_ ? cn0_sum_ / static_cast<double> (cn0_n_) : NAN;
+  cn0_sum_ = 0.0;
+  cn0_n_ = 0;
+  cn0_from_ = n_;
 }
 
 bool
@@ -846,6 +894,7 @@ Run::step ()
   total_ns_ += dt;
   worst_ns_ = std::max (worst_ns_, last_ns_);
   st_ = dp_async_dsss_receiver_status (rx_.get ());
+  read_cn0 ();
   // A forced whole-symbol slip (--drop-symbol, --repeat-symbol): the
   // symbol at that index is dropped, or sent twice, before anything here
   // reads it, as a receiver that slipped would. A test of what the reader
@@ -897,78 +946,119 @@ Run::window_start () const
                           n, nullptr);
 }
 
+// The time a symbol index is reached, in seconds from the arrival: the
+// chunk that emitted it, less the lead-in before the signal.
+double
+Run::arrival_s (size_t index) const
+{
+  size_t c = 0;
+  while (emitted_[c] <= index)
+    c++;
+  return (static_cast<double> (c + 1) * o_.chunk
+          - static_cast<double> (Scene::lead_in ()))
+         / DP_CCSDS_415_FS;
+}
+
 Result
 Run::finish ()
 {
   dp_tlm_set_now (tlm_.get (), n_);
-  check (!refused_, "[" + name_
-                       + "] a call did not take its chunk: the output "
-                         "bound is wrong");
   Result r;
+  r.fc = fc_;
   r.chunks = emitted_.size ();
   r.proc_ns = mean_proc_ns ();
   r.worst_ns = worst_ns_;
+  r.ran = r.chunks > 0;
+  const auto expect = [&r] (bool ok, const std::string &why) {
+    if (!ok)
+      r.failed.push_back (why);
+    return ok;
+  };
+  expect (!refused_, "the receiver should take every chunk whole, and refused "
+                     "one: the bound its output is sized from is wrong.");
 
   // Complete, or the capture has a hole: close says which.
-  check (dp_tlm_capture_close (cap_.get ()) == DP_OK,
-         "the capture lost records");
+  expect (dp_tlm_capture_close (cap_.get ()) == DP_OK,
+          "the capture should hold every record, and lost some.");
   // Every probe the receiver has, and ours, reached the file: a run that
   // searched, handed over, refined and tracked exercises all of them.
   const size_t probes = dp_tlm_probe_count (tlm_.get ());
   for (size_t i = 0; i < probes; i++)
     {
       const int id = dp_tlm_probe_id_at (tlm_.get (), i);
-      check (dp_tlm_emitted (tlm_.get (), id) > 0,
-             "[" + name_ + "] probe " + dp_tlm_probe_name (tlm_.get (), id)
-                 + " emitted nothing");
+      expect (dp_tlm_emitted (tlm_.get (), id) > 0,
+              std::string ("every probe should record, and ")
+                  + dp_tlm_probe_name (tlm_.get (), id) + " has no record.");
     }
 
   // Score: the window opens where the lock is sustained (window_start()),
   // and the meter finds where the stream sits in the payload.
   const int64_t lock_lo = window_start ();
-  check (lock_lo >= 0, "[" + name_ + "] the five lock flags never all sustained");
+  r.locked = expect (
+      lock_lo >= 0,
+      "the receiver should lock within " + fmt ("%g s", DP_CCSDS_415_LOCK_S)
+          + " of the signal's arrival, and never did in "
+          + fmt ("%g s.", o_.seconds));
+  if (!r.locked)
+    return r;
+  r.lock_s = arrival_s (static_cast<size_t> (lock_lo));
+  expect (r.lock_s <= DP_CCSDS_415_LOCK_S,
+          "the receiver should lock within "
+              + fmt ("%g s", DP_CCSDS_415_LOCK_S)
+              + " of the signal's arrival, and took "
+              + fmt ("%.2f s.", r.lock_s));
   // The polarity is unknown until the receiver declares it, from the first
   // code-only window after lock. Outputs before the declaration are raw, so
   // scoring and the frame verdicts open at its end, never before it.
-  check (decl_from_ != SIZE_MAX,
-         "[" + name_ + "] the receiver never declared its polarity: no "
-         "code-only window passed");
+  r.declared = expect (decl_from_ != SIZE_MAX,
+                       "the receiver should find the signal's polarity in a "
+                       "gap between frames, and never did.");
+  if (!r.declared)
+    return r;
   const int64_t lo = std::max<int64_t> (lock_lo,
                                         static_cast<int64_t> (decl_to_));
-  // The time a symbol index is reached, in seconds from the arrival: the
-  // chunk that emitted it, less the lead-in before the signal.
-  const auto arrival_s = [&] (size_t index) {
-    size_t c = 0;
-    while (emitted_[c] <= index)
-      c++;
-    return (static_cast<double> (c + 1) * o_.chunk
-            - static_cast<double> (Scene::lead_in ()))
-           / DP_CCSDS_415_FS;
-  };
-  r.lock_s = arrival_s (static_cast<size_t> (lock_lo));
   // The declaration's last symbol: decl_to_ is one past it, and one past the
   // last emitted symbol would be past every chunk.
   r.decl_s = arrival_s (decl_to_ - 1);
   Owned<dp_ber_meter_state_t, dp_ber_meter_destroy> meter (
       dp_ber_meter_create (2, 0, 0.0));
-  check (meter != nullptr, "the BER meter opens");
+  check (meter != nullptr, "the BER meter should open");
   check (dp_ber_meter_set_truth (meter.get (), stim_.bits.data (),
                                  stim_.bits.size ())
              == 0,
-         "the meter takes the stimulus");
+         "the meter should take the stimulus");
   // The meter finds a stretch of data to align on, a lag span into the
   // window, and scores from its end.
   r.ber = dp_ber_meter_measure (meter.get (), c_ptr (syms_), syms_.size (),
                                 o_.esn0_db, static_cast<size_t> (lo), 0,
                                 LAG_SPAN, 0.0);
-  check (r.ber.refused == 0,
-         "[" + name_ + "] the BER meter found no alignment: "
-             + dp_ber_align_why (meter->last.refusal) + " (needs at least "
-             + std::to_string (r.ber.least) + " symbols, the scene gave "
-             + std::to_string (syms_.size ()) + ")");
+  r.scored = expect (
+      r.ber.refused == 0,
+      std::string ("the symbols should line up with the bits sent, and do "
+                   "not: ")
+          + dp_ber_align_why (meter->last.refusal) + " (it needs at least "
+          + grouped (r.ber.least) + " symbols, the run gave "
+          + grouped (syms_.size ()) + ").");
+  if (!r.scored)
+    return r;
   r.conf = meter->conf;
   if (o_.errors)
     print_errors (meter.get (), r.ber.lo);
+  // The most errors allowed: theory's rate at the Es/N0 run less the
+  // allowed loss. The check fails only when the meter's exact interval lies
+  // wholly above it, so a run too short to tell passes, and a receiver
+  // worse than theory by more than the loss fails once the bits scored show
+  // it. No bits scored has an interval from 0, which no bound refuses: it
+  // fails on its own.
+  r.ber_allowed = dp_ber_theory_ber (
+      2, std::pow (10.0, (r.ber.esn0_db - LOSS_DB) / 10.0));
+  expect (r.ber.bits > 0, "bits should be scored, and none were.");
+  expect (r.ber.ber_lo <= r.ber_allowed,
+          "the bit error rate should be at most "
+              + fmt ("%.1e", r.ber_allowed) + ", and is "
+              + fmt ("%.1e", r.ber.ber) + " (at least "
+              + fmt ("%.1e", r.ber.ber_lo) + ", with "
+              + fmt ("%.0f%% confidence).", 100.0 * r.conf));
 
   // The frames, against the truth, at the lag the meter detected
   // (symbol i carries stimulus bit i + lag): every period sent whole
@@ -991,17 +1081,20 @@ Run::finish ()
           hit = i;
           break;
         }
-    check (hit < stim_.at.size (),
-           "[" + name_ + "] the polarity declaration is in no period");
-    const size_t gap = Period (static_cast<unsigned> (stim_.data_len[hit] / 8))
-                           .off ("acq");
-    const long gap_end = static_cast<long> (stim_.at[hit] + gap);
-    check (d1 < gap_end,
-           "[" + name_ + "] the polarity declaration (stimulus "
-           + std::to_string (d0) + ".." + std::to_string (d1)
-           + ") falls in a frame, not in a code-only gap: the period at "
-           + std::to_string (stim_.at[hit]) + " has its gap to "
-           + std::to_string (gap_end));
+    const std::string where = "the polarity should be found in a gap between "
+                              "frames, and was found ";
+    if (expect (hit < stim_.at.size (), where + "where nothing was sent."))
+      {
+        const size_t gap
+            = Period (static_cast<unsigned> (stim_.data_len[hit] / 8))
+                  .off ("acq");
+        const size_t gap_end = stim_.at[hit] + gap;
+        expect (d1 < static_cast<long> (gap_end),
+                where + "in a frame, at bit "
+                    + grouped (static_cast<size_t> (d1))
+                    + ": the gap there ends at bit " + grouped (gap_end)
+                    + ".");
+      }
   }
   const auto in_window = [&] (long at, size_t len) {
     return at >= lo && at + static_cast<long> (len) <= static_cast<long> (syms_.size ());
@@ -1011,13 +1104,21 @@ Run::finish ()
       r.frames_sent++;
   // With none, the --seconds that would end with the first period that
   // starts in the window: the scene's symbols, less the lead-in's.
+  std::string first_end;
   for (size_t i = 0; !r.frames_sent && i < stim_.at.size (); i++)
     if (static_cast<long> (stim_.at[i]) - lag >= lo)
       {
-        r.frames_need_s
-            = static_cast<double> (stim_.at[i] + stim_.len[i]) / DP_CCSDS_415_SYM_TEST;
+        const double need = static_cast<double> (stim_.at[i] + stim_.len[i])
+                            / DP_CCSDS_415_SYM_TEST;
+        first_end = " The first ends " + fmt ("%.1f s", need)
+                    + " into the signal: use --seconds "
+                    + fmt ("%.1f", std::ceil (need * 10.0) / 10.0)
+                    + " or more.";
         break;
       }
+  expect (r.frames_sent > 0,
+          "a whole frame should arrive once locked, and none did."
+              + first_end);
   const std::vector<uint8_t> &rx = reader_->bits ();
   for (const FrameReader::Seen &f : reader_->seen ())
     {
@@ -1080,6 +1181,14 @@ Run::finish ()
         r.frames_wrong++;
     }
   r.reader_slips = reader_->stats ().slips;
+  // Below that Es/N0 a start sequence is missed now and then by a good
+  // receiver, so there the count is only printed.
+  expect (o_.esn0_db < ALL_FRAMES_ESN0_DB || r.frames_read == r.frames_sent,
+          "all " + grouped (r.frames_sent) + " frames sent should be read, "
+              + "and " + grouped (r.frames_read) + " were.");
+  expect (r.frames_wrong == 0,
+          "every CRC verdict should be what was sent says, and "
+              + grouped (r.frames_wrong) + " are not.");
   return r;
 }
 
@@ -1141,176 +1250,55 @@ Run::print_errors (const dp_ber_meter_state_t *meter, size_t lo) const
       if (bit != stim_.bits[static_cast<size_t> (t)])
         tenth[std::min<size_t> (9, (i - lo) * 10 / span)]++;
     }
-  std::printf ("%s errors: %zu in %zu scored symbols from symbol %zu (lag "
-               "%ld, phase %.3f rad)",
-               name_.c_str (), errs, n, lo, lag,
-               dp_ber_meter_get_phase (meter));
+  std::printf ("Bit errors at %s: %s in %s symbols, from symbol %s on\n",
+               ghz (fc_).c_str (), grouped (errs).c_str (),
+               grouped (n).c_str (), grouped (lo).c_str ());
   if (errs)
-    std::printf ("; first at symbol %zu (+%zu into the window), last at %zu; "
-                 "longest run %zu; from the first on, %.3f of symbols are "
-                 "errors",
-                 first, first - lo, last, longest,
-                 static_cast<double> (errs) / static_cast<double> (after));
-  std::printf ("\n%s errors by tenth of the window (%zu symbols each):",
-               name_.c_str (), span / 10);
+    std::printf ("  first at symbol %s, last at %s, longest run %s\n"
+                 "  from the first on, %.1f%% of the symbols are errors\n",
+                 grouped (first).c_str (), grouped (last).c_str (),
+                 grouped (longest).c_str (),
+                 100.0 * static_cast<double> (errs)
+                     / static_cast<double> (after));
+  std::printf ("  in each tenth of them:");
   for (const size_t c : tenth)
     std::printf (" %zu", c);
-  std::printf ("\n");
+  std::printf ("\n\n");
 }
 
 bool
 Run::finish_partial ()
 {
   dp_tlm_set_now (tlm_.get (), n_);
-  bool ok = true;
+  std::vector<std::string> failed;
   if (refused_)
-    {
-      std::fprintf (stderr,
-                    "FAIL: [%s] a call did not take its chunk: the output "
-                    "bound is wrong\n",
-                    name_.c_str ());
-      ok = false;
-    }
+    failed.push_back ("the receiver should take every chunk whole, and "
+                      "refused one: the bound its output is sized from is "
+                      "wrong.");
   if (dp_tlm_capture_close (cap_.get ()) != DP_OK)
-    {
-      std::fprintf (stderr, "FAIL: [%s] the capture lost records\n",
-                    name_.c_str ());
-      ok = false;
-    }
+    failed.push_back ("the capture should hold every record, and lost some.");
   uint64_t emitted = 0;
   const size_t probes = dp_tlm_probe_count (tlm_.get ());
   for (size_t i = 0; i < probes; i++)
     emitted += dp_tlm_emitted (tlm_.get (), dp_tlm_probe_id_at (tlm_.get (), i));
   const size_t held = dp_tlm_capture_count (cap_.get ());
   if (held != emitted)
-    {
-      std::fprintf (stderr,
-                    "FAIL: [%s] the capture holds %zu records of the %llu "
-                    "emitted\n",
-                    name_.c_str (), held,
-                    static_cast<unsigned long long> (emitted));
-      ok = false;
-    }
+    failed.push_back ("the capture should hold " + grouped (emitted)
+                      + " records, and holds " + grouped (held) + ".");
   // Lock time, if it was reached: the window is the same as finish()'s.
   const int64_t lo = window_start ();
-  std::string lock = "the lock time (not reached)";
-  if (lo >= 0)
-    {
-      size_t at = 0;
-      while (emitted_[at] <= static_cast<size_t> (lo))
-        at++;
-      char b[64];
-      std::snprintf (b, sizeof b, "locked %.2f s after arrival",
-                     (static_cast<double> (at + 1) * o_.chunk
-                      - static_cast<double> (Scene::lead_in ()))
-                         / DP_CCSDS_415_FS);
-      lock = b;
-    }
-  std::printf ("%s: stopped at %.2f s of %.2f s by the user; %s; the "
-               "full-scene checks (%sBER, the payload marker, the frames) were not "
-               "evaluated. Partial checks (capture complete, %zu records, "
-               "every call took its chunk): %s\n",
-               name_.c_str (), elapsed_s (), length_s (), lo >= 0 ? lock.c_str () : "lock not yet reached",
-               lo >= 0 ? "" : "the lock time, ", held, ok ? "held" : "FAILED");
-  return ok;
-}
-
-bool
-report (const std::string &name, const Result &r, size_t chunk)
-{
-  // The cost, in the vocabulary's terms: the processing time per sample
-  // against the sample period, their ratio stated as what it is and what
-  // it means, so it cannot be read the wrong way round.
-  const double ts = sample_period_ns ();
-  const double share = r.proc_ns / ts;
-  // The bound: theory's BER at the Es/N0 run less the allowed loss. The
-  // check fails only when the meter's exact interval lies wholly above it,
-  // so a run too short to tell passes, and a receiver worse than theory by
-  // more than the loss fails once the bits scored show it.
-  const double bound
-      = dp_ber_theory_ber (2, std::pow (10.0, (r.ber.esn0_db - LOSS_DB)
-                                                  / 10.0));
-  std::printf ("%s: locked %.2f s after arrival (allocation %.0f s); "
-               "polarity declared %.2f s after arrival; BER %.1e (%zu errors "
-               "in %zu bits; %.0f%% interval %.1e to %.1e)\n",
-               name.c_str (), r.lock_s, DP_CCSDS_415_LOCK_S, r.decl_s,
-               r.ber.ber, r.ber.bit_errors, r.ber.bits, 100.0 * r.conf,
-               r.ber.ber_lo, r.ber.ber_hi);
-  // With no errors there is no loss to state; with a rate near chance the
-  // library reads none either, and says so with a NaN.
-  char loss[64] = "none measurable (no errors)";
-  if (r.ber.errors && std::isfinite (r.ber.loss_db))
-    std::snprintf (loss, sizeof loss, "%.2f dB", r.ber.loss_db);
-  else if (r.ber.errors)
-    std::snprintf (loss, sizeof loss,
-                   "off the curve (the rate is near chance)");
-  std::printf ("  the bound at Es/N0 %.1f dB less the allowed %.2f dB: %.1e; "
-               "the loss this rate implies: %s\n",
-               r.ber.esn0_db, LOSS_DB, bound, loss);
-  std::printf ("  processing time per sample %.1f ns, sample period %.1f "
-               "ns: %.1f%% of the sample period (%.1f times faster than "
-               "real time); slowest chunk %.1f ns a sample; %zu chunks of "
-               "%zu\n",
-               r.proc_ns, ts, 100.0 * share, 1.0 / share, r.worst_ns,
-               r.chunks, chunk);
-  bool ok = true;
-  if (!(r.lock_s <= DP_CCSDS_415_LOCK_S))
-    {
-      std::fprintf (stderr, "FAIL: [%s] locked after the allocation\n",
-                    name.c_str ());
-      ok = false;
-    }
-  std::printf ("  frames: %zu of the %zu sent in the locked stream read; "
-               "CRC passed %zu, failed %zu; %zu verdicts the truth "
-               "contradicts\n",
-               r.frames_read, r.frames_sent, r.frames_ok, r.frames_failed,
-               r.frames_wrong);
-  // A whole-symbol slip in the receiver: the frames after it are read a
-  // few symbols from where the meter's one alignment puts them. Said here
-  // as what it is, with what the reader saw on its own.
-  if (r.frames_shifted || r.reader_slips)
-    std::printf ("  slip: %zu frame(s) read shifted from the first alignment, "
-                 "the first by %+ld symbol(s) at symbol %zu; the reader, with "
-                 "no truth, re-acquired %zu time(s) after a slip\n",
-                 r.frames_shifted, r.frames_shifted ? r.shift_by : 0L,
-                 r.shift_at, r.reader_slips);
-  if (r.frames_sent == 0)
-    {
-      std::fprintf (stderr,
-                    "FAIL: [%s] no whole frame in the locked stream: the "
-                    "first ends %.1f s into the signal, so --seconds %.1f "
-                    "or more holds it\n",
-                    name.c_str (), r.frames_need_s,
-                    std::ceil (r.frames_need_s * 10.0) / 10.0);
-      ok = false;
-    }
-  // Below that Es/N0 a start sequence is missed now and then by a good
-  // receiver, so there the count is only printed, above.
-  if (r.ber.esn0_db >= ALL_FRAMES_ESN0_DB && r.frames_read != r.frames_sent)
-    {
-      std::fprintf (stderr, "FAIL: [%s] %zu frames read of %zu sent\n",
-                    name.c_str (), r.frames_read, r.frames_sent);
-      ok = false;
-    }
-  if (r.frames_wrong)
-    {
-      std::fprintf (stderr, "FAIL: [%s] %zu CRC verdicts the truth "
-                            "contradicts\n",
-                    name.c_str (), r.frames_wrong);
-      ok = false;
-    }
-  // No bits scored has an interval from 0, which no bound refuses: it
-  // fails on its own.
-  if (r.ber.bits == 0 || !(r.ber.ber_lo <= bound))
-    {
-      std::fprintf (stderr,
-                    "FAIL: [%s] BER %.2e: its %.0f%% interval (%.2e to "
-                    "%.2e) lies above the bound, %.2e\n",
-                    name.c_str (), r.ber.ber, 100.0 * r.conf, r.ber.ber_lo,
-                    r.ber.ber_hi, bound);
-      ok = false;
-    }
-  return ok;
+  std::printf ("%s: stopped by the user at %.1f of %.1f s, %s\n",
+               ghz (fc_).c_str (), elapsed_s (), length_s (),
+               lo >= 0 ? ("locked after "
+                          + fmt ("%.2f s",
+                                 arrival_s (static_cast<size_t> (lo))))
+                             .c_str ()
+                       : "not locked yet");
+  print_verdict (failed, "the capture is complete and no symbol was dropped");
+  std::printf ("  Not checked in a stopped run: %sthe bit errors, the "
+               "frames\n  Captures in %s · make plot draws them\n",
+               lo >= 0 ? "" : "the lock, ", o_.out.c_str ());
+  return failed.empty ();
 }
 
 } // namespace ccsds415

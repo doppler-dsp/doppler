@@ -2,19 +2,9 @@
 //
 // A second front end over run.cpp's loop, not a second receiver: the scene,
 // the receiver, the capture and the checks are the batch binary's. What it
-// adds is a terminal display (FTXUI), refreshed at most every 100 ms of
-// wall time:
-//
-//   - cost: the last chunk's processing time per sample and the run's,
-//     against the sample period, and the display's own time per refresh,
-//     shown apart so it is plainly not what is being measured;
-//   - receiver: its state, both lock flags, the symbol-lock metric against
-//     its threshold, C/N0, the Doppler and the code rate, as status()
-//     reports them: nothing here computes a measurement of its own;
-//   - progress through the scene;
-//   - frames: what the reader finds in the decided symbols, with no
-//     truth: the start sequence searched for or tracked, frames read and
-//     their CRC verdicts, and the last frame's header fields read back.
+// adds is a terminal display (FTXUI), redrawn at most every 200 ms of wall
+// time, and every figure on it is live and the receiver's own: its status,
+// its "rx.cn0" probe, the symbols it returned, and the frames read from them.
 //
 // One thread. The timed span in run.cpp is the receiver call alone; the
 // pacing sleep and the drawing both fall outside it, and the display never
@@ -25,20 +15,21 @@
 // capture is closed and the checks are reported.
 //
 // --snapshot needs no terminal: it runs the scene unpaced, then prints the
-// last frame as text, so CI can read every panel.
+// last screen as text, so CI can read every panel.
 #include "run.hpp"
 
+#include <doppler/ccsds/ccsds_415.h>
 #include <doppler/timing/timing_core.h>
 
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/loop.hpp>
 #include <ftxui/component/screen_interactive.hpp>
+#include <ftxui/dom/canvas.hpp>
 #include <ftxui/dom/elements.hpp>
 #include <ftxui/screen/screen.hpp>
+#include <ftxui/screen/terminal.hpp>
 
-#include <cctype>
 #include <chrono>
-#include <unistd.h>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -49,163 +40,204 @@ namespace
 {
 
 using namespace ftxui;
+using ccsds415::fmt;
+using ccsds415::grouped;
 
-std::string
-fmt (const char *f, double v)
+constexpr int WIDTH_FULL = 78, WIDTH_HALF = WIDTH_FULL / 2;
+constexpr int SIGNAL_ROWS = 7;
+const char *const NONE = "–"; // a value that does not exist yet
+
+// A label at the left, its value at the right.
+Element
+row (const std::string &label, Element value)
 {
-  char b[48];
-  std::snprintf (b, sizeof b, f, v);
-  return b;
+  return hbox ({ text (" " + label), filler (), std::move (value),
+                 text (" ") });
+}
+Element
+row (const std::string &label, const std::string &value)
+{
+  return row (label, text (value));
 }
 
-const char *
-state_name (int s)
+// A panel: a dim rounded border with its title, in bold, on it. The edges
+// are drawn piece by piece, so the border's color never reaches the title.
+Element
+panel (const std::string &title, Element content, int width)
 {
-  switch (s)
+  const auto edge = [] (const std::string &s) {
+    return text (s) | color (Color::GrayDark);
+  };
+  const auto side = [] {
+    return separatorCharacter ("│") | color (Color::GrayDark);
+  };
+  const auto line = [] (int n) {
+    std::string s;
+    for (int i = 0; i < n; i++)
+      s += "─";
+    return s;
+  };
+  return vbox ({
+             hbox ({ edge ("╭─"), text (title) | bold,
+                     edge (line (width - 3 - static_cast<int> (title.size ()))
+                           + "╮") }),
+             hbox ({ side (), std::move (content) | flex, side () }),
+             edge ("╰" + line (width - 2) + "╯"),
+         })
+         | size (WIDTH, EQUAL, width);
+}
+
+// Locked is all five of the receiver's flags. The word says what the color
+// does.
+Element
+lock_word (const dp_async_dsss_receiver_status_t &st)
+{
+  const auto dot = [] (Color c, const char *word) {
+    return hbox ({ text ("● ") | color (c), text (word) });
+  };
+  switch (st.state)
     {
     case DP_ASYNC_DSSS_RX_SEARCHING:
-      return "searching";
+      return dot (Color::Yellow, "searching");
     case DP_ASYNC_DSSS_RX_REFINING:
-      return "refining";
+      return dot (Color::Yellow, "refining");
     case DP_ASYNC_DSSS_RX_TRACKING:
-      return "tracking";
-    case DP_ASYNC_DSSS_RX_IDLE:
-      return "idle";
+      return st.locked ? dot (Color::Green, "yes")
+                       : dot (Color::Yellow, "tracking");
     case DP_ASYNC_DSSS_RX_LOST:
-      return "lost";
+      return dot (Color::Red, "lost");
     default:
-      return "?";
+      return dot (Color::Yellow, "idle");
     }
 }
 
-// The screen's text without its blank last lines: a line is blank when it
-// has nothing but spaces outside its escape sequences.
-std::string
-trimmed (const std::string &screen)
+// The last symbols the receiver returned, I across and Q up, one scale for
+// both: a braille cell is two dots wide and four high, and so is square.
+Element
+constellation (const ccsds415::Run &run, int cols, int rows)
 {
-  std::vector<std::string> lines;
-  size_t from = 0;
-  for (size_t nl; (nl = screen.find ('\n', from)) != std::string::npos;
-       from = nl + 1)
-    lines.push_back (screen.substr (from, nl - from));
-  lines.push_back (screen.substr (from));
-  const auto blank = [] (const std::string &l) {
-    bool esc = false;
-    for (const char c : l)
-      {
-        if (esc)
-          esc = !std::isalpha (static_cast<unsigned char> (c));
-        else if (c == '\x1b')
-          esc = true;
-        else if (c != ' ' && c != '\r')
-          return false;
-      }
-    return true;
-  };
-  while (!lines.empty () && blank (lines.back ()))
-    lines.pop_back ();
-  std::string out;
-  for (const std::string &l : lines)
-    out += l + "\n";
-  if (!out.empty ())
-    out.pop_back ();
-  return out;
+  auto c = Canvas (2 * cols, 4 * rows);
+  const int w = c.width (), h = c.height (), x0 = w / 2, y0 = h / 2;
+  for (int x = 0; x < w; x += 4)
+    c.DrawPoint (x, y0, true, Color::GrayDark);
+  for (int y = 0; y < h; y += 4)
+    c.DrawPoint (x0, y, true, Color::GrayDark);
+  const std::vector<ccsds415::cf32> syms = run.last_symbols (400);
+  double power = 0.0;
+  for (const auto &s : syms)
+    power += std::norm (s);
+  // The symbols' own level is a third of the panel's height from its center.
+  const double scale
+      = power > 0.0 ? h / 3.0 / std::sqrt (power / syms.size ()) : 0.0;
+  for (const auto &s : syms)
+    {
+      const int x = x0 + static_cast<int> (std::lround (s.real () * scale));
+      const int y = y0 - static_cast<int> (std::lround (s.imag () * scale));
+      if (x >= 0 && x < w && y >= 0 && y < h)
+        c.DrawPoint (x, y, true, Color::Cyan);
+    }
+  return canvas (std::move (c));
 }
 
-// One labelled value: the label in a fixed column, the value after it.
+// The whole display for one run, `width` columns wide: two halves side by
+// side, or one above the other where they do not fit.
 Element
-row (const std::string &label, const std::string &value, int width = 32)
+document (const ccsds415::Run &run, int width, bool held)
 {
-  return hbox ({ text (label) | size (WIDTH, EQUAL, width), text (value) });
-}
-
-// The whole display for one run, from what the run and the receiver report.
-Element
-document (const ccsds415::Run &run, double refresh_ms, bool paced,
-          bool held = false)
-{
+  const bool wide = width >= WIDTH_FULL;
+  const int full = wide ? WIDTH_FULL : width;
+  const int half = wide ? WIDTH_HALF : width;
   const dp_async_dsss_receiver_status_t &st = run.status ();
-  const double ts = ccsds415::sample_period_ns ();
-  const double last = run.last_proc_ns (), mean = run.mean_proc_ns ();
-  const double done = run.elapsed_s () / run.length_s ();
-  const Element cost = window (
-      text ("cost"),
+  const bool tracking = st.state == DP_ASYNC_DSSS_RX_TRACKING;
+  const double ts = ccsds415::sample_period_ns (), mean = run.mean_proc_ns ();
+  const double cn0 = run.cn0_dbhz ();
+  const auto db = [] (double v, const char *unit) {
+    return std::isfinite (v) ? fmt ("%.1f ", v) + unit : std::string (NONE);
+  };
+  const double sym = DP_CCSDS_415_SYM_TEST;
+
+  const Element signal = panel (
+      "Signal",
       vbox ({
-          // Paced, each chunk starts with a cache the sleep let go cold, so
-          // the figure reads higher than unpaced: the label says which.
-          row (paced ? "processing time per sample (paced)"
-                     : "processing time per sample",
-               fmt ("%.1f ns", last)),
-          row ("  over the run so far", fmt ("%.1f ns", mean)),
-          row ("sample period", fmt ("%.1f ns", ts)),
-          row ("share of the sample period", fmt ("%.1f %%", 100.0 * mean / ts)),
-          row ("times faster than real time",
-               fmt ("%.1f", mean > 0.0 ? ts / mean : 0.0)),
-          separator (),
-          row ("display time per refresh", fmt ("%.2f ms", refresh_ms)),
-      }));
-  const Element receiver = window (
-      text ("receiver"),
-      vbox ({
-          row ("state", state_name (st.state)),
-          row ("code lock", st.code_locked ? "up" : "down"),
-          row ("symbol lock", st.locked ? "up" : "down"),
-          row ("lock metric", fmt ("%.3f", st.lock_metric)),
-          row ("  threshold", fmt ("%.3f", st.lock_threshold)),
-          row ("C/N0", fmt ("%.1f dB-Hz", st.cn0_dbhz_est)),
-          row ("Doppler", fmt ("%.2f Hz", st.doppler_hz)),
-          // The received code rate over the nominal: 1 is no Doppler.
-          row ("code rate (received / nominal)", fmt ("%.9f", st.code_rate)),
-      }));
-  const Element progress = window (
-      text ("scene"),
-      vbox ({
-          row ("carrier", fmt ("%.1f GHz", run.carrier_hz () / 1e9)),
-          row ("time", fmt ("%.2f s", run.elapsed_s ())),
-          row ("symbols", fmt ("%.0f", static_cast<double> (run.symbols ()))),
-          hbox ({ text ("progress ") | size (WIDTH, EQUAL, 32),
-                  gauge (static_cast<float> (done))
-                      | size (WIDTH, EQUAL, 16) }),
-      }));
+          row ("Locked", lock_word (st)),
+          row ("C/N0", db (cn0, "dB-Hz")),
+          row ("Es/N0", db (cn0 - 10.0 * std::log10 (sym), "dB")),
+          row ("Doppler",
+               tracking ? fmt ("%+.1f Hz", st.doppler_hz) : NONE),
+          text (""),
+          row ("Speed",
+               mean > 0.0 ? fmt ("%.1f × real time", ts / mean) : NONE),
+          row ("Time per sample",
+               mean > 0.0 ? fmt ("%.1f of ", mean) + fmt ("%.1f ns", ts)
+                          : NONE),
+      }),
+      half);
+  const Element symbols = panel (
+      "Symbols", constellation (run, half - 2, SIGNAL_ROWS), half);
+
   // The frames, as the reader finds them in the decided symbols: what a
   // ground station would see, with no truth.
   const ccsds415::FrameStats &fr = run.frames ();
-  const auto n = [] (size_t v) { return fmt ("%.0f", static_cast<double> (v)); };
-  const auto read_back = [&] (unsigned v) {
-    return fr.any ? n (v) : std::string ("none yet");
+  const bool any_syms = run.symbols () > 0;
+  const auto n = [&] (size_t v) {
+    return any_syms ? grouped (v) : std::string (NONE);
   };
-  // The frames panel's labels are shorter, so its values have room.
-  const auto fr_row = [] (const std::string &l, const std::string &v) {
-    return row (l, v, 26);
+  const auto bad = [&] (size_t v) {
+    return v ? text (n (v)) | color (Color::Red) : text (n (v));
   };
-  const Element frames = window (
-      text ("frames"),
-      vbox ({
-          fr_row ("start sequence", fr.tracking ? "tracking" : "searching"),
-          fr_row ("frames read", n (fr.found)),
-          fr_row ("  CRC passed", n (fr.crc_ok)),
-          fr_row ("  CRC failed", n (fr.crc_failed)),
-          fr_row ("start sequences missed", n (fr.missed)),
-          // A frame found a few symbols from where the last one ended: the
-          // receiver slipped whole symbols between them.
-          fr_row ("slips", n (fr.slips)),
-          fr_row ("  last slip",
-               fr.slips ? fmt ("%+.0f", static_cast<double> (fr.slip_by))
-                              + " at symbol " + n (fr.slip_at)
-                        : std::string ("none")),
-          fr_row ("last frame's data",
-               fr.any ? n (fr.octets) + " octets" : "none yet"),
-          fr_row ("  SCID", read_back (fr.scid)),
-          fr_row ("  VCID", read_back (fr.vcid)),
-          fr_row ("  frame sequence number", read_back (fr.seq)),
-          fr_row ("  polarity",
-               fr.any ? (fr.inverted ? "inverted" : "upright") : "none yet"),
-      }));
-  Elements parts{ text (run.name ()) | bold, hbox ({ cost, receiver }),
-                  hbox ({ progress, frames }) };
-  if (held)
-    parts.push_back (text ("the scene has ended: press q to exit"));
-  return vbox (std::move (parts));
+  const auto last = [&] (const std::string &v) {
+    return fr.any ? v : std::string (NONE);
+  };
+  // Side by side, two columns stay free between them.
+  const int inside = wide ? (full - 2) / 2 - 1 : full - 2;
+  const Element left = vbox ({
+                           row ("Frames", n (fr.found)),
+                           row ("  passed CRC", n (fr.crc_ok)),
+                           row ("  failed CRC", bad (fr.crc_failed)),
+                           row ("Missed", bad (fr.missed)),
+                       })
+                       | size (WIDTH, EQUAL, inside);
+  const Element right
+      = vbox ({
+            row ("Last frame", last (grouped (fr.octets) + " octets")),
+            row ("Spacecraft / channel",
+                 last (std::to_string (fr.scid) + " / "
+                       + std::to_string (fr.vcid))),
+            row ("Polarity", last (fr.inverted ? "inverted" : "normal")),
+            row ("Symbol slips", n (fr.slips)),
+        })
+        | size (WIDTH, EQUAL, inside);
+  const Element frames
+      = panel ("Frames", wide ? hbox ({ left, text ("  "), right }) : vbox ({ left, right }),
+               full);
+
+  // One thin line for the progress, its figures and the key at its end.
+  const std::string time = fmt ("  %4.1f", run.elapsed_s ())
+                           + fmt (" / %.1f s", run.length_s ());
+  const std::string key = held ? "   done, q quit" : "   q quit";
+  const int bar = std::max (
+      0, full - 2 - static_cast<int> (time.size () + key.size ()));
+  const int k = std::min (bar, static_cast<int> (std::lround (
+                                   bar * run.elapsed_s () / run.length_s ())));
+  std::string done, rest;
+  for (int i = 0; i < bar; i++)
+    (i < k ? done : rest) += i < k ? "━" : "─";
+  const Element progress
+      = hbox ({ text (" "), text (done) | color (Color::Cyan),
+                text (rest) | color (Color::GrayDark), text (time),
+                text (key) | dim, text (" ") });
+
+  const std::string what
+      = ccsds415::ghz (run.carrier_hz ()) + " · "
+        + grouped (static_cast<size_t> (sym)) + " symbols/s";
+  return vbox ({
+             hbox ({ text (" CCSDS 415 receiver") | bold, filler (),
+                     text (what + " ") }),
+             wide ? hbox ({ signal, symbols }) : vbox ({ signal, symbols }),
+             frames,
+             progress,
+         })
+         | size (WIDTH, EQUAL, full);
 }
 
 } // namespace
@@ -218,7 +250,7 @@ main (int argc, char **argv)
   o.paced = true;
   ccsds415::parse (argc, argv, o, true);
 
-  std::vector<std::pair<std::string, ccsds415::Result> > results;
+  std::vector<ccsds415::Result> results;
   if (o.snapshot)
     {
       for (const double fc : o.carriers)
@@ -227,117 +259,88 @@ main (int argc, char **argv)
           while (run.step ())
             {
             }
-          // The display's cost here is one render, timed, then drawn
-          // again carrying that time.
-          // A screen taller than any frame, its blank tail trimmed when
-          // printed: Dimension::Fit under-measures two side-by-side windows
-          // of different heights and cut the taller one's last row.
-          Element doc = document (run, 0.0, false);
-          Screen screen
-              = Screen::Create (Dimension::Fixed (100), Dimension::Fixed (80));
-          const uint64_t t0 = dp_mono_ns ();
+          Element doc = document (run, WIDTH_FULL, true);
+          Screen screen = Screen::Create (Dimension::Fixed (WIDTH_FULL),
+                                          Dimension::Fit (doc));
           Render (screen, doc);
-          const double render_ms
-              = static_cast<double> (dp_mono_ns () - t0) / 1e6;
-          doc = document (run, render_ms, false);
-          screen.Clear ();
-          Render (screen, doc);
-          std::printf ("%s\n", trimmed (screen.ToString ()).c_str ());
-          results.emplace_back (run.name (), run.finish ());
+          std::printf ("%s\n\n", screen.ToString ().c_str ());
+          results.push_back (run.finish ());
         }
-    }
-  else
-    {
-      // The runs outlive the display: a failed check exits the program,
-      // and it must not do so while the terminal is in the display's mode.
-      std::vector<std::unique_ptr<ccsds415::Run> > runs;
-      bool stopped = false; // q came before the last run's scene ended
-      auto screen = ScreenInteractive::Fullscreen ();
-      ccsds415::Run *cur = nullptr;
-      double refresh_ms = 0.0;
-      bool quit = false;
-      bool held = false; // every scene ended: the last frame stays up
-      auto view = Renderer ([&] {
-        return cur ? document (*cur, refresh_ms, o.paced, held)
-                   : text ("starting");
-      });
-      auto app = CatchEvent (view, [&] (Event e) {
-        if (e == Event::Character ('q'))
-          {
-            quit = true;
-            return true;
-          }
-        return false;
-      });
-      {
-        Loop loop (&screen, app);
-        for (const double fc : o.carriers)
-          {
-            if (quit)
-              break;
-            runs.push_back (std::make_unique<ccsds415::Run> (o, fc));
-            ccsds415::Run &run = *runs.back ();
-            cur = &run;
-            dp_sample_clock_t pace;
-            dp_sample_clock_init (&pace, DP_CCSDS_415_FS, 0);
-            uint64_t last_draw = 0;
-            bool more = true;
-            while (!quit && (more = run.step ()))
-              {
-                // Pacing and drawing are outside the receiver's timed span.
-                if (o.paced)
-                  dp_sample_clock_pace (&pace, o.chunk);
-                const uint64_t now = dp_mono_ns ();
-                if (now - last_draw >= 100000000u)
-                  {
-                    screen.PostEvent (Event::Custom); // same thread: a redraw
-                    const uint64_t t0 = dp_mono_ns ();
-                    loop.RunOnce ();
-                    refresh_ms = static_cast<double> (dp_mono_ns () - t0) / 1e6;
-                    last_draw = now;
-                  }
-              }
-            stopped = more && quit;
-          }
-        // Every scene ended: keep the last frame on screen, drawn once more
-        // with the hold line, until q.
-        // Only on a terminal: with stdin not one, nothing can send the q.
-        if (!quit && cur && isatty (STDIN_FILENO))
-          {
-            held = true;
-            screen.PostEvent (Event::Custom);
-            while (!quit)
-              {
-                loop.RunOnce ();
-                std::this_thread::sleep_for (std::chrono::milliseconds (50));
-              }
-          }
-        cur = nullptr;
-      } // the Loop restores the terminal here, before any check can exit
-      // A run the user stopped answers only the partial checks; the runs
-      // before it finished their scenes and answer the full ones.
-      for (size_t i = 0; i < runs.size (); i++)
-        if (stopped && i + 1 == runs.size ())
-          {
-            if (!runs[i]->finish_partial ())
-              return 1;
-          }
-        else
-          results.emplace_back (runs[i]->name (), runs[i]->finish ());
-      if (stopped)
-        {
-          bool ok = true;
-          for (const auto &[name, r] : results)
-            ok = ccsds415::report (name, r, o.chunk) && ok;
-          return ok ? 0 : 1;
-        }
+      return ccsds415::report (results, o) ? 0 : 1;
     }
 
-  bool ok = !results.empty ();
-  for (const auto &[name, r] : results)
-    ok = ccsds415::report (name, r, o.chunk) && ok;
-  if (!ok)
-    return 1;
-  std::printf ("OK\n");
-  return 0;
+  // The runs outlive the display: a failed check is reported once the
+  // terminal is no longer in the display's mode.
+  std::vector<std::unique_ptr<ccsds415::Run> > runs;
+  bool stopped = false; // q came before the last run's scene ended
+  auto screen = ScreenInteractive::Fullscreen ();
+  ccsds415::Run *cur = nullptr;
+  bool quit = false;
+  bool held = false; // every scene ended: the last screen stays up
+  auto view = Renderer ([&] {
+    return cur ? document (*cur, Terminal::Size ().dimx, held) | center
+               : text ("");
+  });
+  auto app = CatchEvent (view, [&] (Event e) {
+    if (e == Event::Character ('q'))
+      {
+        quit = true;
+        return true;
+      }
+    return false;
+  });
+  {
+    Loop loop (&screen, app);
+    for (const double fc : o.carriers)
+      {
+        if (quit)
+          break;
+        runs.push_back (std::make_unique<ccsds415::Run> (o, fc));
+        ccsds415::Run &run = *runs.back ();
+        cur = &run;
+        dp_sample_clock_t pace;
+        dp_sample_clock_init (&pace, DP_CCSDS_415_FS, 0);
+        uint64_t last_draw = 0;
+        bool more = true;
+        while (!quit && (more = run.step ()))
+          {
+            // Pacing and drawing are outside the receiver's timed span.
+            if (o.paced)
+              dp_sample_clock_pace (&pace, o.chunk);
+            const uint64_t now = dp_mono_ns ();
+            if (now - last_draw >= 200000000u)
+              {
+                screen.PostEvent (Event::Custom); // same thread: a redraw
+                loop.RunOnce ();
+                last_draw = now;
+              }
+          }
+        stopped = more && quit;
+      }
+    // Every scene ended: keep the last screen up until q. Only on a
+    // terminal: with stdin not one, nothing can send the q.
+    if (!quit && cur && ccsds415::is_terminal (stdin))
+      {
+        held = true;
+        screen.PostEvent (Event::Custom);
+        while (!quit)
+          {
+            loop.RunOnce ();
+            std::this_thread::sleep_for (std::chrono::milliseconds (50));
+          }
+      }
+    cur = nullptr;
+  } // the Loop restores the terminal here, before anything is printed
+
+  // A run the user stopped answers only the partial checks; the runs
+  // before it finished their scenes and answer the full ones.
+  bool ok = true;
+  for (size_t i = 0; i < runs.size (); i++)
+    if (!stopped || i + 1 < runs.size ())
+      results.push_back (runs[i]->finish ());
+  if (!results.empty ())
+    ok = ccsds415::report (results, o);
+  if (stopped)
+    ok = runs.back ()->finish_partial () && ok;
+  return ok ? 0 : 1;
 }

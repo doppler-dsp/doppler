@@ -61,6 +61,12 @@ Or browse [`example-projects/rpm-consumer/ccsds-415/`](https://github.com/dopple
     --8<-- "example-projects/rpm-consumer/ccsds-415/plot.py"
     ```
 
+=== "report.cpp"
+
+    ```cpp
+    --8<-- "example-projects/rpm-consumer/ccsds-415/report.cpp"
+    ```
+
 === "run.cpp"
 
     ```cpp

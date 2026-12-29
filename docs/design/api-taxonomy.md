@@ -662,8 +662,8 @@ moves with one script
 
 - `dp_complex.h`'s `complex`, `I`, `creal`, `conj` and the like restore
     C99's own names on the Windows UCRT path, under `_WIN32`.
-- `WIN32_LEAN_AND_MEAN`, `_WIN32_WINNT`, `M_PI`, `MAP_ANONYMOUS` and
-    `SYS_memfd_create` are platform switches and fallbacks.
+- `WIN32_LEAN_AND_MEAN`, `NOMINMAX`, `_WIN32_WINNT`, `M_PI`,
+    `MAP_ANONYMOUS` and `SYS_memfd_create` are platform switches and fallbacks.
 - just-makeit's `jm_` and `JM_` names, in the files it writes, and the
     include guards `DOPPLER_H` and `DOPPLER_CLIB_COMMON_H`.
 

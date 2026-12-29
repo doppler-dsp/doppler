@@ -1979,6 +1979,21 @@ add_test(NAME find_package_version COMMAND ${CMAKE_COMMAND}
     -DCONFIG=$<CONFIG>
     -P ${CMAKE_SOURCE_DIR}/native/tests/find_package_version_test.cmake)
 
+# windows.h's min and max macros stay out of a C++ caller's file.
+if(WIN32)
+    add_test(NAME windows_h_cxx COMMAND ${CMAKE_COMMAND}
+        -DINC=${CMAKE_SOURCE_DIR}/native/inc
+        -DCOMPILER=${CMAKE_C_COMPILER}
+        -DCOMPILER_ID=${CMAKE_C_COMPILER_ID}
+        -DFRONTEND=${CMAKE_C_COMPILER_FRONTEND_VARIANT}
+        -DDEFINE=${DOPPLER_FEATURE_DEF}
+        -DWORK=${CMAKE_BINARY_DIR}/windows_h_cxx
+        -P ${CMAKE_SOURCE_DIR}/native/tests/windows_h_cxx_test.cmake)
+else()
+    dp_test_not_here(windows_h_cxx
+        "only Windows has windows.h, whose macros this test is about")
+endif()
+
 # From <libdir>/pkgconfig back up to the prefix, however deep the libdir is:
 # `../..` for lib/ and lib64/, `../../..` for Debian's lib/<multiarch>/.
 # String arithmetic -- every path component becomes `..` -- and deliberately

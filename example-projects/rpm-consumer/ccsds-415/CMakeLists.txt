@@ -13,9 +13,31 @@ project(doppler_ccsds_415 CXX)
 #
 # Static only: doppler::doppler-static carries what the archive needs (libm,
 # Threads), so the link line names nothing else.
+#
+# Not REQUIRED: the message below says what to do, where find_package's own
+# lists the names and paths it tried. install-deps.sh reads the version here.
 # <!-- doc-version:start -->
-find_package(doppler 0.95.0 REQUIRED)
+set(DOPPLER_NEEDED 0.95.0)
+find_package(doppler ${DOPPLER_NEEDED} QUIET)
 # <!-- doc-version:end -->
+# doppler accepts a newer minor release for an older one, but between two of
+# them a function can gain an argument: this project takes its own only.
+set(seen "${doppler_CONSIDERED_VERSIONS}")
+if(doppler_FOUND)
+    set(seen "${doppler_VERSION}")
+endif()
+list(REMOVE_DUPLICATES seen)
+list(JOIN seen ", " seen)
+string(REGEX MATCH "^[0-9]+[.][0-9]+[.]" needed_series "${DOPPLER_NEEDED}")
+string(FIND "${seen}" "${needed_series}" at)
+if(NOT seen)
+    message(FATAL_ERROR "doppler's RPM, libdoppler-dsp-devel, is not "
+                        "installed. Run `make install-deps`.")
+elseif(NOT doppler_FOUND OR NOT at EQUAL 0)
+    message(FATAL_ERROR "The installed doppler is ${seen}, and this project "
+                        "needs ${DOPPLER_NEEDED}. Run `make install-deps`, "
+                        "or get the project of your version.")
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -65,5 +87,5 @@ if(ftxui_FOUND)
         ftxui::component ftxui::dom ftxui::screen)
 else()
     message(STATUS "ccsds415-tui not built: no FTXUI 5 or later found "
-                   "(install ftxui-devel, or -DCCSDS415_FETCH_FTXUI=ON)")
+                   "(run `make install-deps DEPS_ARGS=--tui`)")
 endif()

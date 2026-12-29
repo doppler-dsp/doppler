@@ -44,8 +44,13 @@ mapfile -t cmds < <(
 ran=0
 for c in "${cmds[@]}"; do
     case "$c" in
-        "make package-linux-smoke" | "make rpm-consumer-check")
+        "make package-linux" | "make package-linux-smoke" | \
+            "make rpm-consumer-check")
             echo "skip: $c -- the repository's target, run by CI as itself"
+            continue ;;
+        "make install-deps"*)
+            echo "skip: $c -- installs with dnf; make rpm-walk and" \
+                 "package-linux-smoke run it"
             continue ;;
         "make tui"*)
             echo "skip: $c -- needs a terminal; its --snapshot and q run in" \

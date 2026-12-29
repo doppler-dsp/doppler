@@ -31,7 +31,9 @@ make plot
 <!-- doc-version:end -->
 
 The first command gets the project from the latest release, and this page
-describes the development branch: until the next release the two can differ.
+describes the development branch. The folder you downloaded has its own
+`README.md`, which describes the version you have: if a command here is
+missing there, follow that one.
 
 `./install-deps.sh` installs doppler's RPMs, `libdoppler-dsp` and
 `libdoppler-dsp-devel`, from its GitHub release; gcc-c++, cmake and make; and
@@ -268,9 +270,10 @@ the batch binary's. It draws, five times a second:
     screen (the capture keeps every reading), and the Es/N0 at the symbol rate from it; the
     Doppler the receiver tracks; and the speed over the run so far;
 - **Symbols**: the last 400 the receiver returned, I across and Q up, on one
-    scale for the whole run. It is set from the amplitude of the run's first
-    400 symbols and the Es/N0 asked for, so that both clouds show out to three
-    standard deviations of the noise; a symbol beyond the panel is left out;
+    scale for the whole run. It is set from the amplitude of the first 400
+    symbols after the lock and the Es/N0 asked for, so that both clouds show
+    out to three standard deviations of the noise; a symbol beyond the panel
+    is left out. Until then, 0.13 s after the lock, only the axes show;
 - **Frames**: those found in the decided symbols, with no truth, with
     their CRC verdicts, the start sequences missed, and the last frame's
     header read back.
@@ -292,13 +295,13 @@ chunk with a cache the sleep has let go cold.
 When every scene has ended, the last screen stays up, its last line reading
 "done", until `q`.
 
-`q` or Ctrl-C quits early, through the same teardown: the display closes,
-then the capture. Stopping is the user's choice, not the receiver's failure, so a
-stopped run answers only what a partial run can: the capture is complete
-and holds every record emitted so far, and no call filled its capacity. It
-exits 0 when those hold, and says when it stopped and which full-scene
-checks (the lock time, if not yet reached; the bit errors; the frames) it
-did not make. `--snapshot` and `ccsds415` keep the full checks.
+`q`, Ctrl-C or closing the window quits early, through the same teardown:
+the display closes, then the capture. Stopping is the user's choice, not the
+receiver's failure, so a stopped run answers only what a partial run can: the
+capture is complete and holds every record emitted so far, and no call filled
+its capacity. It exits 0 when those hold, and says when it stopped and which
+full-scene checks (the lock time, if not yet reached; the bit errors; the
+frames) it did not make. `--snapshot` and `ccsds415` keep the full checks.
 
 <!-- docs-snippet: no-exec=needs the RPM and FTXUI; package-linux-smoke runs the TUI's snapshot on Fedora -->
 
@@ -314,7 +317,8 @@ Fedora, with FTXUI 7, and each release's check on EL8 too, with FTXUI 5
 (`tests/install/tui-terminal-check.sh`). Every panel row has to carry a value
 of its kind, on lines of one width, and the progress line to keep its places.
 In a terminal, the cursor has to be hidden while the display is up, and back
-after `q`, Ctrl-C, an error and the scene's end.
+after `q`, Ctrl-C, SIGHUP, SIGQUIT, an error and the scene's end. Closing the
+terminal has to end the program.
 
 Where no package provides FTXUI (Ubuntu), fetch a pinned, hashed
 release: `make tui CMAKE_ARGS=-DCCSDS415_FETCH_FTXUI=ON`. That path builds

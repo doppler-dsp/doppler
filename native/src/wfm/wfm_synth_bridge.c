@@ -472,8 +472,10 @@ dp_wfm_source_frame_error (const dp_wfm_source_t *src)
            "length but supplies no bits is DERIVED and must name the stage "
            "that fills it (`derived_by` = the stage's index plus one); a "
            "derived field must be the last field its stage covers; an "
-           "emitting stage must be the only one, must cover the whole frame, "
-           "and must not shrink it (its output is at least the frame's bits); "
+           "emitting stage must be the last that runs, must cover the whole "
+           "frame, and must not shrink it (its output is at least the frame's "
+           "bits); a frame has at most one count field, and its count is a "
+           "whole number of units that fits the field; "
            "and no field, cover, offset or output length may overflow a "
            "size_t";
 

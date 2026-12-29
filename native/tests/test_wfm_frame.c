@@ -1434,6 +1434,215 @@ test_shrink_and_chip_counts (void)
   return 0;
 }
 
+/* [sync 8 | length 6 | flags 2 | data | crc 16], the length counting octets
+   from itself to the CRC, minus one. */
+static void
+count_desc (dp_wfm_frame_desc_t *d, const uint8_t *sync, size_t data_bits)
+{
+  const dp_wfm_seq_t s
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync, .len = 8u };
+  const dp_wfm_seq_t g = { .kind = DP_WFM_SEQ_DOTTED, .len = 2u };
+  const dp_wfm_seq_t p = { .kind = DP_WFM_SEQ_DATA, .len = data_bits };
+  memset (d, 0, sizeof *d);
+  (void)dp_wfm_frame_add_field (d, "sync", &s, 1);
+  (void)dp_wfm_frame_add_derived (d, "length", 6u);
+  (void)dp_wfm_frame_add_field (d, "flags", &g, 1);
+  (void)dp_wfm_frame_add_field (d, "data", &p, 1);
+  (void)dp_wfm_frame_add_derived (d, "crc", 16u);
+  (void)dp_wfm_frame_add_stage (d, DP_WFM_STAGE_CRC16, "length", "crc");
+}
+
+/* A length in the frame (#4214): what is sent, what is refused, and the
+   receiver's way back. Each check rejects the line it names. */
+static int
+test_count_field (void)
+{
+  static const uint8_t       sync[8] = { 1, 1, 1, 0, 0, 1, 0, 1 };
+  uint8_t                    data[512], bits[1024];
+  dp_wfm_frame_desc_t        d;
+  dp_wfm_frame_desc_layout_t l;
+  const char                *why = NULL;
+  memset (data, 1, sizeof data);
+
+  /* every length the six bits hold: 1 + n + 2 octets, minus one */
+  for (size_t n = 1; n <= 61u; n++)
+    {
+      count_desc (&d, sync, 8u * n);
+      DP_REQUIRE (dp_wfm_frame_set_count (&d, "length", "length", "crc", 8, -1)
+                  == 0);
+      DP_REQUIRE (dp_wfm_frame_desc_layout (&d, &l) == 0);
+      const size_t got
+          = dp_wfm_frame_assemble_data (&d, NULL, data, bits, sizeof bits);
+      DP_CHECK (got == 8u + 8u * (n + 3u));
+      uint64_t v = 0;
+      DP_CHECK (dp_wfm_frame_desc_field (&d, bits, got, "length", &v, &why)
+                == 0);
+      DP_CHECK_MSG (v == n + 2u, "octets counted, minus one");
+      /* the CRC covers the length as sent: filled before the stage ran */
+      DP_CHECK (dp_wfm_frame_desc_crc_ok (&d, bits) == 1);
+      bits[8 + 5] ^= 1u;
+      DP_CHECK (dp_wfm_frame_desc_crc_ok (&d, bits) == 0);
+
+      /* a receiver with another length in hand takes this one */
+      dp_wfm_frame_desc_t rx;
+      count_desc (&rx, sync, 8u);
+      (void)dp_wfm_frame_set_count (&rx, "length", "length", "crc", 8, -1);
+      DP_CHECK (dp_wfm_frame_desc_resize (&rx, v, &why) == 0);
+      DP_CHECK (rx.field[3].seq.len == 8u * n);
+      DP_CHECK_MSG (dp_wfm_frame_desc_max_bits (&rx) == 8u + 8u * 64u,
+                    "the longest frame is the field's, whatever is in hand");
+    }
+
+  /* the bits themselves, most significant first: n = 1 gives 3 */
+  count_desc (&d, sync, 8u);
+  (void)dp_wfm_frame_set_count (&d, "length", "length", "crc", 8, -1);
+  DP_REQUIRE (dp_wfm_frame_assemble_data (&d, NULL, data, bits, sizeof bits)
+              == 40u);
+  static const uint8_t three[6] = { 0, 0, 0, 0, 1, 1 };
+  DP_CHECK (memcmp (bits + 8, three, 6) == 0);
+
+  /* one octet more than the field can say, and part of an octet */
+  count_desc (&d, sync, 8u * 62u);
+  (void)dp_wfm_frame_set_count (&d, "length", "length", "crc", 8, -1);
+  DP_CHECK_MSG (dp_wfm_frame_desc_layout (&d, &l) == -1, "too wide");
+  count_desc (&d, sync, 9u);
+  (void)dp_wfm_frame_set_count (&d, "length", "length", "crc", 8, -1);
+  DP_CHECK_MSG (dp_wfm_frame_desc_layout (&d, &l) == -1, "not whole octets");
+  (void)dp_wfm_frame_set_count (&d, "length", "length", "crc", 0, 0);
+  DP_CHECK_MSG (dp_wfm_frame_desc_layout (&d, &l) == 0, "0 reads as 1 bit");
+  (void)dp_wfm_frame_set_count (&d, "length", "length", "crc", 1, -34);
+  DP_CHECK_MSG (dp_wfm_frame_desc_layout (&d, &l) == -1, "33 - 34 < 0");
+  (void)dp_wfm_frame_set_count (&d, "length", "length", "crc", 1, -33);
+  DP_CHECK_MSG (dp_wfm_frame_desc_layout (&d, &l) == 0, "33 - 33 is 0");
+
+  /* a received length no frame has leaves the description alone */
+  count_desc (&d, sync, 80u);
+  DP_CHECK_MSG (dp_wfm_frame_desc_resize (&d, 5u, &why) == -1,
+                "no count field");
+  (void)dp_wfm_frame_set_count (&d, "length", "length", "crc", 8, -1);
+  const dp_wfm_frame_desc_t was = d;
+  for (uint64_t v = 0; v <= 2u; v++)
+    {
+      why = NULL;
+      DP_CHECK_MSG (dp_wfm_frame_desc_resize (&d, v, &why) == -1 && why,
+                    "0, 1 and 2 leave no octet of data");
+    }
+  DP_CHECK_MSG (dp_wfm_frame_desc_resize (&d, 64u, NULL) == -1,
+                "wider than six bits");
+  DP_CHECK (dp_wfm_frame_desc_resize (&d, UINT64_MAX, NULL) == -1);
+  DP_CHECK (memcmp (&was, &d, sizeof d) == 0);
+
+  /* A 64-bit count whose bits wrap a size_t: 2^61 + 1 octets come to 8 bits,
+     and UINT64_MAX plus one to none, if nothing looks. */
+  count_desc (&d, sync, 8u);
+  d.field[1].bits = 64u;
+  (void)dp_wfm_frame_set_count (&d, "length", "data", "data", 8, 0);
+  DP_CHECK_MSG (dp_wfm_frame_desc_resize (&d, 2u, &why) == 0, "two octets");
+  why = NULL;
+  DP_CHECK_MSG (dp_wfm_frame_desc_resize (&d, (UINT64_C (1) << 61) + 1u, &why)
+                    == -1,
+                "the product wraps");
+  DP_CHECK (why && strstr (why, "no frame of this description"));
+  (void)dp_wfm_frame_set_count (&d, "length", "data", "data", 8, -1);
+  why = NULL;
+  DP_CHECK (dp_wfm_frame_desc_resize (&d, UINT64_MAX, &why) == -1);
+  DP_CHECK_MSG (why && strstr (why, "no frame of this description"),
+                "the sum wraps");
+  DP_CHECK_MSG (d.field[3].seq.len == 16u, "still two octets");
+
+  /* set_count's own refusals */
+  DP_CHECK (dp_wfm_frame_set_count (&d, "sync", "length", "crc", 8, 0) == -1);
+  DP_CHECK (dp_wfm_frame_set_count (&d, "crc", "length", "crc", 8, 0) == -1);
+  DP_CHECK (dp_wfm_frame_set_count (&d, "length", "crc", "length", 8, 0)
+            == -1);
+  DP_CHECK (dp_wfm_frame_set_count (&d, "nope", "length", "crc", 8, 0) == -1);
+
+  /* a second count is refused, and one frame length without any */
+  dp_wfm_frame_desc_t two = { 0 };
+  (void)dp_wfm_frame_add_derived (&two, "a", 8u);
+  (void)dp_wfm_frame_add_derived (&two, "b", 8u);
+  (void)dp_wfm_frame_set_count (&two, "a", "a", "b", 1, 0);
+  DP_CHECK (dp_wfm_frame_desc_layout (&two, &l) == -1);
+  (void)dp_wfm_frame_set_count (&two, "b", "a", "b", 1, 0);
+  DP_CHECK_MSG (dp_wfm_frame_desc_layout (&two, &l) == -1, "two counts");
+  count_desc (&two, sync, 8u);
+  two.field[1].seq.kind = DP_WFM_SEQ_DOTTED;
+  two.field[1].seq.len  = 6u;
+  two.field[1].bits     = 0u;
+  DP_CHECK (dp_wfm_frame_desc_max_bits (&two) == 40u);
+  return 0;
+}
+
+/* The marker and the gap from the description. Rejects a marker that takes
+   in the alternating run, one that goes on into covered fields, and a gap
+   taken for a marker. */
+static int
+test_marker (void)
+{
+  static const uint8_t zero[1] = { 0 }, start[4] = { 1, 1, 0, 1 };
+  const dp_wfm_seq_t   z
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = zero, .len = 1u };
+  const dp_wfm_seq_t a = { .kind = DP_WFM_SEQ_DOTTED, .len = 6u };
+  const dp_wfm_seq_t s
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = start, .len = 4u };
+  const dp_wfm_seq_t p = { .kind = DP_WFM_SEQ_DATA, .len = 8u };
+  uint8_t            m[16];
+  size_t             n = 0, off = 0, gap = 0;
+  const char        *why = NULL;
+
+  dp_wfm_frame_desc_t d = { 0 };
+  (void)dp_wfm_frame_add_field (&d, "gap", &z, 20u);
+  (void)dp_wfm_frame_add_field (&d, "acq", &a, 1u);
+  (void)dp_wfm_frame_add_field (&d, "start", &s, 1u);
+  (void)dp_wfm_frame_add_field (&d, "head", &z, 1u);
+  (void)dp_wfm_frame_add_field (&d, "data", &p, 1u);
+  (void)dp_wfm_frame_add_derived (&d, "crc", 16u);
+  DP_REQUIRE (dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "head", "crc")
+              == 0);
+  DP_CHECK_MSG (
+      dp_wfm_frame_desc_marker (&d, m, sizeof m, &n, &off, &gap, &why) == 0
+          && n == 4u && off == 26u && gap == 20u && memcmp (m, start, 4) == 0,
+      "the start word alone, behind the gap and the alternating run");
+  DP_CHECK (dp_wfm_frame_desc_marker (&d, m, 3u, &n, &off, &gap, &why) == -1
+            && strstr (why, "buffer"));
+  n = 0;
+  DP_CHECK (dp_wfm_frame_desc_marker (&d, NULL, 0, &n, &off, &gap, NULL) == 0
+            && n == 4u);
+
+  /* the CRC over the start word too, and a code over everything */
+  dp_wfm_frame_desc_t c  = d;
+  c.stage[0].first_field = 2u;
+  c.stage[0].n_fields    = 4u;
+  n                      = 99u;
+  DP_CHECK (dp_wfm_frame_desc_marker (&c, m, sizeof m, &n, &off, &gap, &why)
+                == -1
+            && strstr (why, "no stage covers") && n == 99u);
+  c           = d;
+  const int k = dp_wfm_frame_add_stage (&c, DP_WFM_STAGE_CONV, "gap", "crc");
+  DP_REQUIRE (k == 1);
+  c.stage[k].emit_num = 2u;
+  c.stage[k].emit_den = 1u;
+  DP_CHECK (dp_wfm_frame_desc_marker (&c, m, sizeof m, &n, &off, &gap, &why)
+            == -1);
+
+  /* only a gap and an alternating run ahead of the data: no marker */
+  dp_wfm_frame_desc_t e = { 0 };
+  (void)dp_wfm_frame_add_field (&e, "gap", &z, 20u);
+  (void)dp_wfm_frame_add_field (&e, "acq", &a, 1u);
+  (void)dp_wfm_frame_add_field (&e, "data", &p, 1u);
+  DP_CHECK (dp_wfm_frame_desc_marker (&e, m, sizeof m, &n, &off, &gap, &why)
+            == -1);
+
+  /* no gap: the marker is the frame's first field */
+  dp_wfm_frame_desc_t f = { 0 };
+  (void)dp_wfm_frame_add_field (&f, "start", &s, 1u);
+  (void)dp_wfm_frame_add_field (&f, "data", &p, 1u);
+  DP_CHECK (dp_wfm_frame_desc_marker (&f, m, sizeof m, &n, &off, &gap, &why)
+                == 0
+            && n == 4u && off == 0u && gap == 0u);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -2643,6 +2852,10 @@ main (void)
   if (test_shrink_and_chip_counts ())
     return 1;
   if (test_rate_and_kernel ())
+    return 1;
+  if (test_count_field ())
+    return 1;
+  if (test_marker ())
     return 1;
   DP_TEST_END ("wfm_frame");
 }

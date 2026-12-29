@@ -186,6 +186,18 @@ frame's
         producing stage, plus one. The `+1` is so a zero-initialised field is
         a caller-supplied one rather than silently the output of stage 0. */
     unsigned derived_by;
+
+    /** A COUNT field says how long a run of other fields is, as a frame's
+        own length field does: `count_fields` fields from index
+        `count_first`, in units of `count_unit` bits (0 reads as 1), plus
+        `count_offset`. `count_fields` 0 means the field is not a count. It
+        has @p bits and no sequence, and is not a stage's output: it is
+        filled before any stage runs, so a CRC may cover it. Set by
+        @ref dp_wfm_frame_set_count. */
+    unsigned count_first;
+    unsigned count_fields; /**< fields counted; 0 = not a count      */
+    unsigned count_unit;   /**< bits a unit; 0 reads as 1            */
+    int      count_offset; /**< added to the units: -1 for "minus 1" */
   } dp_wfm_field_t;
 
   /**
@@ -556,6 +568,112 @@ frame's
                                  unsigned first, unsigned n_fields);
 
   /**
+   * @brief Make a field the count of others: a length in the frame itself.
+   *
+   * The field was appended with @ref dp_wfm_frame_add_derived, which gives
+   * its width; this says what it counts. It is a call of its own because
+   * the counted fields usually come after it. Its value is
+   * `bits of [first .. last] / unit_bits + offset`, sent most significant
+   * bit first, and is worked out at each assembly.
+   *
+   * @param d          the description.
+   * @param name       the field that holds the count.
+   * @param first      name of the first field counted.
+   * @param last       name of the last field counted; may equal @p first. The
+   *                   run may include @p name.
+   * @param unit_bits  bits in one unit: 8 counts octets; 0 reads as 1.
+   * @param offset     added to the units: -1 for a length sent minus one.
+   * @return 0, or -1 on NULL, a name no field carries, @p last before
+   *         @p first, or a @p name that has bits of its own or that a stage
+   *         fills. Whether the count fits is the layout's to judge
+   *         (@ref dp_wfm_frame_desc_layout), once every field is there.
+   *
+   * @see docs/design/frame-description.md
+   *
+   * @code
+   * const dp_wfm_seq_t  data = { .kind = DP_WFM_SEQ_DATA, .len = 24 };
+   * dp_wfm_frame_desc_t d    = { 0 };
+   * dp_wfm_frame_add_derived (&d, "length", 8);
+   * dp_wfm_frame_add_field (&d, "data", &data, 1);
+   * if (dp_wfm_frame_set_count (&d, "length", "length", "data", 8, -1) != 0)
+   *   return 1;
+   * uint8_t payload[24] = { 0 }, frame[32];
+   * dp_wfm_frame_assemble_data (&d, NULL, payload, frame, 32);
+   * // four octets, minus one: frame starts 0 0 0 0 0 0 1 1
+   * if (frame[5] != 0 || frame[6] != 1 || frame[7] != 1)
+   *   return 1;
+   * @endcode
+   */
+  int dp_wfm_frame_set_count (dp_wfm_frame_desc_t *d, const char *name,
+                              const char *first, const char *last,
+                              unsigned unit_bits, int offset);
+
+  /**
+   * @brief Give the data field the length a received count says.
+   *
+   * The receive side of @ref dp_wfm_frame_set_count. A receiver reads the
+   * count field from a frame's first bits and calls this; the layout of
+   * @p d is then that frame's.
+   *
+   * @param d      the description; its data field's length is changed.
+   * @param count  the count field's value, as received.
+   * @param why    on refusal, receives a static sentence; may be NULL.
+   * @return 0, or -1 with @p why set and @p d unchanged: no count field, or
+   *         a count no frame of this description can have (shorter than the
+   *         fields that are always there, or wider than the field). A
+   *         receiver takes that as a false marker.
+   */
+  int dp_wfm_frame_desc_resize (dp_wfm_frame_desc_t *d, uint64_t count,
+                                const char **why);
+
+  /**
+   * @brief Bits of the longest frame a description can stand for.
+   *
+   * With a count field, the frame whose count is the largest the field
+   * holds; without one, the one length it has. A receiver sizes its buffer
+   * from this.
+   *
+   * @param d  the description.
+   * @return the frame's bits before any emitting stage, or 0 if @p d does
+   *         not lay out or no frame has the largest count.
+   */
+  size_t dp_wfm_frame_desc_max_bits (const dp_wfm_frame_desc_t *d);
+
+  /**
+   * @brief The marker a receiver finds a frame by, and the gap ahead of it.
+   *
+   * The marker is the last field of fixed bits ahead of the first field
+   * that a stage covers or whose bits are not known in advance. For the
+   * CCSDS 415.1-B-1 period it is the start sequence. A dotted field is
+   * never the marker: an alternating run looks the same two symbols later,
+   * and inverted one symbol later, so it gives neither place nor sign.
+   *
+   * The gap is a first field of zeros that no stage covers; it may be
+   * absent, and it is never the marker.
+   *
+   * @param d       the description.
+   * @param marker  receives the marker's bits, one per byte; NULL only
+   *                sizes.
+   * @param max     capacity of @p marker.
+   * @param len     receives the marker's length in bits.
+   * @param off     receives the marker's first bit in the frame.
+   * @param gap     receives the gap's length in bits, 0 without one.
+   * @param why     on refusal, receives a static sentence naming the fix;
+   *                may be NULL.
+   * @return 0, or -1 with @p why set and @p len, @p off and @p gap
+   *         unwritten: the description does not lay out, no field qualifies
+   *         (a convolutional code covers the whole frame, so with one there
+   *         is no marker on the wire), a generated field does not generate,
+   *         or @p max is too small.
+   *
+   * @see docs/design/frame-description.md, the model, and
+   *      docs/design/async-receiver-frame.md, the receiver that uses it.
+   */
+  int dp_wfm_frame_desc_marker (const dp_wfm_frame_desc_t *d, uint8_t *marker,
+                                size_t max, size_t *len, size_t *off,
+                                size_t *gap, const char **why);
+
+  /**
    * @brief Write @p s's bits, whatever produces them. Returns the count.
    *
    * The one place a `dp_wfm_seq_t` becomes bits. A descriptor materialises its
@@ -880,6 +998,11 @@ frame's
    * counts like any other, so a frame's geometry is known before its data
    * is.
    *
+   * A COUNT field (@ref dp_wfm_frame_set_count) is refused when it cannot
+   * say what it counts: the counted bits are not a whole number of units, or
+   * the value is negative or does not fit the field. A frame has at most
+   * one, of 1 to 64 bits.
+   *
    * @param d    the description.
    * @param out  receives the layout.
    * @return 0, or -1 if @p d or @p out is NULL, a count or a cover runs
@@ -888,7 +1011,8 @@ frame's
    *         running stage after it, the frame has two data fields, an
    *         emitting stage
    *         shrinks the frame (its output is shorter than the frame, which
-   *         assembly cannot place, #3328), or a size wraps: a
+   *         assembly cannot place, #3328), a count field cannot hold its
+   *         count or is not the only one, or a size wraps: a
    *         field's bits, a stage's span, the frame's bits or its emitted
    *         bits does not fit a size_t (#3321). A description refused here
    *         is never assembled, so no caller sizes a buffer from a wrapped

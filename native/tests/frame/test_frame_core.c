@@ -578,6 +578,30 @@ main (void)
     dp_frame_destroy (d);
   }
 
+  /* A count through the object: filled in the built frame, and refused once
+     built or on a name that is not there. */
+  {
+    dp_frame_state_t *d = empty_desc ();
+    DP_REQUIRE (d != NULL);
+    const uint8_t pay[24] = { 1 };
+    DP_CHECK (dp_frame_add_derived (d, "length", 8u) == 0);
+    DP_CHECK (dp_frame_add_field (d, "payload", pay, 24u) == 1);
+    DP_CHECK (dp_frame_set_count (d, "nope", "length", "payload", 8, -1)
+              == -1);
+    DP_CHECK (dp_frame_set_count (d, "length", "length", "payload", 8, -1)
+              == 0);
+    DP_CHECK (dp_frame_build (d) == 0);
+    uint8_t     rx[32];
+    const char *why = NULL;
+    DP_CHECK (dp_frame_bits (d, 1u, rx, sizeof rx) == 32u);
+    DP_CHECK_MSG (dp_frame_read_field (d, rx, 32u, "length", &why) == 3,
+                  "four octets, minus one");
+    DP_CHECK_MSG (dp_frame_set_count (d, "length", "length", "payload", 8, 0)
+                      == -1,
+                  "a built frame is frozen");
+    dp_frame_destroy (d);
+  }
+
   /* ── a data field: the object spelling of `data:LEN` (doppler#1786) ───
    *
    * `dp_frame_add_data` must build the field the Field parser builds from

@@ -191,6 +191,21 @@ params = [
     { name = "bits", type = "size_t" },
 ]
 
+[[frame.methods]]
+name = "set_count"
+arg_type = "void"
+return_type = "int"
+status_return = true
+error = "ValueError"
+error_message = "cannot make the field a count: a name is not in the description, last comes before first, the field has bits of its own or a stage fills it, or the frame is already built"
+params = [
+    { name = "name", type = "const char *" },
+    { name = "first", type = "const char *" },
+    { name = "last", type = "const char *" },
+    { name = "unit_bits", type = "uint32_t", default = "1" },
+    { name = "offset", type = "int", default = "0" },
+]
+
 # The object spelling of the Field text `data:LEN` (rx-frame-description.md
 # §8.2, D5): a field whose bits a data source supplies per frame. A method,
 # not Field text in add_field, because an object takes bits and a data

@@ -512,6 +512,15 @@ verbatim, so a preamble is not another kind but any of the others repeated; and
 caller, which is what makes a CRC trailer and a block of check symbols the
 same concept.
 
+A field can also be a **count** of other fields: a length that is in the
+frame itself. It has a width, the run of fields it counts, a unit and an
+offset (`dp_wfm_frame_set_count()`). It is not a stage, because a stage's
+result stands last in what it covers and a length usually stands in the
+middle, ahead of what it counts. It is filled before any stage runs, so a CRC
+may cover it. The receiver goes the other way: it reads the field and gives
+the data field the length that makes the count true
+(`dp_wfm_frame_desc_resize()`), or learns that no such frame exists.
+
 For the generated kinds, `len` is the **output** length and `reg_bits` the
 register width. They are named apart because conflating them is easy and
 costly: a PN sequence's period is `2^reg_bits - 1` and has nothing to do with
@@ -617,6 +626,7 @@ assembles, still decodes against itself, and syncs to nothing.
 | **A stage whose kind is in neither table is a refusal, never a skip**                                                                                    | a stage that quietly did not run is the exact failure this design prevents; it is pre-flighted before any byte is written          | `dp_wfm_frame_assemble_data()`'s pre-flight |
 | **A stage has a rate exactly when its kernel emits**                                                                                                     | the rate sizes the output and the kernel writes it; if they disagree, part of the output is never written                          | `dp_wfm_frame_assemble_data()`'s pre-flight |
 | **A stage covering no caller-supplied bits derives nothing**                                                                                             | a CRC over an empty payload protects nothing and is not emitted                                                                    | `dp_wfm_frame_desc_layout()`                |
+| **At most one count field, and its count must fit it**: a whole number of units, not negative, no wider than the field                                   | a length that says something else than the frame has makes every receiver read the wrong frame                                     | `dp_wfm_frame_desc_layout()`                |
 | **A Field is refused, never repaired** — a stray character, a zero length, a register outside `1..64`                                                    | a typo that silently shortens a sync word still assembles and syncs to nothing                                                     | `dp_wfm_field_parse` (§F)                   |
 | **A CLI frame is said one way** — `--frame` and the fixed-layout field flags together are refused                                                        | two descriptions of one frame is a render that can disagree with its own length check                                              | `wfmgen.c` (§R)                             |
 

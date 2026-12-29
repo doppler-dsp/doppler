@@ -37,6 +37,10 @@ _One field of a frame — a run of bits that appears on the wire._ [More...](#de
 | Type | Name |
 | ---: | :--- |
 |  size\_t | [**bits**](#variable-bits)  <br> |
+|  unsigned | [**count\_fields**](#variable-count_fields)  <br> |
+|  unsigned | [**count\_first**](#variable-count_first)  <br> |
+|  int | [**count\_offset**](#variable-count_offset)  <br> |
+|  unsigned | [**count\_unit**](#variable-count_unit)  <br> |
 |  unsigned | [**derived\_by**](#variable-derived_by)  <br> |
 |  char | [**name**](#variable-name)  <br> |
 |  size\_t | [**reps**](#variable-reps)  <br> |
@@ -106,6 +110,76 @@ size_t dp_wfm_field_t::bits;
 
 
 derived only: length in bits, sized by its stage 
+
+
+        
+
+<hr>
+
+
+
+### variable count\_fields 
+
+```C++
+unsigned dp_wfm_field_t::count_fields;
+```
+
+
+
+fields counted; 0 = not a count 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable count\_first 
+
+```C++
+unsigned dp_wfm_field_t::count_first;
+```
+
+
+
+A COUNT field says how long a run of other fields is, as a frame's own length field does: `count_fields` fields from index `count_first`, in units of `count_unit` bits (0 reads as 1), plus `count_offset`. `count_fields` 0 means the field is not a count. It has `bits` and no sequence, and is not a stage's output: it is filled before any stage runs, so a CRC may cover it. Set by [**dp\_wfm\_frame\_set\_count**](wfm__frame_8h.md#function-dp_wfm_frame_set_count). 
+
+
+        
+
+<hr>
+
+
+
+### variable count\_offset 
+
+```C++
+int dp_wfm_field_t::count_offset;
+```
+
+
+
+added to the units: -1 for "minus 1" 
+
+
+        
+
+<hr>
+
+
+
+### variable count\_unit 
+
+```C++
+unsigned dp_wfm_field_t::count_unit;
+```
+
+
+
+bits a unit; 0 reads as 1 
+ 
 
 
         

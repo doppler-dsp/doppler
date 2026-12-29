@@ -89,6 +89,7 @@ _A frame's bit layout, held as an object so Python can describe one._ [More...](
 |  int64\_t | [**dp\_frame\_read\_field**](#function-dp_frame_read_field) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const uint8\_t \* rx\_bits, size\_t rx\_bits\_len, const char \* name, const char \*\* why) <br>_A named field's received value: the receive mirror of_ [_**dp\_frame\_add\_field**_](frame__core_8h.md#function-dp_frame_add_field) _(_[_**dp\_wfm\_frame\_desc\_field()**_](wfm__frame_8h.md#function-dp_wfm_frame_desc_field) _)._ |
 |  size\_t | [**dp\_frame\_read\_field\_bits**](#function-dp_frame_read_field_bits) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const uint8\_t \* rx\_bits, size\_t rx\_bits\_len, const char \* name, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_A named field's received bits, for a field of any length (_ [_**dp\_wfm\_frame\_desc\_field\_bits()**_](wfm__frame_8h.md#function-dp_wfm_frame_desc_field_bits) _)._ |
 |  size\_t | [**dp\_frame\_read\_field\_bits\_max\_out**](#function-dp_frame_read_field_bits_max_out) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t rx\_bits\_len) <br>_Capacity_ [_**dp\_frame\_read\_field\_bits()**_](frame__core_8h.md#function-dp_frame_read_field_bits) _needs: the frame's bits, since a field is at most the whole frame._ |
+|  int | [**dp\_frame\_set\_count**](#function-dp_frame_set_count) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const char \* name, const char \* first, const char \* last, uint32\_t unit\_bits, int offset) <br>_Make a field the count of others: a length in the frame itself._  |
 |  size\_t | [**dp\_frame\_stage\_bits**](#function-dp_frame_stage_bits) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t i) <br>_Bits stage_ `i` _covers; 0 for a stage that did not run._ |
 |  size\_t | [**dp\_frame\_stage\_first**](#function-dp_frame_stage_first) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t i) <br>_First CADU bit stage_ `i` _covers; 0 for a stage that did not run._ |
 
@@ -1496,6 +1497,67 @@ the frame's length in bits.
 
 
 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_set\_count 
+
+_Make a field the count of others: a length in the frame itself._ 
+```C++
+int dp_frame_set_count (
+    dp_frame_state_t * state,
+    const char * name,
+    const char * first,
+    const char * last,
+    uint32_t unit_bits,
+    int offset
+) 
+```
+
+
+
+The field is appended first, with [**dp\_frame\_add\_derived**](frame__core_8h.md#function-dp_frame_add_derived), which gives its width. This says what it counts, once the counted fields are there. The value is the bits from `first` to `last` over `unit_bits`, plus `offset`, and is filled in before a CRC covers it.
+
+
+
+
+**Parameters:**
+
+
+* `state` the frame. 
+* `name` the field that holds the count. 
+* `first` name of the first field counted. 
+* `last` name of the last field counted; may equal `first`. 
+* `unit_bits` bits in one unit: 8 counts octets. 
+* `offset` added to the units: -1 for a length sent minus one. 
+
+
+
+**Returns:**
+
+0, or -1 on NULL, a name no field carries, `last` before `first`, a field that has bits of its own or that a stage fills, or once built. A count that does not fit is refused by [**dp\_frame\_build**](frame__core_8h.md#function-dp_frame_build).
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import FrameDesc
+>>> d = FrameDesc()
+>>> d.add_derived("length", 8)
+0
+>>> d.add_field("payload", np.ones(24, np.uint8))
+1
+>>> d.set_count("length", "length", "payload", unit_bits=8, offset=-1)
+>>> d.build()
+>>> d.read_field(d.bits(), "length")     # four octets, minus one
+3
+```
+ 
 
 
         

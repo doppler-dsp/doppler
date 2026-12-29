@@ -247,6 +247,9 @@ def _carriers(rows: Rows) -> list[float]:
 
 
 # ── 1. the object ────────────────────────────────────────────────────────
+#: Carrier, and the least and the most symbols a second the pool's help gives.
+SYMBOL_RATES = ((2.2e9, 1450.0, 3100.0), (2.8e9, 1550.0, 3950.0))
+
 #: The header's claims, each with the C test that pins it and where this
 #: report reads it (`—`: the C test closes it; the binding cannot reach it).
 CLAIMS = [
@@ -365,6 +368,12 @@ CLAIMS = [
         "refuses with its cause",
         "`_test_the_ccsds415_pool_is_the_point`, "
         "`_test_the_ccsds415_pool_refuses_with_its_cause`",
+        "2.4",
+    ),
+    (
+        "Ccsds415Pool's symbol_rate runs from about 1,450 to 3,100 at "
+        "2.2 GHz and from 1,550 to 3,950 at 2.8 GHz",
+        "`_test_the_ccsds415_pool_takes_these_symbol_rates`",
         "2.4",
     ),
     (
@@ -808,6 +817,18 @@ def _python_face() -> dict[str, bool]:
         ).n_receivers
         == 16
     )
+    got["symbol_rates"] = all(
+        refuses({"carrier_freq_hz": fc, "symbol_rate": past}, "")
+        for fc, least, most in SYMBOL_RATES
+        for past in (least - 100.0, most + 100.0)
+    ) and all(
+        Ccsds415Pool(
+            code, n_receivers=1, threads=1, carrier_freq_hz=fc, symbol_rate=r
+        ).symbol_rate
+        == r
+        for fc, least, most in SYMBOL_RATES
+        for r in (least, most)
+    )
     got["refuses_threads"] = (
         refuses({"threads": -1}, "threads must be >= 0")
         and Ccsds415Pool(code, threads=0, frame=Ccsds415Frame()).threads >= 1
@@ -1195,6 +1216,12 @@ def limits(
         (
             "refuses_n",
             "17 receivers are refused, naming the range; 16 build",
+        ),
+        (
+            "symbol_rates",
+            "`Ccsds415Pool` builds at 1,450 and 3,100 symbols a second at "
+            "2.2 GHz, and at 1,550 and 3,950 at 2.8 GHz, and refuses 100 "
+            "past each",
         ),
         ("refuses_threads", "-1 threads is refused; 0 builds"),
         (

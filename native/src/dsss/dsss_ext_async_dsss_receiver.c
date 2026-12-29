@@ -1367,7 +1367,9 @@ static PyStructSequence_Field AsyncDsssReceiverObj_status_fields[] = {
     "some just before it falls may not be. Tracking, with `code_locked`, "
     "`carrier_locked`, `demod_carrier_locked`, `symbol_locked` and "
     "`sync_locked` all up. It says so of a signal at or above `cn0_dbhz`; a "
-    "weaker one can decode with this at 0." },
+    "weaker one can decode with this at 0. With a frame that opens with a "
+    "gap, take the bits once `polarity_known` is up as well, or take "
+    "frames(), which needs neither." },
   { "symbol_locked", "The symbol detector alone, on `lock_metric`: what the "
                      "release and the coast act on, with `code_locked`." },
   { "carrier_locked",
@@ -4481,12 +4483,17 @@ static PyTypeObject AsyncDsssReceiverObjType = {
   .tp_dealloc = (destructor)AsyncDsssReceiverObj_dealloc,
   .tp_flags   = Py_TPFLAGS_DEFAULT,
   .tp_doc
-  = "Create an AsyncDsssReceiver in the searching state.\n"
+  = "Receive the CCSDS 415.1-B-1 link and read its frames:\n"
+    "`AsyncDsssReceiver(code)` is the whole call.\n"
     "\n"
-    "Only `code`/`chip_rate`/`symbol_rate` describe the signal itself. The\n"
-    "`refine_*` defaults are sized to close the specification's 4-5 dB, 500 "
-    "Hz/s\n"
-    "combined scenario as they are; a power user can override each one.\n"
+    "Every other argument changes something about that link: its rates, its\n"
+    "carrier and Doppler, its frame, or how the receiver searches and lets "
+    "go.\n"
+    "The receiver starts out searching.\n"
+    "\n"
+    "The `refine_*` defaults are sized to close the specification's 4-5 dB, "
+    "500\n"
+    "Hz/s combined scenario as they are; a power user can override each one.\n"
     "\n"
     "Three of them, `refine_design_margin_db`, `refine_zero_pad` and\n"
     "`refine_sequential`, are CarrierAcquisition's alone, and act only where "
@@ -4667,9 +4674,10 @@ static PyTypeObject AsyncDsssReceiverObjType = {
     "    (dp_correlator_create_continuous()). And it gives the symbols their\n"
     "    sign, as dp_async_dsss_receiver_configure_reference() does, where it "
     "is\n"
-    "    long enough to. NULL, or a frame with no gap: D = 1, and the "
-    "symbols'\n"
-    "    sign is not known.\n"
+    "    long enough to: they can turn over once, when the sign is decided, "
+    "so\n"
+    "    read `polarity_known`. NULL, or a frame with no gap: D = 1, and the\n"
+    "    symbols' sign is not known.\n"
     "doppler_rate : float, default DP_CCSDS_415_R_ENV_HZ_S\n"
     "    Doppler rate in Hz/s, >= 0 and finite, that the slow-time depth is\n"
     "    bounded against: at most `f_epoch / sqrt(2 * doppler_rate)` epochs\n"

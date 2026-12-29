@@ -1251,11 +1251,16 @@ typedef struct
 } dp_async_dsss_receiver_state_t;
 
   /**
-   * @brief Create an AsyncDsssReceiver in the searching state.
+   * @brief Receive the CCSDS 415.1-B-1 link and read its frames:
+   *        `AsyncDsssReceiver(code)` is the whole call.
    *
-   * Only `code`/`chip_rate`/`symbol_rate` describe the signal itself. The
-   * `refine_*` defaults are sized to close the specification's 4-5 dB, 500 Hz/s combined
-   * scenario as they are; a power user can override each one.
+   * Every other argument changes something about that link: its rates, its
+   * carrier and Doppler, its frame, or how the receiver searches and lets go.
+   * The receiver starts out searching.
+   *
+   * The `refine_*` defaults are sized to close the specification's 4-5 dB,
+   * 500 Hz/s combined scenario as they are; a power user can override each
+   * one.
    *
    * Three of them, `refine_design_margin_db`, `refine_zero_pad` and
    * `refine_sequential`, are CarrierAcquisition's alone, and act only where
@@ -1437,7 +1442,9 @@ typedef struct
    *                     7-smooth length (dp_correlator_create_continuous()).
    *                     And it gives the symbols their sign, as
    *                     dp_async_dsss_receiver_configure_reference() does,
-   *                     where it is long enough to. NULL, or a frame with no
+   *                     where it is long enough to: they can turn over once,
+   *                     when the sign is decided, so read
+   *                     `polarity_known`. NULL, or a frame with no
    *                     gap: D = 1, and the symbols' sign is not known.
    * @param doppler_rate  Doppler rate in Hz/s, >= 0 and finite, that the
    *                      slow-time depth is bounded against: at most
@@ -1595,7 +1602,10 @@ typedef struct
       double conf);
 
   /**
-   * @brief The async DSSS receiver at the CCSDS 415.1-B-1 specification
+   * @brief Receive the CCSDS 415.1-B-1 link and read its frames, with only
+   *        the settings that link leaves open.
+   *
+   *        It is built for the specification
    *        point: 3,000 symbols a second by default, a +/-1,500 Hz search,
    *        Doppler rate R_env, the code-only opening of a frame as the gap,
    *        and the chip rate the carrier sets. The carrier lock is designed
@@ -1660,7 +1670,10 @@ typedef struct
    *                         rate above is measured with it true.
    * @param symbol_rate      Data symbols a second; the point is tested at
    *                         #DP_CCSDS_415_SYM_TEST, the default. It sets the
-   *                         design C/N0, 4 dB of Es/N0 at this rate.
+   *                         design C/N0, 4 dB of Es/N0 at this rate. The most is one a code
+   *                         period; the least is what the Doppler's rate
+   *                         leaves the loops: about 300 to 3,100 at
+   *                         2.2 GHz, and 350 to 3,950 at 2.8 GHz.
    * @param frame            What a frame of the signal looks like; the
    *                         default is dp_ccsds_415_frame_default(), one
    *                         period of the point. NULL reads no frames.
@@ -2553,7 +2566,10 @@ typedef struct
                               `demod_carrier_locked`, `symbol_locked` and
                               `sync_locked` all up. It says so of a signal
                               at or above `cn0_dbhz`; a weaker one can
-                              decode with this at 0.                     */
+                              decode with this at 0. With a frame that
+                              opens with a gap, take the bits once
+                              `polarity_known` is up as well, or take
+                              frames(), which needs neither.             */
     int    symbol_locked; /**< The symbol detector alone, on
                               `lock_metric`: what the release and the coast
                               act on, with `code_locked`.                */
@@ -3223,6 +3239,9 @@ typedef struct
    *  failed checks before it drops, so symbols just before the flag falls may
    *  already be bad. It holds nothing back: every symbol comes out from the
    *  start of tracking, and which to use is the caller's choice.
+   *
+   *  With a frame that opens with a gap, take the bits once `polarity_known`
+   *  is up as well, or take frames(), which needs neither.
    *
    *  It is a statement about signals at or above the `cn0_dbhz` given to
    *  create(), where every flag's test is sized: set that to the weakest

@@ -26,7 +26,9 @@ follows the stretched clock.
 The receiver searches, refines the estimate, then tracks and emits symbols.
 Each frame of 1,000 symbols opens with 275 data-free symbols, and the search
 integrates across that window (the gap of its `frame`). Its symbol lock, `symbol_locked`,
-says when the symbols are the signal's. With `reacquire` armed, a hand-off
+says when the symbols are the signal's. A frame that opens with a gap also gives
+them their sign: take the bits once `polarity_known` is up as well, or take
+`frames()`, which needs neither. With `reacquire` armed, a hand-off
 whose carrier never comes up to symbol lock is released once `fade_hold_s`
 has passed, and the receiver searches again by itself.
 
@@ -113,7 +115,8 @@ hand-off has settled: the receiver's own `settle_time` into the track (its
 carrier loop's settling, then its timing loop's), or where
 the symbol lock is sustained, by
 [`ber.ber_lock_symbol`][doppler.ber.ber_lock_symbol] over each symbol's lock
-flag, if that is later. BER, EVM and M2M4 are scored on the same window.
+flag, or behind the push in which `polarity_known` came up, whichever is last.
+Before that the receiver does not know the sign, and the symbols may be inverted. BER, EVM and M2M4 are scored on the same window.
 
 ```python
 --8<-- "src/doppler/examples/async_dsss_receiver_415_demo.py:validate"

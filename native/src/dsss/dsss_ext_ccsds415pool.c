@@ -236,7 +236,9 @@ static PyStructSequence_Field Ccsds415PoolObj_status_fields[] = {
     "some just before it falls may not be. Tracking, with `code_locked`, "
     "`carrier_locked`, `demod_carrier_locked`, `symbol_locked` and "
     "`sync_locked` all up. It says so of a signal at or above `cn0_dbhz`; a "
-    "weaker one can decode with this at 0." },
+    "weaker one can decode with this at 0. With a frame that opens with a "
+    "gap, take the bits once `polarity_known` is up as well, or take "
+    "frames(), which needs neither." },
   { "symbol_locked", "The symbol detector alone, on `lock_metric`: what the "
                      "release and the coast act on, with `code_locked`." },
   { "carrier_locked",
@@ -2934,8 +2936,9 @@ static PyTypeObject Ccsds415PoolObjType = {
   .tp_dealloc = (destructor)Ccsds415PoolObj_dealloc,
   .tp_flags   = Py_TPFLAGS_DEFAULT,
   .tp_doc
-  = "A pool of async DSSS receivers at the CCSDS 415.1-B-1 specification "
-    "point, each as Ccsds415Receiver builds one; the numbers are "
+  = "Receive several satellites' CCSDS 415.1-B-1 links at once and read their "
+    "frames, with only the settings that link leaves open. Each receiver is "
+    "as Ccsds415Receiver builds one; the numbers are "
     "doppler/ccsds/ccsds_415.h's. Every method is AsyncDsssPool's.\n"
     "\n"
     "dp_async_dsss_pool_create() with the arguments dp_ccsds_415_rx() fills, "
@@ -2974,7 +2977,9 @@ static PyTypeObject Ccsds415PoolObjType = {
     "    error rate is measured at 11 MSa/s only.\n"
     "symbol_rate : float, default DP_CCSDS_415_SYM_TEST\n"
     "    Data symbols a second: 3,000, the rate the point is tested at, by\n"
-    "    default. It sets the design C/N0, 4 dB of Es/N0 at this rate.\n"
+    "    default. It sets the design C/N0, 4 dB of Es/N0 at this rate. It "
+    "takes\n"
+    "    about 1,450 to 3,100 at 2.2 GHz and 1,550 to 3,950 at 2.8 GHz.\n"
     "frame : Any, default dp_ccsds_415_frame_default ()\n"
     "    What a frame of the signal looks like, a FrameDesc. The default is\n"
     "    Ccsds415Frame(), one period of the point. None reads no frames, and\n"

@@ -560,7 +560,7 @@ type = "double"
 [[async_dsss_pool.views]]
 class_name = "Ccsds415Pool"
 create_fn = "dp_async_dsss_pool_create_ccsds415"
-doc = "A pool of async DSSS receivers at the CCSDS 415.1-B-1 specification point, each as Ccsds415Receiver builds one; the numbers are doppler/ccsds/ccsds_415.h's. Every method is AsyncDsssPool's."
+doc = "Receive several satellites' CCSDS 415.1-B-1 links at once and read their frames, with only the settings that link leaves open. Each receiver is as Ccsds415Receiver builds one; the numbers are doppler/ccsds/ccsds_415.h's. Every method is AsyncDsssPool's."
 create_error = "ValueError"
 create_why = true
 create_error_message = "Ccsds415Pool: refused (dp_ccsds_415_rx or the pool names the cause)"
@@ -572,7 +572,7 @@ init_params = [
   { name = "threads", type = "int", default = "0", doc = "Worker threads; 0 is the pool's own choice." },
   { name = "refine", type = "bool", default = "true", doc = "The refine stage on (true) or off." },
   { name = "sample_rate", type = "double", default_raw = "DP_CCSDS_415_FS", doc = "The rate of the samples push() is fed, complex samples a second. The error rate is measured at 11 MSa/s only." },
-  { name = "symbol_rate", type = "double", default_raw = "DP_CCSDS_415_SYM_TEST", doc = "Data symbols a second: 3,000, the rate the point is tested at, by default. It sets the design C/N0, 4 dB of Es/N0 at this rate." },
+  { name = "symbol_rate", type = "double", default_raw = "DP_CCSDS_415_SYM_TEST", doc = "Data symbols a second: 3,000, the rate the point is tested at, by default. It sets the design C/N0, 4 dB of Es/N0 at this rate. It takes about 1,450 to 3,100 at 2.2 GHz and 1,550 to 3,950 at 2.8 GHz." },
   { name = "frame", type = "const dp_wfm_frame_desc_t *", capsule = "doppler.wfm.frame_desc", header = "doppler/ccsds/ccsds_415_frame.h", default_raw = "dp_ccsds_415_frame_default ()", doc = "What a frame of the signal looks like, a FrameDesc. The default is Ccsds415Frame(), one period of the point. None reads no frames, and leaves the symbols' sign unknown." },
   { name = "max_errors", type = "int", default = "-1", doc = "Leave it alone. Most wrong bits a frame's marker may have and still be found; -1 works it out from the frame." },
   { name = "target_errors", type = "size_t", default_raw = "DP_BER_TARGET_ERRORS", doc = "Leave it alone. Bad frames after which enough reads true." },

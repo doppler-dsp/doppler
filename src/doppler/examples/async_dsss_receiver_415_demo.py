@@ -157,6 +157,7 @@ ROW = np.dtype(
     [
         ("state", "U9"),  # lifecycle: searching, refining or tracking
         ("locked", bool),  # the symbol lock
+        ("signed", bool),  # the sign of the symbols is known
         ("metric", float),  # the lock metric the flag thresholds
         ("doppler_hz", float),  # the live carrier estimate, Hz
         ("symbols", int),  # symbols that push emitted
@@ -220,6 +221,7 @@ def receive(regime: tuple, seed: int) -> tuple[np.ndarray, np.ndarray, int]:
             (
                 rx.lifecycle,
                 st.symbol_locked,
+                st.polarity_known,
                 st.lock_metric,
                 st.doppler_hz,
                 len(block),
@@ -278,10 +280,12 @@ def score(
     The measurement window starts where the hand-off that locked has
     settled: ``settle`` symbols into its track, the receiver's own
     ``settle_time``, or where its symbol lock is sustained
-    (:func:`~doppler.ber.ber_lock_symbol` over the per-symbol flag) if that
-    is later. The lock comes up while the
-    demodulator's timing is still pulling in, and the errors it makes doing
-    so are the pull-in's, not the decode's. The receiver emits nothing while
+    (:func:`~doppler.ber.ber_lock_symbol` over the per-symbol flag), or
+    behind the push in which ``polarity_known`` came up, whichever is last.
+    The lock comes up while the demodulator's timing is still pulling in, and
+    the errors it makes doing so are the pull-in's, not the decode's. Until
+    the sign is known the symbols may be inverted, and the push that decides
+    it can still hold some from before. The receiver emits nothing while
     it searches and refines, so the stream starts some way into the payload;
     the meter detects that offset from a marker, :func:`marker_at`. BER, EVM
     and M2M4 are scored on the same window.
@@ -306,7 +310,10 @@ def score(
 
     # The settled window, counted from the first symbol of that track.
     track_sym = int(emitted[track_start - 1])
-    start = max(track_sym + settle, lo)
+    # The sign is read after a push, so the window starts behind that push.
+    signed = np.flatnonzero(rows["signed"][track_start:])
+    assert len(signed), "the sign of the symbols was never decided"
+    start = max(track_sym + settle, lo, int(emitted[track_start + signed[0]]))
     assert len(symbols) - start >= MIN_WINDOW_SYM, (
         f"{len(symbols) - start} settled symbols; the capture is too short"
     )

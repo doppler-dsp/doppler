@@ -41,6 +41,16 @@
  *   pipe+cadu       the two together: the whole per-frame cost of a coded
  *                   frame fed from stdin
  *
+ * The literal rows time a frame whose payload is a literal field, which is
+ * how a caller with the bits in hand describes one, so they show the copy of
+ * a literal's bits (dp_wfm_seq_bits) where the rows above do not:
+ *
+ *   assemble literal     asm | 1784 literal bits              1816 bits
+ *   assemble literal+rs  the same, RS(255,223) I=1 and
+ *                        randomised (10.4.1)                  2072 bits
+ *   encode ...           the same two frames by dp_ccsds_tm_frame_encode(),
+ *                        from packed octets
+ *
  * Each round is FRAMES frames, so the per-frame number sits far above the
  * clock's resolution. The pipe is refilled between rounds, untimed.
  *
@@ -145,7 +155,7 @@ static void
 report (const char *name, const double *t)
 {
   const double us = min_sec (t, ITERATIONS) / FRAMES * 1e6;
-  printf ("  %-16s %9.3f us/frame  %10.0f frames/s\n", name, us, 1e6 / us);
+  printf ("  %-19s %9.3f us/frame  %10.0f frames/s\n", name, us, 1e6 / us);
 }
 
 /* One data-source row: FRAMES frames a round, each pulled from `src` (when
@@ -178,6 +188,61 @@ time_rows (jm_bench_t *b, const char *name, dp_wfm_data_src_t *src,
     }
   jm_bench_add_unit (b, name, t, ITERATIONS, FRAMES, JM_BENCH_FRAME);
   report (name, t);
+  return bad;
+}
+
+/* The literal rows; see the header. Each frame both ways, and the two have to
+   agree. Returns 0, or 1 when a frame was not built. */
+static int
+bench_literal (jm_bench_t *b)
+{
+  static const struct
+  {
+    const char             *assemble, *encode;
+    dp_ccsds_tm_frame_cfg_t cfg;
+  } rows[] = {
+    { "assemble literal", "encode literal", { .attach_asm = 1 } },
+    { "assemble literal+rs",
+      "encode literal+rs",
+      { .attach_asm = 1, .rs_depth = 1, .randomise = 1 } },
+  };
+  static double      t[ITERATIONS];
+  static uint8_t     oct[LEN_OCT], bits[LEN], out[2][4 * LEN];
+  dp_wfm_frame_ops_t ops;
+  int                bad = 0;
+
+  dp_ccsds_tm_frame_ops (&ops, NULL);
+  for (size_t i = 0; i < LEN_OCT; i++)
+    oct[i] = (uint8_t)(i * 151u + 7u);
+  for (size_t i = 0; i < LEN; i++)
+    bits[i] = (uint8_t)(oct[i / 8u] >> (7u - i % 8u) & 1u);
+
+  printf ("\n=== a literal payload of %u bits ===\n\n", LEN);
+  for (size_t k = 0; k < sizeof rows / sizeof rows[0]; k++)
+    {
+      dp_wfm_frame_desc_t d;
+      const size_t n = dp_ccsds_tm_frame_layout (&rows[k].cfg, LEN_OCT, NULL);
+      if (n == 0 || n > sizeof out[0]
+          || dp_ccsds_tm_frame_describe (&rows[k].cfg, LEN_OCT, bits, &d) != 0)
+        return 1;
+      bad |= time_rows (b, rows[k].assemble, NULL, -1, NULL, &d, &ops, NULL,
+                        out[0], n);
+      for (int r = 0; r < ITERATIONS; r++)
+        {
+          const uint64_t t0 = jm_bench_now_ns ();
+          for (int f = 0; f < FRAMES; f++)
+            bad |= dp_ccsds_tm_frame_encode (&rows[k].cfg, NULL, oct, LEN_OCT,
+                                             out[1], n)
+                   != n;
+          t[r] = jm_bench_elapsed_sec (t0, jm_bench_now_ns ());
+        }
+      jm_bench_add_unit (b, rows[k].encode, t, ITERATIONS, FRAMES,
+                         JM_BENCH_FRAME);
+      report (rows[k].encode, t);
+      bad |= memcmp (out[0], out[1], n) != 0;
+    }
+  if (bad)
+    printf ("  a frame was not built: these rows are not measurements\n");
   return bad;
 }
 
@@ -331,7 +396,8 @@ main (void)
           BATCH, min_sec (t_bat, ITERATIONS) / BATCH * 1e6,
           min_sec (t_one, ITERATIONS) * 1e6);
 
-  const int bad = bench_data_source (&_bench);
+  int bad = bench_data_source (&_bench);
+  bad |= bench_literal (&_bench);
 
   (void)sink;
   free (out);

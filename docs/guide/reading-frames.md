@@ -98,14 +98,8 @@ frames behind it. For 415 frames of 8 octets it reads 43 % low at an Es/N0 of
 
 **The interval covers chance alone**, not the frames the reader cannot see. For
 short frames on a weak signal take the rate as a lower bound: there it was 0.32
-where 0.56 were lost. When you know how many were sent, as on a test bench,
-`good_frames` gives the exact figure:
-
-```python
-sent = 300
-lost = sent - reader.good_frames
-assert lost >= reader.bad_frames
-```
+where 0.56 were lost. On a test bench you know what was sent, and can have
+[the true rate](#the-true-rates-on-a-test-bench).
 
 [A Frame Error Rate You Can Quote](../gallery/frame-error-rate.md) does this
 over a range of Es/N0. If you find and check frames your own way, count them
@@ -142,6 +136,72 @@ A gap shorter than described, a first frame or a lost one do no harm. The
 reader finds out how much of the run is there, and leaves out what it is not
 sure of. So `symbols` grows by 403 for a frame behind a good one, and by 320
 for a first frame or one behind a lost one.
+
+## The true rates, on a test bench
+
+`fer()` and `ber()` work on a live signal, and see only the frames that were
+found. Where the test signal is yours, say what is sent. The reader then
+compares every frame with it, bad ones included, and notices the missing ones.
+
+**If the data is a PN sequence**, as test equipment sends it, its length is all
+there is to say:
+
+```python
+from doppler.wfm import PN, Ccsds415Frame, FrameReader
+
+pn = PN(seed=1, length=9, lfsr="fibonacci")  # the PN9 of ITU-T O.150
+sent = Ccsds415Frame(64)
+frames = [sent.bits(pn.generate(64 * 8)) for _ in range(200)]
+frames[50][:] = 0  # one that never arrives
+stream = np.concatenate(frames)
+stream ^= (rng.random(stream.size) < 1e-3).astype(np.uint8)
+
+reader = FrameReader(sent)
+reader.set_truth_pn(9)
+reader.push(stream)
+reader.end()  # decides the newest frames too
+
+fer, ber = reader.true_fer(), reader.true_ber()
+assert ber.lo < 1e-3 < ber.hi
+assert fer.symbols == 200  # the missing one is in it
+assert fer.errors == 200 - reader.good_frames
+```
+
+There is no seed to give and nothing to line up: the reader finds where the
+sequence stands, its sign, and which of the two forms of `PN` it is. Reception
+may start anywhere in it.
+
+**If the data is your own**, give each frame's, in the order sent and before its
+last bits are pushed:
+
+```python
+reader = FrameReader(sent)
+for _ in range(20):
+    data = rng.integers(0, 2, 64 * 8, np.uint8)
+    reader.add_truth(data)
+    reader.push(sent.bits(data))
+reader.end()
+assert reader.true_fer().errors == 0
+assert reader.truth_counts().good == 20
+```
+
+**Look at `truth_counts()` as well.** The rates cover the frames whose place
+could be told. Two counts say when there are others:
+
+| count      | what it means                                                                            |
+| ---------- | ---------------------------------------------------------------------------------------- |
+| `unplaced` | good frames that fit nothing you said was sent; all of them, if the sequence is another  |
+| `gaps`     | how often the number of missed frames could not be told, as after a break in a PN stream |
+
+- **No estimate is NaN, never 0**, as before the first frame that is placed.
+- **`compared()` has a row for each frame** the last push decided, with its
+    number and how many of its data bits were wrong.
+- **`true_ber()` is the rate of the data, after decoding.** It leaves out the
+    frames that were missed, which have no bits to compare.
+- **`reset()` and `set_state()` forget what was sent.** Say it again after them.
+
+[Frames against the truth](../design/frame-truth.md) says how a frame is told
+from its neighbors, and where that ends.
 
 ## Your own frame
 

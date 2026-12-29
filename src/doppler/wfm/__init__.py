@@ -54,6 +54,7 @@ from .wfm import (  # noqa: E402
     FrameReader,
     Gold,
     RateInterval,
+    TruthCounts,
     _sweep_ends,
     _SynthEngine,
     bpsk_map,
@@ -141,4 +142,5 @@ __all__ = [
     "FrameReader",
     "STAGE_BCH",
     "RateInterval",
+    "TruthCounts",
 ]

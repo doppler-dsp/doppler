@@ -371,6 +371,9 @@ class BerMeter:
         counts nothing against another. Installing the same one again keeps the
         alignment. They are told apart by length and CRC-32.
 
+        The saved state holds the counts, not the sequence. After set_state()
+        on a new meter install it again, and counting goes on from there.
+
         Parameters
         ----------
         truth : npt.NDArray[np.uint8] | bytes | bytearray | memoryview

@@ -1118,6 +1118,17 @@ PyInit_wfm (void)
     }
   FrameReaderObj_ber_type
       = FrameReaderObj_fer_type; /* RateInterval: one public name, one type */
+  if (!FrameReaderObj_truth_counts_type)
+    {
+      FrameReaderObj_truth_counts_type
+          = PyStructSequence_NewType (&FrameReaderObj_truth_counts_desc);
+      if (!FrameReaderObj_truth_counts_type)
+        return NULL;
+    }
+  FrameReaderObj_true_ber_type
+      = FrameReaderObj_fer_type; /* RateInterval: one public name, one type */
+  FrameReaderObj_true_fer_type
+      = FrameReaderObj_fer_type; /* RateInterval: one public name, one type */
   if (PyType_Ready (&FrameDescObjType) < 0)
     return NULL;
   FrameDescObj_check_type
@@ -1178,6 +1189,14 @@ PyInit_wfm (void)
       < 0)
     {
       Py_DECREF (FrameReaderObj_fer_type);
+      Py_DECREF (m);
+      return NULL;
+    }
+  if (PyModule_AddObject (m, "TruthCounts",
+                          (PyObject *)FrameReaderObj_truth_counts_type)
+      < 0)
+    {
+      Py_DECREF (FrameReaderObj_truth_counts_type);
       Py_DECREF (m);
       return NULL;
     }

@@ -41,6 +41,16 @@
  * plain count over the described run, which takes what stands there for known.
  * With 1 bit in 20 wrong it still holds, and with 1 in 5 it reads low.
  *
+ * true_fer() and true_ber() are held to the same worked-out rates, with the
+ * data given frame by frame and as PN9, PN15 and PN23, the frames one behind
+ * the other with nothing between them. Random bits stand ahead of the first
+ * and behind the last. The failing cases: the rate without the marker's
+ * allowed error, and fer(), which does not see a missed start.
+ *
+ * How many frames with a sequence are told by their data alone, as the first
+ * one has to be, is measured with one frame a reader, in both forms of PN and
+ * inverted, against the share that the rule promises at least.
+ *
  *   frame_reader_rates            4,000 lost frames a point, 4 to 10 dB
  *   frame_reader_rates --check    300 a point, at fewer points
  */
@@ -48,7 +58,9 @@
 #include "doppler/ccsds/ccsds_415_frame.h"
 #include "doppler/ccsds_tm/ccsds_tm_frame.h"
 #include "doppler/dp_complex.h"
+#include "doppler/dp_syncword.h"
 #include "doppler/frame_reader/frame_reader_core.h"
+#include "doppler/pn/pn_core.h"
 #include "dp_rng_test.h"
 #include "dp_stats_test.h"
 #include "dp_test.h"
@@ -599,6 +611,174 @@ known_bits (int check, double errors)
   return 0;
 }
 
+/* ── against what was sent ────────────────────────────────────────────── */
+
+/* The next `n` bits of what is sent: random ones, or those of `pn`. */
+static void
+next_data (dp_pn_state_t *pn, uint32_t *st, uint8_t *out, size_t n)
+{
+  for (size_t k = 0; k < n; k++)
+    out[k] = pn ? dp_pn_step (pn) : (uint8_t)(dp_xs32 (st) >> 31);
+}
+
+static int
+truths (int check, double lost)
+{
+  static const uint32_t PN[] = { 0, 9, 15, 23 };
+  dp_ccsds_415_frame_t  f;
+  DP_REQUIRE (dp_ccsds_415_frame_desc (&f, NULL, 1, NULL) == 0);
+  printf ("\nagainst what was sent, 415 frames with 17 octets of data: sent "
+          "as, Es/N0 dB, frames, true_fer() (interval) / worked out, fer(), "
+          "true_ber() (interval) / the bit error rate, unplaced, gaps\n");
+  for (size_t i = 0; i < sizeof PN / sizeof *PN; i++)
+    for (double db = 4.0; db <= (check ? 6.0 : 8.0); db += 2.0)
+      {
+        size_t       octets = 24;
+        const size_t len = START + 8u * octets, n = 8u * (octets - 7u);
+        const size_t many  = BATCH / len;
+        const double p     = 0.5 * erfc (sqrt (pow (10.0, db / 10.0)));
+        const double body  = pow (1.0 - p, 8.0 * (double)octets);
+        const double want  = 1.0 - at_most (START, 1, p) * body;
+        const double exact = 1.0 - at_most (START, 0, p) * body;
+        /* enough at 6 dB to tell the failing cases apart */
+        const double             more = db == 6.0 ? 30.0 : 1.0;
+        uint32_t                 st = 4216u, noise = 4217u;
+        double                   frames = 0.0;
+        dp_frame_reader_state_t *r
+            = dp_frame_reader_create (&f.desc, -1, 0, CONF_1_IN_1000, NULL);
+        dp_awgn_state_t *g = dp_awgn_create (
+            4216u, dp_awgn_amplitude_for_snr ((float)db, 1.0f));
+        dp_pn_state_t *pn = PN[i] ? dp_pn_create (dp_pn_mls_poly (PN[i]), 1u,
+                                                  PN[i], DP_PN_FIBONACCI)
+                                  : NULL;
+        DP_REQUIRE (r != NULL && g != NULL && (pn != NULL) == (PN[i] != 0));
+        if (pn)
+          DP_REQUIRE (dp_frame_reader_set_truth_pn (r, PN[i], 0, NULL) == 0);
+        for (int part = 0; part < 2; part++)
+          {
+            for (size_t k = 0; k < 20000; k++)
+              rx[k] = (uint8_t)(dp_xs32 (&noise) >> 31);
+            (void)dp_frame_reader_push (r, rx, 20000);
+            while (part == 0 && frames < more * lost / want)
+              {
+                for (size_t k = 0; k < many; k++)
+                  {
+                    next_data (pn, &st, data_bits, n);
+                    DP_REQUIRE (make_415 (&octets, data_bits, sent + k * len)
+                                == len);
+                    if (!pn)
+                      DP_REQUIRE (
+                          dp_frame_reader_add_truth (r, data_bits, n, NULL)
+                          == 0);
+                  }
+                through_noise (g, sent, many * len, rx);
+                (void)dp_frame_reader_push (r, rx, many * len);
+                frames += (double)many;
+              }
+          }
+        dp_frame_reader_end (r);
+        const dp_rate_interval_t      tf    = dp_frame_reader_true_fer (r);
+        const dp_rate_interval_t      tb    = dp_frame_reader_true_ber (r);
+        const dp_rate_interval_t      fe    = dp_frame_reader_fer (r);
+        const dp_frame_truth_counts_t c     = dp_frame_reader_truth_counts (r);
+        char                          as[8] = "list";
+        if (pn)
+          snprintf (as, sizeof as, "PN%u", PN[i]);
+        printf ("%-5s %4.1f  %7.0f  %.3e (%.3e to %.3e) / %.3e  %.3e  "
+                "%.3e (%.3e to %.3e) / %.3e  %zu  %zu\n",
+                as, db, frames, tf.p_hat, tf.lo, tf.hi, want, fe.p_hat,
+                tb.p_hat, tb.lo, tb.hi, p, c.unplaced, c.gaps);
+        DP_CHECK_MSG (tf.lo <= want && want <= tf.hi,
+                      "true_fer() is the rate worked out");
+        DP_CHECK_MSG (tb.lo <= p && p <= tb.hi,
+                      "true_ber() is the bit error rate");
+        DP_CHECK_MSG ((double)tf.symbols > 0.99 * frames,
+                      "and covers what was sent");
+        if (db == 6.0)
+          {
+            DP_CHECK_MSG (!(tf.lo <= exact && exact <= tf.hi),
+                          "the failing case: not the rate with an exact "
+                          "marker");
+            DP_CHECK_MSG (!(tf.lo <= fe.p_hat && fe.p_hat <= tf.hi),
+                          "the failing case: not fer(), which misses some");
+          }
+        if (pn)
+          dp_pn_destroy (pn);
+        dp_awgn_destroy (g);
+        dp_frame_reader_destroy (r);
+      }
+  return 0;
+}
+
+/* The share of single frames that a sequence is found in. */
+static int
+found_alone (double trials)
+{
+  static const uint32_t PN[]    = { 9, 11, 15, 23 };
+  static const size_t   BYTES[] = { 17, 64 };
+  static const double   BER[]   = { 0.0125, 0.1 };
+  dp_ccsds_415_frame_t  f;
+  uint32_t              st = 4218u;
+  DP_REQUIRE (dp_ccsds_415_frame_desc (&f, NULL, 1, NULL) == 0);
+  dp_frame_reader_state_t *r
+      = dp_frame_reader_create (&f.desc, -1, 0, CONF_1_IN_1000, NULL);
+  DP_REQUIRE (r != NULL);
+  printf ("\none frame, its sequence found by its data alone: sequence, "
+          "octets, bits wrong, frames, not placed (interval) / at most\n");
+  for (int i = 0; i < 4; i++)
+    for (int o = 0; o < 2; o++)
+      for (int e = 0; e < 2; e++)
+        {
+          const size_t   n = 8u * BYTES[o], L = PN[i];
+          size_t         all   = BYTES[o] + 7u;
+          const uint32_t wrong = (uint32_t)(BER[e] * 4294967296.0);
+          const uint64_t top   = ((uint64_t)1 << L) - 1u;
+          /* no stretch of L bits free of errors, over the limit, or a
+             quarter of the first 64 wrong */
+          const int limit
+              = dp_syncword_max_errors (n, (size_t)2 << L, DP_FRAME_TRUTH_PFA);
+          const double none
+              = pow (1.0 - pow (1.0 - BER[e], (double)L), (double)(n / L));
+          const double most = none + 1.0 - at_most ((int)n, limit, BER[e])
+                              + 1.0 - at_most (64, 15, BER[e]);
+          double       lack = 0.0, lo, hi;
+          for (double t = 0.0; t < trials; t += 1.0)
+            {
+              const uint64_t seed
+                  = 1u + ((uint64_t)dp_xs32 (&st) * 65537u) % top;
+              const unsigned inv = dp_xs32 (&st) >> 31;
+              dp_pn_state_t *pn  = dp_pn_create (
+                  dp_pn_mls_poly (PN[i]), seed, PN[i],
+                  dp_xs32 (&st) >> 31 ? DP_PN_FIBONACCI : DP_PN_GALOIS);
+              DP_REQUIRE (pn != NULL);
+              for (size_t k = 0; k < n; k++)
+                data_bits[k] = (uint8_t)(dp_pn_step (pn) ^ inv);
+              dp_pn_destroy (pn);
+              const size_t len = make_415 (&all, data_bits, sent);
+              DP_REQUIRE (len != 0);
+              /* behind the header, whose damage is another question */
+              for (size_t k = START + 40u; k < START + 40u + n; k++)
+                sent[k] ^= dp_xs32 (&st) < wrong;
+              dp_frame_reader_reset (r);
+              DP_REQUIRE (dp_frame_reader_set_truth_pn (r, PN[i], 0, NULL)
+                          == 0);
+              (void)dp_frame_reader_push (r, sent, len);
+              dp_frame_reader_end (r);
+              const dp_frame_truth_counts_t c
+                  = dp_frame_reader_truth_counts (r);
+              lack += c.good + c.bad + c.wrong != 1u;
+            }
+          dp_wilson_z (lack, trials, Z_1_IN_1000, &lo, &hi);
+          printf ("PN%-2u  %2zu  1 in %2.0f  %.0f  %.2e (%.2e to %.2e) / "
+                  "%.1e\n",
+                  PN[i], BYTES[o], 1.0 / BER[e], trials, lack / trials, lo, hi,
+                  most);
+          DP_CHECK_MSG (lo <= most, "placed as often as promised");
+        }
+  dp_frame_reader_destroy (r);
+  return 0;
+}
+
 int
 main (int argc, char **argv)
 {
@@ -615,6 +795,10 @@ main (int argc, char **argv)
   if (missed_markers (check ? 20000.0 : 1000000.0))
     return 1;
   if (known_bits (check, check ? 1000.0 : 20000.0))
+    return 1;
+  if (truths (check, lost))
+    return 1;
+  if (found_alone (check ? 1000.0 : 100000.0))
     return 1;
   if (false_starts (lost, check ? 4e7 : 2e9))
     return 1;

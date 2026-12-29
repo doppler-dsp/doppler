@@ -391,12 +391,12 @@ def _ber_feed(o: BerMeter, seg: NDArray[np.complex64]) -> None:
     o.measure(rx, 7.4)
 
 
-def _framed(sent: bool = False) -> FrameDesc:
-    """56 bits: a marker, 24 of data (zeros when it is sent), a check."""
+def _framed(sent: NDArray[np.uint8] | None = None) -> FrameDesc:
+    """56 bits: a marker, 24 of data (given when it is sent), a check."""
     d = FrameDesc()
     d.add_field("sync", field_bits("0xEB90"))
-    if sent:
-        d.add_field("data", np.zeros(24, np.uint8))
+    if sent is not None:
+        d.add_field("data", sent)
     else:
         d.add_data("data", 24)
     d.add_derived("crc", 16)
@@ -409,7 +409,7 @@ def _frame_reader_feed(o: Any, seg: Any) -> None:
     """Noise, in which starts are counted as bad frames, then good frames,
     so that the reader has some to give out."""
     o.push((seg.real > 0).astype(np.uint8))
-    o.push(np.tile(_framed(sent=True).bits(), 9))
+    o.push(np.tile(_framed(np.zeros(24, np.uint8)).bits(), 9))
 
 
 def _frame_reader() -> Any:

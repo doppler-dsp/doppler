@@ -5,7 +5,7 @@ description: "Comparing received frames with what was sent: how a frame is told 
 # Frames against the truth
 
 > [!NOTE]
-> **Not built yet.** The owner agreed to it on 2026-12-29.
+> Built for `FrameReader`. The receiver and the pool do not have it yet:
 > [#4214](https://github.com/doppler-dsp/doppler/issues/4214) has the state
 > of the work.
 
@@ -18,6 +18,7 @@ On a live signal, `fer()` and `ber()` of [the frame reader](async-receiver-frame
 ```text
 reader.set_truth_pn(9)
 reader.push(bits)                # as always
+reader.end()                     # after the last bits
 reader.true_ber()                # wrong data bits, bad frames included
 reader.true_fer()                # frames lost, missed ones included
 ```
@@ -28,14 +29,17 @@ reader.true_fer()                # frames lost, missed ones included
 for d in data:
     reader.add_truth(d)
     reader.push(channel(frame.bits(d)))
+reader.end()
 ```
 
 It is one or the other: the second is refused, with a reason. Both rates come with their interval, as `fer()` does. Only the data field is compared, after decoding.
 
-- `compared()` has a row for each sent frame that the last push decided: `sent` (its number), `at`, `outcome`, `wrong_bits` and `data_bits`.
+A frame is decided once the bits of the longest frame are in behind its marker, or by `end()`. Without `end()` the newest frames are not in the rates.
+
+- `compared()` has a row for each sent frame that the last push decided: `sent` (its number), `at`, `data_bits`, `wrong_bits`, and one column of 0 or 1 for each outcome below.
 - `truth_counts()` has the number of frames for each outcome, and what could not be told.
 
-| outcome  | the frame                               | in `true_ber()` | in `true_fer()` |
+| column   | the frame                               | in `true_ber()` | in `true_fer()` |
 | -------- | --------------------------------------- | --------------- | --------------- |
 | `good`   | passed its check, and its data is right | yes             | as received     |
 | `bad`    | was there, and failed                   | yes             | as lost         |
@@ -46,11 +50,17 @@ It is one or the other: the second is refused, with a reason. Both rates come wi
 
 A comparison is only worth something when it is with the right frame. A search for the shift that fits best always finds one, so there is none here. A frame is **placed** by one of two rules, and otherwise not at all.
 
-**1. By its data.** It agrees with a sent frame so well that random data would do so once in a million, counted over all the places it is compared with. The more candidates, the fewer errors are allowed (`dp_syncword_max_errors()`, with the million times the candidates).
+**1. By its data.** It agrees with a sent frame so well that random data would do so once in a million, counted over all the places it is compared with. The more candidates, the fewer errors are allowed (`dp_syncword_max_errors()`, with the million times the candidates). If several are within the limit, a sequence's frame is the one with the fewest errors, and two with as few leave it open. A list's frame has to be the only one.
 
-**2. By its distance** from the last placed frame, when that is exactly the length of what was sent between them. This places frames too short for the first rule, and data that repeats.
+**2. By its distance** from the last placed frame, when that is exactly the length of what was sent between them. The gap between frames counts as described until the data of three frames in a row shows another; so a sender with a shorter or longer one does no harm. This places frames too short for the first rule, and data that repeats. A short frame that passed its check has to have the very data as well.
 
-Both move forward only. A bad frame is placed as a good one is. Its length field may be damaged, so its data is read at the length that was sent.
+Both move forward only. A bad frame is placed as a good one is. Its length field may be damaged, so its data is read at the length that was sent. With a sequence that length is not known, so several are tried: what the header says, the last placed frame's, and up to each marker behind it.
+
+**What keeps a neighbor out.** A false start in noise, or in a frame, has a real frame's bits behind it, and those agree with the sequence. So more has to hold for a frame that did not pass its check:
+
+- Its known bits stand ahead of the marker, if the description has any and the last good frame had them.
+- With a sequence, fewer than one bit in four is wrong, over all its data and over the first 64 bits.
+- Of several lengths the one is taken that the most bits speak for.
 
 A frame is *missed* only once a later one is placed. Until then it is `waiting`, so when a signal goes away for good, `true_fer()` covers the time up to then.
 
@@ -68,17 +78,18 @@ So no good frame is needed first, and none of the sequence's state is asked for:
 
 | sequence | data needed, no errors | 17 octets: errors allowed | not placed at 4 dB | at 1 bit in 10 wrong |
 | -------- | ---------------------- | ------------------------- | ------------------ | -------------------- |
-| PN9      | 31 bits, 4 octets      | 32 of 136                 | 3e-15              | 6e-4                 |
+| PN9      | 31 bits, 4 octets      | 32 of 136                 | 1e-14              | 1e-3                 |
 | PN11     | 33 bits, 5 octets      | 31                        | 2e-11              | 1.1 %                |
 | PN15     | 37 bits, 5 octets      | 29                        | 1.3e-7             | 13 %                 |
 | PN23     | 45 bits, 6 octets      | 25                        | 0.1 %              | 63 %                 |
 
-The last two columns are upper bounds, worked out for errors that are independent. With 64 octets PN9, PN11 and PN15 are placed all but 4 times in 10,000 at 1 bit in 10 wrong. Once one frame is placed the next has few candidates, so it needs far less.
+The last two columns are upper bounds, worked out for errors that are independent. With 64 octets PN9, PN11 and PN15 are placed all but once in 1,000 at 1 bit in 10 wrong. Once one frame is placed the next has few candidates, so it needs far less.
 
 - **`"fibonacci"` is what test equipment sends** (ITU-T O.150); `"galois"` is the same polynomial read the other way. Which one it was is told after the first placed frame. Another polynomial is given as `poly`.
 - **No seed.** It would only choose the state to start in, and that is found from the data.
 - **Running on, or afresh in each frame.** Both are candidates for the frame after a placed one, and the data decides.
 - **Frames with less data** than the table's are joined with the ones right behind them, until there is enough. That works when the sequence runs on. If it starts afresh in each frame, short frames all have the same few bits, which could be many sequences: they stay unplaced.
+- **A frame with one bit in four wrong** or more is not placed by a sequence.
 - **A wrong length or polynomial** places nothing. It never shows as an error rate near one half.
 
 **Frames missed in between.** A list knows how many there were. A sequence knows only how far it has gone, and that only up to its period, so the number has to come from the distance:
@@ -90,6 +101,8 @@ The last two columns are upper bounds, worked out for errors that are independen
 ## What is said about its limits
 
 - **`unplaced`** counts frames that passed their check and fit nothing that was sent. If it is not 0, the rates do not cover all frames. Bad frames that fit nothing are not counted there, since noise makes them as well. If their place was a sent frame's, it shows as missed.
+- **A wrong place is rare, not impossible.** In streams with every fault at once (frames dropped, repeated, cut, swapped, damaged headers) about 1 frame in 700,000 was compared with a wrong one. They were bad frames beside a false start. In one of five such cases the number of missed frames was wrong as well, so `sent` was off from there on.
+- **Short frames, by distance.** Too short to be told by its data, a bad frame is placed where its marker stands. A false start at just that distance is taken for it.
 - **`gaps`** counts the places where the number of missed frames could not be told.
 - **`missed`** needs a start. A frame whose start had too many errors counts as missed, though its bits did come, so `true_ber()` covers the frames that were found.
 
@@ -97,19 +110,18 @@ The last two columns are upper bounds, worked out for errors that are independen
 
 - **A part of its own**, `frame_truth`, that holds what was sent, places frames and counts. It knows nothing of markers or codes. The reader tells it of each start, asks it which length to decode at, and hands it the data. The receiver and the pool can use it as it is.
 - `dp_pn` makes the sequence, `dp_syncword_max_errors()` the limits, `dp_ber_confidence()` the intervals. `BerMeter` does not fit: it scores one unbroken record of symbols at one shift.
-- **The reader keeps two longest frames** while there is truth, since a bad frame's length may only be known when the next one is placed.
-- **The saved state does not hold it.** Truth is test equipment and a list can be large. A restored reader starts comparing afresh when it is given truth.
-- **Without truth** it costs one test of a pointer a frame.
+- **The saved state does not hold it.** Truth is test equipment and a list can be large. `set_state()` drops what the reader was told, so the true rates have no value until it is told again.
+- **Without truth** it costs one test of a pointer a frame. With it, the benchmark rows `against PN9` and `against a list` of `frame_reader` say what a bit costs. A bad frame costs the most, since several lengths are tried.
 
 ## How it is shown to work
 
-| claim                                      | check                                                                                                                             |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| No frame is ever compared with a wrong one | frames dropped, repeated, cut, swapped and replaced by random data: the test knows each one's place, and one wrong place fails it |
-| The true rates are the true ones           | known errors put in: the counts are equal to them; and 4 to 10 dB against theory                                                  |
-| Noise adds nothing                         | random bits, list and sequence: nothing placed                                                                                    |
-| The table of sequences                     | PN9, 11, 15 and 23, both forms, both signs, at 4 dB and at 1 bit in 10 wrong: the share placed, against the table                 |
-| Coming in late                             | a start anywhere in the sequence, and after a long loss                                                                           |
-| Missed frames                              | one length, changing lengths, breaks: missed or `gaps`, as said above                                                             |
-| `ber()` and `true_ber()` agree             | the same stream, 4 to 8 dB                                                                                                        |
-| It costs nothing unused                    | the reader's benchmark, against the one before                                                                                    |
+| claim                                  | check                                                                                                                                                                                             |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frames are compared with the right one | frames dropped, repeated, cut, swapped and replaced by random data: the test knows each one's place, and one wrong place fails it. The rate above is over 3,000 seeds (`test_frame_truth <seed>`) |
+| The true rates are the true ones       | known errors put in: the counts are equal to them; and 4 to 8 dB against theory (`frame_reader_rates.c`)                                                                                          |
+| Noise adds nothing                     | random bits, list and sequence: nothing placed                                                                                                                                                    |
+| The table of sequences                 | PN9, 11, 15 and 23, both forms, both signs, at 4 dB and at 1 bit in 10 wrong: the share placed, against the table (`frame_reader_rates.c`)                                                        |
+| Another gap than described             | none at all, 20 and 203 bits short, 50 longer: every frame is compared, the bad ones too                                                                                                          |
+| Coming in late                         | a start anywhere in the sequence, and after a long loss                                                                                                                                           |
+| Missed frames                          | one length, changing lengths, breaks: missed or `gaps`, as said above                                                                                                                             |
+| It costs nothing unused                | the reader's benchmark, against the one before                                                                                                                                                    |

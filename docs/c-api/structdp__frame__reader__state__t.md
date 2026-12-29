@@ -51,6 +51,7 @@ _Frame reader. Allocate with_ [_**dp\_frame\_reader\_create()**_](frame__reader_
 |  size\_t | [**given\_off**](#variable-given_off)  <br> |
 |  uint64\_t | [**good\_end**](#variable-good_end)  <br> |
 |  size\_t | [**held**](#variable-held)  <br> |
+|  int | [**known\_there**](#variable-known_there)  <br> |
 |  size\_t | [**lead**](#variable-lead)  <br> |
 |  size\_t | [**longest**](#variable-longest)  <br> |
 |  uint8\_t \* | [**marker**](#variable-marker)  <br> |
@@ -69,6 +70,7 @@ _Frame reader. Allocate with_ [_**dp\_frame\_reader\_create()**_](frame__reader_
 |  uint64\_t | [**since**](#variable-since)  <br> |
 |  struct dp\_frame\_reader\_start \* | [**start**](#variable-start)  <br> |
 |  uint8\_t \* | [**store**](#variable-store)  <br> |
+|  [**dp\_frame\_truth\_t**](frame__truth_8h.md#typedef-dp_frame_truth_t) \* | [**truth**](#variable-truth)  <br> |
 |  size\_t \* | [**where**](#variable-where)  <br> |
 |  uint8\_t \* | [**work**](#variable-work)  <br> |
 
@@ -381,6 +383,24 @@ size_t dp_frame_reader_state_t::held;
 
 
 running: how many are held 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable known\_there 
+
+```C++
+int dp_frame_reader_state_t::known_there;
+```
+
+
+
+running, for `truth`: the last good frame had its known bits ahead of it 
  
 
 
@@ -704,6 +724,24 @@ uint8_t* dp_frame_reader_state_t::store;
 
 
 running: the last bits, 2 x longest and the lead 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable truth 
+
+```C++
+dp_frame_truth_t* dp_frame_reader_state_t::truth;
+```
+
+
+
+running: what was sent, NULL when not known; not in the saved state 
  
 
 

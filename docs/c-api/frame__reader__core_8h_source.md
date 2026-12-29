@@ -16,6 +16,7 @@
 #include "doppler/clib_common.h"
 #include "doppler/dp_state.h"
 #include "doppler/frame_meter/frame_meter_core.h"
+#include "doppler/frame_reader/frame_truth.h"
 #include "doppler/wfm/wfm_frame.h"
 
 #include <stddef.h>
@@ -75,6 +76,8 @@ typedef struct
   size_t                        n_start;   
   size_t                        cap_start; 
   uint8_t                      *work;      
+  dp_frame_truth_t *truth; 
+  int known_there; 
   dp_frame_reader_row_t        *row;       
   size_t                        n_row;     
   size_t                        cap_row;   
@@ -120,6 +123,29 @@ size_t dp_frame_reader_frame_data (const dp_frame_reader_state_t *state,
 dp_rate_interval_t dp_frame_reader_fer (const dp_frame_reader_state_t *state);
 
 dp_rate_interval_t dp_frame_reader_ber (const dp_frame_reader_state_t *state);
+
+int dp_frame_reader_add_truth (dp_frame_reader_state_t *state,
+                               const uint8_t *data, size_t n,
+                               const char **why);
+
+int dp_frame_reader_set_truth_pn (dp_frame_reader_state_t *state,
+                                  uint32_t length, uint64_t poly,
+                                  const char **why);
+
+size_t dp_frame_reader_compared_max_out (const dp_frame_reader_state_t *state);
+
+size_t dp_frame_reader_compared (const dp_frame_reader_state_t *state,
+                                 size_t n, dp_frame_truth_row_t *out,
+                                 size_t max_out);
+
+dp_frame_truth_counts_t
+dp_frame_reader_truth_counts (const dp_frame_reader_state_t *state);
+
+dp_rate_interval_t
+dp_frame_reader_true_ber (const dp_frame_reader_state_t *state);
+
+dp_rate_interval_t
+dp_frame_reader_true_fer (const dp_frame_reader_state_t *state);
 
 size_t dp_frame_reader_get_good_frames (const dp_frame_reader_state_t *state);
 size_t dp_frame_reader_get_bad_frames (const dp_frame_reader_state_t *state);

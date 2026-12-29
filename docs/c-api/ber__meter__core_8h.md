@@ -1877,6 +1877,9 @@ Copied, so the caller's buffer need not outlive the call, and reused across ever
 After installing a different truth, call align() or measure() before score(): an alignment belongs to the truth it came from, and score() counts nothing against another. Installing the same one again keeps the alignment. They are told apart by length and CRC-32.
 
 
+The saved state holds the counts, not the sequence. After set\_state() on a new meter install it again, and counting goes on from there.
+
+
 
 
 **Parameters:**

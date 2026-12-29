@@ -182,6 +182,15 @@ dp_syncword_search_span (const uint8_t *bits, size_t n_bits,
   return 1;
 }
 
+/* Internal: C(k, i) times two powers, all in log space: `lgn1` is
+   dp_lgamma (k + 1), `bad` and `good` the logarithms of the two bases. */
+static inline double
+dp_syncword_term_ (double k, double i, double lgn1, double bad, double good)
+{
+  return exp (lgn1 - dp_lgamma (i + 1.0) - dp_lgamma (k - i + 1.0) + i * bad
+              + (k - i) * good);
+}
+
 /**
  * @brief Probability that @p k bits hold at most @p t errors, each wrong with
  *        probability @p ber.
@@ -213,9 +222,7 @@ dp_syncword_tail_at (size_t k, long t, double ber)
   const double good = log1p (-ber);
   double       s    = 0.0;
   for (long i = 0; i <= t; i++)
-    s += exp (lgn1 - dp_lgamma ((double)i + 1.0)
-              - dp_lgamma (n - (double)i + 1.0) + (double)i * bad
-              + (n - (double)i) * good);
+    s += dp_syncword_term_ (n, (double)i, lgn1, bad, good);
   return s;
 }
 
@@ -323,10 +330,22 @@ dp_syncword_over (double rate, double limit)
 static inline int
 dp_syncword_max_errors (size_t n_marker, size_t window_bits, double pfa)
 {
-  int best = -1;
+  /* dp_syncword_search_pfa() of each t in turn, its sum kept from one to the
+     next: a frame of thousands of bits is asked for as well as a marker. */
+  const double n = (double)n_marker, half = log (0.5);
+  const double lgn1 = dp_lgamma (n + 1.0);
+  double       sum  = 0.0;
+  int          best = -1;
   for (size_t t = 0; t <= n_marker; t++)
     {
-      const double p = dp_syncword_search_pfa (n_marker, (unsigned)t);
+      double p = 1.0;
+      if (t < n_marker)
+        {
+          sum += dp_syncword_term_ (n, (double)t, lgn1, half, half);
+          p = 2.0 * sum > 1.0 ? 1.0 : 2.0 * sum;
+        }
+      else if (n_marker == 0u)
+        p = 0.0;
       /* -expm1(W log1p(-p)) is 1 - (1-p)^W without cancelling to zero at
          the small p that a usable threshold actually produces. */
       const double win = -expm1 ((double)window_bits * log1p (-p));

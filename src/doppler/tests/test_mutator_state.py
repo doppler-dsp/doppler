@@ -1293,12 +1293,35 @@ def _ask_ber(o: Any) -> Any:
     return o.symbols - before, o.align_refusal
 
 
+# The data of four frames, out of one PN9: a list holds the first one's.
+_SENT = np.array(_matrix.PN(length=9, seed=1).generate(4 * 24)).reshape(4, 24)
+
+
+def _bare_reader() -> Any:
+    return _matrix.FrameReader(_matrix._framed())
+
+
+def _ask_reader(o: Any) -> Any:
+    """Push the four frames, and read what was compared."""
+    for data in _SENT:
+        o.push(_matrix._framed(data).bits())
+    o.end()
+    rate = o.true_fer()
+    return rate.symbols, bool(np.isnan(rate.p_hat)), o.truth_counts().good
+
+
 _CALLER_DATA: dict[str, CallerData] = {
     "BerMeter.set_truth": CallerData(
         lambda: _matrix.BerMeter(m=2),
         (Call((_matrix._BER_TRUTH,)),),
         _ask_ber,
         (0, "wrong_truth"),
+    ),
+    "FrameReader.add_truth": CallerData(
+        _bare_reader, (Call((_SENT[0],)),), _ask_reader, (0, True, 0)
+    ),
+    "FrameReader.set_truth_pn": CallerData(
+        _bare_reader, (Call((9,)),), _ask_reader, (0, True, 0)
     ),
 }
 

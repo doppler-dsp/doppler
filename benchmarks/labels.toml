@@ -5001,6 +5001,20 @@ definition = "The 100 frames of the first row, but their data repeats the frame 
 domain = "bit"
 count = 1
 
+["c:frame_reader::against PN9"]
+name = "Frame reader, frames compared with a PN9"
+unit = "bit"
+definition = "The first row's 100 frames with a PN9 for their data, and the reader told so: each frame's place in the sequence is found and its data compared; each unit is one received bit, pushed in calls of 1,024."
+domain = "bit"
+count = 1
+
+["c:frame_reader::against a list"]
+name = "Frame reader, frames compared with their own data"
+unit = "bit"
+definition = "The first row's frames, with the data of all 100 given to the reader first, which is not timed: each frame is placed in that list and compared; each unit is one received bit, pushed in calls of 1,024."
+domain = "bit"
+count = 1
+
 ["py:frame_reader::test_push[1024]"]
 name = "Frame reader, calls of 1,024 bits, from Python"
 unit = "call"

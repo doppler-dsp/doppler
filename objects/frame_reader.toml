@@ -128,6 +128,89 @@ record_name = "RateInterval"
 record_doc = "Error-rate point estimate with a Gamma/chi-square confidence interval. Assert on `lo`, never `p_hat`."
 record_module = "doppler.ber"
 
+# What was sent, for the true rates: docs/design/frame-truth.md. The two that
+# take it carry `caller_data`, which test_mutator_state.py reads and holds.
+[[frame_reader.methods]]
+name = "add_truth"
+arg_type = "void"
+return_type = "int"
+status_return = true
+why = true
+error = "ValueError"
+error_message = "add_truth: the frame was refused"
+params = [
+    { name = "data", type = "uint8_t[]", str_hint = "data is bits (a uint8 array); build them from text with field_bits()" },
+]
+caller_data = "the data of the frames sent, of any number: after a restore the stream's place among them is not known"
+
+[[frame_reader.methods]]
+name = "set_truth_pn"
+arg_type = "void"
+return_type = "int"
+status_return = true
+why = true
+error = "ValueError"
+error_message = "set_truth_pn: the sequence was refused"
+params = [
+    { name = "length", type = "uint32_t" },
+    { name = "poly", type = "uint64_t", default = "0" },
+]
+caller_data = "the data that was sent, named by its sequence: after a restore the stream's place in it is not known"
+
+[[frame_reader.methods]]
+name = "compared"
+arg_type = "void"
+return_type = "dp_frame_truth_row_t"
+variable_output = true
+record_dtype = "dp_frame_truth_row_t"
+pass_capacity = true
+result_fields = [
+  { name = "sent", type = "uint64_t" },
+  { name = "at", type = "uint64_t" },
+  { name = "data_bits", type = "uint64_t" },
+  { name = "wrong_bits", type = "uint64_t" },
+  { name = "good", type = "uint8_t" },
+  { name = "bad", type = "uint8_t" },
+  { name = "wrong", type = "uint8_t" },
+  { name = "missed", type = "uint8_t" },
+]
+
+[[frame_reader.methods]]
+name = "truth_counts"
+arg_type = "void"
+return_type = "dp_frame_truth_counts_t"
+result_fields = [
+    {name = "good", type = "size_t"},
+    {name = "bad", type = "size_t"},
+    {name = "wrong", type = "size_t"},
+    {name = "missed", type = "size_t"},
+    {name = "unplaced", type = "size_t"},
+    {name = "gaps", type = "size_t"},
+    {name = "waiting", type = "size_t"},
+]
+single = true
+record_name = "TruthCounts"
+record_doc = "How the sent frames came out, and what could not be told. If unplaced or gaps is not 0, the true rates do not cover all frames."
+record_module = "doppler.wfm"
+
+[[frame_reader.methods]]
+name = "true_ber"
+arg_type = "void"
+return_type = "dp_rate_interval_t"
+single = true
+record_name = "RateInterval"
+record_doc = "Error-rate point estimate with a Gamma/chi-square confidence interval. Assert on `lo`, never `p_hat`."
+record_module = "doppler.ber"
+
+[[frame_reader.methods]]
+name = "true_fer"
+arg_type = "void"
+return_type = "dp_rate_interval_t"
+single = true
+record_name = "RateInterval"
+record_doc = "Error-rate point estimate with a Gamma/chi-square confidence interval. Assert on `lo`, never `p_hat`."
+record_module = "doppler.ber"
+
 [[frame_reader.methods]]
 name = "reset"
 arg_type = "void"

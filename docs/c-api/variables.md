@@ -57,6 +57,7 @@
 * **dp\_f32\_buffer\_state\_t** ([**f32\_buffer\_core.h**](f32__buffer__core_8h.md))
 * **dp\_f64\_buffer\_state\_t** ([**f64\_buffer\_core.h**](f64__buffer__core_8h.md))
 * **dp\_fft\_state\_t** ([**fft\_core.h**](fft__core_8h.md))
+* **dp\_frame\_truth\_t** ([**frame\_truth.h**](frame__truth_8h.md))
 * **dp\_hbdecim\_r2c\_state\_t** ([**hbdecim\_r2c\_core.h**](hbdecim__r2c__core_8h.md))
 * **dp\_i16\_buffer\_state\_t** ([**i16\_buffer\_core.h**](i16__buffer__core_8h.md))
 * **dp\_lo\_sin\_lut** ([**lo\_core.h**](lo__core_8h.md))

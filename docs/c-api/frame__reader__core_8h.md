@@ -14,6 +14,7 @@ _Frames out of a stream of bits, found by a frame description._ [More...](#detai
 * `#include "doppler/clib_common.h"`
 * `#include "doppler/dp_state.h"`
 * `#include "doppler/frame_meter/frame_meter_core.h"`
+* `#include "doppler/frame_reader/frame_truth.h"`
 * `#include "doppler/wfm/wfm_frame.h"`
 * `#include <stddef.h>`
 * `#include <stdint.h>`
@@ -64,7 +65,10 @@ _Frames out of a stream of bits, found by a frame description._ [More...](#detai
 
 | Type | Name |
 | ---: | :--- |
+|  int | [**dp\_frame\_reader\_add\_truth**](#function-dp_frame_reader_add_truth) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state, const uint8\_t \* data, size\_t n, const char \*\* why) <br>_Give the data of the next frame that is sent, for the true rates._  |
 |  [**dp\_rate\_interval\_t**](structdp__rate__interval__t.md) | [**dp\_frame\_reader\_ber**](#function-dp_frame_reader_ber) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Bit error rate of the stream, from the bits everyone knows._  |
+|  size\_t | [**dp\_frame\_reader\_compared**](#function-dp_frame_reader_compared) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state, size\_t n, [**dp\_frame\_truth\_row\_t**](structdp__frame__truth__row__t.md) \* out, size\_t max\_out) <br>_The sent frames that were decided since the last push() began, one row each, in the order sent._  |
+|  size\_t | [**dp\_frame\_reader\_compared\_max\_out**](#function-dp_frame_reader_compared_max_out) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Rows_ [_**dp\_frame\_reader\_compared()**_](frame__reader__core_8h.md#function-dp_frame_reader_compared) _has ready._ |
 |  [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* | [**dp\_frame\_reader\_create**](#function-dp_frame_reader_create) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, int max\_errors, size\_t target\_errors, double conf, const char \*\* why) <br>_Create a reader for one frame description._  |
 |  void | [**dp\_frame\_reader\_destroy**](#function-dp_frame_reader_destroy) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Release the reader._  |
 |  void | [**dp\_frame\_reader\_end**](#function-dp_frame_reader_end) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_The stream ends here, or a receiver has let go of it._  |
@@ -81,9 +85,13 @@ _Frames out of a stream of bits, found by a frame description._ [More...](#detai
 |  int | [**dp\_frame\_reader\_get\_max\_errors**](#function-dp_frame_reader_get_max_errors) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Errors allowed in the marker, as given or as worked out._  |
 |  void | [**dp\_frame\_reader\_get\_state**](#function-dp_frame_reader_get_state) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state, void \* blob) <br>_Serialize the stream position, the stored bits and the counts._  |
 |  size\_t | [**dp\_frame\_reader\_push**](#function-dp_frame_reader_push) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state, const uint8\_t \* bits, size\_t n) <br>_Push the next bits of the stream, any number of them._  |
-|  void | [**dp\_frame\_reader\_reset**](#function-dp_frame_reader_reset) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Forget the stream and the counts; the description stays._  |
+|  void | [**dp\_frame\_reader\_reset**](#function-dp_frame_reader_reset) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Forget the stream, the counts and what was sent; the description stays._  |
 |  int | [**dp\_frame\_reader\_set\_state**](#function-dp_frame_reader_set_state) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state, const void \* blob) <br>_Restore, in the middle of a frame if need be._  |
+|  int | [**dp\_frame\_reader\_set\_truth\_pn**](#function-dp_frame_reader_set_truth_pn) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state, uint32\_t length, uint64\_t poly, const char \*\* why) <br>_Say that all the data sent is a PN sequence, for the true rates._  |
 |  size\_t | [**dp\_frame\_reader\_state\_bytes**](#function-dp_frame_reader_state_bytes) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Serialized-state byte size, fixed by the description._  |
+|  [**dp\_rate\_interval\_t**](structdp__rate__interval__t.md) | [**dp\_frame\_reader\_true\_ber**](#function-dp_frame_reader_true_ber) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_The share of data bits that came out wrong, bad frames included._  |
+|  [**dp\_rate\_interval\_t**](structdp__rate__interval__t.md) | [**dp\_frame\_reader\_true\_fer**](#function-dp_frame_reader_true_fer) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_The share of sent frames that were lost, missed ones included._  |
+|  [**dp\_frame\_truth\_counts\_t**](structdp__frame__truth__counts__t.md) | [**dp\_frame\_reader\_truth\_counts**](#function-dp_frame_reader_truth_counts) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_How the sent frames came out, and what could not be told._  |
 
 
 
@@ -155,7 +163,10 @@ How the stream is cut into calls changes nothing.
 
 
 
-The counts are those of one `FrameMeter` inside, and need no truth. A frame whose marker was missed, or whose length was damaged into one no frame has, is not seen and not counted, so [**dp\_frame\_reader\_fer()**](frame__reader__core_8h.md#function-dp_frame_reader_fer) reads low on a weak signal. Where the frames sent are known, count with a `FrameMeter`.
+The counts are those of one `FrameMeter` inside, and need no truth. A frame whose marker was missed, or whose length was damaged into one no frame has, is not seen and not counted, so [**dp\_frame\_reader\_fer()**](frame__reader__core_8h.md#function-dp_frame_reader_fer) reads low on a weak signal.
+
+
+On a test bench say what is sent, with [**dp\_frame\_reader\_set\_truth\_pn()**](frame__reader__core_8h.md#function-dp_frame_reader_set_truth_pn) or [**dp\_frame\_reader\_add\_truth()**](frame__reader__core_8h.md#function-dp_frame_reader_add_truth). [**dp\_frame\_reader\_true\_fer()**](frame__reader__core_8h.md#function-dp_frame_reader_true_fer) and [**dp\_frame\_reader\_true\_ber()**](frame__reader__core_8h.md#function-dp_frame_reader_true_ber) then compare each frame with it.
 
 
 [**dp\_frame\_reader\_ber()**](frame__reader__core_8h.md#function-dp_frame_reader_ber) needs no truth either: it is the share of wrong bits among those that every frame has ahead of its marker.
@@ -171,6 +182,75 @@ The counts are those of one `FrameMeter` inside, and need no truth. A frame whos
     
 ## Public Functions Documentation
 
+
+
+
+### function dp\_frame\_reader\_add\_truth 
+
+_Give the data of the next frame that is sent, for the true rates._ 
+```C++
+int dp_frame_reader_add_truth (
+    dp_frame_reader_state_t * state,
+    const uint8_t * data,
+    size_t n,
+    const char ** why
+) 
+```
+
+
+
+For a test, where the data is your own. Call it once for each frame, in the order sent and before its last bits are pushed. After the last bits call [**dp\_frame\_reader\_end()**](frame__reader__core_8h.md#function-dp_frame_reader_end): the newest frames are compared only then.
+
+
+Give each frame its own data. Frames are told apart by it, and where all have the same, none can be placed any more after a break in the stream. For a PN sequence [**dp\_frame\_reader\_set\_truth\_pn()**](frame__reader__core_8h.md#function-dp_frame_reader_set_truth_pn) is simpler.
+
+
+[**dp\_frame\_reader\_reset()**](frame__reader__core_8h.md#function-dp_frame_reader_reset) forgets it. So does [**dp\_frame\_reader\_set\_state()**](frame__reader__core_8h.md#function-dp_frame_reader_set_state): what was sent is not in the saved state, so give it again from there on.
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+* `data` the bits of the frame's data field, one per element. 
+* `n` how many. 
+* `why` on refusal, receives a static sentence; may be NULL. 
+
+
+
+**Returns:**
+
+DP\_OK, or DP\_ERR\_INVALID with `why` set: no frame has this much data, or [**dp\_frame\_reader\_set\_truth\_pn()**](frame__reader__core_8h.md#function-dp_frame_reader_set_truth_pn) has said what is sent.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import Ccsds415Frame, FrameReader
+>>> rng = np.random.default_rng(1)
+>>> reader = FrameReader(Ccsds415Frame(1))
+>>> for i in range(10):
+...     data = rng.integers(0, 2, 8 * 20, np.uint8)
+...     bits = Ccsds415Frame(20).bits(data)
+...     if i == 3:
+...         bits[-40] ^= 1             # a wrong data bit: a bad frame
+...     if i == 6:
+...         bits[:] = 0                # and one that never arrives
+...     reader.add_truth(data)
+...     _ = reader.push(bits)
+>>> reader.end()
+>>> counts = reader.truth_counts()
+>>> counts.good, counts.bad, counts.missed
+(8, 1, 1)
+```
+ 
+
+
+        
+
+<hr>
 
 
 
@@ -228,6 +308,114 @@ the rate with its interval, at the `conf` the reader was made with: `errors` kno
 True
 ```
  
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_compared 
+
+_The sent frames that were decided since the last push() began, one row each, in the order sent._ 
+```C++
+size_t dp_frame_reader_compared (
+    const dp_frame_reader_state_t * state,
+    size_t n,
+    dp_frame_truth_row_t * out,
+    size_t max_out
+) 
+```
+
+
+
+`sent` is the frame's number: from 0 in the order of add\_truth(), or from the first frame placed when a PN sequence is sent. One of `good`, `bad`, `wrong` and `missed` is 1:
+
+
+
+* `good`: it arrived, and its data is right.
+* `bad`: it was found, and its check failed.
+* `wrong`: its check passed, or it has none, and its data is wrong.
+* `missed`: no start was found for it. `at` and `wrong_bits` are 0.
+
+
+
+
+A frame is decided up to one longest frame after its marker, or by [**dp\_frame\_reader\_end()**](frame__reader__core_8h.md#function-dp_frame_reader_end). A missed one is decided with the next that is placed.
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+* `n` ignored: every row is returned. 
+* `out` receives the rows. 
+* `max_out` capacity of `out` in rows. 
+
+
+
+**Returns:**
+
+rows written. They are valid until the next push(), reset() or set\_state().
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import PN, Ccsds415Frame, FrameReader
+>>> pn = PN(seed=1, length=9)
+>>> sent = Ccsds415Frame(20)
+>>> frames = [sent.bits(pn.generate(160)) for _ in range(3)]
+>>> stream = np.concatenate(frames)
+>>> stream[-40:-37] ^= 1               # three wrong bits in the last one
+>>> reader = FrameReader(sent)
+>>> reader.set_truth_pn(9)
+>>> _ = reader.push(stream)
+>>> reader.end()
+>>> rows = reader.compared()
+>>> rows["good"].tolist(), rows["bad"].tolist()
+([1, 1, 0], [0, 0, 1])
+>>> rows["wrong_bits"].tolist()
+[0, 0, 3]
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_compared\_max\_out 
+
+_Rows_ [_**dp\_frame\_reader\_compared()**_](frame__reader__core_8h.md#function-dp_frame_reader_compared) _has ready._
+```C++
+size_t dp_frame_reader_compared_max_out (
+    const dp_frame_reader_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+
+
+
+**Returns:**
+
+the number of rows. 
+
+
+
 
 
         
@@ -840,7 +1028,7 @@ void dp_frame_reader_get_state (
 
 
 
-The rows of the last push are not part of it: read them first.
+The rows of the last push are not part of it: read them first. Nor is what was sent, or what was counted against it.
 
 
 
@@ -919,7 +1107,7 @@ frames given out by this call.
 
 ### function dp\_frame\_reader\_reset 
 
-_Forget the stream and the counts; the description stays._ 
+_Forget the stream, the counts and what was sent; the description stays._ 
 ```C++
 void dp_frame_reader_reset (
     dp_frame_reader_state_t * state
@@ -968,6 +1156,9 @@ int dp_frame_reader_set_state (
 
 
 
+What this reader was told of the frames sent is dropped: the restored stream's place in it is not known. Until it is told again, the true rates have no value.
+
+
 
 
 **Parameters:**
@@ -984,6 +1175,80 @@ DP\_OK, or DP\_ERR\_INVALID with `state` unchanged: not such a blob, or one of a
 
 
 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_set\_truth\_pn 
+
+_Say that all the data sent is a PN sequence, for the true rates._ 
+```C++
+int dp_frame_reader_set_truth_pn (
+    dp_frame_reader_state_t * state,
+    uint32_t length,
+    uint64_t poly,
+    const char ** why
+) 
+```
+
+
+
+For a test signal. The length is all it needs: where the sequence stands, whether it is inverted, and whether it runs on from frame to frame or starts again in each are found from the data, also of a bad frame. Reception may begin anywhere in it.
+
+
+Both forms of `PN` are tried. `"fibonacci"` is the one that test equipment sends (ITU-T O.150).
+
+
+A frame with fewer than about `length + 22` data bits is placed together with the ones right behind it. That does not work if the sequence starts again in each frame, so such short frames stay `unplaced`.
+
+
+A wrong length or polynomial places nothing: all good frames count as `unplaced`, and there is no rate.
+
+
+[**dp\_frame\_reader\_reset()**](frame__reader__core_8h.md#function-dp_frame_reader_reset) forgets it. So does [**dp\_frame\_reader\_set\_state()**](frame__reader__core_8h.md#function-dp_frame_reader_set_state): what was sent is not in the saved state, so say it again from there on.
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+* `length` of the sequence's register, 2 to 62 bits: 9 for PN9. 
+* `poly` its polynomial, as `PN` takes it; 0 for the library's own of this length. 
+* `why` on refusal, receives a static sentence; may be NULL. 
+
+
+
+**Returns:**
+
+DP\_OK, or DP\_ERR\_INVALID with `why` set: no such sequence, or what is sent was said already.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import PN, Ccsds415Frame, FrameReader
+>>> pn = PN(seed=1, length=9, lfsr="fibonacci")
+>>> sent = Ccsds415Frame(20)
+>>> frames = [sent.bits(pn.generate(160)) for _ in range(50)]
+>>> stream = np.concatenate(frames)
+>>> stream[-40] ^= 1                   # a wrong data bit in the last one
+>>> reader = FrameReader(sent)
+>>> reader.set_truth_pn(9)
+>>> _ = reader.push(stream)
+>>> reader.end()
+>>> reader.true_fer().p_hat
+0.02
+>>> r = reader.true_ber()
+>>> r.errors, r.symbols
+(1, 8000)
+```
+ 
 
 
         
@@ -1018,6 +1283,177 @@ the size in bytes.
 
 
 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_true\_ber 
+
+_The share of data bits that came out wrong, bad frames included._ 
+```C++
+dp_rate_interval_t dp_frame_reader_true_ber (
+    const dp_frame_reader_state_t * state
+) 
+```
+
+
+
+It covers the frames that were found and placed. If `unplaced` or `gaps` of truth\_counts() is not 0, there are more that it does not cover. Missed frames are never in it.
+
+
+The bits are those of the data field after decoding, so with a Reed-Solomon or a BCH code this is what a user of the link gets, where [**dp\_frame\_reader\_ber()**](frame__reader__core_8h.md#function-dp_frame_reader_ber) is the rate ahead of it.
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+
+
+
+**Returns:**
+
+the rate with its interval, at the `conf` the reader was made with. With nothing compared yet, or nothing to compare with, `symbols` is 0 and `p_hat` is NaN.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import PN, Ccsds415Frame, FrameReader
+>>> pn = PN(seed=1, length=9)
+>>> sent = Ccsds415Frame(20)
+>>> frames = [sent.bits(pn.generate(160)) for _ in range(50)]
+>>> stream = np.concatenate(frames)
+>>> stream[::101] ^= 1                 # one bit wrong in 101
+>>> reader = FrameReader(sent)
+>>> reader.set_truth_pn(9)
+>>> _ = reader.push(stream)
+>>> reader.end()
+>>> r = reader.true_ber()
+>>> r.lo < 1 / 101 < r.hi
+True
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_true\_fer 
+
+_The share of sent frames that were lost, missed ones included._ 
+```C++
+dp_rate_interval_t dp_frame_reader_true_fer (
+    const dp_frame_reader_state_t * state
+) 
+```
+
+
+
+It covers the frames up to the last one that was placed. If `unplaced` or `gaps` of truth\_counts() is not 0, there are more that it does not cover.
+
+
+[**dp\_frame\_reader\_fer()**](frame__reader__core_8h.md#function-dp_frame_reader_fer) cannot see a frame whose start was missed, and reads low on a weak signal. This one does not. A frame counts as lost when it was missed, when its check failed, or when its data is wrong.
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+
+
+
+**Returns:**
+
+the rate with its interval, at the `conf` the reader was made with. With no frame placed yet, or nothing to compare with, `symbols` is 0 and `p_hat` is NaN.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import PN, Ccsds415Frame, FrameReader
+>>> pn = PN(seed=1, length=9)
+>>> sent = Ccsds415Frame(20)
+>>> frames = [sent.bits(pn.generate(160)) for _ in range(50)]
+>>> frames[20][:] = 0                  # this one never arrives
+>>> reader = FrameReader(sent)
+>>> reader.set_truth_pn(9)
+>>> _ = reader.push(np.concatenate(frames))
+>>> reader.end()
+>>> reader.fer().p_hat, reader.true_fer().p_hat
+(0.0, 0.02)
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_reader\_truth\_counts 
+
+_How the sent frames came out, and what could not be told._ 
+```C++
+dp_frame_truth_counts_t dp_frame_reader_truth_counts (
+    const dp_frame_reader_state_t * state
+) 
+```
+
+
+
+`good`, `bad`, `wrong` and `missed` are as in [**dp\_frame\_reader\_compared()**](frame__reader__core_8h.md#function-dp_frame_reader_compared), counted since creation or the last reset. The others say what the true rates leave out:
+
+
+
+* `unplaced`: frames that passed their check and fit nothing that was sent.
+* `gaps`: how often the number of missed frames could not be told. That happens only with a PN sequence, after a break in the stream or where several frames of different lengths are missing.
+* `waiting`: frames of add\_truth() that are not decided yet.
+
+
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+
+
+
+**Returns:**
+
+the counts, all 0 before the reader was told what is sent.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import Ccsds415Frame, FrameReader
+>>> sent = Ccsds415Frame(20)
+>>> reader = FrameReader(sent)
+>>> reader.set_truth_pn(9)
+>>> data = np.random.default_rng(1).integers(0, 2, 160, np.uint8)
+>>> reader.push(sent.bits(data))       # good, and no PN9
+1
+>>> reader.end()
+>>> reader.truth_counts().unplaced
+1
+```
+ 
 
 
         

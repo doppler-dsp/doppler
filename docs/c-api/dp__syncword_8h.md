@@ -71,6 +71,7 @@ _Finding a known bit pattern in an unpacked bit stream — the sync word search,
 |  int | [**dp\_syncword\_stream\_errors**](#function-dp_syncword_stream_errors) (const uint8\_t \* marker, size\_t n\_marker, double pfa) <br>_The largest tolerance for a marker that is looked for at EVERY offset of a stream, given what the marker's own bits allow._  |
 |  double | [**dp\_syncword\_tail**](#function-dp_syncword_tail) (size\_t k, long t) <br>_Probability that_ `k` _random bits hold at most_`t` _errors: dp\_syncword\_tail\_at() with every bit as likely wrong as right._ |
 |  double | [**dp\_syncword\_tail\_at**](#function-dp_syncword_tail_at) (size\_t k, long t, double ber) <br>_Probability that_ `k` _bits hold at most_`t` _errors, each wrong with probability_`ber` _._ |
+|  double | [**dp\_syncword\_term\_**](#function-dp_syncword_term_) (double k, double i, double lgn1, double bad, double good) <br> |
 
 
 
@@ -567,6 +568,25 @@ Probability in &#91;0, 1&#93;.
 
 
         
+
+<hr>
+
+
+
+### function dp\_syncword\_term\_ 
+
+```C++
+static inline double dp_syncword_term_ (
+    double k,
+    double i,
+    double lgn1,
+    double bad,
+    double good
+) 
+```
+
+
+
 
 <hr>
 ## Macro Definition Documentation

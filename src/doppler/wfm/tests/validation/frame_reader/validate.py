@@ -21,6 +21,7 @@ import numpy as np
 
 from doppler.tests._validation_common import Report, cli, wilson
 from doppler.wfm import (
+    PN,
     STAGE_BCH,
     STAGE_CRC16,
     STAGE_RANDOMISE,
@@ -508,6 +509,56 @@ def known_bits():
     return out, noise
 
 
+def against_truth():
+    """`true_ber()` and `true_fer()` at a known bit error rate, with every
+    tenth frame taken out, for a list and for two sequences; and good frames
+    against a sequence that they are not."""
+    rng = np.random.default_rng(421416)
+    p = 0.5 * math.erfc(math.sqrt(10**0.6))
+    sent = Ccsds415Frame(17)
+    n = 1000
+    out = []
+    for name in ("list", "PN9", "PN23"):
+        reader = FrameReader(sent, conf=0.999)
+        length = int(name[2:]) if name != "list" else 0
+        if length:
+            pn = PN(seed=1, length=length, lfsr="fibonacci")
+            reader.set_truth_pn(length)
+        good = wrong = found = 0
+        for i in range(n):
+            data = pn.generate(136) if length else draw(rng, 136)
+            if not length:
+                reader.add_truth(data)
+            bits = sent.bits(data)
+            if i % 10 == 5:
+                reader.push(np.zeros_like(bits))
+                continue
+            hit = (rng.random(bits.size) < p).astype(np.uint8)
+            reader.push(bits ^ hit)
+            # of a frame: marker, 40 bits of header, data, 16 of CRC
+            # one error in the marker is allowed, and none behind it
+            good += hit[403:419].sum() <= 1 and hit[419:].sum() == 0
+            wrong += int(hit[-152:-16].sum())
+            found += 1
+        reader.end()
+        out.append(
+            (
+                name,
+                reader.true_ber(),
+                reader.true_fer(),
+                reader.truth_counts(),
+                (good, wrong, found, n),
+            )
+        )
+    other = FrameReader(sent)
+    other.set_truth_pn(11)
+    pn = PN(seed=1, length=9)
+    for _ in range(100):
+        other.push(sent.bits(pn.generate(136)))
+    other.end()
+    return p, out, other
+
+
 def characterise() -> dict:
     d = {
         "length": every_length(),
@@ -526,6 +577,7 @@ def characterise() -> dict:
         "sensitivity": sensitivity(),
         "marks": marks(),
         "known": known_bits(),
+        "truth": against_truth(),
     }
     R.md("## 2. Characterisation")
     R.md()
@@ -805,6 +857,40 @@ def characterise() -> dict:
         "bits."
     )
     R.md()
+    R.md("### 2.10 Against what was sent")
+    R.md()
+    p, truth, other = d["truth"]
+    R.table(
+        [
+            "sent as",
+            "`true_ber()`, 99.9 %",
+            "bit error rate",
+            "lost of 1,000",
+            "`true_fer()`",
+            "missed",
+        ],
+        [
+            [
+                name,
+                f"{b.lo:.2e} to {b.hi:.2e}",
+                f"{p:.2e}",
+                f"{n - good}",
+                f"{f.p_hat:.3f}",
+                f"{c.missed}",
+            ]
+            for name, b, f, c, (good, _, _, n) in truth
+        ],
+    )
+    R.md(
+        "1,000 frames of 17 octets a row at 6 dB, every tenth taken out. "
+        "`lost` is counted from the errors put in. 100 good frames of PN9 "
+        "against a PN11: "
+        f"{other.truth_counts().unplaced} unplaced, and `true_fer()` is "
+        f"{other.true_fer().p_hat}. From 4 to 8 dB, and how often a single "
+        "frame is placed by its data alone: "
+        "`native/validation/frame_reader_rates.c`."
+    )
+    R.md()
     return d
 
 
@@ -818,8 +904,8 @@ def review() -> None:
         "length** (§2.3). It counts without knowing what was sent, so a "
         "frame it never found is not in it, and a damaged length covers the "
         "frames behind it. How low, by length and Es/N0, is what "
-        "`native/validation/frame_reader_rates.c` prints. Where the frames "
-        "sent are known, count them with a `FrameMeter`.",
+        "`native/validation/frame_reader_rates.c` prints. Where the data "
+        "sent is known, `true_fer()` is the rate (§2.10).",
     )
 
 
@@ -889,6 +975,27 @@ def limits(d: dict) -> None:
         and math.isnan(noise.ber().p_hat),
         "`ber()` counts nothing in 2,000,000 random bits, though they hold "
         "bad frames, and is then NaN and not 0",
+    )
+    p, truth, other = d["truth"]
+    R.limit(
+        all(
+            b.lo <= p <= b.hi
+            and (f.errors, f.symbols) == (n - good, n)
+            and (c.good, c.unplaced, c.gaps) == (good, 0, 0)
+            and b.errors <= wrong
+            and c.missed + c.bad == n - good
+            for _, b, f, c, (good, wrong, _, n) in truth
+        ),
+        "`true_fer()` is the share of frames lost, the missing ones "
+        "included, and `true_ber()` the bit error rate, for a list, a PN9 "
+        "and a PN23 at 6 dB (99.9 % interval)",
+    )
+    R.limit(
+        other.truth_counts().unplaced == 100
+        and other.true_fer().symbols == 0
+        and math.isnan(other.true_fer().p_hat),
+        "Frames of another sequence give no rate, NaN and not 0, and all "
+        "100 of them are `unplaced`",
     )
     R.limit(
         d["marker"] == (10, 10, 0),
@@ -1034,6 +1141,9 @@ def build(write: bool = True) -> Report:
                 "§2.8, C test",
             ],
             ["C19", "`ber()`, which bits it compares", "§2.9, C test"],
+            ["C20", "`true_ber()` and `true_fer()`", "§2.10, C test"],
+            ["C21", "`unplaced` and `gaps`: what they leave", "§2.10, C test"],
+            ["C22", "what was sent is not in the saved state", "test"],
         ],
     )
     d = characterise()
@@ -1052,6 +1162,8 @@ def build(write: bool = True) -> Report:
             "**`fer()` needs no truth, and reads low for it** "
             f"(§2.3, {R.ref('fer_reads_low')}).",
             "**`ber()` needs none either**, and is the bit error rate (§2.9).",
+            "**Told what is sent, it gives the true rates**, missed frames "
+            "included (§2.10).",
             "**An outer code shows its margin**: `symbols` rises long before "
             "a frame is lost (§2.6).",
         ],

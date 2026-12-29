@@ -90,6 +90,7 @@ free_all (dp_frame_reader_state_t *s)
   if (!s)
     return;
   dp_frame_meter_destroy (s->meter);
+  dp_frame_truth_destroy (s->truth);
   free (s->given);
   free (s->marker);
   free (s->store);
@@ -251,6 +252,8 @@ void
 dp_frame_reader_reset (dp_frame_reader_state_t *state)
 {
   dp_frame_meter_reset (state->meter);
+  dp_frame_truth_destroy (state->truth);
+  state->truth = NULL;
   state->at = state->good_end = state->bad_end = state->since = 0;
   state->held = state->n_start = 0;
   state->n_row = state->n_out = 0;
@@ -405,6 +408,21 @@ count_known (dp_frame_reader_state_t *s, const struct dp_frame_reader_start *p)
   s->ber_errors += wrong;
 }
 
+/* The whole frame of a start, `len` bits from its marker, in the
+   description's own layout in `work`, and its stages undone. What stands
+   ahead of the marker was not looked at, so it is the description's. */
+static int
+undo (dp_frame_reader_state_t *s, const dp_wfm_frame_desc_t *d, uint64_t at,
+      size_t len, int inverted, dp_wfm_frame_rx_t *rx)
+{
+  memcpy (s->work, s->given, s->lead);
+  const uint8_t *b = bits_at (s, at);
+  for (size_t k = 0; k < len; k++)
+    s->work[s->lead + k] = (uint8_t)((b[k] ^ (unsigned)inverted) & 1u);
+  memset (rx, 0, sizeof *rx);
+  return dp_wfm_frame_check (d, &s->ops, s->work, rx);
+}
+
 /* The frame's last bit is in: decode it, and give it out unless its check
    failed. `quiet` works the outcome out again after a restore: the frame was
    given out, and counted, before the state was saved. */
@@ -427,15 +445,7 @@ end_frame (dp_frame_reader_state_t *s, struct dp_frame_reader_start *p,
       return;
     }
 
-  /* The whole frame in the description's own layout. What stands ahead of
-     the marker was not looked at, so it is the description's. */
-  memcpy (s->work, s->given, s->lead);
-  const uint8_t *b = bits_at (s, p->at);
-  for (size_t k = 0; k < len; k++)
-    s->work[s->lead + k] = (uint8_t)((b[k] ^ (unsigned)p->inverted) & 1u);
-
-  memset (&rx, 0, sizeof rx);
-  const int verdict = dp_wfm_frame_check (&d, &s->ops, s->work, &rx);
+  const int verdict = undo (s, &d, p->at, len, p->inverted, &rx);
   if (verdict == 0)
     {
       p->what = FR_BAD;
@@ -484,6 +494,197 @@ end_frame (dp_frame_reader_state_t *s, struct dp_frame_reader_start *p,
   s->n_out += l.frame_bits;
 }
 
+/* ── what was sent ────────────────────────────────────────────────────── */
+
+/* The description's data field made `bits` long, whatever a length field
+   says; 0 if that does not lay out. */
+static int
+with_data (const dp_frame_reader_state_t *s, size_t bits,
+           dp_wfm_frame_desc_t *d, dp_wfm_frame_desc_layout_t *l)
+{
+  *d                   = s->d;
+  dp_wfm_field_t *f    = &d->field[s->data];
+  const size_t    reps = f->reps ? f->reps : 1u;
+  if (bits % reps)
+    return 0;
+  f->seq.len = bits / reps;
+  return dp_wfm_frame_desc_layout (d, l) == 0 && l->field_bits[s->data] == bits
+         && l->frame_bits <= s->lead + s->longest;
+}
+
+/* The frame with `want` data bits, or of `want` bits in all: both grow with
+   the length field, so it is searched by halves. A value no frame has is
+   stepped over. Returns the other of the two; 0 if there is no such frame. */
+static size_t
+frame_with (const dp_frame_reader_state_t *s, size_t want, int by_total)
+{
+  dp_wfm_frame_desc_t        d = s->d;
+  dp_wfm_frame_desc_layout_t l;
+  if (s->count < 0)
+    {
+      (void)dp_wfm_frame_desc_layout (&d, &l);
+      const size_t is[2] = { l.field_bits[s->data], l.frame_bits };
+      return is[by_total] == want ? is[!by_total] : 0u;
+    }
+  uint64_t lo = 0, hi = UINT64_MAX >> (64u - s->d.field[s->count].bits);
+  while (lo <= hi)
+    {
+      const uint64_t mid = lo + (hi - lo) / 2u;
+      uint64_t       v   = mid;
+      while (v <= hi
+             && (dp_wfm_frame_desc_resize (&d, v, NULL) != 0
+                 || dp_wfm_frame_desc_layout (&d, &l) != 0))
+        v++;
+      const size_t is[2] = { v <= hi ? l.field_bits[s->data] : 0u,
+                             v <= hi ? l.frame_bits : 0u };
+      if (v <= hi && is[by_total] == want)
+        return is[!by_total];
+      if (v <= hi && is[by_total] < want)
+        lo = v + 1u;
+      else if (mid == 0)
+        return 0;
+      else
+        hi = mid - 1u;
+    }
+  return 0;
+}
+
+static size_t
+truth_total (void *ctx, size_t data_bits)
+{
+  return frame_with (ctx, data_bits, 0);
+}
+
+static size_t
+truth_data_in (void *ctx, size_t total)
+{
+  return frame_with (ctx, total, 1);
+}
+
+/* A start's data, its frame decoded at a length of the caller's. */
+static int
+truth_read (void *ctx, const dp_frame_truth_start_t *p, size_t data_bits,
+            uint8_t *out)
+{
+  dp_frame_reader_state_t   *s = ctx;
+  dp_wfm_frame_desc_t        d;
+  dp_wfm_frame_desc_layout_t l;
+  dp_wfm_frame_rx_t          rx;
+  if (!with_data (s, data_bits, &d, &l)
+      || p->at + (l.frame_bits - s->lead) > s->at)
+    return 0;
+  undo (s, &d, p->at, l.frame_bits - s->lead, p->inverted, &rx);
+  memcpy (out, s->work + l.field_off[s->data], data_bits);
+  return 1;
+}
+
+/* Make the part that compares, with the first thing there is to compare. */
+static const char *
+need_truth (dp_frame_reader_state_t *s)
+{
+  if (s->truth)
+    return NULL;
+  if (s->data < 0)
+    return "the description has no data field, so there is nothing to "
+           "compare";
+  dp_wfm_frame_desc_t        d = s->d;
+  dp_wfm_frame_desc_layout_t l;
+  if (s->count >= 0)
+    (void)dp_wfm_frame_desc_resize (
+        &d, UINT64_MAX >> (64u - s->d.field[s->count].bits), NULL);
+  (void)dp_wfm_frame_desc_layout (&d, &l);
+  const dp_frame_truth_geometry_t g = { .ctx     = s,
+                                        .total   = truth_total,
+                                        .data_in = truth_data_in,
+                                        .read    = truth_read,
+                                        .ahead   = s->lead,
+                                        .marker  = s->n_marker,
+                                        .longest = l.field_bits[s->data] };
+  s->truth                          = dp_frame_truth_create (&g);
+  s->known_there                    = 0;
+  return NULL;
+}
+
+int
+dp_frame_reader_add_truth (dp_frame_reader_state_t *state, const uint8_t *data,
+                           size_t n, const char **why)
+{
+  const char *no = need_truth (state);
+  if (!no)
+    no = dp_frame_truth_add (state->truth, data, n);
+  if (no && why)
+    *why = no;
+  return no ? DP_ERR_INVALID : DP_OK;
+}
+
+int
+dp_frame_reader_set_truth_pn (dp_frame_reader_state_t *state, uint32_t length,
+                              uint64_t poly, const char **why)
+{
+  const char *no = need_truth (state);
+  if (!no)
+    no = dp_frame_truth_set_pn (state->truth, length, poly);
+  if (no && why)
+    *why = no;
+  return no ? DP_ERR_INVALID : DP_OK;
+}
+
+/* Are the known bits there, in the piece right ahead of a start's marker?
+   Random bits pass for them once in a million. 1 or 0, or -1 where the
+   description has not as many, or the stream not yet. */
+static int
+known_ahead (const dp_frame_reader_state_t      *s,
+             const struct dp_frame_reader_start *p)
+{
+  const size_t n = DP_FRAME_READER_BER_PIECE;
+  if (s->lead < n || p->at < s->since + n)
+    return -1;
+  const uint8_t *got = bits_at (s, p->at - n), *want = s->given + s->lead - n;
+  int            e = 0;
+  for (size_t k = 0; k < n; k++)
+    e += (int)((got[k] ^ want[k] ^ (unsigned)p->inverted) & 1u);
+  return e <= s->piece_errors[0];
+}
+
+/* Is a start that of a frame, though its check may have failed? 1 or 0, or -1
+   where there is nothing to tell it by. That the known bits are missing says
+   something only in a stream that has them: the last good frame shows it. */
+static int
+is_frame (const dp_frame_reader_state_t      *s,
+          const struct dp_frame_reader_start *p)
+{
+  if (p->what == FR_GOOD)
+    return 1;
+  const int there = known_ahead (s, p);
+  return there == 0 && !s->known_there ? -1 : there;
+}
+
+/* A start is settled: every frame that began before it is known, and the bits
+   of the longest frame it can be are in. */
+static void
+compare (dp_frame_reader_state_t *s, const struct dp_frame_reader_start *p)
+{
+  if (p->what == FR_GOOD && known_ahead (s, p) >= 0)
+    s->known_there = known_ahead (s, p);
+  if ((p->what != FR_GOOD && inside_good (s, p->at)) || !is_frame (s, p))
+    return;
+  uint64_t     later[16];
+  const size_t most = sizeof later / sizeof *later;
+  size_t       n    = 0;
+  for (size_t i = 1; i < s->n_start && n < most; i++)
+    if (is_frame (s, &s->start[i]))
+      later[n++] = s->start[i].at;
+
+  dp_wfm_frame_desc_t        d;
+  dp_wfm_frame_desc_layout_t l;
+  size_t                     len;
+  dp_frame_truth_start_t     t = { .at = p->at, .inverted = p->inverted };
+  if (sized (s, p, &d, &len) && dp_wfm_frame_desc_layout (&d, &l) == 0)
+    t.data_bits = l.field_bits[s->data];
+  t.verdict = p->what == FR_GOOD ? 1 : p->what == FR_OTHER ? -1 : 0;
+  dp_frame_truth_start (s->truth, &t, later, n);
+}
+
 /* The oldest start leaves: nothing that could still turn out good covers it,
    so now a bad frame counts, or lies in one that did. */
 static void
@@ -491,6 +692,8 @@ settle_first (dp_frame_reader_state_t *s)
 {
   const struct dp_frame_reader_start p   = s->start[0];
   const uint64_t                     end = p.at + p.len;
+  if (s->truth)
+    compare (s, &p);
   if (p.what == FR_GOOD && end > s->good_end)
     s->good_end = end;
   if (p.what == FR_BAD && p.at >= s->good_end && p.at >= s->bad_end)
@@ -569,6 +772,8 @@ dp_frame_reader_push (dp_frame_reader_state_t *state, const uint8_t *bits,
                       size_t n)
 {
   state->n_row = state->n_out = 0;
+  if (state->truth)
+    dp_frame_truth_clear_rows (state->truth);
   while (n)
     {
       /* The store is a longest frame more than what is kept, so it slides
@@ -618,6 +823,8 @@ dp_frame_reader_end (dp_frame_reader_state_t *state)
      and a frame cut short there covers nothing here. */
   state->held    = 0;
   state->bad_end = state->since = state->at;
+  if (state->truth)
+    dp_frame_truth_break (state->truth);
 }
 
 /* ── what push() gave out ─────────────────────────────────────────────── */
@@ -741,6 +948,56 @@ dp_frame_reader_get_max_errors (const dp_frame_reader_state_t *state)
   return state->max_errors;
 }
 
+/* ── against what was sent ────────────────────────────────────────────── */
+
+size_t
+dp_frame_reader_compared_max_out (const dp_frame_reader_state_t *state)
+{
+  size_t n = 0;
+  if (state->truth)
+    (void)dp_frame_truth_rows (state->truth, &n);
+  return n;
+}
+
+size_t
+dp_frame_reader_compared (const dp_frame_reader_state_t *state, size_t n,
+                          dp_frame_truth_row_t *out, size_t max_out)
+{
+  (void)n; /* as in dp_frame_reader_frames() */
+  size_t rows = 0;
+  if (!state->truth)
+    return 0;
+  const dp_frame_truth_row_t *row = dp_frame_truth_rows (state->truth, &rows);
+  rows                            = rows < max_out ? rows : max_out;
+  if (out && rows)
+    memcpy (out, row, rows * sizeof *out);
+  return rows;
+}
+
+dp_frame_truth_counts_t
+dp_frame_reader_truth_counts (const dp_frame_reader_state_t *state)
+{
+  const dp_frame_truth_counts_t none = { 0 };
+  return state->truth ? dp_frame_truth_counts (state->truth) : none;
+}
+
+dp_rate_interval_t
+dp_frame_reader_true_ber (const dp_frame_reader_state_t *state)
+{
+  uint64_t wrong = 0, bits = 0;
+  if (state->truth)
+    dp_frame_truth_bits (state->truth, &wrong, &bits);
+  return dp_ber_confidence ((size_t)wrong, (size_t)bits, state->meter->conf);
+}
+
+dp_rate_interval_t
+dp_frame_reader_true_fer (const dp_frame_reader_state_t *state)
+{
+  const dp_frame_truth_counts_t c    = dp_frame_reader_truth_counts (state);
+  const size_t                  lost = c.bad + c.wrong + c.missed;
+  return dp_ber_confidence (lost, lost + c.good, state->meter->conf);
+}
+
 /* ── state ────────────────────────────────────────────────────────────── */
 
 /* A blob read with another description would find other frames. */
@@ -839,6 +1096,9 @@ dp_frame_reader_set_state (dp_frame_reader_state_t *state, const void *blob)
   if (dp_frame_meter_set_state (state->meter, meter) != DP_OK)
     return DP_ERR_INVALID; /* it checks before it writes: nothing changed */
 
+  /* What was sent is the caller's, and belongs to the stream they had. */
+  dp_frame_truth_destroy (state->truth);
+  state->truth = NULL;
   memcpy (state->store, bits, (size_t)keep);
   state->held       = (size_t)keep;
   state->at         = at;

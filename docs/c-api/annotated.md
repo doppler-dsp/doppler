@@ -101,6 +101,10 @@ Here are the classes, structs, unions and interfaces with brief descriptions:
 * **struct** [**dp\_frame\_reader\_row\_t**](structdp__frame__reader__row__t.md) _One frame given out by_ [_**dp\_frame\_reader\_push()**_](frame__reader__core_8h.md#function-dp_frame_reader_push) _._    
 * **struct** [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) _Frame reader. Allocate with_ [_**dp\_frame\_reader\_create()**_](frame__reader__core_8h.md#function-dp_frame_reader_create) _._    
 * **struct** [**dp\_frame\_state\_t**](structdp__frame__state__t.md) _Frame state._     
+* **struct** [**dp\_frame\_truth\_counts\_t**](structdp__frame__truth__counts__t.md) _How the frames came out, and what could not be told._     
+* **struct** [**dp\_frame\_truth\_geometry\_t**](structdp__frame__truth__geometry__t.md) _What the part asks of its owner._     
+* **struct** [**dp\_frame\_truth\_row\_t**](structdp__frame__truth__row__t.md) _One sent frame, decided._     
+* **struct** [**dp\_frame\_truth\_start\_t**](structdp__frame__truth__start__t.md) _A marker that was found, and what its owner made of it._     
 * **struct** [**dp\_gold\_state\_t**](structdp__gold__state__t.md) _Gold state._     
 * **struct** [**dp\_hbdecim\_q15\_state\_t**](structdp__hbdecim__q15__state__t.md) _HalfbandDecimatorQ15 state: Q15 FIR-branch coefficients, four dual-write int16 delay rings and a one-sample carry._     
 * **struct** [**dp\_hbdecim\_state\_t**](structdp__hbdecim__state__t.md) _State of a CF32 halfband 2:1 decimator._     

@@ -140,10 +140,12 @@ dp_async_dsss_pool_create_why (
   s->period = s->rx[0]->tsamps;
   s->group  = s->period * DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN;
   s->carry  = dp_xcalloc (s->group, sizeof *s->carry);
-  /* The ghost rule's clock is the controller's: one step a code period. */
-  s->lattice_hz   = chip_rate / (2.0 * (double)code_len);
-  s->ghost_window = (size_t)llround (DP_ASYNC_DSSS_POOL_GHOST_WINDOW_S
-                                     * chip_rate / (double)code_len);
+  /* The ghost rule's clock is the controller's: one step a code period. The
+     rate is the receivers' own: the argument is 0 when it was left out. */
+  const double chips_hz = s->rx[0]->chip_rate;
+  s->lattice_hz         = chips_hz / (2.0 * (double)code_len);
+  s->ghost_window       = (size_t)llround (DP_ASYNC_DSSS_POOL_GHOST_WINDOW_S
+                                           * chips_hz / (double)code_len);
   if (s->ghost_window < 2)
     s->ghost_window = 2;
   /* A row of ghost_window per receiver. dp_xcallocn checks the

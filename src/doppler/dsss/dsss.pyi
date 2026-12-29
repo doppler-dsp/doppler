@@ -4435,8 +4435,10 @@ class Ccsds415Receiver:
         moving 0.607 ppm a second, with no oscillator error in it.
     symbol_rate : float, default DP_CCSDS_415_SYM_TEST
         Data symbols a second: 3,000, the rate the point is tested at, by
-        default. It sets the design C/N0, 4 dB of Es/N0 at this rate. It takes
-        about 300 to 3,100 at 2.2 GHz and 350 to 3,950 at 2.8 GHz.
+        default. It sets the design C/N0, 4 dB of Es/N0 at this rate. With
+        refine on and a pre-compensated signal it takes about 300 to 3,100 at
+        2.2 GHz and 350 to 3,950 at 2.8 GHz; without either the least is
+        higher.
     frame : Any, default dp_ccsds_415_frame_default ()
         What a frame of the signal looks like, a FrameDesc. The default is
         Ccsds415Frame(), one period of the point. None reads no frames, and
@@ -7243,8 +7245,9 @@ class Ccsds415Pool:
         error rate is measured at 11 MSa/s only.
     symbol_rate : float, default DP_CCSDS_415_SYM_TEST
         Data symbols a second: 3,000, the rate the point is tested at, by
-        default. It sets the design C/N0, 4 dB of Es/N0 at this rate. It takes
-        about 1,450 to 3,100 at 2.2 GHz and 1,550 to 3,950 at 2.8 GHz.
+        default. It sets the design C/N0, 4 dB of Es/N0 at this rate. With
+        refine on it takes about 1,450 to 3,100 at 2.2 GHz and 1,550 to 3,950
+        at 2.8 GHz; without it the least is higher.
     frame : Any, default dp_ccsds_415_frame_default ()
         What a frame of the signal looks like, a FrameDesc. The default is
         Ccsds415Frame(), one period of the point. None reads no frames, and

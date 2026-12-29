@@ -161,13 +161,25 @@ def test_the_symbol_rates_the_help_gives_are_the_ones_taken(
     code, cls, fc, least, most
 ):
     """``symbol_rate``'s help gives a range: both ends build, and 100 symbols
-    a second past either is refused."""
+    a second past either is refused. So is the least one without the refine,
+    or without pre-compensation."""
     kw = {"n_receivers": 1, "threads": 1} if cls is Ccsds415Pool else {}
     for rate in (least, most):
         cls(code, carrier_freq_hz=fc, symbol_rate=rate, **kw)
     for rate in (least - 100.0, most + 100.0):
         with pytest.raises(ValueError):
             cls(code, carrier_freq_hz=fc, symbol_rate=rate, **kw)
+    without = ["refine"]
+    if cls is Ccsds415Receiver:
+        without.append("precompensated")
+    for name in without:
+        with pytest.raises(ValueError):
+            cls(
+                code,
+                carrier_freq_hz=fc,
+                symbol_rate=least,
+                **{**kw, name: False},
+            )
 
 
 @pytest.mark.parametrize("cls", [Ccsds415Receiver, Ccsds415Pool])
@@ -241,6 +253,19 @@ def test_the_carrier_window_refuses_with_its_cause(code, cls, fs):
     for bad in (0.0, -fs, float("nan"), float("inf")):
         with pytest.raises(ValueError, match="sample_rate must be finite"):
             cls(code, **{**kw, "sample_rate": bad})
+
+
+@pytest.mark.parametrize(
+    ("general", "view"),
+    [(AsyncDsssReceiver, Ccsds415Receiver), (AsyncDsssPool, Ccsds415Pool)],
+)
+def test_given_only_a_code_the_general_class_is_the_415_one(
+    code, general, view
+):
+    """Same state, byte for byte, with every argument left out. Rejects a
+    pool whose ghost rule reads the chip rate argument, 0 there, instead of
+    the rate its receivers took: its window is shorter, so its state is."""
+    assert general(code).get_state() == view(code).get_state()
 
 
 def test_the_pool_refuses_more_receivers_than_peaks(code):

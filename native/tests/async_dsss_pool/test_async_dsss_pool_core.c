@@ -2467,16 +2467,21 @@ _ring (dp_async_dsss_pool_state_t *p, size_t r, double f0, double slope,
    co-located row fires; drop the eps test -> the off-lattice row fires;
    drop the stillness test -> the jittery row fires; drop the code-lock
    test -> the locked row fires; drop the full-window check -> the short
-   row fires. */
+   row fires.
+
+   The same on a pool given only a code: its window and lattice are those of
+   the chip rate its receivers put in. Sabotage: read the argument, 0 there
+   -> the window and the lattice are red on any machine. Then k is what
+   llround() makes of an infinity; where that is not 0, the co-located row,
+   two signals within 10 Hz of each other, is red as a ghost. */
 static int
-_test_ghost_test_edges (void)
+_test_ghost_test_edges_of (dp_async_dsss_pool_state_t *p, double chip_rate)
 {
-  uint8_t code[1023];
-  dp_dsss_gold_1023 (code);
-  dp_async_dsss_pool_state_t *p = _pool (code, 3, 0.0, 1);
   DP_REQUIRE (p != NULL);
   const size_t w = p->ghost_window;
-  DP_REQUIRE (w == 600 && fabs (p->lattice_hz - 1500.0) < 1e-9);
+  /* Not required: a pool with neither goes on to the verdicts below. */
+  DP_CHECK (w == (size_t)llround (0.2 * chip_rate / 1023.0));
+  DP_CHECK (fabs (p->lattice_hz - chip_rate / 2046.0) < 1e-9);
   const double eps = DP_ASYNC_DSSS_POOL_GHOST_EPS_HZ;
   const double sd  = DP_ASYNC_DSSS_POOL_GHOST_STILL_HZ;
   /* The most locked steps a ghost may hold: strictly below the fraction. */
@@ -2515,12 +2520,67 @@ _test_ghost_test_edges (void)
     }
   /* The parent is not the ghost's ghost (it holds code lock), an index
      past the pool or equal to the other is no ghost. */
-  _ring (p, 1, 1700.0, 0.1, 0.0, 0);
+  _ring (p, 1, 200.0 + p->lattice_hz, 0.1, 0.0, 0);
   DP_CHECK (dp_async_dsss_pool_ghost_of (p, 0, 1) == 1);
   DP_CHECK (dp_async_dsss_pool_ghost_of (p, 1, 0) == 0);
   DP_CHECK (dp_async_dsss_pool_ghost_of (p, 0, 3) == 0);
   DP_CHECK (dp_async_dsss_pool_ghost_of (p, 1, 1) == 0);
+  return 0;
+}
+
+/* AsyncDsssPool (code): every rate left out, the rest as Python fills it. */
+static dp_async_dsss_pool_state_t *
+_pool_of_a_code (const uint8_t *code, size_t n, int threads)
+{
+  return dp_async_dsss_pool_create (
+      code, 1023, n, 0.0, DP_CCSDS_415_SYM_TEST, 0.0, 2, 0.0, 1e-3, 0.9,
+      DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000,
+      DP_CCSDS_415_FC_LO, DP_CCSDS_415_FADE_HOLD_S, true,
+      dp_ccsds_415_frame_default (), DP_CCSDS_415_R_ENV_HZ_S, threads, true,
+      -1, DP_BER_TARGET_ERRORS, DP_BER_CONF);
+}
+
+static int
+_test_ghost_test_edges (void)
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  dp_async_dsss_pool_state_t *p = _pool (code, 3, 0.0, 1);
+  DP_CHECK (_test_ghost_test_edges_of (p, 3.069e6) == 0);
   dp_async_dsss_pool_destroy (p);
+  p = _pool_of_a_code (code, 3, 1);
+  DP_CHECK (_test_ghost_test_edges_of (
+                p, dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_LO))
+            == 0);
+  dp_async_dsss_pool_destroy (p);
+  return 0;
+}
+
+/* Given only a code, the general pool is the 415 one: the same state, byte
+   for byte. Sabotage: the ghost rule reads the chip rate argument -> the two
+   are not even of one size, red. */
+static int
+_test_a_pool_of_a_code_is_the_415_pool (void)
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  dp_async_dsss_pool_state_t *p = _pool_of_a_code (code, 3, 1);
+  dp_async_dsss_pool_state_t *v = dp_async_dsss_pool_create_ccsds415 (
+      code, 1023, 3, DP_CCSDS_415_FC_LO, DP_CCSDS_415_FADE_HOLD_S, 1, true,
+      DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (),
+      -1, DP_BER_TARGET_ERRORS, DP_BER_CONF, NULL);
+  DP_REQUIRE (p && v);
+  const size_t n = dp_async_dsss_pool_state_bytes (v);
+  DP_REQUIRE (dp_async_dsss_pool_state_bytes (p) == n);
+  uint8_t *a = malloc (n), *b = malloc (n);
+  DP_REQUIRE (a && b);
+  dp_async_dsss_pool_get_state (p, a);
+  dp_async_dsss_pool_get_state (v, b);
+  DP_CHECK (memcmp (a, b, n) == 0);
+  free (a);
+  free (b);
+  dp_async_dsss_pool_destroy (p);
+  dp_async_dsss_pool_destroy (v);
   return 0;
 }
 
@@ -4075,7 +4135,8 @@ _test_idle_pool_searches_once (void)
 }
 
 /* The symbol rates the help gives, at both ends of the band: both limits
-   build, and 100 symbols a second past either is refused with a reason. */
+   build, and 100 symbols a second past either is refused with a reason. So is
+   the least one without the refine. */
 static int
 _test_the_ccsds415_pool_takes_these_symbol_rates (void)
 {
@@ -4087,15 +4148,15 @@ _test_the_ccsds415_pool_takes_these_symbol_rates (void)
   uint8_t code[1023];
   dp_dsss_gold_1023 (code);
   for (size_t i = 0; i < 2; i++)
-    for (int k = 0; k < 4; k++)
+    for (int k = 0; k < 5; k++)
       {
-        const double sym              = (k & 1 ? RATE[i].most : RATE[i].least)
-                                        + (k < 2   ? 0.0
-                                           : k & 1 ? 100.0
-                                                   : -100.0);
-        const char  *why              = NULL;
+        const double sym = (k < 4 && k & 1 ? RATE[i].most : RATE[i].least)
+                           + (k < 2 || k > 3 ? 0.0
+                              : k & 1        ? 100.0
+                                             : -100.0);
+        const char  *why = NULL;
         dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
-            code, 1023, 1, RATE[i].fc, 0.3, 1, true, DP_CCSDS_415_FS, sym,
+            code, 1023, 1, RATE[i].fc, 0.3, 1, k != 4, DP_CCSDS_415_FS, sym,
             dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
         DP_CHECK ((p != NULL) == (k < 2));
         DP_CHECK (p || why);
@@ -4120,6 +4181,7 @@ main (int argc, char **argv)
   DP_CHECK (_test_the_ccsds415_pool_out_of_memory () == 0);
   DP_CHECK (_test_refine_passes_through () == 0);
   DP_CHECK (_test_ghost_test_edges () == 0);
+  DP_CHECK (_test_a_pool_of_a_code_is_the_415_pool () == 0);
   DP_CHECK (_test_ghost_is_released () == 0);
   DP_CHECK (_test_ghost_parent_is_the_stronger () == 0);
   DP_CHECK (_test_shipped_pool_holds_a_ghost_while_its_emitter_stays () == 0);

@@ -473,8 +473,9 @@ extern "C"
    *                         #DP_CCSDS_415_SYM_TEST, the default. It sets the
    *                         design C/N0, 4 dB of Es/N0 at this rate. The most is one a code
    *                         period; the least is what the Doppler's rate
-   *                         leaves the loops: about 1,450 to 3,100 at
-   *                         2.2 GHz, and 1,550 to 3,950 at 2.8 GHz.
+   *                         leaves the loops: with refine on about 1,450
+   *                         to 3,100 at 2.2 GHz, and 1,550 to 3,950 at
+   *                         2.8 GHz. Without it the least is higher.
    * @param frame            What a frame of the signal looks like; the
    *                         default is dp_ccsds_415_frame_default(), one
    *                         period of the point. NULL reads no frames.

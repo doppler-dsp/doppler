@@ -164,6 +164,15 @@ is_cont_dsss (const dp_wfm_source_t *src)
   return src->type == DP_WFM_SYNTH_DSSS && src->symbol_rate > 0.0;
 }
 
+/* A continuous dsss stream with no frame: its data source is one bit per
+   data symbol. A carried description makes it a stream of frames, one after
+   another (doppler#3083). */
+static int
+is_raw_cont (const dp_wfm_source_t *src)
+{
+  return is_cont_dsss (src) && !src->frame;
+}
+
 /* sps is samples per CHIP for dsss, so chip_rate = fs/sps, and the data
    clock is symbol_rate -- non-integer, which is the asynchronicity.
 
@@ -200,7 +209,8 @@ static int type_can_frame (const dp_wfm_source_t *src);
 static int
 fixed_frame (const dp_wfm_source_t *src)
 {
-  return src->frame && !has_data (src) && type_can_frame (src);
+  return src->frame && !has_data (src)
+         && (type_can_frame (src) || is_cont_dsss (src));
 }
 
 /* Bits per frame of a data source on the COMMON frame: `data_len`, or 0 to
@@ -319,7 +329,14 @@ window_error (const dp_wfm_source_t *src)
     return "a code-only stream (dsss_code_only, a scene's code_only) "
            "already sends the code alone on every symbol, so a code-only "
            "window changes nothing: drop one";
-  if (w == f && has_data (src))
+  /* A description may open with its own run of code alone: a field named
+     "gap", as dp_ccsds_415_frame_desc()'s is. The window would add a second
+     one, on a clock of its own. */
+  if (src->frame && dp_wfm_frame_field_index (src->frame, "gap") >= 0)
+    return "the frame description has a \"gap\" field, which sends the code "
+           "alone, and code_only_symbols with frame_symbols sends it alone "
+           "again: drop the two, or describe the frame without its gap";
+  if (w == f && (has_data (src) || src->frame))
     return "code_only_symbols equal to frame_symbols leaves no data "
            "symbol, so the data source would never be sent: shorten the "
            "window";
@@ -352,6 +369,9 @@ dp_wfm_source_error (const dp_wfm_source_t *src)
   if (src->dsss_code_only && has_data (src))
     return "--code-only sends a continuous-dsss code alone, so a data "
            "source (--data or --data-from-file) would be ignored: drop one";
+  if (src->dsss_code_only && src->frame && is_cont_dsss (src))
+    return "a code-only stream (dsss_code_only, a scene's code_only) sends "
+           "the code alone, so its frame would be ignored: drop one";
   const char *window_why = window_error (src);
   if (window_why)
     return window_why;
@@ -410,10 +430,10 @@ dp_wfm_source_frame_error (const dp_wfm_source_t *src)
            "use --acq-code/--sync/--crc for the common frame";
   if (src->type == DP_WFM_SYNTH_DSSS)
     {
-      /* A CONTINUOUS dsss stream has no frame at all; the CLI and the
-         composer refuse the burst-frame flags alongside --symbol-rate before
-         reaching here, so there is nothing left to check. */
-      if (src->symbol_rate > 0.0)
+      /* A CONTINUOUS dsss stream has a frame only when it carries a
+         description. Without one its data is one bit per symbol, and there
+         is nothing left to check. */
+      if (is_raw_cont (src))
         return NULL;
       /* A burst SPREADS its frame, so frame bits without a code are not a
          geometry this can build. It used to leave a zero-length capture and
@@ -558,7 +578,7 @@ source_frame (const dp_wfm_source_t *src, dp_wfm_frame_desc_t *d)
 static const char *
 data_error (const dp_wfm_source_t *src)
 {
-  if (is_cont_dsss (src))
+  if (is_raw_cont (src))
     {
       /* No frame: one bit per data symbol, so the frame's rows have nothing
          to mean here, and each says so rather than being ignored. */
@@ -802,9 +822,12 @@ typedef struct
      codes (dp_wfm_dsss_desc_chips_data). `dcode` NULL is a plain frame. */
   uint8_t *acq, *dcode;
   size_t   an, acq_reps, dn;
-  /* No frame at all (continuous dsss): the chunk IS the bits, copied as
-     drawn -- one data bit per pull. */
+  /* No frame at all (continuous dsss without a description): the chunk IS
+     the bits, copied as drawn -- one data bit per pull. */
   int raw;
+  /* A continuous dsss stream, framed or raw: the synth holds the pattern
+     dp_wfm_synth_set_dsss_cont() gave it, and pull_park sets no other. */
+  int cont;
 } data_pull_t;
 
 static void
@@ -929,9 +952,10 @@ static int
 pull_park (dp_wfm_synth_state_t *syn, data_pull_t *p, size_t n, int modulation)
 {
   uint8_t *blank = dp_xcalloc (n, 1);
-  /* A raw pull's placeholder is the payload dp_wfm_synth_set_dsss_cont()
-     already installed; a frame's or a burst's is set here. */
-  const int rc = p->raw ? 0
+  /* A continuous stream's placeholder is the payload
+     dp_wfm_synth_set_dsss_cont() already installed; a frame's or a burst's
+     is set here. */
+  const int rc = p->cont ? 0
                  : p->dcode
                      ? dp_wfm_synth_set_dsss_chips (syn, blank, n)
                      : dp_wfm_synth_set_bits (syn, blank, n, modulation);
@@ -939,7 +963,7 @@ pull_park (dp_wfm_synth_state_t *syn, data_pull_t *p, size_t n, int modulation)
   /* Only a bits synth is fed FRAMES (set_bits is a no-op on any other, so
      the type is checked here, where every kind of pull parks); a dsss
      pull is checked by set_refill, which takes a dsss synth. */
-  if (rc != 0 || (!p->dcode && !p->raw && syn->wtype != DP_WFM_SYNTH_BITS)
+  if (rc != 0 || (!p->dcode && !p->cont && syn->wtype != DP_WFM_SYNTH_BITS)
       || dp_wfm_synth_set_refill (syn, data_pull_refill, p, data_pull_free)
              != 0)
     {
@@ -949,6 +973,49 @@ pull_park (dp_wfm_synth_state_t *syn, data_pull_t *p, size_t n, int modulation)
   (void)dp_wfm_synth_set_refill_state (syn, &data_pull_state);
   syn->bit_idx = syn->n_bits;
   return 0;
+}
+
+/* A continuous stream that carries a description: its data symbols are the
+   frame's bits, frame after frame, each drawn over the next chunk of the
+   data source when its first bit is due. With no data source the frame is
+   fixed bits, sent once, as on every other type. */
+static int
+attach_cont_frame (dp_wfm_synth_state_t *syn, const dp_wfm_source_t *src,
+                   const uint8_t *code, size_t code_len, double cps)
+{
+  const dp_wfm_frame_desc_t *d = src->frame;
+  dp_wfm_frame_desc_layout_t l;
+  if (dp_wfm_frame_desc_layout (d, &l) != 0 || l.out_bits == 0)
+    return -1;
+  dp_wfm_frame_ops_t ops;
+  dp_ccsds_tm_frame_ops (&ops, NULL);
+  const int drawn = has_data (src);
+  uint8_t  *bits  = dp_xcalloc (l.out_bits, 1);
+  int       rc    = 0;
+  if (!drawn
+      && dp_wfm_frame_assemble (d, &ops, bits, l.out_bits) != l.out_bits)
+    rc = -1;
+  /* With a data source these bits are a placeholder of the frame's length,
+     never sent: pull_park leaves the cursor at its end. */
+  if (rc == 0)
+    rc = dp_wfm_synth_set_dsss_cont (syn, code, code_len, cps,
+                                     DP_WFM_DSSS_DATA_BITS, bits, l.out_bits);
+  free (bits);
+  if (rc != 0 || !drawn)
+    return rc;
+  const int i = dp_wfm_frame_desc_data_field (d, NULL);
+  if (i < 0)
+    return -1;
+  data_pull_t *p = pull_new (
+      d, &ops,
+      dp_wfm_data_create_seq (src->data_from_file ? NULL : &src->data,
+                              src->data_from_file, d->field[i].seq.len,
+                              &src->fill, NULL),
+      DP_WFM_DATA_UNPACED);
+  if (!p)
+    return -1;
+  p->cont = 1;
+  return pull_park (syn, p, l.out_bits, 0);
 }
 
 int
@@ -976,6 +1043,12 @@ dp_wfm_source_attach_dsss (dp_wfm_synth_state_t  *syn,
       uint8_t     *dchp = seq_to_chips (&src->data_code, &dn);
       if (!dchp)
         return -1;
+      if (src->frame)
+        {
+          const int rc = attach_cont_frame (syn, src, dchp, dn, cps);
+          free (dchp);
+          return rc;
+        }
       if (has_data (src))
         {
           /* A data source (doppler#1719): no frame, so one bit per pull,
@@ -1000,6 +1073,7 @@ dp_wfm_source_attach_dsss (dp_wfm_synth_state_t  *syn,
           p->chunk_bits  = 1;
           p->chunk       = dp_xmalloc (1);
           p->raw         = 1;
+          p->cont        = 1;
           return pull_park (syn, p, 1, 0);
         }
       const int mode = src->dsss_code_only ? DP_WFM_DSSS_DATA_NONE
@@ -2259,14 +2333,20 @@ dp_wfm_source_data_samples (const dp_wfm_source_t *src, double fs,
   const uint64_t sps = src->sps > 0 ? (uint64_t)src->sps : 1u;
   if (is_cont_dsss (src))
     {
-      /* A frame here is one data bit, one per data symbol, and the run is
+      /* Without a description a frame here is one data bit; with one it is
+         the frame's bits. Either way a bit is a data symbol, and the run is
          every chip before the symbol after the last: that symbol's edge, on
          the one symbol clock the synth's kernel runs on, so the run ends on
          the chip where the waveform's data does by construction. */
       const double cps = dp_wfm_source_dsss_cps (src, fs);
       if (!(cps >= 1.0))
         return 0;
-      return dp_wfm_dsss_cont_edge (data_symbol_end (src, frames), cps) * sps;
+      dp_wfm_frame_desc_layout_t l = { .out_bits = 1u };
+      if (src->frame && dp_wfm_frame_desc_layout (src->frame, &l) != 0)
+        return 0;
+      return dp_wfm_dsss_cont_edge (data_symbol_end (src, frames * l.out_bits),
+                                    cps)
+             * sps;
     }
   if (wfcell_is (src))
     {
@@ -2316,7 +2396,7 @@ dp_wfm_source_data_frames (const dp_wfm_source_t *src)
   const uint64_t total
       = src->data.len ? (uint64_t)src->data.len
                       : dp_wfm_data_length_bits (NULL, src->data_from_file);
-  if (is_cont_dsss (src))
+  if (is_raw_cont (src))
     return total; /* no frame: one bit per data symbol */
   if (src->type == DP_WFM_SYNTH_FRAMES)
     {

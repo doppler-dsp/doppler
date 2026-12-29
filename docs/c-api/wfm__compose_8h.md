@@ -145,7 +145,7 @@ _Multi-segment waveform composer (Phase B)._ [More...](#detailed-description)
 |  double | [**dp\_wfm\_source\_create\_snr**](#function-dp_wfm_source_create_snr) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \* src, double fs, double snr, int \* snr\_mode) <br>_Resolve a source's (snr, snr\_mode) into the pair to hand to_ `dp_wfm_synth_create()` _._ |
 |  size\_t | [**dp\_wfm\_source\_data\_bits**](#function-dp_wfm_source_data_bits) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \* src, double fs, uint8\_t \* out, size\_t max) <br>_As_ [_**dp\_wfm\_source\_acq\_code\_bits()**_](wfm__compose_8h.md#function-dp_wfm_source_acq_code_bits) _, for_`data` _._ |
 |  size\_t | [**dp\_wfm\_source\_data\_code\_bits**](#function-dp_wfm_source_data_code_bits) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \* src, double fs, uint8\_t \* out, size\_t max) <br>_As_ [_**dp\_wfm\_source\_acq\_code\_bits()**_](wfm__compose_8h.md#function-dp_wfm_source_acq_code_bits) _, for_`data_code` _._ |
-|  uint64\_t | [**dp\_wfm\_source\_data\_frames**](#function-dp_wfm_source_data_frames) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \* src) <br>_Frames a FINITE data source makes,_ `ceil(bits / LEN)` _; 0 for a stream or none. On continuous dsss, which has no frame, its bits._ |
+|  uint64\_t | [**dp\_wfm\_source\_data\_frames**](#function-dp_wfm_source_data_frames) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \* src) <br>_Frames a FINITE data source makes,_ `ceil(bits / LEN)` _; 0 for a stream or none. On continuous dsss with no carried description, its bits._ |
 |  int | [**dp\_wfm\_source\_data\_is\_stream**](#function-dp_wfm_source_data_is_stream) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \* src) <br>_Whether a source's data is a stream:_ `data_from_file` _is_`-` _._ |
 |  uint64\_t | [**dp\_wfm\_source\_data\_samples**](#function-dp_wfm_source_data_samples) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \* src, double fs, uint64\_t frames) <br>_Samples the first_ `frames` _frames of a source's data occupy; 0 with no data._ |
 |  double | [**dp\_wfm\_source\_dsss\_cps**](#function-dp_wfm_source_dsss_cps) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \* src, double fs) <br>_Chips per data symbol of a CONTINUOUS dsss source at_ `fs` _._ |
@@ -2983,7 +2983,7 @@ The bits the field holds, or 0.
 
 ### function dp\_wfm\_source\_data\_frames 
 
-_Frames a FINITE data source makes,_ `ceil(bits / LEN)` _; 0 for a stream or none. On continuous dsss, which has no frame, its bits._
+_Frames a FINITE data source makes,_ `ceil(bits / LEN)` _; 0 for a stream or none. On continuous dsss with no carried description, its bits._
 ```C++
 uint64_t dp_wfm_source_data_frames (
     const dp_wfm_source_t * src
@@ -3025,7 +3025,7 @@ A carried `frame` with no data source (`data` / `data_from_file`), on a type tha
 
 **Returns:**
 
-frames (bits, for continuous dsss); 0 for a stream, a source with no data, or a frame with no non-empty data field. 
+frames (bits, for continuous dsss with no description); 0 for a stream, a source with no data, or a frame with no non-empty data field. 
 
 
 
@@ -3093,7 +3093,7 @@ The one length a run with a data source is measured in: a finite run is this ove
 
 * **A frame** (bits, bpsk/qpsk/pn): its output bits at the mapping's bits per symbol (rounded up), times `sps`, per frame.
 * **A dsss burst**: its chips times `sps` (samples per chip), per burst.
-* **Continuous dsss** has no frame: a "frame" is one data bit, one per data symbol, and the run is every chip up to the symbol after the `frames-th` data symbol, at `fs / sps / symbol_rate` chips per symbol  not a whole number, so not a product  times `sps`. Every symbol carries data unless a code-only window is set; then the data pauses through each frame's first `code_only_symbols`, and the run counts every window before the last data symbol (not one after it).
+* **Continuous dsss**: a frame is the carried description's bits, and with no description one data bit. Each bit is one data symbol, and the run is every chip up to the symbol after the last of them, at `fs / sps / symbol_rate` chips per symbol  not a whole number, so not a product  times `sps`. Every symbol carries data unless a code-only window is set; then the data pauses through each frame's first `code_only_symbols`, and the run counts every window before the last data symbol (not one after it).
 
 
 
@@ -3105,7 +3105,7 @@ The one length a run with a data source is measured in: a finite run is this ove
 
 * `src` the source. 
 * `fs` the segment's sample rate (only continuous dsss reads it). 
-* `frames` frames (data bits, for continuous dsss) sent. 
+* `frames` frames (data bits, for continuous dsss with no description) sent. 
 
 
 

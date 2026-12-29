@@ -1645,6 +1645,242 @@ test_continuous_dsss_draws_a_bit_per_symbol (void)
   return 0;
 }
 
+/* Every sample of a one-source scene, into a buffer the caller frees. */
+static float _Complex *
+cont_render (dp_wfm_source_t *src, double fs, size_t max, size_t *n)
+{
+  dp_wfm_segment_t        seg = { .sources = src, .n_sources = 1, .fs = fs };
+  dp_wfm_compose_state_t *c   = dp_wfm_compose_create (&seg, 1, 0, 0);
+  *n                          = 0;
+  if (!c)
+    return NULL;
+  float _Complex *x = calloc (max, sizeof *x);
+  size_t          got;
+  /* An odd block, so frame edges fall anywhere in one. */
+  while (x && *n < max
+         && (got = dp_wfm_compose_execute (c, x + *n,
+                                           max - *n < 97 ? max - *n : 97))
+                > 0)
+    *n += got;
+  dp_wfm_compose_destroy (c);
+  return x;
+}
+
+/* doppler#3083: a frame description on a continuous dsss source used to be
+   dropped without a word. The stream is now the description's frames one
+   after another, each over the next chunk of the data source: sample for
+   sample what the same bits send as a raw data source, which is the path
+   test_continuous_dsss_draws_a_bit_per_symbol holds to the chips. */
+static int
+test_continuous_dsss_sends_frames (void)
+{
+  static const uint8_t code[5] = { 1, 1, 0, 1, 0 };
+  static const uint8_t sync[5] = { 1, 1, 1, 0, 1 };
+  uint8_t              bits[48];
+  six_bits (bits);
+  const double       fs = 1e6, rate = fs / 3.7;
+  const dp_wfm_seq_t sq
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync, .len = 5 };
+  const dp_wfm_seq_t  dq = { .kind = DP_WFM_SEQ_DATA, .len = 16 };
+  dp_wfm_frame_desc_t d;
+  DP_REQUIRE (dp_wfm_frame_fixed (&d, NULL, 0, &sq, &dq, 1) == 0);
+  enum
+  {
+    FRAME = 5 + 16 + 16,
+    MAX   = 4096
+  };
+  /* 40 bits in 16-bit frames: two whole, and one padded from the fill. */
+  static const uint8_t zero[1] = { 0 };
+  uint8_t              want[3 * FRAME], chunk[16];
+  for (size_t k = 0; k < 3; k++)
+    {
+      for (size_t i = 0; i < 16; i++)
+        chunk[i] = 16 * k + i < 40 ? bits[16 * k + i] : 0;
+      DP_REQUIRE (
+          dp_wfm_frame_assemble_data (&d, NULL, chunk, want + k * FRAME, FRAME)
+          == FRAME);
+    }
+
+  dp_wfm_source_t raw = data_line ();
+  raw.type            = DP_WFM_SYNTH_DSSS;
+  raw.symbol_rate     = rate;
+  raw.data_len        = 0;
+  raw.data_code
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = code, .len = 5 };
+  dp_wfm_source_t src = raw;
+  raw.data            = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
+                                        .bits = want,
+                                        .len  = sizeof want };
+  src.frame           = &d;
+  src.data
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 40 };
+  src.fill
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = zero, .len = 1 };
+  DP_REQUIRE_MSG (dp_wfm_source_error (&src) == NULL,
+                  "a description on continuous dsss is a source");
+  size_t          n = 0, m = 0;
+  float _Complex *a = cont_render (&src, fs, MAX, &n);
+  float _Complex *b = cont_render (&raw, fs, MAX, &m);
+  DP_REQUIRE (a && b && m);
+  DP_CHECK_MSG (dp_wfm_source_data_frames (&src) == 3
+                    && dp_wfm_source_data_samples (&src, fs, 3) == m,
+                "three frames, and the run is their symbols");
+  DP_CHECK_MSG (n == m && memcmp (a, b, m * sizeof *a) == 0,
+                "the stream is the assembled frames, each with fresh data");
+
+  /* The same from stdin, whose end pads and ends the run. */
+  int p[2];
+  DP_REQUIRE (t_pipe (p) == 0);
+  DP_REQUIRE (t_write (p[1], SIX, 5) == 5);
+  t_close (p[1]);
+  const int saved = t_dup (0);
+  DP_REQUIRE (saved >= 0 && t_dup2 (p[0], 0) == 0);
+  t_close (p[0]);
+  dp_wfm_source_t in = src;
+  in.data            = (dp_wfm_seq_t){ 0 };
+  in.data_from_file  = "-";
+  size_t          k  = 0;
+  float _Complex *c  = cont_render (&in, fs, MAX, &k);
+  t_dup2 (saved, 0);
+  t_close (saved);
+  DP_CHECK_MSG (c && k == m && memcmp (c, b, m * sizeof *c) == 0,
+                "stdin sends the same frames and ends with its last");
+  free (c);
+
+  /* Paced, with the producer paused after one frame's bits: the next frame
+     is an idle one, its data field the fill. A stream with no description
+     has no such frame, and wfmgen refuses it under --realtime. */
+  DP_REQUIRE (t_pipe (p) == 0);
+  DP_REQUIRE (t_write (p[1], SIX, 2) == 2);
+#ifndef _WIN32
+  /* so a run that waits for the pipe fails here and does not hang */
+  DP_REQUIRE (fcntl (p[0], F_SETFL, O_NONBLOCK) == 0);
+#endif
+  const int keep = t_dup (0);
+  DP_REQUIRE (keep >= 0 && t_dup2 (p[0], 0) == 0);
+  t_close (p[0]);
+  uint8_t two[2 * FRAME];
+  memcpy (two, want, FRAME);
+  memset (chunk, 0, sizeof chunk);
+  DP_REQUIRE (dp_wfm_frame_assemble_data (&d, NULL, chunk, two + FRAME, FRAME)
+              == FRAME);
+  dp_wfm_source_t tr         = raw;
+  tr.data                    = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
+                                               .bits = two,
+                                               .len  = sizeof two };
+  size_t                  nt = 0;
+  float _Complex         *t  = cont_render (&tr, fs, MAX, &nt);
+  dp_wfm_segment_t        ps = { .sources = &in, .n_sources = 1, .fs = fs };
+  dp_wfm_compose_state_t *pc = dp_wfm_compose_create (&ps, 1, 0, 0);
+  DP_REQUIRE (t && nt && pc);
+  dp_wfm_compose_set_data_pacing (pc, DP_WFM_DATA_PACED);
+  float _Complex live[MAX];
+  const size_t nl = dp_wfm_compose_execute (pc, live, nt);
+  DP_CHECK_MSG (nl == nt && memcmp (live, t, nt * sizeof *t) == 0,
+                "a paused producer gets an idle frame, not a wait");
+  dp_wfm_compose_destroy (pc);
+  t_dup2 (keep, 0);
+  t_close (keep);
+  t_close (p[1]);
+  free (t);
+
+  /* Resumed inside the second frame, from a blob, into a synth that has
+     drawn none of it. */
+  dp_wfm_synth_state_t *s0 = dp_wfm_source_to_synth (&src, fs);
+  dp_wfm_synth_state_t *s1 = dp_wfm_source_to_synth (&src, fs);
+  DP_REQUIRE (s0 && s1);
+  const size_t at = (size_t)((FRAME + 9) * 3.7);
+  float _Complex x[MAX], y[MAX];
+  dp_wfm_synth_steps (s0, x, at);
+  void *blob = malloc (dp_wfm_synth_state_bytes (s0));
+  DP_REQUIRE (blob);
+  dp_wfm_synth_get_state (s0, blob);
+  DP_REQUIRE_MSG (dp_wfm_synth_set_state (s1, blob) == 0,
+                  "a framed continuous synth restores");
+  dp_wfm_synth_steps (s1, y, m - at);
+  DP_CHECK_MSG (memcmp (y, b + at, (m - at) * sizeof *y) == 0,
+                "and it resumes mid-frame on the same samples");
+  free (blob);
+  dp_wfm_synth_destroy (s0);
+  dp_wfm_synth_destroy (s1);
+
+  /* A frame of fixed bits needs no data source: sent once, as elsewhere. */
+  const dp_wfm_seq_t fq
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 16 };
+  dp_wfm_frame_desc_t f;
+  DP_REQUIRE (dp_wfm_frame_fixed (&f, NULL, 0, &sq, &fq, 1) == 0);
+  dp_wfm_source_t once = src;
+  once.frame           = &f;
+  once.data = once.fill = (dp_wfm_seq_t){ 0 };
+  raw.data.len          = FRAME;
+  size_t          na = 0, nb = 0;
+  float _Complex *fa = cont_render (&once, fs, MAX, &na);
+  float _Complex *fb = cont_render (&raw, fs, MAX, &nb);
+  DP_CHECK_MSG (fa && fb && na && na == nb
+                    && memcmp (fa, fb, nb * sizeof *fa) == 0,
+                "a frame of fixed bits is sent once");
+  free (fa);
+  free (fb);
+  free (a);
+  free (b);
+
+  /* What the description decides is refused by name. */
+  const char     *why;
+  dp_wfm_source_t r = src;
+  r.data            = (dp_wfm_seq_t){ 0 };
+  why               = dp_wfm_source_error (&r);
+  DP_CHECK_MSG (why && strstr (why, "draws from a data source"),
+                "a data field with no data source is refused");
+  r      = src;
+  r.fill = (dp_wfm_seq_t){ 0 };
+  why    = dp_wfm_source_error (&r);
+  DP_CHECK_MSG (why && strstr (why, "no --fill"),
+                "a last frame left short is refused");
+  r                = once;
+  r.dsss_code_only = 1;
+  why              = dp_wfm_source_error (&r);
+  DP_CHECK_MSG (why && strstr (why, "frame would be ignored"),
+                "a frame beside code_only is refused");
+
+  /* The code-only window beside a description: the data pauses through it,
+     so it is allowed, unless the description has a gap of its own. */
+  r                   = src;
+  r.code_only_symbols = 3;
+  r.frame_symbols     = 3 + FRAME;
+  DP_REQUIRE_MSG (dp_wfm_source_error (&r) == NULL,
+                  "a window beside a description with no gap is a source");
+  DP_CHECK_MSG (dp_wfm_source_data_samples (&r, fs, 3)
+                    == dp_wfm_dsss_cont_edge (3 * (3 + FRAME), fs / rate),
+                "and the run counts every window before the last bit");
+  dp_ccsds_415_frame_t g;
+  DP_REQUIRE (dp_ccsds_415_frame_desc (&g, NULL, 2, NULL) == 0);
+  r.frame = &g.desc;
+  why     = dp_wfm_source_error (&r);
+  DP_CHECK_MSG (why && strstr (why, "\"gap\"")
+                    && strstr (why, "code_only_symbols"),
+                "a second gap is refused, and the sentence names both");
+  r.code_only_symbols = r.frame_symbols = 0;
+  DP_CHECK_MSG (dp_wfm_source_error (&r) == NULL,
+                "the 415 description alone is a source");
+
+  /* And its stream is dp_ccsds_415_period()'s, period after period. */
+  static uint8_t per[3 * 700];
+  size_t         np = 0;
+  r.data.len        = 48;
+  for (size_t q = 0; q < 3; q++)
+    np += dp_ccsds_415_period (NULL, bits + 16 * q, 2, per + np,
+                               sizeof per - np, NULL, NULL);
+  raw.data
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = per, .len = np };
+  a = cont_render (&r, fs, 16384, &n);
+  b = cont_render (&raw, fs, 16384, &m);
+  DP_CHECK_MSG (a && b && m && n == m && memcmp (a, b, m * sizeof *a) == 0,
+                "the 415 periods, end to end");
+  free (a);
+  free (b);
+  return 0;
+}
+
 /* The per-frame code-only window (doppler#1294) on a source, so the public
    Synth and a scene reach what only the raw synth did. The source carries it
    to the synth unchanged, each rule is refused by name, and a data source's
@@ -6337,6 +6573,8 @@ main (void)
   if (test_a_record_replays_its_data_by_hash ())
     return 1;
   if (test_continuous_dsss_draws_a_bit_per_symbol ())
+    return 1;
+  if (test_continuous_dsss_sends_frames ())
     return 1;
   if (test_continuous_dsss_code_only_window ())
     return 1;

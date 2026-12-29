@@ -803,6 +803,25 @@ On rare occasions, when two emitters cross, a receiver can stay on the wrong car
 Each is the full class with the point's numbers, byte for byte:
 `src/doppler/examples/ccsds415_receiver.py` shows it and checks it.
 
+**To send frames to it, and read them back,** describe one period with
+`Ccsds415Frame`: the code-only gap, the acquisition and start sequences, and
+a transfer frame of `data_octets` octets. A continuous DSSS source takes it as
+its `frame=` and sends period after period, each with the next octets of its
+`data=`. The same object checks and reads what the receiver gives you:
+
+```python
+import numpy as np
+from doppler.wfm import Ccsds415Frame
+
+frame = Ccsds415Frame(100)                         # 100 data octets a frame
+period = frame.bits(np.zeros(800, np.uint8))       # one period, as bits
+assert frame.crc_ok(period) == 1
+assert frame.read_field(period, "scid") == 42
+```
+
+`src/doppler/examples/ccsds415_frames.py` sends six frames in noise and reads
+back the four that arrive whole after the receiver has locked.
+
 To build a signal at the point, or to size something else for it, read the
 numbers rather than typing them.
 [`ccsds415_point()`][doppler.ccsds.ccsds415_point] returns them at a carrier

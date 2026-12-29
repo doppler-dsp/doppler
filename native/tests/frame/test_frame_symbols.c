@@ -24,9 +24,12 @@ __attribute__((used))
 #endif
 const jm_any_fn jm_bound_symbols_frame[] = {
     (jm_any_fn)dp_frame_create,
+    (jm_any_fn)dp_frame_create_ccsds415,
     (jm_any_fn)dp_frame_destroy,
     (jm_any_fn)dp_frame_bits_max_out,
     (jm_any_fn)dp_frame_bits,
+    (jm_any_fn)dp_frame_bits_data_max_out,
+    (jm_any_fn)dp_frame_bits_data,
     (jm_any_fn)dp_frame_crc_ok,
     (jm_any_fn)dp_frame_create_desc,
     (jm_any_fn)dp_frame_add_field,

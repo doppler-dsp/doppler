@@ -131,12 +131,14 @@ bits per frame, each frame carrying the **next** chunk (with its own CRC
 under `--crc crc16`), until the source ends. This is how a message, a file or a pipe is sent as a
 sequence of frames rather than as one pattern cycled. It works on the framed
 types (`bits`, `bpsk`, `qpsk`, `pn`) and on a DSSS burst, where each burst
-is the preamble then the next chunk's frame, spread. **Continuous DSSS** has
-no frame: each data symbol carries the next bit, so `--data-len` and
-`--fill` do not apply and are refused, a finite source ends the run with its
-last data symbol, and `--realtime` over stdin is refused (there is no idle
-frame to send while the pipe pauses). With no data source it sends its
-seeded PRBS, as it always has.
+is the preamble then the next chunk's frame, spread. **Continuous DSSS**
+sends one frame after another when you carry a description (`--frame FILE`,
+a scene's `"frame"`, Python's `frame=`), each frame over the next chunk, one
+bit per data symbol. Without one it has no frame: each data symbol carries
+the next bit, `--data-len` and `--fill` are refused, a finite source ends the
+run with its last data symbol, and `--realtime` over stdin is refused (there
+is no idle frame to send while the pipe pauses). With neither it sends its
+seeded PRBS.
 
 **A paced producer must stay ahead.** Under `--realtime`, a frame's data has
 to be in the pipe when its block is computed, up to one 4096-sample block

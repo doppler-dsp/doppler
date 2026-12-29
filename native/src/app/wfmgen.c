@@ -339,11 +339,13 @@ static const char USAGE[]
       "  data symbol (fs/symbol_rate samples). Data source: default PRBS\n"
       "  (seeded PN a receiver regenerates), --code-only for the pure\n"
       "  code, or --data / --data-from-file, one bit per data symbol (no\n"
-      "  frame, so --data-len and --fill are refused). --frame-symbols F\n"
+      "  frame, so --data-len and --fill are refused). --frame FILE sends\n"
+      "  frames instead, one after another, each over the next chunk of the\n"
+      "  data source. --frame-symbols F\n"
       "  --code-only-symbols W frame the stream: the first W of every F\n"
       "  symbols carry the code alone and the data pauses through them,\n"
       "  so a searcher can integrate the pure code. Rejects the\n"
-      "  burst-frame flags (--acq-code/--sync/--crc/--frame) and --code-only\n"
+      "  burst-frame flags (--acq-code/--sync/--crc) and --code-only\n"
       "  with a data source. --data-code (above) is "
       "required.\n" DP_WFM_SURFACE_HELP_DSSS_CONT "\n"
       "OFDM (--type ofdm)\n"
@@ -1484,11 +1486,12 @@ check_continuous_dsss (const wfmgen_opts_t *o)
                              "--data-code\n");
       return 2;
     }
-  if (o->src.acq_code.len || o->sync.len || o->src.frame || o->crc_set)
+  if (o->src.acq_code.len || o->sync.len || o->crc_set)
     {
-      (void)fprintf (stderr, "error: --acq-code/--sync/--crc/--frame are "
+      (void)fprintf (stderr, "error: --acq-code/--sync/--crc are "
                              "burst-frame flags, meaningless with "
-                             "--symbol-rate\n");
+                             "--symbol-rate: --frame FILE describes the "
+                             "frames of a continuous stream\n");
       return 2;
     }
   return 0;
@@ -1650,10 +1653,10 @@ check_source (wfmgen_opts_t *o)
   if (has_data)
     {
       /* Paced, a pause in a pipe is an idle frame -- and continuous dsss
-         has no frame, so it has nothing to send while it waits: the output
-         would fall behind the clock it is paced to. */
+         without --frame has none, so it has nothing to send while it waits:
+         the output would fall behind the clock it is paced to. */
       if (o->realtime && o->src.type == DP_WFM_SYNTH_DSSS
-          && o->src.symbol_rate > 0.0
+          && o->src.symbol_rate > 0.0 && !o->src.frame
           && dp_wfm_source_data_is_stream (&o->src))
         {
           (void)fprintf (stderr,

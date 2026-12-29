@@ -211,6 +211,8 @@ expect_contains(wg_cono_cap.sigmf-meta "\"wfmgen:data\":\"none\"")
 #     and --continuous with SigMF (the sidecar can't be written for an unbounded
 #     stream).
 expect_exit(2 --type dsss --data-code ${DC} --symbol-rate 2700 --acq-code ${DC})
+expect_exit(2 --type dsss --data-code ${DC} --symbol-rate 2700 --sync 1011)
+expect_exit(2 --type dsss --data-code ${DC} --symbol-rate 2700 --crc crc16)
 expect_exit(2 --type dsss --data-code ${DC} --symbol-rate 2700 --code-only --data 1011)
 expect_exit(2 --type dsss --symbol-rate 2700 --sps 2)   # no --data-code
 expect_exit(2 --type dsss --data-code ${DC} --symbol-rate 0)

@@ -2,7 +2,7 @@
 """Check bootstrap.toml's ``cmd`` escape hatches.
 
 A ``cmd = [...]`` section replaces a package list with a command
-``install-deps`` runs verbatim. Four things about one can go wrong without
+``install-deps`` runs verbatim. Five things about one can go wrong without
 anything else noticing:
 
 1. **The TOML reader cuts it short.** just-runit's reader ends a string at
@@ -33,9 +33,11 @@ anything else noticing:
    is a real nats-server archive but not the pinned bytes, an unpinned
    arch and a failed download must all fail and install nothing; an older
    version already there must still download; the pinned version already
-   there must succeed without a download. The Windows on Arm archive's hash
-   is a table of its own, ``[nats-arm64.winget]``, which a CI job reads; the
-   version it says it is of must be the pinned one, or a bump would pass
+   there must succeed without a download. A curl older than 7.71 does not
+   know ``--retry-all-errors``: the download must work with one, without
+   the option. The Windows on Arm archive's hash is a table of its own,
+   ``[nats-arm64.winget]``, which a CI job reads; the version it says it is
+   of must be the pinned one, or a bump would pass
    here and turn that job red.
 
 4. **``bench.apt`` installs the wrong compiler, or none.** That command
@@ -45,6 +47,13 @@ anything else noticing:
    must issue exactly the update (with the stall options), the install, and
    the two alternatives calls, in that order; a failed update, a failed
    install or a failed --install must each stop before the step after it.
+
+5. **``epel.dnf`` runs too late, or where it must not.** It adds the
+   repository that ``dev``'s ccache and patchelf are in on the RHEL family
+   (#4250), so ``[tools.install-deps]`` must list it before ``dev``. It is
+   run against stubbed ``rpm`` and ``dnf``: Fedora, and a box that has EPEL,
+   must see no dnf call; a distribution without the package gets Fedora's
+   rpm for its major version; and when that fails too, so must the command.
 
 Usage
 -----
@@ -162,6 +171,8 @@ def _run_case(cmd: list[str], omit: tuple, env: dict) -> int:
 NATS_STUBS = {
     "uname": "printf '%s\\n' \"$UNAME_M\"\n",
     "curl": (
+        'case "$OLD_CURL $*" in 1*--retry-all-errors*) exit 2;; esac\n'
+        'case "$*" in *--version*) exit 0;; esac\n'
         'touch "$MARK"\n'
         '[ -n "${CURL_RC:-}" ] && exit "$CURL_RC"\n'
         "while [ $# -gt 0 ]; do\n"
@@ -186,6 +197,13 @@ NATS_CASES = [
     (
         "the download fails",
         {"UNAME_M": "x86_64", "CURL_RC": "22"},
+        None,
+        False,
+        True,
+    ),
+    (
+        "a curl without --retry-all-errors",
+        {"UNAME_M": "x86_64", "OLD_CURL": "1"},
         None,
         False,
         True,
@@ -436,6 +454,62 @@ def _check_bench(doc: dict) -> list[str]:
     return errors
 
 
+_EPEL = "install -y epel-release"
+_EPEL_URL = (
+    "install -y https://dl.fedoraproject.org/pub/epel/"
+    "epel-release-latest-9.noarch.rpm"
+)
+# (name, what `rpm -E %rhel` prints, EPEL is there, how many dnf calls fail,
+# should succeed, the dnf calls)
+EPEL_CASES = [
+    ("Fedora", "%rhel", False, 0, True, []),
+    ("EPEL is there", "9", True, 0, True, []),
+    ("AlmaLinux", "9", False, 0, True, [_EPEL]),
+    ("RHEL, without the package", "9", False, 1, True, [_EPEL, _EPEL_URL]),
+    ("no network", "9", False, 2, False, [_EPEL, _EPEL_URL]),
+]
+
+
+def _check_epel(doc: dict) -> list[str]:
+    """Errors for [epel.dnf]: its place in the order, and every case."""
+    cmd = doc.get("epel", {}).get("dnf", {}).get("cmd")
+    if not cmd:
+        return ["[epel.dnf] has no cmd to check"]
+    errors = []
+    groups = doc["tools"]["install-deps"]["groups"]
+    if "epel" not in groups[: groups.index("dev")]:
+        errors.append("[tools.install-deps] does not list epel before dev")
+    stubs = {
+        "sudo": 'exec "$@"\n',
+        "rpm": 'case $1 in -E) echo "$RHEL";; *) exit "$HAS_EPEL";; esac\n',
+        "dnf": (
+            'echo "$*" >> "$LOG"\n'
+            'n=$(wc -l < "$LOG"); test "$n" -gt "$FAILS"\n'
+        ),
+    }
+    for name, rhel, there, fails, ok, want in EPEL_CASES:
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "dnf.log"
+            for stub, body in stubs.items():
+                (Path(d) / stub).write_text("#!/bin/sh\n" + body)
+                (Path(d) / stub).chmod(0o755)
+            env = {
+                "PATH": f"{d}{os.pathsep}/usr/bin{os.pathsep}/bin",
+                "LOG": str(log),
+                "RHEL": rhel,
+                "HAS_EPEL": str(int(not there)),
+                "FAILS": str(fails),
+            }
+            rc = subprocess.run(cmd, env=env, capture_output=True).returncode
+            calls = log.read_text().splitlines() if log.exists() else []
+        if (rc == 0) != ok or calls != want:
+            errors.append(
+                f"[epel.dnf] {name}: rc={rc}, dnf calls {calls or '(none)'}, "
+                f"want {'exit 0' if ok else 'fail'} and {want or '(none)'}"
+            )
+    return errors
+
+
 def main() -> int:
     doc = tomllib.loads(BOOTSTRAP_TOML.read_text(encoding="utf-8"))
     errors = _forbidden_characters(doc)
@@ -457,6 +531,7 @@ def main() -> int:
 
     errors += _check_nats(doc)
     errors += _check_bench(doc)
+    errors += _check_epel(doc)
 
     if errors:
         print("bootstrap-cmd-check: FAIL")
@@ -467,7 +542,7 @@ def main() -> int:
         f"bootstrap-cmd-check: every cmd is reader-safe; [clang-rt.apt] "
         f"passes {len(CASES)} stubbed case(s); the [nats.*] copies are one "
         f"pin and pass {len(NATS_CASES)}; [bench.apt] passes "
-        f"{len(BENCH_CASES)}"
+        f"{len(BENCH_CASES)}; [epel.dnf] passes {len(EPEL_CASES)}"
     )
     return 0
 

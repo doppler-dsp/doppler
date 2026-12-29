@@ -46,8 +46,27 @@ git clone --branch v0.95.0 https://github.com/doppler-dsp/doppler && cd doppler
 
 ### Fedora / RHEL (incl. Rocky, AlmaLinux)
 
+On RHEL, Rocky, AlmaLinux and CentOS Stream, `ccache` is in EPEL, so add that
+first. Fedora needs no such step, and `make install-deps` does it by itself.
+
+<!-- docs-snippet: no-exec=changes the system's package sources -->
+
+```sh
+sudo dnf install epel-release
+```
+
 ```sh
 --8<-- "tests/install/build-dnf-deps.sh:install"
+```
+
+On version 8 of these, `python3` is 3.6, which is too old for `make test` and
+`make pyext`. They then take a newer Python from uv, which `make install-deps`
+installs. If you installed the packages by hand, add it:
+
+<!-- docs-snippet: no-exec=installs uv into ~/.local/bin -->
+
+```sh
+make install-uv-pin
 ```
 
 ### openSUSE (Leap / Tumbleweed)

@@ -129,12 +129,23 @@ def test_a_uv_toml_pin_is_a_second_declaration(tmp_path: Path) -> None:
     assert "uv.toml" in r.stdout
 
 
-def test_print_version_is_the_makefiles_reader(tmp_path: Path) -> None:
-    r = _run(_seed(tmp_path), "--print-version")
-    assert (r.returncode, r.stdout) == (0, "0.12.24\n")
-    bad = _run(_seed(tmp_path / "b", pyproject=""), "--print-version")
-    assert bad.returncode == 1
-    assert bad.stdout == ""
+def test_make_and_the_gate_read_the_pin_alike(tmp_path: Path) -> None:
+    """And without a Python, which a clean AlmaLinux 8 does not have
+    (#4250). Failing cases: another table's key, and a CRLF checkout."""
+    reader = REPO / "scripts" / "uv-pin.sh"
+    text = (
+        '[tool.a]\r\nrequired-version = "==1.2.3"\r\n'
+        '[tool.uv]\r\nrequired-version = "==0.12.24"\r\n'
+    )
+    root = _seed(tmp_path)
+    (root / "pyproject.toml").write_bytes(text.encode())
+    r = subprocess.run(
+        ["sh", reader.as_posix(), (root / "pyproject.toml").as_posix()],
+        capture_output=True,
+        text=True,
+    )
+    assert (r.returncode, r.stdout) == (0, "0.12.24\n"), r.stderr
+    assert "uv 0.12.24" in _run(root).stdout
 
 
 # ── rule 2: setup-uv has one home, and it names the pin file ─────────────────

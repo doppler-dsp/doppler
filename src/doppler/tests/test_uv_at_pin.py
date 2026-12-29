@@ -28,7 +28,7 @@ pytestmark = posix_only("execs #!/bin/sh stubs by path")
 
 REPO = repo_root(__file__)
 PIN = subprocess.run(
-    ["python3", "scripts/check_uv_pin.py", "--print-version"],
+    ["sh", "scripts/uv-pin.sh"],
     cwd=REPO,
     capture_output=True,
     text=True,
@@ -122,10 +122,10 @@ def _fetches(env: dict[str, str]) -> int:
 
 
 def _script(
-    env: dict[str, str], *args: str, python: str = "python3"
+    env: dict[str, str], *args: str
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["sh", "scripts/uv-at-pin.sh", python, *args],
+        ["sh", "scripts/uv-at-pin.sh", *args],
         cwd=REPO,
         capture_output=True,
         text=True,
@@ -273,25 +273,6 @@ def test_an_interpreter_path_with_a_backslash_reaches_make_whole(
     env["STUB_PY"] = "D:\\a\\python.exe"
     r = _make(tmp_path, env, goal="exe")
     assert r.stdout == "D:\\a\\python.exe\n", r.stdout + r.stderr
-
-
-def test_a_pin_read_with_a_carriage_return_names_the_same_directory(
-    tmp_path: Path, env: dict[str, str]
-) -> None:
-    """Windows' Python ends its line with \\r\\n (#3824).
-
-    Failing case: without the \\r stripped, it rides into the version
-    asked for, the directory and the version compared, and the directory
-    printed ends in \\r."""
-    # <python> is split into words, as "uv run --no-project python" is.
-    crlf = tmp_path / "crlf-python"
-    _exe(crlf, f"printf '{PIN}\\r\\n'\n")
-    r = _script(env, python=str(crlf))
-    assert (r.returncode, r.stdout) == (0, f"{_pinned(env)}\n"), r.stderr
-    # Read on disk, not from stdout: text mode turns a printed "\r\n" into
-    # "\n", so the directory would look right with the \r still in it.
-    made = os.listdir(f"{env['XDG_CACHE_HOME']}/doppler/uv")
-    assert made == [PIN], made
 
 
 def test_a_native_make_gets_a_windows_path(

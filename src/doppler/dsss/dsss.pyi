@@ -28,7 +28,7 @@ class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, 
     code_locked : int
         Presence flag: the Dll's lock detector.
     locked : int
-        A guide to how reliable the delivered symbols are. It has latency: those after it rises are deemed reliable, some before it may be as well, and some just before it falls may not be. Tracking, with `code_locked`, `carrier_locked`, `demod_carrier_locked`, `symbol_locked` and `sync_locked` all up. It says so of a signal at or above `cn0_dbhz`; a weaker one can decode with this at 0.
+        A guide to how reliable the delivered symbols are. It has latency: those after it rises are deemed reliable, some before it may be as well, and some just before it falls may not be. Tracking, with `code_locked`, `carrier_locked`, `demod_carrier_locked`, `symbol_locked` and `sync_locked` all up. It says so of a signal at or above `cn0_dbhz`; a weaker one can decode with this at 0. With a frame that opens with a gap, take the bits once `polarity_known` is up as well, or take frames(), which needs neither.
     symbol_locked : int
         The symbol detector alone, on `lock_metric`: what the release and the coast act on, with `code_locked`.
     carrier_locked : int
@@ -98,7 +98,9 @@ class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, 
         well, and some just before it falls may not be. Tracking, with
         `code_locked`, `carrier_locked`, `demod_carrier_locked`,
         `symbol_locked` and `sync_locked` all up. It says so of a signal at or
-        above `cn0_dbhz`; a weaker one can decode with this at 0.
+        above `cn0_dbhz`; a weaker one can decode with this at 0. With a frame
+        that opens with a gap, take the bits once `polarity_known` is up as
+        well, or take frames(), which needs neither.
         """
 
     @property
@@ -214,7 +216,7 @@ class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, i
     code_locked : int
         Presence flag: the Dll's lock detector.
     locked : int
-        A guide to how reliable the delivered symbols are. It has latency: those after it rises are deemed reliable, some before it may be as well, and some just before it falls may not be. Tracking, with `code_locked`, `carrier_locked`, `demod_carrier_locked`, `symbol_locked` and `sync_locked` all up. It says so of a signal at or above `cn0_dbhz`; a weaker one can decode with this at 0.
+        A guide to how reliable the delivered symbols are. It has latency: those after it rises are deemed reliable, some before it may be as well, and some just before it falls may not be. Tracking, with `code_locked`, `carrier_locked`, `demod_carrier_locked`, `symbol_locked` and `sync_locked` all up. It says so of a signal at or above `cn0_dbhz`; a weaker one can decode with this at 0. With a frame that opens with a gap, take the bits once `polarity_known` is up as well, or take frames(), which needs neither.
     symbol_locked : int
         The symbol detector alone, on `lock_metric`: what the release and the coast act on, with `code_locked`.
     carrier_locked : int
@@ -284,7 +286,9 @@ class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, i
         well, and some just before it falls may not be. Tracking, with
         `code_locked`, `carrier_locked`, `demod_carrier_locked`,
         `symbol_locked` and `sync_locked` all up. It says so of a signal at or
-        above `cn0_dbhz`; a weaker one can decode with this at 0.
+        above `cn0_dbhz`; a weaker one can decode with this at 0. With a frame
+        that opens with a gap, take the bits once `polarity_known` is up as
+        well, or take frames(), which needs neither.
         """
 
     @property
@@ -2409,11 +2413,15 @@ class DsssReceiver:
 
 @final
 class AsyncDsssReceiver:
-    """Create an AsyncDsssReceiver in the searching state.
+    """Receive the CCSDS 415.1-B-1 link and read its frames:
+    `AsyncDsssReceiver(code)` is the whole call.
 
-    Only `code`/`chip_rate`/`symbol_rate` describe the signal itself. The
-    `refine_*` defaults are sized to close the specification's 4-5 dB, 500 Hz/s
-    combined scenario as they are; a power user can override each one.
+    Every other argument changes something about that link: its rates, its
+    carrier and Doppler, its frame, or how the receiver searches and lets go.
+    The receiver starts out searching.
+
+    The `refine_*` defaults are sized to close the specification's 4-5 dB, 500
+    Hz/s combined scenario as they are; a power user can override each one.
 
     Three of them, `refine_design_margin_db`, `refine_zero_pad` and
     `refine_sequential`, are CarrierAcquisition's alone, and act only where the
@@ -2544,8 +2552,9 @@ class AsyncDsssReceiver:
         1)/2`, rounded down to a 7-smooth length
         (dp_correlator_create_continuous()). And it gives the symbols their
         sign, as dp_async_dsss_receiver_configure_reference() does, where it is
-        long enough to. NULL, or a frame with no gap: D = 1, and the symbols'
-        sign is not known.
+        long enough to: they can turn over once, when the sign is decided, so
+        read `polarity_known`. NULL, or a frame with no gap: D = 1, and the
+        symbols' sign is not known.
     doppler_rate : float, default DP_CCSDS_415_R_ENV_HZ_S
         Doppler rate in Hz/s, >= 0 and finite, that the slow-time depth is
         bounded against: at most `f_epoch / sqrt(2 * doppler_rate)` epochs
@@ -4377,20 +4386,23 @@ class AsyncDsssReceiver:
 
 @final
 class Ccsds415Receiver:
-    """The async DSSS receiver at the CCSDS 415.1-B-1 specification point:
-    3,000 symbols a second by default, a +/-1,500 Hz search, Doppler rate
-    R_env, the code-only opening of a frame as the gap, and the chip rate the
-    carrier sets. The carrier lock is designed at the Es/N0 4 dB floor whatever
-    level the signal arrives at, since a receiver is built once, for its
-    weakest signal. From when every lock flag is up and the polarity is
-    declared, until a cycle or symbol slip, the bit error rate of its data
-    symbols is within 1 dB of the BPSK bound Q(sqrt(2 Es/N0)): at 99%
-    confidence at each of 2.2 and 2.8 GHz and Es/N0 4, 5, 6 and 7 dB, with the
-    carrier moving at R_env, in an 11 or 12 MSa/s capture; at another rate it
-    is not measured. The code-only opening of a frame, which reads closer to
-    the bound, is not counted. How often and how soon it locks, and how often
-    it slips, are no part of that figure. Every method is AsyncDsssReceiver's,
-    and the numbers are doppler/ccsds/ccsds_415.h's.
+    """Receive the CCSDS 415.1-B-1 link and read its frames, with only the
+    settings that link leaves open.
+
+    It is built for the specification point: 3,000 symbols a second by default,
+    a +/-1,500 Hz search, Doppler rate R_env, the code-only opening of a frame
+    as the gap, and the chip rate the carrier sets. The carrier lock is
+    designed at the Es/N0 4 dB floor whatever level the signal arrives at,
+    since a receiver is built once, for its weakest signal. From when every
+    lock flag is up and the polarity is declared, until a cycle or symbol slip,
+    the bit error rate of its data symbols is within 1 dB of the BPSK bound
+    Q(sqrt(2 Es/N0)): at 99% confidence at each of 2.2 and 2.8 GHz and Es/N0 4,
+    5, 6 and 7 dB, with the carrier moving at R_env, in an 11 or 12 MSa/s
+    capture; at another rate it is not measured. The code-only opening of a
+    frame, which reads closer to the bound, is not counted. How often and how
+    soon it locks, and how often it slips, are no part of that figure. Every
+    method is AsyncDsssReceiver's, and the numbers are
+    doppler/ccsds/ccsds_415.h's.
 
     It is the `Ccsds415Receiver` view: dp_async_dsss_receiver_create() with the
     arguments dp_ccsds_415_rx() fills, the one table of them, its chip rate
@@ -4423,7 +4435,8 @@ class Ccsds415Receiver:
         moving 0.607 ppm a second, with no oscillator error in it.
     symbol_rate : float, default DP_CCSDS_415_SYM_TEST
         Data symbols a second: 3,000, the rate the point is tested at, by
-        default. It sets the design C/N0, 4 dB of Es/N0 at this rate.
+        default. It sets the design C/N0, 4 dB of Es/N0 at this rate. It takes
+        about 300 to 3,100 at 2.2 GHz and 350 to 3,950 at 2.8 GHz.
     frame : Any, default dp_ccsds_415_frame_default ()
         What a frame of the signal looks like, a FrameDesc. The default is
         Ccsds415Frame(), one period of the point. None reads no frames, and
@@ -6166,7 +6179,11 @@ class Ccsds415Receiver:
 
 @final
 class AsyncDsssPool:
-    """Create a pool of n_receivers receivers built alike.
+    """Receive several satellites' CCSDS 415.1-B-1 links at once and read their
+    frames: `AsyncDsssPool(code)` is the whole call.
+
+    It has n_receivers receivers built alike, one for each satellite it can
+    hold. Every other argument changes something about the link.
 
     Every parameter after n_receivers and before threads is
     dp_async_dsss_receiver_create()'s, passed through to each receiver
@@ -7192,9 +7209,10 @@ class AsyncDsssPool:
 
 @final
 class Ccsds415Pool:
-    """A pool of async DSSS receivers at the CCSDS 415.1-B-1 specification
-    point, each as Ccsds415Receiver builds one; the numbers are
-    doppler/ccsds/ccsds_415.h's. Every method is AsyncDsssPool's.
+    """Receive several satellites' CCSDS 415.1-B-1 links at once and read their
+    frames, with only the settings that link leaves open. Each receiver is as
+    Ccsds415Receiver builds one; the numbers are doppler/ccsds/ccsds_415.h's.
+    Every method is AsyncDsssPool's.
 
     dp_async_dsss_pool_create() with the arguments dp_ccsds_415_rx() fills, as
     dp_async_dsss_receiver_create_ccsds415() reads them for one receiver, and
@@ -7225,7 +7243,8 @@ class Ccsds415Pool:
         error rate is measured at 11 MSa/s only.
     symbol_rate : float, default DP_CCSDS_415_SYM_TEST
         Data symbols a second: 3,000, the rate the point is tested at, by
-        default. It sets the design C/N0, 4 dB of Es/N0 at this rate.
+        default. It sets the design C/N0, 4 dB of Es/N0 at this rate. It takes
+        about 1,450 to 3,100 at 2.2 GHz and 1,550 to 3,950 at 2.8 GHz.
     frame : Any, default dp_ccsds_415_frame_default ()
         What a frame of the signal looks like, a FrameDesc. The default is
         Ccsds415Frame(), one period of the point. None reads no frames, and

@@ -4074,6 +4074,36 @@ _test_idle_pool_searches_once (void)
   return 0;
 }
 
+/* The symbol rates the help gives, at both ends of the band: both limits
+   build, and 100 symbols a second past either is refused with a reason. */
+static int
+_test_the_ccsds415_pool_takes_these_symbol_rates (void)
+{
+  static const struct
+  {
+    double fc, least, most;
+  } RATE[] = { { DP_CCSDS_415_FC_LO, 1450.0, 3100.0 },
+               { DP_CCSDS_415_FC_HI, 1550.0, 3950.0 } };
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  for (size_t i = 0; i < 2; i++)
+    for (int k = 0; k < 4; k++)
+      {
+        const double sym              = (k & 1 ? RATE[i].most : RATE[i].least)
+                                        + (k < 2   ? 0.0
+                                           : k & 1 ? 100.0
+                                                   : -100.0);
+        const char  *why              = NULL;
+        dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
+            code, 1023, 1, RATE[i].fc, 0.3, 1, true, DP_CCSDS_415_FS, sym,
+            dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
+        DP_CHECK ((p != NULL) == (k < 2));
+        DP_CHECK (p || why);
+        dp_async_dsss_pool_destroy (p);
+      }
+  return 0;
+}
+
 int
 main (int argc, char **argv)
 {
@@ -4086,6 +4116,7 @@ main (int argc, char **argv)
   DP_CHECK (_test_a_pool_long_up_takes_a_signal_as_a_fresh_one () == 0);
   DP_CHECK (_test_a_pool_refuses_a_rate_it_cannot_follow () == 0);
   DP_CHECK (_test_the_ccsds415_pool_refuses_with_its_cause () == 0);
+  DP_CHECK (_test_the_ccsds415_pool_takes_these_symbol_rates () == 0);
   DP_CHECK (_test_the_ccsds415_pool_out_of_memory () == 0);
   DP_CHECK (_test_refine_passes_through () == 0);
   DP_CHECK (_test_ghost_test_edges () == 0);

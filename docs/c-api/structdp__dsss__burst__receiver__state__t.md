@@ -64,7 +64,9 @@ _DsssBurstReceiver state._ [More...](#detailed-description)
 |  uint64\_t | [**n\_bursts**](#variable-n_bursts)  <br> |
 |  uint64\_t | [**preamble\_start**](#variable-preamble_start)  <br> |
 |  size\_t | [**reps**](#variable-reps)  <br> |
+|  size\_t | [**shortest\_len**](#variable-shortest_len)  <br> |
 |  size\_t | [**spc**](#variable-spc)  <br> |
+|  size\_t | [**window\_len**](#variable-window_len)  <br> |
 
 
 
@@ -165,7 +167,7 @@ size_t dp_dsss_burst_receiver_state_t::burst_len;
 
 
 
-Preamble + spread frame, in samples. 
+Preamble + spread frame, in samples, with no Doppler on the chip clock. 
  
 
 
@@ -624,6 +626,24 @@ Preamble code repetitions.
 
 
 
+### variable shortest\_len 
+
+```C++
+size_t dp_dsss_burst_receiver_state_t::shortest_len;
+```
+
+
+
+The shortest burst it can find, samples; what min\_gap is stated against. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable spc 
 
 ```C++
@@ -633,6 +653,24 @@ size_t dp_dsss_burst_receiver_state_t::spc;
 
 
 Samples per chip. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable window\_len 
+
+```C++
+size_t dp_dsss_burst_receiver_state_t::window_len;
+```
+
+
+
+Samples captured for a burst: the longest one the Doppler search can find. burst\_len when no carrier\_hz says how the clock moves. 
  
 
 

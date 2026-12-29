@@ -34,7 +34,8 @@ from pathlib import Path
 import numpy as np
 
 from doppler.dsss import DsssBurstReceiver
-from doppler.tests._validation_common import Report, cli
+from doppler.impairment import DopplerChannel
+from doppler.tests._validation_common import Report, cli, wilson
 from doppler.wfm import PN, Frame, crc16, mls_poly
 
 HERE = Path(__file__).resolve().parent
@@ -198,6 +199,10 @@ class Data:
     amp_rows: list[list[str]] = field(default_factory=list)
     amp_invariant: bool = False
     amp_span_db: float = 0.0
+    #: (level, samples a chip, only without a carrier, only with it)
+    moving: list[tuple[str, int, int, int]] = field(default_factory=list)
+    #: (samples a chip, lost, gained, lower bound on the share lost)
+    moving_low: list[tuple[int, int, int, float]] = field(default_factory=list)
     pd_rows: list[list[str]] = field(default_factory=list)
     pd_high: float = 0.0
     pd_low: float = 1.0
@@ -336,6 +341,7 @@ def characterise() -> Data:
     _sec_state(d)
     _sec_decoy(d)
     _sec_blocks(d)
+    _sec_moving(d)
     return d
 
 
@@ -952,6 +958,92 @@ def _sec_blocks(d: Data) -> None:
 # ── 3. review ─────────────────────────────────────────────────────────
 
 
+def _sec_moving(d: Data) -> None:
+    """The chip clock runs with the carrier: both ends of the range."""
+    R.md("### 2.11 A moving emitter, with the carrier known")
+    R.md()
+    draws, fc = 40, 2.2e9
+    rows = []
+    # The noise a rail at SPC samples a chip: a level every burst decodes at,
+    # and the lowest one §2.5 decodes any burst at.
+    for name, sigma in (("high", 1.0), ("lowest", 2.2)):
+        esn0_db = 10 * np.log10(DATA_SF * SPC / (2 * sigma**2))
+        for spc in (2, 3, 4):
+            clean = np.repeat(BURST[::SPC], spc)
+            pad = np.zeros(40 * ACQ_SF * spc, np.complex64)
+            for ppm in (-25.0, 0.0, 25.0):
+                rng = np.random.default_rng(4225)
+                heard = DopplerChannel(
+                    fs=CHIP_RATE * spc, carrier_hz=fc, doppler_ppm=ppm
+                ).execute(np.concatenate([pad[:777], clean, pad]))
+                got = np.zeros((draws, 2), bool)
+                for k in range(draws):
+                    z = rng.standard_normal((heard.size, 2)) @ [1.0, 1j]
+                    x = heard + sigma * np.sqrt(spc / SPC) * z
+                    for j, carrier in enumerate((0.0, fc)):
+                        rx = DsssBurstReceiver(
+                            acq_code=ACQ_CODE,
+                            data_code=DATA_CODE,
+                            frame=FRAME,
+                            reps=REPS,
+                            spc=spc,
+                            chip_rate=CHIP_RATE,
+                            cn0_dbhz=55.0,
+                            doppler_uncertainty=abs(ppm) * 1e-6 * fc,
+                            carrier_hz=carrier,
+                        )
+                        rx.push(x.astype(np.complex64))
+                        got[k, j] = rx.events()["frame_valid"].any()
+                only_without = int((got[:, 0] & ~got[:, 1]).sum())
+                only_with = int((got[:, 1] & ~got[:, 0]).sum())
+                d.moving.append((name, spc, only_without, only_with))
+                rows.append(
+                    [
+                        f"{esn0_db:.1f}",
+                        str(spc),
+                        f"{ppm:+.0f}",
+                        *(str(n) for n in got.sum(axis=0)[::-1]),
+                    ]
+                )
+    R.md(
+        f"Through `DopplerChannel` at a {fc / 1e9:.1f} GHz carrier, {draws} "
+        "noise draws a row. This frame is short: its end moves by less than "
+        "a sample, so a receiver that is not told the carrier is a fair "
+        "control. Both get the same samples."
+    )
+    R.md()
+    R.table(
+        [
+            "Es/N0, dB",
+            "samples a chip",
+            "Doppler, ppm",
+            "decoded",
+            "decoded, no carrier",
+        ],
+        rows,
+    )
+    R.md()
+    # Paired, a sample rate at a time: were the two equally good, each burst
+    # that only one of them decodes would fall to either side with chance a
+    # half. The limit fails when the interval on the share lost lies wholly
+    # above a half; three intervals share a false-alarm chance of 1 in 40.
+    for spc in (2, 3, 4):
+        low = [m for m in d.moving if m[:2] == ("lowest", spc)]
+        lost, gained = sum(m[2] for m in low), sum(m[3] for m in low)
+        lo = wilson(lost, lost + gained, 1 - 0.05 / 3)[0]
+        d.moving_low.append((spc, lost, gained, lo))
+    R.md(
+        "At the lower level, bursts that decode only without the carrier, "
+        "and only with it: "
+        + "; ".join(
+            f"{lost} and {gained} at {spc} samples a chip"
+            for spc, lost, gained, _ in d.moving_low
+        )
+        + "."
+    )
+    R.md()
+
+
 def review(d: Data) -> None:
     R.md("## 3. Review — findings")
     R.md()
@@ -1237,6 +1329,20 @@ def limits(d: Data) -> None:
     R.limit(
         len(d.epoch_rows) == 5,
         "the epoch check spans five positions, not one",
+    )
+    R.limit(
+        sum(m[0] == "high" for m in d.moving) == 9
+        and not any(m[2] for m in d.moving if m[0] == "high"),
+        "with `carrier_hz` set, every burst of a receding, a still and an "
+        "approaching emitter that decodes without it decodes, at 2, 3 and 4 "
+        "samples a chip",
+    )
+    R.limit(
+        len(d.moving_low) == 3
+        and all(a + b > 0 and lo <= 0.5 for _, a, b, lo in d.moving_low),
+        "and at the lowest level this report decodes at, `carrier_hz` loses "
+        "no more bursts than it gains, at each of those sample rates (a "
+        "paired interval, 1 false alarm in 40)",
     )
     R.limit(
         len(d.code_rows) == 2,

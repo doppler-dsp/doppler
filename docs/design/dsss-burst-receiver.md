@@ -680,6 +680,39 @@ power of two. (As built, the capture reaches further in both directions —
 `k_hi = REPS` late, and `retain_span = refine_span + BURST_LEN`; see
 `burst_capture_core.c`.)
 
+**The window held for a burst is its longest, not its nominal length.** With
+`carrier_hz` set the chip clock moves with the carrier, so a burst from a
+receding emitter lasts longer than `BURST_LEN`. A window of `BURST_LEN` cuts
+its end off, and part of the last symbol with it
+([#4225](https://github.com/doppler-dsp/doppler/issues/4225)). The search
+bounds how far:
+
+```text
+range    = max(doppler_uncertainty, chip_rate / (2 * SF))
+window   = ceil (BURST_LEN / (1 - range / carrier_hz))
+shortest = floor(BURST_LEN / (1 + range / carrier_hz))
+```
+
+The second term of `range` is the span the search covers when no uncertainty
+is given, so the window is longer than nominal even then. The capture is
+built with `window`, and `retain_span` follows it. `min_gap` is stated behind
+the shortest burst, so it grows by `window - shortest`. At 25 ppm and 4
+samples a chip a frame of 4,029 symbols of 31 chips runs 12.6 samples long,
+and a symbol is 124 samples. A `carrier_hz` inside the range is refused. With
+`carrier_hz = 0` the clock is taken as nominal, and all three are `BURST_LEN`.
+
+`max_rate` is not in the formula. A rate `r` in Hz/s moves the end of a burst
+of `T` seconds by `r * T^2 * fs / (2 * carrier_hz)` samples. For that frame,
+0.126 s at 2.2 GHz, one sample takes 69 kHz/s; an emitter in low orbit is
+under 1 kHz/s.
+
+**At 2 samples a chip, a burst that starts between two samples costs up to
+about 3.5 dB.** The demodulator despreads from a whole sample. It can measure
+the fraction left over, but uses it only to correct the C/N0 it reports. At
+12 dB Es/N0, 9 of 24 frames of 4,029 symbols that started half a sample off
+had 1 to 5 wrong symbols. At 3 and 4 samples a chip, 48 of 48 had none
+([#4228](https://github.com/doppler-dsp/doppler/issues/4228)).
+
 **The primitive already exists, and `acq` already depends on it.**
 `native/inc/doppler/buffer/buffer.h` generates a double-mapped SPSC ring
 (`dp_f32_t` for cf32), and `correlator_core.h` includes it — `dp_correlator_state_t` holds
@@ -811,11 +844,11 @@ one large one ([doppler#1008](https://github.com/doppler-dsp/doppler/issues/1008
 
 **`push_max_out(x_len)` uses its argument**, which the one-per-call version
 accepted and ignored. Distinct bursts cannot overlap, so `x_len` samples
-complete at most `x_len/burst_len + 1` of them, plus whatever is already
+complete at most `x_len/window_len + 1` of them, plus whatever is already
 queued:
 
 ```
-push_max_out(x_len) = (x_len/burst_len + 1 + q_cap) * frame_syms
+push_max_out(x_len) = (x_len/window_len + 1 + q_cap) * frame_syms
 ```
 
 ### 8.3 Why `events()` is a second call

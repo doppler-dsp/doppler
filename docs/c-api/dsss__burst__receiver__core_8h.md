@@ -277,10 +277,10 @@ The sync word is the description's field 0, `frame_syms` its layout's length (bo
 * `spc` samples per chip. 
 * `chip_rate` chips per second. 
 * `cn0_dbhz` design C/N0 for the acquisition, dB-Hz (or NaN). 
-* `doppler_uncertainty` the Doppler span to search, cycles/sample. 
+* `doppler_uncertainty` Doppler search half-range, Hz (0 = native, half a cycle a code period). 
 * `pfa` false-alarm probability, in (0, 1). 
 * `pd` detection probability, in (0, 1). 
-* `carrier_hz` the carrier the baseband is offset by, Hz. 
+* `carrier_hz` the RF carrier, Hz: the chip clock then moves with the Doppler found, and the window captured for a burst holds the longest one in the range searched. 0 = the clock is taken as nominal. 
 * `max_rate` the Doppler rate expected, cycles/sample^2. 
 * `est_segments` partials per acquisition period. 
 * `why` on a NULL return, a static sentence naming the fix; may be `NULL`. 
@@ -359,10 +359,10 @@ Give it the preamble and payload spreading codes and the frame description the t
 * `spc` samples per chip. 
 * `chip_rate` chips per second. 
 * `cn0_dbhz` design C/N0 for the acquisition, dB-Hz (or NaN). 
-* `doppler_uncertainty` the Doppler span to search, cycles/sample. 
+* `doppler_uncertainty` Doppler search half-range, Hz (0 = native, half a cycle a code period). 
 * `pfa` false-alarm probability, in (0, 1). 
 * `pd` detection probability, in (0, 1). 
-* `carrier_hz` the carrier the baseband is offset by, Hz. 
+* `carrier_hz` the RF carrier, Hz: the chip clock then moves with the Doppler found, and the window captured for a burst holds the longest one in the range searched. 0 = the clock is taken as nominal. 
 * `max_rate` the Doppler rate expected, cycles/sample^2. 
 * `est_segments` partials per acquisition period. 
 
@@ -844,7 +844,7 @@ size_t dp_dsss_burst_receiver_get_min_gap (
 
 
 
-Derived by the embedded capture from the geometry (see [**dp\_burst\_capture\_state\_t::min\_gap**](structdp__burst__capture__state__t.md#variable-min_gap)); 0 is a real answer.
+Derived by the embedded capture from the geometry (see [**dp\_burst\_capture\_state\_t::min\_gap**](structdp__burst__capture__state__t.md#variable-min_gap)); 0 is a real answer. With `carrier_hz` set it also holds behind the shortest burst in the Doppler range, whose chip clock runs fast.
 
 
 
@@ -1265,7 +1265,7 @@ size_t dp_dsss_burst_receiver_push_max_out (
 
 
 
-push() returns EVERY burst it completed, so the bound scales with the input: distinct bursts cannot overlap, so they are at least `burst_len` apart, and a push of `x_len` samples can complete at most `x_len/burst_len + 1` of them  plus every detection already queued from an earlier call, which is `q_cap`.
+push() returns EVERY burst it completed, so the bound scales with the input: distinct bursts cannot overlap, so they are at least one window apart, and a push of `x_len` samples can complete at most `x_len/window_len + 1` of them  plus every detection already queued from an earlier call, which is `q_cap`.
 
 
 
@@ -1280,7 +1280,7 @@ push() returns EVERY burst it completed, so the bound scales with the input: dis
 
 **Returns:**
 
-`(x_len/burst_len + 1 + q_cap) * frame_syms`. 
+`(x_len/window_len + 1 + q_cap) * frame_syms`. 
 
 
 

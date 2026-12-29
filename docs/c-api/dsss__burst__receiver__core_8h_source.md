@@ -65,6 +65,8 @@ typedef struct {
   /* ── Derived geometry ───────────────────────────────────────────────── */
   size_t code_period; 
   size_t burst_len;   
+  size_t window_len;  
+  size_t shortest_len; 
   /* ── The composed children (each certified separately) ──────────────── */
   dp_burst_capture_state_t *cap;   
   dp_burst_demod_state_t   *demod; 

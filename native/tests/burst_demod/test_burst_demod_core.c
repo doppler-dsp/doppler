@@ -140,29 +140,56 @@ make_demod (const uint8_t *dcode, double max_rate, size_t segs)
   return make_demod_for (dcode, &rx, max_rate, segs);
 }
 
+/* What a burst is sent on. The rest of this file sends the standard one. */
+typedef struct
+{
+  size_t acq_sf, reps; /* the preamble's code and its periods           */
+  size_t data_sf;      /* chips a symbol                                */
+  size_t spc;          /* samples a chip                                */
+  double f0, mu;       /* the carrier, exp(j2pi(f0 n + mu n^2 / 2))     */
+  double chip_doppler; /* the chip clock runs at (1 + this) times nominal */
+} burst_link_t;
+
 /* Spread the whole burst a TRANSMIT description names (the unspread
- * preamble, then the spread frame), hold each chip SPC samples, and apply
- * the carrier exp(j2π(f0·n + ½μ·n²)). Returns the sample count. */
+ * preamble, then the spread frame) into the window a receiver cuts for it:
+ * `nc * spc` samples, its length with no Doppler on the chip clock. A slow
+ * clock has not sent its last chip by then; a fast one is over before, and
+ * the rest is silence. Returns the sample count. */
+static size_t
+burst_on_link (float _Complex *y, size_t cap, const uint8_t *acode,
+               const uint8_t *dcode, const dp_wfm_frame_desc_t *tx,
+               const burst_link_t *k)
+{
+  const size_t max_chips = cap / k->spc;
+  uint8_t     *chips     = malloc (max_chips);
+  MUST (chips != NULL);
+  const size_t nc
+      = dp_wfm_dsss_desc_chips (tx, NULL, acode, k->acq_sf, k->reps, dcode,
+                                k->data_sf, chips, max_chips);
+  MUST (nc > 0 && nc <= max_chips);
+  const size_t n = nc * k->spc;
+  for (size_t i = 0; i < n; i++)
+    {
+      /* a sample is the chip at its middle: no chip edge falls on one */
+      const double t = (double)i;
+      const size_t c
+          = (size_t)((t + 0.5) * (1.0 + k->chip_doppler) / (double)k->spc);
+      const double ph = 2.0 * M_PI * (k->f0 * t + 0.5 * k->mu * t * t);
+      y[i] = c < nc
+                 ? csign (chips[c]) * ((float)cos (ph) + (float)sin (ph) * I)
+                 : 0.0f;
+    }
+  free (chips);
+  return n;
+}
+
+/* The same on this file's standard codes, its chip clock at nominal. */
 static size_t
 burst_from_desc (float _Complex *y, const uint8_t *acode, const uint8_t *dcode,
                  const dp_wfm_frame_desc_t *tx, double f0, double mu)
 {
-  static uint8_t chips[BURST_CAP / SPC];
-  const size_t   nc = dp_wfm_dsss_desc_chips (
-      tx, NULL, acode, ACQ_SF, ACQ_REPS, dcode, DATA_SF, chips, sizeof chips);
-  MUST (nc > 0 && nc * SPC <= BURST_CAP);
-  size_t n = 0;
-  for (size_t c = 0; c < nc; c++)
-    for (size_t k = 0; k < SPC; k++)
-      y[n++] = csign (chips[c]);
-
-  for (size_t i = 0; i < n; i++)
-    {
-      double ph
-          = 2.0 * M_PI * (f0 * (double)i + 0.5 * mu * (double)i * (double)i);
-      y[i] *= (float)cos (ph) + (float)sin (ph) * I;
-    }
-  return n;
+  const burst_link_t k = { ACQ_SF, ACQ_REPS, DATA_SF, SPC, f0, mu, 0.0 };
+  return burst_on_link (y, BURST_CAP, acode, dcode, tx, &k);
 }
 
 /* The standard burst: preamble + sync|payload|crc, carrier on top. */
@@ -611,10 +638,119 @@ run_edge_cases (void)
   return 0;
 }
 
+/* A window of exactly one burst decodes, at every rate and code length and
+ * on both sides of zero Doppler (doppler#4225).
+ *
+ * The composing receiver hands over exactly this window. The symbol's end was
+ * a running sum of `1 / spc`, which rounds to just under the code length at
+ * some pairs (3 samples a chip and 31 chips), so the last symbol never ended
+ * and a clean burst gave no bits. With the carrier known the chip clock moves
+ * too: a receding emitter's last symbol ends past the window, at any rate.
+ *
+ * 25 ppm is a satellite in low orbit at its fastest, 7.5 km/s. */
+static void
+test_exact_window_decodes (void)
+{
+  enum
+  {
+    A_SF    = 127,
+    A_REPS  = 8,
+    SF_MAX  = 255,
+    SPC_MAX = 16
+  };
+  static const size_t sfs[] = { 1, 2, 3, 7, 31, 50, 63, 127, 255 };
+  /* The last case names no carrier, so its symbol ends come from the sample
+     rate alone. */
+  static const double ppms[]     = { 0.0, -25.0, 25.0, 0.0 };
+  static const double carriers[] = { 2.2e9, 2.2e9, 2.2e9, 0.0 };
+
+  uint8_t acode[A_SF], dcode[SF_MAX], payload[PAYLOAD];
+  for (size_t i = 0; i < A_SF; i++)
+    acode[i] = (uint8_t)((i * 2654435761u >> 13) & 1u);
+  for (size_t i = 0; i < SF_MAX; i++)
+    dcode[i] = (uint8_t)((i * 40503u >> 7) & 1u);
+  for (size_t i = 0; i < PAYLOAD; i++)
+    payload[i] = (uint8_t)((i * 7u + 3u) & 1u);
+  dp_wfm_frame_desc_t f;
+  frame_desc (&f, payload, 1);
+  const size_t frame = desc_syms (&f);
+  uint8_t      sent[MAX_FRAME];
+  MUST (dp_wfm_frame_assemble (&f, NULL, sent, sizeof sent) == frame);
+
+  const size_t    cap = (A_SF * A_REPS + frame * SF_MAX) * SPC_MAX;
+  float _Complex *y   = malloc (cap * sizeof *y);
+  MUST (y != NULL);
+
+  for (size_t spc = 1; spc <= SPC_MAX; spc++)
+    for (size_t j = 0; j < sizeof sfs / sizeof *sfs; j++)
+      for (size_t q = 0; q < sizeof ppms / sizeof *ppms; q++)
+        {
+          const double       d       = ppms[q] * 1e-6;
+          const double       carrier = carriers[q];
+          const double       f0      = d * carrier / (CHIP_RATE * (double)spc);
+          const burst_link_t k = { A_SF, A_REPS, sfs[j], spc, f0, 0.0, d };
+          const size_t       n = burst_on_link (y, cap, acode, dcode, &f, &k);
+
+          dp_burst_demod_state_t *r = dp_burst_demod_create_desc (
+              dcode, sfs[j], &f, spc, CHIP_RATE, carrier, 0.0, 10, NULL);
+          MUST (r != NULL);
+          dp_burst_demod_set_preamble (r, acode, A_SF, A_REPS);
+          dp_burst_demod_set_prior (r, f0, 0);
+          uint8_t      bits[MAX_FRAME];
+          const size_t nb = dp_burst_demod_demod (r, y, n, bits, frame);
+          const int    ok = nb == frame && memcmp (bits, sent, frame) == 0;
+          if (!ok)
+            printf ("  spc %zu, code length %zu, %+.0f ppm, carrier %.0f: "
+                    "%zu of %zu bits from %zu symbols\n",
+                    spc, sfs[j], ppms[q], carrier, nb, frame, r->n_symbols);
+          DP_CHECK_MSG (ok, "a window of exactly one burst decodes");
+          dp_burst_demod_destroy (r);
+        }
+  free (y);
+}
+
+/* A window that decodes nothing gives nothing: not the soft bits and symbols
+ * of the burst before it (doppler#4225). */
+static void
+test_a_failed_call_leaves_nothing_behind (void)
+{
+  uint8_t acode[ACQ_SF], dcode[DATA_SF], payload[PAYLOAD] = { 0 };
+  for (size_t i = 0; i < ACQ_SF; i++)
+    acode[i] = (uint8_t)((i * 2654435761u >> 13) & 1u);
+  for (size_t i = 0; i < DATA_SF; i++)
+    dcode[i] = (uint8_t)((i * 40503u >> 7) & 1u);
+  float _Complex *y = malloc (BURST_CAP * sizeof *y);
+  MUST (y != NULL);
+  const size_t n = build_burst (y, acode, dcode, payload, 0.012, 0.0);
+
+  dp_burst_demod_state_t *d = make_demod (dcode, 0.0, 10);
+  dp_burst_demod_set_preamble (d, acode, ACQ_SF, ACQ_REPS);
+  dp_burst_demod_set_prior (d, 0.012, 0);
+  uint8_t bits[MAX_FRAME];
+  float   llr[MAX_FRAME];
+  float _Complex sym[MAX_FRAME];
+  const size_t frame = frame_syms ();
+  DP_CHECK (dp_burst_demod_demod (d, y, n, bits, frame) == frame);
+  DP_CHECK (dp_burst_demod_llrs (d, 1, llr, MAX_FRAME) == frame);
+  DP_CHECK (dp_burst_demod_symbols (d, 1, sym, MAX_FRAME) == frame);
+
+  /* half the burst: the preamble is there, the frame is not */
+  DP_CHECK (dp_burst_demod_demod (d, y, n / 2, bits, frame) == 0);
+  DP_CHECK_MSG (dp_burst_demod_llrs (d, 1, llr, MAX_FRAME) == 0,
+                "no soft bits from a call that decoded nothing");
+  DP_CHECK_MSG (dp_burst_demod_symbols (d, 1, sym, MAX_FRAME) == 0,
+                "and no symbols");
+  DP_CHECK_MSG (d->est_n0 == 0.0, "and no noise estimate");
+  dp_burst_demod_destroy (d);
+  free (y);
+}
+
 int
 main (void)
 {
   (void)run_edge_cases ();
+  test_exact_window_decodes ();
+  test_a_failed_call_leaves_nothing_behind ();
   if (run_desc_refusals ())
     return 1;
 

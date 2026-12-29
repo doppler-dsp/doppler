@@ -6434,13 +6434,15 @@ class DsssBurstReceiver:
     cn0_dbhz : float, default DP_CORRELATOR_CN0_NONE
         design C/N0 for the acquisition, dB-Hz (or NaN).
     doppler_uncertainty : float, default 0.0
-        the Doppler span to search, cycles/sample.
+        Doppler search half-range, Hz (0 = native, half a cycle a code period).
     pfa : float, default 1e-3
         false-alarm probability, in (0, 1).
     pd : float, default 0.9
         detection probability, in (0, 1).
     carrier_hz : float, default 0.0
-        the carrier the baseband is offset by, Hz.
+        the RF carrier, Hz: the chip clock then moves with the Doppler found,
+        and the window captured for a burst holds the longest one in the range
+        searched. 0 = the clock is taken as nominal.
     max_rate : float, default 0.0
         the Doppler rate expected, cycles/sample^2.
     est_segments : int, default 10
@@ -6451,10 +6453,11 @@ class DsssBurstReceiver:
     ValueError
         If construction fails. The exception message is ``DsssBurstReceiver:
         invalid parameter (need non-empty acq_code/data_code, reps >= 1, spc >=
-        1, chip_rate > 0, cn0_dbhz finite or NaN, 0 < pfa < 1, 0 < pd < 1) or a
-        frame description whose first field is not known bits (empty, derived
-        by a stage, a data field, covered by a stage, or named "preamble"), or
-        whose stages emit a new stream (a convolutional code)``.
+        1, chip_rate > 0, cn0_dbhz finite or NaN, 0 < pfa < 1, 0 < pd < 1, and
+        carrier_hz 0 or above the Doppler range searched) or a frame
+        description whose first field is not known bits (empty, derived by a
+        stage, a data field, covered by a stage, or named "preamble"), or whose
+        stages emit a new stream (a convolutional code)``.
 
     Examples
     --------
@@ -6566,9 +6569,9 @@ class DsssBurstReceiver:
         """Max bits push() can write for an input of x_len samples.
 
         push() returns EVERY burst it completed, so the bound scales with the
-        input: distinct bursts cannot overlap, so they are at least `burst_len`
+        input: distinct bursts cannot overlap, so they are at least one window
         apart, and a push of x_len samples can complete at most
-        `x_len/burst_len + 1` of them -- plus every detection already queued
+        `x_len/window_len + 1` of them -- plus every detection already queued
         from an earlier call, which is `q_cap`.
 
         Parameters
@@ -6579,7 +6582,7 @@ class DsssBurstReceiver:
         Returns
         -------
         int
-            `(x_len/burst_len + 1 + q_cap) * frame_syms`.
+            `(x_len/window_len + 1 + q_cap) * frame_syms`.
         """
 
     def llrs(
@@ -6940,7 +6943,9 @@ class DsssBurstReceiver:
 
         The number a caller placing bursts actually wants, derived by the capture
         rather than left as a rule to apply: `refine_span + reps*code_period -
-        burst_len`, floored at zero. Bursts spaced by exactly this all decode:
+        burst_len`, floored at zero. With `carrier_hz` set a burst's length moves with
+        its Doppler, and the gap grows by the few samples between the longest and the
+        shortest burst in the range searched. Bursts spaced by exactly this all decode:
         measured at a 255-chip code, `reps=5`, `spc=2` over 40 lead offsets, every
         burst at its exact sample (doppler#1514). It is a guarantee, not the edge:
         at that geometry bursts an eighth of it apart decode too (doppler#1530).
@@ -6966,7 +6971,8 @@ class DsssBurstReceiver:
     def retain_span(self) -> int:
         """History kept per anchor, in samples -- the MINIMUM TRAILING CONTEXT.
 
-        `refine_span` plus one whole burst. A burst closer than this to the end of
+        `refine_span` plus one whole burst, the longest the Doppler search can find
+        when `carrier_hz` is set. A burst closer than this to the end of
         what has been pushed is held rather than emitted, because refine cannot yet
         see the samples it needs. Feed at least this many more, or the last burst of
         a capture never comes out. At the geometry above the boundary is sharp: 20500

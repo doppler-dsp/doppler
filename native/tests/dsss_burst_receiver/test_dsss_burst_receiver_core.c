@@ -1350,6 +1350,171 @@ test_a_failed_frame_gives_its_span_back (void)
   return 0;
 }
 
+/* A window the demodulator refuses is an event with nothing behind it: not
+ * valid, no soft bits, and not counted as demodulated (doppler#4225). The one
+ * before it decoded, so what it left behind would show here.
+ *
+ * No capture this receiver cuts is refused by its own demodulator, so the
+ * refusal is made: the demodulator is told to want one symbol more than the
+ * window holds. */
+static int
+test_a_refused_window_is_not_a_burst (void)
+{
+  const size_t AT = 5000, N_CAP = 40000;
+  static float _Complex cap[40000];
+  build_capture (cap, N_CAP, AT, 0.0, 0.02, 12345u);
+  dp_dsss_burst_receiver_state_t *s = make_rx ();
+  DP_REQUIRE (s != NULL);
+  static uint8_t out[4 * MAX_FRAME];
+  static float   llr[4 * MAX_FRAME];
+  const size_t   room = 4 * frame_syms ();
+  /* in blocks, and no further than the burst: noise behind it can cut
+     windows of its own */
+  size_t got = 0;
+  for (size_t off = 0; off + 777 <= N_CAP && got == 0; off += 777)
+    got = dp_dsss_burst_receiver_push (s, cap + off, 777, out, room);
+  DP_CHECK (got == frame_syms ());
+  DP_CHECK (dp_dsss_burst_receiver_get_frame_valid (s));
+  DP_CHECK (dp_dsss_burst_receiver_llrs (s, 0, llr, room) == frame_syms ());
+  DP_CHECK (dp_dsss_burst_receiver_get_n_bursts (s) == 1);
+
+  s->demod->frame_syms += 1;
+  DP_CHECK (dp_dsss_burst_receiver_push (s, cap, N_CAP, out, room) == 0);
+  dp_dsss_br_event_t ev[4];
+  const size_t       ne = dp_dsss_burst_receiver_events (s, 0, ev, 4u);
+  DP_CHECK_MSG (ne >= 1u, "the window was cut, so there is an event");
+  for (size_t i = 0; i < ne; i++)
+    DP_CHECK_MSG (!ev[i].frame_valid, "not valid on the last burst's bits");
+  DP_CHECK_MSG (dp_dsss_burst_receiver_llrs (s, 0, llr, room) == 0,
+                "no soft bits for a window that gave none");
+  DP_CHECK_MSG (dp_dsss_burst_receiver_get_n_bursts (s) == 1,
+                "n_bursts counts bursts demodulated, not windows cut");
+  dp_dsss_burst_receiver_destroy (s);
+  return 0;
+}
+
+/* Two bursts min_gap apart, one shifted @p hz, starting at @p lead. Returns
+ * how many of the two decode at their own start. */
+static int
+two_bursts_decode (const dp_wfm_frame_desc_t *d, double hz, double carrier,
+                   size_t lead)
+{
+  const double                    fs  = 1.0e6 * SPC;
+  const char                     *why = NULL;
+  dp_dsss_burst_receiver_state_t *s   = dp_dsss_burst_receiver_create_desc (
+      acq_code (), ACQ_SF, data_code (), DATA_SF, d, REPS, SPC, 1.0e6, 55.0,
+      0.0, 1e-3, 0.9, carrier, 0.0, 10, &why);
+  MUST (s != NULL);
+
+  static uint8_t chips[1 << 14];
+  const size_t   nc
+      = dp_wfm_dsss_desc_chips (d, NULL, acq_code (), ACQ_SF, REPS,
+                                data_code (), DATA_SF, chips, sizeof chips);
+  MUST (nc > 0 && nc <= sizeof chips);
+  const double rate = (1.0 + hz / carrier) / SPC; /* chips a sample */
+  const size_t len  = (size_t)ceil ((double)nc / rate);
+  DP_CHECK_MSG (s->burst_len == nc * SPC, "the nominal burst");
+  DP_CHECK_MSG (len <= s->window_len && len >= s->shortest_len,
+                "the burst is inside the lengths the receiver allows for");
+  if (hz < 0.0)
+    DP_CHECK_MSG (len > s->burst_len + SPC,
+                  "and longer than nominal by more than a chip");
+
+  const size_t gap   = dp_dsss_burst_receiver_get_min_gap (s);
+  const size_t at[2] = { lead, lead + len + gap };
+  const size_t n
+      = at[1] + len + dp_dsss_burst_receiver_get_retain_span (s) + 4096;
+  float _Complex *cap = malloc (n * sizeof *cap);
+  MUST (cap != NULL);
+  uint32_t st = 77u;
+  for (size_t i = 0; i < n; i++)
+    {
+      float re = (float)(0.02 * dp_gauss (&st));
+      float im = (float)(0.02 * dp_gauss (&st));
+      cap[i]   = re + im * I;
+    }
+  for (size_t b = 0; b < 2; b++)
+    for (size_t i = 0; i < len; i++)
+      {
+        const size_t c  = (size_t)(((double)i + 0.5) * rate);
+        const double ph = 2.0 * M_PI * hz / fs * (double)i;
+        if (c < nc)
+          cap[at[b] + i]
+              += csign (chips[c]) * ((float)cos (ph) + (float)sin (ph) * I);
+      }
+
+  const size_t room = dp_dsss_burst_receiver_push_max_out (s, n);
+  uint8_t     *out  = malloc (room);
+  MUST (out != NULL);
+  const size_t       got = dp_dsss_burst_receiver_push (s, cap, n, out, room);
+  dp_dsss_br_event_t ev[16];
+  const size_t       ne = dp_dsss_burst_receiver_events (s, 0, ev, 16u);
+  DP_CHECK_MSG (got == ne * desc_syms (d), "a row for every event");
+  int found = 0;
+  for (size_t e = 0; e < ne; e++)
+    if (ev[e].frame_valid
+        && (ev[e].preamble_start == at[0] || ev[e].preamble_start == at[1]))
+      found++;
+  free (out);
+  free (cap);
+  dp_dsss_burst_receiver_destroy (s);
+  return found;
+}
+
+/* Bursts from both ends of the Doppler range decode, spaced by min_gap
+ * (doppler#4225).
+ *
+ * The chip clock runs with the carrier, so a receding burst is longer than
+ * its nominal length: the window has to hold all of it. The carrier here is
+ * low, so that the range is several samples of a burst and not a small part
+ * of one.
+ *
+ * The short frame fails with a window of burst_len. The long one also fails
+ * with the capture's own min_gap, which is 0 for it: the second burst then
+ * starts inside the first one's window. It is taken to +0.6 of the range and
+ * not +0.9, because at the very edge the gap left over is again next to 0,
+ * and the capture's min_gap of 0 loses bursts at some start offsets with no
+ * Doppler and no carrier too (doppler#1530). */
+static int
+test_both_ends_of_the_doppler_range (void)
+{
+  const double   carrier = 5.0e6;
+  const double   range   = 1.0e6 / (2.0 * ACQ_SF); /* the native half-range */
+  static uint8_t lng[1000];
+  for (size_t i = 0; i < sizeof lng; i++)
+    lng[i] = (uint8_t)((i * 2654435761u >> 13) & 1u);
+  const dp_wfm_seq_t sync
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync_word (), .len = SYNC_LEN };
+  const dp_wfm_seq_t pay
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = lng, .len = sizeof lng };
+  dp_wfm_frame_desc_t d[2];
+  frame_desc (&d[0]);
+  MUST (dp_wfm_frame_fixed (&d[1], NULL, 0, &sync, &pay, 1) == 0);
+
+  /* A tenth inside the range: its edge is the acquisition's own matter. */
+  static const double part[2][2] = { { -0.9, 0.9 }, { -0.9, 0.6 } };
+  for (int k = 0; k < 2; k++)
+    for (int q = 0; q < 2; q++)
+      for (size_t lead = 5000; lead < 5000 + ACQ_SF * SPC; lead += 31)
+        {
+          const double hz    = part[k][q] * range;
+          const int    found = two_bursts_decode (&d[k], hz, carrier, lead);
+          if (found != 2)
+            printf ("  frame %d, %+.0f Hz, from %zu: %d of 2 bursts\n", k, hz,
+                    lead, found);
+          DP_CHECK_MSG (found == 2, "both bursts decode, min_gap apart");
+        }
+
+  /* A carrier inside its own Doppler range is no carrier. */
+  const char *why = NULL;
+  DP_CHECK (dp_dsss_burst_receiver_create_desc (
+                acq_code (), ACQ_SF, data_code (), DATA_SF, &d[0], REPS, SPC,
+                1.0e6, 55.0, 0.0, 1e-3, 0.9, range, 0.0, 10, &why)
+            == NULL);
+  DP_CHECK_MSG (why && strstr (why, "carrier_hz"), "and the reason names it");
+  return 0;
+}
+
 /* max_rate is the one statement of the Doppler rate this receiver expects
  * (doppler#1490): the demod searches +/- max_rate cycles/sample^2, and the
  * acquisition bounds its coherent depth by the same rate in Hz/s,
@@ -1783,6 +1948,10 @@ main (void)
   if (test_true_burst_once_and_false_alarms_marked ())
     return 1;
   if (test_a_failed_frame_gives_its_span_back ())
+    return 1;
+  if (test_a_refused_window_is_not_a_burst ())
+    return 1;
+  if (test_both_ends_of_the_doppler_range ())
     return 1;
   if (test_a_frame_with_no_crc_is_not_valid ())
     return 1;

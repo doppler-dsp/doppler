@@ -18,7 +18,7 @@ serializable = "true"
 # as objects/dsss_receiver.toml's -- a blanket MemoryError names neither the
 # offending parameter nor its constraint.
 create_error = "ValueError"
-create_error_message = "DsssBurstReceiver: invalid parameter (need non-empty acq_code/data_code, reps >= 1, spc >= 1, chip_rate > 0, cn0_dbhz finite or NaN, 0 < pfa < 1, 0 < pd < 1) or a frame description whose first field is not known bits (empty, derived by a stage, a data field, covered by a stage, or named \"preamble\"), or whose stages emit a new stream (a convolutional code)"
+create_error_message = "DsssBurstReceiver: invalid parameter (need non-empty acq_code/data_code, reps >= 1, spc >= 1, chip_rate > 0, cn0_dbhz finite or NaN, 0 < pfa < 1, 0 < pd < 1, and carrier_hz 0 or above the Doppler range searched) or a frame description whose first field is not known bits (empty, derived by a stage, a data field, covered by a stage, or named \"preamble\"), or whose stages emit a new stream (a convolutional code)"
 # Composes the three certified Burst* cores. `corr` is the refine stage's
 # primitive (docs/design/dsss-burst-receiver.md §3.4) -- the whole preamble
 # correlated as one reference, which is what names the code repetition that
@@ -275,7 +275,9 @@ doc = """Dead air to leave BETWEEN bursts, in samples — edge to edge.
 
 The number a caller placing bursts actually wants, derived by the capture
 rather than left as a rule to apply: `refine_span + reps*code_period -
-burst_len`, floored at zero. Bursts spaced by exactly this all decode:
+burst_len`, floored at zero. With `carrier_hz` set a burst's length moves with
+its Doppler, and the gap grows by the few samples between the longest and the
+shortest burst in the range searched. Bursts spaced by exactly this all decode:
 measured at a 255-chip code, `reps=5`, `spc=2` over 40 lead offsets, every
 burst at its exact sample (doppler#1514). It is a guarantee, not the edge:
 at that geometry bursts an eighth of it apart decode too (doppler#1530)."""
@@ -301,7 +303,8 @@ name = "retain_span"
 type = "size_t"
 doc = """History kept per anchor, in samples -- the MINIMUM TRAILING CONTEXT.
 
-`refine_span` plus one whole burst. A burst closer than this to the end of
+`refine_span` plus one whole burst, the longest the Doppler search can find
+when `carrier_hz` is set. A burst closer than this to the end of
 what has been pushed is held rather than emitted, because refine cannot yet
 see the samples it needs. Feed at least this many more, or the last burst of
 a capture never comes out. At the geometry above the boundary is sharp: 20500

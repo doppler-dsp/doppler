@@ -322,6 +322,18 @@ object, built from the frame description the transmitter spread. See
 [`BurstCapture`][doppler.acquire.BurstCapture] if you want the burst's samples without
 the demodulation.
 
+Two choices decide whether a moving emitter's frames arrive:
+
+- **Give `carrier_hz` when the emitter moves.** The chip clock runs with the
+    carrier, so a long frame slides off its code without it. The receiver then
+    also keeps enough samples for the longest burst in the Doppler range it
+    searches, and `min_gap` grows to match. `carrier_hz` has to be above that
+    range.
+- **Use 3 or more samples a chip if you can.** A burst seldom starts exactly
+    on a sample. At 2 samples a chip, starting halfway between two of them
+    costs about 3.5 dB
+    ([#4228](https://github.com/doppler-dsp/doppler/issues/4228)).
+
 ## `AsyncDsssReceiver` — the packaged continuous async receiver
 
 `AsyncDsssReceiver` wraps the whole acquire → carrier-refine → track chain

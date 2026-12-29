@@ -786,10 +786,10 @@ jobs:
         }
         exit $rc
 
-    # The three nats:// tests skip without a broker, and a skip reads as a
+    # The four nats:// tests skip without a broker, and a skip reads as a
     # pass (#3907). bootstrap.toml has both pins: the version in the [nats.*]
     # commands, this archive's hash in [nats-arm64.winget]. Not from winget,
-    # which has no 2.10.22, and install-deps.ps1 takes no version.
+    # because install-deps.ps1 takes no version.
     - name: The pinned nats-server, for the nats:// tests
       shell: pwsh
       run: |
@@ -887,7 +887,8 @@ jobs:
         Write-Output $line
         $line >> $env:GITHUB_STEP_SUMMARY
         if ($rc -ne 0) { exit 1 }
-        foreach ($n in 'test_wfm_sink', 'test_stream_nats_core', 'test_tlm_sink') {
+        foreach ($n in 'test_wfm_sink', 'test_stream_nats_core',
+                       'test_stream_nats_close', 'test_tlm_sink') {
           if (-not (Count "Test\s+#\d+: $n \.+\s+Passed")) {
             Write-Output "::error::$n did not run, with a broker up"; exit 1 }
         }

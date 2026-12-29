@@ -33,6 +33,21 @@ Pick whichever fits your machine.
     The package puts the binary in `/usr/sbin`. Checked on Ubuntu 24.04 (2.10)
     and Debian stable.
 
+=== "Windows"
+
+    ```powershell
+    winget install NATSAuthors.NATSServer
+    ```
+
+    Open a **new** PowerShell, so that it finds the program, and start it:
+
+    ```powershell
+    nats-server -js -a 127.0.0.1
+    ```
+
+    `-a 127.0.0.1` keeps it to this machine; without it the server listens on
+    every network interface. Checked on Windows 11 on Arm (2.15).
+
 === "macOS, or anything else"
 
     On macOS, `brew install nats-server` (not checked here). For any other

@@ -119,6 +119,9 @@ class Data:
     code_last_right: bool = False
     after_code_refused: bool = False
     rate_needs_code: bool = False
+    counts_right: bool = False
+    count_under_crc: bool = False
+    count_refused: bool = False
     unreachable: list[str] = field(default_factory=list)
 
 
@@ -441,6 +444,9 @@ def measure_reach(d: Data) -> None:
             "`wfm_synth` when it builds a DSSS burst rather than by a "
             "caller."
         ),
+        "`dp_wfm_frame_desc_resize` -- the length a receiver read.",
+        "`dp_wfm_frame_desc_max_bits` -- the longest frame it can meet.",
+        "`dp_wfm_frame_desc_marker` -- the bits it finds a frame by.",
     ]
     for u in d.unreachable:
         R.md(f"- {u}")
@@ -514,6 +520,61 @@ def measure_emitting(d: Data) -> None:
     R.md()
 
 
+def counted_frame(data_octets: int):
+    """The CCSDS 232.0-B-4 transfer frame, whose header says its length."""
+    f = FrameDesc()
+    f.add_field("head", field_bits("0010000000101010000001"))
+    f.add_derived("length", 10)
+    f.add_field("seq", np.zeros(8, np.uint8))
+    f.add_field("data", octets(data_octets))
+    f.add_derived("fecf", CRC_BITS)
+    f.add_stage_over(STAGE_CRC16, "head", "fecf")
+    f.set_count("length", "head", "fecf", unit_bits=8, offset=-1)
+    f.build()
+    return f
+
+
+def measure_count(d: Data) -> None:
+    R.md("### 2.8 A length in the frame itself")
+    R.md()
+    R.md(
+        "`set_count` makes a field the count of others. The frame is "
+        "232.0-B-4's: a 5-octet header with a 10-bit length, the data and a "
+        "CRC. The length is the frame's octets minus one."
+    )
+    R.md()
+    right, under_crc, longest = 0, 0, 1017
+    rows = []
+    for n in range(1, longest + 1):
+        f = counted_frame(n)
+        bits = np.asarray(f.bits(1))
+        got = f.read_field(bits, "length")
+        want = 5 + n + 2 - 1
+        right += got == want
+        bad = bits.copy()
+        bad[31] ^= 1  # the length's last bit
+        under_crc += f.crc_ok(bits) == 1 and f.crc_ok(bad) == 0
+        if n in (1, 17, 249, longest):
+            rows.append([str(n), str(want), str(got)])
+    d.counts_right = right == longest
+    d.count_under_crc = under_crc == longest
+    try:
+        counted_frame(longest + 1)
+        over = "**built**"
+    except ValueError:
+        d.count_refused = True
+        over = "refused"
+    rows.append([str(longest + 1), str(5 + longest + 1 + 2 - 1), over])
+    R.table(["data octets", "octets minus one", "length read back"], rows)
+    R.md(
+        f"{right} of {longest} lengths read back right, and in "
+        f"{under_crc} the CRC passes and fails with one bit of the length "
+        "flipped: the length is filled before the CRC covers it. One octet "
+        "more does not fit ten bits."
+    )
+    R.md()
+
+
 def characterise() -> Data:
     R.md("## 2. Characterisation")
     R.md()
@@ -530,6 +591,7 @@ def characterise() -> Data:
     measure_extension(d)
     measure_reach(d)
     measure_emitting(d)
+    measure_count(d)
     return d
 
 
@@ -697,8 +759,21 @@ def limits(d: Data) -> None:
         "convolutional code without one",
     )
     R.limit(
-        len(d.unreachable) == 3,
-        "three header entry points are not on the Python face and are "
+        d.counts_right,
+        "a length set with `FrameDesc.set_count` reads back as the frame's "
+        "octets minus one, from 1 to 1,017 data octets",
+    )
+    R.limit(
+        d.count_under_crc,
+        "and the CRC covers it: one flipped bit of the length fails the check",
+    )
+    R.limit(
+        d.count_refused,
+        "a length that does not fit its field is refused",
+    )
+    R.limit(
+        len(d.unreachable) == 6,
+        "six header entry points are not on the Python face and are "
         "certified in C instead -- counted, so one appearing or vanishing "
         "is a change",
     )

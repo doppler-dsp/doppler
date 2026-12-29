@@ -4,6 +4,10 @@
 # Every installed header that includes <windows.h> is compiled on its own: with
 # two in one file, the first would hide a fault in the second.
 #
+# The program declares a max and a min of its own, and no C++ library header:
+# windows.h's macros break them just as they break std::max, and Microsoft's
+# library refuses a clang older than it wants, as a CI image can pair them.
+#
 #   cmake -DINC=<native/inc> -DCOMPILER=<path> -DCOMPILER_ID=<id> \
 #         -DFRONTEND=<MSVC|GNU> -DDEFINE=<what doppler's CMake target defines
 #         for its users> -DWORK=<folder> -P this
@@ -37,9 +41,12 @@ foreach(header IN LISTS headers)
     math(EXPR tried "${tried} + 1")
     file(WRITE "${WORK}/use.cpp"
          "#include \"${header}\"\n"
-         "#include <algorithm>\n"
-         "int larger (int a, int b) { return std::max (a, b); }\n"
-         "int smaller (int a, int b) { return std::min (a, b); }\n")
+         "namespace own\n{\n"
+         "int max (int a, int b);\n"
+         "int min (int a, int b);\n"
+         "}\n"
+         "int larger (int a, int b) { return own::max (a, b); }\n"
+         "int smaller (int a, int b) { return own::min (a, b); }\n")
     foreach(own IN ITEMS FALSE TRUE)
         set(switches ${define}${DEFINE})
         if(own)

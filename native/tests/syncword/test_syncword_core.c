@@ -359,6 +359,14 @@ main (void)
               DP_CHECK (dp_syncword_max_errors (n, window[w], pfa) == plain);
             }
       }
+    /* The two sides above are often the same bits. A limit just under the
+       rate asks for the margin on every platform, of both functions. */
+    uint8_t      eb90[16];
+    const double under = dp_syncword_search_pfa (16u, 1u) * (1.0 - 1e-12);
+    for (unsigned b = 0; b < 16u; b++)
+      eb90[b] = (uint8_t)((0xEB90u >> (15u - b)) & 1u);
+    DP_CHECK (dp_syncword_max_errors (16u, 1u, under) == 1);
+    DP_CHECK (dp_syncword_stream_errors (eb90, 16u, under) == 1);
     printf ("  tolerances: %zu limits that are a rate, %zu others\n", ties,
             grid);
   }

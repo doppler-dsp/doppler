@@ -42,6 +42,7 @@ _Composed continuous DSSS receiver: Acquisition -&gt; hand-off -&gt; carrier ref
 * `#include "doppler/frame_reader/frame_reader_core.h"`
 * `#include "doppler/frame_meter/frame_meter_core.h"`
 * `#include "doppler/wfm/wfm_frame.h"`
+* `#include "doppler/ccsds/ccsds_415_frame.h"`
 
 
 
@@ -856,11 +857,10 @@ The receiver, or NULL with `why` set: [**dp\_ccsds\_415\_rx()**](ccsds__415_8h.m
 ```C++
 >>> import numpy as np
 >>> from doppler.dsss import Ccsds415Receiver
->>> from doppler.wfm import Ccsds415Frame, Gold
+>>> from doppler.wfm import Gold
 >>> code = np.asarray(Gold().generate(1023), np.uint8)
->>> rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9,
-...                       frame=Ccsds415Frame())
->>> Ccsds415Receiver(code[:511], frame=Ccsds415Frame())
+>>> rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9)
+>>> Ccsds415Receiver(code[:511])
 Traceback (most recent call last):
 ...
 ValueError: the code must be 1,023 chips: the point's Gold code ...

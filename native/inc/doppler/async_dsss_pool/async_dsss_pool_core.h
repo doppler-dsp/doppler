@@ -154,6 +154,7 @@
 #include "doppler/ppe/ppe_core.h"
 #include "doppler/correlation/correlation_core.h"
 #include "doppler/wfm/wfm_frame.h" /* jm:header doppler/wfm/wfm_frame.h */
+#include "doppler/ccsds/ccsds_415_frame.h" /* jm:header doppler/ccsds/ccsds_415_frame.h */
 #ifdef __cplusplus
 extern "C"
 {
@@ -478,10 +479,9 @@ extern "C"
    * @code
    * >>> import numpy as np
    * >>> from doppler.dsss import Ccsds415Pool
-   * >>> from doppler.wfm import Ccsds415Frame, Gold
+   * >>> from doppler.wfm import Gold
    * >>> code = np.asarray(Gold().generate(1023), np.uint8)
-   * >>> pool = Ccsds415Pool(code, n_receivers=2, carrier_freq_hz=2.8e9,
-   * ...                     frame=Ccsds415Frame())
+   * >>> pool = Ccsds415Pool(code, n_receivers=2, carrier_freq_hz=2.8e9)
    * >>> pool.n_receivers
    * 2
    * @endcode

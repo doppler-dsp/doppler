@@ -50,7 +50,6 @@ AsyncDsssReceiverObj_init (AsyncDsssReceiverObject *self, PyObject *args,
                            PyObject *kwds)
 {
   static char       *kwlist[]            = { "code",
-                                             "frame",
                                              "chip_rate",
                                              "symbol_rate",
                                              "sample_rate",
@@ -72,6 +71,7 @@ AsyncDsssReceiverObj_init (AsyncDsssReceiverObject *self, PyObject *args,
                                              "carrier_freq_hz",
                                              "fade_hold_s",
                                              "reacquire",
+                                             "frame",
                                              "doppler_rate",
                                              "refine",
                                              "max_errors",
@@ -79,7 +79,6 @@ AsyncDsssReceiverObj_init (AsyncDsssReceiverObject *self, PyObject *args,
                                              "conf",
                                              NULL };
   PyObject          *code_obj            = NULL;
-  PyObject          *frame_obj           = NULL;
   double             chip_rate           = 0.0;
   double             symbol_rate         = DP_CCSDS_415_SYM_TEST;
   double             sample_rate         = 0.0;
@@ -107,6 +106,7 @@ AsyncDsssReceiverObj_init (AsyncDsssReceiverObject *self, PyObject *args,
   double             carrier_freq_hz               = DP_CCSDS_415_FC_LO;
   double             fade_hold_s                   = DP_CCSDS_415_FADE_HOLD_S;
   int                reacquire_raw                 = true;
+  PyObject          *frame_obj                     = NULL;
   double             doppler_rate                  = DP_CCSDS_415_R_ENV_HZ_S;
   int                refine_raw                    = true;
   int                max_errors                    = -1;
@@ -115,45 +115,15 @@ AsyncDsssReceiverObj_init (AsyncDsssReceiverObject *self, PyObject *args,
   double             conf                          = DP_BER_CONF;
 
   if (!PyArg_ParseTupleAndKeywords (
-          args, kwds, "OO|dddiddddOOidOdOOpOddpdpiOd", kwlist, &code_obj,
-          &frame_obj, &chip_rate, &symbol_rate, &sample_rate, &m, &cn0_dbhz,
-          &pfa, &pd, &doppler_uncertainty, &segments_obj, &sps_obj,
-          &differential, &refine_max_error_db, &refine_samples_per_symbol_obj,
+          args, kwds, "O|dddiddddOOidOdOOpOddpOdpiOd", kwlist, &code_obj,
+          &chip_rate, &symbol_rate, &sample_rate, &m, &cn0_dbhz, &pfa, &pd,
+          &doppler_uncertainty, &segments_obj, &sps_obj, &differential,
+          &refine_max_error_db, &refine_samples_per_symbol_obj,
           &refine_design_margin_db, &refine_n_fft_obj, &refine_zero_pad_obj,
           &refine_sequential_raw, &refine_max_n_blocks_obj, &carrier_freq_hz,
-          &fade_hold_s, &reacquire_raw, &doppler_rate, &refine_raw,
+          &fade_hold_s, &reacquire_raw, &frame_obj, &doppler_rate, &refine_raw,
           &max_errors, &target_errors_obj, &conf))
     return -1;
-  const dp_wfm_frame_desc_t *frame = NULL;
-  if (frame_obj != Py_None)
-    {
-      PyObject *frame_cap = frame_obj;
-      Py_INCREF (frame_cap);
-      if (!PyCapsule_CheckExact (frame_cap))
-        {
-          Py_DECREF (frame_cap);
-          frame_cap = PyObject_GetAttrString (frame_obj, "_capsule");
-          if (!frame_cap)
-            {
-              if (!PyErr_ExceptionMatches (PyExc_AttributeError))
-                return -1;
-              PyErr_Clear ();
-              PyErr_Format (PyExc_TypeError,
-                            "frame must be the doppler.wfm.frame_desc capsule"
-                            " or an object exposing it as ._capsule,"
-                            " not %s",
-                            Py_TYPE (frame_obj)->tp_name);
-              return -1;
-            }
-        }
-      frame = (const dp_wfm_frame_desc_t *)PyCapsule_GetPointer (
-          frame_cap, "doppler.wfm.frame_desc");
-      Py_DECREF (frame_cap);
-      if (!frame)
-        return -1;
-    }
-  Py_INCREF (frame_obj);
-  Py_XSETREF (self->_frame_owner, frame_obj);
   if (segments_obj != NULL)
     {
       PyObject *_ix = PyNumber_Index (segments_obj);
@@ -280,9 +250,43 @@ AsyncDsssReceiverObj_init (AsyncDsssReceiverObject *self, PyObject *args,
         }
       Py_DECREF (_ix);
     }
-  size_t refine_max_n_blocks = (size_t)refine_max_n_blocks_raw;
-  bool   reacquire           = (int)reacquire_raw;
-  bool   refine              = (int)refine_raw;
+  size_t refine_max_n_blocks       = (size_t)refine_max_n_blocks_raw;
+  bool   reacquire                 = (int)reacquire_raw;
+  const dp_wfm_frame_desc_t *frame = NULL;
+  if (!frame_obj)
+    {
+      frame = dp_ccsds_415_frame_default ();
+    }
+  else if (frame_obj != Py_None)
+    {
+      PyObject *frame_cap = frame_obj;
+      Py_INCREF (frame_cap);
+      if (!PyCapsule_CheckExact (frame_cap))
+        {
+          Py_DECREF (frame_cap);
+          frame_cap = PyObject_GetAttrString (frame_obj, "_capsule");
+          if (!frame_cap)
+            {
+              if (!PyErr_ExceptionMatches (PyExc_AttributeError))
+                return -1;
+              PyErr_Clear ();
+              PyErr_Format (PyExc_TypeError,
+                            "frame must be the doppler.wfm.frame_desc capsule"
+                            " or an object exposing it as ._capsule,"
+                            " not %s",
+                            Py_TYPE (frame_obj)->tp_name);
+              return -1;
+            }
+        }
+      frame = (const dp_wfm_frame_desc_t *)PyCapsule_GetPointer (
+          frame_cap, "doppler.wfm.frame_desc");
+      Py_DECREF (frame_cap);
+      if (!frame)
+        return -1;
+    }
+  Py_XINCREF (frame_obj);
+  Py_XSETREF (self->_frame_owner, frame_obj);
+  bool refine = (int)refine_raw;
   if (target_errors_obj != NULL)
     {
       PyObject *_ix = PyNumber_Index (target_errors_obj);
@@ -4514,24 +4518,6 @@ static PyTypeObject AsyncDsssReceiverObjType = {
     "    Spreading code, one 0/1 chip per element (0 -> +1, 1 -> -1 BPSK; "
     "only\n"
     "    the low bit is used, so pass 0/1, not +/-1).\n"
-    "frame : Any\n"
-    "    What a frame of the signal looks like, or NULL for symbols only. "
-    "The\n"
-    "    receiver copies it, and reads the frames out of its own symbols:\n"
-    "    frames(), frame_data() and fer(). The gap a frame opens with is "
-    "code\n"
-    "    alone, and is used twice. It sets how deep the search goes:\n"
-    "    `code_only_epochs = floor(gap / symbol_rate * chip_rate / code_len) "
-    "-\n"
-    "    1` (at least 1), and `coherent_bins = D`, at most `(code_only_epochs "
-    "+\n"
-    "    1)/2`, rounded down to a 7-smooth length\n"
-    "    (dp_correlator_create_continuous()). And it gives the symbols their\n"
-    "    sign, as dp_async_dsss_receiver_configure_reference() does, where it "
-    "is\n"
-    "    long enough to. NULL, or a frame with no gap: D = 1, and the "
-    "symbols'\n"
-    "    sign is not known.\n"
     "chip_rate : float, default 0.0\n"
     "    Chip rate, Hz. 0 takes the CCSDS 415.1-B-1 one, 31/21216 of\n"
     "    carrier_freq_hz, and is refused without a carrier.\n"
@@ -4666,6 +4652,24 @@ static PyTypeObject AsyncDsssReceiverObjType = {
     "lost\n"
     "    state is refused by set_state(). Default false: the release rule "
     "above.\n"
+    "frame : Any, default dp_ccsds_415_frame_default ()\n"
+    "    What a frame of the signal looks like, or NULL for symbols only. "
+    "The\n"
+    "    receiver copies it, and reads the frames out of its own symbols:\n"
+    "    frames(), frame_data() and fer(). The gap a frame opens with is "
+    "code\n"
+    "    alone, and is used twice. It sets how deep the search goes:\n"
+    "    `code_only_epochs = floor(gap / symbol_rate * chip_rate / code_len) "
+    "-\n"
+    "    1` (at least 1), and `coherent_bins = D`, at most `(code_only_epochs "
+    "+\n"
+    "    1)/2`, rounded down to a 7-smooth length\n"
+    "    (dp_correlator_create_continuous()). And it gives the symbols their\n"
+    "    sign, as dp_async_dsss_receiver_configure_reference() does, where it "
+    "is\n"
+    "    long enough to. NULL, or a frame with no gap: D = 1, and the "
+    "symbols'\n"
+    "    sign is not known.\n"
     "doppler_rate : float, default DP_CCSDS_415_R_ENV_HZ_S\n"
     "    Doppler rate in Hz/s, >= 0 and finite, that the slow-time depth is\n"
     "    bounded against: at most `f_epoch / sqrt(2 * doppler_rate)` epochs\n"

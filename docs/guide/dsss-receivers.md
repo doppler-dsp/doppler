@@ -502,10 +502,10 @@ import numpy as np
 from doppler.dsss import Ccsds415Receiver
 from doppler.source import AWGN
 from doppler.telemetry import MemoryCapture, Telemetry
-from doppler.wfm import Ccsds415Frame, Gold, SampleClock
+from doppler.wfm import Gold, SampleClock
 
 code = Gold().generate(1023)
-rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9, frame=Ccsds415Frame())
+rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9)
 tlm = Telemetry()
 rx.set_telemetry(tlm, "rx")
 noise = AWGN(1, 1.0)
@@ -614,11 +614,10 @@ second is left. If nobody corrects the link, say so:
 
 ```python
 from doppler.dsss import Ccsds415Receiver
-from doppler.wfm import Ccsds415Frame, Gold
+from doppler.wfm import Gold
 
 code = Gold().generate(1023)
-rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9, precompensated=False,
-                      frame=Ccsds415Frame())
+rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9, precompensated=False)
 ```
 
 That receiver searches the whole Doppler of a pass from 350 km up: 25.51 ppm
@@ -659,7 +658,7 @@ with the reference on and off:
 import numpy as np
 from doppler.ccsds import ccsds415_chip_rate
 from doppler.dsss import Ccsds415Receiver
-from doppler.wfm import Ccsds415Frame, Gold
+from doppler.wfm import Gold
 
 code = Gold().generate(1023)
 fc, fs, sym = 2.8e9, 11e6, 3000.0
@@ -677,7 +676,7 @@ amp = (10 ** (46 / 10) / fs) ** 0.5                 # C/N0 of 46 dB-Hz
 x = (-amp * chips * data + noise).astype(np.complex64)   # half a turn: -1
 
 for window in (275, 0):                             # on, then off
-    rx = Ccsds415Receiver(code, carrier_freq_hz=fc, frame=Ccsds415Frame())
+    rx = Ccsds415Receiver(code, carrier_freq_hz=fc)
     rx.configure_reference(window_len=window)
     y = np.concatenate([rx.steps(b).copy() for b in np.array_split(x, 60)])
     got = (y.real < 0).astype(np.uint8)[-500:]
@@ -786,16 +785,14 @@ measurement is in its
 ```python
 import numpy as np
 from doppler.dsss import Ccsds415Pool, Ccsds415Receiver
-from doppler.wfm import Ccsds415Frame, Gold
+from doppler.wfm import Gold
 
 code = Gold().generate(1023)
-rx = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, frame=Ccsds415Frame())
-pool = Ccsds415Pool(code, n_receivers=4, carrier_freq_hz=2.8e9,
-                    frame=Ccsds415Frame())
+rx = Ccsds415Receiver(code, carrier_freq_hz=2.8e9)
+pool = Ccsds415Pool(code, n_receivers=4, carrier_freq_hz=2.8e9)
 
 # A capture at another rate says so.
-rx_12 = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, sample_rate=12e6,
-                         frame=Ccsds415Frame())
+rx_12 = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, sample_rate=12e6)
 ```
 
 **Both are designed for the weakest signal to decode**, 4 dB Es/N0 at this point.
@@ -926,19 +923,19 @@ pull request.
 Older versions took the length of the code-only window, `code_only_s`, and
 had other defaults. What to write now:
 
-| before                                        | now                                                       |
-| --------------------------------------------- | --------------------------------------------------------- |
-| `code_only_s=275 / 3000`                      | `frame=Ccsds415Frame()`: its gap is the window            |
-| `configure_reference(275)` after the create   | nothing: the frame's gap does it                          |
-| `chip_rate=` 1 MHz, `sample_rate=` 2 MHz      | left out: the CCSDS 415 chip rate, 11 MSa/s               |
-| `cn0_dbhz=55`                                 | left out: 4 dB of Es/N0 at your `symbol_rate`             |
-| `symbol_rate=1000`, `doppler_uncertainty=100` | defaults 3,000 and 1,500                                  |
-| `carrier_freq_hz=0`, `doppler_rate=0`         | defaults 2.2 GHz and 11 Hz/s; give 0 for a baseband scene |
-| `fade_hold_s=0`, `reacquire=False`            | defaults 0.3 s and True: it lets go and searches again    |
-| C: `double code_only_s`                       | `const dp_wfm_frame_desc_t *frame`, NULL for none         |
-| C: the last argument                          | `max_errors`, `target_errors`, `conf` more: -1, 0, 0      |
-| C: `dp_ccsds_415_cn0 (es)`, `_point (fc, fs)` | `symbol_rate` last; `dp_ccsds_415_rx()` before `why`      |
-| C: `DP_CCSDS_415_RX_FC_MIN`                   | `DP_CCSDS_415_RX_FC_MIN (symbol_rate)`                    |
+| before                                        | now                                                        |
+| --------------------------------------------- | ---------------------------------------------------------- |
+| `code_only_s=275 / 3000`                      | left out: the 415 frame's gap is the window; else `frame=` |
+| `configure_reference(275)` after the create   | nothing: the frame's gap does it                           |
+| `chip_rate=` 1 MHz, `sample_rate=` 2 MHz      | left out: the CCSDS 415 chip rate, 11 MSa/s                |
+| `cn0_dbhz=55`                                 | left out: 4 dB of Es/N0 at your `symbol_rate`              |
+| `symbol_rate=1000`, `doppler_uncertainty=100` | defaults 3,000 and 1,500                                   |
+| `carrier_freq_hz=0`, `doppler_rate=0`         | defaults 2.2 GHz and 11 Hz/s; give 0 for a baseband scene  |
+| `fade_hold_s=0`, `reacquire=False`            | defaults 0.3 s and True: it lets go and searches again     |
+| C: `double code_only_s`                       | `const dp_wfm_frame_desc_t *frame`, NULL for none          |
+| C: the last argument                          | `max_errors`, `target_errors`, `conf` more: -1, 0, 0       |
+| C: `dp_ccsds_415_cn0 (es)`, `_point (fc, fs)` | `symbol_rate` last; `dp_ccsds_415_rx()` before `why`       |
+| C: `DP_CCSDS_415_RX_FC_MIN`                   | `DP_CCSDS_415_RX_FC_MIN (symbol_rate)`                     |
 
 Every number given at the create reads back as a property, and `fade_hold_s`
 can be set while the receiver runs.

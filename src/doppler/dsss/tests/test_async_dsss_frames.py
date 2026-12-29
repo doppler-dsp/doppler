@@ -67,6 +67,18 @@ def test_one_wrong_bit_in_the_415_marker_unless_told(cls):
     assert cls(CODE, frame=Ccsds415Frame(), max_errors=0).max_errors == 0
 
 
+@pytest.mark.parametrize(
+    "cls", [AsyncDsssReceiver, AsyncDsssPool, Ccsds415Receiver, Ccsds415Pool]
+)
+def test_the_code_alone_builds_the_415_link(cls):
+    """`cls(code)` is the 415 frame's receiver: the two take each other's
+    state. One with no frame does not."""
+    alone, told = cls(CODE), cls(CODE, frame=Ccsds415Frame())
+    told.set_state(alone.get_state())
+    with pytest.raises(ValueError):
+        cls(CODE, frame=None).set_state(alone.get_state())
+
+
 #: A value for every argument, none of them its default but m's, which is the
 #: one order there is.
 GIVEN = {

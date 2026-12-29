@@ -38,6 +38,7 @@
 #include "doppler/ppe/ppe_core.h"
 #include "doppler/correlation/correlation_core.h"
 #include "doppler/wfm/wfm_frame.h" /* jm:header doppler/wfm/wfm_frame.h */
+#include "doppler/ccsds/ccsds_415_frame.h" /* jm:header doppler/ccsds/ccsds_415_frame.h */
 #ifdef __cplusplus
 extern "C"
 {

@@ -41,10 +41,8 @@ BAND = (ccsds415_point().carrier_lo_hz, ccsds415_point().carrier_hi_hz)
 
 for fc in BAND:
     point = ccsds415_point(fc)
-    rx = Ccsds415Receiver(CODE, carrier_freq_hz=fc, frame=Ccsds415Frame())
-    pool = Ccsds415Pool(
-        CODE, n_receivers=4, carrier_freq_hz=fc, frame=Ccsds415Frame()
-    )
+    rx = Ccsds415Receiver(CODE, carrier_freq_hz=fc)
+    pool = Ccsds415Pool(CODE, n_receivers=4, carrier_freq_hz=fc)
     print(
         f"{fc / 1e9:.1f} GHz: {point.chip_rate / 1e6:.4f} Mcps, "
         f"designed at C/N0 {point.cn0_dbhz:.2f} dB-Hz, "
@@ -69,14 +67,13 @@ for fc in BAND:
         "doppler_rate": p.doppler_rate,
     }
     full = AsyncDsssReceiver(CODE, **point)
-    view = Ccsds415Receiver(CODE, carrier_freq_hz=fc, frame=Ccsds415Frame())
+    view = Ccsds415Receiver(CODE, carrier_freq_hz=fc)
     assert view.get_state() == full.get_state(), fc
     assert Ccsds415Pool(
         CODE,
         n_receivers=2,
         carrier_freq_hz=fc,
         threads=1,
-        frame=Ccsds415Frame(),
     ).get_state() == (
         AsyncDsssPool(CODE, n_receivers=2, threads=1, **point).get_state()
     ), fc
@@ -88,7 +85,7 @@ for fc in BAND:
 
 # The point's code is 1,023 chips; any other length is refused.
 try:
-    Ccsds415Receiver(CODE[:511], frame=Ccsds415Frame())
+    Ccsds415Receiver(CODE[:511])
 except ValueError as e:
     assert "1,023 chips" in str(e)
 else:

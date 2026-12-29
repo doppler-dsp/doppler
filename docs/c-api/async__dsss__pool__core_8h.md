@@ -36,6 +36,7 @@ _AsyncDsssPool_  _N AsyncDsssReceivers on one stream under a controller (docs/de
 * `#include "doppler/ppe/ppe_core.h"`
 * `#include "doppler/correlation/correlation_core.h"`
 * `#include "doppler/wfm/wfm_frame.h"`
+* `#include "doppler/ccsds/ccsds_415_frame.h"`
 
 
 
@@ -405,10 +406,9 @@ The pool, or NULL with `why` set: [**dp\_ccsds\_415\_rx()**](ccsds__415_8h.md#fu
 ```C++
 >>> import numpy as np
 >>> from doppler.dsss import Ccsds415Pool
->>> from doppler.wfm import Ccsds415Frame, Gold
+>>> from doppler.wfm import Gold
 >>> code = np.asarray(Gold().generate(1023), np.uint8)
->>> pool = Ccsds415Pool(code, n_receivers=2, carrier_freq_hz=2.8e9,
-...                     frame=Ccsds415Frame())
+>>> pool = Ccsds415Pool(code, n_receivers=2, carrier_freq_hz=2.8e9)
 >>> pool.n_receivers
 2
 ```

@@ -49,7 +49,6 @@ AsyncDsssPoolObj_init (AsyncDsssPoolObject *self, PyObject *args,
                        PyObject *kwds)
 {
   static char       *kwlist[]            = { "code",
-                                             "frame",
                                              "n_receivers",
                                              "chip_rate",
                                              "symbol_rate",
@@ -72,6 +71,7 @@ AsyncDsssPoolObj_init (AsyncDsssPoolObject *self, PyObject *args,
                                              "carrier_freq_hz",
                                              "fade_hold_s",
                                              "reacquire",
+                                             "frame",
                                              "doppler_rate",
                                              "threads",
                                              "refine",
@@ -80,7 +80,6 @@ AsyncDsssPoolObj_init (AsyncDsssPoolObject *self, PyObject *args,
                                              "conf",
                                              NULL };
   PyObject          *code_obj            = NULL;
-  PyObject          *frame_obj           = NULL;
   PyObject          *n_receivers_obj     = NULL;
   unsigned long long n_receivers_raw     = 3;
   double             chip_rate           = 0.0;
@@ -110,6 +109,7 @@ AsyncDsssPoolObj_init (AsyncDsssPoolObject *self, PyObject *args,
   double             carrier_freq_hz               = DP_CCSDS_415_FC_LO;
   double             fade_hold_s                   = DP_CCSDS_415_FADE_HOLD_S;
   int                reacquire_raw                 = true;
+  PyObject          *frame_obj                     = NULL;
   double             doppler_rate                  = DP_CCSDS_415_R_ENV_HZ_S;
   int                threads                       = 0;
   int                refine_raw                    = true;
@@ -119,46 +119,15 @@ AsyncDsssPoolObj_init (AsyncDsssPoolObject *self, PyObject *args,
   double             conf                          = DP_BER_CONF;
 
   if (!PyArg_ParseTupleAndKeywords (
-          args, kwds, "OO|OdddiddddOOidOdOOpOddpdipiOd", kwlist, &code_obj,
-          &frame_obj, &n_receivers_obj, &chip_rate, &symbol_rate, &sample_rate,
-          &m, &cn0_dbhz, &pfa, &pd, &doppler_uncertainty, &segments_obj,
-          &sps_obj, &differential, &refine_max_error_db,
-          &refine_samples_per_symbol_obj, &refine_design_margin_db,
-          &refine_n_fft_obj, &refine_zero_pad_obj, &refine_sequential_raw,
-          &refine_max_n_blocks_obj, &carrier_freq_hz, &fade_hold_s,
-          &reacquire_raw, &doppler_rate, &threads, &refine_raw, &max_errors,
-          &target_errors_obj, &conf))
+          args, kwds, "O|OdddiddddOOidOdOOpOddpOdipiOd", kwlist, &code_obj,
+          &n_receivers_obj, &chip_rate, &symbol_rate, &sample_rate, &m,
+          &cn0_dbhz, &pfa, &pd, &doppler_uncertainty, &segments_obj, &sps_obj,
+          &differential, &refine_max_error_db, &refine_samples_per_symbol_obj,
+          &refine_design_margin_db, &refine_n_fft_obj, &refine_zero_pad_obj,
+          &refine_sequential_raw, &refine_max_n_blocks_obj, &carrier_freq_hz,
+          &fade_hold_s, &reacquire_raw, &frame_obj, &doppler_rate, &threads,
+          &refine_raw, &max_errors, &target_errors_obj, &conf))
     return -1;
-  const dp_wfm_frame_desc_t *frame = NULL;
-  if (frame_obj != Py_None)
-    {
-      PyObject *frame_cap = frame_obj;
-      Py_INCREF (frame_cap);
-      if (!PyCapsule_CheckExact (frame_cap))
-        {
-          Py_DECREF (frame_cap);
-          frame_cap = PyObject_GetAttrString (frame_obj, "_capsule");
-          if (!frame_cap)
-            {
-              if (!PyErr_ExceptionMatches (PyExc_AttributeError))
-                return -1;
-              PyErr_Clear ();
-              PyErr_Format (PyExc_TypeError,
-                            "frame must be the doppler.wfm.frame_desc capsule"
-                            " or an object exposing it as ._capsule,"
-                            " not %s",
-                            Py_TYPE (frame_obj)->tp_name);
-              return -1;
-            }
-        }
-      frame = (const dp_wfm_frame_desc_t *)PyCapsule_GetPointer (
-          frame_cap, "doppler.wfm.frame_desc");
-      Py_DECREF (frame_cap);
-      if (!frame)
-        return -1;
-    }
-  Py_INCREF (frame_obj);
-  Py_XSETREF (self->_frame_owner, frame_obj);
   if (n_receivers_obj != NULL)
     {
       PyObject *_ix = PyNumber_Index (n_receivers_obj);
@@ -305,9 +274,43 @@ AsyncDsssPoolObj_init (AsyncDsssPoolObject *self, PyObject *args,
         }
       Py_DECREF (_ix);
     }
-  size_t refine_max_n_blocks = (size_t)refine_max_n_blocks_raw;
-  bool   reacquire           = (int)reacquire_raw;
-  bool   refine              = (int)refine_raw;
+  size_t refine_max_n_blocks       = (size_t)refine_max_n_blocks_raw;
+  bool   reacquire                 = (int)reacquire_raw;
+  const dp_wfm_frame_desc_t *frame = NULL;
+  if (!frame_obj)
+    {
+      frame = dp_ccsds_415_frame_default ();
+    }
+  else if (frame_obj != Py_None)
+    {
+      PyObject *frame_cap = frame_obj;
+      Py_INCREF (frame_cap);
+      if (!PyCapsule_CheckExact (frame_cap))
+        {
+          Py_DECREF (frame_cap);
+          frame_cap = PyObject_GetAttrString (frame_obj, "_capsule");
+          if (!frame_cap)
+            {
+              if (!PyErr_ExceptionMatches (PyExc_AttributeError))
+                return -1;
+              PyErr_Clear ();
+              PyErr_Format (PyExc_TypeError,
+                            "frame must be the doppler.wfm.frame_desc capsule"
+                            " or an object exposing it as ._capsule,"
+                            " not %s",
+                            Py_TYPE (frame_obj)->tp_name);
+              return -1;
+            }
+        }
+      frame = (const dp_wfm_frame_desc_t *)PyCapsule_GetPointer (
+          frame_cap, "doppler.wfm.frame_desc");
+      Py_DECREF (frame_cap);
+      if (!frame)
+        return -1;
+    }
+  Py_XINCREF (frame_obj);
+  Py_XSETREF (self->_frame_owner, frame_obj);
+  bool refine = (int)refine_raw;
   if (target_errors_obj != NULL)
     {
       PyObject *_ix = PyNumber_Index (target_errors_obj);
@@ -2363,8 +2366,7 @@ static PyGetSetDef AsyncDsssPool_getset[] = {
     ">>> from doppler.dsss import Ccsds415Pool\n"
     ">>> from doppler.wfm import Ccsds415Frame, Gold\n"
     ">>> pool = Ccsds415Pool(np.asarray(Gold().generate(1023), np.uint8),\n"
-    "...                     n_receivers=1, threads=1, "
-    "frame=Ccsds415Frame())\n"
+    "...                     n_receivers=1, threads=1)\n"
     ">>> pool.search_periods\n"
     "0\n",
     NULL },
@@ -3165,12 +3167,6 @@ static PyTypeObject AsyncDsssPoolObjType = {
     "----------\n"
     "code : NDArray[np.uint8]\n"
     "    Spreading code, 0/1 chips.\n"
-    "frame : Any\n"
-    "    What a frame of the signals looks like, or NULL for symbols only: "
-    "every\n"
-    "    receiver reads its own frames, and the gap a frame opens with sets "
-    "the\n"
-    "    search's depth (AsyncDsssReceiver's).\n"
     "n_receivers : int, default 3\n"
     "    Receivers, 1 to DP_ASYNC_DSSS_POOL_MAX_RECEIVERS; the most signals "
     "the\n"
@@ -3227,6 +3223,12 @@ static PyTypeObject AsyncDsssPoolObjType = {
     "    receivers never release never frees one). 0 = never lost.\n"
     "reacquire : bool, default True\n"
     "    The receiver's own release-to-search.\n"
+    "frame : Any, default dp_ccsds_415_frame_default ()\n"
+    "    What a frame of the signals looks like, or NULL for symbols only: "
+    "every\n"
+    "    receiver reads its own frames, and the gap a frame opens with sets "
+    "the\n"
+    "    search's depth (AsyncDsssReceiver's).\n"
     "doppler_rate : float, default DP_CCSDS_415_R_ENV_HZ_S\n"
     "    Doppler rate bound, Hz/s. The receivers' carrier loops are second\n"
     "    order. A rate steeper than dp_async_dsss_receiver_max_doppler_rate() "

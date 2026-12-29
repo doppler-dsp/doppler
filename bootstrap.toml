@@ -4,7 +4,7 @@ version = "0.95.0"
 
 [tools.install-deps]
 source = "just-runit:install-deps"
-groups = ["runtime", "dev", "clang-rt", "nats"]
+groups = ["runtime", "epel", "dev", "clang-rt", "nats"]
 
 # Package NAMES below are architecture-agnostic per package manager (e.g.
 # apt's "build-essential"/"cmake" resolve on amd64 and arm64 alike) --
@@ -150,6 +150,21 @@ packages = [
     "python",
     "numpy",
     "rust",
+]
+
+# EPEL, ahead of the dev group: on RHEL and its family (Rocky, AlmaLinux,
+# CentOS Stream, Oracle) ccache and patchelf are there, and dnf installs
+# nothing at all when one name is missing (#4250). Fedora has both itself. rpm
+# tells the two apart: only the family defines the macro %rhel, its major
+# version, and elsewhere rpm prints the name back. RHEL itself has no
+# epel-release package, so there it is Fedora's own rpm for that major. The
+# groups run in the order of [tools.install-deps], so this one stands before
+# dev. `make bootstrap-cmd-check` holds the order, and runs the command
+# against stubs.
+[epel.dnf]
+cmd = [
+    "sh", "-c",
+    "r=$(rpm -E %rhel) || exit 1; case $r in %rhel) exit 0;; esac; if rpm -q --whatprovides epel-release >/dev/null 2>&1; then exit 0; fi; s=; test $(id -u) -eq 0 || s=sudo; $s dnf install -y epel-release || $s dnf install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-$r.noarch.rpm || { echo epel: ccache and patchelf are in EPEL, and epel-release could not be installed >&2; exit 1; }",
 ]
 
 [dev.dnf]
@@ -379,28 +394,30 @@ packages = [
 # The command installs to /usr/local/bin and escalates only when that is not
 # writable, so the root image build needs no sudo; NATS_BIN_DIR overrides the
 # directory (a user's ~/.local/bin, or the check's scratch directory).
+# --retry-all-errors is given only to a curl that has it: EL8's is 7.61, the
+# option came in 7.71, and an older one stops at it (#4250).
 [nats.apt]
 cmd = [
     "sh", "-c",
-    "v=2.10.25; d=${NATS_BIN_DIR:-/usr/local/bin}; case $(uname -m) in x86_64) a=amd64; h=8a54ebad5f08311257e4267a96c5333ae58667c3ef50a7897bce00e01f6d8d6c;; aarch64) a=arm64; h=7e73452331bb348c64ea1029f0fba479c7076db5225b7c76aa0e48671f924e0e;; *) echo nats: no nats-server v$v is pinned for $(uname -m) >&2; exit 1;; esac; if test -x $d/nats-server && $d/nats-server --version | grep -q v$v; then echo nats: nats-server v$v is already in $d; exit 0; fi; s=; test -w $d || s=sudo; p=nats-server-v$v-linux-$a; t=$(mktemp -d) || exit 1; curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o $t/n.tar.gz https://github.com/nats-io/nats-server/releases/download/v$v/$p.tar.gz || { rm -rf $t; exit 1; }; printf '%s  %s\n' $h $t/n.tar.gz | sha256sum -c - || { echo nats: $p.tar.gz does not match its pinned sha256 >&2; rm -rf $t; exit 1; }; tar -xzf $t/n.tar.gz -C $t && $s install -m 755 $t/$p/nats-server $d/nats-server || { rm -rf $t; exit 1; }; rm -rf $t; $d/nats-server --version",
+    "v=2.10.25; d=${NATS_BIN_DIR:-/usr/local/bin}; case $(uname -m) in x86_64) a=amd64; h=8a54ebad5f08311257e4267a96c5333ae58667c3ef50a7897bce00e01f6d8d6c;; aarch64) a=arm64; h=7e73452331bb348c64ea1029f0fba479c7076db5225b7c76aa0e48671f924e0e;; *) echo nats: no nats-server v$v is pinned for $(uname -m) >&2; exit 1;; esac; if test -x $d/nats-server && $d/nats-server --version | grep -q v$v; then echo nats: nats-server v$v is already in $d; exit 0; fi; s=; test -w $d || s=sudo; p=nats-server-v$v-linux-$a; t=$(mktemp -d) || exit 1; e=--retry-all-errors; curl $e --version >/dev/null 2>&1 || e=; curl -fsSL --retry 5 $e --retry-delay 2 -o $t/n.tar.gz https://github.com/nats-io/nats-server/releases/download/v$v/$p.tar.gz || { rm -rf $t; exit 1; }; printf '%s  %s\n' $h $t/n.tar.gz | sha256sum -c - || { echo nats: $p.tar.gz does not match its pinned sha256 >&2; rm -rf $t; exit 1; }; tar -xzf $t/n.tar.gz -C $t && $s install -m 755 $t/$p/nats-server $d/nats-server || { rm -rf $t; exit 1; }; rm -rf $t; $d/nats-server --version",
 ]
 
 [nats.pacman]
 cmd = [
     "sh", "-c",
-    "v=2.10.25; d=${NATS_BIN_DIR:-/usr/local/bin}; case $(uname -m) in x86_64) a=amd64; h=8a54ebad5f08311257e4267a96c5333ae58667c3ef50a7897bce00e01f6d8d6c;; aarch64) a=arm64; h=7e73452331bb348c64ea1029f0fba479c7076db5225b7c76aa0e48671f924e0e;; *) echo nats: no nats-server v$v is pinned for $(uname -m) >&2; exit 1;; esac; if test -x $d/nats-server && $d/nats-server --version | grep -q v$v; then echo nats: nats-server v$v is already in $d; exit 0; fi; s=; test -w $d || s=sudo; p=nats-server-v$v-linux-$a; t=$(mktemp -d) || exit 1; curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o $t/n.tar.gz https://github.com/nats-io/nats-server/releases/download/v$v/$p.tar.gz || { rm -rf $t; exit 1; }; printf '%s  %s\n' $h $t/n.tar.gz | sha256sum -c - || { echo nats: $p.tar.gz does not match its pinned sha256 >&2; rm -rf $t; exit 1; }; tar -xzf $t/n.tar.gz -C $t && $s install -m 755 $t/$p/nats-server $d/nats-server || { rm -rf $t; exit 1; }; rm -rf $t; $d/nats-server --version",
+    "v=2.10.25; d=${NATS_BIN_DIR:-/usr/local/bin}; case $(uname -m) in x86_64) a=amd64; h=8a54ebad5f08311257e4267a96c5333ae58667c3ef50a7897bce00e01f6d8d6c;; aarch64) a=arm64; h=7e73452331bb348c64ea1029f0fba479c7076db5225b7c76aa0e48671f924e0e;; *) echo nats: no nats-server v$v is pinned for $(uname -m) >&2; exit 1;; esac; if test -x $d/nats-server && $d/nats-server --version | grep -q v$v; then echo nats: nats-server v$v is already in $d; exit 0; fi; s=; test -w $d || s=sudo; p=nats-server-v$v-linux-$a; t=$(mktemp -d) || exit 1; e=--retry-all-errors; curl $e --version >/dev/null 2>&1 || e=; curl -fsSL --retry 5 $e --retry-delay 2 -o $t/n.tar.gz https://github.com/nats-io/nats-server/releases/download/v$v/$p.tar.gz || { rm -rf $t; exit 1; }; printf '%s  %s\n' $h $t/n.tar.gz | sha256sum -c - || { echo nats: $p.tar.gz does not match its pinned sha256 >&2; rm -rf $t; exit 1; }; tar -xzf $t/n.tar.gz -C $t && $s install -m 755 $t/$p/nats-server $d/nats-server || { rm -rf $t; exit 1; }; rm -rf $t; $d/nats-server --version",
 ]
 
 [nats.dnf]
 cmd = [
     "sh", "-c",
-    "v=2.10.25; d=${NATS_BIN_DIR:-/usr/local/bin}; case $(uname -m) in x86_64) a=amd64; h=8a54ebad5f08311257e4267a96c5333ae58667c3ef50a7897bce00e01f6d8d6c;; aarch64) a=arm64; h=7e73452331bb348c64ea1029f0fba479c7076db5225b7c76aa0e48671f924e0e;; *) echo nats: no nats-server v$v is pinned for $(uname -m) >&2; exit 1;; esac; if test -x $d/nats-server && $d/nats-server --version | grep -q v$v; then echo nats: nats-server v$v is already in $d; exit 0; fi; s=; test -w $d || s=sudo; p=nats-server-v$v-linux-$a; t=$(mktemp -d) || exit 1; curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o $t/n.tar.gz https://github.com/nats-io/nats-server/releases/download/v$v/$p.tar.gz || { rm -rf $t; exit 1; }; printf '%s  %s\n' $h $t/n.tar.gz | sha256sum -c - || { echo nats: $p.tar.gz does not match its pinned sha256 >&2; rm -rf $t; exit 1; }; tar -xzf $t/n.tar.gz -C $t && $s install -m 755 $t/$p/nats-server $d/nats-server || { rm -rf $t; exit 1; }; rm -rf $t; $d/nats-server --version",
+    "v=2.10.25; d=${NATS_BIN_DIR:-/usr/local/bin}; case $(uname -m) in x86_64) a=amd64; h=8a54ebad5f08311257e4267a96c5333ae58667c3ef50a7897bce00e01f6d8d6c;; aarch64) a=arm64; h=7e73452331bb348c64ea1029f0fba479c7076db5225b7c76aa0e48671f924e0e;; *) echo nats: no nats-server v$v is pinned for $(uname -m) >&2; exit 1;; esac; if test -x $d/nats-server && $d/nats-server --version | grep -q v$v; then echo nats: nats-server v$v is already in $d; exit 0; fi; s=; test -w $d || s=sudo; p=nats-server-v$v-linux-$a; t=$(mktemp -d) || exit 1; e=--retry-all-errors; curl $e --version >/dev/null 2>&1 || e=; curl -fsSL --retry 5 $e --retry-delay 2 -o $t/n.tar.gz https://github.com/nats-io/nats-server/releases/download/v$v/$p.tar.gz || { rm -rf $t; exit 1; }; printf '%s  %s\n' $h $t/n.tar.gz | sha256sum -c - || { echo nats: $p.tar.gz does not match its pinned sha256 >&2; rm -rf $t; exit 1; }; tar -xzf $t/n.tar.gz -C $t && $s install -m 755 $t/$p/nats-server $d/nats-server || { rm -rf $t; exit 1; }; rm -rf $t; $d/nats-server --version",
 ]
 
 [nats.zypper]
 cmd = [
     "sh", "-c",
-    "v=2.10.25; d=${NATS_BIN_DIR:-/usr/local/bin}; case $(uname -m) in x86_64) a=amd64; h=8a54ebad5f08311257e4267a96c5333ae58667c3ef50a7897bce00e01f6d8d6c;; aarch64) a=arm64; h=7e73452331bb348c64ea1029f0fba479c7076db5225b7c76aa0e48671f924e0e;; *) echo nats: no nats-server v$v is pinned for $(uname -m) >&2; exit 1;; esac; if test -x $d/nats-server && $d/nats-server --version | grep -q v$v; then echo nats: nats-server v$v is already in $d; exit 0; fi; s=; test -w $d || s=sudo; p=nats-server-v$v-linux-$a; t=$(mktemp -d) || exit 1; curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o $t/n.tar.gz https://github.com/nats-io/nats-server/releases/download/v$v/$p.tar.gz || { rm -rf $t; exit 1; }; printf '%s  %s\n' $h $t/n.tar.gz | sha256sum -c - || { echo nats: $p.tar.gz does not match its pinned sha256 >&2; rm -rf $t; exit 1; }; tar -xzf $t/n.tar.gz -C $t && $s install -m 755 $t/$p/nats-server $d/nats-server || { rm -rf $t; exit 1; }; rm -rf $t; $d/nats-server --version",
+    "v=2.10.25; d=${NATS_BIN_DIR:-/usr/local/bin}; case $(uname -m) in x86_64) a=amd64; h=8a54ebad5f08311257e4267a96c5333ae58667c3ef50a7897bce00e01f6d8d6c;; aarch64) a=arm64; h=7e73452331bb348c64ea1029f0fba479c7076db5225b7c76aa0e48671f924e0e;; *) echo nats: no nats-server v$v is pinned for $(uname -m) >&2; exit 1;; esac; if test -x $d/nats-server && $d/nats-server --version | grep -q v$v; then echo nats: nats-server v$v is already in $d; exit 0; fi; s=; test -w $d || s=sudo; p=nats-server-v$v-linux-$a; t=$(mktemp -d) || exit 1; e=--retry-all-errors; curl $e --version >/dev/null 2>&1 || e=; curl -fsSL --retry 5 $e --retry-delay 2 -o $t/n.tar.gz https://github.com/nats-io/nats-server/releases/download/v$v/$p.tar.gz || { rm -rf $t; exit 1; }; printf '%s  %s\n' $h $t/n.tar.gz | sha256sum -c - || { echo nats: $p.tar.gz does not match its pinned sha256 >&2; rm -rf $t; exit 1; }; tar -xzf $t/n.tar.gz -C $t && $s install -m 755 $t/$p/nats-server $d/nats-server || { rm -rf $t; exit 1; }; rm -rf $t; $d/nats-server --version",
 ]
 
 # The same release for Windows, x64 and ARM64. winget checks the zip it

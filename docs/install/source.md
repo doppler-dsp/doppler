@@ -46,8 +46,27 @@ git clone --branch v0.95.0 https://github.com/doppler-dsp/doppler && cd doppler
 
 ### Fedora / RHEL (incl. Rocky, AlmaLinux)
 
+On RHEL, Rocky, AlmaLinux and CentOS Stream, `ccache` is in EPEL, so add that
+first. Fedora needs no such step, and `make install-deps` does it by itself.
+
+<!-- docs-snippet: no-exec=changes the system's package sources -->
+
+```sh
+sudo dnf install epel-release
+```
+
 ```sh
 --8<-- "tests/install/build-dnf-deps.sh:install"
+```
+
+On version 8 of these, `python3` is 3.6, which is too old for `make test` and
+`make pyext`. They then take a newer Python from uv, which `make install-deps`
+installs. If you installed the packages by hand, add it:
+
+<!-- docs-snippet: no-exec=installs uv into ~/.local/bin -->
+
+```sh
+make install-uv-pin
 ```
 
 ### openSUSE (Leap / Tumbleweed)
@@ -221,17 +240,17 @@ Example — build Python extensions against a specific interpreter:
 
 ## Make targets
 
-| Target             | Description                                   |
-| ------------------ | --------------------------------------------- |
-| `make`             | Configure + build (Release)                   |
-| `make pyext`       | Build Python extensions into `src/doppler/`   |
-| `make test`        | Run CTest suite (requires `make pyext` first) |
-| `make test-python` | Run pytest                                    |
-| `make test-all`    | CTest + pytest + example smoke tests          |
-| `make test-rust`   | Build C library + run Rust FFI tests          |
-| `make bench`       | Run C + Python benchmarks on this machine     |
-| `make debug`       | Debug build (no clean)                        |
-| `make release`     | Clean + Release build                         |
-| `make blazing`     | Clean + Release + `-march=native`             |
-| `make clean`       | Remove `build/` and compiled `.so` files      |
-| `make help`        | Show all targets and overrides                |
+| Target             | Description                                 |
+| ------------------ | ------------------------------------------- |
+| `make`             | Configure + build (Release)                 |
+| `make pyext`       | Build Python extensions into `src/doppler/` |
+| `make test`        | Build + run the CTest suite                 |
+| `make test-python` | Run pytest                                  |
+| `make test-all`    | CTest + pytest + example smoke tests        |
+| `make test-rust`   | Build C library + run Rust FFI tests        |
+| `make bench`       | Run C + Python benchmarks on this machine   |
+| `make debug`       | Debug build (no clean)                      |
+| `make release`     | Clean + Release build                       |
+| `make blazing`     | Clean + Release + `-march=native`           |
+| `make clean`       | Remove `build/` and compiled `.so` files    |
+| `make help`        | Show all targets and overrides              |

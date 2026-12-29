@@ -42,7 +42,11 @@ PIN = "9.9.9"
 
 #: A stub `curl`: logs its call, then either fails as `curl -f` does on an
 #: error page (exit 22) or writes an installer for the URL's version.
+#: OLD_CURL stands for one before 7.71, which refuses an option it does not
+#: know; asking for the version is no fetch, so it is not logged.
 CURL = r"""#!/bin/sh
+case "${OLD_CURL:-} $*" in 1*--retry-all-errors*) exit 2 ;; esac
+case "$*" in *--version*) exit 0 ;; esac
 echo "$*" >> "$STUB_DIR/curl.log"
 [ -n "${CURL_FAILS:-}" ] && exit 22
 url= out=
@@ -102,6 +106,17 @@ def _version(uv: Path) -> str:
 # ── the script ──────────────────────────────────────────────────────────────
 
 
+@pytest.mark.parametrize("old", [False, True])
+def test_an_old_curl_fetches_the_pin_too(tmp_path: Path, old: bool) -> None:
+    """EL8's curl is 7.61. Failing case: it is given --retry-all-errors and
+    fetches nothing (#4250). A newer one keeps the option."""
+    r, bin_dir, stubs = _run(tmp_path, old_curl=old)
+    assert r.returncode == 0, r.stderr
+    assert _version(bin_dir / "uv") == PIN
+    (call,) = _log(stubs, "curl")
+    assert ("--retry-all-errors" in call) is not old, call
+
+
 @pytest.mark.parametrize("private", [False, True])
 def test_a_private_uv_is_not_the_one_self_update_moves(
     tmp_path: Path, private: bool
@@ -117,6 +132,7 @@ def _run(
     tmp_path: Path,
     *,
     curl_fails: bool = False,
+    old_curl: bool = False,
     path_uv: str | None = None,
     uv_bin_only: bool = False,
 ) -> tuple[subprocess.CompletedProcess[str], Path, Path]:
@@ -136,6 +152,8 @@ def _run(
     }
     if curl_fails:
         env["CURL_FAILS"] = "1"
+    if old_curl:
+        env["OLD_CURL"] = "1"
     if uv_bin_only:
         env["UV_BIN_ONLY"] = "1"
     bin_dir = tmp_path / "bin"

@@ -277,8 +277,9 @@ STOCK_PULL          = STOCK_REGISTRY=$(STOCK_REGISTRY) \
                       STOCK_MIRROR=$(STOCK_MIRROR) bash scripts/stock-pull.sh
 
 # The uv pin, read from pyproject.toml's [tool.uv] required-version by the
-# script that gates it -- one parser for one declaration (doppler#1940).
-UV_VERSION          ?= $(shell $(PY3) scripts/check_uv_pin.py --print-version)
+# script its gate asks too -- one parser for one declaration (doppler#1940).
+# Shell, because install-deps needs the pin where there is no Python yet.
+UV_VERSION          ?= $(shell sh scripts/uv-pin.sh)
 EXAMPLES_DOCKERFILE := deploy/docker/Dockerfile.examples
 NPROC       ?= $(shell nproc 2>/dev/null || \
                        sysctl -n hw.logicalcpu 2>/dev/null || echo 4)
@@ -468,7 +469,7 @@ _PATH_SEP := $(if $(and $(filter Windows_NT,$(OS)),\
 # nested make skips it instead of waiting out uv again (#3824). By the
 # script's exit code, read through `||` because make 3.81 (macOS) has no
 # .SHELLSTATUS; the marker can be no directory, as no path starts `?`.
-_UV_PIN_DIR := $(shell sh scripts/uv-at-pin.sh '$(_PY_BOOT)' '$(_PATH_SEP)' \
+_UV_PIN_DIR := $(shell sh scripts/uv-at-pin.sh '$(_PATH_SEP)' \
     || echo '?failed')
 ifeq ($(_UV_PIN_DIR),?failed)
 _UV_PIN_DIR :=
@@ -6451,7 +6452,7 @@ ci-run-check: ## ci-run gives a target the pinned uv inside the CI image (#3433)
 
 # Run by ci-run-check, inside the image: never on its own.
 ci-run-uv-probe: ## (inside the image, by ci-run-check) uv there is the pin
-	@pin=$$($(PY3) scripts/check_uv_pin.py --print-version); \
+	@pin=$$(sh scripts/uv-pin.sh); \
 	 v=$$(uv --version 2>/dev/null | awk '{print $$2}'); \
 	 if [ "$$v" != "$$pin" ]; then \
 	   echo "ci-run-check: uv inside the CI image is '$$v', not $$pin"; \

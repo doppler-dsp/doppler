@@ -69,8 +69,13 @@ trap 'rm -rf "$tmp"' EXIT
 # installer's receipt. There is one per user, and it names the uv that `uv
 # self update` may move: written for a private copy, the user's own uv would
 # refuse to update itself.
+#
+# --retry-all-errors is given only to a curl that has it (7.71): EL8's does
+# not, and refuses the whole command (doppler#4250).
+retry_all=--retry-all-errors
+curl "$retry_all" --version >/dev/null 2>&1 || retry_all=
 install_uv() {
-  curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 \
+  curl -fsSL --retry 5 ${retry_all:+"$retry_all"} --retry-delay 2 \
     "https://astral.sh/uv/${UV_VERSION}/install.sh" \
     -o "$tmp/uv-install.sh" \
     && UV_INSTALL_DIR="$bin" UV_NO_MODIFY_PATH=1 \

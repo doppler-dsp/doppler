@@ -1219,6 +1219,64 @@ test_field_read_back (void)
   return 0;
 }
 
+/* An emitting kernel: every bit twice. Reads each input before the output
+   that displaces it. */
+static size_t
+toy_twice_emit (const dp_wfm_stage_t *st, const uint8_t *in, size_t n,
+                uint8_t *out, size_t max_out, void *user)
+{
+  (void)st;
+  (void)user;
+  if (max_out < 2u * n)
+    return 0;
+  for (size_t i = 0; i < n; i++)
+    {
+      const uint8_t b  = in[i];
+      out[2u * i]      = b;
+      out[2u * i + 1u] = b;
+    }
+  return 2u * n;
+}
+
+/* A stage's declared rate and its kernel agree, or nothing is written
+   (#4219). Rejects: a rate on an in-place kernel, which left the head of
+   the output as it was and returned its full length; and an emitting
+   kernel with no rate. */
+static int
+test_rate_and_kernel (void)
+{
+  static const dp_wfm_stage_op_t ops_tab[] = {
+    { DP_WFM_STAGE_RANDOMISE, toy_flip_in_unit, NULL, NULL },
+    { DP_WFM_STAGE_CONV, NULL, toy_twice_emit, NULL },
+  };
+  const dp_wfm_frame_ops_t ops    = { .op = ops_tab, .n_op = 2u };
+  static const uint8_t     lit[8] = { 1, 0, 1, 1, 0, 0, 1, 0 };
+  const dp_wfm_seq_t       q
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = lit, .len = 8u };
+  static const uint32_t kinds[3]
+      = { DP_WFM_STAGE_RANDOMISE, DP_WFM_STAGE_CONV, DP_WFM_STAGE_INTERLEAVE };
+  for (unsigned k = 0; k < 3u; k++)
+    for (unsigned rated = 0; rated < 2u; rated++)
+      {
+        dp_wfm_frame_desc_t d = { 0 };
+        DP_REQUIRE (dp_wfm_frame_add_field (&d, "a", &q, 1u) == 0);
+        DP_REQUIRE (dp_wfm_frame_add_stage (&d, kinds[k], "a", "a") == 0);
+        d.stage[0].depth    = 2u;
+        d.stage[0].emit_num = rated ? 2u : 0u;
+        d.stage[0].emit_den = rated ? 1u : 0u;
+        uint8_t out[16];
+        memset (out, 0xA5, sizeof out);
+        const size_t n     = dp_wfm_frame_assemble (&d, &ops, out, 16u);
+        const int    emits = kinds[k] == DP_WFM_STAGE_CONV;
+        DP_CHECK_MSG (n == (emits == (int)rated ? (emits ? 16u : 8u) : 0u),
+                      "a rate and an emitting kernel go together");
+        if (n == 0)
+          for (size_t i = 0; i < sizeof out; i++)
+            DP_CHECK_MSG (out[i] == 0xA5, "refused before any bit is written");
+      }
+  return 0;
+}
+
 /* The field sizes the layout sums (#3321). A description can reach the
    layout without add_field (the scene JSON and ccsds_tm/desc.c fill the
    struct), so the layout is where a wrap is refused, and add_field only
@@ -2583,6 +2641,8 @@ main (void)
   if (test_field_bound ())
     return 1;
   if (test_shrink_and_chip_counts ())
+    return 1;
+  if (test_rate_and_kernel ())
     return 1;
   DP_TEST_END ("wfm_frame");
 }

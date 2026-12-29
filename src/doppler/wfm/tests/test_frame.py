@@ -32,6 +32,7 @@ from doppler.ccsds import asm_bits
 from doppler.wfm import (
     STAGE_CONV,
     STAGE_CRC16,
+    STAGE_INTERLEAVE,
     STAGE_RANDOMISE,
     STAGE_RS,
     Composer,
@@ -399,6 +400,38 @@ def test_a_description_is_closed_once_built():
     ):
         with pytest.raises(ValueError):
             refused()
+
+
+@pytest.mark.parametrize(
+    ("kind", "rate", "builds"),
+    [
+        (STAGE_RANDOMISE, (2, 1), False),
+        (STAGE_INTERLEAVE, (2, 1), False),
+        (STAGE_CONV, (0, 0), False),
+        (STAGE_RANDOMISE, (0, 0), True),
+        (STAGE_INTERLEAVE, (0, 0), True),
+        (STAGE_CONV, (2, 1), True),
+    ],
+)
+def test_a_rate_goes_with_a_code_and_with_nothing_else(kind, rate, builds):
+    """A rate on an in-place stage gave uninitialized memory as a frame."""
+    d = FrameDesc()
+    d.add_field("marker", field_bits("10110010"))
+    d.add_field("payload", field_bits("1101001110100101"))
+    d.add_stage(
+        kind,
+        first_field=0,
+        n_fields=2,
+        depth=1 if kind != STAGE_INTERLEAVE else 2,
+        emit_num=rate[0],
+        emit_den=rate[1],
+    )
+    if builds:
+        d.build()
+        assert set(np.unique(d.bits(1))) <= {0, 1}
+    else:
+        with pytest.raises(ValueError, match="cannot build"):
+            d.build()
 
 
 # ── the scoring path: what a coded frame reports, and why it beats a CRC ────

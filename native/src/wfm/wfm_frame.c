@@ -1021,6 +1021,12 @@ dp_wfm_frame_assemble_data (const dp_wfm_frame_desc_t *d,
       const dp_wfm_stage_op_t *op = find_op (ops, d->stage[s].kind);
       if (!op || (op->in_unit == NULL) == (op->emit == NULL))
         return 0;
+      /* The layout sized the output from the declared rate, and the kernel
+         decides what is written: a rate on an in-place kernel would leave
+         the head of `out` unwritten (#4219). */
+      const int rated = d->stage[s].emit_num && d->stage[s].emit_den;
+      if (rated != (op->emit != NULL))
+        return 0;
     }
 
   /* The frame is assembled in the TAIL of the buffer when a stage expands it

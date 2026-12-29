@@ -325,9 +325,8 @@ OLD
         [ "$n" -eq 2 ] || die "make plot wrote $n plots, want 2"
         say "make plot draws both carriers with install-deps.sh's Python"
     fi
-    # Its TUI, on Fedora, which packages FTXUI (EL8 needs EPEL: documented
-    # in the project's README, not run here). --snapshot draws the last
-    # frame as text with no terminal; every panel row must carry its value.
+    # Its TUI, on Fedora, which packages FTXUI. EL8 needs EPEL, and this
+    # leg's image has no network: rpm-walk runs the same check there.
     if [ -f /etc/fedora-release ]; then
         deps --tui
         grep 'Next: make tui$' "$work/deps.log" >/dev/null \
@@ -337,33 +336,10 @@ OLD
             || { cat "$work/rc-tui.log" >&2; die "the TUI did not build"; }
         [ -x "$work/rc/ccsds415-tui" ] \
             || die "ftxui-devel is installed but ccsds415-tui was not built"
-        # 10 s, the batch default: the frames panel and its checks need
-        # whole frames in the locked stream (four a carrier at 10 s), and
-        # the snapshot runs unpaced, so it costs about 9 s, not 10.
-        "$work/rc/ccsds415-tui" --snapshot --out "$work/rc-out" \
-            --seconds 10 >"$work/rc-snap.txt" \
-            || { cat "$work/rc-snap.txt" >&2; die "the TUI's checks failed"; }
-        bash "$SRC/tests/install/tui-snapshot-check.sh" "$work/rc-snap.txt" 2 \
-            || die "a TUI panel is missing a value"
-        say "its TUI builds against Fedora's FTXUI and every panel carries a value"
-        # q, in a terminal: script(1) gives the TUI a pty, q arrives at 2 s
-        # of a paced 30 s scene. An early quit is the user's choice, so it
-        # exits 0 on the checks a partial run can answer, and says which
-        # full-scene checks it did not evaluate.
         install util-linux-script
-        rc=0
-        (sleep 2; printf q; sleep 3) | TERM=xterm-256color script -qec \
-            "$work/rc/ccsds415-tui --carrier lo --out $work/rc-out" \
-            /dev/null >"$work/rc-quit.log" 2>&1 || rc=$?
-        [ "$rc" -eq 0 ] \
-            || { tail -c 600 "$work/rc-quit.log" >&2
-                 die "the TUI quit early with exit $rc, not 0"; }
-        { grep -aq 'stopped by the user at ' "$work/rc-quit.log" \
-            && grep -aq 'the capture is complete' "$work/rc-quit.log" \
-            && grep -aq 'Not checked in a stopped run: ' "$work/rc-quit.log"; } \
-            || { tail -c 600 "$work/rc-quit.log" >&2
-                 die "the TUI's early quit did not say what it checked"; }
-        say "q quits the TUI early: exit 0, partial checks held, the rest named"
+        bash "$SRC/tests/install/tui-terminal-check.sh" \
+            "$work/rc/ccsds415-tui" "$work/rc-out" || die "the TUI"
+        say "its TUI shows every value, and gives the terminal back however it ends"
     fi
     # Without the RPM, or with another series than the project's, configuring
     # stops with one message that says which, not find_package's list of paths

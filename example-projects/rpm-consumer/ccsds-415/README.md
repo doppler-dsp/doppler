@@ -246,13 +246,13 @@ the batch binary's. It draws, five times a second:
 ```text
  CCSDS 415 receiver                                 2.8 GHz · 3,000 symbols/s
 ╭─Signal──────────────────────────────╮╭─Symbols─────────────────────────────╮
-│ Locked                        ● yes ││                  ⠈                  │
-│ C/N0                     44.7 dB-Hz ││                  ⠈                  │
-│ Es/N0                        9.9 dB ││            ⢀⣠⣴⢂  ⠈⠄  ⢴⣑⠄⠠⡀          │
-│ Doppler                   +165.0 Hz ││⠄ ⠄ ⠄ ⠄ ⠄ ⠄⠈⢬⣿⣿⡿⡇⡀⠌⠈⠆⢾⣿⣿⣿⡃⠄ ⠄ ⠄ ⠄ ⠄ ⠄│
-│                                     ││            ⡹⠹⠿⢟⠄ ⠈ ⠈⠜⡿⡟⡛⠉⠁          │
-│ Speed              37.9 × real time ││                  ⠈   ⠈⠈             │
-│ Time per sample      2.4 of 90.9 ns ││                  ⠈                  │
+│ Locked                        ● yes ││         ⡀⡀       ⠈         ⠠⠐⡀      │
+│ C/N0                     44.7 dB-Hz ││      ⠄⠴⢚⢀ ⡀      ⠈⠁      ⠂⢀⠦⡀⣀⠐  ⠈  │
+│ Es/N0                        9.9 dB ││  ⠠ ⠂⠍⡢⡣⡫⠴⢡⡒⢀⡄    ⠈  ⠈  ⢀⢁⢤⢖⡆⣯⣧⠔⠂ ⠂⠈ │
+│ Doppler                   +165.0 Hz ││⠄ ⠄⠤⠤⠦⣟⣗⣶⡿⡞⠬⣄⠂⠄ ⠄ ⠌ ⠄ ⠌ ⢌⢃⢼⢻⣾⣯⣷⣌⠍⡀⠅ ⠄│
+│                                     ││    ⠔ ⣁⢿⣞⢎⠰⡀ ⠂ ⠐  ⠈    ⡀ ⠉⢟⣲⡙⣾⢽⢮⣂⠅⡂⠠ │
+│ Speed              37.8 × real time ││    ⢈⠂⠰⠂⡑⠈⠁⡑      ⠈      ⡁⠉⣊⡩⠥⠄⠓⠘⠁   │
+│ Time per sample      2.4 of 90.9 ns ││   ⢀    ⠁⠁ ⠂ ⠁    ⠈        ⠁ ⠡ ⡀     │
 ╰─────────────────────────────────────╯╰─────────────────────────────────────╯
 ╭─Frames─────────────────────────────────────────────────────────────────────╮
 │ Frames                           15    Last frame               534 octets │
@@ -267,7 +267,10 @@ the batch binary's. It draws, five times a second:
     receiver's `rx.cn0` probe, averaged over 0.2 s for the
     screen (the capture keeps every reading), and the Es/N0 at the symbol rate from it; the
     Doppler the receiver tracks; and the speed over the run so far;
-- **Symbols**: the last 400 the receiver returned, I across and Q up;
+- **Symbols**: the last 400 the receiver returned, I across and Q up, on one
+    scale for the whole run. It is set from the amplitude of the run's first
+    400 symbols and the Es/N0 asked for, so that both clouds show out to three
+    standard deviations of the noise; a symbol beyond the panel is left out;
 - **Frames**: those found in the decided symbols, with no truth, with
     their CRC verdicts, the start sequences missed, and the last frame's
     header read back.
@@ -289,8 +292,8 @@ chunk with a cache the sleep has let go cold.
 When every scene has ended, the last screen stays up, its last line reading
 "done", until `q`.
 
-`q` quits early, through the same teardown: the display closes, then the
-capture. Stopping is the user's choice, not the receiver's failure, so a
+`q` or Ctrl-C quits early, through the same teardown: the display closes,
+then the capture. Stopping is the user's choice, not the receiver's failure, so a
 stopped run answers only what a partial run can: the capture is complete
 and holds every record emitted so far, and no call filled its capacity. It
 exits 0 when those hold, and says when it stopped and which full-scene
@@ -306,9 +309,12 @@ make tui
 
 It is built against FTXUI 5 or later and written to what 5.0.0 through
 7.0.3 share. `--snapshot` needs no terminal: it runs the scene unpaced and
-prints the last frame as text. CI runs it on Fedora, against the
-distribution's FTXUI, and requires every panel row to carry a value of its
-kind, on lines of one width (`tests/install/tui-snapshot-check.sh`).
+prints the progress line half-way and the last frame as text. CI runs it on
+Fedora, with FTXUI 7, and each release's check on EL8 too, with FTXUI 5
+(`tests/install/tui-terminal-check.sh`). Every panel row has to carry a value
+of its kind, on lines of one width, and the progress line to keep its places.
+In a terminal, the cursor has to be hidden while the display is up, and back
+after `q`, Ctrl-C, an error and the scene's end.
 
 Where no package provides FTXUI (Ubuntu), fetch a pinned, hashed
 release: `make tui CMAKE_ARGS=-DCCSDS415_FETCH_FTXUI=ON`. That path builds

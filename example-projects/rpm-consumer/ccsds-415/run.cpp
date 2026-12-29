@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <stdexcept>
 
 namespace ccsds415
 {
@@ -488,8 +489,14 @@ sample_period_ns ()
 [[noreturn]] void
 fail (const std::string &why)
 {
-  std::fprintf (stderr, "error: %s\n", why.c_str ());
-  std::exit (1);
+  throw std::runtime_error (why);
+}
+
+int
+failed (const std::exception &e)
+{
+  std::fprintf (stderr, "error: %s\n", e.what ());
+  return 1;
 }
 
 void
@@ -827,6 +834,17 @@ std::vector<cf32>
 Run::last_symbols (size_t n) const
 {
   return { syms_.end () - std::min (n, syms_.size ()), syms_.end () };
+}
+
+double
+Run::symbol_level (size_t n) const
+{
+  if (syms_.size () < n)
+    return NAN;
+  double sum = 0.0;
+  for (size_t i = 0; i < n; i++)
+    sum += std::fabs (syms_[i].real ());
+  return sum / static_cast<double> (n);
 }
 
 // The chunk's records wait in the telemetry ring until the capture takes

@@ -50,4 +50,10 @@ n="$(find ccsds-415/build/out -name '*.png' | wc -l)"
 (cd ccsds-415 && ./install-deps.sh) > again.log 2>&1 \
     && grep '^install-deps: nothing to install' again.log \
     || { tail -n 25 again.log; die "a second install-deps.sh did something"; }
+# The TUI, which EL8 builds against another FTXUI than Fedora.
+command -v script >/dev/null || dnf install -y util-linux-script >/dev/null
+(cd ccsds-415 && ./install-deps.sh --tui && make build) > tui.log 2>&1 \
+    || { tail -n 25 tui.log; die "the TUI did not build"; }
+bash "$SRC/tests/install/tui-terminal-check.sh" \
+    ccsds-415/build/ccsds415-tui "$work"
 echo "rpm-walk: PASS ($MODE, $(. /etc/os-release && echo "$PRETTY_NAME"), $(uname -m))"

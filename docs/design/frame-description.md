@@ -363,7 +363,9 @@ description it sends frames one after another, a bit a data symbol, each over
 the next chunk. With none, its data source is a plain run of bits: there is no
 `--data-len`, and nothing to pad. The code-only window
 (`code_only_symbols`, `frame_symbols`) pauses the bits on a clock of its own,
-so it is refused beside a description that has a field named `gap`.
+so it is refused beside a description that has a gap of its own: one that opens
+with zeros that no stage covers (`dp_wfm_frame_desc_gap()`), whatever the field
+is called.
 
 **The last partial chunk is padded with a declared fill.** A finite source
 that does not divide into `LEN`-bit chunks fills its last frame from

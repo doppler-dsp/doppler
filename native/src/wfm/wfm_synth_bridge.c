@@ -329,13 +329,14 @@ window_error (const dp_wfm_source_t *src)
     return "a code-only stream (dsss_code_only, a scene's code_only) "
            "already sends the code alone on every symbol, so a code-only "
            "window changes nothing: drop one";
-  /* A description may open with its own run of code alone: a field named
-     "gap", as dp_ccsds_415_frame_desc()'s is. The window would add a second
-     one, on a clock of its own. */
-  if (src->frame && dp_wfm_frame_field_index (src->frame, "gap") >= 0)
-    return "the frame description has a \"gap\" field, which sends the code "
-           "alone, and code_only_symbols with frame_symbols sends it alone "
-           "again: drop the two, or describe the frame without its gap";
+  /* A description may open with its own run of code alone, as
+     dp_ccsds_415_frame_desc()'s does. The window would add a second one, on
+     a clock of its own. */
+  if (src->frame && dp_wfm_frame_desc_gap (src->frame))
+    return "the frame description opens with zeros that no stage covers, "
+           "which send the code alone, and code_only_symbols with "
+           "frame_symbols sends it alone again: drop the two, or describe "
+           "the frame without its gap";
   if (w == f && (has_data (src) || src->frame))
     return "code_only_symbols equal to frame_symbols leaves no data "
            "symbol, so the data source or the frame would never be sent: "

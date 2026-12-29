@@ -153,12 +153,10 @@ dp_frame_bits (dp_frame_state_t *state, size_t n, uint8_t *out, size_t max_out)
 static size_t
 data_field_bits (const dp_frame_state_t *state)
 {
+  size_t bits = 0;
   if (state && state->built)
-    for (unsigned i = 0; i < state->d.n_fields; i++)
-      if (!state->d.field[i].derived_by
-          && state->d.field[i].seq.kind == DP_WFM_SEQ_DATA)
-        return state->dl.field_bits[i];
-  return 0;
+    (void)dp_wfm_frame_desc_data_field (&state->d, &bits);
+  return bits;
 }
 
 size_t

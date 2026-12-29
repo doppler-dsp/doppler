@@ -45,7 +45,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # The run both front ends drive: the scene, the receiver, the capture, the
 # checks.
-add_library(ccsds415_run STATIC run.cpp)
+add_library(ccsds415_run STATIC run.cpp report.cpp)
 target_link_libraries(ccsds415_run PUBLIC doppler::doppler-static)
 
 add_executable(ccsds415 main.cpp)

@@ -14,30 +14,34 @@
 //   4. checked: the receiver locked within the point's allocation, decoded
 //      the payload, dropped no symbol, and the capture is complete.
 //
-// The loop is run.cpp's, shared with ccsds415-tui. plot.py reads what this
-// writes; it only plots. The point's rates and limits are the library's
-// (doppler/ccsds/ccsds_415.h); the code's parameters are the standard's,
-// named where run.cpp passes them (gold_code()).
+// The loop is run.cpp's, shared with ccsds415-tui; report.cpp prints the
+// results. plot.py reads what this writes; it only plots. The point's rates
+// and limits are the library's (doppler/ccsds/ccsds_415.h); the code's
+// parameters are the standard's, named where run.cpp passes them.
 #include "run.hpp"
 
-#include <cstdio>
+#include <doppler/timing/timing_core.h>
 
 int
 main (int argc, char **argv)
 {
   ccsds415::Options o;
   ccsds415::parse (argc, argv, o, false);
-  bool ok = true;
+  ccsds415::Progress progress;
+  std::vector<ccsds415::Result> results;
   for (const double fc : o.carriers)
     {
       ccsds415::Run run (o, fc);
+      uint64_t shown = 0;
       while (run.step ())
-        {
-        }
-      ok = ccsds415::report (run.name (), run.finish (), o.chunk) && ok;
+        if (const uint64_t now = dp_mono_ns (); now - shown >= 100000000u)
+          {
+            progress.show (ccsds415::ghz (fc), run.elapsed_s (),
+                           run.length_s ());
+            shown = now;
+          }
+      progress.clear ();
+      results.push_back (run.finish ());
     }
-  if (!ok)
-    return 1;
-  std::printf ("OK\n");
-  return 0;
+  return ccsds415::report (results, o) ? 0 : 1;
 }

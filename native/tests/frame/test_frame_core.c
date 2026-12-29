@@ -602,6 +602,35 @@ main (void)
     dp_frame_destroy (d);
   }
 
+  /* A field reads the same before build() as after it: the read lays the
+     description out itself, and the size it asks for has to allow that. A
+     size of 0 before build() refused every read (#4235). */
+  {
+    static const uint8_t rx[7] = { 1, 0, 1, 0, 1, 1, 0 };
+    dp_frame_state_t    *d     = empty_desc ();
+    DP_REQUIRE (d != NULL);
+    DP_CHECK (dp_frame_add_field (d, "sync", rx, 3u) == 0);
+    DP_CHECK (dp_frame_add_field (d, "id", rx, 3u) == 1);
+    for (int built = 0; built < 2; built++)
+      {
+        uint8_t     got[7];
+        const char *why = NULL;
+        if (built)
+          DP_REQUIRE (dp_frame_build (d) == 0);
+        const size_t cap = dp_frame_read_field_bits_max_out (d, 7u);
+        DP_CHECK_MSG (cap == (built ? 6u : 7u), "the size holds any field");
+        DP_CHECK_MSG (
+            dp_frame_read_field_bits (d, rx, 7u, "id", got, cap, &why) == 3u
+                && memcmp (got, rx + 3, 3u) == 0,
+            "a field reads the same before build() and after");
+        DP_CHECK_MSG (
+            dp_frame_read_field_bits (d, rx, 5u, "id", got, cap, &why) == 0u
+                && strstr (why, "fewer received bits"),
+            "and too few bits are refused either way");
+      }
+    dp_frame_destroy (d);
+  }
+
   /* The receiver's two marks: they reach the description, change no bit, and
      are refused where the bits are not given and once built. */
   {

@@ -84,6 +84,17 @@ def test_a_refusal_says_why(frame):
         d.read_field(rx[:-1], "scid")
 
 
+def test_a_field_reads_the_same_before_build(frame):
+    """Rejects a buffer sized 0 before build(), which refused every read."""
+    _, rx = frame
+    d = FrameDesc()
+    for name, n, value in HEADER:
+        d.add_field(name, _bits(value, n))
+    assert d.read_field_bits(rx, "scid").tolist() == _bits(42, 10).tolist()
+    with pytest.raises(ValueError, match="fewer received bits"):
+        d.read_field_bits(rx[:20], "scid")
+
+
 def test_a_64_bit_field_with_its_top_bit_set_is_read_as_bits():
     """An int64 cannot hold it, so the integer form refuses and names the
     bits form, which reads it whole; never a truncated value."""

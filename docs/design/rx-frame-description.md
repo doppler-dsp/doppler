@@ -403,7 +403,8 @@ The receive half is built ([#1789][i1789]). `build()` lays a data
 description out from its lengths alone — the data field is `LEN` bits at its
 offset, with none materialised — and `bits()` writes nothing, because a data
 field has no bits of its own and so there is no single frame. `deframe()` and
-`check()` read that layout like any other. A receiver over a `data:LEN`
+`check()` read that layout like any other. Reading a field needs no `build()`:
+`read_field()` and `read_field_bits()` lay the description out themselves. A receiver over a `data:LEN`
 description recovers its source frame by frame
 (`src/doppler/dsss/tests/test_receiver_data_source.py`, plan step 6).
 

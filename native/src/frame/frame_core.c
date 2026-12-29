@@ -629,8 +629,11 @@ dp_frame_read_field (dp_frame_state_t *state, const uint8_t *rx_bits,
 size_t
 dp_frame_read_field_bits_max_out (dp_frame_state_t *state, size_t rx_bits_len)
 {
-  (void)rx_bits_len; /* a field is at most the whole frame */
-  return state ? state->dl.frame_bits : 0u;
+  /* A field is at most the whole frame, and the read refuses fewer bits than
+     that, so before build() lays the frame out the bits given bound it. */
+  if (!state)
+    return 0u;
+  return state->built ? state->dl.frame_bits : rx_bits_len;
 }
 
 size_t

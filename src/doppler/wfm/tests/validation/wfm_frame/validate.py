@@ -140,6 +140,7 @@ class Data:
     period_matches: bool = False
     period_checks: bool = False
     stream_matches: bool = False
+    read_unbuilt: bool = False
 
 
 # ── 1. the object ────────────────────────────────────────────────────
@@ -634,7 +635,7 @@ def measure_emitting(d: Data) -> None:
     R.md()
 
 
-def counted_frame(data_octets: int):
+def counted_frame(data_octets: int, build: bool = True) -> FrameDesc:
     """The CCSDS 232.0-B-4 transfer frame, whose header says its length."""
     f = FrameDesc()
     f.add_field("head", field_bits("0010000000101010000001"))
@@ -644,7 +645,8 @@ def counted_frame(data_octets: int):
     f.add_derived("fecf", CRC_BITS)
     f.add_stage_over(STAGE_CRC16, "head", "fecf")
     f.set_count("length", "head", "fecf", unit_bits=8, offset=-1)
-    f.build()
+    if build:
+        f.build()
     return f
 
 
@@ -782,6 +784,24 @@ def measure_period(d: Data) -> None:
     R.md()
 
 
+def measure_unbuilt(d: Data) -> None:
+    R.md("### 2.10 A field read before `build()`")
+    R.md()
+    f, built = counted_frame(17, build=False), counted_frame(17)
+    rx = built.bits()
+    names = ("head", "length", "seq", "data", "fecf")
+    d.read_unbuilt = all(
+        np.array_equal(f.read_field_bits(rx, n), built.read_field_bits(rx, n))
+        for n in names
+    )
+    R.md(
+        "A receiver may read a field from a description it has not built. "
+        f"Against the same description built, the {len(names)} fields of "
+        f"§2.8's frame are {'equal' if d.read_unbuilt else 'NOT equal'}."
+    )
+    R.md()
+
+
 def characterise() -> Data:
     R.md("## 2. Characterisation")
     R.md()
@@ -801,6 +821,7 @@ def characterise() -> Data:
     measure_emitting(d)
     measure_count(d)
     measure_period(d)
+    measure_unbuilt(d)
     return d
 
 
@@ -1033,6 +1054,11 @@ def limits(d: Data) -> None:
         "a continuous DSSS source sends its frame's description one after "
         "another, each over the next chunk of its data, sample for sample "
         "the stream those bits make",
+    )
+    R.limit(
+        d.read_unbuilt,
+        "`FrameDesc.read_field_bits` reads every field of a frame the same "
+        "before `build()` as after it",
     )
 
 

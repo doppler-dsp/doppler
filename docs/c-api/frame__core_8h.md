@@ -1657,8 +1657,8 @@ the field's length in bits, or 0 with `why` set on [**dp\_frame\_read\_field()**
 >>> d = FrameDesc()
 >>> d.add_field("vcid", np.array([0, 0, 0, 0, 0, 1], np.uint8))
 0
->>> d.build()
->>> d.read_field_bits(d.bits(), "vcid").tolist()
+>>> rx = np.array([0, 0, 0, 0, 0, 1], np.uint8)
+>>> d.read_field_bits(rx, "vcid").tolist()       # before build() or after
 [0, 0, 0, 0, 0, 1]
 ```
  
@@ -1688,13 +1688,13 @@ size_t dp_frame_read_field_bits_max_out (
 
 
 * `state` the frame. 
-* `rx_bits_len` unused; the length is the description's. 
+* `rx_bits_len` how many bits will be read from; at least the frame's. 
 
 
 
 **Returns:**
 
-the frame's length in bits. 
+the frame's length in bits; before [**dp\_frame\_build()**](frame__core_8h.md#function-dp_frame_build), `rx_bits_len`. 
 
 
 

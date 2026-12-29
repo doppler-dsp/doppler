@@ -18,7 +18,7 @@ lock assertion with nothing pointing at the level. wfmgen already defines unit
 transmit power and an Es/N0 mode; the hand-rolled generator is what made the
 level expressible-but-unstated.
 
-Six signatures under five markers, each with a canonical primitive that
+Seven signatures under six markers, each with a canonical primitive that
 already exists:
 
   pulse      a private raised-cosine / RRC  ->  dp_wfm_synth_set_rrc, rrc_taps
@@ -32,6 +32,8 @@ already exists:
              dp_test_freq_offset_inside_bw in C (native/tests/dp_sym_test.h)
   lag        the best of a range of lags  ->  BerMeter.align() in Python,
              dp_ber_sync() or dp_ber_align_at() in C (dp_ber_test.h)
+  frame      a marker search, a private CRC or a field cut out by its
+             offset, in code a user copies  ->  FrameReader(desc)
   evm        a private error-vector magnitude  ->  ber_evm_db, over a window
              from ber_settle_syms / ber_settle_from
 
@@ -71,6 +73,14 @@ false-alarm limit instead, and refuse when it is not there. What fires is a
 loop over a signed range, or over a variable named for a lag, that keeps the
 least of something (`lag_searches()`).
 
+A sixth marker reads what a user copies from -- `frame` (doppler#4224):
+examples, guides, gallery pages, example projects and the examples in the
+public headers and Python stubs. A frame is described once (`FrameDesc`),
+found and checked by `FrameReader` or the receiver's `frames()`, and taken
+apart by name. What fires is a marker search, a CRC of its own, or a field
+cut out by a summed offset. Prose is not read, only code: a page's fenced
+blocks and a header's `@code`.
+
 One more rule, file-level and with NO allowlist -- `once`. A synth sends a
 bit pattern (or a dsss chip burst, or a payload) ONCE and then emits
 silence (doppler#1718). A C harness that hands one a finite pattern must
@@ -94,6 +104,7 @@ from __future__ import annotations
 import argparse
 import ast
 import re
+import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -454,6 +465,129 @@ SIGNATURES: tuple[Signature, ...] = (
         statements=True,
     ),
 )
+
+
+#: What a user reads code in: the scope of the `frame` marker.
+FRAME_DIRS = (
+    "docs/guide",
+    "docs/gallery",
+    "example-projects",
+    "native/examples",
+    "native/inc",
+    "src/doppler",
+)
+FRAME_INSTEAD = (
+    "describe the frame once and let the library find it: FrameReader(desc) "
+    "or the receiver's frames() in Python, dp_frame_reader_* in C, then "
+    "check(), read_field() and read_field_bits() to take it apart "
+    "(docs/guide/reading-frames.md, doppler#4224)."
+)
+#: A search for a marker, a CRC of one's own, and a field sliced out by its
+#: offset. A name with empty brackets is a mention, not a call. A correlation
+#: counts where an argument is named for a marker. One bit damaged at
+#: `field_off(i)` is not a slice.
+FRAME = re.compile(
+    r"\bSyncFinder\s*\((?!\s*\))"
+    r"|\bdp_syncword_(?:create|find|search)\w*\s*\((?!\s*\)|size_t|const)"
+    r"|\bdp_ccsds_tm_(?:asm_find|frame_decode)\s*\((?!\s*\)|const)"
+    r"|\bcorrelate\s*\(.*(?:sync|marker|asm|preamble)"
+    r"|\bdef\s+_?crc\w*\s*\("
+    r"|\bstatic\s+(?:inline\s+)?(?:u?int\w*|unsigned)\s+_?crc\w*\s*\("
+    r"|\[[^\]]*\bfield_off\b[^\]]*:[^\]]*\]",
+    re.I,
+)
+#: The marker search's own help shows the marker search.
+FRAME_HOME = {
+    "native/inc/doppler/dp_syncword.h",
+    "native/inc/doppler/syncword/syncword_core.h",
+    "src/doppler/detection/detection.pyi",
+}
+#: The languages of a page's blocks that are read.
+_FENCE = re.compile(r"^\s*(`{3,}|~{3,})\s*\{?\s*\.?(\w*)")
+_FENCE_LANGS = {"python", "py", "pycon", "c", "cpp", "c++"}
+
+
+def shown_code(text: str, rel: str) -> list[tuple[int, str]]:
+    """`(line number, line)` of the code a file shows its reader.
+
+    A page's fenced Python, C and C++ blocks; a public header's `@code`
+    blocks; a stub's `>>>` lines; of any other file, every line that is not a
+    comment. Nothing else in a header or a stub is an example.
+    """
+    out: list[tuple[int, str]] = []
+    header = rel.startswith("native/inc/")
+    fence = ""
+    shown = inside = False
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if rel.endswith(".md"):
+            m = _FENCE.match(raw)
+            if m and not fence:
+                fence, shown = m.group(1), m.group(2).lower() in _FENCE_LANGS
+            elif m and line == fence:
+                fence = ""
+            elif fence and shown:
+                out.append((n, re.sub(r"^(>>>|\.\.\.) ?", "", line)))
+        elif header:
+            if "@endcode" in line:
+                inside = False
+            elif inside:
+                out.append((n, re.sub(r"^\* ?", "", line)))
+            elif "@code" in line:
+                inside = True
+        elif rel.endswith(".pyi"):
+            if line.startswith((">>>", "...")):
+                out.append((n, line[3:].strip()))
+        elif not line.startswith(("*", "//", "#", "/*")):
+            out.append((n, line))
+    return [(n, ln) for n, ln in out if not ln.startswith(("//", "#", "/*"))]
+
+
+def repo_files(root: Path, dirs: tuple[str, ...]) -> list[Path]:
+    """The files under @p dirs that are the repository's, sorted.
+
+    What git tracks, and what it does not ignore: a new file is read before
+    it is added. An example project's folder can hold a `.venv` and a build,
+    which are not ours. A tree without git, as the gate's tests seed, is
+    walked past those by name.
+    """
+    if (root / ".git").exists():
+        cmd = ["git", "-C", str(root), "ls-files", "-z", "-co"]
+        cmd += ["--exclude-standard", "--", *dirs]
+        listed = subprocess.run(
+            cmd, check=True, capture_output=True, text=True
+        ).stdout
+        names = {root / f for f in listed.split("\0") if f}
+    else:
+        names = {
+            f
+            for d in dirs
+            for f in (root / d).rglob("*")
+            if not {".venv", "build"} & set(f.relative_to(root).parts)
+        }
+    return sorted(f for f in names if f.is_file())
+
+
+def hand_made_frames(root: Path) -> list[tuple[str, int, str]]:
+    """`(file, line number, line)` of every frame search a user is shown."""
+    found: list[tuple[str, int, str]] = []
+    for path in repo_files(root, FRAME_DIRS):
+        rel = path.relative_to(root).as_posix()
+        if rel.startswith("src/doppler/"):
+            read = path.suffix == ".pyi" or (
+                path.suffix == ".py" and "/examples/" in rel
+            )
+        else:
+            read = path.suffix in (*SUFFIXES, ".md", ".cpp", ".hpp")
+        if read and rel not in FRAME_HOME:
+            found.extend(
+                (rel, n, line)
+                for n, line in shown_code(
+                    path.read_text(errors="replace"), rel
+                )
+                if FRAME.search(line)
+            )
+    return found
 
 
 LAG_INSTEAD = (
@@ -819,6 +953,10 @@ def occurrences(root: Path = ROOT) -> list[tuple[str, str, int, str, str]]:
                         path.read_text(errors="replace"), path.suffix
                     )
                 )
+    found.extend(
+        ("frame", rel, n, line, FRAME_INSTEAD)
+        for rel, n, line in hand_made_frames(root)
+    )
     return found
 
 
@@ -963,7 +1101,9 @@ def main() -> int:
 
     by_marker = {
         m: sum(1 for f in found if f[0] == m)
-        for m in dict.fromkeys((*(sig.marker for sig in SIGNATURES), "lag"))
+        for m in dict.fromkeys(
+            (*(sig.marker for sig in SIGNATURES), "lag", "frame")
+        )
     }
     detail = ", ".join(f"{m} {c}" for m, c in by_marker.items())
     print(

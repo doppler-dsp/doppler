@@ -69,3 +69,26 @@ lag::native/validation/wlan_tx_quality.c::for (long c = -mid + half; c + half <=
 # ── KNOWN VIOLATION: a best-lag error rate, recorded as debt ──────────
 
 lag::native/validation/async_dsss_pool_ghosts.c::for (int lag = -250; lag <= 250; lag++) | VIOLATION: gh_b_ber() takes the best of 501 lags. Moving it to dp_ber_sync() can move the counts its record publishes, so it goes with a re-measurement of them.
+
+# ── SAFE: the marker search explained for itself (doppler#4224) ───────
+# Each says, beside it, that FrameReader finds whole frames.
+
+frame::docs/guide/detection.md::f = SyncFinder(asm_bits()) | SAFE: the page explains the marker search and its false alarms.
+frame::docs/guide/detection.md::hit = SyncFinder(asm).find(stream, max_errors=3) | SAFE: the same, on a stream in the wrong polarity.
+frame::docs/guide/detection.md::f = SyncFinder(opening) | SAFE: the same, on a marker that repeats.
+frame::native/examples/sync_finder_demo.c::dp_syncword_state_t *finder = dp_syncword_create (word, WORD); | SAFE: the C example of the marker search itself.
+frame::native/examples/sync_finder_demo.c::= dp_syncword_find (finder, rx, STREAM, (uint32_t)allowed); | SAFE: the same.
+frame::src/doppler/examples/coding_demo.py::hit = SyncFinder(MARKER).find(bits, max_errors=4) | SAFE: the example of the coding parts themselves. Its RS(255,239) and convolutional code are not the CCSDS ones, which are all the frame stages know.
+
+# ── KNOWN VIOLATIONS: frames still found by hand, recorded as debt ────
+
+frame::docs/guide/error-rates.md::finder = SyncFinder(KNOWN) | VIOLATION: it counts the bit errors of failed frames too, which the reader does not give out. It moves with doppler#4237.
+frame::example-projects/rpm-consumer/ccsds-415/run.cpp::sw_.reset (dp_syncword_create (&period[acq_], marker_len_)); | VIOLATION: it counts the bit errors of failed frames too, which the reader does not give out. It moves with doppler#4237.
+frame::example-projects/rpm-consumer/ccsds-415/run.cpp::const dp_syncword_result_t c = dp_syncword_find ( | VIOLATION: it counts the bit errors of failed frames too, which the reader does not give out. It moves with doppler#4237.
+frame::example-projects/rpm-consumer/ccsds-415/run.cpp::= dp_syncword_find (sw_.get (), &bits_[scan_], | VIOLATION: it counts the bit errors of failed frames too, which the reader does not give out. It moves with doppler#4237.
+frame::example-projects/rpm-consumer/ccsds-415/run.cpp::= dp_syncword_find (sw_.get (), &bits_[scan_ + hit.offset + k], | VIOLATION: it counts the bit errors of failed frames too, which the reader does not give out. It moves with doppler#4237.
+frame::src/doppler/examples/ccsds415_frames.py::finder = SyncFinder(marker) | VIOLATION: it moves to the 415 receiver's frames() (doppler#4214).
+frame::native/examples/ccsds_link_demo.c::if (!dp_ccsds_tm_asm_find (g_rx_bits, n_rx < win ? n_rx : win, 2u, &hit)) | VIOLATION: it goes with dp_ccsds_tm_asm_find() and dp_ccsds_tm_frame_decode() (doppler#4224).
+frame::native/examples/ccsds_link_demo.c::if (dp_ccsds_tm_frame_decode (&CODED, g_rx_bits + at, CADU_BITS, g_back, | VIOLATION: it goes with dp_ccsds_tm_asm_find() and dp_ccsds_tm_frame_decode() (doppler#4224).
+frame::native/inc/doppler/ccsds_tm/ccsds_tm.h::if (dp_ccsds_tm_asm_find (cadu, sizeof cadu, 4u, &hit)) | VIOLATION: it goes with dp_ccsds_tm_asm_find() and dp_ccsds_tm_frame_decode() (doppler#4224).
+frame::native/inc/doppler/ccsds_tm/ccsds_tm_frame.h::const size_t n = dp_ccsds_tm_frame_decode (&cfg, cadu, lay.cadu_bits, frame, | VIOLATION: it goes with dp_ccsds_tm_asm_find() and dp_ccsds_tm_frame_decode() (doppler#4224).

@@ -17,6 +17,9 @@ identical draws in one file are three entries, and a fourth goes red.
 The `lag` marker (doppler#4051) refuses a loop that tries a range of lags and
 keeps the best: its cases are the loops the tree held, in both languages, and
 the look-alikes that choose no lag.
+
+The `frame` marker (doppler#4224) refuses a frame found or cut out by hand
+where a user copies code from.
 """
 
 from __future__ import annotations
@@ -24,6 +27,8 @@ from __future__ import annotations
 import subprocess
 import sys
 from typing import TYPE_CHECKING
+
+import pytest
 
 from doppler.tests._repo import repo_root
 
@@ -361,3 +366,88 @@ def test_a_listed_lag_loop_passes_and_goes_stale(tmp_path: Path) -> None:
     assert r.returncode == 0, r.stdout
     r = _run(tmp_path / "b", "x = 1\n", rel=PY, allow=allow)
     assert r.returncode == 1 and "gone stale" in r.stdout, r.stdout
+
+
+FENCED = "Text.\n\n```python\n{}\n```\n"
+DEMO = "src/doppler/examples/a_demo.py"
+HEADER = "native/" + "inc/doppler/a/a_core.h"
+
+
+@pytest.mark.parametrize(
+    ("rel", "body"),
+    [
+        (DEMO, "hit = SyncFinder(MARKER).find(bits, max_errors=4)\n"),
+        (DEMO, "def crc16(bits):\n"),
+        (DEMO, "peak = np.correlate(llr, sync_word)\n"),
+        (DEMO, "data = rx[d.field_off(2) : d.field_off(2) + 64]\n"),
+        ("docs/guide/a.md", FENCED.format("f = SyncFinder(asm)")),
+        ("docs/gallery/a.md", FENCED.format(">>> f = SyncFinder(asm)")),
+        ("example-projects/a/main.cpp", "h = dp_syncword_find (f, b, n);\n"),
+        ("native/examples/a_demo.c", "static uint16_t crc16 (const u8 *b)\n"),
+        ("native/examples/a_demo.c", "dp_ccsds_tm_asm_find (b, n, 2u, &h);\n"),
+        (
+            HEADER,
+            " * @code\n * f = dp_syncword_create (word, 32);\n * @endcode\n",
+        ),
+        ("src/doppler/a/a.pyi", "    >>> f = SyncFinder(asm)\n"),
+    ],
+)
+def test_a_hand_made_frame_search_fails(
+    tmp_path: Path, rel: str, body: str
+) -> None:
+    """Each way of finding or cutting a frame by hand, where a user would
+    copy it from, is refused and names the reader instead (doppler#4224)."""
+    r = _run(tmp_path, body, rel)
+    assert r.returncode == 1, r.stdout
+    assert f"[frame] {rel}:" in r.stdout
+    assert "FrameReader" in r.stdout
+
+
+@pytest.mark.parametrize(
+    ("rel", "body"),
+    [
+        ("docs/guide/a.md", "`SyncFinder(asm)` finds a marker.\n"),
+        ("docs/guide/a.md", "```text\nSyncFinder(asm)\n```\n"),
+        (DEMO, "# SyncFinder(asm) finds it\n"),
+        (DEMO, "bad[d.field_off(1)] ^= 1\n"),
+        (DEMO, "def with_crc(octets):\n"),
+        (DEMO, "np.correlate(noise, taps)\n"),
+        ("native/examples/a_demo.c", 'puts ("dp_syncword_find ()");\n'),
+        (HEADER, "int dp_syncword_find (void *s, int n);\n"),
+        ("src/doppler/tests/test_a.py", "f = SyncFinder(asm)\n"),
+        ("native/tests/a/test_a_core.c", "f = dp_syncword_create (w, 32);\n"),
+    ],
+)
+def test_what_is_no_frame_search_passes(
+    tmp_path: Path, rel: str, body: str
+) -> None:
+    """Prose, a damaged bit, a declaration, and the tests of the parts."""
+    r = _run(tmp_path, body, rel)
+    assert r.returncode == 0, r.stdout
+
+
+def test_the_frame_list_only_shrinks(tmp_path: Path) -> None:
+    """An entry for a search that has moved to the reader is refused."""
+    gone = f"frame::{DEMO}::f = SyncFinder(asm) | x\n"
+    r = _run(tmp_path, "r = FrameReader(d)\n", DEMO, gone)
+    assert r.returncode == 1
+    assert "gone stale" in r.stdout
+
+
+@pytest.mark.parametrize("git", [True, False])
+def test_what_git_ignores_is_not_read(tmp_path: Path, git: bool) -> None:
+    """A checkout where `make plot` ran holds a `.venv` and a `build` in the
+    project's folder. Neither is ours to judge, and the project's own file
+    beside them still is, though it is new and not yet added."""
+    project = "example-projects/a"
+    if git:
+        subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+        (tmp_path / ".gitignore").write_text(".venv/\nbuild/\n")
+    crc = "def crc32(data):\n"
+    for rel in (".venv/lib/python3.14/site-packages/zlibs.py", "build/x.py"):
+        r = _run(tmp_path, crc, f"{project}/{rel}")
+        assert r.returncode == 0, r.stdout
+    r = _run(tmp_path, crc, f"{project}/plot.py")
+    assert r.returncode == 1
+    assert r.stdout.count("[frame]") == 1
+    assert f"[frame] {project}/plot.py:1" in r.stdout

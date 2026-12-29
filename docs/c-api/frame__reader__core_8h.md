@@ -129,7 +129,7 @@ The receive side of a description (`doppler/wfm/wfm_frame.h`). Push the bits a d
 
 
 * It looks for the marker at every bit, and follows every start it finds on its own. A false start holds nothing up, and data may hold the marker as often as it likes.
-* A start with a length no frame has, or with a wrong fixed field ([**dp\_wfm\_frame\_set\_fixed()**](wfm__frame_8h.md#function-dp_wfm_frame_set_fixed)), is no frame.
+* A start with a length no frame has, or with a wrong fixed field ([**dp\_wfm\_frame\_set\_fixed()**](wfm__frame_8h.md#function-dp_wfm_frame_set_fixed)), is no frame. The marker is left out of that: the errors it may have are `max_errors`.
 * A frame whose check fails is not given out. It counts as bad if it starts in no good frame, and of two that overlap the earlier counts.
 * A frame that starts inside a good one already given out is dropped. A whole frame carried in another one's data ends first, so both come out: look at its identifier before acting on a frame.
 
@@ -314,7 +314,7 @@ dp_ber_interval_t dp_frame_reader_fer (
 Bad frames over all those counted, without knowing what was sent. A frame whose marker was missed, or whose length was damaged into one no frame has, is not among them, and a damaged length can cover bad frames behind it. So the true rate is higher, most of all for short frames on a weak signal: for CCSDS 415 frames of 8 octets one behind the other this reads 43 % low at an Es/N0 of 4 dB, for 64 octets or more at most 2 % (`native/validation/frame_reader_rates.c`).
 
 
-The interval covers chance alone, not the frames the reader cannot see. For short frames on a weak signal take the rate as a lower bound: there it was 0.32 where 0.56 were lost. If you know how many frames were sent, that number less `good_frames` is the exact count of those lost.
+The interval covers chance alone, not the frames the reader cannot see. For short frames on a weak signal take the rate as a lower bound: there it was 0.32 where 0.56 were lost. A frame with no check is not counted, so with a description that has none the interval stays 0 to 1. If you know how many frames were sent, that number less `good_frames` is the exact count of those lost.
 
 
 

@@ -256,7 +256,8 @@ bits_at (const dp_frame_reader_state_t *s, uint64_t at)
 
 /* Do the fixed fields in the first `have` bits from the marker hold what the
    description gives? `raw` asks only for those sent as they are, in the
-   stream's own polarity; otherwise `b` is a decoded frame. */
+   stream's own polarity; otherwise `b` is a decoded frame. The marker is not
+   asked: how many errors it may have is max_errors. */
 static int
 fixed_hold (const dp_frame_reader_state_t *s, const dp_wfm_frame_desc_t *d,
             const uint8_t *b, size_t have, int inverted, int raw)
@@ -266,7 +267,7 @@ fixed_hold (const dp_frame_reader_state_t *s, const dp_wfm_frame_desc_t *d,
     return 0;
   for (unsigned i = 0; i < d->n_fields; i++)
     {
-      if (!d->field[i].fixed || l.field_off[i] < s->lead
+      if (!d->field[i].fixed || l.field_off[i] <= s->lead
           || l.field_off[i] - s->lead + l.field_bits[i] > have
           || (raw && !sent_as_is (d, i)))
         continue;
@@ -350,6 +351,14 @@ end_frame (dp_frame_reader_state_t *s, struct dp_frame_reader_start *p,
   (void)sized (s, p, &d, &len);
   (void)dp_wfm_frame_desc_layout (&d, &l);
 
+  /* Fixed fields behind the shortest frame's end are in only now. A wrong
+     one says this is no frame, whatever its check says. */
+  if (!fixed_hold (s, &d, bits_at (s, p->at), len, p->inverted, 1))
+    {
+      p->what = FR_DEAD;
+      return;
+    }
+
   /* The whole frame in the description's own layout. What stands ahead of
      the marker was not looked at, so it is the description's. */
   memcpy (s->work, s->given, s->lead);
@@ -378,7 +387,10 @@ end_frame (dp_frame_reader_state_t *s, struct dp_frame_reader_start *p,
   if (quiet)
     return;
 
-  dp_frame_meter_add (s->meter, 1, verdict);
+  /* With no check there is nothing to count: the meter would take it for
+     delivered, and its rate would be that of a clean link. */
+  if (verdict == 1)
+    dp_frame_meter_add (s->meter, 1, 1);
   grow ((void **)&s->row, &s->cap_row, s->n_row + 1u, sizeof *s->row);
   grow ((void **)&s->out, &s->cap_out, s->n_out + l.frame_bits, 1u);
   grow ((void **)&s->where, &s->cap_where, 2u * (s->n_row + 1u),
@@ -525,12 +537,13 @@ dp_frame_reader_end (dp_frame_reader_state_t *state)
       if (p->what != FR_OPEN)
         continue;
       /* Under way: its length is known and its last bits never come. */
-      const size_t have = (size_t)(state->at - p->at);
-      if (p->len == 0 && state->count < 0
-          && fixed_hold (state, &state->d, bits_at (state, p->at), have,
-                         p->inverted, 1))
-        p->len = state->shortest;
-      p->what = p->len ? FR_BAD : FR_DEAD;
+      const size_t        have = (size_t)(state->at - p->at);
+      dp_wfm_frame_desc_t d;
+      const int known = (p->len || state->count < 0)
+                        && sized (state, p, &d, &p->len)
+                        && fixed_hold (state, &d, bits_at (state, p->at), have,
+                                       p->inverted, 1);
+      p->what         = known ? FR_BAD : FR_DEAD;
     }
   while (state->n_start)
     settle_first (state);

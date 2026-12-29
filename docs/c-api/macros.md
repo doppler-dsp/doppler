@@ -63,6 +63,7 @@
 * **DP\_STATE\_ENDIAN** ([**dp\_state.h**](dp__state_8h.md))
 * **DP\_W\_CHILD** ([**dp\_state.h**](dp__state_8h.md))
 * **DP\_PY\_STATE\_METHODS** ([**dp\_state\_pyhelp.h**](dp__state__pyhelp_8h.md))
+* **DP\_SYNCWORD\_TIE** ([**dp\_syncword.h**](dp__syncword_8h.md))
 * **DP\_THREAD\_FN** ([**dp\_thread.h**](dp__thread_8h.md))
 * **DP\_THREAD\_RETURN** ([**dp\_thread.h**](dp__thread_8h.md))
 * **DP\_RC\_ARM\_SAMPLED** ([**RateConverter\_core.h**](RateConverter__core_8h.md))

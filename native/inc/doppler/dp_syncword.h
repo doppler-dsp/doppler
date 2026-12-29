@@ -241,6 +241,40 @@ dp_syncword_search_pfa (size_t n_marker, unsigned max_errors)
 }
 
 /**
+ * @brief How far a rate may lie over its limit and still meet it, as a share
+ *        of the limit: the room two computations of one number need.
+ *
+ * A limit is often the rate of another marker, so a rate can be the limit
+ * itself, and then the last digit would decide, which depends on the way the
+ * number was worked out and on the platform's logarithm.
+ *
+ * - The sums above are good to about `4 n ln (n)` steps of a double for a
+ *   marker of n bits: 1 in 1e11 at 1,024 bits, still under this at 100,000.
+ * - One more error allowed raises the rate by a share of at least `2 / n`
+ *   while it is a rate and not yet 1, since the new term is no smaller than
+ *   any before it: 1 in 512 at 1,024 bits. So no other tolerance slips
+ *   under a limit.
+ */
+#define DP_SYNCWORD_TIE 1e-9
+
+/**
+ * @brief Is a false-start rate over its limit, a tie apart
+ *        (@ref DP_SYNCWORD_TIE)?
+ *
+ * The room is a share of `limit (1 - limit)` and not of the limit, so that a
+ * limit next to 1 keeps its meaning too.
+ *
+ * @param rate   A probability.
+ * @param limit  The largest one allowed.
+ * @return       Non-zero when @p rate does not meet @p limit.
+ */
+static inline int
+dp_syncword_over (double rate, double limit)
+{
+  return rate > limit + DP_SYNCWORD_TIE * limit * (1.0 - limit);
+}
+
+/**
  * @brief The largest tolerance whose false-frame rate over a search window
  * still meets @p pfa.
  *
@@ -252,7 +286,8 @@ dp_syncword_search_pfa (size_t n_marker, unsigned max_errors)
  * Every offset ahead of the true marker is an independent chance to win the
  * race, so `P = 1 - (1 - P_fa(n, t))^W`. `P` rises with `t`, so the largest
  * `t` that holds is the most tolerant threshold that keeps the false-frame
- * rate at or under @p pfa.
+ * rate at or under @p pfa. A rate that is @p pfa itself meets it, whichever
+ * way @p pfa was worked out (@ref DP_SYNCWORD_TIE).
  *
  * @param n_marker     Marker length in bits.
  * @param window_bits  Offsets tried AHEAD of the marker — the length of
@@ -272,7 +307,7 @@ dp_syncword_max_errors (size_t n_marker, size_t window_bits, double pfa)
       /* -expm1(W log1p(-p)) is 1 - (1-p)^W without cancelling to zero at
          the small p that a usable threshold actually produces. */
       const double win = -expm1 ((double)window_bits * log1p (-p));
-      if (win > pfa)
+      if (dp_syncword_over (win, pfa))
         break;
       best = (int)t;
     }
@@ -322,7 +357,8 @@ dp_syncword_stream_errors (const uint8_t *marker, size_t n_marker, double pfa)
   int best = -1;
   for (size_t t = 0; n_marker && t <= n_marker; t++)
     {
-      if (dp_syncword_search_pfa (n_marker, (unsigned)t) > pfa)
+      if (dp_syncword_over (dp_syncword_search_pfa (n_marker, (unsigned)t),
+                            pfa))
         break;
       /* k bits early and k bits late overlap the same bits against each
          other, so one of the two stands for both. */
@@ -337,7 +373,8 @@ dp_syncword_stream_errors (const uint8_t *marker, size_t n_marker, double pfa)
                 + dp_syncword_tail (k, (long)t - ((long)(n_marker - k) - d));
           own += p < 1.0 ? p : 1.0;
         }
-      if (own > pfa * (double)(n_marker - 1u))
+      if (n_marker > 1u
+          && dp_syncword_over (own / (double)(n_marker - 1u), pfa))
         break;
       best = (int)t;
     }

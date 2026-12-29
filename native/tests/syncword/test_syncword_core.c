@@ -323,6 +323,46 @@ main (void)
     dp_syncword_destroy (f);
   }
 
+  /* ── 8a. a limit that is the rate itself, and every other one ───────────
+   *
+   * Asked for a tolerance's own rate, the answer is that tolerance, for
+   * every length: dp_syncword_max_errors() comes to the number by way of a
+   * logarithm, so without DP_SYNCWORD_TIE the last digit decides. And no
+   * other answer moves: over a grid of limits it is the one the plain
+   * comparison gives. Sabotage: DP_SYNCWORD_TIE 0 -> ties refused; 0.01 ->
+   * the grid differs.
+   */
+  {
+    static const size_t len[]
+        = { 8, 11, 12, 16, 24, 32, 48, 64, 128, 255, 1024 };
+    static const size_t window[] = { 1, 16, 1000, 1000000 };
+    size_t              ties = 0, grid = 0;
+    for (size_t i = 0; i < sizeof len / sizeof *len; i++)
+      {
+        const size_t n = len[i];
+        for (unsigned t = 0; t < 30u && 2u * t + 1u < n; t++, ties++)
+          DP_CHECK (
+              dp_syncword_max_errors (n, 1u, dp_syncword_search_pfa (n, t))
+              == (int)t);
+        for (size_t w = 0; w < sizeof window / sizeof *window; w++)
+          for (int e = 0; e < 60; e++, grid++)
+            {
+              /* 1e-12 up to 0.5, then from 0.5 to 1 - 1e-12 */
+              const double lo    = pow (10.0, -12.0 + 0.4 * (e % 30));
+              const double pfa   = e < 30 ? 0.5 * lo : 1.0 - 0.5 * lo;
+              int          plain = -1;
+              for (size_t t = 0; t <= n; t++, plain++)
+                if (-expm1 ((double)window[w]
+                            * log1p (-dp_syncword_search_pfa (n, (unsigned)t)))
+                    > pfa)
+                  break;
+              DP_CHECK (dp_syncword_max_errors (n, window[w], pfa) == plain);
+            }
+      }
+    printf ("  tolerances: %zu limits that are a rate, %zu others\n", ties,
+            grid);
+  }
+
   /* ── 8b. the tolerance for a marker looked for at every offset ───────────
    *
    * The reference is CCSDS 231.0-B-4's one error in 0xEB90. The answers are

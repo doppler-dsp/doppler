@@ -115,6 +115,14 @@ dp_syncword_search_pfa (size_t n_marker, unsigned max_errors)
   return p > 1.0 ? 1.0 : p;
 }
 
+#define DP_SYNCWORD_TIE 1e-9
+
+static inline int
+dp_syncword_over (double rate, double limit)
+{
+  return rate > limit + DP_SYNCWORD_TIE * limit * (1.0 - limit);
+}
+
 static inline int
 dp_syncword_max_errors (size_t n_marker, size_t window_bits, double pfa)
 {
@@ -125,7 +133,7 @@ dp_syncword_max_errors (size_t n_marker, size_t window_bits, double pfa)
       /* -expm1(W log1p(-p)) is 1 - (1-p)^W without cancelling to zero at
          the small p that a usable threshold actually produces. */
       const double win = -expm1 ((double)window_bits * log1p (-p));
-      if (win > pfa)
+      if (dp_syncword_over (win, pfa))
         break;
       best = (int)t;
     }
@@ -138,7 +146,8 @@ dp_syncword_stream_errors (const uint8_t *marker, size_t n_marker, double pfa)
   int best = -1;
   for (size_t t = 0; n_marker && t <= n_marker; t++)
     {
-      if (dp_syncword_search_pfa (n_marker, (unsigned)t) > pfa)
+      if (dp_syncword_over (dp_syncword_search_pfa (n_marker, (unsigned)t),
+                            pfa))
         break;
       /* k bits early and k bits late overlap the same bits against each
          other, so one of the two stands for both. */
@@ -153,7 +162,8 @@ dp_syncword_stream_errors (const uint8_t *marker, size_t n_marker, double pfa)
                 + dp_syncword_tail (k, (long)t - ((long)(n_marker - k) - d));
           own += p < 1.0 ? p : 1.0;
         }
-      if (own > pfa * (double)(n_marker - 1u))
+      if (n_marker > 1u
+          && dp_syncword_over (own / (double)(n_marker - 1u), pfa))
         break;
       best = (int)t;
     }

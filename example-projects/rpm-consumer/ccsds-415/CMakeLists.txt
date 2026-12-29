@@ -32,10 +32,10 @@ string(REGEX MATCH "^[0-9]+[.][0-9]+[.]" needed_series "${DOPPLER_NEEDED}")
 string(FIND "${seen}" "${needed_series}" at)
 if(NOT seen)
     message(FATAL_ERROR "doppler's RPM, libdoppler-dsp-devel, is not "
-                        "installed. Run `make install-deps`.")
+                        "installed. Run `./install-deps.sh`.")
 elseif(NOT doppler_FOUND OR NOT at EQUAL 0)
     message(FATAL_ERROR "The installed doppler is ${seen}, and this project "
-                        "needs ${DOPPLER_NEEDED}. Run `make install-deps`, "
+                        "needs ${DOPPLER_NEEDED}. Run `./install-deps.sh`, "
                         "or get the project of your version.")
 endif()
 
@@ -87,5 +87,5 @@ if(ftxui_FOUND)
         ftxui::component ftxui::dom ftxui::screen)
 else()
     message(STATUS "ccsds415-tui not built: no FTXUI 5 or later found "
-                   "(run `make install-deps DEPS_ARGS=--tui`)")
+                   "(run `./install-deps.sh --tui`)")
 endif()

@@ -154,24 +154,16 @@ emit_deb() {
 }
 
 emit_rpm() {
-    echo "# --- docs/example-projects/rpm-consumer/ccsds-415.md: fetch the project"
     local readme="$REPO/example-projects/rpm-consumer/ccsds-415/README.md"
-    local get steps deps="./install-deps.sh"
-    get="$(fence "$REPO/docs/example-projects/rpm-consumer/ccsds-415.md" '^## Get the code' 'tar -xz' | nonempty 'ccsds-415.md fetch')"
-    steps="$(fence "$readme" '^## Build and run it' '^make install-deps' | nonempty 'ccsds-415 README steps')"
-    grep -q "Without make, run \`$deps\`" "$readme" \
-        || die "the ccsds-415 README no longer says what to do without make"
+    local steps
+    echo "# --- example-projects/rpm-consumer/ccsds-415/README.md: its first block, as written"
+    steps="$(fence "$readme" '^## Build and run it' 'tar -xz' | nonempty 'ccsds-415 README block')"
     if [ "$MODE" = candidate ]; then
         # One substitution each: the release's files become the candidate's,
         # by the option the README gives a clone.
-        get="$(sed -E "s#https://[^ ]+\.tar\.gz#file://$ART/src.tar.gz#" <<<"$get")"
-        steps="$(sed -E "s#^(make install-deps)\$#\1 DEPS_ARGS='--rpms $ART'#" <<<"$steps")"
-        deps="$deps --rpms $ART"
+        steps="$(sed -E -e "s#https://[^ ]+\.tar\.gz#file://$ART/src.tar.gz#" \
+            -e "s#^\./install-deps\.sh\$#& --rpms $ART#" <<<"$steps")"
     fi
-    printf '%s\n' "$get"
-    echo "cd ccsds-415"
-    echo "# --- the project's README: its commands, and its sentence for no make"
-    echo "command -v make >/dev/null || $deps"
     printf '%s\n' "$steps"
     fence "$readme" '^## Build and run it' 'PLOT_ARGS=--save' \
         | grep -oE '^make plot PLOT_ARGS=--save' | nonempty 'ccsds-415 README plot'

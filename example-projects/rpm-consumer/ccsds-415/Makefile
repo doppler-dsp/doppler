@@ -17,7 +17,7 @@ CMAKE_ARGS       ?=
 ARGS             ?=
 # Where the captures go, and the plots from them.
 OUT              ?= $(BUILD_DIR)/out
-# plot.py's Python: the one `make install-deps` made, if it did.
+# plot.py's Python: the one install-deps.sh made, if it did.
 PYTHON           ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 # Options for install-deps.sh, e.g. DEPS_ARGS=--tui (--help lists them).
 DEPS_ARGS        ?=
@@ -75,7 +75,7 @@ check: built
 tui: built
 	@mkdir -p $(OUT)
 	@[ -x $(BUILD_DIR)/ccsds415-tui ] || { \
-	    echo "make tui needs FTXUI: run make install-deps DEPS_ARGS=--tui"; \
+	    echo "make tui needs FTXUI: run ./install-deps.sh --tui"; \
 	    exit 1; }
 	@$(BUILD_DIR)/ccsds415-tui --out $(OUT) $(ARGS)
 
@@ -85,7 +85,7 @@ PLOT_ARGS ?=
 plot:
 	@$(PYTHON) plot_needs.py || { \
 	    echo "make plot needs Python 3.9 or newer with numpy and" \
-	         "matplotlib, and '$(PYTHON)' is not: run make install-deps"; \
+	         "matplotlib, and '$(PYTHON)' is not: run ./install-deps.sh"; \
 	    exit 1; }
 	@$(PYTHON) plot.py $(OUT) $(PLOT_ARGS)
 

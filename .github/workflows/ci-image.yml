@@ -422,9 +422,12 @@ jobs:
 
       # Where the repin goes, and who pushes it (#324):
       #
-      # - a person's branch: committed on the branch's CURRENT tip and pushed
-      #   without -f, App or not, so a push made while the image built is
-      #   never thrown away. If the tip moved since the built sha:
+      # The pin is committed on the CURRENT tip of the branch the run is on,
+      # the default branch included. On the default branch a commit on the
+      # built sha carries that sha's workflow files, and once the default
+      # branch has changed one, GitHub refuses the push: it reads the older
+      # copy as a workflow change, which neither token may make (#379). If
+      # the tip moved since the built sha:
       #   - its pin file differs: someone repinned it. Stop GREEN, saying
       #     so; that pin is theirs, and ci-image-check on the PR judges it.
       #   - otherwise the new pin goes on the tip only if `make
@@ -432,8 +435,11 @@ jobs:
       #     touched image inputs would have cancelled this run through the
       #     concurrency group, so a tip that moved by any other push and
       #     still fails has no run coming that fixes it.
-      #   A tip that moves AGAIN between the fetch and the push is a
-      #   non-fast-forward rejection: red, and nothing is overwritten.
+      #
+      # - a person's branch: pushed without -f, App or not, so a push made
+      #   while the image built is never thrown away. A tip that moves
+      #   AGAIN between the fetch and the push is a non-fast-forward
+      #   rejection: red, and nothing is overwritten.
       # - the default branch (a schedule or dispatch): ci/repin-image, this
       #   workflow's OWN branch, rebuilt from the default branch every time,
       #   so -f stays there and nowhere else.
@@ -483,37 +489,37 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           fi
+          ref="$GITHUB_REF_NAME"
+          git fetch -q --depth=1 origin "refs/heads/$ref"
+          tip=$(git rev-parse FETCH_HEAD)
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+            # 1 = the pin file differs; anything but 0 or 1 is an error,
+            # and an error is red, never a quiet stop.
+            rc=0
+            git diff --quiet "$GITHUB_SHA" "$tip" -- .github/ci-images.env \
+              || rc=$?
+            case "$rc" in
+              0) ;;
+              1) stop "$ref's pin moved since ${GITHUB_SHA::9} (now ${tip::9})" ;;
+              *) echo "::error::cannot compare the pin (git diff exited $rc)"
+                 exit 1 ;;
+            esac
+            git checkout -q --detach "$tip"
+            cp new-pin.env .github/ci-images.env
+            if ! make -s ci-image-check; then
+              echo "::error::the image built from ${GITHUB_SHA::9} is not" \
+                   "${tip::9}'s, and no newer image run is coming: re-run" \
+                   "this workflow on $ref (Run workflow), or push an" \
+                   "image-input change"
+              exit 1
+            fi
+          fi
           force=
-          if [ "$GITHUB_REF_NAME" = "$DEFAULT" ]; then
+          branch="$ref"
+          if [ "$ref" = "$DEFAULT" ]; then
             branch="ci/repin-image"
             force=-f
             git switch -C "$branch"
-          else
-            branch="$GITHUB_REF_NAME"
-            git fetch -q --depth=1 origin "refs/heads/$branch"
-            tip=$(git rev-parse FETCH_HEAD)
-            if [ "$tip" != "$GITHUB_SHA" ]; then
-              # 1 = the pin file differs; anything but 0 or 1 is an error,
-              # and an error is red, never a quiet stop.
-              rc=0
-              git diff --quiet "$GITHUB_SHA" "$tip" -- .github/ci-images.env \
-                || rc=$?
-              case "$rc" in
-                0) ;;
-                1) stop "$branch's pin moved since ${GITHUB_SHA::9} (now ${tip::9})" ;;
-                *) echo "::error::cannot compare the pin (git diff exited $rc)"
-                   exit 1 ;;
-              esac
-              git checkout -q --detach "$tip"
-              cp new-pin.env .github/ci-images.env
-              if ! make -s ci-image-check; then
-                echo "::error::the image built from ${GITHUB_SHA::9} is not" \
-                     "${tip::9}'s, and no newer image run is coming: re-run" \
-                     "this workflow on $branch (Run workflow), or push an" \
-                     "image-input change"
-                exit 1
-              fi
-            fi
           fi
           cp new-pin.env .github/ci-images.env
           git add .github/ci-images.env

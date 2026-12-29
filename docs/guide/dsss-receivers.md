@@ -740,7 +740,8 @@ The receiver and the pool at the specification point the receiver is
 designed for take only the mission's code (1,023 chips), the carrier, and
 your capture's `sample_rate` when it is not 11 MSa/s.
 Every other number is the point's, stated once in
-`doppler/ccsds/ccsds_415.h`: 3,000 symbols a second, a
+`doppler/ccsds/ccsds_415.h`: 3,000 symbols a second
+(`DP_CCSDS_415_SYM_TEST`, the rate it is tested at), a
 +/-1,500 Hz search, a Doppler rate of R_env (11 Hz/s), the code-only
 opening of each frame as the search's gap, and a carrier lock designed at
 the Es/N0 4 dB floor. The chip rate follows the carrier. A code of any other length is refused,

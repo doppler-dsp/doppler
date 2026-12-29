@@ -726,7 +726,7 @@ pi_live_align (const dp_air_t *air, size_t first_in, double secs,
       long base = dp_air_truth (air, 0, first_in).symbol - 60;
       if (base < 0)
         base = 0;
-      *n_truth = (size_t)(secs * DP_CCSDS_415_SYM) + 1000;
+      *n_truth = (size_t)(secs * DP_CCSDS_415_SYM_TEST) + 1000;
       *truth   = dp_xmalloc (*n_truth);
       for (size_t i = 0; i < *n_truth; i++)
         (*truth)[i]
@@ -1099,7 +1099,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
   d->frame_off = dp_s415_start_sym (100u + seed);
 
   /* The payload: one bit a data symbol, more than the run can send. */
-  const size_t n_pay = (size_t)(secs * DP_CCSDS_415_SYM) + 2000;
+  const size_t n_pay = (size_t)(secs * DP_CCSDS_415_SYM_TEST) + 2000;
   uint8_t     *pay   = dp_xmalloc (n_pay);
   for (size_t i = 0; i < n_pay; i++)
     pay[i] = (uint8_t)(uni (&st) < 0.5);
@@ -1130,7 +1130,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
   uint8_t       *data   = dp_xmalloc (n_blk);
   uint8_t       *f_pull = dp_xmalloc (n_blk); /* |freq error| inside */
   float complex *x      = dp_xmalloc (PI_PUSH * sizeof *x);
-  const size_t   ocap   = (size_t)(secs * DP_CCSDS_415_SYM) + 4096;
+  const size_t   ocap   = (size_t)(secs * DP_CCSDS_415_SYM_TEST) + 4096;
   float complex *syms   = dp_xmalloc (ocap * sizeof *syms);
   float complex *tmp    = dp_xmalloc (ocap * sizeof *tmp);
   size_t         ns = 0, first_in = SIZE_MAX;
@@ -1606,7 +1606,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
           = win_frac (cross, e_car, e_cod, n_blk, w1, blk_s, d->t_track_s);
       /* The lock statistic's own memory, in whole blocks (at least one):
          whether the excursion sits AT the change, not a second before. */
-      d->lock_mem_s     = (double)rx->sym_blk / DP_CCSDS_415_SYM;
+      d->lock_mem_s     = (double)rx->sym_blk / DP_CCSDS_415_SYM_TEST;
       const size_t wm   = (size_t)fmax (1.0, round (d->lock_mem_s / blk_s));
       uint8_t     *mark = dp_xmalloc (n_blk);
       for (size_t x = 0; x < 3; x++)
@@ -1774,7 +1774,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
   d->end_stale_hz = dp_async_dsss_receiver_get_doppler_hz (rx)
                     - dp_air_truth (&air, 0, n_in).car_hz;
   d->false_lock   = rx->state == DP_ASYNC_DSSS_RX_TRACKING
-                    && fabs (d->end_resid_hz) >= 0.25 * DP_CCSDS_415_SYM;
+                    && fabs (d->end_resid_hz) >= 0.25 * DP_CCSDS_415_SYM_TEST;
   d->pulled_in    = rx->state == DP_ASYNC_DSSS_RX_TRACKING
                     && fabs (d->end_resid_hz) < d->base_pullin_hz;
 
@@ -1828,7 +1828,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
         {
           d->budget_s = (double)dp_ber_settle_syms (
                             rx->rx->l.timing.bn, adsss_carrier_bn_symbol (rx))
-                        / DP_CCSDS_415_SYM;
+                        / DP_CCSDS_415_SYM_TEST;
           if (d->lock20)
             d->early_lock = d->t_lock_s < d->t_track_s + d->budget_s;
         }
@@ -1864,7 +1864,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
       long base         = dp_air_truth (&air, 0, first_in).symbol - 60;
       if (base < 0)
         base = 0;
-      const size_t n_truth = (size_t)(secs * DP_CCSDS_415_SYM) + 1000;
+      const size_t n_truth = (size_t)(secs * DP_CCSDS_415_SYM_TEST) + 1000;
       uint8_t     *truth   = dp_xmalloc (n_truth);
       for (size_t i = 0; i < n_truth; i++)
         {
@@ -2861,10 +2861,10 @@ pi_design (const double fcs[2], const double esn0s[4])
         for (size_t i = 0; i < SF; i++)
           code[i] = (uint8_t)(i & 1u);
         dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
-            code, DP_CCSDS_415_SF, chip, DP_CCSDS_415_SYM, pi_fs, 2, cn0, 1e-3,
-            0.9, DP_CCSDS_415_SPAN_HZ, seg, 8, 0, 0.5, 4, 14.0, 64, 8, false,
-            100000, fcs[f], 0.0, false,
-            (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM,
+            code, DP_CCSDS_415_SF, chip, DP_CCSDS_415_SYM_TEST, pi_fs, 2, cn0,
+            1e-3, 0.9, DP_CCSDS_415_SPAN_HZ, seg, 8, 0, 0.5, 4, 14.0, 64, 8,
+            false, 100000, fcs[f], 0.0, false,
+            (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM_TEST,
             dp_s415_r_env (), true);
         const uint32_t n = dp_async_dsss_receiver_carrier_lock_n_noncoh (
             cn0, chip, SF, seg, 3);
@@ -2891,8 +2891,10 @@ pi_lock_counts (void)
   {
     double fc, chip, sym, fs, esn0;
   } d[] = {
-    { DP_CCSDS_415_FC_LO, 0, DP_CCSDS_415_SYM, 0, DP_CCSDS_415_FLOOR_ESN0_DB },
-    { DP_CCSDS_415_FC_HI, 0, DP_CCSDS_415_SYM, 0, DP_CCSDS_415_FLOOR_ESN0_DB },
+    { DP_CCSDS_415_FC_LO, 0, DP_CCSDS_415_SYM_TEST, 0,
+      DP_CCSDS_415_FLOOR_ESN0_DB },
+    { DP_CCSDS_415_FC_HI, 0, DP_CCSDS_415_SYM_TEST, 0,
+      DP_CCSDS_415_FLOOR_ESN0_DB },
     { DP_CCSDS_415_FC_LO, 3e6, 1500, 6e6, 4 },
     { DP_CCSDS_415_FC_LO, 3e6, 1500, 6e6, 10 },
     { DP_CCSDS_415_FC_LO, 3e6, 2000, 6e6, 4 },
@@ -3424,7 +3426,7 @@ main (int argc, char **argv)
       DP_REQUIRE (run_draw (code, DP_CCSDS_415_FC_HI, 10.0, DP_S415_RATE_HZ_S,
                             1, PI_RAMP_CHECK_S, spc, NULL, NULL, &rd)
                   == 0);
-      const double lim = 0.25 * DP_CCSDS_415_SYM;
+      const double lim = 0.25 * DP_CCSDS_415_SYM_TEST;
       dp_say ("  ramp: 2.8 GHz 10 dB +/-400 Hz/s, %.0f s: live "
               "carrier %.1f Hz off the truth; the hand-over's Doppler "
               "%.0f Hz off, %.2fx the %.0f Hz limit\n",
@@ -3459,10 +3461,10 @@ main (int argc, char **argv)
             = dp_s415_rx_at (code, DP_CCSDS_415_FC_HI, true, pi_fs);
         dp_async_dsss_receiver_state_t *cell = dp_async_dsss_receiver_create (
             code, DP_CCSDS_415_SF, dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_HI),
-            DP_CCSDS_415_SYM, pi_fs, 2, dp_ccsds_415_cn0 (10.0), 1e-3, 0.9,
-            DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000,
-            DP_CCSDS_415_FC_HI, 0.0, false,
-            (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM,
+            DP_CCSDS_415_SYM_TEST, pi_fs, 2, dp_ccsds_415_cn0 (10.0), 1e-3,
+            0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false,
+            100000, DP_CCSDS_415_FC_HI, 0.0, false,
+            (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM_TEST,
             dp_s415_r_env (), true);
         DP_REQUIRE (fl && cell);
         const size_t n_floor = fl->dll->n_looks, n_cell = cell->dll->n_looks;

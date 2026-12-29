@@ -246,7 +246,7 @@ lk_noise (uint32_t seed, double cn0)
 static size_t
 bits_for (double samples)
 {
-  return (size_t)(samples / DP_CCSDS_415_FS * DP_CCSDS_415_SYM) + 2000u;
+  return (size_t)(samples / DP_CCSDS_415_FS * DP_CCSDS_415_SYM_TEST) + 2000u;
 }
 
 static dp_async_dsss_receiver_state_t *
@@ -390,7 +390,7 @@ run_dropout (const uint8_t *code, double fc, double esn0_db, uint32_t seed,
       = (size_t)(dp_uni (&st) * JITTER_S * DP_CCSDS_415_FS / PUSH);
   const size_t at = (size_t)(dp_uni (&st) * (double)PUSH);
   /* The mid-data band comes round once a frame (1/3 s): room for it. */
-  const size_t band_b = (size_t)(DP_CCSDS_415_FRAME_SYM / DP_CCSDS_415_SYM
+  const size_t band_b = (size_t)(DP_CCSDS_415_FRAME_SYM / DP_CCSDS_415_SYM_TEST
                                  * DP_CCSDS_415_FS / PUSH)
                         + 1;
   const size_t post_n = blocks_of ((size_t)(POST_S * DP_CCSDS_415_FS)) * PUSH;
@@ -613,7 +613,7 @@ static const double story_fades[][2]
 static double
 story_sample (size_t delay, double sym)
 {
-  return (double)delay + sym / DP_CCSDS_415_SYM * DP_CCSDS_415_FS;
+  return (double)delay + sym / DP_CCSDS_415_SYM_TEST * DP_CCSDS_415_FS;
 }
 
 static int
@@ -1605,7 +1605,7 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
   const size_t jitter_b
       = (size_t)(dp_uni (&st) * JITTER_S * DP_CCSDS_415_FS / PUSH);
   const size_t at     = (size_t)(dp_uni (&st) * (double)PUSH);
-  const size_t band_b = (size_t)(DP_CCSDS_415_FRAME_SYM / DP_CCSDS_415_SYM
+  const size_t band_b = (size_t)(DP_CCSDS_415_FRAME_SYM / DP_CCSDS_415_SYM_TEST
                                  * DP_CCSDS_415_FS / PUSH)
                         + 1;
   const size_t after_b
@@ -1818,11 +1818,12 @@ static int
 one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
               uint32_t seed, double secs, int check)
 {
-  uint32_t     st   = trial_rng (seed + 200000u);
-  const double cn0  = dp_ccsds_415_cn0 (esn0_db);
-  const double f0   = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
-  const size_t band = blocks_of (
-      (size_t)(DP_CCSDS_415_FRAME_SYM / DP_CCSDS_415_SYM * DP_CCSDS_415_FS));
+  uint32_t     st  = trial_rng (seed + 200000u);
+  const double cn0 = dp_ccsds_415_cn0 (esn0_db);
+  const double f0  = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
+  const size_t band
+      = blocks_of ((size_t)(DP_CCSDS_415_FRAME_SYM / DP_CCSDS_415_SYM_TEST
+                            * DP_CCSDS_415_FS));
   const size_t lock_b = (size_t)(MAX_LOCK_S * DP_CCSDS_415_FS / (double)PUSH);
   const int    faded  = scene == OT_FADE || scene == OT_SHORT_FADE;
   const double fade_s = scene == OT_FADE ? OT_FADE_S : OT_SHORT_S;
@@ -1897,7 +1898,7 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
        after the signal's, ms. */
     double         fall[3] = { -1, -1, -1 }, back[3] = { -1, -1, -1 };
     const uint64_t slot
-        = (uint64_t)llround (DP_CCSDS_415_FS / DP_CCSDS_415_SYM);
+        = (uint64_t)llround (DP_CCSDS_415_FS / DP_CCSDS_415_SYM_TEST);
     const uint64_t cut
         = faded ? (uint64_t)(dp_uni (&st) * OT_LEAD_S * DP_CCSDS_415_FS) : 0;
     const uint64_t off  = cut + (uint64_t)(fade_s * DP_CCSDS_415_FS);
@@ -2145,8 +2146,9 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
   const double cn0  = dp_ccsds_415_cn0 (esn0_db);
   const double f0   = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
   const double lead = dp_uni (&st) * OT_LEAD_S;
-  const size_t band = blocks_of (
-      (size_t)(DP_CCSDS_415_FRAME_SYM / DP_CCSDS_415_SYM * DP_CCSDS_415_FS));
+  const size_t band
+      = blocks_of ((size_t)(DP_CCSDS_415_FRAME_SYM / DP_CCSDS_415_SYM_TEST
+                            * DP_CCSDS_415_FS));
   const size_t lock_b = (size_t)(MAX_LOCK_S * DP_CCSDS_415_FS / (double)PUSH);
   const size_t m
       = blocks_of ((size_t)((lead + fade_s + FD_AFTER_S) * DP_CCSDS_415_FS));
@@ -2179,10 +2181,10 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
     printf ("0,0,nan,nan,0,0,nan,0,0,0\n");
   else
     {
-      const double   cps    = dp_ccsds_415_chip_rate (fc) / DP_CCSDS_415_SYM;
-      const uint64_t t0     = air.n_out;
-      const uint64_t cut    = t0 + (uint64_t)(lead * DP_CCSDS_415_FS);
-      const uint64_t off    = cut + (uint64_t)(fade_s * DP_CCSDS_415_FS);
+      const double   cps = dp_ccsds_415_chip_rate (fc) / DP_CCSDS_415_SYM_TEST;
+      const uint64_t t0  = air.n_out;
+      const uint64_t cut = t0 + (uint64_t)(lead * DP_CCSDS_415_FS);
+      const uint64_t off = cut + (uint64_t)(fade_s * DP_CCSDS_415_FS);
       const double   blk_ms = (double)PUSH / DP_CCSDS_415_FS * 1e3;
       double         back = NAN, sync_fall = NAN, worst = 0.0, ref = NAN;
       size_t         over = 0, over_back = 0, falls = 0, slip[2] = { 0, 0 };
@@ -2243,7 +2245,7 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
             }
         }
       DP_CHECK_MSG (!dp_air_data_ended (&air), "the payload covered the run");
-      DP_CHECK_MSG ((double)out > FD_AFTER_S * DP_CCSDS_415_SYM,
+      DP_CHECK_MSG ((double)out > FD_AFTER_S * DP_CCSDS_415_SYM_TEST,
                     "the strobes were read, so a slip would be seen");
       printf ("1,%d,%.1f,%.1f,%zu,%.1f,%.3f,%zu,%zu,%zu\n", fell, sync_fall,
               back, over_back, (double)over * blk_ms, worst, falls, slip[0],

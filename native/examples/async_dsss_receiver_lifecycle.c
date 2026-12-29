@@ -77,7 +77,7 @@
  * floor. */
 #define SF DP_CCSDS_415_SF
 #define FS DP_CCSDS_415_FS
-#define SYM_RATE DP_CCSDS_415_SYM
+#define SYM_RATE DP_CCSDS_415_SYM_TEST
 #define CARRIER_HZ DP_CCSDS_415_FC_LO
 #define START_HZ 1000.0
 #define ESN0_DB 10.0

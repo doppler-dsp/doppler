@@ -156,7 +156,7 @@ test_every_period_reads_back (void)
                 && d.octets[k] <= DP_CCSDS_415_DATA_MAX);
     }
   DP_CHECK (next == d.n_bits);
-  DP_CHECK (d.n_bits >= d.frame_off + (size_t)(RUN_S * DP_CCSDS_415_SYM));
+  DP_CHECK (d.n_bits >= d.frame_off + (size_t)(RUN_S * DP_CCSDS_415_SYM_TEST));
   DP_CHECK (d.em.bits == d.bits && d.em.n_bits == d.n_bits);
   dp_s415_draw_free (&d);
   return 0;
@@ -480,9 +480,9 @@ test_zero_bits_render_as_the_code_only_window (void)
 
   /* the gap's samples, short of its last symbol, where the band filter's
      tail first reaches the first data symbol */
-  const size_t    n = (size_t)floor ((DP_CCSDS_415_CODE_ONLY_SYM - 1.0)
-                                     / DP_CCSDS_415_SYM * DP_CCSDS_415_FS);
-  dp_air_t        a, b;
+  const size_t n = (size_t)floor ((DP_CCSDS_415_CODE_ONLY_SYM - 1.0)
+                                  / DP_CCSDS_415_SYM_TEST * DP_CCSDS_415_FS);
+  dp_air_t     a, b;
   float _Complex *xa = malloc (n * sizeof *xa), *xb = malloc (n * sizeof *xb);
   DP_REQUIRE (xa && xb);
   DP_REQUIRE (dp_air_init (&a, &win, 1, DP_CCSDS_415_FS, NAN, 0u, n));
@@ -517,7 +517,8 @@ static int
 cover_of (double fc, double lag_s, size_t frames, cover_t *c)
 {
   /* past the longest start, a symbol, and the front end's delay */
-  const uint64_t at = (uint64_t)(2.0 / DP_CCSDS_415_SYM * DP_CCSDS_415_FS);
+  const uint64_t at
+      = (uint64_t)(2.0 / DP_CCSDS_415_SYM_TEST * DP_CCSDS_415_FS);
   memset (c, 0, sizeof *c);
   for (uint32_t s = 1; s <= N_STARTS; s++)
     {
@@ -596,7 +597,7 @@ test_the_start_covers_a_symbol (void)
 static int
 test_a_start_is_named_or_a_lag (void)
 {
-  const double sym = 1.0 / DP_CCSDS_415_SYM;
+  const double sym = 1.0 / DP_CCSDS_415_SYM_TEST;
   for (uint32_t s = 1; s <= 64; s++)
     {
       const double d = dp_s415_lag_s (DP_S415_START_DRAWN, s);

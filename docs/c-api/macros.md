@@ -222,7 +222,7 @@
 * **DP\_CCSDS\_415\_R\_ENV\_HZ\_S** ([**ccsds\_415.h**](ccsds__415_8h.md))
 * **DP\_CCSDS\_415\_SF** ([**ccsds\_415.h**](ccsds__415_8h.md))
 * **DP\_CCSDS\_415\_SPAN\_HZ** ([**ccsds\_415.h**](ccsds__415_8h.md))
-* **DP\_CCSDS\_415\_SYM** ([**ccsds\_415.h**](ccsds__415_8h.md))
+* **DP\_CCSDS\_415\_SYM\_TEST** ([**ccsds\_415.h**](ccsds__415_8h.md))
 * **DP\_CCSDS\_415\_ACQ\_BITS** ([**ccsds\_415\_frame.h**](ccsds__415__frame_8h.md))
 * **DP\_CCSDS\_415\_DATA\_MAX** ([**ccsds\_415\_frame.h**](ccsds__415__frame_8h.md))
 * **DP\_CCSDS\_415\_DATA\_MIN** ([**ccsds\_415\_frame.h**](ccsds__415__frame_8h.md))

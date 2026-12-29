@@ -22,7 +22,7 @@ extern "C"
 
 #define DP_CCSDS_415_SF 1023u
 #define DP_CCSDS_415_FS 11e6
-#define DP_CCSDS_415_SYM 3000.0
+#define DP_CCSDS_415_SYM_TEST 3000.0
 #define DP_CCSDS_415_FC_LO 2.2e9
 #define DP_CCSDS_415_FC_HI 2.8e9
 #define DP_CCSDS_415_SPAN_HZ 1500.0
@@ -72,7 +72,7 @@ typedef struct
 dp_ccsds_415_point_t dp_ccsds_415_point (double fc, double sample_rate);
 
 #define DP_CCSDS_415_RX_FC_MIN                                               \
-  ((double)DP_CCSDS_415_SF * DP_CCSDS_415_SYM * (221.0 * 96.0) / 31.0)
+  ((double)DP_CCSDS_415_SF * DP_CCSDS_415_SYM_TEST * (221.0 * 96.0) / 31.0)
 #define DP_CCSDS_415_RX_FC_MAX(sample_rate)                                  \
   ((sample_rate) * (221.0 * 96.0) / 31.0)
 

@@ -624,7 +624,7 @@ main (int argc, char **argv)
           if (frame_off >= pd.period_len[0])
             frame_off = pd.period_len[0] - 1;
         }
-      if (pd.n_bits > frame_off + (size_t)ceil (secs * DP_CCSDS_415_SYM)
+      if (pd.n_bits > frame_off + (size_t)ceil (secs * DP_CCSDS_415_SYM_TEST)
                           + pd.period_len[k])
         break;
     }
@@ -708,7 +708,7 @@ main (int argc, char **argv)
 
   const uint64_t n_samp = (uint64_t)(secs * DP_CCSDS_415_FS);
   const size_t   n_blk  = (size_t)(n_samp / PBT_PUSH);
-  const size_t   cap    = (size_t)(secs * DP_CCSDS_415_SYM) + 4096;
+  const size_t   cap    = (size_t)(secs * DP_CCSDS_415_SYM_TEST) + 4096;
 
   /* The strobe trace, the slip count's source: the receiver places each
      symbol's strobe on the input clock (pinned to the truth by
@@ -742,7 +742,7 @@ main (int argc, char **argv)
       = tlm_path ? dp_tlm_capture_open (tlm, PBT_PUSH, tlm_path, &clk) : NULL;
   DP_REQUIRE (!tlm_path || tcap != NULL);
   dp_tlm_rec_t *recs   = dp_xmalloc ((1u << 16) * sizeof *recs);
-  const double  cps    = dp_ccsds_415_chip_rate (fc) / DP_CCSDS_415_SYM;
+  const double  cps    = dp_ccsds_415_chip_rate (fc) / DP_CCSDS_415_SYM_TEST;
   long         *st_sym = dp_xmalloc (cap * sizeof *st_sym);
   int          *st_dq  = dp_xmalloc (cap * sizeof *st_dq);
   double       *st_ph  = dp_xmalloc (cap * sizeof *st_ph);
@@ -1610,7 +1610,7 @@ main (int argc, char **argv)
       = 10.0 / log (10.0)
         * sqrt (4.0 / ((double)ge_n * ge_R) + 2.0 / (double)ge_n);
   const double ge_rho
-      = ge_m / ((double)air.amp[0] * DP_CCSDS_415_FS / DP_CCSDS_415_SYM);
+      = ge_m / ((double)air.amp[0] * DP_CCSDS_415_FS / DP_CCSDS_415_SYM_TEST);
   const double ge_qr = ge_n ? sqrt (ge_q2 / (double)ge_n) / ge_m : NAN;
   fprintf (stderr,
            "genie: %zu errors of %zu bits (theory %.4g); rho %.6f, "

@@ -175,7 +175,7 @@ double dp_ccsds_415_rx_t::code_only_s;
 
 
 
-DP\_CCSDS\_415\_CODE\_ONLY\_SYM / DP\_CCSDS\_415\_SYM. 
+DP\_CCSDS\_415\_CODE\_ONLY\_SYM / DP\_CCSDS\_415\_SYM\_TEST. 
 
 
         
@@ -533,7 +533,7 @@ double dp_ccsds_415_rx_t::symbol_rate;
 
 
 
-DP\_CCSDS\_415\_SYM. 
+DP\_CCSDS\_415\_SYM\_TEST. 
 
 
         

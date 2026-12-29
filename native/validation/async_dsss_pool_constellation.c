@@ -64,7 +64,7 @@
 #define CC_TRACKS_S 5.0 /* and how long it runs */
 #define CC_WALK_S 0.04  /* --check's own step */
 #define CC_EDGE_DEG 0.2
-#define CC_HALF_RATE_HZ (0.5 * DP_CCSDS_415_SYM)
+#define CC_HALF_RATE_HZ (0.5 * DP_CCSDS_415_SYM_TEST)
 #define CC_NEAR_HZ 15.0
 #define CC_WEAK_DB 2.0
 

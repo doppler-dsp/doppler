@@ -665,7 +665,7 @@ public:
     check (syn_ != nullptr, "the emitter opens");
     check (dp_wfm_synth_set_dsss_cont (
                syn_.get (), code, DP_CCSDS_415_SF,
-               s.chip_rate / DP_CCSDS_415_SYM, DP_WFM_DSSS_DATA_BITS,
+               s.chip_rate / DP_CCSDS_415_SYM_TEST, DP_WFM_DSSS_DATA_BITS,
                payload.data (), payload.size ())
                == 0,
            "the emitter takes the payload");
@@ -674,7 +674,8 @@ public:
                                           s.rate_ppm_s));
     // Es/N0 over one symbol's FS / SYM samples.
     const double snr_db
-        = esn0_db - 10.0 * std::log10 (DP_CCSDS_415_FS / DP_CCSDS_415_SYM);
+        = esn0_db
+          - 10.0 * std::log10 (DP_CCSDS_415_FS / DP_CCSDS_415_SYM_TEST);
     awg_.reset (dp_awgn_create (
         1, dp_wfm_awgn_amplitude (static_cast<float> (snr_db), 1.0f)));
     check (rc_ && ch_ && awg_, "the converter, channel and noise open");
@@ -750,7 +751,8 @@ Run::Run (const Options &o, double fc) : o_ (o), fc_ (fc)
   name_ = name;
   code_ = gold_code ();
   stim_ = stimulus (
-      static_cast<size_t> ((o.seconds + LEAD_IN_S) * DP_CCSDS_415_SYM) + 64);
+      static_cast<size_t> ((o.seconds + LEAD_IN_S) * DP_CCSDS_415_SYM_TEST)
+      + 64);
   reader_ = std::make_unique<FrameReader> ();
 
   // The receiver the library builds at the point, for Es/N0 4 dB.
@@ -950,7 +952,7 @@ Run::finish ()
                      "%zu symbols, %.2f s, and the scene gave %zu; a longer "
                      "--seconds has them",
                      name_.c_str (), need,
-                     static_cast<double> (need) / DP_CCSDS_415_SYM,
+                     static_cast<double> (need) / DP_CCSDS_415_SYM_TEST,
                      syms_.size ());
       fail (b);
     }
@@ -1016,7 +1018,8 @@ Run::finish ()
     if (static_cast<long> (stim_.at[i]) - lag >= lo)
       {
         r.frames_need_s
-            = static_cast<double> (stim_.at[i] + stim_.len[i]) / DP_CCSDS_415_SYM;
+            = static_cast<double> (stim_.at[i] + stim_.len[i])
+              / DP_CCSDS_415_SYM_TEST;
         break;
       }
   const std::vector<uint8_t> &rx = reader_->bits ();

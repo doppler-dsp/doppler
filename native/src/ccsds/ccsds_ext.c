@@ -279,7 +279,7 @@ static PyStructSequence_Field _jm_fnrec_ccsds415_point_fields[] = {
   { "chip_rate", "Chips a second at that carrier: dp_ccsds_415_chip_rate()." },
   { "samples_per_chip",
     "sample_rate / chip_rate; not a whole number in general." },
-  { "symbol_rate", "Data symbols a second: DP_CCSDS_415_SYM." },
+  { "symbol_rate", "Data symbols a second: DP_CCSDS_415_SYM_TEST." },
   { "doppler_uncertainty", "The Doppler uncertainty about best lock, one "
                            "side, Hz: DP_CCSDS_415_SPAN_HZ." },
   { "doppler_rate",

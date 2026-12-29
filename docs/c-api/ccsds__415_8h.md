@@ -107,11 +107,11 @@ _The CCSDS 415.1-B-1 specification point the async DSSS receiver is specified fo
 | define  | [**DP\_CCSDS\_415\_RAW\_RATE\_PPM\_S**](ccsds__415_8h.md#define-dp_ccsds_415_raw_rate_ppm_s)  `0.607`<br> |
 | define  | [**DP\_CCSDS\_415\_RAW\_SPAN\_PPM**](ccsds__415_8h.md#define-dp_ccsds_415_raw_span_ppm)  `25.51`<br> |
 | define  | [**DP\_CCSDS\_415\_RX\_FC\_MAX**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_max) (sample\_rate) `((sample\_rate) \* (221.0 \* 96.0) / 31.0)`<br> |
-| define  | [**DP\_CCSDS\_415\_RX\_FC\_MIN**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_min)  `((double)[**DP\_CCSDS\_415\_SF**](ccsds__415_8h.md#define-dp_ccsds_415_sf) \* [**DP\_CCSDS\_415\_SYM**](ccsds__415_8h.md#define-dp_ccsds_415_sym) \* (221.0 \* 96.0) / 31.0)`<br> |
+| define  | [**DP\_CCSDS\_415\_RX\_FC\_MIN**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_min)  `((double)[**DP\_CCSDS\_415\_SF**](ccsds__415_8h.md#define-dp_ccsds_415_sf) \* [**DP\_CCSDS\_415\_SYM\_TEST**](ccsds__415_8h.md#define-dp_ccsds_415_sym_test) \* (221.0 \* 96.0) / 31.0)`<br> |
 | define  | [**DP\_CCSDS\_415\_R\_ENV\_HZ\_S**](ccsds__415_8h.md#define-dp_ccsds_415_r_env_hz_s)  `11.0`<br> |
 | define  | [**DP\_CCSDS\_415\_SF**](ccsds__415_8h.md#define-dp_ccsds_415_sf)  `1023u`<br> |
 | define  | [**DP\_CCSDS\_415\_SPAN\_HZ**](ccsds__415_8h.md#define-dp_ccsds_415_span_hz)  `1500.0`<br> |
-| define  | [**DP\_CCSDS\_415\_SYM**](ccsds__415_8h.md#define-dp_ccsds_415_sym)  `3000.0`<br> |
+| define  | [**DP\_CCSDS\_415\_SYM\_TEST**](ccsds__415_8h.md#define-dp_ccsds_415_sym_test)  `3000.0`<br> |
 
 ## Detailed Description
 
@@ -207,7 +207,7 @@ double dp_ccsds_415_cn0 (
 
 **Returns:**
 
-`esn0_db + 10 log10(DP_CCSDS_415_SYM)`, dB-Hz.
+`esn0_db + 10 log10(DP_CCSDS_415_SYM_TEST)`, dB-Hz.
 
 
 
@@ -580,12 +580,12 @@ The highest carrier the point builds a receiver at, Hz, for a capture at `sample
 ### define DP\_CCSDS\_415\_RX\_FC\_MIN 
 
 ```C++
-#define DP_CCSDS_415_RX_FC_MIN `((double) DP_CCSDS_415_SF * DP_CCSDS_415_SYM * (221.0 * 96.0) / 31.0)`
+#define DP_CCSDS_415_RX_FC_MIN `((double) DP_CCSDS_415_SF * DP_CCSDS_415_SYM_TEST * (221.0 * 96.0) / 31.0)`
 ```
 
 
 
-The lowest carrier the point builds a receiver at, Hz: where a symbol (1 / DP\_CCSDS\_415\_SYM s) is one code period (DP\_CCSDS\_415\_SF chips). Below it the chip rate is under SF x SYM, a symbol is shorter than a code period, and the receiver's carrier error, read over a code period free of symbol transitions, has no such period. About 2.1004 GHz. 
+The lowest carrier the point builds a receiver at, Hz: where a symbol (1 / DP\_CCSDS\_415\_SYM\_TEST s) is one code period (DP\_CCSDS\_415\_SF chips). Below it the chip rate is under that product, a symbol is shorter than a code period, and the receiver's carrier error, read over a code period free of symbol transitions, has no such period. About 2.1004 GHz. 
 
 
         
@@ -645,15 +645,15 @@ The Doppler uncertainty about best lock, one side, Hz.
 
 
 
-### define DP\_CCSDS\_415\_SYM 
+### define DP\_CCSDS\_415\_SYM\_TEST 
 
 ```C++
-#define DP_CCSDS_415_SYM `3000.0`
+#define DP_CCSDS_415_SYM_TEST `3000.0`
 ```
 
 
 
-Data symbols a second. 
+Data symbols a second the point is tested at; not the standard's only rate. 
 
 
         

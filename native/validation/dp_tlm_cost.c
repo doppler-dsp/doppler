@@ -142,7 +142,7 @@ air_make (double fc)
     return 1;
   const double period
       = DP_CCSDS_415_SF * DP_CCSDS_415_FS / dp_ccsds_415_chip_rate (fc);
-  const double per_sym = DP_CCSDS_415_FS / DP_CCSDS_415_SYM;
+  const double per_sym = DP_CCSDS_415_FS / DP_CCSDS_415_SYM_TEST;
   size_t       periods = 0, symbols = 0;
   double       off = 1.0;
   for (size_t k = 60; k <= AIR_PERIODS; k++)

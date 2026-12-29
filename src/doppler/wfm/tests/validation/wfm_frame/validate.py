@@ -47,6 +47,7 @@ from doppler.tests._validation_common import Report, cli
 from doppler.wfm import (
     STAGE_CONV,
     STAGE_CRC16,
+    STAGE_INTERLEAVE,
     STAGE_RANDOMISE,
     STAGE_RS,
     STAGE_USER,
@@ -107,6 +108,7 @@ class Data:
     flip_rows: list[list[str]] = field(default_factory=list)
     flips_all_caught: bool = False
     no_crc_is_minus_one: bool = False
+    noise_never_passes: bool = False
     seq_rows: list[list[str]] = field(default_factory=list)
     dotted_starts_high: bool = False
     pn_is_maximal: bool = False
@@ -303,7 +305,38 @@ def measure_check(d: Data) -> None:
     R.md()
     plain = plain_frame([1, 0, 1, 0], 4, crc=False)
     d.no_crc_is_minus_one = plain.crc_ok(np.asarray(plain.bits(1))) == -1
+    R.md(
+        "A stage that only masks or rearranges bits verifies nothing: "
+        "`check` undoes it and counts no units. Random bits, checked "
+        "against three descriptions of one frame:"
+    )
     R.md()
+    trials = 200
+    rng = np.random.default_rng(4223)
+    rows, clean_run = [], True
+    for name, kind, depth in (
+        ("randomizer only", STAGE_RANDOMISE, 1),
+        ("interleaver only", STAGE_INTERLEAVE, 4),
+        ("CRC", STAGE_CRC16, 1),
+    ):
+        g = FrameDesc()
+        g.add_field("sync", np.ones(16, np.uint8))
+        g.add_field("data", np.zeros(256, np.uint8))
+        if kind == STAGE_CRC16:
+            g.add_derived("crc", CRC_BITS)
+            g.add_stage_over(kind, "data", "crc")
+        else:
+            g.add_stage(kind, first_field=1, n_fields=1, depth=depth)
+        g.build()
+        noise = rng.integers(0, 2, (trials, int(g.nbits)), dtype=np.uint8)
+        seen = [g.check(row) for row in noise]
+        passed = sum(v.passed for v in seen)
+        units = seen[0].units
+        clean_run = clean_run and passed == 0
+        clean_run = clean_run and units == (1 if kind == STAGE_CRC16 else 0)
+        rows.append([name, str(units), f"{passed} of {trials}"])
+    d.noise_never_passes = clean_run
+    R.table(["stages", "units", "random frames passed"], rows)
 
 
 def measure_sequences(d: Data) -> None:
@@ -447,6 +480,8 @@ def measure_reach(d: Data) -> None:
         "`dp_wfm_frame_desc_resize` -- the length a receiver read.",
         "`dp_wfm_frame_desc_max_bits` -- the longest frame it can meet.",
         "`dp_wfm_frame_desc_marker` -- the bits it finds a frame by.",
+        "`dp_wfm_frame_desc_gap` -- the zeros a frame opens with.",
+        "`dp_wfm_frame_desc_data_field` -- where a data source's bits go.",
     ]
     for u in d.unreachable:
         R.md(f"- {u}")
@@ -705,6 +740,12 @@ def limits(d: Data) -> None:
         "means the check failed",
     )
     R.limit(
+        d.noise_never_passes,
+        "a frame whose only stage is a randomizer or an interleaver never "
+        "passes `FrameDesc.check`: it counts 0 units, and 200 frames of "
+        "random bits pass 0 times",
+    )
+    R.limit(
         d.pn_is_maximal,
         "a PN field with poly 0 is maximal-length -- exactly 2^(n-1) ones "
         "over its period, at register widths 5, 7 and 9",
@@ -772,8 +813,8 @@ def limits(d: Data) -> None:
         "a length that does not fit its field is refused",
     )
     R.limit(
-        len(d.unreachable) == 6,
-        "six header entry points are not on the Python face and are "
+        len(d.unreachable) == 8,
+        "eight header entry points are not on the Python face and are "
         "certified in C instead -- counted, so one appearing or vanishing "
         "is a change",
     )

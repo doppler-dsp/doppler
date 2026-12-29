@@ -280,7 +280,8 @@ holds it to this table at 1, 17 and 1,017 data octets, the FECF to an
 independent CRC, and the round trip through `crc_ok()` and the
 description's check. Field 0 is the gap, so a receiver finds the frame by
 searching for the start sequence, not through `dp_wfm_frame_desc_rx()`,
-which takes its sync word from field 0 and refuses this description. From
+which takes its sync word from field 0 and refuses this description. How the
+receiver will do that itself is [its own page](async-receiver-frame.md). From
 Python each frame is one `FrameDesc`: the header and data field by
 `add_field`, the error control field by `add_derived` and
 `add_stage_over(STAGE_CRC16, "header", "fecf")`.

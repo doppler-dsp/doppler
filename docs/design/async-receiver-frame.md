@@ -9,6 +9,12 @@ description: "The async receiver built from a frame description: the frame it re
 > [#4214](https://github.com/doppler-dsp/doppler/issues/4214) has the state
 > of the work.
 
+**The design behind it:** [A Frame as a Description](frame-description.md) owns the model: fields in the order they are sent, and stages that each say what they cover. This page adds only what the async receiver does with it.
+
+- [A Receiver Built from a Frame Description](rx-frame-description.md): the burst receivers, which take a description already.
+- [The async DSSS receiver](async-dsss-receiver.md): the receiver itself, and the 415 frame, field by field, in its section 1.4.
+- [CCSDS 231.0-B-4](https://ccsds.org/Pubs/231x0b4e1.pdf): the start sequence, the BCH code, the randomizer and the tail. A bare section number on this page is one of its sections.
+
 ## The change
 
 The receiver takes the frame description the transmitter was given. It then gives frames as well as symbols.
@@ -38,7 +44,7 @@ The pool gives the same for each receiver: `pool.frames(i)`.
 
 ## The description is the model's, not this page's
 
-[A Frame as a Description](frame-description.md) owns the model: fields in the order they are sent, and stages that each say what they cover. The receiver adds one thing to it, **a field that counts other fields**, and that page says how.
+The receiver adds one thing to [the model](frame-description.md), **a field that counts other fields**, and that page says how.
 
 A 415 frame says its own length in its header, in octets minus one, and today each caller writes those bits by hand.
 
@@ -60,10 +66,24 @@ The coding is BCH, from [CCSDS 231.0-B-4](https://ccsds.org/Pubs/231x0b4e1.pdf) 
 
 The randomizer is applied to the frame before the coding, and taken off after decoding (6.3.1, 6.3.3). It is required with BCH unless the system is shown to work without it (6.1).
 
+**As a description**, in the shape of the model's own coded example, [the CCSDS telemetry frame](frame-description.md#2-one-ccsds-cadu), with its Reed-Solomon code, randomizer and convolutional code:
+
+```text
+fields:  [ gap | acq | start | header ... data | fecf derived_by=crc16
+           | fill | parity derived_by=bch | tail ]
+stages:  [ crc16             cover={header ... fecf}
+           randomise(231.0)  cover={header ... fecf}
+           bch(63,56)        cover={header ... parity} ]
+```
+
+The start sequence is outside every cover, as the telemetry frame's marker is outside its outer code and its randomizer. The kernels come the same way too: a table from the component that owns the standard, beside `dp_ccsds_tm_frame_ops()`, and a function that writes the description.
+
+**A convolutional code is the other case.** In the telemetry frame it covers the marker as well, so it has to be undone before a frame can be found. This receiver refuses such a description, as [the burst receivers do](rx-frame-description.md#34-what-is-refused). The symbols are there for the caller's `Viterbi`, and the frame reader, a part of its own, takes the bits that come out of it.
+
 **What this means for the receiver:**
 
-- **The length comes early.** The header is inside the first codeword. The receiver decodes 64 symbols, takes the randomizer off them, and reads it, before the rest is there.
-- **It decodes as symbols arrive**, one codeword every 64 symbols. There is no slow call at the end of a frame, and no soft values to keep: the decoder takes hard decisions (3.5).
+- **The length comes early.** The header is inside the first codeword. The receiver waits for the symbols of the shortest legal frame, two codewords for 415, undoes the code and the randomizer over them, and reads the length if the first codeword is good. No frame is shorter, so nothing is held up.
+- **Decoding is small work.** The longest frame is 147 codewords, decoded when its last symbol is in, and there are no soft values to keep: the decoder takes hard decisions (3.5).
 - **The length ends the frame; the tail only confirms it.** With two bit errors in its first 63 bits, a decoder that corrects takes the tail for a good codeword every time: 14 % of frames at 4 dB, 0.5 % at 6.3 dB.
 - **A codeword that fails ends that frame**, as in the standard's own state diagram (5.3).
 
@@ -71,7 +91,8 @@ The randomizer is applied to the frame before the coding, and taken off after de
 
 1. **The BCH code**, a part of its own: [#4218](https://github.com/doppler-dsp/doppler/issues/4218).
 1. **The randomizer's table** (6.2), for the shipped randomizer function.
-1. **BCH as a stage.** It is an ordinary in-place stage, and the model needs no change for it: it covers the frame, the fill and a derived field for the parity, and lays them out as codewords within what it covers. The start sequence and the tail are fields that it does not cover. Tried on the shipped assembler with an 8-octet frame: the bits sent are the standard's, `dp_wfm_frame_check()` corrects one error in each codeword, and it refuses two.
+1. **BCH as a stage.** It is an ordinary in-place stage, like the Reed-Solomon code, and the model needs no change for it: it lays out what it covers as codewords. Tried on the shipped assembler with an 8-octet frame: the bits sent are the standard's, `dp_wfm_frame_check()` corrects one error in each codeword, and it refuses two.
+1. **Lengths that follow the frame's.** The fill and the parity grow with the data, and today both are fixed numbers in a description. So a field may say "as many bits as bring these to a multiple of 56", and a derived one "8 bits for every 56 that its stage reads". Then one new length sets the whole layout, and the reader knows nothing of BCH.
 
 With no coding stage in the description, frames are read as they are sent today.
 
@@ -80,7 +101,7 @@ With no coding stage in the description, frames are read as they are sent today.
 One new part, used by the receiver, the pool and anyone with a stream of symbols. It keeps the last symbols received, as many as the longest frame needs.
 
 1. **Look for the start sequence at every symbol**, in either polarity, with at most one bit wrong. That is the standard's own rule for a decoder that corrects (5.3, table 8-2).
-1. **Read the length** as soon as its bits are in.
+1. **Read the length** as soon as the symbols of the shortest legal frame are in.
 1. **When the last symbol is in, decode and check.** The frame is good: give it out.
 1. **Never stop looking.** Every start found is followed on its own, so a wrong length holds nothing up: a good frame comes out with its last symbol, whatever began before it. A start inside a good frame is dropped.
 
@@ -90,7 +111,17 @@ One new part, used by the receiver, the pool and anyone with a stream of symbols
 
 **The frame is read before the receiver's own sign correction.** That one can turn over in the middle of a frame: 126 equal data symbols look like a gap to it.
 
-**What is counted:** frames whose start was found, good or not. A start inside a frame already counted is not counted again. A frame whose start was missed is not seen, and the page for `fer()` says so; the frame's own sequence number shows it.
+**What is counted:**
+
+- A frame whose check is good always counts, so the count of good frames is exactly the number given out.
+- A frame whose check is bad counts only if its start lies in no good frame. Of two bad ones that overlap, the earlier counts. So a bad frame is counted only when nothing that could still turn out good covers its start: at most one longest frame later.
+- A frame whose start was missed is not seen, and the text for `fer()` says so. The frame's own sequence number shows it.
+
+A simpler rule, no second count inside a frame already counted, was refused: in a model it left out 5.8 % of the good 8-octet frames at 6 dB, because a true frame with a damaged length hides the ones behind it.
+
+**A false good frame** is rare and not impossible. Without coding, random data looks like a start once in 1,928 symbols, and a 16-bit CRC lets one in 65,536 through: one false frame in about 12 hours of random data at 3,000 symbols a second, for each receiver. So a frame is refused when a field that the standard fixes is wrong, such as the version and the spare bits (16 times fewer), and when it overlaps a good frame already given out.
+
+**Data may hold the start sequence as often as it likes.** All starts share the one store of symbols, and a start costs work only when its length is in and when its end is. No start is dropped for a limit on their number.
 
 **A frame with no check** in its description is given out as not checked, never as good.
 
@@ -104,7 +135,7 @@ One new part, used by the receiver, the pool and anyone with a stream of symbols
 
 - The symbols: same values, same time, not gated on anything.
 - `locked`: the five flags. A frame with a good CRC is not a sixth.
-- Letting go and searching again. A frame is given out with its last symbol, so nothing whole is lost when the receiver lets go. One that is under way then is counted as not good.
+- Letting go and searching again. A frame is given out with its last symbol, so nothing whole is lost when the receiver lets go. One that is under way then counts as bad.
 - `frame=None`: a signal with no frame. No window is assumed, and there are no frames.
 
 ## Cost
@@ -122,30 +153,34 @@ Frames that arrive good, worked out for ideal BPSK with hard decisions, at the E
 | 64 octets    | 0 %, 13 %            | 29 %, 90 % | 91 %, 100 % | 9.3 dB, 7.0 dB           |
 | 1,024 octets | 0 %, 0 %             | 0 %, 22 %  | 21 %, 99 %  | 10.5 dB, 8.0 dB          |
 
-So the receiver works at 4 dB, and long frames do not get through there, with BCH or without. This is a property of the code, not of the receiver.
+So the receiver works at 4 dB, and long frames do not get through there, with BCH or without. This is a property of the code, not of the receiver. The table leaves out the starts missed: 1.7 % at 4 dB, for every length.
 
 ## How it is shown to work
 
-| claim                                      | check                                                                                                                             |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| No frame out of noise                      | noise only: no good frame, and false starts at the rate worked out                                                                |
-| Place and sign are right                   | runs of any length, from a one and from a zero, both polarities                                                                   |
-| Frames may follow each other               | no gap, with 0, 8 and 64 idle symbols between them                                                                                |
-| A wrong length holds nothing up            | a good frame right after one with a wrong length comes out with its own last symbol                                               |
-| Frames are lost only to bit errors         | frame error rate, short and long frames, 4 to 8 dB, 2.2 and 2.8 GHz, against the one the measured bit error rate gives            |
-| BCH and the randomizer are the standard's  | the sequence's first 40 bits, from the standard; every single error corrected and every double error detected, over all positions |
-| Coded frames are lost as the code predicts | frame error rate against the one worked out from the measured bit error rate                                                      |
-| Every length works                         | 1 to 1,017 octets, a new length for each frame                                                                                    |
-| The sign holds                             | a frame with a long run of equal bits, in both polarities, comes out right                                                        |
-| Any chunking gives the same frames         | the chunk test the receiver has, frames included                                                                                  |
-| Save and restore in the middle of a frame  | the frame still comes out                                                                                                         |
-| The pool gives each satellite's own frames | the Starlink scene, each satellite with its own identifier in the header                                                          |
+| claim                                         | check                                                                                                                                                    |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| False good frames stay at the rate worked out | noise and random data: false starts, and good checks, counted against their rates                                                                        |
+| The meter agrees with the frames              | its good count equals the frames given out, 4 to 10 dB, short and long frames, damaged lengths included                                                  |
+| Many starts at once                           | data that holds the start sequence every 16 symbols: every frame right, and the time measured                                                            |
+| Place and sign are right                      | runs of any length, from a one and from a zero, both polarities                                                                                          |
+| Frames may follow each other                  | no gap, with 0, 8 and 64 idle symbols between them                                                                                                       |
+| A wrong length holds nothing up               | a good frame right after one with a wrong length comes out with its own last symbol                                                                      |
+| Frames are lost only to bit errors            | frame error rate, short and long frames, 4 to 8 dB, 2.2 and 2.8 GHz, against the one the measured bit error rate gives                                   |
+| BCH and the randomizer are the standard's     | the sequence's first 40 bits, from the standard; every single error corrected and every double error detected, over all positions                        |
+| Coded frames are lost as the code predicts    | frame error rate against the one worked out from the measured bit error rate, with the starts missed added: 1.7 % at 4 dB, for every frame, coded or not |
+| Every length works                            | 1 to 1,017 octets, a new length for each frame                                                                                                           |
+| The sign holds                                | a frame with a long run of equal bits, in both polarities, comes out right                                                                               |
+| Any chunking gives the same frames            | the chunk test the receiver has, frames included                                                                                                         |
+| Save and restore in the middle of a frame     | the frame still comes out                                                                                                                                |
+| The pool gives each satellite's own frames    | the Starlink scene, each satellite with its own identifier in the header                                                                                 |
 
 ## Not here
 
 - **Several transfer frames in one transmission unit**, which the standard allows (5.2.1). The first is read.
 
-## Decided by the owner, 2026-12-28
+## Decided by the owner
+
+All three on 2026-12-28.
 
 1. **BCH corrects one error a codeword** unless told to only detect. The frame's own CRC catches most wrong corrections.
 1. **The general receiver assumes the 415 frame**, like its other defaults. A signal with data all the time is still found: 119 of 120 at 4 to 7 dB, about 0.1 s later at 4 dB. It gives no frames, and `frame=None` says so.

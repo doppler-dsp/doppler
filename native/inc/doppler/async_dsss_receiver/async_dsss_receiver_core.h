@@ -186,6 +186,7 @@
 #include "doppler/frame_reader/frame_reader_core.h" /* jm:depends_on frame_reader */
 #include "doppler/frame_meter/frame_meter_core.h" /* jm:depends_on frame_meter */
 #include "doppler/wfm/wfm_frame.h" /* jm:header doppler/wfm/wfm_frame.h */
+#include "doppler/ccsds/ccsds_415_frame.h" /* jm:header doppler/ccsds/ccsds_415_frame.h */
 
 #ifdef __cplusplus
 extern "C"
@@ -1673,11 +1674,10 @@ typedef struct
    * @code
    * >>> import numpy as np
    * >>> from doppler.dsss import Ccsds415Receiver
-   * >>> from doppler.wfm import Ccsds415Frame, Gold
+   * >>> from doppler.wfm import Gold
    * >>> code = np.asarray(Gold().generate(1023), np.uint8)
-   * >>> rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9,
-   * ...                       frame=Ccsds415Frame())
-   * >>> Ccsds415Receiver(code[:511], frame=Ccsds415Frame())
+   * >>> rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9)
+   * >>> Ccsds415Receiver(code[:511])
    * Traceback (most recent call last):
    * ...
    * ValueError: the code must be 1,023 chips: the point's Gold code ...

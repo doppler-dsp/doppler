@@ -48,12 +48,11 @@ static int
 Ccsds415PoolObj_init (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
 {
   static char *kwlist[]
-      = { "code",        "frame",      "n_receivers",   "carrier_freq_hz",
-          "fade_hold_s", "threads",    "refine",        "sample_rate",
-          "symbol_rate", "max_errors", "target_errors", "conf",
+      = { "code",    "n_receivers", "carrier_freq_hz", "fade_hold_s",
+          "threads", "refine",      "sample_rate",     "symbol_rate",
+          "frame",   "max_errors",  "target_errors",   "conf",
           NULL };
   PyObject          *code_obj          = NULL;
-  PyObject          *frame_obj         = NULL;
   PyObject          *n_receivers_obj   = NULL;
   unsigned long long n_receivers_raw   = 3;
   double             carrier_freq_hz   = DP_CCSDS_415_FC_LO;
@@ -62,19 +61,44 @@ Ccsds415PoolObj_init (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
   int                refine_raw        = true;
   double             sample_rate       = DP_CCSDS_415_FS;
   double             symbol_rate       = DP_CCSDS_415_SYM_TEST;
+  PyObject          *frame_obj         = NULL;
   int                max_errors        = -1;
   PyObject          *target_errors_obj = NULL;
   unsigned long long target_errors_raw = DP_BER_TARGET_ERRORS;
   double             conf              = DP_BER_CONF;
 
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "OO|OddipddiOd", kwlist,
-                                    &code_obj, &frame_obj, &n_receivers_obj,
-                                    &carrier_freq_hz, &fade_hold_s, &threads,
-                                    &refine_raw, &sample_rate, &symbol_rate,
-                                    &max_errors, &target_errors_obj, &conf))
+  if (!PyArg_ParseTupleAndKeywords (
+          args, kwds, "O|OddipddOiOd", kwlist, &code_obj, &n_receivers_obj,
+          &carrier_freq_hz, &fade_hold_s, &threads, &refine_raw, &sample_rate,
+          &symbol_rate, &frame_obj, &max_errors, &target_errors_obj, &conf))
     return -1;
-  const dp_wfm_frame_desc_t *frame = NULL;
-  if (frame_obj != Py_None)
+  if (n_receivers_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (n_receivers_obj);
+      if (_ix == NULL)
+        {
+          return -1;
+        }
+      n_receivers_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((n_receivers_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || n_receivers_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "n_receivers: %S is out of range for size_t [0, %llu]",
+                        _ix, (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return -1;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t                     n_receivers = (size_t)n_receivers_raw;
+  bool                       refine      = (int)refine_raw;
+  const dp_wfm_frame_desc_t *frame       = NULL;
+  if (!frame_obj)
+    {
+      frame = dp_ccsds_415_frame_default ();
+    }
+  else if (frame_obj != Py_None)
     {
       PyObject *frame_cap = frame_obj;
       Py_INCREF (frame_cap);
@@ -101,29 +125,8 @@ Ccsds415PoolObj_init (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
       if (!frame)
         return -1;
     }
-  Py_INCREF (frame_obj);
+  Py_XINCREF (frame_obj);
   Py_XSETREF (self->_frame_owner, frame_obj);
-  if (n_receivers_obj != NULL)
-    {
-      PyObject *_ix = PyNumber_Index (n_receivers_obj);
-      if (_ix == NULL)
-        {
-          return -1;
-        }
-      n_receivers_raw = PyLong_AsUnsignedLongLong (_ix);
-      if ((n_receivers_raw == (unsigned long long)-1 && PyErr_Occurred ())
-          || n_receivers_raw > (unsigned long long)SIZE_MAX)
-        {
-          PyErr_Format (PyExc_OverflowError,
-                        "n_receivers: %S is out of range for size_t [0, %llu]",
-                        _ix, (unsigned long long)SIZE_MAX);
-          Py_DECREF (_ix);
-          return -1;
-        }
-      Py_DECREF (_ix);
-    }
-  size_t n_receivers = (size_t)n_receivers_raw;
-  bool   refine      = (int)refine_raw;
   if (target_errors_obj != NULL)
     {
       PyObject *_ix = PyNumber_Index (target_errors_obj);
@@ -2145,8 +2148,7 @@ static PyGetSetDef Ccsds415Pool_getset[] = {
     ">>> from doppler.dsss import Ccsds415Pool\n"
     ">>> from doppler.wfm import Ccsds415Frame, Gold\n"
     ">>> pool = Ccsds415Pool(np.asarray(Gold().generate(1023), np.uint8),\n"
-    "...                     n_receivers=1, threads=1, "
-    "frame=Ccsds415Frame())\n"
+    "...                     n_receivers=1, threads=1)\n"
     ">>> pool.search_periods\n"
     "0\n",
     NULL },
@@ -2952,12 +2954,6 @@ static PyTypeObject Ccsds415PoolObjType = {
     "----------\n"
     "code : NDArray[np.uint8]\n"
     "    The mission's spreading code, one chip a byte (0/1): 1,023 chips.\n"
-    "frame : Any\n"
-    "    What a frame of the signal looks like, a FrameDesc: Ccsds415Frame() "
-    "is\n"
-    "    one period of the point. None reads no frames, and leaves the "
-    "symbols'\n"
-    "    sign unknown.\n"
     "n_receivers : int, default 3\n"
     "    Receivers in the pool.\n"
     "carrier_freq_hz : float, default DP_CCSDS_415_FC_LO\n"
@@ -2979,6 +2975,10 @@ static PyTypeObject Ccsds415PoolObjType = {
     "symbol_rate : float, default DP_CCSDS_415_SYM_TEST\n"
     "    Data symbols a second: 3,000, the rate the point is tested at, by\n"
     "    default. It sets the design C/N0, 4 dB of Es/N0 at this rate.\n"
+    "frame : Any, default dp_ccsds_415_frame_default ()\n"
+    "    What a frame of the signal looks like, a FrameDesc. The default is\n"
+    "    Ccsds415Frame(), one period of the point. None reads no frames, and\n"
+    "    leaves the symbols' sign unknown.\n"
     "max_errors : int, default -1\n"
     "    Leave it alone. Most wrong bits a frame's marker may have and still "
     "be\n"
@@ -3000,10 +3000,9 @@ static PyTypeObject Ccsds415PoolObjType = {
     "--------\n"
     ">>> import numpy as np\n"
     ">>> from doppler.dsss import Ccsds415Pool\n"
-    ">>> from doppler.wfm import Ccsds415Frame, Gold\n"
+    ">>> from doppler.wfm import Gold\n"
     ">>> code = np.asarray(Gold().generate(1023), np.uint8)\n"
-    ">>> pool = Ccsds415Pool(code, n_receivers=2, carrier_freq_hz=2.8e9,\n"
-    "...                     frame=Ccsds415Frame())\n"
+    ">>> pool = Ccsds415Pool(code, n_receivers=2, carrier_freq_hz=2.8e9)\n"
     ">>> pool.n_receivers\n"
     "2\n",
   .tp_methods = Ccsds415PoolObj_methods,

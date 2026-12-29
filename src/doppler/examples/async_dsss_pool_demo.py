@@ -51,7 +51,6 @@ from doppler.resample import RateConverter
 from doppler.source import AWGN
 from doppler.wfm import (
     PN,
-    Ccsds415Frame,
     Gold,
     Synth,
     wfm_awgn_amplitude,
@@ -237,7 +236,6 @@ def run(pushes) -> dict:
         n_receivers=N_RECEIVERS,
         carrier_freq_hz=POINT.carrier_freq_hz,
         fade_hold_s=FADE_HOLD_S,
-        frame=Ccsds415Frame(),
     )
     shape = (N_PUSHES, N_RECEIVERS)
     state = np.zeros(shape, int)

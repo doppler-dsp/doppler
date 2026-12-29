@@ -201,7 +201,7 @@ reader inside. Give them the description as `frame`, and ask the receiver for
 its frames after each `steps()`:
 
 ```text
-rx = Ccsds415Receiver(code, frame=Ccsds415Frame())
+rx = Ccsds415Receiver(code)
 symbols = rx.steps(x)
 for i, f in enumerate(rx.frames()):
     use(rx.frame_data(i), f["at"])      # `at` is the input sample here

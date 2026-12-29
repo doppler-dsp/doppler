@@ -196,8 +196,9 @@ int dp__async_dsss_receiver_refine_decided (
  *
  * Ask before the seed that starts the chain to be measured: a running chain,
  * or one a set_state() restored, has no places and reads NaN until the next.
- * It runs only with telemetry attached. Nothing of it is kept, allocated or
- * serialized otherwise, and it changes no symbol and no record.
+ * It runs with telemetry attached or without, and gives the same places.
+ * Nothing of it is allocated until asked for, none of it is serialized, and
+ * it changes no symbol and no record.
  *
  * @param state  Must be non-NULL.
  * @param on     1 to keep them, 0 to stop and free.

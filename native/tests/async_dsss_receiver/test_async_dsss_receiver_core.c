@@ -10686,6 +10686,8 @@ typedef struct
   dp_tlm_rec_t   *recs; /* every record of the run, in order */
   size_t          n_recs;
   size_t          t_finite, t_nan; /* every strobe while measuring */
+  double         *at;              /* those strobes, on the input clock */
+  size_t          n_at;
 } sym_t_run_t;
 
 static void
@@ -10693,15 +10695,16 @@ _sym_t_run_free (sym_t_run_t *r)
 {
   free (r->syms);
   free (r->recs);
+  free (r->at);
   memset (r, 0, sizeof *r);
 }
 
 /* One scene through one receiver, seeded at the truth as
    _at_truth() seeds it. `attach`: 0 never
    attached, 1 attached with the strobes kept, 2 attached without, 3 as 1 and
-   the receiver's own blob set back into it as the measurement opens. With
-   `keep`
-   the symbols and every record are kept for a comparison. */
+   the receiver's own blob set back into it as the measurement opens, 4 never
+   attached with the strobes kept. With `keep` the symbols, the strobes and
+   every record are kept for a comparison. */
 static int
 _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
 {
@@ -10726,13 +10729,13 @@ _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
       false, 100000, fc, 0.0, false,
       (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM_TEST, 0.0, true);
   DP_REQUIRE (rx != NULL);
-  dp_tlm_t *t = attach ? dp_tlm_create (1 << 16) : NULL;
+  const int watched = attach && attach != 4;
+  dp_tlm_t *t       = watched ? dp_tlm_create (1 << 16) : NULL;
+  if (watched)
+    DP_REQUIRE (
+        t && dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1) == DP_OK);
   if (attach)
-    {
-      DP_REQUIRE (
-          t && dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1) == DP_OK);
-      dp__async_dsss_receiver_keep_strobes (rx, attach != 2);
-    }
+    dp__async_dsss_receiver_keep_strobes (rx, attach != 2);
   float _Complex *x   = malloc (push * sizeof *x);
   float _Complex *out = malloc (push * sizeof *out);
   dp_tlm_rec_t   *got = malloc ((1u << 16) * sizeof *got);
@@ -10758,7 +10761,7 @@ _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
   size_t         ps_cap    = 0;
   float          locked    = 0.0f;
   int            blob_done = 0;
-  size_t         syms_cap = 0, recs_cap = 0;
+  size_t         syms_cap = 0, recs_cap = 0, at_cap = 0;
   for (;;)
     {
       const uint64_t at = air.n_out;
@@ -10806,6 +10809,17 @@ _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
         }
       size_t        n_st   = 0;
       const double *strobe = dp__async_dsss_receiver_get_strobes (rx, &n_st);
+      if (measuring && keep && strobe)
+        {
+          if (r->n_at + n_st > at_cap)
+            {
+              at_cap = 2 * (r->n_at + n_st);
+              r->at  = realloc (r->at, at_cap * sizeof *r->at);
+              DP_REQUIRE (r->at);
+            }
+          for (size_t q = 0; q < n_st; q++)
+            r->at[r->n_at++] = (double)at + strobe[q];
+        }
       /* The lock's records and the strobes are both one a symbol. */
       for (size_t j = 0, q = 0; measuring && j < ng; j++)
         {
@@ -11009,6 +11023,23 @@ _test_strobes_change_nothing (void)
   DP_CHECK (same && off.n_recs > never.n_syms);
   DP_CHECK (live.t_finite + live.t_nan == live.n_syms && off.t_finite == 0
             && off.t_nan == 0);
+  /* Kept with no telemetry attached: the same symbols, each on the same
+     place. Sabotage: the partials placed only where telemetry is attached
+     -> every place NaN; the call's strobes kept only there -> none at all. */
+  sym_t_run_t alone;
+  DP_REQUIRE (_sym_t_run (&sc, 4, 1, &alone) == 0);
+  size_t placed = 0;
+  for (size_t i = 0; i < alone.n_at; i++)
+    placed += isfinite (alone.at[i]) != 0;
+  printf ("  strobes with no telemetry: %zu symbols, %zu places, %zu finite\n",
+          alone.n_syms, alone.n_at, placed);
+  DP_CHECK (alone.n_syms == never.n_syms && alone.n_at == alone.n_syms
+            && placed == alone.n_at);
+  DP_CHECK (memcmp (alone.syms, never.syms, never.n_syms * sizeof *never.syms)
+            == 0);
+  DP_CHECK (alone.n_at == live.n_at
+            && memcmp (alone.at, live.at, live.n_at * sizeof *live.at) == 0);
+  _sym_t_run_free (&alone);
   _sym_t_run_free (&never);
   _sym_t_run_free (&live);
   _sym_t_run_free (&off);

@@ -1728,7 +1728,7 @@ static double *
 adr_strobe_room (dp_async_dsss_receiver_state_t *s, size_t more)
 {
   struct dp__adr_strobes *p = s->strobes;
-  if (!s->tlm || !p)
+  if (!p)
     return NULL;
   if (p->at_cap < p->at_n + more)
     {
@@ -2191,8 +2191,7 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
       dp_tlm_event_take (s->car.tlm.ctx, &s->car.tlm.update, 1);
     }
   *ep = adr_epochs (s->dll, t0, n_out);
-  if (s->tlm)
-    adr_strobe_partials (s, ep, n_out);
+  adr_strobe_partials (s, ep, n_out);
   /* The Dll emits nothing until an epoch closes, then that epoch's dumps
      (or, with one segment, one output), so n_out > 0 is exactly "a new
      window sum exists" (dll_core.c's epoch close). A block that closes two

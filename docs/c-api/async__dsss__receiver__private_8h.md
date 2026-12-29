@@ -320,7 +320,7 @@ void dp__async_dsss_receiver_keep_strobes (
 A record's sample is the partial a symbol came out on, a quarter of a code period wide, and later than the symbol by the filters' delay. This is the strobe itself on the receiver's input, a fraction of a sample, with the delays taken out: the demodulator's place for it, carried back through the rate converter and through the code loop's own wraps.
 
 
-Ask before the seed that starts the chain to be measured: a running chain, or one a set\_state() restored, has no places and reads NaN until the next. It runs only with telemetry attached. Nothing of it is kept, allocated or serialized otherwise, and it changes no symbol and no record.
+Ask before the seed that starts the chain to be measured: a running chain, or one a set\_state() restored, has no places and reads NaN until the next. It runs with telemetry attached or without, and gives the same places. Nothing of it is allocated until asked for, none of it is serialized, and it changes no symbol and no record.
 
 
 

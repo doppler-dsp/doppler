@@ -13,7 +13,7 @@
  *   began before it has ended, so whether it lies in a good one is known.
  */
 #include "doppler/frame_reader/frame_reader_core.h"
-#include "doppler/ccsds_tm/ccsds_tm_frame.h"
+#include "doppler/ccsds_tc/ccsds_tc.h"
 #include "doppler/dp_hash64.h"
 #include "doppler/dp_syncword.h"
 
@@ -197,7 +197,7 @@ dp_frame_reader_create (const dp_wfm_frame_desc_t *frame, int max_errors,
       no = "no memory for the longest frame its length field can say";
       goto refuse;
     }
-  dp_ccsds_tm_frame_ops (&s->ops, NULL);
+  dp_ccsds_tc_frame_ops (&s->ops, 1);
   dp_wfm_frame_desc_t longest = s->d;
   if (s->count >= 0)
     (void)dp_wfm_frame_desc_resize (

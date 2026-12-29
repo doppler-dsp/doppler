@@ -16,7 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "doppler/ccsds_tm/ccsds_tm_frame.h" /* the kernels its coded stages run */
+#include "doppler/ccsds_tc/ccsds_tc.h" /* the kernels its coded stages run */
 #include "doppler/cellular/cellular_core.h" /* the ofdm type's lte and nr */
 #include "doppler/dp_hash64.h"              /* the per-PPDU scrambler draw */
 #include "doppler/wfm/wfm_compose.h"        /* dp_wfm_source_t */
@@ -512,7 +512,7 @@ dp_wfm_source_frame_error (const dp_wfm_source_t *src)
   if (lay.out_bits > 0)
     {
       dp_wfm_frame_ops_t ops;
-      dp_ccsds_tm_frame_ops (&ops, NULL);
+      dp_ccsds_tc_frame_ops (&ops, 1);
       uint8_t     *scratch = dp_xmalloc (lay.out_bits);
       uint8_t     *chunk = di >= 0 ? dp_xcalloc (lay.field_bits[di], 1) : NULL;
       const size_t got   = dp_wfm_frame_assemble_data (&desc, &ops, chunk,
@@ -524,8 +524,10 @@ dp_wfm_source_frame_error (const dp_wfm_source_t *src)
                "span -- an rs stage needs exactly 223*depth octets to cover "
                "(virtual fill is not implemented), an interleave stage a "
                "whole number of depth x unit_bits units, a randomise stage "
-               "a generator (depth 0 or 1 = 10.4.1, 2 = 10.4.2 legacy), and "
-               "a generated field a register it can build";
+               "a generator (depth 0 or 1 = 10.4.1, 2 = 10.4.2 legacy, 3 = "
+               "the 231.0-B-4 uplink's), a bch stage whole codewords of 64 "
+               "bits and no depth or unit_bits, and a generated field a "
+               "register it can build";
     }
   return NULL;
 }
@@ -779,7 +781,7 @@ dp_wfm_source_attach_frame (dp_wfm_synth_state_t  *syn,
       if (!ds)
         return -1;
       dp_wfm_frame_ops_t ops;
-      dp_ccsds_tm_frame_ops (&ops, NULL);
+      dp_ccsds_tc_frame_ops (&ops, 1);
       return dp_wfm_synth_attach_data (
           syn, &d, &ops, ds, DP_WFM_DATA_UNPACED,
           bitmod_bits_per_symbol (frame_modulation (src)));
@@ -798,7 +800,7 @@ dp_wfm_source_attach_frame (dp_wfm_synth_state_t  *syn,
     return -1;
   uint8_t           *bits = dp_xmalloc (lay.out_bits);
   dp_wfm_frame_ops_t ops;
-  dp_ccsds_tm_frame_ops (&ops, NULL);
+  dp_ccsds_tc_frame_ops (&ops, 1);
   int rc = -1;
   if (dp_wfm_frame_assemble (&d, &ops, bits, lay.out_bits) == lay.out_bits)
     rc = dp_wfm_synth_set_bits (
@@ -989,7 +991,7 @@ attach_cont_frame (dp_wfm_synth_state_t *syn, const dp_wfm_source_t *src,
   if (dp_wfm_frame_desc_layout (d, &l) != 0 || l.out_bits == 0)
     return -1;
   dp_wfm_frame_ops_t ops;
-  dp_ccsds_tm_frame_ops (&ops, NULL);
+  dp_ccsds_tc_frame_ops (&ops, 1);
   const int drawn = has_data (src);
   uint8_t  *bits  = dp_xcalloc (l.out_bits, 1);
   int       rc    = 0;
@@ -1099,7 +1101,7 @@ dp_wfm_source_attach_dsss (dp_wfm_synth_state_t  *syn,
   if (!chips)
     return -1;
   dp_wfm_frame_ops_t ops;
-  dp_ccsds_tm_frame_ops (&ops, NULL);
+  dp_ccsds_tc_frame_ops (&ops, 1);
   /* Both codes are chips, so both are expanded here rather than in the
      description -- see seq_to_chips above for why they cannot come from it. */
   size_t   an = 0, dn = 0;

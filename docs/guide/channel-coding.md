@@ -4,6 +4,11 @@ description: "Encode and decode with the general channel codes: a soft-decision 
 
 # Channel Coding
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/channel-coding/">Read it on the documentation site</a>.
+</p>
+
 [`doppler.coding`][doppler.coding] is the general channel codes — the code families
 a standard configures, rather than any standard's picks. `ConvEncoder` and
 `Viterbi` are the two directions of a rate-1/n convolutional code, and both
@@ -191,6 +196,28 @@ the code.
 > three or more can look like one, and then `decode` returns 1 with a wrong
 > codeword. Of the 39,711 ways to have three errors, 39,060 do.
 
+A whole uplink transmission is a
+[frame description](wfmgen/python.md#framedesc-the-same-frame-deferred): the
+start sequence, the frame with its CRC, the fill, the code's bits and the tail,
+and three stages that each say what they cover.
+
+```python
+--8<-- "src/doppler/examples/ccsds_uplink_demo.py:describe"
+```
+
+`d.bits(1)` is what is sent, and the same description reads it back. With one
+bit wrong in every codeword:
+
+<!-- docs-snippet: skip=an excerpt whose names live in the example, which make test-examples-python runs -->
+
+```python
+--8<-- "src/doppler/examples/ccsds_uplink_demo.py:receive"
+```
+
+**End a frame by its length, not by the tail sequence.** The tail that follows
+the codewords is no codeword as sent. With exactly two bit errors on it, a
+correcting decoder takes it for one every time.
+
 **Another code** takes all four numbers, because they describe one code
 together. This is the Hamming (15,11) code:
 
@@ -206,7 +233,8 @@ ValueError: Bch: not a usable code — poly needs its x**0 term, n must be more 
 ```
 
 In C the same object is [`dp_bch_codec_create()`](../c-api/bch__codec__core_8h.md)
-and its `encode` and `decode`. What the code does with one, two and three
+and its `encode` and `decode`. [`dp_ccsds_tc_frame_describe()`](../c-api/ccsds__tc_8h.md)
+writes the uplink's description and `dp_ccsds_tc_frame_ops()` has its kernels. What the code does with one, two and three
 errors, and why it is built this way, is on
 [its design page](../design/bch.md).
 

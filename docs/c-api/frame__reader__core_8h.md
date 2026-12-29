@@ -545,7 +545,7 @@ size_t dp_frame_reader_frames (
 
 
 
-`corrected` and `symbols` say how much an outer code had to repair. They rise before frames are lost, which `passed` alone does not show.
+`corrected` and `symbols` say how much a block code (Reed-Solomon or BCH, which corrects one error a codeword) had to repair. They rise before frames are lost, which `passed` alone does not show.
 
 
 

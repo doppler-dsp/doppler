@@ -11,6 +11,7 @@
 _One period of the CCSDS 415.1-B-1 point's stimulus as a frame description: the gap, the acquisition sequence, the start sequence and one CCSDS TC transfer frame (232.0-B-4), field by field._ [More...](#detailed-description)
 
 * `#include "doppler/ccsds/ccsds_415.h"`
+* `#include "doppler/ccsds_tc/ccsds_tc.h"`
 * `#include "doppler/wfm/wfm_frame.h"`
 * `#include <stddef.h>`
 * `#include <stdint.h>`
@@ -99,8 +100,8 @@ _One period of the CCSDS 415.1-B-1 point's stimulus as a frame description: the 
 | define  | [**DP\_CCSDS\_415\_DATA\_MIN**](ccsds__415__frame_8h.md#define-dp_ccsds_415_data_min)  `1u`<br> |
 | define  | [**DP\_CCSDS\_415\_FRAME\_CFG\_DEFAULTS**](ccsds__415__frame_8h.md#define-dp_ccsds_415_frame_cfg_defaults)  `{ 42u, 1u, 0u, [**DP\_CCSDS\_415\_CODE\_ONLY\_SYM**](ccsds__415_8h.md#define-dp_ccsds_415_code_only_sym) }`<br> |
 | define  | [**DP\_CCSDS\_415\_HEADER\_BITS**](ccsds__415__frame_8h.md#define-dp_ccsds_415_header_bits)  `40u`<br> |
-| define  | [**DP\_CCSDS\_415\_START\_BITS**](ccsds__415__frame_8h.md#define-dp_ccsds_415_start_bits)  `16u`<br> |
-| define  | [**DP\_CCSDS\_415\_START\_SEQ**](ccsds__415__frame_8h.md#define-dp_ccsds_415_start_seq)  `0xEB90u`<br> |
+| define  | [**DP\_CCSDS\_415\_START\_BITS**](ccsds__415__frame_8h.md#define-dp_ccsds_415_start_bits)  `[**DP\_CCSDS\_TC\_START\_BITS**](ccsds__tc_8h.md#define-dp_ccsds_tc_start_bits)`<br> |
+| define  | [**DP\_CCSDS\_415\_START\_SEQ**](ccsds__415__frame_8h.md#define-dp_ccsds_415_start_seq)  `[**DP\_CCSDS\_TC\_START\_SEQ**](ccsds__tc_8h.md#define-dp_ccsds_tc_start_seq)`<br> |
 
 ## Detailed Description
 
@@ -361,7 +362,7 @@ Bits of the transfer frame's primary header (232.0-B-4 §4.1.2).
 ### define DP\_CCSDS\_415\_START\_BITS 
 
 ```C++
-#define DP_CCSDS_415_START_BITS `16u`
+#define DP_CCSDS_415_START_BITS `DP_CCSDS_TC_START_BITS`
 ```
 
 
@@ -378,7 +379,7 @@ Bits of the start sequence.
 ### define DP\_CCSDS\_415\_START\_SEQ 
 
 ```C++
-#define DP_CCSDS_415_START_SEQ `0xEB90u`
+#define DP_CCSDS_415_START_SEQ `DP_CCSDS_TC_START_SEQ`
 ```
 
 

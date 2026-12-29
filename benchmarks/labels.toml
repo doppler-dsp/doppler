@@ -4994,3 +4994,17 @@ unit = "call"
 definition = "The same 100 CCSDS 415 frames in a single push() call, and then the data of each frame taken out with frame_data(); one pass is 98,700 received bits, read in bits per second like the C row."
 domain = "bit"
 count = 98700
+
+["c:ccsds_tc::frame_encode"]
+name = "Uplink frame, longest, made"
+unit = "frame"
+definition = "Assembling the longest CCSDS 231.0-B-4 transmission, 1,022 octets: the CRC, the randomizer and 147 BCH codewords; read in sent bits per second, 9,488 per frame."
+domain = "bit"
+count = 9488
+
+["c:ccsds_tc::frame_check[e=1]"]
+name = "Uplink frame, longest, read with a bit wrong in every codeword"
+unit = "frame"
+definition = "Copying the longest CCSDS 231.0-B-4 transmission and undoing it: 147 BCH codewords with one error each, the randomizer and the CRC; read in sent bits per second, 9,488 per frame."
+domain = "bit"
+count = 9488

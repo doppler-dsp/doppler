@@ -84,6 +84,7 @@ extern "C"
     DP_WFM_STAGE_RANDOMISE = 2, 
     DP_WFM_STAGE_CONV      = 3, 
     DP_WFM_STAGE_INTERLEAVE = 4,
+    DP_WFM_STAGE_BCH = 5,
 
     DP_WFM_STAGE_USER = 0x1000u
   } dp_wfm_stage_kind_t;
@@ -125,6 +126,7 @@ extern "C"
     unsigned units;     
     unsigned ok;        
     unsigned corrected; 
+    unsigned leading;
     unsigned symbols;   
     int      checked;   
   } dp_wfm_frame_stage_rx_t;

@@ -20,6 +20,7 @@ import pytest
 
 from doppler.tests._repo import repo_root
 from doppler.wfm import (
+    STAGE_BCH,
     STAGE_CONV,
     STAGE_CRC16,
     STAGE_INTERLEAVE,
@@ -36,6 +37,7 @@ NAMED = (
     STAGE_RANDOMISE,
     STAGE_CONV,
     STAGE_INTERLEAVE,
+    STAGE_BCH,
 )
 
 

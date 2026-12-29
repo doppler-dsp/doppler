@@ -65,7 +65,18 @@ def test_an_include_fails(tmp_path: Path) -> None:
     )
     r = _run(f)
     assert r.returncode == 1, r.stdout
-    assert "includes a ccsds_tm header" in r.stdout
+    assert "includes a ccsds_tm or ccsds_tc header" in r.stdout
+
+
+def test_the_uplink_counts_too(tmp_path: Path) -> None:
+    f = _c(
+        tmp_path,
+        "wfm_frame.c",
+        "static void f (void) { dp_ccsds_tc_frame_ops (0, 1); }\n",
+    )
+    r = _run(f)
+    assert r.returncode == 1, r.stdout
+    assert "calls dp_ccsds_tc_frame_ops()" in r.stdout
 
 
 def test_the_angle_bracket_spelling_is_caught(tmp_path: Path) -> None:

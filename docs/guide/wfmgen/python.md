@@ -609,6 +609,7 @@ names for it:
 | `STAGE_RANDOMISE`  | XOR a pseudo-random sequence, in place                   |
 | `STAGE_CONV`       | a convolutional code, expanding by `emit_num / emit_den` |
 | `STAGE_INTERLEAVE` | a block interleaver: permute in place, length unchanged  |
+| `STAGE_BCH`        | the uplink's BCH code, over whole codewords of 64 bits   |
 | `STAGE_USER`       | the first kind reserved for **callers**                  |
 
 These are generated from `dp_wfm_stage_kind_t` by `scripts/gen_stage_kinds.py`,

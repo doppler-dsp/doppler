@@ -552,6 +552,7 @@ add_subdirectory(native/src/ccsds_415)
 add_subdirectory(native/src/conv)
 add_subdirectory(native/src/rs)
 add_subdirectory(native/src/bch)
+add_subdirectory(native/src/ccsds_tc)
 add_subdirectory(native/src/frame_reader)
 target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:frame_reader_core>)
 target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:frame_reader_core>)
@@ -994,6 +995,11 @@ target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:conv_core>)
 # dp_ccsds_tm_rs_* resolve inside the archive and the field operations do not.
 target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:rs_core>)
 target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:rs_core>)
+
+# ccsds_tc, the 231.0-B-4 tables and kernels, on the same argument: every frame
+# assembler in the archive runs its kernels.
+target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:ccsds_tc_core>)
+target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:ccsds_tc_core>)
 
 # The capture's block bound is claimed from a code audit of every emit site.
 # This drives a REAL object -- carrier_nda, the only unconditional per-input

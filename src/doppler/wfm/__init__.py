@@ -37,6 +37,7 @@ from .compose import (  # noqa: E402
 )
 from .sample_clock import SampleClock  # noqa: E402
 from .stage_kinds import (  # noqa: E402
+    STAGE_BCH,
     STAGE_CONV,
     STAGE_CRC16,
     STAGE_INTERLEAVE,
@@ -139,4 +140,5 @@ __all__ = [
     "Ccsds415Frame",
     "BerInterval",
     "FrameReader",
+    "STAGE_BCH",
 ]

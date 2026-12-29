@@ -1,5 +1,5 @@
 ---
-description: "BCH coding as a description: one polynomial, a single error corrected or only detected, and what the CCSDS 231.0-B-4 code can and cannot do"
+description: "BCH coding as a description: one polynomial, a single error corrected or only detected, as a stage of a frame, and what the tail sequence does not promise"
 ---
 
 # BCH
@@ -82,6 +82,7 @@ All of this is worked out over every pattern, and the C test holds each row.
 of errors apart, which is why no double error looks like a single one. There
 are 64 odd syndromes and 63 single errors. The one left over is `0x43`: three
 errors away from a codeword, so a word that has it is refused in both modes.
+The uplink's tail sequence is one (section 4).
 
 **What a message gains:** for 99 % good, on ideal BPSK with hard decisions. The
 levels are Es/N0 of a sent symbol. The net gain is for each information bit,
@@ -97,31 +98,103 @@ Eight octets fill two codewords, 128 sent bits for 64, so they lose. Detecting
 only makes no more messages come through. A wrong correction is for the
 message's own CRC to catch.
 
-## 4. The parts
+## 4. The tail sequence
 
-| thing                                         | where                                  |
-| --------------------------------------------- | -------------------------------------- |
-| description, encode, syndrome, decode         | `bch`, a part of its own               |
-| one code with its mode, and the length checks | `bch_codec`, over it                   |
-| the Python class                              | `doppler.coding.Bch`, over `bch_codec` |
+`C5C5 C5C5 C5C5 C579` has the syndrome `0x43`: three errors away from a
+codeword, and never one. Received as sent it is refused in both modes. With
+bit errors on it:
+
+| errors in the tail | correcting                        | detecting only |
+| ------------------ | --------------------------------- | -------------- |
+| none or one        | refused                           | refused        |
+| **two**            | **always taken** (1,953 of 1,953) | refused        |
+| three              | 651 of 39,711 taken               | the same       |
+
+So while correcting, the tail is missed in 14 % of frames at 4 dB, 0.5 % at
+6.3 dB and 0.007 % at 8.0 dB. **A receiver ends a frame by its length; the
+tail confirms it.**
+[The frame design](async-receiver-frame.md#coding-covers-the-transfer-frame)
+has how the receiver uses the code.
+
+## 5. In a frame
+
+One transmission is a [frame description](frame-description.md#the-model),
+built the way that page builds the CADU. `dp_ccsds_tc_frame_describe()` writes
+it and `dp_ccsds_tc_frame_ops()` hands out the kernels.
+
+```text
+fields:  [ start | frame | fecf | fill | check | tail ]
+
+stages:  CRC-16       covers { frame, fecf }
+         randomizer   covers { frame, fecf }
+         BCH          covers { frame, fecf, fill, check }
+```
+
+- **The start sequence and the tail are in no cover** (5.2). They are what a
+    receiver looks for.
+- **BCH is an ordinary stage that works in place**, `DP_WFM_STAGE_BCH`, like
+    the Reed-Solomon one: `check` is the field it derives, 8 bits for every 56
+    before it. It refuses a span that is not whole codewords. It has this one
+    code and does not interleave, so it refuses a `depth` and a `unit_bits`
+    too: a stage that names no code means this one.
+- **Sending:** the information arrives together, at the head of the span. The
+    stage moves it into codewords of 64 bits, last one first, so no bit is
+    written over before it has moved. The frame's header is in the first
+    codeword, as it is.
+- **Receiving:** each codeword is decoded, and the frame and the fill are put
+    back where the description has them. It reports the codewords, how many are
+    good, how many had a bit corrected, and how many are good before the first
+    bad one (`leading`). A bad codeword does not stop the others, so a receiver
+    can read the header out of the first one alone.
+- **The fill is a plain field** of 0, 1, 0, 1... (3.4). The stage does not know
+    where it starts.
+- **`depth` says which randomizer**: 1 and 2 are the downlink's, 3 is this
+    one. Any other value is refused.
+- **Correct or only detect** is an argument of `dp_ccsds_tc_frame_ops()`: it is
+    the receiver's choice, and nothing in the frame says it. `FrameDesc`
+    corrects.
+- **One table serves both links.** It holds the downlink's kernels too, so
+    `FrameDesc`, `FrameReader`, `Synth` and `wfmgen` take a frame of either.
+
+A receiver that reads codewords as they arrive calls `dp_bch_decode()` on each
+64 bits instead.
+
+## 6. The parts
+
+| thing                                                        | where                                  |
+| ------------------------------------------------------------ | -------------------------------------- |
+| description, encode, syndrome, decode                        | `bch`, a part of its own               |
+| one code with its mode, and the length checks                | `bch_codec`, over it                   |
+| the Python class                                             | `doppler.coding.Bch`, over `bch_codec` |
+| `dp_CCSDS_TC_BCH`, the start and tail sequences, the stages  | `ccsds_tc/ccsds_tc.h`                  |
+| the randomizer, `h(x) = x^8 + x^6 + x^4 + x^3 + x^2 + x + 1` | `dp_CCSDS_TC_RAND`, there              |
 
 In C the parts are `dp_bch_code_t`, `dp_bch_t`, `dp_bch_init()`,
 `dp_bch_encode()`, `dp_bch_syndrome()` and `dp_bch_decode()`, allocation-free
 like `dp_rs_t`. The split is that of `rs` and `rs_codec`.
 
-## 5. How it is shown to work
+The randomizer needs no code: `dp_ccsds_tm_randomise_with()` takes any
+generator as a table, here taps `0xFA`, seed `0xFF`, 8 stages. The library's
+`PN(poly=0x2f, seed=255, length=8, lfsr="fibonacci")` makes the same sequence,
+and the test holds the table against it and against the 40 bits the standard
+prints (6.2). It goes on the transfer frame before coding and comes off after
+(6.3).
 
-| claim                              | what it is held against, and what turns it red                                                              |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| It is the standard's code          | a codeword worked by hand from figure 3-2; a wrong `poly` or `invert` turns it red                          |
-| Section 3                          | every pattern of one, two and three errors, on a random codeword                                            |
-| Codewords are lost as worked out   | the rate through noise, 4 to 8 dB, against `(1-p)^63 + 63 p (1-p)^62`                                       |
-| Another code works                 | Hamming (15,11), and a shortened one, over every single error                                               |
-| A code that cannot work is refused | `n = 64` with the default polynomial, where positions 0 and 63 share a syndrome                             |
-| Speed                              | `bench_bch_codec_core` and its Python twin: the report has a codeword's time beside the 64 symbols it lasts |
+## 7. How it is shown to work
+
+| claim                                | what it is held against, and what turns it red                                                                                          |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| It is the standard's code            | a codeword worked by hand from figure 3-2; a wrong `poly` or `invert` turns it red                                                      |
+| Sections 3 and 4                     | every pattern of one, two and three errors, on a random codeword                                                                        |
+| The randomizer is the standard's     | the printed 40 bits, and `PN` over all 255                                                                                              |
+| The stages make the standard's frame | a transmission of 1, 10, 12 and 1,022 octets put together by hand from the parts, bit for bit, and back with an error in every codeword |
+| Codewords are lost as worked out     | the rate through noise, 4 to 8 dB, against `(1-p)^63 + 63 p (1-p)^62`                                                                   |
+| Another code works                   | Hamming (15,11), and a shortened one, over every single error                                                                           |
+| A code that cannot work is refused   | `n = 64` with the default polynomial, where positions 0 and 63 share a syndrome                                                         |
+| Speed                                | `bench_bch_codec_core` and its Python twin: the report has a codeword's time beside the 64 symbols it lasts                             |
 
 The report is `src/doppler/coding/tests/validation/bch_codec/results.md`.
 
-## 6. What is not here
+## 8. What is not here
 
 - Soft decisions, which the standard permits and does not ask for (3.5).

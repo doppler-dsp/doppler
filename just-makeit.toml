@@ -70,7 +70,7 @@ composer_field_keys = [
 ]
 c_deps = [
     "hbdecim", "resamp", "wfmcompose", "ccsds_tm", "ccsds_415", "conv", "rs",
-    "bch",
+    "bch", "ccsds_tc",
 ]
 # `status_allow` matches PATHS, not findings, so an entry also accepts that
 # file's stale/missing classification -- broader than the reason it was
@@ -259,7 +259,7 @@ name = "wfm_lfsr"
 values = ["galois", "fibonacci"]
 
 # The stage kinds doppler itself names. Order IS dp_wfm_stage_kind_t
-# (native/inc/doppler/wfm/wfm_frame.h): crc16 = 0 through interleave = 4.
+# (native/inc/doppler/wfm/wfm_frame.h): crc16 = 0 through bch = 5.
 #
 # This list is deliberately NOT the whole enum. A stage's kind is an open
 # uint32_t, and DP_WFM_STAGE_USER (0x1000) is the sentinel a caller allocates
@@ -268,7 +268,7 @@ values = ["galois", "fibonacci"]
 # encoding that can round-trip a kind doppler has never heard of.
 [[enum]]
 name = "stage_kind"
-values = ["crc16", "rs", "randomise", "conv", "interleave"]
+values = ["crc16", "rs", "randomise", "conv", "interleave", "bch"]
 
 # How long a source's Doppler channel lives (gh-942). Order IS
 # dp_wfm_doppler_lifetime_t (native/inc/doppler/wfm/wfm_compose.h): per_instance = 0 so
@@ -458,7 +458,7 @@ ofdm_code_rate = ["1/2", "2/3", "3/4", "5/6", "auto"]
 ofdm_standard = ["auto", "lte", "nr"]
 ofdm_constellation = ["bpsk", "qpsk", "qam16", "qam64", "auto", "qam256"]
 doppler_lifetime = ["per_instance", "persist"]
-stage_kind = ["crc16", "rs", "randomise", "conv", "interleave"]
+stage_kind = ["crc16", "rs", "randomise", "conv", "interleave", "bch"]
 wfm_lfsr = ["galois", "fibonacci"]
 snr_mode = ["auto", "fs", "ebno", "esno"]
 gap_noise = ["auto", "off"]

@@ -1830,14 +1830,14 @@
     "outputs": {},
     "record": null
   },
-  "err_frame_randomise_depth3": {
+  "err_frame_randomise_depth4": {
     "argv": [
       "--type",
       "bits",
       "--modulation",
       "bpsk",
       "--frame",
-      "cadu_rand3.frame.json",
+      "cadu_rand4.frame.json",
       "--data",
       "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
       "--sps",
@@ -1846,7 +1846,7 @@
     "exit": 2,
     "outputs": {},
     "record": null,
-    "stderr": "error: this frame does not assemble: a stage's kernel refused its span -- an rs stage needs exactly 223*depth octets to cover (virtual fill is not implemented), an interleave stage a whole number of depth x unit_bits units, a randomise stage a generator (depth 0 or 1 = 10.4.1, 2 = 10.4.2 legacy), and a generated field a register it can build\n"
+    "stderr": "error: this frame does not assemble: a stage's kernel refused its span -- an rs stage needs exactly 223*depth octets to cover (virtual fill is not implemented), an interleave stage a whole number of depth x unit_bits units, a randomise stage a generator (depth 0 or 1 = 10.4.1, 2 = 10.4.2 legacy, 3 = the 231.0-B-4 uplink's), a bch stage whole codewords of 64 bits and no depth or unit_bits, and a generated field a register it can build\n"
   },
   "err_frame_rs_short_payload": {
     "argv": [

@@ -26,3 +26,4 @@ matrix_dft_refine_demo.py: its output is a coarse and a refined peak, checked ag
 stream_clean_stop_demo.py: prints how a sender and two listeners ended and checks it; there is no signal to draw. Its C twin is native/examples/stream_clean_stop_demo.c
 bch_demo.py: codes a message, damages it and checks it is back; the loss against Es/N0 is drawn in the object's validation report. Its C twin is native/examples/bch_demo.c
 framed_link_demo.py: prints how many frames passed their check and compares each payload; what comes out is a list of checks. The figure to see is the frame error rate against Es/N0, on docs/gallery/frame-error-rate.md. Its C twin is native/examples/framed_link_demo.c
+ccsds_uplink_demo.py: lays out one transmission, damages it and checks it is back; messages lost against Es/N0 are drawn in the BCH object's validation report. Its C twin is native/examples/ccsds_uplink_demo.c

@@ -66,6 +66,8 @@ _Finding a known bit pattern in an unpacked bit stream — the sync word search,
 |  int | [**dp\_syncword\_search**](#function-dp_syncword_search) (const uint8\_t \* bits, size\_t n\_bits, const uint8\_t \* marker, size\_t n\_marker, unsigned max\_errors, [**dp\_syncword\_hit\_t**](structdp__syncword__hit__t.md) \* hit) <br>_Find the first marker in a run of unpacked bits, either polarity._  |
 |  double | [**dp\_syncword\_search\_pfa**](#function-dp_syncword_search_pfa) (size\_t n\_marker, unsigned max\_errors) <br>_Probability that ONE random offset false-hits an_ `n_marker` _-bit marker at a tolerance of_`max_errors` _._ |
 |  int | [**dp\_syncword\_search\_span**](#function-dp_syncword_search_span) (const uint8\_t \* bits, size\_t n\_bits, const uint8\_t \* marker, size\_t n\_marker, unsigned max\_errors, size\_t span, [**dp\_syncword\_hit\_t**](structdp__syncword__hit__t.md) \* hit) <br>_Find a marker that resembles itself a few bits away._  |
+|  int | [**dp\_syncword\_stream\_errors**](#function-dp_syncword_stream_errors) (const uint8\_t \* marker, size\_t n\_marker, double pfa) <br>_The largest tolerance for a marker that is looked for at EVERY offset of a stream, given what the marker's own bits allow._  |
+|  double | [**dp\_syncword\_tail**](#function-dp_syncword_tail) (size\_t k, long t) <br>_Probability that_ `k` _random bits hold at most_`t` _errors._ |
 
 
 
@@ -242,9 +244,6 @@ static inline double dp_syncword_search_pfa (
 This is the per-offset number. What a synchroniser actually cares about is the whole window it searches — see `dp_syncword_max_errors`, which is this function inverted through `1 - (1 - P_fa)^W`.
 
 
-The terms are summed in log space rather than as binomial coefficients, so a long marker (`C(1030, 515)` overflows a double) is no different from a short one.
-
-
 
 
 **Parameters:**
@@ -313,6 +312,107 @@ Take `span` as the length of the part that repeats. A live reader has to hold `s
 **Returns:**
 
 Non-zero if a marker was found. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_syncword\_stream\_errors 
+
+_The largest tolerance for a marker that is looked for at EVERY offset of a stream, given what the marker's own bits allow._ 
+```C++
+static inline int dp_syncword_stream_errors (
+    const uint8_t * marker,
+    size_t n_marker,
+    double pfa
+) 
+```
+
+
+
+dp\_syncword\_max\_errors() knows a marker's length and nothing else, so it allows a run of alternating bits as many errors as any other 32 bits, although that marker is found again two bits later. This one reads the marker. It returns the largest tolerance at which both of these start a false frame at most once in `1 / pfa` offsets:
+
+
+
+* random data, by dp\_syncword\_search\_pfa();
+* the marker itself, sent once and looked for at each of the offsets that overlap it, early and late, with random bits around it: the mean over those offsets, either polarity.
+
+
+
+
+With `pfa` taken from a marker whose tolerance is given, another marker gets the tolerance that is as safe. CCSDS 231.0-B-4 allows one error in the 16 bits of `0xEB90`; held to that, `0xFAF320` may have 3, `0x1ACFFC1D` may have 5, and an alternating run none at all.
+
+
+
+
+**Parameters:**
+
+
+* `marker` The pattern, unpacked bits, one per byte. 
+* `n_marker` Its length in bits. 
+* `pfa` Tolerated false starts per offset. 
+
+
+
+**Returns:**
+
+Tolerance in bits, or -1 when even an exact match exceeds `pfa:` the marker is too short, or repeats itself.
+
+
+
+```C++
+static const uint8_t eb90[16]
+    = { 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0 };
+static const uint8_t run[16]
+    = { 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0 };
+const double pfa = dp_syncword_search_pfa (16, 1); // one in 1,928
+if (dp_syncword_stream_errors (eb90, 16, pfa) != 1
+    || dp_syncword_stream_errors (run, 16, pfa) != -1)
+  return 1;
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_syncword\_tail 
+
+_Probability that_ `k` _random bits hold at most_`t` _errors._
+```C++
+static inline double dp_syncword_tail (
+    size_t k,
+    long t
+) 
+```
+
+
+
+`sum_{i <= t} C(k, i) / 2^k`, summed in log space rather than as binomial coefficients, so a long marker (`C(1030, 515)` overflows a double) is no different from a short one.
+
+
+
+
+**Parameters:**
+
+
+* `k` Number of random bits; with 0 there is nothing to get wrong. 
+* `t` Most errors allowed; below 0 nothing is. 
+
+
+
+**Returns:**
+
+Probability in &#91;0, 1&#93;. 
 
 
 

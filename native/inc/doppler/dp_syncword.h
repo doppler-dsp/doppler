@@ -183,6 +183,34 @@ dp_syncword_search_span (const uint8_t *bits, size_t n_bits,
 }
 
 /**
+ * @brief Probability that @p k random bits hold at most @p t errors.
+ *
+ * `sum_{i <= t} C(k, i) / 2^k`, summed in log space rather than as binomial
+ * coefficients, so a long marker (`C(1030, 515)` overflows a double) is no
+ * different from a short one.
+ *
+ * @param k  Number of random bits; with 0 there is nothing to get wrong.
+ * @param t  Most errors allowed; below 0 nothing is.
+ * @return   Probability in &#91;0, 1&#93;.
+ */
+static inline double
+dp_syncword_tail (size_t k, long t)
+{
+  if (t < 0)
+    return 0.0;
+  if ((size_t)t >= k)
+    return 1.0;
+  const double n    = (double)k;
+  const double lgn1 = dp_lgamma (n + 1.0);
+  const double lg2  = n * log (2.0);
+  double       s    = 0.0;
+  for (long i = 0; i <= t; i++)
+    s += exp (lgn1 - dp_lgamma ((double)i + 1.0)
+              - dp_lgamma (n - (double)i + 1.0) - lg2);
+  return s;
+}
+
+/**
  * @brief Probability that ONE random offset false-hits an @p n_marker -bit
  * marker at a tolerance of @p max_errors.
  *
@@ -196,10 +224,6 @@ dp_syncword_search_span (const uint8_t *bits, size_t n_bits,
  * is the whole window it searches — see `dp_syncword_max_errors`, which
  * is this function inverted through `1 - (1 - P_fa)^W`.
  *
- * The terms are summed in log space rather than as binomial coefficients,
- * so a long marker (`C(1030, 515)` overflows a double) is no different from
- * a short one.
- *
  * @param n_marker    Marker length in bits; 0 gives 0.
  * @param max_errors  Tolerance in bits.
  * @return            Probability in &#91;0, 1&#93;.
@@ -210,18 +234,9 @@ dp_syncword_search_pfa (size_t n_marker, unsigned max_errors)
   if (n_marker == 0u)
     return 0.0;
 
-  const double n     = (double)n_marker;
-  const double lgn1  = dp_lgamma (n + 1.0);
-  const double lg2   = n * log (2.0);
   const size_t t_max = (size_t)max_errors < n_marker ? (size_t)max_errors
                                                      : n_marker;
-
-  double s = 0.0;
-  for (size_t i = 0; i <= t_max; i++)
-    s += exp (lgn1 - dp_lgamma ((double)i + 1.0)
-              - dp_lgamma (n - (double)i + 1.0) - lg2);
-
-  const double p = 2.0 * s;
+  const double p     = 2.0 * dp_syncword_tail (n_marker, (long)t_max);
   return p > 1.0 ? 1.0 : p;
 }
 
@@ -258,6 +273,71 @@ dp_syncword_max_errors (size_t n_marker, size_t window_bits, double pfa)
          the small p that a usable threshold actually produces. */
       const double win = -expm1 ((double)window_bits * log1p (-p));
       if (win > pfa)
+        break;
+      best = (int)t;
+    }
+  return best;
+}
+
+/**
+ * @brief The largest tolerance for a marker that is looked for at EVERY
+ * offset of a stream, given what the marker's own bits allow.
+ *
+ * dp_syncword_max_errors() knows a marker's length and nothing else, so it
+ * allows a run of alternating bits as many errors as any other 32 bits,
+ * although that marker is found again two bits later. This one reads the
+ * marker. It returns the largest tolerance at which both of these start a
+ * false frame at most once in `1 / pfa` offsets:
+ *
+ * - random data, by dp_syncword_search_pfa();
+ * - the marker itself, sent once and looked for at each of the offsets that
+ *   overlap it, early and late, with random bits around it: the mean over
+ *   those offsets, either polarity.
+ *
+ * With @p pfa taken from a marker whose tolerance is given, another marker
+ * gets the tolerance that is as safe. CCSDS 231.0-B-4 allows one error in the
+ * 16 bits of `0xEB90`; held to that, `0xFAF320` may have 3, `0x1ACFFC1D` may
+ * have 5, and an alternating run none at all.
+ *
+ * @param marker    The pattern, unpacked bits, one per byte.
+ * @param n_marker  Its length in bits.
+ * @param pfa       Tolerated false starts per offset.
+ * @return          Tolerance in bits, or -1 when even an exact match exceeds
+ *                  @p pfa: the marker is too short, or repeats itself.
+ *
+ * @code
+ * static const uint8_t eb90[16]
+ *     = { 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0 };
+ * static const uint8_t run[16]
+ *     = { 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0 };
+ * const double pfa = dp_syncword_search_pfa (16, 1); // one in 1,928
+ * if (dp_syncword_stream_errors (eb90, 16, pfa) != 1
+ *     || dp_syncword_stream_errors (run, 16, pfa) != -1)
+ *   return 1;
+ * @endcode
+ */
+static inline int
+dp_syncword_stream_errors (const uint8_t *marker, size_t n_marker, double pfa)
+{
+  int best = -1;
+  for (size_t t = 0; n_marker && t <= n_marker; t++)
+    {
+      if (dp_syncword_search_pfa (n_marker, (unsigned)t) > pfa)
+        break;
+      /* k bits early and k bits late overlap the same bits against each
+         other, so one of the two stands for both. */
+      double own = 0.0;
+      for (size_t k = 1; k < n_marker; k++)
+        {
+          long d = 0;
+          for (size_t i = k; i < n_marker; i++)
+            d += (long)((marker[i] ^ marker[i - k]) & 1u);
+          const double p
+              = dp_syncword_tail (k, (long)t - d)
+                + dp_syncword_tail (k, (long)t - ((long)(n_marker - k) - d));
+          own += p < 1.0 ? p : 1.0;
+        }
+      if (own > pfa * (double)(n_marker - 1u))
         break;
       best = (int)t;
     }

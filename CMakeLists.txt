@@ -1372,6 +1372,14 @@ target_include_directories(test_dp_air
 target_compile_options(test_dp_air PRIVATE -O2)
 add_test(NAME test_dp_air COMMAND test_dp_air)
 
+# A composed 415 scene's Es/N0 after the converter to the capture rate.
+add_executable(test_scene_esn0 native/tests/test_scene_esn0.c)
+target_link_libraries(test_scene_esn0 PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+target_include_directories(test_scene_esn0
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+add_test(NAME test_scene_esn0 COMMAND test_scene_esn0)
+
 # native/tests/dp_edge_test.h: the DSSS symbol clock's edges in integers,
 # against Python's IEEE division.
 add_executable(test_dp_edge native/tests/test_dp_edge.c)

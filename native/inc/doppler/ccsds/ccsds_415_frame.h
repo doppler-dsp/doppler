@@ -156,6 +156,40 @@ int dp_ccsds_415_frame_desc (dp_ccsds_415_frame_t           *f,
                              size_t data_octets, const char **why);
 
 /**
+ * @brief The 415.1-B-1 frame as a receiver needs it: one description, shared
+ *        by every caller, of a frame whose length each header gives.
+ *
+ * It is what dp_ccsds_415_frame_desc() builds with
+ * #DP_CCSDS_415_FRAME_CFG_DEFAULTS. It is built on the first call, by
+ * whichever thread that is, and stays for the life of the program: there is
+ * nothing to free, and it cannot fail.
+ *
+ * It is for reading frames. A frame reader or a receiver takes the length of
+ * each frame from its header, so the #DP_CCSDS_415_DATA_MIN octet this one
+ * is built with does not matter. To send a frame, use dp_ccsds_415_period(),
+ * or dp_ccsds_415_frame_desc() with your own length.
+ *
+ * @return The description; never NULL. The bits its fields borrow last as
+ *         long as it does.
+ *
+ * @code
+ * #include <doppler/doppler.h>
+ * #include <stdio.h>
+ *
+ * int
+ * main (void)
+ * {
+ *   dp_frame_reader_state_t *reader = dp_frame_reader_create (
+ *       dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
+ *   printf ("%d\n", dp_frame_reader_get_max_errors (reader)); // 1
+ *   dp_frame_reader_destroy (reader);
+ *   return 0;
+ * }
+ * @endcode
+ */
+const dp_wfm_frame_desc_t *dp_ccsds_415_frame_default (void);
+
+/**
  * @brief Assemble one period of the 415.1-B-1 stimulus: the gap, the
  *        acquisition and start sequences and one TC transfer frame whose
  *        data field is @p data.

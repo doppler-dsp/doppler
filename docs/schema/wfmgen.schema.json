@@ -503,12 +503,31 @@
               "bits": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "DERIVED fields only: length in bits, sized by the stage that produces it."
+                "description": "A DERIVED field's length in bits, sized by the stage that produces it, or a COUNT field's width."
               },
               "derived_by": {
                 "type": "integer",
                 "minimum": 0,
                 "description": "0 when the caller supplies this field; otherwise the index of the producing stage, PLUS ONE. The +1 is so a zero here is a caller-supplied field rather than silently the output of stage 0."
+              },
+              "count_first": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "COUNT fields only: index of the first field counted."
+              },
+              "count_fields": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Fields counted; 0 means the field is not a count. A count field holds the length of those fields, as a frame's own length field does: their bits over count_unit, plus count_offset. It carries bits (its width, 1 to 64) and no spec, and a frame has at most one."
+              },
+              "count_unit": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "COUNT fields only: bits in one unit, 8 for octets; 0 reads as 1."
+              },
+              "count_offset": {
+                "type": "integer",
+                "description": "COUNT fields only: added to the units; -1 for a length sent minus one."
               }
             }
           }

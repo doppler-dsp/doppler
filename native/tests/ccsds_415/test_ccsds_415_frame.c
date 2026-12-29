@@ -222,6 +222,27 @@ main (void)
             == -1);
   DP_CHECK (why != NULL);
 
+  /* The marker is the start sequence, behind the gap and acq; the longest
+     frame is the 1,024 octets ten bits count; and any length read sizes the
+     frame. */
+  uint8_t mk[16];
+  size_t  at = 0, gap = 0;
+  DP_CHECK (
+      dp_wfm_frame_desc_marker (&f.desc, mk, sizeof mk, &n, &at, &gap, NULL)
+          == 0
+      && n == 16 && gap == DP_CCSDS_415_CODE_ONLY_SYM && at == gap + 128);
+  DP_CHECK (bits_value (mk, 16) == DP_CCSDS_415_START_SEQ);
+  DP_CHECK (dp_wfm_frame_desc_max_bits (&f.desc) == gap + 144 + 8 * 1024);
+  const int kd = dp_wfm_frame_field_index (&f.desc, "data");
+  DP_REQUIRE (kd >= 0);
+  for (unsigned v = 0; v < 1024; v++)
+    {
+      const int ok = dp_wfm_frame_desc_resize (&f.desc, v, NULL) == 0;
+      DP_CHECK (ok == (v >= 7));
+      if (ok)
+        DP_CHECK (f.desc.field[kd].seq.len == 8 * (size_t)(v + 1 - 7));
+    }
+
   /* refusals, each with its sentence */
   dp_ccsds_415_frame_cfg_t c = DP_CCSDS_415_FRAME_CFG_DEFAULTS;
   why                        = NULL;

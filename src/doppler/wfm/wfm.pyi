@@ -1668,6 +1668,59 @@ class Frame:
 
         """
 
+    def set_count(
+        self,
+        name: str,
+        first: str,
+        last: str,
+        unit_bits: int = 1,
+        offset: int = 0,
+    ) -> None:
+        """Make a field the count of others: a length in the frame itself.
+
+        The field is appended first, with dp_frame_add_derived, which gives its
+        width. This says what it counts, once the counted fields are there. The
+        value is the bits from first to last over unit_bits, plus offset, and
+        is filled in before a CRC covers it.
+
+        Parameters
+        ----------
+        name : str
+            the field that holds the count.
+        first : str
+            name of the first field counted.
+        last : str
+            name of the last field counted; may equal first.
+        unit_bits : int, default 1
+            bits in one unit: 8 counts octets.
+        offset : int, default 0
+            added to the units: -1 for a length sent minus one.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            ``cannot make the field a count: a name is not in the description,
+            last comes before first, the field has bits of its own or a stage
+            fills it, or the frame is already built``, with the return code
+            appended (gh-869).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.wfm import FrameDesc
+        >>> d = FrameDesc()
+        >>> d.add_derived("length", 8)
+        0
+        >>> d.add_field("payload", np.ones(24, np.uint8))
+        1
+        >>> d.set_count("length", "length", "payload", unit_bits=8, offset=-1)
+        >>> d.build()
+        >>> d.read_field(d.bits(), "length")     # four octets, minus one
+        3
+
+        """
+
     def add_data(self, name: str, len: int) -> int:
         """Append a named DATA field: len bits a data source fills, one chunk
         per frame. Returns its index; -1 in C, `ValueError` from Python.
@@ -2818,6 +2871,59 @@ class FrameDesc:
         0
         >>> d.add_derived("crc", 16)          # a stage will fill it
         1
+
+        """
+
+    def set_count(
+        self,
+        name: str,
+        first: str,
+        last: str,
+        unit_bits: int = 1,
+        offset: int = 0,
+    ) -> None:
+        """Make a field the count of others: a length in the frame itself.
+
+        The field is appended first, with dp_frame_add_derived, which gives its
+        width. This says what it counts, once the counted fields are there. The
+        value is the bits from first to last over unit_bits, plus offset, and
+        is filled in before a CRC covers it.
+
+        Parameters
+        ----------
+        name : str
+            the field that holds the count.
+        first : str
+            name of the first field counted.
+        last : str
+            name of the last field counted; may equal first.
+        unit_bits : int, default 1
+            bits in one unit: 8 counts octets.
+        offset : int, default 0
+            added to the units: -1 for a length sent minus one.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            ``cannot make the field a count: a name is not in the description,
+            last comes before first, the field has bits of its own or a stage
+            fills it, or the frame is already built``, with the return code
+            appended (gh-869).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.wfm import FrameDesc
+        >>> d = FrameDesc()
+        >>> d.add_derived("length", 8)
+        0
+        >>> d.add_field("payload", np.ones(24, np.uint8))
+        1
+        >>> d.set_count("length", "length", "payload", unit_bits=8, offset=-1)
+        >>> d.build()
+        >>> d.read_field(d.bits(), "length")     # four octets, minus one
+        3
 
         """
 

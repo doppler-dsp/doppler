@@ -477,6 +477,17 @@ dp_frame_add_derived (dp_frame_state_t *state, const char *name, size_t bits)
 }
 
 int
+dp_frame_set_count (dp_frame_state_t *state, const char *name,
+                    const char *first, const char *last, uint32_t unit_bits,
+                    int offset)
+{
+  if (!state || state->built)
+    return -1;
+  return dp_wfm_frame_set_count (&state->d, name, first, last, unit_bits,
+                                 offset);
+}
+
+int
 dp_frame_add_data (dp_frame_state_t *state, const char *name, size_t len)
 {
   /* The range the Field grammar accepts for `data:LEN`, so this door

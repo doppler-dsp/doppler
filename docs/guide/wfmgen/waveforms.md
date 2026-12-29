@@ -1281,12 +1281,14 @@ The gallery page renders what this repairs and what it refuses:
 
 A **field** is its bits or a stage's output:
 
-| Key          | Meaning                                                                                       |
-| ------------ | --------------------------------------------------------------------------------------------- |
-| `name`       | What a receiver asks for when it slices a capture; optional                                   |
-| `spec`       | Its bits, as a [Field](#one-field-per-sequence): `0x1ACFFC1D`, `10110`, `pn:1784:11`, `*REPS` |
-| `bits`       | A DERIVED field's length — a CRC trailer, the outer code's parity                             |
-| `derived_by` | The stage that fills a derived field: that stage's index **plus one**                         |
+| Key                           | Meaning                                                                                                  |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `name`                        | What a receiver asks for when it slices a capture; optional                                              |
+| `spec`                        | Its bits, as a [Field](#one-field-per-sequence): `0x1ACFFC1D`, `10110`, `pn:1784:11`, `*REPS`            |
+| `bits`                        | A DERIVED field's length — a CRC trailer, the outer code's parity                                        |
+| `derived_by`                  | The stage that fills a derived field: that stage's index **plus one**                                    |
+| `count_first`, `count_fields` | The fields this one counts, by index: a length sent in the frame itself. It has `bits` and no `spec`     |
+| `count_unit`, `count_offset`  | The bits in one unit (`8` for octets), and what is added to the count (`-1` for a length sent minus one) |
 
 A **stage** is a kind and the fields it covers, listed in the order the
 stages are applied:

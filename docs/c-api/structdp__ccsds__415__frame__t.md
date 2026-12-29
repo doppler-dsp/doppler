@@ -121,7 +121,7 @@ uint8_t dp_ccsds_415_frame_t::header[DP_CCSDS_415_HEADER_BITS];
 
 
 
-The primary header, one bit a byte, MSB-first. 
+The primary header, one bit a byte, MSB-first. The ten bits of `length` are not used: the description counts them. 
 
 
         

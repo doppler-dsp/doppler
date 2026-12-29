@@ -35,8 +35,8 @@
  * **Field 0 is the gap, not the start sequence**, so
  * dp_wfm_frame_desc_rx(), which reads a receiver's sync word from field 0,
  * refuses this description (test_ccsds_415_frame.c pins the refusal). A
- * receiver finds the frame by searching for the start sequence itself:
- * detection's SyncFinder on the `start` field's bits.
+ * receiver takes its marker from dp_wfm_frame_desc_marker(): the `start`
+ * field's 16 bits.
  *
  * The description BORROWS the bit arrays in its dp_ccsds_415_frame_t, so
  * use it in place: a copy of the struct points into the original.
@@ -112,7 +112,8 @@ typedef struct
   uint8_t zero;
   /** The start sequence, one bit a byte, MSB-first. */
   uint8_t start[DP_CCSDS_415_START_BITS];
-  /** The primary header, one bit a byte, MSB-first. */
+  /** The primary header, one bit a byte, MSB-first. The ten bits of
+   *  `length` are not used: the description counts them. */
   uint8_t header[DP_CCSDS_415_HEADER_BITS];
 } dp_ccsds_415_frame_t;
 
@@ -122,9 +123,10 @@ typedef struct
  *
  * Fills @p f in place (see the file comment for the fields). The data field
  * is a DP_WFM_SEQ_DATA field: its bits come from the caller at assembly
- * (dp_wfm_frame_assemble_data()). The header's `length` is written here,
- * `5 + data_octets + 2 - 1`, since a description is one frame of one known
- * length.
+ * (dp_wfm_frame_assemble_data()). The header's `length` is a count of the
+ * fields `version` .. `fecf` (dp_wfm_frame_set_count()), so it follows
+ * @p data_octets, and a receiver sets the length it reads with
+ * dp_wfm_frame_desc_resize().
  *
  * @param f            receives the description and the bits it borrows.
  * @param cfg          the arbitrary values and the gap; NULL takes

@@ -105,6 +105,8 @@ dp_wfm_seq_bits (const dp_wfm_seq_t *s, uint8_t *out, size_t cap)
 static size_t
 supplied_bits (const dp_wfm_field_t *f)
 {
+  if (f->count_fields)
+    return f->bits;
   if (f->derived_by || f->seq.len == 0)
     return 0;
   const size_t reps = f->reps ? f->reps : 1u;
@@ -120,6 +122,11 @@ static int
 supplied_bits_checked (const dp_wfm_field_t *f, size_t *out)
 {
   *out = 0;
+  if (f->count_fields)
+    {
+      *out = f->bits;
+      return 1;
+    }
   if (f->derived_by || f->seq.len == 0)
     return 1;
   const size_t reps = f->reps ? f->reps : 1u;
@@ -129,8 +136,8 @@ supplied_bits_checked (const dp_wfm_field_t *f, size_t *out)
 size_t
 dp_wfm_field_render (const dp_wfm_field_t *f, uint8_t *out, size_t max_out)
 {
-  if (!f || !out || f->derived_by)
-    return 0;
+  if (!f || !out || f->derived_by || f->count_fields)
+    return 0; /* its bits come from the frame, not from the field */
   const size_t n = supplied_bits (f);
   if (n == 0 || n > max_out)
     return 0;
@@ -636,6 +643,53 @@ dp_wfm_field_bits (const char *spec, uint8_t *out, size_t max_out,
   return n;
 }
 
+/* The description's count field, or -1. The layout admits at most one. */
+static int
+count_field (const dp_wfm_frame_desc_t *d)
+{
+  for (unsigned i = 0; i < d->n_fields; i++)
+    if (d->field[i].count_fields)
+      return (int)i;
+  return -1;
+}
+
+/* The bits a count field counts, from a layout whose field_bits are set.
+   Returns 0 when the sum wraps. */
+static int
+counted_bits (const dp_wfm_field_t *f, const dp_wfm_frame_desc_layout_t *l,
+              size_t *out)
+{
+  *out = 0;
+  for (unsigned c = 0; c < f->count_fields; c++)
+    if (!dp_size_add (*out, l->field_bits[f->count_first + c], out))
+      return 0;
+  return 1;
+}
+
+/* A count field's value. Returns 0 when it has none: not a whole number of
+   units, negative, or wider than the field. */
+static int
+count_value (const dp_wfm_field_t *f, const dp_wfm_frame_desc_layout_t *l,
+             uint64_t *out)
+{
+  const size_t unit = f->count_unit ? f->count_unit : 1u;
+  size_t       n;
+  if (!counted_bits (f, l, &n) || n % unit)
+    return 0;
+  const uint64_t units = n / unit;
+  /* the magnitude of a negative offset, exact for INT_MIN too */
+  const uint64_t less
+      = f->count_offset < 0 ? (uint64_t)(-(int64_t)f->count_offset) : 0u;
+  if (units < less)
+    return 0;
+  const uint64_t v
+      = units - less + (f->count_offset > 0 ? (uint64_t)f->count_offset : 0u);
+  if (f->bits < 64u && (v >> f->bits))
+    return 0;
+  *out = v;
+  return 1;
+}
+
 int
 dp_wfm_frame_desc_layout (const dp_wfm_frame_desc_t  *d,
                           dp_wfm_frame_desc_layout_t *out)
@@ -675,11 +729,18 @@ dp_wfm_frame_desc_layout (const dp_wfm_frame_desc_t  *d,
   /* A frame draws from ONE data source, so it carries at most one data
      field: a second would be a second position for the same bits, with no
      rule for which chunk lands where. */
-  unsigned n_data = 0;
+  unsigned n_data = 0, n_count = 0;
   for (unsigned i = 0; i < d->n_fields; i++)
     {
       const dp_wfm_field_t *f = &d->field[i];
-      if (!f->derived_by && f->bits && f->seq.len == 0)
+      /* A count field is neither the caller's nor a stage's, and a receiver
+         reads ONE length, so there is at most one. */
+      if (f->count_fields
+          && (f->derived_by || f->seq.len || f->bits == 0 || f->bits > 64u
+              || (size_t)f->count_first + f->count_fields > d->n_fields
+              || ++n_count > 1u))
+        return -1;
+      if (!f->derived_by && !f->count_fields && f->bits && f->seq.len == 0)
         return -1;
       if (!f->derived_by && f->seq.kind == DP_WFM_SEQ_DATA && f->seq.len
           && ++n_data > 1u)
@@ -736,6 +797,11 @@ dp_wfm_frame_desc_layout (const dp_wfm_frame_desc_t  *d,
         return -1;
     }
   out->frame_bits = off;
+
+  const int ci = count_field (d);
+  uint64_t  count;
+  if (ci >= 0 && !count_value (&d->field[ci], out, &count))
+    return -1; /* a length the field cannot say */
 
   /* 4. each stage's span, from its DECLARED cover */
   for (unsigned s = 0; s < d->n_stages; s++)
@@ -1044,7 +1110,15 @@ dp_wfm_frame_assemble_data (const dp_wfm_frame_desc_t *d,
       if (n == 0 || f->derived_by)
         continue; /* absent, or written by the stage that derives it */
 
-      if (f->seq.kind == DP_WFM_SEQ_DATA)
+      if (f->count_fields)
+        {
+          uint64_t v = 0;
+          if (!count_value (f, &l, &v))
+            return 0;
+          for (size_t b = 0; b < n; b++)
+            frame[l.field_off[i] + b] = (uint8_t)((v >> (n - 1u - b)) & 1u);
+        }
+      else if (f->seq.kind == DP_WFM_SEQ_DATA)
         memcpy (frame + l.field_off[i], data, n); /* LEN * REPS, as drawn */
       else if (dp_wfm_field_render (f, frame + l.field_off[i], n) != n)
         return 0;
@@ -1281,6 +1355,178 @@ dp_wfm_frame_desc_rx (const dp_wfm_frame_desc_t *d, uint8_t *sync,
   return 0;
 }
 
+int
+dp_wfm_frame_desc_resize (dp_wfm_frame_desc_t *d, uint64_t count,
+                          const char **why)
+{
+  static const char *const NO_COUNT
+      = "the description lays out no count field: name one with "
+        "dp_wfm_frame_set_count";
+  static const char *const TOO_SHORT
+      = "the count is shorter than the fields every frame has";
+  static const char *const TOO_LONG = "the count does not fit its field";
+  static const char *const NO_FRAME
+      = "no frame of this description has the count";
+
+  dp_wfm_frame_desc_layout_t l;
+  const char                *r  = NULL;
+  int                        ci = -1;
+  if (!d || dp_wfm_frame_desc_layout (d, &l) != 0
+      || (ci = count_field (d)) < 0)
+    {
+      if (why)
+        *why = NO_COUNT;
+      return -1;
+    }
+  const dp_wfm_field_t *f    = &d->field[ci];
+  const size_t          unit = f->count_unit ? f->count_unit : 1u;
+
+  /* The one field whose length is free: the data field, when counted. */
+  int di = -1;
+  for (unsigned c = 0; c < f->count_fields; c++)
+    if (l.field_bits[f->count_first + c]
+        && d->field[f->count_first + c].seq.kind == DP_WFM_SEQ_DATA)
+      di = (int)(f->count_first + c);
+
+  size_t         now = 0, want = 0;
+  const uint64_t more
+      = f->count_offset < 0 ? (uint64_t)(-(int64_t)f->count_offset) : 0u;
+  const uint64_t less  = f->count_offset > 0 ? (uint64_t)f->count_offset : 0u;
+  const size_t   units = (size_t)(count - less);
+  (void)counted_bits (f, &l, &now); /* it did not wrap: d lays out */
+  const size_t fixed = now - (di >= 0 ? l.field_bits[di] : 0u);
+  if (f->bits < 64u && (count >> f->bits))
+    r = TOO_LONG;
+  else if (count < less)
+    r = TOO_SHORT;
+  else if (units != count - less || !dp_size_add (units, (size_t)more, &want)
+           || !dp_size_mul (want, unit, &want))
+    r = NO_FRAME;
+  else
+    {
+      if (want < fixed || (di >= 0 && want == fixed))
+        r = TOO_SHORT;
+      else if (di < 0 ? want != fixed
+                      : (want - fixed)
+                            % (d->field[di].reps ? d->field[di].reps : 1u))
+        r = NO_FRAME;
+    }
+  if (!r && di >= 0)
+    {
+      dp_wfm_field_t *g    = &d->field[di];
+      const size_t    keep = g->seq.len;
+      g->seq.len           = (want - fixed) / (g->reps ? g->reps : 1u);
+      if (dp_wfm_frame_desc_layout (d, &l) != 0)
+        {
+          g->seq.len = keep;
+          r          = NO_FRAME;
+        }
+    }
+  if (r && why)
+    *why = r;
+  return r ? -1 : 0;
+}
+
+size_t
+dp_wfm_frame_desc_max_bits (const dp_wfm_frame_desc_t *d)
+{
+  dp_wfm_frame_desc_layout_t l;
+  if (!d || dp_wfm_frame_desc_layout (d, &l) != 0)
+    return 0;
+  const int ci = count_field (d);
+  if (ci < 0)
+    return l.frame_bits;
+  dp_wfm_frame_desc_t longest = *d;
+  if (dp_wfm_frame_desc_resize (&longest,
+                                UINT64_MAX >> (64u - d->field[ci].bits), NULL)
+          != 0
+      || dp_wfm_frame_desc_layout (&longest, &l) != 0)
+    return 0;
+  return l.frame_bits;
+}
+
+/* Is field `i` under a stage that runs? */
+static int
+covered (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_desc_layout_t *l,
+         unsigned i)
+{
+  for (unsigned s = 0; s < d->n_stages; s++)
+    if (l->stage[s].n && i >= d->stage[s].first_field
+        && i - d->stage[s].first_field < d->stage[s].n_fields)
+      return 1;
+  return 0;
+}
+
+/* A field of zeros. Only a literal is one: a dotted field starts with a 1
+   and a generated sequence is not constant. */
+static int
+all_zero (const dp_wfm_field_t *f)
+{
+  if (f->derived_by || f->count_fields || f->seq.kind != DP_WFM_SEQ_LITERAL
+      || !f->seq.bits)
+    return 0;
+  for (size_t i = 0; i < f->seq.len; i++)
+    if (f->seq.bits[i] & 1u)
+      return 0;
+  return 1;
+}
+
+int
+dp_wfm_frame_desc_marker (const dp_wfm_frame_desc_t *d, uint8_t *marker,
+                          size_t max, size_t *len, size_t *off, size_t *gap,
+                          const char **why)
+{
+  static const char *const NO_LAYOUT
+      = "the frame description does not lay out: it is empty, or a field, "
+        "stage or cover is refused by dp_wfm_frame_desc_layout";
+  static const char *const NO_MARKER
+      = "no field of fixed bits stands ahead of what the stages cover, so a "
+        "receiver has no marker to look for: add a sync word that no stage "
+        "covers";
+  static const char *const TOO_BIG
+      = "the marker is longer than the buffer for it";
+  static const char *const NO_BITS
+      = "the marker field's sequence does not generate";
+
+  const char                *r = NULL;
+  dp_wfm_frame_desc_layout_t l;
+  int                        m = -1;
+  if (!d || !len || !off || !gap || dp_wfm_frame_desc_layout (d, &l) != 0
+      || l.frame_bits == 0)
+    r = NO_LAYOUT;
+  else
+    {
+      for (unsigned i = 0; i < d->n_fields; i++)
+        {
+          const dp_wfm_field_t *f = &d->field[i];
+          if (covered (d, &l, i) || f->derived_by || f->count_fields
+              || f->seq.kind == DP_WFM_SEQ_DATA)
+            break;
+          if (l.field_bits[i] && f->seq.kind != DP_WFM_SEQ_DOTTED
+              && !(i == 0 && all_zero (f)))
+            m = (int)i;
+        }
+      if (m < 0)
+        r = NO_MARKER;
+      else if (marker && l.field_bits[m] > max)
+        r = TOO_BIG;
+      else if (marker
+               && dp_wfm_field_render (&d->field[m], marker, l.field_bits[m])
+                      != l.field_bits[m])
+        r = NO_BITS;
+    }
+  if (r)
+    {
+      if (why)
+        *why = r;
+      return -1;
+    }
+  *len = l.field_bits[m];
+  *off = l.field_off[m];
+  *gap = !covered (d, &l, 0) && all_zero (&d->field[0]) ? l.field_bits[0] : 0u;
+  return 0;
+}
+
 /* ── the DSSS burst: a FRAME, then spread ──────────────────────────────
  *
  * These live here rather than in wfm_dsp.c because they are frame functions:
@@ -1472,6 +1718,26 @@ dp_wfm_frame_add_derived (dp_wfm_frame_desc_t *d, const char *name,
 }
 
 int
+dp_wfm_frame_set_count (dp_wfm_frame_desc_t *d, const char *name,
+                        const char *first, const char *last,
+                        unsigned unit_bits, int offset)
+{
+  const int i = dp_wfm_frame_field_index (d, name);
+  const int a = dp_wfm_frame_field_index (d, first);
+  const int b = dp_wfm_frame_field_index (d, last);
+  if (i < 0 || a < 0 || b < a)
+    return -1;
+  dp_wfm_field_t *f = &d->field[i];
+  if (f->seq.len || f->derived_by)
+    return -1; /* the caller or a stage fills it already */
+  f->count_first  = (unsigned)a;
+  f->count_fields = (unsigned)(b - a) + 1u;
+  f->count_unit   = unit_bits;
+  f->count_offset = offset;
+  return 0;
+}
+
+int
 dp_wfm_frame_add_stage_at (dp_wfm_frame_desc_t *d, uint32_t kind,
                            unsigned first, unsigned n_fields)
 {
@@ -1496,7 +1762,8 @@ dp_wfm_frame_add_stage_at (dp_wfm_frame_desc_t *d, uint32_t kind,
   if (n_fields > 0u && first + n_fields <= d->n_fields)
     {
       dp_wfm_field_t *lastf = &d->field[first + n_fields - 1u];
-      if (lastf->bits > 0u && lastf->seq.len == 0u && lastf->derived_by == 0u)
+      if (lastf->bits > 0u && lastf->seq.len == 0u && lastf->derived_by == 0u
+          && lastf->count_fields == 0u)
         lastf->derived_by = s + 1u; /* stage index, PLUS ONE */
     }
   return (int)s;

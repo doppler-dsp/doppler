@@ -640,6 +640,53 @@ FrameDescObj_add_derived (FrameDescObject *self, PyObject *args,
 }
 
 static PyObject *
+FrameDescObj_set_count (FrameDescObject *self, PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[]
+      = { "name", "first", "last", "unit_bits", "offset", NULL };
+  const char *name          = NULL;
+  const char *first         = NULL;
+  const char *last          = NULL;
+  long long   unit_bits_raw = 1;
+  int         offset        = 0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "sss|Li", _kwlist, &name,
+                                    &first, &last, &unit_bits_raw, &offset))
+    return NULL;
+  if (unit_bits_raw < 0 || unit_bits_raw > (long long)UINT32_MAX)
+    {
+      PyErr_Format (
+          PyExc_OverflowError,
+          "unit_bits: %lld is out of range for uint32_t [%lld, %lld]",
+          (long long)unit_bits_raw, (long long)0, (long long)UINT32_MAX);
+      return NULL;
+    }
+  uint32_t unit_bits = (uint32_t)unit_bits_raw;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  int _rc = dp_frame_set_count (self->handle, name, first, last, unit_bits,
+                                offset);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
+                    "cannot make the field a count: a name is not in the "
+                    "description, last comes before first, the field has "
+                    "bits of its own or a stage fills it, or the frame is "
+                    "already built",
+                    (long long)_rc);
+      return NULL;
+    }
+  Py_RETURN_NONE;
+}
+
+static PyObject *
 FrameDescObj_add_data (FrameDescObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
@@ -1987,6 +2034,53 @@ static PyMethodDef FrameDescObj_methods[] = {
     "0\n"
     ">>> d.add_derived(\"crc\", 16)          # a stage will fill it\n"
     "1\n" },
+  { "set_count", (PyCFunction)(void *)FrameDescObj_set_count,
+    METH_VARARGS | METH_KEYWORDS,
+    "set_count(name, first, last, unit_bits, offset) -> None\n"
+    "\n"
+    "Make a field the count of others: a length in the frame itself.\n"
+    "\n"
+    "The field is appended first, with dp_frame_add_derived, which gives its\n"
+    "width. This says what it counts, once the counted fields are there. The\n"
+    "value is the bits from first to last over unit_bits, plus offset, and\n"
+    "is filled in before a CRC covers it.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "name : str\n"
+    "    the field that holds the count.\n"
+    "first : str\n"
+    "    name of the first field counted.\n"
+    "last : str\n"
+    "    name of the last field counted; may equal first.\n"
+    "unit_bits : int, default 1\n"
+    "    bits in one unit: 8 counts octets.\n"
+    "offset : int, default 0\n"
+    "    added to the units: -1 for a length sent minus one.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns a non-zero status. The exception message is\n"
+    "    ``cannot make the field a count: a name is not in the description,\n"
+    "    last comes before first, the field has bits of its own or a stage\n"
+    "    fills it, or the frame is already built``, with the return code\n"
+    "    appended (gh-869).\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.wfm import FrameDesc\n"
+    ">>> d = FrameDesc()\n"
+    ">>> d.add_derived(\"length\", 8)\n"
+    "0\n"
+    ">>> d.add_field(\"payload\", np.ones(24, np.uint8))\n"
+    "1\n"
+    ">>> d.set_count(\"length\", \"length\", \"payload\", unit_bits=8, "
+    "offset=-1)\n"
+    ">>> d.build()\n"
+    ">>> d.read_field(d.bits(), \"length\")     # four octets, minus one\n"
+    "3\n" },
   { "add_data", (PyCFunction)(void *)FrameDescObj_add_data,
     METH_VARARGS | METH_KEYWORDS,
     "add_data(name, len) -> int\n"

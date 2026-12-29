@@ -92,9 +92,13 @@ _A frame's BIT layout, described once and read from both ends._ [More...](#detai
 |  int | [**dp\_wfm\_frame\_desc\_field**](#function-dp_wfm_frame_desc_field) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const uint8\_t \* rx\_bits, size\_t rx\_len, const char \* name, uint64\_t \* value, const char \*\* why) <br>_A named field's RECEIVED value: the receive mirror of_ [_**dp\_wfm\_frame\_add\_field**_](wfm__frame_8h.md#function-dp_wfm_frame_add_field) _, beside the check._ |
 |  size\_t | [**dp\_wfm\_frame\_desc\_field\_bits**](#function-dp_wfm_frame_desc_field_bits) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const uint8\_t \* rx\_bits, size\_t rx\_len, const char \* name, uint8\_t \* out, size\_t max, const char \*\* why) <br>_A named field's received bits, for a field of any length._  |
 |  int | [**dp\_wfm\_frame\_desc\_layout**](#function-dp_wfm_frame_desc_layout) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, [**dp\_wfm\_frame\_desc\_layout\_t**](structdp__wfm__frame__desc__layout__t.md) \* out) <br>_Derive every field offset, every stage span and both lengths._  |
+|  int | [**dp\_wfm\_frame\_desc\_marker**](#function-dp_wfm_frame_desc_marker) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, uint8\_t \* marker, size\_t max, size\_t \* len, size\_t \* off, size\_t \* gap, const char \*\* why) <br>_The marker a receiver finds a frame by, and the gap ahead of it._  |
+|  size\_t | [**dp\_wfm\_frame\_desc\_max\_bits**](#function-dp_wfm_frame_desc_max_bits) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d) <br>_Bits of the longest frame a description can stand for._  |
+|  int | [**dp\_wfm\_frame\_desc\_resize**](#function-dp_wfm_frame_desc_resize) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, uint64\_t count, const char \*\* why) <br>_Give the data field the length a received count says._  |
 |  int | [**dp\_wfm\_frame\_desc\_rx**](#function-dp_wfm_frame_desc_rx) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, uint8\_t \* sync, size\_t sync\_max, size\_t \* sync\_len, size\_t \* frame\_syms, const char \*\* why) <br>_What a receiver is told by a frame description: its sync word and its length._  |
 |  int | [**dp\_wfm\_frame\_field\_index**](#function-dp_wfm_frame_field_index) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const char \* name) <br>_Index of the field called_ `name` _, or -1._ |
 |  int | [**dp\_wfm\_frame\_fixed**](#function-dp_wfm_frame_fixed) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* preamble, size\_t reps, const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* sync, const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* payload, int crc) <br>_Describe the common frame:_ `[preamble x reps | sync | payload | crc]` _._ |
+|  int | [**dp\_wfm\_frame\_set\_count**](#function-dp_wfm_frame_set_count) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const char \* name, const char \* first, const char \* last, unsigned unit\_bits, int offset) <br>_Make a field the count of others: a length in the frame itself._  |
 |  int | [**dp\_wfm\_parse\_u64**](#function-dp_wfm_parse_u64) (const char \* p, size\_t n, uint64\_t \* v) <br>_Read an unsigned integer the way a Field's numbers are read._  |
 |  size\_t | [**dp\_wfm\_seq\_bits**](#function-dp_wfm_seq_bits) (const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* s, uint8\_t \* out, size\_t max\_out) <br>_Write_ `s's` _bits, whatever produces them. Returns the count._ |
 |  [**dp\_pn\_state\_t**](structdp__pn__state__t.md) \* | [**dp\_wfm\_seq\_pn\_create**](#function-dp_wfm_seq_pn_create) (const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* s) <br>_The PN generator a_ DP\_WFM\_SEQ\_PN _sequence names, at its first bit. NULL if it names none._ |
@@ -1160,6 +1164,9 @@ A field that declares `bits` but supplies no sequence is DERIVED, and one that n
 A frame draws from ONE data source, so it carries at most one DP\_WFM\_SEQ\_DATA field; a second is refused. The data field's length counts like any other, so a frame's geometry is known before its data is.
 
 
+A COUNT field ([**dp\_wfm\_frame\_set\_count**](wfm__frame_8h.md#function-dp_wfm_frame_set_count)) is refused when it cannot say what it counts: the counted bits are not a whole number of units, or the value is negative or does not fit the field. A frame has at most one, of 1 to 64 bits.
+
+
 
 
 **Parameters:**
@@ -1172,7 +1179,140 @@ A frame draws from ONE data source, so it carries at most one DP\_WFM\_SEQ\_DATA
 
 **Returns:**
 
-0, or -1 if `d` or `out` is NULL, a count or a cover runs past its array, a derived field names no producing stage, an emitting stage covers less than the whole frame or has a running stage after it, the frame has two data fields, an emitting stage shrinks the frame (its output is shorter than the frame, which assembly cannot place, #3328), or a size wraps: a field's bits, a stage's span, the frame's bits or its emitted bits does not fit a size\_t (#3321). A description refused here is never assembled, so no caller sizes a buffer from a wrapped frame. 
+0, or -1 if `d` or `out` is NULL, a count or a cover runs past its array, a derived field names no producing stage, an emitting stage covers less than the whole frame or has a running stage after it, the frame has two data fields, an emitting stage shrinks the frame (its output is shorter than the frame, which assembly cannot place, #3328), a count field cannot hold its count or is not the only one, or a size wraps: a field's bits, a stage's span, the frame's bits or its emitted bits does not fit a size\_t (#3321). A description refused here is never assembled, so no caller sizes a buffer from a wrapped frame. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_wfm\_frame\_desc\_marker 
+
+_The marker a receiver finds a frame by, and the gap ahead of it._ 
+```C++
+int dp_wfm_frame_desc_marker (
+    const dp_wfm_frame_desc_t * d,
+    uint8_t * marker,
+    size_t max,
+    size_t * len,
+    size_t * off,
+    size_t * gap,
+    const char ** why
+) 
+```
+
+
+
+The marker is the last field of fixed bits ahead of the first field that a stage covers or whose bits are not known in advance. For the CCSDS 415.1-B-1 period it is the start sequence. A dotted field is never the marker: an alternating run looks the same two symbols later, and inverted one symbol later, so it gives neither place nor sign.
+
+
+The gap is a first field of zeros that no stage covers; it may be absent, and it is never the marker.
+
+
+
+
+**Parameters:**
+
+
+* `d` the description. 
+* `marker` receives the marker's bits, one per byte; NULL only sizes. 
+* `max` capacity of `marker`. 
+* `len` receives the marker's length in bits. 
+* `off` receives the marker's first bit in the frame. 
+* `gap` receives the gap's length in bits, 0 without one. 
+* `why` on refusal, receives a static sentence naming the fix; may be NULL. 
+
+
+
+**Returns:**
+
+0, or -1 with `why` set and `len`, `off` and `gap` unwritten: the description does not lay out, no field qualifies (a convolutional code covers the whole frame, so with one there is no marker on the wire), a generated field does not generate, or `max` is too small.
+
+
+
+
+**See also:** docs/design/frame-description.md, the model, and docs/design/async-receiver-frame.md, the receiver that uses it. 
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_wfm\_frame\_desc\_max\_bits 
+
+_Bits of the longest frame a description can stand for._ 
+```C++
+size_t dp_wfm_frame_desc_max_bits (
+    const dp_wfm_frame_desc_t * d
+) 
+```
+
+
+
+With a count field, the frame whose count is the largest the field holds; without one, the one length it has. A receiver sizes its buffer from this.
+
+
+
+
+**Parameters:**
+
+
+* `d` the description. 
+
+
+
+**Returns:**
+
+the frame's bits before any emitting stage, or 0 if `d` does not lay out or no frame has the largest count. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_wfm\_frame\_desc\_resize 
+
+_Give the data field the length a received count says._ 
+```C++
+int dp_wfm_frame_desc_resize (
+    dp_wfm_frame_desc_t * d,
+    uint64_t count,
+    const char ** why
+) 
+```
+
+
+
+The receive side of [**dp\_wfm\_frame\_set\_count**](wfm__frame_8h.md#function-dp_wfm_frame_set_count). A receiver reads the count field from a frame's first bits and calls this; the layout of `d` is then that frame's.
+
+
+
+
+**Parameters:**
+
+
+* `d` the description; its data field's length is changed. 
+* `count` the count field's value, as received. 
+* `why` on refusal, receives a static sentence; may be NULL. 
+
+
+
+**Returns:**
+
+0, or -1 with `why` set and `d` unchanged: no count field, or a count no frame of this description can have (shorter than the fields that are always there, or wider than the field). A receiver takes that as a false marker. 
 
 
 
@@ -1349,6 +1489,70 @@ dp_wfm_frame_desc_t d;
 dp_wfm_frame_desc_layout_t l;
 dp_wfm_frame_fixed (&d, NULL, 0, &sync, &data, 1);
 dp_wfm_frame_desc_layout (&d, &l);   // l.frame_bits == 13 + 16 + 16
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_wfm\_frame\_set\_count 
+
+_Make a field the count of others: a length in the frame itself._ 
+```C++
+int dp_wfm_frame_set_count (
+    dp_wfm_frame_desc_t * d,
+    const char * name,
+    const char * first,
+    const char * last,
+    unsigned unit_bits,
+    int offset
+) 
+```
+
+
+
+The field was appended with [**dp\_wfm\_frame\_add\_derived**](wfm__frame_8h.md#function-dp_wfm_frame_add_derived), which gives its width; this says what it counts. It is a call of its own because the counted fields usually come after it. Its value is `bits of [first .. last] / unit_bits + offset`, sent most significant bit first, and is worked out at each assembly.
+
+
+
+
+**Parameters:**
+
+
+* `d` the description. 
+* `name` the field that holds the count. 
+* `first` name of the first field counted. 
+* `last` name of the last field counted; may equal `first`. The run may include `name`. 
+* `unit_bits` bits in one unit: 8 counts octets; 0 reads as 1. 
+* `offset` added to the units: -1 for a length sent minus one. 
+
+
+
+**Returns:**
+
+0, or -1 on NULL, a name no field carries, `last` before `first`, or a `name` that has bits of its own or that a stage fills. Whether the count fits is the layout's to judge ([**dp\_wfm\_frame\_desc\_layout**](wfm__frame_8h.md#function-dp_wfm_frame_desc_layout)), once every field is there.
+
+
+
+
+**See also:** docs/design/frame-description.md
+
+```C++
+const dp_wfm_seq_t  data = { .kind = DP_WFM_SEQ_DATA, .len = 24 };
+dp_wfm_frame_desc_t d    = { 0 };
+dp_wfm_frame_add_derived (&d, "length", 8);
+dp_wfm_frame_add_field (&d, "data", &data, 1);
+if (dp_wfm_frame_set_count (&d, "length", "length", "data", 8, -1) != 0)
+  return 1;
+uint8_t payload[24] = { 0 }, frame[32];
+dp_wfm_frame_assemble_data (&d, NULL, payload, frame, 32);
+// four octets, minus one: frame starts 0 0 0 0 0 0 1 1
+if (frame[5] != 0 || frame[6] != 1 || frame[7] != 1)
+  return 1;
 ```
  
 

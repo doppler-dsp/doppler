@@ -539,6 +539,44 @@ int dp_frame_name_field(dp_frame_state_t *state, uint32_t index, const char *nam
 int dp_frame_add_derived(dp_frame_state_t *state, const char *name, size_t bits);
 
 /**
+ * @brief Make a field the count of others: a length in the frame itself.
+ *
+ * The field is appended first, with @ref dp_frame_add_derived, which gives
+ * its width. This says what it counts, once the counted fields are there.
+ * The value is the bits from @p first to @p last over @p unit_bits, plus
+ * @p offset, and is filled in before a CRC covers it.
+ *
+ * @param state      the frame.
+ * @param name       the field that holds the count.
+ * @param first      name of the first field counted.
+ * @param last       name of the last field counted; may equal @p first.
+ * @param unit_bits  bits in one unit: 8 counts octets.
+ * @param offset     added to the units: -1 for a length sent minus one.
+ * @return 0, or -1 on NULL, a name no field carries, @p last before
+ *         @p first, a field that has bits of its own or that a stage fills,
+ *         or once built. A count that does not fit is refused by
+ *         @ref dp_frame_build.
+ *
+ * @code
+ * >>> import numpy as np
+ * >>> from doppler.wfm import FrameDesc
+ * >>> d = FrameDesc()
+ * >>> d.add_derived("length", 8)
+ * 0
+ * >>> d.add_field("payload", np.ones(24, np.uint8))
+ * 1
+ * >>> d.set_count("length", "length", "payload", unit_bits=8, offset=-1)
+ * >>> d.build()
+ * >>> d.read_field(d.bits(), "length")     # four octets, minus one
+ * 3
+ *
+ * @endcode
+ */
+int dp_frame_set_count(dp_frame_state_t *state, const char *name,
+                       const char *first, const char *last,
+                       uint32_t unit_bits, int offset);
+
+/**
  * @brief Append a named DATA field: @p len bits a data source fills, one
  * chunk per frame. Returns its index; -1 in C, `ValueError` from Python.
  *

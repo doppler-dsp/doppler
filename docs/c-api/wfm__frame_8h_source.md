@@ -68,6 +68,11 @@ extern "C"
     size_t    reps; 
     size_t    bits; 
     unsigned derived_by;
+
+    unsigned count_first;
+    unsigned count_fields; 
+    unsigned count_unit;   
+    int      count_offset; 
   } dp_wfm_field_t;
 
   typedef enum
@@ -164,6 +169,19 @@ extern "C"
 
   int dp_wfm_frame_add_stage_at (dp_wfm_frame_desc_t *d, uint32_t kind,
                                  unsigned first, unsigned n_fields);
+
+  int dp_wfm_frame_set_count (dp_wfm_frame_desc_t *d, const char *name,
+                              const char *first, const char *last,
+                              unsigned unit_bits, int offset);
+
+  int dp_wfm_frame_desc_resize (dp_wfm_frame_desc_t *d, uint64_t count,
+                                const char **why);
+
+  size_t dp_wfm_frame_desc_max_bits (const dp_wfm_frame_desc_t *d);
+
+  int dp_wfm_frame_desc_marker (const dp_wfm_frame_desc_t *d, uint8_t *marker,
+                                size_t max, size_t *len, size_t *off,
+                                size_t *gap, const char **why);
 
   size_t dp_wfm_seq_bits (const dp_wfm_seq_t *s, uint8_t *out, size_t max_out);
 

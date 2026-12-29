@@ -1024,6 +1024,10 @@ static const char *const DP_WFM_JSON_KEYS_FRAME[] = {
 
 static const char *const DP_WFM_JSON_KEYS_FIELD[] = {
   "bits",
+  "count_fields",
+  "count_first",
+  "count_offset",
+  "count_unit",
   "derived_by",
   "name",
   "spec",

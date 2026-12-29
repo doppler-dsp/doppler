@@ -10708,11 +10708,74 @@ _sym_t_rx (const uint8_t *code, double chip, double fc)
       (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM_TEST, 0.0, true);
 }
 
+/* What the receiver's rate converter really makes of @p n partials after a
+   reset: the integer arithmetic of its 32-bit step, exact. n < 2^32 at a rate
+   above 1/8, and less than 8 x 2^32 below. */
+static uint64_t
+_rc_outputs (const dp_RateConverter_state_t *rc, uint64_t n)
+{
+  const int last = rc->n_stages - 1;
+  if (rc->stage_types[last] != DP_RC_STAGE_RESAMP)
+    return n / (uint64_t)llround (1.0 / rc->rate);
+  const dp_resamp_state_t *r = rc->stage_ptrs[last];
+  n /= (uint64_t)llround (dp_resamp_get_rate (r) / rc->rate);
+  return r->upsample ? ((n << 32) + r->phase_inc - 1u) / r->phase_inc
+                     : (n * r->phase_inc) >> 32;
+}
+
+/* Turns a live blob into the one the same receiver saves hours later: every
+   clock on by the same time, and the counts by a number of partials that is
+   whole turns of the ring and, to 1 in 1,000, whole outputs of the converter.
+   Returns the hours, or 0. */
+static double
+_sym_t_age (const dp_async_dsss_receiver_state_t *rx, uint8_t *blob)
+{
+  dp_async_dsss_receiver_extra_t e;
+  uint8_t *const                 at = blob + sizeof (dp_state_hdr_t);
+  memcpy (&e, at, sizeof e);
+  const dp_RateConverter_state_t *rc = rx->rc;
+  const dp_resamp_state_t        *r  = rc->stage_ptrs[0];
+  if (rc->n_stages != 1 || rc->stage_types[0] != DP_RC_STAGE_RESAMP)
+    return 0.0;
+  const double rate = dp_resamp_get_actual_rate (r);
+  uint64_t     more = 1u << 26;
+  double       outs = 0.0;
+  for (;; more += 1u << 16)
+    {
+      outs = (double)more * rate;
+      if (fabs (outs - round (outs)) < 1e-3)
+        break;
+    }
+  /* the ring: the places behind the extra struct, all near the last sample */
+  size_t cap = 0;
+  for (double t;; cap++)
+    {
+      memcpy (&t, at + sizeof e + cap * sizeof t, sizeof t);
+      if (!(t > 0.0 && t <= (double)e.samples_in
+            && t > 0.5 * (double)e.samples_in))
+        break;
+      t += (double)more;
+      memcpy (at + sizeof e + cap * sizeof t, &t, sizeof t);
+    }
+  if (cap < 64 || (cap & (cap - 1)) || cap > (1u << 16) || e.place_n < cap)
+    return 0.0;
+  e.samples_in += more;
+  e.place_wrap_t += (double)more;
+  e.place_n += more;
+  e.place_rc_out += (uint64_t)round (outs);
+  memcpy (at, &e, sizeof e);
+  return (double)more
+         / (dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_LO) * (double)rx->segments
+            / (double)DP_CCSDS_415_SF)
+         / 3600.0;
+}
+
 /* One scene through one receiver, seeded at the truth as
    _at_truth() seeds it. `attach`: 0 never
    attached, 1 attached, 2 as 1 and handed over to a new receiver through a
-   blob as the measurement opens. With `keep` the symbols, the strobes and
-   every record are kept for a comparison. */
+   blob as the measurement opens, 3 as 2 with the blob aged by hours. With
+   `keep` the symbols, the strobes and every record are kept for a comparison.
+ */
 static int
 _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
 {
@@ -10768,7 +10831,7 @@ _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
       const uint64_t at = air.n_out;
       DP_REQUIRE (dp_air_next (&air, x, push));
       dp_tlm_set_now (t, at);
-      if (attach == 2 && !blob_done && tracking_at
+      if (attach >= 2 && !blob_done && tracking_at
           && at >= tracking_at + settle)
         {
           /* Once, ahead of the first measured call: a hand-off, into a
@@ -10782,6 +10845,12 @@ _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
           DP_REQUIRE (rx != NULL);
           DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1)
                       == DP_OK);
+          if (attach == 3)
+            {
+              const double hours = _sym_t_age (rx, blob);
+              printf ("  strobes: the state saved %.1f hours on\n", hours);
+              DP_REQUIRE (hours > 1.0);
+            }
           DP_REQUIRE (dp_async_dsss_receiver_set_state (rx, blob) == DP_OK);
           free (blob);
           blob_done = 1;
@@ -11055,6 +11124,112 @@ _test_strobes_are_the_streams (void)
   DP_STATE_ACCEPT_TEST (dp_async_dsss_receiver, rx, off_t, &early,
                         sizeof early);
   dp_async_dsss_receiver_destroy (rx);
+  return 0;
+}
+
+/* A lock may last. The rate converter does not run at quite the rate it was
+ * asked for, and the counts since the hand-over show it:
+ *
+ * - every count the converter really gives is one set_state() takes back, at
+ *   3,000 and 4,000 symbols a second and at two slow rates, where it decimates
+ *   first: one so near a whole ratio that it gets no resampler, one with a
+ *   residual above 1. A check against the asked rate refuses the first three;
+ *   the last would take it more than a month. Four outputs more are refused;
+ * - a receiver some hours into a lock places its symbols where the same one
+ *   did at the start. Divided by the asked rate they are samples off.
+ *
+ * Sabotages, each red here: the asked rate in the check, and in the place. */
+static int
+_test_strobes_after_hours (void)
+{
+  static const float _Complex zero[4096];
+  static float _Complex sink[8192 + 64];
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  const double lo = dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_LO);
+  const struct
+  {
+    double   chip, sym;
+    uint64_t n;
+    int      over; /* more than the asked rate allows by then */
+  } row[] = {
+    { lo, DP_CCSDS_415_SYM_TEST, 2916483072u, 1 },
+    { dp_ccsds_415_chip_rate (2.803e9), 4000.0, 4294967295u, 1 },
+    { lo, lo * 4.0 / 1023.0 / 8.0 / (8.0 * (1.0 + 5e-7)), 80000000u, 1 },
+    { lo, lo * 4.0 / 1023.0 / 8.0 / 12.3, 4294967295u, 0 },
+  };
+  for (size_t i = 0; i < sizeof row / sizeof *row; i++)
+    {
+      dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
+          code, DP_CCSDS_415_SF, row[i].chip, row[i].sym, DP_CCSDS_415_FS, 2,
+          41.0, 1e-3, 0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0, 64, 8,
+          false, 100000, DP_CCSDS_415_FC_LO, 0.0, false, 0.0, 0.0, true);
+      DP_REQUIRE (rx != NULL);
+
+      /* the arithmetic against the converter itself */
+      dp_RateConverter_state_t *rc = dp_RateConverter_create (rx->rc->rate, 0);
+      DP_REQUIRE (rc != NULL);
+      uint64_t in = 0, made = 0;
+      for (int k = 0; k < 256; k++, in += 4096)
+        made += dp_RateConverter_execute (rc, zero, 4096, sink,
+                                          sizeof sink / sizeof *sink);
+      DP_CHECK_MSG (made == _rc_outputs (rx->rc, in),
+                    "the converter's count is the one worked out");
+      dp_RateConverter_destroy (rc);
+
+      const uint64_t outs  = _rc_outputs (rx->rc, row[i].n);
+      const double   asked = ceil (rx->rc->rate * (double)row[i].n) + 1.0;
+      printf ("  strobes: %.0f sym/s, %d stage(s), rate %.6f: %.1f hours, "
+              "%+.0f outputs on what the asked rate allows\n",
+              row[i].sym, rx->rc->n_stages, rx->rc->rate,
+              (double)row[i].n / (row[i].chip * 4.0 / 1023.0) / 3600.0,
+              (double)outs - asked);
+      if (i == 0)
+        DP_CHECK_MSG (outs == 5568849439u,
+                      "the count a converter gave, run that far");
+      DP_CHECK_MSG (((double)outs > asked) == row[i].over,
+                    "the failing case: a check at the asked rate refuses it");
+
+      const size_t nb   = dp_async_dsss_receiver_state_bytes (rx);
+      uint8_t     *blob = malloc (nb);
+      DP_REQUIRE (blob != NULL);
+      dp_async_dsss_receiver_get_state (rx, blob);
+      dp_async_dsss_receiver_extra_t e;
+      memcpy (&e, blob + sizeof (dp_state_hdr_t), sizeof e);
+      e.samples_in   = row[i].n * 1000u;
+      e.place_n      = row[i].n;
+      e.place_rc_out = outs;
+      memcpy (blob + sizeof (dp_state_hdr_t), &e, sizeof e);
+      DP_CHECK_MSG (dp_async_dsss_receiver_set_state (rx, blob) == DP_OK,
+                    "a count the converter gives is taken");
+      e.place_rc_out = outs + 4u;
+      memcpy (blob + sizeof (dp_state_hdr_t), &e, sizeof e);
+      DP_CHECK_MSG (dp_async_dsss_receiver_set_state (rx, blob)
+                        == DP_ERR_INVALID,
+                    "one it cannot give is refused");
+      free (blob);
+      dp_async_dsss_receiver_destroy (rx);
+    }
+
+  const sym_t_scene_t sc = { 20e-6 * DP_CCSDS_415_FC_LO, 0.0, NAN, 0.1, 0.2 };
+  sym_t_run_t         r[2];
+  for (int i = 0; i < 2; i++)
+    DP_REQUIRE (_sym_t_run (&sc, 2 + i, 1, &r[i]) == 0);
+  DP_REQUIRE (r[0].n_syms > 100 && r[1].n_syms == r[0].n_syms
+              && r[1].n_at == r[0].n_at);
+  DP_CHECK_MSG (memcmp (r[1].syms, r[0].syms, r[0].n_syms * sizeof *r[0].syms)
+                    == 0,
+                "the same symbols hours on");
+  double worst = 0.0;
+  for (size_t k = 0; k < r[0].n_at; k++)
+    if (!(fabs (r[1].at[k] - r[0].at[k]) <= worst))
+      worst = fabs (r[1].at[k] - r[0].at[k]);
+  printf ("  strobes: hours on, places at most %.3f input samples apart\n",
+          worst);
+  /* 1 in 1,000 of an output is half a sample here */
+  DP_CHECK_MSG (worst < 0.5, "and in the same places");
+  for (int i = 0; i < 2; i++)
+    _sym_t_run_free (&r[i]);
   return 0;
 }
 
@@ -13639,6 +13814,7 @@ main (void)
   DP_CHECK (_test_refine_clock_blob () == 0);
   DP_CHECK (_test_strobes_on_the_truth () == 0);
   DP_CHECK (_test_strobes_are_the_streams () == 0);
+  DP_CHECK (_test_strobes_after_hours () == 0);
   DP_CHECK (_test_tlm_part_places () == 0);
   DP_CHECK (_test_tlm_places_do_not_drift () == 0);
   DP_CHECK (_test_tlm_life_places () == 0);

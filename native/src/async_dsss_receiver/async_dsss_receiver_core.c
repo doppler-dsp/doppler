@@ -1550,7 +1550,8 @@ adr_size_track_scratch (dp_async_dsss_receiver_state_t *s)
  *    the terminal resampler's tick, less its cascade's group delay;
  * 2. the rate converter between the Dll and the demodulator, which nothing
  *    steers, so its output k carries partial k / rate - G (its own
- *    contract, dp_RateConverter_get_group_delay());
+ *    contract, dp_RateConverter_get_group_delay()), at the rate its stages
+ *    really run at (adr_rc_rate()), since k counts from the hand-over;
  * 3. the Dll's partials on the input clock. Partial j of an epoch spans
  *    chips j to j + 1 segments of the code period that ends at the code
  *    NCO's wrap, so its centre sits (j + 0.5) / w of the way from the wrap
@@ -1573,10 +1574,27 @@ struct dp__adr_strobes
   double   wrap_t; /* the code NCO's last wrap, an input-sample time: where
                       the epoch in progress began; NaN until one is seen     */
   double  rc_gd;   /* the rate converter's group delay, partials             */
+  double  rc_rate; /* the rate it really runs at: adr_rc_rate()              */
   double *at;      /* the call's strobes, from its first sample              */
   size_t  at_cap;  /* grow-only                                              */
   size_t  at_n;    /* symbols the call has demodulated                       */
 };
+
+/* The outputs an input the rate converter really makes, which is not quite the
+   rate it was asked for: its resampler steps by a word cut to 32 bits, and a
+   residual rate within 1e-6 of 1 gets no resampler at all. Nothing in a
+   block, and it grows with the count. Its other stages only divide, by a whole
+   number that is what the two asked rates leave between them. */
+static double
+adr_rc_rate (const dp_RateConverter_state_t *rc)
+{
+  const int last = rc->n_stages - 1;
+  if (rc->stage_types[last] != DP_RC_STAGE_RESAMP)
+    return 1.0 / round (1.0 / rc->rate);
+  const dp_resamp_state_t *r = rc->stage_ptrs[last];
+  return dp_resamp_get_actual_rate (r)
+         / round (dp_resamp_get_rate (r) / rc->rate);
+}
 
 /* Size the ring and start the maps for the chain just built. The ring must
    reach back as far as a strobe's content can lie behind the newest
@@ -1603,10 +1621,11 @@ adr_strobe_build (dp_async_dsss_receiver_state_t *s)
       p->ring = dp_xmallocn (cap, sizeof *p->ring);
       p->cap  = cap;
     }
-  p->n      = 0;
-  p->rc_out = 0;
-  p->wrap_t = NAN;
-  p->rc_gd  = rc_gd;
+  p->n       = 0;
+  p->rc_out  = 0;
+  p->wrap_t  = NAN;
+  p->rc_gd   = rc_gd;
+  p->rc_rate = adr_rc_rate (s->rc);
 }
 
 /* Where one period's Dll call closed its epochs. @p t0 is the period's
@@ -1659,16 +1678,16 @@ adr_strobe_partials (dp_async_dsss_receiver_state_t *s, const adr_epochs_t *ep,
    demodulator's input (the converter's output count since the build,
    fractional): back through the converter (map 2), then between the
    partials (map 3). NaN when the partials it falls between are not in the
-   ring, or were placed as NaN. It counts from the hand-over at the
-   converter's ideal rate, and the converter steps by a word cut to 32 bits, so
-   in one tenure of 10 minutes the time drifts by up to 1.5 input samples. */
+   ring, or were placed as NaN. It counts from the hand-over at the rate the
+   converter really runs at, so the time does not drift however long the lock
+   and whatever the symbol rate. */
 static double
 adr_strobe_time (const dp_async_dsss_receiver_state_t *s, double m)
 {
   const struct dp__adr_strobes *p = s->strobes;
   if (!isfinite (m))
     return NAN;
-  const double q = m / s->rc->rate - p->rc_gd;
+  const double q = m / p->rc_rate - p->rc_gd;
   if (!(q >= 0.0))
     return NAN;
   const double f = floor (q);
@@ -4958,11 +4977,13 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
              != extra.refine_periods * s->tsamps + extra.car_carry_len)
     return DP_ERR_INVALID;
   /* The places' counts are of this chain: a partial takes at least one
-     sample, the rate converter makes at most ceil (rate n) + 1 of n of them,
-     and a wrap lies in what was fed, or none has been seen (NaN). */
+     sample, the rate converter makes at most ceil (rate n) + 1 of n of them
+     at the rate it really runs at (the asked one is short of that after some
+     hours, or minutes at a slow symbol rate), and a wrap lies in what was fed,
+     or none has been seen (NaN). */
   if (extra.place_n > extra.samples_in
       || (double)extra.place_rc_out
-             > ceil (s->rc->rate * (double)extra.place_n) + 1.0
+             > ceil (s->strobes->rc_rate * (double)extra.place_n) + 1.0
       || (!isnan (extra.place_wrap_t)
           && !(isfinite (extra.place_wrap_t)
                && extra.place_wrap_t <= (double)extra.samples_in)))

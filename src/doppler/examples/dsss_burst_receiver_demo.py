@@ -53,8 +53,8 @@ with a hundredth of it. A read-back nobody checks is a number, not a
 measurement.
 
 **5. The frames are checked against the description that sent them.** The
-receiver stops at decisions. ``FrameDesc.check`` and ``deframe``, on the
-same object the transmitter was given, return the verdict and the payload.
+receiver stops at decisions. ``FrameDesc.check`` and ``read_field_bits``, on
+the object the transmitter was given, return the verdict and the payload.
 
 Four panels
 -----------
@@ -474,16 +474,13 @@ print(
 # The receiver stopped at decisions: `push()` handed back FRAME BITS and no
 # opinion about them (doppler#1022). The verdict and the payload need the
 # frame's description -- and it is the SAME object the transmitter was
-# given. `check()` reverses every checking stage and reports; `deframe()`
-# hands back the corrected frame, where the payload is a slice found by name.
-off = desc.field_off(desc.field_index("payload"))
+# given. `check()` reverses every checking stage and reports, and
+# `read_field_bits()` reads a field by its name. Each burst is one whole
+# frame, so nothing has to be found: that is `FrameReader`, for a stream.
 deframed_ok, payloads = [], []
-for k in range(N_BURSTS):
-    frame = ref_bits[k * FRAME_SYMS : (k + 1) * FRAME_SYMS]
-    verdict = desc.check(frame)
-    deframed_ok.append(verdict.passed == 1)
-    got = desc.deframe(frame)
-    payloads.append(got[off : off + PAYLOAD])
+for frame in ref_bits.reshape(N_BURSTS, FRAME_SYMS):
+    deframed_ok.append(desc.check(frame).passed == 1)
+    payloads.append(desc.read_field_bits(frame, "payload"))
 
 sent = field_bits(PAYLOAD_SPEC)
 exact = sum(int(np.array_equal(p, sent)) for p in payloads)
@@ -499,7 +496,7 @@ for k, got in enumerate(payloads):
 # ...and a check that cannot fail is not a check: one flipped payload bit
 # turns the verdict over.
 bad = ref_bits[:FRAME_SYMS].copy()
-bad[off] ^= 1
+bad[desc.field_off(desc.field_index("payload"))] ^= 1
 assert desc.check(bad).passed == 0, "a corrupted frame must fail its CRC"
 print("  -> one description: transmitted from, decided on, checked against.")
 # --8<-- [end:deframe]

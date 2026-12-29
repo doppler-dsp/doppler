@@ -64,10 +64,6 @@ ACQ_SF, REPS, DATA_SF, SPC = (1 << ACQ_BITS) - 1, 5, (1 << DATA_BITS) - 1, 4
 CHIP_RATE = 1.0e6
 FS = CHIP_RATE * SPC  # 4 MHz channel rate
 PAYLOAD = 64
-#: What BurstDemod hands back per burst: the frame as received, sync word
-#: first. It stops at decisions (doppler#1022), so the payload is a slice
-#: and the frame is checked one layer up, by the FrameDesc below.
-PAYLOAD_OFF = 13
 PRI_MS = 250.0  # nominal burst spacing (the writer paces to this in realtime)
 SYNC = np.array(
     [0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0], dtype=np.uint8
@@ -81,7 +77,7 @@ def _deframer():
     """The frame the transmitter built, described for the receive side.
 
     One `FrameDesc`, built once: sync word, payload, and the CRC-16 the
-    generator appends. `deframe()` undoes it and reports; the demodulator
+    generator appends. `check()` undoes it and reports; the demodulator
     has no opinion about any of it, which is the point of the split
     (doppler#1022).
     """
@@ -303,13 +299,13 @@ def decode_chunk(chunk, *, nominal_hz=NOMINAL_HZ):
         d.set_prior(f0 / FS, start)
         frame = d.demod(base)
         # The demodulator stops at decisions: it returns the frame's bits
-        # and the DeFramer says whether they are good (doppler#1022).
-        payload = deframer.deframe(frame)[PAYLOAD_OFF : PAYLOAD_OFF + PAYLOAD]
-        if deframer.rx_units and deframer.rx_ok == deframer.rx_units:
+        # and the description says whether they are good (doppler#1022). It is
+        # one whole frame at a known place; FrameReader is for a stream.
+        if deframer.check(frame).passed:
             rec.update(
                 frame_valid=True,
                 code_phase=int(start),
-                bits=payload,
+                bits=deframer.read_field_bits(frame, "payload"),
                 est_freq_hz=d.est_freq_hz + nominal_hz,
                 est_cn0_dbhz=d.est_cn0_dbhz,
                 est_timing_chips=d.est_timing_chips,

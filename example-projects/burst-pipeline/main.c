@@ -29,16 +29,14 @@
  *
  *   5. WRITE IT, THEN RECEIVE IT. Out to a BLUE file, back in through the
  *      reader, and then found the way a receiver would have to: demodulate
- *      the whole record, gaps included, and search for the frame's sync
- *      marker. The marker is rebuilt from the frame's own declaration rather
- *      than held as a second copy, and the search tolerance is derived by
- *      `dp_syncword_max_errors_for` rather than guessed. Each frame found is
- *      checked with `dp_wfm_frame_desc_crc_ok`, which needs no payload truth —
- *      a frame error rate a receiver could compute on someone else's capture.
+ *      the whole record, gaps included, and push the bits into a frame
+ *      reader built from the same description the transmitter used. It finds
+ *      each frame, checks its CRC and counts, with no payload truth — a frame
+ *      error rate a receiver could compute on someone else's capture.
  *
  * Measurement comes from the library where the library has it:
- * `dp_snr_data_aided_db` / `dp_snr_m2m4_db` for SNR, `syncword_*` for the
- * search and its threshold arithmetic. Every number printed is measured on the
+ * `dp_snr_data_aided_db` / `dp_snr_m2m4_db` for SNR, `dp_frame_reader_*` for
+ * the frames and their error rate. Every number printed is measured on the
  * machine that runs it and carries its units.
  *
  * Builds against either link mode; see CMakeLists.txt (find_package) and the
@@ -51,9 +49,9 @@
 #include <string.h>
 #include <time.h>
 
+#include "doppler/frame_reader/frame_reader_core.h"
 #include "doppler/mpsk/mpsk_core.h"
 #include "doppler/snr/snr_core.h"
-#include "doppler/syncword/syncword_core.h"
 #include "doppler/wfm/wfm_compose.h"
 #include "doppler/wfm/wfm_frame.h"
 #include "doppler/wfm/wfm_plan.h"
@@ -75,16 +73,15 @@
 #define HDR_BITS 16u  /* the caller's own header                          */
 #define PAY_BITS 240u /* payload                                          */
 /* A GENERATED sync field rather than a literal: declaring a `kind` means the
-   description PRODUCES the marker, so the receiver rebuilds the same bits
-   from the same declaration (`dp_wfm_seq_bits`) instead of holding a second
-   copy that can drift. A literal field works too, for a marker you must match.
+   description PRODUCES the marker, and the reader takes the same bits from
+   the same declaration. A literal field works too, for a marker you must
+   match.
 
    LENGTH IS THE PROPERTY THAT MATTERS, because the search is a Hamming
    distance over bits: what makes a marker safe is being unlikely to appear by
-   chance anywhere in the window searched, which is 2^-63 here and 2^-31 at
-   half the length. (An m-sequence's two-valued autocorrelation is why it
-   suits a sample-domain correlator; that is not what this is.)
-   `dp_syncword_max_errors_for` puts a number on it — see section 7. */
+   chance, which is 2^-63 at every bit here and 2^-31 at half the length.
+   (An m-sequence's two-valued autocorrelation is why it suits a sample-domain
+   correlator; that is not what this is.) */
 #define SYNC_BITS 63u
 #define SYNC_REG_BITS 6u
 #define FRAME_BITS (SYNC_BITS + HDR_BITS + PAY_BITS + DP_WFM_FRAME_CRC_BITS)
@@ -103,6 +100,7 @@
 #define SNR_DB 12.0 /* declared per-source SNR, in Es/N0 mode          */
 #define N_SWEEP 24u /* operating points in the sweep                   */
 #define READ_BLOCK 4096u
+#define FRAME_AT (DELAY_SAMPLES / (size_t)SPS) /* in each period, a bit */
 
 static int failures = 0;
 
@@ -175,7 +173,10 @@ main (void)
         && dp_wfm_frame_add_field (&d, "payload", &p, 0u) == 2
         && dp_wfm_frame_add_derived (&d, "crc", DP_WFM_FRAME_CRC_BITS) == 3
         && dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "payload", "crc")
-               == 0;
+               == 0
+        /* two fields of known bits stand ahead of the cover: say which one a
+           receiver looks for */
+        && dp_wfm_frame_set_marker (&d, "sync") == 0;
   check (built, "a generated sync marker, a header, a payload and a derived "
                 "CRC-16 over a named span");
   if (!built)
@@ -481,106 +482,65 @@ main (void)
   printf ("  %zu samples in %.1f ms  (%.1f Msample/s)\n\n", got, t_read * 1e3,
           (double)got / t_read / 1e6);
 
-  /* ── 7. finding the bursts, by their sync marker ────────────────────── */
-  printf ("--- 7. Finding each burst by its sync marker ---\n");
+  /* ── 7. the frames, from the bits alone ─────────────────────────────── */
+  printf ("--- 7. Reading the frames ---\n");
 
   /* Demap the WHOLE record, gaps included: the gaps demap to noise bits,
      which is the point — on a real capture nothing announces a burst, and the
-     searcher has to survive the space between them. `dp_mpsk_demap` at m=2 is
+     reader has to survive the space between them. `dp_mpsk_demap` at m=2 is
      the element-wise inverse of the BPSK mapping the source used. */
   static uint8_t rx_bits[TOTAL_BITS];
   dp_mpsk_demap (readback, TOTAL_BITS, rx_bits, 2);
 
-  /* THE MARKER COMES FROM THE DESCRIPTION, not from a constant here. The
-     field declared a generated sequence, so the receiver materialises the
-     same bits from the same declaration — one statement of what the marker
-     is, and the two ends cannot drift apart. */
-  static uint8_t marker[SYNC_BITS];
-  check (dp_wfm_seq_bits (&sy, marker, SYNC_BITS) == SYNC_BITS,
-         "the receiver rebuilds the marker from the frame's own declaration");
-
-  dp_syncword_state_t *sw = dp_syncword_create (marker, SYNC_BITS);
-  if (!sw)
+  /* THE READER GETS THE DESCRIPTION AND NOTHING ELSE. The marker, its length,
+     where the data sits and what the CRC covers are the transmitter's own
+     declaration, so the two ends cannot drift apart. How many bit errors the
+     marker may have is worked out too: 6 of these 63. Noise comes that close
+     once in 6e10 bits, so the gaps start no frame. */
+  const char              *why = NULL;
+  dp_frame_reader_state_t *reader
+      = dp_frame_reader_create (&d, -1, 0, 0.0, &why);
+  check (reader != NULL, "a reader is built from the frame's description");
+  if (!reader)
     {
-      fprintf (stderr, "dp_syncword_create failed\n");
-      return 1;
-    }
-
-  /* THE TOLERANCE IS DERIVED, not guessed. `max_errors` is a function of how
-     much stream is searched rather than of how long the marker is: the
-     search reports the FIRST acceptable offset, so every offset ahead of the
-     true one is an independent chance to false-hit first. Ask for a false
-     frame probability and let the library answer. */
-  const size_t window_bits = PERIOD / (size_t)SPS;
-  const double pfa_target  = 1e-6;
-  const int max_err = dp_syncword_max_errors_for (sw, window_bits, pfa_target);
-  /* -1 means no tolerance clears the target — the marker is too short for
-     the window. It is a REFUSAL, and casting it to the unsigned tolerance
-     the search takes would turn "impossible" into "accept anything", which
-     is how a receiver locks onto noise and reports sixty happy frames. */
-  check (max_err >= 0,
-         "a tolerance exists for this marker over this search window");
-  if (max_err < 0)
-    {
-      printf ("  %u-bit marker is too short to search %zu bits at Pfa "
-              "%.0e\n\n",
-              SYNC_BITS, window_bits, pfa_target);
-      dp_syncword_destroy (sw);
+      printf ("  refused: %s\n\n", why ? why : "(no reason)");
       goto done;
     }
-  printf ("  %u-bit marker, %zu-bit window, Pfa <= %.0e  ->  tolerate %d "
-          "bit error(s)\n",
-          SYNC_BITS, window_bits, pfa_target, max_err);
-  printf ("  (at that tolerance the actual Pfa is %.2e)\n",
-          dp_syncword_pfa (sw, (uint32_t)max_err));
+  printf ("  %zu-bit marker  ->  tolerate %d bit error(s)\n", reader->n_marker,
+          dp_frame_reader_get_max_errors (reader));
 
-  /* Walk the record one burst at a time, and CHECK each frame the search
-     lands on. dp_wfm_frame_desc_crc_ok needs the description and the received
-     bits and no payload truth at all, so this is the frame error rate a
+  /* In blocks, as a receiver would get them: a frame may lie across two. The
+     check needs no payload truth at all, so this is the frame error rate a
      receiver can compute on a capture it did not generate. */
-  size_t         pos = 0, at_expected = 0;
-  unsigned       crc_pass = 0, inverted = 0;
-  static uint8_t frame[FRAME_BITS];
-
-  for (unsigned k = 0; k < N_BURSTS && pos < TOTAL_BITS; k++)
+  size_t   at_expected = 0;
+  unsigned inverted    = 0;
+  for (size_t at = 0; at < TOTAL_BITS; at += READ_BLOCK)
     {
-      const dp_syncword_result_t hit = dp_syncword_find (
-          sw, rx_bits + pos, TOTAL_BITS - pos, (uint32_t)max_err);
-      if (!hit.found)
-        break;
-      const size_t at = pos + hit.offset;
-
-      /* The sync field is field 0, so where the marker starts IS where the
-         frame starts — in bits, which is the unit the search deals in. */
-      if (at == (size_t)k * window_bits + DELAY_SAMPLES / (size_t)SPS)
-        at_expected++;
-      inverted += (unsigned)(hit.inverted != 0);
-
-      if (at + FRAME_BITS <= TOTAL_BITS)
+      const size_t left = TOTAL_BITS - at;
+      const size_t n    = dp_frame_reader_push (
+          reader, rx_bits + at, left < READ_BLOCK ? left : READ_BLOCK);
+      dp_frame_reader_row_t row[N_BURSTS];
+      const size_t k = dp_frame_reader_frames (reader, n, row, N_BURSTS);
+      for (size_t i = 0; i < k; i++, bursts++)
         {
-          /* A hit carries its POLARITY, and a receiver that took the offset
-             without it would hand the frame decoder inverted bits that fail
-             the CRC for the wrong reason. */
-          for (size_t j = 0; j < FRAME_BITS; j++)
-            frame[j]
-                = hit.inverted ? (uint8_t)!rx_bits[at + j] : rx_bits[at + j];
-          if (dp_wfm_frame_desc_crc_ok (&d, frame) == 1)
-            crc_pass++;
+          at_expected += row[i].at == bursts * (PERIOD / SPS) + FRAME_AT;
+          inverted += row[i].inverted;
         }
-      bursts++;
-      pos = at + FRAME_BITS;
     }
-  dp_syncword_destroy (sw);
+  dp_frame_reader_end (reader);
+  const size_t            good = dp_frame_reader_get_good_frames (reader);
+  const size_t            bad  = dp_frame_reader_get_bad_frames (reader);
+  const dp_ber_interval_t fer  = dp_frame_reader_fer (reader);
+  dp_frame_reader_destroy (reader);
 
-  check (bursts == N_BURSTS, "every burst is found by its marker");
+  check (bursts == N_BURSTS && good == N_BURSTS,
+         "every burst is found, and its CRC passes");
   check (at_expected == N_BURSTS,
          "and each lands on the exact BIT the scene's geometry predicts");
-  check (crc_pass == N_BURSTS,
-         "every recovered frame passes its CRC — a frame error rate that "
-         "needs no payload truth");
-  printf ("  %zu burst(s) found, %zu at the exact predicted bit, "
-          "%u inverted, %u/%u CRC pass\n",
-          bursts, at_expected, inverted, crc_pass, N_BURSTS);
+  check (bad == 0, "nothing in the gaps is taken for a frame");
+  printf ("  %zu frame(s) good, %zu bad, %u inverted; frame error rate at "
+          "most %.3f\n",
+          good, bad, inverted, fer.hi);
   printf ("  mean power %.4f over the record\n\n",
           got ? acc / (double)got : 0.0);
 

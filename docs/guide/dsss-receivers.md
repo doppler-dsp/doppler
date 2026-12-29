@@ -101,15 +101,16 @@ helping, which is when to turn the rate search on.
 tracking loops**: it estimates the residual Doppler *and* Doppler rate
 feedforward (composing `PolynomialPhaseEstimator` over the unmodulated preamble),
 dechirps the burst at sample rate, despreads the short data code to soft BPSK
-symbols, frame-syncs against a known word, and checks a CRC-16 trailer. The one
+symbols and finds the frame by its sync word. The one
 `max_rate` knob spans both operating points: **near-static Doppler** (`0`, a
 single-FFT estimate) and a **severe LEO chirp** (`> 0`, the coherent rate
 search). It is one-shot per burst — seed it from acquisition and call `demod`.
 
-The frame is `[sync header][payload][CRC-16 trailer]` in BPSK symbols (no FEC).
-`demod(x)` returns the whole frame's bits, sync header first, then payload, then
-the CRC trailer (the example below slices all three); the read-back properties report
-`frame_valid` (CRC), `est_freq_hz`, `est_rate_hz`, `frame_offset`, and
+`demod(x)` returns the whole frame's bits, sync word first, and does not say
+whether they are good: `check()` and `read_field_bits()` on the description the
+transmitter used do that. It is one frame at a known place, so nothing has to
+be found; for a stream of bits there is [`FrameReader`](reading-frames.md). The
+read-back properties report `est_freq_hz`, `est_rate_hz`, `frame_offset`, and
 `n_symbols`.
 
 ```python
@@ -124,13 +125,6 @@ acq_code = ((np.arange(500) * 2654435761 >> 13) & 1).astype(np.uint8)
 data_code = ((np.arange(50) * 40503 >> 7) & 1).astype(np.uint8)
 sync_word = np.array([0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0], np.uint8)
 payload = ((np.arange(64) * 7 + 3) & 1).astype(np.uint8)
-
-def _crc16(bits):                          # CRC-16/CCITT, MSB-first
-    c = 0xFFFF
-    for b in bits:
-        c ^= (int(b) & 1) << 15
-        c = ((c << 1) ^ 0x1021) & 0xFFFF if c & 0x8000 else (c << 1) & 0xFFFF
-    return c
 
 def _sign(b):                              # 0/1 chips -> +1/-1 BPSK
     return np.where(np.asarray(b) & 1, -1.0, 1.0)
@@ -152,13 +146,9 @@ d = BurstDemod(data_code, desc, spc=4, chip_rate=1e6, carrier_hz=0.0,
 d.set_preamble(acq_code, reps=5)
 d.set_prior(f0, preamble_start)
 frame = d.demod(rx)                 # the FRAME's bits, sync word first
-# The demodulator stops at decisions; the frame is undone one layer up.
-from doppler.wfm import crc16
-payload = frame[13:13 + 64]
-rx_crc = 0
-for b in frame[13 + 64:][:16]:
-    rx_crc = (rx_crc << 1) | int(b)
-assert rx_crc == int(crc16(payload))            # the CHECK is the caller's
+# The demodulator stops at decisions; the description checks the frame.
+assert desc.check(frame).passed
+assert np.array_equal(desc.read_field_bits(frame, "payload"), payload)
 ```
 
 ## `Despreader` — continuous tracking receiver

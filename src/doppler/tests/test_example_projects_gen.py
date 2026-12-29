@@ -9,6 +9,7 @@ added to a project cannot be forgotten, only left unregenerated, and
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -248,3 +249,73 @@ def test_a_project_the_release_lacks_says_so_and_links_nothing(
     assert '--8<-- "example-projects/q/Makefile"' in q
     p = pages["docs/example-projects/p.md"]
     assert "archive/refs/tags/v1.2.3.tar.gz" in p
+
+
+def _borrower(root: Path) -> Path:
+    """A second project that takes p's source: its page, its command."""
+    d = root / "example-projects" / "q"
+    d.mkdir()
+    (d / "README.md").write_text(
+        "# q\n\n<!-- --8<-- [start:body] -->\nBody.\n"
+        "<!-- --8<-- [end:body] -->\n"
+    )
+    (d / "CMakeLists.txt").write_text("project(q C)\n")
+    (d / "shared-files.txt").write_text("# why\nfrom ../p\nmain.c\n")
+    _git(root, "add", "-A")
+    return d
+
+
+def test_a_project_can_borrow_files_that_have_one_home(
+    tmp_path: Path,
+) -> None:
+    """The command names the shared files one by one, and never the lending
+    folder: its build file and README would overwrite the project's own."""
+    g = _gen()
+    root = _repo(tmp_path)
+    _borrower(root)
+    assert g.shared_problems(root) == []
+    page = g.render(root)["docs/example-projects/q.md"]
+    assert '=== "main.c"' in page
+    assert '--8<-- "example-projects/p/main.c"' in page
+    assert "  doppler-1.2.3/example-projects/q `" in page
+    assert "  doppler-1.2.3/example-projects/p/main.c\n" in page
+    assert "example-projects/p/CMakeLists.txt" not in page
+    assert "example-projects/p `" not in page
+
+
+@pytest.mark.parametrize(
+    ("change", "says"),
+    [
+        ("new source", "does not list extra.c"),
+        ("gone", "lists main.c, and example-projects/p/ has none"),
+        ("both", "lists main.c, which the project has too"),
+    ],
+)
+def test_a_list_that_no_longer_fits_the_lender_is_named(
+    tmp_path: Path, change: str, says: str
+) -> None:
+    g = _gen()
+    root = _repo(tmp_path)
+    q = _borrower(root)
+    p = root / "example-projects" / "p"
+    if change == "new source":
+        (p / "extra.c").write_text("int x;\n")
+    elif change == "gone":
+        _git(root, "rm", "-f", "-q", "example-projects/p/main.c")
+    else:
+        (q / "main.c").write_text("int x;\n")
+    _git(root, "add", "-A")
+    assert any(says in line for line in g.shared_problems(root))
+
+
+def test_the_415_projects_fetch_the_same_ftxui() -> None:
+    """Two build files name FTXUI's release and its hash."""
+    pins = {
+        p.parent.parent.name: re.findall(
+            r"^\s*URL(?:_HASH)? (\S+?)\)?$", p.read_text("utf-8"), re.MULTILINE
+        )
+        for p in (REPO / "example-projects").glob("*/ccsds-415/CMakeLists.txt")
+    }
+    assert set(pins) == {"rpm-consumer", "windows-consumer"}
+    assert len(pins["rpm-consumer"]) == 2
+    assert pins["rpm-consumer"] == pins["windows-consumer"]

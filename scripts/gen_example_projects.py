@@ -35,11 +35,14 @@ Usage
 -----
     python scripts/gen_example_projects.py --write   # regenerate every page
     python scripts/gen_example_projects.py --check   # exit 1 on any drift
+    python scripts/gen_example_projects.py --windows-fetch <name> <url> <top>
+        # the page's command for a Windows project, for another archive
 """
 
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -104,6 +107,8 @@ def tracked(root: Path, folder: str) -> list[str]:
 
 
 BUILD_FILES = ("CMakeLists.txt", "Makefile")
+# What a build or a run needs, as opposed to a project's own packaging.
+SOURCE_EXTS = (".c", ".cc", ".cpp", ".h", ".hpp", ".py")
 
 
 def projects(root: Path = ROOT) -> list[str]:
@@ -162,6 +167,79 @@ def project_files(root: Path, name: str) -> list[str]:
             f,
         ),
     )
+
+
+SHARED = "shared-files.txt"
+
+
+def shared_files(root: Path, name: str) -> list[str]:
+    """The files a project borrows from another, repo-relative.
+
+    ``shared-files.txt`` in the project's folder names them: a line
+    ``from <the other project's folder, relative to this one>``, then one
+    file name a line. The files have one home, the other project; the
+    command that fetches this one unpacks them beside its own files.
+    Empty for a project without the list.
+    """
+    lst = root / PROJECTS / name / SHARED
+    if not lst.exists():
+        return []
+    home, names = "", []
+    for line in lst.read_text(encoding="utf-8").splitlines():
+        if line.startswith("from "):
+            home = posixpath.normpath(f"{PROJECTS}/{name}/{line[5:].strip()}")
+        elif line.strip() and not line.startswith("#"):
+            names.append(line.strip())
+    return [f"{home}/{n}" for n in names]
+
+
+def shared_problems(root: Path = ROOT) -> list[str]:
+    """What is wrong with each project's list of borrowed files.
+
+    A source file added to the lending project and not to the list would
+    leave the borrowing one unable to build, which nobody would see before
+    a release; a file on the list that is gone would do the same. And both
+    folders unpack to one, so a name in both would be one overwriting the
+    other.
+    """
+    out = []
+    for name in projects(root):
+        want = shared_files(root, name)
+        if not want:
+            continue
+        lst = f"{PROJECTS}/{name}/{SHARED}"
+        home = want[0].rsplit("/", 1)[0]
+        have = tracked(root, home + "/")
+        for f in have:
+            if f.endswith(SOURCE_EXTS) and f not in want:
+                out.append(f"{lst} does not list {f.rsplit('/', 1)[1]}: {f}")
+        mine = {
+            f.rsplit("/", 1)[1] for f in tracked(root, lst[: -len(SHARED)])
+        }
+        for f in want:
+            base = f.rsplit("/", 1)[1]
+            if f not in have:
+                out.append(f"{lst} lists {base}, and {home}/ has none")
+            if base in mine:
+                out.append(f"{lst} lists {base}, which the project has too")
+        if home.count("/") != f"{PROJECTS}/{name}".count("/"):
+            out.append(f"{lst}: {home}/ is not as deep as the project")
+    return out
+
+
+def windows_fetch(root: Path, name: str, url: str, top: str) -> list[str]:
+    """The fetch command of a project for Windows, whose curl.exe and
+    tar.exe take the same options; a PowerShell pipe would break the bytes,
+    so the archive goes through a file."""
+    depth = f"{PROJECTS}/{name}".count("/") + 1
+    lines = [
+        f"curl.exe -fsSL -o doppler.tar.gz {url}",
+        f"tar.exe -xzf doppler.tar.gz --strip-components={depth}",
+        f"  {top}/{PROJECTS}/{name}",
+        *(f"  {top}/{f}" for f in shared_files(root, name)),
+    ]
+    tar = [f"{x} `" for x in lines[1:-1]] + [lines[-1]]
+    return [lines[0], *tar, "Remove-Item doppler.tar.gz"]
 
 
 def language(path: str) -> str:
@@ -228,6 +306,22 @@ def render_page(root: Path, name: str) -> str:
             "",
         ]
         return _with_files(out, root, name, folder)
+    url = f"{REPO_URL}/archive/refs/tags/v{v}.tar.gz"
+    if shared_files(root, name):
+        fetch = [
+            "```powershell",
+            *windows_fetch(root, name, url, f"doppler-{v}"),
+            "```",
+        ]
+    else:
+        fetch = [
+            NO_EXEC,
+            "```sh",
+            f"curl -fsSL {url} \\",
+            f"  | tar -xz --strip-components={folder.count('/') + 1} "
+            f"doppler-{v}/{folder}",
+            "```",
+        ]
     out = [
         BANNER,
         "",
@@ -242,12 +336,7 @@ def render_page(root: Path, name: str) -> str:
         "",
         "<!-- doc-version:start -->",
         "",
-        NO_EXEC,
-        "```sh",
-        f"curl -fsSL {REPO_URL}/archive/refs/tags/v{v}.tar.gz \\",
-        f"  | tar -xz --strip-components={folder.count('/') + 1} "
-        f"doppler-{v}/{folder}",
-        "```",
+        *fetch,
         "",
         f"Or browse [`{folder}/`]({REPO_URL}/tree/v{v}/{folder}).",
         "",
@@ -263,8 +352,12 @@ def render_page(root: Path, name: str) -> str:
 
 def _with_files(out: list[str], root: Path, name: str, folder: str) -> str:
     """``out`` with one tab per project file appended, as the page ends."""
-    for f in project_files(root, name):
-        rel = f[len(folder) + 1 :]
+    for f in project_files(root, name) + shared_files(root, name):
+        rel = (
+            f.rsplit("/", 1)[1]
+            if f[: len(folder)] != folder
+            else (f[len(folder) + 1 :])
+        )
         try:
             text = (root / f).read_text(encoding="utf-8")
         except UnicodeDecodeError:
@@ -339,6 +432,9 @@ def missing_files(root: Path = ROOT) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["--windows-fetch"] and len(argv) == 4:
+        print("\n".join(windows_fetch(ROOT, *argv[1:])))
+        return 0
     if "--write" not in argv and "--check" not in argv:
         print(__doc__)
         return 1
@@ -364,7 +460,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {rel}", file=sys.stderr)
             for line in missing_files():
                 print(f"  {line}", file=sys.stderr)
-        problems = page_problems()
+        problems = page_problems() + shared_problems()
         if problems:
             print("Example-project pages:", file=sys.stderr)
             for line in problems:

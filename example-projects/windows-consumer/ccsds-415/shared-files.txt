@@ -1,0 +1,11 @@
+# The files this project has in common with the RPM one, which is their only
+# home in the repository. The command that fetches this project unpacks them
+# beside this file; in a clone, CMakeLists.txt and make.ps1 find them there.
+from ../../rpm-consumer/ccsds-415
+main.cpp
+plot.py
+report.cpp
+run.cpp
+run.hpp
+scene_check.cpp
+tui.cpp

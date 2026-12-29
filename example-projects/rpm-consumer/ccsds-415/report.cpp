@@ -10,7 +10,11 @@
 #include <cstdlib>
 #include <cstring>
 #ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <io.h>
+#include <windows.h>
 #else
 #include <unistd.h>
 #endif
@@ -36,6 +40,16 @@ bool
 is_terminal (std::FILE *f)
 {
 #ifdef _WIN32
+  // Once: the console reads what follows as UTF-8 and as escape sequences,
+  // which Windows Terminal does by itself and the old console only on request.
+  static const bool ready = [] {
+    SetConsoleOutputCP (CP_UTF8);
+    const HANDLE out = GetStdHandle (STD_OUTPUT_HANDLE);
+    DWORD mode = 0;
+    return GetConsoleMode (out, &mode)
+           && SetConsoleMode (out, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+  }();
+  (void)ready;
   return _isatty (_fileno (f)) != 0;
 #else
   return isatty (fileno (f)) != 0;

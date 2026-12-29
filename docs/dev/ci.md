@@ -184,6 +184,11 @@ it, to the commit this prints for the new version:
 git ls-remote https://github.com/just-buildit/just-runit.git 'v0.20.0^{}'
 ```
 
+The Windows 415 project's `install-deps.ps1` names the same commit, with the
+hashes of the three files it takes from it, because it runs that installer on
+users' machines. The same test holds it to the jobs' commit, so it moves with
+them.
+
 `test_every_job_checks_out_the_same_just_runit` holds the refs to one full
 commit. Nothing holds them to `CI_JB_VERSION`: that would turn the repin
 branch red with no way for the run to fix it.

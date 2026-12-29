@@ -480,6 +480,13 @@ jobs:
     - name: Consume the packaged zip (find_package, static + shared)
       run: make package-c-smoke VERSION=ci
 
+    # The C++ 415 project (example-projects/windows-consumer/ccsds-415), got
+    # with its page's own command and built with nothing else around it
+    # against that zip, through the README's commands.
+    - name: The C++ 415 project, as a user gets it, against the zip
+      shell: pwsh
+      run: tests/install/windows-project.ps1 -Zip dist/doppler-ci-windows-x86_64.zip
+
     # The vcpkg face, from the in-repo overlay port and the clang-cl triplet
     # (packaging/vcpkg/). vcpkg is the runner image's own, at
     # VCPKG_INSTALLATION_ROOT. It builds the checkout a second time, in a

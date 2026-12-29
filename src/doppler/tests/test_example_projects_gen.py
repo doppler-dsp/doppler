@@ -9,6 +9,7 @@ added to a project cannot be forgotten, only left unregenerated, and
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -248,3 +249,43 @@ def test_a_project_the_release_lacks_says_so_and_links_nothing(
     assert '--8<-- "example-projects/q/Makefile"' in q
     p = pages["docs/example-projects/p.md"]
     assert "archive/refs/tags/v1.2.3.tar.gz" in p
+
+
+def test_a_readme_that_fetches_its_project_is_the_only_one_that_does(
+    tmp_path: Path,
+) -> None:
+    """The page includes the README's body, so a generated block beside it
+    would be the command twice."""
+    g = _gen()
+    root = _repo(tmp_path)
+    (root / "example-projects" / "p" / "README.md").write_text(
+        "# p\n\n<!-- --8<-- [start:body] -->\n```sh\n"
+        "curl -fsSL https://x.org/d/archive/refs/tags/v1.2.3.tar.gz | tar -x\n"
+        "```\n<!-- --8<-- [end:body] -->\n"
+    )
+    page = g.render(root)["docs/example-projects/p.md"]
+    assert '--8<-- "example-projects/p/README.md:body"' in page
+    assert "Get the code" not in page and "refs/tags" not in page
+    assert '--8<-- "example-projects/p/main.c"' in page
+
+
+def test_the_release_stamps_the_415_readmes_fetch() -> None:
+    """The version in the block is the release's: gen_doc_versions reads the
+    file, and changes every version in the command."""
+    sys.path.insert(0, str(REPO / "scripts"))
+    import gen_doc_versions as v
+
+    readme = REPO / "example-projects/rpm-consumer/ccsds-415/README.md"
+    assert readme in v.pages()
+    text = readme.read_text(encoding="utf-8")
+    now = v.current_version()
+    new = v.render(text, "98.7.6")
+    fetch = next(x for x in g_fences(new) if "tar -xz" in x)
+    assert "tags/v98.7.6.tar.gz" in fetch
+    assert "doppler-98.7.6/example-projects" in fetch
+    assert now not in fetch
+
+
+def g_fences(text: str) -> list[str]:
+    """The text of every fence of a page."""
+    return re.findall(r"^```\w+\n(.*?)^```", text, re.M | re.S)

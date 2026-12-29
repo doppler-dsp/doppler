@@ -7,25 +7,11 @@ GitHub shows this page without the code it includes.
 <a href="https://doppler-dsp.github.io/doppler/example-projects/rpm-consumer/ccsds-415/">Read it on the documentation site</a>.
 </p>
 
-## Get the code
-
-The files are listed [at the bottom of this page](#the-files). The tabs there show the project on the development branch; this fetches the project's folder from the latest release, which can differ from them until the next release:
-
-<!-- doc-version:start -->
-
-<!-- docs-snippet: no-exec=downloads the release tarball; the clean-container walk (tests/install) runs it for real -->
-```sh
-curl -fsSL https://github.com/doppler-dsp/doppler/archive/refs/tags/v0.95.0.tar.gz \
-  | tar -xz --strip-components=3 doppler-0.95.0/example-projects/rpm-consumer/ccsds-415
-```
-
-Or browse [`example-projects/rpm-consumer/ccsds-415/`](https://github.com/doppler-dsp/doppler/tree/v0.95.0/example-projects/rpm-consumer/ccsds-415).
-
-<!-- doc-version:end -->
-
 --8<-- "example-projects/rpm-consumer/ccsds-415/README.md:body"
 
 ## The files
+
+As they are on the development branch.
 
 === "CMakeLists.txt"
 

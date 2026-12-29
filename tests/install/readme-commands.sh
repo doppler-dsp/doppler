@@ -7,10 +7,10 @@
 #   Makefile reads each with ?=, so the commands run unchanged.
 #
 # A page states what works, so every command on it must exit 0. The
-# commands are DISCOVERED -- each `make ...` in a ```sh fence and each in an
-# inline code span -- so a command added to the page is run the day it is
-# added. A command this script cannot run headless is skipped by name
-# below, with its reason; nothing else is.
+# commands are DISCOVERED -- every command in a ```sh fence, and each
+# `make ...` in an inline code span -- so a command added to the page is run
+# the day it is added. A command this script cannot run headless is skipped
+# by name below, with its reason; nothing else is.
 #
 # EXPECTED_FAIL rows are commands the page does NOT show: a known defect's
 # reproducer, required to fail WITH the line its defect prints (any other
@@ -30,16 +30,17 @@ die() { echo "FAIL: $*" >&2; exit 1; }
 # library's validation, not here.
 EXPECTED_FAIL=()
 
-# Every `make ...` on the page: fenced sh lines (a trailing comment cut), and
-# inline code spans.
+# Every command on the page: fenced sh lines (a continued line joined, a
+# trailing comment cut), and `make ...` in inline code spans.
 mapfile -t cmds < <(
     {
-        awk '/^```sh/{f=1; next} /^```/{f=0} f && /^make /' "$readme" \
-            | sed -e 's/[[:space:]]*#.*$//'
+        awk '/^```sh/{f=1; next} /^```/{f=0} f && NF' "$readme" \
+            | sed -e ':a' -e '/\\$/{N; s/\\\n *//; ba' -e '}' \
+                  -e 's/[[:space:]][[:space:]]*#.*$//'
         grep -o '`make [^`]*`' "$readme" | tr -d '`'
     } | sed -e 's/[[:space:]]*$//' | awk 'NF && !seen[$0]++'
 )
-[ "${#cmds[@]}" -gt 0 ] || die "no make command found in $readme"
+[ "${#cmds[@]}" -gt 0 ] || die "no command found in $readme"
 
 ran=0
 for c in "${cmds[@]}"; do
@@ -48,7 +49,11 @@ for c in "${cmds[@]}"; do
             "make rpm-consumer-check")
             echo "skip: $c -- the repository's target, run by CI as itself"
             continue ;;
-        "make install-deps"*)
+        "curl "*"| tar -xz "* | "cd ccsds-415")
+            echo "skip: $c -- fetches the project and enters it, and this" \
+                 "runs in its folder; make rpm-walk runs it"
+            continue ;;
+        "./install-deps.sh"* | "make install-deps"*)
             echo "skip: $c -- installs with dnf; make rpm-walk and" \
                  "package-linux-smoke run it"
             continue ;;

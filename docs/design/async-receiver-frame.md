@@ -5,7 +5,7 @@ description: "The async receiver built from a frame description: the frame it re
 # The async receiver, built from a frame description
 
 > [!NOTE]
-> **Designed, not built yet.** The owner agreed to it on 2026-12-28.
+> **The description part is built** (a length in the frame, its marker and its longest frame); the reader, the receiver and the coding are not yet. The owner agreed to it on 2026-12-28.
 > [#4214](https://github.com/doppler-dsp/doppler/issues/4214) has the state
 > of the work.
 
@@ -47,7 +47,7 @@ The pool gives the same for each receiver, whose number comes first: `pool.frame
 
 The receiver adds one thing to [the model](frame-description.md), **a field that counts other fields**, and that page says how.
 
-A 415 frame says its own length in its header, in octets minus one, and today each caller writes those bits by hand.
+A 415 frame says its own length in its header, in octets minus one, and its description fills it in (`set_count`), so no caller writes those bits by hand.
 
 - **Sending:** the field is filled first, since the CRC covers it. A length that does not fit the field is refused.
 - **Receiving:** it is read first of all, since everything after depends on it. A length that no frame can have makes the start a false one.

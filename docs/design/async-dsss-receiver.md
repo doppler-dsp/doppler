@@ -284,11 +284,10 @@ which takes its sync word from field 0 and refuses this description. How the
 receiver will do that itself is [its own page](async-receiver-frame.md). From
 Python each frame is one `FrameDesc`: the header and data field by
 `add_field`, the error control field by `add_derived` and
-`add_stage_over(STAGE_CRC16, "header", "fecf")`.
-`FrameDesc` has no stage that fills a length count, so the frame-length
-field cannot be a derived field; it needs none, because each description
-is one frame of one known length, and the caller writes the count into the
-header's bits. Checked against main's build at 1, 17 and 1,017 data
+`add_stage_over(STAGE_CRC16, "version", "fecf")`. The frame-length field is
+one too, by `add_derived("length", 10)` and
+`set_count("length", "version", "fecf", unit_bits=8, offset=-1)`: the
+description counts its own octets, ahead of the CRC that covers them. Checked against main's build at 1, 17 and 1,017 data
 octets: the length field reads the total minus one, the FECF matches
 232.0-B-4 §4.1.4.2 computed independently, and `crc_ok()` passes.
 `FrameDesc` does not bound the data field at 1,017 octets; the stimulus

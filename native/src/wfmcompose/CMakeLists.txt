@@ -124,6 +124,7 @@ add_executable(test_wfm_compose
     ${CMAKE_SOURCE_DIR}/native/tests/test_wfm_compose.c)
 # the composer reuses synth, which pulls in lo/awgn/pn
 target_link_libraries(test_wfm_compose PRIVATE
+    ccsds_415_frame_core ccsds_415_core
     wfm_compose_core wlan_core cellular_core ofdm_core fft_core conv_core mpsk_core doppler_channel_core wfm_draw_core wfm_dsp_core wfm_frame_core cvt_core wfm_cjson_core
     ccsds_tm_core conv_core rs_core
     wfm_synth_core lo_core awgn_core

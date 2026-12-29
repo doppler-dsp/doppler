@@ -5,6 +5,7 @@
  * clean/off), delays, once-through completion, and repeat looping — all
  * over the reused Phase-A synth engine.
  */
+#include "doppler/ccsds/ccsds_415_frame.h"
 #include "doppler/ccsds_tm/ccsds_tm.h"
 #include "doppler/ccsds_tm/ccsds_tm_frame.h"
 #include "doppler/dp_crc16.h"
@@ -1144,6 +1145,69 @@ test_frame_refuse_text (void)
                   "frame_refuse_text @code: NULL, why names FrameDesc");
   }
   printf ("  dp_wfm_frame_refuse_text refuses every str\n");
+  return 0;
+}
+
+/* The CCSDS 415.1-B-1 description through a scene file. All four of its count
+ * keys are non-zero, so one that is not written or not read changes the length
+ * sent, and the CRC covers that wrong length and passes: only the bits show
+ * it. */
+static int
+test_frame_count_json (void)
+{
+  dp_ccsds_415_frame_t       f;
+  dp_wfm_frame_desc_layout_t lay;
+  uint8_t                    data[8 * 17];
+  DP_REQUIRE (dp_ccsds_415_frame_desc (&f, NULL, 17, NULL) == 0);
+  DP_REQUIRE (dp_wfm_frame_desc_layout (&f.desc, &lay) == 0);
+  for (size_t i = 0; i < sizeof data; i++)
+    data[i] = (uint8_t)(i % 3 == 0);
+  const size_t n     = lay.frame_bits;
+  uint8_t     *sent  = calloc (n, 1);
+  uint8_t     *again = calloc (n, 1);
+  DP_REQUIRE (sent && again);
+  DP_REQUIRE (dp_wfm_frame_assemble_data (&f.desc, NULL, data, sent, n) == n);
+
+  char                *text = dp_wfm_frame_to_json (&f.desc);
+  dp_wfm_frame_desc_t *back = dp_wfm_frame_from_json (text, NULL);
+  DP_REQUIRE_MSG (back != NULL, "the 415 description reads back from JSON");
+  const int k = dp_wfm_frame_field_index (&f.desc, "length");
+  DP_REQUIRE (k >= 0 && dp_wfm_frame_field_index (back, "length") == k);
+  const dp_wfm_field_t *a = &f.desc.field[k], *b = &back->field[k];
+  DP_CHECK_MSG (a->count_first && a->count_fields && a->count_unit
+                    && a->count_offset < 0,
+                "every count key is in play, the offset negative");
+  DP_CHECK (
+      b->count_first == a->count_first && b->count_fields == a->count_fields
+      && b->count_unit == a->count_unit && b->count_offset == a->count_offset);
+  DP_CHECK_MSG (dp_wfm_frame_assemble_data (back, NULL, data, again, n) == n
+                    && memcmp (sent, again, n) == 0,
+                "and sends the same bits, the length included");
+  unsigned v = 0;
+  for (size_t i = 0; i < lay.field_bits[k]; i++)
+    v = 2u * v + again[lay.field_off[k] + i];
+  DP_CHECK_MSG (v == 5u + 17u + 2u - 1u, "octets of the frame, minus one");
+  dp_wfm_frame_free (back);
+  free (text);
+  free (sent);
+  free (again);
+
+  /* An offset an int cannot hold exactly is refused, in its own words. */
+  static const char *const bad[] = { "-1.5", "3000000000", "-3000000000" };
+  for (size_t i = 0; i < sizeof bad / sizeof *bad; i++)
+    {
+      char        json[256];
+      const char *why = NULL;
+      snprintf (json, sizeof json,
+                "{\"fields\":[{\"name\":\"n\",\"bits\":8,"
+                "\"count_fields\":2,\"count_offset\":%s},"
+                "{\"name\":\"d\",\"spec\":\"1010\"}]}",
+                bad[i]);
+      DP_CHECK_MSG (dp_wfm_frame_from_json (json, &why) == NULL && why
+                        && strstr (why, "count_offset"),
+                    bad[i]);
+    }
+  printf ("  a count field reads back from JSON and sends the same bits\n");
   return 0;
 }
 
@@ -6295,6 +6359,8 @@ main (void)
   if (test_source_bits_refuse_text ())
     return 1;
   if (test_frame_refuse_text ())
+    return 1;
+  if (test_frame_count_json ())
     return 1;
   if (test_frame_to_json_copy ())
     return 1;

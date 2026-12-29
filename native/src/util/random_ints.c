@@ -26,7 +26,10 @@ dp_random_ints (size_t n, int64_t low, int64_t high, uint64_t seed,
   uint64_t mask = span;
   for (int k = 1; k < 64; k *= 2)
     mask |= mask >> k;
-  /* The seed is hashed once first, as in dp_random_bytes(). */
+  /* The seed is hashed before the walk, as in dp_random_bytes(), which
+     starts at the first word from it. This starts at the second: a payload
+     and its length drawn with one seed do not depend on each other. */
+  (void)dp_splitmix64 (&seed);
   uint64_t state = dp_splitmix64 (&seed);
   for (size_t i = 0; i < n; i++)
     {

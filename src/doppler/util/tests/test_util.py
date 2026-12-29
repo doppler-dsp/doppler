@@ -37,8 +37,9 @@ def test_is_square_not_circular():
 # seed gives the same data in C and in Python.
 ONE = [30, 97, 57, 116, 8, 171, 65, 94, 238, 241, 108, 61]
 LAST = [55, 113, 162, 178, 167, 10, 194, 93, 156, 4, 215, 1]
-LENGTHS = [287, 495, 377, 938, 594, 981, 780, 188]
-WIDE = [-2431474271005351650, 8182315847015789038, -8388527782048658056]
+LENGTHS = [105, 728, 123, 599, 590, 869, 747, 297]
+WIDE = [-609364008161785752, -8590076126109246761, -8375377846752761734]
+FAR = [729114462312, 245226285178, 618353801814, 1097078540877]
 
 
 def test_random_bytes_are_the_c_librarys():
@@ -56,7 +57,14 @@ def test_random_ints_are_the_c_librarys():
     assert v.dtype == np.int64
     assert v.tolist() == LENGTHS
     assert random_ints(3, -(2**63), 2**63 - 1, seed=1).tolist() == WIDE
+    assert random_ints(4, 0, 2**40).tolist() == FAR
     assert random_ints(3, -4, -4).tolist() == [-4, -4, -4]
+
+
+def test_one_seed_gives_bytes_and_ints_that_are_unrelated():
+    words = random_bytes(512).view("<u8") ^ np.uint64(2**63)
+    numbers = random_ints(64, -(2**63), 2**63 - 1).view(np.uint64)
+    assert not np.isin(words, numbers).any()
 
 
 def test_both_ends_come_up():

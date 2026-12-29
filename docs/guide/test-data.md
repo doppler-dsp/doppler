@@ -20,7 +20,7 @@ print(lengths.tolist())
 ```
 
 ```text
-[287, 495, 377, 938, 594]
+[105, 728, 123, 599, 590]
 ```
 
 The same five lengths in C:
@@ -44,13 +44,14 @@ main (void)
     }
   for (int i = 0; i < 5; i++)
     printf ("%lld\n", (long long)length[i]);
-  return length[0] == 287 ? 0 : 1;
+  return length[0] == 105 ? 0 : 1;
 }
 ```
 
 - **Data for every frame.** Give frame `i` the seed `seed + i`. Neighboring
     seeds give unrelated data, and any frame can be made again without the
-    ones before it.
+    ones before it. One seed does for a frame's payload and its length:
+    `random_bytes` and `random_ints` draw unrelated data from it.
 - **Bits.** `random_ints(n, 0, 1)` gives one bit in each number, and
     `np.unpackbits(random_bytes(n))` gives eight from each byte.
 - **Every number is equally likely.** A draw outside the range is drawn

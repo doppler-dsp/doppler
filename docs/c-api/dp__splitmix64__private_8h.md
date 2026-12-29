@@ -84,7 +84,7 @@ _SplitMix64: the library's one step from a counter to 64 random bits._ [More...]
 ## Detailed Description
 
 
-Three things draw with it: `awgn` fills its generator's state from a seed, the composer draws a ranged field from a key (native/src/wfm/wfm\_draw.c), and [**dp\_random\_bytes()**](util__core_8h.md#function-dp_random_bytes) and [**dp\_random\_ints()**](util__core_8h.md#function-dp_random_ints) make test data. Each had, or would have had, its own copy.
+Three things draw with it: `awgn` fills its generator's state from a seed, the composer draws a ranged field from a key (native/src/wfm/wfm\_draw.c), and [**dp\_random\_bytes()**](util__core_8h.md#function-dp_random_bytes) and [**dp\_random\_ints()**](util__core_8h.md#function-dp_random_ints) make test data.
 
 
 The state is a counter: a call adds a fixed odd number to it and returns a hash of the sum. So any 64-bit value is a good start, and the sequence repeats only after 2^64 calls. Two starts that differ by a multiple of that number give the same sequence, shifted: hash a seed once before you walk from it, where two seeds must not meet.

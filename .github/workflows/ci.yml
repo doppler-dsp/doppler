@@ -219,7 +219,7 @@ jobs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         repository: just-buildit/just-runit
-        ref: 2feb40d57acfaca7707db8b497c1883fe6658e85  # v0.20.0
+        ref: b7925893bf907c939343a8f34bd94cbd453ee7a3  # v0.28.0
         path: build/just-runit
 
     - name: Check ISO 8601 parity with just-runit
@@ -463,6 +463,13 @@ jobs:
     - name: Build + package the C library
       run: make package-c-tarball VERSION=ci
 
+    # The C++ 415 project (example-projects/windows-consumer/ccsds-415): its
+    # README's first block, as a reader pastes it, on a machine with no make,
+    # against that zip and with nothing else around it.
+    - name: The C++ 415 project, as a user gets it, against the zip
+      shell: pwsh
+      run: tests/install/windows-project.ps1 -HideMake -Zip dist/doppler-ci-windows-x86_64.zip
+
     - name: No compiler-rt complex helpers in the objects
       run: make complex-helpers-check
 
@@ -473,9 +480,19 @@ jobs:
         NATS_FLAGS_DB=build/libnats-vendor/compile_commands.json
 
     # bootstrap-winget runs this suite too, on a newer clang-cl. This is the
-    # compiler the release builds the x64 zip and wheels with.
-    - name: C suite
-      run: make test
+    # compiler the release builds the x64 zip and wheels with. The broker is
+    # bootstrap.toml's, installed as a contributor installs it (#3907).
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        repository: just-buildit/just-runit
+        ref: b7925893bf907c939343a8f34bd94cbd453ee7a3  # v0.28.0
+        path: just-runit
+    - name: install-deps.ps1 installs [nats.winget]
+      run: >-
+        pwsh -NoProfile -File just-runit/src/just_runit/install-deps.ps1
+        -File bootstrap.toml -Group nats -Yes
+    - name: C suite, with a broker
+      run: pwsh -NoProfile -File scripts/windows-nats-suite.ps1
 
     - name: Consume the packaged zip (find_package, static + shared)
       run: make package-c-smoke VERSION=ci
@@ -609,7 +626,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         repository: just-buildit/just-runit
-        ref: 2feb40d57acfaca7707db8b497c1883fe6658e85  # v0.20.0
+        ref: b7925893bf907c939343a8f34bd94cbd453ee7a3  # v0.28.0
         path: just-runit
     - name: install-deps.ps1 -DryRun names the Windows toolchain
       shell: pwsh
@@ -674,6 +691,15 @@ jobs:
           -File bootstrap.toml -Group dev -Yes
         exit $LASTEXITCODE
 
+    # The broker the nats:// tests need, as `jrx install-deps -Group nats`
+    # installs it. The next step's suite checks the version (#3907).
+    - name: install-deps.ps1 installs [nats.winget]
+      shell: pwsh
+      run: |
+        pwsh -NoProfile -File just-runit/src/just_runit/install-deps.ps1 `
+          -File bootstrap.toml -Group nats -Yes
+        exit $LASTEXITCODE
+
     # PATH and the Pythons are made what a provisioned box has, and checked,
     # by scripts/windows-plain-shell.ps1: the one copy of that rule, whose
     # header says what goes and why. With the runner's standalone LLVM off
@@ -692,7 +718,7 @@ jobs:
           Write-Output '::error::this step needs a uv that is not the pin'; exit 1 }
         ./scripts/windows-plain-shell.ps1 -Phase Compiler
         if ($LASTEXITCODE -ne 0) { exit 1 }
-        make test
+        ./scripts/windows-nats-suite.ps1
         if ($LASTEXITCODE -ne 0) { exit 1 }
         make complex-helpers-check
         if ($LASTEXITCODE -ne 0) { exit 1 }
@@ -728,7 +754,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         repository: just-buildit/just-runit
-        ref: 2feb40d57acfaca7707db8b497c1883fe6658e85  # v0.20.0
+        ref: b7925893bf907c939343a8f34bd94cbd453ee7a3  # v0.28.0
         path: just-runit
 
     # Before anything is installed: what a run here owes to the image and
@@ -786,29 +812,14 @@ jobs:
         }
         exit $rc
 
-    # The four nats:// tests skip without a broker, and a skip reads as a
-    # pass (#3907). bootstrap.toml has both pins: the version in the [nats.*]
-    # commands, this archive's hash in [nats-arm64.winget]. Not from winget,
-    # because install-deps.ps1 takes no version.
-    - name: The pinned nats-server, for the nats:// tests
+    # What a contributor's `jrx install-deps -Group nats` does. The suite step
+    # below checks the version and that the four nats:// tests ran (#3907).
+    - name: install-deps.ps1 installs [nats.winget]
       shell: pwsh
       run: |
-        $toml = Get-Content -Raw bootstrap.toml
-        $sha = [regex]::Match($toml, '(?m)^\[nats-arm64\.winget\]\r?\n(?:#.*\n)*sha256 = "([0-9a-f]{64})"').Groups[1].Value
-        if (-not $sha) { Write-Output '::error::bootstrap.toml has no sha256 in [nats-arm64.winget]'; exit 1 }
-        $pins = @([regex]::Matches($toml, '"v=(\d+\.\d+\.\d+); d=\$\{NATS_BIN_DIR') |
-          ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-        if ($pins.Count -ne 1) { Write-Output "::error::bootstrap.toml pins $($pins.Count) nats-server versions"; exit 1 }
-        $name = "nats-server-v$($pins[0])-windows-arm64"
-        $dir = Join-Path $env:RUNNER_TEMP 'nats'
-        New-Item -ItemType Directory -Force $dir | Out-Null
-        Invoke-WebRequest -MaximumRetryCount 5 -RetryIntervalSec 2 -OutFile "$dir\n.zip" `
-          "https://github.com/nats-io/nats-server/releases/download/v$($pins[0])/$name.zip"
-        $got = (Get-FileHash "$dir\n.zip" -Algorithm SHA256).Hash
-        if ($got -ne $sha) { Write-Output "::error::$name.zip is $got, not the sha256 in bootstrap.toml's [nats-arm64.winget]"; exit 1 }
-        Expand-Archive "$dir\n.zip" $dir
-        "NATS_DIR=$dir\$name" >> $env:GITHUB_ENV
-        & "$dir\$name\nats-server.exe" --version
+        pwsh -NoProfile -File just-runit/src/just_runit/install-deps.ps1 `
+          -File bootstrap.toml -Group nats -Yes
+        exit $LASTEXITCODE
 
     # The shared Compiler phase asks that make's clang-cl be its Visual
     # Studio's own, for any architecture. This job also needs both to be ARM64,
@@ -860,21 +871,14 @@ jobs:
           if (-not ($said -match $want)) { Write-Output "::error::MSVC_ARCH=x64 printed no line like '$want'"; exit 1 }
         }
 
-    # The variable makes a broker that does not answer red, before the suite
-    # or after it: the work queues were then not checked (nats_streams.py).
     - name: make test from a plain PowerShell, with a broker
       shell: pwsh
-      env:
-        NATS_STREAMS_REQUIRE: "1"
       run: |
         . ./scripts/windows-plain-shell.ps1 -Phase Path
-        $env:Path = "$env:NATS_DIR;$env:Path"
-        make nats-up
-        if ($LASTEXITCODE -ne 0) { exit 1 }
         $log = Join-Path $env:RUNNER_TEMP 'make-test.log'
-        make test 2>&1 | Tee-Object -FilePath $log
+        ./scripts/windows-nats-suite.ps1 -Log $log
         $rc = $LASTEXITCODE
-        make nats-down
+        if (-not (Test-Path $log)) { exit 1 }
         # What the percentage hides: ctest counts a skipped test as passed.
         $t = Get-Content $log
         function Count([string]$Re) { @($t | Where-Object { "$_" -match $Re }).Count }
@@ -883,15 +887,10 @@ jobs:
         $not = if ($here) { $here.Matches.Groups[1].Value } else { 0 }
         $line = "registered $all, passed $(Count '^\s*\d+/\d+ Test .*\sPassed\s'), " +
           "failed $(Count '^\s*\d+/\d+ Test .*\*\*\*(?!Skipped)'), " +
-          "skipped $(Count '^\s*\d+/\d+ Test .*\*\*\*Skipped'), of them not_here $not; make test exited $rc"
+          "skipped $(Count '^\s*\d+/\d+ Test .*\*\*\*Skipped'), of them not_here $not; the suite step exited $rc"
         Write-Output $line
         $line >> $env:GITHUB_STEP_SUMMARY
         if ($rc -ne 0) { exit 1 }
-        foreach ($n in 'test_wfm_sink', 'test_stream_nats_core',
-                       'test_stream_nats_close', 'test_tlm_sink') {
-          if (-not (Count "Test\s+#\d+: $n \.+\s+Passed")) {
-            Write-Output "::error::$n did not run, with a broker up"; exit 1 }
-        }
         # The skips are held as a set, so a test that stops running here is
         # seen, and so is one that starts to. The first three decide at run
         # time; the rest are registered not_here (dp_test_not_here), and
@@ -994,7 +993,7 @@ jobs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         repository: just-buildit/just-runit
-        ref: 2feb40d57acfaca7707db8b497c1883fe6658e85  # v0.20.0
+        ref: b7925893bf907c939343a8f34bd94cbd453ee7a3  # v0.28.0
         path: build/just-runit
 
     - name: Check ISO 8601 parity with just-runit

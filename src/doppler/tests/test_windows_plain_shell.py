@@ -234,6 +234,13 @@ def test_every_job_checks_out_the_same_just_runit() -> None:
     assert "" not in refs, "just-runit without a ref, or cloned in a run:"
     assert len(set(refs)) == 1, f"several commits: {sorted(set(refs))}"
     assert re.fullmatch(r"[0-9a-f]{40}", refs[0]), f"not a commit: {refs[0]}"
+    # The Windows 415 project runs the same installer on users' machines.
+    project = (
+        repo_root(__file__)
+        / "example-projects/windows-consumer/ccsds-415/install-deps.ps1"
+    ).read_text(encoding="utf-8")
+    pin = re.search(r"^\$justRunit = '(\w+)'", project, re.MULTILINE)
+    assert pin and pin[1] == refs[0], f"{pin and pin[1]} is not {refs[0]}"
 
 
 @pytest.mark.parametrize(

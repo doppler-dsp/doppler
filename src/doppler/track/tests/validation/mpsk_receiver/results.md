@@ -422,7 +422,7 @@ Built with the DTTL at M = 2, the receiver runs it on the in-phase rail alone (`
 
 It does, and pays for it in time: from a quarter turn, 90% have settled by 346 symbols against 109.
 
-**Does it hold through a stretch with no transitions?** The 415.1-B-1 frame opens with 275 of them. Each row runs the same 24000 starts of 30 frames, about 65 hours at 3,000 symbols a second. A slip while the loops pull in is part of acquiring; one after is a lost symbol count. The line between them is the receiver's own settle time, `dp_mpsk_receiver_get_settle_time()`, and the table moves it a factor of two either way:
+**Does it hold through a stretch with no transitions?** The gaps of a 415.1-B-1 link are 275 of them each. Each row runs the same 24000 starts of 30 gaps, about 65 hours at 3,000 symbols a second. A slip while the loops pull in is part of acquiring; one after is a lost symbol count. The line between them is the receiver's own settle time, `dp_mpsk_receiver_get_settle_time()`, and the table moves it a factor of two either way:
 
 | timing loop | settle time, symbols | slips | after half of it | after it | after twice it | after both locks |
 |---|---|---|---|---|---|---|
@@ -430,7 +430,7 @@ It does, and pays for it in time: from a quarter turn, 90% have settled by 346 s
 | in-phase (`AsyncDsssReceiver`) | 778 | 686 | 686 | 159 | 6 | 21 |
 
 
-The slips after the settle time: how long after it they come, and where in the frame the strobe left its symbol. `drift` is the strobe's rms move across the stretch and `jitter` its rms error in data:
+The slips after the settle time: how long after it they come, and where in the period the strobe left its symbol. `drift` is the strobe's rms move across the stretch and `jitter` its rms error in data:
 
 | timing loop | starts with one | 50% / 90% / last, symbols after | left in the stretch / in data | drift, symbols | jitter, symbols |
 |---|---|---|---|---|---|
@@ -556,7 +556,7 @@ Claims a caller may rely on. A failure here is a regression, not a new finding �
 | PASS | every as-built pull-in transient ends inside the 2000 symbols the scored window skips (longest 700: M=8, m_out=4, 20.0 dB, iandd), so no rate in this report scores the transient |
 | PASS | the corrected rectangle bank makes no more pull-in errors than the sampled one on any of 12 rows, paired over identical draws at 95% (worst ratio 1.04) |
 | PASS | the in-phase DTTL settles from every starting carrier phase, a quarter turn included, and never slips on data after (8000 starts at 4 dB) |
-| PASS | over a frame with 275 symbols of no transitions the in-phase DTTL slips after both locks on fewer starts than the DTTL on both rails: of the 119 starts where one slips and the other does not, 19 are the in-phase loop's (paired sign test: at most 0.26 of them at 99%, against 0.5 for no difference) |
+| PASS | over gaps of 275 symbols with no transitions the in-phase DTTL slips after both locks on fewer starts than the DTTL on both rails: of the 119 starts where one slips and the other does not, 19 are the in-phase loop's (paired sign test: at most 0.26 of them at 99%, against 0.5 for no difference) |
 | PASS | m_out = 2 with the rectangle acquires on 32/32 seeds at 14 dB Es/N0 (QPSK, sps = 8; excess +1.23 dB) — C13's 'fails about half the time' was the dead zone |
 | PASS | m_out = 2 with the rectangle acquires on 32/32 seeds at 18 dB Es/N0 (QPSK, sps = 8; excess +2.40 dB) — C13's 'fails about half the time' was the dead zone |
 | PASS | M=2 at its SER = 1e-3 anchor (6.79 dB): halving m_out costs +0.28 dB of loss — never free, as C12 says, but not its 1.7 / 1.6 / 3.0 |

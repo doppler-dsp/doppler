@@ -995,7 +995,7 @@ adr_build_track_chain (dp_async_dsss_receiver_state_t *s, size_t segments,
   /* DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING: 0.005 was chosen with Gardner
      (dsss_receiver_core.c's own dsss_rx_build_chain). What the in-phase
      DTTL does at it over the 415.1-B-1 frame is measured by
-     validate_mpsk_receiver_dttl --frames
+     validate_mpsk_receiver_dttl --gaps
      (docs/design/async-dsss-receiver.md, "The demodulator's loops"). */
   /* `n` is inside dp_ratesync_m_ok(): create() derives it
      (dp_mpsk_rx_derive_m_out) and configure_chain_raw() refuses outside it, so

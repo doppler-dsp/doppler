@@ -289,6 +289,86 @@ def test_a_newer_uv_still_runs_the_scripts(tmp_path: Path) -> None:
     assert _value(r) == f"3.12 {uv} run --no-config --no-project python"
 
 
+# What makes the python3 on PATH one that cannot run a script that reads
+# TOML: this Python, less its parsers (3.10), or by its own word too old.
+_OLD = {
+    "3.10": "sys.modules.update(tomllib=None, tomli=None)",
+    "3.6": "sys.version_info = (3, 6, 8, 'final', 0)",
+}
+
+
+def _old_python3(tmp_path: Path, version: str) -> str:
+    """A PATH whose ``python3`` is as good as *version*."""
+    site = tmp_path / "old" / "site"
+    site.mkdir(parents=True)
+    (site / "sitecustomize.py").write_text(
+        f"import sys; {_OLD[version]}", encoding="utf-8"
+    )
+    _script(
+        tmp_path / "old" / "bin" / "python3",
+        f'PYTHONPATH="{site}" exec "{sys.executable}" "$@"\n',
+    )
+    return f"{tmp_path}/old/bin:{os.environ['PATH']}"
+
+
+def _uv_with_a_newer_one(tmp_path: Path) -> Path:
+    """A uv that answers to a request for 3.11 or later, and logs it."""
+    return _script(
+        tmp_path / "uv",
+        f'echo "$@" >> {tmp_path}/asked\n'
+        'case "$*" in "run --no-config --no-project --python >=3.11 python "*)'
+        f' shift 6; exec "{sys.executable}" "$@" ;; esac\nexit 2\n',
+    )
+
+
+@simulated
+@pytest.mark.parametrize("version", sorted(_OLD))
+def test_an_older_python3_asks_through_uv(
+    tmp_path: Path, version: str
+) -> None:
+    """Failing case: every goal starts with a traceback, UV_PYTHON is empty,
+    and uv picks an interpreter by itself (#4249)."""
+    uv = _uv_with_a_newer_one(tmp_path)
+    path = _old_python3(tmp_path, version)
+    r = _ask(tmp_path, "$(UV_PYTHON)", f"UV={uv}", PATH=path)
+    want = _ask(tmp_path, "$(UV_PYTHON)", f"UV={uv}")
+    assert _value(r) == _value(want) != ""
+    assert not r.stderr, r.stderr
+    asked = (tmp_path / "asked").read_text(encoding="utf-8").splitlines()
+    # Once: a python3 that will do, as in the second run, asks nothing.
+    assert sum("python_versions.py" in a for a in asked) == 1, asked
+
+
+@simulated
+def test_no_python3_at_all_asks_through_uv(tmp_path: Path) -> None:
+    """A clean AlmaLinux 8 (#4250). The script itself, on a PATH that holds
+    uv and nothing else, since make needs its other tools."""
+    _uv_with_a_newer_one(tmp_path)
+    script = ["/bin/sh", "scripts/newer-python.sh"]
+    r = subprocess.run(
+        [*script, "scripts/python_versions.py", "--primary"],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        env={"PATH": str(tmp_path)},
+    )
+    assert (r.returncode, r.stderr) == (0, ""), r.stderr
+    assert re.fullmatch(r"3\.\d+\n", r.stdout), r.stdout
+
+
+@simulated
+def test_an_older_python3_and_no_uv_say_so_in_one_line(tmp_path: Path) -> None:
+    uv = f"UV={tmp_path / 'no-such-uv'}"
+    path = _old_python3(tmp_path, "3.10")
+    r = _ask(tmp_path, "$(PY3)", uv, PATH=path)
+    said = [ln for ln in r.stderr.splitlines() if "3.11 or later" in ln]
+    assert len(said) == 1 and "installs uv" in said[0], r.stderr
+    assert "Traceback" not in r.stderr, r.stderr
+    # A caller's own UV_PYTHON is never worked out, so nothing is said.
+    r = _ask(tmp_path, "$(UV_PYTHON)", uv, PATH=path, UV_PYTHON="3.12")
+    assert _value(r) == "3.12" and not r.stderr, r.stderr
+
+
 def _git(root: Path) -> str:
     """A Git tree with its sh.exe; returns the directory that holds it."""
     sh = _script(root / "usr" / "bin" / "sh.exe", "exit 1\n")

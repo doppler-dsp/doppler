@@ -259,6 +259,43 @@ size_t dp_frame_bits_max_out(dp_frame_state_t *state, size_t n);
 size_t dp_frame_bits(dp_frame_state_t *state, size_t n, uint8_t *out, size_t max_out);
 
 /**
+ * @brief Materialise @p n consecutive frames, or say why there are none.
+ *
+ * @ref dp_frame_bits for a description being built: it writes the same bits,
+ * and where that returns 0 because there is no frame to repeat, this refuses
+ * with a reason. A frame with an open data field has no bits of its own; the
+ * source that sends it gives each frame its data.
+ *
+ * @param state    The frame.
+ * @param n        Frame repetitions; 0 writes nothing and is never refused.
+ * @param out      Output, one bit per byte.
+ * @param max_out  Capacity of @p out; the write is truncated to whole frames
+ *                 that fit rather than overrunning.
+ * @param why      On refusal, receives a static sentence; may be NULL.
+ * @return Bits written, or SIZE_MAX with @p why set for a description not
+ *         built or with an open data field.
+ *
+ * @code
+ * >>> import numpy as np
+ * >>> from doppler.wfm import FrameDesc
+ * >>> d = FrameDesc(sync=np.array([1, 0, 1, 1], np.uint8))
+ * >>> d.build()
+ * >>> d.bits(2).tolist()       # counts FRAMES, tiled the way a capture is
+ * [1, 0, 1, 1, 1, 0, 1, 1]
+ * >>> d = FrameDesc(sync=np.array([1, 0, 1, 1], np.uint8))
+ * >>> d.add_data("data", 8)
+ * 2
+ * >>> d.build()
+ * >>> d.bits()
+ * Traceback (most recent call last):
+ * ...
+ * ValueError: the frame has a data field: give its data to the source, data=
+ *
+ * @endcode
+ */
+size_t dp_frame_desc_bits(dp_frame_state_t *state, size_t n, uint8_t *out, size_t max_out, const char **why);
+
+/**
  * @brief Bits @ref dp_frame_bits_data will write for @p data_len data bits.
  *
  * @param state     The frame.
@@ -509,7 +546,7 @@ int dp_frame_add_stage(dp_frame_state_t *state, int kind, uint32_t first_field,
  * field has no bits until a source draws them, so the description is laid out
  * from its lengths and its stages are proved runnable over a chunk that is
  * thrown away. It then has no single frame, so @ref dp_frame_bits writes
- * none, while @ref dp_frame_deframe and @ref dp_frame_check work as for any
+ * none and @ref dp_frame_desc_bits refuses, while @ref dp_frame_deframe and @ref dp_frame_check work as for any
  * other -- a receiver needs the data field's length and nothing else.
  *
  * The inner encoder starts from the all-zero register on every build: a

@@ -119,6 +119,22 @@ nogil = true
 class_name = "FrameDesc"
 create_fn = "dp_frame_create_desc"
 
+# Frame's bits(count), which a description may have no answer to: before
+# build(), and with a data field, whose bits come from the source (#4248).
+# SIZE_MAX is that refusal, so bits(0) is still an empty array.
+[[frame.views.methods]]
+name = "bits"
+fn = "dp_frame_desc_bits"
+max_out_fn = "dp_frame_bits_max_out"
+arg_type = "void"
+return_type = "uint8_t"
+variable_output = true
+pass_capacity = true
+nogil = true
+error_sentinel = "SIZE_MAX"
+why = true
+error = "ValueError"
+
 # One period of the 415.1-B-1 stimulus (#3312), described by the C function
 # that the C callers use, so the period is stated once. Its data field is
 # drawn, not fixed, so it has no single frame to repeat: `bits` takes the data
@@ -301,7 +317,7 @@ params = [
 
 [[frame.methods]]
 name = "build"
-doc = "Lay out and materialise a description. Where a description is checked: one that cannot produce its own bits is not a frame. Separate from the constructor only because the description arrives over several calls and there is no earlier moment at which it is complete. A description with a data field builds too, laid out from its lengths with its stages proved runnable over a discarded chunk: it has no single frame, so bits() returns none, while deframe() and check() work. Raises if it is empty, unbuildable, names a stage no kernel here covers, or was already built."
+doc = "Lay out and materialise a description. Where a description is checked: one that cannot produce its own bits is not a frame. Separate from the constructor only because the description arrives over several calls and there is no earlier moment at which it is complete. A description with a data field builds too, laid out from its lengths with its stages proved runnable over a discarded chunk: it has no single frame, so bits() refuses, while deframe() and check() work. Raises if it is empty, unbuildable, names a stage no kernel here covers, or was already built."
 arg_type = "void"
 return_type = "int"
 status_return = true

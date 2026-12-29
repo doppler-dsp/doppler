@@ -1511,6 +1511,7 @@
 * **dp\_frame\_create\_desc** ([**frame\_core.h**](frame__core_8h.md))
 * **dp\_frame\_deframe** ([**frame\_core.h**](frame__core_8h.md))
 * **dp\_frame\_deframe\_max\_out** ([**frame\_core.h**](frame__core_8h.md))
+* **dp\_frame\_desc\_bits** ([**frame\_core.h**](frame__core_8h.md))
 * **dp\_frame\_destroy** ([**frame\_core.h**](frame__core_8h.md))
 * **dp\_frame\_field\_bits** ([**frame\_core.h**](frame__core_8h.md))
 * **dp\_frame\_field\_index** ([**frame\_core.h**](frame__core_8h.md))

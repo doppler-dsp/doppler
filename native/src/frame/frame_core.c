@@ -149,6 +149,22 @@ dp_frame_bits (dp_frame_state_t *state, size_t n, uint8_t *out, size_t max_out)
   return n * state->nbits;
 }
 
+size_t
+dp_frame_desc_bits (dp_frame_state_t *state, size_t n, uint8_t *out,
+                    size_t max_out, const char **why)
+{
+  if (n != 0 && (!state || !state->one))
+    {
+      if (why)
+        *why = state && state->built
+                   ? "the frame has a data field: give its data to the "
+                     "source, data="
+                   : "the frame is not built: call build() first";
+      return SIZE_MAX;
+    }
+  return dp_frame_bits (state, n, out, max_out);
+}
+
 /* Bits of the built description's data field; 0 with none. */
 static size_t
 data_field_bits (const dp_frame_state_t *state)

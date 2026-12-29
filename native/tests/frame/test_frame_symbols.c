@@ -28,6 +28,7 @@ const jm_any_fn jm_bound_symbols_frame[] = {
     (jm_any_fn)dp_frame_destroy,
     (jm_any_fn)dp_frame_bits_max_out,
     (jm_any_fn)dp_frame_bits,
+    (jm_any_fn)dp_frame_desc_bits,
     (jm_any_fn)dp_frame_bits_data_max_out,
     (jm_any_fn)dp_frame_bits_data,
     (jm_any_fn)dp_frame_crc_ok,

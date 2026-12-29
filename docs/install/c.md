@@ -272,8 +272,12 @@ the arm64 packages):
     `/usr/lib/<triplet>/cmake` only once it knows the compiler's triplet, so
     `project(x NONE)`, or a `find_package(doppler)` placed above `project()`,
     does not find it.
-- **A version the install satisfies.** `find_package(doppler X.Y.Z)` is
-    refused when the installed release is older than the one you ask for.
+- **The minor version you ask for.** `find_package(doppler X.Y.Z)` takes
+    `X.Y.Z` or a later patch release of `X.Y`. It refuses any other minor
+    version, older or newer, because a minor release may change a function's
+    arguments: raise the number when you upgrade. A range has to stay
+    inside one minor version, as `X.Y...<X.Z` does with `Z` the next minor.
+    Without a number it takes any version.
 
 These are release assets, not an apt or yum repository: upgrading means
 downloading the next release's files.

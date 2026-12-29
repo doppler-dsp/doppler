@@ -144,8 +144,11 @@ typedef struct
  *                       CCSDS 231.0-B-4's, which may have one error in 16
  *                       bits. It starts at most once in 1,928 bits of random
  *                       data, a longer marker far less often
- *                       (dp_syncword_marker_errors()). The property of the
- *                       same name shows the number used.
+ *                       (dp_syncword_marker_errors()). A marker of 12 to 15
+ *                       or 17 to 19 bits is too short for both: the limit on
+ *                       false starts holds the number down, and more of them
+ *                       are missed. The property of the same name shows the
+ *                       number used.
  * @param target_errors  bad frames to count before `enough`; 0 takes the
  *                       `FrameMeter` default.
  * @param conf           confidence of the interval; 0 takes its default.

@@ -82,8 +82,8 @@ convention to drift from the one doppler ships.
 A receiver looks for the last field of known bits ahead of what the CRC
 covers. Here that would be the 16-bit header, so the description says which
 field it is: `dp_wfm_frame_set_marker (&d, "sync")`. The longer marker is the
-safer one: noise matches all 63 bits once in 2⁶³ bits, and all 16 once in
-65,536.
+safer one: the reader takes a marker in either polarity, so noise matches all
+63 bits once in 2⁶² bits, and all 16 once in 32,768.
 
 ### The reader works in bits, so give it bits
 

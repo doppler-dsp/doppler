@@ -98,7 +98,11 @@ binary and falls back to docker, which a container job does not have. Because
 the pin is a `bootstrap.toml` group, `make install-deps` gives a dev box the
 same pinned broker CI tests against
 ([#2712](https://github.com/doppler-dsp/doppler/issues/2712)); before, a dev
-box got no broker at all unless it ran docker.
+box got no broker at all unless it ran docker. On Windows the group is a winget
+package at the same version. The Windows jobs that run the C suite install it
+and run the suite through `scripts/windows-nats-suite.ps1`, which is red when
+a test that needs the broker did not run
+([#3907](https://github.com/doppler-dsp/doppler/issues/3907)).
 
 `ci-extra.sh --fingerprint` prints `rustup`, `cargo` and `nats-server`
 version lines, which the image hashes together with every dpkg package. A
@@ -175,13 +179,13 @@ snapshot alone is not a change.
 
 **just-runit is pinned twice, and the second pin is moved by hand.** That run
 takes just-runit's latest release into `CI_JB_VERSION`. The jobs in `ci.yml`
-that use just-runit outside the image (the two Windows jobs, and the ISO 8601
+that use just-runit outside the image (three Windows jobs, and the ISO 8601
 parity step on Linux and macOS) check it out by commit, in a workflow file the
 run may not push. So when a repin moves `CI_JB_VERSION`, move every `ref:` with
 it, to the commit this prints for the new version:
 
 ```sh
-git ls-remote https://github.com/just-buildit/just-runit.git 'v0.20.0^{}'
+git ls-remote https://github.com/just-buildit/just-runit.git 'v0.28.0^{}'
 ```
 
 `test_every_job_checks_out_the_same_just_runit` holds the refs to one full
@@ -411,10 +415,10 @@ ______________________________________________________________________
 | `pin`                          | plain runner                               | resolves the pinned CI image digests the container jobs run in                                                                                                                                                                                                       |
 | `build-and-test-linux`         | pinned image, one per glibc (22.04, 24.04) | `make build`, `test`, `test-examples`; split from macOS because `container:` is Linux-only and cannot be switched off for a leg                                                                                                                                      |
 | `build-and-test-linux-arm64`   | pinned 24.04 image on an arm64 runner      | `make build`, `test`, `uno-q-check`, `test-sweep` (its x86-calibrated budget printed, not gated; #3847), `test-examples-python`                                                                                                                                      |
-| `build-and-test-windows`       | hosted Windows runner, clang-cl            | the C tarball, `make complex-helpers-check`, `test` on the release's compiler, `package-c-smoke`, `vcpkg-smoke`                                                                                                                                                      |
+| `build-and-test-windows`       | hosted Windows runner, clang-cl            | the C tarball, `make complex-helpers-check`, `test` with a broker on the release's compiler, `package-c-smoke`, `vcpkg-smoke`                                                                                                                                        |
 | `python-windows`               | hosted Windows runner, clang-cl            | `make build`, `pyext`, `test-python`                                                                                                                                                                                                                                 |
 | `wheel-smoke-windows`          | hosted Windows runners                     | `make wheel`, `check-wheel-tags`, `wheel-smoke` (win_amd64 and win_arm64, cp312)                                                                                                                                                                                     |
-| `bootstrap-winget`             | hosted Windows runner                      | installs `[dev.winget]` with `install-deps.ps1`; then `make test`, `pyext`, `test-python` from plain PowerShell, uv off the pin                                                                                                                                      |
+| `bootstrap-winget`             | hosted Windows runner                      | installs `[dev.winget]` and `[nats.winget]` with `install-deps.ps1`; then `make test` with a broker, `pyext`, `test-python` from plain PowerShell, uv off the pin                                                                                                    |
 | `build-and-test-windows-arm64` | hosted Windows 11 ARM64 runner             | the native build, make's default there, from plain PowerShell: that `MSVC_ARCH=x64` picks the x64 compiler, `make test` with a broker and its skips held to a list, `complex-helpers-check`, the thread rod, the C zip and `package-c-smoke`, `pyext`, `test-python` |
 | `build-and-test-macos`         | hosted runner, brew                        | `make build`, `test`, `test-examples`; no macOS container to bake                                                                                                                                                                                                    |
 | `python`                       | pinned image, one leg per supported Python | uv supplies the interpreters; only the extension build differs per ABI. Single-leg steps are in the table above                                                                                                                                                      |

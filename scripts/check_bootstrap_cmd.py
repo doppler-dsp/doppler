@@ -33,10 +33,9 @@ anything else noticing:
    is a real nats-server archive but not the pinned bytes, an unpinned
    arch and a failed download must all fail and install nothing; an older
    version already there must still download; the pinned version already
-   there must succeed without a download. The Windows on Arm archive's hash
-   is a table of its own, ``[nats-arm64.winget]``, which a CI job reads; the
-   version it says it is of must be the pinned one, or a bump would pass
-   here and turn that job red.
+   there must succeed without a download. Windows installs a winget
+   package instead of running a command, so ``[nats.winget]`` must be that
+   one package, at the version the command pins.
 
 4. **``bench.apt`` installs the wrong compiler, or none.** That command
    updates the index, installs gcc-16 and g++-16, then sets gcc-16 as the
@@ -210,7 +209,11 @@ NATS_CASES = [
 def _nats_copies(doc: dict) -> tuple[list[str] | None, list[str]]:
     """The one nats cmd, and why the copies or the pin are not one."""
     errors = []
-    cmds = {m: sec.get("cmd") for m, sec in doc.get("nats", {}).items()}
+    cmds = {
+        m: sec.get("cmd")
+        for m, sec in doc.get("nats", {}).items()
+        if m != "winget"
+    }
     if not cmds.get("apt"):
         return None, ["[nats.apt] has no cmd to check"]
     for manager, cmd in sorted(cmds.items()):
@@ -226,6 +229,38 @@ def _nats_copies(doc: dict) -> tuple[list[str] | None, list[str]]:
         if n != 1:
             errors.append(f"[nats] the {what} appears {n} times, want 1")
     return cmds["apt"], errors
+
+
+NATS_WINGET_ID = "NATSAuthors.NATSServer"
+
+
+def _nats_winget(doc: dict, version: str) -> list[str]:
+    """Why Windows would not get the nats-server the Linux command pins.
+
+    >>> own = {"version": "2.10.25"}
+    >>> good = {"packages": [NATS_WINGET_ID], NATS_WINGET_ID: own}
+    >>> _nats_winget({"nats": {"winget": good}}, "2.10.25")
+    []
+    >>> _nats_winget({"nats": {"winget": good}}, "2.10.26")
+    ['[nats.winget] installs version 2.10.25, and [nats] pins 2.10.26']
+    >>> no_pin = {"packages": [NATS_WINGET_ID]}
+    >>> _nats_winget({"nats": {"winget": no_pin}}, "2.10.25")
+    ['[nats.winget] installs version None, and [nats] pins 2.10.25']
+    >>> _nats_winget({"nats": {}}, "2.10.25")
+    ["[nats.winget] packages is None, want ['NATSAuthors.NATSServer']"]
+    """
+    table = doc.get("nats", {}).get("winget", {})
+    if table.get("packages") != [NATS_WINGET_ID]:
+        return [
+            f"[nats.winget] packages is {table.get('packages')}, "
+            f"want {[NATS_WINGET_ID]}"
+        ]
+    have = table.get(NATS_WINGET_ID, {}).get("version")
+    if have != version:
+        return [
+            f"[nats.winget] installs version {have}, and [nats] pins {version}"
+        ]
+    return []
 
 
 def _run_nats_case(cmd, version, env, installed):
@@ -274,12 +309,7 @@ def _check_nats(doc: dict) -> list[str]:
         return errors
     m = re.search(r"\bv=([0-9][0-9.]*);", " ".join(cmd))
     version = m.group(1) if m else "0"
-    arm = doc.get("nats-arm64", {}).get("winget", {}).get("version")
-    if arm != version:
-        errors.append(
-            f"[nats-arm64.winget] is the hash of version {arm}, and [nats] "
-            f"pins {version}: take the windows-arm64 line of its SHA256SUMS"
-        )
+    errors += _nats_winget(doc, version)
     for name, env, installed, ok, downloads in NATS_CASES:
         rc, downloaded, impostor = _run_nats_case(cmd, version, env, installed)
         if (rc == 0) != ok:

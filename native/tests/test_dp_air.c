@@ -44,7 +44,7 @@
 #endif
 
 #define FS DP_CCSDS_415_FS
-#define SYM DP_CCSDS_415_SYM
+#define SYM DP_CCSDS_415_SYM_TEST
 
 static double
 mean_power (const float _Complex *x, size_t n)

@@ -101,7 +101,7 @@ ps_lvl (const ps_scene_t *s, int i, double t)
 static inline double
 ps_frame_sym (const ps_scene_t *s, int i, double t)
 {
-  return (t - s->e[i].rise_km / DP_PASS_C_KMS) * DP_CCSDS_415_SYM;
+  return (t - s->e[i].rise_km / DP_PASS_C_KMS) * DP_CCSDS_415_SYM_TEST;
 }
 
 /* The same within a frame, [0, 1000): under 275 is the code-only gap. */
@@ -156,10 +156,11 @@ ps_window_of (ps_scene_t *s, const cn_tables_t *c, const cn_pass_t *q,
          code starts with a symbol, on the chip that has in its frame, so it
          is what is left of that clock's phase there. */
       const double sym = floor (ps_frame_sym (s, i, e->rise)) + 1.0;
-      const double at  = sym / DP_CCSDS_415_SYM + e->rise_km / DP_PASS_C_KMS;
-      const double c0  = fmod (rc * at, sf) + p.chip0
-                         - ceil (fmod (sym, f) * rc / DP_CCSDS_415_SYM);
-      e->code0         = c0 - sf * floor (c0 / sf);
+      const double at
+          = sym / DP_CCSDS_415_SYM_TEST + e->rise_km / DP_PASS_C_KMS;
+      const double c0 = fmod (rc * at, sf) + p.chip0
+                        - ceil (fmod (sym, f) * rc / DP_CCSDS_415_SYM_TEST);
+      e->code0        = c0 - sf * floor (c0 / sf);
     }
   return 0;
 }
@@ -213,7 +214,7 @@ typedef struct
 static inline double
 ps_moved (const ps_scene_t *s, int i, double t0, double sym)
 {
-  const double cps = dp_ccsds_415_chip_rate (s->fc) / DP_CCSDS_415_SYM;
+  const double cps = dp_ccsds_415_chip_rate (s->fc) / DP_CCSDS_415_SYM_TEST;
   const double at  = floor (ps_frame_sym (s, i, s->e[i].rise)) + 1.0;
   const double f   = (double)DP_CCSDS_415_FRAME_SYM;
   if (t0 <= s->e[i].rise)
@@ -234,9 +235,10 @@ ps_part_build (ps_render_t *r, int i)
   const double      t0 = r->from + (double)r->k / DP_CCSDS_415_FS;
   /* the first whole symbol of the shared clock from its rise, or from here */
   const double sym = floor (ps_frame_sym (s, i, fmax (e->rise, t0))) + 1.0;
-  const double lag = sym / DP_CCSDS_415_SYM + e->rise_km / DP_PASS_C_KMS - t0;
-  const size_t n   = (size_t)ceil ((e->set - t0) / PS_KNOT_S) + 2;
-  const size_t n_sym = (size_t)((e->set - t0) * DP_CCSDS_415_SYM)
+  const double lag
+      = sym / DP_CCSDS_415_SYM_TEST + e->rise_km / DP_PASS_C_KMS - t0;
+  const size_t n     = (size_t)ceil ((e->set - t0) / PS_KNOT_S) + 2;
+  const size_t n_sym = (size_t)((e->set - t0) * DP_CCSDS_415_SYM_TEST)
                        + (size_t)4 * DP_CCSDS_415_FRAME_SYM;
   p->knots           = dp_xmallocn (3 * n, sizeof *p->knots);
   p->bits            = dp_xmalloc (n_sym);

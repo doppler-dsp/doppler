@@ -343,8 +343,8 @@ main (int argc, char **argv)
     double      P;
   } cases[] = {
     { "ideal8sps", SPS },
-    { "2.2GHz", 4.0 * cr_lo / (DP_CCSDS_415_SF * DP_CCSDS_415_SYM) },
-    { "2.8GHz", 4.0 * cr_hi / (DP_CCSDS_415_SF * DP_CCSDS_415_SYM) },
+    { "2.2GHz", 4.0 * cr_lo / (DP_CCSDS_415_SF * DP_CCSDS_415_SYM_TEST) },
+    { "2.8GHz", 4.0 * cr_hi / (DP_CCSDS_415_SF * DP_CCSDS_415_SYM_TEST) },
   };
   /* The split is only the loop's view if the arm moves the instant the
      way the stimulus does. On the ideal area-sampled rectangle the

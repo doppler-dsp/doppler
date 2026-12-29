@@ -790,7 +790,7 @@ main (int argc, char **argv)
                             .carrier_hz    = fcs[i],
                             .span_hz       = DP_CCSDS_415_SPAN_HZ,
                             .code_only_s   = (double)DP_CCSDS_415_CODE_ONLY_SYM
-                                             / DP_CCSDS_415_SYM,
+                                             / DP_CCSDS_415_SYM_TEST,
                             .rate_hz_s     = dp_s415_r_env (),
                             .f_lo          = -1450.0,
                             .f_hi          = 1350.0,

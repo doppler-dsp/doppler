@@ -63,11 +63,12 @@ capture (const uint8_t *code, double chip_rate, double chip, double df,
   const double          fs   = 2.0 * chip_rate;
   const size_t          skip = (size_t)lround (2.0 * chip);
   dp_wfm_synth_state_t *syn  = dp_dsss_cont_emitter (
-      code, CODE, 2, fs, df, chip_rate / DP_CCSDS_415_SYM, 0x415u,
+      code, CODE, 2, fs, df, chip_rate / DP_CCSDS_415_SYM_TEST, 0x415u,
       DP_WFM_DSSS_DATA_PRBS, NULL, 0);
   dp_awgn_state_t *noise = dp_awgn_create (
-      0x982u, dp_awgn_amplitude_for_snr (
-                  (float)(esn0 + 10.0 * log10 (DP_CCSDS_415_SYM / fs)), 1.0f));
+      0x982u,
+      dp_awgn_amplitude_for_snr (
+          (float)(esn0 + 10.0 * log10 (DP_CCSDS_415_SYM_TEST / fs)), 1.0f));
   float _Complex *x = dp_xmalloc ((n + skip) * sizeof *x);
   float _Complex *w = dp_xmalloc (n * sizeof *w);
   DP_CHECK (syn && noise);

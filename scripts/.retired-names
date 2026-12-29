@@ -182,3 +182,7 @@ dp_wlan_ppdu_why_max_out	dp_wlan_ppdu_max_out
 \bdp_ratesync_loop_set_filter_telemetry\b	nothing to call: .prop and .integ are always among RateSync's probes (#4164)
 \bdp_tlm_(count|count_take|count_carry|count_restart|count_renumber_|enable_carry|enable_restart)\b	dp_tlm_event_t, with dp_tlm_event_take() and dp_tlm_events() (#4164)
 \bdp_tlm_(enable_delay|placed|read_placed|unplaced|capture_unplaced)\b	nothing: every record is on the input its event was observed on (#4164)
+
+# doppler#4220: 3,000 symbols a second is the rate the 415 receiver is tested
+# at, not a number of the standard, and the name now says so.
+\bDP_CCSDS_415_SYM\b	DP_CCSDS_415_SYM_TEST (#4220)

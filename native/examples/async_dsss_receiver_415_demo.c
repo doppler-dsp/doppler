@@ -68,7 +68,7 @@
  * The point's numbers are the library's (doppler/ccsds/ccsds_415.h), named
  * here as the Python twin names them. */
 #define SF DP_CCSDS_415_SF
-#define SYM_RATE DP_CCSDS_415_SYM
+#define SYM_RATE DP_CCSDS_415_SYM_TEST
 #define FS DP_CCSDS_415_FS
 #define CODE_ONLY_SYM                                                         \
   DP_CCSDS_415_CODE_ONLY_SYM /* each frame opens with these */

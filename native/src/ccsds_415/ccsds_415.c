@@ -36,7 +36,7 @@ dp_ccsds_415_cn0 (double esn0_db)
 #if defined(__clang__)
 #pragma float_control(precise, on)
 #endif
-  return esn0_db + 10.0 * log10 (DP_CCSDS_415_SYM);
+  return esn0_db + 10.0 * log10 (DP_CCSDS_415_SYM_TEST);
 }
 
 dp_ccsds_415_scene_t
@@ -65,12 +65,12 @@ dp_ccsds_415_point (double fc, double sample_rate)
     .sample_rate         = sample_rate,
     .chip_rate           = chip_rate,
     .samples_per_chip    = sample_rate / chip_rate,
-    .symbol_rate         = DP_CCSDS_415_SYM,
+    .symbol_rate         = DP_CCSDS_415_SYM_TEST,
     .doppler_uncertainty = DP_CCSDS_415_SPAN_HZ,
     .doppler_rate        = DP_CCSDS_415_R_ENV_HZ_S,
     .floor_esn0_db       = DP_CCSDS_415_FLOOR_ESN0_DB,
     .cn0_dbhz            = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB),
-    .code_only_s         = DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM,
+    .code_only_s         = DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM_TEST,
     .code_len            = DP_CCSDS_415_SF,
     .frame_sym           = DP_CCSDS_415_FRAME_SYM,
     .code_only_sym       = DP_CCSDS_415_CODE_ONLY_SYM,
@@ -108,7 +108,7 @@ dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len, double carrier_freq_hz,
      tested on the chip rate itself so the window is exactly the one
      dp_async_dsss_receiver_create() accepts. */
   const double chip_rate = dp_ccsds_415_chip_rate (carrier_freq_hz);
-  if (!(DP_CCSDS_415_SYM * (double)DP_CCSDS_415_SF <= chip_rate))
+  if (!(DP_CCSDS_415_SYM_TEST * (double)DP_CCSDS_415_SF <= chip_rate))
     return refuse (why,
                    "carrier_freq_hz is below DP_CCSDS_415_RX_FC_MIN (about "
                    "2.1004 GHz): its chip rate is under 1,023 x 3,000, so a "
@@ -121,7 +121,7 @@ dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len, double carrier_freq_hz,
     return refuse (why, "fade_hold_s must be >= 0");
   *a = (dp_ccsds_415_rx_t){
     .chip_rate   = chip_rate,
-    .symbol_rate = DP_CCSDS_415_SYM,
+    .symbol_rate = DP_CCSDS_415_SYM_TEST,
     .sample_rate = sample_rate,
     .m           = 2,
     .cn0_dbhz    = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB),
@@ -143,7 +143,7 @@ dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len, double carrier_freq_hz,
     .carrier_freq_hz           = carrier_freq_hz,
     .fade_hold_s               = fade_hold_s,
     .reacquire                 = fade_hold_s > 0.0,
-    .code_only_s  = (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM,
+    .code_only_s  = (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM_TEST,
     .doppler_rate = precompensated
                         ? DP_CCSDS_415_R_ENV_HZ_S
                         : DP_CCSDS_415_RAW_RATE_PPM_S * 1e-6 * carrier_freq_hz,

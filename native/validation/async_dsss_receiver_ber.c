@@ -307,7 +307,7 @@ replica_loss_db (const uint8_t *code, size_t sf)
 
 /* A carrier this far off is another one: half the way to the nearest that a
    BPSK loop can rest on, half the symbol rate away. */
-#define OFF_LOCKED_HZ (DP_CCSDS_415_SYM / 4.0)
+#define OFF_LOCKED_HZ (DP_CCSDS_415_SYM_TEST / 4.0)
 
 /* One burst's account. */
 typedef struct
@@ -649,7 +649,7 @@ scene_init (scene_t *sc, const uint8_t *code, double fc, double esn0_db,
     sc->carrier_hz = -copysign (sc->carrier_hz * DP_CCSDS_415_RAW_SPAN_PPM
                                     * 1e-6 * fc / DP_CCSDS_415_SPAN_HZ,
                                 rate);
-  const size_t n_bits = (size_t)(BURST_S * DP_CCSDS_415_SYM) + 400;
+  const size_t n_bits = (size_t)(BURST_S * DP_CCSDS_415_SYM_TEST) + 400;
   sc->pay             = dp_xmalloc (n_bits);
   for (size_t i = 0; i < n_bits; i++)
     sc->pay[i] = (uint8_t)(dp_uni (st) < 0.5);
@@ -665,7 +665,7 @@ scene_init (scene_t *sc, const uint8_t *code, double fc, double esn0_db,
      where the synth's own PRBS left 37 of 38 bursts unaligned and the
      38th caught as slipped. */
   /* counted from symbol 0, so past the burst by where it starts */
-  sc->n_sym = e.frame_off + (size_t)(BURST_S * DP_CCSDS_415_SYM) + 200;
+  sc->n_sym = e.frame_off + (size_t)(BURST_S * DP_CCSDS_415_SYM_TEST) + 200;
   sc->bits  = dp_xmalloc (sc->n_sym);
   for (size_t i = 0; i < sc->n_sym; i++)
     sc->bits[i] = (uint8_t)(dp_air_symbol_bit (&sc->air, 0, (long)i) > 0);
@@ -714,12 +714,12 @@ run_start (const uint8_t *code, double fc, double esn0_db, double rate,
   uint32_t st = trial_rng (seed);
   scene_t  sc;
   DP_REQUIRE (scene_init (&sc, code, fc, esn0_db, rate, seed, &st) == 0);
-  dp_async_dsss_receiver_state_t *rx   = sc.rx;
-  const size_t                    tail = (size_t)(STARTS_S * DP_CCSDS_415_SYM);
-  const size_t   ocap = (size_t)(BURST_S * DP_CCSDS_415_SYM) + 64 + OUT_CAP;
-  float complex *blk  = dp_xmalloc (PUSH * sizeof *blk);
-  float complex *syms = dp_xmalloc (ocap * sizeof *syms);
-  unsigned char *up   = dp_xmalloc (ocap);
+  dp_async_dsss_receiver_state_t *rx = sc.rx;
+  const size_t tail = (size_t)(STARTS_S * DP_CCSDS_415_SYM_TEST);
+  const size_t ocap = (size_t)(BURST_S * DP_CCSDS_415_SYM_TEST) + 64 + OUT_CAP;
+  float complex *blk      = dp_xmalloc (PUSH * sizeof *blk);
+  float complex *syms     = dp_xmalloc (ocap * sizeof *syms);
+  unsigned char *up       = dp_xmalloc (ocap);
   const size_t   lock_blk = (size_t)(DP_CCSDS_415_LOCK_S * g_fs / PUSH);
   size_t         n = 0, first_in = SIZE_MAX;
   int            on = 0, known = 0, pol = 1;
@@ -894,7 +894,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
      that call's block. */
   size_t decl_sym = SIZE_MAX, decl_blk = SIZE_MAX;
 
-  const size_t   ocap   = (size_t)(BURST_S * DP_CCSDS_415_SYM) + 64 + OUT_CAP;
+  const size_t ocap = (size_t)(BURST_S * DP_CCSDS_415_SYM_TEST) + 64 + OUT_CAP;
   float complex *blk    = dp_xmalloc (PUSH * sizeof *blk);
   float complex *syms   = dp_xmalloc (ocap * sizeof *syms);
   size_t        *blk_of = dp_xmalloc (ocap * sizeof *blk_of);
@@ -908,7 +908,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
   size_t run0[DP_S415_N_FLAGS];
   for (int k = 0; k < DP_S415_N_FLAGS; k++)
     run0[k] = SIZE_MAX;
-  const size_t score_syms = (size_t)(DP_S415_SCORE_S * DP_CCSDS_415_SYM);
+  const size_t score_syms = (size_t)(DP_S415_SCORE_S * DP_CCSDS_415_SYM_TEST);
   const size_t lock_blk   = (size_t)(DP_CCSDS_415_LOCK_S * g_fs / PUSH);
   size_t       stop_at    = SIZE_MAX;
   size_t       n = 0, first_in = SIZE_MAX;
@@ -1029,7 +1029,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
          DP_CCSDS_415_LOCK_S of the signal's first sample. Symbol i is about
          first_in / fs + i / symbol_rate into the burst. */
       const double  t0    = (double)(first_in + PUSH) / g_fs;
-      const double  lim_s = (DP_CCSDS_415_LOCK_S - t0) * DP_CCSDS_415_SYM;
+      const double  lim_s = (DP_CCSDS_415_LOCK_S - t0) * DP_CCSDS_415_SYM_TEST;
       const int64_t at
           = lim_s < 0.0 ? -1
                         : dp_ber_lock_all ((const unsigned char *const *)fl,
@@ -1274,7 +1274,7 @@ spec_draw (const uint8_t *code, double fc, double esn0, uint32_t seed,
   const double chip   = dp_ccsds_415_chip_rate (fc);
   const double cn0    = dp_ccsds_415_cn0 (esn0);
   const size_t n_in   = (size_t)(secs * g_fs);
-  const size_t n_bits = (size_t)(secs * DP_CCSDS_415_SYM) + 400;
+  const size_t n_bits = (size_t)(secs * DP_CCSDS_415_SYM_TEST) + 400;
   uint8_t     *pay[SPEC_K], *bits[SPEC_K];
   uint32_t     st = trial_rng (seed);
   /* The emitters on the air (native/tests/dp_air_test.h): each the
@@ -1310,7 +1310,7 @@ spec_draw (const uint8_t *code, double fc, double esn0, uint32_t seed,
   dp_async_dsss_pool_state_t *p = dp_s415_pool (code, fc, SPEC_NRX, 2.0, 0);
   DP_REQUIRE (p);
   float complex *x    = dp_xmalloc (SPEC_PUSH * sizeof *x);
-  const size_t   ocap = (size_t)(secs * DP_CCSDS_415_SYM) + 4096;
+  const size_t   ocap = (size_t)(secs * DP_CCSDS_415_SYM_TEST) + 4096;
   float complex *tmp  = dp_xmalloc (ocap * sizeof *tmp);
   float complex *syms[SPEC_NRX];
   /* Each receiver's five lock flags, one a symbol of its current track,
@@ -1318,8 +1318,8 @@ spec_draw (const uint8_t *code, double fc, double esn0, uint32_t seed,
   unsigned char *fl[SPEC_NRX][DP_S415_N_FLAGS];
   size_t         run0[SPEC_NRX][DP_S415_N_FLAGS], done_at[SPEC_NRX];
   size_t         ns[SPEC_NRX], first_in[SPEC_NRX];
-  const size_t   score_syms = (size_t)(DP_S415_SCORE_S * DP_CCSDS_415_SYM);
-  const size_t   lock_in    = (size_t)(DP_CCSDS_415_LOCK_S * g_fs);
+  const size_t score_syms = (size_t)(DP_S415_SCORE_S * DP_CCSDS_415_SYM_TEST);
+  const size_t lock_in    = (size_t)(DP_CCSDS_415_LOCK_S * g_fs);
   for (int i = 0; i < SPEC_NRX; i++)
     {
       syms[i]     = dp_xmalloc (ocap * sizeof **syms);
@@ -1413,7 +1413,7 @@ spec_draw (const uint8_t *code, double fc, double esn0, uint32_t seed,
          in), scored DP_S415_SCORE_S from there; the meter aligns once,
          at its start. */
       const double  lim_s = (DP_CCSDS_415_LOCK_S - (double)first_in[i] / g_fs)
-                            * DP_CCSDS_415_SYM;
+                            * DP_CCSDS_415_SYM_TEST;
       const int64_t at
           = lim_s < 0.0
                 ? -1
@@ -1916,8 +1916,8 @@ main (int argc, char **argv)
             "Gold-%u, %.0f sym/s, %g MSa/s, %.1f s bursts, %lu errors on "
             "data symbols a point%s; the Dll replica's loss %.2f dB "
             "(rho^2/kappa)\n",
-            DP_CCSDS_415_SF, DP_CCSDS_415_SYM, g_fs / 1e6, BURST_S, target,
-            check ? " (the 7 dB point 200)" : "", replica_db);
+            DP_CCSDS_415_SF, DP_CCSDS_415_SYM_TEST, g_fs / 1e6, BURST_S,
+            target, check ? " (the 7 dB point 200)" : "", replica_db);
 
   /* The capture's own part of the loss at each carrier: the Es/N0 applied
      is the source's, so no receiver gets it back. */

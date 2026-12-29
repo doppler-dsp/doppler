@@ -253,7 +253,7 @@ dp_s415_capture_loss_db (const uint8_t *code, double fc, double fs)
   e.code             = code;
   e.code_len         = DP_CCSDS_415_SF;
   e.chip_rate        = dp_ccsds_415_chip_rate (fc);
-  e.sym_rate         = DP_CCSDS_415_SYM;
+  e.sym_rate         = DP_CCSDS_415_SYM_TEST;
   e.carrier_hz       = fc;
   e.cn0_dbhz         = 50.0;
   e.seed             = 3u;
@@ -422,7 +422,7 @@ static inline double
 dp_s415_start_s (uint32_t seed)
 {
   return dp_wfm_draw_range (seed, 0u, 0, 0u, 0u, DP_S415_DRAW_START, 0.0,
-                            1.0 / DP_CCSDS_415_SYM);
+                            1.0 / DP_CCSDS_415_SYM_TEST);
 }
 
 /** The symbol the signal starts at, drawn for @p seed: 0 to 1,999, two frames,
@@ -468,7 +468,7 @@ dp_s415_emitter (const uint8_t *code, double fc, double f0, double rate,
   e.code             = code;
   e.code_len         = DP_CCSDS_415_SF;
   e.chip_rate        = dp_ccsds_415_chip_rate (fc);
-  e.sym_rate         = DP_CCSDS_415_SYM;
+  e.sym_rate         = DP_CCSDS_415_SYM_TEST;
   e.carrier_hz       = fc;
   e.f0_hz            = f0;
   e.rate_hz_s        = rate;
@@ -820,7 +820,7 @@ dp_s415_draw_seeded (dp_s415_draw_t *d, const uint8_t *code, int carrier,
   if (d->frame_off >= d->period_len[0])
     return -1;
   const size_t need
-      = d->frame_off + (size_t)ceil (dur_s * DP_CCSDS_415_SYM) + 1;
+      = d->frame_off + (size_t)ceil (dur_s * DP_CCSDS_415_SYM_TEST) + 1;
   for (size_t k = 1; d->n_bits < need || d->n_periods < 2; k++)
     {
       size_t o

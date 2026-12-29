@@ -2250,10 +2250,11 @@ _fine_receiver (const uint8_t *code, double fc, double fs, double max_err_db,
                 bool refine)
 {
   return dp_async_dsss_receiver_create (
-      code, 1023, dp_ccsds_415_chip_rate (fc), DP_CCSDS_415_SYM, fs, 2,
+      code, 1023, dp_ccsds_415_chip_rate (fc), DP_CCSDS_415_SYM_TEST, fs, 2,
       dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB), 1e-3, 0.9,
       DP_CCSDS_415_SPAN_HZ, 4, 8, 0, max_err_db, 4, 14.0, 64, 8, false, 100000,
-      fc, 0.0, false, (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM,
+      fc, 0.0, false,
+      (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM_TEST,
       dp_s415_r_env (), refine);
 }
 
@@ -2276,8 +2277,8 @@ _test_fine_every_rate (void)
         k_min++;
       dp_async_dsss_receiver_fine_t ref, bad;
       DP_REQUIRE (dp_async_dsss_receiver_fine_design (
-                      cn0, chip, 1023, 544.0 / 1023.0, DP_CCSDS_415_SYM, 2,
-                      (size_t)k_min, 3000.0, dp_s415_r_env (), 0.25,
+                      cn0, chip, 1023, 544.0 / 1023.0, DP_CCSDS_415_SYM_TEST,
+                      2, (size_t)k_min, 3000.0, dp_s415_r_env (), 0.25,
                       64.0 / 12000.0, 1e-3, 0.99, 100000, &ref)
                   == DP_OK);
       for (size_t i = 0; i < sizeof mhz / sizeof *mhz; i++)
@@ -2304,9 +2305,9 @@ _test_fine_every_rate (void)
       /* 37 sums a period, no rate to search: within the design's limit,
          so it is built, and past these bounds. */
       DP_REQUIRE (dp_async_dsss_receiver_fine_design (
-                      cn0, chip, 1023, 544.0 / 1023.0, DP_CCSDS_415_SYM, 2, 37,
-                      3000.0, 0.0, 0.25, 64.0 / 12000.0, 1e-3, 0.99, 100000,
-                      &bad)
+                      cn0, chip, 1023, 544.0 / 1023.0, DP_CCSDS_415_SYM_TEST,
+                      2, 37, 3000.0, 0.0, 0.25, 64.0 / 12000.0, 1e-3, 0.99,
+                      100000, &bad)
                   == DP_OK);
       DP_CHECK (bad.k == 37
                 && !_fine_fits (&bad, _fine_cost_s (bad.n_s, 0.0), k_min,
@@ -2363,7 +2364,7 @@ _test_fine_too_costly (void)
     {
       dp_async_dsss_receiver_fine_t o = { .too_costly = 0 };
       DP_CHECK (dp_async_dsss_receiver_fine_design (
-                    cn0, chip, 1023, 544.0 / 1023.0, DP_CCSDS_415_SYM, 2,
+                    cn0, chip, 1023, 544.0 / 1023.0, DP_CCSDS_415_SYM_TEST, 2,
                     rows[i].segs, 3000.0, rows[i].hz_s, 0.25, 64.0 / 12000.0,
                     1e-3, 0.99, 100000, &o)
                 == rows[i].rc);
@@ -2372,7 +2373,7 @@ _test_fine_too_costly (void)
   DP_CHECK (DP_ASYNC_DSSS_RX_FINE_MAX_POINTS >= 2u * 100000000u);
   dp_async_dsss_receiver_fine_t e = { .too_costly = 0 };
   DP_CHECK (dp_async_dsss_receiver_fine_design (
-                cn0, chip, 1023, 544.0 / 1023.0, DP_CCSDS_415_SYM, 2, 10,
+                cn0, chip, 1023, 544.0 / 1023.0, DP_CCSDS_415_SYM_TEST, 2, 10,
                 3000.0, 0.0, 0.25, 1e6, 1e-3, 0.99, 100000, &e)
             == DP_ERR_INVALID);
   DP_CHECK (e.too_costly == 1);
@@ -2393,7 +2394,7 @@ _test_fine_too_costly (void)
       dp_async_dsss_receiver_fine_t o = { .too_costly = 0 };
       DP_CHECK (dp_async_dsss_receiver_fine_design (
                     dp_ccsds_415_cn0 (17.0), chip, 1023, 544.0 / 1023.0,
-                    DP_CCSDS_415_SYM, 2, 10, 3000.0, 8000.0, 0.25,
+                    DP_CCSDS_415_SYM_TEST, 2, 10, 3000.0, 8000.0, 0.25,
                     1023.0 / chip, 1e-3, 0.99, most, &o)
                 == (most == 13 ? DP_ERR_INVALID : DP_OK));
       if (most == 14)
@@ -3392,11 +3393,11 @@ _at_truth (double fc, double margin_db, size_t zero_pad, bool sequential,
   dp_dsss_gold_1023 (code);
   const double                    chip = dp_ccsds_415_chip_rate (fc);
   dp_async_dsss_receiver_state_t *rx   = dp_async_dsss_receiver_create (
-      code, DP_CCSDS_415_SF, chip, DP_CCSDS_415_SYM, DP_CCSDS_415_FS, 2, 41.0,
-      1e-3, 0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, margin_db, 64,
+      code, DP_CCSDS_415_SF, chip, DP_CCSDS_415_SYM_TEST, DP_CCSDS_415_FS, 2,
+      41.0, 1e-3, 0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, margin_db, 64,
       zero_pad, sequential, 100000, fc, 0.0, false,
-      (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM, dp_s415_r_env (),
-      true);
+      (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM_TEST,
+      dp_s415_r_env (), true);
   if (rx == NULL)
     return NULL;
   rx->samples_in = at; /* the scene's own count, so starts compare */
@@ -3858,8 +3859,9 @@ _test_fine_start_sample (void)
                       == DP_OK);
         }
       const double   period = 1023.0 * DP_CCSDS_415_FS / chip;
-      const uint64_t k = (uint64_t)ceil ((double)rx[0]->fine.blocks * 16.0
-                                         / DP_CCSDS_415_SYM * chip / 1023.0);
+      const uint64_t k
+          = (uint64_t)ceil ((double)rx[0]->fine.blocks * 16.0
+                            / DP_CCSDS_415_SYM_TEST * chip / 1023.0);
       const uint64_t start = (uint64_t)ceil ((double)k * period);
       const size_t   wait  = (size_t)(start - k * push);
       DP_CHECK (k == want_k[c] && start == want_start[c]
@@ -4055,21 +4057,22 @@ _test_refine_lo_restores (void)
       for (int i = 0; i < 2; i++)
         {
           rx[i] = dp_async_dsss_receiver_create (
-              code, DP_CCSDS_415_SF, chip, DP_CCSDS_415_SYM, DP_CCSDS_415_FS,
-              2, 41.0, 1e-3, 0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0,
-              64, 8, false, 100000, fc, 0.0, false,
-              (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM, rate,
+              code, DP_CCSDS_415_SF, chip, DP_CCSDS_415_SYM_TEST,
+              DP_CCSDS_415_FS, 2, 41.0, 1e-3, 0.9, DP_CCSDS_415_SPAN_HZ, 4, 8,
+              0, 0.5, 4, 14.0, 64, 8, false, 100000, fc, 0.0, false,
+              (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM_TEST, rate,
               true);
           DP_REQUIRE (rx[i] != NULL && rx[i]->fine_on);
         }
       /* Half the fine dwell: blocks of 64 points at 4 a symbol. */
-      const size_t split = (size_t)(0.5 * (double)rx[0]->fine.blocks * 64.0
-                                    / 4.0 / DP_CCSDS_415_SYM * DP_CCSDS_415_FS)
-                           / push;
-      float _Complex *x  = malloc (push * sizeof *x);
-      float _Complex *oa = malloc (push * sizeof *oa);
-      float _Complex *ob = malloc (push * sizeof *ob);
-      const size_t    nb = dp_async_dsss_receiver_state_bytes (rx[0]);
+      const size_t split
+          = (size_t)(0.5 * (double)rx[0]->fine.blocks * 64.0 / 4.0
+                     / DP_CCSDS_415_SYM_TEST * DP_CCSDS_415_FS)
+            / push;
+      float _Complex *x    = malloc (push * sizeof *x);
+      float _Complex *oa   = malloc (push * sizeof *oa);
+      float _Complex *ob   = malloc (push * sizeof *ob);
+      const size_t    nb   = dp_async_dsss_receiver_state_bytes (rx[0]);
       void           *blob = malloc (nb);
       DP_REQUIRE (x && oa && ob && blob);
       /* One push in, then the seed at the truth. */
@@ -10718,10 +10721,10 @@ _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
   DP_REQUIRE (
       dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, sc->cn0, 4242u, push));
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
-      code, DP_CCSDS_415_SF, chip, DP_CCSDS_415_SYM, DP_CCSDS_415_FS, 2, 41.0,
-      1e-3, 0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false,
-      100000, fc, 0.0, false,
-      (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM, 0.0, true);
+      code, DP_CCSDS_415_SF, chip, DP_CCSDS_415_SYM_TEST, DP_CCSDS_415_FS, 2,
+      41.0, 1e-3, 0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0, 64, 8,
+      false, 100000, fc, 0.0, false,
+      (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM_TEST, 0.0, true);
   DP_REQUIRE (rx != NULL);
   dp_tlm_t *t = attach ? dp_tlm_create (1 << 16) : NULL;
   if (attach)
@@ -10928,8 +10931,8 @@ _test_strobes_on_the_truth (void)
     { 20e-6 * DP_CCSDS_415_FC_LO, 0.0, NAN, 1.0, 2.1 },
     { 20e-6 * DP_CCSDS_415_FC_LO, 50.0, NAN, 1.0, 2.1 },
     { 20e-6 * DP_CCSDS_415_FC_LO, 100.0, NAN, 1.0, 2.1 },
-    { 20e-6 * DP_CCSDS_415_FC_LO, 0.0, 4.0 + 10.0 * log10 (DP_CCSDS_415_SYM),
-      1.0, 0.7 },
+    { 20e-6 * DP_CCSDS_415_FC_LO, 0.0,
+      4.0 + 10.0 * log10 (DP_CCSDS_415_SYM_TEST), 1.0, 0.7 },
   };
   const char *what[N_ROWS]
       = { "noiseless, code +20 ppm", "noiseless, symbol clock +50 ppm",
@@ -10939,7 +10942,7 @@ _test_strobes_on_the_truth (void)
     {
       sym_t_run_t r;
       DP_REQUIRE (_sym_t_run (&rows[i], 1, 0, &r) == 0);
-      const double spsym = DP_CCSDS_415_FS / DP_CCSDS_415_SYM;
+      const double spsym = DP_CCSDS_415_FS / DP_CCSDS_415_SYM_TEST;
       printf ("  strobe, %s: %zu locked symbols, mean %.5f (%+.2f samples, "
               "se %.2f), rms %.5f symbol (%zu NaN)\n",
               what[i], r.n, r.mean, (r.mean - 0.5) * spsym, r.se * spsym,
@@ -11077,7 +11080,7 @@ _ref_signal (const uint8_t *code, const uint8_t *bits, size_t n_sym,
 {
   const size_t sf = 1023, spc = 2;
   const double chip = dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_HI);
-  const double cps  = chip / (double)DP_CCSDS_415_SYM;
+  const double cps  = chip / (double)DP_CCSDS_415_SYM_TEST;
   const double fs   = chip * (double)spc;
   const double cn0  = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
 
@@ -11106,9 +11109,10 @@ _ref_rx_make (const uint8_t *code)
   const double chip = dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_HI);
   const double fs   = chip * (double)spc;
   const double cn0  = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
-  return dp_async_dsss_receiver_create (
-      code, sf, chip, DP_CCSDS_415_SYM, fs, 2, cn0, 1e-3, 0.9, 100.0, 4, 8, 0,
-      0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false, 0.0, 0.0, true);
+  return dp_async_dsss_receiver_create (code, sf, chip, DP_CCSDS_415_SYM_TEST,
+                                        fs, 2, cn0, 1e-3, 0.9, 100.0, 4, 8, 0,
+                                        0.5, 4, 14.0, 64, 8, false, 100000,
+                                        0.0, 0.0, false, 0.0, 0.0, true);
 }
 
 /* Feed x[from..to) one frame-sized chunk at a time (the last one shorter),
@@ -11134,7 +11138,7 @@ _ref_run (const uint8_t *code, const uint8_t *bits, size_t n_sym, double sign,
 {
   const size_t    sf = 1023, spc = 2;
   const double    chip = dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_HI);
-  const double    cps  = chip / (double)DP_CCSDS_415_SYM;
+  const double    cps  = chip / (double)DP_CCSDS_415_SYM_TEST;
   size_t          pre = 0, tot = 0;
   float _Complex *x = _ref_signal (code, bits, n_sym, sign, seed, &pre, &tot);
   dp_async_dsss_receiver_state_t *rx = _ref_rx_make (code);
@@ -11284,8 +11288,9 @@ _test_reference_readback (void)
   const double fs   = chip * 2.0;
   const double cn0  = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
-      code, sf, chip, DP_CCSDS_415_SYM, fs, 2, cn0, 1e-3, 0.9, 100.0, 4, 8, 0,
-      0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false, 0.0, 0.0, true);
+      code, sf, chip, DP_CCSDS_415_SYM_TEST, fs, 2, cn0, 1e-3, 0.9, 100.0, 4,
+      8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false, 0.0, 0.0,
+      true);
   DP_REQUIRE (rx != NULL);
 
   DP_CHECK (dp_async_dsss_receiver_get_window_len (rx) == 0);
@@ -11794,7 +11799,7 @@ _test_tlm_a_fault_shows (void)
   float _Complex *z = _ref_signal (code, bits, END, 0.0, 0x6dbu, &pre, &tot);
   const double    chip = dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_HI);
   const double    fs   = chip * (double)spc;
-  const double    sps  = fs / DP_CCSDS_415_SYM;
+  const double    sps  = fs / DP_CCSDS_415_SYM_TEST;
   const uint64_t  jump = pre + (uint64_t)(JUMP * sps);
   const uint64_t  drop = pre + (uint64_t)(DROP * sps);
   const uint64_t  gone = pre + (uint64_t)(GONE * sps);

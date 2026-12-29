@@ -335,10 +335,11 @@ sc_grid_415 (double fc, double rate, size_t *n, size_t *n_rate)
   uint8_t code[DP_CCSDS_415_SF];
   dp_dsss_gold_1023 (code);
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
-      code, DP_CCSDS_415_SF, dp_ccsds_415_chip_rate (fc), DP_CCSDS_415_SYM,
-      DP_CCSDS_415_FS, 2, dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB), 1e-3,
-      0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000,
-      fc, 0.0, false, (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM,
+      code, DP_CCSDS_415_SF, dp_ccsds_415_chip_rate (fc),
+      DP_CCSDS_415_SYM_TEST, DP_CCSDS_415_FS, 2,
+      dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB), 1e-3, 0.9,
+      DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, fc,
+      0.0, false, (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM_TEST,
       rate, true);
   DP_REQUIRE (rx != NULL && rx->fine_on);
   size_t nfft;

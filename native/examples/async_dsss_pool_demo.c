@@ -74,7 +74,7 @@
  * fastest. */
 #define SF DP_CCSDS_415_SF
 #define FS DP_CCSDS_415_FS
-#define SYM_RATE DP_CCSDS_415_SYM
+#define SYM_RATE DP_CCSDS_415_SYM_TEST
 #define CARRIER_HZ DP_CCSDS_415_FC_LO
 #define FADE_HOLD_S 0.1
 #define N_RECEIVERS 3u

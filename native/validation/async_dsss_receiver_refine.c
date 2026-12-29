@@ -557,7 +557,7 @@ one_handover (const uint8_t *code, double fc, double cn0, double rate,
   else
     DP_REQUIRE (dp_async_dsss_receiver_seed (rx, ph, seed_hz, cn0) == DP_OK);
   const double seed_err0 = seed_hz - dp_air_truth (&air, 0, air.n_out).car_hz;
-  const double cps       = chip / DP_CCSDS_415_SYM;
+  const double cps       = chip / DP_CCSDS_415_SYM_TEST;
   const dp_air_truth_t ts
       = dp_air_truth (&air, 0, air.n_out - rx->refine_samples_fed);
   const double tx        = ts.tx_chips;

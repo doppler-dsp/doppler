@@ -831,19 +831,22 @@ lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
   if (kind == LV_HELD_PHASE)
     {
       const double side = draw & 1u ? 1.0 : -1.0;
-      fa                = -side * 0.25 * DP_CCSDS_415_SYM;
-      fb                = fa + side * 0.5 * DP_CCSDS_415_SYM;
+      fa                = -side * 0.25 * DP_CCSDS_415_SYM_TEST;
+      fb                = fa + side * 0.5 * DP_CCSDS_415_SYM_TEST;
       ra = rb = 0.0;
     }
   /* The data of both; the stretch without data begins 3 s after the first
      symbol, past the lock, or with it. */
-  const size_t s0   = dp_s415_start_sym (seed);
-  const size_t from = kind == LV_CODE ? s0 + 3 * (size_t)DP_CCSDS_415_SYM : 0;
-  const size_t to = kind == LV_CODE || kind == LV_CODE_FIRST
-                        ? (from ? from : s0) + (size_t)(len * DP_CCSDS_415_SYM)
-                        : 0;
+  const size_t s0 = dp_s415_start_sym (seed);
+  const size_t from
+      = kind == LV_CODE ? s0 + 3 * (size_t)DP_CCSDS_415_SYM_TEST : 0;
+  const size_t to
+      = kind == LV_CODE || kind == LV_CODE_FIRST
+            ? (from ? from : s0) + (size_t)(len * DP_CCSDS_415_SYM_TEST)
+            : 0;
   const size_t n_bits
-      = (size_t)((len + LV_LOCK_S + watch + 4.0) * DP_CCSDS_415_SYM) + 4096;
+      = (size_t)((len + LV_LOCK_S + watch + 4.0) * DP_CCSDS_415_SYM_TEST)
+        + 4096;
   uint8_t         *ba = lv_bits (&rng, n_bits, from, to);
   uint8_t         *bb = lv_bits (&rng, n_bits, 0, 0);
   dp_air_t         a, b, *air = &a;
@@ -895,7 +898,7 @@ lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
           arrives    = t;
           if (kind == LV_CODE || kind == LV_CODE_FIRST)
             /* the data's return */
-            arrives = (double)(to - s0) / DP_CCSDS_415_SYM;
+            arrives = (double)(to - s0) / DP_CCSDS_415_SYM_TEST;
           else if (kind == LV_STEADY)
             arrives = t + len - watch;
           else
@@ -1320,7 +1323,7 @@ re_draw (const uint8_t *code, uint32_t draw, int off, size_t *n_bad)
   uint8_t        *bits[2];
   float _Complex *x[2];
   const size_t    n_knot = 2 * RE_MAX_SEG + 2;
-  const size_t    n_bits = (size_t)((p->t + 4.0) * DP_CCSDS_415_SYM) + 4096;
+  const size_t n_bits = (size_t)((p->t + 4.0) * DP_CCSDS_415_SYM_TEST) + 4096;
   for (int i = 0; i < 2; i++)
     {
       knots[i] = dp_xmallocn (3 * n_knot, sizeof *knots[i]);

@@ -62,7 +62,7 @@ class Ccsds415Point(tuple[float, float, float, float, float, float, float, float
     samples_per_chip : float
         sample_rate / chip_rate; not a whole number in general.
     symbol_rate : float
-        Data symbols a second: DP_CCSDS_415_SYM.
+        Data symbols a second: DP_CCSDS_415_SYM_TEST.
     doppler_uncertainty : float
         The Doppler uncertainty about best lock, one side, Hz: DP_CCSDS_415_SPAN_HZ.
     doppler_rate : float
@@ -103,7 +103,7 @@ class Ccsds415Point(tuple[float, float, float, float, float, float, float, float
 
     @property
     def symbol_rate(self) -> float:
-        """Data symbols a second: DP_CCSDS_415_SYM."""
+        """Data symbols a second: DP_CCSDS_415_SYM_TEST."""
 
     @property
     def doppler_uncertainty(self) -> float:

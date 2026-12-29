@@ -70,8 +70,9 @@ extern "C"
 /** The default capture rate, complex samples a second. The rate is the
  *  caller's, not the point's. */
 #define DP_CCSDS_415_FS 11e6
-/** Data symbols a second. */
-#define DP_CCSDS_415_SYM 3000.0
+/** Data symbols a second the point is tested at; not the standard's only
+ *  rate. */
+#define DP_CCSDS_415_SYM_TEST 3000.0
 /** The band's low end, F_fwd, Hz. */
 #define DP_CCSDS_415_FC_LO 2.2e9
 /** The band's high end, F_fwd, Hz. */
@@ -124,7 +125,7 @@ double dp_ccsds_415_chip_rate (double fc);
  *        Python: doppler.ccsds.ccsds415_cn0().
  *
  * @param esn0_db  Es/N0, dB.
- * @return `esn0_db + 10 log10(DP_CCSDS_415_SYM)`, dB-Hz.
+ * @return `esn0_db + 10 log10(DP_CCSDS_415_SYM_TEST)`, dB-Hz.
  *
  * @code
  * printf ("%.4f\n", dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB)); // 38.7712
@@ -193,7 +194,7 @@ typedef struct
   double samples_per_chip;    /**< sample_rate / chip_rate; not a whole
                                    number in general. */
   double symbol_rate;         /**< Data symbols a second:
-                                   DP_CCSDS_415_SYM. */
+                                   DP_CCSDS_415_SYM_TEST. */
   double doppler_uncertainty; /**< The Doppler uncertainty about best lock,
                                    one side, Hz: DP_CCSDS_415_SPAN_HZ. */
   double doppler_rate;        /**< The fastest the residual Doppler moves,
@@ -248,12 +249,12 @@ typedef struct
 dp_ccsds_415_point_t dp_ccsds_415_point (double fc, double sample_rate);
 
 /** The lowest carrier the point builds a receiver at, Hz: where a symbol
- *  (1 / DP_CCSDS_415_SYM s) is one code period (DP_CCSDS_415_SF chips).
- *  Below it the chip rate is under SF x SYM, a symbol is shorter than a
+ *  (1 / DP_CCSDS_415_SYM_TEST s) is one code period (DP_CCSDS_415_SF chips).
+ *  Below it the chip rate is under that product, a symbol is shorter than a
  *  code period, and the receiver's carrier error, read over a code period
  *  free of symbol transitions, has no such period. About 2.1004 GHz. */
 #define DP_CCSDS_415_RX_FC_MIN                                               \
-  ((double)DP_CCSDS_415_SF * DP_CCSDS_415_SYM * (221.0 * 96.0) / 31.0)
+  ((double)DP_CCSDS_415_SF * DP_CCSDS_415_SYM_TEST * (221.0 * 96.0) / 31.0)
 /** The highest carrier the point builds a receiver at, Hz, for a capture at
  *  @p sample_rate: where the chip rate reaches it. Above it a chip is
  *  shorter than a sample. About 7.528 and 8.213 GHz at 11 and 12 MSa/s. */
@@ -273,7 +274,7 @@ dp_ccsds_415_point_t dp_ccsds_415_point (double fc, double sample_rate);
 typedef struct
 {
   double chip_rate;   /**< dp_ccsds_415_chip_rate() of the carrier. */
-  double symbol_rate; /**< DP_CCSDS_415_SYM. */
+  double symbol_rate; /**< DP_CCSDS_415_SYM_TEST. */
   double sample_rate; /**< The caller's; DP_CCSDS_415_FS by default. */
   int    m;           /**< 2: BPSK. */
   double cn0_dbhz;    /**< dp_ccsds_415_cn0() of the Es/N0 floor. */
@@ -296,7 +297,8 @@ typedef struct
   double carrier_freq_hz;           /**< The caller's carrier. */
   double fade_hold_s;            /**< The caller's. */
   bool   reacquire;              /**< true, unless fade_hold_s is 0. */
-  double code_only_s; /**< DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM. */
+  double code_only_s; /**< DP_CCSDS_415_CODE_ONLY_SYM /
+                           DP_CCSDS_415_SYM_TEST. */
   double doppler_rate; /**< DP_CCSDS_415_R_ENV_HZ_S, or without
                             pre-compensation DP_CCSDS_415_RAW_RATE_PPM_S of
                             the carrier. */

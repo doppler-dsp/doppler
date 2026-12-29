@@ -626,7 +626,7 @@ gh_rho_centered (const gh_acc_t *a, gh_t *o)
           const double thr = o->nl25 + q * sd25 / sqrt ((double)(j + 1));
           if (j + 1 >= 8 && sum / (double)(j + 1) > thr)
             {
-              o->t_cross = (double)((j + 1) * 25) / DP_CCSDS_415_SYM;
+              o->t_cross = (double)((j + 1) * 25) / DP_CCSDS_415_SYM_TEST;
               break;
             }
         }
@@ -850,7 +850,7 @@ gh_second (const uint8_t *code, double fc, double b_dbhz, uint32_t seed,
   /* Each carries its own payload, from its own stream, so their data are
      independent (the data-copy test's null), and B's error rate is read
      against its own. */
-  const size_t n_bits = (size_t)(DP_CCSDS_415_SYM * 40.0);
+  const size_t n_bits = (size_t)(DP_CCSDS_415_SYM_TEST * 40.0);
   uint8_t     *pay[2] = { dp_xmalloc (n_bits), dp_xmalloc (n_bits) };
   for (int e = 0; e < 2; e++)
     {

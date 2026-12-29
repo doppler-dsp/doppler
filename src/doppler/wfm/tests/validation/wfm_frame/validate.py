@@ -118,6 +118,7 @@ class Data:
     all_bits_binary: bool = False
     code_last_right: bool = False
     after_code_refused: bool = False
+    rate_needs_code: bool = False
     unreachable: list[str] = field(default_factory=list)
 
 
@@ -490,13 +491,25 @@ def measure_emitting(d: Data) -> None:
     after = _stream(CONV, RAND)
     d.code_last_right = alone == CODED and last == RAND_CODED
     d.after_code_refused = after == "refused"
+    rate = {"emit_num": 2, "emit_den": 1}
+    rated = _stream(
+        (STAGE_RANDOMISE, {"first_field": 0, "n_fields": 2, **rate})
+    )
+    bare = _stream((STAGE_CONV, {"first_field": 0, "n_fields": 2}))
+    d.rate_needs_code = rated == bare == "refused"
     R.table(
         ["stages", "result"],
         [
             ["code", f"`{alone}`"],
             ["randomizer, code", f"`{last}`"],
             ["code, randomizer", after],
+            ["randomizer with the code's rate", rated],
+            ["code without a rate", bare],
         ],
+    )
+    R.md(
+        "The last two rows: the rate says how long the output is and the "
+        "stage's kind says what writes it, so the two have to agree."
     )
     R.md()
 
@@ -677,6 +690,11 @@ def limits(d: Data) -> None:
     R.limit(
         d.after_code_refused,
         "and a stage that runs after it is refused",
+    )
+    R.limit(
+        d.rate_needs_code,
+        "a rate on a stage that works in place is refused, and so is a "
+        "convolutional code without one",
     )
     R.limit(
         len(d.unreachable) == 3,

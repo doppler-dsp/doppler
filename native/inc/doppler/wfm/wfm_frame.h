@@ -795,7 +795,9 @@ frame's
    * @param max_out  capacity of @p out in bits; must be at least the
    *                 layout's `out_bits`.
    * @return The bits written, or 0 if the description is refused, a stage
-   *         has no kernel, a field cannot be built, or @p max_out is too
+   *         has no kernel or one that does not match its declared rate
+   *         (@c emit_num and @c emit_den are set exactly when the kernel has
+   *         an @c emit), a field cannot be built, or @p max_out is too
    *         small — in which case @p out is untouched.
    */
   size_t dp_wfm_frame_assemble (const dp_wfm_frame_desc_t *d,

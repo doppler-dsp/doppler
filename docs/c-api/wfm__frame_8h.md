@@ -845,7 +845,7 @@ Fields are written in wire order, then each stage is applied over the span [**dp
 
 **Returns:**
 
-The bits written, or 0 if the description is refused, a stage has no kernel, a field cannot be built, or `max_out` is too small — in which case `out` is untouched. 
+The bits written, or 0 if the description is refused, a stage has no kernel or one that does not match its declared rate (`emit_num` and `emit_den` are set exactly when the kernel has an `emit`), a field cannot be built, or `max_out` is too small — in which case `out` is untouched. 
 
 
 

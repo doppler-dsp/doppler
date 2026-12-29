@@ -1235,6 +1235,23 @@ def test_a_claim_certified_in_one_report_for_several(branch: Branch) -> None:
 
 
 @pytest.mark.parametrize(
+    "heading",
+    ["Limits -- the certified envelope", "Limits — the certified envelope"],
+)
+def test_a_limits_heading_may_say_more(branch: Branch, heading: str) -> None:
+    """Most reports write words after "Limits"; their limits count too."""
+    text = MEASURED.replace("## 4. Limits\n", f"## 4. {heading}\n")
+    assert text != MEASURED
+    before, change = _measured(text)
+    ok = _gate(branch(change, before=before, msg=CLOSES + IN_GAUGE))
+    assert ok.rc == 0, ok.err
+    # Control: a claim outside that section is still no limit.
+    line = "Spine-same: Certify widget: certified in gauge, not a limit\n"
+    r = _gate(branch(change, before=before, msg=CLOSES + line))
+    assert "has no limit 'not a limit'" in r.err
+
+
+@pytest.mark.parametrize(
     ("text", "on_main", "line", "lacks"),
     [
         (MEASURED, MEASURED, IN_GAUGE, "the branch does not change"),

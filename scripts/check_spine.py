@@ -396,8 +396,9 @@ CERTIFIED_IN = "certified in"
 CERTIFIED_RE = re.compile(
     rf"{CERTIFIED_IN}\s+(?P<report>[^\s,]+),\s*(?P<limit>\S.*)$", re.I
 )
-#: Section 4 of a report, and a limit in it: the verdict, then the claim.
-LIMITS_RE = re.compile(r"^## 4\. Limits$(.*?)(?=^## |\Z)", re.M | re.S)
+#: Section 4 of a report, whatever its heading says after "Limits", and a
+#: limit in it: the verdict, then the claim.
+LIMITS_RE = re.compile(r"^## 4\. Limits\b[^\n]*$(.*?)(?=^## |\Z)", re.M | re.S)
 LIMIT_RE = re.compile(r"^\| PASS \| (.*?) \|", re.M)
 #: The backslash that carries a macro on to its next line.
 CONTINUED_RE = re.compile(r"\\(?=[ \t]*$)", re.M)

@@ -545,7 +545,6 @@ dp_ccsds_tc_frame_describe function
 dp_ccsds_tc_frame_ops function
 dp_ccsds_tm_asm_bits function
 dp_ccsds_tm_frame_describe function
-dp_ccsds_tm_frame_encode function
 dp_ccsds_tm_frame_layout function
 dp_ccsds_tm_frame_ops function
 dp_ccsds_tm_rand_init function

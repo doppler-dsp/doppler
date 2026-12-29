@@ -20,6 +20,7 @@
 #include "doppler/wfm/wfm_frame.h" /* the descriptor the unspread frame section reads */
 #include "doppler/wfm/wfm_path.h"
 #include "doppler/wfm_synth/wfm_synth_core.h"
+#include "dp_cadu_test.h"
 #include "dp_test.h"
 
 #include "doppler/dp_complex.h"
@@ -5521,7 +5522,7 @@ main (void)
    * from the stage KERNELS,
    * in the order and over the spans frame-description.md states: the CRC
    * over the payload; the outer code over payload + CRC
-   * (dp_ccsds_tm_frame_encode with only `rs_depth` set); the randomiser
+   * (dp_test_cadu, dp_cadu_test.h, with only `rs_depth` set); the randomiser
    * and then the interleaver over that data group; then marker, preamble, sync
    * and the data group on the wire; then the inner code over all of it.
    *
@@ -5652,13 +5653,11 @@ main (void)
               }
             const dp_ccsds_tm_frame_cfg_t outer
                 = { .rs_depth = (unsigned)CASES[c].rs };
-            nd = dp_ccsds_tm_frame_encode (&outer, NULL, oct, nd / 8u, data,
-                                           CAP);
+            nd = dp_test_cadu (&outer, NULL, oct, nd / 8u, data, CAP);
             DP_REQUIRE_MSG (nd > 0, CASES[c].what);
           }
-        /* The randomiser by its own kernel, not through the encoder: the
-           encoder's `randomise` is on/off and always 10.4.1's generator,
-           while a stage's value 2 selects 10.4.2's. */
+        /* The randomiser by its own kernel: 1 is 10.4.1's generator and 2
+           is 10.4.2's. */
         if (CASES[c].rand)
           dp_ccsds_tm_randomise_with (CASES[c].rand == 2
                                           ? &dp_CCSDS_TM_RAND_LEGACY
@@ -5692,7 +5691,7 @@ main (void)
         if (CASES[c].conv)
           {
             /* The inner code alone: no outer code makes the frame the
-               block, so the encoder's input is exactly the wire above. */
+               block, so what it codes is exactly the wire above. */
             DP_REQUIRE (nw % 8u == 0);
             for (size_t i = 0; i < nw / 8u; i++)
               {
@@ -5702,8 +5701,7 @@ main (void)
                 oct[i] = v;
               }
             const dp_ccsds_tm_frame_cfg_t inner = { .convolutional = 1 };
-            ne = dp_ccsds_tm_frame_encode (&inner, NULL, oct, nw / 8u, want,
-                                           CAP);
+            ne     = dp_test_cadu (&inner, NULL, oct, nw / 8u, want, CAP);
             expect = want;
           }
 

@@ -4994,20 +4994,6 @@ definition = "Assembling a described frame of literal bits: the CCSDS TM sync ma
 domain = "call"
 count = 1
 
-["c:frame::encode literal"]
-name = "CCSDS TM frame encoder, uncoded frame"
-unit = "frame"
-definition = "dp_ccsds_tm_frame_encode() on 223 packed octets: the sync marker and 1,784 bits, no coding, one frame per unit."
-domain = "call"
-count = 1
-
-["c:frame::encode literal+rs"]
-name = "CCSDS TM frame encoder, Reed-Solomon"
-unit = "frame"
-definition = "dp_ccsds_tm_frame_encode() on 223 packed octets: the sync marker, one (255,223) Reed-Solomon codeword and the randomizer, one frame per unit."
-domain = "call"
-count = 1
-
 ["c:frame_reader::frames"]
 name = "Frame reader, frames one behind the other"
 unit = "bit"
@@ -5072,9 +5058,54 @@ domain = "bit"
 count = 1
 retired = true
 
+["c:ccsds_tm::frame_assemble[rand]"]
+name = "CCSDS TM frame coded, randomizer only"
+unit = "frame"
+definition = "Assembling a described frame from its bits: the sync marker and the randomizer, one 1,115-octet frame, one frame per unit."
+domain = "call"
+count = 1
+
+["c:ccsds_tm::frame_assemble[rs+rand+conv]"]
+name = "CCSDS TM frame coded, whole chain"
+unit = "frame"
+definition = "Assembling a described frame from its bits: five interleaved (255,223) Reed-Solomon codewords, the randomizer, the sync marker and the rate-1/2 convolutional code, one 1,115-octet frame, one frame per unit."
+domain = "call"
+count = 1
+
+["c:ccsds_tm::frame_assemble[rs+rand]"]
+name = "CCSDS TM frame coded, no convolutional code"
+unit = "frame"
+definition = "Assembling a described frame from its bits: five interleaved (255,223) Reed-Solomon codewords, the randomizer and the sync marker, one 1,115-octet frame, one frame per unit."
+domain = "call"
+count = 1
+
 ["c:ccsds_tm::frame_check[rs+rand]"]
 name = "CCSDS TM frame undone, Reed-Solomon depth 5"
 unit = "frame"
 definition = "Undoing the randomizer and five interleaved (255,223) Reed-Solomon codewords of one clean 1,115-octet frame from its description, with the copy it works in, one frame per unit."
 domain = "call"
 count = 1
+
+["c:ccsds_tm::frame_encode[full]"]
+name = "CCSDS TM frame encoder, whole chain"
+unit = "frame"
+definition = "Encoding packed octets: five interleaved (255,223) Reed-Solomon codewords, the randomizer, the sync marker and the rate-1/2 convolutional code, one 1,115-octet frame, one frame per unit."
+domain = "call"
+count = 1
+retired = true
+
+["c:ccsds_tm::frame_encode[rand]"]
+name = "CCSDS TM frame encoder, randomizer only"
+unit = "frame"
+definition = "Encoding packed octets: the sync marker and the randomizer, one 1,115-octet frame, one frame per unit."
+domain = "call"
+count = 1
+retired = true
+
+["c:ccsds_tm::frame_encode[rs+rand]"]
+name = "CCSDS TM frame encoder, no convolutional code"
+unit = "frame"
+definition = "Encoding packed octets: five interleaved (255,223) Reed-Solomon codewords, the randomizer and the sync marker, one 1,115-octet frame, one frame per unit."
+domain = "call"
+count = 1
+retired = true

@@ -2037,7 +2037,8 @@ class Frame:
 
         The inner encoder starts from the all-zero register on every build: a
         description describes ONE frame. A stream of CADUs sharing one register
-        is a transmitter's job and lives in `dp_ccsds_tm_frame_encode`.
+        is a transmitter's job, and in C it hands its encoder to
+        `dp_ccsds_tm_frame_ops`.
 
         Raises
         ------
@@ -3345,7 +3346,8 @@ class FrameDesc:
 
         The inner encoder starts from the all-zero register on every build: a
         description describes ONE frame. A stream of CADUs sharing one register
-        is a transmitter's job and lives in `dp_ccsds_tm_frame_encode`.
+        is a transmitter's job, and in C it hands its encoder to
+        `dp_ccsds_tm_frame_ops`.
 
         Raises
         ------
@@ -4576,7 +4578,8 @@ class Ccsds415Frame:
 
         The inner encoder starts from the all-zero register on every build: a
         description describes ONE frame. A stream of CADUs sharing one register
-        is a transmitter's job and lives in `dp_ccsds_tm_frame_encode`.
+        is a transmitter's job, and in C it hands its encoder to
+        `dp_ccsds_tm_frame_ops`.
 
         Raises
         ------

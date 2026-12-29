@@ -334,8 +334,8 @@ def test_a_ccsds_cadu_can_be_described_from_python():
     over the marker and neither of the other two does, which is the one thing
     no kernel can be wrong about alone.
 
-    The bits are checked byte-for-byte against `dp_ccsds_tm_frame_encode` in
-    `native/tests/frame/test_frame_core.c`, where both sides are reachable.
+    The bits are checked byte-for-byte against the frame coded in the
+    standard's order in `native/tests/frame/test_frame_core.c`.
     What is checked here is that the description survives the binding.
     """
     K, N, E2, DEPTH = 223, 255, 32, 2

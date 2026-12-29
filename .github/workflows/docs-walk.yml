@@ -20,6 +20,7 @@ on:
       # it extracts from and the scripts they include. test_docs_walk_plan.py
       # holds this list to that output.
       - docs/example-projects/consumer.md
+      - docs/example-projects/rpm-consumer/ccsds-415.md
       - docs/gallery/c-examples.md
       - docs/gallery/delay-doppler.md
       - docs/install/c.md
@@ -28,6 +29,7 @@ on:
       - docs/quickstart-c.md
       - docs/quickstart.md
       - example-projects/consumer/README.md
+      - example-projects/rpm-consumer/ccsds-415/README.md
       - tests/install/build-apt-deps.sh
       - tests/install/fence.sh
       - tests/install/stream-consumer/build-three-ways.sh

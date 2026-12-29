@@ -312,6 +312,7 @@ stage with the commands the pages give, extracted from the pages
 | `tarball` | C quick start                 | `jrx get-doppler`, then the three compile faces                                                                                 |
 | `clone`   | C examples, build from source | the pinned `git clone`, the page's apt packages, `make build`, a C example                                                      |
 | `deb`     | install C, consumer project   | `consumer-walk.sh`: the `.deb` install, then building and running the consumer project                                          |
+| `rpm`     | C++ 415 project               | `make rpm-walk`: the fetch and the README's install, run and plot, on Fedora and EL8                                            |
 | `docker`  | Docker                        | `docker run … doppler --help`, on the host                                                                                      |
 
 A command that stops being extractable is an error, never a stage that runs

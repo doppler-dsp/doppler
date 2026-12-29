@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# rpm-walk.sh -- runs INSIDE a clean Fedora or EL8 container (make rpm-walk):
+# do what the C++ RPM consumer's page and README tell a new user to do, with
+# their OWN commands: fetch the project, `make install-deps` (install-deps.sh
+# itself where there is no make, as in a stock image), `make run`, `make plot`.
+# The commands are docs-walk.sh's (`plan rpm`), its one declaration of what to
+# extract. No sudo is stubbed in: as root, the project must not need it.
+#
+# Usage: rpm-walk.sh <repo dir, read-only> <published|candidate> [rpm dir]
+#   published  the release the page names, as pasted (needs network)
+#   candidate  before a release: the RPMs `make package-linux` built and the
+#              project as it is in the repo, by docs-walk.sh's substitutions
+set -euo pipefail
+SRC="${1:?usage: rpm-walk.sh <repo dir> <published|candidate> [rpm dir]}"
+MODE="${2:?published or candidate}"
+die() { echo "FAIL: $*" >&2; exit 1; }
+! rpm -q libdoppler-dsp >/dev/null 2>&1 || die "doppler is already installed"
+# The machine a reader starts from: curl and tar. The page installs the rest.
+for t in curl tar; do
+    command -v "$t" >/dev/null || dnf install -y "$t" >/dev/null
+done
+work="$(mktemp -d)"; cd "$work"
+export WALK_REPO="$SRC" WALK_MODE="$MODE"
+if [ "$MODE" = candidate ]; then
+    export WALK_ART="$work/art"
+    mkdir "$WALK_ART"
+    cp "${3:?candidate needs the rpm dir}"/libdoppler-dsp-*.rpm "$WALK_ART"/
+    v="$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$SRC/pyproject.toml" | sed -n 1p)"
+    # A tarball shaped as the release's: everything under doppler-<version>/.
+    tar -czf "$WALK_ART/src.tar.gz" --transform "s#^#doppler-$v/#" \
+        -C "$SRC" --exclude=build --exclude=.venv \
+        example-projects/rpm-consumer/ccsds-415
+fi
+bash "$SRC/tests/install/docs-walk.sh" plan rpm | grep -v '^#####' > steps.sh
+[ -s steps.sh ] || die "the page gave no commands"
+cat steps.sh
+bash -euo pipefail steps.sh > run.log 2>&1 \
+    || { tail -n 25 run.log; die "the page's commands failed"; }
+rpm -q libdoppler-dsp libdoppler-dsp-devel
+grep -E '^install-deps: |^ccsds415-.*locked' run.log
+grep -q '^OK$' run.log || die "the project printed no OK"
+n="$(find ccsds-415/build/out -name '*.png' | wc -l)"
+[ "$n" -eq 2 ] || die "make plot wrote $n plots, want 2"
+# Again: all of it is there, so nothing is installed.
+(cd ccsds-415 && ./install-deps.sh) > again.log 2>&1 \
+    && grep '^install-deps: nothing to install' again.log \
+    || { tail -n 25 again.log; die "a second install-deps.sh did something"; }
+echo "rpm-walk: PASS ($MODE, $(. /etc/os-release && echo "$PRETTY_NAME"), $(uname -m))"

@@ -39,6 +39,14 @@ Or browse [`example-projects/rpm-consumer/ccsds-415/`](https://github.com/dopple
     --8<-- "example-projects/rpm-consumer/ccsds-415/Makefile"
     ```
 
+=== "install-deps.sh"
+
+    <!-- docs-snippet: skip=this is the project's own source, built and run by its Makefile (make build, make run) -->
+
+    ```sh
+    --8<-- "example-projects/rpm-consumer/ccsds-415/install-deps.sh"
+    ```
+
 === "main.cpp"
 
     ```cpp

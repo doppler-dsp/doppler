@@ -2675,7 +2675,7 @@ LOCAL_TARGETS = specan record-demo pool-wait-count \
                 wheel-check wheel-smoke release-smoke release-smoke-pypi \
                 check-wheel-tags release-wheel-tags \
                 vendor-notices-check vendor-notices-write check-artifact-licenses \
-                release-smoke-packages consumer-walk docs-walk docs-walk-docker \
+                release-smoke-packages consumer-walk rpm-walk docs-walk docs-walk-docker \
                 bench-python bench-pool bench-rx bench-rx-threads bench-fft-split-sweep bench-fft-alone-sweep \
                 bench-fft-gather64-sweep \
                 bench-preflight bench-interleaved bench-interpreter bench-levels bench-levels-table bench-ab bench-ab-replay bench-publish \
@@ -4445,6 +4445,26 @@ consumer-walk: ## Do what the docs tell a new .deb user to do, in a clean ubuntu
 	        -v "$(CURDIR)":/w:ro -w /w \
 	        $(CONSUMER_WALK_IMAGE) bash tests/install/consumer-walk.sh /w \
 	    || { echo "consumer-walk: FAILED (the line above says why)"; exit 1; }
+
+# The same for the .rpm packages: the C++ RPM consumer's page and README
+# (example-projects/rpm-consumer/ccsds-415), pasted into a clean Fedora and a
+# clean EL8. RPM_WALK_MODE=candidate installs what `make package-linux` built
+# and takes the project from this tree, before a release has either.
+RPM_WALK_IMAGES ?= $(STOCK_REGISTRY)/fedora:latest $(STOCK_REGISTRY)/almalinux:8
+RPM_WALK_MODE   ?= published
+rpm-walk: ## Do what the C++ RPM consumer's README says, in clean Fedora and EL8 containers (RPM_WALK_MODE=candidate|published)
+	@for d in $(RPM_WALK_IMAGES); do \
+	    echo ">> $$d"; \
+	    ./scripts/with-deadline.sh $(PKG_SMOKE_DEADLINE) 1 \
+	        env $(STOCK_PULL) $$d \
+	        || { echo "rpm-walk: could not pull $$d"; exit 1; }; \
+	    ./scripts/with-deadline.sh $(PKG_SMOKE_DEADLINE) 1 \
+	        docker run --rm --init --pull=never -e APT_STALL_CONFIG \
+	            -v "$(CURDIR)":/w:ro -w /w $$d \
+	        bash tests/install/rpm-walk.sh /w $(RPM_WALK_MODE) \
+	            /w/$(PKG_OUT_DIR) \
+	        || { echo "rpm-walk: FAILED in $$d (the line above says why)"; exit 1; }; \
+	 done
 
 # Walk every install path the docs name, from a blank machine, using the pages'
 # own commands (tests/install/docs-walk.sh extracts each from its page): pip

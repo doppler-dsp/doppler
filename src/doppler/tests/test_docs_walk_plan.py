@@ -71,6 +71,10 @@ def test_the_walk_scripts_parse(script: str) -> None:
         ("deb", "sudo apt install ./libdoppler-dsp0"),
         ("deb", "tar -xz --strip-components=2"),
         ("deb", "make run"),
+        ("rpm", "tar -xz --strip-components=3"),
+        ("rpm", "command -v make >/dev/null || ./install-deps.sh"),
+        ("rpm", "make install-deps\nmake run\nmake plot\n"),
+        ("rpm", "make plot PLOT_ARGS=--save"),
         ("docker", "docker run --rm ghcr.io/doppler-dsp/doppler:"),
     ],
 )
@@ -96,7 +100,9 @@ def _not_commands(plan: str) -> list[str]:
 
 
 @pytest.mark.parametrize("mode", ["published", "candidate"])
-@pytest.mark.parametrize("stage", ["pip", "tarball", "clone", "deb", "docker"])
+@pytest.mark.parametrize(
+    "stage", ["pip", "tarball", "clone", "deb", "rpm", "docker"]
+)
 def test_both_faces_print_only_commands(stage: str, mode: str) -> None:
     """A pull request walks the candidate face; the published one first runs
     after a tag. So both are printed here, and nothing is run, downloaded or

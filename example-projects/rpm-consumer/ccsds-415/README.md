@@ -13,16 +13,26 @@ run's processing time per sample.
 
 ## Build and run it
 
-On Fedora or EL8 (AlmaLinux, Rocky), install the two packages from the
-release and a C++ toolchain:
+On Fedora or EL8 (AlmaLinux, Rocky), x86_64 or aarch64, in this folder:
 
-<!-- docs-snippet: no-exec=installs packages; package-linux-smoke builds and runs this project against the RPM on Fedora and EL8 -->
+<!-- docs-snippet: no-exec=installs packages; make rpm-walk runs these lines in clean Fedora and EL8 containers -->
 
 ```sh
-sudo dnf install ./libdoppler-dsp-*.rpm ./libdoppler-dsp-devel-*.rpm \
-    gcc-c++ cmake make
+make install-deps
 make run
+make plot
 ```
+
+`make install-deps` installs doppler's RPMs, `libdoppler-dsp` and
+`libdoppler-dsp-devel`, from its GitHub release; gcc-c++, cmake and make; and
+for the plots Python 3.9 or newer, with numpy and matplotlib in `.venv/` in
+this folder. Without make, run `./install-deps.sh` once instead; `--help`
+lists its options, which go through `DEPS_ARGS` with make.
+
+On a clone of the repository, the project may need something newer than the
+released RPM. Then run `make package-linux` at the clone's root (it needs
+Docker), and here
+`make install-deps DEPS_ARGS="--rpms ../../../dist/linux-packages"`.
 
 The RPM is the install, so CMake finds it with no path. Any other doppler
 install works too: `make PREFIX=<prefix> run` for a `cmake --install` tree
@@ -30,7 +40,7 @@ or an extracted release tarball. CI builds it both ways: against the RPM on
 Fedora and EL8 (`make package-linux-smoke`), and against a scratch install
 on Ubuntu (`make rpm-consumer-check`).
 
-Then plot what it captured, with numpy and matplotlib (no doppler wheel):
+`make plot` draws what `make run` captured, with no doppler wheel:
 
 <!-- docs-snippet: no-exec=needs the captures make run writes -->
 
@@ -252,7 +262,7 @@ checks.
 <!-- docs-snippet: no-exec=needs the RPM and FTXUI; package-linux-smoke runs the TUI's snapshot on Fedora -->
 
 ```sh
-sudo dnf install ftxui-devel   # Fedora; EL8 needs EPEL
+make install-deps DEPS_ARGS=--tui   # ftxui-devel; on EL8 from EPEL
 make tui
 ```
 

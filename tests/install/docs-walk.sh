@@ -5,7 +5,7 @@
 #   docs-walk.sh plan [stage]
 #   docs-walk.sh run <candidate|published> <stage> <repo> <artifact dir> <version>
 #
-# Stages: pip, tarball, clone, deb, docker. Each stage's script is EXTRACTED
+# Stages: pip, tarball, clone, deb, rpm, docker. Each stage's script is EXTRACTED
 # from the page that tells the reader to do it (tests/install/fence.sh), so a
 # wrong URL, flag or target on a page fails here, and an extraction that comes
 # back empty is an error rather than a stage that passes by running nothing.
@@ -20,7 +20,9 @@
 #   clone    `git clone --branch vX <url>` becomes `git clone <repo>`
 #   deb      the release download becomes installing the candidate .debs, and
 #            the consumer's `curl` becomes reading a tarball of the tree
-# Every other command is the page's own.
+#   rpm      the same two, for the .rpms and the C++ RPM consumer
+# Every other command is the page's own. `run` is for apt containers; the rpm
+# stage's plan is run by rpm-walk.sh, in dnf ones.
 #
 # What is NOT a page's command, and so is stated here: the machine a reader
 # starts from. Each stage's container is the bare image plus `curl` and
@@ -151,12 +153,36 @@ emit_deb() {
     fence "$REPO/example-projects/consumer/README.md" '^## ' '^make run' | nonempty 'consumer README make run'
 }
 
+emit_rpm() {
+    echo "# --- docs/example-projects/rpm-consumer/ccsds-415.md: fetch the project"
+    local readme="$REPO/example-projects/rpm-consumer/ccsds-415/README.md"
+    local get steps deps="./install-deps.sh"
+    get="$(fence "$REPO/docs/example-projects/rpm-consumer/ccsds-415.md" '^## Get the code' 'tar -xz' | nonempty 'ccsds-415.md fetch')"
+    steps="$(fence "$readme" '^## Build and run it' '^make install-deps' | nonempty 'ccsds-415 README steps')"
+    grep -q "Without make, run \`$deps\`" "$readme" \
+        || die "the ccsds-415 README no longer says what to do without make"
+    if [ "$MODE" = candidate ]; then
+        # One substitution each: the release's files become the candidate's,
+        # by the option the README gives a clone.
+        get="$(sed -E "s#https://[^ ]+\.tar\.gz#file://$ART/src.tar.gz#" <<<"$get")"
+        steps="$(sed -E "s#^(make install-deps)\$#\1 DEPS_ARGS='--rpms $ART'#" <<<"$steps")"
+        deps="$deps --rpms $ART"
+    fi
+    printf '%s\n' "$get"
+    echo "cd ccsds-415"
+    echo "# --- the project's README: its commands, and its sentence for no make"
+    echo "command -v make >/dev/null || $deps"
+    printf '%s\n' "$steps"
+    fence "$readme" '^## Build and run it' 'PLOT_ARGS=--save' \
+        | grep -oE '^make plot PLOT_ARGS=--save' | nonempty 'ccsds-415 README plot'
+}
+
 emit_docker() {
     fenced_lines docs/install/docker.md '^## ' 'docker run --rm ghcr.io/doppler-dsp/doppler:[0-9.]+ doppler --help' \
         '^docker run --rm ghcr.io/doppler-dsp/doppler:[0-9.]+ doppler --help'
 }
 
-STAGES="pip tarball clone deb docker"
+STAGES="pip tarball clone deb rpm docker"
 emit() { "emit_$1"; }
 
 case "${1:-}" in

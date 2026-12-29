@@ -245,23 +245,52 @@ say "all $n standalone installed headers compile at strict -std=c99 from pkg-con
 
 # ── 7. the RPM consumer (rpm legs): example-projects/rpm-consumer/ccsds-415,
 #       C++ linked statically against /usr/lib64/libdoppler.a through the
-#       -devel package's CMake config, built and run through its own Makefile
-#       exactly as its README says, with no PREFIX: the RPM is the install.
-#       It checks itself (lock, BER, no dropped symbol, a complete capture),
-#       so a run that exits 0 is the test. Plotting needs numpy, which a
-#       stock image lacks; rpm-consumer-check plots on the CI image.
+#       -devel package's CMake config. Its own install-deps.sh installs these
+#       packages, taken off again first, and its own Makefile builds and runs
+#       it. It checks itself (lock, BER, no dropped symbol, a complete
+#       capture), so a run that exits 0 is the test. In a copy: install-deps.sh
+#       writes .venv/ beside it. Fedora also plots; the EL8 leg has no
+#       network, and numpy and matplotlib come from PyPI (make rpm-walk plots
+#       on both).
 if [ "$fmt" = rpm ]; then
-    rc_dir="$SRC/example-projects/rpm-consumer/ccsds-415"
+    rc_dir="$work/ccsds-415"
+    mkdir "$rc_dir"
+    (cd "$SRC/example-projects/rpm-consumer/ccsds-415" \
+        && tar -cf - --exclude=./build --exclude=./.venv .) \
+        | tar -xf - -C "$rc_dir"
+    # install-deps.sh runs a user's plain dnf: give it this script's settings.
+    sed -i '/^skip_if_unavailable/d; /^timeout/d' /etc/dnf/dnf.conf
+    printf 'timeout=%s\nskip_if_unavailable=True\n' "$dnf_timeout" \
+        >>/etc/dnf/dnf.conf
+    deps() { # deps <options>: install-deps.sh with the packages under test
+        "$rc_dir/install-deps.sh" --rpms "$PKGS" "$@" >"$work/deps.log" 2>&1 \
+            || { cat "$work/deps.log" >&2; die "install-deps.sh $*"; }
+        say "$(sed -n 's/^install-deps: \(done\|nothing\)/&/p' "$work/deps.log")"
+    }
+    if [ -f /etc/fedora-release ]; then plot=(); else plot=(--no-plot); fi
+    rpm -e doppler-dsp-tools libdoppler-dsp-devel libdoppler-dsp
+    deps "${plot[@]}"
+    deps "${plot[@]}"
+    grep '^install-deps: nothing to install' "$work/deps.log" >/dev/null \
+        || die "a second install-deps.sh did something"
     make -C "$rc_dir" BUILD_DIR="$work/rc" OUT="$work/rc-out" run \
         >"$work/rc.log" 2>&1 \
         || { cat "$work/rc.log" >&2; die "the C++ RPM consumer did not build or run"; }
     grep -q '^OK$' "$work/rc.log" || die "the C++ RPM consumer printed no OK"
     say "the C++ RPM consumer (rpm-consumer/ccsds-415) builds statically and checks itself"
+    if [ -f /etc/fedora-release ]; then
+        make -C "$rc_dir" OUT="$work/rc-out" PLOT_ARGS=--save plot \
+            >"$work/plot.log" 2>&1 \
+            || { cat "$work/plot.log" >&2; die "make plot"; }
+        n="$(find "$work/rc-out" -name '*.png' | wc -l)"
+        [ "$n" -eq 2 ] || die "make plot wrote $n plots, want 2"
+        say "make plot draws both carriers with install-deps.sh's Python"
+    fi
     # Its TUI, on Fedora, which packages FTXUI (EL8 needs EPEL: documented
     # in the project's README, not run here). --snapshot draws the last
     # frame as text with no terminal; every panel row must carry its value.
     if [ -f /etc/fedora-release ]; then
-        install ftxui-devel
+        deps --tui
         make -C "$rc_dir" BUILD_DIR="$work/rc" OUT="$work/rc-out" build \
             >"$work/rc-tui.log" 2>&1 \
             || { cat "$work/rc-tui.log" >&2; die "the TUI did not build"; }
@@ -293,5 +322,32 @@ if [ "$fmt" = rpm ]; then
                  die "the TUI's early quit did not say what it checked"; }
         say "q quits the TUI early: exit 0, partial checks held, the rest named"
     fi
+    # Without the RPM, or with another series than the project's, configuring
+    # stops with one message that says which, not find_package's list of paths
+    # nor, later, a compile error.
+    refuses() { # refuses <version the project asks for> <what it must say>
+        rm -rf "$work/no"
+        sed -i "s/^set(DOPPLER_NEEDED .*/set(DOPPLER_NEEDED $1)/" \
+            "$rc_dir/CMakeLists.txt"
+        ! cmake -S "$rc_dir" -B "$work/no" >"$work/no.log" 2>&1 \
+            || die "the C++ RPM consumer configured, and should not have"
+        tr -s ' \n' ' ' <"$work/no.log" >"$work/no.txt"
+        grep -qF "$2" "$work/no.txt" \
+            && grep -qF 'make install-deps' "$work/no.txt" \
+            && ! grep -q 'doppler-config.cmake' "$work/no.txt" \
+            || { cat "$work/no.log" >&2; die "it did not say: $2"; }
+        say "refused: $2"
+    }
+    have_v="$(rpm -q --qf '%{VERSION}' libdoppler-dsp-devel)"
+    refuses 0.9999.0 \
+        "The installed doppler is $have_v, and this project needs 0.9999.0."
+    refuses 0.1.0 \
+        "The installed doppler is $have_v, and this project needs 0.1.0."
+    ! "$rc_dir/install-deps.sh" --no-plot >"$work/newer.log" 2>&1 \
+        && grep "is $have_v, newer than the 0.1.0" "$work/newer.log" >/dev/null \
+        || { cat "$work/newer.log" >&2
+             die "install-deps.sh took a newer doppler for the project's"; }
+    rpm -e libdoppler-dsp-devel
+    refuses "$have_v" "doppler's RPM, libdoppler-dsp-devel, is not installed."
 fi
 echo "   PASS ($fmt)"

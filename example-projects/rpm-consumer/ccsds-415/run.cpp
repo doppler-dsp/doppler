@@ -839,10 +839,13 @@ Run::last_symbols (size_t n) const
 double
 Run::symbol_level (size_t n) const
 {
-  if (syms_.size () < n)
+  const std::vector<uint8_t> &locked = flags_[0]; // of each symbol
+  const auto from = static_cast<size_t> (
+      std::find (locked.begin (), locked.end (), 1) - locked.begin ());
+  if (syms_.size () < from + n)
     return NAN;
   double sum = 0.0;
-  for (size_t i = 0; i < n; i++)
+  for (size_t i = from; i < from + n; i++)
     sum += std::fabs (syms_[i].real ());
   return sum / static_cast<double> (n);
 }

@@ -51,7 +51,7 @@ constexpr int SIGNAL_ROWS = 7;
 const char *const NONE = "–"; // a value that does not exist yet
 constexpr size_t SYMBOLS_DRAWN = 400;
 
-// q, Ctrl-C or a termination request.
+// q, Ctrl-C, Ctrl-\, a closed terminal window or a termination request.
 volatile std::sig_atomic_t quit = 0;
 
 void
@@ -67,6 +67,13 @@ handle_signals (void (*handler) (int))
 {
   std::signal (SIGINT, handler);
   std::signal (SIGTERM, handler);
+#ifdef SIGHUP
+  std::signal (SIGHUP, handler); // the terminal's window was closed
+  std::signal (SIGQUIT, handler);
+#endif
+#ifdef SIGBREAK
+  std::signal (SIGBREAK, handler); // Windows: Ctrl-Break, or that
+#endif
 }
 
 // A label at the left, its value at the right.
@@ -137,10 +144,16 @@ lock_word (const dp_async_dsss_receiver_status_t &st)
 // both: a braille cell is two dots wide and four high, and so is square.
 //
 // The scale is the largest that shows both clouds out to three standard
-// deviations of the noise, beyond which about one of the 400 symbols falls,
-// in each direction; that one is left out. It is one scale for the whole
-// run: the symbols' amplitude is that of the run's first 400, and the noise
+// deviations of the noise, within the panel's height and ROOM of its
+// half-width; about one of the 400 symbols is noisier than that. It is one
+// scale for the whole run, so nothing is drawn until it is known: the
+// symbols' amplitude is that of the first 400 from the lock on, and the noise
 // follows from it and the Es/N0 asked for.
+//
+// ROOM is for that amplitude, which still moves by a few percent: at 40 dB,
+// over 30 s, that of a later 400 was up to 5.4 % more.
+constexpr double ROOM = 0.9;
+
 Element
 constellation (const ccsds415::Run &run, double esn0_db, int cols, int rows)
 {
@@ -155,7 +168,8 @@ constellation (const ccsds415::Run &run, double esn0_db, int cols, int rows)
     return canvas (std::move (c));
   // Of the noise in one direction, in amplitudes of the symbol.
   const double spread = 3.0 * std::sqrt (0.5 * std::pow (10.0, -esn0_db / 10.0));
-  const double scale = std::min (x0 / (1.0 + spread), y0 / spread) / level;
+  const double scale
+      = std::min (ROOM * x0 / (1.0 + spread), y0 / spread) / level;
   for (const auto &s : run.last_symbols (SYMBOLS_DRAWN))
     {
       const int x = x0 + static_cast<int> (std::lround (s.real () * scale));
@@ -329,9 +343,10 @@ try
                : text ("");
   });
   auto app = CatchEvent (view, [&] (Event e) {
-    // Ctrl-C comes as a key where FTXUI reads the terminal raw (6 and
-    // later), else as a signal.
-    if (e == Event::Character ('q') || e.input () == "\x03")
+    // Ctrl-C and Ctrl-\ come as keys where FTXUI reads the terminal raw
+    // (6 and later), else as signals.
+    if (e == Event::Character ('q') || e.input () == "\x03"
+        || e.input () == "\x1c")
       {
         quit = 1;
         return true;

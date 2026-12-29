@@ -3284,28 +3284,29 @@ _ghost_census (uint32_t a, uint32_t b)
    back from each of them, is the table's. The pool view makes its own
    call into dp_async_dsss_pool_create(), so a slip there (pfa and pd
    swapped, reacquire for differential) shows only here: a state blob
-   carries neither. Both carriers, refine on and off. Sabotage: the pool
-   passes false for the table's reacquire -> red. */
+   carries neither. Both carriers, refine on and off, two symbol rates.
+   Sabotage: the pool passes false for the table's reacquire -> red; it reads
+   the table at 3,000 symbols a second whatever it was given -> red. */
 static int
 _test_the_ccsds415_pool_is_the_point (void)
 {
   uint8_t code[DP_CCSDS_415_SF];
   dp_dsss_gold_1023 (code);
   static const double fcs[] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
-  for (size_t k = 0; k < 12; k++)
+  for (size_t k = 0; k < 24; k++)
     {
       const size_t      f      = k % 2;
       const bool        refine = k / 2 % 2;
-      const double      fs     = 1e6 * (double)(10 + k / 4); /* 10, 11, 12 */
+      const double      fs  = 1e6 * (double)(10 + k / 4 % 3); /* 10, 11, 12 */
+      const double      sym = k < 12 ? 3000.0 : 2000.0;
       dp_ccsds_415_rx_t a;
       DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fcs[f], 0.4, refine,
-                                   fs, true, DP_CCSDS_415_SYM_TEST, NULL)
+                                   fs, true, sym, NULL)
                   == 0);
-      dp_s415_table_is_expected (&a, fcs[f], 0.4, refine, fs);
+      dp_s415_table_is_expected (&a, fcs[f], 0.4, refine, fs, sym);
       dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
-          code, DP_CCSDS_415_SF, 2, fcs[f], 0.4, 1, refine, fs,
-          DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0,
-          NULL);
+          code, DP_CCSDS_415_SF, 2, fcs[f], 0.4, 1, refine, fs, sym,
+          dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
       DP_REQUIRE (p);
       for (size_t i = 0; i < p->n_receivers; i++)
         dp_s415_rx_is_the_table (p->rx[i], &a);

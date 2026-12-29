@@ -1954,12 +1954,24 @@ configure_package_config_file(
 write_basic_package_version_file(
     "${CMAKE_CURRENT_BINARY_DIR}/doppler-config-version.cmake"
     VERSION ${PROJECT_VERSION}
-    COMPATIBILITY SameMajorVersion)
+    # A 0.x minor release may change a function's arguments, and the shared
+    # library's SONAME carries the minor version for the same reason.
+    COMPATIBILITY SameMinorVersion)
 
 install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/doppler-config.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/doppler-config-version.cmake"
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/doppler)
+
+# What find_package(doppler X.Y) takes, against this build installed.
+add_test(NAME find_package_version COMMAND ${CMAKE_COMMAND}
+    -DBUILD_DIR=${CMAKE_BINARY_DIR}
+    -DWORK=${CMAKE_BINARY_DIR}/find_package_version
+    -DVERSION=${PROJECT_VERSION}
+    -DGENERATOR=${CMAKE_GENERATOR}
+    -DC_COMPILER=${CMAKE_C_COMPILER}
+    -DCONFIG=$<CONFIG>
+    -P ${CMAKE_SOURCE_DIR}/native/tests/find_package_version_test.cmake)
 
 # From <libdir>/pkgconfig back up to the prefix, however deep the libdir is:
 # `../..` for lib/ and lib64/, `../../..` for Debian's lib/<multiarch>/.

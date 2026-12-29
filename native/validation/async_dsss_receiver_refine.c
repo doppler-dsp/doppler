@@ -269,8 +269,9 @@ rate_row (const char *what, size_t k, size_t n, double design, int emit)
 static int
 noise_rows (const uint8_t *code, double fc, size_t n, int emit, int rates)
 {
-  const double cn0 = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
-  dp_air_t     air;
+  const double cn0
+      = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, DP_CCSDS_415_SYM_TEST);
+  dp_air_t air;
   DP_REQUIRE (
       dp_air_init (&air, NULL, 0, DP_CCSDS_415_FS, cn0, 4242u, RF_PUSH));
   dp_async_dsss_receiver_state_t *rx = rf_rx (code, fc);
@@ -333,14 +334,15 @@ search_noise (const uint8_t *code, unsigned streams, double secs, int raw,
               double only_fc, int emit)
 {
   static const double fcs[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
-  const double        cn0    = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
-  const size_t        ocap   = 1u << 14;
-  const size_t        pushes = (size_t)(secs * DP_CCSDS_415_FS / RF_LOOK);
-  float complex      *x      = dp_xmalloc (RF_LOOK * sizeof *x);
-  float complex      *out    = dp_xmalloc (ocap * sizeof *out);
-  size_t              seeds = 0, refused = 0;
-  size_t              tests[2] = { 0, 0 }, hits[2] = { 0, 0 };
-  double              pfa = 0.0;
+  const double        cn0
+      = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, DP_CCSDS_415_SYM_TEST);
+  const size_t   ocap   = 1u << 14;
+  const size_t   pushes = (size_t)(secs * DP_CCSDS_415_FS / RF_LOOK);
+  float complex *x      = dp_xmalloc (RF_LOOK * sizeof *x);
+  float complex *out    = dp_xmalloc (ocap * sizeof *out);
+  size_t         seeds = 0, refused = 0;
+  size_t         tests[2] = { 0, 0 }, hits[2] = { 0, 0 };
+  double         pfa = 0.0;
   if (emit)
     printf ("# search_noise\n"
             "fc_ghz,raw,stream,secs,tests,seeds,refused,fine,open,tracked_s,"
@@ -602,7 +604,7 @@ static int
 handover_rows (const uint8_t *code, double fc, double esn0, double rate,
                size_t seeds, int emit, int rates)
 {
-  const double cn0 = dp_ccsds_415_cn0 (esn0);
+  const double cn0 = dp_ccsds_415_cn0 (esn0, DP_CCSDS_415_SYM_TEST);
   const size_t n   = RF_OFFSETS * seeds;
   double      *eb  = dp_xmalloc (n * sizeof *eb);
   size_t       k = 0, stuck = 0, sb[4] = { 0 };
@@ -676,7 +678,7 @@ static int
 hits_cell (const uint8_t *code, double fc, double esn0, double rate, int range,
            size_t n, int emit, int *all_right)
 {
-  const double cn0 = dp_ccsds_415_cn0 (esn0);
+  const double cn0 = dp_ccsds_415_cn0 (esn0, DP_CCSDS_415_SYM_TEST);
   /* The ranges' edges, from the receiver itself. */
   dp_async_dsss_receiver_state_t *rx = rf_rx (code, fc);
   DP_REQUIRE (rx != NULL && rx->fine_on);
@@ -820,7 +822,7 @@ fallback_sweep (int fine)
                     RF_CODE7, 7, 1.0e6, sym[b], fsc[a] * 1.0e6, 2,
                     fine ? 58.0 : 46.0, 1e-2, 0.9, 500.0, 4, 8, 0, err[c], 4,
                     14.0, 32, 8, false, fine ? 100000 : 7, 0.0, 0.0, false,
-                    0.0, 0.0, true);
+                    NULL, 0.0, true, -1, 0, 0.0);
             if (!rx)
               {
                 refused++;
@@ -887,11 +889,12 @@ static int
 track_rows (const uint8_t *code, double fc, uint32_t d0, uint32_t n,
             unsigned shard, unsigned shards, int raw, int signal, int emit)
 {
-  const double   cn0  = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
-  const double   chip = dp_ccsds_415_chip_rate (fc);
-  const size_t   ocap = 1u << 14;
-  float complex *x    = dp_xmalloc (RF_LOOK * sizeof *x);
-  float complex *out  = dp_xmalloc (ocap * sizeof *out);
+  const double cn0
+      = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, DP_CCSDS_415_SYM_TEST);
+  const double                    chip = dp_ccsds_415_chip_rate (fc);
+  const size_t                    ocap = 1u << 14;
+  float complex                  *x    = dp_xmalloc (RF_LOOK * sizeof *x);
+  float complex                  *out  = dp_xmalloc (ocap * sizeof *out);
   dp_async_dsss_receiver_state_t *rx
       = dp_s415_rx_shipped (code, fc, DP_CCSDS_415_FS, !raw);
   DP_REQUIRE (rx != NULL && rx->fine_on && rx->reacquire);

@@ -362,14 +362,14 @@ receiver's own release rule acts on it.
 
 **Set `cn0_dbhz` to the weakest signal you want to decode.** The search, the
 carrier loop and its lock are designed for it, so a signal weaker than that may
-not hold. The default is 55 dB-Hz. `Ccsds415Receiver` sets it for you, to 4 dB
-Es/N0.
+not hold. Left out, it is 4 dB of Es/N0 at your `symbol_rate`.
 
 **`refine`** decides what a detection hands to tracking. True, the default,
 refines the search's Doppler first. False hands the search's own Doppler
 straight to tracking, with no refining state, which takes a search at
-least 25 code periods deep: set `code_only_s` (and `doppler_rate`) so
-`coherent_bins` reaches 25, or the receiver refuses to build. The pool
+least 25 code periods deep: give it a `frame` whose gap is long enough (and
+a `doppler_rate`) for `coherent_bins` to reach 25, or the receiver refuses to
+build. The pool
 takes the same flag for all its receivers. The name is a placeholder
 ([async-dsss-receiver](../design/async-dsss-receiver.md) §4.4).
 
@@ -455,7 +455,7 @@ from doppler.wfm import Gold
 
 code = Gold().generate(1023)
 rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
-                       sample_rate=6.138e6)
+                       sample_rate=6.138e6, frame=None)
 rng = np.random.default_rng(1)
 
 rx.seed(chip_phase=512.25, doppler_hz_est=0.0, cn0_dbhz_est=48.0)
@@ -484,10 +484,10 @@ import numpy as np
 from doppler.dsss import Ccsds415Receiver
 from doppler.source import AWGN
 from doppler.telemetry import MemoryCapture, Telemetry
-from doppler.wfm import Gold, SampleClock
+from doppler.wfm import Ccsds415Frame, Gold, SampleClock
 
 code = Gold().generate(1023)
-rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9)
+rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9, frame=Ccsds415Frame())
 tlm = Telemetry()
 rx.set_telemetry(tlm, "rx")
 noise = AWGN(1, 1.0)
@@ -557,6 +557,7 @@ rx = AsyncDsssReceiver(
     sample_rate=fs,
     doppler_uncertainty=12_000.0,
     carrier_freq_hz=fc,
+    frame=None,
 )
 tlm = Telemetry()
 rx.set_telemetry(tlm, "rx")
@@ -595,10 +596,11 @@ second is left. If nobody corrects the link, say so:
 
 ```python
 from doppler.dsss import Ccsds415Receiver
-from doppler.wfm import Gold
+from doppler.wfm import Ccsds415Frame, Gold
 
 code = Gold().generate(1023)
-rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9, precompensated=False)
+rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9, precompensated=False,
+                      frame=Ccsds415Frame())
 ```
 
 That receiver searches the whole Doppler of a pass from 350 km up: 25.51 ppm
@@ -617,8 +619,9 @@ that, since the search alone starts the loop further off. Both refuse a steeper
 A BPSK carrier loop can lock half a turn out, and nothing in the loop can
 tell: the constellation looks the same and every bit is inverted. The
 receiver can resolve it when each frame opens with a **code-only window**, a
-known run of symbols that carry data bit 0. `configure_reference(window_len)`
-says how many. The receiver then finds that run in its own output, reads its
+known run of symbols that carry data bit 0. A `frame` that opens with such a
+gap says how many, and there is nothing more to set. With no `frame`,
+`configure_reference(window_len)` says it. The receiver then finds that run in its own output, reads its
 sign, and multiplies what follows by it:
 
 - `polarity_known` is 0 until the first window after the symbol lock came up,
@@ -629,8 +632,8 @@ sign, and multiplies what follows by it:
 
 The probe `rx.polarity_known` says on which input sample it rose.
 
-It is off by default on `AsyncDsssReceiver`, and on at `Ccsds415Receiver` and in
-`Ccsds415Pool`, whose frame has the window. The pool shows it as
+It is on wherever the `frame` has a gap long enough, in the receiver and in
+the pool, and off with `frame=None`. The pool shows it as
 `status(i).polarity_known`. Here the same signal arrives half a turn round,
 with the reference on and off:
 
@@ -638,7 +641,7 @@ with the reference on and off:
 import numpy as np
 from doppler.ccsds import ccsds415_chip_rate
 from doppler.dsss import Ccsds415Receiver
-from doppler.wfm import Gold
+from doppler.wfm import Ccsds415Frame, Gold
 
 code = Gold().generate(1023)
 fc, fs, sym = 2.8e9, 11e6, 3000.0
@@ -656,7 +659,7 @@ amp = (10 ** (46 / 10) / fs) ** 0.5                 # C/N0 of 46 dB-Hz
 x = (-amp * chips * data + noise).astype(np.complex64)   # half a turn: -1
 
 for window in (275, 0):                             # on, then off
-    rx = Ccsds415Receiver(code, carrier_freq_hz=fc)
+    rx = Ccsds415Receiver(code, carrier_freq_hz=fc, frame=Ccsds415Frame())
     rx.configure_reference(window_len=window)
     y = np.concatenate([rx.steps(b).copy() for b in np.array_split(x, 60)])
     got = (y.real < 0).astype(np.uint8)[-500:]
@@ -697,11 +700,11 @@ from doppler.dsss import AsyncDsssReceiver
 point = dict(chip_rate=3.2e6, symbol_rate=3000.0, sample_rate=10e6,
              cn0_dbhz=38.77, doppler_uncertainty=1500.0, doppler_rate=11.0)
 try:
-    AsyncDsssReceiver(code, refine_max_error_db=0.02, **point)
+    AsyncDsssReceiver(code, refine_max_error_db=0.02, **point, frame=None)
     raise AssertionError("0.02 dB was accepted")
 except ValueError as e:
     print("refused:", "DP_ASYNC_DSSS_RX_FINE_MAX_POINTS" in str(e))
-AsyncDsssReceiver(code, refine_max_error_db=0.5, **point)    # accepted
+AsyncDsssReceiver(code, refine_max_error_db=0.5, **point, frame=None)    # accepted
 ```
 
 The message lists every reason a receiver can be refused, so check the others
@@ -723,7 +726,8 @@ wide = dict(chip_rate=5e6, symbol_rate=3000.0, sample_rate=10e6,
 
 def accepted(max_error_db):
     try:
-        AsyncDsssReceiver(code, refine_max_error_db=max_error_db, **wide)
+        AsyncDsssReceiver(code, refine_max_error_db=max_error_db, **wide,
+                          frame=None)
     except ValueError:
         return False
     return True
@@ -764,14 +768,16 @@ measurement is in its
 ```python
 import numpy as np
 from doppler.dsss import Ccsds415Pool, Ccsds415Receiver
-from doppler.wfm import Gold
+from doppler.wfm import Ccsds415Frame, Gold
 
 code = Gold().generate(1023)
-rx = Ccsds415Receiver(code, carrier_freq_hz=2.8e9)
-pool = Ccsds415Pool(code, n_receivers=4, carrier_freq_hz=2.8e9)
+rx = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, frame=Ccsds415Frame())
+pool = Ccsds415Pool(code, n_receivers=4, carrier_freq_hz=2.8e9,
+                    frame=Ccsds415Frame())
 
 # A capture at another rate says so.
-rx_12 = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, sample_rate=12e6)
+rx_12 = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, sample_rate=12e6,
+                         frame=Ccsds415Frame())
 ```
 
 **Both are designed for the weakest signal to decode**, 4 dB Es/N0 at this point.
@@ -896,6 +902,28 @@ did, and 14 of those were never held while up. The scene is an example from publ
 orbits, not a model of a mission.
 `make pool-wait-check` holds a short form of this count. It runs nightly and by hand, not on a
 pull request.
+
+## From a window to a frame
+
+Older versions took the length of the code-only window, `code_only_s`, and
+had other defaults. What to write now:
+
+| before                                        | now                                                       |
+| --------------------------------------------- | --------------------------------------------------------- |
+| `code_only_s=275 / 3000`                      | `frame=Ccsds415Frame()`: its gap is the window            |
+| `configure_reference(275)` after the create   | nothing: the frame's gap does it                          |
+| `chip_rate=` 1 MHz, `sample_rate=` 2 MHz      | left out: the CCSDS 415 chip rate, 11 MSa/s               |
+| `cn0_dbhz=55`                                 | left out: 4 dB of Es/N0 at your `symbol_rate`             |
+| `symbol_rate=1000`, `doppler_uncertainty=100` | defaults 3,000 and 1,500                                  |
+| `carrier_freq_hz=0`, `doppler_rate=0`         | defaults 2.2 GHz and 11 Hz/s; give 0 for a baseband scene |
+| `fade_hold_s=0`, `reacquire=False`            | defaults 0.3 s and True: it lets go and searches again    |
+| C: `double code_only_s`                       | `const dp_wfm_frame_desc_t *frame`, NULL for none         |
+| C: the last argument                          | `max_errors`, `target_errors`, `conf` more: -1, 0, 0      |
+| C: `dp_ccsds_415_cn0 (es)`, `_point (fc, fs)` | `symbol_rate` last; `dp_ccsds_415_rx()` before `why`      |
+| C: `DP_CCSDS_415_RX_FC_MIN`                   | `DP_CCSDS_415_RX_FC_MIN (symbol_rate)`                    |
+
+Every number given at the create reads back as a property, and `fade_hold_s`
+can be set while the receiver runs.
 
 ## `Acquirer` — a coarse-Doppler bank of burst searches
 

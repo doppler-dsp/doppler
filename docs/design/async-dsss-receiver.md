@@ -638,8 +638,8 @@ counts the **whole** epochs a window holds at any chip phase: the window is
 `W` symbols on the data clock, with no fixed relation to the code clock, so
 a partial epoch is lost at each edge and
 `code_only_epochs = ⌊W · cps / L⌋ − 1`. It defaults to 1, which is `D = 1`:
-the epoch-by-epoch search. `AsyncDsssReceiver` takes the window as a time,
-`code_only_s`, and derives `code_only_epochs` from it (§2.3).
+the epoch-by-epoch search. `AsyncDsssReceiver` takes the window from its
+`frame`, whose gap it is, and derives `code_only_epochs` from it (§2.3).
 
 ### 2.2 A detection is a physical record, never a grid index
 
@@ -685,9 +685,10 @@ clock. `AsyncDsssReceiver` passes its own `carrier_freq_hz` on.
 ### 2.3 The receiver's search: a slow-time depth from the code-only window, total dwells on the shared sample count
 
 **The receiver's search** is the continuous door, sized from two physical
-create parameters: `code_only_s`, the code-only window in seconds, which
-the receiver turns into `code_only_epochs = ⌊code_only_s · chip_rate / L⌋ − 1`, and `doppler_rate` in Hz/s, passed through. Both default to 0, which is
-`D = 1`: one-epoch coherent dwells over its one-sided `doppler_uncertainty`. The
+create parameters: the gap its `frame` opens with, `W` symbols of code alone,
+which the receiver turns into `code_only_epochs = ⌊W / symbol_rate · chip_rate / L⌋ − 1`, and `doppler_rate` in Hz/s, passed through. With no frame, or one
+with no gap, that is `D = 1`: one-epoch coherent dwells over its one-sided
+`doppler_uncertainty`. The
 depth it runs is the read-only `coherent_bins`. `n_noncoh` is sized to `pd`
 at `pfa` for its `cn0_dbhz`. The engine reports up to 16 peaks a total dwell
 (`max_peaks`); the receiver drops those within a chip of an excluded code

@@ -78,17 +78,19 @@ void dp_asm_bits(uint8_t *out);
 double dp_ccsds415_chip_rate(double fc);
 
 /**
- * @brief C/N0, dB-Hz, of an Es/N0 at the 415.1-B-1 point's 3,000 symbols a
- *        second: `esn0_db + 10 log10(3000)`. An alias over
+ * @brief C/N0, dB-Hz, of an Es/N0 at @p symbol_rate symbols a second:
+ *        `esn0_db + 10 log10(symbol_rate)`. An alias over
  *        dp_ccsds_415_cn0().
  *
- * @param esn0_db  Es/N0, dB.
+ * @param esn0_db      Es/N0, dB.
+ * @param symbol_rate  Data symbols a second, > 0; Python's default is the
+ *                     rate the 415.1-B-1 point is tested at, 3,000.
  * @return C/N0, dB-Hz.
  * @code
- * printf ("%.4f\n", dp_ccsds415_cn0 (4.0));   // 38.7712
+ * printf ("%.4f\n", dp_ccsds415_cn0 (4.0, 3000.0));   // 38.7712
  * @endcode
  */
-double dp_ccsds415_cn0(double esn0_db);
+double dp_ccsds415_cn0(double esn0_db, double symbol_rate);
 
 
 /**
@@ -118,13 +120,15 @@ dp_ccsds_415_scene_t dp_ccsds415_scene(double fc, double spc, double start_hz, d
  *
  * @param fc           The carrier, F_fwd, Hz, > 0.
  * @param sample_rate  The capture's rate, complex samples/s, > 0.
+ * @param symbol_rate  Data symbols a second, > 0; Python's default is the
+ *                     rate the point is tested at, 3,000.
  * @return The point's numbers, a dp_ccsds_415_point_t.
  * @code
- * dp_ccsds_415_point_t p = dp_ccsds415_point (2.8e9, 11e6);
+ * dp_ccsds_415_point_t p = dp_ccsds415_point (2.8e9, 11e6, 3000.0);
  * printf ("%zu of %zu\n", p.code_only_sym, p.frame_sym);   // 275 of 1000
  * @endcode
  */
-dp_ccsds_415_point_t dp_ccsds415_point(double fc, double sample_rate);
+dp_ccsds_415_point_t dp_ccsds415_point(double fc, double sample_rate, double symbol_rate);
 
 #ifdef __cplusplus
 }

@@ -286,7 +286,8 @@ test_level_is_the_stated_esn0 (void)
         dp_s415_draw_t d;
         DP_REQUIRE (dp_s415_draw (&d, code, k, grid_esn0[e], RUN_S, 11u, NULL)
                     == 0);
-        DP_CHECK (d.em.cn0_dbhz == dp_ccsds_415_cn0 (grid_esn0[e]));
+        DP_CHECK (d.em.cn0_dbhz
+                  == dp_ccsds_415_cn0 (grid_esn0[e], DP_CCSDS_415_SYM_TEST));
         for (size_t i = 0; i < d.track.n; i++)
           DP_CHECK (d.kl[i] == 0.0);
         dp_s415_draw_free (&d);
@@ -462,7 +463,7 @@ static int
 test_zero_bits_render_as_the_code_only_window (void)
 {
   const double fc   = DP_CCSDS_415_FC_LO;
-  const double cn0  = dp_ccsds_415_cn0 (4.0);
+  const double cn0  = dp_ccsds_415_cn0 (4.0, DP_CCSDS_415_SYM_TEST);
   uint8_t     *bits = calloc (2000, 1);
   DP_REQUIRE (bits);
   for (size_t i = DP_CCSDS_415_CODE_ONLY_SYM; i < 2000; i++)

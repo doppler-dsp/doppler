@@ -7,6 +7,7 @@
 #include "doppler/dp_parallel.h"
 #include "doppler/dsss_receiver/bpsk_only_private.h"
 #include "doppler/dsss_receiver/sym_hold_private.h"
+#include "doppler/frame_reader/frame_reader_private.h"
 #include "doppler/lock_combine/lock_combine_core.h"
 #include "doppler/loop_filter/loop_filter_core.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_private.h"
@@ -176,9 +177,15 @@ adr_live_chip_phase (const dp_async_dsss_receiver_state_t *s)
 /* Every state transition goes through here so the two running clocks stay
  * honest: `state_samples` counts from the entry, and the release clock
  * (`both_down_samples`) only ever runs inside tracking. */
+static void adr_frames_end (dp_async_dsss_receiver_state_t *s);
+
 static void
 adr_enter (dp_async_dsss_receiver_state_t *s, int state)
 {
+  /* The signal was let go: a frame under way never ends. */
+  if (s->state == DP_ASYNC_DSSS_RX_TRACKING
+      && state != DP_ASYNC_DSSS_RX_TRACKING)
+    adr_frames_end (s);
   s->state         = state;
   s->state_samples = 0;
   /* Lost KEEPS the release clock and goes on counting it (the status
@@ -1709,6 +1716,106 @@ dp__async_dsss_receiver_get_strobes (
   return state->strobes->at;
 }
 
+/* ── The frames in the symbols (doppler#4214) ──────────────────────────────
+ *
+ * A FrameReader fed with every symbol's sign, as demodulated: before the
+ * code-only reference's flip, which may turn over inside a frame, since the
+ * reader finds the sign of each frame from its marker. */
+struct dp__adr_frames
+{
+  dp_frame_reader_state_t *reader;
+  /* The newest symbol's centre on the input clock. A frame's start is counted
+     back from its last symbol, not read at its first: the first frame of a
+     signal can begin while the timing loop is still pulling in. */
+  double place;
+  bool   gather; /* the owner drops the rows, not each steps() */
+};
+
+/* One code period's symbols, places absolute. One at a time: a frame is given
+   out with its last symbol, whose place is then the newest. */
+static void
+adr_frames_push (dp_async_dsss_receiver_state_t *s, const float _Complex *sym,
+                 const double *at, size_t n)
+{
+  struct dp__adr_frames *f = s->frames;
+  if (!f)
+    return;
+  /* The Doppler stretches a symbol by under one part in a million. */
+  const double span = s->spc * s->chip_rate / s->symbol_rate;
+  for (size_t k = 0; k < n; k++)
+    {
+      const uint8_t bit = crealf (sym[k]) < 0.0f;
+      f->place          = isfinite (at[k]) ? at[k] : f->place + span;
+      const size_t got  = dp__frame_reader_push_on (f->reader, &bit, 1);
+      const size_t rows = f->reader->n_row;
+      for (size_t i = rows - got; i < rows; i++)
+        {
+          uint64_t    *start = &f->reader->row[i].at;
+          const double t
+              = f->place - ((double)(f->reader->at - *start) - 0.5) * span;
+          *start = t > 0.0 ? (uint64_t)llround (t) : 0u;
+        }
+    }
+}
+
+static void
+adr_frames_end (dp_async_dsss_receiver_state_t *s)
+{
+  if (s->frames)
+    dp_frame_reader_end (s->frames->reader);
+}
+
+void
+dp__async_dsss_receiver_gather_frames (dp_async_dsss_receiver_state_t *state)
+{
+  if (!state->frames)
+    return;
+  state->frames->gather = true;
+  dp__frame_reader_drop_rows (state->frames->reader);
+}
+
+static void
+adr_frames_destroy (struct dp__adr_frames *f)
+{
+  if (!f)
+    return;
+  dp_frame_reader_destroy (f->reader);
+  free (f);
+}
+
+int
+dp__async_dsss_receiver_set_frame (dp_async_dsss_receiver_state_t *state,
+                                   const dp_wfm_frame_desc_t      *frame,
+                                   int max_errors, size_t target_errors,
+                                   double conf, const char **why)
+{
+  struct dp__adr_frames *f = NULL;
+  if (why)
+    *why = NULL;
+  if (frame)
+    {
+      /* It covers the marker too, so there is nothing to find here. */
+      if (frame->n_stages && frame->stage[frame->n_stages - 1u].emit_num)
+        {
+          if (why)
+            *why = "this frame ends in a convolutional code, which hides its "
+                   "marker: build the receiver with no frame (frame=None), "
+                   "undo the code with a Viterbi, and give what comes out to "
+                   "a FrameReader";
+          return DP_ERR_INVALID;
+        }
+      dp_frame_reader_state_t *reader = dp_frame_reader_create (
+          frame, max_errors, target_errors, conf, why);
+      if (!reader)
+        return DP_ERR_INVALID;
+      f         = dp_xcalloc (1, sizeof *f);
+      f->reader = reader;
+    }
+  adr_frames_destroy (state->frames);
+  state->frames = f;
+  return DP_OK;
+}
+
 /* Room for the strobes of up to @p more symbols, after the call's so far. */
 static double *
 adr_strobe_room (dp_async_dsss_receiver_state_t *s, size_t more)
@@ -1791,6 +1898,7 @@ adr_rebuild_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
   dp_dll_state_t           *dll = NULL;
   dp_RateConverter_state_t *rc  = NULL;
   dp_mpsk_receiver_state_t *rx  = NULL;
+  adr_frames_end (s); /* the new chain's symbols do not follow the old one's */
   adr_build_track_chain (s, segments, sps, n, &dll, &rc, &rx);
   adr_free_track_chain (s);
   s->dll = dll;
@@ -2425,6 +2533,7 @@ adr_track_chain (dp_async_dsss_receiver_state_t *s, const float _Complex *x,
       const int held = s->rx->l.car_lock.locked;
       emitted
           = adr_track_period_chain (s, s->car_carry_buf, t0, out, at, max_out);
+      adr_frames_push (s, out, at, emitted);
       adr_ref_period (s, out, emitted, held);
       s->car_carry_len = 0;
       *gone            = adr_release_clock (s);
@@ -2436,6 +2545,7 @@ adr_track_chain (dp_async_dsss_receiver_state_t *s, const float _Complex *x,
       const size_t n    = adr_track_period_chain (s, x + pos, x0 + (double)pos,
                                                   out + emitted, at + emitted,
                                                   max_out - emitted);
+      adr_frames_push (s, out + emitted, at + emitted, n);
       adr_ref_period (s, out + emitted, n, held);
       emitted += n;
       pos += s->tsamps;
@@ -2742,6 +2852,22 @@ adr_pick (const dp_async_dsss_receiver_state_t *s,
   return 0;
 }
 
+/* The release rule's time in input samples: it is a time, and the input rate
+   is the one clock every state of this object is fed at. Reacquire's release
+   is its only way back to searching, so one that never fires would leave the
+   receiver tracking a signal long gone; checked in samples because a time that
+   rounds to none of them (1e-9 s) is the clock turned off
+   (adr_release_clock()). */
+static bool
+adr_fade_hold_ok (double fade_hold_s, double sample_rate, bool reacquire,
+                  uint64_t *samples)
+{
+  if (!(fade_hold_s >= 0.0) || !(fade_hold_s * sample_rate < 0x1p53))
+    return false;
+  *samples = (uint64_t)llround (fade_hold_s * sample_rate);
+  return !(reacquire && *samples == 0);
+}
+
 /* Both creates. `pooled` is a pool's receiver: it never searches, so the
    search's memory is not used here (dp__search_warm()), and its carrier loop
    is second order whatever its rate. */
@@ -2754,7 +2880,8 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
             size_t refine_n_fft, size_t refine_zero_pad,
             bool refine_sequential, size_t refine_max_n_blocks,
             double carrier_freq_hz, double fade_hold_s, bool reacquire,
-            double code_only_s, double doppler_rate, bool refine, bool pooled,
+            const dp_wfm_frame_desc_t *frame, double doppler_rate, bool refine,
+            int max_errors, size_t target_errors, double conf, bool pooled,
             const char **why)
 {
   const char *order = dp_bpsk_only_why (m);
@@ -2762,6 +2889,37 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
     *why = order;
   if (order)
     return NULL;
+  /* With no frame there is nothing these could mean. */
+  if (!frame
+      && (max_errors >= 0
+          || (target_errors != 0 && target_errors != DP_BER_TARGET_ERRORS)
+          || (conf != 0.0 && conf != DP_BER_CONF)))
+    {
+      if (why)
+        *why = "max_errors, target_errors and conf are for reading frames, "
+               "and there is no frame (frame=None): leave them alone, or give "
+               "the frame";
+      return NULL;
+    }
+  /* What a caller leaves at 0 is worked out from what they gave. */
+  if (sample_rate == 0.0 && chip_rate == 0.0)
+    sample_rate = DP_CCSDS_415_FS;
+  if (chip_rate == 0.0)
+    {
+      if (!(carrier_freq_hz > 0.0))
+        {
+          if (why)
+            *why = "chip_rate 0 takes the CCSDS 415 one, 31/21216 of the "
+                   "carrier: give carrier_freq_hz, or the chip rate";
+          return NULL;
+        }
+      chip_rate = dp_ccsds_415_chip_rate (carrier_freq_hz);
+    }
+  if (cn0_dbhz == 0.0 && symbol_rate > 0.0)
+    cn0_dbhz = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, symbol_rate);
+  /* The frame's gap is the code-only window. */
+  const size_t gap         = frame ? dp_wfm_frame_desc_gap (frame) : 0;
+  const double code_only_s = gap ? (double)gap / symbol_rate : 0.0;
   /* symbol_rate becomes the carrier estimator's sample rate, which PSD
      refuses unless finite: refused here, at create, because that estimator
      is built under dp_xnn mid-stream (adr_new_carrier_acq), where a NULL
@@ -2782,22 +2940,19 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
       || refine_samples_per_symbol < 1 || refine_n_fft < 1
       || refine_zero_pad < 1
       || !dp_correlator_carrier_freq_ok (carrier_freq_hz,
-                                         chip_rate * (double)spc)
-      || !(fade_hold_s >= 0.0))
+                                         chip_rate * (double)spc))
     return NULL;
-  /* Reacquire's release is its only way back to searching, so a release
-     that never fires would leave it tracking a signal long gone: refused
-     rather than accepted as a silent no-op. Checked in the clock's own
-     unit, input samples, because a confirm time that rounds to zero of
-     them (1e-9 s) IS the disabled clock (adr_release_clock returns at
-     fade_hold_samples == 0). */
-  /* The release clock in input samples: the rule is a time, and the input
-   * rate is the one clock every state of this object is fed at. Computed
-   * once, here, refused on, and stored below. */
-  const uint64_t fade_hold_samples
-      = (uint64_t)llround (fade_hold_s * chip_rate * (double)spc);
-  if (reacquire && fade_hold_samples == 0)
-    return NULL;
+  uint64_t fade_hold_samples = 0;
+  if (!adr_fade_hold_ok (fade_hold_s, sample_rate, reacquire,
+                         &fade_hold_samples))
+    {
+      if (why)
+        *why = "fade_hold_s must be finite and >= 0, and at least one sample "
+               "long with reacquire on: a receiver that never lets go never "
+               "searches again (reacquire=False with fade_hold_s=0 is one "
+               "that holds on for ever)";
+      return NULL;
+    }
   /* The carrier estimator built mid-stream under dp_xnn
      (adr_new_carrier_acq) refuses a pfa or pd outside (0, 1), so they are
      refused here, at create (doppler#2103). */
@@ -2813,8 +2968,6 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
      two (no window, or less than two epochs of one) is the epoch-by-epoch
      search. The engine refuses a bad doppler_rate itself; a window too
      long to count in epochs is refused here, before the cast. */
-  if (!(code_only_s >= 0.0 && isfinite (code_only_s)))
-    return NULL;
   const double window_epochs
       = floor (code_only_s * chip_rate / (double)code_len) - 1.0;
   if (!(window_epochs < 0x1p52))
@@ -2989,8 +3142,8 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
       dp_async_dsss_receiver_destroy (obj);
       if (why)
         *why = "with refine off the search has to be deeper than this design "
-               "gives: turn refine on, or give it a longer code_only_s or a "
-               "lower doppler_rate";
+               "gives: turn refine on, or give it a frame with a longer gap "
+               "or a lower doppler_rate";
       return NULL;
     }
   (void)dp_correlator_set_max_peaks (obj->acq, DP_ASYNC_DSSS_RX_MAX_PEAKS,
@@ -3030,6 +3183,7 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   obj->reacquire         = reacquire;
   obj->refine            = refine;
   obj->fade_hold_samples = fade_hold_samples;
+  obj->sample_rate       = sample_rate;
   obj->code_only_s       = code_only_s;
   obj->doppler_rate      = doppler_rate;
   /* Sample 0 is on every block boundary: at the search rate the first
@@ -3208,6 +3362,17 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   obj->steps_buf = NULL;
   obj->steps_cap = 0;
   obj->consumed  = 0;
+  if (dp__async_dsss_receiver_set_frame (obj, frame, max_errors, target_errors,
+                                         conf, why)
+      != DP_OK)
+    {
+      dp_async_dsss_receiver_destroy (obj);
+      return NULL;
+    }
+  /* Too short a gap says nothing about the symbols' sign, and is refused:
+     they then come as they are demodulated, as with no gap. */
+  if (gap)
+    (void)dp_async_dsss_receiver_configure_reference (obj, gap);
   if (!pooled)
     dp__search_warm (obj->acq);
   return obj;
@@ -3222,15 +3387,16 @@ dp_async_dsss_receiver_create_why (
     double refine_design_margin_db, size_t refine_n_fft,
     size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
     double carrier_freq_hz, double fade_hold_s, bool reacquire,
-    double code_only_s, double doppler_rate, bool refine, const char **why)
+    const dp_wfm_frame_desc_t *frame, double doppler_rate, bool refine,
+    int max_errors, size_t target_errors, double conf, const char **why)
 {
-  return adr_create (code, code_len, chip_rate, symbol_rate, sample_rate, m,
-                     cn0_dbhz, pfa, pd, doppler_uncertainty, segments, sps,
-                     differential, refine_max_error_db,
-                     refine_samples_per_symbol, refine_design_margin_db,
-                     refine_n_fft, refine_zero_pad, refine_sequential,
-                     refine_max_n_blocks, carrier_freq_hz, fade_hold_s,
-                     reacquire, code_only_s, doppler_rate, refine, false, why);
+  return adr_create (
+      code, code_len, chip_rate, symbol_rate, sample_rate, m, cn0_dbhz, pfa,
+      pd, doppler_uncertainty, segments, sps, differential,
+      refine_max_error_db, refine_samples_per_symbol, refine_design_margin_db,
+      refine_n_fft, refine_zero_pad, refine_sequential, refine_max_n_blocks,
+      carrier_freq_hz, fade_hold_s, reacquire, frame, doppler_rate, refine,
+      max_errors, target_errors, conf, false, why);
 }
 
 dp_async_dsss_receiver_state_t *
@@ -3242,15 +3408,16 @@ dp_async_dsss_receiver_create (
     double refine_design_margin_db, size_t refine_n_fft,
     size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
     double carrier_freq_hz, double fade_hold_s, bool reacquire,
-    double code_only_s, double doppler_rate, bool refine)
+    const dp_wfm_frame_desc_t *frame, double doppler_rate, bool refine,
+    int max_errors, size_t target_errors, double conf)
 {
   return dp_async_dsss_receiver_create_why (
       code, code_len, chip_rate, symbol_rate, sample_rate, m, cn0_dbhz, pfa,
       pd, doppler_uncertainty, segments, sps, differential,
       refine_max_error_db, refine_samples_per_symbol, refine_design_margin_db,
       refine_n_fft, refine_zero_pad, refine_sequential, refine_max_n_blocks,
-      carrier_freq_hz, fade_hold_s, reacquire, code_only_s, doppler_rate,
-      refine, NULL);
+      carrier_freq_hz, fade_hold_s, reacquire, frame, doppler_rate, refine,
+      max_errors, target_errors, conf, NULL);
 }
 
 dp_async_dsss_receiver_state_t *
@@ -3262,30 +3429,31 @@ dp__async_dsss_receiver_create_cold (
     double refine_design_margin_db, size_t refine_n_fft,
     size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
     double carrier_freq_hz, double fade_hold_s, bool reacquire,
-    double code_only_s, double doppler_rate, bool refine, const char **why)
+    const dp_wfm_frame_desc_t *frame, double doppler_rate, bool refine,
+    int max_errors, size_t target_errors, double conf, const char **why)
 {
-  return adr_create (code, code_len, chip_rate, symbol_rate, sample_rate, m,
-                     cn0_dbhz, pfa, pd, doppler_uncertainty, segments, sps,
-                     differential, refine_max_error_db,
-                     refine_samples_per_symbol, refine_design_margin_db,
-                     refine_n_fft, refine_zero_pad, refine_sequential,
-                     refine_max_n_blocks, carrier_freq_hz, fade_hold_s,
-                     reacquire, code_only_s, doppler_rate, refine, true, why);
+  return adr_create (
+      code, code_len, chip_rate, symbol_rate, sample_rate, m, cn0_dbhz, pfa,
+      pd, doppler_uncertainty, segments, sps, differential,
+      refine_max_error_db, refine_samples_per_symbol, refine_design_margin_db,
+      refine_n_fft, refine_zero_pad, refine_sequential, refine_max_n_blocks,
+      carrier_freq_hz, fade_hold_s, reacquire, frame, doppler_rate, refine,
+      max_errors, target_errors, conf, true, why);
 }
 
 /* The receiver at the 415.1-B-1 point: its arguments are
    dp_ccsds_415_rx()'s table, the one place they are written, and a
    refusal is that function's sentence. */
 dp_async_dsss_receiver_state_t *
-dp_async_dsss_receiver_create_ccsds415 (const uint8_t *code, size_t code_len,
-                                        double carrier_freq_hz,
-                                        double fade_hold_s, bool refine,
-                                        double sample_rate,
-                                        bool precompensated, const char **why)
+dp_async_dsss_receiver_create_ccsds415 (
+    const uint8_t *code, size_t code_len, double carrier_freq_hz,
+    double fade_hold_s, bool refine, double sample_rate, bool precompensated,
+    double symbol_rate, const dp_wfm_frame_desc_t *frame, int max_errors,
+    size_t target_errors, double conf, const char **why)
 {
   dp_ccsds_415_rx_t a;
   if (dp_ccsds_415_rx (&a, code_len, carrier_freq_hz, fade_hold_s, refine,
-                       sample_rate, precompensated, why)
+                       sample_rate, precompensated, symbol_rate, why)
       != 0)
     return NULL;
   dp_async_dsss_receiver_state_t *s = dp_async_dsss_receiver_create_why (
@@ -3294,24 +3462,52 @@ dp_async_dsss_receiver_create_ccsds415 (const uint8_t *code, size_t code_len,
       a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
       a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
       a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
-      a.fade_hold_s, a.reacquire, a.code_only_s, a.doppler_rate, a.refine,
-      why);
+      a.fade_hold_s, a.reacquire, frame, a.doppler_rate, a.refine, max_errors,
+      target_errors, conf, why);
   if (!s && why && !*why)
     *why = "dp_async_dsss_receiver_create() refused the point's arguments";
-  /* The 415 view knows its own code-only window, so it resolves the pi
-     ambiguity by default (owner ruling #2664); the knob stays for callers
-     that build a receiver directly. */
-  if (s
-      && dp_async_dsss_receiver_configure_reference (
-             s, DP_CCSDS_415_CODE_ONLY_SYM)
-             != DP_OK)
-    {
-      dp_async_dsss_receiver_destroy (s);
-      if (why)
-        *why = "configure_reference() refused the 415 window";
-      return NULL;
-    }
   return s;
+}
+
+int
+dp_async_dsss_receiver_set_fade_hold_s (dp_async_dsss_receiver_state_t *state,
+                                        double fade_hold_s)
+{
+  uint64_t samples = 0;
+  if (!adr_fade_hold_ok (fade_hold_s, state->sample_rate, state->reacquire,
+                         &samples))
+    return DP_ERR_INVALID;
+  state->fade_hold_s       = fade_hold_s;
+  state->fade_hold_samples = samples;
+  return DP_OK;
+}
+
+double
+dp_async_dsss_receiver_get_fade_hold_s (
+    const dp_async_dsss_receiver_state_t *state)
+{
+  return state->fade_hold_s;
+}
+
+int
+dp_async_dsss_receiver_get_max_errors (
+    const dp_async_dsss_receiver_state_t *state)
+{
+  return state->frames ? dp_frame_reader_get_max_errors (state->frames->reader)
+                       : -1;
+}
+
+size_t
+dp_async_dsss_receiver_get_target_errors (
+    const dp_async_dsss_receiver_state_t *state)
+{
+  return state->frames ? state->frames->reader->meter->target_errors : 0;
+}
+
+double
+dp_async_dsss_receiver_get_conf (const dp_async_dsss_receiver_state_t *state)
+{
+  return state->frames ? state->frames->reader->meter->conf : 0.0;
 }
 
 void
@@ -3344,6 +3540,7 @@ dp_async_dsss_receiver_destroy (dp_async_dsss_receiver_state_t *state)
   free (state->strobes);
   free (state->fine_buf);
   dp_ppe_destroy (state->fine_ppe);
+  adr_frames_destroy (state->frames);
   free (state->code);
   free (state);
 }
@@ -3382,6 +3579,12 @@ void
 dp_async_dsss_receiver_reset (dp_async_dsss_receiver_state_t *state)
 {
   adr_reset_at (state, state->samples_in);
+  /* A new stream: no frame of the old one is left, and no count. */
+  if (state->frames)
+    {
+      dp_frame_reader_reset (state->frames->reader);
+      state->frames->place = 0.0;
+    }
 }
 
 int
@@ -4294,11 +4497,117 @@ dp_async_dsss_receiver_configure_reference (
   return DP_OK;
 }
 
+void
+dp__async_dsss_receiver_release (dp_async_dsss_receiver_state_t *state)
+{
+  adr_reset_at (state, state->samples_in);
+}
+
+/* ── the frames, which are the reader's ───────────────────────────────── */
+
+size_t
+dp_async_dsss_receiver_frames_max_out (
+    const dp_async_dsss_receiver_state_t *state)
+{
+  return state->frames ? dp_frame_reader_frames_max_out (state->frames->reader)
+                       : 0;
+}
+
+size_t
+dp_async_dsss_receiver_frames (const dp_async_dsss_receiver_state_t *state,
+                               size_t n, dp_frame_reader_row_t *out,
+                               size_t max_out)
+{
+  return state->frames
+             ? dp_frame_reader_frames (state->frames->reader, n, out, max_out)
+             : 0;
+}
+
+static const char adr_no_frame[]
+    = "this receiver was built with no frame (frame=None), so it reads none";
+
+size_t
+dp_async_dsss_receiver_frame_data_max_out (
+    const dp_async_dsss_receiver_state_t *state)
+{
+  return state->frames
+             ? dp_frame_reader_frame_data_max_out (state->frames->reader)
+             : 0;
+}
+
+size_t
+dp_async_dsss_receiver_frame_data (const dp_async_dsss_receiver_state_t *state,
+                                   size_t i, uint8_t *out, size_t max_out,
+                                   const char **why)
+{
+  if (state->frames)
+    return dp_frame_reader_frame_data (state->frames->reader, i, out, max_out,
+                                       why);
+  if (why)
+    *why = adr_no_frame;
+  return 0;
+}
+
+size_t
+dp_async_dsss_receiver_frame_bits_max_out (
+    const dp_async_dsss_receiver_state_t *state)
+{
+  return state->frames
+             ? dp_frame_reader_frame_bits_max_out (state->frames->reader)
+             : 0;
+}
+
+size_t
+dp_async_dsss_receiver_frame_bits (const dp_async_dsss_receiver_state_t *state,
+                                   size_t i, uint8_t *out, size_t max_out,
+                                   const char **why)
+{
+  if (state->frames)
+    return dp_frame_reader_frame_bits (state->frames->reader, i, out, max_out,
+                                       why);
+  if (why)
+    *why = adr_no_frame;
+  return 0;
+}
+
+dp_ber_interval_t
+dp_async_dsss_receiver_fer (const dp_async_dsss_receiver_state_t *state)
+{
+  return state->frames ? dp_frame_reader_fer (state->frames->reader)
+                       : dp_ber_confidence (0, 0, DP_BER_CONF);
+}
+
+size_t
+dp_async_dsss_receiver_get_good_frames (
+    const dp_async_dsss_receiver_state_t *state)
+{
+  return state->frames
+             ? dp_frame_reader_get_good_frames (state->frames->reader)
+             : 0;
+}
+
+size_t
+dp_async_dsss_receiver_get_bad_frames (
+    const dp_async_dsss_receiver_state_t *state)
+{
+  return state->frames ? dp_frame_reader_get_bad_frames (state->frames->reader)
+                       : 0;
+}
+
+int
+dp_async_dsss_receiver_get_enough (const dp_async_dsss_receiver_state_t *state)
+{
+  return state->frames ? dp_frame_reader_get_enough (state->frames->reader)
+                       : 0;
+}
+
 size_t
 dp_async_dsss_receiver_steps (dp_async_dsss_receiver_state_t *state,
                               const float _Complex *x, size_t x_len,
                               float _Complex *out, size_t max_out)
 {
+  if (state->frames && !state->frames->gather)
+    dp__frame_reader_drop_rows (state->frames->reader);
   return dp_sym_hold_steps (state->hold_buf, &state->hold_len, state->hold_cap,
                             &state->steps_buf, &state->steps_cap,
                             &state->consumed, adr_steps_bound (state, x_len),
@@ -4765,7 +5074,8 @@ dp_async_dsss_receiver_state_bytes (const dp_async_dsss_receiver_state_t *s)
          + s->fine_cap * sizeof (float _Complex)
          + s->hold_cap * sizeof (float _Complex)
          + s->ref_span * sizeof (float _Complex)
-         + s->strobes->cap * sizeof (double);
+         + s->strobes->cap * sizeof (double)
+         + (s->frames ? dp_frame_reader_state_bytes (s->frames->reader) : 0);
 }
 
 void
@@ -4809,6 +5119,7 @@ dp_async_dsss_receiver_get_state (const dp_async_dsss_receiver_state_t *s,
     .fine_n              = (uint64_t)s->fine_n,
     .hold_cap            = (uint64_t)s->hold_cap,
     .hold_len            = (uint64_t)s->hold_len,
+    .fade_hold_s         = s->fade_hold_s,
   };
   memcpy (extra.pick_at, s->pick_at, sizeof extra.pick_at);
   memcpy (extra.excl, s->excl, sizeof extra.excl); /* tail kept zeroed */
@@ -4879,6 +5190,9 @@ dp_async_dsss_receiver_get_state (const dp_async_dsss_receiver_state_t *s,
   /* The reference ring, positionally, as its head indexes it. */
   if (s->ref_span)
     dp_w_cf32 (&_w, s->ref_buf, s->ref_span);
+  /* Not the newest symbol's place: the next symbol sets it anew. */
+  if (s->frames)
+    DP_W_CHILD (&_w, dp_frame_reader, s->frames->reader);
 }
 
 /* Is c the carrier loop create() builds for s (adr_build_track_chain)? The
@@ -5041,6 +5355,10 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
      is refused with the receiver as it was. A child whose envelope passes
      and whose own payload check refuses still commits the children ahead
      of it: the composite case, doppler#2104. */
+  uint64_t fade_hold_samples = 0;
+  if (!adr_fade_hold_ok (extra.fade_hold_s, s->sample_rate, s->reacquire,
+                         &fade_hold_samples))
+    return DP_ERR_INVALID;
   dp_carrier_nda_state_t car = s->car;
   {
     dp_reader_t pk = _r;
@@ -5075,6 +5393,17 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
                                 DP_RESAMP_STATE_VERSION)))
       return DP_ERR_INVALID;
   }
+  /* The frames, at the blob's end, before all else: the reader refuses
+     another description before it changes anything. */
+  if (s->frames)
+    {
+      if (dp_frame_reader_set_state (
+              s->frames->reader,
+              (const char *)blob + dp_async_dsss_receiver_state_bytes (s)
+                  - dp_frame_reader_state_bytes (s->frames->reader))
+          != DP_OK)
+        return DP_ERR_INVALID;
+    }
   DP_R_CHILD (&_r, dp_correlator, s->acq);
   /* The LO's blob is its phase alone: its frequency is the seed's, checked
      above, and set before the phase it restores. */
@@ -5115,6 +5444,8 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
   s->ref_known            = (int)extra.ref_known;
   s->ref_trans            = adr_ref_trans_of (s);
   s->hold_len             = (size_t)extra.hold_len;
+  s->fade_hold_s          = extra.fade_hold_s;
+  s->fade_hold_samples    = fade_hold_samples;
   s->fine_n               = (size_t)extra.fine_n;
   s->refine_hist_len      = (size_t)extra.refine_hist_len;
   s->refine_hist_head     = s->refine_hist_len % s->refine_hist_cap;

@@ -43,7 +43,7 @@ Here are the classes, structs, unions and interfaces with brief descriptions:
 * **struct** [**dp\_ccsds\_415\_frame\_cfg\_t**](structdp__ccsds__415__frame__cfg__t.md)     
 * **struct** [**dp\_ccsds\_415\_frame\_t**](structdp__ccsds__415__frame__t.md)     
 * **struct** [**dp\_ccsds\_415\_point\_t**](structdp__ccsds__415__point__t.md) _The specification point at one carrier and capture rate: what a program needs to build a signal at the point, or to size an object for it. What_ [_**dp\_ccsds\_415\_point()**_](ccsds__415_8h.md#function-dp_ccsds_415_point) _returns._    
-* **struct** [**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) _The async DSSS receiver's create arguments at the point, every one but the code: what_ [_**dp\_ccsds\_415\_rx()**_](ccsds__415_8h.md#function-dp_ccsds_415_rx) _fills._    
+* **struct** [**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) _The async DSSS receiver's create arguments at the point, every one but the code and the frame: what_ [_**dp\_ccsds\_415\_rx()**_](ccsds__415_8h.md#function-dp_ccsds_415_rx) _fills._    
 * **struct** [**dp\_ccsds\_415\_scene\_t**](structdp__ccsds__415__scene__t.md) _The numbers a scene at the point is built from, at one carrier: what_ [_**dp\_ccsds\_415\_scene()**_](ccsds__415_8h.md#function-dp_ccsds_415_scene) _returns._    
 * **struct** [**dp\_ccsds\_tm\_frame\_cfg\_t**](structdp__ccsds__tm__frame__cfg__t.md) _Which coding is applied to one Transfer Frame._     
 * **struct** [**dp\_ccsds\_tm\_frame\_layout\_t**](structdp__ccsds__tm__frame__layout__t.md) _The shape of one CADU, and what each stage covered._     

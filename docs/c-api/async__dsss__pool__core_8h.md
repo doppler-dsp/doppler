@@ -35,6 +35,7 @@ _AsyncDsssPool_  _N AsyncDsssReceivers on one stream under a controller (docs/de
 * `#include "doppler/carrier_nda/carrier_nda_core.h"`
 * `#include "doppler/ppe/ppe_core.h"`
 * `#include "doppler/correlation/correlation_core.h"`
+* `#include "doppler/wfm/wfm_frame.h"`
 
 
 
@@ -81,17 +82,32 @@ _AsyncDsssPool_  _N AsyncDsssReceivers on one stream under a controller (docs/de
 
 | Type | Name |
 | ---: | :--- |
-|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create**](#function-dp_async_dsss_pool_create) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double fade\_hold\_s, bool reacquire, double code\_only\_s, double doppler\_rate, int threads, bool refine) <br>[_**dp\_async\_dsss\_pool\_create\_why()**_](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_create_why) _without the sentence: the same pool, and NULL in the same cases._ |
-|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create\_ccsds415**](#function-dp_async_dsss_pool_create_ccsds415) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double carrier\_freq\_hz, double fade\_hold\_s, int threads, bool refine, double sample\_rate, const char \*\* why) <br>_A pool of receivers at the CCSDS 415.1-B-1 specification point (_ [_**doppler/ccsds/ccsds\_415.h**_](ccsds__415_8h.md) _): the_`Ccsds415Pool` _view._ |
-|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create\_why**](#function-dp_async_dsss_pool_create_why) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double fade\_hold\_s, bool reacquire, double code\_only\_s, double doppler\_rate, int threads, bool refine, const char \*\* why) <br>_Create a pool of_ `n_receivers` _receivers built alike._ |
+|  size\_t | [**dp\_async\_dsss\_pool\_bad\_frames**](#function-dp_async_dsss_pool_bad_frames) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver) <br>_Frames one receiver found whose check failed._  |
+|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create**](#function-dp_async_dsss_pool_create) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double fade\_hold\_s, bool reacquire, const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, double doppler\_rate, int threads, bool refine, int max\_errors, size\_t target\_errors, double conf) <br>[_**dp\_async\_dsss\_pool\_create\_why()**_](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_create_why) _without the sentence: the same pool, and NULL in the same cases._ |
+|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create\_ccsds415**](#function-dp_async_dsss_pool_create_ccsds415) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double carrier\_freq\_hz, double fade\_hold\_s, int threads, bool refine, double sample\_rate, double symbol\_rate, const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, int max\_errors, size\_t target\_errors, double conf, const char \*\* why) <br>_A pool of receivers at the CCSDS 415.1-B-1 specification point (_ [_**doppler/ccsds/ccsds\_415.h**_](ccsds__415_8h.md) _): the_`Ccsds415Pool` _view._ |
+|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create\_why**](#function-dp_async_dsss_pool_create_why) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double fade\_hold\_s, bool reacquire, const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, double doppler\_rate, int threads, bool refine, int max\_errors, size\_t target\_errors, double conf, const char \*\* why) <br>_Create a pool of_ `n_receivers` _receivers built alike._ |
 |  void | [**dp\_async\_dsss\_pool\_destroy**](#function-dp_async_dsss_pool_destroy) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Destroy a pool and every receiver._  |
+|  int | [**dp\_async\_dsss\_pool\_enough**](#function-dp_async_dsss_pool_enough) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver) <br>_Non-zero once one receiver has counted_ `target_errors` _bad frames, enough for its fer() to be a good estimate._ |
+|  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_async\_dsss\_pool\_fer**](#function-dp_async_dsss_pool_fer) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver) <br>_One receiver's frame error rate, with its exact interval:_ [_**dp\_async\_dsss\_receiver\_fer()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_fer) _, a lower limit._ |
+|  size\_t | [**dp\_async\_dsss\_pool\_frame\_bits**](#function-dp_async_dsss_pool_frame_bits) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver, size\_t i, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_The whole frame, decoded, as_ [_**dp\_async\_dsss\_receiver\_frame\_bits()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_frame_bits) _gives it._ |
+|  size\_t | [**dp\_async\_dsss\_pool\_frame\_bits\_max\_out**](#function-dp_async_dsss_pool_frame_bits_max_out) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Room for any whole frame of the last push(), in bits._  |
+|  size\_t | [**dp\_async\_dsss\_pool\_frame\_data**](#function-dp_async_dsss_pool_frame_data) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver, size\_t i, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_A frame's payload: the bits of its data field, decoded._  |
+|  size\_t | [**dp\_async\_dsss\_pool\_frame\_data\_max\_out**](#function-dp_async_dsss_pool_frame_data_max_out) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Room for the data of any frame of the last push(), in bits._  |
+|  size\_t | [**dp\_async\_dsss\_pool\_frames**](#function-dp_async_dsss_pool_frames) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver, [**dp\_frame\_reader\_row\_t**](structdp__frame__reader__row__t.md) \* out, size\_t max\_out) <br>_The good frames of one receiver that ended in the last push(), one row each._  |
+|  size\_t | [**dp\_async\_dsss\_pool\_frames\_max\_out**](#function-dp_async_dsss_pool_frames_max_out) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_The most rows frames() can return: the largest count any receiver has for the last push()._  |
 |  size\_t | [**dp\_async\_dsss\_pool\_get\_coherent\_bins**](#function-dp_async_dsss_pool_get_coherent_bins) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_The receivers' slow-time depth D, epochs per coherent block (_ [_**dp\_async\_dsss\_receiver\_get\_coherent\_bins()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_get_coherent_bins) _); alike for all._ |
+|  double | [**dp\_async\_dsss\_pool\_get\_conf**](#function-dp_async_dsss_pool_get_conf) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Confidence of fer()'s interval._  |
+|  double | [**dp\_async\_dsss\_pool\_get\_fade\_hold\_s**](#function-dp_async_dsss_pool_get_fade_hold_s) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_The hold time in force, seconds:_ `fade_hold_s` _._ |
+|  int | [**dp\_async\_dsss\_pool\_get\_max\_errors**](#function-dp_async_dsss_pool_get_max_errors) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Wrong bits a frame's marker may have and still be found, the same for every receiver._  |
 |  void | [**dp\_async\_dsss\_pool\_get\_state**](#function-dp_async_dsss_pool_get_state) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, void \* blob) <br>_Write the state into_ `blob:` _the clock, the release counts, the thread count (a mutator's value, #2022), the samples carried to the next whole period, the ghost rule's history (each receiver's carriers and code-lock flags over its window), and each receiver's state, and the search's, which carries the exclusions the controller gave it. The last push's symbols do not travel._ |
+|  size\_t | [**dp\_async\_dsss\_pool\_get\_target\_errors**](#function-dp_async_dsss_pool_get_target_errors) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Bad frames after which_ `enough` _reads true._ |
 |  int | [**dp\_async\_dsss\_pool\_get\_threads**](#function-dp_async_dsss_pool_get_threads) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Workers push() steps the receivers on, the calling thread included: what set\_threads() asked for, at most n\_receivers + 1 (1 for one receiver), and the online cores for 0. Where a dwell of the search ends, the search uses the requested count instead._  |
 |  int | [**dp\_async\_dsss\_pool\_ghost\_of**](#function-dp_async_dsss_pool_ghost_of) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t i, size\_t j) <br>_Whether receiver_ `j` _tracks a Doppler-offset sidelobe of receiver_`i's` _signal, by the controller's ghost rule (header step 3) over the history it holds now._ |
+|  size\_t | [**dp\_async\_dsss\_pool\_good\_frames**](#function-dp_async_dsss_pool_good_frames) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver) <br>_Frames one receiver gave out whose check passed._  |
 |  size\_t | [**dp\_async\_dsss\_pool\_push**](#function-dp_async_dsss_pool_push) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len) <br>_Step every receiver on one block, running the controller at every group of code periods it completes._  |
 |  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_async\_dsss\_pool\_receiver**](#function-dp_async_dsss_pool_receiver) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver) <br>_Borrow receiver_ `receiver` _, for C-only configuration: its chain settings (_[_**dp\_async\_dsss\_receiver\_configure\_chain\_raw()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_configure_chain_raw) _), which every chain it builds keeps._ |
 |  void | [**dp\_async\_dsss\_pool\_reset**](#function-dp_async_dsss_pool_reset) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Every receiver back to idle and the search to no exclusions; the clock, the release counts, the search's period count and the ghost history back to 0._  |
+|  int | [**dp\_async\_dsss\_pool\_set\_fade\_hold\_s**](#function-dp_async_dsss_pool_set_fade_hold_s) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, double fade\_hold\_s) <br>_Change how long each receiver holds on when its signal disappears:_ `fade_hold_s` _, while it runs._ |
 |  int | [**dp\_async\_dsss\_pool\_set\_state**](#function-dp_async_dsss_pool_set_state) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, const void \* blob) <br>_Restore the state, whole or not at all._ `DP_ERR_INVALID` _on a blob of another object or version, another receiver count, a carry of a group (DP\_ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN periods) or more, a ghost history control() cannot leave (a length past the window, a flag other than 0 or 1, a nonzero entry outside a ring's span, or a history on a receiver not tracking), or a receiver blob its receiver refuses; a refusal leaves the pool and every receiver as they were._ |
 |  int | [**dp\_async\_dsss\_pool\_set\_telemetry**](#function-dp_async_dsss_pool_set_telemetry) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context across every receiver._  |
 |  int | [**dp\_async\_dsss\_pool\_set\_threads**](#function-dp_async_dsss_pool_set_threads) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, int n) <br>_Set the workers push() steps the receivers on._  |
@@ -180,7 +196,7 @@ Lifecycle: create, then push() any number of times, reset() at any point, destro
 >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
 >>> pool = AsyncDsssPool(code, n_receivers=3, chip_rate=3.069e6,
 ...                      symbol_rate=2700.0, sample_rate=6.138e6,
-...                      doppler_uncertainty=500.0, threads=1)
+...                      doppler_uncertainty=500.0, threads=1, frame=None)
 >>> pool.n_receivers
 3
 >>> pool.push(np.zeros(4096, dtype=np.complex64))   # holders: none
@@ -194,6 +210,61 @@ Lifecycle: create, then push() any number of times, reset() at any point, destro
     
 ## Public Functions Documentation
 
+
+
+
+### function dp\_async\_dsss\_pool\_bad\_frames 
+
+_Frames one receiver found whose check failed._ 
+```C++
+size_t dp_async_dsss_pool_bad_frames (
+    const dp_async_dsss_pool_state_t * state,
+    size_t receiver
+) 
+```
+
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.ccsds import ccsds415_chip_rate
+>>> from doppler.dsss import AsyncDsssPool
+>>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+>>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+>>> fs = 2 * ccsds415_chip_rate(2.2e9)
+>>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+>>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+...            data_code=code, frame=frame, data=data)
+>>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)
+>>> _ = pool.push(tx.steps(int(0.9 * fs)))   # the first frame passes
+>>> pool.bad_frames(0)
+0
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `receiver` 0 to n\_receivers - 1. 
+
+
+
+**Returns:**
+
+The count since creation or the last reset(); 0 for a `receiver` past the pool. 
+
+
+
+
+
+        
+
+<hr>
 
 
 
@@ -226,10 +297,13 @@ dp_async_dsss_pool_state_t * dp_async_dsss_pool_create (
     double carrier_freq_hz,
     double fade_hold_s,
     bool reacquire,
-    double code_only_s,
+    const dp_wfm_frame_desc_t * frame,
     double doppler_rate,
     int threads,
-    bool refine
+    bool refine,
+    int max_errors,
+    size_t target_errors,
+    double conf
 ) 
 ```
 
@@ -253,10 +327,11 @@ dp_async_dsss_pool_state_t * dp_async_dsss_pool_create (
 * `refine_sequential` The refine's. 
 * `carrier_freq_hz` The carrier, Hz; 0 for none. 
 * `fade_hold_s` The release rule. 
-* `code_only_s` The code-only window, s. 
+* `frame` What a frame looks like; NULL for none. 
 * `doppler_rate` The Doppler rate bound, Hz/s. 
 * `threads` Worker threads; 0 for the default. 
 * `refine` Refine before tracking. 
+* `max_errors` The frame reader's; -1, 0 and 0 leave them alone. 
 
 
 
@@ -287,6 +362,11 @@ dp_async_dsss_pool_state_t * dp_async_dsss_pool_create_ccsds415 (
     int threads,
     bool refine,
     double sample_rate,
+    double symbol_rate,
+    const dp_wfm_frame_desc_t * frame,
+    int max_errors,
+    size_t target_errors,
+    double conf,
     const char ** why
 ) 
 ```
@@ -304,11 +384,14 @@ dp_async_dsss_pool_state_t * dp_async_dsss_pool_create_ccsds415 (
 * `code` The mission's spreading code, one chip a byte (0/1): 1,023 chips. Any other length is refused. 
 * `code_len` Its length; must be [**DP\_CCSDS\_415\_SF**](ccsds__415_8h.md#define-dp_ccsds_415_sf). 
 * `n_receivers` Receivers in the pool, 1 to [**DP\_ASYNC\_DSSS\_POOL\_MAX\_RECEIVERS**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_max_receivers). 
-* `carrier_freq_hz` The carrier, F\_fwd: 2.2 to 2.8 GHz at the point; built from [**DP\_CCSDS\_415\_RX\_FC\_MIN**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_min) to [**DP\_CCSDS\_415\_RX\_FC\_MAX**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_max) at `sample_rate`. 
+* `carrier_freq_hz` The carrier, F\_fwd: 2.2 to 2.8 GHz at the point; built from [**DP\_CCSDS\_415\_RX\_FC\_MIN()**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_min) at `symbol_rate` to [**DP\_CCSDS\_415\_RX\_FC\_MAX**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_max) at `sample_rate`. 
 * `fade_hold_s` A receiver whose symbol lock is down longer than this is released, whatever its code lock says; 0 never releases one. 
 * `threads` Worker threads; 0 is the pool's own choice. 
 * `refine` The refine stage on (true) or off. 
 * `sample_rate` The rate of the samples push() is fed, complex samples a second: 11 MSa/s ([**DP\_CCSDS\_415\_FS**](ccsds__415_8h.md#define-dp_ccsds_415_fs)) by default. The receivers' error rate is measured at 11 MSa/s only. 
+* `symbol_rate` Data symbols a second; the point is tested at [**DP\_CCSDS\_415\_SYM\_TEST**](ccsds__415_8h.md#define-dp_ccsds_415_sym_test), the default. It sets the design C/N0, 4 dB of Es/N0 at this rate. 
+* `frame` What a frame of the signal looks like; the default is [**dp\_ccsds\_415\_frame\_default()**](ccsds__415__frame_8h.md#function-dp_ccsds_415_frame_default), one period of the point. NULL reads no frames. 
+* `max_errors` Leave them alone. The frame reader's: [**dp\_async\_dsss\_pool\_create()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_create). 
 * `why` Set to the refusal's sentence; may be NULL. 
 
 
@@ -322,9 +405,10 @@ The pool, or NULL with `why` set: [**dp\_ccsds\_415\_rx()**](ccsds__415_8h.md#fu
 ```C++
 >>> import numpy as np
 >>> from doppler.dsss import Ccsds415Pool
->>> from doppler.wfm import Gold
+>>> from doppler.wfm import Ccsds415Frame, Gold
 >>> code = np.asarray(Gold().generate(1023), np.uint8)
->>> pool = Ccsds415Pool(code, n_receivers=2, carrier_freq_hz=2.8e9)
+>>> pool = Ccsds415Pool(code, n_receivers=2, carrier_freq_hz=2.8e9,
+...                     frame=Ccsds415Frame())
 >>> pool.n_receivers
 2
 ```
@@ -366,10 +450,13 @@ dp_async_dsss_pool_state_t * dp_async_dsss_pool_create_why (
     double carrier_freq_hz,
     double fade_hold_s,
     bool reacquire,
-    double code_only_s,
+    const dp_wfm_frame_desc_t * frame,
     double doppler_rate,
     int threads,
     bool refine,
+    int max_errors,
+    size_t target_errors,
+    double conf,
     const char ** why
 ) 
 ```
@@ -387,11 +474,11 @@ Every parameter after `n_receivers` and before `threads` is [**dp\_async\_dsss\_
 * `code` Spreading code, 0/1 chips. 
 * `code_len` Chips in `code`. 
 * `n_receivers` Receivers, 1 to [**DP\_ASYNC\_DSSS\_POOL\_MAX\_RECEIVERS**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_max_receivers); the most signals the pool holds at once (default 3). 
-* `chip_rate` Chip rate, Hz. 
+* `chip_rate` Chip rate, Hz; 0 takes it from `carrier_freq_hz` (AsyncDsssReceiver's). 
 * `symbol_rate` Symbol rate, Hz. 
-* `sample_rate` The rate of the samples pushed, Hz: any ratio to chip\_rate of at least one, or 0 for two samples a chip (AsyncDsssReceiver's). 
+* `sample_rate` The rate of the samples pushed, Hz: any ratio to chip\_rate of at least one. 0 is two samples a chip, or 11 MSa/s where `chip_rate` is 0 too. 
 * `m` PSK order: 2 (BPSK). Any other is refused, and `why` names it: QPSK and 8PSK are not supported yet (doppler#4159). 
-* `cn0_dbhz` Design C/N0, dB-Hz. 
+* `cn0_dbhz` Design C/N0, dB-Hz; 0 is an Es/N0 of 4 dB at `symbol_rate`. 
 * `pfa` Search false-alarm probability. 
 * `pd` Search detection probability. 
 * `doppler_uncertainty` Doppler search half-range, Hz. 
@@ -408,11 +495,12 @@ Every parameter after `n_receivers` and before `threads` is [**dp\_async\_dsss\_
 * `carrier_freq_hz` RF carrier for code aiding, Hz; 0 = none. 
 * `fade_hold_s` The release rule's hold time, s (default 2.0 here: a pool whose receivers never release never frees one). 0 = never lost. 
 * `reacquire` The receiver's own release-to-search. 
-* `code_only_s` Code-only window, s: sets the slow-time depth D. 
+* `frame` What a frame of the signals looks like, or NULL for symbols only: every receiver reads its own frames, and the gap a frame opens with sets the search's depth (AsyncDsssReceiver's). 
 * `doppler_rate` Doppler rate bound, Hz/s. The receivers' carrier loops are second order. A rate steeper than [**dp\_async\_dsss\_receiver\_max\_doppler\_rate()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_max_doppler_rate) is refused, and `why` gives the most they hold: 67 Hz/s at the 415.1-B-1 floor and 2.2 GHz, 62 at 2.8 GHz, and half that with `refine` off. For more, pre-compensate the signals or run an AsyncDsssReceiver with `refine` on for each. 
 * `threads` Workers push() steps the receivers on, the calling thread included: 1 = serial, 0 = the online cores (default). Beside the receivers at most `n_receivers` + 1 run (one for one receiver): the controller's search is one more task there. Where a dwell of the search ends it runs before them instead, on the requested count. A search one epoch deep takes at most one worker a Doppler tile; a deeper one fans its once-a-block stages (async-dsss-receiver.md §5). 
 * `refine` The receivers' own refine: false hands a seed straight to tracking, and is refused, as the receiver refuses it, when the search's depth is under 25 ([**dp\_async\_dsss\_receiver\_create()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create)). Default true. 
-* `why` Where a refusal's sentence goes when it is `m` or `doppler_rate` that is refused; NULL for every other refusal and when the object is built. Good until this thread's next refusal. May be NULL. 
+* `max_errors` Leave them at -1, 0 and 0. Each receiver's frame reader's (AsyncDsssReceiver's). 
+* `why` Where a refusal's sentence goes when it is `m`, `doppler_rate`, `frame` or one of the three that go with it that is refused; NULL for every other refusal and when the object is built. Good until this thread's next refusal. May be NULL. 
 
 
 
@@ -433,10 +521,12 @@ Caller must call [**dp\_async\_dsss\_pool\_destroy()**](async__dsss__pool__core_
 >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
 >>> pool = AsyncDsssPool(code, n_receivers=3, chip_rate=3.069e6,
 ...                      symbol_rate=2700.0, sample_rate=6.138e6,
-...                      doppler_uncertainty=500.0, threads=1)
+...                      doppler_uncertainty=500.0, threads=1,
+...                      frame=None)
 >>> (pool.n_receivers, pool.threads, pool.coherent_bins)
 (3, 1, 1)
->>> AsyncDsssPool(code, n_receivers=17)    # one rank per peak: 16 at most
+>>> # one receiver for each peak of the search, and it gives 16
+>>> AsyncDsssPool(code, n_receivers=17, frame=None)
 Traceback (most recent call last):
     ...
 ValueError: AsyncDsssPool: refused: ...
@@ -470,6 +560,413 @@ void dp_async_dsss_pool_destroy (
 
 
 * `state` May be NULL. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_pool\_enough 
+
+_Non-zero once one receiver has counted_ `target_errors` _bad frames, enough for its fer() to be a good estimate._
+```C++
+int dp_async_dsss_pool_enough (
+    const dp_async_dsss_pool_state_t * state,
+    size_t receiver
+) 
+```
+
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.ccsds import ccsds415_chip_rate
+>>> from doppler.dsss import AsyncDsssPool
+>>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+>>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+>>> fs = 2 * ccsds415_chip_rate(2.2e9)
+>>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+>>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+...            data_code=code, frame=frame, data=data)
+>>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)
+>>> _ = pool.push(tx.steps(int(0.9 * fs)))   # the first frame passes
+>>> pool.enough(0)          # it waits for 200 bad frames
+0
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `receiver` 0 to n\_receivers - 1. 
+
+
+
+**Returns:**
+
+0 or 1; 0 for a `receiver` past the pool. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_pool\_fer 
+
+_One receiver's frame error rate, with its exact interval:_ [_**dp\_async\_dsss\_receiver\_fer()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_fer) _, a lower limit._
+```C++
+dp_ber_interval_t dp_async_dsss_pool_fer (
+    const dp_async_dsss_pool_state_t * state,
+    size_t receiver
+) 
+```
+
+
+
+It runs from creation or the last reset() over every signal the receiver has held, through the pool's releases. While two receivers hold one signal, until the pool drops one, both count its frames.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.ccsds import ccsds415_chip_rate
+>>> from doppler.dsss import AsyncDsssPool
+>>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+>>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+>>> fs = 2 * ccsds415_chip_rate(2.2e9)
+>>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+>>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+...            data_code=code, frame=frame, data=data)
+>>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)
+>>> _ = pool.push(tx.steps(int(0.9 * fs)))   # the first frame passes
+>>> r = pool.fer(0)
+>>> (r.errors, r.symbols)      # none bad of three
+(0, 3)
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `receiver` 0 to n\_receivers - 1. 
+
+
+
+**Returns:**
+
+The rate with its interval; 0 to 1 while no frame was counted, and for a `receiver` past the pool. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_pool\_frame\_bits 
+
+_The whole frame, decoded, as_ [_**dp\_async\_dsss\_receiver\_frame\_bits()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_frame_bits) _gives it._
+```C++
+size_t dp_async_dsss_pool_frame_bits (
+    const dp_async_dsss_pool_state_t * state,
+    size_t receiver,
+    size_t i,
+    uint8_t * out,
+    size_t max_out,
+    const char ** why
+) 
+```
+
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.ccsds import ccsds415_chip_rate
+>>> from doppler.dsss import AsyncDsssPool
+>>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+>>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+>>> fs = 2 * ccsds415_chip_rate(2.2e9)
+>>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+>>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+...            data_code=code, frame=frame, data=data)
+>>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)
+>>> _ = pool.push(tx.steps(int(0.9 * fs)))   # the first frame passes
+>>> frame.read_field(pool.frame_bits(0, 0), "scid")
+42
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `receiver` 0 to n\_receivers - 1. 
+* `i` The frame's row in [**dp\_async\_dsss\_pool\_frames()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_frames). 
+* `out` Receives the bits, one per byte. 
+* `max_out` Capacity of `out`. 
+* `why` On refusal, receives a static sentence; may be NULL. 
+
+
+
+**Returns:**
+
+Bits written, or 0 with `why` set: no such receiver, or what [**dp\_async\_dsss\_receiver\_frame\_bits()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_frame_bits) refuses. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_pool\_frame\_bits\_max\_out 
+
+_Room for any whole frame of the last push(), in bits._ 
+```C++
+size_t dp_async_dsss_pool_frame_bits_max_out (
+    const dp_async_dsss_pool_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The length of the longest. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_pool\_frame\_data 
+
+_A frame's payload: the bits of its data field, decoded._ 
+```C++
+size_t dp_async_dsss_pool_frame_data (
+    const dp_async_dsss_pool_state_t * state,
+    size_t receiver,
+    size_t i,
+    uint8_t * out,
+    size_t max_out,
+    const char ** why
+) 
+```
+
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.ccsds import ccsds415_chip_rate
+>>> from doppler.dsss import AsyncDsssPool
+>>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+>>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+>>> fs = 2 * ccsds415_chip_rate(2.2e9)
+>>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+>>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+...            data_code=code, frame=frame, data=data)
+>>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)
+>>> _ = pool.push(tx.steps(int(0.9 * fs)))   # the first frame passes
+>>> [np.packbits(pool.frame_data(0, i)).tobytes() for i in range(3)]
+[b'CD', b'EF', b'GH']
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `receiver` 0 to n\_receivers - 1. 
+* `i` The frame's row in [**dp\_async\_dsss\_pool\_frames()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_frames). 
+* `out` Receives the bits, one per byte. 
+* `max_out` Capacity of `out`. 
+* `why` On refusal, receives a static sentence; may be NULL. 
+
+
+
+**Returns:**
+
+Bits written, or 0 with `why` set: no such receiver, or what [**dp\_async\_dsss\_receiver\_frame\_data()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_frame_data) refuses. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_pool\_frame\_data\_max\_out 
+
+_Room for the data of any frame of the last push(), in bits._ 
+```C++
+size_t dp_async_dsss_pool_frame_data_max_out (
+    const dp_async_dsss_pool_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The length of the longest. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_pool\_frames 
+
+_The good frames of one receiver that ended in the last push(), one row each._ 
+```C++
+size_t dp_async_dsss_pool_frames (
+    const dp_async_dsss_pool_state_t * state,
+    size_t receiver,
+    dp_frame_reader_row_t * out,
+    size_t max_out
+) 
+```
+
+
+
+The rows are [**dp\_async\_dsss\_receiver\_frames()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_frames)'s: `at` is the input sample the frame's marker begins at, counted from the first sample the pool was given, and alike for all receivers. A push replaces the rows, and set\_state() and reset() clear them.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.ccsds import ccsds415_chip_rate
+>>> from doppler.dsss import AsyncDsssPool
+>>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+>>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+>>> fs = 2 * ccsds415_chip_rate(2.2e9)
+>>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+>>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+...            data_code=code, frame=frame, data=data)
+>>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)
+>>> _ = pool.push(tx.steps(int(0.9 * fs)))   # the first frame passes
+>>> f = pool.frames(0)
+>>> f["data_bits"].tolist()
+[16, 16, 16]
+>>> np.round(np.diff(f["at"]) * 3000 / fs).tolist()    # in symbols
+[491.0, 491.0]
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `receiver` 0 to n\_receivers - 1. 
+* `out` Receives the rows. 
+* `max_out` Capacity of `out` in rows. 
+
+
+
+**Returns:**
+
+Rows written; 0 for a `receiver` past the pool and for a pool with no frame. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_pool\_frames\_max\_out 
+
+_The most rows frames() can return: the largest count any receiver has for the last push()._ 
+```C++
+size_t dp_async_dsss_pool_frames_max_out (
+    const dp_async_dsss_pool_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The number of rows. 
+
 
 
 
@@ -514,6 +1011,108 @@ D, read from receiver 0.
 
 
 
+### function dp\_async\_dsss\_pool\_get\_conf 
+
+_Confidence of fer()'s interval._ 
+```C++
+double dp_async_dsss_pool_get_conf (
+    const dp_async_dsss_pool_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The number in force; 0 where no frames are read. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_pool\_get\_fade\_hold\_s 
+
+_The hold time in force, seconds:_ `fade_hold_s` _._
+```C++
+double dp_async_dsss_pool_get_fade_hold_s (
+    const dp_async_dsss_pool_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+create()'s value, or the last one set. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_pool\_get\_max\_errors 
+
+_Wrong bits a frame's marker may have and still be found, the same for every receiver._ 
+```C++
+int dp_async_dsss_pool_get_max_errors (
+    const dp_async_dsss_pool_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The number used, never the -1 that asks for it to be worked out; -1 where the pool reads no frames. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_async\_dsss\_pool\_get\_state 
 
 _Write the state into_ `blob:` _the clock, the release counts, the thread count (a mutator's value, #2022), the samples carried to the next whole period, the ghost rule's history (each receiver's carriers and code-lock flags over its window), and each receiver's state, and the search's, which carries the exclusions the controller gave it. The last push's symbols do not travel._
@@ -533,6 +1132,40 @@ void dp_async_dsss_pool_get_state (
 
 * `state` Must be non-NULL. 
 * `blob` Destination; at least [**dp\_async\_dsss\_pool\_state\_bytes()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_state_bytes) bytes. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_pool\_get\_target\_errors 
+
+_Bad frames after which_ `enough` _reads true._
+```C++
+size_t dp_async_dsss_pool_get_target_errors (
+    const dp_async_dsss_pool_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The number in force; 0 where no frames are read. 
+
 
 
 
@@ -618,6 +1251,61 @@ Both tests over the last [**DP\_ASYNC\_DSSS\_POOL\_GHOST\_WINDOW\_S**](async__ds
 
 
 
+### function dp\_async\_dsss\_pool\_good\_frames 
+
+_Frames one receiver gave out whose check passed._ 
+```C++
+size_t dp_async_dsss_pool_good_frames (
+    const dp_async_dsss_pool_state_t * state,
+    size_t receiver
+) 
+```
+
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.ccsds import ccsds415_chip_rate
+>>> from doppler.dsss import AsyncDsssPool
+>>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+>>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+>>> fs = 2 * ccsds415_chip_rate(2.2e9)
+>>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+>>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+...            data_code=code, frame=frame, data=data)
+>>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)
+>>> _ = pool.push(tx.steps(int(0.9 * fs)))   # the first frame passes
+>>> pool.good_frames(0)
+3
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `receiver` 0 to n\_receivers - 1. 
+
+
+
+**Returns:**
+
+The count since creation or the last reset(); 0 for a `receiver` past the pool. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_async\_dsss\_pool\_push 
 
 _Step every receiver on one block, running the controller at every group of code periods it completes._ 
@@ -655,7 +1343,7 @@ The receivers holding a signal (refining or tracking) at the end of the block.
 >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
 >>> pool = AsyncDsssPool(code, n_receivers=2, chip_rate=3.069e6,
 ...                      symbol_rate=2700.0, sample_rate=6.138e6,
-...                      doppler_uncertainty=500.0, threads=1)
+...                      doppler_uncertainty=500.0, threads=1, frame=None)
 >>> pool.push(np.zeros(2046, dtype=np.complex64))
 0
 ```
@@ -736,7 +1424,8 @@ void dp_async_dsss_pool_reset (
 >>> from doppler.wfm import Gold
 >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
 >>> pool = AsyncDsssPool(code, chip_rate=3.069e6, symbol_rate=2700.0,
-...                      sample_rate=6.138e6, doppler_uncertainty=500.0, threads=1)
+...                      sample_rate=6.138e6, doppler_uncertainty=500.0, threads=1,
+...                      frame=None)
 >>> _ = pool.push(np.zeros(2046, dtype=np.complex64))
 >>> pool.samples
 2046
@@ -745,6 +1434,45 @@ void dp_async_dsss_pool_reset (
 0
 ```
  
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_pool\_set\_fade\_hold\_s 
+
+_Change how long each receiver holds on when its signal disappears:_ `fade_hold_s` _, while it runs._
+```C++
+int dp_async_dsss_pool_set_fade_hold_s (
+    dp_async_dsss_pool_state_t * state,
+    double fade_hold_s
+) 
+```
+
+
+
+A clock already counting goes on and is held to the new time, so a shorter one may let go at the next sample. The value is saved with the state.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `fade_hold_s` Seconds, finite and &gt;= 0; at least one input sample with `reacquire` on. 
+
+
+
+**Returns:**
+
+`DP_OK`, or `DP_ERR_INVALID` with nothing changed. 
+
 
 
 
@@ -837,7 +1565,7 @@ Whole or nothing: every receiver's names must fit before any registers on `tlm` 
 >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
 >>> pool = AsyncDsssPool(code, n_receivers=2, chip_rate=3.069e6,
 ...                      symbol_rate=2700.0, sample_rate=6.138e6,
-...                      doppler_uncertainty=500.0, threads=1)
+...                      doppler_uncertainty=500.0, threads=1, frame=None)
 >>> tlm = Telemetry(1 << 16)
 >>> pool.set_telemetry(tlm, "pool")
 >>> sorted(p for p in tlm.probe_names if p.endswith(".state"))
@@ -890,7 +1618,7 @@ The receivers' results do not change with it (header step 2); only the time a pu
 >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
 >>> pool = AsyncDsssPool(code, n_receivers=2, chip_rate=3.069e6,
 ...                      symbol_rate=2700.0, sample_rate=6.138e6,
-...                      doppler_uncertainty=500.0)
+...                      doppler_uncertainty=500.0, frame=None)
 >>> pool.set_threads(1)
 >>> pool.threads
 1
@@ -976,7 +1704,7 @@ The status record.
 >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
 >>> pool = AsyncDsssPool(code, n_receivers=2, chip_rate=3.069e6,
 ...                      symbol_rate=2700.0, sample_rate=6.138e6,
-...                      doppler_uncertainty=500.0, threads=1)
+...                      doppler_uncertainty=500.0, threads=1, frame=None)
 >>> (pool.status(0).state, pool.status(2).state)  # 3 idle; 2 is past
 (3, -1)
 ```
@@ -1031,7 +1759,7 @@ Symbols written.
 >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
 >>> pool = AsyncDsssPool(code, n_receivers=2, chip_rate=3.069e6,
 ...                      symbol_rate=2700.0, sample_rate=6.138e6,
-...                      doppler_uncertainty=500.0, threads=1)
+...                      doppler_uncertainty=500.0, threads=1, frame=None)
 >>> _ = pool.push(np.zeros(2046, dtype=np.complex64))
 >>> pool.symbols(0).size                    # idle: nothing yet
 0

@@ -14,7 +14,7 @@ import pytest
 
 from doppler.ccsds import ccsds415_point
 from doppler.dsss import AsyncDsssPool, Ccsds415Pool
-from doppler.wfm import Gold
+from doppler.wfm import Ccsds415Frame, Gold
 
 CODE = np.asarray(Gold().generate(1023)).astype(np.uint8)
 SPEC = {
@@ -22,6 +22,12 @@ SPEC = {
     "symbol_rate": 2700.0,
     "sample_rate": 2 * 3.069e6,
     "doppler_uncertainty": 500.0,
+    # no RF carrier, no frame, and receivers the pool lets go
+    "carrier_freq_hz": 0.0,
+    "fade_hold_s": 2.0,
+    "reacquire": False,
+    "doppler_rate": 0.0,
+    "frame": None,
 }
 
 
@@ -40,16 +46,16 @@ def test_defaults():
 
 
 @pytest.mark.parametrize(
-    "kw",
+    ("kw", "cause"),
     [
-        {"n_receivers": 0},
-        {"n_receivers": 17},
-        {"threads": -1},
-        {"fade_hold_s": -1.0},
+        ({"n_receivers": 0}, "AsyncDsssPool"),
+        ({"n_receivers": 17}, "AsyncDsssPool"),
+        ({"threads": -1}, "AsyncDsssPool"),
+        ({"fade_hold_s": -1.0}, "fade_hold_s must be finite and >= 0"),
     ],
 )
-def test_refuses(kw):
-    with pytest.raises(ValueError, match="AsyncDsssPool"):
+def test_refuses(kw, cause):
+    with pytest.raises(ValueError, match=cause):
         _pool(**kw)
 
 
@@ -107,7 +113,7 @@ def test_415_pool_sign_and_release():
     signal sent half a turn round, and frees its receiver 0.3 s after the
     signal ends."""
     code = np.asarray(Gold().generate(1023), np.uint8)
-    p = Ccsds415Pool(code, n_receivers=1)
+    p = Ccsds415Pool(code, n_receivers=1, frame=Ccsds415Frame())
     point = ccsds415_point(2.2e9)
     fs = point.sample_rate
     group = 16 * round(fs * 1023 / point.chip_rate)

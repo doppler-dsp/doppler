@@ -339,7 +339,8 @@ main (void)
      refine stage is on, as it is by default in Python. */
   const char                     *why = NULL;
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
-      code, SF, CARRIER_HZ, FADE_HOLD_S, true, FS, true, &why);
+      code, SF, CARRIER_HZ, FADE_HOLD_S, true, FS, true, DP_CCSDS_415_SYM_TEST,
+      dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
   DP_REQUIRE_FMT (rx != NULL, "the receiver opens: %s",
                   why ? why : "no reason given");
 
@@ -498,8 +499,9 @@ main (void)
      carrier loop pulls in within its normal lock time. The bound follows from
      the loop's bandwidth, which the receiver sizes at the point's floor. The
      search's own seed can be hundreds of Hz out. */
-  const dp_ccsds_415_point_t p          = dp_ccsds_415_point (CARRIER_HZ, FS);
-  const double               pull_in_hz = DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (
+  const dp_ccsds_415_point_t p
+      = dp_ccsds_415_point (CARRIER_HZ, FS, DP_CCSDS_415_SYM_TEST);
+  const double pull_in_hz = DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (
       dp_async_dsss_receiver_carrier_bn (p.cn0_dbhz, p.chip_rate, p.code_len),
       p.chip_rate, p.code_len);
   const size_t handed[2] = { first, reacq };

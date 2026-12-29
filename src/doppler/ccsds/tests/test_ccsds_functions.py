@@ -43,7 +43,11 @@ class TestCcsdsFunctions(unittest.TestCase):
 
     def test_ccsds415_point_contract(self):
         try:
-            result = module.ccsds415_point(fc=1.0, sample_rate=1.0)
+            result = module.ccsds415_point(
+                fc=1.0,
+                sample_rate=1.0,
+                symbol_rate=1.0,
+            )
         except (ValueError, RuntimeError, OverflowError) as e:
             self.skipTest(f"the kernel refused the synthetic arguments: {e}")
         else:
@@ -51,7 +55,7 @@ class TestCcsdsFunctions(unittest.TestCase):
 
     def test_ccsds415_cn0_contract(self):
         try:
-            result = module.ccsds415_cn0(esn0_db=1.0)
+            result = module.ccsds415_cn0(esn0_db=1.0, symbol_rate=1.0)
         except (ValueError, RuntimeError, OverflowError) as e:
             self.skipTest(f"the kernel refused the synthetic arguments: {e}")
         else:

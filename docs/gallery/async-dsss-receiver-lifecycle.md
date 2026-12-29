@@ -149,9 +149,10 @@ from itertools import islice
 
 from doppler.dsss import Ccsds415Receiver
 from doppler.telemetry import Capture, Telemetry
-from doppler.wfm import SampleClock
+from doppler.wfm import Ccsds415Frame, SampleClock
 
-rx = Ccsds415Receiver(GOLD, carrier_freq_hz=POINT.carrier_freq_hz)
+rx = Ccsds415Receiver(GOLD, carrier_freq_hz=POINT.carrier_freq_hz,
+                      frame=Ccsds415Frame())
 tlm = Telemetry()
 rx.set_telemetry(tlm, "rx")
 with Capture(tlm, PUSH, "rx.tlm", SampleClock(FS)) as cap:

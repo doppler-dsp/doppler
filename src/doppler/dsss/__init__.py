@@ -25,6 +25,7 @@ from .dsss import (  # noqa: E402
     ASYNC_DSSS_RX_STATE,
     AsyncDsssPool,
     AsyncDsssReceiver,
+    BerInterval,
     BurstDemod,
     BurstDespreader,
     Ccsds415Pool,
@@ -53,4 +54,5 @@ __all__ = [
     "Detection",
     "Ccsds415Receiver",
     "Ccsds415Pool",
+    "BerInterval",
 ]

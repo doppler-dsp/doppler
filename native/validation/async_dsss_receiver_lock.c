@@ -381,7 +381,7 @@ run_dropout (const uint8_t *code, double fc, double esn0_db, uint32_t seed,
   memset (out, 0, sizeof *out);
   out->drop_ms        = -1.0;
   uint32_t     st     = trial_rng (seed + 100000u);
-  const double cn0    = dp_ccsds_415_cn0 (esn0_db);
+  const double cn0    = dp_ccsds_415_cn0 (esn0_db, DP_CCSDS_415_SYM_TEST);
   const double per    = period_samples (fc);
   out->period_ms      = per / DP_CCSDS_415_FS * 1e3;
   const size_t lock_b = (size_t)(MAX_LOCK_S * DP_CCSDS_415_FS / (double)PUSH);
@@ -638,7 +638,7 @@ run_story (const uint8_t *code, const story_t *st, const char *dir, int check,
   const int    fails_before = dp_test_fails_;
   const double fc           = st->fc;
   uint32_t     rng          = trial_rng (st->seed);
-  const double cn0          = dp_ccsds_415_cn0 (st->esn0_db);
+  const double cn0     = dp_ccsds_415_cn0 (st->esn0_db, DP_CCSDS_415_SYM_TEST);
   const double carrier = (2.0 * dp_uni (&rng) - 1.0) * DP_CCSDS_415_SPAN_HZ;
   const size_t delay
       = (size_t)(dp_uni (&rng) * ARRIVAL_DELAY_S * DP_CCSDS_415_FS);
@@ -803,9 +803,10 @@ run_ramp_forced (const uint8_t *code, bool refine, double f0, uint32_t seed,
                  ramp_t *r)
 {
   const double fc = DP_CCSDS_415_FC_HI, chip = dp_ccsds_415_chip_rate (fc);
-  const double cn0  = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
-  const double rate = dp_s415_r_env ();
-  dp_async_dsss_receiver_state_t *rx = dp_s415_rx (code, fc, refine);
+  const double cn0
+      = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, DP_CCSDS_415_SYM_TEST);
+  const double                    rate = dp_s415_r_env ();
+  dp_async_dsss_receiver_state_t *rx   = dp_s415_rx (code, fc, refine);
   /* The emitter on the air (native/tests/dp_air_test.h): the shipped synth
      with its window, the front end's converter, a Doppler channel on the
      ramp, the shipped noise; the truth is the channel's own offset. */
@@ -1050,7 +1051,7 @@ run_code_lock (const uint8_t *code, double fc, double esn0, int noisy, int pin,
   out->fc              = fc;
   out->esn0            = esn0;
   uint32_t         st  = trial_rng (seed + 200000u);
-  const double     cn0 = dp_ccsds_415_cn0 (esn0);
+  const double     cn0 = dp_ccsds_415_cn0 (esn0, DP_CCSDS_415_SYM_TEST);
   const double     f0  = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
   dp_air_emitter_t e   = dp_s415_emitter (code, fc, f0, 0.0, cn0,
                                           DP_S415_START_DRAWN, seed + 200000u);
@@ -1212,7 +1213,7 @@ run_noise_lock (const uint8_t *code, double fc, double esn0, int pin,
                 uint32_t seed, double secs, size_t *decisions, size_t *hits,
                 double *up, size_t *n_looks)
 {
-  const double     cn0 = dp_ccsds_415_cn0 (esn0);
+  const double     cn0 = dp_ccsds_415_cn0 (esn0, DP_CCSDS_415_SYM_TEST);
   uint32_t         st  = trial_rng (seed + 300000u);
   const double     f0  = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
   dp_air_emitter_t e   = dp_s415_emitter (code, fc, f0, 0.0, cn0,
@@ -1359,7 +1360,9 @@ code_lock_rows (const uint8_t *code, int check, int emit)
       const double       L   = (double)c->look / c->seg_norm;
       const double       rho = sqrt (q->p2) / L;
       const double       sig2
-          = DP_CCSDS_415_FS / pow (10.0, dp_ccsds_415_cn0 (c->esn0) / 10.0);
+          = DP_CCSDS_415_FS
+            / pow (10.0,
+                   dp_ccsds_415_cn0 (c->esn0, DP_CCSDS_415_SYM_TEST) / 10.0);
       const double npred
           = (double)c->look * sig2 / (c->seg_norm * c->seg_norm);
       const double no = c->o2 - q->o2;
@@ -1580,7 +1583,7 @@ ld_rx_no_aid (const uint8_t *code, double fc)
 {
   dp_ccsds_415_rx_t a;
   if (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, LD_LOST_S, true,
-                       DP_CCSDS_415_FS, true, NULL)
+                       DP_CCSDS_415_FS, true, DP_CCSDS_415_SYM_TEST, NULL)
       != 0)
     return NULL;
   return dp_async_dsss_receiver_create (
@@ -1589,7 +1592,8 @@ ld_rx_no_aid (const uint8_t *code, double fc)
       a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
       a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
       a.refine_sequential, a.refine_max_n_blocks, 0.0, a.fade_hold_s,
-      a.reacquire, a.code_only_s, a.doppler_rate, a.refine);
+      a.reacquire, dp_ccsds_415_frame_default (), a.doppler_rate, a.refine, -1,
+      0, 0.0);
 }
 
 static int
@@ -1599,7 +1603,7 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
   memset (out, 0, sizeof *out);
   out->e_cut = out->e_ret = out->e_end = out->back_ms = NAN;
   uint32_t     st     = trial_rng (seed + 300000u);
-  const double cn0    = dp_ccsds_415_cn0 (o->esn0_db);
+  const double cn0    = dp_ccsds_415_cn0 (o->esn0_db, DP_CCSDS_415_SYM_TEST);
   const size_t lock_b = (size_t)(MAX_LOCK_S * DP_CCSDS_415_FS / (double)PUSH);
   out->carrier_hz     = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
   const size_t jitter_b
@@ -1819,7 +1823,7 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
               uint32_t seed, double secs, int check)
 {
   uint32_t     st  = trial_rng (seed + 200000u);
-  const double cn0 = dp_ccsds_415_cn0 (esn0_db);
+  const double cn0 = dp_ccsds_415_cn0 (esn0_db, DP_CCSDS_415_SYM_TEST);
   const double f0  = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
   const size_t band
       = blocks_of ((size_t)(DP_CCSDS_415_FRAME_SYM / DP_CCSDS_415_SYM_TEST
@@ -2143,7 +2147,7 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
            uint32_t seed)
 {
   uint32_t     st   = trial_rng (seed + 300000u);
-  const double cn0  = dp_ccsds_415_cn0 (esn0_db);
+  const double cn0  = dp_ccsds_415_cn0 (esn0_db, DP_CCSDS_415_SYM_TEST);
   const double f0   = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
   const double lead = dp_uni (&st) * OT_LEAD_S;
   const size_t band

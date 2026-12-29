@@ -201,7 +201,8 @@ static const char *g_tlm_path = NULL;
   (2.0                                                                        \
    * DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (                                     \
        dp_async_dsss_receiver_carrier_bn (                                    \
-           dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB),                     \
+           dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB,                      \
+                             DP_CCSDS_415_SYM_TEST),                          \
            dp_ccsds_415_chip_rate (fc), DP_CCSDS_415_SF),                     \
        dp_ccsds_415_chip_rate (fc), DP_CCSDS_415_SF))
 
@@ -641,7 +642,7 @@ static int
 scene_init (scene_t *sc, const uint8_t *code, double fc, double esn0_db,
             double rate, uint32_t seed, uint32_t *st)
 {
-  const double cn0 = dp_ccsds_415_cn0 (esn0_db);
+  const double cn0 = dp_ccsds_415_cn0 (esn0_db, DP_CCSDS_415_SYM_TEST);
   sc->carrier_hz   = (2.0 * dp_uni (st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
   /* Without pre-compensation an offset is on its way to zero, as a pass's is:
      it stays inside the span for as long as a burst can last. */
@@ -1272,7 +1273,7 @@ spec_draw (const uint8_t *code, double fc, double esn0, uint32_t seed,
            double secs, spec_t *out)
 {
   const double chip   = dp_ccsds_415_chip_rate (fc);
-  const double cn0    = dp_ccsds_415_cn0 (esn0);
+  const double cn0    = dp_ccsds_415_cn0 (esn0, DP_CCSDS_415_SYM_TEST);
   const size_t n_in   = (size_t)(secs * g_fs);
   const size_t n_bits = (size_t)(secs * DP_CCSDS_415_SYM_TEST) + 400;
   uint8_t     *pay[SPEC_K], *bits[SPEC_K];

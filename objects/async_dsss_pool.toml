@@ -18,7 +18,7 @@ create_error = "ValueError"
 create_error_message = "AsyncDsssPool: refused: either the receivers' carrier lock cannot be sized at this cn0_dbhz (no count up to 10^7 updates detects at Pd 0.99 against Pfa 1e-3): raise cn0_dbhz; or a parameter is invalid (need 1 <= n_receivers <= 16, threads >= 0, and every parameter AsyncDsssReceiver takes: a code of at least 2 chips, a finite chip_rate > 0, a finite symbol_rate > 0 and <= chip_rate, sample_rate >= chip_rate, m = 2 (BPSK), segments >= 1, sps >= 2, carrier_freq_hz 0 or finite and above sample_rate / 2, fade_hold_s >= 0 (and at least one input sample with reacquire), refine_samples_per_symbol >= 1, refine_n_fft >= 1, refine_zero_pad >= 1; and for the searcher a finite cn0_dbhz, 0 < pfa < 1, 0 < pd < 1, a finite doppler_uncertainty >= 0; refine false needs a search at least 1 / bn code periods deep, bn the carrier loop's (about 101 / 135 at the 415.1-B-1 floor); a symbol of at least a code period; with refine, a fine hand-over whose estimate is within DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a larger refine_max_error_db gives it fewer sums a code period)"
 serializable = "true"
 # ccsds_415_core: the 415.1-B-1 point the Ccsds415Pool view builds at.
-extra_link_libs = ["Threads::Threads", "wfm_dsp_core", "gold_core", "ccsds_415_core"]
+extra_link_libs = ["Threads::Threads", "wfm_dsp_core", "gold_core", "ccsds_415_core", "conv_core", "rs_core", "ccsds_415_frame_core", "dp_once_core"]
 depends_on = [
     { name = "async_dsss_receiver", link = true },
     # the tests' link only: no pool source calls dp_ber_* (jm gh-537)
@@ -58,12 +58,12 @@ default = "3"
 [[async_dsss_pool.init_params]]
 name = "chip_rate"
 type = "double"
-default = "1000000.0"
+default = "0.0"
 
 [[async_dsss_pool.init_params]]
 name = "symbol_rate"
 type = "double"
-default = "1000.0"
+default_raw = "DP_CCSDS_415_SYM_TEST"
 
 [[async_dsss_pool.init_params]]
 name = "sample_rate"
@@ -78,7 +78,7 @@ default = "2"
 [[async_dsss_pool.init_params]]
 name = "cn0_dbhz"
 type = "double"
-default = "55.0"
+default = "0.0"
 
 [[async_dsss_pool.init_params]]
 name = "pfa"
@@ -93,7 +93,7 @@ default = "0.9"
 [[async_dsss_pool.init_params]]
 name = "doppler_uncertainty"
 type = "double"
-default = "100.0"
+default_raw = "DP_CCSDS_415_SPAN_HZ"
 
 [[async_dsss_pool.init_params]]
 name = "segments"
@@ -148,27 +148,28 @@ default = "100000"
 [[async_dsss_pool.init_params]]
 name = "carrier_freq_hz"
 type = "double"
-default = "0.0"
+default_raw = "DP_CCSDS_415_FC_LO"
 
 [[async_dsss_pool.init_params]]
 name = "fade_hold_s"
 type = "double"
-default = "2.0"
+default_raw = "DP_CCSDS_415_FADE_HOLD_S"
 
 [[async_dsss_pool.init_params]]
 name = "reacquire"
 type = "bool"
-default = "false"
+default = "true"
 
 [[async_dsss_pool.init_params]]
-name = "code_only_s"
-type = "double"
-default = "0.0"
+name = "frame"
+type = "const dp_wfm_frame_desc_t *"
+capsule = "doppler.wfm.frame_desc"
+header = "doppler/wfm/wfm_frame.h"
 
 [[async_dsss_pool.init_params]]
 name = "doppler_rate"
 type = "double"
-default = "0.0"
+default_raw = "DP_CCSDS_415_R_ENV_HZ_S"
 
 [[async_dsss_pool.init_params]]
 name = "threads"
@@ -179,6 +180,21 @@ default = "0"
 name = "refine"
 type = "bool"
 default = "true"
+
+[[async_dsss_pool.init_params]]
+name = "max_errors"
+type = "int"
+default = "-1"
+
+[[async_dsss_pool.init_params]]
+name = "target_errors"
+type = "size_t"
+default_raw = "DP_BER_TARGET_ERRORS"
+
+[[async_dsss_pool.init_params]]
+name = "conf"
+type = "double"
+default_raw = "DP_BER_CONF"
 
 [[async_dsss_pool.methods]]
 name = "push"
@@ -225,6 +241,94 @@ arg_type = "void"
 return_type = "float _Complex"
 variable_output = true
 pass_capacity = true
+params = [{ name = "receiver", type = "size_t" }]
+
+# The frames of the last call, as FrameReader gives them: a structured array,
+# a row a frame.
+[[async_dsss_pool.methods]]
+name = "frames"
+arg_type = "void"
+return_type = "dp_frame_reader_row_t"
+variable_output = true
+record_dtype = "dp_frame_reader_row_t"
+pass_capacity = true
+result_fields = [
+  { name = "at", type = "uint64_t" },
+  { name = "n_bits", type = "uint64_t" },
+  { name = "data_bits", type = "uint64_t" },
+  { name = "checked", type = "uint32_t" },
+  { name = "units", type = "uint32_t" },
+  { name = "ok", type = "uint32_t" },
+  { name = "corrected", type = "uint32_t" },
+  { name = "symbols", type = "uint32_t" },
+  { name = "inverted", type = "uint8_t" },
+  { name = "passed", type = "uint8_t" },
+]
+params = [{ name = "receiver", type = "size_t" }]
+
+[[async_dsss_pool.methods]]
+name = "frame_data"
+arg_type = "void"
+return_type = "uint8_t"
+variable_output = true
+pass_capacity = true
+error_on_empty = true
+why = true
+error = "ValueError"
+params = [
+  { name = "receiver", type = "size_t" },
+  { name = "i", type = "size_t" },
+]
+
+[[async_dsss_pool.methods]]
+name = "frame_bits"
+arg_type = "void"
+return_type = "uint8_t"
+variable_output = true
+pass_capacity = true
+error_on_empty = true
+why = true
+error = "ValueError"
+params = [
+  { name = "receiver", type = "size_t" },
+  { name = "i", type = "size_t" },
+]
+
+[[async_dsss_pool.methods]]
+name = "fer"
+arg_type = "void"
+return_type = "dp_ber_interval_t"
+result_fields = [
+    {name = "p_hat", type = "double"},
+    {name = "lo", type = "double"},
+    {name = "hi", type = "double"},
+    {name = "rel", type = "double"},
+    {name = "conf", type = "double"},
+    {name = "errors", type = "size_t"},
+    {name = "symbols", type = "size_t"},
+]
+single = true
+record_name = "BerInterval"
+record_doc = "Error-rate point estimate with a Gamma/chi-square confidence interval. Assert on `lo`, never `p_hat`."
+record_module = "doppler.ber"
+params = [{ name = "receiver", type = "size_t" }]
+
+[[async_dsss_pool.methods]]
+name = "good_frames"
+arg_type = "void"
+return_type = "size_t"
+params = [{ name = "receiver", type = "size_t" }]
+
+[[async_dsss_pool.methods]]
+name = "bad_frames"
+arg_type = "void"
+return_type = "size_t"
+params = [{ name = "receiver", type = "size_t" }]
+
+[[async_dsss_pool.methods]]
+name = "enough"
+arg_type = "void"
+return_type = "int"
 params = [{ name = "receiver", type = "size_t" }]
 
 [[async_dsss_pool.methods]]
@@ -301,12 +405,163 @@ Examples
 --------
 >>> import numpy as np
 >>> from doppler.dsss import Ccsds415Pool
->>> from doppler.wfm import Gold
+>>> from doppler.wfm import Ccsds415Frame, Gold
 >>> pool = Ccsds415Pool(np.asarray(Gold().generate(1023), np.uint8),
-...                     n_receivers=1, threads=1)
+...                     n_receivers=1, threads=1, frame=Ccsds415Frame())
 >>> pool.search_periods
 0
 """
+
+[[async_dsss_pool.properties]]
+name = "chip_rate"
+type = "double"
+expr = "self->handle->rx[0]->chip_rate"
+doc = "Chips a second the receiver was built for; worked out from the carrier where 0 was given."
+
+[[async_dsss_pool.properties]]
+name = "symbol_rate"
+type = "double"
+expr = "self->handle->rx[0]->symbol_rate"
+doc = "The constructor's `symbol_rate`."
+
+[[async_dsss_pool.properties]]
+name = "sample_rate"
+type = "double"
+expr = "self->handle->rx[0]->sample_rate"
+doc = "Samples a second it is fed; worked out where 0 was given."
+
+[[async_dsss_pool.properties]]
+name = "m"
+type = "int"
+expr = "self->handle->rx[0]->m"
+doc = "The constructor's `m`."
+
+[[async_dsss_pool.properties]]
+name = "cn0_dbhz"
+type = "double"
+expr = "self->handle->rx[0]->cn0_dbhz"
+doc = "Design C/N0, dB-Hz; worked out from symbol_rate where 0 was given."
+
+[[async_dsss_pool.properties]]
+name = "pfa"
+type = "double"
+expr = "self->handle->rx[0]->pfa"
+doc = "The constructor's `pfa`."
+
+[[async_dsss_pool.properties]]
+name = "pd"
+type = "double"
+expr = "self->handle->rx[0]->pd"
+doc = "The constructor's `pd`."
+
+[[async_dsss_pool.properties]]
+name = "doppler_uncertainty"
+type = "double"
+expr = "self->handle->rx[0]->acq->search->doppler_uncertainty"
+doc = "The constructor's `doppler_uncertainty`."
+
+[[async_dsss_pool.properties]]
+name = "segments"
+type = "size_t"
+expr = "self->handle->rx[0]->segments"
+doc = "The constructor's `segments`."
+
+[[async_dsss_pool.properties]]
+name = "sps"
+type = "size_t"
+expr = "self->handle->rx[0]->sps"
+doc = "The constructor's `sps`."
+
+[[async_dsss_pool.properties]]
+name = "differential"
+type = "int"
+expr = "self->handle->rx[0]->differential"
+doc = "The constructor's `differential`."
+
+[[async_dsss_pool.properties]]
+name = "refine_max_error_db"
+type = "double"
+expr = "self->handle->rx[0]->refine_max_error_db"
+doc = "The constructor's `refine_max_error_db`."
+
+[[async_dsss_pool.properties]]
+name = "refine_samples_per_symbol"
+type = "size_t"
+expr = "self->handle->rx[0]->refine_samples_per_symbol"
+doc = "The constructor's `refine_samples_per_symbol`."
+
+[[async_dsss_pool.properties]]
+name = "refine_design_margin_db"
+type = "double"
+expr = "self->handle->rx[0]->refine_design_margin_db"
+doc = "The constructor's `refine_design_margin_db`."
+
+[[async_dsss_pool.properties]]
+name = "refine_n_fft"
+type = "size_t"
+expr = "self->handle->rx[0]->refine_n_fft"
+doc = "The constructor's `refine_n_fft`."
+
+[[async_dsss_pool.properties]]
+name = "refine_zero_pad"
+type = "size_t"
+expr = "self->handle->rx[0]->refine_zero_pad"
+doc = "The constructor's `refine_zero_pad`."
+
+[[async_dsss_pool.properties]]
+name = "refine_sequential"
+type = "bool"
+expr = "self->handle->rx[0]->refine_sequential"
+doc = "The constructor's `refine_sequential`."
+
+[[async_dsss_pool.properties]]
+name = "refine_max_n_blocks"
+type = "size_t"
+expr = "self->handle->rx[0]->refine_max_n_blocks"
+doc = "The constructor's `refine_max_n_blocks`."
+
+[[async_dsss_pool.properties]]
+name = "carrier_freq_hz"
+type = "double"
+expr = "self->handle->rx[0]->carrier_freq_hz"
+doc = "The constructor's `carrier_freq_hz`."
+
+[[async_dsss_pool.properties]]
+name = "reacquire"
+type = "bool"
+expr = "self->handle->rx[0]->reacquire"
+doc = "The constructor's `reacquire`."
+
+[[async_dsss_pool.properties]]
+name = "doppler_rate"
+type = "double"
+expr = "self->handle->rx[0]->doppler_rate"
+doc = "The constructor's `doppler_rate`."
+
+[[async_dsss_pool.properties]]
+name = "refine"
+type = "bool"
+expr = "self->handle->rx[0]->refine"
+doc = "The constructor's `refine`."
+
+[[async_dsss_pool.properties]]
+name = "fade_hold_s"
+type = "double"
+writable = true
+error = "ValueError"
+error_message = "fade_hold_s must be finite and >= 0, and at least one sample long with reacquire on"
+
+[[async_dsss_pool.properties]]
+name = "max_errors"
+type = "int"
+
+[[async_dsss_pool.properties]]
+name = "target_errors"
+type = "size_t"
+
+[[async_dsss_pool.properties]]
+name = "conf"
+type = "double"
 
 # The pool at the CCSDS 415.1-B-1 specification point, as Ccsds415Receiver
 # is the receiver there (objects/async_dsss_receiver.toml).
@@ -325,4 +580,9 @@ init_params = [
   { name = "threads", type = "int", default = "0", doc = "Worker threads; 0 is the pool's own choice." },
   { name = "refine", type = "bool", default = "true", doc = "The refine stage on (true) or off." },
   { name = "sample_rate", type = "double", default_raw = "DP_CCSDS_415_FS", doc = "The rate of the samples push() is fed, complex samples a second. The error rate is measured at 11 MSa/s only." },
+  { name = "symbol_rate", type = "double", default_raw = "DP_CCSDS_415_SYM_TEST", doc = "Data symbols a second: 3,000, the rate the point is tested at, by default. It sets the design C/N0, 4 dB of Es/N0 at this rate." },
+  { name = "frame", type = "const dp_wfm_frame_desc_t *", capsule = "doppler.wfm.frame_desc", header = "doppler/wfm/wfm_frame.h", doc = "What a frame of the signal looks like, a FrameDesc: Ccsds415Frame() is one period of the point. None reads no frames, and leaves the symbols' sign unknown." },
+  { name = "max_errors", type = "int", default = "-1", doc = "Leave it alone. Most wrong bits a frame's marker may have and still be found; -1 works it out from the frame." },
+  { name = "target_errors", type = "size_t", default_raw = "DP_BER_TARGET_ERRORS", doc = "Leave it alone. Bad frames after which enough reads true." },
+  { name = "conf", type = "double", default_raw = "DP_BER_CONF", doc = "Leave it alone. Confidence of fer()'s interval." },
 ]

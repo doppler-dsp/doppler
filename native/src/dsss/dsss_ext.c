@@ -239,6 +239,13 @@ PyInit_dsss (void)
     return NULL;
   if (PyType_Ready (&AsyncDsssReceiverObjType) < 0)
     return NULL;
+  if (!AsyncDsssReceiverObj_fer_type)
+    {
+      AsyncDsssReceiverObj_fer_type
+          = PyStructSequence_NewType (&AsyncDsssReceiverObj_fer_desc);
+      if (!AsyncDsssReceiverObj_fer_type)
+        return NULL;
+    }
   if (!AsyncDsssReceiverObj_status_type)
     {
       AsyncDsssReceiverObj_status_type
@@ -255,10 +262,16 @@ PyInit_dsss (void)
       if (!AsyncDsssPoolObj_status_type)
         return NULL;
     }
+  AsyncDsssPoolObj_fer_type
+      = AsyncDsssReceiverObj_fer_type; /* BerInterval: one public name, one
+                                          type */
   if (PyType_Ready (&DsssBurstReceiverObjType) < 0)
     return NULL;
   if (PyType_Ready (&Ccsds415ReceiverObjType) < 0)
     return NULL;
+  Ccsds415ReceiverObj_fer_type
+      = AsyncDsssReceiverObj_fer_type; /* BerInterval: one public name, one
+                                          type */
   Ccsds415ReceiverObj_status_type
       = AsyncDsssReceiverObj_status_type; /* ReceiverStatus: one public name,
                                              one type */
@@ -267,6 +280,9 @@ PyInit_dsss (void)
   Ccsds415PoolObj_status_type
       = AsyncDsssPoolObj_status_type; /* PoolReceiverStatus: one public name,
                                          one type */
+  Ccsds415PoolObj_fer_type
+      = AsyncDsssReceiverObj_fer_type; /* BerInterval: one public name, one
+                                          type */
   PyObject *m = PyModule_Create (&dsss_moduledef);
   if (!m)
     return NULL;
@@ -307,6 +323,14 @@ PyInit_dsss (void)
       < 0)
     {
       Py_DECREF (&AsyncDsssReceiverObjType);
+      Py_DECREF (m);
+      return NULL;
+    }
+  if (PyModule_AddObject (m, "BerInterval",
+                          (PyObject *)AsyncDsssReceiverObj_fer_type)
+      < 0)
+    {
+      Py_DECREF (AsyncDsssReceiverObj_fer_type);
       Py_DECREF (m);
       return NULL;
     }

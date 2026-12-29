@@ -16,6 +16,7 @@
 #include "doppler/ccsds_tm/ccsds_tm_frame.h"
 #include "doppler/dp_hash64.h"
 #include "doppler/dp_syncword.h"
+#include "doppler/frame_reader/frame_reader_private.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -493,11 +494,25 @@ take_events (dp_frame_reader_state_t *s, uint64_t upto, int quiet)
     }
 }
 
+void
+dp__frame_reader_drop_rows (dp_frame_reader_state_t *state)
+{
+  state->n_row = state->n_out = 0;
+}
+
 size_t
 dp_frame_reader_push (dp_frame_reader_state_t *state, const uint8_t *bits,
                       size_t n)
 {
-  state->n_row = state->n_out = 0;
+  dp__frame_reader_drop_rows (state);
+  return dp__frame_reader_push_on (state, bits, n);
+}
+
+size_t
+dp__frame_reader_push_on (dp_frame_reader_state_t *state, const uint8_t *bits,
+                          size_t n)
+{
+  const size_t before = state->n_row;
   while (n)
     {
       /* The last `longest - 1` bits are all that a start still open can
@@ -519,7 +534,7 @@ dp_frame_reader_push (dp_frame_reader_state_t *state, const uint8_t *bits,
       find_starts (state, take);
       take_events (state, state->at, 0);
     }
-  return state->n_row;
+  return state->n_row - before;
 }
 
 void

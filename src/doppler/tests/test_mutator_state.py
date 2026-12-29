@@ -694,7 +694,10 @@ def _scalar_candidates(t: str, current: Any = None) -> list[Any]:
         x = int(current) if current is not None else 0
         base = [x + 1, 2 * x if x else 2, x + 3, 1, 2, 3, 4, 8]
         base += [16, 32, 64, 128]  # a width in bits, or a window in samples
-        return [v for v in dict.fromkeys(base) if v != x and v >= 0]
+        out = [v for v in dict.fromkeys(base) if v != x and v >= 0]
+        # A call's argument has no value yet, and 0 is the first of anything
+        # numbered: a pool of one has no other receiver to ask.
+        return out if current is not None else [*out, 0]
     return []
 
 
@@ -951,7 +954,9 @@ def _accepted(
     refs: list[tuple] = []
     returned = True
     seen_rb: set[bytes] = set()
-    # Every value tried was refused with the declared D3 refusal: true only
+    # Every value tried was refused with the declared D3 refusal, or by a call
+    # that takes its state const, which a refusal cannot have changed (a
+    # frame's number where the row holds no frame): true only
     # once at least one was tried, so a row with no candidate is not left
     # out of the aggregate as one its object does not serve.
     refused_any = False
@@ -964,7 +969,9 @@ def _accepted(
             got = _apply(o, mut, v)
         except Exception as e:  # the mutator refused this value: try the next
             refused_any = True
-            flavor_only = flavor_only and _is_flavor_refusal(mut.name, e)
+            flavor_only = flavor_only and (
+                mut.pure or _is_flavor_refusal(mut.name, e)
+            )
             continue
         if mut.kind == "property":
             rb = _own(o, mut)
@@ -1245,7 +1252,8 @@ def _aggregate(seen: list[Verdict]) -> Verdict:
     REFUSAL (_is_flavor_refusal) is not one the member is served on (a
     Correlator flavor refuses what it does not honor, #2752 section 18), so
     it is left out while another row took a value: it observed nothing, and
-    cannot make a reader a writer or a pass a fail. A row that refused any
+    cannot make a reader a writer or a pass a fail. So is a row in which a
+    call that takes its state const refused them all. A row that refused any
     value some other way stays in. When every row refused, that is the
     verdict."""
     took = [v for v in seen if v.detail != _REFUSES_EVERY_VALUE]
@@ -1600,6 +1608,35 @@ def test_a_row_with_no_candidate_is_not_left_out() -> None:
         mut, Obj, lambda o, n: None, [Call(args=(1,)), Call(args=(2,))]
     )
     assert flavor_only is True
+
+
+def test_a_const_call_that_refuses_leaves_the_row_out() -> None:
+    """A call that takes its state const and has nothing to read in a row
+    (a frame's number, with no frame there) says nothing against the row in
+    which it reads. Without the const the same refusal keeps the row."""
+
+    class Obj:
+        def go(self, v):
+            raise ValueError("go: there is no such row")
+
+    for pure in (True, False):
+        mut = Mutator(
+            cls="Obj", comp="obj", name="go", kind="method", pure=pure
+        )
+        verdict, _ = _judge(
+            mut,
+            Obj,
+            lambda o, n: None,
+            [Call(args=(0,))],
+            valued=True,
+            may_read=False,
+            pure=pure,
+        )
+        assert (_aggregate([verdict, Verdict("READS")]).name == "READS") is (
+            pure
+        )
+        # Where no row reads, it stays unprobed either way.
+        assert _aggregate([verdict]).name == "UNPROBED"
 
 
 def test_a_value_refusal_on_a_served_flavor_keeps_the_row() -> None:

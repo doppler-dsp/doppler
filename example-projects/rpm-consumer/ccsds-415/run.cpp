@@ -775,6 +775,7 @@ Run::Run (const Options &o, double fc) : o_ (o), fc_ (fc)
   const char *why = nullptr;
   rx_.reset (dp_async_dsss_receiver_create_ccsds415 (
       code_.data (), code_.size (), fc, 0.0, true, DP_CCSDS_415_FS, true,
+      DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0,
       &why));
   check (rx_ != nullptr, std::string ("the receiver: ") + (why ? why : "?"));
 

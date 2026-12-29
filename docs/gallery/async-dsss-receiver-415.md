@@ -25,7 +25,7 @@ follows the stretched clock.
 
 The receiver searches, refines the estimate, then tracks and emits symbols.
 Each frame of 1,000 symbols opens with 275 data-free symbols, and the search
-integrates across that window (`code_only_s`). Its symbol lock, `symbol_locked`,
+integrates across that window (the gap of its `frame`). Its symbol lock, `symbol_locked`,
 says when the symbols are the signal's. With `reacquire` armed, a hand-off
 whose carrier never comes up to symbol lock is released once `fade_hold_s`
 has passed, and the receiver searches again by itself.

@@ -62,7 +62,7 @@ class Ccsds415Point(tuple[float, float, float, float, float, float, float, float
     samples_per_chip : float
         sample_rate / chip_rate; not a whole number in general.
     symbol_rate : float
-        Data symbols a second: DP_CCSDS_415_SYM_TEST.
+        The caller's data symbols a second.
     doppler_uncertainty : float
         The Doppler uncertainty about best lock, one side, Hz: DP_CCSDS_415_SPAN_HZ.
     doppler_rate : float
@@ -103,7 +103,7 @@ class Ccsds415Point(tuple[float, float, float, float, float, float, float, float
 
     @property
     def symbol_rate(self) -> float:
-        """Data symbols a second: DP_CCSDS_415_SYM_TEST."""
+        """The caller's data symbols a second."""
 
     @property
     def doppler_uncertainty(self) -> float:
@@ -271,11 +271,16 @@ def ccsds415_scene(
 
     """
 
-def ccsds415_point(fc: float = ..., sample_rate: float = ...) -> Ccsds415Point:
+def ccsds415_point(
+    fc: float = ...,
+    sample_rate: float = ...,
+    symbol_rate: float = ...,
+) -> Ccsds415Point:
     r"""The CCSDS 415.1-B-1 specification point's numbers at carrier `fc` (Hz),
-    for a capture at `sample_rate` samples a second, as one record: what a
-    program needs to build a signal at the point, or to size an object for it.
-    The constants are `doppler/ccsds/ccsds_415.h`'s. Nothing is refused:
+    for a capture at `sample_rate` samples a second and data at `symbol_rate`
+    symbols a second, as one record: what a program needs to build a signal at
+    the point, or to size an object for it. The constants are
+    `doppler/ccsds/ccsds_415.h`'s. Nothing is refused:
     `doppler.dsss.Ccsds415Receiver` says which carriers and rates it can be
     built at.
 
@@ -292,6 +297,9 @@ def ccsds415_point(fc: float = ..., sample_rate: float = ...) -> Ccsds415Point:
         The carrier, F_fwd, Hz, > 0.
     sample_rate : float, default DP_CCSDS_415_FS
         The capture's rate, complex samples/s, > 0.
+    symbol_rate : float, default DP_CCSDS_415_SYM_TEST
+        Data symbols a second, > 0; Python's default is the rate the point
+        is tested at, 3,000.
 
     Returns
     -------
@@ -300,14 +308,15 @@ def ccsds415_point(fc: float = ..., sample_rate: float = ...) -> Ccsds415Point:
 
     Examples
     --------
-    dp_ccsds_415_point_t p = dp_ccsds415_point (2.8e9, 11e6);
+    dp_ccsds_415_point_t p = dp_ccsds415_point (2.8e9, 11e6, 3000.0);
     printf ("%zu of %zu\n", p.code_only_sym, p.frame_sym);   // 275 of 1000
 
     """
 
-def ccsds415_cn0(esn0_db: float) -> float:
-    r"""C/N0 in dB-Hz of an Es/N0 (dB) at the CCSDS 415.1-B-1 point's 3,000
-    symbols a second: `esn0_db + 10 log10(3000)`.
+def ccsds415_cn0(esn0_db: float, symbol_rate: float = ...) -> float:
+    r"""C/N0 in dB-Hz of an Es/N0 (dB) at `symbol_rate` symbols a second, by
+    default the 3,000 the CCSDS 415.1-B-1 point is tested at: `esn0_db + 10
+    log10(symbol_rate)`.
 
     >>> from doppler.ccsds import ccsds415_cn0
     >>> round(ccsds415_cn0(4.0), 4)
@@ -317,6 +326,9 @@ def ccsds415_cn0(esn0_db: float) -> float:
     ----------
     esn0_db : float
         Es/N0, dB.
+    symbol_rate : float, default DP_CCSDS_415_SYM_TEST
+        Data symbols a second, > 0; Python's default is the rate the
+        415.1-B-1 point is tested at, 3,000.
 
     Returns
     -------
@@ -325,6 +337,6 @@ def ccsds415_cn0(esn0_db: float) -> float:
 
     Examples
     --------
-    printf ("%.4f\n", dp_ccsds415_cn0 (4.0));   // 38.7712
+    printf ("%.4f\n", dp_ccsds415_cn0 (4.0, 3000.0));   // 38.7712
 
     """

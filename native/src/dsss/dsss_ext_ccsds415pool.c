@@ -18,6 +18,7 @@ typedef struct
   PyObject_HEAD dp_async_dsss_pool_state_t *handle;
   jm_inflight_t _jm_inflight; /* gh-2272: GIL-free calls running */
   PyObject     *_jm_retain_set_telemetry_tlm; /* keeps tlm's owner alive */
+  PyObject     *_frame_owner;
 } Ccsds415PoolObject;
 
 static void
@@ -27,6 +28,7 @@ Ccsds415PoolObj_dealloc (Ccsds415PoolObject *self)
     dp_async_dsss_pool_destroy (self->handle);
   jm_inflight_free (&self->_jm_inflight);
   Py_XDECREF (self->_jm_retain_set_telemetry_tlm);
+  Py_XDECREF (self->_frame_owner);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -46,21 +48,61 @@ static int
 Ccsds415PoolObj_init (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
 {
   static char *kwlist[]
-      = { "code",    "n_receivers", "carrier_freq_hz", "fade_hold_s",
-          "threads", "refine",      "sample_rate",     NULL };
-  PyObject          *code_obj        = NULL;
-  PyObject          *n_receivers_obj = NULL;
-  unsigned long long n_receivers_raw = 3;
-  double             carrier_freq_hz = DP_CCSDS_415_FC_LO;
-  double             fade_hold_s     = DP_CCSDS_415_FADE_HOLD_S;
-  int                threads         = 0;
-  int                refine_raw      = true;
-  double             sample_rate     = DP_CCSDS_415_FS;
+      = { "code",        "frame",      "n_receivers",   "carrier_freq_hz",
+          "fade_hold_s", "threads",    "refine",        "sample_rate",
+          "symbol_rate", "max_errors", "target_errors", "conf",
+          NULL };
+  PyObject          *code_obj          = NULL;
+  PyObject          *frame_obj         = NULL;
+  PyObject          *n_receivers_obj   = NULL;
+  unsigned long long n_receivers_raw   = 3;
+  double             carrier_freq_hz   = DP_CCSDS_415_FC_LO;
+  double             fade_hold_s       = DP_CCSDS_415_FADE_HOLD_S;
+  int                threads           = 0;
+  int                refine_raw        = true;
+  double             sample_rate       = DP_CCSDS_415_FS;
+  double             symbol_rate       = DP_CCSDS_415_SYM_TEST;
+  int                max_errors        = -1;
+  PyObject          *target_errors_obj = NULL;
+  unsigned long long target_errors_raw = DP_BER_TARGET_ERRORS;
+  double             conf              = DP_BER_CONF;
 
-  if (!PyArg_ParseTupleAndKeywords (
-          args, kwds, "O|Oddipd", kwlist, &code_obj, &n_receivers_obj,
-          &carrier_freq_hz, &fade_hold_s, &threads, &refine_raw, &sample_rate))
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "OO|OddipddiOd", kwlist,
+                                    &code_obj, &frame_obj, &n_receivers_obj,
+                                    &carrier_freq_hz, &fade_hold_s, &threads,
+                                    &refine_raw, &sample_rate, &symbol_rate,
+                                    &max_errors, &target_errors_obj, &conf))
     return -1;
+  const dp_wfm_frame_desc_t *frame = NULL;
+  if (frame_obj != Py_None)
+    {
+      PyObject *frame_cap = frame_obj;
+      Py_INCREF (frame_cap);
+      if (!PyCapsule_CheckExact (frame_cap))
+        {
+          Py_DECREF (frame_cap);
+          frame_cap = PyObject_GetAttrString (frame_obj, "_capsule");
+          if (!frame_cap)
+            {
+              if (!PyErr_ExceptionMatches (PyExc_AttributeError))
+                return -1;
+              PyErr_Clear ();
+              PyErr_Format (PyExc_TypeError,
+                            "frame must be the doppler.wfm.frame_desc capsule"
+                            " or an object exposing it as ._capsule,"
+                            " not %s",
+                            Py_TYPE (frame_obj)->tp_name);
+              return -1;
+            }
+        }
+      frame = (const dp_wfm_frame_desc_t *)PyCapsule_GetPointer (
+          frame_cap, "doppler.wfm.frame_desc");
+      Py_DECREF (frame_cap);
+      if (!frame)
+        return -1;
+    }
+  Py_INCREF (frame_obj);
+  Py_XSETREF (self->_frame_owner, frame_obj);
   if (n_receivers_obj != NULL)
     {
       PyObject *_ix = PyNumber_Index (n_receivers_obj);
@@ -80,9 +122,30 @@ Ccsds415PoolObj_init (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
         }
       Py_DECREF (_ix);
     }
-  size_t         n_receivers = (size_t)n_receivers_raw;
-  bool           refine      = (int)refine_raw;
-  const char    *_why        = NULL;
+  size_t n_receivers = (size_t)n_receivers_raw;
+  bool   refine      = (int)refine_raw;
+  if (target_errors_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (target_errors_obj);
+      if (_ix == NULL)
+        {
+          return -1;
+        }
+      target_errors_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((target_errors_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || target_errors_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (
+              PyExc_OverflowError,
+              "target_errors: %S is out of range for size_t [0, %llu]", _ix,
+              (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return -1;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t         target_errors = (size_t)target_errors_raw;
+  const char    *_why          = NULL;
   PyArrayObject *code_arr
       = jm_array_arg (code_obj, NPY_UINT8, NPY_ARRAY_C_CONTIGUOUS, "code");
   if (!code_arr)
@@ -92,7 +155,8 @@ Ccsds415PoolObj_init (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
   size_t code_len = (size_t)PyArray_SIZE (code_arr);
   self->handle    = dp_async_dsss_pool_create_ccsds415 (
       (const uint8_t *)PyArray_DATA (code_arr), code_len, n_receivers,
-      carrier_freq_hz, fade_hold_s, threads, refine, sample_rate, &_why);
+      carrier_freq_hz, fade_hold_s, threads, refine, sample_rate, symbol_rate,
+      frame, max_errors, target_errors, conf, &_why);
   Py_DECREF (code_arr);
   if (!self->handle)
     {
@@ -498,6 +562,938 @@ Ccsds415PoolObj_symbols (Ccsds415PoolObject *self, PyObject *args,
 }
 
 static PyObject *
+Ccsds415PoolObj_frames_max_out (Ccsds415PoolObject *self,
+                                PyObject           *Py_UNUSED (ignored))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromSize_t (dp_async_dsss_pool_frames_max_out (self->handle));
+}
+
+static PyArray_Descr *Ccsds415PoolObj_frames_dtype = NULL;
+
+/* The record's numpy dtype, built from the compiler's own layout:
+   offsetof/sizeof, never numpy's packing rules, so a padded
+   struct cannot silently read every row after the first from the
+   wrong bytes. */
+static PyArray_Descr *
+Ccsds415PoolObj_frames_get_dtype (void)
+{
+  PyObject      *names = NULL, *formats = NULL;
+  PyObject      *offsets = NULL, *spec = NULL;
+  PyArray_Descr *out = NULL;
+  if (Ccsds415PoolObj_frames_dtype)
+    {
+      Py_INCREF (Ccsds415PoolObj_frames_dtype);
+      return Ccsds415PoolObj_frames_dtype;
+    }
+  names = Py_BuildValue ("[ssssssssss]", "at", "n_bits", "data_bits",
+                         "checked", "units", "ok", "corrected", "symbols",
+                         "inverted", "passed");
+  if (!names)
+    goto done;
+  formats = PyList_New (10);
+  if (!formats)
+    goto done;
+  PyList_SET_ITEM (formats, 0, (PyObject *)PyArray_DescrFromType (NPY_UINT64));
+  PyList_SET_ITEM (formats, 1, (PyObject *)PyArray_DescrFromType (NPY_UINT64));
+  PyList_SET_ITEM (formats, 2, (PyObject *)PyArray_DescrFromType (NPY_UINT64));
+  PyList_SET_ITEM (formats, 3, (PyObject *)PyArray_DescrFromType (NPY_UINT32));
+  PyList_SET_ITEM (formats, 4, (PyObject *)PyArray_DescrFromType (NPY_UINT32));
+  PyList_SET_ITEM (formats, 5, (PyObject *)PyArray_DescrFromType (NPY_UINT32));
+  PyList_SET_ITEM (formats, 6, (PyObject *)PyArray_DescrFromType (NPY_UINT32));
+  PyList_SET_ITEM (formats, 7, (PyObject *)PyArray_DescrFromType (NPY_UINT32));
+  PyList_SET_ITEM (formats, 8, (PyObject *)PyArray_DescrFromType (NPY_UINT8));
+  PyList_SET_ITEM (formats, 9, (PyObject *)PyArray_DescrFromType (NPY_UINT8));
+  offsets = Py_BuildValue (
+      "[nnnnnnnnnn]", (Py_ssize_t)offsetof (dp_frame_reader_row_t, at),
+      (Py_ssize_t)offsetof (dp_frame_reader_row_t, n_bits),
+      (Py_ssize_t)offsetof (dp_frame_reader_row_t, data_bits),
+      (Py_ssize_t)offsetof (dp_frame_reader_row_t, checked),
+      (Py_ssize_t)offsetof (dp_frame_reader_row_t, units),
+      (Py_ssize_t)offsetof (dp_frame_reader_row_t, ok),
+      (Py_ssize_t)offsetof (dp_frame_reader_row_t, corrected),
+      (Py_ssize_t)offsetof (dp_frame_reader_row_t, symbols),
+      (Py_ssize_t)offsetof (dp_frame_reader_row_t, inverted),
+      (Py_ssize_t)offsetof (dp_frame_reader_row_t, passed));
+  if (!offsets)
+    goto done;
+  spec = Py_BuildValue ("{s:O,s:O,s:O,s:n}", "names", names, "formats",
+                        formats, "offsets", offsets, "itemsize",
+                        (Py_ssize_t)sizeof (dp_frame_reader_row_t));
+  if (!spec)
+    goto done;
+  if (!PyArray_DescrConverter (spec, &out))
+    out = NULL;
+done:
+  Py_XDECREF (names);
+  Py_XDECREF (formats);
+  Py_XDECREF (offsets);
+  Py_XDECREF (spec);
+  if (out)
+    {
+      Ccsds415PoolObj_frames_dtype = out;
+      Py_INCREF (Ccsds415PoolObj_frames_dtype);
+    }
+  return out;
+}
+
+static PyObject *
+Ccsds415PoolObj_frames (Ccsds415PoolObject *self, PyObject *args,
+                        PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char       *_kwlist[]    = { "receiver", "out", NULL };
+  PyObject          *receiver_obj = NULL;
+  unsigned long long receiver_raw = 0ULL;
+  PyObject          *out_obj      = NULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O|O", _kwlist, &receiver_obj,
+                                    &out_obj))
+    return NULL;
+  if (receiver_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (receiver_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      receiver_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((receiver_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || receiver_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "receiver: %S is out of range for size_t [0, %llu]",
+                        _ix, (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t receiver = (size_t)receiver_raw;
+  if (out_obj && out_obj != Py_None)
+    {
+      /* Require the exact record dtype AND C-contiguity. Compared with
+       * EquivTypes against the generated descr: a structured array's type
+       * num is NPY_VOID, so a scalar enum cannot say what layout is
+       * wanted, and coercing to one would silently reinterpret the
+       * caller's buffer. */
+      {
+        PyArray_Descr *_want = Ccsds415PoolObj_frames_get_dtype ();
+        if (!_want)
+          {
+            return NULL;
+          }
+        if (!PyArray_Check (out_obj)
+            || !PyArray_EquivTypes (PyArray_DESCR ((PyArrayObject *)out_obj),
+                                    _want)
+            || !PyArray_IS_C_CONTIGUOUS ((PyArrayObject *)out_obj)
+            || !PyArray_ISWRITEABLE ((PyArrayObject *)out_obj))
+          {
+            PyErr_Format (
+                PyExc_TypeError,
+                "out must be a writable, C-contiguous ndarray of"
+                " dtype %R, not %R",
+                _want,
+                PyArray_Check (out_obj)
+                    ? (PyObject *)PyArray_DESCR ((PyArrayObject *)out_obj)
+                    : Py_None);
+            Py_DECREF (_want);
+            return NULL;
+          }
+        Py_DECREF (_want);
+      }
+      PyArrayObject *out_arr = (PyArrayObject *)out_obj;
+      Py_INCREF (out_arr);
+      size_t _cap = (size_t)PyArray_SIZE (out_arr);
+      if (!self->handle)
+        {
+          Py_DECREF (out_arr);
+          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          return NULL;
+        }
+      size_t _omax = dp_async_dsss_pool_frames_max_out (self->handle);
+      size_t _min_cap
+          = _omax > dp_async_dsss_pool_frames_max_out (self->handle)
+                ? _omax
+                : (dp_async_dsss_pool_frames_max_out (self->handle));
+      if (_cap < _min_cap)
+        {
+          PyErr_Format (PyExc_ValueError, "out has %zu elements, need >= %zu",
+                        _cap, _min_cap);
+          Py_DECREF (out_arr);
+          return NULL;
+        }
+      if (!self->handle)
+        {
+          Py_DECREF (out_arr);
+          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          return NULL;
+        }
+      size_t n_out = dp_async_dsss_pool_frames (
+          self->handle, receiver,
+          (dp_frame_reader_row_t *)PyArray_DATA (out_arr), _cap);
+      if ((size_t)(n_out) > (size_t)(_cap))
+        {
+          Py_DECREF (out_arr);
+          PyErr_Format (
+              PyExc_RuntimeError,
+              "Ccsds415Pool.frames: wrote %zu elements into a buffer of %zu",
+              (size_t)(n_out), (size_t)(_cap));
+          return NULL;
+        }
+      npy_intp       _odim   = (npy_intp)n_out;
+      PyArray_Descr *_vdescr = Ccsds415PoolObj_frames_get_dtype ();
+      if (!_vdescr)
+        {
+          Py_DECREF (out_arr);
+          return NULL;
+        }
+      PyObject *_oview
+          = PyArray_NewFromDescr (&PyArray_Type, _vdescr, 1, &_odim, NULL,
+                                  PyArray_DATA (out_arr), 0, NULL);
+      if (!_oview)
+        {
+          Py_DECREF (out_arr);
+          return NULL;
+        }
+      if (PyArray_SetBaseObject ((PyArrayObject *)_oview, (PyObject *)out_arr)
+          < 0)
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (_oview);
+          return NULL;
+        }
+      return _oview;
+    }
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  size_t _need = dp_async_dsss_pool_frames_max_out (self->handle);
+  size_t _cap  = dp_async_dsss_pool_frames_max_out (self->handle);
+  if (!_cap || _cap < _need)
+    _cap = _need;
+  size_t _adim_need = (size_t)(_cap);
+  if (_adim_need > (size_t)NPY_MAX_INTP)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "Ccsds415Pool.frames: output of %zu elements is too large",
+                    _adim_need);
+      return NULL;
+    }
+  npy_intp       _adim  = (npy_intp)_adim_need;
+  PyArray_Descr *_descr = Ccsds415PoolObj_frames_get_dtype ();
+  if (!_descr)
+    {
+      return NULL;
+    }
+  PyObject *arr0 = PyArray_NewFromDescr (&PyArray_Type, _descr, 1, &_adim,
+                                         NULL, NULL, 0, NULL);
+  if (!arr0)
+    {
+      return NULL;
+    }
+  dp_frame_reader_row_t *_d0
+      = (dp_frame_reader_row_t *)PyArray_DATA ((PyArrayObject *)arr0);
+  if (!self->handle)
+    {
+      Py_DECREF (arr0);
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  size_t n_out = dp_async_dsss_pool_frames (self->handle, receiver, _d0, _cap);
+  if ((size_t)(n_out) > (size_t)(_cap))
+    {
+      Py_DECREF (arr0);
+      PyErr_Format (
+          PyExc_RuntimeError,
+          "Ccsds415Pool.frames: wrote %zu elements into a buffer of %zu",
+          (size_t)(n_out), (size_t)(_cap));
+      return NULL;
+    }
+  if ((size_t)n_out == _cap)
+    {
+      return arr0;
+    }
+  npy_intp     _odim = (npy_intp)n_out;
+  PyArray_Dims _rs0  = { &_odim, 1 };
+  PyObject *v0 = PyArray_Resize ((PyArrayObject *)arr0, &_rs0, 0, NPY_CORDER);
+  if (!v0)
+    {
+      Py_DECREF (arr0);
+      return NULL;
+    }
+  Py_DECREF (v0);
+  return arr0;
+}
+
+static PyObject *
+Ccsds415PoolObj_frame_data_max_out (Ccsds415PoolObject *self,
+                                    PyObject           *Py_UNUSED (ignored))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromSize_t (
+      dp_async_dsss_pool_frame_data_max_out (self->handle));
+}
+
+static PyObject *
+Ccsds415PoolObj_frame_data (Ccsds415PoolObject *self, PyObject *args,
+                            PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char       *_kwlist[]    = { "receiver", "i", "out", NULL };
+  PyObject          *receiver_obj = NULL;
+  unsigned long long receiver_raw = 0ULL;
+  PyObject          *i_obj        = NULL;
+  unsigned long long i_raw        = 0ULL;
+  PyObject          *out_obj      = NULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "OO|O", _kwlist, &receiver_obj,
+                                    &i_obj, &out_obj))
+    return NULL;
+  if (receiver_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (receiver_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      receiver_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((receiver_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || receiver_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "receiver: %S is out of range for size_t [0, %llu]",
+                        _ix, (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t receiver = (size_t)receiver_raw;
+  if (i_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (i_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      i_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((i_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || i_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "i: %S is out of range for size_t [0, %llu]", _ix,
+                        (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t i = (size_t)i_raw;
+  if (out_obj && out_obj != Py_None)
+    {
+      /* Require the exact dtype AND C-contiguity — either mismatch makes
+       * the marshal write into a temp copy, not the caller's buffer. */
+      if (!PyArray_Check (out_obj)
+          || PyArray_TYPE ((PyArrayObject *)out_obj) != NPY_UINT8
+          || !PyArray_IS_C_CONTIGUOUS ((PyArrayObject *)out_obj)
+          || !PyArray_ISWRITEABLE ((PyArrayObject *)out_obj))
+        {
+          PyErr_SetString (PyExc_TypeError,
+                           "out must be a writable, C-contiguous"
+                           " ndarray of the output dtype");
+          return NULL;
+        }
+      PyArrayObject *out_arr
+          = jm_array_arg (out_obj, NPY_UINT8,
+                          NPY_ARRAY_C_CONTIGUOUS | NPY_ARRAY_WRITEABLE, "out");
+      if (!out_arr)
+        {
+          return NULL;
+        }
+      size_t _cap = (size_t)PyArray_SIZE (out_arr);
+      if (!self->handle)
+        {
+          Py_DECREF (out_arr);
+          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          return NULL;
+        }
+      size_t _omax = dp_async_dsss_pool_frame_data_max_out (self->handle);
+      size_t _min_cap
+          = _omax > dp_async_dsss_pool_frame_data_max_out (self->handle)
+                ? _omax
+                : (dp_async_dsss_pool_frame_data_max_out (self->handle));
+      if (_cap < _min_cap)
+        {
+          PyErr_Format (PyExc_ValueError, "out has %zu elements, need >= %zu",
+                        _cap, _min_cap);
+          Py_DECREF (out_arr);
+          return NULL;
+        }
+      if (!self->handle)
+        {
+          Py_DECREF (out_arr);
+          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          return NULL;
+        }
+      const char *_why  = NULL;
+      size_t      n_out = dp_async_dsss_pool_frame_data (
+          self->handle, receiver, i, (uint8_t *)PyArray_DATA (out_arr), _cap,
+          &_why);
+      if ((size_t)(n_out) > (size_t)(_cap))
+        {
+          Py_DECREF (out_arr);
+          PyErr_Format (PyExc_RuntimeError,
+                        "Ccsds415Pool.frame_data: wrote %zu elements into a "
+                        "buffer of %zu",
+                        (size_t)(n_out), (size_t)(_cap));
+          return NULL;
+        }
+      if (!n_out)
+        {
+          Py_DECREF (out_arr);
+          if (_why)
+            PyErr_SetString (PyExc_ValueError, _why);
+          else
+            PyErr_SetString (PyExc_ValueError, "frame_data failed");
+          return NULL;
+        }
+      npy_intp  _odim  = (npy_intp)n_out;
+      PyObject *_oview = PyArray_SimpleNewFromData (1, &_odim, NPY_UINT8,
+                                                    PyArray_DATA (out_arr));
+      if (!_oview)
+        {
+          Py_DECREF (out_arr);
+          return NULL;
+        }
+      if (PyArray_SetBaseObject ((PyArrayObject *)_oview, (PyObject *)out_arr)
+          < 0)
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (_oview);
+          return NULL;
+        }
+      return _oview;
+    }
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  size_t _need = dp_async_dsss_pool_frame_data_max_out (self->handle);
+  size_t _cap  = dp_async_dsss_pool_frame_data_max_out (self->handle);
+  if (!_cap || _cap < _need)
+    _cap = _need;
+  size_t _adim_need = (size_t)(_cap);
+  if (_adim_need > (size_t)NPY_MAX_INTP)
+    {
+      PyErr_Format (
+          PyExc_OverflowError,
+          "Ccsds415Pool.frame_data: output of %zu elements is too large",
+          _adim_need);
+      return NULL;
+    }
+  npy_intp  _adim = (npy_intp)_adim_need;
+  PyObject *arr0  = PyArray_SimpleNew (1, &_adim, NPY_UINT8);
+  if (!arr0)
+    {
+      return NULL;
+    }
+  uint8_t *_d0 = (uint8_t *)PyArray_DATA ((PyArrayObject *)arr0);
+  if (!self->handle)
+    {
+      Py_DECREF (arr0);
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  const char *_why = NULL;
+  size_t n_out = dp_async_dsss_pool_frame_data (self->handle, receiver, i, _d0,
+                                                _cap, &_why);
+  if ((size_t)(n_out) > (size_t)(_cap))
+    {
+      Py_DECREF (arr0);
+      PyErr_Format (
+          PyExc_RuntimeError,
+          "Ccsds415Pool.frame_data: wrote %zu elements into a buffer of %zu",
+          (size_t)(n_out), (size_t)(_cap));
+      return NULL;
+    }
+  if (!n_out)
+    {
+      Py_DECREF (arr0);
+      if (_why)
+        PyErr_SetString (PyExc_ValueError, _why);
+      else
+        PyErr_SetString (PyExc_ValueError, "frame_data failed");
+      return NULL;
+    }
+  if ((size_t)n_out == _cap)
+    {
+      return arr0;
+    }
+  npy_intp     _odim = (npy_intp)n_out;
+  PyArray_Dims _rs0  = { &_odim, 1 };
+  PyObject *v0 = PyArray_Resize ((PyArrayObject *)arr0, &_rs0, 0, NPY_CORDER);
+  if (!v0)
+    {
+      Py_DECREF (arr0);
+      return NULL;
+    }
+  Py_DECREF (v0);
+  return arr0;
+}
+
+static PyObject *
+Ccsds415PoolObj_frame_bits_max_out (Ccsds415PoolObject *self,
+                                    PyObject           *Py_UNUSED (ignored))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromSize_t (
+      dp_async_dsss_pool_frame_bits_max_out (self->handle));
+}
+
+static PyObject *
+Ccsds415PoolObj_frame_bits (Ccsds415PoolObject *self, PyObject *args,
+                            PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char       *_kwlist[]    = { "receiver", "i", "out", NULL };
+  PyObject          *receiver_obj = NULL;
+  unsigned long long receiver_raw = 0ULL;
+  PyObject          *i_obj        = NULL;
+  unsigned long long i_raw        = 0ULL;
+  PyObject          *out_obj      = NULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "OO|O", _kwlist, &receiver_obj,
+                                    &i_obj, &out_obj))
+    return NULL;
+  if (receiver_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (receiver_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      receiver_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((receiver_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || receiver_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "receiver: %S is out of range for size_t [0, %llu]",
+                        _ix, (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t receiver = (size_t)receiver_raw;
+  if (i_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (i_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      i_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((i_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || i_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "i: %S is out of range for size_t [0, %llu]", _ix,
+                        (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t i = (size_t)i_raw;
+  if (out_obj && out_obj != Py_None)
+    {
+      /* Require the exact dtype AND C-contiguity — either mismatch makes
+       * the marshal write into a temp copy, not the caller's buffer. */
+      if (!PyArray_Check (out_obj)
+          || PyArray_TYPE ((PyArrayObject *)out_obj) != NPY_UINT8
+          || !PyArray_IS_C_CONTIGUOUS ((PyArrayObject *)out_obj)
+          || !PyArray_ISWRITEABLE ((PyArrayObject *)out_obj))
+        {
+          PyErr_SetString (PyExc_TypeError,
+                           "out must be a writable, C-contiguous"
+                           " ndarray of the output dtype");
+          return NULL;
+        }
+      PyArrayObject *out_arr
+          = jm_array_arg (out_obj, NPY_UINT8,
+                          NPY_ARRAY_C_CONTIGUOUS | NPY_ARRAY_WRITEABLE, "out");
+      if (!out_arr)
+        {
+          return NULL;
+        }
+      size_t _cap = (size_t)PyArray_SIZE (out_arr);
+      if (!self->handle)
+        {
+          Py_DECREF (out_arr);
+          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          return NULL;
+        }
+      size_t _omax = dp_async_dsss_pool_frame_bits_max_out (self->handle);
+      size_t _min_cap
+          = _omax > dp_async_dsss_pool_frame_bits_max_out (self->handle)
+                ? _omax
+                : (dp_async_dsss_pool_frame_bits_max_out (self->handle));
+      if (_cap < _min_cap)
+        {
+          PyErr_Format (PyExc_ValueError, "out has %zu elements, need >= %zu",
+                        _cap, _min_cap);
+          Py_DECREF (out_arr);
+          return NULL;
+        }
+      if (!self->handle)
+        {
+          Py_DECREF (out_arr);
+          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          return NULL;
+        }
+      const char *_why  = NULL;
+      size_t      n_out = dp_async_dsss_pool_frame_bits (
+          self->handle, receiver, i, (uint8_t *)PyArray_DATA (out_arr), _cap,
+          &_why);
+      if ((size_t)(n_out) > (size_t)(_cap))
+        {
+          Py_DECREF (out_arr);
+          PyErr_Format (PyExc_RuntimeError,
+                        "Ccsds415Pool.frame_bits: wrote %zu elements into a "
+                        "buffer of %zu",
+                        (size_t)(n_out), (size_t)(_cap));
+          return NULL;
+        }
+      if (!n_out)
+        {
+          Py_DECREF (out_arr);
+          if (_why)
+            PyErr_SetString (PyExc_ValueError, _why);
+          else
+            PyErr_SetString (PyExc_ValueError, "frame_bits failed");
+          return NULL;
+        }
+      npy_intp  _odim  = (npy_intp)n_out;
+      PyObject *_oview = PyArray_SimpleNewFromData (1, &_odim, NPY_UINT8,
+                                                    PyArray_DATA (out_arr));
+      if (!_oview)
+        {
+          Py_DECREF (out_arr);
+          return NULL;
+        }
+      if (PyArray_SetBaseObject ((PyArrayObject *)_oview, (PyObject *)out_arr)
+          < 0)
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (_oview);
+          return NULL;
+        }
+      return _oview;
+    }
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  size_t _need = dp_async_dsss_pool_frame_bits_max_out (self->handle);
+  size_t _cap  = dp_async_dsss_pool_frame_bits_max_out (self->handle);
+  if (!_cap || _cap < _need)
+    _cap = _need;
+  size_t _adim_need = (size_t)(_cap);
+  if (_adim_need > (size_t)NPY_MAX_INTP)
+    {
+      PyErr_Format (
+          PyExc_OverflowError,
+          "Ccsds415Pool.frame_bits: output of %zu elements is too large",
+          _adim_need);
+      return NULL;
+    }
+  npy_intp  _adim = (npy_intp)_adim_need;
+  PyObject *arr0  = PyArray_SimpleNew (1, &_adim, NPY_UINT8);
+  if (!arr0)
+    {
+      return NULL;
+    }
+  uint8_t *_d0 = (uint8_t *)PyArray_DATA ((PyArrayObject *)arr0);
+  if (!self->handle)
+    {
+      Py_DECREF (arr0);
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  const char *_why = NULL;
+  size_t n_out = dp_async_dsss_pool_frame_bits (self->handle, receiver, i, _d0,
+                                                _cap, &_why);
+  if ((size_t)(n_out) > (size_t)(_cap))
+    {
+      Py_DECREF (arr0);
+      PyErr_Format (
+          PyExc_RuntimeError,
+          "Ccsds415Pool.frame_bits: wrote %zu elements into a buffer of %zu",
+          (size_t)(n_out), (size_t)(_cap));
+      return NULL;
+    }
+  if (!n_out)
+    {
+      Py_DECREF (arr0);
+      if (_why)
+        PyErr_SetString (PyExc_ValueError, _why);
+      else
+        PyErr_SetString (PyExc_ValueError, "frame_bits failed");
+      return NULL;
+    }
+  if ((size_t)n_out == _cap)
+    {
+      return arr0;
+    }
+  npy_intp     _odim = (npy_intp)n_out;
+  PyArray_Dims _rs0  = { &_odim, 1 };
+  PyObject *v0 = PyArray_Resize ((PyArrayObject *)arr0, &_rs0, 0, NPY_CORDER);
+  if (!v0)
+    {
+      Py_DECREF (arr0);
+      return NULL;
+    }
+  Py_DECREF (v0);
+  return arr0;
+}
+
+static PyStructSequence_Field Ccsds415PoolObj_fer_fields[] = {
+  { "p_hat", "Point estimate: unbiased `(r-1)/(N-1)` for r >= 2, `r/N` at r = "
+             "1, 0 at r = 0, NAN when N = 0." },
+  { "lo", "Lower confidence limit." },
+  { "hi", "Upper confidence limit." },
+  { "rel", "Relative standard error `1/sqrt(r)`." },
+  { "conf", "Confidence level used." },
+  { "errors", "`r`." },
+  { "symbols", "`N` (or bits, for a BER)." },
+  { NULL, NULL },
+};
+static PyStructSequence_Desc Ccsds415PoolObj_fer_desc
+    = { "doppler.ber.BerInterval",
+        "Error-rate point estimate with a Gamma/chi-square confidence "
+        "interval. Assert on `lo`, never `p_hat`.",
+        Ccsds415PoolObj_fer_fields, 7 };
+static PyTypeObject *Ccsds415PoolObj_fer_type = NULL;
+
+static PyObject *
+Ccsds415PoolObj_fer (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char       *_kwlist[]    = { "receiver", NULL };
+  PyObject          *receiver_obj = NULL;
+  unsigned long long receiver_raw = 0ULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O", _kwlist, &receiver_obj))
+    return NULL;
+  if (receiver_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (receiver_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      receiver_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((receiver_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || receiver_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "receiver: %S is out of range for size_t [0, %llu]",
+                        _ix, (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t receiver = (size_t)receiver_raw;
+  if (!Ccsds415PoolObj_fer_type)
+    {
+      Ccsds415PoolObj_fer_type
+          = PyStructSequence_NewType (&Ccsds415PoolObj_fer_desc);
+      if (!Ccsds415PoolObj_fer_type)
+        {
+          return NULL;
+        }
+    }
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  dp_ber_interval_t _r = dp_async_dsss_pool_fer (self->handle, receiver);
+  PyObject         *_o = PyStructSequence_New (Ccsds415PoolObj_fer_type);
+  if (!_o)
+    return NULL;
+  PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.p_hat));
+  PyStructSequence_SET_ITEM (_o, 1, PyFloat_FromDouble (_r.lo));
+  PyStructSequence_SET_ITEM (_o, 2, PyFloat_FromDouble (_r.hi));
+  PyStructSequence_SET_ITEM (_o, 3, PyFloat_FromDouble (_r.rel));
+  PyStructSequence_SET_ITEM (_o, 4, PyFloat_FromDouble (_r.conf));
+  PyStructSequence_SET_ITEM (
+      _o, 5, PyLong_FromUnsignedLongLong ((unsigned long long)_r.errors));
+  PyStructSequence_SET_ITEM (
+      _o, 6, PyLong_FromUnsignedLongLong ((unsigned long long)_r.symbols));
+  return _o;
+}
+
+static PyObject *
+Ccsds415PoolObj_good_frames (Ccsds415PoolObject *self, PyObject *args,
+                             PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char       *_kwlist[]    = { "receiver", NULL };
+  PyObject          *receiver_obj = NULL;
+  unsigned long long receiver_raw = 0ULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O", _kwlist, &receiver_obj))
+    return NULL;
+  if (receiver_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (receiver_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      receiver_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((receiver_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || receiver_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "receiver: %S is out of range for size_t [0, %llu]",
+                        _ix, (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t receiver = (size_t)receiver_raw;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  size_t y = dp_async_dsss_pool_good_frames (self->handle, receiver);
+  return PyLong_FromUnsignedLongLong ((unsigned long long)y);
+}
+
+static PyObject *
+Ccsds415PoolObj_bad_frames (Ccsds415PoolObject *self, PyObject *args,
+                            PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char       *_kwlist[]    = { "receiver", NULL };
+  PyObject          *receiver_obj = NULL;
+  unsigned long long receiver_raw = 0ULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O", _kwlist, &receiver_obj))
+    return NULL;
+  if (receiver_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (receiver_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      receiver_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((receiver_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || receiver_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "receiver: %S is out of range for size_t [0, %llu]",
+                        _ix, (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t receiver = (size_t)receiver_raw;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  size_t y = dp_async_dsss_pool_bad_frames (self->handle, receiver);
+  return PyLong_FromUnsignedLongLong ((unsigned long long)y);
+}
+
+static PyObject *
+Ccsds415PoolObj_enough (Ccsds415PoolObject *self, PyObject *args,
+                        PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char       *_kwlist[]    = { "receiver", NULL };
+  PyObject          *receiver_obj = NULL;
+  unsigned long long receiver_raw = 0ULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O", _kwlist, &receiver_obj))
+    return NULL;
+  if (receiver_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (receiver_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      receiver_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((receiver_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || receiver_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "receiver: %S is out of range for size_t [0, %llu]",
+                        _ix, (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t receiver = (size_t)receiver_raw;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  int y = dp_async_dsss_pool_enough (self->handle, receiver);
+  return PyLong_FromLong ((long)y);
+}
+
+static PyObject *
 Ccsds415PoolObj_reset (Ccsds415PoolObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
@@ -772,6 +1768,325 @@ Ccsds415Pool_getprop_search_periods (Ccsds415PoolObject *self,
   return PyLong_FromUnsignedLongLong (
       (unsigned long long)self->handle->search_periods);
 }
+static PyObject *
+Ccsds415Pool_getprop_chip_rate (Ccsds415PoolObject *self,
+                                void               *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble ((self->handle->rx[0]->chip_rate));
+}
+static PyObject *
+Ccsds415Pool_getprop_symbol_rate (Ccsds415PoolObject *self,
+                                  void               *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble ((self->handle->rx[0]->symbol_rate));
+}
+static PyObject *
+Ccsds415Pool_getprop_sample_rate (Ccsds415PoolObject *self,
+                                  void               *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble ((self->handle->rx[0]->sample_rate));
+}
+static PyObject *
+Ccsds415Pool_getprop_m (Ccsds415PoolObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromLong ((long)(self->handle->rx[0]->m));
+}
+static PyObject *
+Ccsds415Pool_getprop_cn0_dbhz (Ccsds415PoolObject *self,
+                               void               *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble ((self->handle->rx[0]->cn0_dbhz));
+}
+static PyObject *
+Ccsds415Pool_getprop_pfa (Ccsds415PoolObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble ((self->handle->rx[0]->pfa));
+}
+static PyObject *
+Ccsds415Pool_getprop_pd (Ccsds415PoolObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble ((self->handle->rx[0]->pd));
+}
+static PyObject *
+Ccsds415Pool_getprop_doppler_uncertainty (Ccsds415PoolObject *self,
+                                          void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble (
+      (self->handle->rx[0]->acq->search->doppler_uncertainty));
+}
+static PyObject *
+Ccsds415Pool_getprop_segments (Ccsds415PoolObject *self,
+                               void               *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromUnsignedLongLong (
+      (unsigned long long)(self->handle->rx[0]->segments));
+}
+static PyObject *
+Ccsds415Pool_getprop_sps (Ccsds415PoolObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromUnsignedLongLong (
+      (unsigned long long)(self->handle->rx[0]->sps));
+}
+static PyObject *
+Ccsds415Pool_getprop_differential (Ccsds415PoolObject *self,
+                                   void               *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromLong ((long)(self->handle->rx[0]->differential));
+}
+static PyObject *
+Ccsds415Pool_getprop_refine_max_error_db (Ccsds415PoolObject *self,
+                                          void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble ((self->handle->rx[0]->refine_max_error_db));
+}
+static PyObject *
+Ccsds415Pool_getprop_refine_samples_per_symbol (Ccsds415PoolObject *self,
+                                                void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromUnsignedLongLong (
+      (unsigned long long)(self->handle->rx[0]->refine_samples_per_symbol));
+}
+static PyObject *
+Ccsds415Pool_getprop_refine_design_margin_db (Ccsds415PoolObject *self,
+                                              void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble ((self->handle->rx[0]->refine_design_margin_db));
+}
+static PyObject *
+Ccsds415Pool_getprop_refine_n_fft (Ccsds415PoolObject *self,
+                                   void               *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromUnsignedLongLong (
+      (unsigned long long)(self->handle->rx[0]->refine_n_fft));
+}
+static PyObject *
+Ccsds415Pool_getprop_refine_zero_pad (Ccsds415PoolObject *self,
+                                      void               *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromUnsignedLongLong (
+      (unsigned long long)(self->handle->rx[0]->refine_zero_pad));
+}
+static PyObject *
+Ccsds415Pool_getprop_refine_sequential (Ccsds415PoolObject *self,
+                                        void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyBool_FromLong ((long)((self->handle->rx[0]->refine_sequential)));
+}
+static PyObject *
+Ccsds415Pool_getprop_refine_max_n_blocks (Ccsds415PoolObject *self,
+                                          void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromUnsignedLongLong (
+      (unsigned long long)(self->handle->rx[0]->refine_max_n_blocks));
+}
+static PyObject *
+Ccsds415Pool_getprop_carrier_freq_hz (Ccsds415PoolObject *self,
+                                      void               *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble ((self->handle->rx[0]->carrier_freq_hz));
+}
+static PyObject *
+Ccsds415Pool_getprop_reacquire (Ccsds415PoolObject *self,
+                                void               *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyBool_FromLong ((long)((self->handle->rx[0]->reacquire)));
+}
+static PyObject *
+Ccsds415Pool_getprop_doppler_rate (Ccsds415PoolObject *self,
+                                   void               *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble ((self->handle->rx[0]->doppler_rate));
+}
+static PyObject *
+Ccsds415Pool_getprop_refine (Ccsds415PoolObject *self,
+                             void               *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyBool_FromLong ((long)((self->handle->rx[0]->refine)));
+}
+static PyObject *
+Ccsds415Pool_getprop_fade_hold_s (Ccsds415PoolObject *self,
+                                  void               *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble (
+      dp_async_dsss_pool_get_fade_hold_s (self->handle));
+}
+static int
+Ccsds415Pool_setprop_fade_hold_s (Ccsds415PoolObject *self, PyObject *value,
+                                  void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return -1;
+    }
+  double v = 0.0;
+  if (!PyArg_Parse (value, "d", &v))
+    return -1;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return -1;
+    }
+  int _rc = dp_async_dsss_pool_set_fade_hold_s (self->handle, v);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
+                    "fade_hold_s must be finite and >= 0, and at least one "
+                    "sample long with reacquire on",
+                    (long long)_rc);
+      return -1;
+    }
+  return 0;
+}
+static PyObject *
+Ccsds415Pool_getprop_max_errors (Ccsds415PoolObject *self,
+                                 void               *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromLong (
+      (long)dp_async_dsss_pool_get_max_errors (self->handle));
+}
+static PyObject *
+Ccsds415Pool_getprop_target_errors (Ccsds415PoolObject *self,
+                                    void               *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromUnsignedLongLong (
+      (unsigned long long)dp_async_dsss_pool_get_target_errors (self->handle));
+}
+static PyObject *
+Ccsds415Pool_getprop_conf (Ccsds415PoolObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble (dp_async_dsss_pool_get_conf (self->handle));
+}
 
 static PyGetSetDef Ccsds415Pool_getset[] = {
   { "threads", (getter)Ccsds415Pool_getprop_threads, NULL,
@@ -809,12 +2124,82 @@ static PyGetSetDef Ccsds415Pool_getset[] = {
     "--------\n"
     ">>> import numpy as np\n"
     ">>> from doppler.dsss import Ccsds415Pool\n"
-    ">>> from doppler.wfm import Gold\n"
+    ">>> from doppler.wfm import Ccsds415Frame, Gold\n"
     ">>> pool = Ccsds415Pool(np.asarray(Gold().generate(1023), np.uint8),\n"
-    "...                     n_receivers=1, threads=1)\n"
+    "...                     n_receivers=1, threads=1, "
+    "frame=Ccsds415Frame())\n"
     ">>> pool.search_periods\n"
     "0\n",
     NULL },
+  { "chip_rate", (getter)Ccsds415Pool_getprop_chip_rate, NULL,
+    "Chips a second the receiver was built for; worked out from the carrier "
+    "where 0 was given.\n",
+    NULL },
+  { "symbol_rate", (getter)Ccsds415Pool_getprop_symbol_rate, NULL,
+    "The constructor's `symbol_rate`.\n", NULL },
+  { "sample_rate", (getter)Ccsds415Pool_getprop_sample_rate, NULL,
+    "Samples a second it is fed; worked out where 0 was given.\n", NULL },
+  { "m", (getter)Ccsds415Pool_getprop_m, NULL, "The constructor's `m`.\n",
+    NULL },
+  { "cn0_dbhz", (getter)Ccsds415Pool_getprop_cn0_dbhz, NULL,
+    "Design C/N0, dB-Hz; worked out from symbol_rate where 0 was given.\n",
+    NULL },
+  { "pfa", (getter)Ccsds415Pool_getprop_pfa, NULL,
+    "The constructor's `pfa`.\n", NULL },
+  { "pd", (getter)Ccsds415Pool_getprop_pd, NULL, "The constructor's `pd`.\n",
+    NULL },
+  { "doppler_uncertainty", (getter)Ccsds415Pool_getprop_doppler_uncertainty,
+    NULL, "The constructor's `doppler_uncertainty`.\n", NULL },
+  { "segments", (getter)Ccsds415Pool_getprop_segments, NULL,
+    "The constructor's `segments`.\n", NULL },
+  { "sps", (getter)Ccsds415Pool_getprop_sps, NULL,
+    "The constructor's `sps`.\n", NULL },
+  { "differential", (getter)Ccsds415Pool_getprop_differential, NULL,
+    "The constructor's `differential`.\n", NULL },
+  { "refine_max_error_db", (getter)Ccsds415Pool_getprop_refine_max_error_db,
+    NULL, "The constructor's `refine_max_error_db`.\n", NULL },
+  { "refine_samples_per_symbol",
+    (getter)Ccsds415Pool_getprop_refine_samples_per_symbol, NULL,
+    "The constructor's `refine_samples_per_symbol`.\n", NULL },
+  { "refine_design_margin_db",
+    (getter)Ccsds415Pool_getprop_refine_design_margin_db, NULL,
+    "The constructor's `refine_design_margin_db`.\n", NULL },
+  { "refine_n_fft", (getter)Ccsds415Pool_getprop_refine_n_fft, NULL,
+    "The constructor's `refine_n_fft`.\n", NULL },
+  { "refine_zero_pad", (getter)Ccsds415Pool_getprop_refine_zero_pad, NULL,
+    "The constructor's `refine_zero_pad`.\n", NULL },
+  { "refine_sequential", (getter)Ccsds415Pool_getprop_refine_sequential, NULL,
+    "The constructor's `refine_sequential`.\n", NULL },
+  { "refine_max_n_blocks", (getter)Ccsds415Pool_getprop_refine_max_n_blocks,
+    NULL, "The constructor's `refine_max_n_blocks`.\n", NULL },
+  { "carrier_freq_hz", (getter)Ccsds415Pool_getprop_carrier_freq_hz, NULL,
+    "The constructor's `carrier_freq_hz`.\n", NULL },
+  { "reacquire", (getter)Ccsds415Pool_getprop_reacquire, NULL,
+    "The constructor's `reacquire`.\n", NULL },
+  { "doppler_rate", (getter)Ccsds415Pool_getprop_doppler_rate, NULL,
+    "The constructor's `doppler_rate`.\n", NULL },
+  { "refine", (getter)Ccsds415Pool_getprop_refine, NULL,
+    "The constructor's `refine`.\n", NULL },
+  { "fade_hold_s", (getter)Ccsds415Pool_getprop_fade_hold_s,
+    (setter)Ccsds415Pool_setprop_fade_hold_s,
+    "The hold time in force, seconds: `fade_hold_s`.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    On assignment, if ``dp_async_dsss_pool_set_fade_hold_s`` refuses\n"
+    "    the value by returning non-zero. The exception message is\n"
+    "    ``fade_hold_s must be finite and >= 0, and at least one sample long\n"
+    "    with reacquire on``, with the return code appended.\n",
+    NULL },
+  { "max_errors", (getter)Ccsds415Pool_getprop_max_errors, NULL,
+    "Wrong bits a frame's marker may have and still be found, the same for "
+    "every receiver.\n",
+    NULL },
+  { "target_errors", (getter)Ccsds415Pool_getprop_target_errors, NULL,
+    "Bad frames after which `enough` reads true.\n", NULL },
+  { "conf", (getter)Ccsds415Pool_getprop_conf, NULL,
+    "Confidence of fer()'s interval.\n", NULL },
   { NULL, NULL, NULL, NULL, NULL }
 };
 
@@ -902,7 +2287,8 @@ static PyMethodDef Ccsds415PoolObj_methods[] = {
     ">>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)\n"
     ">>> pool = AsyncDsssPool(code, n_receivers=2, chip_rate=3.069e6,\n"
     "...                      symbol_rate=2700.0, sample_rate=6.138e6,\n"
-    "...                      doppler_uncertainty=500.0, threads=1)\n"
+    "...                      doppler_uncertainty=500.0, threads=1, "
+    "frame=None)\n"
     ">>> pool.push(np.zeros(2046, dtype=np.complex64))\n"
     "0\n" },
   { "status", (PyCFunction)(void *)Ccsds415PoolObj_status,
@@ -938,7 +2324,8 @@ static PyMethodDef Ccsds415PoolObj_methods[] = {
     ">>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)\n"
     ">>> pool = AsyncDsssPool(code, n_receivers=2, chip_rate=3.069e6,\n"
     "...                      symbol_rate=2700.0, sample_rate=6.138e6,\n"
-    "...                      doppler_uncertainty=500.0, threads=1)\n"
+    "...                      doppler_uncertainty=500.0, threads=1, "
+    "frame=None)\n"
     ">>> (pool.status(0).state, pool.status(2).state)  # 3 idle; 2 is past\n"
     "(3, -1)\n" },
   { "symbols", (PyCFunction)(void *)Ccsds415PoolObj_symbols,
@@ -973,7 +2360,8 @@ static PyMethodDef Ccsds415PoolObj_methods[] = {
     ">>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)\n"
     ">>> pool = AsyncDsssPool(code, n_receivers=2, chip_rate=3.069e6,\n"
     "...                      symbol_rate=2700.0, sample_rate=6.138e6,\n"
-    "...                      doppler_uncertainty=500.0, threads=1)\n"
+    "...                      doppler_uncertainty=500.0, threads=1, "
+    "frame=None)\n"
     ">>> _ = pool.push(np.zeros(2046, dtype=np.complex64))\n"
     ">>> pool.symbols(0).size                    # idle: nothing yet\n"
     "0\n" },
@@ -989,6 +2377,328 @@ static PyMethodDef Ccsds415PoolObj_methods[] = {
     "int\n"
     "    The largest per-receiver symbol count from the last push(); 0\n"
     "    before the first push and after reset() or set_state().\n" },
+  { "frames", (PyCFunction)(void *)Ccsds415PoolObj_frames,
+    METH_VARARGS | METH_KEYWORDS,
+    "frames(receiver, out) -> ndarray\n"
+    "\n"
+    "The good frames of one receiver that ended in the last push(), one\n"
+    "row each.\n"
+    "\n"
+    "The rows are dp_async_dsss_receiver_frames()'s: `at` is the input\n"
+    "sample the frame's marker begins at, counted from the first sample the\n"
+    "pool was given, and alike for all receivers. A push replaces the rows,\n"
+    "and set_state() and reset() clear them.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "receiver : int\n"
+    "    0 to n_receivers - 1.\n"
+    "out : npt.NDArray[Any] | None\n"
+    "    Receives the rows.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "NDArray[Any]\n"
+    "    Rows written; 0 for a receiver past the pool and for a pool with no\n"
+    "    frame.\n"
+    "\n"
+    "    One row per `dp_frame_reader_row_t` record, with fields:\n"
+    "\n"
+    "    at : int\n"
+    "        the marker's first bit, counted from creation or reset()\n"
+    "    n_bits : int\n"
+    "        bits in the frame as described, the fields ahead of the marker "
+    "included\n"
+    "    data_bits : int\n"
+    "        bits in its data field, 0 without one\n"
+    "    checked : int\n"
+    "        stages undone, as FrameCheck has it\n"
+    "    units : int\n"
+    "        checks made: one a CRC, one an outer codeword; 0 when nothing in "
+    "the frame can be checked\n"
+    "    ok : int\n"
+    "        checks that came out good\n"
+    "    corrected : int\n"
+    "        codewords that needed and received repair\n"
+    "    symbols : int\n"
+    "        symbol errors repaired: margin being spent\n"
+    "    inverted : int\n"
+    "        the stream was complemented there\n"
+    "    passed : int\n"
+    "        1 when its check passed; 0 when it has none\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.ccsds import ccsds415_chip_rate\n"
+    ">>> from doppler.dsss import AsyncDsssPool\n"
+    ">>> from doppler.wfm import Ccsds415Frame, Gold, Synth\n"
+    ">>> code, frame = Gold().generate(1023), Ccsds415Frame(2)\n"
+    ">>> fs = 2 * ccsds415_chip_rate(2.2e9)\n"
+    ">>> data = np.unpackbits(np.frombuffer(b\"ABCDEFGH\", np.uint8))\n"
+    ">>> tx = Synth(type=\"dsss\", fs=fs, sps=2, symbol_rate=3000.0,\n"
+    "...            data_code=code, frame=frame, data=data)\n"
+    ">>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)\n"
+    ">>> _ = pool.push(tx.steps(int(0.9 * fs)))   # the first frame passes\n"
+    ">>> f = pool.frames(0)\n"
+    ">>> f[\"data_bits\"].tolist()\n"
+    "[16, 16, 16]\n"
+    ">>> np.round(np.diff(f[\"at\"]) * 3000 / fs).tolist()    # in symbols\n"
+    "[491.0, 491.0]\n" },
+  { "frames_max_out", (PyCFunction)Ccsds415PoolObj_frames_max_out, METH_NOARGS,
+    "frames_max_out() -> int\n"
+    "\n"
+    "The most rows frames() can return: the largest count any receiver\n"
+    "has for the last push().\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "int\n"
+    "    The number of rows.\n" },
+  { "frame_data", (PyCFunction)(void *)Ccsds415PoolObj_frame_data,
+    METH_VARARGS | METH_KEYWORDS,
+    "frame_data(receiver, i, out) -> ndarray\n"
+    "\n"
+    "A frame's payload: the bits of its data field, decoded.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "receiver : int\n"
+    "    0 to n_receivers - 1.\n"
+    "i : int\n"
+    "    The frame's row in dp_async_dsss_pool_frames().\n"
+    "out : npt.NDArray[np.uint8] | None\n"
+    "    Receives the bits, one per byte.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "NDArray[np.uint8]\n"
+    "    Bits written, or 0 with why set: no such receiver, or what\n"
+    "    dp_async_dsss_receiver_frame_data() refuses.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call writes no output. Its return value is a count, so a\n"
+    "    zero-length result is a REFUSAL rather than an empty answer. The\n"
+    "    exception message is the reason the C call gives, or ``frame_data\n"
+    "    failed`` when it gives none.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.ccsds import ccsds415_chip_rate\n"
+    ">>> from doppler.dsss import AsyncDsssPool\n"
+    ">>> from doppler.wfm import Ccsds415Frame, Gold, Synth\n"
+    ">>> code, frame = Gold().generate(1023), Ccsds415Frame(2)\n"
+    ">>> fs = 2 * ccsds415_chip_rate(2.2e9)\n"
+    ">>> data = np.unpackbits(np.frombuffer(b\"ABCDEFGH\", np.uint8))\n"
+    ">>> tx = Synth(type=\"dsss\", fs=fs, sps=2, symbol_rate=3000.0,\n"
+    "...            data_code=code, frame=frame, data=data)\n"
+    ">>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)\n"
+    ">>> _ = pool.push(tx.steps(int(0.9 * fs)))   # the first frame passes\n"
+    ">>> [np.packbits(pool.frame_data(0, i)).tobytes() for i in range(3)]\n"
+    "[b'CD', b'EF', b'GH']\n" },
+  { "frame_data_max_out", (PyCFunction)Ccsds415PoolObj_frame_data_max_out,
+    METH_NOARGS,
+    "frame_data_max_out() -> int\n"
+    "\n"
+    "Room for the data of any frame of the last push(), in bits.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "int\n"
+    "    The length of the longest.\n" },
+  { "frame_bits", (PyCFunction)(void *)Ccsds415PoolObj_frame_bits,
+    METH_VARARGS | METH_KEYWORDS,
+    "frame_bits(receiver, i, out) -> ndarray\n"
+    "\n"
+    "The whole frame, decoded, as dp_async_dsss_receiver_frame_bits()\n"
+    "gives it.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "receiver : int\n"
+    "    0 to n_receivers - 1.\n"
+    "i : int\n"
+    "    The frame's row in dp_async_dsss_pool_frames().\n"
+    "out : npt.NDArray[np.uint8] | None\n"
+    "    Receives the bits, one per byte.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "NDArray[np.uint8]\n"
+    "    Bits written, or 0 with why set: no such receiver, or what\n"
+    "    dp_async_dsss_receiver_frame_bits() refuses.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call writes no output. Its return value is a count, so a\n"
+    "    zero-length result is a REFUSAL rather than an empty answer. The\n"
+    "    exception message is the reason the C call gives, or ``frame_bits\n"
+    "    failed`` when it gives none.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.ccsds import ccsds415_chip_rate\n"
+    ">>> from doppler.dsss import AsyncDsssPool\n"
+    ">>> from doppler.wfm import Ccsds415Frame, Gold, Synth\n"
+    ">>> code, frame = Gold().generate(1023), Ccsds415Frame(2)\n"
+    ">>> fs = 2 * ccsds415_chip_rate(2.2e9)\n"
+    ">>> data = np.unpackbits(np.frombuffer(b\"ABCDEFGH\", np.uint8))\n"
+    ">>> tx = Synth(type=\"dsss\", fs=fs, sps=2, symbol_rate=3000.0,\n"
+    "...            data_code=code, frame=frame, data=data)\n"
+    ">>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)\n"
+    ">>> _ = pool.push(tx.steps(int(0.9 * fs)))   # the first frame passes\n"
+    ">>> frame.read_field(pool.frame_bits(0, 0), \"scid\")\n"
+    "42\n" },
+  { "frame_bits_max_out", (PyCFunction)Ccsds415PoolObj_frame_bits_max_out,
+    METH_NOARGS,
+    "frame_bits_max_out() -> int\n"
+    "\n"
+    "Room for any whole frame of the last push(), in bits.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "int\n"
+    "    The length of the longest.\n" },
+  { "fer", (PyCFunction)(void *)Ccsds415PoolObj_fer,
+    METH_VARARGS | METH_KEYWORDS,
+    "fer(receiver) -> BerInterval record (p_hat, lo, hi, rel, conf, errors, "
+    "symbols)\n"
+    "\n"
+    "One receiver's frame error rate, with its exact interval:\n"
+    "dp_async_dsss_receiver_fer(), a lower limit.\n"
+    "\n"
+    "It runs from creation or the last reset() over every signal the\n"
+    "receiver has held, through the pool's releases. While two receivers\n"
+    "hold one signal, until the pool drops one, both count its frames.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "receiver : int\n"
+    "    0 to n_receivers - 1.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "BerInterval\n"
+    "    The rate with its interval; 0 to 1 while no frame was counted, and\n"
+    "    for a receiver past the pool.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.ccsds import ccsds415_chip_rate\n"
+    ">>> from doppler.dsss import AsyncDsssPool\n"
+    ">>> from doppler.wfm import Ccsds415Frame, Gold, Synth\n"
+    ">>> code, frame = Gold().generate(1023), Ccsds415Frame(2)\n"
+    ">>> fs = 2 * ccsds415_chip_rate(2.2e9)\n"
+    ">>> data = np.unpackbits(np.frombuffer(b\"ABCDEFGH\", np.uint8))\n"
+    ">>> tx = Synth(type=\"dsss\", fs=fs, sps=2, symbol_rate=3000.0,\n"
+    "...            data_code=code, frame=frame, data=data)\n"
+    ">>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)\n"
+    ">>> _ = pool.push(tx.steps(int(0.9 * fs)))   # the first frame passes\n"
+    ">>> r = pool.fer(0)\n"
+    ">>> (r.errors, r.symbols)      # none bad of three\n"
+    "(0, 3)\n" },
+  { "good_frames", (PyCFunction)(void *)Ccsds415PoolObj_good_frames,
+    METH_VARARGS | METH_KEYWORDS,
+    "good_frames(receiver) -> int\n"
+    "\n"
+    "Frames one receiver gave out whose check passed.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "receiver : int\n"
+    "    0 to n_receivers - 1.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "int\n"
+    "    The count since creation or the last reset(); 0 for a receiver past\n"
+    "    the pool.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.ccsds import ccsds415_chip_rate\n"
+    ">>> from doppler.dsss import AsyncDsssPool\n"
+    ">>> from doppler.wfm import Ccsds415Frame, Gold, Synth\n"
+    ">>> code, frame = Gold().generate(1023), Ccsds415Frame(2)\n"
+    ">>> fs = 2 * ccsds415_chip_rate(2.2e9)\n"
+    ">>> data = np.unpackbits(np.frombuffer(b\"ABCDEFGH\", np.uint8))\n"
+    ">>> tx = Synth(type=\"dsss\", fs=fs, sps=2, symbol_rate=3000.0,\n"
+    "...            data_code=code, frame=frame, data=data)\n"
+    ">>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)\n"
+    ">>> _ = pool.push(tx.steps(int(0.9 * fs)))   # the first frame passes\n"
+    ">>> pool.good_frames(0)\n"
+    "3\n" },
+  { "bad_frames", (PyCFunction)(void *)Ccsds415PoolObj_bad_frames,
+    METH_VARARGS | METH_KEYWORDS,
+    "bad_frames(receiver) -> int\n"
+    "\n"
+    "Frames one receiver found whose check failed.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "receiver : int\n"
+    "    0 to n_receivers - 1.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "int\n"
+    "    The count since creation or the last reset(); 0 for a receiver past\n"
+    "    the pool.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.ccsds import ccsds415_chip_rate\n"
+    ">>> from doppler.dsss import AsyncDsssPool\n"
+    ">>> from doppler.wfm import Ccsds415Frame, Gold, Synth\n"
+    ">>> code, frame = Gold().generate(1023), Ccsds415Frame(2)\n"
+    ">>> fs = 2 * ccsds415_chip_rate(2.2e9)\n"
+    ">>> data = np.unpackbits(np.frombuffer(b\"ABCDEFGH\", np.uint8))\n"
+    ">>> tx = Synth(type=\"dsss\", fs=fs, sps=2, symbol_rate=3000.0,\n"
+    "...            data_code=code, frame=frame, data=data)\n"
+    ">>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)\n"
+    ">>> _ = pool.push(tx.steps(int(0.9 * fs)))   # the first frame passes\n"
+    ">>> pool.bad_frames(0)\n"
+    "0\n" },
+  { "enough", (PyCFunction)(void *)Ccsds415PoolObj_enough,
+    METH_VARARGS | METH_KEYWORDS,
+    "enough(receiver) -> int\n"
+    "\n"
+    "Non-zero once one receiver has counted `target_errors` bad frames,\n"
+    "enough for its fer() to be a good estimate.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "receiver : int\n"
+    "    0 to n_receivers - 1.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "int\n"
+    "    0 or 1; 0 for a receiver past the pool.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.ccsds import ccsds415_chip_rate\n"
+    ">>> from doppler.dsss import AsyncDsssPool\n"
+    ">>> from doppler.wfm import Ccsds415Frame, Gold, Synth\n"
+    ">>> code, frame = Gold().generate(1023), Ccsds415Frame(2)\n"
+    ">>> fs = 2 * ccsds415_chip_rate(2.2e9)\n"
+    ">>> data = np.unpackbits(np.frombuffer(b\"ABCDEFGH\", np.uint8))\n"
+    ">>> tx = Synth(type=\"dsss\", fs=fs, sps=2, symbol_rate=3000.0,\n"
+    "...            data_code=code, frame=frame, data=data)\n"
+    ">>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)\n"
+    ">>> _ = pool.push(tx.steps(int(0.9 * fs)))   # the first frame passes\n"
+    ">>> pool.enough(0)          # it waits for 200 bad frames\n"
+    "0\n" },
   { "reset", (PyCFunction)Ccsds415PoolObj_reset, METH_NOARGS,
     "reset() -> None\n"
     "\n"
@@ -1004,7 +2714,8 @@ static PyMethodDef Ccsds415PoolObj_methods[] = {
     ">>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)\n"
     ">>> pool = AsyncDsssPool(code, chip_rate=3.069e6, symbol_rate=2700.0,\n"
     "...                      sample_rate=6.138e6, doppler_uncertainty=500.0, "
-    "threads=1)\n"
+    "threads=1,\n"
+    "...                      frame=None)\n"
     ">>> _ = pool.push(np.zeros(2046, dtype=np.complex64))\n"
     ">>> pool.samples\n"
     "2046\n"
@@ -1044,7 +2755,7 @@ static PyMethodDef Ccsds415PoolObj_methods[] = {
     ">>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)\n"
     ">>> pool = AsyncDsssPool(code, n_receivers=2, chip_rate=3.069e6,\n"
     "...                      symbol_rate=2700.0, sample_rate=6.138e6,\n"
-    "...                      doppler_uncertainty=500.0)\n"
+    "...                      doppler_uncertainty=500.0, frame=None)\n"
     ">>> pool.set_threads(1)\n"
     ">>> pool.threads\n"
     "1\n" },
@@ -1100,7 +2811,8 @@ static PyMethodDef Ccsds415PoolObj_methods[] = {
     ">>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)\n"
     ">>> pool = AsyncDsssPool(code, n_receivers=2, chip_rate=3.069e6,\n"
     "...                      symbol_rate=2700.0, sample_rate=6.138e6,\n"
-    "...                      doppler_uncertainty=500.0, threads=1)\n"
+    "...                      doppler_uncertainty=500.0, threads=1, "
+    "frame=None)\n"
     ">>> tlm = Telemetry(1 << 16)\n"
     ">>> pool.set_telemetry(tlm, \"pool\")\n"
     ">>> sorted(p for p in tlm.probe_names if p.endswith(\".state\"))\n"
@@ -1221,6 +2933,12 @@ static PyTypeObject Ccsds415PoolObjType = {
     "----------\n"
     "code : NDArray[np.uint8]\n"
     "    The mission's spreading code, one chip a byte (0/1): 1,023 chips.\n"
+    "frame : Any\n"
+    "    What a frame of the signal looks like, a FrameDesc: Ccsds415Frame() "
+    "is\n"
+    "    one period of the point. None reads no frames, and leaves the "
+    "symbols'\n"
+    "    sign unknown.\n"
     "n_receivers : int, default 3\n"
     "    Receivers in the pool.\n"
     "carrier_freq_hz : float, default DP_CCSDS_415_FC_LO\n"
@@ -1239,6 +2957,17 @@ static PyTypeObject Ccsds415PoolObjType = {
     "    The rate of the samples push() is fed, complex samples a second. "
     "The\n"
     "    error rate is measured at 11 MSa/s only.\n"
+    "symbol_rate : float, default DP_CCSDS_415_SYM_TEST\n"
+    "    Data symbols a second: 3,000, the rate the point is tested at, by\n"
+    "    default. It sets the design C/N0, 4 dB of Es/N0 at this rate.\n"
+    "max_errors : int, default -1\n"
+    "    Leave it alone. Most wrong bits a frame's marker may have and still "
+    "be\n"
+    "    found; -1 works it out from the frame.\n"
+    "target_errors : int, default DP_BER_TARGET_ERRORS\n"
+    "    Leave it alone. Bad frames after which enough reads true.\n"
+    "conf : float, default DP_BER_CONF\n"
+    "    Leave it alone. Confidence of fer()'s interval.\n"
     "\n"
     "Raises\n"
     "------\n"
@@ -1252,9 +2981,10 @@ static PyTypeObject Ccsds415PoolObjType = {
     "--------\n"
     ">>> import numpy as np\n"
     ">>> from doppler.dsss import Ccsds415Pool\n"
-    ">>> from doppler.wfm import Gold\n"
+    ">>> from doppler.wfm import Ccsds415Frame, Gold\n"
     ">>> code = np.asarray(Gold().generate(1023), np.uint8)\n"
-    ">>> pool = Ccsds415Pool(code, n_receivers=2, carrier_freq_hz=2.8e9)\n"
+    ">>> pool = Ccsds415Pool(code, n_receivers=2, carrier_freq_hz=2.8e9,\n"
+    "...                     frame=Ccsds415Frame())\n"
     ">>> pool.n_receivers\n"
     "2\n",
   .tp_methods = Ccsds415PoolObj_methods,

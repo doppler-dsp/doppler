@@ -136,7 +136,7 @@
  * const double carrier_freq_hz     = 0.0;    // 0 = aiding off
  * const double fade_hold_s      = 0.0;    // 0 = never lost
  * const bool   reacquire           = false;  // lost waits for reset()
- * const double code_only_s         = 0.0;    // no window: D = 1
+ * const dp_wfm_frame_desc_t *frame = NULL;   // symbols only: D = 1
  * const double doppler_rate        = 0.0;
  * const bool   refine              = true;   // D = 1 needs the refine
  *
@@ -145,7 +145,7 @@
  *     pd, doppler_uncertainty, segments, sps, differential,
  *     refine_max_error_db, refine_sps, refine_margin_db, refine_n_fft,
  *     refine_zero_pad, refine_sequential, refine_max_blocks, carrier_freq_hz,
- *     fade_hold_s, reacquire, code_only_s, doppler_rate, refine);
+ *     fade_hold_s, reacquire, frame, doppler_rate, refine, -1, 0, 0.0);
  * float _Complex syms[4096];
  * size_t n = dp_async_dsss_receiver_steps(rx, x, x_len, syms, 4096);
  * dp_async_dsss_receiver_destroy(rx);
@@ -183,6 +183,9 @@
 #include "doppler/ccsds/ccsds_415.h"
 #include "doppler/correlation/correlation_core.h"
 #include "doppler/lock_combine/lock_combine_core.h" /* jm:depends_on lock_combine */
+#include "doppler/frame_reader/frame_reader_core.h" /* jm:depends_on frame_reader */
+#include "doppler/frame_meter/frame_meter_core.h" /* jm:depends_on frame_meter */
+#include "doppler/wfm/wfm_frame.h" /* jm:header doppler/wfm/wfm_frame.h */
 
 #ifdef __cplusplus
 extern "C"
@@ -977,6 +980,7 @@ typedef struct
   double fade_hold_s;         /**< Config: both flags down for longer
                                       than this is "gone"; 0 = never.  */
   uint64_t fade_hold_samples; /**< fade_hold_s at the input rate. */
+  double   sample_rate;       /**< Config: the input rate, Hz.     */
   bool     reacquire;            /**< Config: release on symbol lock alone
                                       and reset to searching, never lost
                                       (see dp_async_dsss_receiver_create()). */
@@ -1172,6 +1176,8 @@ typedef struct
   /** Owned: where each symbol sits on the input clock
    * (async_dsss_receiver_private.h). */
   struct dp__adr_strobes *strobes;
+  /** Owned: the frame reader and its newest symbol's place; NULL: none. */
+  struct dp__adr_frames *frames;
   /* The epoch count, "<prefix>.epoch.n" (doppler#4079).
    * Telemetry scratch, never in a blob: it runs only while attached. */
   int32_t tlm_epoch_n; /**< "<prefix>.epoch.n" id, -1 detached.        */
@@ -1271,15 +1277,19 @@ typedef struct
    *                                   the low bit is used, so pass 0/1, not
    *                                   +/-1).
    * @param code_len                   Chips in `code`.
-   * @param chip_rate                  Chip rate, Hz.
+   * @param chip_rate                  Chip rate, Hz. 0 takes the CCSDS
+   *                                   415.1-B-1 one, 31/21216 of
+   *                                   @p carrier_freq_hz, and is refused
+   *                                   without a carrier.
    * @param symbol_rate                Data-symbol rate, Hz: finite, > 0,
    *                                   at most `chip_rate`, and at most
    *                                   2^20 Dll partials per symbol at
    *                                   `segments`.
    * @param sample_rate                The rate of the samples pushed,
    *                                   Hz: any ratio to @p chip_rate of
-   *                                   at least one, or 0 for two samples
-   *                                   a chip (the default). Refine and
+   *                                   at least one. 0 is two samples a
+   *                                   chip, or DP_CCSDS_415_FS where
+   *                                   @p chip_rate is 0 too. Refine and
    *                                   tracking run at this rate. The
    *                                   search runs at it too when one code
    *                                   period is a whole number of samples
@@ -1293,7 +1303,8 @@ typedef struct
    *                                   (doppler#4159). For those, despread
    *                                   the signal and give the result to
    *                                   MpskReceiver, which decodes both.
-   * @param cn0_dbhz                   Design C/N0, dB-Hz; default 55.0 --
+   * @param cn0_dbhz                   Design C/N0, dB-Hz; 0 is an Es/N0
+   *                                   of 4 dB at @p symbol_rate. It
    *                                   feeds BOTH the embedded search's
    *                                   own sizing AND (derated by
    *                                   `refine_design_margin_db`)
@@ -1413,16 +1424,20 @@ typedef struct
    *                                   blob in the lost state is refused by
    *                                   set_state(). Default false: the
    *                                   release rule above.
-   * @param code_only_s  Seconds of code-only signal the waveform holds at
-   *                     any chip phase (a symbol-free window; design
-   *                     async-dsss-receiver.md §2.3), >= 0 and finite. The
-   *                     receiver hands its searcher `code_only_epochs =
-   *                     floor(code_only_s * chip_rate / code_len) - 1`
-   *                     (at least 1), and the searcher's slow-time depth
-   *                     follows: `coherent_bins = D`, at most
+   * @param frame        What a frame of the signal looks like, or NULL for
+   *                     symbols only. The receiver copies it, and reads the
+   *                     frames out of its own symbols: frames(),
+   *                     frame_data() and fer(). The gap a frame opens with
+   *                     is code alone, and is used twice. It sets how deep
+   *                     the search goes: `code_only_epochs =
+   *                     floor(gap / symbol_rate * chip_rate / code_len) - 1`
+   *                     (at least 1), and `coherent_bins = D`, at most
    *                     `(code_only_epochs + 1)/2`, rounded down to a
    *                     7-smooth length (dp_correlator_create_continuous()).
-   *                     Default 0: no window, D = 1.
+   *                     And it gives the symbols their sign, as
+   *                     dp_async_dsss_receiver_configure_reference() does,
+   *                     where it is long enough to. NULL, or a frame with no
+   *                     gap: D = 1, and the symbols' sign is not known.
    * @param doppler_rate  Doppler rate in Hz/s, >= 0 and finite, that the
    *                      slow-time depth is bounded against: at most
    *                      `f_epoch / sqrt(2 * doppler_rate)` epochs
@@ -1465,9 +1480,19 @@ typedef struct
    *                search, D = 1, among them) is refused, and a blob in the
    *                refining state is refused by set_state(). The name is a
    *                placeholder (async-dsss-receiver.md §4.4).
+   * @param max_errors     Leave it at -1. Most wrong bits a frame's marker
+   *                       may have and still be found; -1 works it out from
+   *                       the frame. dp_frame_reader_create()'s.
+   * @param target_errors  Leave it at 0. Bad frames after which `enough`
+   *                       reads true; 0 is #DP_BER_TARGET_ERRORS.
+   * @param conf           Leave it at 0. Confidence of fer()'s interval; 0 is
+   *                       #DP_BER_CONF. With @p frame NULL, a value given
+   *                       for any of these three is refused.
    * @param why    Where a refusal's sentence goes when it is for @p m, for a
-   *               @p doppler_rate the carrier loop cannot hold, or for a
-   *               search too shallow for @p refine false; NULL for every
+   *               @p doppler_rate the carrier loop cannot hold, for a
+   *               search too shallow for @p refine false, for @p frame or
+   *               the three that go with it, or for a @p chip_rate of 0
+   *               with no carrier; NULL for every
    *               other refusal and when the object is built. Good until
    *               this thread's next refusal. May be NULL.
    * @return A new receiver, searching; NULL on an invalid argument,
@@ -1489,17 +1514,21 @@ typedef struct
    * >>> from doppler.wfm import Gold
    * >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
    * >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
-   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
+   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0,
+   * ...                        frame=None)
    * >>> (rx.tracking, rx.refining, rx.lost)       # searching
    * (0, 0, 0)
    *
    * With `refine` false a seed goes straight to tracking; that needs a
    * search at least 1 / bn code periods deep (bn the carrier loop's;
-   * DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS), here a 0.1 s code-only window:
+   * DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS), here from a frame that opens with
+   * 270 symbols, 0.1 s, of code alone:
    *
+   * >>> from doppler.wfm import Ccsds415Frame
    * >>> fast = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
    * ...                          sample_rate=6.138e6, doppler_uncertainty=500.0,
-   * ...                          code_only_s=0.1, refine=False)
+   * ...                          frame=Ccsds415Frame(gap_sym=270),
+   * ...                          refine=False)
    * >>> fast.coherent_bins
    * 150
    * >>> fast.seed(chip_phase=512.25, doppler_hz_est=-150.0, cn0_dbhz_est=48.0)
@@ -1507,7 +1536,7 @@ typedef struct
    * (1, 0, -150.0)
    * >>> try:                                       # one epoch deep: refused
    * ...     AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
-   * ...                       sample_rate=6.138e6, refine=False)
+   * ...                       sample_rate=6.138e6, frame=None, refine=False)
    * ... except ValueError:
    * ...     print("refused")
    * refused
@@ -1523,8 +1552,9 @@ typedef struct
       size_t refine_samples_per_symbol, double refine_design_margin_db,
       size_t refine_n_fft, size_t refine_zero_pad, bool refine_sequential,
       size_t refine_max_n_blocks, double carrier_freq_hz,
-      double fade_hold_s, bool reacquire, double code_only_s,
-      double doppler_rate, bool refine, const char **why);
+      double fade_hold_s, bool reacquire, const dp_wfm_frame_desc_t *frame,
+      double doppler_rate, bool refine, int max_errors, size_t target_errors,
+      double conf, const char **why);
 
   /**
    * @brief dp_async_dsss_receiver_create_why() without the sentence: the same
@@ -1542,9 +1572,11 @@ typedef struct
    * @param refine_sequential,refine_max_n_blocks  The refine's.
    * @param carrier_freq_hz         The carrier, Hz; 0 for none.
    * @param fade_hold_s,reacquire  The release rule.
-   * @param code_only_s             The code-only window, s.
+   * @param frame                   What a frame looks like; NULL for none.
    * @param doppler_rate            The Doppler rate bound, Hz/s.
    * @param refine                  Refine before tracking.
+   * @param max_errors,target_errors,conf  The frame reader's; -1, 0 and 0
+   *                                leave them alone.
    * @return The receiver, or NULL where dp_async_dsss_receiver_create_why()
    *         refuses.
    */
@@ -1557,12 +1589,13 @@ typedef struct
       size_t refine_samples_per_symbol, double refine_design_margin_db,
       size_t refine_n_fft, size_t refine_zero_pad, bool refine_sequential,
       size_t refine_max_n_blocks, double carrier_freq_hz,
-      double fade_hold_s, bool reacquire, double code_only_s,
-      double doppler_rate, bool refine);
+      double fade_hold_s, bool reacquire, const dp_wfm_frame_desc_t *frame,
+      double doppler_rate, bool refine, int max_errors, size_t target_errors,
+      double conf);
 
   /**
    * @brief The async DSSS receiver at the CCSDS 415.1-B-1 specification
-   *        point: 3,000 symbols a second, a +/-1,500 Hz search,
+   *        point: 3,000 symbols a second by default, a +/-1,500 Hz search,
    *        Doppler rate R_env, the code-only opening of a frame as the gap,
    *        and the chip rate the carrier sets. The carrier lock is designed
    *        at the Es/N0 4 dB floor whatever level the signal arrives at,
@@ -1593,8 +1626,8 @@ typedef struct
    * @param carrier_freq_hz  The carrier, F_fwd: 2.2 to 2.8 GHz at the
    *                         point. It sets the chip rate and the carrier
    *                         loop's code aid. Built from
-   *                         #DP_CCSDS_415_RX_FC_MIN to
-   *                         #DP_CCSDS_415_RX_FC_MAX at @p sample_rate.
+   *                         DP_CCSDS_415_RX_FC_MIN() at @p symbol_rate
+   *                         to #DP_CCSDS_415_RX_FC_MAX at @p sample_rate.
    * @param fade_hold_s      How long to hold on when the signal disappears,
    *                         in seconds: #DP_CCSDS_415_FADE_HOLD_S by default.
    *                         After that the receiver lets go and searches
@@ -1624,6 +1657,14 @@ typedef struct
    *                         carrier's aid to the code wrong, by the error
    *                         times `chip_rate / carrier_freq_hz`. The error
    *                         rate above is measured with it true.
+   * @param symbol_rate      Data symbols a second; the point is tested at
+   *                         #DP_CCSDS_415_SYM_TEST, the default. It sets the
+   *                         design C/N0, 4 dB of Es/N0 at this rate.
+   * @param frame            What a frame of the signal looks like; the
+   *                         default is dp_ccsds_415_frame_default(), one
+   *                         period of the point. NULL reads no frames.
+   * @param max_errors,target_errors,conf  Leave them alone. The frame
+   *                         reader's: dp_async_dsss_receiver_create().
    * @param why              Set to the refusal's sentence; may be NULL.
    * @return The receiver, or NULL with @p why set: dp_ccsds_415_rx()'s
    *         refusals (the code's length, the sample rate, the carrier's
@@ -1632,10 +1673,11 @@ typedef struct
    * @code
    * >>> import numpy as np
    * >>> from doppler.dsss import Ccsds415Receiver
-   * >>> from doppler.wfm import Gold
+   * >>> from doppler.wfm import Ccsds415Frame, Gold
    * >>> code = np.asarray(Gold().generate(1023), np.uint8)
-   * >>> rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9)
-   * >>> Ccsds415Receiver(code[:511])
+   * >>> rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9,
+   * ...                       frame=Ccsds415Frame())
+   * >>> Ccsds415Receiver(code[:511], frame=Ccsds415Frame())
    * Traceback (most recent call last):
    * ...
    * ValueError: the code must be 1,023 chips: the point's Gold code ...
@@ -1644,7 +1686,49 @@ typedef struct
   dp_async_dsss_receiver_state_t *dp_async_dsss_receiver_create_ccsds415 (
       const uint8_t *code, size_t code_len, double carrier_freq_hz,
       double fade_hold_s, bool refine, double sample_rate,
-      bool precompensated, const char **why);
+      bool precompensated, double symbol_rate,
+      const dp_wfm_frame_desc_t *frame, int max_errors, size_t target_errors,
+      double conf, const char **why);
+
+  /**
+   * @brief Change how long the receiver holds on when its signal
+   *        disappears: `fade_hold_s`, while it runs.
+   *
+   * A clock already counting goes on and is held to the new time, so a shorter
+   * one may let go at the next sample. The value is saved with the state.
+   *
+   * @param state        Must be non-NULL.
+   * @param fade_hold_s  Seconds, finite and >= 0; at least one input sample
+   *                     with `reacquire` on.
+   * @return `DP_OK`, or `DP_ERR_INVALID` with nothing changed.
+   */
+  int dp_async_dsss_receiver_set_fade_hold_s (dp_async_dsss_receiver_state_t *state,
+                                              double fade_hold_s);
+
+  /** @brief The hold time in force, seconds: `fade_hold_s`.
+   *  @param state Must be non-NULL.
+   *  @return create()'s value, or the last one set. */
+  double dp_async_dsss_receiver_get_fade_hold_s (
+      const dp_async_dsss_receiver_state_t *state);
+
+  /** @brief Wrong bits a frame's marker may have and still be found.
+   *  @param state Must be non-NULL.
+   *  @return The number used, never the -1 that asks for it to be worked out;
+   *          -1 where the receiver reads no frames. */
+  int dp_async_dsss_receiver_get_max_errors (
+      const dp_async_dsss_receiver_state_t *state);
+
+  /** @brief Bad frames after which `enough` reads true.
+   *  @param state Must be non-NULL.
+   *  @return The number in force; 0 where no frames are read. */
+  size_t dp_async_dsss_receiver_get_target_errors (
+      const dp_async_dsss_receiver_state_t *state);
+
+  /** @brief Confidence of fer()'s interval.
+   *  @param state Must be non-NULL.
+   *  @return The number in force; 0 where no frames are read. */
+  double dp_async_dsss_receiver_get_conf (
+      const dp_async_dsss_receiver_state_t *state);
 
   /** @brief Destroy a receiver and release every child.
    *  @param state May be NULL. */
@@ -1664,7 +1748,8 @@ typedef struct
    * >>> from doppler.wfm import Gold
    * >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
    * >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
-   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
+   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0,
+   * ...                        frame=None)
    * >>> rx.reset()                 # abort any lock, hunt from scratch
    * >>> (rx.tracking, rx.refining, rx.chip_phase)   # all cleared
    * (0, 0, 0.0)
@@ -1889,7 +1974,8 @@ typedef struct
    * >>> from doppler.wfm import Gold
    * >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
    * >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
-   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
+   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0,
+   * ...                        frame=None)
    * >>> tlm = Telemetry(1 << 12)
    * >>> rx.set_telemetry(tlm, "rx")
    * >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.car",
@@ -2098,7 +2184,7 @@ typedef struct
    * ...      + noise.astype(np.complex64))
    * >>> rx = AsyncDsssReceiver(
    * ...     code, chip_rate=chip, symbol_rate=sym, sample_rate=fs,
-   * ...     cn0_dbhz=cn0, doppler_uncertainty=500.0)
+   * ...     cn0_dbhz=cn0, doppler_uncertainty=500.0, frame=None)
    * >>> syms = [rx.steps(x[p:p + te]) for p in range(0, len(x) - te, te)]
    * >>> syms = np.concatenate([s for s in syms if len(s)])
    * >>> rx.tracking                  # searched, refined, now tracking
@@ -2116,6 +2202,198 @@ typedef struct
   size_t dp_async_dsss_receiver_steps (dp_async_dsss_receiver_state_t *state,
                                     const float _Complex *x, size_t x_len,
                                     float _Complex *out, size_t max_out);
+
+  /**
+   * @brief Rows dp_async_dsss_receiver_frames() has ready.
+   * @param state  Must be non-NULL.
+   * @return The number of rows.
+   */
+  size_t dp_async_dsss_receiver_frames_max_out (
+      const dp_async_dsss_receiver_state_t *state);
+
+  /**
+   * @brief The good frames that ended in the last steps() call, one row each.
+   *
+   * The rows are FrameReader's, with one difference: `at` is the input
+   * sample the frame's marker begins at, counted from the first sample the
+   * receiver was given. It is counted back from the frame's last symbol and
+   * is as good as the timing loop: a small part of a symbol, more in a
+   * frame that arrives while the loop is still pulling in.
+   *
+   * A frame is given out by the call that brings its last symbol, whole and
+   * checked, whatever the calls were cut into, and also when steps() still
+   * holds that symbol because @p out was full. Frames are read from the first
+   * tracked symbol on: `locked` does not have to be up.
+   *
+   * @code
+   * >>> import numpy as np
+   * >>> from doppler.ccsds import ccsds415_chip_rate
+   * >>> from doppler.dsss import AsyncDsssReceiver
+   * >>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+   * >>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+   * >>> fs = 2 * ccsds415_chip_rate(2.2e9)
+   * >>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+   * >>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+   * ...            data_code=code, frame=frame, data=data)
+   * >>> rx = AsyncDsssReceiver(code, frame=frame, sample_rate=fs)
+   * >>> _ = rx.steps(tx.steps(int(0.9 * fs)))    # the first frame passes
+   * >>> f = rx.frames()
+   * >>> f["data_bits"].tolist()
+   * [16, 16, 16]
+   * >>> np.round(np.diff(f["at"]) * 3000 / fs).tolist()    # in symbols
+   * [491.0, 491.0]
+   * @endcode
+   *
+   * @param state    Must be non-NULL.
+   * @param n        Ignored: every row is returned.
+   * @param out      Receives the rows.
+   * @param max_out  Capacity of @p out in rows.
+   * @return Rows written, 0 for a receiver with no frame. They are valid until
+   *         the next steps(), reset() or set_state().
+   */
+  size_t dp_async_dsss_receiver_frames (
+      const dp_async_dsss_receiver_state_t *state, size_t n,
+      dp_frame_reader_row_t *out, size_t max_out);
+
+  /**
+   * @brief Room for the data of any frame of the last steps(), in bits.
+   * @param state  Must be non-NULL.
+   * @return The length of the longest.
+   */
+  size_t dp_async_dsss_receiver_frame_data_max_out (
+      const dp_async_dsss_receiver_state_t *state);
+
+  /**
+   * @brief A frame's payload: the bits of its data field, decoded.
+   *
+   * @code
+   * >>> import numpy as np
+   * >>> from doppler.ccsds import ccsds415_chip_rate
+   * >>> from doppler.dsss import AsyncDsssReceiver
+   * >>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+   * >>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+   * >>> fs = 2 * ccsds415_chip_rate(2.2e9)
+   * >>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+   * >>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+   * ...            data_code=code, frame=frame, data=data)
+   * >>> rx = AsyncDsssReceiver(code, frame=frame, sample_rate=fs)
+   * >>> _ = rx.steps(tx.steps(int(0.9 * fs)))    # the first frame passes
+   * >>> [np.packbits(rx.frame_data(i)).tobytes() for i in range(3)]
+   * [b'CD', b'EF', b'GH']
+   * @endcode
+   *
+   * @param state    Must be non-NULL.
+   * @param i        The frame's row in dp_async_dsss_receiver_frames().
+   * @param out      Receives the bits, one per byte.
+   * @param max_out  Capacity of @p out.
+   * @param why      On refusal, receives a static sentence; may be NULL.
+   * @return Bits written, or 0 with @p why set: the last steps() gave out no
+   *         such frame, the receiver has no frame or its frame no data field,
+   *         or @p out is too short.
+   */
+  size_t dp_async_dsss_receiver_frame_data (
+      const dp_async_dsss_receiver_state_t *state, size_t i, uint8_t *out,
+      size_t max_out, const char **why);
+
+  /**
+   * @brief Room for any whole frame of the last steps(), in bits.
+   * @param state  Must be non-NULL.
+   * @return The length of the longest.
+   */
+  size_t dp_async_dsss_receiver_frame_bits_max_out (
+      const dp_async_dsss_receiver_state_t *state);
+
+  /**
+   * @brief The whole frame, decoded, in the description's own layout.
+   *
+   * It is ready for the description's `read_field()`, and must not go through
+   * its `check()` or `deframe()` again. The bits ahead of the marker are the
+   * description's, not the signal's.
+   *
+   * @code
+   * >>> import numpy as np
+   * >>> from doppler.ccsds import ccsds415_chip_rate
+   * >>> from doppler.dsss import AsyncDsssReceiver
+   * >>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+   * >>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+   * >>> fs = 2 * ccsds415_chip_rate(2.2e9)
+   * >>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+   * >>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+   * ...            data_code=code, frame=frame, data=data)
+   * >>> rx = AsyncDsssReceiver(code, frame=frame, sample_rate=fs)
+   * >>> _ = rx.steps(tx.steps(int(0.9 * fs)))    # the first frame passes
+   * >>> frame.read_field(rx.frame_bits(0), "scid")
+   * 42
+   * @endcode
+   *
+   * @param state    Must be non-NULL.
+   * @param i        The frame's row in dp_async_dsss_receiver_frames().
+   * @param out      Receives the bits, one per byte.
+   * @param max_out  Capacity of @p out.
+   * @param why      On refusal, receives a static sentence; may be NULL.
+   * @return Bits written, or 0 with @p why set: the last steps() gave out no
+   *         such frame, the receiver has no frame, or @p out is too short.
+   */
+  size_t dp_async_dsss_receiver_frame_bits (
+      const dp_async_dsss_receiver_state_t *state, size_t i, uint8_t *out,
+      size_t max_out, const char **why);
+
+  /**
+   * @brief Frame error rate of the frames found, with its exact interval.
+   *
+   * dp_frame_reader_fer() over everything received since creation or the last
+   * reset(), across losses of signal. Frames whose marker was missed are not
+   * in it, so take it as a lower limit. A signal that is lost adds to it: the
+   * frame under way counts as bad.
+   *
+   * @code
+   * >>> import numpy as np
+   * >>> from doppler.ccsds import ccsds415_chip_rate
+   * >>> from doppler.dsss import AsyncDsssReceiver
+   * >>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+   * >>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+   * >>> fs = 2 * ccsds415_chip_rate(2.2e9)
+   * >>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+   * >>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+   * ...            data_code=code, frame=frame, data=data)
+   * >>> rx = AsyncDsssReceiver(code, frame=frame, sample_rate=fs)
+   * >>> _ = rx.steps(tx.steps(int(0.9 * fs)))    # the first frame passes
+   * >>> r = rx.fer()
+   * >>> (r.errors, r.symbols)      # none bad of three
+   * (0, 3)
+   * @endcode
+   *
+   * @param state  Must be non-NULL.
+   * @return The rate with its interval; 0 to 1 while no frame was counted.
+   */
+  dp_ber_interval_t dp_async_dsss_receiver_fer (
+      const dp_async_dsss_receiver_state_t *state);
+
+  /**
+   * @brief Frames given out whose check passed.
+   * @param state  Must be non-NULL.
+   * @return The count since creation or the last reset().
+   */
+  size_t dp_async_dsss_receiver_get_good_frames (
+      const dp_async_dsss_receiver_state_t *state);
+
+  /**
+   * @brief Frames found whose check failed. One is counted once no good frame
+   *        can cover its start: at most one longest frame after it.
+   * @param state  Must be non-NULL.
+   * @return The count since creation or the last reset().
+   */
+  size_t dp_async_dsss_receiver_get_bad_frames (
+      const dp_async_dsss_receiver_state_t *state);
+
+  /**
+   * @brief Non-zero once `target_errors` bad frames have been counted, enough
+   *        for dp_async_dsss_receiver_fer() to be a good estimate.
+   * @param state  Must be non-NULL.
+   * @return 0 or 1.
+   */
+  int dp_async_dsss_receiver_get_enough (
+      const dp_async_dsss_receiver_state_t *state);
 
   /**
    * @brief Take a detection from outside and start refining from it.
@@ -2169,7 +2447,8 @@ typedef struct
    * >>> from doppler.wfm import Gold
    * >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
    * >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6,
-   * ...                        symbol_rate=2700.0, sample_rate=6.138e6)
+   * ...                        symbol_rate=2700.0, sample_rate=6.138e6,
+   * ...                        frame=None)
    * >>> rx.seed(chip_phase=512.25, doppler_hz_est=-1500.0,
    * ...         cn0_dbhz_est=48.0)
    * >>> (rx.refining, rx.doppler_hz, rx.cn0_dbhz_est)
@@ -2366,7 +2645,8 @@ typedef struct
    * >>> from doppler.wfm import Gold
    * >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
    * >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6,
-   * ...                        symbol_rate=2700.0, sample_rate=6.138e6)
+   * ...                        symbol_rate=2700.0, sample_rate=6.138e6,
+   * ...                        frame=None)
    * >>> st = rx.status()
    * >>> (st.state, st.doppler_hz, st.code_locked, st.locked)   # searching
    * (0, 0.0, 0, 0)
@@ -2418,7 +2698,8 @@ typedef struct
    * >>> from doppler.wfm import Gold
    * >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
    * >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
-   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
+   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0,
+   * ...                        frame=None)
    * >>> rx.configure_search_raw(doppler_bins=1, n_noncoh=16)  # pin it
    * >>> rx.refining                # still searching, on the pinned grid
    * 0
@@ -2466,7 +2747,8 @@ typedef struct
    * @code
    * >>> from doppler.dsss import AsyncDsssReceiver
    * >>> rx = AsyncDsssReceiver(code=[1, 0, 1, 1, 0, 0, 1], chip_rate=1e6,
-   * ...                        symbol_rate=1e6 / 28.0, sample_rate=4e6, cn0_dbhz=60.0)
+   * ...                        symbol_rate=1e6 / 28.0, sample_rate=4e6, cn0_dbhz=60.0,
+   * ...                        frame=None)
    * >>> rx.refine_min_blocks                     # the default floor
    * 7
    * >>> rx.set_refine_min_blocks(12)
@@ -2513,7 +2795,8 @@ typedef struct
    * @code
    * >>> from doppler.dsss import AsyncDsssReceiver
    * >>> rx = AsyncDsssReceiver(code=[1, 0, 1, 1, 0, 0, 1], chip_rate=1e6,
-   * ...                        symbol_rate=1e6 / 28.0, sample_rate=4e6, cn0_dbhz=60.0)
+   * ...                        symbol_rate=1e6 / 28.0, sample_rate=4e6, cn0_dbhz=60.0,
+   * ...                        frame=None)
    * >>> 1 <= rx.threads <= 4     # the default
    * True
    * >>> rx.set_threads(1)
@@ -2577,7 +2860,8 @@ typedef struct
    * @code
    * >>> from doppler.dsss import AsyncDsssReceiver
    * >>> rx = AsyncDsssReceiver(code=[1, 0, 1, 1, 0, 0, 1], chip_rate=1e6,
-   * ...                        symbol_rate=1e6 / 28.0, sample_rate=4e6, cn0_dbhz=60.0)
+   * ...                        symbol_rate=1e6 / 28.0, sample_rate=4e6, cn0_dbhz=60.0,
+   * ...                        frame=None)
    * >>> rx.set_rank(1)
    * >>> rx.rank
    * 1
@@ -2618,7 +2902,8 @@ typedef struct
    * >>> import numpy as np
    * >>> from doppler.dsss import AsyncDsssReceiver
    * >>> rx = AsyncDsssReceiver(code=[1, 0, 1, 1, 0, 0, 1], chip_rate=1e6,
-   * ...                        symbol_rate=1e6 / 28.0, sample_rate=4e6, cn0_dbhz=60.0)
+   * ...                        symbol_rate=1e6 / 28.0, sample_rate=4e6, cn0_dbhz=60.0,
+   * ...                        frame=None)
    * >>> rx.set_exclusions(np.array([2.5, 9.0]))   # 9 folds to 2
    * >>> rx.n_exclusions
    * 2
@@ -2646,7 +2931,7 @@ typedef struct
   /**
    * @brief The searcher's slow-time depth D: epochs per coherent dwell.
    *
-   * Derived at create from `code_only_s` and `doppler_rate`
+   * Derived at create from the gap `frame` opens with and `doppler_rate`
    * (dp_async_dsss_receiver_create()); 1 without a code-only window. Every
    * restarted search -- reset(), a release with `reacquire`, a refused
    * hand-over, configure_search_raw() -- starts its next dwell on a
@@ -2660,15 +2945,16 @@ typedef struct
    * @code
    * >>> import numpy as np
    * >>> from doppler.dsss import AsyncDsssReceiver
-   * >>> from doppler.wfm import Gold
+   * >>> from doppler.wfm import Ccsds415Frame, Gold
    * >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
    * >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
-   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
+   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0,
+   * ...                        frame=None)
    * >>> rx.coherent_bins                  # no code-only window
    * 1
    * >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
    * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0,
-   * ...                        code_only_s=0.0627)
+   * ...                        frame=Ccsds415Frame(gap_sym=170))
    * >>> rx.coherent_bins                  # 187 epochs: 94, run 7-smooth
    * 90
    *
@@ -2734,7 +3020,8 @@ typedef struct
    * >>> from doppler.wfm import Gold
    * >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
    * >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
-   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
+   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0,
+   * ...                        frame=None)
    * >>> rx.configure_lock_raw(up_thresh=0.4, down_thresh=0.2, n_looks=20,
    * ...                       alpha=0.1, n_up=5, n_down=3)
    * >>> rx.tracking                       # undone at the next hand-over
@@ -2790,7 +3077,8 @@ typedef struct
    * >>> from doppler.wfm import Gold
    * >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
    * >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
-   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
+   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0,
+   * ...                        frame=None)
    * >>> rx.configure_reference(window_len=275)  # the 415 frame's window
    * >>> rx.configure_reference(window_len=0)    # and off again
    * @endcode
@@ -2845,7 +3133,8 @@ typedef struct
    * >>> from doppler.wfm import Gold
    * >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
    * >>> rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
-   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0)
+   * ...                        sample_rate=6.138e6, doppler_uncertainty=500.0,
+   * ...                        frame=None)
    * >>> rx.configure_chain_raw(segments=6, sps=8, n=8)  # re-pin the chain
    * >>> rx.segments                       # tracking grid updated in place
    * 6
@@ -3202,12 +3491,13 @@ typedef struct
     uint64_t place_rc_out; /**< v39: the rate converter's outputs since.   */
     double   place_wrap_t; /**< v39: the code clock's last wrap, an input
                                 sample; NaN until one is seen.          */
+    double fade_hold_s; /**< v40: set_fade_hold_s()'s value. */
   } dp_async_dsss_receiver_extra_t;
 
 /** @brief Envelope magic ("ADRX") identifying an AsyncDsssReceiver blob. */
 #define DP_ASYNC_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('A', 'D', 'R', 'X')
 /** @brief Layout version of the AsyncDsssReceiver blob (history below). */
-#define DP_ASYNC_DSSS_RECEIVER_STATE_VERSION 39u /* v39: where each symbol sits on the input clock (#4214); v38: the held symbols have their sign already (#982); v37: the demodulator's carrier loop is off (#982), so an older blob, whose demodulator brings its loop back, is refused; v36: the carrier's hold point is the carrier's own (#4098); v35: the timing rate's hold is the timing loop's own (#4098); v34: v31's count is gone (#4090); v33: the timing rate's hold, and the symbol lock's sums are the demodulator's (#4040); v32: LockDet's stated rates (#4046); v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
+#define DP_ASYNC_DSSS_RECEIVER_STATE_VERSION 40u /* v40: the frame reader (#4214); v39: where each symbol sits on the input clock (#4214); v38: the held symbols have their sign already (#982); v37: the demodulator's carrier loop is off (#982), so an older blob, whose demodulator brings its loop back, is refused; v36: the carrier's hold point is the carrier's own (#4098); v35: the timing rate's hold is the timing loop's own (#4098); v34: v31's count is gone (#4090); v33: the timing rate's hold, and the symbol lock's sums are the demodulator's (#4040); v32: LockDet's stated rates (#4046); v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
 
   /**
    * @brief Size in bytes of the blob dp_async_dsss_receiver_get_state()

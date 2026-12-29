@@ -1,0 +1,697 @@
+/*
+ * test_adr_frames.c -- the frames the async receiver reads from its symbols
+ * (doppler#4214): the ones that were sent, with the place each began at,
+ * however the input is cut, over a save and over a lost signal.
+ *
+ * The signal is the 415.1-B-1 point's, at 2.2 GHz and an Es/N0 where no bit
+ * is wrong, with frames of our own: short ones of several lengths, so that a
+ * run of 2 s holds many. What was sent is known bit for bit, and where on the
+ * input it sits comes from the scene (dp_air_truth()).
+ */
+#include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
+#include "doppler/ccsds_tm/ccsds_tm_frame.h"
+#include "dp_dsss_test.h"
+#include "dp_gap_frame_test.h"
+#include "dp_rng_test.h"
+#include "dp_s415_test.h"
+#include "dp_test.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define FC DP_CCSDS_415_FC_LO
+#define FS DP_CCSDS_415_FS
+#define N_IN ((size_t)(2.0 * FS))
+#define N_SENT 40u
+#define PERIOD_MAX                                                            \
+  2048u /* bits: a period of the longest data sent, 64 octets */
+
+/* What is sent: N_SENT periods one behind the other. */
+typedef struct
+{
+  uint8_t *bits;
+  size_t   n_bits;
+  size_t   marker[N_SENT]; /* where each one's marker begins, a bit index  */
+  size_t   octets[N_SENT];
+  uint8_t  data[N_SENT][8 * 64];
+} sent_t;
+
+static void
+make_sent (sent_t *s, uint32_t seed)
+{
+  static const size_t octets[] = { 8, 1, 40, 17, 64 };
+  memset (s, 0, sizeof *s);
+  s->bits = dp_xmalloc (N_SENT * (size_t)PERIOD_MAX);
+  for (size_t k = 0; k < N_SENT; k++)
+    {
+      s->octets[k] = octets[k % 5u];
+      for (size_t i = 0; i < 8u * s->octets[k]; i++)
+        s->data[k][i] = dp_bit (&seed) < 0;
+      s->marker[k]
+          = s->n_bits + DP_CCSDS_415_CODE_ONLY_SYM + DP_CCSDS_415_ACQ_BITS;
+      const size_t n
+          = dp_ccsds_415_period (NULL, s->data[k], s->octets[k],
+                                 s->bits + s->n_bits, PERIOD_MAX, NULL, NULL);
+      DP_CHECK (n > 0);
+      s->n_bits += n;
+    }
+}
+
+/* The frames a run gave out, their data, and its counts. */
+typedef struct
+{
+  dp_frame_reader_row_t row[2 * N_SENT];
+  uint8_t               data[2 * N_SENT][8 * 64];
+  size_t                n;
+  size_t                good, bad;
+} got_t;
+
+static uint8_t code[1023];
+
+static dp_async_dsss_receiver_state_t *
+new_rx (const dp_wfm_frame_desc_t *frame)
+{
+  const char                     *why = NULL;
+  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
+      code, DP_CCSDS_415_SF, FC, DP_CCSDS_415_FADE_HOLD_S, true, FS, true,
+      DP_CCSDS_415_SYM_TEST, frame, -1, 0, 0.0, &why);
+  DP_CHECK (rx != NULL && !why);
+  return rx;
+}
+
+/* The rows of the last steps(), added to `g`. */
+static void
+take (const dp_async_dsss_receiver_state_t *rx, got_t *g)
+{
+  const size_t room = sizeof g->row / sizeof *g->row - g->n;
+  const size_t n = dp_async_dsss_receiver_frames (rx, 0, g->row + g->n, room);
+  DP_CHECK (n == dp_async_dsss_receiver_frames_max_out (rx));
+  for (size_t i = 0; i < n; i++)
+    {
+      const size_t bits = dp_async_dsss_receiver_frame_data (
+          rx, i, g->data[g->n + i], sizeof g->data[0], NULL);
+      DP_CHECK (bits == g->row[g->n + i].data_bits);
+    }
+  g->n += n;
+  g->good = dp_async_dsss_receiver_get_good_frames (rx);
+  g->bad  = dp_async_dsss_receiver_get_bad_frames (rx);
+}
+
+/* The input in calls: `cut` 0 is a steady 65,536 samples, else each call's
+   length is drawn from that seed, 1 to 200,000 samples, one in four of them
+   into room for a single symbol. With `saves`, every so many calls the
+   receiver is saved, thrown away, and a new one goes on. Every symbol it
+   gives is kept in `sym` when that is not NULL. With `turned` 0 the receiver
+   does not put the symbols' sign right by the code-only gap. */
+static void
+run (const float _Complex *x, size_t len, int turned, uint32_t cut,
+     size_t saves, float _Complex *sym, size_t *n_sym, got_t *g)
+{
+  dp_async_dsss_receiver_state_t *rx = new_rx (dp_ccsds_415_frame_default ());
+  if (!turned)
+    DP_CHECK (dp_async_dsss_receiver_configure_reference (rx, 0) == DP_OK);
+  static float _Complex out[1 << 16];
+  memset (g, 0, sizeof *g);
+  size_t calls = 0, at = 0, ns = 0;
+  while (at < len)
+    {
+      size_t n = 65536, room = 1 << 16;
+      if (cut)
+        {
+          n = 1u + dp_xs32 (&cut) % 200000u;
+          if (dp_xs32 (&cut) % 4u == 0)
+            {
+              n    = 1u + n % 3000u;
+              room = 1;
+            }
+        }
+      if (n > len - at)
+        n = len - at;
+      const size_t made
+          = dp_async_dsss_receiver_steps (rx, x + at, n, out, room);
+      at += dp_async_dsss_receiver_get_consumed (rx);
+      if (sym)
+        memcpy (sym + ns, out, made * sizeof *out);
+      ns += made;
+      take (rx, g);
+      if (saves && ++calls % saves == 0)
+        {
+          void *blob = dp_xmalloc (dp_async_dsss_receiver_state_bytes (rx));
+          dp_async_dsss_receiver_get_state (rx, blob);
+          dp_async_dsss_receiver_destroy (rx);
+          rx = new_rx (dp_ccsds_415_frame_default ());
+          DP_CHECK (dp_async_dsss_receiver_set_state (rx, blob) == DP_OK);
+          free (blob);
+        }
+    }
+  if (n_sym)
+    *n_sym = ns;
+  dp_async_dsss_receiver_destroy (rx);
+}
+
+static int
+same (const got_t *a, const got_t *b)
+{
+  if (a->n != b->n || a->good != b->good || a->bad != b->bad)
+    return 0;
+  for (size_t i = 0; i < a->n; i++)
+    if (memcmp (&a->row[i], &b->row[i], sizeof a->row[i]) != 0
+        || memcmp (a->data[i], b->data[i], (size_t)a->row[i].data_bits) != 0)
+      return 0;
+  return 1;
+}
+
+static dp_air_emitter_t
+emitter (const sent_t *s, double esn0_db)
+{
+  dp_air_emitter_t e = dp_s415_emitter (
+      code, FC, 700.0, 5.0, dp_ccsds_415_cn0 (esn0_db, DP_CCSDS_415_SYM_TEST),
+      DP_S415_START_ON_EDGE, 7u);
+  e.code_only_sym = 0;
+  e.frame_sym     = 0;
+  e.bits          = s->bits;
+  e.n_bits        = s->n_bits;
+  return e;
+}
+
+static int
+check_one_signal (void)
+{
+  static sent_t s;
+  static got_t  ref, got;
+  make_sent (&s, 11u);
+  const dp_air_emitter_t e   = emitter (&s, 14.0);
+  float _Complex        *x   = dp_xmallocn (N_IN, sizeof *x);
+  float _Complex        *sym = dp_xmallocn (N_IN / 1000u, sizeof *sym);
+  dp_air_t               air;
+  DP_REQUIRE (dp_air_init (&air, &e, 1, FS,
+                           dp_ccsds_415_cn0 (14.0, DP_CCSDS_415_SYM_TEST), 99u,
+                           N_IN));
+  DP_REQUIRE (dp_air_next (&air, x, N_IN));
+
+  size_t n_sym = 0;
+  run (x, N_IN, 1, 0, 0, sym, &n_sym, &ref);
+  printf ("  %zu frames good, %zu bad\n", ref.good, ref.bad);
+
+  /* From the first one given out to the last: every frame sent, in order,
+     whole, and where it was sent. */
+  DP_REQUIRE (ref.n >= 5 && ref.good == ref.n && ref.bad == 0);
+  size_t first = 0;
+  while (
+      first < N_SENT
+      && !(ref.row[0].data_bits == 8u * s.octets[first]
+           && memcmp (ref.data[0], s.data[first], 8u * s.octets[first]) == 0))
+    first++;
+  DP_REQUIRE (first + ref.n <= N_SENT);
+  const double cps   = e.chip_rate / e.sym_rate;
+  double       worst = 0.0, early = 0.0;
+  for (size_t i = 0; i < ref.n; i++)
+    {
+      const size_t                 k = first + i;
+      const dp_frame_reader_row_t *r = &ref.row[i];
+      DP_CHECK (r->passed == 1 && r->data_bits == 8u * s.octets[k]
+                && memcmp (ref.data[i], s.data[k], 8u * s.octets[k]) == 0);
+      /* the symbol on the air at that sample, and samples a symbol */
+      const double at = dp_air_truth (&air, 0, r->at).tx_chips / cps;
+      const double d  = (at - (double)s.marker[k]) * FS / e.sym_rate;
+      if (r->at < (uint64_t)(0.5 * FS))
+        early = fmax (early, fabs (d));
+      else
+        worst = fmax (worst, fabs (d));
+    }
+  printf ("  a frame's place is at most %.0f samples off, %.0f in the first "
+          "0.5 s\n",
+          worst, early);
+  /* The timing loop's own scatter is under 2 % of a symbol here once it has
+     settled. A twentieth tells that from a symbol or half of one. While it
+     pulls in it is off by more, and never by half a symbol. */
+  DP_CHECK (early < 0.5 * FS / e.sym_rate);
+  DP_CHECK (worst < 0.05 * FS / e.sym_rate);
+
+  /* However the input is cut, and over a save every few calls. */
+  run (x, N_IN, 1, 5u, 0, NULL, NULL, &got);
+  DP_CHECK_MSG (same (&ref, &got), "any cut of the input gives the same");
+  run (x, N_IN, 1, 0, 3, NULL, NULL, &got);
+  DP_CHECK_MSG (same (&ref, &got), "so does a save every 3 calls");
+  run (x, N_IN, 1, 6u, 7, NULL, NULL, &got);
+  DP_CHECK_MSG (same (&ref, &got), "and both together");
+
+  /* The other sign: the same frames, each inverted the other way. */
+  for (size_t i = 0; i < N_IN; i++)
+    x[i] = -x[i];
+  run (x, N_IN, 1, 0, 0, NULL, NULL, &got);
+  DP_CHECK (got.n == ref.n && ref.n > 0
+            && got.row[0].inverted != ref.row[0].inverted);
+  for (size_t i = 0; i < got.n; i++)
+    got.row[i].inverted ^= 1u;
+  DP_CHECK_MSG (same (&ref, &got), "and the same frames when it is inverted");
+
+  /* A reader of one's own, given the symbols as they were demodulated, finds
+     the same ones with the same sign. */
+  run (x, N_IN, 0, 0, 0, sym, &n_sym, &got);
+  DP_CHECK (got.n == ref.n);
+  dp_frame_reader_state_t *own = dp_frame_reader_create (
+      dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
+  uint8_t *bits = dp_xmalloc (n_sym);
+  for (size_t i = 0; i < n_sym; i++)
+    bits[i] = crealf (sym[i]) < 0.0f;
+  DP_CHECK (dp_frame_reader_push (own, bits, n_sym) == ref.n);
+  DP_CHECK (dp_frame_reader_get_good_frames (own) == ref.good);
+  for (size_t i = 0; i < ref.n; i++)
+    {
+      uint8_t d[8 * 64];
+      DP_CHECK (dp_frame_reader_frame_data (own, i, d, sizeof d, NULL)
+                    == ref.row[i].data_bits
+                && memcmp (d, ref.data[i], (size_t)ref.row[i].data_bits) == 0);
+      dp_frame_reader_row_t row[2 * N_SENT];
+      DP_REQUIRE (dp_frame_reader_frames (own, 0, row, 2 * N_SENT) == ref.n);
+      DP_CHECK (row[i].inverted == got.row[i].inverted);
+    }
+  dp_frame_reader_destroy (own);
+  free (bits);
+  free (sym);
+  free (x);
+  free (s.bits);
+  dp_air_free (&air);
+  return 0;
+}
+
+/* The signal goes in the middle of a frame, and another comes later. The
+   frame that was cut counts as bad, the counts go on, and the second signal's
+   frames come out. Then a reset forgets it all. */
+static int
+check_lost_signal (void)
+{
+  static sent_t s[2];
+  static got_t  got;
+  make_sent (&s[0], 21u);
+  make_sent (&s[1], 22u);
+  dp_air_emitter_t e[2] = { emitter (&s[0], 14.0), emitter (&s[1], 14.0) };
+  /* in the data of the sixth frame, one of 8 octets */
+  e[0].off_s = ((double)s[0].marker[5] + 60.0) / e[0].sym_rate;
+  e[1].lag_s = e[0].off_s + 0.5;
+  e[1].f0_hz = -400.0;
+  dp_air_t     air;
+  const size_t block = 1u << 16;
+  DP_REQUIRE (dp_air_init (&air, e, 2, FS,
+                           dp_ccsds_415_cn0 (14.0, DP_CCSDS_415_SYM_TEST), 7u,
+                           block));
+  dp_async_dsss_receiver_state_t *rx = new_rx (dp_ccsds_415_frame_default ());
+  static float _Complex x[1 << 16], out[1 << 16];
+  memset (&got, 0, sizeof got);
+  size_t       good_1 = 0, lost = 0;
+  int          was = 0;
+  const size_t n   = (size_t)((e[1].lag_s + 1.6) * FS);
+  for (size_t at = 0; at < n; at += block)
+    {
+      DP_REQUIRE (dp_air_next (&air, x, block));
+      (void)dp_async_dsss_receiver_steps (rx, x, block, out, block);
+      take (rx, &got);
+      const int tr = rx->state == DP_ASYNC_DSSS_RX_TRACKING;
+      if (was && !tr && !lost++)
+        {
+          good_1 = got.good;
+          printf ("  let go: %zu good, %zu bad\n", got.good, got.bad);
+          DP_CHECK_MSG (got.bad >= 1, "the frame that was cut is a bad one");
+        }
+      was = tr;
+    }
+  printf ("  at the end: %zu good, %zu bad\n", got.good, got.bad);
+  DP_CHECK (lost >= 1 && good_1 >= 1);
+  DP_CHECK_MSG (got.good >= good_1 + 2, "the next signal's frames are read");
+  DP_CHECK (got.good == got.n);
+  for (size_t i = 0; i < got.n; i++)
+    {
+      const sent_t *w     = &s[i >= good_1];
+      int           found = 0;
+      for (size_t k = 0; k < N_SENT; k++)
+        found |= got.row[i].data_bits == 8u * w->octets[k]
+                 && memcmp (got.data[i], w->data[k], 8u * w->octets[k]) == 0;
+      DP_CHECK_MSG (found, "every frame given out was sent");
+    }
+  const dp_ber_interval_t f = dp_async_dsss_receiver_fer (rx);
+  DP_CHECK (f.errors == got.bad && f.symbols == got.good + got.bad);
+
+  dp_async_dsss_receiver_reset (rx);
+  DP_CHECK (dp_async_dsss_receiver_get_good_frames (rx) == 0
+            && dp_async_dsss_receiver_get_bad_frames (rx) == 0
+            && dp_async_dsss_receiver_frames_max_out (rx) == 0);
+  dp_async_dsss_receiver_destroy (rx);
+  dp_air_free (&air);
+  free (s[0].bits);
+  free (s[1].bits);
+  return 0;
+}
+
+/* What is refused, with the receiver as it was. */
+static int
+check_refusals (void)
+{
+  const dp_wfm_frame_desc_t      *frame = dp_ccsds_415_frame_default ();
+  const char                     *why   = NULL;
+  dp_async_dsss_receiver_state_t *rx    = new_rx (frame);
+
+  /* a code over the marker */
+  dp_wfm_frame_desc_t     coded;
+  uint8_t                 info[8 * 223] = { 0 };
+  dp_ccsds_tm_frame_cfg_t cfg
+      = { .rs_depth = 1, .randomise = 1, .attach_asm = 1, .convolutional = 1 };
+  DP_REQUIRE (dp_ccsds_tm_frame_describe (&cfg, 223, info, &coded) == 0);
+  DP_CHECK (dp__async_dsss_receiver_set_frame (rx, &coded, -1, 0, 0.0, &why)
+                == DP_ERR_INVALID
+            && why && strstr (why, "frame=None") && strstr (why, "Viterbi"));
+  /* what the reader refuses, in its own words */
+  why = NULL;
+  DP_CHECK (dp__async_dsss_receiver_set_frame (rx, frame, 9, 0, 0.0, &why)
+                == DP_ERR_INVALID
+            && why && strstr (why, "half the marker"));
+
+  /* a state saved with another frame, or with none */
+  dp_ccsds_415_frame_t     other;
+  dp_ccsds_415_frame_cfg_t c = DP_CCSDS_415_FRAME_CFG_DEFAULTS;
+  DP_REQUIRE (dp_ccsds_415_frame_desc (&other, &c, 1, NULL) == 0);
+  other.start[5] ^= 1u; /* the same size, another marker */
+  dp_async_dsss_receiver_state_t *with = new_rx (&other.desc);
+  dp_async_dsss_receiver_state_t *none = new_rx (NULL);
+  const size_t                    n = dp_async_dsss_receiver_state_bytes (rx);
+  printf ("  state: %zu bytes, %zu with no frame\n", n,
+          dp_async_dsss_receiver_state_bytes (none));
+  DP_REQUIRE (n == dp_async_dsss_receiver_state_bytes (with));
+  uint8_t *was = dp_xmalloc (n), *now = dp_xmalloc (n);
+  static float _Complex x[4096], out[64];
+  for (size_t i = 0; i < 4096; i++)
+    x[i] = 1.0f;
+  (void)dp_async_dsss_receiver_steps (with, x, 4096, out, 64);
+  dp_async_dsss_receiver_get_state (rx, was);
+  dp_async_dsss_receiver_get_state (with, now);
+  DP_CHECK (dp_async_dsss_receiver_set_state (rx, now) == DP_ERR_INVALID);
+  dp_async_dsss_receiver_get_state (rx, now);
+  DP_CHECK_MSG (memcmp (was, now, n) == 0, "refused before anything changed");
+  dp_async_dsss_receiver_get_state (none, now);
+  DP_CHECK (dp_async_dsss_receiver_set_state (rx, now) == DP_ERR_INVALID);
+  /* the control: its own state is taken */
+  DP_CHECK (dp_async_dsss_receiver_set_state (rx, was) == DP_OK);
+
+  /* with no frame there are none, and asking for one says so */
+  uint8_t d[8];
+  why = NULL;
+  DP_CHECK (dp_async_dsss_receiver_frames (none, 0, NULL, 0) == 0
+            && dp_async_dsss_receiver_get_enough (none) == 0
+            && dp_async_dsss_receiver_fer (none).symbols == 0);
+  DP_CHECK (dp_async_dsss_receiver_frame_data (none, 0, d, sizeof d, &why) == 0
+            && why && strstr (why, "frame=None"));
+  why = NULL;
+  DP_CHECK (dp_async_dsss_receiver_frame_bits (rx, 0, d, sizeof d, &why) == 0
+            && why);
+  free (was);
+  free (now);
+  dp_async_dsss_receiver_destroy (rx);
+  dp_async_dsss_receiver_destroy (with);
+  dp_async_dsss_receiver_destroy (none);
+  return 0;
+}
+
+/* Two signals at once, one of which goes and leaves its receiver to a third,
+   on a pool: whatever a push holds, and on one thread or three, each
+   receiver's rows are the same, all that was sent, and counted once. */
+static int
+pool_run (const float _Complex *x, size_t len, int threads, uint32_t cut,
+          got_t g[2], uint64_t *released)
+{
+  const char *why = NULL;
+  /* With reacquire off a receiver that lost its signal stays lost until the
+     pool lets it go, which is what the counts have to live through. */
+  dp_ccsds_415_rx_t a;
+  DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, FC,
+                               DP_CCSDS_415_FADE_HOLD_S, true, FS, true,
+                               DP_CCSDS_415_SYM_TEST, &why)
+              == 0);
+  dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_why (
+      code, DP_CCSDS_415_SF, 2, a.chip_rate, a.symbol_rate, a.sample_rate, a.m,
+      a.cn0_dbhz, a.pfa, a.pd, a.doppler_uncertainty, a.segments, a.sps,
+      a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
+      a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
+      a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
+      a.fade_hold_s, false, dp_ccsds_415_frame_default (), a.doppler_rate,
+      threads, a.refine, -1, 0, 0.0, &why);
+  DP_REQUIRE (p != NULL && !why);
+  memset (g, 0, 2 * sizeof *g);
+  for (size_t at = 0; at < len;)
+    {
+      size_t n = cut ? 1u + dp_xs32 (&cut) % 400000u : len;
+      if (n > len - at)
+        n = len - at;
+      (void)dp_async_dsss_pool_push (p, x + at, n);
+      at += n;
+      for (size_t i = 0; i < 2; i++)
+        {
+          const size_t m = dp_async_dsss_pool_frames (p, i, g[i].row + g[i].n,
+                                                      2 * N_SENT - g[i].n);
+          DP_CHECK (m <= dp_async_dsss_pool_frames_max_out (p));
+          for (size_t k = 0; k < m; k++)
+            DP_CHECK (dp_async_dsss_pool_frame_data (p, i, k,
+                                                     g[i].data[g[i].n + k],
+                                                     sizeof g[i].data[0], NULL)
+                      == g[i].row[g[i].n + k].data_bits);
+          g[i].n += m;
+          g[i].good = dp_async_dsss_pool_good_frames (p, i);
+          g[i].bad  = dp_async_dsss_pool_bad_frames (p, i);
+          DP_CHECK (dp_async_dsss_pool_fer (p, i).symbols
+                    == g[i].good + g[i].bad);
+        }
+    }
+  *released = p->released_lost;
+
+  /* a receiver the pool does not have */
+  uint8_t d[8];
+  DP_CHECK (dp_async_dsss_pool_frames (p, 2, NULL, 0) == 0
+            && dp_async_dsss_pool_good_frames (p, 2) == 0
+            && dp_async_dsss_pool_bad_frames (p, 2) == 0
+            && dp_async_dsss_pool_enough (p, 2) == 0
+            && dp_async_dsss_pool_fer (p, 2).symbols == 0);
+  DP_CHECK (dp_async_dsss_pool_frame_data (p, 2, 0, d, sizeof d, &why) == 0
+            && why && strstr (why, "no receiver"));
+  why = NULL;
+  DP_CHECK (dp_async_dsss_pool_frame_bits (p, 2, 0, d, sizeof d, &why) == 0
+            && why && strstr (why, "no receiver"));
+  dp_async_dsss_pool_reset (p);
+  DP_CHECK (dp_async_dsss_pool_frames_max_out (p) == 0
+            && dp_async_dsss_pool_good_frames (p, 0) == 0
+            && dp_async_dsss_pool_good_frames (p, 1) == 0);
+  dp_async_dsss_pool_destroy (p);
+  return 0;
+}
+
+static int
+check_pool (void)
+{
+  static sent_t s[3];
+  static got_t  ref[2], got[2];
+  for (uint32_t i = 0; i < 3; i++)
+    make_sent (&s[i], 31u + i);
+  dp_air_emitter_t e[3] = { emitter (&s[0], 14.0), emitter (&s[1], 14.0),
+                            emitter (&s[2], 14.0) };
+  e[1].f0_hz            = -500.0;
+  e[1].frame_off        = 0;
+  e[1].lag_s            = 0.0502;
+  e[0].off_s            = ((double)s[0].marker[5] + 60.0) / e[0].sym_rate;
+  e[2].f0_hz            = 200.0;
+  e[2].lag_s            = e[0].off_s + 0.6003;
+  const size_t    n     = (size_t)((e[2].lag_s + 1.6) * FS);
+  float _Complex *x     = dp_xmallocn (n, sizeof *x);
+  dp_air_t        air;
+  DP_REQUIRE (dp_air_init (
+      &air, e, 3, FS, dp_ccsds_415_cn0 (14.0, DP_CCSDS_415_SYM_TEST), 5u, n));
+  DP_REQUIRE (dp_air_next (&air, x, n));
+  uint64_t lost = 0, l = 0;
+  DP_REQUIRE (pool_run (x, n, 1, 0, ref, &lost) == 0);
+  size_t from[3] = { 0 };
+  for (size_t i = 0; i < 2; i++)
+    {
+      printf ("  pool, receiver %zu: %zu good, %zu bad\n", i, ref[i].good,
+              ref[i].bad);
+      DP_CHECK (ref[i].good == ref[i].n);
+      for (size_t r = 0; r < ref[i].n; r++)
+        {
+          int of = -1;
+          for (int q = 0; q < 3; q++)
+            for (size_t k = 0; k < N_SENT; k++)
+              if (ref[i].row[r].data_bits == 8u * s[q].octets[k]
+                  && memcmp (ref[i].data[r], s[q].data[k], 8u * s[q].octets[k])
+                         == 0)
+                of = q;
+          DP_REQUIRE_MSG (of >= 0, "every frame given out was sent");
+          from[of]++;
+        }
+    }
+  printf ("  frames of each signal: %zu, %zu, %zu; %llu let go\n", from[0],
+          from[1], from[2], (unsigned long long)lost);
+  DP_CHECK (from[0] >= 2 && from[1] >= 6 && from[2] >= 2 && lost >= 1);
+  /* The counts go on through the release: one receiver read two signals. */
+  DP_CHECK (ref[0].good + ref[1].good == from[0] + from[1] + from[2]);
+
+  DP_REQUIRE (pool_run (x, n, 3, 0, got, &l) == 0);
+  DP_CHECK_MSG (same (&ref[0], &got[0]) && same (&ref[1], &got[1])
+                    && l == lost,
+                "three threads give the same");
+  DP_REQUIRE (pool_run (x, n, 3, 77u, got, &l) == 0);
+  DP_CHECK_MSG (same (&ref[0], &got[0]) && same (&ref[1], &got[1])
+                    && l == lost,
+                "and so does any size of push");
+  free (x);
+  dp_air_free (&air);
+  for (int i = 0; i < 3; i++)
+    free (s[i].bits);
+  return 0;
+}
+
+/* A receiver from the few arguments a caller may give: the rates, the C/N0
+   and the frame, with the 415 point's for the rest. */
+static dp_async_dsss_receiver_state_t *
+few_rx (double chip_rate, double symbol_rate, double sample_rate, double cn0,
+        double fc, double hold_s, const dp_wfm_frame_desc_t *frame,
+        int max_errors, size_t target_errors, double conf, const char **why)
+{
+  return dp_async_dsss_receiver_create_why (
+      code, DP_CCSDS_415_SF, chip_rate, symbol_rate, sample_rate, 2, cn0, 1e-3,
+      0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000,
+      fc, hold_s, true, frame, DP_CCSDS_415_R_ENV_HZ_S, true, max_errors,
+      target_errors, conf, why);
+}
+
+/* What a caller leaves out is worked out, from what they gave.
+ *
+ * Sabotage: the C/N0 at 3,000 symbols whatever the rate -> red; the chip
+ * rate's 0 taken as two samples a chip -> red; the gap not given to the
+ * reference -> red; the search's frame kept -> red; the hold time not saved,
+ * or set on one receiver of the pool -> red. */
+static int
+check_what_is_left_out (void)
+{
+  const dp_wfm_frame_desc_t      *frame = dp_ccsds_415_frame_default ();
+  const char                     *why   = NULL;
+  dp_async_dsss_receiver_state_t *rx
+      = few_rx (0.0, 3000.0, 0.0, 0.0, FC, 0.3, frame, -1, 0, 0.0, &why);
+  dp_async_dsss_receiver_state_t *view = new_rx (frame);
+  DP_REQUIRE (rx != NULL && view != NULL && !why);
+  DP_CHECK (rx->chip_rate == dp_ccsds_415_chip_rate (FC)
+            && rx->sample_rate == DP_CCSDS_415_FS
+            && rx->cn0_dbhz == dp_ccsds_415_cn0 (4.0, 3000.0));
+  /* it is the 415 view's receiver: the same window, search and reference */
+  DP_CHECK (rx->code_only_s == view->code_only_s
+            && dp_async_dsss_receiver_get_coherent_bins (rx)
+                   == dp_async_dsss_receiver_get_coherent_bins (view)
+            && dp_async_dsss_receiver_get_coherent_bins (rx) > 1
+            && rx->ref_win == DP_CCSDS_415_CODE_ONLY_SYM
+            && view->ref_win == DP_CCSDS_415_CODE_ONLY_SYM);
+  DP_CHECK (dp_async_dsss_receiver_get_max_errors (rx) == 1
+            && dp_async_dsss_receiver_get_max_errors (view) == 1
+            && dp_async_dsss_receiver_get_target_errors (rx)
+                   == DP_BER_TARGET_ERRORS
+            && dp_async_dsss_receiver_get_conf (rx) == DP_BER_CONF);
+
+  /* the hold time moves while it runs, and is saved */
+  const size_t n    = dp_async_dsss_receiver_state_bytes (rx);
+  uint8_t     *blob = dp_xmalloc (n);
+  DP_CHECK (dp_async_dsss_receiver_set_fade_hold_s (rx, 0.5) == DP_OK
+            && dp_async_dsss_receiver_get_fade_hold_s (rx) == 0.5
+            && rx->fade_hold_samples == 5500000u);
+  static const double bad[] = { -1.0, 0.0, 1e-9, INFINITY, NAN };
+  for (size_t i = 0; i < sizeof bad / sizeof *bad; i++)
+    DP_CHECK (dp_async_dsss_receiver_set_fade_hold_s (rx, bad[i])
+                  == DP_ERR_INVALID
+              && rx->fade_hold_s == 0.5 && rx->fade_hold_samples == 5500000u);
+  dp_async_dsss_receiver_get_state (rx, blob);
+  DP_CHECK (dp_async_dsss_receiver_set_state (view, blob) == DP_OK
+            && view->fade_hold_s == 0.5
+            && view->fade_hold_samples == 5500000u);
+  free (blob);
+  dp_async_dsss_receiver_destroy (rx);
+  dp_async_dsss_receiver_destroy (view);
+
+  /* another symbol rate moves the C/N0 and the gap's length in seconds */
+  rx = few_rx (0.0, 2000.0, 0.0, 0.0, FC, 0.3, frame, -1, 0, 0.0, &why);
+  DP_REQUIRE (rx != NULL);
+  DP_CHECK (fabs (rx->cn0_dbhz - (4.0 + 10.0 * log10 (2000.0))) < 1e-12
+            && fabs (rx->code_only_s - 275.0 / 2000.0) < 1e-15);
+  dp_async_dsss_receiver_destroy (rx);
+  /* a chip rate with no sample rate is two samples a chip */
+  rx = few_rx (3.2e6, 3000.0, 0.0, 0.0, FC, 0.3, frame, -1, 0, 0.0, &why);
+  DP_REQUIRE (rx != NULL);
+  DP_CHECK (rx->sample_rate == 6.4e6 && rx->spc == 2.0);
+  dp_async_dsss_receiver_destroy (rx);
+
+  /* a gap too short to tell a sign from is no reference, and no refusal */
+  static const size_t gaps[] = { 1, 2 };
+  for (size_t i = 0; i < 2; i++)
+    {
+      rx = few_rx (0.0, 3000.0, 0.0, 0.0, FC, 0.3,
+                   dp_gap_frame ((double)gaps[i] / 3000.0, 3000.0), -1, 0, 0.0,
+                   &why);
+      DP_REQUIRE (rx != NULL);
+      DP_CHECK (rx->ref_win == 0);
+      dp_async_dsss_receiver_destroy (rx);
+    }
+
+  /* each refusal says what to do */
+  static const struct
+  {
+    double      chip_rate, fc, hold_s, conf;
+    int         max_errors;
+    size_t      target;
+    const char *says; /* NULL: it is built */
+  } row[] = {
+    { 0.0, 0.0, 0.3, 0.0, -1, 0, "give carrier_freq_hz" },
+    { 0.0, FC, 0.0, 0.0, -1, 0, "reacquire=False" },
+    { 0.0, FC, 0.3, 0.0, 1, 0, "there is no frame" },
+    { 0.0, FC, 0.3, 0.0, -1, 5, "there is no frame" },
+    { 0.0, FC, 0.3, 0.5, -1, 0, "there is no frame" },
+    { 0.0, FC, 0.3, DP_BER_CONF, -1, DP_BER_TARGET_ERRORS, NULL },
+  };
+  for (size_t i = 0; i < sizeof row / sizeof *row; i++)
+    {
+      why = NULL;
+      rx  = few_rx (row[i].chip_rate, 3000.0, 0.0, 0.0, row[i].fc,
+                    row[i].hold_s, NULL, row[i].max_errors, row[i].target,
+                    row[i].conf, &why);
+      DP_CHECK_MSG (row[i].says ? !rx && why && strstr (why, row[i].says)
+                                : rx != NULL && !why,
+                    row[i].says ? row[i].says : "the defaults are taken");
+      if (rx)
+        DP_CHECK (rx->ref_win == 0
+                  && dp_async_dsss_receiver_get_coherent_bins (rx) == 1
+                  && dp_async_dsss_receiver_get_max_errors (rx) == -1);
+      dp_async_dsss_receiver_destroy (rx);
+    }
+
+  /* the pool: every receiver reads, the search only takes its depth */
+  dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
+      code, DP_CCSDS_415_SF, 2, FC, 0.3, 1, true, FS, 3000.0, frame, -1, 0,
+      0.0, &why);
+  DP_REQUIRE (p != NULL);
+  DP_CHECK (dp_async_dsss_pool_get_max_errors (p) == 1
+            && dp_async_dsss_pool_get_target_errors (p) == DP_BER_TARGET_ERRORS
+            && dp_async_dsss_pool_get_conf (p) == DP_BER_CONF
+            && dp_async_dsss_pool_get_coherent_bins (p) > 1
+            && p->rx[1]->ref_win == DP_CCSDS_415_CODE_ONLY_SYM
+            && p->search->ref_win == 0 && p->search->frames == NULL);
+  DP_CHECK (dp_async_dsss_pool_set_fade_hold_s (p, 0.0) == DP_ERR_INVALID
+            && dp_async_dsss_pool_get_fade_hold_s (p) == 0.3);
+  DP_CHECK (dp_async_dsss_pool_set_fade_hold_s (p, 0.7) == DP_OK
+            && p->rx[0]->fade_hold_s == 0.7 && p->rx[1]->fade_hold_s == 0.7);
+  dp_async_dsss_pool_destroy (p);
+  return 0;
+}
+
+int
+main (void)
+{
+  dp_dsss_gold_1023 (code);
+  DP_CHECK (check_one_signal () == 0);
+  DP_CHECK (check_lost_signal () == 0);
+  DP_CHECK (check_pool () == 0);
+  DP_CHECK (check_refusals () == 0);
+  DP_CHECK (check_what_is_left_out () == 0);
+  DP_TEST_END ("test_adr_frames");
+}

@@ -29,6 +29,7 @@ from doppler.dsss.benchmarks._async_stimulus import (
     Scene,
     code_period_samples,
 )
+from doppler.wfm import Ccsds415Frame
 
 FC = 2.2e9
 PERIODS_PER_PUSH = 40  # code periods in each push: a whole number of them
@@ -64,6 +65,7 @@ def test_search_periods_advance_only_with_an_idle_receiver(n_rx, k, advances):
         n_receivers=n_rx,
         carrier_freq_hz=FC,
         threads=1,
+        frame=Ccsds415Frame(),
     )
     period = code_period_samples(FC)
     block = PERIODS_PER_PUSH * period

@@ -63,6 +63,7 @@
 #include "doppler/async_dsss_pool/async_dsss_pool_core.h"
 #include "doppler/gold/gold_core.h"
 #include "dp_air_test.h"
+#include "dp_gap_frame_test.h"
 #include "dp_rng_test.h"
 #include "dp_s415_test.h"
 #include "jm_bench.h"
@@ -235,7 +236,8 @@ air_pool (const uint8_t *code, const air_pt_t *pt, double sym, double fs_in,
   return dp_async_dsss_pool_create (
       code, CODE_LEN, rx, pt->chip, sym, fs_in, 2, pt->cn0, 1e-3, 0.9,
       pt->span_hz, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, pt->carrier_hz,
-      2.0, false, pt->code_only_s, pt->rate_hz_s, threads, true);
+      2.0, false, dp_gap_frame (pt->code_only_s, sym), pt->rate_hz_s, threads,
+      true, -1, 0, 0.0);
 }
 
 /* Joins timed per row, each a new pool on the same stream, and the longest
@@ -776,9 +778,10 @@ main (int argc, char **argv)
   if (quick || moments)
     return bench_moments (&_bench, code, moments);
 
-  const double     sym      = 3000.0;
-  const double     spec_cn0 = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
-  const double     fcs[2]   = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
+  const double sym = 3000.0;
+  const double spec_cn0
+      = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, DP_CCSDS_415_SYM_TEST);
+  const double     fcs[2]       = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
   const air_row_t *spec_rows[2] = { AIR_SPEC_22_ROWS, AIR_SPEC_28_ROWS };
   for (int i = 0; i < 2; i++)
     {

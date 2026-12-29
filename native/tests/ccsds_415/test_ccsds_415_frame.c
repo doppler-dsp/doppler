@@ -198,7 +198,7 @@ check_default (void)
   DP_CHECK (shared == dp_ccsds_415_frame_default ());
   uint32_t seed = 415;
   for (size_t i = 0; i < sizeof data; i++)
-    data[i] = (uint8_t)dp_bit (&seed);
+    data[i] = dp_bit (&seed) < 0;
 
   static const size_t octets[]
       = { DP_CCSDS_415_DATA_MIN, 17, DP_CCSDS_415_DATA_MAX };

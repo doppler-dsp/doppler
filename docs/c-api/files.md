@@ -191,6 +191,7 @@ Here is a list of all files with brief descriptions:
                 * **file** [**frame\_meter\_core.h**](frame__meter__core_8h.md) _Frame outcomes accumulated across a record: FER, and sync detection._     
             * **dir** [**frame\_reader**](dir_fe4901fd11a25fc927b4a9303b8401c3.md)     
                 * **file** [**frame\_reader\_core.h**](frame__reader__core_8h.md) _Frames out of a stream of bits, found by a frame description._     
+                * **file** [**frame\_reader\_private.h**](frame__reader__private_8h.md) _A frame reader inside a receiver: push a few bits at a time and gather the frames of a whole call._     
             * **dir** [**gold**](dir_3809e94b548bea726f665dae5e933c35.md)     
                 * **file** [**gold\_core.h**](gold__core_8h.md) _Gold code component API._     
             * **dir** [**hbdecim**](dir_29792a392a590bbead7fbef545faea73.md)     

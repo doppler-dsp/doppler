@@ -166,6 +166,7 @@ ROW = np.dtype(
 
 # --8<-- [start:receiver]
 from doppler.dsss import AsyncDsssReceiver
+from doppler.wfm import Ccsds415Frame
 
 
 def receive(regime: tuple, seed: int) -> tuple[np.ndarray, np.ndarray, int]:
@@ -179,8 +180,9 @@ def receive(regime: tuple, seed: int) -> tuple[np.ndarray, np.ndarray, int]:
       within that many Hz of nominal, in either direction.
     - ``carrier_freq_hz`` couples the code rate to the tracked carrier, which
       a Doppler that stretches the chip clock needs.
-    - ``code_only_s`` is the data-free window that opens each frame, which
-      the search integrates across, and ``doppler_rate`` bounds how far the
+    - ``frame`` says what a frame looks like: the receiver reads the frames,
+      and the search integrates across the code-only gap each one opens
+      with; ``doppler_rate`` bounds how far the
       Doppler moves while it does.
     - ``fade_hold_s`` with ``reacquire``: a track whose symbol lock stays
       down that long is released, and the receiver searches again.
@@ -208,7 +210,7 @@ def receive(regime: tuple, seed: int) -> tuple[np.ndarray, np.ndarray, int]:
         carrier_freq_hz=fc,
         fade_hold_s=FADE_HOLD_S,
         reacquire=True,
-        code_only_s=CODE_ONLY_SYM / SYM_RATE,
+        frame=Ccsds415Frame(),
         doppler_rate=DOPPLER_RATE_HZ_S,
     )
     cap = Stimulus(regime, seed)

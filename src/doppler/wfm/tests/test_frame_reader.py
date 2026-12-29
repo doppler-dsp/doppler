@@ -7,7 +7,7 @@ The rules themselves are held by
 import numpy as np
 import pytest
 
-from doppler.ber import FrameMeter
+from doppler.ber import FrameMeter, ber_confidence
 from doppler.wfm import (
     STAGE_CRC16,
     Ccsds415Frame,
@@ -152,3 +152,20 @@ def test_a_state_of_another_description_is_refused():
         FrameReader(Ccsds415Frame(1), max_errors=0).set_state(
             reader.get_state()
         )
+
+
+def test_ber_counts_the_known_bits_ahead_of_a_marker():
+    sent = Ccsds415Frame(4)
+    reader = FrameReader(sent, conf=0.95)
+    assert np.isnan(reader.ber().p_hat)
+    bits = np.tile(sent.bits(payload(4)), 40)
+    bits[sent.nbits + 7 :: sent.nbits] ^= 1  # in every gap but the first
+    assert reader.push(bits) == 40
+    rate = reader.ber()
+    assert (rate.errors, rate.symbols) == (39, 320 + 39 * 403)
+    assert repr(rate) == repr(ber_confidence(39, rate.symbols, 0.95))
+    other = FrameReader(sent, conf=0.95)
+    other.set_state(reader.get_state())
+    assert repr(other.ber()) == repr(rate)
+    reader.reset()
+    assert reader.ber().symbols == 0

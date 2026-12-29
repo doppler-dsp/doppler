@@ -26,7 +26,9 @@ extern "C" {
 #endif
 
 #define DP_FRAME_READER_STATE_MAGIC DP_FOURCC ('F', 'R', 'R', 'D')
-#define DP_FRAME_READER_STATE_VERSION 1u
+#define DP_FRAME_READER_STATE_VERSION 2u
+#define DP_FRAME_READER_BER_PIECE 64u
+#define DP_FRAME_READER_BER_PFA 1e-6
 
 typedef struct
 {
@@ -58,8 +60,12 @@ typedef struct
   size_t              longest;  
   uint8_t            *given;    
   size_t              n_given;  
+  int piece_errors[DP_FRAME_READER_BER_PIECE]; 
   size_t              given_off[DP_WFM_FRAME_MAX_FIELDS]; 
   dp_frame_meter_state_t *meter; 
+  uint64_t since; 
+  uint64_t                ber_errors; 
+  uint64_t                ber_bits;   
   uint8_t                *store; 
   size_t                  held;  
   uint64_t                at;    
@@ -112,6 +118,8 @@ size_t dp_frame_reader_frame_data (const dp_frame_reader_state_t *state,
                                    const char **why);
 
 dp_ber_interval_t dp_frame_reader_fer (const dp_frame_reader_state_t *state);
+
+dp_ber_interval_t dp_frame_reader_ber (const dp_frame_reader_state_t *state);
 
 size_t dp_frame_reader_get_good_frames (const dp_frame_reader_state_t *state);
 size_t dp_frame_reader_get_bad_frames (const dp_frame_reader_state_t *state);

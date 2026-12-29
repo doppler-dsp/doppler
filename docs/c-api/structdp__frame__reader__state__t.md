@@ -38,6 +38,8 @@ _Frame reader. Allocate with_ [_**dp\_frame\_reader\_create()**_](frame__reader_
 | ---: | :--- |
 |  uint64\_t | [**at**](#variable-at)  <br> |
 |  uint64\_t | [**bad\_end**](#variable-bad_end)  <br> |
+|  uint64\_t | [**ber\_bits**](#variable-ber_bits)  <br> |
+|  uint64\_t | [**ber\_errors**](#variable-ber_errors)  <br> |
 |  size\_t | [**cap\_out**](#variable-cap_out)  <br> |
 |  size\_t | [**cap\_row**](#variable-cap_row)  <br> |
 |  size\_t | [**cap\_start**](#variable-cap_start)  <br> |
@@ -61,8 +63,10 @@ _Frame reader. Allocate with_ [_**dp\_frame\_reader\_create()**_](frame__reader_
 |  size\_t | [**n\_start**](#variable-n_start)  <br> |
 |  [**dp\_wfm\_frame\_ops\_t**](structdp__wfm__frame__ops__t.md) | [**ops**](#variable-ops)  <br> |
 |  uint8\_t \* | [**out**](#variable-out)  <br> |
+|  int | [**piece\_errors**](#variable-piece_errors)  <br> |
 |  [**dp\_frame\_reader\_row\_t**](structdp__frame__reader__row__t.md) \* | [**row**](#variable-row)  <br> |
 |  size\_t | [**shortest**](#variable-shortest)  <br> |
+|  uint64\_t | [**since**](#variable-since)  <br> |
 |  struct dp\_frame\_reader\_start \* | [**start**](#variable-start)  <br> |
 |  uint8\_t \* | [**store**](#variable-store)  <br> |
 |  size\_t \* | [**where**](#variable-where)  <br> |
@@ -143,6 +147,42 @@ uint64_t dp_frame_reader_state_t::bad_end;
 
 
 running: the same for a counted bad one 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ber\_bits 
+
+```C++
+uint64_t dp_frame_reader_state_t::ber_bits;
+```
+
+
+
+running: known bits compared 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ber\_errors 
+
+```C++
+uint64_t dp_frame_reader_state_t::ber_errors;
+```
+
+
+
+running: known bits wrong 
  
 
 
@@ -566,6 +606,24 @@ output: their bits
 
 
 
+### variable piece\_errors 
+
+```C++
+int dp_frame_reader_state_t::piece_errors[DP_FRAME_READER_BER_PIECE];
+```
+
+
+
+config: errors a piece of 64, 65, ... bits may have 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable row 
 
 ```C++
@@ -602,6 +660,24 @@ config: shortest frame, marker on
 
 
 
+### variable since 
+
+```C++
+uint64_t dp_frame_reader_state_t::since;
+```
+
+
+
+running: the first bit after the last end() 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable start 
 
 ```C++
@@ -627,7 +703,7 @@ uint8_t* dp_frame_reader_state_t::store;
 
 
 
-running: the last bits, 2 x longest 
+running: the last bits, 2 x longest and the lead 
  
 
 

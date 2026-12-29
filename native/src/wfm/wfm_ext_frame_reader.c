@@ -888,6 +888,60 @@ FrameReaderObj_fer (FrameReaderObject *self, PyObject *Py_UNUSED (ignored))
   return _o;
 }
 
+static PyStructSequence_Field FrameReaderObj_ber_fields[] = {
+  { "p_hat", "Point estimate: unbiased `(r-1)/(N-1)` for r >= 2, `r/N` at r = "
+             "1, 0 at r = 0, NAN when N = 0." },
+  { "lo", "Lower confidence limit." },
+  { "hi", "Upper confidence limit." },
+  { "rel", "Relative standard error `1/sqrt(r)`." },
+  { "conf", "Confidence level used." },
+  { "errors", "`r`." },
+  { "symbols", "`N` (or bits, for a BER)." },
+  { NULL, NULL },
+};
+static PyStructSequence_Desc FrameReaderObj_ber_desc
+    = { "doppler.ber.BerInterval",
+        "Error-rate point estimate with a Gamma/chi-square confidence "
+        "interval. Assert on `lo`, never `p_hat`.",
+        FrameReaderObj_ber_fields, 7 };
+static PyTypeObject *FrameReaderObj_ber_type = NULL;
+
+static PyObject *
+FrameReaderObj_ber (FrameReaderObject *self, PyObject *Py_UNUSED (ignored))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  if (!FrameReaderObj_ber_type)
+    {
+      FrameReaderObj_ber_type
+          = PyStructSequence_NewType (&FrameReaderObj_ber_desc);
+      if (!FrameReaderObj_ber_type)
+        return NULL;
+    }
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  dp_ber_interval_t _r = dp_frame_reader_ber (self->handle);
+  PyObject         *_o = PyStructSequence_New (FrameReaderObj_ber_type);
+  if (!_o)
+    return NULL;
+  PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.p_hat));
+  PyStructSequence_SET_ITEM (_o, 1, PyFloat_FromDouble (_r.lo));
+  PyStructSequence_SET_ITEM (_o, 2, PyFloat_FromDouble (_r.hi));
+  PyStructSequence_SET_ITEM (_o, 3, PyFloat_FromDouble (_r.rel));
+  PyStructSequence_SET_ITEM (_o, 4, PyFloat_FromDouble (_r.conf));
+  PyStructSequence_SET_ITEM (
+      _o, 5, PyLong_FromUnsignedLongLong ((unsigned long long)_r.errors));
+  PyStructSequence_SET_ITEM (
+      _o, 6, PyLong_FromUnsignedLongLong ((unsigned long long)_r.symbols));
+  return _o;
+}
+
 static PyObject *
 FrameReaderObj_reset (FrameReaderObject *self, PyObject *Py_UNUSED (ignored))
 {
@@ -1339,6 +1393,54 @@ static PyMethodDef FrameReaderObj_methods[] = {
     ">>> reader.end()\n"
     ">>> reader.fer().p_hat\n"
     "0.02\n" },
+  { "ber", (PyCFunction)FrameReaderObj_ber, METH_NOARGS,
+    "ber() -> BerInterval record (p_hat, lo, hi, rel, conf, errors, symbols)\n"
+    "\n"
+    "Bit error rate of the stream, from the bits everyone knows.\n"
+    "\n"
+    "Each frame that is given out or counted as bad has its known bits\n"
+    "compared: those the description puts ahead of the marker. On a CCSDS\n"
+    "415 link they are the gap and the acquisition sequence, 403 a frame. So\n"
+    "it needs no truth and works on a live signal, and 100 errors take about\n"
+    "30 frames at an Es/N0 of 4 dB and 1,300 at 8 dB.\n"
+    "\n"
+    "The bits are compared in pieces of 64, from the marker back. A piece\n"
+    "with more errors than random bits have once in a million times (12 of\n"
+    "64) ends the run, and the piece before it is left out too, since the\n"
+    "run may begin inside it. Where a good frame ends inside the run or\n"
+    "right ahead of it, the run begins with that frame's last bit and\n"
+    "nothing is left out. So the bits compared differ from frame to frame: a\n"
+    "415 frame gives 403 behind a good one, and 320 when it is the first or\n"
+    "the one ahead of it was lost.\n"
+    "\n"
+    "- With fewer than 64 known bits ahead of the marker there is no\n"
+    "  estimate: `symbols` stays 0 and `p_hat` is NaN, never 0.\n"
+    "- It is the rate of the bits pushed. Behind a Viterbi that is the rate\n"
+    "  after decoding, whose errors come in bursts, so the interval is too\n"
+    "  narrow. With a Reed-Solomon code it is the rate before decoding.\n"
+    "- It sees the frames that were found. In a fade those are the better\n"
+    "  ones, so it reads low there. It also reads low when more than 1 bit\n"
+    "  in 20 is wrong.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "BerInterval\n"
+    "    the rate with its interval, at the `conf` the reader was made with:\n"
+    "    `errors` known bits wrong of `symbols` compared.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.wfm import Ccsds415Frame, FrameReader\n"
+    ">>> sent = Ccsds415Frame(2)\n"
+    ">>> stream = np.tile(sent.bits(np.zeros(16, np.uint8)), 50)\n"
+    ">>> stream[::97] ^= 1                  # one bit wrong in 97\n"
+    ">>> reader = FrameReader(sent)\n"
+    ">>> _ = reader.push(stream)\n"
+    ">>> reader.end()\n"
+    ">>> r = reader.ber()\n"
+    ">>> 1 / 110 < r.p_hat < 1 / 90\n"
+    "True\n" },
   { "reset", (PyCFunction)FrameReaderObj_reset, METH_NOARGS,
     "reset() -> None\n"
     "\n"

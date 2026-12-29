@@ -1098,6 +1098,8 @@ PyInit_wfm (void)
       if (!FrameReaderObj_fer_type)
         return NULL;
     }
+  FrameReaderObj_ber_type
+      = FrameReaderObj_fer_type; /* BerInterval: one public name, one type */
   if (PyType_Ready (&FrameDescObjType) < 0)
     return NULL;
   FrameDescObj_check_type

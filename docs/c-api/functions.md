@@ -1502,6 +1502,7 @@
 * **dp\_frame\_meter\_set\_state** ([**frame\_meter\_core.h**](frame__meter__core_8h.md))
 * **dp\_frame\_meter\_state\_bytes** ([**frame\_meter\_core.h**](frame__meter__core_8h.md))
 * **dp\_frame\_meter\_sync\_miss** ([**frame\_meter\_core.h**](frame__meter__core_8h.md))
+* **dp\_frame\_reader\_ber** ([**frame\_reader\_core.h**](frame__reader__core_8h.md))
 * **dp\_frame\_reader\_create** ([**frame\_reader\_core.h**](frame__reader__core_8h.md))
 * **dp\_frame\_reader\_destroy** ([**frame\_reader\_core.h**](frame__reader__core_8h.md))
 * **dp\_frame\_reader\_end** ([**frame\_reader\_core.h**](frame__reader__core_8h.md))

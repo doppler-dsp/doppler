@@ -64,6 +64,7 @@ _Frames out of a stream of bits, found by a frame description._ [More...](#detai
 
 | Type | Name |
 | ---: | :--- |
+|  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_frame\_reader\_ber**](#function-dp_frame_reader_ber) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Bit error rate of the stream, from the bits everyone knows._  |
 |  [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* | [**dp\_frame\_reader\_create**](#function-dp_frame_reader_create) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, int max\_errors, size\_t target\_errors, double conf, const char \*\* why) <br>_Create a reader for one frame description._  |
 |  void | [**dp\_frame\_reader\_destroy**](#function-dp_frame_reader_destroy) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Release the reader._  |
 |  void | [**dp\_frame\_reader\_end**](#function-dp_frame_reader_end) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_The stream ends here, or a receiver has let go of it._  |
@@ -114,8 +115,10 @@ _Frames out of a stream of bits, found by a frame description._ [More...](#detai
 
 | Type | Name |
 | ---: | :--- |
+| define  | [**DP\_FRAME\_READER\_BER\_PFA**](frame__reader__core_8h.md#define-dp_frame_reader_ber_pfa)  `1e-6`<br>_How often a piece of random bits passes for one of the known ones, at most._  |
+| define  | [**DP\_FRAME\_READER\_BER\_PIECE**](frame__reader__core_8h.md#define-dp_frame_reader_ber_piece)  `64u`<br>_Bits compared at a time by_ [_**dp\_frame\_reader\_ber()**_](frame__reader__core_8h.md#function-dp_frame_reader_ber) _._ |
 | define  | [**DP\_FRAME\_READER\_STATE\_MAGIC**](frame__reader__core_8h.md#define-dp_frame_reader_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F', 'R', 'R', 'D')`<br>_Envelope magic ("FRRD") identifying a FrameReader state blob._  |
-| define  | [**DP\_FRAME\_READER\_STATE\_VERSION**](frame__reader__core_8h.md#define-dp_frame_reader_state_version)  `1u`<br>_Layout version of the FrameReader state blob._  |
+| define  | [**DP\_FRAME\_READER\_STATE\_VERSION**](frame__reader__core_8h.md#define-dp_frame_reader_state_version)  `2u`<br>_Layout version of the FrameReader state blob._  |
 
 ## Detailed Description
 
@@ -155,6 +158,9 @@ How the stream is cut into calls changes nothing.
 The counts are those of one `FrameMeter` inside, and need no truth. A frame whose marker was missed, or whose length was damaged into one no frame has, is not seen and not counted, so [**dp\_frame\_reader\_fer()**](frame__reader__core_8h.md#function-dp_frame_reader_fer) reads low on a weak signal. Where the frames sent are known, count with a `FrameMeter`.
 
 
+[**dp\_frame\_reader\_ber()**](frame__reader__core_8h.md#function-dp_frame_reader_ber) needs no truth either: it is the share of wrong bits among those that every frame has ahead of its marker.
+
+
 
 
 **See also:** docs/design/async-receiver-frame.md 
@@ -165,6 +171,68 @@ The counts are those of one `FrameMeter` inside, and need no truth. A frame whos
     
 ## Public Functions Documentation
 
+
+
+
+### function dp\_frame\_reader\_ber 
+
+_Bit error rate of the stream, from the bits everyone knows._ 
+```C++
+dp_ber_interval_t dp_frame_reader_ber (
+    const dp_frame_reader_state_t * state
+) 
+```
+
+
+
+Each frame that is given out or counted as bad has its known bits compared: those the description puts ahead of the marker. On a CCSDS 415 link they are the gap and the acquisition sequence, 403 a frame. So it needs no truth and works on a live signal, and 100 errors take about 30 frames at an Es/N0 of 4 dB and 1,300 at 8 dB.
+
+
+The bits are compared in pieces of 64, from the marker back. A piece with more errors than random bits have once in a million times (12 of 64) ends the run, and the piece before it is left out too, since the run may begin inside it. Where a good frame ends inside the run or right ahead of it, the run begins with that frame's last bit and nothing is left out. So the bits compared differ from frame to frame: a 415 frame gives 403 behind a good one, and 320 when it is the first or the one ahead of it was lost.
+
+
+
+* With fewer than 64 known bits ahead of the marker there is no estimate: `symbols` stays 0 and `p_hat` is NaN, never 0.
+* It is the rate of the bits pushed. Behind a Viterbi that is the rate after decoding, whose errors come in bursts, so the interval is too narrow. With a Reed-Solomon code it is the rate before decoding.
+* It sees the frames that were found. In a fade those are the better ones, so it reads low there. It also reads low when more than 1 bit in 20 is wrong.
+
+
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+
+
+
+**Returns:**
+
+the rate with its interval, at the `conf` the reader was made with: `errors` known bits wrong of `symbols` compared.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import Ccsds415Frame, FrameReader
+>>> sent = Ccsds415Frame(2)
+>>> stream = np.tile(sent.bits(np.zeros(16, np.uint8)), 50)
+>>> stream[::97] ^= 1                  # one bit wrong in 97
+>>> reader = FrameReader(sent)
+>>> _ = reader.push(stream)
+>>> reader.end()
+>>> r = reader.ber()
+>>> 1 / 110 < r.p_hat < 1 / 90
+True
+```
+ 
+
+
+        
+
+<hr>
 
 
 
@@ -961,6 +1029,34 @@ the size in bytes.
 
 
 
+### define DP\_FRAME\_READER\_BER\_PFA 
+
+_How often a piece of random bits passes for one of the known ones, at most._ 
+```C++
+#define DP_FRAME_READER_BER_PFA `1e-6`
+```
+
+
+
+
+<hr>
+
+
+
+### define DP\_FRAME\_READER\_BER\_PIECE 
+
+_Bits compared at a time by_ [_**dp\_frame\_reader\_ber()**_](frame__reader__core_8h.md#function-dp_frame_reader_ber) _._
+```C++
+#define DP_FRAME_READER_BER_PIECE `64u`
+```
+
+
+
+
+<hr>
+
+
+
 ### define DP\_FRAME\_READER\_STATE\_MAGIC 
 
 _Envelope magic ("FRRD") identifying a FrameReader state blob._ 
@@ -979,7 +1075,7 @@ _Envelope magic ("FRRD") identifying a FrameReader state blob._
 
 _Layout version of the FrameReader state blob._ 
 ```C++
-#define DP_FRAME_READER_STATE_VERSION `1u`
+#define DP_FRAME_READER_STATE_VERSION `2u`
 ```
 
 

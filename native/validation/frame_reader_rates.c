@@ -35,6 +35,12 @@
  * - noise alone: how often it starts. 64 bits start once in 1e11, so there
  *   none may be seen, and the table gives the bound that leaves.
  *
+ * ber() is held to the bit error rate itself: with the whole run ahead of
+ * each marker, and with runs 20 and 203 bits short of the described one,
+ * behind frames that are lost as well as good ones. The failing case is the
+ * plain count over the described run, which takes what stands there for known.
+ * With 1 bit in 20 wrong it still holds, and with 1 in 5 it reads low.
+ *
  *   frame_reader_rates            4,000 lost frames a point, 4 to 10 dB
  *   frame_reader_rates --check    300 a point, at fewer points
  */
@@ -503,6 +509,96 @@ false_starts (double many, double most)
   return 0;
 }
 
+/* ── the bits ahead of the marker ─────────────────────────────────────── */
+
+static int
+known_bits (int check, double errors)
+{
+  /* Es/N0, bits missing from the run; 1.31 dB is 1 bit in 20 wrong, and
+     -4.51 dB is 1 in 5 */
+  static const struct
+  {
+    double db;
+    size_t missing;
+  } AT[] = { { -4.51, 0 }, { 1.31, 0 }, { 4.0, 0 },  { 4.0, 20 },
+             { 4.0, 203 }, { 6.0, 0 },  { 6.0, 20 }, { 6.0, 203 },
+             { 8.0, 0 },   { 8.0, 20 }, { 8.0, 203 } };
+  dp_ccsds_415_frame_t f;
+  uint8_t              ahead[LEAD415];
+  DP_REQUIRE (dp_ccsds_415_frame_desc (&f, NULL, 1, NULL) == 0);
+  dp_wfm_frame_desc_layout_t l;
+  dp_wfm_frame_desc_layout (&f.desc, &l);
+  for (unsigned i = 0; l.field_off[i] < LEAD415; i++)
+    DP_REQUIRE (dp_wfm_field_render (&f.desc.field[i], ahead + l.field_off[i],
+                                     l.field_bits[i])
+                == l.field_bits[i]);
+
+  printf ("\nthe known bits: Es/N0 dB, bits missing from the run, frames "
+          "sent, known bits a frame, ber() (interval) / the bit error rate, "
+          "the described run counted whole\n");
+  for (size_t i = 0; i < sizeof AT / sizeof *AT; i++)
+    {
+      const double db      = AT[i].db;
+      const size_t missing = AT[i].missing;
+      if (check && db > 6.0)
+        continue;
+      /* at 1 in 5 hardly a frame has a piece that counts */
+      const double least  = db < 0.0 ? 10000.0 : 0.0;
+      const double p      = 0.5 * erfc (sqrt (pow (10.0, db / 10.0)));
+      size_t       octets = 24;
+      const size_t run    = LEAD415 - missing;
+      const size_t len = run + START + 8u * octets, many = BATCH / len;
+      uint32_t     st     = 4215u;
+      double       frames = 0.0, wrong = 0.0;
+      dp_frame_reader_state_t *r
+          = dp_frame_reader_create (&f.desc, -1, 0, CONF_1_IN_1000, NULL);
+      dp_awgn_state_t *g = dp_awgn_create (
+          4215u, dp_awgn_amplitude_for_snr ((float)db, 1.0f));
+      DP_REQUIRE (r != NULL && g != NULL);
+      while (frames < least || frames * (double)run * p < errors)
+        {
+          for (size_t k = 0; k < many * 8u * (octets - 7u); k++)
+            data_bits[k] = (uint8_t)(dp_xs32 (&st) >> 31);
+          for (size_t k = 0; k < many; k++)
+            {
+              uint8_t *at = sent + k * len;
+              memcpy (at, ahead + missing, run);
+              DP_REQUIRE (make_415 (&octets,
+                                    data_bits + k * 8u * (octets - 7u),
+                                    at + run)
+                          == len - run);
+            }
+          through_noise (g, sent, many * len, rx);
+          for (size_t k = 1; k < many; k++)
+            for (size_t b = 1; b <= LEAD415; b++)
+              wrong += rx[k * len + run - b] ^ ahead[LEAD415 - b];
+          (void)dp_frame_reader_push (r, rx, many * len);
+          frames += (double)many;
+        }
+      dp_frame_reader_end (r);
+      const dp_ber_interval_t b = dp_frame_reader_ber (r);
+      const double            whole
+          = wrong / (frames * (1.0 - 1.0 / (double)many) * LEAD415);
+      printf ("%4.1f  %3zu  %8.0f  %3.0f  %.3e (%.3e to %.3e) / %.3e  "
+              "%.3e\n",
+              db, missing, frames, (double)b.symbols / frames, b.p_hat, b.lo,
+              b.hi, p, whole);
+      if (db < 0.0)
+        DP_CHECK_MSG (b.symbols > 0 && b.hi < p,
+                      "ber() reads low where 1 bit in 5 is wrong");
+      else
+        DP_CHECK_MSG (b.lo <= p && p <= b.hi, "ber() is the bit error rate");
+      if (missing)
+        DP_CHECK_MSG (whole > b.hi,
+                      "the failing case: not the described run, whole");
+      if (db >= 4.0)
+        DP_CHECK (b.symbols > 0.4 * (double)run * frames);
+      dp_awgn_destroy (g);
+      dp_frame_reader_destroy (r);
+    }
+  return 0;
+}
+
 int
 main (int argc, char **argv)
 {
@@ -517,6 +613,8 @@ main (int argc, char **argv)
   if (splits (check, lost))
     return 1;
   if (missed_markers (check ? 20000.0 : 1000000.0))
+    return 1;
+  if (known_bits (check, check ? 1000.0 : 20000.0))
     return 1;
   if (false_starts (lost, check ? 4e7 : 2e9))
     return 1;

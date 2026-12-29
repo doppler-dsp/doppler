@@ -39,6 +39,7 @@ import binascii
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -126,6 +127,7 @@ class Data:
     code_last_right: bool = False
     after_code_refused: bool = False
     rate_needs_code: bool = False
+    rate_by_name: bool = False
     counts_right: bool = False
     count_under_crc: bool = False
     count_refused: bool = False
@@ -504,13 +506,16 @@ CODED = "101101110000101011000011111111111000100100110000"
 RAND_CODED = "101101110000101011000000100101110001010010111001"
 
 
-def _stream(*stages: tuple[int, dict[str, int]]) -> str:
+def _stream(*stages: tuple[int, dict[str, Any]]) -> str:
     """The frame's bits as text, or "refused"."""
     f = FrameDesc()
     f.add_field("marker", field_bits(MARK))
     f.add_field("payload", field_bits(PAY))
     for kind, args in stages:
-        f.add_stage(kind, **args)
+        if "first" in args:
+            f.add_stage_over(kind, **args)
+        else:
+            f.add_stage(kind, **args)
     try:
         f.build()
     except ValueError:
@@ -546,6 +551,10 @@ def measure_emitting(d: Data) -> None:
     )
     bare = _stream((STAGE_CONV, {"first_field": 0, "n_fields": 2}))
     d.rate_needs_code = rated == bare == "refused"
+    over = {"first": "marker", "last": "payload"}
+    named = _stream((STAGE_CONV, {**over, **rate}))
+    named_bare = _stream((STAGE_CONV, over))
+    d.rate_by_name = named == CODED and named_bare == "refused"
     R.table(
         ["stages", "result"],
         [
@@ -554,11 +563,14 @@ def measure_emitting(d: Data) -> None:
             ["code, randomizer", after],
             ["randomizer with the code's rate", rated],
             ["code without a rate", bare],
+            ["code, by field name", f"`{named}`"],
+            ["code, by field name, without a rate", named_bare],
         ],
     )
     R.md(
-        "The last two rows: the rate says how long the output is and the "
-        "stage's kind says what writes it, so the two have to agree."
+        "A rate on the randomizer, or none on the code, is refused: the rate "
+        "says how long the output is and the stage's kind says what writes "
+        "it, so the two have to agree, however the fields are named."
     )
     R.md()
 
@@ -900,6 +912,12 @@ def limits(d: Data) -> None:
         d.rate_needs_code,
         "a rate on a stage that works in place is refused, and so is a "
         "convolutional code without one",
+    )
+    R.limit(
+        d.rate_by_name,
+        "`FrameDesc.add_stage_over` with a rate of 2 to 1 gives a "
+        "convolutional code the stream `add_stage` gives it, and without a "
+        "rate is refused",
     )
     R.limit(
         d.counts_right,

@@ -2195,8 +2195,8 @@ class Frame:
         >>> d = FrameDesc()
         >>> d.add_field("vcid", np.array([0, 0, 0, 0, 0, 1], np.uint8))
         0
-        >>> d.build()
-        >>> d.read_field_bits(d.bits(), "vcid").tolist()
+        >>> rx = np.array([0, 0, 0, 0, 0, 1], np.uint8)
+        >>> d.read_field_bits(rx, "vcid").tolist()       # before build() or after
         [0, 0, 0, 0, 0, 1]
 
         """
@@ -2208,12 +2208,12 @@ class Frame:
         Parameters
         ----------
         rx_bits_len : int
-            unused; the length is the description's.
+            how many bits will be read from; at least the frame's.
 
         Returns
         -------
         int
-            the frame's length in bits.
+            the frame's length in bits; before dp_frame_build(), rx_bits_len.
         """
 
     def check(
@@ -3503,8 +3503,8 @@ class FrameDesc:
         >>> d = FrameDesc()
         >>> d.add_field("vcid", np.array([0, 0, 0, 0, 0, 1], np.uint8))
         0
-        >>> d.build()
-        >>> d.read_field_bits(d.bits(), "vcid").tolist()
+        >>> rx = np.array([0, 0, 0, 0, 0, 1], np.uint8)
+        >>> d.read_field_bits(rx, "vcid").tolist()       # before build() or after
         [0, 0, 0, 0, 0, 1]
 
         """
@@ -3516,12 +3516,12 @@ class FrameDesc:
         Parameters
         ----------
         rx_bits_len : int
-            unused; the length is the description's.
+            how many bits will be read from; at least the frame's.
 
         Returns
         -------
         int
-            the frame's length in bits.
+            the frame's length in bits; before dp_frame_build(), rx_bits_len.
         """
 
     def check(
@@ -4735,8 +4735,8 @@ class Ccsds415Frame:
         >>> d = FrameDesc()
         >>> d.add_field("vcid", np.array([0, 0, 0, 0, 0, 1], np.uint8))
         0
-        >>> d.build()
-        >>> d.read_field_bits(d.bits(), "vcid").tolist()
+        >>> rx = np.array([0, 0, 0, 0, 0, 1], np.uint8)
+        >>> d.read_field_bits(rx, "vcid").tolist()       # before build() or after
         [0, 0, 0, 0, 0, 1]
 
         """
@@ -4748,12 +4748,12 @@ class Ccsds415Frame:
         Parameters
         ----------
         rx_bits_len : int
-            unused; the length is the description's.
+            how many bits will be read from; at least the frame's.
 
         Returns
         -------
         int
-            the frame's length in bits.
+            the frame's length in bits; before dp_frame_build(), rx_bits_len.
         """
 
     def check(

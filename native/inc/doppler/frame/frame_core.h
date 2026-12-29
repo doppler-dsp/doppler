@@ -1149,8 +1149,9 @@ int64_t dp_frame_read_field(dp_frame_state_t *state, const uint8_t *rx_bits, siz
  * @brief Capacity dp_frame_read_field_bits() needs: the frame's bits, since
  *        a field is at most the whole frame.
  * @param state        the frame.
- * @param rx_bits_len  unused; the length is the description's.
- * @return the frame's length in bits.
+ * @param rx_bits_len  how many bits will be read from; at least the frame's.
+ * @return the frame's length in bits; before dp_frame_build(),
+ *         @p rx_bits_len.
  */
 size_t dp_frame_read_field_bits_max_out(dp_frame_state_t *state, size_t rx_bits_len);
 /**
@@ -1173,8 +1174,8 @@ size_t dp_frame_read_field_bits_max_out(dp_frame_state_t *state, size_t rx_bits_
  * >>> d = FrameDesc()
  * >>> d.add_field("vcid", np.array([0, 0, 0, 0, 0, 1], np.uint8))
  * 0
- * >>> d.build()
- * >>> d.read_field_bits(d.bits(), "vcid").tolist()
+ * >>> rx = np.array([0, 0, 0, 0, 0, 1], np.uint8)
+ * >>> d.read_field_bits(rx, "vcid").tolist()       # before build() or after
  * [0, 0, 0, 0, 0, 1]
  * @endcode
  */

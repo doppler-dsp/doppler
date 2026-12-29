@@ -2580,8 +2580,9 @@ static PyMethodDef Ccsds415FrameObj_methods[] = {
     ">>> d = FrameDesc()\n"
     ">>> d.add_field(\"vcid\", np.array([0, 0, 0, 0, 0, 1], np.uint8))\n"
     "0\n"
-    ">>> d.build()\n"
-    ">>> d.read_field_bits(d.bits(), \"vcid\").tolist()\n"
+    ">>> rx = np.array([0, 0, 0, 0, 0, 1], np.uint8)\n"
+    ">>> d.read_field_bits(rx, \"vcid\").tolist()       # before build() or "
+    "after\n"
     "[0, 0, 0, 0, 0, 1]\n" },
   { "read_field_bits_max_out",
     (PyCFunction)Ccsds415FrameObj_read_field_bits_max_out, METH_VARARGS,
@@ -2593,12 +2594,13 @@ static PyMethodDef Ccsds415FrameObj_methods[] = {
     "Parameters\n"
     "----------\n"
     "rx_bits_len : int\n"
-    "    unused; the length is the description's.\n"
+    "    how many bits will be read from; at least the frame's.\n"
     "\n"
     "Returns\n"
     "-------\n"
     "int\n"
-    "    the frame's length in bits.\n" },
+    "    the frame's length in bits; before dp_frame_build(), "
+    "rx_bits_len.\n" },
   { "check", (PyCFunction)(void *)Ccsds415FrameObj_check,
     METH_VARARGS | METH_KEYWORDS,
     "check(rx_bits) -> FrameCheck record (passed, stages, checked, units, ok, "

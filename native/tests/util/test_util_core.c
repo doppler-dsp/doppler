@@ -415,16 +415,20 @@ main (void)
    * one here and a scene a user has saved is another scene.
    *
    * Sabotage: take a word's bytes high first; walk from the seed as it is;
-   * drop the last, partial word. */
+   * drop the last, partial word; stop the mask at 32 bits. */
   {
     static const uint8_t one[12]
         = { 30, 97, 57, 116, 8, 171, 65, 94, 238, 241, 108, 61 };
     static const uint8_t last[12]
         = { 55, 113, 162, 178, 167, 10, 194, 93, 156, 4, 215, 1 };
-    static const int64_t len[8] = { 287, 495, 377, 938, 594, 981, 780, 188 };
+    static const int64_t len[8] = { 105, 728, 123, 599, 590, 869, 747, 297 };
     static const int64_t wide[3]
-        = { INT64_C (-2431474271005351650), INT64_C (8182315847015789038),
-            INT64_C (-8388527782048658056) };
+        = { INT64_C (-609364008161785752), INT64_C (-8590076126109246761),
+            INT64_C (-8375377846752761734) };
+    /* 0 to 2^40: a mask short of any bit below the top one misses numbers. */
+    static const int64_t past32[4]
+        = { INT64_C (729114462312), INT64_C (245226285178),
+            INT64_C (618353801814), INT64_C (1097078540877) };
     uint8_t b[13];
     int64_t v[8];
     dp_random_bytes (12, 1, b);
@@ -448,6 +452,8 @@ main (void)
     /* The widest range there is: no overflow, and both signs. */
     DP_CHECK (dp_random_ints (3, INT64_MIN, INT64_MAX, 1, v, NULL) == 3);
     DP_CHECK (memcmp (v, wide, sizeof wide) == 0);
+    DP_CHECK (dp_random_ints (4, 0, INT64_C (1) << 40, 1, v, NULL) == 4);
+    DP_CHECK (memcmp (v, past32, sizeof past32) == 0);
   }
 
   /* ── §17 — every value is equally likely, and seeds are unrelated ──
@@ -518,6 +524,27 @@ main (void)
     word          = dp_splitmix64 (&walk);
     dp_random_ints (1, INT64_MIN, INT64_MAX, 5, (int64_t *)&data, NULL);
     DP_CHECK ((data ^ UINT64_C (0x8000000000000000)) != word);
+
+    /* One seed for a payload and its length, both calls' default: no word
+       behind the one is a word behind the other, at any place. */
+    enum
+    {
+      WORDS = 64
+    };
+    uint8_t  payload[8 * WORDS];
+    int64_t  number[WORDS];
+    unsigned shared = 0;
+    dp_random_bytes (sizeof payload, 1, payload);
+    dp_random_ints (WORDS, INT64_MIN, INT64_MAX, 1, number, NULL);
+    for (int i = 0; i < WORDS; i++)
+      {
+        uint64_t w = 0;
+        for (int k = 7; k >= 0; k--)
+          w = w << 8 | payload[8 * i + k];
+        for (int j = 0; j < WORDS; j++)
+          shared += w == ((uint64_t)number[j] ^ UINT64_C (0x8000000000000000));
+      }
+    DP_CHECK (shared == 0);
   }
 
   /* ── §18 — one value, and what is refused ─────────────────────────

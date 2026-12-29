@@ -4,8 +4,7 @@
  *
  * Three things draw with it: `awgn` fills its generator's state from a seed,
  * the composer draws a ranged field from a key (native/src/wfm/wfm_draw.c),
- * and dp_random_bytes() and dp_random_ints() make test data. Each had, or
- * would have had, its own copy.
+ * and dp_random_bytes() and dp_random_ints() make test data.
  *
  * The state is a counter: a call adds a fixed odd number to it and returns a
  * hash of the sum. So any 64-bit value is a good start, and the sequence

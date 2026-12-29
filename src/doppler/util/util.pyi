@@ -544,7 +544,8 @@ def random_ints(
     Every number in the range is equally likely: a draw outside it is drawn
     again, never wrapped into it. The same seed gives the same numbers in
     C, C++ and Python, on every platform, and a longer call begins with
-    what a shorter one gave. Neighboring seeds give unrelated numbers.
+    what a shorter one gave. Neighboring seeds give unrelated numbers, and
+    so do random_bytes() and this with the same seed.
 
     Use it for what varies from one test to the next, a frame's length say.
     Not for keys or passwords.
@@ -564,15 +565,16 @@ def random_ints(
     Returns
     -------
     NDArray[np.int64]
-        `n`, or 0 when refused: `low` is above `high`, or `n` is 0.
+        All `n` numbers, or none when `low` is above `high` or `n` is 0:
+        Python then raises ValueError. C returns how many, `n` or 0.
 
     Examples
     --------
     >>> from doppler.util import random_ints
     >>> random_ints(5, 1, 1017)          # five frame lengths
-    array([287, 495, 377, 938, 594])
+    array([105, 728, 123, 599, 590])
     >>> random_ints(10, 0, 1, seed=3)    # ten bits
-    array([1, 0, 0, 0, 0, 1, 1, 1, 0, 0])
+    array([1, 1, 0, 1, 1, 1, 1, 0, 1, 1])
     >>> random_ints(5, 10, 1)
     Traceback (most recent call last):
         ...

@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from doppler.coding import Bch
+from doppler.coding import Bch, Hamming
 from doppler.detection import det_rate_interval
 from doppler.source import AWGN
 from doppler.tests._validation_common import Report, cli
@@ -37,12 +37,14 @@ R = Report()
 UPLINK = {"n": 63, "poly": 0xC5, "invert": 0x7F, "filler": 1}
 CODES = {
     "231.0-B-4 (63,56)": UPLINK,
-    "Hamming (15,11)": {"n": 15, "poly": 0x13, "invert": 0, "filler": 0},
+    "(15,10)": {"n": 15, "poly": 0x35, "invert": 0, "filler": 0},
     "shortened (40,33)": {"n": 40, "poly": 0xC5, "invert": 0, "filler": 0},
 }
 WORDS = 4000
 LEVELS_DB = (4.0, 6.0)
 OCTETS = (8, 64, 1024)
+#: Generators of the Hamming codes with 3 to 8 parity bits, written out.
+HAMMING = {3: 0xB, 4: 0x13, 5: 0x25, 6: 0x43, 7: 0x83, 8: 0x11D}
 
 
 def remainder(bits: np.ndarray, poly: int) -> int:
@@ -83,6 +85,12 @@ class Data:
     refused: dict[str, bool] = field(default_factory=dict)
     lengths: tuple[int, int] = (0, 0)
     untouched: bool = False
+    # parity bits -> (n, k, same as Bch, singles right, pairs, pairs taken for
+    # one error, pairs taken detecting only)
+    hamming: dict[int, tuple[int, int, bool, int, int, int, int]] = field(
+        default_factory=dict
+    )
+    hamming_range: tuple[bool, ...] = ()
 
 
 def gains(d: Data, octets: int) -> tuple[float, float]:
@@ -124,6 +132,11 @@ def section_object() -> None:
                 "a code that cannot tell two errors apart is refused",
                 "`test_bch_core.c`",
                 "§2.4",
+            ],
+            [
+                "a Hamming code from its number of parity bits",
+                "`test_bch_codec_core.c`",
+                "§2.6",
             ],
         ],
     )
@@ -207,6 +220,85 @@ def measure_patterns(d: Data) -> None:
         f"The {len(singles)} single errors have {len(singles)} different "
         f"syndromes, all odd. One odd syndrome is left: "
         f"{', '.join(hex(s) for s in d.odd_left)}."
+    )
+    R.md()
+
+
+def refuses(**kw) -> bool:
+    try:
+        Hamming(**kw)
+    except ValueError as e:
+        return "parity must be 3 to 31" in str(e)
+    return False
+
+
+def measure_hamming(d: Data) -> None:
+    R.md("### 2.6 `Hamming`, from its number of parity bits")
+    R.md()
+    rng = np.random.default_rng(4238)
+    for parity, poly in HAMMING.items():
+        fix = Hamming(parity=parity)
+        see = Hamming(parity=parity, correct=False)
+        named = Bch(n=2**parity - 1, poly=poly, invert=0, filler=0)
+        same = fix.n == named.n
+        for _ in range(100):
+            bits = rng.integers(0, 2, fix.k, dtype=np.uint8)
+            sent = fix.encode(bits)
+            same &= sent.tolist() == named.encode(bits).tolist()
+        singles = 0
+        for i in range(fix.n):
+            got = sent.copy()
+            got[i] ^= 1
+            singles += fix.decode(got) == 1 and bool((got == sent).all())
+        pairs = wrong = taken = 0
+        for at in combinations(range(min(fix.n, 63)), 2):
+            got = sent.copy()
+            got[list(at)] ^= 1
+            taken += see.decode(got) >= 0
+            wrong += fix.decode(got) == 1 and not bool((got == sent).all())
+            pairs += 1
+        d.hamming[parity] = (
+            fix.n,
+            fix.k,
+            same,
+            singles,
+            pairs,
+            wrong,
+            taken,
+        )
+    d.hamming_range = (
+        refuses(parity=2),
+        refuses(parity=32),
+        refuses(parity=4, n=4),
+        refuses(parity=4, n=16),
+        Hamming(parity=31, n=100).k == 69,
+        Hamming(parity=4, n=5).k == 1,
+    )
+    R.table(
+        [
+            "parity bits",
+            "code",
+            "bits of `Bch` with the four numbers",
+            "one error, corrected",
+            "two errors, to a wrong codeword",
+            "two errors, taken when detecting only",
+        ],
+        [
+            [
+                str(p),
+                f"({n},{k})",
+                "equal" if same else "DIFFERENT",
+                f"{one} of {n}",
+                f"{wrong:,} of {pairs:,}",
+                f"{taken}",
+            ]
+            for p, (n, k, same, one, pairs, wrong, taken) in d.hamming.items()
+        ],
+    )
+    R.md(
+        "The pairs are every pair among the first 63 bits. The C test has "
+        "the same for 3 to 31 parity bits, and that `x` has the full order "
+        "`2^parity - 1` modulo each generator."
     )
     R.md()
 
@@ -434,6 +526,25 @@ def limits(d: Data) -> None:
         "a word that is not `length` bits returns -2, from `decode` and "
         "`syndrome`",
     )
+    R.limit(
+        all(v[2] for v in d.hamming.values()),
+        "`Hamming(parity=...)` sends the bits of `Bch` with the four numbers "
+        "written out, 3 to 8 parity bits",
+    )
+    R.limit(
+        all(v[3] == v[0] for v in d.hamming.values()),
+        "`Hamming` corrects every single error",
+    )
+    R.limit(
+        all(v[5] == v[4] and v[6] == 0 for v in d.hamming.values()),
+        "a full-length `Hamming` takes every two errors for one, and with "
+        "`correct=False` refuses them",
+    )
+    R.limit(
+        all(d.hamming_range),
+        "`Hamming` takes 3 to 31 parity bits, and `n` from one bit of "
+        "information to the full length",
+    )
     R.limit(d.untouched, "a refused word is left as it was, in both modes")
 
 
@@ -486,6 +597,7 @@ def build(write: bool = True) -> Report:
     measure_noise(d)
     measure_refusals(d)
     speed()
+    measure_hamming(d)
     review(d)
     limits(d)
     best, _, bare = d.needed[1024]
@@ -503,6 +615,8 @@ def build(write: bool = True) -> Report:
             "**Check a CRC over the message.** Three errors become a wrong "
             f"codeword in {d.patterns[3][2]} of {d.patterns[3][0]} patterns "
             f"({R.ref('three_errors_miscorrect')}).",
+            "**`Hamming` takes two errors for one**, every time at the full "
+            "length; the default `Bch()` refuses them (§2.2, §2.6).",
             "**Check a code against an outside reference**: a wrong "
             "`invert` passes every round trip "
             f"({R.ref('inversion_unseen_by_round_trip')}).",

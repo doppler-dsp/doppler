@@ -66,14 +66,60 @@ typedef struct
  * >>> code = Bch()                       # CCSDS 231.0-B-4
  * >>> code.n, code.k, code.length
  * (63, 56, 64)
- * >>> hamming = Bch(n=15, poly=0x13, invert=0, filler=0)
- * >>> hamming.n, hamming.k, hamming.length
- * (15, 11, 15)
+ * >>> even = Bch(n=15, poly=0x35, invert=0, filler=0)    # Hamming is simpler
+ * >>> even.n, even.k, even.length
+ * (15, 10, 15)
  * @endcode
  */
 dp_bch_codec_state_t *dp_bch_codec_create (uint32_t n, uint32_t poly,
                                            uint32_t invert, uint32_t filler,
                                            bool correct);
+
+/** @brief Fewest parity bits dp_bch_codec_create_hamming() takes. */
+#define DP_BCH_CODEC_HAMMING_PARITY_MIN 3u
+
+/** @brief Most parity bits dp_bch_codec_create_hamming() takes: the top bit
+ *  of the generator is then the top bit of @ref dp_bch_code_t's `poly`. */
+#define DP_BCH_CODEC_HAMMING_PARITY_MAX 31u
+
+/**
+ * @brief A Hamming code, from its number of parity bits.
+ *
+ * With no arguments it is the (7,4) code; 4 parity bits make (15,11). It is
+ * dp_bch_codec_create() with a primitive polynomial of degree @p parity
+ * (`dp_pn_mls_poly (parity) << 1 | 1`), no inverted bits and no filler.
+ *
+ * The information bits come first and unchanged, then the parity.
+ *
+ * It corrects one error. It cannot tell two errors from one: at the full
+ * length, two are always corrected to a wrong codeword, and no word is ever
+ * refused. With @p correct false it detects both one and two. The default
+ * code of dp_bch_codec_create() corrects one and still refuses two.
+ *
+ * @param parity   Parity bits in a codeword, 3 to 31.
+ * @param n        Bits in a codeword. 0 is the full length, `2**parity - 1`;
+ *                 fewer is a shortened code, with at least one bit of
+ *                 information.
+ * @param correct  True corrects one error in a codeword. False only detects.
+ * @return Heap-allocated state, or NULL for a number outside its range.
+ * @note Caller must call dp_bch_codec_destroy() when done.
+ *
+ * @code
+ * >>> import numpy as np
+ * >>> from doppler.coding import Hamming
+ * >>> code = Hamming()
+ * >>> code.n, code.k
+ * (7, 4)
+ * >>> word = code.encode(np.array([1, 0, 1, 1], np.uint8))
+ * >>> word[2] ^= 1
+ * >>> code.decode(word), word[:4].tolist()
+ * (1, [1, 0, 1, 1])
+ * >>> Hamming(parity=4).k, Hamming(parity=5, n=21).k      # 21: shortened
+ * (11, 16)
+ * @endcode
+ */
+dp_bch_codec_state_t *dp_bch_codec_create_hamming (uint32_t parity,
+                                                   uint32_t n, bool correct);
 
 /**
  * @brief Destroy a codec and release all memory.

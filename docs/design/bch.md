@@ -61,8 +61,18 @@ code = Bch()                       # 231.0-B-4's (63,56), corrects one error
 word = code.encode(bits)           # 56 bits in, 64 out
 code.decode(word)                  # 0, 1 or -1; corrected in place
 Bch(correct=False)                 # detects only
-Bch(n=15, poly=0x13, invert=0, filler=0)   # another code: Hamming (15,11)
+Hamming(parity=4)                  # Hamming (15,11)
+Bch(n=15, poly=0x35, invert=0, filler=0)   # another code: (15,10)
 ```
+
+**A Hamming code is this code with a primitive generator**, so `Hamming` is a
+second constructor over the same state, not a second codec. It takes the number
+of parity bits, 3 to 31, and reads the generator from the table the PN
+generators use (`dp_pn_mls_poly()`), adding the `x^0` term that table leaves
+out. `n` shortens it. At the full length every syndrome is that of a single
+error, so while correcting nothing is refused and two errors always end in a
+wrong codeword. The factor `x + 1` is what the 231.0 code has over it: section
+3\.
 
 There is no running state, so nothing to save and restore, and no telemetry.
 
@@ -182,16 +192,17 @@ prints (6.2). It goes on the transfer frame before coding and comes off after
 
 ## 7. How it is shown to work
 
-| claim                                | what it is held against, and what turns it red                                                                                          |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| It is the standard's code            | a codeword worked by hand from figure 3-2; a wrong `poly` or `invert` turns it red                                                      |
-| Sections 3 and 4                     | every pattern of one, two and three errors, on a random codeword                                                                        |
-| The randomizer is the standard's     | the printed 40 bits, and `PN` over all 255                                                                                              |
-| The stages make the standard's frame | a transmission of 1, 10, 12 and 1,022 octets put together by hand from the parts, bit for bit, and back with an error in every codeword |
-| Codewords are lost as worked out     | the rate through noise, 4 to 8 dB, against `(1-p)^63 + 63 p (1-p)^62`                                                                   |
-| Another code works                   | Hamming (15,11), and a shortened one, over every single error                                                                           |
-| A code that cannot work is refused   | `n = 64` with the default polynomial, where positions 0 and 63 share a syndrome                                                         |
-| Speed                                | `bench_bch_codec_core` and its Python twin: the report has a codeword's time beside the 64 symbols it lasts                             |
+| claim                                | what it is held against, and what turns it red                                                                                                                           |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| It is the standard's code            | a codeword worked by hand from figure 3-2; a wrong `poly` or `invert` turns it red                                                                                       |
+| Sections 3 and 4                     | every pattern of one, two and three errors, on a random codeword                                                                                                         |
+| The randomizer is the standard's     | the printed 40 bits, and `PN` over all 255                                                                                                                               |
+| The stages make the standard's frame | a transmission of 1, 10, 12 and 1,022 octets put together by hand from the parts, bit for bit, and back with an error in every codeword                                  |
+| Codewords are lost as worked out     | the rate through noise, 4 to 8 dB, against `(1-p)^63 + 63 p (1-p)^62`                                                                                                    |
+| Another code works                   | a (15,10) code, and a shortened one, over every single error                                                                                                             |
+| `Hamming` is a Hamming code          | for 3 to 31 parity bits: the generator written out, the order of `x` modulo it, `Bch` with the same numbers, and every single error (above 11 bits, on a shortened code) |
+| A code that cannot work is refused   | `n = 64` with the default polynomial, where positions 0 and 63 share a syndrome                                                                                          |
+| Speed                                | `bench_bch_codec_core` and its Python twin: the report has a codeword's time beside the 64 symbols it lasts                                                              |
 
 The report is `src/doppler/coding/tests/validation/bch_codec/results.md`.
 

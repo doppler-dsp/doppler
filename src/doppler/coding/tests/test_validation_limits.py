@@ -25,12 +25,16 @@ from __future__ import annotations
 
 import pytest
 
+from doppler.coding.tests.validation.bch_codec import (
+    validate as bch_codec_validate,
+)
 from doppler.coding.tests.validation.interleaver import (
     validate as interleaver_validate,
 )
 from doppler.tests._validation_common import assert_renders
 
 OBJECTS = {
+    "bch_codec": bch_codec_validate,
     "interleaver": interleaver_validate,
 }
 

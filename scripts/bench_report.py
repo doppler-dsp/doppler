@@ -1700,6 +1700,7 @@ COMPONENT_MODULE = {
     "dp_simd": "dft",
     "resamp": "resample",
     "rs": "coding",
+    "bch": "coding",
     "timing": "sample_clock",
     # Deleted with the old pool; its rows remain in the published runs.
     "async_dsss_pool": "dsss",

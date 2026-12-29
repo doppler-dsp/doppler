@@ -67,6 +67,8 @@
 | dir | [**async\_dsss\_pool**](dir_8a6668f3097fb7847a23b1f65b3df26f.md) <br> |
 | dir | [**async\_dsss\_receiver**](dir_565c73e0c8995e904663dd9fb6485ceb.md) <br> |
 | dir | [**awgn**](dir_6240b6c8e1c7fd073a984e370d89f937.md) <br> |
+| dir | [**bch**](dir_44016781fe1246283b85f718d7b0c64b.md) <br> |
+| dir | [**bch\_codec**](dir_f032c55a614eea04d088b91bfe73516f.md) <br> |
 | dir | [**ber**](dir_742028dd4040117c60c3f886fa044d64.md) <br> |
 | dir | [**ber\_meter**](dir_88fe8aa1742881a2471cfb33f972e762.md) <br> |
 | dir | [**boxcar**](dir_5b2ea30dc12e54f23750507f860119fd.md) <br> |

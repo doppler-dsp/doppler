@@ -4889,3 +4889,66 @@ name = "Symbol timing recovery with telemetry on"
 unit = "sample"
 definition = "The matched-filter timing loop with the Gardner detector and all eight probes attached, the records read after each block, over a 65,536-sample block; throughput counts input samples."
 samples = 1
+
+["c:bch_codec::encode"]
+name = "BCH encode, one uplink codeword"
+unit = "codeword"
+definition = "Encoding one CCSDS 231.0-B-4 BCH (63,56) codeword through the bch_codec object; read in sent bits per second, 64 per codeword."
+domain = "bit"
+count = 64
+
+["c:bch_codec::decode[e=0]"]
+name = "BCH decode, a clean uplink codeword"
+unit = "codeword"
+definition = "Copying one clean CCSDS 231.0-B-4 BCH codeword and decoding it in place through the bch_codec object; read in sent bits per second, 64 per codeword."
+domain = "bit"
+count = 64
+
+["c:bch_codec::decode[e=1]"]
+name = "BCH decode, one bit error"
+unit = "codeword"
+definition = "Copying one CCSDS 231.0-B-4 BCH codeword with its first bit wrong, the last position the decoder looks at, and correcting it in place through the bch_codec object; read in sent bits per second, 64 per codeword."
+domain = "bit"
+count = 64
+
+["py:bch_codec::test_bench_encode"]
+name = "BCH encode, from Python"
+unit = "call"
+definition = "Encoding one CCSDS 231.0-B-4 BCH (63,56) codeword through the Python binding; read in sent bits per second."
+domain = "bit"
+count = 64
+
+["py:bch_codec::test_bench_decode_clean"]
+name = "BCH decode, a clean codeword, from Python"
+unit = "call"
+definition = "Decoding one clean CCSDS 231.0-B-4 BCH codeword in place through the Python binding; read in sent bits per second."
+domain = "bit"
+count = 64
+
+["py:bch_codec::test_bench_decode_one_error"]
+name = "BCH decode, one bit error, from Python"
+unit = "call"
+definition = "Turning over the first bit of one CCSDS 231.0-B-4 BCH codeword and correcting it in place through the Python binding; read in sent bits per second."
+domain = "bit"
+count = 64
+
+["c:bch::encode"]
+name = "BCH kernel, encode"
+unit = "codeword"
+definition = "The BCH kernel's encoder on one CCSDS 231.0-B-4 (63,56) codeword, 56 information bits to the 8 bits after them; read in sent bits per second, 64 per codeword."
+domain = "bit"
+count = 64
+
+["c:bch::syndrome"]
+name = "BCH kernel, codeword check"
+unit = "codeword"
+definition = "The syndrome of one clean CCSDS 231.0-B-4 BCH codeword and nothing else, which is all that decoding a clean codeword costs; read in sent bits per second, 64 per codeword."
+domain = "bit"
+count = 64
+
+["c:bch::decode[e=1]"]
+name = "BCH kernel, one bit error"
+unit = "codeword"
+definition = "The BCH kernel correcting the first bit of one CCSDS 231.0-B-4 codeword in place, the last position the decoder looks at; read in sent bits per second, 64 per codeword."
+domain = "bit"
+count = 64

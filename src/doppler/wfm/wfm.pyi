@@ -5483,6 +5483,55 @@ class FrameReader:
 
         """
 
+    def ber(self) -> RateInterval:
+        """Bit error rate of the stream, from the bits everyone knows.
+
+        Each frame that is given out or counted as bad has its known bits
+        compared: those the description puts ahead of the marker. On a CCSDS
+        415 link they are the gap and the acquisition sequence, 403 a frame. So
+        it needs no truth and works on a live signal, and 100 errors take about
+        30 frames at an Es/N0 of 4 dB and 1,300 at 8 dB.
+
+        The bits are compared in pieces of 64, from the marker back. A piece
+        with more errors than random bits have once in a million times (12 of
+        64) ends the run, and the piece before it is left out too, since the
+        run may begin inside it. Where a good frame ends inside the run or
+        right ahead of it, the run begins with that frame's last bit and
+        nothing is left out. So the bits compared differ from frame to frame: a
+        415 frame gives 403 behind a good one, and 320 when it is the first or
+        the one ahead of it was lost.
+
+        - With fewer than 64 known bits ahead of the marker there is no
+          estimate: `symbols` stays 0 and `p_hat` is NaN, never 0.
+        - It is the rate of the bits pushed. Behind a Viterbi that is the rate
+          after decoding, whose errors come in bursts, so the interval is too
+          narrow. With a Reed-Solomon code it is the rate before decoding.
+        - It sees the frames that were found. In a fade those are the better
+          ones, so it reads low there. It also reads low when more than 1 bit
+          in 20 is wrong.
+
+        Returns
+        -------
+        RateInterval
+            the rate with its interval, at the `conf` the reader was made with:
+            `errors` known bits wrong of `symbols` compared.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.wfm import Ccsds415Frame, FrameReader
+        >>> sent = Ccsds415Frame(2)
+        >>> stream = np.tile(sent.bits(np.zeros(16, np.uint8)), 50)
+        >>> stream[::97] ^= 1                  # one bit wrong in 97
+        >>> reader = FrameReader(sent)
+        >>> _ = reader.push(stream)
+        >>> reader.end()
+        >>> r = reader.ber()
+        >>> 1 / 110 < r.p_hat < 1 / 90
+        True
+
+        """
+
     def reset(self) -> None:
         """Forget the stream and the counts; the description stays.
 

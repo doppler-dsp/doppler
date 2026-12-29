@@ -115,6 +115,34 @@ with [`FrameMeter`](error-rates.md#the-fourth-metric-needs-no-truth-and-still-se
 65,536 through. Noise pushed for a long time, or a very weak signal, will give
 one some day.
 
+## The bit error rate
+
+Every 415 frame has 403 bits in front of its data that everyone knows: the gap
+and the acquisition sequence. The reader compares them, so it can tell the bit
+error rate of a live signal, again without knowing what was sent:
+
+```python
+rate = reader.ber()
+assert rate.lo < 1e-3 < rate.hi  # the rate the bits were damaged at
+assert rate.symbols > 100_000  # known bits compared, in 300 frames
+```
+
+It takes about 30 frames for 100 errors at an Es/N0 of 4 dB, and 1,300 at 8 dB.
+Bad frames count as well as good ones.
+
+- **No estimate is NaN, never 0.** That is so before the first frame, and for a
+    frame with fewer than 64 known bits ahead of its marker.
+- **It is the rate of the bits you push.** Behind a Viterbi that is the rate
+    after decoding, whose errors come in bursts, so the interval is too narrow.
+- **It sees the frames that were found.** In a fade those are the better ones,
+    so it reads low there. It also does when more than 1 bit in 20 is wrong; the
+    weakest 415 signal the receiver is made for, 4 dB, has 1 in 80.
+
+A gap shorter than described, a first frame or a lost one do no harm. The
+reader finds out how much of the run is there, and leaves out what it is not
+sure of. So `symbols` grows by 403 for a frame behind a good one, and by 320
+for a first frame or one behind a lost one.
+
 ## Your own frame
 
 Any [`FrameDesc`](wfmgen/python.md#framedesc-the-same-frame-deferred) with a

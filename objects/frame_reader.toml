@@ -120,6 +120,15 @@ record_doc = "Error-rate point estimate with a Gamma/chi-square confidence inter
 record_module = "doppler.ber"
 
 [[frame_reader.methods]]
+name = "ber"
+arg_type = "void"
+return_type = "dp_rate_interval_t"
+single = true
+record_name = "RateInterval"
+record_doc = "Error-rate point estimate with a Gamma/chi-square confidence interval. Assert on `lo`, never `p_hat`."
+record_module = "doppler.ber"
+
+[[frame_reader.methods]]
 name = "reset"
 arg_type = "void"
 return_type = "void"

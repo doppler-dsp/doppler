@@ -372,6 +372,8 @@
 * **DP\_FIR\_STATE\_VERSION** ([**fir\_core.h**](fir__core_8h.md))
 * **DP\_FRAME\_METER\_STATE\_MAGIC** ([**frame\_meter\_core.h**](frame__meter__core_8h.md))
 * **DP\_FRAME\_METER\_STATE\_VERSION** ([**frame\_meter\_core.h**](frame__meter__core_8h.md))
+* **DP\_FRAME\_READER\_BER\_PFA** ([**frame\_reader\_core.h**](frame__reader__core_8h.md))
+* **DP\_FRAME\_READER\_BER\_PIECE** ([**frame\_reader\_core.h**](frame__reader__core_8h.md))
 * **DP\_FRAME\_READER\_STATE\_MAGIC** ([**frame\_reader\_core.h**](frame__reader__core_8h.md))
 * **DP\_FRAME\_READER\_STATE\_VERSION** ([**frame\_reader\_core.h**](frame__reader__core_8h.md))
 * **DP\_GOLD\_STATE\_MAGIC** ([**gold\_core.h**](gold__core_8h.md))

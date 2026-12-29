@@ -38,6 +38,9 @@
  * is not seen and not counted, so dp_frame_reader_fer() reads low on a weak
  * signal. Where the frames sent are known, count with a `FrameMeter`.
  *
+ * dp_frame_reader_ber() needs no truth either: it is the share of wrong bits
+ * among those that every frame has ahead of its marker.
+ *
  * @see docs/design/async-receiver-frame.md
  */
 #ifndef DP_FRAME_READER_CORE_H
@@ -59,7 +62,12 @@ extern "C" {
 /** @brief Envelope magic ("FRRD") identifying a FrameReader state blob. */
 #define DP_FRAME_READER_STATE_MAGIC DP_FOURCC ('F', 'R', 'R', 'D')
 /** @brief Layout version of the FrameReader state blob. */
-#define DP_FRAME_READER_STATE_VERSION 1u
+#define DP_FRAME_READER_STATE_VERSION 2u
+/** @brief Bits compared at a time by dp_frame_reader_ber(). */
+#define DP_FRAME_READER_BER_PIECE 64u
+/** @brief How often a piece of random bits passes for one of the known ones,
+ *         at most. */
+#define DP_FRAME_READER_BER_PFA 1e-6
 
 /** @brief One frame given out by dp_frame_reader_push(). */
 typedef struct
@@ -98,10 +106,16 @@ typedef struct
   uint8_t            *given;    /**< config: bits ahead of the marker, then
                                      those of the fixed fields             */
   size_t              n_given;  /**< config: how many                      */
+  int piece_errors[DP_FRAME_READER_BER_PIECE]; /**< config: errors a piece of
+                                     64, 65, ... bits may have             */
   size_t              given_off[DP_WFM_FRAME_MAX_FIELDS]; /**< by field    */
 
   dp_frame_meter_state_t *meter; /**< running: the counts                  */
-  uint8_t                *store; /**< running: the last bits, 2 x longest  */
+  uint64_t since; /**< running: the first bit after the last end()         */
+  uint64_t                ber_errors; /**< running: known bits wrong       */
+  uint64_t                ber_bits;   /**< running: known bits compared    */
+  uint8_t                *store; /**< running: the last bits, 2 x longest
+                                      and the lead                         */
   size_t                  held;  /**< running: how many are held           */
   uint64_t                at;    /**< running: bits pushed since reset     */
   uint64_t good_end; /**< running: end of the furthest good frame whose
@@ -404,6 +418,52 @@ size_t dp_frame_reader_frame_data (const dp_frame_reader_state_t *state,
  * @endcode
  */
 dp_rate_interval_t dp_frame_reader_fer (const dp_frame_reader_state_t *state);
+
+/**
+ * @brief Bit error rate of the stream, from the bits everyone knows.
+ *
+ * Each frame that is given out or counted as bad has its known bits compared:
+ * those the description puts ahead of the marker. On a CCSDS 415 link they are
+ * the gap and the acquisition sequence, 403 a frame. So it needs no truth and
+ * works on a live signal, and 100 errors take about 30 frames at an Es/N0 of
+ * 4 dB and 1,300 at 8 dB.
+ *
+ * The bits are compared in pieces of 64, from the marker back. A piece with
+ * more errors than random bits have once in a million times (12 of 64) ends
+ * the run, and the piece before it is left out too, since the run may begin
+ * inside it. Where a good frame ends inside the run or right ahead of it, the
+ * run begins with that frame's last bit and nothing is left out. So the bits
+ * compared differ from frame to frame: a 415 frame gives 403 behind a good
+ * one, and 320 when it is the first or the one ahead of it was lost.
+ *
+ * - With fewer than 64 known bits ahead of the marker there is no estimate:
+ *   `symbols` stays 0 and `p_hat` is NaN, never 0.
+ * - It is the rate of the bits pushed. Behind a Viterbi that is the rate after
+ *   decoding, whose errors come in bursts, so the interval is too narrow. With
+ *   a Reed-Solomon code it is the rate before decoding.
+ * - It sees the frames that were found. In a fade those are the better ones,
+ *   so it reads low there. It also reads low when more than 1 bit in 20 is
+ *   wrong.
+ *
+ * @param state  the reader.
+ * @return the rate with its interval, at the `conf` the reader was made with:
+ *         `errors` known bits wrong of `symbols` compared.
+ *
+ * @code
+ * >>> import numpy as np
+ * >>> from doppler.wfm import Ccsds415Frame, FrameReader
+ * >>> sent = Ccsds415Frame(2)
+ * >>> stream = np.tile(sent.bits(np.zeros(16, np.uint8)), 50)
+ * >>> stream[::97] ^= 1                  # one bit wrong in 97
+ * >>> reader = FrameReader(sent)
+ * >>> _ = reader.push(stream)
+ * >>> reader.end()
+ * >>> r = reader.ber()
+ * >>> 1 / 110 < r.p_hat < 1 / 90
+ * True
+ * @endcode
+ */
+dp_rate_interval_t dp_frame_reader_ber (const dp_frame_reader_state_t *state);
 
 /**
  * @brief Frames given out whose check passed.

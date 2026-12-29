@@ -70,6 +70,20 @@ decodes (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_ops_t *ops,
   return rx.n_stages <= DP_WFM_FRAME_MAX_STAGES; /* else left unwritten */
 }
 
+/* Bits that a start not settled yet can need: its longest frame, short of the
+   last bit, and what stands ahead of its marker. */
+static size_t
+keep_bits (const dp_frame_reader_state_t *s)
+{
+  return s->longest - 1u + s->lead;
+}
+
+static size_t
+store_bits (const dp_frame_reader_state_t *s)
+{
+  return 2u * s->longest + s->lead;
+}
+
 static void
 free_all (dp_frame_reader_state_t *s)
 {
@@ -165,6 +179,9 @@ dp_frame_reader_create (const dp_wfm_frame_desc_t *frame, int max_errors,
         held += l.field_bits[i];
       }
   s->n_given = held;
+  for (size_t k = 0; k < DP_FRAME_READER_BER_PIECE; k++)
+    s->piece_errors[k] = dp_syncword_max_errors (DP_FRAME_READER_BER_PIECE + k,
+                                                 1u, DP_FRAME_READER_BER_PFA);
   for (unsigned i = 0; i < s->d.n_fields; i++)
     s->d.field[i].seq.bits = NULL; /* the caller's; layout needs none */
 
@@ -191,7 +208,7 @@ dp_frame_reader_create (const dp_wfm_frame_desc_t *frame, int max_errors,
   s->longest -= off;
 
   s->work  = dp_mallocn (off + s->longest, sizeof *s->work);
-  s->store = dp_mallocn (s->longest, sizeof (uint8_t[2]));
+  s->store = dp_mallocn (store_bits (s), 1u);
   if (!s->work || !s->store)
     {
       no = "no memory for the longest frame its length field can say";
@@ -234,9 +251,10 @@ void
 dp_frame_reader_reset (dp_frame_reader_state_t *state)
 {
   dp_frame_meter_reset (state->meter);
-  state->at = state->good_end = state->bad_end = 0;
+  state->at = state->good_end = state->bad_end = state->since = 0;
   state->held = state->n_start = 0;
   state->n_row = state->n_out = 0;
+  state->ber_errors = state->ber_bits = 0;
 }
 
 /* ── one start, event by event ────────────────────────────────────────── */
@@ -331,6 +349,62 @@ grow (void **p, size_t *cap, size_t need, size_t size)
   *cap = c;
 }
 
+/* Compare the bits ahead of a frame that counts, from its marker back. They
+   are all known: dp_wfm_frame_desc_marker() takes no marker with a field that
+   varies, or that a stage covers, ahead of it.
+   Every good frame that ended before it is known by now, and nothing is asked
+   of a later one, so how the stream was cut into calls cannot matter. */
+static void
+count_known (dp_frame_reader_state_t *s, const struct dp_frame_reader_start *p)
+{
+  /* The furthest end of a good frame at or before the marker. */
+  uint64_t end = s->good_end <= p->at ? s->good_end : 0u;
+  for (size_t i = 0; i < s->n_start && s->start[i].at < p->at; i++)
+    {
+      const uint64_t e = s->start[i].at + s->start[i].len;
+      if (s->start[i].what == FR_GOOD && e <= p->at && e > end)
+        end = e;
+    }
+
+  /* The run cannot reach back into that frame or over a break. Where the
+     frame ends inside it or right ahead of it, that is where it begins;
+     otherwise it may begin anywhere. */
+  uint64_t from  = p->at > s->lead ? p->at - s->lead : 0u;
+  from           = from > s->since ? from : s->since;
+  const int sure = end >= from && end > s->since;
+  from           = sure ? end : from;
+
+  size_t left = (size_t)(p->at - from), last = 0, last_wrong = 0;
+  size_t bits = 0, wrong = 0;
+  while (left >= DP_FRAME_READER_BER_PIECE)
+    {
+      /* What is too short for a piece of its own joins the outermost. */
+      const size_t   n     = left < 2u * DP_FRAME_READER_BER_PIECE
+                                 ? left
+                                 : DP_FRAME_READER_BER_PIECE;
+      const size_t   ahead = (size_t)(p->at - from) - left;
+      const uint8_t *got   = bits_at (s, p->at - ahead - n);
+      const uint8_t *want  = s->given + s->lead - ahead - n;
+      size_t         e     = 0;
+      for (size_t k = 0; k < n; k++)
+        e += (size_t)((got[k] ^ want[k] ^ (unsigned)p->inverted) & 1u);
+      if (e > s->piece_errors[n - DP_FRAME_READER_BER_PIECE])
+        break;
+      bits += n;
+      wrong += e;
+      last       = n;
+      last_wrong = e;
+      left -= n;
+    }
+  if (left || !sure)
+    {
+      bits -= last; /* the run may begin inside it */
+      wrong -= last_wrong;
+    }
+  s->ber_bits += bits;
+  s->ber_errors += wrong;
+}
+
 /* The frame's last bit is in: decode it, and give it out unless its check
    failed. `quiet` works the outcome out again after a restore: the frame was
    given out, and counted, before the state was saved. */
@@ -385,6 +459,7 @@ end_frame (dp_frame_reader_state_t *s, struct dp_frame_reader_start *p,
      delivered, and its rate would be that of a clean link. */
   if (verdict == 1)
     dp_frame_meter_add (s->meter, 1, 1);
+  count_known (s, p);
   grow ((void **)&s->row, &s->cap_row, s->n_row + 1u, sizeof *s->row);
   grow ((void **)&s->out, &s->cap_out, s->n_out + l.frame_bits, 1u);
   grow ((void **)&s->where, &s->cap_where, 2u * (s->n_row + 1u),
@@ -422,6 +497,7 @@ settle_first (dp_frame_reader_state_t *s)
     {
       s->bad_end = end;
       dp_frame_meter_add (s->meter, 1, 0);
+      count_known (s, &p);
     }
   s->n_start--;
   memmove (s->start, s->start + 1, s->n_start * sizeof *s->start);
@@ -429,13 +505,10 @@ settle_first (dp_frame_reader_state_t *s)
 
 /* ── the stream ───────────────────────────────────────────────────────── */
 
-/* Add every start whose marker ends in the last `fresh` stored bits. */
+/* Add every start from the stored bit `from` on. */
 static void
-find_starts (dp_frame_reader_state_t *s, size_t fresh)
+find_starts (dp_frame_reader_state_t *s, size_t from)
 {
-  size_t            from = s->held > fresh + s->n_marker - 1u
-                               ? s->held - fresh - (s->n_marker - 1u)
-                               : 0u;
   dp_syncword_hit_t h;
   while (dp_syncword_search (s->store + from, s->held - from, s->marker,
                              s->n_marker, (unsigned)s->max_errors, &h))
@@ -498,15 +571,15 @@ dp_frame_reader_push (dp_frame_reader_state_t *state, const uint8_t *bits,
   state->n_row = state->n_out = 0;
   while (n)
     {
-      /* The last `longest - 1` bits are all that a start still open can
-         need; the store is twice the longest frame, so it slides rarely. */
-      if (state->held == 2u * state->longest)
+      /* The store is a longest frame more than what is kept, so it slides
+         rarely. */
+      if (state->held == store_bits (state))
         {
-          const size_t keep = state->longest - 1u;
+          const size_t keep = keep_bits (state);
           memmove (state->store, state->store + state->held - keep, keep);
           state->held = keep;
         }
-      const size_t room = 2u * state->longest - state->held;
+      const size_t room = store_bits (state) - state->held;
       const size_t take = n < room ? n : room;
       for (size_t k = 0; k < take; k++)
         state->store[state->held + k] = bits[k] & 1u;
@@ -514,7 +587,9 @@ dp_frame_reader_push (dp_frame_reader_state_t *state, const uint8_t *bits,
       state->at += take;
       bits += take;
       n -= take;
-      find_starts (state, take);
+      /* the markers that end in what came just now */
+      const size_t old = state->held - take, tail = state->n_marker - 1u;
+      find_starts (state, old > tail ? old - tail : 0u);
       take_events (state, state->at, 0);
     }
   return state->n_row;
@@ -542,7 +617,7 @@ dp_frame_reader_end (dp_frame_reader_state_t *state)
   /* What comes next does not follow on: no marker is half in the old stream,
      and a frame cut short there covers nothing here. */
   state->held    = 0;
-  state->bad_end = state->at;
+  state->bad_end = state->since = state->at;
 }
 
 /* ── what push() gave out ─────────────────────────────────────────────── */
@@ -635,6 +710,13 @@ dp_frame_reader_fer (const dp_frame_reader_state_t *state)
   return dp_frame_meter_fer (state->meter);
 }
 
+dp_rate_interval_t
+dp_frame_reader_ber (const dp_frame_reader_state_t *state)
+{
+  return dp_ber_confidence ((size_t)state->ber_errors, (size_t)state->ber_bits,
+                            state->meter->conf);
+}
+
 size_t
 dp_frame_reader_get_good_frames (const dp_frame_reader_state_t *state)
 {
@@ -697,15 +779,15 @@ description_id (const dp_frame_reader_state_t *s)
 size_t
 dp_frame_reader_state_bytes (const dp_frame_reader_state_t *state)
 {
-  return sizeof (dp_state_hdr_t) + 5u * sizeof (uint64_t)
-         + (state->longest - 1u) + dp_frame_meter_state_bytes (state->meter);
+  return sizeof (dp_state_hdr_t) + 8u * sizeof (uint64_t) + keep_bits (state)
+         + dp_frame_meter_state_bytes (state->meter);
 }
 
 void
 dp_frame_reader_get_state (const dp_frame_reader_state_t *state, void *blob)
 {
   dp_writer_t  w = dp_writer_init (blob, dp_frame_reader_state_bytes (state));
-  const size_t most = state->longest - 1u;
+  const size_t most = keep_bits (state);
   const size_t keep = state->held < most ? state->held : most;
   dp_w_hdr (&w, DP_FRAME_READER_STATE_MAGIC, DP_FRAME_READER_STATE_VERSION,
             dp_frame_reader_state_bytes (state));
@@ -713,6 +795,9 @@ dp_frame_reader_get_state (const dp_frame_reader_state_t *state, void *blob)
   dp_w_u64 (&w, state->at);
   dp_w_u64 (&w, state->good_end);
   dp_w_u64 (&w, state->bad_end);
+  dp_w_u64 (&w, state->since);
+  dp_w_u64 (&w, state->ber_errors);
+  dp_w_u64 (&w, state->ber_bits);
   dp_w_u64 (&w, keep);
   /* ahead of the stored bits, whose number would leave it unaligned */
   dp_frame_meter_get_state (
@@ -731,16 +816,19 @@ dp_frame_reader_set_state (dp_frame_reader_state_t *state, const void *blob)
                          DP_FRAME_READER_STATE_VERSION)
       != DP_OK)
     return DP_ERR_INVALID;
-  dp_reader_t r       = dp_reader_init (blob, total);
-  r.off               = sizeof (dp_state_hdr_t);
-  const size_t   most = state->longest - 1u;
-  const uint64_t id   = dp_r_u64 (&r);
-  const uint64_t at   = dp_r_u64 (&r);
-  const uint64_t good = dp_r_u64 (&r);
-  const uint64_t bad  = dp_r_u64 (&r);
-  const uint64_t keep = dp_r_u64 (&r);
+  dp_reader_t r        = dp_reader_init (blob, total);
+  r.off                = sizeof (dp_state_hdr_t);
+  const size_t   most  = keep_bits (state);
+  const uint64_t id    = dp_r_u64 (&r);
+  const uint64_t at    = dp_r_u64 (&r);
+  const uint64_t good  = dp_r_u64 (&r);
+  const uint64_t bad   = dp_r_u64 (&r);
+  const uint64_t since = dp_r_u64 (&r);
+  const uint64_t wrong = dp_r_u64 (&r);
+  const uint64_t known = dp_r_u64 (&r);
+  const uint64_t keep  = dp_r_u64 (&r);
   if (id != description_id (state) || keep > most || keep > at || good > at
-      || bad > at)
+      || bad > at || since > at || keep > at - since || wrong > known)
     return DP_ERR_INVALID;
   const void *meter
       = dp_r_reserve (&r, dp_frame_meter_state_bytes (state->meter));
@@ -752,13 +840,19 @@ dp_frame_reader_set_state (dp_frame_reader_state_t *state, const void *blob)
     return DP_ERR_INVALID; /* it checks before it writes: nothing changed */
 
   memcpy (state->store, bits, (size_t)keep);
-  state->held     = (size_t)keep;
-  state->at       = at;
-  state->good_end = good;
-  state->bad_end  = bad;
+  state->held       = (size_t)keep;
+  state->at         = at;
+  state->good_end   = good;
+  state->bad_end    = bad;
+  state->since      = since;
+  state->ber_errors = wrong;
+  state->ber_bits   = known;
   state->n_start = state->n_row = state->n_out = 0;
-  /* The starts and what became of them are in the bits. */
-  find_starts (state, state->held);
+  /* The starts and what became of them are in the bits. The oldest are kept
+     for what they are ahead of a later start: those among them are settled. */
+  find_starts (state, state->held < state->longest
+                          ? 0u
+                          : state->held - (state->longest - 1u));
   take_events (state, state->at, 1);
   return DP_OK;
 }

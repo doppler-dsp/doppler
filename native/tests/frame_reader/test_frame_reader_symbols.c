@@ -35,6 +35,7 @@ const jm_any_fn jm_bound_symbols_frame_reader[] = {
     (jm_any_fn)dp_frame_reader_frame_data_max_out,
     (jm_any_fn)dp_frame_reader_frame_data,
     (jm_any_fn)dp_frame_reader_fer,
+    (jm_any_fn)dp_frame_reader_ber,
     (jm_any_fn)dp_frame_reader_get_good_frames,
     (jm_any_fn)dp_frame_reader_get_bad_frames,
     (jm_any_fn)dp_frame_reader_get_enough,

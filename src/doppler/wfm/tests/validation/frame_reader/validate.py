@@ -484,6 +484,30 @@ def marks():
     return out, same, words
 
 
+def known_bits():
+    """`ber()` on 415 frames one behind the other, at a known bit error rate:
+    with all of the run ahead of each marker, and with some of it missing."""
+    rng = np.random.default_rng(421415)
+    out = []
+    for es in (4.0, 6.0):
+        p = 0.5 * math.erfc(math.sqrt(10 ** (es / 10)))
+        for missing in (0, 20, 203):
+            sent = [
+                Ccsds415Frame(17).bits(draw(rng, 136))[missing:]
+                for _ in range(1000)
+            ]
+            bits = np.concatenate(sent)
+            bits = bits ^ (rng.random(bits.size) < p).astype(np.uint8)
+            reader = FrameReader(Ccsds415Frame(1), conf=0.999)
+            reader.push(bits)
+            reader.end()
+            out.append((es, missing, p, reader.ber()))
+    noise = FrameReader(Ccsds415Frame(1))
+    noise.push(draw(rng, 2_000_000))
+    noise.end()
+    return out, noise
+
+
 def characterise() -> dict:
     d = {
         "length": every_length(),
@@ -501,6 +525,7 @@ def characterise() -> dict:
         "tolerance": tolerances(),
         "sensitivity": sensitivity(),
         "marks": marks(),
+        "known": known_bits(),
     }
     R.md("## 2. Characterisation")
     R.md()
@@ -751,6 +776,35 @@ def characterise() -> dict:
         "`corrected` says how many needed it."
     )
     R.md()
+    R.md("### 2.9 The bits ahead of the marker")
+    R.md()
+    known, noise = d["known"]
+    R.table(
+        [
+            "Es/N0",
+            "missing of 403",
+            "known bits compared",
+            "`ber()`, 99.9 %",
+            "bit error rate",
+        ],
+        [
+            [
+                f"{es:.0f} dB",
+                f"{missing}",
+                f"{b.symbols}",
+                f"{b.lo:.2e} to {b.hi:.2e}",
+                f"{p:.2e}",
+            ]
+            for es, missing, p, b in known
+        ],
+    )
+    R.md(
+        "1,000 frames of 17 octets a row, damaged at the rate in the last "
+        "column. In 2,000,000 random bits the reader counted "
+        f"{noise.bad_frames} bad frames and compared {noise.ber().symbols} "
+        "bits."
+    )
+    R.md()
     return d
 
 
@@ -821,6 +875,20 @@ def limits(d: dict) -> None:
         lo <= 1 / 65536 <= hi,
         "A damaged frame is given out as good as often as a CRC of 16 bits "
         "lets it through, one in 65,536 (99.9 % interval)",
+    )
+    known, noise = d["known"]
+    R.limit(
+        all(b.lo <= p <= b.hi and b.errors > 100 for _, _, p, b in known),
+        "`ber()` is the bit error rate of the stream at 4 and 6 dB, with the "
+        "described run ahead of the marker and with 20 or 203 of its 403 bits "
+        "missing (99.9 % interval)",
+    )
+    R.limit(
+        noise.bad_frames > 0
+        and noise.ber().symbols == 0
+        and math.isnan(noise.ber().p_hat),
+        "`ber()` counts nothing in 2,000,000 random bits, though they hold "
+        "bad frames, and is then NaN and not 0",
     )
     R.limit(
         d["marker"] == (10, 10, 0),
@@ -965,6 +1033,7 @@ def build(write: bool = True) -> Report:
                 "a BCH code corrects one error a codeword",
                 "§2.8, C test",
             ],
+            ["C19", "`ber()`, which bits it compares", "§2.9, C test"],
         ],
     )
     d = characterise()
@@ -982,6 +1051,7 @@ def build(write: bool = True) -> Report:
             "damaged frame in 65,536 through (§2.3).",
             "**`fer()` needs no truth, and reads low for it** "
             f"(§2.3, {R.ref('fer_reads_low')}).",
+            "**`ber()` needs none either**, and is the bit error rate (§2.9).",
             "**An outer code shows its margin**: `symbols` rises long before "
             "a frame is lost (§2.6).",
         ],

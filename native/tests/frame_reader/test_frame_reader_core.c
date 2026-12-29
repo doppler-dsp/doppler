@@ -17,6 +17,7 @@
 #include "dp_state_test.h"
 #include "dp_test.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -96,6 +97,7 @@ typedef struct
 {
   dp_frame_reader_row_t row[ROWS];
   size_t                n, good, bad;
+  size_t                wrong, known; /* of the bits ahead of the markers */
 } result_t;
 
 typedef struct
@@ -105,17 +107,61 @@ typedef struct
   dp_wfm_frame_rx_t rx;
 } seen_t;
 
+/* The bits ahead of a frame that counts, by the rule of the design page read
+   backwards: try every number of pieces and keep the most that all hold. */
+static void
+oracle_known (const seen_t *p, size_t np, const seen_t *f, size_t lead,
+              const uint8_t *ahead, result_t *o)
+{
+  size_t from = f->at > lead ? f->at - lead : 0u, sure = 0;
+  for (size_t j = 0; j < np; j++)
+    {
+      const size_t e = p[j].at + p[j].len;
+      if (p[j].verdict == 1 && e <= f->at && e >= from)
+        {
+          from = e;
+          sure = 1;
+        }
+    }
+  const size_t run = f->at - from, pieces = run / 64u;
+  size_t       wrong[8] = { 0 }, bits[8] = { 0 }, held = 0;
+  DP_CHECK (pieces < 8);
+  for (size_t back = 1; back <= run && pieces; back++)
+    {
+      size_t k = (back - 1u) / 64u;
+      k        = k < pieces ? k : pieces - 1u; /* the rest joins the last */
+      bits[k]++;
+      wrong[k] += S[f->at - back] ^ ahead[lead - back] ^ (unsigned)f->inv;
+    }
+  while (held < pieces
+         && wrong[held]
+                <= (size_t)dp_syncword_max_errors (bits[held], 1u, 1e-6))
+    held++;
+  const size_t use = held == pieces && sure ? held : held ? held - 1u : 0u;
+  for (size_t k = 0; k < use; k++)
+    {
+      o->known += bits[k];
+      o->wrong += wrong[k];
+    }
+}
+
 static void
 oracle (const dp_wfm_frame_desc_t *frame, size_t lead, size_t n_marker,
         const uint8_t *marker, unsigned errors, size_t shortest,
         size_t longest, result_t *o)
 {
   static seen_t  p[ROWS];
-  static uint8_t w[LEAD + MAX415 + 64];
+  static uint8_t w[LEAD + MAX415 + 64], ahead[LEAD + 1];
   size_t         np = 0;
   memset (o, 0, sizeof *o);
   dp_wfm_frame_ops_t ops;
   dp_ccsds_tm_frame_ops (&ops, NULL);
+  dp_wfm_frame_desc_layout_t fl;
+  (void)dp_wfm_frame_desc_layout (frame, &fl);
+  for (unsigned i = 0; fl.field_off[i] < lead; i++)
+    DP_CHECK (dp_wfm_field_render (&frame->field[i], ahead + fl.field_off[i],
+                                   fl.field_bits[i])
+              == fl.field_bits[i]);
 
   for (size_t at = 0; at + shortest <= n_s; at++)
     {
@@ -200,7 +246,11 @@ oracle (const dp_wfm_frame_desc_t *frame, size_t lead, size_t n_marker,
         continue;
       o->bad++;
       bad_end = p[i].at + p[i].len;
+      oracle_known (p, np, &p[i], lead, ahead, o);
     }
+  for (size_t i = 0; i < np; i++)
+    if ((p[i].verdict == 1 || p[i].verdict == -1) && p[i].at + p[i].len <= n_s)
+      oracle_known (p, np, &p[i], lead, ahead, o);
 }
 
 /* Push S in pieces of up to `piece` bits (0: one call). With `save`, every
@@ -234,8 +284,10 @@ run (const dp_wfm_frame_desc_t *frame, size_t piece, int save, result_t *o)
       o->n += got;
       i += n;
     }
-  o->good = dp_frame_reader_get_good_frames (r);
-  o->bad  = dp_frame_reader_get_bad_frames (r);
+  o->good  = dp_frame_reader_get_good_frames (r);
+  o->bad   = dp_frame_reader_get_bad_frames (r);
+  o->wrong = dp_frame_reader_ber (r).errors;
+  o->known = dp_frame_reader_ber (r).symbols;
   dp_frame_reader_destroy (r);
   free (blob);
   return 0;
@@ -248,6 +300,12 @@ same (const result_t *a, const result_t *b)
     {
       printf ("  rows %zu/%zu good %zu/%zu bad %zu/%zu\n", a->n, b->n, a->good,
               b->good, a->bad, b->bad);
+      return 0;
+    }
+  if (a->wrong != b->wrong || a->known != b->known)
+    {
+      printf ("  known bits: %zu/%zu wrong of %zu/%zu\n", a->wrong, b->wrong,
+              a->known, b->known);
       return 0;
     }
   for (size_t i = 0; i < a->n; i++)
@@ -753,6 +811,210 @@ test_fixed_fields (void)
   return 0;
 }
 
+/* ── the known bits ahead of the marker ───────────────────────────────── */
+
+/* Push the first `n` bits of S and end the stream; what ber() counted. */
+static int
+known (dp_frame_reader_state_t *r, size_t n, size_t wrong, size_t bits)
+{
+  (void)dp_frame_reader_push (r, S, n);
+  dp_frame_reader_end (r);
+  const dp_rate_interval_t b  = dp_frame_reader_ber (r);
+  const int                ok = b.errors == wrong && b.symbols == bits;
+  if (!ok)
+    printf ("  %zu wrong of %zu known bits, not %zu of %zu\n", b.errors,
+            b.symbols, wrong, bits);
+  dp_frame_reader_reset (r);
+  return ok;
+}
+
+/* Every count here is worked out by hand. The run is 403 bits: from the marker
+   back five pieces of 64 and one of 83. */
+static int
+test_known_bits (void)
+{
+  dp_frame_reader_state_t *r = reader_415 ();
+  DP_REQUIRE (r != NULL);
+  dp_rate_interval_t b = dp_frame_reader_ber (r);
+  DP_CHECK_MSG (b.symbols == 0 && isnan (b.p_hat) && b.lo == 0.0
+                    && b.hi == 1.0,
+                "nothing compared is no estimate, not a rate of 0");
+
+  for (unsigned inv = 0; inv < 2; inv++)
+    {
+      /* A first frame: the run may begin inside the outermost piece. */
+      n_s             = 0;
+      const size_t at = put_415 (17, 0, inv, LEAD, NULL, NULL);
+      S[at - 1] ^= 1u;   /* next to the marker */
+      S[at - 320] ^= 1u; /* the last that counts */
+      S[at - 321] ^= 1u; /* the first that does not */
+      DP_CHECK (known (r, n_s, 2, 320));
+
+      /* Frames that follow each other: all 403 of the later ones, whether a
+         frame is good or bad. A frame behind a bad one, whose end is not
+         known, gives 320. */
+      n_s = 0;
+      size_t m[4];
+      for (int i = 0; i < 4; i++)
+        m[i] = put_415 (17, (unsigned)i, inv, LEAD, NULL, NULL);
+      S[m[1] - LEAD] ^= 1u;
+      S[m[1] - 100] ^= 1u;
+      S[m[2] - LEAD] ^= 1u;
+      S[m[2] + HDR + 5] ^= 1u; /* in its data */
+      S[m[3] - LEAD] ^= 1u;    /* not counted */
+      put_random (MAX415);
+      DP_CHECK (known (r, n_s, 3, 320 + 403 + 403 + 320));
+
+      /* The marker's own errors are not in it, nor those in the frame. */
+      n_s = 0;
+      put_415 (17, 0, inv, LEAD, NULL, NULL);
+      m[0] = put_415 (17, 0, inv, LEAD, NULL, NULL);
+      S[m[0] + 3] ^= 1u;
+      DP_CHECK (known (r, n_s, 0, 320 + 403));
+    }
+
+  /* A piece may have 12 errors and not 13, and what is behind it does not
+     count either. The piece before the one that fails is left out. */
+  for (size_t e = 12; e < 14; e++)
+    {
+      n_s = 0;
+      put_415 (17, 0, 0, LEAD, NULL, NULL);
+      const size_t at = put_415 (17, 0, 0, LEAD, NULL, NULL);
+      for (size_t i = 0; i < e; i++)
+        S[at - 193 - 3 * i] ^= 1u; /* the fourth piece from the marker */
+      DP_CHECK (known (r, n_s, e == 12 ? 12 : 0, 320 + (e == 12 ? 403 : 128)));
+    }
+
+  /* A run shorter than described. Behind a good frame its length is known to
+     the bit. Behind noise it is found to a piece: the outermost one that holds
+     may have a few bits of the noise in it, and is left out. */
+  static const size_t runs[]  = { 0, 63, 64, 127, 128, 200, 383 };
+  static const size_t after[] = { 0, 0, 64, 127, 128, 200, 383 };
+  static const size_t noise[] = { 0, 0, 0, 64, 64, 128, 320 };
+  for (size_t i = 0; i < 7; i++)
+    {
+      n_s = 0;
+      put_415 (17, 0, 0, LEAD, NULL, NULL);
+      put_415 (17, 0, 0, runs[i], NULL, NULL);
+      DP_CHECK (known (r, n_s, 0, 320 + after[i]));
+
+      size_t wrong = 0, bits = 0;
+      for (int k = 0; k < 40; k++)
+        {
+          n_s = 0;
+          put_random (500);
+          put_415 (17, 0, 0, runs[i], NULL, NULL);
+          (void)dp_frame_reader_push (r, S, n_s);
+          b = dp_frame_reader_ber (r);
+          wrong += b.errors;
+          bits += b.symbols;
+          DP_CHECK (b.symbols <= runs[i]);
+          dp_frame_reader_reset (r);
+        }
+      DP_CHECK_MSG (wrong == 0, "no bit of the noise ahead of it is counted");
+      DP_CHECK (bits == 40 * noise[i]);
+    }
+
+  /* A frame lost in between: the good end is too far back to say where this
+     run begins. */
+  n_s = 0;
+  put_415 (17, 0, 0, LEAD, NULL, NULL);
+  put_random (700);
+  put_415 (17, 0, 0, 383, NULL, NULL);
+  DP_CHECK (known (r, n_s, 0, 320 + 320));
+
+  /* A bit lost in the acquisition run puts the rest of it out of step. */
+  n_s = 0;
+  put_415 (17, 0, 0, LEAD, NULL, NULL);
+  const size_t slip = put_415 (17, 0, 0, LEAD, NULL, NULL) - 70;
+  memmove (S + slip, S + slip + 1, n_s - slip - 1);
+  n_s--;
+  DP_CHECK (known (r, n_s, 0, 320 + 0));
+
+  /* end() is a break: what came before it does not follow on, not even a good
+     frame that ended right there. */
+  n_s = 0;
+  put_415 (17, 0, 0, LEAD, NULL, NULL);
+  const size_t cut = n_s;
+  put_415 (17, 0, 0, LEAD, NULL, NULL);
+  (void)dp_frame_reader_push (r, S, cut);
+  dp_frame_reader_end (r);
+  (void)dp_frame_reader_push (r, S + cut, n_s - cut);
+  DP_CHECK (dp_frame_reader_ber (r).symbols == 320 + 320);
+  dp_frame_reader_reset (r);
+  (void)dp_frame_reader_push (r, S, cut + 200);
+  dp_frame_reader_end (r);
+  (void)dp_frame_reader_push (r, S + cut + 200, n_s - cut - 200);
+  DP_CHECK_MSG (dp_frame_reader_ber (r).symbols == 320 + 128,
+                "203 bits of the run are behind the break");
+  /* The same with the state moved to another reader right behind the break,
+     and 250 bits after it: 64, 64 and 122. */
+  dp_frame_reader_reset (r);
+  (void)dp_frame_reader_push (r, S, cut + 153);
+  dp_frame_reader_end (r);
+  void *blob = malloc (dp_frame_reader_state_bytes (r));
+  DP_REQUIRE (blob != NULL);
+  dp_frame_reader_get_state (r, blob);
+  dp_frame_reader_destroy (r);
+  r = reader_415 ();
+  DP_REQUIRE (r != NULL && dp_frame_reader_set_state (r, blob) == DP_OK);
+  free (blob);
+  (void)dp_frame_reader_push (r, S + cut + 153, n_s - cut - 153);
+  DP_CHECK (dp_frame_reader_ber (r).symbols == 320 + 128);
+  dp_frame_reader_reset (r);
+  DP_CHECK (dp_frame_reader_ber (r).symbols == 0);
+
+  /* Noise alone counts nothing. */
+  n_s = 0;
+  put_random (300000);
+  DP_CHECK (known (r, n_s, 0, 0));
+  dp_frame_reader_destroy (r);
+
+  /* Any description's lead, whatever its fields: 256 bits in two of them, and
+     63, which are too few to compare. */
+  static const uint8_t word[32]
+      = { 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 0, 0, 1, 1, 1, 1,
+          1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1 };
+  static uint8_t     ones[128], data[64];
+  dp_wfm_frame_ops_t ops;
+  dp_ccsds_tm_frame_ops (&ops, NULL);
+  memset (ones, 1, sizeof ones);
+  for (int few = 0; few < 2; few++)
+    {
+      const dp_wfm_seq_t w
+          = { .kind = DP_WFM_SEQ_LITERAL, .bits = word, .len = 32 };
+      const dp_wfm_seq_t  o = { .kind = DP_WFM_SEQ_LITERAL,
+                                .bits = ones,
+                                .len  = few ? 63u : 128u };
+      const dp_wfm_seq_t  p = { .kind = DP_WFM_SEQ_DATA, .len = 64 };
+      const dp_wfm_seq_t  t = { .kind = DP_WFM_SEQ_DOTTED, .len = 128 };
+      dp_wfm_frame_desc_t d = { 0 };
+      (void)dp_wfm_frame_add_field (&d, "far", &o, 1);
+      if (!few)
+        (void)dp_wfm_frame_add_field (&d, "near", &t, 1);
+      (void)dp_wfm_frame_add_field (&d, "sync", &w, 1);
+      (void)dp_wfm_frame_add_field (&d, "data", &p, 1);
+      (void)dp_wfm_frame_add_derived (&d, "crc", 16);
+      DP_REQUIRE (
+          dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "data", "crc") == 0);
+      DP_REQUIRE (dp_wfm_frame_set_marker (&d, "sync") == 0);
+      r = dp_frame_reader_create (&d, -1, 0, 0.0, NULL);
+      DP_REQUIRE (r != NULL);
+      n_s = 0;
+      for (int i = 0; i < 3; i++)
+        n_s += dp_wfm_frame_assemble_data (&d, &ops, data, S + n_s, CAP - n_s);
+      if (!few)
+        DP_CHECK (known (r, n_s, 0, 192 + 2 * 256));
+      else
+        {
+          DP_CHECK (dp_frame_reader_push (r, S, n_s) == 3);
+          DP_CHECK (known (r, 0, 0, 0));
+        }
+      dp_frame_reader_destroy (r);
+    }
+  return 0;
+}
+
 /* ── against the oracle ───────────────────────────────────────────────── */
 
 static int
@@ -765,7 +1027,8 @@ test_against_oracle (void)
     marker[i] = (uint8_t)((DP_CCSDS_415_START_SEQ >> (15 - i)) & 1u);
   DP_REQUIRE (dp_ccsds_415_frame_desc (&f, NULL, 17, NULL) == 0);
 
-  size_t rows = 0, bad = 0;
+  static const size_t runs[] = { 0, LEAD, LEAD, 128, 300, 70 };
+  size_t              rows = 0, bad = 0, wrong = 0;
   for (int scene = 0; scene < 4; scene++)
     {
       /* bit errors: none, 1 in 1000, 1 in 100; the last scene's data hold
@@ -781,7 +1044,8 @@ test_against_oracle (void)
                           ? marker[b % 32]
                           : (uint8_t)(dp_xs32 (&rng) >> 31);
           put_random (dp_xs32 (&rng) % 3 ? 0u : dp_xs32 (&rng) % 200u);
-          put_415 (k, (unsigned)i & 255u, dp_xs32 (&rng) >> 31, 0, data, NULL);
+          const unsigned inv = dp_xs32 (&rng) >> 31;
+          put_415 (k, (unsigned)i & 255u, inv, runs[i % 6], data, NULL);
         }
       put_random (MAX415);
       for (size_t i = 0; scene && i < n_s; i++)
@@ -796,9 +1060,12 @@ test_against_oracle (void)
       DP_CHECK_MSG (same (&got, &want), "saved and restored at every call");
       rows += want.n;
       bad += want.bad;
-      printf ("  scene %d: %zu frames, %zu bad\n", scene, want.n, want.bad);
+      wrong += want.wrong;
+      printf ("  scene %d: %zu frames, %zu bad, %zu wrong of %zu known bits\n",
+              scene, want.n, want.bad, want.wrong, want.known);
     }
-  DP_CHECK_MSG (rows > 100 && bad > 50, "the scenes hold both outcomes");
+  DP_CHECK_MSG (rows > 100 && bad > 50 && wrong > 50,
+                "the scenes hold both outcomes, and errors in the known bits");
 
   /* bit by bit, on a stretch */
   n_s = 0;
@@ -1178,7 +1445,7 @@ main (void)
   if (test_known_frames () || test_bad_and_none () || test_inner_frame ()
       || test_at () || test_overlap () || test_good_end_only_grows ()
       || test_saved_before_the_last_bit () || test_end_is_a_break ()
-      || test_fixed_fields () || test_against_oracle ()
+      || test_fixed_fields () || test_known_bits () || test_against_oracle ()
       || test_shared_properties () || test_telemetry_frame ()
       || test_uplink_frame () || test_uplink_randomizer ()
       || test_unchecked_and_refused ())

@@ -1224,6 +1224,7 @@ dp_frame_name_field function
 dp_frame_read_field function
 dp_frame_read_field_bits function
 dp_frame_read_field_bits_max_out function
+dp_frame_reader_ber function
 dp_frame_reader_create function
 dp_frame_reader_destroy function
 dp_frame_reader_end function

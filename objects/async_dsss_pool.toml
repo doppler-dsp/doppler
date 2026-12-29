@@ -164,7 +164,8 @@ default = "true"
 name = "frame"
 type = "const dp_wfm_frame_desc_t *"
 capsule = "doppler.wfm.frame_desc"
-header = "doppler/wfm/wfm_frame.h"
+header = "doppler/ccsds/ccsds_415_frame.h"
+default_raw = "dp_ccsds_415_frame_default ()"
 
 [[async_dsss_pool.init_params]]
 name = "doppler_rate"
@@ -398,7 +399,7 @@ Examples
 >>> from doppler.dsss import Ccsds415Pool
 >>> from doppler.wfm import Ccsds415Frame, Gold
 >>> pool = Ccsds415Pool(np.asarray(Gold().generate(1023), np.uint8),
-...                     n_receivers=1, threads=1, frame=Ccsds415Frame())
+...                     n_receivers=1, threads=1)
 >>> pool.search_periods
 0
 """
@@ -572,7 +573,7 @@ init_params = [
   { name = "refine", type = "bool", default = "true", doc = "The refine stage on (true) or off." },
   { name = "sample_rate", type = "double", default_raw = "DP_CCSDS_415_FS", doc = "The rate of the samples push() is fed, complex samples a second. The error rate is measured at 11 MSa/s only." },
   { name = "symbol_rate", type = "double", default_raw = "DP_CCSDS_415_SYM_TEST", doc = "Data symbols a second: 3,000, the rate the point is tested at, by default. It sets the design C/N0, 4 dB of Es/N0 at this rate." },
-  { name = "frame", type = "const dp_wfm_frame_desc_t *", capsule = "doppler.wfm.frame_desc", header = "doppler/wfm/wfm_frame.h", doc = "What a frame of the signal looks like, a FrameDesc: Ccsds415Frame() is one period of the point. None reads no frames, and leaves the symbols' sign unknown." },
+  { name = "frame", type = "const dp_wfm_frame_desc_t *", capsule = "doppler.wfm.frame_desc", header = "doppler/ccsds/ccsds_415_frame.h", default_raw = "dp_ccsds_415_frame_default ()", doc = "What a frame of the signal looks like, a FrameDesc. The default is Ccsds415Frame(), one period of the point. None reads no frames, and leaves the symbols' sign unknown." },
   { name = "max_errors", type = "int", default = "-1", doc = "Leave it alone. Most wrong bits a frame's marker may have and still be found; -1 works it out from the frame." },
   { name = "target_errors", type = "size_t", default_raw = "DP_BER_TARGET_ERRORS", doc = "Leave it alone. Bad frames after which enough reads true." },
   { name = "conf", type = "double", default_raw = "DP_BER_CONF", doc = "Leave it alone. Confidence of fer()'s interval." },

@@ -5,7 +5,7 @@ description: "The async receiver built from a frame description: the frame it re
 # The async receiver, built from a frame description
 
 > [!NOTE]
-> **The description, the frame reader, the receiver and the pool are built in C.** The BCH coding is not yet, nor is the 415 frame as the default in Python. The owner agreed to it on 2026-12-28.
+> **The description, the frame reader, the BCH coding, the receiver and the pool are built, and the 415 frame is the default.** The owner agreed to it on 2026-12-28.
 > [#4214](https://github.com/doppler-dsp/doppler/issues/4214) has the state
 > of the work.
 

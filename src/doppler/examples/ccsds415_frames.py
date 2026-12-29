@@ -61,7 +61,7 @@ sent = Composer(Segment.sum(signal, noise, fs=fs)).compose()
 # --8<-- [end:send]
 
 # --8<-- [start:receive]
-rx = Ccsds415Receiver(code, carrier_freq_hz=FC, frame=Ccsds415Frame())
+rx = Ccsds415Receiver(code, carrier_freq_hz=FC)
 to_rx = RateConverter(point.sample_rate / fs)
 # In blocks, as a live capture arrives. `execute` sizes its output for at
 # most 65,536 samples in, so a longer block would lose its end.

@@ -2436,18 +2436,6 @@ class AsyncDsssReceiver:
     code : NDArray[np.uint8]
         Spreading code, one 0/1 chip per element (0 -> +1, 1 -> -1 BPSK; only
         the low bit is used, so pass 0/1, not +/-1).
-    frame : Any
-        What a frame of the signal looks like, or NULL for symbols only. The
-        receiver copies it, and reads the frames out of its own symbols:
-        frames(), frame_data() and fer(). The gap a frame opens with is code
-        alone, and is used twice. It sets how deep the search goes:
-        `code_only_epochs = floor(gap / symbol_rate * chip_rate / code_len) -
-        1` (at least 1), and `coherent_bins = D`, at most `(code_only_epochs +
-        1)/2`, rounded down to a 7-smooth length
-        (dp_correlator_create_continuous()). And it gives the symbols their
-        sign, as dp_async_dsss_receiver_configure_reference() does, where it is
-        long enough to. NULL, or a frame with no gap: D = 1, and the symbols'
-        sign is not known.
     chip_rate : float, default 0.0
         Chip rate, Hz. 0 takes the CCSDS 415.1-B-1 one, 31/21216 of
         carrier_freq_hz, and is refused without a carrier.
@@ -2546,6 +2534,18 @@ class AsyncDsssReceiver:
         it comes. Requires a fade_hold_s of at least one input sample, since a
         release that never fires would never search again; a blob in the lost
         state is refused by set_state(). Default false: the release rule above.
+    frame : Any, default dp_ccsds_415_frame_default ()
+        What a frame of the signal looks like, or NULL for symbols only. The
+        receiver copies it, and reads the frames out of its own symbols:
+        frames(), frame_data() and fer(). The gap a frame opens with is code
+        alone, and is used twice. It sets how deep the search goes:
+        `code_only_epochs = floor(gap / symbol_rate * chip_rate / code_len) -
+        1` (at least 1), and `coherent_bins = D`, at most `(code_only_epochs +
+        1)/2`, rounded down to a 7-smooth length
+        (dp_correlator_create_continuous()). And it gives the symbols their
+        sign, as dp_async_dsss_receiver_configure_reference() does, where it is
+        long enough to. NULL, or a frame with no gap: D = 1, and the symbols'
+        sign is not known.
     doppler_rate : float, default DP_CCSDS_415_R_ENV_HZ_S
         Doppler rate in Hz/s, >= 0 and finite, that the slow-time depth is
         bounded against: at most `f_epoch / sqrt(2 * doppler_rate)` epochs
@@ -2654,7 +2654,6 @@ class AsyncDsssReceiver:
     def __init__(
         self,
         code: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
-        frame: object | None,
         chip_rate: float = 0.0,
         symbol_rate: float = ...,
         sample_rate: float = 0.0,
@@ -2676,6 +2675,7 @@ class AsyncDsssReceiver:
         carrier_freq_hz: float = ...,
         fade_hold_s: float = ...,
         reacquire: bool = True,
+        frame: object | None = ...,
         doppler_rate: float = ...,
         refine: bool = True,
         max_errors: int = -1,
@@ -4403,10 +4403,6 @@ class Ccsds415Receiver:
     ----------
     code : NDArray[np.uint8]
         The mission's spreading code, one chip a byte (0/1): 1,023 chips.
-    frame : Any
-        What a frame of the signal looks like, a FrameDesc: Ccsds415Frame() is
-        one period of the point. None reads no frames, and leaves the symbols'
-        sign unknown.
     carrier_freq_hz : float, default DP_CCSDS_415_FC_LO
         The carrier, F_fwd, Hz: 2.2e9 to 2.8e9 at the point. It sets the chip
         rate (F_fwd x 31 / 21216). Built from about 2.1004 GHz
@@ -4428,6 +4424,10 @@ class Ccsds415Receiver:
     symbol_rate : float, default DP_CCSDS_415_SYM_TEST
         Data symbols a second: 3,000, the rate the point is tested at, by
         default. It sets the design C/N0, 4 dB of Es/N0 at this rate.
+    frame : Any, default dp_ccsds_415_frame_default ()
+        What a frame of the signal looks like, a FrameDesc. The default is
+        Ccsds415Frame(), one period of the point. None reads no frames, and
+        leaves the symbols' sign unknown.
     max_errors : int, default -1
         Leave it alone. Most wrong bits a frame's marker may have and still be
         found; -1 works it out from the frame.
@@ -4447,11 +4447,10 @@ class Ccsds415Receiver:
     --------
     >>> import numpy as np
     >>> from doppler.dsss import Ccsds415Receiver
-    >>> from doppler.wfm import Ccsds415Frame, Gold
+    >>> from doppler.wfm import Gold
     >>> code = np.asarray(Gold().generate(1023), np.uint8)
-    >>> rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9,
-    ...                       frame=Ccsds415Frame())
-    >>> Ccsds415Receiver(code[:511], frame=Ccsds415Frame())
+    >>> rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9)
+    >>> Ccsds415Receiver(code[:511])
     Traceback (most recent call last):
     ...
     ValueError: the code must be 1,023 chips: the point's Gold code ...
@@ -4461,13 +4460,13 @@ class Ccsds415Receiver:
     def __init__(
         self,
         code: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
-        frame: object | None,
         carrier_freq_hz: float = ...,
         fade_hold_s: float = ...,
         refine: bool = True,
         sample_rate: float = ...,
         precompensated: bool = True,
         symbol_rate: float = ...,
+        frame: object | None = ...,
         max_errors: int = -1,
         target_errors: int = ...,
         conf: float = ...,
@@ -6178,10 +6177,6 @@ class AsyncDsssPool:
     ----------
     code : NDArray[np.uint8]
         Spreading code, 0/1 chips.
-    frame : Any
-        What a frame of the signals looks like, or NULL for symbols only: every
-        receiver reads its own frames, and the gap a frame opens with sets the
-        search's depth (AsyncDsssReceiver's).
     n_receivers : int, default 3
         Receivers, 1 to DP_ASYNC_DSSS_POOL_MAX_RECEIVERS; the most signals the
         pool holds at once (default 3).
@@ -6231,6 +6226,10 @@ class AsyncDsssPool:
         receivers never release never frees one). 0 = never lost.
     reacquire : bool, default True
         The receiver's own release-to-search.
+    frame : Any, default dp_ccsds_415_frame_default ()
+        What a frame of the signals looks like, or NULL for symbols only: every
+        receiver reads its own frames, and the gap a frame opens with sets the
+        search's depth (AsyncDsssReceiver's).
     doppler_rate : float, default DP_CCSDS_415_R_ENV_HZ_S
         Doppler rate bound, Hz/s. The receivers' carrier loops are second
         order. A rate steeper than dp_async_dsss_receiver_max_doppler_rate() is
@@ -6306,7 +6305,6 @@ class AsyncDsssPool:
     def __init__(
         self,
         code: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
-        frame: object | None,
         n_receivers: int = 3,
         chip_rate: float = 0.0,
         symbol_rate: float = ...,
@@ -6329,6 +6327,7 @@ class AsyncDsssPool:
         carrier_freq_hz: float = ...,
         fade_hold_s: float = ...,
         reacquire: bool = True,
+        frame: object | None = ...,
         doppler_rate: float = ...,
         threads: int = 0,
         refine: bool = True,
@@ -7018,7 +7017,7 @@ class AsyncDsssPool:
         >>> from doppler.dsss import Ccsds415Pool
         >>> from doppler.wfm import Ccsds415Frame, Gold
         >>> pool = Ccsds415Pool(np.asarray(Gold().generate(1023), np.uint8),
-        ...                     n_receivers=1, threads=1, frame=Ccsds415Frame())
+        ...                     n_receivers=1, threads=1)
         >>> pool.search_periods
         0
 
@@ -7209,10 +7208,6 @@ class Ccsds415Pool:
     ----------
     code : NDArray[np.uint8]
         The mission's spreading code, one chip a byte (0/1): 1,023 chips.
-    frame : Any
-        What a frame of the signal looks like, a FrameDesc: Ccsds415Frame() is
-        one period of the point. None reads no frames, and leaves the symbols'
-        sign unknown.
     n_receivers : int, default 3
         Receivers in the pool.
     carrier_freq_hz : float, default DP_CCSDS_415_FC_LO
@@ -7231,6 +7226,10 @@ class Ccsds415Pool:
     symbol_rate : float, default DP_CCSDS_415_SYM_TEST
         Data symbols a second: 3,000, the rate the point is tested at, by
         default. It sets the design C/N0, 4 dB of Es/N0 at this rate.
+    frame : Any, default dp_ccsds_415_frame_default ()
+        What a frame of the signal looks like, a FrameDesc. The default is
+        Ccsds415Frame(), one period of the point. None reads no frames, and
+        leaves the symbols' sign unknown.
     max_errors : int, default -1
         Leave it alone. Most wrong bits a frame's marker may have and still be
         found; -1 works it out from the frame.
@@ -7250,10 +7249,9 @@ class Ccsds415Pool:
     --------
     >>> import numpy as np
     >>> from doppler.dsss import Ccsds415Pool
-    >>> from doppler.wfm import Ccsds415Frame, Gold
+    >>> from doppler.wfm import Gold
     >>> code = np.asarray(Gold().generate(1023), np.uint8)
-    >>> pool = Ccsds415Pool(code, n_receivers=2, carrier_freq_hz=2.8e9,
-    ...                     frame=Ccsds415Frame())
+    >>> pool = Ccsds415Pool(code, n_receivers=2, carrier_freq_hz=2.8e9)
     >>> pool.n_receivers
     2
 
@@ -7262,7 +7260,6 @@ class Ccsds415Pool:
     def __init__(
         self,
         code: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
-        frame: object | None,
         n_receivers: int = 3,
         carrier_freq_hz: float = ...,
         fade_hold_s: float = ...,
@@ -7270,6 +7267,7 @@ class Ccsds415Pool:
         refine: bool = True,
         sample_rate: float = ...,
         symbol_rate: float = ...,
+        frame: object | None = ...,
         max_errors: int = -1,
         target_errors: int = ...,
         conf: float = ...,
@@ -7954,7 +7952,7 @@ class Ccsds415Pool:
         >>> from doppler.dsss import Ccsds415Pool
         >>> from doppler.wfm import Ccsds415Frame, Gold
         >>> pool = Ccsds415Pool(np.asarray(Gold().generate(1023), np.uint8),
-        ...                     n_receivers=1, threads=1, frame=Ccsds415Frame())
+        ...                     n_receivers=1, threads=1)
         >>> pool.search_periods
         0
 

@@ -166,7 +166,6 @@ ROW = np.dtype(
 
 # --8<-- [start:receiver]
 from doppler.dsss import AsyncDsssReceiver
-from doppler.wfm import Ccsds415Frame
 
 
 def receive(regime: tuple, seed: int) -> tuple[np.ndarray, np.ndarray, int]:
@@ -210,7 +209,6 @@ def receive(regime: tuple, seed: int) -> tuple[np.ndarray, np.ndarray, int]:
         carrier_freq_hz=fc,
         fade_hold_s=FADE_HOLD_S,
         reacquire=True,
-        frame=Ccsds415Frame(),
         doppler_rate=DOPPLER_RATE_HZ_S,
     )
     cap = Stimulus(regime, seed)

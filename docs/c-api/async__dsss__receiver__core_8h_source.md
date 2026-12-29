@@ -44,6 +44,7 @@
 #include "doppler/frame_reader/frame_reader_core.h" /* jm:depends_on frame_reader */
 #include "doppler/frame_meter/frame_meter_core.h" /* jm:depends_on frame_meter */
 #include "doppler/wfm/wfm_frame.h" /* jm:header doppler/wfm/wfm_frame.h */
+#include "doppler/ccsds/ccsds_415_frame.h" /* jm:header doppler/ccsds/ccsds_415_frame.h */
 
 #ifdef __cplusplus
 extern "C"

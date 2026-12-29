@@ -1297,7 +1297,7 @@ stages are applied:
 | `first_field`, `n_fields` | The span it covers, by index; a derived field it fills is the **last** field of that span                                                                                                             |
 | `depth`                   | `rs`: codewords interleaved in the codeblock (`1 2 3 4 5 8`). `randomise`: **which** generator — `1` is 131.0-B-6 §10.4.1's 131071-bit sequence, `2` §10.4.2's legacy 255-bit one. `interleave`: rows |
 | `unit_bits`               | `interleave`: bits per permuted unit — `8` behind an `rs` stage, because RS is a code over `GF(256)`                                                                                                  |
-| `emit_num`, `emit_den`    | A stage that emits a new stream (`conv` is `2`, `1`). It must cover the whole frame, and there is at most one                                                                                         |
+| `emit_num`, `emit_den`    | A stage that emits a new stream (`conv` is `2`, `1`). It covers the whole frame and is the last stage that runs                                                                                         |
 
 The two randomisers are **not interchangeable on the air**: only the
 matching receiver derandomises a given waveform, which is why the stage
@@ -1317,7 +1317,8 @@ of them: `--data` fills the description's own `data:LEN` field.
 A frame whose stages cannot run over the spans they are given is refused
 before anything is generated, with the reason, never padded: an `rs` stage
 needs exactly `223 × depth` octets (virtual fill is not implemented), and an
-`interleave` stage a whole number of `depth × unit_bits` units.
+`interleave` stage a whole number of `depth × unit_bits` units. A stage after
+the convolutional code is refused too: put `conv` last.
 
 ```sh
 # 5 rows over 1784 + 256 = 2040 bits, 8 bits a unit: 2040 / 40 divides

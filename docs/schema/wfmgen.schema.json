@@ -566,7 +566,7 @@
               "emit_num": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "A stage that consumes the assembled frame and emits a DIFFERENT stream sets this: the output is n * emit_num / emit_den bits. 0 means the stage stays inside the frame. An emitting stage covers the WHOLE frame and a description may hold at most one — both properties of wfm_frame_assemble rather than rules invented for their own sake."
+                "description": "A stage that consumes the assembled frame and emits a DIFFERENT stream sets this: the output is n * emit_num / emit_den bits. 0 means the stage stays inside the frame. An emitting stage covers the WHOLE frame and is the last stage that runs: a stage after it is refused, because the frame it would work on is gone."
               },
               "emit_den": {
                 "type": "integer",

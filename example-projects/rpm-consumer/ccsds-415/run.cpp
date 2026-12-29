@@ -18,6 +18,11 @@ namespace
 
 constexpr size_t CHUNK = 2048;     // scene samples a chunk, before conversion
 constexpr size_t FRAME_OCTETS = 256; // of data in each frame
+// Samples a symbol, as received.
+constexpr double SPS = DP_CCSDS_415_FS / DP_CCSDS_415_SYM_TEST;
+// The longest frame there is, in symbols: its start sequence, header, data and
+// CRC, and ten more that are still on their way through the receiver.
+constexpr double LONGEST = 16 + 40 + 8 * DP_CCSDS_415_DATA_MAX + 16 + 10;
 constexpr double LEAD_IN_S = 0.05; // noise alone before the signal arrives
 
 // std::complex<float> is layout-compatible with float _Complex, so a
@@ -227,10 +232,40 @@ Run::read_frames ()
                                  all.size (), field, &v, nullptr);
         return v;
       };
-      last_frame = { data.size () / 8, header ("scid"), header ("vcid"),
-                     rows[i].inverted != 0 };
+      last_frame = { data.size () / 8, header ("scid"), header ("vcid") };
       frames_.push_back (std::move (data));
+      frames_at_.push_back (static_cast<double> (rows[i].at));
     }
+  if (!frames_due ())
+    bad_before_ = bad_frames ();
+}
+
+// Frames sent from the first good one on, less those that the receiver may
+// not have counted yet: it counts a bad frame once the longest there is could
+// have ended.
+size_t
+Run::frames_due () const
+{
+  const double since
+      = frames_at_.empty ()
+            ? -1.0
+            : static_cast<double> (n_) - frames_at_[0] - LONGEST * SPS;
+  return since < 0.0 ? 0 : 1 + static_cast<size_t> (since / frame_samples ());
+}
+
+size_t
+Run::missed_frames () const
+{
+  const size_t due = frames_due ();
+  if (!due)
+    return 0;
+  const double end
+      = frames_at_[0] + (static_cast<double> (due) - 0.5) * frame_samples ();
+  const auto good
+      = std::upper_bound (frames_at_.begin (), frames_at_.end (), end)
+        - frames_at_.begin ();
+  const size_t read = static_cast<size_t> (good) + bad_frames () - bad_before_;
+  return due > read ? due - read : 0;
 }
 
 double

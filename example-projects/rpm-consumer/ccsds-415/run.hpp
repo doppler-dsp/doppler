@@ -130,7 +130,6 @@ struct LastFrame
 {
   size_t octets = 0; // 0: none yet
   uint64_t scid = 0, vcid = 0;
-  bool inverted = false;
 };
 
 // One carrier's run: the scene, the receiver, its telemetry and capture.
@@ -167,6 +166,8 @@ public:
   {
     return dp_async_dsss_receiver_get_bad_frames (rx_.get ());
   }
+  // Frames sent and not read at all, as far as the receiver has settled.
+  size_t missed_frames () const;
   // The receiver's time per sample so far, ns.
   double
   mean_proc_ns () const
@@ -196,6 +197,8 @@ private:
   std::vector<uint8_t> locked_;                // of each symbol
   std::vector<uint64_t> reached_;              // and the sample it came by
   std::vector<std::vector<uint8_t> > frames_;  // the data of each good frame
+  std::vector<double> frames_at_; // and the sample each began on
+  size_t bad_before_ = 0;         // bad frames before the first good one
   size_t polarity_from_ = SIZE_MAX; // the first symbol with a known sign
   uint64_t n_ = 0;                  // samples received
   size_t chunks_ = 0;
@@ -204,6 +207,13 @@ private:
   void build_scene ();
   size_t next_samples ();
   void read_frames ();
+  size_t frames_due () const;
+  double
+  frame_samples () const // from one frame to the next
+  {
+    return static_cast<double> (sent_.period) * DP_CCSDS_415_FS
+           / DP_CCSDS_415_SYM_TEST;
+  }
   double arrival_s (size_t symbol) const;
   void score_bits (Result &r, size_t from, long &lag) const;
   void score_frames (Result &r, long first, long last) const;

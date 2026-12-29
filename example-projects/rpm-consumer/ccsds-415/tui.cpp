@@ -310,7 +310,7 @@ document (const ccsds415::Run &run, double cn0, double esn0_db, int width,
                            row ("Frames", n (good + failed)),
                            row ("  passed CRC", n (good)),
                            row ("  failed CRC", bad (failed)),
-                           row ("Missed", NONE),
+                           row ("Missed", bad (run.missed_frames ())),
                        })
                        | size (WIDTH, EQUAL, inside);
   const Element right
@@ -319,8 +319,6 @@ document (const ccsds415::Run &run, double cn0, double esn0_db, int width,
             row ("Spacecraft / channel",
                  last (std::to_string (fr.scid) + " / "
                        + std::to_string (fr.vcid))),
-            row ("Polarity", last (fr.inverted ? "inverted" : "normal")),
-            row ("Symbol slips", NONE),
         })
         | size (WIDTH, EQUAL, inside);
   const Element frames

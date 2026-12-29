@@ -857,8 +857,9 @@ symbol are **non-integer** and symbol edges land mid-code:
 chip[i] = code[i mod code_len] ^ data[floor(i / chips_per_symbol)]
 ```
 
-Adding `symbol_rate=` (Hz) to a `dsss` source selects this mode. There is no
-preamble/sync/CRC frame — only the spreading code and the outer data clock:
+Adding `symbol_rate=` (Hz) to a `dsss` source selects this mode. By itself it
+is only the spreading code and the outer data clock. The stream has frames when
+it is given a [frame description](#a-frame-description-on-the-stream):
 
 ```python
 import numpy as np
@@ -886,16 +887,17 @@ these numbers, spanning `1137, 1137, 1136` chips in a repeating cycle with
 boundaries falling inside a code period. Unlike a burst, the stream has no
 intrinsic length, so `num_samples` (`--count`) is honoured verbatim.
 
-#### Three data sources
+#### Four data sources
 
-The data modulating the code has three legitimate origins, selected the same
+The data modulating the code has four legitimate origins, selected the same
 way on every face:
 
-| source             | selector                               | what it emits                                                                            |
-| ------------------ | -------------------------------------- | ---------------------------------------------------------------------------------------- |
-| **PRBS** (default) | —                                      | bits from the source's seeded PN — endless, and a receiver regenerates them to score BER |
-| **code-only**      | `dsss_code_only=True` (`--code-only`)  | constant bit 0 → the pure spreading code, `+code` polarity, no data transitions          |
-| **data**           | `data=` (`--data`, `--data-from-file`) | a data source, one bit per data symbol, sent once                                        |
+| source             | selector                               | what it emits                                                                                       |
+| ------------------ | -------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| **PRBS** (default) | —                                      | bits from the source's seeded PN — endless, and a receiver regenerates them to score BER            |
+| **code-only**      | `dsss_code_only=True` (`--code-only`)  | constant bit 0 → the pure spreading code, `+code` polarity, no data transitions                     |
+| **data**           | `data=` (`--data`, `--data-from-file`) | a data source, one bit per data symbol, sent once                                                   |
+| **frames**         | `frame=` (`--frame FILE`)              | a described frame after frame, one bit per data symbol, each over the next chunk of the data source |
 
 The default **PRBS** is the useful one for a stream with no finite truth
 array: the data is a pure function of `(pn_poly, seed, pn_length, lfsr)`, so a
@@ -924,6 +926,37 @@ assert np.array_equal(np.sign(xc[centres].real).astype(int), 1 - 2 * chip)
 (`--seed-advance all` makes the per-epoch signal seed `seed + epoch`, so a
 long multi-epoch scorer must track the epoch; the safe scoring modes are the
 default `none` and `noise`. Code-only and payload are seed-independent.)
+
+#### A frame description on the stream
+
+A burst's `--acq-code`, `--sync` and `--crc` do not apply here. `frame=`
+(`--frame FILE`) describes the frames instead, and the stream sends them one
+after another, one bit a data symbol, each over the next chunk of the data
+source:
+
+```python
+from doppler.wfm import Ccsds415Frame
+
+frame = Ccsds415Frame(4)                 # 4 data octets a frame
+data = np.random.default_rng(1).integers(0, 2, 3 * 32, dtype=np.uint8)
+sent = Segment(
+    type="dsss", fs=fs, sps=spc, symbol_rate=2700.0, data_code=code,
+    snr=100.0, snr_mode="fs", frame=frame, data=data,
+)
+xd = Composer([sent]).compose()
+
+bits = np.concatenate([frame.bits(d) for d in data.reshape(3, 32)])
+i = np.arange(len(xd) // spc)            # one entry per chip
+sym = np.floor(i / cps).astype(int)
+i, sym = i[sym < len(bits)], sym[sym < len(bits)]
+chip = code.astype(int)[i % len(code)] ^ bits[sym]
+signs = np.sign(xd[i * spc + spc // 2].real).astype(int)
+assert np.array_equal(signs, 1 - 2 * chip)
+```
+
+`Ccsds415Frame` is the CCSDS 415.1-B-1 forward link's: a gap of code alone, the
+acquisition and start sequences, and a transfer frame with its CRC. Any other
+`FrameDesc` goes the same way.
 
 #### A code-only window in every frame
 
@@ -992,9 +1025,11 @@ wfmgen --type dsss --fs 6138000 --sps 2 --seed 1 \
 `--data`/`--data-from-file` selects a data source. Incompatible combinations
 are rejected (exit 2), not silently ignored: `--symbol-rate` with the
 burst-frame flags (`--acq-code`, `--sync`, `--crc`), `--code-only` together
-with a data source, a code-only window off a continuous stream, without
-`--frame-symbols`, longer than its frame, beside `--code-only`, or filling a
-frame that has a data source, a `--frame-symbols` without a window, `--symbol-rate` without `--data-code`, a non-positive
+with a data source or a `--frame`, a code-only window off a continuous stream,
+without `--frame-symbols`, longer than its frame, beside `--code-only`, beside
+a `--frame` whose description has a `gap` field, or filling a frame that has
+data to send, a `--frame-symbols` without a window, `--symbol-rate` without
+`--data-code`, a non-positive
 `--symbol-rate`, and a chip rate `fs / sps` below `--symbol-rate`. A stream
 sends at least one chip per data symbol, so the default `--fs 1.0` (a
 normalised rate) with a `--symbol-rate` in Hz is refused, naming the three

@@ -1820,8 +1820,9 @@ int dp_wfm_source_data_is_stream(const dp_wfm_source_t *src);
  * - **A dsss burst**: its chips times `sps` (samples per chip), per burst.
  * - **Continuous dsss**: a frame is the carried description's bits, and
  *   with no description one data bit. Each bit is one data symbol, and the
- *   run is every chip up to the symbol after the last of them, at `fs / sps / symbol_rate` chips per symbol
- *   -- not a whole number, so not a product -- times `sps`. Every symbol
+ *   run is every chip up to the symbol after the last of them, at
+ *   `fs / sps / symbol_rate` chips per symbol -- not a whole number, so not
+ *   a product -- times `sps`. Every symbol
  *   carries data unless a code-only window is set; then the data pauses
  *   through each frame's first `code_only_symbols`, and the run counts
  *   every window before the last data symbol (not one after it).

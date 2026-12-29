@@ -338,8 +338,8 @@ window_error (const dp_wfm_source_t *src)
            "again: drop the two, or describe the frame without its gap";
   if (w == f && (has_data (src) || src->frame))
     return "code_only_symbols equal to frame_symbols leaves no data "
-           "symbol, so the data source would never be sent: shorten the "
-           "window";
+           "symbol, so the data source or the frame would never be sent: "
+           "shorten the window";
   return NULL;
 }
 

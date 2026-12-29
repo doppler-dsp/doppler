@@ -105,6 +105,7 @@ KEPT = {
     "M_PI": "POSIX's, defined where <math.h> leaves it out",
     "MAP_ANONYMOUS": "the system's, defined where only MAP_ANON exists",
     "SYS_memfd_create": "the kernel's, defined where libc leaves it out",
+    "NOMINMAX": "the Windows SDK's switch, read by windows.h",
     "WIN32_LEAN_AND_MEAN": "the Windows SDK's switch, read by windows.h",
     "_WIN32_WINNT": "the Windows SDK's switch, read by windows.h",
 }

@@ -1,10 +1,10 @@
 
 
-# Struct dp\_ber\_interval\_t
+# Struct dp\_rate\_interval\_t
 
 
 
-[**ClassList**](annotated.md) **>** [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md)
+[**ClassList**](annotated.md) **>** [**dp\_rate\_interval\_t**](structdp__rate__interval__t.md)
 
 
 
@@ -102,7 +102,7 @@ Under inverse binomial sampling the trials `N` are the random variable, not the 
 ### variable conf 
 
 ```C++
-double dp_ber_interval_t::conf;
+double dp_rate_interval_t::conf;
 ```
 
 
@@ -120,7 +120,7 @@ Confidence level used.
 ### variable errors 
 
 ```C++
-size_t dp_ber_interval_t::errors;
+size_t dp_rate_interval_t::errors;
 ```
 
 
@@ -138,7 +138,7 @@ size_t dp_ber_interval_t::errors;
 ### variable hi 
 
 ```C++
-double dp_ber_interval_t::hi;
+double dp_rate_interval_t::hi;
 ```
 
 
@@ -156,7 +156,7 @@ Upper confidence limit.
 ### variable lo 
 
 ```C++
-double dp_ber_interval_t::lo;
+double dp_rate_interval_t::lo;
 ```
 
 
@@ -174,7 +174,7 @@ Lower confidence limit.
 ### variable p\_hat 
 
 ```C++
-double dp_ber_interval_t::p_hat;
+double dp_rate_interval_t::p_hat;
 ```
 
 
@@ -192,7 +192,7 @@ Point estimate: unbiased `(r-1)/(N-1)` for r &gt;= 2, `r/N` at r = 1, 0 at r = 0
 ### variable rel 
 
 ```C++
-double dp_ber_interval_t::rel;
+double dp_rate_interval_t::rel;
 ```
 
 
@@ -210,7 +210,7 @@ Relative standard error `1/sqrt(r)`.
 ### variable symbols 
 
 ```C++
-size_t dp_ber_interval_t::symbols;
+size_t dp_rate_interval_t::symbols;
 ```
 
 

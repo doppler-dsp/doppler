@@ -23,7 +23,6 @@ Here are the classes, structs, unions and interfaces with brief descriptions:
 * **struct** [**dp\_bch\_codec\_state\_t**](structdp__bch__codec__state__t.md) _One code, and whether its decoder corrects._     
 * **struct** [**dp\_bch\_t**](structdp__bch__t.md) _A code and the sizes that follow from it._     
 * **struct** [**dp\_ber\_align\_t**](structdp__ber__align__t.md) _Where the recovered stream sits against truth, and how sure._     
-* **struct** [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) _A rate with its exact interval. Assert on_ `lo` _, never on_`p_hat` _._    
 * **struct** [**dp\_ber\_lock\_window\_t**](structdp__ber__lock__window__t.md) _When a link locked, and whether it then stayed locked._     
 * **struct** [**dp\_ber\_loss\_t**](structdp__ber__loss__t.md) _Es/N0 lost against the coherent bound, with its interval._     
 * **struct** [**dp\_ber\_meter\_report\_t**](structdp__ber__meter__report__t.md) _An error rate with what is needed to believe it._     
@@ -146,6 +145,7 @@ Here are the classes, structs, unions and interfaces with brief descriptions:
 * **struct** [**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) _PolynomialPhaseEstimator state (FFT plan + rate grid + scratch)._     
 * **struct** [**dp\_psd\_kernel\_t**](structdp__psd__kernel__t.md) _PSD's per-frame kernel: one frame of n samples in, nfft DC-centred power bins out, and their reading against the full-scale reference._     
 * **struct** [**dp\_psd\_state\_t**](structdp__psd__state__t.md) _PSD state. Allocate with_ [_**dp\_psd\_create()**_](psd__core_8h.md#function-dp_psd_create) _._    
+* **struct** [**dp\_rate\_interval\_t**](structdp__rate__interval__t.md) _A rate with its exact interval. Assert on_ `lo` _, never on_`p_hat` _._    
 * **struct** [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) _The symbol-timing loop, independent of what feeds it._     
 * **struct** [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) _RateSync state: a matched-filter cascade and the timing loop._     
 * **struct** [**dp\_ratesync\_tlm\_t**](structdp__ratesync__tlm__t.md) _Telemetry attachment: a borrowed context + this object's probe ids. NULL ctx (the default) means detached — every probe site is then one predicted-not-taken branch per recovered symbol._     

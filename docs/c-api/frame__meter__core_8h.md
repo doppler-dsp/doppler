@@ -65,7 +65,7 @@ _Frame outcomes accumulated across a record: FER, and sync detection._ [More...]
 |  void | [**dp\_frame\_meter\_add**](#function-dp_frame_meter_add) ([**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state, int sync\_ok, int crc) <br>_Record one frame's outcome._  |
 |  [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* | [**dp\_frame\_meter\_create**](#function-dp_frame_meter_create) (size\_t target\_errors, double conf) <br>_Create an accumulator._  |
 |  void | [**dp\_frame\_meter\_destroy**](#function-dp_frame_meter_destroy) ([**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Release the meter._  |
-|  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_frame\_meter\_fer**](#function-dp_frame_meter_fer) (const [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Frame error rate with its exact interval._  |
+|  [**dp\_rate\_interval\_t**](structdp__rate__interval__t.md) | [**dp\_frame\_meter\_fer**](#function-dp_frame_meter_fer) (const [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Frame error rate with its exact interval._  |
 |  size\_t | [**dp\_frame\_meter\_get\_crc\_passed**](#function-dp_frame_meter_get_crc_passed) (const [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Frames whose CRC checked._  |
 |  int | [**dp\_frame\_meter\_get\_enough**](#function-dp_frame_meter_get_enough) (const [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Non-zero once_ `target_errors` _frame errors have accumulated._ |
 |  size\_t | [**dp\_frame\_meter\_get\_errors**](#function-dp_frame_meter_get_errors) (const [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Frames not delivered: no sync, or a failed CRC._  |
@@ -75,7 +75,7 @@ _Frame outcomes accumulated across a record: FER, and sync detection._ [More...]
 |  void | [**dp\_frame\_meter\_reset**](#function-dp_frame_meter_reset) ([**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Clear every counter; the configuration is untouched._  |
 |  int | [**dp\_frame\_meter\_set\_state**](#function-dp_frame_meter_set_state) ([**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state, const void \* blob) <br>_Restore the four running counters from_ `blob` _._ |
 |  size\_t | [**dp\_frame\_meter\_state\_bytes**](#function-dp_frame_meter_state_bytes) (const [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Serialized-state byte size._  |
-|  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_frame\_meter\_sync\_miss**](#function-dp_frame_meter_sync_miss) (const [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Sync MISS rate with its exact interval._  |
+|  [**dp\_rate\_interval\_t**](structdp__rate__interval__t.md) | [**dp\_frame\_meter\_sync\_miss**](#function-dp_frame_meter_sync_miss) (const [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Sync MISS rate with its exact interval._  |
 
 
 
@@ -268,7 +268,7 @@ void dp_frame_meter_destroy (
 
 _Frame error rate with its exact interval._ 
 ```C++
-dp_ber_interval_t dp_frame_meter_fer (
+dp_rate_interval_t dp_frame_meter_fer (
     const dp_frame_meter_state_t * state
 ) 
 ```
@@ -633,7 +633,7 @@ envelope + four uint64 counters.
 
 _Sync MISS rate with its exact interval._ 
 ```C++
-dp_ber_interval_t dp_frame_meter_sync_miss (
+dp_rate_interval_t dp_frame_meter_sync_miss (
     const dp_frame_meter_state_t * state
 ) 
 ```

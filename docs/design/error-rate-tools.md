@@ -113,14 +113,14 @@ the module exists to prevent. Nobody needs it:
 `dp_ber_meter_detect()` is `align()` without the memory, and nothing outside
 the meter calls it.
 
-**Two intervals, for two experiments.** `BerInterval` is for a run that stops
+**Two intervals, for two experiments.** `RateInterval` is for a run that stops
 on an error count. A run of a fixed number of trials needs another: the Wilson
 score interval, which keeps its coverage at no successes and at all successes.
 It is not about bit errors, so it lives in `detection`, beside the Pd and Pfa
 functions whose results it is quoted with. It takes a confidence, not a normal
 quantile. Each header says in one line why the other exists.
 
-**No limit is above one.** `BerInterval` treats errors as rare, and at 1 error in
+**No limit is above one.** `RateInterval` treats errors as rare, and at 1 error in
 3 its upper limit was above that
 ([#4120](https://github.com/doppler-dsp/doppler/issues/4120)). It now stops at
 one. No true rate lies higher, so the cap takes nothing from its coverage.

@@ -47,7 +47,7 @@ extern "C"
     double conf;    
     size_t errors;  
     size_t symbols; 
-  } dp_ber_interval_t;
+  } dp_rate_interval_t;
 
   /* SSOT: enum=ber_align_refusal */
   enum
@@ -132,7 +132,7 @@ extern "C"
   size_t dp_ber_settle_from (size_t budget, int64_t timing_lock,
                              int64_t carrier_lock);
 
-  dp_ber_interval_t dp_ber_confidence (size_t errors, size_t symbols, double conf);
+  dp_rate_interval_t dp_ber_confidence (size_t errors, size_t symbols, double conf);
 
 #ifdef __cplusplus
 }

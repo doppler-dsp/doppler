@@ -784,10 +784,10 @@ main (void)
   /* loss(): the rate and both limits, each through the theory curve, at the
      meter's own constellation and confidence. */
   {
-    obj->errors               = 40;
-    obj->symbols              = 20000;
-    const dp_ber_interval_t r = dp_ber_meter_ser (obj);
-    dp_ber_loss_t           l = dp_ber_meter_loss (obj, 12.0);
+    obj->errors                = 40;
+    obj->symbols               = 20000;
+    const dp_rate_interval_t r = dp_ber_meter_ser (obj);
+    dp_ber_loss_t            l = dp_ber_meter_loss (obj, 12.0);
     DP_CHECK (l.loss_db == dp_ber_loss_db (obj->m, 12.0, r.p_hat));
     DP_CHECK (l.lo == dp_ber_loss_db (obj->m, 12.0, r.lo));
     DP_CHECK (l.hi == dp_ber_loss_db (obj->m, 12.0, r.hi));

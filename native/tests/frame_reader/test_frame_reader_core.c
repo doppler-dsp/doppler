@@ -335,7 +335,7 @@ test_bad_and_none (void)
   DP_CHECK (dp_frame_reader_push (r, S + due - 1, 1) == 0);
   DP_CHECK_MSG (dp_frame_reader_get_bad_frames (r) == 1,
                 "one longest frame after its start it counts");
-  const dp_ber_interval_t f = dp_frame_reader_fer (r);
+  const dp_rate_interval_t f = dp_frame_reader_fer (r);
   DP_CHECK (f.errors == 1 && f.hi > f.lo);
 
   /* a wrong version, a wrong spare bit, a length no frame has: no frame */
@@ -1116,7 +1116,7 @@ test_unchecked_and_refused (void)
   /* a hundred of them: from one, the upper end would be 1 either way */
   for (int i = 1; i < 100; i++)
     DP_CHECK (dp_frame_reader_push (r, S, n_s) == 1);
-  const dp_ber_interval_t none = dp_frame_reader_fer (r);
+  const dp_rate_interval_t none = dp_frame_reader_fer (r);
   DP_CHECK_MSG (none.lo == 0.0 && none.hi == 1.0,
                 "with nothing checked the rate is not known");
 

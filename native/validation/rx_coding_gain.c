@@ -573,7 +573,7 @@ run_point (double esn0_db, const uint8_t *frames, const uint8_t *tx_cadu,
      test would read them. */
   if (res.payload_bits > 0)
     {
-      dp_ber_interval_t ci
+      dp_rate_interval_t ci
           = dp_ber_confidence (res.payload_errs, res.payload_bits, CONF);
       double p    = ci.hi > 0.0 ? ci.hi : 1.0;
       res.gain_db = dp_ber_esn0_db_for_ser (2, p) - res.ebn0_db;

@@ -113,18 +113,9 @@ params = [{ name = "i", type = "size_t" }]
 [[frame_reader.methods]]
 name = "fer"
 arg_type = "void"
-return_type = "dp_ber_interval_t"
-result_fields = [
-    {name = "p_hat", type = "double"},
-    {name = "lo", type = "double"},
-    {name = "hi", type = "double"},
-    {name = "rel", type = "double"},
-    {name = "conf", type = "double"},
-    {name = "errors", type = "size_t"},
-    {name = "symbols", type = "size_t"},
-]
+return_type = "dp_rate_interval_t"
 single = true
-record_name = "BerInterval"
+record_name = "RateInterval"
 record_doc = "Error-rate point estimate with a Gamma/chi-square confidence interval. Assert on `lo`, never `p_hat`."
 record_module = "doppler.ber"
 

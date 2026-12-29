@@ -74,7 +74,7 @@ typedef struct
 {
   double sent, right, wrong; /* wrong: given out, and not what was sent */
   double bad;                /* counted bad before end() */
-  dp_ber_interval_t fer;
+  dp_rate_interval_t fer;
 } counts_t;
 
 /* Writes one frame with its data; returns the bits from the marker on. */

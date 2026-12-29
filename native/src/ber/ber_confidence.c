@@ -8,12 +8,12 @@
 #include <limits.h>
 #include <math.h>
 
-dp_ber_interval_t
+dp_rate_interval_t
 dp_ber_confidence (size_t errors, size_t symbols, double conf)
 {
-  dp_ber_interval_t c;
-  double            alpha, eta;
-  int               r;
+  dp_rate_interval_t c;
+  double             alpha, eta;
+  int                r;
 
   if (!(conf > 0.0) || !(conf < 1.0))
     conf = DP_BER_CONF;

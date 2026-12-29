@@ -98,8 +98,8 @@ main (void)
   printf ("lost             %+.2f dB (%+.2f to %+.2f)\n", rep.loss_db,
           rep.loss_lo, rep.loss_hi);
   {
-    const dp_ber_interval_t r    = dp_frame_meter_fer (fer);
-    const double            want = 1.0 - pow (1.0 - rep.theory_ber, FRAME);
+    const dp_rate_interval_t r    = dp_frame_meter_fer (fer);
+    const double             want = 1.0 - pow (1.0 - rep.theory_ber, FRAME);
     printf ("frame error rate %.3f (%.3f to %.3f), expected %.3f\n", r.p_hat,
             r.lo, r.hi, want);
     /* Nothing is lost in an ideal channel, and the meters say so. */

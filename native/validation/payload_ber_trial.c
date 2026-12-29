@@ -1437,7 +1437,7 @@ main (int argc, char **argv)
            "%zu, %zu delivered; inverted after the declaration %zu\n",
            t_decl, t0, d_pre, d_pre_deliv, d_inv);
   {
-    const dp_ber_interval_t r = dp_frame_meter_fer (fer);
+    const dp_rate_interval_t r = dp_frame_meter_fer (fer);
     fprintf (stderr,
              "finder: %zu frames after the lock, %zu found in place, %zu "
              "missed, %zu misplaced, %zu false; FECF failed on %zu of those "

@@ -704,12 +704,12 @@ verdict_of (const dp_ber_meter_state_t *s, const dp_ber_meter_report_t *r)
 dp_ber_meter_report_t
 dp_ber_meter_report (dp_ber_meter_state_t *s, double esn0_db)
 {
-  const dp_ber_interval_t se   = dp_ber_meter_ser (s);
-  const dp_ber_interval_t be   = dp_ber_meter_ber (s);
-  const dp_ber_loss_t     loss = dp_ber_meter_loss (s, esn0_db);
-  const double            esn0 = pow (10.0, esn0_db / 10.0);
-  const double            n    = (double)s->checked;
-  dp_ber_meter_report_t   r;
+  const dp_rate_interval_t se   = dp_ber_meter_ser (s);
+  const dp_rate_interval_t be   = dp_ber_meter_ber (s);
+  const dp_ber_loss_t      loss = dp_ber_meter_loss (s, esn0_db);
+  const double             esn0 = pow (10.0, esn0_db / 10.0);
+  const double             n    = (double)s->checked;
+  dp_ber_meter_report_t    r;
 
   r.ser        = se.p_hat;
   r.ser_lo     = se.lo;
@@ -794,20 +794,20 @@ dp_ber_meter_get_enough (const dp_ber_meter_state_t *s)
   return s->errors >= s->target_errors;
 }
 
-dp_ber_interval_t
+dp_rate_interval_t
 dp_ber_meter_interval (const dp_ber_meter_state_t *s, size_t errors,
                        size_t symbols)
 {
   return dp_ber_confidence (errors, symbols, s->conf);
 }
 
-dp_ber_interval_t
+dp_rate_interval_t
 dp_ber_meter_ser (const dp_ber_meter_state_t *s)
 {
   return dp_ber_confidence (s->errors, s->symbols, s->conf);
 }
 
-dp_ber_interval_t
+dp_rate_interval_t
 dp_ber_meter_ber (const dp_ber_meter_state_t *s)
 {
   return dp_ber_confidence (s->bit_errors, s->bits, s->conf);
@@ -1031,8 +1031,8 @@ dp_ber_meter_get_align_refusal (const dp_ber_meter_state_t *s)
 dp_ber_loss_t
 dp_ber_meter_loss (const dp_ber_meter_state_t *s, double esn0_db)
 {
-  const dp_ber_interval_t r = dp_ber_meter_ser (s);
-  dp_ber_loss_t           o;
+  const dp_rate_interval_t r = dp_ber_meter_ser (s);
+  dp_ber_loss_t            o;
   o.loss_db = dp_ber_loss_db (s->m, esn0_db, r.p_hat);
   o.lo      = dp_ber_loss_db (s->m, esn0_db, r.lo);
   o.hi      = dp_ber_loss_db (s->m, esn0_db, r.hi);

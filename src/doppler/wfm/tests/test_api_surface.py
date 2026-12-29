@@ -91,7 +91,7 @@ COVERAGE: dict[str, str] = {
     "FrameCheck": "test_frame.py",
     # frames out of a stream, and the interval its fer() answers with
     "FrameReader": "test_frame_reader.py",
-    "BerInterval": "test_frame_reader.py",
+    "RateInterval": "test_frame_reader.py",
     # transport / IO handles
     "Writer": "TestReaderWriter",
     "Reader": "TestReaderWriter",

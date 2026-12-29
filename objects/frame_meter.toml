@@ -44,39 +44,21 @@ params = [{ name = "sync_ok", type = "int" }, { name = "crc", type = "int" }]
 
 [[frame_meter.methods]]
 name = "fer"
-doc = "Frame error rate with its exact interval, as a BerInterval. Assert on `lo`, never on `p_hat`: comparing the lower limit against a spec is the form that cannot flake on counting noise. A frame that was never detected counts as an error -- a frame you did not detect is a frame you did not deliver."
+doc = "Frame error rate with its exact interval, as a RateInterval. Assert on `lo`, never on `p_hat`: comparing the lower limit against a spec is the form that cannot flake on counting noise. A frame that was never detected counts as an error -- a frame you did not detect is a frame you did not deliver."
 arg_type = "void"
-return_type = "dp_ber_interval_t"
-result_fields = [
-    {name = "p_hat", type = "double"},
-    {name = "lo", type = "double"},
-    {name = "hi", type = "double"},
-    {name = "rel", type = "double"},
-    {name = "conf", type = "double"},
-    {name = "errors", type = "size_t"},
-    {name = "symbols", type = "size_t"},
-]
+return_type = "dp_rate_interval_t"
 single = true
-record_name = "BerInterval"
+record_name = "RateInterval"
 record_doc = "Error-rate point estimate with a Gamma/chi-square confidence interval. Assert on `lo`, never `p_hat`."
 record_module = "doppler.ber"
 
 [[frame_meter.methods]]
 name = "sync_miss"
-doc = "Sync MISS rate with its exact interval, as a BerInterval. Reported as a miss rather than a detection rate so it is an ERROR rate like every other number in this module and the same interval applies unchanged. This is what turns 'is this sync word long enough at this Es/N0' into a measurement rather than a judgement."
+doc = "Sync MISS rate with its exact interval, as a RateInterval. Reported as a miss rather than a detection rate so it is an ERROR rate like every other number in this module and the same interval applies unchanged. This is what turns 'is this sync word long enough at this Es/N0' into a measurement rather than a judgement."
 arg_type = "void"
-return_type = "dp_ber_interval_t"
-result_fields = [
-    {name = "p_hat", type = "double"},
-    {name = "lo", type = "double"},
-    {name = "hi", type = "double"},
-    {name = "rel", type = "double"},
-    {name = "conf", type = "double"},
-    {name = "errors", type = "size_t"},
-    {name = "symbols", type = "size_t"},
-]
+return_type = "dp_rate_interval_t"
 single = true
-record_name = "BerInterval"
+record_name = "RateInterval"
 record_doc = "Error-rate point estimate with a Gamma/chi-square confidence interval. Assert on `lo`, never `p_hat`."
 record_module = "doppler.ber"
 

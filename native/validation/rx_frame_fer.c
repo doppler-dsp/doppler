@@ -149,25 +149,25 @@ typedef struct
 /** @brief Everything needed to defend all four numbers at one point. */
 typedef struct
 {
-  dp_ber_report_t   rep;     /**< SER/BER, EVM, M2M4, theory — the trio.    */
-  int               bursts;  /**< Bursts consumed.                          */
-  int               clipped; /**< Any burst clipped the front end.          */
-  int               unsettled;    /**< Bursts whose window never settled.    */
-  int               unaligned;    /**< Bursts settled but never aligned.     */
-  int               framed;       /**< The frame can carry frame statistics. */
-  int               frame_enough; /**< The FRAME error target was reached.  */
-  size_t            frame_bits;   /**< Bits in one frame.                    */
-  size_t            sync_bits;    /**< Symbols in the sync word, 0 if none.  */
-  size_t            prot_bits;    /**< Bits the CRC protects (payload+CRC).  */
-  size_t            frames;       /**< Frames attempted.                     */
-  size_t            sync_detected;
-  size_t            crc_passed;
-  dp_ber_interval_t fer;       /**< Frame error rate, exact interval.     */
-  dp_ber_interval_t sync_miss; /**< Sync MISS rate, exact interval.       */
-  double            crc_fail;  /**< CRC failures among DETECTED frames.   */
-  double            crc_fail_pred; /**< `1-(1-BER)^prot_bits`.              */
-  double            fer_pred;      /**< The FER those two imply.            */
-  const char       *refused;       /**< Non-NULL: not measurable, and why.  */
+  dp_ber_report_t    rep;     /**< SER/BER, EVM, M2M4, theory — the trio.    */
+  int                bursts;  /**< Bursts consumed.                          */
+  int                clipped; /**< Any burst clipped the front end.          */
+  int                unsettled; /**< Bursts whose window never settled.    */
+  int                unaligned; /**< Bursts settled but never aligned.     */
+  int                framed;    /**< The frame can carry frame statistics. */
+  int                frame_enough; /**< The FRAME error target was reached.  */
+  size_t             frame_bits; /**< Bits in one frame.                    */
+  size_t             sync_bits;  /**< Symbols in the sync word, 0 if none.  */
+  size_t             prot_bits;  /**< Bits the CRC protects (payload+CRC).  */
+  size_t             frames;     /**< Frames attempted.                     */
+  size_t             sync_detected;
+  size_t             crc_passed;
+  dp_rate_interval_t fer;       /**< Frame error rate, exact interval.     */
+  dp_rate_interval_t sync_miss; /**< Sync MISS rate, exact interval.       */
+  double             crc_fail;  /**< CRC failures among DETECTED frames.   */
+  double             crc_fail_pred; /**< `1-(1-BER)^prot_bits`.              */
+  double             fer_pred;      /**< The FER those two imply.            */
+  const char        *refused;       /**< Non-NULL: not measurable, and why.  */
 } rx_frame_result_t;
 
 /**

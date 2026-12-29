@@ -47,13 +47,13 @@ from .stage_kinds import (  # noqa: E402
 )
 from .wfm import (  # noqa: E402
     PN,
-    BerInterval,
     Ccsds415Frame,
     Frame,
     FrameCheck,
     FrameDesc,
     FrameReader,
     Gold,
+    RateInterval,
     _sweep_ends,
     _SynthEngine,
     bpsk_map,
@@ -138,7 +138,7 @@ __all__ = [
     "STAGE_USER",
     "zadoff_chu",
     "Ccsds415Frame",
-    "BerInterval",
     "FrameReader",
     "STAGE_BCH",
+    "RateInterval",
 ]

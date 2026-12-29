@@ -111,7 +111,7 @@ size_t dp_frame_reader_frame_data (const dp_frame_reader_state_t *state,
                                    uint8_t *out, size_t max_out,
                                    const char **why);
 
-dp_ber_interval_t dp_frame_reader_fer (const dp_frame_reader_state_t *state);
+dp_rate_interval_t dp_frame_reader_fer (const dp_frame_reader_state_t *state);
 
 size_t dp_frame_reader_get_good_frames (const dp_frame_reader_state_t *state);
 size_t dp_frame_reader_get_bad_frames (const dp_frame_reader_state_t *state);

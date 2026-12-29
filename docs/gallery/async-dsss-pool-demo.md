@@ -41,18 +41,20 @@ idle, and the search seeds it again.
     the signals already held. That is inside the limit the design declares for
     emitters on different carriers, 17 dB
     ([the design, §8.2](../design/async-dsss-receiver.md#82-the-near-far-limit-declared)).
-    D's data is read back too, with 26 of its 2,691 bits wrong in this run.
-- **Each receiver gives its emitter's data.** Every emitter sends its own, and
-    each is read back from the symbols of the receiver that held it. The script
-    prints how many bits were wrong.
+    D's frames are read too, though some fail their check: 4 of 10 were good in this
+    run.
+- **Each receiver gives its emitter's frames.** Every emitter sends its own data under
+    its own spacecraft number. A good frame says whose it is, and holds what that
+    emitter sent at that time. The script prints how many were read.
 
 This is one noise draw, seed 5.
 
 ## How it is built
 
 Each emitter is [`wfm.Synth`][doppler.wfm.Synth] in continuous DSSS mode, sending
-its own data framed as the link frames it: each frame opens with symbols of code
-alone. [`resample.RateConverter`][doppler.resample.RateConverter] takes it to the
+one [`Ccsds415Frame`][doppler.wfm.Ccsds415Frame] after another: each opens with 275
+symbols of code alone, and carries two octets of data, so many go by in a few seconds.
+[`resample.RateConverter`][doppler.resample.RateConverter] takes it to the
 capture's rate, and [`impairment.DopplerChannel`][doppler.impairment.DopplerChannel]
 moves its carrier and its code together, climbing at the fastest rate the link
 allows. [`source.AWGN`][doppler.source.AWGN] adds the noise. A is at
@@ -75,21 +77,11 @@ status is as of the last whole group. The script pushes one group at a time,
 The checks identify the emitter each receiver holds by its code phase, and
 assert the claims above from the pool's own reports.
 
-Each emitter's data is measured with [`ber.BerMeter`][doppler.ber.BerMeter]. The meter
-is given what the emitter sent, and finds where the received symbols lie in it by
-detecting a marker, 256 of the emitter's data symbols, against a false-alarm limit.
-If it detects none, it refuses and the demo fails. Two markers, one near each end of
-what was received, must give the same place: a symbol lost or repeated between them
-would move the second. The meter then counts the wrong bits over the data symbols, and
-gives the rate with its confidence interval.
-
-A carrier lock is known only to a half turn. Each of the pool's receivers settles it
-from the first code-only opening after its symbol lock, and says so in
-`status().polarity_known`
-([the design, §4.13](../design/async-dsss-receiver.md#413-the-code-only-reference-the-polarity-from-the-window)).
-From then on its bits are the right way round, and the measurement starts: once
-`status().locked` is up and the polarity is known. The marker's phase is a check on
-the pool: an inverted emitter fails the run.
+The pool reads the frames itself. After each push, `frames(i)` has a row for every good
+frame of receiver `i` that ended in it, `frame_data(i, j)` that frame's data and
+`frame_bits(i, j)` all of it, which is where the spacecraft number is read. Nothing has
+to be aligned or turned the right way up first:
+[Reading frames](../guide/reading-frames.md) has the rest.
 
 ```python
 --8<-- "src/doppler/examples/async_dsss_pool_demo.py:validate"

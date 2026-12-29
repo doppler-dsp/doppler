@@ -28,9 +28,11 @@ nothing here describes what those satellites send.
 - **Each satellite is held by one receiver.** The receiver locks, and the code-only
     opening of the next frame gives it the sign of its bits. From then on its bits can
     be used. The script prints how long each satellite took: in this run, the last of the
-    ten about a second.
-- **Each receiver gives its satellite's data.** What was sent is read back from the
-    receiver's symbols, and the script prints how many bits were wrong.
+    ten 2.4 s.
+- **Each receiver gives its satellite's frames.** Every good frame carries its
+    satellite's number and the data it sent at that time. The script prints how many
+    were read: nearly all from the strong ones, and fewer near the floor, where frames
+    sent without coding lose bits.
 
 The limit on the time comes from the standard: 415.1-B-1 allows 20 s from a signal's
 arrival to lock (section 7.4.1). The script allows five, the length of its window, and
@@ -72,9 +74,8 @@ point's.
 ```
 
 The checks find the satellite each receiver holds from its code phase, and assert the
-claims above from the pool's own reports. The data is measured as in the
-[pool demo](async-dsss-pool-demo.md#how-it-is-built), with
-[`ber.BerMeter`][doppler.ber.BerMeter].
+claims above from the pool's own reports. The frames are read as in the
+[pool demo](async-dsss-pool-demo.md#how-it-is-built).
 
 ```python
 --8<-- "src/doppler/examples/async_dsss_pool_scene.py:validate"

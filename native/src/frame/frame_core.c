@@ -278,12 +278,7 @@ dp_frame_build (dp_frame_state_t *state)
      stages are proved runnable over a SCRATCH chunk that is thrown away:
      the same check as below, with nothing kept that could pass for the
      frame. bits() then has no single frame to repeat. */
-  int has_data = 0;
-  for (unsigned i = 0; i < state->d.n_fields; i++)
-    if (!state->d.field[i].derived_by
-        && state->d.field[i].seq.kind == DP_WFM_SEQ_DATA
-        && state->dl.field_bits[i])
-      has_data = 1;
+  const int has_data = dp_wfm_frame_desc_data_field (&state->d, NULL) >= 0;
 
   uint8_t     *frame   = dp_xmalloc (state->nbits);
   uint8_t     *scratch = has_data ? dp_xcalloc (state->nbits, 1) : NULL;

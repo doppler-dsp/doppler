@@ -203,17 +203,6 @@ fixed_frame (const dp_wfm_source_t *src)
   return src->frame && !has_data (src) && type_can_frame (src);
 }
 
-/* The index of a description's one data:LEN field, or -1. */
-static int
-data_field (const dp_wfm_frame_desc_t *d)
-{
-  for (unsigned i = 0; i < d->n_fields; i++)
-    if (!d->field[i].derived_by && d->field[i].seq.kind == DP_WFM_SEQ_DATA
-        && d->field[i].seq.len)
-      return (int)i;
-  return -1;
-}
-
 /* Bits per frame of a data source on the COMMON frame: `data_len`, or 0 to
    take a finite source whole. 0 back means none could be decided -- stdin
    with no data_len, or a file that cannot be opened. */
@@ -484,7 +473,7 @@ dp_wfm_source_frame_error (const dp_wfm_source_t *src)
      here, because the assembler below can only report it as a field it
      could not build. With one, the probe assembles over a zero chunk:
      geometry and kernels are what it asks, never the data. */
-  const int di = data_field (&desc);
+  const int di = dp_wfm_frame_desc_data_field (&desc, NULL);
   if (di >= 0 && !has_data (src))
     return "this frame's data:LEN field draws from a data source: give one "
            "with --data or --data-from-file";
@@ -603,7 +592,7 @@ data_error (const dp_wfm_source_t *src)
   size_t len;
   if (src->frame)
     {
-      const int i = data_field (src->frame);
+      const int i = dp_wfm_frame_desc_data_field (src->frame, NULL);
       if (i < 0)
         return "a data source fills a data:LEN field, and this carried "
                "--frame has none: add one (the common frame has it)";
@@ -760,7 +749,8 @@ dp_wfm_source_attach_frame (dp_wfm_synth_state_t  *syn,
       int                 i = -1;
       /* A spec dp_wfm_source_error passed always has both; a C caller that
          skipped it gets -1 rather than a frame built over nothing. */
-      if (source_frame (src, &d) != 0 || (i = data_field (&d)) < 0)
+      if (source_frame (src, &d) != 0
+          || (i = dp_wfm_frame_desc_data_field (&d, NULL)) < 0)
         return -1;
       dp_wfm_data_src_t *ds = dp_wfm_data_create_seq (
           src->data_from_file ? NULL : &src->data, src->data_from_file,
@@ -896,7 +886,7 @@ pull_new (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_ops_t *ops,
   dp_wfm_frame_desc_layout_t l;
   int                        at = -1;
   if (d && dp_wfm_frame_desc_layout (d, &l) == 0)
-    at = data_field (d);
+    at = dp_wfm_frame_desc_data_field (d, NULL);
   if (!src || at < 0 || l.out_bits == 0)
     {
       data_pull_free (p);
@@ -1053,7 +1043,7 @@ dp_wfm_source_attach_dsss (dp_wfm_synth_state_t  *syn,
   if (has_data (src))
     {
       free (chips);
-      const int    i = data_field (&d);
+      const int    i = dp_wfm_frame_desc_data_field (&d, NULL);
       data_pull_t *p = NULL;
       if (i >= 0)
         p = pull_new (
@@ -2335,7 +2325,8 @@ dp_wfm_source_data_frames (const dp_wfm_source_t *src)
     }
   dp_wfm_frame_desc_t d;
   int                 i = -1;
-  if (source_frame (src, &d) != 0 || (i = data_field (&d)) < 0
+  if (source_frame (src, &d) != 0
+      || (i = dp_wfm_frame_desc_data_field (&d, NULL)) < 0
       || d.field[i].seq.len == 0)
     return 0;
   const uint64_t len = d.field[i].seq.len;

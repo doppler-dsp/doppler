@@ -179,6 +179,11 @@ extern "C"
 
   size_t dp_wfm_frame_desc_max_bits (const dp_wfm_frame_desc_t *d);
 
+  int dp_wfm_frame_desc_data_field (const dp_wfm_frame_desc_t *d,
+                                    size_t *bits);
+
+  size_t dp_wfm_frame_desc_gap (const dp_wfm_frame_desc_t *d);
+
   int dp_wfm_frame_desc_marker (const dp_wfm_frame_desc_t *d, uint8_t *marker,
                                 size_t max, size_t *len, size_t *off,
                                 size_t *gap, const char **why);

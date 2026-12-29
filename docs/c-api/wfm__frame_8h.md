@@ -89,8 +89,10 @@ _A frame's BIT layout, described once and read from both ends._ [More...](#detai
 |  size\_t | [**dp\_wfm\_frame\_assemble\_data**](#function-dp_wfm_frame_assemble_data) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const [**dp\_wfm\_frame\_ops\_t**](structdp__wfm__frame__ops__t.md) \* ops, const uint8\_t \* data, uint8\_t \* out, size\_t max\_out) <br>[_**dp\_wfm\_frame\_assemble**_](wfm__frame_8h.md#function-dp_wfm_frame_assemble) _, with a data field's bits supplied._ |
 |  int | [**dp\_wfm\_frame\_check**](#function-dp_wfm_frame_check) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const [**dp\_wfm\_frame\_ops\_t**](structdp__wfm__frame__ops__t.md) \* ops, uint8\_t \* bits, [**dp\_wfm\_frame\_rx\_t**](structdp__wfm__frame__rx__t.md) \* rx) <br>_Undo a description's stages over a received frame, and report._  |
 |  int | [**dp\_wfm\_frame\_desc\_crc\_ok**](#function-dp_wfm_frame_desc_crc_ok) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const uint8\_t \* rx\_bits) <br>_Check a received frame's CRC against any description that has one._  |
+|  int | [**dp\_wfm\_frame\_desc\_data\_field**](#function-dp_wfm_frame_desc_data_field) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, size\_t \* bits) <br>_The data field: the one whose bits come from a data source._  |
 |  int | [**dp\_wfm\_frame\_desc\_field**](#function-dp_wfm_frame_desc_field) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const uint8\_t \* rx\_bits, size\_t rx\_len, const char \* name, uint64\_t \* value, const char \*\* why) <br>_A named field's RECEIVED value: the receive mirror of_ [_**dp\_wfm\_frame\_add\_field**_](wfm__frame_8h.md#function-dp_wfm_frame_add_field) _, beside the check._ |
 |  size\_t | [**dp\_wfm\_frame\_desc\_field\_bits**](#function-dp_wfm_frame_desc_field_bits) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const uint8\_t \* rx\_bits, size\_t rx\_len, const char \* name, uint8\_t \* out, size\_t max, const char \*\* why) <br>_A named field's received bits, for a field of any length._  |
+|  size\_t | [**dp\_wfm\_frame\_desc\_gap**](#function-dp_wfm_frame_desc_gap) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d) <br>_The gap a frame opens with, in bits._  |
 |  int | [**dp\_wfm\_frame\_desc\_layout**](#function-dp_wfm_frame_desc_layout) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, [**dp\_wfm\_frame\_desc\_layout\_t**](structdp__wfm__frame__desc__layout__t.md) \* out) <br>_Derive every field offset, every stage span and both lengths._  |
 |  int | [**dp\_wfm\_frame\_desc\_marker**](#function-dp_wfm_frame_desc_marker) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, uint8\_t \* marker, size\_t max, size\_t \* len, size\_t \* off, size\_t \* gap, const char \*\* why) <br>_The marker a receiver finds a frame by, and the gap ahead of it._  |
 |  size\_t | [**dp\_wfm\_frame\_desc\_max\_bits**](#function-dp_wfm_frame_desc_max_bits) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d) <br>_Bits of the longest frame a description can stand for._  |
@@ -1009,6 +1011,42 @@ int dp_wfm_frame_desc_crc_ok (
 
 
 
+### function dp\_wfm\_frame\_desc\_data\_field 
+
+_The data field: the one whose bits come from a data source._ 
+```C++
+int dp_wfm_frame_desc_data_field (
+    const dp_wfm_frame_desc_t * d,
+    size_t * bits
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `d` the description. 
+* `bits` receives the bits it takes for one frame, `LEN * REPS`: how much data one [**dp\_wfm\_frame\_assemble\_data()**](wfm__frame_8h.md#function-dp_wfm_frame_assemble_data) reads. 0 without a data field; may be NULL. 
+
+
+
+**Returns:**
+
+the field's index, or -1 without one. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_wfm\_frame\_desc\_field 
 
 _A named field's RECEIVED value: the receive mirror of_ [_**dp\_wfm\_frame\_add\_field**_](wfm__frame_8h.md#function-dp_wfm_frame_add_field) _, beside the check._
@@ -1137,6 +1175,46 @@ size_t  n = dp_wfm_frame_desc_field_bits (&d, rx, sizeof rx, "crc",
 
 
 
+### function dp\_wfm\_frame\_desc\_gap 
+
+_The gap a frame opens with, in bits._ 
+```C++
+size_t dp_wfm_frame_desc_gap (
+    const dp_wfm_frame_desc_t * d
+) 
+```
+
+
+
+A first field of literal zeros that no stage covers. A covered field of zeros is no gap, because a randomizer or a code sends something else. The field's name plays no part, so in a description with no stage at all a header that starts with zeros counts as a gap: nothing in such a description tells the two apart.
+
+
+
+
+**Parameters:**
+
+
+* `d` the description. 
+
+
+
+**Returns:**
+
+the gap's length, or 0 without one or if `d` does not lay out.
+
+
+
+
+**See also:** docs/design/async-receiver-frame.md, what a receiver uses it for. 
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_wfm\_frame\_desc\_layout 
 
 _Derive every field offset, every stage span and both lengths._ 
@@ -1211,7 +1289,7 @@ int dp_wfm_frame_desc_marker (
 The marker is the last field of fixed bits ahead of the first field that a stage covers or whose bits are not known in advance. For the CCSDS 415.1-B-1 period it is the start sequence. A dotted field is never the marker: an alternating run looks the same two symbols later, and inverted one symbol later, so it gives neither place nor sign.
 
 
-The gap is a first field of zeros that no stage covers; it may be absent, and it is never the marker.
+The gap is [**dp\_wfm\_frame\_desc\_gap()**](wfm__frame_8h.md#function-dp_wfm_frame_desc_gap)'s; it may be absent, and it is never the marker.
 
 
 

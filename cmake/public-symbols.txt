@@ -2123,8 +2123,10 @@ dp_wfm_frame_assemble_data function
 dp_wfm_frame_check function
 dp_wfm_frame_copy function
 dp_wfm_frame_desc_crc_ok function
+dp_wfm_frame_desc_data_field function
 dp_wfm_frame_desc_field function
 dp_wfm_frame_desc_field_bits function
+dp_wfm_frame_desc_gap function
 dp_wfm_frame_desc_layout function
 dp_wfm_frame_desc_marker function
 dp_wfm_frame_desc_max_bits function

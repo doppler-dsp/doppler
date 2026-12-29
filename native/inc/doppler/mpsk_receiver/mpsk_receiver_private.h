@@ -28,8 +28,8 @@ extern "C"
  * telemetry, are dp_mpsk_receiver_steps()'s bit for bit: both are the one
  * steps body, this with its `at` and steps() with a literal NULL, through
  * the same push and the one fold. `_test_strobes_change_nothing`
- * (test_async_dsss_receiver_core.c) holds that through the one caller: its
- * symbols and records are byte-identical with and without this path.
+ * (test_mpsk_receiver_core.c) holds that: the symbols, the records and the
+ * state blob are byte-identical with and without this path.
  *
  * Beside each `out[k]`, `at[k]` is the input-sample time of its strobe's
  * CONTENT, relative to @p x[0]: the terminal resampler's tick (its newest

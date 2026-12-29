@@ -1245,8 +1245,6 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
   return r;
 }
 
-static void adr_strobe_lost (dp_async_dsss_receiver_state_t *s);
-
 /* Detach every loop. The request itself is the caller's to clear. */
 static void
 adr_tlm_detach (dp_async_dsss_receiver_state_t *s)
@@ -1271,7 +1269,6 @@ adr_tlm_detach (dp_async_dsss_receiver_state_t *s)
   s->tlm_epoch_n = s->tlm_acq_fill = -1;
   s->tlm_pol_known                 = -1;
   s->tlm_desp_i = s->tlm_desp_q = -1;
-  adr_strobe_lost (s);
 }
 
 /* Input sample @p at, by the receiver's own count, on the context's index. One
@@ -1543,8 +1540,8 @@ adr_size_track_scratch (dp_async_dsss_receiver_state_t *s)
 /* ── Where a strobe sits inside its symbol (doppler#3177) ──────────────────
  *
  * Each symbol's strobe on the receiver's INPUT clock: where in the pushed
- * samples the decided symbol's energy sits. For the library's own measurements
- * (dp__async_dsss_receiver_keep_strobes()); a symbol's record says only which
+ * samples the decided symbol's energy sits. Read through
+ * dp__async_dsss_receiver_get_strobes(); a symbol's record says only which
  * partial it came out on. The demodulator places its strobe on its own input,
  * which leaves out the code loop and the stream between them, so
  * three maps are composed here, each the one its stage owns:
@@ -1576,7 +1573,6 @@ struct dp__adr_strobes
   double   wrap_t; /* the code NCO's last wrap, an input-sample time: where
                       the epoch in progress began; NaN until one is seen     */
   double  rc_gd;   /* the rate converter's group delay, partials             */
-  int     valid;   /* the counts are of the chain that runs                  */
   double *at;      /* the call's strobes, from its first sample              */
   size_t  at_cap;  /* grow-only                                              */
   size_t  at_n;    /* symbols the call has demodulated                       */
@@ -1591,11 +1587,9 @@ struct dp__adr_strobes
 static void
 adr_strobe_build (dp_async_dsss_receiver_state_t *s)
 {
-  struct dp__adr_strobes *p = s->strobes;
-  if (!p)
-    return;
-  const double rate  = s->rc->rate;
-  const double rc_gd = dp_RateConverter_get_group_delay (s->rc);
+  struct dp__adr_strobes *p     = s->strobes;
+  const double            rate  = s->rc->rate;
+  const double            rc_gd = dp_RateConverter_get_group_delay (s->rc);
   const double rx_gd = dp_RateConverter_get_group_delay (s->rx->fe.c->rc);
   const double need  = rc_gd + dp_RateConverter_get_count_lag (s->rc)
                        + (rx_gd + 2.0 * (double)s->sps) / rate
@@ -1613,7 +1607,6 @@ adr_strobe_build (dp_async_dsss_receiver_state_t *s)
   p->rc_out = 0;
   p->wrap_t = NAN;
   p->rc_gd  = rc_gd;
-  p->valid  = 1;
 }
 
 /* Where one period's Dll call closed its epochs. @p t0 is the period's
@@ -1644,8 +1637,6 @@ adr_strobe_partials (dp_async_dsss_receiver_state_t *s, const adr_epochs_t *ep,
 {
   struct dp__adr_strobes *p = s->strobes;
   const size_t            w = s->segments;
-  if (!p)
-    return;
   if (ep->placed)
     for (size_t e = 0; e < ep->n_wraps; e++)
       {
@@ -1675,61 +1666,35 @@ static double
 adr_strobe_time (const dp_async_dsss_receiver_state_t *s, double m)
 {
   const struct dp__adr_strobes *p = s->strobes;
-  if (!p->valid || !isfinite (m))
+  if (!isfinite (m))
     return NAN;
   const double q = m / s->rc->rate - p->rc_gd;
   if (!(q >= 0.0))
     return NAN;
-  const double   f  = floor (q);
+  const double f = floor (q);
+  if (f + 1.0 >= (double)p->n)
+    return NAN;
   const uint64_t j0 = (uint64_t)f;
-  if (j0 + 1 >= p->n || p->n - j0 > p->cap)
+  if (p->n - j0 > p->cap)
     return NAN;
   const double a = p->ring[j0 & (p->cap - 1)];
   const double b = p->ring[(j0 + 1) & (p->cap - 1)];
   return a + (q - f) * (b - a);
 }
 
-/* The counts no longer name the chain that runs: NaN until the next seed. */
-static void
-adr_strobe_lost (dp_async_dsss_receiver_state_t *s)
-{
-  if (s->strobes)
-    s->strobes->valid = 0;
-}
-
-void
-dp__async_dsss_receiver_keep_strobes (dp_async_dsss_receiver_state_t *state,
-                                      int                             on)
-{
-  if (on && !state->strobes)
-    {
-      state->strobes = dp_xmallocn (1, sizeof *state->strobes);
-      memset (state->strobes, 0, sizeof *state->strobes);
-    }
-  if (on || !state->strobes)
-    return;
-  free (state->strobes->ring);
-  free (state->strobes->at);
-  free (state->strobes);
-  state->strobes = NULL;
-}
-
 const double *
 dp__async_dsss_receiver_get_strobes (
     const dp_async_dsss_receiver_state_t *state, size_t *n)
 {
-  *n = state->strobes ? state->strobes->at_n : 0;
-  return state->strobes ? state->strobes->at : NULL;
+  *n = state->strobes->at_n;
+  return state->strobes->at;
 }
 
-/* Room for the strobes of up to @p more symbols, after the call's so far;
-   NULL when none are kept. */
+/* Room for the strobes of up to @p more symbols, after the call's so far. */
 static double *
 adr_strobe_room (dp_async_dsss_receiver_state_t *s, size_t more)
 {
   struct dp__adr_strobes *p = s->strobes;
-  if (!p)
-    return NULL;
   if (p->at_cap < p->at_n + more)
     {
       double *at = dp_xmallocn (p->at_n + more, sizeof *at);
@@ -2349,14 +2314,13 @@ adr_track_period_chain (dp_async_dsss_receiver_state_t *s,
           s->track_place[j] = adr_tlm_place (s, t0 + (double)s->track_at[i]);
       n_rc = to;
     }
-  const uint64_t m0 = at ? s->strobes->rc_out : 0;
-  if (at)
-    s->strobes->rc_out += n_rc;
+  const uint64_t m0 = s->strobes->rc_out;
+  s->strobes->rc_out += n_rc;
   /* The whole period at once, or, watched, what each partial made of it: the
      same calls on the same samples, so the same symbols, and the lock's
-     records are read where the symbol came out. Where the strobes are kept,
-     each one's place on the demodulator's input (map 1), carried onto the
-     receiver's below (maps 2 and 3). */
+     records are read where the symbol came out. Each one's place is on the
+     demodulator's input (map 1), carried onto the receiver's below (maps 2
+     and 3). */
   size_t n = 0;
   for (size_t k = 0, to; k < n_rc; k = to)
     {
@@ -2366,13 +2330,10 @@ adr_track_period_chain (dp_async_dsss_receiver_state_t *s,
       if (s->tlm)
         dp_tlm_event_block (s->rx->l.tlm.ctx, &s->rx->l.tlm.symbol, 0,
                             s->track_place + k);
-      const float _Complex *in = s->track_rc_out_buf + k;
-      const size_t          got
-          = at ? dp__mpsk_receiver_steps_at (s->rx, in, to - k, out + n,
-                                             at + n, max_out - n)
-               : dp_mpsk_receiver_steps (s->rx, in, to - k, out + n,
-                                         max_out - n);
-      for (size_t q = 0; at && q < got; q++)
+      const float _Complex *in  = s->track_rc_out_buf + k;
+      const size_t          got = dp__mpsk_receiver_steps_at (
+          s->rx, in, to - k, out + n, at + n, max_out - n);
+      for (size_t q = 0; q < got; q++)
         at[n + q] += (double)k;
       adr_sym_records (s, got);
       n += got;
@@ -2383,8 +2344,6 @@ adr_track_period_chain (dp_async_dsss_receiver_state_t *s,
     for (size_t e = 0; e < ep.n_closed; e++)
       adr_epoch_report (s, &ep, e,
                         t0 + (double)s->track_at[(e + 1) * s->segments - 1]);
-  if (!at)
-    return n;
   for (size_t k = 0; k < n; k++)
     at[k] = adr_strobe_time (s, (double)m0 + at[k]);
   return n;
@@ -2455,9 +2414,9 @@ adr_track_chain (dp_async_dsss_receiver_state_t *s, const float _Complex *x,
   while (!*gone && pos + s->tsamps <= x_len)
     {
       const int    held = s->rx->l.car_lock.locked;
-      const size_t n    = adr_track_period_chain (
-          s, x + pos, x0 + (double)pos, out + emitted,
-          at ? at + emitted : NULL, max_out - emitted);
+      const size_t n    = adr_track_period_chain (s, x + pos, x0 + (double)pos,
+                                                  out + emitted, at + emitted,
+                                                  max_out - emitted);
       adr_ref_period (s, out + emitted, n, held);
       emitted += n;
       pos += s->tsamps;
@@ -2471,10 +2430,9 @@ adr_track_chain (dp_async_dsss_receiver_state_t *s, const float _Complex *x,
   s->car_carry_len = leftover;
   *used            = pos + leftover;
 
-  for (size_t i = 0; at && i < emitted; i++)
+  for (size_t i = 0; i < emitted; i++)
     at[i] -= (double)s->call_in0;
-  if (at)
-    s->strobes->at_n += emitted;
+  s->strobes->at_n += emitted;
   return emitted;
 }
 
@@ -3085,6 +3043,8 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   obj->car_wiped_buf = dp_xmallocn (obj->tsamps, sizeof (*obj->car_wiped_buf));
   obj->car_carry_buf = dp_xmallocn (obj->tsamps, sizeof (*obj->car_carry_buf));
   obj->car_carry_len = 0;
+  obj->strobes       = dp_xmallocn (1, sizeof *obj->strobes);
+  memset (obj->strobes, 0, sizeof *obj->strobes);
 
   /* The fine hand-over, designed at the design point: the code's share of
      sign-changing boundaries (the replica's loss), the seed's error bound
@@ -3357,7 +3317,12 @@ dp_async_dsss_receiver_destroy (dp_async_dsss_receiver_state_t *state)
   free (state->srch_buf);
   free (state->srch_hist);
   free (state->refine_hist);
-  dp__async_dsss_receiver_keep_strobes (state, 0);
+  if (state->strobes) /* a create that refuses comes here before it is */
+    {
+      free (state->strobes->ring);
+      free (state->strobes->at);
+    }
+  free (state->strobes);
   free (state->fine_buf);
   dp_ppe_destroy (state->fine_ppe);
   free (state->code);
@@ -4113,9 +4078,8 @@ adr_steps_call (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
   /* Counted up front: every tail adr_steps() recurses on ends where this
      call's input ends, so a tail of t samples starts at samples_in - t. */
   state->samples_in += x_len;
-  state->call_in0 = state->samples_in - x_len;
-  if (state->strobes)
-    state->strobes->at_n = 0;
+  state->call_in0      = state->samples_in - x_len;
+  state->strobes->at_n = 0;
   if (state->tlm)
     {
       dp_tlm_event_take (state->tlm, &state->tlm_call, x_len);
@@ -4781,7 +4745,8 @@ dp_async_dsss_receiver_state_bytes (const dp_async_dsss_receiver_state_t *s)
          + s->refine_hist_cap * sizeof (float _Complex)
          + s->fine_cap * sizeof (float _Complex)
          + s->hold_cap * sizeof (float _Complex)
-         + s->ref_span * sizeof (float _Complex);
+         + s->ref_span * sizeof (float _Complex)
+         + s->strobes->cap * sizeof (double);
 }
 
 void
@@ -4838,7 +4803,18 @@ dp_async_dsss_receiver_get_state (const dp_async_dsss_receiver_state_t *s,
   extra.ref_known            = (uint64_t)(s->ref_known != 0);
   extra.refine_periods       = s->refine_periods;
   extra.refine_dwell_periods = s->refine_dwell_periods;
+  extra.place_n              = s->strobes->n;
+  extra.place_rc_out         = s->strobes->rc_out;
+  extra.place_wrap_t         = s->strobes->wrap_t;
   dp_w_bytes (&_w, &extra, sizeof extra);
+  /* The partials' places, positionally, as their count indexes them; what
+     this chain has not written yet as zeros. */
+  {
+    const struct dp__adr_strobes *p    = s->strobes;
+    const size_t                  live = p->n < p->cap ? (size_t)p->n : p->cap;
+    dp_w_bytes (&_w, p->ring, live * sizeof *p->ring);
+    dp_w_zeros (&_w, (p->cap - live) * sizeof *p->ring);
+  }
   DP_W_CHILD (&_w, dp_correlator, s->acq);
   DP_W_CHILD (&_w, dp_lo, &s->refine_lo);
   DP_W_CHILD (&_w, dp_dll, s->refine_dll);
@@ -4928,6 +4904,8 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
                dp_async_dsss_receiver_state_bytes (s));
   dp_async_dsss_receiver_extra_t extra;
   dp_r_bytes (&_r, &extra, sizeof extra);
+  const size_t place_bytes = s->strobes->cap * sizeof *s->strobes->ring;
+  const void  *place       = dp_r_reserve (&_r, place_bytes);
   if (extra.segments != (uint64_t)s->segments || extra.sps != (uint64_t)s->sps
       || extra.n != (uint64_t)s->n
       || extra.refine_segments != (uint64_t)s->refine_segments
@@ -4978,6 +4956,16 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
       && extra.refine_periods < extra.refine_dwell_periods
       && extra.refine_samples_fed
              != extra.refine_periods * s->tsamps + extra.car_carry_len)
+    return DP_ERR_INVALID;
+  /* The places' counts are of this chain: a partial takes at least one
+     sample, the rate converter makes at most ceil (rate n) + 1 of n of them,
+     and a wrap lies in what was fed, or none has been seen (NaN). */
+  if (extra.place_n > extra.samples_in
+      || (double)extra.place_rc_out
+             > ceil (s->rc->rate * (double)extra.place_n) + 1.0
+      || (!isnan (extra.place_wrap_t)
+          && !(isfinite (extra.place_wrap_t)
+               && extra.place_wrap_t <= (double)extra.samples_in)))
     return DP_ERR_INVALID;
   /* The samples the exclusions and picks name are ones already fed, and an
      untaken slot's is zero, as take_picks() leaves it. */
@@ -5095,6 +5083,11 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
   dp_r_cf32 (&_r, s->hold_buf, s->hold_cap);
   if (s->ref_span)
     dp_r_cf32 (&_r, s->ref_buf, s->ref_span);
+  memcpy (s->strobes->ring, place, place_bytes);
+  s->strobes->n           = extra.place_n;
+  s->strobes->rc_out      = extra.place_rc_out;
+  s->strobes->wrap_t      = extra.place_wrap_t;
+  s->strobes->at_n        = 0;
   s->ref_len              = (size_t)extra.ref_len;
   s->ref_head             = (size_t)extra.ref_head;
   s->ref_pol              = (int)extra.ref_pol;
@@ -5135,10 +5128,7 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
   memcpy (s->pick_at, extra.pick_at, sizeof s->pick_at);
   s->excl_at = extra.excl_at;
   s->ho_src  = (int)extra.ho_src;
-  /* The strobes' maps count from the chain's build, which the blob does not
-     carry: NaN until the next seed starts it again. */
-  adr_strobe_lost (s);
-  /* Nor does it carry the epoch count, which starts over here. */
+  /* The blob does not carry the epoch count, which starts over here. */
   adr_epoch_restart (s, s->samples_in);
   s->cn0_seen = dp_dll_get_lock_decisions (s->dll);
   adr_status_resume (s);

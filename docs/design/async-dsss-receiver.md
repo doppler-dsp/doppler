@@ -1289,7 +1289,9 @@ before each draw's end: a timing slip after it is not scored
 `reset()` returns the receiver to searching: a receiver that has locked
 cannot be reset back onto the same signal.
 The receiver carries the standard `state_bytes`/`get_state`/`set_state`
-triplet (`native/inc/doppler/dp_state.h`), every child included. The blob's
+triplet (`native/inc/doppler/dp_state.h`), every child included. Where the
+last partials sit on the input is in it as well, so a restored receiver
+places its symbols where the saved one would have. The blob's
 layout key is `segments`/`sps`/`n`/`refine_segments`, and a `reacquire`
 receiver refuses a blob in the lost state.
 
@@ -2008,8 +2010,8 @@ symbol.
     ([DTTL at the receiver's plan](ratesync-timing.md)), so the strobe
     jitters by `sqrt (2 bn · 0.0954)` = 0.031 symbol rms. A symbol's
     telemetry is on the sample it came out with. Where in the symbol the strobe
-    sat is `dp__async_dsss_receiver_get_strobes()`, which only the library's
-    own validators ask for: the demodulator's strobe, back through the rate
+    sat is `dp__async_dsss_receiver_get_strobes()`, worked out for every
+    symbol, with telemetry or without: the demodulator's strobe, back through the rate
     converter's delay and between the code loop's wraps, on the truth to 0.002
     symbol rms (`_test_strobes_on_the_truth`).
 

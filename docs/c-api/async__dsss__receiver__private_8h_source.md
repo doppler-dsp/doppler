@@ -55,9 +55,6 @@ size_t dp_async_dsss_receiver_take_picks (
 int dp__async_dsss_receiver_refine_decided (
     const dp_async_dsss_receiver_state_t *state);
 
-void dp__async_dsss_receiver_keep_strobes (
-    dp_async_dsss_receiver_state_t *state, int on);
-
 const double *dp__async_dsss_receiver_get_strobes (
     const dp_async_dsss_receiver_state_t *state, size_t *n);
 

@@ -57,6 +57,9 @@ _The receiver's own fields in its state blob, after the envelope and before the 
 |  double | [**pick\_doppler**](#variable-pick_doppler)  <br> |
 |  double | [**pick\_phase**](#variable-pick_phase)  <br> |
 |  uint64\_t | [**pick\_want**](#variable-pick_want)  <br> |
+|  uint64\_t | [**place\_n**](#variable-place_n)  <br> |
+|  uint64\_t | [**place\_rc\_out**](#variable-place_rc_out)  <br> |
+|  double | [**place\_wrap\_t**](#variable-place_wrap_t)  <br> |
 |  uint64\_t | [**pooled**](#variable-pooled)  <br> |
 |  uint64\_t | [**rank**](#variable-rank)  <br> |
 |  uint64\_t | [**ref\_head**](#variable-ref_head)  <br> |
@@ -499,6 +502,60 @@ uint64_t dp_async_dsss_receiver_extra_t::pick_want;
 
 
 v15: set\_search\_only()'s value. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable place\_n 
+
+```C++
+uint64_t dp_async_dsss_receiver_extra_t::place_n;
+```
+
+
+
+v39: partials since the hand-over; their places follow this struct, by partial. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable place\_rc\_out 
+
+```C++
+uint64_t dp_async_dsss_receiver_extra_t::place_rc_out;
+```
+
+
+
+v39: the rate converter's outputs since. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable place\_wrap\_t 
+
+```C++
+double dp_async_dsss_receiver_extra_t::place_wrap_t;
+```
+
+
+
+v39: the code clock's last wrap, an input sample; NaN until one is seen. 
  
 
 

@@ -10655,8 +10655,8 @@ _test_the_ccsds415_view_is_the_point (void)
 
 /* ── Where a strobe sits inside its symbol (doppler#3177) ──────────────────
  *
- * dp__async_dsss_receiver_keep_strobes() places each symbol's strobe on the
- * input clock, for the library's own measurements: a value v of a call whose
+ * dp__async_dsss_receiver_get_strobes() says where each symbol's strobe sits
+ * on the input clock: a value v of a call whose
  * first sample is n names input-sample time n + v. The scene knows where
  * every symbol was sent (dp_air_truth()'s tx_chips, through the channel's
  * dilation and delay), so at that time the true symbol phase is
@@ -10685,8 +10685,7 @@ typedef struct
   float _Complex *syms;
   dp_tlm_rec_t   *recs; /* every record of the run, in order */
   size_t          n_recs;
-  size_t          t_finite, t_nan; /* every strobe while measuring */
-  double         *at;              /* those strobes, on the input clock */
+  double         *at; /* every strobe while measuring, an input time */
   size_t          n_at;
 } sym_t_run_t;
 
@@ -10699,11 +10698,20 @@ _sym_t_run_free (sym_t_run_t *r)
   memset (r, 0, sizeof *r);
 }
 
+static dp_async_dsss_receiver_state_t *
+_sym_t_rx (const uint8_t *code, double chip, double fc)
+{
+  return dp_async_dsss_receiver_create (
+      code, DP_CCSDS_415_SF, chip, DP_CCSDS_415_SYM_TEST, DP_CCSDS_415_FS, 2,
+      41.0, 1e-3, 0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0, 64, 8,
+      false, 100000, fc, 0.0, false,
+      (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM_TEST, 0.0, true);
+}
+
 /* One scene through one receiver, seeded at the truth as
    _at_truth() seeds it. `attach`: 0 never
-   attached, 1 attached with the strobes kept, 2 attached without, 3 as 1 and
-   the receiver's own blob set back into it as the measurement opens, 4 never
-   attached with the strobes kept. With `keep` the symbols, the strobes and
+   attached, 1 attached, 2 as 1 and handed over to a new receiver through a
+   blob as the measurement opens. With `keep` the symbols, the strobes and
    every record are kept for a comparison. */
 static int
 _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
@@ -10723,19 +10731,12 @@ _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
   dp_air_t     air;
   DP_REQUIRE (
       dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, sc->cn0, 4242u, push));
-  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
-      code, DP_CCSDS_415_SF, chip, DP_CCSDS_415_SYM_TEST, DP_CCSDS_415_FS, 2,
-      41.0, 1e-3, 0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0, 64, 8,
-      false, 100000, fc, 0.0, false,
-      (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM_TEST, 0.0, true);
+  dp_async_dsss_receiver_state_t *rx = _sym_t_rx (code, chip, fc);
   DP_REQUIRE (rx != NULL);
-  const int watched = attach && attach != 4;
-  dp_tlm_t *t       = watched ? dp_tlm_create (1 << 16) : NULL;
-  if (watched)
+  dp_tlm_t *t = attach ? dp_tlm_create (1 << 16) : NULL;
+  if (attach)
     DP_REQUIRE (
         t && dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1) == DP_OK);
-  if (attach)
-    dp__async_dsss_receiver_keep_strobes (rx, attach != 2);
   float _Complex *x   = malloc (push * sizeof *x);
   float _Complex *out = malloc (push * sizeof *out);
   dp_tlm_rec_t   *got = malloc ((1u << 16) * sizeof *got);
@@ -10767,14 +10768,20 @@ _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
       const uint64_t at = air.n_out;
       DP_REQUIRE (dp_air_next (&air, x, push));
       dp_tlm_set_now (t, at);
-      if (attach == 3 && !blob_done && tracking_at
+      if (attach == 2 && !blob_done && tracking_at
           && at >= tracking_at + settle)
         {
-          /* Once, ahead of the first measured call: the blob round trip a
-             hand-off makes, into the same receiver. */
+          /* Once, ahead of the first measured call: a hand-off, into a
+             receiver that has seen nothing. Restored into the one it came
+             from, what the blob leaves out would still be there. */
           void *blob = malloc (dp_async_dsss_receiver_state_bytes (rx));
           DP_REQUIRE (blob);
           dp_async_dsss_receiver_get_state (rx, blob);
+          dp_async_dsss_receiver_destroy (rx);
+          rx = _sym_t_rx (code, chip, fc);
+          DP_REQUIRE (rx != NULL);
+          DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1)
+                      == DP_OK);
           DP_REQUIRE (dp_async_dsss_receiver_set_state (rx, blob) == DP_OK);
           free (blob);
           blob_done = 1;
@@ -10809,7 +10816,7 @@ _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
         }
       size_t        n_st   = 0;
       const double *strobe = dp__async_dsss_receiver_get_strobes (rx, &n_st);
-      if (measuring && keep && strobe)
+      if (measuring && keep && n_st)
         {
           if (r->n_at + n_st > at_cap)
             {
@@ -10826,14 +10833,8 @@ _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
           if ((int)got[j].probe != id_lck)
             continue;
           locked = got[j].value;
-          if (!strobe)
-            continue;
           DP_REQUIRE (q < n_st);
           const double T = (double)at + strobe[q++];
-          if (isfinite (T))
-            r->t_finite++;
-          else
-            r->t_nan++;
           if (locked < 0.5f)
             continue;
           if (!isfinite (T))
@@ -10985,64 +10986,75 @@ _test_strobes_on_the_truth (void)
   return 0;
 }
 
-/* Keeping the strobes changes nothing. One noiseless scene, three receivers:
- * never attached, attached with them kept, and attached without. The symbols
- * are byte-identical across all three, and every record is byte-identical
- * between the latter two, in order. Sabotage: the strobes' path steering
- * anything (its at form handing the demodulator a different ctrl) -> red. */
+/* The strobes are the stream's own. One noiseless scene, three receivers:
+ * one with no telemetry, one with it, and one handed over to a new receiver
+ * through a blob as the measurement opens. The symbols and their places are
+ * byte-identical across all three, and every place is found.
+ *
+ * Then the blob's own checks, each forged alone: more partials than samples
+ * fed, more rate-converter outputs than those partials make, a wrap past the
+ * last sample, an infinite one. The control: no wrap seen yet, NaN, is taken.
+ *
+ * Sabotages, each red here: the partials placed only where telemetry is
+ * attached; any of the counts, the wrap or the ring left out of get_state()
+ * or set_state(); each check dropped. */
 static int
-_test_strobes_change_nothing (void)
+_test_strobes_are_the_streams (void)
 {
   const sym_t_scene_t sc = { 20e-6 * DP_CCSDS_415_FC_LO, 0.0, NAN, 0.1, 0.2 };
-  sym_t_run_t         never, live, off;
-  DP_REQUIRE (_sym_t_run (&sc, 0, 1, &never) == 0);
-  DP_REQUIRE (_sym_t_run (&sc, 1, 1, &live) == 0);
-  DP_REQUIRE (_sym_t_run (&sc, 2, 1, &off) == 0);
-  DP_REQUIRE_MSG (never.n_syms > 100, "the scene emits symbols");
-  DP_CHECK (live.n_syms == never.n_syms && off.n_syms == never.n_syms);
-  DP_CHECK (memcmp (live.syms, never.syms, never.n_syms * sizeof *never.syms)
-            == 0);
-  DP_CHECK (memcmp (off.syms, never.syms, never.n_syms * sizeof *never.syms)
-            == 0);
-  const int same
-      = live.n_recs == off.n_recs
-        && memcmp (live.recs, off.recs, off.n_recs * sizeof *off.recs) == 0;
-  /* The strobes are scratch, not in the blob: after a set_state() each one is
-     NaN, never a
-     time from counts that name another stream. Sabotage: set_state()
-     leaving them valid -> finite ones here. */
-  sym_t_run_t blob;
-  DP_REQUIRE (_sym_t_run (&sc, 3, 0, &blob) == 0);
-  printf ("  strobes after set_state: %zu symbols, %zu finite, %zu NaN\n",
-          blob.n_syms, blob.t_finite, blob.t_nan);
-  DP_CHECK (blob.n_syms > 100 && blob.t_finite == 0
-            && blob.t_nan == blob.n_syms);
-  _sym_t_run_free (&blob);
-  printf ("  strobes change nothing: %zu symbols, %zu records\n", never.n_syms,
-          off.n_recs);
-  DP_CHECK (same && off.n_recs > never.n_syms);
-  DP_CHECK (live.t_finite + live.t_nan == live.n_syms && off.t_finite == 0
-            && off.t_nan == 0);
-  /* Kept with no telemetry attached: the same symbols, each on the same
-     place. Sabotage: the partials placed only where telemetry is attached
-     -> every place NaN; the call's strobes kept only there -> none at all. */
-  sym_t_run_t alone;
-  DP_REQUIRE (_sym_t_run (&sc, 4, 1, &alone) == 0);
-  size_t placed = 0;
-  for (size_t i = 0; i < alone.n_at; i++)
-    placed += isfinite (alone.at[i]) != 0;
-  printf ("  strobes with no telemetry: %zu symbols, %zu places, %zu finite\n",
-          alone.n_syms, alone.n_at, placed);
-  DP_CHECK (alone.n_syms == never.n_syms && alone.n_at == alone.n_syms
-            && placed == alone.n_at);
-  DP_CHECK (memcmp (alone.syms, never.syms, never.n_syms * sizeof *never.syms)
-            == 0);
-  DP_CHECK (alone.n_at == live.n_at
-            && memcmp (alone.at, live.at, live.n_at * sizeof *live.at) == 0);
-  _sym_t_run_free (&alone);
-  _sym_t_run_free (&never);
-  _sym_t_run_free (&live);
-  _sym_t_run_free (&off);
+  const char         *what[3] = { "no telemetry", "telemetry", "handed over" };
+  sym_t_run_t         r[3];
+  for (int i = 0; i < 3; i++)
+    {
+      DP_REQUIRE (_sym_t_run (&sc, i, 1, &r[i]) == 0);
+      size_t placed = 0;
+      for (size_t k = 0; k < r[i].n_at; k++)
+        placed += isfinite (r[i].at[k]) != 0;
+      printf ("  strobes, %s: %zu symbols, %zu places, %zu found\n", what[i],
+              r[i].n_syms, r[i].n_at, placed);
+      DP_REQUIRE_MSG (r[i].n_syms > 100, "the scene emits symbols");
+      DP_CHECK (r[i].n_at == r[i].n_syms && placed == r[i].n_at);
+      DP_REQUIRE (r[i].n_syms == r[0].n_syms && r[i].n_at == r[0].n_at);
+      DP_CHECK_MSG (
+          memcmp (r[i].syms, r[0].syms, r[0].n_syms * sizeof *r[0].syms) == 0,
+          what[i]);
+      DP_CHECK_MSG (memcmp (r[i].at, r[0].at, r[0].n_at * sizeof *r[0].at)
+                        == 0,
+                    what[i]);
+    }
+  for (int i = 0; i < 3; i++)
+    _sym_t_run_free (&r[i]);
+
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  dp_async_dsss_receiver_state_t *rx = _sym_t_rx (
+      code, dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_LO), DP_CCSDS_415_FC_LO);
+  DP_REQUIRE (rx != NULL);
+  const size_t hdr = sizeof (dp_state_hdr_t);
+  const size_t off_n
+      = hdr + offsetof (dp_async_dsss_receiver_extra_t, place_n);
+  const size_t off_rc
+      = hdr + offsetof (dp_async_dsss_receiver_extra_t, place_rc_out);
+  const size_t off_t
+      = hdr + offsetof (dp_async_dsss_receiver_extra_t, place_wrap_t);
+  /* A new receiver has been fed nothing: 0 partials make 1 output at most. */
+  const uint64_t one = 1, two = 2;
+  const double   late = 1.0, inf = -INFINITY, early = -1.0;
+  DP_STATE_FORGE_TEST (
+      dp_async_dsss_receiver, rx, DP_ASYNC_DSSS_RECEIVER_STATE_MAGIC,
+      DP_ASYNC_DSSS_RECEIVER_STATE_VERSION, off_n, &one, sizeof one);
+  DP_STATE_FORGE_TEST (
+      dp_async_dsss_receiver, rx, DP_ASYNC_DSSS_RECEIVER_STATE_MAGIC,
+      DP_ASYNC_DSSS_RECEIVER_STATE_VERSION, off_rc, &two, sizeof two);
+  DP_STATE_FORGE_TEST (
+      dp_async_dsss_receiver, rx, DP_ASYNC_DSSS_RECEIVER_STATE_MAGIC,
+      DP_ASYNC_DSSS_RECEIVER_STATE_VERSION, off_t, &late, sizeof late);
+  DP_STATE_FORGE_TEST (
+      dp_async_dsss_receiver, rx, DP_ASYNC_DSSS_RECEIVER_STATE_MAGIC,
+      DP_ASYNC_DSSS_RECEIVER_STATE_VERSION, off_t, &inf, sizeof inf);
+  DP_STATE_ACCEPT_TEST (dp_async_dsss_receiver, rx, off_t, &early,
+                        sizeof early);
+  dp_async_dsss_receiver_destroy (rx);
   return 0;
 }
 
@@ -12210,7 +12222,6 @@ _pl_run (dp_async_dsss_receiver_state_t *rx, const float _Complex *x, size_t n,
   got->strobe         = malloc (PL_SYMS * sizeof *got->strobe);
   got->n = got->n_st = 0;
   DP_REQUIRE (rx && out && got->r && got->strobe && t);
-  dp__async_dsss_receiver_keep_strobes (rx, 1);
   DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1) == DP_OK);
   (void)dp_async_dsss_receiver_steps (rx, x, first, out, 65536);
   DP_REQUIRE (isnan (chip_phase)
@@ -13627,7 +13638,7 @@ main (void)
   DP_CHECK (_test_fine_start_sample () == 0);
   DP_CHECK (_test_refine_clock_blob () == 0);
   DP_CHECK (_test_strobes_on_the_truth () == 0);
-  DP_CHECK (_test_strobes_change_nothing () == 0);
+  DP_CHECK (_test_strobes_are_the_streams () == 0);
   DP_CHECK (_test_tlm_part_places () == 0);
   DP_CHECK (_test_tlm_places_do_not_drift () == 0);
   DP_CHECK (_test_tlm_life_places () == 0);

@@ -811,13 +811,7 @@ lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
       code, DP_CCSDS_415_SF, fc, DP_CCSDS_415_FADE_HOLD_S, true, fs, !raw,
       NULL);
-  /* The receiver places its strobes while telemetry is attached. Nobody
-     reads the records here, so each probe writes its first and no more. */
-  dp_tlm_t *tlm = dp_tlm_create (1u << 12);
-  DP_REQUIRE (rx != NULL && tlm != NULL && rx->reacquire);
-  DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", UINT32_MAX)
-              == DP_OK);
-  dp__async_dsss_receiver_keep_strobes (rx, 1);
+  DP_REQUIRE (rx != NULL && rx->reacquire);
   const double unc
       = raw ? DP_CCSDS_415_RAW_SPAN_PPM * 1e-6 * fc : DP_CCSDS_415_SPAN_HZ;
   /* A run over ten seconds cannot move at the steepest rate and stay in the
@@ -940,7 +934,6 @@ lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
       dp_awgn_generate (g, LV_PUSH, w, LV_PUSH);
       for (size_t i = 0; i < LV_PUSH; i++)
         x[i] = (quiet ? 0.0f : x[i]) + w[i];
-      dp_tlm_set_now (tlm, at);
       const size_t n = dp_async_dsss_receiver_steps (rx, x, LV_PUSH, y, cap);
       if (twin)
         DP_REQUIRE (lv_twin_feed (&tw, x, LV_PUSH, y, n) == 0);
@@ -1020,7 +1013,6 @@ lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
     dp_air_free (&b);
   free (ba);
   free (bb);
-  dp_tlm_destroy (tlm);
   dp_async_dsss_receiver_destroy (rx);
   return 0;
 }
@@ -1285,11 +1277,7 @@ re_draw (const uint8_t *code, uint32_t draw, int off, size_t *n_bad)
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
       code, DP_CCSDS_415_SF, c.fc, off ? 0.0 : DP_CCSDS_415_FADE_HOLD_S, true,
       fs, !c.raw, NULL);
-  dp_tlm_t *tlm = dp_tlm_create (1u << 12);
-  DP_REQUIRE (rx != NULL && tlm != NULL && rx->reacquire == !off);
-  DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", UINT32_MAX)
-              == DP_OK);
-  dp__async_dsss_receiver_keep_strobes (rx, 1);
+  DP_REQUIRE (rx != NULL && rx->reacquire == !off);
 
   /* The plan. The straight lines stay in the range as long as a draw
      lasts. */
@@ -1367,7 +1355,6 @@ re_draw (const uint8_t *code, uint32_t draw, int off, size_t *n_bad)
           if (j < p->n && p->seg[j].amp > 0.0f)
             w[i] += p->seg[j].amp * x[p->seg[j].who][i];
         }
-      dp_tlm_set_now (tlm, at);
       const size_t n = dp_async_dsss_receiver_steps (rx, w, LV_PUSH, y, cap);
       const dp_async_dsss_receiver_status_t q
           = dp_async_dsss_receiver_status (rx);
@@ -1453,7 +1440,6 @@ re_draw (const uint8_t *code, uint32_t draw, int off, size_t *n_bad)
       free (bits[i]);
     }
   free (p);
-  dp_tlm_destroy (tlm);
   dp_async_dsss_receiver_destroy (rx);
   return 0;
 }

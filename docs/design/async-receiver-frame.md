@@ -22,12 +22,14 @@ The receiver takes the frame description the transmitter was given. It then give
 ```text
 rx = Ccsds415Receiver(code)              # the 415 frame is its default
 symbols = rx.steps(x)                    # as today
-for f in rx.frames():                    # the good ones that ended in this call
-    use(f.data, f.at)                    # the payload, decoded
+for i, f in enumerate(rx.frames()):      # the good ones that ended in this call
+    use(rx.frame_data(i), f["at"])       # the payload, decoded
 rx.fer()                                 # the frame error rate, with its interval
 ```
 
-The pool gives the same for each receiver: `pool.frames(i)`.
+`frames()` is a structured array with one row a frame, as `DsssBurstReceiver.events()` is: a row in a loop, or a whole column such as `frames["symbols"]`. A row has `at` and `inverted`, and what `check()` reports: `passed`, `checked`, `units`, `ok`, `corrected` and `symbols`. The bits come from two calls that take the row's number: `frame_data(i)` for the payload and `frame_bits(i)` for the whole decoded frame. They stay valid until the next `steps()`, or the next `push()` of the reader alone.
+
+The pool gives the same for each receiver, whose number comes first: `pool.frames(i)` and `pool.frame_data(i, k)`.
 
 ## What comes from the description
 
@@ -116,7 +118,7 @@ One new part, used by the receiver, the pool and anyone with a stream of symbols
 
 **What is counted:**
 
-- Every frame given out counts as good, and no other does.
+- Every frame given out that passed its check counts as good, and no other does. With a description that has no check, frames are given out and neither count moves.
 - A frame whose check is bad counts only if its start lies in no good frame. Of two bad ones that overlap, the earlier counts. So a bad frame is counted only when nothing that could still turn out good covers its start: at most one longest frame later.
 - A bad frame covers its stated length. One whose first codeword failed has none, and covers the shortest legal frame.
 - A start with a length that no frame can have, or with a wrong fixed header bit, is no frame and is not counted. At 4 dB without coding that hides 4.9 % of the true frames, and about 8.4 % of the shortest, where an error in any of the three low length bits makes the length impossible.
@@ -130,13 +132,13 @@ A simpler rule, no second count inside a frame already counted, was refused: in 
 
 **Data may hold the start sequence as often as it likes.** All starts share the one store of symbols, and a start costs work only when its length is in and when its end is. No start is dropped for a limit on their number.
 
-**A frame with no check** in its description is given out as not checked, never as good: `f.passed` and `f.checked` are 0, as `check()` has it.
+**A frame with no check** in its description is given out as not checked, never as good: `f["passed"]` and `f["units"]` are 0, as `check()` has it.
 
-**`f.at` is the input sample** of the start sequence's first symbol, in whole samples, like the telemetry. The receiver knows only the code period unless it records each symbol's sample, so the cost is measured first.
+**`f["at"]` is the input sample** of the start sequence's first symbol, in whole samples, like the telemetry. The receiver knows only the code period unless it records each symbol's sample, so the cost is measured first.
 
 **In the pool** each receiver has a row for its frames, as it has for its symbols. A receiver is called 16 times in one step of the pool, so frames kept for one call only would be lost.
 
-`good_frames` and `bad_frames` are the counts, and `fer()` is worked out from them by a `FrameMeter` inside. The C++ example project has 298 lines for all of this today.
+The counts are those of a `FrameMeter` inside: `good_frames` is its `crc_passed`, `bad_frames` its `errors`, and `fer()` its own. The C++ example project has 298 lines for all of this today.
 
 ## What does not change
 

@@ -123,7 +123,7 @@ A simpler rule, no second count inside a frame already counted, was refused: in 
 
 **Data may hold the start sequence as often as it likes.** All starts share the one store of symbols, and a start costs work only when its length is in and when its end is. No start is dropped for a limit on their number.
 
-**A frame with no check** in its description is given out as not checked, never as good.
+**A frame with no check** in its description is given out as not checked, never as good: -1, as `crc_ok()` has it today.
 
 **`f.at` is the input sample** where the frame starts, in whole samples, like the telemetry. The receiver knows only the code period unless it records each symbol's sample, so the cost is measured first.
 
@@ -156,6 +156,16 @@ Frames that arrive good, worked out for ideal BPSK with hard decisions, at the E
 So the receiver works at 4 dB, and long frames do not get through there, with BCH or without. This is a property of the code, not of the receiver. The table leaves out the starts missed: 1.7 % at 4 dB, for every length.
 
 ## How it is shown to work
+
+**The model has its evidence already:** [the frame's certified report](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/wfm/tests/validation/wfm_frame/results.md), made by a program and held by its limits. What this work adds to the model gets its limits there, not in a new report:
+
+- the counting field, at every length a 415 frame can have;
+- the fill and the parity that follow the length;
+- the coded 415 frame as one more configuration, beside the telemetry frame.
+
+That report also decides how BCH comes in. Python cannot supply a stage of its own ([#1125](https://github.com/doppler-dsp/doppler/issues/1125): kernels stay in C), so BCH has to be one of the stages that the library names.
+
+The code, the frame reader and the receiver have their own reports. The table is theirs.
 
 | claim                                         | check                                                                                                                                                    |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -190,9 +200,10 @@ All three on 2026-12-28.
 
 One signal and one receiver first, the pool after.
 
+1. **BCH in `doppler.coding`**, a code beside `Viterbi` and `ReedSolomon`, with nothing of a frame in it. It waits for none of the rest.
 1. **The description:** a field that counts others, the rule for the start sequence, and what a receiver may be given.
 1. **The frame reader**, a part of its own, with its tests on plain symbols: no receiver in them.
 1. **The receiver** takes the frame, together with the new defaults and the readable settings.
 1. **The pool:** a row of frames for each receiver.
-1. **BCH**, beside the others: the code, the randomizer's table, the stage.
+1. **The coded 415 frame:** the randomizer's sequence, and that code as a stage of the description.
 1. **The C++ example project** drops its own frame reader.

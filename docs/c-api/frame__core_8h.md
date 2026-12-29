@@ -70,7 +70,7 @@ _A frame's bit layout, held as an object so Python can describe one._ [More...](
 |  int | [**dp\_frame\_add\_derived**](#function-dp_frame_add_derived) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const char \* name, size\_t bits) <br>_Append a named field a stage will fill. Returns its index; -1 in C,_ `ValueError` _from Python._ |
 |  int | [**dp\_frame\_add\_field**](#function-dp_frame_add_field) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const char \* name, const uint8\_t \* bits, size\_t bits\_len) <br>_Append one named field to a description. Returns its index; -1 in C,_ `ValueError` _from Python._ |
 |  int | [**dp\_frame\_add\_stage**](#function-dp_frame_add_stage) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, int kind, uint32\_t first\_field, uint32\_t n\_fields, uint32\_t depth, uint32\_t emit\_num, uint32\_t emit\_den, uint32\_t unit\_bits) <br>_Append one stage, and the span of fields it covers._  |
-|  int | [**dp\_frame\_add\_stage\_over**](#function-dp_frame_add_stage_over) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, int kind, const char \* first, const char \* last, uint32\_t depth, uint32\_t unit\_bits) <br>_Append a stage covering_ `[first .. last]` _by name._ |
+|  int | [**dp\_frame\_add\_stage\_over**](#function-dp_frame_add_stage_over) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, int kind, const char \* first, const char \* last, uint32\_t depth, uint32\_t unit\_bits, uint32\_t emit\_num, uint32\_t emit\_den) <br>_Append a stage covering_ `[first .. last]` _by name._ |
 |  size\_t | [**dp\_frame\_bits**](#function-dp_frame_bits) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t n, uint8\_t \* out, size\_t max\_out) <br>_Materialise_ `n` _consecutive frames, one bit per byte._ |
 |  size\_t | [**dp\_frame\_bits\_data**](#function-dp_frame_bits_data) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const uint8\_t \* data, size\_t data\_len, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_Assemble one frame for each data field's worth of_ `data` _, in order, one bit per byte._ |
 |  size\_t | [**dp\_frame\_bits\_data\_max\_out**](#function-dp_frame_bits_data_max_out) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t data\_len) <br>_Bits_ [_**dp\_frame\_bits\_data**_](frame__core_8h.md#function-dp_frame_bits_data) _will write for_`data_len` _data bits._ |
@@ -441,7 +441,9 @@ int dp_frame_add_stage_over (
     const char * first,
     const char * last,
     uint32_t depth,
-    uint32_t unit_bits
+    uint32_t unit_bits,
+    uint32_t emit_num,
+    uint32_t emit_den
 ) 
 ```
 
@@ -461,6 +463,8 @@ The cover is the load-bearing part of the representation and this is the form th
 * `last` name of the last field covered; may equal `first`. 
 * `depth` RS / interleave depth; 0 when unused. 
 * `unit_bits` interleave unit; 0 reads as 1. 
+* `emit_num` with `emit_den`, the bits a convolutional stage sends for each bit it takes: 2 and 1 for rate 1/2. 0 and 0 when unused. 
+* `emit_den` see `emit_num`. 
 
 
 
@@ -483,6 +487,26 @@ the new stage's index, or -1 on NULL, a full description, a name neither field c
 >>> d.build()
 >>> d.crc_ok(d.bits())                # its own bits are its own truth
 1
+```
+
+
+
+A convolutional code covers the whole frame, and sends more than it takes:
+
+
+
+```C++
+>>> from doppler.wfm import STAGE_CONV
+>>> d = FrameDesc()
+>>> d.add_field("sync", np.array([1, 1, 1, 0, 0, 1, 0, 1], np.uint8))
+0
+>>> d.add_field("payload", np.array([0, 1, 1, 0, 1, 0, 0, 1], np.uint8))
+1
+>>> d.add_stage_over(STAGE_CONV, "sync", "payload", emit_num=2, emit_den=1)
+0
+>>> d.build()
+>>> d.nbits                           # 16 bits in, 32 symbols out
+32
 ```
  
 

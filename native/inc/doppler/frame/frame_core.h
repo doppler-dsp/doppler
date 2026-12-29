@@ -789,6 +789,10 @@ int dp_frame_add_data(dp_frame_state_t *state, const char *name, size_t len);
  * @param last       name of the last field covered; may equal @p first.
  * @param depth      RS / interleave depth; 0 when unused.
  * @param unit_bits  interleave unit; 0 reads as 1.
+ * @param emit_num   with @p emit_den, the bits a convolutional stage sends
+ *                   for each bit it takes: 2 and 1 for rate 1/2. 0 and 0 when
+ *                   unused.
+ * @param emit_den   see @p emit_num.
  * @return the new stage's index, or -1 on NULL, a full description, a name
  *         neither field carries, @p last before @p first, or once built.
  *         The Python binding raises `ValueError` rather than handing back
@@ -809,10 +813,28 @@ int dp_frame_add_data(dp_frame_state_t *state, const char *name, size_t len);
  * 1
  *
  * @endcode
+ *
+ * A convolutional code covers the whole frame, and sends more than it takes:
+ *
+ * @code
+ * >>> from doppler.wfm import STAGE_CONV
+ * >>> d = FrameDesc()
+ * >>> d.add_field("sync", np.array([1, 1, 1, 0, 0, 1, 0, 1], np.uint8))
+ * 0
+ * >>> d.add_field("payload", np.array([0, 1, 1, 0, 1, 0, 0, 1], np.uint8))
+ * 1
+ * >>> d.add_stage_over(STAGE_CONV, "sync", "payload", emit_num=2, emit_den=1)
+ * 0
+ * >>> d.build()
+ * >>> d.nbits                           # 16 bits in, 32 symbols out
+ * 32
+ *
+ * @endcode
  */
 int dp_frame_add_stage_over(dp_frame_state_t *state, int kind, const char *first,
                          const char *last, uint32_t depth,
-                         uint32_t unit_bits);
+                         uint32_t unit_bits, uint32_t emit_num,
+                         uint32_t emit_den);
 
 
 /**

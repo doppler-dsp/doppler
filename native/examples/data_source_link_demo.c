@@ -94,7 +94,7 @@ main (void)
       || dp_frame_add_data (d, "payload", CHUNK) < 0
       || dp_frame_add_derived (d, "crc", 16) < 0
       || dp_frame_add_stage_over (d, DP_WFM_STAGE_CRC16, "payload", "crc", 0,
-                                  0)
+                                  0, 0, 0)
              < 0
       || dp_frame_build (d) != 0)
     {

@@ -295,6 +295,8 @@ params = [
     { name = "last", type = "const char *" },
     { name = "depth", type = "uint32_t", default = "0" },
     { name = "unit_bits", type = "uint32_t", default = "0" },
+    { name = "emit_num", type = "uint32_t", default = "0" },
+    { name = "emit_den", type = "uint32_t", default = "0" },
 ]
 
 [[frame.methods]]

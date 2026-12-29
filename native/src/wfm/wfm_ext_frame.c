@@ -805,15 +805,18 @@ FrameObj_add_stage_over (FrameObject *self, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  static char *_kwlist[]
-      = { "kind", "first", "last", "depth", "unit_bits", NULL };
-  int         kind          = 0;
-  const char *first         = NULL;
-  const char *last          = NULL;
-  long long   depth_raw     = 0;
-  long long   unit_bits_raw = 0;
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "iss|LL", _kwlist, &kind,
-                                    &first, &last, &depth_raw, &unit_bits_raw))
+  static char *_kwlist[]     = { "kind",      "first",    "last",     "depth",
+                                 "unit_bits", "emit_num", "emit_den", NULL };
+  int          kind          = 0;
+  const char  *first         = NULL;
+  const char  *last          = NULL;
+  long long    depth_raw     = 0;
+  long long    unit_bits_raw = 0;
+  long long    emit_num_raw  = 0;
+  long long    emit_den_raw  = 0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "iss|LLLL", _kwlist, &kind,
+                                    &first, &last, &depth_raw, &unit_bits_raw,
+                                    &emit_num_raw, &emit_den_raw))
     return NULL;
   if (depth_raw < 0 || depth_raw > (long long)UINT32_MAX)
     {
@@ -832,13 +835,31 @@ FrameObj_add_stage_over (FrameObject *self, PyObject *args, PyObject *kwds)
       return NULL;
     }
   uint32_t unit_bits = (uint32_t)unit_bits_raw;
+  if (emit_num_raw < 0 || emit_num_raw > (long long)UINT32_MAX)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "emit_num: %lld is out of range for uint32_t [%lld, %lld]",
+                    (long long)emit_num_raw, (long long)0,
+                    (long long)UINT32_MAX);
+      return NULL;
+    }
+  uint32_t emit_num = (uint32_t)emit_num_raw;
+  if (emit_den_raw < 0 || emit_den_raw > (long long)UINT32_MAX)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "emit_den: %lld is out of range for uint32_t [%lld, %lld]",
+                    (long long)emit_den_raw, (long long)0,
+                    (long long)UINT32_MAX);
+      return NULL;
+    }
+  uint32_t emit_den = (uint32_t)emit_den_raw;
   if (!self->handle)
     {
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
   int _rc = dp_frame_add_stage_over (self->handle, kind, first, last, depth,
-                                     unit_bits);
+                                     unit_bits, emit_num, emit_den);
   if (_rc < 0)
     {
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
@@ -2280,7 +2301,8 @@ static PyMethodDef FrameObj_methods[] = {
     "62\n" },
   { "add_stage_over", (PyCFunction)(void *)FrameObj_add_stage_over,
     METH_VARARGS | METH_KEYWORDS,
-    "add_stage_over(kind, first, last, depth, unit_bits) -> int\n"
+    "add_stage_over(kind, first, last, depth, unit_bits, emit_num, emit_den) "
+    "-> int\n"
     "\n"
     "Append a stage covering `[first .. last]` BY NAME -- "
     "`add_stage_over(STAGE_CRC16, \"payload\", \"crc\")` says what three "
@@ -2295,6 +2317,9 @@ static PyMethodDef FrameObj_methods[] = {
     "applies the invariant the layout already enforces rather than adding\n"
     "one.\n"
     "\n"
+    "A convolutional code covers the whole frame, and sends more than it\n"
+    "takes:\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "kind : int\n"
@@ -2308,6 +2333,11 @@ static PyMethodDef FrameObj_methods[] = {
     "    RS / interleave depth; 0 when unused.\n"
     "unit_bits : int, default 0\n"
     "    interleave unit; 0 reads as 1.\n"
+    "emit_num : int, default 0\n"
+    "    with emit_den, the bits a convolutional stage sends for each bit it\n"
+    "    takes: 2 and 1 for rate 1/2. 0 and 0 when unused.\n"
+    "emit_den : int, default 0\n"
+    "    see emit_num.\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -2338,7 +2368,21 @@ static PyMethodDef FrameObj_methods[] = {
     "0\n"
     ">>> d.build()\n"
     ">>> d.crc_ok(d.bits())                # its own bits are its own truth\n"
-    "1\n" },
+    "1\n"
+    "\n"
+    ">>> from doppler.wfm import STAGE_CONV\n"
+    ">>> d = FrameDesc()\n"
+    ">>> d.add_field(\"sync\", np.array([1, 1, 1, 0, 0, 1, 0, 1], np.uint8))\n"
+    "0\n"
+    ">>> d.add_field(\"payload\", np.array([0, 1, 1, 0, 1, 0, 0, 1], "
+    "np.uint8))\n"
+    "1\n"
+    ">>> d.add_stage_over(STAGE_CONV, \"sync\", \"payload\", emit_num=2, "
+    "emit_den=1)\n"
+    "0\n"
+    ">>> d.build()\n"
+    ">>> d.nbits                           # 16 bits in, 32 symbols out\n"
+    "32\n" },
   { "build", (PyCFunction)FrameObj_build, METH_NOARGS,
     "build() -> None\n"
     "\n"

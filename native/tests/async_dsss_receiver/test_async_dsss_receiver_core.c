@@ -10634,21 +10634,21 @@ _test_the_ccsds415_view_is_the_point (void)
   DP_CHECK (DP_CCSDS_415_R_ENV_HZ_S == dp_s415_r_env ());
   static const double fcs[] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
   DP_CHECK (DP_CCSDS_415_FS == 11e6);
-  for (size_t k = 0; k < 12; k++)
+  for (size_t k = 0; k < 24; k++)
     {
       const size_t      f      = k % 2;
       const bool        refine = k / 2 % 2;
-      const double      fs     = 1e6 * (double)(10 + k / 4); /* 10, 11, 12 */
+      const double      fs  = 1e6 * (double)(10 + k / 4 % 3); /* 10, 11, 12 */
+      const double      sym = k < 12 ? 3000.0 : 2000.0;
       dp_ccsds_415_rx_t a;
       DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fcs[f], 0.4, refine,
-                                   fs, true, DP_CCSDS_415_SYM_TEST, NULL)
+                                   fs, true, sym, NULL)
                   == 0);
-      dp_s415_table_is_expected (&a, fcs[f], 0.4, refine, fs);
+      dp_s415_table_is_expected (&a, fcs[f], 0.4, refine, fs, sym);
       dp_async_dsss_receiver_state_t *v
           = dp_async_dsss_receiver_create_ccsds415 (
-              code, DP_CCSDS_415_SF, fcs[f], 0.4, refine, fs, true,
-              DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0,
-              NULL);
+              code, DP_CCSDS_415_SF, fcs[f], 0.4, refine, fs, true, sym,
+              dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
       DP_REQUIRE (v);
       dp_s415_rx_is_the_table (v, &a);
       dp_async_dsss_receiver_destroy (v);

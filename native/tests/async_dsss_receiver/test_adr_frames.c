@@ -277,6 +277,77 @@ check_one_signal (void)
   return 0;
 }
 
+/* The longest frame there is, with the whole Doppler of a pass on it: 20 parts
+   in a million, by which a symbol is shorter. Its place is as good as that of
+   a short one. Counted back in symbols of the nominal length, it is a fifth of
+   a symbol off, which is worked out here as the failing case. */
+static int
+check_long_frame (void)
+{
+  enum
+  {
+    OCTETS = 1017,
+    HAS    = 3
+  };
+  const double ppm = 20.0, limit = 0.05;
+  const size_t period
+      = DP_CCSDS_415_CODE_ONLY_SYM + DP_CCSDS_415_ACQ_BITS + 16u + 8u * 1024u;
+  uint8_t *bits = dp_xmalloc (HAS * period), data[8 * OCTETS];
+  uint32_t seed = 31u;
+  for (size_t k = 0; k < HAS; k++)
+    {
+      for (size_t i = 0; i < sizeof data; i++)
+        data[i] = dp_bit (&seed) < 0;
+      DP_REQUIRE (dp_ccsds_415_period (NULL, data, OCTETS, bits + k * period,
+                                       period, NULL, NULL)
+                  == period);
+    }
+  sent_t           none = { .bits = bits, .n_bits = HAS * period };
+  dp_air_emitter_t e    = emitter (&none, 14.0);
+  e.f0_hz               = ppm * 1e-6 * FC;
+  e.rate_hz_s           = 0.0;
+
+  const char                     *why = NULL;
+  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
+      code, DP_CCSDS_415_SF, FC, DP_CCSDS_415_FADE_HOLD_S, true, FS, false,
+      DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
+  DP_REQUIRE (rx != NULL);
+  static float _Complex x[1 << 16], out[1 << 16];
+  const size_t block = 1u << 16;
+  dp_air_t     air;
+  DP_REQUIRE (dp_air_init (&air, &e, 1, FS,
+                           dp_ccsds_415_cn0 (14.0, DP_CCSDS_415_SYM_TEST), 5u,
+                           block));
+  const double cps = e.chip_rate / e.sym_rate;
+  const size_t n   = (size_t)((double)(HAS * period) / e.sym_rate * FS);
+  size_t       got = 0;
+  for (size_t at = 0; at < n; at += block)
+    {
+      DP_REQUIRE (dp_air_next (&air, x, block));
+      (void)dp_async_dsss_receiver_steps (rx, x, block, out, block);
+      dp_frame_reader_row_t r;
+      if (!dp_async_dsss_receiver_frames (rx, 0, &r, 1))
+        continue;
+      const double is = dp_air_truth (&air, 0, r.at).tx_chips / cps;
+      const double was
+          = (double)DP_CCSDS_415_CODE_ONLY_SYM + (double)DP_CCSDS_415_ACQ_BITS;
+      const double off     = remainder (is - was, (double)period);
+      const double nominal = ppm * 1e-6 * (double)r.n_bits;
+      printf ("  %zu octets, not compensated: %.3f symbol off; counted in "
+              "nominal symbols %.3f more\n",
+              (size_t)r.data_bits / 8u, off, nominal);
+      DP_CHECK (r.data_bits == 8u * OCTETS);
+      DP_CHECK_MSG (fabs (off) < limit, "a long frame's place");
+      DP_CHECK_MSG (nominal - fabs (off) > limit, "the failing case");
+      got++;
+    }
+  DP_CHECK (got >= 1);
+  dp_air_free (&air);
+  dp_async_dsss_receiver_destroy (rx);
+  free (bits);
+  return 0;
+}
+
 /* The signal goes in the middle of a frame, and another comes later. The
    frame that was cut counts as bad, the counts go on, and the second signal's
    frames come out. Then a reset forgets it all. */
@@ -689,6 +760,7 @@ main (void)
 {
   dp_dsss_gold_1023 (code);
   DP_CHECK (check_one_signal () == 0);
+  DP_CHECK (check_long_frame () == 0);
   DP_CHECK (check_lost_signal () == 0);
   DP_CHECK (check_pool () == 0);
   DP_CHECK (check_refusals () == 0);

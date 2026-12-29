@@ -82,12 +82,8 @@ tui: built
 # Plots what `make run` captured: numpy and matplotlib, no doppler wheel.
 # PLOT_ARGS=--save writes PNGs beside the captures instead of showing them.
 PLOT_ARGS ?=
-# Asked before plot.py runs: an older Python stops at its first line.
-PLOT_NEEDS = import sys; from importlib.util import find_spec; \
-    sys.exit(sys.version_info < (3, 9) \
-             or not (find_spec("numpy") and find_spec("matplotlib")))
 plot:
-	@$(PYTHON) -c '$(PLOT_NEEDS)' || { \
+	@$(PYTHON) plot_needs.py || { \
 	    echo "make plot needs Python 3.9 or newer with numpy and" \
 	         "matplotlib, and '$(PYTHON)' is not: run make install-deps"; \
 	    exit 1; }

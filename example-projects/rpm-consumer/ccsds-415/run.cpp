@@ -17,6 +17,7 @@ namespace
 {
 
 constexpr size_t CHUNK = 2048;     // scene samples a chunk, before conversion
+constexpr size_t FRAME_OCTETS = 256; // of data in each frame
 constexpr double LEAD_IN_S = 0.05; // noise alone before the signal arrives
 
 // std::complex<float> is layout-compatible with float _Complex, so a
@@ -59,40 +60,26 @@ gold_code ()
   return code;
 }
 
-// At least n bits of the point's stimulus: one period after another, each a
-// gap, the acquisition and start sequences and a TC transfer frame, with a
-// random length of random data in every frame.
+// At least n bits of the point's signal: one frame after another, each behind
+// its gap and its acquisition and start sequences, with random data in it.
 Sent
 stimulus (size_t n)
 {
   const Owned<dp_pn_state_t, dp_pn_destroy> pn (
       dp_pn_create_mls (0, 1, 15, DP_PN_GALOIS));
   check (pn != nullptr, "the data's PN generator should open");
-  const auto period = [] (std::vector<uint8_t> *data, size_t octets,
-                          uint8_t *out, size_t room) {
-    const char *why = nullptr;
-    const size_t bits
-        = dp_ccsds_415_period (nullptr, data ? data->data () : nullptr, octets,
-                               out, room, nullptr, &why);
-    check (bits > 0, "a period of the signal", why);
-    return bits;
-  };
-  // Enough lengths even if every one were the shortest.
-  std::vector<int64_t> octets (
-      n / period (nullptr, DP_CCSDS_415_DATA_MIN, nullptr, 0) + 1);
-  dp_random_ints (octets.size (), DP_CCSDS_415_DATA_MIN, DP_CCSDS_415_DATA_MAX,
-                  2, octets.data (), nullptr);
   Sent s;
-  for (size_t i = 0; s.bits.size () < n; i++)
+  std::vector<uint8_t> data (8 * FRAME_OCTETS);
+  const char *why = nullptr;
+  s.period = dp_ccsds_415_period (nullptr, nullptr, FRAME_OCTETS, nullptr, 0,
+                                  &s.data_at, &why);
+  check (s.period > 0, "one frame of the signal", why);
+  for (size_t at = 0; at < n; at += s.period)
     {
-      const auto len = static_cast<size_t> (octets[i]);
-      Sent::Frame f{ s.bits.size (), 0, std::vector<uint8_t> (8 * len) };
-      dp_pn_generate (pn.get (), f.data.size (), f.data.data (),
-                      f.data.size ());
-      f.end = f.at + period (nullptr, len, nullptr, 0);
-      s.bits.resize (f.end);
-      period (&f.data, len, &s.bits[f.at], f.end - f.at);
-      s.frames.push_back (std::move (f));
+      dp_pn_generate (pn.get (), data.size (), data.data (), data.size ());
+      s.bits.resize (at + s.period);
+      dp_ccsds_415_period (nullptr, data.data (), FRAME_OCTETS, &s.bits[at],
+                           s.period, nullptr, nullptr);
     }
   return s;
 }
@@ -351,13 +338,17 @@ void
 Run::score_frames (Result &r, long first, long last) const
 {
   auto next = frames_.begin ();
-  for (const Sent::Frame &f : sent_.frames)
+  for (size_t at = 0; at < sent_.bits.size (); at += sent_.period)
     {
-      const auto hit = std::find (next, frames_.end (), f.data);
+      const uint8_t *data = &sent_.bits[at + sent_.data_at];
+      const auto hit = std::find (
+          next, frames_.end (),
+          std::vector<uint8_t> (data, data + 8 * FRAME_OCTETS));
       const bool read = hit != frames_.end ();
       if (read)
         next = hit + 1;
-      if (static_cast<long> (f.at) < first || static_cast<long> (f.end) > last)
+      if (static_cast<long> (at) < first
+          || static_cast<long> (at + sent_.period) > last)
         continue;
       r.frames_sent++;
       r.frames_ok += read;

@@ -117,16 +117,12 @@ private:
   bool tty_;
 };
 
-// The stimulus: every bit sent, and where each frame sits in them.
+// What is sent, a bit a symbol: periods of one length, a frame in each.
 struct Sent
 {
-  struct Frame
-  {
-    size_t at, end; // its first bit, and one past its last
-    std::vector<uint8_t> data;
-  };
   std::vector<uint8_t> bits;
-  std::vector<Frame> frames;
+  size_t period = 0;  // bits from one frame to the next
+  size_t data_at = 0; // where a frame's data starts in its period
 };
 
 // The last frame read, for the display.

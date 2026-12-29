@@ -785,4 +785,7 @@ it is measured:
     has shipped: `BurstDemod` and `DsssBurstReceiver` take a `frame`
     description rather than raw code arrays and a hand-computed
     `frame_syms` — [A Receiver Built from a Frame Description](rx-frame-description.md)
-    ([#1620](https://github.com/doppler-dsp/doppler/issues/1620)).
+    ([#1620](https://github.com/doppler-dsp/doppler/issues/1620)). The same for a
+    continuous stream is designed and not built yet:
+    [The async receiver, built from a frame description](async-receiver-frame.md)
+    ([#4214](https://github.com/doppler-dsp/doppler/issues/4214)).

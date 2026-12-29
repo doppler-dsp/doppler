@@ -21,7 +21,9 @@ receive side.
 **Why a page of its own.** `frame-description.md` states the model and is
 already long. This is a separate pass with its own inventory, deletions
 and plan, the same shape as the payload pass beside it ([#1650][p1650]). The
-model page's "not in scope: the receive side" entry links here.
+model page's "not in scope: the receive side" entry links here. The same for a
+continuous stream of frames is
+[The async receiver, built from a frame description](async-receiver-frame.md).
 
 **Status.** Built; [#1620][i1620] is closed. Both receivers are built from a
 description only. The `frame_syms` constructors, `dp_burst_demod_set_sync()`

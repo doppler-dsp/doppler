@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # tui-snapshot-check.sh -- read ccsds415-tui --snapshot's output and require
 # every panel's label, each with a value of its kind, once per carrier, and
-# every line of the display to be exactly 78 columns wide.
+# every line of the display to be exactly 78 columns wide. The progress line
+# comes twice, half-way and at the end, with every part at the same columns.
 #
 # Usage: tui-snapshot-check.sh <snapshot output file> <carriers>
 #
@@ -41,6 +42,25 @@ display="$(sed -e 's/\x1b\[[0-9;?]*[a-zA-Z]//g; s/\r$//' "$out" | grep -E '^[╭
 while IFS= read -r line; do
     [ "${#line}" -eq 78 ] || die "a line of ${#line} columns, not 78: $line"
 done <<<"$display"
+# The progress lines: bar, time and key, by the columns each starts at.
+mapfile -t bars < <(grep '^ ━' <<<"$display")
+[ "${#bars[@]}" -eq $((2 * want)) ] \
+    || die "${#bars[@]} progress lines, want two per carrier"
+places=""
+for i in "${!bars[@]}"; do
+    line="${bars[$i]}"
+    done=''; [ $((i % 2)) -eq 0 ] || done='done, '
+    [[ "$line" =~ ^\ (━+─*)\ +[0-9.]+\ /\ [0-9.]+\ s\ +(done,\ )?q\ quit\ $ ]] \
+        || die "not a progress line: $line"
+    bar="${#BASH_REMATCH[1]}"
+    [ "${BASH_REMATCH[2]}" = "$done" ] \
+        || die "the $([ -n "$done" ] && echo last || echo half-way) progress line is wrong: $line"
+    time="${line%% /*}" key="${line%%q quit*}"
+    now="bar 1 to $bar, time to ${#time}, key at ${#key}"
+    [ -z "$places" ] || [ "$now" = "$places" ] \
+        || die "the progress line moves: $places, then $now"
+    places="$now"
+done
 plain="$(tr '\n' '~' <<<"$display" | sed -e 's/[│╭╮╰╯─]/ /g' | tr '~' '\n')"
 for r in "${rows[@]}"; do
     label="${r%%|*}"

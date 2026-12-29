@@ -18,6 +18,7 @@
 #include <complex>
 #include <cstdint>
 #include <cstdio>
+#include <exception>
 #include <memory>
 #include <string>
 #include <vector>
@@ -81,9 +82,12 @@ struct Options
 // bad option. `tui` adds the TUI's own options to the usage.
 void parse (int argc, char **argv, Options &o, bool tui);
 
-// A run that cannot go on: the reason on stderr, exit 1.
+// A run that cannot go on: throws the reason. main() catches it, so that
+// what is open is closed first, the TUI's display above all.
 [[noreturn]] void fail (const std::string &why);
 void check (bool ok, const std::string &why);
+// What main() does with it: the reason on stderr, and the exit status.
+int failed (const std::exception &e);
 
 // What the frame reader has read so far, from the receiver's decided
 // symbols alone: no truth. Every count is of whole frames.
@@ -231,6 +235,9 @@ public:
   }
   // The last `n` symbols the receiver returned, or as many as there are.
   std::vector<cf32> last_symbols (size_t n) const;
+  // The symbols' amplitude: the mean of |I| over the run's first `n`, so it
+  // is one figure for the whole run. NAN until there are that many.
+  double symbol_level (size_t n) const;
   // The processing time per sample over the run so far, ns: the receiver
   // call alone.
   double

@@ -11,11 +11,13 @@
 // holds the receiver up: Loop::RunOnce() draws what is pending and returns.
 // By default each chunk is held to real time, so the 30 s scene takes
 // 30 s and lock can be watched happening; --unpaced runs it as fast as it
-// goes. q quits early, through the same teardown as the scene's end: the
-// capture is closed and the checks are reported.
+// goes. q and Ctrl-C quit early, through the same teardown as the scene's
+// end: the terminal is given back, the capture is closed and the checks are
+// reported.
 //
-// --snapshot needs no terminal: it runs the scene unpaced, then prints the
-// last screen as text, so CI can read every panel.
+// --snapshot needs no terminal: it runs the scene unpaced and prints the
+// progress line half-way and the last screen, as text, so CI can read every
+// panel.
 #include "run.hpp"
 
 #include <doppler/ccsds/ccsds_415.h>
@@ -30,6 +32,7 @@
 #include <ftxui/screen/terminal.hpp>
 
 #include <chrono>
+#include <csignal>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -46,6 +49,25 @@ using ccsds415::grouped;
 constexpr int WIDTH_FULL = 78, WIDTH_HALF = WIDTH_FULL / 2;
 constexpr int SIGNAL_ROWS = 7;
 const char *const NONE = "–"; // a value that does not exist yet
+constexpr size_t SYMBOLS_DRAWN = 400;
+
+// q, Ctrl-C or a termination request.
+volatile std::sig_atomic_t quit = 0;
+
+void
+on_signal (int)
+{
+  quit = 1;
+}
+
+// FTXUI's own handlers for these end a program that waits in Loop::Run().
+// This one steps the Loop itself, and FTXUI 5 would leave it running.
+void
+handle_signals (void (*handler) (int))
+{
+  std::signal (SIGINT, handler);
+  std::signal (SIGTERM, handler);
+}
 
 // A label at the left, its value at the right.
 Element
@@ -113,8 +135,14 @@ lock_word (const dp_async_dsss_receiver_status_t &st)
 
 // The last symbols the receiver returned, I across and Q up, one scale for
 // both: a braille cell is two dots wide and four high, and so is square.
+//
+// The scale is the largest that shows both clouds out to three standard
+// deviations of the noise, beyond which about one of the 400 symbols falls,
+// in each direction; that one is left out. It is one scale for the whole
+// run: the symbols' amplitude is that of the run's first 400, and the noise
+// follows from it and the Es/N0 asked for.
 Element
-constellation (const ccsds415::Run &run, int cols, int rows)
+constellation (const ccsds415::Run &run, double esn0_db, int cols, int rows)
 {
   auto c = Canvas (2 * cols, 4 * rows);
   const int w = c.width (), h = c.height (), x0 = w / 2, y0 = h / 2;
@@ -122,14 +150,13 @@ constellation (const ccsds415::Run &run, int cols, int rows)
     c.DrawPoint (x, y0, true, Color::GrayDark);
   for (int y = 0; y < h; y += 4)
     c.DrawPoint (x0, y, true, Color::GrayDark);
-  const std::vector<ccsds415::cf32> syms = run.last_symbols (400);
-  double power = 0.0;
-  for (const auto &s : syms)
-    power += std::norm (s);
-  // The symbols' own level is a third of the panel's height from its center.
-  const double scale
-      = power > 0.0 ? h / 3.0 / std::sqrt (power / syms.size ()) : 0.0;
-  for (const auto &s : syms)
+  const double level = run.symbol_level (SYMBOLS_DRAWN);
+  if (!(level > 0.0))
+    return canvas (std::move (c));
+  // Of the noise in one direction, in amplitudes of the symbol.
+  const double spread = 3.0 * std::sqrt (0.5 * std::pow (10.0, -esn0_db / 10.0));
+  const double scale = std::min (x0 / (1.0 + spread), y0 / spread) / level;
+  for (const auto &s : run.last_symbols (SYMBOLS_DRAWN))
     {
       const int x = x0 + static_cast<int> (std::lround (s.real () * scale));
       const int y = y0 - static_cast<int> (std::lround (s.imag () * scale));
@@ -139,10 +166,33 @@ constellation (const ccsds415::Run &run, int cols, int rows)
   return canvas (std::move (c));
 }
 
+// One thin line for the progress, `full` columns wide, its figures and the
+// key at its end. Every part keeps its place from the start to the end.
+Element
+progress_line (const ccsds415::Run &run, int full, bool held)
+{
+  const std::string length = fmt ("%.1f", run.length_s ());
+  std::string elapsed = fmt ("%.1f", run.elapsed_s ());
+  elapsed.insert (0, length.size () - std::min (length.size (),
+                                                elapsed.size ()), ' ');
+  const std::string time = "  " + elapsed + " / " + length + " s";
+  const std::string key = held ? "   done, q quit" : "         q quit";
+  const int bar = std::max (
+      0, full - 2 - static_cast<int> (time.size () + key.size ()));
+  const int k = std::min (bar, static_cast<int> (std::lround (
+                                   bar * run.elapsed_s () / run.length_s ())));
+  std::string done, rest;
+  for (int i = 0; i < bar; i++)
+    (i < k ? done : rest) += i < k ? "━" : "─";
+  return hbox ({ text (" "), text (done) | color (Color::Cyan),
+                 text (rest) | color (Color::GrayDark), text (time),
+                 text (key) | dim, text (" ") });
+}
+
 // The whole display for one run, `width` columns wide: two halves side by
 // side, or one above the other where they do not fit.
 Element
-document (const ccsds415::Run &run, int width, bool held)
+document (const ccsds415::Run &run, double esn0_db, int width, bool held)
 {
   const bool wide = width >= WIDTH_FULL;
   const int full = wide ? WIDTH_FULL : width;
@@ -173,7 +223,7 @@ document (const ccsds415::Run &run, int width, bool held)
       }),
       half);
   const Element symbols = panel (
-      "Symbols", constellation (run, half - 2, SIGNAL_ROWS), half);
+      "Symbols", constellation (run, esn0_db, half - 2, SIGNAL_ROWS), half);
 
   // The frames, as the reader finds them in the decided symbols: what a
   // ground station would see, with no truth.
@@ -211,22 +261,6 @@ document (const ccsds415::Run &run, int width, bool held)
       = panel ("Frames", wide ? hbox ({ left, text ("  "), right }) : vbox ({ left, right }),
                full);
 
-  // One thin line for the progress, its figures and the key at its end.
-  const std::string time = fmt ("  %4.1f", run.elapsed_s ())
-                           + fmt (" / %.1f s", run.length_s ());
-  const std::string key = held ? "   done, q quit" : "   q quit";
-  const int bar = std::max (
-      0, full - 2 - static_cast<int> (time.size () + key.size ()));
-  const int k = std::min (bar, static_cast<int> (std::lround (
-                                   bar * run.elapsed_s () / run.length_s ())));
-  std::string done, rest;
-  for (int i = 0; i < bar; i++)
-    (i < k ? done : rest) += i < k ? "━" : "─";
-  const Element progress
-      = hbox ({ text (" "), text (done) | color (Color::Cyan),
-                text (rest) | color (Color::GrayDark), text (time),
-                text (key) | dim, text (" ") });
-
   const std::string what
       = ccsds415::ghz (run.carrier_hz ()) + " · "
         + grouped (static_cast<size_t> (sym)) + " symbols/s";
@@ -235,15 +269,26 @@ document (const ccsds415::Run &run, int width, bool held)
                      text (what + " ") }),
              wide ? hbox ({ signal, symbols }) : vbox ({ signal, symbols }),
              frames,
-             progress,
+             progress_line (run, full, held),
          })
          | size (WIDTH, EQUAL, full);
+}
+
+// An element as text, for --snapshot.
+void
+print (Element e)
+{
+  Screen screen
+      = Screen::Create (Dimension::Fixed (WIDTH_FULL), Dimension::Fit (e));
+  Render (screen, e);
+  std::printf ("%s\n\n", screen.ToString ().c_str ());
 }
 
 } // namespace
 
 int
 main (int argc, char **argv)
+try
 {
   ccsds415::Options o;
   o.seconds = 30.0; // long enough to watch: lock, then the Doppler ramp
@@ -256,14 +301,14 @@ main (int argc, char **argv)
       for (const double fc : o.carriers)
         {
           ccsds415::Run run (o, fc);
+          bool half = false;
           while (run.step ())
-            {
-            }
-          Element doc = document (run, WIDTH_FULL, true);
-          Screen screen = Screen::Create (Dimension::Fixed (WIDTH_FULL),
-                                          Dimension::Fit (doc));
-          Render (screen, doc);
-          std::printf ("%s\n\n", screen.ToString ().c_str ());
+            if (!half && run.elapsed_s () >= run.length_s () / 2.0)
+              {
+                half = true;
+                print (progress_line (run, WIDTH_FULL, false));
+              }
+          print (document (run, o.esn0_db, WIDTH_FULL, true));
           results.push_back (run.finish ());
         }
       return ccsds415::report (results, o) ? 0 : 1;
@@ -274,23 +319,31 @@ main (int argc, char **argv)
   std::vector<std::unique_ptr<ccsds415::Run> > runs;
   bool stopped = false; // q came before the last run's scene ended
   auto screen = ScreenInteractive::Fullscreen ();
+  // Hidden while the display is up, and shown again by the Loop's end.
+  // FTXUI 5 leaves this unset, and then shows one.
+  screen.SetCursor ({ 0, 0, Screen::Cursor::Hidden });
   ccsds415::Run *cur = nullptr;
-  bool quit = false;
   bool held = false; // every scene ended: the last screen stays up
   auto view = Renderer ([&] {
-    return cur ? document (*cur, Terminal::Size ().dimx, held) | center
+    return cur ? document (*cur, o.esn0_db, Terminal::Size ().dimx, held) | center
                : text ("");
   });
   auto app = CatchEvent (view, [&] (Event e) {
-    if (e == Event::Character ('q'))
+    // Ctrl-C comes as a key where FTXUI reads the terminal raw (6 and
+    // later), else as a signal.
+    if (e == Event::Character ('q') || e.input () == "\x03")
       {
-        quit = true;
+        quit = 1;
         return true;
       }
     return false;
   });
+  // Before the Loop, for what FTXUI puts back and raises again at its end,
+  // and after it, in place of the handlers it installs.
+  handle_signals (on_signal);
   {
     Loop loop (&screen, app);
+    handle_signals (on_signal);
     for (const double fc : o.carriers)
       {
         if (quit)
@@ -331,6 +384,7 @@ main (int argc, char **argv)
       }
     cur = nullptr;
   } // the Loop restores the terminal here, before anything is printed
+  handle_signals (SIG_DFL);
 
   // A run the user stopped answers only the partial checks; the runs
   // before it finished their scenes and answer the full ones.
@@ -343,4 +397,8 @@ main (int argc, char **argv)
   if (stopped)
     ok = runs.back ()->finish_partial () && ok;
   return ok ? 0 : 1;
+}
+catch (const std::exception &e)
+{
+  return ccsds415::failed (e);
 }

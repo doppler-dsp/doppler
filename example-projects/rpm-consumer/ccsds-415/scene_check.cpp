@@ -8,6 +8,7 @@
 
 int
 main ()
+try
 {
   using namespace ccsds415;
   const double seconds = 3.0; // 0.05 dB of scatter
@@ -42,4 +43,8 @@ main ()
     }
   print_verdict (failed, ("all within " + fmt ("%.2f dB", tol)).c_str ());
   return failed.empty () ? 0 : 1;
+}
+catch (const std::exception &e)
+{
+  return ccsds415::failed (e);
 }

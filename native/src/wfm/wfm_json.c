@@ -200,8 +200,8 @@ _Static_assert (DP_WFM_STAGE_USER >= DP_N_STAGE_KINDS,
  *
  * @p wide says which member type the offset points at, because a field mixes
  * `size_t` (bits) with `unsigned` (derived_by) and `int` (count_offset), and
- * reading one as the
- * other is precisely the corruption a shared list exists to prevent. */
+ * reading one as the other is precisely the corruption a shared list exists
+ * to prevent. */
 typedef struct
 {
   const char *key;

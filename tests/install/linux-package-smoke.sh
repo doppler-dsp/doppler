@@ -325,18 +325,20 @@ OLD
         [ "$n" -eq 2 ] || die "make plot wrote $n plots, want 2"
         say "make plot draws both carriers with install-deps.sh's Python"
     fi
-    # Its TUI, on Fedora, which packages FTXUI. EL8 needs EPEL, and this
-    # leg's image has no network: rpm-walk runs the same check there.
-    if [ -f /etc/fedora-release ]; then
-        deps --tui
-        grep 'Next: make tui$' "$work/deps.log" >/dev/null \
+    # Its TUI, on Fedora with FTXUI 7 and on EL8 with EPEL's 5, which leave
+    # different things to the program. EL8's leg has no network: its image
+    # brings ftxui-devel, and rpm-walk is where install-deps.sh gets it.
+    if [ -f /etc/fedora-release ] || [ "$(rpm -E '%{?rhel}')" = 8 ]; then
+        deps --tui "${plot[@]}"
+        [ ! -f /etc/fedora-release ] \
+            || grep 'Next: make tui$' "$work/deps.log" >/dev/null \
             || die "install-deps.sh --tui did not name make tui"
         make -C "$rc_dir" BUILD_DIR="$work/rc" OUT="$work/rc-out" build \
             >"$work/rc-tui.log" 2>&1 \
             || { cat "$work/rc-tui.log" >&2; die "the TUI did not build"; }
         [ -x "$work/rc/ccsds415-tui" ] \
             || die "ftxui-devel is installed but ccsds415-tui was not built"
-        install util-linux-script
+        [ ! -f /etc/fedora-release ] || install util-linux-script
         bash "$SRC/tests/install/tui-terminal-check.sh" \
             "$work/rc/ccsds415-tui" "$work/rc-out" || die "the TUI"
         say "its TUI shows every value, and gives the terminal back however it ends"

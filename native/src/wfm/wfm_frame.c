@@ -1167,6 +1167,8 @@ dp_wfm_frame_check (const dp_wfm_frame_desc_t *d,
                     &out.stage[k], ops ? ops->user : NULL)
           != 0)
         return -1;
+      if (out.stage[k].ok == out.stage[k].units)
+        out.stage[k].leading = out.stage[k].units;
       out.checked++;
     }
 

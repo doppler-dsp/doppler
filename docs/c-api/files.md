@@ -96,6 +96,8 @@ Here is a list of all files with brief descriptions:
                 * **file** [**ccsds\_415.h**](ccsds__415_8h.md) _The CCSDS 415.1-B-1 specification point the async DSSS receiver is specified for, stated once: its numbers, the derived rates a scene at it needs, and (through the receiver's and the pool's_ `Ccsds415` _views) the receiver built there._    
                 * **file** [**ccsds\_415\_frame.h**](ccsds__415__frame_8h.md) _One period of the CCSDS 415.1-B-1 point's stimulus as a frame description: the gap, the acquisition sequence, the start sequence and one CCSDS TC transfer frame (232.0-B-4), field by field._     
                 * **file** [**ccsds\_core.h**](ccsds__core_8h.md) _CCSDS 131.0-B's published literals, as a Python-facing component._     
+            * **dir** [**ccsds\_tc**](dir_4972b4834bf20d5993f2297de0d4ecdb.md)     
+                * **file** [**ccsds\_tc.h**](ccsds__tc_8h.md) _What CCSDS 231.0-B-4 picks for the uplink: its BCH code, its randomizer, and the sequences that start and end a transmission._     
             * **dir** [**ccsds\_tm**](dir_755172a25247ef56b5f4144aad408377.md)     
                 * **file** [**ccsds\_tm.h**](ccsds__tm_8h.md) _CCSDS TM channel coding — the transforms a transfer frame passes through on its way to symbols._     
                 * **file** [**ccsds\_tm\_frame.h**](ccsds__tm__frame_8h.md) _The CCSDS frame assembler — where the ASM goes, and the one place the stages' disagreements about what they cover become visible._     

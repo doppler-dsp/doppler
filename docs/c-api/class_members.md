@@ -740,6 +740,7 @@
 * **log** ([**dp\_rs\_t**](structdp__rs__t.md))
 * **lead\_left** ([**dp\_timing\_est\_state\_t**](structdp__timing__est__state__t.md))
 * **level** ([**dp\_wfm\_draw\_t**](structdp__wfm__draw__t.md), [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md))
+* **leading** ([**dp\_wfm\_frame\_stage\_rx\_t**](structdp__wfm__frame__stage__rx__t.md))
 * **lfsr** ([**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md), [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md))
 * **level\_hi** ([**dp\_wfm\_source\_t**](structdp__wfm__source__t.md))
 * **len\_off** ([**dp\_wfm\_surface\_row\_t**](structdp__wfm__surface__row__t.md))

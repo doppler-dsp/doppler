@@ -3,6 +3,8 @@
 # cmake/export_list.cmake intersects it with each library's archive
 # to write the shared library's export list (doppler#1164).
 P_THREAD_FN function
+dp_CCSDS_TC_BCH data
+dp_CCSDS_TC_RAND data
 dp_CCSDS_TM_CONV data
 dp_CCSDS_TM_RAND data
 dp_CCSDS_TM_RAND_LEGACY data
@@ -538,6 +540,8 @@ dp_ccsds_415_period function
 dp_ccsds_415_point function
 dp_ccsds_415_rx function
 dp_ccsds_415_scene function
+dp_ccsds_tc_frame_describe function
+dp_ccsds_tc_frame_ops function
 dp_ccsds_tm_asm_bits function
 dp_ccsds_tm_asm_find function
 dp_ccsds_tm_frame_decode function

@@ -8,6 +8,7 @@
  * however they are cut into calls and wherever the state is saved.
  */
 #include "doppler/ccsds/ccsds_415_frame.h"
+#include "doppler/ccsds_tc/ccsds_tc.h"
 #include "doppler/ccsds_tm/ccsds_tm_frame.h"
 #include "doppler/dp_syncword.h"
 #include "doppler/frame_reader/frame_reader_core.h"
@@ -967,6 +968,119 @@ test_telemetry_frame (void)
   return 0;
 }
 
+/* The coded uplink frame: BCH codewords, a CRC and the uplink's randomizer,
+   all undone by the reader. One error a codeword is repaired and counted, and
+   two in one codeword lose the frame. */
+static int
+test_uplink_frame (void)
+{
+  enum
+  {
+    OCTETS = 22, /* 192 bits with the CRC: 4 codewords of 56, 32 of fill */
+    WORDS  = 4,
+    NB     = 16 + 64 * WORDS + 64
+  };
+  static uint8_t      data[8 * OCTETS], tx[NB], got[NB];
+  dp_wfm_frame_desc_t d;
+  dp_wfm_frame_ops_t  ops;
+  const char         *why = NULL;
+  dp_ccsds_tc_frame_ops (&ops, 1);
+  DP_REQUIRE (dp_ccsds_tc_frame_describe (OCTETS, NULL, &d) == 0);
+  dp_frame_reader_state_t *r = dp_frame_reader_create (&d, -1, 0, 0.0, &why);
+  DP_REQUIRE_MSG (r != NULL, why ? why : "refused");
+
+  size_t good = 0;
+  for (size_t hit = 0; hit <= WORDS + 1; hit++)
+    for (unsigned inv = 0; inv < 2; inv++)
+      {
+        for (size_t i = 0; i < sizeof data; i++)
+          data[i] = (uint8_t)(dp_xs32 (&rng) >> 31);
+        DP_REQUIRE (dp_wfm_frame_assemble_data (&d, &ops, data, tx, NB) == NB);
+        n_s             = 0;
+        const size_t at = 37u;
+        memset (S, 0, at);
+        n_s = at;
+        put (tx, NB, inv);
+        /* one in each of `hit` codewords; the last case has a second in one */
+        const size_t words = hit > WORDS ? WORDS : hit;
+        for (size_t w = 0; w < words; w++)
+          S[at + 16 + 64 * w + (7 * w + hit) % 63] ^= 1u;
+        if (hit > WORDS)
+          S[at + 16 + 60] ^= 1u;
+
+        const uint64_t        t0 = r->at;
+        const size_t          n  = dp_frame_reader_push (r, S, n_s);
+        dp_frame_reader_row_t row;
+        DP_CHECK (n == (hit <= WORDS));
+        if (n != 1)
+          continue;
+        good++;
+        (void)dp_frame_reader_frames (r, 0, &row, 1);
+        DP_CHECK (row.at == t0 + at && row.inverted == inv && row.passed == 1
+                  && row.n_bits == NB);
+        DP_CHECK_MSG (row.checked == 3 && row.units == WORDS + 1
+                          && row.ok == WORDS + 1,
+                      "the codewords and the CRC, and not the randomizer");
+        DP_CHECK (row.corrected == hit && row.symbols == hit);
+        DP_CHECK (dp_frame_reader_frame_data (r, 0, got, sizeof got, NULL)
+                      == sizeof data
+                  && memcmp (got, data, sizeof data) == 0);
+      }
+  dp_frame_reader_end (r);
+  DP_CHECK (good == 2 * (WORDS + 1)
+            && dp_frame_reader_get_good_frames (r) == good);
+  DP_CHECK (dp_frame_reader_get_bad_frames (r) >= 2);
+  dp_frame_reader_destroy (r);
+  return 0;
+}
+
+/* The uplink's randomizer with no code: the reader takes it off, and only
+   the CRC counts as a check. */
+static int
+test_uplink_randomizer (void)
+{
+  enum
+  {
+    INFO = 64,
+    NB   = 16 + INFO + 16
+  };
+  static uint8_t     start[16], data[INFO], tx[NB], got[NB];
+  const dp_wfm_seq_t w
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = start, .len = 16 };
+  const dp_wfm_seq_t  p = { .kind = DP_WFM_SEQ_DATA, .len = INFO };
+  dp_wfm_frame_desc_t d = { 0 };
+  dp_wfm_frame_ops_t  ops;
+  const char         *why = NULL;
+  for (int i = 0; i < 16; i++)
+    start[i] = (uint8_t)((DP_CCSDS_TC_START_SEQ >> (15 - i)) & 1u);
+  for (size_t i = 0; i < INFO; i++)
+    data[i] = (uint8_t)(dp_xs32 (&rng) >> 31);
+  DP_REQUIRE (dp_wfm_frame_add_field (&d, "start", &w, 1) == 0);
+  DP_REQUIRE (dp_wfm_frame_add_field (&d, "frame", &p, 1) == 1);
+  DP_REQUIRE (dp_wfm_frame_add_derived (&d, "fecf", 16) == 2);
+  DP_REQUIRE (dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "frame", "fecf")
+              == 0);
+  const int k
+      = dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_RANDOMISE, "frame", "fecf");
+  DP_REQUIRE (k == 1);
+  d.stage[k].depth = DP_CCSDS_TC_RAND_DEPTH;
+  dp_ccsds_tc_frame_ops (&ops, 1);
+  DP_REQUIRE (dp_wfm_frame_assemble_data (&d, &ops, data, tx, NB) == NB);
+  DP_CHECK_MSG (memcmp (tx + 16, data, INFO) != 0, "it is randomized");
+
+  dp_frame_reader_state_t *r = dp_frame_reader_create (&d, -1, 0, 0.0, &why);
+  DP_REQUIRE_MSG (r != NULL, why ? why : "refused");
+  DP_REQUIRE (dp_frame_reader_push (r, tx, NB) == 1);
+  dp_frame_reader_row_t row;
+  (void)dp_frame_reader_frames (r, 0, &row, 1);
+  DP_CHECK (row.passed == 1 && row.checked == 2 && row.units == 1
+            && row.ok == 1);
+  DP_CHECK (dp_frame_reader_frame_data (r, 0, got, sizeof got, NULL) == INFO
+            && memcmp (got, data, INFO) == 0);
+  dp_frame_reader_destroy (r);
+  return 0;
+}
+
 /* ── no check, refusals, state ────────────────────────────────────────── */
 
 static int
@@ -1066,6 +1180,7 @@ main (void)
       || test_saved_before_the_last_bit () || test_end_is_a_break ()
       || test_fixed_fields () || test_against_oracle ()
       || test_shared_properties () || test_telemetry_frame ()
+      || test_uplink_frame () || test_uplink_randomizer ()
       || test_unchecked_and_refused ())
     return 1;
   DP_TEST_END ("frame_reader");

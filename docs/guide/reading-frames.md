@@ -45,14 +45,14 @@ assert f["passed"].all()
 assert not f["inverted"].any()
 ```
 
-| column                   | what it is                                                  |
-| ------------------------ | ----------------------------------------------------------- |
-| `at`                     | where the marker starts, in bits pushed so far              |
-| `n_bits`, `data_bits`    | the frame's length, and its data's                          |
-| `inverted`               | 1 when it arrived complemented                              |
-| `passed`                 | 1 when its check passed                                     |
-| `checked`, `units`, `ok` | stages undone, checks made, and how many were good          |
-| `corrected`, `symbols`   | codewords an outer code repaired, and the symbols that took |
+| column                   | what it is                                                 |
+| ------------------------ | ---------------------------------------------------------- |
+| `at`                     | where the marker starts, in bits pushed so far             |
+| `n_bits`, `data_bits`    | the frame's length, and its data's                         |
+| `inverted`               | 1 when it arrived complemented                             |
+| `passed`                 | 1 when its check passed                                    |
+| `checked`, `units`, `ok` | stages undone, checks made, and how many were good         |
+| `corrected`, `symbols`   | codewords a block code repaired, and the symbols that took |
 
 **Read a header field** from the whole frame, which `frame_bits()` gives with
 its errors repaired:
@@ -170,7 +170,7 @@ refused, since it cannot give a place.
 
 ## Coded frames
 
-A description may have a Reed-Solomon code and a randomizer. The reader undoes
+A description may have a Reed-Solomon or a BCH code and a randomizer. The reader undoes
 them, and gives out what they covered.
 
 **A convolutional code comes off first**, because it covers the marker too.

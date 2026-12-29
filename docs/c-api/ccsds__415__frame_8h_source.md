@@ -13,6 +13,7 @@
 #define DP_CCSDS_415_FRAME_H
 
 #include "doppler/ccsds/ccsds_415.h"
+#include "doppler/ccsds_tc/ccsds_tc.h"
 #include "doppler/wfm/wfm_frame.h"
 
 #include <stddef.h>
@@ -24,8 +25,8 @@ extern "C"
 #endif
 
 #define DP_CCSDS_415_ACQ_BITS 128u
-#define DP_CCSDS_415_START_SEQ 0xEB90u
-#define DP_CCSDS_415_START_BITS 16u
+#define DP_CCSDS_415_START_SEQ DP_CCSDS_TC_START_SEQ
+#define DP_CCSDS_415_START_BITS DP_CCSDS_TC_START_BITS
 #define DP_CCSDS_415_HEADER_BITS 40u
 #define DP_CCSDS_415_DATA_MIN 1u
 #define DP_CCSDS_415_DATA_MAX 1017u

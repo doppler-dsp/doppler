@@ -235,6 +235,8 @@ frame's
         unit; the column count is derived from the span it covers, because
         a stage's cover is what says how much there is to permute. */
     DP_WFM_STAGE_INTERLEAVE = 4,
+    /** A BCH code over whole codewords, in place. */
+    DP_WFM_STAGE_BCH = 5,
 
     /**
      * @brief First kind reserved for callers; doppler never allocates here.
@@ -374,6 +376,13 @@ frame's
                              0 when the stage cannot find an error        */
     unsigned ok;        /**< how many are good AFTERWARDS — clean or fixed */
     unsigned corrected; /**< how many needed and received repair           */
+    /** Units that are good from the start of the span up to the first bad
+        one, so a receiver knows whether the bits it needs first are right
+        when a later unit failed. @ref dp_wfm_frame_check sets it to
+        @p units when all are good. When one is not, it is what the kernel
+        says: 0 from one whose units do not follow each other in the span,
+        as interleaved codewords do not. */
+    unsigned leading;
     unsigned symbols;   /**< symbol errors repaired across the span        */
     int      checked;   /**< 0 when the receiver does not reverse this
                              stage here; its counts are then meaningless  */

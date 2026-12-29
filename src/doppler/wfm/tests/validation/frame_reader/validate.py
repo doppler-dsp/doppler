@@ -21,6 +21,7 @@ import numpy as np
 
 from doppler.tests._validation_common import Report, cli, wilson
 from doppler.wfm import (
+    STAGE_BCH,
     STAGE_CRC16,
     STAGE_RANDOMISE,
     STAGE_RS,
@@ -324,6 +325,53 @@ def telemetry():
     return reader.max_errors, out
 
 
+def uplink():
+    """The coded CCSDS uplink frame: BCH, a CRC and the randomizer."""
+    rng = np.random.default_rng(421811)
+    octets, words, sent_a_row = 22, 4, 100
+    start = field_bits("0xEB90")
+
+    fill = np.arange(56 * words - 8 * octets - 16, dtype=np.uint8) % 2
+
+    def describe(payload=None):
+        d = FrameDesc()
+        d.add_field("start", start)
+        if payload is None:
+            d.add_data("frame", 8 * octets)
+        else:
+            d.add_field("frame", payload)
+        d.add_derived("fecf", 16)
+        d.add_field("fill", fill)
+        d.add_derived("check", 8 * words)
+        d.add_field("tail", field_bits("0xC5C5C5C5C5C5C579"))
+        d.add_stage_over(STAGE_CRC16, "frame", "fecf")
+        d.add_stage_over(STAGE_RANDOMISE, "frame", "fecf", depth=3)
+        d.add_stage_over(STAGE_BCH, "frame", "check")
+        d.build()
+        return d
+
+    d = describe()
+    out = []
+    for hit, second in ((0, 0), (1, 0), (2, 0), (4, 0), (4, 1)):
+        right = given = 0
+        said = set()
+        for _ in range(sent_a_row):
+            data = draw(rng, 8 * octets)
+            bits = describe(data).bits() ^ np.uint8(1)
+            for w in rng.permutation(words)[:hit]:
+                at = start.size + 64 * w + rng.permutation(63)[: 1 + second]
+                bits[at] ^= 1
+            reader = FrameReader(d)
+            got = reader.push(bits)
+            given += got
+            if got == 1:
+                f = reader.frames()[0]
+                said.add((int(f["corrected"]), int(f["units"])))
+                right += np.array_equal(reader.frame_data(0), data)
+        out.append((hit, second, given, right, said))
+    return sent_a_row, words, out
+
+
 def marker_only(bits):
     d = FrameDesc()
     d.add_field("sync", bits)
@@ -412,6 +460,7 @@ def characterise() -> dict:
         "cuts": cuts(),
         "slips": slips(),
         "tm": telemetry(),
+        "uplink": uplink(),
         "tolerance": tolerances(),
         "marks": marks(),
     }
@@ -610,6 +659,28 @@ def characterise() -> dict:
         f'"{words}".'
     )
     R.md()
+    R.md("### 2.8 The coded uplink frame")
+    R.md()
+    sent, words, rows = d["uplink"]
+    R.table(
+        ["codewords hit", "errors in each", "frames given out", "right"],
+        [
+            [
+                f"{hit} of {words}",
+                f"{1 + second}" if hit else "",
+                f"{g}",
+                f"{k}",
+            ]
+            for hit, second, g, k, _ in rows
+        ],
+    )
+    R.md(
+        f"CCSDS 231.0-B-4's frame, {sent} a row, complemented: the start "
+        f"sequence, {words} BCH codewords that hold 22 octets and their CRC, "
+        "randomized, and the tail. The code repairs one error a codeword, and "
+        "`corrected` says how many needed it."
+    )
+    R.md()
     return d
 
 
@@ -728,6 +799,20 @@ def limits(d: dict) -> None:
         "`max_errors` is worked out from the marker's bits, and a marker "
         "that no tolerance makes safe is refused",
     )
+    sent, words, rows = d["uplink"]
+    R.limit(
+        all(
+            given == right == sent and said == {(hit, words + 1)}
+            for hit, second, given, right, said in rows
+            if not second
+        ),
+        "The coded uplink frame is right with one error in every BCH "
+        "codeword, and `corrected` says how many codewords needed repair",
+    )
+    R.limit(
+        rows[-1][2] == 0,
+        "Two errors in each of its codewords and the frame is not given out",
+    )
     out, same, words = d["marks"]
     R.limit(
         list(out.values()) == [1, 1, 1, 0] and same == 4,
@@ -783,6 +868,11 @@ def build(write: bool = True) -> Report:
             ["C15", "a refusal says why and changes nothing", "C test"],
             ["C16", "a blob restores the middle of a frame", "§2.5, C test"],
             ["C17", "a frame with no check is not counted", "§2.2, C test"],
+            [
+                "C18",
+                "a BCH code corrects one error a codeword",
+                "§2.8, C test",
+            ],
         ],
     )
     d = characterise()

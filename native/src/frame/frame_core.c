@@ -10,7 +10,7 @@
  */
 #include "doppler/frame/frame_core.h"
 
-#include "doppler/ccsds_tm/ccsds_tm_frame.h"
+#include "doppler/ccsds_tc/ccsds_tc.h"
 #include "doppler/cvt/cvt_core.h"
 
 #include <stdlib.h>
@@ -184,7 +184,7 @@ dp_frame_bits_data (dp_frame_state_t *state, const uint8_t *data,
     if (data[i] > 1u)
       no = "a data element is not a bit (0 or 1)";
   dp_wfm_frame_ops_t ops;
-  dp_ccsds_tm_frame_ops (&ops, NULL);
+  dp_ccsds_tc_frame_ops (&ops, 1);
   size_t n = 0;
   for (size_t at = 0; !no && at < data_len; at += len)
     {
@@ -347,8 +347,9 @@ dp_frame_build (dp_frame_state_t *state)
 
      The CCSDS kernels are what make the coded stages reachable from Python at
      all: ccsds_tm has no binding of its own and is not getting one, so this
-     object is where a caller meets the outer code, the randomiser and the
-     inner code. The dependency runs frame -> ccsds_tm -> wfm_frame, which is
+     object is where a caller meets the outer code, the randomisers, the
+     inner code and the uplink's BCH: ccsds_tc's table holds them all. The
+     dependency runs frame -> ccsds_tc -> ccsds_tm -> wfm_frame, which is
      the direction ccsds_tm's own CMakeLists anticipated ("BOTH ends want it:
      wfmgen encodes, and frame/ber_meter will decode").
 
@@ -357,7 +358,7 @@ dp_frame_build (dp_frame_state_t *state)
      one register is a transmitter's job, and dp_ccsds_tm_frame_encode is where
      that lives. */
   dp_wfm_frame_ops_t ops;
-  dp_ccsds_tm_frame_ops (&ops, NULL);
+  dp_ccsds_tc_frame_ops (&ops, 1);
 
   /* A data field has no bits until a source draws them, so such a
      description is laid out from lengths (all a receiver needs) and its
@@ -450,7 +451,7 @@ dp_frame_deframe (dp_frame_state_t *state, const uint8_t *rx_bits,
   memcpy (out, rx_bits, state->dl.frame_bits);
 
   dp_wfm_frame_ops_t ops;
-  dp_ccsds_tm_frame_ops (&ops, NULL);
+  dp_ccsds_tc_frame_ops (&ops, 1);
   dp_wfm_frame_rx_t rx;
   memset (&rx, 0, sizeof rx); /* a refusal leaves it unwritten */
   (void)dp_wfm_frame_check (&state->d, &ops, out, &rx);
@@ -486,7 +487,7 @@ dp_frame_check (dp_frame_state_t *state, const uint8_t *rx_bits,
   memcpy (work, rx_bits, state->dl.frame_bits);
 
   dp_wfm_frame_ops_t ops;
-  dp_ccsds_tm_frame_ops (&ops, NULL);
+  dp_ccsds_tc_frame_ops (&ops, 1);
   dp_wfm_frame_rx_t rx;
   memset (&rx, 0, sizeof rx); /* a refusal leaves it unwritten */
   const int verdict = dp_wfm_frame_check (&state->d, &ops, work, &rx);

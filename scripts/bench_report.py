@@ -1693,6 +1693,7 @@ MODULE_FAMILY = {
 #: whatever matched first.
 COMPONENT_MODULE = {
     "ccsds_tm": "ccsds",
+    "ccsds_tc": "ccsds",
     "conv": "coding",
     # The worker pool the threaded objects run on: plumbing, as buffers are.
     "dp_parallel": "buffer",

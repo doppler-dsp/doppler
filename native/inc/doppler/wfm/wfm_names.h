@@ -68,9 +68,10 @@ static const char *const DP_LFSR_NAMES[] = { "galois", "fibonacci" };
    in wfm_json.c, where wfm_frame.h is in scope; see there.
    SSOT: enum=stage_kind, count=DP_N_STAGE_KINDS */
 static const char *const DP_STAGE_KIND_NAMES[]
-    = { "crc16", "rs", "randomise", "conv", "interleave" };
+    = { "crc16", "rs", "randomise", "conv", "interleave",
+        "bch" };
 /** Entries in DP_STAGE_KIND_NAMES. */
-#define DP_N_STAGE_KINDS 5
+#define DP_N_STAGE_KINDS 6
 
 /* The `ofdm` source type's choices. No `cenum=`: wlan_core.h is not in
    scope here, so the index is the table position, and what ties each to its

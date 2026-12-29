@@ -18,9 +18,12 @@ import numpy as np
 import pytest
 
 from doppler.wfm import (
+    STAGE_BCH,
+    STAGE_CRC16,
     Ccsds415Frame,
     Composer,
     FrameDesc,
+    FrameReader,
     Segment,
     Synth,
     cli,
@@ -92,6 +95,38 @@ def test_synth_sends_the_frames() -> None:
     want = _truth()
     got = Synth(**_source(frame=FRAME, data=DATA)).steps(want.size)
     np.testing.assert_array_equal(got, want)
+
+
+def test_a_bch_coded_frame_is_sent_and_read_back() -> None:
+    """The stream and the reader run the kernels of both CCSDS links."""
+
+    def describe(payload=None):
+        d = FrameDesc()
+        d.add_field("start", field_bits("0xEB90"))
+        if payload is None:
+            d.add_data("frame", 40)
+        else:
+            d.add_field("frame", payload)
+        d.add_derived("fecf", 16)
+        d.add_derived("check", 8)
+        d.add_stage_over(STAGE_CRC16, "frame", "fecf")
+        d.add_stage_over(STAGE_BCH, "frame", "check")
+        d.build()
+        return d
+
+    d = describe()
+    data = np.random.default_rng(7).integers(0, 2, 120, dtype=np.uint8)
+    sent = np.concatenate([describe(x).bits() for x in data.reshape(3, 40)])
+    want = Composer([Segment(**_source(data=sent))]).compose()
+    got = Composer([Segment(**_source(frame=d, data=data))]).compose()
+    np.testing.assert_array_equal(got, want)
+
+    sent[[20, 100, 200]] ^= 1  # one wrong bit in each frame's codeword
+    reader = FrameReader(d)
+    assert reader.push(sent) == 3
+    assert reader.frames()["corrected"].tolist() == [1, 1, 1]
+    read = np.concatenate([reader.frame_data(i) for i in range(3)])
+    np.testing.assert_array_equal(read, data)
 
 
 def test_a_second_gap_is_refused_and_named() -> None:

@@ -94,12 +94,9 @@ The start sequence is outside every cover, as the telemetry frame's marker is ou
 - **The length ends the frame; the tail only confirms it.** With two bit errors in its first 63 bits, a decoder that corrects takes the tail for a good codeword every time: 14 % of frames at 4 dB, 0.5 % at 6.3 dB.
 - **A codeword that fails ends that frame**, as in the standard's own state diagram (5.3).
 
-**What the library is missing:**
+**What the library has:** the code, the randomizer's table (6.2) and BCH as an in-place stage, like the Reed-Solomon code ([BCH](bch.md#5-in-a-frame)). `FrameReader` reads such a frame when its length is fixed.
 
-1. **The BCH code**, a part of its own: [#4218](https://github.com/doppler-dsp/doppler/issues/4218).
-1. **The randomizer's table** (6.2), for the shipped randomizer function.
-1. **BCH as a stage.** It is an ordinary in-place stage, like the Reed-Solomon code, and the model needs no change for it: it lays out what it covers as codewords. Tried on the shipped assembler with an 8-octet frame: the bits sent are the standard's, `dp_wfm_frame_check()` corrects one error in each codeword, and it refuses two.
-1. **Lengths that follow the frame's.** The fill and the parity grow with the data, and today both are fixed numbers in a description. So a field may say "as many bits as bring these to a multiple of 56", and a derived one "8 bits for every 56 that its stage reads". Then one new length sets the whole layout, and the reader knows nothing of BCH.
+**What it is missing:** **Lengths that follow the frame's.** The fill and the parity grow with the data, and today both are fixed numbers in a description. So a field may say "as many bits as bring these to a multiple of 56", and a derived one "8 bits for every 56 that its stage reads". Then one new length sets the whole layout, and the reader knows nothing of BCH.
 
 With no coding stage in the description, frames are read as they are sent today.
 

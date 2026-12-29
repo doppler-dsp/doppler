@@ -44,6 +44,7 @@ from typing import Any
 import numpy as np
 
 from doppler.ccsds import asm_bits
+from doppler.examples.ccsds_uplink_demo import describe_uplink
 from doppler.tests._repo import repo_root
 from doppler.tests._validation_common import Report, cli
 from doppler.wfm import (
@@ -111,6 +112,10 @@ class Data:
     cadu_asm_bits: int = 0
     cadu_stage_starts: list[int] = field(default_factory=list)
     cadu_skips_marker: bool = False
+    uplink_spans: list[tuple[int, int]] = field(default_factory=list)
+    uplink_ends_clear: bool = False
+    uplink_singles: int = 0
+    uplink_doubles_taken: int = -1
     flip_rows: list[list[str]] = field(default_factory=list)
     flips_all_caught: bool = False
     no_crc_is_minus_one: bool = False
@@ -273,6 +278,60 @@ def measure_cadu(d: Data) -> None:
         'frame" is right at three boundaries and wrong at the fourth -- '
         "wrong in the direction that still encodes, still decodes against "
         "itself, and syncs to nothing."
+    )
+    R.md()
+
+
+def measure_uplink(d: Data) -> None:
+    R.md(
+        "**The coded uplink frame** of CCSDS 231.0-B-4 is another: a start "
+        "sequence, a frame with its CRC, the fill, the BCH code's bits and a "
+        "tail. This is the description of "
+        "`src/doppler/examples/ccsds_uplink_demo.py`, for 21 octets."
+    )
+    R.md()
+    frame = octets(21)
+    f = describe_uplink(frame)
+    names = ["CRC-16", "randomiser, `depth=3`", "BCH"]
+    spans = [(int(f.stage_first(s)), int(f.stage_bits(s))) for s in range(3)]
+    R.table(
+        ["stage", "first bit", "bits covered"],
+        [[names[i], str(a), str(b)] for i, (a, b) in enumerate(spans)],
+    )
+    sent = f.bits(1).copy()
+    start, words = spans[2][0], spans[2][1] // 64
+    d.uplink_spans = spans
+    d.uplink_ends_clear = (
+        np.packbits(sent[:start]).tobytes().hex() == "eb90"
+        and np.packbits(sent[start + 64 * words :]).tobytes().hex()
+        == "c5c5c5c5c5c5c579"
+    )
+    right = 0
+    for i in range(63):  # each position, in every codeword at once
+        got = sent.copy()
+        got[start + 64 * np.arange(words) + i] ^= 1
+        r = f.check(got)
+        back = f.deframe(got)[start : start + frame.size]
+        right += (
+            bool(r.passed)
+            and r.symbols == words
+            and bool((back == frame).all())
+        )
+    d.uplink_singles = right
+    taken = 0
+    for w in range(words):
+        for i in range(62):
+            got = sent.copy()
+            got[[start + 64 * w + i, start + 64 * w + 62]] ^= 1
+            taken += f.check(got).passed == 1
+    d.uplink_doubles_taken = taken
+    R.md(
+        f"The start sequence and the tail are in no cover. With one error in "
+        f"each of the {words} codewords the frame comes back at {right} of 63 "
+        f"positions, and with two in one codeword {taken} of {62 * words} "
+        "frames pass. The code by itself has "
+        "[its own report](../../../../coding/tests/validation/bch_codec/"
+        "results.md)."
     )
     R.md()
 
@@ -462,7 +521,7 @@ def measure_extension(d: Data) -> None:
         "never a silent skip -- and it is the same answer a "
         "declared-but-unsupplied built-in gets. What is missing is the "
         "other half: nothing on the Python face can supply one. So the "
-        "five built-in kinds are the whole reachable menu from Python, "
+        "six built-in kinds are the whole reachable menu from Python, "
         'which is the "fixed menu" the header argues against. Filed as '
         "gh-1125; the representation itself is unaffected (§2.1, §2.2)."
     )
@@ -734,6 +793,7 @@ def characterise() -> Data:
     d = Data()
     measure_generic(d)
     measure_cadu(d)
+    measure_uplink(d)
     measure_check(d)
     measure_sequences(d)
     measure_extension(d)
@@ -778,7 +838,7 @@ def review(d: Data) -> None:
         "it, because the kernel must arrive through a `dp_wfm_frame_ops_t` "
         "table that has no Python parameter (§2.5). The refusal is "
         "correct; the missing half is any way to supply the kernel, which "
-        "leaves the five built-in kinds as the whole reachable menu from "
+        "leaves the six built-in kinds as the whole reachable menu from "
         "Python -- the fixed menu the header argues against.",
     )
     R.find(
@@ -842,6 +902,26 @@ def limits(d: Data) -> None:
         d.cadu_skips_marker,
         "and BOTH its stages start at the marker's end -- the property a "
         "stage that inherited 'everything before me' could not express",
+    )
+    R.limit(
+        d.uplink_spans == [(16, 184), (16, 184), (16, 256)],
+        "the coded uplink frame is one more: its CRC and randomiser cover "
+        "the frame, its BCH stage whole codewords, and all start behind the "
+        "start sequence",
+    )
+    R.limit(
+        d.uplink_ends_clear,
+        "and the start sequence and the tail go out as the standard prints "
+        "them, outside every cover",
+    )
+    R.limit(
+        d.uplink_singles == 63,
+        "one error in every codeword is corrected, at each of the 63 "
+        "positions, and the frame is right",
+    )
+    R.limit(
+        d.uplink_doubles_taken == 0,
+        "two errors in one codeword fail the frame",
     )
     R.limit(
         d.flips_all_caught,

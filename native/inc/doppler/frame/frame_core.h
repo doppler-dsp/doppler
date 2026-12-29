@@ -444,7 +444,7 @@ int dp_frame_add_field(dp_frame_state_t *state, const char *name, const uint8_t 
  *
  * @param state        A frame from @ref dp_frame_create_desc.
  * @param kind         stage kind: a @ref dp_wfm_stage_kind_t value
- *                     (0=crc16…4=interleave), or a caller's own from
+ *                     (0=crc16…5=bch), or a caller's own from
  *                     `DP_WFM_STAGE_USER` (0x1000) up, whose kernel then
  *                     has to reach the assembler through its ops table.
  * @param first_field  First field covered.

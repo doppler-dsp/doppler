@@ -61,6 +61,7 @@
 #define DP_CCSDS_415_FRAME_H
 
 #include "doppler/ccsds/ccsds_415.h"
+#include "doppler/ccsds_tc/ccsds_tc.h"
 #include "doppler/wfm/wfm_frame.h"
 
 #include <stddef.h>
@@ -75,9 +76,9 @@ extern "C"
  *  minimum, 16 octets). */
 #define DP_CCSDS_415_ACQ_BITS 128u
 /** The start sequence, EB90, sent from its most significant bit. */
-#define DP_CCSDS_415_START_SEQ 0xEB90u
+#define DP_CCSDS_415_START_SEQ DP_CCSDS_TC_START_SEQ
 /** Bits of the start sequence. */
-#define DP_CCSDS_415_START_BITS 16u
+#define DP_CCSDS_415_START_BITS DP_CCSDS_TC_START_BITS
 /** Bits of the transfer frame's primary header (232.0-B-4 §4.1.2). */
 #define DP_CCSDS_415_HEADER_BITS 40u
 /** The fewest data octets a frame carries (232.0-B-4 §4.1.3.1.2). */

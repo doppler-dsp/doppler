@@ -74,7 +74,8 @@ target_include_directories(wfm_compose_core PUBLIC
 # tests and the .so that link this object library pick up -pthread transitively.
 # the ofdm source type renders its PPDUs through wlan, and its LTE and NR
 # radio frames through cellular (wfm_synth_bridge.c)
-target_link_libraries(wfm_compose_core PUBLIC ${DP_MATH_LIBRARY} Threads::Threads)
+target_link_libraries(wfm_compose_core PUBLIC ${DP_MATH_LIBRARY} Threads::Threads
+                                              ccsds_tc_kernels)
 
 # The pull that replaces the cycle: a synth fed frame by frame from a data
 # source (dp_wfm_synth_attach_data in the bridge). Links as test_wfm_compose
@@ -196,7 +197,7 @@ add_executable(test_wfm_plan_split
     $<FILTER:$<TARGET_OBJECTS:wfm_compose_core>,EXCLUDE,wfm_plan[.]c>)
 target_link_libraries(test_wfm_plan_split PRIVATE
     wlan_core cellular_core ofdm_core fft_core conv_core mpsk_core doppler_channel_core wfm_draw_core wfm_dsp_core wfm_frame_core cvt_core wfm_cjson_core
-    ccsds_tm_core conv_core rs_core
+    ccsds_tc_kernels ccsds_tm_core conv_core rs_core
     wfm_synth_core lo_core awgn_core
     pn_core gold_core fir_core resamp_core
     ${DP_MATH_LIBRARY})

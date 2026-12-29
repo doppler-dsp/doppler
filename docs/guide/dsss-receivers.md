@@ -369,6 +369,10 @@ carrier, the symbols and the timing are all locked, and it has latency:
     failed checks to drop, so the flag falls about 30 ms after a signal goes (3,000 symbols
     a second, 4 and 10 dB).
 
+It says nothing of the sign. With a frame that opens with a gap, take the bits once
+`polarity_known` is up as well: until then they may all be inverted, and they can turn
+over once, when the receiver decides the sign. `frames()` needs neither flag.
+
 The delays are measured at the CCSDS 415.1-B-1 point, in
 [one answer from the five](../design/async-dsss-receiver.md#locked-one-answer-from-the-five).
 A framed link can use every symbol and let each frame's check decide.
@@ -412,7 +416,8 @@ release rule lets go of it.
 leaves, another arrives, and `Ccsds415Receiver` finds it by itself: once the
 symbols have been bad for `fade_hold_s`, 0.3 s by default, it drops what it had
 and searches. You call nothing. Watch `status().locked` to see when the next
-signal is good.
+signal is good. Take its bits once `polarity_known` is up as well, or take `frames()`,
+which needs neither.
 
 - **`fade_hold_s` is how long it waits.** A shorter time finds the next signal
     sooner. A longer one rides out longer dropouts on the same signal.

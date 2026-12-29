@@ -448,7 +448,9 @@ static PyStructSequence_Field AsyncDsssPoolObj_status_fields[] = {
     "some just before it falls may not be. Tracking, with `code_locked`, "
     "`carrier_locked`, `demod_carrier_locked`, `symbol_locked` and "
     "`sync_locked` all up. It says so of a signal at or above `cn0_dbhz`; a "
-    "weaker one can decode with this at 0." },
+    "weaker one can decode with this at 0. With a frame that opens with a "
+    "gap, take the bits once `polarity_known` is up as well, or take "
+    "frames(), which needs neither." },
   { "symbol_locked", "The symbol detector alone, on `lock_metric`: what the "
                      "release and the coast act on, with `code_locked`." },
   { "carrier_locked",
@@ -3156,7 +3158,12 @@ static PyTypeObject AsyncDsssPoolObjType = {
   .tp_dealloc = (destructor)AsyncDsssPoolObj_dealloc,
   .tp_flags   = Py_TPFLAGS_DEFAULT,
   .tp_doc
-  = "Create a pool of n_receivers receivers built alike.\n"
+  = "Receive several satellites' CCSDS 415.1-B-1 links at once and read "
+    "their\n"
+    "frames: `AsyncDsssPool(code)` is the whole call.\n"
+    "\n"
+    "It has n_receivers receivers built alike, one for each satellite it can\n"
+    "hold. Every other argument changes something about the link.\n"
     "\n"
     "Every parameter after n_receivers and before threads is\n"
     "dp_async_dsss_receiver_create()'s, passed through to each receiver\n"

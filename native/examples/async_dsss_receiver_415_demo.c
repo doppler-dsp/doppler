@@ -352,8 +352,10 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
   uint8_t       *flags    = malloc ((size_t)PAYLOAD_LEN * sizeof *flags);
   int           *state    = malloc (max_pushes * sizeof *state);
   int           *locked   = malloc (max_pushes * sizeof *locked);
+  int           *sign     = malloc (max_pushes * sizeof *sign);
   size_t        *emitted  = malloc (max_pushes * sizeof *emitted);
-  DP_REQUIRE_EXIT (x && block && syms && flags && state && locked && emitted,
+  DP_REQUIRE_EXIT (x && block && syms && flags && state && locked && sign
+                       && emitted,
                    "the buffers allocate");
 
   /* Stream the capture, one push at a time, and read status() after each.
@@ -373,6 +375,7 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
       n_sym += n;
       state[n_push]   = st.state;
       locked[n_push]  = st.symbol_locked;
+      sign[n_push]    = st.polarity_known;
       emitted[n_push] = n_sym; /* symbols emitted up to and including it */
       n_push++;
     }
@@ -382,10 +385,12 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
                    "the payload ran out before the run ended");
 
   /* Score it: the window starts where the hand-off that locked has
-     settled, the receiver's own settle_time into its track, or where its
-     symbol lock is sustained if that is later. The lock
-     comes up while the timing is still pulling in, and the errors made
-     doing so are the pull-in's, not the decode's. The meter detects where
+     settled, the receiver's own settle_time into its track, where its symbol
+     lock is sustained, or behind the push in which polarity_known came up,
+     whichever is last. The lock comes up while the timing is still pulling
+     in, and the errors made doing so are the pull-in's, not the decode's.
+     Until the sign is known the symbols may be inverted, and the push that
+     decides it can still hold some from before. The meter detects where
      the stream sits against the payload from a marker. BER, EVM and M2M4
      are scored on the same window. */
   struct draw d = { 0 };
@@ -414,7 +419,15 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
       const size_t settle
           = (size_t)ceil (dp_async_dsss_receiver_get_settle_time (rx));
       const size_t settled = track_sym + settle;
-      const size_t start   = settled > (size_t)lo ? settled : (size_t)lo;
+      size_t       start   = settled > (size_t)lo ? settled : (size_t)lo;
+      /* The sign is read after a push, so the window starts behind it. */
+      size_t signed_at = track_start;
+      while (signed_at < n_push && !sign[signed_at])
+        signed_at++;
+      DP_REQUIRE_EXIT (signed_at < n_push,
+                       "the sign of the symbols was never decided");
+      if (emitted[signed_at] > start)
+        start = emitted[signed_at];
       DP_REQUIRE_EXIT (start + MIN_WINDOW_SYM <= n_sym,
                        "the capture ends before a settled window");
       DP_REQUIRE_EXIT (
@@ -434,6 +447,7 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
      the caller's. */
   dp_async_dsss_receiver_destroy (rx);
   free (emitted);
+  free (sign);
   free (locked);
   free (state);
   free (flags);

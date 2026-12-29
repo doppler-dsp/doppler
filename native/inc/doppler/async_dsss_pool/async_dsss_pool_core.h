@@ -281,7 +281,11 @@ extern "C"
   } dp_async_dsss_pool_state_t;
 
   /**
-   * @brief Create a pool of @p n_receivers receivers built alike.
+   * @brief Receive several satellites' CCSDS 415.1-B-1 links at once and
+   *        read their frames: `AsyncDsssPool(code)` is the whole call.
+   *
+   * It has @p n_receivers receivers built alike, one for each satellite it
+   * can hold. Every other argument changes something about the link.
    *
    * Every parameter after @p n_receivers and before @p threads is
    * dp_async_dsss_receiver_create()'s, passed through to each receiver
@@ -436,8 +440,9 @@ extern "C"
       size_t target_errors, double conf);
 
   /**
-   * @brief A pool of receivers at the CCSDS 415.1-B-1 specification point
-   *        (doppler/ccsds/ccsds_415.h): the `Ccsds415Pool` view.
+   * @brief Receive several satellites' CCSDS 415.1-B-1 links at once and
+   *        read their frames, with only the settings that link leaves open:
+   *        the `Ccsds415Pool` view (doppler/ccsds/ccsds_415.h).
    *
    * dp_async_dsss_pool_create() with the arguments dp_ccsds_415_rx() fills,
    * as dp_async_dsss_receiver_create_ccsds415() reads them for one
@@ -466,7 +471,10 @@ extern "C"
    *                         measured at 11 MSa/s only.
    * @param symbol_rate      Data symbols a second; the point is tested at
    *                         #DP_CCSDS_415_SYM_TEST, the default. It sets the
-   *                         design C/N0, 4 dB of Es/N0 at this rate.
+   *                         design C/N0, 4 dB of Es/N0 at this rate. The most is one a code
+   *                         period; the least is what the Doppler's rate
+   *                         leaves the loops: about 1,450 to 3,100 at
+   *                         2.2 GHz, and 1,550 to 3,950 at 2.8 GHz.
    * @param frame            What a frame of the signal looks like; the
    *                         default is dp_ccsds_415_frame_default(), one
    *                         period of the point. NULL reads no frames.

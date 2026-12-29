@@ -148,6 +148,28 @@ def test_the_views_take_the_symbol_rate(code, fc):
         assert at_2000 != cls(code, **same).get_state()
 
 
+@pytest.mark.parametrize(
+    ("cls", "fc", "least", "most"),
+    [
+        (Ccsds415Receiver, 2.2e9, 300.0, 3100.0),
+        (Ccsds415Receiver, 2.8e9, 350.0, 3950.0),
+        (Ccsds415Pool, 2.2e9, 1450.0, 3100.0),
+        (Ccsds415Pool, 2.8e9, 1550.0, 3950.0),
+    ],
+)
+def test_the_symbol_rates_the_help_gives_are_the_ones_taken(
+    code, cls, fc, least, most
+):
+    """``symbol_rate``'s help gives a range: both ends build, and 100 symbols
+    a second past either is refused."""
+    kw = {"n_receivers": 1, "threads": 1} if cls is Ccsds415Pool else {}
+    for rate in (least, most):
+        cls(code, carrier_freq_hz=fc, symbol_rate=rate, **kw)
+    for rate in (least - 100.0, most + 100.0):
+        with pytest.raises(ValueError):
+            cls(code, carrier_freq_hz=fc, symbol_rate=rate, **kw)
+
+
 @pytest.mark.parametrize("cls", [Ccsds415Receiver, Ccsds415Pool])
 def test_a_code_that_is_not_1023_chips_is_refused(code, cls):
     """The point's code is 1,023 chips; the message says so. Rejects a

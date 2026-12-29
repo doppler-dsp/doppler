@@ -2876,6 +2876,33 @@ def limits(
         f"search sums {whole.coherent_bins} code periods coherently, against "
         f"{rx.coherent_bins}",
     )
+
+    # The symbol rates the help gives: both ends build, 100 past is refused.
+    def builds(fc: float, rate: float) -> bool:
+        try:
+            Ccsds415Receiver(
+                np.asarray(Gold().generate(1023), np.uint8),
+                carrier_freq_hz=fc,
+                symbol_rate=rate,
+            )
+        except ValueError:
+            return False
+        return True
+
+    R.limit(
+        all(
+            builds(fc, least)
+            and builds(fc, most)
+            and not builds(fc, least - 100.0)
+            and not builds(fc, most + 100.0)
+            for fc, least, most in (
+                (2.2e9, 300.0, 3100.0),
+                (2.8e9, 350.0, 3950.0),
+            )
+        ),
+        "`Ccsds415Receiver` builds at 300 and 3,100 symbols a second at "
+        "2.2 GHz, and at 350 and 3,950 at 2.8 GHz, and refuses 100 past each",
+    )
     # The steepest rate a second-order loop is given: it starts and holds
     # there, the slope the limit counts on is there, and past it create()
     # says what to do.

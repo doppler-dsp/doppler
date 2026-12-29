@@ -7,8 +7,7 @@
  *   random          random bits: the marker search alone, with the false
  *                   starts it brings (one in 1,928 bits)
  *   marker in data  the marker every 16 bits of the frames' data, so tens of
- *                   starts are followed at once: the worst a caller's data
- *                   can do
+ *                   starts are followed at once
  *
  * Every pass checks how many frames came out, so a reader that stopped
  * finding them cannot read as a faster one. Timing is per pass, and the

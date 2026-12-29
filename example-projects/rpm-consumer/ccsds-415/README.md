@@ -30,7 +30,8 @@ this folder. Without make, run `./install-deps.sh` once instead; `--help`
 lists its options, which go through `DEPS_ARGS` with make.
 
 On a clone of the repository, the project may need something newer than the
-released RPM. Then run `make package-linux` at the clone's root (it needs
+released RPM: `make run` then stops at a compile error that names something
+doppler's headers do not have. If so, run `make package-linux` at the clone's root (it needs
 Docker), and here
 `make install-deps DEPS_ARGS="--rpms ../../../dist/linux-packages"`.
 

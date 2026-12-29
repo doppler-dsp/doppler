@@ -269,7 +269,45 @@ if [ "$fmt" = rpm ]; then
     }
     if [ -f /etc/fedora-release ]; then plot=(); else plot=(--no-plot); fi
     rpm -e doppler-dsp-tools libdoppler-dsp-devel libdoppler-dsp
+    # Not root, and no sudo to become it: one sentence, not the shell's
+    # "command not found".
+    if ! command -v sudo >/dev/null; then
+        chmod 755 "$work"
+        if runuser -u nobody -- "$rc_dir/install-deps.sh" --rpms "$PKGS" \
+            --no-plot >"$work/nosudo.log" 2>&1; then
+            die "install-deps.sh installed packages as nobody"
+        fi
+        grep '^install-deps: .*needs root, and there is no sudo here' \
+            "$work/nosudo.log" >/dev/null \
+            || { cat "$work/nosudo.log" >&2
+                 die "install-deps.sh did not say that it needs root"; }
+        say "install-deps.sh without root or sudo says so"
+    fi
+    # A .venv/ made with an older Python, which has the packages: what
+    # `make plot` refuses, install-deps.sh must make anew. Faked by a
+    # .venv/bin/python that says it is 3.6 and finds every package.
+    if [ -f /etc/fedora-release ]; then
+        mkdir -p "$rc_dir/.venv/bin"
+        cat >"$rc_dir/.venv/bin/python" <<'OLD'
+#!/bin/sh
+[ "$1" != -c ] || exit 0
+exec python3 -c 'import importlib.util, runpy, sys
+sys.version_info = (3, 6, 8)
+importlib.util.find_spec = lambda name: True
+runpy.run_path(sys.argv[1])' "$1"
+OLD
+        chmod +x "$rc_dir/.venv/bin/python"
+        ! make -C "$rc_dir" plot >"$work/old.log" 2>&1 \
+            && grep '^make plot needs Python 3.9' "$work/old.log" >/dev/null \
+            || { cat "$work/old.log" >&2
+                 die "make plot took a Python 3.6 .venv/"; }
+    fi
     deps "${plot[@]}"
+    if [ -f /etc/fedora-release ]; then
+        (cd "$rc_dir" && .venv/bin/python plot_needs.py) \
+            || die "install-deps.sh left a Python 3.6 .venv/ alone"
+        say "a .venv/ of Python 3.6 is refused by make plot and made anew"
+    fi
     deps "${plot[@]}"
     grep '^install-deps: nothing to install' "$work/deps.log" >/dev/null \
         || die "a second install-deps.sh did something"
@@ -292,6 +330,8 @@ if [ "$fmt" = rpm ]; then
     # frame as text with no terminal; every panel row must carry its value.
     if [ -f /etc/fedora-release ]; then
         deps --tui
+        grep 'Next: make tui$' "$work/deps.log" >/dev/null \
+            || die "install-deps.sh --tui did not name make tui"
         make -C "$rc_dir" BUILD_DIR="$work/rc" OUT="$work/rc-out" build \
             >"$work/rc-tui.log" 2>&1 \
             || { cat "$work/rc-tui.log" >&2; die "the TUI did not build"; }

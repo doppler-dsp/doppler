@@ -195,7 +195,7 @@ The description is the transmitter's own. With a length field ([**dp\_wfm\_frame
 
 
 * `frame` the description; copied, so it need not outlive the call. 
-* `max_errors` errors allowed in the marker. -1 works it out: the fewest at which the marker is found as surely as CCSDS 231.0-B-4's, which may have one error in 16 bits. It starts at most once in 1,928 bits of random data, a longer marker far less often (dp\_syncword\_marker\_errors()). The property of the same name shows the number used. 
+* `max_errors` errors allowed in the marker. -1 works it out: the fewest at which the marker is found as surely as CCSDS 231.0-B-4's, which may have one error in 16 bits. It starts at most once in 1,928 bits of random data, a longer marker far less often (dp\_syncword\_marker\_errors()). A marker of 12 to 15 or 17 to 19 bits is too short for both: the limit on false starts holds the number down, and more of them are missed. The property of the same name shows the number used. 
 * `target_errors` bad frames to count before `enough`; 0 takes the `FrameMeter` default. 
 * `conf` confidence of the interval; 0 takes its default. 
 * `why` on refusal, receives a static sentence; may be NULL. 

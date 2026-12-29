@@ -130,7 +130,7 @@ create_error = "ValueError"
 create_why = true
 create_error_message = "Ccsds415Frame: refused (dp_ccsds_415_frame_desc names the cause)"
 init_params = [
-  { name = "data_octets", type = "size_t", doc = "The data field's octets, 1 to 1,017. The frame's length field is written from it, so one object describes frames of one length." },
+  { name = "data_octets", type = "size_t", default_raw = "DP_CCSDS_415_DATA_MIN", doc = "The data field's octets, 1 to 1,017. Left out, 1, which is all a receiver needs: it reads each frame's own length. The frame's length field is written from it, so one object describes frames of one length." },
   { name = "scid", type = "int", default = "42", doc = "Spacecraft identifier, 0 to 1,023." },
   { name = "vcid", type = "int", default = "1", doc = "Virtual channel identifier, 0 to 63." },
   { name = "seq", type = "int", default = "0", doc = "Frame sequence number, 0 to 255." },

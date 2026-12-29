@@ -84,7 +84,6 @@
 
 #include "doppler/clib_common.h"
 #include "doppler/conv/conv_core.h"
-#include "doppler/dp_syncword.h"
 #include "doppler/viterbi/viterbi_core.h"
 
 #include <stddef.h>
@@ -228,55 +227,6 @@ extern "C"
    * @param out  Receives @ref DP_CCSDS_TM_ASM_BITS bits, one per byte.
    */
   void dp_ccsds_tm_asm_bits (uint8_t *out);
-
-  /**
-   * @brief Where an ASM was found, and in which polarity.
-   *
-   * An alias for @ref dp_syncword_hit_t rather than a struct of its own: two
-   * declarations of the same three fields are two things that can drift, and
-   * the polarity flag in particular is one a caller reads across the
-   * boundary between the general search and this configuration of it.
-   *
-   * @c inverted is not a curiosity. A BPSK carrier recovered by a loop with a
-   * 180-degree ambiguity delivers the whole stream complemented, and the
-   * marker is the only thing in a CADU that can say so — the randomiser does
-   * not cover it, so it looks the same in every frame and in exactly one
-   * polarity.
-   */
-  typedef dp_syncword_hit_t dp_ccsds_tm_asm_hit_t;
-
-  /**
-   * @brief Find the first ASM in a run of unpacked bits, either polarity.
-   *
-   * `dp_syncword_search` configured with @ref DP_CCSDS_TM_ASM — the standard
-   * picks the pattern, and the search is not the standard's. Everything
-   * about the search itself, including why it reports the FIRST offset under
-   * threshold rather than the best one, is documented there.
-   *
-   * **Choose @p max_errors against the search window, not the marker
-   * length.** Half of 32 is 16, so 8 sounds safe, and 8 finds the marker at
-   * its true offset only 58 % of the time on a stream with no channel errors
-   * at all (doppler#897). Call `dp_syncword_max_errors` with the window
-   * the synchroniser actually reads, or reach for the numbers the
-   * certification measured for this marker: **`t = 4` survives both tails,
-   * and `t = 6` if the link is bad** — over the 96-bit lead-in §2.3 used.
-   *
-   * @param bits        Unpacked bits, one per byte.
-   * @param n_bits      Number of bits.
-   * @param max_errors  Largest tolerated Hamming distance, in bits.
-   * @param hit         Receives the location; untouched when nothing matched.
-   * @return            Non-zero if a marker was found.
-   *
-   * @code
-   * uint8_t       cadu[32 + 64] = { 0 };
-   * dp_ccsds_tm_asm_hit_t hit;
-   * dp_ccsds_tm_asm_bits (cadu);
-   * if (dp_ccsds_tm_asm_find (cadu, sizeof cadu, 4u, &hit))
-   *   printf ("marker at bit %zu\n", hit.offset);   // marker at bit 0
-   * @endcode
-   */
-  int dp_ccsds_tm_asm_find (const uint8_t *bits, size_t n_bits,
-                          unsigned max_errors, dp_ccsds_tm_asm_hit_t *hit);
 
   /**
    * @brief Apply the CCSDS pseudo-randomiser to a bit run, in place.

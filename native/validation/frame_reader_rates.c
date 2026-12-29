@@ -42,6 +42,7 @@
 #include "doppler/ccsds/ccsds_415_frame.h"
 #include "doppler/ccsds_tm/ccsds_tm_frame.h"
 #include "doppler/dp_complex.h"
+#include "doppler/dp_syncword.h"
 #include "doppler/frame_reader/frame_reader_core.h"
 #include "dp_rng_test.h"
 #include "dp_stats_test.h"

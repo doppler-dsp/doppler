@@ -16,14 +16,15 @@
  *   randomise              the section-10 sequence alone, over the frame
  *   rs_encode_block        the interleaved outer code alone, depth 5
  *
- * and the receive side gets the two that a demodulator actually runs per
- * captured second:
+ * and the receive side gets the two that run per frame:
  *
- *   asm_find               the CADU sync search. This is the one that runs
- *                          over EVERY received bit, not per frame, so its
- *                          per-bit cost is the number that scales with
- *                          sample rate
- *   rs_decode_block        the outer decode, depth 5, clean codewords
+ *   frame_check[rs+rand]   one decoded CADU undone from its description:
+ *                          the randomiser and the outer code, clean
+ *                          codewords, with the copy it works in
+ *   rs_decode_block        the outer decode alone, depth 5, clean codewords
+ *
+ * The marker search is not here: it is `dp_syncword_search`, timed at this
+ * marker's 32 bits as `find[n=32]` in bench_syncword_core.c.
  *
  * Timing is MIN over rounds, not mean -- benchmark noise is one-sided.
  */
@@ -44,11 +45,6 @@
 #define BLOCK_LEN ((size_t)DP_CCSDS_TM_RS_N * DEPTH)
 #define FRAMES 64
 #define ITERATIONS 50
-
-/* The sync search is per received BIT, so it gets its own, larger block:
-   one CADU's worth of bits many times over, which is what a demodulator
-   hands it. */
-#define SEARCH_BITS 262144
 
 static double
 min_sec (const double *t, int n)
@@ -193,54 +189,58 @@ main (void)
                      JM_BENCH_FRAME);
   report_frame ("rs_decode_block", t_rsd);
 
-  /* The sync search, per received bit. */
-  uint8_t      *stream = malloc (SEARCH_BITS);
-  static double t_asm[ITERATIONS];
-  if (!stream)
+  /* One CADU undone from its description, as a receiver does it. */
+  static double       t_chk[ITERATIONS];
+  dp_wfm_frame_desc_t desc;
+  dp_wfm_frame_ops_t  ops;
+  const size_t n_cadu = dp_ccsds_tm_frame_layout (&cfgs[1], FRAME_LEN, NULL);
+  uint8_t     *cadu   = malloc (n_cadu);
+  uint8_t     *work   = malloc (n_cadu);
+  if (!cadu || !work
+      || dp_ccsds_tm_frame_describe (&cfgs[1], FRAME_LEN, NULL, &desc) != 0
+      || dp_ccsds_tm_frame_encode (&cfgs[1], NULL, frame, FRAME_LEN, cadu,
+                                   n_cadu)
+             != n_cadu)
     return 1;
-  lfsr = 0x1234u;
-  for (size_t i = 0; i < SEARCH_BITS; i++)
-    {
-      lfsr      = (lfsr >> 1) ^ (uint32_t)(-(int32_t)(lfsr & 1u) & 0xB400u);
-      stream[i] = (uint8_t)(lfsr & 1u);
-    }
-  /* Plant a real marker so the search does the work of finding one rather
-     than the work of scanning to the end and giving up. */
-  dp_ccsds_tm_asm_bits (stream + SEARCH_BITS / 2);
-
-  dp_ccsds_tm_asm_hit_t hit;
+  dp_ccsds_tm_frame_ops (&ops, NULL);
+  int good = 1;
   for (int r = 0; r < ITERATIONS; r++)
     {
       t0 = jm_bench_now_ns ();
-      sink += (size_t)dp_ccsds_tm_asm_find (stream, SEARCH_BITS, 2u, &hit);
+      for (int f = 0; f < FRAMES; f++)
+        {
+          memcpy (work, cadu, n_cadu);
+          good &= dp_wfm_frame_check (&desc, &ops, work, NULL) == 1;
+        }
       t1       = jm_bench_now_ns ();
-      t_asm[r] = jm_bench_elapsed_sec (t0, t1);
+      t_chk[r] = jm_bench_elapsed_sec (t0, t1);
     }
-  jm_bench_add_unit (&_bench, "asm_find", t_asm, ITERATIONS, SEARCH_BITS,
-                     "bit");
-  printf ("  %-24s %8.2f ns/bit   %8.2f Mbit/s scanned\n", "asm_find",
-          min_sec (t_asm, ITERATIONS) / (double)SEARCH_BITS * 1e9,
-          (double)SEARCH_BITS / min_sec (t_asm, ITERATIONS) / 1e6);
+  if (!good)
+    {
+      (void)fprintf (stderr, "bench_ccsds_tm: a clean frame did not pass\n");
+      return 1;
+    }
+  jm_bench_add_unit (&_bench, "frame_check[rs+rand]", t_chk, ITERATIONS,
+                     FRAMES, JM_BENCH_FRAME);
+  report_frame ("frame_check[rs+rand]", t_chk);
 
   printf (
       "\n  conv encoding is %.0f%% of a full frame_encode; the outer\n"
-      "  code is %.0f%%. asm_find is the only row that scales with the\n"
-      "  SAMPLE rate rather than the frame rate -- everything else is\n"
-      "  paid once per %zu-byte frame.\n",
+      "  code is %.0f%%.\n",
       100.0
           * (1.0
              - min_sec (t_enc[1], ITERATIONS)
                    / min_sec (t_enc[0], ITERATIONS)),
       100.0 * (min_sec (t_enc[1], ITERATIONS) - min_sec (t_enc[2], ITERATIONS))
-          / min_sec (t_enc[0], ITERATIONS),
-      FRAME_LEN);
+          / min_sec (t_enc[0], ITERATIONS));
 
   (void)sink;
   free (frame);
   free (bits);
   free (block);
   free (rxblk);
-  free (stream);
+  free (cadu);
+  free (work);
   jm_bench_write_json (&_bench, "ccsds_tm");
   return 0;
 }

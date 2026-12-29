@@ -7,14 +7,16 @@
  *
  *   transfer frame --> [R-S (255,223) I=5] --> [randomiser] --> [+ASM]
  *                  --> [conv K=7 r=1/2] --> BPSK --> AWGN
- *                  --> soft demap --> [Viterbi] --> [ASM search]
- *                  --> [derandomise] --> [de-interleave + R-S decode]
+ *                  --> soft demap --> [Viterbi] --> [frame reader]
  *                  --> transfer frame
  *
  * §1 sweeps Es/N0 and prints what each stage saw: the channel's own symbol
- *    error rate, what survived the inner code, and what the outer code made
- *    of the result -- including the symbols it REPAIRED, which is the margin
- *    the concatenation is spending before it starts losing frames.
+ *    error rate, what survived the inner code, and the frames that came out
+ *    good and bad -- with the symbols the outer code REPAIRED in the good
+ *    ones, which is the margin the concatenation is spending before it
+ *    starts losing frames. A CRC reports one bit, an outer code reports how
+ *    much of its budget it spent; what it does past that budget is drawn in
+ *    https://doppler-dsp.github.io/doppler/gallery/ccsds-link/.
  * §2 runs one link at 3 dB and prints the recovered text.
  *
  * ## Three things this demonstrates that a round trip would not
@@ -27,21 +29,18 @@
  *
  * **The decoder is streaming, so the tail of the stream has no bits yet.** A
  * Viterbi emits decision `i` only after seeing `depth - 1` further bits, so
- * its
- * output is ALIGNED with its input and simply stops `depth - 1` bits short.
- * The final CADU is still inside the traceback and needs its successor before
- * it resolves — which is the reason `dp_ccsds_tm_frame_decode` takes CADU bits
- * rather than channel symbols.
+ * its output is ALIGNED with its input and simply stops `depth - 1` bits
+ * short. A real transmitter goes on; this one sends @ref TAIL_SYM more
+ * symbols, or the last frame would still be inside the traceback.
  *
  * **The receiver does not start at a frame boundary.** This deliberately
  * throws away the first @ref SKIP_SYM channel symbols before decoding, the
  * way a real capture begins whenever the recorder happened to start. Nothing
- * in the stream says where a frame is; `dp_ccsds_tm_asm_find` correlates for
- * the marker, and the offset it reports is what everything downstream is
- * measured from. The count is EVEN on purpose: an odd one would break the
+ * in the stream says where a frame is; the frame reader is pushed the
+ * decoded bits as they are and finds each one by its marker, in either
+ * polarity. The count is EVEN on purpose: an odd one would break the
  * rate-1/2 symbol pairing, and choosing between the two hypotheses is node
- * synchronisation, which this library does not have yet
- * (docs/design/fec-receive.md section 3).
+ * synchronisation, `dp_node_sync_scan`, which is left out here.
  *
  * Build:
  *   cmake --build build
@@ -52,6 +51,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* Interleaving depth 5 is 4.3.5.1's mid-range choice and the one that makes
@@ -63,7 +63,15 @@
 
 #define CADU_BITS (DP_CCSDS_TM_ASM_BITS + DP_CCSDS_TM_RS_N * RS_DEPTH * 8)
 #define SYM_PER_FRAME (2 * CADU_BITS)
-#define TOTAL_SYM (NFRAMES * SYM_PER_FRAME)
+
+/* 60, not 5*K = 35: the textbook depth sits 33 % above the achievable BER for
+   this code (docs/design/viterbi.md section 4). */
+#define TRACEBACK 60
+
+/* What follows the last frame, so that the decoder gives out all of it. */
+#define TAIL_BITS (TRACEBACK - 1)
+#define TAIL_SYM (2 * TAIL_BITS)
+#define TOTAL_SYM (NFRAMES * SYM_PER_FRAME + TAIL_SYM)
 #define TOTAL_CADU_BITS (NFRAMES * CADU_BITS)
 
 /* Where the "recorder" started: an arbitrary EVEN number of channel symbols
@@ -73,14 +81,10 @@
 #define SKIP_SYM 1554
 #define SKIP_BITS (SKIP_SYM / 2)
 
-/* 60, not 5*K = 35: the textbook depth sits 33 % above the achievable BER for
-   this code (docs/design/viterbi.md section 4). */
-#define TRACEBACK 60
-
 /* What the receiver actually gets to work with: the symbols after the skip,
-   less the depth-1 bits still inside the traceback when the stream ends. */
+   and the bits the decoder gives out for them, up to the last frame's end. */
 #define RX_SYM (TOTAL_SYM - SKIP_SYM)
-#define RX_BITS (RX_SYM / 2 - (TRACEBACK - 1))
+#define RX_BITS (TOTAL_CADU_BITS - SKIP_BITS)
 
 static const dp_ccsds_tm_frame_cfg_t CODED = {
   .rs_depth = RS_DEPTH, .randomise = 1, .attach_asm = 1, .convolutional = 1
@@ -101,7 +105,8 @@ static float complex g_mod[TOTAL_SYM];
 static float complex g_noise[TOTAL_SYM];
 static float         g_llr[TOTAL_SYM];
 static uint8_t       g_rx_bits[TOTAL_SYM];
-static uint8_t       g_back[FRAME_LEN];
+static uint8_t       g_cadu[CADU_BITS];
+static uint8_t       g_info[FRAME_LEN * 8];
 
 static const char *const MESSAGE
     = "DOPPLER CCSDS TM LINK -- 131.0-B-3 concatenated coding: "
@@ -141,15 +146,60 @@ transmit (void)
                                 g_tx_sym + (size_t)f * SYM_PER_FRAME,
                                 SYM_PER_FRAME);
     }
+  static const uint8_t idle[TAIL_BITS];
+  dp_conv_encode (&conv, &dp_CCSDS_TM_CONV, idle, TAIL_BITS,
+                  g_tx_sym + (size_t)NFRAMES * SYM_PER_FRAME, TAIL_SYM);
   dp_mpsk_map (g_tx_sym, TOTAL_SYM, g_mod, 2);
 }
 
-/* One pass of the receiver. Returns the number of CADUs fully recovered, and
-   reports what each stage saw. */
-static unsigned
-receive (float esn0_db, uint64_t seed, size_t *chan_errs, size_t *bit_errs,
-         unsigned *rs_words, unsigned *rs_ok, unsigned *rs_syms, int verbose)
+/* What one pass of the receiver saw. */
+typedef struct
 {
+  size_t   chan_errs; /* channel symbols decided wrong, before any code */
+  size_t   bit_errs;  /* bits still wrong behind the Viterbi            */
+  size_t   good, bad; /* frames the reader gave out, and refused        */
+  unsigned repaired;  /* symbols the outer code repaired in the good    */
+  size_t   exact;     /* good frames that are byte for byte as sent     */
+} link_t;
+
+/* Print one good frame: its place, what its repair took and its text. The
+   sent frame it is compared with follows from where it starts, since the
+   capture did not begin at frame 0. */
+static void
+take_frame (const dp_frame_reader_state_t *reader,
+            const dp_wfm_frame_desc_t *cadu, size_t i,
+            const dp_frame_reader_row_t *row, link_t *seen, int verbose)
+{
+  static uint8_t octets[FRAME_LEN];
+  dp_frame_reader_frame_bits (reader, i, g_cadu, CADU_BITS, NULL);
+  dp_wfm_frame_desc_field_bits (cadu, g_cadu, CADU_BITS, "frame", g_info,
+                                sizeof g_info, NULL);
+  for (size_t k = 0; k < FRAME_LEN; k++)
+    {
+      octets[k] = 0;
+      for (unsigned b = 0; b < 8u; b++)
+        octets[k] = (uint8_t)((octets[k] << 1) | g_info[k * 8u + b]);
+    }
+  const unsigned which = (unsigned)((row->at + SKIP_BITS) / CADU_BITS);
+  const int      exact
+      = which < NFRAMES && memcmp (octets, g_frame[which], FRAME_LEN) == 0;
+  seen->repaired += row->symbols;
+  seen->exact += (size_t)exact;
+  if (!verbose)
+    return;
+  printf ("  frame %u   at bit %llu, polarity %s, R-S %u/%u OK (%u symbol(s) "
+          "repaired), %s\n",
+          which, (unsigned long long)row->at,
+          row->inverted ? "inverted" : "normal", row->ok, row->units,
+          row->symbols, exact ? "byte-exact" : "MISMATCH");
+  printf ("            \"%.72s...\"\n", (const char *)octets);
+}
+
+/* One pass of the receiver. */
+static link_t
+receive (float esn0_db, uint64_t seed, int verbose)
+{
+  link_t seen = { 0 };
   /* One place answers "per rail or total power?", so a 3 dB error cannot be
      introduced here by deriving sigma by hand. */
   const float      sigma = dp_awgn_amplitude_for_snr (esn0_db, 1.0f);
@@ -169,10 +219,9 @@ receive (float esn0_db, uint64_t seed, size_t *chan_errs, size_t *bit_errs,
 
   /* What the channel did, scored before any decoding: positive LLR is
      symbol 0, the same rule mpsk_demap applies. */
-  *chan_errs = 0;
   for (size_t i = SKIP_SYM; i < TOTAL_SYM; i++)
     if ((g_llr[i] < 0.0f ? 1u : 0u) != g_tx_sym[i])
-      (*chan_errs)++;
+      seen.chan_errs++;
 
   /* The capture starts SKIP_SYM symbols in, so the decoder never sees the
      head of the stream -- and starts from dp_viterbi_reset's all-zero prior,
@@ -188,64 +237,37 @@ receive (float esn0_db, uint64_t seed, size_t *chan_errs, size_t *bit_errs,
   /* Decision i is emitted after depth-1 further bits, so the output is ALIGNED
      with the decoder's input and merely stops short -- g_rx_bits[i] is the
      transmitted CADU bit i + SKIP_BITS, with no further shift. */
-  *bit_errs = 0;
-  for (size_t i = 0; i < n_rx; i++)
+  for (size_t i = 0; i < n_rx && i < RX_BITS; i++)
     if (g_rx_bits[i] != g_tx_cadu[i + SKIP_BITS])
-      (*bit_errs)++;
+      seen.bit_errs++;
 
-  /* Bounded to a window that must contain exactly one marker, because the
-     false-alarm rate is a property of the SEARCH LENGTH: at a tolerance of 2
-     a random 32-bit window matches with probability 1058/2^32, which is 0.25%
-     over this window and would be several percent over the whole stream.
-     test_ccsds_tm_asm.c carries the arithmetic. */
-  const size_t          win = CADU_BITS + DP_CCSDS_TM_ASM_BITS;
-  dp_ccsds_tm_asm_hit_t hit;
-  if (!dp_ccsds_tm_asm_find (g_rx_bits, n_rx < win ? n_rx : win, 2u, &hit))
+  /* The transmitter's own description tells the reader all of it: the
+     marker, the length, the randomizer and the outer code. The inner code is
+     undone already, so the reader leaves that stage out. */
+  dp_wfm_frame_desc_t cadu;
+  const char         *why = NULL;
+  if (dp_ccsds_tm_frame_describe (&CODED, FRAME_LEN, NULL, &cadu) != 0)
     {
-      *rs_words = 0;
-      *rs_ok    = 0;
-      *rs_syms  = 0;
-      return 0;
+      printf ("the coding was refused\n");
+      exit (1);
     }
-  if (verbose)
-    printf ("  sync      ASM at bit %zu, %u bit error(s), polarity %s\n",
-            hit.offset, hit.errors, hit.inverted ? "inverted" : "normal");
-
-  *rs_words       = 0;
-  *rs_ok          = 0;
-  *rs_syms        = 0;
-  unsigned frames = 0;
-  for (size_t at = hit.offset; at + CADU_BITS <= n_rx; at += CADU_BITS)
+  dp_frame_reader_state_t *reader
+      = dp_frame_reader_create (&cadu, -1, 0, 0.0, &why);
+  if (reader == NULL)
     {
-      dp_ccsds_tm_frame_rx_t rx;
-      if (dp_ccsds_tm_frame_decode (&CODED, g_rx_bits + at, CADU_BITS, g_back,
-                                    sizeof g_back, &rx)
-          == 0)
-        break;
-      *rs_words += rx.rs_codewords;
-      *rs_ok += rx.rs_ok;
-      *rs_syms += rx.rs_symbols;
-      frames++;
-      /* Which transmitted frame this CADU is, from where it sits in the
-         stream -- the capture did not start at frame 0. */
-      const unsigned which = (unsigned)((at + SKIP_BITS) / CADU_BITS);
-      if (verbose)
-        {
-          char text[73];
-          memcpy (text, g_back, sizeof text - 1u);
-          text[sizeof text - 1u] = '\0';
-          printf ("  frame %u   %zu octets, R-S %u/%u OK (%u symbol(s) "
-                  "repaired), %s\n",
-                  which, rx.frame_len, rx.rs_ok, rx.rs_codewords,
-                  rx.rs_symbols,
-                  which < NFRAMES
-                          && memcmp (g_back, g_frame[which], FRAME_LEN) == 0
-                      ? "byte-exact"
-                      : "MISMATCH");
-          printf ("            \"%s...\"\n", text);
-        }
+      printf ("the frame reader refused: %s\n", why);
+      exit (1);
     }
-  return frames;
+  dp_frame_reader_row_t rows[NFRAMES];
+  dp_frame_reader_push (reader, g_rx_bits, n_rx);
+  const size_t n = dp_frame_reader_frames (reader, 0, rows, NFRAMES);
+  for (size_t i = 0; i < n; i++)
+    take_frame (reader, &cadu, i, &rows[i], &seen, verbose);
+  dp_frame_reader_end (reader);
+  seen.good = dp_frame_reader_get_good_frames (reader);
+  seen.bad  = dp_frame_reader_get_bad_frames (reader);
+  dp_frame_reader_destroy (reader);
+  return seen;
 }
 
 int
@@ -271,35 +293,35 @@ main (void)
 
   /* ── 1. what each stage sees, against Es/N0 ─────────────────────────── */
   printf ("§1  Es/N0 sweep (BPSK, rate 1/2, so Eb/N0 = Es/N0 + 3 dB)\n\n");
-  printf ("   Es/N0   channel SER   post-Viterbi BER   R-S OK   repaired   "
-          "frames\n");
-  printf ("   -----   -----------   ----------------   ------   --------   "
-          "------\n");
-  for (int i = 0; i <= 4; i++)
+  printf ("   Es/N0   channel SER   post-Viterbi BER   good   bad   "
+          "repaired\n");
+  printf ("   -----   -----------   ----------------   ----   ---   "
+          "--------\n");
+  for (int i = -2; i <= 3; i++)
     {
-      const float    esn0 = (float)i;
-      size_t         ce = 0, be = 0;
-      unsigned       words = 0, ok = 0, syms = 0;
-      const unsigned frames = receive (esn0, 20260817u + (uint64_t)i, &ce, &be,
-                                       &words, &ok, &syms, 0);
-      printf ("   %4.1f     %8.4f%%   %14.2e   %3u/%-3u   %8u   %4u\n",
-              (double)esn0, 100.0 * (double)ce / (double)RX_SYM,
-              (double)be / (double)RX_BITS, ok, words, syms, frames);
+      const float  esn0 = (float)i;
+      const link_t seen = receive (esn0, 20260817u + (uint64_t)i, 0);
+      printf ("   %4.1f     %8.4f%%   %14.2e   %4zu   %3zu   %8u\n",
+              (double)esn0, 100.0 * (double)seen.chan_errs / (double)RX_SYM,
+              (double)seen.bit_errs / (double)RX_BITS, seen.good, seen.bad,
+              seen.repaired);
     }
 
   /* ── 2. the contents, at an operating point that works ──────────────── */
   printf ("\n§2  One link at 3.0 dB, end to end\n\n");
-  size_t         ce = 0, be = 0;
-  unsigned       words = 0, ok = 0, syms = 0;
-  const unsigned frames
-      = receive (3.0f, 20260817u + 3u, &ce, &be, &words, &ok, &syms, 1);
-  printf ("  channel   %zu of %d symbols wrong (%.4f%%)\n", ce, RX_SYM,
-          100.0 * (double)ce / (double)RX_SYM);
-  printf ("  Viterbi   %zu bit error(s) in %d decoded bits\n", be, RX_BITS);
-  printf ("  R-S       %u of %u codewords good, %u symbol(s) repaired\n", ok,
-          words, syms);
-  printf ("  frames    %u whole CADUs in a capture starting %d symbols late\n",
-          frames, SKIP_SYM);
+  const link_t seen = receive (3.0f, 20260817u + 3u, 1);
+  printf ("  channel   %zu of %d symbols wrong (%.4f%%)\n", seen.chan_errs,
+          RX_SYM, 100.0 * (double)seen.chan_errs / (double)RX_SYM);
+  printf ("  Viterbi   %zu bit error(s) in %d decoded bits\n", seen.bit_errs,
+          RX_BITS);
+  printf ("  frames    %zu good, %zu bad, in a capture starting %d symbols "
+          "late\n",
+          seen.good, seen.bad, SKIP_SYM);
+  if (seen.good != NFRAMES - 1 || seen.exact != seen.good)
+    {
+      printf ("\nFAILED: want %d frames, each as sent\n", NFRAMES - 1);
+      return 1;
+    }
 
   printf ("\nDemo complete.\n");
   return 0;

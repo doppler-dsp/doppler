@@ -5041,3 +5041,18 @@ unit = "frame"
 definition = "Copying the longest CCSDS 231.0-B-4 transmission and undoing it: 147 BCH codewords with one error each, the randomizer and the CRC; read in sent bits per second, 9,488 per frame."
 domain = "bit"
 count = 9488
+
+["c:ccsds_tm::asm_find"]
+name = "CCSDS TM sync marker search"
+unit = "bit"
+definition = "Searching 262,144 decoded bits for the 32-bit sync marker in either polarity, one bit per unit; the marker stood half-way, so half of them were scanned."
+domain = "bit"
+count = 1
+retired = true
+
+["c:ccsds_tm::frame_check[rs+rand]"]
+name = "CCSDS TM frame undone, Reed-Solomon depth 5"
+unit = "frame"
+definition = "Undoing the randomizer and five interleaved (255,223) Reed-Solomon codewords of one clean 1,115-octet frame from its description, with the copy it works in, one frame per unit."
+domain = "call"
+count = 1

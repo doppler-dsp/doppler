@@ -58,20 +58,6 @@ extern "C"
                            const uint8_t *frame, size_t frame_len,
                            uint8_t *out, size_t max_out);
 
-  typedef struct
-  {
-    size_t   frame_len;    
-    unsigned rs_codewords; 
-    unsigned rs_ok;        
-    unsigned rs_corrected; 
-    unsigned rs_symbols;   
-  } dp_ccsds_tm_frame_rx_t;
-
-  size_t dp_ccsds_tm_frame_decode (const dp_ccsds_tm_frame_cfg_t *cfg,
-                               const uint8_t            *cadu,
-                           size_t n_cadu, uint8_t *frame, size_t max_frame,
-                           dp_ccsds_tm_frame_rx_t *rx);
-
   int dp_ccsds_tm_frame_describe (const dp_ccsds_tm_frame_cfg_t *cfg,
                                size_t frame_len, const uint8_t *frame_bits,
                                dp_wfm_frame_desc_t *out);

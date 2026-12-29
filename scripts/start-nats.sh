@@ -82,6 +82,15 @@ else
   echo "  broker can be started. The nats:// tests would self-skip, which" >&2
   echo "  reads as success -- failing here instead. 'make install-deps'" >&2
   echo "  installs the pinned nats-server (bootstrap.toml's nats group)." >&2
+  # winget adds a program to the PATH of new shells only, so right after its
+  # install the message above names what was just done (doppler#3907).
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*)
+      echo "  On Windows, 'winget install NATSAuthors.NATSServer' does. If it" >&2
+      echo "  is installed already, open a new PowerShell: this one started" >&2
+      echo "  before the install and does not have it on PATH." >&2
+      ;;
+  esac
   exit 1
 fi
 

@@ -4980,6 +4980,34 @@ definition = "The BCH kernel correcting the first bit of one CCSDS 231.0-B-4 cod
 domain = "bit"
 count = 64
 
+["c:frame::assemble literal"]
+name = "Frame assembled, literal payload"
+unit = "frame"
+definition = "Assembling a described frame of literal bits: the CCSDS TM sync marker and 1,784 payload bits, no coding, one frame per unit."
+domain = "call"
+count = 1
+
+["c:frame::assemble literal+rs"]
+name = "Frame assembled, literal payload, Reed-Solomon"
+unit = "frame"
+definition = "Assembling a described frame of literal bits: the CCSDS TM sync marker, 1,784 payload bits, one (255,223) Reed-Solomon codeword and the randomizer, one frame per unit."
+domain = "call"
+count = 1
+
+["c:frame::encode literal"]
+name = "CCSDS TM frame encoder, uncoded frame"
+unit = "frame"
+definition = "dp_ccsds_tm_frame_encode() on 223 packed octets: the sync marker and 1,784 bits, no coding, one frame per unit."
+domain = "call"
+count = 1
+
+["c:frame::encode literal+rs"]
+name = "CCSDS TM frame encoder, Reed-Solomon"
+unit = "frame"
+definition = "dp_ccsds_tm_frame_encode() on 223 packed octets: the sync marker, one (255,223) Reed-Solomon codeword and the randomizer, one frame per unit."
+domain = "call"
+count = 1
+
 ["c:frame_reader::frames"]
 name = "Frame reader, frames one behind the other"
 unit = "bit"

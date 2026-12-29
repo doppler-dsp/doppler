@@ -112,7 +112,13 @@ typedef struct {
   size_t code_period; /**< One preamble repetition, in SAMPLES. The modulus
                            acq's code_phase is a residue of, so every epoch
                            ambiguity in this object is stated against it.  */
-  size_t burst_len;   /**< Preamble + spread frame, in samples.           */
+  size_t burst_len;   /**< Preamble + spread frame, in samples, with no
+                           Doppler on the chip clock.                      */
+  size_t window_len;  /**< Samples captured for a burst: the longest one the
+                           Doppler search can find. burst_len when no
+                           carrier_hz says how the clock moves.            */
+  size_t shortest_len; /**< The shortest burst it can find, samples; what
+                           min_gap is stated against.                      */
 
   /* ── The composed children (each certified separately) ──────────────── */
   dp_burst_capture_state_t *cap;   /**< Search, refine, retain, emit. Owns the
@@ -205,10 +211,14 @@ typedef struct {
  * @param spc                 samples per chip.
  * @param chip_rate           chips per second.
  * @param cn0_dbhz            design C/N0 for the acquisition, dB-Hz (or NaN).
- * @param doppler_uncertainty the Doppler span to search, cycles/sample.
+ * @param doppler_uncertainty Doppler search half-range, Hz (0 = native, half
+ *                            a cycle a code period).
  * @param pfa                 false-alarm probability, in (0, 1).
  * @param pd                  detection probability, in (0, 1).
- * @param carrier_hz          the carrier the baseband is offset by, Hz.
+ * @param carrier_hz          the RF carrier, Hz: the chip clock then moves
+ *                            with the Doppler found, and the window captured
+ *                            for a burst holds the longest one in the range
+ *                            searched. 0 = the clock is taken as nominal.
  * @param max_rate            the Doppler rate expected, cycles/sample^2.
  * @param est_segments        partials per acquisition period.
  * @return the receiver, or NULL.
@@ -259,10 +269,14 @@ dp_dsss_burst_receiver_state_t *dp_dsss_burst_receiver_create_frame(
  * @param spc                 samples per chip.
  * @param chip_rate           chips per second.
  * @param cn0_dbhz            design C/N0 for the acquisition, dB-Hz (or NaN).
- * @param doppler_uncertainty the Doppler span to search, cycles/sample.
+ * @param doppler_uncertainty Doppler search half-range, Hz (0 = native, half
+ *                            a cycle a code period).
  * @param pfa                 false-alarm probability, in (0, 1).
  * @param pd                  detection probability, in (0, 1).
- * @param carrier_hz          the carrier the baseband is offset by, Hz.
+ * @param carrier_hz          the RF carrier, Hz: the chip clock then moves
+ *                            with the Doppler found, and the window captured
+ *                            for a burst holds the longest one in the range
+ *                            searched. 0 = the clock is taken as nominal.
  * @param max_rate            the Doppler rate expected, cycles/sample^2.
  * @param est_segments        partials per acquisition period.
  * @param why                 on a NULL return, a static sentence naming the
@@ -337,14 +351,14 @@ void dp_dsss_burst_receiver_reset(dp_dsss_burst_receiver_state_t *state);
  * @brief Max bits push() can write for an input of @p x_len samples.
  *
  * push() returns EVERY burst it completed, so the bound scales with the
- * input: distinct bursts cannot overlap, so they are at least `burst_len`
+ * input: distinct bursts cannot overlap, so they are at least one window
  * apart, and a push of @p x_len samples can complete at most
- * `x_len/burst_len + 1` of them -- plus every detection already queued from
+ * `x_len/window_len + 1` of them -- plus every detection already queued from
  * an earlier call, which is `q_cap`.
  *
  * @param state  Must be non-NULL.
  * @param x_len  Number of input samples the caller is about to push.
- * @return `(x_len/burst_len + 1 + q_cap) * frame_syms`.
+ * @return `(x_len/window_len + 1 + q_cap) * frame_syms`.
  */
 size_t dp_dsss_burst_receiver_push_max_out(dp_dsss_burst_receiver_state_t *state, size_t x_len);
 
@@ -674,7 +688,9 @@ int dp_dsss_burst_receiver_set_state(dp_dsss_burst_receiver_state_t *state, cons
  * @brief Dead air a caller must leave BETWEEN bursts, edge to edge.
  *
  * Derived by the embedded capture from the geometry (see
- * dp_burst_capture_state_t::min_gap); 0 is a real answer.
+ * dp_burst_capture_state_t::min_gap); 0 is a real answer. With @c carrier_hz
+ * set it also holds behind the shortest burst in the Doppler range, whose
+ * chip clock runs fast.
  *
  * @param state  Must be non-NULL.
  * @return Minimum gap, samples.

@@ -126,8 +126,9 @@ counts what was demodulated, and a truncated burst is neither.
 The dead air a caller has to leave between bursts, edge to edge, is
 `min_gap`, which the object derives (`refine_span + reps·code_period − burst_len`, floored at zero). `refine_span` is the reach over which two
 detections count as one preamble. It bounds start-to-start separation, so
-it is not a gap. Both are properties to read rather than constants to
-assume. The demo places its bursts **at** `min_gap`, with no margin,
+it is not a gap. With `carrier_hz` set, `min_gap` is a few samples more,
+because a burst's length then moves with its Doppler. Both are properties to
+read rather than constants to assume. The demo places its bursts **at** `min_gap`, with no margin,
 because that guarantee is what it asserts: every burst decodes, at its
 exact sample, at every block size:
 

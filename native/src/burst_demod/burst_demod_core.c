@@ -103,6 +103,9 @@ dp_burst_demod_reset (dp_burst_demod_state_t *s)
 {
   s->frame_offset     = 0;
   s->n_symbols        = 0;
+  s->n_llr            = 0;
+  s->n_sym            = 0;
+  s->est_n0           = 0.0;
   s->est_freq_hz      = 0.0;
   s->est_rate_hz      = 0.0;
   s->est_cn0_dbhz     = 0.0;
@@ -281,7 +284,20 @@ partial_energy (const dp_burst_demod_state_t *s, const float _Complex *x,
 }
 
 /* Dechirp the data section by (f0, mu) and prompt-despread to soft BPSK
- * symbols (one per data code period). Returns the symbol count (<= cap). */
+ * symbols (one per data code period). Returns the symbol count (<= cap).
+ *
+ * A sample's code phase is that of its MIDDLE, worked out from its index. The
+ * chip edges lie between samples then, half a sample from the nearest one. A
+ * phase taken at the sample's start sits on the edges instead, where the
+ * least error picks the chip: a running sum of `1 / spc` that rounds down, or
+ * a Doppler estimate of -0.04 Hz where there is none, held the code one
+ * sample late throughout and never ended the last symbol (doppler#4225).
+ *
+ * The last symbol of a window ends in one of two ways. Its code period is
+ * over, or the window is: a receiver cuts a window by the burst's nominal
+ * length, and when the chip clock runs slow the last period still has a few
+ * samples to go. The window then holds as many symbols as it has nominal
+ * periods, and the last is summed over the samples that are there. */
 static size_t
 despread_data (const dp_burst_demod_state_t *s, const float _Complex *x,
                size_t x_len, size_t data0, size_t npre, double f0, double mu,
@@ -290,28 +306,30 @@ despread_data (const dp_burst_demod_state_t *s, const float _Complex *x,
   const size_t ndata = x_len - data0;
   const size_t tsym  = s->data_sf * s->spc;
   const double fs    = s->chip_rate * (double)s->spc;
+  const double sf    = (double)s->data_sf;
   /* Bulk code-Doppler: the chip clock stretches by the Doppler fraction. */
-  double code_rate
+  const double code_rate
       = (s->carrier_hz > 0.0) ? 1.0 + (f0 * fs) / s->carrier_hz : 1.0;
-  const double inv_spc = code_rate / (double)s->spc;
-  size_t       nsym    = 0;
-  double       cp      = 0.0;
-  float _Complex acc   = 0.0f;
+  const double step  = code_rate / (double)s->spc; /* chips a sample */
+  size_t       nsym  = 0;
+  double       t0    = 0.0;        /* the symbol's first chip     */
+  double       mid   = 0.5 * step; /* the sample's middle, chips  */
+  float _Complex acc = 0.0f;
   for (size_t i = 0; i < ndata && nsym < cap; i++)
     {
       double nrel = (double)(npre + i); /* sample index from preamble start */
       double ph = wrap_pi (-2.0 * M_PI * (f0 * nrel + 0.5 * mu * nrel * nrel));
       float _Complex d = x[data0 + i] * cexpf ((float)ph * I);
-      size_t pj        = (size_t)cp;
+      size_t pj        = (size_t)(mid - t0);
       if (pj >= s->data_sf)
         pj = s->data_sf - 1;
       acc += d * chip_sign (s->data_code[pj]);
-      cp += inv_spc;
-      if (cp >= (double)s->data_sf)
+      mid = ((double)i + 1.5) * step; /* the next one's: from its index */
+      if (mid >= t0 + sf || (i + 1 == ndata && nsym < ndata / tsym))
         {
           sym[nsym++] = acc / (float)tsym;
           acc         = 0.0f;
-          cp -= (double)s->data_sf;
+          t0          = (double)nsym * sf;
         }
     }
   return nsym;

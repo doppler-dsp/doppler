@@ -22,7 +22,7 @@ die() { echo "FAIL: $*" >&2; exit 1; }
 cases=(
     "--drop-symbol 30000|a symbol dropped inside a frame"
     "--repeat-symbol 30000|a symbol repeated inside a frame"
-    "--drop-symbol 31210|a symbol dropped at a frame's first symbol"
+    "--drop-symbol 31328|a symbol dropped at a frame's first symbol"
 )
 for c in "${cases[@]}"; do
     opt="${c%%|*}"

@@ -32,7 +32,7 @@ _The CCSDS 415.1-B-1 specification point the async DSSS receiver is specified fo
 | Type | Name |
 | ---: | :--- |
 | struct | [**dp\_ccsds\_415\_point\_t**](structdp__ccsds__415__point__t.md) <br>_The specification point at one carrier and capture rate: what a program needs to build a signal at the point, or to size an object for it. What_ [_**dp\_ccsds\_415\_point()**_](ccsds__415_8h.md#function-dp_ccsds_415_point) _returns._ |
-| struct | [**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) <br>_The async DSSS receiver's create arguments at the point, every one but the code: what_ [_**dp\_ccsds\_415\_rx()**_](ccsds__415_8h.md#function-dp_ccsds_415_rx) _fills._ |
+| struct | [**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) <br>_The async DSSS receiver's create arguments at the point, every one but the code and the frame: what_ [_**dp\_ccsds\_415\_rx()**_](ccsds__415_8h.md#function-dp_ccsds_415_rx) _fills._ |
 | struct | [**dp\_ccsds\_415\_scene\_t**](structdp__ccsds__415__scene__t.md) <br>_The numbers a scene at the point is built from, at one carrier: what_ [_**dp\_ccsds\_415\_scene()**_](ccsds__415_8h.md#function-dp_ccsds_415_scene) _returns._ |
 
 
@@ -61,9 +61,9 @@ _The CCSDS 415.1-B-1 specification point the async DSSS receiver is specified fo
 | Type | Name |
 | ---: | :--- |
 |  double | [**dp\_ccsds\_415\_chip\_rate**](#function-dp_ccsds_415_chip_rate) (double fc) <br>_Chips a second at carrier_ `fc:` _F\_fwd x 31 / (221 x 96) (415.1-B-1 table 4-1). Fast math off: the same bits everywhere. Python: doppler.ccsds.ccsds415\_chip\_rate()._ |
-|  double | [**dp\_ccsds\_415\_cn0**](#function-dp_ccsds_415_cn0) (double esn0\_db) <br>_C/N0, dB-Hz, of an Es/N0 at the point's symbol rate. Python: doppler.ccsds.ccsds415\_cn0()._  |
-|  [**dp\_ccsds\_415\_point\_t**](structdp__ccsds__415__point__t.md) | [**dp\_ccsds\_415\_point**](#function-dp_ccsds_415_point) (double fc, double sample\_rate) <br>_The point's numbers at carrier_ `fc` _, for a capture at_`sample_rate` _, in one record._ |
-|  int | [**dp\_ccsds\_415\_rx**](#function-dp_ccsds_415_rx) ([**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) \* a, size\_t code\_len, double carrier\_freq\_hz, double fade\_hold\_s, bool refine, double sample\_rate, bool precompensated, const char \*\* why) <br>_Fills_ `a` _with the receiver's create arguments at the point, or refuses with the reason._ |
+|  double | [**dp\_ccsds\_415\_cn0**](#function-dp_ccsds_415_cn0) (double esn0\_db, double symbol\_rate) <br>_C/N0, dB-Hz, of an Es/N0 at_ `symbol_rate` _. Python: doppler.ccsds.ccsds415\_cn0()._ |
+|  [**dp\_ccsds\_415\_point\_t**](structdp__ccsds__415__point__t.md) | [**dp\_ccsds\_415\_point**](#function-dp_ccsds_415_point) (double fc, double sample\_rate, double symbol\_rate) <br>_The point's numbers at carrier_ `fc` _, for a capture at_`sample_rate` _, in one record._ |
+|  int | [**dp\_ccsds\_415\_rx**](#function-dp_ccsds_415_rx) ([**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) \* a, size\_t code\_len, double carrier\_freq\_hz, double fade\_hold\_s, bool refine, double sample\_rate, bool precompensated, double symbol\_rate, const char \*\* why) <br>_Fills_ `a` _with the receiver's create arguments at the point, or refuses with the reason._ |
 |  [**dp\_ccsds\_415\_scene\_t**](structdp__ccsds__415__scene__t.md) | [**dp\_ccsds\_415\_scene**](#function-dp_ccsds_415_scene) (double fc, double spc, double start\_hz, double sample\_rate) <br>_The scene's derived numbers at carrier_ `fc` _, computed once so a C program and its Python twin read the same bits._ |
 
 
@@ -107,7 +107,7 @@ _The CCSDS 415.1-B-1 specification point the async DSSS receiver is specified fo
 | define  | [**DP\_CCSDS\_415\_RAW\_RATE\_PPM\_S**](ccsds__415_8h.md#define-dp_ccsds_415_raw_rate_ppm_s)  `0.607`<br> |
 | define  | [**DP\_CCSDS\_415\_RAW\_SPAN\_PPM**](ccsds__415_8h.md#define-dp_ccsds_415_raw_span_ppm)  `25.51`<br> |
 | define  | [**DP\_CCSDS\_415\_RX\_FC\_MAX**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_max) (sample\_rate) `((sample\_rate) \* (221.0 \* 96.0) / 31.0)`<br> |
-| define  | [**DP\_CCSDS\_415\_RX\_FC\_MIN**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_min)  `((double)[**DP\_CCSDS\_415\_SF**](ccsds__415_8h.md#define-dp_ccsds_415_sf) \* [**DP\_CCSDS\_415\_SYM\_TEST**](ccsds__415_8h.md#define-dp_ccsds_415_sym_test) \* (221.0 \* 96.0) / 31.0)`<br> |
+| define  | [**DP\_CCSDS\_415\_RX\_FC\_MIN**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_min) (symbol\_rate) `((double)[**DP\_CCSDS\_415\_SF**](ccsds__415_8h.md#define-dp_ccsds_415_sf) \* (symbol\_rate) \* (221.0 \* 96.0) / 31.0)`<br> |
 | define  | [**DP\_CCSDS\_415\_R\_ENV\_HZ\_S**](ccsds__415_8h.md#define-dp_ccsds_415_r_env_hz_s)  `11.0`<br> |
 | define  | [**DP\_CCSDS\_415\_SF**](ccsds__415_8h.md#define-dp_ccsds_415_sf)  `1023u`<br> |
 | define  | [**DP\_CCSDS\_415\_SPAN\_HZ**](ccsds__415_8h.md#define-dp_ccsds_415_span_hz)  `1500.0`<br> |
@@ -119,7 +119,7 @@ _The CCSDS 415.1-B-1 specification point the async DSSS receiver is specified fo
 The point's numbers are rows of docs/design/async-dsss-receiver.md §1's table, which names each source, and the frame's are §1.4's; none of them is chosen. The receiver's other arguments, in [**dp\_ccsds\_415\_rx()**](ccsds__415_8h.md#function-dp_ccsds_415_rx), are the receiver binding's defaults. The receiver's runs at this point are docs/design/async-dsss-receiver-measurements.md; its certification record holds its limits at this point, in an 11 MSa/s capture (async-dsss-receiver.md §1, The specification, whose paragraph on what the certification covers lists them). A test, a validator, a bench or an example that runs at the point reads these names rather than restating them, so two programs cannot measure two points under one name.
 
 
-code Gold, 1,023 chips: the mission's, so it is an argument chip rate F\_fwd x 31 / (221 x 96) table 4-1 carrier F\_fwd 2.2 to 2.8 GHz owner symbols 3,000 sym/s, asynchronous to the code owner capture the caller's rate, complex; 11 MSa/s by owner default, the rate the point is certified at Doppler within +/-1,500 Hz owner its rate R\_env, 11 Hz/s §1.8 floor Es/N0 4 dB owner frame 1,000 symbols, the first 275 code alone owner, §1.4
+code Gold, 1,023 chips: the mission's, so it is an argument chip rate F\_fwd x 31 / (221 x 96) table 4-1 carrier F\_fwd 2.2 to 2.8 GHz owner symbols the caller's rate, asynchronous to the owner code; 3,000 sym/s by default, the rate the point is tested at capture the caller's rate, complex; 11 MSa/s by owner default, the rate the point is certified at Doppler within +/-1,500 Hz owner its rate R\_env, 11 Hz/s §1.8 floor Es/N0 4 dB owner frame 1,000 symbols, the first 275 code alone owner, §1.4
 
 
 The functions (native/src/ccsds\_415/, a hand-owned c\_dep as ccsds\_tm is, so a receiver links the point and not the TM coding chain) are computed with fast math off (the precedent is [**dp\_wfm\_dsss\_cont\_edge()**](wfm__dsp_8h.md#function-dp_wfm_dsss_cont_edge), wfm\_dsp.c): under -ffast-math a division is rewritten differently by GCC and by Clang, and a rate one ulp apart moves a bit error between two programs that should agree. The chip rate and the scene are IEEE arithmetic alone, so they are the same bits on every compiler: test\_ccsds\_415.c pins them to literals, and the Python chip rate is checked bit for bit. C/N0 goes through the platform's log10, so it is held to 1e-12, not bit for bit.
@@ -187,10 +187,11 @@ printf ("%.6f\n", dp_ccsds_415_chip_rate (2.8e9));   // 4091251.885370
 
 ### function dp\_ccsds\_415\_cn0 
 
-_C/N0, dB-Hz, of an Es/N0 at the point's symbol rate. Python: doppler.ccsds.ccsds415\_cn0()._ 
+_C/N0, dB-Hz, of an Es/N0 at_ `symbol_rate` _. Python: doppler.ccsds.ccsds415\_cn0()._
 ```C++
 double dp_ccsds_415_cn0 (
-    double esn0_db
+    double esn0_db,
+    double symbol_rate
 ) 
 ```
 
@@ -202,17 +203,19 @@ double dp_ccsds_415_cn0 (
 
 
 * `esn0_db` Es/N0, dB. 
+* `symbol_rate` Data symbols a second, &gt; 0; DP\_CCSDS\_415\_SYM\_TEST unless yours differs. 
 
 
 
 **Returns:**
 
-`esn0_db + 10 log10(DP_CCSDS_415_SYM_TEST)`, dB-Hz.
+`esn0_db + 10 log10(symbol_rate)`, dB-Hz.
 
 
 
 ```C++
-printf ("%.4f\n", dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB)); // 38.7712
+printf ("%.4f\n", dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB,
+                                    DP_CCSDS_415_SYM_TEST)); // 38.7712
 ```
  
 
@@ -229,7 +232,8 @@ _The point's numbers at carrier_ `fc` _, for a capture at_`sample_rate` _, in on
 ```C++
 dp_ccsds_415_point_t dp_ccsds_415_point (
     double fc,
-    double sample_rate
+    double sample_rate,
+    double symbol_rate
 ) 
 ```
 
@@ -251,6 +255,7 @@ Its Python face is `doppler.ccsds.ccsds415_point()`, which returns a `Ccsds415Po
 
 * `fc` The carrier, F\_fwd, Hz, &gt; 0. 
 * `sample_rate` The capture's rate, complex samples/s, &gt; 0; DP\_CCSDS\_415\_FS unless yours differs. 
+* `symbol_rate` Data symbols a second, &gt; 0; DP\_CCSDS\_415\_SYM\_TEST unless yours differs. 
 
 
 
@@ -262,7 +267,8 @@ The point's numbers.
 
 ```C++
 dp_ccsds_415_point_t p
-    = dp_ccsds_415_point (DP_CCSDS_415_FC_LO, DP_CCSDS_415_FS);
+    = dp_ccsds_415_point (DP_CCSDS_415_FC_LO, DP_CCSDS_415_FS,
+                          DP_CCSDS_415_SYM_TEST);
 printf ("%.6f %zu %.0f\n", p.chip_rate, p.code_len, p.symbol_rate);
 // 3214555.052790 1023 3000
 ```
@@ -287,13 +293,14 @@ int dp_ccsds_415_rx (
     bool refine,
     double sample_rate,
     bool precompensated,
+    double symbol_rate,
     const char ** why
 ) 
 ```
 
 
 
-The caller's choices are the code's length, the carrier, the hold time, the refine stage, the capture's sample rate and whether the link is pre-compensated; everything else is the point's ([**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) says which). Refused, each with its own sentence in `why:` a code that is not DP\_CCSDS\_415\_SF chips; a sample rate that is not finite and above 0; a carrier that is not finite, below DP\_CCSDS\_415\_RX\_FC\_MIN or above DP\_CCSDS\_415\_RX\_FC\_MAX at that rate; a negative or NaN `fade_hold_s`.
+The caller's choices are the code's length, the carrier, the hold time, the refine stage, the capture's sample rate, the symbol rate and whether the link is pre-compensated; everything else is the point's ([**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) says which). Refused, each with its own sentence in `why:` a code that is not DP\_CCSDS\_415\_SF chips; a sample rate or a symbol rate that is not finite and above 0; a carrier that is not finite, below DP\_CCSDS\_415\_RX\_FC\_MIN at that symbol rate or above DP\_CCSDS\_415\_RX\_FC\_MAX at that sample rate; a negative or NaN `fade_hold_s`.
 
 
 
@@ -308,6 +315,7 @@ The caller's choices are the code's length, the carrier, the hold time, the refi
 * `refine` The refine stage on or off. 
 * `sample_rate` The capture's rate, complex samples/s; DP\_CCSDS\_415\_FS unless yours differs. 
 * `precompensated` Whether the transmitter takes the pass's Doppler out. It sets doppler\_uncertainty and doppler\_rate. 
+* `symbol_rate` Data symbols a second; DP\_CCSDS\_415\_SYM\_TEST unless yours differs. It sets cn0\_dbhz. 
 * `why` Set to the reason on a refusal; may be NULL. 
 
 
@@ -321,11 +329,12 @@ The caller's choices are the code's length, the carrier, the hold time, the refi
 ```C++
 dp_ccsds_415_rx_t a;
 const char       *why = NULL;
-if (dp_ccsds_415_rx (&a, 1023, 2.0e9, 0.0, true, DP_CCSDS_415_FS, true, &why))
+if (dp_ccsds_415_rx (&a, 1023, 2.0e9, 0.0, true, DP_CCSDS_415_FS, true,
+                     DP_CCSDS_415_SYM_TEST, &why))
   printf ("%s\n", why);
-// carrier_freq_hz is below DP_CCSDS_415_RX_FC_MIN (about 2.1004 GHz):
-// its chip rate is under 1,023 x 3,000, so a symbol is shorter than a
-// code period
+// carrier_freq_hz is below DP_CCSDS_415_RX_FC_MIN at this symbol_rate
+// (about 2.1004 GHz at 3,000): its chip rate is under 1,023 x
+// symbol_rate, so a symbol is shorter than a code period
 ```
  
 
@@ -580,12 +589,14 @@ The highest carrier the point builds a receiver at, Hz, for a capture at `sample
 ### define DP\_CCSDS\_415\_RX\_FC\_MIN 
 
 ```C++
-#define DP_CCSDS_415_RX_FC_MIN `((double) DP_CCSDS_415_SF * DP_CCSDS_415_SYM_TEST * (221.0 * 96.0) / 31.0)`
+#define DP_CCSDS_415_RX_FC_MIN (
+    symbol_rate
+) `((double) DP_CCSDS_415_SF * (symbol_rate) * (221.0 * 96.0) / 31.0)`
 ```
 
 
 
-The lowest carrier the point builds a receiver at, Hz: where a symbol (1 / DP\_CCSDS\_415\_SYM\_TEST s) is one code period (DP\_CCSDS\_415\_SF chips). Below it the chip rate is under that product, a symbol is shorter than a code period, and the receiver's carrier error, read over a code period free of symbol transitions, has no such period. About 2.1004 GHz. 
+The lowest carrier the point builds a receiver at, Hz, for data at `symbol_rate:` where a symbol is one code period (DP\_CCSDS\_415\_SF chips). Below it the chip rate is under that product, a symbol is shorter than a code period, and the receiver's carrier error, read over a code period free of symbol transitions, has no such period. About 2.1004 GHz at DP\_CCSDS\_415\_SYM\_TEST. 
 
 
         

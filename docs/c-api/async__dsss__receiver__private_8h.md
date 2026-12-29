@@ -56,11 +56,14 @@ _A receiver's roles inside an AsyncDsssPool: pooled (idle until seeded) and sear
 
 | Type | Name |
 | ---: | :--- |
-|  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_\_async\_dsss\_receiver\_create\_cold**](#function-dp__async_dsss_receiver_create_cold) (const uint8\_t \* code, size\_t code\_len, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double fade\_hold\_s, bool reacquire, double code\_only\_s, double doppler\_rate, bool refine, const char \*\* why) <br>[_**dp\_async\_dsss\_receiver\_create()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create) _without its last step, the one use of the search's memory: for a receiver that will not search._ |
+|  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_\_async\_dsss\_receiver\_create\_cold**](#function-dp__async_dsss_receiver_create_cold) (const uint8\_t \* code, size\_t code\_len, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double fade\_hold\_s, bool reacquire, const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, double doppler\_rate, bool refine, int max\_errors, size\_t target\_errors, double conf, const char \*\* why) <br>[_**dp\_async\_dsss\_receiver\_create()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create) _without its last step, the one use of the search's memory: for a receiver that will not search._ |
 |  int | [**dp\_\_async\_dsss\_receiver\_dwell\_ends\_in**](#function-dp__async_dsss_receiver_dwell_ends_in) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t x\_len) <br>_Would a call of_ `x_len` _samples end a dwell of the receiver's search? The pool runs its search before the receivers in that call, and beside them in every other._ |
+|  void | [**dp\_\_async\_dsss\_receiver\_gather\_frames**](#function-dp__async_dsss_receiver_gather_frames) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Drop the frame rows gathered so far, and from now on keep those of every steps() until the next call of this one._  |
 |  const double \* | [**dp\_\_async\_dsss\_receiver\_get\_strobes**](#function-dp__async_dsss_receiver_get_strobes) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t \* n) <br>_Where the symbols of the last steps() call sit on the input, one for each symbol it demodulated, in order._  |
 |  bool | [**dp\_\_async\_dsss\_receiver\_is\_sidelobe**](#function-dp__async_dsss_receiver_is_sidelobe) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, const [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md) \* cand, const [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md) \*const \* em, const double \* stat, size\_t n, double gate) <br>_Is a peak no more than the sidelobes of the stronger ones: the pick's second rule (doppler#2554), exported for its test._  |
 |  int | [**dp\_\_async\_dsss\_receiver\_refine\_decided**](#function-dp__async_dsss_receiver_refine_decided) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Whether the refine has decided: its carrier estimator is ready (and, with the fine hand-over on, the fine dwell is in), or it has given up at its block cap. The one predicate the receiver's own steps() and its period loop ask, exported for a test that stops a stream at that point (a checkpoint taken there) rather than keep a copy that drifts. No caller is promised it._  |
+|  void | [**dp\_\_async\_dsss\_receiver\_release**](#function-dp__async_dsss_receiver_release) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>[_**dp\_async\_dsss\_receiver\_reset()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_reset) _, with the frames kept: the rows not yet dropped and the counts. A frame under way counts as bad._ |
+|  int | [**dp\_\_async\_dsss\_receiver\_set\_frame**](#function-dp__async_dsss_receiver_set_frame) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, int max\_errors, size\_t target\_errors, double conf, const char \*\* why) <br>_Say which frame the signal carries, for the receiver to read._  |
 |  int | [**dp\_async\_dsss\_receiver\_set\_pooled**](#function-dp_async_dsss_receiver_set_pooled) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, bool on) <br>_Make a receiver a pooled one: while it holds nothing it is idle (DP\_ASYNC\_DSSS\_RX\_IDLE), consuming samples without searching, until a controller seeds it (docs/design/async-dsss-receiver.md §6)._  |
 |  int | [**dp\_async\_dsss\_receiver\_set\_search\_only**](#function-dp_async_dsss_receiver_set_search_only) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t n\_picks) <br>_Make a receiver a controller's search: each dwell's pick runs for ranks 0 …_ `n_picks` _- 1 and the survivors are kept for take\_picks(), and the receiver never seeds itself._ |
 |  size\_t | [**dp\_async\_dsss\_receiver\_take\_picks**](#function-dp_async_dsss_receiver_take_picks) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, double \* chip\_phase, double \* doppler\_hz, double \* cn0\_dbhz, size\_t max) <br>_Take a search-only receiver's waiting picks, in the order their dwells found them (each dwell's strongest first), and clear them._  |
@@ -132,9 +135,12 @@ dp_async_dsss_receiver_state_t * dp__async_dsss_receiver_create_cold (
     double carrier_freq_hz,
     double fade_hold_s,
     bool reacquire,
-    double code_only_s,
+    const dp_wfm_frame_desc_t * frame,
     double doppler_rate,
     bool refine,
+    int max_errors,
+    size_t target_errors,
+    double conf,
     const char ** why
 ) 
 ```
@@ -164,9 +170,10 @@ Every parameter is [**dp\_async\_dsss\_receiver\_create()**](async__dsss__receiv
 * `refine_sequential` The refine's. 
 * `carrier_freq_hz` The carrier, Hz; 0 for none. 
 * `fade_hold_s` The release rule. 
-* `code_only_s` The code-only window, s. 
+* `frame` What a frame looks like; NULL for none. 
 * `doppler_rate` The Doppler rate bound, Hz/s. 
 * `refine` Refine before tracking. 
+* `max_errors` The frame reader's; -1, 0 and 0 leave them alone. 
 * `why` Set to the refusal's sentence where there is one; may be NULL. 
 
 
@@ -211,6 +218,36 @@ int dp__async_dsss_receiver_dwell_ends_in (
 
 1 or 0; 0 when the receiver is not searching. 
 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_async\_dsss\_receiver\_gather\_frames 
+
+_Drop the frame rows gathered so far, and from now on keep those of every steps() until the next call of this one._ 
+```C++
+void dp__async_dsss_receiver_gather_frames (
+    dp_async_dsss_receiver_state_t * state
+) 
+```
+
+
+
+The pool steps a receiver many times in one push, and gives out the frames of the whole push.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. With no frame this does nothing. 
 
 
 
@@ -333,6 +370,83 @@ int dp__async_dsss_receiver_refine_decided (
 **Returns:**
 
 1 when decided, else 0. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_async\_dsss\_receiver\_release 
+
+[_**dp\_async\_dsss\_receiver\_reset()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_reset) _, with the frames kept: the rows not yet dropped and the counts. A frame under way counts as bad._
+```C++
+void dp__async_dsss_receiver_release (
+    dp_async_dsss_receiver_state_t * state
+) 
+```
+
+
+
+For the pool, which lets go of a receiver's signal while the stream, and the counts over it, go on.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_async\_dsss\_receiver\_set\_frame 
+
+_Say which frame the signal carries, for the receiver to read._ 
+```C++
+int dp__async_dsss_receiver_set_frame (
+    dp_async_dsss_receiver_state_t * state,
+    const dp_wfm_frame_desc_t * frame,
+    int max_errors,
+    size_t target_errors,
+    double conf,
+    const char ** why
+) 
+```
+
+
+
+For the creates, before the first sample: it replaces the reader and its counts.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `frame` The description; copied. NULL reads no frames. 
+* `max_errors` [**dp\_frame\_reader\_create()**](frame__reader__core_8h.md#function-dp_frame_reader_create)'s. 
+* `target_errors` [**dp\_frame\_reader\_create()**](frame__reader__core_8h.md#function-dp_frame_reader_create)'s. 
+* `conf` [**dp\_frame\_reader\_create()**](frame__reader__core_8h.md#function-dp_frame_reader_create)'s. 
+* `why` On refusal, receives a static sentence; may be NULL. 
+
+
+
+**Returns:**
+
+`DP_OK`, or `DP_ERR_INVALID` with `why` set and nothing changed: a last stage that is a convolutional code, or what [**dp\_frame\_reader\_create()**](frame__reader__core_8h.md#function-dp_frame_reader_create) refuses. 
 
 
 

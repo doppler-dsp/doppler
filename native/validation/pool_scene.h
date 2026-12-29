@@ -262,7 +262,8 @@ ps_part_build (ps_render_t *r, int i)
   p->track = (dp_air_track_t){ p->knots, p->knots + n, p->knots + 2 * n, n };
   /* the code rolls by whole chips, and the rest of one is a later start */
   dp_air_emitter_t a = dp_s415_emitter (
-      p->code, s->fc, 0.0, 0.0, dp_ccsds_415_cn0 (s->esn0_db),
+      p->code, s->fc, 0.0, 0.0,
+      dp_ccsds_415_cn0 (s->esn0_db, DP_CCSDS_415_SYM_TEST),
       lag + (roll - phase) / dp_ccsds_415_chip_rate (s->fc), e->seed);
   a.frame_off = (size_t)(sym
                          - DP_CCSDS_415_FRAME_SYM
@@ -339,7 +340,8 @@ ps_render_init (ps_render_t *r, const ps_scene_t *s, const uint8_t *code,
   r->x       = dp_xmallocn (block, sizeof *r->x);
   r->workers = dp_pool_create (dp_threads_resolve (threads, (size_t)s->k + 1));
   return dp_air_init (&r->noise, NULL, 0, DP_CCSDS_415_FS,
-                      dp_ccsds_415_cn0 (s->esn0_db), seed, block);
+                      dp_ccsds_415_cn0 (s->esn0_db, DP_CCSDS_415_SYM_TEST),
+                      seed, block);
 }
 
 /* The next block into r->x; 0 on a refusal. */

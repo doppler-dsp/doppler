@@ -52,9 +52,11 @@ extern "C"
  * @param refine_sequential,refine_max_n_blocks  The refine's.
  * @param carrier_freq_hz         The carrier, Hz; 0 for none.
  * @param fade_hold_s,reacquire  The release rule.
- * @param code_only_s             The code-only window, s.
+ * @param frame                   What a frame looks like; NULL for none.
  * @param doppler_rate            The Doppler rate bound, Hz/s.
  * @param refine                  Refine before tracking.
+ * @param max_errors,target_errors,conf  The frame reader's; -1, 0 and 0
+ *                                leave them alone.
  * @param why                     Set to the refusal's sentence where there is
  *                                one; may be NULL.
  * @return The receiver, or NULL where dp_async_dsss_receiver_create()
@@ -68,7 +70,52 @@ dp_async_dsss_receiver_state_t *dp__async_dsss_receiver_create_cold (
     double refine_design_margin_db, size_t refine_n_fft,
     size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
     double carrier_freq_hz, double fade_hold_s, bool reacquire,
-    double code_only_s, double doppler_rate, bool refine, const char **why);
+    const dp_wfm_frame_desc_t *frame, double doppler_rate, bool refine,
+    int max_errors, size_t target_errors, double conf, const char **why);
+
+/**
+ * @brief Say which frame the signal carries, for the receiver to read.
+ *
+ * For the creates, before the first sample: it replaces the reader and its
+ * counts.
+ *
+ * @param state          Must be non-NULL.
+ * @param frame          The description; copied. NULL reads no frames.
+ * @param max_errors     dp_frame_reader_create()'s.
+ * @param target_errors  dp_frame_reader_create()'s.
+ * @param conf           dp_frame_reader_create()'s.
+ * @param why            On refusal, receives a static sentence; may be NULL.
+ * @return `DP_OK`, or `DP_ERR_INVALID` with @p why set and nothing changed: a
+ *         last stage that is a convolutional code, or what
+ *         dp_frame_reader_create() refuses.
+ */
+int dp__async_dsss_receiver_set_frame (dp_async_dsss_receiver_state_t *state,
+                                       const dp_wfm_frame_desc_t      *frame,
+                                       int max_errors, size_t target_errors,
+                                       double conf, const char **why);
+
+/**
+ * @brief Drop the frame rows gathered so far, and from now on keep those of
+ *        every steps() until the next call of this one.
+ *
+ * The pool steps a receiver many times in one push, and gives out the frames
+ * of the whole push.
+ *
+ * @param state  Must be non-NULL. With no frame this does nothing.
+ */
+void dp__async_dsss_receiver_gather_frames (
+    dp_async_dsss_receiver_state_t *state);
+
+/**
+ * @brief dp_async_dsss_receiver_reset(), with the frames kept: the rows not
+ *        yet dropped and the counts. A frame under way counts as bad.
+ *
+ * For the pool, which lets go of a receiver's signal while the stream, and
+ * the counts over it, go on.
+ *
+ * @param state  Must be non-NULL.
+ */
+void dp__async_dsss_receiver_release (dp_async_dsss_receiver_state_t *state);
 
 /**
  * @brief Make a receiver a pooled one: while it holds nothing it is idle

@@ -8,7 +8,7 @@
 
 
 
-_The async DSSS receiver's create arguments at the point, every one but the code: what_ [_**dp\_ccsds\_415\_rx()**_](ccsds__415_8h.md#function-dp_ccsds_415_rx) _fills._[More...](#detailed-description)
+_The async DSSS receiver's create arguments at the point, every one but the code and the frame: what_ [_**dp\_ccsds\_415\_rx()**_](ccsds__415_8h.md#function-dp_ccsds_415_rx) _fills._[More...](#detailed-description)
 
 * `#include <ccsds_415.h>`
 
@@ -39,7 +39,6 @@ _The async DSSS receiver's create arguments at the point, every one but the code
 |  double | [**carrier\_freq\_hz**](#variable-carrier_freq_hz)  <br> |
 |  double | [**chip\_rate**](#variable-chip_rate)  <br> |
 |  double | [**cn0\_dbhz**](#variable-cn0_dbhz)  <br> |
-|  double | [**code\_only\_s**](#variable-code_only_s)  <br> |
 |  int | [**differential**](#variable-differential)  <br> |
 |  double | [**doppler\_rate**](#variable-doppler_rate)  <br> |
 |  double | [**doppler\_uncertainty**](#variable-doppler_uncertainty)  <br> |
@@ -107,7 +106,7 @@ _The async DSSS receiver's create arguments at the point, every one but the code
 ## Detailed Description
 
 
-One field per parameter of [**dp\_async\_dsss\_receiver\_create()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create), in its order and under its name; that function's documentation says what each does. The receiver view ([**dp\_async\_dsss\_receiver\_create\_ccsds415()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create_ccsds415)), the pool view ([**dp\_async\_dsss\_pool\_create\_ccsds415()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_create_ccsds415)) and the receiver's test all read this one record, so the point's arguments are written once. 
+One field per such parameter of [**dp\_async\_dsss\_receiver\_create()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create), in its order and under its name; the point's frame is [**dp\_ccsds\_415\_frame\_default()**](ccsds__415__frame_8h.md#function-dp_ccsds_415_frame_default); that function's documentation says what each does. The receiver view ([**dp\_async\_dsss\_receiver\_create\_ccsds415()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create_ccsds415)), the pool view ([**dp\_async\_dsss\_pool\_create\_ccsds415()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_create_ccsds415)) and the receiver's test all read this one record, so the point's arguments are written once. 
 
 
     
@@ -158,24 +157,7 @@ double dp_ccsds_415_rx_t::cn0_dbhz;
 
 
 
-[**dp\_ccsds\_415\_cn0()**](ccsds__415_8h.md#function-dp_ccsds_415_cn0) of the Es/N0 floor. 
-
-
-        
-
-<hr>
-
-
-
-### variable code\_only\_s 
-
-```C++
-double dp_ccsds_415_rx_t::code_only_s;
-```
-
-
-
-DP\_CCSDS\_415\_CODE\_ONLY\_SYM / DP\_CCSDS\_415\_SYM\_TEST. 
+[**dp\_ccsds\_415\_cn0()**](ccsds__415_8h.md#function-dp_ccsds_415_cn0) of the Es/N0 floor at that symbol rate. 
 
 
         
@@ -533,7 +515,7 @@ double dp_ccsds_415_rx_t::symbol_rate;
 
 
 
-DP\_CCSDS\_415\_SYM\_TEST. 
+The caller's; DP\_CCSDS\_415\_SYM\_TEST by default. 
 
 
         

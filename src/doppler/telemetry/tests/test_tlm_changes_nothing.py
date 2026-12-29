@@ -60,6 +60,12 @@ def _receiver(seeded):
         symbol_rate=5000.0,
         sample_rate=2e6,
         cn0_dbhz=65.0,
+        doppler_uncertainty=100.0,
+        carrier_freq_hz=0.0,
+        fade_hold_s=0.0,
+        reacquire=False,
+        doppler_rate=0.0,
+        frame=None,
     )
     if seeded:
         rx.seed(chip_phase=0.0, doppler_hz_est=0.0, cn0_dbhz_est=65.0)

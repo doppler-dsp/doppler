@@ -83,6 +83,7 @@ _Composed receiver state._ [More...](#detailed-description)
 |  int | [**fine\_on**](#variable-fine_on)  <br> |
 |  [**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* | [**fine\_ppe**](#variable-fine_ppe)  <br> |
 |  double | [**fine\_snr\_db**](#variable-fine_snr_db)  <br> |
+|  struct dp\_\_adr\_frames \* | [**frames**](#variable-frames)  <br> |
 |  int | [**had\_lock**](#variable-had_lock)  <br> |
 |  int | [**ho\_src**](#variable-ho_src)  <br> |
 |  float \_Complex \* | [**hold\_buf**](#variable-hold_buf)  <br> |
@@ -141,6 +142,7 @@ _Composed receiver state._ [More...](#detailed-description)
 |  size\_t | [**refine\_zero\_pad**](#variable-refine_zero_pad)  <br> |
 |  uint64\_t | [**refused\_hits**](#variable-refused_hits)  <br> |
 |  [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* | [**rx**](#variable-rx)  <br> |
+|  double | [**sample\_rate**](#variable-sample_rate)  <br> |
 |  uint64\_t | [**samples\_in**](#variable-samples_in)  <br> |
 |  double | [**seed\_chip\_phase**](#variable-seed_chip_phase)  <br> |
 |  double | [**seed\_doppler\_hz\_est**](#variable-seed_doppler_hz_est)  <br> |
@@ -1098,6 +1100,23 @@ double dp_async_dsss_receiver_state_t::fine_snr_db;
 
 its snr\_db. 
  
+
+
+        
+
+<hr>
+
+
+
+### variable frames 
+
+```C++
+struct dp__adr_frames* dp_async_dsss_receiver_state_t::frames;
+```
+
+
+
+Owned: the frame reader and its newest symbol's place; NULL: none. 
 
 
         
@@ -2126,6 +2145,24 @@ dp_mpsk_receiver_state_t* dp_async_dsss_receiver_state_t::rx;
 
 
 Owned post-despread demodulator (its carrier loop is off). 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable sample\_rate 
+
+```C++
+double dp_async_dsss_receiver_state_t::sample_rate;
+```
+
+
+
+Config: the input rate, Hz. 
  
 
 

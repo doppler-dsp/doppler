@@ -83,6 +83,8 @@ from doppler.dsss import (
     Ccsds415Receiver,
     DsssReceiver,
 )
+from doppler.dsss.tests._frames import CLAIMS as CLAIMS_FRAMES
+from doppler.dsss.tests._frames import face as frames_face
 from doppler.telemetry import read_capture
 from doppler.tests._repo import build_dir, exe, repo_root
 from doppler.tests._validation_common import (
@@ -92,7 +94,7 @@ from doppler.tests._validation_common import (
     run_stamp,
     wilson,
 )
-from doppler.wfm import Gold
+from doppler.wfm import Ccsds415Frame, Gold
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
@@ -2741,6 +2743,11 @@ def limits(
         "[BPSK only] `AsyncDsssReceiver` and `DsssReceiver` build at m = 2, "
         "and refuse m = 4 and m = 8 with a ValueError that names the value",
     )
+    # Nine frames of 40 octets at 13 dB, one behind the other, read through
+    # the binding: every one but those the receiver locks in and the last.
+    for key, held in frames_face(pool=False).items():
+        claim = CLAIMS_FRAMES[key].format("AsyncDsssReceiver")
+        R.limit(held, f"[frames] {claim}")
     # Noise alone: false seeds given one after another, so the gate has
     # hundreds of them in seconds where the search makes one a minute.
     refused = [r for r in noise if int(r["ho_src"]) == 0]
@@ -2833,7 +2840,9 @@ def limits(
     # the receiver itself reads: 0 asks for them all, and the point's search
     # is deep enough that its tiles do not cap the count.
     rx = Ccsds415Receiver(
-        np.asarray(Gold().generate(1023), np.uint8), carrier_freq_hz=2.8e9
+        np.asarray(Gold().generate(1023), np.uint8),
+        carrier_freq_hz=2.8e9,
+        frame=Ccsds415Frame(),
     )
     default = rx.threads
     rx.set_threads(0)
@@ -2859,6 +2868,7 @@ def limits(
         np.asarray(Gold().generate(1023), np.uint8),
         carrier_freq_hz=2.8e9,
         precompensated=False,
+        frame=Ccsds415Frame(),
     )
     R.limit(
         whole.coherent_bins < rx.coherent_bins,
@@ -2935,6 +2945,7 @@ def limits(
             np.asarray(Gold().generate(1023), np.uint8),
             refine=False,
             precompensated=False,
+            frame=Ccsds415Frame(),
         )
         said = ""
     except ValueError as e:
@@ -3428,6 +3439,8 @@ def _takes_only_bpsk(cls: Any) -> bool:
         "symbol_rate": 2700.0,
         "sample_rate": 6.138e6,
     }
+    if cls is AsyncDsssReceiver:
+        point["frame"] = None
     cls(code, m=2, **point)
     for m in (4, 8):
         try:

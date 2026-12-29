@@ -846,7 +846,7 @@ static point_t
 point_at (double fc, double es)
 {
   point_t      p    = point (fc);
-  const double cn0  = dp_ccsds_415_cn0 (es);
+  const double cn0  = dp_ccsds_415_cn0 (es, DP_CCSDS_415_SYM_TEST);
   const double chip = (double)DP_CCSDS_415_SF * p.up_s;
   p.gamma           = pow (10.0, cn0 / 10.0) / p.up_s;
   p.bn  = dp_async_dsss_receiver_carrier_bn (cn0, chip, DP_CCSDS_415_SF);

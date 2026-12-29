@@ -3,10 +3,9 @@
 ``Ccsds415Receiver`` and ``Ccsds415Pool`` are second constructors over the
 async DSSS receiver and pool, built from ``dp_ccsds_415_rx()``'s table
 (``doppler/ccsds/ccsds_415.h``). The table's arguments outside the point's
-numbers equal the binding's defaults, so the receiver view's state blob equals
-the full class's built from the point's numbers alone, given its window; the
-pool's receivers have the window too, and the full pool cannot. A blob does not
-carry every argument (pd, fade_hold_s and five more are config no blob holds):
+numbers equal the binding's defaults, so each view's state blob equals the full
+class's built from the point's numbers and the 415 frame. A blob does not carry
+every argument (pd and five more are config no blob holds):
 the C test (``_test_the_ccsds415_view_is_the_point``) reads each argument back
 from the built receiver. Here: the blob, and each refusal's sentence at both
 sides of each edge.
@@ -24,11 +23,11 @@ from doppler.dsss import (
     Ccsds415Pool,
     Ccsds415Receiver,
 )
-from doppler.wfm import Gold
+from doppler.wfm import Ccsds415Frame, Gold
 
 #: The point's numbers as the design page's §1 table states them, typed
 #: here once as the test's own expectation of the installed header.
-SYM, FS, SPAN, R_ENV, CODE_ONLY, FLOOR = 3000.0, 11e6, 1500.0, 11.0, 275, 4.0
+SYM, FS, SPAN, R_ENV, FLOOR = 3000.0, 11e6, 1500.0, 11.0, 4.0
 CARRIERS = (2.2e9, 2.8e9)
 
 
@@ -47,7 +46,7 @@ def _point(fc: float, refine: bool, fs: float = FS) -> dict:
         "doppler_uncertainty": SPAN,
         "carrier_freq_hz": fc,
         "fade_hold_s": 0.4,
-        "code_only_s": CODE_ONLY / SYM,
+        "frame": Ccsds415Frame(),
         "doppler_rate": R_ENV,
         "refine": refine,
     }
@@ -60,13 +59,13 @@ def test_the_receiver_view_is_the_full_receiver_at_the_point(code, fc, refine):
     a view whose table changes a number the blob carries (a pfa of 1e-2);
     the rest is the C test's."""
     v = Ccsds415Receiver(
-        code, carrier_freq_hz=fc, fade_hold_s=0.4, refine=refine
+        code,
+        carrier_freq_hz=fc,
+        fade_hold_s=0.4,
+        refine=refine,
+        frame=Ccsds415Frame(),
     )
     full = AsyncDsssReceiver(code, **_point(fc, refine), reacquire=True)
-    # The view resolves the pi ambiguity from its own code-only window, on by
-    # default; the full receiver is given the same window, so the blobs are
-    # the same state. Left off, the blobs differ in the ring's size.
-    full.configure_reference(window_len=CODE_ONLY)
     assert v.get_state() == full.get_state()
 
 
@@ -83,7 +82,7 @@ def test_the_default_lets_go_and_zero_does_not(code):
         "0.3": {"fade_hold_s": 0.3},
         "0": {"fade_hold_s": 0.0},
     }.items():
-        rx = Ccsds415Receiver(code, refine=False, **kw)
+        rx = Ccsds415Receiver(code, refine=False, frame=Ccsds415Frame(), **kw)
         rx.seed(0.0, 0.0, ccsds415_cn0(FLOOR))
         for k in range(int(FS) // push):
             x = rng.standard_normal((push, 2), np.float32)
@@ -95,23 +94,14 @@ def test_the_default_lets_go_and_zero_does_not(code):
     assert left["default"] == left["0.3"]
 
 
-def _window_bytes(code, fc, refine, *fs):
-    """What a code-only window adds to one receiver's state."""
-    rx = AsyncDsssReceiver(code, **_point(fc, refine, *fs), reacquire=True)
-    before = len(rx.get_state())
-    rx.configure_reference(window_len=CODE_ONLY)
-    return len(rx.get_state()) - before
-
-
 @pytest.mark.parametrize("refine", [True, False])
 @pytest.mark.parametrize("fc", CARRIERS)
 def test_the_pool_view_is_the_full_pool_at_the_point(code, fc, refine):
-    """The full pool of two on one thread, and each receiver's code-only
-    window besides, which only the 415 pool has: its state is longer by
-    what the window adds to a receiver of its own, twice. Which arguments
-    each receiver is built from is C's to check, on the receivers
-    themselves (_test_the_ccsds415_pool_is_the_point). Rejects a view that
-    drops the carrier or the refine, whose state would not change with it."""
+    """Same state as the full pool of two on one thread, byte for byte.
+    Which arguments each receiver is built from is C's to check, on the
+    receivers themselves (_test_the_ccsds415_pool_is_the_point). Rejects a
+    view that drops the carrier or the refine, whose state would not change
+    with it."""
     v = Ccsds415Pool(
         code,
         n_receivers=2,
@@ -119,16 +109,20 @@ def test_the_pool_view_is_the_full_pool_at_the_point(code, fc, refine):
         fade_hold_s=0.4,
         threads=1,
         refine=refine,
+        frame=Ccsds415Frame(),
     )
     full = AsyncDsssPool(code, n_receivers=2, threads=1, **_point(fc, refine))
-    assert len(v.get_state()) - len(full.get_state()) == 2 * _window_bytes(
-        code, fc, refine
-    )
+    assert v.get_state() == full.get_state()
     for other in (
         {"carrier_freq_hz": sum(CARRIERS) - fc},
         {"refine": not refine},
     ):
-        kw = {"carrier_freq_hz": fc, "refine": refine, **other}
+        kw = {
+            "carrier_freq_hz": fc,
+            "refine": refine,
+            "frame": Ccsds415Frame(),
+            **other,
+        }
         w = Ccsds415Pool(code, n_receivers=2, fade_hold_s=0.4, threads=1, **kw)
         assert v.get_state() != w.get_state(), other
 
@@ -138,7 +132,7 @@ def test_a_code_that_is_not_1023_chips_is_refused(code, cls):
     """The point's code is 1,023 chips; the message says so. Rejects a
     view that takes a 511-chip code and builds some other receiver."""
     with pytest.raises(ValueError, match="the code must be 1,023 chips"):
-        cls(code[:511])
+        cls(code[:511], frame=Ccsds415Frame())
 
 
 @pytest.mark.parametrize("fs", [12e6])
@@ -147,23 +141,31 @@ def test_the_views_take_the_captures_rate(code, fc, fs):
     """At 12 MSa/s each view is the full class at that rate, and not
     the one the default builds. Rejects a view that drops the argument."""
     v = Ccsds415Receiver(
-        code, carrier_freq_hz=fc, fade_hold_s=0.4, sample_rate=fs
+        code,
+        carrier_freq_hz=fc,
+        fade_hold_s=0.4,
+        sample_rate=fs,
+        frame=Ccsds415Frame(),
     )
     full = AsyncDsssReceiver(code, **_point(fc, True, fs), reacquire=True)
-    full.configure_reference(window_len=CODE_ONLY)
     assert v.get_state() == full.get_state()
     kw = {"n_receivers": 2, "threads": 1}
     pool = Ccsds415Pool(
-        code, carrier_freq_hz=fc, fade_hold_s=0.4, sample_rate=fs, **kw
+        code,
+        carrier_freq_hz=fc,
+        fade_hold_s=0.4,
+        sample_rate=fs,
+        frame=Ccsds415Frame(),
+        **kw,
     )
     full_pool = AsyncDsssPool(code, **kw, **_point(fc, True, fs))
-    assert len(pool.get_state()) - len(
-        full_pool.get_state()
-    ) == 2 * _window_bytes(code, fc, True, fs)
-    default = Ccsds415Receiver(code, carrier_freq_hz=fc, fade_hold_s=0.4)
+    assert pool.get_state() == full_pool.get_state()
+    default = Ccsds415Receiver(
+        code, carrier_freq_hz=fc, fade_hold_s=0.4, frame=Ccsds415Frame()
+    )
     assert v.get_state() != default.get_state()
     default_pool = Ccsds415Pool(
-        code, carrier_freq_hz=fc, fade_hold_s=0.4, **kw
+        code, carrier_freq_hz=fc, fade_hold_s=0.4, frame=Ccsds415Frame(), **kw
     )
     assert pool.get_state() != default_pool.get_state()
 
@@ -181,6 +183,7 @@ def test_the_carrier_window_refuses_with_its_cause(code, cls, fs):
     (the old "above 5.5 MHz") or a window shifted off the receiver's."""
     kw = {"n_receivers": 1, "threads": 1} if cls is Ccsds415Pool else {}
     kw["sample_rate"] = fs
+    kw["frame"] = Ccsds415Frame()
     fc_max = fs * 21216.0 / 31.0
     cls(code, carrier_freq_hz=FC_MIN * (1 + 1e-9), **kw)
     cls(code, carrier_freq_hz=fc_max * (1 - 1e-9), **kw)
@@ -200,10 +203,10 @@ def test_the_carrier_window_refuses_with_its_cause(code, cls, fs):
 def test_the_pool_refuses_more_receivers_than_peaks(code):
     """1 to 16, one receiver a search peak: 16 builds, 17 and 0 raise the
     sentence that says so. Rejects the old message, which said only >= 1."""
-    Ccsds415Pool(code, n_receivers=16, threads=1)
+    Ccsds415Pool(code, n_receivers=16, threads=1, frame=Ccsds415Frame())
     for n in (0, 17):
         with pytest.raises(ValueError, match="n_receivers must be 1 to 16"):
-            Ccsds415Pool(code, n_receivers=n, threads=1)
+            Ccsds415Pool(code, n_receivers=n, threads=1, frame=Ccsds415Frame())
 
 
 def test_the_chip_rate_is_the_formula_to_the_bit():

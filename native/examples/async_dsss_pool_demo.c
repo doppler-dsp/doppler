@@ -363,7 +363,8 @@ main (void)
      depend on it. */
   const char                 *why  = NULL;
   dp_async_dsss_pool_state_t *pool = dp_async_dsss_pool_create_ccsds415 (
-      code, SF, N_RECEIVERS, CARRIER_HZ, FADE_HOLD_S, 0, true, FS, &why);
+      code, SF, N_RECEIVERS, CARRIER_HZ, FADE_HOLD_S, 0, true, FS,
+      DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
   DP_REQUIRE_FMT (pool != NULL, "the pool opens: %s",
                   why ? why : "no reason given");
   const size_t push   = pool->group; /* 56,000 samples, 5.1 ms */

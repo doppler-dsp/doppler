@@ -42,6 +42,7 @@
  * Timing is MIN over rounds, not mean -- benchmark noise is one-sided.
  */
 #include "doppler/acc_trace/acc_trace_core.h"
+#include "doppler/dp_splitmix64_private.h"
 #include "dp_bench.h"
 #include "jm_bench.h"
 #include <stdio.h>
@@ -55,17 +56,6 @@
 #define ITERATIONS 100
 #define FROUNDS 30 /* the fold section's rounds */
 #define NFOLD 5    /* its frame sizes, PSD's kernel sizes */
-
-/* splitmix64 (Steele, Lea and Flood): period 2^64, one 64-bit output per
-   step, so the fold section's 17 frames of 65536 bins are all distinct. */
-static uint64_t
-splitmix64 (uint64_t *s)
-{
-  uint64_t z = (*s += 0x9E3779B97F4A7C15ull);
-  z          = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
-  z          = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
-  return z ^ (z >> 31);
-}
 
 /* One size of the fold section: a trace per mode, FRAMES + 1 distinct
    frames (the first seeds), and per-round timings per mode. */
@@ -216,7 +206,7 @@ main (void)
            splitmix64, not the 16-bit LFSR above, whose period (65535)
            would wrap inside one size's frames from 4096 bins up */
         for (size_t i = 0; i < (size_t)(FRAMES + 1) * f->n; i++)
-          f->frames[i] = (float)((double)(splitmix64 (&sm) >> 11)
+          f->frames[i] = (float)((double)(dp_splitmix64 (&sm) >> 11)
                                  * (1.0 / 9007199254740992.0));
         for (int m = 0; m < 4; m++)
           if (!(f->a[m] = dp_acc_trace_create (f->n, modes[m], 0.1)))

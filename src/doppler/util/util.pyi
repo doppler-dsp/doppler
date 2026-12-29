@@ -1,6 +1,7 @@
 # util/util.pyi — type stubs for the util C extension.
 import numpy as np
 import numpy.typing as npt
+from numpy.typing import NDArray
 
 def square_clip(y: complex, lin: float) -> complex:
     """Square-clip a complex sample: clip the real and imaginary parts
@@ -489,5 +490,92 @@ def gauss_hermite(
     >>> gauss_hermite(z, p)
     >>> round(float(p @ z**4), 12)           # E[Z^4] = 3
     3.0
+
+    """
+
+def random_bytes(n: int, seed: int = 1) -> NDArray[np.uint8]:
+    """Random bytes for test data, 0 to 255, all equally likely: the same for a
+    seed in C, C++ and Python, on every machine. Not for keys or passwords.
+
+    Each byte is 0 to 255, all equally likely. The same seed gives the same
+    bytes in C, C++ and Python, on every platform, and a longer call begins
+    with what a shorter one gave. Neighboring seeds give unrelated bytes,
+    so give frame `i` of a stream the seed `seed + i`.
+
+    Not for keys or passwords: whoever knows the seed has the bytes.
+
+    For random bits, one a byte, call random_ints(n, 0, 1), or unpack these
+    bytes. For a sequence a receiver can make again bit by bit, use `PN`.
+
+    Parameters
+    ----------
+    n : int
+        How many bytes.
+    seed : int, default 1
+        Any whole number from 0 to 2^64 - 1.
+
+    Returns
+    -------
+    NDArray[np.uint8]
+        Output.
+
+    Examples
+    --------
+    >>> from doppler.util import random_bytes
+    >>> random_bytes(8)
+    array([ 30,  97,  57, 116,   8, 171,  65,  94], dtype=uint8)
+    >>> random_bytes(4)                  # the same seed: the same start
+    array([ 30,  97,  57, 116], dtype=uint8)
+    >>> random_bytes(4, seed=2)
+    array([180, 132, 215,  15], dtype=uint8)
+
+    """
+
+def random_ints(
+    n: int,
+    low: int,
+    high: int,
+    seed: int = 1,
+) -> NDArray[np.int64]:
+    """Random whole numbers from low to high, both included and all equally
+    likely: the same for a seed in C, C++ and Python, on every machine. Raises
+    ValueError when low is above high or n is 0. Not for keys or passwords.
+
+    Every number in the range is equally likely: a draw outside it is drawn
+    again, never wrapped into it. The same seed gives the same numbers in
+    C, C++ and Python, on every platform, and a longer call begins with
+    what a shorter one gave. Neighboring seeds give unrelated numbers.
+
+    Use it for what varies from one test to the next, a frame's length say.
+    Not for keys or passwords.
+
+    Parameters
+    ----------
+    n : int
+        How many numbers, 1 or more.
+    low : int
+        The smallest number that can come up.
+    high : int
+        The largest. Equal to `low` it gives that number each time; below
+        it, the call is refused.
+    seed : int, default 1
+        Any whole number from 0 to 2^64 - 1.
+
+    Returns
+    -------
+    NDArray[np.int64]
+        `n`, or 0 when refused: `low` is above `high`, or `n` is 0.
+
+    Examples
+    --------
+    >>> from doppler.util import random_ints
+    >>> random_ints(5, 1, 1017)          # five frame lengths
+    array([287, 495, 377, 938, 594])
+    >>> random_ints(10, 0, 1, seed=3)    # ten bits
+    array([1, 0, 0, 0, 0, 1, 1, 1, 0, 0])
+    >>> random_ints(5, 10, 1)
+    Traceback (most recent call last):
+        ...
+    ValueError: low is above high, so there is no number to draw
 
     """

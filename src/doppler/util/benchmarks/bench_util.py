@@ -18,7 +18,12 @@ throughput is benchmarked with their own objects.
 
 import pytest
 
-from doppler.util import ema_alpha_decim, ema_step
+from doppler.util import (
+    ema_alpha_decim,
+    ema_step,
+    random_bytes,
+    random_ints,
+)
 
 ALPHA = 0.05
 
@@ -62,3 +67,13 @@ def test_ema_block_python_loop(benchmark, n):
         return s
 
     benchmark(run)
+
+
+def test_random_bytes_64k(benchmark):
+    """65,536 bytes of test data in one call."""
+    assert len(benchmark(random_bytes, 65536)) == 65536
+
+
+def test_random_ints_64k(benchmark):
+    """65,536 frame lengths in one call; about 1 draw in 140 is drawn again."""
+    assert len(benchmark(random_ints, 65536, 1, 1017)) == 65536

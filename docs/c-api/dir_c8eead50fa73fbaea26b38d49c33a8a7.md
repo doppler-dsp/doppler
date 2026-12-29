@@ -36,6 +36,7 @@
 | file | [**dp\_one\_body\_private.h**](dp__one__body__private_8h.md) <br>_One compiled body for a function, whoever calls it._  |
 | file | [**dp\_parallel.h**](dp__parallel_8h.md) <br>_A minimal bounded parallel-for over an index range, and a persistent pool with the same contract._  |
 | file | [**dp\_simd.h**](dp__simd_8h.md) <br>_doppler's own composite SIMD reductions, layered over_ `jm_simd.h` _._ |
+| file | [**dp\_splitmix64\_private.h**](dp__splitmix64__private_8h.md) <br>_SplitMix64: the library's one step from a counter to 64 random bits._  |
 | file | [**dp\_state.h**](dp__state_8h.md) <br>_The standard state_ **bytes interface** _for doppler._ |
 | file | [**dp\_state\_pyhelp.h**](dp__state__pyhelp_8h.md) <br>_The state bytes interface for hand-written (no\_generate) CPython bindings._  |
 | file | [**dp\_syncword.h**](dp__syncword_8h.md) <br>_Finding a known bit pattern in an unpacked bit stream — the sync word search, and the arithmetic for choosing its threshold._  |

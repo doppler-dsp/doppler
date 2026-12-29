@@ -109,3 +109,11 @@ class TestUtilFunctions(unittest.TestCase):
             self.skipTest(f"the kernel refused the synthetic arguments: {e}")
         else:
             self.assertIsNone(result)
+
+    @unittest.skip("out_type changes the call's shape: no contract call yet")
+    def test_random_bytes_contract(self):
+        pass
+
+    @unittest.skip("out_type changes the call's shape: no contract call yet")
+    def test_random_ints_contract(self):
+        pass

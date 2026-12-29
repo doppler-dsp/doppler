@@ -1,6 +1,7 @@
 /*
  * test_util_core.c — the shared numeric primitives: the EMA (§1-§8),
- * complement_power, sinc and the quadrature rules (§9-§14).
+ * complement_power, sinc and the quadrature rules (§9-§14), and the random
+ * test data (§15-§18).
  *
  * `ema_step` and `ema_alpha_decim` are the library's one first-order
  * exponential moving average. Four sites had written the recursion out by
@@ -14,6 +15,7 @@
  */
 #include "dp_test.h"
 
+#include "doppler/dp_splitmix64_private.h"
 #include "doppler/util/util_core.h"
 #include <math.h>
 #include <stdio.h>
@@ -38,6 +40,21 @@ enum
 {
   NS = (int)(sizeof SAMPLES / sizeof SAMPLES[0])
 };
+
+/* Whether `bins` counts could come from equally likely values: Pearson's
+ * chi-square against the value a fair draw passes once in 3.5 million (five
+ * sigma, by Wilson and Hilferty's cube-root normal form). The seeds are
+ * fixed, so the verdict is too. */
+static int
+even (const unsigned *count, size_t bins, size_t draws)
+{
+  const double want = (double)draws / (double)bins, k = (double)bins - 1.0;
+  double       x2 = 0.0;
+  for (size_t i = 0; i < bins; i++)
+    x2 += ((double)count[i] - want) * ((double)count[i] - want) / want;
+  const double v = 2.0 / (9.0 * k), c = 1.0 - v + 5.0 * sqrt (v);
+  return x2 < k * c * c * c;
+}
 
 int
 main (void)
@@ -377,6 +394,150 @@ main (void)
               }
           }
       }
+  }
+
+  /* ── §15 — the shared generator is SplitMix64 ─────────────────────
+   *
+   * The published words for state 0. awgn's seeding and the composer's
+   * ranged draws walk the same function, so this holds theirs as well.
+   *
+   * Sabotage: change any shift or constant. */
+  {
+    uint64_t s = 0;
+    DP_CHECK (dp_splitmix64 (&s) == UINT64_C (0xe220a8397b1dcdaf));
+    DP_CHECK (dp_splitmix64 (&s) == UINT64_C (0x6e789e6aa1b965f4));
+    DP_CHECK (dp_splitmix64 (&s) == UINT64_C (0x06c45d188009454f));
+  }
+
+  /* ── §16 — the values of a seed are fixed ─────────────────────────
+   *
+   * The same numbers are in src/doppler/util/tests/test_util.py: change
+   * one here and a scene a user has saved is another scene.
+   *
+   * Sabotage: take a word's bytes high first; walk from the seed as it is;
+   * drop the last, partial word. */
+  {
+    static const uint8_t one[12]
+        = { 30, 97, 57, 116, 8, 171, 65, 94, 238, 241, 108, 61 };
+    static const uint8_t last[12]
+        = { 55, 113, 162, 178, 167, 10, 194, 93, 156, 4, 215, 1 };
+    static const int64_t len[8] = { 287, 495, 377, 938, 594, 981, 780, 188 };
+    static const int64_t wide[3]
+        = { INT64_C (-2431474271005351650), INT64_C (8182315847015789038),
+            INT64_C (-8388527782048658056) };
+    uint8_t b[13];
+    int64_t v[8];
+    dp_random_bytes (12, 1, b);
+    DP_CHECK (memcmp (b, one, 12) == 0);
+    dp_random_bytes (12, UINT64_MAX, b);
+    DP_CHECK (memcmp (b, last, 12) == 0);
+    /* Every shorter call is the start of the longer, and writes no further. */
+    for (size_t n = 0; n <= 12; n++)
+      {
+        memset (b, 0xa5, sizeof b);
+        dp_random_bytes (n, 1, b);
+        DP_CHECK (memcmp (b, one, n) == 0);
+        DP_CHECK (b[n] == 0xa5);
+      }
+    dp_random_bytes (0, 1, NULL);
+    DP_CHECK (dp_random_ints (8, 1, 1017, 1, v, NULL) == 8);
+    DP_CHECK (memcmp (v, len, sizeof len) == 0);
+    memset (v, 0, sizeof v);
+    DP_CHECK (dp_random_ints (5, 1, 1017, 1, v, NULL) == 5);
+    DP_CHECK (memcmp (v, len, 5 * sizeof *v) == 0 && v[5] == 0);
+    /* The widest range there is: no overflow, and both signs. */
+    DP_CHECK (dp_random_ints (3, INT64_MIN, INT64_MAX, 1, v, NULL) == 3);
+    DP_CHECK (memcmp (v, wide, sizeof wide) == 0);
+  }
+
+  /* ── §17 — every value is equally likely, and seeds are unrelated ──
+   *
+   * All 256 bytes and all 1,017 frame lengths of a 415 link, counted. The
+   * control is the usual shortcut, the remainder of a 10-bit draw: it gives
+   * 1 to 7 twice as often, and the same count refuses it.
+   *
+   * Sabotage: wrap an outside draw instead of drawing again; make the mask
+   * one bit short, or `high` exclusive. */
+  {
+    enum
+    {
+      LEN = 1017,
+      PER = 200
+    };
+    static uint8_t  b[256 * PER];
+    static int64_t  v[LEN * PER];
+    static unsigned byte[256], len[LEN], wrapped[LEN], first[10];
+    dp_random_bytes (sizeof b, 5, b);
+    for (size_t i = 0; i < sizeof b; i++)
+      byte[b[i]]++;
+    DP_CHECK (even (byte, 256, sizeof b));
+
+    size_t outside = 0;
+    DP_CHECK (dp_random_ints (LEN * PER, 1, LEN, 5, v, NULL) == LEN * PER);
+    for (size_t i = 0; i < LEN * PER; i++)
+      if (v[i] < 1 || v[i] > LEN)
+        outside++;
+      else
+        len[v[i] - 1]++;
+    DP_CHECK (outside == 0);
+    DP_CHECK (even (len, LEN, LEN * PER));
+
+    DP_CHECK (dp_random_ints (LEN * PER, 0, 1023, 5, v, NULL) == LEN * PER);
+    for (size_t i = 0; i < LEN * PER; i++)
+      wrapped[v[i] % LEN]++;
+    DP_CHECK (!even (wrapped, LEN, LEN * PER));
+
+    /* One draw from each of 10,000 seeds in a row, as a frame's seed + i:
+       as even as one long walk. And the bytes of two neighbors agree in
+       half their bits, where a seed agrees with itself in all of them. */
+    size_t agree = 0, self = 0, bits = 0;
+    for (uint64_t s = 0; s < 10000; s++)
+      {
+        uint64_t a, z, again;
+        int64_t  d = -1;
+        DP_CHECK (dp_random_ints (1, 0, 9, s, &d, NULL) == 1);
+        DP_REQUIRE (d >= 0 && d <= 9);
+        first[d]++;
+        dp_random_bytes (8, s, (uint8_t *)&a);
+        dp_random_bytes (8, s + 1, (uint8_t *)&z);
+        dp_random_bytes (8, s, (uint8_t *)&again);
+        for (int k = 0; k < 64; k++, bits++)
+          {
+            agree += !((a ^ z) >> k & 1u);
+            self += !((a ^ again) >> k & 1u);
+          }
+      }
+    const double half = (double)bits / 2.0, five = 2.5 * sqrt ((double)bits);
+    DP_CHECK (even (first, 10, 10000));
+    DP_CHECK (fabs ((double)agree - half) < five);
+    DP_CHECK (self == bits);
+
+    /* awgn fills its state with the first words walked from the seed as it
+       is. The data of the same seed is not those words. */
+    uint64_t walk = 5, word, data;
+    word          = dp_splitmix64 (&walk);
+    dp_random_ints (1, INT64_MIN, INT64_MAX, 5, (int64_t *)&data, NULL);
+    DP_CHECK ((data ^ UINT64_C (0x8000000000000000)) != word);
+  }
+
+  /* ── §18 — one value, and what is refused ─────────────────────────
+   *
+   * Sabotage: refuse low == high; fill the array on a refusal; swap the
+   * two reasons. */
+  {
+    int64_t     v[4] = { 7, 7, 7, 7 };
+    const char *why  = NULL;
+    DP_CHECK (dp_random_ints (4, 10, 1, 1, v, &why) == 0);
+    DP_CHECK (why && strstr (why, "low is above high"));
+    DP_CHECK (dp_random_ints (4, 10, 1, 1, v, NULL) == 0);
+    why = NULL;
+    DP_CHECK (dp_random_ints (0, 1, 10, 1, v, &why) == 0);
+    DP_CHECK (why && strstr (why, "n is 0"));
+    DP_CHECK (v[0] == 7 && v[3] == 7);
+    why = NULL;
+    DP_CHECK (dp_random_ints (3, -4, -4, 1, v, &why) == 3);
+    DP_CHECK (v[0] == -4 && v[1] == -4 && v[2] == -4 && v[3] == 7);
+    DP_CHECK (why == NULL);
   }
 
   DP_TEST_END ("test_util_core");

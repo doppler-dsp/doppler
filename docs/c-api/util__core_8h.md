@@ -14,6 +14,8 @@ _Util module — public C API._ [More...](#detailed-description)
 * `#include "doppler/jm_perf.h"`
 * `#include <limits.h>`
 * `#include <math.h>`
+* `#include <stddef.h>`
+* `#include <stdint.h>`
 
 
 
@@ -62,6 +64,8 @@ _Util module — public C API._ [More...](#detailed-description)
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**dp\_mean\_sinc**](#function-dp_mean_sinc) (double umax) <br>_The mean of sinc(u) over_ `u` _in_`[0, umax]` _._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_midpoint\_nodes**](#function-dp_midpoint_nodes) (double \* u, size\_t u\_len) <br>_Fill_ `u` _with the midpoint-rule nodes on_`[0, 1]` _:_`u[k] = (k + 1/2) / n` _for_`n = u_len` _._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) size\_t | [**dp\_next\_pow\_two**](#function-dp_next_pow_two) (size\_t n) <br>_Smallest power of two greater than or equal to_ `n` _._ |
+|  void | [**dp\_random\_bytes**](#function-dp_random_bytes) (size\_t n, uint64\_t seed, uint8\_t \* out) <br>_Random bytes for test data: the same for a seed on every machine._  |
+|  size\_t | [**dp\_random\_ints**](#function-dp_random_ints) (size\_t n, int64\_t low, int64\_t high, uint64\_t seed, int64\_t \* out, const char \*\* why) <br>_Random whole numbers from_ `low` _to_`high` _, both included._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**dp\_saturate**](#function-dp_saturate) (double v, double lo, double hi, double nan\_to) <br>_Saturate a value into_ `[lo, hi]` _,_**total over every double** _— including NaN and both infinities._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_simpson\_weights**](#function-dp_simpson_weights) (double \* w, size\_t w\_len) <br>_Fill_ `w` _with composite Simpson weights for the MEAN of a function over an interval._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**dp\_sinc**](#function-dp_sinc) (double u) <br>_Normalized sinc,_ `sin(pi u) / (pi u)` _, with_`sinc(0) = 1` _._ |
@@ -97,7 +101,7 @@ _Util module — public C API._ [More...](#detailed-description)
 ## Detailed Description
 
 
-The util functions are header-only and JM\_FORCEINLINE: any caller that includes this header inlines them with zero call overhead, and the util Python extension module exposes the very same definitions. There is one source of truth per function, here. 
+The numeric helpers are header-only and JM\_FORCEINLINE: any caller that includes this header inlines them with zero call overhead, and the util Python extension module exposes the very same definitions. There is one source of truth per function, here. [**dp\_random\_bytes()**](util__core_8h.md#function-dp_random_bytes) and [**dp\_random\_ints()**](util__core_8h.md#function-dp_random_ints) fill whole arrays and are ordinary functions. 
 
 
     
@@ -505,6 +509,118 @@ The smallest power of two &gt;= `n`, or 0 if that exceeds `SIZE_MAX`.
 1024
 >>> next_pow_two(1 << 20)     # already a power of two, unchanged
 1048576
+```
+ 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_random\_bytes 
+
+_Random bytes for test data: the same for a seed on every machine._ 
+```C++
+void dp_random_bytes (
+    size_t n,
+    uint64_t seed,
+    uint8_t * out
+) 
+```
+
+
+
+Each byte is 0 to 255, all equally likely. The same seed gives the same bytes in C, C++ and Python, on every platform, and a longer call begins with what a shorter one gave. Neighboring seeds give unrelated bytes, so give frame `i` of a stream the seed `seed + i`.
+
+
+Not for keys or passwords: whoever knows the seed has the bytes.
+
+
+For random bits, one a byte, call random\_ints(n, 0, 1), or unpack these bytes. For a sequence a receiver can make again bit by bit, use `PN`.
+
+
+
+
+**Parameters:**
+
+
+* `n` How many bytes. 
+* `seed` Any whole number from 0 to 2^64 - 1. 
+* `out` Room for `n` bytes. May be NULL when `n` is 0. 
+```C++
+>>> from doppler.util import random_bytes
+>>> random_bytes(8)
+array([ 30,  97,  57, 116,   8, 171,  65,  94], dtype=uint8)
+>>> random_bytes(4)                  # the same seed: the same start
+array([ 30,  97,  57, 116], dtype=uint8)
+>>> random_bytes(4, seed=2)
+array([180, 132, 215,  15], dtype=uint8)
+```
+ 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_random\_ints 
+
+_Random whole numbers from_ `low` _to_`high` _, both included._
+```C++
+size_t dp_random_ints (
+    size_t n,
+    int64_t low,
+    int64_t high,
+    uint64_t seed,
+    int64_t * out,
+    const char ** why
+) 
+```
+
+
+
+Every number in the range is equally likely: a draw outside it is drawn again, never wrapped into it. The same seed gives the same numbers in C, C++ and Python, on every platform, and a longer call begins with what a shorter one gave. Neighboring seeds give unrelated numbers.
+
+
+Use it for what varies from one test to the next, a frame's length say. Not for keys or passwords.
+
+
+
+
+**Parameters:**
+
+
+* `n` How many numbers, 1 or more. 
+* `low` The smallest number that can come up. 
+* `high` The largest. Equal to `low` it gives that number each time; below it, the call is refused. 
+* `seed` Any whole number from 0 to 2^64 - 1. 
+* `out` Room for `n` numbers. Left as it was on a refusal. 
+* `why` The reason for a refusal, a sentence never freed; may be NULL. 
+
+
+
+**Returns:**
+
+`n`, or 0 when refused: `low` is above `high`, or `n` is 0. 
+```C++
+>>> from doppler.util import random_ints
+>>> random_ints(5, 1, 1017)          # five frame lengths
+array([287, 495, 377, 938, 594])
+>>> random_ints(10, 0, 1, seed=3)    # ten bits
+array([1, 0, 0, 0, 0, 1, 1, 1, 0, 0])
+>>> random_ints(5, 10, 1)
+Traceback (most recent call last):
+    ...
+ValueError: low is above high, so there is no number to draw
 ```
  
 

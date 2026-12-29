@@ -1701,6 +1701,8 @@ dp_qam_map function
 dp_qam_scale function
 dp_qam_slice function
 dp_qpsk_map function
+dp_random_bytes function
+dp_random_ints function
 dp_ratesync_acquire_push function
 dp_ratesync_configure function
 dp_ratesync_configure_acquisition function

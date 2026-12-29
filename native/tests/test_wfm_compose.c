@@ -5,6 +5,7 @@
  * clean/off), delays, once-through completion, and repeat looping — all
  * over the reused Phase-A synth engine.
  */
+#include "../src/wfm/wfm_draw.h"
 #include "doppler/ccsds/ccsds_415_frame.h"
 #include "doppler/ccsds_tm/ccsds_tm.h"
 #include "doppler/ccsds_tm/ccsds_tm_frame.h"
@@ -6867,6 +6868,14 @@ main (void)
     dp_wfm_swap_ext ("/.prm", ".det", out, sizeof out);
     DP_CHECK_MSG (strcmp (out, "/.det") == 0, out);
   }
+
+  /* ── a ranged field's draw, for a key, is the same on every build ─────
+     Two whole draws, exactly: lo 0 and hi 1 leave nothing to round. A saved
+     scene draws again from its seed, so a new value here is a new scene.
+     Sabotage: change a constant of dp_splitmix64(), or the key's mixing. */
+  DP_CHECK (dp_wfm_draw_range (1, 0, 0, 0, 0, 1, 0, 1) == 0x1.d8e5fbe3f7c2p-1);
+  DP_CHECK (dp_wfm_draw_range (0xffffffffu, 1, 100, 2, 0, 256, 0, 1)
+            == 0x1.2a84c57f54ea5p-1);
 
   DP_TEST_END ("test_wfm_compose");
 }

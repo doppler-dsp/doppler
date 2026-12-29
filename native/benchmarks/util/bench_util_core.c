@@ -160,6 +160,26 @@ main (void)
   printf ("\n  NB the pole is computed ONCE PER CHUNK, not per sample, so\n"
           "  its cost is amortised over `decim` samples (8-32 in the AGC).\n");
 
+  printf ("\nrandom test data, per byte and per number:\n");
+  static uint8_t bytes[BENCH_N];
+  static int64_t ints[BENCH_N];
+  static double  t_bytes[ITERATIONS], t_ints[ITERATIONS];
+  for (int r = 0; r < ITERATIONS; r++)
+    {
+      t0 = jm_bench_now_ns ();
+      dp_random_bytes (BENCH_N, (uint64_t)r, bytes);
+      t1         = jm_bench_now_ns ();
+      sink       = bytes[r];
+      t_bytes[r] = jm_bench_elapsed_sec (t0, t1);
+      t0         = jm_bench_now_ns ();
+      dp_random_ints (BENCH_N, 1, 1017, (uint64_t)r, ints, NULL);
+      t1        = jm_bench_now_ns ();
+      sink      = (double)ints[r];
+      t_ints[r] = jm_bench_elapsed_sec (t0, t1);
+    }
+  report (&_bench, "random_bytes", t_bytes, 0.0);
+  report (&_bench, "random_ints", t_ints, 0.0);
+
   (void)sink;
   jm_bench_write_json (&_bench, "util");
   return 0;

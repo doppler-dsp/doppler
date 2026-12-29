@@ -16,6 +16,8 @@
 #include "doppler/jm_perf.h"
 #include <limits.h> /* CHAR_BIT */
 #include <math.h>
+#include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C"
@@ -201,6 +203,11 @@ extern "C"
       z[n / 2] = 0.0; /* the middle root, exactly */
     return DP_OK;
   }
+
+  void dp_random_bytes (size_t n, uint64_t seed, uint8_t *out);
+
+  size_t dp_random_ints (size_t n, int64_t low, int64_t high, uint64_t seed,
+                         int64_t *out, const char **why);
 
 #ifdef __cplusplus
 }

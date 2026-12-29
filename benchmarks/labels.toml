@@ -354,6 +354,18 @@ unit = "call"
 definition = "Noise power ratio of 65,536 samples: window, FFT and the metric sums, one capture per call. A whole-capture measurement, read in input samples per second so it compares with its Python face and the stream it is taken from."
 samples = 65536
 
+["c:util::random_bytes"]
+name = "Random bytes"
+unit = "call"
+definition = "65,536 random bytes for test data from one dp_random_bytes call; read in bytes per second."
+samples = 65536
+
+["c:util::random_ints"]
+name = "Random integers"
+unit = "call"
+definition = "65,536 whole numbers from 1 to 1,017 from one dp_random_ints call, a draw outside the range drawn again; read in numbers per second."
+samples = 65536
+
 ["c:burst_demod::demod[offset]"]
 name = "Burst demodulator, offset"
 unit = "call"
@@ -371,6 +383,18 @@ name = "Spectrogram push, from Python"
 unit = "call"
 definition = "One push of 8,192 complex samples into a 256-point, hop-256 Hann spectrogram through the Python binding, rows out; read in input samples per second."
 samples = 8192
+
+["py:util::test_random_bytes_64k"]
+name = "Random bytes, from Python"
+unit = "call"
+definition = "65,536 random bytes for test data from one doppler.util.random_bytes call; read in bytes per second."
+samples = 65536
+
+["py:util::test_random_ints_64k"]
+name = "Random integers, from Python"
+unit = "call"
+definition = "65,536 whole numbers from 1 to 1,017 from one doppler.util.random_ints call, a draw outside the range drawn again; read in numbers per second."
+samples = 65536
 
 ["py:util::test_ema_block_python_loop[1000]"]
 name = "EMA in a Python loop, 1,000 samples"

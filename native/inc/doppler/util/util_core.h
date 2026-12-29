@@ -2,10 +2,11 @@
  * @file util_core.h
  * @brief Util module — public C API.
  *
- * The util functions are header-only and JM_FORCEINLINE: any caller
+ * The numeric helpers are header-only and JM_FORCEINLINE: any caller
  * that includes this header inlines them with zero call overhead, and
  * the util Python extension module exposes the very same definitions.
- * There is one source of truth per function, here.
+ * There is one source of truth per function, here. dp_random_bytes() and
+ * dp_random_ints() fill whole arrays and are ordinary functions.
  */
 #ifndef DP_UTIL_CORE_H
 #define DP_UTIL_CORE_H
@@ -14,6 +15,8 @@
 #include "doppler/jm_perf.h"
 #include <limits.h> /* CHAR_BIT */
 #include <math.h>
+#include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C"
@@ -557,6 +560,69 @@ extern "C"
       z[n / 2] = 0.0; /* the middle root, exactly */
     return DP_OK;
   }
+
+  /**
+   * @brief Random bytes for test data: the same for a seed on every machine.
+   *
+   * Each byte is 0 to 255, all equally likely. The same seed gives the same
+   * bytes in C, C++ and Python, on every platform, and a longer call begins
+   * with what a shorter one gave. Neighboring seeds give unrelated bytes, so
+   * give frame `i` of a stream the seed `seed + i`.
+   *
+   * Not for keys or passwords: whoever knows the seed has the bytes.
+   *
+   * For random bits, one a byte, call random_ints(n, 0, 1), or unpack these
+   * bytes. For a sequence a receiver can make again bit by bit, use `PN`.
+   *
+   * @param n     How many bytes.
+   * @param seed  Any whole number from 0 to 2^64 - 1.
+   * @param[out] out  Room for `n` bytes. May be NULL when `n` is 0.
+   * @code
+   * >>> from doppler.util import random_bytes
+   * >>> random_bytes(8)
+   * array([ 30,  97,  57, 116,   8, 171,  65,  94], dtype=uint8)
+   * >>> random_bytes(4)                  # the same seed: the same start
+   * array([ 30,  97,  57, 116], dtype=uint8)
+   * >>> random_bytes(4, seed=2)
+   * array([180, 132, 215,  15], dtype=uint8)
+   * @endcode
+   */
+  void dp_random_bytes (size_t n, uint64_t seed, uint8_t *out);
+
+  /**
+   * @brief Random whole numbers from `low` to `high`, both included.
+   *
+   * Every number in the range is equally likely: a draw outside it is drawn
+   * again, never wrapped into it. The same seed gives the same numbers in C,
+   * C++ and Python, on every platform, and a longer call begins with what a
+   * shorter one gave. Neighboring seeds give unrelated numbers.
+   *
+   * Use it for what varies from one test to the next, a frame's length say.
+   * Not for keys or passwords.
+   *
+   * @param n     How many numbers, 1 or more.
+   * @param low   The smallest number that can come up.
+   * @param high  The largest. Equal to `low` it gives that number each time;
+   *              below it, the call is refused.
+   * @param seed  Any whole number from 0 to 2^64 - 1.
+   * @param[out] out  Room for `n` numbers. Left as it was on a refusal.
+   * @param[out] why  The reason for a refusal, a sentence never freed; may be
+   *             NULL.
+   * @return `n`, or 0 when refused: `low` is above `high`, or `n` is 0.
+   * @code
+   * >>> from doppler.util import random_ints
+   * >>> random_ints(5, 1, 1017)          # five frame lengths
+   * array([287, 495, 377, 938, 594])
+   * >>> random_ints(10, 0, 1, seed=3)    # ten bits
+   * array([1, 0, 0, 0, 0, 1, 1, 1, 0, 0])
+   * >>> random_ints(5, 10, 1)
+   * Traceback (most recent call last):
+   *     ...
+   * ValueError: low is above high, so there is no number to draw
+   * @endcode
+   */
+  size_t dp_random_ints (size_t n, int64_t low, int64_t high, uint64_t seed,
+                         int64_t *out, const char **why);
 
 #ifdef __cplusplus
 }

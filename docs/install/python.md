@@ -27,6 +27,9 @@ GitHub shows this page without the code it includes.
 > the `wfmgen` command, which it has carried since
 > [#1575](https://github.com/doppler-dsp/doppler/issues/1575).
 >
+> The x64 wheel needs a processor with SSE4.2 (`x86-64-v2`), as the x86_64
+> wheel on Linux does.
+>
 > On Windows on Arm the wheel is native, and needs an ARM64 Python 3.11 or
 > later, because NumPy publishes no ARM64 wheel for an older one. With 3.9
 > or 3.10, use an x64 Python: it runs emulated and takes the x64 wheel.

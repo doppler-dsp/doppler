@@ -95,6 +95,17 @@ It needs no *Developer PowerShell*: on Windows the Makefile picks clang-cl
 and Ninja, loads the MSVC environment, and runs its recipes with the shell
 that comes with Git. If one of them is missing it stops and names it.
 
+Four of the C tests need a [NATS broker](broker.md) and are skipped without
+one. To run them too, install the `nats` group, open a new PowerShell, and
+start the broker first:
+
+```powershell
+jrx install-deps -Group nats
+make nats-up
+make test
+make nats-down
+```
+
 Then the Python extensions and their tests:
 
 ```powershell

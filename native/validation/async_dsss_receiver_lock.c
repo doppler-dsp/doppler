@@ -2159,21 +2159,15 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
   DP_REQUIRE (scene_init (&air, code, fc, f0, cn0, DP_S415_START_DRAWN,
                           dp_s415_start_sym (seed + 300000u), seed + 300000u,
                           bits, n_bits));
-  dp_awgn_state_t                *g   = lk_noise (seed + 300000u, cn0);
-  dp_async_dsss_receiver_state_t *rx  = lk_rx (code, fc);
-  dp_tlm_t                       *tlm = dp_tlm_create (1024);
-  DP_REQUIRE (g != NULL && rx != NULL && tlm != NULL);
+  dp_awgn_state_t                *g  = lk_noise (seed + 300000u, cn0);
+  dp_async_dsss_receiver_state_t *rx = lk_rx (code, fc);
+  DP_REQUIRE (g != NULL && rx != NULL);
   float complex *sig      = dp_xmalloc (PUSH * sizeof *sig);
   float complex *noi      = dp_xmalloc (PUSH * sizeof *noi);
   const size_t   cap      = dp_async_dsss_receiver_steps_max_out (rx, PUSH);
   float complex *syms     = dp_xmalloc (cap * sizeof *syms);
   size_t         fed      = 0;
   double         up_ms[5] = { -1, -1, -1, -1, -1 };
-  /* The receiver places its strobes only while telemetry is attached. Nobody
-     reads the records: a full ring drops them, and that changes nothing. */
-  DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1)
-              == DP_OK);
-  dp__async_dsss_receiver_keep_strobes (rx, 1);
   printf ("%.1f,%.1f,%.0f,%u,", fc / 1e9, esn0_db, fade_s * 1e3, seed);
   if (!lk_settle (&air, g, rx, lock_b, 0, band, 0, sig, noi, syms, cap, &fed,
                   up_ms)
@@ -2256,7 +2250,6 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
   free (sig);
   free (bits);
   dp_async_dsss_receiver_destroy (rx);
-  dp_tlm_destroy (tlm);
   dp_awgn_destroy (g);
   dp_air_free (&air);
   return 0;

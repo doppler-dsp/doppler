@@ -712,9 +712,7 @@ main (int argc, char **argv)
 
   /* The strobe trace, the slip count's source: the receiver places each
      symbol's strobe on the input clock (pinned to the truth by
-     test_async_dsss_receiver_core.c, _test_strobes_on_the_truth, and changing
-     nothing, _test_strobes_change_nothing). It does so with telemetry
-     attached.
+     test_async_dsss_receiver_core.c, _test_strobes_on_the_truth).
      Through the truth's transmitted chip count that is a position in
      transmitted symbols: on time, the strobe sits mid-symbol. Consecutive
      strobes land in consecutive symbols; a step of 0 is a symbol emitted
@@ -725,7 +723,6 @@ main (int argc, char **argv)
   dp_tlm_t *tlm = dp_tlm_create (1u << 16);
   DP_REQUIRE (
       tlm && dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1) == DP_OK);
-  dp__async_dsss_receiver_keep_strobes (rx, 1);
   /* --tlm-trace: every record the receiver delivers, filed by the
      capture (scripts/plot_capture.py reads it). The trial's own
      get_locked is an emitted probe, so the plot shows it on the same

@@ -184,9 +184,8 @@ int dp__async_dsss_receiver_refine_decided (
     const dp_async_dsss_receiver_state_t *state);
 
 /**
- * @brief Keep where each symbol's strobe sits inside its symbol: what a
- *        measurement of the symbol timing needs. A user's symbol time is its
- *        record's sample.
+ * @brief Where the symbols of the last steps() call sit on the input, one for
+ *        each symbol it demodulated, in order.
  *
  * A record's sample is the partial a symbol came out on, a quarter of a code
  * period wide, and later than the symbol by the filters' delay. This is the
@@ -194,27 +193,15 @@ int dp__async_dsss_receiver_refine_decided (
  * delays taken out: the demodulator's place for it, carried back through the
  * rate converter and through the code loop's own wraps.
  *
- * Ask before the seed that starts the chain to be measured: a running chain,
- * or one a set_state() restored, has no places and reads NaN until the next.
- * It runs with telemetry attached or without, and gives the same places.
- * Nothing of it is allocated until asked for, none of it is serialized, and
- * it changes no symbol and no record.
- *
- * @param state  Must be non-NULL.
- * @param on     1 to keep them, 0 to stop and free.
- */
-void dp__async_dsss_receiver_keep_strobes (
-    dp_async_dsss_receiver_state_t *state, int on);
-
-/**
- * @brief The strobes of the last steps() call, one for each symbol it
- *        demodulated, in order.
+ * It runs with telemetry attached or without and changes no symbol. What it
+ * counts is in the state blob, so a receiver a set_state() restored goes on
+ * placing its symbols where the saved one would have.
  *
  * @param state  Must be non-NULL.
  * @param n      Receives how many.
  * @return Input samples from that call's first one, fractional and below 0
  *         for a symbol sent before it; NaN where it cannot be placed. Valid
- *         until the next call. NULL when none are kept.
+ *         until the next call; may be NULL when @p n is 0.
  */
 const double *dp__async_dsss_receiver_get_strobes (
     const dp_async_dsss_receiver_state_t *state, size_t *n);

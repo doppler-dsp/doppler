@@ -507,6 +507,99 @@ _test_telemetry_is_placed_on_the_input (void)
   return 0;
 }
 
+/* dp__mpsk_receiver_steps_at() is dp_mpsk_receiver_steps() that also says
+ * where each symbol sits: over one noisy BPSK stream in uneven pieces, the
+ * symbols, the telemetry's records and the state blob are byte-identical, and
+ * the places it gives are a symbol apart. Sabotage: the place taken off the
+ * timing loop's accumulator, or a sample skipped where places are asked for
+ * -> red. */
+static int
+_test_strobes_change_nothing (void)
+{
+  enum
+  {
+    N    = 40000,
+    RING = 1 << 18
+  };
+  const double              sps = 8.2548;
+  float _Complex           *x   = malloc (N * sizeof *x);
+  dp_mpsk_receiver_state_t *rx[2];
+  dp_tlm_t                 *t[2];
+  float _Complex           *y[2];
+  dp_tlm_rec_t             *rec[2];
+  double                   *at   = malloc (N * sizeof *at);
+  uint64_t                  seed = 7u;
+  size_t                    n[2] = { 0 }, k[2];
+  DP_REQUIRE (x && at);
+  float  d    = 1.0f;
+  double left = 0.0;
+  for (size_t i = 0; i < N; i++)
+    {
+      if ((left -= 1.0) < 0.0)
+        {
+          d = dp_uni64 (&seed) < 0.5 ? -1.0f : 1.0f;
+          left += sps;
+        }
+      const float ni = (float)(dp_uni64 (&seed) - 0.5);
+      const float nq = (float)(dp_uni64 (&seed) - 0.5);
+      x[i]           = d + ni + I * nq;
+    }
+  for (int i = 0; i < 2; i++)
+    {
+      rx[i] = dp_mpsk_receiver_create (2, sps, 8, 0, 0.35, 8, 0.0, 0.707, 0.01,
+                                       0.5, 0.0, 0, 1024, 0, 0.0);
+      t[i]  = dp_tlm_create (RING);
+      y[i]  = malloc (N * sizeof *y[i]);
+      rec[i] = malloc (RING * sizeof *rec[i]);
+      DP_REQUIRE (rx[i] && t[i] && y[i] && rec[i]);
+      DP_REQUIRE (dp_mpsk_receiver_set_telemetry (rx[i], t[i], "rx", 1)
+                  == DP_OK);
+      for (size_t p = 0, len = 1; p < N; p += len, len = 1 + (7 * p) % 611)
+        {
+          len = len < N - p ? len : N - p;
+          dp_tlm_set_now (t[i], p);
+          size_t got;
+          if (i)
+            {
+              got = dp__mpsk_receiver_steps_at (rx[i], x + p, len, y[i] + n[i],
+                                                at + n[i], N - n[i]);
+              for (size_t q = 0; q < got; q++)
+                at[n[i] + q] += (double)p;
+            }
+          else
+            got = dp_mpsk_receiver_steps (rx[i], x + p, len, y[i] + n[i],
+                                          N - n[i]);
+          n[i] += got;
+        }
+      k[i] = dp_tlm_read (t[i], 0, rec[i], RING);
+      DP_CHECK (dp_tlm_dropped (t[i]) == 0);
+    }
+  DP_REQUIRE (n[0] > 1000 && n[0] == n[1] && k[0] > n[0] && k[0] == k[1]);
+  DP_CHECK (memcmp (y[0], y[1], n[0] * sizeof *y[0]) == 0);
+  DP_CHECK (memcmp (rec[0], rec[1], k[0] * sizeof *rec[0]) == 0);
+  const size_t nb   = dp_mpsk_receiver_state_bytes (rx[0]);
+  void        *b[2] = { malloc (nb), malloc (nb) };
+  DP_REQUIRE (b[0] && b[1] && dp_mpsk_receiver_state_bytes (rx[1]) == nb);
+  dp_mpsk_receiver_get_state (rx[0], b[0]);
+  dp_mpsk_receiver_get_state (rx[1], b[1]);
+  DP_CHECK (memcmp (b[0], b[1], nb) == 0);
+  size_t apart = 0;
+  for (size_t q = 1; q < n[1]; q++)
+    apart += fabs (at[q] - at[q - 1] - sps) < 0.5 * sps;
+  DP_CHECK (apart == n[1] - 1);
+  for (int i = 0; i < 2; i++)
+    {
+      free (b[i]);
+      free (y[i]);
+      free (rec[i]);
+      dp_tlm_destroy (t[i]);
+      dp_mpsk_receiver_destroy (rx[i]);
+    }
+  free (at);
+  free (x);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -3047,5 +3140,6 @@ main (void)
   DP_REQUIRE (_test_sync_lock_holds_without_transitions () == 0);
 
   DP_REQUIRE (_test_telemetry_is_placed_on_the_input () == 0);
+  DP_REQUIRE (_test_strobes_change_nothing () == 0);
   DP_TEST_END ("test_mpsk_receiver_core");
 }

@@ -2039,7 +2039,7 @@ symbol.
     | timing loop          | slips | after the settle time | after twice it | after both locks | drift over the window, symbol rms | jitter in data, symbol rms |
     | -------------------- | ----- | --------------------- | -------------- | ---------------- | --------------------------------- | -------------------------- |
     | DTTL on both rails   | 914   | 201                   | 63             | 111              | 0.077                             | 0.040                      |
-    | **in-phase** (built) | 686   | 159                   | 6              | 14               | 0.037                             | 0.028                      |
+    | **in-phase** (built) | 686   | 159                   | 6              | 21               | 0.037                             | 0.028                      |
 
     - The 201 and 159 slips after the settle time are not shown to
         differ: the report compares the same starts under both loops. The

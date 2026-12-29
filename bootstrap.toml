@@ -360,13 +360,14 @@ packages = [
 # the CI image installs it too (CI_IMAGE_GROUPS), so a dev box's broker is
 # the one CI tests against. docker/ci-extra.sh held the pin until #2712.
 #
-# Linux only, and the four sections run the SAME command:
+# The four Linux sections run the SAME command:
 # check_bootstrap_cmd.py refuses any [nats.*] cmd that differs from the
 # others, and runs it against stubs (a hash mismatch, an unpinned arch and a
 # failed download must fail; the pinned version already installed must
-# succeed without a download). No brew or winget section: there is no pinned
-# macOS or Windows build in CI to match, and a missing section is skipped.
-# It installs to /usr/local/bin and escalates only when that is not
+# succeed without a download). Windows takes the same version from winget,
+# in [nats.winget] below. No brew section: there is no pinned macOS build in
+# CI to match, and a missing section is skipped.
+# The command installs to /usr/local/bin and escalates only when that is not
 # writable, so the root image build needs no sudo; NATS_BIN_DIR overrides the
 # directory (a user's ~/.local/bin, or the check's scratch directory).
 [nats.apt]
@@ -392,13 +393,17 @@ cmd = [
     "sh", "-c",
     "v=2.10.25; d=${NATS_BIN_DIR:-/usr/local/bin}; case $(uname -m) in x86_64) a=amd64; h=8a54ebad5f08311257e4267a96c5333ae58667c3ef50a7897bce00e01f6d8d6c;; aarch64) a=arm64; h=7e73452331bb348c64ea1029f0fba479c7076db5225b7c76aa0e48671f924e0e;; *) echo nats: no nats-server v$v is pinned for $(uname -m) >&2; exit 1;; esac; if test -x $d/nats-server && $d/nats-server --version | grep -q v$v; then echo nats: nats-server v$v is already in $d; exit 0; fi; s=; test -w $d || s=sudo; p=nats-server-v$v-linux-$a; t=$(mktemp -d) || exit 1; curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 -o $t/n.tar.gz https://github.com/nats-io/nats-server/releases/download/v$v/$p.tar.gz || { rm -rf $t; exit 1; }; printf '%s  %s\n' $h $t/n.tar.gz | sha256sum -c - || { echo nats: $p.tar.gz does not match its pinned sha256 >&2; rm -rf $t; exit 1; }; tar -xzf $t/n.tar.gz -C $t && $s install -m 755 $t/$p/nats-server $d/nats-server || { rm -rf $t; exit 1; }; rm -rf $t; $d/nats-server --version",
 ]
-[nats-arm64.winget]
-# The same release's windows-arm64 archive, by its SHA256SUMS line: ci.yml's
-# build-and-test-windows-arm64 downloads it at the version the [nats.*]
-# commands pin. Data for that job; install-deps installs nothing from it.
-# `version` is the release this hash is of: bootstrap-cmd-check refuses it when
-# it is not the pinned one, so a bump of the pin brings the new hash along.
-sha256 = "b56cfde19c9a253601bf0e85a3981daf66a458039459d190ce2cf5ea9d8a0842"
+
+# The same release for Windows, x64 and ARM64. winget checks the zip it
+# downloads against its manifest's hash, which for this version is the
+# release's own SHA256SUMS line (read 2026-12-29). `version` is held to the
+# version above by check_bootstrap_cmd.py. install-deps leaves another
+# version that is already installed as it is and warns, so
+# scripts/windows-nats-suite.ps1 asks the program itself.
+[nats.winget]
+packages = ["NATSAuthors.NATSServer"]
+
+[nats.winget."NATSAuthors.NATSServer"]
 version = "2.10.25"
 
 [bench.apt]

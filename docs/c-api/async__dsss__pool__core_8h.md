@@ -390,7 +390,7 @@ dp_async_dsss_pool_state_t * dp_async_dsss_pool_create_ccsds415 (
 * `threads` Worker threads; 0 is the pool's own choice. 
 * `refine` The refine stage on (true) or off. 
 * `sample_rate` The rate of the samples push() is fed, complex samples a second: 11 MSa/s ([**DP\_CCSDS\_415\_FS**](ccsds__415_8h.md#define-dp_ccsds_415_fs)) by default. The receivers' error rate is measured at 11 MSa/s only. 
-* `symbol_rate` Data symbols a second; the point is tested at [**DP\_CCSDS\_415\_SYM\_TEST**](ccsds__415_8h.md#define-dp_ccsds_415_sym_test), the default. It sets the design C/N0, 4 dB of Es/N0 at this rate. The most is one a code period; the least is what the Doppler's rate leaves the loops: about 1,450 to 3,100 at 2.2 GHz, and 1,550 to 3,950 at 2.8 GHz. 
+* `symbol_rate` Data symbols a second; the point is tested at [**DP\_CCSDS\_415\_SYM\_TEST**](ccsds__415_8h.md#define-dp_ccsds_415_sym_test), the default. It sets the design C/N0, 4 dB of Es/N0 at this rate. The most is one a code period; the least is what the Doppler's rate leaves the loops: with refine on about 1,450 to 3,100 at 2.2 GHz, and 1,550 to 3,950 at 2.8 GHz. Without it the least is higher. 
 * `frame` What a frame of the signal looks like; the default is [**dp\_ccsds\_415\_frame\_default()**](ccsds__415__frame_8h.md#function-dp_ccsds_415_frame_default), one period of the point. NULL reads no frames. 
 * `max_errors` Leave them alone. The frame reader's: [**dp\_async\_dsss\_pool\_create()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_create). 
 * `why` Set to the refusal's sentence; may be NULL. 

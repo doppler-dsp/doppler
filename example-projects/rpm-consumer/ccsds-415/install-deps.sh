@@ -42,7 +42,12 @@ command -v dnf >/dev/null || die "there is no dnf here. This project is" \
     "it against another install."
 # A stock container is root and has no sudo.
 sudo=; [ "$(id -u)" -eq 0 ] || sudo="sudo "
-as_root() { $sudo "$@"; }
+as_root() {
+    [ -z "$sudo" ] || command -v sudo >/dev/null \
+        || die "installing packages needs root, and there is no sudo here." \
+               "Run this as root."
+    $sudo "$@"
+}
 changed=no
 dnf_install() {
     echo "install-deps: installing $*"
@@ -136,7 +141,8 @@ if [ "$tui" = yes ] && ! have ftxui-devel; then
 fi
 
 if [ "$plot" = yes ]; then
-    if ! .venv/bin/python -c 'import numpy, matplotlib' 2>/dev/null; then
+    # The test `make plot` makes: a .venv/ of an older Python is made anew.
+    if ! .venv/bin/python plot_needs.py 2>/dev/null; then
         py="$(find_python)"
         [ -n "$py" ] || die "no Python 3.9 or newer after installing one"
         echo "install-deps: installing numpy and matplotlib in .venv/"
@@ -150,7 +156,8 @@ fi
 have libdoppler-dsp-devel && fits "$(version)" \
     || die "the installed doppler is $(version), and this project needs $need"
 if [ "$changed" = yes ]; then
-    echo "install-deps: done, with doppler $(version). Next: make run"
+    if [ "$tui" = yes ]; then next=tui; else next=run; fi
+    echo "install-deps: done, with doppler $(version). Next: make $next"
 else
     echo "install-deps: nothing to install, all of it is here" \
          "(doppler $(version))"

@@ -17,6 +17,9 @@ identical draws in one file are three entries, and a fourth goes red.
 The `lag` marker (doppler#4051) refuses a loop that tries a range of lags and
 keeps the best: its cases are the loops the tree held, in both languages, and
 the look-alikes that choose no lag.
+
+The `frame` marker (doppler#4224) refuses a frame found or cut out by hand
+where a user copies code from.
 """
 
 from __future__ import annotations
@@ -24,6 +27,8 @@ from __future__ import annotations
 import subprocess
 import sys
 from typing import TYPE_CHECKING
+
+import pytest
 
 from doppler.tests._repo import repo_root
 
@@ -361,3 +366,162 @@ def test_a_listed_lag_loop_passes_and_goes_stale(tmp_path: Path) -> None:
     assert r.returncode == 0, r.stdout
     r = _run(tmp_path / "b", "x = 1\n", rel=PY, allow=allow)
     assert r.returncode == 1 and "gone stale" in r.stdout, r.stdout
+
+
+FENCED = "Text.\n\n```python\n{}\n```\n"
+DEMO = "src/doppler/examples/a_demo.py"
+#: As clang-format writes one: the name on a line of its own.
+C_CRC = """
+crc16 (const uint8_t *b, size_t n)
+{
+  uint16_t c = 0xFFFFu;
+  for (size_t i = 0; i < n; i++)
+    c ^= b[i];
+  return c;
+}
+"""
+HEADER = "native/" + "inc/doppler/a/a_core.h"
+
+
+@pytest.mark.parametrize(
+    ("rel", "body"),
+    [
+        (DEMO, "hit = SyncFinder(MARKER).find(bits, max_errors=4)\n"),
+        (DEMO, "def crc16(bits):\n    return bits[0] ^ 1\n"),
+        (DEMO, "def _my_crc(x):\n    x ^= x >> 1\n    return x\n"),
+        (DEMO, "import zlib\nc = zlib.crc32(data)\n"),
+        (DEMO, "from binascii import crc_hqx as f\nc = f(data, 0)\n"),
+        (DEMO, "peak = np.correlate(llr, sync_word)\n"),
+        (DEMO, "peak = np.correlate(\n    llr,\n    asm_bits(),\n)\n"),
+        (DEMO, "data = rx[d.field_off(2) : d.field_off(2) + 64]\n"),
+        (DEMO, "data = rx[\n    d.field_off(2)\n    : end\n]\n"),
+        ("docs/guide/a.md", FENCED.format("f = SyncFinder(asm)")),
+        ("docs/gallery/a.md", FENCED.format(">>> f = SyncFinder(asm)")),
+        ("example-projects/a/main.cpp", "h = dp_syncword_find (f, b, n);\n"),
+        ("native/examples/a_demo.c", "static uint16_t" + C_CRC),
+        ("native/examples/a_demo.c", "uint16_t" + C_CRC),
+        ("native/examples/a_demo.c", "h = dp_syncword_find\n  (f, b, n);\n"),
+        (
+            HEADER,
+            " * @code\n * f = dp_syncword_create (word, 32);\n * @endcode\n",
+        ),
+        ("src/doppler/a/a.pyi", "    >>> f = SyncFinder(asm)\n"),
+    ],
+)
+def test_a_hand_made_frame_search_fails(
+    tmp_path: Path, rel: str, body: str
+) -> None:
+    """Each way of finding or cutting a frame by hand, where a user would
+    copy it from, is refused and names the reader instead (doppler#4224)."""
+    r = _run(tmp_path, body, rel)
+    assert r.returncode == 1, r.stdout
+    assert f"[frame] {rel}:" in r.stdout
+    assert "FrameReader" in r.stdout
+
+
+@pytest.mark.parametrize(
+    ("rel", "body"),
+    [
+        ("docs/guide/a.md", "`SyncFinder(asm)` finds a marker.\n"),
+        ("docs/guide/a.md", "```text\nSyncFinder(asm)\n```\n"),
+        (DEMO, "# SyncFinder(asm) finds it\n"),
+        (DEMO, "bad[d.field_off(1)] ^= 1\n"),
+        (DEMO, "def with_crc(octets):\n    return fecf(octets)\n"),
+        (DEMO, "def crc_rate(rows):\n    return rows.mean()\n"),
+        (DEMO, "def crc_line(ax, passed):\n    ax.plot(passed)\n"),
+        (DEMO, "np.correlate(noise, taps)\n"),
+        (DEMO, "np.correlate(async_rx, code)\n"),
+        (DEMO, "np.correlate(symsync_out, taps)\n"),
+        (DEMO, "np.correlate(plasma, w)\n"),
+        (DEMO, "np.correlate(rx, code)  # the sync comes later\n"),
+        (DEMO, 'np.correlate(rx, code, mode="sync")\n'),
+        (DEMO, '"""One line.\n\nSyncFinder(asm) finds a marker.\n"""\n'),
+        (DEMO, 'print("SyncFinder(asm) finds a marker")\n'),
+        ("docs/guide/a.md", FENCED.format(">>> f(1)\nSyncFinder(asm)")),
+        ("native/examples/a_demo.c", 'puts ("dp_syncword_find (f, b)");\n'),
+        ("native/examples/a_demo.c", "f (x); /* dp_syncword_find (f, b) */\n"),
+        (
+            "native/examples/a_demo.c",
+            "static int crc_failures (const int *ok, int n)\n"
+            "{\n  return n - ok[0];\n}\n",
+        ),
+        ("native/examples/a_demo.c", "int crc_ok (const uint8_t *b);\n"),
+        (HEADER, "int dp_syncword_find (void *s, int n);\n"),
+        ("src/doppler/tests/test_a.py", "f = SyncFinder(asm)\n"),
+        ("native/tests/a/test_a_core.c", "f = dp_syncword_create (w, 32);\n"),
+    ],
+)
+def test_what_is_no_frame_search_passes(
+    tmp_path: Path, rel: str, body: str
+) -> None:
+    """Prose, a damaged bit, a declaration, a name that only looks like a
+    marker's or a CRC's, and the tests of the parts."""
+    r = _run(tmp_path, body, rel)
+    assert r.returncode == 0, r.stdout
+
+
+def test_the_frame_list_only_shrinks(tmp_path: Path) -> None:
+    """An entry for a search that has moved to the reader is refused."""
+    gone = f"frame::{DEMO}::f = SyncFinder(asm) | x\n"
+    r = _run(tmp_path, "r = FrameReader(d)\n", DEMO, gone)
+    assert r.returncode == 1
+    assert "gone stale" in r.stdout
+
+
+@pytest.mark.parametrize(
+    ("rel", "body", "line"),
+    [
+        ("docs/guide/a.md", FENCED.format("f = SyncFinder(asm"), 4),
+        (HEADER, " * @code\n * >>> f = Sync Finder(asm)\n * @endcode\n", 2),
+        ("src/doppler/a/a.pyi", "    >>> f = Sync Finder(asm)\n", 1),
+    ],
+)
+def test_a_block_that_does_not_parse_is_refused(
+    tmp_path: Path, rel: str, body: str, line: int
+) -> None:
+    """The marker cannot read it, so it says so and does not pass it over."""
+    r = _run(tmp_path, body, rel)
+    assert r.returncode == 1, r.stdout
+    assert f"[frame] {rel}:{line}\n" in r.stdout
+    assert "does not parse" in r.stdout
+
+
+def test_a_new_frame_violation_needs_the_number_raised(
+    tmp_path: Path,
+) -> None:
+    """The list says how many of its entries are debt. An entry more, or one
+    gone and the number left, is refused; an exception with its reason is
+    not counted."""
+    body = "f = SyncFinder(asm)\n"
+    owed = f"frame::{DEMO}::f = SyncFinder(asm) | VIOLATION: later\n"
+    safe = owed.replace("VIOLATION: later", "SAFE: it explains the search")
+    for said, entry, passes in (
+        (1, owed, True),
+        (0, owed, False),
+        (2, owed, False),
+        (0, safe, True),
+        (1, safe, False),
+    ):
+        root = tmp_path / f"{said}{passes}{entry is safe}"
+        r = _run(root, body, DEMO, f"# frame VIOLATIONS: {said}\n{entry}")
+        assert (r.returncode == 0) is passes, r.stdout
+        assert passes or "only falls" in r.stdout
+
+
+@pytest.mark.parametrize("git", [True, False])
+def test_what_git_ignores_is_not_read(tmp_path: Path, git: bool) -> None:
+    """A checkout where `make plot` ran holds a `.venv` and a `build` in the
+    project's folder. Neither is ours to judge, and the project's own file
+    beside them still is, though it is new and not yet added."""
+    project = "example-projects/a"
+    if git:
+        subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+        (tmp_path / ".gitignore").write_text(".venv/\nbuild/\n")
+    crc = "def crc32(data):\n    return data[0] ^ 1\n"
+    for rel in (".venv/lib/python3.14/site-packages/zlibs.py", "build/x.py"):
+        r = _run(tmp_path, crc, f"{project}/{rel}")
+        assert r.returncode == 0, r.stdout
+    r = _run(tmp_path, crc, f"{project}/plot.py")
+    assert r.returncode == 1
+    assert r.stdout.count("[frame]") == 1
+    assert f"[frame] {project}/plot.py:1" in r.stdout

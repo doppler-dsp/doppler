@@ -1,18 +1,19 @@
 /* dp_once and the lazily built tables it guards (doppler#2328).
  *
- * The library builds five tables on first use: the AWGN and LO sine LUTs,
- * the built-in resampler bank (doppler#3775), the CCSDS marker's bits and
- * its Reed-Solomon field tables. All but the resampler's used to be
- * guarded by a plain `ready` flag (rs.c by a private pthread_once), and two
- * threads making their first object at once raced: one could see the flag
- * set and read a table still being written. Plan.prepare's parallel builds
- * and any GIL-free caller do exactly that.
+ * The library builds six tables on first use: the AWGN and LO sine LUTs,
+ * the built-in resampler bank (doppler#3775), the CCSDS marker's bits, its
+ * Reed-Solomon field tables and the shared CCSDS 415 frame description. All
+ * but the resampler's used to be guarded by a plain `ready` flag (rs.c by a
+ * private pthread_once), and two threads making their first object at once
+ * raced: one could see the flag set and read a table still being written.
+ * Plan.prepare's parallel builds and any GIL-free caller do exactly that.
  *
  * 1. The FIRST use of every table, from several threads at once, in a fresh
  *    process (this is the first thing the program does). Every thread's
  *    output must equal a serial reference built afterwards: an AWGN draw, an
- *    LO tone, a resampled click, and a whole CCSDS frame, encoded (the R-S
- *    tables) and described (the marker's bits). Under `make test-tsan` a
+ *    LO tone, a resampled click, a whole CCSDS frame, encoded (the R-S
+ *    tables) and described (the marker's bits), and a CCSDS 415 frame put
+ *    together from the shared description. Under `make test-tsan` a
  *    guard that is not a happens-before edge is reported even when the
  *    outputs happen to agree, which is the proof: put a plain flag back in
  *    awgn_core.c and TSan names the race.
@@ -20,6 +21,7 @@
  *    finished.
  */
 #include "doppler/awgn/awgn_core.h"
+#include "doppler/ccsds/ccsds_415_frame.h"
 #include "doppler/ccsds_tm/ccsds_tm.h"
 #include "doppler/ccsds_tm/ccsds_tm_frame.h"
 #include "doppler/conv/conv_core.h"
@@ -50,7 +52,11 @@ typedef struct
   uint8_t marker[DP_CCSDS_TM_ASM_BITS];
   uint8_t sym[MAX_SYM];
   size_t  nsym;
-  int     ok;
+  /* a CCSDS 415 frame, and the description it came from */
+  uint8_t                    f415[1024];
+  size_t                     n415;
+  const dp_wfm_frame_desc_t *d415;
+  int                        ok;
 } job_t;
 
 static atomic_int arrived;
@@ -75,7 +81,7 @@ info_block (uint8_t *frame, uint8_t *bits)
       bits[i * 8u + b] = (uint8_t)((frame[i] >> (7u - b)) & 1u);
 }
 
-/* One thread's first use of all five tables. */
+/* One thread's first use of all six tables. */
 static void
 first_use (job_t *j)
 {
@@ -112,6 +118,10 @@ first_use (job_t *j)
     memcpy (j->marker, d.field[0].seq.bits, sizeof j->marker);
   else
     j->ok = 0;
+
+  j->d415 = dp_ccsds_415_frame_default ();
+  j->n415 = dp_wfm_frame_assemble_data (j->d415, NULL, bits, j->f415,
+                                        sizeof j->f415);
 }
 
 DP_THREAD_FN (worker, arg)
@@ -162,6 +172,11 @@ check_first_use_from_many_threads (void)
                         == 0,
                     "a frame described first, concurrently, carries the "
                     "whole marker");
+      DP_CHECK_MSG (jobs[i].n415 == ref.n415 && ref.n415 > 0
+                        && memcmp (jobs[i].f415, ref.f415, ref.n415) == 0,
+                    "a CCSDS 415 frame sent first, concurrently, from the "
+                    "shared description equals a serial one");
+      DP_CHECK_MSG (jobs[i].d415 == ref.d415, "and they share one");
     }
   return 0;
 }

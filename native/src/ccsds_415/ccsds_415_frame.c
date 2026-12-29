@@ -5,7 +5,9 @@
  * description, which knows nothing about CCSDS.
  */
 #include "doppler/ccsds/ccsds_415_frame.h"
+#include "doppler/dp_once.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 /* `v`'s low `n` bits into `out`, one a byte, most significant first: the
@@ -123,6 +125,28 @@ dp_ccsds_415_frame_desc (dp_ccsds_415_frame_t           *f,
       return -1;
     }
   return 0;
+}
+
+/* The shared description, and the bits it borrows, in one struct that never
+   moves. */
+static dp_ccsds_415_frame_t default_frame;
+static dp_once_t            default_once = DP_ONCE_INIT;
+
+static void
+default_build (void)
+{
+  /* The defaults and the shortest frame are inside every bound. */
+  if (dp_ccsds_415_frame_desc (&default_frame, NULL, DP_CCSDS_415_DATA_MIN,
+                               NULL)
+      != 0)
+    abort ();
+}
+
+const dp_wfm_frame_desc_t *
+dp_ccsds_415_frame_default (void)
+{
+  dp_once (&default_once, default_build);
+  return &default_frame.desc;
 }
 
 size_t

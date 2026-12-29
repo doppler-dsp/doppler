@@ -681,6 +681,7 @@
 * **dp\_ccsds\_415\_point** ([**ccsds\_415.h**](ccsds__415_8h.md))
 * **dp\_ccsds\_415\_rx** ([**ccsds\_415.h**](ccsds__415_8h.md))
 * **dp\_ccsds\_415\_scene** ([**ccsds\_415.h**](ccsds__415_8h.md))
+* **dp\_ccsds\_415\_frame\_default** ([**ccsds\_415\_frame.h**](ccsds__415__frame_8h.md))
 * **dp\_ccsds\_415\_frame\_desc** ([**ccsds\_415\_frame.h**](ccsds__415__frame_8h.md))
 * **dp\_ccsds\_415\_period** ([**ccsds\_415\_frame.h**](ccsds__415__frame_8h.md))
 * **dp\_asm\_bits** ([**ccsds\_core.h**](ccsds__core_8h.md))

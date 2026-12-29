@@ -61,6 +61,7 @@ _One period of the CCSDS 415.1-B-1 point's stimulus as a frame description: the 
 
 | Type | Name |
 | ---: | :--- |
+|  const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* | [**dp\_ccsds\_415\_frame\_default**](#function-dp_ccsds_415_frame_default) (void) <br>_The 415.1-B-1 frame as a receiver needs it: one description, shared by every caller, of a frame whose length each header gives._  |
 |  int | [**dp\_ccsds\_415\_frame\_desc**](#function-dp_ccsds_415_frame_desc) ([**dp\_ccsds\_415\_frame\_t**](structdp__ccsds__415__frame__t.md) \* f, const [**dp\_ccsds\_415\_frame\_cfg\_t**](structdp__ccsds__415__frame__cfg__t.md) \* cfg, size\_t data\_octets, const char \*\* why) <br>_Describe one period of the 415.1-B-1 stimulus with a frame of_ `data_octets` _data octets._ |
 |  size\_t | [**dp\_ccsds\_415\_period**](#function-dp_ccsds_415_period) (const [**dp\_ccsds\_415\_frame\_cfg\_t**](structdp__ccsds__415__frame__cfg__t.md) \* cfg, const uint8\_t \* data, size\_t data\_octets, uint8\_t \* out, size\_t max\_out, size\_t \* data\_off, const char \*\* why) <br>_Assemble one period of the 415.1-B-1 stimulus: the gap, the acquisition and start sequences and one TC transfer frame whose data field is_ `data` _._ |
 
@@ -160,6 +161,54 @@ if (dp_ccsds_415_frame_desc (&f, &cfg, 17, NULL) != 0
     
 ## Public Functions Documentation
 
+
+
+
+### function dp\_ccsds\_415\_frame\_default 
+
+_The 415.1-B-1 frame as a receiver needs it: one description, shared by every caller, of a frame whose length each header gives._ 
+```C++
+const dp_wfm_frame_desc_t * dp_ccsds_415_frame_default (
+    void
+) 
+```
+
+
+
+It is what [**dp\_ccsds\_415\_frame\_desc()**](ccsds__415__frame_8h.md#function-dp_ccsds_415_frame_desc) builds with [**DP\_CCSDS\_415\_FRAME\_CFG\_DEFAULTS**](ccsds__415__frame_8h.md#define-dp_ccsds_415_frame_cfg_defaults). It is built on the first call, by whichever thread that is, and stays for the life of the program: there is nothing to free, and it cannot fail.
+
+
+It is for reading frames. A frame reader or a receiver takes the length of each frame from its header, so the [**DP\_CCSDS\_415\_DATA\_MIN**](ccsds__415__frame_8h.md#define-dp_ccsds_415_data_min) octet this one is built with does not matter. To send a frame, use [**dp\_ccsds\_415\_period()**](ccsds__415__frame_8h.md#function-dp_ccsds_415_period), or [**dp\_ccsds\_415\_frame\_desc()**](ccsds__415__frame_8h.md#function-dp_ccsds_415_frame_desc) with your own length.
+
+
+
+
+**Returns:**
+
+The description; never NULL. The bits its fields borrow last as long as it does.
+
+
+
+```C++
+#include <doppler/doppler.h>
+#include <stdio.h>
+
+int
+main (void)
+{
+  dp_frame_reader_state_t *reader = dp_frame_reader_create (
+      dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
+  printf ("%d\n", dp_frame_reader_get_max_errors (reader)); // 1
+  dp_frame_reader_destroy (reader);
+  return 0;
+}
+```
+ 
+
+
+        
+
+<hr>
 
 
 

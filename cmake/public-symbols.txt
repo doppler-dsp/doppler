@@ -533,6 +533,7 @@ dp_ccsds415_point function
 dp_ccsds415_scene function
 dp_ccsds_415_chip_rate function
 dp_ccsds_415_cn0 function
+dp_ccsds_415_frame_default function
 dp_ccsds_415_frame_desc function
 dp_ccsds_415_period function
 dp_ccsds_415_point function

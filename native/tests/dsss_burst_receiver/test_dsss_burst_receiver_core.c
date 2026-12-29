@@ -1505,13 +1505,20 @@ test_both_ends_of_the_doppler_range (void)
           DP_CHECK_MSG (found == 2, "both bursts decode, min_gap apart");
         }
 
-  /* A carrier inside its own Doppler range is no carrier. */
-  const char *why = NULL;
-  DP_CHECK (dp_dsss_burst_receiver_create_desc (
-                acq_code (), ACQ_SF, data_code (), DATA_SF, &d[0], REPS, SPC,
-                1.0e6, 55.0, 0.0, 1e-3, 0.9, range, 0.0, 10, &why)
-            == NULL);
-  DP_CHECK_MSG (why && strstr (why, "carrier_hz"), "and the reason names it");
+  /* A carrier inside its own Doppler range is no carrier, and a negative one
+     is a mistake, not "none given". */
+  static const double bad[] = { 1.0, -1.0, -5000.0 };
+  for (int k = 0; k < 3; k++)
+    {
+      const char *why = NULL;
+      DP_CHECK (dp_dsss_burst_receiver_create_desc (
+                    acq_code (), ACQ_SF, data_code (), DATA_SF, &d[0], REPS,
+                    SPC, 1.0e6, 55.0, 0.0, 1e-3, 0.9, bad[k] * range, 0.0, 10,
+                    &why)
+                == NULL);
+      DP_CHECK_MSG (why && strstr (why, "carrier_hz"),
+                    "and the reason names it");
+    }
   return 0;
 }
 

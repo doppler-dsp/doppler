@@ -22,10 +22,9 @@ The receiver takes the frame description the transmitter was given. It then give
 ```text
 rx = Ccsds415Receiver(code)              # the 415 frame is its default
 symbols = rx.steps(x)                    # as today
-for f in rx.frames():                    # those that ended in this call
-    if f.crc_ok:
-        use(f.data, f.at)                # the payload, decoded
-rx.frame_meter.fer()                     # counts, with their interval
+for f in rx.frames():                    # the good ones that ended in this call
+    use(f.data, f.at)                    # the payload, decoded
+rx.fer()                                 # the frame error rate, with its interval
 ```
 
 The pool gives the same for each receiver: `pool.frames(i)`.
@@ -131,13 +130,13 @@ A simpler rule, no second count inside a frame already counted, was refused: in 
 
 **Data may hold the start sequence as often as it likes.** All starts share the one store of symbols, and a start costs work only when its length is in and when its end is. No start is dropped for a limit on their number.
 
-**A frame with no check** in its description is given out as not checked, never as good: -1, as `crc_ok()` has it today.
+**A frame with no check** in its description is given out as not checked, never as good: `f.passed` and `f.checked` are 0, as `check()` has it.
 
 **`f.at` is the input sample** of the start sequence's first symbol, in whole samples, like the telemetry. The receiver knows only the code period unless it records each symbol's sample, so the cost is measured first.
 
 **In the pool** each receiver has a row for its frames, as it has for its symbols. A receiver is called 16 times in one step of the pool, so frames kept for one call only would be lost.
 
-`FrameMeter` keeps the counts. The C++ example project has 298 lines for all of this today.
+`good_frames` and `bad_frames` are the counts, and `fer()` is worked out from them by a `FrameMeter` inside. The C++ example project has 298 lines for all of this today.
 
 ## What does not change
 

@@ -11400,7 +11400,7 @@ _ref_feed (dp_async_dsss_receiver_state_t *rx, const float _Complex *x,
 
 static double
 _ref_run (const uint8_t *code, const uint8_t *bits, size_t n_sym, double sign,
-          size_t window, uint32_t seed, int *known, int *pol)
+          size_t window, uint32_t seed, int *known, int *pol, size_t *declared)
 {
   const size_t    sf = 1023, spc = 2;
   const double    chip = dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_HI);
@@ -11454,6 +11454,9 @@ _ref_run (const uint8_t *code, const uint8_t *bits, size_t n_sym, double sign,
   *known = dp_async_dsss_receiver_get_polarity_known (rx);
   *pol   = dp_async_dsss_receiver_get_polarity (rx);
   dp_async_dsss_receiver_destroy (rx);
+  /* Where it was declared: a call is one code period, so at most one symbol,
+     and the one that declared is output k_det - 1. */
+  *declared = k_det ? base + k_det - 1 : SIZE_MAX;
   free (dsym);
   free (syms);
   free (x);
@@ -11497,40 +11500,53 @@ _test_reference_resolves_the_inverted_start (void)
     dp_air_free (&air);
   }
 
-  /* A start-and-seed sweep. The carrier's lock point, 0 or pi, is set by the
+  /* Declared on data, the sign would be a guess: so each is declared by a
+     symbol of a window. Sabotage: adr_ref_detect() without its transition
+     count -> declared among the data.
+
+     A start-and-seed sweep. The carrier's lock point, 0 or pi, is set by the
      noise, so no fixed seed is a reliable inverted start: the sweep must
      SEE both polarities before the flip is credited. Every run must
      resolve (raw BER under 5%, delivered sign correct) and every run must
      find its window. The sabotages are caught here: a never-flip leaves the
      inverted runs scoring about 0.98, an always-flip the upright ones. */
-  int n_pos = 0, n_neg = 0;
+  int    n_pos = 0, n_neg = 0;
+  size_t first = SIZE_MAX, last = 0;
   for (uint32_t seed = 0x51ced00du; seed < 0x51ced00du + 4u; seed++)
     for (int s = 0; s < 2; s++)
       {
         const double sign  = s ? -1.0 : 1.0;
         int          known = 0, pol = 0;
+        size_t       at = 0;
         const double ber
             = _ref_run (code, bits, n_sym, sign, DP_CCSDS_415_CODE_ONLY_SYM,
-                        seed, &known, &pol);
+                        seed, &known, &pol, &at);
         DP_CHECK (known == 1);
+        DP_CHECK_MSG (at % frame < n_code,
+                      "the sign is declared inside a code-only window");
+        first = at % frame < first ? at % frame : first;
+        last  = at % frame > last ? at % frame : last;
         DP_CHECK (ber < 0.05);
         if (pol < 0)
           n_neg++;
         else
           n_pos++;
       }
-  printf ("  code-only reference sweep: %d runs with an upright lock, %d "
-          "inverted; every run resolved\n",
-          n_pos, n_neg);
+  printf (
+      "  code-only reference sweep: %d runs with an upright lock, %d "
+      "inverted; every run resolved, at symbols %zu to %zu of a %zu-symbol "
+      "window\n",
+      n_pos, n_neg, first, last, n_code);
   DP_CHECK (n_pos > 0 && n_neg > 0); /* both polarities exercised */
 
   /* A stream with no code-only window never detects one, so it never
      flips: random data over the same receiver. */
   for (size_t i = 0; i < n_sym; i++)
     bits[i] = (uint8_t)(dp_xs32 (&st) & 1u);
-  int k_none = 0, p_none = 0;
+  int    k_none = 0, p_none = 0;
+  size_t at_none = 0;
   (void)_ref_run (code, bits, n_sym, -1.0, DP_CCSDS_415_CODE_ONLY_SYM,
-                  0x51ced00du, &k_none, &p_none);
+                  0x51ced00du, &k_none, &p_none, &at_none);
   DP_CHECK (k_none == 0 && p_none == 1);
 
   free (pay);
@@ -13428,15 +13444,17 @@ _test_tlm_epoch_axis (void)
  * bytes, and at each change of stage, coast or attachment and at the end so is
  * the whole state. Both 415 carriers.
  *
- * Each stage is required to have been reached, with its own probes emitting,
- * or the comparison says nothing about it.
+ * Each stage is required to have been reached, and every probe attached from
+ * the start to have written a record: this is the one run that has every
+ * stage in it, so a probe silent here is one nobody will ever see move.
  *
  * Sabotages, each a probe that writes into the loop it reads, and red here:
  * the code loop's steer set storing its kp * e into last_error -> the state;
  * the ".coast" emit adding to the carrier's held frequency -> the state in
  * the coast; one count of its NCO's phase there -> the symbols; the attach
  * zeroing the code loop's integrator -> the symbols of the receiver attached
- * in mid-track, and not those of the one attached from the start. */
+ * in mid-track, and not those of the one attached from the start. And a probe
+ * registered and never emitted, ".release" say -> its name. */
 #define PR_TRACK_S 0.30 /* tracked before the first absence */
 #define PR_AWAY_S 0.05
 #define PR_BACK_S 0.10
@@ -13591,12 +13609,11 @@ _probes_change_nothing_at (const uint8_t *code, double fc)
           fc / 1e9, n_syms, n_blobs, (double)at / fs);
   DP_CHECK_MSG (end != UINT64_MAX && at >= end, "released, and searching");
   DP_CHECK (refined && coasted && step == 3 && n_syms > 500);
-  /* Each stage's sets emitted: the search, the refine, the loops. */
+  for (uint32_t i = 0; i < t[1]->n_probes; i++)
+    DP_CHECK_MSG (t[1]->probes[i].emitted > 0, t[1]->probes[i].name);
   DP_CHECK (looks > 0);
   DP_CHECK_MSG (_pr_emitted (t[1], "rx.acq.stat") > looks,
                 "the search after the release decided too");
-  DP_CHECK (_pr_emitted (t[1], "rx.ref_fine.hz") > 0);
-  DP_CHECK (_pr_emitted (t[1], "rx.code.steer.e") > 0);
   DP_CHECK (_pr_emitted (t[2], "rx.code.steer.e") > 0);
   DP_CHECK (dp_tlm_dropped (t[1]) == 0 && dp_tlm_dropped (t[2]) == 0);
   for (int k = 1; k < PR_N; k++)

@@ -570,6 +570,93 @@ test_good_end_only_grows (void)
   return 0;
 }
 
+/* Whether S holds `frame` at `at`, its marker with the errors allowed. */
+static int
+frame_at (size_t at, const uint8_t *frame, size_t len, int max_errors)
+{
+  int d = 0;
+  for (int i = 0; i < 16; i++)
+    d += S[at + (size_t)i] != frame[i];
+  return d <= max_errors && memcmp (S + at + 16, frame + 16, len - 16) == 0;
+}
+
+/* One symbol lost, or read twice, anywhere from the run before a frame to its
+   last bit: a receiver's symbol slip. In the gap or the acquisition sequence
+   it costs nothing. In the data or the check that one frame is bad, and in the
+   marker or the header it is bad or not seen, but for a slip that costs the
+   marker no more than the error allowed in it. The frames on either side are
+   read each time, once, in their place with their own data.
+   Sabotage: no start looked for inside an open frame -> a slip that makes the
+   length longer takes the next frame with it. */
+static int
+test_symbol_slip (void)
+{
+  enum
+  {
+    K      = 24,
+    PERIOD = LEAD + HDR + 8 * K + 16,
+    LEN    = PERIOD - LEAD
+  };
+  static uint8_t whole[3 * PERIOD], sent[3][8 * K], got[8 * K];
+  n_s = 0;
+  for (unsigned i = 0; i < 3; i++)
+    put_415 (K, i, 0, LEAD, NULL, sent[i]);
+  DP_REQUIRE (n_s == sizeof whole);
+  memcpy (whole, S, sizeof whole);
+
+  dp_frame_reader_state_t *r = reader_415 ();
+  DP_REQUIRE (r != NULL);
+  size_t n_kept = 0, n_lost = 0, n_bad = 0;
+  for (size_t twice = 0; twice < 2; twice++)
+    for (size_t k = PERIOD; k < 2 * PERIOD; k++)
+      {
+        const size_t rest = k + 1 - twice; /* bit k again, or not at all */
+        n_s               = 0;
+        put (whole, k + twice, 0);
+        put (whole + rest, sizeof whole - rest, 0);
+
+        /* The middle frame's bits, where it was or one bit along. */
+        const size_t was   = PERIOD + LEAD;
+        const size_t along = was - 1 + 2 * twice;
+        const int    e     = r->max_errors;
+        const int    held  = frame_at (was, whole + was, LEN, e);
+        const int    kept  = held || frame_at (along, whole + was, LEN, e);
+        const size_t at[3] = { LEAD, held ? was : along, along + PERIOD };
+
+        dp_frame_reader_reset (r);
+        const size_t          n = dp_frame_reader_push (r, S, n_s);
+        dp_frame_reader_row_t row[3];
+        DP_REQUIRE_MSG (n == (kept ? 3u : 2u),
+                        "every frame but the one that slipped");
+        DP_REQUIRE (dp_frame_reader_frames (r, 0, row, 3) == n);
+        for (size_t i = 0; i < n; i++)
+          {
+            const size_t f = i && !kept ? 2 : i;
+            DP_CHECK (row[i].passed && row[i].at == at[f]);
+            DP_CHECK (dp_frame_reader_frame_data (r, i, got, sizeof got, NULL)
+                          == sizeof got
+                      && memcmp (got, sent[f], sizeof got) == 0);
+          }
+        dp_frame_reader_end (r);
+        const size_t bad = dp_frame_reader_get_bad_frames (r);
+        if (k < was)
+          DP_CHECK_MSG (kept && bad == 0, "a slip ahead of a frame is free");
+        else if (k >= was + HDR && !kept)
+          DP_CHECK_MSG (bad == 1, "a slip in the data is one bad frame");
+        else
+          DP_CHECK (bad <= !kept);
+        n_kept += (size_t)kept;
+        n_lost += (size_t)!kept;
+        n_bad += bad;
+      }
+  printf ("  a symbol lost, and one doubled, at each of %d places: the frame "
+          "read %zu times, not read %zu, and counted bad %zu of those\n",
+          (int)PERIOD, n_kept, n_lost, n_bad);
+  DP_CHECK (n_kept >= 2 * (size_t)LEAD && n_lost > (size_t)LEN);
+  dp_frame_reader_destroy (r);
+  return 0;
+}
+
 /* The longest frame there is, saved with one bit to come: a blob holds every
    bit that a start can still need. */
 static int
@@ -1177,11 +1264,11 @@ main (void)
 {
   if (test_known_frames () || test_bad_and_none () || test_inner_frame ()
       || test_at () || test_overlap () || test_good_end_only_grows ()
-      || test_saved_before_the_last_bit () || test_end_is_a_break ()
-      || test_fixed_fields () || test_against_oracle ()
-      || test_shared_properties () || test_telemetry_frame ()
-      || test_uplink_frame () || test_uplink_randomizer ()
-      || test_unchecked_and_refused ())
+      || test_symbol_slip () || test_saved_before_the_last_bit ()
+      || test_end_is_a_break () || test_fixed_fields ()
+      || test_against_oracle () || test_shared_properties ()
+      || test_telemetry_frame () || test_uplink_frame ()
+      || test_uplink_randomizer () || test_unchecked_and_refused ())
     return 1;
   DP_TEST_END ("frame_reader");
 }

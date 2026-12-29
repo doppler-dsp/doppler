@@ -174,7 +174,11 @@ object's entire diagnostic surface:
 | `est_rate_hz`        | chirp-rate estimate                         | zero, because `max_rate=0` switches that axis **off**    |
 | `demod_cn0_dbhz`     | C/N0 **measured** on the decoded symbols    | the scene's own C/N0, from the other side of the bound   |
 | `demod_timing_chips` | burst-start error the demod removed         | a fraction of a chip — acquisition resolves to a sample  |
-| `frame_valid`        | the frame's CRC-16 trailer checked out      | 1, on every burst                                        |
+| `frame_valid`        | every check in the frame came out good      | 1, on every burst                                        |
+
+A row also has what that check counted: `checked`, `units`, `ok`, `corrected`
+and `symbols`, as `FrameDesc.check()` names them.
+[The margin](#the-margin-shows-before-it-is-gone) uses them.
 
 <!-- docs-snippet: skip=an excerpt whose names (results, capture, truth) live in the example's namespace; the script itself is executed on every push by `make test-examples-python` -->
 
@@ -212,13 +216,14 @@ mentioning them:
 
 ## The receiver stops at hard and soft decisions
 
-The receiver knows one thing about a frame besides its length: that it ends
-in a CRC-16. `frame_valid` reports whether a window passed it, because that
-verdict decides whether the window owns its span
-([#1181](https://github.com/doppler-dsp/doppler/issues/1181)). The fields,
-the stages and what each covers are not physical-layer facts, so they live in
-a frame description one layer up, and the receiver carries no framing policy
-of its own ([#1022](https://github.com/doppler-dsp/doppler/issues/1022)).
+The receiver holds the frame's description. It takes the sync word and the
+length from it, and `frame_valid` is the description's own `check()`: its
+stages are undone on a copy, and every check has to come out good. That verdict
+decides whether a window owns its span
+([#1181](https://github.com/doppler-dsp/doppler/issues/1181)). The fields, the
+stages and what each covers live in the description, one layer up, and the
+receiver carries no framing policy of its own
+([#1022](https://github.com/doppler-dsp/doppler/issues/1022)).
 
 So the chain is three objects, each knowing one thing:
 
@@ -230,7 +235,7 @@ So the chain is three objects, each knowing one thing:
 
 `push()` returns **`frame_syms` bits per burst** — the frame as received,
 sync word first — and `llrs()` returns the same decisions as soft values.
-That is the whole output. Undoing the frame is a separate call, on the
+They are never repaired. Undoing the frame is a separate call, on the
 same description the transmitter was given:
 
 <!-- docs-snippet: skip=an excerpt whose names (ref_bits, desc) live in the example's namespace; the script itself is executed on every push by `make test-examples-python` -->
@@ -239,10 +244,9 @@ same description the transmitter was given:
 --8<-- "src/doppler/examples/dsss_burst_receiver_demo.py:deframe"
 ```
 
-- **A frame with no CRC stage** still decodes, but it is never
-    `frame_valid`: the receiver asks the description for the verdict, and
-    this one has none to give. `FrameDesc.check` then reports `units == 0`:
-    *carries no check* is not *the check failed*. The cost is that an
+- **A frame that nothing checks** still decodes, but it is never
+    `frame_valid`, and its event has `units == 0`: *carries no check* is not
+    *the check failed*. A randomizer alone checks nothing. The cost is that an
     unprotected burst never suppresses a detection inside its own span
     ([D3](../design/rx-frame-description.md#10-decided)).
 - **A randomiser** round-trips when both descriptions carry it; a receiver
@@ -252,6 +256,28 @@ same description the transmitter was given:
     that returns, `read_field_bits(deframe(frame), "payload")`. Measured on this chain: eight injected bit errors reach the
     payload when the description has no `rs` stage, and are gone when it
     has one.
+
+### The margin shows before it is gone
+
+A CRC says right or wrong. An outer code also says how much it had to repair,
+and the event carries it. Here is one frame with a Reed-Solomon code, which
+repairs up to 16 wrong octets, at three noise levels:
+
+<!-- docs-snippet: skip=an excerpt whose names (coded, receiver settings) live in the example's namespace; the script itself is executed on every push by `make test-examples-python` -->
+
+```python
+--8<-- "src/doppler/examples/dsss_burst_receiver_demo.py:margin"
+```
+
+```text
+Es/N0   12 dB   valid 1   1/1 codewords good    0 repaired
+Es/N0    6 dB   valid 1   1/1 codewords good    4 repaired
+Es/N0    3 dB   valid 0   0/1 codewords good    0 repaired
+```
+
+The first two frames are both valid. Only `symbols` tells them apart: the
+second is spending its margin. The third had more wrong octets than the code
+can repair, so it repaired none, and `ok` says so.
 
 What the receiver gained by giving all that up is that it can be pointed at
 *any* frame: it needs a template to correlate and a length to slice, and

@@ -101,6 +101,7 @@ _A frame's BIT layout, described once and read from both ends._ [More...](#detai
 |  int | [**dp\_wfm\_frame\_desc\_rx**](#function-dp_wfm_frame_desc_rx) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, uint8\_t \* sync, size\_t sync\_max, size\_t \* sync\_len, size\_t \* frame\_syms, const char \*\* why) <br>_What a receiver is told by a frame description: its sync word and its length._  |
 |  int | [**dp\_wfm\_frame\_field\_index**](#function-dp_wfm_frame_field_index) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const char \* name) <br>_Index of the field called_ `name` _, or -1._ |
 |  int | [**dp\_wfm\_frame\_fixed**](#function-dp_wfm_frame_fixed) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* preamble, size\_t reps, const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* sync, const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* payload, int crc) <br>_Describe the common frame:_ `[preamble x reps | sync | payload | crc]` _._ |
+|  [**dp\_wfm\_frame\_stage\_rx\_t**](structdp__wfm__frame__stage__rx__t.md) | [**dp\_wfm\_frame\_rx\_total**](#function-dp_wfm_frame_rx_total) (const [**dp\_wfm\_frame\_rx\_t**](structdp__wfm__frame__rx__t.md) \* rx) <br>_One frame's counts, summed over its stages._  |
 |  int | [**dp\_wfm\_frame\_set\_count**](#function-dp_wfm_frame_set_count) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const char \* name, const char \* first, const char \* last, unsigned unit\_bits, int offset) <br>_Make a field the count of others: a length in the frame itself._  |
 |  int | [**dp\_wfm\_frame\_set\_fixed**](#function-dp_wfm_frame_set_fixed) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const char \* name) <br>_Say that a field holds the described bits in every frame._  |
 |  int | [**dp\_wfm\_frame\_set\_marker**](#function-dp_wfm_frame_set_marker) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const char \* name) <br>_Name the field a receiver finds the frame by._  |
@@ -1610,6 +1611,43 @@ dp_wfm_frame_fixed (&d, NULL, 0, &sync, &data, 1);
 dp_wfm_frame_desc_layout (&d, &l);   // l.frame_bits == 13 + 16 + 16
 ```
  
+
+
+        
+
+<hr>
+
+
+
+### function dp\_wfm\_frame\_rx\_total 
+
+_One frame's counts, summed over its stages._ 
+```C++
+dp_wfm_frame_stage_rx_t dp_wfm_frame_rx_total (
+    const dp_wfm_frame_rx_t * rx
+) 
+```
+
+
+
+`units`, `ok`, `corrected` and `symbols` are the sums over the stages, and `checked` is how many stages were undone. `leading` is 0: the units of different stages do not follow each other.
+
+
+
+
+**Parameters:**
+
+
+* `rx` what [**dp\_wfm\_frame\_check**](wfm__frame_8h.md#function-dp_wfm_frame_check) wrote; must be non-NULL. 
+
+
+
+**Returns:**
+
+the sums. 
+
+
+
 
 
         

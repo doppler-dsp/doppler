@@ -13,6 +13,7 @@
  * repo forbids -- see just-makeit.toml's status_allow note and gh-730), so
  * a scaffolded test is converted to DP_CHECK/DP_REQUIRE on arrival.
  */
+#include "doppler/ccsds_tc/ccsds_tc.h"
 #include "doppler/dp_crc16.h"
 #include "doppler/dsss_burst_receiver/dsss_burst_receiver_core.h"
 #include "doppler/wfm/wfm_frame.h"
@@ -1636,6 +1637,170 @@ test_a_frame_with_no_crc_is_not_valid (void)
   return crc_none_case (8u, 0); /* below sync_len + 16 */
 }
 
+/* ── the verdict is the frame's own check (#4226) ────────────────────────
+ *
+ * One clean burst of each kind of frame, with @p flips of its payload bytes
+ * inverted on the way. Every stage is undone before the frame is judged, so a
+ * CRC under a randomizer passes and a repaired codeword counts as good; a
+ * frame that nothing checks is still not valid. The verdict decides who owns
+ * the span, so a good burst keeps it and any other gives it back. The bits
+ * push() returns are the ones received, errors included. */
+enum
+{
+  F_CRC  = 1,
+  F_RS   = 2,
+  F_BCH  = 4,
+  F_RAND = 8
+};
+
+static int
+verdict_case (unsigned kind, unsigned flips, const dp_dsss_br_event_t *want)
+{
+  enum
+  {
+    AT    = 5000,
+    N     = 160000,
+    BITS  = 223 * 8,
+    WIRE  = 255 * 8 + 64,
+    CHIPS = WIRE * DATA_SF + REPS * ACQ_SF
+  };
+  static uint8_t bits[BITS], sent[WIRE], chips[CHIPS], out[WIRE];
+  static float _Complex cap[N];
+  size_t n_pay = PAYLOAD;
+  if (kind & F_RS)
+    n_pay = BITS - (kind & F_CRC ? DP_WFM_FRAME_CRC_BITS : 0u);
+  if (kind & F_BCH)
+    n_pay = 56u;
+  dp_pn_state_t *pn = dp_pn_create (dp_pn_mls_poly (11), 1u, 11u, 0);
+  dp_pn_generate (pn, n_pay, bits, BITS);
+  dp_pn_destroy (pn);
+
+  dp_wfm_frame_desc_t d = { 0 };
+  const dp_wfm_seq_t  sync
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync_word (), .len = SYNC_LEN };
+  const dp_wfm_seq_t pay
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = n_pay };
+  const char *last = "payload";
+  int         k;
+  MUST (dp_wfm_frame_add_field (&d, "sync", &sync, 1) == 0);
+  MUST (dp_wfm_frame_add_field (&d, last, &pay, 1) == 1);
+  if (kind & F_CRC)
+    {
+      last = "crc";
+      MUST (dp_wfm_frame_add_derived (&d, last, DP_WFM_FRAME_CRC_BITS) >= 0);
+      MUST (dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "payload", last)
+            >= 0);
+    }
+  if (kind & F_RS)
+    {
+      last = "parity";
+      MUST (dp_wfm_frame_add_derived (&d, last, 32u * 8u) >= 0);
+      k = dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_RS, "payload", last);
+      MUST (k >= 0);
+      d.stage[k].depth = 1u;
+    }
+  if (kind & F_BCH)
+    {
+      last = "check";
+      MUST (dp_wfm_frame_add_derived (&d, last, 8u) >= 0);
+      MUST (dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_BCH, "payload", last)
+            >= 0);
+    }
+  if (kind & F_RAND)
+    {
+      k = dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_RANDOMISE, "payload", last);
+      MUST (k >= 0);
+      d.stage[k].depth = 1u;
+    }
+
+  dp_wfm_frame_ops_t ops;
+  dp_ccsds_tc_frame_ops (&ops, 1);
+  const size_t fsyms = dp_wfm_frame_assemble (&d, &ops, sent, sizeof sent);
+  const size_t nc
+      = dp_wfm_dsss_desc_chips (&d, &ops, acq_code (), ACQ_SF, REPS,
+                                data_code (), DATA_SF, chips, sizeof chips);
+  DP_REQUIRE (fsyms > 0 && nc > 0);
+  /* A flipped bit is a whole symbol inverted: every chip of it. */
+  for (unsigned f = 0; f < flips; f++)
+    {
+      const size_t at = SYNC_LEN + 8u * f;
+      sent[at] ^= 1u;
+      for (size_t c = 0; c < DATA_SF; c++)
+        chips[REPS * ACQ_SF + at * DATA_SF + c] ^= 1u;
+    }
+  uint32_t st = 4226u;
+  for (size_t i = 0; i < N; i++)
+    {
+      float re = (float)(0.02 * dp_gauss (&st));
+      float im = (float)(0.02 * dp_gauss (&st));
+      cap[i]   = re + im * I;
+    }
+  for (size_t i = 0; i < nc * SPC; i++)
+    cap[AT + i] += csign (chips[i / SPC]);
+
+  dp_dsss_burst_receiver_state_t *s = rx_from_desc (&d, 1e-3, 0.0);
+  DP_REQUIRE (s != NULL);
+  /* As far as the burst's window: noise behind it can cut others. */
+  const size_t end = AT + dp_dsss_burst_receiver_get_retain_span (s);
+  DP_REQUIRE (end <= N);
+  size_t got = 0;
+  for (size_t off = 0; off < end && got == 0; off += 777)
+    got = dp_dsss_burst_receiver_push (s, cap + off, 777, out, sizeof out);
+  DP_CHECK (got == fsyms);
+  DP_CHECK_MSG (memcmp (out, sent, fsyms) == 0,
+                "push() returns the frame as received");
+  dp_dsss_br_event_t ev[4];
+  DP_REQUIRE (dp_dsss_burst_receiver_events (s, 0, ev, 4u) == 1u);
+  DP_CHECK (ev[0].preamble_start == AT);
+  DP_CHECK (ev[0].frame_valid == want->frame_valid);
+  DP_CHECK (dp_dsss_burst_receiver_get_frame_valid (s)
+            == (want->frame_valid != 0));
+  DP_CHECK (ev[0].checked == want->checked);
+  DP_CHECK (ev[0].units == want->units);
+  DP_CHECK (ev[0].ok == want->ok);
+  DP_CHECK (ev[0].corrected == want->corrected);
+  DP_CHECK (ev[0].symbols == want->symbols);
+  DP_CHECK_MSG ((s->cap->suppress_until >= AT + s->burst_len)
+                    == (want->frame_valid != 0),
+                "a valid burst owns its span, and no other does");
+  dp_dsss_burst_receiver_destroy (s);
+  return 0;
+}
+
+static int
+test_the_verdict_is_the_frames_own_check (void)
+{
+  static const struct
+  {
+    unsigned           kind, flips;
+    dp_dsss_br_event_t want;
+  } T[] = {
+#define WANT(v, c, u, o, r, y)                                                \
+  {                                                                           \
+    .frame_valid = v, .checked = c, .units = u, .ok = o, .corrected = r,      \
+    .symbols = y                                                              \
+  }
+    { F_CRC, 0, WANT (1, 1, 1, 1, 0, 0) },
+    { F_CRC, 1, WANT (0, 1, 1, 0, 0, 0) },
+    { F_CRC | F_RAND, 0, WANT (1, 2, 1, 1, 0, 0) },
+    { F_CRC | F_RAND, 1, WANT (0, 2, 1, 0, 0, 0) },
+    { F_CRC | F_RS, 7, WANT (1, 2, 2, 2, 1, 7) },
+    { F_CRC | F_RS | F_RAND, 7, WANT (1, 3, 2, 2, 1, 7) },
+    { F_RS, 0, WANT (1, 1, 1, 1, 0, 0) },
+    { F_RS, 16, WANT (1, 1, 1, 1, 1, 16) }, /* all it can repair */
+    { F_RS, 17, WANT (0, 1, 1, 0, 0, 0) },
+    { F_CRC | F_RS, 17, WANT (0, 2, 2, 0, 0, 0) },
+    { F_BCH, 1, WANT (1, 1, 1, 1, 1, 1) },
+    { F_RAND, 0, WANT (0, 1, 0, 0, 0, 0) }, /* undone, finds nothing */
+    { 0, 0, WANT (0, 0, 0, 0, 0, 0) },
+#undef WANT
+  };
+  for (size_t i = 0; i < sizeof T / sizeof *T; i++)
+    if (verdict_case (T[i].kind, T[i].flips, &T[i].want))
+      return 1;
+  return 0;
+}
+
 /* ── one frame, two spellings of its description (#1620) ─────────────────
  *
  * What the receiver is told is a frame, not the way the description was
@@ -1959,6 +2124,8 @@ main (void)
   if (test_a_refused_window_is_not_a_burst ())
     return 1;
   if (test_both_ends_of_the_doppler_range ())
+    return 1;
+  if (test_the_verdict_is_the_frames_own_check ())
     return 1;
   if (test_a_frame_with_no_crc_is_not_valid ())
     return 1;

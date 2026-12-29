@@ -456,16 +456,11 @@ dp_frame_deframe (dp_frame_state_t *state, const uint8_t *rx_bits,
   memset (&rx, 0, sizeof rx); /* a refusal leaves it unwritten */
   (void)dp_wfm_frame_check (&state->d, &ops, out, &rx);
 
-  state->rx_checked = (int)rx.checked;
-  state->rx_units   = 0;
-  state->rx_ok      = 0;
-  state->rx_symbols = 0;
-  for (unsigned i = 0; i < rx.n_stages; i++)
-    {
-      state->rx_units += (int)rx.stage[i].units;
-      state->rx_ok += (int)rx.stage[i].ok;
-      state->rx_symbols += (int)rx.stage[i].symbols;
-    }
+  const dp_wfm_frame_stage_rx_t t = dp_wfm_frame_rx_total (&rx);
+  state->rx_checked               = t.checked;
+  state->rx_units                 = (int)t.units;
+  state->rx_ok                    = (int)t.ok;
+  state->rx_symbols               = (int)t.symbols;
   return state->dl.frame_bits;
 }
 
@@ -493,18 +488,14 @@ dp_frame_check (dp_frame_state_t *state, const uint8_t *rx_bits,
   const int verdict = dp_wfm_frame_check (&state->d, &ops, work, &rx);
   free (work);
 
-  out.passed  = verdict == 1; /* -1: nothing verified, so not passed */
-  out.stages  = rx.n_stages;
-  out.checked = rx.checked;
-  for (unsigned k = 0; k < rx.n_stages; k++)
-    {
-      if (!rx.stage[k].checked)
-        continue;
-      out.units += rx.stage[k].units;
-      out.ok += rx.stage[k].ok;
-      out.corrected += rx.stage[k].corrected;
-      out.symbols += rx.stage[k].symbols;
-    }
+  const dp_wfm_frame_stage_rx_t t = dp_wfm_frame_rx_total (&rx);
+  out.passed    = verdict == 1; /* -1: nothing verified, so not passed */
+  out.stages    = rx.n_stages;
+  out.checked   = rx.checked;
+  out.units     = t.units;
+  out.ok        = t.ok;
+  out.corrected = t.corrected;
+  out.symbols   = t.symbols;
   return out;
 }
 

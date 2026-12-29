@@ -250,6 +250,8 @@ extern "C"
   int dp_wfm_frame_check (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_ops_t *ops,
                        uint8_t *bits, dp_wfm_frame_rx_t *rx);
 
+  dp_wfm_frame_stage_rx_t dp_wfm_frame_rx_total (const dp_wfm_frame_rx_t *rx);
+
   int dp_wfm_frame_desc_crc_ok (const dp_wfm_frame_desc_t *d,
                              const uint8_t          *rx_bits);
 

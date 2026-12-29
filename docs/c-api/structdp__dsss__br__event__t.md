@@ -36,7 +36,9 @@ _One completed burst's event, as_ `events()` _hands it back._[More...](#detailed
 
 | Type | Name |
 | ---: | :--- |
+|  uint32\_t | [**checked**](#variable-checked)  <br> |
 |  double | [**cn0\_dbhz\_est**](#variable-cn0_dbhz_est)  <br> |
+|  uint32\_t | [**corrected**](#variable-corrected)  <br> |
 |  double | [**demod\_cn0\_dbhz**](#variable-demod_cn0_dbhz)  <br> |
 |  double | [**demod\_timing\_chips**](#variable-demod_timing_chips)  <br> |
 |  double | [**doppler\_hz\_est**](#variable-doppler_hz_est)  <br> |
@@ -44,7 +46,10 @@ _One completed burst's event, as_ `events()` _hands it back._[More...](#detailed
 |  double | [**est\_freq\_hz**](#variable-est_freq_hz)  <br> |
 |  double | [**est\_rate\_hz**](#variable-est_rate_hz)  <br> |
 |  uint8\_t | [**frame\_valid**](#variable-frame_valid)  <br> |
+|  uint32\_t | [**ok**](#variable-ok)  <br> |
 |  uint64\_t | [**preamble\_start**](#variable-preamble_start)  <br> |
+|  uint32\_t | [**symbols**](#variable-symbols)  <br> |
+|  uint32\_t | [**units**](#variable-units)  <br> |
 
 
 
@@ -101,6 +106,24 @@ push() returns the PAYLOADS of every burst it completed, concatenated; this is t
 
 
 
+### variable checked 
+
+```C++
+uint32_t dp_dsss_br_event_t::checked;
+```
+
+
+
+stages undone, as FrameCheck has it 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable cn0\_dbhz\_est 
 
 ```C++
@@ -110,6 +133,24 @@ double dp_dsss_br_event_t::cn0_dbhz_est;
 
 
 C/N0 estimate from the hit, dB-Hz. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable corrected 
+
+```C++
+uint32_t dp_dsss_br_event_t::corrected;
+```
+
+
+
+codewords that needed and received repair 
  
 
 
@@ -235,7 +276,25 @@ uint8_t dp_dsss_br_event_t::frame_valid;
 
 
 
-The frame passed its error detection. 
+1 when every check in the frame came out good, a repaired codeword included. 0 when one did not, or the frame has none. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ok 
+
+```C++
+uint32_t dp_dsss_br_event_t::ok;
+```
+
+
+
+checks that came out good 
  
 
 
@@ -254,6 +313,42 @@ uint64_t dp_dsss_br_event_t::preamble_start;
 
 
 Refined stream position of the preamble. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable symbols 
+
+```C++
+uint32_t dp_dsss_br_event_t::symbols;
+```
+
+
+
+symbol errors repaired: margin being spent 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable units 
+
+```C++
+uint32_t dp_dsss_br_event_t::units;
+```
+
+
+
+checks made: one a CRC, one a codeword; 0 when nothing in the frame can be checked 
  
 
 

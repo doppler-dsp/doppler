@@ -92,7 +92,7 @@ _DsssBurstReceiver — the burst chain composed in C._ [More...](#detailed-descr
 |  uint64\_t | [**dp\_dsss\_burst\_receiver\_get\_dropped**](#function-dp_dsss_burst_receiver_get_dropped) (const [**dp\_dsss\_burst\_receiver\_state\_t**](structdp__dsss__burst__receiver__state__t.md) \* state) <br>_Samples of look-back the capture discarded while a queued burst still needed them_  _never refused input, which push() does not do. A LOST BURST, not a statistic_ _a lifetime count that survives reset()._ |
 |  double | [**dp\_dsss\_burst\_receiver\_get\_est\_freq\_hz**](#function-dp_dsss_burst_receiver_get_est_freq_hz) (const [**dp\_dsss\_burst\_receiver\_state\_t**](structdp__dsss__burst__receiver__state__t.md) \* state) <br>_The demodulator's residual-frequency estimate, most recent burst._  |
 |  double | [**dp\_dsss\_burst\_receiver\_get\_est\_rate\_hz**](#function-dp_dsss_burst_receiver_get_est_rate_hz) (const [**dp\_dsss\_burst\_receiver\_state\_t**](structdp__dsss__burst__receiver__state__t.md) \* state) <br>_The demodulator's Doppler-rate estimate, most recent burst._  |
-|  bool | [**dp\_dsss\_burst\_receiver\_get\_frame\_valid**](#function-dp_dsss_burst_receiver_get_frame_valid) (const [**dp\_dsss\_burst\_receiver\_state\_t**](structdp__dsss__burst__receiver__state__t.md) \* state) <br>_Whether the most recent burst's frame passed its CRC._  |
+|  bool | [**dp\_dsss\_burst\_receiver\_get\_frame\_valid**](#function-dp_dsss_burst_receiver_get_frame_valid) (const [**dp\_dsss\_burst\_receiver\_state\_t**](structdp__dsss__burst__receiver__state__t.md) \* state) <br>_Whether the most recent burst's frame passed its check._  |
 |  size\_t | [**dp\_dsss\_burst\_receiver\_get\_min\_gap**](#function-dp_dsss_burst_receiver_get_min_gap) (const [**dp\_dsss\_burst\_receiver\_state\_t**](structdp__dsss__burst__receiver__state__t.md) \* state) <br>_Dead air a caller must leave BETWEEN bursts, edge to edge._  |
 |  uint64\_t | [**dp\_dsss\_burst\_receiver\_get\_n\_bursts**](#function-dp_dsss_burst_receiver_get_n_bursts) (const [**dp\_dsss\_burst\_receiver\_state\_t**](structdp__dsss__burst__receiver__state__t.md) \* state) <br>_Bursts demodulated over this receiver's lifetime._  |
 |  size\_t | [**dp\_dsss\_burst\_receiver\_get\_pending**](#function-dp_dsss_burst_receiver_get_pending) (const [**dp\_dsss\_burst\_receiver\_state\_t**](structdp__dsss__burst__receiver__state__t.md) \* state) <br>_Detections the capture holds whose burst has not yet completed._  |
@@ -260,7 +260,7 @@ dp_dsss_burst_receiver_state_t * dp_dsss_burst_receiver_create_desc (
 
 
 
-The sync word is the description's field 0, `frame_syms` its layout's length (both from [**dp\_wfm\_frame\_desc\_rx**](wfm__frame_8h.md#function-dp_wfm_frame_desc_rx)), and a frame's verdict is [**dp\_wfm\_frame\_desc\_crc\_ok**](wfm__frame_8h.md#function-dp_wfm_frame_desc_crc_ok) over the description, so a frame with no CRC stage is never valid (decision D3 of docs/design/rx-frame-description.md). The description is copied (without its sequences), so the caller may free it at once. This is the one constructor: acquisition, refine and demodulation composed behind one push(), with the look-back span DERIVED from the geometry rather than asked of the caller.
+The sync word is the description's field 0, `frame_syms` its layout's length (both from [**dp\_wfm\_frame\_desc\_rx**](wfm__frame_8h.md#function-dp_wfm_frame_desc_rx)), and a frame's verdict is [**dp\_wfm\_frame\_check**](wfm__frame_8h.md#function-dp_wfm_frame_check)'s with the kernels of both CCSDS links, so a frame with nothing to check is never valid (decisions D3 and D4 of docs/design/rx-frame-description.md). The description is copied (without its sequences), so the caller may free it at once. This is the one constructor: acquisition, refine and demodulation composed behind one push(), with the look-back span DERIVED from the geometry rather than asked of the caller.
 
 
 
@@ -280,7 +280,7 @@ The sync word is the description's field 0, `frame_syms` its layout's length (bo
 * `doppler_uncertainty` Doppler search half-range, Hz (0 = native, half a cycle a code period). 
 * `pfa` false-alarm probability, in (0, 1). 
 * `pd` detection probability, in (0, 1). 
-* `carrier_hz` the RF carrier, Hz: the chip clock then moves with the Doppler found, and the window captured for a burst holds the longest one in the range searched. 0 = the clock is taken as nominal. 
+* `carrier_hz` the RF carrier, Hz: the chip clock then moves with the Doppler found, and the window captured for a burst holds the longest one in the range searched. 0 = the clock is taken as nominal. Any other value must be above the Doppler range searched, which is `doppler_uncertainty` and at least half a cycle a code period. 
 * `max_rate` the Doppler rate expected, cycles/sample^2. 
 * `est_segments` partials per acquisition period. 
 * `why` on a NULL return, a static sentence naming the fix; may be `NULL`. 
@@ -362,7 +362,7 @@ Give it the preamble and payload spreading codes and the frame description the t
 * `doppler_uncertainty` Doppler search half-range, Hz (0 = native, half a cycle a code period). 
 * `pfa` false-alarm probability, in (0, 1). 
 * `pd` detection probability, in (0, 1). 
-* `carrier_hz` the RF carrier, Hz: the chip clock then moves with the Doppler found, and the window captured for a burst holds the longest one in the range searched. 0 = the clock is taken as nominal. 
+* `carrier_hz` the RF carrier, Hz: the chip clock then moves with the Doppler found, and the window captured for a burst holds the longest one in the range searched. 0 = the clock is taken as nominal. Any other value must be above the Doppler range searched, which is `doppler_uncertainty` and at least half a cycle a code period. 
 * `max_rate` the Doppler rate expected, cycles/sample^2. 
 * `est_segments` partials per acquisition period. 
 
@@ -438,6 +438,9 @@ size_t dp_dsss_burst_receiver_events (
 
 
 Row `i` describes the payload at `out[i*frame_syms ...]` of that push. A single push can complete many bursts and each needs its own event, so these are a list rather than the scalar read-backs  those still exist and still describe the LAST burst, but they cannot speak for the others.
+
+
+`checked`, `units`, `ok`, `corrected` and `symbols` are what the frame's own `check()` counts. With an outer code, `symbols` rises before frames are lost. The bits push() returned are as received, not repaired: `deframe()` gives the repaired ones.
 
 
 Valid until the next push(), reset() or set\_state(). Deliberately not serialized: it describes one call, and keeping it out of the blob is what holds state\_bytes() to a pure function of configuration.
@@ -798,7 +801,7 @@ Doppler rate, Hz/s.
 
 ### function dp\_dsss\_burst\_receiver\_get\_frame\_valid 
 
-_Whether the most recent burst's frame passed its CRC._ 
+_Whether the most recent burst's frame passed its check._ 
 ```C++
 bool dp_dsss_burst_receiver_get_frame_valid (
     const dp_dsss_burst_receiver_state_t * state
@@ -807,7 +810,7 @@ bool dp_dsss_burst_receiver_get_frame_valid (
 
 
 
-Always false for a frame description with no CRC stage. Cleared by reset(); not serialized.
+The verdict of the frame's own check(): its stages are undone, a codeword is repaired where it can be, and every check has to come out good. Always false for a frame with nothing to check. Cleared by reset(); not serialized.
 
 
 

@@ -15,7 +15,7 @@ stops being the caller's problem:
 - a bin->frequency fold that four call sites once restated three mutually
   inconsistent ways is now inside.
 
-Six properties are demonstrated, each with an assertion rather than a
+Seven properties are demonstrated, each with an assertion rather than a
 claim — exit 0 means measured, not merely run.
 
 **0. One description, three faces, one capture.** The frame is a
@@ -56,6 +56,10 @@ measurement.
 receiver stops at decisions. ``FrameDesc.check`` and ``read_field_bits``, on
 the object the transmitter was given, return the verdict and the payload.
 
+**6. The margin shows before it is gone.** The same link with a Reed-Solomon
+code at three noise levels: each event says how many symbols were repaired,
+and that number rises while every frame is still good.
+
 Four panels
 -----------
 Top left
@@ -95,6 +99,7 @@ import matplotlib.pyplot as plt
 from doppler.dsss import DsssBurstReceiver
 from doppler.wfm import (
     STAGE_CRC16,
+    STAGE_RS,
     Composer,
     FrameDesc,
     Segment,
@@ -458,7 +463,8 @@ for i, e in enumerate(events):
 
 # The scalars are not a second source: they ARE the last row.
 last = events[-1]
-for name in events.dtype.names:
+COUNTS = ("checked", "units", "ok", "corrected", "symbols")  # rows only
+for name in set(events.dtype.names) - set(COUNTS):
     assert getattr(rx_all, name) == last[name], (
         f"scalar {name} disagrees with the last event row — the scalars "
         "describe the most recent burst and nothing else"
@@ -471,12 +477,12 @@ print(
 
 # ── 5. the frames are checked against the description that sent them ─────
 # --8<-- [start:deframe]
-# The receiver stopped at decisions: `push()` handed back FRAME BITS and no
-# opinion about them (doppler#1022). The verdict and the payload need the
-# frame's description -- and it is the SAME object the transmitter was
-# given. `check()` reverses every checking stage and reports, and
-# `read_field_bits()` reads a field by its name. Each burst is one whole
-# frame, so nothing has to be found: that is `FrameReader`, for a stream.
+# `push()` handed back the frame's bits as received (doppler#1022). Reading
+# a field out of them needs the frame's description -- and it is the SAME
+# object the transmitter was given. `check()` gives the verdict the event
+# has, and `read_field_bits()` reads a field by its name. Each burst is one
+# whole frame, so nothing has to be found: that is `FrameReader`, for a
+# stream.
 deframed_ok, payloads = [], []
 for frame in ref_bits.reshape(N_BURSTS, FRAME_SYMS):
     deframed_ok.append(desc.check(frame).passed == 1)
@@ -484,12 +490,13 @@ for frame in ref_bits.reshape(N_BURSTS, FRAME_SYMS):
 
 sent = field_bits(PAYLOAD_SPEC)
 exact = sum(int(np.array_equal(p, sent)) for p in payloads)
-print("\nchecked against the description (the receiver has no opinion):")
+print("\nchecked against the description:")
 print(
     f"  {sum(deframed_ok)}/{N_BURSTS} frames check out, "
     f"{exact}/{N_BURSTS} payloads bit-exact"
 )
 assert all(deframed_ok), "every frame's CRC must check out"
+assert all(events["frame_valid"]), "and each event says the same"
 for k, got in enumerate(payloads):
     assert np.array_equal(got, sent), f"burst {k} payload is not exact"
 
@@ -500,6 +507,50 @@ bad[desc.field_off(desc.field_index("payload"))] ^= 1
 assert desc.check(bad).passed == 0, "a corrupted frame must fail its CRC"
 print("  -> one description: transmitted from, decided on, checked against.")
 # --8<-- [end:deframe]
+
+# ── 6. the margin shows before it is gone ───────────────────────────────────
+# --8<-- [start:margin]
+# A frame with an outer code: 223 octets of data and 32 of parity, one
+# codeword, which repairs up to 16 wrong octets.
+coded = FrameDesc()
+coded.add_field("sync", field_bits(SYNC_SPEC))
+coded.add_field("payload", field_bits("pn:1784:11:1"))
+coded.add_derived("parity", 32 * 8)
+coded.add_stage_over(STAGE_RS, "payload", "parity", depth=1)
+coded.build()
+
+print("\none coded frame at three noise levels:")
+seen = {}
+for esn0_db in (12.0, 6.0, 3.0):
+    x = Composer(
+        [
+            Segment(
+                type="dsss",
+                fs=FS,
+                snr=esn0_db,
+                snr_mode="esno",
+                seed=SEED,
+                sps=SPC,
+                acq_code=acq_code,
+                acq_reps=REPS,
+                data_code=data_code,
+                frame=coded,
+                off_samples=RETAIN_SPAN,
+            )
+        ]
+    ).compose()
+    rx = DsssBurstReceiver(acq_code, data_code, coded, reps=REPS, spc=SPC)
+    rx.push(x)
+    e = rx.events()[0]
+    seen[esn0_db] = e
+    print(
+        f"  Es/N0 {esn0_db:4.0f} dB   valid {e['frame_valid']}   "
+        f"{e['ok']}/{e['units']} codewords good   {e['symbols']:2d} repaired"
+    )
+# --8<-- [end:margin]
+assert seen[12.0]["frame_valid"] and seen[12.0]["symbols"] == 0
+assert seen[6.0]["frame_valid"] and 0 < seen[6.0]["symbols"] <= 16
+assert not seen[3.0]["frame_valid"] and seen[3.0]["ok"] < seen[3.0]["units"]
 
 # ── figure ──────────────────────────────────────────────────────────────────
 fig, ((ax0, ax1), (ax2, ax3)) = plt.subplots(2, 2, figsize=(12, 8.4))

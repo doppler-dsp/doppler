@@ -950,14 +950,14 @@ coverage policy had moved into `wfm/wfm_frame.h`, whose own header says it
 | frame    | `frame` (`wfm.Frame` / `FrameDesc`) | the fields, the stages, and the span each covers                    |
 | codes    | `conv`, `rs` via `ccsds_tm`'s ops   | the arithmetic a stage calls                                        |
 
-`push()` returns `frame_syms` bits per burst and `llrs()` the matching soft
-values. That is the entire output. `Frame.deframe()` is the receive
+`push()` returns `frame_syms` bits per burst, as received, and `llrs()` the
+matching soft values. The event has the verdict and the counts of the frame's
+own `check()` ([D4](rx-frame-description.md#10-decided)). `Frame.deframe()` is the receive
 counterpart of assembling one: it undoes the stages in place order and
 reports through `rx_ok` / `rx_units` / `rx_checked` / `rx_symbols`.
 
-**The receiver got smaller.** Gone: four constructor knobs, two read-backs,
-an event field, and the `ccsds_tm`/`conv`/`rs`/`wfm_frame` link line. What
-is left is what a demodulator is for.
+**The receiver got smaller.** Gone: four constructor knobs and two
+read-backs. No knob describes a frame: the description does.
 
 ### 10.2 Where the cover policy lives
 
@@ -981,7 +981,7 @@ transmitted at that position.
 every **emission**, and this promise was masked — a decoy ending just after
 a real burst began swallowed it (§2.10, lead 2100). The capture now holds
 the detections inside a span rather than dropping them, and this receiver
-checks its trailer in C and calls `dp_burst_capture_release()` on every window
+checks its frame in C and calls `dp_burst_capture_release()` on every window
 that fails, so the span is owned exactly by the frames that decoded. See
 [`burst-capture.md` §11.2](burst-capture.md) and #1181.
 

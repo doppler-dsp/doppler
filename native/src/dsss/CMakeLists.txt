@@ -66,6 +66,9 @@ target_link_libraries(dsss PRIVATE
     lock_combine_core
     correlation_core
     Threads::Threads
+    ccsds_tm_core
+    conv_core
+    rs_core
     burst_capture_core
     Python3::NumPy)
 target_include_directories(dsss PRIVATE ${CMAKE_SOURCE_DIR}/native/inc)

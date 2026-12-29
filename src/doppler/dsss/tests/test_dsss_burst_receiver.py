@@ -565,6 +565,30 @@ def test_an_outer_code_repairs_before_the_payload_is_read() -> None:
     assert d.rx_ok == d.rx_units, "and every check came out good"
 
 
+@pytest.mark.parametrize(
+    ("stages", "valid"),
+    [
+        ({}, 1),
+        ({"randomise": 1}, 1),
+        ({"payload_bits": 223 * 8, "crc": False, "rs_depth": 1}, 1),
+        ({"crc": False}, 0),
+        ({"crc": False, "randomise": 1}, 0),
+    ],
+    ids=["crc", "crc-randomizer", "rs", "nothing", "randomizer"],
+)
+def test_the_event_is_the_frames_own_check(stages, valid) -> None:
+    """`events()` has `check()`'s verdict and counts, for any frame."""
+    cap, _payload, rx_kw = _link(**stages)
+    rx = DsssBurstReceiver(**rx_kw)
+    bits = rx.push(cap)
+    ev = rx.events()
+    assert ev.size == 1 and bits.size == rx_kw["frame"].nbits
+    want = rx_kw["frame"].check(bits)
+    assert ev["frame_valid"][0] == want.passed == rx.frame_valid == valid
+    for name in ("checked", "units", "ok", "corrected", "symbols"):
+        assert ev[name][0] == getattr(want, name), name
+
+
 # ── the soft bits ───────────────────────────────────────────────────────
 #
 # `crealf(sym * derot)` IS the log-likelihood ratio up to a scale, and the

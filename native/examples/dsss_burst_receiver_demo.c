@@ -448,20 +448,20 @@ main (void)
 
     /* ── §6  the frame is undone one layer up ──────────────────────────── */
     {
-      /* The receiver stopped at decisions: §5's rows are FRAME BITS and no
-         opinion about them (doppler#1022). The verdict and the payload need
-         the frame's description, and it is the SAME one the transmitter
-         spread. Each row is one whole frame, so nothing has to be found:
-         that is dp_frame_reader_push(), for a stream of bits. */
+      /* §5's rows are the frame's bits as received (doppler#1022). Reading
+         the payload out of them needs the frame's description, and it is the
+         SAME one the transmitter spread. The verdict is the event's. Each row
+         is one whole frame, so nothing has to be found: that is
+         dp_frame_reader_push(), for a stream of bits. */
       int all_ok = 1;
-      printf ("§6  checked against the description (the receiver has no "
-              "opinion):\n");
+      printf ("§6  checked against the description:\n");
       for (size_t i = 0; i < nev && all_ok; i++)
         {
           const uint8_t *row = out + i * frame_syms;
           uint8_t        got[PAYLOAD];
           all_ok
-              = dp_wfm_frame_desc_crc_ok (&frame, row) == 1
+              = ev[i].frame_valid
+                && dp_wfm_frame_desc_crc_ok (&frame, row) == 1
                 && dp_wfm_frame_desc_field_bits (&frame, row, frame_syms,
                                                  "payload", got, PAYLOAD, NULL)
                        == PAYLOAD

@@ -18,7 +18,7 @@ lock assertion with nothing pointing at the level. wfmgen already defines unit
 transmit power and an Es/N0 mode; the hand-rolled generator is what made the
 level expressible-but-unstated.
 
-Six signatures under five markers, each with a canonical primitive that
+Seven signatures under six markers, each with a canonical primitive that
 already exists:
 
   pulse      a private raised-cosine / RRC  ->  dp_wfm_synth_set_rrc, rrc_taps
@@ -32,6 +32,8 @@ already exists:
              dp_test_freq_offset_inside_bw in C (native/tests/dp_sym_test.h)
   lag        the best of a range of lags  ->  BerMeter.align() in Python,
              dp_ber_sync() or dp_ber_align_at() in C (dp_ber_test.h)
+  frame      a marker search, a private CRC or a field cut out by its
+             offset, in code a user copies  ->  FrameReader(desc)
   evm        a private error-vector magnitude  ->  ber_evm_db, over a window
              from ber_settle_syms / ber_settle_from
 
@@ -71,6 +73,16 @@ false-alarm limit instead, and refuse when it is not there. What fires is a
 loop over a signed range, or over a variable named for a lag, that keeps the
 least of something (`lag_searches()`).
 
+A sixth marker reads what a user copies from -- `frame` (doppler#4224):
+examples, guides, gallery pages, example projects and the examples in the
+public headers and Python stubs. A frame is described once (`FrameDesc`),
+found and checked by `FrameReader` or the receiver's `frames()`, and taken
+apart by name. What fires is a marker search, a CRC of its own, or a field
+cut out by its offset. Prose is not read, only code: a page's fenced blocks
+and a header's `@code`. `hand_made_frames()` says what it does not see. The
+allowlist states how many of its entries are debt, so one more is an edit of
+that number too, where a reviewer sees it.
+
 One more rule, file-level and with NO allowlist -- `once`. A synth sends a
 bit pattern (or a dsss chip burst, or a payload) ONCE and then emits
 silence (doppler#1718). A C harness that hands one a finite pattern must
@@ -93,8 +105,11 @@ from __future__ import annotations
 
 import argparse
 import ast
+import doctest
 import re
+import subprocess
 import sys
+import textwrap
 from collections import Counter
 from pathlib import Path
 from typing import NamedTuple
@@ -454,6 +469,259 @@ SIGNATURES: tuple[Signature, ...] = (
         statements=True,
     ),
 )
+
+
+#: What a user reads code in: the scope of the `frame` marker.
+FRAME_DIRS = (
+    "docs/guide",
+    "docs/gallery",
+    "example-projects",
+    "native/examples",
+    "native/inc",
+    "src/doppler",
+)
+FRAME_INSTEAD = (
+    "describe the frame once and let the library find it: FrameReader(desc) "
+    "or the receiver's frames() in Python, dp_frame_reader_* in C, then "
+    "check(), read_field() and read_field_bits() to take it apart "
+    "(docs/guide/reading-frames.md, doppler#4224)."
+)
+#: A word of a name that says a marker is meant: `sync_word` and `asm_bits`,
+#: not `async_rx`, `symsync_out` or `plasma`.
+_MARKER_WORD = re.compile(
+    r"(?<![a-z])(?:sync|syncword|marker|asm|preamble)s?(?![a-z])", re.I
+)
+#: A word of a name that says a CRC is meant.
+_CRC_WORD = re.compile(r"(?<![a-z])crc(?![a-z])", re.I)
+#: C's calls that find a marker. Empty brackets are a mention, and a type
+#: first is a declaration.
+_C_FIND = re.compile(
+    r"\bdp_syncword_(?:create|find|search)\w*\s*"
+    r"\((?!\s*\)|\s*(?:size_t|const|void|dp_\w+_t)\b)"
+)
+_C_NOT_CODE = re.compile(
+    r"""(["'])(?:\\.|(?!\1)[^\\\n])*\1|/\*.*?\*/|//[^\n]*""", re.S
+)
+#: What is refused in place of a block that cannot be read.
+UNREAD = "this block does not parse as Python, so a search in it is not seen"
+#: The marker search's own help shows the marker search.
+FRAME_HOME = {
+    "native/inc/doppler/dp_syncword.h",
+    "native/inc/doppler/syncword/syncword_core.h",
+    "src/doppler/detection/detection.pyi",
+}
+#: The languages of a page's blocks that are read.
+_FENCE = re.compile(r"^\s*(`{3,}|~{3,})\s*\{?\s*\.?(\w*)")
+_FENCE_LANGS = {"python", "py", "pycon", "c", "cpp", "c++"}
+
+
+def shown_blocks(text: str, rel: str) -> list[tuple[int, str, bool]]:
+    """`(first line, code, is Python)` of what a file shows its reader.
+
+    A page's fenced Python, C and C++ blocks, a public header's `@code`
+    blocks, and any other file whole. A header's block with `>>>` lines is
+    Python, the example its binding shows.
+    """
+    if rel.endswith((".py", ".pyi")):
+        return [(1, text, True)]
+    header = rel.startswith("native/inc/")
+    if not header and not rel.endswith(".md"):
+        return [(1, text, False)]
+    out: list[tuple[int, str, bool]] = []
+    block: list[str] = []
+    fence = lang = ""
+    start = 0
+    for n, raw in enumerate(text.splitlines(), 1):
+        if header:
+            if "@endcode" in raw and start:
+                code = "\n".join(block)
+                out.append((start, code, ">>>" in code))
+                start = 0
+            elif start:
+                block.append(re.sub(r"^\s*\* ?", "", raw))
+            elif "@code" in raw:
+                start, block = n + 1, []
+            continue
+        m = _FENCE.match(raw)
+        if m and not fence:
+            fence, lang = m.group(1), m.group(2).lower()
+            start, block = n + 1, []
+        elif m and raw.strip() == fence:
+            if lang in _FENCE_LANGS:
+                out.append((start, "\n".join(block), lang.startswith("py")))
+            fence = ""
+        elif fence:
+            block.append(raw)
+    return out
+
+
+def _python(code: str, stub: bool) -> str:
+    """The Python of a shown block, each line where it was.
+
+    Of a stub, or of a block with prompts, only what stands behind `>>>` and
+    `...`. A page's `--8<--` line includes a file that is read by itself.
+    """
+    if not stub and not re.search(r"(?m)^\s*>>>", code):
+        return re.sub(r"(?m)^\s*--8<--.*$", "", textwrap.dedent(code))
+    lines = [""] * (code.count("\n") + 1)
+    for e in doctest.DocTestParser().get_examples(code):
+        for k, line in enumerate(e.source.splitlines()):
+            lines[e.lineno + k] = line
+    return "\n".join(lines)
+
+
+def _identifiers(node: ast.AST) -> set[str]:
+    """Every name under a node. What a string or a comment says is none."""
+    return {
+        getattr(n, "id", getattr(n, "attr", ""))
+        for n in ast.walk(node)
+        if isinstance(n, (ast.Name, ast.Attribute))
+    }
+
+
+def _py_call_finds(n: ast.Call, borrowed: set[str]) -> bool:
+    """Whether a call finds a marker, or takes a CRC from Python itself."""
+    name = getattr(n.func, "id", getattr(n.func, "attr", ""))
+    given = [*n.args, *(k.value for k in n.keywords)]
+    if name == "SyncFinder":
+        return bool(given)
+    if name in ("correlate", "correlate1d"):
+        names = set().union(*map(_identifiers, given))
+        return any(map(_MARKER_WORD.search, names))
+    module = getattr(getattr(n.func, "value", None), "id", "")
+    return name in borrowed or (
+        name.startswith("crc") and module in ("zlib", "binascii")
+    )
+
+
+def _py_frames(code: str) -> set[int]:
+    """The lines of a piece of Python that find, check or cut a frame."""
+    nodes = list(ast.walk(ast.parse(code)))
+    borrowed = {
+        a.asname or a.name
+        for n in nodes
+        if isinstance(n, ast.ImportFrom) and n.module in ("zlib", "binascii")
+        for a in n.names
+        if a.name.startswith("crc")
+    }
+    at: set[int] = set()
+    for n in nodes:
+        if (
+            (isinstance(n, ast.Call) and _py_call_finds(n, borrowed))
+            or (isinstance(n, ast.Slice) and "field_off" in _identifiers(n))
+            or (
+                isinstance(n, ast.FunctionDef)
+                and _CRC_WORD.search(n.name)
+                and any(isinstance(b, ast.BitXor) for b in ast.walk(n))
+            )
+        ):
+            at.add(n.lineno)
+    return at
+
+
+def _c_frames(text: str) -> set[int]:
+    """The lines of a piece of C or C++ that find or check a frame."""
+    code = _C_NOT_CODE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), text)
+    starts = [m.start() for m in _C_FIND.finditer(code)]
+    for m in re.finditer(r"\b(\w+)\s*\(", code):
+        if not _CRC_WORD.search(m.group(1)):
+            continue
+        end, depth = m.end(), 1
+        while depth and end < len(code):  # past the parameters
+            depth += (code[end] == "(") - (code[end] == ")")
+            end += 1
+        opens = re.match(r"(?:\s|const\b|noexcept\b)*\{", code[end:])
+        if opens and "^" in _c_body("()" + code[end + opens.end() - 1 :], 0):
+            starts.append(m.start())
+    return {code.count("\n", 0, k) + 1 for k in starts}
+
+
+def repo_files(root: Path, dirs: tuple[str, ...]) -> list[Path]:
+    """The files under @p dirs that are the repository's, sorted.
+
+    What git tracks, and what it does not ignore: a new file is read before
+    it is added. An example project's folder can hold a `.venv` and a build,
+    which are not ours. A tree without git, as the gate's tests seed, is
+    walked past those by name.
+    """
+    if (root / ".git").exists():
+        cmd = ["git", "-C", str(root), "ls-files", "-z", "-co"]
+        cmd += ["--exclude-standard", "--", *dirs]
+        listed = subprocess.run(
+            cmd, check=True, capture_output=True, text=True
+        ).stdout
+        names = {root / f for f in listed.split("\0") if f}
+    else:
+        names = {
+            f
+            for d in dirs
+            for f in (root / d).rglob("*")
+            if not {".venv", "build"} & set(f.relative_to(root).parts)
+        }
+    return sorted(f for f in names if f.is_file())
+
+
+def _file_frames(text: str, rel: str) -> list[tuple[int, str]]:
+    """`(line number, line)` of every frame search in one file."""
+    out: list[tuple[int, str]] = []
+    for start, code, python in shown_blocks(text, rel):
+        if python:
+            try:
+                at = _py_frames(_python(code, rel.endswith(".pyi")))
+            except (SyntaxError, ValueError):
+                out.append((start, UNREAD))
+                continue
+        else:
+            at = _c_frames(code)
+        lines = code.splitlines()
+        out.extend(
+            (
+                start + n - 1,
+                re.sub(r"^(>>>|\.\.\.) ?", "", lines[n - 1].strip()),
+            )
+            for n in sorted(at)
+        )
+    return out
+
+
+def hand_made_frames(root: Path) -> list[tuple[str, int, str]]:
+    """`(file, line number, line)` of every frame search a user is shown.
+
+    Python is read as a syntax tree, so prose, strings and comments are not
+    code, and a call may run over lines. A block that does not parse is
+    refused as it stands (`UNREAD`): passed over, it could hold anything. C
+    and C++ are read without comments and strings, and a function over
+    however many lines clang-format gives it.
+
+    A function is a CRC of its own when a word of its name is `crc` and its
+    body has an exclusive or. `crc_rate(rows)` is not one.
+
+    Not seen, for want of data flow or of a name to go by:
+
+    - a loop that compares slices with the marker, and `bytes.find()`;
+    - an offset kept in a variable first, `a = d.field_off(2)`, then `rx[a:]`;
+    - in C, `memcpy` from `field_off[]`;
+    - `dp_correlator_execute()` with a marker, or a correlation in which no
+      argument is named for one;
+    - a CRC in a function named for something else.
+    """
+    found: list[tuple[str, int, str]] = []
+    for path in repo_files(root, FRAME_DIRS):
+        rel = path.relative_to(root).as_posix()
+        if rel.startswith("src/doppler/"):
+            read = path.suffix == ".pyi" or (
+                path.suffix == ".py" and "/examples/" in rel
+            )
+        else:
+            read = path.suffix in (*SUFFIXES, ".md", ".cpp", ".hpp")
+        if read and rel not in FRAME_HOME:
+            found.extend(
+                (rel, n, line)
+                for n, line in _file_frames(
+                    path.read_text(errors="replace"), rel
+                )
+            )
+    return found
 
 
 LAG_INSTEAD = (
@@ -819,6 +1087,10 @@ def occurrences(root: Path = ROOT) -> list[tuple[str, str, int, str, str]]:
                         path.read_text(errors="replace"), path.suffix
                     )
                 )
+    found.extend(
+        ("frame", rel, n, line, FRAME_INSTEAD)
+        for rel, n, line in hand_made_frames(root)
+    )
     return found
 
 
@@ -884,6 +1156,19 @@ def load_allow(root: Path = ROOT) -> Counter[str]:
         key, _, _reason = line.partition("|")
         allowed[key.strip()] += 1
     return allowed
+
+
+#: The allowlist's own count of the `frame` debt.
+_DEBT = re.compile(r"^# frame VIOLATIONS: (\d+)$", re.M)
+
+
+def frame_debt(root: Path = ROOT) -> tuple[int, int]:
+    """`(entries that are debt, how many the list says there are)`."""
+    path = root / ALLOW
+    text = path.read_text() if path.exists() else ""
+    said = _DEBT.search(text)
+    owed = len(re.findall(r"(?m)^frame::.*\| VIOLATION:", text))
+    return owed, int(said.group(1)) if said else 0
 
 
 def key_for(marker: str, rel: str, line: str) -> str:
@@ -961,9 +1246,20 @@ def main() -> int:
             print(f"  {k}")
         return 1
 
+    owed, said = frame_debt(root)
+    if owed != said:
+        print(
+            f"FAIL: {ALLOW} says '# frame VIOLATIONS: {said}' and lists "
+            f"{owed}.\nThat number only falls: lower it when one goes. A new "
+            "search is not listed,\nit is written with a frame reader."
+        )
+        return 1
+
     by_marker = {
         m: sum(1 for f in found if f[0] == m)
-        for m in dict.fromkeys((*(sig.marker for sig in SIGNATURES), "lag"))
+        for m in dict.fromkeys(
+            (*(sig.marker for sig in SIGNATURES), "lag", "frame")
+        )
     }
     detail = ", ".join(f"{m} {c}" for m, c in by_marker.items())
     print(

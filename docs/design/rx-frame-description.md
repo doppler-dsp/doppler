@@ -401,8 +401,9 @@ that text, byte for byte, over a multi-frame data source
 
 The receive half is built ([#1789][i1789]). `build()` lays a data
 description out from its lengths alone — the data field is `LEN` bits at its
-offset, with none materialised — and `bits()` writes nothing, because a data
-field has no bits of its own and so there is no single frame. `deframe()` and
+offset, with none materialised — and `bits()` refuses, because a data
+field has no bits of its own and so there is no single frame: the source that
+sends it takes the data, `data=`. `deframe()` and
 `check()` read that layout like any other. Reading a field needs no `build()`:
 `read_field()` and `read_field_bits()` lay the description out themselves. A receiver over a `data:LEN`
 description recovers its source frame by frame

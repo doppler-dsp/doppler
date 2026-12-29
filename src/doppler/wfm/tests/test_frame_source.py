@@ -989,8 +989,8 @@ def test_the_cli_prefixes_its_flag_to_the_frame_sentence(tmp_path):
 #
 # A data field has no bits until a source draws them, so build() cannot
 # materialise one -- but a receiver needs only the field's LENGTH. build()
-# lays the description out; bits() has no single frame to repeat and returns
-# none; deframe() and check() read the layout.
+# lays the description out; bits() has no single frame to repeat and says so;
+# deframe() and check() read the layout.
 
 
 def _data_rx(chunk: np.ndarray) -> np.ndarray:
@@ -1004,7 +1004,19 @@ def test_a_data_description_builds_and_has_no_single_frame():
     d = _data_desc()
     d.build()
     assert d.nbits == _DBITS
-    assert len(d.bits()) == 0  # no frame of its own: nothing fabricated
+    with pytest.raises(ValueError, match="give its data to the source, data="):
+        d.bits()  # no frame of its own: nothing fabricated
+    assert d.bits(0).size == 0
+    with pytest.raises(ValueError, match="need >= "):
+        d.bits(out=np.empty(d.nbits - 1, np.uint8))
+
+
+def test_an_unbuilt_description_says_to_build_it():
+    d = FrameDesc(sync=SYNC)
+    with pytest.raises(ValueError, match=r"call build\(\) first"):
+        d.bits()
+    d.build()
+    assert np.array_equal(d.bits(2), np.tile(SYNC, 2))
 
 
 def test_a_data_description_deframes_and_checks_a_received_frame():

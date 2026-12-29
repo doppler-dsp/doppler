@@ -141,6 +141,7 @@ class Data:
     period_checks: bool = False
     stream_matches: bool = False
     read_unbuilt: bool = False
+    bits_refused: bool = False
 
 
 # ── 1. the object ────────────────────────────────────────────────────
@@ -785,7 +786,7 @@ def measure_period(d: Data) -> None:
 
 
 def measure_unbuilt(d: Data) -> None:
-    R.md("### 2.10 A field read before `build()`")
+    R.md("### 2.10 Before `build()`, and with an open data field")
     R.md()
     f, built = counted_frame(17, build=False), counted_frame(17)
     rx = built.bits()
@@ -800,6 +801,24 @@ def measure_unbuilt(d: Data) -> None:
         f"§2.8's frame are {'equal' if d.read_unbuilt else 'NOT equal'}."
     )
     R.md()
+    R.md("Its own bits it does not have yet, and `bits()` says why:")
+    R.md()
+    open_data = FrameDesc()
+    open_data.add_field("marker", field_bits(MARK))
+    open_data.add_data("data", 8)
+    open_data.build()
+    rows = []
+    for name, g, want in (
+        ("not built", f, "call build()"),
+        ("an open data field", open_data, "data to the source"),
+    ):
+        try:
+            said = f"{g.bits().size} bits"
+        except ValueError as exc:
+            said = str(exc)
+        rows.append([name, said])
+        d.bits_refused = want in said and (d.bits_refused or len(rows) == 1)
+    R.table(["description", "`bits()`"], rows)
 
 
 def characterise() -> Data:
@@ -1059,6 +1078,11 @@ def limits(d: Data) -> None:
         d.read_unbuilt,
         "`FrameDesc.read_field_bits` reads every field of a frame the same "
         "before `build()` as after it",
+    )
+    R.limit(
+        d.bits_refused,
+        "`FrameDesc.bits` is refused with the reason, never 0 bits, before "
+        "`build()` and for a frame with an open data field",
     )
 
 

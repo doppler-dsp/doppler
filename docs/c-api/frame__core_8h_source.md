@@ -49,6 +49,8 @@ size_t dp_frame_bits_max_out(dp_frame_state_t *state, size_t n);
 
 size_t dp_frame_bits(dp_frame_state_t *state, size_t n, uint8_t *out, size_t max_out);
 
+size_t dp_frame_desc_bits(dp_frame_state_t *state, size_t n, uint8_t *out, size_t max_out, const char **why);
+
 size_t dp_frame_bits_data_max_out(dp_frame_state_t *state, size_t data_len);
 
 size_t dp_frame_bits_data(dp_frame_state_t *state, const uint8_t *data, size_t data_len, uint8_t *out, size_t max_out, const char **why);

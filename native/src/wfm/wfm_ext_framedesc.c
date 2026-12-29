@@ -171,181 +171,6 @@ FrameDescObj_init (FrameDescObject *self, PyObject *args, PyObject *kwds)
 }
 
 static PyObject *
-FrameDescObj_bits_max_out (FrameDescObject *self, PyObject *args)
-{
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
-      return NULL;
-    }
-  Py_ssize_t n = 0;
-  if (!PyArg_ParseTuple (args, "n", &n))
-    return NULL;
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
-      return NULL;
-    }
-  return PyLong_FromSize_t (dp_frame_bits_max_out (self->handle, (size_t)n));
-}
-
-static PyObject *
-FrameDescObj_bits (FrameDescObject *self, PyObject *args, PyObject *kwds)
-{
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
-      return NULL;
-    }
-  static char *_kwlist[] = { "count", "out", NULL };
-  Py_ssize_t   n         = 1;
-  PyObject    *out_obj   = NULL;
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|nO", _kwlist, &n, &out_obj))
-    return NULL;
-  if (out_obj && out_obj != Py_None)
-    {
-      /* Require the exact dtype AND C-contiguity — either mismatch makes
-       * the marshal write into a temp copy, not the caller's buffer. */
-      if (!PyArray_Check (out_obj)
-          || PyArray_TYPE ((PyArrayObject *)out_obj) != NPY_UINT8
-          || !PyArray_IS_C_CONTIGUOUS ((PyArrayObject *)out_obj)
-          || !PyArray_ISWRITEABLE ((PyArrayObject *)out_obj))
-        {
-          PyErr_SetString (PyExc_TypeError,
-                           "out must be a writable, C-contiguous"
-                           " ndarray of the output dtype");
-          return NULL;
-        }
-      PyArrayObject *out_arr
-          = jm_array_arg (out_obj, NPY_UINT8,
-                          NPY_ARRAY_C_CONTIGUOUS | NPY_ARRAY_WRITEABLE, "out");
-      if (!out_arr)
-        {
-          return NULL;
-        }
-      size_t _cap = (size_t)PyArray_SIZE (out_arr);
-      if (!self->handle)
-        {
-          Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
-          return NULL;
-        }
-      size_t _omax    = dp_frame_bits_max_out (self->handle, (size_t)n);
-      size_t _min_cap = _omax;
-      if (_cap < _min_cap)
-        {
-          PyErr_Format (PyExc_ValueError, "out has %zu elements, need >= %zu",
-                        _cap, _min_cap);
-          Py_DECREF (out_arr);
-          return NULL;
-        }
-      if (!self->handle)
-        {
-          Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
-          return NULL;
-        }
-      /* nogil: GIL released across the pure-C kernel. Two calls on
-       * one object may run at once only if its kernel allows it; a
-       * teardown waits for a running call (gh-2272). */
-      uint8_t *_ng0 = (uint8_t *)PyArray_DATA (out_arr);
-      size_t   n_out;
-      void    *_jm_h = self->handle;
-      jm_inflight_enter (&self->_jm_inflight);
-      Py_BEGIN_ALLOW_THREADS
-        n_out = dp_frame_bits (_jm_h, (size_t)n, _ng0, _cap);
-      Py_END_ALLOW_THREADS
-      jm_inflight_leave (&self->_jm_inflight);
-      if ((size_t)(n_out) > (size_t)(_cap))
-        {
-          Py_DECREF (out_arr);
-          PyErr_Format (
-              PyExc_RuntimeError,
-              "FrameDesc.bits: wrote %zu elements into a buffer of %zu",
-              (size_t)(n_out), (size_t)(_cap));
-          return NULL;
-        }
-      npy_intp  _odim  = (npy_intp)n_out;
-      PyObject *_oview = PyArray_SimpleNewFromData (1, &_odim, NPY_UINT8,
-                                                    PyArray_DATA (out_arr));
-      if (!_oview)
-        {
-          Py_DECREF (out_arr);
-          return NULL;
-        }
-      if (PyArray_SetBaseObject ((PyArrayObject *)_oview, (PyObject *)out_arr)
-          < 0)
-        {
-          Py_DECREF (out_arr);
-          Py_DECREF (_oview);
-          return NULL;
-        }
-      return _oview;
-    }
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
-      return NULL;
-    }
-  size_t _need = (size_t)n;
-  size_t _cap  = dp_frame_bits_max_out (self->handle, (size_t)n);
-  (void)_need;
-  size_t _adim_need = (size_t)(_cap);
-  if (_adim_need > (size_t)NPY_MAX_INTP)
-    {
-      PyErr_Format (PyExc_OverflowError,
-                    "FrameDesc.bits: output of %zu elements is too large",
-                    _adim_need);
-      return NULL;
-    }
-  npy_intp  _adim = (npy_intp)_adim_need;
-  PyObject *arr0  = PyArray_SimpleNew (1, &_adim, NPY_UINT8);
-  if (!arr0)
-    {
-      return NULL;
-    }
-  uint8_t *_d0 = (uint8_t *)PyArray_DATA ((PyArrayObject *)arr0);
-  if (!self->handle)
-    {
-      Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
-      return NULL;
-    }
-  /* nogil: GIL released across the pure-C kernel. Two calls on
-   * one object may run at once only if its kernel allows it; a
-   * teardown waits for a running call (gh-2272). */
-  size_t n_out;
-  void  *_jm_h = self->handle;
-  jm_inflight_enter (&self->_jm_inflight);
-  Py_BEGIN_ALLOW_THREADS
-    n_out = dp_frame_bits (_jm_h, (size_t)n, _d0, _cap);
-  Py_END_ALLOW_THREADS
-  jm_inflight_leave (&self->_jm_inflight);
-  if ((size_t)(n_out) > (size_t)(_cap))
-    {
-      Py_DECREF (arr0);
-      PyErr_Format (PyExc_RuntimeError,
-                    "FrameDesc.bits: wrote %zu elements into a buffer of %zu",
-                    (size_t)(n_out), (size_t)(_cap));
-      return NULL;
-    }
-  if ((size_t)n_out == _cap)
-    {
-      return arr0;
-    }
-  npy_intp     _odim = (npy_intp)n_out;
-  PyArray_Dims _rs0  = { &_odim, 1 };
-  PyObject *v0 = PyArray_Resize ((PyArrayObject *)arr0, &_rs0, 0, NPY_CORDER);
-  if (!v0)
-    {
-      Py_DECREF (arr0);
-      return NULL;
-    }
-  Py_DECREF (v0);
-  return arr0;
-}
-
-static PyObject *
 FrameDescObj_crc_ok (FrameDescObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
@@ -1638,6 +1463,201 @@ FrameDescObj_stage_bits (FrameDescObject *self, PyObject *args, PyObject *kwds)
   size_t y = dp_frame_stage_bits (self->handle, i);
   return PyLong_FromUnsignedLongLong ((unsigned long long)y);
 }
+
+static PyObject *
+FrameDescObj_bits_max_out (FrameDescObject *self, PyObject *args)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  Py_ssize_t n = 0;
+  if (!PyArg_ParseTuple (args, "n", &n))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromSize_t (dp_frame_bits_max_out (self->handle, (size_t)n));
+}
+
+static PyObject *
+FrameDescObj_bits (FrameDescObject *self, PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "count", "out", NULL };
+  Py_ssize_t   n         = 1;
+  PyObject    *out_obj   = NULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|nO", _kwlist, &n, &out_obj))
+    return NULL;
+  if (out_obj && out_obj != Py_None)
+    {
+      /* Require the exact dtype AND C-contiguity — either mismatch makes
+       * the marshal write into a temp copy, not the caller's buffer. */
+      if (!PyArray_Check (out_obj)
+          || PyArray_TYPE ((PyArrayObject *)out_obj) != NPY_UINT8
+          || !PyArray_IS_C_CONTIGUOUS ((PyArrayObject *)out_obj)
+          || !PyArray_ISWRITEABLE ((PyArrayObject *)out_obj))
+        {
+          PyErr_SetString (PyExc_TypeError,
+                           "out must be a writable, C-contiguous"
+                           " ndarray of the output dtype");
+          return NULL;
+        }
+      PyArrayObject *out_arr
+          = jm_array_arg (out_obj, NPY_UINT8,
+                          NPY_ARRAY_C_CONTIGUOUS | NPY_ARRAY_WRITEABLE, "out");
+      if (!out_arr)
+        {
+          return NULL;
+        }
+      size_t _cap = (size_t)PyArray_SIZE (out_arr);
+      if (!self->handle)
+        {
+          Py_DECREF (out_arr);
+          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          return NULL;
+        }
+      size_t _omax    = dp_frame_bits_max_out (self->handle, (size_t)n);
+      size_t _min_cap = _omax;
+      if (_cap < _min_cap)
+        {
+          PyErr_Format (PyExc_ValueError, "out has %zu elements, need >= %zu",
+                        _cap, _min_cap);
+          Py_DECREF (out_arr);
+          return NULL;
+        }
+      if (!self->handle)
+        {
+          Py_DECREF (out_arr);
+          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          return NULL;
+        }
+      const char *_why = NULL;
+      /* nogil: GIL released across the pure-C kernel. Two calls on
+       * one object may run at once only if its kernel allows it; a
+       * teardown waits for a running call (gh-2272). */
+      uint8_t *_ng0 = (uint8_t *)PyArray_DATA (out_arr);
+      size_t   n_out;
+      void    *_jm_h = self->handle;
+      jm_inflight_enter (&self->_jm_inflight);
+      Py_BEGIN_ALLOW_THREADS
+        n_out = dp_frame_desc_bits (_jm_h, (size_t)n, _ng0, _cap, &_why);
+      Py_END_ALLOW_THREADS
+      jm_inflight_leave (&self->_jm_inflight);
+      if (n_out == (SIZE_MAX))
+        {
+          Py_DECREF (out_arr);
+          if (_why)
+            PyErr_SetString (PyExc_ValueError, _why);
+          else
+            PyErr_SetString (PyExc_ValueError, "bits failed");
+          return NULL;
+        }
+      if ((size_t)(n_out) > (size_t)(_cap))
+        {
+          Py_DECREF (out_arr);
+          PyErr_Format (
+              PyExc_RuntimeError,
+              "FrameDesc.bits: wrote %zu elements into a buffer of %zu",
+              (size_t)(n_out), (size_t)(_cap));
+          return NULL;
+        }
+      npy_intp  _odim  = (npy_intp)n_out;
+      PyObject *_oview = PyArray_SimpleNewFromData (1, &_odim, NPY_UINT8,
+                                                    PyArray_DATA (out_arr));
+      if (!_oview)
+        {
+          Py_DECREF (out_arr);
+          return NULL;
+        }
+      if (PyArray_SetBaseObject ((PyArrayObject *)_oview, (PyObject *)out_arr)
+          < 0)
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (_oview);
+          return NULL;
+        }
+      return _oview;
+    }
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  size_t _need = (size_t)n;
+  size_t _cap  = dp_frame_bits_max_out (self->handle, (size_t)n);
+  (void)_need;
+  size_t _adim_need = (size_t)(_cap);
+  if (_adim_need > (size_t)NPY_MAX_INTP)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "FrameDesc.bits: output of %zu elements is too large",
+                    _adim_need);
+      return NULL;
+    }
+  npy_intp  _adim = (npy_intp)_adim_need;
+  PyObject *arr0  = PyArray_SimpleNew (1, &_adim, NPY_UINT8);
+  if (!arr0)
+    {
+      return NULL;
+    }
+  uint8_t *_d0 = (uint8_t *)PyArray_DATA ((PyArrayObject *)arr0);
+  if (!self->handle)
+    {
+      Py_DECREF (arr0);
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  const char *_why = NULL;
+  /* nogil: GIL released across the pure-C kernel. Two calls on
+   * one object may run at once only if its kernel allows it; a
+   * teardown waits for a running call (gh-2272). */
+  size_t n_out;
+  void  *_jm_h = self->handle;
+  jm_inflight_enter (&self->_jm_inflight);
+  Py_BEGIN_ALLOW_THREADS
+    n_out = dp_frame_desc_bits (_jm_h, (size_t)n, _d0, _cap, &_why);
+  Py_END_ALLOW_THREADS
+  jm_inflight_leave (&self->_jm_inflight);
+  if (n_out == (SIZE_MAX))
+    {
+      Py_DECREF (arr0);
+      if (_why)
+        PyErr_SetString (PyExc_ValueError, _why);
+      else
+        PyErr_SetString (PyExc_ValueError, "bits failed");
+      return NULL;
+    }
+  if ((size_t)(n_out) > (size_t)(_cap))
+    {
+      Py_DECREF (arr0);
+      PyErr_Format (PyExc_RuntimeError,
+                    "FrameDesc.bits: wrote %zu elements into a buffer of %zu",
+                    (size_t)(n_out), (size_t)(_cap));
+      return NULL;
+    }
+  if ((size_t)n_out == _cap)
+    {
+      return arr0;
+    }
+  npy_intp     _odim = (npy_intp)n_out;
+  PyArray_Dims _rs0  = { &_odim, 1 };
+  PyObject *v0 = PyArray_Resize ((PyArrayObject *)arr0, &_rs0, 0, NPY_CORDER);
+  if (!v0)
+    {
+      Py_DECREF (arr0);
+      return NULL;
+    }
+  Py_DECREF (v0);
+  return arr0;
+}
 static PyObject *
 FrameDesc_getprop_rx_ok (FrameDescObject *self, void *Py_UNUSED (closure))
 {
@@ -1775,60 +1795,6 @@ FrameDescObj_exit (FrameDescObject *self, PyObject *args)
 
 static PyMethodDef FrameDescObj_methods[] = {
 
-  { "bits", (PyCFunction)(void *)FrameDescObj_bits,
-    METH_VARARGS | METH_KEYWORDS,
-    "bits(count=1, out=None) -> ndarray\n"
-    "\n"
-    "Materialise n consecutive frames, one bit per byte.\n"
-    "\n"
-    "n counts FRAMES, not bits: a descriptor describes one frame, and a\n"
-    "capture holds many. It is the truth for a transmitter that sends the\n"
-    "same frame n times -- a data source of n copies of the payload, one\n"
-    "chunk a frame -- so a stream compared against this lines up with the\n"
-    "one that was transmitted.\n"
-    "\n"
-    "Parameters\n"
-    "----------\n"
-    "count : int\n"
-    "    How many output samples to ask for. The call may return fewer; size\n"
-    "    an `out=` buffer with the matching `_max_out()` when you need the\n"
-    "    worst case.\n"
-    "out : npt.NDArray[np.uint8] | None\n"
-    "    Output, one bit per byte.\n"
-    "\n"
-    "Returns\n"
-    "-------\n"
-    "NDArray[np.uint8]\n"
-    "    Bits written.\n"
-    "\n"
-    "Examples\n"
-    "--------\n"
-    ">>> import numpy as np\n"
-    ">>> from doppler.wfm import FrameDesc\n"
-    ">>> sync = np.array([1,1,1,1,1,0,0,1,1,0,1,0,1], np.uint8)\n"
-    ">>> payload = np.array([0,1,1,0,1,0,0,1,1,1,0,0,0,1,0,1], np.uint8)\n"
-    ">>> d = FrameDesc(sync=sync, payload=payload, crc=\"crc16\")\n"
-    ">>> d.build()\n"
-    ">>> len(d.bits())        # one frame: 13 + 16 + 16\n"
-    "45\n"
-    ">>> len(d.bits(2))       # n counts FRAMES, tiled the way a capture is\n"
-    "90\n" },
-  { "bits_max_out", (PyCFunction)FrameDescObj_bits_max_out, METH_VARARGS,
-    "bits_max_out(n) -> int\n"
-    "\n"
-    "Bits dp_frame_bits will write for n frames — `n * nbits`.\n"
-    "\n"
-    "Parameters\n"
-    "----------\n"
-    "n : int\n"
-    "    Frame repetitions.\n"
-    "\n"
-    "Returns\n"
-    "-------\n"
-    "int\n"
-    "    `n * nbits`, the output capacity in bits (one per byte) that\n"
-    "    dp_frame_bits() needs; 0 for a NULL state or an unbuilt\n"
-    "    description.\n" },
   { "crc_ok", (PyCFunction)(void *)FrameDescObj_crc_ok,
     METH_VARARGS | METH_KEYWORDS,
     "crc_ok(rx_bits) -> int\n"
@@ -2402,7 +2368,7 @@ static PyMethodDef FrameDescObj_methods[] = {
     "there is no earlier moment at which it is complete. A description with a "
     "data field builds too, laid out from its lengths with its stages proved "
     "runnable over a discarded chunk: it has no single frame, so bits() "
-    "returns none, while deframe() and check() work. Raises if it is empty, "
+    "refuses, while deframe() and check() work. Raises if it is empty, "
     "unbuildable, names a stage no kernel here covers, or was already built.\n"
     "\n"
     "The point at which a description is checked, which for dp_frame_create\n"
@@ -2422,8 +2388,9 @@ static PyMethodDef FrameDescObj_methods[] = {
     "field has no bits until a source draws them, so the description is laid\n"
     "out from its lengths and its stages are proved runnable over a chunk\n"
     "that is thrown away. It then has no single frame, so dp_frame_bits\n"
-    "writes none, while dp_frame_deframe and dp_frame_check work as for any\n"
-    "other -- a receiver needs the data field's length and nothing else.\n"
+    "writes none and dp_frame_desc_bits refuses, while dp_frame_deframe and\n"
+    "dp_frame_check work as for any other -- a receiver needs the data\n"
+    "field's length and nothing else.\n"
     "\n"
     "The inner encoder starts from the all-zero register on every build: a\n"
     "description describes ONE frame. A stream of CADUs sharing one register\n"
@@ -2872,6 +2839,73 @@ static PyMethodDef FrameDescObj_methods[] = {
     ">>> d.build()\n"
     ">>> d.stage_bits(0)      # payload+CRC: what crc16 covered\n"
     "32\n" },
+  { "bits", (PyCFunction)(void *)FrameDescObj_bits,
+    METH_VARARGS | METH_KEYWORDS,
+    "bits(count=1, out=None) -> ndarray\n"
+    "\n"
+    "Materialise n consecutive frames, or say why there are none.\n"
+    "\n"
+    "dp_frame_bits for a description being built: it writes the same bits,\n"
+    "and where that returns 0 because there is no frame to repeat, this\n"
+    "refuses with a reason. A frame with an open data field has no bits of\n"
+    "its own; the source that sends it gives each frame its data.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "count : int\n"
+    "    How many output samples to ask for. The call may return fewer; size\n"
+    "    an `out=` buffer with the matching `_max_out()` when you need the\n"
+    "    worst case.\n"
+    "out : npt.NDArray[np.uint8] | None\n"
+    "    Output, one bit per byte.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "NDArray[np.uint8]\n"
+    "    Bits written, or SIZE_MAX with why set for a description not built\n"
+    "    or with an open data field.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns ``SIZE_MAX``, its refusal value, in place of\n"
+    "    a count. The exception message is the reason the C call gives, or\n"
+    "    ``bits failed`` when it gives none.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.wfm import FrameDesc\n"
+    ">>> d = FrameDesc(sync=np.array([1, 0, 1, 1], np.uint8))\n"
+    ">>> d.build()\n"
+    ">>> d.bits(2).tolist()       # counts FRAMES, tiled the way a capture "
+    "is\n"
+    "[1, 0, 1, 1, 1, 0, 1, 1]\n"
+    ">>> d = FrameDesc(sync=np.array([1, 0, 1, 1], np.uint8))\n"
+    ">>> d.add_data(\"data\", 8)\n"
+    "2\n"
+    ">>> d.build()\n"
+    ">>> d.bits()\n"
+    "Traceback (most recent call last):\n"
+    "...\n"
+    "ValueError: the frame has a data field: give its data to the source, "
+    "data=\n" },
+  { "bits_max_out", (PyCFunction)FrameDescObj_bits_max_out, METH_VARARGS,
+    "bits_max_out(n) -> int\n"
+    "\n"
+    "Bits dp_frame_bits will write for n frames — `n * nbits`.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "n : int\n"
+    "    Frame repetitions.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "int\n"
+    "    `n * nbits`, the output capacity in bits (one per byte) that\n"
+    "    dp_frame_bits() needs; 0 for a NULL state or an unbuilt\n"
+    "    description.\n" },
   { "destroy", (PyCFunction)FrameDescObj_destroy, METH_NOARGS,
     "Close the object; the memory goes with its last user.\n"
     "\n"

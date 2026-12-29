@@ -83,6 +83,7 @@ _A frame's bit layout, held as an object so Python can describe one._ [More...](
 |  [**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* | [**dp\_frame\_create\_desc**](#function-dp_frame_create_desc) (const uint8\_t \* preamble, size\_t preamble\_len, const uint8\_t \* sync, size\_t sync\_len, const uint8\_t \* payload, size\_t payload\_len, int crc) <br>_The same frame, DEFERRED — a description a caller can extend._  |
 |  size\_t | [**dp\_frame\_deframe**](#function-dp_frame_deframe) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const uint8\_t \* rx\_bits, size\_t rx\_bits\_len, uint8\_t \* out, size\_t max\_out) <br>_Undo this description's stages over a received frame — DEFRAME it._  |
 |  size\_t | [**dp\_frame\_deframe\_max\_out**](#function-dp_frame_deframe_max_out) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t rx\_bits\_len) <br>_Max bits_ [_**dp\_frame\_deframe()**_](frame__core_8h.md#function-dp_frame_deframe) _writes: the frame's own length._ |
+|  size\_t | [**dp\_frame\_desc\_bits**](#function-dp_frame_desc_bits) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t n, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_Materialise_ `n` _consecutive frames, or say why there are none._ |
 |  void | [**dp\_frame\_destroy**](#function-dp_frame_destroy) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state) <br>_Destroy a frame instance and release all memory._  |
 |  size\_t | [**dp\_frame\_field\_bits**](#function-dp_frame_field_bits) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t i) <br>_Bits in field_ `i` _, or 0 if there is no such field._ |
 |  int | [**dp\_frame\_field\_index**](#function-dp_frame_field_index) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const char \* name) <br>_Index of the field called_ `name` _, or -1._ |
@@ -725,7 +726,7 @@ The point at which a description is checked, which for [**dp\_frame\_create**](f
 The CRC, the outer code, the randomiser and the inner code are all runnable: `ccsds_tm` has no Python binding and is not getting one, so this object is where a caller meets them. A stage naming a kernel nothing here carries is refused rather than skipped, because a stage that quietly did not run produces a frame that still assembles and syncs to nothing.
 
 
-A description with a data field ([**dp\_frame\_add\_data**](frame__core_8h.md#function-dp_frame_add_data)) builds too: the field has no bits until a source draws them, so the description is laid out from its lengths and its stages are proved runnable over a chunk that is thrown away. It then has no single frame, so [**dp\_frame\_bits**](frame__core_8h.md#function-dp_frame_bits) writes none, while [**dp\_frame\_deframe**](frame__core_8h.md#function-dp_frame_deframe) and [**dp\_frame\_check**](frame__core_8h.md#function-dp_frame_check) work as for any other  a receiver needs the data field's length and nothing else.
+A description with a data field ([**dp\_frame\_add\_data**](frame__core_8h.md#function-dp_frame_add_data)) builds too: the field has no bits until a source draws them, so the description is laid out from its lengths and its stages are proved runnable over a chunk that is thrown away. It then has no single frame, so [**dp\_frame\_bits**](frame__core_8h.md#function-dp_frame_bits) writes none and [**dp\_frame\_desc\_bits**](frame__core_8h.md#function-dp_frame_desc_bits) refuses, while [**dp\_frame\_deframe**](frame__core_8h.md#function-dp_frame_deframe) and [**dp\_frame\_check**](frame__core_8h.md#function-dp_frame_check) work as for any other  a receiver needs the data field's length and nothing else.
 
 
 The inner encoder starts from the all-zero register on every build: a description describes ONE frame. A stream of CADUs sharing one register is a transmitter's job and lives in `dp_ccsds_tm_frame_encode`.
@@ -1232,6 +1233,68 @@ The frame's length in bits, or 0 for an empty description.
 
 
 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_desc\_bits 
+
+_Materialise_ `n` _consecutive frames, or say why there are none._
+```C++
+size_t dp_frame_desc_bits (
+    dp_frame_state_t * state,
+    size_t n,
+    uint8_t * out,
+    size_t max_out,
+    const char ** why
+) 
+```
+
+
+
+[**dp\_frame\_bits**](frame__core_8h.md#function-dp_frame_bits) for a description being built: it writes the same bits, and where that returns 0 because there is no frame to repeat, this refuses with a reason. A frame with an open data field has no bits of its own; the source that sends it gives each frame its data.
+
+
+
+
+**Parameters:**
+
+
+* `state` The frame. 
+* `n` Frame repetitions; 0 writes nothing and is never refused. 
+* `out` Output, one bit per byte. 
+* `max_out` Capacity of `out`; the write is truncated to whole frames that fit rather than overrunning. 
+* `why` On refusal, receives a static sentence; may be NULL. 
+
+
+
+**Returns:**
+
+Bits written, or SIZE\_MAX with `why` set for a description not built or with an open data field.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import FrameDesc
+>>> d = FrameDesc(sync=np.array([1, 0, 1, 1], np.uint8))
+>>> d.build()
+>>> d.bits(2).tolist()       # counts FRAMES, tiled the way a capture is
+[1, 0, 1, 1, 1, 0, 1, 1]
+>>> d = FrameDesc(sync=np.array([1, 0, 1, 1], np.uint8))
+>>> d.add_data("data", 8)
+2
+>>> d.build()
+>>> d.bits()
+Traceback (most recent call last):
+...
+ValueError: the frame has a data field: give its data to the source, data=
+```
+ 
 
 
         

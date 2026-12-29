@@ -1231,6 +1231,7 @@ dp_frame_create_ccsds415 function
 dp_frame_create_desc function
 dp_frame_deframe function
 dp_frame_deframe_max_out function
+dp_frame_desc_bits function
 dp_frame_destroy function
 dp_frame_field_bits function
 dp_frame_field_index function

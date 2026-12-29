@@ -617,6 +617,10 @@ main (void)
         const char *why = NULL;
         if (built)
           DP_REQUIRE (dp_frame_build (d) == 0);
+        const size_t n = dp_frame_desc_bits (d, 1u, got, sizeof got, &why);
+        DP_CHECK_MSG (built ? n == 6u && memcmp (got, rx, 3u) == 0
+                            : n == SIZE_MAX && strstr (why, "build()") != NULL,
+                      "its own bits want build(), and say so");
         const size_t cap = dp_frame_read_field_bits_max_out (d, 7u);
         DP_CHECK_MSG (cap == (built ? 6u : 7u), "the size holds any field");
         DP_CHECK_MSG (
@@ -818,6 +822,13 @@ main (void)
     DP_CHECK_MSG (d->nbits == 31, "...to the length its lengths say");
     DP_CHECK_MSG (dp_frame_bits (d, 1, one, sizeof one) == 0,
                   "...but has no single frame, so bits() writes none");
+    const char *why = NULL;
+    DP_CHECK_MSG (dp_frame_desc_bits (d, 1, one, sizeof one, &why) == SIZE_MAX
+                      && strstr (why, "has a data field"),
+                  "...and the description's bits() says so");
+    DP_CHECK_MSG (dp_frame_desc_bits (d, 1, one, sizeof one, NULL) == SIZE_MAX
+                      && dp_frame_desc_bits (d, 0, one, sizeof one, NULL) == 0,
+                  "...with nowhere to say it too; no frames asked is none");
     DP_CHECK_MSG (dp_frame_build (d) == -1, "and is built once");
     DP_CHECK_MSG (dp_frame_deframe (d, rx, sizeof rx, out, sizeof out) == 31,
                   "deframe() reads it");

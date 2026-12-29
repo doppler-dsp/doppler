@@ -1478,6 +1478,8 @@ A **data field** from Python is `add_data(name, LEN)`: the field the text
 `data:LEN` describes, whose bits the source's `data=` supplies one
 `LEN`-bit chunk per frame, padded from `fill=` at the end. `add_field` takes
 bits, and a data field has none until it is sent, so it has its own method.
+For the same reason `bits()` refuses such a frame: the source gives each frame
+its data.
 In C it is `dp_frame_add_data()`.
 
 ```python

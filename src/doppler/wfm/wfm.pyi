@@ -1960,7 +1960,7 @@ class Frame:
         calls and there is no earlier moment at which it is complete. A
         description with a data field builds too, laid out from its lengths
         with its stages proved runnable over a discarded chunk: it has no
-        single frame, so bits() returns none, while deframe() and check() work.
+        single frame, so bits() refuses, while deframe() and check() work.
         Raises if it is empty, unbuildable, names a stage no kernel here
         covers, or was already built.
 
@@ -1981,8 +1981,9 @@ class Frame:
         field has no bits until a source draws them, so the description is laid
         out from its lengths and its stages are proved runnable over a chunk
         that is thrown away. It then has no single frame, so dp_frame_bits
-        writes none, while dp_frame_deframe and dp_frame_check work as for any
-        other -- a receiver needs the data field's length and nothing else.
+        writes none and dp_frame_desc_bits refuses, while dp_frame_deframe and
+        dp_frame_check work as for any other -- a receiver needs the data
+        field's length and nothing else.
 
         The inner encoder starts from the all-zero register on every build: a
         description describes ONE frame. A stream of CADUs sharing one register
@@ -2617,64 +2618,6 @@ class FrameDesc:
         payload: npt.NDArray[np.uint8] | bytes | bytearray | memoryview | None = None,
         crc: Literal["none", "crc16"] = "none",
     ) -> None: ...
-    def bits(
-        self,
-        count: int = 1,
-        out: npt.NDArray[np.uint8] | None = None,
-    ) -> NDArray[np.uint8]:
-        """Materialise n consecutive frames, one bit per byte.
-
-        n counts FRAMES, not bits: a descriptor describes one frame, and a
-        capture holds many. It is the truth for a transmitter that sends the
-        same frame n times -- a data source of n copies of the payload, one
-        chunk a frame -- so a stream compared against this lines up with the
-        one that was transmitted.
-
-        Parameters
-        ----------
-        count : int
-            How many output samples to ask for. The call may return fewer; size
-            an `out=` buffer with the matching `_max_out()` when you need the
-            worst case.
-        out : npt.NDArray[np.uint8] | None
-            Output, one bit per byte.
-
-        Returns
-        -------
-        NDArray[np.uint8]
-            Bits written.
-
-        Examples
-        --------
-        >>> import numpy as np
-        >>> from doppler.wfm import FrameDesc
-        >>> sync = np.array([1,1,1,1,1,0,0,1,1,0,1,0,1], np.uint8)
-        >>> payload = np.array([0,1,1,0,1,0,0,1,1,1,0,0,0,1,0,1], np.uint8)
-        >>> d = FrameDesc(sync=sync, payload=payload, crc="crc16")
-        >>> d.build()
-        >>> len(d.bits())        # one frame: 13 + 16 + 16
-        45
-        >>> len(d.bits(2))       # n counts FRAMES, tiled the way a capture is
-        90
-
-        """
-
-    def bits_max_out(self, n: int, /) -> int:
-        """Bits dp_frame_bits will write for n frames — `n * nbits`.
-
-        Parameters
-        ----------
-        n : int
-            Frame repetitions.
-
-        Returns
-        -------
-        int
-            `n * nbits`, the output capacity in bits (one per byte) that
-            dp_frame_bits() needs; 0 for a NULL state or an unbuilt
-            description.
-        """
-
     def crc_ok(
         self,
         rx_bits: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
@@ -3268,7 +3211,7 @@ class FrameDesc:
         calls and there is no earlier moment at which it is complete. A
         description with a data field builds too, laid out from its lengths
         with its stages proved runnable over a discarded chunk: it has no
-        single frame, so bits() returns none, while deframe() and check() work.
+        single frame, so bits() refuses, while deframe() and check() work.
         Raises if it is empty, unbuildable, names a stage no kernel here
         covers, or was already built.
 
@@ -3289,8 +3232,9 @@ class FrameDesc:
         field has no bits until a source draws them, so the description is laid
         out from its lengths and its stages are proved runnable over a chunk
         that is thrown away. It then has no single frame, so dp_frame_bits
-        writes none, while dp_frame_deframe and dp_frame_check work as for any
-        other -- a receiver needs the data field's length and nothing else.
+        writes none and dp_frame_desc_bits refuses, while dp_frame_deframe and
+        dp_frame_check work as for any other -- a receiver needs the data
+        field's length and nothing else.
 
         The inner encoder starts from the all-zero register on every build: a
         description describes ONE frame. A stream of CADUs sharing one register
@@ -3751,6 +3695,75 @@ class FrameDesc:
         >>> d.stage_bits(0)      # payload+CRC: what crc16 covered
         32
 
+        """
+
+    def bits(
+        self,
+        count: int = 1,
+        out: npt.NDArray[np.uint8] | None = None,
+    ) -> NDArray[np.uint8]:
+        """Materialise n consecutive frames, or say why there are none.
+
+        dp_frame_bits for a description being built: it writes the same bits,
+        and where that returns 0 because there is no frame to repeat, this
+        refuses with a reason. A frame with an open data field has no bits of
+        its own; the source that sends it gives each frame its data.
+
+        Parameters
+        ----------
+        count : int
+            How many output samples to ask for. The call may return fewer; size
+            an `out=` buffer with the matching `_max_out()` when you need the
+            worst case.
+        out : npt.NDArray[np.uint8] | None
+            Output, one bit per byte.
+
+        Returns
+        -------
+        NDArray[np.uint8]
+            Bits written, or SIZE_MAX with why set for a description not built
+            or with an open data field.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns ``SIZE_MAX``, its refusal value, in place of
+            a count. The exception message is the reason the C call gives, or
+            ``bits failed`` when it gives none.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.wfm import FrameDesc
+        >>> d = FrameDesc(sync=np.array([1, 0, 1, 1], np.uint8))
+        >>> d.build()
+        >>> d.bits(2).tolist()       # counts FRAMES, tiled the way a capture is
+        [1, 0, 1, 1, 1, 0, 1, 1]
+        >>> d = FrameDesc(sync=np.array([1, 0, 1, 1], np.uint8))
+        >>> d.add_data("data", 8)
+        2
+        >>> d.build()
+        >>> d.bits()
+        Traceback (most recent call last):
+        ...
+        ValueError: the frame has a data field: give its data to the source, data=
+
+        """
+
+    def bits_max_out(self, n: int, /) -> int:
+        """Bits dp_frame_bits will write for n frames — `n * nbits`.
+
+        Parameters
+        ----------
+        n : int
+            Frame repetitions.
+
+        Returns
+        -------
+        int
+            `n * nbits`, the output capacity in bits (one per byte) that
+            dp_frame_bits() needs; 0 for a NULL state or an unbuilt
+            description.
         """
 
     @property
@@ -4500,7 +4513,7 @@ class Ccsds415Frame:
         calls and there is no earlier moment at which it is complete. A
         description with a data field builds too, laid out from its lengths
         with its stages proved runnable over a discarded chunk: it has no
-        single frame, so bits() returns none, while deframe() and check() work.
+        single frame, so bits() refuses, while deframe() and check() work.
         Raises if it is empty, unbuildable, names a stage no kernel here
         covers, or was already built.
 
@@ -4521,8 +4534,9 @@ class Ccsds415Frame:
         field has no bits until a source draws them, so the description is laid
         out from its lengths and its stages are proved runnable over a chunk
         that is thrown away. It then has no single frame, so dp_frame_bits
-        writes none, while dp_frame_deframe and dp_frame_check work as for any
-        other -- a receiver needs the data field's length and nothing else.
+        writes none and dp_frame_desc_bits refuses, while dp_frame_deframe and
+        dp_frame_check work as for any other -- a receiver needs the data
+        field's length and nothing else.
 
         The inner encoder starts from the all-zero register on every build: a
         description describes ONE frame. A stream of CADUs sharing one register

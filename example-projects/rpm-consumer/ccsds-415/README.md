@@ -54,19 +54,25 @@ the ones `doppler/ccsds/ccsds_415.h` holds; the code's parameters are
 415.0-G-1's, named where `run.cpp` passes them (the C face has no names for
 them yet, #3348):
 
-- a 1,023-chip Gold code spreading the point's stimulus at 3,000 symbols a
-    second (the shipped `wfm_synth` continuous DSSS). The stimulus is the
+- one composed scene (`dp_wfm_compose_*`, what `wfmgen` runs) at two samples
+    a chip: the signal, clean, and the noise as a source of its own;
+- the signal: a 1,023-chip Gold code spreading the point's stimulus at 3,000
+    symbols a second, with a Doppler ramping at R_env, 11 Hz/s, through zero
+    at mid-run. The stimulus is the
     design page's §1.4 period, repeated: a 275-symbol gap of the code
     alone, the 128-bit acquisition sequence, the EB90 start sequence and
     one CCSDS TC transfer frame (232.0-B-4) of 1 to 1,017 data octets,
     the length drawn per frame. The library describes and assembles each
     period (`dp_ccsds_415_frame_desc()`, `dp_wfm_frame_assemble_data()`);
     this program draws the lengths and fills the data from doppler's PN15;
-- the chip rate the carrier sets, resampled to the 11 MSa/s capture
-    (`RateConverter`, at the ratio `dp_ccsds_415_scene()` computes);
-- a Doppler ramping at R_env, 11 Hz/s, through zero at mid-run
-    (`doppler_channel`);
-- noise at Es/N0 10 dB, 6 dB above the point's Es/N0 4 dB (`awgn`).
+- the noise: Es/N0 10 dB, 6 dB above the point's Es/N0 4 dB, from 50 ms
+    before the signal arrives;
+- one `RateConverter` to the 11 MSa/s capture, at the ratio
+    `dp_ccsds_415_scene()` computes. The noise fills the scene's band, two
+    chip rates, and not the whole capture: the receiver works on ratios, so
+    only the input's total power is lower for it.
+
+`make check` measures the scene's Es/N0 after the converter, at both carriers.
 
 The receiver is the one the library builds at the point,
 `dp_async_dsss_receiver_create_ccsds415()` (Python: `Ccsds415Receiver`),
@@ -108,8 +114,9 @@ count. None is expected: the slips this example once showed are fixed
     code-only gap of the stimulus, not in a frame. Until then the polarity
     is unknown, so the scored stream and the frame verdicts open at the
     declaration, never before it;
-1. the BER over the locked stream, from the declaration on, scored against
-    the stimulus that was sent (`dp_ber_meter`), is not shown to be worse
+1. the BER over the locked stream, scored against the stimulus that was
+    sent (`dp_ber_meter_measure()`, which aligns on a stretch of data after
+    the declaration and scores from its end), is not shown to be worse
     than the BPSK bound at the Es/N0 run less 1.13 dB: it fails when the
     meter's exact 99% interval (`dp_ber_confidence()`) lies wholly above
     `dp_ber_theory_ber()` there. 1.13 dB is the worst settled loss the
@@ -123,9 +130,12 @@ count. None is expected: the slips this example once showed are fixed
 1. no call filled its output capacity, so no symbol was dropped;
 1. the capture is complete (`dp_tlm_capture_close()` returns `DP_OK`);
 1. every probe the receiver registers emitted at least once;
-1. every frame sent whole inside the locked stream was read, and each
-    frame's CRC verdict is the one the truth gives: pass when it was
-    received as sent, fail when not. Each frame is the period nearest
+1. at Es/N0 10 dB and up, every frame sent whole inside the locked stream
+    was read. Below that a good receiver misses a start sequence now and
+    then, so the count is printed and not checked;
+1. each frame's CRC verdict is the one the truth gives: pass when the
+    transfer frame, which is what the CRC covers, was received as sent,
+    fail when not. Each frame is the period nearest
     where the meter's alignment puts it, within 4 symbols, so frames read
     across a slip are judged where they are, and the report says how many
     were shifted and by how much. A frame read where none was sent is
@@ -174,18 +184,18 @@ processing time per sample against the sample period, 90.9 ns at 11 MSa/s,
 and their ratio both as what it is and as what it means. The slowest chunk
 is the one that searches or hands over.
 
-An example, not a claim: on 2026-12-07, on an AMD Ryzen AI 9 465 w/ Radeon
-880M (one thread, a Release build of this tree linked against the build's
+An example, not a claim: on 2026-12-28, on an Intel Core Ultra 5 325 (one
+thread, a Release build of this tree linked against the build's
 `libdoppler.a`), it printed
 
 ```text
-ccsds415-2.2GHz: locked 0.34 s after arrival (allocation 20 s); polarity declared 1.55 s after arrival; BER 4.0e-05 (1 errors in 25089 bits; 99% interval 2.0e-07 to 2.1e-04)
-  the bound at Es/N0 10.0 dB less the allowed 1.13 dB: 4.3e-05; the loss this rate implies: 1.09 dB
-  processing time per sample 3.7 ns, sample period 90.9 ns: 4.0% of the sample period (24.7 times faster than real time); slowest chunk 2299.9 ns a sample; 26989 chunks of 4096
-  frames: 3 of the 3 sent in the locked stream read; CRC passed 2, failed 1; 0 verdicts the truth contradicts
-ccsds415-2.8GHz: locked 0.36 s after arrival (allocation 20 s); polarity declared 1.55 s after arrival; BER 0.0e+00 (0 errors in 25088 bits; 99% interval 0.0e+00 to 1.8e-04)
+ccsds415-2.2GHz: locked 0.47 s after arrival (allocation 20 s); polarity declared 1.55 s after arrival; BER 0.0e+00 (0 errors in 24869 bits; 99% interval 0.0e+00 to 1.9e-04)
   the bound at Es/N0 10.0 dB less the allowed 1.13 dB: 4.3e-05; the loss this rate implies: none measurable (no errors)
-  processing time per sample 3.7 ns, sample period 90.9 ns: 4.0% of the sample period (24.7 times faster than real time); slowest chunk 1669.8 ns a sample; 26989 chunks of 4096
+  processing time per sample 2.3 ns, sample period 90.9 ns: 2.6% of the sample period (38.7 times faster than real time); slowest chunk 274.9 ns a sample; 26989 chunks of 4096
+  frames: 3 of the 3 sent in the locked stream read; CRC passed 3, failed 0; 0 verdicts the truth contradicts
+ccsds415-2.8GHz: locked 0.53 s after arrival (allocation 20 s); polarity declared 1.55 s after arrival; BER 0.0e+00 (0 errors in 24784 bits; 99% interval 0.0e+00 to 1.9e-04)
+  the bound at Es/N0 10.0 dB less the allowed 1.13 dB: 4.3e-05; the loss this rate implies: none measurable (no errors)
+  processing time per sample 2.4 ns, sample period 90.9 ns: 2.6% of the sample period (37.7 times faster than real time); slowest chunk 264.0 ns a sample; 26989 chunks of 4096
   frames: 3 of the 3 sent in the locked stream read; CRC passed 3, failed 0; 0 verdicts the truth contradicts
 OK
 ```

@@ -9,12 +9,9 @@
 
 #include <doppler/RateConverter/RateConverter_core.h>
 #include <doppler/async_dsss_receiver/async_dsss_receiver_core.h>
-#include <doppler/awgn/awgn_core.h>
 #include <doppler/ber_meter/ber_meter_core.h>
-#include <doppler/doppler_channel/doppler_channel_core.h>
 #include <doppler/dp_tlm/dp_tlm_core.h>
 #include <doppler/dp_tlm_capture/dp_tlm_capture_core.h>
-#include <doppler/wfm_synth/wfm_synth_core.h>
 
 #include <array>
 #include <cmath>
@@ -49,12 +46,15 @@ constexpr size_t MIN_CHUNK = 1;
 // The sample period, ns: the cost every chunk is held against.
 double sample_period_ns ();
 
+// The Es/N0 from which every frame sent has to be read, dB.
+constexpr double ALL_FRAMES_ESN0_DB = 10.0;
+
 // What a run is. The defaults are the batch binary's; the TUI changes the
 // scene's length.
 struct Options
 {
   std::vector<double> carriers;
-  double esn0_db = 10.0; // 6 dB above the point's Es/N0 4 dB
+  double esn0_db = ALL_FRAMES_ESN0_DB; // 6 dB above the point's 4 dB
   double seconds = 10.0; // signal after the lead-in: four whole frames
   size_t chunk = 4096;   // samples a push into the receiver
   std::string out = "."; // directory the captures go to
@@ -97,12 +97,8 @@ struct Result
 {
   double lock_s = NAN;   // arrival to the five lock flags sustained
   double decl_s = NAN;   // arrival to the polarity declaration
-  double esn0_db = NAN;  // the Es/N0 run
-  double ber = NAN;      // over the locked stream
-  double ber_lo = NAN, ber_hi = NAN; // its exact interval (the meter's)
-  double conf = NAN;     // that interval's confidence level
-  size_t errors = 0;     // bit errors scored
-  size_t bits = 0;       // bits scored
+  dp_ber_meter_report_t ber{}; // over the locked stream
+  double conf = NAN;     // its intervals' confidence level
   double proc_ns = 0.0;  // processing time per sample, whole run
   double worst_ns = 0.0; // the slowest chunk's
   size_t chunks = 0;
@@ -120,6 +116,11 @@ struct Result
 
 // The summary lines for one carrier, and whether its checks held.
 bool report (const std::string &name, const Result &r, size_t chunk);
+
+// The Es/N0 of the scene as the receiver is given it, after the rate
+// converter, measured over `symbols` symbols of a scene `seconds` long.
+double scene_esn0_db (double fc, double esn0_db, double seconds,
+                      size_t &symbols);
 
 class Scene;
 class FrameReader;

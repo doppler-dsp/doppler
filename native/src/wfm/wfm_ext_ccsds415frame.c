@@ -53,7 +53,7 @@ Ccsds415FrameObj_init (Ccsds415FrameObject *self, PyObject *args,
   static char *kwlist[]
       = { "data_octets", "scid", "vcid", "seq", "gap_sym", NULL };
   PyObject          *data_octets_obj = NULL;
-  unsigned long long data_octets_raw = 0ULL;
+  unsigned long long data_octets_raw = DP_CCSDS_415_DATA_MIN;
   int                scid            = 42;
   int                vcid            = 1;
   int                seq             = 0;
@@ -2950,9 +2950,12 @@ static PyTypeObject Ccsds415FrameObjType = {
     "\n"
     "Parameters\n"
     "----------\n"
-    "data_octets : int\n"
-    "    The data field's octets, 1 to 1,017. The frame's length field is\n"
-    "    written from it, so one object describes frames of one length.\n"
+    "data_octets : int, default DP_CCSDS_415_DATA_MIN\n"
+    "    The data field's octets, 1 to 1,017. Left out, 1, which is all a\n"
+    "    receiver needs: it reads each frame's own length. The frame's "
+    "length\n"
+    "    field is written from it, so one object describes frames of one "
+    "length.\n"
     "scid : int, default 42\n"
     "    Spacecraft identifier, 0 to 1,023.\n"
     "vcid : int, default 1\n"

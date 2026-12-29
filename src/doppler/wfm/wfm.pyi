@@ -3861,9 +3861,10 @@ class Ccsds415Frame:
 
     Parameters
     ----------
-    data_octets : int
-        The data field's octets, 1 to 1,017. The frame's length field is
-        written from it, so one object describes frames of one length.
+    data_octets : int, default DP_CCSDS_415_DATA_MIN
+        The data field's octets, 1 to 1,017. Left out, 1, which is all a
+        receiver needs: it reads each frame's own length. The frame's length
+        field is written from it, so one object describes frames of one length.
     scid : int, default 42
         Spacecraft identifier, 0 to 1,023.
     vcid : int, default 1
@@ -5164,8 +5165,10 @@ class FrameReader:
         errors allowed in the marker. -1 works it out: the fewest at which the
         marker is found as surely as CCSDS 231.0-B-4's, which may have one
         error in 16 bits. It starts at most once in 1,928 bits of random data,
-        a longer marker far less often (dp_syncword_marker_errors()). The
-        property of the same name shows the number used.
+        a longer marker far less often (dp_syncword_marker_errors()). A marker
+        of 12 to 15 or 17 to 19 bits is too short for both: the limit on false
+        starts holds the number down, and more of them are missed. The property
+        of the same name shows the number used.
     target_errors : int, default 200
         bad frames to count before `enough`; 0 takes the `FrameMeter` default.
     conf : float, default 0.99

@@ -87,23 +87,31 @@ dp_syncword_search_span (const uint8_t *bits, size_t n_bits,
 }
 
 static inline double
+dp_syncword_tail (size_t k, long t)
+{
+  if (t < 0)
+    return 0.0;
+  if ((size_t)t >= k)
+    return 1.0;
+  const double n    = (double)k;
+  const double lgn1 = dp_lgamma (n + 1.0);
+  const double lg2  = n * log (2.0);
+  double       s    = 0.0;
+  for (long i = 0; i <= t; i++)
+    s += exp (lgn1 - dp_lgamma ((double)i + 1.0)
+              - dp_lgamma (n - (double)i + 1.0) - lg2);
+  return s;
+}
+
+static inline double
 dp_syncword_search_pfa (size_t n_marker, unsigned max_errors)
 {
   if (n_marker == 0u)
     return 0.0;
 
-  const double n     = (double)n_marker;
-  const double lgn1  = dp_lgamma (n + 1.0);
-  const double lg2   = n * log (2.0);
   const size_t t_max = (size_t)max_errors < n_marker ? (size_t)max_errors
                                                      : n_marker;
-
-  double s = 0.0;
-  for (size_t i = 0; i <= t_max; i++)
-    s += exp (lgn1 - dp_lgamma ((double)i + 1.0)
-              - dp_lgamma (n - (double)i + 1.0) - lg2);
-
-  const double p = 2.0 * s;
+  const double p     = 2.0 * dp_syncword_tail (n_marker, (long)t_max);
   return p > 1.0 ? 1.0 : p;
 }
 
@@ -118,6 +126,34 @@ dp_syncword_max_errors (size_t n_marker, size_t window_bits, double pfa)
          the small p that a usable threshold actually produces. */
       const double win = -expm1 ((double)window_bits * log1p (-p));
       if (win > pfa)
+        break;
+      best = (int)t;
+    }
+  return best;
+}
+
+static inline int
+dp_syncword_stream_errors (const uint8_t *marker, size_t n_marker, double pfa)
+{
+  int best = -1;
+  for (size_t t = 0; n_marker && t <= n_marker; t++)
+    {
+      if (dp_syncword_search_pfa (n_marker, (unsigned)t) > pfa)
+        break;
+      /* k bits early and k bits late overlap the same bits against each
+         other, so one of the two stands for both. */
+      double own = 0.0;
+      for (size_t k = 1; k < n_marker; k++)
+        {
+          long d = 0;
+          for (size_t i = k; i < n_marker; i++)
+            d += (long)((marker[i] ^ marker[i - k]) & 1u);
+          const double p
+              = dp_syncword_tail (k, (long)t - d)
+                + dp_syncword_tail (k, (long)t - ((long)(n_marker - k) - d));
+          own += p < 1.0 ? p : 1.0;
+        }
+      if (own > pfa * (double)(n_marker - 1u))
         break;
       best = (int)t;
     }

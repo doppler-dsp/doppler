@@ -323,6 +323,81 @@ main (void)
     dp_syncword_destroy (f);
   }
 
+  /* ── 8b. the tolerance for a marker looked for at every offset ───────────
+   *
+   * The reference is CCSDS 231.0-B-4's one error in 0xEB90. The answers are
+   * held to a COUNT of every pattern the unknown bits can take, not to the
+   * formula again; and the runs, which pass on length alone, are refused.
+   */
+  {
+    const double pfa = dp_syncword_search_pfa (16u, 1u);
+    DP_CHECK_MSG (fabs (pfa - 34.0 / 65536.0) < 1e-12,
+                  "one error in 16 bits, either polarity: 1 in 1,928");
+
+    static const struct
+    {
+      uint64_t value;
+      size_t   n;
+      int      want;
+    } row[] = {
+      { 0xEB90u, 16, 1 },      { 0xFACu, 12, 0 },
+      { 0xFAF320u, 24, 3 },    { 0x1ACFFC1Du, 32, 5 },
+      { 0x7ACu, 11, -1 }, /* too short even for an exact match */
+      { 0xAAAAAAAAu, 32, -1 }, { 0xFFFFu, 16, -1 },
+      { 0xF0F0u, 16, -1 },     { 0x034776C7272895B0u, 64, 17 },
+    };
+    uint8_t m[64];
+    for (size_t i = 0; i < sizeof row / sizeof *row; i++)
+      {
+        for (size_t b = 0; b < row[i].n; b++)
+          m[b] = (uint8_t)((row[i].value >> (row[i].n - 1u - b)) & 1u);
+        const int got = dp_syncword_stream_errors (m, row[i].n, pfa);
+        DP_CHECK_MSG (got == row[i].want, "the tolerance of a known marker");
+        if (got != row[i].want)
+          printf ("  marker %u: %d, not %d\n", (unsigned)i, got, row[i].want);
+
+        /* what its length alone would have allowed the refused runs */
+        if (row[i].want < 0 && row[i].n >= 16u)
+          DP_CHECK (dp_syncword_max_errors (row[i].n, 1u, pfa) >= 1);
+
+        if (row[i].n != 16u)
+          continue;
+        /* Every offset that overlaps the marker early, every pattern of the
+           bits it does not cover. Late is the same count mirrored. */
+        int counted = -1;
+        for (unsigned t = 0; t <= 1u; t++)
+          {
+            double own = 0.0;
+            for (size_t k = 1; k < 16u; k++)
+              {
+                size_t hits = 0;
+                for (uint32_t fill = 0; fill < (1u << k); fill++)
+                  {
+                    uint8_t           w[16];
+                    dp_syncword_hit_t h;
+                    for (size_t b = 0; b < 16u; b++)
+                      w[b] = b < k ? (uint8_t)((fill >> b) & 1u) : m[b - k];
+                    hits += (size_t)dp_syncword_search (w, 16u, m, 16u, t, &h);
+                  }
+                own += (double)hits / (double)(1u << k);
+              }
+            if (own / 15.0 <= pfa)
+              counted = (int)t;
+          }
+        DP_CHECK_MSG (counted == row[i].want,
+                      "and the count of every pattern gives the same");
+      }
+
+    /* The word sent twice is as long as the CCSDS marker, and half a marker
+       away it meets itself: it gets less than its length allows. */
+    for (size_t b = 0; b < 32u; b++)
+      m[b] = (uint8_t)((0xEB90EB90u >> (31u - b)) & 1u);
+    const int twice = dp_syncword_stream_errors (m, 32u, pfa);
+    DP_CHECK_MSG (twice >= 0 && twice < dp_syncword_max_errors (32u, 1u, pfa),
+                  "a word sent twice gets less than its length allows");
+    DP_CHECK (dp_syncword_stream_errors (m, 0u, pfa) == -1);
+  }
+
   /* ── 9. a marker that repeats ─────────────────────────────────────────────
    *
    * An alternating run then a word: 2 bits early it disagrees only where the

@@ -104,6 +104,8 @@
 * **dp\_syncword\_search** ([**dp\_syncword.h**](dp__syncword_8h.md))
 * **dp\_syncword\_search\_pfa** ([**dp\_syncword.h**](dp__syncword_8h.md))
 * **dp\_syncword\_search\_span** ([**dp\_syncword.h**](dp__syncword_8h.md))
+* **dp\_syncword\_stream\_errors** ([**dp\_syncword.h**](dp__syncword_8h.md))
+* **dp\_syncword\_tail** ([**dp\_syncword.h**](dp__syncword_8h.md))
 * **dp\_cond\_broadcast** ([**dp\_thread.h**](dp__thread_8h.md))
 * **dp\_cond\_destroy** ([**dp\_thread.h**](dp__thread_8h.md))
 * **dp\_cond\_init** ([**dp\_thread.h**](dp__thread_8h.md))

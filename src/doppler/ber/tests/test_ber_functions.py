@@ -128,7 +128,7 @@ class TestBerFunctions(unittest.TestCase):
         except (ValueError, RuntimeError, OverflowError) as e:
             self.skipTest(f"the kernel refused the synthetic arguments: {e}")
         else:
-            self.assertIsInstance(result, module.BerInterval)
+            self.assertIsInstance(result, module.RateInterval)
 
     def test_ber_lock_window_contract(self):
         try:

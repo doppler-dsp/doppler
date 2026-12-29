@@ -67,7 +67,7 @@ class FrameCheck(tuple[int, int, int, int, int, int, int]):
         """Symbol errors repaired across the frame."""
 
 @final
-class BerInterval(tuple[float, float, float, float, float, int, int]):
+class RateInterval(tuple[float, float, float, float, float, int, int]):
     """Error-rate point estimate with a Gamma/chi-square confidence interval.
     Assert on `lo`, never `p_hat`.
 
@@ -5495,7 +5495,7 @@ class FrameReader:
             the length of the longest.
         """
 
-    def fer(self) -> BerInterval:
+    def fer(self) -> RateInterval:
         """Frame error rate of the frames found, with its exact interval.
 
         Bad frames over all those counted, without knowing what was sent. A
@@ -5515,7 +5515,7 @@ class FrameReader:
 
         Returns
         -------
-        BerInterval
+        RateInterval
             the rate with its interval, as dp_frame_meter_fer() gives it.
 
         Examples

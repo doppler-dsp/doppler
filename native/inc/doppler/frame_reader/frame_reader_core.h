@@ -403,7 +403,7 @@ size_t dp_frame_reader_frame_data (const dp_frame_reader_state_t *state,
  * 0.02
  * @endcode
  */
-dp_ber_interval_t dp_frame_reader_fer (const dp_frame_reader_state_t *state);
+dp_rate_interval_t dp_frame_reader_fer (const dp_frame_reader_state_t *state);
 
 /**
  * @brief Frames given out whose check passed.

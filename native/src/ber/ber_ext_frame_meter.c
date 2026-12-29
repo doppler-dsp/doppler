@@ -125,7 +125,7 @@ static PyStructSequence_Field FrameMeterObj_fer_fields[] = {
   { NULL, NULL },
 };
 static PyStructSequence_Desc FrameMeterObj_fer_desc
-    = { "doppler.ber.BerInterval",
+    = { "doppler.ber.RateInterval",
         "Error-rate point estimate with a Gamma/chi-square confidence "
         "interval. Assert on `lo`, never `p_hat`.",
         FrameMeterObj_fer_fields, 7 };
@@ -151,8 +151,8 @@ FrameMeterObj_fer (FrameMeterObject *self, PyObject *Py_UNUSED (ignored))
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  dp_ber_interval_t _r = dp_frame_meter_fer (self->handle);
-  PyObject         *_o = PyStructSequence_New (FrameMeterObj_fer_type);
+  dp_rate_interval_t _r = dp_frame_meter_fer (self->handle);
+  PyObject          *_o = PyStructSequence_New (FrameMeterObj_fer_type);
   if (!_o)
     return NULL;
   PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.p_hat));
@@ -179,7 +179,7 @@ static PyStructSequence_Field FrameMeterObj_sync_miss_fields[] = {
   { NULL, NULL },
 };
 static PyStructSequence_Desc FrameMeterObj_sync_miss_desc
-    = { "doppler.ber.BerInterval",
+    = { "doppler.ber.RateInterval",
         "Error-rate point estimate with a Gamma/chi-square confidence "
         "interval. Assert on `lo`, never `p_hat`.",
         FrameMeterObj_sync_miss_fields, 7 };
@@ -205,8 +205,8 @@ FrameMeterObj_sync_miss (FrameMeterObject *self, PyObject *Py_UNUSED (ignored))
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  dp_ber_interval_t _r = dp_frame_meter_sync_miss (self->handle);
-  PyObject         *_o = PyStructSequence_New (FrameMeterObj_sync_miss_type);
+  dp_rate_interval_t _r = dp_frame_meter_sync_miss (self->handle);
+  PyObject          *_o = PyStructSequence_New (FrameMeterObj_sync_miss_type);
   if (!_o)
     return NULL;
   PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.p_hat));
@@ -438,9 +438,10 @@ static PyMethodDef FrameMeterObj_methods[] = {
     ">>> met.frames, met.sync_detected, met.crc_passed, met.errors\n"
     "(4, 3, 1, 2)\n" },
   { "fer", (PyCFunction)FrameMeterObj_fer, METH_NOARGS,
-    "fer() -> BerInterval record (p_hat, lo, hi, rel, conf, errors, symbols)\n"
+    "fer() -> RateInterval record (p_hat, lo, hi, rel, conf, errors, "
+    "symbols)\n"
     "\n"
-    "Frame error rate with its exact interval, as a BerInterval. Assert on "
+    "Frame error rate with its exact interval, as a RateInterval. Assert on "
     "`lo`, never on `p_hat`: comparing the lower limit against a spec is the "
     "form that cannot flake on counting noise. A frame that was never "
     "detected counts as an error -- a frame you did not detect is a frame you "
@@ -452,7 +453,7 @@ static PyMethodDef FrameMeterObj_methods[] = {
     "\n"
     "Returns\n"
     "-------\n"
-    "BerInterval\n"
+    "RateInterval\n"
     "    the rate with its exact interval.\n"
     "\n"
     "Examples\n"
@@ -467,10 +468,10 @@ static PyMethodDef FrameMeterObj_methods[] = {
     ">>> round(fer.p_hat, 3), fer.lo < fer.p_hat < fer.hi\n"
     "(0.158, True)\n" },
   { "sync_miss", (PyCFunction)FrameMeterObj_sync_miss, METH_NOARGS,
-    "sync_miss() -> BerInterval record (p_hat, lo, hi, rel, conf, errors, "
+    "sync_miss() -> RateInterval record (p_hat, lo, hi, rel, conf, errors, "
     "symbols)\n"
     "\n"
-    "Sync MISS rate with its exact interval, as a BerInterval. Reported as a "
+    "Sync MISS rate with its exact interval, as a RateInterval. Reported as a "
     "miss rather than a detection rate so it is an ERROR rate like every "
     "other number in this module and the same interval applies unchanged. "
     "This is what turns 'is this sync word long enough at this Es/N0' into a "
@@ -485,7 +486,7 @@ static PyMethodDef FrameMeterObj_methods[] = {
     "\n"
     "Returns\n"
     "-------\n"
-    "BerInterval\n"
+    "RateInterval\n"
     "    the miss rate with its exact interval.\n"
     "\n"
     "Examples\n"

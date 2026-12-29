@@ -338,7 +338,7 @@ def read_data(sym, push, em):
 
     Returns
     -------
-    ber : BerInterval
+    ber : RateInterval
         The bit error rate over the data symbols, the code-only ones left
         out and the first marker too, with its confidence interval.
     """

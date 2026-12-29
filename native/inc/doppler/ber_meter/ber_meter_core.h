@@ -15,7 +15,7 @@
  *     if (dp_ber_meter_align (m, rx, n, t0, 0, 0, 0, 0.0))
  *       dp_ber_meter_score (m, rx, n, lo, n);
  *   }
- * dp_ber_interval_t ser = dp_ber_meter_ser (m);
+ * dp_rate_interval_t ser = dp_ber_meter_ser (m);
  * dp_ber_meter_destroy (m);
  * @endcode
  *
@@ -688,7 +688,7 @@ extern "C"
    * @param state    Must be non-NULL.
    * @param errors   Errors counted, `r`.
    * @param symbols  Trials counted, `N` (symbols, or bits for a BER).
-   * @return A BerInterval record — `(p_hat, lo, hi, rel, conf, errors,
+   * @return A RateInterval record — `(p_hat, lo, hi, rel, conf, errors,
    *         symbols)` — the unbiased rate with its exact two-sided limits.
    * @code
    * >>> from doppler.ber import BerMeter
@@ -699,7 +699,7 @@ extern "C"
    *
    * @endcode
    */
-  dp_ber_interval_t dp_ber_meter_interval (const dp_ber_meter_state_t *state,
+  dp_rate_interval_t dp_ber_meter_interval (const dp_ber_meter_state_t *state,
                                      size_t errors, size_t symbols);
 
   /**
@@ -712,7 +712,7 @@ extern "C"
    * counting noise.
    *
    * @param state  Must be non-NULL.
-   * @return A BerInterval record — `(p_hat, lo, hi, rel, conf, errors,
+   * @return A RateInterval record — `(p_hat, lo, hi, rel, conf, errors,
    *         symbols)` — the symbol error rate with its exact two-sided limits.
    * @code
    * >>> import numpy as np
@@ -735,7 +735,7 @@ extern "C"
    *
    * @endcode
    */
-  dp_ber_interval_t dp_ber_meter_ser (const dp_ber_meter_state_t *state);
+  dp_rate_interval_t dp_ber_meter_ser (const dp_ber_meter_state_t *state);
 
   /**
    * @brief Gray-coded bit error rate over the scored bits, with its interval.
@@ -745,7 +745,7 @@ extern "C"
    * as its Gray labels differ by. Assert on @c lo, never on @c p_hat.
    *
    * @param state  Must be non-NULL.
-   * @return A BerInterval record — `(p_hat, lo, hi, rel, conf, errors,
+   * @return A RateInterval record — `(p_hat, lo, hi, rel, conf, errors,
    *         symbols)` — the bit error rate with its exact two-sided limits
    *         (`errors` and `symbols` are bit counts here).
    * @code
@@ -769,7 +769,7 @@ extern "C"
    *
    * @endcode
    */
-  dp_ber_interval_t dp_ber_meter_ber (const dp_ber_meter_state_t *state);
+  dp_rate_interval_t dp_ber_meter_ber (const dp_ber_meter_state_t *state);
 
   /**
    * @brief Implementation loss against the coherent bound, with its interval.

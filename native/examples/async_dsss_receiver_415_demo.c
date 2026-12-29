@@ -521,7 +521,7 @@ main (void)
           "[%s] locked %.2f s after arrival, after the zero crossing at "
           "%.2f s",
           REGIMES[r].name, max_lock, zero_s);
-      dp_ber_interval_t ber = dp_ber_meter_ber (meter);
+      dp_rate_interval_t ber = dp_ber_meter_ber (meter);
       /* Written so a NaN (no symbols scored: no decode) fails. */
       DP_REQUIRE_EXIT (ber.p_hat <= MAX_BER, "[%s] BER %.2e over %.0e",
                        REGIMES[r].name, ber.p_hat, MAX_BER);

@@ -502,8 +502,8 @@ typedef struct
 static inline dp_ber_ci_t
 dp_ber_ci (unsigned long errors, unsigned long symbols, double conf)
 {
-  dp_ber_interval_t i = dp_ber_confidence (errors, symbols, conf);
-  dp_ber_ci_t       c;
+  dp_rate_interval_t i = dp_ber_confidence (errors, symbols, conf);
+  dp_ber_ci_t        c;
   c.p_hat   = i.p_hat;
   c.lo      = i.lo;
   c.hi      = i.hi;

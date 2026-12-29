@@ -53,9 +53,9 @@ extern "C"
 
   int dp_frame_meter_get_enough (const dp_frame_meter_state_t *state);
 
-  dp_ber_interval_t dp_frame_meter_fer (const dp_frame_meter_state_t *state);
+  dp_rate_interval_t dp_frame_meter_fer (const dp_frame_meter_state_t *state);
 
-  dp_ber_interval_t dp_frame_meter_sync_miss (const dp_frame_meter_state_t *state);
+  dp_rate_interval_t dp_frame_meter_sync_miss (const dp_frame_meter_state_t *state);
 
   size_t dp_frame_meter_state_bytes (const dp_frame_meter_state_t *state);
   void dp_frame_meter_get_state (const dp_frame_meter_state_t *state, void *blob);

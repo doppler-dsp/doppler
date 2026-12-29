@@ -212,7 +212,7 @@ extern "C"
    *
    * @endcode
    */
-  dp_ber_interval_t dp_frame_meter_fer (const dp_frame_meter_state_t *state);
+  dp_rate_interval_t dp_frame_meter_fer (const dp_frame_meter_state_t *state);
 
   /**
    * @brief Sync MISS rate with its exact interval.
@@ -239,7 +239,7 @@ extern "C"
    *
    * @endcode
    */
-  dp_ber_interval_t dp_frame_meter_sync_miss (const dp_frame_meter_state_t *state);
+  dp_rate_interval_t dp_frame_meter_sync_miss (const dp_frame_meter_state_t *state);
 
   /**
    * @brief Serialized-state byte size.

@@ -233,7 +233,7 @@ main (void)
 
   /* ── the interval stops at 1 (doppler#4120), and nowhere else moves ─── */
   {
-    dp_ber_interval_t c = dp_ber_confidence (1, 3, 0.95);
+    dp_rate_interval_t c = dp_ber_confidence (1, 3, 0.95);
     DP_REQUIRE_MSG (c.hi == 1.0 && fabs (c.lo - 0.00844) < 1e-5,
                     "1 error in 3 reaches 1 and no further");
     c = dp_ber_confidence (3, 3, 0.95);

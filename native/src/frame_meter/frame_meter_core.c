@@ -90,13 +90,13 @@ dp_frame_meter_get_enough (const dp_frame_meter_state_t *state)
   return state->errors >= state->target_errors;
 }
 
-dp_ber_interval_t
+dp_rate_interval_t
 dp_frame_meter_fer (const dp_frame_meter_state_t *state)
 {
   return dp_ber_confidence (state->errors, state->frames, state->conf);
 }
 
-dp_ber_interval_t
+dp_rate_interval_t
 dp_frame_meter_sync_miss (const dp_frame_meter_state_t *state)
 {
   return dp_ber_confidence (state->frames - state->sync_detected,

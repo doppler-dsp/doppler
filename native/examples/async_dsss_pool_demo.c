@@ -283,7 +283,7 @@ holder_of (const dp_async_dsss_receiver_status_t *st,
  *  @return NULL, or what is wrong. */
 static const char *
 read_data (const float complex *sym, const size_t *at, size_t n,
-           const struct source *em, size_t push, dp_ber_interval_t *ber)
+           const struct source *em, size_t push, dp_rate_interval_t *ber)
 {
   const long frame = DP_CCSDS_415_FRAME_SYM;
   const long only  = DP_CCSDS_415_CODE_ONLY_SYM;
@@ -518,7 +518,7 @@ main (void)
   /* Each emitter's data is its own, and not inverted. It counts from when the
      receiver is locked and has settled the sign: symbol lock comes up sooner,
      while the timing is still settling. */
-  dp_ber_interval_t ber[N_EM] = { 0 };
+  dp_rate_interval_t ber[N_EM] = { 0 };
   for (size_t k = 0; k < N_EM; k++)
     {
       const char *name = EMITTERS[k].name;

@@ -1153,7 +1153,7 @@ PyInit_wfm (void)
       Py_DECREF (m);
       return NULL;
     }
-  if (PyModule_AddObject (m, "BerInterval",
+  if (PyModule_AddObject (m, "RateInterval",
                           (PyObject *)FrameReaderObj_fer_type)
       < 0)
     {

@@ -211,7 +211,7 @@ you are looking at.
 
 ## The interval is exact — assert on `lo`
 
-`ser()`, `ber()` and `interval()` return a `BerInterval` record with fields
+`ser()`, `ber()` and `interval()` return a `RateInterval` record with fields
 `p_hat`, `lo`, `hi`, `rel`, `conf`, `errors`, `symbols`. The limits are the
 **exact** Gamma/chi-square interval for inverse binomial sampling, not a normal
 approximation, so they stay honest down to a single error; the quantiles come

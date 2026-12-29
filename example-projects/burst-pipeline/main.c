@@ -528,9 +528,9 @@ main (void)
         }
     }
   dp_frame_reader_end (reader);
-  const size_t            good = dp_frame_reader_get_good_frames (reader);
-  const size_t            bad  = dp_frame_reader_get_bad_frames (reader);
-  const dp_ber_interval_t fer  = dp_frame_reader_fer (reader);
+  const size_t             good = dp_frame_reader_get_good_frames (reader);
+  const size_t             bad  = dp_frame_reader_get_bad_frames (reader);
+  const dp_rate_interval_t fer  = dp_frame_reader_fer (reader);
   dp_frame_reader_destroy (reader);
 
   check (bursts == N_BURSTS && good == N_BURSTS,

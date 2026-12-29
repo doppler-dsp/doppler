@@ -177,12 +177,12 @@ extern "C"
 
   int dp_ber_meter_get_enough (const dp_ber_meter_state_t *state);
 
-  dp_ber_interval_t dp_ber_meter_interval (const dp_ber_meter_state_t *state,
+  dp_rate_interval_t dp_ber_meter_interval (const dp_ber_meter_state_t *state,
                                      size_t errors, size_t symbols);
 
-  dp_ber_interval_t dp_ber_meter_ser (const dp_ber_meter_state_t *state);
+  dp_rate_interval_t dp_ber_meter_ser (const dp_ber_meter_state_t *state);
 
-  dp_ber_interval_t dp_ber_meter_ber (const dp_ber_meter_state_t *state);
+  dp_rate_interval_t dp_ber_meter_ber (const dp_ber_meter_state_t *state);
 
   dp_ber_loss_t dp_ber_meter_loss (const dp_ber_meter_state_t *state,
                                    double esn0_db);

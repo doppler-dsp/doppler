@@ -186,3 +186,8 @@ dp_wlan_ppdu_why_max_out	dp_wlan_ppdu_max_out
 # doppler#4220: 3,000 symbols a second is the rate the 415 receiver is tested
 # at, not a number of the standard, and the name now says so.
 \bDP_CCSDS_415_SYM\b	DP_CCSDS_415_SYM_TEST (#4220)
+
+# doppler#4236: the interval is for any error rate, a frame's as well as a
+# bit's, and the name now says so.
+\bBerInterval\b	RateInterval (#4236)
+\bdp_ber_interval_t\b	dp_rate_interval_t (#4236)

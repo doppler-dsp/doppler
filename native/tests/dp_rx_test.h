@@ -234,7 +234,7 @@ typedef struct
   int    frame_enough; /**< the FRAME error target was reached     */
   size_t frames, sync_detected, crc_passed;
   size_t prot_bits; /**< bits the CRC protects (payload + CRC)     */
-  dp_ber_interval_t fer, sync_miss;
+  dp_rate_interval_t fer, sync_miss;
   /* The FER anchor. A rate is only defensible against a closed form, and
      FER's is the measured BER: if payload bit errors were independent, a
      frame protecting `L` bits fails with probability `1-(1-p)^L`. Errors that

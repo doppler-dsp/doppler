@@ -122,7 +122,7 @@ extern "C"
     double conf;    /**< Confidence level used.                           */
     size_t errors;  /**< `r`.                                             */
     size_t symbols; /**< `N` (or bits, for a BER).                        */
-  } dp_ber_interval_t;
+  } dp_rate_interval_t;
 
   /** @brief Why an alignment was refused: dp_ber_align_t's @c refusal, and
    * by name in Python, `BerMeter.align_refusal`. */
@@ -634,7 +634,7 @@ extern "C"
    *
    * @endcode
    */
-  dp_ber_interval_t dp_ber_confidence (size_t errors, size_t symbols, double conf);
+  dp_rate_interval_t dp_ber_confidence (size_t errors, size_t symbols, double conf);
 
 #ifdef __cplusplus
 }

@@ -451,7 +451,7 @@ static PyStructSequence_Field _jm_fnrec_ber_confidence_fields[] = {
   { NULL, NULL },
 };
 static PyStructSequence_Desc _jm_fnrec_ber_confidence_desc
-    = { "doppler.ber.BerInterval",
+    = { "doppler.ber.RateInterval",
         "Error-rate point estimate with a Gamma/chi-square confidence "
         "interval. Assert on `lo`, never `p_hat`.",
         _jm_fnrec_ber_confidence_fields, 7 };
@@ -518,8 +518,8 @@ _bind_ber_confidence (PyObject *self, PyObject *args, PyObject *kwds)
           return NULL;
         }
     }
-  dp_ber_interval_t _r = dp_ber_confidence (errors, symbols, conf);
-  PyObject         *_o = PyStructSequence_New (_jm_fnrec_ber_confidence_type);
+  dp_rate_interval_t _r = dp_ber_confidence (errors, symbols, conf);
+  PyObject          *_o = PyStructSequence_New (_jm_fnrec_ber_confidence_type);
   if (!_o)
     return NULL;
   PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.p_hat));
@@ -1095,7 +1095,7 @@ static PyMethodDef ber_module_methods[] = {
     "\n"
     "Returns\n"
     "-------\n"
-    "BerInterval\n"
+    "RateInterval\n"
     "    The interval. `p_hat` is `(r-1)/(N-1)` for r >= 2 and the naive\n"
     "    `r/N` at r = 1; at r = 0 it is 0 with `lo` 0 and `hi` the one-sided\n"
     "    limit; with N = 0 it is NAN, `lo` 0, `hi` 1 and `rel` infinite.\n"
@@ -1196,7 +1196,7 @@ PyInit_ber (void)
         return NULL;
     }
   BerMeterObj_ber_type
-      = BerMeterObj_ser_type; /* BerInterval: one public name, one type */
+      = BerMeterObj_ser_type; /* RateInterval: one public name, one type */
   if (!BerMeterObj_measure_type)
     {
       BerMeterObj_measure_type
@@ -1207,7 +1207,7 @@ PyInit_ber (void)
   BerMeterObj_report_type
       = BerMeterObj_measure_type; /* BerReport: one public name, one type */
   BerMeterObj_interval_type
-      = BerMeterObj_ser_type; /* BerInterval: one public name, one type */
+      = BerMeterObj_ser_type; /* RateInterval: one public name, one type */
   if (!BerMeterObj_loss_type)
     {
       BerMeterObj_loss_type
@@ -1218,11 +1218,11 @@ PyInit_ber (void)
   if (PyType_Ready (&FrameMeterObjType) < 0)
     return NULL;
   FrameMeterObj_fer_type
-      = BerMeterObj_ser_type; /* BerInterval: one public name, one type */
+      = BerMeterObj_ser_type; /* RateInterval: one public name, one type */
   FrameMeterObj_sync_miss_type
-      = BerMeterObj_ser_type; /* BerInterval: one public name, one type */
+      = BerMeterObj_ser_type; /* RateInterval: one public name, one type */
   _jm_fnrec_ber_confidence_type
-      = BerMeterObj_ser_type; /* BerInterval: one public name, one type */
+      = BerMeterObj_ser_type; /* RateInterval: one public name, one type */
   if (!_jm_fnrec_ber_lock_window_type)
     {
       _jm_fnrec_ber_lock_window_type
@@ -1240,7 +1240,7 @@ PyInit_ber (void)
       Py_DECREF (m);
       return NULL;
     }
-  if (PyModule_AddObject (m, "BerInterval", (PyObject *)BerMeterObj_ser_type)
+  if (PyModule_AddObject (m, "RateInterval", (PyObject *)BerMeterObj_ser_type)
       < 0)
     {
       Py_DECREF (BerMeterObj_ser_type);

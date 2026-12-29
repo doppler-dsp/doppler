@@ -846,7 +846,7 @@ static PyStructSequence_Field FrameReaderObj_fer_fields[] = {
   { NULL, NULL },
 };
 static PyStructSequence_Desc FrameReaderObj_fer_desc
-    = { "doppler.ber.BerInterval",
+    = { "doppler.ber.RateInterval",
         "Error-rate point estimate with a Gamma/chi-square confidence "
         "interval. Assert on `lo`, never `p_hat`.",
         FrameReaderObj_fer_fields, 7 };
@@ -872,8 +872,8 @@ FrameReaderObj_fer (FrameReaderObject *self, PyObject *Py_UNUSED (ignored))
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  dp_ber_interval_t _r = dp_frame_reader_fer (self->handle);
-  PyObject         *_o = PyStructSequence_New (FrameReaderObj_fer_type);
+  dp_rate_interval_t _r = dp_frame_reader_fer (self->handle);
+  PyObject          *_o = PyStructSequence_New (FrameReaderObj_fer_type);
   if (!_o)
     return NULL;
   PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.p_hat));
@@ -1302,7 +1302,8 @@ static PyMethodDef FrameReaderObj_methods[] = {
     "int\n"
     "    the length of the longest.\n" },
   { "fer", (PyCFunction)FrameReaderObj_fer, METH_NOARGS,
-    "fer() -> BerInterval record (p_hat, lo, hi, rel, conf, errors, symbols)\n"
+    "fer() -> RateInterval record (p_hat, lo, hi, rel, conf, errors, "
+    "symbols)\n"
     "\n"
     "Frame error rate of the frames found, with its exact interval.\n"
     "\n"
@@ -1323,7 +1324,7 @@ static PyMethodDef FrameReaderObj_methods[] = {
     "\n"
     "Returns\n"
     "-------\n"
-    "BerInterval\n"
+    "RateInterval\n"
     "    the rate with its interval, as dp_frame_meter_fer() gives it.\n"
     "\n"
     "Examples\n"

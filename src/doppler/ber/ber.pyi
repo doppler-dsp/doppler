@@ -5,7 +5,7 @@ import numpy as np
 import numpy.typing as npt
 
 @final
-class BerInterval(tuple[float, float, float, float, float, int, int]):
+class RateInterval(tuple[float, float, float, float, float, int, int]):
     """Error-rate point estimate with a Gamma/chi-square confidence interval.
     Assert on `lo`, never `p_hat`.
 
@@ -528,9 +528,9 @@ class BerMeter:
 
         """
 
-    def ser(self) -> BerInterval:
+    def ser(self) -> RateInterval:
         """Symbol error rate with its EXACT confidence interval, as a
-        BerInterval. Assert on `lo`, never on `p_hat`: comparing the lower
+        RateInterval. Assert on `lo`, never on `p_hat`: comparing the lower
         limit against a spec is the form that cannot flake on counting noise.
         The interval is the Gamma/chi-square one for inverse binomial sampling
         -- no normal approximation anywhere, so it stays honest at the small
@@ -546,8 +546,8 @@ class BerMeter:
 
         Returns
         -------
-        BerInterval
-            A BerInterval record — `(p_hat, lo, hi, rel, conf, errors,
+        RateInterval
+            A RateInterval record — `(p_hat, lo, hi, rel, conf, errors,
             symbols)` — the symbol error rate with its exact two-sided limits.
 
         Examples
@@ -572,9 +572,9 @@ class BerMeter:
 
         """
 
-    def ber(self) -> BerInterval:
+    def ber(self) -> RateInterval:
         """Gray-coded bit error rate with its EXACT confidence interval, as a
-        BerInterval. Same statistics as ser(), counted over bits.
+        RateInterval. Same statistics as ser(), counted over bits.
 
         The same exact statistics as ser(), counted over Gray-coded bits rather
         than symbols, so a QPSK/8PSK symbol error contributes as many bit
@@ -582,8 +582,8 @@ class BerMeter:
 
         Returns
         -------
-        BerInterval
-            A BerInterval record — `(p_hat, lo, hi, rel, conf, errors,
+        RateInterval
+            A RateInterval record — `(p_hat, lo, hi, rel, conf, errors,
             symbols)` — the bit error rate with its exact two-sided limits
             (`errors` and `symbols` are bit counts here).
 
@@ -799,7 +799,7 @@ class BerMeter:
 
         """
 
-    def interval(self, errors: int, symbols: int) -> BerInterval:
+    def interval(self, errors: int, symbols: int) -> RateInterval:
         """The exact confidence interval for error/trial counts gathered
         elsewhere, at this meter's confidence level. Same statistics as ser():
         the Gamma/chi-square interval for inverse binomial sampling, with
@@ -824,8 +824,8 @@ class BerMeter:
 
         Returns
         -------
-        BerInterval
-            A BerInterval record — `(p_hat, lo, hi, rel, conf, errors,
+        RateInterval
+            A RateInterval record — `(p_hat, lo, hi, rel, conf, errors,
             symbols)` — the unbiased rate with its exact two-sided limits.
 
         Examples
@@ -1188,8 +1188,8 @@ class FrameMeter:
 
         """
 
-    def fer(self) -> BerInterval:
-        """Frame error rate with its exact interval, as a BerInterval. Assert
+    def fer(self) -> RateInterval:
+        """Frame error rate with its exact interval, as a RateInterval. Assert
         on `lo`, never on `p_hat`: comparing the lower limit against a spec is
         the form that cannot flake on counting noise. A frame that was never
         detected counts as an error -- a frame you did not detect is a frame
@@ -1201,7 +1201,7 @@ class FrameMeter:
 
         Returns
         -------
-        BerInterval
+        RateInterval
             the rate with its exact interval.
 
         Examples
@@ -1218,8 +1218,8 @@ class FrameMeter:
 
         """
 
-    def sync_miss(self) -> BerInterval:
-        """Sync MISS rate with its exact interval, as a BerInterval. Reported
+    def sync_miss(self) -> RateInterval:
+        """Sync MISS rate with its exact interval, as a RateInterval. Reported
         as a miss rather than a detection rate so it is an ERROR rate like
         every other number in this module and the same interval applies
         unchanged. This is what turns 'is this sync word long enough at this
@@ -1234,7 +1234,7 @@ class FrameMeter:
 
         Returns
         -------
-        BerInterval
+        RateInterval
             the miss rate with its exact interval.
 
         Examples
@@ -1801,7 +1801,7 @@ def ber_confidence(
     errors: int,
     symbols: int,
     conf: float = 0.99,
-) -> BerInterval:
+) -> RateInterval:
     """Confidence interval for a run stopped on an ERROR count.
 
     Both quantiles come from doppler's own inverse regularized incomplete
@@ -1835,7 +1835,7 @@ def ber_confidence(
 
     Returns
     -------
-    BerInterval
+    RateInterval
         The interval. `p_hat` is `(r-1)/(N-1)` for r >= 2 and the naive
         `r/N` at r = 1; at r = 0 it is 0 with `lo` 0 and `hi` the one-sided
         limit; with N = 0 it is NAN, `lo` 0, `hi` 1 and `rel` infinite.

@@ -631,7 +631,7 @@ dp_frame_reader_frame_data (const dp_frame_reader_state_t *state, size_t i,
 
 /* ── the counts, which are the meter's ────────────────────────────────── */
 
-dp_ber_interval_t
+dp_rate_interval_t
 dp_frame_reader_fer (const dp_frame_reader_state_t *state)
 {
   return dp_frame_meter_fer (state->meter);

@@ -381,7 +381,7 @@ static PyStructSequence_Field BerMeterObj_ser_fields[] = {
   { NULL, NULL },
 };
 static PyStructSequence_Desc BerMeterObj_ser_desc
-    = { "doppler.ber.BerInterval",
+    = { "doppler.ber.RateInterval",
         "Error-rate point estimate with a Gamma/chi-square confidence "
         "interval. Assert on `lo`, never `p_hat`.",
         BerMeterObj_ser_fields, 7 };
@@ -406,8 +406,8 @@ BerMeterObj_ser (BerMeterObject *self, PyObject *Py_UNUSED (ignored))
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  dp_ber_interval_t _r = dp_ber_meter_ser (self->handle);
-  PyObject         *_o = PyStructSequence_New (BerMeterObj_ser_type);
+  dp_rate_interval_t _r = dp_ber_meter_ser (self->handle);
+  PyObject          *_o = PyStructSequence_New (BerMeterObj_ser_type);
   if (!_o)
     return NULL;
   PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.p_hat));
@@ -434,7 +434,7 @@ static PyStructSequence_Field BerMeterObj_ber_fields[] = {
   { NULL, NULL },
 };
 static PyStructSequence_Desc BerMeterObj_ber_desc
-    = { "doppler.ber.BerInterval",
+    = { "doppler.ber.RateInterval",
         "Error-rate point estimate with a Gamma/chi-square confidence "
         "interval. Assert on `lo`, never `p_hat`.",
         BerMeterObj_ber_fields, 7 };
@@ -459,8 +459,8 @@ BerMeterObj_ber (BerMeterObject *self, PyObject *Py_UNUSED (ignored))
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  dp_ber_interval_t _r = dp_ber_meter_ber (self->handle);
-  PyObject         *_o = PyStructSequence_New (BerMeterObj_ber_type);
+  dp_rate_interval_t _r = dp_ber_meter_ber (self->handle);
+  PyObject          *_o = PyStructSequence_New (BerMeterObj_ber_type);
   if (!_o)
     return NULL;
   PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.p_hat));
@@ -854,7 +854,7 @@ static PyStructSequence_Field BerMeterObj_interval_fields[] = {
   { NULL, NULL },
 };
 static PyStructSequence_Desc BerMeterObj_interval_desc
-    = { "doppler.ber.BerInterval",
+    = { "doppler.ber.RateInterval",
         "Error-rate point estimate with a Gamma/chi-square confidence "
         "interval. Assert on `lo`, never `p_hat`.",
         BerMeterObj_interval_fields, 7 };
@@ -930,8 +930,9 @@ BerMeterObj_interval (BerMeterObject *self, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  dp_ber_interval_t _r = dp_ber_meter_interval (self->handle, errors, symbols);
-  PyObject         *_o = PyStructSequence_New (BerMeterObj_interval_type);
+  dp_rate_interval_t _r
+      = dp_ber_meter_interval (self->handle, errors, symbols);
+  PyObject *_o = PyStructSequence_New (BerMeterObj_interval_type);
   if (!_o)
     return NULL;
   PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.p_hat));
@@ -1603,9 +1604,10 @@ static PyMethodDef BerMeterObj_methods[] = {
     ">>> met.errors, met.skipped\n"
     "(0, 64)\n" },
   { "ser", (PyCFunction)BerMeterObj_ser, METH_NOARGS,
-    "ser() -> BerInterval record (p_hat, lo, hi, rel, conf, errors, symbols)\n"
+    "ser() -> RateInterval record (p_hat, lo, hi, rel, conf, errors, "
+    "symbols)\n"
     "\n"
-    "Symbol error rate with its EXACT confidence interval, as a BerInterval. "
+    "Symbol error rate with its EXACT confidence interval, as a RateInterval. "
     "Assert on `lo`, never on `p_hat`: comparing the lower limit against a "
     "spec is the form that cannot flake on counting noise. The interval is "
     "the Gamma/chi-square one for inverse binomial sampling -- no normal "
@@ -1622,8 +1624,8 @@ static PyMethodDef BerMeterObj_methods[] = {
     "\n"
     "Returns\n"
     "-------\n"
-    "BerInterval\n"
-    "    A BerInterval record — `(p_hat, lo, hi, rel, conf, errors,\n"
+    "RateInterval\n"
+    "    A RateInterval record — `(p_hat, lo, hi, rel, conf, errors,\n"
     "    symbols)` — the symbol error rate with its exact two-sided limits.\n"
     "\n"
     "Examples\n"
@@ -1646,10 +1648,11 @@ static PyMethodDef BerMeterObj_methods[] = {
     ">>> round(r.lo, 4)                 # assert on lo, never on p_hat\n"
     "0.0067\n" },
   { "ber", (PyCFunction)BerMeterObj_ber, METH_NOARGS,
-    "ber() -> BerInterval record (p_hat, lo, hi, rel, conf, errors, symbols)\n"
+    "ber() -> RateInterval record (p_hat, lo, hi, rel, conf, errors, "
+    "symbols)\n"
     "\n"
     "Gray-coded bit error rate with its EXACT confidence interval, as a "
-    "BerInterval. Same statistics as ser(), counted over bits.\n"
+    "RateInterval. Same statistics as ser(), counted over bits.\n"
     "\n"
     "The same exact statistics as ser(), counted over Gray-coded bits rather\n"
     "than symbols, so a QPSK/8PSK symbol error contributes as many bit\n"
@@ -1657,8 +1660,8 @@ static PyMethodDef BerMeterObj_methods[] = {
     "\n"
     "Returns\n"
     "-------\n"
-    "BerInterval\n"
-    "    A BerInterval record — `(p_hat, lo, hi, rel, conf, errors,\n"
+    "RateInterval\n"
+    "    A RateInterval record — `(p_hat, lo, hi, rel, conf, errors,\n"
     "    symbols)` — the bit error rate with its exact two-sided limits\n"
     "    (`errors` and `symbols` are bit counts here).\n"
     "\n"
@@ -1865,7 +1868,7 @@ static PyMethodDef BerMeterObj_methods[] = {
     "(1, 'none')\n" },
   { "interval", (PyCFunction)(void *)BerMeterObj_interval,
     METH_VARARGS | METH_KEYWORDS,
-    "interval(errors, symbols) -> BerInterval record (p_hat, lo, hi, rel, "
+    "interval(errors, symbols) -> RateInterval record (p_hat, lo, hi, rel, "
     "conf, errors, symbols)\n"
     "\n"
     "The exact confidence interval for error/trial counts gathered elsewhere, "
@@ -1891,8 +1894,8 @@ static PyMethodDef BerMeterObj_methods[] = {
     "\n"
     "Returns\n"
     "-------\n"
-    "BerInterval\n"
-    "    A BerInterval record — `(p_hat, lo, hi, rel, conf, errors,\n"
+    "RateInterval\n"
+    "    A RateInterval record — `(p_hat, lo, hi, rel, conf, errors,\n"
     "    symbols)` — the unbiased rate with its exact two-sided limits.\n"
     "\n"
     "Examples\n"

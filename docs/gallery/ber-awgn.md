@@ -68,7 +68,7 @@ are excluded from scoring so they cannot also flatter the rate.
 --8<-- "src/doppler/examples/ber_awgn_demo.py:measure"
 ```
 
-`BerMeter.ser()` and `.ber()` return a `BerInterval` record — `p_hat`, `lo`,
+`BerMeter.ser()` and `.ber()` return a `RateInterval` record — `p_hat`, `lo`,
 `hi`, `rel`, `conf`, `errors`, `symbols`. **Assert on `lo`, never on `p_hat`:**
 comparing the interval's lower limit against a spec is the form that cannot
 flake on counting noise. The interval is the exact Gamma/chi-square one, with

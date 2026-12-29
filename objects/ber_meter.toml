@@ -70,6 +70,8 @@ return_type = "int"
 # surfaced it: `error` without `error_negative` is now refused outright.
 status_return = true
 params = [{ name = "truth", type = "uint8_t[]" }]
+# Not in the saved state: test_mutator_state.py reads this key and holds it.
+caller_data = "the symbols that were sent, of any length: a restored meter scores nothing until it is given them again"
 
 [[ber_meter.methods]]
 name = "align"

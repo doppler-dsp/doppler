@@ -141,6 +141,12 @@ Never in a blob:
     builds its own workers from it as its setter would: a request of 0
     becomes the target's own online cores, and an explicit count is taken
     as asked.
+- **Data that was sent**, given to an object to compare with. It is the
+    caller's, of any size, and is given again after a restore. Until then the
+    object says that it has nothing to compare with, and gives no rate. A
+    setting never qualifies. The method's manifest entry says
+    `caller_data = "<why>"`, and `src/doppler/tests/test_mutator_state.py`
+    checks that the data is all that is left out.
 - **Addresses:** a pointer `create()` re-establishes.
 - **The wall clock.**
 

@@ -3,7 +3,7 @@
 # Read by src/doppler/tests/test_mutator_state.py: every public member of
 # every serializable class, as Python gets it, and every C setter the class
 # does not bind, probed by behaviour. A member that does not pass (TRAVELS,
-# KEYED, READS or HANDLE) must be listed here once, with EXACTLY the verdict
+# KEYED, READS, HANDLE or CALLER) must be listed here once, with EXACTLY the verdict
 # it reads and a reason, or the gate is red. A listed member that now passes,
 # names nothing, or reads another verdict is red too, and `make tests-ssot`
 # refuses a key the merge base did not hold, or a key that moved into LOST,
@@ -31,8 +31,7 @@
 #
 # key                                                   verdict           reason
 
-# -- LOST (12)
-BerMeter.set_truth                                      LOST              the truth is the caller's input, of any length: a restored meter is given it again (header, family 5, #2083)
+# -- LOST (11)
 BurstCapture.configure_search_raw                       LOST              mid-stream it resets acq's position but not samples_fed, so a capture refuses its own later checkpoint (#2087)
 DDC.norm_freq                                           LOST              family 1, the LO/NCO root: norm_freq is not in the leaf blob (#2079)
 Ddcr.norm_freq                                          LOST              family 1, the LO/NCO root: norm_freq is not in the leaf blob (#2079)

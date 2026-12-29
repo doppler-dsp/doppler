@@ -34,6 +34,12 @@ Registration-free
     takes the object's input, not a value to keep, so its arguments are
     varied but never required to differ: its effect is measured against the
     uncalled twin, as a call with no value is.
+  - **the caller's data** -- a method whose manifest entry has
+    ``caller_data = "<why>"`` takes data that was SENT, for the object to
+    compare with. It is the caller's, who gives it again after a restore, so
+    it is never in a blob. A setting never qualifies. The key alone passes
+    nothing: ``CALLER`` has to be earned by the four checks of
+    ``_caller_verdict``, and by a row in ``_CALLER_DATA``.
 - **C-only setters:** functions in an object's own header, on a non-const
   ``*_state_t *``, named as a mutator (``set_``, ``configure``, ``retune``,
   ``reconfigure``, ``reseed``, ``enable_``), that the type does not bind.
@@ -114,9 +120,9 @@ NTSTATUS on Windows) after the child's ``PROBING`` sentinel reads CRASHES;
 any other exit is an error that fails with the end of the child's stderr,
 and an answer reads as itself, so a fix turns the entry stale.
 
-``TRAVELS``, ``KEYED``, ``READS`` and ``HANDLE`` pass. Every other verdict
-must be listed, once, with exactly that verdict and a reason, and an entry
-that now passes, names no mutator, or carries the wrong verdict fails as
+``TRAVELS``, ``KEYED``, ``READS``, ``HANDLE`` and ``CALLER`` pass. Every other
+verdict must be listed, once, with exactly that verdict and a reason, and an
+entry that now passes, names no mutator, or carries the wrong verdict fails as
 stale. The list may not grow either: ``make tests-ssot`` refuses a key the
 merge base did not hold, and a move into LOST, NONDETERMINISTIC or CRASHES
 (``check_tests_ssot.mutator_list_added``).
@@ -159,7 +165,7 @@ else:
 ROOT = repo_root(__file__)
 STUBS = ROOT / "src" / "doppler"
 
-PASSING = ("TRAVELS", "KEYED", "READS", "HANDLE")
+PASSING = ("TRAVELS", "KEYED", "READS", "HANDLE", "CALLER")
 # The detail of a row whose mutator refused every value the probe made: the
 # row's object does not serve it, and _aggregate leaves such a row out.
 _REFUSES_EVERY_VALUE = "no value the mutator accepts"
@@ -242,6 +248,7 @@ class Mutator:
     optional: tuple[Param, ...] = ()  # defaulted: each varied by keyword
     stream: bool = False  # its input is the object's stream
     handle: bool = False  # it attaches a handle to the outside world
+    caller: bool = False  # it takes the caller's data to compare with
     accessor: bool = False  # jm's capacity query for a variable_output call
     # The C first parameter is const-qualified: the call cannot mutate state,
     # so it is a reader by the prototype, not by observation (see _pure).
@@ -600,6 +607,7 @@ def discover() -> list[Mutator]:
                     # and a capacity query takes only lengths.
                     stream=_is_stream(d, m) and bool(sig and sig[0]),
                     handle=_is_handle(d, m),
+                    caller="caller_data" in (d.method(m) or {}),
                     accessor=_is_accessor(d, m)
                     and sig is not None
                     and all(_bare(q.ann) == "int" for q in sig[0]),
@@ -1262,9 +1270,87 @@ def _aggregate(seen: list[Verdict]) -> Verdict:
     return next(v for v in seen if v.name != "READS")
 
 
+# ── the caller's data ───────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class CallerData:
+    """What a user does with one method that takes data to compare with."""
+
+    bare: Callable[[], Any]  # an object that was given none
+    give: tuple[Call, ...]  # the data, as the method takes it
+    ask: Callable[[Any], Any]  # use the object, and read what it says
+    none: Any  # what it says when it has nothing to compare with
+
+
+def _ask_ber(o: Any) -> Any:
+    """Score a burst, and say how many symbols counted and why not more."""
+    rx = (1.0 - 2.0 * _matrix._BER_TRUTH).astype(np.complex64)
+    if not o.align_ok:
+        o.align(rx, t0=200)
+    before = o.symbols
+    o.score(rx)
+    return o.symbols - before, o.align_refusal
+
+
+_CALLER_DATA: dict[str, CallerData] = {
+    "BerMeter.set_truth": CallerData(
+        lambda: _matrix.BerMeter(m=2),
+        (Call((_matrix._BER_TRUTH,)),),
+        _ask_ber,
+        (0, "wrong_truth"),
+    ),
+}
+
+
+def _caller_verdict(mut: Mutator, row: CallerData, make, feed) -> Verdict:
+    """Is it the caller's data, and nothing else? For each value of the row:
+
+    1. The blob is what it was before the call: nothing of it travels.
+    2. So is every property: a setting would show in its own.
+    3. A user gives the data, asks, saves, and restores into an object that
+       was given none. That one says it has nothing to compare with.
+    4. Given the data again, a restored object is the one that was saved: the
+       data was all that it lacked.
+    """
+    for v in row.give:
+        plain, given = _warm(make, feed), _built(make, feed, mut, v)
+        if given.get_state() != plain.get_state():
+            return Verdict("LOST", f"M{_show(v)} changes the blob")
+        if _readback(given) != _readback(plain):
+            return Verdict("LOST", f"M{_show(v)} changes a property")
+        user = row.bare()
+        _apply(user, mut, v)
+        if row.ask(user) == row.none:
+            return Verdict("LOST", f"M{_show(v)} is given and not used")
+        other = row.bare()
+        other.set_state(user.get_state())
+        said = row.ask(other)
+        if said != row.none:
+            return Verdict("LOST", f"restored without it, it says {said!r}")
+        again = make()
+        again.set_state(given.get_state())
+        _apply(again, mut, v)
+        if _observe(again, mut, feed) != _observe(given, mut, feed):
+            return Verdict("LOST", f"M{_show(v)} again does not make it whole")
+    return Verdict("CALLER")
+
+
 def _verdict(mut: Mutator) -> Verdict:
     if mut.handle:
         return Verdict("HANDLE")
+    if mut.caller:
+        row = _CALLER_DATA.get(mut.key)
+        if row is None:
+            return Verdict("UNPROBED", "caller_data with no _CALLER_DATA row")
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return _aggregate(
+                [
+                    _caller_verdict(mut, row, make, feed)
+                    for make, feed in _RECIPES[mut.cls]
+                ]
+            )
     if mut.kind == "c":
         return Verdict("C_ONLY", "no Python face to probe")
     recipes = _RECIPES.get(mut.cls)
@@ -1396,6 +1482,84 @@ def test_only_a_handle_calls_own_on_form_is_a_handle() -> None:
     assert not _is_handle_on("dp_dll_set_aid_on", "dll", handles)
     assert not _is_handle_on("dp_dll_set_telemetry", "dll", handles)
     assert not _is_handle_on("dp_dll_set_telemetry_on", "dll", set())
+
+
+def test_caller_data_is_declared_with_a_reason_and_a_row() -> None:
+    """The manifest names the method and says why; the row says what a user
+    does with it. One without the other is refused."""
+    named = {
+        f"{d.cls}.{m['name']}": m["caller_data"]
+        for d in _serializable()
+        for part in (d.view or {}, d.cfg)
+        for m in part.get("methods", [])
+        if "caller_data" in m
+    }
+    assert set(named) == set(_CALLER_DATA)
+    assert all(isinstance(w, str) and w.strip() for w in named.values())
+
+
+class _Meter:
+    """An object with data to compare with, and one fault at a time."""
+
+    def __init__(self, fault: str = "") -> None:
+        self._fault = fault
+        self._count, self._sent, self._limit = 0, b"", 3
+
+    @property
+    def limit(self) -> int:
+        return self._limit
+
+    def set_sent(self, sent: bytes) -> None:
+        self._sent = sent
+        if self._fault == "setting":
+            self._limit = len(sent)
+
+    def push(self) -> None:
+        self._count += 1
+
+    def right(self) -> int | None:
+        if self._fault == "zero" and not self._sent:
+            return 0
+        return self._count if self._sent else None
+
+    def get_state(self) -> bytes:
+        extra = self._sent if self._fault == "travels" else b""
+        return bytes([self._count]) + extra
+
+    def set_state(self, blob: bytes) -> None:
+        self._count, sent = blob[0], blob[1:]
+        if self._fault == "forgets":
+            self._count = 0
+        self._sent = sent
+
+
+@pytest.mark.parametrize(
+    ("fault", "says"),
+    [
+        ("", ""),
+        ("travels", "changes the blob"),
+        ("setting", "changes a property"),
+        ("zero", "restored without it, it says 0"),
+        ("forgets", "does not make it whole"),
+    ],
+)
+def test_caller_data_has_to_be_that_and_no_more(fault: str, says: str) -> None:
+    """Data that travels, a call that sets something else too, an answer
+    that looks like a result, a restore that loses more: each is refused."""
+    row = CallerData(
+        lambda: _Meter(fault), (Call((b"abcd",)),), lambda o: o.right(), None
+    )
+    got = _caller_verdict(
+        Mutator("_Meter", "_meter", "set_sent", "method"),
+        row,
+        lambda: _Meter(fault),
+        lambda o, _: o.push() or np.zeros(0),
+    )
+    if fault:
+        assert got.name == "LOST"
+        assert says in got.detail
+    else:
+        assert got.name == "CALLER"
 
 
 def test_every_entry_names_a_mutator() -> None:

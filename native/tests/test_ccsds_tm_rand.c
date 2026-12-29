@@ -150,12 +150,9 @@ check_generator (const dp_ccsds_tm_rand_t *r, const char *name,
 
   /* ── 6. stepping it one bit at a time IS the sequence ──────────────────────
    *
-   * dp_ccsds_tm_frame_decode packs bits to octets and derandomises in the same
-   * pass, so it cannot hand a mutable run to dp_ccsds_tm_randomise and must
-   * not hold a sequence the size of the data either -- it steps the generator
-   * alongside instead. That is only the same sequence if the state machine
-   * and the bulk call agree, so the equivalence is pinned here rather than
-   * left as an assumption two files away.
+   * A caller that packs or streams steps the generator beside its data
+   * instead of holding a sequence as long as it. That is only the same
+   * sequence if the state machine and the bulk call agree.
    */
   {
     enum

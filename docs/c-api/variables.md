@@ -30,7 +30,6 @@
 * **dp\_CCSDS\_TM\_CONV** ([**ccsds\_tm.h**](ccsds__tm_8h.md))
 * **dp\_CCSDS\_TM\_RAND** ([**ccsds\_tm.h**](ccsds__tm_8h.md))
 * **dp\_CCSDS\_TM\_RAND\_LEGACY** ([**ccsds\_tm.h**](ccsds__tm_8h.md))
-* **dp\_ccsds\_tm\_asm\_hit\_t** ([**ccsds\_tm.h**](ccsds__tm_8h.md))
 * **dp\_CCSDS\_TM\_RS** ([**ccsds\_tm\_rs.h**](ccsds__tm__rs_8h.md))
 * **dp\_correlator\_flavor\_t** ([**correlator\_core.h**](correlator__core_8h.md))
 * **dp\_correlator\_framing\_t** ([**correlator\_core.h**](correlator__core_8h.md))

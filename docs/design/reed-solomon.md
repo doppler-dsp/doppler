@@ -164,7 +164,7 @@ It does **not** mean "more than `E` errors", and the converse does not hold
 either: beyond `E` errors a bounded-distance decoder can land inside another
 codeword's sphere and *miscorrect*, silently and correctly-by-its-own-lights.
 That is a property of the code, not of this implementation, and the protection
-against it is frame accounting — which is why `dp_ccsds_tm_frame_rx_t` reports counts
+against it is frame accounting — which is why `dp_wfm_frame_rx_t` reports counts
 rather than folding them into a single verdict.
 
 **How often, exactly.** The decoding spheres are disjoint, so a word past the
@@ -222,25 +222,24 @@ ______________________________________________________________________
 ## 6. What it buys
 
 Measured by `native/examples/ccsds_link_demo.c`, which runs the whole chain at
-`I = 5` and reports per-codeword outcomes. The interesting row is the one
-where the inner code does not clear the channel on its own:
+`I = 5` and counts the frames that come out good and bad, three in each run:
 
-| `Es/N0` | channel SER | post-Viterbi BER | R-S codewords good   | symbols repaired |
-| ------- | ----------- | ---------------- | -------------------- | ---------------- |
-| 0 dB    | 7.90 %      | 3.24e-04         | **10/10** (was 7/10) | 3                |
-| 1 dB    | 5.58 %      | 1.50e-04         | 10/10                | 0                |
-| ≥ 2 dB  | ≤ 3.66 %    | 0                | 10/10                | 0                |
+| `Es/N0` | channel SER | post-Viterbi BER | good | bad | symbols repaired in the good |
+| ------- | ----------- | ---------------- | ---- | --- | ---------------------------- |
+| -2 dB   | 13.11 %     | 4.11e-02         | 0    | 3   | 0                            |
+| -1 dB   | 10.41 %     | 4.51e-03         | 3    | 0   | 48                           |
+| 0 dB    | 7.88 %      | 6.48e-04         | 3    | 0   | 5                            |
+| ≥ 1 dB  | ≤ 5.77 %    | ≤ 2.49e-05       | 3    | 0   | 0                            |
 
-At 0 dB the outer code now repairs the three symbols the Viterbi let through
-and returns frames that are byte-exact; before, those three symbol errors sat
-in three different codewords and cost three whole codewords, and the frame
-came back wrong-but-known-wrong. That is the whole of
-[#826](https://github.com/doppler-dsp/doppler/issues/826) in one row.
+At -1 dB the outer code repairs 48 symbols the Viterbi let through and every
+frame comes back as sent; a decoder that only detects errors would have lost
+them ([#826](https://github.com/doppler-dsp/doppler/issues/826)). One dB lower
+the errors are past what it can repair and no frame passes.
 
-Note what the `repaired` column is *for*: at 1 dB and above it reads zero, so
+Note what the last column is *for*: at 1 dB and above it reads zero, so
 the outer code is idle and every bit of margin is the inner code's. A rising
-count with `10/10` still holding is the concatenation spending margin — and it
-is spent before it is lost, which is the number a link budget wants.
+count with every frame still good is the concatenation spending margin — and
+it is spent before it is lost, which is the number a link budget wants.
 Coding gain proper is [The FEC Receive Half](fec-receive.md) §7 step 4,
 measured through the existing harness rather than a new sweep.
 

@@ -160,7 +160,7 @@
 static const dp_ccsds_tm_frame_cfg_t CODED
     = { RS_DEPTH, 1 /* randomise */, 1 /* ASM */, 1 /* convolutional */ };
 
-/* The same coding minus the inner code, which makes the encoder's output the
+/* The same coding minus the inner code, which makes the assembled frame the
    CADU itself — the bits the Viterbi is scored against. The CADU does not
    depend on the inner code, so this is the transmitted truth rather than a
    second encoding of it. */
@@ -225,27 +225,22 @@ pack (const uint8_t *bits, size_t octets, uint8_t *out)
     }
 }
 
-/* Transfer Frame payloads from the library's own MLS, packed MSB-first —
+/* Transfer Frame payloads from the library's own MLS, as bits to be coded
+   and packed MSB-first to be scored against —
    structured data, because R-S of an all-zero block has all-zero parity and
    every interleaved column is then identical, which has hidden two separate
    defects in this slice already. */
 static int
-build_frames (uint8_t *frames)
+build_frames (uint8_t *bits, uint8_t *frames)
 {
-  const size_t   nchip = (size_t)NCADU * FRAME_OCTETS * 8u;
-  uint8_t       *chips = (uint8_t *)malloc (nchip);
-  dp_pn_state_t *p     = dp_pn_create (dp_wfm_synth_mls_poly (15), 1u, 15, 0);
+  const size_t   nbit = (size_t)NCADU * FRAME_OCTETS * 8u;
+  dp_pn_state_t *p    = dp_pn_create (dp_wfm_synth_mls_poly (15), 1u, 15, 0);
 
-  if (!chips || !p)
-    {
-      free (chips);
-      dp_pn_destroy (p);
-      return -1;
-    }
-  dp_pn_generate (p, nchip, chips, nchip);
-  pack (chips, (size_t)NCADU * FRAME_OCTETS, frames);
+  if (!p)
+    return -1;
+  dp_pn_generate (p, nbit, bits, nbit);
+  pack (bits, (size_t)NCADU * FRAME_OCTETS, frames);
   dp_pn_destroy (p);
-  free (chips);
   return 0;
 }
 
@@ -670,6 +665,7 @@ main (int argc, char **argv)
   static const double ESN0[] = { -3.0, -2.0, -1.0, 0.0, 1.0, 2.0 };
   const size_t        NPTS   = sizeof ESN0 / sizeof ESN0[0];
 
+  uint8_t      *tx_bits = malloc ((size_t)NCADU * FRAME_OCTETS * 8u);
   uint8_t      *frames  = malloc ((size_t)NCADU * FRAME_OCTETS);
   uint8_t      *tx_cadu = malloc ((size_t)NCADU * CADU_BITS);
   uint8_t      *tx_sym  = malloc (TOTAL_SYM);
@@ -677,7 +673,8 @@ main (int argc, char **argv)
   dp_conv_enc_t conv;
   int           fail = 0;
 
-  if (!frames || !tx_cadu || !tx_sym || !res || build_frames (frames) != 0
+  if (!tx_bits || !frames || !tx_cadu || !tx_sym || !res
+      || build_frames (tx_bits, frames) != 0
       || dp_ccsds_tm_frame_describe (&CODED, FRAME_OCTETS, NULL, &g_desc) != 0)
     {
       fprintf (stderr, "rx_coding_gain: allocation failed\n");
@@ -690,15 +687,28 @@ main (int argc, char **argv)
      a single uninterrupted sequence, and restarting it per frame would put a
      K-1 bit discontinuity on every ASM — invisible to a matched decoder and
      exactly the kind of self-consistent error this slice keeps finding. */
+  dp_wfm_frame_desc_t cadu, coded;
+  dp_wfm_frame_ops_t  tx_ops;
   dp_conv_enc_init (&conv);
+  dp_ccsds_tm_frame_ops (&tx_ops, &conv);
   for (int f = 0; f < NCADU; f++)
     {
-      dp_ccsds_tm_frame_encode (
-          &CADU_ONLY, NULL, frames + (size_t)f * FRAME_OCTETS, FRAME_OCTETS,
-          tx_cadu + (size_t)f * CADU_BITS, CADU_BITS);
-      dp_ccsds_tm_frame_encode (
-          &CODED, &conv, frames + (size_t)f * FRAME_OCTETS, FRAME_OCTETS,
-          tx_sym + (size_t)f * SYM_PER_CADU, SYM_PER_CADU);
+      const uint8_t *bits = tx_bits + (size_t)f * FRAME_OCTETS * 8u;
+      if (dp_ccsds_tm_frame_describe (&CADU_ONLY, FRAME_OCTETS, bits, &cadu)
+              != 0
+          || dp_ccsds_tm_frame_describe (&CODED, FRAME_OCTETS, bits, &coded)
+                 != 0
+          || dp_wfm_frame_assemble (&cadu, &tx_ops,
+                                    tx_cadu + (size_t)f * CADU_BITS, CADU_BITS)
+                 != CADU_BITS
+          || dp_wfm_frame_assemble (&coded, &tx_ops,
+                                    tx_sym + (size_t)f * SYM_PER_CADU,
+                                    SYM_PER_CADU)
+                 != SYM_PER_CADU)
+        {
+          fprintf (stderr, "rx_coding_gain: frame %d was not coded\n", f);
+          return 1;
+        }
     }
 
   if (!check)
@@ -863,6 +873,7 @@ main (int argc, char **argv)
   if (check)
     printf ("rx_coding_gain: %s\n", fail ? "FAILED" : "OK");
 
+  free (tx_bits);
   free (frames);
   free (tx_cadu);
   free (tx_sym);

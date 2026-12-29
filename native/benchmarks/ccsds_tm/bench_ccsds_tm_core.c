@@ -1,18 +1,19 @@
 /* bench_ccsds_tm_core.c — the CCSDS transmit chain, stage by stage.
  *
- * `dp_ccsds_tm_frame_encode` runs four stages over a transfer frame: the outer
- * RS code, the section-10 randomiser, the ASM, and the section-3 inner
+ * A described frame is assembled in four stages over a transfer frame: the
+ * outer RS code, the section-10 randomiser, the ASM, and the section-3 inner
  * convolutional code. A single "frames per second" number would hide which
  * of them costs anything, and the answer is not guessable -- the randomiser
  * is an XOR per bit, the ASM is 32 bits per frame, and the two codes are
  * doing real arithmetic in different fields.
  *
- * So the encode row is measured against its own stages:
+ * So the whole assembly is measured against its own stages, each row from
+ * the frame's bits, the ASM in all three:
  *
- *   frame_encode[full]     everything on: RS + randomise + ASM + conv
- *   frame_encode[rs+rand]  the inner code off -- the difference is what
- *                          convolutional encoding costs in this chain
- *   frame_encode[rand]     no outer code either -- the difference is RS
+ *   frame_assemble[rs+rand+conv]  everything on
+ *   frame_assemble[rs+rand]       the inner code off -- the difference is what
+ *                                 convolutional encoding costs in this chain
+ *   frame_assemble[rand]          no outer code either -- the difference is RS
  *   randomise              the section-10 sequence alone, over the frame
  *   rs_encode_block        the interleaved outer code alone, depth 5
  *
@@ -60,7 +61,7 @@ static void
 report_frame (const char *name, const double *t)
 {
   double s = min_sec (t, ITERATIONS) / (double)FRAMES;
-  printf ("  %-24s %8.2f us/frame  %8.2f Mbit/s (info)\n", name, s * 1e6,
+  printf ("  %-28s %8.2f us/frame  %8.2f Mbit/s (info)\n", name, s * 1e6,
           (double)FRAME_LEN * 8.0 / s / 1e6);
 }
 
@@ -97,9 +98,19 @@ main (void)
     { .rs_depth = DEPTH, .randomise = 1, .attach_asm = 1, .convolutional = 0 },
     { .rs_depth = 0, .randomise = 1, .attach_asm = 1, .convolutional = 0 },
   };
-  const char *const names[3] = { "frame_encode[full]", "frame_encode[rs+rand]",
-                                 "frame_encode[rand]" };
-  static double     t_enc[3][ITERATIONS];
+  const char *const names[3]
+      = { "frame_assemble[rs+rand+conv]", "frame_assemble[rs+rand]",
+          "frame_assemble[rand]" };
+  static double       t_enc[3][ITERATIONS];
+  dp_wfm_frame_desc_t desc;
+  dp_wfm_frame_ops_t  ops;
+
+  /* The frame as a description takes it: bits, one a byte. */
+  uint8_t *bits = malloc (FRAME_LEN * 8);
+  if (!bits)
+    return 1;
+  for (size_t i = 0; i < FRAME_LEN * 8; i++)
+    bits[i] = (uint8_t)((frame[i / 8] >> (7 - (i % 8))) & 1u);
 
   for (int c = 0; c < 3; c++)
     {
@@ -110,11 +121,11 @@ main (void)
 
       dp_conv_enc_t conv;
       dp_conv_enc_init (&conv);
-      if (dp_ccsds_tm_frame_encode (&cfgs[c], &conv, frame, FRAME_LEN, out,
-                                    max_out)
-          == 0)
+      dp_ccsds_tm_frame_ops (&ops, &conv);
+      if (dp_ccsds_tm_frame_describe (&cfgs[c], FRAME_LEN, bits, &desc) != 0
+          || dp_wfm_frame_assemble (&desc, &ops, out, max_out) != max_out)
         {
-          (void)fprintf (stderr, "bench_ccsds_tm: %s encoded nothing\n",
+          (void)fprintf (stderr, "bench_ccsds_tm: %s assembled nothing\n",
                          names[c]);
           return 1;
         }
@@ -124,8 +135,7 @@ main (void)
           dp_conv_enc_init (&conv);
           t0 = jm_bench_now_ns ();
           for (int f = 0; f < FRAMES; f++)
-            sink += dp_ccsds_tm_frame_encode (&cfgs[c], &conv, frame,
-                                              FRAME_LEN, out, max_out);
+            sink += dp_wfm_frame_assemble (&desc, &ops, out, max_out);
           t1          = jm_bench_now_ns ();
           t_enc[c][r] = jm_bench_elapsed_sec (t0, t1);
         }
@@ -135,18 +145,17 @@ main (void)
       free (out);
     }
 
-  /* The randomiser alone, over the frame's bits. */
-  uint8_t      *bits = malloc (FRAME_LEN * 8);
+  /* The randomiser alone, over a copy of the frame's bits. */
+  uint8_t      *rand_bits = malloc (FRAME_LEN * 8);
   static double t_rand[ITERATIONS];
-  if (!bits)
+  if (!rand_bits)
     return 1;
-  for (size_t i = 0; i < FRAME_LEN * 8; i++)
-    bits[i] = (uint8_t)((frame[i / 8] >> (7 - (i % 8))) & 1u);
+  memcpy (rand_bits, bits, FRAME_LEN * 8);
   for (int r = 0; r < ITERATIONS; r++)
     {
       t0 = jm_bench_now_ns ();
       for (int f = 0; f < FRAMES; f++)
-        dp_ccsds_tm_randomise (bits, FRAME_LEN * 8);
+        dp_ccsds_tm_randomise (rand_bits, FRAME_LEN * 8);
       t1        = jm_bench_now_ns ();
       t_rand[r] = jm_bench_elapsed_sec (t0, t1);
     }
@@ -190,19 +199,15 @@ main (void)
   report_frame ("rs_decode_block", t_rsd);
 
   /* One CADU undone from its description, as a receiver does it. */
-  static double       t_chk[ITERATIONS];
-  dp_wfm_frame_desc_t desc;
-  dp_wfm_frame_ops_t  ops;
-  const size_t n_cadu = dp_ccsds_tm_frame_layout (&cfgs[1], FRAME_LEN, NULL);
-  uint8_t     *cadu   = malloc (n_cadu);
-  uint8_t     *work   = malloc (n_cadu);
-  if (!cadu || !work
-      || dp_ccsds_tm_frame_describe (&cfgs[1], FRAME_LEN, NULL, &desc) != 0
-      || dp_ccsds_tm_frame_encode (&cfgs[1], NULL, frame, FRAME_LEN, cadu,
-                                   n_cadu)
-             != n_cadu)
-    return 1;
+  static double t_chk[ITERATIONS];
+  const size_t  n_cadu = dp_ccsds_tm_frame_layout (&cfgs[1], FRAME_LEN, NULL);
+  uint8_t      *cadu   = malloc (n_cadu);
+  uint8_t      *work   = malloc (n_cadu);
   dp_ccsds_tm_frame_ops (&ops, NULL);
+  if (!cadu || !work
+      || dp_ccsds_tm_frame_describe (&cfgs[1], FRAME_LEN, bits, &desc) != 0
+      || dp_wfm_frame_assemble (&desc, &ops, cadu, n_cadu) != n_cadu)
+    return 1;
   int good = 1;
   for (int r = 0; r < ITERATIONS; r++)
     {
@@ -225,7 +230,7 @@ main (void)
   report_frame ("frame_check[rs+rand]", t_chk);
 
   printf (
-      "\n  conv encoding is %.0f%% of a full frame_encode; the outer\n"
+      "\n  conv encoding is %.0f%% of the whole assembly; the outer\n"
       "  code is %.0f%%.\n",
       100.0
           * (1.0
@@ -237,6 +242,7 @@ main (void)
   (void)sink;
   free (frame);
   free (bits);
+  free (rand_bits);
   free (block);
   free (rxblk);
   free (cadu);

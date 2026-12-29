@@ -25,6 +25,7 @@ shared parts live in the `dp_*_test.h` family rather than in each file.
 | `dp_ber_test.h`       | error-rate measurement: settling, alignment, sampling, the CI       |
 | `dp_mf_test.h`        | matched-filter fixtures (RRC-BPSK on a carrier, EVM)                |
 | `dp_frame_test.h`     | the named frame set — what a framed stimulus transmits              |
+| `dp_cadu_test.h`      | one CCSDS TM frame coded in the standard's order, no description    |
 | `dp_rx_test.h`        | **the receiver instrument**: one struct, one run, every receiver    |
 | `dp_nats_test.h`      | the live-broker fixture: reachable?, a unique subject, the settle   |
 | `dp_round_test.h`     | two readings of one polyphase arm, against a dot product's rounding |
@@ -66,6 +67,7 @@ Every member has a self-test, registered in CTest and run by `make test`:
 | `dp_ber_test.h`       | `test_dp_ber.c`                                            |
 | `dp_mf_test.h`        | `test_dp_mf.c`                                             |
 | `dp_frame_test.h`     | `test_dp_frame.c`                                          |
+| `dp_cadu_test.h`      | `test_ccsds_tm_frame.c`, section 15                        |
 | `dp_round_test.h`     | `test_dp_round.c`                                          |
 | `dp_wlan_ref_test.h`  | the controls in `test_wlan_core.c`, section 13             |
 | `dp_thread_test.h`    | `test_dp_thread.c`                                         |

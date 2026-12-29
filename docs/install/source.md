@@ -70,6 +70,9 @@ passes, with either of clang's two drivers against the MSVC runtime:
 `cl.exe` **cannot** build doppler: it has no C99 `_Complex`, and the public
 complex header stops the build with an `#error` saying so.
 
+An x64 build is for processors with SSE4.2 (`x86-64-v2`), as on Linux;
+`-DENABLE_SIMD=OFF` builds without it, and slower.
+
 From PowerShell, in the clone (`winget install Git.Git` first, if the box has
 no `git` to clone with), install what the build needs. This takes
 [`jrx`](https://just-buildit.github.io/) and then `bootstrap.toml`'s

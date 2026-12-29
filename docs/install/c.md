@@ -101,6 +101,9 @@ for its own struct types, not for `float _Complex`, so include
 Linux and macOS it is `<complex.h>`. A doppler header whose functions take
 complex samples already includes it.
 
+The x64 zip needs a processor with SSE4.2 (`x86-64-v2`), as the Linux x86_64
+packages do.
+
 From a *Developer PowerShell for VS* (x64), with the *C++ Clang
 tools for Windows* component installed:
 

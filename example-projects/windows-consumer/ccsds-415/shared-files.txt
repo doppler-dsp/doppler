@@ -2,6 +2,7 @@
 # home in the repository. The command that fetches this project unpacks them
 # beside this file; in a clone, CMakeLists.txt and make.ps1 find them there.
 from ../../rpm-consumer/ccsds-415
+cli.cpp
 main.cpp
 plot.py
 plot_needs.py

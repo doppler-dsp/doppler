@@ -51,7 +51,7 @@ function(source_file out name)
     message(FATAL_ERROR "${name} is missing. Get the project again with the "
                         "first commands of its README.")
 endfunction()
-foreach(name run report main tui)
+foreach(name run cli report main tui)
     source_file(${name}_cpp ${name}.cpp)
 endforeach()
 source_file(run_hpp run.hpp)
@@ -60,7 +60,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(ccsds415_run STATIC ${run_cpp} ${report_cpp})
+add_library(ccsds415_run STATIC ${run_cpp} ${cli_cpp} ${report_cpp})
 target_link_libraries(ccsds415_run PUBLIC doppler::doppler-static)
 # Windows warns of every getenv() without it.
 target_compile_definitions(ccsds415_run PRIVATE _CRT_SECURE_NO_WARNINGS)

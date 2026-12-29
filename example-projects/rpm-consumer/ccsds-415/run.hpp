@@ -59,6 +59,8 @@ struct Options
   bool snapshot = false;       // the TUI's: no terminal, one frame at the end
 };
 
+// cli.cpp: the command line.
+//
 // Parse argv into o, whose fields hold the defaults; exits on --help or a bad
 // option. `tui` adds the TUI's own options.
 void parse (int argc, char **argv, Options &o, bool tui);

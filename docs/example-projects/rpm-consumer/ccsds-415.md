@@ -25,6 +25,12 @@ As they are on the development branch.
     --8<-- "example-projects/rpm-consumer/ccsds-415/Makefile"
     ```
 
+=== "cli.cpp"
+
+    ```cpp
+    --8<-- "example-projects/rpm-consumer/ccsds-415/cli.cpp"
+    ```
+
 === "install-deps.sh"
 
     <!-- docs-snippet: skip=this is the project's own source, built and run by its Makefile (make build, make run) -->

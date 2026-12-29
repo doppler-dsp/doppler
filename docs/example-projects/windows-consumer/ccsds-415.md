@@ -55,6 +55,12 @@ As they are on the development branch.
     --8<-- "example-projects/windows-consumer/ccsds-415/utf8.manifest"
     ```
 
+=== "cli.cpp"
+
+    ```cpp
+    --8<-- "example-projects/rpm-consumer/ccsds-415/cli.cpp"
+    ```
+
 === "main.cpp"
 
     ```cpp

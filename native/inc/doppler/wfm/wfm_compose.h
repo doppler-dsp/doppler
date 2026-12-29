@@ -371,9 +371,11 @@ typedef struct {
                               endlessly and data rides on it at this symbol
                               rate (Hz), independent of the code-epoch rate
                               (chips/symbol = fs/sps/symbol_rate,
-                              non-integer). No preamble/sync/CRC frame; data
-                              comes from the payload when supplied, else a
-                              seeded PN a receiver regenerates. Absent/0 =
+                              non-integer). No preamble/sync/CRC frame of
+                              its own: a carried `frame` is sent over and
+                              over. Data comes from the payload when
+                              supplied, else a seeded PN a receiver
+                              regenerates. Absent/0 =
                               burst. */
     int dsss_code_only;  /**< Continuous dsss data source: 1 = code-only (the
                               pure spreading code, no data modulation); 0 =
@@ -392,8 +394,9 @@ typedef struct {
                             frames, one chunk per frame, and its last chunk is
                             padded from fill. For type=bits, bpsk/qpsk/pn
                             framed, a dsss burst (one burst per frame), and
-                            continuous dsss (one bit per data symbol, no
-                            frame); not with data_from_file. A type=ofdm source
+                            continuous dsss (one bit per data symbol, or,
+                            with a carried frame, one frame after another);
+                            not with data_from_file. A type=ofdm source
                             given neither takes pn:768:15, 96 octets of the
                             PN15 m-sequence from its default seed, which with
                             the default mac's FCS is a 100-octet PSDU. */
@@ -403,15 +406,16 @@ typedef struct {
                           source whole, as one frame. A carried frame
                           names its own data field, and this is then 0
                           or that field's LEN.
-                          Continuous dsss has no frame, and refuses it. */
+                          Continuous dsss has no common frame, and
+                          refuses it unless a frame is carried. */
     dp_wfm_seq_t fill;  /**< The bits that pad a data source's last frame when
                           it does not divide into data_len-bit frames, tiled
                           from their first bit; stdin on a framed source
                           always needs them. Without them such a source is
                           refused before the first sample. A Field on the
                           command line and in a scene, a bit array in
-                          Python. Continuous dsss has no frame to pad, and
-                          refuses it. */
+                          Python. Continuous dsss with no carried frame
+                          has none to pad, and refuses it. */
     const char *data_from_file; /**< A data source read from a file of packed
                             octets, MSB first, or `-` for stdin, instead of
                             data. Not on the Python face: there a file is
@@ -1814,9 +1818,9 @@ int dp_wfm_source_data_is_stream(const dp_wfm_source_t *src);
  * - **A frame** (bits, bpsk/qpsk/pn): its output bits at the mapping's bits
  *   per symbol (rounded up), times `sps`, per frame.
  * - **A dsss burst**: its chips times `sps` (samples per chip), per burst.
- * - **Continuous dsss** has no frame: a "frame" is one data bit, one per
- *   data symbol, and the run is every chip up to the symbol after the
- *   @p frames-th data symbol, at `fs / sps / symbol_rate` chips per symbol
+ * - **Continuous dsss**: a frame is the carried description's bits, and
+ *   with no description one data bit. Each bit is one data symbol, and the
+ *   run is every chip up to the symbol after the last of them, at `fs / sps / symbol_rate` chips per symbol
  *   -- not a whole number, so not a product -- times `sps`. Every symbol
  *   carries data unless a code-only window is set; then the data pauses
  *   through each frame's first `code_only_symbols`, and the run counts
@@ -1824,7 +1828,8 @@ int dp_wfm_source_data_is_stream(const dp_wfm_source_t *src);
  *
  * @param src     the source.
  * @param fs      the segment's sample rate (only continuous dsss reads it).
- * @param frames  frames (data bits, for continuous dsss) sent.
+ * @param frames  frames (data bits, for continuous dsss with no
+ *                description) sent.
  * @return samples, in the segment's sample clock; 0 for a NULL source, a
  *         source with no data source and no carried frame, a frame that
  *         does not lay out, or a continuous dsss source under one chip per
@@ -1835,7 +1840,8 @@ uint64_t dp_wfm_source_data_samples(const dp_wfm_source_t *src, double fs,
 
 /**
  * @brief Frames a FINITE data source makes, `ceil(bits / LEN)`; 0 for a
- *        stream or none. On continuous dsss, which has no frame, its bits.
+ *        stream or none. On continuous dsss with no carried description,
+ *        its bits.
  *
  * Known before the first sample (a file's length from fstat), which is
  * what lets a finite run's length be derived rather than given (§4.6).
@@ -1857,7 +1863,8 @@ uint64_t dp_wfm_source_data_samples(const dp_wfm_source_t *src, double fs,
  * type that can carry a frame, counts as one frame, sent once.
  *
  * @param src  The source; NULL gives 0.
- * @return frames (bits, for continuous dsss); 0 for a stream, a source with
+ * @return frames (bits, for continuous dsss with no description); 0
+ *         for a stream, a source with
  *         no data, or a frame with no non-empty data field.
  */
 uint64_t dp_wfm_source_data_frames(const dp_wfm_source_t *src);

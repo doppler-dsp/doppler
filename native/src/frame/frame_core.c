@@ -149,6 +149,62 @@ dp_frame_bits (dp_frame_state_t *state, size_t n, uint8_t *out, size_t max_out)
   return n * state->nbits;
 }
 
+/* Bits of the built description's data field; 0 with none. */
+static size_t
+data_field_bits (const dp_frame_state_t *state)
+{
+  if (state && state->built)
+    for (unsigned i = 0; i < state->d.n_fields; i++)
+      if (!state->d.field[i].derived_by
+          && state->d.field[i].seq.kind == DP_WFM_SEQ_DATA)
+        return state->dl.field_bits[i];
+  return 0;
+}
+
+size_t
+dp_frame_bits_data_max_out (dp_frame_state_t *state, size_t data_len)
+{
+  const size_t len = data_field_bits (state);
+  return len ? data_len / len * state->nbits : 0;
+}
+
+size_t
+dp_frame_bits_data (dp_frame_state_t *state, const uint8_t *data,
+                    size_t data_len, uint8_t *out, size_t max_out,
+                    const char **why)
+{
+  const size_t len = data_field_bits (state);
+  const char  *no  = NULL;
+  if (!len)
+    no = "the frame has no data field, or is not built";
+  else if (!data || data_len == 0 || data_len % len != 0)
+    no = "the data is not a whole number of the frame's data fields: give "
+         "its data field's bits for each frame wanted";
+  else if (!out || max_out < data_len / len * state->nbits)
+    no = "the output holds fewer bits than the frames";
+  for (size_t i = 0; !no && i < data_len; i++)
+    if (data[i] > 1u)
+      no = "a data element is not a bit (0 or 1)";
+  dp_wfm_frame_ops_t ops;
+  dp_ccsds_tm_frame_ops (&ops, NULL);
+  size_t n = 0;
+  for (size_t at = 0; !no && at < data_len; at += len)
+    {
+      const size_t got = dp_wfm_frame_assemble_data (
+          &state->d, &ops, data + at, out + n, max_out - n);
+      if (got == 0)
+        no = "the frame does not assemble";
+      n += got;
+    }
+  if (no)
+    {
+      if (why)
+        *why = no;
+      return 0;
+    }
+  return n;
+}
+
 int
 dp_frame_crc_ok (dp_frame_state_t *state, const uint8_t *rx_bits,
                  size_t rx_bits_len)
@@ -189,6 +245,38 @@ dp_frame_create_desc (const uint8_t *preamble, size_t preamble_len,
                      payload_len, crc)
              != 0)
     {
+      dp_frame_destroy (obj);
+      return NULL;
+    }
+  return obj;
+}
+
+dp_frame_state_t *
+dp_frame_create_ccsds415 (size_t data_octets, int scid, int vcid, int seq,
+                          size_t gap_sym, const char **why)
+{
+  /* A negative value is past every field's range once unsigned, so the
+     description's own check refuses it. */
+  const dp_ccsds_415_frame_cfg_t cfg
+      = { (unsigned)scid, (unsigned)vcid, (unsigned)seq, gap_sym };
+  dp_ccsds_415_frame_t f;
+  if (dp_ccsds_415_frame_desc (&f, &cfg, data_octets, why) != 0)
+    return NULL;
+  dp_frame_state_t *obj = dp_xcalloc (1, sizeof (*obj));
+  obj->d                = f.desc;
+  /* The description borrows its literal bits from `f`, which ends with this
+     call: copy each into the slot of its field, as add_field does. A field
+     with a width and no bits (the FECF) has none to copy. */
+  for (unsigned i = 0; i < obj->d.n_fields; i++)
+    {
+      dp_wfm_seq_t *s = &obj->d.field[i].seq;
+      if (s->kind == DP_WFM_SEQ_LITERAL && s->len)
+        (void)literal_fill (s, &obj->own[i], s->bits, s->len);
+    }
+  if (dp_frame_build (obj) != 0)
+    {
+      if (why)
+        *why = "the 415.1-B-1 period does not build";
       dp_frame_destroy (obj);
       return NULL;
     }

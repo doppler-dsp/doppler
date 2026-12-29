@@ -753,5 +753,109 @@ main (void)
     dp_frame_destroy (bad);
   }
 
+  /* ── one 415.1-B-1 period (#3312) ─────────────────────────────────────
+   *
+   * The view's constructor holds dp_ccsds_415_frame_desc()'s description, so
+   * what it assembles is dp_ccsds_415_period()'s, bit for bit, at the
+   * shortest data field, §1.4's and the longest. */
+  {
+    static const size_t octets[3] = { 1, 17, 1017 };
+    static uint8_t      data[2 * 8 * 1017], want[2 * 8611], got[2 * 8611];
+    for (size_t i = 0; i < sizeof data; i++)
+      data[i] = (uint8_t)((i * i / 7u) & 1u);
+    const char *why = NULL;
+    for (int k = 0; k < 3; k++)
+      {
+        const size_t      n = 8 * octets[k];
+        dp_frame_state_t *f = dp_frame_create_ccsds415 (
+            octets[k], 42, 1, 0, DP_CCSDS_415_CODE_ONLY_SYM, &why);
+        DP_REQUIRE_MSG (f != NULL, "the period is a frame");
+        size_t at = dp_ccsds_415_period (NULL, data, octets[k], want,
+                                         sizeof want, NULL, NULL);
+        at += dp_ccsds_415_period (NULL, data + n, octets[k], want + at,
+                                   sizeof want - at, NULL, NULL);
+        DP_CHECK_MSG (dp_frame_bits_data_max_out (f, 2 * n) == at
+                          && at == 2 * f->nbits,
+                      "two data fields are two periods");
+        DP_CHECK_MSG (
+            dp_frame_bits_data (f, data, 2 * n, got, sizeof got, &why) == at
+                && memcmp (got, want, at) == 0,
+            "bits(data) is the C function's period, each over its own data");
+        /* Every field keeps its width, the ones with no bits of their own
+           included: the FECF has a width and an empty sequence. */
+        dp_ccsds_415_frame_t       own;
+        dp_wfm_frame_desc_layout_t lay;
+        DP_REQUIRE (dp_ccsds_415_frame_desc (&own, NULL, octets[k], NULL) == 0
+                    && dp_wfm_frame_desc_layout (&own.desc, &lay) == 0);
+        const int fecf = dp_frame_field_index (f, "fecf");
+        DP_CHECK_MSG (fecf >= 0 && own.desc.field[fecf].seq.len == 0
+                          && dp_frame_field_bits (f, (size_t)fecf) == 16,
+                      "a field with a width and no sequence is kept");
+        for (size_t i = 0; i < lay.n_fields; i++)
+          DP_CHECK_MSG (dp_frame_field_off (f, i) == lay.field_off[i]
+                            && dp_frame_field_bits (f, i) == lay.field_bits[i],
+                        "each field is where the C description puts it");
+        DP_CHECK_MSG (dp_frame_crc_ok (f, got, f->nbits) == 1,
+                      "its FECF passes");
+        got[dp_frame_field_off (f, (size_t)dp_frame_field_index (f, "scid"))]
+            ^= 1u;
+        DP_CHECK_MSG (dp_frame_crc_ok (f, got, f->nbits) == 0,
+                      "and fails with a header bit flipped");
+        DP_CHECK_MSG (dp_frame_bits (f, 1, got, sizeof got) == 0,
+                      "with no data there is no single frame to repeat");
+        DP_CHECK_MSG (
+            dp_frame_bits_data (f, data, n + 1, got, sizeof got, &why) == 0
+                && strstr (why, "whole number"),
+            "part of a data field is refused");
+        data[3] = 2;
+        DP_CHECK_MSG (dp_frame_bits_data (f, data, n, got, sizeof got, &why)
+                              == 0
+                          && strstr (why, "not a bit"),
+                      "an element that is not a bit is refused");
+        data[3] = (uint8_t)((9 / 7u) & 1u);
+        DP_CHECK_MSG (dp_frame_bits_data (f, data, n, got, f->nbits - 1, &why)
+                              == 0
+                          && strstr (why, "fewer bits"),
+                      "an output too short is refused");
+        dp_frame_destroy (f);
+      }
+    /* Its refusals are the description's own sentences. */
+    static const struct
+    {
+      size_t octets;
+      int    scid, vcid, seq;
+      size_t gap;
+    } bad[] = {
+      { 0, 42, 1, 0, 275 },  { 1018, 42, 1, 0, 275 },  { 17, 1024, 1, 0, 275 },
+      { 17, -1, 1, 0, 275 }, { 17, 42, 64, 0, 275 },   { 17, 42, 1, 256, 275 },
+      { 17, 42, 1, 0, 0 },   { 17, 42, 1, 0, 261121 },
+    };
+    for (size_t k = 0; k < sizeof bad / sizeof bad[0]; k++)
+      {
+        const dp_ccsds_415_frame_cfg_t c
+            = { (unsigned)bad[k].scid, (unsigned)bad[k].vcid,
+                (unsigned)bad[k].seq, bad[k].gap };
+        dp_ccsds_415_frame_t d;
+        const char          *own = NULL;
+        why                      = NULL;
+        DP_REQUIRE (dp_ccsds_415_frame_desc (&d, &c, bad[k].octets, &own)
+                    != 0);
+        DP_CHECK_MSG (dp_frame_create_ccsds415 (bad[k].octets, bad[k].scid,
+                                                bad[k].vcid, bad[k].seq,
+                                                bad[k].gap, &why)
+                              == NULL
+                          && why == own,
+                      "a refusal is the C function's sentence");
+      }
+    /* A frame with no data field has nothing to draw. */
+    static const uint8_t pay[4] = { 1, 0, 1, 1 };
+    dp_frame_state_t    *p = dp_frame_create (NULL, 0, NULL, 0, pay, 4, 0);
+    DP_REQUIRE (p != NULL);
+    DP_CHECK_MSG (dp_frame_bits_data (p, pay, 4, got, sizeof got, &why) == 0
+                      && strstr (why, "no data field"),
+                  "a frame of fixed bits takes no data");
+    dp_frame_destroy (p);
+  }
+
   DP_TEST_END ("frame_core");
 }

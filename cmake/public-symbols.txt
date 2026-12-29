@@ -1184,11 +1184,14 @@ dp_frame_add_field function
 dp_frame_add_stage function
 dp_frame_add_stage_over function
 dp_frame_bits function
+dp_frame_bits_data function
+dp_frame_bits_data_max_out function
 dp_frame_bits_max_out function
 dp_frame_build function
 dp_frame_check function
 dp_frame_crc_ok function
 dp_frame_create function
+dp_frame_create_ccsds415 function
 dp_frame_create_desc function
 dp_frame_deframe function
 dp_frame_deframe_max_out function

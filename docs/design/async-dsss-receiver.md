@@ -282,22 +282,19 @@ description's check. Field 0 is the gap, so a receiver finds the frame by
 searching for the start sequence, not through `dp_wfm_frame_desc_rx()`,
 which takes its sync word from field 0 and refuses this description. How the
 receiver will do that itself is [its own page](async-receiver-frame.md). From
-Python each frame is one `FrameDesc`: the header and data field by
-`add_field`, the error control field by `add_derived` and
-`add_stage_over(STAGE_CRC16, "version", "fecf")`. The frame-length field is
-one too, by `add_derived("length", 10)` and
-`set_count("length", "version", "fecf", unit_bits=8, offset=-1)`: the
-description counts its own octets, ahead of the CRC that covers them. Checked against main's build at 1, 17 and 1,017 data
-octets: the length field reads the total minus one, the FECF matches
-232.0-B-4 §4.1.4.2 computed independently, and `crc_ok()` passes.
-`FrameDesc` does not bound the data field at 1,017 octets; the stimulus
-does. The frame door assembles each period as a bit stream, a continuous
-DSSS source takes that stream as its `data=`, the composer's Doppler
-channel moves it, and a `RateConverter` takes it to 11 MSa/s. Two
-shorter spellings drop a part without saying so: `frame=` on a continuous
-DSSS source
-([#3083](https://github.com/doppler-dsp/doppler/issues/3083)), and
-`Synth.steps()`, which skips the Doppler channel
+Python it is `doppler.wfm.Ccsds415Frame(data_octets)`, the same C
+description, so the period is stated once: `bits(data)` assembles one
+period for each data field's worth of `data`, and `crc_ok()`, `check()`
+and `read_field()` read one back. The header's length field counts
+the frame's own octets, ahead of the CRC that covers them, so one object
+describes frames of one length.
+
+A continuous DSSS source given that description as its `frame=` sends
+period after period, each over the next chunk of its data source; the
+composer's Doppler channel moves it, and a `RateConverter` takes it to
+11 MSa/s. A stimulus whose frames differ in length sends the assembled
+periods as its `data=` instead. `Synth.steps()` skips the Doppler channel
+without saying so
 ([#3091](https://github.com/doppler-dsp/doppler/issues/3091)).
 
 ### 1.5 The case: a symbol is at least a code period

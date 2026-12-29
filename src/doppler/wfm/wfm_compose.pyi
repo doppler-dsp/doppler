@@ -170,9 +170,9 @@ class Synth:
         For type=dsss: > 0 selects CONTINUOUS asynchronous mode. The spreading
         code repeats endlessly and data rides on it at this symbol rate (Hz),
         independent of the code-epoch rate (chips/symbol = fs/sps/symbol_rate,
-        non-integer). No preamble/sync/CRC frame; data comes from the payload
-        when supplied, else a seeded PN a receiver regenerates. Absent/0 =
-        burst.
+        non-integer). No preamble/sync/CRC frame of its own: a carried `frame`
+        is sent over and over. Data comes from the payload when supplied, else
+        a seeded PN a receiver regenerates. Absent/0 = burst.
     dsss_code_only : int, default 0
         Continuous dsss data source: 1 = code-only (the pure spreading code, no
         data modulation); 0 = data-modulated (the payload when supplied, else
@@ -209,22 +209,24 @@ class Synth:
         and in a scene, a bit array in Python. The source is split into
         data_len-bit frames, one chunk per frame, and its last chunk is padded
         from fill. For type=bits, bpsk/qpsk/pn framed, a dsss burst (one burst
-        per frame), and continuous dsss (one bit per data symbol, no frame);
-        not with data_from_file. A type=ofdm source given neither takes
-        pn:768:15, 96 octets of the PN15 m-sequence from its default seed,
-        which with the default mac's FCS is a 100-octet PSDU.
+        per frame), and continuous dsss (one bit per data symbol, or, with a
+        carried frame, one frame after another); not with data_from_file. A
+        type=ofdm source given neither takes pn:768:15, 96 octets of the PN15
+        m-sequence from its default seed, which with the default mac's FCS is a
+        100-octet PSDU.
     data_len : int, default 0
         Bits of the data source per frame: the data:LEN field of the common
         frame (preamble x reps, sync, data:LEN, crc). 0 takes a finite source
         whole, as one frame. A carried frame names its own data field, and this
-        is then 0 or that field's LEN. Continuous dsss has no frame, and
-        refuses it.
+        is then 0 or that field's LEN. Continuous dsss has no common frame, and
+        refuses it unless a frame is carried.
     fill : bytes | None, default None
         The bits that pad a data source's last frame when it does not divide
         into data_len-bit frames, tiled from their first bit; stdin on a framed
         source always needs them. Without them such a source is refused before
         the first sample. A Field on the command line and in a scene, a bit
-        array in Python. Continuous dsss has no frame to pad, and refuses it.
+        array in Python. Continuous dsss with no carried frame has none to pad,
+        and refuses it.
     code_only_symbols : int, default 0
         Continuous dsss: pure-code symbols opening each frame of frame_symbols
         symbols. The data pauses through them and runs on across frames, so a
@@ -728,9 +730,9 @@ class Segment:
         For type=dsss: > 0 selects CONTINUOUS asynchronous mode. The spreading
         code repeats endlessly and data rides on it at this symbol rate (Hz),
         independent of the code-epoch rate (chips/symbol = fs/sps/symbol_rate,
-        non-integer). No preamble/sync/CRC frame; data comes from the payload
-        when supplied, else a seeded PN a receiver regenerates. Absent/0 =
-        burst.
+        non-integer). No preamble/sync/CRC frame of its own: a carried `frame`
+        is sent over and over. Data comes from the payload when supplied, else
+        a seeded PN a receiver regenerates. Absent/0 = burst.
     dsss_code_only : int, default 0
         Continuous dsss data source: 1 = code-only (the pure spreading code, no
         data modulation); 0 = data-modulated (the payload when supplied, else
@@ -767,22 +769,24 @@ class Segment:
         and in a scene, a bit array in Python. The source is split into
         data_len-bit frames, one chunk per frame, and its last chunk is padded
         from fill. For type=bits, bpsk/qpsk/pn framed, a dsss burst (one burst
-        per frame), and continuous dsss (one bit per data symbol, no frame);
-        not with data_from_file. A type=ofdm source given neither takes
-        pn:768:15, 96 octets of the PN15 m-sequence from its default seed,
-        which with the default mac's FCS is a 100-octet PSDU.
+        per frame), and continuous dsss (one bit per data symbol, or, with a
+        carried frame, one frame after another); not with data_from_file. A
+        type=ofdm source given neither takes pn:768:15, 96 octets of the PN15
+        m-sequence from its default seed, which with the default mac's FCS is a
+        100-octet PSDU.
     data_len : int, default 0
         Bits of the data source per frame: the data:LEN field of the common
         frame (preamble x reps, sync, data:LEN, crc). 0 takes a finite source
         whole, as one frame. A carried frame names its own data field, and this
-        is then 0 or that field's LEN. Continuous dsss has no frame, and
-        refuses it.
+        is then 0 or that field's LEN. Continuous dsss has no common frame, and
+        refuses it unless a frame is carried.
     fill : bytes | None, default None
         The bits that pad a data source's last frame when it does not divide
         into data_len-bit frames, tiled from their first bit; stdin on a framed
         source always needs them. Without them such a source is refused before
         the first sample. A Field on the command line and in a scene, a bit
-        array in Python. Continuous dsss has no frame to pad, and refuses it.
+        array in Python. Continuous dsss with no carried frame has none to pad,
+        and refuses it.
     code_only_symbols : int, default 0
         Continuous dsss: pure-code symbols opening each frame of frame_symbols
         symbols. The data pauses through them and runs on across frames, so a

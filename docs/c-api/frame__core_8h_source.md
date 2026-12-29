@@ -12,6 +12,7 @@
 #ifndef DP_FRAME_CORE_H
 #define DP_FRAME_CORE_H
 
+#include "doppler/ccsds/ccsds_415_frame.h"
 #include "doppler/clib_common.h"
 #include "doppler/jm_perf.h"
 #include "doppler/pn/pn_core.h"
@@ -40,11 +41,17 @@ typedef struct {
 
 dp_frame_state_t *dp_frame_create(const uint8_t *preamble, size_t preamble_len, const uint8_t *sync, size_t sync_len, const uint8_t *payload, size_t payload_len, int crc);
 
+dp_frame_state_t *dp_frame_create_ccsds415(size_t data_octets, int scid, int vcid, int seq, size_t gap_sym, const char **why);
+
 void dp_frame_destroy(dp_frame_state_t *state);
 
 size_t dp_frame_bits_max_out(dp_frame_state_t *state, size_t n);
 
 size_t dp_frame_bits(dp_frame_state_t *state, size_t n, uint8_t *out, size_t max_out);
+
+size_t dp_frame_bits_data_max_out(dp_frame_state_t *state, size_t data_len);
+
+size_t dp_frame_bits_data(dp_frame_state_t *state, const uint8_t *data, size_t data_len, uint8_t *out, size_t max_out, const char **why);
 
 int dp_frame_crc_ok(dp_frame_state_t *state, const uint8_t *rx_bits, size_t rx_bits_len);
 

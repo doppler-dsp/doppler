@@ -4399,9 +4399,9 @@ static PyGetSetDef Synth_getset[] = {
     "For type=dsss: > 0 selects CONTINUOUS asynchronous mode. The spreading "
     "code repeats endlessly and data rides on it at this symbol rate (Hz), "
     "independent of the code-epoch rate (chips/symbol = fs/sps/symbol_rate, "
-    "non-integer). No preamble/sync/CRC frame; data comes from the payload "
-    "when supplied, else a seeded PN a receiver regenerates. Absent/0 = "
-    "burst.\n",
+    "non-integer). No preamble/sync/CRC frame of its own: a carried `frame` "
+    "is sent over and over. Data comes from the payload when supplied, else a "
+    "seeded PN a receiver regenerates. Absent/0 = burst.\n",
     NULL },
   { "dsss_code_only", (getter)Synth_get_dsss_code_only,
     (setter)Synth_set_dsss_code_only,
@@ -4443,24 +4443,26 @@ static PyGetSetDef Synth_getset[] = {
     "and in a scene, a bit array in Python. The source is split into "
     "data_len-bit frames, one chunk per frame, and its last chunk is padded "
     "from fill. For type=bits, bpsk/qpsk/pn framed, a dsss burst (one burst "
-    "per frame), and continuous dsss (one bit per data symbol, no frame); not "
-    "with data_from_file. A type=ofdm source given neither takes pn:768:15, "
-    "96 octets of the PN15 m-sequence from its default seed, which with the "
-    "default mac's FCS is a 100-octet PSDU.\n",
+    "per frame), and continuous dsss (one bit per data symbol, or, with a "
+    "carried frame, one frame after another); not with data_from_file. A "
+    "type=ofdm source given neither takes pn:768:15, 96 octets of the PN15 "
+    "m-sequence from its default seed, which with the default mac's FCS is a "
+    "100-octet PSDU.\n",
     NULL },
   { "data_len", (getter)Synth_get_data_len, (setter)Synth_set_data_len,
     "Bits of the data source per frame: the data:LEN field of the common "
     "frame (preamble x reps, sync, data:LEN, crc). 0 takes a finite source "
     "whole, as one frame. A carried frame names its own data field, and this "
-    "is then 0 or that field's LEN. Continuous dsss has no frame, and refuses "
-    "it.\n",
+    "is then 0 or that field's LEN. Continuous dsss has no common frame, and "
+    "refuses it unless a frame is carried.\n",
     NULL },
   { "fill", (getter)Synth_get_fill, (setter)Synth_set_fill,
     "The bits that pad a data source's last frame when it does not divide "
     "into data_len-bit frames, tiled from their first bit; stdin on a framed "
     "source always needs them. Without them such a source is refused before "
     "the first sample. A Field on the command line and in a scene, a bit "
-    "array in Python. Continuous dsss has no frame to pad, and refuses it.\n",
+    "array in Python. Continuous dsss with no carried frame has none to pad, "
+    "and refuses it.\n",
     NULL },
   { "code_only_symbols", (getter)Synth_get_code_only_symbols,
     (setter)Synth_set_code_only_symbols,
@@ -5127,11 +5129,11 @@ static PyTypeObject SynthType = {
       "(Hz),\n"
       "    independent of the code-epoch rate (chips/symbol = "
       "fs/sps/symbol_rate,\n"
-      "    non-integer). No preamble/sync/CRC frame; data comes from the "
-      "payload\n"
-      "    when supplied, else a seeded PN a receiver regenerates. Absent/0 "
-      "=\n"
-      "    burst.\n"
+      "    non-integer). No preamble/sync/CRC frame of its own: a carried "
+      "`frame`\n"
+      "    is sent over and over. Data comes from the payload when supplied, "
+      "else\n"
+      "    a seeded PN a receiver regenerates. Absent/0 = burst.\n"
       "dsss_code_only : int, default 0\n"
       "    Continuous dsss data source: 1 = code-only (the pure spreading "
       "code, no\n"
@@ -5192,12 +5194,15 @@ static PyTypeObject SynthType = {
       "padded\n"
       "    from fill. For type=bits, bpsk/qpsk/pn framed, a dsss burst (one "
       "burst\n"
-      "    per frame), and continuous dsss (one bit per data symbol, no "
-      "frame);\n"
-      "    not with data_from_file. A type=ofdm source given neither takes\n"
-      "    pn:768:15, 96 octets of the PN15 m-sequence from its default "
-      "seed,\n"
-      "    which with the default mac's FCS is a 100-octet PSDU.\n"
+      "    per frame), and continuous dsss (one bit per data symbol, or, with "
+      "a\n"
+      "    carried frame, one frame after another); not with data_from_file. "
+      "A\n"
+      "    type=ofdm source given neither takes pn:768:15, 96 octets of the "
+      "PN15\n"
+      "    m-sequence from its default seed, which with the default mac's FCS "
+      "is a\n"
+      "    100-octet PSDU.\n"
       "data_len : int, default 0\n"
       "    Bits of the data source per frame: the data:LEN field of the "
       "common\n"
@@ -5205,8 +5210,9 @@ static PyTypeObject SynthType = {
       "source\n"
       "    whole, as one frame. A carried frame names its own data field, and "
       "this\n"
-      "    is then 0 or that field's LEN. Continuous dsss has no frame, and\n"
-      "    refuses it.\n"
+      "    is then 0 or that field's LEN. Continuous dsss has no common "
+      "frame, and\n"
+      "    refuses it unless a frame is carried.\n"
       "fill : bytes | None, default None\n"
       "    The bits that pad a data source's last frame when it does not "
       "divide\n"
@@ -5216,8 +5222,9 @@ static PyTypeObject SynthType = {
       "before\n"
       "    the first sample. A Field on the command line and in a scene, a "
       "bit\n"
-      "    array in Python. Continuous dsss has no frame to pad, and refuses "
-      "it.\n"
+      "    array in Python. Continuous dsss with no carried frame has none to "
+      "pad,\n"
+      "    and refuses it.\n"
       "code_only_symbols : int, default 0\n"
       "    Continuous dsss: pure-code symbols opening each frame of "
       "frame_symbols\n"
@@ -7538,9 +7545,9 @@ static PyGetSetDef Segment_getset[] = {
     "For type=dsss: > 0 selects CONTINUOUS asynchronous mode. The spreading "
     "code repeats endlessly and data rides on it at this symbol rate (Hz), "
     "independent of the code-epoch rate (chips/symbol = fs/sps/symbol_rate, "
-    "non-integer). No preamble/sync/CRC frame; data comes from the payload "
-    "when supplied, else a seeded PN a receiver regenerates. Absent/0 = "
-    "burst.\n",
+    "non-integer). No preamble/sync/CRC frame of its own: a carried `frame` "
+    "is sent over and over. Data comes from the payload when supplied, else a "
+    "seeded PN a receiver regenerates. Absent/0 = burst.\n",
     NULL },
   { "dsss_code_only", (getter)Segment_flat_dsss_code_only, NULL,
     "Continuous dsss data source: 1 = code-only (the pure spreading code, no "
@@ -7581,24 +7588,26 @@ static PyGetSetDef Segment_getset[] = {
     "and in a scene, a bit array in Python. The source is split into "
     "data_len-bit frames, one chunk per frame, and its last chunk is padded "
     "from fill. For type=bits, bpsk/qpsk/pn framed, a dsss burst (one burst "
-    "per frame), and continuous dsss (one bit per data symbol, no frame); not "
-    "with data_from_file. A type=ofdm source given neither takes pn:768:15, "
-    "96 octets of the PN15 m-sequence from its default seed, which with the "
-    "default mac's FCS is a 100-octet PSDU.\n",
+    "per frame), and continuous dsss (one bit per data symbol, or, with a "
+    "carried frame, one frame after another); not with data_from_file. A "
+    "type=ofdm source given neither takes pn:768:15, 96 octets of the PN15 "
+    "m-sequence from its default seed, which with the default mac's FCS is a "
+    "100-octet PSDU.\n",
     NULL },
   { "data_len", (getter)Segment_flat_data_len, NULL,
     "Bits of the data source per frame: the data:LEN field of the common "
     "frame (preamble x reps, sync, data:LEN, crc). 0 takes a finite source "
     "whole, as one frame. A carried frame names its own data field, and this "
-    "is then 0 or that field's LEN. Continuous dsss has no frame, and refuses "
-    "it.\n",
+    "is then 0 or that field's LEN. Continuous dsss has no common frame, and "
+    "refuses it unless a frame is carried.\n",
     NULL },
   { "fill", (getter)Segment_flat_fill, NULL,
     "The bits that pad a data source's last frame when it does not divide "
     "into data_len-bit frames, tiled from their first bit; stdin on a framed "
     "source always needs them. Without them such a source is refused before "
     "the first sample. A Field on the command line and in a scene, a bit "
-    "array in Python. Continuous dsss has no frame to pad, and refuses it.\n",
+    "array in Python. Continuous dsss with no carried frame has none to pad, "
+    "and refuses it.\n",
     NULL },
   { "code_only_symbols", (getter)Segment_flat_code_only_symbols, NULL,
     "Continuous dsss: pure-code symbols opening each frame of frame_symbols "
@@ -7979,11 +7988,11 @@ static PyTypeObject SegmentType = {
       "(Hz),\n"
       "    independent of the code-epoch rate (chips/symbol = "
       "fs/sps/symbol_rate,\n"
-      "    non-integer). No preamble/sync/CRC frame; data comes from the "
-      "payload\n"
-      "    when supplied, else a seeded PN a receiver regenerates. Absent/0 "
-      "=\n"
-      "    burst.\n"
+      "    non-integer). No preamble/sync/CRC frame of its own: a carried "
+      "`frame`\n"
+      "    is sent over and over. Data comes from the payload when supplied, "
+      "else\n"
+      "    a seeded PN a receiver regenerates. Absent/0 = burst.\n"
       "dsss_code_only : int, default 0\n"
       "    Continuous dsss data source: 1 = code-only (the pure spreading "
       "code, no\n"
@@ -8044,12 +8053,15 @@ static PyTypeObject SegmentType = {
       "padded\n"
       "    from fill. For type=bits, bpsk/qpsk/pn framed, a dsss burst (one "
       "burst\n"
-      "    per frame), and continuous dsss (one bit per data symbol, no "
-      "frame);\n"
-      "    not with data_from_file. A type=ofdm source given neither takes\n"
-      "    pn:768:15, 96 octets of the PN15 m-sequence from its default "
-      "seed,\n"
-      "    which with the default mac's FCS is a 100-octet PSDU.\n"
+      "    per frame), and continuous dsss (one bit per data symbol, or, with "
+      "a\n"
+      "    carried frame, one frame after another); not with data_from_file. "
+      "A\n"
+      "    type=ofdm source given neither takes pn:768:15, 96 octets of the "
+      "PN15\n"
+      "    m-sequence from its default seed, which with the default mac's FCS "
+      "is a\n"
+      "    100-octet PSDU.\n"
       "data_len : int, default 0\n"
       "    Bits of the data source per frame: the data:LEN field of the "
       "common\n"
@@ -8057,8 +8069,9 @@ static PyTypeObject SegmentType = {
       "source\n"
       "    whole, as one frame. A carried frame names its own data field, and "
       "this\n"
-      "    is then 0 or that field's LEN. Continuous dsss has no frame, and\n"
-      "    refuses it.\n"
+      "    is then 0 or that field's LEN. Continuous dsss has no common "
+      "frame, and\n"
+      "    refuses it unless a frame is carried.\n"
       "fill : bytes | None, default None\n"
       "    The bits that pad a data source's last frame when it does not "
       "divide\n"
@@ -8068,8 +8081,9 @@ static PyTypeObject SegmentType = {
       "before\n"
       "    the first sample. A Field on the command line and in a scene, a "
       "bit\n"
-      "    array in Python. Continuous dsss has no frame to pad, and refuses "
-      "it.\n"
+      "    array in Python. Continuous dsss with no carried frame has none to "
+      "pad,\n"
+      "    and refuses it.\n"
       "code_only_symbols : int, default 0\n"
       "    Continuous dsss: pure-code symbols opening each frame of "
       "frame_symbols\n"

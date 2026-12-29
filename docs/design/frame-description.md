@@ -358,6 +358,13 @@ given is refused, naming the pair:
 A file and stdin carry **packed** octets, unpacked by the one primitive of
 §F.4.
 
+**A continuous DSSS source frames only what it is given.** With a carried
+description it sends frames one after another, a bit a data symbol, each over
+the next chunk. With none, its data source is a plain run of bits: there is no
+`--data-len`, and nothing to pad. The code-only window
+(`code_only_symbols`, `frame_symbols`) pauses the bits on a clock of its own,
+so it is refused beside a description that has a field named `gap`.
+
 **The last partial chunk is padded with a declared fill.** A finite source
 that does not divide into `LEN`-bit chunks fills its last frame from
 `--fill`, itself a Field (`0x00`, `pn:…`), so every frame keeps one length
@@ -664,10 +671,10 @@ deeper codeblock fails the build instead of outgrowing it. Two further limits ar
 
 ______________________________________________________________________
 
-## Two configurations, and they are the design's falsification targets
+## Three configurations, and the first two are the design's falsification targets
 
 A generalization that cannot express what already ships is not a
-generalization. Both fall out as **data**, with no special case in the
+generalization. All three fall out as **data**, with no special case in the
 assembler.
 
 ### 1. doppler's existing frame
@@ -703,6 +710,19 @@ is the strongest available: the general assembler's output equals
 `dp_ccsds_tm_frame_encode()`'s **byte for byte**.
 
 Both targets are met.
+
+### 3. one CCSDS 415.1-B-1 period
+
+```text
+fields:  [ gap × 275 | acq | start | header (8 fields) | data:8n | fecf derived_by=crc16 ]
+stages:  [ crc16  cover={version .. data} ]
+```
+
+The code-only gap is a field like any other, a zero repeated, so a period is
+one frame and a run of them is the forward link's stream.
+`dp_ccsds_415_frame_desc()` writes it, and Python's `Ccsds415Frame` is that
+description behind `FrameDesc`'s methods. Its data field has no bits of its
+own, so its `bits(data)` takes them, one frame for each data field's worth.
 
 ______________________________________________________________________
 

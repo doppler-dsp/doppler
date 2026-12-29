@@ -13,6 +13,8 @@ target_include_directories(
   frame_core PUBLIC ${CMAKE_SOURCE_DIR}/native/inc
                     ${CMAKE_SOURCE_DIR}/native/inc/doppler/frame)
 target_link_libraries(frame_core PUBLIC
+    ccsds_415_frame_core
+    ccsds_415_core
     wfm_frame_core
     ccsds_tm_core
     conv_core
@@ -26,7 +28,9 @@ add_executable(test_frame_core
                ${CMAKE_SOURCE_DIR}/native/tests/frame/test_frame_core.c
                ${CMAKE_SOURCE_DIR}/native/tests/frame/test_frame_symbols.c)
 target_link_libraries(test_frame_core
-                      PRIVATE frame_core wfm_frame_core
+                      PRIVATE frame_core ccsds_415_frame_core
+    ccsds_415_core
+    wfm_frame_core
     ccsds_tm_core
     conv_core
     rs_core
@@ -44,7 +48,9 @@ add_executable(
   bench_frame_core
   ${CMAKE_SOURCE_DIR}/native/benchmarks/frame/bench_frame_core.c)
 target_link_libraries(bench_frame_core
-                      PRIVATE frame_core wfm_frame_core
+                      PRIVATE frame_core ccsds_415_frame_core
+    ccsds_415_core
+    wfm_frame_core
     ccsds_tm_core
     conv_core
     rs_core

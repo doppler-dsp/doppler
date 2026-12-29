@@ -61,6 +61,7 @@
 #ifndef DP_FRAME_CORE_H
 #define DP_FRAME_CORE_H
 
+#include "doppler/ccsds/ccsds_415_frame.h"
 #include "doppler/clib_common.h"
 #include "doppler/jm_perf.h"
 #include "doppler/pn/pn_core.h"
@@ -167,6 +168,48 @@ typedef struct {
 dp_frame_state_t *dp_frame_create(const uint8_t *preamble, size_t preamble_len, const uint8_t *sync, size_t sync_len, const uint8_t *payload, size_t payload_len, int crc);
 
 /**
+ * @brief Create the frame of one CCSDS 415.1-B-1 period: the gap, the
+ *        acquisition and start sequences and one TC transfer frame.
+ *
+ * dp_ccsds_415_frame_desc()'s description, copied into a frame and built,
+ * so every method reads the period the C callers send. The data field is
+ * drawn from the caller at @ref dp_frame_bits_data; @ref dp_frame_bits has
+ * no single frame to repeat and writes none.
+ *
+ * Give it to a continuous spread source as its frame and the source sends
+ * period after period, each with the next `data_octets` octets of its data.
+ *
+ * @param data_octets  The data field's octets, #DP_CCSDS_415_DATA_MIN to
+ *                     #DP_CCSDS_415_DATA_MAX.
+ * @param scid         Spacecraft identifier, 0 to 1,023.
+ * @param vcid         Virtual channel identifier, 0 to 63.
+ * @param seq          Frame sequence number, 0 to 255.
+ * @param gap_sym      Symbols of the code alone ahead of the acquisition
+ *                     sequence, 1 to #DP_WFM_FIELD_MAX_BITS.
+ * @param why          Set to the refusal's sentence; may be NULL.
+ * @return Heap-allocated state, or NULL with @p why set:
+ *         dp_ccsds_415_frame_desc()'s refusals.
+ * @note Caller must call dp_frame_destroy() when done.
+ *
+ * @code
+ * >>> import numpy as np
+ * >>> from doppler.wfm import Ccsds415Frame
+ * >>> f = Ccsds415Frame(17)
+ * >>> f.nbits                      # 275 + 128 + 16 + 40 + 17 * 8 + 16
+ * 611
+ * >>> period = f.bits(np.zeros(17 * 8, np.uint8))
+ * >>> f.read_field(period, "scid"), f.crc_ok(period)
+ * (42, 1)
+ * >>> Ccsds415Frame(1018)
+ * Traceback (most recent call last):
+ * ...
+ * ValueError: the data field holds 1 to 1,017 octets ...
+ *
+ * @endcode
+ */
+dp_frame_state_t *dp_frame_create_ccsds415(size_t data_octets, int scid, int vcid, int seq, size_t gap_sym, const char **why);
+
+/**
  * @brief Destroy a frame instance and release all memory.
  * @param state  May be NULL.
  */
@@ -214,6 +257,51 @@ size_t dp_frame_bits_max_out(dp_frame_state_t *state, size_t n);
  * @endcode
  */
 size_t dp_frame_bits(dp_frame_state_t *state, size_t n, uint8_t *out, size_t max_out);
+
+/**
+ * @brief Bits @ref dp_frame_bits_data will write for @p data_len data bits.
+ *
+ * @param state     The frame.
+ * @param data_len  Data bits.
+ * @return One frame's bits for each whole data field in @p data_len; 0 for a
+ *         description with no data field, or not built.
+ */
+size_t dp_frame_bits_data_max_out(dp_frame_state_t *state, size_t data_len);
+
+/**
+ * @brief Assemble one frame for each data field's worth of @p data, in order,
+ *        one bit per byte.
+ *
+ * The transmit side of a description with a data field: the frames a source
+ * with this description and this data sends, each with its own checks
+ * computed over its own data.
+ *
+ * @param state     The built frame.
+ * @param data      Data bits, one per element, each 0 or 1.
+ * @param data_len  How many: a whole number of data fields, at least one.
+ * @param out       Output, one bit per byte.
+ * @param max_out   Capacity of @p out; @ref dp_frame_bits_data_max_out sizes
+ *                  it.
+ * @param why       Set to the refusal's sentence; may be NULL.
+ * @return Bits written, or 0 with @p why set.
+ *
+ * @code
+ * >>> import numpy as np
+ * >>> from doppler.wfm import Ccsds415Frame
+ * >>> f = Ccsds415Frame(2)
+ * >>> two = f.bits(np.array([0] * 16 + [1] * 16, np.uint8))
+ * >>> len(two) == 2 * f.nbits
+ * True
+ * >>> int(two[f.nbits + f.field_off(f.field_index("data"))])
+ * 1
+ * >>> f.bits(np.zeros(17, np.uint8))
+ * Traceback (most recent call last):
+ * ...
+ * ValueError: the data is not a whole number of the frame's data fields...
+ *
+ * @endcode
+ */
+size_t dp_frame_bits_data(dp_frame_state_t *state, const uint8_t *data, size_t data_len, uint8_t *out, size_t max_out, const char **why);
 
 /**
  * @brief Check one received frame's CRC.

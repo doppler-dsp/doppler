@@ -46,6 +46,7 @@ from .stage_kinds import (  # noqa: E402
 )
 from .wfm import (  # noqa: E402
     PN,
+    Ccsds415Frame,
     Frame,
     FrameCheck,
     FrameDesc,
@@ -133,4 +134,5 @@ __all__ = [
     "STAGE_INTERLEAVE",
     "STAGE_USER",
     "zadoff_chu",
+    "Ccsds415Frame",
 ]

@@ -56,6 +56,9 @@ depends_on = [
     { name = "gold", link = true },
     { name = "cvt", link = true },
 ]
+# ccsds_415_frame_core: the 415.1-B-1 period the Ccsds415Frame view describes,
+# and the point (ccsds_415_core) its gap's default comes from.
+extra_link_libs = ["ccsds_415_frame_core", "ccsds_415_core"]
 fragment = "generated"
 
 # ── the fields: bits, each omittable ────────────────────────────────────────
@@ -115,6 +118,38 @@ nogil = true
 [[frame.views]]
 class_name = "FrameDesc"
 create_fn = "dp_frame_create_desc"
+
+# One period of the 415.1-B-1 stimulus (#3312), described by the C function
+# that the C callers use, so the period is stated once. Its data field is
+# drawn, not fixed, so it has no single frame to repeat: `bits` takes the data
+# here, a signature override as MpskReceiverR's is.
+[[frame.views]]
+class_name = "Ccsds415Frame"
+create_fn = "dp_frame_create_ccsds415"
+create_error = "ValueError"
+create_why = true
+create_error_message = "Ccsds415Frame: refused (dp_ccsds_415_frame_desc names the cause)"
+init_params = [
+  { name = "data_octets", type = "size_t", doc = "The data field's octets, 1 to 1,017. The frame's length field is written from it, so one object describes frames of one length." },
+  { name = "scid", type = "int", default = "42", doc = "Spacecraft identifier, 0 to 1,023." },
+  { name = "vcid", type = "int", default = "1", doc = "Virtual channel identifier, 0 to 63." },
+  { name = "seq", type = "int", default = "0", doc = "Frame sequence number, 0 to 255." },
+  { name = "gap_sym", type = "size_t", default_raw = "DP_CCSDS_415_CODE_ONLY_SYM", doc = "Symbols of the code alone ahead of the acquisition sequence, 1 to 261,120: the point's 275 by default." },
+]
+
+[[frame.views.methods]]
+name = "bits"
+fn = "dp_frame_bits_data"
+arg_type = "void"
+return_type = "uint8_t"
+variable_output = true
+pass_capacity = true
+error_on_empty = true
+why = true
+error = "ValueError"
+params = [
+    { name = "data", type = "uint8_t[]", str_hint = "a bit field takes bits (a uint8 array); build them from text with field_bits()" },
+]
 
 [[frame.methods]]
 name = "crc_ok"

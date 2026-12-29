@@ -35,6 +35,7 @@ ones -- not another doppler path that could share the same mistake.
 
 from __future__ import annotations
 
+import binascii
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -51,7 +52,11 @@ from doppler.wfm import (
     STAGE_RANDOMISE,
     STAGE_RS,
     STAGE_USER,
+    Ccsds415Frame,
+    Composer,
     FrameDesc,
+    Gold,
+    Segment,
     field_bits,
 )
 
@@ -125,6 +130,9 @@ class Data:
     count_under_crc: bool = False
     count_refused: bool = False
     unreachable: list[str] = field(default_factory=list)
+    period_matches: bool = False
+    period_checks: bool = False
+    stream_matches: bool = False
 
 
 # ── 1. the object ────────────────────────────────────────────────────
@@ -610,6 +618,99 @@ def measure_count(d: Data) -> None:
     R.md()
 
 
+def period_by_hand(data: np.ndarray) -> np.ndarray:
+    """One 415.1-B-1 period from the standards' numbers alone.
+
+    Built without doppler's frame layer: the fields from 231.0-B-4 and
+    232.0-B-4 as text, the FECF from Python's own CRC-CCITT.
+    """
+    octets_ = data.size // 8
+    # version 00, bypass 1, ctrl_cmd 0, spare 00, scid 42, vcid 1,
+    # length (the frame's octets minus one), seq 0
+    text = f"001000{42:010b}{1:06b}{5 + octets_ + 2 - 1:010b}{0:08b}"
+    head = np.array([int(c) for c in text], np.uint8)
+    covered = np.concatenate([head, data])
+    fecf = binascii.crc_hqx(np.packbits(covered).tobytes(), 0xFFFF)
+    return np.concatenate(
+        [
+            np.zeros(275, np.uint8),
+            np.tile(np.array([1, 0], np.uint8), 64),
+            np.unpackbits(np.array([0xEB, 0x90], np.uint8)),
+            covered,
+            np.unpackbits(np.array([fecf >> 8, fecf & 0xFF], np.uint8)),
+        ]
+    )
+
+
+def measure_period(d: Data) -> None:
+    R.md("### 2.9 One CCSDS 415.1-B-1 period, and a stream of them")
+    R.md()
+    R.md(
+        "`Ccsds415Frame` is one period of the forward link's stimulus "
+        "(docs/design/async-dsss-receiver.md), described. The truth is "
+        "built here from the standards' numbers with no doppler frame "
+        "code: the FECF is Python's `binascii.crc_hqx` preset to all ones. "
+        "Every bit from the header to the FECF is then flipped in turn, "
+        "and the check asked."
+    )
+    R.md()
+    rows = []
+    matches = checks = True
+    for n in (1, 17, 1017):
+        f = Ccsds415Frame(n)
+        data = octets(n)
+        sent = np.array(f.bits(data))
+        same = bool(np.array_equal(sent, period_by_hand(data)))
+        start = f.field_off(f.field_index("version"))
+        caught = 0
+        for i in range(start, f.nbits):
+            sent[i] ^= 1
+            caught += f.crc_ok(sent) == 0
+            sent[i] ^= 1
+        whole = caught == f.nbits - start and f.crc_ok(sent) == 1
+        matches = matches and same
+        checks = checks and whole
+        rows.append(
+            [
+                str(n),
+                str(f.nbits),
+                "yes" if same else "NO",
+                f"{caught} of {f.nbits - start}",
+            ]
+        )
+    d.period_matches = matches
+    d.period_checks = checks
+    R.table(
+        ["data octets", "bits", "equals the period by hand", "flips caught"],
+        rows,
+    )
+    # Two samples a chip, 12.7 chips a symbol: not a whole number, as a
+    # real stream's is not. Three periods, each with its own data.
+    n = 17
+    f = Ccsds415Frame(n)
+    data = octets(3 * n)
+    src = {
+        "type": "dsss",
+        "fs": 1e6,
+        "sps": 2,
+        "snr": 100.0,
+        "symbol_rate": 1e6 / 2 / 12.7,
+        "data_code": np.array(Gold().generate(31), np.uint8),
+    }
+    framed = Composer([Segment(frame=f, data=data, **src)]).compose()
+    bits = np.concatenate([period_by_hand(c) for c in data.reshape(3, -1)])
+    plain = Composer([Segment(data=bits, **src)]).compose()
+    d.stream_matches = bool(framed.size and np.array_equal(framed, plain))
+    R.md(
+        "A continuous DSSS source carrying the description sends the "
+        "periods one after another, each over the next chunk of its data "
+        "source. Against the same stream sent the hand-built periods as "
+        f"plain data bits, {framed.size} samples over three periods are "
+        f"{'equal' if d.stream_matches else 'NOT equal'}, sample for sample."
+    )
+    R.md()
+
+
 def characterise() -> Data:
     R.md("## 2. Characterisation")
     R.md()
@@ -627,6 +728,7 @@ def characterise() -> Data:
     measure_reach(d)
     measure_emitting(d)
     measure_count(d)
+    measure_period(d)
     return d
 
 
@@ -817,6 +919,22 @@ def limits(d: Data) -> None:
         "eight header entry points are not on the Python face and are "
         "certified in C instead -- counted, so one appearing or vanishing "
         "is a change",
+    )
+    R.limit(
+        d.period_matches,
+        "Ccsds415Frame is the 415.1-B-1 period bit for bit, against one "
+        "built from the standards' numbers, at 1, 17 and 1,017 data octets",
+    )
+    R.limit(
+        d.period_checks,
+        "and its check passes it and fails it with any one bit flipped, "
+        "from the header's first to the FECF's last",
+    )
+    R.limit(
+        d.stream_matches,
+        "a continuous DSSS source sends its frame's description one after "
+        "another, each over the next chunk of its data, sample for sample "
+        "the stream those bits make",
     )
 
 

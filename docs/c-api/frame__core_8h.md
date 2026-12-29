@@ -10,6 +10,7 @@
 
 _A frame's bit layout, held as an object so Python can describe one._ [More...](#detailed-description)
 
+* `#include "doppler/ccsds/ccsds_415_frame.h"`
 * `#include "doppler/clib_common.h"`
 * `#include "doppler/jm_perf.h"`
 * `#include "doppler/pn/pn_core.h"`
@@ -71,11 +72,14 @@ _A frame's bit layout, held as an object so Python can describe one._ [More...](
 |  int | [**dp\_frame\_add\_stage**](#function-dp_frame_add_stage) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, int kind, uint32\_t first\_field, uint32\_t n\_fields, uint32\_t depth, uint32\_t emit\_num, uint32\_t emit\_den, uint32\_t unit\_bits) <br>_Append one stage, and the span of fields it covers._  |
 |  int | [**dp\_frame\_add\_stage\_over**](#function-dp_frame_add_stage_over) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, int kind, const char \* first, const char \* last, uint32\_t depth, uint32\_t unit\_bits) <br>_Append a stage covering_ `[first .. last]` _by name._ |
 |  size\_t | [**dp\_frame\_bits**](#function-dp_frame_bits) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t n, uint8\_t \* out, size\_t max\_out) <br>_Materialise_ `n` _consecutive frames, one bit per byte._ |
+|  size\_t | [**dp\_frame\_bits\_data**](#function-dp_frame_bits_data) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const uint8\_t \* data, size\_t data\_len, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_Assemble one frame for each data field's worth of_ `data` _, in order, one bit per byte._ |
+|  size\_t | [**dp\_frame\_bits\_data\_max\_out**](#function-dp_frame_bits_data_max_out) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t data\_len) <br>_Bits_ [_**dp\_frame\_bits\_data**_](frame__core_8h.md#function-dp_frame_bits_data) _will write for_`data_len` _data bits._ |
 |  size\_t | [**dp\_frame\_bits\_max\_out**](#function-dp_frame_bits_max_out) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t n) <br>_Bits_ [_**dp\_frame\_bits**_](frame__core_8h.md#function-dp_frame_bits) _will write for_`n` _frames —_`n * nbits` _._ |
 |  int | [**dp\_frame\_build**](#function-dp_frame_build) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state) <br>_Lay out and materialise a described frame._  |
 |  [**dp\_frame\_check\_t**](structdp__frame__check__t.md) | [**dp\_frame\_check**](#function-dp_frame_check) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const uint8\_t \* rx\_bits, size\_t rx\_bits\_len) <br>_Undo the description's stages over a received frame, and report._  |
 |  int | [**dp\_frame\_crc\_ok**](#function-dp_frame_crc_ok) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const uint8\_t \* rx\_bits, size\_t rx\_bits\_len) <br>_Check one received frame's CRC._  |
 |  [**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* | [**dp\_frame\_create**](#function-dp_frame_create) (const uint8\_t \* preamble, size\_t preamble\_len, const uint8\_t \* sync, size\_t sync\_len, const uint8\_t \* payload, size\_t payload\_len, int crc) <br>_Create a frame instance._  |
+|  [**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* | [**dp\_frame\_create\_ccsds415**](#function-dp_frame_create_ccsds415) (size\_t data\_octets, int scid, int vcid, int seq, size\_t gap\_sym, const char \*\* why) <br>_Create the frame of one CCSDS 415.1-B-1 period: the gap, the acquisition and start sequences and one TC transfer frame._  |
 |  [**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* | [**dp\_frame\_create\_desc**](#function-dp_frame_create_desc) (const uint8\_t \* preamble, size\_t preamble\_len, const uint8\_t \* sync, size\_t sync\_len, const uint8\_t \* payload, size\_t payload\_len, int crc) <br>_The same frame, DEFERRED — a description a caller can extend._  |
 |  size\_t | [**dp\_frame\_deframe**](#function-dp_frame_deframe) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const uint8\_t \* rx\_bits, size\_t rx\_bits\_len, uint8\_t \* out, size\_t max\_out) <br>_Undo this description's stages over a received frame — DEFRAME it._  |
 |  size\_t | [**dp\_frame\_deframe\_max\_out**](#function-dp_frame_deframe_max_out) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t rx\_bits\_len) <br>_Max bits_ [_**dp\_frame\_deframe()**_](frame__core_8h.md#function-dp_frame_deframe) _writes: the frame's own length._ |
@@ -543,6 +547,104 @@ Bits written.
 
 
 
+### function dp\_frame\_bits\_data 
+
+_Assemble one frame for each data field's worth of_ `data` _, in order, one bit per byte._
+```C++
+size_t dp_frame_bits_data (
+    dp_frame_state_t * state,
+    const uint8_t * data,
+    size_t data_len,
+    uint8_t * out,
+    size_t max_out,
+    const char ** why
+) 
+```
+
+
+
+The transmit side of a description with a data field: the frames a source with this description and this data sends, each with its own checks computed over its own data.
+
+
+
+
+**Parameters:**
+
+
+* `state` The built frame. 
+* `data` Data bits, one per element, each 0 or 1. 
+* `data_len` How many: a whole number of data fields, at least one. 
+* `out` Output, one bit per byte. 
+* `max_out` Capacity of `out`; [**dp\_frame\_bits\_data\_max\_out**](frame__core_8h.md#function-dp_frame_bits_data_max_out) sizes it. 
+* `why` Set to the refusal's sentence; may be NULL. 
+
+
+
+**Returns:**
+
+Bits written, or 0 with `why` set.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import Ccsds415Frame
+>>> f = Ccsds415Frame(2)
+>>> two = f.bits(np.array([0] * 16 + [1] * 16, np.uint8))
+>>> len(two) == 2 * f.nbits
+True
+>>> int(two[f.nbits + f.field_off(f.field_index("data"))])
+1
+>>> f.bits(np.zeros(17, np.uint8))
+Traceback (most recent call last):
+...
+ValueError: the data is not a whole number of the frame's data fields...
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_bits\_data\_max\_out 
+
+_Bits_ [_**dp\_frame\_bits\_data**_](frame__core_8h.md#function-dp_frame_bits_data) _will write for_`data_len` _data bits._
+```C++
+size_t dp_frame_bits_data_max_out (
+    dp_frame_state_t * state,
+    size_t data_len
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` The frame. 
+* `data_len` Data bits. 
+
+
+
+**Returns:**
+
+One frame's bits for each whole data field in `data_len`; 0 for a description with no data field, or not built. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_frame\_bits\_max\_out 
 
 _Bits_ [_**dp\_frame\_bits**_](frame__core_8h.md#function-dp_frame_bits) _will write for_`n` _frames —_`n * nbits` _._
@@ -835,6 +937,78 @@ Caller must call [**dp\_frame\_destroy()**](frame__core_8h.md#function-dp_frame_
 13
 >>> f.crc_ok(f.bits())        # its own bits are its own truth
 1
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_frame\_create\_ccsds415 
+
+_Create the frame of one CCSDS 415.1-B-1 period: the gap, the acquisition and start sequences and one TC transfer frame._ 
+```C++
+dp_frame_state_t * dp_frame_create_ccsds415 (
+    size_t data_octets,
+    int scid,
+    int vcid,
+    int seq,
+    size_t gap_sym,
+    const char ** why
+) 
+```
+
+
+
+[**dp\_ccsds\_415\_frame\_desc()**](ccsds__415__frame_8h.md#function-dp_ccsds_415_frame_desc)'s description, copied into a frame and built, so every method reads the period the C callers send. The data field is drawn from the caller at [**dp\_frame\_bits\_data**](frame__core_8h.md#function-dp_frame_bits_data); [**dp\_frame\_bits**](frame__core_8h.md#function-dp_frame_bits) has no single frame to repeat and writes none.
+
+
+Give it to a continuous spread source as its frame and the source sends period after period, each with the next `data_octets` octets of its data.
+
+
+
+
+**Parameters:**
+
+
+* `data_octets` The data field's octets, [**DP\_CCSDS\_415\_DATA\_MIN**](ccsds__415__frame_8h.md#define-dp_ccsds_415_data_min) to [**DP\_CCSDS\_415\_DATA\_MAX**](ccsds__415__frame_8h.md#define-dp_ccsds_415_data_max). 
+* `scid` Spacecraft identifier, 0 to 1,023. 
+* `vcid` Virtual channel identifier, 0 to 63. 
+* `seq` Frame sequence number, 0 to 255. 
+* `gap_sym` Symbols of the code alone ahead of the acquisition sequence, 1 to [**DP\_WFM\_FIELD\_MAX\_BITS**](wfm__frame_8h.md#define-dp_wfm_field_max_bits). 
+* `why` Set to the refusal's sentence; may be NULL. 
+
+
+
+**Returns:**
+
+Heap-allocated state, or NULL with `why` set: [**dp\_ccsds\_415\_frame\_desc()**](ccsds__415__frame_8h.md#function-dp_ccsds_415_frame_desc)'s refusals. 
+
+
+
+
+**Note:**
+
+Caller must call [**dp\_frame\_destroy()**](frame__core_8h.md#function-dp_frame_destroy) when done.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.wfm import Ccsds415Frame
+>>> f = Ccsds415Frame(17)
+>>> f.nbits                      # 275 + 128 + 16 + 40 + 17 * 8 + 16
+611
+>>> period = f.bits(np.zeros(17 * 8, np.uint8))
+>>> f.read_field(period, "scid"), f.crc_ok(period)
+(42, 1)
+>>> Ccsds415Frame(1018)
+Traceback (most recent call last):
+...
+ValueError: the data field holds 1 to 1,017 octets ...
 ```
  
 

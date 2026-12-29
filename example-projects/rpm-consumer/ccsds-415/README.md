@@ -8,8 +8,8 @@ from a C++17 program that links doppler statically from the installed
 a time, times every chunk, captures every telemetry probe the receiver has to
 a file, and checks itself. `plot.py` draws the capture and does nothing else.
 
-It runs at both ends of the point's band, 2.2 and 2.8 GHz, and prints each
-run's processing time per sample.
+It runs at both ends of the point's band, 2.2 and 2.8 GHz, and prints one
+table with a column for each.
 
 ## Build and run it
 
@@ -52,7 +52,10 @@ make plot PLOT_ARGS=--save   # writes build/out/<capture>.png instead
 `make help` lists the knobs. The program's own options go through `ARGS`,
 for example `make run ARGS='--carrier hi --esn0 6'`, or the point's Es/N0
 4 dB over 20 s, `make run ARGS='--carrier lo --esn0 4 --seconds 20'`;
-`--help` lists them. `--errors` prints where the bit errors fall in the
+`--help` lists them. `--verbose` adds every other figure to the table: the
+error rate's interval and the most the check allows, the slips, the
+processing time of the slowest chunk. The build is quiet unless it fails:
+`make build`, or `V=1` with any target, shows it. `--errors` prints where the bit errors fall in the
 scored stream: the first and last, the longest run, and a count for each
 tenth of it. `--drop-symbol N` and `--repeat-symbol N` force a whole-symbol
 slip at the receiver's Nth symbol, to see what the frames do across one.
@@ -135,8 +138,9 @@ count. None is expected: the slips this example once showed are fixed
     `src/doppler/dsss/tests/validation/async_dsss_receiver/results.md`),
     and the allowed loss itself is the owner's to set (#3157). The record
     covers unslipped bursts at Es/N0 4 to 7 dB, so above 7 dB, the default
-    10 dB included, the figure is carried beyond what it measured. Each run
-    prints the loss its own rate implies (`dp_ber_esn0_db_for_ser()`);
+    10 dB included, the figure is carried beyond what it measured. With
+    `--verbose` a run prints the loss its own rate implies
+    (`dp_ber_esn0_db_for_ser()`);
 1. no call filled its output capacity, so no symbol was dropped;
 1. the capture is complete (`dp_tlm_capture_close()` returns `DP_OK`);
 1. every probe the receiver registers emitted at least once;
@@ -147,7 +151,7 @@ count. None is expected: the slips this example once showed are fixed
     transfer frame, which is what the CRC covers, was received as sent,
     fail when not. Each frame is the period nearest
     where the meter's alignment puts it, within 4 symbols, so frames read
-    across a slip are judged where they are, and the report says how many
+    across a slip are judged where they are, and `--verbose` says how many
     were shifted and by how much. A frame read where none was sent is
     wrong whatever its CRC says.
 
@@ -189,25 +193,26 @@ symbol per input: a tracking call of 4,096 samples makes a few symbols.
 ## What it measures
 
 Each chunk's processing time per sample goes into the capture as the probe
-`app.proc_ns`, beside the receiver's own. The summary states the run's
-processing time per sample against the sample period, 90.9 ns at 11 MSa/s,
-and their ratio both as what it is and as what it means. The slowest chunk
-is the one that searches or hands over.
+`app.proc_ns`, beside the receiver's own. The table's speed is the sample
+period, 90.9 ns at 11 MSa/s, over the run's processing time per sample. The
+slowest chunk, under `--verbose`, is one that searches or hands over.
 
-An example, not a claim: on 2026-12-28, on an Intel Core Ultra 5 325 (one
-thread, a Release build of this tree linked against the build's
-`libdoppler.a`), it printed
+An example, not a claim: on 2026-12-29, on an Intel Core Ultra 5 325 (one
+thread, a Release build), it printed
 
 ```text
-ccsds415-2.2GHz: locked 0.47 s after arrival (allocation 20 s); polarity declared 1.55 s after arrival; BER 0.0e+00 (0 errors in 24869 bits; 99% interval 0.0e+00 to 1.9e-04)
-  the bound at Es/N0 10.0 dB less the allowed 1.13 dB: 4.3e-05; the loss this rate implies: none measurable (no errors)
-  processing time per sample 2.3 ns, sample period 90.9 ns: 2.6% of the sample period (38.7 times faster than real time); slowest chunk 274.9 ns a sample; 26989 chunks of 4096
-  frames: 3 of the 3 sent in the locked stream read; CRC passed 3, failed 0; 0 verdicts the truth contradicts
-ccsds415-2.8GHz: locked 0.53 s after arrival (allocation 20 s); polarity declared 1.55 s after arrival; BER 0.0e+00 (0 errors in 24784 bits; 99% interval 0.0e+00 to 1.9e-04)
-  the bound at Es/N0 10.0 dB less the allowed 1.13 dB: 4.3e-05; the loss this rate implies: none measurable (no errors)
-  processing time per sample 2.4 ns, sample period 90.9 ns: 2.6% of the sample period (37.7 times faster than real time); slowest chunk 264.0 ns a sample; 26989 chunks of 4096
-  frames: 3 of the 3 sent in the locked stream read; CRC passed 3, failed 0; 0 verdicts the truth contradicts
-OK
+CCSDS 415 receiver · 3,000 symbols/s · Es/N0 10 dB · 10 s
+
+                          2.2 GHz         2.8 GHz
+  Locked after             0.47 s          0.53 s
+  Frames read              3 of 3          3 of 3
+    passed CRC                  3               3
+    failed CRC                  0               0
+  Bit errors          0 in 24,869     0 in 24,784
+  Speed            38 × real time  37 × real time
+
+  ✓ all checks passed
+  Captures in build/out · make plot draws them
 ```
 
 ## The capture
@@ -222,42 +227,58 @@ reads the format from the file rather than restating it.
 
 `ccsds415-tui` is a second front end over the same run (`run.cpp`), not a
 second receiver: the scene, the receiver, the capture and the checks are
-the batch binary's. It draws, at most every 100 ms of wall time:
+the batch binary's. It draws, five times a second:
 
-- **cost**: the last chunk's processing time per sample and the run's,
-    the sample period, and their ratio as a share of the sample period and
-    as times faster than real time; and, apart, the display's own time per
-    refresh, so it is plain that drawing is not what is being measured;
-- **receiver**: its state, both lock flags, the symbol-lock metric against
-    its threshold, C/N0, the Doppler and the code rate (received over
-    nominal: 1 is no Doppler), as `dp_async_dsss_receiver_status()`
-    reports them;
-- **scene**: the carrier, the time, the symbols out, and progress;
-- **frames**: whether the start sequence is searched for or tracked, the
-    frames read with their CRC verdicts, the start sequences missed, the
-    slips and the last one's shift and place, and the last frame's header
-    read back: its data octets, SCID, VCID and
-    frame sequence number, and the polarity it was read in.
+```text
+ CCSDS 415 receiver                                 2.8 GHz · 3,000 symbols/s
+╭─Signal──────────────────────────────╮╭─Symbols─────────────────────────────╮
+│ Locked                        ● yes ││                  ⠈                  │
+│ C/N0                     44.7 dB-Hz ││                  ⠈                  │
+│ Es/N0                        9.9 dB ││            ⢀⣠⣴⢂  ⠈⠄  ⢴⣑⠄⠠⡀          │
+│ Doppler                   +165.0 Hz ││⠄ ⠄ ⠄ ⠄ ⠄ ⠄⠈⢬⣿⣿⡿⡇⡀⠌⠈⠆⢾⣿⣿⣿⡃⠄ ⠄ ⠄ ⠄ ⠄ ⠄│
+│                                     ││            ⡹⠹⠿⢟⠄ ⠈ ⠈⠜⡿⡟⡛⠉⠁          │
+│ Speed              37.9 × real time ││                  ⠈   ⠈⠈             │
+│ Time per sample      2.4 of 90.9 ns ││                  ⠈                  │
+╰─────────────────────────────────────╯╰─────────────────────────────────────╯
+╭─Frames─────────────────────────────────────────────────────────────────────╮
+│ Frames                           15    Last frame               534 octets │
+│   passed CRC                     15    Spacecraft / channel         42 / 1 │
+│   failed CRC                      0    Polarity                     normal │
+│ Missed                            0    Symbol slips                      0 │
+╰────────────────────────────────────────────────────────────────────────────╯
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  30.0 / 30.0 s   done, q quit
+```
+
+- **Signal**: whether all five lock flags are up; the C/N0, from the
+    receiver's `rx.cn0` probe, averaged over 0.2 s for the
+    screen (the capture keeps every reading), and the Es/N0 at the symbol rate from it; the
+    Doppler the receiver tracks; and the speed over the run so far;
+- **Symbols**: the last 400 the receiver returned, I across and Q up;
+- **Frames**: those found in the decided symbols, with no truth, with
+    their CRC verdicts, the start sequences missed, and the last frame's
+    header read back.
+
+A value the receiver does not have yet, such as the C/N0 while it searches,
+is drawn as "–". In a terminal narrower than 78 columns the panels are
+stacked. The other figures are in the capture, which `make plot` draws.
 
 It runs on one thread. The timed span is the receiver call alone; the
 drawing and the pacing fall outside it. By default each chunk is held to
 real time, so its 30 s scene takes 30 s and lock can be watched happening,
 then the Doppler ramping through zero; `--unpaced` runs it as fast as it
-goes. Paced, the processing time per sample reads higher than unpaced (7.6
-against 5.6 ns in one run on the box above): the receiver starts each chunk
-with a cache the sleep has let go cold, so the panel labels it "(paced)".
+goes. Paced, the speed reads lower than unpaced: the receiver starts each
+chunk with a cache the sleep has let go cold.
 
-When every scene has ended, the last frame stays on screen with a line
-saying so, until `q`.
+When every scene has ended, the last screen stays up, its last line reading
+"done", until `q`.
 
 `q` quits early, through the same teardown: the display closes, then the
 capture. Stopping is the user's choice, not the receiver's failure, so a
 stopped run answers only what a partial run can: the capture is complete
 and holds every record emitted so far, and no call filled its capacity. It
-exits 0 when those hold, and says in one line when it stopped and which
-full-scene checks (the lock time, if not yet reached; the BER; the payload
-marker; the frames) it did not evaluate. `--snapshot` and `ccsds415` keep the full
-checks.
+exits 0 when those hold, and says when it stopped and which full-scene
+checks (the lock time, if not yet reached; the bit errors; the frames) it
+did not make. `--snapshot` and `ccsds415` keep the full checks.
 
 <!-- docs-snippet: no-exec=needs the RPM and FTXUI; package-linux-smoke runs the TUI's snapshot on Fedora -->
 
@@ -270,7 +291,7 @@ It is built against FTXUI 5 or later and written to what 5.0.0 through
 7.0.3 share. `--snapshot` needs no terminal: it runs the scene unpaced and
 prints the last frame as text. CI runs it on Fedora, against the
 distribution's FTXUI, and requires every panel row to carry a value of its
-kind (`tests/install/tui-snapshot-check.sh`).
+kind, on lines of one width (`tests/install/tui-snapshot-check.sh`).
 
 Where no package provides FTXUI (Ubuntu), fetch a pinned, hashed
 release: `make tui CMAKE_ARGS=-DCCSDS415_FETCH_FTXUI=ON`. That path builds

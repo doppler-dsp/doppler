@@ -17,6 +17,7 @@
 #include <cmath>
 #include <complex>
 #include <cstdint>
+#include <cstdio>
 #include <memory>
 #include <string>
 #include <vector>
@@ -61,6 +62,7 @@ struct Options
   bool paced = false;    // the TUI's: hold each chunk to real time
   bool snapshot = false; // the TUI's: no terminal, one frame at the end
   bool errors = false;   // print where in the scored stream errors fall
+  bool verbose = false;  // print every figure, not the main ones
   // A forced whole-symbol slip, for testing: the decided symbol at this
   // index dropped, or repeated (SIZE_MAX: none).
   size_t drop_symbol = SIZE_MAX, repeat_symbol = SIZE_MAX;
@@ -70,7 +72,7 @@ struct Options
 // bad option. `tui` adds the TUI's own options to the usage.
 void parse (int argc, char **argv, Options &o, bool tui);
 
-// A failed check: the reason on stderr, exit 1.
+// A run that cannot go on: the reason on stderr, exit 1.
 [[noreturn]] void fail (const std::string &why);
 void check (bool ok, const std::string &why);
 
@@ -92,13 +94,21 @@ struct FrameStats
   bool inverted = false; // read from the complemented stream
 };
 
-// What a finished run measured.
+// What a finished run measured, and the checks it failed. A run that fails
+// early has only what it got to: the flags say which figures it has.
 struct Result
 {
+  double fc = 0.0;       // the carrier, Hz
+  std::vector<std::string> failed; // one sentence a failed check
+  bool ran = false;      // chunks went through: the timing
+  bool locked = false;   // lock_s
+  bool declared = false; // decl_s
+  bool scored = false;   // the bit errors and the frames
   double lock_s = NAN;   // arrival to the five lock flags sustained
   double decl_s = NAN;   // arrival to the polarity declaration
   dp_ber_meter_report_t ber{}; // over the locked stream
-  double conf = NAN;     // its intervals' confidence level
+  double conf = NAN;     // its interval's confidence level
+  double ber_allowed = NAN; // the most the check allows
   double proc_ns = 0.0;  // processing time per sample, whole run
   double worst_ns = 0.0; // the slowest chunk's
   size_t chunks = 0;
@@ -111,11 +121,37 @@ struct Result
   size_t frames_shifted = 0, shift_at = 0;
   long shift_by = 0;
   size_t reader_slips = 0; // the slips the reader reported, with no truth
-  double frames_need_s = NAN; // with none sent: the --seconds one needs
 };
 
-// The summary lines for one carrier, and whether its checks held.
-bool report (const std::string &name, const Result &r, size_t chunk);
+// report.cpp: what the programs print.
+//
+// The results as a table, a column per carrier, then the checks; true when
+// every check held.
+bool report (const std::vector<Result> &results, const Options &o);
+// One row of a table: a label, and a value per column, right-aligned.
+void print_row (const std::string &label,
+                const std::vector<std::string> &values);
+// The checks: `passed` in one line, or a sentence for each that failed.
+void print_verdict (const std::vector<std::string> &failed,
+                    const char *passed);
+bool is_terminal (std::FILE *f);
+// Color only on a terminal, and never with NO_COLOR; `code` is the SGR's.
+std::string colored (const char *code, const std::string &s);
+std::string fmt (const char *f, double v);
+std::string grouped (size_t n); // 25089 as 25,089
+std::string ghz (double fc);
+
+// One line, written over as a run goes. Nothing when the output is a file.
+class Progress
+{
+public:
+  Progress ();
+  void show (const std::string &what, double done_s, double of_s);
+  void clear ();
+
+private:
+  bool tty_;
+};
 
 // The Es/N0 of the scene as the receiver is given it, after the rate
 // converter, measured over `symbols` symbols of a scene `seconds` long.
@@ -153,9 +189,8 @@ public:
   // A run stopped before its scene ended (the TUI's q): close the capture
   // and check only what a partial run can answer. The capture closes
   // complete and holds every record emitted so far; no call filled its
-  // capacity (step() checks that as it goes). Says why on stderr when a
-  // check fails, and prints the line saying which full-scene checks were
-  // not evaluated. True when the partial checks hold.
+  // capacity (step() checks that as it goes). Prints those checks and which
+  // ones were not made. True when they hold.
   bool finish_partial ();
 
   const std::string &
@@ -174,19 +209,24 @@ public:
   {
     return st_;
   }
-  // The last chunk's processing time per sample, ns: the receiver call
-  // alone.
+  // The C/N0 now, dB-Hz: the mean of the receiver's "rx.cn0" readings over
+  // the last whole 0.2 s, so that it can be read. NAN until it tracks, and
+  // when there is no signal to measure.
   double
-  last_proc_ns () const
+  cn0_dbhz () const
   {
-    return last_ns_;
+    return cn0_;
   }
+  // The last `n` symbols the receiver returned, or as many as there are.
+  std::vector<cf32> last_symbols (size_t n) const;
+  // The processing time per sample over the run so far, ns: the receiver
+  // call alone.
   double
   mean_proc_ns () const
   {
     return n_ ? static_cast<double> (total_ns_) / n_ : 0.0;
   }
-  // Seconds of the scene processed, and its length.
+  // Seconds of the signal processed, and its length.
   double
   elapsed_s () const;
   double
@@ -210,7 +250,10 @@ private:
   Owned<dp_tlm_t, dp_tlm_destroy> tlm_;
   Owned<dp_tlm_capture_t, dp_tlm_capture_destroy> cap_;
   dp_sample_clock_t clock_{};
-  int proc_id_ = -1;
+  int proc_id_ = -1, cn0_id_ = -1;
+  double cn0_ = NAN, cn0_sum_ = 0.0;
+  size_t cn0_n_ = 0; // readings in cn0_sum_, over the samples from cn0_from_
+  uint64_t cn0_from_ = 0;
   std::unique_ptr<Scene> scene_;
   std::vector<cf32> x_, out_, syms_;
   size_t rx_syms_ = 0; // symbols the receiver has emitted
@@ -228,6 +271,8 @@ private:
   bool refused_ = false; // a call did not take its chunk: the run stopped there
   void print_errors (const dp_ber_meter_state_t *meter, size_t lo) const;
   int64_t window_start () const;
+  double arrival_s (size_t index) const;
+  void read_cn0 ();
 };
 
 } // namespace ccsds415

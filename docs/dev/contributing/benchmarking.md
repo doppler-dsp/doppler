@@ -134,6 +134,13 @@ no timing record: list both suites untimed (`make bench-run-check`, then
 `make test-python BENCH_ROWS=1`), then `make bench-groups-rows` rewrites `rows`
 and `rows_c` from those listings and keeps `wall_s` and membership.
 
+`make lint` holds the same counts without running anything: each measured row
+has a line in `labels.toml` or `.labels-exempt`, so those lines, counted by
+group, are the rows. That catches a merge of two branches that each raised one
+count alike, which git takes without a conflict and which leaves the total
+short. A branch that removes a row marks its label `retired = true`: the label
+stays until a release is published without the row, and is not counted.
+
 `make bench-rx-threads` is not part of any group and records nothing: it prints
 the `AsyncDsssReceiver` search at several thread counts, wall and CPU time, back
 to back and at a live stream's pace

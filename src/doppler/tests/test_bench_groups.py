@@ -127,12 +127,40 @@ def test_a_group_without_a_machine_label_is_refused() -> None:
     ]
 
 
-def test_rows_and_wall_s_are_never_read_by_the_gate() -> None:
-    # Generated, measured values: a wrong one must not fail membership.
+def test_rows_and_wall_s_are_not_part_of_membership() -> None:
+    # The counts have their own check, below; wall_s is a measured value.
     doc = _good()
     doc["group"]["box-a"]["rows"] = 999_999
     doc["group"]["box-a"]["wall_s"] = 1.0e9
     assert gate.problems(doc, C, PY) == []
+
+
+def test_two_branches_that_raise_one_count_alike_are_caught() -> None:
+    """Each adds two rows to one group and writes 3 -> 5. Git merges the two
+    equal lines without a conflict; the merged tree has 7."""
+
+    def tree(count: int, *added: str) -> list[str]:
+        doc = _good()
+        doc["group"]["box-a"] |= {"rows": count + 1, "rows_c": count}
+        doc["group"]["box-b"] |= {"rows": 0, "rows_c": 0}
+        rows = ["c:arith::a", "c:arith::b", "c:wfm_reader::a", *added]
+        return gate.label_counts(doc, [*rows, "py:wfm_reader::t"])
+
+    one = ["c:arith::c", "c:arith::d"]
+    two = ["c:wfm_reader::b", "c:wfm_reader::c"]
+    assert tree(3) == tree(5, *one) == tree(5, *two) == []
+    (bad,) = tree(5, *one, *two)
+    assert "box-a holds 7 c rows; groups.toml says 5" in bad
+    assert "make bench-groups-rows" in bad
+    assert tree(7, *one, *two) == []
+
+
+def test_a_retired_rows_label_is_not_counted() -> None:
+    labels = {"c:arith::a": {}, "c:arith::old": {"retired": True}}
+    assert gate.labelled_rows(labels, ["c:arith::b"]) == [
+        "c:arith::a",
+        "c:arith::b",
+    ]
 
 
 def test_the_rows_count_check_names_the_regenerate_command() -> None:

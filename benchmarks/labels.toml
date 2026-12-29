@@ -18,6 +18,9 @@
 #   libm        true when the function spends about half its time or more in
 #               the system's math library, so the row moves with the system
 #               under one doppler binary; the page lists these rows
+#   retired     true for a row the tree no longer has: its label stays until
+#               a release is published without the row, and the row counts
+#               in groups.toml leave it out
 #
 # `make lint` (bench-coverage-check) refuses a published row with no label
 # here and no line in benchmarks/.labels-exempt, which only shrinks: label

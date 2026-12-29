@@ -20,20 +20,14 @@ project(doppler_ccsds_415 CXX)
 set(DOPPLER_NEEDED 0.95.0)
 find_package(doppler ${DOPPLER_NEEDED} QUIET)
 # <!-- doc-version:end -->
-# doppler accepts a newer minor release for an older one, but between two of
-# them a function can gain an argument: this project takes its own only.
-set(seen "${doppler_CONSIDERED_VERSIONS}")
-if(doppler_FOUND)
-    set(seen "${doppler_VERSION}")
-endif()
-list(REMOVE_DUPLICATES seen)
-list(JOIN seen ", " seen)
-string(REGEX MATCH "^[0-9]+[.][0-9]+[.]" needed_series "${DOPPLER_NEEDED}")
-string(FIND "${seen}" "${needed_series}" at)
-if(NOT seen)
-    message(FATAL_ERROR "doppler's RPM, libdoppler-dsp-devel, is not "
-                        "installed. Run `./install-deps.sh`.")
-elseif(NOT doppler_FOUND OR NOT at EQUAL 0)
+if(NOT doppler_FOUND)
+    set(seen "${doppler_CONSIDERED_VERSIONS}")
+    list(REMOVE_DUPLICATES seen)
+    list(JOIN seen ", " seen)
+    if(NOT seen)
+        message(FATAL_ERROR "doppler's RPM, libdoppler-dsp-devel, is not "
+                            "installed. Run `./install-deps.sh`.")
+    endif()
     message(FATAL_ERROR "The installed doppler is ${seen}, and this project "
                         "needs ${DOPPLER_NEEDED}. Run `./install-deps.sh`, "
                         "or get the project of your version.")

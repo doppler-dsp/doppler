@@ -217,10 +217,14 @@ F32ToI32Obj_set_state (F32ToI32Object *self, PyObject *arg)
       PyErr_SetString (PyExc_TypeError, "set_state expects bytes");
       return NULL;
     }
-  if ((size_t)PyBytes_GET_SIZE (arg)
-      != dp_f32_to_i32_state_bytes (self->handle))
+  size_t _need = dp_f32_to_i32_state_bytes (self->handle);
+  if ((size_t)PyBytes_GET_SIZE (arg) != _need)
     {
-      PyErr_SetString (PyExc_ValueError, "state blob size mismatch");
+      PyErr_Format (PyExc_ValueError,
+                    "state blob size mismatch: got %zd bytes, this object"
+                    " needs %zu; it was saved by another version or with"
+                    " another configuration, or it is damaged",
+                    PyBytes_GET_SIZE (arg), _need);
       return NULL;
     }
   if (dp_f32_to_i32_set_state (self->handle, PyBytes_AS_STRING (arg)) != 0)

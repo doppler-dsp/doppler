@@ -109,6 +109,7 @@ TelemetryObj_read_get_dtype (void)
 {
   PyObject      *names = NULL, *formats = NULL;
   PyObject      *offsets = NULL, *spec = NULL;
+  PyObject      *numpy = NULL, *record = NULL, *pair = NULL;
   PyArray_Descr *out = NULL;
   if (TelemetryObj_read_dtype)
     {
@@ -136,9 +137,23 @@ TelemetryObj_read_get_dtype (void)
                         (Py_ssize_t)sizeof (dp_tlm_rec_t));
   if (!spec)
     goto done;
-  if (!PyArray_DescrConverter (spec, &out))
+  /* numpy.record as the row type: rows[0].name reads a field as
+     rows[0]["name"] does. The layout is unchanged. */
+  numpy = PyImport_ImportModule ("numpy");
+  if (!numpy)
+    goto done;
+  record = PyObject_GetAttrString (numpy, "record");
+  if (!record)
+    goto done;
+  pair = PyTuple_Pack (2, record, spec);
+  if (!pair)
+    goto done;
+  if (!PyArray_DescrConverter (pair, &out))
     out = NULL;
 done:
+  Py_XDECREF (pair);
+  Py_XDECREF (record);
+  Py_XDECREF (numpy);
   Py_XDECREF (names);
   Py_XDECREF (formats);
   Py_XDECREF (offsets);

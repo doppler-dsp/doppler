@@ -1093,10 +1093,28 @@ PyInit_wfm (void)
     return NULL;
   if (!FrameReaderObj_fer_type)
     {
-      FrameReaderObj_fer_type
-          = PyStructSequence_NewType (&FrameReaderObj_fer_desc);
-      if (!FrameReaderObj_fer_type)
+      /* RateInterval: defined by doppler.ber.ber, shared by this module */
+      PyObject *_mod = PyImport_ImportModule ("doppler.ber.ber");
+      PyObject *_typ
+          = _mod ? PyObject_GetAttrString (_mod, "RateInterval") : NULL;
+      Py_XDECREF (_mod);
+      if (!_typ)
         return NULL;
+      PyObject *_num = PyObject_GetAttrString (_typ, "n_fields");
+      long      _n   = _num ? PyLong_AsLong (_num) : -1;
+      Py_XDECREF (_num);
+      PyErr_Clear ();
+      if (_n != 7 || !PyType_Check (_typ)
+          || !PyType_IsSubtype ((PyTypeObject *)_typ, &PyTuple_Type))
+        {
+          Py_DECREF (_typ);
+          PyErr_SetString (PyExc_ImportError,
+                           "doppler.ber.ber.RateInterval is not the record of"
+                           " 7 field(s) this module was built for;"
+                           " rebuild both");
+          return NULL;
+        }
+      FrameReaderObj_fer_type = (PyTypeObject *)_typ;
     }
   if (PyType_Ready (&FrameDescObjType) < 0)
     return NULL;

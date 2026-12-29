@@ -284,6 +284,7 @@ dp_awgn_set_amplitude function
 dp_awgn_set_state function
 dp_awgn_state_bytes function
 dp_bch_codec_create function
+dp_bch_codec_create_hamming function
 dp_bch_codec_decode function
 dp_bch_codec_destroy function
 dp_bch_codec_encode function

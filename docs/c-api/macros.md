@@ -154,6 +154,8 @@
 * **DP\_ASYNC\_DSSS\_RX\_SYNC\_LOCK\_MISS** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **DP\_AWGN\_STATE\_MAGIC** ([**awgn\_core.h**](awgn__core_8h.md))
 * **DP\_AWGN\_STATE\_VERSION** ([**awgn\_core.h**](awgn__core_8h.md))
+* **DP\_BCH\_CODEC\_HAMMING\_PARITY\_MAX** ([**bch\_codec\_core.h**](bch__codec__core_8h.md))
+* **DP\_BCH\_CODEC\_HAMMING\_PARITY\_MIN** ([**bch\_codec\_core.h**](bch__codec__core_8h.md))
 * **DP\_BER\_CONF** ([**ber\_core.h**](ber__core_8h.md))
 * **DP\_BER\_LAG\_SPAN** ([**ber\_core.h**](ber__core_8h.md))
 * **DP\_BER\_MAX\_LAGS** ([**ber\_core.h**](ber__core_8h.md))

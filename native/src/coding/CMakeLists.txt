@@ -10,7 +10,7 @@ add_library(coding_core OBJECT coding_core.c)
 target_include_directories(coding_core PUBLIC ${CMAKE_SOURCE_DIR}/native/inc)
 
 if(BUILD_PYTHON)
-# coding Python module — aggregates: ConvEncoder, Viterbi, ReedSolomon, Bch, Interleaver, Deinterleaver
+# coding Python module — aggregates: ConvEncoder, Viterbi, ReedSolomon, Bch, Interleaver, Hamming, Deinterleaver
 Python3_add_library(coding MODULE WITH_SOABI coding_ext.c)
 target_link_libraries(coding PRIVATE
     coding_core

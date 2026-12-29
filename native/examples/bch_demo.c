@@ -6,6 +6,7 @@
  *   2. Encoding, one codeword a call
  *   3. One bit wrong in each codeword: corrected in place
  *   4. Two wrong in one codeword: refused, and its bits left as they are
+ *   5. A Hamming code, from its number of parity bits
  *
  * Build and run:
  *   make build
@@ -68,6 +69,16 @@ main (void)
   DP_CHECK (memcmp (before, rx[0], len) == 0);
   printf ("two wrong in the first: refused\n");
 
+  dp_bch_codec_destroy (code);
+
+  /* 5. Three parity bits: 4 bits in, 7 sent. */
+  code = dp_bch_codec_create_hamming (3u, 0u, true);
+  DP_REQUIRE (code != NULL);
+  uint8_t word[7] = { 1, 0, 1, 1 };
+  DP_CHECK (dp_bch_codec_encode (code, word, 4u, word, 7u) == 7u);
+  word[2] ^= 1u;
+  DP_CHECK (dp_bch_codec_decode (code, word, 7u) == 1 && word[2] == 1u);
+  printf ("Hamming (7,4): one bit corrected\n");
   dp_bch_codec_destroy (code);
   DP_TEST_END ("bch_demo");
 }

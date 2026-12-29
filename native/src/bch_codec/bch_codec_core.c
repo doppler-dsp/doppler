@@ -3,6 +3,7 @@
  * the length checks. The arithmetic is bch_core.c's.
  */
 #include "doppler/bch_codec/bch_codec_core.h"
+#include "doppler/pn/pn_core.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -21,6 +22,19 @@ dp_bch_codec_create (uint32_t n, uint32_t poly, uint32_t invert,
     }
   obj->correct = correct;
   return obj;
+}
+
+dp_bch_codec_state_t *
+dp_bch_codec_create_hamming (uint32_t parity, uint32_t n, bool correct)
+{
+  /* The generator's top bit is bit `parity` of a uint32_t. */
+  if (parity < DP_BCH_CODEC_HAMMING_PARITY_MIN
+      || parity > DP_BCH_CODEC_HAMMING_PARITY_MAX)
+    return NULL;
+  /* pn's table leaves out the x^0 term, which every generator has. */
+  const uint32_t poly = (uint32_t)(dp_pn_mls_poly (parity) << 1 | 1u);
+  return dp_bch_codec_create (n ? n : (1u << parity) - 1u, poly, 0u, 0u,
+                              correct);
 }
 
 void

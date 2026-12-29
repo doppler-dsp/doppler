@@ -1,8 +1,9 @@
 /*
  * coding_ext.c — Python extension module coding
  *
- * Objects: ConvEncoder, Viterbi, ReedSolomon, Bch, Interleaver, Deinterleaver
- * GENERATED — do not hand-edit. Patches belong in the _ext_<obj>.c fragments.
+ * Objects: ConvEncoder, Viterbi, ReedSolomon, Bch, Interleaver, Hamming,
+ * Deinterleaver GENERATED — do not hand-edit. Patches belong in the
+ * _ext_<obj>.c fragments.
  */
 
 #define PY_SSIZE_T_CLEAN
@@ -190,6 +191,7 @@ jm_capsule_lend (void *ptr, const char *name, PyObject *owner)
 #include "coding_ext_bch_codec.c"
 #include "coding_ext_conv_enc.c"
 #include "coding_ext_deinterleaver.c"
+#include "coding_ext_hamming.c"
 #include "coding_ext_interleaver.c"
 #include "coding_ext_rs_codec.c"
 #include "coding_ext_viterbi.c"
@@ -210,9 +212,9 @@ static PyModuleDef coding_moduledef = {
     "`ReedSolomon` is both directions of an RS code over `GF(2**J)` and takes "
     "the\n"
     "five numbers that define one; `Bch` is both directions of a code that\n"
-    "corrects a single bit error, by default the one of CCSDS 231.0-B-4. A "
-    "caller\n"
-    "names their own code rather than choosing from a menu.\n"
+    "corrects a single bit error, by default the one of CCSDS 231.0-B-4, and\n"
+    "`Hamming` is a Hamming code from its number of parity bits. A\n"
+    "caller names their own code rather than choosing from a menu.\n"
     "\n"
     "`ccsds_tm` holds CCSDS 131.0-B's configuration of these, the way any "
     "other\n"
@@ -261,6 +263,8 @@ PyInit_coding (void)
     return NULL;
   if (PyType_Ready (&InterleaverObjType) < 0)
     return NULL;
+  if (PyType_Ready (&HammingObjType) < 0)
+    return NULL;
   if (PyType_Ready (&DeinterleaverObjType) < 0)
     return NULL;
   PyObject *m = PyModule_Create (&coding_moduledef);
@@ -301,6 +305,13 @@ PyInit_coding (void)
       < 0)
     {
       Py_DECREF (&InterleaverObjType);
+      Py_DECREF (m);
+      return NULL;
+    }
+  Py_INCREF (&HammingObjType);
+  if (PyModule_AddObject (m, "Hamming", (PyObject *)&HammingObjType) < 0)
+    {
+      Py_DECREF (&HammingObjType);
       Py_DECREF (m);
       return NULL;
     }

@@ -929,9 +929,9 @@ class Bch:
     >>> code = Bch()                       # CCSDS 231.0-B-4
     >>> code.n, code.k, code.length
     (63, 56, 64)
-    >>> hamming = Bch(n=15, poly=0x13, invert=0, filler=0)
-    >>> hamming.n, hamming.k, hamming.length
-    (15, 11, 15)
+    >>> even = Bch(n=15, poly=0x35, invert=0, filler=0)    # Hamming is simpler
+    >>> even.n, even.k, even.length
+    (15, 10, 15)
 
     """
 
@@ -1107,6 +1107,240 @@ class Bch:
         /,
     ) -> None:
         """Exit a context manager, releasing the Bch.
+
+        Equivalent to calling `destroy()`. Returns ``None``, so an exception
+        raised inside the `with` body propagates normally; this never
+        suppresses one.
+
+        Parameters
+        ----------
+        exc_type : object | None
+            Exception class, or None. Ignored.
+        exc : object | None
+            Exception instance, or None. Ignored.
+        tb : object | None
+            Traceback object, or None. Ignored.
+        """
+
+@final
+class Hamming:
+    """A Hamming code, from its number of parity bits.
+
+    With no arguments it is the (7,4) code; 4 parity bits make (15,11). It is
+    dp_bch_codec_create() with a primitive polynomial of degree parity
+    (`dp_pn_mls_poly (parity) << 1 | 1`), no inverted bits and no filler.
+
+    The information bits come first and unchanged, then the parity.
+
+    It corrects one error. It cannot tell two errors from one: at the full
+    length, two are always corrected to a wrong codeword, and no word is ever
+    refused. With correct false it detects both one and two. The default code
+    of dp_bch_codec_create() corrects one and still refuses two.
+
+    Parameters
+    ----------
+    parity : int, default 3
+        Parity bits in a codeword, 3 to 31.
+    n : int, default 0
+        Bits in a codeword. 0 is the full length, `2**parity - 1`. Fewer is a
+        shortened code.
+    correct : bool, default True
+        True corrects one error in a codeword, and takes two for one. False
+        refuses every word that is not a codeword, so it detects one and two.
+
+    Raises
+    ------
+    ValueError
+        If construction fails. The exception message is ``Hamming: parity must
+        be 3 to 31, and n must be 0 for the full length or from parity + 1 to
+        2**parity - 1``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from doppler.coding import Hamming
+    >>> code = Hamming()
+    >>> code.n, code.k
+    (7, 4)
+    >>> word = code.encode(np.array([1, 0, 1, 1], np.uint8))
+    >>> word[2] ^= 1
+    >>> code.decode(word), word[:4].tolist()
+    (1, [1, 0, 1, 1])
+    >>> Hamming(parity=4).k, Hamming(parity=5, n=21).k      # 21: shortened
+    (11, 16)
+
+    """
+
+    def __init__(
+        self,
+        parity: int = 3,
+        n: int = 0,
+        correct: bool = True,
+    ) -> None: ...
+    def encode(
+        self,
+        x: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
+        out: npt.NDArray[np.uint8] | None = None,
+    ) -> NDArray[np.uint8]:
+        """Encode `k` information bits into the `length` bits that are sent.
+
+        The information bits come first and unchanged, then the parity, then
+        the filler.
+
+        Parameters
+        ----------
+        x : npt.NDArray[np.uint8] | bytes | bytearray | memoryview
+            Exactly `k` bits, one per element, first sent first.
+        out : npt.NDArray[np.uint8] | None
+            Receives `length` bits; may be in.
+
+        Returns
+        -------
+        NDArray[np.uint8]
+            `length`, or 0 if n_in is not `k` or out is too small.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.coding import Bch
+        >>> code = Bch()
+        >>> bits = np.ones(code.k, np.uint8)
+        >>> word = code.encode(bits)
+        >>> word.size, code.decode(word)
+        (64, 0)
+
+        """
+
+    def encode_max_out(self, n_in: int, /) -> int:
+        """Bits dp_bch_codec_encode() writes: a whole codeword, `length`.
+
+        Parameters
+        ----------
+        n_in : int
+            Ignored: a codeword has one length.
+
+        Returns
+        -------
+        int
+            `length`, in bits.
+        """
+
+    def decode(self, codeword: npt.NDArray[np.uint8]) -> int:
+        """Decode one received codeword, IN PLACE.
+
+        The information is the first `k` bits of the word afterwards. A word
+        with three or more errors can be corrected to a wrong codeword, so
+        check a CRC over the whole message as well.
+
+        Parameters
+        ----------
+        codeword : npt.NDArray[np.uint8]
+            `length` bits, as received. Changed only when a bit is corrected.
+
+        Returns
+        -------
+        int
+            0 for a codeword, 1 when one bit was corrected, -1 when the word is
+            refused, -2 when codeword_len is not `length`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.coding import Bch
+        >>> code = Bch()
+        >>> sent = code.encode(np.ones(code.k, np.uint8))
+        >>> word = sent.copy()
+        >>> word[7] ^= 1                       # one error: corrected
+        >>> code.decode(word), bool((word == sent).all())
+        (1, True)
+        >>> word[[7, 30]] ^= 1                 # two: refused, bits left alone
+        >>> code.decode(word)
+        -1
+        >>> word[30] ^= 1
+        >>> Bch(correct=False).decode(word)    # detecting only, one is refused
+        -1
+
+        """
+
+    def syndrome(
+        self,
+        codeword: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
+    ) -> int:
+        """The syndrome of one received codeword: zero for a codeword.
+
+        Parameters
+        ----------
+        codeword : npt.NDArray[np.uint8] | bytes | bytearray | memoryview
+            `length` bits, as received.
+
+        Returns
+        -------
+        int
+            The remainder by `g(x)`, bit `i` for `x**i`, or -2 when
+            codeword_len is not `length`.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.coding import Bch
+        >>> code = Bch()
+        >>> word = code.encode(np.zeros(code.k, np.uint8))
+        >>> code.syndrome(word)
+        0
+        >>> word[code.n - 1] ^= 1              # the parity bit of x**0
+        >>> code.syndrome(word)
+        1
+
+        """
+
+    @property
+    def n(self) -> int:
+        """Bits in a codeword, without the filler."""
+
+    @property
+    def k(self) -> int:
+        """Information bits in a codeword."""
+
+    @property
+    def length(self) -> int:
+        """Bits sent for one codeword, the filler included."""
+
+    @property
+    def correct(self) -> bool:
+        """Whether the decoder corrects one error or only detects."""
+
+    def destroy(self) -> None:
+        """Release the underlying C resources immediately.
+
+        Ordinarily unnecessary: the resources are freed when the object is
+        garbage-collected. Call this to release them at a definite point
+        instead, or use the object as a context manager, which calls it on
+        exit.
+
+        Idempotent: calling it again on an already-released object does
+        nothing. Every other method raises ``RuntimeError`` once it has run.
+        """
+
+    def __enter__(self) -> "Hamming":
+        """Enter a context manager, returning this object.
+
+        Lets a Hamming be used in a `with` statement so its C resources are
+        released deterministically on exit rather than at collection time.
+
+        Returns
+        -------
+        Hamming
+            This same object, not a copy.
+        """
+
+    def __exit__(
+        self,
+        exc_type: object | None = ...,
+        exc: object | None = ...,
+        tb: object | None = ...,
+        /,
+    ) -> None:
+        """Exit a context manager, releasing the Hamming.
 
         Equivalent to calling `destroy()`. Returns ``None``, so an exception
         raised inside the `with` body propagates normally; this never

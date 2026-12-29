@@ -48,6 +48,19 @@ type = "bool"
 default = "true"
 doc = "True corrects one error in a codeword. False refuses every word that is not a codeword."
 
+# A Hamming code is a BCH code with a primitive generator, so one number says
+# which (#4238). Same state and methods: only the constructor differs.
+[[bch_codec.views]]
+class_name = "Hamming"
+create_fn = "dp_bch_codec_create_hamming"
+create_error = "ValueError"
+create_error_message = "Hamming: parity must be 3 to 31, and n must be 0 for the full length or from parity + 1 to 2**parity - 1"
+init_params = [
+  { name = "parity", type = "uint32_t", default = "3", doc = "Parity bits in a codeword, 3 to 31." },
+  { name = "n", type = "uint32_t", default = "0", doc = "Bits in a codeword. 0 is the full length, `2**parity - 1`. Fewer is a shortened code." },
+  { name = "correct", type = "bool", default = "true", doc = "True corrects one error in a codeword, and takes two for one. False refuses every word that is not a codeword, so it detects one and two." },
+]
+
 # ── methods ─────────────────────────────────────────────────────────────────
 
 [[bch_codec.methods]]

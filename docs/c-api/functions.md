@@ -437,6 +437,7 @@
 * **dp\_bch\_init** ([**bch\_core.h**](bch__core_8h.md))
 * **dp\_bch\_syndrome** ([**bch\_core.h**](bch__core_8h.md))
 * **dp\_bch\_codec\_create** ([**bch\_codec\_core.h**](bch__codec__core_8h.md))
+* **dp\_bch\_codec\_create\_hamming** ([**bch\_codec\_core.h**](bch__codec__core_8h.md))
 * **dp\_bch\_codec\_decode** ([**bch\_codec\_core.h**](bch__codec__core_8h.md))
 * **dp\_bch\_codec\_destroy** ([**bch\_codec\_core.h**](bch__codec__core_8h.md))
 * **dp\_bch\_codec\_encode** ([**bch\_codec\_core.h**](bch__codec__core_8h.md))

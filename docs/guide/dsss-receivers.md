@@ -864,13 +864,13 @@ have drifted apart. This is how long a pool of ten took, over the satellites of 
 | 5 dB and up | 99.5% (99.2 to 99.7), 3159 of 3175 | 99.97% (99.8 to 99.99), 3174 of 3175 | 100% (99.8 to 100), 3169 of 3169 |
 | all         | 96.8% (95.9 to 97.4), 3889 of 4019 | 99.7% (99.5 to 99.9), 3925 of 3936   | 100% (99.8 to 100), 3638 of 3638 |
 
-300 moments drawn over 100 days, each played 30 s at 2.2 and 2.8 GHz from a pool that holds nothing: 4512 satellites, one counted at each carrier. A column has only those up that long. Left out: 18 past the 1500 Hz the search covers; 275 within 1.5 chips of another in code phase; 181 waiting while every receiver was on another. Of those left out as close and up 20 s, 22 of 257 were not held within 20 s. In brackets, the 95% interval, by moment. `make pool-wait-count`, the library as of `a57376256`.
+300 moments drawn over 100 days, each played 30 s at 2.2 and 2.8 GHz from a pool that holds nothing: 4512 satellites, each counted once a carrier. A column has only those up that long. Left out: 18 past the 1500 Hz the search covers; 275 within 1.5 chips of another in code phase; 181 waiting while every receiver was on another. Of those left out as close and up 20 s, 22 of 257 were not held within 20 s. In brackets, the 95% interval, by moment. `make pool-wait-count`, the library as of `a57376256`.
 
 <!-- pool-wait:held:end -->
 
 So expect a satellite within a second, and allow a weak one some seconds. None in the table
 needed more than 20, but a satellite within 1.5 chips of another in code phase can: 22 of 257
-did, and 14 of those were not held in the whole 30 s. The scene is an example from public
+did, and 14 of those were never held while up. The scene is an example from public
 orbits, not a model of a mission.
 `make pool-wait-check` holds a short form of this count. It runs nightly and by hand, not on a
 pull request.

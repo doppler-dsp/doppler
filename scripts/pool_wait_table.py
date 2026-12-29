@@ -207,7 +207,7 @@ def render(count: Count) -> str:
         + f"\n\n{count.moments} moments drawn over {count.settings['days']} "
         f"days, each played {count.settings['length_s']} s at "
         f"{' and '.join(CARRIERS)} GHz from a pool that holds nothing: "
-        f"{len(count.rows)} satellites, one counted at each carrier. A column "
+        f"{len(count.rows)} satellites, each counted once a carrier. A column "
         f"has only those up that long. Left out: {out}. Of those left "
         f"out as close and up {last} s, {late} of {len(close)} were not "
         f"held within "

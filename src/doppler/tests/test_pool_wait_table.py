@@ -72,7 +72,7 @@ def test_the_table_counts_its_lines(tmp_path: Path) -> None:
     assert rows["5 dB and up"] == ["2 of 2", "—", "—"]
     assert rows["all"] == ["4 of 8", "4 of 6", "4 of 6"]
     assert "2 moments drawn" in out
-    assert "10 satellites, one counted at each carrier" in out
+    assert "10 satellites, each counted once a carrier" in out
     assert "2 of 2 were not held within 20 s" in out
     assert "2 within 1.5 chips of another" in out
     assert "`123456789`" in out

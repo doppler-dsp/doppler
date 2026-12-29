@@ -36,13 +36,13 @@ def code() -> np.ndarray:
     return np.asarray(Gold().generate(1023), np.uint8)
 
 
-def _point(fc: float, refine: bool, fs: float = FS) -> dict:
+def _point(fc: float, refine: bool, fs: float = FS, sym: float = SYM) -> dict:
     """The full constructor's keywords at the point, the rest defaulted."""
     return {
         "chip_rate": ccsds415_chip_rate(fc),
-        "symbol_rate": SYM,
+        "symbol_rate": sym,
         "sample_rate": fs,
-        "cn0_dbhz": ccsds415_cn0(FLOOR),
+        "cn0_dbhz": ccsds415_cn0(FLOOR, sym),
         "doppler_uncertainty": SPAN,
         "carrier_freq_hz": fc,
         "fade_hold_s": 0.4,
@@ -125,6 +125,27 @@ def test_the_pool_view_is_the_full_pool_at_the_point(code, fc, refine):
         }
         w = Ccsds415Pool(code, n_receivers=2, fade_hold_s=0.4, threads=1, **kw)
         assert v.get_state() != w.get_state(), other
+
+
+@pytest.mark.parametrize("fc", CARRIERS)
+def test_the_views_take_the_symbol_rate(code, fc):
+    """At 2,000 symbols a second each view is the full class at that rate,
+    and not the one the default builds. Rejects a view that takes the
+    argument and builds for 3,000."""
+    for cls, full, kw, more in (
+        (Ccsds415Receiver, AsyncDsssReceiver, {}, {"reacquire": True}),
+        (Ccsds415Pool, AsyncDsssPool, {"n_receivers": 2, "threads": 1}, {}),
+    ):
+        same = {
+            "carrier_freq_hz": fc,
+            "fade_hold_s": 0.4,
+            "frame": Ccsds415Frame(),
+            **kw,
+        }
+        at_2000 = cls(code, symbol_rate=2000.0, **same).get_state()
+        want = full(code, **_point(fc, True, sym=2000.0), **kw, **more)
+        assert at_2000 == want.get_state()
+        assert at_2000 != cls(code, **same).get_state()
 
 
 @pytest.mark.parametrize("cls", [Ccsds415Receiver, Ccsds415Pool])

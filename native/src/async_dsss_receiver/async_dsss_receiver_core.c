@@ -1740,8 +1740,12 @@ adr_frames_push (dp_async_dsss_receiver_state_t *s, const float _Complex *sym,
   struct dp__adr_frames *f = s->frames;
   if (!f)
     return;
-  /* The Doppler stretches a symbol by under one part in a million. */
-  const double span = s->spc * s->chip_rate / s->symbol_rate;
+  /* A symbol as long as it arrives: the Doppler changes it by as much as it
+     does a chip, whose rate the code loop has (adr_live_chip_phase()). Not
+     compensated, 20 parts in a million are a fifth of a symbol over the
+     longest frame. */
+  const double span = s->spc * s->chip_rate / s->symbol_rate
+                      / (dp_dll_get_code_rate (s->dll) + s->dll->rate_aid);
   for (size_t k = 0; k < n; k++)
     {
       const uint8_t bit = crealf (sym[k]) < 0.0f;

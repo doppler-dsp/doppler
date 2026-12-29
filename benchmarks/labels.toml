@@ -1042,6 +1042,12 @@ unit = "sample"
 definition = "Tracking, on one thread: the AsyncDsssReceiver at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md §1): a 1,023-chip code at 3.215 Mcps (a 2.2 GHz carrier times 31/21216), 3,000 sym/s, fed 11 MSa/s directly, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound (R_env, the design page's §1.8; v0.85.0 and earlier releases measured these rows at a 400 Hz/s bound, a shallower search), a 275-symbol code-only window, the carrier set so the code rate is aided, designed for 4 dB Es/N0 (38.77 dB-Hz); one emitter from the library's continuous DSSS synth (the CCSDS default Gold code, PRBS data, a 275-symbol code-only window opening every 1,000-symbol frame), taken to 11 MSa/s by a RateConverter and through a DopplerChannel at -1,000 Hz, plus the shipped AWGN at 4 dB Es/N0; the receiver searches, hands over and pulls in on its own, then 65,536-sample rounds are timed with code and symbol lock up and no state change; throughput counts input samples."
 samples = 1
 
+["c:async_dsss_receiver::steps[track,415.1,2.2GHz,frames]"]
+name = "Async DSSS receiver, tracking and reading 64-octet frames, 2.2 GHz"
+unit = "sample"
+definition = "The receiver of the 415.1-B-1, 2.2 GHz tracking row on a signal that carries CCSDS 415.1-B-1 frames, which it finds, decodes and checks: 64 octets each with random data, a 275-symbol gap and the 128-symbol acquisition sequence ahead of each, 10 dB Es/N0; one thread. A round is 65,536-sample calls over one frame's period, a third of a second, and gives out at least one good frame. Throughput counts input samples. Not to be read against the tracking row beside it, which carries random data and no frame, at another Es/N0 and in rounds of another length: the difference of the two is not what reading frames costs."
+samples = 1
+
 ["c:async_dsss_receiver::steps[track,415.1,2.2GHz,watched]"]
 name = "Async DSSS receiver, tracking, every probe watched, 2.2 GHz"
 unit = "sample"

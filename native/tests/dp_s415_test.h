@@ -490,14 +490,14 @@ dp_s415_emitter (const uint8_t *code, double fc, double f0, double rate,
  *  itself fails here, where a view-equals-table check cannot see it. */
 static inline void
 dp_s415_table_is_expected (const dp_ccsds_415_rx_t *a, double fc,
-                           double lost_s, bool refine, double fs)
+                           double lost_s, bool refine, double fs, double sym)
 {
 #define S415_EXPECT(f, v) DP_CHECK_MSG (a->f == (v), "table " #f " == " #v)
   S415_EXPECT (chip_rate, dp_ccsds_415_chip_rate (fc));
-  S415_EXPECT (symbol_rate, 3000.0);
+  S415_EXPECT (symbol_rate, sym);
   S415_EXPECT (sample_rate, fs);
   S415_EXPECT (m, 2);
-  S415_EXPECT (cn0_dbhz, dp_ccsds_415_cn0 (4.0, DP_CCSDS_415_SYM_TEST));
+  S415_EXPECT (cn0_dbhz, dp_ccsds_415_cn0 (4.0, sym));
   S415_EXPECT (pfa, 1e-3);
   S415_EXPECT (pd, 0.9);
   S415_EXPECT (doppler_uncertainty, 1500.0);

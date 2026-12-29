@@ -4952,3 +4952,45 @@ unit = "codeword"
 definition = "The BCH kernel correcting the first bit of one CCSDS 231.0-B-4 codeword in place, the last position the decoder looks at; read in sent bits per second, 64 per codeword."
 domain = "bit"
 count = 64
+
+["c:frame_reader::frames"]
+name = "Frame reader, frames one behind the other"
+unit = "bit"
+definition = "Finding, decoding and checking 100 CCSDS 415 frames of 64 data bytes, one behind the other with the fixed run of bits ahead of each; each unit is one received bit, 98,700 a pass, pushed in calls of 1,024."
+domain = "bit"
+count = 1
+
+["c:frame_reader::random"]
+name = "Frame reader, random bits, no frames"
+unit = "bit"
+definition = "Looking for CCSDS 415 frames in random bits that hold none: the search for the marker at every bit, and the false starts it brings, about one in 1,928 bits; each unit is one received bit, pushed in calls of 1,024."
+domain = "bit"
+count = 1
+
+["c:frame_reader::marker in data"]
+name = "Frame reader, frames full of markers"
+unit = "bit"
+definition = "The 100 frames of the first row, but their data repeats the frame marker every 16 bits, so the reader follows tens of possible frames at once; each unit is one received bit, pushed in calls of 1,024."
+domain = "bit"
+count = 1
+
+["py:frame_reader::test_push[1024]"]
+name = "Frame reader, calls of 1,024 bits, from Python"
+unit = "call"
+definition = "Finding, decoding and checking 100 CCSDS 415 frames of 64 data bytes, one behind the other, in 97 push() calls of up to 1,024 bits; one pass is 98,700 received bits, read in bits per second like the C row."
+domain = "bit"
+count = 98700
+
+["py:frame_reader::test_push[all]"]
+name = "Frame reader, one call, from Python"
+unit = "call"
+definition = "The same 100 CCSDS 415 frames in a single push() call, so the gap to the row with 97 calls is what the calls cost; one pass is 98,700 received bits, read in bits per second like the C row."
+domain = "bit"
+count = 98700
+
+["py:frame_reader::test_read"]
+name = "Frame reader, one call and every frame's data, from Python"
+unit = "call"
+definition = "The same 100 CCSDS 415 frames in a single push() call, and then the data of each frame taken out with frame_data(); one pass is 98,700 received bits, read in bits per second like the C row."
+domain = "bit"
+count = 98700

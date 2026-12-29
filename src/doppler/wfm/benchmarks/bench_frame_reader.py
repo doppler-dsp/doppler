@@ -2,7 +2,7 @@
 
 Run: pytest src/doppler/wfm/benchmarks/bench_frame_reader.py --benchmark-only
 
-One hundred frames of 64 octets with their runs, 96,000 bits in all:
+One hundred frames of 64 octets with their runs, 98,700 bits in all:
 
 - ``push[1024]``  -- in calls of 1,024 bits, the frames counted.
 - ``push[all]``   -- in one call. The gap is the cost of the calls.

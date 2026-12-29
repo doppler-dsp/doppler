@@ -69,7 +69,10 @@ jobs:
   build-and-test-windows:
     name: C build + ctest (${{ matrix.cc }})
     runs-on: windows-latest
-    timeout-minutes: 30
+    # For a hang, not a speed check: the same suite takes 17 to 30 minutes
+    # here, by the runner it gets. At 30 a run was cancelled with every test
+    # passed. The same limit as the Linux jobs that run the whole C suite.
+    timeout-minutes: 90
     # TWO drivers are tested, because they are two configurations: this job
     # was once named clang-cl and ran `clang`, the GNU driver, under which
     # CMake does NOT set MSVC -- so every `NOT MSVC` block in CMakeLists.txt

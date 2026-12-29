@@ -103,7 +103,16 @@ from doppler.track import (
     StateFilter,
     SymbolSync,
 )
-from doppler.wfm import PN, Gold, _SynthEngine, zadoff_chu
+from doppler.wfm import (
+    PN,
+    STAGE_CRC16,
+    FrameDesc,
+    FrameReader,
+    Gold,
+    _SynthEngine,
+    field_bits,
+    zadoff_chu,
+)
 
 # A short 0/1 spreading code for the code-tracking compositions.
 _CODE = (np.arange(31, dtype=np.uint8) & 1).astype(np.uint8)
@@ -382,7 +391,38 @@ def _ber_feed(o: BerMeter, seg: NDArray[np.complex64]) -> None:
     o.measure(rx, 7.4)
 
 
+def _framed(sent: bool = False) -> FrameDesc:
+    """56 bits: a marker, 24 of data (zeros when it is sent), a check."""
+    d = FrameDesc()
+    d.add_field("sync", field_bits("0xEB90"))
+    if sent:
+        d.add_field("data", np.zeros(24, np.uint8))
+    else:
+        d.add_data("data", 24)
+    d.add_derived("crc", 16)
+    d.add_stage_over(STAGE_CRC16, "data", "crc")
+    d.build()
+    return d
+
+
+def _frame_reader_feed(o: Any, seg: Any) -> None:
+    """Noise, in which starts are counted as bad frames, then good frames,
+    so that the reader has some to give out."""
+    o.push((seg.real > 0).astype(np.uint8))
+    o.push(np.tile(_framed(sent=True).bits(), 9))
+
+
+def _frame_reader() -> Any:
+    """It takes four errors in the marker, so that random bits hold a start
+    every 26 bits and bad frames are counted."""
+    return FrameReader(_framed(), max_errors=4)
+
+
 CASES: dict[str, tuple[Callable[[], Any], _Feed]] = {
+    "FrameReader": (
+        _frame_reader,
+        _blob_after(_frame_reader_feed),
+    ),
     "BerMeter": (_ber_meter, _blob_after(_ber_feed)),
     "LO": (lambda: LO(0.05), lambda o, seg: np.array(o.steps(len(seg)))),
     "CIC": (lambda: CIC(4), lambda o, seg: np.array(o.decimate(seg))),

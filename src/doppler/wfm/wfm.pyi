@@ -67,6 +67,59 @@ class FrameCheck(tuple[int, int, int, int, int, int, int]):
         """Symbol errors repaired across the frame."""
 
 @final
+class BerInterval(tuple[float, float, float, float, float, int, int]):
+    """Error-rate point estimate with a Gamma/chi-square confidence interval.
+    Assert on `lo`, never `p_hat`.
+
+    Attributes
+    ----------
+    p_hat : float
+        Point estimate: unbiased `(r-1)/(N-1)` for r >= 2, `r/N` at r = 1, 0 at r = 0, NAN when N = 0.
+    lo : float
+        Lower confidence limit.
+    hi : float
+        Upper confidence limit.
+    rel : float
+        Relative standard error `1/sqrt(r)`.
+    conf : float
+        Confidence level used.
+    errors : int
+        `r`.
+    symbols : int
+        `N` (or bits, for a BER).
+    """
+
+    @property
+    def p_hat(self) -> float:
+        """Point estimate: unbiased `(r-1)/(N-1)` for r >= 2, `r/N` at r = 1, 0
+        at r = 0, NAN when N = 0.
+        """
+
+    @property
+    def lo(self) -> float:
+        """Lower confidence limit."""
+
+    @property
+    def hi(self) -> float:
+        """Upper confidence limit."""
+
+    @property
+    def rel(self) -> float:
+        """Relative standard error `1/sqrt(r)`."""
+
+    @property
+    def conf(self) -> float:
+        """Confidence level used."""
+
+    @property
+    def errors(self) -> int:
+        """`r`."""
+
+    @property
+    def symbols(self) -> int:
+        """`N` (or bits, for a BER)."""
+
+@final
 class PN:
     """Allocate and initialise a maximal-length-sequence LFSR. The register is
     seeded from ``seed`` and will produce a pseudo-random binary sequence with
@@ -5121,6 +5174,483 @@ class Ccsds415Frame:
         /,
     ) -> None:
         """Exit a context manager, releasing the Ccsds415Frame.
+
+        Equivalent to calling `destroy()`. Returns ``None``, so an exception
+        raised inside the `with` body propagates normally; this never
+        suppresses one.
+
+        Parameters
+        ----------
+        exc_type : object | None
+            Exception class, or None. Ignored.
+        exc : object | None
+            Exception instance, or None. Ignored.
+        tb : object | None
+            Traceback object, or None. Ignored.
+        """
+
+@final
+class FrameReader:
+    """Create a reader for one frame description.
+
+    Push bits, and each frame comes out with its last one: found by its marker
+    in either polarity, cut to the length its own header gives, its stages
+    undone and its check made. No block size to choose, and nothing to line up.
+
+    The description is the transmitter's own. With a length field
+    (dp_wfm_frame_set_count()) each frame may have another length; without one
+    all have the described length. A description whose last stage is a
+    convolutional code is taken without that stage: undo it first, with a
+    `Viterbi`, and push what comes out. Its last stage is then not counted in
+    `checked`.
+
+    Parameters
+    ----------
+    frame : Any
+        the description; copied, so it need not outlive the call.
+    max_errors : int, default -1
+        errors allowed in the marker. -1 works it out: the largest number as
+        safe as CCSDS 231.0-B-4's one error in 16 bits, at most one false start
+        in 1,928 bits of random data (dp_syncword_stream_errors()). The
+        property of the same name shows the number used.
+    target_errors : int, default 200
+        bad frames to count before `enough`; 0 takes the `FrameMeter` default.
+    conf : float, default 0.99
+        confidence of the interval; 0 takes its default.
+
+    Raises
+    ------
+    ValueError
+        If construction fails. The exception message is the reason the
+        constructor gives, or ``FrameReader: the description was refused`` when
+        it gives none.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from doppler.wfm import Ccsds415Frame, FrameReader
+    >>> rng = np.random.default_rng(1)
+    >>> data = [rng.integers(0, 2, 8 * k, np.uint8) for k in (3, 40, 7)]
+    >>> sent = [Ccsds415Frame(d.size // 8).bits(d) for d in data]
+    >>> reader = FrameReader(Ccsds415Frame(1))    # it reads every length
+    >>> reader.push(np.concatenate(sent))
+    3
+    >>> reader.frames()["data_bits"].tolist()
+    [24, 320, 56]
+    >>> bool(np.array_equal(reader.frame_data(1), data[1]))
+    True
+
+    """
+
+    def __init__(
+        self,
+        frame: object,
+        max_errors: int = -1,
+        target_errors: int = 200,
+        conf: float = 0.99,
+    ) -> None: ...
+    def push(
+        self,
+        bits: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
+    ) -> int:
+        """Push the next bits of the stream, any number of them.
+
+        Every frame whose last bit is among them is ready afterwards:
+        dp_frame_reader_frames() describes them, dp_frame_reader_frame_data()
+        and dp_frame_reader_frame_bits() give their bits.
+
+        Parameters
+        ----------
+        bits : npt.NDArray[np.uint8] | bytes | bytearray | memoryview
+            hard bits, one per element; the lowest bit of each is read.
+
+        Returns
+        -------
+        int
+            frames given out by this call.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.wfm import Ccsds415Frame, FrameReader
+        >>> sent = Ccsds415Frame(2)
+        >>> bits = sent.bits(np.zeros(16, np.uint8))
+        >>> reader = FrameReader(sent)
+        >>> reader.push(bits[:-1])             # its last bit is not in yet
+        0
+        >>> reader.push(1 - bits[-1:])         # the wrong one: a bad frame
+        0
+        >>> reader.push(1 - bits)              # complemented, and good
+        1
+        >>> reader.frames()["inverted"].tolist()
+        [1]
+
+        """
+
+    def end(self) -> None:
+        """The stream ends here, or a receiver has let go of it.
+
+        A frame under way counts as bad, by the same rule as any other: its
+        length has been read, or all frames have one length. What is pushed
+        next is a new stream; `at` goes on counting. The rows of the last push
+        stay.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.wfm import Ccsds415Frame, FrameReader
+        >>> sent = Ccsds415Frame(2)
+        >>> reader = FrameReader(sent)
+        >>> reader.push(sent.bits(np.zeros(16, np.uint8))[:-1])
+        0
+        >>> reader.end()                       # one bit short, for good
+        >>> reader.bad_frames
+        1
+
+        """
+
+    def frames(
+        self,
+        count: int = 1,
+        out: npt.NDArray[Any] | None = None,
+    ) -> NDArray[Any]:
+        """The frames the last push() gave out, one row each, in the order they
+        ended.
+
+        `corrected` and `symbols` say how much an outer code had to repair.
+        They rise before frames are lost, which `passed` alone does not show.
+
+        Parameters
+        ----------
+        count : int
+            How many output samples to ask for. The call may return fewer; size
+            an `out=` buffer with the matching `_max_out()` when you need the
+            worst case.
+        out : npt.NDArray[Any] | None
+            receives the rows.
+
+        Returns
+        -------
+        NDArray[Any]
+            rows written. They are valid until the next push(), reset() or
+            set_state().
+
+            One row per `dp_frame_reader_row_t` record, with fields:
+
+            at : int
+                the marker's first bit, counted from creation or reset()
+            n_bits : int
+                bits in the frame as described, the fields ahead of the marker included
+            data_bits : int
+                bits in its data field, 0 without one
+            checked : int
+                stages undone, as FrameCheck has it
+            units : int
+                checks made: one a CRC, one an outer codeword; 0 when nothing in the frame can be checked
+            ok : int
+                checks that came out good
+            corrected : int
+                codewords that needed and received repair
+            symbols : int
+                symbol errors repaired: margin being spent
+            inverted : int
+                the stream was complemented there
+            passed : int
+                1 when its check passed; 0 when it has none
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.wfm import Ccsds415Frame, FrameReader
+        >>> sent = Ccsds415Frame(2)
+        >>> reader = FrameReader(sent)
+        >>> reader.push(np.tile(sent.bits(np.zeros(16, np.uint8)), 3))
+        3
+        >>> f = reader.frames()
+        >>> f["passed"].tolist()
+        [1, 1, 1]
+        >>> f["at"].tolist()                   # 403 bits stand ahead of a marker
+        [403, 894, 1385]
+        >>> (f["at"][1:] - (f["at"] + f["n_bits"])[:-1]).tolist()    # no slip
+        [0, 0]
+
+        """
+
+    def frames_max_out(self) -> int:
+        """Rows dp_frame_reader_frames() has ready.
+
+        Returns
+        -------
+        int
+            the number of rows.
+        """
+
+    def frame_data(
+        self,
+        i: int,
+        out: npt.NDArray[np.uint8] | None = None,
+    ) -> NDArray[np.uint8]:
+        """A frame's payload: the bits of its data field, decoded.
+
+        Parameters
+        ----------
+        i : int
+            the frame's row in dp_frame_reader_frames().
+        out : npt.NDArray[np.uint8] | None
+            receives the bits, one per byte.
+
+        Returns
+        -------
+        NDArray[np.uint8]
+            bits written, or 0 with why set: the last push gave out no such
+            frame, the description has no data field, or out is too short.
+
+        Raises
+        ------
+        ValueError
+            If the C call writes no output. Its return value is a count, so a
+            zero-length result is a REFUSAL rather than an empty answer. The
+            exception message is the reason the C call gives, or ``frame_data
+            failed`` when it gives none.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.wfm import Ccsds415Frame, FrameReader
+        >>> sent = Ccsds415Frame(1)
+        >>> reader = FrameReader(sent)
+        >>> reader.push(sent.bits(np.array([0, 1, 0, 0, 0, 0, 0, 1], np.uint8)))
+        1
+        >>> np.packbits(reader.frame_data(0)).tobytes()
+        b'A'
+
+        """
+
+    def frame_data_max_out(self) -> int:
+        """Room for the data of any frame of the last push, in bits.
+
+        Returns
+        -------
+        int
+            the length of the longest.
+        """
+
+    def frame_bits(
+        self,
+        i: int,
+        out: npt.NDArray[np.uint8] | None = None,
+    ) -> NDArray[np.uint8]:
+        """The whole frame, decoded, in the description's own layout.
+
+        In the described polarity, with its stages undone and its errors
+        repaired, so it is ready for `read_field()` and must not go through
+        `check()` or `deframe()` again. The fields ahead of the marker were not
+        looked at: their bits are the description's, not the stream's.
+
+        Parameters
+        ----------
+        i : int
+            the frame's row in dp_frame_reader_frames().
+        out : npt.NDArray[np.uint8] | None
+            receives the bits, one per byte.
+
+        Returns
+        -------
+        NDArray[np.uint8]
+            bits written, or 0 with why set: the last push gave out no such
+            frame, or out is too short.
+
+        Raises
+        ------
+        ValueError
+            If the C call writes no output. Its return value is a count, so a
+            zero-length result is a REFUSAL rather than an empty answer. The
+            exception message is the reason the C call gives, or ``frame_bits
+            failed`` when it gives none.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.wfm import Ccsds415Frame, FrameReader
+        >>> sent = Ccsds415Frame(2, scid=7)
+        >>> reader = FrameReader(Ccsds415Frame(2))
+        >>> reader.push(sent.bits(np.zeros(16, np.uint8)))
+        1
+        >>> sent.read_field(reader.frame_bits(0), "scid")
+        7
+
+        """
+
+    def frame_bits_max_out(self) -> int:
+        """Room for any frame of the last push, in bits.
+
+        Returns
+        -------
+        int
+            the length of the longest.
+        """
+
+    def fer(self) -> BerInterval:
+        """Frame error rate of the frames found, with its exact interval.
+
+        Bad frames over all those counted, without knowing what was sent. A
+        frame whose marker was missed, or whose length was damaged into one no
+        frame has, is not among them, and a damaged length can cover bad frames
+        behind it. So the true rate is higher, most of all for short frames on
+        a weak signal: for CCSDS 415 frames of 8 octets one behind the other
+        this reads 43 % low at an Es/N0 of 4 dB, for 64 octets or more at most
+        2 % (`native/validation/frame_reader_rates.c`).
+
+        The interval covers chance alone, not the frames the reader cannot see.
+        For short frames on a weak signal take the rate as a lower bound: there
+        it was 0.32 where 0.56 were lost. If you know how many frames were
+        sent, that number less `good_frames` is the exact count of those lost.
+
+        Returns
+        -------
+        BerInterval
+            the rate with its interval, as dp_frame_meter_fer() gives it.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.wfm import Ccsds415Frame, FrameReader
+        >>> sent = Ccsds415Frame(2)
+        >>> stream = np.tile(sent.bits(np.zeros(16, np.uint8)), 50)
+        >>> stream[-20] ^= 1                   # one bit wrong in the last frame
+        >>> reader = FrameReader(sent)
+        >>> reader.push(stream)
+        49
+        >>> reader.end()
+        >>> reader.fer().p_hat
+        0.02
+
+        """
+
+    def reset(self) -> None:
+        """Forget the stream and the counts; the description stays.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.wfm import Ccsds415Frame, FrameReader
+        >>> sent = Ccsds415Frame(2)
+        >>> reader = FrameReader(sent)
+        >>> reader.push(sent.bits(np.zeros(16, np.uint8)))
+        1
+        >>> reader.reset()
+        >>> reader.good_frames
+        0
+
+        """
+
+    def state_bytes(self) -> int:
+        """Size in bytes of this object's serialized state.
+
+        The exact length `get_state` returns and `set_state` requires. It
+        depends on how the object was constructed (state arrays are sized at
+        construction), so read it from the instance rather than assuming a
+        constant.
+
+        Raises ``RuntimeError`` if the FrameReader has already been destroyed.
+
+        Returns
+        -------
+        int
+            Byte length of one serialized state blob.
+        """
+
+    def get_state(self) -> bytes:
+        """Serialize this object's mutable state to bytes.
+
+        Captures the state that evolves as the object runs, including any value
+        a setter changed after construction, so a blob taken now and restored
+        later resumes from this point. Construction parameters are not
+        restored: restore into an object built the same way. A core may check
+        some of them and refuse a blob built differently.
+
+        The blob is opaque and always `state_bytes()` long. Its layout is an
+        implementation detail of the C core and is not a stable format across
+        builds.
+
+        Raises ``RuntimeError`` if the FrameReader has already been destroyed.
+
+        Returns
+        -------
+        bytes
+            Opaque snapshot, `state_bytes()` bytes long.
+        """
+
+    def set_state(self, blob: bytes, /) -> None:
+        """Restore mutable state from a `get_state()` blob.
+
+        Overwrites the live state in place, including any value a setter
+        changed after construction. Construction parameters are not restored:
+        restore into an object built the same way. Length is validated against
+        `state_bytes()` before the blob is handed to the C core, which may
+        reject it too: a core may check some construction parameters and refuse
+        a blob built differently.
+
+        Raises ``TypeError`` if *blob* is not bytes, ``ValueError`` if its
+        length differs from `state_bytes()` or the core rejects it, and
+        ``RuntimeError`` if the FrameReader has already been destroyed.
+
+        Parameters
+        ----------
+        blob : bytes
+            A `get_state()` blob from this type, exactly `state_bytes()` long.
+        """
+
+    @property
+    def good_frames(self) -> int:
+        """Frames given out whose check passed."""
+
+    @property
+    def bad_frames(self) -> int:
+        """Frames found whose check failed. A bad frame is counted once no good
+        one can cover its start: at most one longest frame after it.
+        """
+
+    @property
+    def enough(self) -> int:
+        """Non-zero once `target_errors` bad frames have been counted."""
+
+    @property
+    def max_errors(self) -> int:
+        """Errors allowed in the marker, as given or as worked out."""
+
+    def destroy(self) -> None:
+        """Release the underlying C resources immediately.
+
+        Ordinarily unnecessary: the resources are freed when the object is
+        garbage-collected. Call this to release them at a definite point
+        instead, or use the object as a context manager, which calls it on
+        exit.
+
+        Idempotent: calling it again on an already-released object does
+        nothing. Every other method raises ``RuntimeError`` once it has run.
+        """
+
+    def __enter__(self) -> "FrameReader":
+        """Enter a context manager, returning this object.
+
+        Lets a FrameReader be used in a `with` statement so its C resources are
+        released deterministically on exit rather than at collection time.
+
+        Returns
+        -------
+        FrameReader
+            This same object, not a copy.
+        """
+
+    def __exit__(
+        self,
+        exc_type: object | None = ...,
+        exc: object | None = ...,
+        tb: object | None = ...,
+        /,
+    ) -> None:
+        """Exit a context manager, releasing the FrameReader.
 
         Equivalent to calling `destroy()`. Returns ``None``, so an exception
         raised inside the `with` body propagates normally; this never

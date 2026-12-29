@@ -96,6 +96,7 @@ _A frame's BIT layout, described once and read from both ends._ [More...](#detai
 |  int | [**dp\_wfm\_frame\_desc\_layout**](#function-dp_wfm_frame_desc_layout) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, [**dp\_wfm\_frame\_desc\_layout\_t**](structdp__wfm__frame__desc__layout__t.md) \* out) <br>_Derive every field offset, every stage span and both lengths._  |
 |  int | [**dp\_wfm\_frame\_desc\_marker**](#function-dp_wfm_frame_desc_marker) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, uint8\_t \* marker, size\_t max, size\_t \* len, size\_t \* off, size\_t \* gap, const char \*\* why) <br>_The marker a receiver finds a frame by, and the gap ahead of it._  |
 |  size\_t | [**dp\_wfm\_frame\_desc\_max\_bits**](#function-dp_wfm_frame_desc_max_bits) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d) <br>_Bits of the longest frame a description can stand for._  |
+|  size\_t | [**dp\_wfm\_frame\_desc\_min\_bits**](#function-dp_wfm_frame_desc_min_bits) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d) <br>_The bits of the shortest frame the description can have._  |
 |  int | [**dp\_wfm\_frame\_desc\_resize**](#function-dp_wfm_frame_desc_resize) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, uint64\_t count, const char \*\* why) <br>_Give the data field the length a received count says._  |
 |  int | [**dp\_wfm\_frame\_desc\_rx**](#function-dp_wfm_frame_desc_rx) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, uint8\_t \* sync, size\_t sync\_max, size\_t \* sync\_len, size\_t \* frame\_syms, const char \*\* why) <br>_What a receiver is told by a frame description: its sync word and its length._  |
 |  int | [**dp\_wfm\_frame\_field\_index**](#function-dp_wfm_frame_field_index) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const char \* name) <br>_Index of the field called_ `name` _, or -1._ |
@@ -1352,6 +1353,43 @@ With a count field, the frame whose count is the largest the field holds; withou
 **Returns:**
 
 the frame's bits before any emitting stage, or 0 if `d` does not lay out or no frame has the largest count. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_wfm\_frame\_desc\_min\_bits 
+
+_The bits of the shortest frame the description can have._ 
+```C++
+size_t dp_wfm_frame_desc_min_bits (
+    const dp_wfm_frame_desc_t * d
+) 
+```
+
+
+
+The other end of [**dp\_wfm\_frame\_desc\_max\_bits()**](wfm__frame_8h.md#function-dp_wfm_frame_desc_max_bits): with a count field, the layout at the smallest count that leaves the data field a bit or more. Once a receiver holds this many, the count is in, whatever it says.
+
+
+
+
+**Parameters:**
+
+
+* `d` the description; unchanged. 
+
+
+
+**Returns:**
+
+the length in bits, or 0 when `d` does not lay out or no count its field can hold is a frame. 
 
 
 

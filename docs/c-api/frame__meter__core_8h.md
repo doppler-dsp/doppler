@@ -136,6 +136,14 @@ A frame carrying no CRC (`crc = -1`, which is exactly what `dp_wfm_frame_desc_cr
 
 
 
+### When &lt;tt&gt;FrameReader&lt;/tt&gt; does it for you
+
+
+
+To read frames from a stream and get their error rate, use `doppler.wfm.FrameReader`: it holds one of these meters and fills it. Use the meter itself when you find and check frames your own way, or when you know what was sent and want the frames never found counted too.
+
+
+
 
 **See also:** docs/design/rx-test.md section 2.5 
 
@@ -168,7 +176,7 @@ void dp_frame_meter_add (
 
 * `state` the meter. 
 * `sync_ok` non-zero when the frame's sync word was detected. Pass the detector's own decision — `dp_ber_align_t::ok`, or `burst_demod`'s frame\_offset validity — never a threshold applied afterwards to a statistic. 
-* `crc` `dp_wfm_frame_desc_crc_ok()`'s return, passed straight through: 1 pass, 0 fail, -1 the frame carries no CRC.
+* `crc` `dp_wfm_frame_desc_crc_ok()`'s return, passed straight through: 1 pass, 0 fail, -1 the frame carries no CRC. From a dp\_wfm\_frame\_check\_t: `passed` when `units` is not 0, else -1.
 
 A frame counts as an error when its sync was not detected, or when it was and the CRC failed. With `crc = -1` a detected frame counts as delivered, because nothing about it can be checked.
 

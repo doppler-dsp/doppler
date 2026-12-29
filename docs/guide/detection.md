@@ -292,6 +292,10 @@ hit = SyncFinder(asm).find(stream, max_errors=3)
 assert (hit.found, hit.offset, hit.inverted, hit.errors) == (1, 96, 1, 0)
 ```
 
+`native/examples/sync_finder_demo.c` does it in C.
+When you have the whole frame's description, [`FrameReader`](reading-frames.md)
+finds the frames and checks them too.
+
 ### A marker that repeats
 
 A frame often opens with an alternating run and then a start word. That

@@ -45,11 +45,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from doppler.ccsds import asm_bits
+from doppler.coding import Viterbi
 from doppler.wfm import (
     STAGE_CONV,
     STAGE_RANDOMISE,
     STAGE_RS,
     FrameDesc,
+    FrameReader,
 )
 
 # The four numbers CCSDS 131.0-B-3 section 4.3 picks. The marker 9.4.1 picks
@@ -68,14 +70,8 @@ def transfer_frame(depth: int = DEPTH) -> np.ndarray:
     return np.unpackbits(octets)
 
 
-def describe_cadu(payload: np.ndarray, depth: int, *, inner: bool):
-    """A CADU as three fields and three covers.
-
-    `inner=False` describes the unit a frame checker sees: the convolutional
-    code is streaming and emits its decisions `depth` bits late, so it is
-    undone before frame synchronisation and a frame checker never sees
-    channel symbols.
-    """
+def describe_cadu(payload: np.ndarray, depth: int):
+    """A CADU as three fields and three covers."""
     marker = asm_bits()  # 0x1ACFFC1D, figure 9-1
 
     d = FrameDesc()  # start from nothing
@@ -89,12 +85,20 @@ def describe_cadu(payload: np.ndarray, depth: int, *, inner: bool):
     # only the inner code reaches over it.
     d.add_stage(STAGE_RS, first_field=1, n_fields=2, depth=depth)
     d.add_stage(STAGE_RANDOMISE, first_field=1, n_fields=2)
-    if inner:
-        d.add_stage(
-            STAGE_CONV, first_field=0, n_fields=3, emit_num=2, emit_den=1
-        )
+    d.add_stage(STAGE_CONV, first_field=0, n_fields=3, emit_num=2, emit_den=1)
     d.build()
     return d
+
+
+def undo_inner(symbols: np.ndarray, depth: int = 35) -> np.ndarray:
+    """The CADU's bits out of its channel symbols.
+
+    A Viterbi decoder holds its last `depth - 1` decisions back, so that many
+    steps of "no idea" (zeros) follow the symbols and bring them out.
+    """
+    llr = np.concatenate([1.0 - 2.0 * symbols, np.zeros(2 * (depth - 1))])
+    inner = Viterbi([0o171, 0o133], k=7, invert=0b10, depth=depth)
+    return inner.decode(llr.astype(np.float32))[: symbols.size // 2]
 
 
 # --8<-- [end:cadu]
@@ -104,44 +108,47 @@ def main() -> None:
     payload = transfer_frame()
 
     # ── 1. the shape, and the asymmetry that defines it ──────────────────
-    coded = describe_cadu(payload, DEPTH, inner=True)
-    cadu = describe_cadu(payload, DEPTH, inner=False)
+    # One description, for the transmitter and for the receiver.
+    cadu = describe_cadu(payload, DEPTH)
+    clean = undo_inner(cadu.bits(1))
 
     block_bits = N * DEPTH * 8
-    assert cadu.nbits == 32 + block_bits, "CADU = marker + codeblock"
-    assert coded.nbits == 2 * cadu.nbits, "the inner code doubles it"
+    assert clean.size == 32 + block_bits, "CADU = marker + codeblock"
+    assert cadu.nbits == 2 * clean.size, "the inner code doubles it"
 
     print("CADU layout")
     print(f"  marker        {cadu.field_bits(0):>7} bits")
     print(f"  transfer frame{cadu.field_bits(1):>7} bits")
     print(f"  R-S check     {cadu.field_bits(2):>7} bits")
-    print(f"  channel syms  {coded.nbits:>7}\n")
+    print(f"  channel syms  {cadu.nbits:>7}\n")
 
     print("what each stage covers (bit offset + span)")
     names = ("outer (R-S)", "randomiser", "inner (conv)")
     for i, name in enumerate(names):
-        first, n = coded.stage_first(i), coded.stage_bits(i)
+        first, n = cadu.stage_first(i), cadu.stage_bits(i)
         reaches = "marker included" if first == 0 else "starts behind marker"
         print(f"  {name:<13} {first:>6} + {n:<7}  {reaches}")
 
     # The claim, as an assertion rather than a comment.
-    assert coded.stage_first(0) == 32, "9.5.1: outer code excludes the ASM"
-    assert coded.stage_first(1) == 32, "10.3.4: the ASM was not randomized"
-    assert coded.stage_first(2) == 0, "9.2.1.4: the inner code includes it"
-    assert coded.stage_bits(2) == cadu.nbits, "...over the whole CADU"
+    assert cadu.stage_first(0) == 32, "9.5.1: outer code excludes the ASM"
+    assert cadu.stage_first(1) == 32, "10.3.4: the ASM was not randomized"
+    assert cadu.stage_first(2) == 0, "9.2.1.4: the inner code includes it"
+    assert cadu.stage_bits(2) == clean.size, "...over the whole CADU"
 
     # The marker does NOT survive verbatim once the inner code runs — the
     # direct falsification of the other stage order.
-    marker = cadu.bits(1)[:32]
-    assert not np.array_equal(coded.bits(1)[:32], marker)
+    assert np.array_equal(clean[:32], asm_bits())
+    assert not np.array_equal(cadu.bits(1)[:32], asm_bits())
 
     # ── 2. what the outer code buys, measured ────────────────────────────
-    clean = cadu.bits(1).copy()
+    # The damage is what the inner decoder let through, so it goes on its
+    # output. check() takes that, and leaves the inner code NOT CHECKED.
     blk = cadu.stage_first(0)
 
     r = cadu.check(clean)
     print(f"\nclean frame        : {r.ok}/{r.units} ok, {r.symbols} repaired")
     assert r.passed == 1 and r.symbols == 0, "a clean frame repairs nothing"
+    assert (r.checked, r.stages) == (2, 3)
 
     # A contiguous burst is what interleaving exists for: at depth I it lands
     # as ceil(B/I) errors in each codeword, so depth trades no rate at all for
@@ -171,6 +178,19 @@ def main() -> None:
         f"held {edge}"
     )
     assert not survived[edge + 1], "one symbol more must fail"
+
+    # A receiver has a stream, not a frame. The reader finds the frames in it,
+    # and says of each good one what it cost.
+    reader = FrameReader(cadu)
+    for b in (0, edge, edge + 1):
+        rx = clean.copy()
+        rx[blk : blk + b * 8 : 8] ^= 1
+        reader.push(rx)
+        for f in reader.frames():
+            print(f"reader: a good frame, {f['symbols']} symbols repaired")
+            assert f["symbols"] == b
+    reader.end()
+    assert (reader.good_frames, reader.bad_frames) == (2, 1)
 
     # The shoulder, as a claim rather than a picture: each extra symbol past
     # the boundary costs exactly one more codeword, because a contiguous burst

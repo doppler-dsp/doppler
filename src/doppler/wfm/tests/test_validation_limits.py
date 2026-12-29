@@ -27,6 +27,9 @@ from __future__ import annotations
 import pytest
 
 from doppler.tests._validation_common import assert_renders
+from doppler.wfm.tests.validation.frame_reader import (
+    validate as frame_reader_validate,
+)
 from doppler.wfm.tests.validation.gold import validate as gold_validate
 from doppler.wfm.tests.validation.pn import validate as pn_validate
 from doppler.wfm.tests.validation.wfm_compose import (
@@ -49,6 +52,7 @@ from doppler.wfm.tests.validation.wfm_writer import (
 )
 
 OBJECTS = {
+    "frame_reader": frame_reader_validate,
     "gold": gold_validate,
     "pn": pn_validate,
     "wfm_compose": wfm_compose_validate,

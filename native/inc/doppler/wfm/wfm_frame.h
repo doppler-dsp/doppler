@@ -713,6 +713,19 @@ frame's
   size_t dp_wfm_frame_desc_max_bits (const dp_wfm_frame_desc_t *d);
 
   /**
+   * @brief The bits of the shortest frame the description can have.
+   *
+   * The other end of dp_wfm_frame_desc_max_bits(): with a count field, the
+   * layout at the smallest count that leaves the data field a bit or more.
+   * Once a receiver holds this many, the count is in, whatever it says.
+   *
+   * @param d  the description; unchanged.
+   * @return the length in bits, or 0 when @p d does not lay out or no count
+   *         its field can hold is a frame.
+   */
+  size_t dp_wfm_frame_desc_min_bits (const dp_wfm_frame_desc_t *d);
+
+  /**
    * @brief The data field: the one whose bits come from a data source.
    *
    * @param d     the description.

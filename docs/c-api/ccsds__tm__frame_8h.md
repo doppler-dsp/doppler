@@ -266,7 +266,7 @@ int dp_ccsds_tm_frame_describe (
 
 
 
-The same fact `dp_CCSDS_TM_CONV` states about the inner code and `dp_CCSDS_TM_RS` about the outer one, at the level of the frame: 131.0-B-3 section 9 is a CONFIGURATION of a general description, not a framer of its own. Three fields — the marker, the Transfer Frame, and the check symbols the outer code derives — and three stages whose covers are the whole of the coverage table this file opens with.
+The same fact `dp_CCSDS_TM_CONV` states about the inner code and `dp_CCSDS_TM_RS` about the outer one, at the level of the frame: 131.0-B-3 section 9 is a CONFIGURATION of a general description, not a framer of its own. Three fields — `marker`, `frame` (the Transfer Frame) and `parity`, the check symbols the outer code derives — and three stages whose covers are the whole of the coverage table this file opens with.
 
 
 The dependency runs THIS way on purpose. `wfm/wfm_frame.h` knows nothing about CCSDS; if it called this component's kernels the two would form a cycle, so the kernels travel as [**dp\_ccsds\_tm\_frame\_ops**](ccsds__tm__frame_8h.md#function-dp_ccsds_tm_frame_ops) instead.

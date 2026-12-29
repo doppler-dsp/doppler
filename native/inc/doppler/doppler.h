@@ -206,6 +206,8 @@
 
 #include "doppler/frame/frame_core.h"
 
+#include "doppler/frame_reader/frame_reader_core.h"
+
 #include "doppler/wfm_reader/wfm_reader_core.h"
 
 #include "doppler/wfm_writer/wfm_writer_core.h"

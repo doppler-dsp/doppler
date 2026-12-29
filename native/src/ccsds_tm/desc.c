@@ -270,6 +270,12 @@ dp_ccsds_tm_frame_describe (const dp_ccsds_tm_frame_cfg_t *cfg,
   out->n_fields = N_FIELD;
   out->n_stages = N_STAGE;
 
+  /* The names a reader of the description finds the fields by. */
+  static const char *const names[N_FIELD]
+      = { [F_ASM] = "marker", [F_FRAME] = "frame", [F_PARITY] = "parity" };
+  for (unsigned i = 0; i < N_FIELD; i++)
+    memcpy (out->field[i].name, names[i], strlen (names[i]) + 1u);
+
   /* 9.4.1: the marker is field ZERO, and that placement plus the covers
      below is the entire content of the coverage table. */
   out->field[F_ASM].seq.kind = DP_WFM_SEQ_LITERAL;

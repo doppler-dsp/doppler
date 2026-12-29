@@ -10,7 +10,7 @@ Examples
 [0, 1, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1]
 
 """
-objects = ["pn", "wfm_synth", "gold", "frame"]
+objects = ["pn", "wfm_synth", "gold", "frame", "frame_reader"]
 # wfm_synth.toml's depends_on link=true (gh-225) links lo/awgn/fir _core into the
 # wfm .so; pn is in-module (linked via objects). Replaces extra_link_libs.
 # wfm_dsp_core (the rrc/dsss kernels in wfm_dsp.c) backs the rrc_taps/dsss_spread

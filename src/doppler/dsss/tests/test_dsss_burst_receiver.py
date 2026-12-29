@@ -500,6 +500,7 @@ def test_a_frame_with_no_crc_carries_no_check_rather_than_a_failed_one():
     d = _deframer(crc=False)
     got = np.asarray(d.deframe(bits))
     assert d.rx_checked == 0, "there is no check in this frame to run"
+    assert d.rx_units == 0, "...and it is counted as none"
     assert d.rx_ok == 0, "...so nothing passed, either"
     off = d.field_off(1)
     assert np.array_equal(got[off : off + payload.size], payload)

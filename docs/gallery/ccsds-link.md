@@ -155,7 +155,8 @@ cannot tell those apart, and the difference is the whole margin.
 
 `check()` needs the description and the received bits and **no payload truth
 at all**, so it works on a real capture — which is what makes a truth-free
-frame error rate possible on a coded link.
+frame error rate possible on a coded link:
+[`FrameReader.fer()`](../guide/reading-frames.md#the-frame-error-rate).
 
 ## Where the inner code went
 
@@ -167,14 +168,26 @@ A Viterbi decoder is streaming and emits its decisions `depth` bits late, so
 the bits of one frame are not a function of that frame's symbols alone — and
 the marker that says where a frame *starts* is only readable once the inner
 code has been undone. Frame checking therefore begins after the inner decode
-and after frame synchronisation. A function taking channel symbols would have
-to own a decoder, a search window and a buffer; that is a streaming receiver,
-and this is the per-frame chain it would call.
+and after frame synchronisation.
+
+[`FrameReader`](../guide/reading-frames.md#coded-frames) does both. Give it the
+whole description, as above, and push what the decoder puts out. It finds each
+marker, undoes the randomiser and the outer code, and says in `symbols` what
+each good frame cost:
+
+```text
+reader: a good frame, 0 symbols repaired
+reader: a good frame, 80 symbols repaired
+```
+
+The third frame of the demo, with 81 bad symbols, is counted and not given out.
 
 ## See also
 
 - [A Frame as a Description](../design/frame-description.md) — the design, its
     falsification targets, and the two rules that fell out of prototyping
+- [Reading frames from the stream](../design/async-receiver-frame.md#reading-frames-from-the-stream)
+    — how the reader decides what is a frame
 - [The Viterbi Decoder](../design/viterbi.md) — the inner code, its traceback
     depth, and the node synchronization it needs first
 - [Reed-Solomon](../design/reed-solomon.md) — the outer code as a description,

@@ -10,7 +10,7 @@ add_library(wfm_core OBJECT wfm_core.c bpsk_map.c qpsk_map.c wfm_awgn_amplitude.
 target_include_directories(wfm_core PUBLIC ${CMAKE_SOURCE_DIR}/native/inc)
 
 if(BUILD_PYTHON)
-# wfm Python module — aggregates: PN, _SynthEngine, Gold, Frame, FrameDesc, Ccsds415Frame
+# wfm Python module — aggregates: PN, _SynthEngine, Gold, Frame, FrameReader, FrameDesc, Ccsds415Frame
 Python3_add_library(wfm MODULE WITH_SOABI wfm_ext.c)
 target_link_libraries(wfm PRIVATE
     wfm_core
@@ -18,6 +18,7 @@ target_link_libraries(wfm PRIVATE
     wfm_synth_core
     gold_core
     frame_core
+    frame_reader_core
     lo_core
     awgn_core
     fir_core
@@ -29,6 +30,9 @@ target_link_libraries(wfm PRIVATE
     ccsds_tm_core
     conv_core
     rs_core
+    detection_core
+    ber_core
+    frame_meter_core
     wfm_dsp_core
     Python3::NumPy)
 target_include_directories(wfm PRIVATE ${CMAKE_SOURCE_DIR}/native/inc)
@@ -52,6 +56,7 @@ target_link_libraries(test_wfm_core PRIVATE
     wfm_synth_core
     gold_core
     frame_core
+    frame_reader_core
     lo_core
     awgn_core
     fir_core
@@ -63,6 +68,9 @@ target_link_libraries(test_wfm_core PRIVATE
     ccsds_tm_core
     conv_core
     rs_core
+    detection_core
+    ber_core
+    frame_meter_core
     wfm_dsp_core
     ${JM_MATH_LIBRARY})
 target_include_directories(test_wfm_core

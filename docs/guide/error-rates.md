@@ -372,6 +372,11 @@ wrong sampling model.
 
 ## A framed signal, end to end
 
+For the frames and their error rate alone, use `FrameReader`: it finds them,
+reads their length, checks them and counts, as [Reading Frames](reading-frames.md)
+shows. This section is for the **bit error rate beside it**, which needs the
+bad frames too.
+
 A receiver on the air has no truth to line up with. It finds each frame from
 the bits it knows beforehand, reads the length, and checks the CRC. Measure it
 the same way and the frame error rate is the one a user gets.

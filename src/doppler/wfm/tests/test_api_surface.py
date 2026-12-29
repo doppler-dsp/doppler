@@ -88,6 +88,9 @@ COVERAGE: dict[str, str] = {
     "Ccsds415Frame": "test_continuous_frame.py",
     # single=true records, module attributes since jm 0.75.3 (jm#1264)
     "FrameCheck": "test_frame.py",
+    # frames out of a stream, and the interval its fer() answers with
+    "FrameReader": "test_frame_reader.py",
+    "BerInterval": "test_frame_reader.py",
     # transport / IO handles
     "Writer": "TestReaderWriter",
     "Reader": "TestReaderWriter",

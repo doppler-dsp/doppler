@@ -233,6 +233,7 @@ main (void)
       && n == 16 && gap == DP_CCSDS_415_CODE_ONLY_SYM && at == gap + 128);
   DP_CHECK (bits_value (mk, 16) == DP_CCSDS_415_START_SEQ);
   DP_CHECK (dp_wfm_frame_desc_max_bits (&f.desc) == gap + 144 + 8 * 1024);
+  DP_CHECK (dp_wfm_frame_desc_min_bits (&f.desc) == gap + 144 + 8 * 8);
   DP_CHECK (dp_wfm_frame_desc_gap (&f.desc) == DP_CCSDS_415_CODE_ONLY_SYM);
   /* the same in every frame: the version and the spare bits, nothing else */
   for (unsigned i = 0; i < f.desc.n_fields; i++)

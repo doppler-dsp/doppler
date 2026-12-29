@@ -31,6 +31,7 @@
 #include <ftxui/screen/screen.hpp>
 #include <ftxui/screen/terminal.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -295,7 +296,11 @@ print (Element e)
   Screen screen
       = Screen::Create (Dimension::Fixed (WIDTH_FULL), Dimension::Fit (e));
   Render (screen, e);
-  std::printf ("%s\n\n", screen.ToString ().c_str ());
+  // FTXUI ends its lines with \r\n, for a terminal; this is text, and on
+  // Windows stdout adds a \r of its own.
+  std::string shot = screen.ToString ();
+  shot.erase (std::remove (shot.begin (), shot.end (), '\r'), shot.end ());
+  std::printf ("%s\n\n", shot.c_str ());
 }
 
 } // namespace

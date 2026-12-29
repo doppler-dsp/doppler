@@ -463,6 +463,13 @@ jobs:
     - name: Build + package the C library
       run: make package-c-tarball VERSION=ci
 
+    # The C++ 415 project (example-projects/windows-consumer/ccsds-415): its
+    # README's first block, as a reader pastes it, on a machine with no make,
+    # against that zip and with nothing else around it.
+    - name: The C++ 415 project, as a user gets it, against the zip
+      shell: pwsh
+      run: tests/install/windows-project.ps1 -HideMake -Zip dist/doppler-ci-windows-x86_64.zip
+
     - name: No compiler-rt complex helpers in the objects
       run: make complex-helpers-check
 

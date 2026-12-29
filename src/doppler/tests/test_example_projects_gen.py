@@ -269,18 +269,19 @@ def test_a_readme_that_fetches_its_project_is_the_only_one_that_does(
     assert '--8<-- "example-projects/p/main.c"' in page
 
 
-def test_the_release_stamps_the_415_readmes_fetch() -> None:
+@pytest.mark.parametrize("family", ["rpm-consumer", "windows-consumer"])
+def test_the_release_stamps_the_415_readmes_fetch(family: str) -> None:
     """The version in the block is the release's: gen_doc_versions reads the
     file, and changes every version in the command."""
     sys.path.insert(0, str(REPO / "scripts"))
     import gen_doc_versions as v
 
-    readme = REPO / "example-projects/rpm-consumer/ccsds-415/README.md"
+    readme = REPO / f"example-projects/{family}/ccsds-415/README.md"
     assert readme in v.pages()
     text = readme.read_text(encoding="utf-8")
     now = v.current_version()
     new = v.render(text, "98.7.6")
-    fetch = next(x for x in g_fences(new) if "tar -xz" in x)
+    fetch = next(x for x in g_fences(new) if "-xz" in x)
     assert "tags/v98.7.6.tar.gz" in fetch
     assert "doppler-98.7.6/example-projects" in fetch
     assert now not in fetch
@@ -289,3 +290,100 @@ def test_the_release_stamps_the_415_readmes_fetch() -> None:
 def g_fences(text: str) -> list[str]:
     """The text of every fence of a page."""
     return re.findall(r"^```\w+\n(.*?)^```", text, re.M | re.S)
+
+
+def _borrower(root: Path) -> Path:
+    """A project of two families, lin/x with the source and win/x."""
+    for family in ("lin", "win"):
+        d = root / "example-projects" / family / "x"
+        d.mkdir(parents=True)
+        (d / "README.md").write_text(
+            "# x\n\n<!-- --8<-- [start:body] -->\n"
+            "curl.exe -fsSL https://x.org/archive/refs/tags/v0.tar.gz\n"
+            "Remove-Item doppler.tar.gz\n.\\install-deps.ps1\n"
+            "<!-- --8<-- [end:body] -->\n"
+        )
+        (d / "CMakeLists.txt").write_text(f"project({family} C)\n")
+    (root / "example-projects/lin/x/main.c").write_text("int x;\n")
+    (d / "shared-files.txt").write_text("# why\nfrom ../../lin/x\nmain.c\n")
+    _git(root, "add", "-A")
+    return d
+
+
+def test_a_project_can_borrow_files_that_have_one_home(
+    tmp_path: Path,
+) -> None:
+    """The command names the shared files one by one, and never the lending
+    folder: its build file and README would overwrite the project's own."""
+    g = _gen()
+    root = _repo(tmp_path)
+    _borrower(root)
+    assert g.shared_problems(root) == []
+    pages = g.render(root)
+    page = pages["docs/example-projects/win/x.md"]
+    assert '=== "main.c"' in page
+    assert '--8<-- "example-projects/lin/x/main.c"' in page
+    assert "Get the code" not in page
+    readme = pages["example-projects/win/x/README.md"]
+    assert "archive/refs/tags/v1.2.3.tar.gz\n" in readme
+    assert "--strip-components=3 `" in readme
+    assert "  doppler-1.2.3/example-projects/win/x `" in readme
+    assert "  doppler-1.2.3/example-projects/lin/x/main.c\n" in readme
+    assert readme.count("Remove-Item") == 1
+    assert "\n.\\install-deps.ps1\n" in readme
+    assert "example-projects/lin/x/CMakeLists.txt" not in readme
+    assert "example-projects/lin/x `" not in readme
+
+
+def test_a_borrower_without_a_fetch_command_is_refused(
+    tmp_path: Path,
+) -> None:
+    g = _gen()
+    root = _repo(tmp_path)
+    d = _borrower(root)
+    (d / "README.md").write_text(
+        "# x\n\n<!-- --8<-- [start:body] -->\n<!-- --8<-- [end:body] -->\n"
+    )
+    with pytest.raises(SystemExit, match="0 fetch commands"):
+        g.render(root)
+
+
+@pytest.mark.parametrize(
+    ("change", "says"),
+    [
+        ("new source", "does not list extra.c"),
+        ("gone", "lists main.c, and example-projects/lin/x/ has none"),
+        ("both", "lists main.c, which the project has too"),
+        ("another name", "would not unpack into the project"),
+    ],
+)
+def test_a_list_that_no_longer_fits_the_lender_is_named(
+    tmp_path: Path, change: str, says: str
+) -> None:
+    g = _gen()
+    root = _repo(tmp_path)
+    q = _borrower(root)
+    p = root / "example-projects/lin/x"
+    if change == "new source":
+        (p / "extra.c").write_text("int x;\n")
+    elif change == "gone":
+        _git(root, "rm", "-f", "-q", "example-projects/lin/x/main.c")
+    elif change == "another name":
+        (q / "shared-files.txt").write_text("from ../../lin/y\nmain.c\n")
+    else:
+        (q / "main.c").write_text("int x;\n")
+    _git(root, "add", "-A")
+    assert any(says in line for line in g.shared_problems(root))
+
+
+def test_the_415_projects_fetch_the_same_ftxui() -> None:
+    """Two build files name FTXUI's release and its hash."""
+    pins = {
+        p.parent.parent.name: re.findall(
+            r"^\s*URL(?:_HASH)? (\S+?)\)?$", p.read_text("utf-8"), re.MULTILINE
+        )
+        for p in (REPO / "example-projects").glob("*/ccsds-415/CMakeLists.txt")
+    }
+    assert set(pins) == {"rpm-consumer", "windows-consumer"}
+    assert len(pins["rpm-consumer"]) == 2
+    assert pins["rpm-consumer"] == pins["windows-consumer"]

@@ -1139,6 +1139,9 @@ jobs:
       - name: Walk the docs as a new .deb user (the pages' own commands)
         run: make consumer-walk
 
+      - name: Walk the C++ RPM consumer's page on Fedora and EL8
+        run: make rpm-walk
+
   # ------------------------------------------------------------------
   # Post-release docs walk (doppler#2857): every install path the docs name,
   # from a bare container per stage, with the pages' own commands -- pip

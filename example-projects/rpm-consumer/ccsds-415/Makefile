@@ -17,17 +17,23 @@ CMAKE_ARGS       ?=
 ARGS             ?=
 # Where the captures go, and the plots from them.
 OUT              ?= $(BUILD_DIR)/out
-PYTHON           ?= python3
+# plot.py's Python: the one `make install-deps` made, if it did.
+PYTHON           ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
+# Options for install-deps.sh, e.g. DEPS_ARGS=--tui (--help lists them).
+DEPS_ARGS        ?=
 
 CMAKE_FLAGS := -DCMAKE_BUILD_TYPE=$(CMAKE_BUILD_TYPE) $(CMAKE_ARGS)
 ifneq ($(strip $(PREFIX)),)
 CMAKE_FLAGS += -DCMAKE_PREFIX_PATH=$(abspath $(PREFIX))
 endif
 
-.PHONY: all build run check tui plot clean help
+.PHONY: all install-deps build run check tui plot clean help
 .DEFAULT_GOAL := build
 
 all: build
+
+install-deps:
+	./install-deps.sh $(DEPS_ARGS)
 
 # Configure every time: cheap, and a cached configure would silently ignore
 # a changed PREFIX.
@@ -50,14 +56,22 @@ check: build
 tui: build
 	@mkdir -p $(OUT)
 	@[ -x $(BUILD_DIR)/ccsds415-tui ] || { \
-	    echo "no ccsds415-tui: install ftxui-devel, or" \
-	         "CMAKE_ARGS=-DCCSDS415_FETCH_FTXUI=ON"; exit 1; }
+	    echo "make tui needs FTXUI: run make install-deps DEPS_ARGS=--tui"; \
+	    exit 1; }
 	$(BUILD_DIR)/ccsds415-tui --out $(OUT) $(ARGS)
 
 # Plots what `make run` captured: numpy and matplotlib, no doppler wheel.
 # PLOT_ARGS=--save writes PNGs beside the captures instead of showing them.
 PLOT_ARGS ?=
+# Asked before plot.py runs: an older Python stops at its first line.
+PLOT_NEEDS = import sys; from importlib.util import find_spec; \
+    sys.exit(sys.version_info < (3, 9) \
+             or not (find_spec("numpy") and find_spec("matplotlib")))
 plot:
+	@$(PYTHON) -c '$(PLOT_NEEDS)' || { \
+	    echo "make plot needs Python 3.9 or newer with numpy and" \
+	         "matplotlib, and '$(PYTHON)' is not: run make install-deps"; \
+	    exit 1; }
 	$(PYTHON) plot.py $(OUT) $(PLOT_ARGS)
 
 clean:
@@ -66,6 +80,7 @@ clean:
 help:
 	@echo "rpm-consumer/ccsds-415 — the 415.1-B-1 receiver from C++"
 	@echo
+	@echo "  make install-deps       install what the project needs (dnf)"
 	@echo "  make build              configure and compile"
 	@echo "  make run                build, then run and self-check"
 	@echo "  make check              measure the scene's Es/N0"
@@ -73,6 +88,7 @@ help:
 	@echo "  make plot               plot the captures (numpy, matplotlib)"
 	@echo "  make clean              remove $(BUILD_DIR)/"
 	@echo
+	@echo "  DEPS_ARGS='<options>'   install-deps.sh's options (--help lists them)"
 	@echo "  PREFIX=<dir>            where doppler is installed"
 	@echo "  CMAKE_ARGS='<flags>'    more CMake options"
 	@echo "  ARGS='<options>'        the program's options (--help lists them)"

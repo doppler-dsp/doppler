@@ -9,7 +9,8 @@ it a whole chunk at a time, with `complement_power` the kernel behind that
 coefficient; `sinc` and `mean_sinc` are the straddle loss of a correlator
 or DFT bin; and `simpson_weights`, `midpoint_nodes` and `gauss_hermite`
 are quadrature rules that fill arrays in place, so the same rule runs in C
-and Python with no callback across the boundary.
+and Python with no callback across the boundary. `random_bytes` and
+`random_ints` make test data that is the same for a seed in C and Python.
 
 Examples
 --------
@@ -46,6 +47,8 @@ from .util import (  # noqa: E402
     mean_sinc,
     midpoint_nodes,
     next_pow_two,
+    random_bytes,
+    random_ints,
     saturate,
     simpson_weights,
     sinc,
@@ -65,4 +68,6 @@ __all__ = [
     "midpoint_nodes",
     "gauss_hermite",
     "fromto",
+    "random_bytes",
+    "random_ints",
 ]

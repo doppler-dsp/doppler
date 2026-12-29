@@ -12,7 +12,8 @@ it a whole chunk at a time, with `complement_power` the kernel behind that
 coefficient; `sinc` and `mean_sinc` are the straddle loss of a correlator
 or DFT bin; and `simpson_weights`, `midpoint_nodes` and `gauss_hermite`
 are quadrature rules that fill arrays in place, so the same rule runs in C
-and Python with no callback across the boundary.
+and Python with no callback across the boundary. `random_bytes` and
+`random_ints` make test data that is the same for a seed in C and Python.
 
 Examples
 --------
@@ -178,3 +179,46 @@ out = true
 name = "p"
 type = "double[]"
 out = true
+
+[[module.util.functions]]
+name = "random_bytes"
+doc = "Random bytes for test data, 0 to 255, all equally likely: the same for a seed in C, C++ and Python, on every machine. Not for keys or passwords."
+out_type = "uint8_t"
+variable_output = true
+out_size = "n"
+
+[[module.util.functions.params]]
+name = "n"
+type = "size_t"
+
+[[module.util.functions.params]]
+name = "seed"
+type = "uint64_t"
+default = "1"
+
+[[module.util.functions]]
+name = "random_ints"
+doc = "Random whole numbers from low to high, both included and all equally likely: the same for a seed in C, C++ and Python, on every machine. Raises ValueError when low is above high or n is 0. Not for keys or passwords."
+return_type = "size_t"
+out_type = "int64_t"
+variable_output = true
+out_size = "n"
+check_return = true
+why = true
+
+[[module.util.functions.params]]
+name = "n"
+type = "size_t"
+
+[[module.util.functions.params]]
+name = "low"
+type = "int64_t"
+
+[[module.util.functions.params]]
+name = "high"
+type = "int64_t"
+
+[[module.util.functions.params]]
+name = "seed"
+type = "uint64_t"
+default = "1"

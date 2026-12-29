@@ -88,6 +88,7 @@
 
 #include "doppler/dp_complex.h"
 #include "doppler/dp_once.h"
+#include "doppler/dp_splitmix64_private.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -144,24 +145,15 @@ xoshiro_next (uint64_t s[4])
   return r;
 }
 
-/* SplitMix64: expands one 64-bit seed into 4 independent state words. */
-static uint64_t
-splitmix64 (uint64_t *x)
-{
-  uint64_t z = (*x += 0x9e3779b97f4a7c15ULL);
-  z          = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
-  z          = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-  return z ^ (z >> 31);
-}
-
+/* SplitMix64 expands one 64-bit seed into 4 independent state words. */
 static void
 seed_state (uint64_t s[4], uint64_t seed)
 {
   uint64_t sm = seed;
-  s[0]        = splitmix64 (&sm);
-  s[1]        = splitmix64 (&sm);
-  s[2]        = splitmix64 (&sm);
-  s[3]        = splitmix64 (&sm);
+  s[0]        = dp_splitmix64 (&sm);
+  s[1]        = dp_splitmix64 (&sm);
+  s[2]        = dp_splitmix64 (&sm);
+  s[3]        = dp_splitmix64 (&sm);
 }
 
 /* ================================================================== */

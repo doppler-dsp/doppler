@@ -462,6 +462,172 @@ _bind_gauss_hermite (PyObject *self, PyObject *args, PyObject *kwds)
   Py_RETURN_NONE;
 }
 
+static PyObject *
+_bind_random_bytes (PyObject *self, PyObject *args, PyObject *kwds)
+{
+  (void)self;
+  static char       *_kwlist[] = { "n", "seed", NULL };
+  PyObject          *n_obj     = NULL;
+  unsigned long long n_raw     = 0ULL;
+  PyObject          *seed_obj  = NULL;
+  unsigned long long seed_raw  = 1;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O|O", _kwlist, &n_obj,
+                                    &seed_obj))
+    return NULL;
+  if (n_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (n_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      n_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((n_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || n_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "n: %S is out of range for size_t [0, %llu]", _ix,
+                        (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t n = (size_t)n_raw;
+  if (seed_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (seed_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      seed_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((seed_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || seed_raw > (unsigned long long)UINT64_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "seed: %S is out of range for uint64_t [0, %llu]", _ix,
+                        (unsigned long long)UINT64_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  uint64_t seed      = (uint64_t)seed_raw;
+  size_t   _dim_need = (size_t)(n);
+  if (_dim_need > (size_t)NPY_MAX_INTP)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "random_bytes: output of %zu elements is too large",
+                    _dim_need);
+      return NULL;
+    }
+  npy_intp  _dim = (npy_intp)_dim_need;
+  PyObject *_out = PyArray_EMPTY (1, &_dim, NPY_UINT8, 0);
+  if (!_out)
+    {
+      return NULL;
+    }
+  dp_random_bytes (n, seed, (uint8_t *)PyArray_DATA ((PyArrayObject *)_out));
+  return _out;
+}
+
+static PyObject *
+_bind_random_ints (PyObject *self, PyObject *args, PyObject *kwds)
+{
+  (void)self;
+  static char       *_kwlist[] = { "n", "low", "high", "seed", NULL };
+  PyObject          *n_obj     = NULL;
+  unsigned long long n_raw     = 0ULL;
+  long long          low_raw   = 0LL;
+  long long          high_raw  = 0LL;
+  PyObject          *seed_obj  = NULL;
+  unsigned long long seed_raw  = 1;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "OLL|O", _kwlist, &n_obj,
+                                    &low_raw, &high_raw, &seed_obj))
+    return NULL;
+  if (n_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (n_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      n_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((n_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || n_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "n: %S is out of range for size_t [0, %llu]", _ix,
+                        (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t  n    = (size_t)n_raw;
+  int64_t low  = (int64_t)low_raw;
+  int64_t high = (int64_t)high_raw;
+  if (seed_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (seed_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      seed_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((seed_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || seed_raw > (unsigned long long)UINT64_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "seed: %S is out of range for uint64_t [0, %llu]", _ix,
+                        (unsigned long long)UINT64_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  uint64_t seed      = (uint64_t)seed_raw;
+  size_t   _dim_need = (size_t)(n);
+  if (_dim_need > (size_t)NPY_MAX_INTP)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "random_ints: output of %zu elements is too large",
+                    _dim_need);
+      return NULL;
+    }
+  npy_intp  _dim = (npy_intp)_dim_need;
+  PyObject *_out = PyArray_EMPTY (1, &_dim, NPY_INT64, 0);
+  if (!_out)
+    {
+      return NULL;
+    }
+  const char *_why = NULL;
+  size_t      _n   = (size_t)dp_random_ints (
+      n, low, high, seed, (int64_t *)PyArray_DATA ((PyArrayObject *)_out),
+      &_why);
+  if (_n == 0)
+    {
+      Py_DECREF (_out);
+      if (_why)
+        PyErr_SetString (PyExc_ValueError, _why);
+      else
+        PyErr_SetString (PyExc_RuntimeError,
+                         "dp_random_ints failed (returned 0)");
+      return NULL;
+    }
+  if ((size_t)(_n) > (size_t)(_dim))
+    {
+      Py_DECREF (_out);
+      PyErr_Format (PyExc_RuntimeError,
+                    "random_ints: wrote %zu elements into a buffer of %zu",
+                    (size_t)(_n), (size_t)(_dim));
+      return NULL;
+    }
+  PyArray_DIMS ((PyArrayObject *)_out)[0] = (npy_intp)_n;
+  return _out;
+}
+
 /* ======================================================== */
 /* Module                                                    */
 /* ======================================================== */
@@ -933,6 +1099,85 @@ static PyMethodDef util_module_methods[] = {
     ">>> gauss_hermite(z, p)\n"
     ">>> round(float(p @ z**4), 12)           # E[Z^4] = 3\n"
     "3.0\n" },
+  { "random_bytes", (PyCFunction)(void *)_bind_random_bytes,
+    METH_VARARGS | METH_KEYWORDS,
+    "Random bytes for test data, 0 to 255, all equally likely: the same for a "
+    "seed in C, C++ and Python, on every machine. Not for keys or passwords.\n"
+    "\n"
+    "Each byte is 0 to 255, all equally likely. The same seed gives the same\n"
+    "bytes in C, C++ and Python, on every platform, and a longer call begins\n"
+    "with what a shorter one gave. Neighboring seeds give unrelated bytes,\n"
+    "so give frame `i` of a stream the seed `seed + i`.\n"
+    "\n"
+    "Not for keys or passwords: whoever knows the seed has the bytes.\n"
+    "\n"
+    "For random bits, one a byte, call random_ints(n, 0, 1), or unpack these\n"
+    "bytes. For a sequence a receiver can make again bit by bit, use `PN`.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "n : int\n"
+    "    How many bytes.\n"
+    "seed : int, default 1\n"
+    "    Any whole number from 0 to 2^64 - 1.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "NDArray[np.uint8]\n"
+    "    Output.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.util import random_bytes\n"
+    ">>> random_bytes(8)\n"
+    "array([ 30,  97,  57, 116,   8, 171,  65,  94], dtype=uint8)\n"
+    ">>> random_bytes(4)                  # the same seed: the same start\n"
+    "array([ 30,  97,  57, 116], dtype=uint8)\n"
+    ">>> random_bytes(4, seed=2)\n"
+    "array([180, 132, 215,  15], dtype=uint8)\n" },
+  { "random_ints", (PyCFunction)(void *)_bind_random_ints,
+    METH_VARARGS | METH_KEYWORDS,
+    "Random whole numbers from low to high, both included and all equally "
+    "likely: the same for a seed in C, C++ and Python, on every machine. "
+    "Raises ValueError when low is above high or n is 0. Not for keys or "
+    "passwords.\n"
+    "\n"
+    "Every number in the range is equally likely: a draw outside it is drawn\n"
+    "again, never wrapped into it. The same seed gives the same numbers in\n"
+    "C, C++ and Python, on every platform, and a longer call begins with\n"
+    "what a shorter one gave. Neighboring seeds give unrelated numbers.\n"
+    "\n"
+    "Use it for what varies from one test to the next, a frame's length say.\n"
+    "Not for keys or passwords.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "n : int\n"
+    "    How many numbers, 1 or more.\n"
+    "low : int\n"
+    "    The smallest number that can come up.\n"
+    "high : int\n"
+    "    The largest. Equal to `low` it gives that number each time; below\n"
+    "    it, the call is refused.\n"
+    "seed : int, default 1\n"
+    "    Any whole number from 0 to 2^64 - 1.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "NDArray[np.int64]\n"
+    "    `n`, or 0 when refused: `low` is above `high`, or `n` is 0.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.util import random_ints\n"
+    ">>> random_ints(5, 1, 1017)          # five frame lengths\n"
+    "array([287, 495, 377, 938, 594])\n"
+    ">>> random_ints(10, 0, 1, seed=3)    # ten bits\n"
+    "array([1, 0, 0, 0, 0, 1, 1, 1, 0, 0])\n"
+    ">>> random_ints(5, 10, 1)\n"
+    "Traceback (most recent call last):\n"
+    "    ...\n"
+    "ValueError: low is above high, so there is no number to draw\n" },
   { NULL, NULL, 0, NULL }
 };
 
@@ -957,7 +1202,9 @@ static PyModuleDef util_moduledef = {
     "or DFT bin; and `simpson_weights`, `midpoint_nodes` and `gauss_hermite`\n"
     "are quadrature rules that fill arrays in place, so the same rule runs in "
     "C\n"
-    "and Python with no callback across the boundary.\n"
+    "and Python with no callback across the boundary. `random_bytes` and\n"
+    "`random_ints` make test data that is the same for a seed in C and "
+    "Python.\n"
     "\n"
     "Examples\n"
     "--------\n"

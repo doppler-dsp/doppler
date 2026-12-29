@@ -8,6 +8,7 @@
  */
 #include "wfm_draw.h"
 
+#include "doppler/dp_splitmix64_private.h"
 #include "doppler/wfm/wfm_compose.h"
 
 #include "doppler/wlan/wlan_core.h" /* DP_WLAN_OVERSAMPLE_MAX */
@@ -18,11 +19,8 @@
 static double
 draw_u01 (uint64_t key)
 {
-  key += 0x9E3779B97F4A7C15ull;
-  key = (key ^ (key >> 30)) * 0xBF58476D1CE4E5B9ull;
-  key = (key ^ (key >> 27)) * 0x94D049BB133111EBull;
-  key ^= key >> 31;
-  return (double)(key >> 11) * (1.0 / 9007199254740992.0); /* key/2^53 */
+  const uint64_t bits = dp_splitmix64 (&key);
+  return (double)(bits >> 11) * (1.0 / 9007199254740992.0); /* bits/2^53 */
 }
 
 double

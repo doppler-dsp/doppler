@@ -496,7 +496,8 @@ A convolutional code covers the whole frame, and sends more than it takes:
 
 
 ```C++
->>> from doppler.wfm import STAGE_CONV
+>>> import numpy as np
+>>> from doppler.wfm import FrameDesc, STAGE_CONV
 >>> d = FrameDesc()
 >>> d.add_field("sync", np.array([1, 1, 1, 0, 0, 1, 0, 1], np.uint8))
 0

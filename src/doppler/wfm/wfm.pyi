@@ -1989,7 +1989,8 @@ class Frame:
         >>> d.crc_ok(d.bits())                # its own bits are its own truth
         1
 
-        >>> from doppler.wfm import STAGE_CONV
+        >>> import numpy as np
+        >>> from doppler.wfm import FrameDesc, STAGE_CONV
         >>> d = FrameDesc()
         >>> d.add_field("sync", np.array([1, 1, 1, 0, 0, 1, 0, 1], np.uint8))
         0
@@ -3296,7 +3297,8 @@ class FrameDesc:
         >>> d.crc_ok(d.bits())                # its own bits are its own truth
         1
 
-        >>> from doppler.wfm import STAGE_CONV
+        >>> import numpy as np
+        >>> from doppler.wfm import FrameDesc, STAGE_CONV
         >>> d = FrameDesc()
         >>> d.add_field("sync", np.array([1, 1, 1, 0, 0, 1, 0, 1], np.uint8))
         0
@@ -4526,7 +4528,8 @@ class Ccsds415Frame:
         >>> d.crc_ok(d.bits())                # its own bits are its own truth
         1
 
-        >>> from doppler.wfm import STAGE_CONV
+        >>> import numpy as np
+        >>> from doppler.wfm import FrameDesc, STAGE_CONV
         >>> d = FrameDesc()
         >>> d.add_field("sync", np.array([1, 1, 1, 0, 0, 1, 0, 1], np.uint8))
         0

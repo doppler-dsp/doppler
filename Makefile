@@ -348,12 +348,16 @@ BENCH_GOALS := $(filter $(BENCH_GATED_GOALS),$(MAKECMDGOALS))
 # brings one; --no-project, so the question creates no .venv, and --no-config,
 # so a uv that is not at the pin answers too: winget installs the newest, and
 # reading pyproject.toml's required-version it would refuse. Only Windows
-# pays for the trial run. Everything below the probe uses PY3.
+# pays for the trial run. A python3 that is missing or cannot read
+# pyproject.toml (older than 3.11, no tomli) hands the question to uv, in
+# scripts/newer-python.sh (#4249). Everything below the probe uses PY3.
 _PY_UV := $(call _sh_path,$(or $(UV),uv))
 _PY_BOOT := python3
+_PY_TOML := UV="$(_PY_UV)" sh scripts/newer-python.sh
 ifeq ($(OS),Windows_NT)
 ifneq ($(shell python3 -c "print(1)" 2>/dev/null),1)
 _PY_BOOT := $(_PY_UV) run --no-config --no-project python
+_PY_TOML := $(_PY_BOOT)
 # Stop here: `command -v python3` below would take the stub for a Python.
 ifeq ($(or $(JUST_BUILDIT_PYTHON),$(PYTHON_EXECUTABLE),\
     $(shell command -v $(_PY_UV) 2>/dev/null)),)
@@ -363,10 +367,10 @@ endif
 endif
 endif
 ifeq ($(origin UV_PYTHON),undefined)
-UV_PYTHON := $(if $(BENCH_GOALS),$(shell $(_PY_BOOT) scripts/python_versions.py \
+UV_PYTHON := $(if $(BENCH_GOALS),$(shell $(_PY_TOML) scripts/python_versions.py \
     --bench --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)" 2>/dev/null))
 ifeq ($(UV_PYTHON),)
-UV_PYTHON := $(shell $(_PY_BOOT) scripts/python_versions.py --dev \
+UV_PYTHON := $(shell $(_PY_TOML) scripts/python_versions.py --dev \
     --venv "$(or $(UV_PROJECT_ENVIRONMENT),.venv)")
 endif
 endif
@@ -442,7 +446,7 @@ _ANY_UV_GOALS := $(_NO_PY_GOALS) help clean install-deps install-uv-pin \
 ifeq ($(OS)_$(UV_PYTHON_ARCH),Windows_NT_aarch64)
 ifneq ($(or $(filter-out $(_ANY_UV_GOALS),$(MAKECMDGOALS)),\
     $(if $(MAKECMDGOALS),,all)),)
-_ARM_PY_FIRST := $(shell env -u UV_PYTHON $(_PY_BOOT) scripts/python_versions.py \
+_ARM_PY_FIRST := $(shell unset UV_PYTHON; $(_PY_TOML) scripts/python_versions.py \
     --first-on win_arm64 --python "$(UV_PYTHON)")
 ifneq ($(_ARM_PY_FIRST),)
 $(error Python $(UV_PYTHON) cannot be used for an ARM64 Windows build: NumPy \

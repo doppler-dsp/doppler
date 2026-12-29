@@ -6,16 +6,18 @@ ConPTY passes on what a console window would show, and pyte keeps its state,
 the cursor's visibility included. A thread reads, since a read has no time
 limit; this one stops waiting 25 s after a start.
 
-Last, a console window of its own, closed as its X does: the program must not
-stay behind.
+Last, the terminal is closed, during the run and on the last screen: the
+program must be gone within 2 s. Windows itself ends one that is still there
+5 s after the close event.
 """
 
+import ctypes as ct
 import os
 import queue
-import subprocess
 import sys
 import threading
 import time
+from ctypes import wintypes as wt
 
 import pyte
 from winpty import PtyProcess
@@ -84,54 +86,132 @@ for how, args, key, at, code, says in (
     )
     if how == "q" or not ok:
         print("\n".join(up), repr(text[-600:]), flush=True)
-# In a process of its own, since one can be attached to only one console. It
-# lets go of the one it has first: a venv's python.exe starts the real one,
-# which gets a console although the first was started without.
-CLOSE = """
-import ctypes, sys
-k, u = ctypes.windll.kernel32, ctypes.windll.user32
-k.GetConsoleWindow.restype = ctypes.c_void_p
-k.FreeConsole()
-if not k.AttachConsole(int(sys.argv[1])):
-    sys.exit(f"AttachConsole: error {k.GetLastError()}")
-w = k.GetConsoleWindow()
-k.FreeConsole()
-if not w:
-    sys.exit("the console has no window")
-WM_CLOSE = 0x10
-if not u.PostMessageW(ctypes.c_void_p(w), WM_CLOSE, None, None):
-    sys.exit(f"PostMessage: error {k.GetLastError()}")
-"""
+
+# A Windows Terminal tab closes its program with ClosePseudoConsole, and so
+# does this. Asking a console's window to close shows nothing on a CI machine:
+# there it is Windows Terminal's stand-in for one, which ignores WM_CLOSE, and
+# a program that only sleeps stays up as well.
+k = ct.WinDLL("kernel32", use_last_error=True)
+k.CreatePseudoConsole.argtypes = [
+    wt._COORD,
+    wt.HANDLE,
+    wt.HANDLE,
+    wt.DWORD,
+    ct.POINTER(wt.HANDLE),
+]
+k.ClosePseudoConsole.argtypes = [wt.HANDLE]
+k.ClosePseudoConsole.restype = None
+PSEUDOCONSOLE = 0x20016  # PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE
+EXTENDED = 0x80000  # EXTENDED_STARTUPINFO_PRESENT
+USE_HANDLES = 0x100  # STARTF_USESTDHANDLES, of none: not this script's own
+
+
+class StartupInfoEx(ct.Structure):
+    """STARTUPINFOEXW."""
+
+    _fields_ = (
+        ("cb", wt.DWORD),
+        ("names", wt.LPWSTR * 3),
+        ("place", wt.DWORD * 7),
+        ("flags", wt.DWORD),
+        ("show", wt.WORD),
+        ("reserved_size", wt.WORD),
+        ("reserved", ct.c_void_p),
+        ("std", wt.HANDLE * 3),
+        ("attributes", ct.c_void_p),
+    )
+
+
+class ProcessInformation(ct.Structure):
+    """PROCESS_INFORMATION."""
+
+    _fields_ = (
+        ("process", wt.HANDLE),
+        ("thread", wt.HANDLE),
+        ("ids", wt.DWORD * 2),
+    )
+
+
+def drain(pipe, keys, got):
+    """Read the display, and answer the cursor's place when asked for it."""
+    data, n = ct.create_string_buffer(65536), wt.DWORD()
+    while k.ReadFile(pipe, data, len(data), ct.byref(n), None):
+        got.append(data.raw[: n.value])
+        if b"\x1b[6n" in got[-1]:
+            k.WriteFile(keys, b"\x1b[1;1R", 6, ct.byref(wt.DWORD()), None)
+
+
+def close_terminal(args, at):
+    """Close the terminal ``at`` s after the start; (what is wrong, s)."""
+    key_out, key_in, shown_out, shown_in, console = (
+        wt.HANDLE() for _ in range(5)
+    )
+    k.CreatePipe(ct.byref(key_out), ct.byref(key_in), None, 0)
+    k.CreatePipe(ct.byref(shown_out), ct.byref(shown_in), None, 0)
+    if k.CreatePseudoConsole(
+        wt._COORD(80, 24), key_out, shown_in, 0, ct.byref(console)
+    ):
+        return "no pseudo-console", 0.0
+    size = ct.c_size_t()
+    k.InitializeProcThreadAttributeList(None, 1, 0, ct.byref(size))
+    attributes = ct.create_string_buffer(size.value)
+    k.InitializeProcThreadAttributeList(attributes, 1, 0, ct.byref(size))
+    k.UpdateProcThreadAttribute(
+        attributes,
+        0,
+        ct.c_size_t(PSEUDOCONSOLE),
+        console,
+        ct.c_size_t(ct.sizeof(console)),
+        None,
+        None,
+    )
+    start, made = StartupInfoEx(), ProcessInformation()
+    start.cb, start.flags = ct.sizeof(start), USE_HANDLES
+    start.attributes = ct.addressof(attributes)
+    if not k.CreateProcessW(
+        None,
+        ct.create_unicode_buffer(f"{EXE} --carrier lo {args}"),
+        None,
+        None,
+        False,
+        EXTENDED,
+        None,
+        None,
+        ct.byref(start),
+        ct.byref(made),
+    ):
+        return f"not started: error {ct.get_last_error()}", 0.0
+    k.CloseHandle(key_out)
+    k.CloseHandle(shown_in)
+    got = []
+    threading.Thread(
+        target=drain, args=(shown_out, key_in, got), daemon=True
+    ).start()
+    time.sleep(at)
+    if k.WaitForSingleObject(made.process, 0) == 0:
+        return "it had ended before", 0.0
+    if b"Signal" not in b"".join(got):
+        return "its display was not up", 0.0
+    t0 = time.time()
+    # In a thread, since older Windows waits here for the program's end.
+    threading.Thread(
+        target=k.ClosePseudoConsole, args=(console,), daemon=True
+    ).start()
+    stays = k.WaitForSingleObject(made.process, 2000) != 0
+    if stays:
+        k.TerminateProcess(made.process, 1)
+    return "still running" if stays else "", time.time() - t0
+
+
 for how, args, at in (
     ("closed during the run", "--seconds 30", 5.0),
     ("closed on the last screen", "--seconds 6 --unpaced", 9.0),
 ):
-    c = subprocess.Popen(
-        f"{EXE} --carrier lo {args}",
-        creationflags=subprocess.CREATE_NEW_CONSOLE,
-    )
-    time.sleep(at)
-    running = c.poll() is None
-    closer = subprocess.run(
-        [sys.executable, "-c", CLOSE, str(c.pid)],
-        creationflags=subprocess.DETACHED_PROCESS,
-        capture_output=True,
-        text=True,
-    )
-    t0 = time.time()
-    try:
-        c.wait(timeout=15)
-        end = f"gone after {time.time() - t0:.1f} s, exit {c.returncode:#x}"
-    except subprocess.TimeoutExpired:
-        end = "still running after 15 s"
-        c.kill()
-        bad += 1
-    ok = running and closer.returncode == 0
-    bad += not ok
+    wrong, took = close_terminal(args, at)
+    bad += bool(wrong)
     print(
-        f"{'ok' if ok and 'gone' in end else 'FAIL'}: {how}: "
-        f"{'' if running else 'it was not running; '}{end} "
-        f"{closer.stderr.strip()}",
+        f"{'FAIL' if wrong else 'ok'}: {how}: "
+        f"{wrong or 'gone'} after {took:.1f} s",
         flush=True,
     )
 os._exit(bool(bad))

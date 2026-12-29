@@ -26,8 +26,8 @@ its ``probes`` table, and a record's time is ``n / fs`` with ``fs`` the
 sidecar's sample clock.
 
 The sidecar is written when a carrier's run ends, with the number of records.
-A run that was killed leaves none, or an earlier run's beside its own records:
-neither is plotted.
+A run that was killed leaves none, or an earlier run's beside its own records,
+or the start of one: none of them is plotted.
 
 With ``--save``, or where there is no display, it writes ``<capture>.png``
 beside each capture and shows nothing.
@@ -51,7 +51,10 @@ def complete(path: Path) -> bool:
     sidecar = Path(f"{path}-meta")
     if not sidecar.exists():
         return False
-    meta = json.loads(sidecar.read_text(encoding="utf-8"))
+    try:
+        meta = json.loads(sidecar.read_text(encoding="utf-8"))
+    except ValueError:  # cut short: not JSON, or half a UTF-8 character
+        return False
     size = np.dtype([(name, fmt) for name, fmt in meta["dtype"]]).itemsize
     return path.stat().st_size == meta["records"] * size
 

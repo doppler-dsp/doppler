@@ -8,7 +8,7 @@ message comes back. With two errors in a codeword the decoder refuses it.
 
 import numpy as np
 
-from doppler.coding import Bch
+from doppler.coding import Bch, Hamming
 
 rng = np.random.default_rng()
 
@@ -32,9 +32,9 @@ word[[a, b]] ^= 1
 assert code.decode(word) == -1
 print(f"bits {min(a, b)} and {max(a, b)} of one codeword wrong: refused")
 
-# Another code: Hamming (15,11), which has no filler and no inverted bits.
-hamming = Bch(n=15, poly=0x13, invert=0, filler=0)
+# A Hamming code needs only its number of parity bits.
+hamming = Hamming(parity=4)
 word = hamming.encode(rng.integers(0, 2, hamming.k, dtype=np.uint8))
 word[4] ^= 1
 assert hamming.decode(word) == 1
-print(f"another code, ({hamming.n},{hamming.k}): one bit corrected")
+print(f"Hamming ({hamming.n},{hamming.k}): one bit corrected")

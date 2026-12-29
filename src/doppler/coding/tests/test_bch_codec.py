@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from doppler.coding import Bch
+from doppler.coding import Bch, Hamming
 
 
 def _remainder(bits: np.ndarray, poly: int) -> int:
@@ -80,3 +80,30 @@ def test_a_wrong_length_is_minus_two():
 def test_a_refused_code_raises_and_says_why(kw):
     with pytest.raises(ValueError, match="not a usable code"):
         Bch(**kw)
+
+
+def test_hamming_is_bch_with_the_numbers_filled_in():
+    assert (Hamming().n, Hamming().k, Hamming().correct) == (7, 4, True)
+    ours, theirs = Hamming(parity=4), Bch(15, 0x13, 0, 0)
+    bits = np.random.default_rng(4238).integers(0, 2, 11, dtype=np.uint8)
+    word = ours.encode(bits)
+    assert word.tolist() == theirs.encode(bits).tolist()
+    assert Hamming(parity=6, n=20).k == 14
+    word[[3, 9]] ^= 1
+    assert Hamming(parity=4, correct=False).decode(word) == -1
+    assert ours.decode(word) == 1  # two errors look like one
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"parity": 2},
+        {"parity": 32},
+        {"n": 3},
+        {"n": 8},
+        {"parity": 4, "n": 16},
+    ],
+)
+def test_a_refused_hamming_code_names_the_range(kw):
+    with pytest.raises(ValueError, match="parity must be 3 to 31"):
+        Hamming(**kw)

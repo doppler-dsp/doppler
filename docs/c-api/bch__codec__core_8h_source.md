@@ -32,6 +32,13 @@ dp_bch_codec_state_t *dp_bch_codec_create (uint32_t n, uint32_t poly,
                                            uint32_t invert, uint32_t filler,
                                            bool correct);
 
+#define DP_BCH_CODEC_HAMMING_PARITY_MIN 3u
+
+#define DP_BCH_CODEC_HAMMING_PARITY_MAX 31u
+
+dp_bch_codec_state_t *dp_bch_codec_create_hamming (uint32_t parity,
+                                                   uint32_t n, bool correct);
+
 void dp_bch_codec_destroy (dp_bch_codec_state_t *state);
 
 size_t dp_bch_codec_encode_max_out (dp_bch_codec_state_t *state, size_t n_in);

@@ -639,9 +639,10 @@ static PyTypeObject BchObjType = {
     ">>> code = Bch()                       # CCSDS 231.0-B-4\n"
     ">>> code.n, code.k, code.length\n"
     "(63, 56, 64)\n"
-    ">>> hamming = Bch(n=15, poly=0x13, invert=0, filler=0)\n"
-    ">>> hamming.n, hamming.k, hamming.length\n"
-    "(15, 11, 15)\n",
+    ">>> even = Bch(n=15, poly=0x35, invert=0, filler=0)    # Hamming is "
+    "simpler\n"
+    ">>> even.n, even.k, even.length\n"
+    "(15, 10, 15)\n",
   .tp_methods = BchObj_methods,
   .tp_getset  = Bch_getset,
   .tp_new     = BchObj_new,

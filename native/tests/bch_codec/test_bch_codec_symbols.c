@@ -24,6 +24,7 @@ __attribute__((used))
 #endif
 const jm_any_fn jm_bound_symbols_bch_codec[] = {
     (jm_any_fn)dp_bch_codec_create,
+    (jm_any_fn)dp_bch_codec_create_hamming,
     (jm_any_fn)dp_bch_codec_destroy,
     (jm_any_fn)dp_bch_codec_encode_max_out,
     (jm_any_fn)dp_bch_codec_encode,

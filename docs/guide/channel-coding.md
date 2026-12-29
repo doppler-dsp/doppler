@@ -199,7 +199,8 @@ the code.
 A whole uplink transmission is a
 [frame description](wfmgen/python.md#framedesc-the-same-frame-deferred): the
 start sequence, the frame with its CRC, the fill, the code's bits and the tail,
-and three stages that each say what they cover.
+and three stages that each say what they cover. `STAGE_BCH` runs the uplink's
+(63,56) code. For another one, code the bits with `Bch` or `Hamming` first.
 
 ```python
 --8<-- "src/doppler/examples/ccsds_uplink_demo.py:describe"
@@ -219,12 +220,13 @@ the codewords is no codeword as sent. With exactly two bit errors on it, a
 correcting decoder takes it for one every time.
 
 **Another code** takes all four numbers, because they describe one code
-together. This is the Hamming (15,11) code:
+together. This one has 10 bits in 15, and like the default it corrects one
+error and refuses two:
 
 ```pycon
->>> hamming = Bch(n=15, poly=0x13, invert=0, filler=0)
->>> hamming.k
-11
+>>> other = Bch(n=15, poly=0x35, invert=0, filler=0)    # (x + 1)(x**4 + x + 1)
+>>> other.k
+10
 >>> Bch(n=64)                             # two errors would look the same
 Traceback (most recent call last):
     ...
@@ -237,6 +239,32 @@ and its `encode` and `decode`. [`dp_ccsds_tc_frame_describe()`](../c-api/ccsds__
 writes the uplink's description and `dp_ccsds_tc_frame_ops()` has its kernels. What the code does with one, two and three
 errors, and why it is built this way, is on
 [its design page](../design/bch.md).
+
+## `Hamming` — `Bch` from its number of parity bits
+
+A Hamming code corrects one wrong bit with the fewest parity bits there can be.
+Name how many: 3 make the (7,4) code, 4 the (15,11), up to 31.
+
+```pycon
+>>> from doppler.coding import Hamming
+>>> code = Hamming()
+>>> code.n, code.k
+(7, 4)
+>>> word = code.encode(np.array([1, 0, 1, 1], np.uint8))
+>>> word[2] ^= 1
+>>> code.decode(word), word[: code.k].tolist()
+(1, [1, 0, 1, 1])
+>>> Hamming(parity=5, n=21).k             # shortened: 21 bits of up to 31
+16
+
+```
+
+The information comes first, then the parity. Everything else is `Bch`'s.
+
+> [!WARNING]
+> **Two errors come out as a wrong codeword**, and `decode` returns 1 as if it
+> had corrected one. `Hamming(correct=False)` refuses both one and two errors.
+> The default `Bch()` corrects one and still refuses two.
 
 ## `Interleaver` — spreading a burst across codewords
 

@@ -716,8 +716,9 @@ waveform. That is deliberately not something a kernel picks for itself.
 The coverage asymmetry the whole `ccsds_tm` slice exists to get right — outer
 code no, randomiser no, inner code **yes** — stops being three hand-written
 struct members and becomes a field range a user can write. The falsification
-is the strongest available: the general assembler's output equals
-`dp_ccsds_tm_frame_encode()`'s **byte for byte**.
+is the strongest available: the general assembler's output equals the frame
+coded step by step in the standard's order **byte for byte**
+(`native/tests/dp_cadu_test.h`).
 
 Both targets are met.
 

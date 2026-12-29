@@ -371,8 +371,8 @@ dp_frame_build (dp_frame_state_t *state)
 
      NULL for the inner encoder's state: a description describes ONE frame, so
      each build starts from the all-zero register. A stream of CADUs sharing
-     one register is a transmitter's job, and dp_ccsds_tm_frame_encode is where
-     that lives. */
+     one register is a transmitter's job: it hands its own encoder to
+     dp_ccsds_tm_frame_ops. */
   dp_wfm_frame_ops_t ops;
   dp_ccsds_tc_frame_ops (&ops, 1);
 

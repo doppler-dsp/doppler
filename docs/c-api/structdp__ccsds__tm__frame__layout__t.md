@@ -8,7 +8,7 @@
 
 
 
-_The shape of one CADU, and what each stage covered._ [More...](#detailed-description)
+_The shape of one CADU, and what each stage covers._ [More...](#detailed-description)
 
 * `#include <ccsds_tm_frame.h>`
 
@@ -176,7 +176,7 @@ size_t dp_ccsds_tm_frame_layout_t::out_bits;
 
 
 
-Channel symbols the encode writes 
+Channel symbols the assembled frame has 
  
 
 

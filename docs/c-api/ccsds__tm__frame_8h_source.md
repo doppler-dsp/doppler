@@ -53,11 +53,6 @@ extern "C"
                                size_t              frame_len,
                            dp_ccsds_tm_frame_layout_t *out);
 
-  size_t dp_ccsds_tm_frame_encode (const dp_ccsds_tm_frame_cfg_t *cfg,
-                               dp_conv_enc_t               *conv,
-                           const uint8_t *frame, size_t frame_len,
-                           uint8_t *out, size_t max_out);
-
   int dp_ccsds_tm_frame_describe (const dp_ccsds_tm_frame_cfg_t *cfg,
                                size_t frame_len, const uint8_t *frame_bits,
                                dp_wfm_frame_desc_t *out);

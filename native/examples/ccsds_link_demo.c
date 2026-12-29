@@ -90,8 +90,8 @@ static const dp_ccsds_tm_frame_cfg_t CODED = {
   .rs_depth = RS_DEPTH, .randomise = 1, .attach_asm = 1, .convolutional = 1
 };
 
-/* The same coding minus the inner code, which makes dp_ccsds_tm_frame_encode's
-   output the CADU itself — the reference the receiver is scored against. The
+/* The same coding minus the inner code, which makes the assembled frame
+   the CADU itself — the reference the receiver is scored against. The
    CADU does not depend on the inner code, so this is the transmitted truth and
    not a second encoding of it. */
 static const dp_ccsds_tm_frame_cfg_t CADU_ONLY = {
@@ -99,6 +99,7 @@ static const dp_ccsds_tm_frame_cfg_t CADU_ONLY = {
 };
 
 static uint8_t       g_frame[NFRAMES][FRAME_LEN];
+static uint8_t       g_tx_bits[FRAME_LEN * 8];
 static uint8_t       g_tx_cadu[TOTAL_CADU_BITS];
 static uint8_t       g_tx_sym[TOTAL_SYM];
 static float complex g_mod[TOTAL_SYM];
@@ -131,20 +132,32 @@ build_frames (void)
     }
 }
 
-/* Encode all frames once, carrying ONE inner encoder across them (3.3.2), and
-   record the CADU bits the receiver will be scored against. */
+/* Code all frames once, carrying ONE inner encoder across them (3.3.2), and
+   record the CADU bits the receiver will be scored against. A description
+   points at the frame's bits, so each new frame is written in their place. */
 static void
 transmit (void)
 {
-  dp_conv_enc_t conv;
+  dp_wfm_frame_desc_t cadu, coded;
+  dp_wfm_frame_ops_t  ops;
+  dp_conv_enc_t       conv;
   dp_conv_enc_init (&conv);
+  dp_ccsds_tm_frame_ops (&ops, &conv);
+  if (dp_ccsds_tm_frame_describe (&CADU_ONLY, FRAME_LEN, g_tx_bits, &cadu) != 0
+      || dp_ccsds_tm_frame_describe (&CODED, FRAME_LEN, g_tx_bits, &coded)
+             != 0)
+    {
+      printf ("the coding was refused\n");
+      exit (1);
+    }
   for (unsigned f = 0; f < NFRAMES; f++)
     {
-      dp_ccsds_tm_frame_encode (&CADU_ONLY, NULL, g_frame[f], FRAME_LEN,
-                                g_tx_cadu + (size_t)f * CADU_BITS, CADU_BITS);
-      dp_ccsds_tm_frame_encode (&CODED, &conv, g_frame[f], FRAME_LEN,
-                                g_tx_sym + (size_t)f * SYM_PER_FRAME,
-                                SYM_PER_FRAME);
+      for (size_t i = 0; i < sizeof g_tx_bits; i++)
+        g_tx_bits[i] = (g_frame[f][i / 8u] >> (7u - i % 8u)) & 1u;
+      dp_wfm_frame_assemble (&cadu, &ops, g_tx_cadu + (size_t)f * CADU_BITS,
+                             CADU_BITS);
+      dp_wfm_frame_assemble (
+          &coded, &ops, g_tx_sym + (size_t)f * SYM_PER_FRAME, SYM_PER_FRAME);
     }
   static const uint8_t idle[TAIL_BITS];
   dp_conv_encode (&conv, &dp_CCSDS_TM_CONV, idle, TAIL_BITS,

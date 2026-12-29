@@ -48,7 +48,7 @@
  *     -> convolutional K=7 r=1/2                expands               (4.1)
  * ```
  *
- * The ASM is the reason the assembler reports a span per stage
+ * The ASM is the reason the frame layer reports a span per stage
  * (@ref dp_ccsds_tm_frame_layout_t, in ccsds_tm_frame.h) rather than a stage
  * order. The
  * randomiser is scoped to "the codeblock, codeword, or Transfer Frame"
@@ -76,8 +76,8 @@
  * (and wanted) representation; conflating them silently is how MSB-first came
  * to be hardcoded in three places that agree by luck.
  *
- * @see ccsds_tm_frame.h for the assembler, which is where the four stages meet
- * and where the packed/unpacked boundary is crossed.
+ * @see ccsds_tm_frame.h for the frame's description, which is where the four
+ * stages meet and where the packed/unpacked boundary is crossed.
  */
 #ifndef DP_CCSDS_TM_H
 #define DP_CCSDS_TM_H

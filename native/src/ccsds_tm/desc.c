@@ -2,16 +2,14 @@
  * desc.c — 131.0-B-3 section 9 as a dp_wfm_frame_desc_t, plus the kernels that
  * run it.
  *
- * frame.c is the assembler this component grew first: it knows the four
- * stages by name and runs each over a span it works out itself. This file is
- * the same standard expressed as DATA — three fields and three stages handed
- * to the general assembler in `wfm/wfm_frame.h`, which knows nothing about
- * CCSDS.
+ * Three fields and three stages handed to the general assembler in
+ * `wfm/wfm_frame.h`, which knows nothing about CCSDS. What says the standard's
+ * order and spans is DATA, here; frame.c works the same spans out for a caller
+ * who wants them named.
  *
- * The two are checked against each other byte for byte
- * (test_ccsds_tm_frame.c), which is the only claim worth making about a
- * generalization: not that it is tidier, but that it produces the same bits
- * as the code that was already falsified against published vectors.
+ * test_ccsds_tm_frame.c holds the assembled frame byte for byte against one
+ * coded step by step in the standard's order (dp_cadu_test.h), whose steps
+ * are each held to a value the standard prints.
  *
  * ## Why the kernels travel rather than being called
  *
@@ -22,9 +20,9 @@
  * requirement first and an extension point second, but it is a real one: a
  * caller with a stage doppler has never heard of supplies its own entry.
  *
- * Every kernel below is the SAME function frame.c calls. Nothing here
- * reimplements a transform; what differs between the two paths is only which
- * bits each stage is handed, and that is exactly what the description states.
+ * Every kernel below calls the component's own function. Nothing here
+ * reimplements a transform; which bits each stage is handed is what the
+ * description states.
  */
 #include "doppler/ccsds_tm/ccsds_tm_frame.h"
 #include "doppler/dp_once.h"
@@ -164,7 +162,7 @@ rand_in_unit (const dp_wfm_stage_t *st, uint8_t *bits, size_t n, void *user)
  * stream, and the only one whose state outlives the frame: 3.3.2 fixes the
  * output as one uninterrupted symbol sequence, so the register belongs to the
  * caller and arrives as `user`. A NULL says "this frame stands alone" rather
- * than "I forgot", exactly as it does for dp_ccsds_tm_frame_encode. */
+ * than "I forgot". */
 static size_t
 inner_emit (const dp_wfm_stage_t *st, const uint8_t *in, size_t n,
             uint8_t *out, size_t max_out, void *user)

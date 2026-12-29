@@ -193,7 +193,7 @@ ______________________________________________________________________
     subtracting the running maximum each step keeps them bounded and changes
     no decision, since a common offset cannot reorder survivors.
 - **No exceptions to the error convention**: a decoder fed a short buffer or
-    an unsupported depth writes nothing, as `dp_ccsds_tm_frame_encode` does.
+    an unsupported depth writes nothing, as `dp_wfm_frame_assemble` does.
 
 ______________________________________________________________________
 

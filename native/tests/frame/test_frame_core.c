@@ -27,6 +27,7 @@
 #include "doppler/frame/frame_core.h"
 #include "doppler/wfm/wfm_data.h"
 #include "doppler/wfm/wfm_frame.h"
+#include "dp_cadu_test.h"
 #include "dp_test.h"
 
 #include "doppler/ccsds_tm/ccsds_tm_frame.h"
@@ -347,10 +348,10 @@ main (void)
    * outer code, the randomiser and the inner code -- and it reaches them by
    * DESCRIBING a frame, not by a CCSDS entry point being added here.
    *
-   * Checked against dp_ccsds_tm_frame_encode byte for byte rather than against
-   * itself, which is this slice's rule: the shipped encoder is already
-   * falsified against the values 131.0-B-3 prints, so equalling it inherits
-   * all of that, and agreeing only with itself would prove nothing.
+   * Checked byte for byte against the frame coded in the standard's order
+   * (dp_cadu_test.h) rather than against itself: its steps are held to the
+   * values 131.0-B prints, so equalling it inherits all of that, and agreeing
+   * only with itself would prove nothing.
    */
   {
     enum
@@ -363,15 +364,13 @@ main (void)
     static uint8_t want[(32 + DP_CCSDS_TM_RS_N * DEPTH * 8) * 2];
     for (size_t i = 0; i < octets; i++)
       frame[i] = (uint8_t)(i * 29u + 5u);
-    for (size_t i = 0; i < octets; i++)
-      for (unsigned k = 0; k < 8u; k++)
-        fbits[i * 8u + k] = (uint8_t)((frame[i] >> (7u - k)) & 1u);
+    dp_test_unpack (frame, octets, fbits);
 
     const dp_ccsds_tm_frame_cfg_t cfg = {
       .rs_depth = DEPTH, .randomise = 1, .attach_asm = 1, .convolutional = 1
     };
-    const size_t n = dp_ccsds_tm_frame_encode (&cfg, NULL, frame, octets, want,
-                                               sizeof want);
+    const size_t n
+        = dp_test_cadu (&cfg, NULL, frame, octets, want, sizeof want);
     DP_REQUIRE (n != 0);
 
     uint8_t asm_bits[DP_CCSDS_TM_ASM_BITS];
@@ -397,12 +396,12 @@ main (void)
     DP_REQUIRE_MSG (dp_frame_build (b) == 0,
                     "a CADU builds from a description");
 
-    DP_CHECK_MSG (b->nbits == n, "the CADU is the length the encoder says");
+    DP_CHECK_MSG (b->nbits == n, "the CADU is as long as the reference");
     uint8_t *got = malloc (b->nbits);
     DP_REQUIRE (got && dp_frame_bits (b, 1, got, b->nbits) == b->nbits);
     DP_CHECK_MSG (memcmp (got, want, n) == 0,
-                  "...and the SAME bits as dp_ccsds_tm_frame_encode, byte for "
-                  "byte");
+                  "...and the SAME bits as the standard's order gives, byte "
+                  "for byte");
     free (got);
     dp_frame_destroy (b);
   }

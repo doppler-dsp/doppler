@@ -729,7 +729,7 @@ The CRC, the outer code, the randomiser and the inner code are all runnable: `cc
 A description with a data field ([**dp\_frame\_add\_data**](frame__core_8h.md#function-dp_frame_add_data)) builds too: the field has no bits until a source draws them, so the description is laid out from its lengths and its stages are proved runnable over a chunk that is thrown away. It then has no single frame, so [**dp\_frame\_bits**](frame__core_8h.md#function-dp_frame_bits) writes none and [**dp\_frame\_desc\_bits**](frame__core_8h.md#function-dp_frame_desc_bits) refuses, while [**dp\_frame\_deframe**](frame__core_8h.md#function-dp_frame_deframe) and [**dp\_frame\_check**](frame__core_8h.md#function-dp_frame_check) work as for any other  a receiver needs the data field's length and nothing else.
 
 
-The inner encoder starts from the all-zero register on every build: a description describes ONE frame. A stream of CADUs sharing one register is a transmitter's job and lives in `dp_ccsds_tm_frame_encode`.
+The inner encoder starts from the all-zero register on every build: a description describes ONE frame. A stream of CADUs sharing one register is a transmitter's job, and in C it hands its encoder to `dp_ccsds_tm_frame_ops`.
 
 
 

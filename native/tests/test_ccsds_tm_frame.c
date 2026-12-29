@@ -31,6 +31,7 @@
  * test_ccsds_tm_rand gives: a random-looking payload hides a randomiser that
  * did not run.
  */
+#include "dp_cadu_test.h"
 #include "dp_test.h"
 
 #include "doppler/ccsds_tm/ccsds_tm_frame.h"
@@ -71,6 +72,24 @@ pack (const uint8_t *bits, size_t nbytes, uint8_t *bytes)
         v = (uint8_t)(((unsigned)v << 1u) | (bits[i * 8u + b] & 1u));
       bytes[i] = v;
     }
+}
+
+/* One Transfer Frame coded as a caller codes it: described over its bits and
+ * assembled. 0 when either call refuses. */
+static size_t
+code (const dp_ccsds_tm_frame_cfg_t *cfg, dp_conv_enc_t *conv,
+      const uint8_t *frame, size_t frame_len, uint8_t *out, size_t max_out)
+{
+  static uint8_t      bits[DP_CCSDS_TM_RS_K * 8 * 8];
+  dp_wfm_frame_desc_t d;
+  dp_wfm_frame_ops_t  ops;
+  if (frame_len * 8u > sizeof bits)
+    return 0;
+  dp_test_unpack (frame, frame_len, bits);
+  if (dp_ccsds_tm_frame_describe (cfg, frame_len, bits, &d) != 0)
+    return 0;
+  dp_ccsds_tm_frame_ops (&ops, conv);
+  return dp_wfm_frame_assemble (&d, &ops, out, max_out);
 }
 
 /* What came out of one CADU. */
@@ -237,8 +256,7 @@ main (void)
     };
     uint8_t      frame[64] = { 0 };
     uint8_t      out[32 + 64 * 8];
-    const size_t n = dp_ccsds_tm_frame_encode (&cfg, NULL, frame, sizeof frame,
-                                               out, sizeof out);
+    const size_t n = code (&cfg, NULL, frame, sizeof frame, out, sizeof out);
 
     DP_REQUIRE (n == sizeof out);
     DP_CHECK_MSG (memcmp (out, asm_published, sizeof asm_published) == 0,
@@ -263,8 +281,7 @@ main (void)
       frame[i] = (uint8_t)(i * 7u + 1u);
 
     uint8_t      out[32 + DP_CCSDS_TM_RS_N * 8];
-    const size_t n = dp_ccsds_tm_frame_encode (&cfg, NULL, frame, sizeof frame,
-                                               out, sizeof out);
+    const size_t n = code (&cfg, NULL, frame, sizeof frame, out, sizeof out);
     DP_REQUIRE (n == sizeof out);
 
     /* The information section is systematic and unrandomised here, so it is
@@ -296,8 +313,7 @@ main (void)
     };
     uint8_t      frame[32] = { 0 };
     uint8_t      out[(32 + 32 * 8) * 2];
-    const size_t n = dp_ccsds_tm_frame_encode (&cfg, NULL, frame, sizeof frame,
-                                               out, sizeof out);
+    const size_t n = code (&cfg, NULL, frame, sizeof frame, out, sizeof out);
     DP_REQUIRE (n == sizeof out);
 
     /* Rebuild the CADU from published pieces: the marker as figure 9-1
@@ -337,8 +353,7 @@ main (void)
       frame[i] = (uint8_t)(i * 31u + 11u);
     uint8_t out[32 + DP_CCSDS_TM_RS_N * 5 * 8];
 
-    const size_t n = dp_ccsds_tm_frame_encode (&cfg, NULL, frame, sizeof frame,
-                                               out, sizeof out);
+    const size_t n = code (&cfg, NULL, frame, sizeof frame, out, sizeof out);
     DP_REQUIRE (n == sizeof out);
     DP_CHECK_MSG (memcmp (out, asm_published, sizeof asm_published) == 0,
                   "a fully concatenated CADU still opens with the marker");
@@ -374,8 +389,7 @@ main (void)
     const dp_ccsds_tm_frame_cfg_t cfg      = { 0 };
     const uint8_t                 frame[2] = { 0x1Au, 0xCFu };
     uint8_t                       out[16];
-    const size_t                  n
-        = dp_ccsds_tm_frame_encode (&cfg, NULL, frame, 2, out, sizeof out);
+    const size_t n = code (&cfg, NULL, frame, 2, out, sizeof out);
 
     DP_REQUIRE (n == 16);
     DP_CHECK_MSG (memcmp (out, asm_published, 16) == 0,
@@ -420,22 +434,20 @@ main (void)
             == 0,
         "a frame that is not K*I octets must be refused, not "
         "padded — virtual fill is not implemented");
-    DP_CHECK_MSG (dp_ccsds_tm_frame_encode (&d3, NULL, frame,
-                                            (size_t)DP_CCSDS_TM_RS_K * 2, out,
-                                            sizeof out)
-                      == 0,
-                  "encode must refuse whatever layout refuses");
+    DP_CHECK_MSG (
+        code (&d3, NULL, frame, (size_t)DP_CCSDS_TM_RS_K * 2, out, sizeof out)
+            == 0,
+        "the description must refuse whatever layout refuses");
 
     const dp_ccsds_tm_frame_cfg_t none = { 0 };
     DP_CHECK (dp_ccsds_tm_frame_layout (&none, 0, NULL) == 0);
-    DP_CHECK (dp_ccsds_tm_frame_encode (&none, NULL, frame, 0, out, sizeof out)
-              == 0);
+    DP_CHECK (code (&none, NULL, frame, 0, out, sizeof out) == 0);
 
     int untouched = 1;
     for (size_t i = 0; i < sizeof out; i++)
       if (out[i] != 0xAAu)
         untouched = 0;
-    DP_CHECK_MSG (untouched, "a refused encode must not write to out");
+    DP_CHECK_MSG (untouched, "a refused frame must not write to out");
 
     /* The CADU is assembled in the TAIL of `out`, so a short buffer is a
        write past the end rather than a truncated answer. Refusing on capacity
@@ -447,17 +459,14 @@ main (void)
     const size_t need
         = dp_ccsds_tm_frame_layout (&ok1, DP_CCSDS_TM_RS_K, NULL);
     DP_REQUIRE (need == sizeof room);
-    DP_CHECK_MSG (dp_ccsds_tm_frame_encode (&ok1, NULL, frame,
-                                            DP_CCSDS_TM_RS_K, room, need - 1u)
+    DP_CHECK_MSG (code (&ok1, NULL, frame, DP_CCSDS_TM_RS_K, room, need - 1u)
                       == 0,
                   "a buffer one symbol short must be refused, not written");
     for (size_t i = 0; i < sizeof room; i++)
       if (room[i] != 0xAAu)
         untouched = 0;
     DP_CHECK_MSG (untouched, "and it must not have written anything");
-    DP_CHECK (dp_ccsds_tm_frame_encode (&ok1, NULL, frame, DP_CCSDS_TM_RS_K,
-                                        room, need)
-              == need);
+    DP_CHECK (code (&ok1, NULL, frame, DP_CCSDS_TM_RS_K, room, need) == need);
   }
 
   /* ── 9. a STREAM of frames: the inner code does not restart ────────────────
@@ -502,14 +511,14 @@ main (void)
     /* (1) a transmitter's loop, carrying the register */
     dp_conv_enc_t s;
     dp_conv_enc_init (&s);
-    dp_ccsds_tm_frame_encode (&coded, &s, a, flen, carried, nsym);
-    dp_ccsds_tm_frame_encode (&coded, &s, b, flen, carried + nsym, nsym);
+    code (&coded, &s, a, flen, carried, nsym);
+    code (&coded, &s, b, flen, carried + nsym, nsym);
 
     /* (2) the same two CADUs as ONE continuous encode — the external truth,
-           built from the uncoded assembler and the kernel, neither of which
-           knows anything about frames */
-    dp_ccsds_tm_frame_encode (&bare, NULL, a, flen, cadu, ncad);
-    dp_ccsds_tm_frame_encode (&bare, NULL, b, flen, cadu + ncad, ncad);
+           built from the frames without the inner code and the kernel, which
+           knows nothing about frames */
+    code (&bare, NULL, a, flen, cadu, ncad);
+    code (&bare, NULL, b, flen, cadu + ncad, ncad);
     dp_conv_enc_t t;
     dp_conv_enc_init (&t);
     dp_conv_encode (&t, &dp_CCSDS_TM_CONV, cadu, 2u * ncad, cont, sizeof cont);
@@ -520,8 +529,8 @@ main (void)
 
     /* (3) and NULL is the single-frame form, which restarts — measured, so
            the cost of getting this wrong is a number in the record */
-    dp_ccsds_tm_frame_encode (&coded, NULL, a, flen, restart, nsym);
-    dp_ccsds_tm_frame_encode (&coded, NULL, b, flen, restart + nsym, nsym);
+    code (&coded, NULL, a, flen, restart, nsym);
+    code (&coded, NULL, b, flen, restart + nsym, nsym);
     DP_CHECK_MSG (memcmp (restart, cont, nsym) == 0,
                   "frame 1 is identical either way — only the seam moves");
 
@@ -548,7 +557,7 @@ main (void)
    * A round trip is weak evidence on its own -- it is what this whole slice
    * refuses to rely on -- so it is not the claim here. The claim is that
    * `dp_wfm_frame_check` reads the same spans from the description that
-   * `dp_ccsds_tm_frame_encode` wrote, and the checks below are chosen to fail
+   * `dp_wfm_frame_assemble` wrote, and the checks below are chosen to fail
    * if it does not:
    *
    *   - the payload is ZEROS, so a decoder that skipped the randomiser
@@ -570,8 +579,7 @@ main (void)
 
     static uint8_t frame[DP_CCSDS_TM_RS_K * 5] = { 0 };
     static uint8_t cadu[(32 + DP_CCSDS_TM_RS_N * 5 * 8)];
-    DP_REQUIRE (dp_ccsds_tm_frame_encode (&cfg, NULL, frame, sizeof frame,
-                                          cadu, sizeof cadu)
+    DP_REQUIRE (code (&cfg, NULL, frame, sizeof frame, cadu, sizeof cadu)
                 == lay.cadu_bits);
 
     /* Nothing after this point may depend on the marker's contents. */
@@ -616,8 +624,7 @@ main (void)
     static uint8_t back[DP_CCSDS_TM_RS_K * 5];
     for (size_t i = 0; i < sizeof frame; i++)
       frame[i] = (uint8_t)(i * 37u + 11u);
-    dp_ccsds_tm_frame_encode (&cfg, NULL, frame, sizeof frame, cadu,
-                              sizeof cadu);
+    code (&cfg, NULL, frame, sizeof frame, cadu, sizeof cadu);
 
     /* Clean first: with columns that differ, this is what fails the moment
        the de-interleave rotates. */
@@ -685,8 +692,7 @@ main (void)
     dp_ccsds_tm_frame_layout (&cfg, sizeof frame, &lay);
     for (size_t i = 0; i < sizeof frame; i++)
       frame[i] = (uint8_t)(i * 7u + 3u);
-    DP_REQUIRE (dp_ccsds_tm_frame_encode (&cfg, NULL, frame, sizeof frame,
-                                          cadu, sizeof cadu)
+    DP_REQUIRE (code (&cfg, NULL, frame, sizeof frame, cadu, sizeof cadu)
                 == lay.cadu_bits);
     const undone_t rx = undo (&cfg, cadu, lay.cadu_bits, back, sizeof back);
     DP_CHECK_MSG (rx.verdict == -1,
@@ -707,8 +713,7 @@ main (void)
     static uint8_t frame[DP_CCSDS_TM_RS_K * 5] = { 0 };
     static uint8_t cadu[(32 + DP_CCSDS_TM_RS_N * 5 * 8)];
     static uint8_t back[DP_CCSDS_TM_RS_K * 5];
-    dp_ccsds_tm_frame_encode (&cfg, NULL, frame, sizeof frame, cadu,
-                              sizeof cadu);
+    code (&cfg, NULL, frame, sizeof frame, cadu, sizeof cadu);
 
     dp_wfm_frame_desc_t d;
     static uint8_t      out[sizeof back * 8u];
@@ -860,16 +865,13 @@ main (void)
    * component's coverage table. A right coverage table says nothing about
    * whether the stages were applied to the right bits, so this is the other
    * half and the one that matters: `dp_wfm_frame_assemble` over
-   * `dp_ccsds_tm_frame_describe`'s description must equal
-   * `dp_ccsds_tm_frame_encode`'s output BYTE FOR BYTE.
+   * `dp_ccsds_tm_frame_describe`'s description must equal the frame coded
+   * step by step in the standard's order, BYTE FOR BYTE.
    *
-   * It is the strongest check available here precisely because it is not a
-   * round trip. `dp_ccsds_tm_frame_encode` is already falsified against the
-   * values 131.0-B-3 prints -- the marker as figure 9-1 draws it, the
-   * randomiser's published prefix, Annex G's generator, the impulse response
-   * of the inner code -- so equalling it inherits all of that. A
-   * generalization that agreed only with itself would prove nothing, which is
-   * this whole slice's opening argument applied one level up.
+   * That is `dp_test_cadu` (dp_cadu_test.h), which knows no description. Its
+   * steps are the kernels, each held to a value 131.0-B prints by its own
+   * test, so equalling it inherits all of that; a description that agreed
+   * only with itself would prove nothing.
    *
    * The payload is STRUCTURED, not zeros: with an all-zero frame the R-S
    * parity is all-zero too, every interleaved column is identical, and a
@@ -913,8 +915,8 @@ main (void)
           for (unsigned b = 0; b < 8u; b++)
             fbits[i * 8u + b] = (uint8_t)((frame[i] >> (7u - b)) & 1u);
 
-        const size_t n = dp_ccsds_tm_frame_encode (&CASES[c].cfg, NULL, frame,
-                                                   octets, want, sizeof want);
+        const size_t n = dp_test_cadu (&CASES[c].cfg, NULL, frame, octets,
+                                       want, sizeof want);
         DP_REQUIRE_MSG (n != 0, CASES[c].what);
 
         dp_wfm_frame_desc_t d;
@@ -964,14 +966,14 @@ main (void)
     int seam_ok = 1;
     for (int f = 0; f < 2; f++)
       {
-        dp_ccsds_tm_frame_encode (&cfg, &ca, frame, octets, want, nsym);
+        dp_test_cadu (&cfg, &ca, frame, octets, want, nsym);
         if (dp_wfm_frame_assemble (&d, &ops, got, nsym) != nsym
             || memcmp (got, want, nsym) != 0)
           seam_ok = 0;
       }
     DP_CHECK_MSG (seam_ok, "3.3.2: a carried register must give the same "
-                           "stream through the description as through the "
-                           "assembler, frame 2 included");
+                           "stream through the description as in the "
+                           "standard's order, frame 2 included");
   }
 
   /* ── 16. the scoring path: undo the same spans, and report ─────────────────
@@ -1181,9 +1183,7 @@ main (void)
     };
     static uint8_t frame[NB]; /* zeros: the sequence IS the output */
     static uint8_t out[32 + NB * 8];
-    DP_REQUIRE (
-        dp_ccsds_tm_frame_encode (&cfg, NULL, frame, NB, out, sizeof out)
-        == sizeof out);
+    DP_REQUIRE (code (&cfg, NULL, frame, NB, out, sizeof out) == sizeof out);
     DP_CHECK_MSG (memcmp (out, asm_published, sizeof asm_published) == 0,
                   "randomise = 2: the marker is still unrandomised");
     DP_CHECK_MSG (memcmp (out + 32, legacy40, sizeof legacy40) == 0,
@@ -1209,17 +1209,17 @@ main (void)
       zeros &= back[i] == 0u;
     DP_CHECK_MSG (!zeros, "a 10.4.1 decode does not recover a legacy CADU");
 
-    /* describe agrees with encode, bit for bit, through the stage table */
+    /* and it is the frame coded in the standard's order, bit for bit */
     static uint8_t      fbits[NB * 8];
     dp_wfm_frame_desc_t d;
     DP_REQUIRE (dp_ccsds_tm_frame_describe (&cfg, NB, fbits, &d) == 0);
     dp_wfm_frame_ops_t ops;
     dp_ccsds_tm_frame_ops (&ops, NULL);
     static uint8_t via[32 + NB * 8];
-    DP_REQUIRE (dp_wfm_frame_assemble (&d, &ops, via, sizeof via)
+    DP_REQUIRE (dp_test_cadu (&cfg, NULL, frame, NB, via, sizeof via)
                 == sizeof via);
     DP_CHECK_MSG (memcmp (via, out, sizeof out) == 0,
-                  "randomise = 2: describe's frame is encode's frame");
+                  "randomise = 2: the described frame is the reference's");
 
     /* With the outer code in the path: a real payload round-trips. */
     const dp_ccsds_tm_frame_cfg_t rs = {
@@ -1229,8 +1229,7 @@ main (void)
     for (size_t i = 0; i < sizeof info; i++)
       info[i] = (uint8_t)(i * 37u + 11u);
     static uint8_t cadu[32 + DP_CCSDS_TM_RS_N * 8];
-    DP_REQUIRE (dp_ccsds_tm_frame_encode (&rs, NULL, info, sizeof info, cadu,
-                                          sizeof cadu)
+    DP_REQUIRE (code (&rs, NULL, info, sizeof info, cadu, sizeof cadu)
                 == sizeof cadu);
     DP_CHECK (
         undo (&rs, cadu, sizeof cadu, info_back, sizeof info_back).verdict
@@ -1246,10 +1245,8 @@ main (void)
         b.randomise               = bad[k];
         DP_CHECK_MSG (dp_ccsds_tm_frame_layout (&b, NB, NULL) == 0,
                       "layout refuses a randomise outside 0..2");
-        DP_CHECK_MSG (
-            dp_ccsds_tm_frame_encode (&b, NULL, frame, NB, out, sizeof out)
-                == 0,
-            "encode refuses a randomise outside 0..2");
+        DP_CHECK_MSG (code (&b, NULL, frame, NB, out, sizeof out) == 0,
+                      "no frame is coded with a randomise outside 0..2");
         DP_CHECK_MSG (dp_ccsds_tm_frame_describe (&b, NB, fbits, &d) != 0,
                       "describe, and with it the check, refuses one "
                       "outside 0..2");

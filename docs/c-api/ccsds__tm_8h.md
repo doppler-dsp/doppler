@@ -166,7 +166,7 @@ transfer frame
 
 
 
-The ASM is the reason the assembler reports a span per stage ([**dp\_ccsds\_tm\_frame\_layout\_t**](structdp__ccsds__tm__frame__layout__t.md), in [**ccsds\_tm\_frame.h**](ccsds__tm__frame_8h.md)) rather than a stage order. The randomiser is scoped to "the codeblock, codeword, or Transfer Frame" (10.4.2) and the ASM merely _precedes_ the codeblock (9.4.1), so it falls outside — stated outright in a NOTE: \*"The ASM was not randomized and is
+The ASM is the reason the frame layer reports a span per stage ([**dp\_ccsds\_tm\_frame\_layout\_t**](structdp__ccsds__tm__frame__layout__t.md), in [**ccsds\_tm\_frame.h**](ccsds__tm__frame_8h.md)) rather than a stage order. The randomiser is scoped to "the codeblock, codeword, or Transfer Frame" (10.4.2) and the ASM merely _precedes_ the codeblock (9.4.1), so it falls outside — stated outright in a NOTE: \*"The ASM was not randomized and is
 not derandomized."\* A chain of optional stages applied to "the frame" is therefore wrong at exactly one stage boundary and right everywhere else.
 
 
@@ -181,7 +181,7 @@ Bit convention: every function here takes and returns **unpacked** bits, one per
 
 
 
-**See also:** [**ccsds\_tm\_frame.h**](ccsds__tm__frame_8h.md) for the assembler, which is where the four stages meet and where the packed/unpacked boundary is crossed. 
+**See also:** [**ccsds\_tm\_frame.h**](ccsds__tm__frame_8h.md) for the frame's description, which is where the four stages meet and where the packed/unpacked boundary is crossed. 
 
 
 

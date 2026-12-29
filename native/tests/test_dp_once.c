@@ -11,8 +11,8 @@
  * 1. The FIRST use of every table, from several threads at once, in a fresh
  *    process (this is the first thing the program does). Every thread's
  *    output must equal a serial reference built afterwards: an AWGN draw, an
- *    LO tone, a resampled click, a whole CCSDS frame, encoded (the R-S
- *    tables) and described (the marker's bits), and a CCSDS 415 frame put
+ *    LO tone, a resampled click, a whole CCSDS frame, described (the
+ *    marker's bits) and assembled (the R-S tables), and a CCSDS 415 frame put
  *    together from the shared description. Under `make test-tsan` a
  *    guard that is not a happens-before edge is reported even when the
  *    outputs happen to agree, which is the proof: put a plain flag back in
@@ -24,7 +24,6 @@
 #include "doppler/ccsds/ccsds_415_frame.h"
 #include "doppler/ccsds_tm/ccsds_tm.h"
 #include "doppler/ccsds_tm/ccsds_tm_frame.h"
-#include "doppler/conv/conv_core.h"
 #include "doppler/dp_once.h"
 #include "doppler/dp_thread.h"
 #include "doppler/lo/lo_core.h"
@@ -72,13 +71,11 @@ barrier (void)
 }
 
 static void
-info_block (uint8_t *frame, uint8_t *bits)
+info_block (uint8_t *bits)
 {
   for (size_t i = 0; i < DP_CCSDS_TM_RS_K; i++)
-    frame[i] = (uint8_t)(i * 7u + 1u);
-  for (size_t i = 0; i < DP_CCSDS_TM_RS_K; i++)
     for (unsigned b = 0; b < 8u; b++)
-      bits[i * 8u + b] = (uint8_t)((frame[i] >> (7u - b)) & 1u);
+      bits[i * 8u + b] = (uint8_t)(((i * 7u + 1u) >> (7u - b)) & 1u);
 }
 
 /* One thread's first use of all six tables. */
@@ -106,18 +103,19 @@ first_use (job_t *j)
   dp_awgn_destroy (g);
   dp_lo_destroy (l);
 
-  uint8_t             frame[DP_CCSDS_TM_RS_K], bits[DP_CCSDS_TM_RS_K * 8u];
+  uint8_t             bits[DP_CCSDS_TM_RS_K * 8u];
   dp_wfm_frame_desc_t d;
-  dp_conv_enc_t       enc;
-  info_block (frame, bits);
-  dp_conv_enc_init (&enc);
-  j->nsym = dp_ccsds_tm_frame_encode (&CFG, &enc, frame, DP_CCSDS_TM_RS_K,
-                                      j->sym, MAX_SYM);
-  if (dp_ccsds_tm_frame_describe (&CFG, DP_CCSDS_TM_RS_K, bits, &d) == 0
-      && d.field[0].seq.bits)
-    memcpy (j->marker, d.field[0].seq.bits, sizeof j->marker);
-  else
-    j->ok = 0;
+  dp_wfm_frame_ops_t  ops;
+  info_block (bits);
+  if (dp_ccsds_tm_frame_describe (&CFG, DP_CCSDS_TM_RS_K, bits, &d) != 0
+      || !d.field[0].seq.bits)
+    {
+      j->ok = 0;
+      return;
+    }
+  memcpy (j->marker, d.field[0].seq.bits, sizeof j->marker);
+  dp_ccsds_tm_frame_ops (&ops, NULL);
+  j->nsym = dp_wfm_frame_assemble (&d, &ops, j->sym, MAX_SYM);
 
   j->d415 = dp_ccsds_415_frame_default ();
   j->n415 = dp_wfm_frame_assemble_data (j->d415, NULL, bits, j->f415,
@@ -166,7 +164,7 @@ check_first_use_from_many_threads (void)
           "as a serial one does: its bank was whole");
       DP_CHECK_MSG (jobs[i].nsym == ref.nsym && ref.nsym > 0
                         && memcmp (jobs[i].sym, ref.sym, ref.nsym) == 0,
-                    "a CCSDS frame encoded first, concurrently, equals a "
+                    "a CCSDS frame assembled first, concurrently, equals a "
                     "serial one: its Reed-Solomon tables were whole");
       DP_CHECK_MSG (memcmp (jobs[i].marker, ref.marker, sizeof ref.marker)
                         == 0,

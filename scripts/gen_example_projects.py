@@ -16,7 +16,9 @@ So the page is GENERATED from the project, and *is* the code:
    a ``doc-version`` region, so ``gen_doc_versions.py`` re-stamps it on every
    release and this script writes the same version it would. A README that
    fetches its project itself (:data:`FETCHES`) has the only copy of the
-   command, and its page no such block,
+   command, and its page no such block. Where the project borrows files
+   (:func:`shared_files`), this script writes that command into the README,
+   from the list,
 3. the README's body, included from between the README's own
    ``<!-- --8<-- [start:body] -->`` and ``[end:body]`` markers (invisible on
    GitHub), so the doc-snippet gates still see each fence as the project's
@@ -42,6 +44,7 @@ Usage
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -106,6 +109,8 @@ def tracked(root: Path, folder: str) -> list[str]:
 
 
 BUILD_FILES = ("CMakeLists.txt", "Makefile")
+# What a build or a run needs, as opposed to a project's own packaging.
+SOURCE_EXTS = (".c", ".cc", ".cpp", ".h", ".hpp", ".py")
 
 
 def projects(root: Path = ROOT) -> list[str]:
@@ -164,6 +169,84 @@ def project_files(root: Path, name: str) -> list[str]:
             f,
         ),
     )
+
+
+SHARED = "shared-files.txt"
+
+
+def shared_files(root: Path, name: str) -> list[str]:
+    """The files a project borrows from another, repo-relative.
+
+    ``shared-files.txt`` in the project's folder names them: a line
+    ``from <the other project's folder, relative to this one>``, then one
+    file name a line. The files have one home, the other project; the
+    command that fetches this one unpacks them beside its own files.
+    Empty for a project without the list.
+    """
+    lst = root / PROJECTS / name / SHARED
+    if not lst.exists():
+        return []
+    home, names = "", []
+    for line in lst.read_text(encoding="utf-8").splitlines():
+        if line.startswith("from "):
+            home = posixpath.normpath(f"{PROJECTS}/{name}/{line[5:].strip()}")
+        elif line.strip() and not line.startswith("#"):
+            names.append(line.strip())
+    return [f"{home}/{n}" for n in names]
+
+
+def shared_problems(root: Path = ROOT) -> list[str]:
+    """What is wrong with each project's list of borrowed files.
+
+    A source file added to the lending project and not to the list would
+    leave the borrowing one unable to build, which nobody would see before
+    a release; a file on the list that is gone would do the same. And both
+    folders unpack to one, so a name in both would be one overwriting the
+    other.
+    """
+    out = []
+    for name in projects(root):
+        want = shared_files(root, name)
+        if not want:
+            continue
+        lst = f"{PROJECTS}/{name}/{SHARED}"
+        home = want[0].rsplit("/", 1)[0]
+        have = tracked(root, home + "/")
+        for f in have:
+            if f.endswith(SOURCE_EXTS) and f not in want:
+                out.append(f"{lst} does not list {f.rsplit('/', 1)[1]}: {f}")
+        mine = {
+            f.rsplit("/", 1)[1] for f in tracked(root, lst[: -len(SHARED)])
+        }
+        for f in want:
+            base = f.rsplit("/", 1)[1]
+            if f not in have:
+                out.append(f"{lst} lists {base}, and {home}/ has none")
+            if base in mine:
+                out.append(f"{lst} lists {base}, which the project has too")
+        # The command strips as many folders from both, down to the last one.
+        mine_at = f"{PROJECTS}/{name}"
+        if (home.count("/"), home.rsplit("/", 1)[1]) != (
+            mine_at.count("/"),
+            mine_at.rsplit("/", 1)[1],
+        ):
+            out.append(f"{lst}: {home}/ would not unpack into the project")
+    return out
+
+
+def windows_fetch(root: Path, name: str, url: str, top: str) -> list[str]:
+    """The fetch command of a project for Windows, whose curl.exe and
+    tar.exe take the same options; a PowerShell pipe would break the bytes,
+    so the archive goes through a file."""
+    depth = f"{PROJECTS}/{name}".count("/") + 1
+    lines = [
+        f"curl.exe -fsSL -o doppler.tar.gz {url}",
+        f"tar.exe -xzf doppler.tar.gz --strip-components={depth}",
+        f"  {top}/{PROJECTS}/{name}",
+        *(f"  {top}/{f}" for f in shared_files(root, name)),
+    ]
+    tar = [f"{x} `" for x in lines[1:-1]] + [lines[-1]]
+    return [lines[0], *tar, "Remove-Item doppler.tar.gz"]
 
 
 def language(path: str) -> str:
@@ -249,6 +332,15 @@ def render_page(root: Path, name: str) -> str:
             "",
         ]
         return _with_files(out, root, name, folder)
+    url = f"{REPO_URL}/archive/refs/tags/v{v}.tar.gz"
+    fetch = [
+        NO_EXEC,
+        "```sh",
+        f"curl -fsSL {url} \\",
+        f"  | tar -xz --strip-components={folder.count('/') + 1} "
+        f"doppler-{v}/{folder}",
+        "```",
+    ]
     out = [
         BANNER,
         "",
@@ -263,12 +355,7 @@ def render_page(root: Path, name: str) -> str:
         "",
         "<!-- doc-version:start -->",
         "",
-        NO_EXEC,
-        "```sh",
-        f"curl -fsSL {REPO_URL}/archive/refs/tags/v{v}.tar.gz \\",
-        f"  | tar -xz --strip-components={folder.count('/') + 1} "
-        f"doppler-{v}/{folder}",
-        "```",
+        *fetch,
         "",
         f"Or browse [`{folder}/`]({REPO_URL}/tree/v{v}/{folder}).",
         "",
@@ -284,8 +371,12 @@ def render_page(root: Path, name: str) -> str:
 
 def _with_files(out: list[str], root: Path, name: str, folder: str) -> str:
     """``out`` with one tab per project file appended, as the page ends."""
-    for f in project_files(root, name):
-        rel = f[len(folder) + 1 :]
+    for f in project_files(root, name) + shared_files(root, name):
+        rel = (
+            f.rsplit("/", 1)[1]
+            if f[: len(folder)] != folder
+            else (f[len(folder) + 1 :])
+        )
         try:
             text = (root / f).read_text(encoding="utf-8")
         except UnicodeDecodeError:
@@ -309,10 +400,36 @@ def _with_files(out: list[str], root: Path, name: str, folder: str) -> str:
     return "\n".join(out).rstrip("\n") + "\n"
 
 
+WINDOWS_FETCH = re.compile(
+    r"^curl\.exe .*?^Remove-Item doppler\.tar\.gz$", re.M | re.S
+)
+
+
+def windows_readme(root: Path, name: str) -> str:
+    """The README of a project with shared files, its fetch command written
+    from the list: the only part of a README that is generated."""
+    path = root / PROJECTS / name / "README.md"
+    v = current_version(root)
+    url = f"{REPO_URL}/archive/refs/tags/v{v}.tar.gz"
+    lines = "\n".join(windows_fetch(root, name, url, f"doppler-{v}"))
+    text, n = WINDOWS_FETCH.subn(
+        lambda _: lines, path.read_text(encoding="utf-8")
+    )
+    if n != 1:
+        raise SystemExit(
+            f"{PROJECTS}/{name}/README.md: {n} fetch commands (curl.exe ... "
+            "Remove-Item doppler.tar.gz), want 1 to write the shared files in"
+        )
+    return text
+
+
 def render(root: Path = ROOT) -> dict[str, str]:
-    """``{repo-relative page path: text}`` for every project."""
+    """``{repo-relative path: text}``: every project's page, and the README
+    of one with shared files."""
     out: dict[str, str] = {}
     for n in projects(root):
+        if shared_files(root, n):
+            out[f"{PROJECTS}/{n}/README.md"] = windows_readme(root, n)
         rel = f"{PAGES}/{n}.md"
         # The page is all includes, which GitHub cannot fill in.
         out[rel] = with_link(render_page(root, n), site_url(root, rel))
@@ -385,7 +502,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {rel}", file=sys.stderr)
             for line in missing_files():
                 print(f"  {line}", file=sys.stderr)
-        problems = page_problems()
+        problems = page_problems() + shared_problems()
         if problems:
             print("Example-project pages:", file=sys.stderr)
             for line in problems:

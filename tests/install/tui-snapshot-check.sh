@@ -37,7 +37,8 @@ rows=(
     "Polarity|(normal|inverted)"
     "Symbol slips|$count"
 )
-display="$(sed -e 's/\x1b\[[0-9;?]*[a-zA-Z]//g; s/\r$//' "$out" | grep -E '^[╭│╰]|^ ━')" \
+text="$(sed -e 's/\x1b\[[0-9;?]*[a-zA-Z]//g; s/\r$//' "$out")"
+display="$(grep -E '^[╭│╰]|^ ━' <<<"$text")" \
     || die "no display in $out"
 while IFS= read -r line; do
     [ "${#line}" -eq 78 ] || die "a line of ${#line} columns, not 78: $line"
@@ -61,6 +62,11 @@ for i in "${!bars[@]}"; do
         || die "the progress line moves: $places, then $now"
     places="$now"
 done
+# One panel under the other: with \r\r\n for a line's end, as Windows writes
+# FTXUI's own \r\n, every other line reads as blank.
+n="$({ grep -A1 '^ CCSDS 415 receiver ' <<<"$text" || true; } \
+    | grep -c '^╭─Signal' || true)"
+[ "$n" -eq "$want" ] || die "the display is not single-spaced"
 plain="$(tr '\n' '~' <<<"$display" | sed -e 's/[│╭╮╰╯─]/ /g' | tr '~' '\n')"
 for r in "${rows[@]}"; do
     label="${r%%|*}"

@@ -334,6 +334,8 @@ as an extension and MSVC does not. So it builds with:
 - **GCC**: 8.5 (EL8, the RPM's toolchain), 13.3 (Ubuntu) and Fedora's,
     each in CI;
 - **Clang**: 21.1.8, by hand, not in CI (#3347);
-- **not MSVC**, so not the Windows build doppler itself has.
+- **clang-cl**: on Windows, in CI, as
+    [the Windows project](https://doppler-dsp.github.io/doppler/example-projects/windows-consumer/ccsds-415/);
+- **not MSVC**'s own `cl.exe`.
 
 <!-- --8<-- [end:body] -->

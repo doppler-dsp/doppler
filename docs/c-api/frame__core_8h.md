@@ -384,7 +384,7 @@ int dp_frame_add_stage (
 
 
 * `state` A frame from [**dp\_frame\_create\_desc**](frame__core_8h.md#function-dp_frame_create_desc). 
-* `kind` stage kind: a [**dp\_wfm\_stage\_kind\_t**](wfm__frame_8h.md#enum-dp_wfm_stage_kind_t) value (0=crc16…4=interleave), or a caller's own from `DP_WFM_STAGE_USER` (0x1000) up, whose kernel then has to reach the assembler through its ops table. 
+* `kind` stage kind: a [**dp\_wfm\_stage\_kind\_t**](wfm__frame_8h.md#enum-dp_wfm_stage_kind_t) value (0=crc16…5=bch), or a caller's own from `DP_WFM_STAGE_USER` (0x1000) up, whose kernel then has to reach the assembler through its ops table. 
 * `first_field` First field covered. 
 * `n_fields` Fields covered; 0 = the stage does not run. 
 * `depth` Interleaving depth, for an outer code. 

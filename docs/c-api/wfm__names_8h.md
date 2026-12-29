@@ -52,7 +52,7 @@ _The one C home for the waveform enum name tables._ [More...](#detailed-descript
 |  const char \*const | [**DP\_PULSE\_NAMES**](#variable-dp_pulse_names)   = `{ "rect", "rrc" }`<br> |
 |  const char \*const | [**DP\_SEED\_ADVANCE\_NAMES**](#variable-dp_seed_advance_names)   = `{ "none", "noise", "all" }`<br> |
 |  const char \*const | [**DP\_SEQ\_KIND\_NAMES**](#variable-dp_seq_kind_names)   = `{ "literal", "pn", "gold", "dotted", "data" }`<br> |
-|  const char \*const | [**DP\_STAGE\_KIND\_NAMES**](#variable-dp_stage_kind_names)   = `{ "crc16", "rs", "randomise", "conv", "interleave" }`<br> |
+|  const char \*const | [**DP\_STAGE\_KIND\_NAMES**](#variable-dp_stage_kind_names)   = `/* multi line expression */`<br> |
 |  const char \*const | [**DP\_STYPE\_NAMES**](#variable-dp_stype_names)   = `/* multi line expression */`<br> |
 |  const char \*const | [**DP\_TYPE\_NAMES**](#variable-dp_type_names)   = `/* multi line expression */`<br> |
 
@@ -102,7 +102,7 @@ _The one C home for the waveform enum name tables._ [More...](#detailed-descript
 | ---: | :--- |
 | define  | [**DP\_N\_OFDM\_CONSTELLATIONS**](wfm__names_8h.md#define-dp_n_ofdm_constellations)  `6`<br> |
 | define  | [**DP\_N\_OFDM\_STANDARDS**](wfm__names_8h.md#define-dp_n_ofdm_standards)  `3`<br> |
-| define  | [**DP\_N\_STAGE\_KINDS**](wfm__names_8h.md#define-dp_n_stage_kinds)  `5`<br> |
+| define  | [**DP\_N\_STAGE\_KINDS**](wfm__names_8h.md#define-dp_n_stage_kinds)  `6`<br> |
 | define  | [**DP\_N\_STYPES**](wfm__names_8h.md#define-dp_n_stypes)  `10`<br> |
 | define  | [**DP\_N\_TYPES**](wfm__names_8h.md#define-dp_n_types)  `10`<br> |
 | define  | [**DP\_OFDM\_CONSTELLATION\_AUTO**](wfm__names_8h.md#define-dp_ofdm_constellation_auto)  `4`<br> |
@@ -396,7 +396,7 @@ Entries in DP\_OFDM\_STANDARD\_NAMES.
 ### define DP\_N\_STAGE\_KINDS 
 
 ```C++
-#define DP_N_STAGE_KINDS `5`
+#define DP_N_STAGE_KINDS `6`
 ```
 
 

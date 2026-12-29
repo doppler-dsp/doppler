@@ -1525,17 +1525,17 @@ class Frame:
     ) -> int:
         """Append one transform and -- the load-bearing part -- the span of
         fields it covers. `kind` is a stage kind: `STAGE_CRC16`, `STAGE_RS`,
-        `STAGE_RANDOMISE`, `STAGE_CONV`, `STAGE_INTERLEAVE` from `doppler.wfm`,
-        or a caller's own from `STAGE_USER` up. It stays an INT rather than a
-        name because the kind is an open `uint32_t` a caller extends -- the
-        constants are generated from the C enum, so there is nothing to
-        transcribe. `n_fields = 0` means the stage does not run. A stage that
-        inherited whatever ran before it is the representation that cannot
-        express a CCSDS CADU, where the marker is covered by the inner code and
-        by neither the outer code nor the randomiser. `unit_bits` applies to
-        `interleave` alone and is the bits per permuted unit (0 reads as 1);
-        its ROW count is `depth` and its column count is derived from the span
-        the stage covers.
+        `STAGE_RANDOMISE`, `STAGE_CONV`, `STAGE_INTERLEAVE`, `STAGE_BCH` from
+        `doppler.wfm`, or a caller's own from `STAGE_USER` up. It stays an INT
+        rather than a name because the kind is an open `uint32_t` a caller
+        extends -- the constants are generated from the C enum, so there is
+        nothing to transcribe. `n_fields = 0` means the stage does not run. A
+        stage that inherited whatever ran before it is the representation that
+        cannot express a CCSDS CADU, where the marker is covered by the inner
+        code and by neither the outer code nor the randomiser. `unit_bits`
+        applies to `interleave` alone and is the bits per permuted unit (0
+        reads as 1); its ROW count is `depth` and its column count is derived
+        from the span the stage covers.
 
         n_fields is the load-bearing part and 0 means the stage does not run. A
         stage that inherited "everything before me" instead of declaring its
@@ -1545,8 +1545,8 @@ class Frame:
         Parameters
         ----------
         kind : int, default 0
-            stage kind: a dp_wfm_stage_kind_t value (0=crc16…4=interleave), or
-            a caller's own from `DP_WFM_STAGE_USER` (0x1000) up, whose kernel
+            stage kind: a dp_wfm_stage_kind_t value (0=crc16…5=bch), or a
+            caller's own from `DP_WFM_STAGE_USER` (0x1000) up, whose kernel
             then has to reach the assembler through its ops table.
         first_field : int, default 0
             First field covered.
@@ -2833,17 +2833,17 @@ class FrameDesc:
     ) -> int:
         """Append one transform and -- the load-bearing part -- the span of
         fields it covers. `kind` is a stage kind: `STAGE_CRC16`, `STAGE_RS`,
-        `STAGE_RANDOMISE`, `STAGE_CONV`, `STAGE_INTERLEAVE` from `doppler.wfm`,
-        or a caller's own from `STAGE_USER` up. It stays an INT rather than a
-        name because the kind is an open `uint32_t` a caller extends -- the
-        constants are generated from the C enum, so there is nothing to
-        transcribe. `n_fields = 0` means the stage does not run. A stage that
-        inherited whatever ran before it is the representation that cannot
-        express a CCSDS CADU, where the marker is covered by the inner code and
-        by neither the outer code nor the randomiser. `unit_bits` applies to
-        `interleave` alone and is the bits per permuted unit (0 reads as 1);
-        its ROW count is `depth` and its column count is derived from the span
-        the stage covers.
+        `STAGE_RANDOMISE`, `STAGE_CONV`, `STAGE_INTERLEAVE`, `STAGE_BCH` from
+        `doppler.wfm`, or a caller's own from `STAGE_USER` up. It stays an INT
+        rather than a name because the kind is an open `uint32_t` a caller
+        extends -- the constants are generated from the C enum, so there is
+        nothing to transcribe. `n_fields = 0` means the stage does not run. A
+        stage that inherited whatever ran before it is the representation that
+        cannot express a CCSDS CADU, where the marker is covered by the inner
+        code and by neither the outer code nor the randomiser. `unit_bits`
+        applies to `interleave` alone and is the bits per permuted unit (0
+        reads as 1); its ROW count is `depth` and its column count is derived
+        from the span the stage covers.
 
         n_fields is the load-bearing part and 0 means the stage does not run. A
         stage that inherited "everything before me" instead of declaring its
@@ -2853,8 +2853,8 @@ class FrameDesc:
         Parameters
         ----------
         kind : int, default 0
-            stage kind: a dp_wfm_stage_kind_t value (0=crc16…4=interleave), or
-            a caller's own from `DP_WFM_STAGE_USER` (0x1000) up, whose kernel
+            stage kind: a dp_wfm_stage_kind_t value (0=crc16…5=bch), or a
+            caller's own from `DP_WFM_STAGE_USER` (0x1000) up, whose kernel
             then has to reach the assembler through its ops table.
         first_field : int, default 0
             First field covered.
@@ -4064,17 +4064,17 @@ class Ccsds415Frame:
     ) -> int:
         """Append one transform and -- the load-bearing part -- the span of
         fields it covers. `kind` is a stage kind: `STAGE_CRC16`, `STAGE_RS`,
-        `STAGE_RANDOMISE`, `STAGE_CONV`, `STAGE_INTERLEAVE` from `doppler.wfm`,
-        or a caller's own from `STAGE_USER` up. It stays an INT rather than a
-        name because the kind is an open `uint32_t` a caller extends -- the
-        constants are generated from the C enum, so there is nothing to
-        transcribe. `n_fields = 0` means the stage does not run. A stage that
-        inherited whatever ran before it is the representation that cannot
-        express a CCSDS CADU, where the marker is covered by the inner code and
-        by neither the outer code nor the randomiser. `unit_bits` applies to
-        `interleave` alone and is the bits per permuted unit (0 reads as 1);
-        its ROW count is `depth` and its column count is derived from the span
-        the stage covers.
+        `STAGE_RANDOMISE`, `STAGE_CONV`, `STAGE_INTERLEAVE`, `STAGE_BCH` from
+        `doppler.wfm`, or a caller's own from `STAGE_USER` up. It stays an INT
+        rather than a name because the kind is an open `uint32_t` a caller
+        extends -- the constants are generated from the C enum, so there is
+        nothing to transcribe. `n_fields = 0` means the stage does not run. A
+        stage that inherited whatever ran before it is the representation that
+        cannot express a CCSDS CADU, where the marker is covered by the inner
+        code and by neither the outer code nor the randomiser. `unit_bits`
+        applies to `interleave` alone and is the bits per permuted unit (0
+        reads as 1); its ROW count is `depth` and its column count is derived
+        from the span the stage covers.
 
         n_fields is the load-bearing part and 0 means the stage does not run. A
         stage that inherited "everything before me" instead of declaring its
@@ -4084,8 +4084,8 @@ class Ccsds415Frame:
         Parameters
         ----------
         kind : int, default 0
-            stage kind: a dp_wfm_stage_kind_t value (0=crc16…4=interleave), or
-            a caller's own from `DP_WFM_STAGE_USER` (0x1000) up, whose kernel
+            stage kind: a dp_wfm_stage_kind_t value (0=crc16…5=bch), or a
+            caller's own from `DP_WFM_STAGE_USER` (0x1000) up, whose kernel
             then has to reach the assembler through its ops table.
         first_field : int, default 0
             First field covered.
@@ -5321,8 +5321,9 @@ class FrameReader:
         """The frames the last push() gave out, one row each, in the order they
         ended.
 
-        `corrected` and `symbols` say how much an outer code had to repair.
-        They rise before frames are lost, which `passed` alone does not show.
+        `corrected` and `symbols` say how much a block code (Reed-Solomon or
+        BCH, which corrects one error a codeword) had to repair. They rise
+        before frames are lost, which `passed` alone does not show.
 
         Parameters
         ----------
@@ -5350,7 +5351,7 @@ class FrameReader:
             checked : int
                 stages undone, as FrameCheck has it
             units : int
-                checks made: one a CRC, one an outer codeword; 0 when nothing in the frame can be checked
+                checks made: one a CRC, one a codeword; 0 when nothing in the frame can be checked
             ok : int
                 checks that came out good
             corrected : int

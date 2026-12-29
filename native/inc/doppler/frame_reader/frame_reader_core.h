@@ -70,7 +70,7 @@ typedef struct
                            of the marker included                        */
   uint64_t data_bits; /**< bits in its data field, 0 without one         */
   uint32_t checked;   /**< stages undone, as FrameCheck has it           */
-  uint32_t units;     /**< checks made: one a CRC, one an outer codeword;
+  uint32_t units;     /**< checks made: one a CRC, one a codeword;
                            0 when nothing in the frame can be checked    */
   uint32_t ok;        /**< checks that came out good                     */
   uint32_t corrected; /**< codewords that needed and received repair     */
@@ -266,7 +266,8 @@ size_t dp_frame_reader_frames_max_out (const dp_frame_reader_state_t *state);
  * @brief The frames the last push() gave out, one row each, in the order
  * they ended.
  *
- * `corrected` and `symbols` say how much an outer code had to repair. They
+ * `corrected` and `symbols` say how much a block code (Reed-Solomon or
+ * BCH, which corrects one error a codeword) had to repair. They
  * rise before frames are lost, which `passed` alone does not show.
  *
  * @param state    the reader.

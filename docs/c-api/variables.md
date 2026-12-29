@@ -25,6 +25,8 @@
 * **dp\_acc\_trace\_mode\_t** ([**acc\_trace\_core.h**](acc__trace__core_8h.md))
 * **dp\_async\_dsss\_rx\_state\_t** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **dp\_wait\_status\_t** ([**buffer.h**](buffer_8h.md))
+* **dp\_CCSDS\_TC\_BCH** ([**ccsds\_tc.h**](ccsds__tc_8h.md))
+* **dp\_CCSDS\_TC\_RAND** ([**ccsds\_tc.h**](ccsds__tc_8h.md))
 * **dp\_CCSDS\_TM\_CONV** ([**ccsds\_tm.h**](ccsds__tm_8h.md))
 * **dp\_CCSDS\_TM\_RAND** ([**ccsds\_tm.h**](ccsds__tm_8h.md))
 * **dp\_CCSDS\_TM\_RAND\_LEGACY** ([**ccsds\_tm.h**](ccsds__tm_8h.md))

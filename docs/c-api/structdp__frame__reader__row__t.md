@@ -265,7 +265,7 @@ uint32_t dp_frame_reader_row_t::units;
 
 
 
-checks made: one a CRC, one an outer codeword; 0 when nothing in the frame can be checked 
+checks made: one a CRC, one a codeword; 0 when nothing in the frame can be checked 
  
 
 

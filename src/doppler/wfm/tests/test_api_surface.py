@@ -75,6 +75,7 @@ COVERAGE: dict[str, str] = {
     "STAGE_RS": "test_stage_kinds.py",
     "STAGE_RANDOMISE": "test_stage_kinds.py",
     "STAGE_CONV": "test_stage_kinds.py",
+    "STAGE_BCH": "test_stage_kinds.py",
     "STAGE_INTERLEAVE": "test_stage_kinds.py",
     "STAGE_USER": "test_stage_kinds.py",
     # stimulus engine (component cache) — dedicated suite in test_plan.py

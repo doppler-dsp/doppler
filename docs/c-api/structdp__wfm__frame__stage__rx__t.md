@@ -38,6 +38,7 @@ _What undoing one stage found._ [More...](#detailed-description)
 | ---: | :--- |
 |  int | [**checked**](#variable-checked)  <br> |
 |  unsigned | [**corrected**](#variable-corrected)  <br> |
+|  unsigned | [**leading**](#variable-leading)  <br> |
 |  unsigned | [**ok**](#variable-ok)  <br> |
 |  unsigned | [**symbols**](#variable-symbols)  <br> |
 |  unsigned | [**units**](#variable-units)  <br> |
@@ -128,6 +129,23 @@ unsigned dp_wfm_frame_stage_rx_t::corrected;
 
 how many needed and received repair 
  
+
+
+        
+
+<hr>
+
+
+
+### variable leading 
+
+```C++
+unsigned dp_wfm_frame_stage_rx_t::leading;
+```
+
+
+
+Units that are good from the start of the span up to the first bad one, so a receiver knows whether the bits it needs first are right when a later unit failed. [**dp\_wfm\_frame\_check**](wfm__frame_8h.md#function-dp_wfm_frame_check) sets it to `units` when all are good. When one is not, it is what the kernel says: 0 from one whose units do not follow each other in the span, as interleaved codewords do not. 
 
 
         

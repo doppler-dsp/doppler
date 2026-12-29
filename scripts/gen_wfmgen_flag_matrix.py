@@ -230,12 +230,13 @@ FRAMES["cadu_legacy.frame.json"] = json.loads(
     json.dumps(FRAMES["cadu.frame.json"])
 )
 FRAMES["cadu_legacy.frame.json"]["stages"][1]["depth"] = 2
-# ...and with a generator B-6 does not define: refused, never read as 10.4.1
+# ...and with a generator no standard here defines: refused, never read as
+# 10.4.1
 # (doppler#1609 on the description face -- the only face that codes a frame).
-FRAMES["cadu_rand3.frame.json"] = json.loads(
+FRAMES["cadu_rand4.frame.json"] = json.loads(
     json.dumps(FRAMES["cadu.frame.json"])
 )
-FRAMES["cadu_rand3.frame.json"]["stages"][1]["depth"] = 3
+FRAMES["cadu_rand4.frame.json"]["stages"][1]["depth"] = 4
 
 #: Every file a case READS, written by fixtures(). A case's outputs are the
 #: other files in its directory, so this is what tells the two apart.
@@ -800,17 +801,17 @@ def cases() -> list[tuple[str, list[str]]]:
                 "1",
             ],
         ),
-        # A randomise stage naming no generator (depth 3) is refused, exit 2
+        # A randomise stage naming no generator (depth 4) is refused, exit 2
         # -- it used to build 10.4.1's waveform silently (doppler#1609).
         (
-            "err_frame_randomise_depth3",
+            "err_frame_randomise_depth4",
             [
                 "--type",
                 "bits",
                 "--modulation",
                 "bpsk",
                 "--frame",
-                "cadu_rand3.frame.json",
+                "cadu_rand4.frame.json",
                 "--data",
                 _TF_DATA,
                 "--sps",
@@ -1587,7 +1588,7 @@ NUMERIC = [
     ("err_num_off_fraction", "--off", "1.5"),
 ]
 STDERR_PINNED = {name for name, _, _ in NUMERIC} | {
-    "err_frame_randomise_depth3",
+    "err_frame_randomise_depth4",
     # An unknown flag exits 2 as well, so a retirement's exit code alone
     # cannot tell it from a deleted RETIRED row: the sentence naming the
     # replacement is the claim (#1718).

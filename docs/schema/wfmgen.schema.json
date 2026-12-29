@@ -478,7 +478,7 @@
       ]
     },
     "frame_desc": {
-      "description": "The FRAME, as a description, when the source carries one: fields in wire order and stages that each name the span they cover. It is the only way to add a coding stage (crc16, rs, randomise, interleave, conv, or a kind of your own) and how a CCSDS CADU is written. Present, it IS the frame: an unspread preamble beside it is refused, and a sync word or a CRC is a field or a stage of this object -- the keys \"sync\" and \"crc\" are retired and refused, naming \"frame\". When it is absent, acq_code and the data source describe the common frame [preamble x reps | data]. `wfmgen --frame FILE` reads this same object, and `--sync` and `--crc` build one for you. KERNELS are not in here and cannot be: a stage names a KIND, and the code that runs it is a dp_wfm_frame_ops_t entry a caller supplies in C.",
+      "description": "The FRAME, as a description, when the source carries one: fields in wire order and stages that each name the span they cover. It is the only way to add a coding stage (crc16, rs, randomise, interleave, conv, bch, or a kind of your own) and how a CCSDS CADU is written. Present, it IS the frame: an unspread preamble beside it is refused, and a sync word or a CRC is a field or a stage of this object -- the keys \"sync\" and \"crc\" are retired and refused, naming \"frame\". When it is absent, acq_code and the data source describe the common frame [preamble x reps | data]. `wfmgen --frame FILE` reads this same object, and `--sync` and `--crc` build one for you. KERNELS are not in here and cannot be: a stage names a KIND, and the code that runs it is a dp_wfm_frame_ops_t entry a caller supplies in C.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -562,7 +562,8 @@
                       "rs",
                       "randomise",
                       "conv",
-                      "interleave"
+                      "interleave",
+                      "bch"
                     ]
                   },
                   {
@@ -585,7 +586,7 @@
               "depth": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "RS / INTERLEAVE: interleaving depth (for INTERLEAVE, the row count; the column count is derived from the span covered)."
+                "description": "RS / INTERLEAVE: interleaving depth (for INTERLEAVE, the row count; the column count is derived from the span covered). RANDOMISE: which generator, 1 and 2 for CCSDS 131.0-B-6 10.4.1 and 10.4.2, 3 for the 231.0-B-4 uplink; 0 reads as 1."
               },
               "unit_bits": {
                 "type": "integer",

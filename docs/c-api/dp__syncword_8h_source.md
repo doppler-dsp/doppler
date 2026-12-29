@@ -87,20 +87,30 @@ dp_syncword_search_span (const uint8_t *bits, size_t n_bits,
 }
 
 static inline double
-dp_syncword_tail (size_t k, long t)
+dp_syncword_tail_at (size_t k, long t, double ber)
 {
   if (t < 0)
     return 0.0;
-  if ((size_t)t >= k)
+  if ((size_t)t >= k || !(ber > 0.0))
     return 1.0;
+  if (ber >= 1.0)
+    return 0.0;
   const double n    = (double)k;
   const double lgn1 = dp_lgamma (n + 1.0);
-  const double lg2  = n * log (2.0);
+  const double bad  = log (ber);
+  const double good = log1p (-ber);
   double       s    = 0.0;
   for (long i = 0; i <= t; i++)
     s += exp (lgn1 - dp_lgamma ((double)i + 1.0)
-              - dp_lgamma (n - (double)i + 1.0) - lg2);
+              - dp_lgamma (n - (double)i + 1.0) + (double)i * bad
+              + (n - (double)i) * good);
   return s;
+}
+
+static inline double
+dp_syncword_tail (size_t k, long t)
+{
+  return dp_syncword_tail_at (k, t, 0.5);
 }
 
 static inline double
@@ -168,6 +178,28 @@ dp_syncword_stream_errors (const uint8_t *marker, size_t n_marker, double pfa)
       best = (int)t;
     }
   return best;
+}
+
+#define DP_SYNCWORD_REF_BITS 16u
+#define DP_SYNCWORD_REF_ERRORS 1u
+#define DP_SYNCWORD_REF_BER 0.1
+
+static inline int
+dp_syncword_marker_errors (const uint8_t *marker, size_t n_marker, double ber)
+{
+  const int most = dp_syncword_stream_errors (
+      marker, n_marker,
+      dp_syncword_search_pfa (DP_SYNCWORD_REF_BITS, DP_SYNCWORD_REF_ERRORS));
+  const double missed
+      = 1.0
+        - dp_syncword_tail_at (DP_SYNCWORD_REF_BITS,
+                               (long)DP_SYNCWORD_REF_ERRORS, ber);
+  int t = 0;
+  while (t < most
+         && dp_syncword_over (
+             1.0 - dp_syncword_tail_at (n_marker, (long)t, ber), missed))
+    t++;
+  return most < 0 ? -1 : t;
 }
 
 #ifdef __cplusplus

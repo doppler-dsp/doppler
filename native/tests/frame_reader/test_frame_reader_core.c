@@ -933,8 +933,8 @@ test_telemetry_frame (void)
   dp_frame_reader_state_t *r
       = dp_frame_reader_create (&whole, -1, 0, 0.0, &why);
   DP_REQUIRE_MSG (r != NULL, why ? why : "refused");
-  DP_CHECK_MSG (dp_frame_reader_get_max_errors (r) == 5,
-                "five errors in the 32-bit marker");
+  DP_CHECK_MSG (dp_frame_reader_get_max_errors (r) == 3,
+                "three errors in the 32-bit marker");
 
   /* a burst of 80 symbols is repaired and says so; one of 81 is refused */
   static const size_t burst[] = { 0, 40, 80, 81 };
@@ -943,7 +943,7 @@ test_telemetry_frame (void)
       {
         n_s = 0;
         put (tx, NB, inv);
-        for (size_t b = 0; b < 5; b++)
+        for (size_t b = 0; b < 3; b++)
           S[3 + 6 * b] ^= 1u;
         for (size_t o = 0; o < burst[i]; o++)
           S[32 + 8 * (100 + o)] ^= 1u;

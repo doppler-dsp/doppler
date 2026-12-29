@@ -84,11 +84,14 @@ for how, args, key, at, code, says in (
     )
     if how == "q" or not ok:
         print("\n".join(up), repr(text[-600:]), flush=True)
-# In a process without a console, since one can be attached to only one.
+# In a process of its own, since one can be attached to only one console. It
+# lets go of the one it has first: a venv's python.exe starts the real one,
+# which gets a console although the first was started without.
 CLOSE = """
 import ctypes, sys
 k, u = ctypes.windll.kernel32, ctypes.windll.user32
 k.GetConsoleWindow.restype = ctypes.c_void_p
+k.FreeConsole()
 if not k.AttachConsole(int(sys.argv[1])):
     sys.exit(f"AttachConsole: error {k.GetLastError()}")
 w = k.GetConsoleWindow()

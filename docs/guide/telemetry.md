@@ -444,6 +444,8 @@ rx = AsyncDsssReceiver(
     symbol_rate=symbols,
     sample_rate=fs,
     doppler_uncertainty=500.0,
+    cn0_dbhz=55.0,  # a strong signal, so it locks within its 80 ms
+    frame=None,  # symbols only
 )
 tlm = Telemetry()
 rx.set_telemetry(tlm, "rx")

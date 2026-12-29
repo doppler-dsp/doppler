@@ -681,7 +681,7 @@ main (int argc, char **argv)
       if (cls[n] == PBT_ACQ)
         pd.bits[n] = 0;
 
-  const double     cn0 = dp_ccsds_415_cn0 (esn0);
+  const double     cn0 = dp_ccsds_415_cn0 (esn0, DP_CCSDS_415_SYM_TEST);
   dp_air_emitter_t e   = dp_s415_emitter (
       code, fc, f0, rate, cn0,
       has_flag (argc, argv, "--start-on-edge") ? DP_S415_START_ON_EDGE

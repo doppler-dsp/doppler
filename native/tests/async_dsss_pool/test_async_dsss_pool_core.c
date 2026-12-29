@@ -16,6 +16,7 @@
 #include "dp_alloc_inject_test.h"
 #include "dp_chunk_inv.h"
 #include "dp_dsss_test.h"
+#include "dp_gap_frame_test.h"
 #include "dp_rng_test.h"
 #include "dp_s415_test.h"
 #include "dp_state_test.h"
@@ -60,7 +61,7 @@ _pool_span (const uint8_t *code, size_t n, double fade_hold_s, int threads,
   return dp_async_dsss_pool_create (
       code, 1023, n, POOL_CR, POOL_RS, POOL_CR * (double)POOL_SPC, 2, 47.0,
       1e-3, 0.9, span_hz, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, 0.0,
-      fade_hold_s, false, 0.0, 0.0, threads, true);
+      fade_hold_s, false, NULL, 0.0, threads, true, -1, 0, 0.0);
 }
 
 static dp_async_dsss_pool_state_t *
@@ -129,7 +130,7 @@ _test_create_domain (void)
   DP_CHECK (dp_async_dsss_pool_create (
                 NULL, 1023, 2, POOL_CR, POOL_RS, POOL_CR * (double)POOL_SPC, 2,
                 47.0, 1e-3, 0.9, 500.0, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false,
-                100000, 0.0, 0.0, false, 0.0, 0.0, 1, true)
+                100000, 0.0, 0.0, false, NULL, 0.0, 1, true, -1, 0, 0.0)
             == NULL);
   dp_async_dsss_pool_state_t *p
       = _pool (code, DP_ASYNC_DSSS_POOL_MAX_RECEIVERS, 0.0, 0);
@@ -141,7 +142,7 @@ _test_create_domain (void)
   p = dp_async_dsss_pool_create (
       code, 1023, 2, POOL_CR, POOL_RS, POOL_CR * (double)POOL_SPC, 2, 60.0,
       1e-3, 0.9, 5000.0, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0,
-      false, 0.0, 0.0, 0, true);
+      false, NULL, 0.0, 0, true, -1, 0, 0.0);
   DP_REQUIRE (p != NULL && p->rx[0]->acq->search->window_bins > 1);
   for (size_t i = 0; i < p->n_receivers; i++)
     {
@@ -186,7 +187,7 @@ _test_create_domain (void)
       dp_async_dsss_pool_state_t *q = dp_async_dsss_pool_create (
           code, 1023, 2, POOL_CR, POOL_RS, POOL_CR * (double)POOL_SPC, 2, 60.0,
           1e-3, 0.9, 5000.0, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, 0.0,
-          0.0, false, 0.0, 0.0, 2, true);
+          0.0, false, NULL, 0.0, 2, true, -1, 0, 0.0);
       DP_REQUIRE (q != NULL);
       DP_REQUIRE (dp_async_dsss_pool_set_state (q, blob) == DP_OK);
       DP_CHECK (dp_async_dsss_receiver_get_threads (q->search) == 2);
@@ -211,6 +212,7 @@ _test_create_domain (void)
   {
     dp_async_dsss_pool_state_t *one = dp_async_dsss_pool_create_ccsds415 (
         code, 1023, 1, DP_CCSDS_415_FC_LO, 0.3, 1, true, DP_CCSDS_415_FS,
+        DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0,
         NULL);
     DP_REQUIRE (one != NULL);
     DP_REQUIRE (one->search->acq->search->coherent_bins > 1);
@@ -390,10 +392,12 @@ _test_fractional_period_phase (double ratio)
   const double                fs = POOL_FS * ratio;
   dp_async_dsss_pool_state_t *p  = dp_async_dsss_pool_create (
       code, 1023, 3, POOL_CR, POOL_RS, fs, 2, 47.0, 1e-3, 0.9, 500.0, 4, 8, 0,
-      0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false, 0.0, 0.0, 1, true);
+      0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false, NULL, 0.0, 1, true,
+      -1, 0, 0.0);
   dp_async_dsss_receiver_state_t *q = dp_async_dsss_receiver_create (
       code, 1023, POOL_CR, POOL_RS, fs, 2, 47.0, 1e-3, 0.9, 500.0, 4, 8, 0,
-      0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false, 0.0, 0.0, true);
+      0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false, NULL, 0.0, true, -1,
+      0, 0.0);
   DP_REQUIRE (p && q);
   (void)dp_async_dsss_receiver_set_search_only (q, 2);
   const size_t blk   = (size_t)ceil (1023.0 * POOL_SPC * ratio);
@@ -549,10 +553,12 @@ _zone_run (const uint8_t *code, double ratio, double span, int deep,
   const double co = deep ? 450.0 / POOL_RS : 0.0, dr = deep ? 500.0 : 0.0;
   dp_async_dsss_pool_state_t *pn = dp_async_dsss_pool_create (
       code, 1023, 3, POOL_CR, POOL_RS, fs, 2, 47.0, 1e-3, 0.9, span, 4, 8, 0,
-      0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false, co, dr, 1, true);
+      0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false,
+      dp_gap_frame (co, POOL_RS), dr, 1, true, -1, 0, 0.0);
   dp_async_dsss_pool_state_t *po = dp_async_dsss_pool_create (
       code, 1023, 3, POOL_CR, POOL_RS, fs, 2, 47.0, 1e-3, 0.9, span, 4, 8, 0,
-      0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false, co, dr, 1, true);
+      0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false,
+      dp_gap_frame (co, POOL_RS), dr, 1, true, -1, 0, 0.0);
   DP_REQUIRE (pn && po);
   DP_REQUIRE (_zone_today (po) == 0);
   const size_t blk  = (size_t)ceil (1023.0 * POOL_SPC * ratio);
@@ -678,7 +684,7 @@ _test_zone_lists_the_weaker (void)
       r[k] = dp_async_dsss_receiver_create (
           code, 1023, POOL_CR, POOL_RS, POOL_FS, 2, 47.0, 1e-3, 0.9, 5000.0, 4,
           8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false,
-          450.0 / POOL_RS, 500.0, true);
+          dp_gap_frame (450.0 / POOL_RS, POOL_RS), 500.0, true, -1, 0, 0.0);
       DP_REQUIRE (r[k] != NULL);
       (void)dp_async_dsss_receiver_set_search_only (r[k], 4);
     }
@@ -783,7 +789,8 @@ _pair_first_two (const uint8_t *code, size_t b_pre, double half_df,
       r[k] = dp_async_dsss_receiver_create (
           code, 1023, POOL_CR, POOL_RS, POOL_FS, 2, 47.0, 1e-3, 0.9,
           half_df + 5e3, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, fc, 0.0,
-          false, 450.0 / POOL_RS, 500.0, true);
+          false, dp_gap_frame (450.0 / POOL_RS, POOL_RS), 500.0, true, -1, 0,
+          0.0);
       DP_REQUIRE (r[k] != NULL);
       (void)dp_async_dsss_receiver_set_search_only (r[k], 2);
     }
@@ -991,7 +998,8 @@ _test_zone_seeds_no_ghost (void)
         dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create (
             code, 1023, 3, POOL_CR, POOL_RS, POOL_FS, 2, 47.0, 1e-3, 0.9,
             5000.0, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0,
-            false, deep ? 450.0 / POOL_RS : 0.0, deep ? 500.0 : 0.0, 1, true);
+            false, dp_gap_frame (deep ? 450.0 / POOL_RS : 0.0, POOL_RS),
+            deep ? 500.0 : 0.0, 1, true, -1, 0, 0.0);
         DP_REQUIRE (p != NULL);
         const size_t blk    = 1023 * POOL_SPC;
         int          others = 0;
@@ -1202,8 +1210,8 @@ _test_lost_is_released (void)
   dp_dsss_add_awgn (off, tail_n, fs, cn0, 99u); /* the shipped noise, #689 */
   dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create (
       CODE7, 7, 1, 1.0e6, sym_rate, 4.0 * 1.0e6, 2, cn0, 1e-2, 0.9, 500.0, 4,
-      8, 0, 0.5, 4, 14.0, 32, 8, false, 100000, 0.0, confirm_s, false, 0.0,
-      0.0, 1, true);
+      8, 0, 0.5, 4, 14.0, 32, 8, false, 100000, 0.0, confirm_s, false, NULL,
+      0.0, 1, true, -1, 0, 0.0);
   DP_REQUIRE (p != NULL);
   DP_REQUIRE (dp_async_dsss_receiver_seed (p->rx[0], 0.0, 0.0, cn0) == DP_OK);
   const size_t te = sf * spc;
@@ -1455,7 +1463,7 @@ _test_reacquire_releases_itself (void)
       dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create (
           code, 1023, 2, POOL_CR, POOL_RS, POOL_CR * (double)POOL_SPC, 2, 47.0,
           1e-3, 0.9, 500.0, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, 0.0,
-          CI_CONFIRM_S, reacquire, 0.0, 0.0, 1, true);
+          CI_CONFIRM_S, reacquire, NULL, 0.0, 1, true, -1, 0, 0.0);
       DP_REQUIRE (p != NULL);
       int    tracked[2] = { 0, 0 }, idle_rx = -1;
       double seed_cn0[2] = { NAN, NAN };
@@ -1607,8 +1615,8 @@ _test_release_latency (void)
   dp_dsss_add_awgn (off, tail_n, fs, cn0, 99u);
   dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create (
       CODE7, 7, 1, 1.0e6, sym_rate, 4.0 * 1.0e6, 2, cn0, 1e-2, 0.9, 500.0, 4,
-      8, 0, 0.5, 4, 14.0, 32, 8, false, 100000, 0.0, confirm_s, false, 0.0,
-      0.0, 1, true);
+      8, 0, 0.5, 4, 14.0, 32, 8, false, 100000, 0.0, confirm_s, false, NULL,
+      0.0, 1, true, -1, 0, 0.0);
   DP_REQUIRE (p && off);
   DP_REQUIRE (dp_async_dsss_receiver_seed (p->rx[0], 0.0, 0.0, cn0) == DP_OK);
   for (size_t pos = pre; pos + te <= n; pos += te)
@@ -1702,7 +1710,9 @@ _test_the_search_knows_its_dwell (void)
   for (size_t c = 0; c < 2; c++)
     {
       dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
-          code, 1023, 1, fc[c], 0.3, 1, true, DP_CCSDS_415_FS, NULL);
+          code, 1023, 1, fc[c], 0.3, 1, true, DP_CCSDS_415_FS,
+          DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0,
+          NULL);
       DP_REQUIRE (p != NULL);
       DP_REQUIRE (p->search->srch_rs != NULL);
       dp_awgn_state_t *noise = dp_awgn_create (0x3359u, 1.0f);
@@ -2523,7 +2533,7 @@ _ghost_pool (const uint8_t *code)
   return dp_async_dsss_pool_create (
       code, 1023, 2, POOL_CR, POOL_RS, POOL_CR * (double)POOL_SPC, 2, 47.0,
       1e-3, 0.9, 5000.0, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0,
-      false, 0.0, 0.0, 1, true);
+      false, NULL, 0.0, 1, true, -1, 0, 0.0);
 }
 
 /* The ghost scenes at the 415.1-B-1 point (async-dsss-receiver.md §8): 11
@@ -3060,12 +3070,12 @@ _test_bpsk_only (void)
       const char                 *why = "stale";
       dp_async_dsss_pool_state_t *p   = dp_async_dsss_pool_create_why (
           CODE7, 7, 3, 1.0e6, 35714.29, 3.0e6, m, 58.0, 1e-2, 0.9, 500.0, 4, 8,
-          0, 0.5, 4, 14.0, 32, 8, false, 100000, 0.0, 0.0, false, 0.0, 0.0, 1,
-          true, &why);
+          0, 0.5, 4, 14.0, 32, 8, false, 100000, 0.0, 0.0, false, NULL, 0.0, 1,
+          true, -1, 0, 0.0, &why);
       dp_async_dsss_pool_state_t *q = dp_async_dsss_pool_create (
           CODE7, 7, 3, 1.0e6, 35714.29, 3.0e6, m, 58.0, 1e-2, 0.9, 500.0, 4, 8,
-          0, 0.5, 4, 14.0, 32, 8, false, 100000, 0.0, 0.0, false, 0.0, 0.0, 1,
-          true);
+          0, 0.5, 4, 14.0, 32, 8, false, 100000, 0.0, 0.0, false, NULL, 0.0, 1,
+          true, -1, 0, 0.0);
       char named[16];
       (void)snprintf (named, sizeof named, "m = %d ", m);
       DP_CHECK ((p != NULL) == (m == 2) && (q != NULL) == (m == 2));
@@ -3096,7 +3106,7 @@ _test_nested_trace_version_refused (void)
   dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create (
       code, 1023, 3, POOL_CR, POOL_RS, POOL_CR * (double)POOL_SPC, 2, 47.0,
       1e-3, 0.9, 4.0e3, 4, 8, 0, 1.0, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0,
-      false, 0.0, 0.0, 1, true);
+      false, NULL, 0.0, 1, true, -1, 0, 0.0);
   DP_REQUIRE (p != NULL && x != NULL && p->rx[0]->ca != NULL);
   (void)dp_async_dsss_pool_push (p, x, 4096);
   DP_STATE_NESTED_VERSION_TEST (
@@ -3125,7 +3135,7 @@ _test_refine_passes_through (void)
         dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create (
             CODE7, 7, 3, 1.0e6, 35714.29, 3.0e6, 2, 58.0, 1e-2, 0.9, 500.0, 4,
             8, 0, 0.5, 4, 14.0, 32, 8, false, 100000, 0.0, 0.0, false,
-            windows[w], 0.0, 1, refine);
+            dp_gap_frame (windows[w], 35714.29), 0.0, 1, refine, -1, 0, 0.0);
         const int deep = windows[w] > 0.0;
         DP_CHECK ((p != NULL) == (refine || deep));
         if (!p)
@@ -3289,11 +3299,13 @@ _test_the_ccsds415_pool_is_the_point (void)
       const double      fs     = 1e6 * (double)(10 + k / 4); /* 10, 11, 12 */
       dp_ccsds_415_rx_t a;
       DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fcs[f], 0.4, refine,
-                                   fs, true, NULL)
+                                   fs, true, DP_CCSDS_415_SYM_TEST, NULL)
                   == 0);
       dp_s415_table_is_expected (&a, fcs[f], 0.4, refine, fs);
       dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
-          code, DP_CCSDS_415_SF, 2, fcs[f], 0.4, 1, refine, fs, NULL);
+          code, DP_CCSDS_415_SF, 2, fcs[f], 0.4, 1, refine, fs,
+          DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0,
+          NULL);
       DP_REQUIRE (p);
       for (size_t i = 0; i < p->n_receivers; i++)
         dp_s415_rx_is_the_table (p->rx[i], &a);
@@ -3334,7 +3346,8 @@ _test_the_ccsds415_pool_finds_the_sign (void)
     FRAME = DP_CCSDS_415_FRAME_SYM
   };
   const double fc = DP_CCSDS_415_FC_LO, fs = DP_CCSDS_415_FS;
-  const double cn0 = dp_ccsds_415_cn0 (10.0), end_s = 2.4, cut_s = 1.0;
+  const double cn0   = dp_ccsds_415_cn0 (10.0, DP_CCSDS_415_SYM_TEST),
+               end_s = 2.4, cut_s = 1.0;
   uint8_t      code[DP_CCSDS_415_SF];
   dp_dsss_gold_1023 (code);
   uint8_t         *bits = malloc (N_EM * N_BIT);
@@ -3502,13 +3515,14 @@ _test_a_415_pool_lets_go_with_the_code_flag_up (void)
   const double fc = DP_CCSDS_415_FC_LO, fs = DP_CCSDS_415_FS;
   const double hold_s    = DP_CCSDS_415_FADE_HOLD_S;
   const double step_at_s = 0.9, end_s = step_at_s + 2.0 * hold_s;
-  const double step_hz = 1000.0, cn0 = dp_ccsds_415_cn0 (10.0);
+  const double step_hz = 1000.0,
+               cn0     = dp_ccsds_415_cn0 (10.0, DP_CCSDS_415_SYM_TEST);
   uint8_t      code[DP_CCSDS_415_SF];
   dp_dsss_gold_1023 (code);
   dp_ccsds_415_rx_t a;
-  DP_REQUIRE (
-      dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, hold_s, true, fs, true, NULL)
-      == 0);
+  DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, hold_s, true, fs, true,
+                               DP_CCSDS_415_SYM_TEST, NULL)
+              == 0);
   dp_async_dsss_pool_state_t *p[N_POOL];
   p[POOL]     = dp_s415_pool (code, fc, 1, hold_s, 1);
   p[RESTORED] = dp_s415_pool (code, fc, 1, hold_s, 1);
@@ -3518,7 +3532,8 @@ _test_a_415_pool_lets_go_with_the_code_flag_up (void)
       a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
       a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
       a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
-      a.fade_hold_s, false, a.code_only_s, a.doppler_rate, 1, a.refine);
+      a.fade_hold_s, false, dp_ccsds_415_frame_default (), a.doppler_rate, 1,
+      a.refine, -1, 0, 0.0);
   DP_REQUIRE (p[POOL] && p[CONTROL] && p[RESTORED]);
 
   dp_air_emitter_t em    = dp_s415_emitter (code, fc, -400.0, 0.0, cn0,
@@ -3617,7 +3632,8 @@ _test_a_pool_long_up_takes_a_signal_as_a_fresh_one (void)
     N_BIT = 4000
   };
   const double fc = DP_CCSDS_415_FC_LO, fs = DP_CCSDS_415_FS;
-  const double cn0 = dp_ccsds_415_cn0 (10.0), b_s = 0.6, end_s = 1.4;
+  const double cn0 = dp_ccsds_415_cn0 (10.0, DP_CCSDS_415_SYM_TEST), b_s = 0.6,
+               end_s = 1.4;
   uint8_t      code[DP_CCSDS_415_SF];
   dp_dsss_gold_1023 (code);
   uint8_t *bits = malloc (N_BIT);
@@ -3709,7 +3725,8 @@ _test_a_pool_refuses_a_rate_it_cannot_follow (void)
   dp_dsss_gold_1023 (code);
   dp_ccsds_415_rx_t a;
   DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, 0.4,
-                               true, DP_CCSDS_415_FS, false, NULL)
+                               true, DP_CCSDS_415_FS, false,
+                               DP_CCSDS_415_SYM_TEST, NULL)
               == 0);
   const double top = dp_async_dsss_receiver_max_doppler_rate (
       a.cn0_dbhz, a.chip_rate, DP_CCSDS_415_SF, true);
@@ -3725,7 +3742,8 @@ _test_a_pool_refuses_a_rate_it_cannot_follow (void)
           a.refine_samples_per_symbol, a.refine_design_margin_db,
           a.refine_n_fft, a.refine_zero_pad, a.refine_sequential,
           a.refine_max_n_blocks, a.carrier_freq_hz, a.fade_hold_s, a.reacquire,
-          a.code_only_s, rates[i], 1, a.refine, &why);
+          dp_ccsds_415_frame_default (), rates[i], 1, a.refine, -1, 0, 0.0,
+          &why);
       DP_CHECK ((p != NULL) == (i < 2));
       if (p)
         DP_CHECK (why == NULL && p->rx[0]->car_order == 2);
@@ -3736,7 +3754,8 @@ _test_a_pool_refuses_a_rate_it_cannot_follow (void)
     }
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
       code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, 0.4, true, DP_CCSDS_415_FS,
-      false, NULL);
+      false, DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0,
+      NULL);
   DP_CHECK (rx != NULL);
   dp_async_dsss_receiver_destroy (rx);
   return 0;
@@ -3783,7 +3802,8 @@ _test_the_ccsds415_pool_refuses_with_its_cause (void)
       const char                 *why = NULL;
       dp_async_dsss_pool_state_t *p   = dp_async_dsss_pool_create_ccsds415 (
           code, rows[k].code_len, rows[k].n_rx, rows[k].fc, rows[k].lost,
-          rows[k].threads, true, rows[k].fs, &why);
+          rows[k].threads, true, rows[k].fs, DP_CCSDS_415_SYM_TEST,
+          dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
       if (p || !why || !strstr (why, rows[k].phrase))
         DP_TEST_ERR ("row %zu: %s\n", k, why ? why : "(why unset)");
       DP_CHECK_MSG (p == NULL, "the pool view refuses");
@@ -3792,7 +3812,9 @@ _test_the_ccsds415_pool_refuses_with_its_cause (void)
       dp_async_dsss_pool_destroy (p);
       DP_CHECK (dp_async_dsss_pool_create_ccsds415 (
                     code, rows[k].code_len, rows[k].n_rx, rows[k].fc,
-                    rows[k].lost, rows[k].threads, true, rows[k].fs, NULL)
+                    rows[k].lost, rows[k].threads, true, rows[k].fs,
+                    DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1,
+                    0, 0.0, NULL)
                 == NULL);
     }
   return 0;
@@ -3827,7 +3849,8 @@ _test_the_ccsds415_pool_out_of_memory (void)
       dp_alloc_fail_at              = 1000000000L;
       dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
           code, sizeof code, 2, DP_CCSDS_415_FC_LO, 0.3, 1, true,
-          DP_CCSDS_415_FS, NULL);
+          DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST,
+          dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
       total            = 1000000000L - dp_alloc_fail_at;
       dp_alloc_fail_at = -1;
       DP_REQUIRE (p != NULL);
@@ -3849,7 +3872,8 @@ _test_the_ccsds415_pool_out_of_memory (void)
               dp_alloc_fail_at = k;
               _exit (dp_async_dsss_pool_create_ccsds415 (
                          code, sizeof code, 2, DP_CCSDS_415_FC_LO, 0.3, 1,
-                         true, DP_CCSDS_415_FS, NULL)
+                         true, DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST,
+                         dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL)
                              == NULL
                          ? 0
                          : 1);
@@ -3865,7 +3889,8 @@ _test_the_ccsds415_pool_out_of_memory (void)
       dp_alloc_fail_at              = k;
       dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
           code, sizeof code, 2, DP_CCSDS_415_FC_LO, 0.3, 1, true,
-          DP_CCSDS_415_FS, &why);
+          DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST,
+          dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
       const int hit    = dp_alloc_fail_at == -1;
       dp_alloc_fail_at = -1;
       const long left  = dp_alloc_live - before;

@@ -57,7 +57,13 @@ from doppler.examples._extra import require
 from doppler.impairment import DopplerChannel
 from doppler.resample import RateConverter
 from doppler.source import AWGN
-from doppler.wfm import PN, Gold, Synth, wfm_awgn_amplitude
+from doppler.wfm import (
+    PN,
+    Ccsds415Frame,
+    Gold,
+    Synth,
+    wfm_awgn_amplitude,
+)
 
 # ── Setup: the 415.1-B-1 forward link ──────────────────────────────────────
 # The point's numbers are the library's (doppler/ccsds/ccsds_415.h), at the
@@ -217,6 +223,7 @@ def receive(pushes) -> dict:
         GOLD,
         carrier_freq_hz=POINT.carrier_freq_hz,
         fade_hold_s=FADE_HOLD_S,
+        frame=Ccsds415Frame(),
     )
     tlm = Telemetry()
     rx.set_telemetry(tlm, "rx")

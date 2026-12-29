@@ -82,7 +82,9 @@ _ASYNC_DSSS_RECEIVER = (
 from doppler.dsss import AsyncDsssReceiver
 
 obj = AsyncDsssReceiver(code, chip_rate=3.2767e6, symbol_rate=50.0,
-                        sample_rate=6.5534e6, doppler_uncertainty=500.0)
+                        sample_rate=6.5534e6, doppler_uncertainty=500.0,
+                        cn0_dbhz=55.0, carrier_freq_hz=0.0, doppler_rate=0.0,
+                        frame=None)
 """
 )
 

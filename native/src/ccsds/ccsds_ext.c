@@ -279,7 +279,7 @@ static PyStructSequence_Field _jm_fnrec_ccsds415_point_fields[] = {
   { "chip_rate", "Chips a second at that carrier: dp_ccsds_415_chip_rate()." },
   { "samples_per_chip",
     "sample_rate / chip_rate; not a whole number in general." },
-  { "symbol_rate", "Data symbols a second: DP_CCSDS_415_SYM_TEST." },
+  { "symbol_rate", "The caller's data symbols a second." },
   { "doppler_uncertainty", "The Doppler uncertainty about best lock, one "
                            "side, Hz: DP_CCSDS_415_SPAN_HZ." },
   { "doppler_rate",
@@ -309,11 +309,12 @@ static PyObject *
 _bind_ccsds415_point (PyObject *self, PyObject *args, PyObject *kwds)
 {
   (void)self;
-  static char *_kwlist[]   = { "fc", "sample_rate", NULL };
+  static char *_kwlist[]   = { "fc", "sample_rate", "symbol_rate", NULL };
   double       fc          = DP_CCSDS_415_FC_LO;
   double       sample_rate = DP_CCSDS_415_FS;
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|dd", _kwlist, &fc,
-                                    &sample_rate))
+  double       symbol_rate = DP_CCSDS_415_SYM_TEST;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|ddd", _kwlist, &fc,
+                                    &sample_rate, &symbol_rate))
     return NULL;
   if (!_jm_fnrec_ccsds415_point_type)
     {
@@ -324,7 +325,7 @@ _bind_ccsds415_point (PyObject *self, PyObject *args, PyObject *kwds)
           return NULL;
         }
     }
-  dp_ccsds_415_point_t _r = dp_ccsds415_point (fc, sample_rate);
+  dp_ccsds_415_point_t _r = dp_ccsds415_point (fc, sample_rate, symbol_rate);
   PyObject *_o = PyStructSequence_New (_jm_fnrec_ccsds415_point_type);
   if (!_o)
     return NULL;
@@ -355,11 +356,13 @@ static PyObject *
 _bind_ccsds415_cn0 (PyObject *self, PyObject *args, PyObject *kwds)
 {
   (void)self;
-  static char *_kwlist[] = { "esn0_db", NULL };
-  double       esn0_db   = 0.0;
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "d", _kwlist, &esn0_db))
+  static char *_kwlist[]   = { "esn0_db", "symbol_rate", NULL };
+  double       esn0_db     = 0.0;
+  double       symbol_rate = DP_CCSDS_415_SYM_TEST;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "d|d", _kwlist, &esn0_db,
+                                    &symbol_rate))
     return NULL;
-  return PyFloat_FromDouble (dp_ccsds415_cn0 (esn0_db));
+  return PyFloat_FromDouble (dp_ccsds415_cn0 (esn0_db, symbol_rate));
 }
 
 /* ======================================================== */
@@ -476,9 +479,10 @@ static PyMethodDef ccsds_module_methods[] = {
   { "ccsds415_point", (PyCFunction)(void *)_bind_ccsds415_point,
     METH_VARARGS | METH_KEYWORDS,
     "The CCSDS 415.1-B-1 specification point's numbers at carrier `fc` (Hz), "
-    "for a capture at `sample_rate` samples a second, as one record: what a "
-    "program needs to build a signal at the point, or to size an object for "
-    "it. The constants are `doppler/ccsds/ccsds_415.h`'s. Nothing is refused: "
+    "for a capture at `sample_rate` samples a second and data at "
+    "`symbol_rate` symbols a second, as one record: what a program needs to "
+    "build a signal at the point, or to size an object for it. The constants "
+    "are `doppler/ccsds/ccsds_415.h`'s. Nothing is refused: "
     "`doppler.dsss.Ccsds415Receiver` says which carriers and rates it can be "
     "built at.\n"
     "\n"
@@ -495,6 +499,9 @@ static PyMethodDef ccsds_module_methods[] = {
     "    The carrier, F_fwd, Hz, > 0.\n"
     "sample_rate : float, default DP_CCSDS_415_FS\n"
     "    The capture's rate, complex samples/s, > 0.\n"
+    "symbol_rate : float, default DP_CCSDS_415_SYM_TEST\n"
+    "    Data symbols a second, > 0; Python's default is the rate the point\n"
+    "    is tested at, 3,000.\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -503,13 +510,14 @@ static PyMethodDef ccsds_module_methods[] = {
     "\n"
     "Examples\n"
     "--------\n"
-    "dp_ccsds_415_point_t p = dp_ccsds415_point (2.8e9, 11e6);\n"
+    "dp_ccsds_415_point_t p = dp_ccsds415_point (2.8e9, 11e6, 3000.0);\n"
     "printf (\"%zu of %zu\\n\", p.code_only_sym, p.frame_sym);   // 275 of "
     "1000\n" },
   { "ccsds415_cn0", (PyCFunction)(void *)_bind_ccsds415_cn0,
     METH_VARARGS | METH_KEYWORDS,
-    "C/N0 in dB-Hz of an Es/N0 (dB) at the CCSDS 415.1-B-1 point's 3,000 "
-    "symbols a second: `esn0_db + 10 log10(3000)`.\n"
+    "C/N0 in dB-Hz of an Es/N0 (dB) at `symbol_rate` symbols a second, by "
+    "default the 3,000 the CCSDS 415.1-B-1 point is tested at: `esn0_db + 10 "
+    "log10(symbol_rate)`.\n"
     "\n"
     ">>> from doppler.ccsds import ccsds415_cn0\n"
     ">>> round(ccsds415_cn0(4.0), 4)\n"
@@ -519,6 +527,9 @@ static PyMethodDef ccsds_module_methods[] = {
     "----------\n"
     "esn0_db : float\n"
     "    Es/N0, dB.\n"
+    "symbol_rate : float, default DP_CCSDS_415_SYM_TEST\n"
+    "    Data symbols a second, > 0; Python's default is the rate the\n"
+    "    415.1-B-1 point is tested at, 3,000.\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -527,7 +538,7 @@ static PyMethodDef ccsds_module_methods[] = {
     "\n"
     "Examples\n"
     "--------\n"
-    "printf (\"%.4f\\n\", dp_ccsds415_cn0 (4.0));   // 38.7712\n" },
+    "printf (\"%.4f\\n\", dp_ccsds415_cn0 (4.0, 3000.0));   // 38.7712\n" },
   { NULL, NULL, 0, NULL }
 };
 

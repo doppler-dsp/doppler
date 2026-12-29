@@ -58,17 +58,22 @@ target_link_libraries(dsss PRIVATE
     timing_est_core
     snr_core
     ccsds_415_core
+    conv_core
+    rs_core
+    ccsds_415_frame_core
+    dp_once_core
     carrier_acq_core
     psd_core
     acc_trace_core
     carrier_nda_core
     boxcar_core
     lock_combine_core
+    frame_reader_core
+    ber_core
+    frame_meter_core
+    ccsds_tm_core
     correlation_core
     Threads::Threads
-    ccsds_tm_core
-    conv_core
-    rs_core
     burst_capture_core
     Python3::NumPy)
 target_include_directories(dsss PRIVATE ${CMAKE_SOURCE_DIR}/native/inc)

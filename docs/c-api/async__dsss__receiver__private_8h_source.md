@@ -32,7 +32,18 @@ dp_async_dsss_receiver_state_t *dp__async_dsss_receiver_create_cold (
     double refine_design_margin_db, size_t refine_n_fft,
     size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
     double carrier_freq_hz, double fade_hold_s, bool reacquire,
-    double code_only_s, double doppler_rate, bool refine, const char **why);
+    const dp_wfm_frame_desc_t *frame, double doppler_rate, bool refine,
+    int max_errors, size_t target_errors, double conf, const char **why);
+
+int dp__async_dsss_receiver_set_frame (dp_async_dsss_receiver_state_t *state,
+                                       const dp_wfm_frame_desc_t      *frame,
+                                       int max_errors, size_t target_errors,
+                                       double conf, const char **why);
+
+void dp__async_dsss_receiver_gather_frames (
+    dp_async_dsss_receiver_state_t *state);
+
+void dp__async_dsss_receiver_release (dp_async_dsss_receiver_state_t *state);
 
 int dp_async_dsss_receiver_set_pooled (dp_async_dsss_receiver_state_t *state,
                                        bool on);

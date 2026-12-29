@@ -51,6 +51,7 @@ from doppler.dsss.benchmarks._async_stimulus import (
     SYM_415,
     Scene,
 )
+from doppler.wfm import Ccsds415Frame
 
 BLOCK = 65536  # samples a timed round of the tracking row
 ITERS = 10  # timed rounds, both rows, as the C rows' SPEC_ITERS / ITERATIONS
@@ -63,7 +64,9 @@ CARRIERS = {"2.2GHz": 2.2e9, "2.8GHz": 2.8e9}
 
 
 def _receiver(fc):
-    rx = Ccsds415Receiver(np.asarray(CODE, np.uint8), carrier_freq_hz=fc)
+    rx = Ccsds415Receiver(
+        np.asarray(CODE, np.uint8), carrier_freq_hz=fc, frame=Ccsds415Frame()
+    )
     # One thread: the receiver's speed goal, and the C rows' setting.
     rx.set_threads(1)
     assert rx.threads == 1, "the row is one-thread by construction"

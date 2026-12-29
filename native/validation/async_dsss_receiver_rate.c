@@ -116,19 +116,20 @@ build (const uint8_t *code, double fc, double es, double rate, who_t who,
   const bool        pooled = who == POOLED;
   dp_ccsds_415_rx_t a;
   if (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, 0.0, true, DP_CCSDS_415_FS,
-                       true, why)
+                       true, DP_CCSDS_415_SYM_TEST, why)
       != 0)
     return NULL;
   dp_async_dsss_receiver_state_t *rx
       = (pooled ? dp__async_dsss_receiver_create_cold
                 : dp_async_dsss_receiver_create_why) (
           code, DP_CCSDS_415_SF, a.chip_rate, a.symbol_rate, a.sample_rate,
-          a.m, dp_ccsds_415_cn0 (es), a.pfa, a.pd, a.doppler_uncertainty,
-          a.segments, a.sps, a.differential, a.refine_max_error_db,
-          a.refine_samples_per_symbol, a.refine_design_margin_db,
-          a.refine_n_fft, a.refine_zero_pad, a.refine_sequential,
-          a.refine_max_n_blocks, a.carrier_freq_hz, 0.0, false, a.code_only_s,
-          rate, a.refine && who != SEARCH, why);
+          a.m, dp_ccsds_415_cn0 (es, DP_CCSDS_415_SYM_TEST), a.pfa, a.pd,
+          a.doppler_uncertainty, a.segments, a.sps, a.differential,
+          a.refine_max_error_db, a.refine_samples_per_symbol,
+          a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
+          a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz, 0.0,
+          false, dp_ccsds_415_frame_default (), rate,
+          a.refine && who != SEARCH, -1, 0, 0.0, why);
   if (rx && pooled)
     (void)dp_async_dsss_receiver_set_pooled (rx, true);
   return rx;
@@ -139,8 +140,8 @@ static double
 limit (double fc, double es, who_t who)
 {
   return dp_async_dsss_receiver_max_doppler_rate (
-      dp_ccsds_415_cn0 (es), dp_ccsds_415_chip_rate (fc), DP_CCSDS_415_SF,
-      who != SEARCH);
+      dp_ccsds_415_cn0 (es, DP_CCSDS_415_SYM_TEST),
+      dp_ccsds_415_chip_rate (fc), DP_CCSDS_415_SF, who != SEARCH);
 }
 
 /** The loop's phase less the channel's, cycles in [-0.5, 0.5), at the last
@@ -160,11 +161,12 @@ static int
 run (const uint8_t *code, double fc, double es, double told, double rate,
      who_t who, double secs, unsigned seed, run_t *r)
 {
-  *r              = (run_t){ .ho_s = -1.0, .lock_s = -1.0, .angle = NAN };
-  const double fs = DP_CCSDS_415_FS, cn0 = dp_ccsds_415_cn0 (es);
-  const double sgn     = seed & 1u ? 1.0 : -1.0;
-  const int    on_pass = who == PASS || who == NO_RATE;
-  const int    hears   = who == SEARCH || on_pass;
+  *r = (run_t){ .ho_s = -1.0, .lock_s = -1.0, .angle = NAN };
+  const double                    fs = DP_CCSDS_415_FS,
+                                  cn0 = dp_ccsds_415_cn0 (es, DP_CCSDS_415_SYM_TEST);
+  const double                    sgn     = seed & 1u ? 1.0 : -1.0;
+  const int                       on_pass = who == PASS || who == NO_RATE;
+  const int                       hears   = who == SEARCH || on_pass;
   dp_async_dsss_receiver_state_t *rx
       = on_pass ? dp_s415_rx_shipped (code, fc, fs, false)
                 : build (code, fc, es, told, who, NULL);

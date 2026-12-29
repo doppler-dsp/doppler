@@ -353,7 +353,7 @@ double dp_ccsds_415_point_t::symbol_rate;
 
 
 
-Data symbols a second: DP\_CCSDS\_415\_SYM\_TEST. 
+The caller's data symbols a second. 
 
 
         

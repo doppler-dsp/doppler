@@ -194,6 +194,30 @@ A receiver on QPSK can lock a quarter turn off as well, which no sign can
 repair. Give each of the two quarter turns a reader of its own, and keep the one
 with good frames, as [A Framed Link](../gallery/framed-link.md) does.
 
+## Frames straight from a receiver
+
+`AsyncDsssReceiver`, `AsyncDsssPool` and the two `Ccsds415` classes have a
+reader inside. Give them the description as `frame`, and ask the receiver for
+its frames after each `steps()`:
+
+```text
+rx = Ccsds415Receiver(code, frame=Ccsds415Frame())
+symbols = rx.steps(x)
+for i, f in enumerate(rx.frames()):
+    use(rx.frame_data(i), f["at"])      # `at` is the input sample here
+rx.fer()
+```
+
+- **`at` is the input sample** where the marker began, not a count of bits.
+- **Several signals:** in the pool the receiver's number comes first,
+    `pool.frames(i)` and `pool.frame_data(i, k)`. Its counts go on when it is
+    given another signal.
+- **A signal that goes away** needs no `end()`: the receiver calls it when it
+    lets go. A frame under way then counts as bad. The noise before it lets
+    go adds a bad frame nobody sent once in about 60 losses.
+- **`fer()` is a lower limit.** A frame whose start was missed is in no count.
+- **No frame:** `frame=None` gives symbols only.
+
 ## When a signal goes away
 
 Call `end()`. A frame under way counts as bad, and nothing of it is joined to

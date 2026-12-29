@@ -1280,12 +1280,15 @@ ps_check_render (const uint8_t *code)
              stream; compared up to the third's rise */
           dp_air_emitter_t em[2] = { r.p[0].air.em[0], r.p[1].air.em[0] };
           dp_air_t         air;
-          DP_REQUIRE (dp_air_init (&air, em, 2, DP_CCSDS_415_FS,
-                                   dp_ccsds_415_cn0 (s.esn0_db), 5, block));
+          DP_REQUIRE (dp_air_init (
+              &air, em, 2, DP_CCSDS_415_FS,
+              dp_ccsds_415_cn0 (s.esn0_db, DP_CCSDS_415_SYM_TEST), 5, block));
           float _Complex *x  = dp_xmallocn (block, sizeof *x);
           double          mx = 0.0;
-          DP_CHECK_NEAR (em[0].cn0_dbhz,
-                         dp_ccsds_415_cn0 (PS_MASK_ESN0_DB + 10.0), 1e-9);
+          DP_CHECK_NEAR (
+              em[0].cn0_dbhz,
+              dp_ccsds_415_cn0 (PS_MASK_ESN0_DB + 10.0, DP_CCSDS_415_SYM_TEST),
+              1e-9);
           size_t cmp = (size_t)(0.029 * DP_CCSDS_415_FS);
           for (size_t b = 0; b * block < cmp; b++)
             {

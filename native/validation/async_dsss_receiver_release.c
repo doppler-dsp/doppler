@@ -289,7 +289,7 @@ make_rx (const uint8_t *code, double cn0_dbhz, double carrier_hz)
   return dp_async_dsss_receiver_create (
       code, SF, CHIP_RATE, SYM_RATE, CHIP_RATE * (double)SPC, 2, cn0_dbhz,
       1e-2, 0.9, 500.0, 4, 8, 0, 100.0, 4, 14.0, 32, 8, false, 100000,
-      carrier_hz, 0.0, false, 0.0, 0.0, true);
+      carrier_hz, 0.0, false, NULL, 0.0, true, -1, 0, 0.0);
 }
 
 static int
@@ -796,7 +796,8 @@ static int
 lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
          uint32_t draw, int twin, lv_out_t *o)
 {
-  const double   fs = DP_CCSDS_415_FS, cn0 = dp_ccsds_415_cn0 (es);
+  const double   fs   = DP_CCSDS_415_FS,
+                 cn0  = dp_ccsds_415_cn0 (es, DP_CCSDS_415_SYM_TEST);
   const double   rc   = dp_ccsds_415_chip_rate (fc);
   const int      kind = lv_row[row].kind;
   const double   len = lv_row[row].t_s, dt = LV_PUSH / fs;
@@ -810,7 +811,7 @@ lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
 
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
       code, DP_CCSDS_415_SF, fc, DP_CCSDS_415_FADE_HOLD_S, true, fs, !raw,
-      NULL);
+      DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
   DP_REQUIRE (rx != NULL && rx->reacquire);
   const double unc
       = raw ? DP_CCSDS_415_RAW_SPAN_PPM * 1e-6 * fc : DP_CCSDS_415_SPAN_HZ;
@@ -863,6 +864,7 @@ lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
       tw.len  = (size_t)(fs / LV_PUSH) * LV_PUSH;
       tw.rx   = dp_async_dsss_receiver_create_ccsds415 (
           code, DP_CCSDS_415_SF, fc, DP_CCSDS_415_FADE_HOLD_S, true, fs, !raw,
+          DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0,
           NULL);
       DP_REQUIRE (tw.rx != NULL);
       tw.cap  = dp_async_dsss_receiver_steps_max_out (tw.rx, tw.len);
@@ -1267,8 +1269,9 @@ re_cell (uint32_t draw)
 static int
 re_draw (const uint8_t *code, uint32_t draw, int off, size_t *n_bad)
 {
-  const re_cell_t c  = re_cell (draw);
-  const double    fs = DP_CCSDS_415_FS, cn0 = dp_ccsds_415_cn0 (c.es);
+  const re_cell_t c    = re_cell (draw);
+  const double    fs   = DP_CCSDS_415_FS,
+                  cn0  = dp_ccsds_415_cn0 (c.es, DP_CCSDS_415_SYM_TEST);
   const uint32_t  seed = 1u + draw;
   uint64_t        rng  = (0x4556u + (uint64_t)draw) * 0x9e3779b97f4a7c15u;
   for (int i = 0; i < 4; i++)
@@ -1276,7 +1279,8 @@ re_draw (const uint8_t *code, uint32_t draw, int off, size_t *n_bad)
 
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
       code, DP_CCSDS_415_SF, c.fc, off ? 0.0 : DP_CCSDS_415_FADE_HOLD_S, true,
-      fs, !c.raw, NULL);
+      fs, !c.raw, DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0,
+      0.0, NULL);
   DP_REQUIRE (rx != NULL && rx->reacquire == !off);
 
   /* The plan. The straight lines stay in the range as long as a draw

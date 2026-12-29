@@ -163,7 +163,7 @@ run_trial (const uint8_t *code, int sign_idx, size_t seed, double seed_err,
       code, SF, CHIP_RATE, SYM_RATE, CHIP_RATE * (double)SPC, 2,
       CN0 - DESIGN_DOWN_DB, 1e-2, 0.9, 100.0, 4, 8, 0, lookback_db[lb], 4,
       margin_db - DESIGN_DOWN_DB, REFINE_N_FFT, 8, false, REFINE_CAP,
-      CARRIER_HZ, 0.0, false, 0.0, 0.0, true);
+      CARRIER_HZ, 0.0, false, NULL, 0.0, true, -1, 0, 0.0);
   DP_REQUIRE_MSG (rx != NULL, "the receiver opens");
   DP_REQUIRE_MSG (!rx->fine_on, "the fine estimate is off");
   /* The capture's signal starts on chip 0 at PRE_SILENCE; fed from there,

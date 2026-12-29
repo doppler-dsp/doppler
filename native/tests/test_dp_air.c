@@ -1362,10 +1362,12 @@ main (void)
      the retired 3.069 Mcps point fails the same predicate. */
   DP_CHECK_MSG (
       s415_matches_table (dp_ccsds_415_chip_rate,
-                          dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB)),
+                          dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB,
+                                            DP_CCSDS_415_SYM_TEST)),
       "dp_s415_test.h reproduces the design table's derived rows");
   DP_CHECK_MSG (!s415_matches_table (
-                    chip_3069, dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB)),
+                    chip_3069, dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB,
+                                                 DP_CCSDS_415_SYM_TEST)),
                 "control: the retired 3.069 Mcps point does not");
 
   /* 1. Noise at the reference: 70.41 dB-Hz over 11 MSa/s is 0 dB a

@@ -33,6 +33,7 @@ from .dsss import (  # noqa: E402
     DsssBurstReceiver,
     DsssReceiver,
     PoolReceiverStatus,
+    RateInterval,
     ReceiverStatus,
 )
 from .orchestrator import Acquirer, CoarseChannel, Detection  # noqa: E402
@@ -53,4 +54,5 @@ __all__ = [
     "Detection",
     "Ccsds415Receiver",
     "Ccsds415Pool",
+    "RateInterval",
 ]

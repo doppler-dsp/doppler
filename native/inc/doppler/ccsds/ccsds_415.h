@@ -20,7 +20,9 @@
  *   code         Gold, 1,023 chips: the mission's, so it is an argument
  *   chip rate    F_fwd x 31 / (221 x 96)                  table 4-1
  *   carrier      F_fwd 2.2 to 2.8 GHz                     owner
- *   symbols      3,000 sym/s, asynchronous to the code    owner
+ *   symbols      the caller's rate, asynchronous to the   owner
+ *                code; 3,000 sym/s by default, the rate
+ *                the point is tested at
  *   capture      the caller's rate, complex; 11 MSa/s by   owner
  *                default, the rate the point is certified at
  *   Doppler      within +/-1,500 Hz                       owner
@@ -121,17 +123,20 @@ extern "C"
 double dp_ccsds_415_chip_rate (double fc);
 
 /**
- * @brief C/N0, dB-Hz, of an Es/N0 at the point's symbol rate.
+ * @brief C/N0, dB-Hz, of an Es/N0 at @p symbol_rate.
  *        Python: doppler.ccsds.ccsds415_cn0().
  *
- * @param esn0_db  Es/N0, dB.
- * @return `esn0_db + 10 log10(DP_CCSDS_415_SYM_TEST)`, dB-Hz.
+ * @param esn0_db      Es/N0, dB.
+ * @param symbol_rate  Data symbols a second, > 0; DP_CCSDS_415_SYM_TEST
+ *                     unless yours differs.
+ * @return `esn0_db + 10 log10(symbol_rate)`, dB-Hz.
  *
  * @code
- * printf ("%.4f\n", dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB)); // 38.7712
+ * printf ("%.4f\n", dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB,
+ *                                     DP_CCSDS_415_SYM_TEST)); // 38.7712
  * @endcode
  */
-double dp_ccsds_415_cn0 (double esn0_db);
+double dp_ccsds_415_cn0 (double esn0_db, double symbol_rate);
 
 /**
  * @brief The numbers a scene at the point is built from, at one carrier:
@@ -193,8 +198,7 @@ typedef struct
                                    dp_ccsds_415_chip_rate(). */
   double samples_per_chip;    /**< sample_rate / chip_rate; not a whole
                                    number in general. */
-  double symbol_rate;         /**< Data symbols a second:
-                                   DP_CCSDS_415_SYM_TEST. */
+  double symbol_rate;         /**< The caller's data symbols a second. */
   double doppler_uncertainty; /**< The Doppler uncertainty about best lock,
                                    one side, Hz: DP_CCSDS_415_SPAN_HZ. */
   double doppler_rate;        /**< The fastest the residual Doppler moves,
@@ -237,24 +241,29 @@ typedef struct
  * @param fc           The carrier, F_fwd, Hz, > 0.
  * @param sample_rate  The capture's rate, complex samples/s, > 0;
  *                     DP_CCSDS_415_FS unless yours differs.
+ * @param symbol_rate  Data symbols a second, > 0; DP_CCSDS_415_SYM_TEST
+ *                     unless yours differs.
  * @return The point's numbers.
  *
  * @code
  * dp_ccsds_415_point_t p
- *     = dp_ccsds_415_point (DP_CCSDS_415_FC_LO, DP_CCSDS_415_FS);
+ *     = dp_ccsds_415_point (DP_CCSDS_415_FC_LO, DP_CCSDS_415_FS,
+ *                           DP_CCSDS_415_SYM_TEST);
  * printf ("%.6f %zu %.0f\n", p.chip_rate, p.code_len, p.symbol_rate);
  * // 3214555.052790 1023 3000
  * @endcode
  */
-dp_ccsds_415_point_t dp_ccsds_415_point (double fc, double sample_rate);
+dp_ccsds_415_point_t dp_ccsds_415_point (double fc, double sample_rate,
+                                         double symbol_rate);
 
-/** The lowest carrier the point builds a receiver at, Hz: where a symbol
- *  (1 / DP_CCSDS_415_SYM_TEST s) is one code period (DP_CCSDS_415_SF chips).
+/** The lowest carrier the point builds a receiver at, Hz, for data at
+ *  @p symbol_rate: where a symbol is one code period (DP_CCSDS_415_SF chips).
  *  Below it the chip rate is under that product, a symbol is shorter than a
  *  code period, and the receiver's carrier error, read over a code period
- *  free of symbol transitions, has no such period. About 2.1004 GHz. */
-#define DP_CCSDS_415_RX_FC_MIN                                               \
-  ((double)DP_CCSDS_415_SF * DP_CCSDS_415_SYM_TEST * (221.0 * 96.0) / 31.0)
+ *  free of symbol transitions, has no such period. About 2.1004 GHz at
+ *  DP_CCSDS_415_SYM_TEST. */
+#define DP_CCSDS_415_RX_FC_MIN(symbol_rate)                                  \
+  ((double)DP_CCSDS_415_SF * (symbol_rate) * (221.0 * 96.0) / 31.0)
 /** The highest carrier the point builds a receiver at, Hz, for a capture at
  *  @p sample_rate: where the chip rate reaches it. Above it a chip is
  *  shorter than a sample. About 7.528 and 8.213 GHz at 11 and 12 MSa/s. */
@@ -263,10 +272,10 @@ dp_ccsds_415_point_t dp_ccsds_415_point (double fc, double sample_rate);
 
 /**
  * @brief The async DSSS receiver's create arguments at the point, every
- *        one but the code: what dp_ccsds_415_rx() fills.
+ *        one but the code and the frame: what dp_ccsds_415_rx() fills.
  *
- * One field per parameter of dp_async_dsss_receiver_create(), in its order
- * and under its name; that function's documentation says what each does.
+ * One field per such parameter of dp_async_dsss_receiver_create(), in its
+ * order and under its name; the point's frame is dp_ccsds_415_frame_default(); that function's documentation says what each does.
  * The receiver view (dp_async_dsss_receiver_create_ccsds415()), the pool
  * view (dp_async_dsss_pool_create_ccsds415()) and the receiver's test all
  * read this one record, so the point's arguments are written once.
@@ -274,10 +283,12 @@ dp_ccsds_415_point_t dp_ccsds_415_point (double fc, double sample_rate);
 typedef struct
 {
   double chip_rate;   /**< dp_ccsds_415_chip_rate() of the carrier. */
-  double symbol_rate; /**< DP_CCSDS_415_SYM_TEST. */
+  double symbol_rate; /**< The caller's; DP_CCSDS_415_SYM_TEST by
+                           default. */
   double sample_rate; /**< The caller's; DP_CCSDS_415_FS by default. */
   int    m;           /**< 2: BPSK. */
-  double cn0_dbhz;    /**< dp_ccsds_415_cn0() of the Es/N0 floor. */
+  double cn0_dbhz;    /**< dp_ccsds_415_cn0() of the Es/N0 floor at that
+                           symbol rate. */
   double pfa;         /**< 1e-3. */
   double pd;          /**< 0.9. */
   double doppler_uncertainty;       /**< DP_CCSDS_415_SPAN_HZ, or without
@@ -297,8 +308,6 @@ typedef struct
   double carrier_freq_hz;           /**< The caller's carrier. */
   double fade_hold_s;            /**< The caller's. */
   bool   reacquire;              /**< true, unless fade_hold_s is 0. */
-  double code_only_s; /**< DP_CCSDS_415_CODE_ONLY_SYM /
-                           DP_CCSDS_415_SYM_TEST. */
   double doppler_rate; /**< DP_CCSDS_415_R_ENV_HZ_S, or without
                             pre-compensation DP_CCSDS_415_RAW_RATE_PPM_S of
                             the carrier. */
@@ -310,13 +319,13 @@ typedef struct
  *        refuses with the reason.
  *
  * The caller's choices are the code's length, the carrier, the
- * hold time, the refine stage, the capture's sample rate and whether the
- * link is pre-compensated; everything
+ * hold time, the refine stage, the capture's sample rate, the symbol rate
+ * and whether the link is pre-compensated; everything
  * else is the point's (dp_ccsds_415_rx_t says which). Refused, each with
  * its own sentence in @p why: a code that is not DP_CCSDS_415_SF chips; a
- * sample rate that is not finite and above 0; a carrier that is not finite,
- * below DP_CCSDS_415_RX_FC_MIN or above DP_CCSDS_415_RX_FC_MAX at that
- * rate; a negative or NaN @p fade_hold_s.
+ * sample rate or a symbol rate that is not finite and above 0; a carrier that
+ * is not finite, below DP_CCSDS_415_RX_FC_MIN at that symbol rate or above
+ * DP_CCSDS_415_RX_FC_MAX at that sample rate; a negative or NaN @p fade_hold_s.
  *
  * @param a                Filled on success; untouched on a refusal.
  * @param code_len         The code's chips; the point's is 1,023.
@@ -330,23 +339,26 @@ typedef struct
  *                         DP_CCSDS_415_FS unless yours differs.
  * @param precompensated   Whether the transmitter takes the pass's Doppler
  *                         out. It sets doppler_uncertainty and doppler_rate.
+ * @param symbol_rate      Data symbols a second; DP_CCSDS_415_SYM_TEST unless
+ *                         yours differs. It sets cn0_dbhz.
  * @param why              Set to the reason on a refusal; may be NULL.
  * @return 0, or -1 with @p why set.
  *
  * @code
  * dp_ccsds_415_rx_t a;
  * const char       *why = NULL;
- * if (dp_ccsds_415_rx (&a, 1023, 2.0e9, 0.0, true, DP_CCSDS_415_FS, true, &why))
+ * if (dp_ccsds_415_rx (&a, 1023, 2.0e9, 0.0, true, DP_CCSDS_415_FS, true,
+ *                      DP_CCSDS_415_SYM_TEST, &why))
  *   printf ("%s\n", why);
- * // carrier_freq_hz is below DP_CCSDS_415_RX_FC_MIN (about 2.1004 GHz):
- * // its chip rate is under 1,023 x 3,000, so a symbol is shorter than a
- * // code period
+ * // carrier_freq_hz is below DP_CCSDS_415_RX_FC_MIN at this symbol_rate
+ * // (about 2.1004 GHz at 3,000): its chip rate is under 1,023 x
+ * // symbol_rate, so a symbol is shorter than a code period
  * @endcode
  */
 int dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len,
                      double carrier_freq_hz, double fade_hold_s,
                      bool refine, double sample_rate, bool precompensated,
-                     const char **why);
+                     double symbol_rate, const char **why);
 
 #ifdef __cplusplus
 }

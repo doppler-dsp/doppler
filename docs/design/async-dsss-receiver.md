@@ -2031,8 +2031,8 @@ symbol.
     of the despreader its sum was about 1,025 and 1,040, so third order adds 34 and
     46 symbols, 11 and 16 ms.
 
-- **What the timing loop does over the 415.1-B-1 frame at 4 dB**, 24,000
-    starts of 30 frames a loop, about 65 hours of signal, measured by
+- **What the timing loop does over the gaps of a 415.1-B-1 link at 4 dB**, 24,000
+    starts of 30 gaps a loop, about 65 hours of signal, measured by
     `validate_mpsk_receiver_dttl` and recorded in
     [MpskReceiver's report](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/track/tests/validation/mpsk_receiver/results.md):
 
@@ -2044,7 +2044,7 @@ symbol.
     - The 201 and 159 slips after the settle time are not shown to
         differ: the report compares the same starts under both loops. The
         gain shown is after both locks.
-    - The jitter here is measured, over the last half of each frame's data.
+    - The jitter here is measured, over the last half of the data between gaps.
         The 0.031 above is the formula's: the design bn and the detector's
         open-loop noise.
     - The in-phase loop's last slip comes 1,184 symbols (0.4 s) after the

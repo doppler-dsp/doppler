@@ -41,11 +41,13 @@
  * with the carrier loop opened at 90 degrees, which has nothing to hold on
  * to: most trials there never settle or slip.
  *
- * ## Frames (`--frames N`)
+ * ## Gaps (`--gaps N`)
  *
- * The 415.1-B-1 frame in place of random data: DP_CCSDS_415_CODE_ONLY_SYM
- * symbols with no transitions, then data, DP_CCSDS_415_FRAME_SYM in all. N
- * frames a row, in runs of RUN_FRAMES from a random phase and strobe; every
+ * Random data with the gaps of a 415.1-B-1 link: DP_CCSDS_415_CODE_ONLY_SYM
+ * symbols with no transitions, then data, DP_CCSDS_415_FRAME_SYM in all. That
+ * is a period, not a frame: it has no start sequence and no header, and
+ * nothing here reads one. A timing loop sees the transitions alone. N
+ * periods a row, in runs of RUN_PERIODS from a random phase and strobe; every
  * row takes the same runs, sample for sample. Each row is one timing loop:
  *
  *   both       the DTTL on both rails, bn DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING
@@ -66,7 +68,7 @@
  *   slips_half     those after half of settle_sym
  *   slips_after    those after settle_sym: tracking's
  *   slips_twice    those after twice settle_sym
- *   after_window, after_data   slips_after by where in the frame the strobe
+ *   after_window, after_data   slips_after by where in the period the strobe
  *                  last left its hold: the code-only window or the data
  *   after_p50, after_p90, after_last   symbols from settle_sym to them
  *   starts_slipped starts with a slip in slips_after
@@ -81,8 +83,8 @@
  *   tracked_sym    symbols after settle_sym, over every start
  *
  * `drift` is the rms change of the strobe error across a window, `jitter`
- * its rms over the last half of the frame's data, both over the whole
- * frames after settle_sym with no slip in them.
+ * its rms over the last half of the period's data, both over the whole
+ * periods after settle_sym with no slip in them.
  *
  * ## The settle rule (`--settle N`)
  *
@@ -113,11 +115,11 @@
  * at every symbol, 0.311.
  *
  * Usage:  mpsk_receiver_dttl [--check] [--emit] [--trials N] [--esn0 DB]
- *                            [--frames N] [--seed0 S] [--settle N]
+ *                            [--gaps N] [--seed0 S] [--settle N]
  *                            [--noise N]
  *         (`--emit`: a CSV block, `# dttl`, `# settle`, `# noise`, or
- *          `# frames` and a row for every slip, `# slip`;
- *          `--seed0`: the first run's seed, so machines split the frames)
+ *          `# gaps` and a row for every slip, `# slip`;
+ *          `--seed0`: the first run's seed, so machines split the periods)
  */
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/ccsds/ccsds_415.h"
@@ -233,8 +235,8 @@ run (double tau, int ted, double bn_carrier)
   return t;
 }
 
-#define RUN_FRAMES 30
-#define RUN_SYMS ((long)RUN_FRAMES * DP_CCSDS_415_FRAME_SYM)
+#define RUN_PERIODS 30
+#define RUN_SYMS ((long)RUN_PERIODS * DP_CCSDS_415_FRAME_SYM)
 /* What the symbol clock can be off by at the point: 1 ppm of its own and
    the search's 1,500 Hz at 2.2 GHz (async-dsss-receiver.md section 1). */
 #define RATE_MAX (1e-6 + DP_CCSDS_415_SPAN_HZ / DP_CCSDS_415_FC_LO)
@@ -265,14 +267,14 @@ typedef struct
   size_t n_lag, cap_lag;
 } tally_t;
 
-/* --emit: one row a slip, after the frames block. */
+/* --emit: one row a slip, after the gaps block. */
 static FILE *g_slips = NULL;
 
-/* One run's samples: frames from a random phase, a random first edge, the
+/* One run's samples: periods from a random phase, a random first edge, the
    symbol clock RATE_MAX fast on odd seeds and slow on even. `*first` is the
-   frame phase of symbol 0. */
+   place in its period of symbol 0. */
 static double
-render_frames (float _Complex *x, uint32_t seed, double esn0_db, long *first)
+render_periods (float _Complex *x, uint32_t seed, double esn0_db, long *first)
 {
   uint64_t     st           = run_state (seed);
   const double tau          = dp_uni64 (&st);
@@ -306,8 +308,8 @@ render_frames (float _Complex *x, uint32_t seed, double esn0_db, long *first)
 }
 
 static void
-run_frames (const float _Complex *x, double tau, uint32_t seed, long first,
-            const loop_t *lp, tally_t *t, long run)
+run_periods (const float _Complex *x, double tau, uint32_t seed, long first,
+             const loop_t *lp, tally_t *t, long run)
 {
   dp_mpsk_receiver_state_t *rx = dp__mpsk_receiver_create_ted (
       2, SPS, 0, DP_MPSK_RX_PULSE_IANDD, DP_ASYNC_DSSS_RX_DEMOD_RRC_BETA,
@@ -327,7 +329,7 @@ run_frames (const float _Complex *x, double tau, uint32_t seed, long first,
   long         n_after = 0;
   int          run0 = 0, held = 0;
   double       hold = 0.0;
-  /* The frame now open, added to the row when the next one opens: a whole
+  /* The period now open, added to the row when the next one opens: a whole
      one, opened after settle_sym, with no slip. */
   struct
   {
@@ -372,7 +374,7 @@ run_frames (const float _Complex *x, double tau, uint32_t seed, long first,
             }
           if (!held)
             continue;
-          /* A frame opens at the first strobe in it, by its count in the
+          /* A period opens at the first strobe in it, by its count in the
              transmitted stream: a strobe repeated or skipped there opens it
              once. */
           const long nf = ((long)floor (s) + first) / DP_CCSDS_415_FRAME_SYM;
@@ -465,9 +467,9 @@ quant (const int *v, size_t n, double q)
 }
 
 static int
-frames_mode (long frames, uint32_t seed0, double es, int emit)
+gaps_mode (long periods, uint32_t seed0, double es, int emit)
 {
-  const long      runs = (frames + RUN_FRAMES - 1) / RUN_FRAMES;
+  const long      runs = (periods + RUN_PERIODS - 1) / RUN_PERIODS;
   float _Complex *x    = dp_xmalloc ((size_t)SPS * RUN_SYMS * sizeof *x);
   tally_t         t[N_LOOPS];
   if (emit)
@@ -488,12 +490,12 @@ frames_mode (long frames, uint32_t seed0, double es, int emit)
   for (long r = 0; r < runs; r++)
     {
       long         first = 0;
-      const double tau   = render_frames (x, seed0 + (uint32_t)r, es, &first);
+      const double tau   = render_periods (x, seed0 + (uint32_t)r, es, &first);
       for (size_t l = 0; l < N_LOOPS; l++)
-        run_frames (x, tau, seed0 + (uint32_t)r, first, &loops[l], &t[l], r);
+        run_periods (x, tau, seed0 + (uint32_t)r, first, &loops[l], &t[l], r);
     }
   if (emit)
-    printf ("# frames\nesn0_db,loop,seed0,starts,settle_sym,tracked_sym,"
+    printf ("# gaps\nesn0_db,loop,seed0,starts,settle_sym,tracked_sym,"
             "slips,slips_half,slips_after,slips_twice,after_window,"
             "after_data,after_p50,after_p90,after_last,starts_slipped,"
             "starts_slipped_only,"
@@ -554,7 +556,7 @@ frames_mode (long frames, uint32_t seed0, double es, int emit)
       for (int c; (c = fgetc (g_slips)) != EOF;)
         putchar (c);
       fclose (g_slips);
-      DP_TEST_EMIT_END ("mpsk_receiver_dttl --frames");
+      DP_TEST_EMIT_END ("mpsk_receiver_dttl --gaps");
     }
   return 0;
 }
@@ -826,7 +828,7 @@ int
 main (int argc, char **argv)
 {
   int      check = 0, emit = 0, trials = 2000;
-  long     frames   = 0;
+  long     periods  = 0;
   int      settle   = 0;
   long     on_noise = 0;
   uint32_t seed0    = 1;
@@ -839,8 +841,8 @@ main (int argc, char **argv)
         emit = 1;
       else if (strcmp (argv[i], "--trials") == 0 && i + 1 < argc)
         trials = atoi (argv[++i]);
-      else if (strcmp (argv[i], "--frames") == 0 && i + 1 < argc)
-        frames = atol (argv[++i]);
+      else if (strcmp (argv[i], "--gaps") == 0 && i + 1 < argc)
+        periods = atol (argv[++i]);
       else if (strcmp (argv[i], "--settle") == 0 && i + 1 < argc)
         settle = atoi (argv[++i]);
       else if (strcmp (argv[i], "--noise") == 0 && i + 1 < argc)
@@ -858,7 +860,7 @@ main (int argc, char **argv)
   if (check)
     trials = 200;
   DP_REQUIRE (trials > 0);
-  DP_REQUIRE (!(check && (frames || settle || on_noise)));
+  DP_REQUIRE (!(check && (periods || settle || on_noise)));
   if (settle > 0)
     {
       const int rc = settle_mode (settle, seed0, 0, emit);
@@ -873,8 +875,8 @@ main (int argc, char **argv)
         return rc;
       DP_TEST_EMIT_END ("mpsk_receiver_dttl --noise");
     }
-  if (frames > 0)
-    return frames_mode (frames, seed0, es, emit);
+  if (periods > 0)
+    return gaps_mode (periods, seed0, es, emit);
   DP_SAY_TO (emit ? stderr : stdout);
   static const int teds[2]
       = { DP_RATESYNC_TED_DTTL, DP_RATESYNC_TED_DTTL_INPHASE };

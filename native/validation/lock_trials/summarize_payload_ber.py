@@ -218,7 +218,8 @@ alone; the truth only judges the place it gives.
   frames; the verdict fails on one more. ``false``: a frame found where none
   was sent.
 * ``FECF failed``: found in place, with a bit error the check caught.
-* ``frame error rate``: missed, misplaced and FECF failed, over ``frames``.
+* ``frame error rate``: missed, misplaced and FECF failed, over ``frames``,
+  with its interval over trials.
 * ``neighbors' lag``: of the frames too short for their lag to be detected,
   read at the lag their neighbors share, how many the finder put at that
   same lag.
@@ -239,6 +240,17 @@ replacement and take the ratio of summed errors to summed bits, 10000
 times, then the 2.5th and 97.5th percentiles. The generator is seeded, so
 the table is reproducible. A loss interval is the BER interval mapped
 through the theory curve.
+
+Where no frame failed, or every one did, each resample gives the same rate
+and the bootstrap's interval has no width. The frame error rate's is then
+the exact one (`BerMeter.interval`) for that many TRIALS with no failure in
+them: 0 to the one-sided 95% limit, or the same mirrored. Frames of one trial
+share a lock and can fail together, so counting them would claim too much. The
+trials have seeds of their own, and with about the same number of frames in
+each, the rate of failed frames is not above the rate of trials with one.
+The interval also has no width where every trial has the same rate between 0
+and 1, such as a single trial with 1 of 10 frames failed. That one is printed
+as it is: read it as no interval, not as a certain rate.
 """
 
 from __future__ import annotations
@@ -254,7 +266,7 @@ from collections import defaultdict
 
 import numpy as np
 
-from doppler.ber import ber_loss_db
+from doppler.ber import BerMeter, ber_loss_db
 
 NAME = re.compile(r"s(\d+)_e(\d+)\.csv$")
 B = 10000
@@ -539,27 +551,49 @@ def misses_allowed(expected: float) -> int:
         k += 1
 
 
-def find_fields(ts: list[dict[str, float]]) -> dict[str, object]:
-    """The fifth table's fields over one level's trials."""
+def fer_ci(ts: list[dict[str, float]], seed: int) -> tuple:
+    """The frame error rate and its 95 % interval ("The interval")."""
+    bad = [t["w_miss"] + t["w_off"] + t["w_fecf"] for t in ts]
+    n = [t["w_n"] for t in ts]
+    fer, lo, hi = ratio_ci(bad, n, seed)
+    if fer in (0.0, 1.0):  # over trials, not frames: "The interval"
+        trials = sum(k > 0 for k in n)
+        limit = min(BerMeter(conf=0.95).interval(0, trials).hi, 1.0)
+        lo, hi = (0.0, limit) if fer == 0.0 else (1.0 - limit, 1.0)
+    return fer, lo, hi
+
+
+def find_fields(ts: list[dict[str, float]], db: int) -> dict[str, object]:
+    """The fifth table's fields over the trials of the level ``db``."""
     if not all(t["has_find"] for t in ts):
         return {"find_ok": False}
     r = {k: sum(t[k] for t in ts) for k in FIND}
-    return r | {"find_ok": True, "w_allowed": misses_allowed(r["w_exp"])}
+    fer, lo, hi = fer_ci(ts, db + 5000)
+    return r | {
+        "find_ok": True,
+        "w_allowed": misses_allowed(r["w_exp"]),
+        "w_fer": fer,
+        "w_fer_lo": lo,
+        "w_fer_hi": hi,
+    }
 
 
 def print_find_table(rows: dict[int, dict]) -> None:
     """Print the finder's table (module docstring, "The finder")."""
     print(
         "| Es/N0 dB | frames | in place | missed | misplaced | allowed "
-        "| false | FECF failed | frame error rate | neighbors' lag |"
+        "| false | FECF failed | frame error rate [95% CI] | neighbors' lag |"
     )
     print("|" + "---|" * 10)
     for db, r in rows.items():
         if not r["find_ok"]:
             print(f"| {db} " + "| - " * 9 + "|")
             continue
-        bad = r["w_miss"] + r["w_off"] + r["w_fecf"]
-        fer = f"{bad / r['w_n']:.3g}" if r["w_n"] else "-"
+        fer = (
+            f"{r['w_fer']:.3g} [{r['w_fer_lo']:.3g}, {r['w_fer_hi']:.3g}]"
+            if r["w_n"]
+            else "-"
+        )
         print(
             f"| {db} | "
             + " | ".join(str(int(r[k])) for k in FIND[:4])
@@ -744,7 +778,7 @@ def summarize(
             | sync_fields(ts)
             | genie_fields(db, ts)
             | timing_fields(ts)
-            | find_fields(ts)
+            | find_fields(ts, db)
         )
     for r in out.values():
         r["fails"] = verdict(r)
@@ -919,7 +953,7 @@ def judge(path: str) -> tuple[dict[int, dict], set[float]]:
             )
     out = {}
     for db, ts in sorted(by_db.items()):
-        r = sync_fields(ts) | find_fields(ts)
+        r = sync_fields(ts) | find_fields(ts, db)
         r |= {"deliv_ok": True, "decl_ok": True}
         r["fails"] = verdict(r)
         out[db] = r

@@ -6442,7 +6442,9 @@ class DsssBurstReceiver:
     carrier_hz : float, default 0.0
         the RF carrier, Hz: the chip clock then moves with the Doppler found,
         and the window captured for a burst holds the longest one in the range
-        searched. 0 = the clock is taken as nominal.
+        searched. 0 = the clock is taken as nominal. Any other value must be
+        above the Doppler range searched, which is doppler_uncertainty and at
+        least half a cycle a code period.
     max_rate : float, default 0.0
         the Doppler rate expected, cycles/sample^2.
     est_segments : int, default 10
@@ -6680,6 +6682,11 @@ class DsssBurstReceiver:
         and still describe the LAST burst, but they cannot speak for the
         others.
 
+        `checked`, `units`, `ok`, `corrected` and `symbols` are what the
+        frame's own `check()` counts. With an outer code, `symbols` rises
+        before frames are lost. The bits push() returned are as received, not
+        repaired: `deframe()` gives the repaired ones.
+
         Valid until the next push(), reset() or set_state(). Deliberately not
         serialized: it describes one call, and keeping it out of the blob is
         what holds state_bytes() to a pure function of configuration.
@@ -6717,7 +6724,17 @@ class DsssBurstReceiver:
             demod_timing_chips : float
                 Start error the demod measured, chips.
             frame_valid : int
-                The frame passed its error detection.
+                1 when every check in the frame came out good, a repaired codeword included. 0 when one did not, or the frame has none.
+            checked : int
+                stages undone, as FrameCheck has it
+            units : int
+                checks made: one a CRC, one a codeword; 0 when nothing in the frame can be checked
+            ok : int
+                checks that came out good
+            corrected : int
+                codewords that needed and received repair
+            symbols : int
+                symbol errors repaired: margin being spent
 
         Examples
         --------
@@ -6927,14 +6944,14 @@ class DsssBurstReceiver:
 
     @property
     def frame_valid(self) -> bool:
-        """Whether the most recent window's frame passed its error detection --
-        the frame description's CRC stage covered it. The verdict that decides
-        whether the window OWNS its span: a failed window is given back to the
-        capture (`release`), so a decoy ahead of a real burst cannot swallow it
-        (doppler#1181). The verdict is the frame description's own, so a frame
-        whose description has no CRC stage is never valid -- its bits are still
-        returned, and every window is released (doppler#1769). Per burst, read
-        `events()['frame_valid']`.
+        """Whether the most recent window's frame passed its check: the verdict
+        of the frame's own `check()`, with a randomizer undone and a codeword
+        repaired where it can be. The verdict that decides whether the window
+        OWNS its span: a failed window is given back to the capture
+        (`release`), so a decoy ahead of a real burst cannot swallow it
+        (doppler#1181). A frame with nothing to check is never valid: its bits
+        are still returned, and every window is released (doppler#1769). Per
+        burst, read `events()['frame_valid']`.
         """
 
     @property

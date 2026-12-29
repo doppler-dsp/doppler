@@ -2350,6 +2350,24 @@ main (void)
     DP_CHECK_MSG (rx.checked == 2u, "both stages were actually reversed");
   }
 
+  /* ── one frame's counts are the sums over its stages ─────────────────
+   *
+   * Every count is a different number, so none can stand in for another, and
+   * the stage past n_stages is not counted. */
+  {
+    dp_wfm_frame_rx_t rx;
+    memset (&rx, 0, sizeof rx);
+    rx.n_stages = 2u;
+    rx.checked  = 2u;
+    rx.stage[0] = (dp_wfm_frame_stage_rx_t){ 5u, 4u, 3u, 2u, 40u, 1 };
+    rx.stage[1] = (dp_wfm_frame_stage_rx_t){ 100u, 90u, 80u, 70u, 60u, 1 };
+    rx.stage[2] = (dp_wfm_frame_stage_rx_t){ 7u, 7u, 7u, 7u, 7u, 1 };
+    const dp_wfm_frame_stage_rx_t t = dp_wfm_frame_rx_total (&rx);
+    DP_CHECK (t.units == 105u && t.ok == 94u);
+    DP_CHECK (t.corrected == 83u && t.symbols == 100u);
+    DP_CHECK (t.checked == 2 && t.leading == 0u);
+  }
+
   /* ── a stage with no undo is NOT CHECKED, never passed ─────────────────
    *
    * "A stage with no @c undo kernel is reported as **not checked**, never as

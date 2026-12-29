@@ -1350,6 +1350,18 @@ frame's
                        uint8_t *bits, dp_wfm_frame_rx_t *rx);
 
   /**
+   * @brief One frame's counts, summed over its stages.
+   *
+   * @p units, @p ok, @p corrected and @p symbols are the sums over the
+   * stages, and @p checked is how many stages were undone. @p leading is 0:
+   * the units of different stages do not follow each other.
+   *
+   * @param rx  what @ref dp_wfm_frame_check wrote; must be non-NULL.
+   * @return the sums.
+   */
+  dp_wfm_frame_stage_rx_t dp_wfm_frame_rx_total (const dp_wfm_frame_rx_t *rx);
+
+  /**
    * @brief Check a received frame's CRC against any description that has one.
    *
    * **This is what makes a truth-free frame error rate possible.** It needs

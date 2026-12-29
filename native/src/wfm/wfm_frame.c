@@ -1188,6 +1188,22 @@ dp_wfm_frame_check (const dp_wfm_frame_desc_t *d,
   return verified ? 1 : -1; /* carries no check != the check passed */
 }
 
+dp_wfm_frame_stage_rx_t
+dp_wfm_frame_rx_total (const dp_wfm_frame_rx_t *rx)
+{
+  dp_wfm_frame_stage_rx_t t;
+  memset (&t, 0, sizeof t);
+  t.checked = (int)rx->checked;
+  for (unsigned k = 0; k < rx->n_stages; k++)
+    {
+      t.units += rx->stage[k].units;
+      t.ok += rx->stage[k].ok;
+      t.corrected += rx->stage[k].corrected;
+      t.symbols += rx->stage[k].symbols;
+    }
+  return t;
+}
+
 int
 dp_wfm_frame_desc_crc_ok (const dp_wfm_frame_desc_t *d, const uint8_t *rx_bits)
 {

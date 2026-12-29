@@ -2392,6 +2392,7 @@
 * **dp\_wfm\_frame\_desc\_rx** ([**wfm\_frame.h**](wfm__frame_8h.md))
 * **dp\_wfm\_frame\_field\_index** ([**wfm\_frame.h**](wfm__frame_8h.md))
 * **dp\_wfm\_frame\_fixed** ([**wfm\_frame.h**](wfm__frame_8h.md))
+* **dp\_wfm\_frame\_rx\_total** ([**wfm\_frame.h**](wfm__frame_8h.md))
 * **dp\_wfm\_frame\_set\_count** ([**wfm\_frame.h**](wfm__frame_8h.md))
 * **dp\_wfm\_frame\_set\_fixed** ([**wfm\_frame.h**](wfm__frame_8h.md))
 * **dp\_wfm\_frame\_set\_marker** ([**wfm\_frame.h**](wfm__frame_8h.md))

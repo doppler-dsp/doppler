@@ -61,7 +61,15 @@ typedef struct
   double   est_rate_hz;    /**< Demod's chirp-rate estimate.               */
   double   demod_cn0_dbhz; /**< Demod's C/N0, dB-Hz, channel-referred.     */
   double   demod_timing_chips; /**< Start error the demod measured, chips.  */
-  uint8_t  frame_valid;    /**< The frame passed its error detection.      */
+  uint8_t  frame_valid;    /**< 1 when every check in the frame came out
+                                good, a repaired codeword included. 0 when
+                                one did not, or the frame has none.        */
+  uint32_t checked;   /**< stages undone, as FrameCheck has it           */
+  uint32_t units;     /**< checks made: one a CRC, one a codeword;
+                           0 when nothing in the frame can be checked    */
+  uint32_t ok;        /**< checks that came out good                     */
+  uint32_t corrected; /**< codewords that needed and received repair     */
+  uint32_t symbols;   /**< symbol errors repaired: margin being spent    */
 } dp_dsss_br_event_t;
 
 #include "doppler/burst_capture/burst_capture_core.h"
@@ -151,18 +159,17 @@ typedef struct {
                                 chips, signed. Whole samples were removed
                                 before despreading; the fraction that
                                 remains is taken out of `demod_cn0_dbhz`.  */
-  int      frame_valid;    /**< The last window's frame passed its error
-                                detection -- THIS receiver's frame carries a
-                                CRC-16 trailer. The verdict the capture
-                                cannot reach: a window that failed is given
-                                back with dp_burst_capture_release(), so a
-                                decoy cannot own the span of a real burst
-                                behind it (doppler#1181, doppler#1004).
-                                The verdict is the description's own
-                                (dp_wfm_frame_desc_crc_ok), so a frame with
-                                no CRC stage is never valid -- its bits are
-                                still returned, and every window is
-                                released (doppler#1769; decision D3 of
+  int      frame_valid;    /**< The last window's frame passed its check:
+                                dp_wfm_frame_check() is 1, with every stage
+                                undone on a copy of the bits. The verdict
+                                the capture cannot reach: a window that
+                                failed is given back with
+                                dp_burst_capture_release(), so a decoy
+                                cannot own the span of a real burst behind
+                                it (doppler#1181, doppler#1004). A frame
+                                with no check is never valid: its bits are
+                                still returned, and every window is released
+                                (doppler#1769; decisions D3 and D4 of
                                 docs/design/rx-frame-description.md).     */
 
   /* ── The completed bursts of the LAST push ───────────────────────────
@@ -219,6 +226,9 @@ typedef struct {
  *                            with the Doppler found, and the window captured
  *                            for a burst holds the longest one in the range
  *                            searched. 0 = the clock is taken as nominal.
+ *                            Any other value must be above the Doppler range
+ *                            searched, which is @p doppler_uncertainty and at
+ *                            least half a cycle a code period.
  * @param max_rate            the Doppler rate expected, cycles/sample^2.
  * @param est_segments        partials per acquisition period.
  * @return the receiver, or NULL.
@@ -252,8 +262,8 @@ dp_dsss_burst_receiver_state_t *dp_dsss_burst_receiver_create_frame(
  *
  * The sync word is the description's field 0, `frame_syms` its layout's
  * length (both from @ref dp_wfm_frame_desc_rx), and a frame's verdict is
- * @ref dp_wfm_frame_desc_crc_ok over the description, so a frame with no CRC
- * stage is never valid (decision D3 of
+ * @ref dp_wfm_frame_check's with the kernels of both CCSDS links, so a frame
+ * with nothing to check is never valid (decisions D3 and D4 of
  * docs/design/rx-frame-description.md). The description is copied (without
  * its sequences), so the caller may free it at once. This is the one
  * constructor: acquisition, refine and demodulation composed behind one
@@ -277,6 +287,9 @@ dp_dsss_burst_receiver_state_t *dp_dsss_burst_receiver_create_frame(
  *                            with the Doppler found, and the window captured
  *                            for a burst holds the longest one in the range
  *                            searched. 0 = the clock is taken as nominal.
+ *                            Any other value must be above the Doppler range
+ *                            searched, which is @p doppler_uncertainty and at
+ *                            least half a cycle a code period.
  * @param max_rate            the Doppler rate expected, cycles/sample^2.
  * @param est_segments        partials per acquisition period.
  * @param why                 on a NULL return, a static sentence naming the
@@ -477,6 +490,11 @@ size_t dp_dsss_burst_receiver_llrs_max_out(dp_dsss_burst_receiver_state_t *state
  * A single push can complete many bursts and each needs its own event, so
  * these are a list rather than the scalar read-backs -- those still exist
  * and still describe the LAST burst, but they cannot speak for the others.
+ *
+ * `checked`, `units`, `ok`, `corrected` and `symbols` are what the frame's
+ * own `check()` counts. With an outer code, `symbols` rises before frames are
+ * lost. The bits push() returned are as received, not repaired: `deframe()`
+ * gives the repaired ones.
  *
  * Valid until the next push(), reset() or set_state(). Deliberately not
  * serialized: it describes one call, and keeping it out of the blob is what
@@ -718,9 +736,11 @@ size_t dp_dsss_burst_receiver_get_refine_span(const dp_dsss_burst_receiver_state
  */
 size_t dp_dsss_burst_receiver_get_retain_span(const dp_dsss_burst_receiver_state_t *state);
 /**
- * @brief Whether the most recent burst's frame passed its CRC.
+ * @brief Whether the most recent burst's frame passed its check.
  *
- * Always false for a frame description with no CRC stage.  Cleared by
+ * The verdict of the frame's own check(): its stages are undone, a codeword
+ * is repaired where it can be, and every check has to come out good.  Always
+ * false for a frame with nothing to check.  Cleared by
  * reset(); not serialized.
  *
  * @param state  Must be non-NULL.

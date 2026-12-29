@@ -56,6 +56,10 @@ depends_on = [
     # does not (the same shape objects/dsss_receiver.toml uses for `snr`).
     { name = "pn" },
 ]
+# The kernels a frame's coded stages are undone with (ccsds_tc_kernels, in
+# dsss_burst_receiver_extra.cmake) call these. Used by the source alone, so
+# the public header does not include them.
+extra_link_libs = ["ccsds_tm_core", "conv_core", "rs_core"]
 fragment = "generated"
 
 # ── Construction ─────────────────────────────────────────────────────────────
@@ -185,6 +189,11 @@ result_fields = [
   { name = "demod_cn0_dbhz", type = "double" },
   { name = "demod_timing_chips", type = "double" },
   { name = "frame_valid", type = "uint8_t" },
+  { name = "checked", type = "uint32_t" },
+  { name = "units", type = "uint32_t" },
+  { name = "ok", type = "uint32_t" },
+  { name = "corrected", type = "uint32_t" },
+  { name = "symbols", type = "uint32_t" },
 ]
 
 [[dsss_burst_receiver.methods]]
@@ -259,7 +268,7 @@ doc = "Burst-start error the demodulator measured on the last completed burst, i
 [[dsss_burst_receiver.properties]]
 name = "frame_valid"
 type = "bool"
-doc = "Whether the most recent window's frame passed its error detection -- the frame description's CRC stage covered it. The verdict that decides whether the window OWNS its span: a failed window is given back to the capture (`release`), so a decoy ahead of a real burst cannot swallow it (doppler#1181). The verdict is the frame description's own, so a frame whose description has no CRC stage is never valid -- its bits are still returned, and every window is released (doppler#1769). Per burst, read `events()['frame_valid']`."
+doc = "Whether the most recent window's frame passed its check: the verdict of the frame's own `check()`, with a randomizer undone and a codeword repaired where it can be. The verdict that decides whether the window OWNS its span: a failed window is given back to the capture (`release`), so a decoy ahead of a real burst cannot swallow it (doppler#1181). A frame with nothing to check is never valid: its bits are still returned, and every window is released (doppler#1769). Per burst, read `events()['frame_valid']`."
 
 # The two spans a caller must respect, and could not read (gh-1011).
 #

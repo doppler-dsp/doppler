@@ -13,6 +13,7 @@
  */
 #include "doppler/dsss_burst_receiver/dsss_burst_receiver_core.h"
 
+#include "doppler/ccsds_tc/ccsds_tc.h"
 #include "doppler/cvt/cvt_core.h"
 #include "doppler/util/util_core.h"
 
@@ -21,29 +22,36 @@
 #include <math.h>
 
 /**
- * @brief Did the frame the demodulator just produced pass its trailer?
+ * @brief Check the frame the demodulator just produced: the verdict, and
+ *        what the check counted.
  *
  * Read from the demodulator's own soft bits rather than the caller's output
- * buffer, which may be absent or short. The verdict is what lets this object
- * honour its own rule that only a DECODED burst owns a span (§10.3): the
- * capture underneath arms the span on every emitted window, and this is the
- * one place that knows which of those were bursts.
+ * buffer, which may be absent or short, and which holds the frame as
+ * received: the stages are undone here on a copy. The verdict is what lets
+ * this object honour its own rule that only a DECODED burst owns a span
+ * (§10.3): the capture underneath arms the span on every emitted window, and
+ * this is the one place that knows which of those were bursts.
  */
-static int
-dsss_br_frame_valid (const dp_dsss_burst_receiver_state_t *s)
+static dp_wfm_frame_stage_rx_t
+dsss_br_check_frame (dp_dsss_burst_receiver_state_t *s)
 {
   const dp_burst_demod_state_t *d = s->demod;
   const size_t                  n = d->n_llr;
-  /* The verdict is the description's: its layout says where the trailer is,
-     and a description with no CRC stage is never valid (-1 is not 1). */
+  dp_wfm_frame_rx_t             rx;
+  memset (&rx, 0, sizeof rx); /* a refusal leaves it unwritten */
+  s->frame_valid = 0;
   if (n != s->frame_syms)
-    return 0;
+    return dp_wfm_frame_rx_total (&rx);
   uint8_t *fb = dp_xmalloc (n);
   for (size_t j = 0; j < n; j++)
     fb[j] = d->llr[j] < 0.0f; /* positive means bit 0 */
-  const int ok = dp_wfm_frame_desc_crc_ok (s->frame, fb) == 1;
+
+  dp_wfm_frame_ops_t ops;
+  dp_ccsds_tc_frame_ops (&ops, 1);
+  /* -1, nothing in the frame can be checked, is not valid */
+  s->frame_valid = dp_wfm_frame_check (s->frame, &ops, fb, &rx) == 1;
   free (fb);
-  return ok;
+  return dp_wfm_frame_rx_total (&rx);
 }
 
 dp_dsss_burst_receiver_state_t *
@@ -338,15 +346,15 @@ dsss_br_demod_one (dp_dsss_burst_receiver_state_t *s, size_t i, uint8_t *out,
      from a previous one. The first five are the capture's -- copied rather
      than re-derived, because the capture measured them; the last three are
      the demodulator's own estimates, which is the half this object adds. */
-  s->preamble_start     = ce->preamble_start;
-  s->doppler_hz_est     = ce->doppler_hz_est;
-  s->doppler_res_hz     = ce->doppler_res_hz;
-  s->cn0_dbhz_est       = ce->cn0_dbhz_est;
-  s->est_freq_hz        = s->demod->est_freq_hz;
-  s->est_rate_hz        = s->demod->est_rate_hz;
-  s->demod_cn0_dbhz     = s->demod->est_cn0_dbhz;
-  s->demod_timing_chips = s->demod->est_timing_chips;
-  s->frame_valid        = dsss_br_frame_valid (s);
+  s->preamble_start                   = ce->preamble_start;
+  s->doppler_hz_est                   = ce->doppler_hz_est;
+  s->doppler_res_hz                   = ce->doppler_res_hz;
+  s->cn0_dbhz_est                     = ce->cn0_dbhz_est;
+  s->est_freq_hz                      = s->demod->est_freq_hz;
+  s->est_rate_hz                      = s->demod->est_rate_hz;
+  s->demod_cn0_dbhz                   = s->demod->est_cn0_dbhz;
+  s->demod_timing_chips               = s->demod->est_timing_chips;
+  const dp_wfm_frame_stage_rx_t found = dsss_br_check_frame (s);
   /* What the demodulator gave, not what @p out had room for. */
   if (s->demod->n_llr == s->frame_syms)
     s->n_bursts++;
@@ -394,6 +402,11 @@ dsss_br_demod_one (dp_dsss_burst_receiver_state_t *s, size_t i, uint8_t *out,
     r->demod_cn0_dbhz     = s->demod_cn0_dbhz;
     r->demod_timing_chips = s->demod_timing_chips;
     r->frame_valid        = (uint8_t)s->frame_valid;
+    r->checked            = (uint32_t)found.checked;
+    r->units              = found.units;
+    r->ok                 = found.ok;
+    r->corrected          = found.corrected;
+    r->symbols            = found.symbols;
   }
   return n;
 }

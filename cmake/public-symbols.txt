@@ -2169,6 +2169,7 @@ dp_wfm_frame_fixed function
 dp_wfm_frame_free function
 dp_wfm_frame_from_json function
 dp_wfm_frame_refuse_text function
+dp_wfm_frame_rx_total function
 dp_wfm_frame_set_count function
 dp_wfm_frame_set_fixed function
 dp_wfm_frame_set_marker function

@@ -394,19 +394,17 @@ end_frame (dp_frame_reader_state_t *s, struct dp_frame_reader_start *p,
       = s->n_out + (s->data >= 0 ? l.field_off[s->data] : 0u);
   dp_frame_reader_row_t *r = &s->row[s->n_row++];
   memset (r, 0, sizeof *r);
-  r->at       = p->at;
-  r->inverted = (uint8_t)p->inverted;
-  r->passed   = (uint8_t)(verdict == 1);
-  r->checked  = rx.checked;
-  for (unsigned k = 0; k < rx.n_stages; k++)
-    {
-      r->units += rx.stage[k].units;
-      r->ok += rx.stage[k].ok;
-      r->corrected += rx.stage[k].corrected;
-      r->symbols += rx.stage[k].symbols;
-    }
-  r->n_bits    = l.frame_bits;
-  r->data_bits = s->data >= 0 ? l.field_bits[s->data] : 0u;
+  r->at                           = p->at;
+  r->inverted                     = (uint8_t)p->inverted;
+  r->passed                       = (uint8_t)(verdict == 1);
+  const dp_wfm_frame_stage_rx_t t = dp_wfm_frame_rx_total (&rx);
+  r->checked                      = rx.checked;
+  r->units                        = t.units;
+  r->ok                           = t.ok;
+  r->corrected                    = t.corrected;
+  r->symbols                      = t.symbols;
+  r->n_bits                       = l.frame_bits;
+  r->data_bits                    = s->data >= 0 ? l.field_bits[s->data] : 0u;
   memcpy (s->out + s->n_out, s->work, l.frame_bits);
   s->n_out += l.frame_bits;
 }

@@ -324,6 +324,24 @@ Two choices decide whether a moving emitter's frames arrive:
     costs about 3.5 dB
     ([#4228](https://github.com/doppler-dsp/doppler/issues/4228)).
 
+After a `push()`, `events()` has a row for each burst. `frame_valid` is 1 when
+every check in the frame came out good: a CRC, also under a randomizer, or
+each codeword of an outer code, repaired ones included. A frame that nothing
+checks is never valid. The row also has what the check counted, with the names
+[`FrameDesc.check()`][doppler.wfm.FrameDesc] uses:
+
+| what the row says                | what it means                                   |
+| -------------------------------- | ----------------------------------------------- |
+| `ok == units`, `symbols == 0`    | a clean frame                                   |
+| `ok == units`, `symbols` above 0 | a good frame that needed repair: watch it climb |
+| `ok < units`                     | a check failed, and `frame_valid` is 0          |
+| `units == 0`                     | nothing in this frame can be checked            |
+
+`symbols` rises before frames are lost, so it is the number to put on a
+dashboard. [One frame at three noise levels](../gallery/dsss-burst-receiver.md#the-margin-shows-before-it-is-gone)
+shows a clean one, one that spent part of its margin, and a lost one. The bits
+`push()` returns are as received; `deframe()` gives the repaired ones.
+
 ## `AsyncDsssReceiver` — the packaged continuous async receiver
 
 `AsyncDsssReceiver` wraps the whole acquire → carrier-refine → track chain

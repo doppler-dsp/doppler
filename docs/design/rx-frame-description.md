@@ -51,7 +51,7 @@ spreads it (`dp_wfm_dsss_desc_chips`), and the scorer checks against it
 (`dp_wfm_frame_check`, `Frame.deframe()`). The receiver is the one reader
 handed a copy of its numbers instead. `DsssBurstReceiver` also restated the
 frame's shape in C: `dsss_br_frame_valid` assumed `sync | payload | CRC-16`.
-(It now asks the description, `dp_wfm_frame_desc_crc_ok()`, in
+(It now asks the description, `dp_wfm_frame_check()`, in
 `native/src/dsss_burst_receiver/dsss_burst_receiver_core.c`.)
 
 ## 2. Use cases — who builds a receiver from a description
@@ -119,8 +119,9 @@ reads the same one. Each line says what it replaced.
 - **The burst length** is
     `dp_wfm_dsss_desc_nchips (d, acq_len, reps, data_len) * spc` samples. It
     was restated by hand in `dsss_burst_receiver_core.c`.
-- **`frame_valid`** is `dp_wfm_frame_desc_crc_ok (d, bits) == 1`. It was a
-    hand CRC-16 over an assumed layout.
+- **`frame_valid`** is `dp_wfm_frame_check() == 1` over a copy of the bits,
+    with the kernels of both CCSDS links (D4). It was a hand CRC-16 over an
+    assumed layout. The event keeps that check's counts too.
 
 `frame_syms` counts **from the sync word on**, sync included. That is what
 the demodulator slices, and the header example asserts `bits == frame`, sync
@@ -312,7 +313,7 @@ ______________________________________________________________________
     by field 0.
 - **`DSSS_BR_CRC_BITS` and the hand CRC in `dsss_br_frame_valid`**
     (`dsss_burst_receiver_core.c:30,42-56`), replaced by
-    `dp_wfm_frame_desc_crc_ok()`.
+    `dp_wfm_frame_check()`.
 - **The restated burst length** (`dsss_burst_receiver_core.c:125`),
     replaced by `dp_wfm_dsss_desc_nchips()`.
 - **`frame_bits` beside `frame_syms`** on the receiver's state: two fields
@@ -320,23 +321,15 @@ ______________________________________________________________________
     field stays.
 - **`burst_demod_core.c`'s unused `ccsds_tm_frame.h` include and
     `BURST_DEMOD_CRC_BITS`** (`burst_demod_core.c:3,12`).
-- **`ccsds_tm`, `conv` and `rs` in both receivers' `depends_on`**, and the
+- **`ccsds_tm`, `conv` and `rs` in `BurstDemod`'s `depends_on`**, and the
     comment in `objects/burst_demod.toml:24-28` claiming the demodulator
-    uses them (D4).
+    uses them. `DsssBurstReceiver` links them, for its verdict (D4).
 - **The 21 sums, 16 literals and 66 call sites of §5, and the 27
     hand-built frames of §5.4**, each replaced by one description per
     caller.
 
-Neither core calls a coding, framing or sequence function today. This
-returns nothing:
-
-```sh
-git grep -nE '\bdp_(rs|conv|ccsds_tm|wfm|pn|gold)_[a-z_]+ *\(' \
-  -- native/src/burst_demod native/src/dsss_burst_receiver
-```
-
-After this pass they call `dp_wfm_` functions, so `wfm_frame` stays, with the
-`pn`, `gold` and `cvt` it needs, and the three coding components go.
+Both cores call `dp_wfm_` functions, so both link `wfm_frame`, with the `pn`,
+`gold` and `cvt` it needs. `BurstDemod` gives no verdict and links no code.
 
 **Kept:** `frame_syms` as a **read-only** property on both. A caller still
 sizes a buffer by it and strides `llrs()` by it. It is reported, no longer
@@ -485,18 +478,18 @@ kept beside it.
     door #1620 names, so a second flavour taking `sync=` and `frame_syms=`
     would be two spellings of one receiver. *Trade:* every caller of §5.3
     changes, and it ships as a breaking change with a changelog entry.
-- **D3. A description with no CRC is not valid**, and the capture releases
-    the window. That is today's behaviour (`dsss_br_frame_valid` returns 0
-    below `sync_len + 16` bits), so it is byte-identical. *Trade:* an
-    unprotected link never claims a span, so a decoy after it is not
-    suppressed either. *Not chosen:* valid on demodulation, the rule before
-    #1181.
-- **D4. The verdict reads the CRC only**, through
-    `dp_wfm_frame_desc_crc_ok()` in `wfm_frame`, so `ccsds_tm`, `conv` and
-    `rs` leave the link lines. *Trade:* a frame with an outer code and no
-    CRC is judged not valid (D3), though R-S could say it decoded. *Not
-    chosen:* `dp_wfm_frame_check()` with the CCSDS ops, which would put a
-    code's verdict back in the receiver, where [§10][s10] took it out.
+- **D3. A description that nothing checks is not valid**, and the capture
+    releases the window. *Trade:* an unprotected link never claims a span, so
+    a decoy after it is not suppressed either. *Not chosen:* valid on
+    demodulation, the rule before #1181.
+- **D4. The verdict is `dp_wfm_frame_check()`'s**, the one `check()` and the
+    frame reader give: the randomizer and the codes are undone on a copy, and
+    every check has to come out good. Decided by the owner on 2026-12-28
+    ([#4226](https://github.com/doppler-dsp/doppler/issues/4226)). *Trade:*
+    the receiver links `ccsds_tm`, `ccsds_tc`, `conv` and `rs`. *Not chosen:*
+    the CRC only, read from the bits as received, which was the rule before.
+    It called every randomized frame bad and gave its span back, though its
+    CRC passed.
 - **D5. The Python door for `data:LEN` is `FrameDesc.add_data(name, n)`.**
     *Trade:* one more method on the frame object. *Not chosen:* Field text
     in `add_field`, which reopens the "an object takes bits" rule of

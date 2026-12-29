@@ -36,7 +36,16 @@ import numpy as np
 from doppler.dsss import DsssBurstReceiver
 from doppler.impairment import DopplerChannel
 from doppler.tests._validation_common import Report, cli, wilson
-from doppler.wfm import PN, Frame, crc16, mls_poly
+from doppler.wfm import (
+    PN,
+    STAGE_CRC16,
+    STAGE_RANDOMISE,
+    STAGE_RS,
+    Frame,
+    FrameDesc,
+    crc16,
+    mls_poly,
+)
 
 HERE = Path(__file__).resolve().parent
 R = Report()
@@ -191,6 +200,10 @@ class Data:
     """Everything §3 and §4 read, measured once in §2."""
 
     decoded: bool = False
+    #: (frame, symbols hit, frame_valid, agrees with check(), its symbols)
+    verdicts: list[tuple[str, int, int, bool, int]] = field(
+        default_factory=list
+    )
     bits_exact: bool = False
     start_exact: bool = False
     epoch_rows: list[list[str]] = field(default_factory=list)
@@ -342,6 +355,7 @@ def characterise() -> Data:
     _sec_decoy(d)
     _sec_blocks(d)
     _sec_moving(d)
+    _sec_verdict(d)
     return d
 
 
@@ -1044,6 +1058,102 @@ def _sec_moving(d: Data) -> None:
     R.md()
 
 
+def _sec_verdict(d: Data) -> None:
+    """`frame_valid` and its counts, for frames with different stages."""
+    R.md("### 2.12 The verdict, for frames of each kind")
+    R.md()
+    rows = []
+    rng = np.random.default_rng(4226)
+    for crc, rs, rand, hits in (
+        (1, 0, 0, 0),
+        (1, 0, 0, 1),
+        (1, 0, 1, 0),
+        (1, 0, 1, 1),
+        (0, 1, 0, 0),
+        (0, 1, 0, 1),
+        (0, 1, 0, 16),
+        (0, 1, 0, 17),
+        (1, 1, 1, 16),
+        (1, 1, 1, 17),
+        (0, 0, 1, 0),
+        (0, 0, 0, 0),
+    ):
+        f = FrameDesc()
+        f.add_field("sync", SYNC)
+        n_pay = 223 * 8 - 16 * crc if rs else PAYLOAD
+        f.add_field("payload", rng.integers(0, 2, n_pay).astype(np.uint8))
+        last, name = "payload", []
+        if crc:
+            last = "crc"
+            f.add_derived(last, 16)
+            f.add_stage_over(STAGE_CRC16, "payload", last)
+            name.append("CRC")
+        if rs:
+            last = "parity"
+            f.add_derived(last, 32 * 8)
+            f.add_stage_over(STAGE_RS, "payload", last, depth=1)
+            name.append("Reed-Solomon")
+        if rand:
+            f.add_stage_over(STAGE_RANDOMISE, "payload", last, depth=1)
+            name.append("randomizer")
+        f.build()
+        sent = f.bits().copy()
+        # One bit in each of `hits` octets behind the sync word.
+        sent[SYNC_LEN : SYNC_LEN + 8 * hits : 8] ^= 1
+        chips = np.concatenate(
+            [
+                np.tile(_sgn(ACQ_CODE), REPS),
+                np.kron(_sgn(sent), _sgn(DATA_CODE)),
+            ]
+        )
+        burst = np.repeat(chips, SPC).astype(np.complex64)
+        rx = DsssBurstReceiver(ACQ_CODE, DATA_CODE, f, reps=REPS, spc=SPC)
+        noise = rng.standard_normal(
+            (5000 + burst.size + rx.retain_span, 2)
+        ) @ [1.0, 1j]
+        x = (0.02 * noise).astype(np.complex64)
+        x[5000 : 5000 + burst.size] += burst
+        got = rx.push(x)
+        ev = rx.events()
+        first = int(np.flatnonzero(ev["preamble_start"] == 5000)[0])
+        e = ev[first]
+        want = f.check(got[first * f.nbits : (first + 1) * f.nbits])
+        same = int(e["frame_valid"]) == want.passed and all(
+            int(e[k]) == getattr(want, k)
+            for k in ("checked", "units", "ok", "corrected", "symbols")
+        )
+        label = " + ".join(name) or "nothing"
+        d.verdicts.append(
+            (label, hits, int(e["frame_valid"]), same, int(e["symbols"]))
+        )
+        rows.append(
+            [
+                label,
+                str(hits),
+                str(e["frame_valid"]),
+                f"{e['ok']} of {e['units']}",
+                str(e["symbols"]),
+            ]
+        )
+    R.md(
+        "One burst a row, with one bit inverted in each of the given number "
+        "of octets. Every stage is undone on a copy of the bits before the "
+        "frame is judged."
+    )
+    R.md()
+    R.table(
+        [
+            "the frame's stages",
+            "octets hit",
+            "`frame_valid`",
+            "checks good",
+            "`symbols`",
+        ],
+        rows,
+    )
+    R.md()
+
+
 def review(d: Data) -> None:
     R.md("## 3. Review — findings")
     R.md()
@@ -1343,6 +1453,28 @@ def limits(d: Data) -> None:
         "and at the lowest level this report decodes at, `carrier_hz` loses "
         "no more bursts than it gains, at each of those sample rates (a "
         "paired interval, 1 false alarm in 40)",
+    )
+    R.limit(
+        len(d.verdicts) == 12 and all(v[3] for v in d.verdicts),
+        "`frame_valid`, `checked`, `units`, `ok`, `corrected` and `symbols` "
+        "are what the frame's own `check()` says of the same bits, for a "
+        "frame with a CRC, a Reed-Solomon code, a randomizer, any of them "
+        "together, or none",
+    )
+    R.limit(
+        {(name, hits) for name, hits, valid, _, _ in d.verdicts if valid}
+        == {
+            ("CRC", 0),
+            ("CRC + randomizer", 0),
+            ("Reed-Solomon", 0),
+            ("Reed-Solomon", 1),
+            ("Reed-Solomon", 16),
+            ("CRC + Reed-Solomon + randomizer", 16),
+        }
+        and all(v[4] == v[1] for v in d.verdicts if v[2]),
+        "a randomized frame is valid when its CRC passes, a codeword with "
+        "up to 16 wrong octets is valid and `symbols` counts them, one with "
+        "17 is not, and a frame that nothing checks never is",
     )
     R.limit(
         len(d.code_rows) == 2,

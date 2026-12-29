@@ -28,6 +28,11 @@ typedef struct
   double   demod_cn0_dbhz; 
   double   demod_timing_chips; 
   uint8_t  frame_valid;    
+  uint32_t checked;   
+  uint32_t units;     
+  uint32_t ok;        
+  uint32_t corrected; 
+  uint32_t symbols;   
 } dp_dsss_br_event_t;
 
 #include "doppler/burst_capture/burst_capture_core.h"

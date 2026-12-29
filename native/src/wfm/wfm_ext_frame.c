@@ -1256,15 +1256,18 @@ FrameObj_read_field_bits (FrameObject *self, PyObject *args, PyObject *kwds)
 
 static PyStructSequence_Field FrameObj_check_fields[] = {
   { "passed",
-    "Every check good: 1 yes, 0 no. Also 0 when nothing was checked -- see "
-    "`checked`. Named `passed` rather than `pass` because the obvious name is "
-    "a Python keyword and `r.pass` will not parse." },
+    "Every check good: 1 yes, 0 no. Also 0 when nothing verified the frame -- "
+    "see `units`. Named `passed` rather than `pass` because the obvious name "
+    "is a Python keyword and `r.pass` will not parse." },
   { "stages", "Stages in the description." },
-  { "checked", "How many were reversed here. 0 means the description carries "
-               "no reversible stage, which is why `pass` is 0: carrying no "
-               "check is not the same answer as passing one." },
-  { "units", "Checks performed: one for a CRC, one per codeword for an "
-             "interleaved outer code." },
+  { "checked",
+    "How many were reversed here. A randomizer or an interleaver counts and "
+    "verifies nothing: `units` says whether the frame was checked." },
+  { "units",
+    "Checks performed: one for a CRC, one per codeword for an interleaved "
+    "outer code, none for a randomizer or an interleaver. 0 means nothing "
+    "verified the frame, and `passed` is then 0: carrying no check is not the "
+    "same answer as passing one." },
   { "ok", "How many came out good -- clean or repaired." },
   { "corrected", "How many needed and received repair." },
   { "symbols", "Symbol errors repaired across the frame." },
@@ -1272,9 +1275,9 @@ static PyStructSequence_Field FrameObj_check_fields[] = {
 };
 static PyStructSequence_Desc FrameObj_check_desc
     = { "doppler.wfm.FrameCheck",
-        "What checking one received frame found. `ok == units` is the "
-        "verdict; `symbols` is what it cost, which is margin being spent and "
-        "is visible before it is lost.",
+        "What checking one received frame found. `passed` is the verdict and "
+        "`units == 0` says nothing verified the frame; `symbols` is what it "
+        "cost, which is margin being spent and is visible before it is lost.",
         FrameObj_check_fields, 7 };
 static PyTypeObject *FrameObj_check_type = NULL;
 
@@ -1613,16 +1616,19 @@ Frame_getprop__capsule (FrameObject *self, void *Py_UNUSED (closure))
 static PyGetSetDef Frame_getset[] = {
   { "rx_ok", (getter)Frame_getprop_rx_ok, NULL,
     "Checks that came out good in the last deframe() -- one per CRC, one per "
-    "outer-code codeword. `rx_ok == rx_units` is the verdict.\n",
+    "outer-code codeword. The frame is good when `rx_units` is not 0 and "
+    "`rx_ok == rx_units`.\n",
     NULL },
   { "rx_units", (getter)Frame_getprop_rx_units, NULL,
-    "Checks the last deframe() performed across every stage it reversed.\n",
+    "Checks the last deframe() performed across every stage it reversed: one "
+    "per CRC, one per outer-code codeword, none for a randomizer or an "
+    "interleaver. 0 means nothing verified the frame, which is a different "
+    "fact from a check that failed.\n",
     NULL },
   { "rx_checked", (getter)Frame_getprop_rx_checked, NULL,
-    "Stages the last deframe() actually reversed. 0 means the description "
-    "carries no reversible stage at all -- which is why `rx_ok` is 0 too, and "
-    "is a different fact from a check that failed. An FER conflating them "
-    "scores every unprotected frame as an error.\n",
+    "Stages the last deframe() actually reversed. A randomizer counts here "
+    "and verifies nothing, so read `rx_units` to know whether the frame was "
+    "checked.\n",
     NULL },
   { "rx_symbols", (getter)Frame_getprop_rx_symbols, NULL,
     "Symbol errors the last deframe() repaired. Margin being spent, visible "
@@ -2280,8 +2286,8 @@ static PyMethodDef FrameObj_methods[] = {
     "The verdict comes back as read-backs (`ok`, `units`, `checked`,\n"
     "`symbols`), not as a return value, since the return is the bits. Read\n"
     "them exactly as dp_frame_check_t's, including the distinction that\n"
-    "matters most: `checked == 0` says the description carries no reversible\n"
-    "stage at all, which is a different fact from a check that failed.\n"
+    "matters most: `units == 0` says nothing in the description verifies the\n"
+    "frame, which is a different fact from a check that failed.\n"
     "\n"
     "A stage with no `undo` kernel — a convolutional inner code, which a\n"
     "receiver cannot even frame-sync through — is reported as not checked\n"
@@ -2487,11 +2493,11 @@ static PyMethodDef FrameObj_methods[] = {
     "Returns\n"
     "-------\n"
     "FrameCheck\n"
-    "    The outcome. passed is 0 and checked is 0 when the description\n"
-    "    carries no reversible stage at all — \"carries no check\" is not "
-    "\"the\n"
+    "    The outcome. passed is 0 and units is 0 when nothing in the\n"
+    "    description verifies the frame — \"carries no check\" is not \"the\n"
     "    check passed\", and an FER conflating them would score every\n"
-    "    unprotected frame as perfect.\n"
+    "    unprotected frame as perfect. A randomizer or an interleaver is\n"
+    "    undone and counted in checked, and verifies nothing.\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -2517,7 +2523,7 @@ static PyMethodDef FrameObj_methods[] = {
     ">>> n = FrameDesc(sync=sync, payload=payload, crc=\"none\")\n"
     ">>> n.build()\n"
     ">>> c = n.check(n.bits(1))\n"
-    ">>> c.passed, c.checked\n"
+    ">>> c.passed, c.units\n"
     "(0, 0)\n" },
   { "n_fields", (PyCFunction)FrameObj_n_fields, METH_NOARGS,
     "n_fields() -> int\n"

@@ -371,21 +371,18 @@ dp_frame_deframe (dp_frame_state_t *state, const uint8_t *rx_bits,
   dp_wfm_frame_ops_t ops;
   dp_ccsds_tm_frame_ops (&ops, NULL);
   dp_wfm_frame_rx_t rx;
-  const int         verdict = dp_wfm_frame_check (&state->d, &ops, out, &rx);
+  memset (&rx, 0, sizeof rx); /* a refusal leaves it unwritten */
+  (void)dp_wfm_frame_check (&state->d, &ops, out, &rx);
 
-  state->rx_checked = 0;
+  state->rx_checked = (int)rx.checked;
   state->rx_units   = 0;
   state->rx_ok      = 0;
   state->rx_symbols = 0;
-  if (verdict >= 0)
+  for (unsigned i = 0; i < rx.n_stages; i++)
     {
-      state->rx_checked = (int)rx.checked;
-      for (unsigned i = 0; i < rx.n_stages; i++)
-        {
-          state->rx_units += (int)rx.stage[i].units;
-          state->rx_ok += (int)rx.stage[i].ok;
-          state->rx_symbols += (int)rx.stage[i].symbols;
-        }
+      state->rx_units += (int)rx.stage[i].units;
+      state->rx_ok += (int)rx.stage[i].ok;
+      state->rx_symbols += (int)rx.stage[i].symbols;
     }
   return state->dl.frame_bits;
 }
@@ -410,12 +407,11 @@ dp_frame_check (dp_frame_state_t *state, const uint8_t *rx_bits,
   dp_wfm_frame_ops_t ops;
   dp_ccsds_tm_frame_ops (&ops, NULL);
   dp_wfm_frame_rx_t rx;
-  const int         verdict = dp_wfm_frame_check (&state->d, &ops, work, &rx);
+  memset (&rx, 0, sizeof rx); /* a refusal leaves it unwritten */
+  const int verdict = dp_wfm_frame_check (&state->d, &ops, work, &rx);
   free (work);
-  if (verdict < 0)
-    return out; /* no reversible stage: pass = 0, checked = 0 */
 
-  out.passed  = verdict;
+  out.passed  = verdict == 1; /* -1: nothing verified, so not passed */
   out.stages  = rx.n_stages;
   out.checked = rx.checked;
   for (unsigned k = 0; k < rx.n_stages; k++)

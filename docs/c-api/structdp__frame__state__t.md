@@ -212,7 +212,7 @@ int dp_frame_state_t::rx_checked;
 
 
 
-What the last [**dp\_frame\_deframe()**](frame__core_8h.md#function-dp_frame_deframe) found, summed across the stages it reversed. Read-backs rather than a returned record: the call hands back BITS, and jm binds one return value. `rx_checked == 0` means the description carries no reversible stage — which is not the same fact as a failed check, and an FER conflating them would score every unprotected frame as an error. 
+What the last [**dp\_frame\_deframe()**](frame__core_8h.md#function-dp_frame_deframe) found, summed across the stages it reversed. Read-backs rather than a returned record: the call hands back BITS, and jm binds one return value. This one counts the stages undone, a randomizer included, and says nothing about whether any of them verified the frame: `rx_units` does. 
 
 
         
@@ -229,7 +229,7 @@ int dp_frame_state_t::rx_ok;
 
 
 
-Of those checks, how many came out good; `rx_ok == rx_units` is the verdict. 0 after a refused call. 
+Of those checks, how many came out good. The frame is good when `rx_units` is not 0 and `rx_ok == rx_units`. 0 after a refused call. 
 
 
         
@@ -263,7 +263,7 @@ int dp_frame_state_t::rx_units;
 
 
 
-Checks the last [**dp\_frame\_deframe()**](frame__core_8h.md#function-dp_frame_deframe) performed, summed over every stage it reversed: one per CRC, one per outer-code codeword. 0 after a refused call. 
+Checks the last [**dp\_frame\_deframe()**](frame__core_8h.md#function-dp_frame_deframe) performed, summed over every stage it reversed: one per CRC, one per outer-code codeword, none for a randomizer or an interleaver. 0 means nothing verified the frame, which is not a failed check. 0 after a refused call. 
 
 
         

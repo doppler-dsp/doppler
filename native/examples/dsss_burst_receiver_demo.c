@@ -475,7 +475,7 @@ main (void)
             same = (undone[poff + k] == payload[k]);
           /* `checked` is the load-bearing half: a frame carrying NO check
              reports 0 and 0, which is not the same fact as a failed one. */
-          all_ok = same && f->rx_checked == 1 && f->rx_ok == f->rx_units;
+          all_ok = same && f->rx_units == 1 && f->rx_ok == 1;
         }
       printf ("      %zu/%zu frames check out, payloads bit-exact\n",
               all_ok ? nev : 0u, nev);

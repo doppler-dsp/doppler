@@ -582,7 +582,11 @@ Three slots, and the arithmetic for a kind lives in exactly one place:
 
 One report shape for every checking stage, rather than a struct per code, is
 what lets a caller compare them: `units` / `ok` / `corrected` / `symbols`.
-`ok == units` with a rising `symbols` is margin being spent.
+`ok == units` with a rising `symbols` is margin being spent. A stage that only
+masks or rearranges bits, `RANDOMISE` or `INTERLEAVE`, is undone and reports 0
+units, because it can find nothing wrong. When every stage reports 0 units the
+verdict is -1, no check, so noise never passes
+([#4223](https://github.com/doppler-dsp/doppler/issues/4223)).
 
 ### 4. The open end — how the set grows, and how far
 

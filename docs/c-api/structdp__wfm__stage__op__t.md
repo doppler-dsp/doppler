@@ -167,7 +167,10 @@ int(* dp_wfm_stage_op_t::undo) (const dp_wfm_stage_t *st, uint8_t *bits, size_t 
 Undo the stage over its span on the RECEIVE side, correcting `bits` in place and reporting what was found. Returns 0 on success, -1 if the span is the wrong shape for this stage.
 
 
-A stage with no `undo` is not an error — it is a stage the receiver does not reverse HERE. The inner code is the case: it is streaming and emits its decisions `depth` bits late, so it is undone before frame synchronisation and a frame checker never sees channel symbols. [**dp\_wfm\_frame\_check**](wfm__frame_8h.md#function-dp_wfm_frame_check) reports such a stage as not-checked rather than as passed, which are different answers. 
+A stage with no `undo` is not an error — it is a stage the receiver does not reverse HERE. The inner code is the case: it is streaming and emits its decisions `depth` bits late, so it is undone before frame synchronisation and a frame checker never sees channel symbols. [**dp\_wfm\_frame\_check**](wfm__frame_8h.md#function-dp_wfm_frame_check) reports such a stage as not-checked rather than as passed, which are different answers.
+
+
+A kernel that verified nothing sets `checked` and leaves `units` at 0. It must never report a unit it could not have found bad: a frame of nothing but such stages would then pass on noise. 
 
 
         

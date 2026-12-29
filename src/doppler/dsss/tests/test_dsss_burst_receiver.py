@@ -515,7 +515,8 @@ def test_the_randomiser_round_trips_and_a_mismatch_is_caught() -> None:
     got = np.asarray(matched.deframe(bits))
     off = matched.field_off(1)
     assert np.array_equal(got[off : off + payload.size], payload)
-    assert matched.rx_ok == matched.rx_units == 2, "the CRC and the randomiser"
+    assert matched.rx_ok == matched.rx_units == 1, "the CRC"
+    assert matched.rx_checked == 2, "the randomizer was undone too"
 
     # A description that does not derandomise gets noise-looking bits — and
     # the CRC says so, rather than the payload quietly being wrong.

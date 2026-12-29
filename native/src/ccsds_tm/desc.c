@@ -219,9 +219,8 @@ outer_undo (const dp_wfm_stage_t *st, uint8_t *bits, size_t n,
 
 /* Section 10, and it is its OWN inverse -- 10.3.4 has the receiver run the
  * identical call over the identical span, which is why this is the same
- * function the transmit side uses. It detects nothing, so it reports one unit
- * that is always good: a derandomiser cannot fail, it can only be pointed at
- * the wrong bits, and the stage that catches THAT is the one after it. */
+ * function the transmit side uses. It detects nothing, so it is undone and
+ * reports no units: a unit is something that could have come out bad. */
 static int
 rand_undo (const dp_wfm_stage_t *st, uint8_t *bits, size_t n,
            dp_wfm_frame_stage_rx_t *rx, void *user)
@@ -229,8 +228,6 @@ rand_undo (const dp_wfm_stage_t *st, uint8_t *bits, size_t n,
   (void)user;
   if (dp_ccsds_tm_randomise_with (rand_choice (st), bits, n) != DP_OK)
     return -1; /* as rand_in_unit: never derandomise with a guess */
-  rx->units   = 1u;
-  rx->ok      = 1u;
   rx->checked = 1;
   return 0;
 }

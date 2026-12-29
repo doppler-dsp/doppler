@@ -121,7 +121,7 @@ chunks = []
 for k in range(frames):
     frame = out[k * NB : (k + 1) * NB]
     verdict = d.check(frame)
-    assert verdict.passed == verdict.checked == 1, f"frame {k}: CRC failed"
+    assert verdict.passed, f"frame {k}: CRC failed"
     chunks.append(d.deframe(frame)[off : off + CHUNK])
 got = np.concatenate(chunks)
 # --8<-- [end:deframe]

@@ -90,7 +90,7 @@ _What_ [_**dp\_frame\_check**_](frame__core_8h.md#function-dp_frame_check) _foun
 ## Detailed Description
 
 
-One record rather than one per stage, because a caller doing frame accounting wants a verdict and a cost. `units` and `ok` count CHECKS — one for a CRC, one per codeword for an interleaved outer code — so `ok == units` is the verdict and `symbols` is what it cost to get there.
+One record rather than one per stage, because a caller doing frame accounting wants a verdict and a cost. `units` and `ok` count CHECKS — one for a CRC, one per codeword for an interleaved outer code, none for a randomizer or an interleaver — so `units` is 0 when nothing verified the frame, `passed` is the verdict and `symbols` is what it cost to get there.
 
 
 `corrected` and `symbols` are the honest measure of how hard a link is running: `ok == units` with a rising `symbols` is margin being spent, and it is spent before it is lost. A CRC cannot report that at all, which is why an outer code is a strictly better detector and not merely a stronger one. 
@@ -218,7 +218,7 @@ uint32_t dp_frame_check_t::units;
 
 
 
-checks performed across them 
+checks performed; 0: nothing verified it 
  
 
 

@@ -1008,10 +1008,8 @@ ilv_in_unit (const dp_wfm_stage_t *st, uint8_t *bits, size_t n, void *user)
   return ilv_apply (st, bits, n, 1);
 }
 
-/* De-interleaving detects nothing, so it reports one unit that is always
- * good -- the same answer, and for the same reason, that the derandomiser
- * gives: it cannot fail, it can only be pointed at the wrong bits, and the
- * stage that catches THAT is the one after it. */
+/* De-interleaving detects nothing, so it is undone and reports no units, as
+ * the derandomiser does: a unit is something that could have come out bad. */
 static int
 ilv_undo (const dp_wfm_stage_t *st, uint8_t *bits, size_t n,
           dp_wfm_frame_stage_rx_t *rx, void *user)
@@ -1019,8 +1017,6 @@ ilv_undo (const dp_wfm_stage_t *st, uint8_t *bits, size_t n,
   (void)user;
   if (ilv_apply (st, bits, n, 0) != 0)
     return -1;
-  rx->units   = 1u;
-  rx->ok      = 1u;
   rx->checked = 1;
   return 0;
 }
@@ -1178,15 +1174,18 @@ dp_wfm_frame_check (const dp_wfm_frame_desc_t *d,
 
   if (rx != NULL)
     *rx = out;
-  if (out.checked == 0)
-    return -1; /* carries no check != the check passed */
 
+  /* Units, not stages undone: a randomizer or an interleaver is undone here
+     and can never find anything wrong, so alone it would pass noise. */
+  int verified = 0;
   for (unsigned k = 0; k < d->n_stages; k++)
     {
-      if (out.stage[k].checked && out.stage[k].ok != out.stage[k].units)
+      if (out.stage[k].ok != out.stage[k].units)
         return 0;
+      if (out.stage[k].units != 0)
+        verified = 1;
     }
-  return 1;
+  return verified ? 1 : -1; /* carries no check != the check passed */
 }
 
 int

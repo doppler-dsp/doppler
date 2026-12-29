@@ -569,12 +569,15 @@ assert d.nbits == 32 + 255 * 8                   # marker + one RS codeblock
 assert (d.stage_first(0), d.stage_bits(0)) == (32, 2040)
 
 r = d.check(d.bits(1))
-assert (r.passed, r.ok, r.units) == (1, 2, 2)   # one check per stage reversed
+assert (r.passed, r.ok, r.units) == (1, 1, 1)   # one codeword, and it is good
+assert r.checked == 2                           # the randomizer was undone too
 ```
 
 `check()` is the receive mirror of `bits()`, reading the same description — so a
 transmitter and a receiver holding one `FrameDesc` cannot disagree about which
-stage covered what. On a coded link it reports **more than a verdict**: an outer
+stage covered what. A randomizer or an interleaver is undone but verifies
+nothing, so a frame with neither a CRC nor an outer code gives `units == 0` and
+does not pass. On a coded link it reports **more than a verdict**: an outer
 code says how much repair a frame took, and that is margin being spent while it
 is still there to spend. A CRC cannot report it at all, which is why an outer
 code is a strictly *better* detector and not merely a stronger one:

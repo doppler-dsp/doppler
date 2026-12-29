@@ -215,10 +215,11 @@ CI_IMAGE_GROUPS       = dev docs clang-rt nats
 # Ubuntu 26.10 is the bench image: its base also installs the bench group
 # (GCC 16, bootstrap.toml [bench.apt]). The other bases keep the default.
 CI_IMAGE_BASE_GROUPS  = ubuntu:26.10=dev,docs,clang-rt,nats,bench \
-                        almalinux:8=pkg-smoke
+                        almalinux:8=pkg-smoke,pkg-smoke-epel
 # AlmaLinux 8 stands in for a user's machine in the package smoke, so it gets
 # the consumer's toolchain and nothing else: a tool the image has and a user
-# lacks would hide a dependency our packages forgot to name.
+# lacks would hide a dependency our packages forgot to name. FTXUI is there
+# for the C++ 415 project's TUI, and none of our packages could need it.
 CI_IMAGE_BASE_SMOKE   = almalinux:8=package-smoke-image
 CI_IMAGE_LANDING      = branch
 CI_IMAGE_SMOKE_TARGET = build
@@ -4334,7 +4335,8 @@ package-linux: ## Build the .deb and .rpm packages in the pinned packager image,
 # nothing and stops reaching a mirror that 404s mid-sync.
 #
 # The AlmaLinux 8 leg runs on a pinned image too (#2803): stock almalinux:8
-# plus the consumer's toolchain, bootstrap.toml's [pkg-smoke.dnf]. On stock,
+# plus the consumer's toolchain and FTXUI, bootstrap.toml's [pkg-smoke.dnf]
+# and [pkg-smoke-epel.dnf]. On stock,
 # 170 MB of repository metadata and 78 MB of compiler came from a mirror on
 # every run, and a slow one spent the leg's whole deadline.
 #

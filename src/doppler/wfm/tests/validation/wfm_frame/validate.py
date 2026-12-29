@@ -45,6 +45,7 @@ from doppler.ccsds import asm_bits
 from doppler.tests._repo import repo_root
 from doppler.tests._validation_common import Report, cli
 from doppler.wfm import (
+    STAGE_CONV,
     STAGE_CRC16,
     STAGE_RANDOMISE,
     STAGE_RS,
@@ -115,6 +116,8 @@ class Data:
     user_above_builtins: bool = False
     tiles_exactly: bool = False
     all_bits_binary: bool = False
+    code_last_right: bool = False
+    after_code_refused: bool = False
     unreachable: list[str] = field(default_factory=list)
 
 
@@ -443,6 +446,61 @@ def measure_reach(d: Data) -> None:
     R.md()
 
 
+MARK = "10110010"
+PAY = "1101001110100101"
+#: The expected streams, bit by bit: the CCSDS rate-1/2 code over the frame,
+#: alone and over the frame whose payload 131.0-B's sequence randomized.
+CODED = "101101110000101011000011111111111000100100110000"
+RAND_CODED = "101101110000101011000000100101110001010010111001"
+
+
+def _stream(*stages: tuple[int, dict[str, int]]) -> str:
+    """The frame's bits as text, or "refused"."""
+    f = FrameDesc()
+    f.add_field("marker", field_bits(MARK))
+    f.add_field("payload", field_bits(PAY))
+    for kind, args in stages:
+        f.add_stage(kind, **args)
+    try:
+        f.build()
+    except ValueError:
+        return "refused"
+    return "".join(str(int(b)) for b in f.bits(1))
+
+
+CONV = (
+    STAGE_CONV,
+    {"first_field": 0, "n_fields": 2, "emit_num": 2, "emit_den": 1},
+)
+RAND = (STAGE_RANDOMISE, {"first_field": 1, "n_fields": 1, "depth": 1})
+
+
+def measure_emitting(d: Data) -> None:
+    R.md("### 2.7 The stage that emits a new stream")
+    R.md()
+    R.md(
+        "The convolutional code writes its stream over the buffer the "
+        "frame was built in, so nothing can work on the frame after it. An "
+        "8-bit marker and a 16-bit payload, with the code over both and "
+        "the randomizer over the payload:"
+    )
+    R.md()
+    alone = _stream(CONV)
+    last = _stream(RAND, CONV)
+    after = _stream(CONV, RAND)
+    d.code_last_right = alone == CODED and last == RAND_CODED
+    d.after_code_refused = after == "refused"
+    R.table(
+        ["stages", "result"],
+        [
+            ["code", f"`{alone}`"],
+            ["randomizer, code", f"`{last}`"],
+            ["code, randomizer", after],
+        ],
+    )
+    R.md()
+
+
 def characterise() -> Data:
     R.md("## 2. Characterisation")
     R.md()
@@ -458,6 +516,7 @@ def characterise() -> Data:
     measure_sequences(d)
     measure_extension(d)
     measure_reach(d)
+    measure_emitting(d)
     return d
 
 
@@ -609,6 +668,15 @@ def limits(d: Data) -> None:
     R.limit(
         d.all_bits_binary,
         "and every emitted bit is 0 or 1, one per byte",
+    )
+    R.limit(
+        d.code_last_right,
+        "a convolutional code declared last gives the expected 48 bits, "
+        "alone and after the randomizer",
+    )
+    R.limit(
+        d.after_code_refused,
+        "and a stage that runs after it is refused",
     )
     R.limit(
         len(d.unreachable) == 3,

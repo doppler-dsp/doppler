@@ -5506,8 +5506,10 @@ class FrameReader:
 
         The interval covers chance alone, not the frames the reader cannot see.
         For short frames on a weak signal take the rate as a lower bound: there
-        it was 0.32 where 0.56 were lost. If you know how many frames were
-        sent, that number less `good_frames` is the exact count of those lost.
+        it was 0.32 where 0.56 were lost. A frame with no check is not counted,
+        so with a description that has none the interval stays 0 to 1. If you
+        know how many frames were sent, that number less `good_frames` is the
+        exact count of those lost.
 
         Returns
         -------

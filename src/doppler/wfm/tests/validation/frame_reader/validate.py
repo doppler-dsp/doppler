@@ -40,7 +40,8 @@ FIXED = 16 + 40 + 16
 LEAD = Ccsds415Frame(1).nbits - FIXED - 8
 #: Random bits the false starts are counted in.
 NOISE = 20_000_000
-#: 17 octets is the length in the standard's test, 8 and 72 the page's model.
+#: Octets of DATA: a short one, the length in the standard's test, a longer
+#: one. The transfer frame, which the header and the guide count, is 7 more.
 OCTETS = (8, 17, 72)
 ESN0 = (4.0, 6.0, 8.0, 10.0)
 SENT = 3000
@@ -143,7 +144,7 @@ def false_starts():
     full = FrameReader(Ccsds415Frame(1))
     good = full.push(noise)
     full.end()
-    return starts, good, full.bad_frames
+    return starts, good, full.bad_frames, reader
 
 
 def rates():
@@ -443,7 +444,7 @@ def characterise() -> dict:
     R.md()
     R.md("### 2.2 Random bits")
     R.md()
-    starts, good, bad = d["false"]
+    starts, good, bad, bare = d["false"]
     R.table(
         ["in 20,000,000 random bits", "seen", "worked out"],
         [
@@ -461,12 +462,19 @@ def characterise() -> dict:
         "fewer) and a CRC of 16 bits. Noise counts as bad frames, so leave "
         "out of the rate what was pushed with no signal there."
     )
+    rate = bare.fer()
+    R.md()
+    R.md(
+        "The starts were found with a description that has no check. Each "
+        "came out as a frame, and `fer()` stayed at "
+        f"{rate.lo:g} to {rate.hi:g}: what is not checked is not counted."
+    )
     R.md()
     R.md("### 2.3 Frames are lost to bit errors, and to nothing else")
     R.md()
     R.table(
         [
-            "octets",
+            "data octets",
             "Es/N0",
             "lost",
             "rate, 99.9 %",
@@ -486,7 +494,9 @@ def characterise() -> dict:
         ],
     )
     R.md(
-        "Frames that follow each other with nothing between. The rate worked "
+        "Frames that follow each other with nothing between. The transfer "
+        "frame, which the header and the guide count, has 7 octets more than "
+        "its data: 15, 24 and 79. The rate worked "
         "out is a start with at most one error and no error after it. "
         "`fer()` knows only the frames it found, so it reads low: "
         f"{R.ref('fer_reads_low')}."
@@ -495,7 +505,7 @@ def characterise() -> dict:
     bad, wrong = d["passes"]
     _lo, _hi = wilson(wrong, bad, 0.999)
     R.table(
-        ["at 4 dB, 17 octets", "seen", "a CRC of 16 bits"],
+        ["at 4 dB, 17 octets of data", "seen", "a CRC of 16 bits"],
         [
             ["damaged frames refused", f"{bad}", ""],
             [
@@ -637,7 +647,7 @@ def limits(d: dict) -> None:
         "The run ahead of the marker, of any length to 256 and from a one "
         "or a zero, moves neither the place nor the sign",
     )
-    starts, good, _ = d["false"]
+    starts, good, _, bare = d["false"]
     lo, hi = wilson(starts, NOISE, 0.999)
     R.limit(
         lo <= 34 / 65536 <= hi,
@@ -645,17 +655,24 @@ def limits(d: dict) -> None:
         "tolerance (99.9 % interval)",
     )
     R.limit(good == 0, "20,000,000 random bits give no good 415 frame")
+    R.limit(
+        starts > 0
+        and (bare.good_frames, bare.bad_frames) == (0, 0)
+        and (bare.fer().lo, bare.fer().hi) == (0.0, 1.0),
+        "Frames without a check are given out and not counted: `fer()` stays "
+        "at 0 to 1",
+    )
     for k, es, lost, lo, hi, want, reader, wrong in d["rates"]:
         R.limit(
             lo <= want <= hi,
-            f"{k} octets at {es:.0f} dB: frames are lost as often as the bit "
-            "errors say (99.9 % interval)",
+            f"{k} data octets at {es:.0f} dB: frames are lost as often as the "
+            "bit errors say (99.9 % interval)",
         )
         R.limit(
             reader.good_frames == SENT - lost + wrong
             and reader.fer().p_hat <= hi,
-            f"{k} octets at {es:.0f} dB: `good_frames` is the frames given "
-            "out, and `fer()` is not above the true rate",
+            f"{k} data octets at {es:.0f} dB: `good_frames` is the frames "
+            "given out, and `fer()` is not above the true rate",
         )
     bad, wrong = d["passes"]
     lo, hi = wilson(wrong, bad, 0.999)
@@ -765,6 +782,7 @@ def build(write: bool = True) -> Report:
             ["C14", "`symbols` rises before frames are lost", "§2.6"],
             ["C15", "a refusal says why and changes nothing", "C test"],
             ["C16", "a blob restores the middle of a frame", "§2.5, C test"],
+            ["C17", "a frame with no check is not counted", "§2.2, C test"],
         ],
     )
     d = characterise()

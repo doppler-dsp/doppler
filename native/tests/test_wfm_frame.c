@@ -1651,6 +1651,14 @@ test_marker (void)
       dp_wfm_frame_desc_marker (&u, m, sizeof m, &n, &off, &gap, &why) == -1
           && why && strstr (why, "set_marker"),
       "two could be the marker and no stage tells: refused");
+  dp_wfm_frame_desc_t v = u;
+  (void)dp_wfm_frame_add_derived (&v, "crc", 16u);
+  DP_REQUIRE (dp_wfm_frame_add_stage (&v, DP_WFM_STAGE_CRC16, "data", "crc")
+              == 0);
+  DP_CHECK_MSG (
+      dp_wfm_frame_desc_marker (&v, m, sizeof m, &n, &off, &gap, &why) == 0
+          && n == 3u && off == 10u,
+      "the cover begins behind the marker: the last field ahead of it");
   DP_CHECK (dp_wfm_frame_set_marker (&u, "nobody") == -1);
   DP_CHECK_MSG (dp_wfm_frame_set_marker (&u, "acq") == -1
                     && dp_wfm_frame_set_marker (&u, "data") == -1,

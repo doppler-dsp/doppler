@@ -124,10 +124,10 @@ One new part, `FrameReader`, used by the receiver, the pool and anyone with a st
 
 **What is counted:**
 
-- Every frame given out that passed its check counts as good, and no other does. With a description that has no check, frames are given out and neither count moves.
+- Every frame given out that passed its check counts as good, and no other does. With a description that has no check, frames are given out, neither count moves, and `fer()` stays at 0 to 1.
 - A frame whose check is bad counts only if its start lies in no good frame. Of two bad ones that overlap, the earlier counts. So a bad frame is counted only when nothing that could still turn out good covers its start: at most one longest frame later.
 - A bad frame covers its stated length. One whose first codeword failed has none, and covers the shortest legal frame.
-- A start with a length that no frame can have, or with a wrong fixed header bit, is no frame and is not counted. At 4 dB without coding that hides 4.9 % of the true frames, and about 8.4 % of the shortest, where an error in any of the three low length bits makes the length impossible.
+- A start with a length that no frame can have, or with a wrong fixed bit, is no frame and is not counted, wherever in the frame the bit is. The marker is not one of these, marked as fixed or not: its errors are `max_errors`. At 4 dB without coding that hides 4.9 % of the true frames, and about 8.4 % of the shortest, where an error in any of the three low length bits makes the length impossible.
 - A frame whose start was missed is not seen either. The text for `fer()` says both.
 
 A simpler rule, no second count inside a frame already counted, was refused: in a model it left out 5.8 % of the good 8-octet frames at 6 dB, because a true frame with a damaged length hides the ones behind it.

@@ -492,44 +492,101 @@ test_inner_frame (void)
 }
 
 /* Two good frames that overlap: the second starts in the first one's data and
-   ends behind it. Both pass their checks; only the first is given out. */
+   ends behind it. Both pass their checks; only the first is given out. Once
+   while the first one's start is still held, and once, behind the longest
+   frame there is, when it has left the store. */
 static int
 test_overlap (void)
 {
   enum
   {
-    K1 = 17,
     K2 = 12
   };
-  static uint8_t           a[HDR + 8 * K1 + 16], b[HDR + 8 * K2 + 16];
-  uint8_t                  d1[8 * K1] = { 0 }, d2[8 * K2] = { 0 };
+  static const size_t k1[2] = { 17, DP_CCSDS_415_DATA_MAX };
+  static uint8_t      a[MAX415 + 64], b[HDR + 8 * K2 + 16];
+  static uint8_t      d1[8 * DP_CCSDS_415_DATA_MAX];
+  for (int i = 0; i < 2; i++)
+    {
+      uint8_t                  d2[8 * K2] = { 0 };
+      const size_t             n1         = 8 * k1[i];
+      dp_frame_reader_state_t *r          = reader_415 ();
+      DP_REQUIRE (r != NULL);
+
+      memset (d1, 0, sizeof d1);
+      n_s = 0;
+      put_415 (K2, 2, 0, 0, d2, NULL); /* for its marker and header */
+      memcpy (d1 + n1 - HDR, S, HDR);
+      n_s = 0;
+      put_415 (k1[i], 1, 0, 0, d1, NULL);
+      const size_t na = n_s;
+      DP_REQUIRE (na <= sizeof a);
+      memcpy (a, S, na);
+      memcpy (d2, a + na - 16, 16); /* the first one's CRC is its data */
+      n_s = 0;
+      put_415 (K2, 2, 0, 0, d2, NULL);
+      memcpy (b, S, sizeof b);
+
+      /* the second one by itself is a good frame */
+      DP_CHECK (dp_frame_reader_push (r, b, sizeof b) == 1);
+      dp_frame_reader_reset (r);
+      n_s = 0;
+      put (a, na, 0);
+      put (b + HDR + 16, sizeof b - HDR - 16, 0);
+      DP_CHECK (dp_frame_reader_push (r, S, na) == 1);
+      DP_CHECK (i ? r->good_end == na : r->good_end == 0);
+      DP_CHECK_MSG (dp_frame_reader_push (r, S + na, n_s - na) == 0,
+                    "a frame that starts in a good one is dropped");
+      dp_frame_reader_end (r);
+      DP_CHECK (dp_frame_reader_get_good_frames (r) == 1
+                && dp_frame_reader_get_bad_frames (r) == 0);
+      dp_frame_reader_destroy (r);
+    }
+  return 0;
+}
+
+/* A good frame holds a good one, and behind that a damaged one: the outer one
+   covers both, although the inner one's start is settled after it. */
+static int
+test_good_end_only_grows (void)
+{
   dp_frame_reader_state_t *r = reader_415 ();
   DP_REQUIRE (r != NULL);
-
+  uint8_t data[8 * 60] = { 0 };
+  n_s                  = 0;
+  put_415 (9, 4, 0, 0, NULL, NULL);
+  put_415 (9, 5, 0, 0, NULL, NULL);
+  S[n_s - 20] ^= 1u;
+  DP_REQUIRE (n_s + 8 < sizeof data);
+  memcpy (data + 8, S, n_s);
   n_s = 0;
-  put_415 (K2, 2, 0, 0, d2, NULL); /* for its marker and header */
-  memcpy (d1 + sizeof d1 - HDR, S, HDR);
-  n_s = 0;
-  put_415 (K1, 1, 0, 0, d1, NULL);
-  memcpy (a, S, sizeof a);
-  memcpy (d2, a + sizeof a - 16, 16); /* the first one's CRC is its data */
-  n_s = 0;
-  put_415 (K2, 2, 0, 0, d2, NULL);
-  memcpy (b, S, sizeof b);
-
-  /* the second one by itself is a good frame */
-  DP_CHECK (dp_frame_reader_push (r, b, sizeof b) == 1);
-  dp_frame_reader_reset (r);
-  n_s = 0;
-  put (a, sizeof a, 0);
-  put (b + HDR + 16, sizeof b - HDR - 16, 0);
-  DP_CHECK (dp_frame_reader_push (r, S, sizeof a) == 1);
-  DP_CHECK_MSG (dp_frame_reader_push (r, S + sizeof a, n_s - sizeof a) == 0,
-                "a frame that starts in a good one is dropped");
+  put_415 (60, 3, 0, 0, data, NULL);
+  DP_CHECK (dp_frame_reader_push (r, S, n_s) == 2);
   dp_frame_reader_end (r);
-  DP_CHECK (dp_frame_reader_get_good_frames (r) == 1
-            && dp_frame_reader_get_bad_frames (r) == 0);
+  DP_CHECK (dp_frame_reader_get_good_frames (r) == 2);
+  DP_CHECK_MSG (dp_frame_reader_get_bad_frames (r) == 0,
+                "a damaged frame in a good one's data does not count");
   dp_frame_reader_destroy (r);
+  return 0;
+}
+
+/* The longest frame there is, saved with one bit to come: a blob holds every
+   bit that a start can still need. */
+static int
+test_saved_before_the_last_bit (void)
+{
+  dp_frame_reader_state_t *r = reader_415 (), *q = reader_415 ();
+  DP_REQUIRE (r != NULL && q != NULL);
+  uint8_t *blob = malloc (dp_frame_reader_state_bytes (r));
+  DP_REQUIRE (blob != NULL);
+  n_s = 0;
+  put_415 (DP_CCSDS_415_DATA_MAX, 0, 0, 0, NULL, NULL);
+  DP_CHECK (dp_frame_reader_push (r, S, n_s - 1) == 0);
+  dp_frame_reader_get_state (r, blob);
+  DP_REQUIRE (dp_frame_reader_set_state (q, blob) == DP_OK);
+  DP_CHECK (dp_frame_reader_push (q, S + n_s - 1, 1) == 1);
+  free (blob);
+  dp_frame_reader_destroy (r);
+  dp_frame_reader_destroy (q);
   return 0;
 }
 
@@ -616,6 +673,65 @@ test_fixed_fields (void)
         }
       dp_frame_reader_destroy (r);
     }
+
+  /* Behind the data of a frame that says its own length, a fixed field comes
+     in after the length was read. Wrong, it is no frame: neither given out,
+     nor counted when the check fails, nor when it is cut short behind it.
+     The marker may be fixed as well: its errors are max_errors' business. */
+  {
+    dp_wfm_frame_desc_t   d[2];
+    const dp_wfm_seq_t    body = { .kind = DP_WFM_SEQ_DATA, .len = 64 };
+    dp_frame_reader_row_t row;
+    static uint8_t        bits[2][16 + 8 + 64 + 8 + 16];
+    for (int wrong = 0; wrong < 2; wrong++)
+      {
+        const dp_wfm_seq_t h = { .kind = DP_WFM_SEQ_LITERAL,
+                                 .bits = wrong ? no : id,
+                                 .len  = 8 };
+        memset (&d[wrong], 0, sizeof d[wrong]);
+        (void)dp_wfm_frame_add_field (&d[wrong], "sync", &w, 1);
+        (void)dp_wfm_frame_add_derived (&d[wrong], "length", 8);
+        (void)dp_wfm_frame_add_field (&d[wrong], "data", &body, 1);
+        (void)dp_wfm_frame_add_field (&d[wrong], "tail", &h, 1);
+        (void)dp_wfm_frame_add_derived (&d[wrong], "crc", 16);
+        DP_REQUIRE (
+            dp_wfm_frame_set_count (&d[wrong], "length", "data", "data", 8, 0)
+            == 0);
+        DP_REQUIRE (dp_wfm_frame_add_stage (&d[wrong], DP_WFM_STAGE_CRC16,
+                                            "length", "crc")
+                    == 0);
+        DP_REQUIRE (dp_wfm_frame_set_fixed (&d[wrong], "tail") == 0
+                    && dp_wfm_frame_set_fixed (&d[wrong], "sync") == 0);
+        DP_REQUIRE (dp_wfm_frame_assemble_data (
+                        &d[wrong], &ops, data, bits[wrong], sizeof bits[wrong])
+                    == sizeof bits[wrong]);
+      }
+    dp_frame_reader_state_t *r
+        = dp_frame_reader_create (&d[0], -1, 0, 0.0, NULL);
+    DP_REQUIRE (r != NULL && dp_frame_reader_get_max_errors (r) == 1);
+    const size_t nb = sizeof bits[0];
+    for (int wrong = 0; wrong < 2; wrong++)
+      for (int how = 0; how < 3; how++) /* whole, damaged, cut short */
+        {
+          uint8_t tx[sizeof bits[0]];
+          memcpy (tx, bits[wrong], nb);
+          tx[30] ^= (uint8_t)(how == 1);
+          dp_frame_reader_reset (r);
+          const size_t out
+              = dp_frame_reader_push (r, tx, how == 2 ? nb - 8 : nb);
+          dp_frame_reader_end (r);
+          DP_CHECK (out == (size_t)(!wrong && how == 0));
+          DP_CHECK (dp_frame_reader_get_bad_frames (r)
+                    == (size_t)(!wrong && how != 0));
+        }
+    dp_frame_reader_reset (r);
+    bits[0][5] ^= 1u;
+    DP_CHECK_MSG (dp_frame_reader_push (r, bits[0], nb) == 1,
+                  "a fixed marker keeps its tolerance");
+    (void)dp_frame_reader_frames (r, 0, &row, 1);
+    DP_CHECK (row.at == 0 && row.passed == 1);
+    dp_frame_reader_destroy (r);
+  }
 
   /* a length no reader can see before the frame has ended */
   const char         *why = NULL;
@@ -883,6 +999,12 @@ test_unchecked_and_refused (void)
   DP_CHECK (row.passed == 0 && row.units == 0 && row.checked == 0);
   DP_CHECK (dp_frame_reader_get_good_frames (r) == 0
             && dp_frame_reader_get_bad_frames (r) == 0);
+  /* a hundred of them: from one, the upper end would be 1 either way */
+  for (int i = 1; i < 100; i++)
+    DP_CHECK (dp_frame_reader_push (r, S, n_s) == 1);
+  const dp_ber_interval_t none = dp_frame_reader_fer (r);
+  DP_CHECK_MSG (none.lo == 0.0 && none.hi == 1.0,
+                "with nothing checked the rate is not known");
 
   /* a blob of another description, a damaged one, a wrong tolerance */
   dp_frame_reader_state_t *o = dp_frame_reader_create (&d, 1, 0, 0.0, NULL);
@@ -899,7 +1021,7 @@ test_unchecked_and_refused (void)
   blob[0] ^= 1u;
   blob[nb - 5u] = 7u; /* a stored bit that is none: they come last */
   DP_CHECK (dp_frame_reader_set_state (r, blob) == DP_ERR_INVALID);
-  DP_CHECK (r->at == n_s);
+  DP_CHECK (r->at == 100u * n_s);
   free (blob);
   dp_frame_reader_destroy (o);
   dp_frame_reader_destroy (r);
@@ -940,7 +1062,8 @@ int
 main (void)
 {
   if (test_known_frames () || test_bad_and_none () || test_inner_frame ()
-      || test_at () || test_overlap () || test_end_is_a_break ()
+      || test_at () || test_overlap () || test_good_end_only_grows ()
+      || test_saved_before_the_last_bit () || test_end_is_a_break ()
       || test_fixed_fields () || test_against_oracle ()
       || test_shared_properties () || test_telemetry_frame ()
       || test_unchecked_and_refused ())

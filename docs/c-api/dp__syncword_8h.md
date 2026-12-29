@@ -63,6 +63,7 @@ _Finding a known bit pattern in an unpacked bit stream — the sync word search,
 | Type | Name |
 | ---: | :--- |
 |  int | [**dp\_syncword\_max\_errors**](#function-dp_syncword_max_errors) (size\_t n\_marker, size\_t window\_bits, double pfa) <br>_The largest tolerance whose false-frame rate over a search window still meets_ `pfa` _._ |
+|  int | [**dp\_syncword\_over**](#function-dp_syncword_over) (double rate, double limit) <br>_Is a false-start rate over its limit, a tie apart (_ [_**DP\_SYNCWORD\_TIE**_](dp__syncword_8h.md#define-dp_syncword_tie) _)?_ |
 |  int | [**dp\_syncword\_search**](#function-dp_syncword_search) (const uint8\_t \* bits, size\_t n\_bits, const uint8\_t \* marker, size\_t n\_marker, unsigned max\_errors, [**dp\_syncword\_hit\_t**](structdp__syncword__hit__t.md) \* hit) <br>_Find the first marker in a run of unpacked bits, either polarity._  |
 |  double | [**dp\_syncword\_search\_pfa**](#function-dp_syncword_search_pfa) (size\_t n\_marker, unsigned max\_errors) <br>_Probability that ONE random offset false-hits an_ `n_marker` _-bit marker at a tolerance of_`max_errors` _._ |
 |  int | [**dp\_syncword\_search\_span**](#function-dp_syncword_search_span) (const uint8\_t \* bits, size\_t n\_bits, const uint8\_t \* marker, size\_t n\_marker, unsigned max\_errors, size\_t span, [**dp\_syncword\_hit\_t**](structdp__syncword__hit__t.md) \* hit) <br>_Find a marker that resembles itself a few bits away._  |
@@ -93,6 +94,11 @@ _Finding a known bit pattern in an unpacked bit stream — the sync word search,
 
 
 
+## Macros
+
+| Type | Name |
+| ---: | :--- |
+| define  | [**DP\_SYNCWORD\_TIE**](dp__syncword_8h.md#define-dp_syncword_tie)  `1e-9`<br>_How far a rate may lie over its limit and still meet it, as a share of the limit: the room two computations of one number need._  |
 
 ## Detailed Description
 
@@ -148,7 +154,7 @@ static inline int dp_syncword_max_errors (
 The counterpart of `det_threshold` for this detector, and the answer to the question the signature of `dp_syncword_search` cannot ask: a caller knows how much stream their synchroniser reads before the marker arrives, and that — not the marker length — is what sets the threshold.
 
 
-Every offset ahead of the true marker is an independent chance to win the race, so `P = 1 - (1 - P_fa(n, t))^W`. `P` rises with `t`, so the largest `t` that holds is the most tolerant threshold that keeps the false-frame rate at or under `pfa`.
+Every offset ahead of the true marker is an independent chance to win the race, so `P = 1 - (1 - P_fa(n, t))^W`. `P` rises with `t`, so the largest `t` that holds is the most tolerant threshold that keeps the false-frame rate at or under `pfa`. A rate that is `pfa` itself meets it, whichever way `pfa` was worked out ([**DP\_SYNCWORD\_TIE**](dp__syncword_8h.md#define-dp_syncword_tie)).
 
 
 
@@ -165,6 +171,45 @@ Every offset ahead of the true marker is an independent chance to win the race, 
 **Returns:**
 
 Tolerance in bits, or -1 when even an exact match (`t = 0`) exceeds `pfa` over that window. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_syncword\_over 
+
+_Is a false-start rate over its limit, a tie apart (_ [_**DP\_SYNCWORD\_TIE**_](dp__syncword_8h.md#define-dp_syncword_tie) _)?_
+```C++
+static inline int dp_syncword_over (
+    double rate,
+    double limit
+) 
+```
+
+
+
+The room is a share of `limit (1 - limit)` and not of the limit, so that a limit next to 1 keeps its meaning too.
+
+
+
+
+**Parameters:**
+
+
+* `rate` A probability. 
+* `limit` The largest one allowed. 
+
+
+
+**Returns:**
+
+Non-zero when `rate` does not meet `limit`. 
 
 
 
@@ -414,6 +459,34 @@ static inline double dp_syncword_tail (
 
 Probability in &#91;0, 1&#93;. 
 
+
+
+
+
+        
+
+<hr>
+## Macro Definition Documentation
+
+
+
+
+
+### define DP\_SYNCWORD\_TIE 
+
+_How far a rate may lie over its limit and still meet it, as a share of the limit: the room two computations of one number need._ 
+```C++
+#define DP_SYNCWORD_TIE `1e-9`
+```
+
+
+
+A limit is often the rate of another marker, so a rate can be the limit itself, and then the last digit would decide, which depends on the way the number was worked out and on the platform's logarithm.
+
+
+
+* The sums above are good to about `4 n ln (n)` steps of a double for a marker of n bits: 1 in 1e11 at 1,024 bits, still under this at 100,000.
+* One more error allowed raises the rate by a share of at least `2 / n` while it is a rate and not yet 1, since the new term is no smaller than any before it: 1 in 512 at 1,024 bits. So no other tolerance slips under a limit. 
 
 
 

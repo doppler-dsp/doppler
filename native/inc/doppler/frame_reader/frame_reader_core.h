@@ -14,7 +14,8 @@
  *   its own. A false start holds nothing up, and data may hold the marker as
  *   often as it likes.
  * - A start with a length no frame has, or with a wrong fixed field
- *   (dp_wfm_frame_set_fixed()), is no frame.
+ *   (dp_wfm_frame_set_fixed()), is no frame. The marker is left out of that:
+ *   the errors it may have are `max_errors`.
  * - A frame whose check fails is not given out. It counts as bad if it starts
  *   in no good frame, and of two that overlap the earlier counts.
  * - A frame that starts inside a good one already given out is dropped. A
@@ -378,7 +379,8 @@ size_t dp_frame_reader_frame_data (const dp_frame_reader_state_t *state,
  *
  * The interval covers chance alone, not the frames the reader cannot see. For
  * short frames on a weak signal take the rate as a lower bound: there it was
- * 0.32 where 0.56 were lost. If you know how many frames were sent, that
+ * 0.32 where 0.56 were lost. A frame with no check is not counted, so with
+ * a description that has none the interval stays 0 to 1. If you know how many frames were sent, that
  * number less `good_frames` is the exact count of those lost.
  *
  * @param state  the reader.

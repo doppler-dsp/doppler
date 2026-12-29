@@ -237,9 +237,9 @@ static const dp_wfm_stage_op_t OPS[] = {
   { DP_WFM_STAGE_RANDOMISE, rand_in_unit, NULL, rand_undo },
   /* No undo for the inner code, deliberately. It is streaming and emits its
      decisions `depth` bits late, so it is undone before frame synchronisation
-     and a frame checker never sees channel symbols -- the boundary
-     ccsds_tm_frame.h argues at length is the only place it can go.
-     dp_wfm_frame_check reports it as NOT CHECKED rather than as passed. */
+     and a frame checker never sees channel symbols: wfm_frame.h says why at
+     dp_wfm_frame_check, which reports it as NOT CHECKED rather than as
+     passed. */
   { DP_WFM_STAGE_CONV, NULL, inner_emit, NULL },
 };
 

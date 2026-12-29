@@ -24,6 +24,7 @@
 
 int
 main (int argc, char **argv)
+try
 {
   ccsds415::Options o;
   ccsds415::parse (argc, argv, o, false);
@@ -44,4 +45,8 @@ main (int argc, char **argv)
       results.push_back (run.finish ());
     }
   return ccsds415::report (results, o) ? 0 : 1;
+}
+catch (const std::exception &e)
+{
+  return ccsds415::failed (e);
 }

@@ -73,12 +73,6 @@ As they are on the development branch.
     --8<-- "example-projects/rpm-consumer/ccsds-415/run.hpp"
     ```
 
-=== "scene_check.cpp"
-
-    ```cpp
-    --8<-- "example-projects/rpm-consumer/ccsds-415/scene_check.cpp"
-    ```
-
 === "tui.cpp"
 
     ```cpp

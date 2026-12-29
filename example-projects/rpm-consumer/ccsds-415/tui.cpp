@@ -20,7 +20,6 @@
 // panel.
 #include "run.hpp"
 
-#include <doppler/ccsds/ccsds_415.h>
 #include <doppler/timing/timing_core.h>
 
 #include <ftxui/component/component.hpp>
@@ -155,6 +154,20 @@ lock_word (const dp_async_dsss_receiver_status_t &st)
 // over 30 s, that of a later 400 was up to 5.4 % more.
 constexpr double ROOM = 0.9;
 
+// The symbols' amplitude: the mean of |I| over the first SYMBOLS_DRAWN from
+// the lock on. NAN until there are that many.
+double
+symbol_level (const ccsds415::Run &run)
+{
+  if (run.locked_from >= run.symbols.size ()
+      || run.symbols.size () - run.locked_from < SYMBOLS_DRAWN)
+    return NAN;
+  double sum = 0.0;
+  for (size_t i = 0; i < SYMBOLS_DRAWN; i++)
+    sum += std::fabs (run.symbols[run.locked_from + i].real ());
+  return sum / static_cast<double> (SYMBOLS_DRAWN);
+}
+
 Element
 constellation (const ccsds415::Run &run, double esn0_db, int cols, int rows)
 {
@@ -164,15 +177,17 @@ constellation (const ccsds415::Run &run, double esn0_db, int cols, int rows)
     c.DrawPoint (x, y0, true, Color::GrayDark);
   for (int y = 0; y < h; y += 4)
     c.DrawPoint (x0, y, true, Color::GrayDark);
-  const double level = run.symbol_level (SYMBOLS_DRAWN);
+  const double level = symbol_level (run);
   if (!(level > 0.0))
     return canvas (std::move (c));
   // Of the noise in one direction, in amplitudes of the symbol.
   const double spread = 3.0 * std::sqrt (0.5 * std::pow (10.0, -esn0_db / 10.0));
   const double scale
       = std::min (ROOM * x0 / (1.0 + spread), y0 / spread) / level;
-  for (const auto &s : run.last_symbols (SYMBOLS_DRAWN))
+  for (size_t i = run.symbols.size () - SYMBOLS_DRAWN; i < run.symbols.size ();
+       i++)
     {
+      const ccsds415::cf32 s = run.symbols[i];
       const int x = x0 + static_cast<int> (std::lround (s.real () * scale));
       const int y = y0 - static_cast<int> (std::lround (s.imag () * scale));
       if (x >= 0 && x < w && y >= 0 && y < h)
@@ -180,6 +195,43 @@ constellation (const ccsds415::Run &run, double esn0_db, int cols, int rows)
     }
   return canvas (std::move (c));
 }
+
+// The C/N0 to show: the mean of the receiver's "rx.cn0" readings over the
+// last whole 0.2 s, so that it can be read. NAN until it tracks, and when
+// there is no signal to measure.
+class Cn0
+{
+public:
+  double now = NAN;
+
+  // The last chunk's readings, which wait in the telemetry ring for the
+  // capture to take: looked at here and left there.
+  void
+  add (const ccsds415::Run &run)
+  {
+    const bool tracking = run.status.state == DP_ASYNC_DSSS_RX_TRACKING;
+    const int id = dp_tlm_probe_id (run.tlm.get (), "rx.cn0");
+    const size_t n = dp_tlm_avail (run.tlm.get ());
+    const auto *recs = reinterpret_cast<const dp_tlm_rec_t *> (
+        dp_tlmr_peek (run.tlm->ring, n));
+    for (size_t i = 0; tracking && recs && i < n; i++)
+      if (recs[i].probe == id)
+        {
+          sum_ += recs[i].value > 0.0f ? recs[i].value : NAN; // 0: no signal
+          n_++;
+        }
+    if (tracking && run.elapsed_s () - from_ < 0.2)
+      return;
+    now = tracking && n_ ? sum_ / n_ : NAN;
+    sum_ = 0.0;
+    n_ = 0;
+    from_ = run.elapsed_s ();
+  }
+
+private:
+  double sum_ = 0.0, from_ = 0.0;
+  int n_ = 0;
+};
 
 // One thin line for the progress, `full` columns wide, its figures and the
 // key at its end. Every part keeps its place from the start to the end.
@@ -207,15 +259,15 @@ progress_line (const ccsds415::Run &run, int full, bool held)
 // The whole display for one run, `width` columns wide: two halves side by
 // side, or one above the other where they do not fit.
 Element
-document (const ccsds415::Run &run, double esn0_db, int width, bool held)
+document (const ccsds415::Run &run, double cn0, double esn0_db, int width,
+          bool held)
 {
   const bool wide = width >= WIDTH_FULL;
   const int full = wide ? WIDTH_FULL : width;
   const int half = wide ? WIDTH_HALF : width;
-  const dp_async_dsss_receiver_status_t &st = run.status ();
+  const dp_async_dsss_receiver_status_t &st = run.status;
   const bool tracking = st.state == DP_ASYNC_DSSS_RX_TRACKING;
-  const double ts = ccsds415::sample_period_ns (), mean = run.mean_proc_ns ();
-  const double cn0 = run.cn0_dbhz ();
+  const double ts = 1e9 / DP_CCSDS_415_FS, mean = run.mean_proc_ns ();
   const auto db = [] (double v, const char *unit) {
     return std::isfinite (v) ? fmt ("%.1f ", v) + unit : std::string (NONE);
   };
@@ -240,26 +292,25 @@ document (const ccsds415::Run &run, double esn0_db, int width, bool held)
   const Element symbols = panel (
       "Symbols", constellation (run, esn0_db, half - 2, SIGNAL_ROWS), half);
 
-  // The frames, as the reader finds them in the decided symbols: what a
-  // ground station would see, with no truth.
-  const ccsds415::FrameStats &fr = run.frames ();
-  const bool any_syms = run.symbols () > 0;
+  // The frames, as the receiver reads them: what a ground station would see.
+  const size_t good = run.good_frames (), failed = run.bad_frames ();
+  const ccsds415::LastFrame &fr = run.last_frame;
   const auto n = [&] (size_t v) {
-    return any_syms ? grouped (v) : std::string (NONE);
+    return run.symbols.empty () ? std::string (NONE) : grouped (v);
   };
   const auto bad = [&] (size_t v) {
     return v ? text (n (v)) | color (Color::Red) : text (n (v));
   };
   const auto last = [&] (const std::string &v) {
-    return fr.any ? v : std::string (NONE);
+    return fr.octets ? v : std::string (NONE);
   };
   // Side by side, two columns stay free between them.
   const int inside = wide ? (full - 2) / 2 - 1 : full - 2;
   const Element left = vbox ({
-                           row ("Frames", n (fr.found)),
-                           row ("  passed CRC", n (fr.crc_ok)),
-                           row ("  failed CRC", bad (fr.crc_failed)),
-                           row ("Missed", bad (fr.missed)),
+                           row ("Frames", n (good + failed)),
+                           row ("  passed CRC", n (good)),
+                           row ("  failed CRC", bad (failed)),
+                           row ("Missed", NONE),
                        })
                        | size (WIDTH, EQUAL, inside);
   const Element right
@@ -269,7 +320,7 @@ document (const ccsds415::Run &run, double esn0_db, int width, bool held)
                  last (std::to_string (fr.scid) + " / "
                        + std::to_string (fr.vcid))),
             row ("Polarity", last (fr.inverted ? "inverted" : "normal")),
-            row ("Symbol slips", n (fr.slips)),
+            row ("Symbol slips", NONE),
         })
         | size (WIDTH, EQUAL, inside);
   const Element frames
@@ -277,7 +328,7 @@ document (const ccsds415::Run &run, double esn0_db, int width, bool held)
                full);
 
   const std::string what
-      = ccsds415::ghz (run.carrier_hz ()) + " · "
+      = ccsds415::ghz (run.fc) + " · "
         + grouped (static_cast<size_t> (sym)) + " symbols/s";
   return vbox ({
              hbox ({ text (" CCSDS 415 receiver") | bold, filler (),
@@ -320,14 +371,15 @@ try
       for (const double fc : o.carriers)
         {
           ccsds415::Run run (o, fc);
+          Cn0 cn0;
           bool half = false;
-          while (run.step ())
+          for (; run.step (); cn0.add (run))
             if (!half && run.elapsed_s () >= run.length_s () / 2.0)
               {
                 half = true;
                 print (progress_line (run, WIDTH_FULL, false));
               }
-          print (document (run, o.esn0_db, WIDTH_FULL, true));
+          print (document (run, cn0.now, o.esn0_db, WIDTH_FULL, true));
           results.push_back (run.finish ());
         }
       return ccsds415::report (results, o) ? 0 : 1;
@@ -342,9 +394,12 @@ try
   // FTXUI 5 leaves this unset, and then shows one.
   screen.SetCursor ({ 0, 0, Screen::Cursor::Hidden });
   ccsds415::Run *cur = nullptr;
+  Cn0 cn0;
   bool held = false; // every scene ended: the last screen stays up
   auto view = Renderer ([&] {
-    return cur ? document (*cur, o.esn0_db, Terminal::Size ().dimx, held) | center
+    return cur ? document (*cur, cn0.now, o.esn0_db, Terminal::Size ().dimx,
+                          held)
+                     | center
                : text ("");
   });
   auto app = CatchEvent (view, [&] (Event e) {
@@ -371,15 +426,17 @@ try
         runs.push_back (std::make_unique<ccsds415::Run> (o, fc));
         ccsds415::Run &run = *runs.back ();
         cur = &run;
+        cn0 = {};
         dp_sample_clock_t pace;
         dp_sample_clock_init (&pace, DP_CCSDS_415_FS, 0);
         uint64_t last_draw = 0;
-        bool more = true;
-        while (!quit && (more = run.step ()))
+        size_t n = 1; // samples in the last chunk, 0 at the scene's end
+        while (!quit && (n = run.step ()))
           {
+            cn0.add (run);
             // Pacing and drawing are outside the receiver's timed span.
             if (o.paced)
-              dp_sample_clock_pace (&pace, o.chunk);
+              dp_sample_clock_pace (&pace, n);
             const uint64_t now = dp_mono_ns ();
             if (now - last_draw >= 200000000u)
               {
@@ -388,7 +445,7 @@ try
                 last_draw = now;
               }
           }
-        stopped = more && quit;
+        stopped = n && quit;
       }
     // Every scene ended: keep the last screen up until q. Only on a
     // terminal: with stdin not one, nothing can send the q.

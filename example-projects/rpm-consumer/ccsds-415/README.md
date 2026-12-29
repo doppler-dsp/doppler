@@ -101,8 +101,6 @@ them yet, #3348):
     chip rates, and not the whole capture: the receiver works on ratios, so
     only the input's total power is lower for it.
 
-`make check` measures the scene's Es/N0 after the converter, at both carriers.
-
 The receiver is the one the library builds at the point,
 `dp_async_dsss_receiver_create_ccsds415()` (Python: `Ccsds415Receiver`),
 designed for Es/N0 4 dB, so it is built once for its weakest signal.

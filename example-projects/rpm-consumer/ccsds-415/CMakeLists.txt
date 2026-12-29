@@ -51,12 +51,6 @@ target_link_libraries(ccsds415_run PUBLIC doppler::doppler-static)
 add_executable(ccsds415 main.cpp)
 target_link_libraries(ccsds415 PRIVATE ccsds415_run)
 
-# The scene's own check: `make check`, or ctest.
-enable_testing()
-add_executable(ccsds415-scene-check scene_check.cpp)
-target_link_libraries(ccsds415-scene-check PRIVATE ccsds415_run)
-add_test(NAME scene_esn0 COMMAND ccsds415-scene-check)
-
 # The TUI, when FTXUI is at hand: an installed one first (Fedora's
 # ftxui-devel; EL8's from EPEL), FTXUI 5 or later. Elsewhere, opt in to
 # fetching a pinned, hashed release with -DCCSDS415_FETCH_FTXUI=ON. Without

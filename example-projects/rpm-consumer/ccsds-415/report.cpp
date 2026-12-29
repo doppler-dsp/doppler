@@ -3,8 +3,6 @@
 // from run.cpp; this only lays it out.
 #include "run.hpp"
 
-#include <doppler/ccsds/ccsds_415.h>
-
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -32,6 +30,35 @@ columns (const std::string &s)
   for (const char c : s)
     n += (static_cast<unsigned char> (c) & 0xC0) != 0x80;
   return n;
+}
+
+// Color only when `to` is a terminal, and never with NO_COLOR.
+std::string
+colored (const char *code, const std::string &s, std::FILE *to = stdout)
+{
+  // https://no-color.org: set and not empty, it turns color off.
+  const char *no = std::getenv ("NO_COLOR");
+  const char *term = std::getenv ("TERM");
+  const bool on = is_terminal (to) && !(no && *no)
+                  && !(term && !std::strcmp (term, "dumb"));
+  return on ? std::string ("\x1b[") + code + "m" + s + "\x1b[0m" : s;
+}
+
+// One row of a table: a label, and a value per column, right-aligned.
+void
+print_row (const std::string &label, const std::vector<std::string> &values)
+{
+  const size_t LABEL = 15, VALUE = 16;
+  std::string line = "  " + label;
+  size_t end = 2 + LABEL;
+  for (const std::string &v : values)
+    {
+      end += VALUE;
+      const size_t at = columns (line) + columns (v);
+      line.append (at < end ? end - at : 1, ' ');
+      line += v;
+    }
+  std::printf ("%s\n", line.c_str ());
 }
 
 } // namespace
@@ -77,33 +104,6 @@ std::string
 ghz (double fc)
 {
   return fmt ("%.1f GHz", fc / 1e9);
-}
-
-std::string
-colored (const char *code, const std::string &s, std::FILE *to)
-{
-  // https://no-color.org: set and not empty, it turns color off.
-  const char *no = std::getenv ("NO_COLOR");
-  const char *term = std::getenv ("TERM");
-  const bool on = is_terminal (to) && !(no && *no)
-                  && !(term && !std::strcmp (term, "dumb"));
-  return on ? std::string ("\x1b[") + code + "m" + s + "\x1b[0m" : s;
-}
-
-void
-print_row (const std::string &label, const std::vector<std::string> &values)
-{
-  const size_t LABEL = 15, VALUE = 16;
-  std::string line = "  " + label;
-  size_t end = 2 + LABEL;
-  for (const std::string &v : values)
-    {
-      end += VALUE;
-      const size_t at = columns (line) + columns (v);
-      line.append (at < end ? end - at : 1, ' ');
-      line += v;
-    }
-  std::printf ("%s\n", line.c_str ());
 }
 
 void
@@ -178,8 +178,14 @@ report (const std::vector<Result> &results, const Options &o)
       v.push_back (r.*known ? value (r) : std::string ("–"));
     print_row (label, v);
   };
+  const auto every = [&] (const char *label, auto value) {
+    std::vector<std::string> v;
+    for (const Result &r : results)
+      v.push_back (value (r));
+    print_row (label, v);
+  };
   const auto count = [] (size_t n) { return grouped (n); };
-  const double ts = sample_period_ns ();
+  const double ts = 1e9 / DP_CCSDS_415_FS; // the sample period, ns
 
   std::vector<std::string> head;
   for (const Result &r : results)
@@ -188,7 +194,7 @@ report (const std::vector<Result> &results, const Options &o)
   row ("Locked after", &Result::locked,
        [] (const Result &r) { return fmt ("%.2f s", r.lock_s); });
   row ("Frames read", &Result::scored, [&] (const Result &r) {
-    return count (r.frames_read) + " of " + count (r.frames_sent);
+    return count (r.frames_ok + r.frames_failed) + " of " + count (r.frames_sent);
   });
   row ("  passed CRC", &Result::scored,
        [&] (const Result &r) { return count (r.frames_ok); });
@@ -197,7 +203,7 @@ report (const std::vector<Result> &results, const Options &o)
   row ("Bit errors", &Result::scored, [&] (const Result &r) {
     return count (r.ber.bit_errors) + " in " + count (r.ber.bits);
   });
-  row ("Speed", &Result::ran, [&] (const Result &r) {
+  every ("Speed", [&] (const Result &r) {
     return fmt ("%.0f × real time", ts / r.proc_ns);
   });
 
@@ -208,7 +214,7 @@ report (const std::vector<Result> &results, const Options &o)
         if (r.scored)
           conf = r.conf;
       std::printf ("\n");
-      row ("Lock allowed", &Result::ran, [] (const Result &) {
+      every ("Lock allowed", [] (const Result &) {
         return fmt ("%g s", DP_CCSDS_415_LOCK_S);
       });
       row ("Polarity known after", &Result::declared,
@@ -237,32 +243,14 @@ report (const std::vector<Result> &results, const Options &o)
       });
       row ("  allowed loss", &Result::scored,
            [] (const Result &) { return fmt ("%g dB", LOSS_DB); });
-      row ("CRC verdicts wrong", &Result::scored,
-           [&] (const Result &r) { return count (r.frames_wrong); });
-      // A whole-symbol slip in the receiver: the frames after it are read a
-      // few symbols from where the meter's one alignment puts them.
-      row ("Frames shifted", &Result::scored,
-           [&] (const Result &r) { return count (r.frames_shifted); });
-      row ("  the first by", &Result::scored, [] (const Result &r) {
-        return r.frames_shifted
-                   ? fmt ("%+.0f symbols", static_cast<double> (r.shift_by))
-                   : std::string ("–");
-      });
-      row ("  at symbol", &Result::scored, [&] (const Result &r) {
-        return r.frames_shifted ? count (r.shift_at) : std::string ("–");
-      });
-      row ("Slips the reader saw", &Result::scored,
-           [&] (const Result &r) { return count (r.reader_slips); });
-      row ("Time per sample", &Result::ran,
+      every ("Time per sample",
            [] (const Result &r) { return fmt ("%.1f ns", r.proc_ns); });
-      row ("  slowest chunk", &Result::ran,
+      every ("  slowest chunk",
            [] (const Result &r) { return fmt ("%.1f ns", r.worst_ns); });
-      row ("  sample period", &Result::ran,
+      every ("  sample period",
            [&] (const Result &) { return fmt ("%.1f ns", ts); });
-      row ("Chunks", &Result::ran,
+      every ("Chunks",
            [&] (const Result &r) { return count (r.chunks); });
-      row ("  samples each", &Result::ran,
-           [&] (const Result &) { return count (o.chunk); });
     }
 
   std::vector<std::string> failed;

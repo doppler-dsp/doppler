@@ -8,5 +8,4 @@ plot_needs.py
 report.cpp
 run.cpp
 run.hpp
-scene_check.cpp
 tui.cpp

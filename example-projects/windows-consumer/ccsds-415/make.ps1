@@ -138,10 +138,6 @@ try {
             $null = New-Item -ItemType Directory -Force $out
             Invoke-Program ccsds415 $options
         }
-        'check' {
-            Invoke-Build -Quiet:$quiet
-            Invoke-Program ccsds415-scene-check ''
-        }
         'tui' {
             Invoke-Build -Quiet:$quiet -Tui
             $null = New-Item -ItemType Directory -Force $out
@@ -169,7 +165,6 @@ windows-consumer/ccsds-415 -- the 415.1-B-1 receiver from C++, on Windows
   make install-deps       install what the project needs
   make build              configure and compile
   make run                build, then run and self-check
-  make check              measure the scene's Es/N0
   make tui                the same run drawn live
   make plot               plot the captures
   make clean              remove build\

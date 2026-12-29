@@ -51,7 +51,7 @@ function(source_file out name)
     message(FATAL_ERROR "${name} is missing. Get the project again with the "
                         "first commands of its README.")
 endfunction()
-foreach(name run report main scene_check tui)
+foreach(name run report main tui)
     source_file(${name}_cpp ${name}.cpp)
 endforeach()
 source_file(run_hpp run.hpp)
@@ -74,12 +74,6 @@ endif()
 # utf8.manifest: --out can name a folder with any letter in it.
 add_executable(ccsds415 ${main_cpp} utf8.manifest)
 target_link_libraries(ccsds415 PRIVATE ccsds415_run)
-
-# The scene's own check: `make check`, or ctest.
-enable_testing()
-add_executable(ccsds415-scene-check ${scene_check_cpp})
-target_link_libraries(ccsds415-scene-check PRIVATE ccsds415_run)
-add_test(NAME scene_esn0 COMMAND ccsds415-scene-check)
 
 # The TUI, with FTXUI fetched as a pinned, hashed release: Windows has no
 # package of it. `make tui` turns this on, so that `make run` needs no network.

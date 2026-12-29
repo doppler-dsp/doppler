@@ -27,7 +27,6 @@ tar.exe -xzf doppler.tar.gz --strip-components=3 `
   doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/report.cpp `
   doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/run.cpp `
   doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/run.hpp `
-  doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/scene_check.cpp `
   doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/tui.cpp
 Remove-Item doppler.tar.gz
 cd ccsds-415
@@ -66,8 +65,8 @@ installs it:
 In the window that ran it, `make` works at once. One that was already open
 before `make` was installed has to be opened anew.
 
-`make run` prints the table, `make tui` draws the same run live, `make check`
-measures the scene's Es/N0, and `make plot` draws what was captured. No
+`make run` prints the table, `make tui` draws the same run live, and
+`make plot` draws what was captured. No
 *Developer PowerShell* is needed: `make.ps1` finds Visual Studio and calls
 its `vcvarsall.bat` itself. The first `make tui` also fetches and builds
 FTXUI 7.0.3, a pinned and hashed release.
@@ -91,8 +90,8 @@ other install: `make run PREFIX=C:\doppler`.
 
 ## The files
 
-`main.cpp`, `run.cpp`, `run.hpp`, `report.cpp`, `tui.cpp`, `scene_check.cpp`
-and the two `.py` files are the RPM project's own, listed in
+`main.cpp`, `run.cpp`, `run.hpp`, `report.cpp`, `tui.cpp` and
+the two `.py` files are the RPM project's own, listed in
 `shared-files.txt`: the block above unpacks them beside this project's other
 files, and a clone's build takes them from the RPM project's folder. CI runs
 that block as written, on Windows, against the zip of the same commit, with

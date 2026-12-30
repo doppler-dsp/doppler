@@ -13,6 +13,7 @@
 #include "doppler/dp_complex.h"
 #include "doppler/lo/lo_core.h"
 #include "doppler/resample/resample_core.h"
+#include "dp_chunk_inv.h"
 #include "dp_mf_test.h"
 #include "dp_rng_test.h"
 #include "dp_round_test.h"
@@ -205,16 +206,10 @@ test_freq_port_is_the_lo_axis (void)
   free (outB);
 }
 
-/* Push == block with both ports off centre. The halfband consumes two inputs
- * per LO step, so half the pushes emit nothing at all and the parity must
- * survive the split.
- *
- * Compared to a tolerance rather than bit-for-bit, unlike the complex chain:
- * the R2C front end's block loop contracts its multiply-adds differently from
- * its one-sample-at-a-time path, so on a machine that contracts
- * (arm64/macOS) the two groupings differ in the last ULP and the cascade
- * carries that through. A real parity or ordering bug is O(1) here — a whole
- * sample out of place, orders of magnitude above this bound. */
+/* Push == block with both ports off centre, bit for bit. The halfband
+ * consumes two inputs per LO step, so half the pushes emit nothing at all and
+ * the parity must survive the split. On AArch64 it did not, in the last bit,
+ * until the mixes were kept scalar and unfused (doppler#1896). */
 static void
 test_push_equals_block (void)
 {
@@ -236,11 +231,7 @@ test_push_equals_block (void)
     nB += dp_ddcr_execute_ctrl_push (b, in[i], rctrl, fctrl, outB + nB,
                                      CAP - nB);
   DP_CHECK (nA == nB);
-  int bad = 0;
-  for (size_t i = 0; i < nA && i < nB; i++)
-    if (!dp_cnearf (outA[i], outB[i], 1e-5f))
-      bad++;
-  DP_CHECK (bad == 0);
+  DP_CHECK (nA > 0 && memcmp (outA, outB, nA * sizeof *outA) == 0);
   dp_ddcr_destroy (a);
   dp_ddcr_destroy (b);
   free (in);
@@ -865,6 +856,106 @@ test_telemetry_changes_nothing (void)
   return 0;
 }
 
+/* ── the output does not depend on how the input is cut (#1896) ──────────
+ * Byte for byte, on each kind of plan, for execute() and for the control
+ * port. The control forgets its past at each call and has to fail.
+ *
+ * Sabotage, on AArch64: drop ddcr_extra.cmake -> red wherever a call gives
+ * the mix a count that is not a multiple of four. */
+typedef struct
+{
+  double rate;
+  int    compensate, matched, steered;
+} ci_cfg_t;
+
+typedef struct
+{
+  const ci_cfg_t  *cfg;
+  dp_ddcr_state_t *d;
+} ci_obj_t;
+
+static void *
+ci_create (void *arg)
+{
+  ci_obj_t *o = malloc (sizeof *o);
+  if (!o)
+    return NULL;
+  o->cfg = arg;
+  o->d   = o->cfg->matched
+               ? dp_ddcr_create_matched (-0.7, o->cfg->rate, DP_RC_PULSE_RRC,
+                                         0.35, 8, 2.0, 1024)
+               : dp_ddcr_create (-0.7, o->cfg->rate, o->cfg->compensate);
+  if (!o->d)
+    {
+      free (o);
+      return NULL;
+    }
+  return o;
+}
+
+static void
+ci_destroy (void *obj)
+{
+  ci_obj_t *o = obj;
+  dp_ddcr_destroy (o->d);
+  free (o);
+}
+
+static size_t
+ci_process (void *obj, const void *in, size_t n, void *out, size_t cap)
+{
+  const ci_obj_t *o = obj;
+  return o->cfg->steered
+             ? dp_ddcr_execute_ctrl (o->d, in, n, 0.002, 0.01, out, cap)
+             : dp_ddcr_execute (o->d, in, n, out, cap);
+}
+
+static size_t
+ci_process_forgets (void *obj, const void *in, size_t n, void *out, size_t cap)
+{
+  dp_ddcr_reset (((const ci_obj_t *)obj)->d);
+  return ci_process (obj, in, n, out, cap);
+}
+
+static int
+test_output_does_not_depend_on_the_cut (void)
+{
+  enum
+  {
+    N = 20011
+  };
+  static ci_cfg_t cs[] = {
+    { 0.25, 0, 0, 0 },  { 0.37, 0, 0, 0 }, { 1.0 / 64, 1, 0, 0 },
+    { 0.125, 0, 1, 0 }, { 0.37, 0, 0, 1 }, { 0.125, 0, 1, 1 },
+  };
+  float *x = malloc (N * sizeof *x);
+  DP_REQUIRE (x);
+  uint32_t st = 1;
+  for (size_t i = 0; i < N; i++)
+    x[i] = (float)(dp_uni (&st) - 0.5);
+  for (size_t c = 0; c < sizeof cs / sizeof *cs; c++)
+    {
+      dp_ci_spec_t spec = {
+        .name     = "ddcr",
+        .create   = ci_create,
+        .destroy  = ci_destroy,
+        .process  = ci_process,
+        .arg      = &cs[c],
+        .in_size  = sizeof *x,
+        .out_size = sizeof (float _Complex),
+        .out_cap  = N,
+      };
+      DP_CHECK (dp_chunk_invariance (&spec, x, N) == 0);
+
+      dp_ci_spec_t control = spec;
+      control.process      = ci_process_forgets;
+      control.quiet        = 1;
+      DP_CHECK (dp_chunk_invariance (&control, x, N) > 0);
+    }
+  free (x);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -890,6 +981,7 @@ main (void)
   DP_CHECK (test_compensate_flattens_the_channel () == 0);
   DP_CHECK (test_compensate_is_a_reject_key () == 0);
   DP_CHECK (test_compensate_off_is_its_stages () == 0);
+  DP_CHECK (test_output_does_not_depend_on_the_cut () == 0);
 
   DP_TEST_END ("test_ddcr_core");
 }

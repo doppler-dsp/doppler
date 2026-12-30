@@ -912,9 +912,10 @@ static PyMethodDef DDCObj_methods[] = {
     "\n"
     "Maximum output samples one execute() of x_len inputs can produce.\n"
     "\n"
-    "A DDC decimates (or passes at unity), so the output never exceeds the\n"
-    "input length: returns x_len. The binding sizes the output buffer to\n"
-    "this per-call bound and resizes down to the actual count (gh-607).\n"
+    "The mix gives one sample for each it takes, so this is what the cascade\n"
+    "answers, dp_RateConverter_execute_max_out(), below, at and above rate\n"
+    "1. It holds for any block of up to x_len samples whatever came before\n"
+    "it, so one buffer serves a whole stream.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -924,7 +925,7 @@ static PyMethodDef DDCObj_methods[] = {
     "Returns\n"
     "-------\n"
     "int\n"
-    "    x_len (a safe upper bound on the produced samples).\n" },
+    "    Room for that call's output, in samples; 0 for 0.\n" },
   { "execute_ctrl", (PyCFunction)(void *)DDCObj_execute_ctrl,
     METH_VARARGS | METH_KEYWORDS,
     "execute_ctrl(x, rate_ctrl, freq_ctrl, out) -> ndarray\n"
@@ -984,8 +985,9 @@ static PyMethodDef DDCObj_methods[] = {
     "Maximum output samples one execute_ctrl() of x_len inputs can\n"
     "produce.\n"
     "\n"
-    "Same bound as dp_ddc_execute_max_out(): the binding sizes its output\n"
-    "buffer from it and resizes down to the actual count.\n"
+    "Room for a block whose rate, the control added, is 1 or less. Above\n"
+    "that a call can owe more than this and stops there, so split the block\n"
+    "or, in C, pass a larger buffer.\n"
     "\n"
     "Parameters\n"
     "----------\n"

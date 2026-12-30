@@ -74,7 +74,7 @@ main (void)
   static double   t[N_CFG][ITERATIONS];
   dp_ddc_state_t *ddc[N_RATE] = { 0 };
   float _Complex *in = NULL, *out = NULL;
-  size_t          cap;
+  size_t          cap             = 0;
   size_t          emitted[N_RATE] = { 0 };
   char            name[64];
 
@@ -90,10 +90,11 @@ main (void)
       ddc[s] = dp_ddc_create (-0.1, rates[s], 0);
       if (!ddc[s])
         return 1;
+      /* One buffer, sized for the loosest decimation in the sweep. */
+      const size_t room = dp_ddc_execute_max_out (ddc[s], BLOCK);
+      cap               = room > cap ? room : cap;
     }
 
-  /* One buffer, sized for the loosest decimation in the sweep. */
-  cap = dp_ddc_execute_max_out (ddc[0], BLOCK);
   out = malloc ((cap ? cap : BLOCK) * sizeof *out);
   if (!out)
     return 1;

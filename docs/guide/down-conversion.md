@@ -72,6 +72,19 @@ base = lo.mix_down(x, 1e-5)    # a loop's correction, for this block only
 
 The phase carries from one call to the next.
 
+### Raising the rate
+
+The same call moves a signal to zero frequency and up to a higher rate:
+
+```python
+up = DDC(-0.1, 1.711)
+y = up.execute(x)
+assert abs(len(y) - 1.711 * len(x)) <= 1
+```
+
+`execute()` returns the whole block's output at any rate. With `out=`,
+`execute_max_out(len(x))` says how long the array has to be.
+
 ### Phase-continuous across blocks
 
 ```python

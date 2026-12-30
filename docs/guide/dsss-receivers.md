@@ -971,8 +971,8 @@ longer take they fill in:
 | ----------------------------------------- | ---------------------------------------------------------------- |
 | `Ccsds415Receiver(code, fade_hold_s=0.1)` | `rx = Ccsds415Receiver(code)`, then `rx.fade_hold_s = 0.1`       |
 | `fade_hold_s=0`                           | `AsyncDsssReceiver(code, fade_hold_s=0, reacquire=False)`        |
-| `refine=`, `frame=`, `max_errors=`        | `AsyncDsssReceiver` or `AsyncDsssPool`, which take them          |
-| `target_errors=`, `conf=`                 | the same                                                         |
+| `refine=False`                            | `AsyncDsssReceiver(code, refine=False)`, or `AsyncDsssPool`      |
+| arguments by position after the carrier   | name them: `sample_rate` and `symbol_rate` come next             |
 | C: `dp_ccsds_415_rx()`                    | `sample_rate`, `symbol_rate`, `precompensated` after the carrier |
 
 Every number given at the create reads back as a property, and `fade_hold_s`

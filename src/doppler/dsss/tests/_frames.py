@@ -144,8 +144,8 @@ CLAIMS = {
     "resumes": "`{0}` restored in the middle of a frame gives that frame and "
     "those after it; a state is refused by one built with no frame",
     "ends": "`{0}`.end() gives out the last whole frame of a recording that "
-    "stops with it, and counts one that was cut short as bad, once however "
-    "often it is called",
+    "stops with it, once however often it is called, and leaves one that was "
+    "cut short in no count: fer() has 0 errors in the frames that ended",
     "none": "`{0}` with frame=None gives no frames, and refuses max_errors, "
     "target_errors and conf",
     "left_out": "`{0}` built from a code and a frame is the 415 link: the "
@@ -195,9 +195,8 @@ def face(pool: bool) -> dict[str, bool]:
         out["ends"] &= ended.frames(*who).size == 0
         good = ended.good_frames(0) if pool else ended.good_frames
         bad = ended.bad_frames(0) if pool else ended.bad_frames
-        out["ends"] &= n >= 1 and (good, bad) == (
-            (n, 1) if cut_short else (n + 1, 0)
-        )
+        out["ends"] &= n >= 1 and (good, bad) == (n + (not cut_short), 0)
+        out["ends"] &= ended.fer(*who).errors == 0
     bare = full(CODE, frame=None, **one)
     out["resumes"] = split.as_sent() and _refused(
         bare.set_state, rx.get_state()

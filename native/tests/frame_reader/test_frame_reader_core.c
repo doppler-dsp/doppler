@@ -12,6 +12,7 @@
 #include "doppler/ccsds_tm/ccsds_tm_frame.h"
 #include "doppler/dp_syncword.h"
 #include "doppler/frame_reader/frame_reader_core.h"
+#include "doppler/frame_reader/frame_reader_private.h"
 #include "dp_chunk_inv.h"
 #include "dp_rng_test.h"
 #include "dp_state_test.h"
@@ -368,17 +369,17 @@ test_bad_and_none (void)
   DP_CHECK (dp_frame_reader_get_good_frames (r) == 1
             && dp_frame_reader_get_bad_frames (r) == 1);
 
-  /* end(): a frame under way counts as bad once its length is read */
+  /* the signal lost: a frame under way is bad once its length is read */
   for (int read = 0; read < 2; read++)
     {
       dp_frame_reader_reset (r);
       n_s            = 0;
       const size_t e = put_415 (64, 0, 0, 0, NULL, NULL);
       DP_CHECK (dp_frame_reader_push (r, S, e + 16 + 64 - !read) == 0);
-      dp_frame_reader_end (r);
+      dp__frame_reader_lost (r);
       DP_CHECK (dp_frame_reader_get_bad_frames (r) == (size_t)read);
       DP_CHECK_MSG (dp_frame_reader_push (r, S + e + 80, n_s - e - 80) == 0,
-                    "what follows end() is another stream");
+                    "what follows a loss is another stream");
       n_s                      = 0;
       const size_t          e2 = put_415 (1, 0, 0, 0, NULL, NULL);
       const uint64_t        t  = r->at;
@@ -678,6 +679,44 @@ test_saved_before_the_last_bit (void)
   return 0;
 }
 
+/* A frame the input stops in is in no count, wherever it stops, until all of
+   it came. Then it is good, or bad with a wrong bit. When the signal is lost
+   it is bad as soon as its length has been read, with the shortest frame. */
+static int
+test_end_in_a_frame (void)
+{
+  dp_frame_reader_state_t *r = reader_415 ();
+  DP_REQUIRE (r != NULL);
+  for (int wrong = 0; wrong < 2; wrong++)
+    for (int lost = 0; lost < 2; lost++)
+      {
+        n_s = 0;
+        put_415 (17, 0, 0, 0, NULL, NULL);
+        const size_t at   = put_415 (17, 1, 0, 0, NULL, NULL);
+        const size_t last = n_s;
+        put_415 (17, 2, 0, 0, NULL, NULL);
+        S[at + HDR + 9] ^= (uint8_t)wrong;
+        DP_REQUIRE (last + 20 < n_s && at + r->shortest < last);
+        for (size_t n = at; n <= last + 20; n++)
+          {
+            dp_frame_reader_reset (r);
+            (void)dp_frame_reader_push (r, S, n);
+            if (lost)
+              dp__frame_reader_lost (r);
+            else
+              dp_frame_reader_end (r);
+            const int    in  = n >= last;
+            const size_t bad = in ? wrong : lost && n >= at + r->shortest;
+            DP_CHECK (dp_frame_reader_get_good_frames (r)
+                          == (size_t)(1 + (in && !wrong))
+                      && dp_frame_reader_get_bad_frames (r) == bad
+                      && dp_frame_reader_fer (r).errors == bad);
+          }
+      }
+  dp_frame_reader_destroy (r);
+  return 0;
+}
+
 /* Nothing carries over end(): no half marker, and no bad frame's span. */
 static int
 test_end_is_a_break (void)
@@ -695,20 +734,20 @@ test_end_is_a_break (void)
   n_s = 0;
   put_415 (900, 0, 0, 0, NULL, NULL);
   DP_CHECK (dp_frame_reader_push (r, S, 200) == 0);
-  dp_frame_reader_end (r);
+  dp__frame_reader_lost (r);
   n_s = 0;
   put_415 (17, 0, 0, 0, NULL, NULL);
   S[HDR + 1] ^= 1u;
   DP_CHECK (dp_frame_reader_push (r, S, n_s) == 0);
   dp_frame_reader_end (r);
   DP_CHECK_MSG (dp_frame_reader_get_bad_frames (r) == 2,
-                "a bad frame of the next stream is not the last one's");
+                "a bad frame of the next stream is not the lost one's");
   dp_frame_reader_destroy (r);
   return 0;
 }
 
 /* A fixed field under a stage is looked at once the frame is decoded, and in
-   a frame of one length end() looks at those that are sent as they are. */
+   a frame of one length a loss looks at those that are sent as they are. */
 static int
 test_fixed_fields (void)
 {
@@ -754,7 +793,7 @@ test_fixed_fields (void)
           dp_frame_reader_reset (r);
           /* cut short: under a stage the field is not known yet */
           DP_CHECK (dp_frame_reader_push (r, tx, 60) == 0);
-          dp_frame_reader_end (r);
+          dp__frame_reader_lost (r);
           DP_CHECK (dp_frame_reader_get_bad_frames (r)
                     == (size_t)(covered || !wrong));
           dp_frame_reader_reset (r);
@@ -807,7 +846,10 @@ test_fixed_fields (void)
           dp_frame_reader_reset (r);
           const size_t out
               = dp_frame_reader_push (r, tx, how == 2 ? nb - 8 : nb);
-          dp_frame_reader_end (r);
+          if (how == 2)
+            dp__frame_reader_lost (r);
+          else
+            dp_frame_reader_end (r);
           DP_CHECK (out == (size_t)(!wrong && how == 0));
           DP_CHECK (dp_frame_reader_get_bad_frames (r)
                     == (size_t)(!wrong && how != 0));
@@ -1265,6 +1307,7 @@ main (void)
   if (test_known_frames () || test_bad_and_none () || test_inner_frame ()
       || test_at () || test_overlap () || test_good_end_only_grows ()
       || test_symbol_slip () || test_saved_before_the_last_bit ()
+      || test_end_in_a_frame () || test_saved_before_the_last_bit ()
       || test_end_is_a_break () || test_fixed_fields ()
       || test_against_oracle () || test_shared_properties ()
       || test_telemetry_frame () || test_uplink_frame ()

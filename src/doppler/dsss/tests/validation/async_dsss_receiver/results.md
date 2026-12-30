@@ -580,7 +580,7 @@ The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits retired with 
 | PASS | [BPSK only] `AsyncDsssReceiver` and `DsssReceiver` build at m = 2, and refuse m = 4 and m = 8 with a ValueError that names the value |
 | PASS | [frames] `AsyncDsssReceiver` gives each whole 415.1-B-1 frame after it locks once, with its last symbol: its data and header as sent, `at` within a symbol of its marker, for a signal upright and half a turn round |
 | PASS | [frames] `AsyncDsssReceiver`'s fer() has its bad frames as errors, of good and bad together; with a 415 frame it allows the marker one wrong bit |
-| PASS | [frames] `AsyncDsssReceiver`.end() gives out the last whole frame of a recording that stops with it, and counts one that was cut short as bad, once however often it is called |
+| PASS | [frames] `AsyncDsssReceiver`.end() gives out the last whole frame of a recording that stops with it, once however often it is called, and leaves one that was cut short in no count: fer() has 0 errors in the frames that ended |
 | PASS | [frames] `AsyncDsssReceiver` restored in the middle of a frame gives that frame and those after it; a state is refused by one built with no frame |
 | PASS | [frames] `AsyncDsssReceiver` with frame=None gives no frames, and refuses max_errors, target_errors and conf |
 | PASS | [frames] `AsyncDsssReceiver` built from a code and a frame is the 415 link: the chip rate of 2.2 GHz, 11 MSa/s, 3,000 symbols a second, sized at 4 dB of Es/N0; at 2,000 symbols a second its C/N0 is 4 dB of Es/N0 there |

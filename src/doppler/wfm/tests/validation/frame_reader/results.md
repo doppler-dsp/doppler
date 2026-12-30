@@ -40,7 +40,7 @@ Frames out of a stream of bits, found by a frame description. Design and API, no
 | C10 | `fer()` reads low on a weak signal | §2.3 |
 | C11 | `max_errors` when it is not given | §2.2, §2.7 |
 | C12 | a convolutional last stage is left out | C test |
-| C13 | end() counts a frame under way | C test |
+| C13 | end() counts a last frame that failed, and one that has not ended in no count | C test |
 | C14 | `symbols` rises before frames are lost | §2.6 |
 | C15 | a refusal says why and changes nothing | C test |
 | C16 | a blob restores the middle of a frame | §2.5, C test |
@@ -67,7 +67,7 @@ Right is the place, the sign and every data bit. One description, of 1 octet, re
 |---|---|---|
 | starts: 16 bits, one may be wrong, either sign | one in 1944 | one in 1928 |
 | good 415 frames | 0 | 0.0099 |
-| bad 415 frames | 563 |  |
+| bad 415 frames | 562 |  |
 
 A good one needs a start, the version and the spare bits (16 times fewer) and a CRC of 16 bits. Noise counts as bad frames, so leave out of the rate what was pushed with no signal there.
 
@@ -77,7 +77,7 @@ The starts were found with a description that has no check. Each came out as a f
 
 | data octets | Es/N0 | lost | rate, 99.9 % | from the bit errors | `fer()` |
 |---|---|---|---|---|---|
-| 8 | 4 dB | 2335 of 3000 | 0.7524 to 0.8023 | 0.7827 | 0.6463 |
+| 8 | 4 dB | 2335 of 3000 | 0.7524 to 0.8023 | 0.7827 | 0.6478 |
 | 8 | 6 dB | 772 of 3000 | 0.2320 to 0.2844 | 0.2499 | 0.2223 |
 | 8 | 8 dB | 56 of 3000 | 0.0121 to 0.0287 | 0.0227 | 0.0183 |
 | 8 | 10 dB | 1 of 3000 | 0.0000 to 0.0042 | 0.0005 | 0.0003 |
@@ -94,7 +94,7 @@ Frames that follow each other with nothing between. The transfer frame, which th
 
 | at 4 dB, 17 octets of data | seen | a CRC of 16 bits |
 |---|---|---|
-| damaged frames refused | 227547 |  |
+| damaged frames refused | 227788 |  |
 | damaged frames given out as good | 7 | 3.5 |
 
 So a passed check is not a proof. On a weak signal look at the fields as well, or mark those that never change with `FrameDesc.set_fixed()`.

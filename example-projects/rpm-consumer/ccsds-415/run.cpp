@@ -40,7 +40,7 @@ Run::Run (const Options &o, double carrier)
   // general async_dsss_receiver: the same one with every setting open.
   rx_ = DP_OWN (async_dsss_receiver, create_ccsds415) (
       code_.data (), code_.size (), fc, DP_CCSDS_415_FS,
-      DP_CCSDS_415_SYM_TEST, true); // the transmitter takes the Doppler out
+      DP_CCSDS_415_SYM_TEST, true); // the sender takes out most of the Doppler
   x_.resize (scene_.most ());
   // The most symbols one call can return: sized to it, none is held back.
   out_.resize (dp_async_dsss_receiver_steps_max_out (rx_.get (), x_.size ()));
@@ -160,8 +160,10 @@ Run::finish (bool stopped)
   // At another --esn0 the counts are shown and not judged.
   if (!stopped && o_.esn0_db == Options{}.esn0_db)
     expect (r.frames_ok > 0,
-            fmt ("a frame should pass its CRC, and none did in %g s.",
-                 o_.seconds));
+            r.frames_sent
+                ? "a frame should pass its CRC, and none did."
+                : "a whole frame should arrive once locked, and none did: use "
+                  "a longer --seconds.");
   return r;
 }
 

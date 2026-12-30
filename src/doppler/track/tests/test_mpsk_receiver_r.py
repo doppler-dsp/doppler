@@ -27,7 +27,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from doppler.track import MpskReceiverR
+from doppler.track import MpskReceiver, MpskReceiverR
 
 from ._mpsk_rx_harness import (
     IF_FS4,
@@ -337,3 +337,23 @@ def test_an_infinite_loop_parameter_is_refused_and_named(change):
     MpskReceiverR(**{"m": 2, "sps": 8.0})
     with pytest.raises(ValueError, match="bn >= 0 and zeta > 0 both finite"):
         MpskReceiverR(**{"m": 2, "sps": 8.0}, **change)
+
+
+@pytest.mark.parametrize("cls,sps", [(MpskReceiverR, 4.1), (MpskReceiver, 2)])
+@pytest.mark.parametrize("m", [2, 4, 8])
+def test_bits_of_any_call_length(cls, sps, m):
+    """Calls of 1 and 5 samples give every bit one long call gives (#4272).
+
+    `MpskReceiverR` gave one bit of a symbol's two or three when a single
+    sample completed it: its output had one place per input sample.
+    """
+    x = np.random.default_rng(1).uniform(-1, 1, 6000).astype(np.float32)
+    if cls is MpskReceiver:
+        x = x.astype(np.complex64)
+    whole = cls(m=m, sps=sps).bits(x)
+    assert len(whole) > len(x) * np.log2(m) / sps * 0.9
+    for n in (1, 5):
+        rx = cls(m=m, sps=sps)
+        assert rx.bits_max_out(n) == n * np.log2(m)
+        cut = [rx.bits(x[i : i + n]) for i in range(0, len(x), n)]
+        assert np.array_equal(np.concatenate(cut), whole)

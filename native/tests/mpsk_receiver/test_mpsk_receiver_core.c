@@ -36,6 +36,7 @@
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_private.h"
 #include "dp_ber_test.h"
+#include "dp_chunk_inv.h"
 #include "dp_rng_test.h"
 #include "dp_state_test.h"
 #include "dp_sym_test.h"
@@ -596,6 +597,106 @@ _test_strobes_change_nothing (void)
       dp_mpsk_receiver_destroy (rx[i]);
     }
   free (at);
+  free (x);
+  return 0;
+}
+
+/* Both faces, symbols and bits: a stream cut into calls gives what one call
+ * gives, one sample at a time included. Each bits() call gets the room its
+ * own size call asks for and no more, which is what the binding allocates.
+ * The real face's size call answered for the input length, and the sample
+ * that completes a symbol then had room for one bit of its two or three
+ * (doppler#4272).
+ *
+ * Sabotage: dp_mpsk_receiver_bits_real_max_out() answering x_len -> the real
+ * face's bits red at m = 4 and 8. */
+typedef struct
+{
+  int real, m, bits;
+} ci_arg_t;
+
+typedef struct
+{
+  ci_arg_t                  cfg;
+  dp_mpsk_receiver_state_t *rx;
+} ci_obj_t;
+
+static void *
+ci_create (void *arg)
+{
+  ci_obj_t *o = malloc (sizeof *o);
+  if (!o)
+    return NULL;
+  o->cfg = *(const ci_arg_t *)arg;
+  o->rx  = o->cfg.real
+               ? RXR (o->cfg.m, 4.1, 2, DP_MPSK_RX_PULSE_IANDD, 0.01, 0.0, 0.2)
+               : RX (o->cfg.m, 2.0, 2, DP_MPSK_RX_PULSE_IANDD, 0.01, 0.0, 0.0);
+  if (!o->rx)
+    {
+      free (o);
+      return NULL;
+    }
+  return o;
+}
+
+static void
+ci_destroy (void *obj)
+{
+  ci_obj_t *o = obj;
+  dp_mpsk_receiver_destroy (o->rx);
+  free (o);
+}
+
+static size_t
+ci_process (void *obj, const void *in, size_t n, void *out, size_t out_cap)
+{
+  const ci_obj_t *o = obj;
+  if (!o->cfg.bits)
+    return o->cfg.real
+               ? dp_mpsk_receiver_steps_real (o->rx, in, n, out, out_cap)
+               : dp_mpsk_receiver_steps (o->rx, in, n, out, out_cap);
+  const size_t need = o->cfg.real
+                          ? dp_mpsk_receiver_bits_real_max_out (o->rx, n)
+                          : dp_mpsk_receiver_bits_max_out (o->rx, n);
+  if (need > out_cap)
+    return out_cap + 1; /* more than the harness holds: a failure there */
+  return o->cfg.real ? dp_mpsk_receiver_bits_real (o->rx, in, n, out, need)
+                     : dp_mpsk_receiver_bits (o->rx, in, n, out, need);
+}
+
+static int
+_test_calls_of_any_length (void)
+{
+  enum
+  {
+    N = 6000
+  };
+  static const size_t few[] = { 2, 3, 5, 0 };
+  /* The complex face reads the pairs, the real one the first N floats. */
+  float *x = malloc (2 * N * sizeof *x);
+  DP_REQUIRE (x != NULL);
+  uint32_t rng = 4272u;
+  for (size_t i = 0; i < 2 * N; i++)
+    x[i] = (float)(dp_uni (&rng) - 0.5);
+  for (int real = 0; real < 2; real++)
+    for (int m = 2; m <= 8; m *= 2)
+      for (int bits = 0; bits < 2; bits++)
+        {
+          ci_arg_t     arg  = { real, m, bits };
+          dp_ci_spec_t spec = {
+            .name        = real ? "mpsk_receiver, real input"
+                                : "mpsk_receiver, complex input",
+            .create      = ci_create,
+            .destroy     = ci_destroy,
+            .process     = ci_process,
+            .arg         = &arg,
+            .in_size     = real ? sizeof (float) : sizeof (float _Complex),
+            .out_size    = bits ? 1 : sizeof (float _Complex),
+            .out_cap     = 3 * N,
+            .extra_sizes = few,
+          };
+          DP_CHECK (dp_chunk_invariance (&spec, x, N) == 0);
+        }
   free (x);
   return 0;
 }
@@ -3141,5 +3242,6 @@ main (void)
 
   DP_REQUIRE (_test_telemetry_is_placed_on_the_input () == 0);
   DP_REQUIRE (_test_strobes_change_nothing () == 0);
+  DP_REQUIRE (_test_calls_of_any_length () == 0);
   DP_TEST_END ("test_mpsk_receiver_core");
 }

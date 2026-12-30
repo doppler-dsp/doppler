@@ -121,7 +121,8 @@ extern "C"
                                    const float *x, size_t x_len,
                                    float _Complex *out, size_t max_out);
 
-  size_t dp_mpsk_receiver_bits_real_max_out (dp_mpsk_receiver_state_t *state);
+  size_t dp_mpsk_receiver_bits_real_max_out (dp_mpsk_receiver_state_t *state,
+                                             size_t x_len);
   size_t dp_mpsk_receiver_bits_real (dp_mpsk_receiver_state_t *state, const float *x,
                                   size_t x_len, uint8_t *out, size_t max_out);
 

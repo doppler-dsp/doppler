@@ -7260,17 +7260,22 @@ class MpskReceiverR:
 
         """
 
-    def bits_max_out(self) -> int:
-        """Output-capacity hint for the generated binding's bits_real().
+    def bits_max_out(self, x_len: int, /) -> int:
+        """Output capacity bits_real() needs for an x_len-sample block.
 
-        Always returns 0, which the binding reads as "the input length is a
-        safe bound": `sps > 2 * m_out >= 4`, so a block yields at most `x_len /
-        4` symbols of at most 3 bits each, which is below the input length.
+        The bound of dp_mpsk_receiver_bits_max_out(), `x_len * log2(M)`. The
+        input length alone is too little for a call of a few samples: the one
+        sample that completes a symbol gives log2(M) bits.
+
+        Parameters
+        ----------
+        x_len : int
+            Input samples in the block.
 
         Returns
         -------
         int
-            0.
+            `x_len * log2(M)`.
         """
 
     def state_bytes(self) -> int:

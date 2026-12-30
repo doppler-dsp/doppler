@@ -14,6 +14,7 @@
  */
 #include "doppler/cvt/cvt_core.h"
 #include "doppler/dp_complex.h"
+#include <errno.h>
 #include <limits.h> /* INT_MAX -- an integer flag is bounded by its field */
 #include <math.h>
 #include <signal.h>
@@ -25,7 +26,9 @@
 #include <fcntl.h> /* _O_BINARY */
 #include <io.h>    /* isatty, fileno (the UCRT's POSIX names), _setmode */
 #else
-#include <unistd.h> /* isatty */
+#include <sys/stat.h>
+#include <sys/time.h> /* setitimer */
+#include <unistd.h>   /* isatty */
 #endif
 
 #include "doppler/dp_interrupt.h"
@@ -1070,7 +1073,12 @@ close_writer (const emit_ctx_t *e, dp_wfm_writer_state_t *w)
   int rc = report_clip (dp_wfm_writer_peak (w),
                         dp_wfm_writer_clip_fraction (w), e->o->sample_type,
                         e->o->headroom, e->o->clip_report, e->o->clip_error);
-  dp_wfm_writer_close (w);
+  if (dp_wfm_writer_close (w) != 0)
+    {
+      (void)fprintf (stderr, "error: the output is cut short: not all of it "
+                             "could be written\n");
+      rc = 1;
+    }
   return rc ? 1 : 0;
 }
 
@@ -1280,12 +1288,82 @@ write_sigmf_meta (const emit_ctx_t *e)
   free (meta);
 }
 
+/* A named pipe waits: its open for a reader, its writes for one that has
+ * stopped reading. The handlers restart both (SA_RESTART), so a stop got
+ * nowhere. From here a stop also starts a timer. A reader that is only slow
+ * has half a second to take the block under way; after that each tick ends
+ * whatever still waits, with EINTR. An ordinary file never comes here. */
+#ifndef _WIN32
+static struct sigaction pipe_prev[3]; /* SIGINT, SIGTERM, SIGALRM */
+
+static void
+on_pipe_stop (int sig, siginfo_t *info, void *uctx)
+{
+  const struct itimerval tick = { { 0, 100000 }, { 0, 500000 } };
+  pipe_prev[sig == SIGTERM].sa_sigaction (sig, info, uctx);
+  (void)setitimer (ITIMER_REAL, &tick, NULL);
+}
+
+static void
+on_pipe_tick (int sig)
+{
+  (void)sig;
+}
+
+static int
+pipe_stop_begin (const char *path)
+{
+  struct stat sb;
+  if (!path || stat (path, &sb) != 0 || !S_ISFIFO (sb.st_mode))
+    return 0;
+  struct sigaction sa;
+  memset (&sa, 0, sizeof sa);
+  sigemptyset (&sa.sa_mask);
+  sa.sa_handler = on_pipe_tick; /* no SA_RESTART: that is its purpose */
+  (void)sigaction (SIGALRM, &sa, &pipe_prev[2]);
+  /* What dp_interrupt_on_signal() installed, read before it is displaced. */
+  (void)sigaction (SIGINT, NULL, &pipe_prev[0]);
+  (void)sigaction (SIGTERM, NULL, &pipe_prev[1]);
+  sa.sa_sigaction = on_pipe_stop;
+  sa.sa_flags     = SA_SIGINFO | SA_RESTART;
+  (void)sigaction (SIGINT, &sa, NULL);
+  (void)sigaction (SIGTERM, &sa, NULL);
+  return 1;
+}
+
+static void
+pipe_stop_end (int begun)
+{
+  if (!begun)
+    return;
+  const struct itimerval off = { { 0, 0 }, { 0, 0 } };
+  (void)sigaction (SIGINT, &pipe_prev[0], NULL);
+  (void)sigaction (SIGTERM, &pipe_prev[1], NULL);
+  (void)setitimer (ITIMER_REAL, &off, NULL);
+  (void)sigaction (SIGALRM, &pipe_prev[2], NULL);
+}
+#else
+static int
+pipe_stop_begin (const char *path)
+{
+  (void)path;
+  return 0;
+}
+
+static void
+pipe_stop_end (int begun)
+{
+  (void)begun;
+}
+#endif
+
 /* A file or stdout. SigMF writes the pair <base>.sigmf-data + .sigmf-meta. */
 static int
 emit_to_file (const emit_ctx_t *e)
 {
   const wfmgen_opts_t *o     = e->o;
   int                  sigmf = o->file_type == 3;
+  int                  pipe  = 0;
   FILE                *fp;
   char                 data_path[1024];
 
@@ -1330,10 +1408,16 @@ emit_to_file (const emit_ctx_t *e)
           (void)fputs (USAGE, stderr);
           return 1;
         }
+      if (!to_stdout)
+        pipe = pipe_stop_begin (o->out_path);
       fp = to_stdout ? stdout : fopen (o->out_path, "wb");
     }
   if (!fp)
     {
+      const int stopped = pipe && errno == EINTR && dp_interrupted ();
+      pipe_stop_end (pipe);
+      if (stopped)
+        return 0; /* no reader ever came: nothing was written or lost */
       (void)fprintf (stderr, "error: cannot open output\n");
       return 1;
     }
@@ -1353,6 +1437,7 @@ emit_to_file (const emit_ctx_t *e)
     }
   if (fp != stdout)
     (void)fclose (fp);
+  pipe_stop_end (pipe);
 
   if (sigmf && rc == 0)
     write_sigmf_meta (e);

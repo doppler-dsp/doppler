@@ -319,6 +319,7 @@ Here is a list of all files with brief descriptions:
                 * **file** [**wfm\_plan.h**](wfm__plan_8h.md) _"Prepare once, materialize many" stimulus engine._     
                 * **file** [**wfm\_private.h**](wfm__private_8h.md) _Shared internals of the wfm composer, the Plan and the synth._     
                 * **file** [**wfm\_sink.h**](wfm__sink_8h.md) _NATS PUB sink for generated IQ (Phase B)._     
+                * **file** [**wfm\_stream.h**](wfm__stream_8h.md) _How large a chunk is when a signal is read or made piece by piece._     
                 * **file** [**wfm\_surface.h**](wfm__surface_8h.md) _The wfm field surface table: every source and segment field a non-Python face reads or writes by name._     
                 * **file** [**wfm\_time.h**](wfm__time_8h.md) _The one BLUE timecode &lt;-&gt; UNIX epoch conversion._     
                 * **file** [**wfmgen.h**](wfmgen_8h.md) _The wfmgen composer CLI, exposed as a plain callable._     

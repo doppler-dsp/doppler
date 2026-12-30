@@ -1138,25 +1138,43 @@ class Composer:
         """
     def stream(
         self,
-        block: int = ...,
+        block: int = 65536,
         realtime: float = ...,
     ) -> Iterator[NDArray[np.complex64]]:
-        """Iterate the sequence in blocks.
+        """Hand out the scene in chunks, one after another, for a scene of any
+        length.
 
-        Reads the Composer's one cursor, shared with ``execute()`` and
-        ``compose()``: it continues where the last read stopped, and a drained
-        Composer yields nothing. Build a new Composer to start over. Two live
-        iterators interleave over one sequence.
+        It goes on where the last read stopped, and shares that position with
+        `execute()` and `compose()`; once the scene is over it gives nothing, and a
+        new Composer starts it again. Every chunk has `block` samples, except the
+        last, which holds what is left. Leaving the loop early needs nothing, and
+        the next `stream()` goes on from there.
+
+        With `realtime`, Ctrl-C ends the wait before the next chunk, and that chunk
+        is lost.
 
         Parameters
         ----------
         block : int
-            Samples per yielded array.
+            Samples in a chunk, 65,536 by default. Below 1 is refused. If you set
+            `realtime` and leave this out, a chunk lasts 0.1 s, and has 65,536
+            samples at most.
         realtime : float
-            Sample rate in **Hz** to pace against — pass
-            your ``fs`` (e.g. ``realtime=10e6``), not a
-            speed multiplier. ``0`` (the default) streams
-            as fast as possible.
+            The sample rate, in Hz, at which to hand the chunks out: your `fs`,
+            not a factor. 0, the default, hands them out as fast as it can.
+
+        Yields
+        ------
+        NDArray[np.complex64]
+            The next chunk, yours to keep.
+
+        Examples
+        --------
+        >>> from doppler.wfm import Composer
+        >>> with Composer(type="tone", fs=1e6, num_samples=100_000) as scene:
+        ...     [len(x) for x in scene.stream()]
+        [65536, 34464]
+
         """
     def to_dict(self) -> dict:
         """Serialise the resolved composition (repeat, continuous, segments) to

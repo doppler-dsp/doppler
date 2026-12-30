@@ -44,6 +44,7 @@
 
 #include "doppler/wfm/wfm_keywords.h" /* dp_wfm_keyword_t */
 #include "doppler/wfm_writer/wfm_writer_core.h"   /* dp_wfm_filetype_t */
+#include "doppler/wfm/wfm_stream.h" /* DP_STREAM_BLOCK */
 #include "doppler/dp_interrupt_guard/dp_interrupt_guard_core.h"
 
 #ifdef __cplusplus

@@ -96,20 +96,23 @@ real time at the cost of an inserted gap).
 
 ## Pacing — Python
 
-The one-liner equivalent of `--realtime` is `comp.stream(block, realtime=fs)`:
+The one-liner equivalent of `--realtime` is `comp.stream(realtime=fs)`:
 passing `realtime=fs` paces the iterator to an `fs`-Hz clock entirely in C (the
 generated `stream` owns a `SampleClock` and sleeps to each block's deadline with
 the GIL released — the same clock the CLI uses). With `realtime` omitted (the
-default `0.0`), `stream` is a pure drain that yields as fast as it can:
+default `0.0`), `stream` is a pure drain that yields as fast as it can. A block is
+0.1 s of signal, at most 65,536 samples; `block=` sets another size:
 
 <!-- docs-snippet: skip=unbounded realtime NATS stream -->
 
 ```python
 from doppler.wfm.compose import Composer, StreamSink
 
-comp = Composer(type="qpsk", sps=8, fs=1e6, continuous=True)
-with StreamSink("nats://127.0.0.1:4222/iq") as sink:
-    for blk in comp.stream(4096, realtime=1e6):   # paced to fs in C
+with (
+    Composer(type="qpsk", sps=8, fs=1e6, continuous=True) as comp,
+    StreamSink("nats://127.0.0.1:4222/iq") as sink,
+):
+    for blk in comp.stream(realtime=1e6):   # paced to fs in C
         sink.send(blk, fs=1e6, fc=0.0)
 ```
 

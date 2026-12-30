@@ -9350,6 +9350,11 @@ static PyGetSetDef Composer_getset[]
           NULL },
         { NULL, NULL, NULL, NULL, NULL } };
 
+_Static_assert ((DP_STREAM_BLOCK) == 65536,
+                "DP_STREAM_BLOCK is not 65536, the value the manifest gives");
+_Static_assert (
+    (DP_STREAM_LATENCY_S) == 0.1,
+    "DP_STREAM_LATENCY_S is not 0.1, the value the manifest gives");
 /* Iterator returned by Composer.stream(): drains execute() into blocks. */
 typedef struct
 {
@@ -9429,11 +9434,21 @@ static PyObject *
 Composer_stream (ComposerObject *self, PyObject *args, PyObject *kwds)
 {
   static char *kwlist[] = { "block", "realtime", NULL };
-  Py_ssize_t   block    = 4096;
+  Py_ssize_t   block    = PY_SSIZE_T_MIN;
   double       realtime = 0.0;
   if (!PyArg_ParseTupleAndKeywords (args, kwds, "|nd", kwlist, &block,
                                     &realtime))
     return NULL;
+  if (block == PY_SSIZE_T_MIN)
+    { /* left out */
+      block = 65536;
+      if (realtime > 0.0 && (double)block > realtime * 0.1)
+        {
+          block = (Py_ssize_t)(realtime * 0.1 + 0.5);
+          if (block < 1)
+            block = 1;
+        }
+    }
   if (block <= 0)
     {
       PyErr_SetString (PyExc_ValueError, "block must be > 0");
@@ -9766,24 +9781,46 @@ static PyMethodDef Composer_methods[] = {
     "    Traceback object, or None. Ignored.\n" },
   { "stream", (PyCFunction)(void (*) (void))Composer_stream,
     METH_VARARGS | METH_KEYWORDS,
-    "stream(block=4096, realtime=0.0) -> iterator\n"
+    "stream(block=65536, realtime=0.0) -> iterator\n"
     "\n"
-    "Iterate the sequence in blocks.\n"
+    "Hand out the scene in chunks, one after another, for a scene of any "
+    "length.\n"
     "\n"
-    "Reads the Composer's one cursor, shared with ``execute()`` and\n"
-    "``compose()``: it continues where the last read stopped, and a drained\n"
-    "Composer yields nothing. Build a new Composer to start over. Two live\n"
-    "iterators interleave over one sequence.\n"
+    "It goes on where the last read stopped, and shares that position with\n"
+    "`execute()` and `compose()`; once the scene is over it gives nothing, "
+    "and a\n"
+    "new Composer starts it again. Every chunk has `block` samples, except "
+    "the\n"
+    "last, which holds what is left. Leaving the loop early needs nothing, "
+    "and\n"
+    "the next `stream()` goes on from there.\n"
+    "\n"
+    "With `realtime`, Ctrl-C ends the wait before the next chunk, and that "
+    "chunk\n"
+    "is lost.\n"
     "\n"
     "Parameters\n"
     "----------\n"
     "block : int\n"
-    "    Samples per yielded array.\n"
+    "    Samples in a chunk, 65,536 by default. Below 1 is refused. If you "
+    "set\n"
+    "    `realtime` and leave this out, a chunk lasts 0.1 s, and has 65,536\n"
+    "    samples at most.\n"
     "realtime : float\n"
-    "    Sample rate in **Hz** to pace against — pass\n"
-    "    your ``fs`` (e.g. ``realtime=10e6``), not a\n"
-    "    speed multiplier. ``0`` (the default) streams\n"
-    "    as fast as possible.\n" },
+    "    The sample rate, in Hz, at which to hand the chunks out: your `fs`,\n"
+    "    not a factor. 0, the default, hands them out as fast as it can.\n"
+    "\n"
+    "Yields\n"
+    "------\n"
+    "NDArray[np.complex64]\n"
+    "    The next chunk, yours to keep.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.wfm import Composer\n"
+    ">>> with Composer(type=\"tone\", fs=1e6, num_samples=100_000) as scene:\n"
+    "...     [len(x) for x in scene.stream()]\n"
+    "[65536, 34464]\n" },
   { "to_dict", (PyCFunction)Composer_to_dict, METH_NOARGS,
     "to_dict() -> dict\n"
     "\n"

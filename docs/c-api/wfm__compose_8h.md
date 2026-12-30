@@ -14,6 +14,7 @@ _Multi-segment waveform composer (Phase B)._ [More...](#detailed-description)
 * `#include "doppler/wfm_synth/wfm_synth_core.h"`
 * `#include "doppler/wfm/wfm_frame.h"`
 * `#include "doppler/wfm/wfm_data.h"`
+* `#include "doppler/wfm/wfm_stream.h"`
 * `#include "doppler/doppler_channel/doppler_channel_core.h"`
 
 

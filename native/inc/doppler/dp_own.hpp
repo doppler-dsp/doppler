@@ -28,10 +28,15 @@
  * What to know:
  * - Include the object's own header as well.
  * - What an object borrows has to outlive it, as in C.
- * - It fits every object with a `dp_<obj>_destroy()`. Two functions stay with
- *   C's own calls: `dp_wfm_stream_sink_open()`, which ends with
- *   `dp_wfm_stream_sink_close()`, and `dp_wfm_seq_pn_create()`, whose result
- *   is a `pn`.
+ * - The owner drops what a destroy function returns. Where it matters whether
+ *   everything was written, ask first: `dp_tlm_capture_close()` and
+ *   `dp_event_log_close()` say so and leave the object to its owner. A
+ *   `wfm_writer`'s close frees it as well, so it takes the object from its
+ *   owner: `dp_wfm_writer_close (writer.release ())`.
+ * - It fits every object with a `dp_<obj>_destroy()`, made by a function that
+ *   is named after that object. Others stay with C's own calls:
+ *   `dp_wfm_stream_sink_open()` ends with `dp_wfm_stream_sink_close()`, for
+ *   one, and `dp_wfm_seq_pn_create()` makes a `pn`.
  *
  * C++11 or later. It is no part of `doppler.h`, which is C.
  */
@@ -50,10 +55,11 @@ namespace doppler
 {
 namespace detail
 {
-// The deleter. The object's type is read off its destroy function.
+// The deleter. The object's type is read off its destroy function. Some
+// destroy functions return a status, which has nowhere to go here.
 template <class Function, Function *destroy> struct Destroy;
-template <class Object, void (*destroy) (Object *)>
-struct Destroy<void (Object *), destroy>
+template <class Object, class Result, Result (*destroy) (Object *)>
+struct Destroy<Result (Object *), destroy>
 {
   typedef std::unique_ptr<Object, Destroy> Owner;
   void

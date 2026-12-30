@@ -70,6 +70,16 @@ showing it whose own includes do not). No list: the correct count is zero
 and it is zero. A `static` or `inline` body is compiled into the caller,
 so its linkage cannot fail a link.
 
+What a parse cannot see: whether an owner fits
+----------------------------------------------
+`dp_own.hpp` builds an owner from an object's own `dp_<obj>_destroy()` and
+its `dp_<obj>_create*()` or `_open*()`, by their types. An object whose
+functions it does not fit is found by the first program that owns one
+(doppler#4253: the first version refused a destroy function that returns a
+status, which nine have). So every such pair the installed headers declare
+is put through `DP_OWNED` and `DP_OWN`, all in one translation unit, with
+every compiler. No list here either.
+
 A missing compiler is not a pass: the gate exits 1 and says it did not run,
 and the linkage read needs a clang++ among `--cxx`.
 """
@@ -276,6 +286,124 @@ def declared_in(
     return out
 
 
+#: The header that owns, and a C comment, which may name a function too.
+OWN = "doppler/dp_own.hpp"
+_COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+_DESTROY = re.compile(r"\bdp_(\w+)_destroy\s*\(")
+_CREATE = re.compile(r"\bdp_(\w+?)_((?:create|open)\w*)\s*\(")
+
+
+def visible(
+    cxx: str, std: str, inc: pathlib.Path, names: list[str]
+) -> set[str]:
+    """Every ``dp_`` function a C++ program sees, off clang++'s AST dump."""
+    proc = subprocess.run(
+        [
+            cxx,
+            f"-std={std}",
+            "-x",
+            "c++",
+            "-fsyntax-only",
+            f"-I{inc}",
+            "-fno-color-diagnostics",
+            "-Xclang",
+            "-ast-dump",
+            "-",
+        ],
+        input="".join(f'#include "{n}"\n' for n in names),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return set(re.findall(r"FunctionDecl .*? (dp_\w+) '", proc.stdout))
+
+
+def owned(
+    inc: pathlib.Path, names: list[str], seen: set[str]
+) -> dict[str, list[str]]:
+    """``{object: its create functions}``, for every object with a destroy.
+
+    Read by name off the headers' text, comments taken out, so an object is
+    asked for the moment its header declares ``dp_<obj>_destroy()``. One that
+    is not in ``seen`` is hidden from C++ and not asked for.
+    """
+    found: dict[str, set[str]] = {}
+    creates: list[tuple[str, str]] = []
+    for name in names:
+        text = (inc / name).read_text(encoding="utf-8", errors="replace")
+        text = _COMMENT.sub(" ", text)
+        for obj in _DESTROY.findall(text):
+            found.setdefault(obj, set())
+        creates += _CREATE.findall(text)
+    for obj, create in creates:
+        if obj in found and f"dp_{obj}_{create}" in seen:
+            found[obj].add(create)
+    return {
+        obj: sorted(found[obj])
+        for obj in sorted(found)
+        if f"dp_{obj}_destroy" in seen
+    }
+
+
+def owner_faults(
+    compilers: list[str],
+    std: str,
+    inc: pathlib.Path,
+    names: list[str],
+    seen: set[str],
+) -> tuple[list[str], int]:
+    """The objects `dp_own.hpp` does not fit, and how many were asked.
+
+    One line an object or a create function, so the line a compiler reports
+    says which one it refused.
+    """
+    source = [f'#include "{n}"' for n in names]
+    asked: dict[int, str] = {}
+    objects = owned(inc, names, seen)
+    if not objects:
+        return [f"no object found to try {OWN} on"], 0
+    for obj, creates in objects.items():
+        source.append(f'static_assert (sizeof (DP_OWNED ({obj})), "");')
+        asked[len(source)] = f"DP_OWNED ({obj})"
+        for create in creates:
+            source.append(
+                f'static_assert (sizeof (DP_OWN ({obj}, {create})), "");'
+            )
+            asked[len(source)] = f"DP_OWN ({obj}, {create})"
+    faults: list[str] = []
+    for cxx in compilers:
+        proc = subprocess.run(
+            [
+                cxx,
+                f"-std={std}",
+                "-x",
+                "c++",
+                "-fsyntax-only",
+                f"-I{inc}",
+                "-fno-color-diagnostics" if "clang" in cxx else "-w",
+                "-",
+            ],
+            input="\n".join(source) + "\n",
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode == 0:
+            continue
+        lines = {
+            int(n) for n in re.findall(r"<stdin>:(\d+):\d+:", proc.stderr)
+        }
+        refused = [asked[n] for n in sorted(lines) if n in asked]
+        faults += [f"{cxx}: {OWN} does not fit {what}" for what in refused]
+        if not refused:
+            first = next(
+                (x for x in proc.stderr.splitlines() if "error" in x),
+                f"exited {proc.returncode} with no diagnostic",
+            )
+            faults.append(f"{cxx}: the owners do not compile: {first}")
+    return faults, len(objects)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the sweep; 0 only when the tree and the exempt list agree."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
@@ -381,6 +509,14 @@ def main(argv: list[str] | None = None) -> int:
                 f"{args.exempt.name}"
             )
 
+    owners = ""
+    if OWN in names_cxx and clang:
+        fit = [n for n in names_cxx if n not in broken]
+        seen = visible(clang, args.std, inc, fit)
+        unfit, objects = owner_faults(compilers, args.std, inc, fit, seen)
+        problems += unfit
+        owners = f"; dp_own.hpp owns all {objects} objects with a destroy"
+
     passing = len(names_cxx) - len(broken)
     if problems:
         print(f"cxx-headers-check: FAIL ({len(problems)})")
@@ -392,7 +528,7 @@ def main(argv: list[str] | None = None) -> int:
         f"headers parse as {args.std} under {' and '.join(compilers)}; "
         f"{len(broken)} exempt (the list only shrinks); {len(not_cxx)} "
         "not C++ headers (Python-only); every function a caller "
-        "links against has C linkage."
+        f"links against has C linkage{owners}."
     )
     return 0
 

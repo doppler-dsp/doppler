@@ -122,6 +122,44 @@ def test_a_cxx_header_is_read_too(tmp_path: Path) -> None:
 
 
 @needs_cxx
+def test_every_object_with_a_destroy_can_be_owned(tmp_path: Path) -> None:
+    """An object `dp_own.hpp` does not fit is named, with its function."""
+    own = (REPO / "native/inc/doppler/dp_own.hpp").read_text(encoding="utf-8")
+    obj = """\
+#ifdef __cplusplus
+extern "C" {
+#endif
+typedef struct dp_x dp_x;
+dp_x *dp_x_create (int n);
+/* dp_gone_destroy () is only talked about. */
+#ifndef __cplusplus
+int dp_hidden_destroy (double x);
+#endif
+%s dp_x_destroy (dp_x *x);
+#ifdef __cplusplus
+}
+#endif
+"""
+    for result in ("void", "int"):
+        tree = {"doppler/dp_own.hpp": own, "doppler/x.h": obj % result}
+        r = _run(tmp_path, tree)
+        assert r.returncode == 0, r.stdout
+        assert "owns all 1 objects" in r.stdout
+    # The first version of the header: it took void alone.
+    old = own.replace(
+        "template <class Object, class Result, Result (*destroy) (Object *)>",
+        "template <class Object, void (*destroy) (Object *)>",
+    ).replace(
+        "struct Destroy<Result (Object *)", "struct Destroy<void (Object *)"
+    )
+    assert old != own
+    r = _run(tmp_path, {"doppler/dp_own.hpp": old, "doppler/x.h": obj % "int"})
+    assert r.returncode == 1, r.stdout
+    assert "g++: doppler/dp_own.hpp does not fit DP_OWNED (x)" in r.stdout
+    assert "clang++: doppler/dp_own.hpp does not fit DP_OWNED (x)" in r.stdout
+
+
+@needs_cxx
 def test_an_exempt_header_may_fail(tmp_path: Path) -> None:
     r = _run(
         tmp_path,

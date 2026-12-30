@@ -218,51 +218,56 @@ an AMD Ryzen AI 9 465. Every row measured on the board is in
 | MSa/s                                   | UNO Q, v0.96.0 | desktop, v0.95.0 |
 | --------------------------------------- | -------------: | ---------------: |
 | **Converters**                          |                |                  |
-| `U8ToF32`, `shift`                      |          1,249 |           13,977 |
-| `I16ToF32`                              |            998 |           17,871 |
+| `U8ToF32`, `shift`                      |          1,245 |           13,977 |
+| `I16ToF32`                              |            992 |           17,871 |
 | **Oscillator and mixer**                |                |                  |
-| `LO`                                    |           74.4 |            2,553 |
-| `LO`, mixing a block down               |            176 |            2,896 |
+| `LO`                                    |           75.7 |            2,553 |
+| `LO`, mixing a block down               |            179 |            2,896 |
 | **FIR filter**                          |                |                  |
-| 15 real taps                            |           42.6 |              738 |
-| 15 complex taps                         |           28.4 |              355 |
-| 63 real taps                            |           12.7 |              199 |
-| 63 complex taps                         |            8.5 |             90.6 |
+| 15 real taps                            |           42.7 |              738 |
+| 15 complex taps                         |           28.6 |              355 |
+| 63 real taps                            |           12.8 |              199 |
+| 63 complex taps                         |            8.4 |             90.6 |
 | 255 real taps                           |            3.5 |             50.8 |
 | 255 complex taps                        |            2.2 |             22.7 |
 | **Rate change, `RateConverter`**        |                |                  |
-| to 1/2                                  |           26.8 |              407 |
+| to 1/2                                  |           26.7 |              407 |
 | to 1/4                                  |           18.1 |              275 |
-| to 1/8                                  |           78.4 |              765 |
-| to 1/10                                 |           63.6 |              637 |
-| to 1/3                                  |           50.2 |              581 |
+| to 1/8                                  |           77.4 |              765 |
+| to 1/8, `compensate=True`               |           68.4 |                — |
+| to 1/10                                 |           62.8 |              637 |
+| to 1/10, `compensate=True`              |           57.2 |                — |
+| to 1/3                                  |           49.9 |              581 |
 | to 2x                                   |            8.3 |             80.7 |
 | **`FFT`**                               |                |                  |
-| 256 points                              |           67.1 |              688 |
-| 1,024 points                            |           60.9 |              857 |
-| 4,096 points                            |           44.6 |              687 |
-| 16,384 points                           |           30.0 |              616 |
+| 256 points                              |           67.3 |              688 |
+| 1,024 points                            |           61.2 |              857 |
+| 4,096 points                            |           44.0 |              687 |
+| 16,384 points                           |           29.9 |              616 |
 | 65,536 points                           |            7.4 |              546 |
 | **`FFT2D`**                             |                |                  |
 | 64 x 64                                 |           30.7 |              508 |
 | 64 x 128                                |           29.3 |              490 |
-| 256 x 256                               |           16.6 |              444 |
-| 512 x 512                               |           12.9 |              262 |
+| 256 x 256                               |           16.1 |              444 |
+| 512 x 512                               |           12.5 |              262 |
 | **4,096 columns of a 256 x 4,096 grid** |                |                  |
 | a loop, one column a call               |            4.9 |             42.8 |
 | one batched call                        |           26.8 |              670 |
-| one batched call, 2 threads             |           51.7 |            1,136 |
-| one batched call, 4 threads             |           95.7 |            2,309 |
+| one batched call, 2 threads             |           51.3 |            1,136 |
+| one batched call, 4 threads             |           95.1 |            2,309 |
 | **4 new rows a call, 64 x 64**          |                |                  |
-| the 4 rows alone                        |           71.0 |                — |
+| the 4 rows alone                        |           70.8 |                — |
 | the 4 rows, then all columns            |            3.2 |                — |
-| the whole grid again                    |            2.0 |                — |
+| the whole grid again                    |            1.9 |                — |
 | **4 new rows a call, 64 x 128**         |                |                  |
 | the 4 rows alone                        |           66.1 |                — |
 | the 4 rows, then all columns            |            3.2 |                — |
 | the whole grid again                    |            1.9 |                — |
 
 <!-- board-table:end -->
+
+**`compensate=True`** adds a short filter, for less droop towards the band edge
+([guide: CIC droop compensation](https://doppler-dsp.github.io/doppler/guide/resampling/#cic-droop-compensation)).
 
 **Many columns, one call.** Transforming the columns of a grid one at a time
 is slow, because each column's samples lie far apart in memory. One call for

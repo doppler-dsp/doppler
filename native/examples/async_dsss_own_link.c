@@ -29,7 +29,7 @@
 #define SYMBOL_RATE 2000.0 /* at most one symbol a code period */
 #define SAMPLE_RATE 10e6   /* your radio's, at least one sample a chip */
 
-/* The weakest signal to decode. Lower finds weaker signals, and takes
+/* The weakest signal to lock to. Lower finds weaker signals, and takes
  * longer. */
 #define WEAKEST_ESN0_DB 8.0
 

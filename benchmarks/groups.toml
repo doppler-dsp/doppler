@@ -27,8 +27,8 @@ c = ["async_dsss_pool", "correlator", "dp_parallel", "fft", "fft2d"]
 exclusive = true
 machine = "box-c"
 py = ["src/doppler/correlation/benchmarks/bench_correlator.py", "src/doppler/dsss/benchmarks/bench_async_dsss_pool.py", "src/doppler/spectral/benchmarks/bench_fft.py", "src/doppler/wfm/benchmarks/bench_frame_reader.py"]
-rows = 403
-rows_c = 376
+rows = 409
+rows_c = 382
 wall_s = 120.3
 
 # Pinned by benchmarks/group_pins.toml:

@@ -60,12 +60,11 @@ measured constant, cited in `fft_private.h` (internal, not part of the API):
 
 - the correlator's column stage, (256, 4096): 16 at 2.2 ms against 3.9 ms
     for 8 and 81 ms for 1 (#2666);
-- 512 columns at n = 256 to 65536 (`bench_fft_core`'s `many_cols_gather`
-    rows): 16 is the fastest at n = 16384 and 65536 and within 11% of the
-    fastest below.
+- 512 columns at n = 256 to 65536 (`make bench-fft-gather-sweep`): 16 is
+    the fastest at n = 16384 and 65536 and within 11% of the fastest below.
 
 The first version also capped the gather by bytes (256 KB) so the scratch
-would not grow with `n`. The same rows measured that cap at 1.8x slower at
+would not grow with `n`. The same sweep measured that cap at 1.8x slower at
 n = 16384 and 2.9x at n = 65536, so it was removed. The scratch is
 `16 * n * 8` bytes, allocated by the first call that gathers, and asked
 for with the non-aborting allocator: when it is refused the gather halves,
@@ -144,9 +143,9 @@ x86-64 column is an Intel Core Ultra under WSL2:
 |                 | `many_cols[4096x5]`           |             | 1.02 / 1.01       |
 |                 | `many_cols_gather64[n=4096]`  |             | 1.01 / 1.02       |
 
-`many_cols_gather4` and the gather rows past it are forced-width rows: a
-shipped call reaches a width of 4 only after two refused gather
-allocations.
+The `many_cols_gather` rows force a width, and are now what
+`make bench-fft-gather-sweep` prints. A shipped call reaches a width of 4
+only after two refused gather allocations.
 
 The rule's cost is its check, about 1 ns a call, paid where it never runs.
 Its two plan fields cost nothing more. Placed as first written, a `size_t`

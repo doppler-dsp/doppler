@@ -196,7 +196,7 @@ The criterion, on every x86-64 CPU it was measured on: one at a time is never SL
 
 CF32 sequences [**dp\_fft\_execute\_many\_cf32()**](fft__core_8h.md#function-dp_fft_execute_many_cf32) gathers side by side (CF64: half as many), and the column count the correlator's slow-time and 2-D column stages take at a time. A strided transform reads down columns a row apart; gathering this many neighbouring columns per row turns each strided read into one contiguous run. Measured, one thread:
 * the correlator's column stage at (ny, nx) = (256, 4096) (#2666): a gather of 1, 81 ms; 4, 8.0 ms; 8, 3.9 ms; 16, 2.2 ms; 32, 3.6 ms; 64, 6.1 ms;
-* 512 columns of length n = 256 to 65536 (`bench_fft_core`'s many\_cols\_gather rows, aarch64): 16 is the fastest at n = 16384 and 65536, and within 11% of the fastest at every smaller n. The scratch therefore grows with n: 16 \* n \* 8 bytes for the gather, and as much again for the scatter when the bins are strided. Capping it by bytes instead cost 1.8x at n = 16384 and 2.9x at n = 65536 in the same rows. 
+* 512 columns of length n = 256 to 65536 (`make bench-fft-gather-sweep`, aarch64): 16 is the fastest at n = 16384 and 65536, and within 11% of the fastest at every smaller n. The scratch therefore grows with n: 16 \* n \* 8 bytes for the gather, and as much again for the scatter when the bins are strided. Capping it by bytes instead cost 1.8x at n = 16384 and 2.9x at n = 65536 in the same sweep. 
 
 
 

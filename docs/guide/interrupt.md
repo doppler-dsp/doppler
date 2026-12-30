@@ -1,5 +1,5 @@
 ---
-description: "Stop a blocking run with Ctrl+C: the process-wide interrupt flag, and the scoped Interrupt guard that arms it."
+description: "Ctrl+C ends a doppler call that waits. Interrupt is for a stop from code, from another thread, or without an exception."
 ---
 
 # Stopping a Run
@@ -9,9 +9,33 @@ GitHub shows this page without the code it includes.
 <a href="https://doppler-dsp.github.io/doppler/guide/interrupt/">Read it on the documentation site</a>.
 </p>
 
-The one flag every blocking wait in doppler consults lives in
-[`doppler.interrupt`][doppler.interrupt], with the scoped guard that arms
-it.
+**Ctrl+C works by itself.** One press ends any doppler call that waits: a
+receive, a flush, a ring's `wait()`, a capture read, a paced loop. The call raises `KeyboardInterrupt` within a second.
+You need nothing from this page for that.
+
+Use [`doppler.interrupt`][doppler.interrupt] to stop
+
+- **from code**: another thread, a timer, a button;
+- **without an exception**, so that your loop finishes its block and closes its
+    file;
+- **on another signal**, such as the `SIGTERM` a container sends.
+
+## What Ctrl+C does not cut short
+
+**Closing a socket.** `close()` gives a server that has stopped reading one
+second, then warns and returns. It ends by itself, and that second is what
+delivers the last frames.
+
+**A telemetry capture's disk.** A `Capture` writes its records before the call
+returns. A stop there would leave a hole in a file that promises to have none.
+
+**A calculation.** A call that computes, on one thread or several, finishes its
+block, and Python raises `KeyboardInterrupt` when it returns. Give it shorter
+blocks if that takes too long.
+
+**A send to a server that has stopped reading**, once its buffers are full.
+
+## The interrupt flag
 
 The flag is **process-wide**, so `Interrupt` is a handle to a facility
 rather than an instance of one: two guards observe the same flag. What a
@@ -41,10 +65,9 @@ from doppler.interrupt import Interrupt
 with Interrupt(np.array([signal.SIGINT], dtype=np.int32)) as it:
     while not it.interrupted():
         ...  # a receive, a ring wait, a generate loop
-        # Ctrl+C is what ends this loop in a real run. The request is made
-        # in-process here because the guard CHAINS to the interpreter's own
-        # SIGINT handler, so a genuine signal would raise KeyboardInterrupt
-        # out of this page rather than let it finish.
+        # Ctrl+C ends this loop in a real run. The guard also calls the
+        # handler that was there before it, Python's own, so a real press
+        # raises KeyboardInterrupt as well.
         it.interrupt()
     assert it.interrupted()
 

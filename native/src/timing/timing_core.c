@@ -129,11 +129,10 @@ sleep_until_mono_ns (uint64_t target)
      a signal arrived, and reuses the knob that already exists for exactly
      this: dp_interrupt_latency_ms() is the worst-case delay between
      dp_interrupt() and a wait returning, whatever the wait is waiting on. */
+  if (dp_interrupted ())
+    return;
   for (;;)
     {
-      if (dp_interrupted ())
-        return;
-
       uint64_t now = dp_mono_ns ();
       if (now >= target)
         return;
@@ -196,6 +195,8 @@ sleep_until_mono_ns (uint64_t target)
       dur.tv_nsec = (long)(nap % 1000000000ULL);
       nanosleep (&dur, NULL);
 #endif
+      if (nap < rem && dp_interrupt_poll (0))
+        return;
     }
 }
 

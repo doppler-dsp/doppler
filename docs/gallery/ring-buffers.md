@@ -250,11 +250,9 @@ consumer's `wait()` ends instead of spinning:
 
 ## Stopping a blocked `wait()`
 
-`wait()` spins in C with the GIL released, so nothing in that loop is
-running Python and an ordinary flag cannot stop it. `doppler.interrupt` is
-the stop it listens to — process-wide, so a guard made anywhere reaches a
-wait blocked anywhere — and `Interrupt([signal.SIGINT])` is how Ctrl-C is
-wired to it:
+Ctrl+C ends a blocked `wait()` with `KeyboardInterrupt`. To stop it from code,
+use `doppler.interrupt`: its flag is process-wide, so a guard made anywhere
+reaches a wait blocked anywhere.
 
 ```python
 --8<-- "src/doppler/examples/ring_interrupt_demo.py:setup"

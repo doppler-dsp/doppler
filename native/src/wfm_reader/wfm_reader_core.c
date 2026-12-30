@@ -99,15 +99,14 @@ struct dp_wfm_reader_state
      having finished, OBSERVED, rather than the promise the header opened
      with. See docs/design/end-of-capture.md. */
   uint32_t follow_timeout_ms; /* 0 = wait forever */
-  uint32_t follow_grace_ms;   /* 0 = wait forever, after a stop is asked */
   int      ending;
   int      follow_bounded;
   /* How the follow loop learns a stop was requested. A capture reader has no
      business depending on the process interrupt primitive -- that is the
      caller's policy, and hard-wiring it would put dp_interrupt.c on the link
      line of every consumer of wfm_reader_core. So the predicate is injected;
-     dp_wfm_reader_create_interruptible installs dp_interrupted, a test passes
-     its own. NULL never stops. */
+     dp_wfm_reader_create_interruptible installs dp_interrupt_poll(), a test
+     passes its own. NULL never stops. */
   int (*stop_fn) (void);
   double t0_unix_sec; /* capture start, UNIX seconds; 0 if unknown */
   int    t0_source;   /* dp_wfm_t0_source_t: where `t0` came from */
@@ -1521,22 +1520,16 @@ dp_wfm_reader_set_follow_timeout_ms (dp_wfm_reader_state_t *r, uint32_t val)
   r->follow_timeout_ms = val;
 }
 
-uint32_t
-dp_wfm_reader_get_follow_grace_ms (const dp_wfm_reader_state_t *r)
-{
-  return r->follow_grace_ms;
-}
-
-void
-dp_wfm_reader_set_follow_grace_ms (dp_wfm_reader_state_t *r, uint32_t val)
-{
-  r->follow_grace_ms = val;
-}
-
 void
 dp_wfm_reader_set_stop_fn (dp_wfm_reader_state_t *r, int (*fn) (void))
 {
   r->stop_fn = fn;
+}
+
+static int
+follow_stop (void)
+{
+  return dp_interrupt_poll (0);
 }
 
 dp_wfm_reader_state_t *
@@ -1545,16 +1538,16 @@ dp_wfm_reader_create_interruptible (const char *path, int hint_stype,
 {
   dp_wfm_reader_state_t *r
       = dp_wfm_reader_create (path, hint_stype, hint_endian);
-  /* Ctrl+C must be able to end a follow read. Both budgets default to
+  /* Ctrl+C must be able to end a follow read. The wait defaults to
      "forever" on purpose (a stream with no rhythm we control turns any finite
      budget into a spurious ending), so with no predicate a stopped process
      still waits for the writer to close.
 
      Across modules this only works because dp_interrupt_guard is
      `process_global` (doppler#976): the flag Interrupt() sets in
-     doppler.interrupt is the same object dp_interrupted reads here. */
+     doppler.interrupt is the same object dp_interrupt_poll() reads here. */
   if (r)
-    dp_wfm_reader_set_stop_fn (r, dp_interrupted);
+    dp_wfm_reader_set_stop_fn (r, follow_stop);
   return r;
 }
 
@@ -1568,11 +1561,8 @@ dp_wfm_reader_read_follow (dp_wfm_reader_state_t *r, size_t n,
   if (n == 0)
     return 0;
 
-  /* One clock with two values: the caller's wait budget until a stop is
-     requested, then the grace budget for the writer to land its marker.
-     0 means forever in both -- the escape is the stop, not a clock. */
-  uint32_t budget   = r->follow_timeout_ms;
-  int      stopping = 0;
+  /* 0 waits forever: the escape is the stop, not a clock. */
+  uint32_t budget = r->follow_timeout_ms;
 
   for (;;)
     {
@@ -1609,31 +1599,20 @@ dp_wfm_reader_read_follow (dp_wfm_reader_state_t *r, size_t n,
           r->ending = DP_WFM_FOLLOW_EOF;
           return 0;
         }
-      int stop = r->stop_fn ? r->stop_fn () : 0;
-      if (!stopping && stop)
-        {
-          stopping = 1;
-          budget   = r->follow_grace_ms;
-        }
-      /* A second stop while the first is pending means "stop now": it ends
-         the grace, bounded or not (#2601). Only after the drain above, so
-         even this never discards a tail already on disk. */
-      if (stop >= 2)
+      /* Only now, with nothing in hand: everything already in the file has
+         been returned first, so a stop never costs a sample. */
+      if (r->stop_fn && r->stop_fn ())
         {
           r->ending = DP_WFM_FOLLOW_INTERRUPTED;
           return 0;
         }
+      const uint32_t slept = follow_nap (budget);
+      if (budget == 0)
+        continue;
+      budget = (slept >= budget) ? 0 : budget - slept;
       if (budget == 0)
         {
-          follow_nap (0);
-          continue;
-        }
-      uint32_t slept = follow_nap (budget);
-      budget         = (slept >= budget) ? 0 : budget - slept;
-      if (budget == 0)
-        {
-          r->ending
-              = stopping ? DP_WFM_FOLLOW_INTERRUPTED : DP_WFM_FOLLOW_TIMEOUT;
+          r->ending = DP_WFM_FOLLOW_TIMEOUT;
           return 0;
         }
     }

@@ -64,19 +64,13 @@ extern "C"
   /**
    * @brief Ask every blocking wait in this process to stop.
    *
-   * Updates a lock-free atomic and does nothing else, which is what keeps
+   * Sets a lock-free atomic and does nothing else, which is what keeps
    * it safe to call from a signal handler -- and being callable from a
    * handler is the entire point of this API.
    *
    * The flag is **sticky**: one handler firing may have to release
    * several parked loops, so it stays set until dp_resume() clears it.
-   *
-   * **A second request escalates** (#2601). The first asks a wait to
-   * finish cleanly: a follow read keeps waiting for the writer's marker,
-   * for as long as its grace allows, and the default grace is unbounded. A
-   * second request while the first is pending means "stop now", so a
-   * Ctrl+C pressed again ends that wait at once. dp_interrupted() reports
-   * which: the count saturates at 2.
+   * One request ends every wait at once; a second one adds nothing.
    *
    * @code
    * static void on_sigint (int sig) { (void)sig; dp_interrupt (); }
@@ -91,31 +85,68 @@ extern "C"
   void dp_resume (void);
 
   /**
-   * @brief How many stops are pending: 0, 1, or 2 for "stop now".
+   * @brief Whether a stop is pending.
    *
-   * The check a hand-written loop makes between blocks. A wait that
-   * cannot be sliced — a busy-spin over a ring, a read of a file still
-   * being appended to — polls this and gives up when it is non-zero. A
-   * wait that grants a grace after the stop (the follow read, waiting for
-   * the writer's marker) gives that grace up as well once it reads 2.
+   * The check a hand-written loop makes between blocks. It reads one flag,
+   * so it costs nothing to ask often.
    *
    * @code
    * dp_resume ();
    * int none = dp_interrupted ();   // 0
    * dp_interrupt ();
-   * int stop = dp_interrupted ();   // 1: finish cleanly
    * dp_interrupt ();
-   * dp_interrupt ();
-   * int now = dp_interrupted ();    // 2, and it stays 2
+   * int stop = dp_interrupted ();   // 1, however often it was asked for
    * dp_resume ();
-   * if (none != 0 || stop != 1 || now != 2 || dp_interrupted () != 0)
+   * if (none != 0 || stop != 1 || dp_interrupted () != 0)
    *   return 1;
    * @endcode
    *
-   * @return 0 when no stop is pending, 1 after one request, 2 after two
-   *         or more.
+   * @return 1 when a stop is pending, 0 otherwise.
    */
   int dp_interrupted (void);
+
+  /**
+   * @brief Whether a wait should end: what it asks between two slices.
+   *
+   * dp_interrupted(), and in a Python process also whether Python has
+   * something to raise: a Ctrl+C there ends the wait with no Interrupt
+   * armed, and the call comes back as a KeyboardInterrupt. Python is asked
+   * on its main thread alone, the only one it delivers signals to, and the
+   * wait must not hold a lock that another Python thread may want. A C
+   * program has nothing more to ask: there this is dp_interrupted().
+   *
+   * Ask while the wait has taken nothing yet. A Python call that ends with
+   * an exception returns no data, so what it already took would be lost.
+   *
+   * @code
+   * dp_resume ();
+   * int go = dp_interrupt_poll (0);    // 0: keep waiting
+   * dp_interrupt ();
+   * int stop = dp_interrupt_poll (0);  // 1: give up
+   * int tail = dp_interrupt_poll (1);  // 0: this wait began after the stop
+   * dp_resume ();
+   * if (go != 0 || stop != 1 || tail != 0)
+   *   return 1;
+   * @endcode
+   *
+   * @param pending  0 for a wait that any stop ends. A wait that has work
+   *                 to finish after a stop, as dp_stream_drain() delivers
+   *                 what was sent, passes what dp_interrupted() said when
+   *                 it began: a stop that was already pending then does not
+   *                 end it, and a new one does.
+   * @return 1 when the wait should end, 0 to go on.
+   */
+  int dp_interrupt_poll (int pending);
+
+  /**
+   * @brief dp_interrupt_poll() for a wait that spins instead of sleeping.
+   *
+   * May be asked on every turn: the flag is read each time, and Python is
+   * asked once in dp_interrupt_latency_ms().
+   *
+   * @return 1 when the wait should end, 0 to go on.
+   */
+  int dp_interrupt_poll_spinning (void);
 
   /**
    * @brief How soon a blocking wait must notice an interrupt.

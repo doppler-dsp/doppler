@@ -1389,6 +1389,8 @@ dp_interrupt_guard_state_adopt function
 dp_interrupt_guard_state_ptr function
 dp_interrupt_latency_ms function
 dp_interrupt_on_signal function
+dp_interrupt_poll function
+dp_interrupt_poll_spinning function
 dp_interrupted function
 dp_kaiser_beta function
 dp_kaiser_beta_for_sidelobe function
@@ -2241,7 +2243,6 @@ dp_wfm_reader_get_ending function
 dp_wfm_reader_get_fc function
 dp_wfm_reader_get_fc_source function
 dp_wfm_reader_get_file_type function
-dp_wfm_reader_get_follow_grace_ms function
 dp_wfm_reader_get_follow_timeout_ms function
 dp_wfm_reader_get_fs function
 dp_wfm_reader_get_fs_source function
@@ -2266,7 +2267,6 @@ dp_wfm_reader_read_max_out function
 dp_wfm_reader_reset function
 dp_wfm_reader_seek function
 dp_wfm_reader_seek_time function
-dp_wfm_reader_set_follow_grace_ms function
 dp_wfm_reader_set_follow_timeout_ms function
 dp_wfm_reader_set_stop_fn function
 dp_wfm_render_destroy function

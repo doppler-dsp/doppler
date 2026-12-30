@@ -548,8 +548,9 @@ extern "C"
    *                    dp_req_t / dp_rep_t are the same underlying type).
    * @param timeout_ms  How long to wait; <= 0 uses 2000 ms.
    * @return DP_OK when the server has it, @ref DP_ERR_TIMEOUT if the
-   *         budget ran out with data still pending, DP_ERR_INVALID for a
-   *         NULL context.
+   *         budget ran out with data still pending, DP_ERR_INTERRUPTED at
+   *         a stop, DP_ERR_INVALID for a NULL context. A stop that was
+   *         already pending does not end it: only a new one does.
    */
   DP_NODISCARD
   int dp_pub_flush (dp_pub_t *ctx, int timeout_ms);
@@ -627,7 +628,9 @@ extern "C"
    * @param timeout_ms How long to wait for CLOSED; <= 0 uses 5000 ms.
    * @return DP_OK once closed, @ref DP_ERR_TIMEOUT if the budget ran out
    *         with the drain still in progress (the context is still safe
-   *         to destroy), DP_ERR_INVALID for a NULL context.
+   *         to destroy), DP_ERR_INTERRUPTED at a stop, DP_ERR_INVALID for a
+   *         NULL context. A stop that was already pending does not end it:
+   *         only a new one does.
    */
   DP_NODISCARD
   int dp_stream_drain (dp_pub_t *ctx, int timeout_ms);

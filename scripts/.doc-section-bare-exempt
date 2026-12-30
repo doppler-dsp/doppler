@@ -33,7 +33,7 @@
 4 docs/design/doppler-channel.md
 44 docs/design/dsss-burst-receiver.md
 15 docs/design/ema.md
-27 docs/design/end-of-capture.md
+26 docs/design/end-of-capture.md
 13 docs/design/fec-receive.md
 13 docs/design/io-termination.md
 3 docs/design/lock-detect.md

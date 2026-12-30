@@ -28,13 +28,13 @@ class Reader:
     """Open a capture, auto-detecting its file type from its content.
 
     This is the constructor the Python `Reader` calls: it opens exactly as
-    ::dp_wfm_reader_create does, then installs `dp_interrupted` as the stop
+    ::dp_wfm_reader_create does, then installs dp_interrupt_poll() as the stop
     predicate (::dp_wfm_reader_set_stop_fn), so Ctrl-C ends a following read.
-    Without a predicate a follow read has no escape at all, because both
-    budgets default to "forever" on purpose. A C consumer that wants a
-    different predicate, or none, keeps ::dp_wfm_reader_create. The link cost
-    is nil: this object already links `dp_interrupt_guard_core`, and only a
-    caller of this function pulls `dp_interrupted` out of an archive.
+    Without a predicate a follow read has no escape at all, because the wait
+    defaults to "forever" on purpose. A C consumer that wants a different
+    predicate, or none, keeps ::dp_wfm_reader_create. The link cost is nil:
+    this object already links `dp_interrupt_guard_core`, and only a caller of
+    this function pulls `dp_interrupted` out of an archive.
 
     Detection order, first match wins: the BLUE magic at byte 0; a first line
     that scans as `I,Q`; otherwise headerless raw. Two suffixes are decided by
@@ -214,22 +214,21 @@ class Reader:
     ) -> NDArray[np.complex64]:
         """Read whatever whole samples have arrived in a capture that is still
         being written, blocking until at least one does. Unlike `read()`, a
-        short or empty result does not mean end-of-file: the reader waits. **0
-        means wait forever** for both budgets, which is the default and the
-        right answer for a stream with no end -- any finite budget fires during
-        an ordinary quiet patch. An empty result therefore means the capture
-        ENDED; read `ending` for which way. `timeout_ms` bounds the wait for
-        data; `grace_ms` bounds how long to keep waiting for the writer's
-        marker after a stop has been requested, and expiring it may cost you
-        the tail. A second stop (a second Ctrl+C) ends that wait at once,
-        bounded or not. Never consumes a partial sample, so a writer flushing
-        mid-sample cannot desynchronise the stream.
+        short result does not mean end-of-file: the reader waits. By default it
+        waits as long as it takes, which is the right answer for a stream with
+        no end; `follow_timeout_ms` bounds the wait. An empty result means
+        there is no more to wait for; read `ending` for why. Ctrl+C ends the
+        wait at once with a KeyboardInterrupt, and `Interrupt.interrupt()` ends
+        it with an empty result; both leave `ending` at `"interrupted"`.
+        Neither loses a sample: what is in the file is returned first, and the
+        next call goes on from there. Never consumes a partial sample, so a
+        writer flushing mid-sample cannot desynchronise the stream.
 
-        Blocks until whole samples arrive. A short or empty result does not
-        mean end-of-file the way ::dp_wfm_reader_read's does -- the reader
-        waits. **Zero means the capture ENDED**, because with the default
-        unbounded budgets the call does not come back for "not yet";
-        ::dp_wfm_reader_get_ending says which way it ended.
+        Blocks until whole samples arrive. A short result does not mean
+        end-of-file the way ::dp_wfm_reader_read's does -- the reader waits.
+        **Zero means there is no more to wait for**: the call does not come
+        back for "not yet". ::dp_wfm_reader_get_ending says why: the writer
+        closed, a stop was requested, or a bounded wait ran out.
 
         Polls the file once per interrupt slice. Data already on disk is
         returned before any stop is honored. Only whole samples are consumed,
@@ -467,30 +466,14 @@ class Reader:
     @follow_timeout_ms.setter
     def follow_timeout_ms(self, value: int) -> None: ...
     @property
-    def follow_grace_ms(self) -> int:
-        """How long `read_follow()` keeps waiting for the writer's
-        end-of-capture marker after a stop has been requested, in milliseconds;
-        **0 (the default) waits forever**. The writer needs a moment to flush
-        and patch its header, and expiring this budget before it does costs you
-        the tail -- so the default trades an unlikely hang against a certain
-        loss. The hang has an escape: a second stop request (a second Ctrl+C)
-        ends the wait at once. A bounded grace that expires, or a second stop,
-        leaves `ending` at `"interrupted"`.
-        """
-    @follow_grace_ms.setter
-    def follow_grace_ms(self, value: int) -> None: ...
-    @property
     def ending(self) -> Literal["none", "eof", "timeout", "interrupted"]:
-        """Why the last `read_follow()` came back empty -- `"none"` while the
+        """Why the last `read_follow()` came back empty: `"none"` while the
         capture is still live, `"eof"` once the writer closed and said so,
-        `"timeout"` if a bounded `timeout_ms` expired, `"interrupted"` if a
-        stop was requested and a bounded `grace_ms` expired before the writer's
-        marker arrived, or a second stop ended the wait. With the default
-        unbounded budgets and a single stop, only `"none"` and `"eof"` are
-        reachable, which is why an empty result needs no check in the common
-        case. The values are doppler's own return codes (`DP_OK`, `DP_ERR_EOF`,
-        `DP_ERR_TIMEOUT`, `DP_ERR_INTERRUPTED`), so a C caller reads the same
-        vocabulary every other transport uses.
+        `"timeout"` when `follow_timeout_ms` ran out, `"interrupted"` after a
+        stop, whether Ctrl+C or `Interrupt.interrupt()`. The values are
+        doppler's own return codes (`DP_OK`, `DP_ERR_EOF`, `DP_ERR_TIMEOUT`,
+        `DP_ERR_INTERRUPTED`), so a C caller reads the same vocabulary every
+        other transport uses.
         """
 
     @property

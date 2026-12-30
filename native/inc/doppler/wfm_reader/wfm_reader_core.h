@@ -141,8 +141,8 @@ extern "C"
     DP_WFM_FOLLOW_NONE = 0, /**< DP_OK -- the capture is still live. */
     DP_WFM_FOLLOW_EOF,     /**< DP_ERR_EOF -- the writer closed and said so. */
     DP_WFM_FOLLOW_TIMEOUT, /**< DP_ERR_TIMEOUT -- a bounded wait expired. */
-    DP_WFM_FOLLOW_INTERRUPTED /**< DP_ERR_INTERRUPTED -- a bounded grace
-                                expired, or a second stop ended it. */
+    DP_WFM_FOLLOW_INTERRUPTED /**< DP_ERR_INTERRUPTED -- a stop was
+                                requested. */
   } dp_wfm_follow_end_t;
 
   /** The `sample_type` hint ::dp_wfm_reader_create takes, by name.
@@ -226,10 +226,10 @@ dp_wfm_reader_state_t *dp_wfm_reader_create(const char *path, int sample_type, i
    * @brief Open a capture, auto-detecting its file type from its content.
    *
    * This is the constructor the Python `Reader` calls: it opens exactly as
-   * ::dp_wfm_reader_create does, then installs `dp_interrupted` as the stop
+   * ::dp_wfm_reader_create does, then installs dp_interrupt_poll() as the stop
    * predicate (::dp_wfm_reader_set_stop_fn), so Ctrl-C ends a following read.
-   * Without a predicate a follow read has no escape at all, because both
-   * budgets default to "forever" on purpose. A C consumer that wants a
+   * Without a predicate a follow read has no escape at all, because the
+   * wait defaults to "forever" on purpose. A C consumer that wants a
    * different predicate, or none, keeps ::dp_wfm_reader_create. The link cost
    * is nil: this object already links `dp_interrupt_guard_core`, and only a
    * caller of this function pulls `dp_interrupted` out of an archive.
@@ -657,17 +657,15 @@ int dp_wfm_reader_seek_time(dp_wfm_reader_state_t *state, double seconds);
    * hard-wired because a capture reader has no business depending on the
    * process interrupt primitive: doing so would put `dp_interrupt.c` on the
    * link line of every consumer of `wfm_reader_core`, and the policy is the
-   * caller's anyway. doppler passes `dp_interrupted`; a test passes its own.
+   * caller's anyway. doppler passes dp_interrupt_poll(); a test passes its own.
    *
    * NULL (the default) means the follow read never stops early -- only the
    * capture's end or a bounded budget finishes it.
    *
-   * @p fn returns 0 for "go on", non-zero for "stop": the follow read then
-   * drains what is on disk and waits up to the grace for the writer's
-   * marker. A return of **2 or more** means "stop now" and ends that grace
-   * at once, with ending DP_WFM_FOLLOW_INTERRUPTED -- which is how a second
-   * Ctrl+C escapes a writer that died before the first (#2601).
-   * dp_interrupted() returns exactly that count.
+   * @p fn returns 0 for "go on", non-zero for "stop". The follow read asks
+   * it only when it has returned everything the file holds, so a stop costs
+   * no sample that is already there; it then returns 0 at once, with ending
+   * ::DP_WFM_FOLLOW_INTERRUPTED. It does not wait for the writer.
    *
    * @param state  the reader.
    * @param fn     the stop predicate, polled once per wait slice; NULL
@@ -863,11 +861,11 @@ size_t dp_wfm_reader_read_follow_max_out(dp_wfm_reader_state_t *state, size_t n)
 /**
  * @brief Read from a capture that is still being written.
  *
- * Blocks until whole samples arrive. A short or empty result does not
- * mean end-of-file the way ::dp_wfm_reader_read's does -- the reader waits.
- * **Zero means the capture ENDED**, because with the default unbounded
- * budgets the call does not come back for "not yet"; ::dp_wfm_reader_get_ending
- * says which way it ended.
+ * Blocks until whole samples arrive. A short result does not mean
+ * end-of-file the way ::dp_wfm_reader_read's does -- the reader waits.
+ * **Zero means there is no more to wait for**: the call does not come back
+ * for "not yet". ::dp_wfm_reader_get_ending says why: the writer closed, a
+ * stop was requested, or a bounded wait ran out.
  *
  * Polls the file once per interrupt slice. Data already on disk is returned
  * before any stop is honored. Only whole samples are consumed, so a writer
@@ -919,32 +917,13 @@ uint32_t dp_wfm_reader_get_follow_timeout_ms(const dp_wfm_reader_state_t *state)
  * @brief Bound the wait for data in ::dp_wfm_reader_read_follow.
  *
  * A finite budget fires during any ordinary quiet patch, so leave it 0 for
- * a stream with no end. When it expires with no stop requested the read
+ * a stream with no end. When it expires the read
  * returns 0 with ending ::DP_WFM_FOLLOW_TIMEOUT.
  *
  * @param state  the reader.
  * @param val    budget in ms, per call; 0 waits forever.
  */
 void dp_wfm_reader_set_follow_timeout_ms(dp_wfm_reader_state_t *state, uint32_t val);
-/**
- * @brief How long a following read waits for the writer's end marker
- *        after a stop is requested.
- * @param state  the reader.
- * @return the grace in ms; 0 (the default) means wait forever.
- */
-uint32_t dp_wfm_reader_get_follow_grace_ms(const dp_wfm_reader_state_t *state);
-/**
- * @brief Bound the post-stop wait in ::dp_wfm_reader_read_follow.
- *
- * Once the stop predicate fires, the read keeps waiting up to this long
- * for the writer's marker; expiry returns 0 with ending
- * ::DP_WFM_FOLLOW_INTERRUPTED and may cost the capture's tail. A second stop
- * (predicate >= 2) ends the wait at once regardless.
- *
- * @param state  the reader.
- * @param val    grace in ms; 0 waits forever.
- */
-void dp_wfm_reader_set_follow_grace_ms(dp_wfm_reader_state_t *state, uint32_t val);
 /**
  * @brief Why the last ::dp_wfm_reader_read_follow came back empty.
  * @param state  the reader.

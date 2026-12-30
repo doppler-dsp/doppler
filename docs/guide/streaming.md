@@ -224,8 +224,8 @@ from doppler.interrupt import Interrupt
 
 it = Interrupt(np.array([], dtype=np.int32))
 
-# Requested from another thread, or from a SIGINT handler this guard
-# installed. A Subscriber.recv() blocked in the NATS client raises
+# Requested from another thread. Ctrl+C needs none of this: it ends a
+# blocked call by itself. A Subscriber.recv() blocked in the NATS client raises
 # KeyboardInterrupt; so does a ring wait, and so does a capture read.
 it.interrupt()
 assert it.interrupted()

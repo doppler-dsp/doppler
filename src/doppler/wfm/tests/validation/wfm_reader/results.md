@@ -107,7 +107,7 @@ The header dict carries 26 decoded HCB fields under the names the format itself 
 
 A read is a stream position, not a slice: successive calls continue, a request larger than what remains returns what remains, and past the end returns nothing rather than raising. `reset()` rewinds and `seek()` moves that position anywhere (2.6).
 
-The two follow knobs round-trip through the Python face and stay independent -- setting one leaves the other alone, which a single aliased field would not.
+The follow timeout round-trips through the Python face.
 
 `reset()` rewinds to sample 0 and the whole capture reads back identically. Both capacity accessors are the identity, including at 0.
 
@@ -188,7 +188,7 @@ Claims a caller may rely on. A failure here is a regression, not a new finding. 
 | PASS | mode and endian are recovered for every wire type in a complex little-endian BLUE capture |
 | PASS | a whole capture reports trailing_bytes = 0, which is what makes a non-zero count mean something |
 | PASS | a CSV's length is counted rather than read from a header, matches the samples the reader then yields, and is stable when asked twice |
-| PASS | the follow timeout and grace round-trip through the Python face and stay independent of each other |
+| PASS | the follow timeout round-trips through the Python face |
 | PASS | four header entry points are not on the Python face and are certified in C instead -- counted, so one appearing or vanishing is a change |
 
 

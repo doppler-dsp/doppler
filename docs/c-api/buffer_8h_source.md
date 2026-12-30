@@ -604,7 +604,7 @@ typedef enum
               return NULL;                                                    \
             break;                                                            \
           }                                                                   \
-        if (dp_interrupted ())                                                \
+        if (dp_interrupt_poll_spinning ())                                    \
           return NULL;                                                        \
         DP_SPIN_HINT ();                                                      \
       }                                                                       \

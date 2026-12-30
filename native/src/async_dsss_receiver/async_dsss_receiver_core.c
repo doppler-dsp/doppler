@@ -1732,14 +1732,16 @@ struct dp__adr_frames
 };
 
 /* One code period's symbols, places absolute. One at a time: a frame is given
-   out with its last symbol, whose place is then the newest. */
-static void
+   out with its last symbol, whose place is then the newest. A symbol centred
+   at or past `end` was not sent: it and what follows are left out, and the
+   answer is 1. */
+static int
 adr_frames_push (dp_async_dsss_receiver_state_t *s, const float _Complex *sym,
-                 const double *at, size_t n)
+                 const double *at, size_t n, double end)
 {
   struct dp__adr_frames *f = s->frames;
   if (!f)
-    return;
+    return 0;
   /* A symbol as long as it arrives: the Doppler changes it by as much as it
      does a chip, whose rate the code loop has (adr_live_chip_phase()). Not
      compensated, 20 parts in a million are a fifth of a symbol over the
@@ -1750,6 +1752,8 @@ adr_frames_push (dp_async_dsss_receiver_state_t *s, const float _Complex *sym,
     {
       const uint8_t bit = crealf (sym[k]) < 0.0f;
       f->place          = isfinite (at[k]) ? at[k] : f->place + span;
+      if (f->place >= end)
+        return 1;
       const size_t got  = dp__frame_reader_push_on (f->reader, &bit, 1);
       const size_t rows = f->reader->n_row;
       for (size_t i = rows - got; i < rows; i++)
@@ -1760,6 +1764,7 @@ adr_frames_push (dp_async_dsss_receiver_state_t *s, const float _Complex *sym,
           *start = t > 0.0 ? (uint64_t)llround (t) : 0u;
         }
     }
+  return 0;
 }
 
 static void
@@ -2537,7 +2542,7 @@ adr_track_chain (dp_async_dsss_receiver_state_t *s, const float _Complex *x,
       const int held = s->rx->l.car_lock.locked;
       emitted
           = adr_track_period_chain (s, s->car_carry_buf, t0, out, at, max_out);
-      adr_frames_push (s, out, at, emitted);
+      (void)adr_frames_push (s, out, at, emitted, INFINITY);
       adr_ref_period (s, out, emitted, held);
       s->car_carry_len = 0;
       *gone            = adr_release_clock (s);
@@ -2549,7 +2554,7 @@ adr_track_chain (dp_async_dsss_receiver_state_t *s, const float _Complex *x,
       const size_t n    = adr_track_period_chain (s, x + pos, x0 + (double)pos,
                                                   out + emitted, at + emitted,
                                                   max_out - emitted);
-      adr_frames_push (s, out + emitted, at + emitted, n);
+      (void)adr_frames_push (s, out + emitted, at + emitted, n, INFINITY);
       adr_ref_period (s, out + emitted, n, held);
       emitted += n;
       pos += s->tsamps;
@@ -2567,6 +2572,40 @@ adr_track_chain (dp_async_dsss_receiver_state_t *s, const float _Complex *x,
     at[i] -= (double)s->call_in0;
   s->strobes->at_n += emitted;
   return emitted;
+}
+
+static size_t adr_chain_bound (const dp_async_dsss_receiver_state_t *s,
+                               size_t                                x_len);
+
+/* The symbols the chain still holds, into the frames: zeros go in behind the
+ * input until a symbol comes out that lies past its end. They are no input,
+ * so samples_in stands, and the release clock and the reference do not run.
+ *
+ * A chain fed NaN may give no symbol at all. No strobe's content lies further
+ * back than the ring reaches (adr_strobe_build()), so that many partials
+ * bring out all there is. */
+static void
+adr_drain (dp_async_dsss_receiver_state_t *s)
+{
+  const double    end  = (double)s->samples_in;
+  const size_t    room = adr_chain_bound (s, s->tsamps);
+  float _Complex *out  = dp_xmallocn (room, sizeof *out);
+  double         *at   = adr_strobe_room (s, room);
+  float _Complex *in   = s->car_carry_buf; /* what of a period has come */
+  memset (in + s->car_carry_len, 0,
+          (s->tsamps - s->car_carry_len) * sizeof *in);
+  double t0   = end - (double)s->car_carry_len;
+  int    past = 0;
+  for (size_t fed = 0; !past && fed <= s->strobes->cap; fed += s->segments)
+    {
+      const size_t n = adr_track_period_chain (s, in, t0, out, at, room);
+      past           = adr_frames_push (s, out, at, n, end);
+      t0 += (double)s->tsamps;
+      memset (in, 0, s->tsamps * sizeof *in);
+    }
+  s->car_carry_len   = 0;
+  s->strobes->wrap_t = NAN; /* the last one lies past the input's end */
+  free (out);
 }
 
 /* Restart the search: drain the engine, and owe its next dwell a start on
@@ -3579,6 +3618,17 @@ adr_reset_at (dp_async_dsss_receiver_state_t *state, uint64_t at)
   state->ref_trans = 0;
 }
 
+/* The signal is gone; the next sample is `at`: search again, or wait in lost
+   for a reset(). */
+static void
+adr_let_go (dp_async_dsss_receiver_state_t *state, uint64_t at)
+{
+  if (state->reacquire)
+    adr_reset_at (state, at);
+  else
+    adr_enter (state, DP_ASYNC_DSSS_RX_LOST);
+}
+
 void
 dp_async_dsss_receiver_reset (dp_async_dsss_receiver_state_t *state)
 {
@@ -4283,10 +4333,7 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
   /* What is due before it, then the release on its period's last sample. */
   const uint64_t end = state->samples_in - (x_len - used);
   adr_status_upto (state, (double)end, (double)end, 0);
-  if (state->reacquire)
-    adr_reset_at (state, end);
-  else
-    adr_enter (state, DP_ASYNC_DSSS_RX_LOST);
+  adr_let_go (state, end);
   if (state->tlm)
     adr_status (state, (double)end - 1.0, (double)end, state->srch_n);
   /* The same call goes on in the state the release left. */
@@ -4505,6 +4552,57 @@ void
 dp__async_dsss_receiver_release (dp_async_dsss_receiver_state_t *state)
 {
   adr_reset_at (state, state->samples_in);
+}
+
+void
+dp__async_dsss_receiver_end_after (dp_async_dsss_receiver_state_t *state,
+                                   const float _Complex *x, size_t x_len)
+{
+  /* No loop writes a record of what follows: it runs past the input's end.
+     The names stay in the context, so taking them up again needs no room
+     (set_telemetry() puts back a request the same way). */
+  dp_tlm_t *const tlm = state->tlm;
+  if (tlm)
+    {
+      adr_tlm_detach (state);
+      state->tlm = NULL;
+    }
+  if (x_len)
+    {
+      size_t room;
+      if (!dp_size_add (adr_steps_bound (state, x_len), 1, &room))
+        abort (); /* as a count that does not fit does in dp_xmallocn() */
+      float _Complex *out = dp_xmallocn (room, sizeof *out);
+      (void)adr_steps_call (state, x, x_len, out, room);
+      free (out);
+    }
+  if (state->state == DP_ASYNC_DSSS_RX_TRACKING && state->frames)
+    adr_drain (state);
+  if (state->state == DP_ASYNC_DSSS_RX_TRACKING
+      || state->state == DP_ASYNC_DSSS_RX_REFINING)
+    {
+      /* What steps() has to say of its last call stays as it was. */
+      const size_t held = state->hold_len, consumed = state->consumed;
+      if (state->state == DP_ASYNC_DSSS_RX_TRACKING)
+        adr_let_go (state, state->samples_in);
+      else
+        adr_reset_at (state, state->samples_in);
+      state->hold_len = held;
+      state->consumed = consumed;
+    }
+  if (tlm)
+    {
+      state->tlm = tlm;
+      (void)adr_tlm_attach (state);
+    }
+}
+
+void
+dp_async_dsss_receiver_end (dp_async_dsss_receiver_state_t *state)
+{
+  if (state->frames && !state->frames->gather)
+    dp__frame_reader_drop_rows (state->frames->reader);
+  dp__async_dsss_receiver_end_after (state, NULL, 0);
 }
 
 /* ── the frames, which are the reader's ───────────────────────────────── */

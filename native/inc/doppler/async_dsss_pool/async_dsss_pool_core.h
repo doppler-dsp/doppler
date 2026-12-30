@@ -26,7 +26,7 @@
  *    exactly one code period (`code_len * sample_rate / chip_rate` samples,
  *    its floor when that is not whole) per call, the search and the
  *    receivers a group of those periods at a time, the workers joined once
- *    a group, on the grid of the pool's sample count from create or reset;
+ *    a group, on the grid of the samples pushed since create, reset or end;
  *    push() keeps what is left past the last whole group and feeds it with
  *    the next push. Every call and every controller step is then a
  *    position in the stream, not a call boundary, so any blocking of one
@@ -193,7 +193,7 @@ extern "C"
 #define DP_ASYNC_DSSS_POOL_GHOST_WINDOW_S 0.2
   /** Code periods the receivers step between joins: push() feeds the search
    *  and every receiver M periods at a time, on a grid of M periods counted
-   *  from create or reset, each receiver call still one period, and the
+   *  from create, reset or end, each receiver call still one period, and the
    *  controller runs once at the end of each M (async-dsss-receiver.md §5).
    *  Joining once a period cost about 18 of the pool's 60 ns a sample at the
    *  415.1-B-1 point (nine receivers tracking, the search running), so
@@ -884,6 +884,41 @@ extern "C"
   dp_rate_interval_t
   dp_async_dsss_pool_fer (const dp_async_dsss_pool_state_t *state,
                           size_t                            receiver);
+
+  /**
+   * @brief The recording is over: bring out what is still inside, and make
+   *        every receiver's good_frames(), bad_frames() and fer() final.
+   *
+   * dp_async_dsss_receiver_end() on each receiver that holds a signal, after
+   * the samples push() was still holding back. Read frames() once more after
+   * it. Every receiver is then free, and the counts go on; what is pushed
+   * next is searched afresh.
+   *
+   * @code
+   * >>> import numpy as np
+   * >>> from doppler.ccsds import ccsds415_chip_rate
+   * >>> from doppler.dsss import AsyncDsssPool
+   * >>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+   * >>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+   * >>> fs = 2 * ccsds415_chip_rate(2.2e9)
+   * >>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+   * >>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+   * ...            data_code=code, frame=frame, data=data)
+   * >>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)
+   * >>> n = int(4 * frame.nbits / 3000 * fs)      # four frames, no more
+   * >>> _ = pool.push(tx.steps(n))
+   * >>> len(pool.frames(0))
+   * 2
+   * >>> pool.end()
+   * >>> np.packbits(pool.frame_data(0, 0)).tobytes()  # the last one
+   * b'GH'
+   * >>> pool.good_frames(0), pool.bad_frames(0)
+   * (3, 0)
+   * @endcode
+   *
+   * @param state  Must be non-NULL.
+   */
+  void dp_async_dsss_pool_end (dp_async_dsss_pool_state_t *state);
 
   /**
    * @brief Frames one receiver gave out whose check passed.

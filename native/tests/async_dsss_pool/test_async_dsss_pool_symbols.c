@@ -48,6 +48,7 @@ const jm_any_fn jm_bound_symbols_async_dsss_pool[] = {
     (jm_any_fn)dp_async_dsss_pool_frame_bits_max_out,
     (jm_any_fn)dp_async_dsss_pool_frame_bits,
     (jm_any_fn)dp_async_dsss_pool_fer,
+    (jm_any_fn)dp_async_dsss_pool_end,
     (jm_any_fn)dp_async_dsss_pool_good_frames,
     (jm_any_fn)dp_async_dsss_pool_bad_frames,
     (jm_any_fn)dp_async_dsss_pool_enough,

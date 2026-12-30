@@ -150,6 +150,7 @@ The counts are those of a `FrameMeter` inside: `good_frames` is its `crc_passed`
 - The symbols: same values, same time, not gated on anything.
 - `locked`: the five flags. A frame with a good CRC is not a sixth.
 - Letting go and searching again. A frame is given out with its last symbol, so nothing whole is lost when the receiver lets go. One that is under way then counts as bad.
+- `end()`, for a recording that is over. The input can stop before a frame's last symbols are out: the receiver holds a frame back by 3.1 to 4.1 symbols, and the pool, which waits for 16 code periods, by up to 19.1 (12 signals of 8-octet frames at 14 dB). So `end()` feeds zeros until a symbol comes out whose centre lies past the input's end. The place of each symbol says when, not a count of zeros. Then the receiver lets go as at a loss. `check_end_anywhere()` in `test_adr_frames.c` stops the input at each of the 21 symbols from a frame's last one on: the frame is good every time.
 - What a loss does to `fer()` is little more than that. Over 1,000 losses at a random moment, with frames that follow each other, 576 cut a frame and 569 of those counted as bad; the rest were cut in their last symbols. The 0.3 s of noise that follow gave 17 bad frames that nobody sent, one in about 60 losses (`validate_async_dsss_receiver_loss_frames`).
 - `frame=None`: a signal with no frame. No window is assumed, and there are no frames. A value for `max_errors`, `target_errors` or `conf` is then refused, since it would do nothing.
 

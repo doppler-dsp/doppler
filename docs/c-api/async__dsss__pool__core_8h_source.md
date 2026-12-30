@@ -210,6 +210,8 @@ extern "C"
   dp_async_dsss_pool_fer (const dp_async_dsss_pool_state_t *state,
                           size_t                            receiver);
 
+  void dp_async_dsss_pool_end (dp_async_dsss_pool_state_t *state);
+
   size_t
   dp_async_dsss_pool_good_frames (const dp_async_dsss_pool_state_t *state,
                                   size_t receiver);

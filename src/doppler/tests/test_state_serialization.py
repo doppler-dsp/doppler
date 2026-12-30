@@ -450,7 +450,10 @@ def _holding(new: Callable[[], Any], code: Any) -> tuple[Any, _Feed]:
     def locked() -> bytes:
         o = new()
         assert any(push(o) for _ in range(50)), "it never read a frame"
-        return bytes(o.get_state())
+        held = bytes(o.get_state())
+        # Here, not in feed(): end() lets the signal go, and is probed too.
+        assert push(o) and push(o), "it does not go on reading frames"
+        return held
 
     def make() -> Any:
         o = new()
@@ -458,7 +461,7 @@ def _holding(new: Callable[[], Any], code: Any) -> tuple[Any, _Feed]:
         return o
 
     def feed(o: Any, seg: Any) -> NDArray[Any]:
-        assert push(o), "it holds no signal"
+        push(o)
         return np.frombuffer(o.get_state(), dtype=np.uint8)
 
     return make, feed

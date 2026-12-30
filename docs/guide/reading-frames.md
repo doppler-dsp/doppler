@@ -205,6 +205,10 @@ rx = Ccsds415Receiver(code)
 symbols = rx.steps(x)
 for i, f in enumerate(rx.frames()):
     use(rx.frame_data(i), f["at"])      # `at` is the input sample here
+
+rx.end()                                # the recording is over
+for i, f in enumerate(rx.frames()):     # once more: the last frame
+    use(rx.frame_data(i), f["at"])
 rx.fer()
 ```
 
@@ -212,8 +216,12 @@ rx.fer()
 - **Several signals:** in the pool the receiver's number comes first,
     `pool.frames(i)` and `pool.frame_data(i, k)`. Its counts go on when it is
     given another signal.
-- **A signal that goes away** needs no `end()`: the receiver calls it when it
-    lets go. A frame under way then counts as bad. The noise before it lets
+- **When the recording is over, call `end()`** and read `frames()` once more.
+    A frame's last symbols are still in the receiver when its last sample has
+    gone in, and `end()` brings them out. A frame cut short counts as bad. The
+    pool has one `end()` for all its receivers.
+- **A signal that goes away** needs no `end()`: the receiver lets go by itself.
+    A frame cut short then counts as bad. The noise before it lets
     go adds a bad frame nobody sent once in about 60 losses.
 - **`fer()` is a lower limit.** A frame whose start was missed is in no count.
 - **No frame:** `frame=None` gives symbols only.

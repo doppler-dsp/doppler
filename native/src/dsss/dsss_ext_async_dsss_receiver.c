@@ -1253,6 +1253,24 @@ AsyncDsssReceiverObj_frame_bits (AsyncDsssReceiverObject *self, PyObject *args,
   return arr0;
 }
 
+static PyObject *
+AsyncDsssReceiverObj_end (AsyncDsssReceiverObject *self,
+                          PyObject                *Py_UNUSED (ignored))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  dp_async_dsss_receiver_end (self->handle);
+  Py_RETURN_NONE;
+}
+
 static PyStructSequence_Field AsyncDsssReceiverObj_fer_fields[] = {
   { "p_hat", "Point estimate: unbiased `(r-1)/(N-1)` for r >= 2, `r/N` at r = "
              "1, 0 at r = 0, NAN when N = 0." },
@@ -3454,6 +3472,45 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     "-------\n"
     "int\n"
     "    The length of the longest.\n" },
+  { "end", (PyCFunction)AsyncDsssReceiverObj_end, METH_NOARGS,
+    "end() -> None\n"
+    "\n"
+    "The recording is over: bring out what is still inside, and make\n"
+    "good_frames, bad_frames and fer() final.\n"
+    "\n"
+    "A frame's last symbols are still in the receiver when its last sample\n"
+    "has gone in. This brings them out, so read frames() once more after it:\n"
+    "it has the frames that came out, as after steps(). A frame that failed\n"
+    "its check waits in no count until no good one can cover its start. That\n"
+    "frame, and one the recording cut short, are counted as bad here.\n"
+    "\n"
+    "The receiver then lets go of the signal, as when it is lost: it\n"
+    "searches again, or with `reacquire` off stays lost until reset(), and\n"
+    "the counts go on. The last symbols go to the frames only, not to the\n"
+    "caller, and nothing of this is in the telemetry. When no signal is held\n"
+    "there is nothing to bring out.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.ccsds import ccsds415_chip_rate\n"
+    ">>> from doppler.dsss import AsyncDsssReceiver\n"
+    ">>> from doppler.wfm import Ccsds415Frame, Gold, Synth\n"
+    ">>> code, frame = Gold().generate(1023), Ccsds415Frame(2)\n"
+    ">>> fs = 2 * ccsds415_chip_rate(2.2e9)\n"
+    ">>> data = np.unpackbits(np.frombuffer(b\"ABCDEFGH\", np.uint8))\n"
+    ">>> tx = Synth(type=\"dsss\", fs=fs, sps=2, symbol_rate=3000.0,\n"
+    "...            data_code=code, frame=frame, data=data)\n"
+    ">>> rx = AsyncDsssReceiver(code, frame=frame, sample_rate=fs)\n"
+    ">>> n = int(4 * frame.nbits / 3000 * fs)     # four frames, no more\n"
+    ">>> _ = rx.steps(tx.steps(n))\n"
+    ">>> len(rx.frames())\n"
+    "2\n"
+    ">>> rx.end()\n"
+    ">>> np.packbits(rx.frame_data(0)).tobytes()  # the last one\n"
+    "b'GH'\n"
+    ">>> rx.good_frames, rx.bad_frames\n"
+    "(3, 0)\n" },
   { "fer", (PyCFunction)AsyncDsssReceiverObj_fer, METH_NOARGS,
     "fer() -> RateInterval record (p_hat, lo, hi, rel, conf, errors, "
     "symbols)\n"

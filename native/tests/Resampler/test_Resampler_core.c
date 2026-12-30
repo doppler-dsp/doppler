@@ -1,5 +1,6 @@
 #include "doppler/Resampler/Resampler_core.h"
 #include "doppler/dp_complex.h"
+#include "dp_chunk_inv.h"
 #include "dp_round_test.h"
 #include "dp_test.h"
 #include <float.h>
@@ -136,6 +137,69 @@ test_create_banks_and_pair (void)
   return 0;
 }
 
+/* How the input is cut into calls does not matter (dp_chunk_inv.h), below, at
+   and above rate 1. Every call gets exactly the room
+   dp_Resampler_execute_max_out() asks for, and rate 1.711 owes more than
+   65,536 samples in the one long call. */
+static void *
+ci_create (void *arg)
+{
+  return dp_Resampler_create (*(const double *)arg);
+}
+
+static void
+ci_destroy (void *o)
+{
+  dp_Resampler_destroy (o);
+}
+
+static size_t
+ci_execute (void *o, const void *in, size_t n, void *out, size_t out_cap)
+{
+  const size_t room = dp_Resampler_execute_max_out (o, n);
+  return dp_Resampler_execute (o, in, n, out, room < out_cap ? room : out_cap);
+}
+
+static int
+test_chunk_invariance (void)
+{
+  static const double rates[] = { 0.1, 0.37, 0.5, 0.9, 1.0, 1.711, 4.0 };
+  enum
+  {
+    L = 40000
+  };
+  float _Complex *in = malloc (L * sizeof *in);
+  DP_REQUIRE (in != NULL);
+  uint32_t rng = 0x2660u;
+  for (size_t i = 0; i < L; i++)
+    {
+      const float re = (float)(dp_uni (&rng) - 0.5);
+      const float im = (float)(dp_uni (&rng) - 0.5);
+      in[i]          = CMPLXF (re, im);
+    }
+  for (size_t k = 0; k < sizeof rates / sizeof *rates; k++)
+    {
+      dp_Resampler_state_t *r = dp_Resampler_create (rates[k]);
+      DP_REQUIRE (r != NULL);
+      char name[32];
+      snprintf (name, sizeof name, "Resampler(%g)", rates[k]);
+      dp_ci_spec_t spec = {
+        .name     = name,
+        .create   = ci_create,
+        .destroy  = ci_destroy,
+        .process  = ci_execute,
+        .arg      = (void *)&rates[k],
+        .in_size  = sizeof (float _Complex),
+        .out_size = sizeof (float _Complex),
+        .out_cap  = dp_Resampler_execute_max_out (r, L) + 64,
+      };
+      dp_Resampler_destroy (r);
+      DP_CHECK (dp_chunk_invariance (&spec, in, L) == 0);
+    }
+  free (in);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -154,6 +218,8 @@ main (void)
   DP_CHECK (dp_Resampler_get_rate (obj) == 0.5);
 
   /* no step() generated (--no-step) */
+
+  DP_CHECK (test_chunk_invariance () == 0);
 
   /* reset */
   dp_Resampler_reset (obj);

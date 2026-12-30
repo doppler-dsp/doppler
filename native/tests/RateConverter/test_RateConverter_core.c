@@ -9,6 +9,7 @@
  *   - set_rate() rebuilds cascade and changes output length
  *   - reset() yields reproducible output
  *   - execute_max_out() holds every block's output, and little more
+ *   - how the input is cut into calls does not matter, for each kind of stage
  *   - compensate flag: CIC+FIR compound stage label
  *   - matched-filter terminal bank: always-append rule, bank sizing,
  *     droop fold, symbol recovery, push==block, state, set_rate
@@ -20,6 +21,7 @@
 #include "doppler/dp_thread.h"
 #include "doppler/fir/fir_core.h"
 #include "doppler/hbdecim/hbdecim_core.h"
+#include "dp_chunk_inv.h"
 #include "dp_rc_phase_test.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
@@ -463,6 +465,110 @@ test_reset_reproducible (void)
   free (in);
   free (out1);
   free (out2);
+}
+
+/* ------------------------------------------------------------------ */
+
+/* ── How the input is cut into calls does not matter (dp_chunk_inv.h) ─────
+ *
+ * One case for each kind of stage, alone and in a cascade, plain and matched,
+ * below and above rate 1. The stages are named and checked, so a change of
+ * plan that leaves a kind out fails here. Every call gets exactly the room
+ * dp_RateConverter_execute_max_out() asks for: a size call that is short
+ * loses samples in the long calls and not in the short ones. The input is
+ * long enough that rate 1.711 owes more than 65,536 samples in one call. */
+typedef struct
+{
+  double      rate;
+  int         compensate;
+  int         pulse;
+  const char *stages;
+} ci_rc_case_t;
+
+static void *
+ci_rc_create (void *arg)
+{
+  const ci_rc_case_t *c = arg;
+  if (c->pulse == DP_RC_PULSE_NONE)
+    return dp_RateConverter_create (c->rate, c->compensate);
+  return dp_RateConverter_create_matched (c->rate, c->compensate, c->pulse,
+                                          0.35, 8, 4.0, 64);
+}
+
+static void
+ci_rc_destroy (void *o)
+{
+  dp_RateConverter_destroy (o);
+}
+
+static size_t
+ci_rc_execute (void *o, const void *in, size_t n, void *out, size_t out_cap)
+{
+  const size_t room = dp_RateConverter_execute_max_out (o, n);
+  return dp_RateConverter_execute (o, in, n, out,
+                                   room < out_cap ? room : out_cap);
+}
+
+static int
+test_chunk_invariance (void)
+{
+  static const ci_rc_case_t cases[] = {
+    { 0.5, 0, DP_RC_PULSE_NONE, "HalfbandDecimator" },
+    { 0.25, 0, DP_RC_PULSE_NONE, "HalfbandDecimator HalfbandDecimator" },
+    { 0.125, 0, DP_RC_PULSE_NONE, "CIC(8)" },
+    { 0.125, 1, DP_RC_PULSE_NONE, "CIC(8)+FIR" },
+    { 0.1, 0, DP_RC_PULSE_NONE, "CIC(8) Resampler(0.8)" },
+    { 0.1, 1, DP_RC_PULSE_NONE, "CIC(8)+FIR Resampler(0.8)" },
+    { 0.37, 0, DP_RC_PULSE_NONE, "Resampler(0.37)" },
+    { 0.9, 0, DP_RC_PULSE_NONE, "Resampler(0.9)" },
+    { 1.0, 0, DP_RC_PULSE_NONE, "Resampler(1)" },
+    { 1.711, 0, DP_RC_PULSE_NONE, "Resampler(1.711)" },
+    { 4.0, 0, DP_RC_PULSE_NONE, "Resampler(4)" },
+    { 0.5, 1, DP_RC_PULSE_IANDD, "HalfbandDecimator Resampler(1,iandd)" },
+    { 0.1, 1, DP_RC_PULSE_RRC, "CIC(8) Resampler(0.8,rrc)" },
+    { 0.37, 1, DP_RC_PULSE_IANDD, "Resampler(0.37,iandd)" },
+    { 1.711, 1, DP_RC_PULSE_RRC, "Resampler(1.711,rrc)" },
+  };
+  enum
+  {
+    L = 40000
+  };
+  float _Complex *in = dp_mallocn (L, sizeof *in);
+  DP_REQUIRE (in != NULL);
+  uint32_t rng = 0x2660u;
+  for (size_t i = 0; i < L; i++)
+    in[i] = dp_cgauss (&rng);
+  for (size_t k = 0; k < sizeof cases / sizeof *cases; k++)
+    {
+      dp_RateConverter_state_t *rc = ci_rc_create ((void *)&cases[k]);
+      DP_REQUIRE (rc != NULL);
+      char   plan[256] = "", one[64];
+      size_t at        = 0;
+      for (size_t i = 0; dp_RateConverter_stage_label (rc, i, one, sizeof one);
+           i++)
+        at += (size_t)snprintf (plan + at, sizeof plan - at, "%s%s",
+                                i ? " " : "", one);
+      if (strcmp (plan, cases[k].stages) != 0)
+        {
+          printf ("rate %g plans \"%s\", not \"%s\"\n", cases[k].rate, plan,
+                  cases[k].stages);
+          DP_CHECK (0);
+        }
+      dp_ci_spec_t spec = {
+        .name     = plan,
+        .create   = ci_rc_create,
+        .destroy  = ci_rc_destroy,
+        .process  = ci_rc_execute,
+        .arg      = (void *)&cases[k],
+        .in_size  = sizeof (float _Complex),
+        .out_size = sizeof (float _Complex),
+        .out_cap  = dp_RateConverter_execute_max_out (rc, L) + 64,
+      };
+      dp_RateConverter_destroy (rc);
+      DP_CHECK (dp_chunk_invariance (&spec, in, L) == 0);
+    }
+  free (in);
+  return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -4646,6 +4752,7 @@ main (void)
   test_set_rate ();
   test_reset_reproducible ();
   DP_CHECK (test_execute_max_out () == 0);
+  DP_CHECK (test_chunk_invariance () == 0);
   test_convert ();
   test_state_roundtrip ();
   test_cross_rate_restore_is_refused ();

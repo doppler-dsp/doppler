@@ -29,6 +29,7 @@ Run: python src/doppler/examples/wfmgen_data_source_demo.py
 import numpy as np
 
 from doppler.cvt import bytes_to_bin
+from doppler.mpsk import mpsk_demap
 from doppler.wfm import STAGE_CRC16, Composer, FrameDesc, Segment
 
 message = b"a payload drawn from a data source, frame by frame"
@@ -73,7 +74,7 @@ check(
 )
 
 # BPSK at the symbol centre: bit 1 is -1.
-rx = (x[SPS // 2 :: SPS].real < 0).astype(np.uint8)
+rx = mpsk_demap(x[SPS // 2 :: SPS], m=2)
 pad = frames * PAYLOAD - bits.size  # the spare bits of the last frame
 fill = np.tile(np.array([0, 1], np.uint8), pad)[:pad]
 sent = np.concatenate([bits, fill])

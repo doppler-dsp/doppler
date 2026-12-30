@@ -1860,6 +1860,7 @@ Doppler-offset sidelobe level in dB, or -INFINITY when there is none.
 
 
 ```C++
+#include "doppler/ccsds/ccsds_415.h"
 #include "doppler/correlator/correlator_core.h"
 #include "doppler/gold/gold_core.h"
 #include <stdio.h>
@@ -1867,7 +1868,10 @@ Doppler-offset sidelobe level in dB, or -INFINITY when there is none.
 int main (void)
 {
   uint8_t          code[1023];
-  dp_gold_state_t *g = dp_gold_create (934, 350, 567, 73, 10);
+  dp_gold_state_t *g = dp_gold_create (
+      DP_CCSDS_415_GOLD_TAPS_A, DP_CCSDS_415_GOLD_SEED_A_TEST,
+      DP_CCSDS_415_GOLD_TAPS_B, DP_CCSDS_415_GOLD_SEED_B,
+      DP_CCSDS_415_GOLD_STAGES);
   dp_gold_generate (g, 1023, code, 1023); // the specification Gold-1023 code
   dp_gold_destroy (g);
   dp_correlator_state_t *a = dp_correlator_create_continuous (

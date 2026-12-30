@@ -103,6 +103,7 @@ typedef struct
  * @code
  * >>> import numpy as np
  * >>> from doppler.dsss import BurstDespreader
+ * >>> from doppler.mpsk import mpsk_demap
  * >>> rng = np.random.default_rng(1)
  * >>> code = rng.integers(0, 2, 31).astype(np.uint8)  # length-31 code
  * >>> chips = np.where(code & 1, -1.0, 1.0)    # 0 -> +1, 1 -> -1
@@ -114,7 +115,7 @@ typedef struct
  * >>> sym = b.steps(tx)                        # one prompt/symbol
  * >>> sym.shape
  * (30,)
- * >>> hard = (sym.real < 0).astype(np.uint8)            # BPSK decision
+ * >>> hard = mpsk_demap(sym, m=2)               # BPSK decision
  * >>> float(np.mean(hard != bits))             # payload recovered
  * 0.0
  *
@@ -262,6 +263,7 @@ size_t dp_burst_despreader_steps_max_out (dp_burst_despreader_state_t *state);
  * @code
  * >>> import numpy as np
  * >>> from doppler.dsss import BurstDespreader
+ * >>> from doppler.mpsk import mpsk_demap
  * >>> rng = np.random.default_rng(1)
  * >>> code = rng.integers(0, 2, 31).astype(np.uint8)  # length-31 code
  * >>> bits = rng.integers(0, 2, 30).astype(np.uint8)   # payload bits
@@ -273,7 +275,7 @@ size_t dp_burst_despreader_steps_max_out (dp_burst_despreader_state_t *state);
  * >>> sym = d.steps(tx)                        # one prompt/symbol
  * >>> sym.shape
  * (30,)
- * >>> hard = (sym.real < 0).astype(np.uint8)            # BPSK decision
+ * >>> hard = mpsk_demap(sym, m=2)               # BPSK decision
  * >>> float(np.mean(hard != bits))             # payload recovered
  * 0.0
  *

@@ -174,7 +174,8 @@ CarrierAcquisitionObj_init (CarrierAcquisitionObject *self, PyObject *args,
                        "and 1, design_snr at least 0 and zero_pad at least "
                        "1; leave psd_template out, or give it one value for "
                        "each of the nfft bins (nfft on an object built "
-                       "without it)");
+                       "without it). A finer resolution_hz or a larger "
+                       "zero_pad takes more memory");
       return -1;
     }
   return 0;
@@ -809,7 +810,8 @@ static PyTypeObject CarrierAcquisitionObjType = {
     "    and 1, design_snr at least 0 and zero_pad at least 1; leave\n"
     "    psd_template out, or give it one value for each of the nfft bins "
     "(nfft\n"
-    "    on an object built without it)``.\n"
+    "    on an object built without it). A finer resolution_hz or a larger\n"
+    "    zero_pad takes more memory``.\n"
     "\n"
     "Examples\n"
     "--------\n"

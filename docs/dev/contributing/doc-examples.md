@@ -71,6 +71,42 @@ runs, and fail one that was only ever given the type it asks for. A conversion
 that changes the type is fine. If a doppler result needs one before another
 doppler call accepts it, that is a defect in the library: report it.
 
+## What a user meets first
+
+An example shows how little a user has to write. Where it needs more, the
+library is missing something: report it. Seven rules
+([#4255](https://github.com/doppler-dsp/doppler/issues/4255)), each with what
+holds it:
+
+1. **The shortest call is the right one.** A constructor needs at most two
+    arguments, and the others have a default that suits most callers. Held by
+    `make user-first-check`.
+1. **The library does the work.** An example calls it, and never does by hand
+    what it has a function for. Before anything new is proposed, look whether
+    the library has it. `make lint-stimulus-sources` refuses frames found by
+    hand and, in Python, BPSK bits decided by hand, which are
+    `mpsk_demap(x, m=2)`; the rest is review only.
+1. **Every number has one home and a name.** A value that `ccsds_415.h` or
+    `ccsds_415_frame.h` names is not typed again: use the name, or the call
+    that has the value, as `ccsds415_point()` has in Python. Held by
+    `make user-first-check` for values with three significant digits or more,
+    but not a power of two or one less, which are many other things too.
+1. **It starts from nothing.** A CI job builds every folder in
+    `example-projects/` the way its README says. `make user-first-check` holds
+    that a job runs something in it; that it runs the README's own commands is review only.
+1. **Output is clear at a glance.** What a program prints fits a terminal of 80
+    columns and 24 lines, the result first. Review only.
+1. **A refusal says why, and what to do next.** Held by
+    `test_create_messages.py`: every class is given 0, -1 and a value too
+    large for each number it takes, and none may answer with a `MemoryError`.
+    A NaN is not looked for: who passes one gets what comes out.
+1. **Code reads top to bottom.** Are we doing certification or an example? An
+    example shows how to use a thing; the certified report proves it. A new
+    example has at most 270 lines of code, which is where the longest tenth
+    of them began. Held by `make user-first-check`.
+
+What does not hold yet is in `scripts/.user-first-exempt`, which only shrinks.
+
 ## The four states of a fence
 
 Every ```` ```python ```` / ```` ```pycon ```` block in `docs/` is in exactly

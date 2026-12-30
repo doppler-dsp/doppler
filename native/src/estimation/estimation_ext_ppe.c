@@ -78,7 +78,10 @@ PolynomialPhaseEstimatorObj_init (PolynomialPhaseEstimatorObject *self,
   self->handle   = dp_ppe_create (max_len, max_rate);
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_MemoryError, "dp_ppe_create returned NULL");
+      PyErr_SetString (PyExc_ValueError,
+                       "PolynomialPhaseEstimator: max_len must be at least 4 "
+                       "samples and small enough to fit in memory, and "
+                       "max_rate at least 0 (0 searches the frequency alone)");
       return -1;
     }
   return 0;
@@ -970,6 +973,15 @@ static PyTypeObject PolynomialPhaseEstimatorObjType = {
     "max_rate : float, default 0.0\n"
     "    Chirp-rate search half-span (cycles/sample^2); 0 searches frequency\n"
     "    only (a single FFT — near-static Doppler).\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If construction fails. The exception message is\n"
+    "    ``PolynomialPhaseEstimator: max_len must be at least 4 samples and\n"
+    "    small enough to fit in memory, and max_rate at least 0 (0 searches "
+    "the\n"
+    "    frequency alone)``.\n"
     "\n"
     "Examples\n"
     "--------\n"

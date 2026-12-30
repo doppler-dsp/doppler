@@ -17,7 +17,7 @@ depends_on = [{ name = "ddc", link = true }, { name = "lo", link = true }, { nam
 serializable = "true"
 fragment = "generated"
 create_error = "ValueError"
-create_error_message = "Specan: fs must be above 0 and finite, span and rbw at least 0 (0 lets the analyzer choose), navg at least 1, bits at most 64, and full_scale above 0 unless bits sets it"
+create_error_message = "Specan: fs must be above 0 and finite, span and rbw at least 0 (0 lets the analyzer choose), navg at least 1, bits at most 64, and full_scale above 0 unless bits sets it. A finer rbw takes more memory"
 
 [[specan.init_params]]
 name = "fs"

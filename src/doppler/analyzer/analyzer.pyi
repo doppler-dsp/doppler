@@ -57,7 +57,7 @@ class Specan:
         If construction fails. The exception message is ``Specan: fs must be
         above 0 and finite, span and rbw at least 0 (0 lets the analyzer
         choose), navg at least 1, bits at most 64, and full_scale above 0
-        unless bits sets it``.
+        unless bits sets it. A finer rbw takes more memory``.
 
     Notes
     -----

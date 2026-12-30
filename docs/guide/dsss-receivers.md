@@ -661,30 +661,33 @@ with the reference on and off:
 
 ```python
 import numpy as np
-from doppler.ccsds import ccsds415_chip_rate
+from doppler.ccsds import ccsds415_point
 from doppler.dsss import Ccsds415Receiver
+from doppler.mpsk import mpsk_demap
 from doppler.wfm import Gold
 
 code = Gold().generate(1023)
 fc, fs, sym = 2.8e9, 11e6, 3000.0
+point = ccsds415_point(fc, fs, sym)
+gap = point.code_only_sym  # 275 symbols of the code alone
 rng = np.random.default_rng(3)
 
-# Three frames: 275 code-only symbols, then 400 of data.
-frame = np.concatenate([np.zeros(275, np.uint8),
+# Three frames: the gap, then 400 symbols of data.
+frame = np.concatenate([np.zeros(gap, np.uint8),
                         rng.integers(0, 2, 400, np.uint8)])
 bits = np.tile(frame, 3)
 i = np.arange(int(len(bits) / sym * fs))
-chips = 1 - 2.0 * code[(i * ccsds415_chip_rate(fc) / fs).astype(int) % 1023]
+chips = 1 - 2.0 * code[(i * point.chip_rate / fs).astype(int) % 1023]
 data = 1 - 2.0 * bits[(i * sym / fs).astype(int)]
 noise = (rng.normal(size=i.size) + 1j * rng.normal(size=i.size)) / 2**0.5
 amp = (10 ** (46 / 10) / fs) ** 0.5                 # C/N0 of 46 dB-Hz
 x = (-amp * chips * data + noise).astype(np.complex64)   # half a turn: -1
 
-for window in (275, 0):                             # on, then off
+for window in (gap, 0):                             # on, then off
     rx = Ccsds415Receiver(code, carrier_freq_hz=fc)
     rx.configure_reference(window_len=window)
     y = np.concatenate([rx.steps(b).copy() for b in np.array_split(x, 60)])
-    got = (y.real < 0).astype(np.uint8)[-500:]
+    got = mpsk_demap(y, m=2)[-500:]
     # Where the last 500 decisions sit in the sent bits, either way up.
     agree = [np.mean(got == bits[k:k + 500]) for k in range(len(bits) - 499)]
     best = max(agree, key=lambda a: abs(a - 0.5))

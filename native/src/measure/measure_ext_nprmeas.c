@@ -103,7 +103,8 @@ NPRMeasureObj_init (NPRMeasureObject *self, PyObject *args, PyObject *kwds)
                        "NPRMeasure: n must be at least 2 samples, fs above 0 "
                        "(leave it at 1.0 to read frequencies in cycles a "
                        "sample), bits at most 64, and full_scale above 0 "
-                       "unless bits sets it");
+                       "unless bits sets it; fs and full_scale finite, and "
+                       "the sizes small enough to fit in memory");
       return -1;
     }
   return 0;
@@ -671,7 +672,9 @@ static PyTypeObject NPRMeasureObjType = {
     "in\n"
     "    cycles a sample), bits at most 64, and full_scale above 0 unless "
     "bits\n"
-    "    sets it``.\n"
+    "    sets it; fs and full_scale finite, and the sizes small enough to fit "
+    "in\n"
+    "    memory``.\n"
     "\n"
     "Examples\n"
     "--------\n"

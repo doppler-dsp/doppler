@@ -494,7 +494,7 @@ Every parameter after `n_receivers` and before `threads` is [**dp\_async\_dsss\_
 * `threads` Workers push() steps the receivers on, the calling thread included: 1 = serial, 0 = the online cores (default). Beside the receivers at most `n_receivers` + 1 run (one for one receiver): the controller's search is one more task there. Where a dwell of the search ends it runs before them instead, on the requested count. A search one epoch deep takes at most one worker a Doppler tile; a deeper one fans its once-a-block stages (async-dsss-receiver.md §5). 
 * `refine` The receivers' own refine: false hands a seed straight to tracking, and is refused, as the receiver refuses it, when the search's depth is under 25 ([**dp\_async\_dsss\_receiver\_create()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create)). Default true. 
 * `max_errors` Leave them at -1, 0 and 0. Each receiver's frame reader's (AsyncDsssReceiver's). 
-* `why` Where a refusal's sentence goes when it is `m`, `doppler_rate`, `frame` or one of the three that go with it that is refused; NULL for every other refusal and when the object is built. Good until this thread's next refusal. May be NULL. 
+* `why` Where a refusal's sentence goes: it names the argument, the value given and what is taken instead. NULL when the pool is built. Good until this thread's next refusal. May be NULL. 
 
 
 
@@ -523,7 +523,7 @@ Caller must call [**dp\_async\_dsss\_pool\_destroy()**](async__dsss__pool__core_
 >>> AsyncDsssPool(code, n_receivers=17, frame=None)
 Traceback (most recent call last):
     ...
-ValueError: AsyncDsssPool: refused: ...
+ValueError: n_receivers is 17 and must be 1 to 16: ...
 ```
  
 

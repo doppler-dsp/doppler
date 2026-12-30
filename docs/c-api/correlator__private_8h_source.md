@@ -320,6 +320,11 @@ size_t dp__search_push (dp_correlator_state_t *st, const float _Complex *x,
                         size_t n_in, dp_correlator_hit_t *out,
                         size_t max_out);
 void dp__search_plan_threads (dp_correlator_state_t *st, int n);
+dp_correlator_state_t *dp__search_create_continuous (
+    const uint8_t *code, size_t code_len, double sample_rate, double chip_rate,
+    double symbol_rate, double cn0_dbhz, double doppler_uncertainty,
+    double pfa, double pd, int noise_mode, size_t code_only_epochs,
+    double doppler_rate, const char **why);
 void dp__search_warm (dp_correlator_state_t *st);
 int dp__search_dwell_ends_in (const dp_correlator_state_t *st, size_t n);
 dp_pool_t *dp__search_take_workers (dp_correlator_state_t *st, int *planned);

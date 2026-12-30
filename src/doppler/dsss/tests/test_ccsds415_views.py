@@ -279,7 +279,9 @@ def test_the_pool_refuses_more_receivers_than_peaks(code):
     sentence that says so. Rejects the old message, which said only >= 1."""
     Ccsds415Pool(code, n_receivers=16, threads=1)
     for n in (0, 17):
-        with pytest.raises(ValueError, match="n_receivers must be 1 to 16"):
+        with pytest.raises(
+            ValueError, match=f"n_receivers is {n} and must be 1 to 16"
+        ):
             Ccsds415Pool(code, n_receivers=n, threads=1)
 
 

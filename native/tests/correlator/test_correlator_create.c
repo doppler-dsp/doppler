@@ -768,7 +768,7 @@ test_a_flavor_names_the_knob_it_refuses (void)
   DP_CHECK (refused (&k, "Correlator: ny_out pads the Doppler rows; it must "
                          "be 0 (native) or at least doppler_rows"));
 
-  /* The continuous search (search_continuous_create and the shared
+  /* The continuous search (dp__search_create_continuous and the shared
      search validation). */
   base             = defaults (NRZ, 1, 31);
   base.framing     = DP_CORRELATOR_FRAMING_CONTINUOUS;
@@ -804,19 +804,22 @@ test_a_flavor_names_the_knob_it_refuses (void)
   k                     = base;
   k.doppler_uncertainty = NAN;
   DP_CHECK (
-      refused (&k, "Correlator: doppler_uncertainty must be finite and >= 0"));
+      refused (&k, "Correlator: doppler_uncertainty must be finite and >= 0, "
+                   "not nan Hz"));
   /* A uncertainty whose tile count no size_t holds: refused before any
      size is taken from it (x86 once read it as ONE tile). */
   k                     = base;
   k.doppler_uncertainty = 1e300;
   DP_CHECK (refused (&k, "Correlator: doppler_uncertainty asks for more "
-                         "Doppler tiles than any search grid can hold"));
+                         "Doppler tiles than any search grid can hold, "
+                         "at 1e+300 Hz: lower it"));
   k                  = base;
   k.code_only_epochs = 0;
   DP_CHECK (refused (&k, "Correlator: code_only_epochs must be at least 1"));
   k              = base;
   k.doppler_rate = -1.0;
-  DP_CHECK (refused (&k, "Correlator: doppler_rate must be finite and >= 0"));
+  DP_CHECK (refused (&k, "Correlator: doppler_rate must be finite and >= 0, "
+                         "not -1 Hz/s"));
 
   /* The burst search (search_burst_create and the shared validation). */
   base             = defaults (NRZ, 1, 31);
@@ -830,7 +833,8 @@ test_a_flavor_names_the_knob_it_refuses (void)
   k                     = base;
   k.doppler_uncertainty = 1e300;
   DP_CHECK (refused (&k, "Correlator: doppler_uncertainty asks for more "
-                         "Doppler tiles than any search grid can hold"));
+                         "Doppler tiles than any search grid can hold, "
+                         "at 1e+300 Hz: lower it"));
   /* A depth whose grid's bytes do not fit a size_t (reps x 2 x 31 x 8):
      regrid's checked product refuses it before any allocation, and the
      create names reps. It passes the guard below (reps x 31 x 8 fits). */
@@ -856,7 +860,7 @@ test_a_flavor_names_the_knob_it_refuses (void)
     w.doppler_uncertainty = 35740638124088.51;
     DP_CHECK (refused (&w, "Correlator: doppler_uncertainty asks for more "
                            "Doppler tiles than the search grid can "
-                           "allocate"));
+                           "allocate, at 3.57406e+13 Hz: lower it"));
   }
   k      = base;
   k.reps = SIZE_MAX;
@@ -884,7 +888,8 @@ test_a_flavor_names_the_knob_it_refuses (void)
   DP_CHECK (refused (&k, "Correlator: pfa must lie strictly between 0 and 1"));
   k              = base;
   k.doppler_rate = INFINITY;
-  DP_CHECK (refused (&k, "Correlator: doppler_rate must be finite and >= 0"));
+  DP_CHECK (refused (&k, "Correlator: doppler_rate must be finite and >= 0, "
+                         "not inf Hz/s"));
   k                 = base;
   k.doppler_rate    = 1e-6;
   k.rate_hypotheses = 65;

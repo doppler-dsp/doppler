@@ -48,10 +48,10 @@ def test_defaults():
 @pytest.mark.parametrize(
     ("kw", "cause"),
     [
-        ({"n_receivers": 0}, "AsyncDsssPool"),
-        ({"n_receivers": 17}, "AsyncDsssPool"),
-        ({"threads": -1}, "AsyncDsssPool"),
-        ({"fade_hold_s": -1.0}, "fade_hold_s must be finite and >= 0"),
+        ({"n_receivers": 0}, "n_receivers is 0 and must be 1 to 16"),
+        ({"n_receivers": 17}, "n_receivers is 17 and must be 1 to 16"),
+        ({"threads": -1}, "threads is -1 and must be >= 0"),
+        ({"fade_hold_s": -1.0}, "fade_hold_s is -1 s and must be from 0"),
     ],
 )
 def test_refuses(kw, cause):

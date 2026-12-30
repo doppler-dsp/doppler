@@ -725,19 +725,13 @@ try:
     AsyncDsssReceiver(code, refine_max_error_db=0.02, **point, frame=None)
     raise AssertionError("0.02 dB was accepted")
 except ValueError as e:
-    print("refused:", "DP_ASYNC_DSSS_RX_FINE_MAX_POINTS" in str(e))
+    print(e)    # names a value that is accepted
 AsyncDsssReceiver(code, refine_max_error_db=0.5, **point, frame=None)    # accepted
 ```
 
-The message lists every reason a receiver can be refused, so check the others
-too. For this one:
-
-1. **Raise `refine_max_error_db`**, and start from the default. The cost does
-    not fall smoothly. The estimate groups the parts evenly, so a count with
-    few divisors costs most, and a larger tolerance can be refused where a
-    smaller one was accepted. If one is refused, try the next value up.
-1. **Change `sample_rate`** if the tolerance must stay. The number of parts
-    follows the tolerance and not the rate, so this may change nothing.
+Use the value the message names, or raise `cn0_dbhz` where it says so. The cost does not fall smoothly: the estimate
+groups the parts evenly, so a count with few divisors costs most, and a larger
+tolerance can be refused where a smaller one was accepted.
 
 A search over a wide Doppler range shows the steps:
 

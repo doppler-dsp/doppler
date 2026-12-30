@@ -233,7 +233,7 @@ def test_an_unsizable_carrier_lock_is_refused():
     code = np.asarray(Gold().generate(SF)).astype(np.uint8)
     kw = {"chip_rate": CHIP_RATE, "symbol_rate": SYM_RATE, "sample_rate": FS}
     kw["frame"] = None
-    msg = "carrier lock cannot be sized"
+    msg = "cn0_dbhz is 1 dB-Hz, too low to build this receiver for"
     with pytest.raises(ValueError, match=msg):
         AsyncDsssReceiver(code, cn0_dbhz=1.0, **kw)
     with pytest.raises(ValueError, match=msg):
@@ -275,7 +275,7 @@ def test_symbol_of_at_least_a_code_period():
     AsyncDsssReceiver(code, symbol_rate=SYM_RATE, **kw)
     AsyncDsssPool(code, n_receivers=2, threads=1, symbol_rate=SYM_RATE, **kw)
     short = 2.0 * CHIP_RATE / SF  # two symbols a code period
-    msg = "a symbol of at least a code period"
+    msg = "a symbol lasts at least one code period"
     with pytest.raises(ValueError, match=msg):
         AsyncDsssReceiver(code, symbol_rate=short, **kw)
     with pytest.raises(ValueError, match=msg):
@@ -645,7 +645,8 @@ def test_a_non_finite_symbol_rate_is_refused(rate):
     """The symbol rate becomes the carrier estimator's sample rate, which
     PSD refuses unless finite; the estimator is built under dp_xnn, where a
     NULL aborts, so the receiver refuses it at create instead (#1959)."""
-    with pytest.raises(ValueError, match="a finite symbol_rate > 0"):
+    msg = r"symbol_rate is .* and must be above 0"
+    with pytest.raises(ValueError, match=msg):
         AsyncDsssReceiver(
             CODE,
             chip_rate=CHIP_RATE,

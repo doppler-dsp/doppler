@@ -75,9 +75,28 @@ dp_async_dsss_pool_create_why (
     *why = order;
   if (order)
     return NULL;
-  if (n_receivers == 0 || n_receivers > DP_ASYNC_DSSS_POOL_MAX_RECEIVERS
-      || threads < 0)
-    return NULL;
+  if (n_receivers == 0 || n_receivers > DP_ASYNC_DSSS_POOL_MAX_RECEIVERS)
+    {
+      static _Thread_local char buf[96];
+      (void)snprintf (buf, sizeof buf,
+                      "n_receivers is %zu and must be 1 to %d: one receiver a "
+                      "search peak",
+                      n_receivers, (int)DP_ASYNC_DSSS_POOL_MAX_RECEIVERS);
+      if (why)
+        *why = buf;
+      return NULL;
+    }
+  if (threads < 0)
+    {
+      static _Thread_local char buf[96];
+      (void)snprintf (buf, sizeof buf,
+                      "threads is %d and must be >= 0, 0 for the pool's own "
+                      "choice",
+                      threads);
+      if (why)
+        *why = buf;
+      return NULL;
+    }
   /* Fixed sizes from validated arguments: abort-on-OOM, no unwind path. */
   dp_async_dsss_pool_state_t *s = dp_xcalloc (1, sizeof *s);
   s->n_receivers                = n_receivers;
@@ -111,13 +130,13 @@ dp_async_dsss_pool_create_why (
   /* The one search (§5): a receiver of the same parameters that reports
      each dwell's picks instead of seeding itself. It runs beside the
      receivers, or before them where a dwell ends (feed_group()). */
-  s->search = dp_async_dsss_receiver_create (
+  s->search = dp_async_dsss_receiver_create_why (
       code, code_len, chip_rate, symbol_rate, sample_rate, m, cn0_dbhz, pfa,
       pd, doppler_uncertainty, segments, sps, differential,
       refine_max_error_db, refine_samples_per_symbol, refine_design_margin_db,
       refine_n_fft, refine_zero_pad, refine_sequential, refine_max_n_blocks,
       carrier_freq_hz, fade_hold_s, reacquire, frame, doppler_rate, refine,
-      max_errors, target_errors, conf);
+      max_errors, target_errors, conf, why);
   if (!s->search)
     {
       dp_async_dsss_pool_destroy (s);
@@ -195,21 +214,7 @@ dp_async_dsss_pool_create_ccsds415 (const uint8_t *code, size_t code_len,
                        true, why)
       != 0)
     return NULL;
-  if (n_receivers < 1 || n_receivers > DP_ASYNC_DSSS_POOL_MAX_RECEIVERS)
-    {
-      if (why)
-        *why
-            = "n_receivers must be 1 to 16 "
-              "(DP_ASYNC_DSSS_POOL_MAX_RECEIVERS): one receiver a search peak";
-      return NULL;
-    }
-  if (threads < 0)
-    {
-      if (why)
-        *why = "threads must be >= 0";
-      return NULL;
-    }
-  dp_async_dsss_pool_state_t *s = dp_async_dsss_pool_create_why (
+  return dp_async_dsss_pool_create_why (
       code, code_len, n_receivers, a.chip_rate, a.symbol_rate, a.sample_rate,
       a.m, a.cn0_dbhz, a.pfa, a.pd, a.doppler_uncertainty, a.segments, a.sps,
       a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
@@ -218,14 +223,6 @@ dp_async_dsss_pool_create_ccsds415 (const uint8_t *code, size_t code_len,
       a.fade_hold_s, a.reacquire, dp_ccsds_415_frame_default (),
       a.doppler_rate, threads, a.refine, -1, DP_BER_TARGET_ERRORS, DP_BER_CONF,
       why);
-  if (!s)
-    {
-      /* A cause the pool names is passed on; most it does not name. */
-      if (why && !*why)
-        *why = "dp_async_dsss_pool_create() refused the point's arguments";
-      return NULL;
-    }
-  return s;
 }
 
 void

@@ -954,7 +954,7 @@ The call runs the search and the fine estimate once each on zeros, so that the f
 * `max_errors` Leave it at -1. Most wrong bits a frame's marker may have and still be found; -1 works it out from the frame. [**dp\_frame\_reader\_create()**](frame__reader__core_8h.md#function-dp_frame_reader_create)'s. 
 * `target_errors` Leave it at 0. Bad frames after which `enough` reads true; 0 is [**DP\_BER\_TARGET\_ERRORS**](ber__core_8h.md#define-dp_ber_target_errors). 
 * `conf` Leave it at 0. Confidence of fer()'s interval; 0 is [**DP\_BER\_CONF**](ber__core_8h.md#define-dp_ber_conf). With `frame` NULL, a value given for any of these three is refused. 
-* `why` Where a refusal's sentence goes when it is for `m`, for a `doppler_rate` the carrier loop cannot hold, for a search too shallow for `refine` false, for `frame` or the three that go with it, or for a `chip_rate` of 0 with no carrier; NULL for every other refusal and when the object is built. Good until this thread's next refusal. May be NULL. 
+* `why` Where a refusal's sentence goes: it names the argument, the value given and what is taken instead. NULL when the object is built. Good until this thread's next refusal. May be NULL. 
 
 
 

@@ -1572,6 +1572,21 @@ refine alike (`dp_async_dsss_receiver_max_doppler_rate()`):
 - **A refused design is told what to do**: the most its loop holds, and that
     the refine, or an `AsyncDsssReceiver` in a pool's place, follows more.
 
+**Every refusal of `create()` has one sentence**: the argument, the value given,
+the limit and what to do ([#3275](https://github.com/doppler-dsp/doppler/issues/3275)).
+Each rule writes its own where it refuses, so there is no second list of rules to
+keep. A `cn0_dbhz` too low for the lock, for the rate or for the fine estimate's
+cost would be met by whichever rule came first, so `create()` then tries the same
+design once at the [CCSDS](https://public.ccsds.org/) 415 floor for its symbol
+rate. If that builds, the sentence names `cn0_dbhz` and that value. A
+`refine_max_error_db` that costs too much is raised in steps of 0.01 dB until one
+is taken, and that one is named
+([#3980](https://github.com/doppler-dsp/doppler/issues/3980)). Neither looks past a
+dwell of 262,144 sums, where one try starts to take seconds: the sentence then
+says to raise `cn0_dbhz` and names no value. A design that is accepted pays for
+none of this. `test_async_dsss_refusals.py` gives each argument
+a wrong value, and builds with the value the sentence names.
+
 **When the refine may leave the rate out.** The loop then starts with two errors at
 once: the whole rate `R`, and the frequency the carrier drifted from the
 middle of the dwell to its end. They share one budget. Inside it a start pulls

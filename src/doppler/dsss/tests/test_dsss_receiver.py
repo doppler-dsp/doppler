@@ -231,7 +231,8 @@ _ASYNC = ("AsyncDsssReceiver",)
 _SEARCHING = ("DsssReceiver", "AsyncDsssReceiver")
 _NAN = float("nan")
 
-# (classes, the one argument changed, what the message must name). Before
+# (classes, the one argument changed, what the message must name: None for
+# AsyncDsssReceiver, whose message opens with the argument, #3275). Before
 # doppler#2103 most of these took the interpreter down (SIGABRT), from a
 # dp_xnn build under create or later in the stream; the PR body lists each.
 _REFUSALS = [
@@ -248,32 +249,20 @@ _REFUSALS = [
         {"doppler_uncertainty": _NAN},
         "a finite doppler_uncertainty >= 0",
     ),
-    (_ASYNC, {"carrier_freq_hz": 1e-305}, "above sample_rate / 2"),
-    (_ASYNC, {"carrier_freq_hz": 5e-324}, "above sample_rate / 2"),
-    (_ASYNC, {"symbol_rate": 1e-6}, "at most 2\\^20 Dll partials"),
+    (_ASYNC, {"carrier_freq_hz": 1e-305}, None),
+    (_ASYNC, {"carrier_freq_hz": 5e-324}, None),
+    (_ASYNC, {"symbol_rate": 1e-6}, None),
     # The cap holds at one segment too, where the aid is off but the
     # chain's resampling ratio still depends on it.
-    (_ASYNC, {"symbol_rate": 1e-6, "segments": 1}, "at most 2\\^20"),
+    (_ASYNC, {"symbol_rate": 1e-6, "segments": 1}, None),
     # A tiny rate underflowed the chain's ratio to 0, and a rate past the
     # chip rate sized its scratch at ~4e12 samples: both aborted.
-    (_ASYNC, {"symbol_rate": 5e-324}, "at most 2\\^20 Dll partials"),
+    (_ASYNC, {"symbol_rate": 5e-324}, None),
     (("DsssReceiver",), {"symbol_rate": 5e-324}, "a normal double"),
     (_ALL, {"symbol_rate": 1e15}, "symbol_rate > 0 and <= chip_rate"),
-    (
-        ("AsyncDsssReceiver",),
-        {"refine_n_fft": 0},
-        "refine_n_fft >= 1",
-    ),
-    (
-        ("AsyncDsssReceiver",),
-        {"refine_zero_pad": 0},
-        "refine_zero_pad >= 1",
-    ),
-    (
-        ("AsyncDsssReceiver",),
-        {"refine_samples_per_symbol": 0},
-        "refine_samples_per_symbol >= 1",
-    ),
+    (_ASYNC, {"refine_n_fft": 0}, None),
+    (_ASYNC, {"refine_zero_pad": 0}, None),
+    (_ASYNC, {"refine_samples_per_symbol": 0}, None),
     # BPSK only (doppler#4159). These sentences do name the argument and its
     # value; the refusal of 2 or 4 before it is the failing case.
     (_ALL, {"m": 4}, "^m = 4 is not supported yet.*BPSK only"),
@@ -298,15 +287,17 @@ def _change_id(change):
 )
 def test_create_refuses_and_names_the_condition(cls, change, names):
     """A bad argument is a ValueError whose message names the condition it
-    broke, where most used to abort the process (doppler#2103). The message
-    is one string per class, so the condition it names proves only that the
-    message lists it; that this argument is the one refused is proved by the
-    same receiver building with it at a good value."""
+    broke, where most used to abort the process (doppler#2103).
+    `DsssReceiver`'s message is one string, so the condition it names proves
+    only that the message lists it; that this argument is the one refused is
+    proved by the same receiver building with it at a good value."""
     import doppler.dsss as dsss
 
     make = getattr(dsss, cls)
     kw = dict(_RX_BASE[cls], code=CODE)
     make(**kw)
+    if cls == "AsyncDsssReceiver" and "m" not in change:
+        names = rf"^{next(iter(change))} (is|has|must) "
     with pytest.raises(ValueError, match=names):
         make(**dict(kw, **change))
 

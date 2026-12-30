@@ -3956,7 +3956,7 @@ _test_the_ccsds415_pool_out_of_memory (void)
               "left\n",
               k, total, left);
       DP_CHECK_MSG (hit && p == NULL, "no pool without its memory");
-      DP_CHECK_MSG (why && strstr (why, "refused the point's arguments"),
+      DP_CHECK_MSG (why && strstr (why, "out of memory"),
                     "the refusal names a cause");
       DP_CHECK_MSG (left == 0, "a refused pool leaves nothing behind");
       dp_async_dsss_pool_destroy (p);

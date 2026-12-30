@@ -12,7 +12,7 @@ typedef struct
 {
   const char *label;
   double      rate;
-  int         compensate; /* 1: flatten the CIC's droop */
+  int         compensate; /* 1: reduce the CIC's droop */
 } bench_regime_t;
 
 static const bench_regime_t REGIMES[] = {

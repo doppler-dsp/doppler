@@ -110,13 +110,9 @@ frame's
   /**
    * @brief Fields one description may carry.
    *
-   * Raised from 8 against a measurement rather than a feeling: the deepest
-   * description doppler builds today is SIX fields (ASM, preamble, sync,
-   * payload, CRC, R-S parity) and FIVE stages, so 8 left room for two more
-   * fields — and a user frame that adds a header and a tail to that shape
-   * reaches the old ceiling exactly. The descriptor is a POD carried by
-   * value, so the cost is bytes on a stack frame: 1136 -> 2152, which is
-   * still a comfortable local.
+   * The largest description built here, the CCSDS 415.1-B-1 frame, has 13.
+   * The descriptor is a POD carried by value, so each field costs bytes on
+   * a stack frame.
    */
 #define DP_WFM_FRAME_MAX_FIELDS 16
   /** @brief Stages one description may carry. */

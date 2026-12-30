@@ -9,4 +9,5 @@ plot_needs.py
 report.cpp
 run.cpp
 run.hpp
+scene.cpp
 tui.cpp

@@ -11,6 +11,11 @@ itself, and prints one table. It is the program of
 whose page says what it runs, what it checks and what it measures; this one
 builds it on Windows, x64 or ARM64, with clang-cl.
 
+This receiver is set up for the CCSDS 415 link. For another link, use the
+general `async_dsss_receiver` (`AsyncDsssReceiver` in Python): the same
+receiver with every setting open. [The guide on receivers](https://doppler-dsp.github.io/doppler/guide/dsss-receivers/)
+covers both.
+
 ## Build and run it
 
 On Windows 10 or 11, x64 or ARM64, from an ordinary PowerShell in any folder:
@@ -28,6 +33,7 @@ tar.exe -xzf doppler.tar.gz --strip-components=3 `
   doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/report.cpp `
   doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/run.cpp `
   doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/run.hpp `
+  doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/scene.cpp `
   doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/tui.cpp
 Remove-Item doppler.tar.gz
 cd ccsds-415
@@ -90,8 +96,8 @@ other install: `make run PREFIX=C:\doppler`.
 
 ## The files
 
-`cli.cpp`, `main.cpp`, `run.cpp`, `run.hpp`, `report.cpp`, `tui.cpp`
-and the two `.py` files are the RPM project's own, listed in
+`cli.cpp`, `main.cpp`, `run.cpp`, `run.hpp`, `scene.cpp`,
+`report.cpp`, `tui.cpp` and the two `.py` files are the RPM project's own, listed in
 `shared-files.txt`: the block above unpacks them beside this project's other
 files, and a clone's build takes them from the RPM project's folder. CI runs
 that block as written, on Windows, against the zip of the same commit, with

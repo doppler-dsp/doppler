@@ -6915,9 +6915,10 @@ bench-rx-threads: ## Print the AsyncDsssReceiver search's slowest pushes, wall a
 	DP_RX_THREADS="$(or $(THREADS),1 2 4 all)" DP_RX_THREADS_ROUNDS="$(ROUNDS)" \
 	  $(BUILD_DIR)/native/src/async_dsss_receiver/bench_async_dsss_receiver_core
 
-# Not a published row either: the table in docs/guide/chunking.md.
-bench-chunk-size: ## Print the speed and memory of a read, tune and write loop at each chunk size
-	$(UV) run python scripts/bench_chunk_size.py
+# Not a published row either: the tables in docs/guide/chunking.md and
+# docs/design/chunked-stream.md.
+bench-chunk-size: ## Print the speed and memory of a read, tune and write loop at each chunk size (SOURCE=composer: of Composer.stream() alone)
+	$(UV) run python scripts/bench_chunk_size.py $(if $(SOURCE),--source $(SOURCE))
 
 bench-pool: ## Time the pool on a typical and a practical worst moment (MOMENTS=N: the spread over N drawn moments)
 	@$(MAKE) --no-print-directory build BUILD_TARGET=bench_async_dsss_pool_core

@@ -2683,7 +2683,7 @@ LOCAL_TARGETS = specan record-demo pool-wait-count \
                 vendor-notices-check vendor-notices-write check-artifact-licenses \
                 release-smoke-packages consumer-walk rpm-walk docs-walk docs-walk-docker \
                 bench-python bench-pool bench-rx bench-rx-threads bench-fft-split-sweep bench-fft-alone-sweep \
-                bench-fft-gather64-sweep \
+                bench-fft-gather-sweep bench-fft-gather64-sweep \
                 bench-preflight bench-interleaved bench-interpreter bench-levels bench-levels-table bench-ab bench-ab-replay bench-publish \
                 bench-docs \
                 bench-labels-fix \
@@ -6892,6 +6892,10 @@ bench-fft-split-sweep: ## Print how much work a share needs before FFT nthreads 
 bench-fft-alone-sweep: ## Print where FFT execute_many's few adjacent CF32 columns run faster one at a time (DP_FFT_MANY_ALONE)
 	@$(MAKE) --no-print-directory build BUILD_TARGET=bench_fft_core
 	DP_FFT_ALONE_SWEEP=1 $(BUILD_DIR)/native/src/fft/bench_fft_core
+
+bench-fft-gather-sweep: ## Print FFT execute_many's CF32 column time at every gather width, 1 to 64 (DP_FFT_MANY_GATHER)
+	@$(MAKE) --no-print-directory build BUILD_TARGET=bench_fft_core
+	DP_FFT_GATHER_SWEEP=1 $(BUILD_DIR)/native/src/fft/bench_fft_core
 
 bench-fft-gather64-sweep: ## Print how FFT2D CF64 time depends on the columns gathered side by side (DP_FFT_MANY_GATHER64_BYTES)
 	@$(MAKE) --no-print-directory build BUILD_TARGET=bench_fft2d_core

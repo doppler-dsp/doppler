@@ -2412,210 +2412,245 @@ name = "FFT of 512 columns of length 256, 1 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 256 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 1 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather2[n=256]"]
 name = "FFT of 512 columns of length 256, 2 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 256 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 2 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather4[n=256]"]
 name = "FFT of 512 columns of length 256, 4 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 256 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 4 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather8[n=256]"]
 name = "FFT of 512 columns of length 256, 8 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 256 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 8 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather16[n=256]"]
 name = "FFT of 512 columns of length 256, 16 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 256 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 16 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather32[n=256]"]
 name = "FFT of 512 columns of length 256, 32 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 256 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 32 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather64[n=256]"]
 name = "FFT of 512 columns of length 256, 64 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 256 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 64 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather1[n=1024]"]
 name = "FFT of 512 columns of length 1,024, 1 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 1,024 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 1 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather2[n=1024]"]
 name = "FFT of 512 columns of length 1,024, 2 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 1,024 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 2 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather4[n=1024]"]
 name = "FFT of 512 columns of length 1,024, 4 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 1,024 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 4 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather8[n=1024]"]
 name = "FFT of 512 columns of length 1,024, 8 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 1,024 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 8 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather16[n=1024]"]
 name = "FFT of 512 columns of length 1,024, 16 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 1,024 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 16 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather32[n=1024]"]
 name = "FFT of 512 columns of length 1,024, 32 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 1,024 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 32 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather64[n=1024]"]
 name = "FFT of 512 columns of length 1,024, 64 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 1,024 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 64 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather1[n=4096]"]
 name = "FFT of 512 columns of length 4,096, 1 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 4,096 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 1 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather2[n=4096]"]
 name = "FFT of 512 columns of length 4,096, 2 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 4,096 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 2 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather4[n=4096]"]
 name = "FFT of 512 columns of length 4,096, 4 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 4,096 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 4 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather8[n=4096]"]
 name = "FFT of 512 columns of length 4,096, 8 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 4,096 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 8 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather16[n=4096]"]
 name = "FFT of 512 columns of length 4,096, 16 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 4,096 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 16 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather32[n=4096]"]
 name = "FFT of 512 columns of length 4,096, 32 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 4,096 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 32 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather64[n=4096]"]
 name = "FFT of 512 columns of length 4,096, 64 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 4,096 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 64 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather1[n=16384]"]
 name = "FFT of 512 columns of length 16,384, 1 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 16,384 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 1 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather2[n=16384]"]
 name = "FFT of 512 columns of length 16,384, 2 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 16,384 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 2 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather4[n=16384]"]
 name = "FFT of 512 columns of length 16,384, 4 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 16,384 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 4 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather8[n=16384]"]
 name = "FFT of 512 columns of length 16,384, 8 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 16,384 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 8 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather16[n=16384]"]
 name = "FFT of 512 columns of length 16,384, 16 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 16,384 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 16 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather32[n=16384]"]
 name = "FFT of 512 columns of length 16,384, 32 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 16,384 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 32 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather64[n=16384]"]
 name = "FFT of 512 columns of length 16,384, 64 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 16,384 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 64 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather1[n=65536]"]
 name = "FFT of 512 columns of length 65,536, 1 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 65,536 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 1 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather2[n=65536]"]
 name = "FFT of 512 columns of length 65,536, 2 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 65,536 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 2 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather4[n=65536]"]
 name = "FFT of 512 columns of length 65,536, 4 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 65,536 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 4 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather8[n=65536]"]
 name = "FFT of 512 columns of length 65,536, 8 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 65,536 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 8 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather16[n=65536]"]
 name = "FFT of 512 columns of length 65,536, 16 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 65,536 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 16 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather32[n=65536]"]
 name = "FFT of 512 columns of length 65,536, 32 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 65,536 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 32 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["c:fft::many_cols_gather64[n=65536]"]
 name = "FFT of 512 columns of length 65,536, 64 gathered at a time"
 unit = "bin"
 definition = "The 512 columns of a 65,536 x 512 complex float grid, transformed by dp_fft_execute_many_cf32 with its gather width forced to 64 sequences; one bin per input sample. The sweep the gather width is measured from."
 samples = 1
+retired = true
 
 ["py:fft::test_bench_execute_many_rows_cf32"]
 name = "FFT of 64 rows padded to 1,024 points, one batched call, from Python"

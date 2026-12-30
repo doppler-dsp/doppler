@@ -21,7 +21,7 @@ with Writer(tmp / "capture.blue", file_type="blue", sample_type="ci16",
 with Reader(tmp / "capture.blue") as r:
     print(r.file_type, r.sample_type, r.fs, r.fc)
     total = 0
-    while len(block := r.read(4096)):
+    for block in r.stream():     # in chunks of 65,536 samples
         total += len(block)
 assert total == len(x)
 ```

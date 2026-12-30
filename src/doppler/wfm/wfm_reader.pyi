@@ -1,6 +1,6 @@
 # wfm/wfm_reader.pyi — type stubs for the wfm_reader C extension.
 import os
-from typing import Any, Literal, final
+from typing import Any, Iterator, Literal, final
 
 import numpy as np
 import numpy.typing as npt
@@ -640,6 +640,51 @@ class Reader:
         omitted, so what you see is what the file holds; the decoded keywords
         are in `keywords`.
         """
+
+    def stream(
+        self,
+        block: int = 65536,
+        follow: bool = False,
+    ) -> Iterator[NDArray[np.complex64]]:
+        """Read the capture in chunks, one after another, for a file of any
+        length.
+
+        It goes on where the last read stopped, and shares that position with
+        `read()`; `reset()` goes back to the start. Every chunk has `block`
+        samples, except the last, which holds what is left. Leaving the loop early
+        needs nothing, and the next `stream()` goes on from there.
+
+        Parameters
+        ----------
+        block : int
+            Samples in a chunk, 65,536 by default. Below 1 is refused.
+        follow : bool
+            For a file that is still being written: wait for more at its end. A
+            chunk is then what has arrived, at most `block` samples. The loop ends
+            when the writer closes a BLUE file, or as `follow_timeout_ms` says;
+            `ending` tells which.
+
+        Yields
+        ------
+        NDArray[np.complex64]
+            The next chunk, yours to keep.
+
+        Examples
+        --------
+        >>> import os, tempfile
+        >>> import numpy as np
+        >>> from doppler.wfm import Reader, Writer
+        >>> path = os.path.join(tempfile.mkdtemp(), "x.cf32")
+        >>> with Writer(path, 1e6) as w:
+        ...     _ = w.write(np.zeros(100_000, np.complex64))
+        >>> with Reader(path) as r:
+        ...     [len(x) for x in r.stream()]
+        [65536, 34464]
+
+        """
+
+    def __iter__(self) -> Iterator[NDArray[np.complex64]]:
+        """Iterate output blocks using the default block size."""
 
     def close(self) -> None:
         """Release the underlying C resources immediately.

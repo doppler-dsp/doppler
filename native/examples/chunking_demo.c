@@ -15,7 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define CHUNK 65536
+#define CHUNK DP_STREAM_BLOCK
 #define CHUNKS 10
 #define FS 1e6 /* samples a second */
 #define RECORDING "chunking_demo_in.raw"

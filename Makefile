@@ -2682,7 +2682,7 @@ LOCAL_TARGETS = specan record-demo pool-wait-count \
                 check-wheel-tags release-wheel-tags \
                 vendor-notices-check vendor-notices-write check-artifact-licenses \
                 release-smoke-packages consumer-walk rpm-walk docs-walk docs-walk-docker \
-                bench-python bench-pool bench-rx bench-rx-threads bench-fft-split-sweep bench-fft-alone-sweep \
+                bench-python bench-pool bench-chunk-size bench-rx bench-rx-threads bench-fft-split-sweep bench-fft-alone-sweep \
                 bench-fft-gather64-sweep \
                 bench-preflight bench-interleaved bench-interpreter bench-levels bench-levels-table bench-ab bench-ab-replay bench-publish \
                 bench-docs \
@@ -6903,6 +6903,10 @@ bench-rx-threads: ## Print the AsyncDsssReceiver search's slowest pushes, wall a
 	@$(MAKE) --no-print-directory build BUILD_TARGET=bench_async_dsss_receiver_core
 	DP_RX_THREADS="$(or $(THREADS),1 2 4 all)" DP_RX_THREADS_ROUNDS="$(ROUNDS)" \
 	  $(BUILD_DIR)/native/src/async_dsss_receiver/bench_async_dsss_receiver_core
+
+# Not a published row either: the table in docs/guide/chunking.md.
+bench-chunk-size: ## Print the speed and memory of a read, tune and write loop at each chunk size
+	$(UV) run python scripts/bench_chunk_size.py
 
 bench-pool: ## Time the pool on a typical and a practical worst moment (MOMENTS=N: the spread over N drawn moments)
 	@$(MAKE) --no-print-directory build BUILD_TARGET=bench_async_dsss_pool_core

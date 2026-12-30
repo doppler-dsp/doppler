@@ -1826,6 +1826,7 @@ dp_resamp_execute_ctrl_pos function
 dp_resamp_execute_ctrl_push function
 dp_resamp_execute_ctrl_push_pair function
 dp_resamp_execute_ctrl_push_pos function
+dp_resamp_execute_max_out function
 dp_resamp_get_actual_rate function
 dp_resamp_get_ctrl_acc function
 dp_resamp_get_ctrl_lead function

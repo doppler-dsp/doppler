@@ -80,8 +80,7 @@ size_t
 dp_doppler_channel_execute_max_out (dp_doppler_channel_state_t *state)
 {
   /* The binding sizes its buffer from this alone — it never sees the input
-     length — so the bound assumes a full DP_DOPPLER_CHANNEL_MAX_BLOCK input,
-     the same convention dp_RateConverter_execute_max_out uses.
+     length — so the bound assumes a full DP_DOPPLER_CHANNEL_MAX_BLOCK input.
 
      Output count is input/(1+d), maximised where d is smallest, so evaluate
      the scale at both ends of the block the next call could span and take the

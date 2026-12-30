@@ -90,11 +90,8 @@ Run::build_scene ()
   scene_     = DP_OWN (wfm_compose, create_why) (&segment, 1, 0, 0);
   converter_ = DP_OWN (RateConverter, create) (point.ratio, 0);
   raw_.resize (CHUNK);
-  // The most the converter makes of a chunk: the formula in
-  // RateConverter_core.h under dp_RateConverter_execute_max_out (), which
-  // answers for 65,536.
-  const size_t most = static_cast<size_t> (CHUNK * point.ratio) + 2;
-  x_.resize (most);
+  // The most the converter makes of a chunk.
+  x_.resize (dp_RateConverter_execute_max_out (converter_.get (), CHUNK));
 }
 
 // ── The receiver ─────────────────────────────────────────────────────────

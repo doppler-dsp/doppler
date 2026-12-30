@@ -84,8 +84,7 @@ extern "C" {
  * `dp_doppler_channel_execute_max_out()` reports a bound for the output buffer,
  * and the generated Python binding sizes its buffer from that alone — it never
  * sees the input length. So the bound has to assume a worst-case input, and
- * this is that assumption (the same convention, and the same value, as
- * `dp_RateConverter_execute_max_out`). Longer inputs are processed up to the
+ * this is that assumption. Longer inputs are processed up to the
  * caller's `max_out` and the remainder is *not* consumed; feed large streams in
  * blocks of at most this many samples.
  */

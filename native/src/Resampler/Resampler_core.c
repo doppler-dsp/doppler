@@ -48,10 +48,9 @@ dp_Resampler_set_state (dp_Resampler_state_t *state, const void *blob)
 }
 
 size_t
-dp_Resampler_execute_max_out (dp_Resampler_state_t *state)
+dp_Resampler_execute_max_out (dp_Resampler_state_t *state, size_t x_len)
 {
-  (void)state;
-  return DP_RESAMPLER_MAX_OUT;
+  return dp_resamp_execute_max_out (state, x_len);
 }
 
 size_t

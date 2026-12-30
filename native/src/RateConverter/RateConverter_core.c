@@ -2723,12 +2723,46 @@ dp_RateConverter_get_bank_sps (const dp_RateConverter_state_t *s)
   return s->bank_sps;
 }
 
-size_t
-dp_RateConverter_execute_max_out (dp_RateConverter_state_t *s)
+/* The most stage i writes for n inputs, whatever it holds from the calls
+ * before: rc_stage_exec()'s count at its largest. */
+static size_t
+rc_stage_max_out (const dp_RateConverter_state_t *s, int i, size_t n)
 {
-  /* Upper bound for a 65536-sample input at the current rate.
-   * For interpolation (rate > 1) the buffer is ceil(65536 * rate) + 2. */
-  return (size_t)(65536.0 * (s->rate > 1.0 ? s->rate : 1.0)) + 2;
+  const void *ptr = s->stage_ptrs[i];
+  switch (s->stage_types[i])
+    {
+    case DP_RC_STAGE_HB: /* one an input pair, half a pair held at most */
+      return n / 2 + n % 2;
+    case DP_RC_STAGE_CIC: /* one every R, up to R - 1 of them held */
+      {
+        const size_t R = (size_t)((const rc_cic_stage_t *)ptr)->R;
+        return n / R + (n % R != 0);
+      }
+    case DP_RC_STAGE_RESAMP:
+      {
+        const dp_resamp_state_t *r = (const dp_resamp_state_t *)ptr;
+        if (s->pulse == DP_RC_PULSE_NONE || n == 0)
+          return dp_resamp_execute_max_out (r, n);
+        /* A pulse-shaped stage runs on the control port at zero deviation,
+           as dp_RateConverter_execute() runs it. A sample that port took
+           ahead of its request is still to be served. At rate 1 and above
+           its step is dp_resamp_execute()'s own, so the count is too. Below,
+           each output asks for one input or more, so the inputs bound it. */
+        n += r->ctrl_ahead;
+        return r->rate < 1.0 ? n : dp_resamp_execute_max_out (r, n);
+      }
+    default:
+      return 0;
+    }
+}
+
+size_t
+dp_RateConverter_execute_max_out (dp_RateConverter_state_t *s, size_t x_len)
+{
+  size_t n = s->n_stages ? x_len : 0;
+  for (int i = 0; i < s->n_stages; i++)
+    n = rc_stage_max_out (s, i, n);
+  return n;
 }
 
 double

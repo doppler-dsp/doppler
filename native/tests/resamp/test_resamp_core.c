@@ -37,6 +37,8 @@
  *   §24 Steered, every output's arm, input and phase word are what an integer
  *       model of the documented step gives, at steady and at moving rates
  *   §25 The actual rate is the one execute() counts by, over 2^20 inputs
+ *   §26 dp_resamp_execute_max_out() is the room a block needs, after any
+ *       blocks before it, up to lengths past 2^32
  *
  * Sections numbered §10 onward were added by the validation campaign, which
  * enumerated resamp_core.h's prose claims and asked of each whether anything
@@ -2294,6 +2296,85 @@ the_steered_steps_are_the_rules (void)
     }
 }
 
+/* §26: the room a block is said to need is what it needs. Two resamplers get
+   the same blocks, one with exactly that room and one with plenty: the same
+   samples and all the input taken. The control: one place fewer, and a block
+   above rate 1 leaves input behind. */
+static int
+the_room_a_block_needs (void)
+{
+  static const double rates[]
+      = { 1e-4, 0.1,       0.25, 0.37,  0.5, 0.9, 0.9999999,
+          1.0,  1.0000001, 1.3,  1.711, 2.0, 4.0, 37.3 };
+  static const size_t n[] = { 5000, 1, 0, 1, 2, 3, 7, 64, 1001, 4999, 5000 };
+  enum
+  {
+    LONG = 5000
+  };
+  float _Complex *in = malloc (LONG * sizeof *in);
+  DP_REQUIRE (in != NULL);
+  for (size_t i = 0; i < LONG; i++)
+    in[i] = CMPLXF ((float)cos (0.013 * (double)i),
+                    (float)sin (0.0071 * (double)i));
+  for (size_t k = 0; k < sizeof rates / sizeof *rates; k++)
+    {
+      dp_resamp_state_t *a = dp_resamp_create (rates[k]);
+      dp_resamp_state_t *b = dp_resamp_create (rates[k]);
+      DP_REQUIRE (a && b);
+      const size_t    cap = dp_resamp_execute_max_out (a, LONG);
+      float _Complex *ya  = malloc ((cap + 1) * sizeof *ya);
+      float _Complex *yb  = malloc ((cap + 64) * sizeof *yb);
+      DP_REQUIRE (ya && yb);
+      for (size_t j = 0; j < sizeof n / sizeof *n; j++)
+        {
+          const size_t c = dp_resamp_execute_max_out (a, n[j]);
+          DP_CHECK (c <= cap && (c == 0) == (n[j] == 0));
+          const size_t ga = dp_resamp_execute (a, in, n[j], ya, c);
+          const size_t gb = dp_resamp_execute (b, in, n[j], yb, cap + 64);
+          DP_CHECK (dp_resamp_consumed (a) == n[j]);
+          DP_CHECK (ga == gb && c <= gb + 2);
+          DP_CHECK (memcmp (ya, yb, (ga < gb ? ga : gb) * sizeof *ya) == 0);
+        }
+      if (rates[k] > 1.0)
+        {
+          dp_resamp_reset (a);
+          DP_CHECK (dp_resamp_execute (a, in, LONG, ya, cap - 1) == cap - 1);
+          DP_CHECK (dp_resamp_consumed (a) < LONG);
+        }
+      free (ya);
+      free (yb);
+      dp_resamp_destroy (a);
+      dp_resamp_destroy (b);
+    }
+  free (in);
+
+  /* Lengths whose count needs more than 64 bits on the way: exact where it
+     fits, SIZE_MAX where it does not, never a small wrapped number. */
+#if SIZE_MAX > UINT32_MAX
+  {
+    static const size_t big[]
+        = { (size_t)1 << 32, ((size_t)1 << 32) + 1, (size_t)1 << 40 };
+    dp_resamp_state_t *one = dp_resamp_create (1.0);
+    dp_resamp_state_t *two = dp_resamp_create (2.0);
+    dp_resamp_state_t *hlf = dp_resamp_create (0.5);
+    DP_REQUIRE (one && two && hlf);
+    for (size_t j = 0; j < sizeof big / sizeof *big; j++)
+      {
+        const size_t m = big[j];
+        DP_CHECK (dp_resamp_execute_max_out (one, m) == m);
+        DP_CHECK (dp_resamp_execute_max_out (two, m) == 2 * m);
+        const size_t h = dp_resamp_execute_max_out (hlf, m);
+        DP_CHECK (h >= m / 2 && h <= m / 2 + 2);
+      }
+    DP_CHECK (dp_resamp_execute_max_out (two, SIZE_MAX) == SIZE_MAX);
+    dp_resamp_destroy (one);
+    dp_resamp_destroy (two);
+    dp_resamp_destroy (hlf);
+  }
+#endif
+  return 0;
+}
+
 int
 main (void)
 {
@@ -2973,6 +3054,7 @@ main (void)
 
   the_steered_steps_are_the_rules ();
   the_actual_rate_is_the_one_it_counts_by ();
+  DP_CHECK (the_room_a_block_needs () == 0);
 
   DP_TEST_END ("test_resamp_core");
 }

@@ -75,7 +75,8 @@ class Resampler:
         x : npt.NDArray[np.complex64]
             CF32 input samples.
         out : npt.NDArray[np.complex64] | None
-            Output buffer; must hold at least DP_RESAMPLER_MAX_OUT samples.
+            Output buffer; dp_Resampler_execute_max_out() samples hold the
+            whole block's output.
 
         Returns
         -------
@@ -96,13 +97,30 @@ class Resampler:
 
         """
 
-    def execute_max_out(self) -> int:
-        """Output-capacity hint for dp_Resampler_execute().
+    def execute_max_out(self, x_len: int, /) -> int:
+        """Samples to allocate for one execute() of x_len inputs.
+
+        With this much room a call takes the whole block. A buffer sized once
+        serves every block up to that length, whatever came before it, until
+        the rate changes.
+
+        Parameters
+        ----------
+        x_len : int
+            Input samples of the longest block.
 
         Returns
         -------
         int
-            Always DP_RESAMPLER_MAX_OUT.
+            Output capacity in samples, at most one more than a block can
+            write; 0 for an empty block.
+
+        Examples
+        --------
+        >>> from doppler.resample import Resampler
+        >>> Resampler(rate=2.0).execute_max_out(1000)
+        2000
+
         """
 
     def execute_ctrl(
@@ -1262,16 +1280,31 @@ class RateConverter:
 
         """
 
-    def execute_max_out(self) -> int:
-        """Upper bound on execute output for a standard 65536-sample block.
+    def execute_max_out(self, x_len: int, /) -> int:
+        """Samples to allocate for one execute() of x_len inputs.
 
-        Returns (size_t)(65536 * max(rate, 1.0)) + 2. The Python extension uses
-        this to pre-allocate the output buffer on the first execute call.
+        With this much room a call converts the whole block; with less, the
+        rest of the block's output is lost. A buffer sized once serves every
+        block up to that length until the rate changes. On a matched converter,
+        ask again after a steered call: it can leave a sample whose output the
+        next block gives. It is counted through the stages the converter runs.
+
+        Parameters
+        ----------
+        x_len : int
+            Input samples of the longest block.
 
         Returns
         -------
         int
-            Output capacity in samples.
+            Output capacity in samples; 0 for an empty block.
+
+        Examples
+        --------
+        >>> from doppler.resample import RateConverter
+        >>> RateConverter(rate=2.0).execute_max_out(1000)
+        2000
+
         """
 
     def execute_ctrl(
@@ -1797,16 +1830,31 @@ class MatchedRateConverter:
 
         """
 
-    def execute_max_out(self) -> int:
-        """Upper bound on execute output for a standard 65536-sample block.
+    def execute_max_out(self, x_len: int, /) -> int:
+        """Samples to allocate for one execute() of x_len inputs.
 
-        Returns (size_t)(65536 * max(rate, 1.0)) + 2. The Python extension uses
-        this to pre-allocate the output buffer on the first execute call.
+        With this much room a call converts the whole block; with less, the
+        rest of the block's output is lost. A buffer sized once serves every
+        block up to that length until the rate changes. On a matched converter,
+        ask again after a steered call: it can leave a sample whose output the
+        next block gives. It is counted through the stages the converter runs.
+
+        Parameters
+        ----------
+        x_len : int
+            Input samples of the longest block.
 
         Returns
         -------
         int
-            Output capacity in samples.
+            Output capacity in samples; 0 for an empty block.
+
+        Examples
+        --------
+        >>> from doppler.resample import RateConverter
+        >>> RateConverter(rate=2.0).execute_max_out(1000)
+        2000
+
         """
 
     def execute_ctrl(

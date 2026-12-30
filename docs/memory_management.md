@@ -173,33 +173,31 @@ promise can be kept.
 companion the C API uses. An undersized buffer raises `ValueError` rather than
 truncating.
 
-> [!WARNING]
-> **`*_max_out()` can demand far more than the data.**
+> [!NOTE]
+> **How long `out=` has to be depends on the size call.**
 >
-> That second rule is currently a sharp edge, and it cuts against the
-> placement use case above. `*_max_out()` is not a per-call bound: it returns
-> either `0` (no information — the binding then sizes from the input length)
-> or a **fixed internal cap** unrelated to your call. For the resampler that
-> cap is 65,536, so:
+> One that takes the input's length answers for that block, so the buffer
+> follows the data:
 >
 > ```pycon
 > >>> from doppler.resample import Resampler
 > >>> r = Resampler(0.5)
-> >>> r.execute(np.ones(1024, np.complex64), out=np.empty(512, np.complex64))
+> >>> x = np.ones(1024, np.complex64)
+> >>> r.execute_max_out(len(x))
+> 513
+> >>> r.execute(x, out=np.empty(512, np.complex64))
 > Traceback (most recent call last):
 >     ...
-> ValueError: out has 512 elements, need >= 65536
+> ValueError: out has 512 elements, need >= 513
+> >>> r.execute(x, out=np.empty(513, np.complex64)).shape
+> (512,)
 > ```
 >
-> 512 KiB of buffer to receive 512 samples — 128× the data. The check is
-> correct given today's contract (without a per-call bound the binding cannot
-> know 512 is safe), but it means a ring slot or `mmap` window sized to the
-> data is rejected, which is exactly what `out=` exists to serve.
->
-> Until this is fixed, size placement buffers with
-> `max(obj.<method>_max_out(), n_in)` and accept the over-allocation, or use
-> the plain form for blocks whose cap is disproportionate. Tracked upstream
-> as just-makeit issue 607, which changes the contract to a per-call bound.
+> One that takes no length answers with a fixed number: 0 where the output
+> is never longer than the input, or a cap, 65,536 for `LO`, `NCO` and
+> `AWGN`. There a buffer needs `max(obj.<method>_max_out(), n)` elements for
+> a call of `n`, also when `n` is far below the cap; for short blocks the
+> plain form may serve you better.
 
 #### Reach for it for placement, or for determinism — not for speed
 

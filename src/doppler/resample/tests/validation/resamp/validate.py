@@ -34,7 +34,7 @@ from pathlib import Path
 import numpy as np
 
 from doppler.measure import ToneMeasure, dp_coherent_freq
-from doppler.resample import Resampler
+from doppler.resample import RateConverter, Resampler
 from doppler.tests._validation_common import Report, cli
 
 HERE = Path(__file__).parent
@@ -153,6 +153,7 @@ class Data:
     ctrl_accepts: list[str] = field(default_factory=list)
     ctrl_rejects: list[str] = field(default_factory=list)
     roundtrip: list[tuple[float, bool]] = field(default_factory=list)
+    room: list[tuple[str, float, int, int, bool]] = field(default_factory=list)
     bank_after: bool = False
     bank_before: bool = True
 
@@ -641,8 +642,43 @@ def characterise() -> Data:
     )
     R.md()
 
+    # ── the room a block needs ────────────────────────────────────
+    R.md("### 2.12 The room a block needs (C §26)")
+    R.md()
+    x = np.random.default_rng(2660).normal(size=(70_001, 2))
+    x = x.astype(np.float32).view(np.complex64).ravel()
+    for cls in (Resampler, RateConverter):
+        for rate in (0.1, 0.37, 1.0, 1.711, 4.0):
+            ref = cls(rate)
+            small = np.concatenate(
+                [ref.execute(x[i : i + 777]) for i in range(0, len(x), 777)]
+            )
+            # One buffer, sized before the first block, for two of them.
+            r = cls(rate)
+            half = (len(x) + 1) // 2
+            room = r.execute_max_out(half)
+            out = np.empty(room, np.complex64)
+            y = [r.execute(b, out=out).copy() for b in (x[:half], x[half:])]
+            same = np.array_equal(np.concatenate(y), small)
+            same = same and np.array_equal(cls(rate).execute(x), small)
+            d.room.append((cls.__name__, rate, room, len(y[0]), same))
+    R.table(
+        [
+            "class",
+            "rate",
+            f"room for {half:,}",
+            "written",
+            "every split agrees",
+        ],
+        [
+            [f"`{c}`", f"{r:g}", f"{m:,}", f"{n:,}", "yes" if s else "**no**"]
+            for c, r, m, n, s in d.room
+        ],
+    )
+    R.md()
+
     # ── C-ONLY ────────────────────────────────────────────────────
-    R.md("### 2.12 Claims the binding cannot reach (C-ONLY)")
+    R.md("### 2.13 Claims the binding cannot reach (C-ONLY)")
     R.md()
     R.md(
         "`Resampler` binds `execute`, `execute_ctrl`, `rate`, "
@@ -1009,6 +1045,14 @@ def limits(d: Data) -> None:
         all(ok for _, ok in d.roundtrip),
         "Serialized state resumes a split stream bit-exactly at every rate",
     )
+    for name in ("Resampler", "RateConverter"):
+        mine = [row for row in d.room if row[0] == name]
+        R.limit(
+            all(same and n <= m <= n + 2 for _, _, m, n, same in mine),
+            f"`{name}.execute_max_out(n)` is room for every block of up to n "
+            "samples, whatever blocks came before it, and at most two more "
+            "than it writes",
+        )
     R.limit(
         d.bank_after and not d.bank_before,
         "A bank passed in is copied: changing the array after the create "

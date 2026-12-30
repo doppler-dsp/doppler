@@ -2030,6 +2030,7 @@
 * **dp\_resamp\_execute\_ctrl\_push** ([**resamp\_core.h**](resamp__core_8h.md))
 * **dp\_resamp\_execute\_ctrl\_push\_pair** ([**resamp\_core.h**](resamp__core_8h.md))
 * **dp\_resamp\_execute\_ctrl\_push\_pos** ([**resamp\_core.h**](resamp__core_8h.md))
+* **dp\_resamp\_execute\_max\_out** ([**resamp\_core.h**](resamp__core_8h.md))
 * **dp\_resamp\_get\_actual\_rate** ([**resamp\_core.h**](resamp__core_8h.md))
 * **dp\_resamp\_get\_ctrl\_acc** ([**resamp\_core.h**](resamp__core_8h.md))
 * **dp\_resamp\_get\_ctrl\_lead** ([**resamp\_core.h**](resamp__core_8h.md))

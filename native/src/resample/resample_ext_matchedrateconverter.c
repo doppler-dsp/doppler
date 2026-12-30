@@ -159,14 +159,23 @@ MatchedRateConverterObj_init (MatchedRateConverterObject *self, PyObject *args,
 
 static PyObject *
 MatchedRateConverterObj_execute_max_out (MatchedRateConverterObject *self,
-                                         PyObject *Py_UNUSED (ignored))
+                                         PyObject                   *args)
 {
   if (!self->handle)
     {
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  return PyLong_FromSize_t (dp_RateConverter_execute_max_out (self->handle));
+  Py_ssize_t x_len = 0;
+  if (!PyArg_ParseTuple (args, "n", &x_len))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromSize_t (
+      dp_RateConverter_execute_max_out (self->handle, (size_t)x_len));
 }
 
 static PyObject *
@@ -223,10 +232,9 @@ MatchedRateConverterObj_execute (MatchedRateConverterObject *self,
           PyErr_SetString (PyExc_RuntimeError, "destroyed");
           return NULL;
         }
-      size_t _omax    = dp_RateConverter_execute_max_out (self->handle);
-      size_t _min_cap = _omax > (size_t)PyArray_SIZE (x_arr)
-                            ? _omax
-                            : ((size_t)PyArray_SIZE (x_arr));
+      size_t _omax = dp_RateConverter_execute_max_out (
+          self->handle, (size_t)PyArray_SIZE (x_arr));
+      size_t _min_cap = _omax;
       if (_cap < _min_cap)
         {
           PyErr_Format (PyExc_ValueError, "out has %zu elements, need >= %zu",
@@ -287,9 +295,9 @@ MatchedRateConverterObj_execute (MatchedRateConverterObject *self,
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
-  size_t _cap  = dp_RateConverter_execute_max_out (self->handle);
-  if (!_cap || _cap < _need)
-    _cap = _need;
+  size_t _cap  = dp_RateConverter_execute_max_out (
+      self->handle, (size_t)PyArray_SIZE (x_arr));
+  (void)_need;
   size_t _adim_need = (size_t)(_cap);
   if (_adim_need > (size_t)NPY_MAX_INTP)
     {
@@ -1232,18 +1240,32 @@ static PyMethodDef MatchedRateConverterObj_methods[] = {
     ">>> y.shape, y.dtype\n"
     "((512,), dtype('complex64'))\n" },
   { "execute_max_out", (PyCFunction)MatchedRateConverterObj_execute_max_out,
-    METH_NOARGS,
-    "execute_max_out() -> int\n"
+    METH_VARARGS,
+    "execute_max_out(x_len) -> int\n"
     "\n"
-    "Upper bound on execute output for a standard 65536-sample block.\n"
+    "Samples to allocate for one execute() of x_len inputs.\n"
     "\n"
-    "Returns (size_t)(65536 * max(rate, 1.0)) + 2. The Python extension uses\n"
-    "this to pre-allocate the output buffer on the first execute call.\n"
+    "With this much room a call converts the whole block; with less, the\n"
+    "rest of the block's output is lost. A buffer sized once serves every\n"
+    "block up to that length until the rate changes. On a matched converter,\n"
+    "ask again after a steered call: it can leave a sample whose output the\n"
+    "next block gives. It is counted through the stages the converter runs.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "x_len : int\n"
+    "    Input samples of the longest block.\n"
     "\n"
     "Returns\n"
     "-------\n"
     "int\n"
-    "    Output capacity in samples.\n" },
+    "    Output capacity in samples; 0 for an empty block.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.resample import RateConverter\n"
+    ">>> RateConverter(rate=2.0).execute_max_out(1000)\n"
+    "2000\n" },
   { "execute_ctrl", (PyCFunction)(void *)MatchedRateConverterObj_execute_ctrl,
     METH_VARARGS | METH_KEYWORDS,
     "execute_ctrl(x, ctrl, out) -> ndarray\n"

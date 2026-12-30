@@ -64,6 +64,18 @@ input does see it: at 11 million ticks a second the bound is one sample in
 The control forms take a step from the asked rate and the control at each
 output, and the actual rate does not describe them.
 
+**The same step says how much room a block needs.**
+`dp_resamp_execute_max_out(r, n)` counts the ticks that load `n` inputs from
+phase 0, `ceil(n * 2^32 / step)`: a later phase is nearer its next load and
+emits no more. The decimator stops offering input once `out` is full, so there
+the last input needs a place free even when it emits nothing. Both hold for any
+phase, so a caller sizes one buffer before the first block and keeps it until
+the rate changes. `dp_RateConverter_execute_max_out()` passes the length through
+its stages and asks the resampler for the last one. A matched converter's last
+stage runs on the control port, where a steered call can leave a sample ahead of
+its request. The next block then owes that sample's output too, so its caller
+asks again after a steered call.
+
 ```
                                   ┌────────────────────────────┐
                                   │   Polyphase filter bank    │

@@ -14,6 +14,7 @@ Run:  python -m doppler.examples.async_dsss_own_link
 
 from __future__ import annotations
 
+# --8<-- [start:link]
 import numpy as np
 
 from doppler.dsss import AsyncDsssReceiver
@@ -26,7 +27,6 @@ from doppler.wfm import (
     field_bits,
 )
 
-# --8<-- [start:link]
 # The link's own numbers.
 CARRIER_HZ = 2.25e9
 CODE = PN(length=11).generate(2047)  # one 0 or 1 a chip
@@ -34,7 +34,7 @@ CHIP_RATE = 5e6  # chips a second
 SYMBOL_RATE = 2000.0  # at most one symbol a code period
 SAMPLE_RATE = 10e6  # what your radio gives, at least one sample a chip
 
-# The weakest signal to decode. Lower finds weaker signals, and takes longer.
+# The weakest signal to lock to. Lower finds weaker signals, and takes longer.
 WEAKEST_ESN0_DB = 8.0
 CN0_DBHZ = WEAKEST_ESN0_DB + 10 * np.log10(SYMBOL_RATE)
 

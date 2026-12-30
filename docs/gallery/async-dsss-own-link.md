@@ -44,7 +44,7 @@ An async DSSS link of your own
 ```
 
 What is not named here can stay as it is. If a set of numbers cannot work, the
-receiver is not created, and the error says which one to change.
+receiver is not created, and the error lists what each number has to satisfy.
 
 ## Run it
 

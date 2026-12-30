@@ -191,9 +191,9 @@ make -C example-projects/uno-q PREFIX=$HOME/.local run
 
 **Tuning.** `-march=native` does nothing on this board: GCC does not know the
 core and resolves it to plain `armv8-a+crc+crypto` with no tuning. A
-`-mcpu=cortex-a53` build is no longer worth the trouble: over 380 of
-doppler's benchmark rows it was 1.02 times as fast on average. If your own
-code gains from it, build doppler the same way, from its root:
+`-mcpu=cortex-a53` build is no longer worth the trouble: on average doppler's
+benchmarks run about as fast without it. If your own code gains from it,
+build doppler the same way, from its root:
 
 <!-- docs-snippet: cwd=. -->
 

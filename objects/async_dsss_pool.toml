@@ -296,6 +296,11 @@ params = [
 ]
 
 [[async_dsss_pool.methods]]
+name = "end"
+arg_type = "void"
+return_type = "void"
+
+[[async_dsss_pool.methods]]
 name = "fer"
 arg_type = "void"
 return_type = "dp_rate_interval_t"

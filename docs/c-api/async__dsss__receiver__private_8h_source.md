@@ -45,6 +45,9 @@ void dp__async_dsss_receiver_gather_frames (
 
 void dp__async_dsss_receiver_release (dp_async_dsss_receiver_state_t *state);
 
+void dp__async_dsss_receiver_end_after (dp_async_dsss_receiver_state_t *state,
+                                        const float _Complex *x, size_t x_len);
+
 int dp_async_dsss_receiver_set_pooled (dp_async_dsss_receiver_state_t *state,
                                        bool on);
 

@@ -88,6 +88,7 @@ _AsyncDsssPool_  _N AsyncDsssReceivers on one stream under a controller (docs/de
 |  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create\_ccsds415**](#function-dp_async_dsss_pool_create_ccsds415) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double carrier\_freq\_hz, double fade\_hold\_s, int threads, bool refine, double sample\_rate, double symbol\_rate, const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, int max\_errors, size\_t target\_errors, double conf, const char \*\* why) <br>_Receive several satellites' CCSDS 415.1-B-1 links at once and read their frames, with only the settings that link leaves open: the_ `Ccsds415Pool` _view (_[_**doppler/ccsds/ccsds\_415.h**_](ccsds__415_8h.md) _)._ |
 |  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create\_why**](#function-dp_async_dsss_pool_create_why) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double fade\_hold\_s, bool reacquire, const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, double doppler\_rate, int threads, bool refine, int max\_errors, size\_t target\_errors, double conf, const char \*\* why) <br>_Receive several satellites' CCSDS 415.1-B-1 links at once and read their frames:_ `AsyncDsssPool(code)` _is the whole call._ |
 |  void | [**dp\_async\_dsss\_pool\_destroy**](#function-dp_async_dsss_pool_destroy) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Destroy a pool and every receiver._  |
+|  void | [**dp\_async\_dsss\_pool\_end**](#function-dp_async_dsss_pool_end) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_The recording is over: bring out what is still inside, and make every receiver's good\_frames(), bad\_frames() and fer() final._  |
 |  int | [**dp\_async\_dsss\_pool\_enough**](#function-dp_async_dsss_pool_enough) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver) <br>_Non-zero once one receiver has counted_ `target_errors` _bad frames, enough for its fer() to be a good estimate._ |
 |  [**dp\_rate\_interval\_t**](structdp__rate__interval__t.md) | [**dp\_async\_dsss\_pool\_fer**](#function-dp_async_dsss_pool_fer) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver) <br>_One receiver's frame error rate, with its exact interval:_ [_**dp\_async\_dsss\_receiver\_fer()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_fer) _, a lower limit._ |
 |  size\_t | [**dp\_async\_dsss\_pool\_frame\_bits**](#function-dp_async_dsss_pool_frame_bits) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver, size\_t i, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_The whole frame, decoded, as_ [_**dp\_async\_dsss\_receiver\_frame\_bits()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_frame_bits) _gives it._ |
@@ -166,7 +167,7 @@ The pool owns one search and N receivers that each hold one signal (docs/design/
 
 * **One search, while any receiver is idle.** push() feeds each whole code period to the search first, its tiles across the workers, and only while some receiver is idle: with every receiver holding there is nobody to hand a detection to, so it stops, and a fresh search starts on the period one is free.
 * **Then the receivers, in parallel.** The same periods go to every receiver, one per task on the `dp_parallel` workers when at least two hold a signal (idle ones cost nothing, so they run inline). A receiver touches only its own state, so the result does not depend on the thread count: one thread and N give the same bytes.
-* **Then the controller, serially, once a group of DP\_ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN code periods.** A receiver is fed exactly one code period (`code_len * sample_rate / chip_rate` samples, its floor when that is not whole) per call, the search and the receivers a group of those periods at a time, the workers joined once a group, on the grid of the pool's sample count from create or reset; push() keeps what is left past the last whole group and feeds it with the next push. Every call and every controller step is then a position in the stream, not a call boundary, so any blocking of one stream gives the same receivers, the same releases and the same symbols. The cost is latency: up to one group of a push waits for the next, and a release or a seed comes up to a group's periods less one after the period that called for it. It reads every receiver's status() and:
+* **Then the controller, serially, once a group of DP\_ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN code periods.** A receiver is fed exactly one code period (`code_len * sample_rate / chip_rate` samples, its floor when that is not whole) per call, the search and the receivers a group of those periods at a time, the workers joined once a group, on the grid of the samples pushed since create, reset or end; push() keeps what is left past the last whole group and feeds it with the next push. Every call and every controller step is then a position in the stream, not a call boundary, so any blocking of one stream gives the same receivers, the same releases and the same symbols. The cost is latency: up to one group of a push waits for the next, and a release or a seed comes up to a group's periods less one after the period that called for it. It reads every receiver's status() and:
   * **releases the lost.** A receiver whose release rule fired (the emitter left, or the seed never locked) goes back to idle, and `released_lost` counts it. With `reacquire` the receiver lets go by itself, on its symbol lock alone; without it, it is lost once both lock flags are down, and the controller resets it.
   * **resolves duplicates.** Two receivers that hold a signal (refining or tracking) within one chip of each other's code phase, circularly, hold the same signal. The one that keeps it is the one tracking over the one refining, then the one in its state longer (status().state\_samples: the first to lock), then the higher status().cn0\_dbhz\_est  the C/N0 the search estimated at its seed, not a live one: the receiver keeps none while tracking  then the lower index. The other is reset to idle.
   * **releases ghosts.** A receiver can take a strong emitter's Doppler-offset sidelobe, hundreds of chips from the emitter's own phase, where the duplicate key cannot see it: it despreads the emitter's own data. Two of its traits give it away together (doppler#2529), each over the same trailing window of [**DP\_ASYNC\_DSSS\_POOL\_GHOST\_WINDOW\_S**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_ghost_window_s) of whole code periods, both receivers tracking throughout:
@@ -563,6 +564,61 @@ void dp_async_dsss_pool_destroy (
 
 
 * `state` May be NULL. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_pool\_end 
+
+_The recording is over: bring out what is still inside, and make every receiver's good\_frames(), bad\_frames() and fer() final._ 
+```C++
+void dp_async_dsss_pool_end (
+    dp_async_dsss_pool_state_t * state
+) 
+```
+
+
+
+[**dp\_async\_dsss\_receiver\_end()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_end) on each receiver that holds a signal, after the samples push() was still holding back. Read frames() once more after it. Every receiver is then free, and the counts go on; what is pushed next is searched afresh.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.ccsds import ccsds415_chip_rate
+>>> from doppler.dsss import AsyncDsssPool
+>>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+>>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+>>> fs = 2 * ccsds415_chip_rate(2.2e9)
+>>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+>>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+...            data_code=code, frame=frame, data=data)
+>>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)
+>>> n = int(4 * frame.nbits / 3000 * fs)      # four frames, no more
+>>> _ = pool.push(tx.steps(n))
+>>> len(pool.frames(0))
+2
+>>> pool.end()
+>>> np.packbits(pool.frame_data(0, 0)).tobytes()  # the last one
+b'GH'
+>>> pool.good_frames(0), pool.bad_frames(0)
+(3, 0)
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
 
 
 
@@ -1926,7 +1982,7 @@ Most receivers a pool runs: one pick per peak a dwell reports ([**DP\_ASYNC\_DSS
 
 
 
-Code periods the receivers step between joins: push() feeds the search and every receiver M periods at a time, on a grid of M periods counted from create or reset, each receiver call still one period, and the controller runs once at the end of each M (async-dsss-receiver.md §5). Joining once a period cost about 18 of the pool's 60 ns a sample at the 415.1-B-1 point (nine receivers tracking, the search running), so fewer joins is the pool's main cost lever. At 16: `make bench-ab A=967275d78` (its commit, 3b41f5dd1), the push row at 415.1 with K = 9 and 16 threads: 54 to 43.5 ns a sample at 2.2 GHz and 66 to 43.2 at 2.8 GHz, on one host (the dev box), with a CONFIRM run and no row slower in both. The size is that measurement's, not derived (doppler#2778). 
+Code periods the receivers step between joins: push() feeds the search and every receiver M periods at a time, on a grid of M periods counted from create, reset or end, each receiver call still one period, and the controller runs once at the end of each M (async-dsss-receiver.md §5). Joining once a period cost about 18 of the pool's 60 ns a sample at the 415.1-B-1 point (nine receivers tracking, the search running), so fewer joins is the pool's main cost lever. At 16: `make bench-ab A=967275d78` (its commit, 3b41f5dd1), the push row at 415.1 with K = 9 and 16 threads: 54 to 43.5 ns a sample at 2.2 GHz and 66 to 43.2 at 2.8 GHz, on one host (the dev box), with a CONFIRM run and no row slower in both. The size is that measurement's, not derived (doppler#2778). 
 
 
         

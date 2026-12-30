@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 import doppler.dsss as dsss
@@ -20,7 +21,7 @@ from doppler.dsss import (
     Ccsds415Pool,
     Ccsds415Receiver,
 )
-from doppler.dsss.tests._frames import CODE, FC, FRAME, Got, sent
+from doppler.dsss.tests._frames import CODE, FC, FRAME, SYMBOL, Got, sent
 from doppler.wfm import Ccsds415Frame
 
 
@@ -43,6 +44,21 @@ def test_the_pool_reads_what_was_sent():
     assert pool.frames(2).size == 0  # past the pool
     with pytest.raises(ValueError, match="no receiver of that number"):
         pool.frame_data(2, 0)
+
+
+@pytest.mark.parametrize("cls", [Ccsds415Receiver, Ccsds415Pool])
+def test_end_gives_out_the_last_frame(cls):
+    s = sent()
+    pool = cls is Ccsds415Pool
+    one = {"n_receivers": 1} if pool else {}
+    who = [0] if pool else []
+    rx = cls(CODE, carrier_freq_hz=FC, frame=FRAME, **one)
+    (rx.push if pool else rx.steps)(s.x)
+    rx.end()
+    (f,) = rx.frames(*who)
+    assert np.array_equal(rx.frame_data(*who, 0), s.data[-1])
+    assert abs(int(f["at"]) - s.at[-1]) < SYMBOL
+    assert rx.fer(*who).errors == 0
 
 
 def test_no_frame_reads_none_and_refuses_the_settings():

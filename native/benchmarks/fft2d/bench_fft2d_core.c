@@ -217,6 +217,123 @@ bench_small (jm_bench_t *b)
     dp_fft2d_destroy (p[s]);
 }
 
+/* A map brought up to date by new rows.  Each call brings NEW_ROWS rows of a
+   64-row grid; the other rows keep the transform an earlier call made of
+   them.  Three rows a grid, all counted in the samples the call brings:
+     new_rows       those rows alone, one dp_fft_execute_many_cf32 call;
+     new_rows_cols  the same, then every column: the map as it now stands;
+     new_rows_grid  the whole grid again by dp_fft2d_execute_cf32, which is
+                    what keeping the old rows saves.
+   A call is under a microsecond to a few hundred, so a timing is REPS calls,
+   each on the next NEW_ROWS rows.  Before timing, the kept map is compared
+   with the whole grid's transform: two different answers have no ratio. */
+#define NEW_NY 64
+#define NEW_ROWS 4
+#define NEW_REPS 64
+#define NEW_IT 60
+static const size_t new_nx[] = { 64, 128 };
+#define N_NEW (sizeof new_nx / sizeof *new_nx)
+enum
+{
+  NEW_ROWS_ONLY,
+  NEW_ROWS_COLS,
+  NEW_ROWS_GRID,
+  N_NEW_KIND
+};
+static const char *const new_name[N_NEW_KIND]
+    = { "new_rows", "new_rows_cols", "new_rows_grid" };
+
+static void
+bench_new_rows (jm_bench_t *b)
+{
+  static double t[N_NEW][N_NEW_KIND][NEW_IT];
+  static float _Complex x[NEW_NY * 128], kept[N_NEW][NEW_NY * 128],
+      map[NEW_NY * 128], ref[NEW_NY * 128];
+  dp_fft_state_t *rows[N_NEW], *cols = dp_fft_create (NEW_NY, FFT_FORWARD, 1);
+  dp_fft2d_state_t *grid[N_NEW];
+  char              name[64];
+  for (size_t i = 0; i < NEW_NY * 128; i++)
+    x[i] = (float)(cos (0.031 * (double)i) + 0.5 * cos (0.211 * (double)i))
+           + (float)sin (0.017 * (double)i) * I;
+  for (size_t s = 0; s < N_NEW; s++)
+    {
+      const size_t    nx = new_nx[s], n = NEW_NY * nx;
+      const ptrdiff_t step = (ptrdiff_t)nx;
+      rows[s]              = dp_fft_create (nx, FFT_FORWARD, 1);
+      grid[s]              = dp_fft2d_create (NEW_NY, nx, FFT_FORWARD, 1);
+      if (!rows[s] || !cols || !grid[s])
+        exit (1);
+      for (size_t at = 0; at < NEW_NY; at += NEW_ROWS)
+        dp_fft_execute_many_cf32 (rows[s], x + at * nx, nx, NEW_ROWS, 1, step,
+                                  NULL, kept[s] + at * nx, 1, step,
+                                  NEW_ROWS * nx);
+      dp_fft_execute_many_cf32 (cols, kept[s], NEW_NY, nx, step, 1, NULL, map,
+                                step, 1, n);
+      dp_fft2d_execute_cf32 (grid[s], x, n, ref, n);
+      double err = 0.0, all = 0.0;
+      for (size_t i = 0; i < n; i++)
+        {
+          err += pow (cabs ((double _Complex)map[i] - ref[i]), 2.0);
+          all += pow (cabs ((double _Complex)ref[i]), 2.0);
+        }
+      /* a float transform's own rounding is near 1e-7 of the map's rms */
+      if (!(err < 1e-10 * all))
+        {
+          (void)fprintf (stderr,
+                         "new_rows[%dx%zu]: the kept map is not the "
+                         "grid's transform\n",
+                         NEW_NY, nx);
+          exit (1);
+        }
+    }
+  for (int r = 0; r < NEW_IT; r++)
+    for (size_t s = 0; s < N_NEW; s++)
+      for (int k = 0; k < N_NEW_KIND; k++)
+        {
+          const size_t    nx = new_nx[s], n = NEW_NY * nx;
+          const ptrdiff_t step = (ptrdiff_t)nx;
+          const uint64_t  t0   = jm_bench_now_ns ();
+          for (size_t q = 0; q < NEW_REPS; q++)
+            {
+              const size_t at = q * NEW_ROWS % NEW_NY * nx;
+              if (k == NEW_ROWS_GRID)
+                {
+                  dp_fft2d_execute_cf32 (grid[s], x, n, map, n);
+                  continue;
+                }
+              dp_fft_execute_many_cf32 (rows[s], x + at, nx, NEW_ROWS, 1, step,
+                                        NULL, kept[s] + at, 1, step,
+                                        NEW_ROWS * nx);
+              if (k == NEW_ROWS_COLS)
+                dp_fft_execute_many_cf32 (cols, kept[s], NEW_NY, nx, step, 1,
+                                          NULL, map, step, 1, n);
+            }
+          t[s][k][r] = jm_bench_elapsed_sec (t0, jm_bench_now_ns ());
+        }
+  for (size_t s = 0; s < N_NEW; s++)
+    for (int k = 0; k < N_NEW_KIND; k++)
+      {
+        (void)snprintf (name, sizeof name, "%s[%d of %dx%zu]", new_name[k],
+                        NEW_ROWS, NEW_NY, new_nx[s]);
+        dp_bench_record (b, name, t[s][k], NEW_IT,
+                         NEW_REPS * NEW_ROWS * new_nx[s], "sample");
+      }
+  printf ("\n  %d new rows a call on a %d-row grid, us a call (least of %d "
+          "timings):\n",
+          NEW_ROWS, NEW_NY, NEW_IT);
+  for (size_t s = 0; s < N_NEW; s++)
+    {
+      printf ("    %d x %-3zu", NEW_NY, new_nx[s]);
+      for (int k = 0; k < N_NEW_KIND; k++)
+        printf ("  %s %.2f", new_name[k],
+                1e6 * dp_bench_min (t[s][k], NEW_IT) / NEW_REPS);
+      printf ("\n");
+      dp_fft_destroy (rows[s]);
+      dp_fft2d_destroy (grid[s]);
+    }
+  dp_fft_destroy (cols);
+}
+
 /* ── an instance's workers ─────────────────────────────────────────────
  * FFT2D's passes split across nthreads (dp_fft2d_create()): the full grids
  * (512 x 512, 1024 x 1024, the refinement's 128 x 1024) at 2, 4 and every
@@ -572,6 +689,7 @@ main (void)
 
   bench_separable (&_bench);
   bench_small (&_bench);
+  bench_new_rows (&_bench);
   bench_threads (&_bench);
 
   for (int s = 0; s < N_SHAPE; s++)

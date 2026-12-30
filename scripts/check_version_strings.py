@@ -48,9 +48,12 @@ LINK_PIN = re.compile(
     r"https://github\.com/doppler-dsp/doppler/(?:blob|tree)/v\d+\.\d+\.\d+/"
 )
 
-# Delimiters of a generated version region -- see scripts/gen_doc_versions.py.
-DOC_VERSION_START = "<!-- doc-version:start -->"
-DOC_VERSION_END = "<!-- doc-version:end -->"
+# Delimiters of the generated regions a version may stand in, each held by its
+# own --check: scripts/gen_doc_versions.py's, and scripts/bench_board.py's
+# table, whose columns name the version they were measured at.
+REGIONS = ("doc-version", "board-table")
+REGION_START = tuple(f"<!-- {name}:start -->" for name in REGIONS)
+REGION_END = tuple(f"<!-- {name}:end -->" for name in REGIONS)
 
 
 def current_version() -> str:
@@ -136,20 +139,19 @@ def main() -> int:
 
     hits: list[str] = []
     for page in pages:
-        # Lines inside a `doc-version` region are GENERATED from
-        # pyproject.toml by scripts/gen_doc_versions.py and gated by its
-        # own --check, so they are the one place the current version is
-        # allowed to appear literally. Without this the two gates
-        # contradict each other: one requires the version, the other
-        # forbids it, and there is no tree that satisfies both.
+        # Lines inside one of REGIONS are GENERATED and gated by their
+        # generator's own --check, so they are the one place the current
+        # version is allowed to appear literally. Without this the two
+        # gates contradict each other: one requires the version, the
+        # other forbids it, and there is no tree that satisfies both.
         generated = False
         for lineno, line in enumerate(
             page.read_text(encoding="utf-8").splitlines(), start=1
         ):
-            if DOC_VERSION_START in line:
+            if any(mark in line for mark in REGION_START):
                 generated = True
                 continue
-            if DOC_VERSION_END in line:
+            if any(mark in line for mark in REGION_END):
                 generated = False
                 continue
             if generated:

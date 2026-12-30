@@ -64,3 +64,24 @@ def test_doppler_version_in_prose_is_refused(line):
 )
 def test_another_tools_version_or_a_longer_number_passes(line):
     assert not gate.claims_version(line, V)
+
+
+@pytest.mark.parametrize("region", ["doc-version", "board-table"])
+def test_a_generated_region_may_name_the_version(
+    tmp_path, monkeypatch, capsys, region
+):
+    """Its generator holds it. The lines around it are still prose."""
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (tmp_path / "README.md").write_text("no version\n", encoding="utf-8")
+    monkeypatch.setattr(gate, "ROOT", tmp_path)
+    monkeypatch.setattr(gate, "DOCS", docs)
+    monkeypatch.setattr(gate, "current_version", lambda: V)
+    inside = (
+        f"<!-- {region}:start -->\n| board, v{V} |\n<!-- {region}:end -->\n"
+    )
+    (docs / "page.md").write_text(inside, encoding="utf-8")
+    assert gate.main() == 0
+    (docs / "page.md").write_text(f"{inside}\nIt is {V}.\n", encoding="utf-8")
+    assert gate.main() == 1
+    assert "page.md:5:" in capsys.readouterr().err

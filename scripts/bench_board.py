@@ -22,12 +22,12 @@ find nothing in their way. Commit it as
 
 ``page`` runs anywhere::
 
-    make bench-board-docs
+    make bench-board-docs        # part of make bench-docs
 
 It writes the table between the page's markers, and every measured row to
 ``benchmarks/boards/cortex-a53/README.md``. The desktop column is the newest
-release under ``benchmarks/published``. ``--check`` fails when either file is
-not what the measurements say.
+release under ``benchmarks/published``. ``--check`` (part of
+``make docs-check``) fails when either file is not what the measurements say.
 """
 
 from __future__ import annotations

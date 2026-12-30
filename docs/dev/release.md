@@ -228,9 +228,10 @@ make bench-board VERSION=X.Y.Z   # writes build/bench-board/portable.json
 ```
 
 Copy that file to `benchmarks/boards/cortex-a53/portable.json` in the
-checkout of the `bench/vX.Y.Z` branch and run `make bench-board-docs` there,
-after the published set is in place: the page's desktop column is the newest
-published set's. Commit the file with the pages it changes.
+checkout of the `bench/vX.Y.Z` branch and run `make bench-docs` there, after
+the published set is in place: the page's desktop column is the newest
+published set's. `make docs-check` refuses a page that is not what the two
+files say.
 
 `make threads-record` re-measures what a worker thread costs, for the tables
 of [Threads](../guide/threads.md), at the same checked-out commit. It is

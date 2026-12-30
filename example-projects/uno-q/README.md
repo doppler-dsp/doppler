@@ -190,12 +190,10 @@ make -C example-projects/uno-q PREFIX=$HOME/.local run
 ```
 
 **Tuning.** `-march=native` does nothing on this board: GCC does not know the
-core and resolves it to plain `armv8-a+crc+crypto` with no tuning. The
-Cortex-A53 scheduling model is what helps, because the core is in-order.
-Across 63 of doppler's C benchmarks, measured alternately against a portable
-build, a `-mcpu=cortex-a53` build was slower on none by more than the ±5%
-run-to-run noise, and faster on 13, by up to 32% on multiply-accumulate loops
-(real FIR +25–32%). To build doppler that way, from its root:
+core and resolves it to plain `armv8-a+crc+crypto` with no tuning. A
+`-mcpu=cortex-a53` build is no longer worth the trouble: over 380 of
+doppler's benchmark rows it was 1.02 times as fast on average. If your own
+code gains from it, build doppler the same way, from its root:
 
 <!-- docs-snippet: cwd=. -->
 
@@ -207,52 +205,80 @@ make package-c PREFIX=$HOME/.local CMAKE_ARGS=-DCMAKE_C_FLAGS=-mcpu=cortex-a53
 8.3× real time at 2.4 MSa/s (portable build). The desktop x86-64 machine
 used for comparison ran it at 275 MSa/s.
 
-**Benchmarks of the 2-D correlation detector and its parts.** `make bench`
-times them through doppler's installed public API (`bench.c`), single
-thread, and prints a table in this shape; re-run it on your board or build
-(`make bench PREFIX=$HOME/.local-a53 CPU_FLAGS=-mcpu=cortex-a53`). Each case
-reports its fastest of 60 rounds. The UNO Q columns were measured on
-2026-10-04 with the release current on that date, CPU governor `schedutil`. "Portable" is the
-default build; "A53" adds `-mcpu=cortex-a53` (see Tuning).
+**What doppler does on this board.** Every rate is in millions of samples a
+second, on one core unless the row names threads. An RTL-SDR sends 2.4. Rates
+count the samples that go in; `LO` alone, which has no input, counts those
+that come out. The numbers are the library's own benchmarks; the desktop is
+an AMD Ryzen AI 9 465. Every row measured on the board is in
+`boards/cortex-a53` of
+[doppler's benchmarks](https://github.com/doppler-dsp/doppler/tree/v0.95.0/benchmarks).
 
-The last column is doppler's published portable build for that release on an AMD
-Ryzen AI 9 465 (governor `performance`, boost on, pinned to the fastest
-cores; [`benchmarks/published/`](https://github.com/doppler-dsp/doppler/tree/v0.95.0/benchmarks/published)),
-from the library's own benchmarks rather than `bench.c`.
+<!-- board-table:start -->
 
-| algorithm                         | case                      | UNO Q portable | UNO Q A53   | Ryzen AI 9 465 |
-| --------------------------------- | ------------------------- | -------------- | ----------- | -------------- |
-| `detector2d` (corr + ring + peak) | 16 × 1024 bins            | 6.4 MSa/s      | 6.4 MSa/s   | 100.2 MSa/s    |
-|                                   | 128 × 128 bins            | 6.7 MSa/s      | 6.6 MSa/s   | 162.9 MSa/s    |
-| `corr2d`                          | 16 × 2046, single-row ref | 3.1 MSa/s      | 3.1 MSa/s   | 76.0 MSa/s     |
-|                                   | 16 × 2046, multi-row ref  | 2.5 MSa/s      | 2.5 MSa/s   | 60.9 MSa/s     |
-| `fft2d` (cf32, forward)           | 256 × 256                 | 11.0 Mbin/s    | 11.3 Mbin/s | 390.3 Mbin/s   |
-|                                   | 16 × 4096                 | 10.9 Mbin/s    | 10.6 Mbin/s | 223.8 Mbin/s   |
-| `fft` (cf32, forward)             | n = 256                   | 67.8 Mbin/s    | 69.7 Mbin/s | 686.6 Mbin/s   |
-|                                   | n = 4096                  | 34.3 Mbin/s    | 33.6 Mbin/s | 683.8 Mbin/s   |
-|                                   | n = 65536                 | 6.7 Mbin/s     | 6.8 Mbin/s  | 551.8 Mbin/s   |
-| `fir`, real taps                  | 15 taps                   | 24.9 MSa/s     | 32.1 MSa/s  | 393.7 MSa/s    |
-|                                   | 63 taps                   | 7.2 MSa/s      | 9.5 MSa/s   | 91.1 MSa/s     |
-|                                   | 255 taps                  | 1.9 MSa/s      | 2.5 MSa/s   | 17.5 MSa/s     |
-| `fir`, complex taps               | 15 taps                   | 10.7 MSa/s     | 11.2 MSa/s  | 168.3 MSa/s    |
-|                                   | 63 taps                   | 3.0 MSa/s      | 3.0 MSa/s   | 56.7 MSa/s     |
-|                                   | 255 taps                  | 0.8 MSa/s      | 0.8 MSa/s   | 17.0 MSa/s     |
+| MSa/s                                   | UNO Q, v0.96.0 | desktop, v0.95.0 |
+| --------------------------------------- | -------------: | ---------------: |
+| **Converters**                          |                |                  |
+| `U8ToF32`, `shift`                      |          1,249 |           13,977 |
+| `I16ToF32`                              |            998 |           17,871 |
+| **Oscillator and mixer**                |                |                  |
+| `LO`                                    |           74.4 |            2,553 |
+| `LO`, mixing a block down               |            176 |            2,896 |
+| **FIR filter**                          |                |                  |
+| 15 real taps                            |           42.6 |              738 |
+| 15 complex taps                         |           28.4 |              355 |
+| 63 real taps                            |           12.7 |              199 |
+| 63 complex taps                         |            8.5 |             90.6 |
+| 255 real taps                           |            3.5 |             50.8 |
+| 255 complex taps                        |            2.2 |             22.7 |
+| **Rate change, `RateConverter`**        |                |                  |
+| to 1/2                                  |           26.8 |              407 |
+| to 1/4                                  |           18.1 |              275 |
+| to 1/8                                  |           78.4 |              765 |
+| to 1/10                                 |           63.6 |              637 |
+| to 1/3                                  |           50.2 |              581 |
+| to 2x                                   |            8.3 |             80.7 |
+| **`FFT`**                               |                |                  |
+| 256 points                              |           67.1 |              688 |
+| 1,024 points                            |           60.9 |              857 |
+| 4,096 points                            |           44.6 |              687 |
+| 16,384 points                           |           30.0 |              616 |
+| 65,536 points                           |            7.4 |              546 |
+| **`FFT2D`**                             |                |                  |
+| 64 x 64                                 |           30.7 |              508 |
+| 64 x 128                                |           29.3 |              490 |
+| 256 x 256                               |           16.6 |              444 |
+| 512 x 512                               |           12.9 |              262 |
+| **4,096 columns of a 256 x 4,096 grid** |                |                  |
+| a loop, one column a call               |            4.9 |             42.8 |
+| one batched call                        |           26.8 |              670 |
+| one batched call, 2 threads             |           51.7 |            1,136 |
+| one batched call, 4 threads             |           95.7 |            2,309 |
+| **4 new rows a call, 64 x 64**          |                |                  |
+| the 4 rows alone                        |           71.0 |                — |
+| the 4 rows, then all columns            |            3.2 |                — |
+| the whole grid again                    |            2.0 |                — |
+| **4 new rows a call, 64 x 128**         |                |                  |
+| the 4 rows alone                        |           66.1 |                — |
+| the 4 rows, then all columns            |            3.2 |                — |
+| the whole grid again                    |            1.9 |                — |
 
-How to read it:
+<!-- board-table:end -->
 
-- **The detector runs about 2.7× faster than the dongle's 2.4 MSa/s on one
-    core**, in either shape. `detector2d` is the `corr2d` transform plus a
-    ring, a peak search and a noise estimate; the shape (16 × 1024 against
-    128 × 128) moves it by under 10%. One UNO Q core is 16–24× slower than a
-    Ryzen core on it.
-- **The A53 build helps the real-tap FIR and little else.** Real-tap FIR
-    gained 29–32% at every length; complex taps, the FFTs, `corr2d` and the
-    detector did not move beyond run-to-run noise (about 5%).
-- **A real-tap FIR costs 2.3–3.2× less per sample than a complex-tap one** on
-    the same coefficients, so give a symmetric real filter real taps.
-- **The `fft` n = 4096 row differs from doppler's own `bench_fft_core`**
-    (22 Mbin/s there, 34 here). The cause wasn't investigated, so compare
-    columns within one table rather than across tools.
+**Many columns, one call.** Transforming the columns of a grid one at a time
+is slow, because each column's samples lie far apart in memory. One call for
+all of them is 5 times faster here and 16 times on the desktop:
+`execute_many_cf32(x, axis=0)` in Python, `dp_fft_execute_many_cf32()` in C
+([guide: Many transforms along one axis](https://doppler-dsp.github.io/doppler/guide/fft/#many-transforms-along-one-axis)).
+
+**A grid that gains a few rows at a time.** Keep the rows already
+transformed, transform the new ones and redo the columns: 1.6 times faster
+than the whole grid again. These rows count the new samples only
+([guide: A window that slides a row at a time](https://doppler-dsp.github.io/doppler/guide/fft/#a-window-that-slides-a-row-at-a-time)).
+
+**On your own board**, from doppler's root: `make bench-board VERSION=X.Y.Z`
+measures all of this in about 10 minutes, plus the build. `make bench` in
+this folder times the 2-D correlation detector and its parts through the
+installed library.
 
 **Board notes:**
 

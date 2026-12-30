@@ -1864,6 +1864,7 @@ DOCS_PREPARE = @rm -f zensical.toml && $(UV) run python scripts/check_docs_pytho
 # standard's — one implementation again, which is what criterion 5 asked for.
 define DOCS_CHECK_PRE_CMDS
 $(UV) run python scripts/bench_report.py --page --out docs/benchmarks.md --check
+$(UV) run python scripts/bench_board.py page --check
 $(UV) run python scripts/check_docstring_coverage.py --check
 $(UV) run python scripts/check_wfmgen_flag_docs.py
 $(UV) run python scripts/gen_example_projects.py --check
@@ -7060,6 +7061,7 @@ bench-levels: ## Measure C rows with more than one per-start level (VARIANT=port
 
 bench-docs: ## Render docs/benchmarks.md from the published numbers
 	$(UV) run python scripts/bench_report.py --page --out docs/benchmarks.md
+	@$(MAKE) -s bench-board-docs
 
 # The small Arm board's own set (#4274): the building blocks, in the build a
 # release ships. It runs ON the board and needs no uv.

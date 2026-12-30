@@ -29,7 +29,7 @@
 ["c:fft::execute_cf32[n=4096]"]
 name = "FFT, complex float, 4,096 points"
 unit = "bin"
-definition = "Forward transforms of 4,096 complex float samples (cf32), out of place; throughput counts input samples, and one transform consumes 4,096. Each timed call follows an untimed one, so the caches hold its data."
+definition = "Forward transforms of 4,096 complex float samples (cf32), out of place; throughput counts input samples, and one transform consumes 4,096. Each timed call follows two untimed ones, so the caches hold its data."
 samples = 1
 headline = true
 
@@ -4374,7 +4374,7 @@ count = 1
 ["c:fft::execute_cf32[n=1024]"]
 name = "FFT, complex float, 1,024 points"
 unit = "bin"
-definition = "One forward transform of 1,024 complex float samples (cf32), out of place: the comparison row for the matrix DFT's dot-row kernel, which zero-pads its 800-sample vectors to 1,024 for the same work. One transform consumes 1,024 samples. Each timed call follows an untimed one, so the caches hold its data."
+definition = "One forward transform of 1,024 complex float samples (cf32), out of place: the comparison row for the matrix DFT's dot-row kernel, which zero-pads its 800-sample vectors to 1,024 for the same work. One transform consumes 1,024 samples. Each timed call follows two untimed ones, so the caches hold its data."
 samples = 1
 
 # Matrix DFT object (native/src/dft_matrix). Retune is the cost one candidate

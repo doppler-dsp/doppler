@@ -879,6 +879,14 @@ bench_many (jm_bench_t *b)
   free (w);
 }
 
+/* Untimed calls right before each timed one. After one, a small Arm core
+   still read complex double at 4,096 points 13 % slow and two rows at 16,384
+   8 to 9 %; from two on, up to 16, no row moves beyond the noise. x86 is
+   steady after one. Set it with -DFFT_WARM_CALLS=n to measure that again. */
+#ifndef FFT_WARM_CALLS
+#define FFT_WARM_CALLS 2
+#endif
+
 /* One execute_* call: format `k` at length `n`. */
 static void
 run_case (dp_fft_state_t *f, int k, size_t n, float _Complex *in32,
@@ -972,7 +980,7 @@ main (void)
   /* Rounds outside, (size, format) inside: every number here is read
      against another one -- format against format at one size, size
      against size at one format -- so no configuration may own the ramp. Each
-     case runs once untimed right before its timed call, so every row is a
+     case runs untimed right before its timed call, so every row is a
      transform called back to back: without that, a case found the caches
      as the case before it left them, and 256 points read slower than 1,024
      on a small Arm core. */
@@ -981,7 +989,8 @@ main (void)
       for (int k = 0; k < N_KIND; k++)
         {
           const size_t n = sizes[s];
-          run_case (plan[s], k, n, in32, in64, in16, in8, out32, out64);
+          for (int w = 0; w < FFT_WARM_CALLS; w++)
+            run_case (plan[s], k, n, in32, in64, in16, in8, out32, out64);
           t0 = jm_bench_now_ns ();
           run_case (plan[s], k, n, in32, in64, in16, in8, out32, out64);
           t1                   = jm_bench_now_ns ();

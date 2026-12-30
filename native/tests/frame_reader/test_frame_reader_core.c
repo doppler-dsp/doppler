@@ -1307,11 +1307,11 @@ main (void)
   if (test_known_frames () || test_bad_and_none () || test_inner_frame ()
       || test_at () || test_overlap () || test_good_end_only_grows ()
       || test_symbol_slip () || test_saved_before_the_last_bit ()
-      || test_end_in_a_frame () || test_saved_before_the_last_bit ()
-      || test_end_is_a_break () || test_fixed_fields ()
-      || test_against_oracle () || test_shared_properties ()
-      || test_telemetry_frame () || test_uplink_frame ()
-      || test_uplink_randomizer () || test_unchecked_and_refused ())
+      || test_end_in_a_frame () || test_end_is_a_break ()
+      || test_fixed_fields () || test_against_oracle ()
+      || test_shared_properties () || test_telemetry_frame ()
+      || test_uplink_frame () || test_uplink_randomizer ()
+      || test_unchecked_and_refused ())
     return 1;
   DP_TEST_END ("frame_reader");
 }

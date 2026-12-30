@@ -3474,6 +3474,14 @@ its own code phase and Doppler, so only a new search finds it.
     that is no signal of this receiver: a code sidelobe, or a neighbor passing. A new
     search looks at every code phase and Doppler again, so letting go costs one
     search, and holding on costs the next signal.
+- **`end()` lets go at the caller's word: the recording is over.** On the receiver and
+    on the pool it first brings out the frames whose last symbols are still inside,
+    then takes the same way out as the clock, so there is one kind of restart. What it
+    counts, and why it needs no count of zeros, is in
+    [the frames in the receivers](async-receiver-frame.md). The pool first gives every
+    receiver the samples it holds back, since a frame's `at` is each one's own count of
+    the input. It then clears its search, or that would hand over a signal that has
+    ended (`check_pool_end()` in `test_adr_frames.c`).
 - **A stretch with no data never lets go** (owner). Neither flag reads data transitions,
     so both stay up through it.
 - **The symbol count across a long one is not promised** (owner). Symbol

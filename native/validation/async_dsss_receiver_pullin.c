@@ -547,8 +547,8 @@ pi_rx (const uint8_t *code, double fc)
   if (isnan (pi_design_cn0))
     return dp_s415_rx_at (code, fc, true, pi_fs);
   dp_ccsds_415_rx_t a;
-  if (dp_ccsds_415_rx (&a, SF, fc, 0.0, true, pi_fs, true,
-                       DP_CCSDS_415_SYM_TEST, NULL)
+  if (dp_s415_table (&a, fc, 0.0, true, pi_fs, DP_CCSDS_415_SYM_TEST, true,
+                     NULL)
       != DP_OK)
     return NULL;
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (

@@ -106,11 +106,10 @@ Run::Run (const Options &o, double carrier) : fc (carrier), o_ (o)
 
   // The receiver the library builds at the point, for Es/N0 4 dB. It reads
   // the point's frames, whose length each header gives, by the library's own
-  // limits: -1, 0 and 0.0 ask for those.
+  // limits.
   rx_ = DP_OWN (async_dsss_receiver, create_ccsds415) (
-      code_.data (), code_.size (), fc, DP_CCSDS_415_FADE_HOLD_S, true,
-      DP_CCSDS_415_FS, true, DP_CCSDS_415_SYM_TEST,
-      dp_ccsds_415_frame_default (), -1, 0, 0.0);
+      code_.data (), code_.size (), fc, DP_CCSDS_415_FS,
+      DP_CCSDS_415_SYM_TEST, true);
   // The most symbols one call can return: sized to it, none is held back.
   out_.resize (dp_async_dsss_receiver_steps_max_out (rx_.get (), x_.size ()));
 

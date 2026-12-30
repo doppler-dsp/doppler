@@ -321,49 +321,45 @@ typedef struct
   bool   refine_sequential;         /**< false. */
   size_t refine_max_n_blocks;       /**< 100000. */
   double carrier_freq_hz;           /**< The caller's carrier. */
-  double fade_hold_s;            /**< The caller's. */
-  bool   reacquire;              /**< true, unless fade_hold_s is 0. */
+  double fade_hold_s;  /**< DP_CCSDS_415_FADE_HOLD_S. */
+  bool   reacquire;    /**< true: after that it searches again. */
   double doppler_rate; /**< DP_CCSDS_415_R_ENV_HZ_S, or without
                             pre-compensation DP_CCSDS_415_RAW_RATE_PPM_S of
                             the carrier. */
-  bool   refine;       /**< The caller's. */
+  bool   refine;       /**< true. */
 } dp_ccsds_415_rx_t;
 
 /**
  * @brief Fills @p a with the receiver's create arguments at the point, or
  *        refuses with the reason.
  *
- * The caller's choices are the code's length, the carrier, the
- * hold time, the refine stage, the capture's sample rate, the symbol rate
- * and whether the link is pre-compensated; everything
- * else is the point's (dp_ccsds_415_rx_t says which). Refused, each with
- * its own sentence in @p why: a code that is not DP_CCSDS_415_SF chips; a
- * sample rate or a symbol rate that is not finite and above 0; a carrier that
- * is not finite, below DP_CCSDS_415_RX_FC_MIN at that symbol rate or above
- * DP_CCSDS_415_RX_FC_MAX at that sample rate; a negative or NaN @p fade_hold_s.
+ * The caller's choices are the code's length, the carrier, the capture's
+ * sample rate, the symbol rate and whether the link is pre-compensated;
+ * everything else is the point's (dp_ccsds_415_rx_t says which). A receiver
+ * that needs another value there changes it in @p a and builds with
+ * dp_async_dsss_receiver_create(). Refused, each with its own sentence in @p
+ * why: a code that is not DP_CCSDS_415_SF chips; a sample rate or a symbol
+ * rate that is not finite and above 0; a carrier that is not finite, below
+ * DP_CCSDS_415_RX_FC_MIN at that symbol rate or above DP_CCSDS_415_RX_FC_MAX
+ * at that sample rate.
  *
  * @param a                Filled on success; untouched on a refusal.
  * @param code_len         The code's chips; the point's is 1,023.
  * @param carrier_freq_hz  The carrier, F_fwd, Hz.
- * @param fade_hold_s      How long to hold on when the signal disappears, s:
- *                         #DP_CCSDS_415_FADE_HOLD_S unless yours differs.
- *                         After that the receiver searches again. 0 never
- *                         lets go, and turns `reacquire` off.
- * @param refine           The refine stage on or off.
  * @param sample_rate      The capture's rate, complex samples/s;
  *                         DP_CCSDS_415_FS unless yours differs.
- * @param precompensated   Whether the transmitter takes the pass's Doppler
- *                         out. It sets doppler_uncertainty and doppler_rate.
  * @param symbol_rate      Data symbols a second; DP_CCSDS_415_SYM_TEST unless
  *                         yours differs. It sets cn0_dbhz.
+ * @param precompensated   Whether the transmitter takes the pass's Doppler
+ *                         out. It sets doppler_uncertainty and doppler_rate.
  * @param why              Set to the reason on a refusal; may be NULL.
  * @return 0, or -1 with @p why set.
  *
  * @code
  * dp_ccsds_415_rx_t a;
  * const char       *why = NULL;
- * if (dp_ccsds_415_rx (&a, 1023, 2.0e9, 0.0, true, DP_CCSDS_415_FS, true,
- *                      DP_CCSDS_415_SYM_TEST, &why))
+ * if (dp_ccsds_415_rx (&a, 1023, 2.0e9, DP_CCSDS_415_FS,
+ *                      DP_CCSDS_415_SYM_TEST, true, &why))
  *   printf ("%s\n", why);
  * // carrier_freq_hz is below DP_CCSDS_415_RX_FC_MIN at this symbol_rate
  * // (about 2.1004 GHz at 3,000): its chip rate is under 1,023 x
@@ -371,9 +367,9 @@ typedef struct
  * @endcode
  */
 int dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len,
-                     double carrier_freq_hz, double fade_hold_s,
-                     bool refine, double sample_rate, bool precompensated,
-                     double symbol_rate, const char **why);
+                     double carrier_freq_hz, double sample_rate,
+                     double symbol_rate, bool precompensated,
+                     const char **why);
 
 #ifdef __cplusplus
 }

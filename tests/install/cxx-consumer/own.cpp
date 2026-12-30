@@ -180,8 +180,7 @@ main ()
       []
         {
           DP_OWN (async_dsss_receiver, create_ccsds415)
-          (nullptr, 0, 2.2e9, 0.0, true, 11e6, true, 3000.0, nullptr, -1, 0,
-           0.0);
+          (nullptr, 0, 2.2e9, 11e6, 3000.0, true);
         });
   const std::string name = "dp_async_dsss_receiver_create_ccsds415: ";
   check (said.size () > name.size ()

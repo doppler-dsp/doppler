@@ -165,7 +165,7 @@ def face(pool: bool) -> dict[str, bool]:
     who = [0] if pool else []
 
     def new():
-        return view(CODE, carrier_freq_hz=FC, frame=FRAME, **one)
+        return view(CODE, carrier_freq_hz=FC, **one)
 
     out: dict[str, bool] = {}
     x = sent().x

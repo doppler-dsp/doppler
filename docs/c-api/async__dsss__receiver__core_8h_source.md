@@ -470,10 +470,8 @@ typedef struct
 
   dp_async_dsss_receiver_state_t *dp_async_dsss_receiver_create_ccsds415 (
       const uint8_t *code, size_t code_len, double carrier_freq_hz,
-      double fade_hold_s, bool refine, double sample_rate,
-      bool precompensated, double symbol_rate,
-      const dp_wfm_frame_desc_t *frame, int max_errors, size_t target_errors,
-      double conf, const char **why);
+      double sample_rate, double symbol_rate, bool precompensated,
+      const char **why);
 
   int dp_async_dsss_receiver_set_fade_hold_s (dp_async_dsss_receiver_state_t *state,
                                               double fade_hold_s);

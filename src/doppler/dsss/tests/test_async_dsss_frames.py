@@ -26,9 +26,7 @@ from doppler.wfm import Ccsds415Frame
 
 
 def test_the_pool_reads_what_was_sent():
-    pool = Ccsds415Pool(
-        CODE, n_receivers=2, carrier_freq_hz=FC, threads=1, frame=FRAME
-    )
+    pool = Ccsds415Pool(CODE, n_receivers=2, carrier_freq_hz=FC, threads=1)
     got = [Got(), Got()]
     x = sent().x
     for i in range(0, x.size, 65536):
@@ -52,7 +50,7 @@ def test_end_gives_out_the_last_frame(cls):
     pool = cls is Ccsds415Pool
     one = {"n_receivers": 1} if pool else {}
     who = [0] if pool else []
-    rx = cls(CODE, carrier_freq_hz=FC, frame=FRAME, **one)
+    rx = cls(CODE, carrier_freq_hz=FC, **one)
     (rx.push if pool else rx.steps)(s.x)
     rx.end()
     (f,) = rx.frames(*who)
@@ -76,23 +74,29 @@ def test_no_frame_reads_none_and_refuses_the_settings():
 
 
 @pytest.mark.parametrize(
-    "cls", [AsyncDsssReceiver, AsyncDsssPool, Ccsds415Receiver, Ccsds415Pool]
+    ("cls", "full"),
+    [
+        (AsyncDsssReceiver, AsyncDsssReceiver),
+        (AsyncDsssPool, AsyncDsssPool),
+        (Ccsds415Receiver, AsyncDsssReceiver),
+        (Ccsds415Pool, AsyncDsssPool),
+    ],
 )
-def test_one_wrong_bit_in_the_415_marker_unless_told(cls):
-    assert cls(CODE, frame=Ccsds415Frame()).max_errors == 1
-    assert cls(CODE, frame=Ccsds415Frame(), max_errors=0).max_errors == 0
+class TestTheCodeAlone:
+    """`cls(code)`; `full` takes the settings the 415 classes fill in."""
 
+    def test_one_wrong_bit_in_the_415_marker_unless_told(self, cls, full):
+        assert cls(CODE).max_errors == 1
+        told = full(CODE, frame=Ccsds415Frame(), max_errors=0)
+        assert told.max_errors == 0
 
-@pytest.mark.parametrize(
-    "cls", [AsyncDsssReceiver, AsyncDsssPool, Ccsds415Receiver, Ccsds415Pool]
-)
-def test_the_code_alone_builds_the_415_link(cls):
-    """`cls(code)` is the 415 frame's receiver: the two take each other's
-    state. One with no frame does not."""
-    alone, told = cls(CODE), cls(CODE, frame=Ccsds415Frame())
-    told.set_state(alone.get_state())
-    with pytest.raises(ValueError):
-        cls(CODE, frame=None).set_state(alone.get_state())
+    def test_it_is_the_415_link(self, cls, full):
+        """It is the 415 frame's receiver: the two take each other's state.
+        One with no frame does not."""
+        alone, told = cls(CODE), full(CODE, frame=Ccsds415Frame())
+        told.set_state(alone.get_state())
+        with pytest.raises(ValueError):
+            full(CODE, frame=None).set_state(alone.get_state())
 
 
 #: A value for every argument, none of them its default but m's, which is the

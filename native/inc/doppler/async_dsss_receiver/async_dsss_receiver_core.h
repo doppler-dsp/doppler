@@ -1628,7 +1628,11 @@ typedef struct
    * rate dp_ccsds_415_chip_rate() at @p carrier_freq_hz. It is the receiver
    * the harnesses measure at this point
    * (docs/design/async-dsss-receiver-measurements.md), the loss by
-   * `validate_async_dsss_receiver_ber`.
+   * `validate_async_dsss_receiver_ber`. It reads the point's frame,
+   * dp_ccsds_415_frame_default(), and holds on for #DP_CCSDS_415_FADE_HOLD_S
+   * when the signal disappears, then searches again by itself;
+   * dp_async_dsss_receiver_set_fade_hold_s() changes that time. For another
+   * frame, or any other setting, build an AsyncDsssReceiver.
    *
    * @param code             The mission's spreading code, one chip a
    *                         byte (0/1): 1,023 chips, the point's Gold code
@@ -1639,17 +1643,18 @@ typedef struct
    *                         loop's code aid. Built from
    *                         DP_CCSDS_415_RX_FC_MIN() at @p symbol_rate
    *                         to #DP_CCSDS_415_RX_FC_MAX at @p sample_rate.
-   * @param fade_hold_s      How long to hold on when the signal disappears,
-   *                         in seconds: #DP_CCSDS_415_FADE_HOLD_S by default.
-   *                         After that the receiver lets go and searches
-   *                         again by itself, by the full create's rule for
-   *                         `reacquire`. 0 never lets go: dp_ccsds_415_rx()
-   *                         turns `reacquire` off with it.
-   * @param refine           The refine stage on (true) or off.
    * @param sample_rate      The rate of the samples steps() is fed, complex
    *                         samples a second: 11 MSa/s (#DP_CCSDS_415_FS)
    *                         by default. The error rate above is
    *                         measured at 11 and 12 MSa/s.
+   * @param symbol_rate      Data symbols a second; the point is tested at
+   *                         #DP_CCSDS_415_SYM_TEST, the default. It sets the
+   *                         design C/N0, 4 dB of Es/N0 at this rate. The
+   *                         most is one a code period; the least is what
+   *                         the Doppler's rate leaves the loops: with a
+   *                         pre-compensated signal about 300 to 3,100 at
+   *                         2.2 GHz, and 350 to 3,950 at 2.8 GHz. Without
+   *                         pre-compensation the least is higher.
    * @param precompensated   Whether the transmitter takes the pass's Doppler
    *                         out (true, the default), leaving at most
    *                         #DP_CCSDS_415_SPAN_HZ and
@@ -1668,23 +1673,10 @@ typedef struct
    *                         carrier's aid to the code wrong, by the error
    *                         times `chip_rate / carrier_freq_hz`. The error
    *                         rate above is measured with it true.
-   * @param symbol_rate      Data symbols a second; the point is tested at
-   *                         #DP_CCSDS_415_SYM_TEST, the default. It sets the
-   *                         design C/N0, 4 dB of Es/N0 at this rate. The most is one a code
-   *                         period; the least is what the Doppler's rate
-   *                         leaves the loops: with refine on and a
-   *                         pre-compensated signal about 300 to 3,100 at
-   *                         2.2 GHz, and 350 to 3,950 at 2.8 GHz. Without
-   *                         either the least is higher.
-   * @param frame            What a frame of the signal looks like; the
-   *                         default is dp_ccsds_415_frame_default(), one
-   *                         period of the point. NULL reads no frames.
-   * @param max_errors,target_errors,conf  Leave them alone. The frame
-   *                         reader's: dp_async_dsss_receiver_create().
    * @param why              Set to the refusal's sentence; may be NULL.
    * @return The receiver, or NULL with @p why set: dp_ccsds_415_rx()'s
-   *         refusals (the code's length, the sample rate, the carrier's
-   *         window, @p fade_hold_s).
+   *         refusals (the code's length, the sample rate, the symbol rate,
+   *         the carrier's window).
    *
    * @code
    * >>> import numpy as np
@@ -1700,10 +1692,8 @@ typedef struct
    */
   dp_async_dsss_receiver_state_t *dp_async_dsss_receiver_create_ccsds415 (
       const uint8_t *code, size_t code_len, double carrier_freq_hz,
-      double fade_hold_s, bool refine, double sample_rate,
-      bool precompensated, double symbol_rate,
-      const dp_wfm_frame_desc_t *frame, int max_errors, size_t target_errors,
-      double conf, const char **why);
+      double sample_rate, double symbol_rate, bool precompensated,
+      const char **why);
 
   /**
    * @brief Change how long the receiver holds on when its signal

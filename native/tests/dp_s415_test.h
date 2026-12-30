@@ -16,7 +16,10 @@
  *   - DP_S415_SCORE_S, the error rate's scored stretch;
  *   - dp_s415_emitter(), the scene of dp_air_test.h, which owns the front
  *     end's model, and where in a symbol its signal starts;
- *   - dp_s415_rx() and dp_s415_pool(), short spellings of the views.
+ *   - dp_s415_build() and dp_s415_build_pool(), the general receiver and pool
+ *     with the point's numbers and another hold time, refine or frame, which
+ *     the views do not take; dp_s415_rx() and dp_s415_pool() are short
+ *     spellings of them.
  *
  * Every number is a row of docs/design/async-dsss-receiver.md §1's table,
  * which names its source; nothing here is chosen.
@@ -270,10 +273,67 @@ dp_s415_capture_loss_db (const uint8_t *code, double fc, double fs)
   return -10.0 * log10 (p / (double)(N - SETTLE));
 }
 
-/** The receiver at the point and carrier @p fc: the Ccsds415Receiver view
- *  (dp_async_dsss_receiver_create_ccsds415()), designed for the floor
- *  whatever level the scene runs at. @p refine is the argument the callers
- *  vary. */
+/** The point's numbers, dp_ccsds_415_rx()'s, with the two settings the views
+ *  fill in changed: the hold time (@p hold_s; 0 never lets go, which turns
+ *  reacquire off with it) and the refine stage.
+ *  @return dp_ccsds_415_rx()'s. */
+static inline int
+dp_s415_table (dp_ccsds_415_rx_t *a, double fc, double hold_s, bool refine,
+               double fs, double sym, bool precompensated, const char **why)
+{
+  if (dp_ccsds_415_rx (a, DP_CCSDS_415_SF, fc, fs, sym, precompensated, why)
+      != 0)
+    return -1;
+  a->fade_hold_s = hold_s;
+  a->reacquire   = hold_s != 0.0;
+  a->refine      = refine;
+  return 0;
+}
+
+/** The general receiver with dp_s415_table()'s numbers, reading @p frame. With
+ *  DP_CCSDS_415_FADE_HOLD_S, the refine on and dp_ccsds_415_frame_default() it
+ *  is the Ccsds415Receiver view. */
+static inline dp_async_dsss_receiver_state_t *
+dp_s415_build (const uint8_t *code, double fc, double hold_s, bool refine,
+               double fs, double sym, bool precompensated,
+               const dp_wfm_frame_desc_t *frame, const char **why)
+{
+  dp_ccsds_415_rx_t a;
+  if (dp_s415_table (&a, fc, hold_s, refine, fs, sym, precompensated, why)
+      != 0)
+    return NULL;
+  return dp_async_dsss_receiver_create_why (
+      code, DP_CCSDS_415_SF, a.chip_rate, a.symbol_rate, a.sample_rate, a.m,
+      a.cn0_dbhz, a.pfa, a.pd, a.doppler_uncertainty, a.segments, a.sps,
+      a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
+      a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
+      a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
+      a.fade_hold_s, a.reacquire, frame, a.doppler_rate, a.refine, -1, 0, 0.0,
+      why);
+}
+
+/** As dp_s415_build(), a pool of @p n receivers on @p threads. */
+static inline dp_async_dsss_pool_state_t *
+dp_s415_build_pool (const uint8_t *code, size_t n, double fc, double hold_s,
+                    bool refine, double fs, double sym, int threads,
+                    const dp_wfm_frame_desc_t *frame, const char **why)
+{
+  dp_ccsds_415_rx_t a;
+  if (dp_s415_table (&a, fc, hold_s, refine, fs, sym, true, why) != 0)
+    return NULL;
+  return dp_async_dsss_pool_create_why (
+      code, DP_CCSDS_415_SF, n, a.chip_rate, a.symbol_rate, a.sample_rate, a.m,
+      a.cn0_dbhz, a.pfa, a.pd, a.doppler_uncertainty, a.segments, a.sps,
+      a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
+      a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
+      a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
+      a.fade_hold_s, a.reacquire, frame, a.doppler_rate, threads, a.refine, -1,
+      0, 0.0, why);
+}
+
+/** The receiver at the point and carrier @p fc, designed for the floor
+ *  whatever level the scene runs at, that never lets go. @p refine is the
+ *  argument the callers vary. */
 static inline dp_async_dsss_receiver_state_t *
 dp_s415_rx_release (const uint8_t *code, double fc, bool refine,
                     double lost_s);
@@ -289,18 +349,17 @@ dp_s415_rx (const uint8_t *code, double fc, bool refine)
 static inline dp_async_dsss_receiver_state_t *
 dp_s415_rx_release (const uint8_t *code, double fc, bool refine, double lost_s)
 {
-  return dp_async_dsss_receiver_create_ccsds415 (
-      code, DP_CCSDS_415_SF, fc, lost_s, refine, DP_CCSDS_415_FS, true,
-      DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
+  return dp_s415_build (code, fc, lost_s, refine, DP_CCSDS_415_FS,
+                        DP_CCSDS_415_SYM_TEST, true,
+                        dp_ccsds_415_frame_default (), NULL);
 }
 
 /** As dp_s415_rx(), for a capture at @p fs samples a second. */
 static inline dp_async_dsss_receiver_state_t *
 dp_s415_rx_at (const uint8_t *code, double fc, bool refine, double fs)
 {
-  return dp_async_dsss_receiver_create_ccsds415 (
-      code, DP_CCSDS_415_SF, fc, 0.0, refine, fs, true, DP_CCSDS_415_SYM_TEST,
-      dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
+  return dp_s415_build (code, fc, 0.0, refine, fs, DP_CCSDS_415_SYM_TEST, true,
+                        dp_ccsds_415_frame_default (), NULL);
 }
 
 /** A search that has run on, without running it. After a whole number of
@@ -343,9 +402,9 @@ static inline dp_async_dsss_pool_state_t *
 dp_s415_pool_refine (const uint8_t *code, double fc, size_t n, double lost_s,
                      int threads, bool refine)
 {
-  return dp_async_dsss_pool_create_ccsds415 (
-      code, DP_CCSDS_415_SF, n, fc, lost_s, threads, refine, DP_CCSDS_415_FS,
-      DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
+  return dp_s415_build_pool (code, n, fc, lost_s, refine, DP_CCSDS_415_FS,
+                             DP_CCSDS_415_SYM_TEST, threads,
+                             dp_ccsds_415_frame_default (), NULL);
 }
 
 /** The receiver a user of either link gets: the shipped hold time, so it lets
@@ -355,10 +414,9 @@ static inline dp_async_dsss_receiver_state_t *
 dp_s415_rx_shipped (const uint8_t *code, double fc, double fs,
                     bool precompensated)
 {
-  return dp_async_dsss_receiver_create_ccsds415 (
-      code, DP_CCSDS_415_SF, fc, DP_CCSDS_415_FADE_HOLD_S, true, fs,
-      precompensated, DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1,
-      0, 0.0, NULL);
+  return dp_async_dsss_receiver_create_ccsds415 (code, DP_CCSDS_415_SF, fc, fs,
+                                                 DP_CCSDS_415_SYM_TEST,
+                                                 precompensated, NULL);
 }
 
 /** A pool of @p n receivers at the point, as dp_s415_rx() builds each (at

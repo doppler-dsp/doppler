@@ -94,8 +94,7 @@ main (int argc, char **argv)
                    "the scenes open");
 
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
-      code, sizeof code, FC, DP_CCSDS_415_FADE_HOLD_S, true, FS, true, SYM,
-      dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
+      code, sizeof code, FC, FS, SYM, true, NULL);
   DP_REQUIRE_EXIT (rx != NULL, "the receiver opens");
   static float _Complex x[BLOCK], out[BLOCK];
   const size_t lead = (size_t)(LOCKED_S * FS) / BLOCK;

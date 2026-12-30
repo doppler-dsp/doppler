@@ -115,8 +115,8 @@ build (const uint8_t *code, double fc, double es, double rate, who_t who,
 {
   const bool        pooled = who == POOLED;
   dp_ccsds_415_rx_t a;
-  if (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, 0.0, true, DP_CCSDS_415_FS,
-                       true, DP_CCSDS_415_SYM_TEST, why)
+  if (dp_s415_table (&a, fc, 0.0, true, DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST,
+                     true, why)
       != 0)
     return NULL;
   dp_async_dsss_receiver_state_t *rx

@@ -241,8 +241,8 @@ def run(pushes) -> dict:
 
     The pool is built like one :class:`~doppler.dsss.Ccsds415Receiver`, plus
     ``n_receivers``: it takes the code and the carrier, and the rest is the
-    point's. ``fade_hold_s`` arms each receiver's release rule, which is
-    what frees a receiver whose emitter left.
+    point's. ``fade_hold_s`` is how long a receiver holds on once its emitter
+    has left, made shorter here than the 0.3 s it comes with.
 
     Returns
     -------
@@ -257,8 +257,8 @@ def run(pushes) -> dict:
         GOLD,
         n_receivers=N_RECEIVERS,
         carrier_freq_hz=POINT.carrier_freq_hz,
-        fade_hold_s=FADE_HOLD_S,
     )
+    pool.fade_hold_s = FADE_HOLD_S
     shape = (N_PUSHES, N_RECEIVERS)
     state = np.zeros(shape, int)
     phase = np.zeros(shape)

@@ -197,8 +197,9 @@ with good frames, as [A Framed Link](../gallery/framed-link.md) does.
 ## Frames straight from a receiver
 
 `AsyncDsssReceiver`, `AsyncDsssPool` and the two `Ccsds415` classes have a
-reader inside. Give them the description as `frame`, and ask the receiver for
-its frames after each `steps()`:
+reader inside. `Ccsds415Receiver` and `Ccsds415Pool` read the 415 frame; give
+`AsyncDsssReceiver` or `AsyncDsssPool` the description of any other as `frame`.
+Ask the receiver for its frames after each `steps()`:
 
 ```text
 rx = Ccsds415Receiver(code)

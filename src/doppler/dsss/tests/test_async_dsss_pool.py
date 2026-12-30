@@ -14,7 +14,7 @@ import pytest
 
 from doppler.ccsds import ccsds415_point
 from doppler.dsss import AsyncDsssPool, Ccsds415Pool
-from doppler.wfm import Ccsds415Frame, Gold
+from doppler.wfm import Gold
 
 CODE = np.asarray(Gold().generate(1023)).astype(np.uint8)
 SPEC = {
@@ -113,7 +113,7 @@ def test_415_pool_sign_and_release():
     signal sent half a turn round, and frees its receiver 0.3 s after the
     signal ends."""
     code = np.asarray(Gold().generate(1023), np.uint8)
-    p = Ccsds415Pool(code, n_receivers=1, frame=Ccsds415Frame())
+    p = Ccsds415Pool(code, n_receivers=1)
     point = ccsds415_point(2.2e9)
     fs = point.sample_rate
     group = 16 * round(fs * 1023 / point.chip_rate)

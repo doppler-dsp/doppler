@@ -1582,8 +1582,8 @@ static dp_async_dsss_receiver_state_t *
 ld_rx_no_aid (const uint8_t *code, double fc)
 {
   dp_ccsds_415_rx_t a;
-  if (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, LD_LOST_S, true,
-                       DP_CCSDS_415_FS, true, DP_CCSDS_415_SYM_TEST, NULL)
+  if (dp_s415_table (&a, fc, LD_LOST_S, true, DP_CCSDS_415_FS,
+                     DP_CCSDS_415_SYM_TEST, true, NULL)
       != 0)
     return NULL;
   return dp_async_dsss_receiver_create (

@@ -125,9 +125,8 @@ test_the_point_holds_each_number_in_its_own_field (void)
 
         dp_ccsds_415_rx_t a;
         const char       *why = NULL;
-        const int         built
-            = dp_ccsds_415_rx (&a, p.code_len, fcs[i], 0.0, true, rates[r],
-                               true, DP_CCSDS_415_SYM_TEST, &why);
+        const int built = dp_ccsds_415_rx (&a, p.code_len, fcs[i], rates[r],
+                                           DP_CCSDS_415_SYM_TEST, true, &why);
         DP_CHECK_MSG (built == 0, why ? why : "the receiver's table builds");
         if (built != 0)
           continue; /* a refusal leaves the table unfilled */
@@ -176,22 +175,20 @@ test_the_point_follows_the_symbol_rate (void)
 
   dp_ccsds_415_rx_t a;
   const char       *why = NULL;
-  DP_CHECK (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, 0.0, true, fs, true,
-                             2000.0, &why)
+  DP_CHECK (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, fs, 2000.0, true, &why)
             == 0);
   DP_CHECK (a.symbol_rate == 2000.0 && same_bits (a.cn0_dbhz, p.cn0_dbhz));
-  DP_CHECK (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, 0.0, true, fs, true,
-                             3000.0, &why)
+  DP_CHECK (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, fs, 3000.0, true, &why)
                 != 0
             && why && strstr (why, "below DP_CCSDS_415_RX_FC_MIN"));
   static const double bad[] = { 0.0, -1.0, INFINITY, NAN };
   for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++)
     {
       why = NULL;
-      DP_CHECK (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, 2.2e9, 0.0, true, fs,
-                                 true, bad[i], &why)
-                    != 0
-                && why && strstr (why, "symbol_rate must be finite"));
+      DP_CHECK (
+          dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, 2.2e9, fs, bad[i], true, &why)
+              != 0
+          && why && strstr (why, "symbol_rate must be finite"));
     }
   return 0;
 }

@@ -3489,15 +3489,14 @@ dp__async_dsss_receiver_create_cold (
    dp_ccsds_415_rx()'s table, the one place they are written, and a
    refusal is that function's sentence. */
 dp_async_dsss_receiver_state_t *
-dp_async_dsss_receiver_create_ccsds415 (
-    const uint8_t *code, size_t code_len, double carrier_freq_hz,
-    double fade_hold_s, bool refine, double sample_rate, bool precompensated,
-    double symbol_rate, const dp_wfm_frame_desc_t *frame, int max_errors,
-    size_t target_errors, double conf, const char **why)
+dp_async_dsss_receiver_create_ccsds415 (const uint8_t *code, size_t code_len,
+                                        double carrier_freq_hz,
+                                        double sample_rate, double symbol_rate,
+                                        bool precompensated, const char **why)
 {
   dp_ccsds_415_rx_t a;
-  if (dp_ccsds_415_rx (&a, code_len, carrier_freq_hz, fade_hold_s, refine,
-                       sample_rate, precompensated, symbol_rate, why)
+  if (dp_ccsds_415_rx (&a, code_len, carrier_freq_hz, sample_rate, symbol_rate,
+                       precompensated, why)
       != 0)
     return NULL;
   dp_async_dsss_receiver_state_t *s = dp_async_dsss_receiver_create_why (
@@ -3506,8 +3505,8 @@ dp_async_dsss_receiver_create_ccsds415 (
       a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
       a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
       a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
-      a.fade_hold_s, a.reacquire, frame, a.doppler_rate, a.refine, max_errors,
-      target_errors, conf, why);
+      a.fade_hold_s, a.reacquire, dp_ccsds_415_frame_default (),
+      a.doppler_rate, a.refine, -1, DP_BER_TARGET_ERRORS, DP_BER_CONF, why);
   if (!s && why && !*why)
     *why = "dp_async_dsss_receiver_create() refused the point's arguments";
   return s;

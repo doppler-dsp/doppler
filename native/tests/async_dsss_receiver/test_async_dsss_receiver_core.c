@@ -3533,13 +3533,11 @@ _test_the_link_without_precompensation (void)
       dp_ccsds_415_rx_t pre, raw;
       memset (&pre, 0, sizeof pre);
       memset (&raw, 0, sizeof raw);
-      DP_REQUIRE (dp_ccsds_415_rx (&pre, DP_CCSDS_415_SF, fcs[f], 0.0, true,
-                                   DP_CCSDS_415_FS, true,
-                                   DP_CCSDS_415_SYM_TEST, NULL)
+      DP_REQUIRE (dp_s415_table (&pre, fcs[f], 0.0, true, DP_CCSDS_415_FS,
+                                 DP_CCSDS_415_SYM_TEST, true, NULL)
                   == 0);
-      DP_REQUIRE (dp_ccsds_415_rx (&raw, DP_CCSDS_415_SF, fcs[f], 0.0, true,
-                                   DP_CCSDS_415_FS, false,
-                                   DP_CCSDS_415_SYM_TEST, NULL)
+      DP_REQUIRE (dp_s415_table (&raw, fcs[f], 0.0, true, DP_CCSDS_415_FS,
+                                 DP_CCSDS_415_SYM_TEST, false, NULL)
                   == 0);
       DP_CHECK (raw.doppler_uncertainty
                 == DP_CCSDS_415_RAW_SPAN_PPM * 1e-6 * fcs[f]);
@@ -3568,8 +3566,8 @@ _point_rx (const uint8_t *code, double fc, double hz_s, bool pooled,
            bool refine, size_t most_blocks, const char **why)
 {
   dp_ccsds_415_rx_t a;
-  if (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, 0.0, refine, DP_CCSDS_415_FS,
-                       true, DP_CCSDS_415_SYM_TEST, why)
+  if (dp_s415_table (&a, fc, 0.0, refine, DP_CCSDS_415_FS,
+                     DP_CCSDS_415_SYM_TEST, true, why)
       != 0)
     return NULL;
   return (pooled ? dp__async_dsss_receiver_create_cold
@@ -3650,10 +3648,9 @@ _a_rate_past_the_loop_is_refused (const uint8_t *code)
         dp_async_dsss_receiver_destroy (rx);
       }
   const char *why = NULL;
-  DP_CHECK (dp_async_dsss_receiver_create_ccsds415 (
-                code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, 0.0, false,
-                DP_CCSDS_415_FS, false, DP_CCSDS_415_SYM_TEST,
-                dp_ccsds_415_frame_default (), -1, 0, 0.0, &why)
+  DP_CHECK (dp_s415_build (code, DP_CCSDS_415_FC_LO, 0.0, false,
+                           DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST, false,
+                           dp_ccsds_415_frame_default (), &why)
             == NULL);
   DP_CHECK (why && strstr (why, "turn refine on"));
   return 0;
@@ -3746,9 +3743,9 @@ _test_a_raw_pass_hands_its_rate_over (void)
   const size_t push  = 4096;
   dp_air_t     air;
   DP_REQUIRE (dp_air_init (&air, &e, 1, fs, cn0, 4242u, push));
-  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
-      code, DP_CCSDS_415_SF, fc, 0.0, true, fs, false, DP_CCSDS_415_SYM_TEST,
-      dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
+  dp_async_dsss_receiver_state_t *rx
+      = dp_s415_build (code, fc, 0.0, true, fs, DP_CCSDS_415_SYM_TEST, false,
+                       dp_ccsds_415_frame_default (), NULL);
   float _Complex *x = malloc (push * sizeof *x);
   float _Complex *y = malloc (push * sizeof *y);
   DP_REQUIRE (rx != NULL && x && y && rx->car_order == 3);
@@ -8615,9 +8612,8 @@ _test_sidelobe_verdict_needs_few_rows (void)
       dp_async_dsss_receiver_state_t *s = NULL;
       if (sc[c].fc > 0.0)
         s = dp_async_dsss_receiver_create_ccsds415 (
-            code, 1023, sc[c].fc, 0.3, true, DP_CCSDS_415_FS, sc[c].pre,
-            DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0,
-            NULL);
+            code, 1023, sc[c].fc, DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST,
+            sc[c].pre, NULL);
       else
         s = _slow_rx (code, 47.0, sc[c].span, 0.0, 0.0);
       DP_REQUIRE (s != NULL);
@@ -10485,9 +10481,8 @@ _hold_row (const uint8_t *code, const hold_row_t *w)
   const double      sf     = (double)DP_CCSDS_415_SF;
   const double      push_s = HOLD_PUSH / DP_CCSDS_415_FS;
   dp_ccsds_415_rx_t a;
-  DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, 0.0, false,
-                               DP_CCSDS_415_FS, true, DP_CCSDS_415_SYM_TEST,
-                               NULL)
+  DP_REQUIRE (dp_s415_table (&a, fc, 0.0, false, DP_CCSDS_415_FS,
+                             DP_CCSDS_415_SYM_TEST, true, NULL)
               == 0);
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
       code, DP_CCSDS_415_SF, a.chip_rate, a.symbol_rate, a.sample_rate, a.m,
@@ -10600,8 +10595,9 @@ _test_what_a_hold_keeps (void)
 /* The receiver at the 415.1-B-1 point (Ccsds415Receiver) is
    dp_async_dsss_receiver_create() with dp_ccsds_415_rx()'s arguments, the
    one table of them: every argument is read back from the built object
-   and equals the table's, at both carriers, refine on and off, with the
-   release armed (dp_s415_rx_is_the_table), and the table is the test's
+   and equals the table's, at both carriers, with the release armed
+   (dp_s415_rx_is_the_table), as is the receiver the tests build from the
+   changed table, refine off (dp_s415_build()); and the table is the test's
    own typed expectation of it (dp_s415_table_is_expected). A state blob
    would not show it: pd, differential, the
    refine design margin and sequential flag, fade_hold_s, reacquire and
@@ -10613,13 +10609,12 @@ _test_what_a_hold_keeps (void)
    derivation the harness keeps): a different constant is a fitted one. */
 /* The view refuses with the sentence @p cause begins, NULL otherwise. */
 static int
-_refused_for (const uint8_t *code, size_t code_len, double fc, double lost,
-              double fs, const char *cause)
+_refused_for (const uint8_t *code, size_t code_len, double fc, double fs,
+              const char *cause)
 {
   const char                     *why = NULL;
   dp_async_dsss_receiver_state_t *v = dp_async_dsss_receiver_create_ccsds415 (
-      code, code_len, fc, lost, true, fs, true, DP_CCSDS_415_SYM_TEST,
-      dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
+      code, code_len, fc, fs, DP_CCSDS_415_SYM_TEST, true, &why);
   const int ok
       = v == NULL && why != NULL && strncmp (why, cause, strlen (cause)) == 0;
   if (!ok)
@@ -10632,8 +10627,7 @@ static int
 _builds (const uint8_t *code, double fc, double fs)
 {
   dp_async_dsss_receiver_state_t *v = dp_async_dsss_receiver_create_ccsds415 (
-      code, DP_CCSDS_415_SF, fc, 0.0, true, fs, true, DP_CCSDS_415_SYM_TEST,
-      dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
+      code, DP_CCSDS_415_SF, fc, fs, DP_CCSDS_415_SYM_TEST, true, NULL);
   dp_async_dsss_receiver_destroy (v);
   return v != NULL;
 }
@@ -10650,28 +10644,31 @@ _test_the_ccsds415_view_is_the_point (void)
     {
       const size_t      f      = k % 2;
       const bool        refine = k / 2 % 2;
-      const double      fs  = 1e6 * (double)(10 + k / 4 % 3); /* 10, 11, 12 */
-      const double      sym = k < 12 ? 3000.0 : 2000.0;
+      const double      fs   = 1e6 * (double)(10 + k / 4 % 3); /* 10, 11, 12 */
+      const double      sym  = k < 12 ? 3000.0 : 2000.0;
+      const double      hold = refine ? DP_CCSDS_415_FADE_HOLD_S : 0.4;
       dp_ccsds_415_rx_t a;
-      DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fcs[f], 0.4, refine,
-                                   fs, true, sym, NULL)
+      DP_REQUIRE ((refine ? dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fcs[f], fs,
+                                             sym, true, NULL)
+                          : dp_s415_table (&a, fcs[f], hold, false, fs, sym,
+                                           true, NULL))
                   == 0);
-      dp_s415_table_is_expected (&a, fcs[f], 0.4, refine, fs, sym);
+      dp_s415_table_is_expected (&a, fcs[f], hold, refine, fs, sym);
       dp_async_dsss_receiver_state_t *v
-          = dp_async_dsss_receiver_create_ccsds415 (
-              code, DP_CCSDS_415_SF, fcs[f], 0.4, refine, fs, true, sym,
-              dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
+          = refine ? dp_async_dsss_receiver_create_ccsds415 (
+                         code, DP_CCSDS_415_SF, fcs[f], fs, sym, true, NULL)
+                   : dp_s415_build (code, fcs[f], hold, false, fs, sym, true,
+                                    dp_ccsds_415_frame_default (), NULL);
       DP_REQUIRE (v);
       dp_s415_rx_is_the_table (v, &a);
       dp_async_dsss_receiver_destroy (v);
     }
   /* With no hold time it never lets go, so there is nothing to search again
-     after: the table turns reacquire off, which create() refuses with 0.
-     Sabotage: reacquire always on -> nothing is built, red. */
-  dp_async_dsss_receiver_state_t *v = dp_async_dsss_receiver_create_ccsds415 (
-      code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, 0.0, true, DP_CCSDS_415_FS,
-      true, DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0,
-      NULL);
+     after: dp_s415_table() turns reacquire off, which create() refuses with 0.
+     Sabotage: reacquire left on -> nothing is built, red. */
+  dp_async_dsss_receiver_state_t *v = dp_s415_build (
+      code, DP_CCSDS_415_FC_LO, 0.0, true, DP_CCSDS_415_FS,
+      DP_CCSDS_415_SYM_TEST, true, dp_ccsds_415_frame_default (), NULL);
   DP_REQUIRE (v != NULL);
   DP_CHECK (!v->reacquire && v->fade_hold_samples == 0);
   dp_async_dsss_receiver_destroy (v);
@@ -10685,23 +10682,29 @@ _test_the_ccsds415_view_is_the_point (void)
       const double hi = DP_CCSDS_415_RX_FC_MAX (fs);
       DP_CHECK (_builds (code, lo * (1.0 + 1e-9), fs));
       DP_CHECK (
-          _refused_for (code, DP_CCSDS_415_SF, lo * (1.0 - 1e-9), 0.0, fs,
+          _refused_for (code, DP_CCSDS_415_SF, lo * (1.0 - 1e-9), fs,
                         "carrier_freq_hz is below DP_CCSDS_415_RX_FC_MIN"));
       DP_CHECK (_builds (code, hi * (1.0 - 1e-9), fs));
       DP_CHECK (
-          _refused_for (code, DP_CCSDS_415_SF, hi * (1.0 + 1e-9), 0.0, fs,
+          _refused_for (code, DP_CCSDS_415_SF, hi * (1.0 + 1e-9), fs,
                         "carrier_freq_hz is above DP_CCSDS_415_RX_FC_MAX"));
     }
   const double fs = DP_CCSDS_415_FS;
-  DP_CHECK (_refused_for (code, DP_CCSDS_415_SF, NAN, 0.0, fs,
+  DP_CHECK (_refused_for (code, DP_CCSDS_415_SF, NAN, fs,
                           "carrier_freq_hz must be finite"));
-  DP_CHECK (_refused_for (code, 511, DP_CCSDS_415_FC_LO, 0.0, fs,
+  DP_CHECK (_refused_for (code, 511, DP_CCSDS_415_FC_LO, fs,
                           "the code must be 1,023 chips"));
-  DP_CHECK (_refused_for (code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, -1.0, fs,
-                          "fade_hold_s must be >= 0"));
+  /* The hold time is not the view's to give: the receiver refuses a bad
+     one. */
+  const char *why = NULL;
+  DP_CHECK (dp_s415_build (code, DP_CCSDS_415_FC_LO, -1.0, true, fs,
+                           DP_CCSDS_415_SYM_TEST, true,
+                           dp_ccsds_415_frame_default (), &why)
+                == NULL
+            && why && strstr (why, "fade_hold_s must be finite and >= 0"));
   static const double bad_fs[] = { NAN, INFINITY, 0.0, -11e6 };
   for (size_t k = 0; k < sizeof bad_fs / sizeof bad_fs[0]; k++)
-    DP_CHECK (_refused_for (code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, 0.0,
+    DP_CHECK (_refused_for (code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO,
                             bad_fs[k], "sample_rate must be finite and > 0"));
   return 0;
 }
@@ -12293,8 +12296,8 @@ static dp_async_dsss_receiver_state_t *
 _ep_rx (const uint8_t *code, double fc, double fade_hold_s, bool reacquire,
         dp_ccsds_415_rx_t *a)
 {
-  if (dp_ccsds_415_rx (a, DP_CCSDS_415_SF, fc, 0.0, false, DP_CCSDS_415_FS,
-                       true, DP_CCSDS_415_SYM_TEST, NULL)
+  if (dp_s415_table (a, fc, 0.0, false, DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST,
+                     true, NULL)
       != 0)
     return NULL;
   return dp_async_dsss_receiver_create (

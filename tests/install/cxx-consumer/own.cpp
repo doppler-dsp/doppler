@@ -37,10 +37,15 @@ first_chips (std::size_t n)
 // --8<-- [end:own]
 
 // The stand-in: a refusal without a reason, one with, one that keeps the
-// reason to itself, and a create function with no arguments.
+// reason to itself, and a create function with no arguments. dp_told's destroy
+// function returns a status, as those that end a file do.
 struct dp_fake
 {
   std::size_t n;
+};
+struct dp_told
+{
+  int *closed;
 };
 static int made, freed;
 
@@ -71,6 +76,18 @@ extern "C"
   {
     freed++;
     delete fake;
+  }
+  static dp_told *
+  dp_told_open (int *closed)
+  {
+    return new dp_told{ closed };
+  }
+  static int
+  dp_told_destroy (dp_told *told)
+  {
+    ++*told->closed;
+    delete told;
+    return -1;
   }
 }
 
@@ -131,6 +148,12 @@ main ()
     check (made == 3 && freed == 2, "a new object frees the one before");
   }
   check (made == 3 && freed == 3, "each freed once");
+  int closed = 0;
+  {
+    const DP_OWNED (told) told = DP_OWN (told, open) (&closed);
+    check (closed == 0, "alive in its scope");
+  }
+  check (closed == 1, "a destroy function that returns a status frees too");
 
   check (refusal ([] { DP_OWN (fake, create) (0, nullptr); })
              == "dp_fake_create refused",

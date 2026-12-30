@@ -162,7 +162,7 @@ MatrixDFTObj_reset (MatrixDFTObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
       return NULL;
     }
   dp_dft_matrix_reset (self->handle);
@@ -174,7 +174,7 @@ MatrixDFTObj_execute_max_out (MatrixDFTObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
       return NULL;
     }
   Py_ssize_t n_in = 0;
@@ -182,7 +182,7 @@ MatrixDFTObj_execute_max_out (MatrixDFTObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -194,7 +194,7 @@ MatrixDFTObj_execute (MatrixDFTObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
       return NULL;
     }
   static char       *_kwlist[]         = { "x", "in_row_stride", "out", NULL };
@@ -262,7 +262,7 @@ MatrixDFTObj_execute (MatrixDFTObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
           return NULL;
         }
       size_t _omax    = dp_dft_matrix_execute_max_out (self->handle, x_len);
@@ -279,7 +279,7 @@ MatrixDFTObj_execute (MatrixDFTObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
           return NULL;
         }
       size_t n_out = dp_dft_matrix_execute (
@@ -327,7 +327,7 @@ MatrixDFTObj_execute (MatrixDFTObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
       return NULL;
     }
   size_t _need = x_len;
@@ -354,7 +354,7 @@ MatrixDFTObj_execute (MatrixDFTObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
       return NULL;
     }
   size_t n_out = dp_dft_matrix_execute (self->handle, x, x_len, in_row_stride,
@@ -401,7 +401,7 @@ MatrixDFTObj_retune (MatrixDFTObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "fc_rows", "fc_cols", NULL };
@@ -412,7 +412,7 @@ MatrixDFTObj_retune (MatrixDFTObject *self, PyObject *args, PyObject *kwds)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
       return NULL;
     }
   int _rc = dp_dft_matrix_retune (self->handle, fc_rows, fc_cols);
@@ -433,7 +433,7 @@ MatrixDFTObj_state_bytes (MatrixDFTObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_dft_matrix_state_bytes (self->handle));
@@ -444,7 +444,7 @@ MatrixDFTObj_get_state (MatrixDFTObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
       return NULL;
     }
   size_t    _n = dp_dft_matrix_state_bytes (self->handle);
@@ -460,7 +460,7 @@ MatrixDFTObj_set_state (MatrixDFTObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -490,7 +490,7 @@ MatrixDFT_getprop_ly (MatrixDFTObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -501,7 +501,7 @@ MatrixDFT_getprop_lx (MatrixDFTObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -512,7 +512,7 @@ MatrixDFT_getprop_count_rows (MatrixDFTObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -523,7 +523,7 @@ MatrixDFT_getprop_count_cols (MatrixDFTObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatrixDFT is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (

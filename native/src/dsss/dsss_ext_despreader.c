@@ -146,7 +146,7 @@ DespreaderObj_steps_max_out (DespreaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_despreader_steps_max_out (self->handle));
@@ -157,7 +157,7 @@ DespreaderObj_steps (DespreaderObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -202,7 +202,7 @@ DespreaderObj_steps (DespreaderObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
           return NULL;
         }
       size_t _omax    = dp_despreader_steps_max_out (self->handle);
@@ -221,7 +221,7 @@ DespreaderObj_steps (DespreaderObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -235,6 +235,12 @@ DespreaderObj_steps (DespreaderObject *self, PyObject *args, PyObject *kwds)
         n_out = dp_despreader_steps (_jm_h, x, x_len, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -265,7 +271,7 @@ DespreaderObj_steps (DespreaderObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -293,7 +299,7 @@ DespreaderObj_steps (DespreaderObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -306,6 +312,12 @@ DespreaderObj_steps (DespreaderObject *self, PyObject *args, PyObject *kwds)
     n_out = dp_despreader_steps (_jm_h, x, x_len, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -338,7 +350,7 @@ DespreaderObj_bits_max_out (DespreaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_despreader_bits_max_out (self->handle));
@@ -349,7 +361,7 @@ DespreaderObj_bits (DespreaderObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -394,7 +406,7 @@ DespreaderObj_bits (DespreaderObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
           return NULL;
         }
       size_t _omax    = dp_despreader_bits_max_out (self->handle);
@@ -413,7 +425,7 @@ DespreaderObj_bits (DespreaderObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -427,6 +439,12 @@ DespreaderObj_bits (DespreaderObject *self, PyObject *args, PyObject *kwds)
         n_out = dp_despreader_bits (_jm_h, x, x_len, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -457,7 +475,7 @@ DespreaderObj_bits (DespreaderObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -485,7 +503,7 @@ DespreaderObj_bits (DespreaderObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -498,6 +516,12 @@ DespreaderObj_bits (DespreaderObject *self, PyObject *args, PyObject *kwds)
     n_out = dp_despreader_bits (_jm_h, x, x_len, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -529,7 +553,7 @@ DespreaderObj_set_telemetry (DespreaderObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "tlm", "prefix", "decim", NULL };
@@ -577,7 +601,7 @@ DespreaderObj_set_telemetry (DespreaderObject *self, PyObject *args,
   uint32_t decim = (uint32_t)decim_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   int _rc = dp_despreader_set_telemetry (self->handle, tlm, prefix, decim);
@@ -602,7 +626,7 @@ DespreaderObj_configure_carrier_lock (DespreaderObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   static char *_kwlist[]
@@ -633,7 +657,7 @@ DespreaderObj_configure_carrier_lock (DespreaderObject *self, PyObject *args,
   uint32_t n_down = (uint32_t)n_down_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   dp_despreader_configure_carrier_lock (self->handle, up_thresh, down_thresh,
@@ -647,7 +671,7 @@ DespreaderObj_configure_code_lock (DespreaderObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   static char       *_kwlist[]   = { "pfa", "n_looks", "ref_snr_db", NULL };
@@ -680,7 +704,7 @@ DespreaderObj_configure_code_lock (DespreaderObject *self, PyObject *args,
   size_t n_looks = (size_t)n_looks_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   int _rc = dp_despreader_configure_code_lock (self->handle, pfa, n_looks,
@@ -699,12 +723,12 @@ DespreaderObj_reset (DespreaderObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   dp_despreader_reset (self->handle);
@@ -717,7 +741,7 @@ DespreaderObj_state_bytes (DespreaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_despreader_state_bytes (self->handle));
@@ -728,7 +752,7 @@ DespreaderObj_get_state (DespreaderObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   size_t    _n = dp_despreader_state_bytes (self->handle);
@@ -744,7 +768,7 @@ DespreaderObj_set_state (DespreaderObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -775,7 +799,7 @@ Despreader_getprop_norm_freq (DespreaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_despreader_get_norm_freq (self->handle));
@@ -786,7 +810,7 @@ Despreader_setprop_norm_freq (DespreaderObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -794,7 +818,7 @@ Despreader_setprop_norm_freq (DespreaderObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return -1;
     }
   dp_despreader_set_norm_freq (self->handle, v);
@@ -806,7 +830,7 @@ Despreader_getprop_code_phase (DespreaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_despreader_get_code_phase (self->handle));
@@ -817,7 +841,7 @@ Despreader_getprop_code_rate (DespreaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_despreader_get_code_rate (self->handle));
@@ -828,7 +852,7 @@ Despreader_getprop_lock_metric (DespreaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_despreader_get_lock_metric (self->handle));
@@ -839,7 +863,7 @@ Despreader_getprop_carrier_locked (DespreaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   return PyBool_FromLong (
@@ -851,7 +875,7 @@ Despreader_getprop_code_locked (DespreaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   return PyBool_FromLong (
@@ -863,7 +887,7 @@ Despreader_getprop_bit_phase (DespreaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -875,7 +899,7 @@ Despreader_getprop_bn_carrier (DespreaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_despreader_get_bn_carrier (self->handle));
@@ -886,7 +910,7 @@ Despreader_setprop_bn_carrier (DespreaderObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -894,7 +918,7 @@ Despreader_setprop_bn_carrier (DespreaderObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return -1;
     }
   int _rc = dp_despreader_set_bn_carrier (self->handle, v);
@@ -914,7 +938,7 @@ Despreader_getprop_bn_code (DespreaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_despreader_get_bn_code (self->handle));
@@ -925,7 +949,7 @@ Despreader_setprop_bn_code (DespreaderObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -933,7 +957,7 @@ Despreader_setprop_bn_code (DespreaderObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return -1;
     }
   int _rc = dp_despreader_set_bn_code (self->handle, v);
@@ -954,7 +978,7 @@ Despreader_getprop_code_lock (DespreaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   /* Lent, not owned: the capsule never frees the pointer, and
@@ -968,7 +992,7 @@ Despreader_getprop_carrier_lock (DespreaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Despreader is destroyed");
       return NULL;
     }
   /* Lent, not owned: the capsule never frees the pointer, and

@@ -57,7 +57,7 @@ OfdmObj_reset (OfdmObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   dp_ofdm_reset (self->handle);
@@ -69,7 +69,7 @@ OfdmObj_add_class (OfdmObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   static char *_kwlist[]
@@ -142,7 +142,7 @@ OfdmObj_add_class (OfdmObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (subcarrier_map_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   int _rc = dp_ofdm_add_class (self->handle, n_fft, subcarrier_map,
@@ -167,7 +167,7 @@ OfdmObj_add_subcarrier_gain (OfdmObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   static char *_kwlist[]       = { "class_index", "gain", NULL };
@@ -196,7 +196,7 @@ OfdmObj_add_subcarrier_gain (OfdmObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (gain_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   int _rc = dp_ofdm_add_subcarrier_gain (self->handle, class_index, gain,
@@ -218,7 +218,7 @@ OfdmObj_add_polarity (OfdmObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   static char *_kwlist[]       = { "class_index", "polarity", NULL };
@@ -248,7 +248,7 @@ OfdmObj_add_polarity (OfdmObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (polarity_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   int _rc = dp_ofdm_add_polarity (self->handle, class_index, polarity,
@@ -270,7 +270,7 @@ OfdmObj_add_fixed (OfdmObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "class_index", "phase", "k", "value", NULL };
@@ -311,7 +311,7 @@ OfdmObj_add_fixed (OfdmObject *self, PyObject *args, PyObject *kwds)
   double _Complex value = value_raw.real + value_raw.imag * I;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   int _rc = dp_ofdm_add_fixed (self->handle, class_index, phase, k, value);
@@ -332,7 +332,7 @@ OfdmObj_add_run (OfdmObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "class_index",     "count",       "cyclic_prefix",
@@ -392,7 +392,7 @@ OfdmObj_add_run (OfdmObject *self, PyObject *args, PyObject *kwds)
   uint32_t first_phase = (uint32_t)first_phase_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   int _rc = dp_ofdm_add_run (self->handle, class_index, count, cyclic_prefix,
@@ -414,12 +414,12 @@ OfdmObj_check (OfdmObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -441,12 +441,12 @@ OfdmObj_points_remaining (OfdmObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   size_t y = dp_ofdm_points_remaining (self->handle);
@@ -458,7 +458,7 @@ OfdmObj_modulate_max_out (OfdmObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   Py_ssize_t n_in = 0;
@@ -466,7 +466,7 @@ OfdmObj_modulate_max_out (OfdmObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -478,7 +478,7 @@ OfdmObj_modulate (OfdmObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -522,7 +522,7 @@ OfdmObj_modulate (OfdmObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
           return NULL;
         }
       size_t _omax    = dp_ofdm_modulate_max_out (self->handle, (size_t)n);
@@ -539,7 +539,7 @@ OfdmObj_modulate (OfdmObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
           return NULL;
         }
       const char *_why = NULL;
@@ -587,7 +587,7 @@ OfdmObj_modulate (OfdmObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -614,7 +614,7 @@ OfdmObj_modulate (OfdmObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -662,7 +662,7 @@ OfdmObj_finish_max_out (OfdmObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   Py_ssize_t n = 0;
@@ -670,7 +670,7 @@ OfdmObj_finish_max_out (OfdmObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_ofdm_finish_max_out (self->handle, (size_t)n));
@@ -681,7 +681,7 @@ OfdmObj_finish (OfdmObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -714,7 +714,7 @@ OfdmObj_finish (OfdmObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
           return NULL;
         }
       size_t _omax    = dp_ofdm_finish_max_out (self->handle, (size_t)n);
@@ -729,7 +729,7 @@ OfdmObj_finish (OfdmObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
           return NULL;
         }
       size_t n_out
@@ -762,7 +762,7 @@ OfdmObj_finish (OfdmObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -786,7 +786,7 @@ OfdmObj_finish (OfdmObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   size_t n_out = dp_ofdm_finish (self->handle, (size_t)n, _d0, _cap);
@@ -819,7 +819,7 @@ OfdmObj_state_bytes (OfdmObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_ofdm_state_bytes (self->handle));
@@ -830,7 +830,7 @@ OfdmObj_get_state (OfdmObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   size_t    _n = dp_ofdm_state_bytes (self->handle);
@@ -846,7 +846,7 @@ OfdmObj_set_state (OfdmObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -876,7 +876,7 @@ Ofdm_getprop_run_index (OfdmObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong ((unsigned long)self->handle->run_index);
@@ -886,7 +886,7 @@ Ofdm_getprop_sym_in_run (OfdmObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong ((unsigned long)self->handle->sym_in_run);
@@ -896,7 +896,7 @@ Ofdm_getprop_tail_len (OfdmObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ofdm is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong ((unsigned long)self->handle->tail_len);

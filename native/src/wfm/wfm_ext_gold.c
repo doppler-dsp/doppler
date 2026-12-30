@@ -163,7 +163,7 @@ GoldObj_reset (GoldObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Gold is destroyed");
       return NULL;
     }
   dp_gold_reset (self->handle);
@@ -175,7 +175,7 @@ GoldObj_generate_max_out (GoldObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Gold is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_gold_generate_max_out (self->handle));
@@ -186,7 +186,7 @@ GoldObj_generate (GoldObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Gold is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -219,7 +219,7 @@ GoldObj_generate (GoldObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Gold is destroyed");
           return NULL;
         }
       size_t _omax    = dp_gold_generate_max_out (self->handle);
@@ -234,7 +234,7 @@ GoldObj_generate (GoldObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Gold is destroyed");
           return NULL;
         }
       size_t n_out = dp_gold_generate (
@@ -267,7 +267,7 @@ GoldObj_generate (GoldObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Gold is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -292,7 +292,7 @@ GoldObj_generate (GoldObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Gold is destroyed");
       return NULL;
     }
   size_t n_out = dp_gold_generate (self->handle, (size_t)n, _d0, _cap);
@@ -325,7 +325,7 @@ GoldObj_state_bytes (GoldObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Gold is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_gold_state_bytes (self->handle));
@@ -336,7 +336,7 @@ GoldObj_get_state (GoldObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Gold is destroyed");
       return NULL;
     }
   size_t    _n = dp_gold_state_bytes (self->handle);
@@ -352,7 +352,7 @@ GoldObj_set_state (GoldObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Gold is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))

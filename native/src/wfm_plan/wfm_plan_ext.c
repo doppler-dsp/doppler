@@ -268,6 +268,11 @@ Plan_render (PlanObject *self, PyObject *args)
     _got = dp_wfm_plan_render (self->h, overrides_json, _out);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr);
+      return NULL;
+    }
   if ((size_t)(_got) > (size_t)(_n))
     {
       Py_DECREF (arr);
@@ -318,6 +323,11 @@ Plan_at (PlanObject *self, PyObject *args)
     _got = dp_wfm_plan_at (self->h, snr, seed, _out);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr);
+      return NULL;
+    }
   if ((size_t)(_got) > (size_t)(_n))
     {
       Py_DECREF (arr);
@@ -695,8 +705,31 @@ static PyMethodDef Plan_methods[] = {
     "    (gh-869).\n" },
   { "close", (PyCFunction)Plan_close, METH_NOARGS,
     "Release the handle and free resources." },
-  { "__enter__", (PyCFunction)Plan_enter, METH_NOARGS, NULL },
-  { "__exit__", (PyCFunction)Plan_exit, METH_VARARGS, NULL },
+  { "__enter__", (PyCFunction)Plan_enter, METH_NOARGS,
+    "Enter a context manager, returning this object.\n"
+    "\n"
+    "Lets a Plan be used in a `with` statement so its C resources are\n"
+    "released deterministically on exit rather than at collection time.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "Plan\n"
+    "    This same object, not a copy.\n" },
+  { "__exit__", (PyCFunction)Plan_exit, METH_VARARGS,
+    "Exit a context manager, releasing the Plan.\n"
+    "\n"
+    "Equivalent to calling `close()`. Returns ``None``, so an exception\n"
+    "raised inside the `with` body propagates normally; this never\n"
+    "suppresses one.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "exc_type : object | None\n"
+    "    Exception class, or None. Ignored.\n"
+    "exc : object | None\n"
+    "    Exception instance, or None. Ignored.\n"
+    "tb : object | None\n"
+    "    Traceback object, or None. Ignored.\n" },
   { NULL, NULL, 0, NULL }
 };
 

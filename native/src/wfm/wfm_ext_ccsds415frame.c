@@ -126,7 +126,7 @@ Ccsds415FrameObj_crc_ok (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char *_kwlist[]   = { "rx_bits", NULL };
@@ -146,7 +146,7 @@ Ccsds415FrameObj_crc_ok (Ccsds415FrameObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (rx_bits_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -159,6 +159,11 @@ Ccsds415FrameObj_crc_ok (Ccsds415FrameObject *self, PyObject *args,
     y = dp_frame_crc_ok (_jm_h, rx_bits, rx_bits_len);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (rx_bits_arr);
+      return NULL;
+    }
   Py_DECREF (rx_bits_arr);
   return PyLong_FromLong ((long)y);
 }
@@ -169,7 +174,7 @@ Ccsds415FrameObj_add_field (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "name", "bits", NULL };
@@ -191,7 +196,7 @@ Ccsds415FrameObj_add_field (Ccsds415FrameObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (bits_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   int _rc = dp_frame_add_field (self->handle, name, bits, bits_len);
@@ -214,7 +219,7 @@ Ccsds415FrameObj_add_stage (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "kind",     "first_field", "n_fields",  "depth",
@@ -286,7 +291,7 @@ Ccsds415FrameObj_add_stage (Ccsds415FrameObject *self, PyObject *args,
   uint32_t unit_bits = (uint32_t)unit_bits_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   int _rc = dp_frame_add_stage (self->handle, kind, first_field, n_fields,
@@ -308,7 +313,7 @@ Ccsds415FrameObj_field_index (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "name", NULL };
@@ -317,7 +322,7 @@ Ccsds415FrameObj_field_index (Ccsds415FrameObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   int y = dp_frame_field_index (self->handle, name);
@@ -330,7 +335,7 @@ Ccsds415FrameObj_name_field (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "index", "name", NULL };
@@ -349,7 +354,7 @@ Ccsds415FrameObj_name_field (Ccsds415FrameObject *self, PyObject *args,
   uint32_t index = (uint32_t)index_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   int _rc = dp_frame_name_field (self->handle, index, name);
@@ -371,7 +376,7 @@ Ccsds415FrameObj_add_derived (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "name", "bits", NULL };
@@ -403,7 +408,7 @@ Ccsds415FrameObj_add_derived (Ccsds415FrameObject *self, PyObject *args,
   size_t bits = (size_t)bits_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   int _rc = dp_frame_add_derived (self->handle, name, bits);
@@ -424,7 +429,7 @@ Ccsds415FrameObj_set_count (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char *_kwlist[]
@@ -448,7 +453,7 @@ Ccsds415FrameObj_set_count (Ccsds415FrameObject *self, PyObject *args,
   uint32_t unit_bits = (uint32_t)unit_bits_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   int _rc = dp_frame_set_count (self->handle, name, first, last, unit_bits,
@@ -472,7 +477,7 @@ Ccsds415FrameObj_set_marker (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "name", NULL };
@@ -481,7 +486,7 @@ Ccsds415FrameObj_set_marker (Ccsds415FrameObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   int _rc = dp_frame_set_marker (self->handle, name);
@@ -503,7 +508,7 @@ Ccsds415FrameObj_set_fixed (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "name", NULL };
@@ -512,7 +517,7 @@ Ccsds415FrameObj_set_fixed (Ccsds415FrameObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   int _rc = dp_frame_set_fixed (self->handle, name);
@@ -534,7 +539,7 @@ Ccsds415FrameObj_add_data (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "name", "len", NULL };
@@ -566,7 +571,7 @@ Ccsds415FrameObj_add_data (Ccsds415FrameObject *self, PyObject *args,
   size_t len = (size_t)len_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   int _rc = dp_frame_add_data (self->handle, name, len);
@@ -589,7 +594,7 @@ Ccsds415FrameObj_add_stage_over (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char *_kwlist[]     = { "kind",      "first",    "last",     "depth",
@@ -642,7 +647,7 @@ Ccsds415FrameObj_add_stage_over (Ccsds415FrameObject *self, PyObject *args,
   uint32_t emit_den = (uint32_t)emit_den_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   int _rc = dp_frame_add_stage_over (self->handle, kind, first, last, depth,
@@ -665,12 +670,12 @@ Ccsds415FrameObj_build (Ccsds415FrameObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   int _rc = dp_frame_build (self->handle);
@@ -691,7 +696,7 @@ Ccsds415FrameObj_deframe_max_out (Ccsds415FrameObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   Py_ssize_t rx_bits_len = 0;
@@ -699,7 +704,7 @@ Ccsds415FrameObj_deframe_max_out (Ccsds415FrameObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -712,7 +717,7 @@ Ccsds415FrameObj_deframe (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char *_kwlist[]   = { "rx_bits", "out", NULL };
@@ -759,7 +764,7 @@ Ccsds415FrameObj_deframe (Ccsds415FrameObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (rx_bits_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
           return NULL;
         }
       size_t _omax = dp_frame_deframe_max_out (
@@ -777,7 +782,7 @@ Ccsds415FrameObj_deframe (Ccsds415FrameObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (rx_bits_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
           return NULL;
         }
       size_t n_out
@@ -813,7 +818,7 @@ Ccsds415FrameObj_deframe (Ccsds415FrameObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (rx_bits_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (rx_bits_arr);
@@ -842,7 +847,7 @@ Ccsds415FrameObj_deframe (Ccsds415FrameObject *self, PyObject *args,
     {
       Py_DECREF (arr0);
       Py_DECREF (rx_bits_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   size_t n_out
@@ -879,7 +884,7 @@ Ccsds415FrameObj_read_field (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char *_kwlist[]   = { "rx_bits", "name", NULL };
@@ -901,7 +906,7 @@ Ccsds415FrameObj_read_field (Ccsds415FrameObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (rx_bits_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -926,7 +931,7 @@ Ccsds415FrameObj_read_field_bits_max_out (Ccsds415FrameObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   Py_ssize_t rx_bits_len = 0;
@@ -934,7 +939,7 @@ Ccsds415FrameObj_read_field_bits_max_out (Ccsds415FrameObject *self,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -947,7 +952,7 @@ Ccsds415FrameObj_read_field_bits (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char *_kwlist[]   = { "rx_bits", "name", "out", NULL };
@@ -995,7 +1000,7 @@ Ccsds415FrameObj_read_field_bits (Ccsds415FrameObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (rx_bits_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
           return NULL;
         }
       size_t _omax = dp_frame_read_field_bits_max_out (
@@ -1013,7 +1018,7 @@ Ccsds415FrameObj_read_field_bits (Ccsds415FrameObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (rx_bits_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
           return NULL;
         }
       const char *_why  = NULL;
@@ -1059,7 +1064,7 @@ Ccsds415FrameObj_read_field_bits (Ccsds415FrameObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (rx_bits_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (rx_bits_arr);
@@ -1088,7 +1093,7 @@ Ccsds415FrameObj_read_field_bits (Ccsds415FrameObject *self, PyObject *args,
     {
       Py_DECREF (arr0);
       Py_DECREF (rx_bits_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -1162,7 +1167,7 @@ Ccsds415FrameObj_check (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char *_kwlist[]   = { "rx_bits", NULL };
@@ -1192,7 +1197,7 @@ Ccsds415FrameObj_check (Ccsds415FrameObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (rx_bits_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -1205,6 +1210,11 @@ Ccsds415FrameObj_check (Ccsds415FrameObject *self, PyObject *args,
     _r = dp_frame_check (_jm_h, rx_bits, rx_bits_len);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (rx_bits_arr);
+      return NULL;
+    }
   Py_DECREF (rx_bits_arr);
   PyObject *_o = PyStructSequence_New (Ccsds415FrameObj_check_type);
   if (!_o)
@@ -1231,12 +1241,12 @@ Ccsds415FrameObj_n_fields (Ccsds415FrameObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   size_t y = dp_frame_n_fields (self->handle);
@@ -1249,12 +1259,12 @@ Ccsds415FrameObj_n_stages (Ccsds415FrameObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   size_t y = dp_frame_n_stages (self->handle);
@@ -1267,7 +1277,7 @@ Ccsds415FrameObj_field_off (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "i", NULL };
@@ -1297,7 +1307,7 @@ Ccsds415FrameObj_field_off (Ccsds415FrameObject *self, PyObject *args,
   size_t i = (size_t)i_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   size_t y = dp_frame_field_off (self->handle, i);
@@ -1310,7 +1320,7 @@ Ccsds415FrameObj_field_bits (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "i", NULL };
@@ -1340,7 +1350,7 @@ Ccsds415FrameObj_field_bits (Ccsds415FrameObject *self, PyObject *args,
   size_t i = (size_t)i_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   size_t y = dp_frame_field_bits (self->handle, i);
@@ -1353,7 +1363,7 @@ Ccsds415FrameObj_stage_first (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "i", NULL };
@@ -1383,7 +1393,7 @@ Ccsds415FrameObj_stage_first (Ccsds415FrameObject *self, PyObject *args,
   size_t i = (size_t)i_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   size_t y = dp_frame_stage_first (self->handle, i);
@@ -1396,7 +1406,7 @@ Ccsds415FrameObj_stage_bits (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "i", NULL };
@@ -1426,7 +1436,7 @@ Ccsds415FrameObj_stage_bits (Ccsds415FrameObject *self, PyObject *args,
   size_t i = (size_t)i_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   size_t y = dp_frame_stage_bits (self->handle, i);
@@ -1438,7 +1448,7 @@ Ccsds415FrameObj_bits_max_out (Ccsds415FrameObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   Py_ssize_t data_len = 0;
@@ -1446,7 +1456,7 @@ Ccsds415FrameObj_bits_max_out (Ccsds415FrameObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -1459,7 +1469,7 @@ Ccsds415FrameObj_bits (Ccsds415FrameObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "data", "out", NULL };
@@ -1506,7 +1516,7 @@ Ccsds415FrameObj_bits (Ccsds415FrameObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (data_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
           return NULL;
         }
       size_t _omax = dp_frame_bits_data_max_out (
@@ -1524,7 +1534,7 @@ Ccsds415FrameObj_bits (Ccsds415FrameObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (data_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
           return NULL;
         }
       const char *_why = NULL;
@@ -1570,7 +1580,7 @@ Ccsds415FrameObj_bits (Ccsds415FrameObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (data_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (data_arr);
@@ -1598,7 +1608,7 @@ Ccsds415FrameObj_bits (Ccsds415FrameObject *self, PyObject *args,
     {
       Py_DECREF (arr0);
       Py_DECREF (data_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -1644,7 +1654,7 @@ Ccsds415Frame_getprop_rx_ok (Ccsds415FrameObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)self->handle->rx_ok);
@@ -1655,7 +1665,7 @@ Ccsds415Frame_getprop_rx_units (Ccsds415FrameObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)self->handle->rx_units);
@@ -1666,7 +1676,7 @@ Ccsds415Frame_getprop_rx_checked (Ccsds415FrameObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)self->handle->rx_checked);
@@ -1677,7 +1687,7 @@ Ccsds415Frame_getprop_rx_symbols (Ccsds415FrameObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)self->handle->rx_symbols);
@@ -1688,7 +1698,7 @@ Ccsds415Frame_getprop_nbits (Ccsds415FrameObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong ((unsigned long long)self->handle->nbits);
@@ -1699,7 +1709,7 @@ Ccsds415Frame_getprop__capsule (Ccsds415FrameObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Frame is destroyed");
       return NULL;
     }
   /* Lent, not owned: the capsule never frees the pointer, and

@@ -388,7 +388,7 @@ CorrelatorObj_reset (CorrelatorObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   dp_correlator_reset (self->handle);
@@ -424,7 +424,7 @@ CorrelatorObj_execute_max_out (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_correlator_execute_max_out (self->handle));
@@ -435,7 +435,7 @@ CorrelatorObj_execute (CorrelatorObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -479,7 +479,7 @@ CorrelatorObj_execute (CorrelatorObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
           return NULL;
         }
       size_t _omax    = dp_correlator_execute_max_out (self->handle);
@@ -496,7 +496,7 @@ CorrelatorObj_execute (CorrelatorObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
           return NULL;
         }
       const char *_why  = NULL;
@@ -550,7 +550,7 @@ CorrelatorObj_execute (CorrelatorObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -578,7 +578,7 @@ CorrelatorObj_execute (CorrelatorObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   const char *_why  = NULL;
@@ -633,7 +633,7 @@ CorrelatorObj_execute_all_max_out (CorrelatorObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   Py_ssize_t n_in = 0;
@@ -641,7 +641,7 @@ CorrelatorObj_execute_all_max_out (CorrelatorObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -654,7 +654,7 @@ CorrelatorObj_execute_all (CorrelatorObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -718,7 +718,7 @@ CorrelatorObj_execute_all (CorrelatorObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
           return NULL;
         }
       size_t _omax
@@ -736,7 +736,7 @@ CorrelatorObj_execute_all (CorrelatorObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
           return NULL;
         }
       const char *_why = NULL;
@@ -754,6 +754,12 @@ CorrelatorObj_execute_all (CorrelatorObject *self, PyObject *args,
                                            &_why);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (in_arr);
+          return NULL;
+        }
       Py_DECREF (in_arr);
       if (n_out == (SIZE_MAX))
         {
@@ -806,7 +812,7 @@ CorrelatorObj_execute_all (CorrelatorObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -834,7 +840,7 @@ CorrelatorObj_execute_all (CorrelatorObject *self, PyObject *args,
     {
       Py_DECREF (arr0);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -850,6 +856,12 @@ CorrelatorObj_execute_all (CorrelatorObject *self, PyObject *args,
         = dp_correlator_execute_all (_jm_h, _ng0, (size_t)n, _d0, _cap, &_why);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (in_arr);
+      return NULL;
+    }
   Py_DECREF (in_arr);
   if (n_out == (SIZE_MAX))
     {
@@ -900,7 +912,7 @@ CorrelatorObj_execute_coherent_max_out (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -913,7 +925,7 @@ CorrelatorObj_execute_coherent (CorrelatorObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -957,7 +969,7 @@ CorrelatorObj_execute_coherent (CorrelatorObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
           return NULL;
         }
       size_t _omax    = dp_correlator_execute_coherent_max_out (self->handle);
@@ -974,7 +986,7 @@ CorrelatorObj_execute_coherent (CorrelatorObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
           return NULL;
         }
       const char *_why = NULL;
@@ -992,6 +1004,12 @@ CorrelatorObj_execute_coherent (CorrelatorObject *self, PyObject *args,
                                                 _cap, &_why);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (in_arr);
+          return NULL;
+        }
       Py_DECREF (in_arr);
       if (n_out == (SIZE_MAX))
         {
@@ -1034,7 +1052,7 @@ CorrelatorObj_execute_coherent (CorrelatorObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -1063,7 +1081,7 @@ CorrelatorObj_execute_coherent (CorrelatorObject *self, PyObject *args,
     {
       Py_DECREF (arr0);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -1079,6 +1097,12 @@ CorrelatorObj_execute_coherent (CorrelatorObject *self, PyObject *args,
                                             &_why);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (in_arr);
+      return NULL;
+    }
   Py_DECREF (in_arr);
   if (n_out == (SIZE_MAX))
     {
@@ -1123,7 +1147,7 @@ CorrelatorObj_execute_power_sum_max_out (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -1136,7 +1160,7 @@ CorrelatorObj_execute_power_sum (CorrelatorObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -1180,7 +1204,7 @@ CorrelatorObj_execute_power_sum (CorrelatorObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
           return NULL;
         }
       size_t _omax    = dp_correlator_execute_power_sum_max_out (self->handle);
@@ -1197,7 +1221,7 @@ CorrelatorObj_execute_power_sum (CorrelatorObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
           return NULL;
         }
       const char *_why = NULL;
@@ -1215,6 +1239,12 @@ CorrelatorObj_execute_power_sum (CorrelatorObject *self, PyObject *args,
                                                  _cap, &_why);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (in_arr);
+          return NULL;
+        }
       Py_DECREF (in_arr);
       if (n_out == (SIZE_MAX))
         {
@@ -1257,7 +1287,7 @@ CorrelatorObj_execute_power_sum (CorrelatorObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -1286,7 +1316,7 @@ CorrelatorObj_execute_power_sum (CorrelatorObject *self, PyObject *args,
     {
       Py_DECREF (arr0);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -1302,6 +1332,12 @@ CorrelatorObj_execute_power_sum (CorrelatorObject *self, PyObject *args,
                                              &_why);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (in_arr);
+      return NULL;
+    }
   Py_DECREF (in_arr);
   if (n_out == (SIZE_MAX))
     {
@@ -1345,7 +1381,7 @@ CorrelatorObj_execute_power_max (CorrelatorObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   PyObject *in_obj = NULL;
@@ -1361,7 +1397,7 @@ CorrelatorObj_execute_power_max (CorrelatorObject *self, PyObject *args)
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -1395,7 +1431,7 @@ CorrelatorObj_execute_power_max (CorrelatorObject *self, PyObject *args)
       Py_DECREF (arr0);
       Py_DECREF (arr1);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -1411,6 +1447,13 @@ CorrelatorObj_execute_power_max (CorrelatorObject *self, PyObject *args)
                                              _cap, &_why);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (arr1);
+      Py_DECREF (in_arr);
+      return NULL;
+    }
   Py_DECREF (in_arr);
   if (n_out == (SIZE_MAX))
     {
@@ -1472,7 +1515,7 @@ CorrelatorObj_execute_peaks (CorrelatorObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   PyObject *in_obj = NULL;
@@ -1488,7 +1531,7 @@ CorrelatorObj_execute_peaks (CorrelatorObject *self, PyObject *args)
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -1529,7 +1572,7 @@ CorrelatorObj_execute_peaks (CorrelatorObject *self, PyObject *args)
       Py_DECREF (arr2);
       Py_DECREF (arr3);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -1545,6 +1588,15 @@ CorrelatorObj_execute_peaks (CorrelatorObject *self, PyObject *args)
                                          _d3, _cap, &_why);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (arr1);
+      Py_DECREF (arr2);
+      Py_DECREF (arr3);
+      Py_DECREF (in_arr);
+      return NULL;
+    }
   Py_DECREF (in_arr);
   if (n_out == (SIZE_MAX))
     {
@@ -1641,7 +1693,7 @@ CorrelatorObj_bank_power_max (CorrelatorObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "x", "L", "g_min", "g_max", "rates", NULL };
@@ -1696,7 +1748,7 @@ CorrelatorObj_bank_power_max (CorrelatorObject *self, PyObject *args,
     {
       Py_DECREF (x_arr);
       Py_DECREF (rates_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -1733,7 +1785,7 @@ CorrelatorObj_bank_power_max (CorrelatorObject *self, PyObject *args,
       Py_DECREF (arr1);
       Py_DECREF (x_arr);
       Py_DECREF (rates_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   int         _status = 0;
@@ -1750,6 +1802,14 @@ CorrelatorObj_bank_power_max (CorrelatorObject *self, PyObject *args,
                                           &_status, &_why);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (arr1);
+      Py_DECREF (x_arr);
+      Py_DECREF (rates_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   Py_DECREF (rates_arr);
   if (n_out == (SIZE_MAX))
@@ -1825,7 +1885,7 @@ CorrelatorObj_bank_detect (CorrelatorObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char *_kwlist[]
@@ -1907,7 +1967,7 @@ CorrelatorObj_bank_detect (CorrelatorObject *self, PyObject *args,
     {
       Py_DECREF (x_arr);
       Py_DECREF (rates_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -1956,7 +2016,7 @@ CorrelatorObj_bank_detect (CorrelatorObject *self, PyObject *args,
       Py_DECREF (arr4);
       Py_DECREF (x_arr);
       Py_DECREF (rates_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   int         _status = 0;
@@ -1973,6 +2033,17 @@ CorrelatorObj_bank_detect (CorrelatorObject *self, PyObject *args,
         rates_len, _d0, _d1, _d2, _d3, _d4, _cap, &_status, &_why);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (arr1);
+      Py_DECREF (arr2);
+      Py_DECREF (arr3);
+      Py_DECREF (arr4);
+      Py_DECREF (x_arr);
+      Py_DECREF (rates_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   Py_DECREF (rates_arr);
   if (n_out == (SIZE_MAX))
@@ -2101,7 +2172,7 @@ CorrelatorObj_configure_search_raw (CorrelatorObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char       *_kwlist[]        = { "doppler_bins", "n_noncoh", NULL };
@@ -2155,7 +2226,7 @@ CorrelatorObj_configure_search_raw (CorrelatorObject *self, PyObject *args,
   size_t n_noncoh = (size_t)n_noncoh_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -2214,7 +2285,7 @@ CorrelatorObj_set_max_peaks (CorrelatorObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "n", NULL };
@@ -2244,7 +2315,7 @@ CorrelatorObj_set_max_peaks (CorrelatorObject *self, PyObject *args,
   size_t n = (size_t)n_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -2289,7 +2360,7 @@ CorrelatorObj_set_peak_zone (CorrelatorObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char *_kwlist[]   = { "all_doppler", "half_chips", NULL };
@@ -2300,7 +2371,7 @@ CorrelatorObj_set_peak_zone (CorrelatorObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -2346,7 +2417,7 @@ CorrelatorObj_set_carrier_freq_hz (CorrelatorObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char *_kwlist[]       = { "carrier_freq_hz", NULL };
@@ -2356,7 +2427,7 @@ CorrelatorObj_set_carrier_freq_hz (CorrelatorObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   int _rc = dp_correlator_set_carrier_freq_hz (self->handle, carrier_freq_hz);
@@ -2400,7 +2471,7 @@ CorrelatorObj_set_threads (CorrelatorObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "n", NULL };
@@ -2409,7 +2480,7 @@ CorrelatorObj_set_threads (CorrelatorObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   int _rc = dp_correlator_set_threads (self->handle, n);
@@ -2440,7 +2511,7 @@ CorrelatorObj_set_telemetry (CorrelatorObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "tlm", "prefix", "decim", NULL };
@@ -2488,7 +2559,7 @@ CorrelatorObj_set_telemetry (CorrelatorObject *self, PyObject *args,
   uint32_t decim = (uint32_t)decim_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -2552,7 +2623,7 @@ CorrelatorObj_surface (CorrelatorObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "out", NULL };
@@ -2581,7 +2652,7 @@ CorrelatorObj_surface (CorrelatorObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (out_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t y = dp_correlator_surface (self->handle, out, out_len);
@@ -2603,7 +2674,7 @@ CorrelatorObj_surface_doppler_hz (CorrelatorObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "out", NULL };
@@ -2633,7 +2704,7 @@ CorrelatorObj_surface_doppler_hz (CorrelatorObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (out_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t y = dp_correlator_surface_doppler_hz (self->handle, out, out_len);
@@ -2655,7 +2726,7 @@ CorrelatorObj_surface_chip_phase (CorrelatorObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "out", NULL };
@@ -2685,7 +2756,7 @@ CorrelatorObj_surface_chip_phase (CorrelatorObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (out_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t y = dp_correlator_surface_chip_phase (self->handle, out, out_len);
@@ -2707,7 +2778,7 @@ CorrelatorObj_surface_complex (CorrelatorObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "out", NULL };
@@ -2737,7 +2808,7 @@ CorrelatorObj_surface_complex (CorrelatorObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (out_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t y = dp_correlator_surface_complex (self->handle, out, out_len);
@@ -2759,7 +2830,7 @@ CorrelatorObj_block_prompt (CorrelatorObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "tile", "col", "out", NULL };
@@ -2834,7 +2905,7 @@ CorrelatorObj_block_prompt (CorrelatorObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (out_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t y
@@ -2857,7 +2928,7 @@ CorrelatorObj_block_raw (CorrelatorObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "out", NULL };
@@ -2887,7 +2958,7 @@ CorrelatorObj_block_raw (CorrelatorObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (out_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t y = dp_correlator_block_raw (self->handle, out, out_len);
@@ -2908,7 +2979,7 @@ CorrelatorObj_push_max_out (CorrelatorObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   Py_ssize_t n_in = 0;
@@ -2916,7 +2987,7 @@ CorrelatorObj_push_max_out (CorrelatorObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -3011,7 +3082,7 @@ CorrelatorObj_push (CorrelatorObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -3068,7 +3139,7 @@ CorrelatorObj_push (CorrelatorObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
           return NULL;
         }
       size_t _omax    = dp_correlator_push_max_out (self->handle, (size_t)n);
@@ -3085,7 +3156,7 @@ CorrelatorObj_push (CorrelatorObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -3102,6 +3173,12 @@ CorrelatorObj_push (CorrelatorObject *self, PyObject *args, PyObject *kwds)
         n_out = dp_correlator_push (_jm_h, _ng0, (size_t)n, _ng1, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (in_arr);
+          return NULL;
+        }
       Py_DECREF (in_arr);
       if (n_out == (SIZE_MAX))
         {
@@ -3148,7 +3225,7 @@ CorrelatorObj_push (CorrelatorObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -3183,7 +3260,7 @@ CorrelatorObj_push (CorrelatorObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -3197,6 +3274,12 @@ CorrelatorObj_push (CorrelatorObject *self, PyObject *args, PyObject *kwds)
     n_out = dp_correlator_push (_jm_h, _ng0, (size_t)n, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (in_arr);
+      return NULL;
+    }
   Py_DECREF (in_arr);
   if (n_out == (SIZE_MAX))
     {
@@ -3237,7 +3320,7 @@ CorrelatorObj_state_bytes (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_correlator_state_bytes (self->handle));
@@ -3248,7 +3331,7 @@ CorrelatorObj_get_state (CorrelatorObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t    _n = dp_correlator_state_bytes (self->handle);
@@ -3264,7 +3347,7 @@ CorrelatorObj_set_state (CorrelatorObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -3307,7 +3390,7 @@ Correlator_getprop_flavor (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   long        _v = (long)(dp_correlator_flavor (self->handle));
@@ -3329,7 +3412,7 @@ Correlator_getprop_last_corr (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   int _rc = dp_correlator_last_corr_status (self->handle);
@@ -3373,7 +3456,7 @@ Correlator_getprop_keep_surface (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   int _got = 0;
@@ -3394,7 +3477,7 @@ Correlator_setprop_keep_surface (CorrelatorObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return -1;
     }
   int v = 0;
@@ -3402,7 +3485,7 @@ Correlator_setprop_keep_surface (CorrelatorObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return -1;
     }
   int _rc = dp_correlator_set_keep_surface (self->handle, v);
@@ -3421,7 +3504,7 @@ Correlator_getprop_ny (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -3441,7 +3524,7 @@ Correlator_getprop_nx (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -3461,7 +3544,7 @@ Correlator_getprop_ny_out (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -3481,7 +3564,7 @@ Correlator_getprop_nx_out (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -3502,7 +3585,7 @@ Correlator_getprop_col_out (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   int _got = 0;
@@ -3524,7 +3607,7 @@ Correlator_getprop_doppler_step (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   double _got = 0.0;
@@ -3544,7 +3627,7 @@ Correlator_getprop_n (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -3564,7 +3647,7 @@ Correlator_getprop_dwell (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -3584,7 +3667,7 @@ Correlator_getprop_count (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -3604,7 +3687,7 @@ Correlator_getprop_ring_cap (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -3625,7 +3708,7 @@ Correlator_getprop_noise_lo (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -3646,7 +3729,7 @@ Correlator_getprop_noise_hi (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -3668,7 +3751,7 @@ Correlator_getprop_threshold (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   float _got = 0.0f;
@@ -3690,7 +3773,7 @@ Correlator_getprop_max_peaks (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -3711,7 +3794,7 @@ Correlator_getprop_code_bins (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -3732,7 +3815,7 @@ Correlator_getprop_doppler_bins (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -3752,7 +3835,7 @@ Correlator_getprop_n_noncoh (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -3772,7 +3855,7 @@ Correlator_getprop_eta (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   float _got = 0.0f;
@@ -3792,7 +3875,7 @@ Correlator_getprop_eta_nc (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   float _got = 0.0f;
@@ -3812,7 +3895,7 @@ Correlator_getprop_pfa_cell (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   double _got = 0.0;
@@ -3833,7 +3916,7 @@ Correlator_getprop_pd_predicted (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   double _got = 0.0;
@@ -3854,7 +3937,7 @@ Correlator_getprop_straddle_loss (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   double _got = 0.0;
@@ -3875,7 +3958,7 @@ Correlator_getprop_sample_rate (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   double _got = 0.0;
@@ -3895,7 +3978,7 @@ Correlator_getprop_cn0_dbhz (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   double _got = 0.0;
@@ -3916,7 +3999,7 @@ Correlator_getprop_doppler_span_hz (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   double _got = 0.0;
@@ -3937,7 +4020,7 @@ Correlator_getprop_doppler_res_hz (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   double _got = 0.0;
@@ -3957,7 +4040,7 @@ Correlator_getprop_pd (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   double _got = 0.0;
@@ -3978,7 +4061,7 @@ Correlator_getprop_underpowered (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   bool _got = 0;
@@ -3998,7 +4081,7 @@ Correlator_getprop_threads (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   int _got = 0;
@@ -4018,7 +4101,7 @@ Correlator_getprop_lag_bins (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -4040,7 +4123,7 @@ Correlator_getprop_coherent_bins (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -4061,7 +4144,7 @@ Correlator_getprop_sf (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -4082,7 +4165,7 @@ Correlator_getprop_chip_rate (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   double _got = 0.0;
@@ -4104,7 +4187,7 @@ Correlator_getprop_symbol_rate (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   double _got = 0.0;
@@ -4126,7 +4209,7 @@ Correlator_getprop_epochs_per_symbol (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   double _got = 0.0;
@@ -4147,7 +4230,7 @@ Correlator_getprop_n_peaks (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -4168,7 +4251,7 @@ Correlator_getprop_n_held (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -4190,7 +4273,7 @@ Correlator_getprop_peak_conc (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   float _got = 0.0f;
@@ -4212,7 +4295,7 @@ Correlator_getprop_carrier_freq_hz (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   double _got = 0.0;
@@ -4234,7 +4317,7 @@ Correlator_getprop_surface_rows (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -4256,7 +4339,7 @@ Correlator_getprop_surface_at (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -4277,7 +4360,7 @@ Correlator_getprop_reps (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;
@@ -4297,7 +4380,7 @@ Correlator_getprop_pd_burst (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   double _got = 0.0;
@@ -4317,7 +4400,7 @@ Correlator_getprop_psl_db (CorrelatorObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   double _got = 0.0;
@@ -4338,7 +4421,7 @@ Correlator_getprop_doppler_rate (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   double _got = 0.0;
@@ -4359,7 +4442,7 @@ Correlator_getprop_rate_hypotheses (CorrelatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Correlator is destroyed");
       return NULL;
     }
   size_t _got = 0;

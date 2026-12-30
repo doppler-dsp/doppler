@@ -61,7 +61,7 @@ AccCf64_reset (AccCf64Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   dp_acc_cf64_reset (self->handle);
@@ -73,7 +73,7 @@ AccCf64_step (AccCf64Object *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   Py_complex x_raw = { 0.0, 0.0 };
@@ -82,7 +82,7 @@ AccCf64_step (AccCf64Object *self, PyObject *args)
   double _Complex x = x_raw.real + x_raw.imag * I;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   dp_acc_cf64_step (self->handle, x);
@@ -94,7 +94,7 @@ AccCf64_steps (AccCf64Object *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   static char *kwlist[] = { "x", NULL };
@@ -110,7 +110,7 @@ AccCf64_steps (AccCf64Object *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   dp_acc_cf64_steps (self->handle,
@@ -125,7 +125,7 @@ AccCf64_get_acc (AccCf64Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   return PyComplex_FromDoubles (creal (dp_acc_cf64_get_acc (self->handle)),
@@ -137,7 +137,7 @@ AccCf64_set_acc (AccCf64Object *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   Py_complex v_raw = { 0.0, 0.0 };
@@ -146,7 +146,7 @@ AccCf64_set_acc (AccCf64Object *self, PyObject *args)
   double _Complex v = v_raw.real + v_raw.imag * I;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   dp_acc_cf64_set_acc (self->handle, v);
@@ -157,12 +157,12 @@ AccCf64_get (AccCf64Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   double _Complex y = dp_acc_cf64_get (self->handle);
@@ -174,12 +174,12 @@ AccCf64_dump (AccCf64Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   double _Complex y = dp_acc_cf64_dump (self->handle);
@@ -191,7 +191,7 @@ AccCf64_madd (AccCf64Object *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "h", NULL };
@@ -220,7 +220,7 @@ AccCf64_madd (AccCf64Object *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (x_arr);
       Py_DECREF (h_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   dp_acc_cf64_madd (self->handle, x, x_len, h, h_len);
@@ -234,7 +234,7 @@ AccCf64_add2d (AccCf64Object *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", NULL };
@@ -252,7 +252,7 @@ AccCf64_add2d (AccCf64Object *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   dp_acc_cf64_add2d (self->handle, x, x_len);
@@ -265,7 +265,7 @@ AccCf64_madd2d (AccCf64Object *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "h", NULL };
@@ -294,7 +294,7 @@ AccCf64_madd2d (AccCf64Object *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (x_arr);
       Py_DECREF (h_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   dp_acc_cf64_madd2d (self->handle, x, x_len, h, h_len);
@@ -308,7 +308,7 @@ AccCf64_state_bytes (AccCf64Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_acc_cf64_state_bytes (self->handle));
@@ -319,7 +319,7 @@ AccCf64_get_state (AccCf64Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   size_t    _n = dp_acc_cf64_state_bytes (self->handle);
@@ -335,7 +335,7 @@ AccCf64_set_state (AccCf64Object *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccCf64 is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))

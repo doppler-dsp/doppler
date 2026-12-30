@@ -132,7 +132,7 @@ FrameReaderObj_push (FrameReaderObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "bits", NULL };
@@ -152,7 +152,7 @@ FrameReaderObj_push (FrameReaderObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (bits_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -165,6 +165,11 @@ FrameReaderObj_push (FrameReaderObject *self, PyObject *args, PyObject *kwds)
     y = dp_frame_reader_push (_jm_h, bits, bits_len);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (bits_arr);
+      return NULL;
+    }
   Py_DECREF (bits_arr);
   return PyLong_FromUnsignedLongLong ((unsigned long long)y);
 }
@@ -174,12 +179,12 @@ FrameReaderObj_end (FrameReaderObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   dp_frame_reader_end (self->handle);
@@ -192,7 +197,7 @@ FrameReaderObj_frames_max_out (FrameReaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_frame_reader_frames_max_out (self->handle));
@@ -286,7 +291,7 @@ FrameReaderObj_frames (FrameReaderObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -332,7 +337,7 @@ FrameReaderObj_frames (FrameReaderObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
           return NULL;
         }
       size_t _omax    = dp_frame_reader_frames_max_out (self->handle);
@@ -347,7 +352,7 @@ FrameReaderObj_frames (FrameReaderObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
           return NULL;
         }
       size_t n_out = dp_frame_reader_frames (
@@ -388,7 +393,7 @@ FrameReaderObj_frames (FrameReaderObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -420,7 +425,7 @@ FrameReaderObj_frames (FrameReaderObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   size_t n_out = dp_frame_reader_frames (self->handle, (size_t)n, _d0, _cap);
@@ -455,7 +460,7 @@ FrameReaderObj_frame_data_max_out (FrameReaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_frame_reader_frame_data_max_out (self->handle));
@@ -467,7 +472,7 @@ FrameReaderObj_frame_data (FrameReaderObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "i", "out", NULL };
@@ -522,7 +527,7 @@ FrameReaderObj_frame_data (FrameReaderObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
           return NULL;
         }
       size_t _omax = dp_frame_reader_frame_data_max_out (self->handle);
@@ -540,7 +545,7 @@ FrameReaderObj_frame_data (FrameReaderObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
           return NULL;
         }
       const char *_why  = NULL;
@@ -583,7 +588,7 @@ FrameReaderObj_frame_data (FrameReaderObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   size_t _need = dp_frame_reader_frame_data_max_out (self->handle);
@@ -609,7 +614,7 @@ FrameReaderObj_frame_data (FrameReaderObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -655,7 +660,7 @@ FrameReaderObj_frame_bits_max_out (FrameReaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_frame_reader_frame_bits_max_out (self->handle));
@@ -667,7 +672,7 @@ FrameReaderObj_frame_bits (FrameReaderObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "i", "out", NULL };
@@ -722,7 +727,7 @@ FrameReaderObj_frame_bits (FrameReaderObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
           return NULL;
         }
       size_t _omax = dp_frame_reader_frame_bits_max_out (self->handle);
@@ -740,7 +745,7 @@ FrameReaderObj_frame_bits (FrameReaderObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
           return NULL;
         }
       const char *_why  = NULL;
@@ -783,7 +788,7 @@ FrameReaderObj_frame_bits (FrameReaderObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   size_t _need = dp_frame_reader_frame_bits_max_out (self->handle);
@@ -809,7 +814,7 @@ FrameReaderObj_frame_bits (FrameReaderObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -872,7 +877,7 @@ FrameReaderObj_fer (FrameReaderObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   if (!FrameReaderObj_fer_type)
@@ -884,7 +889,7 @@ FrameReaderObj_fer (FrameReaderObject *self, PyObject *Py_UNUSED (ignored))
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   dp_rate_interval_t _r = dp_frame_reader_fer (self->handle);
@@ -908,12 +913,12 @@ FrameReaderObj_reset (FrameReaderObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   dp_frame_reader_reset (self->handle);
@@ -926,7 +931,7 @@ FrameReaderObj_state_bytes (FrameReaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_frame_reader_state_bytes (self->handle));
@@ -938,7 +943,7 @@ FrameReaderObj_get_state (FrameReaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   size_t    _n = dp_frame_reader_state_bytes (self->handle);
@@ -954,7 +959,7 @@ FrameReaderObj_set_state (FrameReaderObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -985,7 +990,7 @@ FrameReader_getprop_good_frames (FrameReaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -997,7 +1002,7 @@ FrameReader_getprop_bad_frames (FrameReaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1008,7 +1013,7 @@ FrameReader_getprop_enough (FrameReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)dp_frame_reader_get_enough (self->handle));
@@ -1019,7 +1024,7 @@ FrameReader_getprop_max_errors (FrameReaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameReader is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)dp_frame_reader_get_max_errors (self->handle));

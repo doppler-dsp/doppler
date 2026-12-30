@@ -200,7 +200,7 @@ PSDObj_accumulate (PSDObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", NULL };
@@ -218,7 +218,7 @@ PSDObj_accumulate (PSDObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -230,6 +230,11 @@ PSDObj_accumulate (PSDObject *self, PyObject *args, PyObject *kwds)
     dp_psd_accumulate (_jm_h, x, x_len);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   Py_RETURN_NONE;
 }
@@ -239,7 +244,7 @@ PSDObj_accumulate_real (PSDObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", NULL };
@@ -257,7 +262,7 @@ PSDObj_accumulate_real (PSDObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -269,6 +274,11 @@ PSDObj_accumulate_real (PSDObject *self, PyObject *args, PyObject *kwds)
     dp_psd_accumulate_real (_jm_h, x, x_len);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   Py_RETURN_NONE;
 }
@@ -278,12 +288,12 @@ PSDObj_reset (PSDObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   dp_psd_reset (self->handle);
@@ -295,7 +305,7 @@ PSDObj_psd_db_max_out (PSDObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_psd_psd_db_max_out (self->handle));
@@ -306,7 +316,7 @@ PSDObj_psd_db (PSDObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "out", NULL };
@@ -338,7 +348,7 @@ PSDObj_psd_db (PSDObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
           return NULL;
         }
       size_t _omax    = dp_psd_psd_db_max_out (self->handle);
@@ -353,7 +363,7 @@ PSDObj_psd_db (PSDObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
           return NULL;
         }
       size_t n_out = dp_psd_psd_db (self->handle,
@@ -390,7 +400,7 @@ PSDObj_psd_db (PSDObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   size_t _need = dp_psd_psd_db_max_out (self->handle);
@@ -414,7 +424,7 @@ PSDObj_psd_db (PSDObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   size_t n_out = dp_psd_psd_db (self->handle, _d0, _cap);
@@ -452,7 +462,7 @@ PSDObj_psd_dbhz_max_out (PSDObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_psd_psd_dbhz_max_out (self->handle));
@@ -463,7 +473,7 @@ PSDObj_psd_dbhz (PSDObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "out", NULL };
@@ -495,7 +505,7 @@ PSDObj_psd_dbhz (PSDObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
           return NULL;
         }
       size_t _omax    = dp_psd_psd_dbhz_max_out (self->handle);
@@ -510,7 +520,7 @@ PSDObj_psd_dbhz (PSDObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
           return NULL;
         }
       size_t n_out = dp_psd_psd_dbhz (self->handle,
@@ -548,7 +558,7 @@ PSDObj_psd_dbhz (PSDObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   size_t _need = dp_psd_psd_dbhz_max_out (self->handle);
@@ -572,7 +582,7 @@ PSDObj_psd_dbhz (PSDObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   size_t n_out = dp_psd_psd_dbhz (self->handle, _d0, _cap);
@@ -610,7 +620,7 @@ PSDObj_power_twosided_max_out (PSDObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_psd_power_twosided_max_out (self->handle));
@@ -621,7 +631,7 @@ PSDObj_power_twosided (PSDObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "out", NULL };
@@ -653,7 +663,7 @@ PSDObj_power_twosided (PSDObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
           return NULL;
         }
       size_t _omax    = dp_psd_power_twosided_max_out (self->handle);
@@ -668,7 +678,7 @@ PSDObj_power_twosided (PSDObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
           return NULL;
         }
       size_t n_out = dp_psd_power_twosided (
@@ -706,7 +716,7 @@ PSDObj_power_twosided (PSDObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   size_t _need = dp_psd_power_twosided_max_out (self->handle);
@@ -730,7 +740,7 @@ PSDObj_power_twosided (PSDObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   size_t n_out = dp_psd_power_twosided (self->handle, _d0, _cap);
@@ -769,7 +779,7 @@ PSDObj_power_onesided_max_out (PSDObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_psd_power_onesided_max_out (self->handle));
@@ -780,7 +790,7 @@ PSDObj_power_onesided (PSDObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "out", NULL };
@@ -812,7 +822,7 @@ PSDObj_power_onesided (PSDObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
           return NULL;
         }
       size_t _omax    = dp_psd_power_onesided_max_out (self->handle);
@@ -827,7 +837,7 @@ PSDObj_power_onesided (PSDObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
           return NULL;
         }
       size_t n_out = dp_psd_power_onesided (
@@ -865,7 +875,7 @@ PSDObj_power_onesided (PSDObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   size_t _need = dp_psd_power_onesided_max_out (self->handle);
@@ -889,7 +899,7 @@ PSDObj_power_onesided (PSDObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   size_t n_out = dp_psd_power_onesided (self->handle, _d0, _cap);
@@ -928,7 +938,7 @@ PSDObj_band_power_max_out (PSDObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_psd_band_power_max_out (self->handle));
@@ -939,7 +949,7 @@ PSDObj_band_power (PSDObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "bands", "out", NULL };
@@ -984,7 +994,7 @@ PSDObj_band_power (PSDObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (bands_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
           return NULL;
         }
       size_t _omax    = dp_psd_band_power_max_out (self->handle);
@@ -1003,7 +1013,7 @@ PSDObj_band_power (PSDObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (bands_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
           return NULL;
         }
       size_t n_out = dp_psd_band_power (self->handle, bands, bands_len,
@@ -1043,7 +1053,7 @@ PSDObj_band_power (PSDObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (bands_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (bands_arr);
@@ -1071,7 +1081,7 @@ PSDObj_band_power (PSDObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (bands_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   size_t n_out = dp_psd_band_power (self->handle, bands, bands_len, _d0, _cap);
@@ -1110,7 +1120,7 @@ PSDObj_total_band_power (PSDObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "bands", NULL };
@@ -1128,7 +1138,7 @@ PSDObj_total_band_power (PSDObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (bands_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   double y = dp_psd_total_band_power (self->handle, bands, bands_len);
@@ -1141,7 +1151,7 @@ PSDObj_occupied_bw (PSDObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "fraction", NULL };
@@ -1150,7 +1160,7 @@ PSDObj_occupied_bw (PSDObject *self, PyObject *args, PyObject *kwds)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   double y = dp_psd_occupied_bw (self->handle, fraction);
@@ -1162,12 +1172,12 @@ PSDObj_noise_floor (PSDObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   double y = dp_psd_noise_floor (self->handle);
@@ -1179,7 +1189,7 @@ PSDObj_snr (PSDObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "lo_hz", "hi_hz", NULL };
@@ -1189,7 +1199,7 @@ PSDObj_snr (PSDObject *self, PyObject *args, PyObject *kwds)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   double y = dp_psd_snr (self->handle, lo_hz, hi_hz);
@@ -1201,7 +1211,7 @@ PSDObj_sfdr (PSDObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "min_db", NULL };
@@ -1210,7 +1220,7 @@ PSDObj_sfdr (PSDObject *self, PyObject *args, PyObject *kwds)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   double y = dp_psd_sfdr (self->handle, min_db);
@@ -1222,7 +1232,7 @@ PSDObj_state_bytes (PSDObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_psd_state_bytes (self->handle));
@@ -1233,7 +1243,7 @@ PSDObj_get_state (PSDObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   size_t    _n = dp_psd_state_bytes (self->handle);
@@ -1249,7 +1259,7 @@ PSDObj_set_state (PSDObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -1279,7 +1289,7 @@ PSD_getprop_n (PSDObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong ((unsigned long long)(self->handle->k.n));
@@ -1289,7 +1299,7 @@ PSD_getprop_nfft (PSDObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1300,7 +1310,7 @@ PSD_getprop_fs (PSDObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->fs);
@@ -1310,7 +1320,7 @@ PSD_getprop_full_scale (PSDObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->k.full_scale));
@@ -1320,7 +1330,7 @@ PSD_getprop_bits (PSDObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong ((unsigned long long)self->handle->bits);
@@ -1330,7 +1340,7 @@ PSD_getprop_enbw (PSDObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->enbw);
@@ -1340,7 +1350,7 @@ PSD_getprop_rbw (PSDObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -1351,7 +1361,7 @@ PSD_getprop_count (PSDObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1362,7 +1372,7 @@ PSD_getprop_mode (PSDObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PSD is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)((int)self->handle->avg->mode));

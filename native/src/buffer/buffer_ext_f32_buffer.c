@@ -91,7 +91,7 @@ F32BufferObj_write (F32BufferObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", NULL };
@@ -128,7 +128,7 @@ F32BufferObj_write (F32BufferObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   bool y = dp_f32_write_view (self->handle, x, x_len);
@@ -141,7 +141,7 @@ F32BufferObj_write_some (F32BufferObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", NULL };
@@ -178,7 +178,7 @@ F32BufferObj_write_some (F32BufferObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   size_t y = dp_f32_write_some_view (self->handle, x, x_len);
@@ -191,7 +191,7 @@ F32BufferObj_wait (F32BufferObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "n", NULL };
@@ -221,7 +221,7 @@ F32BufferObj_wait (F32BufferObject *self, PyObject *args, PyObject *kwds)
   size_t n = (size_t)n_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -234,6 +234,10 @@ F32BufferObj_wait (F32BufferObject *self, PyObject *args, PyObject *kwds)
     _p = dp_f32_wait_view (_jm_h, n);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      return NULL;
+    }
   if (!_p)
     {
       if (PyErr_CheckSignals ())
@@ -289,7 +293,7 @@ F32BufferObj_peek (F32BufferObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "n", NULL };
@@ -319,7 +323,7 @@ F32BufferObj_peek (F32BufferObject *self, PyObject *args, PyObject *kwds)
   size_t n = (size_t)n_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   float _Complex *_p = dp_f32_peek_view (self->handle, n);
@@ -378,7 +382,7 @@ F32BufferObj_consume (F32BufferObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "n", NULL };
@@ -421,7 +425,7 @@ F32BufferObj_consume (F32BufferObject *self, PyObject *args, PyObject *kwds)
   self->_jm_borrowed = 0;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   int _rc = dp_f32_consume (self->handle, n);
@@ -441,12 +445,12 @@ F32BufferObj_close (F32BufferObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   dp_f32_close (self->handle);
@@ -458,13 +462,13 @@ F32BufferObj_reset (F32BufferObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   self->_jm_borrowed = 0;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   dp_f32_reset (self->handle);
@@ -475,7 +479,7 @@ F32Buffer_getprop_capacity (F32BufferObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -486,7 +490,7 @@ F32Buffer_getprop_available (F32BufferObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -497,7 +501,7 @@ F32Buffer_getprop_space (F32BufferObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -508,7 +512,7 @@ F32Buffer_getprop_dropped (F32BufferObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -519,7 +523,7 @@ F32Buffer_getprop_closed (F32BufferObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32Buffer is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)(dp_f32_buffer_get_closed (self->handle)));

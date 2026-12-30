@@ -391,7 +391,7 @@ AsyncDsssPoolObj_push (AsyncDsssPoolObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", NULL };
@@ -409,7 +409,7 @@ AsyncDsssPoolObj_push (AsyncDsssPoolObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -422,6 +422,11 @@ AsyncDsssPoolObj_push (AsyncDsssPoolObject *self, PyObject *args,
     y = dp_async_dsss_pool_push (_jm_h, x, x_len);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   return PyLong_FromUnsignedLongLong ((unsigned long long)y);
 }
@@ -516,7 +521,7 @@ AsyncDsssPoolObj_status (AsyncDsssPoolObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   static char       *_kwlist[]    = { "receiver", NULL };
@@ -555,7 +560,7 @@ AsyncDsssPoolObj_status (AsyncDsssPoolObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   dp_async_dsss_receiver_status_t _r
@@ -603,7 +608,7 @@ AsyncDsssPoolObj_symbols_max_out (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_async_dsss_pool_symbols_max_out (self->handle));
@@ -615,7 +620,7 @@ AsyncDsssPoolObj_symbols (AsyncDsssPoolObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   static char       *_kwlist[]    = { "receiver", "out", NULL };
@@ -670,7 +675,7 @@ AsyncDsssPoolObj_symbols (AsyncDsssPoolObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
           return NULL;
         }
       size_t _omax = dp_async_dsss_pool_symbols_max_out (self->handle);
@@ -688,7 +693,7 @@ AsyncDsssPoolObj_symbols (AsyncDsssPoolObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
           return NULL;
         }
       size_t n_out = dp_async_dsss_pool_symbols (
@@ -722,7 +727,7 @@ AsyncDsssPoolObj_symbols (AsyncDsssPoolObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   size_t _need = dp_async_dsss_pool_symbols_max_out (self->handle);
@@ -748,7 +753,7 @@ AsyncDsssPoolObj_symbols (AsyncDsssPoolObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   size_t n_out
@@ -784,7 +789,7 @@ AsyncDsssPoolObj_frames_max_out (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_async_dsss_pool_frames_max_out (self->handle));
@@ -879,7 +884,7 @@ AsyncDsssPoolObj_frames (AsyncDsssPoolObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   static char       *_kwlist[]    = { "receiver", "out", NULL };
@@ -947,7 +952,7 @@ AsyncDsssPoolObj_frames (AsyncDsssPoolObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
           return NULL;
         }
       size_t _omax = dp_async_dsss_pool_frames_max_out (self->handle);
@@ -965,7 +970,7 @@ AsyncDsssPoolObj_frames (AsyncDsssPoolObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
           return NULL;
         }
       size_t n_out = dp_async_dsss_pool_frames (
@@ -1006,7 +1011,7 @@ AsyncDsssPoolObj_frames (AsyncDsssPoolObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   size_t _need = dp_async_dsss_pool_frames_max_out (self->handle);
@@ -1039,7 +1044,7 @@ AsyncDsssPoolObj_frames (AsyncDsssPoolObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   size_t n_out = dp_async_dsss_pool_frames (self->handle, receiver, _d0, _cap);
@@ -1074,7 +1079,7 @@ AsyncDsssPoolObj_frame_data_max_out (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -1087,7 +1092,7 @@ AsyncDsssPoolObj_frame_data (AsyncDsssPoolObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   static char       *_kwlist[]    = { "receiver", "i", "out", NULL };
@@ -1164,7 +1169,7 @@ AsyncDsssPoolObj_frame_data (AsyncDsssPoolObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
           return NULL;
         }
       size_t _omax = dp_async_dsss_pool_frame_data_max_out (self->handle);
@@ -1182,7 +1187,7 @@ AsyncDsssPoolObj_frame_data (AsyncDsssPoolObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
           return NULL;
         }
       const char *_why  = NULL;
@@ -1226,7 +1231,7 @@ AsyncDsssPoolObj_frame_data (AsyncDsssPoolObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   size_t _need = dp_async_dsss_pool_frame_data_max_out (self->handle);
@@ -1252,7 +1257,7 @@ AsyncDsssPoolObj_frame_data (AsyncDsssPoolObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -1298,7 +1303,7 @@ AsyncDsssPoolObj_frame_bits_max_out (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -1311,7 +1316,7 @@ AsyncDsssPoolObj_frame_bits (AsyncDsssPoolObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   static char       *_kwlist[]    = { "receiver", "i", "out", NULL };
@@ -1388,7 +1393,7 @@ AsyncDsssPoolObj_frame_bits (AsyncDsssPoolObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
           return NULL;
         }
       size_t _omax = dp_async_dsss_pool_frame_bits_max_out (self->handle);
@@ -1406,7 +1411,7 @@ AsyncDsssPoolObj_frame_bits (AsyncDsssPoolObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
           return NULL;
         }
       const char *_why  = NULL;
@@ -1450,7 +1455,7 @@ AsyncDsssPoolObj_frame_bits (AsyncDsssPoolObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   size_t _need = dp_async_dsss_pool_frame_bits_max_out (self->handle);
@@ -1476,7 +1481,7 @@ AsyncDsssPoolObj_frame_bits (AsyncDsssPoolObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -1521,12 +1526,12 @@ AsyncDsssPoolObj_end (AsyncDsssPoolObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   dp_async_dsss_pool_end (self->handle);
@@ -1557,7 +1562,7 @@ AsyncDsssPoolObj_fer (AsyncDsssPoolObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   static char       *_kwlist[]    = { "receiver", NULL };
@@ -1596,7 +1601,7 @@ AsyncDsssPoolObj_fer (AsyncDsssPoolObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   dp_rate_interval_t _r = dp_async_dsss_pool_fer (self->handle, receiver);
@@ -1621,7 +1626,7 @@ AsyncDsssPoolObj_good_frames (AsyncDsssPoolObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   static char       *_kwlist[]    = { "receiver", NULL };
@@ -1651,7 +1656,7 @@ AsyncDsssPoolObj_good_frames (AsyncDsssPoolObject *self, PyObject *args,
   size_t receiver = (size_t)receiver_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   size_t y = dp_async_dsss_pool_good_frames (self->handle, receiver);
@@ -1664,7 +1669,7 @@ AsyncDsssPoolObj_bad_frames (AsyncDsssPoolObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   static char       *_kwlist[]    = { "receiver", NULL };
@@ -1694,7 +1699,7 @@ AsyncDsssPoolObj_bad_frames (AsyncDsssPoolObject *self, PyObject *args,
   size_t receiver = (size_t)receiver_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   size_t y = dp_async_dsss_pool_bad_frames (self->handle, receiver);
@@ -1707,7 +1712,7 @@ AsyncDsssPoolObj_enough (AsyncDsssPoolObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   static char       *_kwlist[]    = { "receiver", NULL };
@@ -1737,7 +1742,7 @@ AsyncDsssPoolObj_enough (AsyncDsssPoolObject *self, PyObject *args,
   size_t receiver = (size_t)receiver_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   int y = dp_async_dsss_pool_enough (self->handle, receiver);
@@ -1750,12 +1755,12 @@ AsyncDsssPoolObj_reset (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   dp_async_dsss_pool_reset (self->handle);
@@ -1768,7 +1773,7 @@ AsyncDsssPoolObj_set_threads (AsyncDsssPoolObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "n", NULL };
@@ -1777,7 +1782,7 @@ AsyncDsssPoolObj_set_threads (AsyncDsssPoolObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   int _rc = dp_async_dsss_pool_set_threads (self->handle, n);
@@ -1798,7 +1803,7 @@ AsyncDsssPoolObj_set_telemetry (AsyncDsssPoolObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "tlm", "prefix", "decim", NULL };
@@ -1846,7 +1851,7 @@ AsyncDsssPoolObj_set_telemetry (AsyncDsssPoolObject *self, PyObject *args,
   uint32_t decim = (uint32_t)decim_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   int _rc
@@ -1875,7 +1880,7 @@ AsyncDsssPoolObj_state_bytes (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_async_dsss_pool_state_bytes (self->handle));
@@ -1887,7 +1892,7 @@ AsyncDsssPoolObj_get_state (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   size_t    _n = dp_async_dsss_pool_state_bytes (self->handle);
@@ -1903,7 +1908,7 @@ AsyncDsssPoolObj_set_state (AsyncDsssPoolObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -1935,7 +1940,7 @@ AsyncDsssPool_getprop_threads (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)dp_async_dsss_pool_get_threads (self->handle));
@@ -1946,7 +1951,7 @@ AsyncDsssPool_getprop_n_receivers (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1958,7 +1963,7 @@ AsyncDsssPool_getprop_samples (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1970,7 +1975,7 @@ AsyncDsssPool_getprop_released_lost (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1982,7 +1987,7 @@ AsyncDsssPool_getprop_released_duplicate (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1994,7 +1999,7 @@ AsyncDsssPool_getprop_released_ghost (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2006,7 +2011,7 @@ AsyncDsssPool_getprop_coherent_bins (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2018,7 +2023,7 @@ AsyncDsssPool_getprop_search_periods (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2030,7 +2035,7 @@ AsyncDsssPool_getprop_chip_rate (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->rx[0]->chip_rate));
@@ -2041,7 +2046,7 @@ AsyncDsssPool_getprop_symbol_rate (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->rx[0]->symbol_rate));
@@ -2052,7 +2057,7 @@ AsyncDsssPool_getprop_sample_rate (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->rx[0]->sample_rate));
@@ -2062,7 +2067,7 @@ AsyncDsssPool_getprop_m (AsyncDsssPoolObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)(self->handle->rx[0]->m));
@@ -2073,7 +2078,7 @@ AsyncDsssPool_getprop_cn0_dbhz (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->rx[0]->cn0_dbhz));
@@ -2084,7 +2089,7 @@ AsyncDsssPool_getprop_pfa (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->rx[0]->pfa));
@@ -2094,7 +2099,7 @@ AsyncDsssPool_getprop_pd (AsyncDsssPoolObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->rx[0]->pd));
@@ -2105,7 +2110,7 @@ AsyncDsssPool_getprop_doppler_uncertainty (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2117,7 +2122,7 @@ AsyncDsssPool_getprop_segments (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2129,7 +2134,7 @@ AsyncDsssPool_getprop_sps (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2141,7 +2146,7 @@ AsyncDsssPool_getprop_differential (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)(self->handle->rx[0]->differential));
@@ -2152,7 +2157,7 @@ AsyncDsssPool_getprop_refine_max_error_db (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->rx[0]->refine_max_error_db));
@@ -2163,7 +2168,7 @@ AsyncDsssPool_getprop_refine_samples_per_symbol (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2175,7 +2180,7 @@ AsyncDsssPool_getprop_refine_design_margin_db (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->rx[0]->refine_design_margin_db));
@@ -2186,7 +2191,7 @@ AsyncDsssPool_getprop_refine_n_fft (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2198,7 +2203,7 @@ AsyncDsssPool_getprop_refine_zero_pad (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2210,7 +2215,7 @@ AsyncDsssPool_getprop_refine_sequential (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)((self->handle->rx[0]->refine_sequential)));
@@ -2221,7 +2226,7 @@ AsyncDsssPool_getprop_refine_max_n_blocks (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2233,7 +2238,7 @@ AsyncDsssPool_getprop_carrier_freq_hz (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->rx[0]->carrier_freq_hz));
@@ -2244,7 +2249,7 @@ AsyncDsssPool_getprop_reacquire (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)((self->handle->rx[0]->reacquire)));
@@ -2255,7 +2260,7 @@ AsyncDsssPool_getprop_doppler_rate (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->rx[0]->doppler_rate));
@@ -2266,7 +2271,7 @@ AsyncDsssPool_getprop_refine (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)((self->handle->rx[0]->refine)));
@@ -2277,7 +2282,7 @@ AsyncDsssPool_getprop_fade_hold_s (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2289,7 +2294,7 @@ AsyncDsssPool_setprop_fade_hold_s (AsyncDsssPoolObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -2297,7 +2302,7 @@ AsyncDsssPool_setprop_fade_hold_s (AsyncDsssPoolObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return -1;
     }
   int _rc = dp_async_dsss_pool_set_fade_hold_s (self->handle, v);
@@ -2317,7 +2322,7 @@ AsyncDsssPool_getprop_max_errors (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2329,7 +2334,7 @@ AsyncDsssPool_getprop_target_errors (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2341,7 +2346,7 @@ AsyncDsssPool_getprop_conf (AsyncDsssPoolObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssPool is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_async_dsss_pool_get_conf (self->handle));

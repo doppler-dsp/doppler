@@ -164,7 +164,7 @@ _SynthEngine_reset (_SynthEngineObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   dp_wfm_synth_reset (self->handle);
@@ -176,12 +176,12 @@ _SynthEngine_step (_SynthEngineObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   float _Complex y = dp_wfm_synth_step (self->handle);
@@ -193,7 +193,7 @@ _SynthEngine_steps (_SynthEngineObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   static char *kwlist[] = { "n", NULL };
@@ -209,7 +209,7 @@ _SynthEngine_steps (_SynthEngineObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (out_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   dp_wfm_synth_steps (
@@ -225,7 +225,7 @@ _SynthEngine_get_cur_re (_SynthEngineObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((double)dp_wfm_synth_get_cur_re (self->handle));
@@ -236,7 +236,7 @@ _SynthEngine_set_cur_re (_SynthEngineObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   float v = 0.0f;
@@ -244,7 +244,7 @@ _SynthEngine_set_cur_re (_SynthEngineObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   dp_wfm_synth_set_cur_re (self->handle, v);
@@ -257,7 +257,7 @@ _SynthEngine_get_cur_im (_SynthEngineObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((double)dp_wfm_synth_get_cur_im (self->handle));
@@ -268,7 +268,7 @@ _SynthEngine_set_cur_im (_SynthEngineObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   float v = 0.0f;
@@ -276,7 +276,7 @@ _SynthEngine_set_cur_im (_SynthEngineObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   dp_wfm_synth_set_cur_im (self->handle, v);
@@ -288,12 +288,12 @@ _SynthEngine_get_wtype (_SynthEngineObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   int y = dp_wfm_synth_get_wtype (self->handle);
@@ -306,7 +306,7 @@ _SynthEngine_set_wtype (_SynthEngineObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "val", NULL };
@@ -315,7 +315,7 @@ _SynthEngine_set_wtype (_SynthEngineObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   int _rc = dp_wfm_synth_set_wtype (self->handle, val);
@@ -333,12 +333,12 @@ _SynthEngine_get_nsps (_SynthEngineObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   int y = dp_wfm_synth_get_nsps (self->handle);
@@ -351,7 +351,7 @@ _SynthEngine_set_nsps (_SynthEngineObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "val", NULL };
@@ -360,7 +360,7 @@ _SynthEngine_set_nsps (_SynthEngineObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   int _rc = dp_wfm_synth_set_nsps (self->handle, val);
@@ -379,12 +379,12 @@ _SynthEngine_get_sym_pos (_SynthEngineObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   int y = dp_wfm_synth_get_sym_pos (self->handle);
@@ -397,7 +397,7 @@ _SynthEngine_set_sym_pos (_SynthEngineObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "val", NULL };
@@ -406,7 +406,7 @@ _SynthEngine_set_sym_pos (_SynthEngineObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   int _rc = dp_wfm_synth_set_sym_pos (self->handle, val);
@@ -425,7 +425,7 @@ _SynthEngine_set_chirp_span (_SynthEngineObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "span", NULL };
@@ -455,7 +455,7 @@ _SynthEngine_set_chirp_span (_SynthEngineObject *self, PyObject *args,
   size_t span = (size_t)span_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   dp_wfm_synth_set_chirp_span (self->handle, span);
@@ -467,7 +467,7 @@ _SynthEngine_prod (_SynthEngineObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -537,7 +537,7 @@ _SynthEngine_prod (_SynthEngineObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -552,6 +552,12 @@ _SynthEngine_prod (_SynthEngineObject *self, PyObject *args, PyObject *kwds)
         dp_wfm_synth_prod (_jm_h, _ng0, (size_t)n, _ng1);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (in_arr);
+          return NULL;
+        }
       Py_DECREF (in_arr);
       return (PyObject *)out_arr;
     }
@@ -566,7 +572,7 @@ _SynthEngine_prod (_SynthEngineObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (out);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -580,6 +586,12 @@ _SynthEngine_prod (_SynthEngineObject *self, PyObject *args, PyObject *kwds)
     dp_wfm_synth_prod (_jm_h, _ng0, (size_t)n, _ng1);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (out);
+      Py_DECREF (in_arr);
+      return NULL;
+    }
   Py_DECREF (in_arr);
   return out;
 }
@@ -590,7 +602,7 @@ _SynthEngine_state_bytes (_SynthEngineObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_wfm_synth_state_bytes (self->handle));
@@ -602,7 +614,7 @@ _SynthEngine_get_state (_SynthEngineObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   size_t    _n = dp_wfm_synth_state_bytes (self->handle);
@@ -618,7 +630,7 @@ _SynthEngine_set_state (_SynthEngineObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "_SynthEngine is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))

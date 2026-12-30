@@ -120,7 +120,7 @@ ReaderObj_reset (ReaderObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   dp_wfm_reader_reset (self->handle);
@@ -176,7 +176,7 @@ ReaderObj_read_max_out (ReaderObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   Py_ssize_t n = 0;
@@ -184,7 +184,7 @@ ReaderObj_read_max_out (ReaderObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -196,7 +196,7 @@ ReaderObj_read (ReaderObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -229,7 +229,7 @@ ReaderObj_read (ReaderObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
           return NULL;
         }
       size_t _omax    = dp_wfm_reader_read_max_out (self->handle, (size_t)n);
@@ -244,7 +244,7 @@ ReaderObj_read (ReaderObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
           return NULL;
         }
       size_t n_out = dp_wfm_reader_read (
@@ -277,7 +277,7 @@ ReaderObj_read (ReaderObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -301,7 +301,7 @@ ReaderObj_read (ReaderObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   size_t n_out = dp_wfm_reader_read (self->handle, (size_t)n, _d0, _cap);
@@ -334,7 +334,7 @@ ReaderObj_read_follow_max_out (ReaderObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   Py_ssize_t n = 0;
@@ -342,7 +342,7 @@ ReaderObj_read_follow_max_out (ReaderObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -354,7 +354,7 @@ ReaderObj_read_follow (ReaderObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -387,7 +387,7 @@ ReaderObj_read_follow (ReaderObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
           return NULL;
         }
       size_t _omax
@@ -403,7 +403,7 @@ ReaderObj_read_follow (ReaderObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -417,6 +417,11 @@ ReaderObj_read_follow (ReaderObject *self, PyObject *args, PyObject *kwds)
         n_out = dp_wfm_reader_read_follow (_jm_h, (size_t)n, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          return NULL;
+        }
       if ((size_t)(n_out) > (size_t)(_cap))
         {
           Py_DECREF (out_arr);
@@ -445,7 +450,7 @@ ReaderObj_read_follow (ReaderObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -469,7 +474,7 @@ ReaderObj_read_follow (ReaderObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -482,6 +487,11 @@ ReaderObj_read_follow (ReaderObject *self, PyObject *args, PyObject *kwds)
     n_out = dp_wfm_reader_read_follow (_jm_h, (size_t)n, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      return NULL;
+    }
   if ((size_t)(n_out) > (size_t)(_cap))
     {
       Py_DECREF (arr0);
@@ -512,7 +522,7 @@ ReaderObj_seek (ReaderObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   static char *_kwlist[] = { "index", NULL };
@@ -522,7 +532,7 @@ ReaderObj_seek (ReaderObject *self, PyObject *args, PyObject *kwds)
   int64_t index = (int64_t)index_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   int _rc = dp_wfm_reader_seek (self->handle, index);
@@ -542,7 +552,7 @@ ReaderObj_seek_time (ReaderObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   static char *_kwlist[] = { "seconds", NULL };
@@ -551,7 +561,7 @@ ReaderObj_seek_time (ReaderObject *self, PyObject *args, PyObject *kwds)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   int _rc = dp_wfm_reader_seek_time (self->handle, seconds);
@@ -571,7 +581,7 @@ Reader_getprop_position (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -583,7 +593,7 @@ Reader_getprop_follow_timeout_ms (ReaderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   return PyLong_FromUnsignedLong (
@@ -595,7 +605,7 @@ Reader_setprop_follow_timeout_ms (ReaderObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return -1;
     }
   long long v_raw = 0LL;
@@ -612,7 +622,7 @@ Reader_setprop_follow_timeout_ms (ReaderObject *self, PyObject *value,
   uint32_t v = (uint32_t)v_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return -1;
     }
   dp_wfm_reader_set_follow_timeout_ms (self->handle, v);
@@ -623,7 +633,7 @@ Reader_getprop_follow_grace_ms (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   return PyLong_FromUnsignedLong (
@@ -635,7 +645,7 @@ Reader_setprop_follow_grace_ms (ReaderObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return -1;
     }
   long long v_raw = 0LL;
@@ -652,7 +662,7 @@ Reader_setprop_follow_grace_ms (ReaderObject *self, PyObject *value,
   uint32_t v = (uint32_t)v_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return -1;
     }
   dp_wfm_reader_set_follow_grace_ms (self->handle, v);
@@ -663,7 +673,7 @@ Reader_getprop_ending (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   long _v = (long)(dp_wfm_reader_get_ending (self->handle));
@@ -682,7 +692,7 @@ Reader_getprop_file_type (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   long _v = (long)(dp_wfm_reader_get_file_type (self->handle));
@@ -701,7 +711,7 @@ Reader_getprop_sample_type (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   long _v = (long)(dp_wfm_reader_get_sample_type (self->handle));
@@ -720,7 +730,7 @@ Reader_getprop_mode (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   long _v = (long)(dp_wfm_reader_get_mode (self->handle));
@@ -739,7 +749,7 @@ Reader_getprop_endian (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   long _v = (long)(dp_wfm_reader_get_endian (self->handle));
@@ -758,7 +768,7 @@ Reader_getprop_fs (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_wfm_reader_get_fs (self->handle));
@@ -768,7 +778,7 @@ Reader_getprop_fc (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_wfm_reader_get_fc (self->handle));
@@ -778,7 +788,7 @@ Reader_getprop_fs_source (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   long _v = (long)(dp_wfm_reader_get_fs_source (self->handle));
@@ -797,7 +807,7 @@ Reader_getprop_t0 (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_wfm_reader_get_t0 (self->handle));
@@ -807,7 +817,7 @@ Reader_getprop_t0_source (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   long _v = (long)(dp_wfm_reader_get_t0_source (self->handle));
@@ -826,7 +836,7 @@ Reader_getprop_num_samples (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -837,7 +847,7 @@ Reader_getprop_fc_source (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   long _v = (long)(dp_wfm_reader_get_fc_source (self->handle));
@@ -856,7 +866,7 @@ Reader_getprop_trailing_bytes (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -867,7 +877,7 @@ Reader_getprop_annotations (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   char *_js = dp_wfm_reader_get_annotations (self->handle);
@@ -1042,7 +1052,7 @@ Reader_getprop_keywords (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   size_t    _n = dp_wfm_reader_num_keywords (self->handle);
@@ -1212,7 +1222,7 @@ Reader_getprop_header (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
   size_t    _n = dp_wfm_reader_num_header_fields (self->handle);

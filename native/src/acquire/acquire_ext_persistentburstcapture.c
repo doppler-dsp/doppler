@@ -197,7 +197,8 @@ PersistentBurstCaptureObj_push_max_out (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   Py_ssize_t x_len = 0;
@@ -205,7 +206,8 @@ PersistentBurstCaptureObj_push_max_out (PersistentBurstCaptureObject *self,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -218,7 +220,8 @@ PersistentBurstCaptureObj_push (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -263,7 +266,8 @@ PersistentBurstCaptureObj_push (PersistentBurstCaptureObject *self,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "PersistentBurstCapture is destroyed");
           return NULL;
         }
       size_t _omax = dp_burst_capture_push_max_out (
@@ -281,7 +285,8 @@ PersistentBurstCaptureObj_push (PersistentBurstCaptureObject *self,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "PersistentBurstCapture is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -295,6 +300,12 @@ PersistentBurstCaptureObj_push (PersistentBurstCaptureObject *self,
         n_out = dp_burst_capture_push (_jm_h, x, x_len, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -325,7 +336,8 @@ PersistentBurstCaptureObj_push (PersistentBurstCaptureObject *self,
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -354,7 +366,8 @@ PersistentBurstCaptureObj_push (PersistentBurstCaptureObject *self,
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -367,6 +380,12 @@ PersistentBurstCaptureObj_push (PersistentBurstCaptureObject *self,
     n_out = dp_burst_capture_push (_jm_h, x, x_len, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -399,7 +418,8 @@ PersistentBurstCaptureObj_detections_max_out (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   Py_ssize_t n = 0;
@@ -407,7 +427,8 @@ PersistentBurstCaptureObj_detections_max_out (
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -492,7 +513,8 @@ PersistentBurstCaptureObj_detections (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -539,7 +561,8 @@ PersistentBurstCaptureObj_detections (PersistentBurstCaptureObject *self,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "PersistentBurstCapture is destroyed");
           return NULL;
         }
       size_t _omax
@@ -555,7 +578,8 @@ PersistentBurstCaptureObj_detections (PersistentBurstCaptureObject *self,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "PersistentBurstCapture is destroyed");
           return NULL;
         }
       size_t n_out = dp_burst_capture_detections (
@@ -597,7 +621,8 @@ PersistentBurstCaptureObj_detections (PersistentBurstCaptureObject *self,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -629,7 +654,8 @@ PersistentBurstCaptureObj_detections (PersistentBurstCaptureObject *self,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   size_t n_out
@@ -665,7 +691,8 @@ PersistentBurstCaptureObj_events_max_out (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   Py_ssize_t n = 0;
@@ -673,7 +700,8 @@ PersistentBurstCaptureObj_events_max_out (PersistentBurstCaptureObject *self,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -760,7 +788,8 @@ PersistentBurstCaptureObj_events (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -806,7 +835,8 @@ PersistentBurstCaptureObj_events (PersistentBurstCaptureObject *self,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "PersistentBurstCapture is destroyed");
           return NULL;
         }
       size_t _omax = dp_burst_capture_events_max_out (self->handle, (size_t)n);
@@ -821,7 +851,8 @@ PersistentBurstCaptureObj_events (PersistentBurstCaptureObject *self,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "PersistentBurstCapture is destroyed");
           return NULL;
         }
       size_t n_out = dp_burst_capture_events (
@@ -862,7 +893,8 @@ PersistentBurstCaptureObj_events (PersistentBurstCaptureObject *self,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -894,7 +926,8 @@ PersistentBurstCaptureObj_events (PersistentBurstCaptureObject *self,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   size_t n_out = dp_burst_capture_events (self->handle, (size_t)n, _d0, _cap);
@@ -929,7 +962,8 @@ PersistentBurstCaptureObj_configure_search_raw (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   static char       *_kwlist[]        = { "doppler_bins", "n_noncoh", NULL };
@@ -983,7 +1017,8 @@ PersistentBurstCaptureObj_configure_search_raw (
   size_t n_noncoh = (size_t)n_noncoh_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   int _rc = dp_burst_capture_configure_search_raw (self->handle, doppler_bins,
@@ -1025,7 +1060,8 @@ PersistentBurstCaptureObj_release (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "i", NULL };
@@ -1055,7 +1091,8 @@ PersistentBurstCaptureObj_release (PersistentBurstCaptureObject *self,
   size_t i = (size_t)i_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   int _rc = dp_burst_capture_release (self->handle, i);
@@ -1074,12 +1111,14 @@ PersistentBurstCaptureObj_reset (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   dp_burst_capture_reset (self->handle);
@@ -1092,7 +1131,8 @@ PersistentBurstCaptureObj_state_bytes (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_burst_capture_state_bytes (self->handle));
@@ -1104,7 +1144,8 @@ PersistentBurstCaptureObj_get_state (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   size_t    _n = dp_burst_capture_state_bytes (self->handle);
@@ -1121,7 +1162,8 @@ PersistentBurstCaptureObj_set_state (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -1166,7 +1208,8 @@ PersistentBurstCapture_getprop_preamble_start (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1178,7 +1221,8 @@ PersistentBurstCapture_getprop_doppler_hz_est (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -1190,7 +1234,8 @@ PersistentBurstCapture_getprop_doppler_res_hz (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -1202,7 +1247,8 @@ PersistentBurstCapture_getprop_cn0_dbhz_est (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_burst_capture_get_cn0_dbhz_est (self->handle));
@@ -1213,7 +1259,8 @@ PersistentBurstCapture_getprop_doppler_rate_hz_s (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -1225,7 +1272,8 @@ PersistentBurstCapture_getprop_burst_len (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1237,7 +1285,8 @@ PersistentBurstCapture_getprop_refine_span (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1249,7 +1298,8 @@ PersistentBurstCapture_getprop_min_gap (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1261,7 +1311,8 @@ PersistentBurstCapture_getprop_retain_span (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1273,7 +1324,8 @@ PersistentBurstCapture_getprop_underpowered (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)(self->handle->underpowered));
@@ -1284,7 +1336,8 @@ PersistentBurstCapture_getprop_doppler_rate (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_burst_capture_get_doppler_rate (self->handle));
@@ -1295,7 +1348,8 @@ PersistentBurstCapture_getprop_rate_hypotheses (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1307,7 +1361,8 @@ PersistentBurstCapture_getprop_pd_predicted (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_burst_capture_get_pd_predicted (self->handle));
@@ -1318,7 +1373,8 @@ PersistentBurstCapture_getprop_pd_burst (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_burst_capture_get_pd_burst (self->handle));
@@ -1329,7 +1385,8 @@ PersistentBurstCapture_getprop_psl_db (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_burst_capture_get_psl_db (self->handle));
@@ -1340,7 +1397,8 @@ PersistentBurstCapture_getprop_eta (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_burst_capture_get_eta (self->handle));
@@ -1351,7 +1409,8 @@ PersistentBurstCapture_getprop_eta_nc (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_burst_capture_get_eta_nc (self->handle));
@@ -1362,7 +1421,8 @@ PersistentBurstCapture_getprop_straddle_loss (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -1374,7 +1434,8 @@ PersistentBurstCapture_getprop_doppler_bins (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1386,7 +1447,8 @@ PersistentBurstCapture_getprop_n_noncoh (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1398,7 +1460,8 @@ PersistentBurstCapture_getprop_code_bins (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1410,7 +1473,8 @@ PersistentBurstCapture_getprop_doppler_span_hz (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -1422,7 +1486,8 @@ PersistentBurstCapture_getprop_pending (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1434,7 +1499,8 @@ PersistentBurstCapture_getprop_dropped (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1446,7 +1512,8 @@ PersistentBurstCapture_getprop_n_bursts (PersistentBurstCaptureObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "PersistentBurstCapture is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (

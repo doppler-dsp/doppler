@@ -61,7 +61,7 @@ UQ15ToF32Obj_reset (UQ15ToF32Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "UQ15ToF32 is destroyed");
       return NULL;
     }
   dp_uq15_to_f32_reset (self->handle);
@@ -73,7 +73,7 @@ UQ15ToF32_step (UQ15ToF32Object *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "UQ15ToF32 is destroyed");
       return NULL;
     }
   int x_raw = 0;
@@ -89,7 +89,7 @@ UQ15ToF32_step (UQ15ToF32Object *self, PyObject *args)
   uint16_t x = (uint16_t)x_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "UQ15ToF32 is destroyed");
       return NULL;
     }
   float y = dp_uq15_to_f32_step (self->handle, x);
@@ -101,7 +101,7 @@ UQ15ToF32_steps (UQ15ToF32Object *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "UQ15ToF32 is destroyed");
       return NULL;
     }
   static char *kwlist[] = { "x", "out", NULL };
@@ -153,7 +153,7 @@ UQ15ToF32_steps (UQ15ToF32Object *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (in_arr);
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "UQ15ToF32 is destroyed");
           return NULL;
         }
       dp_uq15_to_f32_steps (self->handle,
@@ -175,7 +175,7 @@ UQ15ToF32_steps (UQ15ToF32Object *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (in_arr);
       Py_DECREF (out_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "UQ15ToF32 is destroyed");
       return NULL;
     }
   dp_uq15_to_f32_steps (self->handle, (const uint16_t *)PyArray_DATA (in_arr),

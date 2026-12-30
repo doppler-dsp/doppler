@@ -65,7 +65,7 @@ ADCObj_reset (ADCObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ADC is destroyed");
       return NULL;
     }
   dp_adc_reset (self->handle);
@@ -77,7 +77,7 @@ ADC_step (ADCObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ADC is destroyed");
       return NULL;
     }
   float x;
@@ -85,7 +85,7 @@ ADC_step (ADCObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ADC is destroyed");
       return NULL;
     }
   int64_t y = dp_adc_step (self->handle, x);
@@ -97,7 +97,7 @@ ADC_steps (ADCObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ADC is destroyed");
       return NULL;
     }
   static char *kwlist[] = { "x", "out", NULL };
@@ -149,7 +149,7 @@ ADC_steps (ADCObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (in_arr);
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "ADC is destroyed");
           return NULL;
         }
       dp_adc_steps (self->handle, (const float *)PyArray_DATA (in_arr),
@@ -170,7 +170,7 @@ ADC_steps (ADCObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (in_arr);
       Py_DECREF (out_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ADC is destroyed");
       return NULL;
     }
   dp_adc_steps (self->handle, (const float *)PyArray_DATA (in_arr),
@@ -185,7 +185,7 @@ ADCObj_state_bytes (ADCObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ADC is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_adc_state_bytes (self->handle));
@@ -196,7 +196,7 @@ ADCObj_get_state (ADCObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ADC is destroyed");
       return NULL;
     }
   size_t    _n = dp_adc_state_bytes (self->handle);
@@ -212,7 +212,7 @@ ADCObj_set_state (ADCObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ADC is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -242,7 +242,7 @@ ADC_getprop_clipped (ADCObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ADC is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)(self->handle->clipped));
@@ -252,7 +252,7 @@ ADC_getprop_scale (ADCObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ADC is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->scale);
@@ -262,7 +262,7 @@ ADC_getprop_bits (ADCObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ADC is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)self->handle->bits);

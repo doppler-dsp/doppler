@@ -171,7 +171,7 @@ BurstDemodObj_reset (BurstDemodObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   dp_burst_demod_reset (self->handle);
@@ -184,7 +184,7 @@ BurstDemodObj_set_preamble (BurstDemodObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   static char       *_kwlist[]    = { "acq_code", "reps", NULL };
@@ -227,7 +227,7 @@ BurstDemodObj_set_preamble (BurstDemodObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (acq_code_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   dp_burst_demod_set_preamble (self->handle, acq_code, acq_code_len, reps);
@@ -240,7 +240,7 @@ BurstDemodObj_llrs_max_out (BurstDemodObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   Py_ssize_t n = 0;
@@ -248,7 +248,7 @@ BurstDemodObj_llrs_max_out (BurstDemodObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -260,7 +260,7 @@ BurstDemodObj_llrs (BurstDemodObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -293,7 +293,7 @@ BurstDemodObj_llrs (BurstDemodObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
           return NULL;
         }
       size_t _omax    = dp_burst_demod_llrs_max_out (self->handle, (size_t)n);
@@ -308,7 +308,7 @@ BurstDemodObj_llrs (BurstDemodObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
           return NULL;
         }
       size_t n_out = dp_burst_demod_llrs (
@@ -341,7 +341,7 @@ BurstDemodObj_llrs (BurstDemodObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -365,7 +365,7 @@ BurstDemodObj_llrs (BurstDemodObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   size_t n_out = dp_burst_demod_llrs (self->handle, (size_t)n, _d0, _cap);
@@ -398,7 +398,7 @@ BurstDemodObj_symbols_max_out (BurstDemodObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   Py_ssize_t n = 0;
@@ -406,7 +406,7 @@ BurstDemodObj_symbols_max_out (BurstDemodObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -418,7 +418,7 @@ BurstDemodObj_symbols (BurstDemodObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -451,7 +451,7 @@ BurstDemodObj_symbols (BurstDemodObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
           return NULL;
         }
       size_t _omax = dp_burst_demod_symbols_max_out (self->handle, (size_t)n);
@@ -466,7 +466,7 @@ BurstDemodObj_symbols (BurstDemodObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
           return NULL;
         }
       size_t n_out = dp_burst_demod_symbols (
@@ -500,7 +500,7 @@ BurstDemodObj_symbols (BurstDemodObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -524,7 +524,7 @@ BurstDemodObj_symbols (BurstDemodObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   size_t n_out = dp_burst_demod_symbols (self->handle, (size_t)n, _d0, _cap);
@@ -559,7 +559,7 @@ BurstDemodObj_set_prior (BurstDemodObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "f0_coarse", "start", NULL };
@@ -591,7 +591,7 @@ BurstDemodObj_set_prior (BurstDemodObject *self, PyObject *args,
   size_t start = (size_t)start_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   dp_burst_demod_set_prior (self->handle, f0_coarse, start);
@@ -604,7 +604,7 @@ BurstDemodObj_demod_max_out (BurstDemodObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_burst_demod_demod_max_out (self->handle));
@@ -615,7 +615,7 @@ BurstDemodObj_demod (BurstDemodObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -660,7 +660,7 @@ BurstDemodObj_demod (BurstDemodObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
           return NULL;
         }
       size_t _omax    = dp_burst_demod_demod_max_out (self->handle);
@@ -679,7 +679,7 @@ BurstDemodObj_demod (BurstDemodObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -693,6 +693,12 @@ BurstDemodObj_demod (BurstDemodObject *self, PyObject *args, PyObject *kwds)
         n_out = dp_burst_demod_demod (_jm_h, x, x_len, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -723,7 +729,7 @@ BurstDemodObj_demod (BurstDemodObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -751,7 +757,7 @@ BurstDemodObj_demod (BurstDemodObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -764,6 +770,12 @@ BurstDemodObj_demod (BurstDemodObject *self, PyObject *args, PyObject *kwds)
     n_out = dp_burst_demod_demod (_jm_h, x, x_len, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -795,7 +807,7 @@ BurstDemod_getprop_frame_offset (BurstDemodObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -807,7 +819,7 @@ BurstDemod_getprop_n_symbols (BurstDemodObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -819,7 +831,7 @@ BurstDemod_getprop_est_freq_hz (BurstDemodObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->est_freq_hz);
@@ -830,7 +842,7 @@ BurstDemod_getprop_est_rate_hz (BurstDemodObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->est_rate_hz);
@@ -841,7 +853,7 @@ BurstDemod_getprop_est_cn0_dbhz (BurstDemodObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->est_cn0_dbhz);
@@ -852,7 +864,7 @@ BurstDemod_getprop_est_timing_chips (BurstDemodObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->est_timing_chips);
@@ -863,7 +875,7 @@ BurstDemod_getprop_frame_syms (BurstDemodObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -874,7 +886,7 @@ BurstDemod_getprop_est_n0 (BurstDemodObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "BurstDemod is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->est_n0);

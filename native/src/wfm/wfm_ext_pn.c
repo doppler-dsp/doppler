@@ -130,7 +130,7 @@ PNObj_reset (PNObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PN is destroyed");
       return NULL;
     }
   dp_pn_reset (self->handle);
@@ -142,7 +142,7 @@ PNObj_generate_max_out (PNObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PN is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_pn_generate_max_out (self->handle));
@@ -153,7 +153,7 @@ PNObj_generate (PNObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PN is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -186,7 +186,7 @@ PNObj_generate (PNObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "PN is destroyed");
           return NULL;
         }
       size_t _omax    = dp_pn_generate_max_out (self->handle);
@@ -201,7 +201,7 @@ PNObj_generate (PNObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "PN is destroyed");
           return NULL;
         }
       size_t n_out = dp_pn_generate (self->handle, (size_t)n,
@@ -233,7 +233,7 @@ PNObj_generate (PNObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PN is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -258,7 +258,7 @@ PNObj_generate (PNObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PN is destroyed");
       return NULL;
     }
   size_t n_out = dp_pn_generate (self->handle, (size_t)n, _d0, _cap);
@@ -291,7 +291,7 @@ PNObj_state_bytes (PNObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PN is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_pn_state_bytes (self->handle));
@@ -302,7 +302,7 @@ PNObj_get_state (PNObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PN is destroyed");
       return NULL;
     }
   size_t    _n = dp_pn_state_bytes (self->handle);
@@ -318,7 +318,7 @@ PNObj_set_state (PNObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "PN is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))

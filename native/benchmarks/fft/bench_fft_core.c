@@ -756,7 +756,6 @@ static void
 bench_many (jm_bench_t *b)
 {
   static double t[8][MANY_IT];
-  char          name[96];
 
   /* rows and columns of a 256 x 4096 grid */
   const size_t    R = 256, W = 4096;

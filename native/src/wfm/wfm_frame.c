@@ -91,7 +91,7 @@ dp_wfm_seq_bits (const dp_wfm_seq_t *s, uint8_t *out, size_t cap)
 
     case DP_WFM_SEQ_DATA:
       /* A payload drawn from the frame's data source (docs/design/
-         payload-data-source.md): the description knows its length, never
+         frames.md): the description knows its length, never
          its bits, so there is nothing here to write. */
       return 0;
     }
@@ -101,7 +101,7 @@ dp_wfm_seq_bits (const dp_wfm_seq_t *s, uint8_t *out, size_t cap)
 /* ── the general description ──────────────────────────────────────────
  *
  * Everything below the divider is the arithmetic BOTH framers in the tree
- * were carrying separately. See docs/design/frame-description.md; the two
+ * were carrying separately. See docs/design/frames.md; the two
  * rules that are easy to lose are that a derived field is a field (which is
  * what removes any need for a stage to expand what it covers), and that a
  * stage's cover is declared rather than inherited from what ran before it.
@@ -159,7 +159,7 @@ dp_wfm_field_render (const dp_wfm_field_t *f, uint8_t *out, size_t max_out)
 
 /* ── the Field text form ──────────────────────────────────────────────
  *
- * docs/design/frame-description.md §F.1. The grammar is small on purpose,
+ * docs/design/frames.md, "Bits as text". The grammar is small on purpose,
  * and every rule below is a REFUSAL rather than a repair: the reader this
  * replaces skipped empty fields (`pn::10` read as `pn:10`) and let strtoull
  * stop wherever it liked (`12abc` read as 12, `010` as 8), so a typo became

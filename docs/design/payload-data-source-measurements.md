@@ -4,9 +4,10 @@ description: "the chunker prototyped before any C, and the three rules it change
 
 # The Payload as a Data Source — the measurement record
 
-The dated record behind [the design page](payload-data-source.md), under
-the same section numbers. The design page states what is; this page
-records what was measured to get there, in order.
+The dated record behind [the data source](frames.md#sending). The design
+page states what is; this page records what was measured to get there, in
+order. A section number that is not on this page is one of the design page
+it was written beside, last in the tree at commit d027e969f.
 
 ______________________________________________________________________
 

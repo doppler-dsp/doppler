@@ -12,7 +12,7 @@
  * reached by DESCRIBING a CADU through `doppler.wfm.FrameDesc` — the
  * general assembler runs the standard's kernels from an ops table, which is
  * what keeps `wfm/wfm_frame.h` free of CCSDS. See
- * docs/design/frame-description.md.
+ * docs/design/frames.md.
  */
 #ifndef DP_CCSDS_CORE_H
 #define DP_CCSDS_CORE_H

@@ -131,7 +131,7 @@ typedef struct {
     double symbol_rate;  
     int dsss_code_only;  
     /* The data source a frame's payload is drawn from, `data_len` bits per
-       frame (docs/design/payload-data-source.md; wfm/wfm_data.h is the one
+       frame (docs/design/frames.md; wfm/wfm_data.h is the one
        table of what a source is). It is EITHER `data` (a Field, or a bit
        array in Python) OR `data_from_file` (a file, or `-` for stdin):
        one declaration makes the pair exclusive on every face. */

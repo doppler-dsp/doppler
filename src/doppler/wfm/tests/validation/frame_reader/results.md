@@ -23,7 +23,7 @@ Frames out of a stream of bits, found by a frame description. Design and API, no
 
 - `native/inc/doppler/frame_reader/frame_reader_core.h` — every claim below
 - `native/tests/frame_reader/test_frame_reader_core.c` — the C tests
-- [Frames in the receiver](../../../../../../docs/design/async-receiver-frame.md) — the rules, and why
+- [Frames in the receiver](../../../../../../docs/design/frames.md) — the rules, and why
 - [Reading frames](../../../../../../docs/guide/reading-frames.md) — how to use it
 
 | # | claim in the header | held by |

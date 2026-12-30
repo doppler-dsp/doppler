@@ -482,7 +482,7 @@ validation report's two gates.
 - [wfmgen](wfmgen.md): the tool whose waveform type this is one call of
 - [State Serialization](state-serialization.md): the blob rules section 5
     applies
-- [A Frame as a Description](frame-description.md): the precedent for a
+- [Frames](frames.md): the precedent for a
     structure built by calls
 - [Adding an algorithm](../dev/contributing/adding-algorithms.md): the
     lifecycle this page opens

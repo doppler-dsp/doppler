@@ -152,8 +152,8 @@ def section_object() -> None:
         "`FrameDesc` is a frame as a DESCRIPTION -- an ordered list of "
         "fields, and a list of transforms each of which declares the span "
         "of fields it covers. The design is "
-        "[docs/design/frame-description.md]"
-        "(../../../../../../docs/design/frame-description.md); "
+        "[docs/design/frames.md]"
+        "(../../../../../../docs/design/frames.md); "
         "the API is `native/inc/doppler/wfm/wfm_frame.h`, certified in C by "
         "`native/tests/test_wfm_frame.c`. Neither is restated here."
     )

@@ -113,7 +113,7 @@ _TC Synchronization and Channel Coding_, Blue Book, July 2021. These are tables 
 **See also:** docs/design/bch.md 
 
 
-**See also:** docs/design/frame-description.md for the fields and stages. 
+**See also:** docs/design/frames.md for the fields and stages. 
 
 
 

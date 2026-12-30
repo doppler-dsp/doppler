@@ -323,7 +323,7 @@ size_t dp_wfm_dsss_desc_chips_data (
 
 
 
-This is to [**dp\_wfm\_dsss\_desc\_chips**](wfm__frame_8h.md#function-dp_wfm_dsss_desc_chips) what [**dp\_wfm\_frame\_assemble\_data**](wfm__frame_8h.md#function-dp_wfm_frame_assemble_data) is to [**dp\_wfm\_frame\_assemble**](wfm__frame_8h.md#function-dp_wfm_frame_assemble)  the same burst as [**dp\_wfm\_dsss\_desc\_chips**](wfm__frame_8h.md#function-dp_wfm_dsss_desc_chips), with the description's `data:LEN` field filled from `data` rather than refused. A data source on a dsss source builds one burst per chunk through this, at each burst boundary (payload-data-source.md). [**dp\_wfm\_dsss\_desc\_chips**](wfm__frame_8h.md#function-dp_wfm_dsss_desc_chips) is this with `data` NULL, so there is one spreader.
+This is to [**dp\_wfm\_dsss\_desc\_chips**](wfm__frame_8h.md#function-dp_wfm_dsss_desc_chips) what [**dp\_wfm\_frame\_assemble\_data**](wfm__frame_8h.md#function-dp_wfm_frame_assemble_data) is to [**dp\_wfm\_frame\_assemble**](wfm__frame_8h.md#function-dp_wfm_frame_assemble)  the same burst as [**dp\_wfm\_dsss\_desc\_chips**](wfm__frame_8h.md#function-dp_wfm_dsss_desc_chips), with the description's `data:LEN` field filled from `data` rather than refused. A data source on a dsss source builds one burst per chunk through this, at each burst boundary (docs/design/frames.md). [**dp\_wfm\_dsss\_desc\_chips**](wfm__frame_8h.md#function-dp_wfm_dsss_desc_chips) is this with `data` NULL, so there is one spreader.
 
 
 
@@ -543,7 +543,7 @@ int dp_wfm_field_parse (
 
 
 
-The ONLY reader of the grammar every text face shares — the CLI, a JSON scene and `field_bits()` in Python all call this, and none restates it (docs/design/frame-description.md §F.1):
+The ONLY reader of the grammar every text face shares — the CLI, a JSON scene and `field_bits()` in Python all call this, and none restates it (docs/design/frames.md, "Bits as text"):
 
 
 
@@ -563,7 +563,7 @@ LFSR   := "galois" | "fibonacci"                  default galois
 A number is decimal, or hex after `0x`, and must be consumed WHOLE: `12abc`, `-1`, `5` and an empty field (`pn::10`) are refused, not read as far as they go. A leading `0` is decimal, never octal. `LEN` is the output length and must be &gt; 0; `REG` is the register width, 1..64. A `pn` with no `POLY` means the maximal-length polynomial for its register, so a register that has none (width 1) is refused unless a `POLY` is given. `LEN * REPS` is at most [**DP\_WFM\_FIELD\_MAX\_BITS**](wfm__frame_8h.md#define-dp_wfm_field_max_bits), and the refusal names that number: a longer run is a stream, not a Field. A `0`/`1` string with any other character in it is refused rather than filtered, because a typo that quietly shortens a sync word syncs to nothing and fails nowhere.
 
 
-`data:LEN` parses to a DP\_WFM\_SEQ\_DATA field: LEN bits per frame, drawn from the frame's data source, so the description knows its length and never its bits. `LEN` must be &gt; 0 and nothing may follow it (docs/design/payload-data-source.md).
+`data:LEN` parses to a DP\_WFM\_SEQ\_DATA field: LEN bits per frame, drawn from the frame's data source, so the description knows its length and never its bits. `LEN` must be &gt; 0 and nothing may follow it (docs/design/frames.md, "Sending").
 
 
 
@@ -1068,7 +1068,7 @@ int dp_wfm_frame_desc_field (
 
 
 
-The description already locates every field ([**dp\_wfm\_frame\_field\_index**](wfm__frame_8h.md#function-dp_wfm_frame_field_index), [**dp\_wfm\_frame\_desc\_layout**](wfm__frame_8h.md#function-dp_wfm_frame_desc_layout)); this reads one out of `rx_bits` as an unsigned integer, MOST significant bit first, the order the assembler writes a field in. So a field reads back as the integer whose bits it was given, and a caller reading a header field needs no parser of its own (docs/design/ frame-description.md, "RB. Reading a field back").
+The description already locates every field ([**dp\_wfm\_frame\_field\_index**](wfm__frame_8h.md#function-dp_wfm_frame_field_index), [**dp\_wfm\_frame\_desc\_layout**](wfm__frame_8h.md#function-dp_wfm_frame_desc_layout)); this reads one out of `rx_bits` as an unsigned integer, MOST significant bit first, the order the assembler writes a field in. So a field reads back as the integer whose bits it was given, and a caller reading a header field needs no parser of its own (docs/design/ frames.md, "Reading a field").
 
 
 A DERIVED field (a CRC trailer) reads as received, not recomputed: the verdict on it is [**dp\_wfm\_frame\_desc\_crc\_ok**](wfm__frame_8h.md#function-dp_wfm_frame_desc_crc_ok)'s. The read checks nothing, so a header is readable on a frame whose CRC failed. Read after [**dp\_wfm\_frame\_check**](wfm__frame_8h.md#function-dp_wfm_frame_check) for the repaired value.
@@ -1210,7 +1210,7 @@ the gap's length, or 0 without one or if `d` does not lay out.
 
 
 
-**See also:** docs/design/async-receiver-frame.md, what a receiver uses it for. 
+**See also:** docs/design/frames.md, what a receiver uses it for. 
 
 
 
@@ -1319,7 +1319,7 @@ The gap is [**dp\_wfm\_frame\_desc\_gap()**](wfm__frame_8h.md#function-dp_wfm_fr
 
 
 
-**See also:** docs/design/frame-description.md, the model, and docs/design/async-receiver-frame.md, the receiver that uses it. 
+**See also:** docs/design/frames.md, the model and the receivers that use it. 
 
 
 
@@ -1696,7 +1696,7 @@ The field was appended with [**dp\_wfm\_frame\_add\_derived**](wfm__frame_8h.md#
 
 
 
-**See also:** docs/design/frame-description.md
+**See also:** docs/design/frames.md
 
 ```C++
 const dp_wfm_seq_t  data = { .kind = DP_WFM_SEQ_DATA, .len = 24 };

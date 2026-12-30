@@ -5,7 +5,7 @@ The Python twin of ``native/examples/wfmgen_data_source_demo.c``. A message
 is split into ``data_len``-bit frames, ONE chunk per frame, each with a
 CRC-16 over its own chunk -- not one frame cycled. The last chunk is short,
 so it is padded from ``fill``, and the run's length is the frames', derived
-rather than given (docs/design/payload-data-source.md).
+rather than given (docs/design/frames.md).
 
 ``wfmgen --data FIELD`` (or ``--data-from-file PATH``, ``-`` for stdin) and a
 scene's ``"data"`` reach the same C member; Python's ``data=`` takes the

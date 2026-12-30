@@ -239,6 +239,7 @@ and [go on there](state-serialization.md): the frame still comes out.
 ## See also
 
 - [`FrameReader`][doppler.wfm.FrameReader], every call.
-- [How it decides what is a frame](../design/async-receiver-frame.md#reading-frames-from-the-stream).
+- [Frames](../design/frames.md#what-do-you-want-to-do): which call does what,
+    and [how the reader decides what is a frame](../design/frames.md#a-continuous-signal).
 - What it was measured to do:
     `src/doppler/wfm/tests/validation/frame_reader/results.md`.

@@ -264,7 +264,7 @@ name = "reacquire"
 type = "bool"
 default = "true"
 
-# What a frame looks like (docs/design/async-receiver-frame.md). The gap it
+# What a frame looks like (docs/design/frames.md). The gap it
 # opens with is the code-only window: it sets the searcher's slow-time depth
 # (async-dsss-receiver.md §2.3) and gives the symbols their sign. None reads
 # no frames.

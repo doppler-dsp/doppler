@@ -4,11 +4,12 @@ description: "the dated record behind it: the survey that counted seven spelling
 
 # A Frame as a Description — the measurement record
 
-*The dated record behind [the design page](frame-description.md): what was
+*The dated record behind [the frame model](frames.md#the-model): what was
 measured, in the order it was measured, with the numbers, the wrong guesses
 and what corrected them. The design page states what is; this page is why.
-Section letters are shared — an `§F.2` cited in an issue, a test or a code
-comment is the same entry here and there — and nothing is rewritten after the
+Its section letters are those of the design page it was written beside, last
+in the tree at commit d027e969f, so an `§F.2` cited in an issue is the same entry
+there — and nothing is rewritten after the
 fact: a later entry corrects an earlier one in its own words.*
 
 ______________________________________________________________________
@@ -145,8 +146,8 @@ rather than answering it:
 
 ### F.5 The three jm scaffold checks (2026-09-27)
 
-The design names three things jm must do before they are relied on (§
-[Unknowns](frame-description.md#unknowns)). Each was measured at the pinned
+The design names three things jm must do before they are relied on (that
+page's Unknowns). Each was measured at the pinned
 **jm 0.92.2**. Checks 1 and 2 used a **fresh** `jm new` project (one
 no-state object with `bits: uint8_t[]` and `spec: const char *`, whose
 `create()` prints what reached C), not doppler, so the result is jm's

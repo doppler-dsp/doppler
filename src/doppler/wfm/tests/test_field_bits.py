@@ -97,7 +97,7 @@ def test_malformed_text_raises_its_reason_never_returns_empty(spec):
 # ── a source's bit field takes bits, never text ──────────────────────────────
 #
 # An object takes bits; module helpers make them (docs/design/
-# frame-description.md, F.3). A composer source's bit fields (data, fill,
+# frames.md, "Fields"). A composer source's bit fields (data, fill,
 # acq_code, data_code; `sync` is retired, see test_frame_source.py)
 # keep jm's `coerce = "bit_pattern"`, because
 # without it jm refuses arrays, and name `coerce_str_fn =

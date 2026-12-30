@@ -6,7 +6,7 @@
  * It identifies content and does not protect it. A record names a
  * `--data-from-file` source by its path, its length in bits and this hash,
  * and a replay refuses a file whose hash differs
- * (docs/design/payload-data-source.md §4.8). A path alone replays whatever
+ * (docs/design/frames.md, "Sending"). A path alone replays whatever
  * the file holds on the day, and a length alone misses an edit of the same
  * size.
  *

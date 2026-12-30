@@ -283,7 +283,7 @@ size_t dp_field_bits (
 
 
 
-The grammar is docs/design/frame-description.md §F.1, read once by [**dp\_wfm\_field\_parse**](wfm__frame_8h.md#function-dp_wfm_field_parse) and rendered once by [**dp\_wfm\_field\_render**](wfm__frame_8h.md#function-dp_wfm_field_render), both inside [**dp\_wfm\_field\_bits**](wfm__frame_8h.md#function-dp_wfm_field_bits); this is that call with the output sized to fit. `0101` and `0x1ACFFC1D` are literals, `pn:LEN:REG[:SEED [:POLY]][:galois|fibonacci]`, `gold:LEN:REG:TA:SA:TB:SB` and `dotted:LEN` are generated, and any of them takes `*REPS`. Text outside the grammar is refused, never repaired: `pn::10`, `12abc` and `0102` all raise.
+The grammar is docs/design/frames.md, "Bits as text", read once by [**dp\_wfm\_field\_parse**](wfm__frame_8h.md#function-dp_wfm_field_parse) and rendered once by [**dp\_wfm\_field\_render**](wfm__frame_8h.md#function-dp_wfm_field_render), both inside [**dp\_wfm\_field\_bits**](wfm__frame_8h.md#function-dp_wfm_field_bits); this is that call with the output sized to fit. `0101` and `0x1ACFFC1D` are literals, `pn:LEN:REG[:SEED [:POLY]][:galois|fibonacci]`, `gold:LEN:REG:TA:SA:TB:SB` and `dotted:LEN` are generated, and any of them takes `*REPS`. Text outside the grammar is refused, never repaired: `pn::10`, `12abc` and `0102` all raise.
 
 
 

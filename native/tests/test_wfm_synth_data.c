@@ -1,8 +1,8 @@
 /**
  * @file test_wfm_synth_data.c
  * @brief The pull that replaces the cycle: a synth fed frame by frame from a
- * data source (dp_wfm_synth_attach_data, docs/design/payload-data-source.md
- * §7 step 5).
+ * data source (dp_wfm_synth_attach_data, docs/design/frames.md,
+ * "Sending").
  *
  * Every synth here is type=bits with one sample per bit and no modulation,
  * so each output sample IS a bit (a 0/1 amplitude line) and the frames on

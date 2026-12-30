@@ -497,9 +497,9 @@ typedef struct
   dp_wfm_segment_t seg;
   /* --sync and --crc are sugar for fields of one fixed layout,
      [preamble x reps | sync | data | crc], that build_common_frame() turns
-     into a frame DESCRIPTION before anything else sees it (frame-description
-     .md R). They live here, not on the source: a source carries no sync word
-     and no CRC, only the description. `sync` owns its bits; `crc_set` is
+     into a frame DESCRIPTION before anything else sees it (docs/design/
+     frames.md). They live here, not on the source: a source carries no sync
+     word and no CRC, only the description. `sync` owns its bits; `crc_set` is
      whether --crc was GIVEN, which --frame refuses even as `none`. */
   dp_wfm_seq_t sync;
   int          crc, crc_set;
@@ -648,7 +648,7 @@ static const opt_t OPTS[] = {
    parse switch reads both. The row's offsets are into its own struct, so
    this adds where that struct sits in wfmgen_opts_t. */
 /* Flags that USED to exist, each refused with what replaced it -- never
- * aliased (docs/design/frame-description.md F.3). A Field flag took over
+ * aliased (docs/design/frames.md). A Field flag took over
  * every spelling of its field: the -hex and -gen forms, the separate
  * repetition count, and the payload's bound, which is exactly the PN
  * sequence `--data pn:N:REG[:SEED[:POLY]]` names. */
@@ -677,7 +677,7 @@ static const retired_t RETIRED[] = {
   { "--data-code-gen", "--data-code <FIELD>, e.g. --data-code gold:64:10:...",
     NULL },
   { "--sync-gen", "--sync <FIELD>, e.g. --sync pn:63:6", NULL },
-/* The coding sugar (docs/design/frame-description.md R): a coded frame is
+/* The coding sugar (docs/design/frames.md): a coded frame is
    a description, and a stage names the span it covers. */
 #define CODED "a coded frame is a description"
   { "--rs-depth", "--frame FILE, with an \"rs\" stage over the data group",
@@ -1645,7 +1645,7 @@ build_common_frame (wfmgen_opts_t *o)
 static int
 check_source (wfmgen_opts_t *o)
 {
-  /* A data source sets the run's length (payload-data-source.md 4.6),
+  /* A data source sets the run's length (docs/design/frames.md),
      and so does a lone dsss burst: a --count beside either is refused by
      dp_wfm_scene_error() below, the one rule every face asks, and an
      absent one is 0 -- "derive it". */

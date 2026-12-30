@@ -123,7 +123,7 @@ def main(argv: list[str]) -> int:
     print()
     print("  A standard's kernels reach the assembler through the ops table")
     print("  a caller passes in — that is what `dp_wfm_frame_ops_t` is for.")
-    print("  See docs/design/frame-description.md.")
+    print("  See docs/design/frames.md.")
     return 1
 
 

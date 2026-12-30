@@ -225,7 +225,7 @@ add_library(wfm_frame_core OBJECT
     # bits come from, LEN at a time. Here rather than in a library of its
     # own because its dependencies ARE this one's -- the Field parser, pn,
     # cvt's dp_bytes_to_bin -- so every consumer of a frame already links
-    # everything it needs (docs/design/payload-data-source.md).
+    # everything it needs (docs/design/frames.md).
     ${CMAKE_SOURCE_DIR}/native/src/wfm/wfm_data.c)
 target_include_directories(wfm_frame_core PUBLIC
     ${CMAKE_SOURCE_DIR}/native/inc

@@ -123,12 +123,11 @@ bit errors on it:
 So while correcting, the tail is missed in 14 % of frames at 4 dB, 0.5 % at
 6.3 dB and 0.007 % at 8.0 dB. **A receiver ends a frame by its length; the
 tail confirms it.**
-[The frame design](async-receiver-frame.md#coding-covers-the-transfer-frame)
-has how the receiver uses the code.
+[Frames](frames.md#coded-frames) has how the receiver uses the code.
 
 ## 5. In a frame
 
-One transmission is a [frame description](frame-description.md#the-model),
+One transmission is a [frame description](frames.md#the-model),
 built the way that page builds the CADU. `dp_ccsds_tc_frame_describe()` writes
 it and `dp_ccsds_tc_frame_ops()` hands out the kernels.
 
@@ -160,6 +159,8 @@ stages:  CRC-16       covers { frame, fecf }
     where it starts.
 - **`depth` says which randomizer**: 1 and 2 are the downlink's, 3 is this
     one. Any other value is refused.
+- **One transfer frame a transmission.** The standard allows several in one
+    (5.2.1); a receiver here reads the first.
 - **Correct or only detect** is an argument of `dp_ccsds_tc_frame_ops()`: it is
     the receiver's choice, and nothing in the frame says it. `FrameDesc`
     corrects.

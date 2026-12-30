@@ -145,7 +145,7 @@ Every decision — where the CRC sits, that it covers the payload alone and noth
 
 
 
-Each field is an unpacked bit array, one bit per byte, and nothing else: no kind, no generator parameters, no repetition count. Every other form reaches it through a helper that returns bits  `field_bits()` for the Field text form (`pn:1023:10`, `0x1ACFFC1D`, `*4`), `cvt`'s `hex_to_bin` and `bytes_to_bin` for hex and packed octets  so this object has one constructor shape and no dispatch (docs/design/frame-description.md §F.3). An element that is not 0 or 1 is REFUSED rather than masked: a byte of 101 is what a digit string becomes when it is passed where bits belong, and masking would make that mistake a valid-looking field.
+Each field is an unpacked bit array, one bit per byte, and nothing else: no kind, no generator parameters, no repetition count. Every other form reaches it through a helper that returns bits  `field_bits()` for the Field text form (`pn:1023:10`, `0x1ACFFC1D`, `*4`), `cvt`'s `hex_to_bin` and `bytes_to_bin` for hex and packed octets  so this object has one constructor shape and no dispatch (docs/design/frames.md, "Fields"). An element that is not 0 or 1 is REFUSED rather than masked: a byte of 101 is what a digit string becomes when it is passed where bits belong, and masking would make that mistake a valid-looking field.
 
 
 
@@ -200,7 +200,7 @@ int dp_frame_add_data (
 
 
 
-The object spelling of the Field text `data:LEN`, and the same field: a DP\_WFM\_SEQ\_DATA sequence of length `len`, which is exactly what `dp_wfm_field_parse("data:LEN")` produces for a scene's or the CLI's frame. The description knows the field's length and never its bits: a transmitter draws them from its data source at each frame (a source's `data=`), and a CRC or outer code covering the field covers that frame's chunk. It is a method rather than Field text in [**dp\_frame\_add\_field**](frame__core_8h.md#function-dp_frame_add_field) because an object takes bits, and a data field has none (rx-frame-description.md, D5).
+The object spelling of the Field text `data:LEN`, and the same field: a DP\_WFM\_SEQ\_DATA sequence of length `len`, which is exactly what `dp_wfm_field_parse("data:LEN")` produces for a scene's or the CLI's frame. The description knows the field's length and never its bits: a transmitter draws them from its data source at each frame (a source's `data=`), and a CRC or outer code covering the field covers that frame's chunk. It is a method rather than Field text in [**dp\_frame\_add\_field**](frame__core_8h.md#function-dp_frame_add_field) because an object takes bits, and a data field has none (docs/design/frames.md, "Fields").
 
 
 A frame draws from one data source, so a description carries at most one data field; a second is refused where geometry is judged, by the layout, as it is for every other face.

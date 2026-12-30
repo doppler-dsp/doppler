@@ -9,7 +9,7 @@
  * failing vector means the hash is wrong, never the vector.
  *
  * The second half pins what the data source relies on
- * (docs/design/payload-data-source.md §4.8): a file hashed chunk by chunk,
+ * (docs/design/frames.md, "Sending"): a file hashed chunk by chunk,
  * split anywhere, gives the hash of the whole, so the file never has to be
  * read twice.
  */

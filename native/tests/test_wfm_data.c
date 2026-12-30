@@ -2,7 +2,7 @@
  * @file test_wfm_data.c
  * @brief The data source's contract (wfm/wfm_data.h), rule by rule.
  *
- * Each block pins one rule of docs/design/payload-data-source.md §4. A
+ * Each block pins one rule of docs/design/frames.md, "Sending". A
  * paced stream's "nothing yet" is driven through a pipe the test writes to
  * itself: a read of an empty pipe with no timeout is deterministically
  * nothing yet, so no test here sleeps or reads a clock.

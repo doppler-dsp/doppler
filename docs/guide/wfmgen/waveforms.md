@@ -102,7 +102,7 @@ ______________________________________________________________________
 
 A `bits` waveform sends **your** bits — a preamble, sync word, or test
 vector — from a [data source](#data-a-payload-drawn-frame-by-frame): a
-[Field](../../design/frame-description.md#f1-the-grammar) — a 0/1 string
+[Field](../../design/frames.md#bits-as-text) — a 0/1 string
 (`--data 10110101`), hex (`--data 0xAA55`, MSB first) or a generated sequence
 (`--data pn:1024:15`) — or a **binary** file whose bytes are the bits, MSB
 first per byte (`--data-from-file frame.bin`), which is how a real transfer

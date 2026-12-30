@@ -365,7 +365,7 @@ const char* dp_wfm_source_t::data_from_file;
 
 
 
-A data source read from a file of packed octets, MSB first, or `-` for stdin, instead of data. Not on the Python face: there a file is cvt.bytes\_to\_bin of its bytes, passed as data (payload-data-source.md section 4.9). Borrowed, so it must outlive the source. 
+A data source read from a file of packed octets, MSB first, or `-` for stdin, instead of data. Not on the Python face: there a file is cvt.bytes\_to\_bin of its bytes, passed as data (docs/design/frames.md, "Sending"). Borrowed, so it must outlive the source. 
 
 
         
@@ -399,7 +399,7 @@ dp_wfm_data_stats_t dp_wfm_source_t::data_sent;
 
 
 
-What this source's data sent in the composer's latest instance: its frames, the fill bits padding the last, its idle frames, the source bits read and, for data\_from\_file, the dp\_hash64 of the octets read. The truth record and SigMF carry (payload-data-source.md section 4.8), kept by the composer, which clears it at create; zero until an instance has sent a frame. Not an input: no face sets it. 
+What this source's data sent in the composer's latest instance: its frames, the fill bits padding the last, its idle frames, the source bits read and, for data\_from\_file, the dp\_hash64 of the octets read. The truth record and SigMF carry (docs/design/frames.md, "Sending"), kept by the composer, which clears it at create; zero until an instance has sent a frame. Not an input: no face sets it. 
 
 
         

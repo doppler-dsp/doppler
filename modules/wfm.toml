@@ -127,7 +127,7 @@ type = "double"
 
 [[module.wfm.functions]]
 name = "field_bits"
-doc = "A Field's bits from its text form: `0101`, `0x1ACFFC1D`, `pn:LEN:REG[:SEED[:POLY]][:galois|fibonacci]`, `gold:LEN:REG:TA:SA:TB:SB`, `dotted:LEN`, each optionally `*REPS`. The one door from text to the bits every frame object takes, over the one C parser (docs/design/frame-description.md §F.1). Text outside the grammar raises."
+doc = "A Field's bits from its text form: `0101`, `0x1ACFFC1D`, `pn:LEN:REG[:SEED[:POLY]][:galois|fibonacci]`, `gold:LEN:REG:TA:SA:TB:SB`, `dotted:LEN`, each optionally `*REPS`. The one door from text to the bits every frame object takes, over the one C parser (docs/design/frames.md, \"Bits as text\"). Text outside the grammar raises."
 return_type = "size_t"
 out_type = "uint8_t"
 variable_output = true

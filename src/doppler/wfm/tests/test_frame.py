@@ -20,7 +20,7 @@ where the one implementation lives:
 
 A Frame takes BITS: each field is an unpacked array, omitted when absent, and
 every other form reaches it through ``field_bits`` (the Field text form) --
-see ``docs/design/frame-description.md`` §F.3 and ``docs/design/rx-test.md``
+see ``docs/design/frames.md`` and ``docs/design/rx-test.md``
 section 7.
 """
 
@@ -307,7 +307,7 @@ def test_a_frame_is_a_description_read_by_name():
 
 def test_layout_is_gone():
     """The named layout view was a second reading of one frame; the
-    description is the only one now (docs/design/frame-description.md, R)."""
+    description is the only one now (docs/design/frames.md)."""
     import doppler.wfm as wfm
 
     assert not hasattr(Frame, "layout")

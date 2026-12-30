@@ -38,7 +38,7 @@
 # This is NOT a Python binding of `ccsds_tm`'s kernels, and must not become
 # one: the outer code, the randomiser and the inner code are reached by
 # DESCRIBING a CADU through `doppler.wfm.FrameDesc`, which is the general
-# door and is the design working (docs/design/frame-description.md). What
+# door and is the design working (docs/design/frames.md). What
 # lives here is the standard's published DATA -- the marker today, and
 # whatever else is a literal a mission copies out of the Blue Book.
 #

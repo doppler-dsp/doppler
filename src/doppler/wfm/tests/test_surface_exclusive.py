@@ -181,7 +181,7 @@ def test_the_reps_reason_names_the_field_that_repeats():
 # `--data` (a Field, or a bit array in Python) and `--data-from-file` (a path,
 # or `-` for stdin) are ONE exclusion, declared on `data`. The file row is
 # SURFACE-ONLY: a path has no jm field type, and Python deliberately has no
-# file face (docs/design/payload-data-source.md section 4.9), so the row is
+# file face (docs/design/frames.md, "Sending"), so the row is
 # declared inside the exclusion and the generator checks it against the C
 # struct in both directions.
 

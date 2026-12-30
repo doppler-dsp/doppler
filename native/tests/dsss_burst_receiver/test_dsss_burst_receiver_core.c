@@ -1613,8 +1613,8 @@ crc_none_case (size_t payload, int crc)
  * in a CRC-16 is the one framing fact it assumes, because `frame_valid`
  * decides span ownership (#1181). Told a `sync | payload` frame, it cannot
  * know the trailer is absent: `frame_valid` reads the payload's last 16 bits
- * as a CRC or, below `sync_len + 16` symbols, has none to read. Decision D3
- * of docs/design/rx-frame-description.md keeps that: no CRC is NOT valid,
+ * as a CRC or, below `sync_len + 16` symbols, has none to read.
+ * docs/design/frames.md, "Bursts", keeps that: no CRC is NOT valid,
  * and the window is released. "Valid on demodulation", the rule before
  * #1181, is the one it rejected.
  *

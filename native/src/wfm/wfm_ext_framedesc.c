@@ -2225,7 +2225,7 @@ static PyMethodDef FrameDescObj_methods[] = {
     "`data=`), and a CRC or outer code covering the field covers that\n"
     "frame's chunk. It is a method rather than Field text in\n"
     "dp_frame_add_field because an object takes bits, and a data field has\n"
-    "none (rx-frame-description.md, D5).\n"
+    "none (docs/design/frames.md, \"Fields\").\n"
     "\n"
     "A frame draws from one data source, so a description carries at most\n"
     "one data field; a second is refused where geometry is judged, by the\n"

@@ -150,7 +150,7 @@ dp_wfm_source_has_frame (const dp_wfm_source_t *src)
 }
 
 /* A data source -- `data` or `data_from_file` -- fills this source's frame
-   (docs/design/payload-data-source.md). Length, never the pointer: a
+   (docs/design/frames.md). Length, never the pointer: a
    generated Field has no array. */
 static int
 has_data (const dp_wfm_source_t *src)
@@ -417,7 +417,7 @@ dp_wfm_source_frame_error (const dp_wfm_source_t *src)
      ofdm_source_error (asked by dp_wfm_source_error) has decided it. */
   if (src->type == DP_WFM_SYNTH_FRAMES)
     return NULL;
-  /* One frame, said one way (docs/design/frame-description.md R). A carried
+  /* One frame, said one way (docs/design/frames.md). A carried
      description IS the frame, so an unspread preamble beside it is a second
      spelling of part of it -- and one that would be silently dropped,
      because the description wins. A DSSS preamble is not a frame field (it
@@ -575,7 +575,7 @@ source_frame (const dp_wfm_source_t *src, dp_wfm_frame_desc_t *d)
 }
 
 /* What a data source refuses before the first sample, named with its fix
-   (payload-data-source.md section 4.4). The source's own bits -- a remainder,
+   (docs/design/frames.md, "Sending"). The source's own bits -- a remainder,
    an empty file -- are dp_wfm_data_create_seq's to refuse at build; this is
    the part a face can decide from the spec alone, without opening stdin. */
 static const char *
@@ -949,7 +949,7 @@ pull_new (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_ops_t *ops,
    the frame boundary, so frame 1 is pulled at the first bit, like every
    frame after it. That is what lets a composer build a source just to
    validate it, and Plan or a repeat build it again, without reading a byte
-   of stdin (payload-data-source.md, D-c). The pattern set here is a
+   of stdin (docs/design/frames.md). The pattern set here is a
    placeholder of the frame's length, never sent. */
 static int
 pull_park (dp_wfm_synth_state_t *syn, data_pull_t *p, size_t n, int modulation)

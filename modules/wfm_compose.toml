@@ -530,7 +530,7 @@ doc = "A frame DESCRIPTION, the whole frame: fields in wire order, and stages th
 # #1619 F6a: a frame's payload drawn from a data source (wfm/wfm_data.h).
 # ONE exclusion declares data against data_from_file; that row is
 # SURFACE-ONLY (its `row` below), because a path has no jm field type and
-# Python deliberately has no file face (payload-data-source.md section 4.9),
+# Python deliberately has no file face (docs/design/frames.md, "Sending"),
 # so it is declared here, beside the field it excludes, rather than as a jm
 # field that would grow a Python kwarg. jm does not read inside `exclusive`,
 # so the row costs no jm diagnostic.

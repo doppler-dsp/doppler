@@ -952,7 +952,7 @@ coverage policy had moved into `wfm/wfm_frame.h`, whose own header says it
 
 `push()` returns `frame_syms` bits per burst, as received, and `llrs()` the
 matching soft values. The event has the verdict and the counts of the frame's
-own `check()` ([D4](rx-frame-description.md#10-decided)). `Frame.deframe()` is the receive
+own `check()` ([Frames](frames.md#receiving)). `Frame.deframe()` is the receive
 counterpart of assembling one: it undoes the stages in place order and
 reports through `rx_ok` / `rx_units` / `rx_checked` / `rx_symbols`.
 

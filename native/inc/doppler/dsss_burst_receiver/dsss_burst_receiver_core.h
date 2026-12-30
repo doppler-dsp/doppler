@@ -169,8 +169,8 @@ typedef struct {
                                 it (doppler#1181, doppler#1004). A frame
                                 with no check is never valid: its bits are
                                 still returned, and every window is released
-                                (doppler#1769; decisions D3 and D4 of
-                                docs/design/rx-frame-description.md).     */
+                                (doppler#1769; docs/design/frames.md,
+                                "Receiving").                              */
 
   /* ── The completed bursts of the LAST push ───────────────────────────
    * Scratch, deliberately NOT serialized: it describes the most recent
@@ -263,8 +263,8 @@ dp_dsss_burst_receiver_state_t *dp_dsss_burst_receiver_create_frame(
  * The sync word is the description's field 0, `frame_syms` its layout's
  * length (both from @ref dp_wfm_frame_desc_rx), and a frame's verdict is
  * @ref dp_wfm_frame_check's with the kernels of both CCSDS links, so a frame
- * with nothing to check is never valid (decisions D3 and D4 of
- * docs/design/rx-frame-description.md). The description is copied (without
+ * with nothing to check is never valid (docs/design/frames.md,
+ * "Receiving"). The description is copied (without
  * its sequences), so the caller may free it at once. This is the one
  * constructor: acquisition, refine and demodulation composed behind one
  * push(), with the look-back span DERIVED from the geometry rather than

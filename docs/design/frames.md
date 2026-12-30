@@ -65,7 +65,7 @@ fc = 2.2e9  # the carrier, Hz
 
 frame = Ccsds415Frame(octets)
 data_bits = frame.field_bits(frame.field_index("data"))
-data = PN(seed=1, length=9).generate(n_frames * data_bits)
+data = PN(length=9).generate(n_frames * data_bits)
 code = Gold().generate(1023)  # one period
 fs = sps * ccsds415_chip_rate(fc)
 
@@ -223,6 +223,9 @@ transform yourself and give the result as a field:
 | `DP_WFM_FRAME_NAME_MAX`   | 16      | bytes of a name, the closing zero included                                  |
 | `DP_WFM_FIELD_MAX_BITS`   | 261,120 | 16 of the longest codeblock, 255 octets at depth 8; anything longer is data |
 
+The longest codeblock is 16,320 bits. 16 of them is the smallest power of two that
+still holds one period of the default randomizer, 131,071 bits.
+
 A stage covers fields that lie together, and makes at most one.
 
 ## Sending
@@ -373,8 +376,10 @@ hides the frames behind it. Uncoded 415 frames, one behind the other:
 
 `native/validation/frame_reader_rates.c` prints them. Counting a bad frame only as
 long as the shortest legal one reads closer there, and too high for long frames
-on a strong signal, so it is no lower bound and is not used. Where you know how
-many were sent, that number less `good_frames` is exact.
+on a strong signal, so it is no lower bound and is not used. Nor is a rule against
+any second count inside a counted frame: a damaged length would then leave out the
+good short frames behind it. Where you know how many were sent, that number less
+`good_frames` is exact.
 
 ### Errors in the marker
 
@@ -388,9 +393,9 @@ as surely as the 415 one with its one, even with 1 bit in 10 wrong:
 | 32 bits | 3              | 390,000                       |
 | 64 bits | 6              | 110,000,000,000               |
 
-At 4 dB that misses 1.7 % of the 415 markers. In random data a 415 receiver gives
-about one false good frame in 2,000 million symbols: a start in 1,928, the fixed
-version and spare bits in 16, and the CRC in 65,536.
+At 4 dB that misses 1.7 % of the 415 markers (`frame_reader_rates.c`). In random
+data a 415 receiver gives about one false good frame in 2,000 million symbols: a
+start in 1,928, the fixed version and spare bits in 16, and the CRC in 65,536.
 
 ### Coded frames
 

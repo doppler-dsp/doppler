@@ -934,7 +934,7 @@ def build(write: bool = True) -> Report:
         "- `native/tests/frame_reader/test_frame_reader_core.c` — the C "
         "tests\n"
         "- [Frames in the receiver]"
-        "(../../../../../../docs/design/async-receiver-frame.md) — the rules, "
+        "(../../../../../../docs/design/frames.md) — the rules, "
         "and why\n"
         "- [Reading frames]"
         "(../../../../../../docs/guide/reading-frames.md) — how to use it"

@@ -301,7 +301,7 @@ size_t dp_bytes_to_bin (
 
 
 
-The door for PACKED data: a binary file, a byte stream, a network buffer. Every frame field takes UNPACKED bits (one per byte, each 0 or 1), so packed data is converted here, by name, and never passed as bytes and hoped about (docs/design/frame-description.md §F.4). Each octet gives 8 bits; under DP\_BITORDER\_BIG its most significant bit comes first, which is how a file's bits are read on the wire.
+The door for PACKED data: a binary file, a byte stream, a network buffer. Every frame field takes UNPACKED bits (one per byte, each 0 or 1), so packed data is converted here, by name, and never passed as bytes and hoped about (docs/design/frames.md, "Fields"). Each octet gives 8 bits; under DP\_BITORDER\_BIG its most significant bit comes first, which is how a file's bits are read on the wire.
 
 
 

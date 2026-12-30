@@ -21,7 +21,7 @@
 # generator parameters, no repetition count. Every other form reaches it
 # through a helper that returns bits: `field_bits()` for the Field text form,
 # `cvt.hex_to_bin` / `cvt.bytes_to_bin` for hex and packed octets. One
-# constructor shape, no dispatch (docs/design/frame-description.md §F.3). The
+# constructor shape, no dispatch (docs/design/frames.md, "Fields"). The
 # 38 flattened arguments this replaces existed because a field had no value of
 # its own to pass; bits are that value. Each field is omittable (`default =
 # "[]"`, which reaches C as NULL, 0).
@@ -257,7 +257,7 @@ params = [
     { name = "offset", type = "int", default = "0" },
 ]
 
-# Two marks for a receiver (docs/design/async-receiver-frame.md). They change
+# Two marks for a receiver (docs/design/frames.md). They change
 # nothing that is sent.
 [[frame.methods]]
 name = "set_marker"
@@ -281,8 +281,8 @@ params = [
     { name = "name", type = "const char *" },
 ]
 
-# The object spelling of the Field text `data:LEN` (rx-frame-description.md
-# §8.2, D5): a field whose bits a data source supplies per frame. A method,
+# The object spelling of the Field text `data:LEN` (docs/design/frames.md,
+# "Fields"): a field whose bits a data source supplies per frame. A method,
 # not Field text in add_field, because an object takes bits and a data
 # field has none.
 [[frame.methods]]
@@ -335,8 +335,8 @@ params = [
     { name = "rx_bits", type = "uint8_t[]", str_hint = "a bit field takes bits (a uint8 array); build them from text with field_bits()" },
 ]
 
-# The receive mirror of add_field (docs/design/frame-description.md, "RB.
-# Reading a field back", #3309): a named field's RECEIVED value, read from
+# The receive mirror of add_field (docs/design/frames.md, "Reading
+# a field", #3309): a named field's RECEIVED value, read from
 # rx_bits at the place the description gives it, so a caller reading a header
 # field needs no parser of its own.
 [[frame.methods]]

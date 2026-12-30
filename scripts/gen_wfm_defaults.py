@@ -413,8 +413,8 @@ def _surface_only(kind: str, f: dict) -> list[dict]:
 
     A surface-only row has a C member and every face but Python, and no jm
     field -- a file path, which no jm composer type carries and which the
-    Python face deliberately lacks (`--data-from-file`, payload-data-source
-    .md section 4.9). It is declared inside the ONE exclusion that is its
+    Python face deliberately lacks (`--data-from-file`, docs/design/
+    frames.md, "Sending"). It is declared inside the ONE exclusion that is its
     reason to exist, beside the field it excludes, because jm does not read
     inside `exclusive`: a table of its own would cost a jm diagnostic on
     every apply. It is bespoke -- each face reads its value with its own
@@ -771,7 +771,7 @@ def row_schema(r: dict, doc: str) -> dict:
     if r["kind"] == "DP_WFM_SV_CHOICE":
         scalar: dict = {"type": "string", "enum": list(r["values"])}
     elif r["kind"] == "DP_WFM_SV_FIELD":
-        # The Field grammar (frame-description.md F.1); dp_wfm_field_parse
+        # The Field grammar (docs/design/frames.md); dp_wfm_field_parse
         # is its one reader, so the schema checks only that it is text.
         scalar = {"type": "string", "minLength": 1}
     elif r["json_bool"]:
@@ -991,9 +991,7 @@ def render_reference() -> str:
             elif r["kind"] == "DP_WFM_SV_SYMBOLS":
                 typ = "complex stream"
             elif r["kind"] == "DP_WFM_SV_FIELD":
-                typ = (
-                    "[Field](../../design/frame-description.md#f1-the-grammar)"
-                )
+                typ = "[Field](../../design/frames.md#bits-as-text)"
             elif r.get("surface_only"):
                 typ = "path"  # a file, or - for stdin
             elif r["kind"] == "DP_WFM_SV_BESPOKE":

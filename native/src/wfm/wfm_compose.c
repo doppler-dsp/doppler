@@ -756,8 +756,8 @@ dp_wfm_segment_sets_length (const dp_wfm_segment_t *seg)
   return finite_data_samples (seg, NULL) > 0 || lone_burst_samples (seg) > 0;
 }
 
-/* A segment's on-time, its num_samples resolved (payload-data-source.md
-   4.6). A count given -- non-zero, or ranged -- is the caller's (and
+/* A segment's on-time, its num_samples resolved (docs/design/frames.md,
+   "Sending"). A count given -- non-zero, or ranged -- is the caller's (and
    dp_wfm_scene_error() has refused one beside sources that set it). 0
    derives it: the longest finite data source's frames, the others falling
    silent at their end; a stream runs until it ends (the early end in
@@ -997,7 +997,7 @@ scene_error_resolved (const dp_wfm_segment_t *segs, size_t n_segs, int repeat,
         if (!dp_wfm_source_data_is_stream (src))
           continue;
         /* A stream has no end to repeat and its bytes are gone once read,
-           so nothing may play it twice (payload-data-source.md 4.7). */
+           so nothing may play it twice (docs/design/frames.md). */
         if (repeat || continuous)
           return "a stream (--data-from-file -) has no end to repeat: drop "
                  "--repeat and --continuous";
@@ -1269,9 +1269,9 @@ render_gap (dp_wfm_compose_state_t *s, float _Complex *out, size_t k)
  * none), else the frame boundary every stream has reached, counted from the
  * start of ON. A stream ends where its last frame does -- frames started,
  * idle ones included, times its samples per frame -- so the run stops on a
- * frame boundary rather than running on in silence (payload-data-source.md
- * 4.6). The synth latches the end lazily, at the first bit of the frame it
- * could not draw, which is always inside or before this chunk. */
+ * frame boundary rather than running on in silence (docs/design/frames.md,
+ * "Sending"). The synth latches the end lazily, at the first bit of the frame
+ * it could not draw, which is always inside or before this chunk. */
 static size_t
 stream_keep (const dp_wfm_compose_state_t *s, size_t k)
 {

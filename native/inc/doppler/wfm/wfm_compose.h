@@ -383,7 +383,7 @@ typedef struct {
                               the seeded PN). Ignored for burst dsss and
                               non-dsss types. */
     /* The data source a frame's payload is drawn from, `data_len` bits per
-       frame (docs/design/payload-data-source.md; wfm/wfm_data.h is the one
+       frame (docs/design/frames.md; wfm/wfm_data.h is the one
        table of what a source is). It is EITHER `data` (a Field, or a bit
        array in Python) OR `data_from_file` (a file, or `-` for stdin):
        one declaration makes the pair exclusive on every face. */
@@ -420,7 +420,7 @@ typedef struct {
                             octets, MSB first, or `-` for stdin, instead of
                             data. Not on the Python face: there a file is
                             cvt.bytes_to_bin of its bytes, passed as data
-                            (payload-data-source.md section 4.9). Borrowed,
+                            (docs/design/frames.md, "Sending"). Borrowed,
                             so it must outlive the source. */
     dp_wfm_seq_t retired_bits; /**< RETIRED (doppler#1718): nothing reads it
     but
@@ -445,7 +445,7 @@ typedef struct {
                             bits padding the last, its idle frames, the source
                             bits read and, for data_from_file, the dp_hash64
                             of the octets read. The truth --record and SigMF
-                            carry (payload-data-source.md section 4.8), kept
+                            carry (docs/design/frames.md, "Sending"), kept
                             by the composer, which clears it at create; zero
                             until an instance has sent a frame. Not an input:
                             no face sets it. */
@@ -1621,7 +1621,7 @@ int dp_wfm_source_attach_frame(dp_wfm_synth_state_t *syn, const dp_wfm_source_t 
 /**
  * @brief Drive a type=bits synth from a frame whose payload is a data source.
  *
- * The pull that replaces the cycle (docs/design/payload-data-source.md §7).
+ * The pull that replaces the cycle (docs/design/frames.md, "Sending").
  * Each frame is @p d assembled over the next chunk of @p src
  * (dp_wfm_frame_assemble_data): the first now, and each one after at the
  * previous frame's last bit, so every stage over the payload covers its own
@@ -1753,7 +1753,7 @@ extern const char dp_wfm_why_snr_and_level[];
  * @brief Whether a segment's sources SET its on-time, so its
  *        `num_samples` is derived and a count given beside them refused.
  *
- * Two kinds of source set a length (payload-data-source.md 4.6):
+ * Two kinds of source set a length (docs/design/frames.md, "Sending"):
  *
  * - **A finite data source** -- `data`, a finite file, or a carried frame
  *   of fixed bits -- is its frames (dp_wfm_source_data_frames()); the
@@ -2740,8 +2740,8 @@ dp_wfm_compose_state_t *dp_wfm_compose_from_json_at(const char *json,
  *
  * A `--record` stores each data source's truth as `"data_sent"`: the
  * frames, the fill bits padding the last, the idle frames, and for a file
- * or stdin the bits read and their `dp_hash64` (payload-data-source.md
- * §4.8). A replay identifies a file by that content, not by its name:
+ * or stdin the bits read and their `dp_hash64` (docs/design/frames.md,
+ * "Sending"). A replay identifies a file by that content, not by its name:
  *
  * - a `"data_from_file"` whose `"data_sent"` carries a hash is refused
  *   unless the file's length in bits and hash are the record's. The reason

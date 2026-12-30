@@ -1232,7 +1232,7 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
             cJSON_AddNumberToObject (a, "wfmgen:bandwidth",
                                      dp_wfm_source_bandwidth (src));
           }
-        /* The truth for scoring (payload-data-source.md 4.8): what the
+        /* The truth for scoring (docs/design/frames.md): what the
          * source's data sent, as the record carries it -- frames, the fill
          * bits padding the last, idle frames, the source bits read and a
          * file's or stdin's hash. Per instance, which is what a row is: a

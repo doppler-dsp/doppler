@@ -94,6 +94,10 @@ plugins:
   - redirects:
       redirect_maps:
         gallery/async-dsss-receiver-spec.md: gallery/async-dsss-receiver-415.md
+        design/async-receiver-frame.md: design/frames.md
+        design/frame-description.md: design/frames.md
+        design/payload-data-source.md: design/frames.md
+        design/rx-frame-description.md: design/frames.md
   # The nav is docs/.nav.yml and one .nav.yml per section (#3000).
   - awesome-nav
   # The Python reference is DISCOVERED, not listed (#3000): one page per

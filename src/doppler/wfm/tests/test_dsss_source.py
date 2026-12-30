@@ -448,7 +448,7 @@ def test_a_record_carries_the_stages_and_replays_them():
     "key", ["rs_depth", "randomise", "attach_asm", "convolutional"]
 )
 def test_the_coding_kwargs_are_gone(key):
-    """A coded frame is a description (docs/design/frame-description.md R).
+    """A coded frame is a description (docs/design/frames.md).
 
     The four source kwargs that used to spell stages are refused rather
     than accepted and ignored: a coded capture that silently came out

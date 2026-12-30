@@ -27,7 +27,7 @@ def test_all_is_exactly_the_published_surface() -> None:
     A guard rather than a tautology: `ccsds_tm`'s transforms — the outer
     code, the randomiser, the inner code — are reached by describing a CADU
     through `doppler.wfm.FrameDesc`, and this module growing a second door
-    to them is exactly what docs/design/frame-description.md rules out. The
+    to them is exactly what docs/design/frames.md rules out. The
     415.1-B-1 point's chip rate, C/N0, scene and point records are its
     numbers, not a transform.
     """

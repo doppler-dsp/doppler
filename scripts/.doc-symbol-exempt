@@ -26,12 +26,6 @@ docs/design/async-dsss-receiver-measurements.md dp_acq_sidelobe_ratio
 docs/design/async-dsss-receiver-measurements.md dp_acq_state_t
 docs/design/async-dsss-receiver-measurements.md dp_acq_surface_complex
 docs/design/frame-description-measurements.md dp_wfm_synth_set_dsss
-# The table row that says it was deleted.
-docs/design/frame-description.md dp_ccsds_tm_frame_desc_of
 # "There is no dp_source_t": the absence is the point.
 docs/design/io-termination.md dp_source_t
-# The before/after of the receiver constructors (#1620).
-docs/design/rx-frame-description.md dp_burst_demod_create
-docs/design/rx-frame-description.md dp_burst_demod_set_sync
-docs/design/rx-frame-description.md dp_dsss_burst_receiver_create
 docs/design/async-dsss-receiver-measurements.md DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER

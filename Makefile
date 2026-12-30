@@ -6133,7 +6133,9 @@ burst-pipeline-check: build ## Build+run example-projects/burst-pipeline against
 # the receiver locked, that a frame passed its CRC and that the capture is
 # complete, and `make plot` runs headless, so a change to the capture format
 # that breaks the plotter breaks here. The receiver's own claims, its error
-# rate among them, are held by the library's tests, not here. Then a receiver
+# rate among them, are held by the library's tests, not here. The README's
+# table has to be what the program prints
+# (tests/install/rpm-consumer-readme.sh). Then a receiver
 # that never locks (tests/install/rpm-consumer-unlocked.sh) fails and says
 # so. And the capture of a killed run (tests/install/rpm-consumer-cut.sh) is
 # refused in a sentence, not plotted.
@@ -6147,6 +6149,8 @@ rpm-consumer-check: build ## Run every README command of example-projects/rpm-co
 	    PYTHON="$(DEV_RUN) python" MAKEFLAGS= \
 	    bash tests/install/readme-commands.sh \
 	        example-projects/rpm-consumer/ccsds-415 \
+	 && bash tests/install/rpm-consumer-readme.sh "$$t/b/ccsds415" "$$t/out" \
+	        example-projects/rpm-consumer/ccsds-415/README.md \
 	 && bash tests/install/rpm-consumer-unlocked.sh "$$t/b/ccsds415" "$$t/out" \
 	 && { n=$$(ls "$$t"/out/*.png 2>/dev/null | wc -l); [ "$$n" -eq 2 ] || { \
 	        echo "rpm-consumer-check: want 2 plots, got $$n"; exit 1; }; } \

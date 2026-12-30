@@ -3591,12 +3591,24 @@ dp_async_dsss_receiver_destroy (dp_async_dsss_receiver_state_t *state)
 
 static int adr_unheld (const dp_async_dsss_receiver_state_t *s);
 
+/* No pick is left; the blob writes the whole table. */
+static void
+adr_drop_picks (dp_async_dsss_receiver_state_t *s)
+{
+  s->n_picks = 0;
+  memset (s->pick_phase, 0, sizeof s->pick_phase);
+  memset (s->pick_doppler, 0, sizeof s->pick_doppler);
+  memset (s->pick_cn0, 0, sizeof s->pick_cn0);
+  memset (s->pick_at, 0, sizeof s->pick_at);
+}
+
 /* reset(), with the search's next sample at `at`: a release inside a call
  * leaves the rest of the call to it. */
 static void
 adr_reset_at (dp_async_dsss_receiver_state_t *state, uint64_t at)
 {
   adr_restart_search (state, at);
+  adr_drop_picks (state); /* what the old search found and nobody took */
   adr_epoch_restart (state, at);
   adr_seed_refine_chain (state, 0.0, 0.0);
   adr_seed_track_chain (state, 0.0, 0.0, 0.0);
@@ -4790,11 +4802,7 @@ dp_async_dsss_receiver_take_picks (dp_async_dsss_receiver_state_t *state,
       doppler_hz[k] = state->pick_doppler[k];
       cn0_dbhz[k]   = state->pick_cn0[k];
     }
-  state->n_picks = 0;
-  memset (state->pick_phase, 0, sizeof state->pick_phase);
-  memset (state->pick_doppler, 0, sizeof state->pick_doppler);
-  memset (state->pick_cn0, 0, sizeof state->pick_cn0);
-  memset (state->pick_at, 0, sizeof state->pick_at);
+  adr_drop_picks (state);
   return n;
 }
 

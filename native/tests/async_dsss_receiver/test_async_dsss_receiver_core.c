@@ -8294,6 +8294,21 @@ _test_pooled_and_search_only (void)
   DP_CHECK (dp_correlator_position (rx->acq) == 0);
   dp_async_dsss_receiver_reset (rx);
   DP_CHECK (rx->state == DP_ASYNC_DSSS_RX_IDLE);
+  /* A pick that waits, and a reset: it is of the old stream, so nothing is
+     handed out, and the next stream gives picks again. Sabotage: reset()
+     leaves the picks -> red. */
+  for (int reset = 0; reset < 2; reset++)
+    {
+      for (size_t off = 0; off + P <= n; off += P)
+        (void)dp_async_dsss_receiver_steps (srch, x + off, P, out, 8192);
+      if (reset)
+        dp_async_dsss_receiver_reset (srch);
+      double       ph[4], dop[4], cn0[4];
+      const size_t k
+          = dp_async_dsss_receiver_take_picks (srch, ph, dop, cn0, 4);
+      DP_CHECK_MSG (reset ? k == 0 : k >= 1,
+                    "a pick waits until it is taken, or a reset");
+    }
   /* Both mutators travel (#2022): a fresh receiver restored from each
      blob is pooled and idle, or search-only with the same pick count.
      Sabotage: drop either field from get_state() -> red. */

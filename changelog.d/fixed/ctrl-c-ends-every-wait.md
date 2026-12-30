@@ -1,7 +1,7 @@
 - **One Ctrl+C ends every doppler call that waits**, with `KeyboardInterrupt`
     within a second: a receive, a send to a server that stopped reading, opening
     a connection, a ring's `wait()`, `read_follow()`, a paced loop, and `wfmgen`
-    waiting for its data or for a server. It needs no `Interrupt`. Before, most
-    went on, some for ever. What it does not cut short:
+    waiting for its data, for a server or for the reader of a named pipe. It needs
+    no `Interrupt`. Before, most went on, some for ever. What it does not cut short:
     [Stopping a Run](https://doppler-dsp.github.io/doppler/guide/interrupt/)
     ([#4269](https://github.com/doppler-dsp/doppler/issues/4269)).

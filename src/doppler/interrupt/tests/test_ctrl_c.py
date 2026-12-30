@@ -225,6 +225,14 @@ _uses_broker = {
 }
 
 
+#: How each program below waits for the wfmgen it runs, as `p`.
+_ENDED = """print("WAITING", flush=True)
+try:
+    print("ended", p.wait(8), time.time(), flush=True)
+finally:
+    p.kill()
+"""
+
 #: wfmgen waiting for data bits. The press reaches it and this program, which
 #: only waits for it. It has two frames of its data by then.
 _WFMGEN = """
@@ -244,12 +252,7 @@ p = subprocess.Popen(
 if p.stdin:
     p.stdin.write(b"doppl")
     p.stdin.flush()
-print("WAITING", flush=True)
-try:
-    print("ended", p.wait(8), time.time(), flush=True)
-finally:
-    p.kill()
-"""
+""" + _ENDED
 
 
 @pytest.mark.parametrize("stdin", ["a pipe", "a terminal"])
@@ -284,12 +287,7 @@ p = subprocess.Popen(command)
 if when != "connecting":
     time.sleep(1.0)
     relay.stall()
-print("WAITING", flush=True)
-try:
-    print("ended", p.wait(8), time.time(), flush=True)
-finally:
-    p.kill()
-"""
+""" + _ENDED
 
 
 @pytest.mark.parametrize("when", ["unpaced", "paced", "connecting"])
@@ -363,6 +361,64 @@ while not ended:  # the child loses its terminal if this ends first
 def test_one_press_ends_a_wait_in_a_forked_child():
     said, _ = press_ctrl_c(_FORKED)
     assert re.search("^KeyboardInterrupt$", said, re.M), said
+
+
+#: wfmgen writing to a named pipe, whose reader this program is, or is not.
+_WFMGEN_FIFO = """
+import os, signal, subprocess, sys, threading, time
+from doppler.wfm import cli
+signal.signal(signal.SIGINT, lambda *_: None)
+out, reader = sys.argv[1:]
+os.mkfifo(out)
+fd = os.open(out, os.O_RDONLY | os.O_NONBLOCK) if reader != "none" else -1
+p = subprocess.Popen(
+    [cli._runnable(), "--type", "tone", "--fs", "1e6",
+     "--count", "2000000000", "-o", out],
+    stderr=subprocess.PIPE,
+)
+got = 0
+def read_all():
+    global got
+    while True:
+        try:
+            n = len(os.read(fd, 16384))
+        except BlockingIOError:
+            n = -1
+        if n == 0 and p.poll() is not None:
+            return
+        got += max(n, 0)
+        time.sleep(0.01)
+t = threading.Thread(target=read_all, daemon=True)
+if reader == "slow":
+    t.start()
+""" + _ENDED + """
+if reader == "slow":
+    t.join(5)
+print("got", got, flush=True)
+print("said", p.stderr.read().decode().strip(), flush=True)
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no mkfifo")
+@pytest.mark.parametrize(
+    ("reader", "status"), [("none", "0"), ("frozen", "1"), ("slow", "0")]
+)
+def test_one_press_ends_wfmgen_writing_to_a_named_pipe(
+    reader, status, tmp_path
+):
+    said, pressed = press_ctrl_c(
+        _WFMGEN_FIFO, str(tmp_path / "x"), reader, after=1.0
+    )
+    match = re.search(r"^ended (\S+) (\S+)$", said, re.M)
+    assert match, said
+    assert match[1] == status, said
+    assert float(match[2]) - pressed < LIMIT
+    # Cut short is said; a reader that is only slow gets whole blocks.
+    assert ("cut short" in said) == (reader == "frozen"), said
+    if reader == "slow":
+        got = int(re.search(r"^got (\d+)$", said, re.M)[1])
+        assert got > 0
+        assert got % (4096 * 8) == 0
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="a Windows console's read")

@@ -35,6 +35,24 @@
 #endif
 
 /**
+ * @brief Put before a `for`: every sample goes through the same scalar code.
+ *
+ * A vectorized loop has two bodies, the vector one and the one for the samples
+ * left over, and they can round a product differently. Which samples are left
+ * over depends on how the caller cut the stream, so the output would too, in
+ * its last bit. Clang vectorizes a complex product, also where cexpf() is
+ * expanded in place (dp_complex.h, on Windows); on ARM64 its two bodies
+ * differ (doppler#4271). It costs a compiler that would not have vectorized
+ * the loop nothing, where DP_ONE_BODY costs a call a sample.
+ */
+#if defined(__clang__)
+#define DP_SCALAR_LOOP                                                        \
+  _Pragma ("clang loop vectorize(disable) interleave(disable)")
+#else
+#define DP_SCALAR_LOOP
+#endif
+
+/**
  * @brief A running sum of complex samples, added one by one in order.
  *
  * For a sum that is carried from one block to the next. `-ffast-math` lets the

@@ -29,10 +29,12 @@ import json
 import statistics
 import sys
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 
+from doppler.impairment import DopplerChannel
 from doppler.measure import ToneMeasure, dp_coherent_freq
 from doppler.resample import RateConverter, Resampler
 from doppler.tests._validation_common import Report, cli
@@ -154,6 +156,9 @@ class Data:
     ctrl_rejects: list[str] = field(default_factory=list)
     roundtrip: list[tuple[float, bool]] = field(default_factory=list)
     room: list[tuple[str, float, int, int, bool]] = field(default_factory=list)
+    motion: list[tuple[float, float, int, int, bool]] = field(
+        default_factory=list
+    )
     bank_after: bool = False
     bank_before: bool = True
 
@@ -677,6 +682,52 @@ def characterise() -> Data:
     )
     R.md()
 
+    R.md(
+        "`DopplerChannel` steers the same resampler, so the room depends on "
+        "the smallest time scale of the call. The two ramps cross zero "
+        "Doppler in the middle of it. At 1 MSa/s:"
+    )
+    R.md()
+    for ppm, ramp in (
+        (1000.0, 0.0),
+        (-20.0, 0.0),
+        (-1000.0, 0.0),
+        (-1000.0, 2e9 / len(x)),
+        (1000.0, -2e9 / len(x)),
+    ):
+        mk = partial(
+            DopplerChannel, 1e6, doppler_ppm=ppm, doppler_rate_ppm_s=ramp
+        )
+        ch = mk()
+        small = np.concatenate(
+            [ch.execute(x[i : i + 777]) for i in range(0, len(x), 777)]
+        )
+        ch = mk()
+        room = ch.execute_max_out(len(x))
+        whole = ch.execute(x, out=np.empty(room, np.complex64))
+        same = np.array_equal(whole, small)
+        d.motion.append((ppm, ramp, room, len(whole), same))
+    R.table(
+        [
+            "Doppler, ppm",
+            "ramp, ppm/s",
+            f"room for {len(x):,}",
+            "written",
+            "blocks agree",
+        ],
+        [
+            [
+                f"{p:g}",
+                f"{r:.0f}",
+                f"{m:,}",
+                f"{n:,}",
+                "yes" if s else "**no**",
+            ]
+            for p, r, m, n, s in d.motion
+        ],
+    )
+    R.md()
+
     # ── C-ONLY ────────────────────────────────────────────────────
     R.md("### 2.13 Claims the binding cannot reach (C-ONLY)")
     R.md()
@@ -1053,6 +1104,11 @@ def limits(d: Data) -> None:
             "samples, whatever blocks came before it, and at most two more "
             "than it writes",
         )
+    R.limit(
+        all(same and n <= m for _, _, m, n, same in d.motion),
+        "`DopplerChannel.execute_max_out(n)` is room for the next n samples, "
+        "also when a ramp moves the Doppler through them",
+    )
     R.limit(
         d.bank_after and not d.bank_before,
         "A bank passed in is copied: changing the array after the create "

@@ -52,10 +52,10 @@
  * @code
  * dp_doppler_channel_state_t *ch =
  *     dp_doppler_channel_create (6.138e6, 2.5e9, 20.0, 0.2);
- * size_t         cap = dp_doppler_channel_execute_max_out (ch);
+ * size_t         cap = dp_doppler_channel_execute_max_out (ch, x_len);
  * float _Complex *out = malloc (cap * sizeof *out);
- * size_t         n   = dp_doppler_channel_execute (ch, in, 65536, out, cap);
- * // n ~= 65536/(1+20e-6); dp_doppler_channel_get_offset_hz (ch) ~= 50000.0
+ * size_t         n   = dp_doppler_channel_execute (ch, in, x_len, out, cap);
+ * // n ~= x_len/(1+20e-6); dp_doppler_channel_get_offset_hz (ch) ~= 50000.0
  * free (out);
  * dp_doppler_channel_destroy (ch);
  * @endcode
@@ -77,18 +77,6 @@ extern "C" {
 #define DP_DOPPLER_CHANNEL_STATE_MAGIC DP_FOURCC('D', 'P', 'C', 'H')
 /** @brief State-blob layout version (2 added the profile's last d). */
 #define DP_DOPPLER_CHANNEL_STATE_VERSION 2u
-
-/**
- * @brief Largest input block one `dp_doppler_channel_execute()` call accepts.
- *
- * `dp_doppler_channel_execute_max_out()` reports a bound for the output buffer,
- * and the generated Python binding sizes its buffer from that alone — it never
- * sees the input length. So the bound has to assume a worst-case input, and
- * this is that assumption. Longer inputs are processed up to the
- * caller's `max_out` and the remainder is *not* consumed; feed large streams in
- * blocks of at most this many samples.
- */
-#define DP_DOPPLER_CHANNEL_MAX_BLOCK 65536u
 
 /**
  * @brief DopplerChannel state.
@@ -115,8 +103,7 @@ typedef struct {
 
     double *ctrl;         /**< owned per-sample rate deviation scratch
                                (not state)                          */
-    size_t ctrl_cap;      /**< length of @c ctrl, samples
-                               (DP_DOPPLER_CHANNEL_MAX_BLOCK)           */
+    size_t ctrl_cap;      /**< length of @c ctrl, samples          */
 
     /* Profile mode (dp_doppler_channel_execute_profile). The carrier needs no
        state of its own there: it is read off the resampler's position (see
@@ -279,25 +266,37 @@ void dp_doppler_channel_get_state(const dp_doppler_channel_state_t *state, void 
 int dp_doppler_channel_set_state(dp_doppler_channel_state_t *state, const void *blob);
 
 /**
- * @brief Upper bound on the output of one execute() call.
+ * @brief The room the next execute() call needs in its output buffer.
  *
- * Assumes an input of at most `DP_DOPPLER_CHANNEL_MAX_BLOCK` samples — see
- * that macro for why the bound cannot depend on the actual input length.  The
- * bound uses the smallest time-base scale over the next block, so with a
- * ramp it changes from call to call; re-query it before each call.
+ * A closing range (positive Doppler) gives fewer samples than it takes, an
+ * opening one gives more: @p x_len samples at a time-base scale of `1+d` come
+ * out as about `x_len/(1+d)`. The answer uses the smallest scale over the
+ * @p x_len samples that come next, so it also holds while
+ * `doppler_rate_ppm_s` moves the Doppler through the call. With a ramp the
+ * answer changes as the stream advances: ask again before each call. Without
+ * one it holds for every call of up to @p x_len samples.
  *
  * @param state  Must be non-NULL.
- * @return `DP_DOPPLER_CHANNEL_MAX_BLOCK / min(1+d) + 2` samples.
+ * @param x_len  Input samples the next execute() call will get.
+ * @return Samples to allocate, 0 for an @p x_len of 0.
+ * @code
+ * >>> import numpy as np
+ * >>> from doppler.impairment import DopplerChannel
+ * >>> ch = DopplerChannel(fs=1e6, doppler_ppm=-1000.0)
+ * >>> x = np.ones(300_000, dtype=np.complex64)
+ * >>> len(ch.execute(x)), ch.execute_max_out(len(x))
+ * (300301, 300302)
+ *
+ * @endcode
  */
-size_t dp_doppler_channel_execute_max_out(dp_doppler_channel_state_t *state);
+size_t dp_doppler_channel_execute_max_out(dp_doppler_channel_state_t *state, size_t x_len);
 
 /**
  * @brief Apply clock Doppler to a block of complex baseband.
  *
  * Resamples @p x by `1/(1+d(t))` and multiplies the result by the coherent
  * carrier `exp(j*2*pi*fc*excess(t))`. State persists across calls, so feeding
- * a stream in blocks gives the same samples as one large call (subject to
- * `DP_DOPPLER_CHANNEL_MAX_BLOCK`).
+ * a stream in blocks of any length gives the same samples as one large call.
  *
  * Output length is approximately `x_len/(1+d)` and varies by a sample from call
  * to call as the fractional resampling accumulator crosses — that variation is

@@ -17,6 +17,7 @@
 #define T_PPM 20.0
 #define T_RATE 0.2 /* ppm/s == 500 Hz/s at 2.5 GHz */
 #define T_N 65536u
+#define T_CHUNK 65536u /* CTRL_CHUNK in doppler_channel_core.c */
 
 /* The channel as a chunk-invariance subject (dp_chunk_inv.h). `create` makes
    a FRESH channel with the same config each time, so every partition starts
@@ -108,9 +109,142 @@ _peak_hz (const float _Complex *y, size_t n, double fs, double lo, double hi,
   return best;
 }
 
+/* One stream, long enough for two passes of the inner loop and more, and
+   every way a Doppler can move through it. At 1 MSa/s the ramps below cross
+   zero in the middle of it. */
+#define L_FS 1.0e6
+#define L_N 150001u
+
+typedef struct
+{
+  const char *name;
+  double      ppm;   /* at the first sample */
+  double      ppm_s; /* the ramp */
+} motion_t;
+
+static const motion_t MOTIONS[] = {
+  { "closing", 1000.0, 0.0 },
+  { "opening", -1000.0, 0.0 },
+  { "opening, 20 ppm", -20.0, 0.0 },
+  { "opening to closing", -1000.0, 2.0e6 / 150.0 },
+  { "closing to opening", 1000.0, -2.0e6 / 150.0 },
+};
+#define N_MOTIONS (sizeof MOTIONS / sizeof MOTIONS[0])
+
+static void *
+move_create (void *arg)
+{
+  const motion_t *m = arg;
+  return dp_doppler_channel_create (L_FS, 2.0e8, m->ppm, m->ppm_s);
+}
+
+/* Gives each call exactly the room the size call names, and not the test's
+   own larger buffer: a size call that is short loses samples here. */
+static size_t
+move_execute (void *o, const void *in, size_t n, void *out, size_t out_cap)
+{
+  const size_t room = dp_doppler_channel_execute_max_out (o, n);
+  return dp_doppler_channel_execute (o, in, n, out,
+                                     room < out_cap ? room : out_cap);
+}
+
+/* doppler#4271: one call took 65,536 samples' worth of room whatever it got,
+   so an opening Doppler lost the end of a longer one. */
+static int
+test_every_length_in_one_call (void)
+{
+  float _Complex *x   = malloc (L_N * sizeof *x);
+  double         *ppm = malloc (L_N * sizeof *ppm);
+  DP_REQUIRE (x && ppm);
+  uint32_t st = 0x4271u;
+  for (size_t i = 0; i < L_N; i++)
+    {
+      /* one draw a statement: the order inside one is the compiler's */
+      const float re = (float)dp_uni (&st);
+      const float im = (float)dp_uni (&st);
+      x[i]           = re + im * I;
+    }
+
+  static const size_t cuts[] = { T_CHUNK - 1u, T_CHUNK, T_CHUNK + 1u, 0u };
+  for (size_t k = 0; k < N_MOTIONS; k++)
+    {
+      motion_t m = MOTIONS[k];
+      /* the whole stream in one call, with exactly the room named for it */
+      dp_doppler_channel_state_t *ch = move_create (&m);
+      DP_REQUIRE (ch != NULL);
+      const size_t    room = dp_doppler_channel_execute_max_out (ch, L_N);
+      float _Complex *y    = malloc (room * sizeof *y);
+      DP_REQUIRE (y != NULL);
+      const size_t got = dp_doppler_channel_execute (ch, x, L_N, y, room);
+      DP_CHECK_MSG (dp_doppler_channel_consumed (ch) == L_N, m.name);
+      /* counted from the geometry alone: the input lasts L_N, the output
+         runs ahead of it by the excess, both in samples */
+      const double want
+          = (double)L_N - dp_doppler_channel_excess (ch, L_N / L_FS) * L_FS;
+      DP_CHECK_MSG (fabs ((double)got - want) <= 2.0, m.name);
+      free (y);
+      dp_doppler_channel_destroy (ch);
+
+      dp_ci_spec_t spec = {
+        .name        = m.name,
+        .create      = move_create,
+        .destroy     = chan_destroy,
+        .process     = move_execute,
+        .arg         = &m,
+        .in_size     = sizeof (float _Complex),
+        .out_size    = sizeof (float _Complex),
+        .out_cap     = room,
+        .extra_sizes = cuts,
+      };
+      DP_CHECK (dp_chunk_invariance (&spec, x, L_N) == 0);
+
+      /* the same motion as a profile */
+      for (size_t i = 0; i < L_N; i++)
+        ppm[i] = m.ppm + m.ppm_s * (double)i / L_FS;
+      dp_ci_spec_t prof = {
+        .name        = m.name,
+        .create      = prof_create,
+        .destroy     = prof_destroy,
+        .process     = prof_execute,
+        .arg         = ppm,
+        .in_size     = sizeof (float _Complex),
+        .out_size    = sizeof (float _Complex),
+        .out_cap     = 2u * L_N + 2u,
+        .extra_sizes = cuts,
+      };
+      DP_CHECK (dp_chunk_invariance (&prof, x, L_N) == 0);
+    }
+
+  /* Room for the last input too when it owes no output: the resampler takes
+     none once the buffer is full. At +990 ppm that is one length in about
+     1,010, so every length up to 1,200 is tried. */
+  dp_doppler_channel_state_t *ch
+      = dp_doppler_channel_create (L_FS, 0.0, 990.0, 0.0);
+  float _Complex *y = malloc (1300u * sizeof *y);
+  DP_REQUIRE (ch && y);
+  DP_CHECK (dp_doppler_channel_execute_max_out (ch, 0) == 0u);
+  size_t short_of = 0;
+  for (size_t n = 1; n <= 1200u; n++)
+    {
+      dp_doppler_channel_reset (ch);
+      const size_t room = dp_doppler_channel_execute_max_out (ch, n);
+      DP_REQUIRE (room <= 1300u);
+      (void)dp_doppler_channel_execute (ch, x, n, y, room);
+      if (dp_doppler_channel_consumed (ch) != n)
+        short_of++;
+    }
+  DP_CHECK (short_of == 0);
+  free (y);
+  dp_doppler_channel_destroy (ch);
+  free (ppm);
+  free (x);
+  return 0;
+}
+
 int
 main (void)
 {
+  DP_CHECK (test_every_length_in_one_call () == 0);
 
   float _Complex *x = malloc (T_N * sizeof *x);
   DP_CHECK (x != NULL);
@@ -134,7 +268,7 @@ main (void)
     dp_doppler_channel_state_t *ch
         = dp_doppler_channel_create (T_FS, T_FC, T_PPM, 0.0);
     DP_CHECK (ch != NULL);
-    size_t          cap = dp_doppler_channel_execute_max_out (ch);
+    size_t          cap = dp_doppler_channel_execute_max_out (ch, T_N);
     float _Complex *y   = malloc (cap * sizeof *y);
     DP_CHECK (y != NULL);
     size_t n = dp_doppler_channel_execute (ch, x, T_N, y, cap);
@@ -158,7 +292,7 @@ main (void)
     dp_doppler_channel_state_t *ch
         = dp_doppler_channel_create (T_FS, T_FC, 0.0, 0.0);
     DP_CHECK (ch != NULL);
-    size_t          cap = dp_doppler_channel_execute_max_out (ch);
+    size_t          cap = dp_doppler_channel_execute_max_out (ch, T_N);
     float _Complex *y   = malloc (cap * sizeof *y);
     size_t          n   = dp_doppler_channel_execute (ch, x, T_N, y, cap);
     DP_CHECK (n == T_N);
@@ -175,7 +309,7 @@ main (void)
     dp_doppler_channel_state_t *ch
         = dp_doppler_channel_create (T_FS, T_FC, 0.0, T_RATE);
     DP_CHECK (ch != NULL);
-    size_t          cap = dp_doppler_channel_execute_max_out (ch);
+    size_t          cap = dp_doppler_channel_execute_max_out (ch, T_N);
     float _Complex *y   = malloc (cap * sizeof *y);
     for (int b = 0; b < 16; b++)
       (void)dp_doppler_channel_execute (ch, x, T_N, y, cap);
@@ -202,7 +336,7 @@ main (void)
       .process  = chan_execute,
       .in_size  = sizeof (float _Complex),
       .out_size = sizeof (float _Complex),
-      .out_cap  = dp_doppler_channel_execute_max_out (probe),
+      .out_cap  = dp_doppler_channel_execute_max_out (probe, T_N),
       /* the 4096-sample partition this test used before the harness */
       .extra_sizes = (const size_t[]){ 4096u, 0u },
     };
@@ -217,7 +351,7 @@ main (void)
     dp_doppler_channel_state_t *b
         = dp_doppler_channel_create (T_FS, T_FC, T_PPM, T_RATE);
     DP_CHECK (a != NULL && b != NULL);
-    size_t          cap = dp_doppler_channel_execute_max_out (a);
+    size_t          cap = dp_doppler_channel_execute_max_out (a, T_N);
     float _Complex *ya  = malloc (cap * sizeof *ya);
     float _Complex *yb  = malloc (cap * sizeof *yb);
 
@@ -268,7 +402,7 @@ main (void)
     dp_doppler_channel_state_t *a
         = dp_doppler_channel_create (T_FS, T_FC, T_PPM, T_RATE);
     DP_CHECK (a != NULL);
-    size_t cap  = dp_doppler_channel_execute_max_out (a);
+    size_t cap  = dp_doppler_channel_execute_max_out (a, T_N);
     size_t pcap = dp_doppler_channel_execute_profile_max_out (a, N);
     if (pcap > cap)
       cap = pcap;
@@ -322,7 +456,7 @@ main (void)
     dp_doppler_channel_state_t *b
         = dp_doppler_channel_create (T_FS, T_FC, T_PPM, T_RATE);
     DP_CHECK (a != NULL && b != NULL);
-    size_t          cap = dp_doppler_channel_execute_max_out (a);
+    size_t          cap = dp_doppler_channel_execute_max_out (a, T_N);
     float _Complex *y   = malloc (cap * sizeof *y);
     (void)dp_doppler_channel_execute (a, x, 4096, y, cap);
     DP_STATE_ROUNDTRIP_TEST (dp_doppler_channel, a, b);
@@ -347,7 +481,7 @@ main (void)
     dp_doppler_channel_state_t *ch
         = dp_doppler_channel_create (T_FS, T_FC, T_PPM, 0.0);
     DP_CHECK (ch != NULL);
-    size_t          cap = dp_doppler_channel_execute_max_out (ch);
+    size_t          cap = dp_doppler_channel_execute_max_out (ch, T_N);
     float _Complex *y   = malloc (cap * sizeof *y);
     (void)dp_doppler_channel_execute (ch, x, T_N, y, cap);
     DP_CHECK (dp_doppler_channel_get_elapsed_s (ch) > 0.0);
@@ -386,7 +520,7 @@ main (void)
         DP_CHECK (ch != NULL);
         double D = dp_doppler_channel_get_delay_samples (ch);
         DP_CHECK (D > 1.0);
-        size_t          cap = dp_doppler_channel_execute_max_out (ch);
+        size_t          cap = dp_doppler_channel_execute_max_out (ch, T_N);
         float _Complex *y   = malloc (cap * sizeof *y);
         size_t          n   = dp_doppler_channel_execute (ch, seq, N, y, cap);
         /* The block centre: where the dilation has bought half a sample
@@ -424,9 +558,9 @@ main (void)
   /* ---- 8. profile mode: the carrier is the resampler's, so chunking and
           the closed form both hold ------------------------------------- */
   {
-    /* More than one internal block (DP_DOPPLER_CHANNEL_MAX_BLOCK) so the
+    /* More than one pass of the channel's inner loop (T_CHUNK) so the
        reverted first attempt's per-block chord would have been re-cut. */
-    size_t          n   = 3u * DP_DOPPLER_CHANNEL_MAX_BLOCK / 2u;
+    size_t          n   = 3u * T_CHUNK / 2u;
     float _Complex *xs  = malloc (n * sizeof *xs);
     double         *ppm = malloc (n * sizeof *ppm);
     DP_CHECK (xs && ppm);
@@ -449,8 +583,8 @@ main (void)
     /* 8a. Chunk-independence, bit for bit, at block sizes that do not divide
        each other. This is the assertion the first attempt failed (2.75e-2).
        dp_chunk_inv.h supplies the small and random partitions; the large
-       ones are asked for by name because they straddle the internal block
-       boundary (DP_DOPPLER_CHANNEL_MAX_BLOCK), which is the whole point. */
+       ones are asked for by name because they straddle the inner loop's
+       boundary (T_CHUNK), which is the whole point. */
     static const size_t blocks[]  = { 1000u, 7777u, 10000u, 50000u, 0u };
     dp_ci_spec_t        prof_spec = {
       .name        = "doppler_channel execute_profile",
@@ -497,16 +631,7 @@ main (void)
       dp_doppler_channel_state_t *pr
           = dp_doppler_channel_create (T_FS, T_FC, 0.0, 0.0);
       DP_CHECK (sc && pr);
-      /* the scalar form takes at most a MAX_BLOCK block per call */
-      size_t na = 0;
-      for (size_t off = 0; off < nf; off += DP_DOPPLER_CHANNEL_MAX_BLOCK)
-        {
-          size_t m = (nf - off < DP_DOPPLER_CHANNEL_MAX_BLOCK)
-                         ? nf - off
-                         : DP_DOPPLER_CHANNEL_MAX_BLOCK;
-          na += dp_doppler_channel_execute (sc, ones + off, m, ya + na,
-                                            fcap - na);
-        }
+      size_t  na   = dp_doppler_channel_execute (sc, ones, nf, ya, fcap);
       int64_t nb_s = dp_doppler_channel_execute_profile (pr, ones, nf, flat,
                                                          nf, yb, fcap);
       DP_CHECK (nb_s >= 0);

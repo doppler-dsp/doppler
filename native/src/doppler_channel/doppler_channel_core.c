@@ -1,10 +1,16 @@
 #include "doppler/doppler_channel/doppler_channel_core.h"
+#include "doppler/dp_one_body_private.h"
 
 #include <math.h>
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
+
+/* Samples dilated per pass of the execute loops: the length of the control
+   scratch. The resampler's accumulator carries across passes, so it bounds
+   memory and shapes nothing. */
+#define CTRL_CHUNK 65536u
 
 /* The output/input resampling ratio at receive time t. Config-derived, so it
    is recomputed rather than cached: create() owns the configuration and
@@ -47,8 +53,8 @@ dp_doppler_channel_create (double fs, double carrier_hz, double doppler_ppm,
       free (obj);
       return NULL;
     }
-  obj->ctrl = dp_xmallocn (DP_DOPPLER_CHANNEL_MAX_BLOCK, sizeof (*obj->ctrl));
-  obj->ctrl_cap = DP_DOPPLER_CHANNEL_MAX_BLOCK;
+  obj->ctrl     = dp_xmallocn (CTRL_CHUNK, sizeof (*obj->ctrl));
+  obj->ctrl_cap = CTRL_CHUNK;
   return obj;
 }
 
@@ -77,23 +83,29 @@ dp_doppler_channel_reset (dp_doppler_channel_state_t *state)
 }
 
 size_t
-dp_doppler_channel_execute_max_out (dp_doppler_channel_state_t *state)
+dp_doppler_channel_execute_max_out (dp_doppler_channel_state_t *state,
+                                    size_t                      x_len)
 {
-  /* The binding sizes its buffer from this alone — it never sees the input
-     length — so the bound assumes a full DP_DOPPLER_CHANNEL_MAX_BLOCK input.
-
-     Output count is input/(1+d), maximised where d is smallest, so evaluate
-     the scale at both ends of the block the next call could span and take the
-     smaller. With a ramp this bound tracks the stream instead of going stale;
-     the binding re-queries it every call. */
+  if (x_len == 0u)
+    return 0u;
+  /* Output count is input/(1+d), so it is largest where d is smallest. d is a
+     straight line in t: its smallest value over the call is at one end. */
   double t0 = (double)state->n_in / state->fs;
-  double t1 = t0 + (double)DP_DOPPLER_CHANNEL_MAX_BLOCK / state->fs;
+  double t1 = (double)(state->n_in + x_len) / state->fs;
   double a  = dp_doppler_channel_scale (state, t0);
   double b  = dp_doppler_channel_scale (state, t1);
   double lo = (a < b) ? a : b;
-  if (lo < 1e-6)
+  /* The resampler truncates its step to 2^-32 of an input interval, so an
+     output may take that much less input than the scale says. */
+  lo -= 0x1p-32;
+  if (!(lo >= 1e-6))
     lo = 1e-6; /* absurd configuration: bound the allocation anyway */
-  return (size_t)((double)DP_DOPPLER_CHANNEL_MAX_BLOCK / lo) + 2u;
+  /* The ticks that load x_len inputs are at most ceil (x_len / lo). One more,
+     because the resampler stops taking input the moment `out` is full, and
+     the last input may owe no output (doppler#2643). */
+  size_t n = SIZE_MAX; /* where the count does not fit one */
+  (void)dp_size_from_double (floor ((double)x_len / lo) + 2.0, &n);
+  return n;
 }
 
 size_t
@@ -154,6 +166,7 @@ dp_doppler_channel_execute (dp_doppler_channel_state_t *state,
   if (state->carrier_hz != 0.0
       && (state->doppler_ppm != 0.0 || state->doppler_rate_ppm_s != 0.0))
     {
+      DP_SCALAR_LOOP
       for (size_t k = 0; k < n_out; k++)
         {
           double t  = (double)(state->n_out + k) / state->fs;
@@ -273,22 +286,23 @@ dp_doppler_channel_execute_profile (dp_doppler_channel_state_t *state,
          is emitted before any input is loaded, at -1); without it a profile
          of zeros would still carry a constant fc/fs-cycle phase. */
       if (turn)
-        for (size_t j = 0; j < got; j++)
-          {
-            double  rel            = state->pos[j];
-            double  fl             = floor (rel);
-            int64_t whole          = (int64_t)state->n_in
-                                     - (int64_t)(state->n_out + n_out + j) + 1
-                                     + (int64_t)fl;
-            double  excess_samples = (double)whole + (rel - fl);
-            /* Cycles, reduced to one turn before the float cast: cexpf would
-               lose the fraction that actually matters on a ~5e7-cycle
-               absolute phase. */
-            double ph = state->carrier_hz * excess_samples / state->fs;
-            ph -= floor (ph);
-            if (ph != 0.0) /* an all-zero profile pays no multiply */
-              out[n_out + j] *= cexpf ((float)(2.0 * M_PI * ph) * I);
-          }
+        DP_SCALAR_LOOP
+      for (size_t j = 0; j < got; j++)
+        {
+          double  rel            = state->pos[j];
+          double  fl             = floor (rel);
+          int64_t whole          = (int64_t)state->n_in
+                                   - (int64_t)(state->n_out + n_out + j) + 1
+                                   + (int64_t)fl;
+          double  excess_samples = (double)whole + (rel - fl);
+          /* Cycles, reduced to one turn before the float cast: cexpf would
+             lose the fraction that actually matters on a ~5e7-cycle
+             absolute phase. */
+          double ph = state->carrier_hz * excess_samples / state->fs;
+          ph -= floor (ph);
+          if (ph != 0.0) /* an all-zero profile pays no multiply */
+            out[n_out + j] *= cexpf ((float)(2.0 * M_PI * ph) * I);
+        }
 
       /* The resampler stops offering input once out is full, so the clock
          advances by what it took, not by m (doppler#2643). */

@@ -213,6 +213,40 @@ def test_non_finite_doppler_is_refused_not_an_abort(ppm: float) -> None:
         DopplerChannel(fs=FS, carrier_hz=0.0, doppler_ppm=ppm)
 
 
+@pytest.mark.parametrize(
+    ("ppm", "rate"),
+    [(1000.0, 0.0), (-1000.0, 0.0), (-20.0, 0.0), (-1e3, 2e4), (1e3, -2e4)],
+)
+def test_one_long_call_is_the_stream_in_blocks(
+    ppm: float, rate: float
+) -> None:
+    """execute() allocated for 65,536 samples whatever it got (#4271).
+
+    An opening Doppler gives more samples than it takes, so a longer call
+    lost its end: 301 of 300,302 at -1,000 ppm. The two ramps cross zero.
+    """
+    rng = np.random.default_rng(4271)
+    x = rng.normal(size=(200_001, 2)).astype(np.float32)
+    x = x.view(np.complex64).ravel()
+    mk = {
+        "fs": 1e6,
+        "carrier_hz": 2e8,
+        "doppler_ppm": ppm,
+        "doppler_rate_ppm_s": rate,
+    }
+
+    ch = DopplerChannel(**mk)
+    parts = [ch.execute(x[i : i + 1000]) for i in range(0, len(x), 1000)]
+    blocks = np.concatenate(parts)
+
+    assert np.array_equal(DopplerChannel(**mk).execute(x), blocks)
+
+    # a buffer of the size named for this call holds it whole
+    ch = DopplerChannel(**mk)
+    out = np.empty(ch.execute_max_out(len(x)), np.complex64)
+    assert np.array_equal(ch.execute(x, out=out), blocks)
+
+
 # ── the array form: a Doppler PROFILE, one value per waveform sample ──────
 #
 # The scalar pair (doppler_ppm, doppler_rate_ppm_s) is a straight line, and a
@@ -238,9 +272,9 @@ def test_profile_is_independent_of_how_the_stream_was_chunked(
     The same stream and the same profile, fed whole and fed in blocks, must
     be the same samples -- bit for bit, because nothing here maps a profile
     index to an output index any more: the carrier is read off the
-    resampler's own position. The length is > one internal block
-    (DP_DOPPLER_CHANNEL_MAX_BLOCK) so the old chord would have been re-cut, and
-    the block sizes are not divisors of each other. A test that only varied
+    resampler's own position. The length is more than one pass of the
+    channel's inner loop, so the old chord would have been re-cut, and the
+    block sizes are not divisors of each other. A test that only varied
     the SPLIT POINT passed against the broken version, because both halves
     fit one internal block.
     """

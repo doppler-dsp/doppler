@@ -52,8 +52,8 @@ class DopplerChannel:
 
         Resamples x by `1/(1+d(t))` and multiplies the result by the coherent
         carrier `exp(j*2*pi*fc*excess(t))`. State persists across calls, so
-        feeding a stream in blocks gives the same samples as one large call
-        (subject to `DP_DOPPLER_CHANNEL_MAX_BLOCK`).
+        feeding a stream in blocks of any length gives the same samples as one
+        large call.
 
         Output length is approximately `x_len/(1+d)` and varies by a sample
         from call to call as the fractional resampling accumulator crosses —
@@ -84,19 +84,36 @@ class DopplerChannel:
 
         """
 
-    def execute_max_out(self) -> int:
-        """Upper bound on the output of one execute() call.
+    def execute_max_out(self, x_len: int, /) -> int:
+        """The room the next execute() call needs in its output buffer.
 
-        Assumes an input of at most `DP_DOPPLER_CHANNEL_MAX_BLOCK` samples —
-        see that macro for why the bound cannot depend on the actual input
-        length. The bound uses the smallest time-base scale over the next
-        block, so with a ramp it changes from call to call; re-query it before
-        each call.
+        A closing range (positive Doppler) gives fewer samples than it takes,
+        an opening one gives more: x_len samples at a time-base scale of `1+d`
+        come out as about `x_len/(1+d)`. The answer uses the smallest scale
+        over the x_len samples that come next, so it also holds while
+        `doppler_rate_ppm_s` moves the Doppler through the call. With a ramp
+        the answer changes as the stream advances: ask again before each call.
+        Without one it holds for every call of up to x_len samples.
+
+        Parameters
+        ----------
+        x_len : int
+            Input samples the next execute() call will get.
 
         Returns
         -------
         int
-            `DP_DOPPLER_CHANNEL_MAX_BLOCK / min(1+d) + 2` samples.
+            Samples to allocate, 0 for an x_len of 0.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.impairment import DopplerChannel
+        >>> ch = DopplerChannel(fs=1e6, doppler_ppm=-1000.0)
+        >>> x = np.ones(300_000, dtype=np.complex64)
+        >>> len(ch.execute(x)), ch.execute_max_out(len(x))
+        (300301, 300302)
+
         """
 
     def execute_profile(

@@ -25,8 +25,6 @@ extern "C" {
 #define DP_DOPPLER_CHANNEL_STATE_MAGIC DP_FOURCC('D', 'P', 'C', 'H')
 #define DP_DOPPLER_CHANNEL_STATE_VERSION 2u
 
-#define DP_DOPPLER_CHANNEL_MAX_BLOCK 65536u
-
 typedef struct {
     double fs;                 
     double carrier_hz;         
@@ -85,7 +83,7 @@ void dp_doppler_channel_get_state(const dp_doppler_channel_state_t *state, void 
 
 int dp_doppler_channel_set_state(dp_doppler_channel_state_t *state, const void *blob);
 
-size_t dp_doppler_channel_execute_max_out(dp_doppler_channel_state_t *state);
+size_t dp_doppler_channel_execute_max_out(dp_doppler_channel_state_t *state, size_t x_len);
 
 size_t dp_doppler_channel_execute(dp_doppler_channel_state_t *state, const float _Complex *x, size_t x_len, float _Complex *out, size_t max_out);
 

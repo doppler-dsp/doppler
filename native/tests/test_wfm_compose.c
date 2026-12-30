@@ -3217,9 +3217,54 @@ test_a_frequency_past_half_the_rate_is_refused (void)
   return 0;
 }
 
+/* A scene that opens faster and faster needs more room per refill as it goes.
+   The renderer has to give the channel's own output, sample for sample, and
+   not lose the end of a refill (doppler#4271). -50,000 ppm/s for 4 s is no
+   flight: it moves the scale from 1 to 0.8, so that a refill of 4,096 samples
+   needs 5,121 places where it began with 4,098.
+   Sabotage: do not grow the holdover in render_pull(). */
+static int
+test_ramp_outgrows_the_holdover (void)
+{
+  const double    fs = 1.0e5, rate = -5.0e4;
+  const size_t    n_in = 400000u;
+  dp_wfm_source_t src  = DP_WFM_SOURCE_DEFAULTS;
+  src.type             = DP_WFM_SYNTH_PN;
+  src.sps              = 4;
+  dp_wfm_synth_state_t *syn
+      = dp_wfm_compose_build_synth (&src, fs, n_in, 0.0, 100.0, 0.0, 0, 0, 0);
+  dp_doppler_channel_state_t *ch
+      = dp_doppler_channel_create (fs, src.carrier_hz, 0.0, rate);
+  DP_REQUIRE (syn && ch);
+  const size_t    cap  = dp_doppler_channel_execute_max_out (ch, n_in);
+  float _Complex *in   = malloc (n_in * sizeof *in);
+  float _Complex *want = malloc (cap * sizeof *want);
+  float _Complex *got  = malloc (cap * sizeof *got);
+  DP_REQUIRE (in && want && got);
+  dp_wfm_synth_steps (syn, in, n_in);
+  const size_t n = dp_doppler_channel_execute (ch, in, n_in, want, cap);
+  DP_REQUIRE (n > n_in);
+
+  dp_wfm_render_t *r = dp_wfm_compose_build_render (
+      &src, fs, n_in, 0.0, 100.0, 0.0, 0.0, rate, 0, 0, 0, NULL);
+  DP_REQUIRE (r != NULL);
+  dp_wfm_render_steps (r, got, n);
+  DP_CHECK (memcmp (got, want, n * sizeof *got) == 0);
+
+  dp_wfm_render_destroy (r);
+  dp_doppler_channel_destroy (ch);
+  dp_wfm_synth_destroy (syn);
+  free (got);
+  free (want);
+  free (in);
+  return 0;
+}
+
 int
 main (void)
 {
+  DP_CHECK (test_ramp_outgrows_the_holdover () == 0);
+
   test_scene_field_bits ();
   test_a_frequency_past_half_the_rate_is_refused ();
   /* tone @100kHz (1000 on, 500 off), then qpsk (4096 on, 0 off). */

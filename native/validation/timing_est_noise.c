@@ -400,20 +400,8 @@ run_chain (rig_t *r, int o, size_t nsym, float amp, uint64_t nseed)
   if (r->ch)
     {
       dp_doppler_channel_reset (r->ch);
-      size_t done = 0, out = 0;
-      while (done < nh)
-        {
-          size_t blk = nh - done;
-          if (blk > DP_DOPPLER_CHANNEL_MAX_BLOCK)
-            blk = DP_DOPPLER_CHANNEL_MAX_BLOCK;
-          size_t got  = dp_doppler_channel_execute (r->ch, g_hi + done, blk,
-                                                    g_ch + out, HI_CAP - out);
-          size_t used = dp_doppler_channel_consumed (r->ch);
-          if (!used)
-            break;
-          done += used;
-          out += got;
-        }
+      const size_t out
+          = dp_doppler_channel_execute (r->ch, g_hi, nh, g_ch, HI_CAP);
       src = g_ch;
       nh  = out;
     }

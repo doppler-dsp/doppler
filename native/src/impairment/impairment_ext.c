@@ -224,7 +224,7 @@ static PyModuleDef impairment_moduledef = {
     "--\n"
     "and blocks fed one after another match one large call:\n"
     "\n"
-    ">>> x = np.ones(65536, np.complex64)   # the most one call takes\n"
+    ">>> x = np.ones(200_000, np.complex64)\n"
     ">>> ch = DopplerChannel(fs=6.138e6, carrier_hz=2.5e9, doppler_ppm=20.0,\n"
     "...                     doppler_rate_ppm_s=0.2)\n"
     ">>> whole = ch.execute(x)\n"

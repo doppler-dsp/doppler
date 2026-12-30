@@ -65,7 +65,7 @@ _Clock Doppler as a propagation impairment: dilate the time base and shift the c
 |  [**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md) \* | [**dp\_doppler\_channel\_create**](#function-dp_doppler_channel_create) (double fs, double carrier\_hz, double doppler\_ppm, double doppler\_rate\_ppm\_s) <br>_Create a doppler\_channel instance._  |
 |  void | [**dp\_doppler\_channel\_destroy**](#function-dp_doppler_channel_destroy) ([**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md) \* state) <br>_Destroy a doppler\_channel instance and release all memory._  |
 |  size\_t | [**dp\_doppler\_channel\_execute**](#function-dp_doppler_channel_execute) ([**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_Apply clock Doppler to a block of complex baseband._  |
-|  size\_t | [**dp\_doppler\_channel\_execute\_max\_out**](#function-dp_doppler_channel_execute_max_out) ([**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md) \* state) <br>_Upper bound on the output of one execute() call._  |
+|  size\_t | [**dp\_doppler\_channel\_execute\_max\_out**](#function-dp_doppler_channel_execute_max_out) ([**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md) \* state, size\_t x\_len) <br>_The room the next execute() call needs in its output buffer._  |
 |  int64\_t | [**dp\_doppler\_channel\_execute\_profile**](#function-dp_doppler_channel_execute_profile) ([**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, const double \* ppm, size\_t ppm\_len, float \_Complex \* out, size\_t max\_out) <br>_Apply a per-sample Doppler PROFILE to a block of complex baseband._  |
 |  size\_t | [**dp\_doppler\_channel\_execute\_profile\_max\_out**](#function-dp_doppler_channel_execute_profile_max_out) ([**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md) \* state, size\_t n) <br>_The BINDING's output bound for execute\_profile() (jm pass\_capacity)._  |
 |  double | [**dp\_doppler\_channel\_get\_delay\_samples**](#function-dp_doppler_channel_get_delay_samples) (const [**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md) \* state) <br>_The resampler's group delay, in samples (10.5 for the built-in bank)._  |
@@ -113,7 +113,6 @@ _Clock Doppler as a propagation impairment: dilate the time base and shift the c
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**DP\_DOPPLER\_CHANNEL\_MAX\_BLOCK**](doppler__channel__core_8h.md#define-dp_doppler_channel_max_block)  `65536u`<br>_Largest input block one_ `dp_doppler_channel_execute()` _call accepts._ |
 | define  | [**DP\_DOPPLER\_CHANNEL\_STATE\_MAGIC**](doppler__channel__core_8h.md#define-dp_doppler_channel_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('D', 'P', 'C', 'H')`<br>_State-blob magic ('DPCH') and layout version._  |
 | define  | [**DP\_DOPPLER\_CHANNEL\_STATE\_VERSION**](doppler__channel__core_8h.md#define-dp_doppler_channel_state_version)  `2u`<br>_State-blob layout version (2 added the profile's last d)._  |
 
@@ -152,10 +151,10 @@ Example — a 2.5 GHz carrier seen at +20 ppm, ramping at 0.2 ppm/s:
 ```C++
 dp_doppler_channel_state_t *ch =
     dp_doppler_channel_create (6.138e6, 2.5e9, 20.0, 0.2);
-size_t         cap = dp_doppler_channel_execute_max_out (ch);
+size_t         cap = dp_doppler_channel_execute_max_out (ch, x_len);
 float _Complex *out = malloc (cap * sizeof *out);
-size_t         n   = dp_doppler_channel_execute (ch, in, 65536, out, cap);
-// n ~= 65536/(1+20e-6); dp_doppler_channel_get_offset_hz (ch) ~= 50000.0
+size_t         n   = dp_doppler_channel_execute (ch, in, x_len, out, cap);
+// n ~= x_len/(1+20e-6); dp_doppler_channel_get_offset_hz (ch) ~= 50000.0
 free (out);
 dp_doppler_channel_destroy (ch);
 ```
@@ -294,7 +293,7 @@ size_t dp_doppler_channel_execute (
 
 
 
-Resamples `x` by `1/(1+d(t))` and multiplies the result by the coherent carrier `exp(j*2*pi*fc*excess(t))`. State persists across calls, so feeding a stream in blocks gives the same samples as one large call (subject to `DP_DOPPLER_CHANNEL_MAX_BLOCK`).
+Resamples `x` by `1/(1+d(t))` and multiplies the result by the coherent carrier `exp(j*2*pi*fc*excess(t))`. State persists across calls, so feeding a stream in blocks of any length gives the same samples as one large call.
 
 
 Output length is approximately `x_len/(1+d)` and varies by a sample from call to call as the fractional resampling accumulator crosses — that variation is the dilation itself, not a defect.
@@ -340,16 +339,17 @@ Samples written to `out`.
 
 ### function dp\_doppler\_channel\_execute\_max\_out 
 
-_Upper bound on the output of one execute() call._ 
+_The room the next execute() call needs in its output buffer._ 
 ```C++
 size_t dp_doppler_channel_execute_max_out (
-    dp_doppler_channel_state_t * state
+    dp_doppler_channel_state_t * state,
+    size_t x_len
 ) 
 ```
 
 
 
-Assumes an input of at most `DP_DOPPLER_CHANNEL_MAX_BLOCK` samples — see that macro for why the bound cannot depend on the actual input length. The bound uses the smallest time-base scale over the next block, so with a ramp it changes from call to call; re-query it before each call.
+A closing range (positive Doppler) gives fewer samples than it takes, an opening one gives more: `x_len` samples at a time-base scale of `1+d` come out as about `x_len/(1+d)`. The answer uses the smallest scale over the `x_len` samples that come next, so it also holds while `doppler_rate_ppm_s` moves the Doppler through the call. With a ramp the answer changes as the stream advances: ask again before each call. Without one it holds for every call of up to `x_len` samples.
 
 
 
@@ -358,12 +358,22 @@ Assumes an input of at most `DP_DOPPLER_CHANNEL_MAX_BLOCK` samples — see that 
 
 
 * `state` Must be non-NULL. 
+* `x_len` Input samples the next execute() call will get. 
 
 
 
 **Returns:**
 
-`DP_DOPPLER_CHANNEL_MAX_BLOCK / min(1+d) + 2` samples. 
+Samples to allocate, 0 for an `x_len` of 0. 
+```C++
+>>> import numpy as np
+>>> from doppler.impairment import DopplerChannel
+>>> ch = DopplerChannel(fs=1e6, doppler_ppm=-1000.0)
+>>> x = np.ones(300_000, dtype=np.complex64)
+>>> len(ch.execute(x)), ch.execute_max_out(len(x))
+(300301, 300302)
+```
+ 
 
 
 
@@ -885,24 +895,6 @@ The reciprocal of the resampler's output/input ratio: a stream resampled at `1/(
 ## Macro Definition Documentation
 
 
-
-
-
-### define DP\_DOPPLER\_CHANNEL\_MAX\_BLOCK 
-
-_Largest input block one_ `dp_doppler_channel_execute()` _call accepts._
-```C++
-#define DP_DOPPLER_CHANNEL_MAX_BLOCK `65536u`
-```
-
-
-
-`dp_doppler_channel_execute_max_out()` reports a bound for the output buffer, and the generated Python binding sizes its buffer from that alone — it never sees the input length. So the bound has to assume a worst-case input, and this is that assumption. Longer inputs are processed up to the caller's `max_out` and the remainder is _not_ consumed; feed large streams in blocks of at most this many samples. 
-
-
-        
-
-<hr>
 
 
 

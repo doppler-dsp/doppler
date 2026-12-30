@@ -30,7 +30,7 @@ True
 Fewer samples come out than go in -- the missing ones are the dilation --
 and blocks fed one after another match one large call:
 
->>> x = np.ones(65536, np.complex64)   # the most one call takes
+>>> x = np.ones(200_000, np.complex64)
 >>> ch = DopplerChannel(fs=6.138e6, carrier_hz=2.5e9, doppler_ppm=20.0,
 ...                     doppler_rate_ppm_s=0.2)
 >>> whole = ch.execute(x)

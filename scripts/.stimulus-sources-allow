@@ -84,10 +84,6 @@ frame::src/doppler/examples/wlan_presets_demo.py::return octets_in + zlib.crc32(
 
 # ── KNOWN VIOLATIONS: frames still found by hand, recorded as debt ────
 # The number below is theirs, and only falls.
-# frame VIOLATIONS: 5
+# frame VIOLATIONS: 1
 
 frame::docs/guide/error-rates.md::finder = SyncFinder(KNOWN) | VIOLATION: it counts the bit errors of failed frames too, which the reader does not give out. It moves with doppler#4237.
-frame::example-projects/rpm-consumer/ccsds-415/run.cpp::sw_.reset (dp_syncword_create (&period[acq_], marker_len_)); | VIOLATION: it counts the bit errors of failed frames too, which the reader does not give out. It moves with doppler#4237.
-frame::example-projects/rpm-consumer/ccsds-415/run.cpp::const dp_syncword_result_t c = dp_syncword_find ( | VIOLATION: it counts the bit errors of failed frames too, which the reader does not give out. It moves with doppler#4237.
-frame::example-projects/rpm-consumer/ccsds-415/run.cpp::= dp_syncword_find (sw_.get (), &bits_[scan_], | VIOLATION: it counts the bit errors of failed frames too, which the reader does not give out. It moves with doppler#4237.
-frame::example-projects/rpm-consumer/ccsds-415/run.cpp::= dp_syncword_find (sw_.get (), &bits_[scan_ + hit.offset + k], | VIOLATION: it counts the bit errors of failed frames too, which the reader does not give out. It moves with doppler#4237.

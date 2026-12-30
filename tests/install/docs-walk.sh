@@ -157,7 +157,7 @@ emit_rpm() {
     local readme="$REPO/example-projects/rpm-consumer/ccsds-415/README.md"
     local steps
     echo "# --- example-projects/rpm-consumer/ccsds-415/README.md: its first block, as written"
-    steps="$(fence "$readme" '^## Build and run it' 'tar -xz' | nonempty 'ccsds-415 README block')"
+    steps="$(fence "$readme" '^# ccsds-415' 'tar -xz' | nonempty 'ccsds-415 README block')"
     if [ "$MODE" = candidate ]; then
         # One substitution each: the release's files become the candidate's,
         # by the option the README gives a clone.
@@ -165,8 +165,8 @@ emit_rpm() {
             -e "s#^\./install-deps\.sh\$#& --rpms $ART#" <<<"$steps")"
     fi
     printf '%s\n' "$steps"
-    fence "$readme" '^## Build and run it' 'PLOT_ARGS=--save' \
-        | grep -oE '^make plot PLOT_ARGS=--save' | nonempty 'ccsds-415 README plot'
+    # In the page's text, not in a block: the first of them.
+    grep -m1 -oE 'make plot PLOT_ARGS=--save' "$readme" | nonempty 'ccsds-415 README plot'
 }
 
 emit_docker() {

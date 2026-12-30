@@ -28,7 +28,6 @@ import math
 
 import numpy as np
 
-from doppler.cvt import bytes_to_bin
 from doppler.dsss import DsssBurstReceiver
 from doppler.wfm import (
     STAGE_CRC16,
@@ -43,8 +42,7 @@ acq_code, data_code = field_bits("pn:255:8:1"), field_bits("pn:31:5:3")
 
 message = b"a message, one chunk per DSSS burst"
 octets = np.frombuffer(message, np.uint8)
-bits = np.zeros(8 * octets.size, np.uint8)
-bytes_to_bin(octets, bits, 0)  # MSB first, as a file is read
+bits = np.unpackbits(octets)  # MSB first, as a file is read
 fill = np.array([0, 1], np.uint8)  # pads the short last frame
 frames = math.ceil(bits.size / CHUNK)  # one burst per chunk
 

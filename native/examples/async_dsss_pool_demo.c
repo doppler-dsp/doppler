@@ -50,8 +50,9 @@
  *   - a departure freed a receiver (released_lost), and the newcomer D was
  *     taken by the receiver B freed;
  *   - every receiver has symbol lock at the end;
- *   - every good frame holds the data its emitter sent at that time, and
- *     each emitter's all came through one receiver.
+ *   - every good frame holds the data its emitter sent at that time, each
+ *     emitter's all came through one receiver, none twice, and no more are
+ *     missing than the noise takes.
  *
  * The design is docs/design/async-dsss-receiver.md, sections 5 to 9.
  *
@@ -105,7 +106,9 @@ static const struct emitter EMITTERS[] = {
 };
 #define N_EM (sizeof EMITTERS / sizeof EMITTERS[0])
 
-#define OCTETS 2u /* data octets in each frame, which is then 0.16 s long */
+#define OCTETS 16u  /* data octets in each frame, which is then 0.2 s long */
+#define LOSS_DB 1.0 /* about what the receiver loses against theory, dB */
+#define MAX_FRAMES 32u /* more than any emitter sends */
 
 /** @brief One emitter as it arrives, clean, streamed: its frames spread at
  *  two samples a chip, the converter to the capture's rate, and its motion,
@@ -265,7 +268,7 @@ struct reading
 {
   size_t receiver; /* the one they came through */
   size_t count;
-  size_t first, last; /* of the frames it sent */
+  bool   good[MAX_FRAMES]; /* of the frames it sent */
 };
 
 /** @brief Take in receiver @p i's good frames of the last push: say from the
@@ -310,13 +313,12 @@ read_frames (const dp_async_dsss_pool_state_t *pool, size_t i,
           "%s, frame %zu: not the data it sent", EMITTERS[k].name, nth);
       struct reading *r = &got[k];
       if (!r->count++)
-        {
-          r->receiver = i;
-          r->first    = nth;
-        }
-      r->last = nth;
+        r->receiver = i;
       DP_REQUIRE_FMT (r->receiver == i, "%s was read by two receivers",
                       EMITTERS[k].name);
+      DP_REQUIRE_FMT (nth < MAX_FRAMES && !r->good[nth],
+                      "%s, frame %zu: read twice", EMITTERS[k].name, nth);
+      r->good[nth] = true;
     }
   return 0;
 }
@@ -439,8 +441,35 @@ main (void)
         }
     }
 
+  /* The frames read, out of those sent whole after a receiver first had
+     the emitter's symbol lock. One wrong bit in a frame's header, its data
+     or their check fails it. Too many are lost when the whole interval of
+     that count lies above the share that the bit error rate gives. */
+  size_t good[N_EM] = { 0 }, sent[N_EM] = { 0 };
   for (size_t k = 0; k < N_EM; k++)
-    DP_REQUIRE_FMT (got[k].count > 0, "%s: no good frame", EMITTERS[k].name);
+    {
+      const struct emitter *em  = &EMITTERS[k];
+      size_t                had = N_PUSHES;
+      for (size_t e = N_PUSHES; e-- > 0;)
+        for (size_t i = 0; i < N_RECEIVERS; i++)
+          if (held[e * N_RECEIVERS + i] == (int)k
+              && locked[e * N_RECEIVERS + i])
+            had = e;
+      const double frame = (double)src[k]->period / SYM_RATE * FS;
+      const double start = (double)src[k]->start;
+      const size_t first
+          = (size_t)ceil (((double)((had + 1) * push) - start) / frame);
+      const size_t last = (size_t)(((double)(em->end * push) - start) / frame);
+      for (size_t n = first; n < last; n++, sent[k]++)
+        good[k] += got[k].good[n];
+      const double ber
+          = dp_ber_theory_ber (2, pow (10.0, (em->esn0_db - LOSS_DB) / 10.0));
+      const double fails = 1.0 - pow (1.0 - ber, 8.0 * (5 + OCTETS + 2));
+      const size_t lost  = sent[k] - good[k];
+      DP_REQUIRE_FMT (dp_ber_confidence (lost, sent[k], 0.999).lo <= fails,
+                      "%s: %zu of %zu frames lost, not %.1f%%", em->name, lost,
+                      sent[k], 100.0 * fails);
+    }
 
   /* A departure freed a receiver, and the newcomer took it: the first
      receiver ever to hold B is the first ever to hold D. */
@@ -471,8 +500,8 @@ main (void)
           (unsigned long long)pool->released_duplicate,
           EMITTERS[0].esn0_db - EMITTERS[3].esn0_db);
   for (size_t k = 0; k < N_EM; k++)
-    printf ("%s: %zu of %zu frames read\n", EMITTERS[k].name, got[k].count,
-            got[k].last - got[k].first + 1);
+    printf ("%s: %zu of %zu frames read\n", EMITTERS[k].name, good[k],
+            sent[k]);
 
   /* The pool owns its receivers and its search; destroy() frees them all.
      The buffers and the sources are the caller's. */

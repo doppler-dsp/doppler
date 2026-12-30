@@ -9,7 +9,9 @@ held before the loop. The speed is the best of ``ROUNDS`` passes, in input
 samples; the recording is in the page cache, so a slow disk is not in it.
 Small chunks read only the start of the recording, ``MOST_CALLS`` calls of it.
 
-It prints a table and records nothing: ``make bench-chunk-size``.
+It prints a table and records nothing: ``make bench-chunk-size``. With
+``--source composer`` it times ``Composer.stream()`` alone, the loop doing
+nothing with the chunks, for a signal without noise and one with.
 """
 
 from __future__ import annotations
@@ -64,11 +66,40 @@ def measure(recording: Path, chunk: int) -> tuple[float, int]:
     return max(n / s for n, s in passes), held() - before
 
 
+def stream_only(chunk: int, samples: int, **level: float) -> float:
+    """``Composer.stream()`` alone: samples a second."""
+    best = float("inf")
+    for _ in range(ROUNDS):
+        scene = Composer(Segment("qpsk", sps=8, num_samples=samples, **level))
+        with scene as signal:
+            start = time.perf_counter()
+            for _x in signal.stream(chunk):
+                pass
+            best = min(best, time.perf_counter() - start)
+    return samples / best
+
+
+def composer_table(samples: int) -> None:
+    """One row for each chunk size, without noise and at 10 dB."""
+    print(f"{'chunk':>12}  {'no noise':>12}  {'10 dB':>12}")
+    print(f"{'samples':>12}  {'MS/s':>12}  {'MS/s':>12}")
+    for chunk in SIZES:
+        if chunk > samples:
+            break
+        clean = stream_only(chunk, samples)
+        noisy = stream_only(chunk, samples, snr=10.0)
+        print(f"{chunk:12,}  {clean / 1e6:12.0f}  {noisy / 1e6:12.0f}")
+
+
 def main() -> int:
-    """Write a recording, then print one row for each chunk size."""
+    """Print one row for each chunk size."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--samples", type=int, default=SIZES[-1] * 2)
+    ap.add_argument("--source", choices=["file", "composer"], default="file")
     args = ap.parse_args()
+    if args.source == "composer":
+        composer_table(args.samples)
+        return 0
     spawn = multiprocessing.get_context("spawn")
     with tempfile.TemporaryDirectory() as tmp:
         recording = Path(tmp) / "recording.blue"

@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from doppler.tests._platform import posix_only
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
@@ -50,6 +51,13 @@ needs_cxx = pytest.mark.skipif(
     not (shutil.which("g++") and shutil.which("clang++")),
     reason="the gate's default compilers, g++ and clang++, are not both here",
 )
+
+#: For a case whose header includes the C++ library, or that puts a shell
+#: script in a compiler's place. The gate runs on Linux only. A Windows
+#: runner's clang++ can be older than its Visual Studio's headers accept,
+#: which says nothing about the gate; the Windows example project compiles
+#: dp_own.hpp there.
+linux_gate = posix_only("the C++ library, or a script as the compiler")
 
 
 def _run(
@@ -105,6 +113,7 @@ def test_names_a_header_that_stops_parsing(tmp_path: Path) -> None:
 
 
 @needs_cxx
+@linux_gate
 def test_a_cxx_header_is_read_too(tmp_path: Path) -> None:
     """A `.hpp` is installed like the rest, and must parse at the same std."""
     # <memory> declares operator new, which is nobody's missing C function.
@@ -122,6 +131,7 @@ def test_a_cxx_header_is_read_too(tmp_path: Path) -> None:
 
 
 @needs_cxx
+@linux_gate
 @pytest.mark.parametrize(
     ("edit", "says"),
     [
@@ -151,6 +161,7 @@ def test_the_linkage_read_reads_this_clang_or_fails(
 
 
 @needs_cxx
+@linux_gate
 def test_every_object_with_a_destroy_can_be_owned(tmp_path: Path) -> None:
     """An object `dp_own.hpp` does not fit is named, with its function."""
     own = (REPO / "native/inc/doppler/dp_own.hpp").read_text(encoding="utf-8")

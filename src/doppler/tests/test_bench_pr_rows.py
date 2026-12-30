@@ -458,6 +458,22 @@ def test_a_label_for_a_row_the_run_no_longer_emits_is_refused(
     ], bad
 
 
+def test_a_retired_label_is_for_a_row_the_run_does_not_emit(
+    tmp_path: Path,
+) -> None:
+    """A branch that removes a row marks its label ``retired = true``, and
+    the label stays until a release is published without the row. So the
+    mark excuses a row that is gone, and is refused on one that is not."""
+    out = tmp_path / "py-rows.json"
+    _py_rows(tmp_path, f"--bench-rows={out}")
+    mark = "retired = true\n\n"
+    gone = _label("py:costas::test_bench_removed", "call").rstrip() + "\n"
+    proj = tmp_path / "proj"
+    assert _gate(_tables(proj, _labels("call") + gone + mark), out) == []
+    bad = _gate(_tables(proj, _labels("call").rstrip() + "\n" + mark), out)
+    assert len(bad) == 1 and "is marked retired" in bad[0], bad
+
+
 BENCH_PY_GROUPS = """\
 [group.box-a]
 c = ["HalfbandDecimatorR2C"]

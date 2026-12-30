@@ -77,7 +77,7 @@ def test_template_override_runs_to_completion():
 
 
 def test_template_wrong_length_rejected():
-    with pytest.raises(MemoryError):
+    with pytest.raises(ValueError, match="CarrierAcquisition: sample"):
         CarrierAcquisition(
             SAMPLE_RATE_HZ,
             SYMBOL_RATE_HZ,
@@ -86,7 +86,7 @@ def test_template_wrong_length_rejected():
 
 
 def test_invalid_sample_rate_rejected():
-    with pytest.raises(MemoryError):
+    with pytest.raises(ValueError, match="CarrierAcquisition: sample"):
         CarrierAcquisition(0.0, SYMBOL_RATE_HZ)
 
 

@@ -76,15 +76,15 @@ class TestLifecycle:
         assert obj.shift == 12  # 4 * log2(8)
 
     def test_invalid_r_non_power_of_two(self):
-        with pytest.raises((ValueError, MemoryError)):
+        with pytest.raises(ValueError, match="CIC: R must"):
             CIC(3)
 
     def test_invalid_r_zero(self):
-        with pytest.raises((ValueError, MemoryError)):
+        with pytest.raises(ValueError, match="CIC: R must"):
             CIC(0)
 
     def test_invalid_r_one(self):
-        with pytest.raises((ValueError, MemoryError)):
+        with pytest.raises(ValueError, match="CIC: R must"):
             CIC(1)
 
     def test_context_manager(self):

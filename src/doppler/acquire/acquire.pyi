@@ -67,6 +67,15 @@ class CarrierAcquisition:
         design_snr's own point estimate would defeat the reason to test every
         block in the first place.
 
+    Raises
+    ------
+    ValueError
+        If construction fails. The exception message is ``CarrierAcquisition:
+        sample_rate_hz and symbol_rate_hz must be above 0, pfa and pd between 0
+        and 1, design_snr at least 0 and zero_pad at least 1; leave
+        psd_template out, or give it one value for each of the nfft bins (nfft
+        on an object built without it)``.
+
     Examples
     --------
     >>> import numpy as np

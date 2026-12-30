@@ -75,8 +75,8 @@ class PN:
     period 2^length - 1 for any primitive ``poly``. Both Galois and Fibonacci
     realizations share the same primitive polynomial and therefore the same
     period; they differ only in chip ordering/phase. Leave ``poly`` at 0 and
-    the maximal-length polynomial for ``length`` is used, so ``PN(seed=1,
-    length=7)`` is the 127-chip m-sequence.
+    the maximal-length polynomial for ``length`` is used, so ``PN(length=7)``
+    is the 127-chip m-sequence.
 
     Parameters
     ----------
@@ -86,15 +86,23 @@ class PN:
         position k. 0 (the default) selects the maximal-length polynomial for
         ``length``. The Fibonacci taps are derived automatically so you only
         supply one value.
-    seed : int, default 0
+    seed : int, default 1
         Initial LFSR register state; must be non-zero WITHIN the register,
         `seed & dp_pn_register_mask (length)` -- the all-zero state is a fixed
         point, and a seed that masks to it (128 on 7 bits) is refused like 0.
+        Python's default is 1.
     length : int, default 0
         Register width in bits, 1..64. The sequence period is 2^length - 1 for
         a primitive polynomial.
     lfsr : Literal["galois", "fibonacci"], default "galois"
         One of ``"galois"``, ``"fibonacci"``.
+
+    Raises
+    ------
+    ValueError
+        If construction fails. The exception message is ``PN: give length, 1 to
+        64: PN(length=7) is a maximal-length code of 127 chips. Leave seed out,
+        or give one with a bit set in its low `length` bits``.
 
     Notes
     -----
@@ -110,7 +118,7 @@ class PN:
     dtype('uint8')
     >>> int(chips.sum())   # 64 ones per MLS period (2^(n-1))
     64
-    >>> int(PN(seed=1, length=7).generate(127).sum())
+    >>> int(PN(length=7).generate(127).sum())
     64
 
     """
@@ -118,7 +126,7 @@ class PN:
     def __init__(
         self,
         poly: int = 0,
-        seed: int = 0,
+        seed: int = 1,
         length: int = 0,
         lfsr: Literal["galois", "fibonacci"] = "galois",
     ) -> None: ...
@@ -1063,6 +1071,13 @@ class Gold:
     length : int, default 10
         Register width in bits, 1..64. CCSDS command link uses 10 (period
         1023). Default 10.
+
+    Raises
+    ------
+    ValueError
+        If construction fails. The exception message is ``Gold: length must be
+        1 to 64, and seed_a and seed_b must each have a bit set in their low
+        `length` bits; Gold() is the CCSDS command link's code``.
 
     Examples
     --------

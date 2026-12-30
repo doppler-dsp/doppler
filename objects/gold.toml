@@ -7,6 +7,8 @@ no_step = "true"
 serializable = "true"
 class_name = "Gold"
 fragment = "generated"
+create_error = "ValueError"
+create_error_message = "Gold: length must be 1 to 64, and seed_a and seed_b must each have a bit set in their low `length` bits; Gold() is the CCSDS command link's code"
 
 [[gold.init_params]]
 name = "taps_a"

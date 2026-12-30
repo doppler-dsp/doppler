@@ -57,7 +57,9 @@ CICObj_init (CICObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_cic_create (R);
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_MemoryError, "dp_cic_create returned NULL");
+      PyErr_SetString (PyExc_ValueError,
+                       "CIC: R must be a power of two from 2 to 2048; for "
+                       "any other ratio use RateConverter");
       return -1;
     }
   return 0;
@@ -801,6 +803,13 @@ static PyTypeObject CICObjType = {
     "R : int, default 16\n"
     "    Decimation ratio. Must be a power of two from 2 to DP_CIC_R_MAX.\n"
     "    Returns NULL for R=0, non-power-of-two, or a ratio above that cap.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If construction fails. The exception message is ``CIC: R must be a\n"
+    "    power of two from 2 to 2048; for any other ratio use "
+    "RateConverter``.\n"
     "\n"
     "Examples\n"
     "--------\n"

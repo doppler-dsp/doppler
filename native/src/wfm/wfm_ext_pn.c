@@ -45,7 +45,7 @@ PNObj_init (PNObject *self, PyObject *args, PyObject *kwds)
   PyObject          *poly_obj   = NULL;
   unsigned long long poly_raw   = 0;
   PyObject          *seed_obj   = NULL;
-  unsigned long long seed_raw   = 0;
+  unsigned long long seed_raw   = 1;
   long long          length_raw = 0;
   const char        *lfsr_str   = "galois";
 
@@ -116,7 +116,10 @@ PNObj_init (PNObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_pn_create_mls (poly, seed, length, lfsr);
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_MemoryError, "dp_pn_create_mls returned NULL");
+      PyErr_SetString (PyExc_ValueError,
+                       "PN: give length, 1 to 64: PN(length=7) is a "
+                       "maximal-length code of 127 chips. Leave seed out, or "
+                       "give one with a bit set in its low `length` bits");
       return -1;
     }
   return 0;
@@ -539,8 +542,9 @@ static PyTypeObject PNObjType = {
     "realizations share the same primitive polynomial and therefore the same\n"
     "period; they differ only in chip ordering/phase. Leave ``poly`` at 0 "
     "and\n"
-    "the maximal-length polynomial for ``length`` is used, so ``PN(seed=1,\n"
-    "length=7)`` is the 127-chip m-sequence.\n"
+    "the maximal-length polynomial for ``length`` is used, so "
+    "``PN(length=7)``\n"
+    "is the 127-chip m-sequence.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -554,18 +558,28 @@ static PyTypeObject PNObjType = {
     "    ``length``. The Fibonacci taps are derived automatically so you "
     "only\n"
     "    supply one value.\n"
-    "seed : int, default 0\n"
+    "seed : int, default 1\n"
     "    Initial LFSR register state; must be non-zero WITHIN the register,\n"
     "    `seed & dp_pn_register_mask (length)` -- the all-zero state is a "
     "fixed\n"
     "    point, and a seed that masks to it (128 on 7 bits) is refused like "
     "0.\n"
+    "    Python's default is 1.\n"
     "length : int, default 0\n"
     "    Register width in bits, 1..64. The sequence period is 2^length - 1 "
     "for\n"
     "    a primitive polynomial.\n"
     "lfsr : Literal[\"galois\", \"fibonacci\"], default \"galois\"\n"
     "    One of ``\"galois\"``, ``\"fibonacci\"``.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If construction fails. The exception message is ``PN: give length, 1 "
+    "to\n"
+    "    64: PN(length=7) is a maximal-length code of 127 chips. Leave seed "
+    "out,\n"
+    "    or give one with a bit set in its low `length` bits``.\n"
     "\n"
     "Notes\n"
     "-----\n"
@@ -582,7 +596,7 @@ static PyTypeObject PNObjType = {
     "dtype('uint8')\n"
     ">>> int(chips.sum())   # 64 ones per MLS period (2^(n-1))\n"
     "64\n"
-    ">>> int(PN(seed=1, length=7).generate(127).sum())\n"
+    ">>> int(PN(length=7).generate(127).sum())\n"
     "64\n",
   .tp_methods = PNObj_methods,
   .tp_new     = PNObj_new,

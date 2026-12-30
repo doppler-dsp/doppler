@@ -146,7 +146,11 @@ ToneMeasureObj_init (ToneMeasureObject *self, PyObject *args, PyObject *kwds)
                                         dynamic_range_db, dc_guard);
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_MemoryError, "dp_tonemeas_create returned NULL");
+      PyErr_SetString (PyExc_ValueError,
+                       "ToneMeasure: n must be at least 2 samples, fs above "
+                       "0 (leave it at 1.0 to read frequencies in cycles a "
+                       "sample), bits at most 64, and full_scale above 0 "
+                       "unless bits sets it");
       return -1;
     }
   return 0;
@@ -1048,6 +1052,16 @@ static PyTypeObject ToneMeasureObjType = {
     "    derived from bits (or a deep default when both are 0).\n"
     "dc_guard : int, default 0\n"
     "    Extra bins excluded beyond L around DC.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If construction fails. The exception message is ``ToneMeasure: n "
+    "must\n"
+    "    be at least 2 samples, fs above 0 (leave it at 1.0 to read "
+    "frequencies\n"
+    "    in cycles a sample), bits at most 64, and full_scale above 0 unless\n"
+    "    bits sets it``.\n"
     "\n"
     "Notes\n"
     "-----\n"

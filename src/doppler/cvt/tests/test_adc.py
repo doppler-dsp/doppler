@@ -129,9 +129,9 @@ def test_destroy():
         obj.step(1.0)
 
 
-def test_invalid_bits_returns_none():
-    """Out-of-range bits must fail gracefully at the Python level."""
-    with pytest.raises((MemoryError, ValueError)):
+def test_invalid_bits_are_refused():
+    """Out-of-range bits are a ValueError that says what to give."""
+    with pytest.raises(ValueError, match="ADC: bits must"):
         ADC(bits=0)
-    with pytest.raises((MemoryError, ValueError)):
+    with pytest.raises(ValueError, match="ADC: bits must"):
         ADC(bits=65)

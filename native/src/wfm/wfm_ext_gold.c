@@ -149,7 +149,10 @@ GoldObj_init (GoldObject *self, PyObject *args, PyObject *kwds)
   self->handle    = dp_gold_create (taps_a, seed_a, taps_b, seed_b, length);
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_MemoryError, "dp_gold_create returned NULL");
+      PyErr_SetString (PyExc_ValueError,
+                       "Gold: length must be 1 to 64, and seed_a and seed_b "
+                       "must each have a bit set in their low `length` bits; "
+                       "Gold() is the CCSDS command link's code");
       return -1;
     }
   return 0;
@@ -617,6 +620,15 @@ static PyTypeObject GoldObjType = {
     "length : int, default 10\n"
     "    Register width in bits, 1..64. CCSDS command link uses 10 (period\n"
     "    1023). Default 10.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If construction fails. The exception message is ``Gold: length must "
+    "be\n"
+    "    1 to 64, and seed_a and seed_b must each have a bit set in their "
+    "low\n"
+    "    `length` bits; Gold() is the CCSDS command link's code``.\n"
     "\n"
     "Examples\n"
     "--------\n"

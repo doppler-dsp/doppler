@@ -15,6 +15,7 @@
 
 #include "doppler/clib_common.h"
 #include "doppler/dp_complex.h"
+#include "doppler/dp_one_body_private.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -283,8 +284,11 @@ dp_ddcr_execute (dp_ddcr_state_t *s, const float *in, size_t n_in,
   if (n_hb == 0)
     return 0;
 
-  /* Step 2: LO mix at intermediate rate. */
+  /* Step 2: LO mix at intermediate rate. Every sample is multiplied by the
+     same scalar code, here, on the control port and in the push form, so the
+     three agree to the last bit (ddcr_extra.cmake turns contraction off). */
   dp_lo_steps (s->lo, n_hb, mix, n_hb);
+  DP_SCALAR_LOOP
   for (size_t i = 0; i < n_hb; i++)
     mix[i] = hb_buf[i] * mix[i];
 
@@ -309,6 +313,7 @@ dp_ddcr_execute_ctrl (dp_ddcr_state_t *s, const float *x, size_t n_in,
 
   /* The LO runs at the intermediate rate, so the frequency control is applied
      once per halfband output — not once per ADC sample. */
+  DP_SCALAR_LOOP
   for (size_t i = 0; i < n_hb; i++)
     hb_buf[i] = hb_buf[i] * dp_lo_step_ctrl (s->lo, freq_ctrl);
 

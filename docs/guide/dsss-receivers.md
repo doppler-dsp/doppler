@@ -965,8 +965,9 @@ had other defaults. What to write now:
 | C: `dp_ccsds_415_cn0 (es)`, `_point (fc, fs)` | `symbol_rate` last                                         |
 | C: `DP_CCSDS_415_RX_FC_MIN`                   | `DP_CCSDS_415_RX_FC_MIN (symbol_rate)`                     |
 
-An old call still runs, but what it leaves out now describes a weak link that
-moves, so a strong signal can lock later than before. Name your own link's
+An old call without `code_only_s` still runs, but what it leaves out now
+describes a weak link that moves, so a strong signal can lock later than
+before. Name your own link's
 numbers. This line has all the old defaults (for `AsyncDsssPool`,
 `fade_hold_s=2.0`):
 
@@ -986,13 +987,15 @@ assert rx.cn0_dbhz == 55 and rx.sample_rate == 2e6
 `Ccsds415Receiver` and `Ccsds415Pool` ask only for what varies on their link. What they no
 longer take they fill in:
 
-| before                                    | now                                                              |
-| ----------------------------------------- | ---------------------------------------------------------------- |
-| `Ccsds415Receiver(code, fade_hold_s=0.1)` | `rx = Ccsds415Receiver(code)`, then `rx.fade_hold_s = 0.1`       |
-| `fade_hold_s=0`                           | `AsyncDsssReceiver(code, fade_hold_s=0, reacquire=False)`        |
-| `refine=False`                            | `AsyncDsssReceiver(code, refine=False)`, or `AsyncDsssPool`      |
-| arguments by position after the carrier   | name them: `sample_rate` and `symbol_rate` come next             |
-| C: `dp_ccsds_415_rx()`                    | `sample_rate`, `symbol_rate`, `precompensated` after the carrier |
+| before                                        | now                                                              |
+| --------------------------------------------- | ---------------------------------------------------------------- |
+| `Ccsds415Receiver(code, fade_hold_s=0.1)`     | `rx = Ccsds415Receiver(code)`, then `rx.fade_hold_s = 0.1`       |
+| `fade_hold_s=0`                               | `AsyncDsssReceiver(code, fade_hold_s=0, reacquire=False)`        |
+| `refine=False`                                | `AsyncDsssReceiver(code, refine=False)`, or `AsyncDsssPool`      |
+| arguments by position after the carrier       | name them: `sample_rate` and `symbol_rate` come next             |
+| C: `dp_ccsds_415_rx()`                        | `sample_rate`, `symbol_rate`, `precompensated` after the carrier |
+| C: `dp_async_dsss_receiver_create_ccsds415()` | the same                                                         |
+| C: `dp_async_dsss_pool_create_ccsds415()`     | `sample_rate`, `symbol_rate`, `threads` after the carrier        |
 
 Every number given at the create reads back as a property, and `fade_hold_s`
 can be set while the receiver runs.

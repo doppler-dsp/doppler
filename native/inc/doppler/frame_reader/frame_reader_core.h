@@ -133,8 +133,8 @@ typedef struct
   uint8_t                      *work;      /**< scratch: one frame         */
   dp_frame_truth_t *truth; /**< running: what was sent, NULL when not known;
                                 not in the saved state                     */
-  int known_there; /**< running, for `truth`: the last good frame had its
-                        known bits ahead of it                              */
+  int known_missing; /**< running, for `truth`: a good frame has shown that
+                          this stream comes without the known bits          */
   dp_frame_reader_row_t        *row;       /**< output: the last push's    */
   size_t                        n_row;     /**< output: how many           */
   size_t                        cap_row;   /**< allocated                  */
@@ -482,6 +482,10 @@ dp_rate_interval_t dp_frame_reader_ber (const dp_frame_reader_state_t *state);
  * order sent and before its last bits are pushed. After the last bits call
  * dp_frame_reader_end(): the newest frames are compared only then.
  *
+ * Give each frame shortly before its bits. As long as nothing is placed, each
+ * start is compared with every frame that waits, so a long list given ahead of
+ * the signal takes time.
+ *
  * Give each frame its own data. Frames are told apart by it, and where all
  * have the same, none can be placed any more after a break in the stream.
  * For a PN sequence dp_frame_reader_set_truth_pn() is simpler.
@@ -589,8 +593,11 @@ size_t dp_frame_reader_compared_max_out (const dp_frame_reader_state_t *state);
  *
  * - `good`: it arrived, and its data is right.
  * - `bad`: it was found, and its check failed.
- * - `wrong`: its check passed, or it has none, and its data is wrong.
- * - `missed`: no start was found for it. `at` and `wrong_bits` are 0.
+ * - `wrong`: its check passed, or it has none, and its data or its length is
+ *   wrong. `data_bits` is the length that was sent.
+ * - `missed`: no start was found for it, or one that could as well be a false
+ *   one: its check failed and its known bits are not ahead of it. `at` and
+ *   `wrong_bits` are 0.
  *
  * A frame is decided up to one longest frame after its marker, or by
  * dp_frame_reader_end(). A missed one is decided with the next that is placed.
@@ -697,8 +704,10 @@ dp_frame_reader_true_ber (const dp_frame_reader_state_t *state);
 /**
  * @brief The share of sent frames that were lost, missed ones included.
  *
- * It covers the frames up to the last one that was placed. If `unplaced` or
- * `gaps` of truth_counts() is not 0, there are more that it does not cover.
+ * It covers every frame from the first one placed to the last one placed: one
+ * in between that was not found, or was left out, counts as lost. If
+ * `unplaced` or `gaps` of truth_counts() is not 0, there are more that it does
+ * not cover.
  *
  * dp_frame_reader_fer() cannot see a frame whose start was missed, and reads
  * low on a weak signal. This one does not. A frame counts as lost when it was

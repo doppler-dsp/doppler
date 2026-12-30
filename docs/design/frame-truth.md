@@ -39,12 +39,12 @@ A frame is decided once the bits of the longest frame are in behind its marker, 
 - `compared()` has a row for each sent frame that the last push decided: `sent` (its number), `at`, `data_bits`, `wrong_bits`, and one column of 0 or 1 for each outcome below.
 - `truth_counts()` has the number of frames for each outcome, and what could not be told.
 
-| column   | the frame                               | in `true_ber()` | in `true_fer()` |
-| -------- | --------------------------------------- | --------------- | --------------- |
-| `good`   | passed its check, and its data is right | yes             | as received     |
-| `bad`    | was there, and failed                   | yes             | as lost         |
-| `wrong`  | passed its check, and its data is wrong | yes             | as lost         |
-| `missed` | was sent, and no start was found there  | no              | as lost         |
+| column   | the frame                                             | in `true_ber()`         | in `true_fer()` |
+| -------- | ----------------------------------------------------- | ----------------------- | --------------- |
+| `good`   | passed its check, and its data is right               | yes                     | as received     |
+| `bad`    | was there, and failed                                 | yes                     | as lost         |
+| `wrong`  | passed its check, and its data or its length is wrong | yes, at the length sent | as lost         |
+| `missed` | was sent, and no start that is surely its own         | no                      | as lost         |
 
 ## Which sent frame is it?
 
@@ -58,9 +58,11 @@ Both move forward only. A bad frame is placed as a good one is. Its length field
 
 **What keeps a neighbor out.** A false start in noise, or in a frame, has a real frame's bits behind it, and those agree with the sequence. So more has to hold for a frame that did not pass its check:
 
-- Its known bits stand ahead of the marker, if the description has any and the last good frame had them.
+- Its known bits stand ahead of the marker, if the description has any. Random bits pass for them at most once in a million. A start without them is left out, until a good frame has shown that this stream comes without. A frame left out is `missed` once a later one is placed, so it counts in `true_fer()`.
 - With a sequence, fewer than one bit in four is wrong, over all its data and over the first 64 bits.
 - Of several lengths the one is taken that the most bits speak for.
+- With a sequence, something besides the frame speaks for its place and length: another start right where it ends, the distance from the last placed frame, or a sequence that goes on from there. A damaged header gives a wrong length that agrees as well, and so does a start a few bits off, where the known bits repeat.
+- A passed check does not settle the length. A CRC of 16 bits passes 1 damaged frame in 65,536, and what was damaged may be the length. So the header's length is taken at once only if all its data agrees. If not, the other lengths are tried as well, and a frame placed at another one is `wrong`.
 
 A frame is *missed* only once a later one is placed. Until then it is `waiting`, so when a signal goes away for good, `true_fer()` covers the time up to then.
 
@@ -101,7 +103,9 @@ The last two columns are upper bounds, worked out for errors that are independen
 ## What is said about its limits
 
 - **`unplaced`** counts frames that passed their check and fit nothing that was sent. If it is not 0, the rates do not cover all frames. Bad frames that fit nothing are not counted there, since noise makes them as well. If their place was a sent frame's, it shows as missed.
-- **A wrong place is rare, not impossible.** In streams with every fault at once (frames dropped, repeated, cut, swapped, damaged headers) about 1 frame in 700,000 was compared with a wrong one. They were bad frames beside a false start. In one of five such cases the number of missed frames was wrong as well, so `sent` was off from there on.
+- **A wrong place is rare, not impossible.** In streams with every fault at once (frames dropped, repeated, cut, swapped, damaged headers) 30 frames of 43,600,000 were compared with a wrong one. All were frames of a list too short to be told by their data, beside a false start.
+- **A weak signal with no good frame.** With a PN sequence and known bits ahead of the marker there was no wrong place in 3,000,000 frames at 1 bit in 100 wrong, nor in 2,900,000 at 3 in 100. At 8 in 100 it was 1 frame in 37,000: a false start a few bits ahead of a frame has some of the known bits as well, and the next marker gives it a length that fits. `true_ber()` read 0.0800.
+- **A description with no known bits ahead of its marker** has nothing that tells a false start inside a frame from a real one. The same streams, read that way, had a wrong place in 1 frame in 3,900, 480 and 91. `true_ber()` was still right to 2 in 1,000, since the data agrees with the sequence there too, but `at`, `data_bits` and the number of missed frames may be off. Give such a stream as a list, or look at frames that passed their check only.
 - **Short frames, by distance.** Too short to be told by its data, a bad frame is placed where its marker stands. A false start at just that distance is taken for it.
 - **`gaps`** counts the places where the number of missed frames could not be told.
 - **`missed`** needs a start. A frame whose start had too many errors counts as missed, though its bits did come, so `true_ber()` covers the frames that were found.

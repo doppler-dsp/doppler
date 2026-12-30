@@ -1325,9 +1325,8 @@ frame's
    * before it is lost. A caller wanting only good frames compares @c ok with
    * @c units; one doing accounting reads the rest.
    *
-   * It begins AFTER the inner code and after frame synchronisation, for the
-   * reason `ccsds_tm_frame.h` gives at length: a Viterbi is streaming and
-   * emits its decisions `depth` bits late, so the bits of one frame are not a
+   * It begins AFTER the inner code and after frame synchronisation: a Viterbi
+   * is streaming and emits its decisions `depth` bits late, so the bits of one frame are not a
    * function of that frame's symbols alone, and the marker that says where a
    * frame starts is only readable once the inner code is undone. A stage with
    * no @c undo kernel is reported as **not checked**, never as passed.

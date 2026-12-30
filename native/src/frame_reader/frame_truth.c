@@ -16,6 +16,7 @@
 #include "doppler/dp_syncword.h"
 #include "doppler/pn/pn_core.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -76,6 +77,7 @@ struct dp_frame_truth
   size_t   n_bits, cap_bits, cap_want;
 
   size_t limit_n, limit_places; /* the limit last worked out */
+  double limit_pfa;
   int    limit;
 
   dp_frame_truth_counts_t count;
@@ -196,18 +198,36 @@ dp_frame_truth_set_pn (dp_frame_truth_t *t, uint32_t length, uint64_t poly)
 
 /* ── how much agreement is enough ─────────────────────────────────────── */
 
+static int
+limit_at (dp_frame_truth_t *t, size_t n, size_t places, double pfa)
+{
+  if (n != t->limit_n || places != t->limit_places || pfa != t->limit_pfa)
+    {
+      t->limit        = dp_syncword_max_errors (n, places, pfa);
+      t->limit_n      = n;
+      t->limit_places = places;
+      t->limit_pfa    = pfa;
+    }
+  return t->limit;
+}
+
 /* The most errors `n` bits may have against `places` things they could be;
    -1 when they are too few to tell even without one. */
 static int
 limit (dp_frame_truth_t *t, size_t n, size_t places)
 {
-  if (n != t->limit_n || places != t->limit_places)
-    {
-      t->limit        = dp_syncword_max_errors (n, places, DP_FRAME_TRUTH_PFA);
-      t->limit_n      = n;
-      t->limit_places = places;
-    }
-  return t->limit;
+  return limit_at (t, n, places, DP_FRAME_TRUTH_PFA);
+}
+
+/* The same against any state of the sequence, tried in `share` such searches:
+   2^length states in two forms. A long register has more of them than a
+   size_t counts, so they divide the probability instead. The factor for the
+   two polarities is in dp_syncword_max_errors(). */
+static int
+limit_any_state (dp_frame_truth_t *t, size_t n, size_t share)
+{
+  return limit_at (t, n, share,
+                   ldexp (DP_FRAME_TRUTH_PFA, -(int)t->length - 1));
 }
 
 static size_t
@@ -330,8 +350,8 @@ place (dp_frame_truth_t *t, const dp_frame_truth_start_t *s,
   r->at                   = s->at;
   r->wrong_bits           = e;
   r->bad                  = s->verdict == 0;
-  r->wrong                = !r->bad && e != 0;
-  r->good                 = !r->bad && e == 0;
+  r->wrong                = !r->bad && (e != 0 || !may_have (s, n));
+  r->good                 = !r->bad && !r->wrong;
   t->count.good += r->good;
   t->count.bad += r->bad;
   t->count.wrong += r->wrong;
@@ -482,14 +502,6 @@ listed_run (dp_frame_truth_t *t)
 
 /* ── placing by the sequence ──────────────────────────────────────────── */
 
-/* The starts of a sequence tried in full: 2^length states in two forms. The
-   factor for the two polarities is in dp_syncword_max_errors(). */
-static size_t
-all_places (const dp_frame_truth_t *t)
-{
-  return (size_t)2 << t->length;
-}
-
 /* The lengths a start's data may have: what it says itself, the last placed
    frame's, and up to each start behind it. */
 enum
@@ -501,10 +513,11 @@ typedef struct
 {
   size_t n;
   int    ends; /* a start stands right where such a frame ends */
+  int    sure; /* something else than a damaged header says it */
 } length_t;
 
 static size_t
-add_length (length_t *of, size_t n, size_t x, int ends)
+add_length (length_t *of, size_t n, size_t x, int ends, int sure)
 {
   size_t i = 0;
   while (i < n && of[i].n != x)
@@ -512,6 +525,7 @@ add_length (length_t *of, size_t n, size_t x, int ends)
   if (x == 0 || i == MOST_LENGTHS)
     return n;
   of[i].ends = ends || (i < n && of[i].ends);
+  of[i].sure = sure || (i < n && of[i].sure);
   of[i].n    = x;
   return i == n ? n + 1u : n;
 }
@@ -520,13 +534,11 @@ static size_t
 lengths_of (dp_frame_truth_t *t, const dp_frame_truth_start_t *s,
             const uint64_t *later, size_t n_later, length_t *of)
 {
-  size_t n = add_length (of, 0, s->data_bits, 0);
-  if (s->verdict == 1)
-    return n;
+  size_t n = add_length (of, 0, s->data_bits, 0, s->verdict == 1);
   if (t->placed)
-    n = add_length (of, n, t->data_bits, 0);
+    n = add_length (of, n, t->data_bits, 0, 1);
   for (size_t i = 0; i < n_later; i++)
-    n = add_length (of, n, data_in (t, (size_t)(later[i] - s->at)), 1);
+    n = add_length (of, n, data_in (t, (size_t)(later[i] - s->at)), 1, 1);
   return n;
 }
 
@@ -568,6 +580,15 @@ errors_from (dp_frame_truth_t *t, int kind, int flip, uint64_t reg,
   return differ (got, want, n);
 }
 
+/* A damaged frame may pass its check by chance, of 16 bits 1 in 65,536, and
+   its length may be what was damaged. So the length that passed is taken at
+   once only when all its bits agree. Else the others are asked as well. */
+static int
+is_passed (const dp_frame_truth_start_t *s, size_t i)
+{
+  return s->verdict == 1 && i == 0;
+}
+
 /* How well a length is spoken for by its bits, of which `e` are wrong. A
    stretch more counts for it when its errors are nearer to none than to the
    half that random bits have: a length damaged into a shorter one agrees as
@@ -604,7 +625,7 @@ follows (dp_frame_truth_t *t, const dp_frame_truth_start_t *s,
   if (t->afresh != 1)
     reg[0]
         = sequence (t, t->kind, t->flip, t->reg, t->data_bits + skipped, NULL);
-  int     best = -1, equal = 0;
+  int     best = -1, equal = 0, sure = 0;
   int64_t top = INT64_MIN;
   size_t  n   = 0;
   for (size_t i = 0; i < n_of; i++)
@@ -619,7 +640,7 @@ follows (dp_frame_truth_t *t, const dp_frame_truth_start_t *s,
           {
             e[k] = errors_from (t, t->kind, t->flip, reg[k], t->got, of[i].n,
                                 t->want);
-            if (s->verdict != 1 && !is_its_own (t->got, t->want, of[i].n))
+            if (!is_passed (s, i) && !is_its_own (t->got, t->want, of[i].n))
               e[k] = SIZE_MAX;
           }
       const int k = e[1] < e[0];
@@ -629,7 +650,12 @@ follows (dp_frame_truth_t *t, const dp_frame_truth_start_t *s,
       best  = k;
       equal = e[0] == e[1];
       n     = of[i].n;
+      sure  = of[i].sure;
+      if (is_passed (s, i) && e[k] == 0)
+        break;
     }
+  if (best >= 0 && !sure)
+    return 0;
   if (best < 0)
     {
       /* Too short to tell: the distance alone, for frames of one length. */
@@ -664,7 +690,7 @@ static int
 find_state (dp_frame_truth_t *t, const uint8_t *got, size_t n, size_t share,
             uint8_t *want, int *kind, int *flip, uint64_t *reg)
 {
-  const int most = limit (t, n, share * all_places (t));
+  const int most = limit_any_state (t, n, share);
   if (most < 0)
     return 0;
   size_t best = (size_t)most + 1u;
@@ -731,14 +757,33 @@ found_anew (dp_frame_truth_t *t, const dp_frame_truth_start_t *s, int kind,
   t->flip = flip;
 }
 
+/* Is the state the one right behind the last placed frame, or in a sequence
+   that starts afresh the very same? A start a few bits off has another. */
+static int
+goes_on (dp_frame_truth_t *t, int kind, int flip, uint64_t reg)
+{
+  return t->placed && t->joined && kind == t->kind && flip == t->flip
+         && ((t->afresh != 0 && reg == t->reg)
+             || (t->afresh != 1
+                 && reg
+                        == sequence (t, kind, flip, t->reg, t->data_bits,
+                                     NULL)));
+}
+
+/* The distance did not lead to this start. When its check failed too, a start
+   a few bits off, or a length damaged into another, would agree with the
+   sequence as well. So something else has to speak for it: a second start,
+   right where a frame of this length ends, or a state that goes on from the
+   last placed frame. */
 static int
 sequence_alone (dp_frame_truth_t *t, const dp_frame_truth_start_t *s,
                 const length_t *of, size_t n_of)
 {
   int      kind = -1, flip = 0;
-  uint64_t reg = 0;
-  int64_t  top = INT64_MIN;
-  size_t   n   = 0;
+  uint64_t reg  = 0;
+  int64_t  top  = INT64_MIN;
+  size_t   n    = 0;
+  int      sure = 0;
   for (size_t i = 0; i < n_of; i++)
     {
       int      k = -1, f = 0;
@@ -746,7 +791,8 @@ sequence_alone (dp_frame_truth_t *t, const dp_frame_truth_start_t *s,
       if (!t->g.read (t->g.ctx, s, of[i].n, t->got)
           || !find_state (t, t->got, of[i].n, n_of, t->want, &k, &f, &g))
         continue;
-      const int64_t is = score (t, &of[i], differ (t->got, t->want, of[i].n));
+      const size_t  e  = differ (t->got, t->want, of[i].n);
+      const int64_t is = score (t, &of[i], e);
       if (is < top)
         continue;
       top  = is;
@@ -754,8 +800,12 @@ sequence_alone (dp_frame_truth_t *t, const dp_frame_truth_start_t *s,
       kind = k;
       flip = f;
       reg  = g;
+      sure = is_passed (s, i) || of[i].ends
+             || (of[i].sure && goes_on (t, k, f, g));
+      if (is_passed (s, i) && e == 0)
+        break;
     }
-  if (!n)
+  if (!n || !sure)
     return 0;
   (void)t->g.read (t->g.ctx, s, n, t->got);
   (void)sequence (t, kind, flip, reg, n, t->want);
@@ -852,7 +902,9 @@ dp_frame_truth_start (dp_frame_truth_t *t, const dp_frame_truth_start_t *s,
   /* With those it follows on, before it alone: they were sent as well, and
      behind it they could not be placed any more. */
   const int held = join (t, s);
+  /* The last of them has to be sure of its length, as above. */
   if (held && t->n_run > 1u
+      && (t->from == FROM_LIST || s->verdict == 1 || of[0].ends)
       && (t->from == FROM_LIST ? listed_run (t) : sequence_run (t)))
     return;
   if (alone (t, s, of, n_of))
@@ -861,13 +913,19 @@ dp_frame_truth_start (dp_frame_truth_t *t, const dp_frame_truth_start_t *s,
       t->n_run = t->n_bits = 0;
       return;
     }
-  if (!held)
-    return; /* no data to read, or noise among the bits of a run */
+  if (!held || (t->from == FROM_PN && s->verdict != 1 && !of[0].ends))
+    return; /* no data to read, noise among the bits of a run, or not sure of
+               its length before the next start */
   /* Enough to tell, and nothing fits: the oldest is in the way. */
-  const size_t places
-      = t->from == FROM_LIST ? t->n_wait - t->head + 1u : all_places (t);
-  while (t->n_run > 1u && limit (t, t->n_bits - t->run[0].n, places) >= 0)
-    give_up (t, 1u);
+  while (t->n_run > 1u)
+    {
+      const size_t n = t->n_bits - t->run[0].n;
+      if ((t->from == FROM_LIST ? limit (t, n, t->n_wait - t->head + 1u)
+                                : limit_any_state (t, n, 1u))
+          < 0)
+        break;
+      give_up (t, 1u);
+    }
 }
 
 void

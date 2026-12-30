@@ -198,6 +198,10 @@ could be told. Two counts say when there are others:
     number and how many of its data bits were wrong.
 - **`true_ber()` is the rate of the data, after decoding.** It leaves out the
     frames that were missed, which have no bits to compare.
+- **A frame of your own with no known bits ahead of its marker:** use
+    `add_truth()` on a weak signal. With a PN sequence `true_ber()` stays
+    right, but where bits are wrong 1 frame in 4,000 or more is compared at the
+    wrong place, so do not rely on `compared()`'s `at`.
 - **`reset()` and `set_state()` forget what was sent.** Say it again after them.
 
 [Frames against the truth](../design/frame-truth.md) says how a frame is told

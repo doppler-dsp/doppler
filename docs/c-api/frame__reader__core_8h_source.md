@@ -77,7 +77,7 @@ typedef struct
   size_t                        cap_start; 
   uint8_t                      *work;      
   dp_frame_truth_t *truth; 
-  int known_there; 
+  int known_missing; 
   dp_frame_reader_row_t        *row;       
   size_t                        n_row;     
   size_t                        cap_row;   

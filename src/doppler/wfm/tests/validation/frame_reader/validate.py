@@ -559,6 +559,22 @@ def against_truth():
     return p, out, other
 
 
+def against_truth_weak():
+    """No good frame at all: 1 bit in 20 wrong anywhere, so in the markers and
+    the headers as well."""
+    rng = np.random.default_rng(4214161)
+    p, n = 0.05, 1000
+    sent = Ccsds415Frame(64)
+    reader = FrameReader(sent, conf=0.999)
+    reader.set_truth_pn(15)
+    pn = PN(seed=1, length=15, lfsr="fibonacci")
+    for _ in range(n):
+        bits = sent.bits(pn.generate(512))
+        reader.push(bits ^ (rng.random(bits.size) < p).astype(np.uint8))
+    reader.end()
+    return p, n, reader.true_ber(), reader.true_fer(), reader.truth_counts()
+
+
 def characterise() -> dict:
     d = {
         "length": every_length(),
@@ -578,6 +594,7 @@ def characterise() -> dict:
         "marks": marks(),
         "known": known_bits(),
         "truth": against_truth(),
+        "weak": against_truth_weak(),
     }
     R.md("## 2. Characterisation")
     R.md()
@@ -891,6 +908,15 @@ def characterise() -> dict:
         "`native/validation/frame_reader_rates.c`."
     )
     R.md()
+    p, n, b, f, c = d["weak"]
+    R.md(
+        f"No good frame at all: {n:,} frames of 64 octets of a PN15 with "
+        f"1 bit in {1 / p:.0f} wrong, markers and headers included. "
+        f"{c.bad} were found and compared, {c.missed} missed, {c.wrong} "
+        f"wrong, {c.gaps} gaps. `true_ber()` is {b.lo:.4f} to {b.hi:.4f} "
+        f"(99.9 %), and `true_fer()` {f.p_hat:.3f} of {f.symbols} frames."
+    )
+    R.md()
     return d
 
 
@@ -989,6 +1015,18 @@ def limits(d: dict) -> None:
         "`true_fer()` is the share of frames lost, the missing ones "
         "included, and `true_ber()` the bit error rate, for a list, a PN9 "
         "and a PN23 at 6 dB (99.9 % interval)",
+    )
+    p, n, b, f, c = d["weak"]
+    R.limit(
+        c.good == 0
+        and c.gaps == 0
+        and b.lo <= p <= b.hi
+        and b.symbols > 512 * n / 2
+        and f.p_hat == 1.0
+        and n - 10 <= f.symbols <= n,
+        "With no good frame at all, 1 bit in 20 wrong in markers and headers "
+        "too, `true_ber()` is the bit error rate of a PN15 (99.9 % interval), "
+        "and `true_fer()` is 1 over all but the few frames at the two ends",
     )
     R.limit(
         other.truth_counts().unplaced == 100

@@ -601,7 +601,7 @@ need_truth (dp_frame_reader_state_t *s)
                                         .marker  = s->n_marker,
                                         .longest = l.field_bits[s->data] };
   s->truth                          = dp_frame_truth_create (&g);
-  s->known_there                    = 0;
+  s->known_missing                  = 0;
   return NULL;
 }
 
@@ -646,17 +646,17 @@ known_ahead (const dp_frame_reader_state_t      *s,
   return e <= s->piece_errors[0];
 }
 
-/* Is a start that of a frame, though its check may have failed? 1 or 0, or -1
-   where there is nothing to tell it by. That the known bits are missing says
-   something only in a stream that has them: the last good frame shows it. */
+/* May a start be compared with what was sent? A good frame may. Any other can
+   be a false start inside a frame, and then what was sent stands behind it
+   too, so it takes the known bits ahead of it. In a stream seen to come
+   without them, or a description that has none, there is nothing to tell it
+   by. */
 static int
 is_frame (const dp_frame_reader_state_t      *s,
           const struct dp_frame_reader_start *p)
 {
-  if (p->what == FR_GOOD)
-    return 1;
-  const int there = known_ahead (s, p);
-  return there == 0 && !s->known_there ? -1 : there;
+  return p->what == FR_GOOD || known_ahead (s, p) == 1 || s->known_missing
+         || s->lead < DP_FRAME_READER_BER_PIECE;
 }
 
 /* A start is settled: every frame that began before it is known, and the bits
@@ -664,8 +664,11 @@ is_frame (const dp_frame_reader_state_t      *s,
 static void
 compare (dp_frame_reader_state_t *s, const struct dp_frame_reader_start *p)
 {
-  if (p->what == FR_GOOD && known_ahead (s, p) >= 0)
-    s->known_there = known_ahead (s, p);
+  /* That a stream comes without the known bits takes a good frame to show. Any
+     start with them ahead shows that it has them. */
+  const int there = known_ahead (s, p);
+  if (there == 1 || (there == 0 && p->what == FR_GOOD))
+    s->known_missing = !there;
   if ((p->what != FR_GOOD && inside_good (s, p->at)) || !is_frame (s, p))
     return;
   uint64_t     later[16];

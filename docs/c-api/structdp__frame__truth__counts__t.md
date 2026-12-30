@@ -208,7 +208,7 @@ size_t dp_frame_truth_counts_t::wrong;
 
 
 
-its check passed, and its data is wrong 
+its check passed, and data or length is wrong 
  
 
 

@@ -51,7 +51,7 @@ _Frame reader. Allocate with_ [_**dp\_frame\_reader\_create()**_](frame__reader_
 |  size\_t | [**given\_off**](#variable-given_off)  <br> |
 |  uint64\_t | [**good\_end**](#variable-good_end)  <br> |
 |  size\_t | [**held**](#variable-held)  <br> |
-|  int | [**known\_there**](#variable-known_there)  <br> |
+|  int | [**known\_missing**](#variable-known_missing)  <br> |
 |  size\_t | [**lead**](#variable-lead)  <br> |
 |  size\_t | [**longest**](#variable-longest)  <br> |
 |  uint8\_t \* | [**marker**](#variable-marker)  <br> |
@@ -392,15 +392,15 @@ running: how many are held
 
 
 
-### variable known\_there 
+### variable known\_missing 
 
 ```C++
-int dp_frame_reader_state_t::known_there;
+int dp_frame_reader_state_t::known_missing;
 ```
 
 
 
-running, for `truth`: the last good frame had its known bits ahead of it 
+running, for `truth`: a good frame has shown that this stream comes without the known bits 
  
 
 

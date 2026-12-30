@@ -11,6 +11,7 @@
 #include "dp_rng_test.h"
 #include "dp_test.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -41,6 +42,7 @@ static uint32_t                 rng = 4214u;
 static dp_frame_reader_state_t *R;
 static dp_frame_truth_row_t    *row;
 static size_t                   n_row;
+static int                      all_of_it; /* put() turns any bit */
 
 static void
 put_random (size_t n)
@@ -59,7 +61,8 @@ begin (void)
   n_s = n_sent = n_row = 0;
 }
 
-/* One 415 frame with this data. `ber` turns bits behind its marker. `there`
+/* One 415 frame with this data. `ber` turns bits behind its marker, or with
+   `all_of_it` any bits, so that markers are missed as well. `there`
    0: only noise came of it, for as long as it took. -1: it was dropped, and
    the next one came in its place. Returns the data as it stands in S. */
 static uint8_t *
@@ -87,7 +90,7 @@ put (const uint8_t *data, size_t octets, double ber, unsigned inv, int there)
   for (size_t i = 0; i < n; i++)
     {
       unsigned e = 0;
-      if (i >= header && ber > 0.0)
+      if ((all_of_it || i >= header) && ber > 0.0)
         e = dp_uni (&rng) <= ber;
       p->wrong += e && i >= first && i < first + p->n;
       S[n_s++] = (uint8_t)(period[i] ^ e ^ inv);
@@ -338,6 +341,73 @@ test_list_break (void)
     }
 }
 
+/* A bad frame is read at the length that was sent, not at the one its damaged
+   header says. */
+static void
+test_list_length_damaged (void)
+{
+  begin ();
+  for (size_t i = 0; i < 12; i++)
+    {
+      const uint8_t *d = random_data (20);
+      give (d, 20);
+      uint8_t *s = put (d, 20, 0.0, 0, 1);
+      if (i == 4 || i == 8)
+        s[-9] ^= 1u; /* the last bit of the length, ahead of 8 bits more */
+    }
+  push (0, CAP, 1);
+  const dp_frame_truth_counts_t c = counts ();
+  DP_CHECK (c.good == 10 && c.bad == 2 && c.missed == 0);
+  DP_CHECK (misplaced (0) == 0);
+}
+
+/* The same data in all: behind a break in which frames were lost, a frame
+   could be any of those that wait, and none is placed. */
+static void
+test_list_all_alike (void)
+{
+  uint8_t d[DATA];
+  begin ();
+  memcpy (d, random_data (20), 160);
+  for (size_t i = 0; i < 12; i++)
+    give (d, 20);
+  for (size_t i = 0; i < 3; i++)
+    put (d, 20, 0.0, 0, 1);
+  push (0, CAP, 1);
+  const size_t from = n_s;
+  for (size_t i = 0; i < 5; i++)
+    put (d, 20, 0.0, 0, 1);
+  push (from, CAP, 1);
+  const dp_frame_truth_counts_t c = counts ();
+  DP_CHECK (c.good == 3 && c.unplaced == 5 && c.missed == 0);
+}
+
+/* Bits lost once are no other gap: the short frames behind, which only their
+   distance can place, still stand where the described gap puts them. */
+static void
+test_list_bits_lost_once (void)
+{
+  begin ();
+  for (size_t i = 0; i < 16; i++)
+    {
+      const size_t   oct = i < 4 || i == 15 ? 64u : 1u;
+      const uint8_t *d   = random_data (oct);
+      give (d, oct);
+      const size_t from = n_s;
+      put (d, oct, 0.0, 0, 1);
+      if (i == 3)
+        { /* 10 bits of the gap ahead of it */
+          memmove (S + from, S + from + 10u, n_s - from - 10u);
+          n_s -= 10u;
+          sent[i].at -= 10u;
+        }
+    }
+  push (0, CAP, 1);
+  const dp_frame_truth_counts_t c = counts ();
+  DP_CHECK (c.good == 16 && c.missed == 0 && c.unplaced == 0);
+  DP_CHECK (misplaced (0) == 0);
+}
+
 /* ── a sequence ───────────────────────────────────────────────────────── */
 
 typedef struct
@@ -444,7 +514,7 @@ test_other_gap (void)
           if (!seq)
             give (d, 17);
           const size_t from = n_s;
-          put (d, 17, i ? 0.005 : 0.0, 0, 1);
+          put (d, 17, i > 1 ? 0.005 : 0.0, 0, 1);
           put_t *p = &sent[n_sent - 1u];
           /* `gap` bits ahead of the marker, the last of the known ones */
           const size_t frame = n_s - p->at, more = gap > LEAD ? 50u : 0u;
@@ -510,6 +580,103 @@ test_sequence_bad_first (void)
           c.missed, c.gaps);
   const dp_rate_interval_t b = dp_frame_reader_true_ber (R);
   DP_CHECK (b.lo < 0.052 && b.hi > 0.048);
+}
+
+/* Rows at a place where no frame was put. */
+static size_t
+at_no_frame (void)
+{
+  size_t n = 0;
+  for (size_t i = 0, k = 0; i < n_row; i++)
+    if (!row[i].missed)
+      {
+        while (k < n_sent && sent[k].at < row[i].at)
+          k++;
+        n += k == n_sent || sent[k].at != row[i].at;
+      }
+  return n;
+}
+
+/* A weak signal: markers are missed too, the first of each run for certain. A
+   false start inside a frame whose marker was missed has the sequence behind
+   it, and must not be taken for the frame: that is off by where it stands, so
+   true_ber() would read high. At 1e-2 and more no frame passes its check. The
+   rates are held to what was put in, true_fer() to every frame sent from the
+   first one placed to the last.
+
+   A bad frame's own header may be damaged into another length, and a start a
+   few bits off still has known bits ahead where those repeat. Both agree with
+   the sequence, so it takes a second start or the sequence going on. */
+static void
+test_sequence_weak (void)
+{
+  static const uint32_t LEN[] = { 15, 9, 23 };
+  static const double   BER[] = { 0.01, 0.08, 0.001 };
+  all_of_it                   = 1;
+  for (size_t k = 0; k < 9; k++)
+    {
+      const seq_t  q   = { LEN[k / 3], DP_PN_FIBONACCI, 0, 0, 5 };
+      const double ber = BER[k % 3];
+      size_t       off = 0, good = 0, wrong = 0, bits = 0, put_in = 0, all = 0;
+      size_t       fer_all = 0, fer_bad = 0, sent_all = 0, sent_bad = 0;
+      for (int draw = 0; draw < 60; draw++)
+        {
+          begin ();
+          seq_begin (&q);
+          set_pn (q.length);
+          for (size_t i = 0; i < 30; i++)
+            {
+              uint8_t *d = put (seq_data (&q, 64), 64, ber, 0, 1);
+              if (sent[i].wrong == 0 && ber >= 0.01) /* make sure of it */
+                {
+                  d[40] ^= 1u;
+                  sent[i].wrong++;
+                }
+              for (size_t j = 0; i == 0 && j < 8; j++)
+                S[sent[0].at + 2u * j] ^= 1u;
+              put_in += sent[i].wrong;
+              all += sent[i].n;
+            }
+          put_random (9000);
+          push (0, CAP, 1);
+          const dp_frame_truth_counts_t c    = counts ();
+          const size_t                  from = first_placed ();
+          off += at_no_frame ();
+          good += c.good;
+          for (size_t i = 0; i < n_row; i++)
+            if (!row[i].missed)
+              {
+                const size_t at = (size_t)row[i].sent + from;
+                wrong += row[i].wrong_bits;
+                bits += row[i].data_bits;
+                if (at >= n_sent || sent[at].at != row[i].at)
+                  printf ("  PN%u at %.3f, draw %d: row %zu at %lld is of no "
+                          "frame, %zu of %zu wrong\n",
+                          q.length, ber, draw, i, (long long)row[i].at,
+                          (size_t)row[i].wrong_bits, (size_t)row[i].data_bits);
+              }
+          const dp_rate_interval_t f = dp_frame_reader_true_fer (R);
+          fer_all += f.symbols;
+          fer_bad += f.errors;
+          sent_all += n_row; /* misplaced(): each row is one sent frame */
+          DP_CHECK (misplaced (from) == 0 && c.gaps == 0);
+          sent_bad += n_row - c.good;
+        }
+      /* nine such rows, so each is held to 1 in 10,000 */
+      const dp_rate_interval_t is = dp_ber_confidence (wrong, bits, 0.9999);
+      printf ("  weak PN%u at %.3f: %zu good, %zu at no frame, %zu frames "
+              "compared, BER %.5f [%.5f, %.5f], put in %.5f, FER %zu of %zu\n",
+              q.length, ber, good, off, bits / 512u, is.p_hat, is.lo, is.hi,
+              (double)put_in / (double)all, fer_bad, fer_all);
+      DP_CHECK (off == 0 && bits > all / 2u);
+      DP_CHECK (ber < 0.01 ? good > 0 : good == 0);
+      DP_CHECK (is.lo <= (double)put_in / (double)all
+                && (double)put_in / (double)all <= is.hi);
+      DP_CHECK (fer_all == sent_all && fer_bad == sent_bad);
+      /* 60 runs of 30 frames, of which a few at an end are not placed */
+      DP_CHECK (fer_all > 60u * 24u);
+    }
+  all_of_it = 0;
 }
 
 static void
@@ -578,6 +745,94 @@ test_sequence_gaps (void)
   push (from, CAP, 1);
   const dp_frame_truth_counts_t c = counts ();
   DP_CHECK (c.good == 20 && c.gaps == 1 && c.missed == 0 && c.unplaced == 0);
+}
+
+/* Frames too short to tell one by one are placed together. The last of them is
+   bad, its length damaged to one octet more, whose bits are its check's: it
+   may not be read at that length, though together they agree well enough. */
+static void
+test_sequence_run_unsure (void)
+{
+  for (uint64_t draw = 0; draw < 20; draw++)
+    {
+      const seq_t q = { 9, DP_PN_FIBONACCI, 0, 0, 7 * draw };
+      begin ();
+      seq_begin (&q);
+      set_pn (9);
+      for (size_t i = 0; i < 12; i++)
+        {
+          uint8_t *d = put (seq_data (&q, 3), 3, 0.0, 0, 1);
+          if (i == 1)
+            d[-9] ^= 1u; /* the last bit of the length */
+        }
+      push (0, CAP, 1);
+      DP_CHECK (n_row >= 10 && misplaced (first_placed ()) == 0);
+    }
+}
+
+/* A length damaged into a longer one, on a frame that passes its check all the
+   same: over bits behind it by chance, here because the check is made to fit.
+   It is wrong, and its data is as long as was sent: what stands behind it is
+   not compared with the sequence. */
+static void
+test_sequence_passed_length (void)
+{
+  static uint8_t           period[LEAD + HDR + DATA + 64];
+  static const size_t      OCT[] = { 65, 320 };
+  dp_ccsds_415_frame_cfg_t c     = DP_CCSDS_415_FRAME_CFG_DEFAULTS;
+  for (size_t k = 0; k < 2; k++)
+    {
+      const seq_t q = { 9, DP_PN_FIBONACCI, 0, 0, 5 };
+      begin ();
+      seq_begin (&q);
+      set_pn (9);
+      for (size_t i = 0; i < 12; i++)
+        put (seq_data (&q, 64), 64, 0.0, 0, 1);
+      uint8_t *f = S + sent[5].at;
+      DP_CHECK (dp_ccsds_415_period (&c, f + HDR, OCT[k], period,
+                                     sizeof period, NULL, NULL));
+      memcpy (f, period + LEAD, HDR + 8u * OCT[k] + 16u);
+      push (0, CAP, 1);
+      const dp_frame_truth_counts_t n = counts ();
+      DP_CHECK (n_row == 12);
+      DP_CHECK (row[5].wrong && row[5].data_bits == 512
+                && row[5].wrong_bits == 0);
+      DP_CHECK (n.wrong == 1 && n.bad == 0 && n.gaps == 0);
+      DP_CHECK (n.missed == 0); /* those it lies over have starts as well */
+      printf ("  passed at %zu octets: %zu good, %zu wrong, %zu missed, %zu "
+              "gaps; row 5: %zu bits, %zu wrong\n",
+              OCT[k], n.good, n.wrong, n.missed, n.gaps,
+              (size_t)row[5].data_bits, (size_t)row[5].wrong_bits);
+    }
+}
+
+/* Random data is no sequence, however long the register: where 2^length
+   states do not fit a size_t as well. */
+static void
+test_sequence_long (void)
+{
+  static const uint32_t LEN[] = { 31, 58, 61, 62 };
+  for (size_t k = 0; k < 4; k++)
+    {
+      begin ();
+      set_pn (LEN[k]);
+      for (size_t i = 0; i < 300; i++)
+        put (random_data (8u + i % 5u), 8u + i % 5u, i & 1u ? 0.02 : 0.0, 0,
+             1);
+      push (0, CAP, 1);
+      DP_CHECK (n_row == 0);
+      if (n_row)
+        printf ("  register of %u bits: %zu placed\n", LEN[k], n_row);
+    }
+  /* and the longest one's own data is found */
+  const seq_t q = { 62, DP_PN_FIBONACCI, 0, 0, 5 };
+  begin ();
+  seq_begin (&q);
+  set_pn (62);
+  for (size_t i = 0; i < 20; i++)
+    put (seq_data (&q, 64), 64, 0.0, 0, 1);
+  push (0, CAP, 1);
+  DP_CHECK (counts ().good == 20 && misplaced (0) == 0);
 }
 
 static void
@@ -659,10 +914,17 @@ main (int argc, char **argv)
   test_list_nothing_there ();
   test_list_order_and_wrong ();
   test_list_break ();
+  test_list_length_damaged ();
+  test_list_all_alike ();
+  test_list_bits_lost_once ();
   test_sequence ();
   test_other_gap ();
   test_sequence_bad_first ();
+  test_sequence_weak ();
   test_sequence_short ();
+  test_sequence_run_unsure ();
+  test_sequence_passed_length ();
+  test_sequence_long ();
   test_sequence_gaps ();
   if (argc > 1)
     test_sequence_not_it ();

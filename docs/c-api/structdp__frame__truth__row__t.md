@@ -208,7 +208,7 @@ uint8_t dp_frame_truth_row_t::wrong;
 
 
 
-1: its check passed, and its data is wrong 
+1: its check passed, data or length is wrong 
  
 
 

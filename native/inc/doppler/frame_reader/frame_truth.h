@@ -65,7 +65,7 @@ typedef struct
   uint64_t wrong_bits; /**< of those, how many came out wrong; 0 if missed */
   uint8_t  good;       /**< 1: it arrived, with the right data            */
   uint8_t  bad;        /**< 1: it was found, and its check failed         */
-  uint8_t  wrong;      /**< 1: its check passed, and its data is wrong    */
+  uint8_t  wrong;      /**< 1: its check passed, data or length is wrong   */
   uint8_t  missed;     /**< 1: no start was found for it                  */
 } dp_frame_truth_row_t;
 
@@ -74,7 +74,7 @@ typedef struct
 {
   size_t good;     /**< arrived, with the right data                      */
   size_t bad;      /**< found, and its check failed                       */
-  size_t wrong;    /**< its check passed, and its data is wrong           */
+  size_t wrong;    /**< its check passed, and data or length is wrong     */
   size_t missed;   /**< sent, and never found                             */
   size_t unplaced; /**< passed its check, and fits nothing that was sent  */
   size_t gaps;     /**< times the number of missed frames could not be

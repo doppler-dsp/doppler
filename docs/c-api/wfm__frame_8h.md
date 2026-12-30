@@ -948,7 +948,7 @@ The receive mirror of [**dp\_wfm\_frame\_assemble**](wfm__frame_8h.md#function-d
 **This is what makes a truth-free frame error rate possible on a coded link, and it is a strictly better detector than a CRC.** A CRC says one bit: right or wrong. An outer code says _how much repair it took_ — `ok == units` with a rising `symbols` is margin being spent, visible before it is lost. A caller wanting only good frames compares `ok` with `units`; one doing accounting reads the rest.
 
 
-It begins AFTER the inner code and after frame synchronisation, for the reason `ccsds_tm_frame.h` gives at length: a Viterbi is streaming and emits its decisions `depth` bits late, so the bits of one frame are not a function of that frame's symbols alone, and the marker that says where a frame starts is only readable once the inner code is undone. A stage with no `undo` kernel is reported as **not checked**, never as passed.
+It begins AFTER the inner code and after frame synchronisation: a Viterbi is streaming and emits its decisions `depth` bits late, so the bits of one frame are not a function of that frame's symbols alone, and the marker that says where a frame starts is only readable once the inner code is undone. A stage with no `undo` kernel is reported as **not checked**, never as passed.
 
 
 

@@ -1328,7 +1328,7 @@ FrameReaderObj_compared (FrameReaderObject *self, PyObject *args,
 static PyStructSequence_Field FrameReaderObj_truth_counts_fields[] = {
   { "good", "arrived, with the right data" },
   { "bad", "found, and its check failed" },
-  { "wrong", "its check passed, and its data is wrong" },
+  { "wrong", "its check passed, and data or length is wrong" },
   { "missed", "sent, and never found" },
   { "unplaced", "passed its check, and fits nothing that was sent" },
   { "gaps", "times the number of missed frames could not be told" },
@@ -2010,6 +2010,10 @@ static PyMethodDef FrameReaderObj_methods[] = {
     "the order sent and before its last bits are pushed. After the last bits\n"
     "call dp_frame_reader_end(): the newest frames are compared only then.\n"
     "\n"
+    "Give each frame shortly before its bits. As long as nothing is placed,\n"
+    "each start is compared with every frame that waits, so a long list\n"
+    "given ahead of the signal takes time.\n"
+    "\n"
     "Give each frame its own data. Frames are told apart by it, and where\n"
     "all have the same, none can be placed any more after a break in the\n"
     "stream. For a PN sequence dp_frame_reader_set_truth_pn() is simpler.\n"
@@ -2124,8 +2128,11 @@ static PyMethodDef FrameReaderObj_methods[] = {
     "\n"
     "- `good`: it arrived, and its data is right.\n"
     "- `bad`: it was found, and its check failed.\n"
-    "- `wrong`: its check passed, or it has none, and its data is wrong.\n"
-    "- `missed`: no start was found for it. `at` and `wrong_bits` are 0.\n"
+    "- `wrong`: its check passed, or it has none, and its data or its length\n"
+    "  is wrong. `data_bits` is the length that was sent.\n"
+    "- `missed`: no start was found for it, or one that could as well be a\n"
+    "  false one: its check failed and its known bits are not ahead of it.\n"
+    "  `at` and `wrong_bits` are 0.\n"
     "\n"
     "A frame is decided up to one longest frame after its marker, or by\n"
     "dp_frame_reader_end(). A missed one is decided with the next that is\n"
@@ -2162,7 +2169,7 @@ static PyMethodDef FrameReaderObj_methods[] = {
     "    bad : int\n"
     "        1: it was found, and its check failed\n"
     "    wrong : int\n"
-    "        1: its check passed, and its data is wrong\n"
+    "        1: its check passed, data or length is wrong\n"
     "    missed : int\n"
     "        1: no start was found for it\n"
     "\n"
@@ -2273,9 +2280,10 @@ static PyMethodDef FrameReaderObj_methods[] = {
     "\n"
     "The share of sent frames that were lost, missed ones included.\n"
     "\n"
-    "It covers the frames up to the last one that was placed. If `unplaced`\n"
-    "or `gaps` of truth_counts() is not 0, there are more that it does not\n"
-    "cover.\n"
+    "It covers every frame from the first one placed to the last one placed:\n"
+    "one in between that was not found, or was left out, counts as lost. If\n"
+    "`unplaced` or `gaps` of truth_counts() is not 0, there are more that it\n"
+    "does not cover.\n"
     "\n"
     "dp_frame_reader_fer() cannot see a frame whose start was missed, and\n"
     "reads low on a weak signal. This one does not. A frame counts as lost\n"

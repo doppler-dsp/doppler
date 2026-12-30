@@ -688,7 +688,7 @@
 * **k\_fll** ([**dp\_carrier\_mpsk\_state\_t**](structdp__carrier__mpsk__state__t.md), [**dp\_costas\_state\_t**](structdp__costas__state__t.md))
 * **kind** ([**dp\_cellular\_state\_t**](structdp__cellular__state__t.md), [**dp\_header\_t**](structdp__header__t.md), [**dp\_pn\_state\_t**](structdp__pn__state__t.md), [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md), [**dp\_wfm\_stage\_op\_t**](structdp__wfm__stage__op__t.md), [**dp\_wfm\_stage\_t**](structdp__wfm__stage__t.md), [**dp\_wfm\_surface\_row\_t**](structdp__wfm__surface__row__t.md))
 * **keep\_surface** ([**dp\_correlator\_search**](structdp__correlator__search.md), [**dp\_search\_extra\_t**](structdp__search__extra__t.md))
-* **known\_there** ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md))
+* **known\_missing** ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md))
 * **K** ([**dp\_hbdecim\_q15\_state\_t**](structdp__hbdecim__q15__state__t.md))
 * **K\_pad** ([**dp\_hbdecim\_q15\_state\_t**](structdp__hbdecim__q15__state__t.md))
 * **ki** ([**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md), [**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md))

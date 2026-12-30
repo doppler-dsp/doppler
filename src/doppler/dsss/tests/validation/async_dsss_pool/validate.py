@@ -57,7 +57,7 @@ from doppler.tests._validation_common import (
     harness_blocks,
     wilson,
 )
-from doppler.wfm import Ccsds415Frame, Gold
+from doppler.wfm import Gold
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
@@ -747,7 +747,7 @@ def _opening_then_noise(code: np.ndarray, sign: int) -> tuple[bool, bool]:
     50 dB-Hz, sent with `sign`, then noise. Returns whether every symbol after
     the push that found the sign reads +1, and whether the receiver was
     freed once, 0.3 s after its symbol lock fell, to a group."""
-    pool = Ccsds415Pool(code, n_receivers=1, threads=1, frame=Ccsds415Frame())
+    pool = Ccsds415Pool(code, n_receivers=1, threads=1)
     point = ccsds415_point(2.2e9)
     fs = point.sample_rate
     group = 16 * round(fs * 1023 / point.chip_rate)
@@ -790,7 +790,6 @@ def _python_face() -> dict[str, bool]:
             n_receivers=2,
             carrier_freq_hz=fc,
             threads=1,
-            frame=Ccsds415Frame(),
         )
         got[f"builds_{fc / 1e9:.1f}"] = (
             p.n_receivers == 2 and p.status(0).state == 3
@@ -800,22 +799,18 @@ def _python_face() -> dict[str, bool]:
         n_receivers=2,
         carrier_freq_hz=2.8e9,
         threads=1,
-        frame=Ccsds415Frame(),
     )
 
     def refuses(kw: dict, cause: str) -> bool:
         try:
-            Ccsds415Pool(code, frame=Ccsds415Frame(), **kw)
+            Ccsds415Pool(code, **kw)
         except ValueError as e:
             return cause in str(e)
         return False
 
     got["refuses_n"] = (
         refuses({"n_receivers": 17}, "n_receivers must be 1 to 16")
-        and Ccsds415Pool(
-            code, n_receivers=16, threads=1, frame=Ccsds415Frame()
-        ).n_receivers
-        == 16
+        and Ccsds415Pool(code, n_receivers=16, threads=1).n_receivers == 16
     )
     got["symbol_rates"] = all(
         refuses({"carrier_freq_hz": fc, "symbol_rate": past}, "")
@@ -831,13 +826,10 @@ def _python_face() -> dict[str, bool]:
     )
     got["refuses_threads"] = (
         refuses({"threads": -1}, "threads must be >= 0")
-        and Ccsds415Pool(code, threads=0, frame=Ccsds415Frame()).threads >= 1
+        and Ccsds415Pool(code, threads=0).threads >= 1
     )
     got["thread_cap"] = all(
-        Ccsds415Pool(
-            code, n_receivers=n, threads=64, frame=Ccsds415Frame()
-        ).threads
-        == most
+        Ccsds415Pool(code, n_receivers=n, threads=64).threads == most
         for n, most in ((1, 1), (2, 3), (3, 4))
     )
     point = {"chip_rate": 3.069e6, "symbol_rate": 2700.0, "frame": None}
@@ -885,7 +877,6 @@ def _python_face() -> dict[str, bool]:
         n_receivers=2,
         carrier_freq_hz=2.8e9,
         threads=4,
-        frame=Ccsds415Frame(),
     )
     q.set_state(p.get_state())
     p.push(x[n // 2 :])

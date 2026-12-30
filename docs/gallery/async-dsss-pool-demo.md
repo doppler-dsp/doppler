@@ -67,8 +67,8 @@ Es/N0 22 dB, B and C at 10 dB, and D at 6 dB, 2 dB above the link's floor. The p
 --8<-- "src/doppler/examples/async_dsss_pool_demo.py:signal"
 ```
 
-The pool is built like one receiver, plus `n_receivers`. `fade_hold_s` arms
-each receiver's release rule. The pool works in groups of 16 code periods, and a
+The pool is built like one receiver, plus `n_receivers`. `fade_hold_s` is how
+long a receiver holds on once its signal has gone. The pool works in groups of 16 code periods, and a
 status is as of the last whole group. The script pushes one group at a time,
 5.1 ms, so every `status()` it reads is the push's end.
 

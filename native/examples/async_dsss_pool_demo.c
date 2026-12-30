@@ -335,16 +335,16 @@ main (void)
   dp_gold_generate (gd, SF, code, SF);
   dp_gold_destroy (gd);
 
-  /* The pool. fade_hold_s arms each receiver's release rule, which is what
-     frees a receiver whose emitter left; the refine stage is on, as it is by
-     default in Python. threads 0 is the pool's own choice: the result does not
-     depend on it. */
+  /* The pool. A receiver whose emitter left is freed once its symbol lock
+     has been down for the hold time, which this demo makes shorter than the
+     0.3 s it comes with. threads 0 is the pool's own choice: the result does
+     not depend on it. */
   const char                 *why  = NULL;
   dp_async_dsss_pool_state_t *pool = dp_async_dsss_pool_create_ccsds415 (
-      code, SF, N_RECEIVERS, CARRIER_HZ, FADE_HOLD_S, 0, true, FS,
-      DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
-  DP_REQUIRE_FMT (pool != NULL, "the pool opens: %s",
-                  why ? why : "no reason given");
+      code, SF, N_RECEIVERS, CARRIER_HZ, FS, DP_CCSDS_415_SYM_TEST, 0, &why);
+  DP_REQUIRE_FMT (
+      pool && dp_async_dsss_pool_set_fade_hold_s (pool, FADE_HOLD_S) == DP_OK,
+      "the pool opens: %s", why ? why : "no reason given");
   const size_t push   = pool->group; /* 56,000 samples, 5.1 ms */
   const double push_s = (double)push / FS;
 

@@ -73,9 +73,9 @@ static dp_async_dsss_receiver_state_t *
 new_rx (const dp_wfm_frame_desc_t *frame)
 {
   const char                     *why = NULL;
-  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
-      code, DP_CCSDS_415_SF, FC, DP_CCSDS_415_FADE_HOLD_S, true, FS, true,
-      DP_CCSDS_415_SYM_TEST, frame, -1, 0, 0.0, &why);
+  dp_async_dsss_receiver_state_t *rx
+      = dp_s415_build (code, FC, DP_CCSDS_415_FADE_HOLD_S, true, FS,
+                       DP_CCSDS_415_SYM_TEST, true, frame, &why);
   DP_CHECK (rx != NULL && !why);
   return rx;
 }
@@ -309,8 +309,7 @@ check_long_frame (void)
 
   const char                     *why = NULL;
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
-      code, DP_CCSDS_415_SF, FC, DP_CCSDS_415_FADE_HOLD_S, true, FS, false,
-      DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
+      code, DP_CCSDS_415_SF, FC, FS, DP_CCSDS_415_SYM_TEST, false, &why);
   DP_REQUIRE (rx != NULL);
   static float _Complex x[1 << 16], out[1 << 16];
   const size_t block = 1u << 16;
@@ -494,9 +493,8 @@ pool_run (const float _Complex *x, size_t len, int threads, uint32_t cut,
   /* With reacquire off a receiver that lost its signal stays lost until the
      pool lets it go, which is what the counts have to live through. */
   dp_ccsds_415_rx_t a;
-  DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, FC,
-                               DP_CCSDS_415_FADE_HOLD_S, true, FS, true,
-                               DP_CCSDS_415_SYM_TEST, &why)
+  DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, FC, FS,
+                               DP_CCSDS_415_SYM_TEST, true, &why)
               == 0);
   dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_why (
       code, DP_CCSDS_415_SF, 2, a.chip_rate, a.symbol_rate, a.sample_rate, a.m,
@@ -722,8 +720,7 @@ check_end_anywhere (unsigned draw, int sweep, int wrong)
   dp_async_dsss_receiver_state_t *rx  = new_rx (dp_ccsds_415_frame_default ());
   const char                     *why = NULL;
   dp_async_dsss_pool_state_t     *p   = dp_async_dsss_pool_create_ccsds415 (
-      code, DP_CCSDS_415_SF, 1, FC, DP_CCSDS_415_FADE_HOLD_S, 1, true, FS,
-      DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
+      code, DP_CCSDS_415_SF, 1, FC, FS, DP_CCSDS_415_SYM_TEST, 1, &why);
   DP_REQUIRE (p != NULL);
   feed (rx, x, 0, before);
   (void)dp_async_dsss_pool_push (p, x, before);
@@ -983,8 +980,7 @@ check_end_before_lock (void)
   const char            *why         = NULL;
   dp_async_dsss_receiver_state_t *rx = new_rx (dp_ccsds_415_frame_default ());
   dp_async_dsss_pool_state_t     *p  = dp_async_dsss_pool_create_ccsds415 (
-      code, DP_CCSDS_415_SF, 1, FC, DP_CCSDS_415_FADE_HOLD_S, 1, true, FS,
-      DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
+      code, DP_CCSDS_415_SF, 1, FC, FS, DP_CCSDS_415_SYM_TEST, 1, &why);
   DP_REQUIRE (p != NULL);
   uint8_t *b_rx = dp_xmalloc (dp_async_dsss_receiver_state_bytes (rx));
   uint8_t *b_p  = dp_xmalloc (dp_async_dsss_pool_state_bytes (p));
@@ -1158,8 +1154,7 @@ check_pool_end (void)
   const size_t    cut = arrived (&air, 1, &e[1], behind_last (&s[1]));
   const char     *why = NULL;
   dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
-      code, DP_CCSDS_415_SF, 3, FC, DP_CCSDS_415_FADE_HOLD_S, 1, true, FS,
-      DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
+      code, DP_CCSDS_415_SF, 3, FC, FS, DP_CCSDS_415_SYM_TEST, 1, &why);
   DP_REQUIRE (p != NULL);
 
   const size_t bytes = dp_async_dsss_pool_state_bytes (p);
@@ -1379,9 +1374,8 @@ check_what_is_left_out (void)
     }
 
   /* the pool: every receiver reads, the search only takes its depth */
-  dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
-      code, DP_CCSDS_415_SF, 2, FC, 0.3, 1, true, FS, 3000.0, frame, -1, 0,
-      0.0, &why);
+  dp_async_dsss_pool_state_t *p = dp_s415_build_pool (
+      code, 2, FC, 0.3, true, FS, 3000.0, 1, frame, &why);
   DP_REQUIRE (p != NULL);
   DP_CHECK (dp_async_dsss_pool_get_max_errors (p) == 1
             && dp_async_dsss_pool_get_target_errors (p) == DP_BER_TARGET_ERRORS

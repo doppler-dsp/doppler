@@ -27,6 +27,7 @@
 #include "doppler/symsync/symsync_core.h"
 #include "dp_dsss_test.h"
 #include "dp_rng_test.h"
+#include "dp_s415_test.h"
 #include "dp_test.h"
 #include "jm_bench.h"
 #include <math.h>
@@ -219,9 +220,9 @@ tuned_make (double fc)
   tuned_t *u = calloc (1, sizeof *u);
   if (!u)
     return NULL;
-  u->rx = dp_async_dsss_receiver_create_ccsds415 (
-      gold, DP_CCSDS_415_SF, fc, 0.0, true, DP_CCSDS_415_FS, true,
-      DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
+  u->rx = dp_s415_build (gold, fc, 0.0, true, DP_CCSDS_415_FS,
+                         DP_CCSDS_415_SYM_TEST, true,
+                         dp_ccsds_415_frame_default (), NULL);
   if (!u->rx
       || dp_async_dsss_receiver_seed (
              u->rx, 0.0, 0.0, dp_ccsds_415_cn0 (10.0, DP_CCSDS_415_SYM_TEST))

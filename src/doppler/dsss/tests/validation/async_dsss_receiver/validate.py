@@ -94,7 +94,7 @@ from doppler.tests._validation_common import (
     run_stamp,
     wilson,
 )
-from doppler.wfm import Ccsds415Frame, Gold
+from doppler.wfm import Gold
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
@@ -2842,7 +2842,6 @@ def limits(
     rx = Ccsds415Receiver(
         np.asarray(Gold().generate(1023), np.uint8),
         carrier_freq_hz=2.8e9,
-        frame=Ccsds415Frame(),
     )
     default = rx.threads
     rx.set_threads(0)
@@ -2868,7 +2867,6 @@ def limits(
         np.asarray(Gold().generate(1023), np.uint8),
         carrier_freq_hz=2.8e9,
         precompensated=False,
-        frame=Ccsds415Frame(),
     )
     R.limit(
         whole.coherent_bins < rx.coherent_bins,
@@ -2968,19 +2966,19 @@ def limits(
         f"{len(ctl)} is",
     )
     try:
-        Ccsds415Receiver(
+        AsyncDsssReceiver(
             np.asarray(Gold().generate(1023), np.uint8),
             refine=False,
-            precompensated=False,
-            frame=Ccsds415Frame(),
+            doppler_uncertainty=whole.doppler_uncertainty,
+            doppler_rate=whole.doppler_rate,
         )
         said = ""
     except ValueError as e:
         said = str(e)
     R.limit(
         "turn refine on" in said,
-        "precompensated=False with refine off is refused, and the error says "
-        "to turn refine on",
+        "an `AsyncDsssReceiver` for the Doppler of a whole pass with refine "
+        "off is refused, and the error says to turn refine on",
     )
     # The error rate at 415.1: what the harness asserts, read from the row
     # it asserted -- valid, not below the bound, and no burst handed over

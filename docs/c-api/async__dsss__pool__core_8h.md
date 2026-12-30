@@ -85,7 +85,7 @@ _AsyncDsssPool_  _N AsyncDsssReceivers on one stream under a controller (docs/de
 | ---: | :--- |
 |  size\_t | [**dp\_async\_dsss\_pool\_bad\_frames**](#function-dp_async_dsss_pool_bad_frames) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver) <br>_Frames one receiver found whose check failed._  |
 |  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create**](#function-dp_async_dsss_pool_create) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double fade\_hold\_s, bool reacquire, const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, double doppler\_rate, int threads, bool refine, int max\_errors, size\_t target\_errors, double conf) <br>[_**dp\_async\_dsss\_pool\_create\_why()**_](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_create_why) _without the sentence: the same pool, and NULL in the same cases._ |
-|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create\_ccsds415**](#function-dp_async_dsss_pool_create_ccsds415) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double carrier\_freq\_hz, double fade\_hold\_s, int threads, bool refine, double sample\_rate, double symbol\_rate, const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, int max\_errors, size\_t target\_errors, double conf, const char \*\* why) <br>_Receive several satellites' CCSDS 415.1-B-1 links at once and read their frames, with only the settings that link leaves open: the_ `Ccsds415Pool` _view (_[_**doppler/ccsds/ccsds\_415.h**_](ccsds__415_8h.md) _)._ |
+|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create\_ccsds415**](#function-dp_async_dsss_pool_create_ccsds415) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double carrier\_freq\_hz, double sample\_rate, double symbol\_rate, int threads, const char \*\* why) <br>_Receive several satellites' CCSDS 415.1-B-1 links at once and read their frames, with only the settings that link leaves open: the_ `Ccsds415Pool` _view (_[_**doppler/ccsds/ccsds\_415.h**_](ccsds__415_8h.md) _)._ |
 |  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create\_why**](#function-dp_async_dsss_pool_create_why) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double fade\_hold\_s, bool reacquire, const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, double doppler\_rate, int threads, bool refine, int max\_errors, size\_t target\_errors, double conf, const char \*\* why) <br>_Receive several satellites' CCSDS 415.1-B-1 links at once and read their frames:_ `AsyncDsssPool(code)` _is the whole call._ |
 |  void | [**dp\_async\_dsss\_pool\_destroy**](#function-dp_async_dsss_pool_destroy) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Destroy a pool and every receiver._  |
 |  void | [**dp\_async\_dsss\_pool\_end**](#function-dp_async_dsss_pool_end) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_The recording is over: bring out what is still inside, and make every receiver's good\_frames(), bad\_frames() and fer() final._  |
@@ -360,22 +360,16 @@ dp_async_dsss_pool_state_t * dp_async_dsss_pool_create_ccsds415 (
     size_t code_len,
     size_t n_receivers,
     double carrier_freq_hz,
-    double fade_hold_s,
-    int threads,
-    bool refine,
     double sample_rate,
     double symbol_rate,
-    const dp_wfm_frame_desc_t * frame,
-    int max_errors,
-    size_t target_errors,
-    double conf,
+    int threads,
     const char ** why
 ) 
 ```
 
 
 
-[**dp\_async\_dsss\_pool\_create()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_create) with the arguments [**dp\_ccsds\_415\_rx()**](ccsds__415_8h.md#function-dp_ccsds_415_rx) fills, as [**dp\_async\_dsss\_receiver\_create\_ccsds415()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create_ccsds415) reads them for one receiver, and like that receiver each of these finds its bits' sign in the frame's code-only window ([**dp\_async\_dsss\_receiver\_configure\_reference()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_configure_reference)). status().polarity\_known says when; until then its symbols may be inverted. A released receiver forgets the sign, so the next signal it takes starts without one.
+[**dp\_async\_dsss\_pool\_create()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_create) with the arguments [**dp\_ccsds\_415\_rx()**](ccsds__415_8h.md#function-dp_ccsds_415_rx) fills, as [**dp\_async\_dsss\_receiver\_create\_ccsds415()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create_ccsds415) reads them for one receiver, and like that receiver each of these finds its bits' sign in the frame's code-only window ([**dp\_async\_dsss\_receiver\_configure\_reference()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_configure_reference)). status().polarity\_known says when; until then its symbols may be inverted. A released receiver forgets the sign, so the next signal it takes starts without one. One is released when its symbol lock has been down for [**DP\_CCSDS\_415\_FADE\_HOLD\_S**](ccsds__415_8h.md#define-dp_ccsds_415_fade_hold_s), whatever its code lock says; [**dp\_async\_dsss\_pool\_set\_fade\_hold\_s()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_set_fade_hold_s) changes that time. For another frame, or any other setting, build an AsyncDsssPool.
 
 
 
@@ -387,13 +381,9 @@ dp_async_dsss_pool_state_t * dp_async_dsss_pool_create_ccsds415 (
 * `code_len` Its length; must be [**DP\_CCSDS\_415\_SF**](ccsds__415_8h.md#define-dp_ccsds_415_sf). 
 * `n_receivers` Receivers in the pool, 1 to [**DP\_ASYNC\_DSSS\_POOL\_MAX\_RECEIVERS**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_max_receivers). 
 * `carrier_freq_hz` The carrier, F\_fwd: 2.2 to 2.8 GHz at the point; built from [**DP\_CCSDS\_415\_RX\_FC\_MIN()**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_min) at `symbol_rate` to [**DP\_CCSDS\_415\_RX\_FC\_MAX**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_max) at `sample_rate`. 
-* `fade_hold_s` A receiver whose symbol lock is down longer than this is released, whatever its code lock says; 0 never releases one. 
-* `threads` Worker threads; 0 is the pool's own choice. 
-* `refine` The refine stage on (true) or off. 
 * `sample_rate` The rate of the samples push() is fed, complex samples a second: 11 MSa/s ([**DP\_CCSDS\_415\_FS**](ccsds__415_8h.md#define-dp_ccsds_415_fs)) by default. The receivers' error rate is measured at 11 MSa/s only. 
-* `symbol_rate` Data symbols a second; the point is tested at [**DP\_CCSDS\_415\_SYM\_TEST**](ccsds__415_8h.md#define-dp_ccsds_415_sym_test), the default. It sets the design C/N0, 4 dB of Es/N0 at this rate. The most is one a code period; the least is what the Doppler's rate leaves the loops: with refine on about 1,450 to 3,100 at 2.2 GHz, and 1,550 to 3,950 at 2.8 GHz. Without it the least is higher. 
-* `frame` What a frame of the signal looks like; the default is [**dp\_ccsds\_415\_frame\_default()**](ccsds__415__frame_8h.md#function-dp_ccsds_415_frame_default), one period of the point. NULL reads no frames. 
-* `max_errors` Leave them alone. The frame reader's: [**dp\_async\_dsss\_pool\_create()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_create). 
+* `symbol_rate` Data symbols a second; the point is tested at [**DP\_CCSDS\_415\_SYM\_TEST**](ccsds__415_8h.md#define-dp_ccsds_415_sym_test), the default. It sets the design C/N0, 4 dB of Es/N0 at this rate. The most is one a code period; the least is what the Doppler's rate leaves the loops: about 1,450 to 3,100 at 2.2 GHz, and 1,550 to 3,950 at 2.8 GHz. 
+* `threads` Worker threads; 0 is the pool's own choice. 
 * `why` Set to the refusal's sentence; may be NULL. 
 
 

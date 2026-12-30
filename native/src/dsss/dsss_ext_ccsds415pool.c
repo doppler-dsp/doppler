@@ -18,7 +18,6 @@ typedef struct
   PyObject_HEAD dp_async_dsss_pool_state_t *handle;
   jm_inflight_t _jm_inflight; /* gh-2272: GIL-free calls running */
   PyObject     *_jm_retain_set_telemetry_tlm; /* keeps tlm's owner alive */
-  PyObject     *_frame_owner;
 } Ccsds415PoolObject;
 
 static void
@@ -28,7 +27,6 @@ Ccsds415PoolObj_dealloc (Ccsds415PoolObject *self)
     dp_async_dsss_pool_destroy (self->handle);
   jm_inflight_free (&self->_jm_inflight);
   Py_XDECREF (self->_jm_retain_set_telemetry_tlm);
-  Py_XDECREF (self->_frame_owner);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -47,30 +45,20 @@ Ccsds415PoolObj_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
 static int
 Ccsds415PoolObj_init (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
 {
-  static char *kwlist[]
-      = { "code",    "n_receivers", "carrier_freq_hz", "fade_hold_s",
-          "threads", "refine",      "sample_rate",     "symbol_rate",
-          "frame",   "max_errors",  "target_errors",   "conf",
-          NULL };
-  PyObject          *code_obj          = NULL;
-  PyObject          *n_receivers_obj   = NULL;
-  unsigned long long n_receivers_raw   = 3;
-  double             carrier_freq_hz   = DP_CCSDS_415_FC_LO;
-  double             fade_hold_s       = DP_CCSDS_415_FADE_HOLD_S;
-  int                threads           = 0;
-  int                refine_raw        = true;
-  double             sample_rate       = DP_CCSDS_415_FS;
-  double             symbol_rate       = DP_CCSDS_415_SYM_TEST;
-  PyObject          *frame_obj         = NULL;
-  int                max_errors        = -1;
-  PyObject          *target_errors_obj = NULL;
-  unsigned long long target_errors_raw = DP_BER_TARGET_ERRORS;
-  double             conf              = DP_BER_CONF;
+  static char *kwlist[] = { "code",        "n_receivers", "carrier_freq_hz",
+                            "sample_rate", "symbol_rate", "threads",
+                            NULL };
+  PyObject    *code_obj = NULL;
+  PyObject    *n_receivers_obj       = NULL;
+  unsigned long long n_receivers_raw = 3;
+  double             carrier_freq_hz = DP_CCSDS_415_FC_LO;
+  double             sample_rate     = DP_CCSDS_415_FS;
+  double             symbol_rate     = DP_CCSDS_415_SYM_TEST;
+  int                threads         = 0;
 
-  if (!PyArg_ParseTupleAndKeywords (
-          args, kwds, "O|OddipddOiOd", kwlist, &code_obj, &n_receivers_obj,
-          &carrier_freq_hz, &fade_hold_s, &threads, &refine_raw, &sample_rate,
-          &symbol_rate, &frame_obj, &max_errors, &target_errors_obj, &conf))
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O|Odddi", kwlist, &code_obj,
+                                    &n_receivers_obj, &carrier_freq_hz,
+                                    &sample_rate, &symbol_rate, &threads))
     return -1;
   if (n_receivers_obj != NULL)
     {
@@ -91,64 +79,8 @@ Ccsds415PoolObj_init (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
         }
       Py_DECREF (_ix);
     }
-  size_t                     n_receivers = (size_t)n_receivers_raw;
-  bool                       refine      = (int)refine_raw;
-  const dp_wfm_frame_desc_t *frame       = NULL;
-  if (!frame_obj)
-    {
-      frame = dp_ccsds_415_frame_default ();
-    }
-  else if (frame_obj != Py_None)
-    {
-      PyObject *frame_cap = frame_obj;
-      Py_INCREF (frame_cap);
-      if (!PyCapsule_CheckExact (frame_cap))
-        {
-          Py_DECREF (frame_cap);
-          frame_cap = PyObject_GetAttrString (frame_obj, "_capsule");
-          if (!frame_cap)
-            {
-              if (!PyErr_ExceptionMatches (PyExc_AttributeError))
-                return -1;
-              PyErr_Clear ();
-              PyErr_Format (PyExc_TypeError,
-                            "frame must be the doppler.wfm.frame_desc capsule"
-                            " or an object exposing it as ._capsule,"
-                            " not %s",
-                            Py_TYPE (frame_obj)->tp_name);
-              return -1;
-            }
-        }
-      frame = (const dp_wfm_frame_desc_t *)PyCapsule_GetPointer (
-          frame_cap, "doppler.wfm.frame_desc");
-      Py_DECREF (frame_cap);
-      if (!frame)
-        return -1;
-    }
-  Py_XINCREF (frame_obj);
-  Py_XSETREF (self->_frame_owner, frame_obj);
-  if (target_errors_obj != NULL)
-    {
-      PyObject *_ix = PyNumber_Index (target_errors_obj);
-      if (_ix == NULL)
-        {
-          return -1;
-        }
-      target_errors_raw = PyLong_AsUnsignedLongLong (_ix);
-      if ((target_errors_raw == (unsigned long long)-1 && PyErr_Occurred ())
-          || target_errors_raw > (unsigned long long)SIZE_MAX)
-        {
-          PyErr_Format (
-              PyExc_OverflowError,
-              "target_errors: %S is out of range for size_t [0, %llu]", _ix,
-              (unsigned long long)SIZE_MAX);
-          Py_DECREF (_ix);
-          return -1;
-        }
-      Py_DECREF (_ix);
-    }
-  size_t         target_errors = (size_t)target_errors_raw;
-  const char    *_why          = NULL;
+  size_t         n_receivers = (size_t)n_receivers_raw;
+  const char    *_why        = NULL;
   PyArrayObject *code_arr
       = jm_array_arg (code_obj, NPY_UINT8, NPY_ARRAY_C_CONTIGUOUS, "code");
   if (!code_arr)
@@ -158,8 +90,7 @@ Ccsds415PoolObj_init (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
   size_t code_len = (size_t)PyArray_SIZE (code_arr);
   self->handle    = dp_async_dsss_pool_create_ccsds415 (
       (const uint8_t *)PyArray_DATA (code_arr), code_len, n_receivers,
-      carrier_freq_hz, fade_hold_s, threads, refine, sample_rate, symbol_rate,
-      frame, max_errors, target_errors, conf, &_why);
+      carrier_freq_hz, sample_rate, symbol_rate, threads, &_why);
   Py_DECREF (code_arr);
   if (!self->handle)
     {
@@ -3001,7 +2932,11 @@ static PyTypeObject Ccsds415PoolObjType = {
     "inverted.\n"
     "A released receiver forgets the sign, so the next signal it takes "
     "starts\n"
-    "without one.\n"
+    "without one. One is released when its symbol lock has been down for\n"
+    "#DP_CCSDS_415_FADE_HOLD_S, whatever its code lock says;\n"
+    "dp_async_dsss_pool_set_fade_hold_s() changes that time. For another "
+    "frame,\n"
+    "or any other setting, build an AsyncDsssPool.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -3011,38 +2946,17 @@ static PyTypeObject Ccsds415PoolObjType = {
     "    Receivers in the pool.\n"
     "carrier_freq_hz : float, default DP_CCSDS_415_FC_LO\n"
     "    The carrier, F_fwd, Hz: 2.2e9 to 2.8e9 at the point.\n"
-    "fade_hold_s : float, default DP_CCSDS_415_FADE_HOLD_S\n"
-    "    How long a receiver holds on when its signal disappears, in "
-    "seconds:\n"
-    "    0.3 by default. After that it lets go and is free for another "
-    "signal. 0\n"
-    "    never lets go.\n"
-    "threads : int, default 0\n"
-    "    Worker threads; 0 is the pool's own choice.\n"
-    "refine : bool, default True\n"
-    "    The refine stage on (true) or off.\n"
     "sample_rate : float, default DP_CCSDS_415_FS\n"
     "    The rate of the samples push() is fed, complex samples a second. "
     "The\n"
     "    error rate is measured at 11 MSa/s only.\n"
     "symbol_rate : float, default DP_CCSDS_415_SYM_TEST\n"
     "    Data symbols a second: 3,000, the rate the point is tested at, by\n"
-    "    default. It sets the design C/N0, 4 dB of Es/N0 at this rate. With\n"
-    "    refine on it takes about 1,450 to 3,100 at 2.2 GHz and 1,550 to "
-    "3,950\n"
-    "    at 2.8 GHz; without it the least is higher.\n"
-    "frame : Any, default dp_ccsds_415_frame_default ()\n"
-    "    What a frame of the signal looks like, a FrameDesc. The default is\n"
-    "    Ccsds415Frame(), one period of the point. None reads no frames, and\n"
-    "    leaves the symbols' sign unknown.\n"
-    "max_errors : int, default -1\n"
-    "    Leave it alone. Most wrong bits a frame's marker may have and still "
-    "be\n"
-    "    found; -1 works it out from the frame.\n"
-    "target_errors : int, default DP_BER_TARGET_ERRORS\n"
-    "    Leave it alone. Bad frames after which enough reads true.\n"
-    "conf : float, default DP_BER_CONF\n"
-    "    Leave it alone. Confidence of fer()'s interval.\n"
+    "    default. It sets the design C/N0, 4 dB of Es/N0 at this rate. It "
+    "takes\n"
+    "    about 1,450 to 3,100 at 2.2 GHz and 1,550 to 3,950 at 2.8 GHz.\n"
+    "threads : int, default 0\n"
+    "    Worker threads; 0 is the pool's own choice.\n"
     "\n"
     "Raises\n"
     "------\n"

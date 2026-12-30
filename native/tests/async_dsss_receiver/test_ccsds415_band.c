@@ -15,6 +15,7 @@
 #include "doppler/ccsds/ccsds_415.h"
 #include "doppler/ccsds/ccsds_415_frame.h"
 #include "dp_dsss_test.h"
+#include "dp_s415_test.h"
 #include "dp_test.h"
 #include <stdbool.h>
 #include <stdint.h>
@@ -32,9 +33,8 @@ main (void)
       const char                     *why = NULL;
       dp_async_dsss_receiver_state_t *rx
           = dp_async_dsss_receiver_create_ccsds415 (
-              code, DP_CCSDS_415_SF, (double)k * 1e7, 0.0, true,
-              DP_CCSDS_415_FS, true, DP_CCSDS_415_SYM_TEST,
-              dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
+              code, DP_CCSDS_415_SF, (double)k * 1e7, DP_CCSDS_415_FS,
+              DP_CCSDS_415_SYM_TEST, true, &why);
       if (!rx)
         printf ("  refused: %s\n", why ? why : "(no reason)");
       DP_CHECK (rx != NULL);
@@ -57,10 +57,13 @@ main (void)
                                              : -100.0);
         const char  *why = NULL;
         dp_async_dsss_receiver_state_t *rx
-            = dp_async_dsss_receiver_create_ccsds415 (
-                code, DP_CCSDS_415_SF, RATE[i].fc, 0.0, k != 4,
-                DP_CCSDS_415_FS, k != 5, sym, dp_ccsds_415_frame_default (),
-                -1, 0, 0.0, &why);
+            = k != 4
+                  ? dp_async_dsss_receiver_create_ccsds415 (
+                        code, DP_CCSDS_415_SF, RATE[i].fc, DP_CCSDS_415_FS,
+                        sym, k != 5, &why)
+                  : dp_s415_build (code, RATE[i].fc, DP_CCSDS_415_FADE_HOLD_S,
+                                   false, DP_CCSDS_415_FS, sym, true,
+                                   dp_ccsds_415_frame_default (), &why);
         DP_CHECK ((rx != NULL) == (k < 2));
         DP_CHECK (rx || why);
         dp_async_dsss_receiver_destroy (rx);

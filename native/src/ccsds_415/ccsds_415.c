@@ -93,8 +93,8 @@ refuse (const char **why, const char *sentence)
 
 int
 dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len, double carrier_freq_hz,
-                 double fade_hold_s, bool refine, double sample_rate,
-                 bool precompensated, double symbol_rate, const char **why)
+                 double sample_rate, double symbol_rate, bool precompensated,
+                 const char **why)
 {
   if (code_len != DP_CCSDS_415_SF)
     return refuse (why, "the code must be 1,023 chips: the point's Gold "
@@ -120,8 +120,6 @@ dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len, double carrier_freq_hz,
     return refuse (why, "carrier_freq_hz is above DP_CCSDS_415_RX_FC_MAX "
                         "(sample_rate x 21,216 / 31): its chip rate passes "
                         "sample_rate, so a chip is shorter than a sample");
-  if (!(fade_hold_s >= 0.0))
-    return refuse (why, "fade_hold_s must be >= 0");
   *a = (dp_ccsds_415_rx_t){
     .chip_rate   = chip_rate,
     .symbol_rate = symbol_rate,
@@ -144,12 +142,12 @@ dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len, double carrier_freq_hz,
     .refine_sequential         = false,
     .refine_max_n_blocks       = 100000,
     .carrier_freq_hz           = carrier_freq_hz,
-    .fade_hold_s               = fade_hold_s,
-    .reacquire                 = fade_hold_s > 0.0,
+    .fade_hold_s               = DP_CCSDS_415_FADE_HOLD_S,
+    .reacquire                 = true,
     .doppler_rate = precompensated
                         ? DP_CCSDS_415_R_ENV_HZ_S
                         : DP_CCSDS_415_RAW_RATE_PPM_S * 1e-6 * carrier_freq_hz,
-    .refine       = refine,
+    .refine       = true,
   };
   return 0;
 }

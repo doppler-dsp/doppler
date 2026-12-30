@@ -3509,11 +3509,12 @@ its own code phase and Doppler, so only a new search finds it.
     ([#4095](https://github.com/doppler-dsp/doppler/issues/4095)).
 
 **The 415.1 default is 0.3 s, with `reacquire` on**, on both links. A new signal waits
-for the old one to be let go, so the time is short. `fade_hold_s` of 0 turns the clock
-off and `reacquire` with it: `dp_ccsds_415_rx()` does that in one place, for a caller
-who wants a receiver that never lets go. `Ccsds415Pool` has the same two defaults.
-`AsyncDsssPool`'s stays 2 s, without `reacquire`: its controller frees a receiver and
-seeds it again.
+for the old one to be let go, so the time is short. `Ccsds415Pool` has the same two.
+Neither asks for them ([#4267](https://github.com/doppler-dsp/doppler/issues/4267)):
+they take the code and what varies on the link, the hold time is changed on the
+receiver, and a caller who wants one that never lets go builds an
+`AsyncDsssReceiver` with `fade_hold_s` 0 and `reacquire` off.
+`AsyncDsssReceiver` and `AsyncDsssPool` have the same two as their defaults.
 
 `validate_async_dsss_receiver_release --leaves` measures it at the 415.1-B-1 point: another
 signal at once, 0.3 s and 1 s after the first, the same one back after 50 ms to 1 s,

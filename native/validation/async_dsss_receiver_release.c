@@ -810,8 +810,7 @@ lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
   o->back_ms = INFINITY;
 
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
-      code, DP_CCSDS_415_SF, fc, DP_CCSDS_415_FADE_HOLD_S, true, fs, !raw,
-      DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
+      code, DP_CCSDS_415_SF, fc, fs, DP_CCSDS_415_SYM_TEST, !raw, NULL);
   DP_REQUIRE (rx != NULL && rx->reacquire);
   const double unc
       = raw ? DP_CCSDS_415_RAW_SPAN_PPM * 1e-6 * fc : DP_CCSDS_415_SPAN_HZ;
@@ -863,9 +862,7 @@ lv_draw (const uint8_t *code, double fc, double es, int raw, size_t row,
       tw.same = 1;
       tw.len  = (size_t)(fs / LV_PUSH) * LV_PUSH;
       tw.rx   = dp_async_dsss_receiver_create_ccsds415 (
-          code, DP_CCSDS_415_SF, fc, DP_CCSDS_415_FADE_HOLD_S, true, fs, !raw,
-          DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0,
-          NULL);
+          code, DP_CCSDS_415_SF, fc, fs, DP_CCSDS_415_SYM_TEST, !raw, NULL);
       DP_REQUIRE (tw.rx != NULL);
       tw.cap  = dp_async_dsss_receiver_steps_max_out (tw.rx, tw.len);
       tw.x    = dp_xmallocn (tw.len, sizeof *tw.x);
@@ -1277,10 +1274,9 @@ re_draw (const uint8_t *code, uint32_t draw, int off, size_t *n_bad)
   for (int i = 0; i < 4; i++)
     (void)dp_uni64 (&rng);
 
-  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
-      code, DP_CCSDS_415_SF, c.fc, off ? 0.0 : DP_CCSDS_415_FADE_HOLD_S, true,
-      fs, !c.raw, DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0,
-      0.0, NULL);
+  dp_async_dsss_receiver_state_t *rx = dp_s415_build (
+      code, c.fc, off ? 0.0 : DP_CCSDS_415_FADE_HOLD_S, true, fs,
+      DP_CCSDS_415_SYM_TEST, !c.raw, dp_ccsds_415_frame_default (), NULL);
   DP_REQUIRE (rx != NULL && rx->reacquire == !off);
 
   /* The plan. The straight lines stay in the range as long as a draw

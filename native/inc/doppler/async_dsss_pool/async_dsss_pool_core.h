@@ -452,6 +452,10 @@ extern "C"
    * (dp_async_dsss_receiver_configure_reference()). status().polarity_known
    * says when; until then its symbols may be inverted. A released receiver
    * forgets the sign, so the next signal it takes starts without one.
+   * One is released when its symbol lock has been down for
+   * #DP_CCSDS_415_FADE_HOLD_S, whatever its code lock says;
+   * dp_async_dsss_pool_set_fade_hold_s() changes that time. For another
+   * frame, or any other setting, build an AsyncDsssPool.
    *
    * @param code             The mission's spreading code, one chip a byte
    *                         (0/1): 1,023 chips. Any other length is refused.
@@ -461,27 +465,18 @@ extern "C"
    * @param carrier_freq_hz  The carrier, F_fwd: 2.2 to 2.8 GHz at the point;
    *                         built from DP_CCSDS_415_RX_FC_MIN() at @p symbol_rate to
    *                         #DP_CCSDS_415_RX_FC_MAX at @p sample_rate.
-   * @param fade_hold_s      A receiver whose symbol lock is down longer than
-   *                         this is released, whatever its code lock says; 0
-   *                         never releases one.
-   * @param threads          Worker threads; 0 is the pool's own choice.
-   * @param refine           The refine stage on (true) or off.
    * @param sample_rate      The rate of the samples push() is fed, complex
    *                         samples a second: 11 MSa/s (#DP_CCSDS_415_FS)
    *                         by default. The receivers' error rate is
    *                         measured at 11 MSa/s only.
    * @param symbol_rate      Data symbols a second; the point is tested at
    *                         #DP_CCSDS_415_SYM_TEST, the default. It sets the
-   *                         design C/N0, 4 dB of Es/N0 at this rate. The most is one a code
-   *                         period; the least is what the Doppler's rate
-   *                         leaves the loops: with refine on about 1,450
-   *                         to 3,100 at 2.2 GHz, and 1,550 to 3,950 at
-   *                         2.8 GHz. Without it the least is higher.
-   * @param frame            What a frame of the signal looks like; the
-   *                         default is dp_ccsds_415_frame_default(), one
-   *                         period of the point. NULL reads no frames.
-   * @param max_errors,target_errors,conf  Leave them alone. The frame
-   *                         reader's: dp_async_dsss_pool_create().
+   *                         design C/N0, 4 dB of Es/N0 at this rate. The
+   *                         most is one a code period; the least is what
+   *                         the Doppler's rate leaves the loops: about
+   *                         1,450 to 3,100 at 2.2 GHz, and 1,550 to 3,950
+   *                         at 2.8 GHz.
+   * @param threads          Worker threads; 0 is the pool's own choice.
    * @param why              Set to the refusal's sentence; may be NULL.
    * @return The pool, or NULL with @p why set: dp_ccsds_415_rx()'s
    *         refusals, @p n_receivers out of range, or @p threads < 0.
@@ -498,10 +493,8 @@ extern "C"
    */
   dp_async_dsss_pool_state_t *dp_async_dsss_pool_create_ccsds415 (
       const uint8_t *code, size_t code_len, size_t n_receivers,
-      double carrier_freq_hz, double fade_hold_s, int threads,
-      bool refine, double sample_rate, double symbol_rate,
-      const dp_wfm_frame_desc_t *frame, int max_errors, size_t target_errors,
-      double conf, const char **why);
+      double carrier_freq_hz, double sample_rate, double symbol_rate,
+      int threads, const char **why);
 
   /**
    * @brief Change how long each receiver holds on when its signal

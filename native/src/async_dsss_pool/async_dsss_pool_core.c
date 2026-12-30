@@ -185,15 +185,14 @@ dp_async_dsss_pool_create (
    dp_ccsds_415_rx()'s table, as dp_async_dsss_receiver_create_ccsds415()
    reads them, and a refusal names its cause. */
 dp_async_dsss_pool_state_t *
-dp_async_dsss_pool_create_ccsds415 (
-    const uint8_t *code, size_t code_len, size_t n_receivers,
-    double carrier_freq_hz, double fade_hold_s, int threads, bool refine,
-    double sample_rate, double symbol_rate, const dp_wfm_frame_desc_t *frame,
-    int max_errors, size_t target_errors, double conf, const char **why)
+dp_async_dsss_pool_create_ccsds415 (const uint8_t *code, size_t code_len,
+                                    size_t n_receivers, double carrier_freq_hz,
+                                    double sample_rate, double symbol_rate,
+                                    int threads, const char **why)
 {
   dp_ccsds_415_rx_t a;
-  if (dp_ccsds_415_rx (&a, code_len, carrier_freq_hz, fade_hold_s, refine,
-                       sample_rate, true, symbol_rate, why)
+  if (dp_ccsds_415_rx (&a, code_len, carrier_freq_hz, sample_rate, symbol_rate,
+                       true, why)
       != 0)
     return NULL;
   if (n_receivers < 1 || n_receivers > DP_ASYNC_DSSS_POOL_MAX_RECEIVERS)
@@ -216,8 +215,9 @@ dp_async_dsss_pool_create_ccsds415 (
       a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
       a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
       a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
-      a.fade_hold_s, a.reacquire, frame, a.doppler_rate, threads, a.refine,
-      max_errors, target_errors, conf, why);
+      a.fade_hold_s, a.reacquire, dp_ccsds_415_frame_default (),
+      a.doppler_rate, threads, a.refine, -1, DP_BER_TARGET_ERRORS, DP_BER_CONF,
+      why);
   if (!s)
     {
       /* A cause the pool names is passed on; most it does not name. */

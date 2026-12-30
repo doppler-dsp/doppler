@@ -211,9 +211,8 @@ _test_create_domain (void)
      Sabotage: hand the search the capped count -> 1, red. */
   {
     dp_async_dsss_pool_state_t *one = dp_async_dsss_pool_create_ccsds415 (
-        code, 1023, 1, DP_CCSDS_415_FC_LO, 0.3, 1, true, DP_CCSDS_415_FS,
-        DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0,
-        NULL);
+        code, 1023, 1, DP_CCSDS_415_FC_LO, DP_CCSDS_415_FS,
+        DP_CCSDS_415_SYM_TEST, 1, NULL);
     DP_REQUIRE (one != NULL);
     DP_REQUIRE (one->search->acq->search->coherent_bins > 1);
     DP_REQUIRE (dp_async_dsss_pool_set_threads (one, 8) == DP_OK);
@@ -1710,8 +1709,7 @@ _test_the_search_knows_its_dwell (void)
   for (size_t c = 0; c < 2; c++)
     {
       dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
-          code, 1023, 1, fc[c], 0.3, 1, true, DP_CCSDS_415_FS,
-          DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0,
+          code, 1023, 1, fc[c], DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST, 1,
           NULL);
       DP_REQUIRE (p != NULL);
       DP_REQUIRE (p->search->srch_rs != NULL);
@@ -2566,9 +2564,8 @@ _test_a_pool_of_a_code_is_the_415_pool (void)
   dp_dsss_gold_1023 (code);
   dp_async_dsss_pool_state_t *p = _pool_of_a_code (code, 3, 1);
   dp_async_dsss_pool_state_t *v = dp_async_dsss_pool_create_ccsds415 (
-      code, 1023, 3, DP_CCSDS_415_FC_LO, DP_CCSDS_415_FADE_HOLD_S, 1, true,
-      DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (),
-      -1, DP_BER_TARGET_ERRORS, DP_BER_CONF, NULL);
+      code, 1023, 3, DP_CCSDS_415_FC_LO, DP_CCSDS_415_FS,
+      DP_CCSDS_415_SYM_TEST, 1, NULL);
   DP_REQUIRE (p && v);
   const size_t n = dp_async_dsss_pool_state_bytes (v);
   DP_REQUIRE (dp_async_dsss_pool_state_bytes (p) == n);
@@ -3344,7 +3341,8 @@ _ghost_census (uint32_t a, uint32_t b)
    back from each of them, is the table's. The pool view makes its own
    call into dp_async_dsss_pool_create(), so a slip there (pfa and pd
    swapped, reacquire for differential) shows only here: a state blob
-   carries neither. Both carriers, refine on and off, two symbol rates.
+   carries neither. Both carriers, two symbol rates, and with the refine off
+   the pool the tests build from the changed table (dp_s415_build_pool()).
    Sabotage: the pool passes false for the table's reacquire -> red; it reads
    the table at 3,000 symbols a second whatever it was given -> red. */
 static int
@@ -3357,16 +3355,22 @@ _test_the_ccsds415_pool_is_the_point (void)
     {
       const size_t      f      = k % 2;
       const bool        refine = k / 2 % 2;
-      const double      fs  = 1e6 * (double)(10 + k / 4 % 3); /* 10, 11, 12 */
-      const double      sym = k < 12 ? 3000.0 : 2000.0;
+      const double      fs   = 1e6 * (double)(10 + k / 4 % 3); /* 10, 11, 12 */
+      const double      sym  = k < 12 ? 3000.0 : 2000.0;
+      const double      hold = refine ? DP_CCSDS_415_FADE_HOLD_S : 0.4;
       dp_ccsds_415_rx_t a;
-      DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fcs[f], 0.4, refine,
-                                   fs, true, sym, NULL)
+      DP_REQUIRE ((refine ? dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fcs[f], fs,
+                                             sym, true, NULL)
+                          : dp_s415_table (&a, fcs[f], hold, false, fs, sym,
+                                           true, NULL))
                   == 0);
-      dp_s415_table_is_expected (&a, fcs[f], 0.4, refine, fs, sym);
-      dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
-          code, DP_CCSDS_415_SF, 2, fcs[f], 0.4, 1, refine, fs, sym,
-          dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
+      dp_s415_table_is_expected (&a, fcs[f], hold, refine, fs, sym);
+      dp_async_dsss_pool_state_t *p
+          = refine
+                ? dp_async_dsss_pool_create_ccsds415 (code, DP_CCSDS_415_SF, 2,
+                                                      fcs[f], fs, sym, 1, NULL)
+                : dp_s415_build_pool (code, 2, fcs[f], hold, false, fs, sym, 1,
+                                      dp_ccsds_415_frame_default (), NULL);
       DP_REQUIRE (p);
       for (size_t i = 0; i < p->n_receivers; i++)
         dp_s415_rx_is_the_table (p->rx[i], &a);
@@ -3581,8 +3585,8 @@ _test_a_415_pool_lets_go_with_the_code_flag_up (void)
   uint8_t      code[DP_CCSDS_415_SF];
   dp_dsss_gold_1023 (code);
   dp_ccsds_415_rx_t a;
-  DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, hold_s, true, fs, true,
-                               DP_CCSDS_415_SYM_TEST, NULL)
+  DP_REQUIRE (dp_s415_table (&a, fc, hold_s, true, fs, DP_CCSDS_415_SYM_TEST,
+                             true, NULL)
               == 0);
   dp_async_dsss_pool_state_t *p[N_POOL];
   p[POOL]     = dp_s415_pool (code, fc, 1, hold_s, 1);
@@ -3785,9 +3789,9 @@ _test_a_pool_refuses_a_rate_it_cannot_follow (void)
   uint8_t code[DP_CCSDS_415_SF];
   dp_dsss_gold_1023 (code);
   dp_ccsds_415_rx_t a;
-  DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, 0.4,
-                               true, DP_CCSDS_415_FS, false,
-                               DP_CCSDS_415_SYM_TEST, NULL)
+  DP_REQUIRE (dp_s415_table (&a, DP_CCSDS_415_FC_LO, 0.4, true,
+                             DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST, false,
+                             NULL)
               == 0);
   const double top = dp_async_dsss_receiver_max_doppler_rate (
       a.cn0_dbhz, a.chip_rate, DP_CCSDS_415_SF, true);
@@ -3813,10 +3817,9 @@ _test_a_pool_refuses_a_rate_it_cannot_follow (void)
             why && strstr (why, "AsyncDsssReceiver with refine on for each"));
       dp_async_dsss_pool_destroy (p);
     }
-  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
-      code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, 0.4, true, DP_CCSDS_415_FS,
-      false, DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0,
-      NULL);
+  dp_async_dsss_receiver_state_t *rx = dp_s415_build (
+      code, DP_CCSDS_415_FC_LO, 0.4, true, DP_CCSDS_415_FS,
+      DP_CCSDS_415_SYM_TEST, false, dp_ccsds_415_frame_default (), NULL);
   DP_CHECK (rx != NULL);
   dp_async_dsss_receiver_destroy (rx);
   return 0;
@@ -3825,7 +3828,7 @@ _test_a_pool_refuses_a_rate_it_cannot_follow (void)
 /* Ccsds415Pool's refusals, in C (#3267, P29): each returns NULL with @p why
    naming its own cause, and a NULL @p why is allowed. The cases are the
    table's (a code that is not 1,023 chips, a carrier past either edge, a
-   negative fade_hold_s), the receiver count out of 1 to MAX, and a
+   sample rate of 0), the receiver count out of 1 to MAX, and a
    negative thread count. Each row's sentence is matched on a phrase only
    its cause's sentence holds, so a refusal reporting another cause is red.
    Sabotage: drop the threads < 0 check -> the -1 row builds a pool; swap
@@ -3838,33 +3841,27 @@ _test_the_ccsds415_pool_refuses_with_its_cause (void)
   static const struct
   {
     size_t      code_len, n_rx;
-    double      fc, lost;
+    double      fc;
     int         threads;
     double      fs;
     const char *phrase;
   } rows[] = {
-    { 1022, 2, DP_CCSDS_415_FC_LO, 0.4, 1, 11e6, "1,023 chips" },
-    { DP_CCSDS_415_SF, 2, 2.0e9, 0.4, 1, 11e6,
-      "below DP_CCSDS_415_RX_FC_MIN" },
-    { DP_CCSDS_415_SF, 2, 8.0e9, 0.4, 1, 11e6,
-      "above DP_CCSDS_415_RX_FC_MAX" },
-    { DP_CCSDS_415_SF, 2, 7.0e9, 0.4, 1, 10e6,
-      "above DP_CCSDS_415_RX_FC_MAX" },
-    { DP_CCSDS_415_SF, 2, DP_CCSDS_415_FC_LO, 0.4, 1, 0.0,
-      "sample_rate must be" },
-    { DP_CCSDS_415_SF, 2, DP_CCSDS_415_FC_LO, -1.0, 1, 11e6, "fade_hold_s" },
-    { DP_CCSDS_415_SF, 0, DP_CCSDS_415_FC_LO, 0.4, 1, 11e6, "n_receivers" },
+    { 1022, 2, DP_CCSDS_415_FC_LO, 1, 11e6, "1,023 chips" },
+    { DP_CCSDS_415_SF, 2, 2.0e9, 1, 11e6, "below DP_CCSDS_415_RX_FC_MIN" },
+    { DP_CCSDS_415_SF, 2, 8.0e9, 1, 11e6, "above DP_CCSDS_415_RX_FC_MAX" },
+    { DP_CCSDS_415_SF, 2, 7.0e9, 1, 10e6, "above DP_CCSDS_415_RX_FC_MAX" },
+    { DP_CCSDS_415_SF, 2, DP_CCSDS_415_FC_LO, 1, 0.0, "sample_rate must be" },
+    { DP_CCSDS_415_SF, 0, DP_CCSDS_415_FC_LO, 1, 11e6, "n_receivers" },
     { DP_CCSDS_415_SF, DP_ASYNC_DSSS_POOL_MAX_RECEIVERS + 1,
-      DP_CCSDS_415_FC_LO, 0.4, 1, 11e6, "n_receivers" },
-    { DP_CCSDS_415_SF, 2, DP_CCSDS_415_FC_LO, 0.4, -1, 11e6, "threads" },
+      DP_CCSDS_415_FC_LO, 1, 11e6, "n_receivers" },
+    { DP_CCSDS_415_SF, 2, DP_CCSDS_415_FC_LO, -1, 11e6, "threads" },
   };
   for (size_t k = 0; k < sizeof rows / sizeof rows[0]; k++)
     {
       const char                 *why = NULL;
       dp_async_dsss_pool_state_t *p   = dp_async_dsss_pool_create_ccsds415 (
-          code, rows[k].code_len, rows[k].n_rx, rows[k].fc, rows[k].lost,
-          rows[k].threads, true, rows[k].fs, DP_CCSDS_415_SYM_TEST,
-          dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
+          code, rows[k].code_len, rows[k].n_rx, rows[k].fc, rows[k].fs,
+          DP_CCSDS_415_SYM_TEST, rows[k].threads, &why);
       if (p || !why || !strstr (why, rows[k].phrase))
         DP_TEST_ERR ("row %zu: %s\n", k, why ? why : "(why unset)");
       DP_CHECK_MSG (p == NULL, "the pool view refuses");
@@ -3873,11 +3870,14 @@ _test_the_ccsds415_pool_refuses_with_its_cause (void)
       dp_async_dsss_pool_destroy (p);
       DP_CHECK (dp_async_dsss_pool_create_ccsds415 (
                     code, rows[k].code_len, rows[k].n_rx, rows[k].fc,
-                    rows[k].lost, rows[k].threads, true, rows[k].fs,
-                    DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1,
-                    0, 0.0, NULL)
+                    rows[k].fs, DP_CCSDS_415_SYM_TEST, rows[k].threads, NULL)
                 == NULL);
     }
+  /* The hold time is not the view's to give: the pool refuses a bad one. */
+  DP_CHECK (dp_s415_build_pool (code, 2, DP_CCSDS_415_FC_LO, -1.0, true, 11e6,
+                                DP_CCSDS_415_SYM_TEST, 1,
+                                dp_ccsds_415_frame_default (), NULL)
+            == NULL);
   return 0;
 }
 
@@ -3909,9 +3909,8 @@ _test_the_ccsds415_pool_out_of_memory (void)
     {
       dp_alloc_fail_at              = 1000000000L;
       dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
-          code, sizeof code, 2, DP_CCSDS_415_FC_LO, 0.3, 1, true,
-          DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST,
-          dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL);
+          code, sizeof code, 2, DP_CCSDS_415_FC_LO, DP_CCSDS_415_FS,
+          DP_CCSDS_415_SYM_TEST, 1, NULL);
       total            = 1000000000L - dp_alloc_fail_at;
       dp_alloc_fail_at = -1;
       DP_REQUIRE (p != NULL);
@@ -3932,9 +3931,8 @@ _test_the_ccsds415_pool_out_of_memory (void)
               (void)setrlimit (RLIMIT_CORE, &none);
               dp_alloc_fail_at = k;
               _exit (dp_async_dsss_pool_create_ccsds415 (
-                         code, sizeof code, 2, DP_CCSDS_415_FC_LO, 0.3, 1,
-                         true, DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST,
-                         dp_ccsds_415_frame_default (), -1, 0, 0.0, NULL)
+                         code, sizeof code, 2, DP_CCSDS_415_FC_LO,
+                         DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST, 1, NULL)
                              == NULL
                          ? 0
                          : 1);
@@ -3949,9 +3947,8 @@ _test_the_ccsds415_pool_out_of_memory (void)
       const long  before            = dp_alloc_live;
       dp_alloc_fail_at              = k;
       dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
-          code, sizeof code, 2, DP_CCSDS_415_FC_LO, 0.3, 1, true,
-          DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST,
-          dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
+          code, sizeof code, 2, DP_CCSDS_415_FC_LO, DP_CCSDS_415_FS,
+          DP_CCSDS_415_SYM_TEST, 1, &why);
       const int hit    = dp_alloc_fail_at == -1;
       dp_alloc_fail_at = -1;
       const long left  = dp_alloc_live - before;
@@ -4155,9 +4152,15 @@ _test_the_ccsds415_pool_takes_these_symbol_rates (void)
                               : k & 1        ? 100.0
                                              : -100.0);
         const char  *why = NULL;
-        dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
-            code, 1023, 1, RATE[i].fc, 0.3, 1, k != 4, DP_CCSDS_415_FS, sym,
-            dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
+        dp_async_dsss_pool_state_t *p
+            = k != 4
+                  ? dp_async_dsss_pool_create_ccsds415 (
+                        code, 1023, 1, RATE[i].fc, DP_CCSDS_415_FS, sym, 1,
+                        &why)
+                  : dp_s415_build_pool (code, 1, RATE[i].fc,
+                                        DP_CCSDS_415_FADE_HOLD_S, false,
+                                        DP_CCSDS_415_FS, sym, 1,
+                                        dp_ccsds_415_frame_default (), &why);
         DP_CHECK ((p != NULL) == (k < 2));
         DP_CHECK (p || why);
         dp_async_dsss_pool_destroy (p);

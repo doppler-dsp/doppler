@@ -615,7 +615,7 @@ The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits retired with 
 | PASS | the carrier detector's slope is 0.81 of the loop's design or more, and that limit counts on 0.8 |
 | PASS | a third-order start on the steepest rate the refine leaves out locks: none of 900 lost, with up to 1.00 of the loop's start budget used |
 | PASS | without pre-compensation, over the peak of the steepest pass, 240 runs of a minute at 4 and 10 dB are all `locked` within 20 s and stay so to the end with no slip, 60 a cell; with the loop's rate taken away none of 40 is |
-| PASS | precompensated=False with refine off is refused, and the error says to turn refine on |
+| PASS | an `AsyncDsssReceiver` for the Doppler of a whole pass with refine off is refused, and the error says to turn refine on |
 | PASS | [2.2 GHz 4 dB] the error rate is a result: settled, aligned, 3724 errors, and its EVM, M2M4 and theory cross-checks agree |
 | PASS | [2.2 GHz 4 dB] the error rate is not below the BPSK bound (the upper limit of its interval, 2.15e-02 on data symbols, reaches 1.25e-02) |
 | PASS | [2.2 GHz 4 dB] on data symbols the receiver is within 1 dB of the BPSK bound: 0.81 dB, at most 0.89 dB at 99% confidence |

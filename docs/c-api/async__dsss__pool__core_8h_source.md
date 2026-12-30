@@ -132,10 +132,8 @@ extern "C"
 
   dp_async_dsss_pool_state_t *dp_async_dsss_pool_create_ccsds415 (
       const uint8_t *code, size_t code_len, size_t n_receivers,
-      double carrier_freq_hz, double fade_hold_s, int threads,
-      bool refine, double sample_rate, double symbol_rate,
-      const dp_wfm_frame_desc_t *frame, int max_errors, size_t target_errors,
-      double conf, const char **why);
+      double carrier_freq_hz, double sample_rate, double symbol_rate,
+      int threads, const char **why);
 
   int dp_async_dsss_pool_set_fade_hold_s (dp_async_dsss_pool_state_t *state,
                                           double fade_hold_s);

@@ -404,9 +404,7 @@ do nothing; a count that climbs while nothing is tracked is a search looking at
 noise. The check is not perfect. It can refuse a real signal, seldom at the
 C/N0 you designed for and more often below it; the search then looks for it
 again. And noise passes it now and then: that detection is tracked until the
-receiver has gone `fade_hold_s` without a lock. `Ccsds415Receiver` sets that to
-0.3 s. On `AsyncDsssReceiver` it is 0 by default, which never lets go, so set
-it. How long the dwell is, how often a false detection happens and how often
+receiver has gone `fade_hold_s` without a lock, 0.3 s by default. How long the dwell is, how often a false detection happens and how often
 one gets through are measured in
 [section 2.4 of the validation report](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone). With
 `refine=False` nothing confirms a detection: every one is tracked, until the
@@ -421,16 +419,16 @@ which needs neither.
 
 - **`fade_hold_s` is how long it waits.** A shorter time finds the next signal
     sooner. A longer one rides out longer dropouts on the same signal.
-- **`fade_hold_s=0` never lets go.** The receiver then stays on what it had until
-    you call `reset()`.
+- **Set it on the receiver**, at any time: `rx.fade_hold_s = 0.1`.
+- **To never let go,** build an `AsyncDsssReceiver` with `fade_hold_s=0` and
+    `reacquire=False`. It then stays on what it had until you call `reset()`.
 - **A stretch with no data is not a loss.** The receiver stays on the signal.
-- **On `AsyncDsssReceiver`** pass both `fade_hold_s` and `reacquire=True` for the
-    same behavior. Without `reacquire` the receiver stops in the `lost` state and
-    waits for `reset()`.
+- **On `AsyncDsssReceiver`** `reacquire=False` with a `fade_hold_s` above 0 stops
+    the receiver in the `lost` state, where it waits for `reset()`.
 
 **A short dropout does not lose the signal.** While both lock flags are down the
 receiver keeps its place in the code and picks the signal up when it returns
-within `fade_hold_s`. With that at 0, `Ccsds415Receiver` got all of 1,000
+within `fade_hold_s`. With that at 0, a receiver at the 415 point got all of 1,000
 one-second dropouts back at the lowest C/N0 it is designed for, 4 dB Es/N0.
 There is nothing to call, but two things decide whether a dropout is ridden
 out:
@@ -805,16 +803,21 @@ rx_12 = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, sample_rate=12e6)
 
 **Both are designed for the weakest signal to decode**, 4 dB Es/N0 at this point.
 
-**The defaults are what is certified.** Every setting stays open. Any other value works, but
-nobody has certified it:
+**They ask only for what varies on this link:** the code, the carrier, the capture's rate,
+the symbol rate, for the receiver whether the transmitter is pre-compensated, and for the pool
+how many receivers and threads. The rest is filled in: the hold time of 0.3 s, the refine stage
+on, and the 415 frame. For another frame, or any other setting, build an
+`AsyncDsssReceiver` or an `AsyncDsssPool`: given only the code, it is the same receiver, and it
+takes them all.
+
+**The defaults are what is certified.** Any other value works, but nobody has certified it:
 
 | setting           | certified at                             |
 | ----------------- | ---------------------------------------- |
 | `carrier_freq_hz` | 2.2 and 2.8 GHz                          |
 | `sample_rate`     | 11 MSa/s; the error rate at 12 MSa/s too |
 | `precompensated`  | both: set it to match the transmitter    |
-| `fade_hold_s`     | 0.3 s                                    |
-| `refine`          | on                                       |
+| `fade_hold_s`     | 0.3 s; set it on the receiver            |
 
 The `configure_..._raw` methods are outside it. What was run, how often, and what each run has to
 show is in [the certification's table](../design/async-dsss-receiver.md#415-the-certification-of-the-two-links).
@@ -914,7 +917,7 @@ strong signal goes. Seeded by hand on a sidelobe, a receiver was held in nearly 
 left to its own search, a pool took one in 0 of 120
 ([section 8.2 of the design](../design/async-dsss-receiver.md#82-the-near-far-limit-declared)).
 If you expect one signal far stronger than the rest, give the pool a receiver
-to spare, and set `fade_hold_s`: at 0 a receiver is never freed. A rule
+to spare, and leave its `fade_hold_s` above 0: at 0 a receiver is never freed. A rule
 that finds these ghosts is
 [#3263](https://github.com/doppler-dsp/doppler/issues/3263).
 
@@ -959,8 +962,19 @@ had other defaults. What to write now:
 | `fade_hold_s=0`, `reacquire=False`            | defaults 0.3 s and True: it lets go and searches again     |
 | C: `double code_only_s`                       | `const dp_wfm_frame_desc_t *frame`, NULL for none          |
 | C: the last argument                          | `max_errors`, `target_errors`, `conf` more: -1, 0, 0       |
-| C: `dp_ccsds_415_cn0 (es)`, `_point (fc, fs)` | `symbol_rate` last; `dp_ccsds_415_rx()` before `why`       |
+| C: `dp_ccsds_415_cn0 (es)`, `_point (fc, fs)` | `symbol_rate` last                                         |
 | C: `DP_CCSDS_415_RX_FC_MIN`                   | `DP_CCSDS_415_RX_FC_MIN (symbol_rate)`                     |
+
+`Ccsds415Receiver` and `Ccsds415Pool` ask only for what varies on their link. What they no
+longer take they fill in:
+
+| before                                    | now                                                              |
+| ----------------------------------------- | ---------------------------------------------------------------- |
+| `Ccsds415Receiver(code, fade_hold_s=0.1)` | `rx = Ccsds415Receiver(code)`, then `rx.fade_hold_s = 0.1`       |
+| `fade_hold_s=0`                           | `AsyncDsssReceiver(code, fade_hold_s=0, reacquire=False)`        |
+| `refine=`, `frame=`, `max_errors=`        | `AsyncDsssReceiver` or `AsyncDsssPool`, which take them          |
+| `target_errors=`, `conf=`                 | the same                                                         |
+| C: `dp_ccsds_415_rx()`                    | `sample_rate`, `symbol_rate`, `precompensated` after the carrier |
 
 Every number given at the create reads back as a property, and `fade_hold_s`
 can be set while the receiver runs.

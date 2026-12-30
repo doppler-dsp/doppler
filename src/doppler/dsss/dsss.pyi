@@ -4452,7 +4452,11 @@ class Ccsds415Receiver:
     dp_ccsds_415_chip_rate() at carrier_freq_hz. It is the receiver the
     harnesses measure at this point
     (docs/design/async-dsss-receiver-measurements.md), the loss by
-    `validate_async_dsss_receiver_ber`.
+    `validate_async_dsss_receiver_ber`. It reads the point's frame,
+    dp_ccsds_415_frame_default(), and holds on for #DP_CCSDS_415_FADE_HOLD_S
+    when the signal disappears, then searches again by itself;
+    dp_async_dsss_receiver_set_fade_hold_s() changes that time. For another
+    frame, or any other setting, build an AsyncDsssReceiver.
 
     Parameters
     ----------
@@ -4463,36 +4467,18 @@ class Ccsds415Receiver:
         rate (F_fwd x 31 / 21216). Built from about 2.1004 GHz
         (DP_CCSDS_415_RX_FC_MIN) at 3,000 symbols a second to where the chip
         rate reaches sample_rate, about 7.528 GHz at 11 MSa/s.
-    fade_hold_s : float, default DP_CCSDS_415_FADE_HOLD_S
-        How long to hold on when the signal disappears, in seconds: 0.3 by
-        default. After that the receiver lets go and searches again. 0 never
-        lets go.
-    refine : bool, default True
-        The refine stage on (true) or off.
     sample_rate : float, default DP_CCSDS_415_FS
         The rate of the samples steps() is fed, complex samples a second. The
         error rate is measured at 11 and 12 MSa/s.
+    symbol_rate : float, default DP_CCSDS_415_SYM_TEST
+        Data symbols a second: 3,000, the rate the point is tested at, by
+        default. It sets the design C/N0, 4 dB of Es/N0 at this rate. With a
+        pre-compensated signal it takes about 300 to 3,100 at 2.2 GHz and 350
+        to 3,950 at 2.8 GHz; without pre-compensation the least is higher.
     precompensated : bool, default True
         The transmitter takes the pass's Doppler out (true). False builds for
         the whole Doppler of a pass from 350 km up, 25.51 ppm of the carrier
         moving 0.607 ppm a second, with no oscillator error in it.
-    symbol_rate : float, default DP_CCSDS_415_SYM_TEST
-        Data symbols a second: 3,000, the rate the point is tested at, by
-        default. It sets the design C/N0, 4 dB of Es/N0 at this rate. With
-        refine on and a pre-compensated signal it takes about 300 to 3,100 at
-        2.2 GHz and 350 to 3,950 at 2.8 GHz; without either the least is
-        higher.
-    frame : Any, default dp_ccsds_415_frame_default ()
-        What a frame of the signal looks like, a FrameDesc. The default is
-        Ccsds415Frame(), one period of the point. None reads no frames, and
-        leaves the symbols' sign unknown.
-    max_errors : int, default -1
-        Leave it alone. Most wrong bits a frame's marker may have and still be
-        found; -1 works it out from the frame.
-    target_errors : int, default DP_BER_TARGET_ERRORS
-        Leave it alone. Bad frames after which enough reads true.
-    conf : float, default DP_BER_CONF
-        Leave it alone. Confidence of fer()'s interval.
 
     Raises
     ------
@@ -4519,15 +4505,9 @@ class Ccsds415Receiver:
         self,
         code: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
         carrier_freq_hz: float = ...,
-        fade_hold_s: float = ...,
-        refine: bool = True,
         sample_rate: float = ...,
-        precompensated: bool = True,
         symbol_rate: float = ...,
-        frame: object | None = ...,
-        max_errors: int = -1,
-        target_errors: int = ...,
-        conf: float = ...,
+        precompensated: bool = True,
     ) -> None: ...
     def steps(
         self,
@@ -7340,7 +7320,10 @@ class Ccsds415Pool:
     code-only window (dp_async_dsss_receiver_configure_reference()).
     status().polarity_known says when; until then its symbols may be inverted.
     A released receiver forgets the sign, so the next signal it takes starts
-    without one.
+    without one. One is released when its symbol lock has been down for
+    #DP_CCSDS_415_FADE_HOLD_S, whatever its code lock says;
+    dp_async_dsss_pool_set_fade_hold_s() changes that time. For another frame,
+    or any other setting, build an AsyncDsssPool.
 
     Parameters
     ----------
@@ -7350,33 +7333,15 @@ class Ccsds415Pool:
         Receivers in the pool.
     carrier_freq_hz : float, default DP_CCSDS_415_FC_LO
         The carrier, F_fwd, Hz: 2.2e9 to 2.8e9 at the point.
-    fade_hold_s : float, default DP_CCSDS_415_FADE_HOLD_S
-        How long a receiver holds on when its signal disappears, in seconds:
-        0.3 by default. After that it lets go and is free for another signal. 0
-        never lets go.
-    threads : int, default 0
-        Worker threads; 0 is the pool's own choice.
-    refine : bool, default True
-        The refine stage on (true) or off.
     sample_rate : float, default DP_CCSDS_415_FS
         The rate of the samples push() is fed, complex samples a second. The
         error rate is measured at 11 MSa/s only.
     symbol_rate : float, default DP_CCSDS_415_SYM_TEST
         Data symbols a second: 3,000, the rate the point is tested at, by
-        default. It sets the design C/N0, 4 dB of Es/N0 at this rate. With
-        refine on it takes about 1,450 to 3,100 at 2.2 GHz and 1,550 to 3,950
-        at 2.8 GHz; without it the least is higher.
-    frame : Any, default dp_ccsds_415_frame_default ()
-        What a frame of the signal looks like, a FrameDesc. The default is
-        Ccsds415Frame(), one period of the point. None reads no frames, and
-        leaves the symbols' sign unknown.
-    max_errors : int, default -1
-        Leave it alone. Most wrong bits a frame's marker may have and still be
-        found; -1 works it out from the frame.
-    target_errors : int, default DP_BER_TARGET_ERRORS
-        Leave it alone. Bad frames after which enough reads true.
-    conf : float, default DP_BER_CONF
-        Leave it alone. Confidence of fer()'s interval.
+        default. It sets the design C/N0, 4 dB of Es/N0 at this rate. It takes
+        about 1,450 to 3,100 at 2.2 GHz and 1,550 to 3,950 at 2.8 GHz.
+    threads : int, default 0
+        Worker threads; 0 is the pool's own choice.
 
     Raises
     ------
@@ -7402,15 +7367,9 @@ class Ccsds415Pool:
         code: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
         n_receivers: int = 3,
         carrier_freq_hz: float = ...,
-        fade_hold_s: float = ...,
-        threads: int = 0,
-        refine: bool = True,
         sample_rate: float = ...,
         symbol_rate: float = ...,
-        frame: object | None = ...,
-        max_errors: int = -1,
-        target_errors: int = ...,
-        conf: float = ...,
+        threads: int = 0,
     ) -> None: ...
     def push(self, x: npt.NDArray[np.complex64]) -> int:
         """Step every receiver on one block, running the controller at every

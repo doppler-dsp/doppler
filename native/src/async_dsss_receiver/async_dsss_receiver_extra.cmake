@@ -48,7 +48,7 @@ target_link_libraries(test_adr_telemetry_oom PRIVATE
     mpsk_receiver_core ddc_core hbdecim_r2c_core ddcr_core ratesync_core
     symsync_core timing_est_core nco_core farrow_core pn_core
     doppler_channel_core
-    ccsds_415_core
+    ccsds_415_core ccsds_415_frame_core dp_once_core
     correlation_core
     frame_reader_core frame_meter_core wfm_frame_core ccsds_tm_core conv_core
     rs_core

@@ -225,7 +225,7 @@ double dp_ccsds_415_rx_t::fade_hold_s;
 
 
 
-The caller's. 
+DP\_CCSDS\_415\_FADE\_HOLD\_S. 
 
 
         
@@ -293,7 +293,7 @@ bool dp_ccsds_415_rx_t::reacquire;
 
 
 
-true, unless fade\_hold\_s is 0. 
+true: after that it searches again. 
 
 
         
@@ -310,7 +310,7 @@ bool dp_ccsds_415_rx_t::refine;
 
 
 
-The caller's. 
+true. 
 
 
         

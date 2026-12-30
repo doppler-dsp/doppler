@@ -338,14 +338,14 @@ main (void)
                       (float)(ESN0_DB - 10.0 * log10 (FS / SYM_RATE)), 1.0f));
   DP_REQUIRE_FMT (em && awg, "the emitter and the noise open");
 
-  /* The receiver. The release rule is armed by the hold time; the
-     refine stage is on, as it is by default in Python. */
+  /* The receiver. It lets go once its symbol lock has been down for the hold
+     time, which this example makes shorter than the 0.3 s it comes with. */
   const char                     *why = NULL;
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
-      code, SF, CARRIER_HZ, FADE_HOLD_S, true, FS, true, DP_CCSDS_415_SYM_TEST,
-      dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
-  DP_REQUIRE_FMT (rx != NULL, "the receiver opens: %s",
-                  why ? why : "no reason given");
+      code, SF, CARRIER_HZ, FS, DP_CCSDS_415_SYM_TEST, true, &why);
+  DP_REQUIRE_FMT (
+      rx && dp_async_dsss_receiver_set_fade_hold_s (rx, FADE_HOLD_S) == DP_OK,
+      "the receiver opens: %s", why ? why : "no reason given");
 
   /* The telemetry. set_telemetry() registers every probe the receiver and
      its loops publish, under "rx."; the memory capture opens after it, since

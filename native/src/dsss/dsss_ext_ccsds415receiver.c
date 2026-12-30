@@ -18,7 +18,6 @@ typedef struct
   PyObject_HEAD dp_async_dsss_receiver_state_t *handle;
   jm_inflight_t _jm_inflight; /* gh-2272: GIL-free calls running */
   PyObject     *_jm_retain_set_telemetry_tlm; /* keeps tlm's owner alive */
-  PyObject     *_frame_owner;
 } Ccsds415ReceiverObject;
 
 static void
@@ -28,7 +27,6 @@ Ccsds415ReceiverObj_dealloc (Ccsds415ReceiverObject *self)
     dp_async_dsss_receiver_destroy (self->handle);
   jm_inflight_free (&self->_jm_inflight);
   Py_XDECREF (self->_jm_retain_set_telemetry_tlm);
-  Py_XDECREF (self->_frame_owner);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -49,86 +47,20 @@ static int
 Ccsds415ReceiverObj_init (Ccsds415ReceiverObject *self, PyObject *args,
                           PyObject *kwds)
 {
-  static char *kwlist[]
-      = { "code",        "carrier_freq_hz", "fade_hold_s", "refine",
-          "sample_rate", "precompensated",  "symbol_rate", "frame",
-          "max_errors",  "target_errors",   "conf",        NULL };
-  PyObject          *code_obj           = NULL;
-  double             carrier_freq_hz    = DP_CCSDS_415_FC_LO;
-  double             fade_hold_s        = DP_CCSDS_415_FADE_HOLD_S;
-  int                refine_raw         = true;
-  double             sample_rate        = DP_CCSDS_415_FS;
-  int                precompensated_raw = true;
-  double             symbol_rate        = DP_CCSDS_415_SYM_TEST;
-  PyObject          *frame_obj          = NULL;
-  int                max_errors         = -1;
-  PyObject          *target_errors_obj  = NULL;
-  unsigned long long target_errors_raw  = DP_BER_TARGET_ERRORS;
-  double             conf               = DP_BER_CONF;
+  static char *kwlist[] = { "code",        "carrier_freq_hz", "sample_rate",
+                            "symbol_rate", "precompensated",  NULL };
+  PyObject    *code_obj = NULL;
+  double       carrier_freq_hz    = DP_CCSDS_415_FC_LO;
+  double       sample_rate        = DP_CCSDS_415_FS;
+  double       symbol_rate        = DP_CCSDS_415_SYM_TEST;
+  int          precompensated_raw = true;
 
-  if (!PyArg_ParseTupleAndKeywords (
-          args, kwds, "O|ddpdpdOiOd", kwlist, &code_obj, &carrier_freq_hz,
-          &fade_hold_s, &refine_raw, &sample_rate, &precompensated_raw,
-          &symbol_rate, &frame_obj, &max_errors, &target_errors_obj, &conf))
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O|dddp", kwlist, &code_obj,
+                                    &carrier_freq_hz, &sample_rate,
+                                    &symbol_rate, &precompensated_raw))
     return -1;
-  bool                       refine         = (int)refine_raw;
-  bool                       precompensated = (int)precompensated_raw;
-  const dp_wfm_frame_desc_t *frame          = NULL;
-  if (!frame_obj)
-    {
-      frame = dp_ccsds_415_frame_default ();
-    }
-  else if (frame_obj != Py_None)
-    {
-      PyObject *frame_cap = frame_obj;
-      Py_INCREF (frame_cap);
-      if (!PyCapsule_CheckExact (frame_cap))
-        {
-          Py_DECREF (frame_cap);
-          frame_cap = PyObject_GetAttrString (frame_obj, "_capsule");
-          if (!frame_cap)
-            {
-              if (!PyErr_ExceptionMatches (PyExc_AttributeError))
-                return -1;
-              PyErr_Clear ();
-              PyErr_Format (PyExc_TypeError,
-                            "frame must be the doppler.wfm.frame_desc capsule"
-                            " or an object exposing it as ._capsule,"
-                            " not %s",
-                            Py_TYPE (frame_obj)->tp_name);
-              return -1;
-            }
-        }
-      frame = (const dp_wfm_frame_desc_t *)PyCapsule_GetPointer (
-          frame_cap, "doppler.wfm.frame_desc");
-      Py_DECREF (frame_cap);
-      if (!frame)
-        return -1;
-    }
-  Py_XINCREF (frame_obj);
-  Py_XSETREF (self->_frame_owner, frame_obj);
-  if (target_errors_obj != NULL)
-    {
-      PyObject *_ix = PyNumber_Index (target_errors_obj);
-      if (_ix == NULL)
-        {
-          return -1;
-        }
-      target_errors_raw = PyLong_AsUnsignedLongLong (_ix);
-      if ((target_errors_raw == (unsigned long long)-1 && PyErr_Occurred ())
-          || target_errors_raw > (unsigned long long)SIZE_MAX)
-        {
-          PyErr_Format (
-              PyExc_OverflowError,
-              "target_errors: %S is out of range for size_t [0, %llu]", _ix,
-              (unsigned long long)SIZE_MAX);
-          Py_DECREF (_ix);
-          return -1;
-        }
-      Py_DECREF (_ix);
-    }
-  size_t         target_errors = (size_t)target_errors_raw;
-  const char    *_why          = NULL;
+  bool           precompensated = (int)precompensated_raw;
+  const char    *_why           = NULL;
   PyArrayObject *code_arr
       = jm_array_arg (code_obj, NPY_UINT8, NPY_ARRAY_C_CONTIGUOUS, "code");
   if (!code_arr)
@@ -138,8 +70,7 @@ Ccsds415ReceiverObj_init (Ccsds415ReceiverObject *self, PyObject *args,
   size_t code_len = (size_t)PyArray_SIZE (code_arr);
   self->handle    = dp_async_dsss_receiver_create_ccsds415 (
       (const uint8_t *)PyArray_DATA (code_arr), code_len, carrier_freq_hz,
-      fade_hold_s, refine, sample_rate, precompensated, symbol_rate, frame,
-      max_errors, target_errors, conf, &_why);
+      sample_rate, symbol_rate, precompensated, &_why);
   Py_DECREF (code_arr);
   if (!self->handle)
     {
@@ -4361,7 +4292,12 @@ static PyTypeObject Ccsds415ReceiverObjType = {
     "dp_ccsds_415_chip_rate() at carrier_freq_hz. It is the receiver the\n"
     "harnesses measure at this point\n"
     "(docs/design/async-dsss-receiver-measurements.md), the loss by\n"
-    "`validate_async_dsss_receiver_ber`.\n"
+    "`validate_async_dsss_receiver_ber`. It reads the point's frame,\n"
+    "dp_ccsds_415_frame_default(), and holds on for "
+    "#DP_CCSDS_415_FADE_HOLD_S\n"
+    "when the signal disappears, then searches again by itself;\n"
+    "dp_async_dsss_receiver_set_fade_hold_s() changes that time. For another\n"
+    "frame, or any other setting, build an AsyncDsssReceiver.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -4374,42 +4310,23 @@ static PyTypeObject Ccsds415ReceiverObjType = {
     "    (DP_CCSDS_415_RX_FC_MIN) at 3,000 symbols a second to where the "
     "chip\n"
     "    rate reaches sample_rate, about 7.528 GHz at 11 MSa/s.\n"
-    "fade_hold_s : float, default DP_CCSDS_415_FADE_HOLD_S\n"
-    "    How long to hold on when the signal disappears, in seconds: 0.3 by\n"
-    "    default. After that the receiver lets go and searches again. 0 "
-    "never\n"
-    "    lets go.\n"
-    "refine : bool, default True\n"
-    "    The refine stage on (true) or off.\n"
     "sample_rate : float, default DP_CCSDS_415_FS\n"
     "    The rate of the samples steps() is fed, complex samples a second. "
     "The\n"
     "    error rate is measured at 11 and 12 MSa/s.\n"
+    "symbol_rate : float, default DP_CCSDS_415_SYM_TEST\n"
+    "    Data symbols a second: 3,000, the rate the point is tested at, by\n"
+    "    default. It sets the design C/N0, 4 dB of Es/N0 at this rate. With "
+    "a\n"
+    "    pre-compensated signal it takes about 300 to 3,100 at 2.2 GHz and "
+    "350\n"
+    "    to 3,950 at 2.8 GHz; without pre-compensation the least is higher.\n"
     "precompensated : bool, default True\n"
     "    The transmitter takes the pass's Doppler out (true). False builds "
     "for\n"
     "    the whole Doppler of a pass from 350 km up, 25.51 ppm of the "
     "carrier\n"
     "    moving 0.607 ppm a second, with no oscillator error in it.\n"
-    "symbol_rate : float, default DP_CCSDS_415_SYM_TEST\n"
-    "    Data symbols a second: 3,000, the rate the point is tested at, by\n"
-    "    default. It sets the design C/N0, 4 dB of Es/N0 at this rate. With\n"
-    "    refine on and a pre-compensated signal it takes about 300 to 3,100 "
-    "at\n"
-    "    2.2 GHz and 350 to 3,950 at 2.8 GHz; without either the least is\n"
-    "    higher.\n"
-    "frame : Any, default dp_ccsds_415_frame_default ()\n"
-    "    What a frame of the signal looks like, a FrameDesc. The default is\n"
-    "    Ccsds415Frame(), one period of the point. None reads no frames, and\n"
-    "    leaves the symbols' sign unknown.\n"
-    "max_errors : int, default -1\n"
-    "    Leave it alone. Most wrong bits a frame's marker may have and still "
-    "be\n"
-    "    found; -1 works it out from the frame.\n"
-    "target_errors : int, default DP_BER_TARGET_ERRORS\n"
-    "    Leave it alone. Bad frames after which enough reads true.\n"
-    "conf : float, default DP_BER_CONF\n"
-    "    Leave it alone. Confidence of fer()'s interval.\n"
     "\n"
     "Raises\n"
     "------\n"

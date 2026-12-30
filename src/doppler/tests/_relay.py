@@ -1,0 +1,78 @@
+"""A TCP hop to the test broker that can stop reading from its client.
+
+A real server in front of a client that must see it hang: everything passes
+both ways until :meth:`Relay.stall`, and from then on nothing the client
+writes is read. The bytes already sent stay in the sockets, as they do when a
+server or the link to it freezes.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import select
+import socket
+import sys
+import threading
+import time
+
+from doppler.tests._nats import HOST, PORT
+
+__all__ = ["Relay"]
+
+
+class Relay:
+    """Pass one client on to the broker on ``127.0.0.1:4222``.
+
+    Its segments and window are small, so a few frames fill the socket.
+
+    Attributes
+    ----------
+    port : int
+        Where the client connects, on ``127.0.0.1``.
+    stalled : threading.Event
+        Set while the client's bytes are left unread. Set it before the
+        client connects and the client's greeting is never answered.
+    """
+
+    def __init__(self) -> None:
+        self.listener = socket.socket()
+        self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        if sys.platform != "win32":  # it sizes segments by itself
+            self.listener.setsockopt(
+                socket.IPPROTO_TCP, socket.TCP_MAXSEG, 536
+            )
+        self.listener.bind((HOST, 0))
+        self.listener.listen(1)
+        self.port: int = self.listener.getsockname()[1]
+        self.stalled = threading.Event()  # asked to stop reading ...
+        self.parked = threading.Event()  # ... and it has
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self) -> None:
+        client, _ = self.listener.accept()
+        broker = socket.create_connection((HOST, PORT))
+
+        def back() -> None:
+            with contextlib.suppress(OSError):  # one of the two has left
+                while data := broker.recv(16384):
+                    client.sendall(data)
+
+        threading.Thread(target=back, daemon=True).start()
+        while True:
+            if self.stalled.is_set():
+                self.parked.set()
+                time.sleep(0.01)
+            elif select.select([client], [], [], 0.01)[0]:
+                try:
+                    data = client.recv(16384)
+                except ConnectionResetError:  # it left with bytes unread
+                    data = b""
+                if not data:
+                    break
+                broker.sendall(data)
+        broker.close()
+
+    def stall(self) -> None:
+        """Stop reading, and return once no read is still under way."""
+        self.stalled.set()
+        assert self.parked.wait(20)

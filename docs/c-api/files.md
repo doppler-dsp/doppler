@@ -16,6 +16,7 @@ Here is a list of all files with brief descriptions:
             * **file** [**dp\_hash64.h**](dp__hash64_8h.md) _FNV-1a 64 over bytes, incrementally: the one content hash in doppler._     
             * **file** [**dp\_interleave.h**](dp__interleave_8h.md) _Block interleaving — the permutation, and nothing else._     
             * **file** [**dp\_interrupt.h**](dp__interrupt_8h.md) _Asking a blocking wait to stop, whatever it is waiting on._     
+            * **file** [**dp\_interrupt\_private.h**](dp__interrupt__private_8h.md) _How a host language joins doppler's waits. INTERNAL._     
             * **file** [**dp\_interrupt\_pyadopt.h**](dp__interrupt__pyadopt_8h.md) _The process-global interrupt rendezvous, for a hand-written (_ `no_generate` _) CPython binding._    
             * **file** [**dp\_isotime.h**](dp__isotime_8h.md) _ISO 8601 UTC timestamps in both spellings — filename-safe_ **basic** _for names doppler writes,_**extended** _for the wire formats that mandate it._    
             * **file** [**dp\_once.h**](dp__once_8h.md) _Run a function exactly once, however many threads ask at once._     

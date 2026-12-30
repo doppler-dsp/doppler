@@ -12,7 +12,7 @@ no_state = "true"
 no_step = "true"
 class_name = "Reader"
 # Ctrl+C must end a follow read, so the Python face opens through the creator
-# that installs dp_interrupted as the stop predicate (the core's plain
+# that installs dp_interrupt_poll() as the stop predicate (the core's plain
 # dp_wfm_reader_create leaves it NULL, which is the C consumer's choice).
 create_fn = "dp_wfm_reader_create_interruptible"
 create_error = "ValueError"
@@ -30,7 +30,7 @@ fragment = "generated"
 
 # The CORE's own dependencies. gh-254 makes link=true additive for a collocated
 # module-object, so these land on the object's core/test/bench AND the .so.
-# The Python face installs dp_interrupted as the follow read's stop
+# The Python face installs dp_interrupt_poll() as the follow read's stop
 # predicate, so this .so needs the primitive's definitions -- and, because
 # dp_interrupt_guard is `process_global`, the capsule rendezvous that makes
 # its flag the SAME flag doppler.interrupt sets (doppler#976). Declared
@@ -137,9 +137,9 @@ nogil = true
 # `count` is the caller's ask, `read_follow_max_out(state, n)` returns it, the
 # buffer is sized before the kernel blocks, and `out=` comes back for free --
 # which matters in a spool loop that would otherwise allocate per block.
-# The budgets move to writable properties below: they are policy for a stream,
+# The wait's budget is a writable property below: it is policy for a stream,
 # set once, not an argument for every block.
-doc = """Read whatever whole samples have arrived in a capture that is still being written, blocking until at least one does. Unlike `read()`, a short or empty result does not mean end-of-file: the reader waits. **0 means wait forever** for both budgets, which is the default and the right answer for a stream with no end -- any finite budget fires during an ordinary quiet patch. An empty result therefore means the capture ENDED; read `ending` for which way. `timeout_ms` bounds the wait for data; `grace_ms` bounds how long to keep waiting for the writer's marker after a stop has been requested, and expiring it may cost you the tail. A second stop (a second Ctrl+C) ends that wait at once, bounded or not. Never consumes a partial sample, so a writer flushing mid-sample cannot desynchronise the stream."""
+doc = """Read whatever whole samples have arrived in a capture that is still being written, blocking until at least one does. Unlike `read()`, a short result does not mean end-of-file: the reader waits. By default it waits as long as it takes, which is the right answer for a stream with no end; `follow_timeout_ms` bounds the wait. An empty result means there is no more to wait for; read `ending` for why. Ctrl+C ends the wait at once with a KeyboardInterrupt, and `Interrupt.interrupt()` ends it with an empty result; both leave `ending` at `"interrupted"`. Neither loses a sample: what is in the file is returned first, and the next call goes on from there. Never consumes a partial sample, so a writer flushing mid-sample cannot desynchronise the stream."""
 
 # seek(index) / seek_time(seconds) -- random access. status_return, not
 # error_negative: the int is ONLY a status (DP_OK / DP_ERR_INVALID), with no
@@ -179,7 +179,7 @@ name = "position"
 type = "size_t"
 doc = """How far into the capture the reader is, in samples from the first one: 0 at open and after `reset()`, `num_samples` once the capture is exhausted, and whatever `seek()` was last given. Every read advances it -- `read()` and `read_follow()` alike -- so it is also how a following reader reports where the stream it is draining has got to."""
 
-# The two budgets, as configuration rather than per-call arguments. 0 means
+# The wait's budget, as configuration rather than a per-call argument. 0 means
 # wait forever, which is the default and the answer for a stream with no end.
 [[wfm_reader.properties]]
 name = "follow_timeout_ms"
@@ -188,16 +188,10 @@ writable = true
 doc = """How long `read_follow()` waits for samples to arrive, in milliseconds; **0 (the default) waits forever**, which is the right answer for a stream with no end -- any finite budget fires during an ordinary quiet patch and reports an ending that has not happened. Set it only if the caller has its own reason to give up. A bounded wait that expires leaves `ending` at `"timeout"`."""
 
 [[wfm_reader.properties]]
-name = "follow_grace_ms"
-type = "uint32_t"
-writable = true
-doc = """How long `read_follow()` keeps waiting for the writer's end-of-capture marker after a stop has been requested, in milliseconds; **0 (the default) waits forever**. The writer needs a moment to flush and patch its header, and expiring this budget before it does costs you the tail -- so the default trades an unlikely hang against a certain loss. The hang has an escape: a second stop request (a second Ctrl+C) ends the wait at once. A bounded grace that expires, or a second stop, leaves `ending` at `"interrupted"`."""
-
-[[wfm_reader.properties]]
 name = "ending"
 type = "int"
 enum = "follow_end"
-doc = """Why the last `read_follow()` came back empty -- `"none"` while the capture is still live, `"eof"` once the writer closed and said so, `"timeout"` if a bounded `timeout_ms` expired, `"interrupted"` if a stop was requested and a bounded `grace_ms` expired before the writer's marker arrived, or a second stop ended the wait. With the default unbounded budgets and a single stop, only `"none"` and `"eof"` are reachable, which is why an empty result needs no check in the common case. The values are doppler's own return codes (`DP_OK`, `DP_ERR_EOF`, `DP_ERR_TIMEOUT`, `DP_ERR_INTERRUPTED`), so a C caller reads the same vocabulary every other transport uses."""
+doc = """Why the last `read_follow()` came back empty: `"none"` while the capture is still live, `"eof"` once the writer closed and said so, `"timeout"` when `follow_timeout_ms` ran out, `"interrupted"` after a stop, whether Ctrl+C or `Interrupt.interrupt()`. The values are doppler's own return codes (`DP_OK`, `DP_ERR_EOF`, `DP_ERR_TIMEOUT`, `DP_ERR_INTERRUPTED`), so a C caller reads the same vocabulary every other transport uses."""
 
 # Computed properties (no `field`): jm declares wfm_reader_get_<prop>() for the
 # core to implement and calls it from the binding, so the state struct stays

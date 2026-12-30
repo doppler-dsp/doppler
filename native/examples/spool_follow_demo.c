@@ -133,13 +133,12 @@ DP_THREAD_FN (reader_thread, arg)
       DP_THREAD_RETURN;
     }
 
-  /* How this reader learns a stop was requested. Injected rather than
-     hard-wired: a capture reader has no business depending on the process
-     interrupt primitive, so the caller says what "stop" means. */
-  dp_wfm_reader_set_stop_fn (r, dp_interrupted);
-  /* Budgets left at 0 = wait forever, which is the right answer for a
-     stream with no end: any finite budget would fire during an ordinary
-     quiet patch and report an ending that has not happened. */
+  /* No stop predicate: this reader is there for the WHOLE capture, so it
+     waits for the writer, which the stop reaches, to close the file. A
+     program that must leave at once, writer or no writer, installs one:
+     dp_wfm_reader_set_stop_fn (r, dp_interrupted). And no wait budget, the
+     right answer for a stream with no end: any finite one would fire during
+     an ordinary quiet patch and report an ending that has not happened. */
 
   float _Complex blk[BLK];
   double acc = 0.0;

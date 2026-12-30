@@ -125,6 +125,48 @@ ctx_close (dp_pub_t **slot, int *closed)
       1);
 }
 
+/* Whether a call that waited in C was ended by a stop, with the exception
+   for it set. Asked first, before what the call returned means anything.
+
+   KeyboardInterrupt rather than a doppler-specific exception: a program's
+   existing handling of Ctrl+C -- `try`, `finally`, a `with` block's cleanup
+   -- applies unchanged. A Ctrl+C has usually raised it already, from inside
+   the wait. With an Interrupt armed the flag may end the wait first, and
+   CPython's own note is still pending: it raises that one, for raising ours
+   as well delivered KeyboardInterrupt TWICE, the second landing inside the
+   caller's `except KeyboardInterrupt:`. Ours is for a stop with no signal
+   behind it, from interrupt() in another thread. */
+static int
+raise_stopped (int rc)
+{
+  if (PyErr_Occurred ())
+    return 1;
+  if (rc != DP_ERR_INTERRUPTED)
+    return 0;
+  if (PyErr_CheckSignals () == 0)
+    PyErr_SetString (PyExc_KeyboardInterrupt, "interrupted");
+  return 1;
+}
+
+/* A constructor's failure as an exception, or 0. `pending` is what
+   dp_interrupted() said before the create, which reports a stop as it does
+   any failure: with NULL. */
+static int
+open_failed (dp_pub_t *ctx, int pending, const char *fn, const char *endpoint)
+{
+  if (raise_stopped (!ctx && !pending && dp_interrupted () ? DP_ERR_INTERRUPTED
+                                                           : DP_OK))
+    return 1;
+  if (ctx)
+    return 0;
+  PyErr_Format (PyExc_RuntimeError,
+                "%s failed on %s: the server refused, or did not answer in "
+                "time. Check the address, and that nats-server runs there "
+                "(with -js for Push and Pull)",
+                fn, endpoint);
+  return 1;
+}
+
 /* From a dealloc, which can raise nothing and must keep whatever exception
    is already on its way. */
 static void
@@ -338,6 +380,8 @@ do_send (dp_pub_t *const *slot, int sample_type, send_ci32_fn fn_ci32,
     ctx_let_go (ctx, detail);
   Py_END_ALLOW_THREADS;
 
+  if (raise_stopped (rc))
+    return NULL;
   if (rc == DP_ERR_TOO_LARGE)
     {
       PyErr_Format (
@@ -394,30 +438,11 @@ do_recv (dp_pub_t *const *slot, set_timeout_fn fn_timeout,
     ctx_let_go (ctx, NULL);
   Py_END_ALLOW_THREADS;
 
+  if (raise_stopped (rc))
+    return NULL;
   if (rc == DP_ERR_TIMEOUT)
     {
       PyErr_SetString (PyExc_TimeoutError, "recv timeout");
-      return NULL;
-    }
-  if (rc == DP_ERR_INTERRUPTED)
-    {
-      /* KeyboardInterrupt rather than a doppler-specific exception: the
-         interrupt exists so Ctrl+C works during a blocking recv, and a
-         program's existing handling of Ctrl+C -- `try`, `finally`, a
-         `with` block's cleanup -- applies unchanged. Anything else would
-         make the caller learn a second word for the same event.
-
-         PyErr_CheckSignals() FIRST, and once. Our C handler chains to
-         CPython's, so a real Ctrl+C leaves a Python-level signal pending;
-         raising our own exception here and letting that one fire too
-         delivered KeyboardInterrupt TWICE -- the second landing inside
-         the caller's `except KeyboardInterrupt:` cleanup. Measured, not
-         reasoned. So: let CPython raise it if it has one to raise, and
-         only invent one when nothing is pending (interrupt() called from
-         another thread, where no signal was involved at all). */
-      if (PyErr_CheckSignals () != 0)
-        return NULL; /* CPython raised it; do not raise a second */
-      PyErr_SetString (PyExc_KeyboardInterrupt, "interrupted");
       return NULL;
     }
   if (rc == DP_ERR_EOF)
@@ -482,13 +507,14 @@ Publisher_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
   if (!self)
     return NULL;
 
-  self->ctx = tlm ? dp_pub_create_tlm (endpoint)
-                  : dp_pub_create (endpoint, (dp_sample_type_t)sample_type);
-  if (!self->ctx)
+  const int pending = dp_interrupted ();
+  Py_BEGIN_ALLOW_THREADS
+    self->ctx = tlm ? dp_pub_create_tlm (endpoint)
+                    : dp_pub_create (endpoint, (dp_sample_type_t)sample_type);
+  Py_END_ALLOW_THREADS
+  if (open_failed ((dp_pub_t *)self->ctx, pending, "dp_pub_create", endpoint))
     {
       Py_DECREF (self);
-      PyErr_Format (PyExc_RuntimeError, "dp_pub_create failed on %s",
-                    endpoint);
       return NULL;
     }
 
@@ -549,6 +575,8 @@ Publisher_send (PublisherObject *self, PyObject *args, PyObject *kwds)
         rc = dp_pub_send_tlm16 (ctx, data, n, sample_rate, center_freq);
         ctx_let_go (ctx, detail);
       Py_END_ALLOW_THREADS;
+      if (raise_stopped (rc))
+        return NULL;
       if (rc != DP_OK)
         {
           PyErr_Format (PyExc_RuntimeError, "send failed: %s%s%s",
@@ -606,6 +634,8 @@ Publisher_flush (PublisherObject *self, PyObject *args, PyObject *kwds)
     ctx_let_go (ctx, NULL);
   Py_END_ALLOW_THREADS;
 
+  if (raise_stopped (rc))
+    return NULL;
   if (rc == DP_ERR_TIMEOUT)
     {
       PyErr_Format (PyExc_TimeoutError,
@@ -643,6 +673,8 @@ Publisher_drain (PublisherObject *self, PyObject *args, PyObject *kwds)
     ctx_let_go (ctx, NULL);
   Py_END_ALLOW_THREADS;
 
+  if (raise_stopped (rc))
+    return NULL;
   if (rc == DP_ERR_TIMEOUT)
     {
       PyErr_Format (PyExc_TimeoutError,
@@ -672,6 +704,8 @@ Publisher_send_eos (PublisherObject *self, PyObject *Py_UNUSED (ignored))
     rc = dp_pub_send_eos (ctx);
     ctx_let_go (ctx, NULL);
   Py_END_ALLOW_THREADS;
+  if (raise_stopped (rc))
+    return NULL;
   if (rc != DP_OK)
     {
       PyErr_Format (PyExc_RuntimeError, "send_eos failed: %s",
@@ -685,7 +719,11 @@ static PyMethodDef Publisher_methods[] = {
   { "send", (PyCFunction)Publisher_send, METH_VARARGS | METH_KEYWORDS,
     "send(samples, sample_rate=0, center_freq=0, timestamp_ns=None) -- "
     "timestamp_ns overrides the auto-stamped send time, propagating an "
-    "upstream origin timestamp instead of stamping now" },
+    "upstream origin timestamp instead of stamping now.\n"
+    "\n"
+    "It returns once the client has the frame. A frame can still be lost\n"
+    "after that, when the connection drops: call flush() to know that the\n"
+    "server has it, or use Push, which guarantees delivery." },
   { "send_eos", (PyCFunction)Publisher_send_eos, METH_NOARGS,
     "send_eos() -> None\n"
     "\n"
@@ -731,6 +769,10 @@ static PyMethodDef Publisher_methods[] = {
     "answer you can act on. It is also the only way to ask the question\n"
     "without closing.\n"
     "\n"
+    "A stop that was already pending, from Interrupt, does not end this\n"
+    "call, so that a stopped program can deliver its last frames. A new\n"
+    "one does.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "timeout_ms : int, optional\n"
@@ -773,6 +815,10 @@ static PyMethodDef Publisher_methods[] = {
     "\n"
     "Against flush(): flush asks whether the server has what you\n"
     "published and leaves the publisher usable; drain ends it.\n"
+    "\n"
+    "A stop that was already pending, from Interrupt, does not end this\n"
+    "call, so that a stopped program can deliver its last frames. A new\n"
+    "one does.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -845,12 +891,13 @@ Subscriber_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
   if (!self)
     return NULL;
 
-  self->ctx = dp_sub_create (endpoint);
-  if (!self->ctx)
+  const int pending = dp_interrupted ();
+  Py_BEGIN_ALLOW_THREADS
+    self->ctx = dp_sub_create (endpoint);
+  Py_END_ALLOW_THREADS
+  if (open_failed ((dp_pub_t *)self->ctx, pending, "dp_sub_create", endpoint))
     {
       Py_DECREF (self);
-      PyErr_Format (PyExc_RuntimeError, "dp_sub_create failed on %s",
-                    endpoint);
       return NULL;
     }
 
@@ -1000,12 +1047,13 @@ Push_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
   if (!self)
     return NULL;
 
-  self->ctx = dp_push_create (endpoint, (dp_sample_type_t)sample_type);
-  if (!self->ctx)
+  const int pending = dp_interrupted ();
+  Py_BEGIN_ALLOW_THREADS
+    self->ctx = dp_push_create (endpoint, (dp_sample_type_t)sample_type);
+  Py_END_ALLOW_THREADS
+  if (open_failed ((dp_pub_t *)self->ctx, pending, "dp_push_create", endpoint))
     {
       Py_DECREF (self);
-      PyErr_Format (PyExc_RuntimeError, "dp_push_create failed on %s",
-                    endpoint);
       return NULL;
     }
 
@@ -1039,6 +1087,8 @@ Push_send_eos (PushObject *self, PyObject *Py_UNUSED (ignored))
     rc = dp_pub_send_eos (ctx);
     ctx_let_go (ctx, NULL);
   Py_END_ALLOW_THREADS;
+  if (raise_stopped (rc))
+    return NULL;
   if (rc != DP_OK)
     {
       PyErr_Format (PyExc_RuntimeError, "send_eos failed: %s",
@@ -1063,6 +1113,8 @@ Push_delete_stream (PushObject *self, PyObject *Py_UNUSED (ignored))
     rc = dp_ctx_delete_stream (ctx);
     ctx_let_go (ctx, detail);
   Py_END_ALLOW_THREADS
+  if (raise_stopped (rc))
+    return NULL;
   if (rc != DP_OK)
     {
       PyErr_Format (PyExc_RuntimeError, "delete_stream failed: %s%s%s",
@@ -1187,12 +1239,13 @@ Pull_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
   if (!self)
     return NULL;
 
-  self->ctx = dp_pull_create (endpoint);
-  if (!self->ctx)
+  const int pending = dp_interrupted ();
+  Py_BEGIN_ALLOW_THREADS
+    self->ctx = dp_pull_create (endpoint);
+  Py_END_ALLOW_THREADS
+  if (open_failed ((dp_pub_t *)self->ctx, pending, "dp_pull_create", endpoint))
     {
       Py_DECREF (self);
-      PyErr_Format (PyExc_RuntimeError, "dp_pull_create failed on %s",
-                    endpoint);
       return NULL;
     }
 
@@ -1334,12 +1387,13 @@ Requester_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
   if (!self)
     return NULL;
 
-  self->ctx = dp_req_create (endpoint);
-  if (!self->ctx)
+  const int pending = dp_interrupted ();
+  Py_BEGIN_ALLOW_THREADS
+    self->ctx = dp_req_create (endpoint);
+  Py_END_ALLOW_THREADS
+  if (open_failed ((dp_pub_t *)self->ctx, pending, "dp_req_create", endpoint))
     {
       Py_DECREF (self);
-      PyErr_Format (PyExc_RuntimeError, "dp_req_create failed on %s",
-                    endpoint);
       return NULL;
     }
 
@@ -1448,12 +1502,13 @@ Replier_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
   if (!self)
     return NULL;
 
-  self->ctx = dp_rep_create (endpoint);
-  if (!self->ctx)
+  const int pending = dp_interrupted ();
+  Py_BEGIN_ALLOW_THREADS
+    self->ctx = dp_rep_create (endpoint);
+  Py_END_ALLOW_THREADS
+  if (open_failed ((dp_pub_t *)self->ctx, pending, "dp_rep_create", endpoint))
     {
       Py_DECREF (self);
-      PyErr_Format (PyExc_RuntimeError, "dp_rep_create failed on %s",
-                    endpoint);
       return NULL;
     }
 

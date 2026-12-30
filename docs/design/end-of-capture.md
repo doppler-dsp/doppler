@@ -141,39 +141,28 @@ them *even when a stop has been requested*. This is the ring's rule —
 `close()` "does not discard what was already written" — extended from
 close to interrupt, because on disk the two arrive in that order.
 
-**The reader's normal exit is the marker, not the flag.** The interrupt
-makes the *writer* close; the marker tells the *reader*. A reader exiting
-on the flag is racing the shutdown, not participating in it.
+**The reader's normal exit is the marker, not the flag.** The writer
+closes; the marker tells the *reader*. A stop is the other way out: it ends
+the wait, and the call returns with `ending = "interrupted"`.
 
-**Both waits are unbounded by default; the escape is the stop, not a
+**The wait is unbounded by default; the escape is the stop, not a
 budget.** The stream has no rhythm we control, so any finite budget fires
 during an ordinary quiet patch and reports an ending that has not
-happened. A caller may bound either; most will not. This also puts the
-disk reader alongside the ring, whose `wait()` has no timeout either —
-io-termination fixed its unbounded spin by giving it a *flag to check*.
+happened. A caller may set one; most will not. This also puts the
+disk reader alongside the ring, whose `wait()` has no timeout either.
 
-| `ending`        | meaning                                     | tail          |
-| --------------- | ------------------------------------------- | ------------- |
-| `"eof"`         | the writer closed and said so               | complete      |
-| `"interrupted"` | stop requested, a **bounded** grace expired | may be short  |
-| `"timeout"`     | a **bounded** wait expired                  | more may come |
+| `ending`        | meaning                       | tail          |
+| --------------- | ----------------------------- | ------------- |
+| `"eof"`         | the writer closed and said so | complete      |
+| `"interrupted"` | stop requested                | may be short  |
+| `"timeout"`     | a **bounded** wait expired    | more may come |
 
-The last two are opt-in. With the defaults only `"none"` and `"eof"` are
-reachable, which is why the loop needs no check.
-
-**The cost of the unbounded grace**, and its escape: a writer that died
-*before* the stop never lands a marker, so a wait that grants it forever
-would never end. **A second request while one is pending means "stop
-now"** ([#2601](https://github.com/doppler-dsp/doppler/issues/2601)). The
-fix is in the interrupt primitive, not a workaround here: `dp_interrupt()`
-counts requests, saturating at 2, and `dp_interrupted()` returns that
-count. The follow read gives up its grace — bounded or not — when its stop
-predicate reports 2, with `ending = "interrupted"`. Drain still wins: it
-returns whatever whole samples are already on disk first. Pinned in C by
-`test_dp_interrupt.c` (the count, and two signals through the installed
-handler) and `test_wfm_reader_core.c`
-(`test_follow_second_stop_ends_the_grace`), and in Python by
-`test_wfm_reader_follow.py`.
+A stop ends the read whether or not the writer has closed
+([#4269](https://github.com/doppler-dsp/doppler/issues/4269)): one Ctrl+C is
+enough, and a writer that died without a marker holds nobody. A reader that
+wants the tail of a capture whose writer is stopping too calls again after
+`dp_resume()`; drain still wins, so nothing on disk is lost. Pinned in C by
+`test_wfm_reader_core.c` and in Python by `test_wfm_reader_follow.py`.
 
 ______________________________________________________________________
 
@@ -372,9 +361,6 @@ is paid *only when starved* — a reader with work never sleeps. So the
 slice bounds the stop, and costs throughput only on an idle stream. Left
 at `DP_INTERRUPT_LATENCY_DEFAULT_MS`; §10 records the knob.
 
-Still unmeasured: **what a bounded grace would have to be**. It is a
-policy nobody has needed yet, and the default is unbounded.
-
 ______________________________________________________________________
 
 ## 7b. Not instrumented, and the constraint that is now gone
@@ -461,12 +447,7 @@ binding now installs `dp_interrupted` at construction — the binding is the
 layer that *can* link it, and it is what `wfm_reader_core.h`'s own example
 says doppler passes.
 
-**A stop still does not, by itself, end the read**, and that is the design
-rather than a gap. `follow_grace_ms` defaults to 0 = forever, so a stopped
-reader waits for the writer's marker indefinitely: the shutdown propagates
-*through* the file (§4a), and the reader joins it rather than racing it. A
-caller that wants a bounded stop sets a grace; `test_wfm_reader_follow.py`
-pins both halves.
+**A stop ends the read**, and `test_wfm_reader_follow.py` pins it.
 
 ______________________________________________________________________
 

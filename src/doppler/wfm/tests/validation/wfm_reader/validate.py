@@ -141,7 +141,7 @@ class Data:
     csv_counts: bool = False
     csv_rows: list[list[str]] = field(default_factory=list)
     whole_capture_no_trailing: bool = False
-    follow_knobs_round_trip: bool = False
+    follow_timeout_round_trips: bool = False
     unreachable: list[str] = field(default_factory=list)
 
 
@@ -557,18 +557,9 @@ def measure_read(d: Data, tmp: Path) -> None:
         for n in (0, 1, 4096)
     )
     t0 = int(r.follow_timeout_ms)
-    g0 = int(r.follow_grace_ms)
     r.follow_timeout_ms = t0 + 137
-    r.follow_grace_ms = g0 + 29
-    d.follow_knobs_round_trip = (
-        int(r.follow_timeout_ms) == t0 + 137
-        and int(r.follow_grace_ms) == g0 + 29
-    )
-    R.md(
-        "The two follow knobs round-trip through the Python face and stay "
-        "independent -- setting one leaves the other alone, which a single "
-        "aliased field would not."
-    )
+    d.follow_timeout_round_trips = int(r.follow_timeout_ms) == t0 + 137
+    R.md("The follow timeout round-trips through the Python face.")
     R.md()
     R.md(
         "`reset()` rewinds to sample 0"
@@ -1001,9 +992,8 @@ def limits(d: Data) -> None:
         "the samples the reader then yields, and is stable when asked twice",
     )
     R.limit(
-        d.follow_knobs_round_trip,
-        "the follow timeout and grace round-trip through the Python face "
-        "and stay independent of each other",
+        d.follow_timeout_round_trips,
+        "the follow timeout round-trips through the Python face",
     )
     R.limit(
         len(d.unreachable) == 4,

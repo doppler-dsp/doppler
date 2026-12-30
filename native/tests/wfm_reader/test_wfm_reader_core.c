@@ -1862,8 +1862,7 @@ test_follow_drains_before_honouring_a_stop (void)
   dp_wfm_reader_state_t *r = dp_wfm_reader_create (path, 3, 0);
   DP_REQUIRE_MSG (r, "reader open");
   dp_wfm_reader_set_stop_fn (r, test_stop_requested);
-  dp_wfm_reader_set_follow_grace_ms (r,
-                                     50); /* bounded, so a bug cannot hang */
+  dp_wfm_reader_set_follow_timeout_ms (r, 2000); /* a bug cannot hang */
 
   g_stop = 1; /* the stop is ALREADY requested before the first read */
   float _Complex y[16];
@@ -1875,7 +1874,7 @@ test_follow_drains_before_honouring_a_stop (void)
   /* Only once it is drained does the stop end the wait. */
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 16, y, 16) == 0, "drained");
   DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_INTERRUPTED,
-                  "a bounded grace expiring reports INTERRUPTED");
+                  "the stop ends the wait");
   g_stop = 0;
   dp_wfm_reader_destroy (r);
   dp_wfm_writer_close (w);
@@ -1884,29 +1883,24 @@ test_follow_drains_before_honouring_a_stop (void)
   return 0;
 }
 
-/* A SECOND STOP ENDS THE GRACE (#2601). The first stop makes a follow read
-   wait for the writer's marker; a writer that died never lands one, and the
-   default grace is forever, so the second request is the only way out. The
-   predicate reports 1 for three calls and then 2, the count dp_interrupted()
-   returns after a second Ctrl+C.
+/* ONE STOP ENDS THE WAIT, AT ONCE (#4269). The writer is alive and will land
+   its marker, and the wait does not sit that out: the first non-zero answer
+   is the last question. The predicate says "go on" three times, so a build
+   that stops without being told to is red too.
 
-   The grace is BOUNDED (2 s) so a broken build cannot hang the suite, and the
-   CALL COUNT tells the two apart: a working build returns on the fourth call,
-   while a broken one keeps calling until the grace runs out.
-
-   Sabotage: delete the `stop >= 2` return in dp_wfm_reader_read_follow and
-   the call count goes red. */
+   Sabotage: `if (stop && asked twice)`, or sleep a slice before the return
+   and the elapsed time is still short, but the call count is not 4. */
 static int g_stop_calls = 0;
 static int
-test_stop_escalates_on_the_fourth_call (void)
+test_stop_on_the_fourth_call (void)
 {
-  return ++g_stop_calls >= 4 ? 2 : 1;
+  return ++g_stop_calls >= 4;
 }
 
 static int
-test_follow_second_stop_ends_the_grace (void)
+test_follow_one_stop_ends_the_wait (void)
 {
-  const char *path = "wfm_follow_escalate.blue";
+  const char *path = "wfm_follow_one_stop.blue";
   FILE       *fp   = fopen (path, "wb+");
   DP_REQUIRE_MSG (fp, "open for write");
   dp_wfm_writer_state_t *w
@@ -1919,22 +1913,25 @@ test_follow_second_stop_ends_the_grace (void)
 
   dp_wfm_reader_state_t *r = dp_wfm_reader_create (path, 3, 0);
   DP_REQUIRE_MSG (r, "reader open");
-  dp_wfm_reader_set_stop_fn (r, test_stop_escalates_on_the_fourth_call);
-  dp_wfm_reader_set_follow_grace_ms (r, 2000);
+  dp_wfm_reader_set_stop_fn (r, test_stop_on_the_fourth_call);
+  dp_wfm_reader_set_follow_timeout_ms (r, 5000); /* a bug cannot hang */
 
   float _Complex y[16];
   g_stop_calls = 0;
-  /* Drain still wins over "stop now": the 12 samples on disk come back. */
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 16, y, 16) == 12,
-                  "an escalated stop does not discard what is on disk");
+                  "what is on disk comes first");
   DP_REQUIRE_MSG (g_stop_calls == 0, "a read with data asks nothing");
 
-  DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 16, y, 16) == 0, "drained");
+  DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 16, y, 16) == 0, "stopped");
   DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_INTERRUPTED,
-                  "the second stop ends the wait as INTERRUPTED");
-  DP_REQUIRE_MSG (g_stop_calls == 4,
-                  "it returns on the escalating call, not when the grace "
-                  "expires");
+                  "and it says why");
+  DP_REQUIRE_MSG (g_stop_calls == 4, "the first yes is the last question");
+
+  /* Nothing is lost: what arrives later is the next call's. */
+  DP_REQUIRE_MSG (dp_wfm_writer_write (w, x, 5) == 5, "wrote 5 more");
+  DP_REQUIRE_MSG (dp_wfm_writer_flush (w) == 0, "flush");
+  DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 16, y, 16) == 5,
+                  "the read goes on from where it stopped");
   dp_wfm_reader_destroy (r);
   dp_wfm_writer_close (w);
   fclose (fp);
@@ -1982,14 +1979,14 @@ test_interruptible_creator_honours_the_process_interrupt (void)
   dp_wfm_reader_destroy (r);
 
   /* Interruptible creator: the same pending interrupt now ends the wait as
-     INTERRUPTED, once the bounded grace expires. */
+     INTERRUPTED. */
   r = dp_wfm_reader_create_interruptible (path, 3, 0);
   DP_REQUIRE_MSG (r, "interruptible reader open");
-  dp_wfm_reader_set_follow_grace_ms (r, 50);
+  dp_wfm_reader_set_follow_timeout_ms (r, 2000); /* a bug cannot hang */
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 16, y, 16) == 12, "drained");
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 16, y, 16) == 0, "empty");
   DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_INTERRUPTED,
-                  "dp_interrupted is the stop predicate");
+                  "the process interrupt is the stop predicate");
   dp_wfm_reader_destroy (r);
 
   dp_resume ();
@@ -1999,8 +1996,8 @@ test_interruptible_creator_honours_the_process_interrupt (void)
   return 0;
 }
 
-/* The two budgets are different clocks with different meanings, and the
-   ending has to say which one expired: TIMEOUT means "more may come",
+/* A wait that ran out and a wait that was stopped both come back empty, and
+   the ending has to say which it was: TIMEOUT means "more may come",
    INTERRUPTED means "a stop was asked for and the tail may be short". A
    reader that reported one for the other would be telling a caller its
    capture is complete when it is not.
@@ -2024,16 +2021,15 @@ test_follow_distinguishes_timeout_from_interrupted (void)
   DP_REQUIRE_MSG (r, "reader open");
   dp_wfm_reader_set_stop_fn (r, test_stop_requested);
   dp_wfm_reader_set_follow_timeout_ms (r, 60);
-  dp_wfm_reader_set_follow_grace_ms (r, 60);
   float _Complex y[8];
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 8, y, 8) == 4, "drained 4");
 
-  g_stop = 0; /* quiet, no stop: the WAIT budget expires */
+  g_stop = 0; /* quiet, no stop: the wait runs out */
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 8, y, 8) == 0, "nothing yet");
   DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_TIMEOUT,
                   "no stop asked for -- TIMEOUT, and more may come");
 
-  g_stop = 1; /* quiet, stop asked: the GRACE budget expires */
+  g_stop = 1; /* quiet, stop asked */
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 8, y, 8) == 0,
                   "still nothing");
   DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_INTERRUPTED,
@@ -2401,7 +2397,7 @@ test_the_enumerators (void)
 
 /* ── the follow knobs, and read_follow_max_out ──────────────────────────
  *
- * get_follow_timeout_ms, get_follow_grace_ms and read_follow_max_out had
+ * get_follow_timeout_ms and read_follow_max_out had
  * zero mentions; only the timeout SETTER was used. A setter tested without
  * its getter cannot tell a stored value from a discarded one.
  */
@@ -2423,18 +2419,9 @@ test_the_follow_knobs (void)
 
   /* defaults are readable before anything is set */
   uint32_t t0 = dp_wfm_reader_get_follow_timeout_ms (r);
-  uint32_t g0 = dp_wfm_reader_get_follow_grace_ms (r);
   dp_wfm_reader_set_follow_timeout_ms (r, t0 + 137u);
   DP_REQUIRE_MSG (dp_wfm_reader_get_follow_timeout_ms (r) == t0 + 137u,
                   "the follow timeout reads back what was set");
-  DP_REQUIRE_MSG (dp_wfm_reader_get_follow_grace_ms (r) == g0,
-                  "and setting the timeout leaves the grace alone");
-  dp_wfm_reader_set_follow_grace_ms (r, g0 + 29u);
-  DP_REQUIRE_MSG (dp_wfm_reader_get_follow_grace_ms (r) == g0 + 29u,
-                  "the grace reads back what was set");
-  DP_REQUIRE_MSG (dp_wfm_reader_get_follow_timeout_ms (r) == t0 + 137u,
-                  "and the timeout is still what it was -- two knobs, "
-                  "not one aliased pair");
 
   /* the capacity accessors are the identity, including at 0 */
   DP_REQUIRE_MSG (dp_wfm_reader_read_max_out (r, 0) == 0,
@@ -2596,7 +2583,7 @@ main (void)
     return 1;
   if (test_follow_distinguishes_timeout_from_interrupted ())
     return 1;
-  if (test_follow_second_stop_ends_the_grace ())
+  if (test_follow_one_stop_ends_the_wait ())
     return 1;
   if (test_interruptible_creator_honours_the_process_interrupt ())
     return 1;

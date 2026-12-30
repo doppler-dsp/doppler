@@ -6,6 +6,7 @@
  */
 
 #include "doppler/dp_interrupt.h"
+#include "doppler/dp_interrupt_private.h"
 
 #include "doppler/dp_interrupt_guard/dp_interrupt_guard_procglobal.h"
 #include "dp_test.h"
@@ -46,26 +47,62 @@ test_flag_round_trip (void)
   DP_CHECK (dp_interrupted () == 0);
 }
 
-/* A second request escalates (#2601): 1 is "finish cleanly", 2 is "stop
-   now". It saturates, so a held-down Ctrl+C never wraps back to 0 or 1.
+/* The flag is a flag: however often a stop is asked for, it reads 1, and one
+   dp_resume() clears it (#4269).
 
-   Sabotage: restore `atomic_store (flag, 1)` in dp_interrupt() and the 2
-   below goes red. */
+   Sabotage: `atomic_fetch_add (flag, 1)` in dp_interrupt(). */
 static void
-test_a_second_request_escalates (void)
+test_a_second_request_adds_nothing (void)
 {
   dp_resume ();
-  dp_interrupt ();
-  DP_CHECK (dp_interrupted () == 1);
-  dp_interrupt ();
-  DP_CHECK (dp_interrupted () == 2);
   for (int i = 0; i < 5; i++)
-    dp_interrupt ();
-  DP_CHECK (dp_interrupted () == 2);
+    {
+      dp_interrupt ();
+      DP_CHECK (dp_interrupted () == 1);
+    }
   dp_resume ();
   DP_CHECK (dp_interrupted () == 0);
+}
+
+/* What a wait asks. In C that is the flag, and a wait that began after the
+   stop goes on; with a host language installed the host is asked too, and
+   its stop ends that wait as well (#4269).
+
+   Sabotage: ignore `pending`, or do not ask the host. */
+static int                host_says, host_asked;
+static dp_interrupt_ask_t host_ask;
+static int
+host (dp_interrupt_ask_t ask)
+{
+  host_asked++;
+  host_ask = ask;
+  return host_says;
+}
+
+static void
+test_what_a_wait_asks (void)
+{
+  dp_resume ();
+  DP_CHECK (dp_interrupt_poll (0) == 0);
+  DP_CHECK (dp_interrupt_poll_spinning () == 0);
   dp_interrupt ();
-  DP_CHECK (dp_interrupted () == 1); /* a resume starts the count over */
+  DP_CHECK (dp_interrupt_poll (0) == 1);
+  DP_CHECK (dp_interrupt_poll_spinning () == 1);
+  DP_CHECK (dp_interrupt_poll (1) == 0);
+  dp_resume ();
+
+  dp_interrupt_set_host (host);
+  DP_CHECK (dp_interrupt_poll (0) == 0 && host_asked == 1);
+  host_says = 1;
+  DP_CHECK (dp_interrupt_poll (0) == 1 && host_ask == DP_INTERRUPT_WAITING);
+  DP_CHECK (dp_interrupt_poll_spinning () == 1
+            && host_ask == DP_INTERRUPT_SPINNING);
+  DP_CHECK (dp_interrupted () == 0); /* the flag alone, always */
+  dp_interrupt ();
+  DP_CHECK (dp_interrupt_poll (1) == 1);
+  host_asked = 0;
+  DP_CHECK (dp_interrupt_poll (0) == 1 && host_asked == 0);
+  dp_interrupt_set_host (NULL);
   dp_resume ();
 }
 
@@ -102,17 +139,25 @@ test_signal_sets_the_flag (void)
   dp_resume ();
 }
 
-/* The case escalation exists for: the same signal twice, through the
-   installed handler, is the second Ctrl+C. */
+/* One signal sets the flag and runs the host's own handler. The first wait to
+   end lets that handler run, so that it does not raise a second time later;
+   the waits after it end at once, and so do those on another thread, whose
+   host answers 0. Sabotage: ask for SIGNALLED never, or every time. */
 static void
-test_a_second_signal_escalates (void)
+test_a_signal_lets_the_host_run_its_handler (void)
 {
   dp_resume ();
   DP_CHECK (dp_interrupt_on_signal (SIGUSR1) == DP_OK);
+  dp_interrupt_set_host (host);
   raise (SIGUSR1);
+  host_asked = host_says = 0; /* not the thread that runs handlers */
+  DP_CHECK (dp_interrupt_poll (0) == 1 && host_asked == 1);
+  host_says = 1;
+  DP_CHECK (dp_interrupt_poll_spinning () == 1 && host_asked == 2);
+  DP_CHECK (host_ask == DP_INTERRUPT_SIGNALLED);
+  DP_CHECK (dp_interrupt_poll (0) == 1 && host_asked == 2);
   DP_CHECK (dp_interrupted () == 1);
-  raise (SIGUSR1);
-  DP_CHECK (dp_interrupted () == 2);
+  dp_interrupt_set_host (NULL);
   DP_CHECK (dp_restore_signal (SIGUSR1) == DP_OK);
   dp_resume ();
 }
@@ -297,14 +342,14 @@ static const struct win_case
     WIN_DIED },
   { "armed alone", SIGINT, OTHER_NONE, 1, 0, 1, WIN_LIVED (1, 0) },
   { "armed alone, pressed twice", SIGINT, OTHER_NONE, 1, 0, 2,
-    WIN_LIVED (2, 0) },
+    WIN_LIVED (1, 0) },
   { "armed, then restored", SIGINT, OTHER_NONE, 1, 1, 1, WIN_DIED },
   { "after a signal() handler", SIGINT, OTHER_SIGNAL_BEFORE, 1, 0, 1,
     WIN_LIVED (1, 1) },
   /* The CRT resets a handler to SIG_DFL as it calls it, so the second
      press finds nobody. */
   { "after a one-shot signal() handler, pressed twice", SIGINT,
-    OTHER_SIGNAL_BEFORE, 1, 0, 2, WIN_LIVED (2, 1) },
+    OTHER_SIGNAL_BEFORE, 1, 0, 2, WIN_LIVED (1, 1) },
   { "after SIG_IGN", SIGINT, OTHER_IGNORE_BEFORE, 1, 0, 1, WIN_LIVED (1, 0) },
   { "after a console handler, which is not reached", SIGINT,
     OTHER_CONSOLE_BEFORE, 1, 0, 1, WIN_LIVED (1, 0) },
@@ -419,8 +464,8 @@ win_child (const struct win_case *c)
   if (c->sig == SIGTERM)
     return win_close_child (c);
 
-  /* What the case must end with. Only the flag grows after the first press:
-     the CRT drops the signal() handler as it calls it. */
+  /* What the case must end with. The first press leaves all of it: the CRT
+     drops the signal() handler as it calls it. */
   const int flag  = c->want == WIN_DIED ? -1 : (int)(c->want >> 4 & 0xF);
   const int heard = (int)(c->want & 0xF);
   for (int i = 1; i <= c->presses; i++)
@@ -431,10 +476,9 @@ win_child (const struct win_case *c)
       /* The event arrives on a thread of its own, which sets the flag first
          and calls the next listener after. Wait for all that this press
          leaves, or for the system to end us, then a little for anything it
-         should not. */
-      const int want = i < flag ? i : flag;
+         should not. A second press leaves nothing new. */
       for (int ms = 0;
-           ms < 5000 && (dp_interrupted () != want || win_heard != heard);
+           ms < 5000 && (dp_interrupted () != flag || win_heard != heard);
            ms += 10)
         Sleep (10);
       Sleep (100);
@@ -557,12 +601,13 @@ main (int argc, char **argv)
   (void)argv;
 #endif
   test_flag_round_trip ();
-  test_a_second_request_escalates ();
+  test_a_second_request_adds_nothing ();
+  test_what_a_wait_asks ();
   test_adopting_a_foreign_state_redirects_the_flag ();
   test_latency_knob ();
 #ifndef _WIN32
   test_signal_sets_the_flag ();
-  test_a_second_signal_escalates ();
+  test_a_signal_lets_the_host_run_its_handler ();
   test_installing_twice_is_not_an_error ();
   test_chaining_calls_the_previous_handler ();
   test_restoring_what_was_never_installed_fails ();

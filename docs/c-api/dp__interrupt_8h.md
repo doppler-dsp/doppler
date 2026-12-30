@@ -57,7 +57,9 @@ _Asking a blocking wait to stop, whatever it is waiting on._ [More...](#detailed
 |  void | [**dp\_interrupt**](#function-dp_interrupt) (void) <br>_Ask every blocking wait in this process to stop._  |
 |  unsigned | [**dp\_interrupt\_latency\_ms**](#function-dp_interrupt_latency_ms) (void) <br>_The interrupt latency in force._  |
 |  int | [**dp\_interrupt\_on\_signal**](#function-dp_interrupt_on_signal) (int sig) <br>_Install a handler for_ `sig` _that calls_[_**dp\_interrupt()**_](dp__interrupt_8h.md#function-dp_interrupt) _._ |
-|  int | [**dp\_interrupted**](#function-dp_interrupted) (void) <br>_How many stops are pending: 0, 1, or 2 for "stop now"._  |
+|  int | [**dp\_interrupt\_poll**](#function-dp_interrupt_poll) (int pending) <br>_Whether a wait should end: what it asks between two slices._  |
+|  int | [**dp\_interrupt\_poll\_spinning**](#function-dp_interrupt_poll_spinning) (void) <br>[_**dp\_interrupt\_poll()**_](dp__interrupt_8h.md#function-dp_interrupt_poll) _for a wait that spins instead of sleeping._ |
+|  int | [**dp\_interrupted**](#function-dp_interrupted) (void) <br>_Whether a stop is pending._  |
 |  int | [**dp\_restore\_signal**](#function-dp_restore_signal) (int sig) <br>_Put back whatever handler_ [_**dp\_interrupt\_on\_signal()**_](dp__interrupt_8h.md#function-dp_interrupt_on_signal) _displaced._ |
 |  void | [**dp\_resume**](#function-dp_resume) (void) <br>_Clear the interrupt, so blocking waits block again._  |
 |  void | [**dp\_set\_interrupt\_latency\_ms**](#function-dp_set_interrupt_latency_ms) (unsigned ms) <br>_How soon a blocking wait must notice an interrupt._  |
@@ -127,13 +129,10 @@ void dp_interrupt (
 
 
 
-Updates a lock-free atomic and does nothing else, which is what keeps it safe to call from a signal handler  and being callable from a handler is the entire point of this API.
+Sets a lock-free atomic and does nothing else, which is what keeps it safe to call from a signal handler  and being callable from a handler is the entire point of this API.
 
 
-The flag is **sticky**: one handler firing may have to release several parked loops, so it stays set until [**dp\_resume()**](dp__interrupt_8h.md#function-dp_resume) clears it.
-
-
-**A second request escalates** (#2601). The first asks a wait to finish cleanly: a follow read keeps waiting for the writer's marker, for as long as its grace allows, and the default grace is unbounded. A second request while the first is pending means "stop now", so a Ctrl+C pressed again ends that wait at once. [**dp\_interrupted()**](dp__interrupt_8h.md#function-dp_interrupted) reports which: the count saturates at 2.
+The flag is **sticky**: one handler firing may have to release several parked loops, so it stays set until [**dp\_resume()**](dp__interrupt_8h.md#function-dp_resume) clears it. One request ends every wait at once; a second one adds nothing.
 
 
 
@@ -258,9 +257,93 @@ DP\_OK, or [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid) if t
 
 
 
+### function dp\_interrupt\_poll 
+
+_Whether a wait should end: what it asks between two slices._ 
+```C++
+int dp_interrupt_poll (
+    int pending
+) 
+```
+
+
+
+[**dp\_interrupted()**](dp__interrupt_8h.md#function-dp_interrupted), and in a Python process also whether Python has something to raise: a Ctrl+C there ends the wait with no Interrupt armed, and the call comes back as a KeyboardInterrupt. Python is asked on its main thread alone, the only one it delivers signals to, and the wait must not hold a lock that another Python thread may want. A C program has nothing more to ask: there this is [**dp\_interrupted()**](dp__interrupt_8h.md#function-dp_interrupted).
+
+
+Ask while the wait has taken nothing yet. A Python call that ends with an exception returns no data, so what it already took would be lost.
+
+
+
+```C++
+dp_resume ();
+int go = dp_interrupt_poll (0);    // 0: keep waiting
+dp_interrupt ();
+int stop = dp_interrupt_poll (0);  // 1: give up
+int tail = dp_interrupt_poll (1);  // 0: this wait began after the stop
+dp_resume ();
+if (go != 0 || stop != 1 || tail != 0)
+  return 1;
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `pending` 0 for a wait that any stop ends. A wait that has work to finish after a stop, as [**dp\_stream\_drain()**](group__pubsub.md#function-dp_stream_drain) delivers what was sent, passes what [**dp\_interrupted()**](dp__interrupt_8h.md#function-dp_interrupted) said when it began: a stop that was already pending then does not end it, and a new one does. 
+
+
+
+**Returns:**
+
+1 when the wait should end, 0 to go on. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_interrupt\_poll\_spinning 
+
+[_**dp\_interrupt\_poll()**_](dp__interrupt_8h.md#function-dp_interrupt_poll) _for a wait that spins instead of sleeping._
+```C++
+int dp_interrupt_poll_spinning (
+    void
+) 
+```
+
+
+
+May be asked on every turn: the flag is read each time, and Python is asked once in [**dp\_interrupt\_latency\_ms()**](dp__interrupt_8h.md#function-dp_interrupt_latency_ms).
+
+
+
+
+**Returns:**
+
+1 when the wait should end, 0 to go on. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_interrupted 
 
-_How many stops are pending: 0, 1, or 2 for "stop now"._ 
+_Whether a stop is pending._ 
 ```C++
 int dp_interrupted (
     void
@@ -269,7 +352,7 @@ int dp_interrupted (
 
 
 
-The check a hand-written loop makes between blocks. A wait that cannot be sliced — a busy-spin over a ring, a read of a file still being appended to — polls this and gives up when it is non-zero. A wait that grants a grace after the stop (the follow read, waiting for the writer's marker) gives that grace up as well once it reads 2.
+The check a hand-written loop makes between blocks. It reads one flag, so it costs nothing to ask often.
 
 
 
@@ -277,12 +360,10 @@ The check a hand-written loop makes between blocks. A wait that cannot be sliced
 dp_resume ();
 int none = dp_interrupted ();   // 0
 dp_interrupt ();
-int stop = dp_interrupted ();   // 1: finish cleanly
 dp_interrupt ();
-dp_interrupt ();
-int now = dp_interrupted ();    // 2, and it stays 2
+int stop = dp_interrupted ();   // 1, however often it was asked for
 dp_resume ();
-if (none != 0 || stop != 1 || now != 2 || dp_interrupted () != 0)
+if (none != 0 || stop != 1 || dp_interrupted () != 0)
   return 1;
 ```
 
@@ -292,7 +373,7 @@ if (none != 0 || stop != 1 || now != 2 || dp_interrupted () != 0)
 
 **Returns:**
 
-0 when no stop is pending, 1 after one request, 2 after two or more. 
+1 when a stop is pending, 0 otherwise. 
 
 
 

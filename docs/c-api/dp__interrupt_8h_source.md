@@ -32,6 +32,10 @@ extern "C"
 
   int dp_interrupted (void);
 
+  int dp_interrupt_poll (int pending);
+
+  int dp_interrupt_poll_spinning (void);
+
   void dp_set_interrupt_latency_ms (unsigned ms);
 
   unsigned dp_interrupt_latency_ms (void);

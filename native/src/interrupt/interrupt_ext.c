@@ -244,6 +244,17 @@ PyInit_interrupt (void)
         return NULL;
       }
   }
+  {
+    extern int dp_interrupt_host_install (PyObject *);
+    if (dp_interrupt_host_install (m) != 0)
+      {
+        if (!PyErr_Occurred ())
+          PyErr_SetString (PyExc_ImportError,
+                           "dp_interrupt_host_install() failed");
+        Py_DECREF (m);
+        return NULL;
+      }
+  }
 
   return m;
 }

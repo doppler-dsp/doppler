@@ -99,7 +99,7 @@ def test_a_real_ctrl_c_reaches_python_and_the_flag() -> None:
     child = subprocess.run(
         [sys.executable, "-c", _PRESS_TWICE], timeout=60, **own_console()
     )
-    assert child.returncode == 22
+    assert child.returncode == 21
 
 
 def test_leaving_the_block_does_not_swallow_the_interrupt() -> None:

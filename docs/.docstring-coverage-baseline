@@ -2139,7 +2139,6 @@ doppler.wfm.Reader.ending sr
 doppler.wfm.Reader.fc sr
 doppler.wfm.Reader.fc_source sr
 doppler.wfm.Reader.file_type sr
-doppler.wfm.Reader.follow_grace_ms sr
 doppler.wfm.Reader.follow_timeout_ms sr
 doppler.wfm.Reader.fs sr
 doppler.wfm.Reader.fs_source sr

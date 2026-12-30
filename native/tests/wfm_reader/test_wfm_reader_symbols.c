@@ -54,7 +54,5 @@ const jm_any_fn jm_bound_symbols_wfm_reader[] = {
     (jm_any_fn)dp_wfm_reader_read_follow,
     (jm_any_fn)dp_wfm_reader_get_follow_timeout_ms,
     (jm_any_fn)dp_wfm_reader_set_follow_timeout_ms,
-    (jm_any_fn)dp_wfm_reader_get_follow_grace_ms,
-    (jm_any_fn)dp_wfm_reader_set_follow_grace_ms,
     (jm_any_fn)dp_wfm_reader_get_ending,
 };

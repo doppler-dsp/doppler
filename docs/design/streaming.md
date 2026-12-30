@@ -354,6 +354,10 @@ means data is still buffered). It is also the only way to ask the
 question without closing, which is what a long-lived publisher needs to
 checkpoint.
 
+A frame the client has taken can still be lost when the connection drops: the
+client writes what it held once it has reconnected, but what the old socket held
+is gone. Push is the pattern that guarantees delivery.
+
 The other two senders do not need it. A JetStream `PUSH` is server-acked
 before `send` returns — that is the tier's whole point — and REQ/REP
 flush on every message, because a request nobody sent gets no reply.
@@ -554,17 +558,20 @@ The flag is **sticky**. A handler fires once and the loops it unblocks
 may be several, so an auto-clearing flag would release one caller and
 leave the rest parked.
 
-**In Python the handler must be installed from C, and that is not an
-implementation detail.** A Python handler runs when the interpreter next
-regains control, which is precisely what the blocking wait prevents — the
-flag would be set only after the wait it is meant to end. Measured: a
-first version of the Python handler (`interrupt_on_sigint()`, since retired)
-used `signal.signal` and left a blocked `recv()` blocked forever. So the
-[`doppler.interrupt.Interrupt`](io-termination.md) guard installs a
-`sigaction` for the signals it is given and **chains** to whatever was there, including CPython's own
-handler; without the chaining, a Ctrl+C arriving outside a receive would
-set a flag nobody reads, fixing the blocking case by breaking the
-ordinary one.
+**In Python, Ctrl+C needs no handler of ours**
+([#4269](https://github.com/doppler-dsp/doppler/issues/4269)). A Python handler
+runs when the interpreter next regains control, which the wait prevents. So
+between two slices the wait asks Python itself: on the main thread, the only one
+Python delivers signals to, it takes the GIL and calls `PyErr_CheckSignals()`.
+A worker thread never takes the GIL for this, and a C program installs nothing
+(`dp_interrupt_poll()` in `dp_interrupt.h`).
+
+**A call into nats.c that cannot be sliced is made aside.** Connecting, a flush
+and a drain wait inside the client, which cannot be told to give up. They run on
+a thread of the context's own, and the caller stops waiting for it at a stop.
+
+**A stop that was already pending does not end a flush or a drain**,
+because a program delivers its last frames after the stop. A new one does.
 
 An unblocked `recv()` raises `KeyboardInterrupt` — the exception Ctrl+C
 raises anywhere else, so a caller's existing `try`/`finally` and `with`

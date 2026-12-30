@@ -84,7 +84,6 @@ _Input file types for generated IQ — the dual of wfm\_writer._ [More...](#deta
 |  double | [**dp\_wfm\_reader\_get\_fc**](#function-dp_wfm_reader_get_fc) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Centre frequency._  |
 |  int | [**dp\_wfm\_reader\_get\_fc\_source**](#function-dp_wfm_reader_get_fc_source) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Which keyword_ [_**dp\_wfm\_reader\_get\_fc**_](wfm__reader__core_8h.md#function-dp_wfm_reader_get_fc) _read the centre frequency from._ |
 |  int | [**dp\_wfm\_reader\_get\_file\_type**](#function-dp_wfm_reader_get_file_type) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_The detected file type._  |
-|  uint32\_t | [**dp\_wfm\_reader\_get\_follow\_grace\_ms**](#function-dp_wfm_reader_get_follow_grace_ms) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_How long a following read waits for the writer's end marker after a stop is requested._  |
 |  uint32\_t | [**dp\_wfm\_reader\_get\_follow\_timeout\_ms**](#function-dp_wfm_reader_get_follow_timeout_ms) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_How long_ [_**dp\_wfm\_reader\_read\_follow**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_follow) _waits for data._ |
 |  double | [**dp\_wfm\_reader\_get\_fs**](#function-dp_wfm_reader_get_fs) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Sample rate._  |
 |  int | [**dp\_wfm\_reader\_get\_fs\_source**](#function-dp_wfm_reader_get_fs_source) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Which metadata_ [_**dp\_wfm\_reader\_get\_fs**_](wfm__reader__core_8h.md#function-dp_wfm_reader_get_fs) _read the sample rate from._ |
@@ -109,7 +108,6 @@ _Input file types for generated IQ — the dual of wfm\_writer._ [More...](#deta
 |  void | [**dp\_wfm\_reader\_reset**](#function-dp_wfm_reader_reset) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Rewind to the first sample of the capture._  |
 |  int | [**dp\_wfm\_reader\_seek**](#function-dp_wfm_reader_seek) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, int64\_t index) <br>_Move the read position to sample_ `index` _._ |
 |  int | [**dp\_wfm\_reader\_seek\_time**](#function-dp_wfm_reader_seek_time) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, double seconds) <br>_Move the read position to_ `seconds` _into the capture._ |
-|  void | [**dp\_wfm\_reader\_set\_follow\_grace\_ms**](#function-dp_wfm_reader_set_follow_grace_ms) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, uint32\_t val) <br>_Bound the post-stop wait in_ [_**dp\_wfm\_reader\_read\_follow**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_follow) _._ |
 |  void | [**dp\_wfm\_reader\_set\_follow\_timeout\_ms**](#function-dp_wfm_reader_set_follow_timeout_ms) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, uint32\_t val) <br>_Bound the wait for data in_ [_**dp\_wfm\_reader\_read\_follow**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_follow) _._ |
 |  void | [**dp\_wfm\_reader\_set\_stop\_fn**](#function-dp_wfm_reader_set_stop_fn) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, int(\*)(void) fn) <br>_Tell a following read how to learn that a stop was requested._  |
 
@@ -408,7 +406,7 @@ dp_wfm_reader_state_t * dp_wfm_reader_create_interruptible (
 
 
 
-This is the constructor the Python `Reader` calls: it opens exactly as [**dp\_wfm\_reader\_create**](wfm__reader__core_8h.md#function-dp_wfm_reader_create) does, then installs `dp_interrupted` as the stop predicate ([**dp\_wfm\_reader\_set\_stop\_fn**](wfm__reader__core_8h.md#function-dp_wfm_reader_set_stop_fn)), so Ctrl-C ends a following read. Without a predicate a follow read has no escape at all, because both budgets default to "forever" on purpose. A C consumer that wants a different predicate, or none, keeps [**dp\_wfm\_reader\_create**](wfm__reader__core_8h.md#function-dp_wfm_reader_create). The link cost is nil: this object already links `dp_interrupt_guard_core`, and only a caller of this function pulls `dp_interrupted` out of an archive.
+This is the constructor the Python `Reader` calls: it opens exactly as [**dp\_wfm\_reader\_create**](wfm__reader__core_8h.md#function-dp_wfm_reader_create) does, then installs [**dp\_interrupt\_poll()**](dp__interrupt_8h.md#function-dp_interrupt_poll) as the stop predicate ([**dp\_wfm\_reader\_set\_stop\_fn**](wfm__reader__core_8h.md#function-dp_wfm_reader_set_stop_fn)), so Ctrl-C ends a following read. Without a predicate a follow read has no escape at all, because the wait defaults to "forever" on purpose. A C consumer that wants a different predicate, or none, keeps [**dp\_wfm\_reader\_create**](wfm__reader__core_8h.md#function-dp_wfm_reader_create). The link cost is nil: this object already links `dp_interrupt_guard_core`, and only a caller of this function pulls `dp_interrupted` out of an archive.
 
 
 Detection order, first match wins: the BLUE magic at byte 0; a first line that scans as `I,Q`; otherwise headerless raw. Two suffixes are decided by name instead, because neither has content that identifies it — `.det`, a detached payload described by its header sibling, and `.sigmf-data`, half of a pair whose other half carries the datatype.
@@ -770,40 +768,6 @@ int dp_wfm_reader_get_file_type (
 **Returns:**
 
 a dp\_wfm\_filetype\_t value (raw, CSV, BLUE or SigMF), decided from the content at open; raw is also the fallback for a file nothing else recognised. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function dp\_wfm\_reader\_get\_follow\_grace\_ms 
-
-_How long a following read waits for the writer's end marker after a stop is requested._ 
-```C++
-uint32_t dp_wfm_reader_get_follow_grace_ms (
-    const dp_wfm_reader_state_t * state
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `state` the reader. 
-
-
-
-**Returns:**
-
-the grace in ms; 0 (the default) means wait forever. 
 
 
 
@@ -1532,7 +1496,7 @@ size_t dp_wfm_reader_read_follow (
 
 
 
-Blocks until whole samples arrive. A short or empty result does not mean end-of-file the way [**dp\_wfm\_reader\_read**](wfm__reader__core_8h.md#function-dp_wfm_reader_read)'s does  the reader waits. **Zero means the capture ENDED**, because with the default unbounded budgets the call does not come back for "not yet"; [**dp\_wfm\_reader\_get\_ending**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_ending) says which way it ended.
+Blocks until whole samples arrive. A short result does not mean end-of-file the way [**dp\_wfm\_reader\_read**](wfm__reader__core_8h.md#function-dp_wfm_reader_read)'s does  the reader waits. **Zero means there is no more to wait for**: the call does not come back for "not yet". [**dp\_wfm\_reader\_get\_ending**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_ending) says why: the writer closed, a stop was requested, or a bounded wait ran out.
 
 
 Polls the file once per interrupt slice. Data already on disk is returned before any stop is honored. Only whole samples are consumed, so a writer flushing mid-sample cannot desynchronize the stream. For a BLUE capture the end is the writer patching `data_size` at close; raw, CSV and SigMF carry no end marker, so only a stop or a bounded budget ends their wait.
@@ -1853,38 +1817,6 @@ refused
 
 
 
-### function dp\_wfm\_reader\_set\_follow\_grace\_ms 
-
-_Bound the post-stop wait in_ [_**dp\_wfm\_reader\_read\_follow**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_follow) _._
-```C++
-void dp_wfm_reader_set_follow_grace_ms (
-    dp_wfm_reader_state_t * state,
-    uint32_t val
-) 
-```
-
-
-
-Once the stop predicate fires, the read keeps waiting up to this long for the writer's marker; expiry returns 0 with ending DP\_WFM\_FOLLOW\_INTERRUPTED and may cost the capture's tail. A second stop (predicate &gt;= 2) ends the wait at once regardless.
-
-
-
-
-**Parameters:**
-
-
-* `state` the reader. 
-* `val` grace in ms; 0 waits forever. 
-
-
-
-
-        
-
-<hr>
-
-
-
 ### function dp\_wfm\_reader\_set\_follow\_timeout\_ms 
 
 _Bound the wait for data in_ [_**dp\_wfm\_reader\_read\_follow**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_follow) _._
@@ -1897,7 +1829,7 @@ void dp_wfm_reader_set_follow_timeout_ms (
 
 
 
-A finite budget fires during any ordinary quiet patch, so leave it 0 for a stream with no end. When it expires with no stop requested the read returns 0 with ending DP\_WFM\_FOLLOW\_TIMEOUT.
+A finite budget fires during any ordinary quiet patch, so leave it 0 for a stream with no end. When it expires the read returns 0 with ending DP\_WFM\_FOLLOW\_TIMEOUT.
 
 
 
@@ -1929,13 +1861,13 @@ void dp_wfm_reader_set_stop_fn (
 
 
 
-`read_follow()` blocks until data arrives; `fn` is what lets it stop for a reason other than the capture ending. It is INJECTED rather than hard-wired because a capture reader has no business depending on the process interrupt primitive: doing so would put `dp_interrupt.c` on the link line of every consumer of `wfm_reader_core`, and the policy is the caller's anyway. doppler passes `dp_interrupted`; a test passes its own.
+`read_follow()` blocks until data arrives; `fn` is what lets it stop for a reason other than the capture ending. It is INJECTED rather than hard-wired because a capture reader has no business depending on the process interrupt primitive: doing so would put `dp_interrupt.c` on the link line of every consumer of `wfm_reader_core`, and the policy is the caller's anyway. doppler passes [**dp\_interrupt\_poll()**](dp__interrupt_8h.md#function-dp_interrupt_poll); a test passes its own.
 
 
 NULL (the default) means the follow read never stops early  only the capture's end or a bounded budget finishes it.
 
 
-`fn` returns 0 for "go on", non-zero for "stop": the follow read then drains what is on disk and waits up to the grace for the writer's marker. A return of **2 or more** means "stop now" and ends that grace at once, with ending DP\_WFM\_FOLLOW\_INTERRUPTED  which is how a second Ctrl+C escapes a writer that died before the first (#2601). [**dp\_interrupted()**](dp__interrupt_8h.md#function-dp_interrupted) returns exactly that count.
+`fn` returns 0 for "go on", non-zero for "stop". The follow read asks it only when it has returned everything the file holds, so a stop costs no sample that is already there; it then returns 0 at once, with ending DP\_WFM\_FOLLOW\_INTERRUPTED. It does not wait for the writer.
 
 
 

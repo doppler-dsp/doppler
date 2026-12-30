@@ -123,6 +123,7 @@ struct dp_nats_state
                                    (SUB/REP/REQ-inbox/PULL) */
   void      *js;              /**< jsCtx * (JetStream ctx for PUSH/PULL)     */
   dp_role_t  role;            /**< drives subject choice in send/recv        */
+  char      *url;             /**< the server, without the base           */
   char      *base;            /**< subject base from the endpoint path   */
   char      *inbox;           /**< REQ: reply-to inbox subject               */
   char      *last_reply;      /**< REP: reply subject of the last request    */
@@ -130,6 +131,7 @@ struct dp_nats_state
   int64_t    max_payload; /**< server max message size (bytes); chunk above */
   dp_reasm_t reasm;       /**< the chunked frame in progress, if any       */
   dp_msg_link_t *link;    /**< shared with every message this hands out    */
+  void *aside; /**< nats_aside_t *: the thread that does what blocks       */
 };
 
 /** @brief A stream socket: the struct behind every dp_pub_t ... dp_rep_t. */

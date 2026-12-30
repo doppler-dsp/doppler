@@ -22,9 +22,8 @@ phrased as what goes wrong when it is dropped:
   disk;
 - **the reader's normal exit is the marker, not the flag** -- or it races the
   shutdown instead of joining it;
-- **both budgets are unbounded by default** -- so a finite one is something
-  the caller asks for, and a stop with no grace waits for the marker forever
-  ON PURPOSE.
+- **the wait is unbounded by default** -- so a finite one is something the
+  caller asks for, and one stop is what ends it (doppler#4269).
 """
 
 from __future__ import annotations
@@ -42,10 +41,8 @@ from doppler.wfm import Reader, Writer
 #: genuine hang is reported rather than waited out.
 _JOIN_S = 10.0
 
-#: The grace a stopped reader is given to see the writer's marker. Non-zero
-#: on purpose: 0 means "forever", which is the DEFAULT and is what makes the
-#: shutdown propagate through the file rather than around it.
-_GRACE_MS = 200
+#: A wait a caller asks for.
+_BUDGET_MS = 200
 
 
 @pytest.fixture(autouse=True)
@@ -104,7 +101,6 @@ def test_a_stop_ends_a_blocked_follow_read(tmp_path):
     try:
         it = Interrupt(np.array([], dtype=np.int32))
         r = Reader(p)
-        r.follow_grace_ms = _GRACE_MS
         assert len(r.read_follow(4096)) == 4096  # drain what is there
 
         # Requested from THIS thread while the read blocks in the other one.
@@ -132,7 +128,6 @@ def test_drain_outranks_the_stop(tmp_path):
     try:
         it = Interrupt(np.array([], dtype=np.int32))
         r = Reader(p)
-        r.follow_grace_ms = _GRACE_MS
         it.interrupt()  # stop FIRST, with data still unread
 
         got = _in_thread(lambda: r.read_follow(4096))
@@ -152,7 +147,6 @@ def test_the_normal_ending_is_the_marker_not_the_flag(tmp_path):
     p = tmp_path / "eof.blue"
     w = _capture(p)
     r = Reader(p)
-    r.follow_grace_ms = _GRACE_MS
     assert len(r.read_follow(4096)) == 4096
     w.close()  # the marker lands
 
@@ -173,9 +167,8 @@ def test_a_finite_budget_is_something_the_caller_asks_for(tmp_path):
     try:
         r = Reader(p)
         assert r.follow_timeout_ms == 0, "the default must be unbounded"
-        assert r.follow_grace_ms == 0
 
-        r.follow_timeout_ms = _GRACE_MS
+        r.follow_timeout_ms = _BUDGET_MS
         assert len(r.read_follow(4096)) == 4096
 
         got = _in_thread(lambda: r.read_follow(4096))
@@ -263,7 +256,6 @@ def test_a_raw_capture_never_ends_so_only_a_stop_finishes_it(tmp_path):
     try:
         it = Interrupt(np.array([], dtype=np.int32))
         r = Reader(p, sample_type="ci16")
-        r.follow_grace_ms = _GRACE_MS
         assert len(r.read_follow(4096)) == 4096
 
         w.close()  # closing a RAW capture writes no marker
@@ -296,45 +288,12 @@ def test_following_an_already_closed_capture_ends_at_once(tmp_path):
     w.close()
 
     r = Reader(p)
-    r.follow_grace_ms = _GRACE_MS
     got = _in_thread(lambda: r.read_follow(4096))
     assert len(got) == 4096
 
     tail = _in_thread(lambda: r.read_follow(4096))
     assert len(tail) == 0
     assert r.ending == "eof"
-
-
-def test_a_second_stop_ends_the_unbounded_grace(tmp_path):
-    """The escape #2601 adds: a writer that never lands its marker.
-
-    With the DEFAULT grace (0, forever) a first stop waits for a marker that,
-    from a writer that died, never comes. A second request is "stop now".
-    The grace here is the default on purpose: a broken build hangs, and
-    `_in_thread` turns that hang into a failure.
-    """
-    p = tmp_path / "escalate.blue"
-    w = _capture(p)
-    try:
-        it = Interrupt(np.array([], dtype=np.int32))
-        r = Reader(p)
-        assert r.follow_grace_ms == 0  # the unbounded default
-        assert len(r.read_follow(4096)) == 4096
-
-        it.interrupt()
-        assert it.interrupted() == 1
-        timer = threading.Timer(0.3, it.interrupt)  # the second Ctrl+C
-        timer.start()
-        try:
-            got = _in_thread(lambda: r.read_follow(4096))
-        finally:
-            timer.join()
-
-        assert it.interrupted() == 2
-        assert len(got) == 0
-        assert r.ending == "interrupted"
-    finally:
-        w.close()
 
 
 @pytest.mark.parametrize("sample_type", ["cf32", "ci16"])

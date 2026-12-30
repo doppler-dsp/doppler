@@ -197,3 +197,6 @@ dp_wlan_ppdu_why_max_out	dp_wlan_ppdu_max_out
 \bdp_ccsds_tm_asm_(find|hit_t)\b	dp_syncword_search() with dp_ccsds_tm_asm_bits(), or a frame reader (#4224)
 \bdp_ccsds_tm_frame_(decode|rx_t)\b	dp_wfm_frame_check() with dp_ccsds_tm_frame_describe(), or a frame reader (#4224)
 \bdp_ccsds_tm_frame_encode\b	dp_wfm_frame_assemble() with dp_ccsds_tm_frame_describe() and dp_ccsds_tm_frame_ops() (#4224)
+
+# doppler#4269: one stop ends a following read, so there is no grace to set.
+\b(dp_wfm_reader_[gs]et_)?follow_grace_ms\b	nothing: one stop ends the read; for a tail written after it, resume() and read again (#4269)

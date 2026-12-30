@@ -21,9 +21,11 @@ Examples
 
 from __future__ import annotations
 
+import os
 import signal
 import subprocess
 import sys
+import time
 from typing import Any
 
 import pytest
@@ -35,6 +37,7 @@ __all__ = [
     "ctrl_c",
     "own_console",
     "posix_only",
+    "press_ctrl_c",
     "skip_module_posix_only",
     "skip_without_posix_shell",
 ]
@@ -102,6 +105,88 @@ def ctrl_c(pid: int) -> None:
     subprocess.run(
         [sys.executable, "-c", _CTRL_C, str(pid)], check=True, timeout=30
     )
+
+
+def press_ctrl_c(
+    code: str, *args: str, after: float = 0.5, limit: float = 10.0
+) -> tuple[str, float]:
+    """Run ``code`` on a terminal of its own and press Ctrl+C there, once.
+
+    The terminal is a pseudo-terminal, or a hidden console on Windows, so the
+    press reaches the program the way a user's does, and nothing else.
+
+    Parameters
+    ----------
+    code : str
+        A program for ``python -c``. It prints a line ``WAITING`` just before
+        the call that is to be ended.
+    *args : str
+        Its ``sys.argv[1:]``.
+    after : float, optional
+        Seconds from ``WAITING`` to the press.
+    limit : float, optional
+        Seconds from the press after which the program is killed.
+
+    Returns
+    -------
+    tuple of (str, float)
+        What it printed after ``WAITING``, errors included, and the
+        ``time.time()`` of the press. A program that was killed says
+        ``still waiting``.
+    """
+    master = slave = -1
+    how: dict[str, Any] = {}
+    if sys.platform == "win32":
+        how = own_console()
+    else:
+        import fcntl
+        import pty
+        import termios
+
+        master, slave = pty.openpty()
+
+        def take_the_terminal() -> None:
+            os.setsid()
+            fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
+
+        how = {"stdin": slave, "preexec_fn": take_the_terminal}
+    child = subprocess.Popen(
+        [sys.executable, "-c", code, *args],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        # Many of these run at once, and none computes anything.
+        env={**os.environ, "OPENBLAS_NUM_THREADS": "1"},
+        **how,
+    )
+    try:
+        assert child.stdout is not None
+        before = []
+        for line in child.stdout:
+            if line == "WAITING\n":
+                break
+            before.append(line)
+        else:
+            raise AssertionError("it never waited: " + "".join(before))
+        time.sleep(after)
+        if child.poll() is not None:
+            raise AssertionError("it did not wait: " + child.stdout.read())
+        if sys.platform == "win32":
+            ctrl_c(child.pid)
+        else:
+            os.write(master, b"\x03")
+        pressed = time.time()
+        try:
+            said, _ = child.communicate(timeout=limit)
+        except subprocess.TimeoutExpired:
+            said = "still waiting"
+        return said, pressed
+    finally:
+        child.kill()
+        child.communicate()
+        if master >= 0:
+            os.close(master)
+            os.close(slave)
 
 
 #: Closes the console window of the process in argv[1]. It leaves that

@@ -629,46 +629,6 @@ Reader_setprop_follow_timeout_ms (ReaderObject *self, PyObject *value,
   return 0;
 }
 static PyObject *
-Reader_getprop_follow_grace_ms (ReaderObject *self, void *Py_UNUSED (closure))
-{
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
-      return NULL;
-    }
-  return PyLong_FromUnsignedLong (
-      (unsigned long)dp_wfm_reader_get_follow_grace_ms (self->handle));
-}
-static int
-Reader_setprop_follow_grace_ms (ReaderObject *self, PyObject *value,
-                                void *Py_UNUSED (closure))
-{
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
-      return -1;
-    }
-  long long v_raw = 0LL;
-  if (!PyArg_Parse (value, "L", &v_raw))
-    return -1;
-  if (v_raw < 0 || v_raw > (long long)UINT32_MAX)
-    {
-      PyErr_Format (
-          PyExc_OverflowError,
-          "follow_grace_ms: %lld is out of range for uint32_t [%lld, %lld]",
-          (long long)v_raw, (long long)0, (long long)UINT32_MAX);
-      return -1;
-    }
-  uint32_t v = (uint32_t)v_raw;
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
-      return -1;
-    }
-  dp_wfm_reader_set_follow_grace_ms (self->handle, v);
-  return 0;
-}
-static PyObject *
 Reader_getprop_ending (ReaderObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
@@ -1276,28 +1236,14 @@ static PyGetSetDef Reader_getset[] = {
     "caller has its own reason to give up. A bounded wait that expires leaves "
     "`ending` at `\"timeout\"`.\n",
     NULL },
-  { "follow_grace_ms", (getter)Reader_getprop_follow_grace_ms,
-    (setter)Reader_setprop_follow_grace_ms,
-    "How long `read_follow()` keeps waiting for the writer's end-of-capture "
-    "marker after a stop has been requested, in milliseconds; **0 (the "
-    "default) waits forever**. The writer needs a moment to flush and patch "
-    "its header, and expiring this budget before it does costs you the tail "
-    "-- so the default trades an unlikely hang against a certain loss. The "
-    "hang has an escape: a second stop request (a second Ctrl+C) ends the "
-    "wait at once. A bounded grace that expires, or a second stop, leaves "
-    "`ending` at `\"interrupted\"`.\n",
-    NULL },
   { "ending", (getter)Reader_getprop_ending, NULL,
-    "Why the last `read_follow()` came back empty -- `\"none\"` while the "
+    "Why the last `read_follow()` came back empty: `\"none\"` while the "
     "capture is still live, `\"eof\"` once the writer closed and said so, "
-    "`\"timeout\"` if a bounded `timeout_ms` expired, `\"interrupted\"` if a "
-    "stop was requested and a bounded `grace_ms` expired before the writer's "
-    "marker arrived, or a second stop ended the wait. With the default "
-    "unbounded budgets and a single stop, only `\"none\"` and `\"eof\"` are "
-    "reachable, which is why an empty result needs no check in the common "
-    "case. The values are doppler's own return codes (`DP_OK`, `DP_ERR_EOF`, "
-    "`DP_ERR_TIMEOUT`, `DP_ERR_INTERRUPTED`), so a C caller reads the same "
-    "vocabulary every other transport uses.\n",
+    "`\"timeout\"` when `follow_timeout_ms` ran out, `\"interrupted\"` after "
+    "a stop, whether Ctrl+C or `Interrupt.interrupt()`. The values are "
+    "doppler's own return codes (`DP_OK`, `DP_ERR_EOF`, `DP_ERR_TIMEOUT`, "
+    "`DP_ERR_INTERRUPTED`), so a C caller reads the same vocabulary every "
+    "other transport uses.\n",
     NULL },
   { "file_type", (getter)Reader_getprop_file_type, NULL,
     "Which file type the capture turned out to be -- `\"raw\"`, `\"csv\"`, "
@@ -1570,22 +1516,21 @@ static PyMethodDef ReaderObj_methods[] = {
     "\n"
     "Read whatever whole samples have arrived in a capture that is still "
     "being written, blocking until at least one does. Unlike `read()`, a "
-    "short or empty result does not mean end-of-file: the reader waits. **0 "
-    "means wait forever** for both budgets, which is the default and the "
-    "right answer for a stream with no end -- any finite budget fires during "
-    "an ordinary quiet patch. An empty result therefore means the capture "
-    "ENDED; read `ending` for which way. `timeout_ms` bounds the wait for "
-    "data; `grace_ms` bounds how long to keep waiting for the writer's marker "
-    "after a stop has been requested, and expiring it may cost you the tail. "
-    "A second stop (a second Ctrl+C) ends that wait at once, bounded or not. "
-    "Never consumes a partial sample, so a writer flushing mid-sample cannot "
-    "desynchronise the stream.\n"
+    "short result does not mean end-of-file: the reader waits. By default it "
+    "waits as long as it takes, which is the right answer for a stream with "
+    "no end; `follow_timeout_ms` bounds the wait. An empty result means there "
+    "is no more to wait for; read `ending` for why. Ctrl+C ends the wait at "
+    "once with a KeyboardInterrupt, and `Interrupt.interrupt()` ends it with "
+    "an empty result; both leave `ending` at `\"interrupted\"`. Neither loses "
+    "a sample: what is in the file is returned first, and the next call goes "
+    "on from there. Never consumes a partial sample, so a writer flushing "
+    "mid-sample cannot desynchronise the stream.\n"
     "\n"
-    "Blocks until whole samples arrive. A short or empty result does not\n"
-    "mean end-of-file the way ::dp_wfm_reader_read's does -- the reader\n"
-    "waits. **Zero means the capture ENDED**, because with the default\n"
-    "unbounded budgets the call does not come back for \"not yet\";\n"
-    "::dp_wfm_reader_get_ending says which way it ended.\n"
+    "Blocks until whole samples arrive. A short result does not mean\n"
+    "end-of-file the way ::dp_wfm_reader_read's does -- the reader waits.\n"
+    "**Zero means there is no more to wait for**: the call does not come\n"
+    "back for \"not yet\". ::dp_wfm_reader_get_ending says why: the writer\n"
+    "closed, a stop was requested, or a bounded wait ran out.\n"
     "\n"
     "Polls the file once per interrupt slice. Data already on disk is\n"
     "returned before any stop is honored. Only whole samples are consumed,\n"
@@ -1860,15 +1805,17 @@ static PyTypeObject ReaderObjType = {
   = "Open a capture, auto-detecting its file type from its content.\n"
     "\n"
     "This is the constructor the Python `Reader` calls: it opens exactly as\n"
-    "::dp_wfm_reader_create does, then installs `dp_interrupted` as the stop\n"
+    "::dp_wfm_reader_create does, then installs dp_interrupt_poll() as the "
+    "stop\n"
     "predicate (::dp_wfm_reader_set_stop_fn), so Ctrl-C ends a following "
     "read.\n"
-    "Without a predicate a follow read has no escape at all, because both\n"
-    "budgets default to \"forever\" on purpose. A C consumer that wants a\n"
-    "different predicate, or none, keeps ::dp_wfm_reader_create. The link "
-    "cost\n"
-    "is nil: this object already links `dp_interrupt_guard_core`, and only a\n"
-    "caller of this function pulls `dp_interrupted` out of an archive.\n"
+    "Without a predicate a follow read has no escape at all, because the "
+    "wait\n"
+    "defaults to \"forever\" on purpose. A C consumer that wants a different\n"
+    "predicate, or none, keeps ::dp_wfm_reader_create. The link cost is nil:\n"
+    "this object already links `dp_interrupt_guard_core`, and only a caller "
+    "of\n"
+    "this function pulls `dp_interrupted` out of an archive.\n"
     "\n"
     "Detection order, first match wins: the BLUE magic at byte 0; a first "
     "line\n"

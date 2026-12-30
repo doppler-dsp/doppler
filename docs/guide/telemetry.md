@@ -119,8 +119,10 @@ boundaries — the step of your own block loop, not a buffer size to tune.
 Over-stating it costs only memory; under-stating it is the one way to lose
 a record.
 
-Three things are worth knowing before you use it:
+Four things are worth knowing before you use it:
 
+- **Ctrl+C does not cut a write to the disk short.** A `Capture` finishes the
+    records it is writing first, so a file never has a hole.
 - **Attach every probe first.** The ring is sized from the probe table, so
     opening before anything is registered gives a bound of zero and a
     `ValueError` that says so.

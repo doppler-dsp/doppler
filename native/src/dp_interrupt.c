@@ -14,6 +14,7 @@
 
 #include "doppler/clib_common.h"
 #include "doppler/dp_interrupt_guard/dp_interrupt_guard_procglobal.h"
+#include "doppler/dp_interrupt_private.h"
 
 #include <signal.h>
 #include <stdatomic.h>
@@ -39,10 +40,19 @@ _Static_assert (ATOMIC_INT_LOCK_FREE == 2,
    INTERNAL -- it is not in dp_interrupt.h, because nothing outside this
    file has ever needed its shape. The rendezvous below hands it across as
    an opaque `void *`, which is jm's whole contract. */
+enum
+{
+  STOP_BY_CALL   = 1,
+  STOP_BY_SIGNAL = 2 /* the host may still have a handler to run for it */
+};
+
 typedef struct
 {
-  atomic_int flag;       /* requests pending, 0..2; see dp_interrupted() */
+  atomic_int flag;       /* STOP_* while a stop is pending, else 0 */
   unsigned   latency_ms; /* wait slice, milliseconds */
+  /* The host language's question, or NULL. Written once, at import, before
+     any wait can run; it is here so that one module installs it for all. */
+  dp_interrupt_host_fn host;
 } dp_interrupt_shared_t;
 
 /* The state a C build uses: one archive, one copy, nothing to adopt.
@@ -61,7 +71,7 @@ typedef struct
    measured at sub-nanosecond; wfmgen and the C tests behave exactly as
    before. */
 static dp_interrupt_shared_t dp_interrupt_own_state
-    = { 0, DP_INTERRUPT_LATENCY_DEFAULT_MS };
+    = { 0, DP_INTERRUPT_LATENCY_DEFAULT_MS, NULL };
 
 /* Read from a signal handler, so it is only ever assigned ONCE, at import,
    before any handler is installed. Never reassigned while a handler could
@@ -105,13 +115,7 @@ dp_interrupt_guard_state_adopt (void *shared)
 void
 dp_interrupt (void)
 {
-  /* Count the request, saturating at 2 ("stop now", #2601). A CAS loop on a
-     lock-free atomic is still async-signal-safe: it never blocks, and a
-     handler that interrupts another dp_interrupt() mid-loop just makes that
-     one retry. Saturating keeps a held-down Ctrl+C from wrapping. */
-  int v = atomic_load (dp_interrupt_flag);
-  while (v < 2 && !atomic_compare_exchange_weak (dp_interrupt_flag, &v, v + 1))
-    ;
+  atomic_store (dp_interrupt_flag, STOP_BY_CALL);
 }
 
 void
@@ -123,7 +127,41 @@ dp_resume (void)
 int
 dp_interrupted (void)
 {
-  return atomic_load (dp_interrupt_flag);
+  return atomic_load (dp_interrupt_flag) != 0;
+}
+
+void
+dp_interrupt_set_host (dp_interrupt_host_fn fn)
+{
+  dp_interrupt_shared->host = fn;
+}
+
+static int
+poll_stop (int pending, dp_interrupt_ask_t ask)
+{
+  const dp_interrupt_host_fn host = dp_interrupt_shared->host;
+  int flag = pending ? 0 : atomic_load (dp_interrupt_flag);
+  if (!flag)
+    return host ? host (ask) : 0;
+  /* One press sets the flag and also runs the host's own handler, a moment
+     later. The wait lets it, once, or the press would end the call now and
+     raise again from the caller's next line. */
+  if (flag == STOP_BY_SIGNAL && host && host (DP_INTERRUPT_SIGNALLED))
+    (void)atomic_compare_exchange_strong (dp_interrupt_flag, &flag,
+                                          STOP_BY_CALL);
+  return 1;
+}
+
+int
+dp_interrupt_poll (int pending)
+{
+  return poll_stop (pending, DP_INTERRUPT_WAITING);
+}
+
+int
+dp_interrupt_poll_spinning (void)
+{
+  return poll_stop (0, DP_INTERRUPT_SPINNING);
 }
 
 void
@@ -252,7 +290,7 @@ dp_win_ctrl_handler (DWORD type)
   if (ends)
     atomic_store (&dp_win_ending, 1);
 
-  dp_interrupt ();
+  atomic_store (dp_interrupt_flag, STOP_BY_SIGNAL);
 
   while (ends)
     Sleep (INFINITE);
@@ -308,11 +346,9 @@ static struct
 static void
 dp_sig_forward (int sig, siginfo_t *info, void *uctx)
 {
-  /* The one primitive, as the Windows handler calls it: a second signal must
-     escalate (#2601), and a private store here would set 1 forever. It only
-     touches a lock-free atomic (the static assert above), so it is
+  /* A lock-free atomic (the static assert above), so this is
      async-signal-safe. */
-  dp_interrupt ();
+  atomic_store (dp_interrupt_flag, STOP_BY_SIGNAL);
 
   /* Chain. The previous handler is usually an interpreter's own, and its
      absence is how "Ctrl+C works during a receive" turns into "Ctrl+C

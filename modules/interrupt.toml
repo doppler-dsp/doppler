@@ -11,3 +11,5 @@ Examples
 
 """
 objects = ["dp_interrupt_guard"]
+# Lets a wait in any doppler extension end on Ctrl+C: interrupt_host.c.
+module_init_fn = "dp_interrupt_host_install"

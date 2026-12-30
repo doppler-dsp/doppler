@@ -171,8 +171,6 @@ size_t dp_wfm_reader_read_follow_max_out(dp_wfm_reader_state_t *state, size_t n)
 size_t dp_wfm_reader_read_follow(dp_wfm_reader_state_t *state, size_t n, float _Complex *out, size_t max_out);
 uint32_t dp_wfm_reader_get_follow_timeout_ms(const dp_wfm_reader_state_t *state);
 void dp_wfm_reader_set_follow_timeout_ms(dp_wfm_reader_state_t *state, uint32_t val);
-uint32_t dp_wfm_reader_get_follow_grace_ms(const dp_wfm_reader_state_t *state);
-void dp_wfm_reader_set_follow_grace_ms(dp_wfm_reader_state_t *state, uint32_t val);
 int dp_wfm_reader_get_ending(const dp_wfm_reader_state_t *state);
 #ifdef __cplusplus
 }

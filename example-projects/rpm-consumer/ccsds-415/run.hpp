@@ -28,6 +28,14 @@ namespace ccsds415
 
 using cf32 = std::complex<float>;
 
+// std::complex<float> is layout-compatible with float _Complex, so a
+// vector's storage crosses to the C API by pointer.
+inline float _Complex *
+c_ptr (std::vector<cf32> &v)
+{
+  return reinterpret_cast<float _Complex *> (v.data ());
+}
+
 // What a run is. The defaults are the batch binary's.
 struct Options
 {
@@ -101,6 +109,30 @@ struct LastFrame
   uint64_t scid = 0, vcid = 0;
 };
 
+// scene.cpp: the signal, in place of a radio's.
+class Scene
+{
+public:
+  static constexpr double LEAD_IN_S = 0.05; // noise alone before the signal
+
+  Scene (const Options &o, double fc, std::vector<uint8_t> &code);
+  // Fill x, which holds most () samples, with the next ones: how many.
+  size_t next (std::vector<cf32> &x);
+  size_t
+  most () const
+  {
+    return most_;
+  }
+  double frames_a_second () const;
+
+private:
+  DP_OWNED (wfm_compose) scene_;
+  DP_OWNED (RateConverter) converter_;
+  size_t            period_ = 0; // symbols from one frame to the next
+  size_t            most_   = 0;
+  std::vector<cf32> raw_;
+};
+
 // One carrier's run: the scene, the receiver, its telemetry and capture.
 class Run
 {
@@ -151,18 +183,15 @@ public:
 private:
   const Options       &o_;
   std::vector<uint8_t> code_;
-  DP_OWNED (RateConverter) converter_;
-  size_t period_ = 0; // symbols from one frame to the next
-  DP_OWNED (wfm_compose) scene_;
+  Scene                scene_;
   DP_OWNED (async_dsss_receiver) rx_;
   DP_OWNED (tlm_capture) capture_;
   dp_sample_clock_t clock_{};
   int               proc_id_ = -1;
-  std::vector<cf32> raw_, x_, out_;
+  std::vector<cf32> x_, out_;
   uint64_t          n_        = 0; // samples received
   double            total_ns_ = 0.0;
 
-  void build_scene ();
   void read_frames ();
 };
 

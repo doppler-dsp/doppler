@@ -64,10 +64,15 @@ Copy it from `run.cpp`:
     symbols;
 - `Run::read_frames()` reads the frames that ended in that chunk.
 
-`build_scene()` makes the signal: leave it out when you have your own. Your
+`scene.cpp` makes the signal: leave it out when you have your own. Your
 samples are complex floats at the rate the receiver was created with, here
 11 MSa/s. `gold_code()` is the spreading code of a test mission: put in
 your own.
+
+This receiver is set up for the CCSDS 415 link. For another link, use the
+general `async_dsss_receiver` (`AsyncDsssReceiver` in Python): the same
+receiver with every setting open. [The guide on receivers](https://doppler-dsp.github.io/doppler/guide/dsss-receivers/)
+covers both.
 
 `CMakeLists.txt` finds doppler and links it. For an install that is not the
 RPM, name its folder: `make PREFIX=<prefix> run`.

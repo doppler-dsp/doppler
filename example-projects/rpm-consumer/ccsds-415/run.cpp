@@ -1,5 +1,6 @@
-// run.cpp -- the run both front ends drive (run.hpp), from top to bottom:
-// what is sent, the receiver, one chunk, the score.
+// run.cpp -- what a user of the 415 link writes: the mission's code, the
+// receiver with its telemetry, one chunk at a time, and what came of it.
+// The signal, in place of a radio's, is made in scene.cpp.
 #include "run.hpp"
 
 #include <doppler/ccsds/ccsds_415_frame.h>
@@ -13,19 +14,6 @@ namespace ccsds415
 {
 namespace
 {
-
-constexpr double LEAD_IN_S    = 0.05; // noise alone before the signal arrives
-constexpr int    SCENE_SPC    = 2;    // samples a chip the scene is made at
-constexpr size_t CHUNK        = 2048; // scene samples a chunk, as made
-constexpr size_t FRAME_OCTETS = 256;  // of data in each frame
-
-// std::complex<float> is layout-compatible with float _Complex, so a
-// vector's storage crosses to the C API by pointer.
-float _Complex *
-c_ptr (std::vector<cf32> &v)
-{
-  return reinterpret_cast<float _Complex *> (v.data ());
-}
 
 // The mission's code, a 1,023-chip Gold code. Register A's initial value is
 // what makes it your mission's: put yours in.
@@ -43,70 +31,17 @@ gold_code ()
 
 } // namespace
 
-// The signal in noise, one frame after another, its Doppler drifting through
-// zero half-way; then the converter to the capture's rate.
-void
-Run::build_scene ()
-{
-  const double               sym   = DP_CCSDS_415_SYM_TEST;
-  const dp_ccsds_415_scene_t point = dp_ccsds_415_scene (
-      fc, SCENE_SPC, -DP_CCSDS_415_R_ENV_HZ_S * o_.seconds / 2.0,
-      DP_CCSDS_415_FS);
-  const double         fs  = SCENE_SPC * point.chip_rate;
-  const char          *why = nullptr;
-  dp_ccsds_415_frame_t frame;
-  check (!dp_ccsds_415_frame_desc (&frame, nullptr, FRAME_OCTETS, &why),
-         "the frame", why);
-  dp_wfm_frame_desc_layout_t layout;
-  dp_wfm_frame_desc_layout (&frame.desc, &layout);
-  period_ = layout.frame_bits;
-
-  dp_wfm_source_t signal = {};
-  signal.type            = DP_WFM_SYNTH_DSSS;
-  signal.snr             = o_.esn0_db;
-  signal.snr_mode        = DP_WFM_SNR_ESNO;
-  signal.seed            = 1;
-  signal.sps             = SCENE_SPC;
-  signal.symbol_rate     = sym;
-  signal.data_code.kind  = DP_WFM_SEQ_LITERAL;
-  signal.data_code.bits  = code_.data ();
-  signal.data_code.len   = code_.size ();
-  signal.frame           = &frame.desc;
-  signal.data.kind       = DP_WFM_SEQ_PN;
-  signal.data.reg_bits   = 9; // PN9
-  // For every frame that starts in the run, and one more: the scene never
-  // ends before the run does.
-  signal.data.len   = 8 * FRAME_OCTETS
-                      * (2 + static_cast<size_t> (o_.seconds * sym) / period_);
-  signal.carrier_hz = fc;
-  signal.doppler    = point.start_ppm;
-  signal.doppler_rate = point.rate_ppm_s;
-
-  dp_wfm_segment_t segment = {};
-  segment.sources          = &signal;
-  segment.n_sources        = 1;
-  segment.fs               = fs;
-  segment.delay_samples    = static_cast<size_t> (LEAD_IN_S * fs);
-  scene_     = DP_OWN (wfm_compose, create_why) (&segment, 1, 0, 0);
-  converter_ = DP_OWN (RateConverter, create) (point.ratio, 0);
-  raw_.resize (CHUNK);
-  // The most the converter makes of a chunk.
-  x_.resize (dp_RateConverter_execute_max_out (converter_.get (), CHUNK));
-}
-
 // ── The receiver ─────────────────────────────────────────────────────────
 
-Run::Run (const Options &o, double carrier) : fc (carrier), o_ (o)
+Run::Run (const Options &o, double carrier)
+    : fc (carrier), o_ (o), code_ (gold_code ()), scene_ (o, fc, code_)
 {
-  code_ = gold_code ();
-  build_scene ();
-
-  // The receiver the library builds at the point, for Es/N0 4 dB. It reads
-  // the point's frames, whose length each header gives, by the library's own
-  // limits.
+  // The receiver set up for the CCSDS 415 link. For another link, use the
+  // general async_dsss_receiver: the same one with every setting open.
   rx_ = DP_OWN (async_dsss_receiver, create_ccsds415) (
       code_.data (), code_.size (), fc, DP_CCSDS_415_FS,
-      DP_CCSDS_415_SYM_TEST, true);
+      DP_CCSDS_415_SYM_TEST, true); // the transmitter takes the Doppler out
+  x_.resize (scene_.most ());
   // The most symbols one call can return: sized to it, none is held back.
   out_.resize (dp_async_dsss_receiver_steps_max_out (rx_.get (), x_.size ()));
 
@@ -132,9 +67,7 @@ Run::step ()
 {
   if (elapsed_s () >= o_.seconds)
     return 0;
-  dp_wfm_compose_execute (scene_.get (), c_ptr (raw_), CHUNK);
-  const size_t n = dp_RateConverter_execute (converter_.get (), c_ptr (raw_),
-                                             CHUNK, c_ptr (x_), x_.size ());
+  const size_t n = scene_.next (x_);
   // The capture takes the last chunk's records here.
   dp_tlm_set_now (tlm.get (), n_);
   const uint64_t t0 = dp_mono_ns ();
@@ -184,8 +117,8 @@ Run::read_frames ()
 double
 Run::elapsed_s () const
 {
-  return std::max (0.0,
-                   static_cast<double> (n_) / DP_CCSDS_415_FS - LEAD_IN_S);
+  const double all_s = static_cast<double> (n_) / DP_CCSDS_415_FS;
+  return std::max (0.0, all_s - Scene::LEAD_IN_S);
 }
 
 // ── The score ────────────────────────────────────────────────────────────
@@ -215,7 +148,7 @@ Run::finish (bool stopped)
     return r;
 
   // The frames sent whole after the first lock.
-  const double rate = DP_CCSDS_415_SYM_TEST / static_cast<double> (period_);
+  const double rate = scene_.frames_a_second ();
   const double end  = stopped ? r.stopped_s : o_.seconds;
   const double sent = std::floor (end * rate) - std::ceil (lock_s * rate);
   r.frames_sent     = static_cast<size_t> (std::max (0.0, sent));
@@ -227,10 +160,8 @@ Run::finish (bool stopped)
   // At another --esn0 the counts are shown and not judged.
   if (!stopped && o_.esn0_db == Options{}.esn0_db)
     expect (r.frames_ok > 0,
-            r.frames_sent
-                ? "a frame should pass its CRC, and none did."
-                : "a whole frame should arrive once locked, and none did: use "
-                  "a longer --seconds.");
+            fmt ("a frame should pass its CRC, and none did in %g s.",
+                 o_.seconds));
   return r;
 }
 

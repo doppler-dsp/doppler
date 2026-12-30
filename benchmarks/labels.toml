@@ -5115,3 +5115,27 @@ definition = "Encoding packed octets: five interleaved (255,223) Reed-Solomon co
 domain = "call"
 count = 1
 retired = true
+
+["c:RateConverter::CIC+FIR(0.125)"]
+name = "Rate converter, 1/8, flat band"
+unit = "sample"
+definition = "RateConverter at rate 1/8 with compensate = 1 (CIC, then FIR) over a 65,536-sample complex block: `compensate` adds a short FIR that corrects the droop of the CIC towards the band edge, and `c:RateConverter::CIC(0.125)` is the same without it; throughput counts input samples."
+samples = 1
+
+["c:RateConverter::CIC+FIR+Rs(0.1)"]
+name = "Rate converter, 1/10, flat band"
+unit = "sample"
+definition = "RateConverter at rate 1/10 with compensate = 1 (CIC, FIR, then resampler) over a 65,536-sample complex block: `compensate` adds a short FIR that corrects the droop of the CIC towards the band edge, and `c:RateConverter::CIC+Rs(0.1)` is the same without it; throughput counts input samples."
+samples = 1
+
+["py:RateConverter::test_bench_cic_fir_64k"]
+name = "Rate converter, 1/8, flat band, from Python"
+unit = "sample"
+definition = "RateConverter at rate 1/8 with compensate = 1 (CIC, then FIR) over a 65,536-sample complex block: `compensate` adds a short FIR that corrects the droop of the CIC towards the band edge, and `test_bench_cic_64k` is the same without it; throughput counts input samples."
+samples = 1
+
+["py:RateConverter::test_bench_cic_fir_resamp_64k"]
+name = "Rate converter, 1/10, flat band, from Python"
+unit = "sample"
+definition = "RateConverter at rate 1/10 with compensate = 1 (CIC, FIR, then resampler) over a 65,536-sample complex block: `compensate` adds a short FIR that corrects the droop of the CIC towards the band edge, and `test_bench_cic_resamp_64k` is the same without it; throughput counts input samples."
+samples = 1

@@ -12,12 +12,14 @@ typedef struct
 {
   const char *label;
   double      rate;
+  int         compensate; /* 1: flatten the CIC's droop */
 } bench_regime_t;
 
 static const bench_regime_t REGIMES[] = {
-  { "HB(0.5)", 0.5 },           { "HB2(0.25)", 0.25 },
-  { "CIC(0.125)", 0.125 },      { "CIC+Rs(0.1)", 0.1 },
-  { "Resamp(1/3)", 1.0 / 3.0 }, { "Interp(2.0)", 2.0 },
+  { "HB(0.5)", 0.5, 0 },           { "HB2(0.25)", 0.25, 0 },
+  { "CIC(0.125)", 0.125, 0 },      { "CIC+Rs(0.1)", 0.1, 0 },
+  { "Resamp(1/3)", 1.0 / 3.0, 0 }, { "Interp(2.0)", 2.0, 0 },
+  { "CIC+FIR(0.125)", 0.125, 1 },  { "CIC+FIR+Rs(0.1)", 0.1, 1 },
 };
 #define N_REGIMES (int)(sizeof (REGIMES) / sizeof (REGIMES[0]))
 
@@ -53,7 +55,8 @@ main (void)
       const char *label   = REGIMES[ri].label;
       size_t      max_out = BENCH_N * 2;
 
-      dp_RateConverter_state_t *rc = dp_RateConverter_create (rate, 0);
+      dp_RateConverter_state_t *rc
+          = dp_RateConverter_create (rate, REGIMES[ri].compensate);
       if (!rc)
         {
           fprintf (stderr, "create failed for rate=%.4f\n", rate);

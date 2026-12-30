@@ -701,8 +701,9 @@ bool dp_ddc_get_clipped(const dp_ddc_state_t *state);
    *
    * The mix gives one sample for each it takes, so this is what the cascade
    * answers, dp_RateConverter_execute_max_out(), below, at and above rate 1.
-   * It holds for any block of up to @p x_len samples whatever came before it,
-   * so one buffer serves a whole stream.
+   * A buffer sized once serves every block up to that length. On a matched
+   * DDC, ask again after a steered call: it can leave a sample whose output
+   * the next block gives.
    *
    * @param state  Must be non-NULL.
    * @param x_len  Number of input samples the matching execute() call sees.

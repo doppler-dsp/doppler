@@ -15,6 +15,7 @@ _Input file types for generated IQ — the dual of wfm\_writer._ [More...](#deta
 * `#include <stdint.h>`
 * `#include "doppler/wfm/wfm_keywords.h"`
 * `#include "doppler/wfm_writer/wfm_writer_core.h"`
+* `#include "doppler/wfm/wfm_stream.h"`
 * `#include "doppler/dp_interrupt_guard/dp_interrupt_guard_core.h"`
 
 

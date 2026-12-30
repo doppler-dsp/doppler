@@ -16,6 +16,7 @@
 #include "doppler/wfm_synth/wfm_synth_core.h"
 #include "doppler/wfm/wfm_frame.h" /* dp_wfm_frame_desc_t — a source's frame, described */
 #include "doppler/wfm/wfm_data.h" /* a data:LEN payload's source */
+#include "doppler/wfm/wfm_stream.h" /* DP_STREAM_BLOCK */
 #include "doppler/doppler_channel/doppler_channel_core.h" /* a source's clock Doppler */
 
 #ifdef __cplusplus

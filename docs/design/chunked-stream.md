@@ -4,14 +4,11 @@ description: "why Reader and Composer hand a long signal out in chunks of 65,536
 
 # `stream()`: a signal in chunks
 
-[Today](#today) lists the parts of this that exist;
-[#4268](https://github.com/doppler-dsp/doppler/issues/4268) tracks the others.
-
 ## What it is for
 
 A signal can be longer than memory. `stream()` hands it out in chunks:
 
-<!-- docs-snippet: skip=stream() on Reader is not built yet -->
+<!-- docs-snippet: skip=the shape of the loop; docs/guide/chunking.md runs it -->
 
 ```python
 with Reader("recording.blue") as reader:
@@ -22,7 +19,7 @@ with Reader("recording.blue") as reader:
 A file that is still being written works the same way, and the loop goes on for as
 long as the writer does:
 
-<!-- docs-snippet: skip=stream(follow=True) is not built yet -->
+<!-- docs-snippet: skip=needs a writer; test_stream_chunks.py runs it -->
 
 ```python
 for x in reader.stream(follow=True):
@@ -32,12 +29,11 @@ for x in reader.stream(follow=True):
 The user names no size. A large chunk is the default, because every call has a
 fixed cost, and a large chunk spreads it over more samples.
 
-## Today
+## What it stands on
 
-- `Composer.stream(block=4096, realtime=0.0)` exists. No reason for 4,096 is
-    written down anywhere; it was there before `stream()` was.
 - `Reader.read(n)` reads a finished file and `Reader.read_follow(n)` one that is
-    still growing ([its design](end-of-capture.md)). Both need a `while` loop.
+    still growing ([its design](end-of-capture.md)). `Composer.execute(n)` makes the
+    next `n` samples. `stream()` is the loop over them, written once.
 - `Synth`, `AWGN`, `PN` and the like give the next `n` samples on each call.
     They never end.
 
@@ -67,7 +63,7 @@ result. On an x86 laptop:
 | Chunk, samples | Speed, million samples a second | Memory, MiB |
 | -------------: | ------------------------------: | ----------: |
 |             64 |                              52 |   under 0.1 |
-|  4,096 (today) |                             140 |         0.1 |
+|          4,096 |                             140 |         0.1 |
 |         16,384 |                             151 |         0.2 |
 |     **65,536** |                         **158** |         2.1 |
 |        262,144 |                             155 |          10 |
@@ -81,7 +77,7 @@ doing nothing with the chunks. On the same laptop, in million samples a second:
 | Chunk, samples | QPSK without noise | QPSK at 10 dB |
 | -------------: | -----------------: | ------------: |
 |          1,024 |                600 |           187 |
-|  4,096 (today) |                694 |           195 |
+|          4,096 |                694 |           195 |
 |         16,384 |                720 |           198 |
 |     **65,536** |            **707** |       **197** |
 |        262,144 |                684 |           196 |
@@ -92,7 +88,7 @@ Cortex-A53 at 2 GHz, with `SAMPLES=4194304`, in million samples a second:
 | Chunk, samples | Read, tune, write | QPSK without noise | QPSK at 10 dB |
 | -------------: | ----------------: | -----------------: | ------------: |
 |          1,024 |              8.52 |              91.12 |         11.50 |
-|  4,096 (today) |              9.31 |             147.02 |         11.90 |
+|          4,096 |              9.31 |             147.02 |         11.90 |
 |         16,384 |              8.72 |             170.26 |         12.66 |
 |     **65,536** |          **8.88** |         **162.38** |     **13.02** |
 |        262,144 |              9.09 |             152.44 |         13.07 |
@@ -130,14 +126,13 @@ for a writer or for real time, and the `with` closes the files. Afterwards
 nothing: the loop ends by itself, and `reader.ending` is `"interrupted"` as well.
 
 - While a call waits in C, it asks Python at every slice whether Ctrl-C was
-    pressed. Today it does not, and the press is ignored until the wait is over:
-    a fault, with a fix of its own that this design relies on.
+    pressed.
 - **Nothing is lost from a file.** A wait only begins once everything in it has
     been handed out, and what comes later is still in the file. The reader keeps its
     position. A Composer in real time has made its chunk before it waits, so a stop
     drops that one chunk.
 - **There is no second step.** The reader does not wait for the writer's end mark
-    after a stop, and `follow_grace_ms` goes. Whoever wants the writer's last samples
+    after a stop. Whoever wants the writer's last samples
     goes on reading.
 
 ## A file that is still being written
@@ -192,7 +187,7 @@ most 65,536 samples**:
 - **C has no `stream()`.** The loop over `dp_wfm_reader_read()` is the same thing
     there, with the same constant for its buffer.
 
-## What just-makeit needs
+## What just-makeit does
 
 - the default block of a composer's `stream()` from the manifest;
 - a C constant's name as the default, for composers and objects, and a refusal

@@ -1431,6 +1431,126 @@ ReaderObj_exit (ReaderObject *self, PyObject *args)
   Py_RETURN_NONE;
 }
 
+/* ---- Block iterator: stream() / __iter__ --------------- */
+_Static_assert ((DP_STREAM_BLOCK) == 65536,
+                "DP_STREAM_BLOCK is not 65536, the value the manifest gives");
+
+typedef struct
+{
+  PyObject_HEAD PyObject *src; /* the Reader instance (holds a reference) */
+  PyObject               *on_block; /* post-yield hook, or NULL */
+  PyObject               *prev;  /* last block, held for the post-yield hook */
+  Py_ssize_t              block; /* producer argument (block / sample count) */
+  Py_ssize_t              count; /* block cap, or -1 when unbounded */
+  Py_ssize_t              emitted; /* blocks yielded so far */
+  const char             *read;    /* the method this iterator drives */
+} ReaderStreamIter;
+
+static PyTypeObject ReaderStreamIterType;
+
+static void
+ReaderStreamIter_dealloc (ReaderStreamIter *it)
+{
+  Py_XDECREF (it->src);
+  Py_XDECREF (it->on_block);
+  Py_XDECREF (it->prev);
+  Py_TYPE (it)->tp_free ((PyObject *)it);
+}
+
+static PyObject *
+ReaderStreamIter_next (ReaderStreamIter *it)
+{
+  /* Fire on_block AFTER the consumer processed the previous block, so a
+     pacing hook can account for the consumer's own time. */
+  if (it->on_block && it->prev)
+    {
+      PyObject *r
+          = PyObject_CallFunctionObjArgs (it->on_block, it->prev, NULL);
+      Py_CLEAR (it->prev);
+      if (!r)
+        return NULL;
+      Py_DECREF (r);
+    }
+  if (it->count >= 0 && it->emitted >= it->count)
+    return NULL;
+  PyObject *blk = PyObject_CallMethod (it->src, it->read, "n", it->block);
+  if (!blk)
+    return NULL;
+  Py_ssize_t n = PySequence_Size (blk);
+  if (n < 0)
+    {
+      Py_DECREF (blk);
+      return NULL;
+    }
+  if (n == 0)
+    { /* producer drained — stop iteration */
+      Py_DECREF (blk);
+      return NULL;
+    }
+  it->emitted++;
+  if (it->on_block)
+    {
+      Py_INCREF (blk);
+      it->prev = blk;
+    }
+  return blk;
+}
+
+static PyTypeObject ReaderStreamIterType = {
+  PyVarObject_HEAD_INIT (NULL, 0).tp_name = "doppler.wfm.ReaderStreamIter",
+  .tp_basicsize                           = sizeof (ReaderStreamIter),
+  .tp_dealloc  = (destructor)ReaderStreamIter_dealloc,
+  .tp_flags    = Py_TPFLAGS_DEFAULT,
+  .tp_doc      = "Block iterator over Reader.",
+  .tp_iter     = PyObject_SelfIter,
+  .tp_iternext = (iternextfunc)ReaderStreamIter_next,
+};
+
+static PyObject *
+ReaderObj_make_iter (ReaderObject *self, Py_ssize_t block, Py_ssize_t count,
+                     PyObject *on_block, const char *read)
+{
+  /* tp_alloc zeroes the object: a field added to the iterator and not
+     named below starts empty, not as garbage (gh-2292). */
+  ReaderStreamIter *it = (ReaderStreamIter *)ReaderStreamIterType.tp_alloc (
+      &ReaderStreamIterType, 0);
+  if (!it)
+    return NULL;
+  Py_INCREF (self);
+  it->src = (PyObject *)self;
+  Py_XINCREF (on_block);
+  it->on_block = on_block;
+  it->prev     = NULL;
+  it->block    = block;
+  it->count    = count;
+  it->emitted  = 0;
+  it->read     = read;
+  return (PyObject *)it;
+}
+
+static PyObject *
+ReaderObj_stream (ReaderObject *self, PyObject *args, PyObject *kwds)
+{
+  static char *kwlist[] = { "block", "follow", NULL };
+  Py_ssize_t   block    = 65536;
+  int          _flag    = 0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|np", kwlist, &block, &_flag))
+    return NULL;
+  if (block <= 0)
+    {
+      PyErr_SetString (PyExc_ValueError, "block must be > 0");
+      return NULL;
+    }
+  return ReaderObj_make_iter (self, block, -1, NULL,
+                              _flag ? "read_follow" : "read");
+}
+
+static PyObject *
+ReaderObj_getiter (ReaderObject *self)
+{
+  return ReaderObj_make_iter (self, 65536, -1, NULL, "read");
+}
+
 static PyMethodDef ReaderObj_methods[] = {
   { "reset", (PyCFunction)ReaderObj_reset, METH_NOARGS,
     "Rewind to the first sample of the capture.\n"
@@ -1748,6 +1868,46 @@ static PyMethodDef ReaderObj_methods[] = {
     "250\n"
     ">>> h.close()\n"
     ">>> tmp.cleanup()\n" },
+  { "stream", (PyCFunction)(void *)ReaderObj_stream,
+    METH_VARARGS | METH_KEYWORDS,
+    "stream(block=65536, follow=False) -> iterator.\n"
+    "\n"
+    "Read the capture in chunks, one after another, for a file of any "
+    "length.\n"
+    "\n"
+    "It goes on where the last read stopped, and shares that position with\n"
+    "`read()`; `reset()` goes back to the start. Every chunk has `block`\n"
+    "samples, except the last, which holds what is left. Leaving the loop "
+    "early\n"
+    "needs nothing, and the next `stream()` goes on from there.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "block : int\n"
+    "    Samples in a chunk, 65,536 by default. Below 1 is refused.\n"
+    "follow : bool\n"
+    "    For a file that is still being written: wait for more at its end. A\n"
+    "    chunk is then what has arrived, at most `block` samples. The loop "
+    "ends\n"
+    "    when the writer closes a BLUE file, or as `follow_timeout_ms` says;\n"
+    "    `ending` tells which.\n"
+    "\n"
+    "Yields\n"
+    "------\n"
+    "NDArray[np.complex64]\n"
+    "    The next chunk, yours to keep.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import os, tempfile\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.wfm import Reader, Writer\n"
+    ">>> path = os.path.join(tempfile.mkdtemp(), \"x.cf32\")\n"
+    ">>> with Writer(path, 1e6) as w:\n"
+    "...     _ = w.write(np.zeros(100_000, np.complex64))\n"
+    ">>> with Reader(path) as r:\n"
+    "...     [len(x) for x in r.stream()]\n"
+    "[65536, 34464]\n" },
   { "close", (PyCFunction)ReaderObj_destroy, METH_NOARGS,
     "Release the underlying C resources immediately.\n"
     "\n"
@@ -1919,6 +2079,7 @@ static PyTypeObject ReaderObjType = {
     ">>> tmp.cleanup()\n",
   .tp_methods = ReaderObj_methods,
   .tp_getset  = Reader_getset,
+  .tp_iter    = (getiterfunc)ReaderObj_getiter,
   .tp_new     = ReaderObj_new,
   .tp_init    = (initproc)ReaderObj_init,
 };

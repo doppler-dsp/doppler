@@ -204,6 +204,8 @@ PyInit_wfm_reader (void)
   import_array ();
   if (PyType_Ready (&ReaderObjType) < 0)
     return NULL;
+  if (PyType_Ready (&ReaderStreamIterType) < 0)
+    return NULL;
   PyObject *m = PyModule_Create (&wfm_reader_moduledef);
   if (!m)
     return NULL;

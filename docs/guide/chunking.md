@@ -32,8 +32,7 @@ is slower than the same work in chunks, and takes over 200 times the memory
 
 ## A signal doppler makes
 
-`Composer.stream(n)` gives a scene in chunks of `n` samples. Here they go
-straight to a file:
+`Composer.stream()` hands a scene out in chunks. Here they go straight to a file:
 
 ```python
 from doppler.wfm import Composer, Segment, Writer
@@ -43,7 +42,7 @@ FS = 1e6  # samples a second
 scene = Composer(Segment("qpsk", fs=FS, freq=100e3, sps=8, snr=15,
                          num_samples=1_000_000))
 with Writer("recording.blue", FS, file_type="blue") as w:
-    for x in scene.stream(CHUNK):
+    for x in scene.stream():
         w.write(x)
 ```
 
@@ -53,8 +52,7 @@ samples.
 
 ## A recording from a file
 
-`Reader.read(n)` gives the next `n` samples, fewer at the end of the file, and
-none after that, which ends the loop:
+`Reader.stream()` hands a file out in chunks, and the loop ends with the file:
 
 ```python
 from doppler.wfm import Reader
@@ -64,11 +62,18 @@ with (
     Reader("recording.blue") as r,
     Writer("channel.blue", r.fs * ddc.rate, file_type="blue") as w,
 ):
-    while len(x := r.read(CHUNK)):
+    for x in r.stream():
         w.write(ddc.execute(x))
 ```
 
-The last chunk is shorter than the others and needs nothing special.
+The last chunk is shorter than the others and needs nothing special. You can stop
+early: the next `stream()` or `read()` goes on from there. Ctrl-C comes out of the
+loop as `KeyboardInterrupt`, and the `with` closes both files.
+
+For a file that something is still writing, loop over `r.stream(follow=True)`. It
+hands out what has arrived and waits for more, until the writer closes a BLUE file
+or you stop it. `r.ending` says which.
+
 [Reading captures](wfm-io/reading.md) has the file types, and how to start in the
 middle of a recording.
 
@@ -144,9 +149,9 @@ that have no test of it yet: check before you rely on it, as above.
 
 ## How large a chunk
 
-65,536 samples. This is the loop from
-[A recording from a file](#a-recording-from-a-file) at each size, on one x86
-laptop:
+65,536 samples, and `stream()` uses that unless you give it another number. This is
+a loop that reads a recording, tunes it and writes it back, at each size, on one
+x86 laptop:
 
 | Chunk, samples | Speed, MS/s | Memory, MiB |
 | -------------: | ----------: | ----------: |
@@ -205,7 +210,8 @@ machine.
 ## The same in C
 
 Size the output buffer once, for the largest chunk, with the object's own
-`_max_out()`. The loop then allocates nothing:
+`_max_out()`. The loop then allocates nothing. `DP_STREAM_BLOCK` in `doppler/wfm/wfm_stream.h` is
+the size `stream()` uses:
 
 ```c
 --8<-- "native/examples/chunking_demo.c"

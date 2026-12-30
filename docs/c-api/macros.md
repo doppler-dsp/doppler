@@ -527,6 +527,8 @@
 * **DP\_WFM\_PLAN\_WHY\_SNR** ([**wfm\_plan.h**](wfm__plan_8h.md))
 * **DP\_WFM\_PLAN\_WHY\_UNKNOWN\_KEY** ([**wfm\_plan.h**](wfm__plan_8h.md))
 * **DP\_WFM\_NOINLINE** ([**wfm\_private.h**](wfm__private_8h.md))
+* **DP\_STREAM\_BLOCK** ([**wfm\_stream.h**](wfm__stream_8h.md))
+* **DP\_STREAM\_LATENCY\_S** ([**wfm\_stream.h**](wfm__stream_8h.md))
 * **DP\_WFM\_SURFACE\_HELP\_AMPLITUDE** ([**wfm\_surface.h**](wfm__surface_8h.md))
 * **DP\_WFM\_SURFACE\_HELP\_BITS** ([**wfm\_surface.h**](wfm__surface_8h.md))
 * **DP\_WFM\_SURFACE\_HELP\_CODED** ([**wfm\_surface.h**](wfm__surface_8h.md))

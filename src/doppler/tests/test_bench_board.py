@@ -43,11 +43,11 @@ def _load():
         sys.path.remove(str(SCRIPTS))
 
 
-def _bench(name: str, seconds: float) -> dict:
+def _bench(name: str, seconds: float, unit: str = "sample") -> dict:
     return {
         "name": name,
         "stats": {"mean": seconds, "min": seconds, "iterations": 1000},
-        "extra_info": {"unit": "sample"},
+        "extra_info": {"unit": unit},
     }
 
 
@@ -166,6 +166,63 @@ def test_a_row_the_board_did_not_measure_is_refused(board, monkeypatch):
     monkeypatch.setattr(mod, "ROWS", (("Filter", [("x", "fir::gone")]),))
     with pytest.raises(SystemExit, match="fir::gone"):
         mod.cmd_page(False, root)
+
+
+def test_a_row_that_counts_something_else_is_refused(board):
+    """The table says MSa/s once, for every row."""
+    mod, root = board
+    _write(
+        root / mod.BOARD / "portable.json",
+        [_bench("fir::a", 1e-3), _bench("fir::b", 1e-4, "bit")],
+        version="9.9.9",
+        commit="abcdef123",
+        measured_at="2030-01-02T03:04:05Z",
+        compiler="cc 1",
+        rounds=3,
+    )
+    with pytest.raises(SystemExit, match="fir::b counts"):
+        mod.cmd_page(False, root)
+
+
+def _measure(mod, monkeypatch, tmp_path, machine):
+    """`measure` with the build and the runs replaced by one made-up row."""
+    monkeypatch.setattr(mod.platform, "machine", lambda: machine)
+    monkeypatch.setattr(mod, "REPO", tmp_path)
+    monkeypatch.setattr(
+        mod, "_git", lambda *a: "" if a[0] == "status" else "abcdef123"
+    )
+    monkeypatch.setattr(mod, "build", lambda *_: {"fir": tmp_path})
+    monkeypatch.setattr(mod, "COMPONENTS", ("fir",))
+    monkeypatch.setattr(mod, "build_info", lambda *_: ("cc 1", "-O3"))
+    times = iter((3e-3, 2e-3, 4e-3))
+    monkeypatch.setattr(
+        mod,
+        "run_one",
+        lambda *_: {"benchmarks": [_bench("fir::a", next(times))]},
+    )
+    root = tmp_path / "build" / "bench-board"
+    root.mkdir(parents=True)
+    return mod.cmd_measure("9.9.9", 3, 1, root), root
+
+
+def test_measure_keeps_the_fastest_round_outside_the_tracked_tree(
+    tmp_path, monkeypatch
+):
+    mod = _load()
+    code, root = _measure(mod, monkeypatch, tmp_path, "aarch64")
+    assert code == 0
+    doc = json.loads((root / "portable.json").read_text("utf-8"))
+    assert mod.rates(doc["benchmarks"], {}) == {"fir::a": (0.5, "Sa")}
+    assert doc["doppler_meta"]["commit"] == "abcdef123"
+    assert not (tmp_path / "benchmarks").exists()
+
+
+def test_measure_refuses_a_machine_that_is_not_the_board(
+    tmp_path, monkeypatch
+):
+    mod = _load()
+    with pytest.raises(SystemExit, match="x86_64"):
+        _measure(mod, monkeypatch, tmp_path, "x86_64")
 
 
 def test_every_row_of_the_page_is_a_row_the_command_measures():

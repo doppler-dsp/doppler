@@ -4,7 +4,7 @@
 The UNO Q page, an example project's README, says what doppler's
 building blocks do on a board with four Cortex-A53-class cores. Its numbers
 are the library's own C benchmarks, run on the board by one command and
-committed; its table is made from those files, never typed.
+committed; its table is made from that file, never typed.
 
 ``measure`` runs **on the board**, from a checkout of the commit to measure::
 
@@ -14,18 +14,20 @@ It builds the benchmarks of :data:`COMPONENTS` as a release ships them and
 runs them all, :data:`ROUNDS` times over, keeping each row's fastest round as
 a release's own set does. It needs a C compiler, CMake and Python, not the
 project's Python environment. The file it writes,
-``benchmarks/boards/cortex-a53/portable.json``, records the version, the
-commit, the compiler and the clock's governor, and not the machine's name.
-Commit it.
+``build/bench-board/portable.json``, records the version, the commit, the
+compiler and the clock's governor, and not the machine's name. It is written
+outside the tracked tree, so a second run and the next release's checkout
+find nothing in their way. Commit it as
+``benchmarks/boards/cortex-a53/portable.json``.
 
 ``page`` runs anywhere::
 
-    make bench-board-docs        # part of make bench-docs
+    make bench-board-docs
 
 It writes the table between the page's markers, and every measured row to
 ``benchmarks/boards/cortex-a53/README.md``. The desktop column is the newest
-release under ``benchmarks/published``. ``--check`` (part of ``make lint``)
-fails when either file is not what the measurements say.
+release under ``benchmarks/published``. ``--check`` fails when either file is
+not what the measurements say.
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import subprocess
 import sys
 import tempfile
@@ -246,6 +249,11 @@ def run_one(component: str, binary: Path) -> dict:
 
 def cmd_measure(version: str, rounds: int, jobs: int, root: Path) -> int:
     """Build, run every round, write the file."""
+    if platform.machine().lower() not in ("aarch64", "arm64"):
+        raise SystemExit(
+            f"bench-board: this machine is {platform.machine()}, and the "
+            "page calls these numbers a Cortex-A53 board's. Run it there."
+        )
     if _git("status", "--porcelain", "--untracked-files=no"):
         raise SystemExit(
             "bench-board: this checkout has edits to tracked files, so the "
@@ -279,10 +287,10 @@ def cmd_measure(version: str, rounds: int, jobs: int, root: Path) -> int:
     meta = {n: v for n, v in meta.items() if v is not None and n not in unused}
     snap["doppler_meta"] = {**meta, "version": version, "rounds": rounds}
     text = json.dumps(publishable(snap), indent=1, sort_keys=True)
-    out = REPO / BOARD
-    out.mkdir(parents=True, exist_ok=True)
-    (out / f"{KIND}.json").write_text(text + "\n", encoding="utf-8")
-    _say(f"wrote {BOARD}/{KIND}.json, {len(snap['benchmarks'])} rows")
+    out = root / f"{KIND}.json"
+    out.write_text(text + "\n", encoding="utf-8")
+    _say(f"wrote {out}, {len(snap['benchmarks'])} rows")
+    _say(f"commit it as {BOARD}/{KIND}.json")
     _say(f"measured in {(time.monotonic() - t0) / 60:.1f} min")
     return 0
 
@@ -378,6 +386,11 @@ def render_table(d: dict) -> str:
         for what, rid in members:
             if rid not in d["board"]:
                 raise SystemExit(f"bench-board: no measured row {rid}")
+            if d["board"][rid][1] != "Sa":
+                raise SystemExit(
+                    f"bench-board: {rid} counts {d['board'][rid][1]}, and "
+                    "the page's table is in MSa/s"
+                )
             rows.append([what, *cells(d, rid)])
     return "\n".join(table(["MSa/s", *heads(d)], rows, 2))
 

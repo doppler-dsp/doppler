@@ -4,9 +4,8 @@ description: "why Reader and Composer hand a long signal out in chunks of 65,536
 
 # `stream()`: a signal in chunks
 
-**Status:** approved by the owner, 2026-12-30
-([#4268](https://github.com/doppler-dsp/doppler/issues/4268)). Nothing here is
-built beyond what "Today" lists.
+[Today](#today) lists the parts of this that exist;
+[#4268](https://github.com/doppler-dsp/doppler/issues/4268) tracks the others.
 
 ## What it is for
 
@@ -67,11 +66,12 @@ result. On an x86 laptop:
 
 | Chunk, samples | Speed, million samples a second | Memory, MiB |
 | -------------: | ------------------------------: | ----------: |
-|             64 |                              77 |   under 0.1 |
-|  4,096 (today) |                             145 |         0.1 |
-|     **65,536** |                         **164** |         1.9 |
-|        262,144 |                             162 |          10 |
-|     16,777,216 |                             124 |         449 |
+|             64 |                              52 |   under 0.1 |
+|  4,096 (today) |                             140 |         0.1 |
+|         16,384 |                             151 |         0.2 |
+|     **65,536** |                         **158** |         2.1 |
+|        262,144 |                             155 |          10 |
+|     16,777,216 |                             121 |         449 |
 
 Above 65,536 nothing is gained, and memory grows.
 
@@ -80,16 +80,27 @@ doing nothing with the chunks. On the same laptop, in million samples a second:
 
 | Chunk, samples | QPSK without noise | QPSK at 10 dB |
 | -------------: | -----------------: | ------------: |
-|          1,024 |                453 |           191 |
-|  4,096 (today) |                509 |           198 |
-|         16,384 |                527 |           202 |
-|     **65,536** |            **746** |       **202** |
-|        262,144 |                754 |           203 |
+|          1,024 |                600 |           187 |
+|  4,096 (today) |                694 |           195 |
+|         16,384 |                720 |           198 |
+|     **65,536** |            **707** |       **197** |
+|        262,144 |                684 |           196 |
 
-**Still to measure:** a small
-ARM processor. A chunk of 65,536 is 512 KiB, which can be more than such a
-processor's cache holds. If its best size is another one, the default is the size
-that costs neither processor more than 5 %.
+A small processor needs no other size. The same two commands on an ARM
+Cortex-A53 at 2 GHz, with `SAMPLES=4194304`, in million samples a second:
+
+| Chunk, samples | Read, tune, write | QPSK without noise | QPSK at 10 dB |
+| -------------: | ----------------: | -----------------: | ------------: |
+|          1,024 |              8.52 |              91.12 |         11.50 |
+|  4,096 (today) |              9.31 |             147.02 |         11.90 |
+|         16,384 |              8.72 |             170.26 |         12.66 |
+|     **65,536** |          **8.88** |         **162.38** |     **13.02** |
+|        262,144 |              9.09 |             152.44 |         13.07 |
+|      1,048,576 |              9.04 |             140.24 |         13.07 |
+
+There 65,536 is at most 5 % slower than the best size of each column, and its
+loop held 2.6 MiB; at 1,048,576 samples it held 42 MiB. It is the smallest size
+within 5 % of the best in every table here.
 
 ## Cleaning up
 

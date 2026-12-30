@@ -150,13 +150,13 @@ laptop:
 
 | Chunk, samples | Speed, MS/s | Memory, MiB |
 | -------------: | ----------: | ----------: |
-|             64 |          77 |   under 0.1 |
-|          1,024 |         136 |   under 0.1 |
-|          4,096 |         145 |         0.1 |
-|     **65,536** |         164 |         1.9 |
-|        262,144 |         162 |          10 |
-|      1,048,576 |         144 |          42 |
-|     16,777,216 |         124 |         449 |
+|             64 |          52 |   under 0.1 |
+|          1,024 |         128 |   under 0.1 |
+|          4,096 |         140 |         0.1 |
+|     **65,536** |         158 |         2.1 |
+|        262,144 |         155 |          10 |
+|      1,048,576 |         129 |          46 |
+|     16,777,216 |         121 |         449 |
 
 - **A small chunk costs time**: much of it goes into making the calls.
 - **A large chunk costs memory**, and is slower again from about a million

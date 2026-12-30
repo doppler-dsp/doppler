@@ -1467,6 +1467,19 @@ def characterise(R, write):
     ]
     d["real_delay"] = slope
     d["real_turn"] = turned
+
+    def bits_cut(m: int, n: int) -> tuple[int, int]:
+        """`bits()` of 6,000 samples: in one call, and in calls of `n`."""
+        x = np.random.default_rng(1).uniform(-1, 1, 6000).astype(np.float32)
+        cut = MpskReceiverR(m=m, sps=4.1)
+        return (
+            len(MpskReceiverR(m=m, sps=4.1).bits(x)),
+            sum(len(cut.bits(x[i : i + n])) for i in range(0, len(x), n)),
+        )
+
+    d["real_bits_cut"] = [
+        (m, n, *bits_cut(m, n)) for m in (2, 4, 8) for n in (1, 5)
+    ]
     R.md(
         "**A real input then comes out turned** by `-2 pi D (f - 0.25)`, `f` "
         "being `init_norm_freq` and `D` the input halfband's delay: "
@@ -2825,6 +2838,13 @@ def limits(R, d):
         "and BPSK locks at just those of the carriers where that is a whole "
         "number of half turns",
     )
+    cuts = d["real_bits_cut"]
+    R.limit(
+        all(whole == cut > 0 for _m, _n, whole, cut in cuts),
+        "`MpskReceiverR.bits()` gives every bit however short the call: "
+        "calls of 1 and of 5 samples give as many as one long call, at "
+        "m = 2, 4 and 8 and 4.1 samples a symbol",
+    )
 
     # §2.11: the report's own scoring premise, and the bank A/B.
     pi = d["pullin"]
@@ -3441,6 +3461,13 @@ def build(write: bool = True) -> Report:
             "(`mpsk_receiver_private.h`)",
             "§2.13 for what it buys; the choice itself is C, "
             "`test_mpsk_receiver_core.c`'s detector test",
+        ],
+        [
+            "C35",
+            "`bits_max_out(x_len)`, `x_len * log2(M)`, is room for every bit "
+            "of a block of any length, on both faces",
+            "C `_test_calls_of_any_length`, every split of a stream; the "
+            "real face's limit in section 4",
         ],
     ]
     R.table(["#", "claim in `mpsk_receiver_core.h`", "covered by"], claims)

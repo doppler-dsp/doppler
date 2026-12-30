@@ -798,17 +798,18 @@ extern "C"
                                    float _Complex *out, size_t max_out);
 
   /**
-   * @brief Output-capacity hint for the generated binding's bits_real().
+   * @brief Output capacity bits_real() needs for an @p x_len-sample block.
    *
-   * Always returns 0, which the binding reads as "the input length is a safe
-   * bound": `sps > 2 * m_out >= 4`, so a
-   * block yields at most `x_len / 4` symbols of at most 3 bits each,
-   * which is below the input length.
+   * The bound of dp_mpsk_receiver_bits_max_out(), `x_len * log2(M)`. The
+   * input length alone is too little for a call of a few samples: the one
+   * sample that completes a symbol gives log2(M) bits.
    *
-   * @param state  Receiver state (unused).
-   * @return 0.
+   * @param state  Receiver state; its M sets the bits per symbol.
+   * @param x_len  Input samples in the block.
+   * @return `x_len * log2(M)`.
    */
-  size_t dp_mpsk_receiver_bits_real_max_out (dp_mpsk_receiver_state_t *state);
+  size_t dp_mpsk_receiver_bits_real_max_out (dp_mpsk_receiver_state_t *state,
+                                             size_t x_len);
   /**
    * @brief Demodulate a real f32 block and emit hard Gray-coded bits.
    *

@@ -430,15 +430,23 @@ MpskReceiverRObj_steps (MpskReceiverRObject *self, PyObject *args,
 }
 
 static PyObject *
-MpskReceiverRObj_bits_max_out (MpskReceiverRObject *self,
-                               PyObject            *Py_UNUSED (ignored))
+MpskReceiverRObj_bits_max_out (MpskReceiverRObject *self, PyObject *args)
 {
   if (!self->handle)
     {
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  return PyLong_FromSize_t (dp_mpsk_receiver_bits_real_max_out (self->handle));
+  Py_ssize_t x_len = 0;
+  if (!PyArg_ParseTuple (args, "n", &x_len))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromSize_t (
+      dp_mpsk_receiver_bits_real_max_out (self->handle, (size_t)x_len));
 }
 
 static PyObject *
@@ -495,10 +503,9 @@ MpskReceiverRObj_bits (MpskReceiverRObject *self, PyObject *args,
           PyErr_SetString (PyExc_RuntimeError, "destroyed");
           return NULL;
         }
-      size_t _omax    = dp_mpsk_receiver_bits_real_max_out (self->handle);
-      size_t _min_cap = _omax > (size_t)PyArray_SIZE (x_arr)
-                            ? _omax
-                            : ((size_t)PyArray_SIZE (x_arr));
+      size_t _omax = dp_mpsk_receiver_bits_real_max_out (
+          self->handle, (size_t)PyArray_SIZE (x_arr));
+      size_t _min_cap = _omax;
       if (_cap < _min_cap)
         {
           PyErr_Format (PyExc_ValueError, "out has %zu elements, need >= %zu",
@@ -559,9 +566,9 @@ MpskReceiverRObj_bits (MpskReceiverRObject *self, PyObject *args,
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
-  size_t _cap  = dp_mpsk_receiver_bits_real_max_out (self->handle);
-  if (!_cap || _cap < _need)
-    _cap = _need;
+  size_t _cap  = dp_mpsk_receiver_bits_real_max_out (
+      self->handle, (size_t)PyArray_SIZE (x_arr));
+  (void)_need;
   size_t _adim_need = (size_t)(_cap);
   if (_adim_need > (size_t)NPY_MAX_INTP)
     {
@@ -1323,20 +1330,24 @@ static PyMethodDef MpskReceiverRObj_methods[] = {
     ">>> tail = np.mean(b[1500:2300] != idx[1500:2300])\n"
     ">>> round(float(min(tail, 1 - tail)), 3)\n"
     "0.0\n" },
-  { "bits_max_out", (PyCFunction)MpskReceiverRObj_bits_max_out, METH_NOARGS,
-    "bits_max_out() -> int\n"
+  { "bits_max_out", (PyCFunction)MpskReceiverRObj_bits_max_out, METH_VARARGS,
+    "bits_max_out(x_len) -> int\n"
     "\n"
-    "Output-capacity hint for the generated binding's bits_real().\n"
+    "Output capacity bits_real() needs for an x_len-sample block.\n"
     "\n"
-    "Always returns 0, which the binding reads as \"the input length is a\n"
-    "safe bound\": `sps > 2 * m_out >= 4`, so a block yields at most `x_len "
-    "/\n"
-    "4` symbols of at most 3 bits each, which is below the input length.\n"
+    "The bound of dp_mpsk_receiver_bits_max_out(), `x_len * log2(M)`. The\n"
+    "input length alone is too little for a call of a few samples: the one\n"
+    "sample that completes a symbol gives log2(M) bits.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "x_len : int\n"
+    "    Input samples in the block.\n"
     "\n"
     "Returns\n"
     "-------\n"
     "int\n"
-    "    0.\n" },
+    "    `x_len * log2(M)`.\n" },
   { "state_bytes", (PyCFunction)MpskReceiverRObj_state_bytes, METH_NOARGS,
     "Size in bytes of this object's serialized state.\n"
     "\n"

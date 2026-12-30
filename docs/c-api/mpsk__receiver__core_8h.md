@@ -81,7 +81,7 @@ _Pulse-shaped M-PSK receiver: a tuned matched front end and two loops._ [More...
 |  size\_t | [**dp\_mpsk\_receiver\_bits**](#function-dp_mpsk_receiver_bits) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, uint8\_t \* out, size\_t max\_out) <br>_Demodulate a cf32 block and emit hard Gray-coded bits._  |
 |  size\_t | [**dp\_mpsk\_receiver\_bits\_max\_out**](#function-dp_mpsk_receiver_bits_max_out) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, size\_t x\_len) <br>_Output capacity bits() needs for an_ `x_len-sample` _block._ |
 |  size\_t | [**dp\_mpsk\_receiver\_bits\_real**](#function-dp_mpsk_receiver_bits_real) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, const float \* x, size\_t x\_len, uint8\_t \* out, size\_t max\_out) <br>_Demodulate a real f32 block and emit hard Gray-coded bits._  |
-|  size\_t | [**dp\_mpsk\_receiver\_bits\_real\_max\_out**](#function-dp_mpsk_receiver_bits_real_max_out) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_Output-capacity hint for the generated binding's bits\_real()._  |
+|  size\_t | [**dp\_mpsk\_receiver\_bits\_real\_max\_out**](#function-dp_mpsk_receiver_bits_real_max_out) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, size\_t x\_len) <br>_Output capacity bits\_real() needs for an_ `x_len-sample` _block._ |
 |  [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* | [**dp\_mpsk\_receiver\_create**](#function-dp_mpsk_receiver_create) (int m, double sps, size\_t m\_out, int pulse, double rrc\_beta, int rrc\_span, double bn\_carrier, double zeta, double bn\_timing, double lock\_thresh, double init\_norm\_freq, int differential, size\_t num\_phases, int agc, double bn\_agc\_ratio) <br>_Create an M-PSK receiver._  |
 |  [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* | [**dp\_mpsk\_receiver\_create\_bpsk**](#function-dp_mpsk_receiver_create_bpsk) (double sample\_rate\_hz, double symbol\_rate\_hz, double carrier\_freq\_hz, int pulse, double rrc\_beta, int rrc\_span, double bn\_carrier, double bn\_timing, int differential, int agc) <br>_A BPSK receiver stated in the units a caller actually holds: Hz._  |
 |  [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* | [**dp\_mpsk\_receiver\_create\_real**](#function-dp_mpsk_receiver_create_real) (int m, double sps, size\_t m\_out, int pulse, double rrc\_beta, int rrc\_span, double bn\_carrier, double zeta, double bn\_timing, double lock\_thresh, double init\_norm\_freq, int differential, size\_t num\_phases, int agc, double bn\_agc\_ratio) <br>_Create the same receiver behind an R2C halfband: a real IF in._  |
@@ -482,17 +482,17 @@ Number of bits written.
 
 ### function dp\_mpsk\_receiver\_bits\_real\_max\_out 
 
-_Output-capacity hint for the generated binding's bits\_real()._ 
+_Output capacity bits\_real() needs for an_ `x_len-sample` _block._
 ```C++
 size_t dp_mpsk_receiver_bits_real_max_out (
-    dp_mpsk_receiver_state_t * state
+    dp_mpsk_receiver_state_t * state,
+    size_t x_len
 ) 
 ```
 
 
 
-Always returns 0, which the binding reads as "the input length is a safe
-bound": `sps > 2 * m_out >= 4`, so a block yields at most `x_len / 4` symbols of at most 3 bits each, which is below the input length.
+The bound of [**dp\_mpsk\_receiver\_bits\_max\_out()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_bits_max_out), `x_len * log2(M)`. The input length alone is too little for a call of a few samples: the one sample that completes a symbol gives log2(M) bits.
 
 
 
@@ -500,13 +500,14 @@ bound": `sps > 2 * m_out >= 4`, so a block yields at most `x_len / 4` symbols of
 **Parameters:**
 
 
-* `state` Receiver state (unused). 
+* `state` Receiver state; its M sets the bits per symbol. 
+* `x_len` Input samples in the block. 
 
 
 
 **Returns:**
 
-0. 
+`x_len * log2(M)`. 
 
 
 

@@ -876,10 +876,10 @@ dp_mpsk_receiver_bits (dp_mpsk_receiver_state_t *state,
 }
 
 size_t
-dp_mpsk_receiver_bits_real_max_out (dp_mpsk_receiver_state_t *state)
+dp_mpsk_receiver_bits_real_max_out (dp_mpsk_receiver_state_t *state,
+                                    size_t                    x_len)
 {
-  (void)state;
-  return 0; /* one bit per symbol, and symbols <= inputs */
+  return dp_mpsk_receiver_bits_max_out (state, x_len);
 }
 
 size_t

@@ -256,7 +256,8 @@ extern "C"
     size_t   n_receivers;        /**< Receivers, fixed at create.         */
     uint64_t samples;            /**< Input samples pushed since create or
                                       reset: the pool's shared clock.   */
-    uint64_t released_lost;      /**< Tracks that ended by the release rule. */
+    uint64_t released_lost;      /**< Tracks that ended by the release rule,
+                                      or by end().                      */
     uint64_t released_duplicate; /**< Duplicate holders it reset.          */
     uint64_t released_ghost;     /**< Sidelobe ghosts it reset.            */
     double   lattice_hz;   /**< The ghost lattice spacing: chip_rate /
@@ -891,8 +892,9 @@ extern "C"
    *
    * dp_async_dsss_receiver_end() on each receiver that holds a signal, after
    * the samples push() was still holding back. Read frames() once more after
-   * it. Every receiver is then free, and the counts go on; what is pushed
-   * next is searched afresh.
+   * it. Every receiver is then free, and the counts go on; `released_lost`
+   * counts each signal this let go. What is pushed next is searched afresh,
+   * also when no receiver held a signal yet.
    *
    * @code
    * >>> import numpy as np

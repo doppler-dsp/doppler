@@ -701,15 +701,12 @@ dp_async_dsss_pool_push (dp_async_dsss_pool_state_t *s,
 void
 dp_async_dsss_pool_end (dp_async_dsss_pool_state_t *state)
 {
-  const int none = count_holders (state) == 0;
   for (size_t i = 0; i < state->n_receivers; i++)
     dp__async_dsss_receiver_gather_frames (state->rx[i]);
-  if (none)
-    return;
   /* The carry has not been fed to anyone. All get it, idle ones too: a frame's
      `at` is each receiver's own count of the input. The search gets it for
-     its count and is then drained, or it would hand a signal that is over to
-     a receiver. */
+     its count and then starts afresh, whether or not anyone holds a signal:
+     it would hand one that is over to a receiver. */
   float _Complex no_symbols[1];
   for (size_t i = 0; i < state->n_receivers; i++)
     dp__async_dsss_receiver_end_after (state->rx[i], state->carry,

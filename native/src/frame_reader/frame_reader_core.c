@@ -27,6 +27,7 @@ enum
   FR_OPEN = 0, /* its frame has not ended                              */
   FR_DEAD,     /* no frame: an impossible length or a wrong fixed field */
   FR_BAD,      /* ended, and its check failed                          */
+  FR_CUT,      /* the stream ended inside it: covers, and is no count  */
   FR_GOOD,     /* given out, and its check passed: it owns its span    */
   FR_OTHER     /* ended, and neither: unchecked, or inside a good one   */
 };
@@ -411,7 +412,7 @@ end_frame (dp_frame_reader_state_t *s, struct dp_frame_reader_start *p,
 }
 
 /* The oldest start leaves: nothing that could still turn out good covers it,
-   so now a bad frame counts, or lies in one that did. */
+   so now a bad frame counts, or lies in one that did or that was cut. */
 static void
 settle_first (dp_frame_reader_state_t *s)
 {
@@ -419,10 +420,12 @@ settle_first (dp_frame_reader_state_t *s)
   const uint64_t                     end = p.at + p.len;
   if (p.what == FR_GOOD && end > s->good_end)
     s->good_end = end;
-  if (p.what == FR_BAD && p.at >= s->good_end && p.at >= s->bad_end)
+  if ((p.what == FR_BAD || p.what == FR_CUT) && p.at >= s->good_end
+      && p.at >= s->bad_end)
     {
       s->bad_end = end;
-      dp_frame_meter_add (s->meter, 1, 0);
+      if (p.what == FR_BAD)
+        dp_frame_meter_add (s->meter, 1, 0);
     }
   s->n_start--;
   memmove (s->start, s->start + 1, s->n_start * sizeof *s->start);
@@ -535,8 +538,9 @@ dp__frame_reader_push_on (dp_frame_reader_state_t *state, const uint8_t *bits,
   return state->n_row - before;
 }
 
-/* Settle every start. One whose frame has not ended is no frame, or with
-   `lost` a bad one. */
+/* Settle every start. One whose frame has not ended is bad with `lost`, and
+   in no count without. It covers what starts in it either way: a marker in its
+   data is no frame that failed. */
 static void
 close_stream (dp_frame_reader_state_t *state, int lost)
 {
@@ -545,11 +549,6 @@ close_stream (dp_frame_reader_state_t *state, int lost)
       struct dp_frame_reader_start *p = &state->start[i];
       if (p->what != FR_OPEN)
         continue;
-      if (!lost)
-        {
-          p->what = FR_DEAD;
-          continue;
-        }
       /* Under way: its length is known and its last bits never come. */
       const size_t        have = (size_t)(state->at - p->at);
       dp_wfm_frame_desc_t d;
@@ -557,7 +556,7 @@ close_stream (dp_frame_reader_state_t *state, int lost)
                         && sized (state, p, &d, &p->len)
                         && fixed_hold (state, &d, bits_at (state, p->at), have,
                                        p->inverted, 1);
-      p->what         = known ? FR_BAD : FR_DEAD;
+      p->what         = !known ? FR_DEAD : lost ? FR_BAD : FR_CUT;
     }
   while (state->n_start)
     settle_first (state);

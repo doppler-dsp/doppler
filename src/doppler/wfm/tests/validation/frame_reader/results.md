@@ -77,7 +77,7 @@ The starts were found with a description that has no check. Each came out as a f
 
 | data octets | Es/N0 | lost | rate, 99.9 % | from the bit errors | `fer()` |
 |---|---|---|---|---|---|
-| 8 | 4 dB | 2335 of 3000 | 0.7524 to 0.8023 | 0.7827 | 0.6478 |
+| 8 | 4 dB | 2335 of 3000 | 0.7524 to 0.8023 | 0.7827 | 0.6461 |
 | 8 | 6 dB | 772 of 3000 | 0.2320 to 0.2844 | 0.2499 | 0.2223 |
 | 8 | 8 dB | 56 of 3000 | 0.0121 to 0.0287 | 0.0227 | 0.0183 |
 | 8 | 10 dB | 1 of 3000 | 0.0000 to 0.0042 | 0.0005 | 0.0003 |
@@ -94,7 +94,7 @@ Frames that follow each other with nothing between. The transfer frame, which th
 
 | at 4 dB, 17 octets of data | seen | a CRC of 16 bits |
 |---|---|---|
-| damaged frames refused | 227788 |  |
+| damaged frames refused | 227483 |  |
 | damaged frames given out as good | 7 | 3.5 |
 
 So a passed check is not a proof. On a weak signal look at the fields as well, or mark those that never change with `FrameDesc.set_fixed()`.

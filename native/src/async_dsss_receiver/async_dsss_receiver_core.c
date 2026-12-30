@@ -4596,9 +4596,11 @@ dp__async_dsss_receiver_end_after (dp_async_dsss_receiver_state_t *state,
       dp_frame_reader_end (state->frames->reader);
     }
   if (state->state == DP_ASYNC_DSSS_RX_TRACKING
-      || state->state == DP_ASYNC_DSSS_RX_REFINING)
+      || state->state == DP_ASYNC_DSSS_RX_REFINING
+      || state->state == DP_ASYNC_DSSS_RX_SEARCHING)
     {
-      /* What steps() has to say of its last call stays as it was. */
+      /* A search has heard the signal that is over, and would find it in what
+         comes next. What steps() has to say of its last call stays. */
       const size_t held = state->hold_len, consumed = state->consumed;
       if (state->state == DP_ASYNC_DSSS_RX_TRACKING)
         adr_let_go (state, state->samples_in);

@@ -177,7 +177,7 @@ adr_live_chip_phase (const dp_async_dsss_receiver_state_t *s)
 /* Every state transition goes through here so the two running clocks stay
  * honest: `state_samples` counts from the entry, and the release clock
  * (`both_down_samples`) only ever runs inside tracking. */
-static void adr_frames_end (dp_async_dsss_receiver_state_t *s);
+static void adr_frames_lost (dp_async_dsss_receiver_state_t *s);
 
 static void
 adr_enter (dp_async_dsss_receiver_state_t *s, int state)
@@ -185,7 +185,7 @@ adr_enter (dp_async_dsss_receiver_state_t *s, int state)
   /* The signal was let go: a frame under way never ends. */
   if (s->state == DP_ASYNC_DSSS_RX_TRACKING
       && state != DP_ASYNC_DSSS_RX_TRACKING)
-    adr_frames_end (s);
+    adr_frames_lost (s);
   s->state         = state;
   s->state_samples = 0;
   /* Lost KEEPS the release clock and goes on counting it (the status
@@ -1768,10 +1768,10 @@ adr_frames_push (dp_async_dsss_receiver_state_t *s, const float _Complex *sym,
 }
 
 static void
-adr_frames_end (dp_async_dsss_receiver_state_t *s)
+adr_frames_lost (dp_async_dsss_receiver_state_t *s)
 {
   if (s->frames)
-    dp_frame_reader_end (s->frames->reader);
+    dp__frame_reader_lost (s->frames->reader);
 }
 
 void
@@ -1907,7 +1907,8 @@ adr_rebuild_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
   dp_dll_state_t           *dll = NULL;
   dp_RateConverter_state_t *rc  = NULL;
   dp_mpsk_receiver_state_t *rx  = NULL;
-  adr_frames_end (s); /* the new chain's symbols do not follow the old one's */
+  adr_frames_lost (
+      s); /* the new chain's symbols do not follow the old one's */
   adr_build_track_chain (s, segments, sps, n, &dll, &rc, &rx);
   adr_free_track_chain (s);
   s->dll = dll;
@@ -4577,7 +4578,11 @@ dp__async_dsss_receiver_end_after (dp_async_dsss_receiver_state_t *state,
       free (out);
     }
   if (state->state == DP_ASYNC_DSSS_RX_TRACKING && state->frames)
-    adr_drain (state);
+    {
+      adr_drain (state);
+      /* Before the signal is let go, which would count a frame under way. */
+      dp_frame_reader_end (state->frames->reader);
+    }
   if (state->state == DP_ASYNC_DSSS_RX_TRACKING
       || state->state == DP_ASYNC_DSSS_RX_REFINING)
     {

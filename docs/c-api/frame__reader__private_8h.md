@@ -53,6 +53,7 @@ _A frame reader inside a receiver: push a few bits at a time and gather the fram
 | Type | Name |
 | ---: | :--- |
 |  void | [**dp\_\_frame\_reader\_drop\_rows**](#function-dp__frame_reader_drop_rows) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Drop the rows gathered so far, and the bits that go with them._  |
+|  void | [**dp\_\_frame\_reader\_lost**](#function-dp__frame_reader_lost) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_The signal is lost:_ [_**dp\_frame\_reader\_end()**_](frame__reader__core_8h.md#function-dp_frame_reader_end) _, with a frame under way counted as bad. It was sent and did not arrive._ |
 |  size\_t | [**dp\_\_frame\_reader\_push\_on**](#function-dp__frame_reader_push_on) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state, const uint8\_t \* bits, size\_t n) <br>[_**dp\_frame\_reader\_push()**_](frame__reader__core_8h.md#function-dp_frame_reader_push) _, with the rows of earlier pushes kept: its own come after them._ |
 
 
@@ -103,6 +104,36 @@ void dp__frame_reader_drop_rows (
 ) 
 ```
 
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_frame\_reader\_lost 
+
+_The signal is lost:_ [_**dp\_frame\_reader\_end()**_](frame__reader__core_8h.md#function-dp_frame_reader_end) _, with a frame under way counted as bad. It was sent and did not arrive._
+```C++
+void dp__frame_reader_lost (
+    dp_frame_reader_state_t * state
+) 
+```
+
+
+
+Its length has been read, or all frames have one length; and no fixed field that has come in is wrong.
 
 
 

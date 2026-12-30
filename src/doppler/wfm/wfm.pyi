@@ -5276,12 +5276,13 @@ class FrameReader:
         """
 
     def end(self) -> None:
-        """The stream ends here, or a receiver has let go of it.
+        """The stream ends here: make `bad_frames` and fer() final.
 
-        A frame under way counts as bad, by the same rule as any other: its
-        length has been read, or all frames have one length. What is pushed
-        next is a new stream; `at` goes on counting. The rows of the last push
-        stay.
+        A frame whose check failed waits in no count until no good one can
+        cover its start. It counts now. One that has not ended is in no count:
+        nobody can say whether it would have been good. A wrong bit in a length
+        can make a whole frame look like that. What is pushed next is a new
+        stream; `at` goes on counting. The rows of the last push stay.
 
         Examples
         --------
@@ -5289,9 +5290,13 @@ class FrameReader:
         >>> from doppler.wfm import Ccsds415Frame, FrameReader
         >>> sent = Ccsds415Frame(2)
         >>> reader = FrameReader(sent)
-        >>> reader.push(sent.bits(np.zeros(16, np.uint8))[:-1])
+        >>> bits = sent.bits(np.zeros(16, np.uint8))
+        >>> bits[-20] ^= 1                     # one bit wrong
+        >>> reader.push(bits)
         0
-        >>> reader.end()                       # one bit short, for good
+        >>> reader.bad_frames                  # a longer good one may cover it
+        0
+        >>> reader.end()
         >>> reader.bad_frames
         1
 

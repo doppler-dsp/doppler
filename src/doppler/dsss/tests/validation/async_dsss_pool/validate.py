@@ -809,7 +809,7 @@ def _python_face() -> dict[str, bool]:
         return False
 
     got["refuses_n"] = (
-        refuses({"n_receivers": 17}, "n_receivers must be 1 to 16")
+        refuses({"n_receivers": 17}, "n_receivers is 17 and must be 1 to 16")
         and Ccsds415Pool(code, n_receivers=16, threads=1).n_receivers == 16
     )
     got["symbol_rates"] = all(
@@ -825,7 +825,7 @@ def _python_face() -> dict[str, bool]:
         for r in (least, most)
     )
     got["refuses_threads"] = (
-        refuses({"threads": -1}, "threads must be >= 0")
+        refuses({"threads": -1}, "threads is -1 and must be >= 0")
         and Ccsds415Pool(code, threads=0).threads >= 1
     )
     got["thread_cap"] = all(

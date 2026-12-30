@@ -553,6 +553,32 @@ size_t dp__search_push (dp_correlator_state_t *st, const float _Complex *x,
  */
 void dp__search_plan_threads (dp_correlator_state_t *st, int n);
 /**
+ * @brief dp_correlator_create_continuous() saying why it refuses, for an
+ *        object that passes the reason on. Every argument but the last is
+ *        that function's.
+ * @param code Its code chips, 0 or 1.
+ * @param code_len Its chips in @p code.
+ * @param sample_rate Its input sample rate, Hz.
+ * @param chip_rate Its chip rate, Hz.
+ * @param symbol_rate Its symbol rate, Hz.
+ * @param cn0_dbhz Its design C/N0, dB-Hz.
+ * @param doppler_uncertainty Its Doppler search half-width, Hz.
+ * @param pfa Its false-alarm probability.
+ * @param pd Its detection probability.
+ * @param noise_mode Its noise reference.
+ * @param code_only_epochs Its unmodulated code periods.
+ * @param doppler_rate Its Doppler rate, Hz/s.
+ * @param why On refusal, a sentence that opens with "Correlator: " and names
+ *        the argument, good until this thread's next refusal; untouched
+ *        otherwise, and when memory runs out. May be NULL.
+ * @return The search, or NULL when refused or out of memory.
+ */
+dp_correlator_state_t *dp__search_create_continuous (
+    const uint8_t *code, size_t code_len, double sample_rate, double chip_rate,
+    double symbol_rate, double cn0_dbhz, double doppler_uncertainty,
+    double pfa, double pd, int noise_mode, size_t code_only_epochs,
+    double doppler_rate, const char **why);
+/**
  * @brief Use a new search's memory once, so that its first dwell costs what
  *        the later ones do.
  *

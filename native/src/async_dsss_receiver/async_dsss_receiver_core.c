@@ -15,6 +15,7 @@
 #include "doppler/util/util_core.h"
 #include <assert.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,6 +39,71 @@ adr_partials_per_symbol (size_t segments, double chip_rate, size_t code_len,
   return (double)segments * chip_rate / ((double)code_len * symbol_rate);
 }
 
+/* @p x to the four digits a limit is printed with (%.4g), never above it. */
+static double
+adr_round_down (double x)
+{
+  if (!(x > 0.0) || !isfinite (x))
+    return x;
+  const double step = pow (10.0, floor (log10 (x)) - 3.0);
+  return floor (x / step) * step;
+}
+
+/* Refuse an argument: put the sentence at @p why, when the caller gave one,
+   and return 0. Good until this thread's next refusal. */
+__attribute__ ((format (printf, 2, 3))) static int
+adr_refused (const char **why, const char *fmt, ...)
+{
+  static _Thread_local char buf[320];
+  if (why)
+    {
+      va_list ap;
+      va_start (ap, fmt);
+      (void)vsnprintf (buf, sizeof buf, fmt, ap);
+      va_end (ap);
+      *why = buf;
+    }
+  return 0;
+}
+
+/* symbol_rate is outside what a symbol of this code may last: at least one
+   code period, and at most DP_DLL_AID_MAX_PERIOD segments. The upper limit is
+   rounded down, so that it is taken. The lower one gets no number: a rate
+   that slow is far below what the search or the carrier can be sized for. */
+static int
+adr_symbol_rate_refused (double symbol_rate, double chip_rate, size_t code_len,
+                         const char **why)
+{
+  const double most = chip_rate / (double)code_len;
+  if (symbol_rate > most)
+    return adr_refused (why,
+                        "symbol_rate is %.6g symbols/s and must be at most "
+                        "%.6g with this code and chip rate: a symbol lasts "
+                        "at least one code period",
+                        symbol_rate, adr_round_down (most));
+  return adr_refused (why,
+                      "symbol_rate is %.6g symbols/s, too low for this code "
+                      "and chip rate: raise it",
+                      symbol_rate);
+}
+
+/* Does the Dll take this code and this split of its period? It is asked once
+   more, for one segment, to say which of the two it refused. */
+static int
+adr_code_loop_ok (size_t code_len, double spc, double spacing, size_t segments,
+                  const char **why)
+{
+  if (dp_dll_params_ok (code_len, spc, 0.0, DP_ASYNC_DSSS_RX_DLL_BN,
+                        DP_ASYNC_DSSS_RX_DLL_ZETA, spacing, segments))
+    return 1;
+  if (dp_dll_params_ok (code_len, spc, 0.0, DP_ASYNC_DSSS_RX_DLL_BN,
+                        DP_ASYNC_DSSS_RX_DLL_ZETA, spacing, 1))
+    return adr_refused (why, "segments is %zu and must be at least 1",
+                        segments);
+  return adr_refused (why, "code has %zu chip%s and must have at least 2",
+                      code_len, code_len == 1 ? "" : "s");
+}
+
 /* Whether a tracker chain at `segments` partials and `sps` samples a symbol
    can be built. Its Dll's arguments are inside dp_dll_params_ok(). sps >= 2,
    since sps = 1 carries no m_out (dsss_receiver_core.c, gh-782). The symbol
@@ -51,24 +117,37 @@ adr_partials_per_symbol (size_t segments, double chip_rate, size_t code_len,
    refusal (doppler#2103). */
 static int
 adr_track_chain_ok (size_t code_len, double chip_rate, double symbol_rate,
-                    size_t segments, size_t sps, double spc)
+                    size_t segments, size_t sps, double spc, const char **why)
 {
+  if (sps < 2)
+    return adr_refused (why,
+                        "sps is %zu and must be at least 2, the samples "
+                        "a symbol its last stage works on",
+                        sps);
+  if (!adr_code_loop_ok (code_len, spc, DP_ASYNC_DSSS_RX_DLL_SPACING, segments,
+                         why))
+    return 0;
   const double partials
       = adr_partials_per_symbol (segments, chip_rate, code_len, symbol_rate);
-  return sps >= 2
-         /* the Dll's samples a chip, not the SymbolSync's sps a symbol */
-         && dp_dll_params_ok (code_len, spc, 0.0, DP_ASYNC_DSSS_RX_DLL_BN,
-                              DP_ASYNC_DSSS_RX_DLL_ZETA,
-                              DP_ASYNC_DSSS_RX_DLL_SPACING, segments)
-         && symbol_rate <= chip_rate && partials <= DP_DLL_AID_MAX_PERIOD
-         && (segments < 2 || partials < 2.0
-             || (dp_dll_symbol_period_ok (segments, partials)
-                 /* set_symbol_period() also refuses a bandwidth whose gains
-                    overflow at the period's interval: the same check here,
-                    so the hand-off's set can never be refused (#2103). */
-                 && dp_loop_filter_params_ok (DP_ASYNC_DSSS_RX_DLL_BN,
-                                              DP_ASYNC_DSSS_RX_DLL_ZETA,
-                                              partials / (double)segments)));
+  if (symbol_rate <= chip_rate && partials <= DP_DLL_AID_MAX_PERIOD
+      && (segments < 2 || partials < 2.0
+          || (dp_dll_symbol_period_ok (segments, partials)
+              /* set_symbol_period() also refuses a bandwidth whose gains
+                 overflow at the period's interval: the same check here,
+                 so the hand-off's set can never be refused (#2103). */
+              && dp_loop_filter_params_ok (DP_ASYNC_DSSS_RX_DLL_BN,
+                                           DP_ASYNC_DSSS_RX_DLL_ZETA,
+                                           partials / (double)segments))))
+    return 1;
+  /* The most segments a symbol this long can be cut into, if any. */
+  const double most
+      = floor (DP_DLL_AID_MAX_PERIOD * (double)segments / partials);
+  if (most >= 1.0 && most < (double)segments)
+    return adr_refused (why,
+                        "segments is %zu, too many for a symbol of %.6g "
+                        "code periods: at most %.0f",
+                        segments, partials / (double)segments, most);
+  return adr_symbol_rate_refused (symbol_rate, chip_rate, code_len, why);
 }
 
 /* MpskReceiver's terminal outputs per symbol (`m_out`) for a chain at
@@ -357,14 +436,14 @@ adr_size_ratio_locks (double cn0_dbhz, double chip_rate, size_t code_len,
 
 /* Why a second-order receiver refuses a rate, with the steepest it takes. */
 static const char *
-adr_rate_why (double most_hz_s, bool pooled, bool refine)
+adr_rate_why (double rate_hz_s, double most_hz_s, bool pooled, bool refine)
 {
   static _Thread_local char buf[288];
   (void)snprintf (
       buf, sizeof buf,
-      "doppler_rate is steeper than this receiver can hold at this cn0_dbhz: "
-      "at most %.0f Hz/s. %s",
-      floor (most_hz_s),
+      "doppler_rate is %.6g Hz/s, steeper than this receiver can hold at this "
+      "cn0_dbhz: at most %.0f Hz/s. %s",
+      rate_hz_s, floor (most_hz_s),
       pooled   ? "Pre-compensate the signals, or run an AsyncDsssReceiver "
                  "with refine on for each."
       : refine ? "Pre-compensate the signal: a steeper rate needs the fine "
@@ -372,6 +451,27 @@ adr_rate_why (double most_hz_s, bool pooled, bool refine)
                : "Pre-compensate the signal, or turn refine on.");
   return buf;
 }
+
+/* Why it refuses a C/N0. */
+#define ADR_CN0_WHY                                                           \
+  "cn0_dbhz is %g dB-Hz, at which the carrier lock cannot be sized: raise it"
+/* The same when the caller gave none, and the rate chose it. */
+#define ADR_FLOOR_WHY                                                         \
+  "symbol_rate is %.6g symbols/s, too low for the carrier lock at its CCSDS " \
+  "415 floor of %.1f dB-Hz: raise it, or give a higher cn0_dbhz"
+#define ADR_CN0_NAN "cn0_dbhz is %g and must be a finite number of dB-Hz"
+
+/* A design C/N0 any of these receivers can be tried at: the CCSDS 415 floor
+   for the symbol rate, what a cn0_dbhz of 0 takes, up to the next tenth. */
+static double
+adr_floor_cn0 (double symbol_rate)
+{
+  return ceil (10.0
+               * dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, symbol_rate))
+         / 10.0;
+}
+
+static const char adr_no_memory[] = "out of memory";
 
 /* Why it refuses one its loop holds: the locks, at the angle it rests at. */
 static const char adr_rest_why[]
@@ -518,6 +618,32 @@ adr_fine_start_share (const dp_async_dsss_receiver_fine_t *f, double rate_hz_s,
   return dp_carrier_nda_start_share (bn, rate_hz_s * T * T, off * T);
 }
 
+/* The parts of a period the estimate sums over: the fewest that divide its
+   @p segments and cover a seed error of @p e_hz. 0 where none does. All a
+   design takes from the segments, and so from refine_max_error_db. */
+static int
+adr_fine_parts (size_t segments, int m, double T, double e_hz)
+{
+  for (size_t d = 1; d <= segments; d++)
+    if (segments % d == 0 && (double)d / (2.0 * m * T) > e_hz)
+      return (int)d;
+  return 0;
+}
+
+/* The longest dwell, in sums, tried for the value a refusal names. A try
+   costs a window as long as the dwell, so this is what keeps a refusal
+   quick; where only a longer one would do, the sentence says which way to go
+   and no value. */
+#define ADR_WHY_SUMS 262144.0
+
+/* That dwell in blocks of @p block_s, at @p k parts a period of @p T. */
+static size_t
+adr_why_blocks (int k, double T, double block_s, size_t max_blocks)
+{
+  const double d = ADR_WHY_SUMS * T / ((double)k * block_s);
+  return d < (double)max_blocks ? (size_t)d : max_blocks;
+}
+
 int
 dp_async_dsss_receiver_fine_design (
     double cn0_dbhz, double chip_rate, size_t code_len, double p_flip,
@@ -533,13 +659,7 @@ dp_async_dsss_receiver_fine_design (
       || !(pfa > 0.0 && pfa < 1.0) || !(p_ho > 0.0 && p_ho < 1.0))
     return DP_ERR_INVALID;
   const double T = (double)code_len / chip_rate;
-  int          k = 0;
-  for (size_t d = 1; d <= refine_segments; d++)
-    if (refine_segments % d == 0 && (double)d / (2.0 * m * T) > e_hz)
-      {
-        k = (int)d;
-        break;
-      }
+  const int    k = adr_fine_parts (refine_segments, m, T, e_hz);
   if (!k)
     return DP_ERR_INVALID;
   const double gamma = pow (10.0, cn0_dbhz / 10.0) * T;
@@ -1807,7 +1927,7 @@ dp__async_dsss_receiver_set_frame (dp_async_dsss_receiver_state_t *state,
       if (frame->n_stages && frame->stage[frame->n_stages - 1u].emit_num)
         {
           if (why)
-            *why = "this frame ends in a convolutional code, which hides its "
+            *why = "frame: it ends in a convolutional code, which hides its "
                    "marker: build the receiver with no frame (frame=None), "
                    "undo the code with a Viterbi, and give what comes out to "
                    "a FrameReader";
@@ -1816,7 +1936,19 @@ dp__async_dsss_receiver_set_frame (dp_async_dsss_receiver_state_t *state,
       dp_frame_reader_state_t *reader = dp_frame_reader_create (
           frame, max_errors, target_errors, conf, why);
       if (!reader)
-        return DP_ERR_INVALID;
+        {
+          /* The reader's sentence is on the setting it opens with, or on the
+             frame. */
+          const char *no = why && *why ? *why : "";
+          if (strncmp (no, "max_errors", 10) == 0)
+            (void)adr_refused (why, "max_errors is %d, and %s", max_errors,
+                               no);
+          else if (strncmp (no, "conf", 4) == 0)
+            (void)adr_refused (why, "conf is %g, and %s", conf, no);
+          else
+            (void)adr_refused (why, "frame: %s", no);
+          return DP_ERR_INVALID;
+        }
       f         = dp_xcalloc (1, sizeof *f);
       f->reader = reader;
     }
@@ -2912,21 +3044,25 @@ adr_fade_hold_ok (double fade_hold_s, double sample_rate, bool reacquire,
   return !(reacquire && *samples == 0);
 }
 
-/* Both creates. `pooled` is a pool's receiver: it never searches, so the
-   search's memory is not used here (dp__search_warm()), and its carrier loop
-   is second order whatever its rate. */
+/* One receiver, or NULL with the refusing rule's sentence at @p why. Both
+   creates come here through adr_create(). With `asking` it is only asked
+   whether there would be one: it has no estimator, whose first run can take
+   seconds, and is for adr_create() to destroy. `pooled` is a pool's receiver:
+   it never searches, so the search's memory is not used here
+   (dp__search_warm()), and its carrier loop is second order whatever its rate.
+ */
 static dp_async_dsss_receiver_state_t *
-adr_create (const uint8_t *code, size_t code_len, double chip_rate,
-            double symbol_rate, double sample_rate, int m, double cn0_dbhz,
-            double pfa, double pd, double doppler_uncertainty, size_t segments,
-            size_t sps, int differential, double refine_max_error_db,
-            size_t refine_samples_per_symbol, double refine_design_margin_db,
-            size_t refine_n_fft, size_t refine_zero_pad,
-            bool refine_sequential, size_t refine_max_n_blocks,
-            double carrier_freq_hz, double fade_hold_s, bool reacquire,
-            const dp_wfm_frame_desc_t *frame, double doppler_rate, bool refine,
-            int max_errors, size_t target_errors, double conf, bool pooled,
-            const char **why)
+adr_build (const uint8_t *code, size_t code_len, double chip_rate,
+           double symbol_rate, double sample_rate, int m, double cn0_dbhz,
+           double pfa, double pd, double doppler_uncertainty, size_t segments,
+           size_t sps, int differential, double refine_max_error_db,
+           size_t refine_samples_per_symbol, double refine_design_margin_db,
+           size_t refine_n_fft, size_t refine_zero_pad, bool refine_sequential,
+           size_t refine_max_n_blocks, double carrier_freq_hz,
+           double fade_hold_s, bool reacquire,
+           const dp_wfm_frame_desc_t *frame, double doppler_rate, bool refine,
+           int max_errors, size_t target_errors, double conf, bool pooled,
+           bool asking, const char **why)
 {
   const char *order = dp_bpsk_only_why (m);
   if (why)
@@ -2950,16 +3086,26 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
     sample_rate = DP_CCSDS_415_FS;
   if (chip_rate == 0.0)
     {
-      if (!(carrier_freq_hz > 0.0))
+      if (carrier_freq_hz == 0.0)
         {
           if (why)
             *why = "chip_rate 0 takes the CCSDS 415 one, 31/21216 of the "
                    "carrier: give carrier_freq_hz, or the chip rate";
           return NULL;
         }
+      if (!(carrier_freq_hz > 0.0 && isfinite (carrier_freq_hz)))
+        {
+          (void)adr_refused (why,
+                             "carrier_freq_hz is %g Hz and must be the "
+                             "carrier's frequency, above 0: the chip "
+                             "rate comes from it",
+                             carrier_freq_hz);
+          return NULL;
+        }
       chip_rate = dp_ccsds_415_chip_rate (carrier_freq_hz);
     }
-  if (cn0_dbhz == 0.0 && symbol_rate > 0.0)
+  const bool cn0_given = cn0_dbhz != 0.0;
+  if (!cn0_given && symbol_rate > 0.0)
     cn0_dbhz = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, symbol_rate);
   /* The frame's gap is the code-only window. */
   const size_t gap         = frame ? dp_wfm_frame_desc_gap (frame) : 0;
@@ -2976,37 +3122,107 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
      search runs at its own, smooth rate (below). */
   if (sample_rate == 0.0 && chip_rate > 0.0 && isfinite (chip_rate))
     sample_rate = 2.0 * chip_rate; /* the default: two samples a chip */
-  if (!(sample_rate > 0.0 && isfinite (sample_rate)) || !(chip_rate > 0.0))
-    return NULL;
+  if (!(chip_rate > 0.0 && isfinite (chip_rate)))
+    {
+      (void)adr_refused (why,
+                         "chip_rate is %g chips/s and must be above 0, or "
+                         "0 for the CCSDS 415 one",
+                         chip_rate);
+      return NULL;
+    }
+  if (!(sample_rate > 0.0 && isfinite (sample_rate)))
+    {
+      (void)adr_refused (why,
+                         "sample_rate is %g samples/s and must be above "
+                         "0, or 0 for the default",
+                         sample_rate);
+      return NULL;
+    }
   const double spc = sample_rate / chip_rate;
-  if (!code || code_len < 1 || !(chip_rate > 0.0 && isfinite (chip_rate))
-      || !(symbol_rate > 0.0 && isfinite (symbol_rate)) || !(spc >= 1.0)
-      || refine_samples_per_symbol < 1 || refine_n_fft < 1
-      || refine_zero_pad < 1
-      || !dp_correlator_carrier_freq_ok (carrier_freq_hz,
-                                         chip_rate * (double)spc))
-    return NULL;
+  if (!(spc >= 1.0))
+    {
+      (void)adr_refused (why,
+                         "sample_rate is %.6g samples/s, below the "
+                         "chip_rate of %.6g chips/s: it needs at least "
+                         "one sample a chip",
+                         sample_rate, chip_rate);
+      return NULL;
+    }
+  if (!code || code_len < 1)
+    {
+      (void)adr_refused (why, "code is empty and must have at least 2 chips");
+      return NULL;
+    }
+  if (!(symbol_rate > 0.0 && isfinite (symbol_rate)))
+    {
+      (void)adr_refused (why,
+                         "symbol_rate is %g symbols/s and must be above "
+                         "0",
+                         symbol_rate);
+      return NULL;
+    }
+  {
+    const struct
+    {
+      const char *name;
+      size_t      given;
+    } counts[] = { { "refine_samples_per_symbol", refine_samples_per_symbol },
+                   { "refine_n_fft", refine_n_fft },
+                   { "refine_zero_pad", refine_zero_pad } };
+    for (size_t i = 0; i < sizeof counts / sizeof *counts; i++)
+      if (counts[i].given < 1)
+        {
+          (void)adr_refused (why, "%s is 0 and must be at least 1",
+                             counts[i].name);
+          return NULL;
+        }
+  }
+  if (!dp_correlator_carrier_freq_ok (carrier_freq_hz,
+                                      chip_rate * (double)spc))
+    {
+      (void)adr_refused (why,
+                         "carrier_freq_hz is %g Hz and must be 0 for "
+                         "none, or above half the sample rate, %.6g Hz",
+                         carrier_freq_hz, 0.5 * chip_rate * (double)spc);
+      return NULL;
+    }
   uint64_t fade_hold_samples = 0;
   if (!adr_fade_hold_ok (fade_hold_s, sample_rate, reacquire,
                          &fade_hold_samples))
     {
-      if (why)
-        *why = "fade_hold_s must be finite and >= 0, and at least one sample "
-               "long with reacquire on: a receiver that never lets go never "
-               "searches again (reacquire=False with fade_hold_s=0 is one "
-               "that holds on for ever)";
+      if (fade_hold_s >= 0.0 && fade_hold_s * sample_rate < 1.0)
+        (void)adr_refused (why,
+                           "fade_hold_s is %g s and must be at least one "
+                           "sample long with reacquire on: a receiver "
+                           "that never lets go never searches again. "
+                           "Give reacquire=False for one that holds "
+                           "on for ever",
+                           fade_hold_s);
+      else
+        (void)adr_refused (why,
+                           "fade_hold_s is %g s and must be from 0 to "
+                           "%.4g",
+                           fade_hold_s, adr_round_down (0x1p53 / sample_rate));
       return NULL;
     }
   /* The carrier estimator built mid-stream under dp_xnn
      (adr_new_carrier_acq) refuses a pfa or pd outside (0, 1), so they are
      refused here, at create (doppler#2103). */
   if (!(pfa > 0.0 && pfa < 1.0) || !(pd > 0.0 && pd < 1.0))
-    return NULL;
+    {
+      const int is_pfa = !(pfa > 0.0 && pfa < 1.0);
+      (void)adr_refused (why, "%s is %g and must be above 0 and below 1",
+                         is_pfa ? "pfa" : "pd", is_pfa ? pfa : pd);
+      return NULL;
+    }
   /* The carrier error's code-period window holds only while a symbol is at
      least a code period: then some window of one period is free of
      transitions, which the look-back finds (dp_dll_get_window_sum()). */
   if (!(symbol_rate * (double)code_len <= chip_rate))
-    return NULL;
+    {
+      (void)adr_symbol_rate_refused (symbol_rate, chip_rate, code_len, why);
+      return NULL;
+    }
   /* The code-only window in whole epochs, design async-dsss-receiver.md §2.3:
      floor(W * chip_rate / sf) - 1 epochs fit at ANY chip phase, and under
      two (no window, or less than two epochs of one) is the epoch-by-epoch
@@ -3015,7 +3231,10 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   const double window_epochs
       = floor (code_only_s * chip_rate / (double)code_len) - 1.0;
   if (!(window_epochs < 0x1p52))
-    return NULL;
+    {
+      (void)adr_symbol_rate_refused (symbol_rate, chip_rate, code_len, why);
+      return NULL;
+    }
   const size_t code_only_epochs
       = window_epochs > 1.0 ? (size_t)window_epochs : 1;
   /* Each Dll this receiver builds -- the refine collector and the tracker,
@@ -3027,12 +3246,10 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   {
     const size_t refine_segments = dp_dll_lookback_segments (
         (size_t)floor ((double)code_len * spc + 1e-9), refine_max_error_db);
-    if (!dp_dll_params_ok (code_len, spc, 0.0, DP_ASYNC_DSSS_RX_DLL_BN,
-                           DP_ASYNC_DSSS_RX_DLL_ZETA,
-                           DP_ASYNC_DSSS_RX_REFINE_DLL_SPACING,
-                           refine_segments)
+    if (!adr_code_loop_ok (code_len, spc, DP_ASYNC_DSSS_RX_REFINE_DLL_SPACING,
+                           refine_segments, why)
         || !adr_track_chain_ok (code_len, chip_rate, symbol_rate, segments,
-                                sps, spc))
+                                sps, spc, why))
       return NULL;
   }
 
@@ -3054,7 +3271,14 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   const double car_gamma = adr_carrier_gamma (cn0_dbhz, chip_rate, code_len);
   if (!(isfinite (car_gamma) && car_gamma > 0.0)
       || !dp_loop_filter_params_ok (car_bn, 0.707, 1.0))
-    return NULL;
+    {
+      if (cn0_given)
+        (void)adr_refused (
+            why, isfinite (cn0_dbhz) ? ADR_CN0_WHY : ADR_CN0_NAN, cn0_dbhz);
+      else
+        (void)adr_refused (why, ADR_FLOOR_WHY, symbol_rate, cn0_dbhz);
+      return NULL;
+    }
   /* The carrier loop's order (docs/design/async-dsss-receiver.md, "The
      carrier loop's order"): third where a rate is named and there is a fine
      estimate to start it from, second otherwise and in a pool. The locks are
@@ -3073,7 +3297,11 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   if (!adr_size_ratio_locks (cn0_dbhz, chip_rate, code_len, segments,
                              symbol_rate, spc, car_order, rest, &locks))
     {
-      if (why && rest > 0.0)
+      if (rest == 0.0 && cn0_given)
+        (void)adr_refused (why, ADR_CN0_WHY, cn0_dbhz);
+      else if (rest == 0.0)
+        (void)adr_refused (why, ADR_FLOOR_WHY, symbol_rate, cn0_dbhz);
+      else if (why)
         *why = adr_rest_why;
       return NULL;
     }
@@ -3106,12 +3334,12 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
       = dp_correlator_search_period (code_len, sample_rate, chip_rate);
   const double search_rate = chip_rate * (double)n_period / (double)code_len;
   obj->srch_ratio          = search_rate / sample_rate;
-  obj->acq                 = n_period
-                                 ? dp_correlator_create_continuous (
-                                       obj->code, code_len, search_rate, chip_rate,
-                                       symbol_rate, cn0_dbhz, doppler_uncertainty, pfa, pd,
-                                       0 /* noise_mode=mean */, code_only_epochs, doppler_rate)
-                                 : NULL;
+  obj->acq                 = n_period ? dp__search_create_continuous (
+                                            obj->code, code_len, search_rate, chip_rate,
+                                            symbol_rate, cn0_dbhz, doppler_uncertainty, pfa,
+                                            pd, 0 /* noise_mode=mean */, code_only_epochs,
+                                            doppler_rate, why)
+                                      : NULL;
   if (obj->acq && fabs (obj->srch_ratio - 1.0) > 1e-12)
     {
       obj->srch_rs = dp_resamp_create (obj->srch_ratio);
@@ -3139,6 +3367,17 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
     }
   if (!obj->acq)
     {
+      /* The searcher's sentence names the argument; it says "Correlator". */
+      static const char own[] = "Correlator: ";
+      if (n_period == 0)
+        (void)adr_refused (why,
+                           "sample_rate is %.6g samples/s, too high for "
+                           "a search over one code period: lower it",
+                           sample_rate);
+      else if (why && *why && strncmp (*why, own, sizeof own - 1) == 0)
+        *why += sizeof own - 1;
+      else if (why)
+        *why = adr_no_memory;
       free (obj->code);
       free (obj);
       return NULL;
@@ -3161,6 +3400,8 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
       /* The search resampler and its history may be built by now; destroy
          frees whatever the zeroed object holds. */
       dp_async_dsss_receiver_destroy (obj);
+      if (why)
+        *why = adr_no_memory;
       return NULL;
     }
   /* A dwell's whole peak list, for adr_pick() to rank. Its first entry is
@@ -3292,20 +3533,71 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
     double row = 0.0;
     (void)dp_correlator_get_doppler_res_hz (obj->acq, &row);
     const double e_seed = fmin (2.0 * doppler_uncertainty, symbol_rate + row);
+    const double p_flip = (double)flips / (double)code_len;
+    const double eps    = 0.5 / (spc * (obj->srch_rs ? obj->srch_ratio : 1.0));
+    const double T_c    = (double)code_len / chip_rate;
+    const int parts0 = adr_fine_parts (obj->refine_segments, m, T_c, e_seed);
+    const size_t longest
+        = asking && parts0
+              ? adr_why_blocks (parts0, T_c, block_s, refine_max_n_blocks)
+              : refine_max_n_blocks;
     obj->fine_on
         = dp_async_dsss_receiver_fine_design (
-              cn0_dbhz, chip_rate, code_len, (double)flips / (double)code_len,
-              symbol_rate, m, obj->refine_segments, e_seed, doppler_rate,
-              0.5 / (spc * (obj->srch_rs ? obj->srch_ratio : 1.0)), block_s,
-              pfa, DP_ASYNC_DSSS_RX_FINE_P_HO, refine_max_n_blocks, &obj->fine)
+              cn0_dbhz, chip_rate, code_len, p_flip, symbol_rate, m,
+              obj->refine_segments, e_seed, doppler_rate, eps, block_s, pfa,
+              DP_ASYNC_DSSS_RX_FINE_P_HO, longest, &obj->fine)
           == DP_OK;
-    obj->fine_hz = obj->fine_snr_db = NAN;
-    if (!obj->fine_on && obj->fine.too_costly && refine)
+    if (asking && refine && !obj->fine_on)
       {
+        /* Too long to look for, or it has none: not a value to name. */
         dp_async_dsss_receiver_destroy (obj);
         return NULL;
       }
-    if (obj->fine_on)
+    obj->fine_hz = obj->fine_snr_db = NAN;
+    if (!obj->fine_on && obj->fine.too_costly && refine)
+      {
+        /* Which tolerance would do is not a matter of size: the cost goes by
+           the parts of a period, and those by the count's divisors (#3980).
+           So the next ones are tried, up to 3 dB, half the power, but only
+           where the parts are fewer than any refused, and the first taken is
+           named. Not under the floor, where one try can take seconds. */
+        const int at_floor = cn0_dbhz >= adr_floor_cn0 (symbol_rate) - 0.1;
+        double    takes    = 0.0;
+        int       parts    = parts0;
+        for (int i = (int)floor (fmax (refine_max_error_db, 0.0) * 100.0) + 1;
+             why && at_floor && takes == 0.0 && i <= 300; i++)
+          {
+            const size_t n
+                = dp_dll_lookback_segments (obj->tsamps, (double)i / 100.0);
+            const int k = adr_fine_parts (n, m, T_c, e_seed);
+            if (k == 0 || k >= parts)
+              continue;
+            parts                           = k;
+            dp_async_dsss_receiver_fine_t f = { .too_costly = 0 };
+            if (dp_async_dsss_receiver_fine_design (
+                    cn0_dbhz, chip_rate, code_len, p_flip, symbol_rate, m, n,
+                    e_seed, doppler_rate, eps, block_s, pfa,
+                    DP_ASYNC_DSSS_RX_FINE_P_HO,
+                    adr_why_blocks (k, T_c, block_s, refine_max_n_blocks), &f)
+                == DP_OK)
+              takes = (double)i / 100.0;
+          }
+        if (takes > 0.0)
+          (void)adr_refused (why,
+                             "refine_max_error_db is %g dB, and the fine "
+                             "estimate it asks for costs too much at "
+                             "each hand-over: %.2f does not",
+                             refine_max_error_db, takes);
+        else
+          (void)adr_refused (why,
+                             "refine_max_error_db is %g dB, and the fine "
+                             "estimate costs too much at each hand-over "
+                             "for this design: raise cn0_dbhz",
+                             refine_max_error_db);
+        dp_async_dsss_receiver_destroy (obj);
+        return NULL;
+      }
+    if (obj->fine_on && !asking)
       {
         const double T = (double)code_len / chip_rate;
         /* The dwell's sums and a period's spare. A refine that runs
@@ -3349,7 +3641,8 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
         {
           dp_async_dsss_receiver_destroy (obj);
           if (why)
-            *why = held ? adr_rest_why : adr_rate_why (top, pooled, refine);
+            *why = held ? adr_rest_why
+                        : adr_rate_why (doppler_rate, top, pooled, refine);
           return NULL;
         }
     }
@@ -3420,6 +3713,53 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   if (!pooled)
     dp__search_warm (obj->acq);
   return obj;
+}
+
+/* Both creates: adr_build(), and for a refusal with a sentence one more
+   question. Too low a cn0_dbhz fails by whichever rule meets it first, the
+   lock, the rate or the fine estimate's cost, so its sentence can name an
+   argument the caller never gave. Where the same design is built at the
+   CCSDS 415 floor, cn0_dbhz is what was wrong, and that is a value that
+   works. */
+static dp_async_dsss_receiver_state_t *
+adr_create (const uint8_t *code, size_t code_len, double chip_rate,
+            double symbol_rate, double sample_rate, int m, double cn0_dbhz,
+            double pfa, double pd, double doppler_uncertainty, size_t segments,
+            size_t sps, int differential, double refine_max_error_db,
+            size_t refine_samples_per_symbol, double refine_design_margin_db,
+            size_t refine_n_fft, size_t refine_zero_pad,
+            bool refine_sequential, size_t refine_max_n_blocks,
+            double carrier_freq_hz, double fade_hold_s, bool reacquire,
+            const dp_wfm_frame_desc_t *frame, double doppler_rate, bool refine,
+            int max_errors, size_t target_errors, double conf, bool pooled,
+            const char **why)
+{
+#define ADR_BUILD(cn0, asking, reason)                                        \
+  adr_build (code, code_len, chip_rate, symbol_rate, sample_rate, m, cn0,     \
+             pfa, pd, doppler_uncertainty, segments, sps, differential,       \
+             refine_max_error_db, refine_samples_per_symbol,                  \
+             refine_design_margin_db, refine_n_fft, refine_zero_pad,          \
+             refine_sequential, refine_max_n_blocks, carrier_freq_hz,         \
+             fade_hold_s, reacquire, frame, doppler_rate, refine, max_errors, \
+             target_errors, conf, pooled, asking, reason)
+  dp_async_dsss_receiver_state_t *s = ADR_BUILD (cn0_dbhz, false, why);
+  if (s || !why || *why == adr_no_memory || cn0_dbhz == 0.0
+      || !isfinite (cn0_dbhz) || !(symbol_rate > 0.0))
+    return s;
+  const double floor_cn0 = adr_floor_cn0 (symbol_rate);
+  if (fabs (cn0_dbhz - floor_cn0) <= 0.1)
+    return NULL;
+  s = ADR_BUILD (floor_cn0, true, NULL);
+#undef ADR_BUILD
+  if (s)
+    (void)adr_refused (why,
+                       "cn0_dbhz is %g dB-Hz, too %s to build this receiver "
+                       "for: %.1f works, or 0 for the CCSDS 415 floor at this "
+                       "symbol rate",
+                       cn0_dbhz, cn0_dbhz < floor_cn0 ? "low" : "high",
+                       floor_cn0);
+  dp_async_dsss_receiver_destroy (s);
+  return NULL;
 }
 
 dp_async_dsss_receiver_state_t *
@@ -3499,7 +3839,7 @@ dp_async_dsss_receiver_create_ccsds415 (const uint8_t *code, size_t code_len,
                        precompensated, why)
       != 0)
     return NULL;
-  dp_async_dsss_receiver_state_t *s = dp_async_dsss_receiver_create_why (
+  return dp_async_dsss_receiver_create_why (
       code, code_len, a.chip_rate, a.symbol_rate, a.sample_rate, a.m,
       a.cn0_dbhz, a.pfa, a.pd, a.doppler_uncertainty, a.segments, a.sps,
       a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
@@ -3507,9 +3847,6 @@ dp_async_dsss_receiver_create_ccsds415 (const uint8_t *code, size_t code_len,
       a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz,
       a.fade_hold_s, a.reacquire, dp_ccsds_415_frame_default (),
       a.doppler_rate, a.refine, -1, DP_BER_TARGET_ERRORS, DP_BER_CONF, why);
-  if (!s && why && !*why)
-    *why = "dp_async_dsss_receiver_create() refused the point's arguments";
-  return s;
 }
 
 int
@@ -4914,7 +5251,8 @@ dp_async_dsss_receiver_configure_chain_raw (
   if (state->hold_len || n < 0
       || !dp_mpsk_rx_m_out_ok ((double)sps, (size_t)n, 0)
       || !adr_track_chain_ok (state->code_len, state->chip_rate,
-                              state->symbol_rate, segments, sps, state->spc))
+                              state->symbol_rate, segments, sps, state->spc,
+                              NULL))
     return -1;
 
   /* Read before the rebuild: the carrier the loop holds (#2414). The phase is

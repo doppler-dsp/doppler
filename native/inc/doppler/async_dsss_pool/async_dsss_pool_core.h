@@ -361,10 +361,9 @@ extern "C"
    *                     true.
    * @param max_errors,target_errors,conf  Leave them at -1, 0 and 0. Each
    *                     receiver's frame reader's (AsyncDsssReceiver's).
-   * @param why    Where a refusal's sentence goes when it is @p m,
-   *               @p doppler_rate, @p frame or one of the three that go
-   *               with it that is refused; NULL for every other
-   *               refusal and when the object is built. Good until this
+   * @param why    Where a refusal's sentence goes: it names the argument,
+   *               the value given and what is taken instead. NULL when the
+   *               pool is built. Good until this
    *               thread's next refusal. May be NULL.
    * @return A new pool, every receiver idle; NULL on an invalid
    *         argument, or one any receiver refuses.
@@ -384,7 +383,7 @@ extern "C"
    * >>> AsyncDsssPool(code, n_receivers=17, frame=None)
    * Traceback (most recent call last):
    *     ...
-   * ValueError: AsyncDsssPool: refused: ...
+   * ValueError: n_receivers is 17 and must be 1 to 16: ...
    *
    * @endcode
    */

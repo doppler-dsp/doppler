@@ -1496,12 +1496,9 @@ typedef struct
    * @param conf           Leave it at 0. Confidence of fer()'s interval; 0 is
    *                       #DP_BER_CONF. With @p frame NULL, a value given
    *                       for any of these three is refused.
-   * @param why    Where a refusal's sentence goes when it is for @p m, for a
-   *               @p doppler_rate the carrier loop cannot hold, for a
-   *               search too shallow for @p refine false, for @p frame or
-   *               the three that go with it, or for a @p chip_rate of 0
-   *               with no carrier; NULL for every
-   *               other refusal and when the object is built. Good until
+   * @param why    Where a refusal's sentence goes: it names the argument,
+   *               the value given and what is taken instead. NULL when the
+   *               object is built. Good until
    *               this thread's next refusal. May be NULL.
    * @return A new receiver, searching; NULL on an invalid argument,
    *         including reacquire with a fade_hold_s under one sample,

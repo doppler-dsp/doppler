@@ -354,32 +354,7 @@ AsyncDsssPoolObj_init (AsyncDsssPoolObject *self, PyObject *args,
       if (_why)
         PyErr_SetString (PyExc_ValueError, _why);
       else
-        PyErr_SetString (PyExc_ValueError,
-                         "AsyncDsssPool: refused: either the receivers' "
-                         "carrier lock cannot be sized at this cn0_dbhz "
-                         "(no count up to 10^7 updates detects at Pd 0.99 "
-                         "against Pfa 1e-3): raise cn0_dbhz; or a "
-                         "parameter is invalid (need 1 <= n_receivers <= "
-                         "16, threads >= 0, and every parameter "
-                         "AsyncDsssReceiver takes: a code of at least 2 "
-                         "chips, a finite chip_rate > 0, a finite "
-                         "symbol_rate > 0 and <= chip_rate, sample_rate >= "
-                         "chip_rate, m = 2 (BPSK), segments >= 1, sps >= "
-                         "2, carrier_freq_hz 0 or finite and above "
-                         "sample_rate / 2, fade_hold_s >= 0 (and at least "
-                         "one input sample with reacquire), "
-                         "refine_samples_per_symbol >= 1, refine_n_fft >= "
-                         "1, refine_zero_pad >= 1; and for the searcher a "
-                         "finite cn0_dbhz, 0 < pfa < 1, 0 < pd < 1, a "
-                         "finite doppler_uncertainty >= 0; refine false "
-                         "needs a search at least 1 / bn code periods "
-                         "deep, bn the carrier loop's (about 101 / 135 at "
-                         "the 415.1-B-1 floor); a symbol of at least a "
-                         "code period; with refine, a fine hand-over whose "
-                         "estimate is within "
-                         "DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another "
-                         "sample_rate or a larger refine_max_error_db "
-                         "gives it fewer sums a code period)");
+        PyErr_SetString (PyExc_ValueError, "AsyncDsssPool: refused");
       return -1;
     }
   return 0;
@@ -3332,34 +3307,8 @@ static PyTypeObject AsyncDsssPoolObjType = {
     "------\n"
     "ValueError\n"
     "    If construction fails. The exception message is the reason the\n"
-    "    constructor gives, or ``AsyncDsssPool: refused: either the "
-    "receivers'\n"
-    "    carrier lock cannot be sized at this cn0_dbhz (no count up to 10^7\n"
-    "    updates detects at Pd 0.99 against Pfa 1e-3): raise cn0_dbhz; or a\n"
-    "    parameter is invalid (need 1 <= n_receivers <= 16, threads >= 0, "
-    "and\n"
-    "    every parameter AsyncDsssReceiver takes: a code of at least 2 chips, "
-    "a\n"
-    "    finite chip_rate > 0, a finite symbol_rate > 0 and <= chip_rate,\n"
-    "    sample_rate >= chip_rate, m = 2 (BPSK), segments >= 1, sps >= 2,\n"
-    "    carrier_freq_hz 0 or finite and above sample_rate / 2, fade_hold_s "
-    ">= 0\n"
-    "    (and at least one input sample with reacquire),\n"
-    "    refine_samples_per_symbol >= 1, refine_n_fft >= 1, refine_zero_pad "
-    ">=\n"
-    "    1; and for the searcher a finite cn0_dbhz, 0 < pfa < 1, 0 < pd < 1, "
-    "a\n"
-    "    finite doppler_uncertainty >= 0; refine false needs a search at "
-    "least 1\n"
-    "    / bn code periods deep, bn the carrier loop's (about 101 / 135 at "
-    "the\n"
-    "    415.1-B-1 floor); a symbol of at least a code period; with refine, "
-    "a\n"
-    "    fine hand-over whose estimate is within\n"
-    "    DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a larger\n"
-    "    refine_max_error_db gives it fewer sums a code period)`` when it "
-    "gives\n"
-    "    none.\n"
+    "    constructor gives, or ``AsyncDsssPool: refused`` when it gives "
+    "none.\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -3377,7 +3326,7 @@ static PyTypeObject AsyncDsssPoolObjType = {
     ">>> AsyncDsssPool(code, n_receivers=17, frame=None)\n"
     "Traceback (most recent call last):\n"
     "    ...\n"
-    "ValueError: AsyncDsssPool: refused: ...\n",
+    "ValueError: n_receivers is 17 and must be 1 to 16: ...\n",
   .tp_methods = AsyncDsssPoolObj_methods,
   .tp_getset  = AsyncDsssPool_getset,
   .tp_new     = AsyncDsssPoolObj_new,

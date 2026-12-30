@@ -231,6 +231,15 @@ corr2d_build_fast (dp_correlator_state_t *state, const float _Complex *code,
       return NULL;                                                            \
     }                                                                         \
   while (0)
+/* The same with the value given in it, good until the thread's next one. */
+#define CORR_WHY_HZ(fmt, value)                                               \
+  do                                                                          \
+    {                                                                         \
+      static _Thread_local char buf[192];                                     \
+      (void)snprintf (buf, sizeof buf, fmt, value);                           \
+      CORR_WHY (buf);                                                         \
+    }                                                                         \
+  while (0)
 
 /* dp_correlator_create_2d(), saying why it refuses (the 1-D flavor and both
    detectors forward here, so their map knobs are refused in one place). */
@@ -6079,7 +6088,9 @@ search_acq_create_impl (const float _Complex *replica, size_t sf,
   if (!(pd > 0.0 && pd < 1.0))
     CORR_WHY ("Correlator: pd must lie strictly between 0 and 1");
   if (!(doppler_uncertainty >= 0.0 && isfinite (doppler_uncertainty)))
-    CORR_WHY ("Correlator: doppler_uncertainty must be finite and >= 0");
+    CORR_WHY_HZ ("Correlator: doppler_uncertainty must be finite and >= 0, "
+                 "not %g Hz",
+                 doppler_uncertainty);
   if (code_only_epochs < 1)
     CORR_WHY ("Correlator: code_only_epochs must be at least 1");
   /* A grid whose samples cannot even be counted in a size_t: refused
@@ -6092,13 +6103,16 @@ search_acq_create_impl (const float _Complex *replica, size_t sf,
   const size_t period_bytes = n_period * sizeof (float _Complex);
   if (!dp_size_mul (search_cover_window_bins (doppler_uncertainty, span),
                     period_bytes, &held))
-    CORR_WHY ("Correlator: doppler_uncertainty asks for more Doppler tiles "
-              "than any search grid can hold");
+    CORR_WHY_HZ ("Correlator: doppler_uncertainty asks for more Doppler tiles "
+                 "than any search grid can hold, at %g Hz: lower it",
+                 doppler_uncertainty);
   if (!dp_size_mul (reps, period_bytes, &held))
     CORR_WHY ("Correlator: reps asks for more periods than any search grid "
               "can hold");
   if (!(doppler_rate >= 0.0) || !isfinite (doppler_rate))
-    CORR_WHY ("Correlator: doppler_rate must be finite and >= 0");
+    CORR_WHY_HZ ("Correlator: doppler_rate must be finite and >= 0, not %g "
+                 "Hz/s",
+                 doppler_rate);
   if (rate_hypotheses > DP_CORRELATOR_RATE_HYPS_MAX)
     CORR_WHY ("Correlator: rate_hypotheses must be at most 64 (0 = auto)");
   if (rate_hypotheses != 1 && !(doppler_rate > 0.0))
@@ -6184,8 +6198,10 @@ search_acq_create_impl (const float _Complex *replica, size_t sf,
          grid with neither stays the generic out-of-memory refusal. */
       dp__search_destroy (st);
       if (best_window_bins > 1 && best_window_bins >= best_d)
-        CORR_WHY ("Correlator: doppler_uncertainty asks for more Doppler "
-                  "tiles than the search grid can allocate");
+        CORR_WHY_HZ ("Correlator: doppler_uncertainty asks for more Doppler "
+                     "tiles than the search grid can allocate, at %g Hz: "
+                     "lower it",
+                     doppler_uncertainty);
       if (!continuous && best_d > 1)
         CORR_WHY ("Correlator: reps asks for a coherent depth whose search "
                   "grid cannot be allocated");
@@ -6310,13 +6326,14 @@ dp_correlator_search_period (size_t code_len, double sample_rate,
              : 0;
 }
 
-static dp_correlator_state_t *
-search_continuous_create (const uint8_t *code, size_t code_len,
-                          double sample_rate, double chip_rate,
-                          double symbol_rate, double cn0_dbhz,
-                          double doppler_uncertainty, double pfa, double pd,
-                          int noise_mode, size_t code_only_epochs,
-                          double doppler_rate, const char **why)
+dp_correlator_state_t *
+dp__search_create_continuous (const uint8_t *code, size_t code_len,
+                              double sample_rate, double chip_rate,
+                              double symbol_rate, double cn0_dbhz,
+                              double doppler_uncertainty, double pfa,
+                              double pd, int noise_mode,
+                              size_t code_only_epochs, double doppler_rate,
+                              const char **why)
 {
   /* Each rate on its own first, so the period sentence below is only ever
      about their ratio. */
@@ -6348,10 +6365,10 @@ dp_correlator_create_continuous (const uint8_t *code, size_t code_len,
                                  double pd, int noise_mode,
                                  size_t code_only_epochs, double doppler_rate)
 {
-  return search_continuous_create (code, code_len, sample_rate, chip_rate,
-                                   symbol_rate, cn0_dbhz, doppler_uncertainty,
-                                   pfa, pd, noise_mode, code_only_epochs,
-                                   doppler_rate, NULL);
+  return dp__search_create_continuous (
+      code, code_len, sample_rate, chip_rate, symbol_rate, cn0_dbhz,
+      doppler_uncertainty, pfa, pd, noise_mode, code_only_epochs, doppler_rate,
+      NULL);
 }
 
 static dp_correlator_state_t *
@@ -6604,10 +6621,10 @@ dp_correlator_create (const float _Complex *ref, size_t ny, size_t nx,
       if (!chips)
         CORR_WHY ("Correlator: the continuous search's ref is NRZ "
                   "chips, each exactly +1 or -1");
-      s = search_continuous_create (chips, nx, sample_rate, chip_rate,
-                                    symbol_rate, cn0_dbhz, doppler_uncertainty,
-                                    pfa, pd, noise_mode, code_only_epochs,
-                                    doppler_rate, why);
+      s = dp__search_create_continuous (
+          chips, nx, sample_rate, chip_rate, symbol_rate, cn0_dbhz,
+          doppler_uncertainty, pfa, pd, noise_mode, code_only_epochs,
+          doppler_rate, why);
       free (chips);
       return s;
     }

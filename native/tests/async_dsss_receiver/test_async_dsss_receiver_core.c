@@ -212,7 +212,7 @@ _test_arg_validation (void)
                 0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false, NULL, 0.0,
                 true, -1, 0, 0.0, &why)
                 == NULL
-            && why == NULL);
+            && why && strncmp (why, "chip_rate is -1 ", 16) == 0);
   DP_CHECK (dp_async_dsss_receiver_create (
                 CODE7, 7, 1e6, 1e3, 2.0 * 1e6, 2, 55.0, 1e-3, 0.9, 100.0, 0, 8,
                 0, 0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false, NULL,
@@ -3179,8 +3179,77 @@ _an_unsizable_lock_says_why (const uint8_t *code, double edge)
       code, 1023, 3.069e6, 2700.0, 6.138e6, 2, 3.0, 1e-3, 0.9, 5000.0, 4, 8, 0,
       0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false,
       dp_gap_frame (0.02, 2700.0), 100.0, true, -1, 0, 0.0, &why);
-  DP_CHECK_MSG (rx == NULL && why == NULL, "refused before its rate is asked");
+  DP_CHECK_MSG (rx == NULL && why && strstr (why, "cn0_dbhz is 3 dB-Hz"),
+                "refused before its rate is asked");
   dp_async_dsss_receiver_destroy (rx);
+  return 0;
+}
+
+/* Every rule of create() has a sentence of its own, which opens with the
+   argument it is about and gives the value (#3275). One wrong value at a
+   time in a design that is built without it. The Python face has the longer
+   table, read from its stub: test_async_dsss_refusals.py. */
+static int
+_test_a_refusal_names_its_argument (void)
+{
+  enum
+  {
+    CHIP,
+    SYM,
+    FS,
+    CN0,
+    PFA,
+    PD,
+    SPAN,
+    FC,
+    HOLD,
+    RATE,
+    N_ARG
+  };
+  static const double good[N_ARG]
+      = { 3.069e6, 2700.0, 6.138e6, 0.0, 1e-3, 0.9, 500.0, 0.0, 0.3, 0.0 };
+  static const struct
+  {
+    int         arg;
+    double      value;
+    const char *opens;
+  } rows[] = {
+    { N_ARG, 0.0, NULL }, /* the good design itself */
+    { CHIP, -1.0, "chip_rate is -1 " },
+    { SYM, 0.0, "symbol_rate is 0 " },
+    { SYM, 6000.0, "symbol_rate is 6000 " },
+    { FS, 1.0, "sample_rate is 1 " },
+    { CN0, 3.0, "cn0_dbhz is 3 " },
+    { PFA, 1.0, "pfa is 1 " },
+    { PD, 0.0, "pd is 0 " },
+    { SPAN, -1.0, "doppler_uncertainty must be finite and >= 0, not -1 " },
+    { FC, 1.0, "carrier_freq_hz is 1 " },
+    { HOLD, -1.0, "fade_hold_s is -1 " },
+    { HOLD, 0.0, "fade_hold_s is 0 " },
+    { RATE, -1.0, "doppler_rate must be finite and >= 0, not -1 " },
+  };
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++)
+    {
+      double v[N_ARG];
+      memcpy (v, good, sizeof v);
+      if (rows[i].arg < N_ARG)
+        v[rows[i].arg] = rows[i].value;
+      const char                     *why = NULL;
+      dp_async_dsss_receiver_state_t *rx  = dp_async_dsss_receiver_create_why (
+          code, sizeof code, v[CHIP], v[SYM], v[FS], 2, v[CN0], v[PFA], v[PD],
+          v[SPAN], 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, v[FC], v[HOLD],
+          true, NULL, v[RATE], true, -1, 0, 0.0, &why);
+      if (!rows[i].opens)
+        DP_REQUIRE_MSG (rx && !why, "the design the rows spoil is built");
+      else
+        DP_CHECK_MSG (
+            !rx && why
+                && strncmp (why, rows[i].opens, strlen (rows[i].opens)) == 0,
+            rows[i].opens);
+      dp_async_dsss_receiver_destroy (rx);
+    }
   return 0;
 }
 
@@ -10701,7 +10770,7 @@ _test_the_ccsds415_view_is_the_point (void)
                            DP_CCSDS_415_SYM_TEST, true,
                            dp_ccsds_415_frame_default (), &why)
                 == NULL
-            && why && strstr (why, "fade_hold_s must be finite and >= 0"));
+            && why && strstr (why, "fade_hold_s is -1 s and must be from 0"));
   static const double bad_fs[] = { NAN, INFINITY, 0.0, -11e6 };
   for (size_t k = 0; k < sizeof bad_fs / sizeof bad_fs[0]; k++)
     DP_CHECK (_refused_for (code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO,
@@ -13888,6 +13957,7 @@ main (void)
   DP_CHECK (_test_fine_short_dwell_hands_over () == 0);
   DP_CHECK (_test_fine_long_designs () == 0);
   DP_CHECK (_test_fine_every_rate () == 0);
+  DP_CHECK (_test_a_refusal_names_its_argument () == 0);
   DP_CHECK (_test_unsized_carrier_lock_is_refused () == 0);
   DP_CHECK (_test_an_older_state_is_refused_whole () == 0);
   DP_CHECK (_test_carrier_design_figures () == 0);

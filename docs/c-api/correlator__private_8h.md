@@ -71,6 +71,7 @@ _The correlator's detection layer: the ring, the noise estimate, the one peak pi
 | ---: | :--- |
 |  double | [**dp\_\_correlator\_dwell\_fill\_at**](#function-dp__correlator_dwell_fill_at) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state, double back) <br>[_**dp\_correlator\_dwell\_fill()**_](correlator__core_8h.md#function-dp_correlator_dwell_fill) _as it was_`back` _samples ago; 0 before the engine's first sample._ |
 |  size\_t | [**dp\_\_search\_consumed**](#function-dp__search_consumed) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st) <br>[_**dp\_correlator\_consumed()**_](correlator__core_8h.md#function-dp_correlator_consumed) _on a search flavor._ |
+|  [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* | [**dp\_\_search\_create\_continuous**](#function-dp__search_create_continuous) (const uint8\_t \* code, size\_t code\_len, double sample\_rate, double chip\_rate, double symbol\_rate, double cn0\_dbhz, double doppler\_uncertainty, double pfa, double pd, int noise\_mode, size\_t code\_only\_epochs, double doppler\_rate, const char \*\* why) <br>[_**dp\_correlator\_create\_continuous()**_](correlator__core_8h.md#function-dp_correlator_create_continuous) _saying why it refuses, for an object that passes the reason on. Every argument but the last is that function's._ |
 |  void | [**dp\_\_search\_destroy**](#function-dp__search_destroy) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st) <br>[_**dp\_correlator\_destroy()**_](correlator__core_8h.md#function-dp_correlator_destroy) _on a search flavor._ |
 |  int | [**dp\_\_search\_dwell\_ends\_in**](#function-dp__search_dwell_ends_in) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, size\_t n) <br>_Would a push of_ `n` _more samples end a dwell?_ |
 |  void | [**dp\_\_search\_get\_state**](#function-dp__search_get_state) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, void \* blob) <br>[_**dp\_correlator\_get\_state()**_](correlator__core_8h.md#function-dp_correlator_get_state) _on a search flavor._ |
@@ -231,6 +232,64 @@ size_t dp__search_consumed (
 **Returns:**
 
 Samples the last push took. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_search\_create\_continuous 
+
+[_**dp\_correlator\_create\_continuous()**_](correlator__core_8h.md#function-dp_correlator_create_continuous) _saying why it refuses, for an object that passes the reason on. Every argument but the last is that function's._
+```C++
+dp_correlator_state_t * dp__search_create_continuous (
+    const uint8_t * code,
+    size_t code_len,
+    double sample_rate,
+    double chip_rate,
+    double symbol_rate,
+    double cn0_dbhz,
+    double doppler_uncertainty,
+    double pfa,
+    double pd,
+    int noise_mode,
+    size_t code_only_epochs,
+    double doppler_rate,
+    const char ** why
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `code` Its code chips, 0 or 1. 
+* `code_len` Its chips in `code`. 
+* `sample_rate` Its input sample rate, Hz. 
+* `chip_rate` Its chip rate, Hz. 
+* `symbol_rate` Its symbol rate, Hz. 
+* `cn0_dbhz` Its design C/N0, dB-Hz. 
+* `doppler_uncertainty` Its Doppler search half-width, Hz. 
+* `pfa` Its false-alarm probability. 
+* `pd` Its detection probability. 
+* `noise_mode` Its noise reference. 
+* `code_only_epochs` Its unmodulated code periods. 
+* `doppler_rate` Its Doppler rate, Hz/s. 
+* `why` On refusal, a sentence that opens with "Correlator: " and names the argument, good until this thread's next refusal; untouched otherwise, and when memory runs out. May be NULL. 
+
+
+
+**Returns:**
+
+The search, or NULL when refused or out of memory. 
 
 
 

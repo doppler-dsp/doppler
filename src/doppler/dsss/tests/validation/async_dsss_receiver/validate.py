@@ -79,6 +79,7 @@ from typing import Any, Union
 import numpy as np
 
 from doppler.dsss import (
+    AsyncDsssPool,
     AsyncDsssReceiver,
     Ccsds415Receiver,
     DsssReceiver,
@@ -2743,6 +2744,13 @@ def limits(
         "[BPSK only] `AsyncDsssReceiver` and `DsssReceiver` build at m = 2, "
         "and refuse m = 4 and m = 8 with a ValueError that names the value",
     )
+    R.limit(
+        _names_what_is_wrong(AsyncDsssReceiver)
+        and _names_what_is_wrong(AsyncDsssPool),
+        f"[refusals] `AsyncDsssReceiver` and `AsyncDsssPool` open with the "
+        f"argument and the value given, for {len(_WRONG)} wrong ones, and the "
+        f"C/N0 a refusal names builds",
+    )
     # Nine frames of 40 octets at 13 dB, one behind the other, read through
     # the binding: every one but those the receiver locks in and the last.
     for key, held in frames_face(pool=False).items():
@@ -3473,6 +3481,50 @@ def _takes_only_bpsk(cls: Any) -> bool:
         except ValueError as e:
             if not str(e).startswith(f"m = {m} is not supported yet"):
                 return False
+        else:
+            return False
+    return True
+
+
+_WRONG = (
+    ("chip_rate", -1.0),
+    ("symbol_rate", 6000.0),
+    ("sample_rate", 1.0),
+    ("cn0_dbhz", 12.0),
+    ("pfa", 1.0),
+    ("pd", 0.0),
+    ("fade_hold_s", -1.0),
+    ("carrier_freq_hz", 1.0),
+)
+
+
+def _names_what_is_wrong(cls: Any) -> bool:
+    """Whether `cls` opens each refusal with the argument and its value.
+
+    The whole table, an argument at a time, is `test_async_dsss_refusals.py`;
+    the build with nothing wrong is the control.
+    """
+    code = np.asarray(Gold().generate(1023)).astype(np.uint8)
+    point: dict[str, Any] = {
+        "chip_rate": 3.069e6,
+        "symbol_rate": 2700.0,
+        "sample_rate": 6.138e6,
+        "frame": None,
+    }
+    if cls is AsyncDsssPool:
+        point["n_receivers"] = 2
+    cls(code, **point)
+    for name, value in _WRONG:
+        try:
+            cls(code, **{**point, name: value})
+        except ValueError as e:
+            if not str(e).startswith(f"{name} is {value:g} "):
+                return False
+            works = re.search(r"([\d.]+) works", str(e))
+            if name == "cn0_dbhz":
+                if not works:
+                    return False
+                cls(code, **{**point, name: float(works[1])})
         else:
             return False
     return True

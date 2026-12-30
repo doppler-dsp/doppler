@@ -928,6 +928,7 @@
 * **dp\_correlator\_surface\_doppler\_hz** ([**correlator\_core.h**](correlator__core_8h.md))
 * **dp\_\_correlator\_dwell\_fill\_at** ([**correlator\_private.h**](correlator__private_8h.md))
 * **dp\_\_search\_consumed** ([**correlator\_private.h**](correlator__private_8h.md))
+* **dp\_\_search\_create\_continuous** ([**correlator\_private.h**](correlator__private_8h.md))
 * **dp\_\_search\_destroy** ([**correlator\_private.h**](correlator__private_8h.md))
 * **dp\_\_search\_dwell\_ends\_in** ([**correlator\_private.h**](correlator__private_8h.md))
 * **dp\_\_search\_get\_state** ([**correlator\_private.h**](correlator__private_8h.md))

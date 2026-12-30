@@ -355,9 +355,25 @@ class Plan:
         return self._h.length()
 
     def __enter__(self) -> Plan:
+        """Enter a ``with`` statement.
+
+        Returns
+        -------
+        Plan
+            This Plan, not a copy.
+        """
         return self
 
     def __exit__(self, *exc: object) -> None:
+        """Leave the ``with`` statement and free the prepared scene.
+
+        It runs after an error too, which goes on to the caller.
+
+        Parameters
+        ----------
+        exc : object
+            The error that ended the block, as Python passes it.
+        """
         self._h.close()
 
     def save(self) -> bytes:

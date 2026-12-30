@@ -5280,9 +5280,11 @@ class FrameReader:
 
         A frame whose check failed waits in no count until no good one can
         cover its start. It counts now. One that has not ended is in no count:
-        nobody can say whether it would have been good. A wrong bit in a length
-        can make a whole frame look like that. What is pushed next is a new
-        stream; `at` goes on counting. The rows of the last push stay.
+        nobody can say whether it would have been good. Nor is a failed one
+        that starts inside it: that is a marker in its data. A wrong bit in a
+        length can make a whole frame look like one that has not ended. What is
+        pushed next is a new stream; `at` goes on counting. The rows of the
+        last push stay.
 
         Examples
         --------

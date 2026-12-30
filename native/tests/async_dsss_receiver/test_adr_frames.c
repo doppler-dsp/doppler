@@ -703,7 +703,8 @@ state_same (const dp_async_dsss_receiver_state_t *rx, const uint8_t *blob)
  * every symbol of the frame from its marker on, not at its last two alone.
  *
  * Sabotage: no zeros fed, the carry left out, symbols past the input's end
- * pushed, the pool's carry not fed, a frame under way counted -> red each. */
+ * pushed, the pool's carry not fed, a frame under way counted, the rest of
+ * the last code period not zeroed -> red each. */
 static int
 check_end_anywhere (unsigned draw, int sweep, int wrong)
 {
@@ -766,6 +767,24 @@ check_end_anywhere (unsigned draw, int sweep, int wrong)
     }
   if (!wrong)
     {
+      /* Inside the last symbol, past its middle: what is missing of it is
+         zeros, whatever stood there. A restored state can have old samples
+         in their place; here they are the symbol's own, turned against it. */
+      const size_t cut
+          = arrived (&air, 0, &e, behind) - (size_t)(0.3 * FS / e.sym_rate);
+      for (int old = 0; old < 2; old++)
+        {
+          DP_REQUIRE (dp_async_dsss_receiver_set_state (rx, b_rx) == DP_OK);
+          feed (rx, x, before, cut);
+          DP_REQUIRE (rx->state == DP_ASYNC_DSSS_RX_TRACKING);
+          const float _Complex *in = x + cut - rx->car_carry_len;
+          for (size_t i = rx->car_carry_len; old && i < rx->tsamps; i++)
+            rx->car_carry_buf[i] = -5.0f * in[i];
+          dp_async_dsss_receiver_end (rx);
+          DP_CHECK_MSG (dp_async_dsss_receiver_get_good_frames (rx)
+                            == good_rx + 1u,
+                        "zeros stand behind the input, not old samples");
+        }
       printf ("  of %d cuts the last frame was still inside at: %zu, in the "
               "pool %zu\n",
               END_SYMS + 1, inside_rx, inside_p);
@@ -805,12 +824,14 @@ check_end (void)
   static float _Complex out[1 << 16], want[1 << 16];
   uint8_t *blob = dp_xmalloc (dp_async_dsss_receiver_state_bytes (rx));
 
-  /* searching, there is nothing to end: not a bit of it changes */
+  /* searching, it starts afresh: a second end() changes not a bit */
   feed (rx, x, 0, 4096);
   DP_REQUIRE (rx->state == DP_ASYNC_DSSS_RX_SEARCHING);
+  dp_async_dsss_receiver_end (rx);
+  DP_CHECK (rx->state == DP_ASYNC_DSSS_RX_SEARCHING && rx->samples_in == 4096);
   dp_async_dsss_receiver_get_state (rx, blob);
   dp_async_dsss_receiver_end (rx);
-  DP_CHECK_MSG (state_same (rx, blob), "nothing held, nothing done");
+  DP_CHECK_MSG (state_same (rx, blob), "ended twice is ended once");
 
   /* the last call's symbols do not fit, and wait in the receiver */
   dp_tlm_t *tlm = dp_tlm_create (1u << 20);
@@ -818,6 +839,7 @@ check_end (void)
       tlm && dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1) == DP_OK);
   feed (rx, x, 4096, cut - LAST_CALL);
   feed (on, x, 0, 4096);
+  dp_async_dsss_receiver_end (on);
   feed (on, x, 4096, cut - LAST_CALL);
   DP_CHECK (
       dp_async_dsss_receiver_steps (rx, x + cut - LAST_CALL, LAST_CALL, out, 0)
@@ -921,6 +943,146 @@ check_end (void)
   return 0;
 }
 
+/* The good frames of a recording, by the receiver and by the pool. */
+static void
+read_all (dp_async_dsss_receiver_state_t *rx, dp_async_dsss_pool_state_t *p,
+          const float _Complex *x, size_t n, size_t good[2])
+{
+  const size_t was[2] = { dp_async_dsss_receiver_get_good_frames (rx),
+                          dp_async_dsss_pool_good_frames (p, 0) };
+  feed (rx, x, 0, n);
+  (void)dp_async_dsss_pool_push (p, x, n);
+  dp_async_dsss_receiver_end (rx);
+  dp_async_dsss_pool_end (p);
+  good[0] = dp_async_dsss_receiver_get_good_frames (rx) - was[0];
+  good[1] = dp_async_dsss_pool_good_frames (p, 0) - was[1];
+}
+
+/* A recording that stops before anyone holds its signal. The search has heard
+ * it. With only noise behind it a receiver takes it up all the same, and of
+ * another recording it loses a frame, unless end() starts the search afresh.
+ * That one is read as after as much noise: the search looks on a grid of the
+ * input, so when it finds a signal depends on the place, and a new receiver is
+ * at another one.
+ *
+ * Sabotage: a receiver in its search left alone, a pool with no holder left
+ * alone, the search's picks kept -> red each. */
+static int
+check_end_before_lock (void)
+{
+  static sent_t s, s2;
+  make_sent (&s, 61u);
+  make_sent (&s2, 62u);
+  const dp_air_emitter_t e = emitter (&s, 14.0), e2 = emitter (&s2, 14.0);
+  dp_air_t               air, air2, quiet;
+  float _Complex        *x           = scene (&air, &e, 1, N_IN);
+  const size_t           n_next      = N_IN / 2u;
+  float _Complex        *next        = scene (&air2, &e2, 1, n_next);
+  const size_t           n_quiet     = (size_t)(0.3 * FS);
+  float _Complex        *noise       = scene (&quiet, NULL, 0, n_quiet);
+  const char            *why         = NULL;
+  dp_async_dsss_receiver_state_t *rx = new_rx (dp_ccsds_415_frame_default ());
+  dp_async_dsss_pool_state_t     *p  = dp_async_dsss_pool_create_ccsds415 (
+      code, DP_CCSDS_415_SF, 1, FC, DP_CCSDS_415_FADE_HOLD_S, 1, true, FS,
+      DP_CCSDS_415_SYM_TEST, dp_ccsds_415_frame_default (), -1, 0, 0.0, &why);
+  DP_REQUIRE (p != NULL);
+  uint8_t *b_rx = dp_xmalloc (dp_async_dsss_receiver_state_bytes (rx));
+  uint8_t *b_p  = dp_xmalloc (dp_async_dsss_pool_state_bytes (p));
+  dp_async_dsss_receiver_get_state (rx, b_rx);
+  dp_async_dsss_pool_get_state (p, b_p);
+
+  /* The last sample at which each does not hold the signal yet: the pool looks
+     once a group, so it has all but one sample of its next one as well. */
+  const size_t step    = p->group;
+  size_t       last[2] = { 0, 0 };
+  DP_REQUIRE (dp_async_dsss_receiver_set_state (rx, b_rx) == DP_OK
+              && dp_async_dsss_pool_set_state (p, b_p) == DP_OK);
+  for (; last[0] + step <= N_IN; last[0] += step)
+    {
+      feed (rx, x, last[0], last[0] + step);
+      if (rx->state != DP_ASYNC_DSSS_RX_SEARCHING)
+        break;
+    }
+  while (last[1] + step <= N_IN
+         && !dp_async_dsss_pool_push (p, x + last[1], step))
+    last[1] += step;
+  DP_REQUIRE (last[0] && last[1] && last[0] + step <= N_IN
+              && last[1] + step <= N_IN);
+  last[1] += step - 1u;
+  DP_REQUIRE (last[0] <= n_quiet && last[1] <= n_quiet);
+
+  size_t fresh[4][2]; /* of the next recording, with only noise before it */
+  for (size_t k = 5; k <= 8; k++)
+    {
+      DP_REQUIRE (dp_async_dsss_receiver_set_state (rx, b_rx) == DP_OK
+                  && dp_async_dsss_pool_set_state (p, b_p) == DP_OK);
+      feed (rx, noise, 0, last[0] * k / 8u);
+      (void)dp_async_dsss_pool_push (p, noise, last[1] * k / 8u);
+      dp_async_dsss_receiver_end (rx);
+      dp_async_dsss_pool_end (p);
+      read_all (rx, p, next, n_next, fresh[k - 5u]);
+      DP_REQUIRE (fresh[k - 5u][0] >= 2 && fresh[k - 5u][1] >= 2);
+    }
+
+  for (int end = 0; end < 2; end++)
+    {
+      size_t taken[2] = { 0, 0 }, lost[2] = { 0, 0 };
+      for (size_t k = 5; k <= 8; k++)
+        for (int more = 0; more < 2; more++)
+          {
+            DP_REQUIRE (dp_async_dsss_receiver_set_state (rx, b_rx) == DP_OK
+                        && dp_async_dsss_pool_set_state (p, b_p) == DP_OK);
+            feed (rx, x, 0, last[0] * k / 8u);
+            DP_REQUIRE (rx->state == DP_ASYNC_DSSS_RX_SEARCHING);
+            DP_REQUIRE (dp_async_dsss_pool_push (p, x, last[1] * k / 8u) == 0);
+            if (end)
+              {
+                dp_async_dsss_receiver_end (rx);
+                dp_async_dsss_pool_end (p);
+              }
+            if (more)
+              {
+                size_t good[2];
+                read_all (rx, p, next, n_next, good);
+                for (int w = 0; w < 2; w++)
+                  lost[w] += good[w] != fresh[k - 5u][w];
+                continue;
+              }
+            int took[2] = { 0, 0 };
+            for (size_t at = 0; at + step <= n_quiet; at += step)
+              {
+                feed (rx, noise, at, at + step);
+                took[0] |= rx->state != DP_ASYNC_DSSS_RX_SEARCHING;
+                took[1] |= dp_async_dsss_pool_push (p, noise + at, step) != 0;
+              }
+            taken[0] += (size_t)took[0];
+            taken[1] += (size_t)took[1];
+          }
+      printf ("  stopped before the lock at 4 places, %s end(): held in noise "
+              "%zu, in the pool %zu; other frames of the next recording "
+              "%zu, %zu\n",
+              end ? "with" : "without", taken[0], taken[1], lost[0], lost[1]);
+      if (end)
+        DP_CHECK_MSG (!taken[0] && !taken[1] && !lost[0] && !lost[1],
+                      "what the search heard is gone with end()");
+      else /* the failing cases */
+        DP_CHECK (taken[0] && taken[1] && lost[0] && lost[1]);
+    }
+  free (b_rx);
+  free (b_p);
+  dp_async_dsss_receiver_destroy (rx);
+  dp_async_dsss_pool_destroy (p);
+  dp_air_free (&air);
+  dp_air_free (&air2);
+  dp_air_free (&quiet);
+  free (x);
+  free (next);
+  free (noise);
+  free (s.bits);
+  free (s2.bits);
+  return 0;
+}
+
 /* The same place in a frame, and the two things that can happen there. The
  * signal is lost: the frame was sent and did not arrive, so it is bad. The
  * recording is over: it is in no count. The frame is longer than the noise the
@@ -1003,10 +1165,12 @@ check_pool_end (void)
   const size_t bytes = dp_async_dsss_pool_state_bytes (p);
   uint8_t     *was = dp_xmalloc (bytes), *now = dp_xmalloc (bytes);
   (void)dp_async_dsss_pool_push (p, x, 1000);
+  dp_async_dsss_pool_end (p);
+  DP_CHECK (p->samples == 1000 && p->released_lost == 0);
   dp_async_dsss_pool_get_state (p, was);
   dp_async_dsss_pool_end (p);
   dp_async_dsss_pool_get_state (p, now);
-  DP_CHECK_MSG (memcmp (was, now, bytes) == 0, "nothing held, nothing done");
+  DP_CHECK_MSG (memcmp (was, now, bytes) == 0, "ended twice is ended once");
   free (was);
   free (now);
 
@@ -1246,6 +1410,7 @@ main (void)
   DP_CHECK (check_end_anywhere (1, 1, 1) == 0);
   DP_CHECK (check_end () == 0);
   DP_CHECK (check_lost_or_over () == 0);
+  DP_CHECK (check_end_before_lock () == 0);
   DP_CHECK (check_pool_end () == 0);
   DP_CHECK (check_refusals () == 0);
   DP_CHECK (check_what_is_left_out () == 0);

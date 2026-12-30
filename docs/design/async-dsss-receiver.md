@@ -3481,7 +3481,10 @@ its own code phase and Doppler, so only a new search finds it.
     [the frames in the receivers](async-receiver-frame.md). The pool first gives every
     receiver the samples it holds back, since a frame's `at` is each one's own count of
     the input. It then clears its search, or that would hand over a signal that has
-    ended (`check_pool_end()` in `test_adr_frames.c`).
+    ended (`check_pool_end()` in `test_adr_frames.c`). A search starts afresh also
+    when no receiver holds a signal yet, in the receiver too: one stopped from half
+    the time to its lock on has heard enough to take the signal up in the noise
+    behind it (`check_end_before_lock()`).
 - **A stretch with no data never lets go** (owner). Neither flag reads data transitions,
     so both stay up through it.
 - **The symbol count across a long one is not promised** (owner). Symbol

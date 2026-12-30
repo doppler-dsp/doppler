@@ -433,7 +433,8 @@ uint64_t dp_async_dsss_pool_state_t::released_lost;
 
 
 
-Tracks that ended by the release rule. 
+Tracks that ended by the release rule, or by end(). 
+ 
 
 
         

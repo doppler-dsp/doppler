@@ -2399,7 +2399,7 @@ typedef struct
    * again, or with `reacquire` off stays lost until reset(), and the counts
    * go on. The last symbols go to the frames only, not to the caller, and
    * nothing of this is in the telemetry. When no signal is held there is
-   * nothing to bring out.
+   * nothing to bring out, and a search starts afresh.
    *
    * @code
    * >>> import numpy as np

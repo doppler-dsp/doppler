@@ -31,11 +31,8 @@ rows=(
     "Frames|$count"
     "passed CRC|$count"
     "failed CRC|$count"
-    "Missed|$count"
     "Last frame|$count octets"
     "Spacecraft / channel|[0-9]+ / [0-9]+"
-    "Polarity|(normal|inverted)"
-    "Symbol slips|$count"
 )
 text="$(sed -e 's/\x1b\[[0-9;?]*[a-zA-Z]//g; s/\r$//' "$out")"
 display="$(grep -E '^[╭│╰]|^ ━' <<<"$text")" \

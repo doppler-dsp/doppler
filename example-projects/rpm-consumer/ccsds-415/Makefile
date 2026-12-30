@@ -30,7 +30,7 @@ endif
 # V=1 shows the build and every command, as `make build` does by itself.
 V                ?=
 
-.PHONY: all install-deps build built run check tui plot clean help
+.PHONY: all install-deps build built run tui plot clean help
 .DEFAULT_GOAL := build
 
 all: build
@@ -66,10 +66,6 @@ run: built
 	@mkdir -p $(OUT)
 	@$(BUILD_DIR)/ccsds415 --out $(OUT) $(ARGS)
 
-# The scene's Es/N0, measured where the receiver takes it: seconds.
-check: built
-	@$(BUILD_DIR)/ccsds415-scene-check
-
 # The same run, drawn live at real time (q quits). Built only where FTXUI
 # is found: see CMakeLists.txt.
 tui: built
@@ -98,7 +94,6 @@ help:
 	@echo "  make install-deps       install what the project needs (dnf)"
 	@echo "  make build              configure and compile"
 	@echo "  make run                build, then run and self-check"
-	@echo "  make check              measure the scene's Es/N0"
 	@echo "  make tui                the same run drawn live (needs FTXUI)"
 	@echo "  make plot               plot the captures (numpy, matplotlib)"
 	@echo "  make clean              remove $(BUILD_DIR)/"

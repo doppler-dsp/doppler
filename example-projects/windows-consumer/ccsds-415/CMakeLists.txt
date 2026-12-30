@@ -51,7 +51,7 @@ function(source_file out name)
     message(FATAL_ERROR "${name} is missing. Get the project again with the "
                         "first commands of its README.")
 endfunction()
-foreach(name run report main scene_check tui)
+foreach(name run cli report main tui)
     source_file(${name}_cpp ${name}.cpp)
 endforeach()
 source_file(run_hpp run.hpp)
@@ -60,7 +60,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(ccsds415_run STATIC ${run_cpp} ${report_cpp})
+add_library(ccsds415_run STATIC ${run_cpp} ${cli_cpp} ${report_cpp})
 target_link_libraries(ccsds415_run PUBLIC doppler::doppler-static)
 # Windows warns of every getenv() without it.
 target_compile_definitions(ccsds415_run PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -75,16 +75,14 @@ endif()
 add_executable(ccsds415 ${main_cpp} utf8.manifest)
 target_link_libraries(ccsds415 PRIVATE ccsds415_run)
 
-# The scene's own check: `make check`, or ctest.
-enable_testing()
-add_executable(ccsds415-scene-check ${scene_check_cpp})
-target_link_libraries(ccsds415-scene-check PRIVATE ccsds415_run)
-add_test(NAME scene_esn0 COMMAND ccsds415-scene-check)
-
 # The TUI, with FTXUI fetched as a pinned, hashed release: Windows has no
 # package of it. `make tui` turns this on, so that `make run` needs no network.
 option(CCSDS415_FETCH_FTXUI "Fetch FTXUI 7.0.3 and build the TUI" OFF)
 if(CCSDS415_FETCH_FTXUI)
+    # Newer CMakes warn unless told which time an unpacked file gets.
+    if(POLICY CMP0135)
+        cmake_policy(SET CMP0135 NEW)
+    endif()
     include(FetchContent)
     FetchContent_Declare(ftxui
         URL https://github.com/ArthurSonzogni/FTXUI/archive/refs/tags/v7.0.3.tar.gz

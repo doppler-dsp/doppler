@@ -45,6 +45,9 @@ import numpy as np
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
+FLAG_STEP = 1.1  # a flag is 0 or 1: each is drawn clear of the one below
+THIN = 0.6  # line width of a trace with many points
+
 
 def complete(path: Path) -> bool:
     """Whether a capture has a sidecar, and as many records as it says."""
@@ -94,7 +97,7 @@ def figure(path: Path) -> Figure:
     ):
         a.step(
             t(name),
-            v(name) + 1.1 * (k + 1),
+            v(name) + FLAG_STEP * (k + 1),
             where="post",
             label=name.removeprefix("rx."),
         )
@@ -107,19 +110,19 @@ def figure(path: Path) -> Figure:
     a.set_title("Doppler the chain was built from (Hz)")
     a.set_xlabel("time (s)")
     b = a.twinx()
-    b.plot(t("rx.car.freq"), v("rx.car.freq"), "C1", lw=0.8)
+    b.plot(t("rx.car.freq"), v("rx.car.freq"), "C1", lw=THIN)
     b.set_ylabel("rx.car.freq (as reported)", color="C1")
 
     a = ax[1, 0]
     for name in ("rx.car.e", "rx.code.e"):
-        a.plot(t(name), v(name), lw=0.6, label=name)
+        a.plot(t(name), v(name), lw=THIN, label=name)
     a.set_title("chip-domain loop discriminators")
     a.set_xlabel("time (s)")
     a.legend(fontsize="small")
 
     a = ax[1, 1]
     for name in ("rx.demod.car.e", "rx.demod.sync.e"):
-        a.plot(t(name), v(name), lw=0.6, label=name)
+        a.plot(t(name), v(name), lw=THIN, label=name)
     a.set_title("symbol-domain loop discriminators")
     a.set_xlabel("time (s)")
     a.legend(fontsize="small")
@@ -135,7 +138,7 @@ def figure(path: Path) -> Figure:
     a.plot(
         t("app.proc_ns"),
         v("app.proc_ns"),
-        lw=0.6,
+        lw=THIN,
         label="processing time per sample",
     )
     a.axhline(1e9 / fs, color="C3", ls="--", label="sample period")

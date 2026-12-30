@@ -110,7 +110,8 @@ SymbolTimingEstimatorObj_estimate (SymbolTimingEstimatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "SymbolTimingEstimator is destroyed");
       return NULL;
     }
   PyObject *in_obj = NULL;
@@ -136,7 +137,8 @@ SymbolTimingEstimatorObj_estimate (SymbolTimingEstimatorObject *self,
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "SymbolTimingEstimator is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -150,6 +152,11 @@ SymbolTimingEstimatorObj_estimate (SymbolTimingEstimatorObject *self,
     _r = dp_timing_est_estimate (_jm_h, _ng0, n_in);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (in_arr);
+      return NULL;
+    }
   Py_DECREF (in_arr);
   PyObject *_o = PyStructSequence_New (SymbolTimingEstimatorObj_estimate_type);
   if (!_o)
@@ -170,12 +177,14 @@ SymbolTimingEstimatorObj_reset (SymbolTimingEstimatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "SymbolTimingEstimator is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "SymbolTimingEstimator is destroyed");
       return NULL;
     }
   dp_timing_est_reset (self->handle);
@@ -188,7 +197,8 @@ SymbolTimingEstimatorObj_state_bytes (SymbolTimingEstimatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "SymbolTimingEstimator is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_timing_est_state_bytes (self->handle));
@@ -200,7 +210,8 @@ SymbolTimingEstimatorObj_get_state (SymbolTimingEstimatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "SymbolTimingEstimator is destroyed");
       return NULL;
     }
   size_t    _n = dp_timing_est_state_bytes (self->handle);
@@ -217,7 +228,8 @@ SymbolTimingEstimatorObj_set_state (SymbolTimingEstimatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "SymbolTimingEstimator is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -248,7 +260,8 @@ SymbolTimingEstimator_getprop_sps (SymbolTimingEstimatorObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "SymbolTimingEstimator is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->sps);

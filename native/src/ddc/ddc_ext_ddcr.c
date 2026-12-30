@@ -68,7 +68,7 @@ DdcrObj_execute_max_out (DdcrObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_ddcr_execute_max_out (self->handle));
@@ -79,7 +79,7 @@ DdcrObj_execute (DdcrObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -124,7 +124,7 @@ DdcrObj_execute (DdcrObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
           return NULL;
         }
       size_t _omax    = dp_ddcr_execute_max_out (self->handle);
@@ -143,7 +143,7 @@ DdcrObj_execute (DdcrObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -157,6 +157,12 @@ DdcrObj_execute (DdcrObject *self, PyObject *args, PyObject *kwds)
         n_out = dp_ddcr_execute (_jm_h, x, x_len, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -187,7 +193,7 @@ DdcrObj_execute (DdcrObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -215,7 +221,7 @@ DdcrObj_execute (DdcrObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -228,6 +234,12 @@ DdcrObj_execute (DdcrObject *self, PyObject *args, PyObject *kwds)
     n_out = dp_ddcr_execute (_jm_h, x, x_len, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -258,7 +270,7 @@ DdcrObj_execute_ctrl_max_out (DdcrObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_ddcr_execute_ctrl_max_out (self->handle));
@@ -269,7 +281,7 @@ DdcrObj_execute_ctrl (DdcrObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "rate_ctrl", "freq_ctrl", "out", NULL };
@@ -316,7 +328,7 @@ DdcrObj_execute_ctrl (DdcrObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
           return NULL;
         }
       size_t _omax    = dp_ddcr_execute_ctrl_max_out (self->handle);
@@ -335,7 +347,7 @@ DdcrObj_execute_ctrl (DdcrObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -350,6 +362,12 @@ DdcrObj_execute_ctrl (DdcrObject *self, PyObject *args, PyObject *kwds)
                                       _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -380,7 +398,7 @@ DdcrObj_execute_ctrl (DdcrObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -408,7 +426,7 @@ DdcrObj_execute_ctrl (DdcrObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -422,6 +440,12 @@ DdcrObj_execute_ctrl (DdcrObject *self, PyObject *args, PyObject *kwds)
                                   _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -454,7 +478,7 @@ DdcrObj_execute_ctrl_push_max_out (DdcrObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_ddcr_execute_ctrl_push_max_out (self->handle));
@@ -465,7 +489,7 @@ DdcrObj_execute_ctrl_push (DdcrObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "rate_ctrl", "freq_ctrl", "out", NULL };
@@ -501,7 +525,7 @@ DdcrObj_execute_ctrl_push (DdcrObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
           return NULL;
         }
       size_t _omax = dp_ddcr_execute_ctrl_push_max_out (self->handle);
@@ -519,7 +543,7 @@ DdcrObj_execute_ctrl_push (DdcrObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
           return NULL;
         }
       size_t n_out = dp_ddcr_execute_ctrl_push (
@@ -553,7 +577,7 @@ DdcrObj_execute_ctrl_push (DdcrObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   size_t _need = dp_ddcr_execute_ctrl_push_max_out (self->handle);
@@ -579,7 +603,7 @@ DdcrObj_execute_ctrl_push (DdcrObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   size_t n_out = dp_ddcr_execute_ctrl_push (self->handle, x, rate_ctrl,
@@ -614,12 +638,12 @@ DdcrObj_reset (DdcrObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   dp_ddcr_reset (self->handle);
@@ -631,7 +655,7 @@ DdcrObj_state_bytes (DdcrObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_ddcr_state_bytes (self->handle));
@@ -642,7 +666,7 @@ DdcrObj_get_state (DdcrObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   size_t    _n = dp_ddcr_state_bytes (self->handle);
@@ -658,7 +682,7 @@ DdcrObj_set_state (DdcrObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -688,7 +712,7 @@ Ddcr_getprop_norm_freq (DdcrObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_ddcr_get_norm_freq (self->handle));
@@ -699,7 +723,7 @@ Ddcr_setprop_norm_freq (DdcrObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return -1;
     }
   double v = 0.0;
@@ -707,7 +731,7 @@ Ddcr_setprop_norm_freq (DdcrObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return -1;
     }
   dp_ddcr_set_norm_freq (self->handle, v);
@@ -718,7 +742,7 @@ Ddcr_getprop_rate (DdcrObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_ddcr_get_rate (self->handle));
@@ -728,7 +752,7 @@ Ddcr_getprop_clipped (DdcrObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   return PyBool_FromLong ((long)(dp_ddcr_get_clipped (self->handle)));
@@ -738,7 +762,7 @@ Ddcr_getprop_group_delay (DdcrObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_ddcr_get_group_delay (self->handle));
@@ -748,7 +772,7 @@ Ddcr_getprop_stages (DdcrObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   size_t    _n = dp_ddcr_num_stages (self->handle);
@@ -781,7 +805,7 @@ Ddcr_getprop_narrow_pulse (DdcrObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
   return PyBool_FromLong ((long)(dp_ddcr_get_narrow_pulse (self->handle)));

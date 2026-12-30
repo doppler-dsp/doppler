@@ -65,7 +65,7 @@ AGCObj_reset (AGCObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   dp_agc_reset (self->handle);
@@ -77,7 +77,7 @@ AGC_step (AGCObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   Py_complex x_raw = { 0.0, 0.0 };
@@ -86,7 +86,7 @@ AGC_step (AGCObject *self, PyObject *args)
   float _Complex x = (float)x_raw.real + (float)x_raw.imag * I;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   float _Complex y = dp_agc_step (self->handle, x);
@@ -98,7 +98,7 @@ AGC_steps (AGCObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   static char *kwlist[] = { "x", "out", NULL };
@@ -150,7 +150,7 @@ AGC_steps (AGCObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (in_arr);
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
           return NULL;
         }
       dp_agc_steps (self->handle,
@@ -172,7 +172,7 @@ AGC_steps (AGCObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (in_arr);
       Py_DECREF (out_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   dp_agc_steps (self->handle, (const float _Complex *)PyArray_DATA (in_arr),
@@ -188,7 +188,7 @@ AGCObj_set_telemetry (AGCObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "tlm", "prefix", "decim", NULL };
@@ -236,7 +236,7 @@ AGCObj_set_telemetry (AGCObject *self, PyObject *args, PyObject *kwds)
   uint32_t decim = (uint32_t)decim_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   int _rc = dp_agc_set_telemetry (self->handle, tlm, prefix, decim);
@@ -260,7 +260,7 @@ AGCObj_state_bytes (AGCObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_agc_state_bytes (self->handle));
@@ -271,7 +271,7 @@ AGCObj_get_state (AGCObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   size_t    _n = dp_agc_state_bytes (self->handle);
@@ -287,7 +287,7 @@ AGCObj_set_state (AGCObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -317,7 +317,7 @@ AGC_getprop_gain_db (AGCObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->gain_db);
@@ -327,7 +327,7 @@ AGC_getprop_applied_gain_db (AGCObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_agc_get_applied_gain_db (self->handle));
@@ -337,7 +337,7 @@ AGC_getprop_ref_db (AGCObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->ref_db);
@@ -348,7 +348,7 @@ AGC_setprop_ref_db (AGCObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -356,7 +356,7 @@ AGC_setprop_ref_db (AGCObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return -1;
     }
   self->handle->ref_db = v;
@@ -367,7 +367,7 @@ AGC_getprop_loop_bw (AGCObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->loop_bw);
@@ -378,7 +378,7 @@ AGC_setprop_loop_bw (AGCObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -386,7 +386,7 @@ AGC_setprop_loop_bw (AGCObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return -1;
     }
   self->handle->loop_bw = v;
@@ -397,7 +397,7 @@ AGC_getprop_alpha (AGCObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->alpha);
@@ -407,7 +407,7 @@ AGC_setprop_alpha (AGCObject *self, PyObject *value, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -415,7 +415,7 @@ AGC_setprop_alpha (AGCObject *self, PyObject *value, void *Py_UNUSED (closure))
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return -1;
     }
   self->handle->alpha = v;
@@ -426,7 +426,7 @@ AGC_getprop_decim (AGCObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong ((unsigned long long)self->handle->decim);
@@ -436,7 +436,7 @@ AGC_setprop_decim (AGCObject *self, PyObject *value, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return -1;
     }
   unsigned long long v_raw = 0ULL;
@@ -461,7 +461,7 @@ AGC_setprop_decim (AGCObject *self, PyObject *value, void *Py_UNUSED (closure))
   size_t v = (size_t)v_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return -1;
     }
   self->handle->decim = v;
@@ -472,7 +472,7 @@ AGC_getprop_clip_db (AGCObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->clip_db);
@@ -483,7 +483,7 @@ AGC_setprop_clip_db (AGCObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -491,7 +491,7 @@ AGC_setprop_clip_db (AGCObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return -1;
     }
   self->handle->clip_db = v;
@@ -502,7 +502,7 @@ AGC_getprop_gain_update_period (AGCObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -514,7 +514,7 @@ AGC_setprop_gain_update_period (AGCObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return -1;
     }
   unsigned long long v_raw = 0ULL;
@@ -540,7 +540,7 @@ AGC_setprop_gain_update_period (AGCObject *self, PyObject *value,
   size_t v = (size_t)v_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AGC is destroyed");
       return -1;
     }
   self->handle->gain_update_period = v;

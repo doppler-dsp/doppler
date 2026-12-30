@@ -297,6 +297,11 @@ StreamSink_send (StreamSinkObject *self, PyObject *args, PyObject *kwds)
     _rc = dp_wfm_stream_sink_send (self->h, in_data, n_in, fs, fc);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if (_rc != 0)
     {
@@ -542,8 +547,31 @@ static PyMethodDef StreamSink_methods[] = {
     "    Non-zero to count clips, 0 to stop counting.\n" },
   { "close", (PyCFunction)StreamSink_close, METH_NOARGS,
     "Release the handle and free resources." },
-  { "__enter__", (PyCFunction)StreamSink_enter, METH_NOARGS, NULL },
-  { "__exit__", (PyCFunction)StreamSink_exit, METH_VARARGS, NULL },
+  { "__enter__", (PyCFunction)StreamSink_enter, METH_NOARGS,
+    "Enter a context manager, returning this object.\n"
+    "\n"
+    "Lets a StreamSink be used in a `with` statement so its C resources are\n"
+    "released deterministically on exit rather than at collection time.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "StreamSink\n"
+    "    This same object, not a copy.\n" },
+  { "__exit__", (PyCFunction)StreamSink_exit, METH_VARARGS,
+    "Exit a context manager, releasing the StreamSink.\n"
+    "\n"
+    "Equivalent to calling `close()`. Returns ``None``, so an exception\n"
+    "raised inside the `with` body propagates normally; this never\n"
+    "suppresses one.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "exc_type : object | None\n"
+    "    Exception class, or None. Ignored.\n"
+    "exc : object | None\n"
+    "    Exception instance, or None. Ignored.\n"
+    "tb : object | None\n"
+    "    Traceback object, or None. Ignored.\n" },
   { NULL, NULL, 0, NULL }
 };
 

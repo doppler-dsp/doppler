@@ -388,7 +388,7 @@ AsyncDsssReceiverObj_steps_max_out (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   Py_ssize_t x_len = 0;
@@ -396,7 +396,7 @@ AsyncDsssReceiverObj_steps_max_out (AsyncDsssReceiverObject *self,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -409,7 +409,7 @@ AsyncDsssReceiverObj_steps (AsyncDsssReceiverObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -454,7 +454,8 @@ AsyncDsssReceiverObj_steps (AsyncDsssReceiverObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "AsyncDsssReceiver is destroyed");
           return NULL;
         }
       size_t _omax = dp_async_dsss_receiver_steps_max_out (
@@ -472,7 +473,8 @@ AsyncDsssReceiverObj_steps (AsyncDsssReceiverObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "AsyncDsssReceiver is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -486,6 +488,12 @@ AsyncDsssReceiverObj_steps (AsyncDsssReceiverObject *self, PyObject *args,
         n_out = dp_async_dsss_receiver_steps (_jm_h, x, x_len, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -516,7 +524,7 @@ AsyncDsssReceiverObj_steps (AsyncDsssReceiverObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -545,7 +553,7 @@ AsyncDsssReceiverObj_steps (AsyncDsssReceiverObject *self, PyObject *args,
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -558,6 +566,12 @@ AsyncDsssReceiverObj_steps (AsyncDsssReceiverObject *self, PyObject *args,
     n_out = dp_async_dsss_receiver_steps (_jm_h, x, x_len, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -590,7 +604,7 @@ AsyncDsssReceiverObj_frames_max_out (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -686,7 +700,7 @@ AsyncDsssReceiverObj_frames (AsyncDsssReceiverObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -732,7 +746,8 @@ AsyncDsssReceiverObj_frames (AsyncDsssReceiverObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "AsyncDsssReceiver is destroyed");
           return NULL;
         }
       size_t _omax    = dp_async_dsss_receiver_frames_max_out (self->handle);
@@ -747,7 +762,8 @@ AsyncDsssReceiverObj_frames (AsyncDsssReceiverObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "AsyncDsssReceiver is destroyed");
           return NULL;
         }
       size_t n_out = dp_async_dsss_receiver_frames (
@@ -788,7 +804,7 @@ AsyncDsssReceiverObj_frames (AsyncDsssReceiverObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -821,7 +837,7 @@ AsyncDsssReceiverObj_frames (AsyncDsssReceiverObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   size_t n_out
@@ -857,7 +873,7 @@ AsyncDsssReceiverObj_frame_data_max_out (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -870,7 +886,7 @@ AsyncDsssReceiverObj_frame_data (AsyncDsssReceiverObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "i", "out", NULL };
@@ -925,7 +941,8 @@ AsyncDsssReceiverObj_frame_data (AsyncDsssReceiverObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "AsyncDsssReceiver is destroyed");
           return NULL;
         }
       size_t _omax = dp_async_dsss_receiver_frame_data_max_out (self->handle);
@@ -943,7 +960,8 @@ AsyncDsssReceiverObj_frame_data (AsyncDsssReceiverObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "AsyncDsssReceiver is destroyed");
           return NULL;
         }
       const char *_why  = NULL;
@@ -986,7 +1004,7 @@ AsyncDsssReceiverObj_frame_data (AsyncDsssReceiverObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   size_t _need = dp_async_dsss_receiver_frame_data_max_out (self->handle);
@@ -1012,7 +1030,7 @@ AsyncDsssReceiverObj_frame_data (AsyncDsssReceiverObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -1058,7 +1076,7 @@ AsyncDsssReceiverObj_frame_bits_max_out (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -1071,7 +1089,7 @@ AsyncDsssReceiverObj_frame_bits (AsyncDsssReceiverObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "i", "out", NULL };
@@ -1126,7 +1144,8 @@ AsyncDsssReceiverObj_frame_bits (AsyncDsssReceiverObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "AsyncDsssReceiver is destroyed");
           return NULL;
         }
       size_t _omax = dp_async_dsss_receiver_frame_bits_max_out (self->handle);
@@ -1144,7 +1163,8 @@ AsyncDsssReceiverObj_frame_bits (AsyncDsssReceiverObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "AsyncDsssReceiver is destroyed");
           return NULL;
         }
       const char *_why  = NULL;
@@ -1187,7 +1207,7 @@ AsyncDsssReceiverObj_frame_bits (AsyncDsssReceiverObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   size_t _need = dp_async_dsss_receiver_frame_bits_max_out (self->handle);
@@ -1213,7 +1233,7 @@ AsyncDsssReceiverObj_frame_bits (AsyncDsssReceiverObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -1259,12 +1279,12 @@ AsyncDsssReceiverObj_end (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   dp_async_dsss_receiver_end (self->handle);
@@ -1295,7 +1315,7 @@ AsyncDsssReceiverObj_fer (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   if (!AsyncDsssReceiverObj_fer_type)
@@ -1307,7 +1327,7 @@ AsyncDsssReceiverObj_fer (AsyncDsssReceiverObject *self,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   dp_rate_interval_t _r = dp_async_dsss_receiver_fer (self->handle);
@@ -1332,7 +1352,7 @@ AsyncDsssReceiverObj_seed (AsyncDsssReceiverObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   static char *_kwlist[]
@@ -1345,7 +1365,7 @@ AsyncDsssReceiverObj_seed (AsyncDsssReceiverObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   int _rc = dp_async_dsss_receiver_seed (self->handle, chip_phase,
@@ -1451,7 +1471,7 @@ AsyncDsssReceiverObj_status (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   if (!AsyncDsssReceiverObj_status_type)
@@ -1463,7 +1483,7 @@ AsyncDsssReceiverObj_status (AsyncDsssReceiverObject *self,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   dp_async_dsss_receiver_status_t _r
@@ -1511,7 +1531,7 @@ AsyncDsssReceiverObj_configure_search_raw (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   static char       *_kwlist[]        = { "doppler_bins", "n_noncoh", NULL };
@@ -1565,7 +1585,7 @@ AsyncDsssReceiverObj_configure_search_raw (AsyncDsssReceiverObject *self,
   size_t n_noncoh = (size_t)n_noncoh_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   int _rc = dp_async_dsss_receiver_configure_search_raw (
@@ -1604,7 +1624,7 @@ AsyncDsssReceiverObj_set_refine_min_blocks (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   static char       *_kwlist[]    = { "n_blocks", NULL };
@@ -1634,7 +1654,7 @@ AsyncDsssReceiverObj_set_refine_min_blocks (AsyncDsssReceiverObject *self,
   size_t n_blocks = (size_t)n_blocks_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   int _rc
@@ -1654,7 +1674,7 @@ AsyncDsssReceiverObj_configure_reference (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   static char       *_kwlist[]      = { "window_len", NULL };
@@ -1684,7 +1704,7 @@ AsyncDsssReceiverObj_configure_reference (AsyncDsssReceiverObject *self,
   size_t window_len = (size_t)window_len_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   int _rc
@@ -1704,7 +1724,7 @@ AsyncDsssReceiverObj_configure_lock_raw (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   static char *_kwlist[]   = { "up_thresh", "down_thresh", "n_looks", "alpha",
@@ -1759,7 +1779,7 @@ AsyncDsssReceiverObj_configure_lock_raw (AsyncDsssReceiverObject *self,
   uint32_t n_down = (uint32_t)n_down_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   dp_async_dsss_receiver_configure_lock_raw (
@@ -1773,7 +1793,7 @@ AsyncDsssReceiverObj_configure_chain_raw (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   static char       *_kwlist[]    = { "segments", "sps", "n", NULL };
@@ -1827,7 +1847,7 @@ AsyncDsssReceiverObj_configure_chain_raw (AsyncDsssReceiverObject *self,
   size_t sps = (size_t)sps_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   int _rc = dp_async_dsss_receiver_configure_chain_raw (self->handle, segments,
@@ -1847,12 +1867,12 @@ AsyncDsssReceiverObj_reset (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   dp_async_dsss_receiver_reset (self->handle);
@@ -1865,7 +1885,7 @@ AsyncDsssReceiverObj_set_telemetry (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "tlm", "prefix", "decim", NULL };
@@ -1913,7 +1933,7 @@ AsyncDsssReceiverObj_set_telemetry (AsyncDsssReceiverObject *self,
   uint32_t decim = (uint32_t)decim_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   int _rc = dp_async_dsss_receiver_set_telemetry (self->handle, tlm, prefix,
@@ -1950,7 +1970,7 @@ AsyncDsssReceiverObj_set_threads (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "n", NULL };
@@ -1959,7 +1979,7 @@ AsyncDsssReceiverObj_set_threads (AsyncDsssReceiverObject *self,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   int _rc = dp_async_dsss_receiver_set_threads (self->handle, n);
@@ -1978,7 +1998,7 @@ AsyncDsssReceiverObj_set_rank (AsyncDsssReceiverObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "rank", NULL };
@@ -2008,7 +2028,7 @@ AsyncDsssReceiverObj_set_rank (AsyncDsssReceiverObject *self, PyObject *args,
   size_t rank = (size_t)rank_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   int _rc = dp_async_dsss_receiver_set_rank (self->handle, rank);
@@ -2030,7 +2050,7 @@ AsyncDsssReceiverObj_set_exclusions (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   static char *_kwlist[]  = { "phases", NULL };
@@ -2048,7 +2068,7 @@ AsyncDsssReceiverObj_set_exclusions (AsyncDsssReceiverObject *self,
   if (!self->handle)
     {
       Py_DECREF (phases_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   int _rc = dp_async_dsss_receiver_set_exclusions (self->handle, phases,
@@ -2071,7 +2091,7 @@ AsyncDsssReceiverObj_state_bytes (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_async_dsss_receiver_state_bytes (self->handle));
@@ -2083,7 +2103,7 @@ AsyncDsssReceiverObj_get_state (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   size_t    _n = dp_async_dsss_receiver_state_bytes (self->handle);
@@ -2099,7 +2119,7 @@ AsyncDsssReceiverObj_set_state (AsyncDsssReceiverObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -2131,7 +2151,7 @@ AsyncDsssReceiver_getprop_good_frames (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2144,7 +2164,7 @@ AsyncDsssReceiver_getprop_bad_frames (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong ((
@@ -2156,7 +2176,7 @@ AsyncDsssReceiver_getprop_enough (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2168,7 +2188,7 @@ AsyncDsssReceiver_getprop_refine_min_blocks (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2180,7 +2200,7 @@ AsyncDsssReceiver_getprop_threads (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2192,7 +2212,7 @@ AsyncDsssReceiver_getprop_consumed (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2204,7 +2224,7 @@ AsyncDsssReceiver_getprop_window_len (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong ((
@@ -2216,7 +2236,7 @@ AsyncDsssReceiver_getprop_polarity_known (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2228,7 +2248,7 @@ AsyncDsssReceiver_getprop_polarity (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2240,7 +2260,7 @@ AsyncDsssReceiver_getprop_rank (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2252,7 +2272,7 @@ AsyncDsssReceiver_getprop_n_exclusions (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2265,7 +2285,7 @@ AsyncDsssReceiver_getprop_coherent_bins (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2278,7 +2298,7 @@ AsyncDsssReceiver_getprop_carrier_lock_n_noncoh (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2291,7 +2311,7 @@ AsyncDsssReceiver_getprop_lifecycle (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   long        _v = (long)(self->handle->state);
@@ -2313,7 +2333,7 @@ AsyncDsssReceiver_getprop_tracking (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2325,7 +2345,7 @@ AsyncDsssReceiver_getprop_refining (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2337,7 +2357,7 @@ AsyncDsssReceiver_getprop_lost (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2349,7 +2369,7 @@ AsyncDsssReceiver_getprop_doppler_hz (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2361,7 +2381,7 @@ AsyncDsssReceiver_getprop_cn0_dbhz_est (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2373,7 +2393,7 @@ AsyncDsssReceiver_getprop_segments (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2385,7 +2405,7 @@ AsyncDsssReceiver_getprop_sps (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2397,7 +2417,7 @@ AsyncDsssReceiver_getprop_n (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)dp_async_dsss_receiver_get_n (self->handle));
@@ -2408,7 +2428,7 @@ AsyncDsssReceiver_getprop_chip_phase (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2420,7 +2440,7 @@ AsyncDsssReceiver_getprop_code_rate (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2432,7 +2452,7 @@ AsyncDsssReceiver_getprop_lock (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_async_dsss_receiver_get_lock (self->handle));
@@ -2443,7 +2463,7 @@ AsyncDsssReceiver_getprop_locked (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2455,7 +2475,7 @@ AsyncDsssReceiver_getprop_symbol_locked (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2467,7 +2487,7 @@ AsyncDsssReceiver_getprop_lock_metric (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2479,7 +2499,7 @@ AsyncDsssReceiver_getprop_lock_threshold (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2491,7 +2511,7 @@ AsyncDsssReceiver_getprop_car_last_error (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2503,7 +2523,7 @@ AsyncDsssReceiver_getprop_car_nco_freq (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2515,7 +2535,7 @@ AsyncDsssReceiver_getprop_mpsk_last_error (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2527,7 +2547,7 @@ AsyncDsssReceiver_getprop_code_locked (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2539,7 +2559,7 @@ AsyncDsssReceiver_getprop_settle_time (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2551,7 +2571,7 @@ AsyncDsssReceiver_getprop_chip_rate (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->chip_rate));
@@ -2562,7 +2582,7 @@ AsyncDsssReceiver_getprop_symbol_rate (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->symbol_rate));
@@ -2573,7 +2593,7 @@ AsyncDsssReceiver_getprop_sample_rate (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->sample_rate));
@@ -2584,7 +2604,7 @@ AsyncDsssReceiver_getprop_m (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)(self->handle->m));
@@ -2595,7 +2615,7 @@ AsyncDsssReceiver_getprop_cn0_dbhz (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->cn0_dbhz));
@@ -2606,7 +2626,7 @@ AsyncDsssReceiver_getprop_pfa (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->pfa));
@@ -2617,7 +2637,7 @@ AsyncDsssReceiver_getprop_pd (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->pd));
@@ -2628,7 +2648,7 @@ AsyncDsssReceiver_getprop_doppler_uncertainty (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->acq->search->doppler_uncertainty));
@@ -2639,7 +2659,7 @@ AsyncDsssReceiver_getprop_differential (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)(self->handle->differential));
@@ -2650,7 +2670,7 @@ AsyncDsssReceiver_getprop_refine_max_error_db (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->refine_max_error_db));
@@ -2661,7 +2681,7 @@ AsyncDsssReceiver_getprop_refine_samples_per_symbol (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2673,7 +2693,7 @@ AsyncDsssReceiver_getprop_refine_design_margin_db (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->refine_design_margin_db));
@@ -2684,7 +2704,7 @@ AsyncDsssReceiver_getprop_refine_n_fft (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2696,7 +2716,7 @@ AsyncDsssReceiver_getprop_refine_zero_pad (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2708,7 +2728,7 @@ AsyncDsssReceiver_getprop_refine_sequential (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)((self->handle->refine_sequential)));
@@ -2719,7 +2739,7 @@ AsyncDsssReceiver_getprop_refine_max_n_blocks (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2731,7 +2751,7 @@ AsyncDsssReceiver_getprop_carrier_freq_hz (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->carrier_freq_hz));
@@ -2742,7 +2762,7 @@ AsyncDsssReceiver_getprop_reacquire (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)((self->handle->reacquire)));
@@ -2753,7 +2773,7 @@ AsyncDsssReceiver_getprop_doppler_rate (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->doppler_rate));
@@ -2764,7 +2784,7 @@ AsyncDsssReceiver_getprop_refine (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)((self->handle->refine)));
@@ -2775,7 +2795,7 @@ AsyncDsssReceiver_getprop_fade_hold_s (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2788,7 +2808,7 @@ AsyncDsssReceiver_setprop_fade_hold_s (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -2796,7 +2816,7 @@ AsyncDsssReceiver_setprop_fade_hold_s (AsyncDsssReceiverObject *self,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return -1;
     }
   int _rc = dp_async_dsss_receiver_set_fade_hold_s (self->handle, v);
@@ -2816,7 +2836,7 @@ AsyncDsssReceiver_getprop_max_errors (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2828,7 +2848,7 @@ AsyncDsssReceiver_getprop_target_errors (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2841,7 +2861,7 @@ AsyncDsssReceiver_getprop_conf (AsyncDsssReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_async_dsss_receiver_get_conf (self->handle));

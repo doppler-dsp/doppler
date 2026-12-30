@@ -148,7 +148,7 @@ DownlinkObj_reset (DownlinkObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   dp_cellular_reset (self->handle);
@@ -160,7 +160,7 @@ DownlinkObj_points_max_out (DownlinkObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   Py_ssize_t n_in = 0;
@@ -168,7 +168,7 @@ DownlinkObj_points_max_out (DownlinkObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -180,7 +180,7 @@ DownlinkObj_points (DownlinkObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -224,7 +224,7 @@ DownlinkObj_points (DownlinkObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
           return NULL;
         }
       size_t _omax    = dp_cellular_points_max_out (self->handle, (size_t)n);
@@ -241,7 +241,7 @@ DownlinkObj_points (DownlinkObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
           return NULL;
         }
       const char *_why = NULL;
@@ -290,7 +290,7 @@ DownlinkObj_points (DownlinkObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -317,7 +317,7 @@ DownlinkObj_points (DownlinkObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -366,7 +366,7 @@ DownlinkObj_frame_max_out (DownlinkObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   Py_ssize_t n_in = 0;
@@ -374,7 +374,7 @@ DownlinkObj_frame_max_out (DownlinkObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -386,7 +386,7 @@ DownlinkObj_frame (DownlinkObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -430,7 +430,7 @@ DownlinkObj_frame (DownlinkObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
           return NULL;
         }
       size_t _omax    = dp_cellular_frame_max_out (self->handle, (size_t)n);
@@ -447,7 +447,7 @@ DownlinkObj_frame (DownlinkObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
           return NULL;
         }
       const char *_why = NULL;
@@ -496,7 +496,7 @@ DownlinkObj_frame (DownlinkObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -523,7 +523,7 @@ DownlinkObj_frame (DownlinkObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -571,7 +571,7 @@ Downlink_getprop_data_bits (DownlinkObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -582,7 +582,7 @@ Downlink_getprop_frame_len (DownlinkObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -593,7 +593,7 @@ Downlink_getprop_fs (DownlinkObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->fs);
@@ -603,7 +603,7 @@ Downlink_getprop_n_rb (DownlinkObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong ((unsigned long)self->handle->n_rb);
@@ -613,7 +613,7 @@ Downlink_getprop_n_fft (DownlinkObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong ((unsigned long)self->handle->n_fft);
@@ -624,7 +624,7 @@ Downlink_getprop_control_symbols (DownlinkObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong (
@@ -635,7 +635,7 @@ Downlink_getprop_n_points (DownlinkObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Downlink is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (

@@ -142,7 +142,7 @@ WlanObj_reset (WlanObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   dp_wlan_reset (self->handle);
@@ -154,7 +154,7 @@ WlanObj_ppdu_max_out (WlanObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   Py_ssize_t n_in = 0;
@@ -162,7 +162,7 @@ WlanObj_ppdu_max_out (WlanObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_wlan_ppdu_max_out (self->handle, (size_t)n_in));
@@ -173,7 +173,7 @@ WlanObj_ppdu (WlanObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   static char *_kwlist[]           = { "x", "scrambler_state", "out", NULL };
@@ -228,7 +228,7 @@ WlanObj_ppdu (WlanObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
           return NULL;
         }
       size_t _omax    = dp_wlan_ppdu_max_out (self->handle, x_len);
@@ -245,7 +245,7 @@ WlanObj_ppdu (WlanObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
           return NULL;
         }
       const char *_why = NULL;
@@ -292,7 +292,7 @@ WlanObj_ppdu (WlanObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   size_t _need = x_len;
@@ -319,7 +319,7 @@ WlanObj_ppdu (WlanObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -366,7 +366,7 @@ WlanObj_signal_bits_max_out (WlanObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_wlan_signal_bits_max_out (self->handle));
@@ -377,7 +377,7 @@ WlanObj_signal_bits (WlanObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   static char       *_kwlist[]    = { "psdu_len", "out", NULL };
@@ -432,7 +432,7 @@ WlanObj_signal_bits (WlanObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
           return NULL;
         }
       size_t _omax    = dp_wlan_signal_bits_max_out (self->handle);
@@ -449,7 +449,7 @@ WlanObj_signal_bits (WlanObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
           return NULL;
         }
       const char *_why = NULL;
@@ -495,7 +495,7 @@ WlanObj_signal_bits (WlanObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   size_t _need = dp_wlan_signal_bits_max_out (self->handle);
@@ -520,7 +520,7 @@ WlanObj_signal_bits (WlanObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -567,7 +567,7 @@ WlanObj_data_bits_max_out (WlanObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   Py_ssize_t n_in = 0;
@@ -575,7 +575,7 @@ WlanObj_data_bits_max_out (WlanObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -587,7 +587,7 @@ WlanObj_data_bits (WlanObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   static char *_kwlist[]           = { "x", "scrambler_state", "out", NULL };
@@ -642,7 +642,7 @@ WlanObj_data_bits (WlanObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
           return NULL;
         }
       size_t _omax    = dp_wlan_data_bits_max_out (self->handle, x_len);
@@ -659,7 +659,7 @@ WlanObj_data_bits (WlanObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
           return NULL;
         }
       const char *_why = NULL;
@@ -707,7 +707,7 @@ WlanObj_data_bits (WlanObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   size_t _need = x_len;
@@ -734,7 +734,7 @@ WlanObj_data_bits (WlanObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -781,7 +781,7 @@ WlanObj_map_max_out (WlanObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   Py_ssize_t n_in = 0;
@@ -789,7 +789,7 @@ WlanObj_map_max_out (WlanObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_wlan_map_max_out (self->handle, (size_t)n_in));
@@ -800,7 +800,7 @@ WlanObj_map (WlanObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -844,7 +844,7 @@ WlanObj_map (WlanObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
           return NULL;
         }
       size_t _omax    = dp_wlan_map_max_out (self->handle, (size_t)n);
@@ -861,7 +861,7 @@ WlanObj_map (WlanObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
           return NULL;
         }
       const char *_why = NULL;
@@ -908,7 +908,7 @@ WlanObj_map (WlanObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -935,7 +935,7 @@ WlanObj_map (WlanObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -983,7 +983,7 @@ WlanObj_points_max_out (WlanObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   Py_ssize_t n_in = 0;
@@ -991,7 +991,7 @@ WlanObj_points_max_out (WlanObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -1003,7 +1003,7 @@ WlanObj_points (WlanObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   static char *_kwlist[]           = { "x", "scrambler_state", "out", NULL };
@@ -1058,7 +1058,7 @@ WlanObj_points (WlanObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
           return NULL;
         }
       size_t _omax    = dp_wlan_points_max_out (self->handle, x_len);
@@ -1075,7 +1075,7 @@ WlanObj_points (WlanObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
           return NULL;
         }
       const char *_why = NULL;
@@ -1122,7 +1122,7 @@ WlanObj_points (WlanObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   size_t _need = x_len;
@@ -1149,7 +1149,7 @@ WlanObj_points (WlanObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -1196,7 +1196,7 @@ WlanObj_mpdu_max_out (WlanObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   Py_ssize_t n_in = 0;
@@ -1204,7 +1204,7 @@ WlanObj_mpdu_max_out (WlanObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_wlan_mpdu_max_out (self->handle, (size_t)n_in));
@@ -1215,7 +1215,7 @@ WlanObj_mpdu (WlanObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   static char *_kwlist[]  = { "x", "header", "out", NULL };
@@ -1291,7 +1291,7 @@ WlanObj_mpdu (WlanObject *self, PyObject *args, PyObject *kwds)
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
           Py_XDECREF (header_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
           return NULL;
         }
       size_t _omax    = dp_wlan_mpdu_max_out (self->handle, x_len);
@@ -1310,7 +1310,7 @@ WlanObj_mpdu (WlanObject *self, PyObject *args, PyObject *kwds)
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
           Py_XDECREF (header_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
           return NULL;
         }
       const char *_why = NULL;
@@ -1359,7 +1359,7 @@ WlanObj_mpdu (WlanObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (x_arr);
       Py_XDECREF (header_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   size_t _need = x_len;
@@ -1389,7 +1389,7 @@ WlanObj_mpdu (WlanObject *self, PyObject *args, PyObject *kwds)
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
       Py_XDECREF (header_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -1437,7 +1437,7 @@ WlanObj_n_sym (WlanObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   static char       *_kwlist[]    = { "psdu_len", NULL };
@@ -1467,7 +1467,7 @@ WlanObj_n_sym (WlanObject *self, PyObject *args, PyObject *kwds)
   size_t psdu_len = (size_t)psdu_len_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   size_t y = dp_wlan_n_sym (self->handle, psdu_len);
@@ -1478,7 +1478,7 @@ Wlan_getprop_n_bpsc (WlanObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong ((unsigned long)self->handle->n_bpsc);
@@ -1488,7 +1488,7 @@ Wlan_getprop_n_cbps (WlanObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong ((unsigned long)self->handle->n_cbps);
@@ -1498,7 +1498,7 @@ Wlan_getprop_n_dbps (WlanObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong ((unsigned long)self->handle->n_dbps);
@@ -1508,7 +1508,7 @@ Wlan_getprop_rate_mbps (WlanObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong ((unsigned long)self->handle->rate_mbps);
@@ -1518,7 +1518,7 @@ Wlan_getprop_window (WlanObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong ((unsigned long)self->handle->window);
@@ -1528,7 +1528,7 @@ Wlan_getprop_oversample (WlanObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Wlan is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong ((unsigned long)self->handle->oversample);

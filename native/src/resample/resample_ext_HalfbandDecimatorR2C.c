@@ -81,7 +81,8 @@ HalfbandDecimatorR2CObj_execute_max_out (HalfbandDecimatorR2CObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorR2C is destroyed");
       return NULL;
     }
   Py_ssize_t x_len = 0;
@@ -89,7 +90,8 @@ HalfbandDecimatorR2CObj_execute_max_out (HalfbandDecimatorR2CObject *self,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorR2C is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -102,7 +104,8 @@ HalfbandDecimatorR2CObj_execute (HalfbandDecimatorR2CObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorR2C is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -147,7 +150,8 @@ HalfbandDecimatorR2CObj_execute (HalfbandDecimatorR2CObject *self,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "HalfbandDecimatorR2C is destroyed");
           return NULL;
         }
       size_t _omax = dp_HalfbandDecimatorR2C_execute_max_out (
@@ -165,7 +169,8 @@ HalfbandDecimatorR2CObj_execute (HalfbandDecimatorR2CObject *self,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "HalfbandDecimatorR2C is destroyed");
           return NULL;
         }
       size_t n_out = dp_HalfbandDecimatorR2C_execute (
@@ -201,7 +206,8 @@ HalfbandDecimatorR2CObj_execute (HalfbandDecimatorR2CObject *self,
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorR2C is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -230,7 +236,8 @@ HalfbandDecimatorR2CObj_execute (HalfbandDecimatorR2CObject *self,
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorR2C is destroyed");
       return NULL;
     }
   size_t n_out
@@ -267,12 +274,14 @@ HalfbandDecimatorR2CObj_reset (HalfbandDecimatorR2CObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorR2C is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorR2C is destroyed");
       return NULL;
     }
   dp_HalfbandDecimatorR2C_reset (self->handle);
@@ -285,7 +294,8 @@ HalfbandDecimatorR2CObj_state_bytes (HalfbandDecimatorR2CObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorR2C is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -298,7 +308,8 @@ HalfbandDecimatorR2CObj_get_state (HalfbandDecimatorR2CObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorR2C is destroyed");
       return NULL;
     }
   size_t    _n = dp_HalfbandDecimatorR2C_state_bytes (self->handle);
@@ -315,7 +326,8 @@ HalfbandDecimatorR2CObj_set_state (HalfbandDecimatorR2CObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorR2C is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -347,7 +359,8 @@ HalfbandDecimatorR2C_getprop_rate (HalfbandDecimatorR2CObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorR2C is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_HalfbandDecimatorR2C_get_rate (self->handle));
@@ -358,7 +371,8 @@ HalfbandDecimatorR2C_getprop_num_taps (HalfbandDecimatorR2CObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorR2C is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (

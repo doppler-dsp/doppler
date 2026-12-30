@@ -138,7 +138,7 @@ ViterbiObj_reset (ViterbiObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Viterbi is destroyed");
       return NULL;
     }
   dp_viterbi_reset (self->handle);
@@ -150,7 +150,7 @@ ViterbiObj_decode_max_out (ViterbiObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Viterbi is destroyed");
       return NULL;
     }
   Py_ssize_t n_in = 0;
@@ -158,7 +158,7 @@ ViterbiObj_decode_max_out (ViterbiObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Viterbi is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -170,7 +170,7 @@ ViterbiObj_decode (ViterbiObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Viterbi is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -214,7 +214,7 @@ ViterbiObj_decode (ViterbiObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Viterbi is destroyed");
           return NULL;
         }
       size_t _omax    = dp_viterbi_decode_max_out (self->handle, (size_t)n);
@@ -231,7 +231,7 @@ ViterbiObj_decode (ViterbiObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Viterbi is destroyed");
           return NULL;
         }
       size_t n_out = dp_viterbi_decode (
@@ -267,7 +267,7 @@ ViterbiObj_decode (ViterbiObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Viterbi is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -294,7 +294,7 @@ ViterbiObj_decode (ViterbiObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Viterbi is destroyed");
       return NULL;
     }
   size_t n_out
@@ -330,7 +330,7 @@ ViterbiObj_state_bytes (ViterbiObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Viterbi is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_viterbi_state_bytes (self->handle));
@@ -341,7 +341,7 @@ ViterbiObj_get_state (ViterbiObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Viterbi is destroyed");
       return NULL;
     }
   size_t    _n = dp_viterbi_state_bytes (self->handle);
@@ -357,7 +357,7 @@ ViterbiObj_set_state (ViterbiObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Viterbi is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))

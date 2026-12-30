@@ -61,7 +61,7 @@ F32ToI8Obj_reset (F32ToI8Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32ToI8 is destroyed");
       return NULL;
     }
   dp_f32_to_i8_reset (self->handle);
@@ -73,7 +73,7 @@ F32ToI8_step (F32ToI8Object *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32ToI8 is destroyed");
       return NULL;
     }
   float x;
@@ -81,7 +81,7 @@ F32ToI8_step (F32ToI8Object *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32ToI8 is destroyed");
       return NULL;
     }
   int8_t y = dp_f32_to_i8_step (self->handle, x);
@@ -93,7 +93,7 @@ F32ToI8_steps (F32ToI8Object *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32ToI8 is destroyed");
       return NULL;
     }
   static char *kwlist[] = { "x", "out", NULL };
@@ -145,7 +145,7 @@ F32ToI8_steps (F32ToI8Object *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (in_arr);
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "F32ToI8 is destroyed");
           return NULL;
         }
       dp_f32_to_i8_steps (self->handle, (const float *)PyArray_DATA (in_arr),
@@ -166,7 +166,7 @@ F32ToI8_steps (F32ToI8Object *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (in_arr);
       Py_DECREF (out_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32ToI8 is destroyed");
       return NULL;
     }
   dp_f32_to_i8_steps (self->handle, (const float *)PyArray_DATA (in_arr),
@@ -182,7 +182,7 @@ F32ToI8Obj_state_bytes (F32ToI8Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32ToI8 is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_f32_to_i8_state_bytes (self->handle));
@@ -193,7 +193,7 @@ F32ToI8Obj_get_state (F32ToI8Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32ToI8 is destroyed");
       return NULL;
     }
   size_t    _n = dp_f32_to_i8_state_bytes (self->handle);
@@ -209,7 +209,7 @@ F32ToI8Obj_set_state (F32ToI8Object *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32ToI8 is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -239,7 +239,7 @@ F32ToI8_getprop_clipped (F32ToI8Object *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "F32ToI8 is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)(self->handle->clipped));

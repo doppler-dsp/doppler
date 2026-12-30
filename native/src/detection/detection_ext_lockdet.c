@@ -88,7 +88,7 @@ LockDet_step (LockDetObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   double x;
@@ -96,7 +96,7 @@ LockDet_step (LockDetObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   int y = dp_lockdet_step (self->handle, x);
@@ -108,7 +108,7 @@ LockDet_steps (LockDetObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   static char *kwlist[] = { "x", "out", NULL };
@@ -160,7 +160,7 @@ LockDet_steps (LockDetObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (in_arr);
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
           return NULL;
         }
       dp_lockdet_steps (self->handle, (const double *)PyArray_DATA (in_arr),
@@ -181,7 +181,7 @@ LockDet_steps (LockDetObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (in_arr);
       Py_DECREF (out_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   dp_lockdet_steps (self->handle, (const double *)PyArray_DATA (in_arr),
@@ -196,7 +196,7 @@ LockDetObj_configure (LockDetObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   static char *_kwlist[]
@@ -227,7 +227,7 @@ LockDetObj_configure (LockDetObject *self, PyObject *args, PyObject *kwds)
   uint32_t n_down = (uint32_t)n_down_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   dp_lockdet_configure (self->handle, up_thresh, down_thresh, n_up, n_down);
@@ -239,7 +239,7 @@ LockDetObj_set_rates (LockDetObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "interval", "p_miss", "p_false", NULL };
@@ -251,7 +251,7 @@ LockDetObj_set_rates (LockDetObject *self, PyObject *args, PyObject *kwds)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   int _rc = dp_lockdet_set_rates (self->handle, interval, p_miss, p_false);
@@ -271,7 +271,7 @@ LockDetObj_set_counts (LockDetObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   static char *_kwlist[]  = { "n_up", "n_down", NULL };
@@ -299,7 +299,7 @@ LockDetObj_set_counts (LockDetObject *self, PyObject *args, PyObject *kwds)
   uint32_t n_down = (uint32_t)n_down_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   dp_lockdet_set_counts (self->handle, n_up, n_down);
@@ -311,12 +311,12 @@ LockDetObj_reset (LockDetObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   dp_lockdet_reset (self->handle);
@@ -328,7 +328,7 @@ LockDetObj_state_bytes (LockDetObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_lockdet_state_bytes (self->handle));
@@ -339,7 +339,7 @@ LockDetObj_get_state (LockDetObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   size_t    _n = dp_lockdet_state_bytes (self->handle);
@@ -355,7 +355,7 @@ LockDetObj_set_state (LockDetObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -385,7 +385,7 @@ LockDet_getprop_up_thresh (LockDetObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_lockdet_get_up_thresh (self->handle));
@@ -396,7 +396,7 @@ LockDet_setprop_up_thresh (LockDetObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -404,7 +404,7 @@ LockDet_setprop_up_thresh (LockDetObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return -1;
     }
   dp_lockdet_set_up_thresh (self->handle, v);
@@ -415,7 +415,7 @@ LockDet_getprop_down_thresh (LockDetObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_lockdet_get_down_thresh (self->handle));
@@ -426,7 +426,7 @@ LockDet_setprop_down_thresh (LockDetObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -434,7 +434,7 @@ LockDet_setprop_down_thresh (LockDetObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return -1;
     }
   dp_lockdet_set_down_thresh (self->handle, v);
@@ -445,7 +445,7 @@ LockDet_getprop_n_up (LockDetObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong ((unsigned long)self->handle->n_up);
@@ -455,7 +455,7 @@ LockDet_getprop_n_down (LockDetObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong ((unsigned long)self->handle->n_down);
@@ -465,7 +465,7 @@ LockDet_getprop_cnt (LockDetObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong ((unsigned long)self->handle->cnt);
@@ -475,7 +475,7 @@ LockDet_getprop_locked (LockDetObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)(self->handle->locked));
@@ -485,7 +485,7 @@ LockDet_getprop_interval (LockDetObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->interval);
@@ -495,7 +495,7 @@ LockDet_getprop_p_miss (LockDetObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->p_miss);
@@ -505,7 +505,7 @@ LockDet_getprop_p_false (LockDetObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->p_false);
@@ -515,7 +515,7 @@ LockDet_getprop__capsule (LockDetObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockDet is destroyed");
       return NULL;
     }
   /* Lent, not owned: the capsule never frees the pointer, and

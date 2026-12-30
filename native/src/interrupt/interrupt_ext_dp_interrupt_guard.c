@@ -83,12 +83,12 @@ InterruptObj_interrupt (InterruptObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Interrupt is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Interrupt is destroyed");
       return NULL;
     }
   dp_interrupt_guard_interrupt (self->handle);
@@ -100,12 +100,12 @@ InterruptObj_interrupted (InterruptObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Interrupt is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Interrupt is destroyed");
       return NULL;
     }
   int y = dp_interrupt_guard_interrupted (self->handle);
@@ -117,12 +117,12 @@ InterruptObj_resume (InterruptObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Interrupt is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Interrupt is destroyed");
       return NULL;
     }
   dp_interrupt_guard_resume (self->handle);
@@ -134,12 +134,12 @@ InterruptObj_latency_ms (InterruptObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Interrupt is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Interrupt is destroyed");
       return NULL;
     }
   uint32_t y = dp_interrupt_guard_latency_ms (self->handle);

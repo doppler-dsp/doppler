@@ -224,9 +224,38 @@ class Plan:
     def close(self) -> None:
         """Release the handle and free resources."""
     def __enter__(self) -> Plan:
-        """Enter context; return self."""
-    def __exit__(self, *exc: Any) -> None:
-        """Exit context and close the handle."""
+        """Enter a context manager, returning this object.
+
+        Lets a Plan be used in a `with` statement so its C resources are
+        released deterministically on exit rather than at collection time.
+
+        Returns
+        -------
+        Plan
+            This same object, not a copy.
+        """
+    def __exit__(
+        self,
+        exc_type: object | None = ...,
+        exc: object | None = ...,
+        tb: object | None = ...,
+        /,
+    ) -> None:
+        """Exit a context manager, releasing the Plan.
+
+        Equivalent to calling `close()`. Returns ``None``, so an exception
+        raised inside the `with` body propagates normally; this never
+        suppresses one.
+
+        Parameters
+        ----------
+        exc_type : object | None
+            Exception class, or None. Ignored.
+        exc : object | None
+            Exception instance, or None. Ignored.
+        tb : object | None
+            Traceback object, or None. Ignored.
+        """
 
 def PlanFromBlob(blob: bytes, /) -> Plan:
     """Construct a Plan via dp_wfm_plan_restore."""

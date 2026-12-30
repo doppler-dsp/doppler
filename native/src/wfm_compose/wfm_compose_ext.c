@@ -4650,6 +4650,11 @@ Synth_steps (SynthObject *self, PyObject *args)
     dp_wfm_synth_steps (self->_gen, out, (size_t)n);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr);
+      return NULL;
+    }
   return arr;
 }
 
@@ -4749,6 +4754,12 @@ Synth_gen_prod (SynthObject *self, PyObject *args, PyObject *kwds)
         dp_wfm_synth_prod (self->_gen, _ng0, (size_t)n, _ng1);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (in_arr);
+          return NULL;
+        }
       Py_DECREF (in_arr);
       return (PyObject *)out_arr;
     }
@@ -4769,6 +4780,12 @@ Synth_gen_prod (SynthObject *self, PyObject *args, PyObject *kwds)
     dp_wfm_synth_prod (self->_gen, _ng0, (size_t)n, _ng1);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (out);
+      Py_DECREF (in_arr);
+      return NULL;
+    }
   Py_DECREF (in_arr);
   return out;
 }
@@ -8979,6 +8996,11 @@ Composer_execute (ComposerObject *self, PyObject *args)
     got = dp_wfm_compose_execute (self->state, out, (size_t)max);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr);
+      return NULL;
+    }
   if ((size_t)(got) > (size_t)(max))
     {
       Py_DECREF (arr);
@@ -9040,6 +9062,12 @@ Composer_compose (ComposerObject *self, PyObject *args, PyObject *kwds)
         got = dp_wfm_compose_execute (self->state, out, (size_t)block);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (arr);
+          Py_DECREF (chunks);
+          return NULL;
+        }
       if (got == 0)
         {
           Py_DECREF (arr);
@@ -9378,6 +9406,11 @@ ComposerStream_next (ComposerStreamObject *self)
         dp_sample_clock_pace (self->clk, (size_t)n);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (blk);
+          return NULL;
+        }
     }
   return blk;
 }
@@ -9706,8 +9739,31 @@ static PyMethodDef Composer_methods[] = {
     "close() -> None\n"
     "\n"
     "Release native resources.\n" },
-  { "__enter__", (PyCFunction)Composer_enter, METH_NOARGS, NULL },
-  { "__exit__", (PyCFunction)Composer_exit, METH_VARARGS, NULL },
+  { "__enter__", (PyCFunction)Composer_enter, METH_NOARGS,
+    "Enter a context manager, returning this object.\n"
+    "\n"
+    "Lets a Composer be used in a `with` statement so its C resources are\n"
+    "released deterministically on exit rather than at collection time.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "Composer\n"
+    "    This same object, not a copy.\n" },
+  { "__exit__", (PyCFunction)Composer_exit, METH_VARARGS,
+    "Exit a context manager, releasing the Composer.\n"
+    "\n"
+    "Equivalent to calling `close()`. Returns ``None``, so an exception\n"
+    "raised inside the `with` body propagates normally; this never\n"
+    "suppresses one.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "exc_type : object | None\n"
+    "    Exception class, or None. Ignored.\n"
+    "exc : object | None\n"
+    "    Exception instance, or None. Ignored.\n"
+    "tb : object | None\n"
+    "    Traceback object, or None. Ignored.\n" },
   { "stream", (PyCFunction)(void (*) (void))Composer_stream,
     METH_VARARGS | METH_KEYWORDS,
     "stream(block=4096, realtime=0.0) -> iterator\n"

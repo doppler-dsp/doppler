@@ -195,7 +195,7 @@ void dp_delay_destroy (
 ...     d.push(2+0j)
 ... except RuntimeError as e:
 ...     print(e)
-destroyed
+DelayCf64 is destroyed
 ```
  
 

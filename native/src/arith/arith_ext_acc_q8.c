@@ -69,7 +69,7 @@ AccQ8_reset (AccQ8Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   dp_acc_q8_reset (self->handle);
@@ -81,7 +81,7 @@ AccQ8_step (AccQ8Object *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   int x_raw = 0;
@@ -98,7 +98,7 @@ AccQ8_step (AccQ8Object *self, PyObject *args)
   int8_t x = (int8_t)x_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   dp_acc_q8_step (self->handle, x);
@@ -110,7 +110,7 @@ AccQ8_steps (AccQ8Object *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   static char *kwlist[] = { "x", NULL };
@@ -126,7 +126,7 @@ AccQ8_steps (AccQ8Object *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   dp_acc_q8_steps (self->handle, (const int8_t *)PyArray_DATA (in_arr),
@@ -140,7 +140,7 @@ AccQ8_get_acc (AccQ8Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)dp_acc_q8_get_acc (self->handle));
@@ -151,7 +151,7 @@ AccQ8_set_acc (AccQ8Object *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   long long v_raw = 0LL;
@@ -168,7 +168,7 @@ AccQ8_set_acc (AccQ8Object *self, PyObject *args)
   int32_t v = (int32_t)v_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   dp_acc_q8_set_acc (self->handle, v);
@@ -179,12 +179,12 @@ AccQ8_get (AccQ8Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   int32_t y = dp_acc_q8_get (self->handle);
@@ -196,12 +196,12 @@ AccQ8_dump (AccQ8Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   int32_t y = dp_acc_q8_dump (self->handle);
@@ -213,7 +213,7 @@ AccQ8_madd (AccQ8Object *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "a", "b", NULL };
@@ -242,7 +242,7 @@ AccQ8_madd (AccQ8Object *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (a_arr);
       Py_DECREF (b_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   dp_acc_q8_madd (self->handle, a, a_len, b, b_len);
@@ -256,7 +256,7 @@ AccQ8_state_bytes (AccQ8Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_acc_q8_state_bytes (self->handle));
@@ -267,7 +267,7 @@ AccQ8_get_state (AccQ8Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   size_t    _n = dp_acc_q8_state_bytes (self->handle);
@@ -283,7 +283,7 @@ AccQ8_set_state (AccQ8Object *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccQ8 is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))

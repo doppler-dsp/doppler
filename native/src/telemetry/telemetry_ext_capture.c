@@ -212,12 +212,12 @@ CaptureObj_block (CaptureObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Capture is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Capture is destroyed");
       return NULL;
     }
   int _rc = dp_tlm_capture_block (self->handle);
@@ -235,12 +235,12 @@ CaptureObj_close (CaptureObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Capture is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Capture is destroyed");
       return NULL;
     }
   int _rc = dp_tlm_capture_close (self->handle);
@@ -262,7 +262,7 @@ CaptureObj_write_csv (CaptureObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Capture is destroyed");
       return NULL;
     }
   static char *_kwlist[]   = { "path", "probes", "seconds", "fs", NULL };
@@ -278,7 +278,7 @@ CaptureObj_write_csv (CaptureObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_XDECREF (path);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Capture is destroyed");
       return NULL;
     }
   int _rc = dp_tlm_capture_write_csv (self->handle, PyBytes_AS_STRING (path),
@@ -301,7 +301,7 @@ Capture_getprop_count (CaptureObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Capture is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -312,7 +312,7 @@ Capture_getprop_dropped (CaptureObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Capture is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (

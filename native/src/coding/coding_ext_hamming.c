@@ -83,7 +83,7 @@ HammingObj_encode_max_out (HammingObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Hamming is destroyed");
       return NULL;
     }
   Py_ssize_t n_in = 0;
@@ -91,7 +91,7 @@ HammingObj_encode_max_out (HammingObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Hamming is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -103,7 +103,7 @@ HammingObj_encode (HammingObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Hamming is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -147,7 +147,7 @@ HammingObj_encode (HammingObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Hamming is destroyed");
           return NULL;
         }
       size_t _omax    = dp_bch_codec_encode_max_out (self->handle, (size_t)n);
@@ -164,7 +164,7 @@ HammingObj_encode (HammingObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Hamming is destroyed");
           return NULL;
         }
       size_t n_out = dp_bch_codec_encode (
@@ -200,7 +200,7 @@ HammingObj_encode (HammingObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Hamming is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -227,7 +227,7 @@ HammingObj_encode (HammingObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Hamming is destroyed");
       return NULL;
     }
   size_t n_out = dp_bch_codec_encode (self->handle,
@@ -263,7 +263,7 @@ HammingObj_decode (HammingObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Hamming is destroyed");
       return NULL;
     }
   static char *_kwlist[]    = { "codeword", NULL };
@@ -294,7 +294,7 @@ HammingObj_decode (HammingObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (codeword_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Hamming is destroyed");
       return NULL;
     }
   int y = dp_bch_codec_decode (self->handle, codeword, codeword_len);
@@ -307,7 +307,7 @@ HammingObj_syndrome (HammingObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Hamming is destroyed");
       return NULL;
     }
   static char *_kwlist[]    = { "codeword", NULL };
@@ -325,7 +325,7 @@ HammingObj_syndrome (HammingObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (codeword_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Hamming is destroyed");
       return NULL;
     }
   int y = dp_bch_codec_syndrome (self->handle, codeword, codeword_len);
@@ -337,7 +337,7 @@ Hamming_getprop_n (HammingObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Hamming is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -348,7 +348,7 @@ Hamming_getprop_k (HammingObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Hamming is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -359,7 +359,7 @@ Hamming_getprop_length (HammingObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Hamming is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -370,7 +370,7 @@ Hamming_getprop_correct (HammingObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Hamming is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)(dp_bch_codec_get_correct (self->handle)));

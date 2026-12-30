@@ -121,7 +121,7 @@ SpecanObj_execute_max_out (SpecanObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_specan_execute_max_out (self->handle));
@@ -132,7 +132,7 @@ SpecanObj_execute (SpecanObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -177,7 +177,7 @@ SpecanObj_execute (SpecanObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
           return NULL;
         }
       size_t _omax    = dp_specan_execute_max_out (self->handle);
@@ -196,7 +196,7 @@ SpecanObj_execute (SpecanObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -210,6 +210,12 @@ SpecanObj_execute (SpecanObject *self, PyObject *args, PyObject *kwds)
         n_out = dp_specan_execute (_jm_h, x, x_len, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -245,7 +251,7 @@ SpecanObj_execute (SpecanObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -273,7 +279,7 @@ SpecanObj_execute (SpecanObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -286,6 +292,12 @@ SpecanObj_execute (SpecanObject *self, PyObject *args, PyObject *kwds)
     n_out = dp_specan_execute (_jm_h, x, x_len, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -321,7 +333,7 @@ SpecanObj_retune (SpecanObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "center", NULL };
@@ -330,7 +342,7 @@ SpecanObj_retune (SpecanObject *self, PyObject *args, PyObject *kwds)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   dp_specan_retune (self->handle, center);
@@ -342,12 +354,12 @@ SpecanObj_reset (SpecanObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   dp_specan_reset (self->handle);
@@ -359,7 +371,7 @@ SpecanObj_state_bytes (SpecanObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_specan_state_bytes (self->handle));
@@ -370,7 +382,7 @@ SpecanObj_get_state (SpecanObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   size_t    _n = dp_specan_state_bytes (self->handle);
@@ -386,7 +398,7 @@ SpecanObj_set_state (SpecanObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -416,7 +428,7 @@ Specan_getprop_fs_out (SpecanObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->fs_out);
@@ -426,7 +438,7 @@ Specan_getprop_span (SpecanObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->span);
@@ -436,7 +448,7 @@ Specan_getprop_rbw (SpecanObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->psd->enbw * self->handle->fs_out
@@ -447,7 +459,7 @@ Specan_getprop_center (SpecanObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->center);
@@ -457,7 +469,7 @@ Specan_getprop_beta (SpecanObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->beta);
@@ -467,7 +479,7 @@ Specan_getprop_n (SpecanObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong ((unsigned long long)self->handle->n);
@@ -477,7 +489,7 @@ Specan_getprop_nfft (SpecanObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong ((unsigned long long)self->handle->nfft);
@@ -487,7 +499,7 @@ Specan_getprop_navg (SpecanObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong ((unsigned long long)self->handle->navg);
@@ -497,7 +509,7 @@ Specan_getprop_display_size (SpecanObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Specan is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (

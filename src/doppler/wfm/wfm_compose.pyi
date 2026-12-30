@@ -1202,8 +1202,39 @@ class Composer:
         composer is closed."""
     def close(self) -> None:
         """Release native resources."""
-    def __enter__(self) -> Composer: ...
-    def __exit__(self, *exc) -> None: ...
+    def __enter__(self) -> Composer:
+        """Enter a context manager, returning this object.
+
+        Lets a Composer be used in a `with` statement so its C resources are
+        released deterministically on exit rather than at collection time.
+
+        Returns
+        -------
+        Composer
+            This same object, not a copy.
+        """
+    def __exit__(
+        self,
+        exc_type: object | None = ...,
+        exc: object | None = ...,
+        tb: object | None = ...,
+        /,
+    ) -> None:
+        """Exit a context manager, releasing the Composer.
+
+        Equivalent to calling `close()`. Returns ``None``, so an exception
+        raised inside the `with` body propagates normally; this never
+        suppresses one.
+
+        Parameters
+        ----------
+        exc_type : object | None
+            Exception class, or None. Ignored.
+        exc : object | None
+            Exception instance, or None. Ignored.
+        tb : object | None
+            Traceback object, or None. Ignored.
+        """
     @classmethod
     def from_json(cls, json: str, /) -> Composer:
         """Build a Composer from a JSON spec."""

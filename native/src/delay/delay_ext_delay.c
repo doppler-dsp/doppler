@@ -81,7 +81,7 @@ DelayCf64Obj_reset (DelayCf64Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   dp_delay_reset (self->handle);
@@ -93,7 +93,7 @@ DelayCf64Obj_push (DelayCf64Object *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", NULL };
@@ -103,7 +103,7 @@ DelayCf64Obj_push (DelayCf64Object *self, PyObject *args, PyObject *kwds)
   double _Complex x = x_raw.real + x_raw.imag * I;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   dp_delay_push (self->handle, x);
@@ -115,7 +115,7 @@ DelayCf64Obj_ptr_max_out (DelayCf64Object *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   Py_ssize_t n = 0;
@@ -123,7 +123,7 @@ DelayCf64Obj_ptr_max_out (DelayCf64Object *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_delay_ptr_max_out (self->handle, (size_t)n));
@@ -134,7 +134,7 @@ DelayCf64Obj_ptr (DelayCf64Object *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -167,7 +167,7 @@ DelayCf64Obj_ptr (DelayCf64Object *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
           return NULL;
         }
       size_t _omax    = dp_delay_ptr_max_out (self->handle, (size_t)n);
@@ -182,7 +182,7 @@ DelayCf64Obj_ptr (DelayCf64Object *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
           return NULL;
         }
       size_t n_out
@@ -216,7 +216,7 @@ DelayCf64Obj_ptr (DelayCf64Object *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -241,7 +241,7 @@ DelayCf64Obj_ptr (DelayCf64Object *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   size_t n_out = dp_delay_ptr (self->handle, (size_t)n, _d0, _cap);
@@ -275,7 +275,7 @@ DelayCf64Obj_push_ptr_max_out (DelayCf64Object *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_delay_push_ptr_max_out (self->handle));
@@ -286,7 +286,7 @@ DelayCf64Obj_push_ptr (DelayCf64Object *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -321,7 +321,7 @@ DelayCf64Obj_push_ptr (DelayCf64Object *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
           return NULL;
         }
       size_t _omax    = dp_delay_push_ptr_max_out (self->handle);
@@ -338,7 +338,7 @@ DelayCf64Obj_push_ptr (DelayCf64Object *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
           return NULL;
         }
       size_t n_out = dp_delay_push_ptr (
@@ -371,7 +371,7 @@ DelayCf64Obj_push_ptr (DelayCf64Object *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   size_t _need = dp_delay_push_ptr_max_out (self->handle);
@@ -397,7 +397,7 @@ DelayCf64Obj_push_ptr (DelayCf64Object *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   size_t n_out = dp_delay_push_ptr (self->handle, x, _d0, _cap);
@@ -431,7 +431,7 @@ DelayCf64Obj_write (DelayCf64Object *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   Py_complex x_raw = { 0.0, 0.0 };
@@ -440,7 +440,7 @@ DelayCf64Obj_write (DelayCf64Object *self, PyObject *args)
   double _Complex x = x_raw.real + x_raw.imag * I;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   dp_delay_write (self->handle, x);
@@ -452,7 +452,7 @@ DelayCf64Obj_state_bytes (DelayCf64Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_delay_state_bytes (self->handle));
@@ -463,7 +463,7 @@ DelayCf64Obj_get_state (DelayCf64Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   size_t    _n = dp_delay_state_bytes (self->handle);
@@ -479,7 +479,7 @@ DelayCf64Obj_set_state (DelayCf64Object *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -509,7 +509,7 @@ DelayCf64_getprop_num_taps (DelayCf64Object *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -520,7 +520,7 @@ DelayCf64_getprop_capacity (DelayCf64Object *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DelayCf64 is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (

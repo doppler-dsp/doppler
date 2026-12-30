@@ -109,7 +109,7 @@ Ccsds415ReceiverObj_steps_max_out (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   Py_ssize_t x_len = 0;
@@ -117,7 +117,7 @@ Ccsds415ReceiverObj_steps_max_out (Ccsds415ReceiverObject *self,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -130,7 +130,7 @@ Ccsds415ReceiverObj_steps (Ccsds415ReceiverObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -175,7 +175,8 @@ Ccsds415ReceiverObj_steps (Ccsds415ReceiverObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "Ccsds415Receiver is destroyed");
           return NULL;
         }
       size_t _omax = dp_async_dsss_receiver_steps_max_out (
@@ -193,7 +194,8 @@ Ccsds415ReceiverObj_steps (Ccsds415ReceiverObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "Ccsds415Receiver is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -207,6 +209,12 @@ Ccsds415ReceiverObj_steps (Ccsds415ReceiverObject *self, PyObject *args,
         n_out = dp_async_dsss_receiver_steps (_jm_h, x, x_len, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -237,7 +245,7 @@ Ccsds415ReceiverObj_steps (Ccsds415ReceiverObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -266,7 +274,7 @@ Ccsds415ReceiverObj_steps (Ccsds415ReceiverObject *self, PyObject *args,
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -279,6 +287,12 @@ Ccsds415ReceiverObj_steps (Ccsds415ReceiverObject *self, PyObject *args,
     n_out = dp_async_dsss_receiver_steps (_jm_h, x, x_len, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -311,7 +325,7 @@ Ccsds415ReceiverObj_frames_max_out (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -407,7 +421,7 @@ Ccsds415ReceiverObj_frames (Ccsds415ReceiverObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -453,7 +467,8 @@ Ccsds415ReceiverObj_frames (Ccsds415ReceiverObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "Ccsds415Receiver is destroyed");
           return NULL;
         }
       size_t _omax    = dp_async_dsss_receiver_frames_max_out (self->handle);
@@ -468,7 +483,8 @@ Ccsds415ReceiverObj_frames (Ccsds415ReceiverObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "Ccsds415Receiver is destroyed");
           return NULL;
         }
       size_t n_out = dp_async_dsss_receiver_frames (
@@ -509,7 +525,7 @@ Ccsds415ReceiverObj_frames (Ccsds415ReceiverObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -542,7 +558,7 @@ Ccsds415ReceiverObj_frames (Ccsds415ReceiverObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   size_t n_out
@@ -578,7 +594,7 @@ Ccsds415ReceiverObj_frame_data_max_out (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -591,7 +607,7 @@ Ccsds415ReceiverObj_frame_data (Ccsds415ReceiverObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "i", "out", NULL };
@@ -646,7 +662,8 @@ Ccsds415ReceiverObj_frame_data (Ccsds415ReceiverObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "Ccsds415Receiver is destroyed");
           return NULL;
         }
       size_t _omax = dp_async_dsss_receiver_frame_data_max_out (self->handle);
@@ -664,7 +681,8 @@ Ccsds415ReceiverObj_frame_data (Ccsds415ReceiverObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "Ccsds415Receiver is destroyed");
           return NULL;
         }
       const char *_why  = NULL;
@@ -707,7 +725,7 @@ Ccsds415ReceiverObj_frame_data (Ccsds415ReceiverObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   size_t _need = dp_async_dsss_receiver_frame_data_max_out (self->handle);
@@ -733,7 +751,7 @@ Ccsds415ReceiverObj_frame_data (Ccsds415ReceiverObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -779,7 +797,7 @@ Ccsds415ReceiverObj_frame_bits_max_out (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -792,7 +810,7 @@ Ccsds415ReceiverObj_frame_bits (Ccsds415ReceiverObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "i", "out", NULL };
@@ -847,7 +865,8 @@ Ccsds415ReceiverObj_frame_bits (Ccsds415ReceiverObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "Ccsds415Receiver is destroyed");
           return NULL;
         }
       size_t _omax = dp_async_dsss_receiver_frame_bits_max_out (self->handle);
@@ -865,7 +884,8 @@ Ccsds415ReceiverObj_frame_bits (Ccsds415ReceiverObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "Ccsds415Receiver is destroyed");
           return NULL;
         }
       const char *_why  = NULL;
@@ -908,7 +928,7 @@ Ccsds415ReceiverObj_frame_bits (Ccsds415ReceiverObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   size_t _need = dp_async_dsss_receiver_frame_bits_max_out (self->handle);
@@ -934,7 +954,7 @@ Ccsds415ReceiverObj_frame_bits (Ccsds415ReceiverObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -980,12 +1000,12 @@ Ccsds415ReceiverObj_end (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   dp_async_dsss_receiver_end (self->handle);
@@ -1016,7 +1036,7 @@ Ccsds415ReceiverObj_fer (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   if (!Ccsds415ReceiverObj_fer_type)
@@ -1028,7 +1048,7 @@ Ccsds415ReceiverObj_fer (Ccsds415ReceiverObject *self,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   dp_rate_interval_t _r = dp_async_dsss_receiver_fer (self->handle);
@@ -1053,7 +1073,7 @@ Ccsds415ReceiverObj_seed (Ccsds415ReceiverObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   static char *_kwlist[]
@@ -1066,7 +1086,7 @@ Ccsds415ReceiverObj_seed (Ccsds415ReceiverObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   int _rc = dp_async_dsss_receiver_seed (self->handle, chip_phase,
@@ -1172,7 +1192,7 @@ Ccsds415ReceiverObj_status (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   if (!Ccsds415ReceiverObj_status_type)
@@ -1184,7 +1204,7 @@ Ccsds415ReceiverObj_status (Ccsds415ReceiverObject *self,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   dp_async_dsss_receiver_status_t _r
@@ -1232,7 +1252,7 @@ Ccsds415ReceiverObj_configure_search_raw (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   static char       *_kwlist[]        = { "doppler_bins", "n_noncoh", NULL };
@@ -1286,7 +1306,7 @@ Ccsds415ReceiverObj_configure_search_raw (Ccsds415ReceiverObject *self,
   size_t n_noncoh = (size_t)n_noncoh_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   int _rc = dp_async_dsss_receiver_configure_search_raw (
@@ -1325,7 +1345,7 @@ Ccsds415ReceiverObj_set_refine_min_blocks (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   static char       *_kwlist[]    = { "n_blocks", NULL };
@@ -1355,7 +1375,7 @@ Ccsds415ReceiverObj_set_refine_min_blocks (Ccsds415ReceiverObject *self,
   size_t n_blocks = (size_t)n_blocks_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   int _rc
@@ -1375,7 +1395,7 @@ Ccsds415ReceiverObj_configure_reference (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   static char       *_kwlist[]      = { "window_len", NULL };
@@ -1405,7 +1425,7 @@ Ccsds415ReceiverObj_configure_reference (Ccsds415ReceiverObject *self,
   size_t window_len = (size_t)window_len_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   int _rc
@@ -1425,7 +1445,7 @@ Ccsds415ReceiverObj_configure_lock_raw (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   static char *_kwlist[]   = { "up_thresh", "down_thresh", "n_looks", "alpha",
@@ -1480,7 +1500,7 @@ Ccsds415ReceiverObj_configure_lock_raw (Ccsds415ReceiverObject *self,
   uint32_t n_down = (uint32_t)n_down_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   dp_async_dsss_receiver_configure_lock_raw (
@@ -1494,7 +1514,7 @@ Ccsds415ReceiverObj_configure_chain_raw (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   static char       *_kwlist[]    = { "segments", "sps", "n", NULL };
@@ -1548,7 +1568,7 @@ Ccsds415ReceiverObj_configure_chain_raw (Ccsds415ReceiverObject *self,
   size_t sps = (size_t)sps_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   int _rc = dp_async_dsss_receiver_configure_chain_raw (self->handle, segments,
@@ -1568,12 +1588,12 @@ Ccsds415ReceiverObj_reset (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   dp_async_dsss_receiver_reset (self->handle);
@@ -1586,7 +1606,7 @@ Ccsds415ReceiverObj_set_telemetry (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "tlm", "prefix", "decim", NULL };
@@ -1634,7 +1654,7 @@ Ccsds415ReceiverObj_set_telemetry (Ccsds415ReceiverObject *self,
   uint32_t decim = (uint32_t)decim_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   int _rc = dp_async_dsss_receiver_set_telemetry (self->handle, tlm, prefix,
@@ -1671,7 +1691,7 @@ Ccsds415ReceiverObj_set_threads (Ccsds415ReceiverObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "n", NULL };
@@ -1680,7 +1700,7 @@ Ccsds415ReceiverObj_set_threads (Ccsds415ReceiverObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   int _rc = dp_async_dsss_receiver_set_threads (self->handle, n);
@@ -1699,7 +1719,7 @@ Ccsds415ReceiverObj_set_rank (Ccsds415ReceiverObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   static char       *_kwlist[] = { "rank", NULL };
@@ -1729,7 +1749,7 @@ Ccsds415ReceiverObj_set_rank (Ccsds415ReceiverObject *self, PyObject *args,
   size_t rank = (size_t)rank_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   int _rc = dp_async_dsss_receiver_set_rank (self->handle, rank);
@@ -1751,7 +1771,7 @@ Ccsds415ReceiverObj_set_exclusions (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   static char *_kwlist[]  = { "phases", NULL };
@@ -1769,7 +1789,7 @@ Ccsds415ReceiverObj_set_exclusions (Ccsds415ReceiverObject *self,
   if (!self->handle)
     {
       Py_DECREF (phases_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   int _rc = dp_async_dsss_receiver_set_exclusions (self->handle, phases,
@@ -1792,7 +1812,7 @@ Ccsds415ReceiverObj_state_bytes (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_async_dsss_receiver_state_bytes (self->handle));
@@ -1804,7 +1824,7 @@ Ccsds415ReceiverObj_get_state (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   size_t    _n = dp_async_dsss_receiver_state_bytes (self->handle);
@@ -1820,7 +1840,7 @@ Ccsds415ReceiverObj_set_state (Ccsds415ReceiverObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -1852,7 +1872,7 @@ Ccsds415Receiver_getprop_good_frames (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1865,7 +1885,7 @@ Ccsds415Receiver_getprop_bad_frames (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong ((
@@ -1877,7 +1897,7 @@ Ccsds415Receiver_getprop_enough (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -1889,7 +1909,7 @@ Ccsds415Receiver_getprop_refine_min_blocks (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1901,7 +1921,7 @@ Ccsds415Receiver_getprop_threads (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -1913,7 +1933,7 @@ Ccsds415Receiver_getprop_consumed (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1925,7 +1945,7 @@ Ccsds415Receiver_getprop_window_len (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong ((
@@ -1937,7 +1957,7 @@ Ccsds415Receiver_getprop_polarity_known (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -1949,7 +1969,7 @@ Ccsds415Receiver_getprop_polarity (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -1961,7 +1981,7 @@ Ccsds415Receiver_getprop_rank (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1973,7 +1993,7 @@ Ccsds415Receiver_getprop_n_exclusions (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1986,7 +2006,7 @@ Ccsds415Receiver_getprop_coherent_bins (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1999,7 +2019,7 @@ Ccsds415Receiver_getprop_carrier_lock_n_noncoh (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2012,7 +2032,7 @@ Ccsds415Receiver_getprop_lifecycle (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   long        _v = (long)(self->handle->state);
@@ -2034,7 +2054,7 @@ Ccsds415Receiver_getprop_tracking (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2046,7 +2066,7 @@ Ccsds415Receiver_getprop_refining (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2058,7 +2078,7 @@ Ccsds415Receiver_getprop_lost (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2070,7 +2090,7 @@ Ccsds415Receiver_getprop_doppler_hz (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2082,7 +2102,7 @@ Ccsds415Receiver_getprop_cn0_dbhz_est (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2094,7 +2114,7 @@ Ccsds415Receiver_getprop_segments (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2106,7 +2126,7 @@ Ccsds415Receiver_getprop_sps (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2118,7 +2138,7 @@ Ccsds415Receiver_getprop_n (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)dp_async_dsss_receiver_get_n (self->handle));
@@ -2129,7 +2149,7 @@ Ccsds415Receiver_getprop_chip_phase (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2141,7 +2161,7 @@ Ccsds415Receiver_getprop_code_rate (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2153,7 +2173,7 @@ Ccsds415Receiver_getprop_lock (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_async_dsss_receiver_get_lock (self->handle));
@@ -2164,7 +2184,7 @@ Ccsds415Receiver_getprop_locked (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2176,7 +2196,7 @@ Ccsds415Receiver_getprop_symbol_locked (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2188,7 +2208,7 @@ Ccsds415Receiver_getprop_lock_metric (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2200,7 +2220,7 @@ Ccsds415Receiver_getprop_lock_threshold (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2212,7 +2232,7 @@ Ccsds415Receiver_getprop_car_last_error (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2224,7 +2244,7 @@ Ccsds415Receiver_getprop_car_nco_freq (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2236,7 +2256,7 @@ Ccsds415Receiver_getprop_mpsk_last_error (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2248,7 +2268,7 @@ Ccsds415Receiver_getprop_code_locked (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2260,7 +2280,7 @@ Ccsds415Receiver_getprop_settle_time (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2272,7 +2292,7 @@ Ccsds415Receiver_getprop_chip_rate (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->chip_rate));
@@ -2283,7 +2303,7 @@ Ccsds415Receiver_getprop_symbol_rate (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->symbol_rate));
@@ -2294,7 +2314,7 @@ Ccsds415Receiver_getprop_sample_rate (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->sample_rate));
@@ -2305,7 +2325,7 @@ Ccsds415Receiver_getprop_m (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)(self->handle->m));
@@ -2316,7 +2336,7 @@ Ccsds415Receiver_getprop_cn0_dbhz (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->cn0_dbhz));
@@ -2327,7 +2347,7 @@ Ccsds415Receiver_getprop_pfa (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->pfa));
@@ -2338,7 +2358,7 @@ Ccsds415Receiver_getprop_pd (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->pd));
@@ -2349,7 +2369,7 @@ Ccsds415Receiver_getprop_doppler_uncertainty (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->acq->search->doppler_uncertainty));
@@ -2360,7 +2380,7 @@ Ccsds415Receiver_getprop_differential (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)(self->handle->differential));
@@ -2371,7 +2391,7 @@ Ccsds415Receiver_getprop_refine_max_error_db (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->refine_max_error_db));
@@ -2382,7 +2402,7 @@ Ccsds415Receiver_getprop_refine_samples_per_symbol (
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2394,7 +2414,7 @@ Ccsds415Receiver_getprop_refine_design_margin_db (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->refine_design_margin_db));
@@ -2405,7 +2425,7 @@ Ccsds415Receiver_getprop_refine_n_fft (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2417,7 +2437,7 @@ Ccsds415Receiver_getprop_refine_zero_pad (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2429,7 +2449,7 @@ Ccsds415Receiver_getprop_refine_sequential (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)((self->handle->refine_sequential)));
@@ -2440,7 +2460,7 @@ Ccsds415Receiver_getprop_refine_max_n_blocks (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2452,7 +2472,7 @@ Ccsds415Receiver_getprop_carrier_freq_hz (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->carrier_freq_hz));
@@ -2463,7 +2483,7 @@ Ccsds415Receiver_getprop_reacquire (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)((self->handle->reacquire)));
@@ -2474,7 +2494,7 @@ Ccsds415Receiver_getprop_doppler_rate (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->doppler_rate));
@@ -2485,7 +2505,7 @@ Ccsds415Receiver_getprop_refine (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)((self->handle->refine)));
@@ -2496,7 +2516,7 @@ Ccsds415Receiver_getprop_fade_hold_s (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -2509,7 +2529,7 @@ Ccsds415Receiver_setprop_fade_hold_s (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -2517,7 +2537,7 @@ Ccsds415Receiver_setprop_fade_hold_s (Ccsds415ReceiverObject *self,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return -1;
     }
   int _rc = dp_async_dsss_receiver_set_fade_hold_s (self->handle, v);
@@ -2537,7 +2557,7 @@ Ccsds415Receiver_getprop_max_errors (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromLong (
@@ -2549,7 +2569,7 @@ Ccsds415Receiver_getprop_target_errors (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -2562,7 +2582,7 @@ Ccsds415Receiver_getprop_conf (Ccsds415ReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Ccsds415Receiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_async_dsss_receiver_get_conf (self->handle));

@@ -61,7 +61,7 @@ I16U32ToF32Obj_reset (I16U32ToF32Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "I16U32ToF32 is destroyed");
       return NULL;
     }
   dp_i16u32_to_f32_reset (self->handle);
@@ -73,7 +73,7 @@ I16U32ToF32_step (I16U32ToF32Object *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "I16U32ToF32 is destroyed");
       return NULL;
     }
   long long x_raw = 0LL;
@@ -89,7 +89,7 @@ I16U32ToF32_step (I16U32ToF32Object *self, PyObject *args)
   uint32_t x = (uint32_t)x_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "I16U32ToF32 is destroyed");
       return NULL;
     }
   float y = dp_i16u32_to_f32_step (self->handle, x);
@@ -101,7 +101,7 @@ I16U32ToF32_steps (I16U32ToF32Object *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "I16U32ToF32 is destroyed");
       return NULL;
     }
   static char *kwlist[] = { "x", "out", NULL };
@@ -153,7 +153,7 @@ I16U32ToF32_steps (I16U32ToF32Object *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (in_arr);
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "I16U32ToF32 is destroyed");
           return NULL;
         }
       dp_i16u32_to_f32_steps (self->handle,
@@ -175,7 +175,7 @@ I16U32ToF32_steps (I16U32ToF32Object *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (in_arr);
       Py_DECREF (out_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "I16U32ToF32 is destroyed");
       return NULL;
     }
   dp_i16u32_to_f32_steps (

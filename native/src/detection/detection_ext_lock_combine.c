@@ -74,7 +74,7 @@ LockCombineObj_watch (LockCombineObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockCombine is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "a", "b", "c", "d", "e", "f", "g", "h", NULL };
@@ -322,7 +322,7 @@ LockCombineObj_watch (LockCombineObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockCombine is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -385,7 +385,7 @@ LockCombineObj_set_rates (LockCombineObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockCombine is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "flag", "interval", "p_miss", "p_false", NULL };
@@ -419,7 +419,7 @@ LockCombineObj_set_rates (LockCombineObject *self, PyObject *args,
   size_t flag = (size_t)flag_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockCombine is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -442,7 +442,7 @@ LockCombineObj_size (LockCombineObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockCombine is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "rates", "span", "drop", "declare", NULL };
@@ -464,7 +464,7 @@ LockCombineObj_size (LockCombineObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (rates_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockCombine is destroyed");
       return NULL;
     }
   const char *_why = NULL;
@@ -509,7 +509,7 @@ LockCombineObj_report (LockCombineObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockCombine is destroyed");
       return NULL;
     }
   if (!LockCombineObj_report_type)
@@ -521,7 +521,7 @@ LockCombineObj_report (LockCombineObject *self, PyObject *Py_UNUSED (ignored))
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockCombine is destroyed");
       return NULL;
     }
   dp_lock_report_t _r = dp_lock_combine_watch_report (self->handle);
@@ -541,7 +541,7 @@ LockCombine_getprop_locked (LockCombineObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockCombine is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)(dp_lock_combine_get_locked (self->handle)));
@@ -551,7 +551,7 @@ LockCombine_getprop_down (LockCombineObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "LockCombine is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (

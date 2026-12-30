@@ -70,7 +70,7 @@ NCOObj_reset (NCOObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   dp_nco_reset (self->handle);
@@ -82,7 +82,7 @@ NCOObj_steps_u32_max_out (NCOObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_nco_steps_u32_max_out (self->handle));
@@ -93,7 +93,7 @@ NCOObj_steps_u32 (NCOObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -126,7 +126,7 @@ NCOObj_steps_u32 (NCOObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
           return NULL;
         }
       size_t _omax    = dp_nco_steps_u32_max_out (self->handle);
@@ -141,7 +141,7 @@ NCOObj_steps_u32 (NCOObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
           return NULL;
         }
       size_t n_out = dp_nco_steps_u32 (
@@ -174,7 +174,7 @@ NCOObj_steps_u32 (NCOObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -199,7 +199,7 @@ NCOObj_steps_u32 (NCOObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   size_t n_out = dp_nco_steps_u32 (self->handle, (size_t)n, _d0, _cap);
@@ -233,7 +233,7 @@ NCOObj_steps_u32_scaled_max_out (NCOObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_nco_steps_u32_scaled_max_out (self->handle));
@@ -244,7 +244,7 @@ NCOObj_steps_u32_scaled (NCOObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -277,7 +277,7 @@ NCOObj_steps_u32_scaled (NCOObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
           return NULL;
         }
       size_t _omax    = dp_nco_steps_u32_scaled_max_out (self->handle);
@@ -292,7 +292,7 @@ NCOObj_steps_u32_scaled (NCOObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
           return NULL;
         }
       size_t n_out = dp_nco_steps_u32_scaled (
@@ -325,7 +325,7 @@ NCOObj_steps_u32_scaled (NCOObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -351,7 +351,7 @@ NCOObj_steps_u32_scaled (NCOObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   size_t n_out = dp_nco_steps_u32_scaled (self->handle, (size_t)n, _d0, _cap);
@@ -385,7 +385,7 @@ NCOObj_steps_u32_ovf (NCOObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   Py_ssize_t n = 1;
@@ -393,7 +393,7 @@ NCOObj_steps_u32_ovf (NCOObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -423,7 +423,7 @@ NCOObj_steps_u32_ovf (NCOObject *self, PyObject *args)
     {
       Py_DECREF (arr0);
       Py_DECREF (arr1);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   size_t n_out
@@ -475,7 +475,7 @@ NCOObj_steps_u32_ctrl_max_out (NCOObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_nco_steps_u32_ctrl_max_out (self->handle));
@@ -486,7 +486,7 @@ NCOObj_steps_u32_ctrl (NCOObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "ctrl", "out", NULL };
@@ -531,7 +531,7 @@ NCOObj_steps_u32_ctrl (NCOObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (ctrl_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
           return NULL;
         }
       size_t _omax    = dp_nco_steps_u32_ctrl_max_out (self->handle);
@@ -550,7 +550,7 @@ NCOObj_steps_u32_ctrl (NCOObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (ctrl_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
           return NULL;
         }
       size_t n_out
@@ -586,7 +586,7 @@ NCOObj_steps_u32_ctrl (NCOObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (ctrl_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (ctrl_arr);
@@ -614,7 +614,7 @@ NCOObj_steps_u32_ctrl (NCOObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (ctrl_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   size_t n_out
@@ -651,7 +651,7 @@ NCOObj_steps_u32_scaled_ctrl_max_out (NCOObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -663,7 +663,7 @@ NCOObj_steps_u32_scaled_ctrl (NCOObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "ctrl", "out", NULL };
@@ -708,7 +708,7 @@ NCOObj_steps_u32_scaled_ctrl (NCOObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (ctrl_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
           return NULL;
         }
       size_t _omax    = dp_nco_steps_u32_scaled_ctrl_max_out (self->handle);
@@ -727,7 +727,7 @@ NCOObj_steps_u32_scaled_ctrl (NCOObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (ctrl_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
           return NULL;
         }
       size_t n_out = dp_nco_steps_u32_scaled_ctrl (
@@ -763,7 +763,7 @@ NCOObj_steps_u32_scaled_ctrl (NCOObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (ctrl_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (ctrl_arr);
@@ -792,7 +792,7 @@ NCOObj_steps_u32_scaled_ctrl (NCOObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (ctrl_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   size_t n_out
@@ -828,7 +828,7 @@ NCOObj_steps_u32_ovf_ctrl (NCOObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "ctrl", NULL };
@@ -846,7 +846,7 @@ NCOObj_steps_u32_ovf_ctrl (NCOObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (ctrl_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (ctrl_arr);
@@ -880,7 +880,7 @@ NCOObj_steps_u32_ovf_ctrl (NCOObject *self, PyObject *args, PyObject *kwds)
       Py_DECREF (arr0);
       Py_DECREF (arr1);
       Py_DECREF (ctrl_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   size_t n_out = dp_nco_steps_u32_ovf_ctrl (self->handle, ctrl, ctrl_len, _d0,
@@ -933,7 +933,7 @@ NCOObj_state_bytes (NCOObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_nco_state_bytes (self->handle));
@@ -944,7 +944,7 @@ NCOObj_get_state (NCOObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   size_t    _n = dp_nco_state_bytes (self->handle);
@@ -960,7 +960,7 @@ NCOObj_set_state (NCOObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -990,7 +990,7 @@ NCO_getprop_norm_freq (NCOObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_nco_get_norm_freq (self->handle));
@@ -1001,7 +1001,7 @@ NCO_setprop_norm_freq (NCOObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -1009,7 +1009,7 @@ NCO_setprop_norm_freq (NCOObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return -1;
     }
   dp_nco_set_norm_freq (self->handle, v);
@@ -1020,7 +1020,7 @@ NCO_getprop_phase (NCOObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong (
@@ -1031,7 +1031,7 @@ NCO_setprop_phase (NCOObject *self, PyObject *value, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return -1;
     }
   long long v_raw = 0LL;
@@ -1047,7 +1047,7 @@ NCO_setprop_phase (NCOObject *self, PyObject *value, void *Py_UNUSED (closure))
   uint32_t v = (uint32_t)v_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return -1;
     }
   dp_nco_set_phase (self->handle, v);
@@ -1058,7 +1058,7 @@ NCO_getprop_phase_inc (NCOObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "NCO is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong (

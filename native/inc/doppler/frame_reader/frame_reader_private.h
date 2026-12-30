@@ -35,6 +35,17 @@ size_t dp__frame_reader_push_on (dp_frame_reader_state_t *state,
  */
 void dp__frame_reader_drop_rows (dp_frame_reader_state_t *state);
 
+/**
+ * @brief The signal is lost: dp_frame_reader_end(), with a frame under way
+ *        counted as bad. It was sent and did not arrive.
+ *
+ * Its length has been read, or all frames have one length; and no fixed field
+ * that has come in is wrong.
+ *
+ * @param state  the reader.
+ */
+void dp__frame_reader_lost (dp_frame_reader_state_t *state);
+
 #ifdef __cplusplus
 }
 #endif

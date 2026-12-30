@@ -66,7 +66,7 @@ _Frames out of a stream of bits, found by a frame description._ [More...](#detai
 | ---: | :--- |
 |  [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* | [**dp\_frame\_reader\_create**](#function-dp_frame_reader_create) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, int max\_errors, size\_t target\_errors, double conf, const char \*\* why) <br>_Create a reader for one frame description._  |
 |  void | [**dp\_frame\_reader\_destroy**](#function-dp_frame_reader_destroy) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Release the reader._  |
-|  void | [**dp\_frame\_reader\_end**](#function-dp_frame_reader_end) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_The stream ends here, or a receiver has let go of it._  |
+|  void | [**dp\_frame\_reader\_end**](#function-dp_frame_reader_end) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_The stream ends here: make_ `bad_frames` _and fer() final._ |
 |  [**dp\_rate\_interval\_t**](structdp__rate__interval__t.md) | [**dp\_frame\_reader\_fer**](#function-dp_frame_reader_fer) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Frame error rate of the frames found, with its exact interval._  |
 |  size\_t | [**dp\_frame\_reader\_frame\_bits**](#function-dp_frame_reader_frame_bits) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state, size\_t i, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_The whole frame, decoded, in the description's own layout._  |
 |  size\_t | [**dp\_frame\_reader\_frame\_bits\_max\_out**](#function-dp_frame_reader_frame_bits_max_out) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_Room for any frame of the last push, in bits._  |
@@ -260,7 +260,7 @@ void dp_frame_reader_destroy (
 
 ### function dp\_frame\_reader\_end 
 
-_The stream ends here, or a receiver has let go of it._ 
+_The stream ends here: make_ `bad_frames` _and fer() final._
 ```C++
 void dp_frame_reader_end (
     dp_frame_reader_state_t * state
@@ -269,7 +269,7 @@ void dp_frame_reader_end (
 
 
 
-A frame under way counts as bad, by the same rule as any other: its length has been read, or all frames have one length. What is pushed next is a new stream; `at` goes on counting. The rows of the last push stay.
+A frame whose check failed waits in no count until no good one can cover its start. It counts now. One that has not ended is in no count: nobody can say whether it would have been good. A wrong bit in a length can make a whole frame look like that. What is pushed next is a new stream; `at` goes on counting. The rows of the last push stay.
 
 
 
@@ -285,9 +285,13 @@ A frame under way counts as bad, by the same rule as any other: its length has b
 >>> from doppler.wfm import Ccsds415Frame, FrameReader
 >>> sent = Ccsds415Frame(2)
 >>> reader = FrameReader(sent)
->>> reader.push(sent.bits(np.zeros(16, np.uint8))[:-1])
+>>> bits = sent.bits(np.zeros(16, np.uint8))
+>>> bits[-20] ^= 1                     # one bit wrong
+>>> reader.push(bits)
 0
->>> reader.end()                       # one bit short, for good
+>>> reader.bad_frames                  # a longer good one may cover it
+0
+>>> reader.end()
 >>> reader.bad_frames
 1
 ```

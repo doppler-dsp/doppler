@@ -955,7 +955,12 @@ def build(write: bool = True) -> Report:
             ["C10", "`fer()` reads low on a weak signal", "§2.3"],
             ["C11", "`max_errors` when it is not given", "§2.2, §2.7"],
             ["C12", "a convolutional last stage is left out", "C test"],
-            ["C13", "end() counts a frame under way", "C test"],
+            [
+                "C13",
+                "end() counts a last frame that failed, and one that has not "
+                "ended in no count",
+                "C test",
+            ],
             ["C14", "`symbols` rises before frames are lost", "§2.6"],
             ["C15", "a refusal says why and changes nothing", "C test"],
             ["C16", "a blob restores the middle of a frame", "§2.5, C test"],

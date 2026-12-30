@@ -24,6 +24,8 @@ size_t dp__frame_reader_push_on (dp_frame_reader_state_t *state,
 
 void dp__frame_reader_drop_rows (dp_frame_reader_state_t *state);
 
+void dp__frame_reader_lost (dp_frame_reader_state_t *state);
+
 #ifdef __cplusplus
 }
 #endif

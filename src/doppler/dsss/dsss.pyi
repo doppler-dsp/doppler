@@ -3053,8 +3053,9 @@ class AsyncDsssReceiver:
         A frame's last symbols are still in the receiver when its last sample
         has gone in. This brings them out, so read frames() once more after it:
         it has the frames that came out, as after steps(). A frame that failed
-        its check waits in no count until no good one can cover its start. That
-        frame, and one the recording cut short, are counted as bad here.
+        its check waits in no count until no good one can cover its start; it
+        counts as bad now. One the recording cut short is in no count: nobody
+        can say whether it would have been good.
 
         The receiver then lets go of the signal, as when it is lost: it
         searches again, or with `reacquire` off stays lost until reset(), and
@@ -4888,8 +4889,9 @@ class Ccsds415Receiver:
         A frame's last symbols are still in the receiver when its last sample
         has gone in. This brings them out, so read frames() once more after it:
         it has the frames that came out, as after steps(). A frame that failed
-        its check waits in no count until no good one can cover its start. That
-        frame, and one the recording cut short, are counted as bad here.
+        its check waits in no count until no good one can cover its start; it
+        counts as bad now. One the recording cut short is in no count: nobody
+        can say whether it would have been good.
 
         The receiver then lets go of the signal, as when it is lost: it
         searches again, or with `reacquire` off stays lost until reset(), and

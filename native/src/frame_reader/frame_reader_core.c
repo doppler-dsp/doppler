@@ -535,14 +535,21 @@ dp__frame_reader_push_on (dp_frame_reader_state_t *state, const uint8_t *bits,
   return state->n_row - before;
 }
 
-void
-dp_frame_reader_end (dp_frame_reader_state_t *state)
+/* Settle every start. One whose frame has not ended is no frame, or with
+   `lost` a bad one. */
+static void
+close_stream (dp_frame_reader_state_t *state, int lost)
 {
   for (size_t i = 0; i < state->n_start; i++)
     {
       struct dp_frame_reader_start *p = &state->start[i];
       if (p->what != FR_OPEN)
         continue;
+      if (!lost)
+        {
+          p->what = FR_DEAD;
+          continue;
+        }
       /* Under way: its length is known and its last bits never come. */
       const size_t        have = (size_t)(state->at - p->at);
       dp_wfm_frame_desc_t d;
@@ -555,9 +562,21 @@ dp_frame_reader_end (dp_frame_reader_state_t *state)
   while (state->n_start)
     settle_first (state);
   /* What comes next does not follow on: no marker is half in the old stream,
-     and a frame cut short there covers nothing here. */
+     and a frame lost there covers nothing here. */
   state->held    = 0;
   state->bad_end = state->at;
+}
+
+void
+dp_frame_reader_end (dp_frame_reader_state_t *state)
+{
+  close_stream (state, 0);
+}
+
+void
+dp__frame_reader_lost (dp_frame_reader_state_t *state)
+{
+  close_stream (state, 1);
 }
 
 /* ── what push() gave out ─────────────────────────────────────────────── */

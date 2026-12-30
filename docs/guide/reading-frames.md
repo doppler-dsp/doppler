@@ -84,7 +84,7 @@ stream = np.tile(bits, 100)
 stream ^= (rng.random(stream.size) < 1e-3).astype(np.uint8)
 reader.reset()
 reader.push(stream)
-reader.end()  # nothing more comes: a frame cut short counts as bad
+reader.end()  # nothing more comes: count the last one too, if it failed
 
 rate = reader.fer()
 assert reader.good_frames + reader.bad_frames > 280
@@ -218,18 +218,20 @@ rx.fer()
     given another signal.
 - **When the recording is over, call `end()`** and read `frames()` once more.
     A frame's last symbols are still in the receiver when its last sample has
-    gone in, and `end()` brings them out. A frame cut short counts as bad. The
-    pool has one `end()` for all its receivers.
+    gone in, and `end()` brings them out. A frame the recording stops in is in
+    no count: nobody can say whether it would have been good. The pool has one
+    `end()` for all its receivers.
 - **A signal that goes away** needs no `end()`: the receiver lets go by itself.
-    A frame cut short then counts as bad. The noise before it lets
-    go adds a bad frame nobody sent once in about 60 losses.
+    A frame under way then counts as bad: it was sent and did not arrive. The
+    noise before it lets go adds a bad frame nobody sent once in about 60
+    losses.
 - **`fer()` is a lower limit.** A frame whose start was missed is in no count.
 - **No frame:** `frame=None` gives symbols only.
 
 ## When a signal goes away
 
-Call `end()`. A frame under way counts as bad, and nothing of it is joined to
-what comes next. `at` goes on counting.
+Call `end()`. Nothing of a frame under way is joined to what comes next, and it
+is in no count. `at` goes on counting.
 
 To move the work to another process, save the reader in the middle of a frame
 and [go on there](state-serialization.md): the frame still comes out.

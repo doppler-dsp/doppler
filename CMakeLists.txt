@@ -524,6 +524,12 @@ find_package(Threads REQUIRED)
 add_library(dp_once_core STATIC $<TARGET_OBJECTS:dp_once_obj>)
 target_link_libraries(dp_once_core PUBLIC Threads::Threads)
 set_target_properties(dp_once_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# dp_interrupt likewise, for a component whose wait asks it: the composer's
+# data sources wait for a pipe. A target that also names dp_interrupt_obj
+# takes nothing from the archive.
+add_library(dp_interrupt_core STATIC $<TARGET_OBJECTS:dp_interrupt_obj>)
+target_link_libraries(dp_interrupt_core PUBLIC Threads::Threads)
+set_target_properties(dp_interrupt_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # The NATS stream layer (libdoppler_stream, doppler.stream, StreamSink) builds
 # wherever the vendored nats.c does. On Windows that is an MSVC-style

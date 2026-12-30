@@ -69,6 +69,8 @@ extern "C"
 
   void dp_wfm_data_destroy (dp_wfm_data_src_t *s);
 
+  void dp_wfm_data_set_stop_fn (dp_wfm_data_src_t *s, int (*fn) (void));
+
   dp_wfm_data_status_t dp_wfm_data_next (dp_wfm_data_src_t *s, size_t reps,
                                       uint8_t *out, size_t max_out,
                                       int timeout_ms);

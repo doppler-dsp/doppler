@@ -19,8 +19,9 @@
 #include "doppler/ccsds_tc/ccsds_tc.h" /* the kernels its coded stages run */
 #include "doppler/cellular/cellular_core.h" /* the ofdm type's lte and nr */
 #include "doppler/dp_hash64.h"              /* the per-PPDU scrambler draw */
-#include "doppler/wfm/wfm_compose.h"        /* dp_wfm_source_t */
-#include "doppler/wfm/wfm_dsp.h"   /* dp_wfm_rrc_ntaps / dp_wfm_rrc_taps */
+#include "doppler/dp_interrupt.h"
+#include "doppler/wfm/wfm_compose.h" /* dp_wfm_source_t */
+#include "doppler/wfm/wfm_dsp.h"     /* dp_wfm_rrc_ntaps / dp_wfm_rrc_taps */
 #include "doppler/wfm/wfm_frame.h" /* the frame descriptor both faces now read */
 #include "doppler/wfm/wfm_surface.h" /* the exclusions every face refuses */
 #include "doppler/wfm_synth/wfm_synth_core.h"
@@ -156,6 +157,24 @@ static int
 has_data (const dp_wfm_source_t *src)
 {
   return src->data.len || src->data_from_file;
+}
+
+static int
+data_stop (void)
+{
+  return dp_interrupt_poll (0);
+}
+
+/* The source's data, @p len bits a frame: a stop ends its waits (#4269). */
+static dp_wfm_data_src_t *
+open_data (const dp_wfm_source_t *src, size_t len, const dp_wfm_seq_t *fill)
+{
+  dp_wfm_data_src_t *ds
+      = dp_wfm_data_create_seq (src->data_from_file ? NULL : &src->data,
+                                src->data_from_file, len, fill, NULL);
+  if (ds)
+    dp_wfm_data_set_stop_fn (ds, data_stop);
+  return ds;
 }
 
 static int
@@ -775,9 +794,7 @@ dp_wfm_source_attach_frame (dp_wfm_synth_state_t  *syn,
       if (source_frame (src, &d) != 0
           || (i = dp_wfm_frame_desc_data_field (&d, NULL)) < 0)
         return -1;
-      dp_wfm_data_src_t *ds = dp_wfm_data_create_seq (
-          src->data_from_file ? NULL : &src->data, src->data_from_file,
-          d.field[i].seq.len, &src->fill, NULL);
+      dp_wfm_data_src_t *ds = open_data (src, d.field[i].seq.len, &src->fill);
       if (!ds)
         return -1;
       dp_wfm_frame_ops_t ops;
@@ -1009,12 +1026,9 @@ attach_cont_frame (dp_wfm_synth_state_t *syn, const dp_wfm_source_t *src,
   const int i = dp_wfm_frame_desc_data_field (d, NULL);
   if (i < 0)
     return -1;
-  data_pull_t *p = pull_new (
-      d, &ops,
-      dp_wfm_data_create_seq (src->data_from_file ? NULL : &src->data,
-                              src->data_from_file, d->field[i].seq.len,
-                              &src->fill, NULL),
-      DP_WFM_DATA_UNPACED);
+  data_pull_t *p
+      = pull_new (d, &ops, open_data (src, d->field[i].seq.len, &src->fill),
+                  DP_WFM_DATA_UNPACED);
   if (!p)
     return -1;
   p->cont = 1;
@@ -1061,9 +1075,7 @@ dp_wfm_source_attach_dsss (dp_wfm_synth_state_t  *syn,
           const int            rc     = dp_wfm_synth_set_dsss_cont (
               syn, dchp, dn, cps, DP_WFM_DSSS_DATA_BITS, one, 1);
           free (dchp);
-          dp_wfm_data_src_t *ds = dp_wfm_data_create_seq (
-              src->data_from_file ? NULL : &src->data, src->data_from_file, 1,
-              NULL, NULL);
+          dp_wfm_data_src_t *ds = open_data (src, 1, NULL);
           if (rc != 0 || !ds)
             {
               dp_wfm_data_destroy (ds);
@@ -1123,12 +1135,9 @@ dp_wfm_source_attach_dsss (dp_wfm_synth_state_t  *syn,
       const int    i = dp_wfm_frame_desc_data_field (&d, NULL);
       data_pull_t *p = NULL;
       if (i >= 0)
-        p = pull_new (
-            &d, &ops,
-            dp_wfm_data_create_seq (src->data_from_file ? NULL : &src->data,
-                                    src->data_from_file, d.field[i].seq.len,
-                                    &src->fill, NULL),
-            DP_WFM_DATA_UNPACED);
+        p = pull_new (&d, &ops,
+                      open_data (src, d.field[i].seq.len, &src->fill),
+                      DP_WFM_DATA_UNPACED);
       if (!p)
         {
           free (achp);
@@ -2143,9 +2152,7 @@ static int
 ofdm_attach_pull (dp_wfm_synth_state_t *syn, const dp_wfm_source_t *src,
                   size_t n_bits, const dp_wfm_synth_refill_state_t *ops)
 {
-  dp_wfm_data_src_t *ds
-      = dp_wfm_data_create_seq (src->data_from_file ? NULL : &src->data,
-                                src->data_from_file, n_bits, &src->fill, NULL);
+  dp_wfm_data_src_t *ds = open_data (src, n_bits, &src->fill);
   if (!ds)
     return -1;
   data_pull_t *p = dp_xcalloc (1, sizeof *p);

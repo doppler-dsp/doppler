@@ -2165,6 +2165,7 @@ dp_wfm_data_idle function
 dp_wfm_data_length_bits function
 dp_wfm_data_next function
 dp_wfm_data_set_state function
+dp_wfm_data_set_stop_fn function
 dp_wfm_data_state_bytes function
 dp_wfm_data_state_refusal function
 dp_wfm_data_stats function

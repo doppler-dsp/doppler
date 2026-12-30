@@ -8,6 +8,7 @@
  * nothing yet, so no test here sleeps or reads a clock.
  */
 #include "doppler/dp_hash64.h"
+#include "doppler/dp_interrupt.h"
 #include "doppler/wfm/wfm_data.h"
 #include "doppler/wfm/wfm_frame.h"
 #include "dp_state_test.h"
@@ -46,6 +47,8 @@ mkstemp (char *tmpl)
 }
 #define TMP_ENV "TEMP"
 #else
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #define TMP_ENV "TMPDIR"
 #endif
@@ -640,6 +643,71 @@ test_state_pipe (void)
   return 0;
 }
 
+/* A stop ends the wait for a pipe that says nothing (doppler#4269), and what
+   it had delivered is still there for whoever goes on. Sabotage: drop
+   stream_wait()'s stop_fn(): this hangs, and ctest ends it. */
+static int
+test_a_stop_ends_the_wait (void)
+{
+  int p[2];
+  DP_REQUIRE (pipe (p) == 0);
+  dp_wfm_data_src_t *s = dp_wfm_data_create_fd (p[0], 16, "0", NULL);
+  DP_REQUIRE (s != NULL);
+  dp_wfm_data_set_stop_fn (s, dp_interrupted);
+  uint8_t bits[16];
+  DP_REQUIRE (write (p[1], "\xA5", 1) == 1);
+  dp_interrupt ();
+  DP_CHECK_MSG (dp_wfm_data_next (s, 1, bits, 16, -1) == DP_WFM_DATA_NOT_YET,
+                "a stop ends the wait");
+  DP_CHECK_MSG (dp_wfm_data_frame (s, DP_WFM_DATA_UNPACED, 1, bits, 16)
+                    == DP_WFM_DATA_NOT_YET,
+                "and is not an idle frame where nothing is paced");
+  dp_resume ();
+  DP_REQUIRE (write (p[1], "\x0F", 1) == 1);
+  DP_CHECK (dp_wfm_data_next (s, 1, bits, 16, -1) == DP_WFM_DATA_FRAME);
+  DP_CHECK_MSG (bits[0] == 1 && bits[1] == 0 && bits[7] == 1 && bits[8] == 0
+                    && bits[15] == 1,
+                "the octet read before the stop is still first");
+  dp_wfm_data_destroy (s);
+  close (p[0]);
+  close (p[1]);
+  return 0;
+}
+
+#ifndef _WIN32
+/* A FIFO nobody writes to yet: asking for its length neither waits nor
+   opens it, and the source over it waits in its reads, where a stop
+   reaches it. Sabotage: open it without O_NONBLOCK: this hangs. */
+static int
+test_a_fifo_waits_in_its_reads (void)
+{
+  char path[512];
+  (void)snprintf (path, sizeof path, "%s/wfm_data_%ld.fifo", dp_test_tmpdir (),
+                  (long)getpid ());
+  DP_REQUIRE (mkfifo (path, 0600) == 0);
+  uint64_t n, h;
+  DP_CHECK (dp_wfm_data_length_bits (NULL, path) == 0);
+  DP_CHECK (dp_wfm_data_file_identity (path, &n, &h) == -1);
+  dp_wfm_data_src_t *s = dp_wfm_data_create (NULL, path, 8, "0", NULL);
+  DP_REQUIRE (s != NULL);
+  dp_wfm_data_set_stop_fn (s, dp_interrupted);
+  uint8_t bits[8];
+  DP_CHECK_MSG (dp_wfm_data_next (s, 1, bits, 8, 0) == DP_WFM_DATA_NOT_YET,
+                "no writer yet is nothing yet, not the end");
+  dp_interrupt ();
+  DP_CHECK (dp_wfm_data_next (s, 1, bits, 8, -1) == DP_WFM_DATA_NOT_YET);
+  dp_resume ();
+  const int w = open (path, O_WRONLY);
+  DP_REQUIRE (w >= 0 && write (w, "\xA5", 1) == 1);
+  close (w);
+  DP_CHECK (dp_wfm_data_next (s, 1, bits, 8, -1) == DP_WFM_DATA_FRAME);
+  DP_CHECK (dp_wfm_data_next (s, 1, bits, 8, -1) == DP_WFM_DATA_END);
+  dp_wfm_data_destroy (s);
+  (void)unlink (path);
+  return 0;
+}
+#endif
+
 int
 main (void)
 {
@@ -669,5 +737,11 @@ main (void)
     return 1;
   if (test_state_pipe ())
     return 1;
+  if (test_a_stop_ends_the_wait ())
+    return 1;
+#ifndef _WIN32
+  if (test_a_fifo_waits_in_its_reads ())
+    return 1;
+#endif
   DP_TEST_END ("wfm_data");
 }

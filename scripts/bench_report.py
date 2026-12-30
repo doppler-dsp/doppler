@@ -3042,11 +3042,12 @@ def pr_row_problems(root: str, rows_files: list) -> tuple:
 
     Per suite the run measured, two more checks (#3807, #3766): a label
     in that suite for a row the run did not emit names a row no bench
-    has, and each group's count of that suite's rows must equal
-    ``benchmarks/groups.toml`` (`bench_groups.count_problems`), so a
-    stale count is found in the pull request that adds the rows, not
-    after a group run has measured a pass. A tree with no groups.toml
-    (a test's synthetic tree) has no counts to hold.
+    has, unless the label is marked ``retired``, and each group's count of
+    that suite's rows must equal ``benchmarks/groups.toml``
+    (`bench_groups.count_problems`), so a stale count is found in the pull
+    request that adds the rows, not after a group run has measured a pass.
+    A tree with no groups.toml (a test's synthetic tree) has no counts to
+    hold.
 
     A rows file with no row is a problem, not a pass: a check of nothing
     has checked nothing.
@@ -3112,9 +3113,19 @@ def pr_row_problems(root: str, rows_files: list) -> tuple:
     for suite, rids in sorted(listed.items()):
         # A label in the suite this run measured, for a row it did not
         # emit, names a row no bench has any more (#3807: 29 at v0.91.0).
+        # A label marked retired is for such a row: it stays until a release
+        # is published without it, and is wrong on a row that was measured.
         prefix = row_id(suite, {"name": ""})
         for rid in sorted(labels):
-            if rid.startswith(prefix) and rid not in seen:
+            if not rid.startswith(prefix):
+                continue
+            retired = bool(labels[rid].get("retired"))
+            if retired and rid in seen:
+                bad.append(
+                    f"{LABELS}: `{rid}` is marked retired, and this run "
+                    "measured it -- remove the mark"
+                )
+            elif not retired and rid not in seen:
                 bad.append(
                     f"{LABELS}: `{rid}` is no row this run measured -- "
                     "remove the label, or correct its ID"

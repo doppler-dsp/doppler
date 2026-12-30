@@ -139,7 +139,8 @@ has a line in `labels.toml` or `.labels-exempt`, so those lines, counted by
 group, are the rows. That catches a merge of two branches that each raised one
 count alike, which git takes without a conflict and which leaves the total
 short. A branch that removes a row marks its label `retired = true`: the label
-stays until a release is published without the row, and is not counted.
+stays until a release is published without the row, and is not counted. On a
+row that is still measured the mark is refused (`make bench-labels-pr-check`).
 
 `make bench-rx-threads` is not part of any group and records nothing: it prints
 the `AsyncDsssReceiver` search at several thread counts, wall and CPU time, back

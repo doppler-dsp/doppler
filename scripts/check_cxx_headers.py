@@ -208,8 +208,11 @@ def first_error(cxx: str, std: str, inc: pathlib.Path, header: str) -> str:
 #: translation unit's own depth (a declaration inside `extern "C"` is one
 #: level deeper, under its LinkageSpecDecl), and ends with the name, the
 #: type (and its desugared form), then any storage class / inline flags.
+#: Not an operator: `<memory>` declares `operator new`, and no C library has
+#: one to define.
 _TOP_FN = re.compile(
-    r"^[|`]-FunctionDecl .* (\w+) '[^']*'(?::'[^']*')?((?: [a-z_]+)*)$"
+    r"^[|`]-FunctionDecl .* (?<!operator )(\w+) "
+    r"'[^']*'(?::'[^']*')?((?: [a-z_]+)*)$"
 )
 
 
@@ -300,10 +303,14 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     inc = args.inc.resolve()
+    # A `.hpp` is installed too, and is for C++ alone: no other gate reads it.
     names = [
         h.relative_to(inc).as_posix()
-        for h in check_installed_headers.headers(inc)
-        if h.suffix == ".h"
+        for h in [
+            *check_installed_headers.headers(inc),
+            *sorted(inc.rglob("*.hpp")),
+        ]
+        if h.suffix in (".h", ".hpp")
     ]
     if not names:
         print(f"cxx-headers-check: no headers under {inc} -- nothing ran.")

@@ -3008,7 +3008,9 @@ installed-headers-check: build ## Verify installed headers declare only what the
 #      checks no consumer's include reaches;
 #   2. a C++ program that includes the headers bare, hands std::complex
 #      buffers over by pointer and passes one complex BY VALUE both ways,
-#      prints exactly what its C twin prints.
+#      prints exactly what its C twin prints; and own.cpp holds what
+#      doppler/dp_own.hpp promises (doppler#4253), with the warnings for
+#      converting arguments on.
 #
 # The C++ compilers are driven directly, never through CMake: adding CXX to
 # the project would make every configure need one, to test a header.
@@ -3036,10 +3038,17 @@ cxx-headers-check: build ## Verify installed headers parse as C++, and a C++ con
 	     && [ -s "$$t/cxx.out" ] \
 	     && cmp "$$t/c.out" "$$t/cxx.out" \
 	     || { echo "cxx-headers-check: FAIL -- the C++ consumer built" \
-	               "with $$c does not match its C twin"; rc=1; }; \
+	               "with $$c does not match its C twin"; rc=1; break; }; \
+	   $$c -std=$(CXX_HEADER_STD) -Wall -Wextra -Wconversion \
+	       -Wsign-conversion -Werror $$d/own.cpp \
+	       -Inative/inc -I$(BUILD_DIR)/native/inc \
+	       $(BUILD_DIR)/libdoppler.a -lm -lpthread -o "$$t/own" \
+	     && "$$t/own" \
+	     || { echo "cxx-headers-check: FAIL -- own.cpp with $$c"; rc=1; }; \
 	 done; \
 	 [ $$rc -ne 0 ] || echo "cxx-headers-check: OK -- the C++ consumer" \
-	     "matches its C twin under $(CXX_HEADER_COMPILERS)."; \
+	     "matches its C twin, and dp_own.hpp owns, under" \
+	     "$(CXX_HEADER_COMPILERS)."; \
 	 rm -rf "$$t"; exit $$rc
 
 # symbol-prefix-check's other half (#4099): what the headers DECLARE. Every

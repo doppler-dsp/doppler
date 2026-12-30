@@ -105,6 +105,23 @@ def test_names_a_header_that_stops_parsing(tmp_path: Path) -> None:
 
 
 @needs_cxx
+def test_a_cxx_header_is_read_too(tmp_path: Path) -> None:
+    """A `.hpp` is installed like the rest, and must parse at the same std."""
+    # <memory> declares operator new, which is nobody's missing C function.
+    own = "#include <memory>\nusing dp_i = std::unique_ptr<int>;\n"
+    good = {"doppler/good.h": _GOOD, "doppler/own.hpp": own}
+    r = _run(tmp_path, good)
+    assert r.returncode == 0, r.stdout
+    assert "2 of 2 installed headers parse" in r.stdout
+    r = _run(tmp_path, {**good, "doppler/own.hpp": "using dp_i = ;\n"})
+    assert r.returncode == 1, r.stdout
+    assert "doppler/own.hpp does not parse as C++" in r.stdout
+    r = _run(tmp_path, {**good, "doppler/own.hpp": own + "int dp_f (int);\n"})
+    assert r.returncode == 1, r.stdout
+    assert "`dp_f` is declared outside" in r.stdout
+
+
+@needs_cxx
 def test_an_exempt_header_may_fail(tmp_path: Path) -> None:
     r = _run(
         tmp_path,

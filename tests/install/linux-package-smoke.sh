@@ -169,6 +169,7 @@ say "ldconfig lists $(ldconfig -p | grep -o 'libdoppler\.so\.[0-9.]*' | sed -n 1
 install "${dev[0]}" "${tools[0]}"
 [ -L "$libdir/libdoppler.so" ] || die "-dev did not install the dev symlink"
 [ -f /usr/include/doppler/lo/lo_core.h ] || die "-dev did not install headers"
+[ -f /usr/include/doppler/dp_own.hpp ] || die "-dev did not install the C++ header"
 wfmgen --help >/dev/null || die "wfmgen does not run"
 say "dev + tools installed; wfmgen runs"
 

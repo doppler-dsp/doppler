@@ -397,6 +397,23 @@ delete the prefix, set `LD_LIBRARY_PATH` or link statically.
 --8<-- "tests/install/cmake-install.sh:custom-prefix"
 ```
 
+### From C++
+
+The headers are C with `extern "C"` guards, so a `.cpp` includes them as they
+are. One header more, `<doppler/dp_own.hpp>`, is for C++ alone (C++11 or
+later): `DP_OWN` creates a library object that frees itself, and `DP_OWNED` is
+the type of a member that holds one.
+
+```cpp
+--8<-- "tests/install/cxx-consumer/own.cpp:own"
+```
+
+`DP_OWN (pn, create_mls)` calls `dp_pn_create_mls()` with that function's own
+arguments and returns a `std::unique_ptr` that ends in `dp_pn_destroy()`. If
+the library refuses, it throws a `std::runtime_error` that names the function.
+Where the C function takes a last `const char **` for the reason, leave it
+out: the reason is in the exception's message.
+
 ## Link from the build tree (no install)
 
 Useful during development — no `cmake --install` required.

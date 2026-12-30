@@ -91,6 +91,7 @@ libdir="$prefix/lib"
 [ "$WINDOWS" = 1 ] || libdir="$(dirname "$lib_so")"
 pcdir="$libdir/pkgconfig"
 [ -f "$prefix/include/doppler/lo/lo_core.h" ] || { echo "FAIL: missing headers" >&2; exit 1; }
+[ -f "$prefix/include/doppler/dp_own.hpp" ] || { echo "FAIL: missing the C++ header" >&2; exit 1; }
 [ -f "$libdir/$stname" ]              || { echo "FAIL: no $stname" >&2; exit 1; }
 echo "   prefix=$prefix  libdir=$libdir"
 

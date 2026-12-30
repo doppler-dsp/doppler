@@ -46,6 +46,14 @@ COSTLY = {
     "doppler_rate": 11.0,
 }
 
+#: A strong link whose pool holds 99 Hz/s: more than CCSDS 415 asks for.
+FAST = {
+    "chip_rate": 10e6,
+    "symbol_rate": 8798.0,
+    "sample_rate": 20e6,
+    "cn0_dbhz": 40.3773,
+}
+
 
 def _frame(marker: str = "") -> FrameDesc:
     """A frame; with no marker there is nothing to find it by."""
@@ -69,7 +77,7 @@ WRONG: dict[str, list[tuple[Any, dict[str, Any], set[str]]]] = {
     "symbol_rate": [
         (v, {}, set()) for v in (-1.0, 0.0, NAN, INF, 6000.0, 1e-6)
     ]
-    + [(1.0, {}, {"cn0_dbhz"})],
+    + [(v, {}, {"cn0_dbhz"}) for v in (1.0, 50.0, 200.0)],
     "sample_rate": [(v, {}, set()) for v in (-1.0, NAN, INF)]
     + [(1.0, {}, {"chip_rate"})],
     "m": [(4, {}, set())],
@@ -83,7 +91,7 @@ WRONG: dict[str, list[tuple[Any, dict[str, Any], set[str]]]] = {
     "sps": [(v, {}, set()) for v in (0, 1)],
     "refine_max_error_db": [(0.02, COSTLY, set())],
     "refine_samples_per_symbol": [(0, {}, set())],
-    "refine_n_fft": [(0, {}, set())],
+    "refine_n_fft": [(v, {}, set()) for v in (0, 65536, 1 << 20)],
     "refine_zero_pad": [(0, {}, set())],
     "carrier_freq_hz": [(v, {}, set()) for v in (-1.0, 1.0, INF)]
     + [(v, {"chip_rate": 0.0}, set()) for v in (-1.0, INF)],
@@ -188,6 +196,18 @@ def test_the_check_sees_a_text_that_lists_the_rules():
     assert _named("AsyncDsssPool: refused", _arguments(AsyncDsssPool)) == set()
 
 
+def test_a_pool_too_slow_for_its_own_doppler_rate_says_so():
+    """Its doppler_rate is 11 Hz/s unless given: the caller gave only the
+    symbol rate, which the sentence opens with."""
+    text = _sentence(AsyncDsssPool, symbol_rate=500.0)
+    assert text.startswith("symbol_rate is 500 "), text
+    assert _named(text, _arguments(AsyncDsssPool)) == {
+        "symbol_rate",
+        "doppler_rate",
+        "cn0_dbhz",
+    }
+
+
 @pytest.mark.parametrize("cls", CLASSES)
 @pytest.mark.parametrize(
     ("name", "value", "rest", "number", "past"),
@@ -202,6 +222,9 @@ def test_the_check_sees_a_text_that_lists_the_rules():
         ("fade_hold_s", 1e300, {}, r"to ([\d.e+]+)", 1e7),
         ("n_receivers", 17, {}, r"1 to (\d+)", 1),
         ("refine_max_error_db", 0.02, COSTLY, r"over: ([\d.]+) does", None),
+        ("refine_n_fft", 65536, {}, r"hand-over: (\d+) does", None),
+        ("refine_n_fft", 1 << 20, {}, r"hand-over: (\d+) does", None),
+        ("doppler_rate", 136.5, FAST, r"at most (\d+) Hz/s", 1.0),
         ("doppler_rate", 1e6, {"refine": True}, r"at most (\d+) Hz/s", 1.0),
     ],
 )

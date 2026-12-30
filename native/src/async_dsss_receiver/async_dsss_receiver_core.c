@@ -434,13 +434,18 @@ adr_size_ratio_locks (double cn0_dbhz, double chip_rate, size_t code_len,
                                &r->sym_blk, &r->sym_up, &r->sym_down);
 }
 
+/* The last sentence adr_rate_why() wrote, and the limit it names: adr_create()
+   reads both. */
+static _Thread_local char   adr_rate_text[288];
+static _Thread_local double adr_rate_most;
+
 /* Why a second-order receiver refuses a rate, with the steepest it takes. */
 static const char *
 adr_rate_why (double rate_hz_s, double most_hz_s, bool pooled, bool refine)
 {
-  static _Thread_local char buf[288];
+  adr_rate_most = most_hz_s;
   (void)snprintf (
-      buf, sizeof buf,
+      adr_rate_text, sizeof adr_rate_text,
       "doppler_rate is %.6g Hz/s, steeper than this receiver can hold at this "
       "cn0_dbhz: at most %.0f Hz/s. %s",
       rate_hz_s, floor (most_hz_s),
@@ -449,7 +454,7 @@ adr_rate_why (double rate_hz_s, double most_hz_s, bool pooled, bool refine)
       : refine ? "Pre-compensate the signal: a steeper rate needs the fine "
                  "estimate, which this design has none of."
                : "Pre-compensate the signal, or turn refine on.");
-  return buf;
+  return adr_rate_text;
 }
 
 /* Why it refuses a C/N0. */
@@ -459,6 +464,12 @@ adr_rate_why (double rate_hz_s, double most_hz_s, bool pooled, bool refine)
 #define ADR_FLOOR_WHY                                                         \
   "symbol_rate is %.6g symbols/s, too low for the carrier lock at its CCSDS " \
   "415 floor of %.1f dB-Hz: raise it, or give a higher cn0_dbhz"
+#define ADR_FLOOR_FINE_WHY                                                    \
+  "symbol_rate is %.6g symbols/s, too low for the fine estimate at its "      \
+  "CCSDS 415 floor of %.1f dB-Hz: raise it, or give a higher cn0_dbhz"
+#define ADR_FLOOR_RATE_WHY                                                    \
+  "symbol_rate is %.6g symbols/s, too low for a doppler_rate of %.6g Hz/s "   \
+  "at its CCSDS 415 floor of %.1f dB-Hz: raise it, or give a higher cn0_dbhz"
 #define ADR_CN0_NAN "cn0_dbhz is %g and must be a finite number of dB-Hz"
 
 /* A design C/N0 any of these receivers can be tried at: the CCSDS 415 floor
@@ -3556,14 +3567,54 @@ adr_build (const uint8_t *code, size_t code_len, double chip_rate,
     obj->fine_hz = obj->fine_snr_db = NAN;
     if (!obj->fine_on && obj->fine.too_costly && refine)
       {
+        const int at_floor = cn0_dbhz >= adr_floor_cn0 (symbol_rate) - 0.1;
+        /* A design that costs too much at one block is refused for the
+           block's length, which is refine_n_fft's alone. Halved until one is
+           taken. */
+        dp_async_dsss_receiver_fine_t one = { .too_costly = 0 };
+        if (why)
+          (void)dp_async_dsss_receiver_fine_design (
+              cn0_dbhz, chip_rate, code_len, p_flip, symbol_rate, m,
+              obj->refine_segments, e_seed, doppler_rate, eps, block_s, pfa,
+              DP_ASYNC_DSSS_RX_FINE_P_HO, 1, &one);
+        if (one.too_costly)
+          {
+            size_t n = refine_n_fft / 2;
+            for (; at_floor && n; n /= 2)
+              {
+                const double b = block_s * (double)n / (double)refine_n_fft;
+                const size_t most
+                    = adr_why_blocks (parts0, T_c, b, refine_max_n_blocks);
+                if (most
+                    && dp_async_dsss_receiver_fine_design (
+                           cn0_dbhz, chip_rate, code_len, p_flip, symbol_rate,
+                           m, obj->refine_segments, e_seed, doppler_rate, eps,
+                           b, pfa, DP_ASYNC_DSSS_RX_FINE_P_HO, most, &one)
+                           == DP_OK)
+                  break;
+              }
+            if (at_floor && n)
+              (void)adr_refused (why,
+                                 "refine_n_fft is %zu, a block so long that "
+                                 "the fine estimate costs too much at each "
+                                 "hand-over: %zu does not",
+                                 refine_n_fft, n);
+            else
+              (void)adr_refused (why,
+                                 "refine_n_fft is %zu, a block so long that "
+                                 "the fine estimate costs too much at each "
+                                 "hand-over: lower it",
+                                 refine_n_fft);
+            dp_async_dsss_receiver_destroy (obj);
+            return NULL;
+          }
         /* Which tolerance would do is not a matter of size: the cost goes by
            the parts of a period, and those by the count's divisors (#3980).
            So the next ones are tried, up to 3 dB, half the power, but only
            where the parts are fewer than any refused, and the first taken is
            named. Not under the floor, where one try can take seconds. */
-        const int at_floor = cn0_dbhz >= adr_floor_cn0 (symbol_rate) - 0.1;
-        double    takes    = 0.0;
-        int       parts    = parts0;
+        double takes = 0.0;
+        int    parts = parts0;
         for (int i = (int)floor (fmax (refine_max_error_db, 0.0) * 100.0) + 1;
              why && at_floor && takes == 0.0 && i <= 300; i++)
           {
@@ -3588,6 +3639,8 @@ adr_build (const uint8_t *code, size_t code_len, double chip_rate,
                              "estimate it asks for costs too much at "
                              "each hand-over: %.2f does not",
                              refine_max_error_db, takes);
+        else if (!cn0_given)
+          (void)adr_refused (why, ADR_FLOOR_FINE_WHY, symbol_rate, cn0_dbhz);
         else
           (void)adr_refused (why,
                              "refine_max_error_db is %g dB, and the fine "
@@ -3640,7 +3693,10 @@ adr_build (const uint8_t *code, size_t code_len, double chip_rate,
                   &locks)))
         {
           dp_async_dsss_receiver_destroy (obj);
-          if (why)
+          if (!held && !cn0_given && top < DP_CCSDS_415_R_ENV_HZ_S)
+            (void)adr_refused (why, ADR_FLOOR_RATE_WHY, symbol_rate,
+                               doppler_rate, cn0_dbhz);
+          else if (why)
             *why = held ? adr_rest_why
                         : adr_rate_why (doppler_rate, top, pooled, refine);
           return NULL;
@@ -3720,7 +3776,8 @@ adr_build (const uint8_t *code, size_t code_len, double chip_rate,
    lock, the rate or the fine estimate's cost, so its sentence can name an
    argument the caller never gave. Where the same design is built at the
    CCSDS 415 floor, cn0_dbhz is what was wrong, and that is a value that
-   works. */
+   works. Not for a doppler_rate past a limit that holds the 415 link's own:
+   there the rate is what was asked too much of. */
 static dp_async_dsss_receiver_state_t *
 adr_create (const uint8_t *code, size_t code_len, double chip_rate,
             double symbol_rate, double sample_rate, int m, double cn0_dbhz,
@@ -3746,6 +3803,8 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   if (s || !why || *why == adr_no_memory || cn0_dbhz == 0.0
       || !isfinite (cn0_dbhz) || !(symbol_rate > 0.0))
     return s;
+  if (*why == adr_rate_text && adr_rate_most >= DP_CCSDS_415_R_ENV_HZ_S)
+    return NULL;
   const double floor_cn0 = adr_floor_cn0 (symbol_rate);
   if (fabs (cn0_dbhz - floor_cn0) <= 0.1)
     return NULL;

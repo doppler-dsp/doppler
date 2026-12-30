@@ -39,7 +39,9 @@ GOOD = {
         "class Short:\n"
         "    def __init__(self, a: int, b: int, c: int = ...) -> None: ...\n"
     ),
-    "src/doppler/examples/a_demo.py": '# 934\ntext = "934"\nn = 128\n',
+    "src/doppler/examples/a_demo.py": '# 934\ntext = "934"\nn = 128\n'
+    # An f-string in another: text on every version of Python.
+    "s = f\"934 {f'{n}'} {f'{n} 934'} 934\"\n",
     "docs/guide/a.md": "It is 934.\n\n```python\nn = 1023\n```\n",
     "example-projects/README.md": "all\n",
     "example-projects/one/README.md": "make\n",

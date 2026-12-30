@@ -135,16 +135,16 @@ def common(v: float) -> bool:
 def python_code(text: str) -> str:
     """Python with comments and strings blanked, line for line."""
     lines = [list(x) for x in text.splitlines(keepends=True)]
-    start = (0, 0)
+    starts: list[tuple[int, int]] = []  # of the f-strings open here
     try:
         for tok in tokenize.generate_tokens(io.StringIO(text).readline):
             name = tokenize.tok_name[tok.type]
             if name == "FSTRING_START":
-                start = tok.start
+                starts.append(tok.start)
             if name in ("COMMENT", "STRING", "FSTRING_END"):
                 (r0, c0), (r1, c1) = tok.start, tok.end
                 if name == "FSTRING_END":
-                    r0, c0 = start
+                    r0, c0 = starts.pop()
                 for r in range(r0, r1 + 1):
                     row = lines[r - 1]
                     a = c0 if r == r0 else 0

@@ -74,8 +74,8 @@ boundary is **byte-identical** to one large call.
 > `execute()` returns a fresh NumPy array that owns its memory and shares
 > nothing with the converter or with the next call's result, so a block can
 > be held across later `execute()`, `reset()` or `.rate` changes without a
-> copy. Pass `out=` (sized by `execute_max_out()`) to place the samples in a
-> buffer of your own instead.
+> copy. Pass `out=` (sized by `execute_max_out(len(x))`) to
+> place the samples in a buffer of your own instead.
 
 ```python
 import numpy as np

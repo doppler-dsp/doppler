@@ -865,6 +865,41 @@ dp_resamp_execute (dp_resamp_state_t *s, const float _Complex *in,
 }
 
 /* ------------------------------------------------------------------ */
+/* Room a block needs                                                  */
+/* ------------------------------------------------------------------ */
+
+size_t
+dp_resamp_execute_max_out (const dp_resamp_state_t *s, size_t num_in)
+{
+  if (num_in == 0u)
+    return 0u;
+  /* An increment of 0 is one whole period a tick (resamp_step_inc): one
+     output an input, on either path. */
+  const uint64_t inc = s->phase_inc;
+  if (inc == 0u)
+    return num_in;
+  if (s->upsample)
+    {
+      /* The ticks that load num_in inputs: ceil (num_in * 2^32 / inc), the
+         count from phase 0. A later phase is nearer its next load, so it
+         emits no more. Divided in two steps, to stay inside 64 bits. */
+      const uint64_t whole = num_in / inc;
+      const uint64_t part  = (num_in % inc) << 32;
+      if (whole >= UINT32_MAX)
+        return SIZE_MAX;
+      const uint64_t n
+          = (whole << 32) + part / inc + (uint64_t)(part % inc != 0u);
+      return n > SIZE_MAX ? SIZE_MAX : (size_t)n;
+    }
+  /* The decimator stops offering input once `out` is full, so the last input
+     needs a place free whether or not it emits: the most the inputs before it
+     can emit, which is from the last phase before a wrap, and one more. */
+  const uint64_t m   = (uint64_t)num_in - 1u;
+  const uint64_t top = UINT32_MAX;
+  return (size_t)((m >> 32) * inc + (((m & top) * inc + top) >> 32) + 1u);
+}
+
+/* ------------------------------------------------------------------ */
 /* execute_ctrl_push — the same rule, with the rate steered per input  */
 /* ------------------------------------------------------------------ */
 /*

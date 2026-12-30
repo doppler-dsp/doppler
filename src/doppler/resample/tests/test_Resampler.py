@@ -284,7 +284,7 @@ class TestOutParam:
     def test_execute_out_writes_into_callers_buffer(self):
         r = Resampler(1.0)
         x = _ones(64)
-        out = np.zeros(max(r.execute_max_out(), len(x)), dtype=np.complex64)
+        out = np.zeros(r.execute_max_out(len(x)), dtype=np.complex64)
         y = r.execute(x, out=out)
         assert np.shares_memory(y, out)
 
@@ -314,7 +314,7 @@ class TestOutParam:
         r = Resampler(1.0)
         r.destroy()
         with pytest.raises(RuntimeError, match="destroyed"):
-            r.execute_max_out()
+            r.execute_max_out(1)
 
     def test_execute_ctrl_max_out_after_destroy_raises(self):
         r = Resampler(1.0)
@@ -358,34 +358,26 @@ class TestContextManager:
             assert len(y) == 16
 
 
-@pytest.mark.parametrize("ctrl", [False, True])
-def test_consumed_says_where_to_resume(ctrl):
+def test_consumed_says_where_to_resume():
     """doppler#2643: at rate 2 a 50000-sample block owes ~100000 outputs,
-    more than the default buffer holds, and the call stops with input
-    unread. ``consumed`` says how much it took; re-offering the rest gives
-    exactly what one call with room for everything gives."""
+    more than execute_ctrl()'s default buffer holds, and the call stops with
+    input unread. ``consumed`` says how much it took; re-offering the rest
+    gives exactly what one call with room for everything gives."""
     rng = np.random.default_rng(5)
     n = 50000
     x = (rng.standard_normal(n) + 1j * rng.standard_normal(n)).astype(
         np.complex64
     )
 
-    def run(r, xs):
-        return r.execute_ctrl(xs, np.zeros(len(xs))) if ctrl else r.execute(xs)
-
     whole = Resampler(rate=2.0)
     big = np.empty(2 * n + 4, dtype=np.complex64)
-    ref = np.array(
-        whole.execute_ctrl(x, np.zeros(n), out=big)
-        if ctrl
-        else whole.execute(x, out=big)
-    )
+    ref = np.array(whole.execute_ctrl(x, np.zeros(n), out=big))
     assert whole.consumed == n
 
     r = Resampler(rate=2.0)
     parts, off = [], 0
     while off < n:
-        parts.append(np.array(run(r, x[off:])))
+        parts.append(r.execute_ctrl(x[off:], np.zeros(n - off)))
         assert 0 < r.consumed <= n - off
         off += r.consumed
     assert len(parts) > 1  # the default buffer did stop early
@@ -510,3 +502,35 @@ def test_the_pair_refuses_a_short_ctrl() -> None:
     r = Resampler(rate=0.73, bank=_BANK, dbank=_DBANK)
     with pytest.raises(ValueError, match="ctrl must be at least as long"):
         r.execute_ctrl_pair(_X, _CTRL[:-1])
+
+
+class TestLongBlock:
+    @pytest.mark.parametrize("rate", [0.1, 0.9, 1.0, 1.711, 2.0, 4.0])
+    def test_a_block_of_any_length_returns_everything(self, rate):
+        # 300,001 samples whole, and in blocks around the 65,536 the output
+        # buffer was once sized for: at 1.711 the whole block and the blocks
+        # of 65,536 lost the end of their output (#2660).
+        rng = np.random.default_rng(1)
+        x = rng.standard_normal(600_002, np.float32).view(np.complex64)
+
+        def in_blocks(n):
+            r, y = Resampler(rate), []
+            for i in range(0, len(x), n):
+                y.append(r.execute(x[i : i + n]))
+                assert r.consumed == len(x[i : i + n])
+            return np.concatenate(y)
+
+        small = in_blocks(777)
+        assert len(small) >= int(len(x) * rate) - 1
+        for n in (4096, 65536, len(x)):
+            np.testing.assert_array_equal(in_blocks(n), small)
+
+    @pytest.mark.parametrize("rate", [0.1, 0.9, 1.0, 1.711, 2.0])
+    def test_one_out_buffer_serves_every_block(self, rate):
+        x = _ones(1001)
+        r, ref = Resampler(rate), Resampler(rate)
+        out = np.zeros(r.execute_max_out(len(x)), dtype=np.complex64)
+        for n in (1001, 1, 0, 7, 1000, 1001, 1001):
+            y = r.execute(x[:n], out=out)
+            assert r.consumed == n
+            np.testing.assert_array_equal(y, ref.execute(x[:n]))

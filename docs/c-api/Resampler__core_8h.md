@@ -67,7 +67,7 @@ _Continuously-variable polyphase resampler, CF32 IQ._ [More...](#detailed-descri
 |  size\_t | [**dp\_Resampler\_execute\_ctrl\_max\_out**](#function-dp_resampler_execute_ctrl_max_out) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_Output-capacity hint for_ [_**dp\_Resampler\_execute\_ctrl()**_](Resampler__core_8h.md#function-dp_resampler_execute_ctrl) _._ |
 |  int64\_t | [**dp\_Resampler\_execute\_ctrl\_pair**](#function-dp_resampler_execute_ctrl_pair) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state, const float \_Complex \* x, size\_t x\_len, const double \* ctrl, size\_t ctrl\_len, float \_Complex \* out, float \_Complex \* out1, uint32\_t \* out2, size\_t max\_out) <br>[_**dp\_Resampler\_execute\_ctrl()**_](Resampler__core_8h.md#function-dp_resampler_execute_ctrl) _, also returning each output's second-bank value and the arm both were read at (_[_**dp\_resamp\_execute\_ctrl\_pair()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_pair) _)._ |
 |  size\_t | [**dp\_Resampler\_execute\_ctrl\_pair\_max\_out**](#function-dp_resampler_execute_ctrl_pair_max_out) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_Output-capacity hint for_ [_**dp\_Resampler\_execute\_ctrl\_pair()**_](Resampler__core_8h.md#function-dp_resampler_execute_ctrl_pair) _._ |
-|  size\_t | [**dp\_Resampler\_execute\_max\_out**](#function-dp_resampler_execute_max_out) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_Output-capacity hint for_ [_**dp\_Resampler\_execute()**_](Resampler__core_8h.md#function-dp_resampler_execute) _._ |
+|  size\_t | [**dp\_Resampler\_execute\_max\_out**](#function-dp_resampler_execute_max_out) ([**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state, size\_t x\_len) <br>_Samples to allocate for one execute() of x\_len inputs._  |
 |  double | [**dp\_Resampler\_get\_actual\_rate**](#function-dp_resampler_get_actual_rate) (const [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_The output-to-input rate execute() really runs at (_ [_**dp\_resamp\_get\_actual\_rate()**_](resamp__core_8h.md#function-dp_resamp_get_actual_rate) _)._ |
 |  size\_t | [**dp\_Resampler\_get\_consumed**](#function-dp_resampler_get_consumed) (const [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_Input samples the last execute() or execute\_ctrl() took._  |
 |  double | [**dp\_Resampler\_get\_ctrl\_acc**](#function-dp_resampler_get_ctrl_acc) (const [**dp\_Resampler\_state\_t**](Resampler__core_8h.md#typedef-dp_resampler_state_t) \* state) <br>_The control accumulator's fractional phase, in [0, 1)._  |
@@ -130,7 +130,7 @@ dp_Resampler_destroy(r);
 
 
 
-Output buffer sizing: execute: allocate [**dp\_Resampler\_execute\_max\_out()**](Resampler__core_8h.md#function-dp_resampler_execute_max_out) samples. execute\_ctrl: same. 
+Output buffer sizing: execute: allocate dp\_Resampler\_execute\_max\_out(r, x\_len) samples. execute\_ctrl: [**dp\_Resampler\_execute\_ctrl\_max\_out()**](Resampler__core_8h.md#function-dp_resampler_execute_ctrl_max_out) samples; a steered rate can fill them first, and [**dp\_Resampler\_get\_consumed()**](Resampler__core_8h.md#function-dp_resampler_get_consumed) then says where to resume. 
 
 
     
@@ -352,7 +352,7 @@ size_t dp_Resampler_execute (
 * `state` Pointer to a valid dp\_Resampler\_state\_t. 
 * `x` CF32 input samples. 
 * `x_len` Number of input samples. 
-* `out` Output buffer; must hold at least DP\_RESAMPLER\_MAX\_OUT samples. 
+* `out` Output buffer; [**dp\_Resampler\_execute\_max\_out()**](Resampler__core_8h.md#function-dp_resampler_execute_max_out) samples hold the whole block's output. 
 * `max_out` Capacity of `out` in elements. Emission stops there, so the return value is the number actually written. 
 
 
@@ -570,13 +570,17 @@ Always DP\_RESAMPLER\_MAX\_OUT.
 
 ### function dp\_Resampler\_execute\_max\_out 
 
-_Output-capacity hint for_ [_**dp\_Resampler\_execute()**_](Resampler__core_8h.md#function-dp_resampler_execute) _._
+_Samples to allocate for one execute() of x\_len inputs._ 
 ```C++
 size_t dp_Resampler_execute_max_out (
-    dp_Resampler_state_t * state
+    dp_Resampler_state_t * state,
+    size_t x_len
 ) 
 ```
 
+
+
+With this much room a call takes the whole block. A buffer sized once serves every block up to that length, whatever came before it, until the rate changes.
 
 
 
@@ -584,16 +588,23 @@ size_t dp_Resampler_execute_max_out (
 **Parameters:**
 
 
-* `state` Unused. 
+* `state` Pointer to a valid dp\_Resampler\_state\_t. 
+* `x_len` Input samples of the longest block. 
 
 
 
 **Returns:**
 
-Always DP\_RESAMPLER\_MAX\_OUT. 
+Output capacity in samples, at most one more than a block can write; 0 for an empty block.
 
 
 
+```C++
+>>> from doppler.resample import Resampler
+>>> Resampler(rate=2.0).execute_max_out(1000)
+2000
+```
+ 
 
 
         
@@ -666,7 +677,7 @@ size_t dp_Resampler_get_consumed (
 
 
 
-Both calls stop when `out` is full and leave the rest of the input unread rather than dropping it. Python's default buffer is DP\_RESAMPLER\_MAX\_OUT, or len(x) if larger, so at a rate above 1 a long block  or any block a steered rate stretches  fills it before the input runs out. Equal to the input length when everything fit; otherwise offer `x[consumed:]` (and `ctrl[consumed:]`) to the next call and the output resumes bit-exact (doppler#2643). 0 after create and reset; a call refused for a short `ctrl` leaves it unchanged.
+Both calls stop when `out` is full and leave the rest of the input unread rather than dropping it. Python's execute() makes room for the whole block. Its execute\_ctrl() cannot know the steered rate, and has room for DP\_RESAMPLER\_MAX\_OUT samples, or len(x) if larger: a long block above rate 1 fills that before the input runs out. Equal to the input length when everything fit; otherwise offer `x[consumed:]` (and `ctrl[consumed:]`) to the next call and the output resumes bit-exact (doppler#2643). 0 after create and reset; a call refused for a short `ctrl` leaves it unchanged.
 
 
 
@@ -1168,7 +1179,7 @@ Size in bytes of the blob [**dp\_Resampler\_get\_state()**](Resampler__core_8h.m
 
 
 
-Output capacity, in samples, the binding pre-allocates for one call (returned by both \*\_max\_out() hints). 
+Output capacity, in samples, the binding pre-allocates for one execute\_ctrl() or execute\_ctrl\_pair() call. 
 
 
         

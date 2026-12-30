@@ -1010,7 +1010,8 @@ int dp_RateConverter_set_state (dp_RateConverter_state_t *s, const void *blob);
  * @param in       CF32 input block.
  * @param n_in     Number of input samples.
  * @param out      Output buffer; must hold at least max_out samples.
- * @param max_out  Capacity of out in samples.
+ * @param max_out  Capacity of out in samples;
+ *                 dp_RateConverter_execute_max_out() is enough for n_in.
  * @return         CF32 output array; length is approximately n_in * rate.
  *
  * @code
@@ -1027,15 +1028,26 @@ size_t dp_RateConverter_execute (dp_RateConverter_state_t *s,
                               float _Complex *out, size_t max_out);
 
 /**
- * @brief Upper bound on execute output for a standard 65536-sample block.
+ * @brief Samples to allocate for one execute() of x_len inputs.
  *
- * Returns (size_t)(65536 * max(rate, 1.0)) + 2.  The Python extension uses
- * this to pre-allocate the output buffer on the first execute call.
+ * With this much room a call converts the whole block; with less, the rest
+ * of the block's output is lost. A buffer sized once serves every block up to
+ * that length until the rate changes. On a matched converter, ask again after
+ * a steered call: it can leave a sample whose output the next block gives. It
+ * is counted through the stages the converter runs.
  *
- * @param s  Pointer to a valid dp_RateConverter_state_t.
- * @return Output capacity in samples.
+ * @param s      Pointer to a valid dp_RateConverter_state_t.
+ * @param x_len  Input samples of the longest block.
+ * @return Output capacity in samples; 0 for an empty block.
+ *
+ * @code
+ * >>> from doppler.resample import RateConverter
+ * >>> RateConverter(rate=2.0).execute_max_out(1000)
+ * 2000
+ * @endcode
  */
-size_t dp_RateConverter_execute_max_out (dp_RateConverter_state_t *s);
+size_t dp_RateConverter_execute_max_out (dp_RateConverter_state_t *s,
+                                      size_t x_len);
 
 /**
  * @brief Output-capacity hint for the block control form.

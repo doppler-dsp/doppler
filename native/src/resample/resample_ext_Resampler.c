@@ -134,15 +134,23 @@ ResamplerObj_init (ResamplerObject *self, PyObject *args, PyObject *kwds)
 }
 
 static PyObject *
-ResamplerObj_execute_max_out (ResamplerObject *self,
-                              PyObject        *Py_UNUSED (ignored))
+ResamplerObj_execute_max_out (ResamplerObject *self, PyObject *args)
 {
   if (!self->handle)
     {
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  return PyLong_FromSize_t (dp_Resampler_execute_max_out (self->handle));
+  Py_ssize_t x_len = 0;
+  if (!PyArg_ParseTuple (args, "n", &x_len))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromSize_t (
+      dp_Resampler_execute_max_out (self->handle, (size_t)x_len));
 }
 
 static PyObject *
@@ -198,10 +206,9 @@ ResamplerObj_execute (ResamplerObject *self, PyObject *args, PyObject *kwds)
           PyErr_SetString (PyExc_RuntimeError, "destroyed");
           return NULL;
         }
-      size_t _omax    = dp_Resampler_execute_max_out (self->handle);
-      size_t _min_cap = _omax > (size_t)PyArray_SIZE (x_arr)
-                            ? _omax
-                            : ((size_t)PyArray_SIZE (x_arr));
+      size_t _omax = dp_Resampler_execute_max_out (
+          self->handle, (size_t)PyArray_SIZE (x_arr));
+      size_t _min_cap = _omax;
       if (_cap < _min_cap)
         {
           PyErr_Format (PyExc_ValueError, "out has %zu elements, need >= %zu",
@@ -254,9 +261,9 @@ ResamplerObj_execute (ResamplerObject *self, PyObject *args, PyObject *kwds)
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
-  size_t _cap  = dp_Resampler_execute_max_out (self->handle);
-  if (!_cap || _cap < _need)
-    _cap = _need;
+  size_t _cap  = dp_Resampler_execute_max_out (self->handle,
+                                               (size_t)PyArray_SIZE (x_arr));
+  (void)_need;
   size_t _adim_need = (size_t)(_cap);
   if (_adim_need > (size_t)NPY_MAX_INTP)
     {
@@ -954,7 +961,8 @@ static PyMethodDef ResamplerObj_methods[] = {
     "x : npt.NDArray[np.complex64]\n"
     "    CF32 input samples.\n"
     "out : npt.NDArray[np.complex64] | None\n"
-    "    Output buffer; must hold at least DP_RESAMPLER_MAX_OUT samples.\n"
+    "    Output buffer; dp_Resampler_execute_max_out() samples hold the\n"
+    "    whole block's output.\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -972,15 +980,31 @@ static PyMethodDef ResamplerObj_methods[] = {
     ">>> y = r.execute(np.zeros(128, dtype=np.complex64))\n"
     ">>> y.shape, y.dtype\n"
     "((256,), dtype('complex64'))\n" },
-  { "execute_max_out", (PyCFunction)ResamplerObj_execute_max_out, METH_NOARGS,
-    "execute_max_out() -> int\n"
+  { "execute_max_out", (PyCFunction)ResamplerObj_execute_max_out, METH_VARARGS,
+    "execute_max_out(x_len) -> int\n"
     "\n"
-    "Output-capacity hint for dp_Resampler_execute().\n"
+    "Samples to allocate for one execute() of x_len inputs.\n"
+    "\n"
+    "With this much room a call takes the whole block. A buffer sized once\n"
+    "serves every block up to that length, whatever came before it, until\n"
+    "the rate changes.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "x_len : int\n"
+    "    Input samples of the longest block.\n"
     "\n"
     "Returns\n"
     "-------\n"
     "int\n"
-    "    Always DP_RESAMPLER_MAX_OUT.\n" },
+    "    Output capacity in samples, at most one more than a block can\n"
+    "    write; 0 for an empty block.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.resample import Resampler\n"
+    ">>> Resampler(rate=2.0).execute_max_out(1000)\n"
+    "2000\n" },
   { "execute_ctrl", (PyCFunction)(void *)ResamplerObj_execute_ctrl,
     METH_VARARGS | METH_KEYWORDS,
     "execute_ctrl(x, ctrl, out) -> ndarray\n"

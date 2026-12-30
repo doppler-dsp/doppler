@@ -294,9 +294,7 @@ def test_cross_rate_blob_is_refused(src_rate, dst_rate):
 def test_execute_out_writes_into_callers_buffer():
     rc = RateConverter(0.5)
     x = _dc(256)
-    out = np.zeros(
-        max(rc.execute_max_out(), int(len(x) * 0.5) + 4), dtype=np.complex64
-    )
+    out = np.zeros(rc.execute_max_out(len(x)), dtype=np.complex64)
     y = rc.execute(x, out=out)
     assert np.shares_memory(y, out)
     assert len(y) == 128
@@ -318,7 +316,7 @@ def test_execute_max_out_after_destroy_raises():
     rc = RateConverter(0.5)
     rc.destroy()
     with pytest.raises(RuntimeError, match="destroyed"):
-        rc.execute_max_out()
+        rc.execute_max_out(1)
 
 
 def test_execute_returned_view_survives_rate_change():
@@ -830,3 +828,51 @@ def test_matched_arms_choose_the_bank():
     assert power["symbol"] < 0.5
     with pytest.raises(ValueError, match="arms must be one of"):
         MatchedRateConverter(pulse="iandd", pulse_sps=4, arms="optimum")
+
+
+# One block and the same input in small ones: the converter's own rates below
+# and above 1, one plan of every kind (halfbands, CIC with a residual stage,
+# the resampler alone).
+_BLOCK_RATES = [1 / 200, 0.1, 0.125, 0.25, 0.5, 0.9, 1.0, 1.711, 2.0, 4.0]
+
+
+def _in_blocks(rc, x, n):
+    return np.concatenate(
+        [rc.execute(x[i : i + n]) for i in range(0, len(x), n)]
+    )
+
+
+def _every_split_agrees(make, rate):
+    # 300,001 samples whole, and in blocks around the 65,536 the output
+    # buffer was once sized for: at 1.711 the whole block and the blocks of
+    # 65,536 lost the end of their output (#2660).
+    rng = np.random.default_rng(1)
+    x = rng.standard_normal(600_002, np.float32).view(np.complex64)
+    small = _in_blocks(make(), x, 777)
+    assert len(small) >= int(len(x) * rate) - 1
+    for n in (4096, 65536, len(x)):
+        np.testing.assert_array_equal(_in_blocks(make(), x, n), small)
+
+
+@pytest.mark.parametrize("rate", _BLOCK_RATES)
+def test_a_block_of_any_length_returns_everything(rate):
+    _every_split_agrees(lambda: RateConverter(rate), rate)
+
+
+@pytest.mark.parametrize("pulse", ["rrc", "iandd"])
+@pytest.mark.parametrize("rate", [0.1, 0.5, 1.711])
+def test_a_matched_block_of_any_length_returns_everything(pulse, rate):
+    _every_split_agrees(
+        lambda: MatchedRateConverter(rate, pulse=pulse, pulse_sps=4.0), rate
+    )
+
+
+@pytest.mark.parametrize("rate", _BLOCK_RATES)
+def test_one_out_buffer_serves_every_block(rate):
+    # Sized once, before the first block; no block may outgrow it.
+    x = _dc(1001)
+    rc, ref = RateConverter(rate), RateConverter(rate)
+    out = np.zeros(rc.execute_max_out(len(x)), dtype=np.complex64)
+    for n in (1001, 1, 0, 7, 1000, 1001, 1001):
+        y = rc.execute(x[:n], out=out)
+        np.testing.assert_array_equal(y, ref.execute(x[:n]))

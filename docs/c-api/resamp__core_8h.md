@@ -70,6 +70,7 @@ _Continuously-variable polyphase resampler for CF32 IQ._ [More...](#detailed-des
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_push**](#function-dp_resamp_execute_ctrl_push) ([**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, float \_Complex x, double ctrl, float \_Complex \* out, size\_t max\_out) <br>_Push one input at an instantaneous rate deviation; emit any outputs._  |
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_push\_pair**](#function-dp_resamp_execute_ctrl_push_pair) ([**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, float \_Complex x, double ctrl, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, size\_t max\_out) <br>[_**dp\_resamp\_execute\_ctrl\_push()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push) _, also returning each output's second-bank value and the arm both were read at._ |
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_push\_pos**](#function-dp_resamp_execute_ctrl_push_pos) ([**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, float \_Complex x, double ctrl, float \_Complex \* out, double \* pos, size\_t max\_out) <br>[_**dp\_resamp\_execute\_ctrl\_push()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push) _, also returning where each output sits on the input timeline._ |
+|  size\_t | [**dp\_resamp\_execute\_max\_out**](#function-dp_resamp_execute_max_out) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, size\_t num\_in) <br>_Room_ [_**dp\_resamp\_execute()**_](resamp__core_8h.md#function-dp_resamp_execute) _needs to take a whole block._ |
 |  double | [**dp\_resamp\_get\_actual\_rate**](#function-dp_resamp_get_actual_rate) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_The output/input rate_ [_**dp\_resamp\_execute()**_](resamp__core_8h.md#function-dp_resamp_execute) _really runs at._ |
 |  double | [**dp\_resamp\_get\_ctrl\_acc**](#function-dp_resamp_get_ctrl_acc) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_The control accumulator's fractional phase, in [0, 1)._  |
 |  double | [**dp\_resamp\_get\_ctrl\_lead**](#function-dp_resamp_get_ctrl_lead) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_Where the next steered output sits, in input intervals past the newest input the delay line holds._  |
@@ -694,6 +695,45 @@ What it is for: a timing loop's strobe placed on its input clock (doppler#3177).
 **Returns:**
 
 Number of outputs emitted. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_resamp\_execute\_max\_out 
+
+_Room_ [_**dp\_resamp\_execute()**_](resamp__core_8h.md#function-dp_resamp_execute) _needs to take a whole block._
+```C++
+size_t dp_resamp_execute_max_out (
+    const dp_resamp_state_t * state,
+    size_t num_in
+) 
+```
+
+
+
+With this much room a call takes all of `num_in`, whatever the phase the calls before it left, so a buffer sized once serves every block up to `num_in` until the rate changes. It is counted from the step the phase really advances by, so it is at most one more than a block can write.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `num_in` Input samples of the block. 
+
+
+
+**Returns:**
+
+Capacity in samples: 0 for an empty block, SIZE\_MAX where the count does not fit a size\_t. 
 
 
 

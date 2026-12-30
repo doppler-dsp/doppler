@@ -87,7 +87,7 @@ _Optimal-speed rate conversion cascade._ [More...](#detailed-description)
 |  size\_t | [**dp\_RateConverter\_execute\_ctrl\_push\_max\_out**](#function-dp_rateconverter_execute_ctrl_push_max_out) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Output bound for ONE pushed input._  |
 |  size\_t | [**dp\_RateConverter\_execute\_ctrl\_push\_pair**](#function-dp_rateconverter_execute_ctrl_push_pair) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, float \_Complex x, double ctrl, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, double \* cu, size\_t max\_out, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_RateConverter\_execute\_ctrl\_push\_tap()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_tap) _, also returning each output's derivative-bank value, its arm and the factor to the unit-noise arm: what the derivative-bank detector reads._ |
 |  size\_t | [**dp\_RateConverter\_execute\_ctrl\_push\_tap**](#function-dp_rateconverter_execute_ctrl_push_tap) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, float \_Complex x, double ctrl, float \_Complex \* out, size\_t max\_out, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_RateConverter\_execute\_ctrl\_push()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push) _, also emitting the PRE-TERMINAL sample — the cascade's output after every integer stage and after the AGC, but before the terminal matched filter._ |
-|  size\_t | [**dp\_RateConverter\_execute\_max\_out**](#function-dp_rateconverter_execute_max_out) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Upper bound on execute output for a standard 65536-sample block._  |
+|  size\_t | [**dp\_RateConverter\_execute\_max\_out**](#function-dp_rateconverter_execute_max_out) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, size\_t x\_len) <br>_Samples to allocate for one execute() of x\_len inputs._  |
 |  double | [**dp\_RateConverter\_gain**](#function-dp_rateconverter_gain) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The cascade's response to a constant input, from its stages' own coefficients — computed, never measured._  |
 |  double | [**dp\_RateConverter\_get\_bank\_sps**](#function-dp_rateconverter_get_bank_sps) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Samples per symbol on the terminal stage's grid — the rate the pre-terminal tap runs at._  |
 |  uint32\_t | [**dp\_RateConverter\_get\_cic\_headroom\_bits**](#function-dp_rateconverter_get_cic_headroom_bits) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The headroom this converter gives its CIC stages, in bits._  |
@@ -729,7 +729,7 @@ size_t dp_RateConverter_execute (
 * `in` CF32 input block. 
 * `n_in` Number of input samples. 
 * `out` Output buffer; must hold at least max\_out samples. 
-* `max_out` Capacity of out in samples. 
+* `max_out` Capacity of out in samples; [**dp\_RateConverter\_execute\_max\_out()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_max_out) is enough for n\_in. 
 
 
 
@@ -1074,16 +1074,17 @@ Number of terminal outputs written, as the non-tap form.
 
 ### function dp\_RateConverter\_execute\_max\_out 
 
-_Upper bound on execute output for a standard 65536-sample block._ 
+_Samples to allocate for one execute() of x\_len inputs._ 
 ```C++
 size_t dp_RateConverter_execute_max_out (
-    dp_RateConverter_state_t * s
+    dp_RateConverter_state_t * s,
+    size_t x_len
 ) 
 ```
 
 
 
-Returns (size\_t)(65536 \* max(rate, 1.0)) + 2. The Python extension uses this to pre-allocate the output buffer on the first execute call.
+With this much room a call converts the whole block; with less, the rest of the block's output is lost. A buffer sized once serves every block up to that length until the rate changes. On a matched converter, ask again after a steered call: it can leave a sample whose output the next block gives. It is counted through the stages the converter runs.
 
 
 
@@ -1092,15 +1093,22 @@ Returns (size\_t)(65536 \* max(rate, 1.0)) + 2. The Python extension uses this t
 
 
 * `s` Pointer to a valid [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md). 
+* `x_len` Input samples of the longest block. 
 
 
 
 **Returns:**
 
-Output capacity in samples. 
+Output capacity in samples; 0 for an empty block.
 
 
 
+```C++
+>>> from doppler.resample import RateConverter
+>>> RateConverter(rate=2.0).execute_max_out(1000)
+2000
+```
+ 
 
 
         

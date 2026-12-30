@@ -127,8 +127,9 @@ for block in iq_stream:        # CF32 blocks, any length
 >
 > The returned array shares nothing with the converter or with any other
 > call's result, so it survives the next `execute()`, `reset()` and a change
-> of `.rate` without a copy. Pass `out=` (sized by `execute_max_out()`) to
-> write into a buffer of your own instead. This is the convention for every
+> of `.rate` without a copy. Pass `out=` (sized by
+> `execute_max_out(len(x))` for the longest block) to write into a buffer of
+> your own instead. This is the convention for every
 > `variable_output` execute in doppler (`Resampler`, `FIR`, the DDC chain, …).
 
 ### Serializable state — elastic resume
@@ -242,6 +243,14 @@ quite the `r.rate` you asked for. Near rate 1 they differ by a few parts in
 it, 2 parts in 10^8 at rate 0.01. Use `actual_rate` to place an output on the
 input in a stream that runs for minutes:
 `k / r.actual_rate - r.execute_delay`.
+
+`execute` returns all of a block's output, however long the block. To reuse a
+buffer of your own, size it once for your longest block:
+
+```python
+out = np.empty(r.execute_max_out(len(x)), dtype=np.complex64)
+y = r.execute(x, out=out)  # y is a view of out
+```
 
 ### Rate-controlled resampling (FM/Doppler correction)
 

@@ -66,9 +66,11 @@ that way, and `-fsyntax-only` passed it. So every header that parses is
 read a second time by clang++'s AST dump, and any function declared at
 file scope -- outside every `extern "C"` block -- that is neither `static`
 nor `inline` is a fault, named with the header that declares it (the one
-showing it whose own includes do not). No list: the correct count is zero
-and it is zero. A `static` or `inline` body is compiled into the caller,
-so its linkage cannot fail a link.
+showing it whose own includes do not). Each read also has to find one such
+function the gate declares itself, so a clang++ whose dump it cannot read
+fails instead of passing everything (doppler#4261). No list: the correct
+count is zero and it is zero. A `static` or `inline` body is compiled into
+the caller, so its linkage cannot fail a link.
 
 What a parse cannot see: whether an owner fits
 ----------------------------------------------
@@ -222,14 +224,22 @@ def first_error(cxx: str, std: str, inc: pathlib.Path, header: str) -> str:
 #: one to define.
 _TOP_FN = re.compile(
     r"^[|`]-FunctionDecl .* (?<!operator )(\w+) "
-    r"'[^']*'(?::'[^']*')?((?: [a-z_]+)*)$"
+    r"'[^']*'(?::'[^']*')?((?: [a-z_-]+)*)$"
 )
+
+#: A function of the gate's own, declared the wrong way after every include.
+#: The dump is meant for people and changes between clang versions: clang 23
+#: added a word the pattern above did not take, and the read found nothing in
+#: any header (doppler#4261). Where this one is not found, nothing is proven.
+_CANARY = "dp_cxx_headers_canary"
 
 
 def cxx_linkage(
     cxx: str, std: str, inc: pathlib.Path, header: str
 ) -> set[str]:
     """The functions *header* (and what it includes) gives C++ linkage.
+
+    ``_CANARY`` is among them, or this clang++'s output cannot be read.
 
     Read off clang++'s AST dump of a translation unit holding only the
     include: a function declared at file scope that is neither ``static``
@@ -249,7 +259,7 @@ def cxx_linkage(
             f"-I{inc}",
             "-",
         ],
-        input=f'#include "{header}"\n',
+        input=f'#include "{header}"\nint {_CANARY} (void);\n',
         capture_output=True,
         text=True,
         check=False,
@@ -486,8 +496,17 @@ def main(argv: list[str] | None = None) -> int:
 
         with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
             got = dict(pool.map(linkage, parsing))
+        blind = sorted(n for n, fns in got.items() if _CANARY not in fns)
+        if blind:
+            problems.append(
+                f"the linkage read cannot read {clang}'s output: it does not "
+                f"find the function the gate declares itself, with {blind[0]} "
+                f"and {len(blind) - 1} more. It has not run, so it has not "
+                "passed"
+            )
         shown: dict[str, set[str]] = {}
         for name, fns in got.items():
+            fns.discard(_CANARY)
             for fn in fns:
                 shown.setdefault(fn, set()).add(name)
         for fn, hdr in sorted(

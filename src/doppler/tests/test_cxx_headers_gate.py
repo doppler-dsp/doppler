@@ -122,6 +122,35 @@ def test_a_cxx_header_is_read_too(tmp_path: Path) -> None:
 
 
 @needs_cxx
+@pytest.mark.parametrize(
+    ("edit", "says"),
+    [
+        # clang 23 ends the line of a function with its linkage.
+        ("/FunctionDecl/s/$/ external-linkage/", "`dp_f` is declared outside"),
+        # A dump nobody has seen yet must not read as "nothing found".
+        ("s/FunctionDecl/FuncDecl/", "cannot read"),
+    ],
+)
+def test_the_linkage_read_reads_this_clang_or_fails(
+    tmp_path: Path, edit: str, says: str
+) -> None:
+    """clang++'s dump is not a stable format (doppler#4261)."""
+    clang = tmp_path / "bin" / "clang++"
+    clang.parent.mkdir()
+    clang.write_text(
+        "#!/bin/bash\nset -o pipefail\n"
+        f"{shutil.which('clang++')} \"$@\" | sed '{edit}'\n",
+        encoding="utf-8",
+    )
+    clang.chmod(0o755)
+    both = ("--cxx", "g++", "--cxx", str(clang))
+    bad = {"doppler/good.h": _GOOD, "doppler/f.h": "int dp_f (int);\n"}
+    r = _run(tmp_path, bad, "", *both)
+    assert r.returncode == 1, r.stdout
+    assert says in r.stdout
+
+
+@needs_cxx
 def test_every_object_with_a_destroy_can_be_owned(tmp_path: Path) -> None:
     """An object `dp_own.hpp` does not fit is named, with its function."""
     own = (REPO / "native/inc/doppler/dp_own.hpp").read_text(encoding="utf-8")

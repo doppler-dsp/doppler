@@ -463,13 +463,13 @@ adr_rate_why (double rate_hz_s, double most_hz_s, bool pooled, bool refine)
 /* The same when the caller gave none, and the rate chose it. */
 #define ADR_FLOOR_WHY                                                         \
   "symbol_rate is %.6g symbols/s, too low for the carrier lock at its CCSDS " \
-  "415 floor of %.1f dB-Hz: raise it, or give a higher cn0_dbhz"
+  "415 floor of %.1f dB-Hz: give a higher cn0_dbhz, or raise it"
 #define ADR_FLOOR_FINE_WHY                                                    \
   "symbol_rate is %.6g symbols/s, too low for the fine estimate at its "      \
-  "CCSDS 415 floor of %.1f dB-Hz: raise it, or give a higher cn0_dbhz"
+  "CCSDS 415 floor of %.1f dB-Hz: give a higher cn0_dbhz, or raise it"
 #define ADR_FLOOR_RATE_WHY                                                    \
   "symbol_rate is %.6g symbols/s, too low for a doppler_rate of %.6g Hz/s "   \
-  "at its CCSDS 415 floor of %.1f dB-Hz: raise it, or give a higher cn0_dbhz"
+  "at its CCSDS 415 floor of %.1f dB-Hz: give a higher cn0_dbhz, or raise it"
 #define ADR_CN0_NAN "cn0_dbhz is %g and must be a finite number of dB-Hz"
 
 /* A design C/N0 any of these receivers can be tried at: the CCSDS 415 floor

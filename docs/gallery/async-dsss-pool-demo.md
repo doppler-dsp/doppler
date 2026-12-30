@@ -41,11 +41,13 @@ idle, and the search seeds it again.
     the signals already held. That is inside the limit the design declares for
     emitters on different carriers, 17 dB
     ([the design, §8.2](../design/async-dsss-receiver.md#82-the-near-far-limit-declared)).
-    D's frames are read too, though some fail their check: 4 of 10 were good in this
-    run.
+    D's frames are read too, 3 of 8 in this run: about 1 % of its bits are wrong,
+    these frames are sent without coding, and one wrong bit fails a frame.
 - **Each receiver gives its emitter's frames.** Every emitter sends its own data under
     its own spacecraft number. A good frame says whose it is, and holds what that
-    emitter sent at that time. The script prints how many were read.
+    emitter sent at that time. The script prints how many were read, out of those sent
+    whole after the receiver had the signal, and fails if more are missing than the
+    noise takes.
 
 This is one noise draw, seed 5.
 
@@ -53,7 +55,7 @@ This is one noise draw, seed 5.
 
 Each emitter is [`wfm.Synth`][doppler.wfm.Synth] in continuous DSSS mode, sending
 one [`Ccsds415Frame`][doppler.wfm.Ccsds415Frame] after another: each opens with 275
-symbols of code alone, and carries two octets of data, so many go by in a few seconds.
+symbols of code alone, and carries 16 octets of data.
 [`resample.RateConverter`][doppler.resample.RateConverter] takes it to the
 capture's rate, and [`impairment.DopplerChannel`][doppler.impairment.DopplerChannel]
 moves its carrier and its code together, climbing at the fastest rate the link

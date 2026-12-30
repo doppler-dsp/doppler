@@ -83,7 +83,6 @@ class Satellite(Emitter):
     def __init__(self, k, up_s, down_s, rows):
         self.name, a, b = chr(65 + k), rows[0], rows[-1]
         self.azimuth, self.elevation = a["az_deg"], a["el_deg"]
-        self.esn0_db = FLOOR_DB + (a["level_db"] + b["level_db"]) / 2
         self.span = int(np.ceil(up_s / PUSH_S)), int(down_s / PUSH_S)
         ppm = 1e6 / POINT.carrier_freq_hz
         rate = (b["residual_hz"] - a["residual_hz"]) / (b["t_s"] - a["t_s"])
@@ -92,8 +91,9 @@ class Satellite(Emitter):
             (a["residual_hz"] - rate * early) * ppm,
             rate * ppm,
             int((a["t_s"] - early) * FS),
+            self.span[1] * PUSH,
             k,
-            down_s - up_s + 3.0,
+            FLOOR_DB + (a["level_db"] + b["level_db"]) / 2,
         )
         here = self.span[0] * PUSH
         want = a["code_chips"] + POINT.chip_rate * here / FS
@@ -171,8 +171,9 @@ def check(rec, held, sats):
         assert on.sum(axis=1).max() == 1, f"{s.name}: held twice"
         first = int(np.flatnonzero(up.any(axis=1))[0])
         s.ready_s = (first + 1 - s.span[0]) * PUSH_S
-    for s, s.read in zip(sats, check_frames(rec["frames"], sats)):
-        s.of = s.read[-1] - s.read[0] + 1
+    counts = check_frames(rec["frames"], held, rec["usable"], sats)
+    for s, count in zip(sats, counts):
+        s.read, s.sent = count
 
 
 # --8<-- [end:validate]
@@ -189,7 +190,7 @@ def main(out_path: str = "async_dsss_pool_scene.png") -> None:
         print(
             f"{s.name}: {s.elevation:.0f} deg up, {s.esn0_db:.1f} dB, "
             f"usable after {s.ready_s:.2f} s, "
-            f"{len(s.read)} of {s.of} frames read"
+            f"{s.read} of {s.sent} frames read"
         )
     last = max(s.ready_s for s in sats)
     print(f"the last to be usable took {last:.2f} s")

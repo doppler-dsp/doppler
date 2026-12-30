@@ -835,17 +835,34 @@ Each is the full class with the point's numbers, byte for byte:
 `Ccsds415Frame`: the code-only gap, the acquisition and start sequences, and
 a transfer frame of `data_octets` octets. A continuous DSSS source takes it as
 its `frame=` and sends period after period, each with the next octets of its
-`data=`. The same object checks and reads what the receiver gives you:
+`data=`. The receiver finds the frames in what it tracks, checks them and hands
+you their data:
 
 ```python
-import numpy as np
-from doppler.wfm import Ccsds415Frame
+from doppler.ccsds import ccsds415_chip_rate
+from doppler.wfm import Ccsds415Frame, Synth
 
-frame = Ccsds415Frame(100)                         # 100 data octets a frame
-period = frame.bits(np.zeros(800, np.uint8))       # one period, as bits
-assert frame.crc_ok(period) == 1
-assert frame.read_field(period, "scid") == 42
+fs = 2 * ccsds415_chip_rate(2.2e9)
+data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+           data_code=code, frame=Ccsds415Frame(2), data=data)
+
+rx = Ccsds415Receiver(code, sample_rate=fs)
+rx.steps(tx.steps(int(0.9 * fs)))       # the first frame passes unseen
+for i in range(len(rx.frames())):
+    print(np.packbits(rx.frame_data(i)).tobytes())
+print(rx.good_frames, "good,", rx.bad_frames, "bad")
 ```
+
+```text
+b'CD'
+b'EF'
+b'GH'
+3 good, 0 bad
+```
+
+What each row says, the same calls on the pool, and what the counts leave out
+are in [Reading frames](reading-frames.md#frames-straight-from-a-receiver).
 
 `src/doppler/examples/ccsds415_frames.py` sends six frames in noise and reads
 back the four that arrive whole after the receiver has locked.

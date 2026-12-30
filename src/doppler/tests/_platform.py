@@ -21,10 +21,12 @@ Examples
 
 from __future__ import annotations
 
+import contextlib
 import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 from typing import Any
 
@@ -187,6 +189,124 @@ def press_ctrl_c(
         if master >= 0:
             os.close(master)
             os.close(slave)
+
+
+def type_at_console(
+    command: list[str], keys: list[tuple[float, bytes]]
+) -> int:
+    """Run ``command`` at a Windows pseudo-console, and type.
+
+    What a terminal window does with a key: Ctrl+C typed here ends a console
+    read, which the event that ``press_ctrl_c`` sends does not.
+
+    Parameters
+    ----------
+    command : list of str
+        The program and its arguments.
+    keys : list of (float, bytes)
+        What to type, each after so many seconds.
+
+    Returns
+    -------
+    int
+        The exit status, or -1 when it had to be ended, 8 s after the last key.
+    """
+    assert sys.platform == "win32"
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    size = ctypes.c_size_t()
+    k.InitializeProcThreadAttributeList(None, 1, 0, ctypes.byref(size))
+    attributes = ctypes.create_string_buffer(size.value)
+    k.InitializeProcThreadAttributeList(attributes, 1, 0, ctypes.byref(size))
+
+    class Startup(ctypes.Structure):  # STARTUPINFOEXW
+        _fields_ = (
+            ("cb", wintypes.DWORD),
+            ("unused", ctypes.c_byte * 100),
+            ("attributes", ctypes.c_void_p),
+        )
+
+    their_in, type_here = os.pipe()
+    screen, their_out = os.pipe()
+    console = wintypes.HANDLE()
+    started = (wintypes.HANDLE * 3)()  # PROCESS_INFORMATION
+    k.CreatePseudoConsole.argtypes = [
+        wintypes._COORD,
+        wintypes.HANDLE,
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.HANDLE),
+    ]
+    assert not k.CreatePseudoConsole(
+        wintypes._COORD(80, 24),
+        msvcrt.get_osfhandle(their_in),
+        msvcrt.get_osfhandle(their_out),
+        0,
+        ctypes.byref(console),
+    )
+    k.UpdateProcThreadAttribute.argtypes = [
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        ctypes.c_size_t,
+        wintypes.HANDLE,
+        ctypes.c_size_t,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+    ]
+    PSEUDOCONSOLE = 0x00020016
+    assert k.UpdateProcThreadAttribute(
+        attributes, 0, PSEUDOCONSOLE, console, 8, None, None
+    )
+    si = Startup(ctypes.sizeof(Startup))
+    # No handle of ours: without this it writes to our standard output.
+    USESTDHANDLES = 0x100
+    ctypes.c_uint32.from_buffer(si, 60).value = USESTDHANDLES
+    si.attributes = ctypes.addressof(attributes)
+    EXTENDED_STARTUPINFO_PRESENT = 0x00080000
+    # Whether Ctrl+C is ignored is inherited, and a test runner ignores it.
+    k.SetConsoleCtrlHandler(None, False)
+    assert k.CreateProcessW(
+        None,
+        ctypes.create_unicode_buffer(subprocess.list2cmdline(command)),
+        None,
+        None,
+        False,
+        EXTENDED_STARTUPINFO_PRESENT,
+        None,
+        None,
+        ctypes.byref(si),
+        started,
+    ), ctypes.get_last_error()
+    process = wintypes.HANDLE(started[0])
+    # The console stops when nobody reads its screen.
+    drain = threading.Thread(target=lambda: _read_all(screen), daemon=True)
+    drain.start()
+    for wait, key in keys:
+        time.sleep(wait)
+        os.write(type_here, key)
+    status = wintypes.DWORD()
+    ended = k.WaitForSingleObject(process, 8000) == 0
+    if not ended:
+        k.TerminateProcess(process, 1)
+    k.GetExitCodeProcess(process, ctypes.byref(status))
+    for end in (their_in, their_out, type_here):
+        os.close(end)
+    k.ClosePseudoConsole(console)
+    drain.join(5)
+    os.close(screen)
+    k.CloseHandle(process)
+    k.CloseHandle(wintypes.HANDLE(started[1]))
+    return status.value if ended else -1
+
+
+def _read_all(fd: int) -> None:
+    """Read ``fd`` until its writer is gone."""
+    with contextlib.suppress(OSError):
+        while os.read(fd, 4096):
+            pass
 
 
 #: Closes the console window of the process in argv[1]. It leaves that

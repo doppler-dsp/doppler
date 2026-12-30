@@ -25,6 +25,7 @@ target_link_libraries(wfm_plan PRIVATE
     pn_core
     fir_core
     resamp_core
+    dp_interrupt_guard_core
     wfm_draw_core
     wfm_cjson_core
     Python3::NumPy)

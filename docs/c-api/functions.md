@@ -2393,6 +2393,7 @@
 * **dp\_wfm\_data\_length\_bits** ([**wfm\_data.h**](wfm__data_8h.md))
 * **dp\_wfm\_data\_next** ([**wfm\_data.h**](wfm__data_8h.md))
 * **dp\_wfm\_data\_set\_state** ([**wfm\_data.h**](wfm__data_8h.md))
+* **dp\_wfm\_data\_set\_stop\_fn** ([**wfm\_data.h**](wfm__data_8h.md))
 * **dp\_wfm\_data\_state\_bytes** ([**wfm\_data.h**](wfm__data_8h.md))
 * **dp\_wfm\_data\_state\_refusal** ([**wfm\_data.h**](wfm__data_8h.md))
 * **dp\_wfm\_data\_stats** ([**wfm\_data.h**](wfm__data_8h.md))

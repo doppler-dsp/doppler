@@ -78,6 +78,7 @@ _A frame's data source: where a_ `data:LEN` _payload's bits come from._[More...]
 |  uint64\_t | [**dp\_wfm\_data\_length\_bits**](#function-dp_wfm_data_length_bits) (const char \* data, const char \* path) <br>_A source's length in bits, known before it is built; 0 for a stream._  |
 |  [**dp\_wfm\_data\_status\_t**](wfm__data_8h.md#enum-dp_wfm_data_status_t) | [**dp\_wfm\_data\_next**](#function-dp_wfm_data_next) ([**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* s, size\_t reps, uint8\_t \* out, size\_t max\_out, int timeout\_ms) <br>_Write the next frame's data field: ONE chunk of_ `LEN` _bits, written_`reps` _times._ |
 |  int | [**dp\_wfm\_data\_set\_state**](#function-dp_wfm_data_set_state) ([**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* s, const void \* blob) <br>_Restore a source built with the same config from_ `blob` _._ |
+|  void | [**dp\_wfm\_data\_set\_stop\_fn**](#function-dp_wfm_data_set_stop_fn) ([**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* s, int(\*)(void) fn) <br>_Tell a source how to learn that a stop was requested._  |
 |  size\_t | [**dp\_wfm\_data\_state\_bytes**](#function-dp_wfm_data_state_bytes) (const [**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* s) <br>_Bytes in the source's state blob; 0 when it refuses (_ [_**dp\_wfm\_data\_state\_refusal**_](wfm__data_8h.md#function-dp_wfm_data_state_refusal) _)._ |
 |  const char \* | [**dp\_wfm\_data\_state\_refusal**](#function-dp_wfm_data_state_refusal) (const [**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* s) <br>_Why a source's state cannot be serialized, or NULL when it can._  |
 |  void | [**dp\_wfm\_data\_stats**](#function-dp_wfm_data_stats) (const [**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* s, [**dp\_wfm\_data\_stats\_t**](structdp__wfm__data__stats__t.md) \* out) <br>_What the source has done so far._  |
@@ -477,7 +478,7 @@ dp_wfm_data_status_t dp_wfm_data_frame (
 
 
 * `s` the source. 
-* `pacing` DP\_WFM\_DATA\_PACED asks with a timeout of 0 and turns _nothing yet_ into an idle frame; DP\_WFM\_DATA\_UNPACED waits (timeout -1). 
+* `pacing` DP\_WFM\_DATA\_PACED asks with a timeout of 0 and turns _nothing yet_ into an idle frame; DP\_WFM\_DATA\_UNPACED waits (timeout -1), and says _nothing yet_ only when a stop ended the wait. 
 * `reps` the field's repetitions; 0 means one. 
 * `out` receives `LEN * reps` bits, one per byte. 
 * `max_out` capacity of `out` in bits. 
@@ -656,7 +657,7 @@ A repeated data field (`data:LEN*REPS`) is one draw sent again, never fresh draw
 * `reps` the field's repetitions; 0 means one. 
 * `out` receives `LEN * reps` bits, one per byte. 
 * `max_out` capacity of `out` in bits. 
-* `timeout_ms` how long to wait for a pipe: -1 waits for as long as it takes (unpaced), 0 does not wait at all. 
+* `timeout_ms` how long to wait for a pipe: -1 waits for as long as it takes (unpaced), 0 does not wait at all. A stop ends the wait: [**dp\_wfm\_data\_set\_stop\_fn()**](wfm__data_8h.md#function-dp_wfm_data_set_stop_fn). 
 
 
 
@@ -722,6 +723,46 @@ if (memcmp (x, y, sizeof x) != 0)
   return 1;
 dp_wfm_data_destroy (a);
 dp_wfm_data_destroy (b);
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_wfm\_data\_set\_stop\_fn 
+
+_Tell a source how to learn that a stop was requested._ 
+```C++
+void dp_wfm_data_set_stop_fn (
+    dp_wfm_data_src_t * s,
+    int(*)(void) fn
+) 
+```
+
+
+
+A wait for a pipe asks `fn` between two slices, on the caller's thread, and ends when it returns non-zero. It is the caller's to give, as for [**dp\_wfm\_reader\_set\_stop\_fn()**](wfm__reader__core_8h.md#function-dp_wfm_reader_set_stop_fn). The composer installs one that Ctrl+C and [**dp\_interrupt()**](dp__interrupt_8h.md#function-dp_interrupt) set off.
+
+
+
+
+**Parameters:**
+
+
+* `s` the source. 
+* `fn` the question; NULL, the default, never stops a wait.
+
+
+```C++
+#include "doppler/dp_interrupt.h"
+const char        *why;
+dp_wfm_data_src_t *s = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
+dp_wfm_data_set_stop_fn (s, dp_interrupted);
+dp_wfm_data_destroy (s);
 ```
  
 

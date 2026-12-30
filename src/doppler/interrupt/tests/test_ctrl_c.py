@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import inspect
 import re
+import sys
 import time
 from typing import TYPE_CHECKING
 
@@ -23,8 +24,9 @@ import doppler.buffer
 import doppler.stream
 from doppler.interrupt import Interrupt
 from doppler.tests._nats import nats_available, owns_work_queue
-from doppler.tests._platform import press_ctrl_c
+from doppler.tests._platform import press_ctrl_c, type_at_console
 from doppler.tests._repo import repo_root
+from doppler.wfm import cli
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -131,7 +133,9 @@ SLEEPERS = {
     "native/src/interrupt/interrupt_host.c": "F32Buffer.wait",
     "native/src/dp_interrupt.c": "no case: a closing console's last wait",
     "native/src/dp_tlm_capture/dp_tlm_capture_core.c": "no case: its disk",
-    "native/src/wfm/wfm_data.c": "no case: wfmgen, which has no Python",
+    "native/src/wfm/wfm_data.c": (
+        "no case: test_one_press_ends_wfmgen_waiting_for_data"
+    ),
 }
 
 #: What sleeps or blocks, in C.
@@ -154,6 +158,60 @@ def _press(name: str, endpoint: str, path: Path) -> None:
 _uses_broker = {
     name for name, case in CASES.items() if re.search("direct|via", str(case))
 }
+
+
+#: wfmgen waiting for data bits. The press reaches it and this program, which
+#: only waits for it. It has two frames of its data by then.
+_WFMGEN = """
+import signal, subprocess, sys, time
+from doppler.wfm import cli
+signal.signal(signal.SIGINT, lambda *_: None)
+out, stdin = sys.argv[1:]
+if stdin == "a pipe":
+    stdin = subprocess.PIPE
+else:
+    stdin = open("CONIN$", "r+b", 0) if sys.platform == "win32" else 0
+p = subprocess.Popen(
+    [cli._runnable(), "--type", "bits", "--modulation", "bpsk", "--sps", "8",
+     "--data-from-file", "-", "--data-len", "16", "--fill", "01", "-o", out],
+    stdin=stdin,
+)
+if p.stdin:
+    p.stdin.write(b"doppl")
+    p.stdin.flush()
+print("WAITING", flush=True)
+try:
+    print("ended", p.wait(8), time.time(), flush=True)
+finally:
+    p.kill()
+"""
+
+
+@pytest.mark.parametrize("stdin", ["a pipe", "a terminal"])
+def test_one_press_ends_wfmgen_waiting_for_data(stdin, tmp_path):
+    out = tmp_path / "x.cf32"
+    said, pressed = press_ctrl_c(_WFMGEN, str(out), stdin, after=1.0)
+    match = re.search(r"^ended (\S+) (\S+)$", said, re.M)
+    assert match, said
+    # As when it is stopped while it writes: a short run is a good run.
+    assert match[1] == "0", said
+    assert float(match[2]) - pressed < LIMIT
+    # The whole frames it had, and nothing of the one it had not.
+    frames = 2 if stdin == "a pipe" else 0
+    assert out.stat().st_size == frames * 16 * 8 * 8
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a Windows console's read")
+def test_ctrl_c_after_typed_text_is_a_stop(tmp_path):
+    """Its read ends as at the end of the data, before the stop is recorded.
+
+    Taking it for the end let Windows end the program, in 21 of 30 runs.
+    """
+    command = [str(cli._runnable()), "--type", "bits", "--modulation", "bpsk"]
+    command += ["--sps", "8", "--data-from-file", "-", "--data-len", "16"]
+    command += ["--fill", "01", "-o", str(tmp_path / "x.cf32")]
+    keys = [(0.5, b"abc"), (0.2, b"\x03")]
+    assert [type_at_console(command, keys) for _ in range(8)] == [0] * 8
 
 
 @pytest.fixture

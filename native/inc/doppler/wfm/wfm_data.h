@@ -238,6 +238,27 @@ extern "C"
   void dp_wfm_data_destroy (dp_wfm_data_src_t *s);
 
   /**
+   * @brief Tell a source how to learn that a stop was requested.
+   *
+   * A wait for a pipe asks @p fn between two slices, on the caller's thread,
+   * and ends when it returns non-zero. It is the caller's to give, as for
+   * dp_wfm_reader_set_stop_fn(). The composer installs one that Ctrl+C and
+   * dp_interrupt() set off.
+   *
+   * @param s   the source.
+   * @param fn  the question; NULL, the default, never stops a wait.
+   *
+   * @code
+   * #include "doppler/dp_interrupt.h"
+   * const char        *why;
+   * dp_wfm_data_src_t *s = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
+   * dp_wfm_data_set_stop_fn (s, dp_interrupted);
+   * dp_wfm_data_destroy (s);
+   * @endcode
+   */
+  void dp_wfm_data_set_stop_fn (dp_wfm_data_src_t *s, int (*fn) (void));
+
+  /**
    * @brief Write the next frame's data field: ONE chunk of `LEN` bits,
    * written @p reps times.
    *
@@ -251,7 +272,8 @@ extern "C"
    * @param out         receives `LEN * reps` bits, one per byte.
    * @param max_out     capacity of @p out in bits.
    * @param timeout_ms  how long to wait for a pipe: -1 waits for as long as
-   *                    it takes (unpaced), 0 does not wait at all.
+   *                    it takes (unpaced), 0 does not wait at all. A stop ends the
+   *                    wait: dp_wfm_data_set_stop_fn().
    * @return @ref DP_WFM_DATA_FRAME, or @ref DP_WFM_DATA_NOT_YET (nothing
    *         written; the bits already read are kept), @ref DP_WFM_DATA_END
    *         (nothing written), or @ref DP_WFM_DATA_ERROR (a read failed, or @p
@@ -294,7 +316,8 @@ extern "C"
    * @param s        the source.
    * @param pacing   @ref DP_WFM_DATA_PACED asks with a timeout of 0 and turns
    *                 *nothing yet* into an idle frame;
-   *                 @ref DP_WFM_DATA_UNPACED waits (timeout -1).
+   *                 @ref DP_WFM_DATA_UNPACED waits (timeout -1), and says
+   *                 *nothing yet* only when a stop ended the wait.
    * @param reps     the field's repetitions; 0 means one.
    * @param out      receives `LEN * reps` bits, one per byte.
    * @param max_out  capacity of @p out in bits.

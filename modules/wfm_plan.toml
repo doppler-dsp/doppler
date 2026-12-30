@@ -195,3 +195,10 @@ init_params = [{ name = "blob", type = "bytes" }]
 name = "PlanFromFile"
 create_fn = "dp_wfm_plan_load"
 init_params = [{ name = "path", type = "path" }]
+
+# The composer's data sources ask the interrupt flag while they wait for a
+# pipe. The flag is `process_global`: declared here, so that this module joins
+# the one flag -- see [module.wfm_sink].
+[[module.wfm_plan.depends_on]]
+name = "dp_interrupt_guard"
+link = true

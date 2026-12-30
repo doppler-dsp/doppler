@@ -12,6 +12,7 @@
 #include "doppler/clib_common.h"  /* dp_xmalloc */
 #include "doppler/cvt/cvt_core.h" /* dp_bytes_to_bin */
 #include "doppler/dp_hash64.h"
+#include "doppler/dp_interrupt.h"
 #include "doppler/pn/pn_core.h"
 #include "doppler/wfm/wfm_frame.h"
 
@@ -25,8 +26,10 @@
 /* The fd layer, once per platform: open, read, close, is-it-a-file, and
    "is there anything to read within the timeout". Windows has no poll(2)
    for a pipe, so availability comes from PeekNamedPipe, which works on
-   anonymous pipes (stdin from a shell pipe is one); a file or a console is
-   always ready, as poll(2) says of a regular file. */
+   anonymous pipes (stdin from a shell pipe is one); a file is always ready,
+   as poll(2) says of a regular file. A console is ready at the first
+   character, while its read lasts until Enter: Ctrl+C cuts that short
+   (fd_read). */
 #ifdef _WIN32
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0A00
@@ -44,6 +47,20 @@ static long long
 fd_read (int fd, void *b, size_t n)
 {
   return _read (fd, b, (unsigned)n);
+}
+/* Whether a stop is why a read ended with nothing. A console's does at
+   Ctrl+C, as it does at the end of the data (Ctrl+Z), and the stop is
+   recorded on a thread of its own a moment later. A caller that took it for
+   the end and finished first would be ended by the system. */
+static int
+fd_stopped (int fd, long long got, int (*stop) (void))
+{
+  DWORD mode;
+  if (got > 0 || !stop || !GetConsoleMode ((HANDLE)_get_osfhandle (fd), &mode))
+    return 0;
+  for (int i = 0; i < 100 && !stop (); i++)
+    Sleep (10);
+  return stop ();
 }
 static void
 fd_close (int fd)
@@ -76,10 +93,47 @@ fd_tell (int fd)
 {
   return _lseeki64 (fd, 0, SEEK_CUR);
 }
+/* fd_wait() for a console: whether a character has been typed. Shift, Ctrl,
+   a key let go and the mouse are input too, and a read they started would
+   last until Enter, so they are taken out. */
+static int
+console_wait (HANDLE h, int timeout_ms)
+{
+  const ULONGLONG end = GetTickCount64 () + (ULONGLONG)timeout_ms;
+  for (;;)
+    {
+      const ULONGLONG now  = GetTickCount64 ();
+      const DWORD     left = now < end ? (DWORD)(end - now) : 0u;
+      INPUT_RECORD    in;
+      DWORD           n;
+      if (WaitForSingleObject (h, left) != WAIT_OBJECT_0)
+        return 0;
+      if (!PeekConsoleInputW (h, &in, 1, &n))
+        return 1; /* the read reports the error */
+      const KEY_EVENT_RECORD *k = &in.Event.KeyEvent;
+      if (n && in.EventType == KEY_EVENT && k->uChar.UnicodeChar
+          && (k->bKeyDown || k->wVirtualKeyCode == VK_MENU))
+        return 1;
+      if (n)
+        (void)ReadConsoleInputW (h, &in, 1, &n);
+    }
+}
+/* Whether more of a typed line is waiting after @p last, which nothing but
+   a read can see. */
+static int
+fd_has_rest (int fd, uint8_t last)
+{
+  DWORD mode;
+  return last != '\n' && GetConsoleMode ((HANDLE)_get_osfhandle (fd), &mode)
+         && (mode & ENABLE_LINE_INPUT);
+}
 static int
 fd_wait (int fd, int timeout_ms)
 {
   HANDLE h = (HANDLE)_get_osfhandle (fd);
+  DWORD  mode;
+  if (GetConsoleMode (h, &mode))
+    return console_wait (h, timeout_ms);
   if (GetFileType (h) != FILE_TYPE_PIPE)
     return 1;
   for (int waited = 0;; waited++)
@@ -101,12 +155,23 @@ fd_wait (int fd, int timeout_ms)
 static int
 fd_open (const char *path)
 {
-  return open (path, O_RDONLY);
+  /* Without O_NONBLOCK a FIFO's open waits, unstoppably, for its writer.
+     The reads wait instead: poll() says nothing until a writer has come. */
+  const int fd = open (path, O_RDONLY | O_NONBLOCK);
+  if (fd >= 0)
+    (void)fcntl (fd, F_SETFL, fcntl (fd, F_GETFL) & ~O_NONBLOCK);
+  return fd;
 }
 static long long
 fd_read (int fd, void *b, size_t n)
 {
   return (long long)read (fd, b, n);
+}
+static int
+fd_stopped (int fd, long long got, int (*stop) (void))
+{
+  (void)fd;
+  return got < 0 && errno == EINTR && stop && stop ();
 }
 static void
 fd_close (int fd)
@@ -145,6 +210,13 @@ fd_wait (int fd, int timeout_ms)
       return r < 0 ? -1 : r > 0;
     }
 }
+static int
+fd_has_rest (int fd, uint8_t last)
+{
+  (void)fd;
+  (void)last;
+  return 0; /* poll() sees it */
+}
 #endif
 
 typedef enum
@@ -168,7 +240,9 @@ struct dp_wfm_data_src
 
   /* SRC_FD: `res` holds bits read but not yet sent -- at most len + 7,
      because a read asks only for the octets the frame still needs. */
-  int      fd, own_fd, eof;
+  int fd, own_fd, eof;
+  int rest;              /* fd_has_rest() of the last read */
+  int (*stop_fn) (void); /* dp_wfm_data_set_stop_fn() */
   uint8_t *res, *oct;
   size_t   have;
 
@@ -287,6 +361,27 @@ seq_to_bits (const dp_wfm_seq_t *q, uint8_t **out, const char **why)
   return q->len;
 }
 
+/* Open @p path if it is a regular file, and say how long it is; -1 for
+   anything else. It asks first: opening a FIFO and closing it again would
+   end its writer. */
+static int
+open_regular (const char *path, unsigned long long *bytes)
+{
+#ifndef _WIN32
+  struct stat sb;
+  if (stat (path, &sb) != 0 || !S_ISREG (sb.st_mode))
+    return -1;
+#endif
+  const int fd      = fd_open (path);
+  int       regular = 0;
+  if (fd >= 0 && (fd_stat (fd, &regular, bytes) != 0 || !regular))
+    {
+      fd_close (fd);
+      return -1;
+    }
+  return fd;
+}
+
 /* Make @p s a source over @p fd: a regular file is finite, its length from
    fstat; anything else is a stream. Consumes @p s on refusal. */
 static dp_wfm_data_src_t *
@@ -385,14 +480,12 @@ dp_wfm_data_length_bits (const char *data, const char *path)
                : (uint64_t)dp_wfm_field_bits (data, NULL, 0, NULL);
   if (strcmp (path, "-") == 0)
     return 0;
-  const int fd = fd_open (path);
+  unsigned long long bytes = 0;
+  const int          fd    = open_regular (path, &bytes);
   if (fd < 0)
     return 0;
-  int                regular = 0;
-  unsigned long long bytes   = 0;
-  const int          ok      = fd_stat (fd, &regular, &bytes) == 0;
   fd_close (fd);
-  return ok && regular ? (uint64_t)bytes * 8u : 0u;
+  return (uint64_t)bytes * 8u;
 }
 
 dp_wfm_data_src_t *
@@ -505,25 +598,54 @@ tile_fill (const dp_wfm_data_src_t *s, uint8_t *out, size_t n)
     out[i] = s->fill[i % s->nfill];
 }
 
-/* Read until `res` holds a chunk, the input ends, or (with a timeout) the
-   pipe has nothing more. Returns 0, or -1 on a read error. */
+/* fd_wait() for as long as @p timeout_ms, or for as long as it takes when
+   that is negative, and never past a stop: 1 when there is something to
+   read, 0 when there is not, -1 on an error. */
+static int
+stream_wait (const dp_wfm_data_src_t *s, int timeout_ms)
+{
+  for (;;)
+    {
+      int slice = DP_INTERRUPT_LATENCY_DEFAULT_MS;
+      if (timeout_ms >= 0 && timeout_ms < slice)
+        slice = timeout_ms;
+      const int r = fd_wait (s->fd, slice);
+      if (r != 0 || timeout_ms == slice || (s->stop_fn && s->stop_fn ()))
+        return r;
+      if (timeout_ms > 0)
+        timeout_ms -= slice;
+    }
+}
+
+void
+dp_wfm_data_set_stop_fn (dp_wfm_data_src_t *s, int (*fn) (void))
+{
+  s->stop_fn = fn;
+}
+
+/* Read until `res` holds a chunk, the input ends, or the pipe has nothing
+   more: at a timeout or a stop. Returns 0, or -1 on a read error. */
 static int
 fill_residue (dp_wfm_data_src_t *s, int timeout_ms)
 {
   int wait = timeout_ms;
   while (s->have < s->len && !s->eof)
     {
-      if (wait >= 0)
+      if (s->st.stream && !s->rest) /* a regular file is always ready */
         {
-          const int r = fd_wait (s->fd, wait);
+          const int r = stream_wait (s, wait);
           if (r < 0)
             return -1;
           if (r == 0)
             return 0; /* nothing yet; what was read stays in `res` */
-          wait = 0;   /* the timeout bounds the WAIT, not every read */
+          if (wait > 0)
+            wait = 0; /* the timeout bounds the WAIT, not every read */
         }
       const size_t    need = (s->len - s->have + 7u) / 8u;
       const long long got  = fd_read (s->fd, s->oct, need);
+      s->rest              = got > 0 && fd_has_rest (s->fd, s->oct[got - 1]);
+      if (fd_stopped (s->fd, got, s->stop_fn))
+        return 0;
       if (got < 0 && errno == EINTR)
         continue;
       if (got < 0)
@@ -640,7 +762,7 @@ dp_wfm_data_frame (dp_wfm_data_src_t *s, dp_wfm_data_pacing_t pacing,
   const int                  paced = pacing == DP_WFM_DATA_PACED;
   const dp_wfm_data_status_t st
       = dp_wfm_data_next (s, reps, out, max_out, paced ? 0 : -1);
-  if (st != DP_WFM_DATA_NOT_YET)
+  if (st != DP_WFM_DATA_NOT_YET || !paced)
     return st;
   return dp_wfm_data_idle (s, reps, out, max_out) == DP_WFM_DATA_FRAME
              ? DP_WFM_DATA_IDLE
@@ -777,17 +899,13 @@ dp_wfm_data_file_identity (const char *path, uint64_t *bits, uint64_t *h)
 {
   if (!path || strcmp (path, "-") == 0)
     return -1;
-  const int fd = fd_open (path);
+  unsigned long long bytes = 0;
+  const int          fd    = open_regular (path, &bytes);
   if (fd < 0)
     return -1;
-  int                regular = 0;
-  unsigned long long bytes   = 0;
   /* The same reader a restore checks its prefix with, over the whole file:
      one way to hash a file, so the record and the checkpoint agree. */
-  const int rc = fd_stat (fd, &regular, &bytes) == 0 && regular
-                         && hash_prefix (fd, (uint64_t)bytes, h) == 0
-                     ? 0
-                     : -1;
+  const int rc = hash_prefix (fd, (uint64_t)bytes, h);
   fd_close (fd);
   if (rc == 0 && bits)
     *bits = (uint64_t)bytes * 8u;

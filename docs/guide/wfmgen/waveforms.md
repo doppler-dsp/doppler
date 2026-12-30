@@ -167,6 +167,8 @@ table in [`wfm/wfm_data.h`](../../c-api/wfm__data_8h.md), the one home of it.
     `--repeats`, `--continuous`) or written into a scene by hand. Under
     `--realtime`, a pause in the input sends **idle frames**, so the carrier
     and the frame timing never break.
+- **Ctrl+C while stdin is silent** ends the run: the frames that were complete
+    are in the output, and the bits of the next one are not
 
 **An idle frame is defined by the fill.** It is a data frame whose data
 field is the declared `--fill` Field, tiled from its first bit across

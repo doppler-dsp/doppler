@@ -11501,8 +11501,9 @@ _test_reference_resolves_the_inverted_start (void)
   }
 
   /* Declared on data, the sign would be a guess: so each is declared by a
-     symbol of a window. Sabotage: adr_ref_detect() without its transition
-     count -> declared among the data.
+     symbol of a window. Sabotage: adr_ref_detect() with neither its
+     transition count nor its sign fraction -> declared among the data. With
+     one of the two left it stays green: each refuses random data by itself.
 
      A start-and-seed sweep. The carrier's lock point, 0 or pi, is set by the
      noise, so no fixed seed is a reliable inverted start: the sweep must

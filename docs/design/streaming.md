@@ -517,6 +517,10 @@ ______________________________________________________________________
     `TimeoutError`.
 - **`max_payload` is discovered, not assumed** — read from the connection
     at create time, with a 1 MiB fallback if the server reports nothing.
+- **A receiver is ready when it is made.** Creating a Subscriber or a Replier
+    returns once the server knows the subscription, one round trip later. Before
+    that the server drops what a sender on another connection sends, and says
+    nothing ([#4273](https://github.com/doppler-dsp/doppler/issues/4273)).
 
 ______________________________________________________________________
 

@@ -630,7 +630,7 @@ dp_sub_t * dp_sub_create (
 
 
 
-Subscribes to all topics (empty topic filter).
+Subscribes to all topics (empty topic filter). When this returns the server knows the subscription, so what is sent from then on arrives.
 
 
 

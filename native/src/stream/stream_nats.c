@@ -66,6 +66,10 @@ nats_parse_endpoint (const char *endpoint, char *url, size_t url_sz,
  * Lifecycle
  * ========================================================================= */
 
+/* How long a create may take to connect, and again for the server to answer
+   that it knows the subscription. */
+#define NATS_CREATE_MS 2000
+
 /* Open a NATS connection with auto-reconnect to a single bare URL. */
 static natsConnection *
 nats_connect (const char *url)
@@ -74,6 +78,7 @@ nats_connect (const char *url)
   if (natsOptions_Create (&opts) != NATS_OK)
     return NULL;
   (void)natsOptions_SetURL (opts, url);
+  (void)natsOptions_SetTimeout (opts, NATS_CREATE_MS);
   (void)natsOptions_SetAllowReconnect (opts, true);
   (void)natsOptions_SetMaxReconnect (opts, -1);   /* infinite */
   (void)natsOptions_SetReconnectWait (opts, 100); /* ms        */
@@ -92,6 +97,26 @@ nats_subscribe (natsConnection *conn, const char *subj, natsSubscription **sub)
   natsStatus s = natsConnection_SubscribeSync (sub, conn, subj);
   if (s == NATS_OK)
     (void)natsSubscription_SetPendingLimits (*sub, -1, -1);
+  return s;
+}
+
+/* nats_subscribe() for what another connection sends: the server knows the
+   subscription when this returns (#4273). nats.c only queues it, so a sender
+   on a connection of its own could be first, and the server drops what
+   nobody listens to. A subscription for answers to this connection's own
+   sends needs no more than the queue: the server reads them in order. */
+static natsStatus
+nats_subscribe_known (natsConnection *conn, const char *subj,
+                      natsSubscription **sub)
+{
+  natsStatus s = nats_subscribe (conn, subj, sub);
+  if (s == NATS_OK)
+    s = natsConnection_FlushTimeout (conn, NATS_CREATE_MS);
+  if (s != NATS_OK)
+    {
+      natsSubscription_Destroy (*sub);
+      *sub = NULL;
+    }
   return s;
 }
 
@@ -229,12 +254,12 @@ nats_wire_role (struct dp_ctx *ctx, natsConnection *conn)
       {
         char subj[600];
         (void)snprintf (subj, sizeof (subj), "iq.%s.>", ctx->nats.base);
-        if (nats_subscribe (conn, subj, &sub) != NATS_OK)
+        if (nats_subscribe_known (conn, subj, &sub) != NATS_OK)
           return -1;
         break;
       }
     case DP_ROLE_REP:
-      if (nats_subscribe (conn, ctx->nats.base, &sub) != NATS_OK)
+      if (nats_subscribe_known (conn, ctx->nats.base, &sub) != NATS_OK)
         return -1;
       break;
     case DP_ROLE_REQ:

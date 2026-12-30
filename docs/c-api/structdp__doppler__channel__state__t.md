@@ -168,7 +168,7 @@ size_t dp_doppler_channel_state_t::ctrl_cap;
 
 
 
-length of `ctrl`, samples (DP\_DOPPLER\_CHANNEL\_MAX\_BLOCK) 
+length of `ctrl`, samples 
  
 
 

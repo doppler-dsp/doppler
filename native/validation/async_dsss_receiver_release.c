@@ -366,7 +366,7 @@ run_trial (const uint8_t *code, int ev, double cn0_dbhz, uint32_t seed,
       chb  = dp_doppler_channel_create (FS, CARRIER_HZ, xppm, 0.0);
       if (!synb || !chb)
         return 1;
-      bcap               = dp_doppler_channel_execute_max_out (chb);
+      bcap               = dp_doppler_channel_execute_max_out (chb, TE);
       bin                = dp_xmalloc (TE * sizeof *bin);
       btmp               = dp_xmalloc (bcap * sizeof *btmp);
       bfifo              = dp_xmalloc ((bcap + 2 * TE) * sizeof *bfifo);

@@ -22,6 +22,13 @@
 #define DP_ONE_BODY __attribute__ ((noinline))
 #endif
 
+#if defined(__clang__)
+#define DP_SCALAR_LOOP                                                        \
+  _Pragma ("clang loop vectorize(disable) interleave(disable)")
+#else
+#define DP_SCALAR_LOOP
+#endif
+
 #if (defined(__GNUC__) || defined(__clang__))                                 \
     && (defined(__aarch64__)                                                  \
         || (defined(__x86_64__) && (defined(__AVX__) || defined(__FMA__))))

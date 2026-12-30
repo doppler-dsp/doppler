@@ -71,15 +71,23 @@ DopplerChannelObj_init (DopplerChannelObject *self, PyObject *args,
 }
 
 static PyObject *
-DopplerChannelObj_execute_max_out (DopplerChannelObject *self,
-                                   PyObject             *Py_UNUSED (ignored))
+DopplerChannelObj_execute_max_out (DopplerChannelObject *self, PyObject *args)
 {
   if (!self->handle)
     {
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  return PyLong_FromSize_t (dp_doppler_channel_execute_max_out (self->handle));
+  Py_ssize_t x_len = 0;
+  if (!PyArg_ParseTuple (args, "n", &x_len))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromSize_t (
+      dp_doppler_channel_execute_max_out (self->handle, (size_t)x_len));
 }
 
 static PyObject *
@@ -136,10 +144,9 @@ DopplerChannelObj_execute (DopplerChannelObject *self, PyObject *args,
           PyErr_SetString (PyExc_RuntimeError, "destroyed");
           return NULL;
         }
-      size_t _omax    = dp_doppler_channel_execute_max_out (self->handle);
-      size_t _min_cap = _omax > (size_t)PyArray_SIZE (x_arr)
-                            ? _omax
-                            : ((size_t)PyArray_SIZE (x_arr));
+      size_t _omax = dp_doppler_channel_execute_max_out (
+          self->handle, (size_t)PyArray_SIZE (x_arr));
+      size_t _min_cap = _omax;
       if (_cap < _min_cap)
         {
           PyErr_Format (PyExc_ValueError, "out has %zu elements, need >= %zu",
@@ -200,9 +207,9 @@ DopplerChannelObj_execute (DopplerChannelObject *self, PyObject *args,
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
-  size_t _cap  = dp_doppler_channel_execute_max_out (self->handle);
-  if (!_cap || _cap < _need)
-    _cap = _need;
+  size_t _cap  = dp_doppler_channel_execute_max_out (
+      self->handle, (size_t)PyArray_SIZE (x_arr));
+  (void)_need;
   size_t _adim_need = (size_t)(_cap);
   if (_adim_need > (size_t)NPY_MAX_INTP)
     {
@@ -754,8 +761,8 @@ static PyMethodDef DopplerChannelObj_methods[] = {
     "\n"
     "Resamples x by `1/(1+d(t))` and multiplies the result by the coherent\n"
     "carrier `exp(j*2*pi*fc*excess(t))`. State persists across calls, so\n"
-    "feeding a stream in blocks gives the same samples as one large call\n"
-    "(subject to `DP_DOPPLER_CHANNEL_MAX_BLOCK`).\n"
+    "feeding a stream in blocks of any length gives the same samples as one\n"
+    "large call.\n"
     "\n"
     "Output length is approximately `x_len/(1+d)` and varies by a sample\n"
     "from call to call as the fractional resampling accumulator crosses —\n"
@@ -784,21 +791,37 @@ static PyMethodDef DopplerChannelObj_methods[] = {
     ">>> round(ch.offset_hz, 1)    # fc * d = 2.5e9 * 20e-6, in Hz\n"
     "50000.0\n" },
   { "execute_max_out", (PyCFunction)DopplerChannelObj_execute_max_out,
-    METH_NOARGS,
-    "execute_max_out() -> int\n"
+    METH_VARARGS,
+    "execute_max_out(x_len) -> int\n"
     "\n"
-    "Upper bound on the output of one execute() call.\n"
+    "The room the next execute() call needs in its output buffer.\n"
     "\n"
-    "Assumes an input of at most `DP_DOPPLER_CHANNEL_MAX_BLOCK` samples —\n"
-    "see that macro for why the bound cannot depend on the actual input\n"
-    "length. The bound uses the smallest time-base scale over the next\n"
-    "block, so with a ramp it changes from call to call; re-query it before\n"
-    "each call.\n"
+    "A closing range (positive Doppler) gives fewer samples than it takes,\n"
+    "an opening one gives more: x_len samples at a time-base scale of `1+d`\n"
+    "come out as about `x_len/(1+d)`. The answer uses the smallest scale\n"
+    "over the x_len samples that come next, so it also holds while\n"
+    "`doppler_rate_ppm_s` moves the Doppler through the call. With a ramp\n"
+    "the answer changes as the stream advances: ask again before each call.\n"
+    "Without one it holds for every call of up to x_len samples.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "x_len : int\n"
+    "    Input samples the next execute() call will get.\n"
     "\n"
     "Returns\n"
     "-------\n"
     "int\n"
-    "    `DP_DOPPLER_CHANNEL_MAX_BLOCK / min(1+d) + 2` samples.\n" },
+    "    Samples to allocate, 0 for an x_len of 0.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.impairment import DopplerChannel\n"
+    ">>> ch = DopplerChannel(fs=1e6, doppler_ppm=-1000.0)\n"
+    ">>> x = np.ones(300_000, dtype=np.complex64)\n"
+    ">>> len(ch.execute(x)), ch.execute_max_out(len(x))\n"
+    "(300301, 300302)\n" },
   { "execute_profile", (PyCFunction)(void *)DopplerChannelObj_execute_profile,
     METH_VARARGS | METH_KEYWORDS,
     "execute_profile(x, ppm, out) -> ndarray\n"

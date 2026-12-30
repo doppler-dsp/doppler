@@ -323,10 +323,11 @@ measure_dilated (const uint8_t *code, dp_correlator_state_t *a, double ppm,
       dp_doppler_channel_state_t *ch
           = dp_doppler_channel_create (fs, CARRIER_HZ, ppm, 0.0);
       DP_REQUIRE_MSG (ch != NULL, "the channel opens");
-      const size_t chunk = 8192, cap = dp_doppler_channel_execute_max_out (ch);
-      float complex *in   = dp_xmalloc (chunk * sizeof *in);
-      float complex *tmp  = dp_xmalloc (cap * sizeof *tmp);
-      size_t         have = 0;
+      const size_t   chunk = 8192,
+                     cap   = dp_doppler_channel_execute_max_out (ch, chunk);
+      float complex *in    = dp_xmalloc (chunk * sizeof *in);
+      float complex *tmp   = dp_xmalloc (cap * sizeof *tmp);
+      size_t         have  = 0;
       while (have < need)
         {
           dp_wfm_synth_steps (syn, in, chunk);
@@ -426,7 +427,7 @@ measure_edge (const uint8_t *code, dp_correlator_state_t *a, double hz,
   dp_awgn_state_t *g = dp_awgn_create (
       seed * 7919u + 1u,
       dp_awgn_amplitude_for_snr ((float)(cn0_dbhz - 10.0 * log10 (fs)), 1.0f));
-  const size_t        cap = dp_doppler_channel_execute_max_out (ch);
+  const size_t        cap = dp_doppler_channel_execute_max_out (ch, nx);
   float complex      *in  = dp_xmalloc (nx * sizeof *in);
   float complex      *tmp = dp_xmalloc (cap * sizeof *tmp);
   float complex      *nz  = dp_xmalloc (cap * sizeof *nz);

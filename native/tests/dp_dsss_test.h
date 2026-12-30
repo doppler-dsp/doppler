@@ -365,17 +365,9 @@ dp_dsss_dilated_capture (const uint8_t *code, size_t sf, size_t spc, double fs,
                    seed, &clean, &n, data_out);
   dp_doppler_channel_state_t *ch
       = dp_doppler_channel_create (fs, carrier_hz, ppm, ppm_s);
-  float _Complex *x = malloc ((n + DP_DOPPLER_CHANNEL_MAX_BLOCK) * sizeof *x);
-  size_t          out = 0;
-  for (size_t pos = 0; pos < n; pos += DP_DOPPLER_CHANNEL_MAX_BLOCK)
-    {
-      size_t take = n - pos < DP_DOPPLER_CHANNEL_MAX_BLOCK
-                        ? n - pos
-                        : DP_DOPPLER_CHANNEL_MAX_BLOCK;
-      out += dp_doppler_channel_execute (ch, clean + pos, take, x + out,
-                                         n + DP_DOPPLER_CHANNEL_MAX_BLOCK
-                                             - out);
-    }
+  const size_t    cap = dp_doppler_channel_execute_max_out (ch, n);
+  float _Complex *x   = malloc (cap * sizeof *x);
+  size_t          out = dp_doppler_channel_execute (ch, clean, n, x, cap);
   dp_doppler_channel_destroy (ch);
   free (clean);
 

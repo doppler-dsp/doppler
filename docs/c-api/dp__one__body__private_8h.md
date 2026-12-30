@@ -92,6 +92,7 @@ _One compiled body for a function, whoever calls it._ [More...](#detailed-descri
 | Type | Name |
 | ---: | :--- |
 | define  | [**DP\_ONE\_BODY**](dp__one__body__private_8h.md#define-dp_one_body)  `\_\_attribute\_\_ ((noinline))`<br>_Put before a function's definition: never inlined, never cloned._  |
+| define  | [**DP\_SCALAR\_LOOP**](dp__one__body__private_8h.md#define-dp_scalar_loop)  <br>_Put before a_ `for` _: every sample goes through the same scalar code._ |
 
 ## Detailed Description
 
@@ -197,6 +198,24 @@ _Put before a function's definition: never inlined, never cloned._
 
 
 
+
+<hr>
+
+
+
+### define DP\_SCALAR\_LOOP 
+
+_Put before a_ `for` _: every sample goes through the same scalar code._
+```C++
+#define DP_SCALAR_LOOP 
+```
+
+
+
+A vectorized loop has two bodies, the vector one and the one for the samples left over, and they can round a product differently. Which samples are left over depends on how the caller cut the stream, so the output would too, in its last bit. Clang vectorizes a complex product, also where cexpf() is expanded in place ([**dp\_complex.h**](dp__complex_8h.md), on Windows); on ARM64 its two bodies differ (doppler#4271). It costs a compiler that would not have vectorized the loop nothing, where DP\_ONE\_BODY costs a call a sample. 
+
+
+        
 
 <hr>
 

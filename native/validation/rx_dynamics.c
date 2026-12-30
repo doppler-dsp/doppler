@@ -233,17 +233,9 @@ rx_dyn_measure (int ted, const char *path)
   {
     dp_doppler_channel_state_t *ch = dp_doppler_channel_create (
         fs, RX_DYN_CARRIER_HZ, 0.0, RX_DYN_RATE_PPM_S);
-    size_t got = 0;
     if (!ch)
       goto done;
-    for (size_t o = 0; o < nsamp; o += DP_DOPPLER_CHANNEL_MAX_BLOCK)
-      {
-        size_t m = nsamp - o < DP_DOPPLER_CHANNEL_MAX_BLOCK
-                       ? nsamp - o
-                       : DP_DOPPLER_CHANNEL_MAX_BLOCK;
-        got += dp_doppler_channel_execute (ch, x + o, m, y + got, nsamp - got);
-      }
-    nsamp = got;
+    nsamp = dp_doppler_channel_execute (ch, x, nsamp, y, nsamp);
     dp_doppler_channel_destroy (ch);
   }
 

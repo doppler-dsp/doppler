@@ -59,12 +59,22 @@ exactly instead of approximating it with a ratio re-set once per block. The
 channel fills `ctrl[i] = ratio(t_i) − base` for each input sample, where
 `base` is the ratio the resampler was built with.
 
+The output needs room for `x_len / (1+d)` samples at the smallest `d` of the
+call. `d(t)` is a straight line, so that is at the call's first or last sample,
+and `execute_max_out(x_len)` looks at both. It adds the resampler's step of
+2⁻³² of an input interval and two places: one for the count's fraction, one
+because the resampler takes no input once the buffer is full.
+
 The carrier is `exp(j·2π·fc·excess(t))` with `excess(t) = ∫d dt = d0·t + ½ḋ·t²`,
 evaluated closed-form from the output sample index rather than accumulated,
 so a long capture stays phase-exact. It is the **integral**, not `t·d(t)`:
 the latter double-counts a ramp and puts the offset at exactly twice the
 intended Doppler rate, which passes every static-Doppler check and is why both
-test suites assert against it.
+test suites assert against it. The loop that turns the
+samples is kept scalar, in this form and in the profile's (`DP_SCALAR_LOOP`):
+a vectorized one can round its last few samples differently, as it did on
+Windows on ARM64, and which samples are last depends on how the stream was
+cut.
 
 The output is delayed by the resampler's group delay, 10.5 samples for the
 built-in bank (`delay_samples`), on top of the dilation. A receiver started at

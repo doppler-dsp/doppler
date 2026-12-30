@@ -319,12 +319,10 @@ keep_truth (const dp_wfm_compose_state_t *s)
     }
 }
 
-/* Input block fed per refill. Not DP_DOPPLER_CHANNEL_MAX_BLOCK: the holdover
- * buffer is sized from execute_max_out(), which assumes a FULL max block, so
- * a smaller feed keeps both allocations modest while still amortising the
- * per-call ramp setup. Any value is correct — the channel's accumulator
- * carries across calls, so the output does not depend on how the input was
- * chunked. */
+/* Input block fed per refill. Any value is correct -- the channel's
+ * accumulator carries across calls, so the output does not depend on how the
+ * input was chunked. This one keeps both buffers modest while still
+ * amortising the per-call ramp setup. */
 #define RENDER_FEED 4096u
 
 void
@@ -369,7 +367,7 @@ attach_channel (dp_wfm_render_t *r, const dp_wfm_source_t *src, double fs,
                                        doppler_rate);
   if (!r->ch)
     return -1;
-  r->hold_cap = dp_doppler_channel_execute_max_out (r->ch);
+  r->hold_cap = dp_doppler_channel_execute_max_out (r->ch, RENDER_FEED);
   r->in       = dp_xmallocn (RENDER_FEED, sizeof *r->in);
   r->hold     = dp_xmallocn (r->hold_cap, sizeof *r->hold);
   return 0;
@@ -528,31 +526,18 @@ render_pull (dp_wfm_render_t *r, float _Complex *dst, size_t n, int noise_only)
          `off < x_len && n_out < max_out`, so a short buffer stops it early
          and the input it had not yet consumed is dropped on the floor --
          silently, and it is exactly the samples the holdover exists to
-         keep. Re-queried each pass because the bound tracks the ramp. */
+         keep. Asked again each pass, because a Doppler ramp moves the
+         answer: a scene that opens faster and faster needs a sample more
+         now and then, and the buffer grows by it. */
+      const size_t feed = RENDER_FEED;
+      const size_t need = dp_doppler_channel_execute_max_out (r->ch, feed);
+      if (need > r->hold_cap)
+        {
+          r->hold     = dp_xreallocn (r->hold, need, sizeof *r->hold);
+          r->hold_cap = need;
+        }
       r->hold_rd = 0;
       r->hold_n  = 0;
-      /* Size the FEED to the buffer, rather than growing the buffer to the
-         feed. This is the line that keeps dp_doppler_channel_execute from
-         stopping on `n_out < max_out` and DROPPING the input it had not
-         consumed -- the one failure the whole holdover exists to avoid.
-
-         execute_max_out() bounds the output of a full
-         DP_DOPPLER_CHANNEL_MAX_BLOCK input and tracks the ramp, so `fits`
-         scales it down to the largest input whose output still fits what we
-         own. Unconditional rather than a `bound > hold_cap` guard: with
-         RENDER_FEED at a sixteenth of MAX_BLOCK the clamp is inert unless
-         the time base compresses by more than 16x, so a guard would be a
-         branch no test could reach -- while the arithmetic is exercised
-         every call and is correct at any ramp. A shorter feed costs nothing:
-         the channel's accumulator carries across calls, so chunking is
-         invisible in the output. */
-      size_t bound = dp_doppler_channel_execute_max_out (r->ch);
-      size_t fits
-          = (size_t)((double)r->hold_cap * (double)DP_DOPPLER_CHANNEL_MAX_BLOCK
-                     / (double)bound);
-      size_t feed = (fits < RENDER_FEED) ? fits : RENDER_FEED;
-      if (feed == 0)
-        feed = 1;
       if (r->in_set)
         feed_input (r, feed);
       else if (noise_only)

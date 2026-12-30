@@ -3,9 +3,8 @@
  *
  *     uno_q_bench [ROUNDS]            (default 60; `make bench` runs it)
  *
- * It prints one row per case: the algorithm, the case, and a rate, in the
- * same shape as the table in README.md ("On an Arduino UNO Q"), so a re-run
- * on another board or another build can be pasted straight over it.
+ * It prints one row per case: the algorithm, the case, and its rate in
+ * millions of samples a second (a transform's samples are its points).
  *
  *   detector2d   the whole detector: correlate, ring, peak search, noise
  *   corr2d       its transform alone, fast path and general path
@@ -46,12 +45,12 @@
 #define MAX_RESULTS 64
 
 /* One measured case. `run` does ONE round of work on `ctx`; `units` is how
-   many samples (or bins) that round processes, so rate = units / time. */
+   many samples that round processes, so rate = units / time. */
 typedef struct
 {
   const char *algo;
   const char *what;
-  const char *unit; /* "MSa/s" or "Mbin/s" */
+  const char *unit; /* "MSa/s" */
   size_t      units;
   void (*run) (void *ctx);
   void  *ctx;
@@ -260,7 +259,7 @@ main (int argc, char **argv)
       f2[i].p2 = must (dp_fft2d_create (f2y[i], f2x[i], FFT_FORWARD, 1));
       (void)snprintf (f2name[i], sizeof f2name[i], "%zu x %zu", f2y[i],
                       f2x[i]);
-      ADD ("fft2d (cf32, forward)", f2name[i], "Mbin/s", f2[i].n, run_fft2d,
+      ADD ("fft2d (cf32, forward)", f2name[i], "MSa/s", f2[i].n, run_fft2d,
            &f2[i]);
     }
   for (int i = 0; i < 3; i++)
@@ -271,8 +270,7 @@ main (int argc, char **argv)
       chirp (f1[i].in, f1n[i], 1e-6);
       f1[i].p1 = must (dp_fft_create (f1n[i], FFT_FORWARD, 1));
       (void)snprintf (f1name[i], sizeof f1name[i], "n = %zu", f1n[i]);
-      ADD ("fft (cf32, forward)", f1name[i], "Mbin/s", f1n[i], run_fft,
-           &f1[i]);
+      ADD ("fft (cf32, forward)", f1name[i], "MSa/s", f1n[i], run_fft, &f1[i]);
     }
 
   /* fir — real taps and complex taps at three lengths. */

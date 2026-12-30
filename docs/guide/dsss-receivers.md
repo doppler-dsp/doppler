@@ -959,10 +959,29 @@ had other defaults. What to write now:
 | `symbol_rate=1000`, `doppler_uncertainty=100` | defaults 3,000 and 1,500                                   |
 | `carrier_freq_hz=0`, `doppler_rate=0`         | defaults 2.2 GHz and 11 Hz/s; give 0 for a baseband scene  |
 | `fade_hold_s=0`, `reacquire=False`            | defaults 0.3 s and True: it lets go and searches again     |
+| `AsyncDsssPool`: `fade_hold_s=2.0`            | default 0.3 s                                              |
 | C: `double code_only_s`                       | `const dp_wfm_frame_desc_t *frame`, NULL for none          |
 | C: the last argument                          | `max_errors`, `target_errors`, `conf` more: -1, 0, 0       |
 | C: `dp_ccsds_415_cn0 (es)`, `_point (fc, fs)` | `symbol_rate` last                                         |
 | C: `DP_CCSDS_415_RX_FC_MIN`                   | `DP_CCSDS_415_RX_FC_MIN (symbol_rate)`                     |
+
+An old call still runs, but what it leaves out now describes a weak link that
+moves, so a strong signal can lock later than before. Name your own link's
+numbers. This line has all the old defaults (for `AsyncDsssPool`,
+`fade_hold_s=2.0`):
+
+```python
+from doppler.dsss import AsyncDsssReceiver
+from doppler.wfm import PN
+
+code = PN(length=9).generate(511)
+rx = AsyncDsssReceiver(
+    code, chip_rate=1e6, sample_rate=2e6, symbol_rate=1000, cn0_dbhz=55,
+    doppler_uncertainty=100, carrier_freq_hz=0, doppler_rate=0, frame=None,
+    fade_hold_s=0, reacquire=False,
+)
+assert rx.cn0_dbhz == 55 and rx.sample_rate == 2e6
+```
 
 `Ccsds415Receiver` and `Ccsds415Pool` ask only for what varies on their link. What they no
 longer take they fill in:

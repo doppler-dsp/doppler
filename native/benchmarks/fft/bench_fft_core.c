@@ -879,6 +879,34 @@ bench_many (jm_bench_t *b)
   free (w);
 }
 
+/* One execute_* call: format `k` at length `n`. */
+static void
+run_case (dp_fft_state_t *f, int k, size_t n, float _Complex *in32,
+          double _Complex *in64, const int16_t *in16, const int8_t *in8,
+          float _Complex *out32, double _Complex *out64)
+{
+  switch (k)
+    {
+    case CFG_CF32:
+      dp_fft_execute_cf32 (f, in32, n, out32, n);
+      break;
+    case CFG_CF64:
+      dp_fft_execute_cf64 (f, in64, n, out64, n);
+      break;
+    case CFG_INPLACE:
+      dp_fft_execute_inplace_cf32 (f, in32, n, out32, n);
+      break;
+    case CFG_CI16:
+      dp_fft_execute_ci16 (f, in16, n, out32);
+      break;
+    case CFG_CI8:
+      dp_fft_execute_ci8 (f, in8, n, out32);
+      break;
+    default:
+      break;
+    }
+}
+
 int
 main (void)
 {
@@ -943,33 +971,19 @@ main (void)
 
   /* Rounds outside, (size, format) inside: every number here is read
      against another one -- format against format at one size, size
-     against size at one format -- so no configuration may own the ramp. */
+     against size at one format -- so no configuration may own the ramp. Each
+     case runs once untimed right before its timed call, so every row is a
+     transform called back to back: without that, a case found the caches
+     as the case before it left them, and 256 points read slower than 1,024
+     on a small Arm core. */
   for (int r = 0; r < ITERATIONS; r++)
     for (int s = 0; s < N_SIZE; s++)
       for (int k = 0; k < N_KIND; k++)
         {
           const size_t n = sizes[s];
-          t0             = jm_bench_now_ns ();
-          switch (k)
-            {
-            case CFG_CF32:
-              dp_fft_execute_cf32 (plan[s], in32, n, out32, n);
-              break;
-            case CFG_CF64:
-              dp_fft_execute_cf64 (plan[s], in64, n, out64, n);
-              break;
-            case CFG_INPLACE:
-              dp_fft_execute_inplace_cf32 (plan[s], in32, n, out32, n);
-              break;
-            case CFG_CI16:
-              dp_fft_execute_ci16 (plan[s], in16, n, out32);
-              break;
-            case CFG_CI8:
-              dp_fft_execute_ci8 (plan[s], in8, n, out32);
-              break;
-            default:
-              break;
-            }
+          run_case (plan[s], k, n, in32, in64, in16, in8, out32, out64);
+          t0 = jm_bench_now_ns ();
+          run_case (plan[s], k, n, in32, in64, in16, in8, out32, out64);
           t1                   = jm_bench_now_ns ();
           t[s * N_KIND + k][r] = jm_bench_elapsed_sec (t0, t1);
         }

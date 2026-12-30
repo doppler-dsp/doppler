@@ -28,8 +28,6 @@
 # Burn-down: doppler#1896.   Derived, not curated:
 #   python scripts/check_tests_ssot.py   # names every uncovered object
 dp_HalfbandDecimator | no chunk-invariance test yet (#1896)
-dp_RateConverter | no chunk-invariance test yet (#1896)
-dp_Resampler | no chunk-invariance test yet (#1896)
 dp_acc_cf64 | no chunk-invariance test yet (#1896)
 dp_acc_f32 | no chunk-invariance test yet (#1896)
 dp_acc_q15 | no chunk-invariance test yet (#1896)

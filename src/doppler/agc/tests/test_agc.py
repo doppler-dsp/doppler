@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from doppler.agc import AGC
+from doppler.source import AWGN
 
 # (0.6 + 0.8j) has unit magnitude, so scaling it by A yields an input of
 # magnitude A that exercises both the real and imaginary paths.
@@ -320,3 +321,20 @@ def test_state_roundtrip_with_attachment():
     del drained
     c.steps(np.full(64, 0.5 + 0j, dtype=np.complex64))
     assert len(tlm2.read()) > 0  # attachment survived the restore
+
+
+def _pieces(x, chunk):
+    agc = AGC()
+    cuts = range(chunk, len(x), chunk)
+    return np.concatenate([agc.steps(c).copy() for c in np.split(x, cuts)])
+
+
+def test_the_cut_changes_nothing_at_multiples_of_decim():
+    """The gain is updated once every `decim` samples, and at the end of a
+    call: a cut between two updates adds one. The chunking guide says so."""
+    x = AWGN(seed=1).generate(20_003)
+    whole = AGC().steps(x).copy()
+    assert AGC().decim == 8
+    for chunk in (8, 1_000, 4_096):
+        assert np.array_equal(_pieces(x, chunk), whole)
+    assert not np.array_equal(_pieces(x, 777), whole)

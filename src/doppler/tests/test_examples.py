@@ -166,10 +166,31 @@ def _broker_reachable(host: str = "127.0.0.1", port: int = 4222) -> bool:
 #: UserWarning: pyparsing's is both, and on the 3.9 floor matplotlib 3.9.4
 #: raises one at import, before any example line runs. A deprecation is a
 #: library's notice to its caller, not a configuration the example chose.
+#: The legend warning is a time limit: matplotlib gives it when placing the
+#: legend took more than 1 s of wall time, so a machine that stands still for
+#: a moment made an example fail that takes 0.05 s for it.
 EXAMPLE_ENV = {
     "MPLBACKEND": "Agg",
-    "PYTHONWARNINGS": "error::UserWarning,ignore::DeprecationWarning",
+    "PYTHONWARNINGS": "error::UserWarning,ignore::DeprecationWarning,"
+    "ignore:Creating legend with loc",
 }
+
+
+@pytest.mark.parametrize(
+    ("message", "fails"),
+    [
+        ('Creating legend with loc="best" can be slow with large', False),
+        ("the search cannot meet the requested pd", True),
+    ],
+)
+def test_only_the_legend_warning_passes(message: str, fails: bool) -> None:
+    proc = subprocess.run(
+        [sys.executable, "-c", f"import warnings; warnings.warn({message!r})"],
+        env=dict(os.environ, **EXAMPLE_ENV),
+        capture_output=True,
+        text=True,
+    )
+    assert (proc.returncode != 0) == fails, proc.stderr
 
 
 @pytest.mark.parametrize(

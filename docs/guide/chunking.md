@@ -140,7 +140,7 @@ assert chunked.good_frames == one_call.good_frames > 0
 ```
 
 [#1896](https://github.com/doppler-dsp/doppler/issues/1896) lists the objects
-whose split the library's own tests do not yet cover in full.
+that have no test of it yet: check before you rely on it, as above.
 
 ## How large a chunk
 
@@ -192,13 +192,15 @@ machine.
 
 ## What is different
 
-| What                                                                      | What to do                                                                                                                                                                    |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FFT`, `ToneMeasure`: one call is one answer                              | Give them the whole block they need. For a long signal, [`PSD`](spectral-psd.md) averages its spectrum and [`Spectrogram`](spectrogram.md) gives every row. Both take chunks. |
-| An index you find in an output, with `np.argmax` say                      | It counts from the start of that output. Add the lengths of the ones before it.                                                                                               |
-| `Ddcr`, the down-converter for real samples                               | Its outputs are equal only within rounding ([#3752](https://github.com/doppler-dsp/doppler/issues/3752)). Compare them with `np.allclose`.                                    |
-| [`Despreader`](dsss-receivers.md#despreader-continuous-tracking-receiver) | The last bits of its prompts depend on the split. Cut the stream the same way when you need the same bits.                                                                    |
-| The next stage needs an exact size, and the chunks differ                 | Put a [ring buffer](ring-buffers.md) in between.                                                                                                                              |
+| What                                                                                              | What to do                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FFT`, `ToneMeasure`: one call is one answer                                                      | Give them the whole block they need. For a long signal, [`PSD`](spectral-psd.md) averages its spectrum and [`Spectrogram`](spectrogram.md) gives every row. Both take chunks. |
+| [`AGC`][doppler.agc.AGC] updates its gain every `decim` samples, 8 by default                     | Use chunks of a multiple of `decim`, such as 65,536: then it is bit for bit the same. A call that ends in between updates the gain early.                                     |
+| [`Specan`][doppler.analyzer.Specan] is a display: one call gives one spectrum at most, the newest | Give it about one window of samples at a time. For a measurement over the whole signal use [`PSD`](spectral-psd.md).                                                          |
+| An index you find in an output, with `np.argmax` say                                              | It counts from the start of that output. Add the lengths of the ones before it.                                                                                               |
+| `Ddcr`, the down-converter for real samples, `LO.mix_down` and `CarrierMpsk`                      | Their outputs are equal only within rounding ([#3752](https://github.com/doppler-dsp/doppler/issues/3752) for `Ddcr`). Compare them with `np.allclose`.                       |
+| [`Despreader`](dsss-receivers.md#despreader-continuous-tracking-receiver)                         | The last bits of its prompts depend on the split. Cut the stream the same way when you need the same bits.                                                                    |
+| The next stage needs an exact size, and the chunks differ                                         | Put a [ring buffer](ring-buffers.md) in between.                                                                                                                              |
 
 ## The same in C
 

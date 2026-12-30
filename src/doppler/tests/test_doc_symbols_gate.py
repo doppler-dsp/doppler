@@ -39,12 +39,16 @@ dp_acc_state_t *dp_acc_create (void); // not dp_gone_t
 #: A helper a test header defines: design pages document these on purpose.
 TEST_HELPER = "static inline int dp_ber_ci (void) { return 0; }\n"
 
+#: A C++ header of the library's own.
+CXX_HEADER = "#define DP_OWNED(obj) int\n"
+
 #: Every shape that must pass.
 GOOD = """\
 # Accumulator
 
 Backed by `dp_acc_state_t`, built by `dp_acc_create()`, returning `DP_OK`.
-The test helper `dp_ber_ci` too. The file `dp_acc.h`, the family `dp_acc_*`,
+The test helper `dp_ber_ci` too, and `DP_OWNED` of a C++ header. The file
+`dp_acc.h`, the family `dp_acc_*`,
 the template `dp_<obj>_create` and `dp_mytype_create`, `dp_foo_create`.
 
 ```c
@@ -64,6 +68,7 @@ def _tree(tmp_path: Path, pages: dict[str, str], exempt: str = "") -> Path:
     files = {
         "native/inc/doppler/acc/acc_core.h": HEADER,
         "native/tests/dp_ber_test.h": TEST_HELPER,
+        "native/inc/doppler/dp_own.hpp": CXX_HEADER,
         "scripts/.doc-symbol-exempt": exempt,
         "docs/index.md": GOOD,
         **pages,

@@ -1957,7 +1957,7 @@ endif()
 # include/.
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/native/inc/doppler/
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/doppler
-    FILES_MATCHING PATTERN "*.h"
+    FILES_MATCHING PATTERN "*.h" PATTERN "*.hpp"
     # An object's internals, for the library's own sources and tests: no
     # installed header includes one (`make installed-headers-check`).
     PATTERN "*_private.h" EXCLUDE

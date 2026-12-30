@@ -65,7 +65,10 @@ EXEMPT = Path("scripts") / ".doc-symbol-exempt"
 
 #: Where the symbols are defined. Tests and validation are under native/.
 SYMBOL_DIRS = ("native/", "ffi/", "vendor/", "cmake/")
-SYMBOL_FILE = re.compile(r"\.(?:c|h|in|rs|cmake)$|(?:^|/)CMakeLists\.txt$")
+SYMBOL_FILE = re.compile(
+    r"\.(?:c|h|hpp|in|rs|cmake)$"
+    r"|(?:^|/)CMakeLists\.txt$"
+)
 
 #: A `dp_`/`DP_` identifier. Not when it is part of a longer word, a file
 #: name (`dp_state_pyhelp.h`) or a pattern (`dp_*`, `DP_<X>`).

@@ -17,9 +17,7 @@
  *   make build
  *   ./build/native/examples/error_rate_demo
  */
-#include "doppler/awgn/awgn_core.h"
-#include "doppler/ber_meter/ber_meter_core.h"
-#include "doppler/frame_meter/frame_meter_core.h"
+#include <doppler/doppler.h>
 
 #include <math.h>
 #include <stdio.h>
@@ -35,6 +33,7 @@ enum
 
 static uint8_t sent[BURST];
 static float _Complex rx[BURST];
+static uint8_t bits[BURST];
 static float _Complex noise[BURST];
 
 /* A small generator of known bits: a linear congruential one is plenty. */
@@ -82,11 +81,12 @@ main (void)
       /* The same symbols cut into frames. A frame counts as found here, and
          checks when every bit of it is right; a link has a sync word and a
          CRC to say so. */
+      dp_mpsk_demap (rx, BURST, bits, 2);
       for (size_t f = 0; f + FRAME + LATE <= BURST; f += FRAME)
         {
           int good = 1;
           for (size_t i = f; i < f + FRAME; i++)
-            good &= (crealf (rx[i + LATE]) < 0.0f) == sent[i];
+            good &= bits[i + LATE] == sent[i];
           dp_frame_meter_add (fer, 1, good);
         }
     }

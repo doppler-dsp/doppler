@@ -34,7 +34,7 @@ param([Parameter(Mandatory)][string]$Zip, [switch]$HideMake)
 
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-$name = 'windows-consumer/ccsds-415'
+$project = 'example-projects/windows-consumer/ccsds-415'
 $Zip = (Resolve-Path $Zip).Path
 
 function Stop-Walk([string]$Why) {
@@ -71,7 +71,7 @@ Reset-Path
 if ($HideMake -and (Get-Command make -ErrorAction SilentlyContinue)) { Stop-Walk 'make is still there' }
 
 # The README's block, a command a line.
-$readme = Get-Content -Raw "$repo/example-projects/$name/README.md"
+$readme = Get-Content -Raw "$repo/$project/README.md"
 $block = [regex]::Match($readme, '(?ms)^```powershell\r?\n(curl\.exe .*?)^```').Groups[1].Value
 if (-not $block) { Stop-Walk 'the README has no block that fetches the project' }
 $top = [regex]::Match($block, '(?m)^  (doppler-[0-9.]+)/').Groups[1].Value
@@ -102,7 +102,7 @@ $n = @(Get-ChildItem build/out -Filter *.png).Count
 if ($n -ne 2) { Stop-Walk "make plot wrote $n plots, want 2" }
 
 $shared = Get-Content shared-files.txt | Where-Object { $_ -and $_ -notmatch '^(#|from )' }
-$own = & $git -C $repo ls-files "example-projects/$name" | Split-Path -Leaf
+$own = & $git -C $repo ls-files $project | Split-Path -Leaf
 $want = @($own) + @($shared) | Sort-Object
 $have = Get-ChildItem -Recurse -File -Force -Name |
     Where-Object { $_ -notmatch '^(build|__pycache__|\.venv|\.doppler)\\' } | Sort-Object

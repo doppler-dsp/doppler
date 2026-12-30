@@ -25,6 +25,7 @@ description that produced them.
 #include <complex.h>
 #include <stdio.h>
 #include <string.h>
+#include <doppler/mpsk/mpsk_core.h>
 #include <doppler/wfm/wfm_compose.h>
 #include <doppler/wfm/wfm_frame.h>
 #include <doppler/wfm_synth/wfm_synth_core.h>
@@ -94,7 +95,8 @@ main (void)
   if (dp_wfm_frame_assemble (&d, NULL, want, NBITS) != NBITS)
     return 1;
   for (unsigned i = 0; i < NBITS; i++)
-    got[i] = crealf (out[i * SPS]) < 0.0f ? 1u : 0u;
+    out[i] = out[i * SPS]; /* one sample a symbol */
+  dp_mpsk_demap (out, NBITS, got, 2);
 
   printf ("%zu samples, %u frame bits, match: %s\n", n, NBITS,
           memcmp (got, want, NBITS) == 0 ? "yes" : "NO");

@@ -110,7 +110,7 @@ SpecanObj_init (SpecanObject *self, PyObject *args, PyObject *kwds)
                        "Specan: fs must be above 0 and finite, span and rbw "
                        "at least 0 (0 lets the analyzer choose), navg at "
                        "least 1, bits at most 64, and full_scale above 0 "
-                       "unless bits sets it");
+                       "unless bits sets it. A finer rbw takes more memory");
       return -1;
     }
   return 0;
@@ -810,7 +810,7 @@ static PyTypeObject SpecanObjType = {
     "be\n"
     "    above 0 and finite, span and rbw at least 0 (0 lets the analyzer\n"
     "    choose), navg at least 1, bits at most 64, and full_scale above 0\n"
-    "    unless bits sets it``.\n"
+    "    unless bits sets it. A finer rbw takes more memory``.\n"
     "\n"
     "Notes\n"
     "-----\n"

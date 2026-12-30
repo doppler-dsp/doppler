@@ -1116,6 +1116,7 @@ static PyMethodDef DespreaderObj_methods[] = {
     "--------\n"
     ">>> import numpy as np\n"
     ">>> from doppler.dsss import Despreader\n"
+    ">>> from doppler.mpsk import mpsk_demap\n"
     ">>> rng = np.random.default_rng(3)\n"
     ">>> code = rng.integers(0, 2, 31).astype(np.uint8)  # one code period\n"
     ">>> chips = np.where(code & 1, -1.0, 1.0)            # 0 -> +1, 1 -> -1\n"
@@ -1125,7 +1126,7 @@ static PyMethodDef DespreaderObj_methods[] = {
     "...     [s * np.repeat(chips, 4) for s in syms]).astype(np.complex64)\n"
     ">>> d = Despreader(code=code, sps=4)\n"
     ">>> prompt = d.steps(rx)                 # one prompt per code period\n"
-    ">>> hard = (prompt.real < 0).astype(np.uint8)  # negative is a 1\n"
+    ">>> hard = mpsk_demap(prompt, m=2)          # negative is a 1\n"
     ">>> float(np.mean(hard != bits[:hard.size]))   # payload recovered\n"
     "0.0\n" },
   { "steps_max_out", (PyCFunction)DespreaderObj_steps_max_out, METH_NOARGS,

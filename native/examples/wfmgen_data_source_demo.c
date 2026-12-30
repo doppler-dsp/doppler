@@ -105,7 +105,8 @@ main (void)
   if (!rx)
     return 1;
   for (size_t i = 0; i < frames * FRAME; i++)
-    rx[i] = crealf (x[i * SPS + SPS / 2]) < 0.0f;
+    x[i] = x[i * SPS + SPS / 2];
+  dp_mpsk_demap (x, frames * FRAME, rx, 2);
 
   /* These frames have no sync word, and the first begins with the first
      bit, so each is the next FRAME bits. dp_frame_reader_push() needs a sync

@@ -245,6 +245,12 @@ class MovingAverage:
     gain : float, default 1.0
         gain constructor parameter.
 
+    Raises
+    ------
+    ValueError
+        If construction fails. The exception message is ``MovingAverage: len
+        must be 1 to 64 samples``.
+
     Examples
     --------
     Create with defaults:

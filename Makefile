@@ -2672,7 +2672,7 @@ LOCAL_TARGETS = specan record-demo pool-wait-count \
                 container-mount-check \
                 cargo-lock-check design-pages-check evidence-check \
                 wfmgen-flag-matrix \
-                gallery-scripts-check user-docs-check surface-check ber-names-check bench-commits-check \
+                gallery-scripts-check user-docs-check user-first-check surface-check ber-names-check bench-commits-check \
                 bench-assemble \
                 spine-check \
                 nats-vendor-fresh-check nats-vendor-flags-check \
@@ -2803,7 +2803,7 @@ lint: tests-ssot characterization-check validation-report-check changelog-check 
       container-mount-check cargo-lock-check lint-dft-isolation \
       instrumented-sweep-check mem-guard-check \
       design-pages-check evidence-check \
-      gallery-scripts-check user-docs-check \
+      gallery-scripts-check user-docs-check user-first-check \
       spine-check \
       surface-check ber-names-check bench-commits-check validate-spellings-check \
       limits-tests-check \
@@ -3578,6 +3578,13 @@ ber-names-check: ## Every error-rate tool in C is bound, and the guide names it
 user-docs-check: ## Verify every class has API, guide and example, and every example a gallery decision
 	@$(UV) run python scripts/check_user_docs.py --base $(USER_DOCS_BASE) \
 	     $(USER_DOCS_FLAGS) $(GALLERY_SCRIPTS)
+
+# What a user meets first (doc-examples.md, #4255): constructors with a short
+# call, names instead of the 415 headers' numbers, example projects CI builds,
+# short examples. Today's exceptions are in scripts/.user-first-exempt, which
+# only shrinks.
+user-first-check: ## Verify that calls, numbers, projects and examples are what a new user can use
+	@$(UV) run python scripts/check_user_first.py --base $(USER_DOCS_BASE)
 
 # The lifecycle card (docs/dev/contributing/adding-algorithms.md) as a
 # table: for each object the branch touches, which of the card's phases are

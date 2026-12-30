@@ -358,7 +358,8 @@ class ToneMeasure:
         If construction fails. The exception message is ``ToneMeasure: n must
         be at least 2 samples, fs above 0 (leave it at 1.0 to read frequencies
         in cycles a sample), bits at most 64, and full_scale above 0 unless
-        bits sets it``.
+        bits sets it; fs and full_scale finite, and the sizes small enough to
+        fit in memory``.
 
     Notes
     -----
@@ -669,7 +670,8 @@ class NPRMeasure:
         If construction fails. The exception message is ``NPRMeasure: n must be
         at least 2 samples, fs above 0 (leave it at 1.0 to read frequencies in
         cycles a sample), bits at most 64, and full_scale above 0 unless bits
-        sets it``.
+        sets it; fs and full_scale finite, and the sizes small enough to fit in
+        memory``.
 
     Examples
     --------
@@ -902,7 +904,8 @@ class IMDMeasure:
         If construction fails. The exception message is ``IMDMeasure: n must be
         at least 2 samples, fs above 0 (leave it at 1.0 to read frequencies in
         cycles a sample), bits at most 64, and full_scale above 0 unless bits
-        sets it``.
+        sets it; fs and full_scale finite, and the sizes small enough to fit in
+        memory``.
 
     Examples
     --------

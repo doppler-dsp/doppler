@@ -15,7 +15,7 @@ from doppler.util import random_bytes, random_ints
 payload = random_bytes(223)  # 223 bytes, 0 to 255
 other = random_bytes(223, seed=2)  # 223 others
 
-lengths = random_ints(5, 1, 1017)  # five frame lengths, 1 and 1017 included
+lengths = random_ints(5, 1, 1000)  # five frame lengths, 1 and 1000 included
 print(lengths.tolist())
 ```
 
@@ -37,7 +37,7 @@ main (void)
 
   int64_t     length[5];
   const char *why;
-  if (!dp_random_ints (5, 1, 1017, 1, length, &why))
+  if (!dp_random_ints (5, 1, 1000, 1, length, &why))
     {
       fprintf (stderr, "%s\n", why);
       return 1;

@@ -241,11 +241,11 @@ realization — both realize the same polynomial and period.
 from doppler.wfm import PN
 import numpy as np
 
-# Length-7 MLS (primitive polynomial 0x41), one full period
-chips = PN(0x41, 1, 7).generate(127)   # uint8, 64 ones / 63 zeros
+# A maximum-length sequence of 7 stages, one full period
+chips = PN(length=7).generate(127)     # uint8, 64 ones / 63 zeros
 
 # Fibonacci realization of the same polynomial
-fib = PN(0x41, 1, 7, lfsr="fibonacci").generate(127)
+fib = PN(length=7, lfsr="fibonacci").generate(127)
 
 # 64-bit register
 big = PN(0x800000001C, 1, 40).generate(50_000)
@@ -257,8 +257,10 @@ p.reset()
 assert np.array_equal(a, p.generate(127))
 ```
 
-The constructor is `PN(poly, seed, length, lfsr="galois")`. `seed` must be
-non-zero (the all-zero register is a fixed point). To map chips to ±1 BPSK
+The length is enough. `PN(poly, seed, length, lfsr="galois")` is the whole
+constructor: `poly` left out is a primitive polynomial of that length, and
+`seed` left out is 1. A seed of your own must be non-zero, since the all-zero
+register is a fixed point. To map chips to ±1 BPSK
 symbols, use `Synth(type="pn", ...)` instead, which also handles oversampling,
 the LO, and AWGN.
 

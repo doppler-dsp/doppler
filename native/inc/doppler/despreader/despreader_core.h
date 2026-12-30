@@ -263,6 +263,7 @@ extern "C"
    * @code
    * >>> import numpy as np
    * >>> from doppler.dsss import Despreader
+   * >>> from doppler.mpsk import mpsk_demap
    * >>> rng = np.random.default_rng(3)
    * >>> code = rng.integers(0, 2, 31).astype(np.uint8)  # one code period
    * >>> chips = np.where(code & 1, -1.0, 1.0)            # 0 -> +1, 1 -> -1
@@ -272,7 +273,7 @@ extern "C"
    * ...     [s * np.repeat(chips, 4) for s in syms]).astype(np.complex64)
    * >>> d = Despreader(code=code, sps=4)
    * >>> prompt = d.steps(rx)                 # one prompt per code period
-   * >>> hard = (prompt.real < 0).astype(np.uint8)  # negative is a 1
+   * >>> hard = mpsk_demap(prompt, m=2)          # negative is a 1
    * >>> float(np.mean(hard != bits[:hard.size]))   # payload recovered
    * 0.0
    *

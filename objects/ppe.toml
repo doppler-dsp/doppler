@@ -20,6 +20,8 @@ mutable = "false"
 no_state = "true"
 no_step = "true"
 class_name = "PolynomialPhaseEstimator"
+create_error = "ValueError"
+create_error_message = "PolynomialPhaseEstimator: max_len must be at least 4 samples and small enough to fit in memory, and max_rate at least 0 (0 searches the frequency alone)"
 depends_on = [{ name = "fft", link = true }, { name = "spectral", link = true }, { name = "detection", link = true }]
 fragment = "generated"
 

@@ -964,6 +964,7 @@ static PyMethodDef BurstDespreaderObj_methods[] = {
     "--------\n"
     ">>> import numpy as np\n"
     ">>> from doppler.dsss import BurstDespreader\n"
+    ">>> from doppler.mpsk import mpsk_demap\n"
     ">>> rng = np.random.default_rng(1)\n"
     ">>> code = rng.integers(0, 2, 31).astype(np.uint8)  # length-31 code\n"
     ">>> bits = rng.integers(0, 2, 30).astype(np.uint8)   # payload bits\n"
@@ -975,7 +976,7 @@ static PyMethodDef BurstDespreaderObj_methods[] = {
     ">>> sym = d.steps(tx)                        # one prompt/symbol\n"
     ">>> sym.shape\n"
     "(30,)\n"
-    ">>> hard = (sym.real < 0).astype(np.uint8)            # BPSK decision\n"
+    ">>> hard = mpsk_demap(sym, m=2)               # BPSK decision\n"
     ">>> float(np.mean(hard != bits))             # payload recovered\n"
     "0.0\n" },
   { "steps_max_out", (PyCFunction)BurstDespreaderObj_steps_max_out,
@@ -1299,6 +1300,7 @@ static PyTypeObject BurstDespreaderObjType = {
     "--------\n"
     ">>> import numpy as np\n"
     ">>> from doppler.dsss import BurstDespreader\n"
+    ">>> from doppler.mpsk import mpsk_demap\n"
     ">>> rng = np.random.default_rng(1)\n"
     ">>> code = rng.integers(0, 2, 31).astype(np.uint8)  # length-31 code\n"
     ">>> chips = np.where(code & 1, -1.0, 1.0)    # 0 -> +1, 1 -> -1\n"
@@ -1310,7 +1312,7 @@ static PyTypeObject BurstDespreaderObjType = {
     ">>> sym = b.steps(tx)                        # one prompt/symbol\n"
     ">>> sym.shape\n"
     "(30,)\n"
-    ">>> hard = (sym.real < 0).astype(np.uint8)            # BPSK decision\n"
+    ">>> hard = mpsk_demap(sym, m=2)               # BPSK decision\n"
     ">>> float(np.mean(hard != bits))             # payload recovered\n"
     "0.0\n",
   .tp_methods = BurstDespreaderObj_methods,

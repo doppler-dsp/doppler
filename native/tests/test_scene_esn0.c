@@ -9,11 +9,13 @@
  * that lets the noise outside its band fold in, reads a different Es/N0.
  *
  * What is measured: the same scene without its noise goes through an equal
- * converter, and the difference is the noise. Over a symbol's samples that is
- * correlated with the clean signal: Es is the clean energy, N0 the
- * correlation's variance over it.
+ * converter, and the difference is the noise. Over a sixth of a symbol at a
+ * time that is correlated with the clean signal: Es is a symbol's clean
+ * energy, N0 the correlation's variance over the piece's. The noise in one
+ * piece is not that in another, so six pieces are six draws of N0.
  *
- * Sabotage: the noise level taken at the capture rate -> red at both carriers.
+ * Sabotage: the noise level taken at the capture rate, or 0.35 dB off -> red
+ * at both carriers.
  */
 #include "doppler/RateConverter/RateConverter_core.h"
 #include "doppler/ccsds/ccsds_415.h"
@@ -29,7 +31,8 @@
 
 enum
 {
-  N_SYM  = 1500, /* 0.11 dB of scatter, one standard error */
+  N_SYM  = 1500,
+  PIECES = 6, /* of a symbol: 0.05 dB of scatter, one standard error */
   N_CODE = 1023,
   BLOCK  = 4096,
   LEAD_S = 100 /* the noise runs 1 / LEAD_S s before the signal */
@@ -89,18 +92,19 @@ scene (uint8_t *code, uint8_t *data, double fc, double esn0_db, int noisy,
 static int
 check_esn0 (uint8_t *code, uint8_t *data, double fc, double asked)
 {
-  const size_t    span = (size_t)(DP_CCSDS_415_FS / DP_CCSDS_415_SYM_TEST);
-  const size_t    cap  = (N_SYM + 100) * span;
+  const double    sps  = DP_CCSDS_415_FS / DP_CCSDS_415_SYM_TEST;
+  const size_t    span = (size_t)(sps / PIECES);
+  const size_t    cap  = (size_t)((N_SYM + 100) * sps);
   float _Complex *x = malloc (cap * sizeof *x), *y = malloc (cap * sizeof *y);
   DP_REQUIRE (x && y);
   const size_t n = scene (code, data, fc, asked, 1, x, cap);
   DP_CHECK (n < cap && n == scene (code, data, fc, asked, 0, y, cap));
 
   double es = 0.0, n0 = 0.0;
-  size_t syms = 0;
+  size_t draws = 0;
   /* From past the signal's arrival. */
   for (size_t at = 2 * (size_t)(DP_CCSDS_415_FS / LEAD_S); at + span <= n;
-       at += span, syms++)
+       at += span, draws++)
     {
       double _Complex corr = 0.0;
       double energy        = 0.0;
@@ -115,13 +119,16 @@ check_esn0 (uint8_t *code, uint8_t *data, double fc, double asked)
     }
   free (x);
   free (y);
-  DP_REQUIRE (syms > N_SYM - 100);
-  /* N0 is the mean of `syms` exponential draws: five standard errors, dB. */
-  const double tol = 5.0 * 10.0 / log (10.0) / sqrt ((double)syms);
-  const double got = 10.0 * log10 (es / n0);
+  DP_REQUIRE (draws > (N_SYM - 100) * PIECES);
+  /* N0 is the mean of `draws` exponential draws: five standard errors, dB. */
+  const double tol = 5.0 * 10.0 / log (10.0) / sqrt ((double)draws);
+  /* A symbol's energy: that of all the samples taken, for its share. */
+  const double got
+      = 10.0
+        * log10 (es / (double)(draws * span) * sps / (n0 / (double)draws));
   printf ("  %.1f GHz: Es/N0 asked for %.1f dB, %.2f after the converter "
-          "(+/- %.2f, %zu symbols)\n",
-          fc / 1e9, asked, got, tol, syms);
+          "(+/- %.2f, %zu draws)\n",
+          fc / 1e9, asked, got, tol, draws);
   DP_CHECK_MSG (fabs (got - asked) <= tol, "the scene's Es/N0");
   return 0;
 }

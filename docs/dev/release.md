@@ -206,7 +206,7 @@ make threads-record                    # the threads guide's run, 90 min, box id
 make bench-labels-fix                  # delete label lines the new set retired
 make bench-docs                        # render docs/benchmarks.md (two columns)
 git switch -c bench/vX.Y.Z
-git add benchmarks/published docs/benchmarks.md benchmarks/ docs/guide/
+git add benchmarks/ docs/benchmarks.md docs/guide/ example-projects/
 git commit -m "docs: publish benchmarks for vX.Y.Z (<cpu>)"
 ```
 
@@ -230,8 +230,11 @@ make bench-board VERSION=X.Y.Z   # writes build/bench-board/portable.json
 Copy that file to `benchmarks/boards/cortex-a53/portable.json` in the
 checkout of the `bench/vX.Y.Z` branch and run `make bench-docs` there, after
 the published set is in place: the page's desktop column is the newest
-published set's. `make docs-check` refuses a page that is not what the two
-files say.
+published set's. Commit the file with the pages it changes: `make docs-check`
+refuses a page that is not what the two files say, and
+`make bench-commits-check` a file measured at a commit main does not have. The
+text around the table says a few ratios in words, "5 times faster here": read
+them against the new table.
 
 `make threads-record` re-measures what a worker thread costs, for the tables
 of [Threads](../guide/threads.md), at the same checked-out commit. It is

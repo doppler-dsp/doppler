@@ -17,9 +17,10 @@ restamped onto their tree-identical commits on main with
 list below.
 
 **What it checks.** Every `doppler_meta.commit` under
-`benchmarks/published/*/*.json`, found by globbing, is an ancestor of
-`--base` (`origin/main` from the Makefile). A new release directory is
-checked the moment it exists.
+`benchmarks/published/*/*.json` and `benchmarks/boards/*/*.json`, found by
+globbing, is an ancestor of `--base` (`origin/main` from the Makefile). A new
+release directory is checked the moment it exists. A set is named by its
+directory: `v0.56.0` for a published one, `boards/cortex-a53` for a board's.
 
 **History.** `git merge-base --is-ancestor` needs the objects. A shallow
 clone fails here with a message that names the depth, not the snapshot,
@@ -53,6 +54,7 @@ from _gitbase import BaseUnreadableError, added_since_base, in_git_repo
 
 ROOT = Path(__file__).resolve().parent.parent
 PUBLISHED = "benchmarks/published"
+BOARDS = "benchmarks/boards"
 EXEMPT = "scripts/.bench-commit-exempt"
 SELF = "scripts/check_bench_commits.py"  # the ratchet starts when this lands
 # A stamp is a commit SHA. A ref name (`main`, a tag) resolves too, but it
@@ -73,15 +75,29 @@ def resolve(root: Path, ref: str) -> str | None:
     return r.stdout.strip() if r.returncode == 0 else None
 
 
+def set_dir(name: str) -> str:
+    """Where the set ``name`` lives, from the repository's root.
+
+    >>> set_dir("v0.56.0"), set_dir("boards/cortex-a53")
+    ('benchmarks/published/v0.56.0', 'benchmarks/boards/cortex-a53')
+    """
+    return f"{'benchmarks' if '/' in name else PUBLISHED}/{name}"
+
+
 def _stamps(root: Path) -> dict[tuple[str, str], list[str]]:
-    """(release dir, stamped commit) -> the files that carry it."""
+    """(set, stamped commit) -> the files that carry it."""
     found: dict[tuple[str, str], list[str]] = defaultdict(list)
-    for path in sorted((root / PUBLISHED).glob("*/*.json")):
+    published = (root / PUBLISHED).glob("*/*.json")
+    boards = (root / BOARDS).glob("*/*.json")
+    for path in sorted([*published, *boards]):
         meta = json.loads(path.read_text(encoding="utf-8")).get(
             "doppler_meta", {}
         )
         commit = meta.get("commit") or "(no doppler_meta.commit)"
-        found[(path.parent.name, commit)].append(path.name)
+        name = path.parent.name
+        if path.is_relative_to(root / BOARDS):
+            name = f"boards/{name}"
+        found[(name, commit)].append(path.name)
     return found
 
 
@@ -208,7 +224,7 @@ def main() -> int:
         why = verdict(root, commit, base)
         if why is not None:
             failing[(release, commit)] = (
-                f"{PUBLISHED}/{release}: doppler_meta.commit {commit} is "
+                f"{set_dir(release)}: doppler_meta.commit {commit} is "
                 f"{why} ({', '.join(files)})"
             )
 
@@ -217,7 +233,7 @@ def main() -> int:
         f"{EXEMPT}: {r} {c} is exempt but "
         + (
             "its directory is gone"
-            if not (root / PUBLISHED / r).is_dir()
+            if not (root / set_dir(r)).is_dir()
             else "no file there fails with that stamp -- delete the line"
         )
         for r, c in sorted(exempt)
@@ -250,6 +266,7 @@ def main() -> int:
             "     main's commit with the IDENTICAL tree. Only possible when\n"
             "     the measured tree landed unchanged (a rebase-merge of it,\n"
             "     never a squash); commit_info.id, the checkout, stays.\n"
+            "     It moves a published set's stamp, not a board's.\n"
             "  3. Otherwise re-measure from a commit on main\n"
             "     (docs/dev/release.md section 2b).\n"
             "  Never add an exemption: the list holds sets that can no\n"

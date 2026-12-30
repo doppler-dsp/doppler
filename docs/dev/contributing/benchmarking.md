@@ -885,7 +885,8 @@ in one clone      copy each box's build-ci/bench-runs/v<ver>/<group>/
                   make bench-assemble VERSION=<ver>
                   make bench-labels-fix
                   make bench-docs
-                  commit benchmarks/published/v<ver>/ and docs/benchmarks.md
+                  commit benchmarks/published/v<ver>/, docs/benchmarks.md
+                    and the board's page under example-projects/
 ```
 
 A run in the image writes under `build-ci/`, and the assembling clone reads

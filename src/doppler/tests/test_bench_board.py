@@ -238,3 +238,19 @@ def test_every_row_of_the_page_is_a_row_the_command_measures():
     for c in mod.COMPONENTS:
         source = ROOT / "native" / "benchmarks" / c / f"bench_{c}_core.c"
         assert source.is_file(), source
+
+
+def test_a_release_takes_what_the_page_command_writes():
+    """The project's page changes with every published set, so the release's
+    commands commit it, and the preflight clears it before the next run."""
+    mod = _load()
+    release = (ROOT / "docs" / "dev" / "release.md").read_text("utf-8")
+    lines = re.findall(r"^git add (benchmarks/.*)$", release, re.MULTILINE)
+    assert len(lines) == 1
+    text = (SCRIPTS / "bench_interleaved.py").read_text("utf-8")
+    block = re.search(r"^BENCH_OUTPUTS = \((.*?)^\)", text, re.M | re.S)
+    assert block is not None
+    for taken in (lines[0].split(), re.findall(r'"(.+?)"', block[1])):
+        roots = [t.rstrip("/") + "/" for t in taken]
+        for written in (mod.PAGES, mod.BOARD + "/portable.json"):
+            assert any(written.startswith(r) for r in roots), written

@@ -51,9 +51,10 @@ LINK_PIN = re.compile(
 # Delimiters of the generated regions a version may stand in, each held by its
 # own --check: scripts/gen_doc_versions.py's, and scripts/bench_board.py's
 # table, whose columns name the version they were measured at.
-REGIONS = ("doc-version", "board-table")
-REGION_START = tuple(f"<!-- {name}:start -->" for name in REGIONS)
-REGION_END = tuple(f"<!-- {name}:end -->" for name in REGIONS)
+# That table's check reads the example projects alone, so only there is the
+# region skipped.
+VERSION_REGION = "doc-version"
+BOARD_REGION = "board-table"
 
 
 def current_version() -> str:
@@ -139,19 +140,22 @@ def main() -> int:
 
     hits: list[str] = []
     for page in pages:
-        # Lines inside one of REGIONS are GENERATED and gated by their
+        # Lines inside one of these regions are GENERATED and gated by their
         # generator's own --check, so they are the one place the current
         # version is allowed to appear literally. Without this the two
         # gates contradict each other: one requires the version, the
         # other forbids it, and there is no tree that satisfies both.
+        regions = [VERSION_REGION]
+        if page.is_relative_to(ROOT / "example-projects"):
+            regions.append(BOARD_REGION)
         generated = False
         for lineno, line in enumerate(
             page.read_text(encoding="utf-8").splitlines(), start=1
         ):
-            if any(mark in line for mark in REGION_START):
+            if any(f"<!-- {r}:start -->" in line for r in regions):
                 generated = True
                 continue
-            if any(mark in line for mark in REGION_END):
+            if any(f"<!-- {r}:end -->" in line for r in regions):
                 generated = False
                 continue
             if generated:

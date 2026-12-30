@@ -134,6 +134,22 @@ def test_a_stamp_off_main_fails(tmp_path: Path) -> None:
     assert f"{side[:9]} is not on main" in r.stdout
 
 
+def test_a_boards_stamp_is_held_too(tmp_path: Path) -> None:
+    """A trial run's file, measured on a branch, cannot land by mistake."""
+    repo, base = _repo(tmp_path)
+    side = _off_main(repo, "int b;\n")
+    board = repo / "benchmarks" / "boards" / "a-board" / "portable.json"
+    board.parent.mkdir(parents=True)
+    for sha, code in ((base, 0), (side, 1)):
+        board.write_text(
+            json.dumps({"doppler_meta": {"commit": sha[:9]}}), encoding="utf-8"
+        )
+        r = _gate(repo)
+        assert r.returncode == code, r.stdout + r.stderr
+    assert "benchmarks/boards/a-board: doppler_meta.commit" in r.stdout
+    assert f"{side[:9]} is not on main" in r.stdout
+
+
 def test_a_stamp_not_in_history_fails(tmp_path: Path) -> None:
     repo, _ = _repo(tmp_path)
     _stamp(repo, "0123456789abcdef0123456789abcdef01234567")

@@ -97,8 +97,9 @@ class DDC:
 
         The mix gives one sample for each it takes, so this is what the cascade
         answers, dp_RateConverter_execute_max_out(), below, at and above rate
-        1. It holds for any block of up to x_len samples whatever came before
-        it, so one buffer serves a whole stream.
+        1. A buffer sized once serves every block up to that length. On a
+        matched DDC, ask again after a steered call: it can leave a sample
+        whose output the next block gives.
 
         Parameters
         ----------
@@ -521,8 +522,9 @@ class MatchedDDC:
 
         The mix gives one sample for each it takes, so this is what the cascade
         answers, dp_RateConverter_execute_max_out(), below, at and above rate
-        1. It holds for any block of up to x_len samples whatever came before
-        it, so one buffer serves a whole stream.
+        1. A buffer sized once serves every block up to that length. On a
+        matched DDC, ask again after a steered call: it can leave a sample
+        whose output the next block gives.
 
         Parameters
         ----------

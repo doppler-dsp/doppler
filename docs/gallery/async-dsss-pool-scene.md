@@ -28,11 +28,12 @@ nothing here describes what those satellites send.
 - **Each satellite is held by one receiver.** The receiver locks, and the code-only
     opening of the next frame gives it the sign of its bits. From then on its bits can
     be used. The script prints how long each satellite took: in this run, the last of the
-    ten 2.4 s.
+    ten 0.85 s.
 - **Each receiver gives its satellite's frames.** Every good frame carries its
     satellite's number and the data it sent at that time. The script prints how many
-    were read: nearly all from the strong ones, and fewer near the floor, where frames
-    sent without coding lose bits.
+    were read, out of those sent whole once its bits could be used: all from the strong
+    ones, and few near the floor, where some bits are wrong and one wrong bit fails a
+    frame sent without coding. It fails if more are missing than the noise takes.
 
 The limit on the time comes from the standard: 415.1-B-1 allows 20 s from a signal's
 arrival to lock (section 7.4.1). The script allows five, the length of its window, and

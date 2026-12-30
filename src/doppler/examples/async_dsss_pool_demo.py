@@ -66,7 +66,8 @@ FS = POINT.sample_rate  # the capture's sample rate
 # The demo's own choices.
 FADE_HOLD_S = 0.1  # the symbol lock down this long before a release
 N_RECEIVERS = 3
-OCTETS = 2  # data octets in each frame, which is then 0.16 s long
+OCTETS = 16  # data octets in each frame, which is then 0.2 s long
+LOSS_DB = 1.0  # what the receiver may lose against the theory, at most
 SEED_NOISE = 5
 TX_SPC = 2  # an emitter's samples per chip
 CHUNK = 8192  # emitter samples a pass through the rate converter
@@ -112,18 +113,21 @@ class Emitter:
         The Doppler on arrival and its rate, in ppm of the carrier.
     start : int
         The sample of the stream it arrives at.
+    end : int
+        The sample it leaves at.
     k : int
         Which emitter it is: its spacecraft number, and the seed of its data.
-    air_s : float
-        How long it is on the air.
+    esn0_db : float
+        Its level.
     """
 
-    def __init__(self, ppm, ppm_s, start, k, air_s):
+    def __init__(self, ppm, ppm_s, start, end, k, esn0_db):
         self.ppm, self.ppm_s, self.start = ppm, ppm_s, start
+        self.end, self.esn0_db = end, esn0_db
         frame = Ccsds415Frame(OCTETS, scid=k)
         self.frame_s = frame.nbits / POINT.symbol_rate
         # One row of data bits for each frame, and one frame to spare.
-        n = int(air_s / self.frame_s) + 2
+        n = int((end - start) / FS / self.frame_s) + 2
         bits = PN(seed=k + 1, length=15).generate(n * 8 * OCTETS)
         self.sent = bits.reshape(n, -1)
         self.synth = Synth(
@@ -177,15 +181,16 @@ def make_emitters():
     """:data:`EMITTERS`, each with its Doppler climbing at the fastest the
     point allows."""
     out = []
-    for k, (_, hz, offset, (a, b)) in enumerate(EMITTERS):
+    for k, (name, hz, offset, (a, b)) in enumerate(EMITTERS):
         scene = ccsds415_scene(POINT.carrier_freq_hz, TX_SPC, hz)
         out.append(
             Emitter(
                 scene.start_ppm,
                 scene.rate_ppm_s,
                 a * PUSH + offset,
+                b * PUSH,
                 k,
-                (b - a) * PUSH_S,
+                ESN0_DB[name],
             )
         )
     return out
@@ -198,10 +203,10 @@ def stream(emitters, seed: int = SEED_NOISE):
     noise = AWGN(seed=seed, amplitude=float(wfm_awgn_amplitude(snr_db, 1.0)))
     for e in range(N_PUSHES):
         x = np.zeros(PUSH, np.complex64)
-        for em, (name, _, _, (a, b)) in zip(emitters, EMITTERS):
+        for em, (_, _, _, (a, b)) in zip(emitters, EMITTERS):
             if a <= e < b:
                 at = max(em.start - e * PUSH, 0)
-                level = np.float32(10 ** (ESN0_DB[name] / 20))
+                level = np.float32(10 ** (em.esn0_db / 20))
                 x[at:] += level * em.take(PUSH - at)
         yield x + noise.generate(PUSH)
 
@@ -291,6 +296,7 @@ def run(pushes) -> dict:
 
 
 # --8<-- [start:validate]
+from doppler.ber import ber_confidence, ber_theory_ber
 from doppler.correlation import correlator_same_code_phase
 
 
@@ -314,9 +320,14 @@ def holder_of(rec: dict, emitters) -> np.ndarray:
     return out
 
 
-def check_frames(frames, emitters) -> list:
-    """Which of its frames were read from each emitter. Every one holds the
-    data that emitter sent at that time, and all came through one receiver."""
+def check_frames(frames, held, had, emitters) -> list:
+    """How many frames were read from each emitter, and out of how many: those
+    it sent whole after a receiver first ``had`` its signal.
+
+    Each frame read holds the data that emitter sent at that time, all came
+    through one receiver, none twice, and no more are missing than the noise
+    takes.
+    """
     by, read = [set() for _ in emitters], [[] for _ in emitters]
     for i, at, k, data in frames:
         em = emitters[k]
@@ -324,8 +335,28 @@ def check_frames(frames, emitters) -> list:
         assert np.array_equal(data, em.sent[nth]), f"emitter {k}, frame {nth}"
         by[k].add(i)
         read[k].append(nth)
-    assert all(len(b) == 1 for b in by), by
-    return read
+    out = []
+    for k, em in enumerate(emitters):
+        assert len(by[k]) <= 1, f"emitter {k}: read by receivers {by[k]}"
+        assert len(set(read[k])) == len(read[k]), f"emitter {k}: a frame twice"
+        push = np.flatnonzero(((held == k) & (had == 1)).any(axis=1))[0]
+        first, last = (
+            (at - em.start) / FS / em.frame_s
+            for at in ((push + 1) * PUSH, em.end)
+        )
+        sent = range(int(np.ceil(first)), int(last))
+        good = len(set(sent) & set(read[k]))
+        # One wrong bit in a frame's header, its data or their check fails it.
+        # Too many are lost when the whole interval of that count lies above
+        # the share that the bit error rate gives.
+        ber = ber_theory_ber(2, 10 ** ((em.esn0_db - LOSS_DB) / 10))
+        fails = 1 - (1 - ber) ** (8 * (5 + OCTETS + 2))
+        lost = len(sent) - good
+        assert ber_confidence(lost, len(sent), 0.999).lo <= fails, (
+            f"emitter {k}: {lost} of {len(sent)} frames lost, not {fails:.1%}"
+        )
+        out.append((good, len(sent)))
+    return out
 
 
 def check(rec: dict, held: np.ndarray, emitters) -> dict:
@@ -364,7 +395,7 @@ def check(rec: dict, held: np.ndarray, emitters) -> dict:
         "arrive_ms": arrive_ms,
         "b_rx": b_rx,
         "release_ms": release_ms,
-        "frames": check_frames(rec["frames"], emitters),
+        "frames": check_frames(rec["frames"], held, rec["locked"], emitters),
     }
 
 
@@ -391,8 +422,8 @@ def main(out_path: str = "async_dsss_pool_demo.png") -> None:
         f"{rec['released_duplicate']} duplicate(s)) and took D, "
         f"{ESN0_DB['A'] - ESN0_DB['D']:.0f} dB below A"
     )
-    for (name, *_), n in zip(EMITTERS, t["frames"]):
-        print(f"{name}: {len(n)} of {n[-1] - n[0] + 1} frames read")
+    for (name, *_), (good, sent) in zip(EMITTERS, t["frames"]):
+        print(f"{name}: {good} of {sent} frames read")
 
     colors = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728"]
     t_s = np.arange(N_PUSHES) * PUSH_S

@@ -3,9 +3,10 @@
 and written back in chunks of each size.
 
 The loop is the one ``docs/guide/chunking.md`` shows: ``Reader.read``,
-``DDC.execute``, ``Writer.write``. Each size runs in a process of its own,
+``DDC.execute``, ``Writer.write``. Each size has a process of its own,
 because the memory reported is the most the process ever held, less what it
-held before the loop. The speed is the best of ``ROUNDS`` passes, in input
+held before the loop. The sizes take turns, ``ROUNDS`` times each, so a
+machine that slows down slows every size. The speed is the median, in input
 samples; the recording is in the page cache, so a slow disk is not in it.
 Small chunks read only the start of the recording, ``MOST_CALLS`` calls of it.
 
@@ -19,6 +20,7 @@ from __future__ import annotations
 import argparse
 import multiprocessing
 import resource
+import statistics
 import sys
 import tempfile
 import time
@@ -27,7 +29,7 @@ from pathlib import Path
 from doppler.ddc import DDC
 from doppler.wfm import Composer, Reader, Segment, Writer
 
-ROUNDS = 5
+ROUNDS = 9
 MOST_CALLS = 20_000
 #: Powers of four, 64 samples to 16 Mi.
 SIZES = [4**k for k in range(3, 13)]
@@ -52,43 +54,77 @@ def tune(recording: Path, result: Path, chunk: int) -> tuple[int, float]:
 
 
 def held() -> int:
-    """The most memory this process has held, in bytes."""
+    """The most memory this process has held, in bytes.
+
+    Linux starts a child's ``ru_maxrss`` at its parent's, which hides what
+    the child adds below that; its ``VmHWM`` is the process's own.
+    """
+    status = Path("/proc/self/status")
+    if status.exists():
+        return int(status.read_text().split("VmHWM:")[1].split()[0]) * 1024
     most = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return most if sys.platform == "darwin" else most * 1024
 
 
-def measure(recording: Path, chunk: int) -> tuple[float, int]:
-    """One size: input samples a second, and the bytes the loop added."""
-    result = recording.with_suffix(".out")
+def one_pass(recording: Path, chunk: int) -> tuple[float, int]:
+    """One pass at one size: samples a second, and the bytes it added."""
+    result = recording.with_suffix(f".{chunk}")
     tune(recording, result, SIZES[0])  # what any size needs once
     before = held()
-    passes = [tune(recording, result, chunk) for _ in range(ROUNDS)]
-    return max(n / s for n, s in passes), held() - before
+    done, seconds = tune(recording, result, chunk)
+    result.unlink()
+    return done / seconds, held() - before
 
 
 def stream_only(chunk: int, samples: int, **level: float) -> float:
-    """``Composer.stream()`` alone: samples a second."""
-    best = float("inf")
-    for _ in range(ROUNDS):
-        scene = Composer(Segment("qpsk", sps=8, num_samples=samples, **level))
-        with scene as signal:
-            start = time.perf_counter()
-            for _x in signal.stream(chunk):
-                pass
-            best = min(best, time.perf_counter() - start)
-    return samples / best
+    """One pass of ``Composer.stream()`` alone: samples a second."""
+    scene = Composer(Segment("qpsk", sps=8, num_samples=samples, **level))
+    with scene as signal:
+        start = time.perf_counter()
+        for _x in signal.stream(chunk):
+            pass
+        return samples / (time.perf_counter() - start)
 
 
-def composer_table(samples: int) -> None:
+def file_table(sizes: list[int], samples: int) -> None:
+    """One row for each chunk size: the speed of the loop, and its memory."""
+    spawn = multiprocessing.get_context("spawn")
+    with tempfile.TemporaryDirectory() as tmp:
+        recording = Path(tmp) / "recording.blue"
+        scene = Composer(Segment("qpsk", sps=8, num_samples=samples))
+        with Writer(recording, 1e6, file_type="blue", sample_type="ci16") as w:
+            for x in scene.stream():
+                w.write(x)
+        own = {chunk: spawn.Pool(1) for chunk in sizes}
+        try:
+            passes = [
+                {c: own[c].apply(one_pass, (recording, c)) for c in sizes}
+                for _ in range(ROUNDS)
+            ]
+        finally:
+            for pool in own.values():
+                pool.terminate()
+    print(f"{'chunk':>12}  {'speed':>12}  {'memory':>10}")
+    print(f"{'samples':>12}  {'MS/s':>12}  {'MiB':>10}")
+    for chunk in sizes:
+        speed = statistics.median(p[chunk][0] for p in passes)
+        # The first pass adds the memory; the later ones use it again.
+        memory = sum(p[chunk][1] for p in passes)
+        print(f"{chunk:12,}  {speed / 1e6:12.2f}  {memory / 2**20:10.1f}")
+
+
+def composer_table(sizes: list[int], samples: int) -> None:
     """One row for each chunk size, without noise and at 10 dB."""
+    clean = []
+    noisy = []
+    for _ in range(ROUNDS):
+        clean.append({c: stream_only(c, samples) for c in sizes})
+        noisy.append({c: stream_only(c, samples, snr=10.0) for c in sizes})
     print(f"{'chunk':>12}  {'no noise':>12}  {'10 dB':>12}")
     print(f"{'samples':>12}  {'MS/s':>12}  {'MS/s':>12}")
-    for chunk in SIZES:
-        if chunk > samples:
-            break
-        clean = stream_only(chunk, samples)
-        noisy = stream_only(chunk, samples, snr=10.0)
-        print(f"{chunk:12,}  {clean / 1e6:12.0f}  {noisy / 1e6:12.0f}")
+    for chunk in sizes:
+        a, b = (statistics.median(p[chunk] for p in x) for x in (clean, noisy))
+        print(f"{chunk:12,}  {a / 1e6:12.2f}  {b / 1e6:12.2f}")
 
 
 def main() -> int:
@@ -97,27 +133,9 @@ def main() -> int:
     ap.add_argument("--samples", type=int, default=SIZES[-1] * 2)
     ap.add_argument("--source", choices=["file", "composer"], default="file")
     args = ap.parse_args()
-    if args.source == "composer":
-        composer_table(args.samples)
-        return 0
-    spawn = multiprocessing.get_context("spawn")
-    with tempfile.TemporaryDirectory() as tmp:
-        recording = Path(tmp) / "recording.blue"
-        scene = Composer(Segment("qpsk", sps=8, num_samples=args.samples))
-        with Writer(recording, 1e6, file_type="blue", sample_type="ci16") as w:
-            for x in scene.stream():
-                w.write(x)
-        print(f"{'chunk':>12}  {'speed':>12}  {'memory':>10}")
-        print(f"{'samples':>12}  {'MS/s':>12}  {'MiB':>10}")
-        for chunk in SIZES:
-            if chunk > args.samples:
-                break
-            with spawn.Pool(1) as own:
-                speed, memory = own.apply(measure, (recording, chunk))
-            print(
-                f"{chunk:12,}  {speed / 1e6:12.0f}  {memory / 2**20:10.1f}",
-                flush=True,
-            )
+    sizes = [size for size in SIZES if size <= args.samples]
+    table = composer_table if args.source == "composer" else file_table
+    table(sizes, args.samples)
     return 0
 
 

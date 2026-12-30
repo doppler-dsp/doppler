@@ -301,6 +301,83 @@ test_a_receiver_is_ready_when_create_returns (void)
 }
 
 /* ------------------------------------------------------------------
+ * test_reply_addresses_are_a_connections_own (doppler#4277): what comes
+ * before nats.c's counter in the addresses replies are sent to. Two
+ * connections of one process share nats.c's generator, as two processes with
+ * the same seed do. Sabotage: drop the prefix in nats_connect(), or make
+ * either address with natsInbox_Create().
+ * ------------------------------------------------------------------ */
+enum
+{
+  BY_REQ,  /* a request's */
+  BY_PUSH, /* a work-queue message's acknowledgement */
+  BY_API,  /* a request to the server's JetStream */
+  BY_ALL,
+  OWN = 12 /* characters: what one generator gives all its addresses */
+};
+
+static int
+reply_address (natsSubscription *sub, char *own)
+{
+  natsMsg *m = NULL;
+  if (natsSubscription_NextMsg (&m, sub, 2000) != NATS_OK)
+    return -1;
+  const char *r  = natsMsg_GetReply (m);
+  const int   ok = r && strncmp (r, "_INBOX.", 7) == 0 && strlen (r) > 7 + OWN;
+  if (ok)
+    memcpy (own, r + 7, OWN);
+  natsMsg_Destroy (m);
+  return ok ? 0 : -1;
+}
+
+/* The addresses of one new connection of each kind. */
+static int
+reply_addresses (natsConnection *nc, char own[BY_ALL][OWN])
+{
+  const float _Complex x = 1.0f;
+  char              ep[160], subj[200];
+  natsSubscription *s[BY_ALL] = { 0 };
+  (void)snprintf (ep, sizeof ep, "%s", dp_nats_endpoint ("own"));
+  const char *base = strrchr (ep, '/') + 1;
+  DP_REQUIRE (natsConnection_SubscribeSync (&s[BY_REQ], nc, base) == NATS_OK);
+  (void)snprintf (subj, sizeof subj, "work.%s.>", base);
+  DP_REQUIRE (natsConnection_SubscribeSync (&s[BY_PUSH], nc, subj) == NATS_OK);
+  (void)snprintf (subj, sizeof subj, "$JS.API.STREAM.*.DP_WORK_%s", base);
+  DP_REQUIRE (natsConnection_SubscribeSync (&s[BY_API], nc, subj) == NATS_OK);
+  DP_REQUIRE (natsConnection_Flush (nc) == NATS_OK);
+
+  dp_req_t  *req  = dp_req_create (ep);
+  dp_push_t *push = dp_push_create (ep, DP_CF32);
+  DP_REQUIRE (req && push);
+  DP_CHECK (dp_req_send (req, "ping", 5) == DP_OK);
+  DP_CHECK (dp_push_send_cf32 (push, &x, 1, 1.0, 0.0) == DP_OK);
+  for (int k = 0; k < BY_ALL; k++)
+    {
+      DP_CHECK (reply_address (s[k], own[k]) == 0);
+      natsSubscription_Destroy (s[k]);
+    }
+  DP_CHECK (dp_ctx_delete_stream (push) == DP_OK);
+  dp_push_destroy (push);
+  dp_req_destroy (req);
+  return 0;
+}
+
+static int
+test_reply_addresses_are_a_connections_own (void)
+{
+  printf ("\n-- reply addresses are a connection's own --\n");
+  natsConnection *nc             = NULL;
+  char            a[BY_ALL][OWN] = { { 0 } }, b[BY_ALL][OWN] = { { 0 } };
+  DP_REQUIRE (natsConnection_ConnectTo (&nc, DP_NATS_URL) == NATS_OK);
+  DP_REQUIRE (reply_addresses (nc, a) == 0 && reply_addresses (nc, b) == 0);
+  DP_CHECK_MSG (memcmp (a[BY_REQ], b[BY_REQ], OWN) != 0, "a requester's");
+  DP_CHECK_MSG (memcmp (a[BY_PUSH], b[BY_PUSH], OWN) != 0, "a push's");
+  DP_CHECK_MSG (memcmp (a[BY_API], b[BY_API], OWN) != 0, "JetStream's");
+  natsConnection_Destroy (nc);
+  return 0;
+}
+
+/* ------------------------------------------------------------------
  * test_chunked_pub_sub: a >1 MiB frame is split and reassembled
  * byte-identical (PUB/SUB chunking; matches
  * test_stream.py::test_nats_chunked_pub_sub at the C-API level).
@@ -1323,6 +1400,8 @@ main (void)
   test_unparseable_frame_does_not_wedge_the_queue ();
   test_req_rep_roundtrip ();
   test_a_receiver_is_ready_when_create_returns ();
+  if (test_reply_addresses_are_a_connections_own ())
+    return 1;
   test_chunked_pub_sub ();
   test_interrupt_unblocks_recv ();
   test_flush_after_send ();

@@ -24,10 +24,14 @@
  * load-balance and a crashed consumer's un-acked frames redeliver.
  */
 
+#ifdef _WIN32
+#define _CRT_RAND_S /* rand_s(), from the first <stdlib.h> on */
+#endif
 #include "doppler/dp_thread.h"
 #include "doppler/stream/stream.h"
 #include "doppler/timing/timing_core.h"
 #include "stream_internal.h"
+#include <conn.h> /* natsConn_newInbox() */
 #include <errno.h>
 #include <limits.h>
 #include <nats.h>
@@ -39,6 +43,10 @@
 #ifndef _WIN32
 #include <poll.h>
 #include <sys/socket.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <sys/random.h> /* getentropy(), which others have in unistd.h */
+#endif
 #endif
 
 /* =========================================================================
@@ -76,14 +84,51 @@ nats_parse_endpoint (const char *endpoint, char *url, size_t url_sz,
    that it knows the subscription. */
 #define NATS_CREATE_MS 2000
 
-/* Open a NATS connection with auto-reconnect to a single bare URL. */
+/* Fill `b` from the system's random source; 0, or -1 when it gives none. */
+static int
+system_random (unsigned char *b, size_t n)
+{
+#ifdef _WIN32
+  for (size_t i = 0; i < n; i++)
+    {
+      unsigned v;
+      if (rand_s (&v) != 0)
+        return -1;
+      b[i] = (unsigned char)v;
+    }
+  return 0;
+#else
+  return getentropy (b, n);
+#endif
+}
+
+/* Open a NATS connection with auto-reconnect to a single bare URL.
+
+   Every reply comes to an address the connection makes up, and nats.c's own
+   repeat (#4277): it seeds them from the clock, which on Windows counts
+   milliseconds, so processes started together got each other's replies. The
+   prefix of a connection is random instead, and still under the `_INBOX.` a
+   server's permissions name. 110 bits, in the 22 characters that leave it
+   within the 32 for which nats.c needs no allocation per request. */
 static natsConnection *
 nats_connect (const char *url)
 {
+  unsigned char r[22];
+  char          prefix[7 + sizeof r + 1] = "_INBOX.";
+  if (system_random (r, sizeof r) != 0)
+    return NULL;
+  for (size_t i = 0; i < sizeof r; i++)
+    prefix[7 + i] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"[r[i] & 31];
+
   natsOptions *opts = NULL;
   if (natsOptions_Create (&opts) != NATS_OK)
     return NULL;
   (void)natsOptions_SetURL (opts, url);
+  if (natsOptions_SetCustomInboxPrefix (opts, prefix) != NATS_OK)
+    {
+      natsOptions_Destroy (opts);
+      return NULL;
+    }
   (void)natsOptions_SetTimeout (opts, NATS_CREATE_MS);
   (void)natsOptions_SetAllowReconnect (opts, true);
   (void)natsOptions_SetMaxReconnect (opts, -1);   /* infinite */
@@ -291,7 +336,7 @@ nats_wire_role (struct dp_ctx *ctx, natsConnection *conn)
     case DP_ROLE_REQ:
       {
         natsInbox *inbox = NULL;
-        if (natsInbox_Create (&inbox) != NATS_OK)
+        if (natsConn_newInbox (conn, &inbox) != NATS_OK)
           return -1;
         ctx->nats.inbox = inbox;
         if (nats_subscribe (conn, inbox, &sub) != NATS_OK)
@@ -308,7 +353,7 @@ nats_wire_role (struct dp_ctx *ctx, natsConnection *conn)
           return -1;
         /* Where the server's acknowledgments come to: nats_push(). */
         natsInbox *inbox = NULL;
-        if (natsInbox_Create (&inbox) != NATS_OK)
+        if (natsConn_newInbox (conn, &inbox) != NATS_OK)
           return -1;
         ctx->nats.inbox = inbox;
         char acks[NATS_REPLY_MAX];

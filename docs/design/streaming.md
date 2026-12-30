@@ -286,6 +286,10 @@ base `default`.
 | REQ  | publishes `<base>` with a reply inbox               |
 | REP  | subscribes `<base>`, replies to the request's inbox |
 
+Replies come to an address under `_INBOX.` followed by 22 random characters
+that are the connection's own, from the system's random source. A server that
+restricts subjects has to allow `_INBOX.>`.
+
 The type token in the subject is what lets a subscriber take a wildcard
 and still decode per message: the authority on a frame's type is its
 header, and the subject merely allows broker-side filtering by type if a

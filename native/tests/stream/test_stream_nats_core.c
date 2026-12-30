@@ -253,6 +253,54 @@ test_req_rep_roundtrip (void)
 }
 
 /* ------------------------------------------------------------------
+ * test_a_receiver_is_ready_when_create_returns (doppler#4273): the sender is
+ * there first and sends at once, with no pause, so a subscription the server
+ * does not know yet misses it. Sabotage: drop nats_subscribe_known()'s flush.
+ * ------------------------------------------------------------------ */
+static void
+test_a_receiver_is_ready_when_create_returns (void)
+{
+  printf ("\n-- a receiver is ready when create returns --\n");
+  enum
+  {
+    ROUNDS = 100
+  };
+  int answered = 0, heard = 0;
+  for (int i = 0; i < ROUNDS; i++)
+    {
+      const char *ep         = dp_nats_endpoint ("ready");
+      const float _Complex x = 1.0f;
+      dp_req_t   *req        = dp_req_create (ep);
+      dp_pub_t   *pub        = dp_pub_create (ep, DP_CF32);
+      dp_rep_t   *rep        = dp_rep_create (ep);
+      dp_msg_t   *m          = NULL;
+      size_t      n          = 0;
+      dp_header_t hdr;
+      if (req && rep && dp_req_send (req, "ping", 5) == DP_OK)
+        {
+          dp_rep_set_timeout (rep, 1000);
+          answered += dp_rep_recv (rep, &m, &n) == DP_OK;
+          dp_msg_free (m);
+        }
+      dp_sub_t *sub = dp_sub_create (ep);
+      if (pub && sub && dp_pub_send_cf32 (pub, &x, 1, 1.0, 0.0) == DP_OK)
+        {
+          m = NULL;
+          dp_sub_set_timeout (sub, 1000);
+          heard += dp_sub_recv (sub, &m, &hdr) == DP_OK;
+          dp_msg_free (m);
+        }
+      dp_req_destroy (req);
+      dp_pub_destroy (pub);
+      dp_rep_destroy (rep);
+      dp_sub_destroy (sub);
+    }
+  DP_CHECK_MSG (answered == ROUNDS, "every first request arrived");
+  DP_CHECK_MSG (heard == ROUNDS, "every first frame arrived");
+  printf ("   %d and %d of %d\n", answered, heard, ROUNDS);
+}
+
+/* ------------------------------------------------------------------
  * test_chunked_pub_sub: a >1 MiB frame is split and reassembled
  * byte-identical (PUB/SUB chunking; matches
  * test_stream.py::test_nats_chunked_pub_sub at the C-API level).
@@ -1274,6 +1322,7 @@ main (void)
   test_pull_first_provisions_the_work_queue ();
   test_unparseable_frame_does_not_wedge_the_queue ();
   test_req_rep_roundtrip ();
+  test_a_receiver_is_ready_when_create_returns ();
   test_chunked_pub_sub ();
   test_interrupt_unblocks_recv ();
   test_flush_after_send ();

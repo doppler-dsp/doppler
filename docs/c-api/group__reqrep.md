@@ -124,6 +124,9 @@ dp_rep_t * dp_rep_create (
 
 
 
+When this returns the server knows it, so a request sent from then on arrives.
+
+
 
 
 **Parameters:**

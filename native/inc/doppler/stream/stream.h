@@ -650,7 +650,8 @@ extern "C"
   /**
    * @brief Create a Subscriber and connect to @p endpoint.
    *
-   * Subscribes to all topics (empty topic filter).
+   * Subscribes to all topics (empty topic filter). When this returns the
+   * server knows the subscription, so what is sent from then on arrives.
    *
    * @param endpoint  NATS endpoint, e.g. `"nats://127.0.0.1:4222/iq"`.
    * @return Non-NULL context on success, NULL on failure.
@@ -849,6 +850,10 @@ extern "C"
 
   /**
    * @brief Create a Replier and connect to @p endpoint.
+   *
+   * When this returns the server knows it, so a request sent from then on
+   * arrives.
+   *
    * @param endpoint NATS endpoint, e.g. `"nats://127.0.0.1:4222/ctrl"`.
    * @return Non-NULL context on success, NULL on failure.
    */

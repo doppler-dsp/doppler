@@ -1426,3 +1426,30 @@ def test_close_during_sends_on_another_thread():
         assert blocked.done.wait(20)
         assert isinstance(blocked.error, RuntimeError)
         assert "closed" in str(blocked.error)
+
+
+@pytest.mark.parametrize("cls", [Subscriber, Replier])
+def test_a_server_that_does_not_confirm_is_an_error(cls):
+    """The server takes the connection, then never says it knows the
+    subscription (#4273). An object that may miss frames is not returned."""
+    server = socket.create_server(("127.0.0.1", 0))
+    port = server.getsockname()[1]
+
+    def serve():
+        conn, _ = server.accept()
+        info = '{"server_id":"x","version":"2.10.0","proto":1,"headers":true,'
+        conn.sendall(f'INFO {info}"max_payload":1048576}}\r\n'.encode())
+        seen = b""
+        while b"PING\r\n" not in seen:
+            seen += conn.recv(4096)
+        conn.sendall(b"PONG\r\n")  # it is connected, and hears no more
+        while conn.recv(4096):
+            pass
+        conn.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        with pytest.raises(RuntimeError, match="did not answer in time"):
+            cls(f"nats://127.0.0.1:{port}/x")
+    finally:
+        server.close()

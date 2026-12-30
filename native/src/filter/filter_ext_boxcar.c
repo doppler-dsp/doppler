@@ -73,7 +73,8 @@ MovingAverageObj_init (MovingAverageObject *self, PyObject *args,
   self->handle = dp_boxcar_create (len, gain);
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_MemoryError, "dp_boxcar_create returned NULL");
+      PyErr_SetString (PyExc_ValueError,
+                       "MovingAverage: len must be 1 to 64 samples");
       return -1;
     }
   return 0;
@@ -525,7 +526,28 @@ static PyTypeObject MovingAverageObjType = {
   .tp_basicsize                           = sizeof (MovingAverageObject),
   .tp_dealloc = (destructor)MovingAverageObj_dealloc,
   .tp_flags   = Py_TPFLAGS_DEFAULT,
-  .tp_doc     = "MovingAverage type.\n",
+  .tp_doc     = "MovingAverage component.\n"
+                "\n"
+                "Parameters\n"
+                "----------\n"
+                "len : int, default 4\n"
+                "    len constructor parameter.\n"
+                "gain : float, default 1.0\n"
+                "    gain constructor parameter.\n"
+                "\n"
+                "Raises\n"
+                "------\n"
+                "ValueError\n"
+                "    If construction fails. The exception message is "
+                "``MovingAverage: len\n"
+                "    must be 1 to 64 samples``.\n"
+                "\n"
+                "Examples\n"
+                "--------\n"
+                "Create with defaults:\n"
+                "\n"
+                ">>> from doppler.filter import MovingAverage\n"
+                ">>> obj = MovingAverage()\n",
   .tp_methods = MovingAverageObj_methods,
   .tp_getset  = MovingAverage_getset,
   .tp_new     = MovingAverageObj_new,

@@ -390,6 +390,7 @@ HEADER = "native/" + "inc/doppler/a/a_core.h"
         (DEMO, "def crc16(bits):\n    return bits[0] ^ 1\n"),
         (DEMO, "def _my_crc(x):\n    x ^= x >> 1\n    return x\n"),
         (DEMO, "import zlib\nc = zlib.crc32(data)\n"),
+        (DEMO, "bits = (rx[::4].real < 0).astype(np.uint8)\n"),
         (DEMO, "from binascii import crc_hqx as f\nc = f(data, 0)\n"),
         (DEMO, "peak = np.correlate(llr, sync_word)\n"),
         (DEMO, "peak = np.correlate(\n    llr,\n    asm_bits(),\n)\n"),

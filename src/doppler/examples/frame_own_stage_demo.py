@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from doppler.mpsk import mpsk_demap
 from doppler.wfm import STAGE_CRC16, STAGE_USER, Composer, FrameDesc, Segment
 
 FS = 1.0e6  #: sample rate, Hz
@@ -130,7 +131,7 @@ def demod(x: np.ndarray, nbits: int) -> np.ndarray:
     them is the whole story. ``bpsk_map`` is 0 -> +1, 1 -> -1, so the SIGN
     is the bit.
     """
-    return (x[: nbits * SPS : SPS].real < 0).astype(np.uint8)
+    return mpsk_demap(x[: nbits * SPS : SPS], m=2)
 
 
 def main() -> int:

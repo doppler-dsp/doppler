@@ -27,6 +27,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from doppler.ber import FrameMeter, ber_theory_ber
+from doppler.mpsk import mpsk_demap, mpsk_map
 from doppler.source import AWGN
 from doppler.wfm import (
     STAGE_CRC16,
@@ -71,8 +72,8 @@ def measure(esn0_db, target_errors=200, seed=1):
                 frame(rng.integers(0, 2, DATA, dtype=np.uint8)).bits(),
             ]
         )
-        rx = 1.0 - 2.0 * tx + noise.generate(tx.size)
-        reader.push((rx.real < 0).astype(np.uint8))
+        rx = mpsk_map(tx, m=2) + noise.generate(tx.size)
+        reader.push(mpsk_demap(rx, m=2))
         sent += 1
     reader.end()  # count the last one too, if it failed
 

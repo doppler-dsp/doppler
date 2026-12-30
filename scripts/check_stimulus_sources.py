@@ -483,7 +483,8 @@ FRAME_DIRS = (
 FRAME_INSTEAD = (
     "describe the frame once and let the library find it: FrameReader(desc) "
     "or the receiver's frames() in Python, dp_frame_reader_* in C, then "
-    "check(), read_field() and read_field_bits() to take it apart "
+    "check(), read_field() and read_field_bits() to take it apart. A BPSK "
+    "symbol's bit is mpsk_demap(x, m=2) "
     "(docs/guide/reading-frames.md, doppler#4224)."
 )
 #: A word of a name that says a marker is meant: `sync_word` and `asm_bits`,
@@ -510,6 +511,8 @@ FRAME_HOME = {
     "native/inc/doppler/syncword/syncword_core.h",
     "src/doppler/detection/detection.pyi",
 }
+#: BPSK bits decided by hand, `(x.real < 0).astype(np.uint8)`.
+_HARD_BITS = re.compile(r"\.real < 0(\.0)?\)\.astype\((np\.)?uint8\)$")
 #: The languages of a page's blocks that are read.
 _FENCE = re.compile(r"^\s*(`{3,}|~{3,})\s*\{?\s*\.?(\w*)")
 _FENCE_LANGS = {"python", "py", "pycon", "c", "cpp", "c++"}
@@ -609,6 +612,7 @@ def _py_frames(code: str) -> set[int]:
         if (
             (isinstance(n, ast.Call) and _py_call_finds(n, borrowed))
             or (isinstance(n, ast.Slice) and "field_off" in _identifiers(n))
+            or (isinstance(n, ast.Call) and _HARD_BITS.search(ast.unparse(n)))
             or (
                 isinstance(n, ast.FunctionDef)
                 and _CRC_WORD.search(n.name)

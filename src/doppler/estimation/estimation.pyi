@@ -607,6 +607,14 @@ class PolynomialPhaseEstimator:
         Chirp-rate search half-span (cycles/sample^2); 0 searches frequency
         only (a single FFT — near-static Doppler).
 
+    Raises
+    ------
+    ValueError
+        If construction fails. The exception message is
+        ``PolynomialPhaseEstimator: max_len must be at least 4 samples and
+        small enough to fit in memory, and max_rate at least 0 (0 searches the
+        frequency alone)``.
+
     Examples
     --------
     Create with defaults:

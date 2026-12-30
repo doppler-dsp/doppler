@@ -150,7 +150,8 @@ ToneMeasureObj_init (ToneMeasureObject *self, PyObject *args, PyObject *kwds)
                        "ToneMeasure: n must be at least 2 samples, fs above "
                        "0 (leave it at 1.0 to read frequencies in cycles a "
                        "sample), bits at most 64, and full_scale above 0 "
-                       "unless bits sets it");
+                       "unless bits sets it; fs and full_scale finite, and "
+                       "the sizes small enough to fit in memory");
       return -1;
     }
   return 0;
@@ -1061,7 +1062,9 @@ static PyTypeObject ToneMeasureObjType = {
     "    be at least 2 samples, fs above 0 (leave it at 1.0 to read "
     "frequencies\n"
     "    in cycles a sample), bits at most 64, and full_scale above 0 unless\n"
-    "    bits sets it``.\n"
+    "    bits sets it; fs and full_scale finite, and the sizes small enough "
+    "to\n"
+    "    fit in memory``.\n"
     "\n"
     "Notes\n"
     "-----\n"

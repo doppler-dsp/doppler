@@ -398,6 +398,7 @@ Such a frame can be shorter than 100 bits, so take care over four things:
 import numpy as np
 
 from doppler.ber import BerMeter, FrameMeter
+from doppler.ccsds import ccsds415_point
 from doppler.detection import SyncFinder
 from doppler.wfm import STAGE_CRC16, FrameDesc
 
@@ -429,7 +430,8 @@ def frame(octets, data=None):
     return d
 
 
-GAP, LONGEST, BIT_ERROR_RATE = 275, 100, 7.7e-4  # BPSK at 7 dB
+GAP = ccsds415_point().code_only_sym  # 275 symbols of the code alone
+LONGEST, BIT_ERROR_RATE = 100, 7.7e-4  # BPSK at 7 dB
 rng = np.random.default_rng(415)
 finder = SyncFinder(KNOWN)
 allowed = finder.max_errors_for(GAP + 144 + 8 * LONGEST, pfa=1e-6)

@@ -1,0 +1,32 @@
+# What a new user meets that does not hold yet: the exceptions of
+# scripts/check_user_first.py (doppler#4255). The rules are in
+# docs/dev/contributing/doc-examples.md, "What a user meets first".
+#
+# THIS LIST ONLY SHRINKS. No line may be added and no length may grow; a line
+# that is no longer needed fails as stale.
+#
+# Format:  <call|number|project> <key>: <why>
+#          length <file> <lines of code>: <why>
+call doppler.analyzer.Specan: fs, span and rbw; 0 already means 'the analyzer chooses' for the last two, so they could default to it
+call doppler.dsss.DsssBurstReceiver: two codes and a frame, which are all the link's own
+call doppler.dsss.Acquirer: the code and the four numbers of a search over a wide band, which only the caller has
+call doppler.dsss.CoarseChannel: one channel of an Acquirer, which passes it everything
+call doppler.telemetry.MemoryCapture: its clock takes None, so it could default to it
+call doppler.telemetry.Capture: its clock takes None, so it could default to it; a context, a block size and a path are left
+length example-projects/burst-pipeline/main.c 362: older than the rule (2026-12-29)
+length example-projects/rpm-consumer/ccsds-415/tui.cpp 375: older than the rule (2026-12-29)
+length example-projects/uno-q/main.c 611: older than the rule (2026-12-29)
+length native/examples/async_despread_demo.c 338: older than the rule (2026-12-29)
+length native/examples/async_dsss_pool_demo.c 381: older than the rule (2026-12-29)
+length native/examples/async_dsss_receiver_415_demo.c 377: older than the rule (2026-12-29)
+length native/examples/async_dsss_receiver_lifecycle.c 375: older than the rule (2026-12-29)
+length native/examples/dsss_burst_receiver_demo.c 332: older than the rule (2026-12-29)
+length native/examples/wfmgen_frame_demo.c 299: older than the rule (2026-12-29)
+length src/doppler/examples/async_despread_demo.py 276: older than the rule (2026-12-29)
+length src/doppler/examples/async_dsss_pool_demo.py 375: older than the rule (2026-12-29)
+length src/doppler/examples/async_dsss_receiver_lifecycle.py 278: older than the rule (2026-12-29)
+length src/doppler/examples/cic_demo.py 308: older than the rule (2026-12-29)
+length src/doppler/examples/dsss_burst_receiver_demo.py 391: older than the rule (2026-12-29)
+length src/doppler/examples/hbdecim_q15_demo.py 372: older than the rule (2026-12-29)
+length src/doppler/examples/mpsk_receiver_performance_demo.py 721: older than the rule (2026-12-29)
+length src/doppler/examples/wlan_presets_demo.py 747: older than the rule (2026-12-29)

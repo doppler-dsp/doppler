@@ -13,6 +13,7 @@
 
 #include "doppler/dp_thread.h"
 #include "doppler/stream/stream.h"
+#include <stdatomic.h>
 
 /* The wire constants -- magic, version, the flag set and the chunk block --
  * are PUBLIC (stream/stream.h). They were private here while the public
@@ -121,11 +122,13 @@ struct dp_nats_state
   void *conn;                 /**< natsConnection *                          */
   void *sub;                  /**< natsSubscription *
                                    (SUB/REP/REQ-inbox/PULL) */
-  void      *js;              /**< jsCtx * (JetStream ctx for PUSH/PULL)     */
-  dp_role_t  role;            /**< drives subject choice in send/recv        */
-  char      *url;             /**< the server, without the base           */
-  char      *base;            /**< subject base from the endpoint path   */
-  char      *inbox;           /**< REQ: reply-to inbox subject               */
+  void     *js;               /**< jsCtx * (JetStream ctx for PUSH/PULL)     */
+  dp_role_t role;             /**< drives subject choice in send/recv        */
+  char     *url;              /**< the server, without the base           */
+  char     *base;             /**< subject base from the endpoint path   */
+  char     *inbox;            /**< REQ: reply-to inbox subject; PUSH: the
+                                   prefix its acknowledgments come to        */
+  uint64_t   asked;           /**< PUSH: messages sent, names each reply     */
   char      *last_reply;      /**< REP: reply subject of the last request    */
   int        recv_timeout_ms; /**< ms; <0 = block (the default)              */
   int64_t    max_payload; /**< server max message size (bytes); chunk above */
@@ -149,8 +152,11 @@ struct dp_ctx
   /** Backend detail for the last failed call, for dp_ctx_last_error().
      A transport status ("Timeout", "No responders") is what distinguishes
      a broker that is slow from one that is absent, and collapsing every
-     natsStatus into DP_ERR_SEND threw that away at the point of failure. */
-  char                 last_error[192];
+     natsStatus into DP_ERR_SEND threw that away at the point of failure.
+     Written under life_mu, for a flush may fail beside a send. */
+  char       last_error[192];
+  atomic_int failed;         /**< whether last_error says anything: what a
+                                  send may ask without the lock */
   struct dp_nats_state nats; /**< the NATS transport state */
   /** The context's lifetime (#2063). Its creator holds it, and so does
      every call while it uses the transport; the last hold to go tears the

@@ -436,7 +436,8 @@ extern "C"
    * @param sample_rate Sample rate in Hz.
    * @param center_freq Centre frequency in Hz.
    * @return DP_OK (0) on success, negative error code on failure;
-   *         DP_ERR_TOO_LARGE when the payload, num_samples times the
+   *         DP_ERR_INTERRUPTED when a stop came while it waited for a
+   *         server that had stopped reading; DP_ERR_TOO_LARGE when the payload, num_samples times the
    *         element size, would not fit the header's 32-bit
    *         payload_bytes. The limit is checked before multiplying, so
    *         a count whose byte size wraps is refused, not sent.

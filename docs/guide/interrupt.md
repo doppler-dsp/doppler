@@ -10,7 +10,8 @@ GitHub shows this page without the code it includes.
 </p>
 
 **Ctrl+C works by itself.** One press ends any doppler call that waits: a
-receive, a flush, a ring's `wait()`, a capture read, a paced loop. The call raises `KeyboardInterrupt` within a second.
+receive, a send to a server that has stopped reading, a ring's `wait()`, a
+capture read, a paced loop. The call raises `KeyboardInterrupt` within a second.
 You need nothing from this page for that.
 
 Use [`doppler.interrupt`][doppler.interrupt] to stop
@@ -32,8 +33,6 @@ returns. A stop there would leave a hole in a file that promises to have none.
 **A calculation.** A call that computes, on one thread or several, finishes its
 block, and Python raises `KeyboardInterrupt` when it returns. Give it shorter
 blocks if that takes too long.
-
-**A send to a server that has stopped reading**, once its buffers are full.
 
 ## The interrupt flag
 

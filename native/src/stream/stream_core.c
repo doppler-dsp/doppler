@@ -553,7 +553,7 @@ dp_host_rep (void)
 const char *
 dp_ctx_last_error (const dp_pub_t *ctx)
 {
-  return (ctx && ctx->last_error[0]) ? ctx->last_error : "";
+  return (ctx && atomic_load (&ctx->failed)) ? ctx->last_error : "";
 }
 
 int

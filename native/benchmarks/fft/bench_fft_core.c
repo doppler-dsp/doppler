@@ -677,6 +677,65 @@ done:
   return 1;
 }
 
+/* ── the gather width of a column batch (DP_FFT_GATHER_SWEEP=1) ───────
+ * Printed only, never recorded: `make bench-fft-gather-sweep`, the
+ * instrument behind DP_FFT_MANY_GATHER (fft_private.h).  512 CF32 columns
+ * of a len-n grid at every width from 1 to 64, at lengths either side of
+ * the cache boundary.  The width dp_fft_create() picks is starred. */
+static int
+bench_gather_sweep (void)
+{
+  const char *on = getenv ("DP_FFT_GATHER_SWEEP");
+  if (!on || strcmp (on, "1") != 0)
+    return 0;
+  static const size_t widths[] = { 1, 2, 4, 8, 16, 32, 64 };
+  static const size_t lens[]   = { 256, 1024, 4096, 16384, 65536 };
+  enum
+  {
+    NT = sizeof widths / sizeof *widths,
+    NL = sizeof lens / sizeof *lens
+  };
+  static double ns[NL][NT];
+  size_t        pick[NL];
+  const size_t  C = 512;
+  for (size_t li = 0; li < NL; li++)
+    {
+      const size_t    n  = lens[li];
+      float _Complex *gg = malloc (n * C * sizeof *gg);
+      float _Complex *oo = malloc (n * C * sizeof *oo);
+      for (size_t i = 0; i < n * C; i++)
+        gg[i] = (float)(i % 31) + I * (float)(i % 29);
+      dp_fft_state_t *f = dp_fft_create (n, FFT_FORWARD, 1);
+      pick[li]          = f->many_gather;
+      for (size_t k = 0; k < NT; k++)
+        {
+          double tt[MANY_IT];
+          f->many_gather = widths[k]; /* the tests' override, field-level */
+          MANY_TIME (tt, dp_fft_execute_many_cf32 (f, gg, n, C, (ptrdiff_t)C,
+                                                   1, NULL, oo, 1,
+                                                   (ptrdiff_t)n, n * C));
+          ns[li][k] = dp_bench_min (tt, MANY_IT) / (double)(n * C) * 1e9;
+        }
+      dp_fft_destroy (f);
+      free (gg);
+      free (oo);
+    }
+  printf ("\n  columns by gather width (ns/bin), 512 columns; * is the width "
+          "dp_fft_create picks:\n    %-7s",
+          "n");
+  for (size_t k = 0; k < NT; k++)
+    printf ("  %6zu ", widths[k]);
+  printf ("\n");
+  for (size_t li = 0; li < NL; li++)
+    {
+      printf ("    %-7zu", lens[li]);
+      for (size_t k = 0; k < NT; k++)
+        printf ("  %6.3f%s", ns[li][k], widths[k] == pick[li] ? "*" : " ");
+      printf ("\n");
+    }
+  return 1;
+}
+
 /* The loop execute_many replaces: gather one column, transform it. */
 static void
 columns_by_hand (dp_fft_state_t *f, const float _Complex *g, size_t len,
@@ -814,58 +873,6 @@ bench_many (jm_bench_t *b)
     free (surf);
   }
 
-  /* the gather width, at lengths either side of the cache boundary: 512
-     columns of a len-n grid, every width from 1 to 64; the table prints
-     after the rows, so the rows' own lines do not interleave with it */
-  static const size_t widths[] = { 1, 2, 4, 8, 16, 32, 64 };
-  static const size_t lens[]   = { 256, 1024, 4096, 16384, 65536 };
-  enum
-  {
-    NT = sizeof widths / sizeof *widths,
-    NL = sizeof lens / sizeof *lens
-  };
-  static double ns[NL][NT];
-  size_t        pick[NL];
-  const size_t  C = 512;
-  for (size_t li = 0; li < NL; li++)
-    {
-      const size_t    n  = lens[li];
-      float _Complex *gg = malloc (n * C * sizeof *gg);
-      float _Complex *oo = malloc (n * C * sizeof *oo);
-      for (size_t i = 0; i < n * C; i++)
-        gg[i] = (float)(i % 31) + I * (float)(i % 29);
-      dp_fft_state_t *f = dp_fft_create (n, FFT_FORWARD, 1);
-      pick[li]          = f->many_gather;
-      for (size_t k = 0; k < NT; k++)
-        {
-          double tt[MANY_IT];
-          f->many_gather = widths[k]; /* the tests' override, field-level */
-          MANY_TIME (tt, dp_fft_execute_many_cf32 (f, gg, n, C, (ptrdiff_t)C,
-                                                   1, NULL, oo, 1,
-                                                   (ptrdiff_t)n, n * C));
-          (void)snprintf (name, sizeof name, "many_cols_gather%zu[n=%zu]",
-                          widths[k], n);
-          dp_bench_record (b, name, tt, MANY_IT, n * C, "bin");
-          ns[li][k] = dp_bench_min (tt, MANY_IT) / (double)(n * C) * 1e9;
-        }
-      dp_fft_destroy (f);
-      free (gg);
-      free (oo);
-    }
-  printf ("\n  columns by gather width (ns/bin), 512 columns; * is the width "
-          "dp_fft_create picks:\n    %-7s",
-          "n");
-  for (size_t k = 0; k < NT; k++)
-    printf ("  %6zu ", widths[k]);
-  printf ("\n");
-  for (size_t li = 0; li < NL; li++)
-    {
-      printf ("    %-7zu", lens[li]);
-      for (size_t k = 0; k < NT; k++)
-        printf ("  %6.3f%s", ns[li][k], widths[k] == pick[li] ? "*" : " ");
-      printf ("\n");
-    }
-
   free (g);
   free (o);
   free (seq);
@@ -885,6 +892,9 @@ main (void)
     return 0;
   /* DP_FFT_ALONE_SWEEP=1: DP_FFT_MANY_ALONE's sweep alone */
   if (bench_alone_sweep ())
+    return 0;
+  /* DP_FFT_GATHER_SWEEP=1: DP_FFT_MANY_GATHER's sweep alone */
+  if (bench_gather_sweep ())
     return 0;
   float _Complex  *in32 = NULL, *out32 = NULL;
   double _Complex *in64 = NULL, *out64 = NULL;

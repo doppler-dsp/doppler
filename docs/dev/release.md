@@ -224,13 +224,13 @@ nothing else, and takes about 10 minutes after the build:
 ```sh
 # on the board, in a clone, with nothing else running
 git fetch origin && git checkout --detach <the commit measured above>
-make bench-board VERSION=X.Y.Z   # writes benchmarks/boards/cortex-a53/portable.json
+make bench-board VERSION=X.Y.Z   # writes build/bench-board/portable.json
 ```
 
-Copy that file into the checkout of the `bench/vX.Y.Z` branch and run
-`make bench-board-docs` there, after the published set is in place: the
-page's desktop column is the newest published set's. Commit the file with
-the pages it changes.
+Copy that file to `benchmarks/boards/cortex-a53/portable.json` in the
+checkout of the `bench/vX.Y.Z` branch and run `make bench-board-docs` there,
+after the published set is in place: the page's desktop column is the newest
+published set's. Commit the file with the pages it changes.
 
 `make threads-record` re-measures what a worker thread costs, for the tables
 of [Threads](../guide/threads.md), at the same checked-out commit. It is

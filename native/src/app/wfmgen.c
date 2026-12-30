@@ -648,10 +648,9 @@ static const opt_t OPTS[] = {
    parse switch reads both. The row's offsets are into its own struct, so
    this adds where that struct sits in wfmgen_opts_t. */
 /* Flags that USED to exist, each refused with what replaced it -- never
- * aliased (docs/design/frames.md). A Field flag took over
- * every spelling of its field: the -hex and -gen forms, the separate
- * repetition count, and the payload's bound, which is exactly the PN
- * sequence `--data pn:N:REG[:SEED[:POLY]]` names. */
+ * aliased. A Field flag took over every spelling of its field: the -hex and
+ * -gen forms, the separate repetition count, and the payload's bound, which is
+ * exactly the PN sequence `--data pn:N:REG[:SEED[:POLY]]` names. */
 typedef struct
 {
   const char *flag, *instead;

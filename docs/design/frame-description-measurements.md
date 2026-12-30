@@ -7,9 +7,9 @@ description: "the dated record behind it: the survey that counted seven spelling
 *The dated record behind [the frame model](frames.md#the-model): what was
 measured, in the order it was measured, with the numbers, the wrong guesses
 and what corrected them. The design page states what is; this page is why.
-Its section letters are those of the design page it was written beside, last
-in the tree at commit d027e969f, so an `§F.2` cited in an issue is the same entry
-there — and nothing is rewritten after the
+Its section letters are those of the design page it was written beside, so an
+`§F.2` cited in an issue is the same entry there. `git log -1 --diff-filter=D -- docs/design/frame-description.md` names the commit that removed that page, and
+its parent has it — and nothing is rewritten after the
 fact: a later entry corrects an earlier one in its own words.*
 
 ______________________________________________________________________

@@ -366,13 +366,14 @@ How the reader works:
     any frame without a check. With no check at all `fer()` stays at 0 to 1.
 
 **So it reads low for short frames on a weak signal**, because a damaged length
-hides the frames behind it. Uncoded 415 frames, one behind the other:
+hides the frames behind it. Uncoded 415 frames, one behind the other, by the
+octets of the transfer frame, 7 more than its data:
 
-| data octets | Es/N0 | frames lost | `fer()` |
-| ----------- | ----- | ----------- | ------- |
-| 8           | 4 dB  | 0.562       | 0.320   |
-| 8           | 6 dB  | 0.144       | 0.107   |
-| 64          | 6 dB  | 0.710       | 0.699   |
+| frame octets | Es/N0 | frames lost | `fer()` |
+| ------------ | ----- | ----------- | ------- |
+| 8            | 4 dB  | 0.562       | 0.320   |
+| 8            | 6 dB  | 0.144       | 0.107   |
+| 64           | 6 dB  | 0.710       | 0.699   |
 
 `native/validation/frame_reader_rates.c` prints them. Counting a bad frame only as
 long as the shortest legal one reads closer there, and too high for long frames
@@ -423,13 +424,14 @@ data. The fields ahead of it are in the same place in every frame.
 ### What gets through
 
 Good 415 frames at the Es/N0 of a sent symbol, worked out for ideal BPSK with hard
-decisions, without the markers missed:
+decisions, without the markers missed, by the octets of the transfer frame, 7
+more than its data:
 
-| data octets | 4 dB: no code, BCH | 6 dB       | 8 dB        | for 99 %: no code, BCH |
-| ----------- | ------------------ | ---------- | ----------- | ---------------------- |
-| 8           | 45 %, 66 %         | 86 %, 98 % | 99 %, 100 % | 8.1 dB, 6.3 dB         |
-| 64          | 0 %, 13 %          | 29 %, 90 % | 91 %, 100 % | 9.3 dB, 7.0 dB         |
-| 1,024       | 0 %, 0 %           | 0 %, 22 %  | 21 %, 99 %  | 10.5 dB, 8.0 dB        |
+| frame octets | 4 dB: no code, BCH | 6 dB       | 8 dB        | for 99 %: no code, BCH |
+| ------------ | ------------------ | ---------- | ----------- | ---------------------- |
+| 8            | 45 %, 66 %         | 86 %, 98 % | 99 %, 100 % | 8.1 dB, 6.3 dB         |
+| 64           | 0 %, 13 %          | 29 %, 90 % | 91 %, 100 % | 9.3 dB, 7.0 dB         |
+| 1,024        | 0 %, 0 %           | 0 %, 22 %  | 21 %, 99 %  | 10.5 dB, 8.0 dB        |
 
 A receiver that holds a signal at 4 dB still gets no long frames there. That is
 the code's doing, not the receiver's.

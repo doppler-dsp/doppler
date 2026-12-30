@@ -7,7 +7,8 @@ description: "the chunker prototyped before any C, and the three rules it change
 The dated record behind [the data source](frames.md#sending). The design
 page states what is; this page records what was measured to get there, in
 order. A section number that is not on this page is one of the design page
-it was written beside, last in the tree at commit d027e969f.
+it was written beside. `git log -1 --diff-filter=D -- docs/design/payload-data-source.md` names the commit that removed that page,
+and its parent has it.
 
 ______________________________________________________________________
 

@@ -1089,7 +1089,7 @@ parse_source_obj (const cJSON *so, dp_wfm_source_t *out, const char *base,
                   const char **why)
 {
   /* Keys a Field replaced, refused by name with what replaced them -- never
-     read as aliases (docs/design/frames.md). */
+     read as aliases. */
   static const struct
   {
     const char *key, *why;

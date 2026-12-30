@@ -41,13 +41,11 @@
 96 docs/design/mpsk.md
 12 docs/design/nco.md
 11 docs/design/payload-data-source-measurements.md
-22 docs/design/payload-data-source.md
 2 docs/design/ppe.md
 9 docs/design/ratesync-timing.md
 3 docs/design/reed-solomon.md
 1 docs/design/ring-buffer-measurements.md
 3 docs/design/ring-buffer.md
-21 docs/design/rx-frame-description.md
 76 docs/design/rx-test.md
 4 docs/design/spectrogram-measurements.md
 29 docs/design/spectrogram.md

@@ -131,7 +131,8 @@ typedef struct
  * (dp_wfm_frame_assemble_data()). The header's `length` is a count of the
  * fields `version` .. `fecf` (dp_wfm_frame_set_count()), so it follows
  * @p data_octets, and a receiver sets the length it reads with
- * dp_wfm_frame_desc_resize().
+ * dp_wfm_frame_desc_resize(). dp_wfm_frame_desc_layout() gives the frame's
+ * length and where each field is.
  *
  * @param f            receives the description and the bits it borrows.
  * @param cfg          the arbitrary values and the gap; NULL takes

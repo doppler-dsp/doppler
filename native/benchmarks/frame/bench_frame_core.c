@@ -22,12 +22,13 @@
  * telemetry frame rather than a degenerate one, because a frame with an
  * empty payload would measure the call and not the copy.
  *
- * The data-source rows (docs/design/payload-data-source.md §6) time the
- * per-frame path a `data:LEN` frame takes in wfmgen: one chunk pulled from
- * a data source (dp_wfm_data_frame, paced), then the frame assembled
- * around it (dp_wfm_frame_assemble_data) -- what the synth's refill does at
- * every frame boundary (wfm_synth_bridge.c, data_pull_refill). LEN is 1784
- * bits, a CADU's 223-octet payload, in two frames:
+ * The data-source rows
+ * (docs/design/payload-data-source-measurements.md §6) time the per-frame
+ * path a `data:LEN` frame takes in wfmgen: one chunk pulled from a data source
+ * (dp_wfm_data_frame, paced), then the frame assembled around it
+ * (dp_wfm_frame_assemble_data) -- what the synth's refill does at every frame
+ * boundary (wfm_synth_bridge.c, data_pull_refill). LEN is 1784 bits, a CADU's
+ * 223-octet payload, in two frames:
  *
  *   plain   asm | data:1784 | crc16                       1832 bits
  *   cadu    asm | data:1784 | rs_parity, RS(255,223) I=1,
@@ -258,7 +259,8 @@ bench_data_source (jm_bench_t *b)
   if (!fr || lp.out_bits > lc.out_bits)
     return free (fr), 1;
 
-  printf ("\n=== data source -> frame (payload-data-source.md §6) ===\n");
+  printf ("\n=== data source -> frame "
+          "(payload-data-source-measurements.md §6) ===\n");
   printf ("LEN = %u bits; plain = %zu bits, cadu = %zu bits on the air; "
           "%d frames x %d rounds\n\n",
           LEN, lp.out_bits, lc.out_bits, FRAMES, ITERATIONS);

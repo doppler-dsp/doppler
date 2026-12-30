@@ -227,7 +227,7 @@ int dp_ccsds_415_frame_desc (
 
 
 
-Fills `f` in place (see the file comment for the fields). The data field is a DP\_WFM\_SEQ\_DATA field: its bits come from the caller at assembly ([**dp\_wfm\_frame\_assemble\_data()**](wfm__frame_8h.md#function-dp_wfm_frame_assemble_data)). The header's `length` is a count of the fields `version` .. `fecf` ([**dp\_wfm\_frame\_set\_count()**](wfm__frame_8h.md#function-dp_wfm_frame_set_count)), so it follows `data_octets`, and a receiver sets the length it reads with [**dp\_wfm\_frame\_desc\_resize()**](wfm__frame_8h.md#function-dp_wfm_frame_desc_resize).
+Fills `f` in place (see the file comment for the fields). The data field is a DP\_WFM\_SEQ\_DATA field: its bits come from the caller at assembly ([**dp\_wfm\_frame\_assemble\_data()**](wfm__frame_8h.md#function-dp_wfm_frame_assemble_data)). The header's `length` is a count of the fields `version` .. `fecf` ([**dp\_wfm\_frame\_set\_count()**](wfm__frame_8h.md#function-dp_wfm_frame_set_count)), so it follows `data_octets`, and a receiver sets the length it reads with [**dp\_wfm\_frame\_desc\_resize()**](wfm__frame_8h.md#function-dp_wfm_frame_desc_resize). [**dp\_wfm\_frame\_desc\_layout()**](wfm__frame_8h.md#function-dp_wfm_frame_desc_layout) gives the frame's length and where each field is.
 
 
 

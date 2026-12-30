@@ -523,7 +523,7 @@ _VALID_STATICS: list[tuple[str, dict[str, Any]]] = [
     ),
     # A sequence produced from numbers rather than carried as an array: the
     # METADATA reproduces the capture, so the record says it -- as ONE Field
-    # text per field (frame-description.md F.1), `*REPS` on the preamble.
+    # text per field (docs/design/frames.md), `*REPS` on the preamble.
     # The sync word is a field of the frame description (the flat `sync` key
     # is retired), so the generated word lives in the frame's fields.
     (

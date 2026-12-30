@@ -2,7 +2,7 @@
  * test_frame_reader_core.c -- frames out of a stream of bits.
  *
  * Two kinds of check. Streams built by hand, where the frames sent are known.
- * And an ORACLE: the rules of docs/design/async-receiver-frame.md read a
+ * And an ORACLE: the rules of docs/design/frames.md read a
  * second time, slowly, over the whole stream at once, with no store, no
  * events and no state. The reader has to agree with it on noisy streams,
  * however they are cut into calls and wherever the state is saved.

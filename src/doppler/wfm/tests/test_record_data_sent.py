@@ -1,6 +1,6 @@
 """A record carries what each data source SENT, and replays it by hash.
 
-``docs/design/payload-data-source.md`` §4.8: ``to_json()`` (the record) and
+``docs/design/frames.md``, "Sending": ``to_json()`` (the record) and
 ``to_sigmf()`` carry the truth for scoring -- the frames sent, the fill
 bits padding the last, the idle frames -- with the source bits read and,
 for a file, its ``dp_hash64``. A replay identifies a file by that content,

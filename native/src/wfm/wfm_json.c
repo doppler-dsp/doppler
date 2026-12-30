@@ -438,7 +438,7 @@ read_data_identity (const cJSON *so, uint64_t *bits, uint64_t *h,
 }
 
 /* Refuse a data file that is not the one the record sent: its length or
-   its dp_hash64 differs (payload-data-source.md 4.8). Before the first
+   its dp_hash64 differs (docs/design/frames.md). Before the first
    sample, so a replay never sends different data under the same record.
    The reason names the file and BOTH hashes, so it is formatted, into a
    thread-local buffer as refuse_unknown_keys does: no static sentence can
@@ -475,8 +475,8 @@ check_data_identity (const char *path, uint64_t bits, uint64_t want,
 /* A scene's "data_from_file": a path to a file of packed octets, owned by
  * the source from here (free_src_bits). stdin is refused BY NAME: a scene
  * is replayed from its record, and stdin's bytes are gone once read, so
- * `-` belongs to `wfmgen --data-from-file -` alone (payload-data-source.md
- * section 4.8). Returns 0, or -1 with the reason in @p why. */
+ * `-` belongs to `wfmgen --data-from-file -` alone (docs/design/frames.md,
+ * "Sending"). Returns 0, or -1 with the reason in @p why. */
 static int
 read_data_file (const cJSON *so, dp_wfm_source_t *out, const char *base,
                 replay_t *rp, const char **why)
@@ -556,7 +556,7 @@ frame_desc_obj (const dp_wfm_frame_desc_t *d)
         cJSON_AddStringToObject (fo, "name", f->name);
       /* A field with bits is its Field text -- `*REPS` included -- through
          the one printer of the grammar; a DERIVED field has no text form
-         and is its length and producing stage (frame-description.md F.3),
+         and is its length and producing stage (docs/design/frames.md),
          and a COUNT is its length and what it counts. The numbers are written
          for every field: one with bits may carry a receiver's mark, and the
          rest are zero there. */
@@ -1089,7 +1089,7 @@ parse_source_obj (const cJSON *so, dp_wfm_source_t *out, const char *base,
                   const char **why)
 {
   /* Keys a Field replaced, refused by name with what replaced them -- never
-     read as aliases (docs/design/frame-description.md F.3). */
+     read as aliases (docs/design/frames.md). */
   static const struct
   {
     const char *key, *why;
@@ -1119,7 +1119,7 @@ parse_source_obj (const cJSON *so, dp_wfm_source_t *out, const char *base,
                   "\"frame\" description -- give the generated one as its "
                   "\"spec\", e.g. \"pn:63:6\"" },
     /* The coding sugar: a coded frame is a description, "frame", whose
-       stages name the spans they cover (frame-description.md R). */
+       stages name the spans they cover (docs/design/frames.md). */
     { "rs_depth", "\"rs_depth\" is retired: a coded frame is a \"frame\" "
                   "description -- add an RS stage over its data group" },
     { "randomise", "\"randomise\" is retired: a coded frame is a "

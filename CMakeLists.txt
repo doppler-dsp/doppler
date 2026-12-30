@@ -1674,8 +1674,8 @@ add_test(NAME test_dp_isotime COMMAND test_dp_isotime)
 
 # native/inc/doppler/dp_hash64.h is FNV-1a 64, the one content hash: a data
 # source hashes a file as it reads it, so a record can identify the file and
-# a replay can refuse a different one (docs/design/payload-data-source.md
-# §4.8). Header-only and owned by no object, so it is registered here, and
+# a replay can refuse a different one (docs/design/frames.md,
+# "Sending"). Header-only and owned by no object, so it is registered here, and
 # it links nothing. The test pins the published FNV vectors and the
 # incremental contract.
 add_executable(test_dp_hash64 native/tests/test_dp_hash64.c)

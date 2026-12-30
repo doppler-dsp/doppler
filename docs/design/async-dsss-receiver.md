@@ -281,7 +281,7 @@ independent CRC, and the round trip through `crc_ok()` and the
 description's check. Field 0 is the gap, so a receiver finds the frame by
 searching for the start sequence, not through `dp_wfm_frame_desc_rx()`,
 which takes its sync word from field 0 and refuses this description. How the
-receiver will do that itself is [its own page](async-receiver-frame.md). From
+receiver does that itself is in [Frames](frames.md#a-continuous-signal). From
 Python it is `doppler.wfm.Ccsds415Frame(data_octets)`, the same C
 description, so the period is stated once: `bits(data)` assembles one
 period for each data field's worth of `data`, and `crc_ok()`, `check()`
@@ -3476,9 +3476,18 @@ its own code phase and Doppler, so only a new search finds it.
     search, and holding on costs the next signal.
 - **`end()` lets go at the caller's word: the recording is over.** On the receiver and
     on the pool it first brings out the frames whose last symbols are still inside,
-    then takes the same way out as the clock, so there is one kind of restart. What it
-    counts, and why it needs no count of zeros, is in
-    [the frames in the receivers](async-receiver-frame.md). The pool first gives every
+    then takes the same way out as the clock, so there is one kind of restart. It feeds
+    zeros until a symbol comes out whose center lies past the input's end, so the place
+    of each symbol says when, not a count of zeros. The receiver holds a frame back by
+    3.1 to 4.1 symbols, and the pool, which waits for 16 code periods, by up to 19.1
+    (12 signals of 8-octet frames at 14 dB). A frame the input stops in is in no count:
+    a recording nearly always stops inside one, and a perfect link must not read 1 in
+    11\. It still covers what starts in it (`test_end_covers_its_data()` in
+    `test_frame_reader_core.c`). At a loss the frame under way was sent and did not
+    arrive, so it counts as bad (`dp__frame_reader_lost()`).
+    `check_end_anywhere()` in `test_adr_frames.c` stops the input at every symbol of a
+    frame and at 20 behind it. [Frames](frames.md#what-is-counted) has what is counted.
+    The pool first gives every
     receiver the samples it holds back, since a frame's `at` is each one's own count of
     the input. It then clears its search, or that would hand over a signal that has
     ended (`check_pool_end()` in `test_adr_frames.c`). A search starts afresh also

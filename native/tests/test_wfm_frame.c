@@ -365,7 +365,7 @@ test_dsss_nchips (void)
   return 0;
 }
 
-/* ── the Field text form (docs/design/frame-description.md §F.1) ─────────
+/* ── the Field text form (docs/design/frames.md, "Bits as text") ────
  *
  * The parser is the one reader of the grammar every text face shares, so its
  * value is in what it REFUSES as much as what it reads: the reader it
@@ -981,8 +981,8 @@ test_data_field (void)
       "no data field: assemble_data is assemble");
 
   /* A repeated data field is ONE draw of LEN bits sent REPS times in its
-     frame -- frame-description.md §F.1 ("a repeat is invariant ... it
-     never draws new data") and §F.5. So it lays out at LEN * REPS and is
+     frame -- docs/design/frames.md ("A repetition sends the same bits
+     again and never draws new ones"). So it lays out at LEN * REPS and is
      still one data field, not REPS of them. */
   dp_wfm_frame_desc_t rep = { 0 };
   DP_REQUIRE (dp_wfm_frame_add_field (&rep, "payload", &data, 3) == 0);
@@ -1094,8 +1094,8 @@ test_desc_rx (void)
 }
 
 /* A named field reads back as the integer its bits were given, MOST
-   significant first (docs/design/frame-description.md, "RB. Reading a field
-   back"): built by name, assembled, then every field read from the
+   significant first (docs/design/frames.md, "Reading a
+   field"): built by name, assembled, then every field read from the
    assembled bits. Rejects an LSB-first pack (the 5-bit 0b10110 would read
    0b01101), an off-by-one offset (the neighbour's bits leak in), a derived
    field recomputed instead of read as received (the flipped trailer bit
@@ -1983,7 +1983,7 @@ main (void)
    * because those are the rules every future configuration rests on, and
    * none of them is reachable through the fixed layout.
    *
-   * See docs/design/frame-description.md. The CCSDS coverage table is the
+   * See docs/design/frames.md. The CCSDS coverage table is the
    * other configuration and is checked in test_ccsds_tm_frame.c, beside the
    * standard it comes from.
    */

@@ -1,8 +1,8 @@
 /*
  * frame_reader_core.c -- frames out of a stream of bits.
  *
- * The rules are docs/design/async-receiver-frame.md, "Reading frames from the
- * stream". Two things make the code short:
+ * The rules are docs/design/frames.md, "A continuous signal" and
+ * "What is counted". Two things make the code short:
  *
  * - Everything that happens to a start happens at a bit fixed by where it is:
  *   its length is read `shortest` bits after it, its frame ends after the

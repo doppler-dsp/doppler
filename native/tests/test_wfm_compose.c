@@ -2257,7 +2257,7 @@ names_hash (const char *why, uint64_t h)
   return why && strstr (why, t) != NULL;
 }
 
-/* Step 7 of the payload data source (#1619, payload-data-source.md 4.8):
+/* Step 7 of the payload data source (#1619, docs/design/frames.md):
    the record carries what each data source SENT -- frames, fill, idle
    frames, the bits read and a file's hash -- and a replay identifies a
    file by that content. A changed file, same length or not, is refused
@@ -4146,7 +4146,7 @@ main (void)
 
     /* "payload", and "pattern" before it, are retired: a payload is a data
      * source, "data" (doppler#1718). Each is refused by name, pointing at
-     * its replacement -- never read as an alias (frame-description.md F.3).
+     * its replacement -- never read as an alias (docs/design/frames.md).
      */
     static const char *const old[2] = { "payload", "pattern" };
     for (size_t k = 0; k < 2; k++)
@@ -5520,7 +5520,7 @@ main (void)
    * `coded_frame` above writes each shape by name, the way a `--frame FILE`
    * does, and the source carries it. The oracle is the frame built by hand
    * from the stage KERNELS,
-   * in the order and over the spans frame-description.md states: the CRC
+   * in the order and over the spans docs/design/frames.md states: the CRC
    * over the payload; the outer code over payload + CRC
    * (dp_test_cadu, dp_cadu_test.h, with only `rs_depth` set); the randomiser
    * and then the interleaver over that data group; then marker, preamble, sync

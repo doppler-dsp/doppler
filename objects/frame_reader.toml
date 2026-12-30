@@ -1,7 +1,7 @@
 # frame_reader -- frames out of a stream of bits.
 #
 # The receive side of a frame description (objects/frame.toml), over a stream
-# whose frames may each have another length: docs/design/async-receiver-frame.md.
+# whose frames may each have another length: docs/design/frames.md.
 # It composes what is there: dp_syncword.h finds the marker, dp_wfm_frame_check
 # undoes and checks the frame, and one FrameMeter inside keeps the counts.
 

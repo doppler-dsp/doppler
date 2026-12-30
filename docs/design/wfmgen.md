@@ -226,7 +226,7 @@ does not fit), the `metavar` and `help_section`, `exclusive` pairs, and
 `surface = "bespoke"` for a row whose value each face reads with its own
 code; the full key list is `composer_field_keys` in `just-makeit.toml`. A
 field that takes a
-[Field](frame-description.md#f-the-field-one-text-form) is recognized by
+[Field](frames.md#bits-as-text) is recognized by
 its `c_ptr` to a `dp_wfm_seq_t`, not by a key of its own. Options that exist
 only on the command line (`--output`, `--realtime`, `--record`, …), and the
 CLI aliases such as `--randomize`, are not in the manifest: they are rows of
@@ -413,7 +413,7 @@ stated limit (its *certify* phase).
     the `Reader`/`Writer` subsystem and its termination contract
 - [Streaming](streaming.md) · [Ending a Wait](io-termination.md) — the
     transport half
-- [A Frame as a Description](frame-description.md) — the framing model
+- [Frames](frames.md) — the framing model
 - [One Home for the Waveform Enum Tables](waveform-enum-ssot.md) — the enum
     half of "adding a knob cannot fork an API"
 - [State Serialization](state-serialization.md) — the interface the

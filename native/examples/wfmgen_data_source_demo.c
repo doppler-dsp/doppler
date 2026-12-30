@@ -6,7 +6,7 @@
  * is split into `data_len`-bit frames, ONE chunk per frame, each with a
  * CRC-16 over its own chunk -- not one frame cycled. The last chunk is short,
  * so it is padded from `fill`, and the run's length is the frames', derived
- * rather than given (docs/design/payload-data-source.md). The source's
+ * rather than given (docs/design/frames.md). The source's
  * `data` is the message's bits; `data_from_file` would read them from a
  * file, or `-` for stdin, instead.
  *

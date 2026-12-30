@@ -118,7 +118,7 @@ _A frame's data source: where a_ `data:LEN` _payload's bits come from._[More...]
 ## Detailed Description
 
 
-A frame declares how many bits its payload carries, `data:LEN`, and a data source supplies them, `LEN` at a time, one chunk per frame (docs/design/payload-data-source.md). The source is one of:
+A frame declares how many bits its payload carries, `data:LEN`, and a data source supplies them, `LEN` at a time, one chunk per frame (docs/design/frames.md, "Sending"). The source is one of:
 
 
 
@@ -411,7 +411,7 @@ int dp_wfm_data_file_identity (
 
 
 
-What a source over the same file reports in its stats once it has read to the end (`bits` and `hash`), computed here without building one. A replay compares it with the record's and refuses a file that differs (payload-data-source.md §4.8), before the first sample.
+What a source over the same file reports in its stats once it has read to the end (`bits` and `hash`), computed here without building one. A replay compares it with the record's and refuses a file that differs (docs/design/frames.md, "Sending"), before the first sample.
 
 
 
@@ -644,7 +644,7 @@ dp_wfm_data_status_t dp_wfm_data_next (
 
 
 
-A repeated data field (`data:LEN*REPS`) is one draw sent again, never fresh draws (frame-description.md §F.1), so the source advances by `LEN` bits per frame whatever `reps` is. The last chunk of a finite source, or of a pipe that closes mid-chunk, is padded with the fill.
+A repeated data field (`data:LEN*REPS`) is one draw sent again, never fresh draws (docs/design/frames.md), so the source advances by `LEN` bits per frame whatever `reps` is. The last chunk of a finite source, or of a pipe that closes mid-chunk, is padded with the fill.
 
 
 

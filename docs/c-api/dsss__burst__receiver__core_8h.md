@@ -260,7 +260,7 @@ dp_dsss_burst_receiver_state_t * dp_dsss_burst_receiver_create_desc (
 
 
 
-The sync word is the description's field 0, `frame_syms` its layout's length (both from [**dp\_wfm\_frame\_desc\_rx**](wfm__frame_8h.md#function-dp_wfm_frame_desc_rx)), and a frame's verdict is [**dp\_wfm\_frame\_check**](wfm__frame_8h.md#function-dp_wfm_frame_check)'s with the kernels of both CCSDS links, so a frame with nothing to check is never valid (decisions D3 and D4 of docs/design/rx-frame-description.md). The description is copied (without its sequences), so the caller may free it at once. This is the one constructor: acquisition, refine and demodulation composed behind one push(), with the look-back span DERIVED from the geometry rather than asked of the caller.
+The sync word is the description's field 0, `frame_syms` its layout's length (both from [**dp\_wfm\_frame\_desc\_rx**](wfm__frame_8h.md#function-dp_wfm_frame_desc_rx)), and a frame's verdict is [**dp\_wfm\_frame\_check**](wfm__frame_8h.md#function-dp_wfm_frame_check)'s with the kernels of both CCSDS links, so a frame with nothing to check is never valid (docs/design/frames.md, "Receiving"). The description is copied (without its sequences), so the caller may free it at once. This is the one constructor: acquisition, refine and demodulation composed behind one push(), with the look-back span DERIVED from the geometry rather than asked of the caller.
 
 
 

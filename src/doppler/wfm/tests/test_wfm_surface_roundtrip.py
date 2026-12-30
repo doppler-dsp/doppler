@@ -172,7 +172,7 @@ EXTRA = {
 }
 
 #: Rows whose run takes its length from a FINITE data source, so a --count
-#: beside them is refused (payload-data-source.md 4.6) and the record
+#: beside them is refused (docs/design/frames.md) and the record
 #: carries none.
 NO_COUNT = {
     "data",

@@ -10,7 +10,7 @@
  * off after decoding (6.3).
  *
  * @see docs/design/bch.md
- * @see docs/design/frame-description.md for the fields and stages.
+ * @see docs/design/frames.md for the fields and stages.
  */
 #ifndef DP_CCSDS_TC_H
 #define DP_CCSDS_TC_H

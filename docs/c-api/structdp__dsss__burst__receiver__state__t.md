@@ -508,7 +508,7 @@ int dp_dsss_burst_receiver_state_t::frame_valid;
 
 
 
-The last window's frame passed its check: [**dp\_wfm\_frame\_check()**](wfm__frame_8h.md#function-dp_wfm_frame_check) is 1, with every stage undone on a copy of the bits. The verdict the capture cannot reach: a window that failed is given back with [**dp\_burst\_capture\_release()**](burst__capture__core_8h.md#function-dp_burst_capture_release), so a decoy cannot own the span of a real burst behind it (doppler#1181, doppler#1004). A frame with no check is never valid: its bits are still returned, and every window is released (doppler#1769; decisions D3 and D4 of docs/design/rx-frame-description.md). 
+The last window's frame passed its check: [**dp\_wfm\_frame\_check()**](wfm__frame_8h.md#function-dp_wfm_frame_check) is 1, with every stage undone on a copy of the bits. The verdict the capture cannot reach: a window that failed is given back with [**dp\_burst\_capture\_release()**](burst__capture__core_8h.md#function-dp_burst_capture_release), so a decoy cannot own the span of a real burst behind it (doppler#1181, doppler#1004). A frame with no check is never valid: its bits are still returned, and every window is released (doppler#1769; docs/design/frames.md, "Receiving"). 
  
 
 

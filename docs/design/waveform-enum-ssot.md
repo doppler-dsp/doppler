@@ -194,8 +194,8 @@ tables that exist, not a mandate to create one per enum.
 - [Waveform Amplitude & Composition](wfmgen-composition.md) — the level and
     power conventions the same composer applies, and the `mix`/`concatenate`
     axes the scene schema exposes.
-- [A Frame as a Description](frame-description.md) — `wfm_seq_kind` and
+- [Frames](frames.md#the-model) — `wfm_seq_kind` and
     `wfm_stage_kind`, two of the enums above, are the field and stage
-    vocabularies that design introduces.
+    vocabularies of that model.
 - [Capture Files](capture-files.md) — where `ftype`, `stype` and `endian` end
     up on disk.

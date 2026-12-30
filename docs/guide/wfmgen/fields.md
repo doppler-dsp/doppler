@@ -10,8 +10,8 @@ Every place wfmgen takes a run of bits takes it the same way: as one
 command line's `--data`, `--fill`, `--sync`, `--acq-code` and `--data-code`, a scene's
 `"spec"`, Python's `field_bits()` and C's `dp_wfm_field_parse()` all read it
 with **one** parser, so a Field means the same bits on every face. This page
-is the grammar; the reasoning behind it is the design's
-[§F](../../design/frame-description.md#f-the-field-one-text-form).
+is the grammar; the reasoning behind it is in
+[Frames](../../design/frames.md#bits-as-text).
 
 ## The forms
 
@@ -67,13 +67,13 @@ True
 
 ## The limits
 
-| limit                             | why                                                                                                            |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `LEN` ≥ 1, `REPS` ≥ 1             | a Field is never empty                                                                                         |
-| `REG` is 1 to 64                  | the register is a 64-bit word                                                                                  |
-| `SEED`, `POLY`, taps fit in `REG` | a wider number would be masked, silently: `pn:31:5:32` is the all-zero register                                |
-| a 1-bit `REG` needs a `POLY`      | one bit has no maximal-length polynomial to default to                                                         |
-| `LEN × REPS` ≤ 261120             | a longer run is a stream, not a Field; [derived here](../../design/frame-description.md#the-limits-as-numbers) |
+| limit                             | why                                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------ |
+| `LEN` ≥ 1, `REPS` ≥ 1             | a Field is never empty                                                               |
+| `REG` is 1 to 64                  | the register is a 64-bit word                                                        |
+| `SEED`, `POLY`, taps fit in `REG` | a wider number would be masked, silently: `pn:31:5:32` is the all-zero register      |
+| a 1-bit `REG` needs a `POLY`      | one bit has no maximal-length polynomial to default to                               |
+| `LEN × REPS` ≤ 261120             | a longer run is a stream, not a Field; [derived here](../../design/frames.md#limits) |
 
 On the command line, `*REPS` belongs to `--acq-code` alone, because a
 preamble is the one field that repeats: a sync word or a payload sent twice is
@@ -139,4 +139,4 @@ runs; its Python twin is [`src/doppler/examples/wfm_field_demo.py`](https://gith
 
 - [Waveforms](waveforms.md) — which flags take a Field, and framing
 - [Options reference](options.md) — every flag and scene key
-- [The design, §F](../../design/frame-description.md#f-the-field-one-text-form) — why one grammar
+- [Frames](../../design/frames.md#bits-as-text) — why one grammar

@@ -92,7 +92,7 @@ _CCSDS 131.0-B's published literals, as a Python-facing component._ [More...](#d
 The values one standard picked, kept BESIDE the general layer rather than inside it. `ccsds_tm` ([**native/inc/doppler/ccsds\_tm/ccsds\_tm.h**](ccsds__tm_8h.md)) is where those picks are defined and certified; this component is the thin face that carries them to Python, and holds no arithmetic of its own.
 
 
-This is deliberately NOT a binding of `ccsds_tm`'s transforms, and must not become one. The outer code, the randomiser and the inner code are reached by DESCRIBING a CADU through `doppler.wfm.FrameDesc` — the general assembler runs the standard's kernels from an ops table, which is what keeps `wfm/wfm_frame.h` free of CCSDS. See docs/design/frame-description.md. 
+This is deliberately NOT a binding of `ccsds_tm`'s transforms, and must not become one. The outer code, the randomiser and the inner code are reached by DESCRIBING a CADU through `doppler.wfm.FrameDesc` — the general assembler runs the standard's kernels from an ops table, which is what keeps `wfm/wfm_frame.h` free of CCSDS. See docs/design/frames.md. 
 
 
     

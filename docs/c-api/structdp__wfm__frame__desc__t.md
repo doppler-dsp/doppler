@@ -95,7 +95,7 @@ A standard's framing is a CONFIGURATION of this, in the same way `dp_CCSDS_TM_CO
 
 
 
-**See also:** docs/design/frame-description.md 
+**See also:** docs/design/frames.md 
 
 
 

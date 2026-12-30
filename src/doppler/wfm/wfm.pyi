@@ -1827,7 +1827,7 @@ class Frame:
         `data=`), and a CRC or outer code covering the field covers that
         frame's chunk. It is a method rather than Field text in
         dp_frame_add_field because an object takes bits, and a data field has
-        none (rx-frame-description.md, D5).
+        none (docs/design/frames.md, "Fields").
 
         A frame draws from one data source, so a description carries at most
         one data field; a second is refused where geometry is judged, by the
@@ -3079,7 +3079,7 @@ class FrameDesc:
         `data=`), and a CRC or outer code covering the field covers that
         frame's chunk. It is a method rather than Field text in
         dp_frame_add_field because an object takes bits, and a data field has
-        none (rx-frame-description.md, D5).
+        none (docs/design/frames.md, "Fields").
 
         A frame draws from one data source, so a description carries at most
         one data field; a second is refused where geometry is judged, by the
@@ -4382,7 +4382,7 @@ class Ccsds415Frame:
         `data=`), and a CRC or outer code covering the field covers that
         frame's chunk. It is a method rather than Field text in
         dp_frame_add_field because an object takes bits, and a data field has
-        none (rx-frame-description.md, D5).
+        none (docs/design/frames.md, "Fields").
 
         A frame draws from one data source, so a description carries at most
         one data field; a second is refused where geometry is judged, by the
@@ -5877,10 +5877,10 @@ def field_bits(spec: str) -> NDArray[np.uint8]:
     """A Field's bits from its text form: `0101`, `0x1ACFFC1D`,
     `pn:LEN:REG[:SEED[:POLY]][:galois|fibonacci]`, `gold:LEN:REG:TA:SA:TB:SB`,
     `dotted:LEN`, each optionally `*REPS`. The one door from text to the bits
-    every frame object takes, over the one C parser
-    (docs/design/frame-description.md §F.1). Text outside the grammar raises.
+    every frame object takes, over the one C parser (docs/design/frames.md,
+    "Bits as text"). Text outside the grammar raises.
 
-    The grammar is docs/design/frame-description.md §F.1, read once by
+    The grammar is docs/design/frames.md, "Bits as text", read once by
     dp_wfm_field_parse and rendered once by dp_wfm_field_render, both
     inside dp_wfm_field_bits; this is that call with the output sized to
     fit. `0101` and `0x1ACFFC1D` are literals, `pn:LEN:REG[:SEED

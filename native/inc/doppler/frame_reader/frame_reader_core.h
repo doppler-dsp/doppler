@@ -38,7 +38,7 @@
  * is not seen and not counted, so dp_frame_reader_fer() reads low on a weak
  * signal. Where the frames sent are known, count with a `FrameMeter`.
  *
- * @see docs/design/async-receiver-frame.md
+ * @see docs/design/frames.md, "A continuous signal"
  */
 #ifndef DP_FRAME_READER_CORE_H
 #define DP_FRAME_READER_CORE_H

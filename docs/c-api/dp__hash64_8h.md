@@ -91,7 +91,7 @@ _FNV-1a 64 over bytes, incrementally: the one content hash in doppler._ [More...
 ## Detailed Description
 
 
-It identifies content and does not protect it. A record names a `--data-from-file` source by its path, its length in bits and this hash, and a replay refuses a file whose hash differs (docs/design/payload-data-source.md §4.8). A path alone replays whatever the file holds on the day, and a length alone misses an edit of the same size.
+It identifies content and does not protect it. A record names a `--data-from-file` source by its path, its length in bits and this hash, and a replay refuses a file whose hash differs (docs/design/frames.md, "Sending"). A path alone replays whatever the file holds on the day, and a length alone misses an edit of the same size.
 
 
 FNV-1a rather than xxHash64 because identity needs no speed: the hash runs at the rate a file is read, and a file is read at the rate frames are sent. FNV-1a is a few lines, works a byte at a time and so is incremental by construction, and has published test vectors. Not for anything an adversary chooses: a collision can be constructed.

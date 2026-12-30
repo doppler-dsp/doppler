@@ -1190,7 +1190,7 @@ dp_wfm_compose_state_t * dp_wfm_compose_from_json_data (
 
 
 
-A `--record` stores each data source's truth as `"data_sent"`: the frames, the fill bits padding the last, the idle frames, and for a file or stdin the bits read and their `dp_hash64` (payload-data-source.md §4.8). A replay identifies a file by that content, not by its name:
+A `--record` stores each data source's truth as `"data_sent"`: the frames, the fill bits padding the last, the idle frames, and for a file or stdin the bits read and their `dp_hash64` (docs/design/frames.md, "Sending"). A replay identifies a file by that content, not by its name:
 
 
 
@@ -2224,7 +2224,7 @@ int dp_wfm_segment_sets_length (
 
 
 
-Two kinds of source set a length (payload-data-source.md 4.6):
+Two kinds of source set a length (docs/design/frames.md, "Sending"):
 
 
 
@@ -4227,7 +4227,7 @@ int dp_wfm_synth_attach_data (
 
 
 
-The pull that replaces the cycle (docs/design/payload-data-source.md §7). Each frame is `d` assembled over the next chunk of `src` (dp\_wfm\_frame\_assemble\_data): the first now, and each one after at the previous frame's last bit, so every stage over the payload covers its own frame's chunk. Under `pacing`, a source with nothing yet sends an idle frame (dp\_wfm\_data\_frame, the one rule). When `src` ends, the synth goes silent and [**dp\_wfm\_synth\_data\_ended()**](wfm__synth__core_8h.md#function-dp_wfm_synth_data_ended) says so.
+The pull that replaces the cycle (docs/design/frames.md, "Sending"). Each frame is `d` assembled over the next chunk of `src` (dp\_wfm\_frame\_assemble\_data): the first now, and each one after at the previous frame's last bit, so every stage over the payload covers its own frame's chunk. Under `pacing`, a source with nothing yet sends an idle frame (dp\_wfm\_data\_frame, the one rule). When `src` ends, the synth goes silent and [**dp\_wfm\_synth\_data\_ended()**](wfm__synth__core_8h.md#function-dp_wfm_synth_data_ended) says so.
 
 
 

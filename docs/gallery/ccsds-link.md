@@ -184,10 +184,8 @@ The third frame of the demo, with 81 bad symbols, is counted and not given out.
 
 ## See also
 
-- [A Frame as a Description](../design/frame-description.md) — the design, its
-    falsification targets, and the two rules that fell out of prototyping
-- [Reading frames from the stream](../design/async-receiver-frame.md#reading-frames-from-the-stream)
-    — how the reader decides what is a frame
+- [Frames](../design/frames.md) — the model, what is refused and why, and
+    [how the reader decides what is a frame](../design/frames.md#a-continuous-signal)
 - [The Viterbi Decoder](../design/viterbi.md) — the inner code, its traceback
     depth, and the node synchronization it needs first
 - [Reed-Solomon](../design/reed-solomon.md) — the outer code as a description,

@@ -248,7 +248,7 @@ same description the transmitter was given:
     `frame_valid`, and its event has `units == 0`: *carries no check* is not
     *the check failed*. A randomizer alone checks nothing. The cost is that an
     unprotected burst never suppresses a detection inside its own span
-    ([D3](../design/rx-frame-description.md#10-decided)).
+    ([Frames](../design/frames.md#bursts)).
 - **A randomiser** round-trips when both descriptions carry it; a receiver
     that does not derandomise gets bits the CRC rejects rather than a
     silently wrong payload.

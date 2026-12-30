@@ -630,7 +630,7 @@ ______________________________________________________________________
 **Built, then generalised.** The four-field struct this section designed was
 the first configuration of a general frame *description* — fields plus the
 stages that cover them — and was deleted once every caller read the
-description instead ([A Frame as a Description](frame-description.md) §R).
+description instead ([Frames](frames.md)).
 The common frame below is now `dp_wfm_frame_fixed()`, read by field name;
 the reasoning here still holds. See §7.6 for what landed. One struct describing a frame's *bit layout*, read
 by the generator that builds it and by the measurer that scores it. The

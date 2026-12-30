@@ -90,8 +90,8 @@ _SynthEngine_set_bits (PyObject *obj, PyObject *args)
  *
  * The burst is assembled from a frame DESCRIPTION -- a `Frame`'s bits, spread
  * by the data code behind the unspread preamble -- and not here: there is no
- * four-field form of a frame left to bind (docs/design/frame-description.md
- * section R). Any array-like of 0/1, coerced to uint8; the chips are copied.
+ * four-field form of a frame left to bind (docs/design/frames.md,
+ * "Sending"). Any array-like of 0/1, coerced to uint8; the chips are copied.
  */
 static PyObject *
 _SynthEngine_set_dsss_chips (PyObject *obj, PyObject *arg)

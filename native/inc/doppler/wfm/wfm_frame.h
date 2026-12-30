@@ -321,7 +321,7 @@ frame's
    * `dp_rs_code_t`. The common frame is the first such configuration and is
    * built by @ref dp_wfm_frame_fixed.
    *
-   * @see docs/design/frame-description.md
+   * @see docs/design/frames.md
    */
   typedef struct
   {
@@ -611,7 +611,7 @@ frame's
    *         fills. Whether the count fits is the layout's to judge
    *         (@ref dp_wfm_frame_desc_layout), once every field is there.
    *
-   * @see docs/design/frame-description.md
+   * @see docs/design/frames.md
    *
    * @code
    * const dp_wfm_seq_t  data = { .kind = DP_WFM_SEQ_DATA, .len = 24 };
@@ -758,7 +758,7 @@ frame's
    * @param d  the description.
    * @return the gap's length, or 0 without one or if @p d does not lay out.
    *
-   * @see docs/design/async-receiver-frame.md, what a receiver uses it for.
+   * @see docs/design/frames.md, what a receiver uses it for.
    */
   size_t dp_wfm_frame_desc_gap (const dp_wfm_frame_desc_t *d);
 
@@ -792,8 +792,7 @@ frame's
    *         is no marker on the wire), a generated field does not generate,
    *         or @p max is too small.
    *
-   * @see docs/design/frame-description.md, the model, and
-   *      docs/design/async-receiver-frame.md, the receiver that uses it.
+   * @see docs/design/frames.md, the model and the receivers that use it.
    */
   int dp_wfm_frame_desc_marker (const dp_wfm_frame_desc_t *d, uint8_t *marker,
                                 size_t max, size_t *len, size_t *off,
@@ -881,7 +880,7 @@ frame's
    *
    * The ONLY reader of the grammar every text face shares — the CLI, a JSON
    * scene and `field_bits()` in Python all call this, and none restates it
-   * (docs/design/frame-description.md §F.1):
+   * (docs/design/frames.md, "Bits as text"):
    *
    * @code{.unparsed}
    * field  := seq [ "*" REPS ]                       REPS >= 1
@@ -910,7 +909,7 @@ frame's
    * `data:LEN` parses to a @ref DP_WFM_SEQ_DATA field: LEN bits per frame,
    * drawn from the frame's data source, so the description knows its
    * length and never its bits. `LEN` must be > 0 and nothing may follow
-   * it (docs/design/payload-data-source.md).
+   * it (docs/design/frames.md, "Sending").
    *
    * @param spec   NUL-terminated text.
    * @param field  receives the field: `name` empty, `derived_by` 0, `reps`
@@ -1260,7 +1259,7 @@ frame's
    * burst as @ref dp_wfm_dsss_desc_chips, with the description's
    * `data:LEN` field filled from @p data rather than refused. A data source
    * on a dsss source builds one burst per chunk through this, at each burst
-   * boundary (payload-data-source.md). @ref dp_wfm_dsss_desc_chips is this
+   * boundary (docs/design/frames.md). @ref dp_wfm_dsss_desc_chips is this
    * with @p data NULL, so there is one spreader.
    *
    * @param d         description of the spread frame.
@@ -1392,7 +1391,7 @@ frame's
    * bit first, the order the assembler writes a field in. So a field reads
    * back as the integer whose bits it was given, and a caller reading a
    * header field needs no parser of its own (docs/design/
-   * frame-description.md, "RB. Reading a field back").
+   * frames.md, "Reading a field").
    *
    * A DERIVED field (a CRC trailer) reads as received, not recomputed: the
    * verdict on it is @ref dp_wfm_frame_desc_crc_ok's. The read checks

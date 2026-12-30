@@ -214,7 +214,7 @@ void dp_rc_h(const double *t, size_t t_len, double *out, double beta);
  * @brief A Field's bits from its text form -- the one door from text to the
  *        bits every frame object takes.
  *
- * The grammar is docs/design/frame-description.md §F.1, read once by
+ * The grammar is docs/design/frames.md, "Bits as text", read once by
  * @ref dp_wfm_field_parse and rendered once by @ref dp_wfm_field_render,
  * both inside @ref dp_wfm_field_bits; this is that call with the output
  * sized to fit. `0101` and `0x1ACFFC1D` are literals, `pn:LEN:REG[:SEED

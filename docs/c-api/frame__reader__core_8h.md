@@ -157,7 +157,7 @@ The counts are those of one `FrameMeter` inside, and need no truth. A frame whos
 
 
 
-**See also:** docs/design/async-receiver-frame.md 
+**See also:** docs/design/frames.md, "A continuous signal" 
 
 
 

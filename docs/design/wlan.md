@@ -1617,8 +1617,7 @@ description of section 5.
 - [wfmgen](wfmgen.md): the tool this is a waveform type of
 - [One Home for the Waveform Enum Tables](waveform-enum-ssot.md): what
     adding a tenth type touches
-- [A Frame as a Description](frame-description.md) and
-    [Payload Data Source](payload-data-source.md): where the PSDU comes
+- [Frames](frames.md#sending): where the PSDU comes
     from
 - [Viterbi](viterbi.md) and [Interleaving](interleaving.md): the coding
     objects the BCC and the interleaver reuse

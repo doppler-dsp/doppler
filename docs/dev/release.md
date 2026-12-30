@@ -215,6 +215,23 @@ bench interpreter (`[bench] python` in `benchmarks/machines.toml`), not the
 dev one. Each refuses a `.venv` built on another interpreter, and the refusal
 names the `UV_PYTHON` that rebuilds it.
 
+**The small Arm board has a set of its own**, for the table on its example
+project's page: doppler's building blocks up to `RateConverter`, in the
+portable build, at the same commit as the set above.
+It is measured on the board, which needs a C compiler, CMake and Python and
+nothing else, and takes about 10 minutes after the build:
+
+```sh
+# on the board, in a clone, with nothing else running
+git fetch origin && git checkout --detach <the commit measured above>
+make bench-board VERSION=X.Y.Z   # writes benchmarks/boards/cortex-a53/portable.json
+```
+
+Copy that file into the checkout of the `bench/vX.Y.Z` branch and run
+`make bench-board-docs` there, after the published set is in place: the
+page's desktop column is the newest published set's. Commit the file with
+the pages it changes.
+
 `make threads-record` re-measures what a worker thread costs, for the tables
 of [Threads](../guide/threads.md), at the same checked-out commit. It is
 refused from a tree with edits to tracked files, which is why it runs before

@@ -2685,7 +2685,7 @@ LOCAL_TARGETS = specan record-demo pool-wait-count \
                 bench-python bench-pool bench-chunk-size bench-rx bench-rx-threads bench-fft-split-sweep bench-fft-alone-sweep \
                 bench-fft-gather-sweep bench-fft-gather64-sweep \
                 bench-preflight bench-interleaved bench-interpreter bench-levels bench-levels-table bench-ab bench-ab-replay bench-publish \
-                bench-docs \
+                bench-docs bench-board bench-board-docs \
                 bench-labels-fix \
                 bench-stream bench-report bench-restamp \
                 docker-runtime docker-sdk docker-downstream docker-stream \
@@ -7060,6 +7060,19 @@ bench-levels: ## Measure C rows with more than one per-start level (VARIANT=port
 
 bench-docs: ## Render docs/benchmarks.md from the published numbers
 	$(UV) run python scripts/bench_report.py --page --out docs/benchmarks.md
+
+# The small Arm board's own set (#4274): the building blocks, in the build a
+# release ships. It runs ON the board and needs no uv.
+bench-board: ## On the UNO Q: measure the building blocks (VERSION=X.Y.Z)
+ifndef VERSION
+	@echo "usage: make bench-board VERSION=X.Y.Z   (on the board)"; exit 1
+endif
+	$(PY3) scripts/bench_board.py measure $(VERSION) \
+	    $(if $(ROUNDS),--rounds $(ROUNDS),)
+
+bench-board-docs: ## Draw the UNO Q page's table from the board's committed measurements
+	$(UV) run python scripts/bench_board.py page
+	$(UV) run python scripts/gen_example_projects.py --write
 
 # The label gate's housekeeping (#2372): delete the legacy-units entries and
 # exempt lines it refuses only because they are no longer needed -- a row

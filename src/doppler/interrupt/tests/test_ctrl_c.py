@@ -45,6 +45,7 @@ direct, path = sys.argv[1:]
 relay = Relay()
 via = direct.replace(":4222", f":{relay.port}")
 x = np.ones(64, np.complex64)
+big = np.ones(100_000, np.complex64)  # more than the socket holds
 """
 
 _WAIT = """
@@ -90,6 +91,18 @@ CASES: dict[str, tuple[str, str]] = {
         "r = Replier(direct); s = Requester(direct, CF32); s.send(x)",
         "s.recv()",
     ),
+    "Publisher.send": (
+        "p = Publisher(via, CF32); relay.stall()",
+        "while True: p.send(x)",
+    ),
+    "Publisher.send, large": (
+        "p = Publisher(via, CF32); relay.stall()",
+        "while True: p.send(big)",
+    ),
+    "Publisher.send_eos": (
+        "p = Publisher(via, CF32); relay.stall()",
+        "while True: p.send_eos()",
+    ),
     "Publisher.flush": (
         "p = Publisher(via, CF32); relay.stall(); p.send(x)",
         "p.flush(timeout_ms=30_000)",
@@ -98,6 +111,18 @@ CASES: dict[str, tuple[str, str]] = {
         "p = Publisher(via, CF32); relay.stall(); p.send(x)",
         "p.drain(timeout_ms=30_000)",
     ),
+    "Push.send": (
+        "p = Push(via, CF32); p.send(x); relay.stall()",
+        "p.send(x)",
+    ),
+    "Push.send, large": (
+        "p = Push(via, CF32); p.send(x); relay.stall()",
+        "p.send(big)",
+    ),
+    "Push.send_eos": (
+        "p = Push(via, CF32); relay.stall()",
+        "p.send_eos()",
+    ),
     "Push.delete_stream": (
         "p = Push(via, CF32); relay.stall()",
         "p.delete_stream()",
@@ -105,6 +130,15 @@ CASES: dict[str, tuple[str, str]] = {
     "Requester.send": (
         "q = Replier(direct); s = Requester(via, CF32); relay.stall()",
         "s.send(x)",
+    ),
+    "Requester.send, large": (
+        "q = Replier(direct); s = Requester(via, CF32); relay.stall()",
+        "s.send(big)",
+    ),
+    "Replier.send, large": (
+        "r = Replier(via, CF32); q = Requester(direct, CF32); time.sleep(0.3);"
+        " q.send(x); r.recv(timeout_ms=5000); relay.stall()",
+        "r.send(big)",
     ),
     "Replier.send": (
         "r = Replier(via, CF32); q = Requester(direct, CF32); time.sleep(0.3);"
@@ -118,8 +152,6 @@ NEVER_WAITS = {
     "close": "gives a connection that hangs one second, and then warns",
     "ack": "at most 1,000 are out at once, and they fit in any socket",
     "reasm_stats": "reads counters",
-    "send": "waits only for a server that stopped reading: not ended yet",
-    "send_eos": "as send",
 }
 
 #: Every file that sleeps, or waits for a socket, a file or a thread: a case

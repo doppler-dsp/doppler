@@ -28,12 +28,18 @@
 #include "doppler/stream/stream.h"
 #include "doppler/timing/timing_core.h"
 #include "stream_internal.h"
+#include <errno.h>
 #include <limits.h>
 #include <nats.h>
+#include <natsp.h> /* a connection's lock, buffer and socket */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <poll.h>
+#include <sys/socket.h>
+#endif
 
 /* =========================================================================
  * Endpoint parsing
@@ -84,6 +90,12 @@ nats_connect (const char *url)
   (void)natsOptions_SetReconnectWait (opts, 100); /* ms        */
   (void)natsOptions_SetReconnectBufSize (opts, 8 * 1024 * 1024); /* 8 MiB */
 
+#ifdef _WIN32
+  /* The only way to a socket that never blocks a send here. nats.c gives up
+     a write after this long, which no run reaches: 24 days. */
+  (void)natsOptions_SetWriteDeadline (opts, INT_MAX);
+#endif
+
   natsConnection *conn = NULL;
   natsStatus      s    = natsConnection_Connect (&conn, opts);
   natsOptions_Destroy (opts);
@@ -120,6 +132,9 @@ nats_subscribe_known (natsConnection *conn, const char *subj,
   return s;
 }
 
+/* Room for a reply subject: an inbox, a dot and a 64-bit count. */
+#define NATS_REPLY_MAX 128
+
 /* JetStream stream/consumer names cannot contain . * > or space — derive a
  * safe one from the subject base. */
 static void
@@ -131,6 +146,15 @@ nats_js_name (char *out, size_t n, const char *prefix, const char *base)
       *p = '_';
 }
 
+static void
+nats_set_error (struct dp_ctx *ctx, const char *text)
+{
+  dp_mutex_lock (&ctx->life_mu);
+  (void)snprintf (ctx->last_error, sizeof (ctx->last_error), "%s", text);
+  atomic_store (&ctx->failed, text[0] != '\0');
+  dp_mutex_unlock (&ctx->life_mu);
+}
+
 /* Record the backend's own account of a failure, so DP_ERR_SEND stops
  * being the whole story. natsStatus_GetText() names the class ("Timeout");
  * nats_GetLastError() adds the detail the client last recorded. */
@@ -139,9 +163,11 @@ nats_note_error (struct dp_ctx *ctx, natsStatus s)
 {
   natsStatus  last   = NATS_OK;
   const char *detail = nats_GetLastError (&last);
-  (void)snprintf (ctx->last_error, sizeof (ctx->last_error), "%s%s%s",
-                  natsStatus_GetText (s), (detail && *detail) ? " -- " : "",
+  char        text[sizeof ctx->last_error];
+  (void)snprintf (text, sizeof text, "%s%s%s", natsStatus_GetText (s),
+                  (detail && *detail) ? " -- " : "",
                   (detail && *detail) ? detail : "");
+  nats_set_error (ctx, text);
 }
 
 typedef int (*nats_job_fn) (struct dp_ctx *ctx, int arg);
@@ -280,7 +306,16 @@ nats_wire_role (struct dp_ctx *ctx, natsConnection *conn)
         ctx->nats.js = js;
         if (nats_ensure_stream (js, ctx->nats.base) != DP_OK)
           return -1;
-        break; /* publisher: no subscription */
+        /* Where the server's acknowledgments come to: nats_push(). */
+        natsInbox *inbox = NULL;
+        if (natsInbox_Create (&inbox) != NATS_OK)
+          return -1;
+        ctx->nats.inbox = inbox;
+        char acks[NATS_REPLY_MAX];
+        (void)snprintf (acks, sizeof (acks), "%s.*", inbox);
+        if (nats_subscribe (conn, acks, &sub) != NATS_OK)
+          return -1;
+        break;
       }
     case DP_ROLE_PULL:
       {
@@ -760,9 +795,11 @@ dp_wait_slice_ms (void)
   return (int64_t)dp_stream_interrupt_latency_ms ();
 }
 
-/* How long a request's or a reply's flush may take: nats.c's own limit for
-   natsConnection_Flush(), which did these before. */
+/* How long a request's or a reply's flush, and a work queue's
+   acknowledgment, may take: nats.c's own limits for the two calls that did
+   these before, natsConnection_Flush() and js_Publish(). */
 #define NATS_FLUSH_MS 10000
+#define NATS_ACK_MS 5000
 
 /* A send's answer from its flush's: a flush that ran out of time is a send
    that failed. */
@@ -770,6 +807,203 @@ static int
 nats_answered (int rc)
 {
   return rc == DP_ERR_TIMEOUT ? DP_ERR_SEND : rc;
+}
+
+/* Whether the server's answer to a publish is an acknowledgment. It is one
+   JSON object: `{"stream":"...","seq":N}`, or `{"error":{...}}` with a
+   `description`, which goes to dp_ctx_last_error(). A key is told from a
+   stream of that name by the colon after it, and the server writes no space
+   between them. */
+static int
+nats_is_ack (struct dp_ctx *ctx, const natsMsg *m)
+{
+  const size_t len  = (size_t)natsMsg_GetDataLength (m);
+  char        *text = (char *)dp_xcalloc (len + 1, 1);
+  memcpy (text, natsMsg_GetData (m), len);
+  const int   ok  = !strstr (text, "\"error\":") && strstr (text, "\"seq\":");
+  const char *why = strstr (text, "\"description\":\"");
+  if (!ok)
+    {
+      char detail[sizeof ctx->last_error];
+      why = why ? why + strlen ("\"description\":\"") : "";
+      (void)snprintf (detail, sizeof detail, "%.*s", (int)strcspn (why, "\""),
+                      why);
+      nats_set_error (ctx, detail);
+    }
+  free (text);
+  return ok;
+}
+
+/* The send below works on nats.c's own lock, buffer and socket, which are
+   private to it. What to read again in a new version is under nats.c in
+   vendor/components.toml. */
+#if NATS_VERSION_NUMBER != 0x030903
+#error "nats.c is not 3.9.3: see its notes in vendor/components.toml"
+#endif
+
+/* What nats.c adds to a message at most: its verb, spaces, a length and two
+   line ends. */
+#define NATS_FRAME_MAX 64
+
+/* Return once the socket takes more, or after `ms`. */
+static void
+nats_wait_writable (natsSock fd, int ms)
+{
+#ifdef _WIN32
+  WSAPOLLFD p = { fd, POLLWRNORM, 0 };
+  (void)WSAPoll (&p, 1, ms);
+#else
+  struct pollfd p = { fd, POLLOUT, 0 };
+  (void)poll (&p, 1, ms);
+#endif
+}
+
+/* With the connection locked: write out what the socket takes at once of the
+   connection's buffer. What it does not take stays, in order, so the stream
+   to the server is whole wherever a wait ends. 0 when the socket has to be
+   waited for. */
+static int
+nats_write_out (natsConnection *conn)
+{
+  natsBuffer *bw = conn->bw;
+  if (!bw || conn->usePending || !conn->sockCtx.fdActive)
+    return 1; /* reconnecting: nats.c keeps the message in memory */
+  if (conn->sockCtx.ssl)
+    return 1; /* TLS, which is not built in: only nats.c may write there */
+  while (natsBuf_Len (bw) > 0)
+    {
+#ifdef _WIN32 /* non-blocking for good: nats_connect() */
+      const int n
+          = send (conn->sockCtx.fd, natsBuf_Data (bw), natsBuf_Len (bw), 0);
+      const int full = n < 0 && WSAGetLastError () == WSAEWOULDBLOCK;
+#else
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0 /* macOS: nats.c sets SO_NOSIGPIPE */
+#endif
+      const int n
+          = (int)send (conn->sockCtx.fd, natsBuf_Data (bw),
+                       (size_t)natsBuf_Len (bw), MSG_DONTWAIT | MSG_NOSIGNAL);
+      if (n < 0 && errno == EINTR)
+        continue;
+      const int full = n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK);
+#endif
+      if (full)
+        return 0;
+      if (n <= 0)
+        return 1; /* broken: the publish finds out and says so */
+      natsBuf_Consume (bw, n);
+    }
+  return 1;
+}
+
+/* Publish, with a wait for the socket that a stop can end. A message gathers
+   in the connection's buffer. nats.c writes that out when it is full, and
+   waits for as long as the server does not read. This makes the room first,
+   in slices, and publishes once nothing is left to wait for: a stop leaves
+   the whole message out. nats.c's own thread holds the lock while it writes,
+   so the lock is only ever tried, and one thread may take it twice.
+
+   `at_once` is for a caller that waits for the answer: nats.c would hold the
+   message up to a millisecond for others to join it. What the socket does
+   not take then is left to nats.c's thread. */
+static natsStatus
+nats_put (natsConnection *conn, const char *subj, const char *reply,
+          const void *buf, int n, int at_once, int *stopped)
+{
+  const int need = n + (int)strlen (subj) + (reply ? (int)strlen (reply) : 0)
+                   + NATS_FRAME_MAX;
+  const int pending = dp_interrupted (); /* as in nats_aside() */
+  unsigned  tries   = 0;
+  uint64_t  asked   = 0;
+  for (;;)
+    {
+      if (natsMutex_TryLock (conn->mu))
+        {
+          natsBuffer    *bw = conn->bw;
+          const natsSock fd = conn->sockCtx.fd;
+          const int      room
+              = !bw || natsBuf_Available (bw) >= need || nats_write_out (conn);
+          natsStatus s = NATS_OK;
+          if (room)
+            {
+              /* A message larger than the whole buffer: let it hold one. */
+              if (bw && natsBuf_Capacity (bw) < need)
+                (void)natsBuf_Expand (bw, need);
+              s = reply ? natsConnection_PublishRequest (conn, subj, reply,
+                                                         buf, n)
+                        : natsConnection_Publish (conn, subj, buf, n);
+              if (s == NATS_OK && at_once)
+                (void)nats_write_out (conn);
+            }
+          natsMutex_Unlock (conn->mu);
+          if (room)
+            return s;
+          nats_wait_writable (fd, (int)dp_wait_slice_ms ());
+        }
+      else if (++tries < 1000) /* a write that the socket takes is short */
+        {
+          dp_thread_yield ();
+          continue;
+        }
+      else
+        dp_thread_sleep_us (1000);
+      const uint64_t now = dp_mono_ns ();
+      if (now - asked < (uint64_t)dp_wait_slice_ms () * 1000000u)
+        continue;
+      asked = now;
+      if (dp_interrupt_poll (pending))
+        {
+          *stopped = 1;
+          return NATS_OK;
+        }
+    }
+}
+
+/* Publish to the work queue and wait for the server to say it is stored,
+   which is js_Publish() with a wait that a stop can end (#4269). Each
+   message names a reply subject of its own, so an answer to one that was
+   given up is never taken for this one's. */
+static natsStatus
+nats_push (struct dp_ctx *ctx, const char *subj, const void *buf, int n,
+           int *stopped)
+{
+  const int pending = dp_interrupted (); /* as in nats_aside() */
+  char      reply[NATS_REPLY_MAX];
+  (void)snprintf (reply, sizeof (reply), "%s.%llu", ctx->nats.inbox,
+                  (unsigned long long)++ctx->nats.asked);
+  natsStatus s = nats_put ((natsConnection *)ctx->nats.conn, subj, reply, buf,
+                           n, 1, stopped);
+  if (*stopped)
+    return s;
+  const int64_t deadline = nats_Now () + NATS_ACK_MS;
+  while (s == NATS_OK)
+    {
+      const int64_t left  = deadline - nats_Now ();
+      const int64_t slice = dp_wait_slice_ms ();
+      if (left <= 0)
+        return NATS_TIMEOUT;
+      natsMsg *m = NULL;
+      s = natsSubscription_NextMsg (&m, (natsSubscription *)ctx->nats.sub,
+                                    left < slice ? left : slice);
+      if (s == NATS_OK)
+        {
+          const int ours = strcmp (natsMsg_GetSubject (m), reply) == 0;
+          const int ok   = ours && nats_is_ack (ctx, m);
+          natsMsg_Destroy (m);
+          if (ours)
+            return ok ? NATS_OK : NATS_ERR;
+        }
+      else if (s == NATS_TIMEOUT)
+        {
+          s = NATS_OK;
+          if (dp_interrupt_poll (pending))
+            {
+              *stopped = 1;
+              return s;
+            }
+        }
+    }
+  return s;
 }
 
 static int
@@ -801,8 +1035,10 @@ nats_publish (struct dp_ctx *ctx, const char *typestr, const void *buf,
 {
   natsConnection *conn = (natsConnection *)ctx->nats.conn;
   natsStatus      s;
+  int             stopped = 0;
 
-  ctx->last_error[0] = '\0'; /* a stale detail must not read as this one */
+  if (atomic_load (&ctx->failed))
+    nats_set_error (ctx, ""); /* a stale detail must not read as this one */
   if (len > INT_MAX)
     return DP_ERR_TOO_LARGE;
   const int n = (int)len;
@@ -814,20 +1050,20 @@ nats_publish (struct dp_ctx *ctx, const char *typestr, const void *buf,
         char subj[640];
         (void)snprintf (subj, sizeof (subj), "iq.%s.%s", ctx->nats.base,
                         typestr);
-        s = natsConnection_Publish (conn, subj, buf, n);
+        s = nats_put (conn, subj, NULL, buf, n, 0, &stopped);
         break;
       }
     case DP_ROLE_REQ:
-      s = natsConnection_PublishRequest (
-          conn, ctx->nats.base, (const char *)ctx->nats.inbox, buf, n);
-      if (s == NATS_OK) /* push the request out now */
+      s = nats_put (conn, ctx->nats.base, (const char *)ctx->nats.inbox, buf,
+                    n, 0, &stopped);
+      if (s == NATS_OK && !stopped) /* push the request out now */
         return nats_answered (nats_aside (ctx, nats_flush_job, NATS_FLUSH_MS));
       break;
     case DP_ROLE_REP:
       if (!ctx->nats.last_reply)
         return DP_ERR_SEND; /* no request to answer */
-      s = natsConnection_Publish (conn, ctx->nats.last_reply, buf, n);
-      if (s == NATS_OK)
+      s = nats_put (conn, ctx->nats.last_reply, NULL, buf, n, 0, &stopped);
+      if (s == NATS_OK && !stopped)
         return nats_answered (nats_aside (ctx, nats_flush_job, NATS_FLUSH_MS));
       break;
     case DP_ROLE_PUSH:
@@ -838,21 +1074,22 @@ nats_publish (struct dp_ctx *ctx, const char *typestr, const void *buf,
         char subj[640];
         (void)snprintf (subj, sizeof (subj), "work.%s.%s", ctx->nats.base,
                         typestr);
-        jsPubAck *pa = NULL;
-        s = js_Publish (&pa, (jsCtx *)ctx->nats.js, subj, buf, n, NULL, NULL);
-        if (pa)
-          jsPubAck_Destroy (pa);
+        s = nats_push (ctx, subj, buf, n, &stopped);
         break;
       }
     default:
       return DP_ERR_INVALID; /* SUB/PULL cannot send */
     }
 
+  if (stopped)
+    return DP_ERR_INTERRUPTED;
   if (s == NATS_DRAINING || s == NATS_CONNECTION_CLOSED)
     return DP_ERR_CLOSED; /* a state the caller chose, not a failure */
   if (s == NATS_OK)
     return DP_OK;
-  nats_note_error (ctx, s);
+  if (!atomic_load (
+          &ctx->failed)) /* else the server's own words: nats_is_ack() */
+    nats_note_error (ctx, s);
   return DP_ERR_SEND;
 }
 

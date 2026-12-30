@@ -572,9 +572,11 @@ A worker thread never takes the GIL for this, and a C program installs nothing
 
 **A call into nats.c that cannot be sliced is made aside.** Connecting, a flush
 and a drain wait inside the client, which cannot be told to give up. They run on
-a thread of the context's own, and the caller stops waiting for it at a stop.
+a thread of the context's own, and the caller stops waiting for it at a stop. A
+send is written by the caller itself, as the client does it, but without
+waiting inside the client for a full socket.
 
-**A stop that was already pending does not end a flush or a drain**,
+**A stop that was already pending does not end a flush, a drain or a send**,
 because a program delivers its last frames after the stop. A new one does.
 
 An unblocked `recv()` raises `KeyboardInterrupt` — the exception Ctrl+C

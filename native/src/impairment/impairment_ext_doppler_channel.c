@@ -75,7 +75,7 @@ DopplerChannelObj_execute_max_out (DopplerChannelObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   Py_ssize_t x_len = 0;
@@ -83,7 +83,7 @@ DopplerChannelObj_execute_max_out (DopplerChannelObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -96,7 +96,7 @@ DopplerChannelObj_execute (DopplerChannelObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -141,7 +141,7 @@ DopplerChannelObj_execute (DopplerChannelObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
           return NULL;
         }
       size_t _omax = dp_doppler_channel_execute_max_out (
@@ -159,7 +159,7 @@ DopplerChannelObj_execute (DopplerChannelObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -173,6 +173,12 @@ DopplerChannelObj_execute (DopplerChannelObject *self, PyObject *args,
         n_out = dp_doppler_channel_execute (_jm_h, x, x_len, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -203,7 +209,7 @@ DopplerChannelObj_execute (DopplerChannelObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -232,7 +238,7 @@ DopplerChannelObj_execute (DopplerChannelObject *self, PyObject *args,
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -245,6 +251,12 @@ DopplerChannelObj_execute (DopplerChannelObject *self, PyObject *args,
     n_out = dp_doppler_channel_execute (_jm_h, x, x_len, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -277,7 +289,7 @@ DopplerChannelObj_execute_profile_max_out (DopplerChannelObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   Py_ssize_t x_len = 0;
@@ -285,7 +297,7 @@ DopplerChannelObj_execute_profile_max_out (DopplerChannelObject *self,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_doppler_channel_execute_profile_max_out (
@@ -298,7 +310,7 @@ DopplerChannelObj_execute_profile (DopplerChannelObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "ppm", "out", NULL };
@@ -356,7 +368,7 @@ DopplerChannelObj_execute_profile (DopplerChannelObject *self, PyObject *args,
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
           Py_DECREF (ppm_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
           return NULL;
         }
       size_t _omax = dp_doppler_channel_execute_profile_max_out (
@@ -376,7 +388,7 @@ DopplerChannelObj_execute_profile (DopplerChannelObject *self, PyObject *args,
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
           Py_DECREF (ppm_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -391,6 +403,13 @@ DopplerChannelObj_execute_profile (DopplerChannelObject *self, PyObject *args,
                                                   ppm_len, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          Py_DECREF (ppm_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       Py_DECREF (ppm_arr);
       if (_rc < 0)
@@ -433,7 +452,7 @@ DopplerChannelObj_execute_profile (DopplerChannelObject *self, PyObject *args,
     {
       Py_DECREF (x_arr);
       Py_DECREF (ppm_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -465,7 +484,7 @@ DopplerChannelObj_execute_profile (DopplerChannelObject *self, PyObject *args,
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
       Py_DECREF (ppm_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -479,6 +498,13 @@ DopplerChannelObj_execute_profile (DopplerChannelObject *self, PyObject *args,
                                               _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      Py_DECREF (ppm_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   Py_DECREF (ppm_arr);
   if (_rc < 0)
@@ -522,12 +548,12 @@ DopplerChannelObj_reset (DopplerChannelObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   dp_doppler_channel_reset (self->handle);
@@ -540,7 +566,7 @@ DopplerChannelObj_state_bytes (DopplerChannelObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_doppler_channel_state_bytes (self->handle));
@@ -552,7 +578,7 @@ DopplerChannelObj_get_state (DopplerChannelObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   size_t    _n = dp_doppler_channel_state_bytes (self->handle);
@@ -568,7 +594,7 @@ DopplerChannelObj_set_state (DopplerChannelObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -600,7 +626,7 @@ DopplerChannel_getprop_fs (DopplerChannelObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->fs);
@@ -611,7 +637,7 @@ DopplerChannel_getprop_carrier_hz (DopplerChannelObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->carrier_hz);
@@ -622,7 +648,7 @@ DopplerChannel_getprop_doppler_ppm (DopplerChannelObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->doppler_ppm);
@@ -633,7 +659,7 @@ DopplerChannel_getprop_doppler_rate_ppm_s (DopplerChannelObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (self->handle->doppler_rate_ppm_s);
@@ -644,7 +670,7 @@ DopplerChannel_getprop_elapsed_s (DopplerChannelObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_doppler_channel_get_elapsed_s (self->handle));
@@ -655,7 +681,7 @@ DopplerChannel_getprop_delay_samples (DopplerChannelObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -667,7 +693,7 @@ DopplerChannel_getprop_offset_hz (DopplerChannelObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DopplerChannel is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_doppler_channel_get_offset_hz (self->handle));

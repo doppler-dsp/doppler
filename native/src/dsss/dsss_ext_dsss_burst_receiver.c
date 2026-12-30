@@ -220,7 +220,7 @@ DsssBurstReceiverObj_push_max_out (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   Py_ssize_t x_len = 0;
@@ -228,7 +228,7 @@ DsssBurstReceiverObj_push_max_out (DsssBurstReceiverObject *self,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -241,7 +241,7 @@ DsssBurstReceiverObj_push (DsssBurstReceiverObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -286,7 +286,8 @@ DsssBurstReceiverObj_push (DsssBurstReceiverObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "DsssBurstReceiver is destroyed");
           return NULL;
         }
       size_t _omax = dp_dsss_burst_receiver_push_max_out (
@@ -304,7 +305,8 @@ DsssBurstReceiverObj_push (DsssBurstReceiverObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "DsssBurstReceiver is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -318,6 +320,12 @@ DsssBurstReceiverObj_push (DsssBurstReceiverObject *self, PyObject *args,
         n_out = dp_dsss_burst_receiver_push (_jm_h, x, x_len, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -348,7 +356,7 @@ DsssBurstReceiverObj_push (DsssBurstReceiverObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -377,7 +385,7 @@ DsssBurstReceiverObj_push (DsssBurstReceiverObject *self, PyObject *args,
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -390,6 +398,12 @@ DsssBurstReceiverObj_push (DsssBurstReceiverObject *self, PyObject *args,
     n_out = dp_dsss_burst_receiver_push (_jm_h, x, x_len, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -422,7 +436,7 @@ DsssBurstReceiverObj_llrs_max_out (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   Py_ssize_t n = 0;
@@ -430,7 +444,7 @@ DsssBurstReceiverObj_llrs_max_out (DsssBurstReceiverObject *self,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -443,7 +457,7 @@ DsssBurstReceiverObj_llrs (DsssBurstReceiverObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -476,7 +490,8 @@ DsssBurstReceiverObj_llrs (DsssBurstReceiverObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "DsssBurstReceiver is destroyed");
           return NULL;
         }
       size_t _omax
@@ -492,7 +507,8 @@ DsssBurstReceiverObj_llrs (DsssBurstReceiverObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "DsssBurstReceiver is destroyed");
           return NULL;
         }
       size_t n_out = dp_dsss_burst_receiver_llrs (
@@ -525,7 +541,7 @@ DsssBurstReceiverObj_llrs (DsssBurstReceiverObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -550,7 +566,7 @@ DsssBurstReceiverObj_llrs (DsssBurstReceiverObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   size_t n_out
@@ -586,7 +602,7 @@ DsssBurstReceiverObj_events_max_out (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -697,7 +713,7 @@ DsssBurstReceiverObj_events (DsssBurstReceiverObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -743,7 +759,8 @@ DsssBurstReceiverObj_events (DsssBurstReceiverObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "DsssBurstReceiver is destroyed");
           return NULL;
         }
       size_t _omax    = dp_dsss_burst_receiver_events_max_out (self->handle);
@@ -758,7 +775,8 @@ DsssBurstReceiverObj_events (DsssBurstReceiverObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "DsssBurstReceiver is destroyed");
           return NULL;
         }
       size_t n_out = dp_dsss_burst_receiver_events (
@@ -799,7 +817,7 @@ DsssBurstReceiverObj_events (DsssBurstReceiverObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -832,7 +850,7 @@ DsssBurstReceiverObj_events (DsssBurstReceiverObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   size_t n_out
@@ -868,7 +886,7 @@ DsssBurstReceiverObj_configure_search_raw (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   static char       *_kwlist[]        = { "doppler_bins", "n_noncoh", NULL };
@@ -922,7 +940,7 @@ DsssBurstReceiverObj_configure_search_raw (DsssBurstReceiverObject *self,
   size_t n_noncoh = (size_t)n_noncoh_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   int _rc = dp_dsss_burst_receiver_configure_search_raw (
@@ -964,12 +982,12 @@ DsssBurstReceiverObj_reset (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   dp_dsss_burst_receiver_reset (self->handle);
@@ -982,7 +1000,7 @@ DsssBurstReceiverObj_state_bytes (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_dsss_burst_receiver_state_bytes (self->handle));
@@ -994,7 +1012,7 @@ DsssBurstReceiverObj_get_state (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   size_t    _n = dp_dsss_burst_receiver_state_bytes (self->handle);
@@ -1010,7 +1028,7 @@ DsssBurstReceiverObj_set_state (DsssBurstReceiverObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -1042,7 +1060,7 @@ DsssBurstReceiver_getprop_preamble_start (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1055,7 +1073,7 @@ DsssBurstReceiver_getprop_doppler_hz_est (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -1067,7 +1085,7 @@ DsssBurstReceiver_getprop_doppler_res_hz (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -1079,7 +1097,7 @@ DsssBurstReceiver_getprop_cn0_dbhz_est (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -1091,7 +1109,7 @@ DsssBurstReceiver_getprop_est_freq_hz (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -1103,7 +1121,7 @@ DsssBurstReceiver_getprop_est_rate_hz (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -1115,7 +1133,7 @@ DsssBurstReceiver_getprop_demod_cn0_dbhz (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -1127,7 +1145,7 @@ DsssBurstReceiver_getprop_demod_timing_chips (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (
@@ -1139,7 +1157,7 @@ DsssBurstReceiver_getprop_frame_valid (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyBool_FromLong (
@@ -1151,7 +1169,7 @@ DsssBurstReceiver_getprop_min_gap (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1163,7 +1181,7 @@ DsssBurstReceiver_getprop_refine_span (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1176,7 +1194,7 @@ DsssBurstReceiver_getprop_retain_span (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1189,7 +1207,7 @@ DsssBurstReceiver_getprop_pending (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1201,7 +1219,7 @@ DsssBurstReceiver_getprop_dropped (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -1213,7 +1231,7 @@ DsssBurstReceiver_getprop_n_bursts (DsssBurstReceiverObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "DsssBurstReceiver is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (

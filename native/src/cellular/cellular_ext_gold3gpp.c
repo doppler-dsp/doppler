@@ -69,7 +69,7 @@ Gold3gppObj_reset (Gold3gppObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Gold3gpp is destroyed");
       return NULL;
     }
   dp_gold_reset (self->handle);
@@ -82,7 +82,7 @@ Gold3gppObj_generate_max_out (Gold3gppObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Gold3gpp is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_gold_generate_max_out (self->handle));
@@ -93,7 +93,7 @@ Gold3gppObj_generate (Gold3gppObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Gold3gpp is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "count", "out", NULL };
@@ -126,7 +126,7 @@ Gold3gppObj_generate (Gold3gppObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Gold3gpp is destroyed");
           return NULL;
         }
       size_t _omax    = dp_gold_generate_max_out (self->handle);
@@ -141,7 +141,7 @@ Gold3gppObj_generate (Gold3gppObject *self, PyObject *args, PyObject *kwds)
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Gold3gpp is destroyed");
           return NULL;
         }
       size_t n_out = dp_gold_generate (
@@ -174,7 +174,7 @@ Gold3gppObj_generate (Gold3gppObject *self, PyObject *args, PyObject *kwds)
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Gold3gpp is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -199,7 +199,7 @@ Gold3gppObj_generate (Gold3gppObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Gold3gpp is destroyed");
       return NULL;
     }
   size_t n_out = dp_gold_generate (self->handle, (size_t)n, _d0, _cap);
@@ -233,7 +233,7 @@ Gold3gppObj_state_bytes (Gold3gppObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Gold3gpp is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_gold_state_bytes (self->handle));
@@ -244,7 +244,7 @@ Gold3gppObj_get_state (Gold3gppObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Gold3gpp is destroyed");
       return NULL;
     }
   size_t    _n = dp_gold_state_bytes (self->handle);
@@ -260,7 +260,7 @@ Gold3gppObj_set_state (Gold3gppObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Gold3gpp is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))

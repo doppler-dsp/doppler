@@ -96,7 +96,7 @@ CarrierMpskObj_steps_max_out (CarrierMpskObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_carrier_mpsk_steps_max_out (self->handle));
@@ -107,7 +107,7 @@ CarrierMpskObj_steps (CarrierMpskObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -152,7 +152,7 @@ CarrierMpskObj_steps (CarrierMpskObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
           return NULL;
         }
       size_t _omax    = dp_carrier_mpsk_steps_max_out (self->handle);
@@ -171,7 +171,7 @@ CarrierMpskObj_steps (CarrierMpskObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -185,6 +185,12 @@ CarrierMpskObj_steps (CarrierMpskObject *self, PyObject *args, PyObject *kwds)
         n_out = dp_carrier_mpsk_steps (_jm_h, x, x_len, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -215,7 +221,7 @@ CarrierMpskObj_steps (CarrierMpskObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -243,7 +249,7 @@ CarrierMpskObj_steps (CarrierMpskObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -256,6 +262,12 @@ CarrierMpskObj_steps (CarrierMpskObject *self, PyObject *args, PyObject *kwds)
     n_out = dp_carrier_mpsk_steps (_jm_h, x, x_len, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -288,7 +300,7 @@ CarrierMpskObj_configure (CarrierMpskObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "bn", "zeta", NULL };
@@ -298,7 +310,7 @@ CarrierMpskObj_configure (CarrierMpskObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   int _rc = dp_carrier_mpsk_configure (self->handle, bn, zeta);
@@ -316,12 +328,12 @@ CarrierMpskObj_reset (CarrierMpskObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   dp_carrier_mpsk_reset (self->handle);
@@ -334,7 +346,7 @@ CarrierMpskObj_state_bytes (CarrierMpskObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_carrier_mpsk_state_bytes (self->handle));
@@ -346,7 +358,7 @@ CarrierMpskObj_get_state (CarrierMpskObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   size_t    _n = dp_carrier_mpsk_state_bytes (self->handle);
@@ -362,7 +374,7 @@ CarrierMpskObj_set_state (CarrierMpskObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -392,7 +404,7 @@ CarrierMpsk_getprop_bn (CarrierMpskObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_carrier_mpsk_get_bn (self->handle));
@@ -403,7 +415,7 @@ CarrierMpsk_setprop_bn (CarrierMpskObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -411,7 +423,7 @@ CarrierMpsk_setprop_bn (CarrierMpskObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return -1;
     }
   int _rc = dp_carrier_mpsk_set_bn (self->handle, v);
@@ -432,7 +444,7 @@ CarrierMpsk_getprop_norm_freq (CarrierMpskObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_carrier_mpsk_get_norm_freq (self->handle));
@@ -443,7 +455,7 @@ CarrierMpsk_setprop_norm_freq (CarrierMpskObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -451,7 +463,7 @@ CarrierMpsk_setprop_norm_freq (CarrierMpskObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return -1;
     }
   dp_carrier_mpsk_set_norm_freq (self->handle, v);
@@ -463,7 +475,7 @@ CarrierMpsk_getprop_lock_metric (CarrierMpskObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_carrier_mpsk_get_lock_metric (self->handle));
@@ -474,7 +486,7 @@ CarrierMpsk_getprop_last_error (CarrierMpskObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_carrier_mpsk_get_last_error (self->handle));
@@ -484,7 +496,7 @@ CarrierMpsk_getprop_bn_fll (CarrierMpskObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_carrier_mpsk_get_bn_fll (self->handle));
@@ -495,7 +507,7 @@ CarrierMpsk_setprop_bn_fll (CarrierMpskObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -503,7 +515,7 @@ CarrierMpsk_setprop_bn_fll (CarrierMpskObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return -1;
     }
   int _rc = dp_carrier_mpsk_set_bn_fll (self->handle, v);
@@ -522,7 +534,7 @@ CarrierMpsk_getprop_m (CarrierMpskObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "CarrierMpsk is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)dp_carrier_mpsk_get_m (self->handle));

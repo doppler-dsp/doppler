@@ -92,7 +92,7 @@ FIRObj_reset (FIRObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FIR is destroyed");
       return NULL;
     }
   dp_fir_reset (self->handle);
@@ -104,7 +104,7 @@ FIRObj_execute_max_out (FIRObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FIR is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_fir_execute_max_out (self->handle));
@@ -115,7 +115,7 @@ FIRObj_execute (FIRObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FIR is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -159,7 +159,7 @@ FIRObj_execute (FIRObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "FIR is destroyed");
           return NULL;
         }
       size_t _omax    = dp_fir_execute_max_out (self->handle);
@@ -176,7 +176,7 @@ FIRObj_execute (FIRObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "FIR is destroyed");
           return NULL;
         }
       size_t n_out = dp_fir_execute (
@@ -211,7 +211,7 @@ FIRObj_execute (FIRObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FIR is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -239,7 +239,7 @@ FIRObj_execute (FIRObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FIR is destroyed");
       return NULL;
     }
   size_t n_out = dp_fir_execute (self->handle,
@@ -275,7 +275,7 @@ FIRObj_state_bytes (FIRObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FIR is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_fir_state_bytes (self->handle));
@@ -286,7 +286,7 @@ FIRObj_get_state (FIRObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FIR is destroyed");
       return NULL;
     }
   size_t    _n = dp_fir_state_bytes (self->handle);
@@ -302,7 +302,7 @@ FIRObj_set_state (FIRObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FIR is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -332,7 +332,7 @@ FIR_getprop_num_taps (FIRObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FIR is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -343,7 +343,7 @@ FIR_getprop_is_real (FIRObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FIR is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)(dp_fir_get_is_real (self->handle)));

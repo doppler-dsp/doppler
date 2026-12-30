@@ -107,7 +107,7 @@ BchObj_encode_max_out (BchObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Bch is destroyed");
       return NULL;
     }
   Py_ssize_t n_in = 0;
@@ -115,7 +115,7 @@ BchObj_encode_max_out (BchObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Bch is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -127,7 +127,7 @@ BchObj_encode (BchObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Bch is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -171,7 +171,7 @@ BchObj_encode (BchObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Bch is destroyed");
           return NULL;
         }
       size_t _omax    = dp_bch_codec_encode_max_out (self->handle, (size_t)n);
@@ -188,7 +188,7 @@ BchObj_encode (BchObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Bch is destroyed");
           return NULL;
         }
       size_t n_out = dp_bch_codec_encode (
@@ -223,7 +223,7 @@ BchObj_encode (BchObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Bch is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -250,7 +250,7 @@ BchObj_encode (BchObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Bch is destroyed");
       return NULL;
     }
   size_t n_out = dp_bch_codec_encode (self->handle,
@@ -286,7 +286,7 @@ BchObj_decode (BchObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Bch is destroyed");
       return NULL;
     }
   static char *_kwlist[]    = { "codeword", NULL };
@@ -317,7 +317,7 @@ BchObj_decode (BchObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (codeword_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Bch is destroyed");
       return NULL;
     }
   int y = dp_bch_codec_decode (self->handle, codeword, codeword_len);
@@ -330,7 +330,7 @@ BchObj_syndrome (BchObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Bch is destroyed");
       return NULL;
     }
   static char *_kwlist[]    = { "codeword", NULL };
@@ -348,7 +348,7 @@ BchObj_syndrome (BchObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (codeword_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Bch is destroyed");
       return NULL;
     }
   int y = dp_bch_codec_syndrome (self->handle, codeword, codeword_len);
@@ -360,7 +360,7 @@ Bch_getprop_n (BchObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Bch is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -371,7 +371,7 @@ Bch_getprop_k (BchObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Bch is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -382,7 +382,7 @@ Bch_getprop_length (BchObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Bch is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -393,7 +393,7 @@ Bch_getprop_correct (BchObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Bch is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)(dp_bch_codec_get_correct (self->handle)));

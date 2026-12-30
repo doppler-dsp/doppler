@@ -4,7 +4,7 @@
 # class over an opaque dp_wfm_stream_sink_t resource handle.
 from __future__ import annotations
 
-from typing import Any, Literal, final
+from typing import Literal, final
 
 import numpy as np
 import numpy.typing as npt
@@ -127,6 +127,35 @@ class StreamSink:
     def close(self) -> None:
         """Release the handle and free resources."""
     def __enter__(self) -> StreamSink:
-        """Enter context; return self."""
-    def __exit__(self, *exc: Any) -> None:
-        """Exit context and close the handle."""
+        """Enter a context manager, returning this object.
+
+        Lets a StreamSink be used in a `with` statement so its C resources are
+        released deterministically on exit rather than at collection time.
+
+        Returns
+        -------
+        StreamSink
+            This same object, not a copy.
+        """
+    def __exit__(
+        self,
+        exc_type: object | None = ...,
+        exc: object | None = ...,
+        tb: object | None = ...,
+        /,
+    ) -> None:
+        """Exit a context manager, releasing the StreamSink.
+
+        Equivalent to calling `close()`. Returns ``None``, so an exception
+        raised inside the `with` body propagates normally; this never
+        suppresses one.
+
+        Parameters
+        ----------
+        exc_type : object | None
+            Exception class, or None. Ignored.
+        exc : object | None
+            Exception instance, or None. Ignored.
+        tb : object | None
+            Traceback object, or None. Ignored.
+        """

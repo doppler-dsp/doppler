@@ -75,7 +75,8 @@ HalfbandDecimatorQ15Obj_execute_max_out (HalfbandDecimatorQ15Object *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorQ15 is destroyed");
       return NULL;
     }
   size_t _mo_need = (size_t)(dp_hbdecim_q15_execute_max_out (self->handle));
@@ -97,7 +98,8 @@ HalfbandDecimatorQ15Obj_execute (HalfbandDecimatorQ15Object *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorQ15 is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -151,7 +153,8 @@ HalfbandDecimatorQ15Obj_execute (HalfbandDecimatorQ15Object *self,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "HalfbandDecimatorQ15 is destroyed");
           return NULL;
         }
       size_t _omax    = dp_hbdecim_q15_execute_max_out (self->handle);
@@ -171,7 +174,8 @@ HalfbandDecimatorQ15Obj_execute (HalfbandDecimatorQ15Object *self,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "HalfbandDecimatorQ15 is destroyed");
           return NULL;
         }
       size_t n_out = dp_hbdecim_q15_execute (
@@ -206,7 +210,8 @@ HalfbandDecimatorQ15Obj_execute (HalfbandDecimatorQ15Object *self,
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorQ15 is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr) / 2;
@@ -236,7 +241,8 @@ HalfbandDecimatorQ15Obj_execute (HalfbandDecimatorQ15Object *self,
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorQ15 is destroyed");
       return NULL;
     }
   size_t n_out = dp_hbdecim_q15_execute (self->handle, x, x_len, _d0, _cap);
@@ -272,12 +278,14 @@ HalfbandDecimatorQ15Obj_reset (HalfbandDecimatorQ15Object *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorQ15 is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorQ15 is destroyed");
       return NULL;
     }
   dp_hbdecim_q15_reset (self->handle);
@@ -290,7 +298,8 @@ HalfbandDecimatorQ15Obj_state_bytes (HalfbandDecimatorQ15Object *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorQ15 is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_hbdecim_q15_state_bytes (self->handle));
@@ -302,7 +311,8 @@ HalfbandDecimatorQ15Obj_get_state (HalfbandDecimatorQ15Object *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorQ15 is destroyed");
       return NULL;
     }
   size_t    _n = dp_hbdecim_q15_state_bytes (self->handle);
@@ -319,7 +329,8 @@ HalfbandDecimatorQ15Obj_set_state (HalfbandDecimatorQ15Object *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorQ15 is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -350,7 +361,8 @@ HalfbandDecimatorQ15_getprop_num_taps (HalfbandDecimatorQ15Object *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorQ15 is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -362,7 +374,8 @@ HalfbandDecimatorQ15_getprop_rate (HalfbandDecimatorQ15Object *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError,
+                       "HalfbandDecimatorQ15 is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_hbdecim_q15_get_rate (self->handle));

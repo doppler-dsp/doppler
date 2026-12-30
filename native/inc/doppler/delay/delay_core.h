@@ -85,7 +85,7 @@ dp_delay_state_t *dp_delay_create(size_t num_taps);
    * ...     d.push(2+0j)
    * ... except RuntimeError as e:
    * ...     print(e)
-   * destroyed
+   * DelayCf64 is destroyed
    * @endcode
    */
 void dp_delay_destroy(dp_delay_state_t *state);

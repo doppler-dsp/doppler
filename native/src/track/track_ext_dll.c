@@ -116,7 +116,7 @@ DllObj_steps_max_out (DllObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   Py_ssize_t x_len = 0;
@@ -124,7 +124,7 @@ DllObj_steps_max_out (DllObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -136,7 +136,7 @@ DllObj_steps (DllObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -181,7 +181,7 @@ DllObj_steps (DllObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
           return NULL;
         }
       size_t _omax
@@ -199,7 +199,7 @@ DllObj_steps (DllObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -213,6 +213,12 @@ DllObj_steps (DllObject *self, PyObject *args, PyObject *kwds)
         n_out = dp_dll_steps (_jm_h, x, x_len, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -242,7 +248,7 @@ DllObj_steps (DllObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -270,7 +276,7 @@ DllObj_steps (DllObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -283,6 +289,12 @@ DllObj_steps (DllObject *self, PyObject *args, PyObject *kwds)
     n_out = dp_dll_steps (_jm_h, x, x_len, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -313,7 +325,7 @@ DllObj_set_telemetry (DllObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "tlm", "prefix", "decim", NULL };
@@ -361,7 +373,7 @@ DllObj_set_telemetry (DllObject *self, PyObject *args, PyObject *kwds)
   uint32_t decim = (uint32_t)decim_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   int _rc = dp_dll_set_telemetry (self->handle, tlm, prefix, decim);
@@ -385,7 +397,7 @@ DllObj_set_steer_telemetry (DllObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "tlm", "prefix", "decim", NULL };
@@ -433,7 +445,7 @@ DllObj_set_steer_telemetry (DllObject *self, PyObject *args, PyObject *kwds)
   uint32_t decim = (uint32_t)decim_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   int _rc = dp_dll_set_steer_telemetry (self->handle, tlm, prefix, decim);
@@ -457,7 +469,7 @@ DllObj_configure (DllObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "bn", "zeta", NULL };
@@ -467,7 +479,7 @@ DllObj_configure (DllObject *self, PyObject *args, PyObject *kwds)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   int _rc = dp_dll_configure (self->handle, bn, zeta);
@@ -485,7 +497,7 @@ DllObj_set_rate_aid (DllObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "rate_aid", NULL };
@@ -494,7 +506,7 @@ DllObj_set_rate_aid (DllObject *self, PyObject *args, PyObject *kwds)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   dp_dll_set_rate_aid (self->handle, rate_aid);
@@ -506,12 +518,12 @@ DllObj_take_error_mean (DllObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   double y = dp_dll_take_error_mean (self->handle);
@@ -523,7 +535,7 @@ DllObj_set_code_phase (DllObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "chips", NULL };
@@ -532,7 +544,7 @@ DllObj_set_code_phase (DllObject *self, PyObject *args, PyObject *kwds)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   dp_dll_set_code_phase (self->handle, chips);
@@ -544,7 +556,7 @@ DllObj_set_symbol_period (DllObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   static char *_kwlist[]           = { "partials_per_symbol", NULL };
@@ -554,7 +566,7 @@ DllObj_set_symbol_period (DllObject *self, PyObject *args, PyObject *kwds)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   int _rc = dp_dll_set_symbol_period (self->handle, partials_per_symbol);
@@ -572,7 +584,7 @@ DllObj_set_lock_verify (DllObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   static char *_kwlist[]  = { "n_up", "n_down", NULL };
@@ -600,7 +612,7 @@ DllObj_set_lock_verify (DllObject *self, PyObject *args, PyObject *kwds)
   uint32_t n_down = (uint32_t)n_down_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   int _rc = dp_dll_set_lock_verify (self->handle, n_up, n_down);
@@ -618,7 +630,7 @@ DllObj_configure_lock (DllObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   static char       *_kwlist[]   = { "pfa", "n_looks", "ref_snr_db", NULL };
@@ -651,7 +663,7 @@ DllObj_configure_lock (DllObject *self, PyObject *args, PyObject *kwds)
   size_t n_looks = (size_t)n_looks_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   int _rc = dp_dll_configure_lock (self->handle, pfa, n_looks, ref_snr_db);
@@ -669,7 +681,7 @@ DllObj_configure_lock_raw (DllObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   static char *_kwlist[]   = { "up_thresh", "down_thresh", "n_looks", "alpha",
@@ -724,7 +736,7 @@ DllObj_configure_lock_raw (DllObject *self, PyObject *args, PyObject *kwds)
   uint32_t n_down = (uint32_t)n_down_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   dp_dll_configure_lock_raw (self->handle, up_thresh, down_thresh, n_looks,
@@ -737,12 +749,12 @@ DllObj_reset (DllObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   dp_dll_reset (self->handle);
@@ -754,7 +766,7 @@ DllObj_state_bytes (DllObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_dll_state_bytes (self->handle));
@@ -765,7 +777,7 @@ DllObj_get_state (DllObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   size_t    _n = dp_dll_state_bytes (self->handle);
@@ -781,7 +793,7 @@ DllObj_set_state (DllObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -811,7 +823,7 @@ Dll_getprop_bn (DllObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_dll_get_bn (self->handle));
@@ -821,7 +833,7 @@ Dll_setprop_bn (DllObject *self, PyObject *value, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -829,7 +841,7 @@ Dll_setprop_bn (DllObject *self, PyObject *value, void *Py_UNUSED (closure))
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return -1;
     }
   int _rc = dp_dll_set_bn (self->handle, v);
@@ -848,7 +860,7 @@ Dll_getprop_code_phase (DllObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_dll_get_code_phase (self->handle));
@@ -858,7 +870,7 @@ Dll_getprop_code_rate (DllObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_dll_get_code_rate (self->handle));
@@ -868,7 +880,7 @@ Dll_getprop_last_error (DllObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_dll_get_last_error (self->handle));
@@ -878,7 +890,7 @@ Dll_getprop_segments (DllObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -889,7 +901,7 @@ Dll_getprop_symbol_window (DllObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -900,7 +912,7 @@ Dll_getprop_locked (DllObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)(dp_dll_get_locked (self->handle)));
@@ -910,7 +922,7 @@ Dll_getprop_lock_stat (DllObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_dll_get_lock_stat (self->handle));
@@ -920,7 +932,7 @@ Dll_getprop_lock_interval (DllObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_dll_get_lock_interval (self->handle));
@@ -930,7 +942,7 @@ Dll_getprop_noise_est (DllObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_dll_get_noise_est (self->handle));
@@ -940,7 +952,7 @@ Dll_getprop__capsule (DllObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "Dll is destroyed");
       return NULL;
     }
   /* Lent, not owned: the capsule never frees the pointer, and

@@ -60,7 +60,7 @@ AccF32_reset (AccF32Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   dp_acc_f32_reset (self->handle);
@@ -72,7 +72,7 @@ AccF32_step (AccF32Object *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   float x;
@@ -80,7 +80,7 @@ AccF32_step (AccF32Object *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   dp_acc_f32_step (self->handle, x);
@@ -92,7 +92,7 @@ AccF32_steps (AccF32Object *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   static char *kwlist[] = { "x", NULL };
@@ -108,7 +108,7 @@ AccF32_steps (AccF32Object *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   dp_acc_f32_steps (self->handle, (const float *)PyArray_DATA (in_arr),
@@ -122,7 +122,7 @@ AccF32_get_acc (AccF32Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((double)dp_acc_f32_get_acc (self->handle));
@@ -133,7 +133,7 @@ AccF32_set_acc (AccF32Object *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   float v = 0.0f;
@@ -141,7 +141,7 @@ AccF32_set_acc (AccF32Object *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   dp_acc_f32_set_acc (self->handle, v);
@@ -152,12 +152,12 @@ AccF32_get (AccF32Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   float y = dp_acc_f32_get (self->handle);
@@ -169,12 +169,12 @@ AccF32_dump (AccF32Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   float y = dp_acc_f32_dump (self->handle);
@@ -186,7 +186,7 @@ AccF32_madd (AccF32Object *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "h", NULL };
@@ -215,7 +215,7 @@ AccF32_madd (AccF32Object *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (x_arr);
       Py_DECREF (h_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   dp_acc_f32_madd (self->handle, x, x_len, h, h_len);
@@ -229,7 +229,7 @@ AccF32_add2d (AccF32Object *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", NULL };
@@ -247,7 +247,7 @@ AccF32_add2d (AccF32Object *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   dp_acc_f32_add2d (self->handle, x, x_len);
@@ -260,7 +260,7 @@ AccF32_madd2d (AccF32Object *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "h", NULL };
@@ -289,7 +289,7 @@ AccF32_madd2d (AccF32Object *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (x_arr);
       Py_DECREF (h_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   dp_acc_f32_madd2d (self->handle, x, x_len, h, h_len);
@@ -303,7 +303,7 @@ AccF32_state_bytes (AccF32Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_acc_f32_state_bytes (self->handle));
@@ -314,7 +314,7 @@ AccF32_get_state (AccF32Object *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   size_t    _n = dp_acc_f32_state_bytes (self->handle);
@@ -330,7 +330,7 @@ AccF32_set_state (AccF32Object *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "AccF32 is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))

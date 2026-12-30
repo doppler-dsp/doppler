@@ -142,7 +142,7 @@ MatchedDDCObj_execute_max_out (MatchedDDCObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   Py_ssize_t x_len = 0;
@@ -150,7 +150,7 @@ MatchedDDCObj_execute_max_out (MatchedDDCObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -162,7 +162,7 @@ MatchedDDCObj_execute (MatchedDDCObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -207,7 +207,7 @@ MatchedDDCObj_execute (MatchedDDCObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
           return NULL;
         }
       size_t _omax    = dp_ddc_execute_max_out (self->handle,
@@ -225,7 +225,7 @@ MatchedDDCObj_execute (MatchedDDCObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -239,6 +239,12 @@ MatchedDDCObj_execute (MatchedDDCObject *self, PyObject *args, PyObject *kwds)
         n_out = dp_ddc_execute (_jm_h, x, x_len, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -269,7 +275,7 @@ MatchedDDCObj_execute (MatchedDDCObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -297,7 +303,7 @@ MatchedDDCObj_execute (MatchedDDCObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -310,6 +316,12 @@ MatchedDDCObj_execute (MatchedDDCObject *self, PyObject *args, PyObject *kwds)
     n_out = dp_ddc_execute (_jm_h, x, x_len, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -341,7 +353,7 @@ MatchedDDCObj_execute_ctrl_max_out (MatchedDDCObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   Py_ssize_t x_len = 0;
@@ -349,7 +361,7 @@ MatchedDDCObj_execute_ctrl_max_out (MatchedDDCObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -362,7 +374,7 @@ MatchedDDCObj_execute_ctrl (MatchedDDCObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "rate_ctrl", "freq_ctrl", "out", NULL };
@@ -409,7 +421,7 @@ MatchedDDCObj_execute_ctrl (MatchedDDCObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
           return NULL;
         }
       size_t _omax = dp_ddc_execute_ctrl_max_out (
@@ -427,7 +439,7 @@ MatchedDDCObj_execute_ctrl (MatchedDDCObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -442,6 +454,12 @@ MatchedDDCObj_execute_ctrl (MatchedDDCObject *self, PyObject *args,
                                      _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -472,7 +490,7 @@ MatchedDDCObj_execute_ctrl (MatchedDDCObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -501,7 +519,7 @@ MatchedDDCObj_execute_ctrl (MatchedDDCObject *self, PyObject *args,
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -515,6 +533,12 @@ MatchedDDCObj_execute_ctrl (MatchedDDCObject *self, PyObject *args,
                                  _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -547,7 +571,7 @@ MatchedDDCObj_execute_ctrl_push_max_out (MatchedDDCObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_ddc_execute_ctrl_push_max_out (self->handle));
@@ -559,7 +583,7 @@ MatchedDDCObj_execute_ctrl_push (MatchedDDCObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "rate_ctrl", "freq_ctrl", "out", NULL };
@@ -596,7 +620,7 @@ MatchedDDCObj_execute_ctrl_push (MatchedDDCObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
           return NULL;
         }
       size_t _omax = dp_ddc_execute_ctrl_push_max_out (self->handle);
@@ -614,7 +638,7 @@ MatchedDDCObj_execute_ctrl_push (MatchedDDCObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
           return NULL;
         }
       size_t n_out = dp_ddc_execute_ctrl_push (
@@ -648,7 +672,7 @@ MatchedDDCObj_execute_ctrl_push (MatchedDDCObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   size_t _need = dp_ddc_execute_ctrl_push_max_out (self->handle);
@@ -674,7 +698,7 @@ MatchedDDCObj_execute_ctrl_push (MatchedDDCObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   size_t n_out = dp_ddc_execute_ctrl_push (self->handle, x, rate_ctrl,
@@ -709,12 +733,12 @@ MatchedDDCObj_reset (MatchedDDCObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   dp_ddc_reset (self->handle);
@@ -727,7 +751,7 @@ MatchedDDCObj_state_bytes (MatchedDDCObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_ddc_state_bytes (self->handle));
@@ -738,7 +762,7 @@ MatchedDDCObj_get_state (MatchedDDCObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   size_t    _n = dp_ddc_state_bytes (self->handle);
@@ -754,7 +778,7 @@ MatchedDDCObj_set_state (MatchedDDCObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -785,7 +809,7 @@ MatchedDDC_getprop_norm_freq (MatchedDDCObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_ddc_get_norm_freq (self->handle));
@@ -796,7 +820,7 @@ MatchedDDC_setprop_norm_freq (MatchedDDCObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -804,7 +828,7 @@ MatchedDDC_setprop_norm_freq (MatchedDDCObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return -1;
     }
   dp_ddc_set_norm_freq (self->handle, v);
@@ -815,7 +839,7 @@ MatchedDDC_getprop_rate (MatchedDDCObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_ddc_get_rate (self->handle));
@@ -825,7 +849,7 @@ MatchedDDC_getprop_clipped (MatchedDDCObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)(dp_ddc_get_clipped (self->handle)));
@@ -836,7 +860,7 @@ MatchedDDC_getprop_group_delay (MatchedDDCObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_ddc_get_group_delay (self->handle));
@@ -846,7 +870,7 @@ MatchedDDC_getprop_stages (MatchedDDCObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   size_t    _n = dp_ddc_num_stages (self->handle);
@@ -880,7 +904,7 @@ MatchedDDC_getprop_narrow_pulse (MatchedDDCObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)(dp_ddc_get_narrow_pulse (self->handle)));

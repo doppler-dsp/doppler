@@ -85,7 +85,7 @@ MovingAverage_step (MovingAverageObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MovingAverage is destroyed");
       return NULL;
     }
   Py_complex x_raw = { 0.0, 0.0 };
@@ -94,7 +94,7 @@ MovingAverage_step (MovingAverageObject *self, PyObject *args)
   float _Complex x = (float)x_raw.real + (float)x_raw.imag * I;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MovingAverage is destroyed");
       return NULL;
     }
   float _Complex y = dp_boxcar_step (self->handle, x);
@@ -106,7 +106,7 @@ MovingAverage_steps (MovingAverageObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MovingAverage is destroyed");
       return NULL;
     }
   static char *kwlist[] = { "x", "out", NULL };
@@ -158,7 +158,7 @@ MovingAverage_steps (MovingAverageObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (in_arr);
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "MovingAverage is destroyed");
           return NULL;
         }
       dp_boxcar_steps (self->handle,
@@ -180,7 +180,7 @@ MovingAverage_steps (MovingAverageObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (in_arr);
       Py_DECREF (out_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MovingAverage is destroyed");
       return NULL;
     }
   dp_boxcar_steps (self->handle, (const float _Complex *)PyArray_DATA (in_arr),
@@ -197,12 +197,12 @@ MovingAverageObj_reset (MovingAverageObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MovingAverage is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MovingAverage is destroyed");
       return NULL;
     }
   dp_boxcar_reset (self->handle);
@@ -215,7 +215,7 @@ MovingAverageObj_state_bytes (MovingAverageObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MovingAverage is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_boxcar_state_bytes (self->handle));
@@ -227,7 +227,7 @@ MovingAverageObj_get_state (MovingAverageObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MovingAverage is destroyed");
       return NULL;
     }
   size_t    _n = dp_boxcar_state_bytes (self->handle);
@@ -243,7 +243,7 @@ MovingAverageObj_set_state (MovingAverageObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MovingAverage is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -274,7 +274,7 @@ MovingAverage_getprop_len (MovingAverageObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MovingAverage is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong ((unsigned long long)self->handle->len);
@@ -285,7 +285,7 @@ MovingAverage_getprop_gain (MovingAverageObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MovingAverage is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_boxcar_get_gain (self->handle));
@@ -296,7 +296,7 @@ MovingAverage_setprop_gain (MovingAverageObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MovingAverage is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -304,7 +304,7 @@ MovingAverage_setprop_gain (MovingAverageObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "MovingAverage is destroyed");
       return -1;
     }
   dp_boxcar_set_gain (self->handle, v);

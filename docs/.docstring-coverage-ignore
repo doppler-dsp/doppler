@@ -6,9 +6,3 @@
 #
 # Example:
 #   doppler.foo.Bar.legacy_method   # deprecated, removal scheduled for v0.42
-
-# just-makeit writes these two for a handle class and gives them no docstring
-# at runtime (#4268; Plan and StreamSink have the same gap, in the baseline). Remove
-# both lines when it does.
-doppler.wfm.SampleClock.__enter__
-doppler.wfm.SampleClock.__exit__

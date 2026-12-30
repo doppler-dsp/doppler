@@ -68,7 +68,7 @@ RateConverterObj_execute_max_out (RateConverterObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   Py_ssize_t x_len = 0;
@@ -76,7 +76,7 @@ RateConverterObj_execute_max_out (RateConverterObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -89,7 +89,7 @@ RateConverterObj_execute (RateConverterObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -134,7 +134,7 @@ RateConverterObj_execute (RateConverterObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
           return NULL;
         }
       size_t _omax = dp_RateConverter_execute_max_out (
@@ -152,7 +152,7 @@ RateConverterObj_execute (RateConverterObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -166,6 +166,12 @@ RateConverterObj_execute (RateConverterObject *self, PyObject *args,
         n_out = dp_RateConverter_execute (_jm_h, x, x_len, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -196,7 +202,7 @@ RateConverterObj_execute (RateConverterObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -225,7 +231,7 @@ RateConverterObj_execute (RateConverterObject *self, PyObject *args,
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -238,6 +244,12 @@ RateConverterObj_execute (RateConverterObject *self, PyObject *args,
     n_out = dp_RateConverter_execute (_jm_h, x, x_len, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -270,7 +282,7 @@ RateConverterObj_execute_ctrl_max_out (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -283,7 +295,7 @@ RateConverterObj_execute_ctrl (RateConverterObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "ctrl", "out", NULL };
@@ -329,7 +341,7 @@ RateConverterObj_execute_ctrl (RateConverterObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
           return NULL;
         }
       size_t _omax    = dp_RateConverter_execute_ctrl_max_out (self->handle);
@@ -348,7 +360,7 @@ RateConverterObj_execute_ctrl (RateConverterObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (x_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -363,6 +375,12 @@ RateConverterObj_execute_ctrl (RateConverterObject *self, PyObject *args,
                                                _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          Py_DECREF (x_arr);
+          return NULL;
+        }
       Py_DECREF (x_arr);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -393,7 +411,7 @@ RateConverterObj_execute_ctrl (RateConverterObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
@@ -422,7 +440,7 @@ RateConverterObj_execute_ctrl (RateConverterObject *self, PyObject *args,
     {
       Py_DECREF (arr0);
       Py_DECREF (x_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -435,6 +453,12 @@ RateConverterObj_execute_ctrl (RateConverterObject *self, PyObject *args,
     n_out = dp_RateConverter_execute_ctrl (_jm_h, x, x_len, ctrl, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (x_arr);
+      return NULL;
+    }
   Py_DECREF (x_arr);
   if ((size_t)(n_out) > (size_t)(_cap))
     {
@@ -467,7 +491,7 @@ RateConverterObj_execute_ctrl_push_max_out (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -480,7 +504,7 @@ RateConverterObj_execute_ctrl_push (RateConverterObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "ctrl", "out", NULL };
@@ -516,7 +540,7 @@ RateConverterObj_execute_ctrl_push (RateConverterObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
           return NULL;
         }
       size_t _omax = dp_RateConverter_execute_ctrl_push_max_out (self->handle);
@@ -534,7 +558,7 @@ RateConverterObj_execute_ctrl_push (RateConverterObject *self, PyObject *args,
       if (!self->handle)
         {
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
           return NULL;
         }
       /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -549,6 +573,11 @@ RateConverterObj_execute_ctrl_push (RateConverterObject *self, PyObject *args,
             = dp_RateConverter_execute_ctrl_push (_jm_h, x, ctrl, _ng0, _cap);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          return NULL;
+        }
       if ((size_t)(n_out) > (size_t)(_cap))
         {
           Py_DECREF (out_arr);
@@ -577,7 +606,7 @@ RateConverterObj_execute_ctrl_push (RateConverterObject *self, PyObject *args,
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   size_t _need = dp_RateConverter_execute_ctrl_push_max_out (self->handle);
@@ -603,7 +632,7 @@ RateConverterObj_execute_ctrl_push (RateConverterObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (arr0);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   /* nogil: GIL released across the pure-C kernel. Two calls on
@@ -616,6 +645,11 @@ RateConverterObj_execute_ctrl_push (RateConverterObject *self, PyObject *args,
     n_out = dp_RateConverter_execute_ctrl_push (_jm_h, x, ctrl, _d0, _cap);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      return NULL;
+    }
   if ((size_t)(n_out) > (size_t)(_cap))
     {
       Py_DECREF (arr0);
@@ -647,12 +681,12 @@ RateConverterObj_reset (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   dp_RateConverter_reset (self->handle);
@@ -665,7 +699,7 @@ RateConverterObj_state_bytes (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_RateConverter_state_bytes (self->handle));
@@ -677,7 +711,7 @@ RateConverterObj_get_state (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   size_t    _n = dp_RateConverter_state_bytes (self->handle);
@@ -693,7 +727,7 @@ RateConverterObj_set_state (RateConverterObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -724,7 +758,7 @@ RateConverter_getprop_rate (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_RateConverter_get_rate (self->handle));
@@ -735,7 +769,7 @@ RateConverter_setprop_rate (RateConverterObject *self, PyObject *value,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return -1;
     }
   double v = 0.0;
@@ -743,7 +777,7 @@ RateConverter_setprop_rate (RateConverterObject *self, PyObject *value,
     return -1;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return -1;
     }
   dp_RateConverter_set_rate (self->handle, v);
@@ -755,7 +789,7 @@ RateConverter_getprop_group_delay (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_RateConverter_get_group_delay (self->handle));
@@ -766,7 +800,7 @@ RateConverter_getprop_clipped (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   return PyBool_FromLong ((long)(dp_RateConverter_get_clipped (self->handle)));
@@ -777,7 +811,7 @@ RateConverter_getprop_cic_precision (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong (
@@ -790,7 +824,7 @@ RateConverter_setprop_cic_precision (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return -1;
     }
   long long v_raw = 0LL;
@@ -807,7 +841,7 @@ RateConverter_setprop_cic_precision (RateConverterObject *self,
   uint32_t v = (uint32_t)v_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return -1;
     }
   int _rc = dp_RateConverter_set_cic_precision (self->handle, v);
@@ -826,7 +860,7 @@ RateConverter_getprop_cic_headroom_bits (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLong (
@@ -839,7 +873,7 @@ RateConverter_setprop_cic_headroom_bits (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return -1;
     }
   long long v_raw = 0LL;
@@ -856,7 +890,7 @@ RateConverter_setprop_cic_headroom_bits (RateConverterObject *self,
   uint32_t v = (uint32_t)v_raw;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return -1;
     }
   int _rc = dp_RateConverter_set_cic_headroom_bits (self->handle, v);
@@ -877,7 +911,7 @@ RateConverter_getprop_full_scale (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_RateConverter_get_full_scale (self->handle));
@@ -888,7 +922,7 @@ RateConverter_getprop_step (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble (dp_RateConverter_get_step (self->handle));
@@ -899,7 +933,7 @@ RateConverter_getprop_narrow_pulse (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   return PyBool_FromLong (
@@ -911,7 +945,7 @@ RateConverter_getprop_stages (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   size_t    _n = dp_RateConverter_num_stages (self->handle);
@@ -946,7 +980,7 @@ RateConverter_getprop_bank_shape (RateConverterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "RateConverter is destroyed");
       return NULL;
     }
   size_t    _n = dp_RateConverter_num_bank_shape (self->handle);

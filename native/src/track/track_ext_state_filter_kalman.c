@@ -76,7 +76,7 @@ KalmanStateFilterObj_reset (KalmanStateFilterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   dp_state_filter_kalman_reset (self->handle);
@@ -88,7 +88,7 @@ KalmanStateFilter_step (KalmanStateFilterObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   double x;
@@ -96,7 +96,7 @@ KalmanStateFilter_step (KalmanStateFilterObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   double y = dp_state_filter_kalman_step (self->handle, x);
@@ -109,7 +109,7 @@ KalmanStateFilter_steps (KalmanStateFilterObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   static char *kwlist[] = { "x", "out", NULL };
@@ -161,7 +161,8 @@ KalmanStateFilter_steps (KalmanStateFilterObject *self, PyObject *args,
         {
           Py_DECREF (in_arr);
           Py_DECREF (out_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "KalmanStateFilter is destroyed");
           return NULL;
         }
       dp_state_filter_kalman_steps (
@@ -183,7 +184,7 @@ KalmanStateFilter_steps (KalmanStateFilterObject *self, PyObject *args,
     {
       Py_DECREF (in_arr);
       Py_DECREF (out_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   dp_state_filter_kalman_steps (
@@ -200,7 +201,7 @@ KalmanStateFilterObj_configure (KalmanStateFilterObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   static char *_kwlist[]
@@ -215,7 +216,7 @@ KalmanStateFilterObj_configure (KalmanStateFilterObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   int _rc = dp_state_filter_kalman_configure (self->handle, sigma_e, sigma_a,
@@ -239,7 +240,7 @@ KalmanStateFilterObj_bandwidth (KalmanStateFilterObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "delay", "gain", NULL };
@@ -249,7 +250,7 @@ KalmanStateFilterObj_bandwidth (KalmanStateFilterObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   double y = dp_state_filter_kalman_bandwidth (self->handle, delay, gain);
@@ -262,7 +263,7 @@ KalmanStateFilterObj_stable (KalmanStateFilterObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "delay", "gain", NULL };
@@ -272,7 +273,7 @@ KalmanStateFilterObj_stable (KalmanStateFilterObject *self, PyObject *args,
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   bool y = dp_state_filter_kalman_stable (self->handle, delay, gain);
@@ -285,7 +286,7 @@ KalmanStateFilterObj_state_bytes (KalmanStateFilterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_state_filter_kalman_state_bytes (self->handle));
@@ -297,7 +298,7 @@ KalmanStateFilterObj_get_state (KalmanStateFilterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   size_t    _n = dp_state_filter_kalman_state_bytes (self->handle);
@@ -313,7 +314,7 @@ KalmanStateFilterObj_set_state (KalmanStateFilterObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -345,7 +346,7 @@ KalmanStateFilter_getprop_kp (KalmanStateFilterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->base.kp));
@@ -356,7 +357,7 @@ KalmanStateFilter_getprop_ki (KalmanStateFilterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->base.ki));
@@ -367,7 +368,7 @@ KalmanStateFilter_getprop_kr (KalmanStateFilterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->base.kr));
@@ -378,7 +379,7 @@ KalmanStateFilter_getprop_integ (KalmanStateFilterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->base.integ));
@@ -389,7 +390,7 @@ KalmanStateFilter_getprop_rate (KalmanStateFilterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->base.rate));
@@ -400,7 +401,7 @@ KalmanStateFilter_getprop_bn (KalmanStateFilterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->base.bn));
@@ -411,7 +412,7 @@ KalmanStateFilter_getprop_t (KalmanStateFilterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((self->handle->base.t));
@@ -422,7 +423,7 @@ KalmanStateFilter_getprop_sigma_f (KalmanStateFilterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "KalmanStateFilter is destroyed");
       return NULL;
     }
   return PyFloat_FromDouble ((dp_state_filter_kalman_sigma_f (self->handle)));

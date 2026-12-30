@@ -842,7 +842,7 @@ dev = [
     { name = "diff-cover", marker = "python_full_version >= '3.10'", specifier = "==10.6.0" },
     { name = "doppler-dsp", extras = ["specan-web"] },
     { name = "jsonschema", specifier = ">=4.18" },
-    { name = "just-makeit", specifier = "==0.148.0" },
+    { name = "just-makeit", git = "https://github.com/just-buildit/just-makeit?rev=4181ed0e0d2104e768701ce4d9d977fc07c5df29" },
     { name = "matplotlib", marker = "python_full_version == '3.9.*'", specifier = "<3.10" },
     { name = "matplotlib", marker = "python_full_version >= '3.10'", specifier = ">=3.10.9" },
     { name = "mdformat", marker = "python_full_version >= '3.10'", specifier = "==1.0.0" },
@@ -1404,16 +1404,13 @@ wheels = [
 
 [[package]]
 name = "just-makeit"
-version = "0.148.0"
-source = { registry = "https://pypi.org/simple" }
+version = "0.149.0"
+source = { git = "https://github.com/just-buildit/just-makeit?rev=4181ed0e0d2104e768701ce4d9d977fc07c5df29#4181ed0e0d2104e768701ce4d9d977fc07c5df29" }
 dependencies = [
     { name = "just-buildit", marker = "sys_platform == 'win32'" },
     { name = "packaging" },
     { name = "tomli", marker = "python_full_version < '3.11'" },
     { name = "tomlkit" },
-]
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/79/7a/591ff0023beab8fbc3d4d7c90d4b80c458e400023afebc8ced7278bf73c1/just_makeit-0.148.0-py3-none-any.whl", hash = "sha256:7b6618b871b54c68d5cac0f308dcf4fb3f0fca6ca1114b681d43d4dfcee25bef", size = 2545834, upload-time = "2026-12-29T17:28:05.258Z" },
 ]
 
 [[package]]

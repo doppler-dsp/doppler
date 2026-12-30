@@ -88,7 +88,7 @@ static PyObject *
 RawCaptureObj_reset(RawCaptureObject *self, PyObject *Py_UNUSED(ignored))
 {
     if (!self->handle) {
-        PyErr_SetString(PyExc_RuntimeError, "destroyed");
+        PyErr_SetString(PyExc_RuntimeError, "RawCapture is destroyed");
         return NULL;
     }
     capture_reset(self->handle);
@@ -112,14 +112,14 @@ static PyObject *
 RawCaptureObj_read_max_out(RawCaptureObject *self, PyObject *args)
 {
     if (!self->handle) {
-        PyErr_SetString(PyExc_RuntimeError, "destroyed");
+        PyErr_SetString(PyExc_RuntimeError, "RawCapture is destroyed");
         return NULL;
     }
     Py_ssize_t n = 0;
     if (!PyArg_ParseTuple(args, "n", &n))
         return NULL;
     if (!self->handle) {
-        PyErr_SetString(PyExc_RuntimeError, "destroyed");
+        PyErr_SetString(PyExc_RuntimeError, "RawCapture is destroyed");
         return NULL;
     }
     return PyLong_FromSize_t(
@@ -130,7 +130,7 @@ static PyObject *
 RawCaptureObj_read(RawCaptureObject *self, PyObject *args, PyObject *kwds)
 {
     if (!self->handle) {
-        PyErr_SetString(PyExc_RuntimeError, "destroyed");
+        PyErr_SetString(PyExc_RuntimeError, "RawCapture is destroyed");
         return NULL;
     }
     static char *_kwlist[] = {"count", "out", NULL};
@@ -157,7 +157,7 @@ RawCaptureObj_read(RawCaptureObject *self, PyObject *args, PyObject *kwds)
         size_t _cap = (size_t)PyArray_SIZE(out_arr);
         if (!self->handle) {
             Py_DECREF(out_arr);
-            PyErr_SetString(PyExc_RuntimeError, "destroyed");
+            PyErr_SetString(PyExc_RuntimeError, "RawCapture is destroyed");
             return NULL;
         }
         size_t _omax = capture_read_max_out(self->handle, (size_t)n);
@@ -170,7 +170,7 @@ RawCaptureObj_read(RawCaptureObject *self, PyObject *args, PyObject *kwds)
         }
         if (!self->handle) {
             Py_DECREF(out_arr);
-            PyErr_SetString(PyExc_RuntimeError, "destroyed");
+            PyErr_SetString(PyExc_RuntimeError, "RawCapture is destroyed");
             return NULL;
         }
         size_t n_out = capture_read(self->handle, (size_t)n, (float _Complex *)PyArray_DATA(out_arr), _cap);
@@ -195,7 +195,7 @@ RawCaptureObj_read(RawCaptureObject *self, PyObject *args, PyObject *kwds)
         return _oview;
     }
     if (!self->handle) {
-        PyErr_SetString(PyExc_RuntimeError, "destroyed");
+        PyErr_SetString(PyExc_RuntimeError, "RawCapture is destroyed");
         return NULL;
     }
     size_t _need = (size_t)n;
@@ -213,7 +213,7 @@ RawCaptureObj_read(RawCaptureObject *self, PyObject *args, PyObject *kwds)
     float _Complex *_d0 = (float _Complex *)PyArray_DATA((PyArrayObject *)arr0);
     if (!self->handle) {
         Py_DECREF(arr0);
-        PyErr_SetString(PyExc_RuntimeError, "destroyed");
+        PyErr_SetString(PyExc_RuntimeError, "RawCapture is destroyed");
         return NULL;
     }
     size_t n_out = capture_read(self->handle, (size_t)n, _d0, _cap);
@@ -251,7 +251,7 @@ static PyObject *
 RawCaptureObj_summary(RawCaptureObject *self, PyObject *Py_UNUSED(ignored))
 {
     if (!self->handle) {
-        PyErr_SetString(PyExc_RuntimeError, "destroyed");
+        PyErr_SetString(PyExc_RuntimeError, "RawCapture is destroyed");
         return NULL;
     }
     if (!RawCaptureObj_summary_type) {
@@ -259,7 +259,7 @@ RawCaptureObj_summary(RawCaptureObject *self, PyObject *Py_UNUSED(ignored))
         if (!RawCaptureObj_summary_type) return NULL;
     }
     if (!self->handle) {
-        PyErr_SetString(PyExc_RuntimeError, "destroyed");
+        PyErr_SetString(PyExc_RuntimeError, "RawCapture is destroyed");
         return NULL;
     }
     capture_summary_t _r = capture_summary(self->handle);
@@ -274,7 +274,7 @@ static PyObject *
 RawCapture_getprop_fs(RawCaptureObject *self, void *Py_UNUSED(closure))
 {
     if (!self->handle) {
-        PyErr_SetString(PyExc_RuntimeError, "destroyed");
+        PyErr_SetString(PyExc_RuntimeError, "RawCapture is destroyed");
         return NULL;
     }
     return PyFloat_FromDouble(capture_get_fs(self->handle));
@@ -283,7 +283,7 @@ static PyObject *
 RawCapture_getprop_fc(RawCaptureObject *self, void *Py_UNUSED(closure))
 {
     if (!self->handle) {
-        PyErr_SetString(PyExc_RuntimeError, "destroyed");
+        PyErr_SetString(PyExc_RuntimeError, "RawCapture is destroyed");
         return NULL;
     }
     return PyFloat_FromDouble(capture_get_fc(self->handle));
@@ -292,7 +292,7 @@ static PyObject *
 RawCapture_getprop_num_samples(RawCaptureObject *self, void *Py_UNUSED(closure))
 {
     if (!self->handle) {
-        PyErr_SetString(PyExc_RuntimeError, "destroyed");
+        PyErr_SetString(PyExc_RuntimeError, "RawCapture is destroyed");
         return NULL;
     }
     return PyLong_FromUnsignedLongLong((unsigned long long)capture_get_num_samples(self->handle));
@@ -301,7 +301,7 @@ static PyObject *
 RawCapture_getprop_metadata_source(RawCaptureObject *self, void *Py_UNUSED(closure))
 {
     if (!self->handle) {
-        PyErr_SetString(PyExc_RuntimeError, "destroyed");
+        PyErr_SetString(PyExc_RuntimeError, "RawCapture is destroyed");
         return NULL;
     }
     long _v = (long)(capture_get_metadata_source(self->handle));

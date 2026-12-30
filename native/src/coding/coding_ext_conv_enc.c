@@ -116,7 +116,7 @@ ConvEncoderObj_reset (ConvEncoderObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ConvEncoder is destroyed");
       return NULL;
     }
   dp_conv_enc_reset (self->handle);
@@ -128,7 +128,7 @@ ConvEncoderObj_encode_max_out (ConvEncoderObject *self, PyObject *args)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ConvEncoder is destroyed");
       return NULL;
     }
   Py_ssize_t n_in = 0;
@@ -136,7 +136,7 @@ ConvEncoderObj_encode_max_out (ConvEncoderObject *self, PyObject *args)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ConvEncoder is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (
@@ -148,7 +148,7 @@ ConvEncoderObj_encode (ConvEncoderObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ConvEncoder is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -192,7 +192,7 @@ ConvEncoderObj_encode (ConvEncoderObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "ConvEncoder is destroyed");
           return NULL;
         }
       size_t _omax    = dp_conv_enc_encode_max_out (self->handle, (size_t)n);
@@ -209,7 +209,7 @@ ConvEncoderObj_encode (ConvEncoderObject *self, PyObject *args, PyObject *kwds)
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError, "ConvEncoder is destroyed");
           return NULL;
         }
       size_t n_out = dp_conv_enc_encode (
@@ -245,7 +245,7 @@ ConvEncoderObj_encode (ConvEncoderObject *self, PyObject *args, PyObject *kwds)
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ConvEncoder is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -272,7 +272,7 @@ ConvEncoderObj_encode (ConvEncoderObject *self, PyObject *args, PyObject *kwds)
     {
       Py_DECREF (arr0);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ConvEncoder is destroyed");
       return NULL;
     }
   size_t n_out = dp_conv_enc_encode (self->handle,
@@ -310,7 +310,7 @@ ConvEncoderObj_state_bytes (ConvEncoderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ConvEncoder is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_conv_enc_state_bytes (self->handle));
@@ -322,7 +322,7 @@ ConvEncoderObj_get_state (ConvEncoderObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ConvEncoder is destroyed");
       return NULL;
     }
   size_t    _n = dp_conv_enc_state_bytes (self->handle);
@@ -338,7 +338,7 @@ ConvEncoderObj_set_state (ConvEncoderObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "ConvEncoder is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))

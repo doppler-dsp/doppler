@@ -84,7 +84,7 @@ FrameMeterObj_reset (FrameMeterObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameMeter is destroyed");
       return NULL;
     }
   dp_frame_meter_reset (self->handle);
@@ -96,7 +96,7 @@ FrameMeterObj_add (FrameMeterObject *self, PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameMeter is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "sync_ok", "crc", NULL };
@@ -106,7 +106,7 @@ FrameMeterObj_add (FrameMeterObject *self, PyObject *args, PyObject *kwds)
     return NULL;
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameMeter is destroyed");
       return NULL;
     }
   dp_frame_meter_add (self->handle, sync_ok, crc);
@@ -136,7 +136,7 @@ FrameMeterObj_fer (FrameMeterObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameMeter is destroyed");
       return NULL;
     }
   if (!FrameMeterObj_fer_type)
@@ -148,7 +148,7 @@ FrameMeterObj_fer (FrameMeterObject *self, PyObject *Py_UNUSED (ignored))
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameMeter is destroyed");
       return NULL;
     }
   dp_rate_interval_t _r = dp_frame_meter_fer (self->handle);
@@ -190,7 +190,7 @@ FrameMeterObj_sync_miss (FrameMeterObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameMeter is destroyed");
       return NULL;
     }
   if (!FrameMeterObj_sync_miss_type)
@@ -202,7 +202,7 @@ FrameMeterObj_sync_miss (FrameMeterObject *self, PyObject *Py_UNUSED (ignored))
     }
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameMeter is destroyed");
       return NULL;
     }
   dp_rate_interval_t _r = dp_frame_meter_sync_miss (self->handle);
@@ -227,7 +227,7 @@ FrameMeterObj_state_bytes (FrameMeterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameMeter is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_frame_meter_state_bytes (self->handle));
@@ -238,7 +238,7 @@ FrameMeterObj_get_state (FrameMeterObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameMeter is destroyed");
       return NULL;
     }
   size_t    _n = dp_frame_meter_state_bytes (self->handle);
@@ -254,7 +254,7 @@ FrameMeterObj_set_state (FrameMeterObject *self, PyObject *arg)
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameMeter is destroyed");
       return NULL;
     }
   if (!PyBytes_Check (arg))
@@ -284,7 +284,7 @@ FrameMeter_getprop_frames (FrameMeterObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameMeter is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -296,7 +296,7 @@ FrameMeter_getprop_sync_detected (FrameMeterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameMeter is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -308,7 +308,7 @@ FrameMeter_getprop_crc_passed (FrameMeterObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameMeter is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -319,7 +319,7 @@ FrameMeter_getprop_errors (FrameMeterObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameMeter is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong (
@@ -330,7 +330,7 @@ FrameMeter_getprop_enough (FrameMeterObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "FrameMeter is destroyed");
       return NULL;
     }
   return PyLong_FromLong ((long)dp_frame_meter_get_enough (self->handle));

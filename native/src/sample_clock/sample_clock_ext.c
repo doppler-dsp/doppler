@@ -287,6 +287,10 @@ SampleClock_pace (SampleClockObject *self, PyObject *args, PyObject *kwds)
     r = dp_sample_clock_pace (self->h, count);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      return NULL;
+    }
   return PyFloat_FromDouble (r);
 }
 
@@ -683,8 +687,31 @@ static PyMethodDef SampleClock_methods[] = {
     "taken, close() only marks it closed: the teardown waits until the last "
     "borrower lets go (gh-2346), so a file or socket it holds is not released "
     "here, and a status the close function would report is not raised." },
-  { "__enter__", (PyCFunction)SampleClock_enter, METH_NOARGS, NULL },
-  { "__exit__", (PyCFunction)SampleClock_exit, METH_VARARGS, NULL },
+  { "__enter__", (PyCFunction)SampleClock_enter, METH_NOARGS,
+    "Enter a context manager, returning this object.\n"
+    "\n"
+    "Lets a SampleClock be used in a `with` statement so its C resources are\n"
+    "released deterministically on exit rather than at collection time.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "SampleClock\n"
+    "    This same object, not a copy.\n" },
+  { "__exit__", (PyCFunction)SampleClock_exit, METH_VARARGS,
+    "Exit a context manager, releasing the SampleClock.\n"
+    "\n"
+    "Equivalent to calling `close()`. Returns ``None``, so an exception\n"
+    "raised inside the `with` body propagates normally; this never\n"
+    "suppresses one.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "exc_type : object | None\n"
+    "    Exception class, or None. Ignored.\n"
+    "exc : object | None\n"
+    "    Exception instance, or None. Ignored.\n"
+    "tb : object | None\n"
+    "    Traceback object, or None. Ignored.\n" },
   { NULL, NULL, 0, NULL }
 };
 

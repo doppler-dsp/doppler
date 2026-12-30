@@ -90,7 +90,7 @@ InterpolatedTableObj_reset (InterpolatedTableObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "InterpolatedTable is destroyed");
       return NULL;
     }
   dp_interp_table_reset (self->handle);
@@ -103,7 +103,7 @@ InterpolatedTableObj_execute_max_out (InterpolatedTableObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "InterpolatedTable is destroyed");
       return NULL;
     }
   return PyLong_FromSize_t (dp_interp_table_execute_max_out (self->handle));
@@ -115,7 +115,7 @@ InterpolatedTableObj_execute (InterpolatedTableObject *self, PyObject *args,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "InterpolatedTable is destroyed");
       return NULL;
     }
   static char *_kwlist[] = { "x", "out", NULL };
@@ -159,7 +159,8 @@ InterpolatedTableObj_execute (InterpolatedTableObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "InterpolatedTable is destroyed");
           return NULL;
         }
       size_t _omax    = dp_interp_table_execute_max_out (self->handle);
@@ -176,7 +177,8 @@ InterpolatedTableObj_execute (InterpolatedTableObject *self, PyObject *args,
         {
           Py_DECREF (out_arr);
           Py_DECREF (in_arr);
-          PyErr_SetString (PyExc_RuntimeError, "destroyed");
+          PyErr_SetString (PyExc_RuntimeError,
+                           "InterpolatedTable is destroyed");
           return NULL;
         }
       size_t n_out = dp_interp_table_execute (
@@ -212,7 +214,7 @@ InterpolatedTableObj_execute (InterpolatedTableObject *self, PyObject *args,
   if (!self->handle)
     {
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "InterpolatedTable is destroyed");
       return NULL;
     }
   size_t _need = (size_t)n;
@@ -242,7 +244,7 @@ InterpolatedTableObj_execute (InterpolatedTableObject *self, PyObject *args,
     {
       Py_DECREF (arr0);
       Py_DECREF (in_arr);
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "InterpolatedTable is destroyed");
       return NULL;
     }
   size_t n_out = dp_interp_table_execute (
@@ -279,7 +281,7 @@ InterpolatedTable_getprop_n (InterpolatedTableObject *self,
 {
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      PyErr_SetString (PyExc_RuntimeError, "InterpolatedTable is destroyed");
       return NULL;
     }
   return PyLong_FromUnsignedLongLong ((unsigned long long)self->handle->n);

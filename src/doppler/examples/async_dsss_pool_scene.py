@@ -34,9 +34,9 @@ from doppler.examples.async_dsss_pool_demo import (
     PUSH_S,
     SF,
     Emitter,
+    check_frames,
+    frames_of,
     holder_of,
-    own_symbols,
-    read_data,
 )
 from doppler.source import AWGN
 from doppler.wfm import wfm_awgn_amplitude
@@ -87,14 +87,13 @@ class Satellite(Emitter):
         self.span = int(np.ceil(up_s / PUSH_S)), int(down_s / PUSH_S)
         ppm = 1e6 / POINT.carrier_freq_hz
         rate = (b["residual_hz"] - a["residual_hz"]) / (b["t_s"] - a["t_s"])
-        early = np.random.default_rng(k).uniform() * POINT.frame_sym
-        early = 0.01 + early / POINT.symbol_rate  # s into its frames
+        early = 0.01 + np.random.default_rng(k).uniform()  # s into its frames
         super().__init__(
             (a["residual_hz"] - rate * early) * ppm,
             rate * ppm,
             int((a["t_s"] - early) * FS),
             k,
-            int((down_s - up_s + 3.0) * POINT.symbol_rate),
+            down_s - up_s + 3.0,
         )
         here = self.span[0] * PUSH
         want = a["code_chips"] + POINT.chip_rate * here / FS
@@ -123,13 +122,13 @@ from doppler.dsss import Ccsds415Pool
 
 # --8<-- [start:pool]
 def run(pushes) -> dict:
-    """Push the capture; keep every receiver's status and symbols."""
+    """Push the capture; keep every receiver's status and its frames."""
     pool = Ccsds415Pool(
         GOLD,
         n_receivers=10,
         carrier_freq_hz=POINT.carrier_freq_hz,
     )
-    status, symbols = [], [[] for _ in range(pool.n_receivers)]
+    status, frames = [], []
     for x in pushes:
         pool.push(x)
         now = [pool.status(i) for i in range(pool.n_receivers)]
@@ -144,14 +143,10 @@ def run(pushes) -> dict:
                 for st in now
             ]
         )
-        for i, own in enumerate(symbols):
-            own.append(np.array(pool.symbols(i)))
+        frames += frames_of(pool)
     names = ("state", "phase", "doppler", "usable")
     rec = dict(zip(names, np.moveaxis(np.array(status, float), 2, 0)))
-    rec["symbols"] = [np.concatenate(s) for s in symbols]
-    rec["sym_push"] = [
-        np.repeat(np.arange(len(s)), [len(p) for p in s]) for s in symbols
-    ]
+    rec["frames"] = frames
     return rec
 
 
@@ -176,7 +171,8 @@ def check(rec, held, sats):
         assert on.sum(axis=1).max() == 1, f"{s.name}: held twice"
         first = int(np.flatnonzero(up.any(axis=1))[0])
         s.ready_s = (first + 1 - s.span[0]) * PUSH_S
-        s.ber = read_data(*own_symbols(rec, held, k, s.span[1]), s)
+    for s, s.read in zip(sats, check_frames(rec["frames"], sats)):
+        s.of = s.read[-1] - s.read[0] + 1
 
 
 # --8<-- [end:validate]
@@ -193,7 +189,7 @@ def main(out_path: str = "async_dsss_pool_scene.png") -> None:
         print(
             f"{s.name}: {s.elevation:.0f} deg up, {s.esn0_db:.1f} dB, "
             f"usable after {s.ready_s:.2f} s, "
-            f"{s.ber.errors} of {s.ber.symbols} data bits wrong"
+            f"{len(s.read)} of {s.of} frames read"
         )
     last = max(s.ready_s for s in sats)
     print(f"the last to be usable took {last:.2f} s")

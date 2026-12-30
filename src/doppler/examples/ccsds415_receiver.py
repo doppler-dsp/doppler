@@ -2,27 +2,24 @@
 point, built in one line.
 
 :class:`~doppler.dsss.Ccsds415Receiver` and
-:class:`~doppler.dsss.Ccsds415Pool` are the receiver and the pool at the
-specification point the receiver is designed for: 3,000 symbols a second
-asynchronous to a 1,023-chip code whose chip rate is the carrier times
-31/21216, 11 MSa/s, a +/-1,500 Hz search, a Doppler rate of R_env, the
-code-only opening of each frame as the search's gap, and a carrier lock
-designed at the Es/N0 4 dB floor. The point's numbers are the library's
-(``doppler/ccsds/ccsds_415.h``), and :func:`~doppler.ccsds.ccsds415_point`
-reads them out at a carrier; only the code (the mission's) and the carrier are
-given.
+:class:`~doppler.dsss.Ccsds415Pool` are the receiver and the pool with the
+numbers of that forward link. Only the code (the mission's) and the carrier
+are given, and :func:`~doppler.ccsds.ccsds415_point` reads the rest out.
 
 What the run shows:
 
-- **The view IS the full receiver.** At both ends of the band its state is
-  byte for byte the :class:`~doppler.dsss.AsyncDsssReceiver` spelled out
-  with the numbers :func:`~doppler.ccsds.ccsds415_point` returns.
+- **Both read frames.** The receiver and the pool are given the same few
+  frames, and each hands back the data in them.
 - **The carrier sets the chip rate.** 2.2 GHz is 3.21 Mcps, 2.8 GHz 4.09.
+- **The view IS the full class.** At both ends of the band its state is byte
+  for byte that of :class:`~doppler.dsss.AsyncDsssReceiver`, or of
+  :class:`~doppler.dsss.AsyncDsssPool`, with the point's numbers spelled out.
 - **A code that is not 1,023 chips is refused,** with a message saying so.
-- **The view of the pool is the full pool,** in the same way.
 """
 
 from __future__ import annotations
+
+import numpy as np
 
 from doppler.ccsds import ccsds415_point
 from doppler.dsss import (
@@ -31,57 +28,68 @@ from doppler.dsss import (
     Ccsds415Pool,
     Ccsds415Receiver,
 )
-from doppler.wfm import Ccsds415Frame, Gold
+from doppler.wfm import Ccsds415Frame, Gold, Synth
 
 # --8<-- [start:views]
 #: The mission's code: here the CCSDS Gold code, 1,023 chips.
 CODE = Gold().generate(ccsds415_point().code_len)
+#: Four frames' data, two octets each.
+DATA = np.random.default_rng().integers(0, 2, 4 * 16, np.uint8)
 #: The band's two ends, Hz.
 BAND = (ccsds415_point().carrier_lo_hz, ccsds415_point().carrier_hi_hz)
 
 for fc in BAND:
     point = ccsds415_point(fc)
-    rx = Ccsds415Receiver(CODE, carrier_freq_hz=fc)
-    pool = Ccsds415Pool(CODE, n_receivers=4, carrier_freq_hz=fc)
+    fs = 2 * point.chip_rate
+    sent = Synth(
+        type="dsss",
+        fs=fs,
+        sps=2,
+        symbol_rate=point.symbol_rate,
+        data_code=CODE,
+        frame=Ccsds415Frame(2),
+        data=DATA,
+    ).steps(int(0.9 * fs))
+    rx = Ccsds415Receiver(CODE, carrier_freq_hz=fc, sample_rate=fs)
+    pool = Ccsds415Pool(CODE, carrier_freq_hz=fc, sample_rate=fs)
+    rx.steps(sent)
+    pool.push(sent)
     print(
         f"{fc / 1e9:.1f} GHz: {point.chip_rate / 1e6:.4f} Mcps, "
-        f"designed at C/N0 {point.cn0_dbhz:.2f} dB-Hz, "
-        f"{pool.n_receivers} receivers in the pool"
+        f"{rx.good_frames} frames from the receiver, "
+        f"{pool.good_frames(0)} from the pool"
     )
+    # The first frame passes while the receiver finds the signal.
+    for i, data in enumerate(DATA.reshape(4, -1)[1:]):
+        assert np.array_equal(rx.frame_data(i), data)
+        assert np.array_equal(pool.frame_data(0, i), data)
 # --8<-- [end:views]
 
 # --8<-- [start:validate]
 # The view is the full receiver with the point's numbers, byte for byte.
 # A state holds what the numbers build. The Doppler rate goes into sizes that
 # round, so a rate a little off builds the same receiver and is not seen here.
+POINT = [
+    "chip_rate",
+    "symbol_rate",
+    "sample_rate",
+    "cn0_dbhz",
+    "doppler_uncertainty",
+    "carrier_freq_hz",
+    "doppler_rate",
+]
 for fc in BAND:
     p = ccsds415_point(fc)
-    point = {
-        "chip_rate": p.chip_rate,
-        "symbol_rate": p.symbol_rate,
-        "sample_rate": p.sample_rate,
-        "cn0_dbhz": p.cn0_dbhz,
-        "doppler_uncertainty": p.doppler_uncertainty,
-        "carrier_freq_hz": p.carrier_freq_hz,
-        "frame": Ccsds415Frame(),
-        "doppler_rate": p.doppler_rate,
-    }
-    full = AsyncDsssReceiver(CODE, **point)
-    view = Ccsds415Receiver(CODE, carrier_freq_hz=fc)
-    assert view.get_state() == full.get_state(), fc
-    assert Ccsds415Pool(
-        CODE,
-        n_receivers=2,
-        carrier_freq_hz=fc,
-        threads=1,
-    ).get_state() == (
-        AsyncDsssPool(CODE, n_receivers=2, threads=1, **point).get_state()
-    ), fc
-
-# The carrier sets the chip rate: F_fwd x 31 / 21216 (415.1-B-1 table 4-1).
-# Typed out here from the standard's formula, as a check on the library.
-for fc in BAND:
-    assert abs(ccsds415_point(fc).chip_rate - fc * 31 / 21216) < 1e-3
+    # 415.1-B-1 table 4-1, typed out here as a check on the library.
+    assert abs(p.chip_rate - fc * 31 / 21216) < 1e-3
+    point = {name: getattr(p, name) for name in POINT}
+    point["frame"] = Ccsds415Frame()
+    for view, full in (
+        (Ccsds415Receiver, AsyncDsssReceiver),
+        (Ccsds415Pool, AsyncDsssPool),
+    ):
+        short = view(CODE, carrier_freq_hz=fc)
+        assert short.get_state() == full(CODE, **point).get_state(), fc
 
 # The point's code is 1,023 chips; any other length is refused.
 try:

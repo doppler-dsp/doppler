@@ -118,6 +118,20 @@ void dp__async_dsss_receiver_gather_frames (
 void dp__async_dsss_receiver_release (dp_async_dsss_receiver_state_t *state);
 
 /**
+ * @brief dp_async_dsss_receiver_end(), with the last samples of the input
+ *        still to come and the frame rows kept.
+ *
+ * For the pool, which holds back samples until it has a group of them. Their
+ * symbols go to nobody but the frames, and no telemetry record is written.
+ *
+ * @param state  Must be non-NULL.
+ * @param x      The last input samples; may be NULL when @p x_len is 0.
+ * @param x_len  How many.
+ */
+void dp__async_dsss_receiver_end_after (dp_async_dsss_receiver_state_t *state,
+                                        const float _Complex *x, size_t x_len);
+
+/**
  * @brief Make a receiver a pooled one: while it holds nothing it is idle
  *        (DP_ASYNC_DSSS_RX_IDLE), consuming samples without searching, until
  *        a controller seeds it (docs/design/async-dsss-receiver.md §6).

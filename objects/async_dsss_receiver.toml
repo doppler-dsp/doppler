@@ -361,6 +361,11 @@ error = "ValueError"
 params = [{ name = "i", type = "size_t" }]
 
 [[async_dsss_receiver.methods]]
+name = "end"
+arg_type = "void"
+return_type = "void"
+
+[[async_dsss_receiver.methods]]
 name = "fer"
 arg_type = "void"
 return_type = "dp_rate_interval_t"

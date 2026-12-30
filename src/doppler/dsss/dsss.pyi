@@ -3046,6 +3046,46 @@ class AsyncDsssReceiver:
             The length of the longest.
         """
 
+    def end(self) -> None:
+        """The recording is over: bring out what is still inside, and make
+        good_frames, bad_frames and fer() final.
+
+        A frame's last symbols are still in the receiver when its last sample
+        has gone in. This brings them out, so read frames() once more after it:
+        it has the frames that came out, as after steps(). A frame that failed
+        its check waits in no count until no good one can cover its start. That
+        frame, and one the recording cut short, are counted as bad here.
+
+        The receiver then lets go of the signal, as when it is lost: it
+        searches again, or with `reacquire` off stays lost until reset(), and
+        the counts go on. The last symbols go to the frames only, not to the
+        caller, and nothing of this is in the telemetry. When no signal is held
+        there is nothing to bring out.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.ccsds import ccsds415_chip_rate
+        >>> from doppler.dsss import AsyncDsssReceiver
+        >>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+        >>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+        >>> fs = 2 * ccsds415_chip_rate(2.2e9)
+        >>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+        >>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+        ...            data_code=code, frame=frame, data=data)
+        >>> rx = AsyncDsssReceiver(code, frame=frame, sample_rate=fs)
+        >>> n = int(4 * frame.nbits / 3000 * fs)     # four frames, no more
+        >>> _ = rx.steps(tx.steps(n))
+        >>> len(rx.frames())
+        2
+        >>> rx.end()
+        >>> np.packbits(rx.frame_data(0)).tobytes()  # the last one
+        b'GH'
+        >>> rx.good_frames, rx.bad_frames
+        (3, 0)
+
+        """
+
     def fer(self) -> RateInterval:
         """Frame error rate of the frames found, with its exact interval.
 
@@ -4839,6 +4879,46 @@ class Ccsds415Receiver:
         -------
         int
             The length of the longest.
+        """
+
+    def end(self) -> None:
+        """The recording is over: bring out what is still inside, and make
+        good_frames, bad_frames and fer() final.
+
+        A frame's last symbols are still in the receiver when its last sample
+        has gone in. This brings them out, so read frames() once more after it:
+        it has the frames that came out, as after steps(). A frame that failed
+        its check waits in no count until no good one can cover its start. That
+        frame, and one the recording cut short, are counted as bad here.
+
+        The receiver then lets go of the signal, as when it is lost: it
+        searches again, or with `reacquire` off stays lost until reset(), and
+        the counts go on. The last symbols go to the frames only, not to the
+        caller, and nothing of this is in the telemetry. When no signal is held
+        there is nothing to bring out.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.ccsds import ccsds415_chip_rate
+        >>> from doppler.dsss import AsyncDsssReceiver
+        >>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+        >>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+        >>> fs = 2 * ccsds415_chip_rate(2.2e9)
+        >>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+        >>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+        ...            data_code=code, frame=frame, data=data)
+        >>> rx = AsyncDsssReceiver(code, frame=frame, sample_rate=fs)
+        >>> n = int(4 * frame.nbits / 3000 * fs)     # four frames, no more
+        >>> _ = rx.steps(tx.steps(n))
+        >>> len(rx.frames())
+        2
+        >>> rx.end()
+        >>> np.packbits(rx.frame_data(0)).tobytes()  # the last one
+        b'GH'
+        >>> rx.good_frames, rx.bad_frames
+        (3, 0)
+
         """
 
     def fer(self) -> RateInterval:
@@ -6672,6 +6752,39 @@ class AsyncDsssPool:
             The length of the longest.
         """
 
+    def end(self) -> None:
+        """The recording is over: bring out what is still inside, and make
+        every receiver's good_frames(), bad_frames() and fer() final.
+
+        dp_async_dsss_receiver_end() on each receiver that holds a signal,
+        after the samples push() was still holding back. Read frames() once
+        more after it. Every receiver is then free, and the counts go on; what
+        is pushed next is searched afresh.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.ccsds import ccsds415_chip_rate
+        >>> from doppler.dsss import AsyncDsssPool
+        >>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+        >>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+        >>> fs = 2 * ccsds415_chip_rate(2.2e9)
+        >>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+        >>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+        ...            data_code=code, frame=frame, data=data)
+        >>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)
+        >>> n = int(4 * frame.nbits / 3000 * fs)      # four frames, no more
+        >>> _ = pool.push(tx.steps(n))
+        >>> len(pool.frames(0))
+        2
+        >>> pool.end()
+        >>> np.packbits(pool.frame_data(0, 0)).tobytes()  # the last one
+        b'GH'
+        >>> pool.good_frames(0), pool.bad_frames(0)
+        (3, 0)
+
+        """
+
     def fer(self, receiver: int) -> RateInterval:
         """One receiver's frame error rate, with its exact interval:
         dp_async_dsss_receiver_fer(), a lower limit.
@@ -7610,6 +7723,39 @@ class Ccsds415Pool:
         -------
         int
             The length of the longest.
+        """
+
+    def end(self) -> None:
+        """The recording is over: bring out what is still inside, and make
+        every receiver's good_frames(), bad_frames() and fer() final.
+
+        dp_async_dsss_receiver_end() on each receiver that holds a signal,
+        after the samples push() was still holding back. Read frames() once
+        more after it. Every receiver is then free, and the counts go on; what
+        is pushed next is searched afresh.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.ccsds import ccsds415_chip_rate
+        >>> from doppler.dsss import AsyncDsssPool
+        >>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+        >>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+        >>> fs = 2 * ccsds415_chip_rate(2.2e9)
+        >>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+        >>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+        ...            data_code=code, frame=frame, data=data)
+        >>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)
+        >>> n = int(4 * frame.nbits / 3000 * fs)      # four frames, no more
+        >>> _ = pool.push(tx.steps(n))
+        >>> len(pool.frames(0))
+        2
+        >>> pool.end()
+        >>> np.packbits(pool.frame_data(0, 0)).tobytes()  # the last one
+        b'GH'
+        >>> pool.good_frames(0), pool.bad_frames(0)
+        (3, 0)
+
         """
 
     def fer(self, receiver: int) -> RateInterval:

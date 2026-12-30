@@ -541,6 +541,8 @@ typedef struct
   dp_rate_interval_t dp_async_dsss_receiver_fer (
       const dp_async_dsss_receiver_state_t *state);
 
+  void dp_async_dsss_receiver_end (dp_async_dsss_receiver_state_t *state);
+
   size_t dp_async_dsss_receiver_get_good_frames (
       const dp_async_dsss_receiver_state_t *state);
 

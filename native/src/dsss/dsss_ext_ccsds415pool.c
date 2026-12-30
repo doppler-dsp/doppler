@@ -1303,6 +1303,23 @@ Ccsds415PoolObj_frame_bits (Ccsds415PoolObject *self, PyObject *args,
   return arr0;
 }
 
+static PyObject *
+Ccsds415PoolObj_end (Ccsds415PoolObject *self, PyObject *Py_UNUSED (ignored))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  dp_async_dsss_pool_end (self->handle);
+  Py_RETURN_NONE;
+}
+
 static PyStructSequence_Field Ccsds415PoolObj_fer_fields[] = {
   { "p_hat", "Point estimate: unbiased `(r-1)/(N-1)` for r >= 2, `r/N` at r = "
              "1, 0 at r = 0, NAN when N = 0." },
@@ -2587,6 +2604,38 @@ static PyMethodDef Ccsds415PoolObj_methods[] = {
     "-------\n"
     "int\n"
     "    The length of the longest.\n" },
+  { "end", (PyCFunction)Ccsds415PoolObj_end, METH_NOARGS,
+    "end() -> None\n"
+    "\n"
+    "The recording is over: bring out what is still inside, and make\n"
+    "every receiver's good_frames(), bad_frames() and fer() final.\n"
+    "\n"
+    "dp_async_dsss_receiver_end() on each receiver that holds a signal,\n"
+    "after the samples push() was still holding back. Read frames() once\n"
+    "more after it. Every receiver is then free, and the counts go on; what\n"
+    "is pushed next is searched afresh.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.ccsds import ccsds415_chip_rate\n"
+    ">>> from doppler.dsss import AsyncDsssPool\n"
+    ">>> from doppler.wfm import Ccsds415Frame, Gold, Synth\n"
+    ">>> code, frame = Gold().generate(1023), Ccsds415Frame(2)\n"
+    ">>> fs = 2 * ccsds415_chip_rate(2.2e9)\n"
+    ">>> data = np.unpackbits(np.frombuffer(b\"ABCDEFGH\", np.uint8))\n"
+    ">>> tx = Synth(type=\"dsss\", fs=fs, sps=2, symbol_rate=3000.0,\n"
+    "...            data_code=code, frame=frame, data=data)\n"
+    ">>> pool = AsyncDsssPool(code, frame=frame, sample_rate=fs)\n"
+    ">>> n = int(4 * frame.nbits / 3000 * fs)      # four frames, no more\n"
+    ">>> _ = pool.push(tx.steps(n))\n"
+    ">>> len(pool.frames(0))\n"
+    "2\n"
+    ">>> pool.end()\n"
+    ">>> np.packbits(pool.frame_data(0, 0)).tobytes()  # the last one\n"
+    "b'GH'\n"
+    ">>> pool.good_frames(0), pool.bad_frames(0)\n"
+    "(3, 0)\n" },
   { "fer", (PyCFunction)(void *)Ccsds415PoolObj_fer,
     METH_VARARGS | METH_KEYWORDS,
     "fer(receiver) -> RateInterval record (p_hat, lo, hi, rel, conf, errors, "

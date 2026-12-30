@@ -143,6 +143,9 @@ CLAIMS = {
     "together; with a 415 frame it allows the marker one wrong bit",
     "resumes": "`{0}` restored in the middle of a frame gives that frame and "
     "those after it; a state is refused by one built with no frame",
+    "ends": "`{0}`.end() gives out the last whole frame of a recording that "
+    "stops with it, and counts one that was cut short as bad, once however "
+    "often it is called",
     "none": "`{0}` with frame=None gives no frames, and refuses max_errors, "
     "target_errors and conf",
     "left_out": "`{0}` built from a code and a frame is the 415 link: the "
@@ -181,6 +184,20 @@ def face(pool: bool) -> dict[str, bool]:
         and rx.max_errors == 1
     )
     _, split = _read(new, x, x.size // 2 // 65536 * 65536)
+    out["ends"] = True
+    for cut_short in (False, True):
+        # The recording stops with the last frame, or in its data.
+        stop = int(sent().at[-1] + 200 * SYMBOL) if cut_short else x.size
+        ended, got = _read(new, x[:stop])
+        n = len(got.at)
+        ended.end()
+        ended.end()  # first, so that the rows below are the last call's
+        out["ends"] &= ended.frames(*who).size == 0
+        good = ended.good_frames(0) if pool else ended.good_frames
+        bad = ended.bad_frames(0) if pool else ended.bad_frames
+        out["ends"] &= n >= 1 and (good, bad) == (
+            (n, 1) if cut_short else (n + 1, 0)
+        )
     bare = full(CODE, frame=None, **one)
     out["resumes"] = split.as_sent() and _refused(
         bare.set_state, rx.get_state()

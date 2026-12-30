@@ -108,6 +108,7 @@ _Composed continuous DSSS receiver: Acquisition -&gt; hand-off -&gt; carrier ref
 |  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_async\_dsss\_receiver\_create\_ccsds415**](#function-dp_async_dsss_receiver_create_ccsds415) (const uint8\_t \* code, size\_t code\_len, double carrier\_freq\_hz, double fade\_hold\_s, bool refine, double sample\_rate, bool precompensated, double symbol\_rate, const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, int max\_errors, size\_t target\_errors, double conf, const char \*\* why) <br>_Receive the CCSDS 415.1-B-1 link and read its frames, with only the settings that link leaves open._  |
 |  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_async\_dsss\_receiver\_create\_why**](#function-dp_async_dsss_receiver_create_why) (const uint8\_t \* code, size\_t code\_len, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double fade\_hold\_s, bool reacquire, const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, double doppler\_rate, bool refine, int max\_errors, size\_t target\_errors, double conf, const char \*\* why) <br>_Receive the CCSDS 415.1-B-1 link and read its frames:_ `AsyncDsssReceiver(code)` _is the whole call._ |
 |  void | [**dp\_async\_dsss\_receiver\_destroy**](#function-dp_async_dsss_receiver_destroy) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Destroy a receiver and release every child._  |
+|  void | [**dp\_async\_dsss\_receiver\_end**](#function-dp_async_dsss_receiver_end) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The recording is over: bring out what is still inside, and make good\_frames, bad\_frames and fer() final._  |
 |  [**dp\_rate\_interval\_t**](structdp__rate__interval__t.md) | [**dp\_async\_dsss\_receiver\_fer**](#function-dp_async_dsss_receiver_fer) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Frame error rate of the frames found, with its exact interval._  |
 |  int | [**dp\_async\_dsss\_receiver\_fine\_design**](#function-dp_async_dsss_receiver_fine_design) (double cn0\_dbhz, double chip\_rate, size\_t code\_len, double p\_flip, double symbol\_rate, int m, size\_t refine\_segments, double e\_hz, double rate\_hz\_s, double eps\_chip, double block\_s, double pfa, double p\_ho, size\_t max\_blocks, [**dp\_async\_dsss\_receiver\_fine\_t**](structdp__async__dsss__receiver__fine__t.md) \* out) <br>_Design the fine hand-over at a design point: K, the dwell and its rates._  |
 |  size\_t | [**dp\_async\_dsss\_receiver\_frame\_bits**](#function-dp_async_dsss_receiver_frame_bits) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t i, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_The whole frame, decoded, in the description's own layout._  |
@@ -1032,6 +1033,64 @@ void dp_async_dsss_receiver_destroy (
 
 
 * `state` May be NULL. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_receiver\_end 
+
+_The recording is over: bring out what is still inside, and make good\_frames, bad\_frames and fer() final._ 
+```C++
+void dp_async_dsss_receiver_end (
+    dp_async_dsss_receiver_state_t * state
+) 
+```
+
+
+
+A frame's last symbols are still in the receiver when its last sample has gone in. This brings them out, so read frames() once more after it: it has the frames that came out, as after steps(). A frame that failed its check waits in no count until no good one can cover its start. That frame, and one the recording cut short, are counted as bad here.
+
+
+The receiver then lets go of the signal, as when it is lost: it searches again, or with `reacquire` off stays lost until reset(), and the counts go on. The last symbols go to the frames only, not to the caller, and nothing of this is in the telemetry. When no signal is held there is nothing to bring out.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.ccsds import ccsds415_chip_rate
+>>> from doppler.dsss import AsyncDsssReceiver
+>>> from doppler.wfm import Ccsds415Frame, Gold, Synth
+>>> code, frame = Gold().generate(1023), Ccsds415Frame(2)
+>>> fs = 2 * ccsds415_chip_rate(2.2e9)
+>>> data = np.unpackbits(np.frombuffer(b"ABCDEFGH", np.uint8))
+>>> tx = Synth(type="dsss", fs=fs, sps=2, symbol_rate=3000.0,
+...            data_code=code, frame=frame, data=data)
+>>> rx = AsyncDsssReceiver(code, frame=frame, sample_rate=fs)
+>>> n = int(4 * frame.nbits / 3000 * fs)     # four frames, no more
+>>> _ = rx.steps(tx.steps(n))
+>>> len(rx.frames())
+2
+>>> rx.end()
+>>> np.packbits(rx.frame_data(0)).tobytes()  # the last one
+b'GH'
+>>> rx.good_frames, rx.bad_frames
+(3, 0)
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
 
 
 

@@ -125,15 +125,15 @@ scene = Segment.sum(qpsk(sps=8, snr=20, snr_mode="esno"),
                     fs=500_000, num_samples=80_000)
 sink = StreamSink("nats://127.0.0.1:4222/feed", sample_type="cf64")   # see note below
 sub = Subscriber("nats://127.0.0.1:4222/feed")
-clock = SampleClock(fs=500_000)
-for block in Composer([scene]).stream(block=4096):
-    sink.send(block, 500_000, 2.4e9)
-    clock.pace(len(block))                 # throttle to fs
-    samples, hdr = sub.recv(timeout_ms=50)
+with SampleClock(fs=500_000) as clock:
+    for block in Composer([scene]).stream(block=4096):
+        sink.send(block, 500_000, 2.4e9)
+        clock.pace(len(block))             # throttle to fs
+        samples, hdr = sub.recv(timeout_ms=50)
+    print(clock.samples, clock.underruns, clock.max_lateness)
 sink.drain(5000)    # wait for the server; raises if the tail did not arrive
 sink.close()
 sub.close()
-print(clock.samples, clock.underruns, clock.max_lateness)
 ```
 
 > [!NOTE]

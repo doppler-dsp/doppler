@@ -553,6 +553,19 @@ SampleClock_close (SampleClockObject *self, PyObject *Py_UNUSED (ignored))
   Py_RETURN_NONE;
 }
 
+static PyObject *
+SampleClock_enter (SampleClockObject *self, PyObject *Py_UNUSED (ignored))
+{
+  Py_INCREF (self);
+  return (PyObject *)self;
+}
+
+static PyObject *
+SampleClock_exit (SampleClockObject *self, PyObject *args)
+{
+  (void)args;
+  return SampleClock_close (self, NULL);
+}
 static void
 SampleClock_dealloc (SampleClockObject *self)
 {
@@ -670,6 +683,8 @@ static PyMethodDef SampleClock_methods[] = {
     "taken, close() only marks it closed: the teardown waits until the last "
     "borrower lets go (gh-2346), so a file or socket it holds is not released "
     "here, and a status the close function would report is not raised." },
+  { "__enter__", (PyCFunction)SampleClock_enter, METH_NOARGS, NULL },
+  { "__exit__", (PyCFunction)SampleClock_exit, METH_VARARGS, NULL },
   { NULL, NULL, 0, NULL }
 };
 

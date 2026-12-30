@@ -34,7 +34,7 @@ target_link_libraries(ccsds_415_frame_core PUBLIC ccsds_415_core
 # ── tests ───────────────────────────────────────────────────────────────────
 add_executable(test_ccsds_415
     ${CMAKE_SOURCE_DIR}/native/tests/ccsds_415/test_ccsds_415.c)
-target_link_libraries(test_ccsds_415 PRIVATE ccsds_415_core)
+target_link_libraries(test_ccsds_415 PRIVATE ccsds_415_core gold_core pn_core)
 target_include_directories(test_ccsds_415 PRIVATE
     ${CMAKE_SOURCE_DIR}/native/inc
     ${CMAKE_SOURCE_DIR}/native/tests)

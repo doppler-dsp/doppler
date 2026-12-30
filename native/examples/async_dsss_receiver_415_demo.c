@@ -477,11 +477,11 @@ main (void)
 
   /* The Gold code, from doppler's generator at its CCSDS defaults (the
      Python face's `Gold()`). */
-  const uint64_t   taps_a = 934, seed_a = 350, taps_b = 567, seed_b = 73;
-  const uint32_t   gold_length = 10; /* register bits: 2^10 - 1 = SF chips */
   uint8_t          code[SF];
-  dp_gold_state_t *gd
-      = dp_gold_create (taps_a, seed_a, taps_b, seed_b, gold_length);
+  dp_gold_state_t *gd = dp_gold_create (
+      DP_CCSDS_415_GOLD_TAPS_A, DP_CCSDS_415_GOLD_SEED_A_TEST,
+      DP_CCSDS_415_GOLD_TAPS_B, DP_CCSDS_415_GOLD_SEED_B,
+      DP_CCSDS_415_GOLD_STAGES);
   DP_REQUIRE_EXIT (gd != NULL, "the Gold generator opens");
   dp_gold_generate (gd, SF, code, SF);
   dp_gold_destroy (gd);

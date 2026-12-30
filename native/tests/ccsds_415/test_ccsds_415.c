@@ -3,6 +3,7 @@
  * every compiler (doppler/ccsds/ccsds_415.h).
  */
 #include "doppler/ccsds/ccsds_415.h"
+#include "doppler/gold/gold_core.h"
 #include "dp_test.h"
 
 #include <math.h>
@@ -195,9 +196,30 @@ test_the_point_follows_the_symbol_rate (void)
   return 0;
 }
 
+/* The code's names give code number 365 chip for chip. The numbers are typed
+   here once more: a name that drifts, or two that swap, fails. */
+static int
+test_the_names_give_the_test_code (void)
+{
+  uint8_t          got[DP_CCSDS_415_SF], want[1023];
+  dp_gold_state_t *g = dp_gold_create (
+      DP_CCSDS_415_GOLD_TAPS_A, DP_CCSDS_415_GOLD_SEED_A_TEST,
+      DP_CCSDS_415_GOLD_TAPS_B, DP_CCSDS_415_GOLD_SEED_B,
+      DP_CCSDS_415_GOLD_STAGES);
+  dp_gold_state_t *w = dp_gold_create (934, 350, 567, 73, 10);
+  DP_REQUIRE (g && w);
+  DP_CHECK (dp_gold_generate (g, sizeof got, got, sizeof got) == 1023);
+  DP_CHECK (dp_gold_generate (w, sizeof want, want, sizeof want) == 1023);
+  DP_CHECK (memcmp (got, want, sizeof want) == 0);
+  dp_gold_destroy (g);
+  dp_gold_destroy (w);
+  return 0;
+}
+
 int
 main (void)
 {
+  DP_CHECK (test_the_names_give_the_test_code () == 0);
   DP_CHECK (test_the_chip_rate_is_the_tables_formula () == 0);
   DP_CHECK (test_the_scene_is_its_ieee_values () == 0);
   DP_CHECK (test_the_point_holds_each_number_in_its_own_field () == 0);

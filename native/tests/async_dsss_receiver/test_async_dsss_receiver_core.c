@@ -41,7 +41,6 @@
 #include "doppler/carrier_acq/carrier_acq_core.h" /* its blob magic, for forging */
 #include "doppler/correlator/correlator_private.h" /* the search's extra block */
 #include "doppler/doppler_channel/doppler_channel_core.h"
-#include "doppler/gold/gold_core.h" /* the specification Gold-1023 for the Es/N0-floor sweep   */
 #include "doppler/ppe/ppe_core.h" /* the fine hand-over's estimator */
 #include "doppler/spectral/spectral_core.h" /* dp_kaiser_window */
 #include "dp_air_test.h"
@@ -10270,11 +10269,9 @@ _ramp_handover (double f0, uint32_t seed, double *err_hz, double *bound_hz,
   const double fc = DP_CCSDS_415_FC_HI, chip = dp_ccsds_415_chip_rate (fc);
   const double cn0
       = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB, DP_CCSDS_415_SYM_TEST);
-  const double     rate = dp_s415_r_env ();
-  uint8_t          code[1023];
-  dp_gold_state_t *g = dp_gold_create (934, 350, 567, 73, 10);
-  DP_REQUIRE (g && dp_gold_generate (g, 1023, code, 1023) == 1023);
-  dp_gold_destroy (g);
+  const double rate = dp_s415_r_env ();
+  uint8_t      code[1023];
+  dp_dsss_gold_1023 (code);
   dp_async_dsss_receiver_state_t *rx = dp_s415_rx (code, fc, false);
   /* The emitter on the air (dp_air_test.h): the shipped synth with its
      window, the front end's converter, a Doppler channel on the ramp. */

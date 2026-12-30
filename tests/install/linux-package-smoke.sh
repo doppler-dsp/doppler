@@ -248,8 +248,8 @@ say "all $n standalone installed headers compile at strict -std=c99 from pkg-con
 #       C++ linked statically against /usr/lib64/libdoppler.a through the
 #       -devel package's CMake config. Its own install-deps.sh installs these
 #       packages, taken off again first, and its own Makefile builds and runs
-#       it. It checks itself (lock, BER, no dropped symbol, a complete
-#       capture), so a run that exits 0 is the test. In a copy: install-deps.sh
+#       it. It checks itself (the lock, a good frame, a complete capture), so
+#       a run that exits 0 is the test. In a copy: install-deps.sh
 #       writes .venv/ beside it. Fedora also plots; the EL8 leg has no
 #       network, and numpy and matplotlib come from PyPI (make rpm-walk plots
 #       on both).

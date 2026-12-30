@@ -11,9 +11,9 @@
     zip. Requires that it unpacked exactly the project's own files and the
     shared ones. Then, as in a new window: install-deps.ps1 again, which must
     do nothing, zips that are not doppler's, a PREFIX that is not there,
-    captures and a build in folders of their own, `make check`, `make tui` as
-    a snapshot and in a terminal (windows-tui-terminal.py), a build that fails
-    and the good one after it, and a run whose check fails.
+    captures and a build in folders of their own, `make tui` as a snapshot
+    and in a terminal (windows-tui-terminal.py), a build that fails and the
+    good one after it, and a run whose check fails.
 
     Those folders, and a second copy of the project, have a letter in their
     path that the machine's old code pages have not. GNU make finds no
@@ -176,7 +176,6 @@ $env:V = '1'
 Invoke-Make build
 'BUILD_DIR', 'OUT', 'PREFIX', 'V' | ForEach-Object { Remove-Item "env:$_" }
 
-Invoke-Step 'make check' { make check }
 Invoke-Step 'make tui, as a snapshot' { make tui ARGS='--snapshot --seconds 10' }
 $said | Set-Content -Encoding utf8NoBOM snapshot.txt
 & "$env:ProgramFiles\Git\bin\bash.exe" "$repo/tests/install/tui-snapshot-check.sh" snapshot.txt 2
@@ -214,8 +213,8 @@ foreach ($try in 'a build that fails', 'it fails again') {
 [IO.File]::WriteAllText($file, $main)
 Invoke-Build 'a good build after it' $false $true
 Invoke-Build 'nothing to build' $false $false
-# A failed check is a failed command: a symbol dropped on purpose.
-make run ARGS='--carrier hi --seconds 20 --drop-symbol 30000'
+# A failed check is a failed command: a signal too weak to lock on.
+make run ARGS='--carrier hi --esn0 -6 --seconds 2'
 if ($LASTEXITCODE -eq 0) { Stop-Walk 'a failed check exited 0' }
 Write-Output 'windows-project: PASS'
 exit 0

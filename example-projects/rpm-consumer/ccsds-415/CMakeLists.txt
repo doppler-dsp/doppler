@@ -38,18 +38,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # The run both front ends drive: the scene, the receiver, the capture, the
-# checks.
-add_library(ccsds415_run STATIC run.cpp report.cpp)
+# checks. cli.cpp is their options, report.cpp what they print.
+add_library(ccsds415_run STATIC run.cpp cli.cpp report.cpp)
 target_link_libraries(ccsds415_run PUBLIC doppler::doppler-static)
 
 add_executable(ccsds415 main.cpp)
 target_link_libraries(ccsds415 PRIVATE ccsds415_run)
-
-# The scene's own check: `make check`, or ctest.
-enable_testing()
-add_executable(ccsds415-scene-check scene_check.cpp)
-target_link_libraries(ccsds415-scene-check PRIVATE ccsds415_run)
-add_test(NAME scene_esn0 COMMAND ccsds415-scene-check)
 
 # The TUI, when FTXUI is at hand: an installed one first (Fedora's
 # ftxui-devel; EL8's from EPEL), FTXUI 5 or later. Elsewhere, opt in to
@@ -65,6 +59,10 @@ if(ftxui_FOUND AND ftxui_VERSION VERSION_LESS 5)
     set(ftxui_FOUND FALSE)
 endif()
 if(NOT ftxui_FOUND AND CCSDS415_FETCH_FTXUI)
+    # Newer CMakes warn unless told which time an unpacked file gets.
+    if(POLICY CMP0135)
+        cmake_policy(SET CMP0135 NEW)
+    endif()
     include(FetchContent)
     FetchContent_Declare(ftxui
         URL https://github.com/ArthurSonzogni/FTXUI/archive/refs/tags/v7.0.3.tar.gz

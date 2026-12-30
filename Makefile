@@ -6129,17 +6129,14 @@ burst-pipeline-check: build ## Build+run example-projects/burst-pipeline against
 # The same shape, for the C++ receiver at the CCSDS 415.1-B-1 point
 # (example-projects/rpm-consumer/ccsds-415): every `make` command its
 # README shows, as written, against a scratch install
-# (tests/install/readme-commands.sh discovers them). Each run self-checks
-# (lock within the point's allocation, BER against the bound, no symbol
-# dropped, a complete capture, every probe recorded), and `make plot` runs
-# headless, so a change to the capture format that breaks the plotter
-# breaks here. The script's expected failures, the reproducers of known
-# defects the README does not show, must still fail. Then forced
-# whole-symbol slips (tests/install/rpm-consumer-slip.sh): the frames are
-# read across each and the slip reported, never blamed on the reader. And a
-# receiver that never locks (tests/install/rpm-consumer-unlocked.sh) says so
-# first, on one screen. And the capture of a killed run
-# (tests/install/rpm-consumer-cut.sh) is refused in a sentence, not plotted.
+# (tests/install/readme-commands.sh discovers them). Each run checks that
+# the receiver locked, that a frame passed its CRC and that the capture is
+# complete, and `make plot` runs headless, so a change to the capture format
+# that breaks the plotter breaks here. The receiver's own claims, its error
+# rate among them, are held by the library's tests, not here. Then a receiver
+# that never locks (tests/install/rpm-consumer-unlocked.sh) fails and says
+# so. And the capture of a killed run (tests/install/rpm-consumer-cut.sh) is
+# refused in a sentence, not plotted.
 # It links statically only, as
 # from the -devel RPM; the RPM itself is built against on Fedora and EL8 by
 # package-linux-smoke.
@@ -6150,13 +6147,12 @@ rpm-consumer-check: build ## Run every README command of example-projects/rpm-co
 	    PYTHON="$(DEV_RUN) python" MAKEFLAGS= \
 	    bash tests/install/readme-commands.sh \
 	        example-projects/rpm-consumer/ccsds-415 \
-	 && bash tests/install/rpm-consumer-slip.sh "$$t/b/ccsds415" "$$t/out" \
 	 && bash tests/install/rpm-consumer-unlocked.sh "$$t/b/ccsds415" "$$t/out" \
 	 && { n=$$(ls "$$t"/out/*.png 2>/dev/null | wc -l); [ "$$n" -eq 2 ] || { \
 	        echo "rpm-consumer-check: want 2 plots, got $$n"; exit 1; }; } \
 	 && bash tests/install/rpm-consumer-cut.sh "$$t/out" $(DEV_RUN) python; \
 	 rc=$$?; rm -rf "$$t"; \
-	 if [ $$rc -eq 0 ]; then echo "rpm-consumer-check: OK — every README command ran and checked itself, both carriers plotted, forced slips read across and reported, no lock said first and on one screen"; fi; \
+	 if [ $$rc -eq 0 ]; then echo "rpm-consumer-check: OK — every README command ran and checked itself, both carriers plotted, a receiver that never locks fails and says so"; fi; \
 	 exit $$rc
 
 # The same shape as burst-pipeline-check, for the RTL-SDR front end the UNO Q

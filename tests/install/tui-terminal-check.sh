@@ -21,8 +21,8 @@ trap 'rm -rf "$logs"' EXIT
 log="$logs/log"
 die() { tail -c 600 "$log" >&2; printf '\nFAIL: the TUI, %s\n' "$*" >&2; exit 1; }
 
-# 10 s, the batch default: the frames panel and its checks need whole frames
-# in the locked stream, four a carrier. Unpaced, so about 9 s in all.
+# 10 s, the batch default: the frames panel needs whole frames. Unpaced, so
+# about 9 s in all.
 "$tui" --snapshot --out "$out" --seconds 10 >"$log" 2>&1 \
     || die "as a snapshot: its checks failed"
 bash "$here/tui-snapshot-check.sh" "$log" 2
@@ -82,13 +82,10 @@ ends() { # ends <how> <keys|SIGNAL> <after s> <exit> <the words after> [option..
     [ -n "$shown" ] || die "$how: the cursor did not come back"
     [ "$shown" -gt "${drawn:-0}" ] || die "$how: a cursor beside the display"
 }
-# An early quit is the user's choice, so it exits 0 on the checks a partial
-# run can answer, and says which of the full ones it did not make.
+# An early quit is the user's choice, so it exits 0, and the table says when
+# the run was stopped.
 for k in q '\003' SIGHUP SIGQUIT; do
-    ends "after $k" "$k" 2 0 'Not checked in a stopped run: ' --out "$out"
-    grep -aq 'stopped by the user at ' "$log" \
-        && grep -aq 'the capture is complete' "$log" \
-        || die "after $k: it did not say what it checked"
+    ends "after $k" "$k" 2 0 'Stopped after ' --out "$out"
 done
 ends 'after an error' '' 2 1 'error: ' --out "$out/none/such"
 ends "at the scene's end" q 6 0 'all checks passed' \

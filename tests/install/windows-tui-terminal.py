@@ -36,8 +36,8 @@ def reader(p, q):
 
 bad = 0
 for how, args, key, at, code, says in (
-    ("q", "--seconds 30", "q", 5.0, 0, "stopped by the user at"),
-    ("Ctrl-C", "--seconds 30", "\x03", 5.0, 0, "stopped by the user at"),
+    ("q", "--seconds 30", "q", 5.0, 0, "Stopped after"),
+    ("Ctrl-C", "--seconds 30", "\x03", 5.0, 0, "Stopped after"),
     ("the end", "--seconds 6 --unpaced", "q", 9.0, 0, "all checks passed"),
     ("an error", "--seconds 6 --out Q:\\no", "", 9.0, 1, "error: "),
 ):

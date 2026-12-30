@@ -18,7 +18,6 @@ length example-projects/rpm-consumer/ccsds-415/tui.cpp 375: older than the rule 
 length example-projects/uno-q/main.c 611: older than the rule (2026-12-29)
 length native/examples/async_despread_demo.c 338: older than the rule (2026-12-29)
 length native/examples/async_dsss_pool_demo.c 381: older than the rule (2026-12-29)
-length native/examples/async_dsss_receiver_415_demo.c 377: older than the rule (2026-12-29)
 length native/examples/async_dsss_receiver_lifecycle.c 375: older than the rule (2026-12-29)
 length native/examples/dsss_burst_receiver_demo.c 332: older than the rule (2026-12-29)
 length native/examples/wfmgen_frame_demo.c 299: older than the rule (2026-12-29)

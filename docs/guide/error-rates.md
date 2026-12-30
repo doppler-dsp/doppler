@@ -152,6 +152,9 @@ true alignment on a healthy stream and reports chance. `align()` returns `False`
 when the marker cannot identify an alignment, and the marker's own symbols are
 excluded from scoring so they cannot also flatter the rate.
 
+Take the marker from data. A stretch of code alone, such as the gap a CCSDS 415
+frame opens with, is the same symbol throughout and marks no position.
+
 ### When `align()` refuses
 
 A refusal is a result: these symbols do not show where they sit in the truth.
@@ -267,7 +270,9 @@ nan
 A receiver hands out every symbol from the start of tracking, and you choose
 which to count. Its lock flags are a guide to how reliable they are, and rise
 some time after the symbols are good. For the rate of a settled link, start
-where they do. `ber_lock_window` takes them all, one row a flag, with the number of rows as
+where they do. With a receiver that decides the sign from the frame, as
+[`AsyncDsssReceiver`](dsss-receivers.md) does, wait for `polarity_known` as
+well: before it, every bit may be inverted. `ber_lock_window` takes them all, one row a flag, with the number of rows as
 `n_flags`: `at` is where
 the last one came up to stay, and `changes` counts any flag moving after that, the
 first time at `first_change`. `which` is the flag that came up last. The result

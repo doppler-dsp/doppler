@@ -10,7 +10,8 @@
  * what a harness needs and a user does not:
  *
  *   - the LEO pass model R_env comes from (DP_CCSDS_415_R_ENV_HZ_S is held
- *     equal to dp_s415_r_env() by test_async_dsss_receiver_core.c);
+ *     equal to dp_s415_r_env() by test_c_example_pairs.py, through the
+ *     pull-in validator);
  *   - dp_s415_lock_flags(), the five flags of the receiver's status record
  *     in one order;
  *   - DP_S415_SCORE_S, the error rate's scored stretch;
@@ -92,7 +93,7 @@ dp_s415_lock_flags (const dp_async_dsss_receiver_state_t *rx,
  * The one home of the pass model the residual's rate comes from: the
  * receiver at the specification point is configured with its result,
  * installed as DP_CCSDS_415_R_ENV_HZ_S (ccsds_415.h), which
- * test_async_dsss_receiver_core.c holds equal to dp_s415_r_env(); and the
+ * test_c_example_pairs.py holds equal to dp_s415_r_env(); and the
  * pull-in validator's pass arm draws at it. DP_S415_RATE_HZ_S (400 Hz/s) is
  * the raw pass's peak rate: it selects which passes are in scope, and is not a
  * rate the receiver meets. */

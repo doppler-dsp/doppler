@@ -3789,6 +3789,6 @@ ______________________________________________________________________
     which shares §2.2's `dp_correlator_handoff_t`.
 - [`burst-bank.md`](burst-bank.md) — the burst bank this page's continuous
     case was split from.
-- [AsyncDsssReceiver: the CCSDS 415.1-B-1 forward link](../gallery/async-dsss-receiver-415.md)
+- [AsyncDsssReceiver: a link of your own](../gallery/async-dsss-own-link.md)
     and [Streaming Async Despreader](../gallery/async-despread.md) — the
     gallery demonstrations of §4 and §3.

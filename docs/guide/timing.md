@@ -122,8 +122,10 @@ When you need the slack value, the timestamp, or a custom loop, drive a
 from doppler.wfm.compose import Composer, SampleClock, StreamSink
 
 comp = Composer(type="qpsk", sps=8, continuous=True)
-clk = SampleClock(fs=1e6)
-with StreamSink("nats://127.0.0.1:4222/iq") as sink:
+with (
+    SampleClock(fs=1e6) as clk,
+    StreamSink("nats://127.0.0.1:4222/iq") as sink,
+):
     while True:
         blk = comp.execute(4096)
         sink.send(blk, fs=1e6, fc=0.0)
@@ -134,6 +136,8 @@ with StreamSink("nats://127.0.0.1:4222/iq") as sink:
 happens in C with the **GIL released**, so a paced producer thread doesn't stall
 the rest of the interpreter. Underruns are tallied in `clk.underruns` /
 `clk.max_lateness`; `SampleClock(fs, resync=True)` re-anchors on underrun.
+Leaving the `with` closes the clock, after an error too, so read what you need
+from it inside.
 
 ### Choosing the block size
 
@@ -165,9 +169,9 @@ import numpy as np
 from doppler.wfm.compose import SampleClock
 
 blk = np.zeros(4096, dtype=np.complex64)   # one generated block
-clk = SampleClock(fs=1e6)
-ts = clk.stamp()        # ideal ns timestamp of the next sample
-clk.pace(len(blk))
+with SampleClock(fs=1e6) as clk:
+    ts = clk.stamp()    # ideal ns timestamp of the next sample
+    clk.pace(len(blk))
 ```
 
 This is a **drift-free idealized timeline**, distinct from the wall-clock instant
@@ -209,12 +213,12 @@ ring = F32Buffer(capacity=1 << 20)        # 1 Mi-sample ring
 
 def produce():                            # paced to real time
     comp = Composer(type="qpsk", sps=8, continuous=True)
-    clk = SampleClock(fs=1e6)
-    while True:
-        blk = comp.execute(4096)
-        while not ring.write(blk):         # backpressure if consumer is slow
-            pass
-        clk.pace(len(blk))
+    with SampleClock(fs=1e6) as clk:
+        while True:
+            blk = comp.execute(4096)
+            while not ring.write(blk):     # backpressure if consumer is slow
+                pass
+            clk.pace(len(blk))
 
 threading.Thread(target=produce, daemon=True).start()
 while True:

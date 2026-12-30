@@ -809,6 +809,31 @@ def test_sampleclock_reset():
     assert clk.underruns == 0
 
 
+def test_sampleclock_with_gives_the_clock_and_closes_it():
+    """`with` hands out the clock itself, and it is closed on the way out."""
+    clk = SampleClock(fs=1e6)
+    with clk as inside:
+        assert inside is clk
+        inside.stamp()
+    for use in (clk.stamp, lambda: clk.pace(1), lambda: clk.samples):
+        with pytest.raises(RuntimeError, match="closed"):
+            use()
+
+
+def test_sampleclock_with_closes_after_an_error_and_passes_it_on():
+    clk = SampleClock(fs=1e6)
+    with pytest.raises(KeyError, match="mine"), clk:
+        raise KeyError("mine")
+    with pytest.raises(RuntimeError, match="closed"):
+        clk.stamp()
+
+
+def test_sampleclock_second_close_does_nothing():
+    with SampleClock(fs=1e6) as clk:
+        clk.close()  # and the `with` closes it once more
+    clk.close()
+
+
 def test_sampleclock_releases_gil():
     """pace() must release the GIL: a paced worker can't stall the main thread.
 

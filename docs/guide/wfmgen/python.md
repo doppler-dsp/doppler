@@ -386,8 +386,10 @@ from doppler.wfm import Composer, SampleClock, StreamSink
 # Stream at the true 1 MS/s instead of as fast as possible. Requires a
 # nats-server reachable at the endpoint.
 comp = Composer(type="qpsk", sps=8, continuous=True)
-clk = SampleClock(fs=1e6)
-with StreamSink("nats://127.0.0.1:4222/iq") as sink:
+with (
+    SampleClock(fs=1e6) as clk,
+    StreamSink("nats://127.0.0.1:4222/iq") as sink,
+):
     while True:
         blk = comp.execute(4096)
         ts = clk.stamp()              # ideal ns timestamp of this block

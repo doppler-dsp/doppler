@@ -149,3 +149,7 @@ class SampleClock:
         released here, and a status the close function would report is not
         raised.
         """
+    def __enter__(self) -> SampleClock:
+        """Enter context; return self."""
+    def __exit__(self, *exc: Any) -> None:
+        """Exit context and close the handle."""

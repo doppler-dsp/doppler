@@ -13,6 +13,8 @@ handle_type     = "dp_sample_clock_t"
 header          = "doppler/timing/timing_core.h"
 package         = "wfm"
 type_name       = "SampleClock"
+# `with SampleClock (fs) as clk:` closes it, after an error too (#4268).
+context_manager = true
 init_fn         = "dp_sample_clock_init"
 # gh-794: publish the handle's pointer so a capture can be CONSTRUCTED over
 # this clock (its `clock` init-param is a gh-790 capsule param). A clock is

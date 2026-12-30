@@ -292,3 +292,25 @@ def test_methods_are_never_flagged_authored() -> None:
         gate.AUTHORED
         not in gate.face_flags({"m": [m]}, False, set())["m.X.step"]
     )
+
+
+def test_a_yields_section_documents_what_an_iterator_gives() -> None:
+    """numpydoc: what a loop is handed is ``Yields``, not ``Returns``.
+
+    Without either section the docstring is still incomplete, on the strict
+    bar and on the one for generated glue.
+    """
+    gate = _gate()
+    text = (
+        "Hand out chunks.\n\n{}\n------\nndarray\n    A chunk.\n\n>>> 1\n1\n"
+    )
+
+    for section, documented in (
+        ("Returns", True),
+        ("Yields", True),
+        ("Notes", False),
+    ):
+        doc = text.format(section)
+        full = gate.classify(doc, [], True, False) == gate.FULL
+        assert full is documented, section
+        assert gate.covered(doc, [], True, False, True) is documented, section

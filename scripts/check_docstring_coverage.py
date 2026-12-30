@@ -44,7 +44,8 @@ Classification (the strict per-surface verdict for authored surfaces)
 ---------------------------------------------------------------------
 FULL
     Summary line, a ``Parameters`` entry for every signature parameter, a
-    ``Returns`` section when the callable returns a value, and at least one
+    ``Returns`` section when the callable returns a value (``Yields`` when a
+    loop is handed them one by one), and at least one
     ``>>>`` doctest. Properties need only a non-empty docstring (they have no
     params/return to document).
 PARTIAL
@@ -169,6 +170,11 @@ def _param_documented(text: str, name: str) -> bool:
     return re.search(rf"(?m)^\s*{re.escape(name)}\s*:", text) is not None
 
 
+def _result_documented(text: str) -> bool:
+    """True with a numpy ``Returns``, or an iterator's ``Yields``, section."""
+    return "Returns" in text or "Yields" in text
+
+
 def classify(
     text: str | None, params: list[str], has_return: bool, is_property: bool
 ) -> str:
@@ -179,7 +185,7 @@ def classify(
         # Properties have no params/return; any real docstring is enough.
         return FULL
     has_params = "Parameters" in text
-    has_returns = "Returns" in text
+    has_returns = _result_documented(text)
     has_example = ">>>" in text
     all_params = all(_param_documented(text, p) for p in params)
 
@@ -228,7 +234,7 @@ def covered(
             and all(_param_documented(text, p) for p in params)
         )
     if has_return:
-        ok = ok and "Returns" in text
+        ok = ok and _result_documented(text)
     return ok
 
 

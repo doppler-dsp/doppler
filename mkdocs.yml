@@ -93,7 +93,8 @@ plugins:
   # A renamed page's old address forwards to the new one.
   - redirects:
       redirect_maps:
-        gallery/async-dsss-receiver-spec.md: gallery/async-dsss-receiver-415.md
+        gallery/async-dsss-receiver-spec.md: gallery/async-dsss-own-link.md
+        gallery/async-dsss-receiver-415.md: gallery/async-dsss-own-link.md
         design/async-receiver-frame.md: design/frames.md
         design/frame-description.md: design/frames.md
         design/payload-data-source.md: design/frames.md

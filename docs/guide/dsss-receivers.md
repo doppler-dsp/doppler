@@ -350,9 +350,8 @@ behind one `steps()` call for the continuous *asynchronous* waveform
 the carrier and its Doppler and leaves the symbols on the real axis; the
 demodulator behind it only finds the timing and decides. The carrier loop also
 aids the code loop, for coupled clock Doppler, and a binary flag says when the
-symbols are locked. See the gallery page
-[AsyncDsssReceiver: the CCSDS 415.1-B-1 forward link](../gallery/async-dsss-receiver-415.md)
-for an end-to-end decode through physically-coupled Doppler.
+symbols are locked. [A link of your own](../gallery/async-dsss-own-link.md)
+sets it up step by step for a link that is not CCSDS 415.
 
 The receiver reports one consistent picture by value through `status()`.
 It carries no timestamp: the caller owns the sample clock and stamps it.

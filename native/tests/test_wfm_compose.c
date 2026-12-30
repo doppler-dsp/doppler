@@ -5903,11 +5903,11 @@ main (void)
       dp_wfm_seq_t sync_gold = { 0 };
       sync_gold.kind         = DP_WFM_SEQ_GOLD;
       sync_gold.len          = 16u;
-      sync_gold.reg_bits     = 10u;
-      sync_gold.taps_a       = 934u;
-      sync_gold.seed_a       = 350u;
-      sync_gold.taps_b       = 567u;
-      sync_gold.seed_b       = 73u;
+      sync_gold.reg_bits     = DP_CCSDS_415_GOLD_STAGES;
+      sync_gold.taps_a       = DP_CCSDS_415_GOLD_TAPS_A;
+      sync_gold.seed_a       = DP_CCSDS_415_GOLD_SEED_A_TEST;
+      sync_gold.taps_b       = DP_CCSDS_415_GOLD_TAPS_B;
+      sync_gold.seed_b       = DP_CCSDS_415_GOLD_SEED_B;
       dp_wfm_frame_desc_t gfd;
       DP_REQUIRE (dp_wfm_source_common_frame (&g, &sync_gold, 0, &gfd) == 0);
       g.frame = &gfd;
@@ -5948,7 +5948,10 @@ main (void)
                                               sizeof gbits)
                   == gl.out_bits);
       static uint8_t   gwant[16];
-      dp_gold_state_t *gs = dp_gold_create (934u, 350u, 567u, 73u, 10u);
+      dp_gold_state_t *gs = dp_gold_create (
+          DP_CCSDS_415_GOLD_TAPS_A, DP_CCSDS_415_GOLD_SEED_A_TEST,
+          DP_CCSDS_415_GOLD_TAPS_B, DP_CCSDS_415_GOLD_SEED_B,
+          DP_CCSDS_415_GOLD_STAGES);
       DP_REQUIRE (gs != NULL);
       DP_REQUIRE (dp_gold_generate (gs, 16u, gwant, 16u) == 16u);
       dp_gold_destroy (gs);

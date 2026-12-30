@@ -766,7 +766,10 @@ main (int argc, char **argv)
 
   /* The CCSDS default Gold code, as wfm.Gold() makes it. */
   uint8_t          code[CODE_LEN];
-  dp_gold_state_t *gold = dp_gold_create (934, 350, 567, 73, 10);
+  dp_gold_state_t *gold = dp_gold_create (
+      DP_CCSDS_415_GOLD_TAPS_A, DP_CCSDS_415_GOLD_SEED_A_TEST,
+      DP_CCSDS_415_GOLD_TAPS_B, DP_CCSDS_415_GOLD_SEED_B,
+      DP_CCSDS_415_GOLD_STAGES);
   if (!gold || dp_gold_generate (gold, CODE_LEN, code, CODE_LEN) != CODE_LEN)
     {
       (void)fprintf (stderr, "bench_async_dsss_pool: gold failed\n");

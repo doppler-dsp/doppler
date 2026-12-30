@@ -17,6 +17,7 @@
 #include "dp_frame_test.h" /* dp_frame_geo -- the common frame, by name */
 #include "dp_test.h"
 
+#include "doppler/ccsds/ccsds_415.h"
 #include "doppler/dp_crc16.h"
 #include "doppler/gold/gold_core.h"
 #include "doppler/pn/pn_core.h"
@@ -562,7 +563,10 @@ test_field_text (void)
                     "each repetition is the SAME period, not a fresh draw");
 
     uint8_t          gt[64], gb[64];
-    dp_gold_state_t *g = dp_gold_create (934, 350, 567, 73, 10);
+    dp_gold_state_t *g = dp_gold_create (
+        DP_CCSDS_415_GOLD_TAPS_A, DP_CCSDS_415_GOLD_SEED_A_TEST,
+        DP_CCSDS_415_GOLD_TAPS_B, DP_CCSDS_415_GOLD_SEED_B,
+        DP_CCSDS_415_GOLD_STAGES);
     DP_REQUIRE (g != NULL);
     DP_REQUIRE (dp_gold_generate (g, 64, gt, 64) == 64);
     dp_gold_destroy (g);
@@ -2747,11 +2751,11 @@ main (void)
     dp_wfm_seq_t gold = { 0 };
     gold.kind         = DP_WFM_SEQ_GOLD;
     gold.len          = 64u;
-    gold.reg_bits     = 10u;
-    gold.taps_a       = 934u;
-    gold.seed_a       = 350u;
-    gold.taps_b       = 567u;
-    gold.seed_b       = 73u;
+    gold.reg_bits     = DP_CCSDS_415_GOLD_STAGES;
+    gold.taps_a       = DP_CCSDS_415_GOLD_TAPS_A;
+    gold.seed_a       = DP_CCSDS_415_GOLD_SEED_A_TEST;
+    gold.taps_b       = DP_CCSDS_415_GOLD_TAPS_B;
+    gold.seed_b       = DP_CCSDS_415_GOLD_SEED_B;
 
     dp_wfm_frame_desc_t d;
     memset (&d, 0, sizeof d);
@@ -2770,7 +2774,10 @@ main (void)
        satisfies just as well. That two independent sequences differ says
        nothing about WHICH sequence either one of them is. */
     static uint8_t   want_g[64];
-    dp_gold_state_t *g = dp_gold_create (934u, 350u, 567u, 73u, 10u);
+    dp_gold_state_t *g = dp_gold_create (
+        DP_CCSDS_415_GOLD_TAPS_A, DP_CCSDS_415_GOLD_SEED_A_TEST,
+        DP_CCSDS_415_GOLD_TAPS_B, DP_CCSDS_415_GOLD_SEED_B,
+        DP_CCSDS_415_GOLD_STAGES);
     DP_REQUIRE_MSG (g != NULL, "dp_gold_create");
     DP_REQUIRE (dp_gold_generate (g, 64u, want_g, 64u) == 64u);
     dp_gold_destroy (g);

@@ -1332,7 +1332,10 @@ main (void)
                                    { "2.8GHz", DP_CCSDS_415_FC_HI, 0 } };
   /* The CCSDS default Gold code, as wfm.Gold() makes it. */
   static uint8_t   gold[1023];
-  dp_gold_state_t *gs = dp_gold_create (934, 350, 567, 73, 10);
+  dp_gold_state_t *gs = dp_gold_create (
+      DP_CCSDS_415_GOLD_TAPS_A, DP_CCSDS_415_GOLD_SEED_A_TEST,
+      DP_CCSDS_415_GOLD_TAPS_B, DP_CCSDS_415_GOLD_SEED_B,
+      DP_CCSDS_415_GOLD_STAGES);
   if (!gs || dp_gold_generate (gs, 1023, gold, 1023) != 1023)
     return 1;
   dp_gold_destroy (gs);

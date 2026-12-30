@@ -69,6 +69,21 @@ extern "C"
 
 /** Chips a code period. */
 #define DP_CCSDS_415_SF 1023u
+/** The mission's Gold code comes out of dp_gold_create(), which takes these
+ *  five. Each mask's bit k is stage k+1. The generator is 415.0-G-1's, section
+ *  5.2.2.4 and Figure 5-1: two registers of ten stages. */
+#define DP_CCSDS_415_GOLD_STAGES 10u
+/** Register A's feedback taps, Figure 5-1: stages 2, 3, 6, 8, 9 and 10. */
+#define DP_CCSDS_415_GOLD_TAPS_A 934u
+/** Register B's feedback taps, Figure 5-1: stages 1, 2, 3, 5, 6 and 10. */
+#define DP_CCSDS_415_GOLD_TAPS_B 567u
+/** Register B's initial value, Figure 5-1: stages 1, 4 and 7. The same for
+ *  every mission. */
+#define DP_CCSDS_415_GOLD_SEED_B 73u
+/** Register A's initial value the point is tested with. It is the mission's
+ *  own, and this one is Figure 5-2's example: code number 365 of PN Code
+ *  Library Table 1. */
+#define DP_CCSDS_415_GOLD_SEED_A_TEST 350u
 /** The default capture rate, complex samples a second. The rate is the
  *  caller's, not the point's. */
 #define DP_CCSDS_415_FS 11e6

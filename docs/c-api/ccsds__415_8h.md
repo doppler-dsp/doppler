@@ -103,6 +103,11 @@ _The CCSDS 415.1-B-1 specification point the async DSSS receiver is specified fo
 | define  | [**DP\_CCSDS\_415\_FLOOR\_ESN0\_DB**](ccsds__415_8h.md#define-dp_ccsds_415_floor_esn0_db)  `4.0`<br> |
 | define  | [**DP\_CCSDS\_415\_FRAME\_SYM**](ccsds__415_8h.md#define-dp_ccsds_415_frame_sym)  `1000u`<br> |
 | define  | [**DP\_CCSDS\_415\_FS**](ccsds__415_8h.md#define-dp_ccsds_415_fs)  `11e6`<br> |
+| define  | [**DP\_CCSDS\_415\_GOLD\_SEED\_A\_TEST**](ccsds__415_8h.md#define-dp_ccsds_415_gold_seed_a_test)  `350u`<br> |
+| define  | [**DP\_CCSDS\_415\_GOLD\_SEED\_B**](ccsds__415_8h.md#define-dp_ccsds_415_gold_seed_b)  `73u`<br> |
+| define  | [**DP\_CCSDS\_415\_GOLD\_STAGES**](ccsds__415_8h.md#define-dp_ccsds_415_gold_stages)  `10u`<br> |
+| define  | [**DP\_CCSDS\_415\_GOLD\_TAPS\_A**](ccsds__415_8h.md#define-dp_ccsds_415_gold_taps_a)  `934u`<br> |
+| define  | [**DP\_CCSDS\_415\_GOLD\_TAPS\_B**](ccsds__415_8h.md#define-dp_ccsds_415_gold_taps_b)  `567u`<br> |
 | define  | [**DP\_CCSDS\_415\_LOCK\_S**](ccsds__415_8h.md#define-dp_ccsds_415_lock_s)  `20.0`<br> |
 | define  | [**DP\_CCSDS\_415\_RAW\_RATE\_PPM\_S**](ccsds__415_8h.md#define-dp_ccsds_415_raw_rate_ppm_s)  `0.607`<br> |
 | define  | [**DP\_CCSDS\_415\_RAW\_SPAN\_PPM**](ccsds__415_8h.md#define-dp_ccsds_415_raw_span_ppm)  `25.51`<br> |
@@ -508,6 +513,91 @@ Symbols a frame.
 
 
 The default capture rate, complex samples a second. The rate is the caller's, not the point's. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_CCSDS\_415\_GOLD\_SEED\_A\_TEST 
+
+```C++
+#define DP_CCSDS_415_GOLD_SEED_A_TEST `350u`
+```
+
+
+
+Register A's initial value the point is tested with. It is the mission's own, and this one is Figure 5-2's example: code number 365 of PN Code Library Table 1. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_CCSDS\_415\_GOLD\_SEED\_B 
+
+```C++
+#define DP_CCSDS_415_GOLD_SEED_B `73u`
+```
+
+
+
+Register B's initial value, Figure 5-1: stages 1, 4 and 7. The same for every mission. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_CCSDS\_415\_GOLD\_STAGES 
+
+```C++
+#define DP_CCSDS_415_GOLD_STAGES `10u`
+```
+
+
+
+The mission's Gold code comes out of [**dp\_gold\_create()**](gold__core_8h.md#function-dp_gold_create), which takes these five. Each mask's bit k is stage k+1. The generator is 415.0-G-1's, section 5.2.2.4 and Figure 5-1: two registers of ten stages. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_CCSDS\_415\_GOLD\_TAPS\_A 
+
+```C++
+#define DP_CCSDS_415_GOLD_TAPS_A `934u`
+```
+
+
+
+Register A's feedback taps, Figure 5-1: stages 2, 3, 6, 8, 9 and 10. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_CCSDS\_415\_GOLD\_TAPS\_B 
+
+```C++
+#define DP_CCSDS_415_GOLD_TAPS_B `567u`
+```
+
+
+
+Register B's feedback taps, Figure 5-1: stages 1, 2, 3, 5, 6 and 10. 
 
 
         

@@ -21,9 +21,9 @@
 #include "doppler/correlator/correlator_private.h"
 #include "doppler/dp_complex.h"
 #include "doppler/dp_tlm/dp_tlm_core.h"
-#include "doppler/gold/gold_core.h"
 #include "doppler/wfm/wfm_dsp.h"
 #include "dp_chunk_inv.h"
+#include "dp_dsss_test.h"
 #include "dp_preamble_test.h"
 #include "dp_rng_test.h"
 #include "dp_state_test.h"
@@ -6596,10 +6596,8 @@ main (void)
               < ACQ_SL_TOL_DB);
     dp_correlator_destroy (a);
 
-    uint8_t          gold[1023];
-    dp_gold_state_t *g = dp_gold_create (934, 350, 567, 73, 10);
-    dp_gold_generate (g, 1023, gold, 1023);
-    dp_gold_destroy (g);
+    uint8_t gold[1023];
+    dp_dsss_gold_1023 (gold);
     a = dp_xnn (dp_correlator_create_continuous (gold, 1023, 2.0 * 3.069e6,
                                                  3.069e6, 2700.0, 47.0, 5000.0,
                                                  1e-3, 0.9, 0, 1, 0.0));
@@ -6648,10 +6646,8 @@ main (void)
     DP_CHECK (dp_correlator_search_period (1023, INFINITY, 5.0e6) == 0);
     DP_CHECK (dp_correlator_search_period (1023, 11.0e6, INFINITY) == 0);
 
-    uint8_t          gold[1023];
-    dp_gold_state_t *g = dp_gold_create (934, 350, 567, 73, 10);
-    dp_gold_generate (g, 1023, gold, 1023);
-    dp_gold_destroy (g);
+    uint8_t gold[1023];
+    dp_dsss_gold_1023 (gold);
     const double cr = 5.0e6, n = 2048.0, fs = cr * n / 1023.0;
     DP_CHECK (dp_correlator_create_continuous (gold, 1023, 11.0e6, cr, 3000.0,
                                                60.0, 0.0, 1e-3, 0.9, 0, 1, 0.0)

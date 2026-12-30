@@ -11,6 +11,7 @@
 #include "doppler/dp_complex.h"
 #include "doppler/lo/lo_core.h"
 #include "doppler/resample/resample_core.h"
+#include "dp_chunk_inv.h"
 #include "dp_mf_test.h"
 #include "dp_rng_test.h"
 #include "dp_round_test.h"
@@ -965,6 +966,85 @@ test_telemetry_changes_nothing (void)
   return 0;
 }
 
+/* ── the output does not depend on how the input is cut (#1896) ──────────
+ * Byte for byte, on each kind of plan: halfbands, a Resampler, a compensated
+ * CIC, and the matched cascade.  The control forgets its past at each call,
+ * which is what a DDC that dropped its state would do, and has to fail. */
+typedef struct
+{
+  double rate;
+  int    compensate, matched;
+} ci_cfg_t;
+
+static void *
+ci_create (void *arg)
+{
+  const ci_cfg_t *c = arg;
+  return c->matched ? dp_ddc_create_matched (-0.1, c->rate, DP_RC_PULSE_RRC,
+                                             0.35, 8, 2.0, 1024)
+                    : dp_ddc_create (-0.1, c->rate, c->compensate);
+}
+
+static void
+ci_destroy (void *d)
+{
+  dp_ddc_destroy (d);
+}
+
+static size_t
+ci_process (void *d, const void *in, size_t n, void *out, size_t cap)
+{
+  return dp_ddc_execute (d, in, n, out, cap);
+}
+
+static size_t
+ci_process_forgets (void *d, const void *in, size_t n, void *out, size_t cap)
+{
+  dp_ddc_reset (d);
+  return dp_ddc_execute (d, in, n, out, cap);
+}
+
+static int
+test_output_does_not_depend_on_the_cut (void)
+{
+  enum
+  {
+    N = 20011
+  };
+  static ci_cfg_t cs[]
+      = { { 0.25, 0, 0 }, { 0.37, 0, 0 }, { 1.0 / 64, 1, 0 }, { 0.25, 0, 1 } };
+  float _Complex *x = malloc (N * sizeof *x);
+  DP_REQUIRE (x);
+  uint32_t st = 1;
+  for (size_t i = 0; i < N; i++)
+    {
+      const float re = (float)(dp_uni (&st) - 0.5);
+      const float im = (float)(dp_uni (&st) - 0.5);
+      x[i]           = CMPLXF (re, im);
+    }
+  for (size_t c = 0; c < sizeof cs / sizeof *cs; c++)
+    {
+      dp_ci_spec_t spec = {
+        .name     = "ddc",
+        .create   = ci_create,
+        .destroy  = ci_destroy,
+        .process  = ci_process,
+        .arg      = &cs[c],
+        .in_size  = sizeof *x,
+        .out_size = sizeof *x,
+        .out_cap  = N,
+      };
+      DP_CHECK (dp_chunk_invariance (&spec, x, N) == 0);
+
+      dp_ci_spec_t control = spec;
+      control.process      = ci_process_forgets;
+      control.quiet        = 1;
+      DP_CHECK (dp_chunk_invariance (&control, x, N) > 0);
+    }
+  free (x);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -990,6 +1070,7 @@ main (void)
   DP_CHECK (test_compensate_is_a_reject_key () == 0);
   DP_CHECK (test_pair_is_the_converters_pair () == 0);
   DP_CHECK (test_compensate_off_is_its_stages () == 0);
+  DP_CHECK (test_output_does_not_depend_on_the_cut () == 0);
 
   DP_TEST_END ("test_ddc_core");
 }

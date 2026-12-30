@@ -585,7 +585,7 @@ void dp_async_dsss_pool_end (
 
 
 
-[**dp\_async\_dsss\_receiver\_end()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_end) on each receiver that holds a signal, after the samples push() was still holding back. Read frames() once more after it. Every receiver is then free, and the counts go on; what is pushed next is searched afresh.
+[**dp\_async\_dsss\_receiver\_end()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_end) on each receiver that holds a signal, after the samples push() was still holding back. Read frames() once more after it. Every receiver is then free, and the counts go on; `released_lost` counts each signal this let go. What is pushed next is searched afresh, also when no receiver held a signal yet.
 
 
 

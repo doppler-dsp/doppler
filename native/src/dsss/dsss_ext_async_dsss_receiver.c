@@ -3489,7 +3489,7 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     "searches again, or with `reacquire` off stays lost until reset(), and\n"
     "the counts go on. The last symbols go to the frames only, not to the\n"
     "caller, and nothing of this is in the telemetry. When no signal is held\n"
-    "there is nothing to bring out.\n"
+    "there is nothing to bring out, and a search starts afresh.\n"
     "\n"
     "Examples\n"
     "--------\n"

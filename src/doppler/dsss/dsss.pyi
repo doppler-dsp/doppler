@@ -3061,7 +3061,7 @@ class AsyncDsssReceiver:
         searches again, or with `reacquire` off stays lost until reset(), and
         the counts go on. The last symbols go to the frames only, not to the
         caller, and nothing of this is in the telemetry. When no signal is held
-        there is nothing to bring out.
+        there is nothing to bring out, and a search starts afresh.
 
         Examples
         --------
@@ -4897,7 +4897,7 @@ class Ccsds415Receiver:
         searches again, or with `reacquire` off stays lost until reset(), and
         the counts go on. The last symbols go to the frames only, not to the
         caller, and nothing of this is in the telemetry. When no signal is held
-        there is nothing to bring out.
+        there is nothing to bring out, and a search starts afresh.
 
         Examples
         --------
@@ -6760,8 +6760,9 @@ class AsyncDsssPool:
 
         dp_async_dsss_receiver_end() on each receiver that holds a signal,
         after the samples push() was still holding back. Read frames() once
-        more after it. Every receiver is then free, and the counts go on; what
-        is pushed next is searched afresh.
+        more after it. Every receiver is then free, and the counts go on;
+        `released_lost` counts each signal this let go. What is pushed next is
+        searched afresh, also when no receiver held a signal yet.
 
         Examples
         --------
@@ -7122,7 +7123,7 @@ class AsyncDsssPool:
 
     @property
     def released_lost(self) -> int:
-        """Tracks that ended by the release rule."""
+        """Tracks that ended by the release rule, or by end()."""
 
     @property
     def released_duplicate(self) -> int:
@@ -7733,8 +7734,9 @@ class Ccsds415Pool:
 
         dp_async_dsss_receiver_end() on each receiver that holds a signal,
         after the samples push() was still holding back. Read frames() once
-        more after it. Every receiver is then free, and the counts go on; what
-        is pushed next is searched afresh.
+        more after it. Every receiver is then free, and the counts go on;
+        `released_lost` counts each signal this let go. What is pushed next is
+        searched afresh, also when no receiver held a signal yet.
 
         Examples
         --------
@@ -8093,7 +8095,7 @@ class Ccsds415Pool:
 
     @property
     def released_lost(self) -> int:
-        """Tracks that ended by the release rule."""
+        """Tracks that ended by the release rule, or by end()."""
 
     @property
     def released_duplicate(self) -> int:

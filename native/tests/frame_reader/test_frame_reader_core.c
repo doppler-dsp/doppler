@@ -717,6 +717,43 @@ test_end_in_a_frame (void)
   return 0;
 }
 
+/* What looks like a frame in the data of the one the input stops in is not
+   judged alone. A good one goes out, as it does before end(). */
+static int
+test_end_covers_its_data (void)
+{
+  static uint8_t           data[8 * DP_CCSDS_415_DATA_MAX];
+  static uint8_t           inner[LEAD + MAX415];
+  dp_frame_reader_state_t *r = reader_415 ();
+  DP_REQUIRE (r != NULL);
+  dp_ccsds_415_frame_cfg_t c = DP_CCSDS_415_FRAME_CFG_DEFAULTS;
+  const size_t             n
+      = dp_ccsds_415_period (&c, data, 2, inner, sizeof inner, NULL, NULL)
+        - LEAD;
+  DP_REQUIRE (n < 1000 && n + LEAD <= sizeof inner);
+  for (int wrong = 0; wrong < 2; wrong++)
+    for (int within = 0; within < 2; within++)
+      {
+        memset (data, 0, sizeof data);
+        memcpy (data + 1000, inner + LEAD, n);
+        data[1000 + HDR + 9] ^= (uint8_t)wrong;
+        n_s = 0;
+        if (within)
+          put_415 (DP_CCSDS_415_DATA_MAX, 0, 0, 0, data, NULL);
+        else /* the failing case: with no frame around it, it counts */
+          put (data, sizeof data, 0);
+        dp_frame_reader_reset (r);
+        (void)dp_frame_reader_push (r, S, 4000);
+        dp_frame_reader_end (r);
+        DP_CHECK (dp_frame_reader_get_good_frames (r) == (size_t)!wrong);
+        DP_CHECK_MSG (dp_frame_reader_get_bad_frames (r)
+                          == (size_t)(wrong && !within),
+                      "a marker in the data of a cut frame is no bad frame");
+      }
+  dp_frame_reader_destroy (r);
+  return 0;
+}
+
 /* Nothing carries over end(): no half marker, and no bad frame's span. */
 static int
 test_end_is_a_break (void)
@@ -1307,11 +1344,11 @@ main (void)
   if (test_known_frames () || test_bad_and_none () || test_inner_frame ()
       || test_at () || test_overlap () || test_good_end_only_grows ()
       || test_symbol_slip () || test_saved_before_the_last_bit ()
-      || test_end_in_a_frame () || test_end_is_a_break ()
-      || test_fixed_fields () || test_against_oracle ()
-      || test_shared_properties () || test_telemetry_frame ()
-      || test_uplink_frame () || test_uplink_randomizer ()
-      || test_unchecked_and_refused ())
+      || test_end_in_a_frame () || test_end_covers_its_data ()
+      || test_end_is_a_break () || test_fixed_fields ()
+      || test_against_oracle () || test_shared_properties ()
+      || test_telemetry_frame () || test_uplink_frame ()
+      || test_uplink_randomizer () || test_unchecked_and_refused ())
     return 1;
   DP_TEST_END ("frame_reader");
 }

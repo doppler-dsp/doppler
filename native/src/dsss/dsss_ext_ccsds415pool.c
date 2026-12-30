@@ -2142,7 +2142,7 @@ static PyGetSetDef Ccsds415Pool_getset[] = {
     "Input samples pushed since create or reset: the pool's shared clock.\n",
     NULL },
   { "released_lost", (getter)Ccsds415Pool_getprop_released_lost, NULL,
-    "Tracks that ended by the release rule.\n", NULL },
+    "Tracks that ended by the release rule, or by end().\n", NULL },
   { "released_duplicate", (getter)Ccsds415Pool_getprop_released_duplicate,
     NULL, "Duplicate holders it reset.\n", NULL },
   { "released_ghost", (getter)Ccsds415Pool_getprop_released_ghost, NULL,
@@ -2612,8 +2612,9 @@ static PyMethodDef Ccsds415PoolObj_methods[] = {
     "\n"
     "dp_async_dsss_receiver_end() on each receiver that holds a signal,\n"
     "after the samples push() was still holding back. Read frames() once\n"
-    "more after it. Every receiver is then free, and the counts go on; what\n"
-    "is pushed next is searched afresh.\n"
+    "more after it. Every receiver is then free, and the counts go on;\n"
+    "`released_lost` counts each signal this let go. What is pushed next is\n"
+    "searched afresh, also when no receiver held a signal yet.\n"
     "\n"
     "Examples\n"
     "--------\n"

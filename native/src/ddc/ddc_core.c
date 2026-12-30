@@ -157,12 +157,8 @@ dp_ddc_stages_value (const dp_ddc_state_t *s, size_t i)
 size_t
 dp_ddc_execute_max_out (dp_ddc_state_t *s, size_t x_len)
 {
-  /* gh-607: the binding sizes the output buffer to this per-call bound and
-     resizes down to the actual count. A DDC decimates (or passes at unity),
-     so the output never exceeds the input length — x_len is a safe upper
-     bound, matching the old n_in fallback exactly. */
-  (void)s;
-  return x_len;
+  /* The mix is one for one; the cascade decides. */
+  return dp_RateConverter_execute_max_out (s->rc, x_len);
 }
 
 /* The carrier mix multiplies every sample by the same scalar code in every
@@ -195,7 +191,8 @@ dp_ddc_execute (dp_ddc_state_t *s, const float _Complex *in, size_t n_in,
 size_t
 dp_ddc_execute_ctrl_max_out (dp_ddc_state_t *s, size_t x_len)
 {
-  /* Output never exceeds the input length (see dp_ddc_execute_max_out). */
+  /* Enough up to a rate of 1, the control added: the call does not say what
+     the control is. */
   (void)s;
   return x_len;
 }

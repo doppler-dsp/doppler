@@ -575,7 +575,7 @@ size_t dp_ddc_execute_ctrl_max_out (
 
 
 
-Same bound as [**dp\_ddc\_execute\_max\_out()**](ddc__core_8h.md#function-dp_ddc_execute_max_out): the binding sizes its output buffer from it and resizes down to the actual count.
+Room for a block whose rate, the control added, is 1 or less. Above that a call can owe more than this and stops there, so split the block or, in C, pass a larger buffer.
 
 
 
@@ -905,7 +905,7 @@ size_t dp_ddc_execute_max_out (
 
 
 
-A DDC decimates (or passes at unity), so the output never exceeds the input length: returns x\_len. The binding sizes the output buffer to this per-call bound and resizes down to the actual count (gh-607).
+The mix gives one sample for each it takes, so this is what the cascade answers, [**dp\_RateConverter\_execute\_max\_out()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_max_out), below, at and above rate 1. It holds for any block of up to `x_len` samples whatever came before it, so one buffer serves a whole stream.
 
 
 
@@ -920,7 +920,7 @@ A DDC decimates (or passes at unity), so the output never exceeds the input leng
 
 **Returns:**
 
-x\_len (a safe upper bound on the produced samples). 
+Room for that call's output, in samples; 0 for 0. 
 
 
 

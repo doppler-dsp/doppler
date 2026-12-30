@@ -968,8 +968,11 @@ test_telemetry_changes_nothing (void)
 
 /* ── the output does not depend on how the input is cut (#1896) ──────────
  * Byte for byte, on each kind of plan: halfbands, a Resampler, a compensated
- * CIC, and the matched cascade.  The control forgets its past at each call,
- * which is what a DDC that dropped its state would do, and has to fail. */
+ * CIC, and the matched cascade, and at and above rate 1.  The control forgets
+ * its past at each call, which is what a DDC that dropped its state would do,
+ * and has to fail.  Every call gets exactly the room dp_ddc_execute_max_out()
+ * asks for, and the whole call's count is held to the rate, so a call that
+ * stops early is seen: rate 4 owes 80,044 samples in one call. */
 typedef struct
 {
   double rate;
@@ -994,14 +997,15 @@ ci_destroy (void *d)
 static size_t
 ci_process (void *d, const void *in, size_t n, void *out, size_t cap)
 {
-  return dp_ddc_execute (d, in, n, out, cap);
+  const size_t room = dp_ddc_execute_max_out (d, n);
+  return dp_ddc_execute (d, in, n, out, room < cap ? room : cap);
 }
 
 static size_t
 ci_process_forgets (void *d, const void *in, size_t n, void *out, size_t cap)
 {
   dp_ddc_reset (d);
-  return dp_ddc_execute (d, in, n, out, cap);
+  return ci_process (d, in, n, out, cap);
 }
 
 static int
@@ -1009,10 +1013,14 @@ test_output_does_not_depend_on_the_cut (void)
 {
   enum
   {
-    N = 20011
+    N   = 20011,
+    CAP = 4 * N + 64
   };
   static ci_cfg_t cs[]
-      = { { 0.25, 0, 0 }, { 0.37, 0, 0 }, { 1.0 / 64, 1, 0 }, { 0.25, 0, 1 } };
+      = { { 0.25, 0, 0 },  { 0.37, 0, 0 },  { 1.0 / 64, 1, 0 }, { 0.25, 0, 1 },
+          { 1.0, 0, 0 },   { 1.711, 0, 0 }, { 4.0, 0, 0 },      { 1.0, 0, 1 },
+          { 1.711, 0, 1 }, { 4.0, 0, 1 } };
+  static float _Complex y[CAP];
   float _Complex *x = malloc (N * sizeof *x);
   DP_REQUIRE (x);
   uint32_t st = 1;
@@ -1024,6 +1032,13 @@ test_output_does_not_depend_on_the_cut (void)
     }
   for (size_t c = 0; c < sizeof cs / sizeof *cs; c++)
     {
+      dp_ddc_state_t *d = ci_create (&cs[c]);
+      DP_REQUIRE (d);
+      DP_CHECK (dp_ddc_execute_max_out (d, 0) == 0);
+      const size_t whole = ci_process (d, x, N, y, CAP);
+      DP_CHECK (fabs ((double)whole - cs[c].rate * N) <= 2.0);
+      dp_ddc_destroy (d);
+
       dp_ci_spec_t spec = {
         .name     = "ddc",
         .create   = ci_create,
@@ -1032,7 +1047,7 @@ test_output_does_not_depend_on_the_cut (void)
         .arg      = &cs[c],
         .in_size  = sizeof *x,
         .out_size = sizeof *x,
-        .out_cap  = N,
+        .out_cap  = CAP,
       };
       DP_CHECK (dp_chunk_invariance (&spec, x, N) == 0);
 

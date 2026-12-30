@@ -59,7 +59,11 @@ CIC. It is linear-phase, so it moves the output later by its centre, which
 in input samples counted from create or reset. A plan with no CIC is the
 same either way.
 
-**Best for:** prototype, any decimation rate, single-stage simplicity.
+The mix gives one sample for each it takes, so a rate above 1 needs nothing
+of its own: the RateConverter interpolates, and `dp_ddc_execute_max_out()`
+passes on what the RateConverter answers for the block's length.
+
+**Best for:** prototype, any rate, single-stage simplicity.
 
 ## Architecture B — Halfband → DDC (complex input)
 

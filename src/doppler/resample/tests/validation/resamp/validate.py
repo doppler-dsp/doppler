@@ -34,6 +34,7 @@ from pathlib import Path
 
 import numpy as np
 
+from doppler.ddc import DDC
 from doppler.impairment import DopplerChannel
 from doppler.measure import ToneMeasure, dp_coherent_freq
 from doppler.resample import RateConverter, Resampler
@@ -652,7 +653,8 @@ def characterise() -> Data:
     R.md()
     x = np.random.default_rng(2660).normal(size=(70_001, 2))
     x = x.astype(np.float32).view(np.complex64).ravel()
-    for cls in (Resampler, RateConverter):
+    for cls in (Resampler, RateConverter, partial(DDC, -0.1)):
+        name = getattr(cls, "func", cls).__name__
         for rate in (0.1, 0.37, 1.0, 1.711, 4.0):
             ref = cls(rate)
             small = np.concatenate(
@@ -666,7 +668,7 @@ def characterise() -> Data:
             y = [r.execute(b, out=out).copy() for b in (x[:half], x[half:])]
             same = np.array_equal(np.concatenate(y), small)
             same = same and np.array_equal(cls(rate).execute(x), small)
-            d.room.append((cls.__name__, rate, room, len(y[0]), same))
+            d.room.append((name, rate, room, len(y[0]), same))
     R.table(
         [
             "class",
@@ -1096,7 +1098,7 @@ def limits(d: Data) -> None:
         all(ok for _, ok in d.roundtrip),
         "Serialized state resumes a split stream bit-exactly at every rate",
     )
-    for name in ("Resampler", "RateConverter"):
+    for name in ("Resampler", "RateConverter", "DDC"):
         mine = [row for row in d.room if row[0] == name]
         R.limit(
             all(same and n <= m <= n + 2 for _, _, m, n, same in mine),

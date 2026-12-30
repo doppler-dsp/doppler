@@ -699,13 +699,14 @@ bool dp_ddc_get_clipped(const dp_ddc_state_t *state);
   /**
    * @brief Maximum output samples one execute() of x_len inputs can produce.
    *
-   * A DDC decimates (or passes at unity), so the output never exceeds the
-   * input length: returns x_len. The binding sizes the output buffer to this
-   * per-call bound and resizes down to the actual count (gh-607).
+   * The mix gives one sample for each it takes, so this is what the cascade
+   * answers, dp_RateConverter_execute_max_out(), below, at and above rate 1.
+   * It holds for any block of up to @p x_len samples whatever came before it,
+   * so one buffer serves a whole stream.
    *
    * @param state  Must be non-NULL.
    * @param x_len  Number of input samples the matching execute() call sees.
-   * @return       x_len (a safe upper bound on the produced samples).
+   * @return       Room for that call's output, in samples; 0 for 0.
    */
 size_t dp_ddc_execute_max_out(dp_ddc_state_t *state, size_t x_len);
 
@@ -768,8 +769,9 @@ size_t dp_ddc_execute_max_out(dp_ddc_state_t *state, size_t x_len);
    * @brief Maximum output samples one execute_ctrl() of x_len inputs can
    *        produce.
    *
-   * Same bound as dp_ddc_execute_max_out(): the binding sizes its output
-   * buffer from it and resizes down to the actual count.
+   * Room for a block whose rate, the control added, is 1 or less. Above
+   * that a call can owe more than this and stops there, so split the block
+   * or, in C, pass a larger buffer.
    *
    * @param state  Unused; may be any instance.
    * @param x_len  Number of input samples the matching call sees.

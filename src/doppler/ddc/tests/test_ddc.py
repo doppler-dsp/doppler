@@ -83,6 +83,25 @@ class TestDdcExecute:
         y = ddc.execute(x)
         assert len(y) == 512
 
+    @pytest.mark.parametrize("cls", [DDC, MatchedDDC])
+    @pytest.mark.parametrize("rate", [1.0, 1.711, 4.0])
+    def test_whole_against_blocks(self, cls, rate):
+        """One call owes what the blocks give, above rate 1 as below it:
+        300,001 samples at 1.711 are 513,302, and stopped at 300,001."""
+        n = 300_001
+        rng = np.random.default_rng(2660)
+        x = rng.standard_normal(2 * n, np.float32).view(np.complex64)
+        whole = cls(-0.1, rate).execute(x)
+        assert abs(len(whole) - n * rate) <= 2
+        for size in (777, 65_536):
+            ddc = cls(-0.1, rate)
+            out = np.empty(ddc.execute_max_out(size), np.complex64)
+            parts = [
+                ddc.execute(x[i : i + size], out=out).copy()
+                for i in range(0, n, size)
+            ]
+            np.testing.assert_array_equal(np.concatenate(parts), whole)
+
 
 # ------------------------------------------------------------------ #
 # Frequency tuning                                                     #

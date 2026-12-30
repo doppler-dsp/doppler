@@ -4283,6 +4283,42 @@ unit = "bin"
 definition = "Forward 2-D transform of a 64 x 128 complex double (cf64) grid by dp_fft2d_execute_cf64, out of place; one bin per input sample."
 samples = 1
 
+["c:fft2d::new_rows[4 of 64x64]"]
+name = "4 new rows of a 64 x 64 grid, the rows alone"
+unit = "sample"
+definition = "The 4 new rows of a 64 x 64 complex float grid, transformed by one dp_fft_execute_many_cf32 call, 64 calls a timing; throughput counts the 256 input samples a call brings."
+samples = 1
+
+["c:fft2d::new_rows_cols[4 of 64x64]"]
+name = "4 new rows of a 64 x 64 grid, then every column"
+unit = "sample"
+definition = "The 4 new rows of a 64 x 64 complex float grid transformed by one dp_fft_execute_many_cf32 call, the other 60 kept as they were transformed before, then all 64 columns by another: the 2-D transform brought up to date, 64 calls a timing; throughput counts the 256 input samples a call brings."
+samples = 1
+
+["c:fft2d::new_rows_grid[4 of 64x64]"]
+name = "4 new rows of a 64 x 64 grid, the whole grid again"
+unit = "sample"
+definition = "The whole 64 x 64 complex float grid transformed again by dp_fft2d_execute_cf32 for 4 new rows, 64 calls a timing: what new_rows_cols saves; throughput counts the 256 input samples a call brings, not the grid's 4096."
+samples = 1
+
+["c:fft2d::new_rows[4 of 64x128]"]
+name = "4 new rows of a 64 x 128 grid, the rows alone"
+unit = "sample"
+definition = "The 4 new rows of a 64 x 128 complex float grid, transformed by one dp_fft_execute_many_cf32 call, 64 calls a timing; throughput counts the 512 input samples a call brings."
+samples = 1
+
+["c:fft2d::new_rows_cols[4 of 64x128]"]
+name = "4 new rows of a 64 x 128 grid, then every column"
+unit = "sample"
+definition = "The 4 new rows of a 64 x 128 complex float grid transformed by one dp_fft_execute_many_cf32 call, the other 60 kept as they were transformed before, then all 128 columns by another: the 2-D transform brought up to date, 64 calls a timing; throughput counts the 512 input samples a call brings."
+samples = 1
+
+["c:fft2d::new_rows_grid[4 of 64x128]"]
+name = "4 new rows of a 64 x 128 grid, the whole grid again"
+unit = "sample"
+definition = "The whole 64 x 128 complex float grid transformed again by dp_fft2d_execute_cf32 for 4 new rows, 64 calls a timing: what new_rows_cols saves; throughput counts the 512 input samples a call brings, not the grid's 8192."
+samples = 1
+
 ["py:fft::test_bench_execute_many_window[rows]"]
 name = "FFT of the 64 rows of a 64 x 128 window, one batched call, from Python"
 unit = "sample"

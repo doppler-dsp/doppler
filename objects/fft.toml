@@ -1,5 +1,7 @@
 [fft]
 fragment = "generated"
+create_error = "ValueError"
+create_error_message = "FFT: n must be at least 1 and small enough to fit in memory"
 arg_type = "float _Complex"
 return_type = "float _Complex"
 mutable = "false"

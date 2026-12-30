@@ -106,7 +106,11 @@ SpecanObj_init (SpecanObject *self, PyObject *args, PyObject *kwds)
                                    offset_db, full_scale, bits, navg);
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_MemoryError, "dp_specan_create returned NULL");
+      PyErr_SetString (PyExc_ValueError,
+                       "Specan: fs must be above 0 and finite, span and rbw "
+                       "at least 0 (0 lets the analyzer choose), navg at "
+                       "least 1, bits at most 64, and full_scale above 0 "
+                       "unless bits sets it");
       return -1;
     }
   return 0;
@@ -798,6 +802,15 @@ static PyTypeObject SpecanObjType = {
     "    PSD core (the single source of truth for the dBFS reference).\n"
     "navg : int, default 1\n"
     "    Segments averaged per emitted frame (>= 1).\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If construction fails. The exception message is ``Specan: fs must "
+    "be\n"
+    "    above 0 and finite, span and rbw at least 0 (0 lets the analyzer\n"
+    "    choose), navg at least 1, bits at most 64, and full_scale above 0\n"
+    "    unless bits sets it``.\n"
     "\n"
     "Notes\n"
     "-----\n"

@@ -7,6 +7,8 @@ no_step = "true"
 class_name = "CIC"
 serializable = "true"
 fragment = "generated"
+create_error = "ValueError"
+create_error_message = "CIC: R must be a power of two from 2 to 2048; for any other ratio use RateConverter"
 
 [[cic.init_params]]
 name = "R"

@@ -75,7 +75,9 @@ FFTObj_init (FFTObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_fft_create (n, sign, nthreads);
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_MemoryError, "dp_fft_create returned NULL");
+      PyErr_SetString (PyExc_ValueError,
+                       "FFT: n must be at least 1 and small enough to fit in "
+                       "memory");
       return -1;
     }
   return 0;
@@ -1480,6 +1482,12 @@ static PyTypeObject FFTObjType = {
     "    built is dropped, never a failed create; threads says how many "
     "there\n"
     "    are.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If construction fails. The exception message is ``FFT: n must be at\n"
+    "    least 1 and small enough to fit in memory``.\n"
     "\n"
     "Examples\n"
     "--------\n"

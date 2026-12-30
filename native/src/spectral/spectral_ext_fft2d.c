@@ -97,7 +97,9 @@ FFT2DObj_init (FFT2DObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_fft2d_create (ny, nx, sign, nthreads);
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_MemoryError, "dp_fft2d_create returned NULL");
+      PyErr_SetString (PyExc_ValueError,
+                       "FFT2D: ny and nx must each be at least 1, and ny * "
+                       "nx small enough to fit in memory");
       return -1;
     }
   return 0;
@@ -1359,6 +1361,13 @@ static PyTypeObject FFT2DObjType = {
     "0\n"
     "    every usable processor. A worker whose plans cannot be built is\n"
     "    dropped, never a failed create; threads says how many there are.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If construction fails. The exception message is ``FFT2D: ny and nx "
+    "must\n"
+    "    each be at least 1, and ny * nx small enough to fit in memory``.\n"
     "\n"
     "Examples\n"
     "--------\n"

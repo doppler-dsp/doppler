@@ -51,6 +51,14 @@ class Specan:
     navg : int, default 1
         Segments averaged per emitted frame (>= 1).
 
+    Raises
+    ------
+    ValueError
+        If construction fails. The exception message is ``Specan: fs must be
+        above 0 and finite, span and rbw at least 0 (0 lets the analyzer
+        choose), navg at least 1, bits at most 64, and full_scale above 0
+        unless bits sets it``.
+
     Notes
     -----
     Argument order keeps the required parameters (fs, span, rbw) first,

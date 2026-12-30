@@ -352,6 +352,14 @@ class ToneMeasure:
     dc_guard : int, default 0
         Extra bins excluded beyond L around DC.
 
+    Raises
+    ------
+    ValueError
+        If construction fails. The exception message is ``ToneMeasure: n must
+        be at least 2 samples, fs above 0 (leave it at 1.0 to read frequencies
+        in cycles a sample), bits at most 64, and full_scale above 0 unless
+        bits sets it``.
+
     Notes
     -----
     Caller must dp_tonemeas_destroy() when done.
@@ -655,6 +663,14 @@ class NPRMeasure:
         Explicit sidelobe/dynamic-range target (dB); used when > 0, else
         derived from bits.
 
+    Raises
+    ------
+    ValueError
+        If construction fails. The exception message is ``NPRMeasure: n must be
+        at least 2 samples, fs above 0 (leave it at 1.0 to read frequencies in
+        cycles a sample), bits at most 64, and full_scale above 0 unless bits
+        sets it``.
+
     Examples
     --------
     Create with defaults:
@@ -879,6 +895,14 @@ class IMDMeasure:
     dynamic_range_db : float, default 0.0
         Explicit sidelobe/dynamic-range target (dB); used when > 0, else
         derived from bits.
+
+    Raises
+    ------
+    ValueError
+        If construction fails. The exception message is ``IMDMeasure: n must be
+        at least 2 samples, fs above 0 (leave it at 1.0 to read frequencies in
+        cycles a sample), bits at most 64, and full_scale above 0 unless bits
+        sets it``.
 
     Examples
     --------

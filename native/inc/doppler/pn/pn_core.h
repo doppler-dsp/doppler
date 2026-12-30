@@ -232,7 +232,7 @@ dp_pn_state_t *dp_pn_create(uint64_t poly, uint64_t seed, uint32_t length, int l
  * Both Galois and Fibonacci realizations share the same primitive polynomial
  * and therefore the same period; they differ only in chip ordering/phase.
  * Leave ``poly`` at 0 and the maximal-length polynomial for ``length`` is
- * used, so ``PN(seed=1, length=7)`` is the 127-chip m-sequence.
+ * used, so ``PN(length=7)`` is the 127-chip m-sequence.
  *
  * @param poly  Galois feedback tap polynomial (right-shift convention).
  *              The LSB is the tap at position 0 (always 1 for a primitive
@@ -243,7 +243,7 @@ dp_pn_state_t *dp_pn_create(uint64_t poly, uint64_t seed, uint32_t length, int l
  * @param seed  Initial LFSR register state; must be non-zero WITHIN the
  *              register, `seed & dp_pn_register_mask (length)` -- the all-zero
  *              state is a fixed point, and a seed that masks to it (128 on
- *              7 bits) is refused like 0.
+ *              7 bits) is refused like 0. Python's default is 1.
  * @param length  Register width in bits, 1..64. The sequence period is
  *              2^length - 1 for a primitive polynomial.
  * @param lfsr  Realization: DP_PN_GALOIS (0, default) or DP_PN_FIBONACCI (1).
@@ -260,7 +260,7 @@ dp_pn_state_t *dp_pn_create(uint64_t poly, uint64_t seed, uint32_t length, int l
  * dtype('uint8')
  * >>> int(chips.sum())   # 64 ones per MLS period (2^(n-1))
  * 64
- * >>> int(PN(seed=1, length=7).generate(127).sum())
+ * >>> int(PN(length=7).generate(127).sum())
  * 64
  * @endcode
  */

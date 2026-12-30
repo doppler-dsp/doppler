@@ -432,7 +432,7 @@ synth = Synth(
     sps=2,
     data_code=code.tobytes(),
     symbol_rate=symbols,
-    data=PN(seed=1, length=15).generate(400).tobytes(),
+    data=PN(length=15).generate(400).tobytes(),
 )
 x = AWGN(seed=2, amplitude=1.0).generate(600_000)
 x[100_000:] += synth.steps(500_000)  # a signal from sample 100,000 on

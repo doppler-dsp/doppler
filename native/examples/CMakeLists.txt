@@ -16,7 +16,7 @@ foreach(_ex nco_demo fir_demo hbdecim_demo fft_demo fft_many_demo agc_demo corr_
              state_filter_kalman_demo ofdm_demo crc_demo ratesync_demo
              symbol_timing_estimator_demo cellular_downlink_demo
               lock_combine_demo error_rate_demo bch_demo sync_finder_demo
-              ccsds_uplink_demo)
+              ccsds_uplink_demo chunking_demo)
     add_executable(${_ex} ${_ex}.c)
     target_include_directories(${_ex} PRIVATE
         ${CMAKE_SOURCE_DIR}/native/inc

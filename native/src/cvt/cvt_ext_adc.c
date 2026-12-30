@@ -52,7 +52,9 @@ ADCObj_init (ADCObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_adc_create (bits, dbfs, dithering);
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_MemoryError, "dp_adc_create returned NULL");
+      PyErr_SetString (PyExc_ValueError,
+                       "ADC: bits must be 1 to 64 (16 is the default), and "
+                       "dithering False or True");
       return -1;
     }
   return 0;
@@ -515,6 +517,13 @@ static PyTypeObject ADCObjType = {
     "dithering : int, default 0\n"
     "    0 = no dither (default); positive = TPDF dither before rounding. A\n"
     "    negative value is rejected (NULL).\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If construction fails. The exception message is ``ADC: bits must be "
+    "1\n"
+    "    to 64 (16 is the default), and dithering False or True``.\n"
     "\n"
     "Examples\n"
     "--------\n"

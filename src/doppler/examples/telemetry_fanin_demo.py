@@ -91,7 +91,7 @@ def _mseq31():
     of a generator the library already owns. Checked rather than trusted:
     its off-peak autocorrelation is -1 at every one of the 30 non-zero lags.
     """
-    return PN(length=5, seed=1).generate(31)
+    return PN(length=5).generate(31)
 
 
 def main(out_path="telemetry_fanin_demo.png"):

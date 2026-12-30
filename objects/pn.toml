@@ -13,6 +13,8 @@ serializable = "true"
 # so a Rust or C caller gets PN(length=7) the same as Python does.
 create_fn = "dp_pn_create_mls"
 fragment = "generated"
+create_error = "ValueError"
+create_error_message = "PN: give length, 1 to 64: PN(length=7) is a maximal-length code of 127 chips. Leave seed out, or give one with a bit set in its low `length` bits"
 
 [[pn.init_params]]
 name = "poly"
@@ -25,7 +27,7 @@ default = "0"
 [[pn.init_params]]
 name = "seed"
 type = "uint64_t"
-default = "0"
+default = "1"
 
 [[pn.init_params]]
 name = "length"

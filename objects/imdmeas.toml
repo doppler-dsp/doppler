@@ -13,6 +13,8 @@ no_step = "true"
 class_name = "IMDMeasure"
 depends_on = ["fft_core", "spectral_core", "psd_core", "acc_trace_core"]
 fragment = "generated"
+create_error = "ValueError"
+create_error_message = "IMDMeasure: n must be at least 2 samples, fs above 0 (leave it at 1.0 to read frequencies in cycles a sample), bits at most 64, and full_scale above 0 unless bits sets it"
 
 [[imdmeas.init_params]]
 name = "n"

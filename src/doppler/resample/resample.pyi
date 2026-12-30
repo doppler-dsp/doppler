@@ -885,6 +885,12 @@ class CIC:
         Decimation ratio. Must be a power of two from 2 to DP_CIC_R_MAX.
         Returns NULL for R=0, non-power-of-two, or a ratio above that cap.
 
+    Raises
+    ------
+    ValueError
+        If construction fails. The exception message is ``CIC: R must be a
+        power of two from 2 to 2048; for any other ratio use RateConverter``.
+
     Examples
     --------
     >>> from doppler.resample import CIC

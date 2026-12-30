@@ -568,7 +568,7 @@ sent = Synth(
     sps=2,
     data_code=code.tobytes(),
     symbol_rate=2700.0,
-    data=PN(seed=1, length=15).generate(2000).tobytes(),
+    data=PN(length=15).generate(2000).tobytes(),
 ).steps(4_000_000)
 heard = DopplerChannel(fs=fs, carrier_hz=fc, doppler_ppm=5.0).execute(sent)
 heard = heard + AWGN(seed=2, amplitude=1.0).generate(len(heard))

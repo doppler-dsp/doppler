@@ -75,6 +75,17 @@ def test_64bit_fibonacci_runs():
     assert 0.45 < chips.mean() < 0.55
 
 
+@pytest.mark.parametrize("lfsr", ["galois", "fibonacci"])
+@pytest.mark.parametrize("n", [2, 7, 9, 15])
+def test_a_length_is_enough(n, lfsr):
+    """Without a seed the register starts at 1, for either realization."""
+    n_chips = (1 << n) - 1
+    chips = np.asarray(PN(length=n, lfsr=lfsr).generate(n_chips))
+    seeded = PN(seed=1, length=n, lfsr=lfsr)
+    assert np.array_equal(chips, np.asarray(seeded.generate(n_chips)))
+    assert int(chips.sum()) == 1 << (n - 1)
+
+
 def test_short_length_does_not_autoselect():
     """poly=0 auto-select is guarded to length >= 2 (the MLS table starts at
     n=2). A length-1 register must not reach into the table and must not

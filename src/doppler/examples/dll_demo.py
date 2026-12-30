@@ -46,7 +46,7 @@ BN = 0.02
 # and +3. A DLL discriminator reads that sidelobe structure directly, so a
 # random code was quietly handing this demo a worse S-curve than any real
 # spreading code would have.
-code = PN(length=7, seed=1).generate(SF)
+code = PN(length=7).generate(SF)
 csign = np.where(code & 1, -1.0, 1.0)
 
 # Carrier-wiped PN-spread BPSK whose chip clock runs (1 + DELTA) fast, with

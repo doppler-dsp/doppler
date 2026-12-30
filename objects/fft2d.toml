@@ -7,6 +7,8 @@ no_step = "true"
 class_name = "FFT2D"
 depends_on = ["fft_core"]
 fragment = "generated"
+create_error = "ValueError"
+create_error_message = "FFT2D: ny and nx must each be at least 1, and ny * nx small enough to fit in memory"
 
 [[fft2d.init_params]]
 name = "ny"

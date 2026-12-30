@@ -44,16 +44,14 @@ def test_destroy():
 
 
 def test_construction_invalid():
-    # Matches PN's own convention (see CLAUDE.md's "Known post-apply
-    # patches"): an invalid constructor arg maps to dp_gold_create() -> NULL,
-    # surfaced as MemoryError by the generated binding.
-    with pytest.raises(MemoryError):
+    # A bad argument is a ValueError that says what to give.
+    with pytest.raises(ValueError, match="Gold: length must"):
         Gold(seed_a=0)
-    with pytest.raises(MemoryError):
+    with pytest.raises(ValueError, match="Gold: length must"):
         Gold(seed_b=0)
-    with pytest.raises(MemoryError):
+    with pytest.raises(ValueError, match="Gold: length must"):
         Gold(length=0)
-    with pytest.raises(MemoryError):
+    with pytest.raises(ValueError, match="Gold: length must"):
         Gold(length=65)
 
 

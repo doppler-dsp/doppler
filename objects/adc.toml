@@ -33,6 +33,8 @@ impl = """
 """
 serializable = "true"
 fragment = "generated"
+create_error = "ValueError"
+create_error_message = "ADC: bits must be 1 to 64 (16 is the default), and dithering False or True"
 
 [[adc.init_params]]
 name = "bits"

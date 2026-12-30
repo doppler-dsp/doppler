@@ -65,7 +65,7 @@ _PN component API._ [More...](#detailed-description)
 | Type | Name |
 | ---: | :--- |
 |  [**dp\_pn\_state\_t**](structdp__pn__state__t.md) \* | [**dp\_pn\_create**](#function-dp_pn_create) (uint64\_t poly, uint64\_t seed, uint32\_t length, int lfsr) <br>_Allocate and initialise a maximal-length-sequence LFSR. The register is seeded from_ `seed` _and will produce a pseudo-random binary sequence with period 2^length - 1 for any primitive_`poly` _. Both Galois and Fibonacci realizations share the same primitive polynomial and therefore the same period; they differ only in chip ordering/phase._ |
-|  [**dp\_pn\_state\_t**](structdp__pn__state__t.md) \* | [**dp\_pn\_create\_mls**](#function-dp_pn_create_mls) (uint64\_t poly, uint64\_t seed, uint32\_t length, int lfsr) <br>_Allocate and initialise a maximal-length-sequence LFSR. The register is seeded from_ `seed` _and will produce a pseudo-random binary sequence with period 2^length - 1 for any primitive_`poly` _. Both Galois and Fibonacci realizations share the same primitive polynomial and therefore the same period; they differ only in chip ordering/phase. Leave_`poly` _at 0 and the maximal-length polynomial for_`length` _is used, so_`PN(seed=1, length=7)` _is the 127-chip m-sequence._ |
+|  [**dp\_pn\_state\_t**](structdp__pn__state__t.md) \* | [**dp\_pn\_create\_mls**](#function-dp_pn_create_mls) (uint64\_t poly, uint64\_t seed, uint32\_t length, int lfsr) <br>_Allocate and initialise a maximal-length-sequence LFSR. The register is seeded from_ `seed` _and will produce a pseudo-random binary sequence with period 2^length - 1 for any primitive_`poly` _. Both Galois and Fibonacci realizations share the same primitive polynomial and therefore the same period; they differ only in chip ordering/phase. Leave_`poly` _at 0 and the maximal-length polynomial for_`length` _is used, so_`PN(length=7)` _is the 127-chip m-sequence._ |
 |  void | [**dp\_pn\_destroy**](#function-dp_pn_destroy) ([**dp\_pn\_state\_t**](structdp__pn__state__t.md) \* state) <br>_Destroy a pn instance and release all memory. Idempotent when_ `state` _is NULL; safe to call at any point in the lifecycle. After return the pointer is dangling — do not dereference it._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_pn\_fits\_register**](#function-dp_pn_fits_register) (uint64\_t v, uint32\_t n) <br>_Non-zero when_ `v` _fits a register of_`n` _bits: no bit at or above bit_`n` _._ |
 |  size\_t | [**dp\_pn\_generate**](#function-dp_pn_generate) ([**dp\_pn\_state\_t**](structdp__pn__state__t.md) \* state, size\_t n, uint8\_t \* out, size\_t max\_out) <br>_Generate_ `n` _chips into_`out` _and advance the LFSR by_`n` _positions. Each element of_`out` _is 0 or 1. Requesting more than one MLS period is valid — the sequence simply wraps around. The Python binding returns a zero-copy NumPy uint8 view over a pre-allocated buffer; copy the result before calling generate again if you need a snapshot._ |
@@ -214,7 +214,7 @@ dtype('uint8')
 
 ### function dp\_pn\_create\_mls 
 
-_Allocate and initialise a maximal-length-sequence LFSR. The register is seeded from_ `seed` _and will produce a pseudo-random binary sequence with period 2^length - 1 for any primitive_`poly` _. Both Galois and Fibonacci realizations share the same primitive polynomial and therefore the same period; they differ only in chip ordering/phase. Leave_`poly` _at 0 and the maximal-length polynomial for_`length` _is used, so_`PN(seed=1, length=7)` _is the 127-chip m-sequence._
+_Allocate and initialise a maximal-length-sequence LFSR. The register is seeded from_ `seed` _and will produce a pseudo-random binary sequence with period 2^length - 1 for any primitive_`poly` _. Both Galois and Fibonacci realizations share the same primitive polynomial and therefore the same period; they differ only in chip ordering/phase. Leave_`poly` _at 0 and the maximal-length polynomial for_`length` _is used, so_`PN(length=7)` _is the 127-chip m-sequence._
 ```C++
 dp_pn_state_t * dp_pn_create_mls (
     uint64_t poly,
@@ -232,7 +232,7 @@ dp_pn_state_t * dp_pn_create_mls (
 
 
 * `poly` Galois feedback tap polynomial (right-shift convention). The LSB is the tap at position 0 (always 1 for a primitive poly); bit k=1 means tap at position k. 0 (the default) selects the maximal-length polynomial for `length`. The Fibonacci taps are derived automatically so you only supply one value. 
-* `seed` Initial LFSR register state; must be non-zero WITHIN the register, `seed & dp_pn_register_mask (length)`  the all-zero state is a fixed point, and a seed that masks to it (128 on 7 bits) is refused like 0. 
+* `seed` Initial LFSR register state; must be non-zero WITHIN the register, `seed & dp_pn_register_mask (length)`  the all-zero state is a fixed point, and a seed that masks to it (128 on 7 bits) is refused like 0. Python's default is 1. 
 * `length` Register width in bits, 1..64. The sequence period is 2^length - 1 for a primitive polynomial. 
 * `lfsr` Realization: DP\_PN\_GALOIS (0, default) or DP\_PN\_FIBONACCI (1). 
 
@@ -256,7 +256,7 @@ Caller must call [**dp\_pn\_destroy()**](pn__core_8h.md#function-dp_pn_destroy) 
 dtype('uint8')
 >>> int(chips.sum())   # 64 ones per MLS period (2^(n-1))
 64
->>> int(PN(seed=1, length=7).generate(127).sum())
+>>> int(PN(length=7).generate(127).sum())
 64
 ```
  

@@ -18,6 +18,8 @@ no_step = "true"
 class_name = "ToneMeasure"
 depends_on = [{ name = "fft", link = true }, { name = "spectral", link = true }, { name = "psd", link = true }, { name = "acc_trace", link = true }]
 fragment = "generated"
+create_error = "ValueError"
+create_error_message = "ToneMeasure: n must be at least 2 samples, fs above 0 (leave it at 1.0 to read frequencies in cycles a sample), bits at most 64, and full_scale above 0 unless bits sets it"
 
 [[tonemeas.init_params]]
 name = "n"

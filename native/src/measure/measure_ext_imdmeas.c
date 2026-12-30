@@ -99,7 +99,11 @@ IMDMeasureObj_init (IMDMeasureObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_imdmeas_create (n, fs, full_scale, bits, dynamic_range_db);
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_MemoryError, "dp_imdmeas_create returned NULL");
+      PyErr_SetString (PyExc_ValueError,
+                       "IMDMeasure: n must be at least 2 samples, fs above 0 "
+                       "(leave it at 1.0 to read frequencies in cycles a "
+                       "sample), bits at most 64, and full_scale above 0 "
+                       "unless bits sets it");
       return -1;
     }
   return 0;
@@ -636,6 +640,17 @@ static PyTypeObject IMDMeasureObjType = {
     "dynamic_range_db : float, default 0.0\n"
     "    Explicit sidelobe/dynamic-range target (dB); used when > 0, else\n"
     "    derived from bits.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If construction fails. The exception message is ``IMDMeasure: n must "
+    "be\n"
+    "    at least 2 samples, fs above 0 (leave it at 1.0 to read frequencies "
+    "in\n"
+    "    cycles a sample), bits at most 64, and full_scale above 0 unless "
+    "bits\n"
+    "    sets it``.\n"
     "\n"
     "Examples\n"
     "--------\n"

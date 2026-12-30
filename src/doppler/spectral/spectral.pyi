@@ -53,6 +53,12 @@ class FFT:
         built is dropped, never a failed create; threads says how many there
         are.
 
+    Raises
+    ------
+    ValueError
+        If construction fails. The exception message is ``FFT: n must be at
+        least 1 and small enough to fit in memory``.
+
     Examples
     --------
     >>> from doppler.spectral import FFT
@@ -548,6 +554,12 @@ class FFT2D:
         Workers per pass, the caller included: 1 (the default) is serial, <= 0
         every usable processor. A worker whose plans cannot be built is
         dropped, never a failed create; threads says how many there are.
+
+    Raises
+    ------
+    ValueError
+        If construction fails. The exception message is ``FFT2D: ny and nx must
+        each be at least 1, and ny * nx small enough to fit in memory``.
 
     Examples
     --------

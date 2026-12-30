@@ -168,8 +168,13 @@ CarrierAcquisitionObj_init (CarrierAcquisitionObject *self, PyObject *args,
   Py_XDECREF (psd_template_arr);
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_MemoryError,
-                       "dp_carrier_acq_create returned NULL");
+      PyErr_SetString (PyExc_ValueError,
+                       "CarrierAcquisition: sample_rate_hz and "
+                       "symbol_rate_hz must be above 0, pfa and pd between 0 "
+                       "and 1, design_snr at least 0 and zero_pad at least "
+                       "1; leave psd_template out, or give it one value for "
+                       "each of the nfft bins (nfft on an object built "
+                       "without it)");
       return -1;
     }
   return 0;
@@ -793,6 +798,18 @@ static PyTypeObject CarrierAcquisitionObjType = {
     "    design_snr's own point estimate would defeat the reason to test "
     "every\n"
     "    block in the first place.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If construction fails. The exception message is "
+    "``CarrierAcquisition:\n"
+    "    sample_rate_hz and symbol_rate_hz must be above 0, pfa and pd "
+    "between 0\n"
+    "    and 1, design_snr at least 0 and zero_pad at least 1; leave\n"
+    "    psd_template out, or give it one value for each of the nfft bins "
+    "(nfft\n"
+    "    on an object built without it)``.\n"
     "\n"
     "Examples\n"
     "--------\n"

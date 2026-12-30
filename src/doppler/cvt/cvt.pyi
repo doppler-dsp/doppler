@@ -2446,6 +2446,12 @@ class ADC:
         0 = no dither (default); positive = TPDF dither before rounding. A
         negative value is rejected (NULL).
 
+    Raises
+    ------
+    ValueError
+        If construction fails. The exception message is ``ADC: bits must be 1
+        to 64 (16 is the default), and dithering False or True``.
+
     Examples
     --------
     Create with defaults:

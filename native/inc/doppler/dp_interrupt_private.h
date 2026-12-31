@@ -44,8 +44,10 @@ extern "C"
   /**
    * @brief Whether the host will raise for this stop when the call returns.
    *
-   * For a wait that a stop ended with something lost: 1 means that the caller
-   * is told without its help. Always 0 in a C program.
+   * For a wait that a stop ended with something lost.
+   *
+   * @return 1 if the host raises, so that the caller is told without the
+   *         wait's help; 0 if not, which is always so in a C program.
    */
   int dp_interrupt_raised (void);
 

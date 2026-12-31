@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 from doppler.interrupt import Interrupt
+from doppler.tests._platform import stopped_after
 from doppler.wfm import Writer
 
 pytestmark = pytest.mark.skipif(
@@ -63,7 +64,7 @@ def test_a_stop_that_raises_nothing_makes_close_say_so(tmp_path):
             w.flush()
         with pytest.raises(OSError, match="finalise"):
             w.close()
-        assert time.monotonic() - start < 1.0
+        stopped_after(time.monotonic() - start)
     finally:
         stop.resume()
         os.close(frozen)

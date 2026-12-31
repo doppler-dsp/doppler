@@ -77,7 +77,6 @@
 * **DP\_RC\_MAX\_STAGES** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **DP\_RC\_STATE\_MAGIC** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
 * **DP\_RC\_STATE\_VERSION** ([**RateConverter\_core.h**](RateConverter__core_8h.md))
-* **DP\_RESAMPLER\_MAX\_OUT** ([**Resampler\_core.h**](Resampler__core_8h.md))
 * **DP\_ACC\_CF64\_STATE\_MAGIC** ([**acc\_cf64\_core.h**](acc__cf64__core_8h.md))
 * **DP\_ACC\_CF64\_STATE\_VERSION** ([**acc\_cf64\_core.h**](acc__cf64__core_8h.md))
 * **DP\_ACC\_F32\_STATE\_MAGIC** ([**acc\_f32\_core.h**](acc__f32__core_8h.md))

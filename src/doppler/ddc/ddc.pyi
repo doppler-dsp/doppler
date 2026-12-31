@@ -170,23 +170,26 @@ class DDC:
 
         """
 
-    def execute_ctrl_max_out(self, x_len: int, /) -> int:
+    def execute_ctrl_max_out(self, x_len: int, rate_ctrl: float) -> int:
         """Maximum output samples one execute_ctrl() of x_len inputs can
         produce.
 
-        Room for a block whose rate, the control added, is 1 or less. Above
-        that a call can owe more than this and stops there, so split the block
-        or, in C, pass a larger buffer.
+        It serves every block up to that length at this control. On a matched
+        DDC, ask again after a call with another control: it can leave a sample
+        whose output the next block gives.
 
         Parameters
         ----------
         x_len : int
             Number of input samples the matching call sees.
+        rate_ctrl : float
+            The rate deviation it gets. The frequency control does not change
+            how many samples come out.
 
         Returns
         -------
         int
-            x_len.
+            Output capacity in samples; 0 for an empty block.
         """
 
     def execute_ctrl_push(
@@ -239,16 +242,18 @@ class DDC:
 
         """
 
-    def execute_ctrl_push_max_out(self) -> int:
+    def execute_ctrl_push_max_out(self, rate_ctrl: float) -> int:
         """Output-buffer capacity for one execute_ctrl_push() call.
 
-        A single input completes at most `ceil(rate) + 1` output periods; the
-        binding has no input block to size from, so it uses this fixed bound.
+        Parameters
+        ----------
+        rate_ctrl : float
+            The rate deviation the input gets.
 
         Returns
         -------
         int
-            `(size_t)max(rate, 1.0) + 2` samples.
+            Output capacity in samples.
         """
 
     def reset(self) -> None:
@@ -595,23 +600,26 @@ class MatchedDDC:
 
         """
 
-    def execute_ctrl_max_out(self, x_len: int, /) -> int:
+    def execute_ctrl_max_out(self, x_len: int, rate_ctrl: float) -> int:
         """Maximum output samples one execute_ctrl() of x_len inputs can
         produce.
 
-        Room for a block whose rate, the control added, is 1 or less. Above
-        that a call can owe more than this and stops there, so split the block
-        or, in C, pass a larger buffer.
+        It serves every block up to that length at this control. On a matched
+        DDC, ask again after a call with another control: it can leave a sample
+        whose output the next block gives.
 
         Parameters
         ----------
         x_len : int
             Number of input samples the matching call sees.
+        rate_ctrl : float
+            The rate deviation it gets. The frequency control does not change
+            how many samples come out.
 
         Returns
         -------
         int
-            x_len.
+            Output capacity in samples; 0 for an empty block.
         """
 
     def execute_ctrl_push(
@@ -664,16 +672,18 @@ class MatchedDDC:
 
         """
 
-    def execute_ctrl_push_max_out(self) -> int:
+    def execute_ctrl_push_max_out(self, rate_ctrl: float) -> int:
         """Output-buffer capacity for one execute_ctrl_push() call.
 
-        A single input completes at most `ceil(rate) + 1` output periods; the
-        binding has no input block to size from, so it uses this fixed bound.
+        Parameters
+        ----------
+        rate_ctrl : float
+            The rate deviation the input gets.
 
         Returns
         -------
         int
-            `(size_t)max(rate, 1.0) + 2` samples.
+            Output capacity in samples.
         """
 
     def reset(self) -> None:
@@ -980,13 +990,24 @@ class Ddcr:
 
         """
 
-    def execute_ctrl_max_out(self) -> int:
-        """As dp_ddcr_execute_max_out(), for the block control-port form.
+    def execute_ctrl_max_out(self, x_len: int, rate_ctrl: float) -> int:
+        """Output samples dp_ddcr_execute_ctrl() needs room for to take a whole
+        block: more than it takes in, when the control asks for it. It serves
+        every block up to that length at this control. On a matched Ddcr, ask
+        again after a call with another control: it can leave a sample whose
+        output the next block gives.
+
+        Parameters
+        ----------
+        x_len : int
+            Real input samples of the block.
+        rate_ctrl : float
+            The rate deviation it gets.
 
         Returns
         -------
         int
-            Always 0: size out from the input block length.
+            Output capacity in samples; 0 for an empty block.
         """
 
     def execute_ctrl_push(
@@ -1034,15 +1055,18 @@ class Ddcr:
 
         """
 
-    def execute_ctrl_push_max_out(self) -> int:
-        """Output-buffer size for ONE pushed input. Non-zero because the push
-        form has no input block to size from.
+    def execute_ctrl_push_max_out(self, rate_ctrl: float) -> int:
+        """Output-buffer size for ONE pushed input.
+
+        Parameters
+        ----------
+        rate_ctrl : float
+            The rate deviation it gets.
 
         Returns
         -------
         int
-            `(size_t)max(rate, 1) + 2` samples, which is 3 for every valid rate
-            (< 0.5).
+            Output capacity in samples.
         """
 
     def reset(self) -> None:
@@ -1379,13 +1403,24 @@ class MatchedDdcr:
 
         """
 
-    def execute_ctrl_max_out(self) -> int:
-        """As dp_ddcr_execute_max_out(), for the block control-port form.
+    def execute_ctrl_max_out(self, x_len: int, rate_ctrl: float) -> int:
+        """Output samples dp_ddcr_execute_ctrl() needs room for to take a whole
+        block: more than it takes in, when the control asks for it. It serves
+        every block up to that length at this control. On a matched Ddcr, ask
+        again after a call with another control: it can leave a sample whose
+        output the next block gives.
+
+        Parameters
+        ----------
+        x_len : int
+            Real input samples of the block.
+        rate_ctrl : float
+            The rate deviation it gets.
 
         Returns
         -------
         int
-            Always 0: size out from the input block length.
+            Output capacity in samples; 0 for an empty block.
         """
 
     def execute_ctrl_push(
@@ -1433,15 +1468,18 @@ class MatchedDdcr:
 
         """
 
-    def execute_ctrl_push_max_out(self) -> int:
-        """Output-buffer size for ONE pushed input. Non-zero because the push
-        form has no input block to size from.
+    def execute_ctrl_push_max_out(self, rate_ctrl: float) -> int:
+        """Output-buffer size for ONE pushed input.
+
+        Parameters
+        ----------
+        rate_ctrl : float
+            The rate deviation it gets.
 
         Returns
         -------
         int
-            `(size_t)max(rate, 1) + 2` samples, which is 3 for every valid rate
-            (< 0.5).
+            Output capacity in samples.
         """
 
     def reset(self) -> None:

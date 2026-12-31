@@ -55,6 +55,7 @@ pass_capacity = true
 
 [[Resampler.methods]]
 name = "execute_ctrl"
+max_out_args = ["ctrl"]
 arg_type = "void"
 return_type = "float _Complex"
 variable_output = true
@@ -71,6 +72,7 @@ pass_capacity = true
 
 [[Resampler.methods]]
 name = "execute_ctrl_pair"
+max_out_args = ["ctrl"]
 arg_type = "void"
 return_type = "float _Complex"
 variable_output = true

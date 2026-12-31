@@ -1060,6 +1060,36 @@ test_output_does_not_depend_on_the_cut (void)
   return 0;
 }
 
+/* Rate 2 and a control of 2: four outputs an input, and the
+ * room the size call asks for holds them all. Two blocks, so that the second
+ * is asked for in midstream (#2660).
+ *
+ * Sabotage: leave the control out of dp_ddc_execute_ctrl_max_out() -> red. */
+static int
+test_a_steered_block_comes_out_whole (void)
+{
+  enum
+  {
+    N = 1000
+  };
+  dp_ddc_state_t *s = dp_ddc_create (0.1, 2.0, 0);
+  DP_REQUIRE (s != NULL);
+  float _Complex *x = calloc (N, sizeof *x);
+  DP_REQUIRE (x != NULL);
+  for (int k = 0; k < 2; k++)
+    {
+      const size_t    room = dp_ddc_execute_ctrl_max_out (s, N, 2.0);
+      float _Complex *out  = malloc ((room + 1) * sizeof *out);
+      DP_REQUIRE (out != NULL);
+      const size_t wrote = dp_ddc_execute_ctrl (s, x, N, 2.0, 0.0, out, room);
+      DP_CHECK (wrote + 1 >= 4 * N && wrote <= 4 * N + 1);
+      free (out);
+    }
+  free (x);
+  dp_ddc_destroy (s);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -1086,6 +1116,7 @@ main (void)
   DP_CHECK (test_pair_is_the_converters_pair () == 0);
   DP_CHECK (test_compensate_off_is_its_stages () == 0);
   DP_CHECK (test_output_does_not_depend_on_the_cut () == 0);
+  DP_CHECK (test_a_steered_block_comes_out_whole () == 0);
 
   DP_TEST_END ("test_ddc_core");
 }

@@ -381,20 +381,6 @@ MatchedRateConverterObj_execute (MatchedRateConverterObject *self,
 }
 
 static PyObject *
-MatchedRateConverterObj_execute_ctrl_max_out (MatchedRateConverterObject *self,
-                                              PyObject *Py_UNUSED (ignored))
-{
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError,
-                       "MatchedRateConverter is destroyed");
-      return NULL;
-    }
-  return PyLong_FromSize_t (
-      dp_RateConverter_execute_ctrl_max_out (self->handle));
-}
-
-static PyObject *
 MatchedRateConverterObj_execute_ctrl (MatchedRateConverterObject *self,
                                       PyObject *args, PyObject *kwds)
 {
@@ -451,10 +437,9 @@ MatchedRateConverterObj_execute_ctrl (MatchedRateConverterObject *self,
                            "MatchedRateConverter is destroyed");
           return NULL;
         }
-      size_t _omax    = dp_RateConverter_execute_ctrl_max_out (self->handle);
-      size_t _min_cap = _omax > (size_t)PyArray_SIZE (x_arr)
-                            ? _omax
-                            : ((size_t)PyArray_SIZE (x_arr));
+      size_t _omax = dp_RateConverter_execute_ctrl_max_out (
+          self->handle, (size_t)PyArray_SIZE (x_arr), ctrl);
+      size_t _min_cap = _omax;
       if (_cap < _min_cap)
         {
           PyErr_Format (PyExc_ValueError, "out has %zu elements, need >= %zu",
@@ -524,9 +509,9 @@ MatchedRateConverterObj_execute_ctrl (MatchedRateConverterObject *self,
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
-  size_t _cap  = dp_RateConverter_execute_ctrl_max_out (self->handle);
-  if (!_cap || _cap < _need)
-    _cap = _need;
+  size_t _cap  = dp_RateConverter_execute_ctrl_max_out (
+      self->handle, (size_t)PyArray_SIZE (x_arr), ctrl);
+  (void)_need;
   size_t _adim_need = (size_t)(_cap);
   if (_adim_need > (size_t)NPY_MAX_INTP)
     {
@@ -596,8 +581,8 @@ MatchedRateConverterObj_execute_ctrl (MatchedRateConverterObject *self,
 }
 
 static PyObject *
-MatchedRateConverterObj_execute_ctrl_push_max_out (
-    MatchedRateConverterObject *self, PyObject *Py_UNUSED (ignored))
+MatchedRateConverterObj_execute_ctrl_max_out (MatchedRateConverterObject *self,
+                                              PyObject *args, PyObject *kwds)
 {
   if (!self->handle)
     {
@@ -605,8 +590,42 @@ MatchedRateConverterObj_execute_ctrl_push_max_out (
                        "MatchedRateConverter is destroyed");
       return NULL;
     }
-  return PyLong_FromSize_t (
-      dp_RateConverter_execute_ctrl_push_max_out (self->handle));
+  static char       *_kwlist[] = { "x_len", "ctrl", NULL };
+  PyObject          *x_len_obj = NULL;
+  unsigned long long x_len_raw = 0ULL;
+  double             ctrl      = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "Od", _kwlist, &x_len_obj,
+                                    &ctrl))
+    return NULL;
+  if (x_len_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (x_len_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      x_len_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((x_len_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || x_len_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "x_len: %S is out of range for size_t [0, %llu]", _ix,
+                        (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t x_len = (size_t)x_len_raw;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError,
+                       "MatchedRateConverter is destroyed");
+      return NULL;
+    }
+  size_t _mo_n
+      = dp_RateConverter_execute_ctrl_max_out (self->handle, x_len, ctrl);
+  return PyLong_FromSize_t (_mo_n);
 }
 
 static PyObject *
@@ -656,11 +675,9 @@ MatchedRateConverterObj_execute_ctrl_push (MatchedRateConverterObject *self,
                            "MatchedRateConverter is destroyed");
           return NULL;
         }
-      size_t _omax = dp_RateConverter_execute_ctrl_push_max_out (self->handle);
-      size_t _min_cap
-          = _omax > dp_RateConverter_execute_ctrl_push_max_out (self->handle)
-                ? _omax
-                : (dp_RateConverter_execute_ctrl_push_max_out (self->handle));
+      size_t _omax
+          = dp_RateConverter_execute_ctrl_push_max_out (self->handle, ctrl);
+      size_t _min_cap = _omax;
       if (_cap < _min_cap)
         {
           PyErr_Format (PyExc_ValueError, "out has %zu elements, need >= %zu",
@@ -724,10 +741,11 @@ MatchedRateConverterObj_execute_ctrl_push (MatchedRateConverterObject *self,
                        "MatchedRateConverter is destroyed");
       return NULL;
     }
-  size_t _need = dp_RateConverter_execute_ctrl_push_max_out (self->handle);
-  size_t _cap  = dp_RateConverter_execute_ctrl_push_max_out (self->handle);
-  if (!_cap || _cap < _need)
-    _cap = _need;
+  size_t _need
+      = dp_RateConverter_execute_ctrl_push_max_out (self->handle, ctrl);
+  size_t _cap
+      = dp_RateConverter_execute_ctrl_push_max_out (self->handle, ctrl);
+  (void)_need;
   size_t _adim_need = (size_t)(_cap);
   if (_adim_need > (size_t)NPY_MAX_INTP)
     {
@@ -789,6 +807,31 @@ MatchedRateConverterObj_execute_ctrl_push (MatchedRateConverterObject *self,
     }
   Py_DECREF (v0);
   return arr0;
+}
+
+static PyObject *
+MatchedRateConverterObj_execute_ctrl_push_max_out (
+    MatchedRateConverterObject *self, PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError,
+                       "MatchedRateConverter is destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "ctrl", NULL };
+  double       ctrl      = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "d", _kwlist, &ctrl))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError,
+                       "MatchedRateConverter is destroyed");
+      return NULL;
+    }
+  size_t _mo_n
+      = dp_RateConverter_execute_ctrl_push_max_out (self->handle, ctrl);
+  return PyLong_FromSize_t (_mo_n);
 }
 
 static PyObject *
@@ -1390,19 +1433,35 @@ static PyMethodDef MatchedRateConverterObj_methods[] = {
     ">>> rc2.execute_ctrl(x, 0.05).shape[0]  # +ctrl speeds the tail up\n"
     "851\n" },
   { "execute_ctrl_max_out",
-    (PyCFunction)MatchedRateConverterObj_execute_ctrl_max_out, METH_NOARGS,
-    "execute_ctrl_max_out() -> int\n"
+    (PyCFunction)(void *)MatchedRateConverterObj_execute_ctrl_max_out,
+    METH_VARARGS | METH_KEYWORDS,
+    "execute_ctrl_max_out(x_len, ctrl) -> int\n"
     "\n"
-    "Output-capacity hint for the block control form.\n"
+    "Output samples dp_RateConverter_execute_ctrl() needs room for to\n"
+    "take a whole block.\n"
     "\n"
-    "Unlike dp_RateConverter_execute_max_out() this always returns 0, which\n"
-    "tells the binding to size the output buffer from the input block\n"
-    "instead.\n"
+    "dp_RateConverter_execute_max_out() for the steered call: it serves\n"
+    "every block up to x_len at this rate and ctrl. On a matched converter,\n"
+    "ask again after a call with another control: it can leave a sample\n"
+    "whose output the next block gives.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "x_len : int\n"
+    "    Input samples of the longest block.\n"
+    "ctrl : float\n"
+    "    The rate deviation the block gets.\n"
     "\n"
     "Returns\n"
     "-------\n"
     "int\n"
-    "    0.\n" },
+    "    Output capacity in samples; 0 for an empty block.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.resample import RateConverter\n"
+    ">>> RateConverter(rate=2.0).execute_ctrl_max_out(1000, 2.0)\n"
+    "4000\n" },
   { "execute_ctrl_push",
     (PyCFunction)(void *)MatchedRateConverterObj_execute_ctrl_push,
     METH_VARARGS | METH_KEYWORDS,
@@ -1449,14 +1508,16 @@ static PyMethodDef MatchedRateConverterObj_methods[] = {
     ">>> [rc.execute_ctrl_push(complex(v), 0.0).shape[0] for v in x]\n"
     "[1, 1, 1, 1, 0, 1, 1, 1, 1, 0]\n" },
   { "execute_ctrl_push_max_out",
-    (PyCFunction)MatchedRateConverterObj_execute_ctrl_push_max_out,
-    METH_NOARGS,
-    "execute_ctrl_push_max_out() -> int\n"
+    (PyCFunction)(void *)MatchedRateConverterObj_execute_ctrl_push_max_out,
+    METH_VARARGS | METH_KEYWORDS,
+    "execute_ctrl_push_max_out(ctrl) -> int\n"
     "\n"
     "Output bound for ONE pushed input.\n"
     "\n"
-    "Computed as `(size_t)max(rate, 1.0) + 2`, which is at least `ceil(rate)\n"
-    "+ 1`. Non-zero because the push form has no input block to size from.\n"
+    "Parameters\n"
+    "----------\n"
+    "ctrl : float\n"
+    "    The rate deviation the input gets.\n"
     "\n"
     "Returns\n"
     "-------\n"

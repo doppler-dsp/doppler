@@ -81,9 +81,9 @@ _Digital Down-Converter — composes LO + RateConverter cascade._ [More...](#det
 |  void | [**dp\_ddc\_destroy**](#function-dp_ddc_destroy) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Free all resources held by a DDC instance. Releases the RateConverter and LO substructures, then the struct itself. Passing NULL is a no-op._  |
 |  size\_t | [**dp\_ddc\_execute**](#function-dp_ddc_execute) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_Mix and resample a block of CF32 samples. Multiplies each input sample by the current LO phasor (advancing the NCO phase per sample), then feeds the mixed block into the RateConverter. The resampler maintains history across calls, so arbitrary block sizes produce contiguous output with no edge artefacts. Output length ≈ x\_len \* rate (varies by ±1 due to polyphase indexing)._  |
 |  size\_t | [**dp\_ddc\_execute\_ctrl**](#function-dp_ddc_execute_ctrl) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, const float \_Complex \* x, size\_t x\_len, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, size\_t max\_out) <br>_Mix and resample a block, steering both control ports._  |
-|  size\_t | [**dp\_ddc\_execute\_ctrl\_max\_out**](#function-dp_ddc_execute_ctrl_max_out) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, size\_t x\_len) <br>_Maximum output samples one execute\_ctrl() of x\_len inputs can produce._  |
+|  size\_t | [**dp\_ddc\_execute\_ctrl\_max\_out**](#function-dp_ddc_execute_ctrl_max_out) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, size\_t x\_len, double rate\_ctrl) <br>_Maximum output samples one execute\_ctrl() of x\_len inputs can produce._  |
 |  size\_t | [**dp\_ddc\_execute\_ctrl\_push**](#function-dp_ddc_execute_ctrl_push) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, float \_Complex x, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, size\_t max\_out) <br>_Push ONE input sample; emit whatever outputs it completes._  |
-|  size\_t | [**dp\_ddc\_execute\_ctrl\_push\_max\_out**](#function-dp_ddc_execute_ctrl_push_max_out) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Output-buffer capacity for one execute\_ctrl\_push() call._  |
+|  size\_t | [**dp\_ddc\_execute\_ctrl\_push\_max\_out**](#function-dp_ddc_execute_ctrl_push_max_out) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, double rate\_ctrl) <br>_Output-buffer capacity for one execute\_ctrl\_push() call._  |
 |  size\_t | [**dp\_ddc\_execute\_ctrl\_push\_pair**](#function-dp_ddc_execute_ctrl_push_pair) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* s, float \_Complex x, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, double \* cu, size\_t max\_out, float \_Complex \* lo\_out, int \* n\_lo, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_ddc\_execute\_ctrl\_push\_tap2()**_](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_tap2) _, also returning each output's derivative-bank value, its arm and the factor to the unit-noise arm._ |
 |  size\_t | [**dp\_ddc\_execute\_ctrl\_push\_tap**](#function-dp_ddc_execute_ctrl_push_tap) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, float \_Complex x, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, size\_t max\_out, float \_Complex \* lo\_out, int \* n\_lo) <br>[_**dp\_ddc\_execute\_ctrl\_push()**_](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push) _that also hands back the post-LO sample._ |
 |  size\_t | [**dp\_ddc\_execute\_ctrl\_push\_tap2**](#function-dp_ddc_execute_ctrl_push_tap2) ([**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state, float \_Complex x, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, size\_t max\_out, float \_Complex \* lo\_out, int \* n\_lo, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_ddc\_execute\_ctrl\_push\_tap()**_](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_tap) _, plus the PRE-TERMINAL tap._ |
@@ -569,13 +569,14 @@ _Maximum output samples one execute\_ctrl() of x\_len inputs can produce._
 ```C++
 size_t dp_ddc_execute_ctrl_max_out (
     dp_ddc_state_t * state,
-    size_t x_len
+    size_t x_len,
+    double rate_ctrl
 ) 
 ```
 
 
 
-Room for a block whose rate, the control added, is 1 or less. Above that a call can owe more than this and stops there, so split the block or, in C, pass a larger buffer.
+It serves every block up to that length at this control. On a matched DDC, ask again after a call with another control: it can leave a sample whose output the next block gives.
 
 
 
@@ -583,14 +584,15 @@ Room for a block whose rate, the control added, is 1 or less. Above that a call 
 **Parameters:**
 
 
-* `state` Unused; may be any instance. 
+* `state` Must be non-NULL. 
 * `x_len` Number of input samples the matching call sees. 
+* `rate_ctrl` The rate deviation it gets. The frequency control does not change how many samples come out. 
 
 
 
 **Returns:**
 
-x\_len. 
+Output capacity in samples; 0 for an empty block. 
 
 
 
@@ -670,13 +672,11 @@ Number of outputs written (0, 1, or more).
 _Output-buffer capacity for one execute\_ctrl\_push() call._ 
 ```C++
 size_t dp_ddc_execute_ctrl_push_max_out (
-    dp_ddc_state_t * state
+    dp_ddc_state_t * state,
+    double rate_ctrl
 ) 
 ```
 
-
-
-A single input completes at most `ceil(rate) + 1` output periods; the binding has no input block to size from, so it uses this fixed bound.
 
 
 
@@ -685,12 +685,13 @@ A single input completes at most `ceil(rate) + 1` output periods; the binding ha
 
 
 * `state` Must be non-NULL. 
+* `rate_ctrl` The rate deviation the input gets. 
 
 
 
 **Returns:**
 
-`(size_t)max(rate, 1.0) + 2` samples. 
+Output capacity in samples. 
 
 
 

@@ -124,8 +124,9 @@ size_t dp_ddc_execute_max_out(dp_ddc_state_t *state, size_t x_len);
                   const float _Complex *in, size_t n_in, float _Complex *out,
                   size_t max_out);
 
-size_t dp_ddc_execute_ctrl_max_out(dp_ddc_state_t *state, size_t x_len);
-size_t dp_ddc_execute_ctrl_push_max_out(dp_ddc_state_t *state);
+size_t dp_ddc_execute_ctrl_max_out(dp_ddc_state_t *state, size_t x_len, double rate_ctrl);
+
+size_t dp_ddc_execute_ctrl_push_max_out(dp_ddc_state_t *state, double rate_ctrl);
 #ifdef __cplusplus
 }
 #endif

@@ -297,9 +297,7 @@ class TestOutParam:
         r = Resampler(1.0)
         x = _ones(64)
         ctrl = np.zeros(64, dtype=np.float64)
-        out = np.zeros(
-            max(r.execute_ctrl_max_out(), len(x)), dtype=np.complex64
-        )
+        out = np.zeros(r.execute_ctrl_max_out(64, ctrl), np.complex64)
         y = r.execute_ctrl(x, ctrl, out=out)
         assert np.shares_memory(y, out)
 
@@ -320,7 +318,7 @@ class TestOutParam:
         r = Resampler(1.0)
         r.destroy()
         with pytest.raises(RuntimeError, match="destroyed"):
-            r.execute_ctrl_max_out()
+            r.execute_ctrl_max_out(1, np.zeros(1))
 
     def test_execute_x_unconvertible_raises(self):
         r = Resampler(1.0)
@@ -358,30 +356,15 @@ class TestContextManager:
             assert len(y) == 16
 
 
-def test_consumed_says_where_to_resume():
-    """doppler#2643: at rate 2 a 50000-sample block owes ~100000 outputs,
-    more than execute_ctrl()'s default buffer holds, and the call stops with
-    input unread. ``consumed`` says how much it took; re-offering the rest
-    gives exactly what one call with room for everything gives."""
-    rng = np.random.default_rng(5)
-    n = 50000
-    x = (rng.standard_normal(n) + 1j * rng.standard_normal(n)).astype(
-        np.complex64
-    )
-
-    whole = Resampler(rate=2.0)
-    big = np.empty(2 * n + 4, dtype=np.complex64)
-    ref = np.array(whole.execute_ctrl(x, np.zeros(n), out=big))
-    assert whole.consumed == n
-
+def test_execute_ctrl_takes_the_whole_block():
+    """At rate 2 a 50,000-sample block owes 100,000 outputs, and
+    execute_ctrl() returns them all; it stopped at 65,536 (#2660)."""
+    n = 50_000
+    x = np.random.default_rng(5).normal(size=2 * n).astype(np.float32)
     r = Resampler(rate=2.0)
-    parts, off = [], 0
-    while off < n:
-        parts.append(r.execute_ctrl(x[off:], np.zeros(n - off)))
-        assert 0 < r.consumed <= n - off
-        off += r.consumed
-    assert len(parts) > 1  # the default buffer did stop early
-    np.testing.assert_array_equal(np.concatenate(parts), ref)
+    y = r.execute_ctrl(x.view(np.complex64), np.zeros(n))
+    assert r.consumed == n
+    assert len(y) == 2 * n
 
 
 @pytest.mark.parametrize("rate", [0.5, 0.91, 2.0])

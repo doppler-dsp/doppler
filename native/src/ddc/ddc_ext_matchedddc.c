@@ -351,26 +351,6 @@ MatchedDDCObj_execute (MatchedDDCObject *self, PyObject *args, PyObject *kwds)
 }
 
 static PyObject *
-MatchedDDCObj_execute_ctrl_max_out (MatchedDDCObject *self, PyObject *args)
-{
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
-      return NULL;
-    }
-  Py_ssize_t x_len = 0;
-  if (!PyArg_ParseTuple (args, "n", &x_len))
-    return NULL;
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
-      return NULL;
-    }
-  return PyLong_FromSize_t (
-      dp_ddc_execute_ctrl_max_out (self->handle, (size_t)x_len));
-}
-
-static PyObject *
 MatchedDDCObj_execute_ctrl (MatchedDDCObject *self, PyObject *args,
                             PyObject *kwds)
 {
@@ -427,7 +407,7 @@ MatchedDDCObj_execute_ctrl (MatchedDDCObject *self, PyObject *args,
           return NULL;
         }
       size_t _omax = dp_ddc_execute_ctrl_max_out (
-          self->handle, (size_t)PyArray_SIZE (x_arr));
+          self->handle, (size_t)PyArray_SIZE (x_arr), rate_ctrl);
       size_t _min_cap = _omax;
       if (_cap < _min_cap)
         {
@@ -496,8 +476,8 @@ MatchedDDCObj_execute_ctrl (MatchedDDCObject *self, PyObject *args,
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
-  size_t _cap  = dp_ddc_execute_ctrl_max_out (self->handle,
-                                              (size_t)PyArray_SIZE (x_arr));
+  size_t _cap  = dp_ddc_execute_ctrl_max_out (
+      self->handle, (size_t)PyArray_SIZE (x_arr), rate_ctrl);
   (void)_need;
   size_t _adim_need = (size_t)(_cap);
   if (_adim_need > (size_t)NPY_MAX_INTP)
@@ -568,15 +548,48 @@ MatchedDDCObj_execute_ctrl (MatchedDDCObject *self, PyObject *args,
 }
 
 static PyObject *
-MatchedDDCObj_execute_ctrl_push_max_out (MatchedDDCObject *self,
-                                         PyObject         *Py_UNUSED (ignored))
+MatchedDDCObj_execute_ctrl_max_out (MatchedDDCObject *self, PyObject *args,
+                                    PyObject *kwds)
 {
   if (!self->handle)
     {
       PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
-  return PyLong_FromSize_t (dp_ddc_execute_ctrl_push_max_out (self->handle));
+  static char       *_kwlist[] = { "x_len", "rate_ctrl", NULL };
+  PyObject          *x_len_obj = NULL;
+  unsigned long long x_len_raw = 0ULL;
+  double             rate_ctrl = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "Od", _kwlist, &x_len_obj,
+                                    &rate_ctrl))
+    return NULL;
+  if (x_len_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (x_len_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      x_len_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((x_len_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || x_len_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "x_len: %S is out of range for size_t [0, %llu]", _ix,
+                        (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t x_len = (size_t)x_len_raw;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
+      return NULL;
+    }
+  size_t _mo_n = dp_ddc_execute_ctrl_max_out (self->handle, x_len, rate_ctrl);
+  return PyLong_FromSize_t (_mo_n);
 }
 
 static PyObject *
@@ -625,11 +638,9 @@ MatchedDDCObj_execute_ctrl_push (MatchedDDCObject *self, PyObject *args,
           PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
           return NULL;
         }
-      size_t _omax = dp_ddc_execute_ctrl_push_max_out (self->handle);
-      size_t _min_cap
-          = _omax > dp_ddc_execute_ctrl_push_max_out (self->handle)
-                ? _omax
-                : (dp_ddc_execute_ctrl_push_max_out (self->handle));
+      size_t _omax
+          = dp_ddc_execute_ctrl_push_max_out (self->handle, rate_ctrl);
+      size_t _min_cap = _omax;
       if (_cap < _min_cap)
         {
           PyErr_Format (PyExc_ValueError, "out has %zu elements, need >= %zu",
@@ -677,10 +688,9 @@ MatchedDDCObj_execute_ctrl_push (MatchedDDCObject *self, PyObject *args,
       PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
       return NULL;
     }
-  size_t _need = dp_ddc_execute_ctrl_push_max_out (self->handle);
-  size_t _cap  = dp_ddc_execute_ctrl_push_max_out (self->handle);
-  if (!_cap || _cap < _need)
-    _cap = _need;
+  size_t _need = dp_ddc_execute_ctrl_push_max_out (self->handle, rate_ctrl);
+  size_t _cap  = dp_ddc_execute_ctrl_push_max_out (self->handle, rate_ctrl);
+  (void)_need;
   size_t _adim_need = (size_t)(_cap);
   if (_adim_need > (size_t)NPY_MAX_INTP)
     {
@@ -728,6 +738,28 @@ MatchedDDCObj_execute_ctrl_push (MatchedDDCObject *self, PyObject *args,
     }
   Py_DECREF (v0);
   return arr0;
+}
+
+static PyObject *
+MatchedDDCObj_execute_ctrl_push_max_out (MatchedDDCObject *self,
+                                         PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "rate_ctrl", NULL };
+  double       rate_ctrl = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "d", _kwlist, &rate_ctrl))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "MatchedDDC is destroyed");
+      return NULL;
+    }
+  size_t _mo_n = dp_ddc_execute_ctrl_push_max_out (self->handle, rate_ctrl);
+  return PyLong_FromSize_t (_mo_n);
 }
 
 static PyObject *
@@ -1090,26 +1122,30 @@ static PyMethodDef MatchedDDCObj_methods[] = {
     "(1024,)\n"
     ">>> round(float(abs(y[100:].mean())), 2)  # settled output sits at DC\n"
     "1.0\n" },
-  { "execute_ctrl_max_out", (PyCFunction)MatchedDDCObj_execute_ctrl_max_out,
-    METH_VARARGS,
-    "execute_ctrl_max_out(x_len) -> int\n"
+  { "execute_ctrl_max_out",
+    (PyCFunction)(void *)MatchedDDCObj_execute_ctrl_max_out,
+    METH_VARARGS | METH_KEYWORDS,
+    "execute_ctrl_max_out(x_len, rate_ctrl) -> int\n"
     "\n"
     "Maximum output samples one execute_ctrl() of x_len inputs can\n"
     "produce.\n"
     "\n"
-    "Room for a block whose rate, the control added, is 1 or less. Above\n"
-    "that a call can owe more than this and stops there, so split the block\n"
-    "or, in C, pass a larger buffer.\n"
+    "It serves every block up to that length at this control. On a matched\n"
+    "DDC, ask again after a call with another control: it can leave a sample\n"
+    "whose output the next block gives.\n"
     "\n"
     "Parameters\n"
     "----------\n"
     "x_len : int\n"
     "    Number of input samples the matching call sees.\n"
+    "rate_ctrl : float\n"
+    "    The rate deviation it gets. The frequency control does not change\n"
+    "    how many samples come out.\n"
     "\n"
     "Returns\n"
     "-------\n"
     "int\n"
-    "    x_len.\n" },
+    "    Output capacity in samples; 0 for an empty block.\n" },
   { "execute_ctrl_push", (PyCFunction)(void *)MatchedDDCObj_execute_ctrl_push,
     METH_VARARGS | METH_KEYWORDS,
     "execute_ctrl_push(x, rate_ctrl, freq_ctrl, out) -> ndarray\n"
@@ -1155,18 +1191,21 @@ static PyMethodDef MatchedDDCObj_methods[] = {
     ">>> [len(o) for o in outs[:4]]        # 0 outs until a strobe completes\n"
     "[0, 0, 0, 1]\n" },
   { "execute_ctrl_push_max_out",
-    (PyCFunction)MatchedDDCObj_execute_ctrl_push_max_out, METH_NOARGS,
-    "execute_ctrl_push_max_out() -> int\n"
+    (PyCFunction)(void *)MatchedDDCObj_execute_ctrl_push_max_out,
+    METH_VARARGS | METH_KEYWORDS,
+    "execute_ctrl_push_max_out(rate_ctrl) -> int\n"
     "\n"
     "Output-buffer capacity for one execute_ctrl_push() call.\n"
     "\n"
-    "A single input completes at most `ceil(rate) + 1` output periods; the\n"
-    "binding has no input block to size from, so it uses this fixed bound.\n"
+    "Parameters\n"
+    "----------\n"
+    "rate_ctrl : float\n"
+    "    The rate deviation the input gets.\n"
     "\n"
     "Returns\n"
     "-------\n"
     "int\n"
-    "    `(size_t)max(rate, 1.0) + 2` samples.\n" },
+    "    Output capacity in samples.\n" },
   { "reset", (PyCFunction)MatchedDDCObj_reset, METH_NOARGS,
     "reset() -> None\n"
     "\n"

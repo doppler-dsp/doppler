@@ -36,15 +36,6 @@
 #define BUFFER_SIZE 8192
 #define SIGNAL_FREQ 10000.0 /* 10 kHz tone    */
 
-static volatile int keep_running = 1;
-
-static void
-signal_handler (int signum)
-{
-  (void)signum;
-  keep_running = 0;
-}
-
 static void
 format_timestamp (uint64_t ts_ns, char *buf, size_t buf_size)
 {
@@ -125,8 +116,8 @@ main (int argc, char *argv[])
         }
     }
 
-  signal (SIGINT, signal_handler);
-  signal (SIGTERM, signal_handler);
+  dp_interrupt_on_signal (SIGINT);
+  dp_interrupt_on_signal (SIGTERM);
 
   dp_pub_t *ctx = dp_pub_create (endpoint, sample_type);
   if (!ctx)
@@ -164,7 +155,7 @@ main (int argc, char *argv[])
   uint64_t packet_count  = 0;
   double   phase         = 0.0;
 
-  while (keep_running)
+  while (!dp_interrupted ())
     {
       int rc;
       if (sample_type == DP_CI32)
@@ -182,6 +173,8 @@ main (int argc, char *argv[])
                                  SAMPLE_RATE, CENTER_FREQ);
         }
 
+      if (rc == DP_ERR_INTERRUPTED)
+        break; /* Ctrl+C */
       if (rc != DP_OK)
         {
           fprintf (stderr, "Send error: %s\n", dp_strerror (rc));

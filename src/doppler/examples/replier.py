@@ -17,19 +17,11 @@ Run this before starting requester.py.  Press Ctrl+C to stop.
 """
 
 import argparse
-import signal
 import sys
 
 import numpy as np
 
 from doppler.stream import CF64, Replier
-
-keep_running = True
-
-
-def _sighandler(sig, frame) -> None:
-    global keep_running
-    keep_running = False
 
 
 def _power_db(samples: np.ndarray) -> float:
@@ -53,9 +45,6 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    signal.signal(signal.SIGINT, _sighandler)
-    signal.signal(signal.SIGTERM, _sighandler)
-
     print("doppler Replier (Python)")
     print(f"  Endpoint : {args.endpoint}")
     print(
@@ -67,32 +56,32 @@ def main() -> None:
 
     request_count = 0
 
-    with Replier(args.endpoint, CF64) as rep:
-        while keep_running:
-            try:
-                samples, hdr = rep.recv(timeout_ms=500)
-            except TimeoutError:
-                continue
+    try:
+        with Replier(args.endpoint, CF64) as rep:
+            while True:
+                samples, hdr = rep.recv()
 
-            # Apply gain and reply.
-            result = samples * args.gain
-            rep.send(
-                result,
-                sample_rate=hdr.get("sample_rate", 0),
-                center_freq=hdr.get("center_freq", 0),
-            )
+                # Apply gain and reply.
+                result = samples * args.gain
+                rep.send(
+                    result,
+                    sample_rate=hdr.get("sample_rate", 0),
+                    center_freq=hdr.get("center_freq", 0),
+                )
 
-            request_count += 1
-            n = len(samples)
-            in_pwr = _power_db(samples)
-            out_pwr = _power_db(result)
-            rate = hdr.get("sample_rate", 0)
-            print(
-                f"  [{request_count:4d}]  n={n}  "
-                f"fs={rate / 1e6:.2f} MHz  "
-                f"in {in_pwr:+.1f} dB  out {out_pwr:+.1f} dB"
-            )
-            sys.stdout.flush()
+                request_count += 1
+                n = len(samples)
+                in_pwr = _power_db(samples)
+                out_pwr = _power_db(result)
+                rate = hdr.get("sample_rate", 0)
+                print(
+                    f"  [{request_count:4d}]  n={n}  "
+                    f"fs={rate / 1e6:.2f} MHz  "
+                    f"in {in_pwr:+.1f} dB  out {out_pwr:+.1f} dB"
+                )
+                sys.stdout.flush()
+    except KeyboardInterrupt:
+        pass  # Ctrl+C
 
     print("\nDone.")
 

@@ -58,6 +58,7 @@ from __future__ import annotations
 
 import os
 import re
+import signal
 import socket
 import subprocess
 import sys
@@ -315,17 +316,17 @@ def _start(script: str, cwd: Path) -> tuple[subprocess.Popen, list[str]]:
 
 
 def _stop(proc: subprocess.Popen) -> int:
-    """Let the half finish if it is going to, else SIGTERM, then wait.
+    """Let the half finish if it is going to, else press Ctrl+C, then wait.
 
     The grace is not politeness, it is correctness: a half with its own
     stopping condition (requester.py sends `--count` requests and
     returns) is mid-teardown the instant its evidence appears, and a
-    SIGTERM landing during interpreter shutdown kills it outright -- the
-    gate then reports rc -15 for a demo that was exiting 0 on its own.
+    signal landing during interpreter shutdown kills it outright -- the
+    gate then reports a failure for a demo that was exiting 0 on its own.
     Measured, not guessed: that is exactly how this gate first went red.
 
     Everything past the grace is a server half that runs until stopped.
-    Those install a SIGTERM handler that leaves the loop and returns
+    Ctrl+C raises KeyboardInterrupt there, which leaves the loop and returns
     through main(), so a clean shutdown is part of what this checks: a
     half needing SIGKILL reports the signal as its returncode and fails.
     """
@@ -334,7 +335,7 @@ def _stop(proc: subprocess.Popen) -> int:
     except subprocess.TimeoutExpired:
         pass
     if proc.poll() is None:
-        proc.terminate()
+        proc.send_signal(signal.SIGINT)
     try:
         proc.wait(timeout=15)
     except subprocess.TimeoutExpired:

@@ -98,7 +98,7 @@ These are the `dp_stream_*` spellings of a primitive that is not specific to str
 
 
 
-A blocking `*_recv` waits inside the NATS client, and a flag your signal handler sets is read by your loop — which the blocking call is keeping you out of. With traffic arriving that is invisible, because every frame returns control to you; the moment a sender stops, Ctrl+C stops working. That is not hypothetical: it shipped, in doppler's own C receiver example.
+A blocking `*_recv` waits inside the NATS client, and a flag your program sets is read by your loop — which the blocking call is keeping you out of. With traffic arriving that is invisible, because every frame returns control to you; the moment a sender stops, Ctrl+C stops working. That is not hypothetical: it shipped, in doppler's own C receiver example.
 
 
 A bounded `*_set_timeout` is one answer, and the examples relied on it, but it makes every caller trade latency against responsiveness and get it wrong quietly. This is the other: the library checks a flag of its own inside the wait, so a blocking receive stays blocking and still returns when you ask it to. 
@@ -121,18 +121,7 @@ void dp_stream_interrupt (
 
 
 
-Async-signal-safe by construction — it assigns to a `volatile sig_atomic_t` and does nothing else — so the intended caller is a signal handler:
-
-
-
-```
-static void on_sigint (int sig)
-{
-  (void)sig;
-  dp_stream_interrupt ();
-}
-```
-
+For a stop from code: another thread, a timer, a button. For Ctrl+C and the other stop signals, [**dp\_interrupt\_on\_signal()**](dp__interrupt_8h.md#function-dp_interrupt_on_signal) installs the one handler. It sets a lock-free atomic and does nothing else, so any thread may call it, and a signal handler.
 
 
 Every receive already blocked returns [**DP\_ERR\_INTERRUPTED**](clib__common_8h.md#define-dp_err_interrupted) within one internal wait slice (100 ms), and so does every one STARTED while the flag is set — a receive cannot be missed by racing the signal. The flag is process-wide and sticky; [**dp\_stream\_resume()**](group__interrupt.md#function-dp_stream_resume) clears it. 

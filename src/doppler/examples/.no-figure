@@ -28,3 +28,4 @@ stream_clean_stop_demo.py: prints how a sender and two listeners ended and check
 bch_demo.py: codes a message, damages it and checks it is back; the loss against Es/N0 is drawn in the object's validation report. Its C twin is native/examples/bch_demo.c
 framed_link_demo.py: prints how many frames passed their check and compares each payload; what comes out is a list of checks. The figure to see is the frame error rate against Es/N0, on docs/gallery/frame-error-rate.md. Its C twin is native/examples/framed_link_demo.c
 ccsds_uplink_demo.py: lays out one transmission, damages it and checks it is back; messages lost against Es/N0 are drawn in the BCH object's validation report. Its C twin is native/examples/ccsds_uplink_demo.c
+ctrl_c_demo.py: runs flat out until Ctrl+C and prints its speed; there is nothing to plot. Its C twin is native/examples/ctrl_c_demo.c

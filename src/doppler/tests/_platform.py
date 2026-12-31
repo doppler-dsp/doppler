@@ -114,9 +114,6 @@ def press_ctrl_c(
 ) -> tuple[str, float]:
     """Run ``code`` on a terminal of its own and press Ctrl+C there, once.
 
-    The terminal is a pseudo-terminal, or a hidden console on Windows, so the
-    press reaches the program the way a user's does, and nothing else.
-
     Parameters
     ----------
     code : str
@@ -135,6 +132,51 @@ def press_ctrl_c(
         What it printed after ``WAITING``, errors included, and the
         ``time.time()`` of the press. A program that was killed says
         ``still waiting``.
+    """
+    said, pressed, _ = press_ctrl_c_at(
+        [sys.executable, "-c", code, *args],
+        "WAITING",
+        after=after,
+        limit=limit,
+    )
+    return said, pressed
+
+
+def press_ctrl_c_at(
+    command: list[str],
+    prompt: str,
+    *,
+    after: float = 0.5,
+    limit: float = 10.0,
+    cwd: str | os.PathLike[str] | None = None,
+    drop_stdout: bool = False,
+) -> tuple[str, float, int | None]:
+    """Run a command on a terminal of its own and press Ctrl+C there, once.
+
+    The terminal is a pseudo-terminal, or a hidden console on Windows, so the
+    press reaches the program the way a user's does, and nothing else.
+
+    Parameters
+    ----------
+    command : list of str
+        The program and its arguments.
+    prompt : str
+        The line it prints once it can be pressed.
+    after : float, optional
+        Seconds from ``prompt`` to the press.
+    limit : float, optional
+        Seconds from the press after which the program is killed.
+    cwd : path-like, optional
+        The folder it runs in.
+    drop_stdout : bool, optional
+        Its output is not text: only what it writes to stderr is read.
+
+    Returns
+    -------
+    tuple of (str, float, int or None)
+        What it printed after ``prompt``, errors included; the ``time.time()``
+        of the press; and its exit status. A program that was killed says
+        ``still waiting``, and its status is None.
     """
     master = slave = -1
     how: dict[str, Any] = {}
@@ -158,39 +200,54 @@ def press_ctrl_c(
 
         how = {"stdin": slave, "preexec_fn": take_the_terminal}
     child = subprocess.Popen(
-        [sys.executable, "-c", code, *args],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
+        command,
+        cwd=cwd,
+        stdout=subprocess.DEVNULL if drop_stdout else subprocess.PIPE,
+        stderr=subprocess.PIPE if drop_stdout else subprocess.STDOUT,
         text=True,
         # Many of these run at once, and none computes anything.
         env={**os.environ, "OPENBLAS_NUM_THREADS": "1"},
         **how,
     )
+    pipe = child.stderr if drop_stdout else child.stdout
+    assert pipe is not None
+    said: list[str] = []
+    ready = threading.Event()
+
+    def read() -> None:  # all the time, or a program that prints would stop
+        for line in pipe:
+            if not ready.is_set() and line == f"{prompt}\n":
+                said.clear()
+                ready.set()
+            else:
+                said.append(line)
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
     try:
-        assert child.stdout is not None
-        before = []
-        for line in child.stdout:
-            if line == "WAITING\n":
-                break
-            before.append(line)
-        else:
-            raise AssertionError("it never waited: " + "".join(before))
+        while not ready.wait(0.05):
+            if not reader.is_alive() and not ready.is_set():
+                raise AssertionError("it never waited: " + "".join(said))
         time.sleep(after)
         if child.poll() is not None:
-            raise AssertionError("it did not wait: " + child.stdout.read())
+            reader.join(limit)
+            raise AssertionError("it did not wait: " + "".join(said))
         if sys.platform == "win32":
             ctrl_c(child.pid)
         else:
             os.write(master, b"\x03")
         pressed = time.time()
         try:
-            said, _ = child.communicate(timeout=limit)
+            status = child.wait(limit)
         except subprocess.TimeoutExpired:
-            said = "still waiting"
-        return said, pressed
+            return "still waiting", pressed, None
+        reader.join(limit)
+        return "".join(said), pressed, status
     finally:
         child.kill()
-        child.communicate()
+        child.wait()
+        reader.join(limit)
+        pipe.close()
         if master >= 0:
             os.close(master)
             os.close(slave)

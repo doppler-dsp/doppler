@@ -5,7 +5,7 @@
 # Usage: tui-terminal-check.sh <ccsds415-tui> <directory for its captures>
 #
 # First its --snapshot, which needs no terminal (tui-snapshot-check.sh). Then
-# in a terminal, which script(1) makes: q, Ctrl-C, SIGHUP, SIGQUIT, an error
+# in a terminal, which script(1) makes: q, Ctrl-C, SIGTERM, SIGHUP, SIGQUIT, an error
 # and the scene's end. After each, its exit status, the words that follow, and
 # its cursor: never shown while the display is up, and shown again before the
 # words. Last, the terminal goes away: the program must not stay behind.
@@ -84,7 +84,7 @@ ends() { # ends <how> <keys|SIGNAL> <after s> <exit> <the words after> [option..
 }
 # An early quit is the user's choice, so it exits 0, and the table says when
 # the run was stopped.
-for k in q '\003' SIGHUP SIGQUIT; do
+for k in q '\003' SIGTERM SIGHUP SIGQUIT; do
     ends "after $k" "$k" 2 0 'Stopped after ' --out "$out"
 done
 ends 'after an error' '' 2 1 'error: ' --out "$out/none/such"
@@ -111,4 +111,4 @@ gone() { # gone <when> <after s> [option...]
 }
 gone 'closed during the run' 2
 gone 'closed on the last screen' 6 --seconds 6 --unpaced
-echo "tui-terminal-check: the cursor hidden, and back after q, Ctrl-C, SIGHUP, SIGQUIT, an error and the end; gone with its terminal"
+echo "tui-terminal-check: the cursor hidden, and back after q, Ctrl-C, SIGTERM, SIGHUP, SIGQUIT, an error and the end; gone with its terminal"

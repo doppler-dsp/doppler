@@ -39,16 +39,6 @@
 #define FFT_MIN 64
 #define FFT_MAX 8192
 
-static volatile int keep_running = 1;
-
-static void
-signal_handler (int signum)
-{
-  dp_stream_interrupt (); /* unblock a parked recv; see receiver.c */
-  (void)signum;
-  keep_running = 0;
-}
-
 static void
 apply_hann (double _Complex *buf, size_t N)
 {
@@ -196,8 +186,8 @@ main (int argc, char *argv[])
         }
     }
 
-  signal (SIGINT, signal_handler);
-  signal (SIGTERM, signal_handler);
+  dp_interrupt_on_signal (SIGINT);
+  dp_interrupt_on_signal (SIGTERM);
 
   /* Forward FFT plan (sign = +1 = forward). */
   dp_fft_state_t *fft = dp_fft_create (fft_size, +1, 1);
@@ -236,14 +226,14 @@ main (int argc, char *argv[])
 
   uint64_t frame = 0;
 
-  while (keep_running)
+  while (!dp_interrupted ())
     {
       dp_msg_t   *msg = NULL;
       dp_header_t hdr;
 
       int rc = dp_sub_recv (ctx, &msg, &hdr);
       if (rc == DP_ERR_INTERRUPTED)
-        break; /* the handler called dp_stream_interrupt; see receiver.c */
+        break; /* Ctrl+C */
       if (rc != DP_OK)
         continue;
 

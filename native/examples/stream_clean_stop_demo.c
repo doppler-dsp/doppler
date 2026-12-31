@@ -55,13 +55,6 @@ typedef struct
   atomic_int done;
 } listener_t;
 
-static void
-on_ctrl_c (int sig)
-{
-  (void)sig;
-  dp_interrupt (); /* safe in a signal handler; wakes every wait */
-}
-
 DP_THREAD_FN (listen_thread, arg)
 {
   listener_t *l = arg;
@@ -121,7 +114,7 @@ main (int argc, char **argv)
 
   /* First, before anything connects: a signal that arrives with no handler
      installed kills the process. */
-  signal (SIGINT, on_ctrl_c);
+  dp_interrupt_on_signal (SIGINT);
 
   /* Subjects of this run's own, so two runs cannot hear each other. */
   char     data_ep[96], quiet_ep[96];
@@ -167,7 +160,7 @@ main (int argc, char **argv)
     {
       rc = dp_pub_send_cf32 (pub, frame, FRAME_SAMPLES, 1e6, 0.0);
       if (rc == DP_OK && ++sent == limit)
-        dp_interrupt (); /* exactly what the Ctrl+C handler does */
+        dp_interrupt (); /* what Ctrl+C does */
       dp_thread_sleep_us (1000);
     }
 

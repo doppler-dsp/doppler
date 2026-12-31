@@ -271,6 +271,7 @@ def _elapsed_enough(proc: subprocess.Popen[str]) -> bool:
 @pytest.mark.parametrize("length", [["--count", "100000"], ["--continuous"]])
 def test_a_full_disk_is_a_failure(length):
     """Every write is refused. The exit said 0, or never came."""
+    _require_binary()
     run = subprocess.run(
         [str(WFMGEN), "--type", "tone", *length, "-o", "/dev/full"],
         capture_output=True,
@@ -284,6 +285,7 @@ def test_a_full_disk_is_a_failure(length):
 @pytest.mark.skipif(WINDOWS, reason="its stdout is not waited for in slices")
 def test_a_slow_reader_of_stdout_gets_it_all(tmp_path):
     """And the pipe still blocks for the programs that share it."""
+    _require_binary()
     command = [str(WFMGEN), "--type", "tone", "--count", "300000", "-o"]
     subprocess.run([*command, tmp_path / "x"], check=True)
     r, w = os.pipe()

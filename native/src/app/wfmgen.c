@@ -14,7 +14,6 @@
  */
 #include "doppler/cvt/cvt_core.h"
 #include "doppler/dp_complex.h"
-#include <errno.h>
 #include <limits.h> /* INT_MAX -- an integer flag is bounded by its field */
 #include <math.h>
 #include <signal.h>
@@ -27,8 +26,7 @@
 #include <io.h>    /* isatty, fileno (the UCRT's POSIX names), _setmode */
 #else
 #include <sys/stat.h>
-#include <sys/time.h> /* setitimer */
-#include <unistd.h>   /* isatty */
+#include <unistd.h> /* isatty */
 #endif
 
 #include "doppler/dp_interrupt.h"
@@ -1017,12 +1015,18 @@ typedef struct
   dp_sample_clock_t      *clk;     /* NULL unless the run is real-time */
 } emit_ctx_t;
 
-/* Open a writer on `fp` and apply the run's gain and clip tracking. */
+/* Open a writer on `fp`, or on the output's path without one, and apply the
+ * run's gain and clip tracking. */
 static dp_wfm_writer_state_t *
 open_writer (const emit_ctx_t *e, FILE *fp, int file_type)
 {
-  dp_wfm_writer_state_t *w = dp_wfm_writer_open (
-      fp, file_type, e->o->sample_type, e->o->endian, e->fs, e->o->fc, 0, 0.0);
+  const wfmgen_opts_t   *o = e->o;
+  dp_wfm_writer_state_t *w
+      = fp ? dp_wfm_writer_open (fp, file_type, o->sample_type, o->endian,
+                                 e->fs, o->fc, 0, 0.0)
+           : dp_wfm_writer_create (o->out_path, e->fs, file_type,
+                                   o->sample_type, o->endian, o->fc, 0, 0.0,
+                                   0.0, false);
   if (!w)
     return NULL;
   dp_wfm_writer_set_gain (w, e->gain);
@@ -1048,8 +1052,10 @@ drain_to_writer (const emit_ctx_t *e, dp_wfm_writer_state_t *w, int paced)
      change, not the end -- 0 is the end. */
   while ((n = dp_wfm_compose_execute_rate (e->comp, buf, BLK, &rate)) > 0)
     {
-      dp_wfm_writer_write (w, buf, n);
-      total += n;
+      const size_t wrote = dp_wfm_writer_write (w, buf, n);
+      total += wrote;
+      if (wrote < n) /* a full disk: close_writer() says so */
+        break;
       if (paced && e->clk)
         {
           dp_sample_clock_set_rate (e->clk, rate);
@@ -1292,74 +1298,19 @@ write_sigmf_meta (const emit_ctx_t *e)
   free (meta);
 }
 
-/* A named pipe waits: its open for a reader, its writes for one that has
- * stopped reading. The handlers restart both (SA_RESTART), so a stop got
- * nowhere. From here a stop also starts a timer. A reader that is only slow
- * has half a second to take the block under way; after that each tick ends
- * whatever still waits, with EINTR. An ordinary file never comes here. */
+/* Whether the output is a named pipe. Its waits, for a reader and for one
+ * that has stopped reading, are the writer's own, which a stop can end. */
+static int
+is_named_pipe (const char *path)
+{
 #ifndef _WIN32
-static struct sigaction pipe_prev[3]; /* SIGINT, SIGTERM, SIGALRM */
-
-static void
-on_pipe_stop (int sig, siginfo_t *info, void *uctx)
-{
-  const struct itimerval tick = { { 0, 100000 }, { 0, 500000 } };
-  pipe_prev[sig == SIGTERM].sa_sigaction (sig, info, uctx);
-  (void)setitimer (ITIMER_REAL, &tick, NULL);
-}
-
-static void
-on_pipe_tick (int sig)
-{
-  (void)sig;
-}
-
-static int
-pipe_stop_begin (const char *path)
-{
   struct stat sb;
-  if (!path || stat (path, &sb) != 0 || !S_ISFIFO (sb.st_mode))
-    return 0;
-  struct sigaction sa;
-  memset (&sa, 0, sizeof sa);
-  sigemptyset (&sa.sa_mask);
-  sa.sa_handler = on_pipe_tick; /* no SA_RESTART: that is its purpose */
-  (void)sigaction (SIGALRM, &sa, &pipe_prev[2]);
-  /* What dp_interrupt_on_signal() installed, read before it is displaced. */
-  (void)sigaction (SIGINT, NULL, &pipe_prev[0]);
-  (void)sigaction (SIGTERM, NULL, &pipe_prev[1]);
-  sa.sa_sigaction = on_pipe_stop;
-  sa.sa_flags     = SA_SIGINFO | SA_RESTART;
-  (void)sigaction (SIGINT, &sa, NULL);
-  (void)sigaction (SIGTERM, &sa, NULL);
-  return 1;
-}
-
-static void
-pipe_stop_end (int begun)
-{
-  if (!begun)
-    return;
-  const struct itimerval off = { { 0, 0 }, { 0, 0 } };
-  (void)sigaction (SIGINT, &pipe_prev[0], NULL);
-  (void)sigaction (SIGTERM, &pipe_prev[1], NULL);
-  (void)setitimer (ITIMER_REAL, &off, NULL);
-  (void)sigaction (SIGALRM, &pipe_prev[2], NULL);
-}
+  return stat (path, &sb) == 0 && S_ISFIFO (sb.st_mode);
 #else
-static int
-pipe_stop_begin (const char *path)
-{
   (void)path;
   return 0;
-}
-
-static void
-pipe_stop_end (int begun)
-{
-  (void)begun;
-}
 #endif
+}
 
 /* A file or stdout. SigMF writes the pair <base>.sigmf-data + .sigmf-meta. */
 static int
@@ -1368,7 +1319,7 @@ emit_to_file (const emit_ctx_t *e)
   const wfmgen_opts_t *o     = e->o;
   int                  sigmf = o->file_type == 3;
   int                  pipe  = 0;
-  FILE                *fp;
+  FILE                *fp    = NULL;
   char                 data_path[1024];
 
   if (sigmf)
@@ -1412,16 +1363,12 @@ emit_to_file (const emit_ctx_t *e)
           (void)fputs (USAGE, stderr);
           return 1;
         }
-      if (!to_stdout)
-        pipe = pipe_stop_begin (o->out_path);
-      fp = to_stdout ? stdout : fopen (o->out_path, "wb");
+      pipe = !to_stdout && is_named_pipe (o->out_path);
+      if (!pipe)
+        fp = to_stdout ? stdout : fopen (o->out_path, "wb");
     }
-  if (!fp)
+  if (!fp && !pipe)
     {
-      const int stopped = pipe && errno == EINTR && dp_interrupted ();
-      pipe_stop_end (pipe);
-      if (stopped)
-        return 0; /* no reader ever came: nothing was written or lost */
       (void)fprintf (stderr, "error: cannot open output\n");
       return 1;
     }
@@ -1429,6 +1376,8 @@ emit_to_file (const emit_ctx_t *e)
   int                    rc = 0;
   dp_wfm_writer_state_t *w
       = open_writer (e, fp, sigmf ? DP_WFM_FT_RAW : o->file_type);
+  if (!w && pipe && dp_interrupted ())
+    return 0; /* no reader ever came: nothing was written or lost */
   if (!w)
     {
       (void)fprintf (stderr, "error: cannot open writer\n");
@@ -1439,9 +1388,8 @@ emit_to_file (const emit_ctx_t *e)
       (void)drain_to_writer (e, w, 1);
       rc = close_writer (e, w);
     }
-  if (fp != stdout)
+  if (fp && fp != stdout)
     (void)fclose (fp);
-  pipe_stop_end (pipe);
 
   if (sigmf && rc == 0)
     write_sigmf_meta (e);

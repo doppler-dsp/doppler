@@ -127,6 +127,16 @@ fd_has_rest (int fd, uint8_t last)
   return last != '\n' && GetConsoleMode ((HANDLE)_get_osfhandle (fd), &mode)
          && (mode & ENABLE_LINE_INPUT);
 }
+/* PeekNamedPipe() sees the end: fd_wait(). */
+static int
+fd_ask_end (int fd, void *b, size_t n, long long *got)
+{
+  (void)fd;
+  (void)b;
+  (void)n;
+  (void)got;
+  return 0;
+}
 static int
 fd_wait (int fd, int timeout_ms)
 {
@@ -217,6 +227,27 @@ fd_has_rest (int fd, uint8_t last)
   (void)last;
   return 0; /* poll() sees it */
 }
+/* macOS: poll() never says that a FIFO's last writer has gone, and only a
+   read() does. So where a wait brought nothing, read without waiting: 1 when
+   that has an answer, which is @p got. It is the end of a FIFO that data has
+   come from, and before that only "no writer yet", so the caller asks once
+   data has come. */
+static int
+fd_ask_end (int fd, void *b, size_t n, long long *got)
+{
+  struct stat sb;
+  if (fstat (fd, &sb) != 0 || !S_ISFIFO (sb.st_mode))
+    return 0;
+  const int flags = fcntl (fd, F_GETFL);
+  (void)fcntl (fd, F_SETFL, flags | O_NONBLOCK);
+  *got          = fd_read (fd, b, n);
+  const int why = errno;
+  const int none
+      = *got < 0 && (why == EAGAIN || why == EWOULDBLOCK || why == EINTR);
+  (void)fcntl (fd, F_SETFL, flags);
+  errno = why;
+  return !none;
+}
 #endif
 
 typedef enum
@@ -242,6 +273,7 @@ struct dp_wfm_data_src
      because a read asks only for the octets the frame still needs. */
   int fd, own_fd, eof;
   int rest;              /* fd_has_rest() of the last read */
+  int came;              /* a read has brought data */
   int (*stop_fn) (void); /* dp_wfm_data_set_stop_fn() */
   uint8_t *res, *oct;
   size_t   have;
@@ -598,11 +630,12 @@ tile_fill (const dp_wfm_data_src_t *s, uint8_t *out, size_t n)
     out[i] = s->fill[i % s->nfill];
 }
 
-/* fd_wait() for as long as @p timeout_ms, or for as long as it takes when
-   that is negative, and never past a stop: 1 when there is something to
-   read, 0 when there is not, -1 on an error. */
+/* Read at most @p n octets into `oct`, once there is something to read:
+   within @p timeout_ms, or for as long as it takes when that is negative,
+   and never past a stop. 1 when it read, with fd_read()'s answer in @p got,
+   0 when there was nothing, -1 on an error. */
 static int
-stream_wait (const dp_wfm_data_src_t *s, int timeout_ms)
+stream_read (dp_wfm_data_src_t *s, size_t n, int timeout_ms, long long *got)
 {
   for (;;)
     {
@@ -610,8 +643,14 @@ stream_wait (const dp_wfm_data_src_t *s, int timeout_ms)
       if (timeout_ms >= 0 && timeout_ms < slice)
         slice = timeout_ms;
       const int r = fd_wait (s->fd, slice);
-      if (r != 0 || timeout_ms == slice || (s->stop_fn && s->stop_fn ()))
+      if (r > 0)
+        *got = fd_read (s->fd, s->oct, n);
+      if (r != 0)
         return r;
+      if (s->came && fd_ask_end (s->fd, s->oct, n, got))
+        return 1;
+      if (timeout_ms == slice || (s->stop_fn && s->stop_fn ()))
+        return 0;
       if (timeout_ms > 0)
         timeout_ms -= slice;
     }
@@ -631,9 +670,13 @@ fill_residue (dp_wfm_data_src_t *s, int timeout_ms)
   int wait = timeout_ms;
   while (s->have < s->len && !s->eof)
     {
-      if (s->st.stream && !s->rest) /* a regular file is always ready */
+      const size_t need = (s->len - s->have + 7u) / 8u;
+      long long    got;
+      if (!s->st.stream || s->rest) /* a regular file is always ready */
+        got = fd_read (s->fd, s->oct, need);
+      else
         {
-          const int r = stream_wait (s, wait);
+          const int r = stream_read (s, need, wait, &got);
           if (r < 0)
             return -1;
           if (r == 0)
@@ -641,9 +684,7 @@ fill_residue (dp_wfm_data_src_t *s, int timeout_ms)
           if (wait > 0)
             wait = 0; /* the timeout bounds the WAIT, not every read */
         }
-      const size_t    need = (s->len - s->have + 7u) / 8u;
-      const long long got  = fd_read (s->fd, s->oct, need);
-      s->rest              = got > 0 && fd_has_rest (s->fd, s->oct[got - 1]);
+      s->rest = got > 0 && fd_has_rest (s->fd, s->oct[got - 1]);
       if (fd_stopped (s->fd, got, s->stop_fn))
         return 0;
       if (got < 0 && errno == EINTR)
@@ -655,6 +696,7 @@ fill_residue (dp_wfm_data_src_t *s, int timeout_ms)
           s->eof = 1;
           break;
         }
+      s->came    = 1;
       s->st.hash = dp_hash64 (s->st.hash, s->oct, (size_t)got);
       (void)dp_bytes_to_bin (s->oct, (size_t)got, s->res + s->have,
                              8u * (size_t)got, DP_BITORDER_BIG);

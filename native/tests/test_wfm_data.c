@@ -645,7 +645,7 @@ test_state_pipe (void)
 
 /* A stop ends the wait for a pipe that says nothing (doppler#4269), and what
    it had delivered is still there for whoever goes on. Sabotage: drop
-   stream_wait()'s stop_fn(): this hangs, and ctest ends it. */
+   stream_read()'s stop_fn(): this hangs, and ctest ends it. */
 static int
 test_a_stop_ends_the_wait (void)
 {
@@ -677,9 +677,11 @@ test_a_stop_ends_the_wait (void)
 #ifndef _WIN32
 /* A FIFO nobody writes to yet: asking for its length neither waits nor
    opens it, and the source over it waits in its reads, where a stop
-   reaches it. Sabotage: open it without O_NONBLOCK: this hangs. */
+   reaches it. It ends when its last writer has gone, and not before one has
+   come, whether the caller waits or only asks. Sabotage: open it without
+   O_NONBLOCK, or on macOS never call fd_ask_end(): this hangs. */
 static int
-test_a_fifo_waits_in_its_reads (void)
+test_a_fifo_waits_in_its_reads (int end_ms)
 {
   char path[512];
   (void)snprintf (path, sizeof path, "%s/wfm_data_%ld.fifo", dp_test_tmpdir (),
@@ -698,10 +700,13 @@ test_a_fifo_waits_in_its_reads (void)
   DP_CHECK (dp_wfm_data_next (s, 1, bits, 8, -1) == DP_WFM_DATA_NOT_YET);
   dp_resume ();
   const int w = open (path, O_WRONLY);
-  DP_REQUIRE (w >= 0 && write (w, "\xA5", 1) == 1);
-  close (w);
+  DP_REQUIRE (w >= 0 && write (w, "\xA5\x5A", 2) == 2);
   DP_CHECK (dp_wfm_data_next (s, 1, bits, 8, -1) == DP_WFM_DATA_FRAME);
-  DP_CHECK (dp_wfm_data_next (s, 1, bits, 8, -1) == DP_WFM_DATA_END);
+  DP_CHECK (dp_wfm_data_next (s, 1, bits, 8, 0) == DP_WFM_DATA_FRAME);
+  DP_CHECK_MSG (dp_wfm_data_next (s, 1, bits, 8, 0) == DP_WFM_DATA_NOT_YET,
+                "a writer that says nothing has not ended");
+  close (w);
+  DP_CHECK (dp_wfm_data_next (s, 1, bits, 8, end_ms) == DP_WFM_DATA_END);
   dp_wfm_data_destroy (s);
   (void)unlink (path);
   return 0;
@@ -740,7 +745,8 @@ main (void)
   if (test_a_stop_ends_the_wait ())
     return 1;
 #ifndef _WIN32
-  if (test_a_fifo_waits_in_its_reads ())
+  if (test_a_fifo_waits_in_its_reads (-1)
+      || test_a_fifo_waits_in_its_reads (0))
     return 1;
 #endif
   DP_TEST_END ("wfm_data");

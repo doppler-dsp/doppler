@@ -322,6 +322,20 @@ def test_check_catches_a_stale_page(tmp_path: Path) -> None:
     assert br.cmd_page("docs/benchmarks.md", check=True, root=str(tree)) == 1
 
 
+def test_the_page_shows_the_newest_sets_note_only(tmp_path: Path) -> None:
+    rel = {
+        v: [_c("costas::steps", 1e-3, 4096)] for v in ("v0.71.0", "v0.72.0")
+    }
+    tree = _tree(tmp_path, rel, LABEL)
+    sets = tree / "benchmarks" / "published"
+    (sets / "v0.71.0" / "notes.md").write_text("An old note.\n", "utf-8")
+    br = _load()
+    assert "note." not in br.render_page(str(tree))
+    (sets / "v0.72.0" / "notes.md").write_text("The new note.\n", "utf-8")
+    head = br.render_page(str(tree)).split("## At a glance")[0]
+    assert "\nThe new note.\n" in head and "old" not in head
+
+
 def test_the_page_data_survives_instant_navigation(tmp_path: Path) -> None:
     """The data is a script with no attribute, read by one name (#2391).
 

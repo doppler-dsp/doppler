@@ -210,6 +210,11 @@ git add benchmarks/published docs/benchmarks.md benchmarks/ docs/guide/
 git commit -m "docs: publish benchmarks for vX.Y.Z (<cpu>)"
 ```
 
+When a row moved and the library is not the reason (a new kernel, a changed
+benchmark program), show it with `make bench-ab` against the last release, and
+say it in `benchmarks/published/vX.Y.Z/notes.md`. `make bench-docs` puts that
+file at the top of the page for as long as the set is the newest.
+
 On a host, `make bench-preflight` and `make bench-publish` run on the declared
 bench interpreter (`[bench] python` in `benchmarks/machines.toml`), not the
 dev one. Each refuses a `.venv` built on another interpreter, and the refusal

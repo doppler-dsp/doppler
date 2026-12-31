@@ -3302,6 +3302,20 @@ def _fmt_row(row: dict, secs) -> str:
     return f"{fmt_time(secs * row['cnt'])} / call"
 
 
+def release_notes(root: str, version: str) -> list:
+    """A set's own ``notes.md``, as page lines: what the numbers cannot say.
+
+    For the one release whose rows moved for a reason outside the library, a
+    new kernel or a changed benchmark program. The page shows the newest
+    set's, so a note leaves it with the next release and needs no clearing.
+    """
+    path = os.path.join(root, PUBLISHED, version, "notes.md")
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding="utf-8") as fh:
+        return [*fh.read().strip().splitlines(), ""]
+
+
 def render_page(root: str = ".") -> str:
     """The whole of docs/benchmarks.md, as text."""
     data = page_data(root)
@@ -3343,6 +3357,7 @@ def render_page(root: str = ".") -> str:
         " releases measured in it have the same compiler and libraries, but"
         " the kernel can differ, and rows that use files depend on it most.",
         "",
+        *release_notes(root, latest),
         '<div class="dp-bench" id="dp-bench-rate"></div>',
         "",
         "## At a glance",

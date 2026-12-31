@@ -956,6 +956,37 @@ test_output_does_not_depend_on_the_cut (void)
   return 0;
 }
 
+/* The rate is 0.98 behind the 2:1 halfband, and 4 with the control: two
+ * outputs an input, and the room the size call asks for holds them all. Two
+ * blocks, so that the second is asked for in midstream (#2660).
+ *
+ * Sabotage: leave the control out of dp_ddcr_execute_ctrl_max_out() -> red. */
+static int
+test_a_steered_block_comes_out_whole (void)
+{
+  enum
+  {
+    N = 1000
+  };
+  dp_ddcr_state_t *s = dp_ddcr_create (0.1, 0.49, 0);
+  DP_REQUIRE (s != NULL);
+  float *x = calloc (N, sizeof *x);
+  DP_REQUIRE (x != NULL);
+  for (int k = 0; k < 2; k++)
+    {
+      const size_t    room = dp_ddcr_execute_ctrl_max_out (s, N, 3.02);
+      float _Complex *out  = malloc ((room + 1) * sizeof *out);
+      DP_REQUIRE (out != NULL);
+      const size_t wrote
+          = dp_ddcr_execute_ctrl (s, x, N, 3.02, 0.0, out, room);
+      DP_CHECK (wrote + 1 >= 2 * N && wrote <= 2 * N + 1);
+      free (out);
+    }
+  free (x);
+  dp_ddcr_destroy (s);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -982,6 +1013,7 @@ main (void)
   DP_CHECK (test_compensate_is_a_reject_key () == 0);
   DP_CHECK (test_compensate_off_is_its_stages () == 0);
   DP_CHECK (test_output_does_not_depend_on_the_cut () == 0);
+  DP_CHECK (test_a_steered_block_comes_out_whole () == 0);
 
   DP_TEST_END ("test_ddcr_core");
 }

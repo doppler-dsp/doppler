@@ -262,6 +262,10 @@ ctrl = 1e-4 * doppler_correction  # real float64, in rate units
 y = r.execute_ctrl(x, ctrl)
 ```
 
+The call returns all the block's output, also where the control lifts the
+rate above 1. With `out=`, `r.execute_ctrl_max_out(len(x), ctrl)` says how
+long the array has to be; ask before each block.
+
 ## `HalfbandDecimator` — fixed 2:1 decimation
 
 Symmetric FIR halfband filter; every other output sample is the identity

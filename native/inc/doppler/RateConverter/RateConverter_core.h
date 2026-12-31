@@ -1050,27 +1050,38 @@ size_t dp_RateConverter_execute_max_out (dp_RateConverter_state_t *s,
                                       size_t x_len);
 
 /**
- * @brief Output-capacity hint for the block control form.
+ * @brief Output samples dp_RateConverter_execute_ctrl() needs room for to
+ *        take a whole block.
  *
- * Unlike dp_RateConverter_execute_max_out() this always returns 0, which
- * tells the binding to size the output buffer from the input block instead.
+ * dp_RateConverter_execute_max_out() for the steered call: it serves every
+ * block up to @p x_len at this rate and @p ctrl. On a matched converter, ask
+ * again after a call with another control: it can leave a sample whose output
+ * the next block gives.
  *
- * @param s  Pointer to a valid dp_RateConverter_state_t (unused).
- * @return 0.
+ * @param s      Pointer to a valid dp_RateConverter_state_t.
+ * @param x_len  Input samples of the longest block.
+ * @param ctrl   The rate deviation the block gets.
+ * @return Output capacity in samples; 0 for an empty block.
+ *
+ * @code
+ * >>> from doppler.resample import RateConverter
+ * >>> RateConverter(rate=2.0).execute_ctrl_max_out(1000, 2.0)
+ * 4000
+ * @endcode
  */
-size_t dp_RateConverter_execute_ctrl_max_out (dp_RateConverter_state_t *s);
+size_t dp_RateConverter_execute_ctrl_max_out (dp_RateConverter_state_t *s,
+                                           size_t x_len, double ctrl);
+
 /**
  * @brief Output bound for ONE pushed input.
  *
- * Computed as `(size_t)max(rate, 1.0) + 2`, which is at least
- * `ceil(rate) + 1`. Non-zero because the push form has no input block to
- * size from.
- *
- * @param s  Pointer to a valid dp_RateConverter_state_t.
+ * @param s     Pointer to a valid dp_RateConverter_state_t.
+ * @param ctrl  The rate deviation the input gets.
  * @return Output capacity, in samples, for one
  *         dp_RateConverter_execute_ctrl_push() call.
  */
-size_t dp_RateConverter_execute_ctrl_push_max_out (dp_RateConverter_state_t *s);
+size_t dp_RateConverter_execute_ctrl_push_max_out (dp_RateConverter_state_t *s,
+                                                double ctrl);
 
 /**
  * @brief Convert a block, steering the cascade's fractional stage by @p ctrl.

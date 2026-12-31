@@ -2744,12 +2744,9 @@ rc_stage_max_out (const dp_RateConverter_state_t *s, int i, size_t n)
         if (s->pulse == DP_RC_PULSE_NONE || n == 0)
           return dp_resamp_execute_max_out (r, n);
         /* A pulse-shaped stage runs on the control port at zero deviation,
-           as dp_RateConverter_execute() runs it. A sample that port took
-           ahead of its request is still to be served. At rate 1 and above
-           its step is dp_resamp_execute()'s own, so the count is too. Below,
-           each output asks for one input or more, so the inputs bound it. */
-        n += r->ctrl_ahead;
-        return r->rate < 1.0 ? n : dp_resamp_execute_max_out (r, n);
+           as dp_RateConverter_execute() runs it. */
+        return dp_resamp_execute_ctrl_push_max_out (r, n,
+                                                    rc_bound_ctrl (s, r, 0.0));
       }
     default:
       return 0;
@@ -3100,17 +3097,26 @@ dp_RateConverter_bank_shape_value (const dp_RateConverter_state_t *s, size_t i)
 }
 
 size_t
-dp_RateConverter_execute_ctrl_max_out (dp_RateConverter_state_t *s)
+dp_RateConverter_execute_ctrl_max_out (dp_RateConverter_state_t *s,
+                                       size_t x_len, double ctrl)
 {
-  (void)s;
-  return 0; /* 0 -> the binding sizes the buffer from the input block */
+  const int last = s->n_stages - 1;
+  /* With nothing to steer, the call is dp_RateConverter_execute(). */
+  if (last < 0 || s->stage_types[last] != DP_RC_STAGE_RESAMP)
+    return dp_RateConverter_execute_max_out (s, x_len);
+  size_t n = x_len;
+  for (int i = 0; i < last; i++)
+    n = rc_stage_max_out (s, i, n);
+  const dp_resamp_state_t *r = (const dp_resamp_state_t *)s->stage_ptrs[last];
+  return dp_resamp_execute_ctrl_push_max_out (r, n,
+                                              rc_bound_ctrl (s, r, ctrl));
 }
 
 size_t
-dp_RateConverter_execute_ctrl_push_max_out (dp_RateConverter_state_t *s)
+dp_RateConverter_execute_ctrl_push_max_out (dp_RateConverter_state_t *s,
+                                            double                    ctrl)
 {
-  double rate = s->rate;
-  return (size_t)(rate > 1.0 ? rate : 1.0) + 2;
+  return dp_RateConverter_execute_ctrl_max_out (s, 1u, ctrl);
 }
 
 int

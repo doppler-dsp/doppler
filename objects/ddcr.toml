@@ -82,6 +82,7 @@ params = [{ name = "x", type = "float[]" }]
 
 [[ddcr.methods]]
 name = "execute_ctrl"
+max_out_args = ["rate_ctrl"]
 arg_type = "void"
 return_type = "float _Complex"
 variable_output = true
@@ -95,6 +96,7 @@ params = [
 
 [[ddcr.methods]]
 name = "execute_ctrl_push"
+max_out_args = ["rate_ctrl"]
 arg_type = "void"
 return_type = "float _Complex"
 variable_output = true

@@ -63,10 +63,12 @@ dp_Resampler_execute (dp_Resampler_state_t *state, const float _Complex *x,
 }
 
 size_t
-dp_Resampler_execute_ctrl_max_out (dp_Resampler_state_t *state)
+dp_Resampler_execute_ctrl_max_out (dp_Resampler_state_t *state, size_t x_len,
+                                   const double *ctrl, size_t ctrl_len)
 {
-  (void)state;
-  return DP_RESAMPLER_MAX_OUT;
+  return ctrl_len < x_len
+             ? 0u
+             : dp_resamp_execute_ctrl_max_out (state, x_len, ctrl);
 }
 
 int64_t
@@ -105,10 +107,11 @@ dp_Resampler_create_banks (double rate, const float *bank, size_t num_phases,
 }
 
 size_t
-dp_Resampler_execute_ctrl_pair_max_out (dp_Resampler_state_t *state)
+dp_Resampler_execute_ctrl_pair_max_out (dp_Resampler_state_t *state,
+                                        size_t x_len, const double *ctrl,
+                                        size_t ctrl_len)
 {
-  (void)state;
-  return DP_RESAMPLER_MAX_OUT;
+  return dp_Resampler_execute_ctrl_max_out (state, x_len, ctrl, ctrl_len);
 }
 
 int64_t

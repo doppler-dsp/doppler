@@ -65,9 +65,11 @@ _Continuously-variable polyphase resampler for CF32 IQ._ [More...](#detailed-des
 |  void | [**dp\_resamp\_destroy**](#function-dp_resamp_destroy) ([**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_Free the state, its delay lines and any bank it owns._  |
 |  size\_t | [**dp\_resamp\_execute**](#function-dp_resamp_execute) ([**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, const float \_Complex \* in, size\_t num\_in, float \_Complex \* out, size\_t max\_out) <br>_Resample a block of CF32 samples (fixed rate)._  |
 |  size\_t | [**dp\_resamp\_execute\_ctrl**](#function-dp_resamp_execute_ctrl) ([**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, const float \_Complex \* in, const double \* ctrl, size\_t num\_in, float \_Complex \* out, size\_t max\_out) <br>_Resample with per-sample additive rate deviation._  |
+|  size\_t | [**dp\_resamp\_execute\_ctrl\_max\_out**](#function-dp_resamp_execute_ctrl_max_out) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, size\_t num\_in, const double \* ctrl) <br>_Room_ [_**dp\_resamp\_execute\_ctrl()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl) _needs to take the whole block next._ |
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_pair**](#function-dp_resamp_execute_ctrl_pair) ([**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, const float \_Complex \* in, const double \* ctrl, size\_t num\_in, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, size\_t max\_out) <br>_The block form of_ [_**dp\_resamp\_execute\_ctrl\_push\_pair()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push_pair) _: a loop over it, as_[_**dp\_resamp\_execute\_ctrl()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl) _is a loop over the push form, so the two give the same outputs, pairs and arms._ |
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_pos**](#function-dp_resamp_execute_ctrl_pos) ([**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, const float \_Complex \* in, const double \* ctrl, size\_t num\_in, float \_Complex \* out, double \* pos, size\_t max\_out) <br>[_**dp\_resamp\_execute\_ctrl()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl) _, also reporting where each output sits on the input timeline._ |
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_push**](#function-dp_resamp_execute_ctrl_push) ([**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, float \_Complex x, double ctrl, float \_Complex \* out, size\_t max\_out) <br>_Push one input at an instantaneous rate deviation; emit any outputs._  |
+|  size\_t | [**dp\_resamp\_execute\_ctrl\_push\_max\_out**](#function-dp_resamp_execute_ctrl_push_max_out) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, size\_t num\_in, double ctrl) <br>_Room the next_ `num_in` __[_**dp\_resamp\_execute\_ctrl\_push()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push) _calls need together, all at the one_`ctrl` _._ |
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_push\_pair**](#function-dp_resamp_execute_ctrl_push_pair) ([**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, float \_Complex x, double ctrl, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, size\_t max\_out) <br>[_**dp\_resamp\_execute\_ctrl\_push()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push) _, also returning each output's second-bank value and the arm both were read at._ |
 |  size\_t | [**dp\_resamp\_execute\_ctrl\_push\_pos**](#function-dp_resamp_execute_ctrl_push_pos) ([**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, float \_Complex x, double ctrl, float \_Complex \* out, double \* pos, size\_t max\_out) <br>[_**dp\_resamp\_execute\_ctrl\_push()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push) _, also returning where each output sits on the input timeline._ |
 |  size\_t | [**dp\_resamp\_execute\_max\_out**](#function-dp_resamp_execute_max_out) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state, size\_t num\_in) <br>_Room_ [_**dp\_resamp\_execute()**_](resamp__core_8h.md#function-dp_resamp_execute) _needs to take a whole block._ |
@@ -450,6 +452,47 @@ Number of output samples written.
 
 
 
+### function dp\_resamp\_execute\_ctrl\_max\_out 
+
+_Room_ [_**dp\_resamp\_execute\_ctrl()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl) _needs to take the whole block next._
+```C++
+size_t dp_resamp_execute_ctrl_max_out (
+    const dp_resamp_state_t * state,
+    size_t num_in,
+    const double * ctrl
+) 
+```
+
+
+
+Counted from the phase the calls before it left, so ask again for each block. The room of [**dp\_resamp\_execute\_ctrl\_pair()**](resamp__core_8h.md#function-dp_resamp_execute_ctrl_pair) is the same.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `num_in` Input samples of the block. 
+* `ctrl` The block's `num_in` rate deviations. 
+
+
+
+**Returns:**
+
+Capacity in samples: 0 for an empty block, SIZE\_MAX where the count does not fit a size\_t. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_resamp\_execute\_ctrl\_pair 
 
 _The block form of_ [_**dp\_resamp\_execute\_ctrl\_push\_pair()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push_pair) _: a loop over it, as_[_**dp\_resamp\_execute\_ctrl()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl) _is a loop over the push form, so the two give the same outputs, pairs and arms._
@@ -596,6 +639,47 @@ That is what "offers" buys, and why `x` is NOT pushed on entry: nothing enters a
 **Returns:**
 
 Number of outputs emitted into `out` (0, 1, or more). 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_resamp\_execute\_ctrl\_push\_max\_out 
+
+_Room the next_ `num_in` __[_**dp\_resamp\_execute\_ctrl\_push()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push) _calls need together, all at the one_`ctrl` _._
+```C++
+size_t dp_resamp_execute_ctrl_push_max_out (
+    const dp_resamp_state_t * state,
+    size_t num_in,
+    double ctrl
+) 
+```
+
+
+
+Counted from phase 0, where the count is largest, so it serves any `num_in` calls at this rate and control. A sample an earlier call took with its `out` full counts as one more, so ask again after one.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `num_in` How many samples are pushed. 
+* `ctrl` The rate deviation each of them gets. 
+
+
+
+**Returns:**
+
+Capacity in samples: 0 for no sample, SIZE\_MAX where the count does not fit a size\_t. 
 
 
 

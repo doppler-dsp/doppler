@@ -82,9 +82,9 @@ _Real-input Digital Down-Converter — halfband R2C + LO + cascade._ [More...](#
 |  void | [**dp\_ddcr\_destroy**](#function-dp_ddcr_destroy) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Free all resources held by a DDCR instance. Releases the halfband, RateConverter, and LO substructures, then the struct itself. Passing NULL is a no-op._  |
 |  size\_t | [**dp\_ddcr\_execute**](#function-dp_ddcr_execute) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, const float \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out) <br>_Process a block of real float32 samples through the full DDCR signal chain: halfband R2C → LO mix → RateConverter → CF32. The halfband decimates by 2 and applies a built-in +fs/4 frequency shift; the fine NCO then completes the tuning. State is maintained across calls for contiguous streaming. Output length ≈ n\_in \* rate (±1 from polyphase indexing). A real tone at input normalised frequency f\_c has amplitude 0.5 in the baseband output (one-sided spectrum), consistent with analytic signal theory._  |
 |  size\_t | [**dp\_ddcr\_execute\_ctrl**](#function-dp_ddcr_execute_ctrl) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, const float \* x, size\_t n\_in, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, size\_t max\_out) <br>_Process a real block, steering both control ports._  |
-|  size\_t | [**dp\_ddcr\_execute\_ctrl\_max\_out**](#function-dp_ddcr_execute_ctrl_max_out) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_As_ [_**dp\_ddcr\_execute\_max\_out()**_](ddcr__core_8h.md#function-dp_ddcr_execute_max_out) _, for the block control-port form._ |
+|  size\_t | [**dp\_ddcr\_execute\_ctrl\_max\_out**](#function-dp_ddcr_execute_ctrl_max_out) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, size\_t x\_len, double rate\_ctrl) <br>_Output samples_ [_**dp\_ddcr\_execute\_ctrl()**_](ddcr__core_8h.md#function-dp_ddcr_execute_ctrl) _needs room for to take a whole block: more than it takes in, when the control asks for it. It serves every block up to that length at this control. On a matched Ddcr, ask again after a call with another control: it can leave a sample whose output the next block gives._ |
 |  size\_t | [**dp\_ddcr\_execute\_ctrl\_push**](#function-dp_ddcr_execute_ctrl_push) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, float x, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, size\_t max\_out) <br>_Push ONE real input sample; emit whatever outputs it completes._  |
-|  size\_t | [**dp\_ddcr\_execute\_ctrl\_push\_max\_out**](#function-dp_ddcr_execute_ctrl_push_max_out) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Output-buffer size for ONE pushed input. Non-zero because the push form has no input block to size from._  |
+|  size\_t | [**dp\_ddcr\_execute\_ctrl\_push\_max\_out**](#function-dp_ddcr_execute_ctrl_push_max_out) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, double rate\_ctrl) <br>_Output-buffer size for ONE pushed input._  |
 |  size\_t | [**dp\_ddcr\_execute\_ctrl\_push\_pair**](#function-dp_ddcr_execute_ctrl_push_pair) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, float x, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, double \* cu, size\_t max\_out, float \_Complex \* lo\_out, int \* n\_lo, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_ddcr\_execute\_ctrl\_push\_tap2()**_](ddcr__core_8h.md#function-dp_ddcr_execute_ctrl_push_tap2) _, also returning each output's derivative-bank value, its arm and the factor to the unit-noise arm._ |
 |  size\_t | [**dp\_ddcr\_execute\_ctrl\_push\_tap**](#function-dp_ddcr_execute_ctrl_push_tap) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, float x, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, size\_t max\_out, float \_Complex \* lo\_out, int \* n\_lo) <br>[_**dp\_ddcr\_execute\_ctrl\_push()**_](ddcr__core_8h.md#function-dp_ddcr_execute_ctrl_push) _that also hands back the post-LO sample._ |
 |  size\_t | [**dp\_ddcr\_execute\_ctrl\_push\_tap2**](#function-dp_ddcr_execute_ctrl_push_tap2) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, float x, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, size\_t max\_out, float \_Complex \* lo\_out, int \* n\_lo, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_ddcr\_execute\_ctrl\_push\_tap()**_](ddcr__core_8h.md#function-dp_ddcr_execute_ctrl_push_tap) _, plus the MFR-INPUT tap._ |
@@ -524,10 +524,12 @@ Number of output samples written.
 
 ### function dp\_ddcr\_execute\_ctrl\_max\_out 
 
-_As_ [_**dp\_ddcr\_execute\_max\_out()**_](ddcr__core_8h.md#function-dp_ddcr_execute_max_out) _, for the block control-port form._
+_Output samples_ [_**dp\_ddcr\_execute\_ctrl()**_](ddcr__core_8h.md#function-dp_ddcr_execute_ctrl) _needs room for to take a whole block: more than it takes in, when the control asks for it. It serves every block up to that length at this control. On a matched Ddcr, ask again after a call with another control: it can leave a sample whose output the next block gives._
 ```C++
 size_t dp_ddcr_execute_ctrl_max_out (
-    dp_ddcr_state_t * s
+    dp_ddcr_state_t * s,
+    size_t x_len,
+    double rate_ctrl
 ) 
 ```
 
@@ -538,13 +540,15 @@ size_t dp_ddcr_execute_ctrl_max_out (
 **Parameters:**
 
 
-* `s` Unused. 
+* `s` Must be non-NULL. 
+* `x_len` Real input samples of the block. 
+* `rate_ctrl` The rate deviation it gets. 
 
 
 
 **Returns:**
 
-Always 0: size `out` from the input block length. 
+Output capacity in samples; 0 for an empty block. 
 
 
 
@@ -617,10 +621,11 @@ Number of outputs written (0, 1, or more).
 
 ### function dp\_ddcr\_execute\_ctrl\_push\_max\_out 
 
-_Output-buffer size for ONE pushed input. Non-zero because the push form has no input block to size from._ 
+_Output-buffer size for ONE pushed input._ 
 ```C++
 size_t dp_ddcr_execute_ctrl_push_max_out (
-    dp_ddcr_state_t * s
+    dp_ddcr_state_t * s,
+    double rate_ctrl
 ) 
 ```
 
@@ -632,12 +637,13 @@ size_t dp_ddcr_execute_ctrl_push_max_out (
 
 
 * `s` Must be non-NULL. 
+* `rate_ctrl` The rate deviation it gets. 
 
 
 
 **Returns:**
 
-`(size_t)max(rate, 1) + 2` samples, which is 3 for every valid rate (&lt; 0.5). 
+Output capacity in samples. 
 
 
 

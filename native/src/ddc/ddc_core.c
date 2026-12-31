@@ -189,22 +189,15 @@ dp_ddc_execute (dp_ddc_state_t *s, const float _Complex *in, size_t n_in,
 }
 
 size_t
-dp_ddc_execute_ctrl_max_out (dp_ddc_state_t *s, size_t x_len)
+dp_ddc_execute_ctrl_max_out (dp_ddc_state_t *s, size_t x_len, double rate_ctrl)
 {
-  /* Enough up to a rate of 1, the control added: the call does not say what
-     the control is. */
-  (void)s;
-  return x_len;
+  return dp_RateConverter_execute_ctrl_max_out (s->rc, x_len, rate_ctrl);
 }
 
 size_t
-dp_ddc_execute_ctrl_push_max_out (dp_ddc_state_t *s)
+dp_ddc_execute_ctrl_push_max_out (dp_ddc_state_t *s, double rate_ctrl)
 {
-  /* A single input completes at most ceil(rate) + 1 output periods, and the
-     binding has no input block to size its buffer from here — unlike the
-     block forms, whose 0 means "size it from the input". */
-  double rate = dp_ddc_get_rate (s);
-  return (size_t)(rate > 1.0 ? rate : 1.0) + 2;
+  return dp_RateConverter_execute_ctrl_push_max_out (s->rc, rate_ctrl);
 }
 
 size_t

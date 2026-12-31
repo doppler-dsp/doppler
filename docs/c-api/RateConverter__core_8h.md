@@ -82,9 +82,9 @@ _Optimal-speed rate conversion cascade._ [More...](#detailed-description)
 |  int | [**dp\_RateConverter\_enable\_agc**](#function-dp_rateconverter_enable_agc) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, double bn\_sym, double alpha) <br>_Level the stream feeding the terminal (matched) stage._  |
 |  size\_t | [**dp\_RateConverter\_execute**](#function-dp_rateconverter_execute) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, const float \_Complex \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out) <br>_Convert a block of CF32 samples through the cascade. Passes input through each stage in order, ping-ponging between two intermediate buffers. State persists between calls, so contiguous calls on sequential blocks give the same result as one large call. Output length is approximately n\_in \* rate._  |
 |  size\_t | [**dp\_RateConverter\_execute\_ctrl**](#function-dp_rateconverter_execute_ctrl) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, const float \_Complex \* x, size\_t n\_in, double ctrl, float \_Complex \* out, size\_t max\_out) <br>_Convert a block, steering the cascade's fractional stage by_ `ctrl` _._ |
-|  size\_t | [**dp\_RateConverter\_execute\_ctrl\_max\_out**](#function-dp_rateconverter_execute_ctrl_max_out) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Output-capacity hint for the block control form._  |
+|  size\_t | [**dp\_RateConverter\_execute\_ctrl\_max\_out**](#function-dp_rateconverter_execute_ctrl_max_out) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, size\_t x\_len, double ctrl) <br>_Output samples_ [_**dp\_RateConverter\_execute\_ctrl()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl) _needs room for to take a whole block._ |
 |  size\_t | [**dp\_RateConverter\_execute\_ctrl\_push**](#function-dp_rateconverter_execute_ctrl_push) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, float \_Complex x, double ctrl, float \_Complex \* out, size\_t max\_out) <br>_Push ONE input sample; emit whatever outputs it completes._  |
-|  size\_t | [**dp\_RateConverter\_execute\_ctrl\_push\_max\_out**](#function-dp_rateconverter_execute_ctrl_push_max_out) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Output bound for ONE pushed input._  |
+|  size\_t | [**dp\_RateConverter\_execute\_ctrl\_push\_max\_out**](#function-dp_rateconverter_execute_ctrl_push_max_out) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, double ctrl) <br>_Output bound for ONE pushed input._  |
 |  size\_t | [**dp\_RateConverter\_execute\_ctrl\_push\_pair**](#function-dp_rateconverter_execute_ctrl_push_pair) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, float \_Complex x, double ctrl, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, double \* cu, size\_t max\_out, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_RateConverter\_execute\_ctrl\_push\_tap()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_tap) _, also returning each output's derivative-bank value, its arm and the factor to the unit-noise arm: what the derivative-bank detector reads._ |
 |  size\_t | [**dp\_RateConverter\_execute\_ctrl\_push\_tap**](#function-dp_rateconverter_execute_ctrl_push_tap) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, float \_Complex x, double ctrl, float \_Complex \* out, size\_t max\_out, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_RateConverter\_execute\_ctrl\_push()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push) _, also emitting the PRE-TERMINAL sample — the cascade's output after every integer stage and after the AGC, but before the terminal matched filter._ |
 |  size\_t | [**dp\_RateConverter\_execute\_max\_out**](#function-dp_rateconverter_execute_max_out) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, size\_t x\_len) <br>_Samples to allocate for one execute() of x\_len inputs._  |
@@ -820,16 +820,18 @@ CF32 output array; length tracks the accumulated effective rate.
 
 ### function dp\_RateConverter\_execute\_ctrl\_max\_out 
 
-_Output-capacity hint for the block control form._ 
+_Output samples_ [_**dp\_RateConverter\_execute\_ctrl()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl) _needs room for to take a whole block._
 ```C++
 size_t dp_RateConverter_execute_ctrl_max_out (
-    dp_RateConverter_state_t * s
+    dp_RateConverter_state_t * s,
+    size_t x_len,
+    double ctrl
 ) 
 ```
 
 
 
-Unlike [**dp\_RateConverter\_execute\_max\_out()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_max_out) this always returns 0, which tells the binding to size the output buffer from the input block instead.
+[**dp\_RateConverter\_execute\_max\_out()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_max_out) for the steered call: it serves every block up to `x_len` at this rate and `ctrl`. On a matched converter, ask again after a call with another control: it can leave a sample whose output the next block gives.
 
 
 
@@ -837,16 +839,24 @@ Unlike [**dp\_RateConverter\_execute\_max\_out()**](RateConverter__core_8h.md#fu
 **Parameters:**
 
 
-* `s` Pointer to a valid [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) (unused). 
+* `s` Pointer to a valid [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md). 
+* `x_len` Input samples of the longest block. 
+* `ctrl` The rate deviation the block gets. 
 
 
 
 **Returns:**
 
-0. 
+Output capacity in samples; 0 for an empty block.
 
 
 
+```C++
+>>> from doppler.resample import RateConverter
+>>> RateConverter(rate=2.0).execute_ctrl_max_out(1000, 2.0)
+4000
+```
+ 
 
 
         
@@ -918,13 +928,11 @@ CF32 array of the outputs completed by this input (0, 1, or more).
 _Output bound for ONE pushed input._ 
 ```C++
 size_t dp_RateConverter_execute_ctrl_push_max_out (
-    dp_RateConverter_state_t * s
+    dp_RateConverter_state_t * s,
+    double ctrl
 ) 
 ```
 
-
-
-Computed as `(size_t)max(rate, 1.0) + 2`, which is at least `ceil(rate) + 1`. Non-zero because the push form has no input block to size from.
 
 
 
@@ -933,6 +941,7 @@ Computed as `(size_t)max(rate, 1.0) + 2`, which is at least `ceil(rate) + 1`. No
 
 
 * `s` Pointer to a valid [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md). 
+* `ctrl` The rate deviation the input gets. 
 
 
 

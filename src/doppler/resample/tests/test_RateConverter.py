@@ -574,7 +574,7 @@ def test_plain_execute_ctrl_push_honours_out():
     calls is an `out=` nobody has proved writes anything.
     """
     rc = RateConverter(rate=0.8, compensate=0)
-    cap = rc.execute_ctrl_push_max_out()
+    cap = rc.execute_ctrl_push_max_out(0.0)
     assert cap > 0, "the push form has no input block to size from"
 
     buf = np.zeros(cap, dtype=np.complex64)
@@ -598,8 +598,8 @@ def test_plain_push_rejects_a_bad_out_buffer():
     test_plain_execute_ctrl_push_matches_the_block_form), so its error paths
     were unreached along with everything else.
     """
-    rc = RateConverter(rate=0.8, compensate=0)
-    need = rc.execute_ctrl_push_max_out()
+    rc = RateConverter(rate=2.3, compensate=0)  # more than 1 an input
+    need = rc.execute_ctrl_push_max_out(0.0)
 
     # Not an ndarray at all.
     with pytest.raises(TypeError, match="writable, C-contiguous"):
@@ -633,7 +633,7 @@ def test_plain_push_max_out_after_destroy_raises():
     rc = RateConverter(rate=0.8, compensate=0)
     rc.destroy()
     with pytest.raises(RuntimeError, match="destroyed"):
-        rc.execute_ctrl_push_max_out()
+        rc.execute_ctrl_push_max_out(0.0)
 
 
 def test_matched_state_round_trips_mid_stream():

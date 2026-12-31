@@ -17,7 +17,7 @@ endif()
 
 # The version is the one install-deps.ps1 fetches; it reads the line here.
 # <!-- doc-version:start -->
-set(DOPPLER_NEEDED 0.95.0)
+set(DOPPLER_NEEDED 0.96.0)
 find_package(doppler ${DOPPLER_NEEDED} QUIET)
 # <!-- doc-version:end -->
 if(NOT doppler_FOUND)

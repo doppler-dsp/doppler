@@ -17,7 +17,7 @@ project(doppler_ccsds_415 CXX)
 # Not REQUIRED: the message below says what to do, where find_package's own
 # lists the names and paths it tried. install-deps.sh reads the version here.
 # <!-- doc-version:start -->
-set(DOPPLER_NEEDED 0.95.0)
+set(DOPPLER_NEEDED 0.96.0)
 find_package(doppler ${DOPPLER_NEEDED} QUIET)
 # <!-- doc-version:end -->
 if(NOT doppler_FOUND)

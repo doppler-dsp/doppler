@@ -23,18 +23,18 @@ On Windows 10 or 11, x64 or ARM64, from an ordinary PowerShell in any folder:
 <!-- doc-version:start -->
 
 ```powershell
-curl.exe -fsSL -o doppler.tar.gz https://github.com/doppler-dsp/doppler/archive/refs/tags/v0.95.0.tar.gz
+curl.exe -fsSL -o doppler.tar.gz https://github.com/doppler-dsp/doppler/archive/refs/tags/v0.96.0.tar.gz
 tar.exe -xzf doppler.tar.gz --strip-components=3 `
-  doppler-0.95.0/example-projects/windows-consumer/ccsds-415 `
-  doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/cli.cpp `
-  doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/main.cpp `
-  doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/plot.py `
-  doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/plot_needs.py `
-  doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/report.cpp `
-  doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/run.cpp `
-  doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/run.hpp `
-  doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/scene.cpp `
-  doppler-0.95.0/example-projects/rpm-consumer/ccsds-415/tui.cpp
+  doppler-0.96.0/example-projects/windows-consumer/ccsds-415 `
+  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/cli.cpp `
+  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/main.cpp `
+  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/plot.py `
+  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/plot_needs.py `
+  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/report.cpp `
+  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/run.cpp `
+  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/run.hpp `
+  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/scene.cpp `
+  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/tui.cpp
 Remove-Item doppler.tar.gz
 cd ccsds-415
 Set-ExecutionPolicy -Scope Process Bypass -Force

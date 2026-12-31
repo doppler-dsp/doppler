@@ -1,6 +1,7 @@
 #include "doppler/Resampler/Resampler_core.h"
 #include "doppler/dp_complex.h"
 #include "dp_chunk_inv.h"
+#include "dp_rng_test.h"
 #include "dp_round_test.h"
 #include "dp_test.h"
 #include <float.h>
@@ -200,6 +201,98 @@ test_chunk_invariance (void)
   return 0;
 }
 
+/* The room for a block whose control moves inside it. With what the size call
+ * answers, the block is taken whole and gives what it gives with room to
+ * spare. Five kinds of block: a control at random in every sample, the first
+ * one low; one peak, anywhere; high controls, then NaNs, then none; NaN
+ * alone; and one control for all. A NaN runs at the lowest rate, which puts
+ * the next output a million samples away, so both are reset after one: a block
+ * that owes nothing shows nothing. Every third block follows a push that found
+ * its output full, whose sample is still to be served.
+ *
+ * Sabotage: the first control in place of the largest -> kinds 0 and 1 red;
+ * the comparison turned round, which lets a NaN replace the largest so far ->
+ * kind 2 red; ctrl_ahead left out of the count -> red. */
+static int
+the_room_for_a_moving_control (void)
+{
+  enum
+  {
+    B     = 257,
+    CAP   = 8 * B,
+    KINDS = 5,
+    RUNS  = 300
+  };
+  const double    rates[] = { 0.3, 1.0, 1.711, 4.0 };
+  float _Complex *in      = malloc (B * sizeof *in);
+  float _Complex *few     = malloc (CAP * sizeof *few);
+  float _Complex *all     = malloc (2 * CAP * sizeof *all);
+  double         *ctrl    = malloc (B * sizeof *ctrl);
+  DP_REQUIRE (in && few && all && ctrl);
+  uint32_t rng = 2660u;
+  for (size_t r = 0; r < sizeof rates / sizeof rates[0]; r++)
+    {
+      dp_Resampler_state_t *s          = dp_Resampler_create (rates[r]);
+      dp_Resampler_state_t *t          = dp_Resampler_create (rates[r]);
+      size_t                bad[KINDS] = { 0 };
+      DP_REQUIRE (s && t);
+      DP_CHECK (dp_Resampler_execute_ctrl_max_out (s, 0, ctrl, 0) == 0);
+      DP_CHECK (dp_Resampler_execute_ctrl_max_out (s, B, ctrl, B - 1) == 0);
+      for (int k = 0; k < RUNS; k++)
+        {
+          const int    kind = k % KINDS;
+          const size_t n    = 2u + dp_xs32 (&rng) % (B - 1);
+          const size_t at   = 1u + dp_xs32 (&rng) % (n - 1u);
+          for (size_t i = 0; i < n; i++)
+            {
+              in[i]   = (float)dp_uni (&rng);
+              ctrl[i] = kind == 0   ? 3.0 * dp_uni (&rng) - 0.2
+                        : kind == 2 ? (i < at ? 3.0 : 0.0)
+                        : kind == 3 ? (double)NAN
+                        : kind == 4 ? 0.7
+                                    : 0.0;
+            }
+          if (kind == 0)
+            ctrl[0] = -0.2;
+          if (kind == 1)
+            ctrl[at] = 3.0;
+          /* as many as the search has running maxima */
+          for (size_t i = at; kind == 2 && i < n && i < at + 16; i++)
+            ctrl[i] = (double)NAN;
+          if (k % 3 == 0)
+            {
+              dp_resamp_execute_ctrl_push (s, 1.0f, 0.0, few, 0);
+              dp_resamp_execute_ctrl_push (t, 1.0f, 0.0, all, 0);
+            }
+          const size_t room
+              = dp_Resampler_execute_ctrl_max_out (s, n, ctrl, n);
+          DP_REQUIRE (room <= CAP);
+          DP_CHECK (dp_Resampler_execute_ctrl_pair_max_out (s, n, ctrl, n)
+                    == room);
+          const int64_t a
+              = dp_Resampler_execute_ctrl (s, in, n, ctrl, n, few, room);
+          const int64_t b
+              = dp_Resampler_execute_ctrl (t, in, n, ctrl, n, all, 2 * CAP);
+          bad[kind] += a != b || dp_Resampler_get_consumed (s) != n
+                       || memcmp (few, all, (size_t)a * sizeof *few) != 0;
+          if (kind == 2 || kind == 3)
+            {
+              dp_Resampler_reset (s);
+              dp_Resampler_reset (t);
+            }
+        }
+      for (int kind = 0; kind < KINDS; kind++)
+        DP_CHECK_MSG (bad[kind] == 0, "a block of each kind is taken whole");
+      dp_Resampler_destroy (s);
+      dp_Resampler_destroy (t);
+    }
+  free (in);
+  free (few);
+  free (all);
+  free (ctrl);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -300,6 +393,7 @@ main (void)
   }
 
   DP_CHECK (test_create_banks_and_pair () == 0);
+  DP_CHECK (the_room_for_a_moving_control () == 0);
 
   DP_TEST_END ("test_Resampler_core");
 }

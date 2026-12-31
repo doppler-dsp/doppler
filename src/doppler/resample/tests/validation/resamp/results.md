@@ -201,14 +201,14 @@ A rate deviation is real and the port now says so — `double`, matching `execut
 | `DDC` | 4 | 140,004 | 140,004 | yes |
 
 
-`execute_ctrl()` takes the control into account: here the rate with the control added, one buffer sized before the first block for two of them. `Resampler` takes one control a sample, a ramp from 0 to twice the value, and its answer is for the next block only. A `Ddcr`'s control works behind its 2:1 halfband.
+`execute_ctrl()` takes the control into account: here the rate with the control added, one buffer sized before the first block for two of them. `Resampler` takes one control a sample, a ramp from 0 to twice the value, and its answer is the room at the largest of them. A `Ddcr`'s control works behind its 2:1 halfband.
 
 | class | rate | control | room for 35,001 | written | every split agrees |
 |---|---|---|---|---|---|
 | `Resampler` | 0.3 | 0 | 10,502 | 10,501 | yes |
-| `Resampler` | 0.3 | -0.1 | 8,752 | 8,751 | yes |
-| `Resampler` | 0.3 | 1.4 | 35,001 | 35,001 | yes |
-| `Resampler` | 0.45 | 2.6 | 61,251 | 61,251 | yes |
+| `Resampler` | 0.3 | -0.1 | 10,502 | 8,751 | yes |
+| `Resampler` | 0.3 | 1.4 | 59,502 | 35,001 | yes |
+| `Resampler` | 0.45 | 2.6 | 106,754 | 61,251 | yes |
 | `RateConverter` | 0.3 | 0 | 10,502 | 10,501 | yes |
 | `RateConverter` | 0.3 | -0.1 | 7,001 | 7,001 | yes |
 | `RateConverter` | 0.3 | 1.4 | 59,502 | 59,502 | yes |
@@ -361,12 +361,12 @@ Claims a caller may rely on. A failure here is a regression, not a new finding �
 | PASS | `actual_rate` is `rate` at every power of two, and elsewhere below it by under 2^-32 output an input decimating, above it by under 2^-32 input an output interpolating; that `execute` counts by it to the last bit is C §25's |
 | PASS | Serialized state resumes a split stream bit-exactly at every rate |
 | PASS | `Resampler.execute_max_out(n)` is room for every block of up to n samples, whatever blocks came before it, and at most two more than it writes |
-| PASS | `RateConverter.execute_max_out(n)` is room for every block of up to n samples, whatever blocks came before it, and at most two more than it writes |
-| PASS | `DDC.execute_max_out(n)` is room for every block of up to n samples, whatever blocks came before it, and at most two more than it writes |
-| PASS | `Resampler.execute_ctrl_max_out(n, ctrl)` is room for the next n samples with those controls, and at most one more than they write |
-| PASS | `RateConverter.execute_ctrl_max_out(n, ctrl)` is room for every block of up to n samples at that control, whatever blocks came before it, and at most two more than it writes |
-| PASS | `DDC.execute_ctrl_max_out(n, ctrl)` is room for every block of up to n samples at that control, whatever blocks came before it, and at most two more than it writes |
-| PASS | `Ddcr.execute_ctrl_max_out(n, ctrl)` is room for every block of up to n samples at that control, whatever blocks came before it, and at most two more than it writes, plus the outputs of one sample behind its halfband |
+| PASS | `RateConverter.execute_max_out(n)` is room for every block of up to n samples, whatever blocks came before it |
+| PASS | `DDC.execute_max_out(n)` is room for every block of up to n samples, whatever blocks came before it |
+| PASS | `Resampler.execute_ctrl_max_out(n, ctrl)` is room for the next n samples with those controls |
+| PASS | `RateConverter.execute_ctrl_max_out(n, ctrl)` is room for every block of up to n samples at that control, whatever blocks came before it |
+| PASS | `DDC.execute_ctrl_max_out(n, ctrl)` is room for every block of up to n samples at that control, whatever blocks came before it |
+| PASS | `Ddcr.execute_ctrl_max_out(n, ctrl)` is room for every block of up to n samples at that control, whatever blocks came before it |
 | PASS | `DopplerChannel.execute_max_out(n)` is room for the next n samples, also when a ramp moves the Doppler through them |
 | PASS | A bank passed in is copied: changing the array after the create changes no output, where changing it before does |
 | PASS | At and above unity, a zero control reproduces `execute`: the same count, each value within 8 ULPs |

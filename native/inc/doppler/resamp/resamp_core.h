@@ -289,21 +289,6 @@ extern "C"
                                  size_t num_in);
 
   /**
-   * @brief Room dp_resamp_execute_ctrl() needs to take the whole block next.
-   *
-   * Counted from the phase the calls before it left, so ask again for each
-   * block. The room of dp_resamp_execute_ctrl_pair() is the same.
-   *
-   * @param state   Must be non-NULL.
-   * @param num_in  Input samples of the block.
-   * @param ctrl    The block's @p num_in rate deviations.
-   * @return Capacity in samples: 0 for an empty block, SIZE_MAX where the
-   *         count does not fit a size_t.
-   */
-  size_t dp_resamp_execute_ctrl_max_out (const dp_resamp_state_t *state,
-                                      size_t num_in, const double *ctrl);
-
-  /**
    * @brief Room the next @p num_in dp_resamp_execute_ctrl_push() calls need
    *        together, all at the one @p ctrl.
    *

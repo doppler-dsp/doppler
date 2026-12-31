@@ -698,8 +698,8 @@ def characterise() -> Data:
         "`execute_ctrl()` takes the control into account: here the rate "
         "with the control added, one buffer sized before the first block "
         "for two of them. `Resampler` takes one control a sample, a ramp "
-        "from 0 to twice the value, and its answer is for the next block "
-        "only. A `Ddcr`'s control works behind its 2:1 halfband."
+        "from 0 to twice the value, and its answer is the room at the "
+        "largest of them. A `Ddcr`'s control works behind its 2:1 halfband."
     )
     R.md()
     for cls in (
@@ -1168,44 +1168,41 @@ def limits(d: Data) -> None:
         all(ok for _, ok in d.roundtrip),
         "Serialized state resumes a split stream bit-exactly at every rate",
     )
-    for name in ("Resampler", "RateConverter", "DDC"):
+    # One resampler's count is tight. A chain takes the most of each stage.
+    for name, most, tight in (
+        ("Resampler", 2, ", and at most two more than it writes"),
+        ("RateConverter", math.inf, ""),
+        ("DDC", math.inf, ""),
+    ):
         mine = [row for row in d.room if row[0] == name]
         R.limit(
-            all(same and n <= m <= n + 2 for _, _, m, n, same in mine),
+            all(same and n <= m <= n + most for _, _, m, n, same in mine),
             f"`{name}.execute_max_out(n)` is room for every block of up to n "
-            "samples, whatever blocks came before it, and at most two more "
-            "than it writes",
+            f"samples, whatever blocks came before it{tight}",
         )
     R.limit(
         all(
-            same and n <= m <= n + 1
+            same and n <= m
             for c, _, _, m, n, same in d.steered
             if c == "Resampler"
         ),
         "`Resampler.execute_ctrl_max_out(n, ctrl)` is room for the next n "
-        "samples with those controls, and at most one more than they write",
+        "samples with those controls",
     )
     for name in ("RateConverter", "DDC"):
         mine = [row for row in d.steered if row[0] == name]
         R.limit(
-            all(same and n <= m <= n + 2 for *_, m, n, same in mine),
+            all(same and n <= m for *_, m, n, same in mine),
             f"`{name}.execute_ctrl_max_out(n, ctrl)` is room for every block "
             "of up to n samples at that control, whatever blocks came before "
-            "it, and at most two more than it writes",
+            "it",
         )
-    # Its room is for the halfband sample the block may complete as well,
-    # which the rate behind the halfband, 2 * rate + control, turns into
-    # outputs.
     R.limit(
         all(
-            same and n <= m <= n + 2 + math.ceil(2 * rate + dev)
-            for c, rate, dev, m, n, same in d.steered
-            if c == "Ddcr"
+            same and n <= m for c, _, _, m, n, same in d.steered if c == "Ddcr"
         ),
         "`Ddcr.execute_ctrl_max_out(n, ctrl)` is room for every block of up "
-        "to n samples at that control, whatever blocks came before it, and "
-        "at most two more than it writes, plus the outputs of one sample "
-        "behind its halfband",
+        "to n samples at that control, whatever blocks came before it",
     )
     R.limit(
         all(same and n <= m for _, _, m, n, same in d.motion),

@@ -93,3 +93,27 @@ def test_a_control_a_sample(name):
         np.testing.assert_array_equal(np.concatenate(got), want)
     with pytest.raises(ValueError, match="at least as long"):
         getattr(r, name)(x, ctrl[:-1])
+
+
+@pytest.mark.parametrize("name", ["execute_ctrl", "execute_ctrl_pair"])
+def test_one_high_control_sizes_the_block(name):
+    """The room is that of a block at its largest control, so an `out=` has
+    to be that long, and what is allocated without one is given back."""
+    n = 5000
+    x = _input(False, n)
+    ctrl = np.zeros(n)
+    ctrl[n // 2] = 3.0
+    r = Resampler(1.0)
+    room = r.execute_ctrl_max_out(n, ctrl)
+    assert room == r.execute_ctrl_max_out(n, np.full(n, 3.0)) == 4 * n
+    y = getattr(r, name)(x, ctrl)
+    y = y[0] if isinstance(y, tuple) else y
+    want = Resampler(1.0).execute_ctrl(x, ctrl)
+    assert r.consumed == n
+    assert n <= len(y) == len(want) <= n + 4
+    assert y.base is None
+    r.reset()
+    with pytest.raises(ValueError, match="out"):
+        r.execute_ctrl(x, ctrl, out=np.empty(room - 1, np.complex64))
+    got = r.execute_ctrl(x, ctrl, out=np.empty(room, np.complex64))
+    np.testing.assert_array_equal(got, want)

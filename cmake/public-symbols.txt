@@ -1823,7 +1823,6 @@ dp_resamp_dc_gain function
 dp_resamp_destroy function
 dp_resamp_execute function
 dp_resamp_execute_ctrl function
-dp_resamp_execute_ctrl_max_out function
 dp_resamp_execute_ctrl_pair function
 dp_resamp_execute_ctrl_pos function
 dp_resamp_execute_ctrl_push function

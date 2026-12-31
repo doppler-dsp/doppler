@@ -1,4 +1,5 @@
 #include "doppler/Resampler/Resampler_core.h"
+#include <math.h>
 
 dp_Resampler_state_t *
 dp_Resampler_create (double rate)
@@ -62,13 +63,33 @@ dp_Resampler_execute (dp_Resampler_state_t *state, const float _Complex *x,
   return dp_resamp_execute (state, x, x_len, out, max_out);
 }
 
+/* The largest of a block's controls. A NaN fails every comparison, so it is
+   passed over: the resampler runs one at its lowest rate. Sixteen
+   running maxima, because one alone took a quarter of the block's time. */
+static double
+largest_ctrl (const double *ctrl, size_t n)
+{
+  double most[16];
+  for (size_t k = 0; k < 16; k++)
+    most[k] = -INFINITY;
+  size_t i = 0;
+  for (; i + 16 <= n; i += 16)
+    for (size_t k = 0; k < 16; k++)
+      most[k] = ctrl[i + k] > most[k] ? ctrl[i + k] : most[k];
+  for (; i < n; i++)
+    most[0] = ctrl[i] > most[0] ? ctrl[i] : most[0];
+  for (size_t k = 1; k < 16; k++)
+    most[0] = most[k] > most[0] ? most[k] : most[0];
+  return most[0];
+}
+
 size_t
 dp_Resampler_execute_ctrl_max_out (dp_Resampler_state_t *state, size_t x_len,
                                    const double *ctrl, size_t ctrl_len)
 {
-  return ctrl_len < x_len
-             ? 0u
-             : dp_resamp_execute_ctrl_max_out (state, x_len, ctrl);
+  return ctrl_len < x_len ? 0u
+                          : dp_resamp_execute_ctrl_push_max_out (
+                                state, x_len, largest_ctrl (ctrl, x_len));
 }
 
 int64_t

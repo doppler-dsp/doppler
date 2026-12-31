@@ -921,38 +921,6 @@ ctrl_room (uint64_t all, uint64_t before_last_load)
   return n > SIZE_MAX ? SIZE_MAX : (size_t)n;
 }
 
-size_t
-dp_resamp_execute_ctrl_max_out (const dp_resamp_state_t *s, size_t num_in,
-                                const double *ctrl)
-{
-  const uint64_t one = (uint64_t)1 << 32; /* one input interval */
-  /* Where the next output is, from the newest sample loaded; and how many
-     samples are loaded ahead of their request. */
-  uint64_t at    = ((uint64_t)s->ctrl_debt << 32) + s->ctrl_phase;
-  uint64_t ahead = s->ctrl_ahead, all = 0u, before = 0u;
-  for (size_t i = 0; i < num_in; i++)
-    {
-      const uint64_t step = ctrl_step_words (s, ctrl[i]);
-      for (uint64_t load = ahead + 1u; load--;)
-        {
-          before = all;
-          if (at < one)
-            {
-              if (step == 0u)
-                return SIZE_MAX; /* it never asks for this sample */
-              const uint64_t n = (one - at + step - 1u) / step;
-              if (n > UINT64_MAX - all)
-                return SIZE_MAX;
-              all += n;
-              at += n * step;
-            }
-          at -= one;
-        }
-      ahead = 0u;
-    }
-  return num_in ? ctrl_room (all, before) : 0u;
-}
-
 /* The ticks that load `loads` samples from phase 0: ceil (loads * 2^32 /
    step). A later phase is nearer its next load, so it emits no more.
    UINT64_MAX where the count does not fit. */

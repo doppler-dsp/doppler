@@ -702,13 +702,43 @@ no_thread_case (void)
 /* How often the calling thread has written to a socket. */
 static _Thread_local int writes;
 
+/* The calling thread's writes fail, as those to a server that has died. */
+static _Thread_local int broken;
+
 ssize_t __real_send (int fd, const void *buf, size_t n, int flags);
 ssize_t __wrap_send (int fd, const void *buf, size_t n, int flags);
 ssize_t
 __wrap_send (int fd, const void *buf, size_t n, int flags)
 {
   writes++;
+  if (broken)
+    {
+      errno = EPIPE;
+      return -1;
+    }
   return __real_send (fd, buf, n, flags);
+}
+
+/* The server has just died, and a send is the first to find out: nats.c does
+   not know it yet, and reports the socket's error. */
+static int
+first_to_know_case (void)
+{
+  static float _Complex x[SAMPLES];
+  dp_pub_t *pub = dp_pub_create (dp_nats_endpoint ("firsttoknow"), DP_CF32);
+  DP_REQUIRE (pub != NULL);
+  int rc = DP_OK;
+  broken = 1;
+  /* The first ones fit nats.c's buffer, and write nothing. */
+  for (int i = 0; i < 100000 && rc == DP_OK; i++)
+    rc = dp_pub_send_cf32 (pub, x, SAMPLES, 1.0, 0.0);
+  broken = 0;
+  printf ("   %s: %s\n", dp_strerror (rc), dp_ctx_last_error (pub));
+  DP_CHECK (rc == DP_ERR_SEND);
+  DP_CHECK (strstr (dp_ctx_last_error (pub), "is gone") != NULL);
+  DP_CHECK (strstr (dp_ctx_last_error (pub), "start it again") != NULL);
+  (void)dp_pub_destroy (pub);
+  return 0;
 }
 
 /* A small request, and a small reply, leave with the PING that asks whether
@@ -792,6 +822,8 @@ main (int argc, char **argv)
 #ifdef DP_TEST_WRAPS
   printf ("\n-- PUB: destroyed when no thread can be started --\n");
   (void)no_thread_case ();
+  printf ("\n-- PUB: a send is the first to meet the dead server --\n");
+  (void)first_to_know_case ();
   printf ("\n-- REQ, REP: a small message and its PING in one write --\n");
   (void)one_write_case ();
 #endif

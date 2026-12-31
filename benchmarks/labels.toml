@@ -5210,3 +5210,15 @@ name = "Rate converter, 1/10, less CIC droop, from Python"
 unit = "sample"
 definition = "RateConverter at rate 1/10 with compensate = 1 (CIC, FIR, then resampler) over a 65,536-sample complex block: `compensate` adds a short FIR that reduces the droop of the CIC towards the band edge, and `test_bench_cic_resamp_64k` is the same without it; throughput counts input samples."
 samples = 1
+
+["py:Resampler::test_bench_execute_ctrl_64k"]
+name = "Arbitrary resampler with a control a sample, all 0, ratio 0.9, from Python"
+unit = "sample"
+definition = "Resampler.execute_ctrl() at a ratio of 0.9 over a 65,536-sample complex block with a control of 0 for every sample, the output allocated by the call; throughput counts input samples."
+samples = 1
+
+["py:Resampler::test_bench_execute_ctrl_moving_64k"]
+name = "Arbitrary resampler with a moving control a sample, ratio 0.9, from Python"
+unit = "sample"
+definition = "Resampler.execute_ctrl() at a ratio of 0.9 over a 65,536-sample complex block, the ratio moved by a slow sine of 0.0001 with a control for every sample, the output allocated by the call; throughput counts input samples."
+samples = 1

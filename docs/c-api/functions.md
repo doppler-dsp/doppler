@@ -57,6 +57,7 @@
 * **dp\_restore\_signal** ([**dp\_interrupt.h**](dp__interrupt_8h.md))
 * **dp\_resume** ([**dp\_interrupt.h**](dp__interrupt_8h.md))
 * **dp\_set\_interrupt\_latency\_ms** ([**dp\_interrupt.h**](dp__interrupt_8h.md))
+* **dp\_interrupt\_ends\_calls** ([**dp\_interrupt\_private.h**](dp__interrupt__private_8h.md))
 * **dp\_interrupt\_raised** ([**dp\_interrupt\_private.h**](dp__interrupt__private_8h.md))
 * **dp\_interrupt\_set\_host** ([**dp\_interrupt\_private.h**](dp__interrupt__private_8h.md))
 * **dp\_interrupt\_pyadopt** ([**dp\_interrupt\_pyadopt.h**](dp__interrupt__pyadopt_8h.md))

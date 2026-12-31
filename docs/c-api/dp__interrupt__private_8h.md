@@ -57,6 +57,7 @@ _How a host language joins doppler's waits. INTERNAL._ [More...](#detailed-descr
 
 | Type | Name |
 | ---: | :--- |
+|  void | [**dp\_interrupt\_ends\_calls**](#function-dp_interrupt_ends_calls) (void) <br>_From now on a stop ends the system call it interrupts, with EINTR._  |
 |  int | [**dp\_interrupt\_raised**](#function-dp_interrupt_raised) (void) <br>_Whether the host will raise for this stop when the call returns._  |
 |  void | [**dp\_interrupt\_set\_host**](#function-dp_interrupt_set_host) ([**dp\_interrupt\_host\_fn**](dp__interrupt__private_8h.md#typedef-dp_interrupt_host_fn) fn) <br>_Install the host's question. Call it at import, before any wait can run._  |
 
@@ -149,6 +150,26 @@ typedef int(* dp_interrupt_host_fn) (dp_interrupt_ask_t ask);
 <hr>
 ## Public Functions Documentation
 
+
+
+
+### function dp\_interrupt\_ends\_calls 
+
+_From now on a stop ends the system call it interrupts, with EINTR._ 
+```C++
+void dp_interrupt_ends_calls (
+    void
+) 
+```
+
+
+
+Doppler's handlers let such a call go on (`SA_RESTART`). For a write that has to block that would be a wait without end. It holds until [**dp\_restore\_signal()**](dp__interrupt_8h.md#function-dp_restore_signal), for the handlers that [**dp\_interrupt\_on\_signal()**](dp__interrupt_8h.md#function-dp_interrupt_on_signal) has installed by now. 
+
+
+        
+
+<hr>
 
 
 

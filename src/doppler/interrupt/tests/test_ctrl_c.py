@@ -391,20 +391,27 @@ def test_one_press_ends_a_wait_in_a_forked_child():
     assert re.search("^KeyboardInterrupt$", said, re.M), said
 
 
-#: wfmgen writing to a named pipe, whose reader this program is, or is not.
+#: wfmgen writing to a named pipe or to a pipe on stdout, whose reader this
+#: program is, or is not.
 _WFMGEN_FIFO = (
     """
 import os, signal, subprocess, sys, threading, time
 from doppler.wfm import cli
 signal.signal(signal.SIGINT, lambda *_: None)
-out, reader = sys.argv[1:]
+out, reader, to_stdout = sys.argv[1], sys.argv[2], sys.argv[3] == "stdout"
 os.mkfifo(out)
 fd = os.open(out, os.O_RDONLY | os.O_NONBLOCK) if reader != "none" else -1
+if to_stdout:
+    fd, stdout = os.pipe()
+    os.set_blocking(fd, False)
 p = subprocess.Popen(
     [cli._runnable(), "--type", "tone", "--fs", "1e6",
-     "--count", "2000000000", "-o", out],
+     "--count", "2000000000", "-o", "-" if to_stdout else out],
+    stdout=stdout if to_stdout else None,
     stderr=subprocess.PIPE,
 )
+if to_stdout:
+    os.close(stdout)
 got = 0
 def read_all():
     global got
@@ -433,13 +440,18 @@ print("said", p.stderr.read().decode().strip(), flush=True)
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no mkfifo")
 @pytest.mark.parametrize(
-    ("reader", "status"), [("none", "0"), ("frozen", "1"), ("slow", "0")]
+    ("reader", "status", "to"),
+    [
+        ("none", "0", "a named pipe"),
+        ("frozen", "1", "a named pipe"),
+        ("slow", "0", "a named pipe"),
+        ("frozen", "1", "stdout"),
+        ("slow", "0", "stdout"),
+    ],
 )
-def test_one_press_ends_wfmgen_writing_to_a_named_pipe(
-    reader, status, tmp_path
-):
+def test_one_press_ends_wfmgen_writing_to_a_pipe(reader, status, to, tmp_path):
     said, pressed = press_ctrl_c(
-        _WFMGEN_FIFO, str(tmp_path / "x"), reader, after=1.0
+        _WFMGEN_FIFO, str(tmp_path / "x"), reader, to, after=1.0
     )
     match = re.search(r"^ended (\S+) (\S+)$", said, re.M)
     assert match, said

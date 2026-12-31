@@ -31,6 +31,10 @@ extern "C"
 
   int dp_interrupt_raised (void);
 
+#ifndef _WIN32
+  void dp_interrupt_ends_calls (void);
+#endif
+
 #ifdef __cplusplus
 }
 #endif

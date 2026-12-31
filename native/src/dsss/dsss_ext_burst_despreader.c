@@ -115,6 +115,8 @@ BurstDespreaderObj_init (BurstDespreaderObject *self, PyObject *args,
   Py_DECREF (code_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "BurstDespreader: invalid parameter (need a code of "
                        "at least sf chips, sf >= 1, sps >= 2, a finite "

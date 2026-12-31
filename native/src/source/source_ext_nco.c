@@ -59,6 +59,8 @@ NCOObj_init (NCOObject *self, PyObject *args, PyObject *kwds)
   self->handle  = dp_nco_create (norm_freq, nmax);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_MemoryError, "dp_nco_create returned NULL");
       return -1;
     }

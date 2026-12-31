@@ -901,8 +901,11 @@ new Composer starts it again. Every chunk has `block` samples, except the
 last, which holds what is left. Leaving the loop early needs nothing, and
 the next `stream()` goes on from there.
 
-With `realtime`, Ctrl-C ends the wait before the next chunk, and that chunk
-is lost.
+With `realtime`, a stop ends the wait before the next chunk, and that chunk
+is lost. Ctrl-C raises KeyboardInterrupt. After a stop from code,
+`Interrupt.interrupt()`, the loop ends as at the end of the scene, and
+`Interrupt.interrupted()` tells which it was. Call `Interrupt.resume()`
+before the next stream with `realtime`, or it ends at its first chunk.
 
 Parameters
 ----------
@@ -933,6 +936,8 @@ clock_create = "dp_sample_clock_create"
 pace = "dp_sample_clock_pace"
 destroy = "dp_sample_clock_destroy"
 header = "doppler/timing/timing_core.h"
+stopped = "dp_interrupted"
+stopped_header = "doppler/dp_interrupt.h"
 block_seconds = { constant = "DP_STREAM_LATENCY_S", value = 0.1 }
 
 [module.wfm_compose.json]

@@ -15,6 +15,7 @@ import sys
 import textwrap
 import threading
 import time
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -237,6 +238,42 @@ def test_a_stop_from_code_ends_the_loop_without_an_error(tmp_path):
             stop.resume()
         assert r.ending == "interrupted"
     assert np.array_equal(np.concatenate(got), x)
+
+
+def test_a_stop_from_code_ends_a_paced_scene_that_never_ends():
+    """And nothing comes out unpaced: the clock stops waiting at a stop."""
+    fs = 1e4
+    stop = Interrupt(np.array([], np.int32))
+    timer = threading.Timer(0.3, stop.interrupt)
+    segment = Segment("tone", fs=fs, num_samples=1000)
+    with Composer(segment, continuous=True) as c:
+        start = time.monotonic()
+        timer.start()
+        n = 0
+        try:
+            for x in c.stream(realtime=fs):
+                n += len(x)
+                if n > 5 * fs:  # so that a miss fails and does not hang
+                    break
+            took = time.monotonic() - start
+            assert stop.interrupted()  # this, and not the scene's end
+        finally:
+            timer.join()
+            stop.resume()
+    assert took < 1.3
+    assert 0 < n <= took * fs
+
+
+@pytest.mark.parametrize(
+    ("rate", "warns"), [(1.0, True), (9.0, True), (1e3, False), (1e6, False)]
+)
+def test_a_factor_in_place_of_a_rate_warns(rate, warns):
+    """``realtime=1.0`` is one sample a second, which nobody wants."""
+    with scene(10) as c, warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always")
+        c.stream(realtime=rate)
+    assert [w.category for w in said] == [RuntimeWarning] * warns
+    assert all("sample rate" in str(w.message).lower() for w in said)
 
 
 # A file that is still being written ---------------------------------------

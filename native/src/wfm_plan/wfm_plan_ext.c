@@ -203,6 +203,21 @@ typedef struct
   jm_inflight_t _jm_inflight; /* gh-2272: GIL-free calls running */
 } PlanObject;
 
+/* An instance whose __init__ has not succeeded is closed: every method and
+   getter already refuses a closed handle, where a zeroed one passed a NULL
+   to C. `tp_init` opens it. */
+static PyObject *
+Plan_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
+{
+  (void)args;
+  (void)kwds;
+  PlanObject *self = (PlanObject *)type->tp_alloc (type, 0);
+  if (!self)
+    return NULL;
+  self->closed = 1;
+  return (PyObject *)self;
+}
+
 static int
 Plan_init (PlanObject *self, PyObject *args, PyObject *kwds)
 {
@@ -230,6 +245,8 @@ Plan_init (PlanObject *self, PyObject *args, PyObject *kwds)
   self->h = dp_wfm_plan_prepare (spec_json);
   if (!self->h)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_RuntimeError, "dp_wfm_plan_prepare failed");
       return -1;
     }
@@ -737,7 +754,7 @@ static PyTypeObject PlanType = {
   PyVarObject_HEAD_INIT (NULL, 0).tp_name = "doppler.wfm.Plan",
   .tp_basicsize                           = sizeof (PlanObject),
   .tp_flags                               = Py_TPFLAGS_DEFAULT,
-  .tp_new                                 = PyType_GenericNew,
+  .tp_new                                 = Plan_new,
   .tp_init                                = (initproc)Plan_init,
   .tp_dealloc                             = (destructor)Plan_dealloc,
   .tp_getset                              = Plan_getset,
@@ -813,6 +830,8 @@ wfm_plan_PlanFromBlob (PyObject *_mod, PyObject *args)
       = dp_wfm_plan_restore ((const void *)blob, (size_t)blob_len);
   if (!_h)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return NULL;
       PyErr_SetString (PyExc_ValueError, "PlanFromBlob failed");
       return NULL;
     }
@@ -838,6 +857,8 @@ wfm_plan_PlanFromFile (PyObject *_mod, PyObject *args)
   Py_XDECREF (path);
   if (!_h)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return NULL;
       PyErr_SetString (PyExc_ValueError, "PlanFromFile failed");
       return NULL;
     }

@@ -50,6 +50,8 @@ AccQ15_init (AccQ15Object *self, PyObject *args, PyObject *kwds)
   self->handle = dp_acc_q15_create (acc);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_MemoryError, "dp_acc_q15_create returned NULL");
       return -1;
     }

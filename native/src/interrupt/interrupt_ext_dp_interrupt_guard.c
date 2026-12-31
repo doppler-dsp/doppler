@@ -70,6 +70,8 @@ InterruptObj_init (InterruptObject *self, PyObject *args, PyObject *kwds)
   Py_DECREF (signals_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_OSError,
                        "cannot install a handler for one of the signals "
                        "requested");

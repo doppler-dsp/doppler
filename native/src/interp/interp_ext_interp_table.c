@@ -77,6 +77,8 @@ InterpolatedTableObj_init (InterpolatedTableObject *self, PyObject *args,
   Py_DECREF (table_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_MemoryError,
                        "dp_interp_table_create returned NULL");
       return -1;

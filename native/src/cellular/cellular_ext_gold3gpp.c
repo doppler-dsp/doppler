@@ -58,6 +58,8 @@ Gold3gppObj_init (Gold3gppObject *self, PyObject *args, PyObject *kwds)
   self->handle    = dp_cellular_gold_create (c_init);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError, "c_init is 0 to 2**31 - 1");
       return -1;
     }

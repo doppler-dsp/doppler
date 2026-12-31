@@ -99,6 +99,8 @@ NPRMeasureObj_init (NPRMeasureObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_nprmeas_create (n, fs, full_scale, bits, dynamic_range_db);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "NPRMeasure: n must be at least 2 samples, fs above 0 "
                        "(leave it at 1.0 to read frequencies in cycles a "

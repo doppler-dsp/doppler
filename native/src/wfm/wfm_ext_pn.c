@@ -116,6 +116,8 @@ PNObj_init (PNObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_pn_create_mls (poly, seed, length, lfsr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "PN: give length, 1 to 64: PN(length=7) is a "
                        "maximal-length code of 127 chips. Leave seed out, or "

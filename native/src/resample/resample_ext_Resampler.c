@@ -124,6 +124,8 @@ ResamplerObj_init (ResamplerObject *self, PyObject *args, PyObject *kwds)
   Py_XDECREF (dbank_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "Resampler: invalid parameter (need rate finite and > "
                        "0; a bank of num_phases a power of two <= 2^32, "

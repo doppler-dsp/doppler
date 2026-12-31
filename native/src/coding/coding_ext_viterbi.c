@@ -123,6 +123,8 @@ ViterbiObj_init (ViterbiObject *self, PyObject *args, PyObject *kwds)
   Py_DECREF (poly_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "Viterbi: not a usable code (need 1 to 6 non-zero "
                        "polynomials, each under 2**k, 2 <= k <= 9, depth >= "

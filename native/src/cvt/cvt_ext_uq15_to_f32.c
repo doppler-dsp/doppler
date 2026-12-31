@@ -49,6 +49,8 @@ UQ15ToF32Obj_init (UQ15ToF32Object *self, PyObject *args, PyObject *kwds)
   self->handle = dp_uq15_to_f32_create (scale);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "UQ15ToF32: scale must be positive and finite");
       return -1;

@@ -61,6 +61,8 @@ U8ToF32Obj_init (U8ToF32Object *self, PyObject *args, PyObject *kwds)
   self->handle = dp_u8_to_f32_create (mode);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_MemoryError, "dp_u8_to_f32_create returned NULL");
       return -1;
     }

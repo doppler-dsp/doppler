@@ -79,6 +79,8 @@ F32BufferObj_init (F32BufferObject *self, PyObject *args, PyObject *kwds)
   self->handle    = dp_f32_create (capacity);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "capacity must be at least 1, and small enough to map");
       return -1;

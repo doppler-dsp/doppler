@@ -54,6 +54,8 @@ DDCObj_init (DDCObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_ddc_create (norm_freq, rate, compensate);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "DDC: invalid parameter (need rate > 0, 0 <= beta <= "
                        "1, span >= 1, pulse_sps > 0, num_phases a power of "

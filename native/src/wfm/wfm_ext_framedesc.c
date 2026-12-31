@@ -162,6 +162,8 @@ FrameDescObj_init (FrameDescObject *self, PyObject *args, PyObject *kwds)
   Py_XDECREF (payload_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "frame geometry is empty, or a field holds an element "
                        "that is not a bit (0 or 1)");

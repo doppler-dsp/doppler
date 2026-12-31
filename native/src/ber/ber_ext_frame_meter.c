@@ -73,6 +73,8 @@ FrameMeterObj_init (FrameMeterObject *self, PyObject *args, PyObject *kwds)
   self->handle         = dp_frame_meter_create (target_errors, conf);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError, "conf must lie in (0, 1)");
       return -1;
     }

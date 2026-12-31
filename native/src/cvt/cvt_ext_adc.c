@@ -52,6 +52,8 @@ ADCObj_init (ADCObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_adc_create (bits, dbfs, dithering);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "ADC: bits must be 1 to 64 (16 is the default), and "
                        "dithering False or True");

@@ -78,6 +78,8 @@ PolynomialPhaseEstimatorObj_init (PolynomialPhaseEstimatorObject *self,
   self->handle   = dp_ppe_create (max_len, max_rate);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "PolynomialPhaseEstimator: max_len must be at least 4 "
                        "samples and small enough to fit in memory, and "

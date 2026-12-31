@@ -54,6 +54,8 @@ AGCObj_init (AGCObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_agc_create (ref_db, loop_bw, alpha);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_MemoryError, "dp_agc_create returned NULL");
       return -1;
     }

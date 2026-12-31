@@ -72,6 +72,8 @@ AWGNObj_init (AWGNObject *self, PyObject *args, PyObject *kwds)
   self->handle  = dp_awgn_create (seed, amplitude);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "AWGN: invalid parameter (need amplitude finite and "
                        ">= 0)");

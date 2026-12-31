@@ -101,6 +101,8 @@ DllObj_init (DllObject *self, PyObject *args, PyObject *kwds)
   Py_DECREF (code_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "Dll: invalid parameter (need a non-empty code, a "
                        "finite sps >= 1, segments >= 1, a finite init_chip, "

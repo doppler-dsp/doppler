@@ -80,6 +80,8 @@ CarrierMpskObj_init (CarrierMpskObject *self, PyObject *args, PyObject *kwds)
       = dp_carrier_mpsk_create (bn, zeta, init_norm_freq, tsamps, bn_fll, m);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "CarrierMpsk: invalid parameter (need m in {2,4,8}, "
                        "tsamps >= 1, and bn >= 0 and zeta > 0, both finite, "

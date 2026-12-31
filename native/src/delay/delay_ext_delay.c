@@ -70,6 +70,8 @@ DelayCf64Obj_init (DelayCf64Object *self, PyObject *args, PyObject *kwds)
   self->handle    = dp_delay_create (num_taps);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_MemoryError, "dp_delay_create returned NULL");
       return -1;
     }

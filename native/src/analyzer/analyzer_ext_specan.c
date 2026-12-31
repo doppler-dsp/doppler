@@ -106,6 +106,8 @@ SpecanObj_init (SpecanObject *self, PyObject *args, PyObject *kwds)
                                    offset_db, full_scale, bits, navg);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "Specan: fs must be above 0 and finite, span and rbw "
                        "at least 0 (0 lets the analyzer choose), navg at "

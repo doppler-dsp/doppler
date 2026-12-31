@@ -57,6 +57,8 @@ CICObj_init (CICObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_cic_create (R);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "CIC: R must be a power of two from 2 to 2048; for "
                        "any other ratio use RateConverter");

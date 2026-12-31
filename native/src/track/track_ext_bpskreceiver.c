@@ -89,6 +89,8 @@ BpskReceiverObj_init (BpskReceiverObject *self, PyObject *args, PyObject *kwds)
       rrc_span, bn_carrier, bn_timing, differential, agc);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "BpskReceiver: sample_rate_hz and symbol_rate_hz must "
                        "both be > 0, |carrier_freq_hz| must be under "

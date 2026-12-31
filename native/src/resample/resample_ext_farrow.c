@@ -66,6 +66,8 @@ FarrowObj_init (FarrowObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_farrow_create (order);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_MemoryError, "dp_farrow_create returned NULL");
       return -1;
     }

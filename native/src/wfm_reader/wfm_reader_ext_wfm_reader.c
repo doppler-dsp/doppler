@@ -106,6 +106,8 @@ ReaderObj_init (ReaderObject *self, PyObject *args, PyObject *kwds)
   Py_XDECREF (path);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "cannot open capture: no such file, unrecognised file "
                        "type, or an unsupported BLUE format mode (only S and "

@@ -70,6 +70,8 @@ HammingObj_init (HammingObject *self, PyObject *args, PyObject *kwds)
   self->handle     = dp_bch_codec_create_hamming (parity, n, correct);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "Hamming: parity must be 3 to 31, and n must be 0 for "
                        "the full length or from parity + 1 to 2**parity - 1");

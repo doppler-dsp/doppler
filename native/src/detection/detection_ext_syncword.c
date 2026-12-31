@@ -60,6 +60,8 @@ SyncFinderObj_init (SyncFinderObject *self, PyObject *args, PyObject *kwds)
   Py_DECREF (marker_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "SyncFinder: the marker must be a non-empty array of "
                        "0/1 bits, one per element");

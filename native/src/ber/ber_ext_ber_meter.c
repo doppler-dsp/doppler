@@ -76,6 +76,8 @@ BerMeterObj_init (BerMeterObject *self, PyObject *args, PyObject *kwds)
   self->handle         = dp_ber_meter_create (m, target_errors, conf);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "m must be 2, 4 or 8 and conf must lie in (0, 1)");
       return -1;

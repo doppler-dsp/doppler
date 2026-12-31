@@ -149,6 +149,8 @@ GoldObj_init (GoldObject *self, PyObject *args, PyObject *kwds)
   self->handle    = dp_gold_create (taps_a, seed_a, taps_b, seed_b, length);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "Gold: length must be 1 to 64, and seed_a and seed_b "
                        "must each have a bit set in their low `length` bits; "

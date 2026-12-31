@@ -51,6 +51,8 @@ StateFilterObj_init (StateFilterObject *self, PyObject *args, PyObject *kwds)
   self->handle     = dp_state_filter_create_why (bn, t, &_why);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       if (_why)
         PyErr_SetString (PyExc_ValueError, _why);
       else

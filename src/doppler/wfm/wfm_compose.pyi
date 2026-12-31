@@ -1150,8 +1150,11 @@ class Composer:
         last, which holds what is left. Leaving the loop early needs nothing, and
         the next `stream()` goes on from there.
 
-        With `realtime`, Ctrl-C ends the wait before the next chunk, and that chunk
-        is lost.
+        With `realtime`, a stop ends the wait before the next chunk, and that chunk
+        is lost. Ctrl-C raises KeyboardInterrupt. After a stop from code,
+        `Interrupt.interrupt()`, the loop ends as at the end of the scene, and
+        `Interrupt.interrupted()` tells which it was. Call `Interrupt.resume()`
+        before the next stream with `realtime`, or it ends at its first chunk.
 
         Parameters
         ----------

@@ -901,6 +901,59 @@ test_drain_then_send (void)
   dp_pub_destroy (pub); /* still safe: destroy is just the free now */
 }
 
+/* A Push drains as fast as a Pub, whether its consumer reads, pauses with a
+   frame in hand, or is not there: the queue is the server's, so the drain
+   waits for nobody.
+
+   Sabotage: nats_drain_job() without the unsubscribe. The drain then waits
+   for its acknowledgment inbox to be read, and gives up after 5 s. */
+static void
+test_push_drain (int consumer)
+{
+  printf ("\n-- push, EOS, drain; the consumer %s --\n",
+          consumer ? "pauses" : "is not there yet");
+  const char *ep   = dp_nats_endpoint (consumer ? "pdrainc" : "pdrain");
+  dp_pub_t   *push = dp_push_create (ep, DP_CF32);
+  dp_sub_t   *pull = consumer ? dp_pull_create (ep) : NULL;
+  DP_CHECK (push && (pull || !consumer));
+  if (!push || (consumer && !pull))
+    return;
+  dp_msg_t   *msg = NULL;
+  dp_header_t hdr;
+  float _Complex tx[4] = { 1, 2, 3, 4 };
+  for (int i = 0; i < 3; i++)
+    DP_CHECK (dp_push_send_cf32 (push, tx, 4, 48000.0, 0.0) == DP_OK);
+  if (consumer)
+    {
+      DP_CHECK (dp_sub_recv (pull, &msg, &hdr) == DP_OK);
+      dp_msg_free (msg);
+    }
+  DP_CHECK (dp_pub_send_eos (push) == DP_OK);
+
+  const uint64_t t0 = dp_mono_ns ();
+  const int      rc = dp_stream_drain (push, 5000);
+  const double   ms = (double)(dp_mono_ns () - t0) / 1e6;
+  printf ("   drained in %.0f ms\n", ms);
+  DP_CHECK (rc == DP_OK);
+  DP_CHECK_MSG (ms < 2000.0, "a drain with nothing to wait for is short");
+  DP_CHECK (dp_push_send_cf32 (push, tx, 4, 48000.0, 0.0) == DP_ERR_CLOSED);
+
+  /* And all of it is there, for the consumer that reads on or comes late. */
+  if (!pull)
+    pull = dp_pull_create (ep);
+  DP_CHECK (pull != NULL);
+  dp_sub_set_timeout (pull, 3000);
+  for (int i = consumer; i < 3; i++)
+    {
+      DP_CHECK (dp_sub_recv (pull, &msg, &hdr) == DP_OK);
+      dp_msg_free (msg);
+    }
+  DP_CHECK (dp_sub_recv (pull, &msg, &hdr) == DP_ERR_EOF);
+  DP_CHECK (dp_ctx_delete_stream (pull) == DP_OK);
+  dp_sub_destroy (pull);
+  dp_push_destroy (push);
+}
+
 /* ------------------------------------------------------------------
  * test_unparseable_frame_does_not_wedge_the_queue
  * ------------------------------------------------------------------ */
@@ -1411,6 +1464,8 @@ main (void)
   test_ack_after_close_is_refused ();
   test_ack_on_core_nats_is_a_noop ();
   test_drain_then_send ();
+  test_push_drain (0);
+  test_push_drain (1);
   test_work_queue_is_age_bounded ();
   test_mid_frame_timeout_resumes_the_frame ();
   test_a_stale_frame_is_abandoned ();

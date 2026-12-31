@@ -1128,7 +1128,8 @@ nats_publish (struct dp_ctx *ctx, const char *typestr, const void *buf,
 
   if (stopped)
     return DP_ERR_INTERRUPTED;
-  if (s == NATS_DRAINING || s == NATS_CONNECTION_CLOSED)
+  if (s == NATS_DRAINING || s == NATS_CONNECTION_CLOSED
+      || s == NATS_INVALID_SUBSCRIPTION) /* a push that a drain overtook */
     return DP_ERR_CLOSED; /* a state the caller chose, not a failure */
   if (s == NATS_OK)
     return DP_OK;
@@ -1267,6 +1268,11 @@ static int
 nats_drain_job (struct dp_ctx *ctx, int timeout_ms)
 {
   natsConnection *conn = (natsConnection *)ctx->nats.conn;
+  /* A drain waits until each subscription has been read to its end. Push has
+     one that only a send reads: every acknowledgment is in by now, or its
+     send has given up. */
+  if (ctx->nats.role == DP_ROLE_PUSH && ctx->nats.sub)
+    (void)natsSubscription_Unsubscribe ((natsSubscription *)ctx->nats.sub);
   if (natsConnection_Drain (conn) != NATS_OK)
     return DP_ERR_SEND;
 

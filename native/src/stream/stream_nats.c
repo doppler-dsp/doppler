@@ -203,6 +203,27 @@ nats_set_error (struct dp_ctx *ctx, const char *text)
   dp_mutex_unlock (&ctx->life_mu);
 }
 
+/* Whether `s` says that the connection to the server broke. The write that
+   meets a dead socket first gets one of these; those after it are kept for the
+   server's return until the buffer is full. NATS_CONNECTION_CLOSED is not one:
+   the caller has closed it. */
+static int
+nats_is_gone (struct dp_ctx *ctx, natsStatus s)
+{
+  switch (s)
+    {
+    case NATS_IO_ERROR:
+    case NATS_CONNECTION_DISCONNECTED:
+    case NATS_STALE_CONNECTION:
+    case NATS_NO_SERVER:
+      return 1;
+    case NATS_INSUFFICIENT_BUFFER:
+      return natsConnection_IsReconnecting ((natsConnection *)ctx->nats.conn);
+    default:
+      return 0;
+    }
+}
+
 /* Record the backend's own account of a failure, so DP_ERR_SEND stops
  * being the whole story. natsStatus_GetText() names the class ("Timeout");
  * nats_GetLastError() adds the detail the client last recorded. */
@@ -212,13 +233,15 @@ nats_note_error (struct dp_ctx *ctx, natsStatus s)
   natsStatus  last   = NATS_OK;
   const char *detail = nats_GetLastError (&last);
   char        text[sizeof ctx->last_error];
-  if (s == NATS_INSUFFICIENT_BUFFER
-      && natsConnection_IsReconnecting ((natsConnection *)ctx->nats.conn))
+  if (nats_is_gone (ctx, s))
     {
       (void)snprintf (text, sizeof text,
-                      "the server at %s is gone, and nothing more fits the "
-                      "buffer: start it again, then send again",
-                      ctx->nats.url);
+                      "the server at %s is gone%s: start it again, then send "
+                      "again",
+                      ctx->nats.url,
+                      s == NATS_INSUFFICIENT_BUFFER
+                          ? ", and nothing more fits the buffer"
+                          : "");
       nats_set_error (ctx, text);
       return;
     }

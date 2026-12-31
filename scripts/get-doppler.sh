@@ -54,9 +54,19 @@ read -r -d '' HELP <<-'EOF' || true
 	  fails a sanity check, and restorable any time with --restore.
 EOF
 
+# An option that takes a value, given last: say so, rather than let `set -u`
+# end the script with "$2: unbound variable".
+_need_value() {
+	if [ $# -lt 2 ]; then
+		echo "get-doppler: $1 needs a value -- see --help" >&2
+		exit 1
+	fi
+}
+
 while [ $# -gt 0 ]; do
 	case "$1" in
 	-p | --prefix)
+		_need_value "$@"
 		PREFIX="$2"
 		shift 2
 		;;
@@ -65,6 +75,7 @@ while [ $# -gt 0 ]; do
 		shift
 		;;
 	-v | --version)
+		_need_value "$@"
 		VERSION="$2"
 		shift 2
 		;;
@@ -92,10 +103,14 @@ BACKUP_DIR="$PREFIX/.get-doppler-backup"
 
 # Moves current/, PREFIX's doppler-owned dirs into $1 (a fresh empty dir),
 # skipping any that don't exist. Used for both backup and restore.
+# `if`, not `[ -e ] && mv`: with no bin/ that would be the function's status,
+# and `set -e` would end the script at the call, halfway through a backup.
 _move_doppler_dirs() {
 	local dest="$1" src="$2"
 	for d in include lib bin; do
-		[ -e "$src/$d" ] && mv "$src/$d" "$dest/$d"
+		if [ -e "$src/$d" ]; then
+			mv "$src/$d" "$dest/$d"
+		fi
 	done
 }
 
@@ -143,25 +158,41 @@ Darwin/arm64) PLAT="macos-arm64" ;;
 	;;
 esac
 
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+RELEASES="https://github.com/${REPO}/releases"
+
+# Why the last curl failed, from its stderr in $work/err: its own words
+# without the "curl: (22) " in front, or the shell's when curl did not run.
+_why() {
+	local why
+	why="$(sed -n 's/^curl: ([0-9]*) //p' "$work/err")"
+	printf '%s' "${why:-$(tail -n 1 "$work/err")}"
+}
+
+# The latest version is in the address releases/latest redirects to,
+# .../releases/tag/vX.Y.Z. Not GitHub's API: that allows an address 60
+# requests an hour, which one shared by many users runs out of (#3548).
 if [ -z "$VERSION" ]; then
-	VERSION="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" |
-		sed -n 's/.*"tag_name": *"v\([^"]*\)".*/\1/p')"
-	if [ -z "$VERSION" ]; then
-		echo "get-doppler: could not resolve the latest release (GitHub API unreachable or rate-limited) -- pass --version X.Y.Z instead" >&2
+	if ! LATEST="$(curl -fsSLI -o /dev/null -w '%{url_effective}' \
+		"${RELEASES}/latest" 2>"$work/err")"; then
+		echo "get-doppler: could not look up the latest release ($(_why)) -- pick one from ${RELEASES} and pass --version X.Y.Z" >&2
+		exit 1
+	fi
+	VERSION="${LATEST##*/releases/tag/v}"
+	if ! [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+		echo "get-doppler: could not look up the latest release (no version in ${LATEST}) -- pick one from ${RELEASES} and pass --version X.Y.Z" >&2
 		exit 1
 	fi
 fi
 
 TARBALL="doppler-${VERSION}-${PLAT}.tar.gz"
-URL="https://github.com/${REPO}/releases/download/v${VERSION}/${TARBALL}"
-
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+URL="${RELEASES}/download/v${VERSION}/${TARBALL}"
 
 echo ">> doppler v${VERSION} (${PLAT}) -> ${PREFIX}"
-if ! curl -fsSL -o "${work}/${TARBALL}" "$URL"; then
-	echo "get-doppler: download failed: $URL" >&2
-	echo "get-doppler: does v${VERSION} exist for ${PLAT}? see https://github.com/${REPO}/releases" >&2
+if ! curl -fsSL -o "${work}/${TARBALL}" "$URL" 2>"$work/err"; then
+	echo "get-doppler: could not download ${URL} ($(_why)) -- try again, or pick a release that has it from ${RELEASES} and pass --version X.Y.Z" >&2
 	exit 1
 fi
 
@@ -178,10 +209,14 @@ if _looks_like_install "$PREFIX"; then
 fi
 
 mkdir -p "$PREFIX"
-tar -xzf "${work}/${TARBALL}" -C "$PREFIX"
-
-if ! _looks_like_install "$PREFIX"; then
-	echo "get-doppler: extracted tarball doesn't look like a valid install (missing lib/libdoppler.a) -- something went wrong" >&2
+BAD=""
+if ! tar -xzf "${work}/${TARBALL}" -C "$PREFIX"; then
+	BAD="could not extract ${TARBALL} into ${PREFIX}"
+elif ! _looks_like_install "$PREFIX"; then
+	BAD="extracted tarball doesn't look like a valid install (missing lib/libdoppler.a)"
+fi
+if [ -n "$BAD" ]; then
+	echo "get-doppler: ${BAD} -- try again, or pass another --version X.Y.Z" >&2
 	if [ "$BACKED_UP" -eq 1 ]; then
 		echo "get-doppler: rolling back to the previous install" >&2
 		rm -rf "${PREFIX:?}/include" "${PREFIX:?}/lib" "${PREFIX:?}/bin"

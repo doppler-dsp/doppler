@@ -58,7 +58,6 @@ doppler/Resampler/Resampler_core.h::dp_Resampler_create
 doppler/resamp/resamp_core.h::dp_resamp_create
 doppler/rs/rs_core.h::dp_rs_decode
 doppler/specan/specan_core.h::dp_specan_create
-doppler/stream/stream.h::dp_stream_interrupt
 doppler/stream/tlm_sink.h::dp_tlm_sink_open
 doppler/symsync/symsync_core.h::dp_gardner_ted
 doppler/tonemeas/tonemeas_core.h::dp_tonemeas_create

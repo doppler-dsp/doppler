@@ -110,9 +110,9 @@ def test_receiver_stops_on_sigint_after_the_sender_has_stopped() -> None:
     """The reported defect: Ctrl+C is ignored once traffic stops.
 
     `dp_sub_recv` with the default timeout blocks inside the NATS client
-    until a message arrives, so an example's `keep_running` flag is never
+    until a message arrives, so a flag of the example's own is never
     re-read and the handler that sets it may as well not exist. The fix
-    is a bounded `dp_sub_set_timeout`; this is the test that can tell.
+    is `dp_interrupt_on_signal`; this is the test that can tell.
     """
     _require("receiver")
     _require("transmitter")
@@ -124,7 +124,7 @@ def test_receiver_stops_on_sigint_after_the_sender_has_stopped() -> None:
     tx, tx_out = _start(str(BIN / "transmitter"))
 
     # Wait for the SENDER to say it is up before anything is interrupted.
-    # Its banner is printed after `signal(SIGINT, ...)` in main(), so the
+    # Its banner is printed after `dp_interrupt_on_signal()` in main(), so the
     # line is proof the handler is installed -- and that is the whole
     # point: a signal delivered before then is not ignored, it KILLS the
     # process (exit -2) while it is still in the dynamic linker, which no

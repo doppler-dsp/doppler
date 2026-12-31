@@ -546,10 +546,8 @@ Two answers, and the layer supports both:
 - **Interrupt it.** `dp_interrupt()` sets a process-wide flag that
     the library checks *inside* the wait, so a blocking receive stays
     blocking and still returns — with `DP_ERR_INTERRUPTED`, which is a
-    request to stop rather than a failure. It assigns to a
-    `volatile sig_atomic_t` and does nothing else, so a signal handler
-    may call it. `dp_interrupt_on_signal()` installs such a handler
-    for you; `dp_resume()` clears the flag. The primitive is not
+    request to stop rather than a failure. `dp_interrupt_on_signal()` installs the one
+    handler that sets it on Ctrl+C or another stop signal; `dp_resume()` clears the flag. The primitive is not
     specific to streaming and lives in `native/inc/doppler/dp_interrupt.h`;
     the `dp_stream_interrupt*` / `dp_stream_resume()` spellings in
     `stream.h` are deprecated forwarders to it (see

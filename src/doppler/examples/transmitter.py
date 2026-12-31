@@ -13,7 +13,6 @@ Press Ctrl+C to stop.
 """
 
 import argparse
-import signal
 import sys
 import time
 
@@ -25,13 +24,6 @@ SAMPLE_RATE = 1_000_000  # 1 MHz
 CENTER_FREQ = 2_400_000_000  # 2.4 GHz
 BUFFER_SIZE = 8_192
 SIGNAL_FREQ = 10_000  # 10 kHz tone
-
-keep_running = True
-
-
-def _sighandler(sig, frame) -> None:
-    global keep_running
-    keep_running = False
 
 
 def _make_tone(
@@ -51,9 +43,6 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    signal.signal(signal.SIGINT, _sighandler)
-    signal.signal(signal.SIGTERM, _sighandler)
-
     print("doppler Transmitter (Python)")
     print(f"  Endpoint    : {args.endpoint}")
     print(f"  Sample rate : {SAMPLE_RATE / 1e6:.2f} MHz")
@@ -64,39 +53,49 @@ def main() -> None:
     sys.stdout.flush()
 
     with Publisher(args.endpoint, CF64) as pub:
-        time.sleep(1.0)
-
         total_samples = 0
         packet_count = 0
         phase = 0.0
 
-        while keep_running:
-            samples = _make_tone(BUFFER_SIZE, SIGNAL_FREQ, SAMPLE_RATE, phase)
-            pub.send(samples, sample_rate=SAMPLE_RATE, center_freq=CENTER_FREQ)
+        try:
+            time.sleep(1.0)
 
-            phase = (
-                phase + 2 * np.pi * SIGNAL_FREQ * BUFFER_SIZE / SAMPLE_RATE
-            ) % (2 * np.pi)
-            total_samples += BUFFER_SIZE
-            packet_count += 1
-
-            if total_samples % SAMPLE_RATE == 0:
-                ts = get_timestamp_ns()
-                hh, rem = divmod(ts // 1_000_000_000, 3600)
-                mm, ss = divmod(rem, 60)
-                mb = total_samples * 16 / 1_048_576  # CF64 = 16 bytes/sample
-                print(
-                    f"\033[2J\033[H"
-                    f"doppler Transmitter (Python)\n"
-                    f"============================\n"
-                    f"  Timestamp : {hh % 24:02d}:{mm:02d}:{ss:02d}\n"
-                    f"  Packets   : {packet_count}\n"
-                    f"  Total     : {total_samples} samples ({mb:.2f} MB)\n\n"
-                    f"Press Ctrl+C to stop."
+            while True:
+                samples = _make_tone(
+                    BUFFER_SIZE, SIGNAL_FREQ, SAMPLE_RATE, phase
                 )
-                sys.stdout.flush()
+                pub.send(
+                    samples, sample_rate=SAMPLE_RATE, center_freq=CENTER_FREQ
+                )
 
-            time.sleep(0.008)  # ~8 ms throttle for 8192 @ 1 MHz
+                phase = (
+                    phase + 2 * np.pi * SIGNAL_FREQ * BUFFER_SIZE / SAMPLE_RATE
+                ) % (2 * np.pi)
+                total_samples += BUFFER_SIZE
+                packet_count += 1
+
+                if total_samples % SAMPLE_RATE == 0:
+                    ts = get_timestamp_ns()
+                    hh, rem = divmod(ts // 1_000_000_000, 3600)
+                    mm, ss = divmod(rem, 60)
+                    mb = (
+                        total_samples * 16 / 1_048_576
+                    )  # CF64 = 16 bytes/sample
+                    print(
+                        f"\033[2J\033[H"
+                        f"doppler Transmitter (Python)\n"
+                        f"============================\n"
+                        f"  Timestamp : {hh % 24:02d}:{mm:02d}:{ss:02d}\n"
+                        f"  Packets   : {packet_count}\n"
+                        f"  Total     : {total_samples} samples "
+                        f"({mb:.2f} MB)\n\n"
+                        f"Press Ctrl+C to stop."
+                    )
+                    sys.stdout.flush()
+
+                time.sleep(0.008)  # ~8 ms throttle for 8192 @ 1 MHz
+        except KeyboardInterrupt:
+            pass  # Ctrl+C
 
         # Drain on the way out, and only now: the loop above has ended,
         # so this program has stopped producing, which is the condition a

@@ -6808,7 +6808,8 @@ test-examples-python: ## Run the Python example gate (requires pyext)
 	    -m "examples and not examples_serial and not examples_wallclock" \
 	    -q -n auto \
 	    $(PYTEST_ARGS) src/doppler/tests/test_examples.py \
-	    src/doppler/tests/test_c_example_pairs.py
+	    src/doppler/tests/test_c_example_pairs.py \
+	    src/doppler/interrupt/tests/test_ctrl_c.py
 	@# Exit 5 is pytest's "no tests collected", which is what an EMPTY
 	@# .examples-serial produces -- every item deselected. That is the
 	@# registry doing its job (the constraint was fixed and the line
@@ -6827,7 +6828,8 @@ test-examples-python: ## Run the Python example gate (requires pyext)
 	@# a subprocess under a time limit that sharing the machine can break.
 	@# Never empty while the C-twin pairs exist, so exit 5 here is a failure.
 	@$(LEAK_CHECK) -- $(UV) run pytest -m "examples and examples_wallclock" \
-	     -q $(PYTEST_ARGS) src/doppler/tests/test_c_example_pairs.py
+	     -q $(PYTEST_ARGS) src/doppler/tests/test_c_example_pairs.py \
+	     src/doppler/interrupt/tests/test_ctrl_c.py
 	@$(MAKE) --no-print-directory test-example-downstream-python
 
 # The Python half of the downstream example: build its extension against the

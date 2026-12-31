@@ -27,22 +27,6 @@
 #include <string.h>
 #include <time.h>
 
-static volatile int keep_running = 1;
-
-static void
-signal_handler (int signum)
-{
-  /* Unblock a receive that is parked inside the NATS client. Setting the
-     flag below is not enough on its own: the loop that reads it is exactly
-     what a blocking dp_sub_recv is keeping us out of, so with no traffic
-     arriving this handler would run and nothing would happen. Both lines
-     are needed -- this one to get back to the loop, the flag to tell the
-     loop why. dp_stream_interrupt is async-signal-safe by construction. */
-  dp_stream_interrupt ();
-  (void)signum;
-  keep_running = 0;
-}
-
 static void
 format_timestamp (uint64_t ts_ns, char *buf, size_t buf_size)
 {
@@ -96,8 +80,8 @@ main (int argc, char *argv[])
   if (argc > 1)
     endpoint = argv[1];
 
-  signal (SIGINT, signal_handler);
-  signal (SIGTERM, signal_handler);
+  dp_interrupt_on_signal (SIGINT);
+  dp_interrupt_on_signal (SIGTERM);
 
   dp_sub_t *ctx = dp_sub_create (endpoint);
   if (!ctx)
@@ -133,20 +117,16 @@ main (int argc, char *argv[])
   int failed_in_a_row = 0; /* receives that failed since the last frame */
 
   /* No timeout: this recv BLOCKS, which is what a dashboard wants -- it
-     has nothing to do between frames. That is only safe because the
-     handler calls dp_stream_interrupt(), which is what brings us back
-     here when a human asks to stop. A caller that would rather not
-     depend on the interrupt can bound the wait instead
-     (dp_sub_set_timeout) and treat DP_ERR_TIMEOUT as "check my flag";
-     both work, and doing NEITHER is the bug this example shipped with. */
-  while (keep_running)
+     has nothing to do between frames. A stop ends it, because
+     dp_interrupt_on_signal() is what listens for Ctrl+C. */
+  while (!dp_interrupted ())
     {
       dp_msg_t   *msg = NULL;
       dp_header_t hdr;
 
       int rc = dp_sub_recv (ctx, &msg, &hdr);
       if (rc == DP_ERR_INTERRUPTED)
-        break; /* Ctrl+C: keep_running is already 0 */
+        break; /* Ctrl+C */
       if (rc == DP_ERR_EOF)
         {
           /* The publisher finished (or is restarting): wait for whoever

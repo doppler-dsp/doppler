@@ -81,6 +81,22 @@ struct Result
 // The results as a table, a column per carrier, then the checks; true when
 // every check held.
 bool report (const std::vector<Result> &results, const Options &o);
+// While one of these is there, a Windows console gives Ctrl-C as a key, which
+// a display reads itself, as on Linux. As an event it would reach FTXUI's
+// handler too, which raises it again when the display ends, and that ends the
+// program before its last table. Elsewhere it does nothing.
+class CtrlCKey
+{
+public:
+  CtrlCKey ();
+  ~CtrlCKey ();
+  CtrlCKey (const CtrlCKey &)            = delete;
+  CtrlCKey &operator= (const CtrlCKey &) = delete;
+
+private:
+  unsigned long mode_ = 0; // the console's, to put back
+};
+
 // The checks: `passed` in one line, or on stderr a sentence for each that
 // failed.
 void        print_verdict (const std::vector<std::string> &failed,

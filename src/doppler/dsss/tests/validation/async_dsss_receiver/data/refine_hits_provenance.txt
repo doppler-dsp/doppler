@@ -1,1 +1,1 @@
-AMD Ryzen AI 9 465 w/ Radeon 880M at d42678729, with the harness as this file's commit has it, 2000 dwells a deciding cell
+Intel(R) Core(TM) Ultra X9 388H at 80c2e8f5c, 2000 dwells a deciding cell

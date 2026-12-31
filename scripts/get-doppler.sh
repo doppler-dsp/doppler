@@ -3,9 +3,15 @@
 # EXECUTABLE: get-doppler.sh                                                 #
 # ############################################################################
 # Downloads and extracts the pre-built doppler C library (headers +
-# libdoppler.a/.so, no toolchain needed) to an install prefix. A previous
-# install at the same prefix is moved aside first, restored automatically if
-# the new one fails a sanity check, and restorable on demand with --restore.
+# libdoppler.a/.so, no toolchain needed) to an install prefix, which other
+# programs may share. A previous install there is moved aside, put back if the
+# new one does not go in, and restorable on demand with --restore.
+#
+# What it touches in the prefix (doppler#4290): only files that doppler
+# installed. Everything it keeps for itself is in PREFIX/.get-doppler:
+#   files     the list of what is installed
+#   backup/   the previous install, laid out like the prefix
+#   new/ old/ an install or a restore that is under way
 #
 # Usage:
 #   jrx get-doppler [OPTIONS]
@@ -49,9 +55,9 @@ read -r -d '' HELP <<-'EOF' || true
 	  convention would consume it before this script ever sees it) --
 	  always use --prefix.
 
-	  A previous install at PREFIX is moved aside to PREFIX/.get-doppler-backup
-	  before a new one is extracted, restored automatically if the new install
-	  fails a sanity check, and restorable any time with --restore.
+	  Only doppler's own files in PREFIX are touched. Those of a previous
+	  install move to PREFIX/.get-doppler/backup; they are put back if the
+	  new install fails, and any time with --restore.
 EOF
 
 # An option that takes a value, given last: say so, rather than let `set -u`
@@ -99,20 +105,12 @@ while [ $# -gt 0 ]; do
 	esac
 done
 
-BACKUP_DIR="$PREFIX/.get-doppler-backup"
-
-# Moves current/, PREFIX's doppler-owned dirs into $1 (a fresh empty dir),
-# skipping any that don't exist. Used for both backup and restore.
-# `if`, not `[ -e ] && mv`: with no bin/ that would be the function's status,
-# and `set -e` would end the script at the call, halfway through a backup.
-_move_doppler_dirs() {
-	local dest="$1" src="$2"
-	for d in include lib bin; do
-		if [ -e "$src/$d" ]; then
-			mv "$src/$d" "$dest/$d"
-		fi
-	done
-}
+PREFIX="${PREFIX:-$HOME/.local/doppler}"
+VERSION="${VERSION#v}"
+STATE="$PREFIX/.get-doppler"
+unset CDPATH
+export LC_ALL=C # one order for sort and comm
+umask 022
 
 _looks_like_install() {
 	[ -f "$1/lib/libdoppler.a" ] && [ -d "$1/include" ]
@@ -128,14 +126,160 @@ if [ -d "$PREFIX/.git" ] && ! _looks_like_install "$PREFIX"; then
 	exit 1
 fi
 
-if [ "$RESTORE" -eq 1 ]; then
-	if ! _looks_like_install "$BACKUP_DIR"; then
-		echo "get-doppler: no backup found at ${BACKUP_DIR} -- nothing to restore" >&2
+work="$(mktemp -d)"
+STEP=0 # 1: the old files are moving out; 2: the new ones are moving in
+trap _finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+
+_cannot_write() {
+	echo "get-doppler: cannot write to $1 -- run it with sudo, or pass another --prefix" >&2
+	exit 1
+}
+
+_exists() { [ -e "$1" ] || [ -L "$1" ]; }
+
+# Moves the files listed in $1 from folder $2 to folder $3.
+_move() {
+	local f
+	while IFS= read -r f; do
+		mkdir -p "$3/${f%/*}" && mv -f "$2/$f" "$3/$f" || return 1
+	done <"$1"
+}
+
+# Undoes a _move that stopped anywhere. A file still in $2 never left: what
+# is in $3 is at most half a copy of it.
+_unmove() {
+	local f rc=0
+	while IFS= read -r f; do
+		if _exists "$2/$f"; then
+			rm -f "$3/$f" || rc=1
+		elif _exists "$3/$f"; then
+			mv -f "$3/$f" "$2/$f" || rc=1
+		fi
+	done <"$1"
+	return "$rc"
+}
+
+# Removes the folders of doppler's own that the files in $1 left empty.
+_prune() {
+	local f d
+	while IFS= read -r f; do
+		d="${f%/*}"
+		while [[ $d =~ ^\./(include|lib/cmake|share/doc)/doppler(/|$) ]]; do
+			rmdir "$PREFIX/$d" 2>/dev/null || break
+			d="${d%/*}"
+		done
+	done <"$1"
+}
+
+# Runs at every exit: after a failure or Ctrl+C halfway, puts the previous
+# install back.
+_finish() {
+	local rc=$?
+	trap '' INT TERM HUP
+	if [ "$STEP" -gt 0 ]; then
+		# The old files only come back once every new one is out of the way.
+		if { [ "$STEP" -eq 1 ] || _unmove "$work/new" "$FROM" "$PREFIX"; } &&
+			_unmove "$work/old" "$PREFIX" "$STATE/old"; then
+			_prune "$work/new"
+			rm -rf "$STATE/old"
+			echo "get-doppler: stopped halfway -- ${PREFIX} is as it was before" >&2
+		else
+			echo "get-doppler: stopped halfway and could not put everything back -- the rest of the previous install is in ${STATE}/old: copy it into ${PREFIX}, then delete that folder" >&2
+		fi
+	fi
+	rm -rf "$work" "$STATE/new" "$STATE/files.new"
+	rmdir "$STATE" 2>/dev/null || true
+	exit "$rc"
+}
+
+# doppler's files in the prefix by name, for an install without a list: names
+# that every release gave to doppler alone. Releases before 0.53.0 also used
+# folders such as include/fft; those stay, they could be another program's.
+_doppler_names() (
+	cd "$PREFIX"
+	find ./bin/wfmgen ./include/doppler ./lib/cmake/doppler \
+		./share/doc/doppler ./lib/libdoppler.* ./lib/libdoppler_stream.* \
+		./lib/pkgconfig/doppler.pc ./lib/pkgconfig/doppler_stream.pc \
+		! -type d 2>/dev/null | sort
+)
+
+# Is $1, a file in the prefix, there and doppler's? pip installs a wfmgen as
+# well: a script, where the C library's is a program.
+_is_ours() {
+	[ -f "$PREFIX/$1" ] || [ -L "$PREFIX/$1" ] || return 1
+	[ "$1" != ./bin/wfmgen ] || [ "$(head -c 2 "$PREFIX/$1")" != '#!' ]
+}
+
+# Replaces the install in the prefix, if any, by the files in folder $1, and
+# leaves the replaced ones in $STATE/old. Refuses, before anything moves, when
+# a file would land on one that is not doppler's.
+_swap() {
+	local f
+	FROM="$1"
+	(cd "$FROM" && find . ! -type d | sort) >"$work/new"
+	_doppler_names >"$work/names" || true
+	# The list says what is doppler's. Without one the names do, and they
+	# also do for a file that is about to be replaced.
+	{
+		if [ -f "$STATE/files" ]; then
+			cat "$STATE/files"
+			comm -12 "$work/names" "$work/new"
+		else
+			cat "$work/names"
+		fi
+	} | sort -u | while IFS= read -r f; do
+		if _is_ours "$f"; then printf '%s\n' "$f"; fi
+	done >"$work/old"
+
+	{
+		comm -13 "$work/old" "$work/new"
+		# The folders below the shared ones: a link there leads elsewhere.
+		sed -n 's#/[^/]*$##; /^\.\/include\/./p; /^\.\/lib\/cmake\/./p; /^\.\/share\/doc\/./p' "$work/new" |
+			sort -u | while IFS= read -r f; do
+			if [ -L "$PREFIX/$f" ]; then printf '%s\n' "$f"; fi
+		done
+	} | while IFS= read -r f; do
+		if _exists "$PREFIX/$f"; then printf '  %s\n' "$PREFIX/${f#./}"; fi
+	done >"$work/taken"
+	if [ -s "$work/taken" ]; then
+		echo "get-doppler: nothing was changed: these are in the way and not from doppler's C library -- move them, or pass another --prefix" >&2
+		cat "$work/taken" >&2
 		exit 1
 	fi
-	echo ">> restoring previous install from ${BACKUP_DIR}"
-	rm -rf "${PREFIX:?}/include" "${PREFIX:?}/lib" "${PREFIX:?}/bin"
-	_move_doppler_dirs "$PREFIX" "$BACKUP_DIR"
+
+	cp "$work/new" "$STATE/files.new" 2>/dev/null || _cannot_write "$STATE"
+	STEP=1
+	mkdir "$STATE/old"
+	_move "$work/old" "$PREFIX" "$STATE/old"
+	STEP=2
+	_move "$work/new" "$FROM" "$PREFIX"
+	trap '' INT TERM HUP
+	mv -f "$STATE/files.new" "$STATE/files"
+	STEP=0
+	_prune "$work/old"
+}
+
+if [ -e "$STATE/old" ]; then
+	echo "get-doppler: an earlier run was cut off halfway -- files of the install before it are in ${STATE}/old: copy them into ${PREFIX}, delete that folder, and run this again" >&2
+	exit 1
+fi
+
+# Before #4290 the backup was all of include/, lib/ and bin/, so it may hold
+# the only copy of another program's files. It is never touched.
+if [ -e "$PREFIX/.get-doppler-backup" ]; then
+	echo "get-doppler: ${PREFIX}/.get-doppler-backup, made by an earlier get-doppler, may hold other programs' files -- copy back what you miss, then delete it" >&2
+fi
+
+if [ "$RESTORE" -eq 1 ]; then
+	if ! _looks_like_install "$STATE/backup"; then
+		echo "get-doppler: no backup found at ${STATE}/backup -- nothing to restore" >&2
+		exit 1
+	fi
+	echo ">> restoring previous install from ${STATE}/backup"
+	_swap "$STATE/backup"
+	rm -rf "$STATE/backup" "$STATE/old"
 	echo "Restored to ${PREFIX}"
 	exit 0
 fi
@@ -157,9 +301,6 @@ Darwin/arm64) PLAT="macos-arm64" ;;
 	exit 1
 	;;
 esac
-
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
 
 RELEASES="https://github.com/${REPO}/releases"
 
@@ -190,45 +331,45 @@ fi
 TARBALL="doppler-${VERSION}-${PLAT}.tar.gz"
 URL="${RELEASES}/download/v${VERSION}/${TARBALL}"
 
+rm -rf "$STATE/new" 2>/dev/null || true
+mkdir -p "$STATE/new" 2>/dev/null || _cannot_write "$PREFIX"
+
 echo ">> doppler v${VERSION} (${PLAT}) -> ${PREFIX}"
 if ! curl -fsSL -o "${work}/${TARBALL}" "$URL" 2>"$work/err"; then
 	echo "get-doppler: could not download ${URL} ($(_why)) -- try again, or pick a release that has it from ${RELEASES} and pass --version X.Y.Z" >&2
 	exit 1
 fi
 
-BACKED_UP=0
-if _looks_like_install "$PREFIX"; then
-	OLD_VERSION=""
-	[ -f "$PREFIX/lib/pkgconfig/doppler.pc" ] &&
-		OLD_VERSION="$(sed -n 's/^Version: //p' "$PREFIX/lib/pkgconfig/doppler.pc")"
-	echo ">> backing up previous install${OLD_VERSION:+ (v${OLD_VERSION})} to ${BACKUP_DIR}"
-	rm -rf "${BACKUP_DIR:?}"
-	mkdir -p "$BACKUP_DIR"
-	_move_doppler_dirs "$BACKUP_DIR" "$PREFIX"
-	BACKED_UP=1
+# Unpacked and checked next to where it goes, so a broken tarball or a full
+# disk shows before anything in the prefix is touched. -o: owned by whoever
+# runs this, not by the owner the tarball names.
+if ! tar -xzof "${work}/${TARBALL}" -C "$STATE/new"; then
+	echo "get-doppler: could not extract ${TARBALL} in ${STATE}/new; nothing was changed -- try again" >&2
+	exit 1
+fi
+if ! _looks_like_install "$STATE/new"; then
+	echo "get-doppler: ${TARBALL} has no lib/libdoppler.a and include/; nothing was changed -- pass another --version X.Y.Z" >&2
+	exit 1
 fi
 
-mkdir -p "$PREFIX"
-BAD=""
-if ! tar -xzf "${work}/${TARBALL}" -C "$PREFIX"; then
-	BAD="could not extract ${TARBALL} into ${PREFIX}"
-elif ! _looks_like_install "$PREFIX"; then
-	BAD="extracted tarball doesn't look like a valid install (missing lib/libdoppler.a)"
+OLD_VERSION=""
+if [ -f "$PREFIX/lib/pkgconfig/doppler.pc" ]; then
+	OLD_VERSION="$(sed -n 's/^Version: //p' "$PREFIX/lib/pkgconfig/doppler.pc")"
 fi
-if [ -n "$BAD" ]; then
-	echo "get-doppler: ${BAD} -- try again, or pass another --version X.Y.Z" >&2
-	if [ "$BACKED_UP" -eq 1 ]; then
-		echo "get-doppler: rolling back to the previous install" >&2
-		rm -rf "${PREFIX:?}/include" "${PREFIX:?}/lib" "${PREFIX:?}/bin"
-		_move_doppler_dirs "$PREFIX" "$BACKUP_DIR"
-	fi
-	exit 1
+_swap "$STATE/new"
+BACKED_UP=0
+if [ -s "$work/old" ]; then
+	rm -rf "$STATE/backup"
+	mv "$STATE/old" "$STATE/backup"
+	BACKED_UP=1
+else
+	rmdir "$STATE/old"
 fi
 
 echo ""
 echo "Installed to ${PREFIX}"
 if [ "$BACKED_UP" -eq 1 ]; then
-	echo "Previous install backed up to ${BACKUP_DIR} -- restore it with:"
+	echo "Previous install${OLD_VERSION:+ (v${OLD_VERSION})} backed up to ${STATE}/backup -- restore it with:"
 	echo "  get-doppler.sh --prefix \"${PREFIX}\" --restore"
 fi
 echo ""

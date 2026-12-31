@@ -50,9 +50,9 @@ toolchain or build step.
 > Resolves the latest release, downloads the platform-appropriate tarball,
 > and extracts it — the manual steps below, in one command.
 >
-> A previous install at the same prefix is moved aside first, restored
-> automatically if the new one fails a sanity check, and restorable any
-> time with `--restore`.
+> A previous install at the same prefix is moved to `.get-doppler/backup`
+> there, put back if the new one does not go in, and restorable any time
+> with `--restore`.
 >
 > Needs `jrx`: [Get `jrx`](#get-jrx). Source: [`scripts/get-doppler.sh`](https://github.com/doppler-dsp/doppler/blob/v0.96.0/scripts/get-doppler.sh).
 
@@ -298,6 +298,9 @@ so `find_package`/`pkg-config` resolve with no per-project paths.
 sudo env "PATH=$PATH" jrx get-doppler --prefix /usr/local
 sudo ldconfig
 ```
+
+An upgrade replaces and removes only files that doppler installed; the files
+of other programs in the prefix stay as they are.
 
 **From a source build** — only if you already
 [built from source](source.md) (a `build/` tree exists):

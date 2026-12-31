@@ -1334,12 +1334,19 @@ NOT_HERE_NOTE = n=$$($(CTEST) --test-dir $(BUILD_DIR) -N -L not_here \
                     echo "  though the percentage above counts them; each"; \
                     echo "  prints why (ctest -L not_here -V)."; \
                 fi
+# Seconds a test may take before ctest ends it and names it. One that hung took
+# CI's macOS job with it for 90 minutes and left no output. The slowest takes
+# 158 s in CI. Not on the sanitizer and coverage runs: there a sound test takes
+# up to 2744 s.
+CTEST_TIMEOUT ?= 600
 TEST_CMD      = $(NATS_LEAK) $(LEAK_CHECK) --ctest -- \
                     $(CTEST) --test-dir $(BUILD_DIR) --output-on-failure \
+                    --timeout $(CTEST_TIMEOUT) \
                     $(TEST_EXCLUDE_SWEEP) $(CTEST_SELECT); \
                 rc=$$?; $(NOT_HERE_NOTE); exit $$rc
 TEST_FAST_CMD = $(NATS_LEAK) $(LEAK_CHECK) --ctest -- \
                     $(CTEST) --test-dir $(BUILD_DIR) --output-on-failure \
+                    --timeout $(CTEST_TIMEOUT) \
                     --stop-on-failure $(TEST_EXCLUDE_SWEEP) $(CTEST_SELECT); \
                 rc=$$?; $(NOT_HERE_NOTE); exit $$rc
 # The SELECTION must match CI's exactly, or `make test-python` means one thing
@@ -5159,6 +5166,7 @@ VALIDATE_C_OUT = $(BUILD_DIR)/validation-full
 test-sweep: ## Run the sweep validators' spot checks + report their times
 	@mkdir -p $(BUILD_DIR)
 	$(CTEST) --test-dir $(BUILD_DIR) --output-on-failure -L sweep \
+	    --timeout $(CTEST_TIMEOUT) \
 	    > $(BUILD_DIR)/sweep-ctest.log 2>&1; \
 	 rc=$$?; cat $(BUILD_DIR)/sweep-ctest.log; \
 	 if [ $$rc -ne 0 ]; then exit $$rc; fi

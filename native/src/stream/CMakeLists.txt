@@ -132,9 +132,9 @@ add_test(NAME test_stream_wire COMMAND test_stream_wire)
       ${CMAKE_SOURCE_DIR}/native/tests)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_options(test_stream_nats_stalled PRIVATE
-        "LINKER:--wrap=pthread_create")
+        "LINKER:--wrap=pthread_create" "LINKER:--wrap=send")
     target_compile_definitions(test_stream_nats_stalled PRIVATE
-        DP_TEST_REFUSE_THREAD=1)
+        DP_TEST_WRAPS=1)
   endif()
   add_test(NAME test_stream_nats_stalled COMMAND test_stream_nats_stalled)
   set_tests_properties(test_stream_nats_stalled PROPERTIES

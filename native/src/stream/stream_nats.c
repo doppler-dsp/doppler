@@ -1106,12 +1106,19 @@ nats_flush_job (struct dp_ctx *ctx, int timeout_ms)
                                 (natsConnection *)ctx->nats.conn, timeout_ms));
 }
 
+/* What a socket takes at once when poll() says that it takes more. macOS says
+   so from 2048 free bytes on; Linux waits until a third of the buffer is. */
+#define NATS_SURE_ROOM 2048
+
 /* Wait until the server has the request or the reply just published.
 
    It answers in microseconds, less than handing the wait to the thread aside
    and back costs. So the first slice is waited here, if nothing in it can wait
-   for the socket: the connection's buffer is written out, and the socket has
-   room for the PING. Only an answer that is late is waited for aside. */
+   for the socket: that has room for the PING and for what is in the
+   connection's buffer, which is written out first when it is more than
+   NATS_SURE_ROOM. A small message leaves with its PING in one write, which
+   wakes the server once: a round trip is a fifth longer with two. Only an
+   answer that is late is waited for aside. */
 static int
 nats_confirm (struct dp_ctx *ctx)
 {
@@ -1121,8 +1128,11 @@ nats_confirm (struct dp_ctx *ctx)
   int             clear = 0;
   if (slice < NATS_FLUSH_MS && natsMutex_TryLock (conn->mu))
     {
-      clear
-          = nats_write_out (conn) && nats_wait_writable (conn->sockCtx.fd, 0);
+      const int fits = conn->bw
+                       && natsBuf_Len (conn->bw) + (int)sizeof "PING\r\n"
+                              <= NATS_SURE_ROOM;
+      clear          = (fits || nats_write_out (conn))
+                       && nats_wait_writable (conn->sockCtx.fd, 0);
       natsMutex_Unlock (conn->mu);
     }
   if (clear)

@@ -33,6 +33,7 @@ from doppler.tests._nats import nats_available, owns_work_queue
 from doppler.tests._platform import (
     STOP_LIMIT_S,
     own_console,
+    posix_only,
     press_ctrl_c,
     press_ctrl_c_at,
     stopped_after,
@@ -700,6 +701,34 @@ def test_the_demo_when_the_press_ends_its_reader_first(tmp_path):
     assert demo.returncode == 0, said
     assert said.endswith("\nStopped.\n")
     assert "Traceback" not in said
+
+
+# A write that a stop interrupts may have taken only a part of the block.
+@pytest.mark.examples
+@posix_only("Ctrl+Z, and then `fg`")
+def test_the_demo_loses_no_samples_when_it_is_suspended(tmp_path):
+    demo = subprocess.Popen(
+        _demo("Python", "stdout"),
+        cwd=tmp_path,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        got = demo.stdout.read(1 << 20)
+        for _ in range(5):
+            time.sleep(0.1)  # the pipe is full again, in the middle of a block
+            demo.send_signal(signal.SIGSTOP)
+            demo.send_signal(signal.SIGCONT)
+            got += demo.stdout.read(1 << 22)
+    finally:
+        demo.kill()
+        demo.wait()
+        demo.stdout.close()
+    x = np.frombuffer(got, np.complex64)
+    # A tone of 1000 samples a cycle: each sample is one step from the last.
+    step = np.angle(x[1:] * np.conj(x[:-1])) * 1000 / (2 * np.pi)
+    assert np.abs(step - 1).max() < 0.1
 
 
 @pytest.mark.examples

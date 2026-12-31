@@ -22,12 +22,12 @@ find nothing in their way. Commit it as
 
 ``page`` runs anywhere::
 
-    make bench-board-docs
+    make bench-board-docs        # part of make bench-docs
 
 It writes the table between the page's markers, and every measured row to
 ``benchmarks/boards/cortex-a53/README.md``. The desktop column is the newest
-release under ``benchmarks/published``. ``--check`` fails when either file is
-not what the measurements say.
+release under ``benchmarks/published``. ``--check`` (part of
+``make docs-check``) fails when either file is not what the measurements say.
 """
 
 from __future__ import annotations
@@ -112,7 +112,9 @@ ROWS = (
             ("to 1/2", "RateConverter::HB(0.5)"),
             ("to 1/4", "RateConverter::HB2(0.25)"),
             ("to 1/8", "RateConverter::CIC(0.125)"),
+            ("to 1/8, `compensate=True`", "RateConverter::CIC+FIR(0.125)"),
             ("to 1/10", "RateConverter::CIC+Rs(0.1)"),
+            ("to 1/10, `compensate=True`", "RateConverter::CIC+FIR+Rs(0.1)"),
             ("to 1/3", "RateConverter::Resamp(1/3)"),
             ("to 2x", "RateConverter::Interp(2.0)"),
         ],
@@ -379,7 +381,10 @@ def cells(d: dict, rid: str) -> list:
 
 
 def render_table(d: dict) -> str:
-    """The page's table, between its markers."""
+    """What stands between the page's markers: the day of the run, the table.
+
+    The day comes from the measurement, so no release has to type it.
+    """
     rows = []
     for group, members in ROWS:
         rows.append([f"**{group}**", "", ""])
@@ -392,7 +397,9 @@ def render_table(d: dict) -> str:
                     "the page's table is in MSa/s"
                 )
             rows.append([what, *cells(d, rid)])
-    return "\n".join(table(["MSa/s", *heads(d)], rows, 2))
+    day = d["meta"]["measured_at"][:10]
+    lines = table(["MSa/s", *heads(d)], rows, 2)
+    return "\n".join([f"Measured on the board on {day}:", "", *lines])
 
 
 def render_all(d: dict) -> str:

@@ -64,3 +64,36 @@ def test_doppler_version_in_prose_is_refused(line):
 )
 def test_another_tools_version_or_a_longer_number_passes(line):
     assert not gate.claims_version(line, V)
+
+
+@pytest.mark.parametrize(
+    ("region", "folder", "skipped"),
+    [
+        ("doc-version", "docs", True),
+        ("board-table", "example-projects", True),
+        # Nothing generates or checks a board's table outside the projects.
+        ("board-table", "docs", False),
+    ],
+)
+def test_a_generated_region_may_name_the_version(
+    tmp_path, monkeypatch, capsys, region, folder, skipped
+):
+    """Its generator holds it. The lines around it are still prose."""
+    for name in ("docs", "example-projects"):
+        (tmp_path / name).mkdir()
+    (tmp_path / "README.md").write_text("no version\n", encoding="utf-8")
+    monkeypatch.setattr(gate, "ROOT", tmp_path)
+    monkeypatch.setattr(gate, "DOCS", tmp_path / "docs")
+    monkeypatch.setattr(gate, "current_version", lambda: V)
+    page = tmp_path / folder / "page.md"
+    inside = (
+        f"<!-- {region}:start -->\n| board, v{V} |\n<!-- {region}:end -->\n"
+    )
+    page.write_text(inside, encoding="utf-8")
+    assert gate.main() == (0 if skipped else 1)
+    capsys.readouterr()
+    page.write_text(f"{inside}\nIt is {V}.\n", encoding="utf-8")
+    assert gate.main() == 1
+    err = capsys.readouterr().err
+    assert "page.md:5:" in err
+    assert ("page.md:2:" in err) != skipped

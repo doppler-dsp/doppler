@@ -31,7 +31,6 @@ doppler/delay/delay_core.h::dp_delay_create
 doppler/despreader/despreader_core.h::dp_despreader_init
 doppler/dll/dll_core.h::dp_dll_chip_sign
 doppler/doppler_channel/doppler_channel_core.h::DP_FOURCC
-doppler/dp_interrupt.h::dp_interrupt
 doppler/dp_simd.h::DP_SUMSQ_F32
 doppler/dp_tlm_capture/dp_tlm_capture_core.h::dp_tlm_capture_open
 doppler/dp_tlm/dp_tlm_core.h::DP_DECLARE_BUFFER

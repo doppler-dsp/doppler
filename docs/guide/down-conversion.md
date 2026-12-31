@@ -83,7 +83,9 @@ assert abs(len(y) - 1.711 * len(x)) <= 1
 ```
 
 `execute()` returns the whole block's output at any rate. With `out=`,
-`execute_max_out(len(x))` says how long the array has to be.
+`execute_max_out(len(x))` says how long the array has to be, and
+`execute_ctrl_max_out(len(x), rate_ctrl)` does for a steered block. An array
+that is too short raises `ValueError` before any input is taken.
 
 ### Phase-continuous across blocks
 

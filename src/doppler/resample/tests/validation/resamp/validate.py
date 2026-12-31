@@ -26,6 +26,7 @@ Run:  make validate
 from __future__ import annotations
 
 import json
+import math
 import statistics
 import sys
 from dataclasses import dataclass, field
@@ -34,7 +35,7 @@ from pathlib import Path
 
 import numpy as np
 
-from doppler.ddc import DDC
+from doppler.ddc import DDC, Ddcr
 from doppler.impairment import DopplerChannel
 from doppler.measure import ToneMeasure, dp_coherent_freq
 from doppler.resample import RateConverter, Resampler
@@ -63,6 +64,12 @@ R = Report()
 def tone(n: int, f0: float) -> np.ndarray:
     """A unit-amplitude complex exponential at normalised frequency `f0`."""
     return np.exp(2j * np.pi * f0 * np.arange(n)).astype(np.complex64)
+
+
+def _steered(block, ctrl, more, o, i, j, **kw):
+    """Feed `block[i:j]` to `o` with its control: a value, or one a sample."""
+    part = ctrl[i:j] if np.ndim(ctrl) else ctrl
+    return o.execute_ctrl(block[i:j], part, *more, **kw)
 
 
 def coherent(f_target: float, n: int) -> float:
@@ -157,6 +164,9 @@ class Data:
     ctrl_rejects: list[str] = field(default_factory=list)
     roundtrip: list[tuple[float, bool]] = field(default_factory=list)
     room: list[tuple[str, float, int, int, bool]] = field(default_factory=list)
+    steered: list[tuple[str, float, float, int, int, bool]] = field(
+        default_factory=list
+    )
     motion: list[tuple[float, float, int, int, bool]] = field(
         default_factory=list
     )
@@ -685,6 +695,66 @@ def characterise() -> Data:
     R.md()
 
     R.md(
+        "`execute_ctrl()` takes the control into account: here the rate "
+        "with the control added, one buffer sized before the first block "
+        "for two of them. `Resampler` takes one control a sample, a ramp "
+        "from 0 to twice the value, and its answer is for the next block "
+        "only. A `Ddcr`'s control works behind its 2:1 halfband."
+    )
+    R.md()
+    for cls in (
+        Resampler,
+        RateConverter,
+        partial(DDC, -0.1),
+        partial(Ddcr, 0.1),
+    ):
+        name = getattr(cls, "func", cls).__name__
+        block = x.real.copy() if name == "Ddcr" else x
+        more = (0.0,) if name in ("DDC", "Ddcr") else ()
+        for rate, dev in ((0.3, 0.0), (0.3, -0.1), (0.3, 1.4), (0.45, 2.6)):
+            ramp = np.linspace(0.0, 2.0 * dev, len(block))
+            each = name == "Resampler"
+            feed = partial(_steered, block, ramp if each else dev, more)
+
+            ref = cls(rate)
+            small = np.concatenate(
+                [feed(ref, i, i + 777) for i in range(0, len(block), 777)]
+            )
+            o = cls(rate)
+            ctrl = ramp[:half] if each else dev
+            room = o.execute_ctrl_max_out(half, ctrl)
+            first = feed(o, 0, half, out=np.empty(room, np.complex64)).copy()
+            if each:
+                ctrl = ramp[half:]
+            again = o.execute_ctrl_max_out(len(block) - half, ctrl)
+            size = again if each else room
+            rest = feed(o, half, None, out=np.empty(size, np.complex64))
+            same = np.array_equal(np.concatenate([first, rest]), small)
+            d.steered.append((name, rate, dev, room, len(first), same))
+    R.table(
+        [
+            "class",
+            "rate",
+            "control",
+            f"room for {half:,}",
+            "written",
+            "every split agrees",
+        ],
+        [
+            [
+                f"`{c}`",
+                f"{r:g}",
+                f"{v:g}",
+                f"{m:,}",
+                f"{n:,}",
+                "yes" if s else "**no**",
+            ]
+            for c, r, v, m, n, s in d.steered
+        ],
+    )
+    R.md()
+
+    R.md(
         "`DopplerChannel` steers the same resampler, so the room depends on "
         "the smallest time scale of the call. The two ramps cross zero "
         "Doppler in the middle of it. At 1 MSa/s:"
@@ -1106,6 +1176,37 @@ def limits(d: Data) -> None:
             "samples, whatever blocks came before it, and at most two more "
             "than it writes",
         )
+    R.limit(
+        all(
+            same and n <= m <= n + 1
+            for c, _, _, m, n, same in d.steered
+            if c == "Resampler"
+        ),
+        "`Resampler.execute_ctrl_max_out(n, ctrl)` is room for the next n "
+        "samples with those controls, and at most one more than they write",
+    )
+    for name in ("RateConverter", "DDC"):
+        mine = [row for row in d.steered if row[0] == name]
+        R.limit(
+            all(same and n <= m <= n + 2 for *_, m, n, same in mine),
+            f"`{name}.execute_ctrl_max_out(n, ctrl)` is room for every block "
+            "of up to n samples at that control, whatever blocks came before "
+            "it, and at most two more than it writes",
+        )
+    # Its room is for the halfband sample the block may complete as well,
+    # which the rate behind the halfband, 2 * rate + control, turns into
+    # outputs.
+    R.limit(
+        all(
+            same and n <= m <= n + 2 + math.ceil(2 * rate + dev)
+            for c, rate, dev, m, n, same in d.steered
+            if c == "Ddcr"
+        ),
+        "`Ddcr.execute_ctrl_max_out(n, ctrl)` is room for every block of up "
+        "to n samples at that control, whatever blocks came before it, and "
+        "at most two more than it writes, plus the outputs of one sample "
+        "behind its halfband",
+    )
     R.limit(
         all(same and n <= m for _, _, m, n, same in d.motion),
         "`DopplerChannel.execute_max_out(n)` is room for the next n samples, "

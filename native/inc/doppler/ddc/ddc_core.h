@@ -770,25 +770,26 @@ size_t dp_ddc_execute_max_out(dp_ddc_state_t *state, size_t x_len);
    * @brief Maximum output samples one execute_ctrl() of x_len inputs can
    *        produce.
    *
-   * Room for a block whose rate, the control added, is 1 or less. Above
-   * that a call can owe more than this and stops there, so split the block
-   * or, in C, pass a larger buffer.
+   * It serves every block up to that length at this control. On a matched
+   * DDC, ask again after a call with another control: it can leave a sample
+   * whose output the next block gives.
    *
-   * @param state  Unused; may be any instance.
-   * @param x_len  Number of input samples the matching call sees.
-   * @return       x_len.
+   * @param state      Must be non-NULL.
+   * @param x_len      Number of input samples the matching call sees.
+   * @param rate_ctrl  The rate deviation it gets. The frequency control does
+   *                   not change how many samples come out.
+   * @return       Output capacity in samples; 0 for an empty block.
    */
-size_t dp_ddc_execute_ctrl_max_out(dp_ddc_state_t *state, size_t x_len);
+size_t dp_ddc_execute_ctrl_max_out(dp_ddc_state_t *state, size_t x_len, double rate_ctrl);
+
   /**
    * @brief Output-buffer capacity for one execute_ctrl_push() call.
    *
-   * A single input completes at most `ceil(rate) + 1` output periods; the
-   * binding has no input block to size from, so it uses this fixed bound.
-   *
-   * @param state  Must be non-NULL.
-   * @return `(size_t)max(rate, 1.0) + 2` samples.
+   * @param state      Must be non-NULL.
+   * @param rate_ctrl  The rate deviation the input gets.
+   * @return       Output capacity in samples.
    */
-size_t dp_ddc_execute_ctrl_push_max_out(dp_ddc_state_t *state);
+size_t dp_ddc_execute_ctrl_push_max_out(dp_ddc_state_t *state, double rate_ctrl);
 #ifdef __cplusplus
 }
 #endif

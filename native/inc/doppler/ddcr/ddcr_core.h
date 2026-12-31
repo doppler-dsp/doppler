@@ -459,16 +459,23 @@ extern "C"
    *  @param s  Unused.
    *  @return Always 0: size @p out from the input block length. */
   size_t dp_ddcr_execute_max_out (dp_ddcr_state_t *s);
-  /** @brief As dp_ddcr_execute_max_out(), for the block control-port form.
-   *  @param s  Unused.
-   *  @return Always 0: size @p out from the input block length. */
-  size_t dp_ddcr_execute_ctrl_max_out (dp_ddcr_state_t *s);
+  /** @brief Output samples dp_ddcr_execute_ctrl() needs room for to take a
+   *         whole block: more than it takes in, when the control asks for it.
+   *  It serves every block up to that length at this control. On a matched
+   *  Ddcr, ask again after a call with another control: it can leave a sample
+   *  whose output the next block gives.
+   *  @param s          Must be non-NULL.
+   *  @param x_len      Real input samples of the block.
+   *  @param rate_ctrl  The rate deviation it gets.
+   *  @return Output capacity in samples; 0 for an empty block. */
+  size_t dp_ddcr_execute_ctrl_max_out (dp_ddcr_state_t *s, size_t x_len,
+                                    double rate_ctrl);
   /** @brief Output-buffer size for ONE pushed input.
-   *  Non-zero because the push form has no input block to size from.
-   *  @param s  Must be non-NULL.
-   *  @return `(size_t)max(rate, 1) + 2` samples, which is 3 for every valid
-   *          rate (< 0.5). */
-  size_t dp_ddcr_execute_ctrl_push_max_out (dp_ddcr_state_t *s);
+   *  @param s          Must be non-NULL.
+   *  @param rate_ctrl  The rate deviation it gets.
+   *  @return Output capacity in samples. */
+  size_t dp_ddcr_execute_ctrl_push_max_out (dp_ddcr_state_t *s,
+                                         double rate_ctrl);
 
   /**
    * @brief Process a real block, steering both control ports.

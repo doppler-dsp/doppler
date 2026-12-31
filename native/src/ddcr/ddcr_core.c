@@ -236,19 +236,18 @@ dp_ddcr_execute_max_out (dp_ddcr_state_t *s)
 }
 
 size_t
-dp_ddcr_execute_ctrl_max_out (dp_ddcr_state_t *s)
+dp_ddcr_execute_ctrl_max_out (dp_ddcr_state_t *s, size_t x_len,
+                              double rate_ctrl)
 {
-  (void)s;
-  return 0; /* as dp_ddcr_execute_max_out: halfband + decim never expands */
+  /* The halfband gives one for two, and may hold one of a pair. */
+  return dp_RateConverter_execute_ctrl_max_out (s->rc, x_len / 2 + x_len % 2,
+                                                rate_ctrl);
 }
 
 size_t
-dp_ddcr_execute_ctrl_push_max_out (dp_ddcr_state_t *s)
+dp_ddcr_execute_ctrl_push_max_out (dp_ddcr_state_t *s, double rate_ctrl)
 {
-  /* A single input completes at most ceil(rate) + 1 output periods, and the
-     binding has no input block to size its buffer from here. */
-  double rate = dp_ddcr_get_rate (s);
-  return (size_t)(rate > 1.0 ? rate : 1.0) + 2;
+  return dp_ddcr_execute_ctrl_max_out (s, 1u, rate_ctrl);
 }
 
 /* The scratch, grown to at least @p need samples and kept (doppler#2650):

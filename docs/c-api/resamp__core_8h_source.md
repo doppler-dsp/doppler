@@ -110,6 +110,12 @@ extern "C"
   size_t dp_resamp_execute_max_out (const dp_resamp_state_t *state,
                                  size_t num_in);
 
+  size_t dp_resamp_execute_ctrl_max_out (const dp_resamp_state_t *state,
+                                      size_t num_in, const double *ctrl);
+
+  size_t dp_resamp_execute_ctrl_push_max_out (const dp_resamp_state_t *state,
+                                           size_t num_in, double ctrl);
+
   size_t dp_resamp_execute_ctrl (dp_resamp_state_t *state, const float _Complex *in,
                               const double *ctrl, size_t num_in,
                               float _Complex *out, size_t max_out);

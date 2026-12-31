@@ -22,8 +22,6 @@ extern "C"
 
   typedef dp_resamp_state_t dp_Resampler_state_t;
 
-#define DP_RESAMPLER_MAX_OUT 65536
-
   /* ------------------------------------------------------------------ */
   /* Lifecycle                                                           */
   /* ------------------------------------------------------------------ */
@@ -58,14 +56,18 @@ extern "C"
                             size_t x_len, float _Complex *out,
                             size_t max_out);
 
-  size_t dp_Resampler_execute_ctrl_max_out (dp_Resampler_state_t *state);
+  size_t dp_Resampler_execute_ctrl_max_out (dp_Resampler_state_t *state,
+                                            size_t x_len, const double *ctrl,
+                                            size_t ctrl_len);
 
   int64_t dp_Resampler_execute_ctrl (dp_Resampler_state_t *state,
                                  const float _Complex *x, size_t x_len,
                                  const double *ctrl, size_t ctrl_len,
                                  float _Complex *out, size_t max_out);
 
-  size_t dp_Resampler_execute_ctrl_pair_max_out (dp_Resampler_state_t *state);
+  size_t dp_Resampler_execute_ctrl_pair_max_out (dp_Resampler_state_t *state,
+                                            size_t x_len, const double *ctrl,
+                                            size_t ctrl_len);
 
   int64_t dp_Resampler_execute_ctrl_pair (dp_Resampler_state_t *state,
                                           const float _Complex *x,

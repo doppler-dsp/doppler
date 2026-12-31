@@ -4726,6 +4726,38 @@ tt_rc_body (size_t i, void *vctx)
   free (x);
 }
 
+/* Rate 2 and a control of 2: four outputs an input, and the
+ * room the size call asks for holds them all. Two blocks, so that the second
+ * is asked for in midstream (#2660).
+ *
+ * Sabotage: leave the control out of dp_RateConverter_execute_ctrl_max_out()
+ * -> red. */
+static int
+test_a_steered_block_comes_out_whole (void)
+{
+  enum
+  {
+    N = 1000
+  };
+  dp_RateConverter_state_t *s = dp_RateConverter_create (2.0, 0);
+  DP_REQUIRE (s != NULL);
+  float _Complex *x = calloc (N, sizeof *x);
+  DP_REQUIRE (x != NULL);
+  for (int k = 0; k < 2; k++)
+    {
+      const size_t    room = dp_RateConverter_execute_ctrl_max_out (s, N, 2.0);
+      float _Complex *out  = malloc ((room + 1) * sizeof *out);
+      DP_REQUIRE (out != NULL);
+      const size_t wrote
+          = dp_RateConverter_execute_ctrl (s, x, N, 2.0, out, room);
+      DP_CHECK (wrote + 1 >= 4 * N && wrote <= 4 * N + 1);
+      free (out);
+    }
+  free (x);
+  dp_RateConverter_destroy (s);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -4795,6 +4827,7 @@ main (void)
   DP_CHECK_MSG (dp_thread_test_mismatches (8, tt_rc_body, NULL, TT_SLOT, 4)
                     == 0,
                 "8 RateConverters on 4 threads give the serial bytes");
+  DP_CHECK (test_a_steered_block_comes_out_whole () == 0);
 
   DP_TEST_END ("test_RateConverter_core");
 }

@@ -475,6 +475,15 @@ def _is_accessor(d: Declared, name: str) -> bool:
     return bool(base and base.get("variable_output"))
 
 
+def _takes_sizes(d: Declared, name: str, required: Iterable[Param]) -> bool:
+    """Whether capacity query ``<m>_max_out`` takes only lengths and the
+    arguments of ``m`` that the manifest hands on to it (``max_out_args``):
+    a steered call's control decides how much the call writes."""
+    base = d.method(name[: -len("_max_out")]) or {}
+    handed_on = base.get("max_out_args", [])
+    return all(_bare(q.ann) == "int" or q.name in handed_on for q in required)
+
+
 def _outs(d: Declared, name: str) -> tuple[str, ...]:
     """The parameters the manifest declares ``out = true`` for this method.
 
@@ -597,12 +606,13 @@ def discover() -> list[Mutator]:
                     optional=sig[1] if sig else (),
                     # Each rule is the manifest's key AND the stub's shape:
                     # a stream call takes its input as a required argument,
-                    # and a capacity query takes only lengths.
+                    # and a capacity query takes only lengths and the
+                    # arguments its manifest key max_out_args hands on.
                     stream=_is_stream(d, m) and bool(sig and sig[0]),
                     handle=_is_handle(d, m),
                     accessor=_is_accessor(d, m)
                     and sig is not None
-                    and all(_bare(q.ann) == "int" for q in sig[0]),
+                    and _takes_sizes(d, m, sig[0]),
                     pure=_pure(d, m),
                     outs=_outs(d, m),
                 )
@@ -1504,6 +1514,30 @@ def test_an_out_parameter_is_out_only_when_the_manifest_declares_it():
     # Same parameter name, not declared out: not an out buffer.
     assert _outs(d, "row_only") == ()
     assert _outs(d, "absent") == ()
+
+
+def test_a_capacity_query_takes_only_sizes_and_what_is_handed_on():
+    """An argument that is no length is a value the query may keep, unless
+    the manifest's ``max_out_args`` names it."""
+    declared = {
+        "methods": [
+            {"name": "go", "max_out_args": ["ctrl"]},
+            {"name": "plain"},
+        ]
+    }
+    d = Declared("X", "x", declared, None)
+
+    def takes(name: str, stub: str) -> bool:
+        f = ast.parse(stub).body[0]
+        assert isinstance(f, ast.FunctionDef)
+        return _takes_sizes(d, name, _signature(f.args)[0])
+
+    steered = "def q(self, x_len: int, ctrl: float) -> int: ..."
+    assert takes("go_max_out", steered)
+    assert not takes("plain_max_out", steered)
+    other = "def q(self, x_len: int, ctrl: float, gain: float) -> int: ..."
+    assert not takes("go_max_out", other)
+    assert takes("plain_max_out", "def q(self, x_len: int) -> int: ...")
 
 
 @pytest.mark.parametrize(

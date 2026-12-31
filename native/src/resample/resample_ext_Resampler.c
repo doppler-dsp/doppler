@@ -318,18 +318,6 @@ ResamplerObj_execute (ResamplerObject *self, PyObject *args, PyObject *kwds)
 }
 
 static PyObject *
-ResamplerObj_execute_ctrl_max_out (ResamplerObject *self,
-                                   PyObject        *Py_UNUSED (ignored))
-{
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError, "Resampler is destroyed");
-      return NULL;
-    }
-  return PyLong_FromSize_t (dp_Resampler_execute_ctrl_max_out (self->handle));
-}
-
-static PyObject *
 ResamplerObj_execute_ctrl (ResamplerObject *self, PyObject *args,
                            PyObject *kwds)
 {
@@ -396,10 +384,9 @@ ResamplerObj_execute_ctrl (ResamplerObject *self, PyObject *args,
           PyErr_SetString (PyExc_RuntimeError, "Resampler is destroyed");
           return NULL;
         }
-      size_t _omax    = dp_Resampler_execute_ctrl_max_out (self->handle);
-      size_t _min_cap = _omax > (size_t)PyArray_SIZE (x_arr)
-                            ? _omax
-                            : ((size_t)PyArray_SIZE (x_arr));
+      size_t _omax = dp_Resampler_execute_ctrl_max_out (
+          self->handle, (size_t)PyArray_SIZE (x_arr), ctrl, ctrl_len);
+      size_t _min_cap = _omax;
       if (_cap < _min_cap)
         {
           PyErr_Format (PyExc_ValueError, "out has %zu elements, need >= %zu",
@@ -464,9 +451,9 @@ ResamplerObj_execute_ctrl (ResamplerObject *self, PyObject *args,
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
-  size_t _cap  = dp_Resampler_execute_ctrl_max_out (self->handle);
-  if (!_cap || _cap < _need)
-    _cap = _need;
+  size_t _cap  = dp_Resampler_execute_ctrl_max_out (
+      self->handle, (size_t)PyArray_SIZE (x_arr), ctrl, ctrl_len);
+  (void)_need;
   size_t _adim_need = (size_t)(_cap);
   if (_adim_need > (size_t)NPY_MAX_INTP)
     {
@@ -533,6 +520,62 @@ ResamplerObj_execute_ctrl (ResamplerObject *self, PyObject *args,
 }
 
 static PyObject *
+ResamplerObj_execute_ctrl_max_out (ResamplerObject *self, PyObject *args,
+                                   PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "Resampler is destroyed");
+      return NULL;
+    }
+  static char       *_kwlist[] = { "x_len", "ctrl", NULL };
+  PyObject          *x_len_obj = NULL;
+  unsigned long long x_len_raw = 0ULL;
+  PyObject          *ctrl_obj  = NULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "OO", _kwlist, &x_len_obj,
+                                    &ctrl_obj))
+    return NULL;
+  if (x_len_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (x_len_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      x_len_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((x_len_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || x_len_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "x_len: %S is out of range for size_t [0, %llu]", _ix,
+                        (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t         x_len = (size_t)x_len_raw;
+  PyArrayObject *ctrl_arr
+      = jm_array_arg (ctrl_obj, NPY_DOUBLE, NPY_ARRAY_C_CONTIGUOUS, "ctrl");
+  if (!ctrl_arr)
+    {
+      return NULL;
+    }
+  const double *ctrl     = (const double *)PyArray_DATA (ctrl_arr);
+  size_t        ctrl_len = (size_t)PyArray_SIZE (ctrl_arr);
+  if (!self->handle)
+    {
+      Py_DECREF (ctrl_arr);
+      PyErr_SetString (PyExc_RuntimeError, "Resampler is destroyed");
+      return NULL;
+    }
+  size_t _mo_n = dp_Resampler_execute_ctrl_max_out (self->handle, x_len, ctrl,
+                                                    ctrl_len);
+  Py_DECREF (ctrl_arr);
+  return PyLong_FromSize_t (_mo_n);
+}
+
+static PyObject *
 ResamplerObj_execute_ctrl_pair (ResamplerObject *self, PyObject *args,
                                 PyObject *kwds)
 {
@@ -572,9 +615,9 @@ ResamplerObj_execute_ctrl_pair (ResamplerObject *self, PyObject *args,
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
-  size_t _cap  = dp_Resampler_execute_ctrl_pair_max_out (self->handle);
-  if (!_cap || _cap < _need)
-    _cap = _need;
+  size_t _cap  = dp_Resampler_execute_ctrl_pair_max_out (
+      self->handle, (size_t)PyArray_SIZE (x_arr), ctrl, ctrl_len);
+  (void)_need;
   size_t _adim_need = (size_t)(_cap);
   if (_adim_need > (size_t)NPY_MAX_INTP)
     {
@@ -1026,7 +1069,8 @@ static PyMethodDef ResamplerObj_methods[] = {
     "    Anything numpy can safely widen to float64 is accepted (float32, a\n"
     "    plain list); a complex array is refused rather than truncated.\n"
     "out : npt.NDArray[np.complex64] | None\n"
-    "    Output buffer; must hold at least DP_RESAMPLER_MAX_OUT samples.\n"
+    "    Output buffer of max_out samples;\n"
+    "    dp_Resampler_execute_ctrl_max_out() holds the block.\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -1056,16 +1100,28 @@ static PyMethodDef ResamplerObj_methods[] = {
     ">>> y = r.execute_ctrl(x, ctrl)\n"
     ">>> y.shape, y.dtype\n"
     "((64,), dtype('complex64'))\n" },
-  { "execute_ctrl_max_out", (PyCFunction)ResamplerObj_execute_ctrl_max_out,
-    METH_NOARGS,
-    "execute_ctrl_max_out() -> int\n"
+  { "execute_ctrl_max_out",
+    (PyCFunction)(void *)ResamplerObj_execute_ctrl_max_out,
+    METH_VARARGS | METH_KEYWORDS,
+    "execute_ctrl_max_out(x_len, ctrl) -> int\n"
     "\n"
-    "Output-capacity hint for dp_Resampler_execute_ctrl().\n"
+    "Output samples dp_Resampler_execute_ctrl() needs room for to take\n"
+    "this block.\n"
+    "\n"
+    "Counted from where the calls before it left the resampler, so ask again\n"
+    "for each block.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "x_len : int\n"
+    "    Input samples of the block.\n"
+    "ctrl : npt.NDArray[np.float64]\n"
+    "    The block's rate deviations, one a sample.\n"
     "\n"
     "Returns\n"
     "-------\n"
     "int\n"
-    "    Always DP_RESAMPLER_MAX_OUT.\n" },
+    "    Output capacity in samples; 0 for an empty block.\n" },
   { "execute_ctrl_pair", (PyCFunction)(void *)ResamplerObj_execute_ctrl_pair,
     METH_VARARGS | METH_KEYWORDS,
     "execute_ctrl_pair(x, ctrl) -> tuple[ndarray, ndarray, ndarray]\n"

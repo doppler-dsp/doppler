@@ -2375,6 +2375,82 @@ the_room_a_block_needs (void)
   return 0;
 }
 
+/* The room a steered block needs. With what the size call answers the block
+ * is taken whole, and the answer is at most one more than it writes. Asked
+ * before each block of a stream whose control moves with every sample, from
+ * below the lower clamp to 3 above the rate, and after a push that found its
+ * output full, whose sample is still to be served.
+ *
+ * The form for one control has to hold from any phase, so it is asked once,
+ * before the stream, and every block is given just that.
+ *
+ * Sabotage: the control left out of ctrl_step_words() -> both red; ctrl_ahead
+ * left out of either -> that one red; ctrl_room() without its one more ->
+ * both red. */
+static int
+the_room_a_steered_block_needs (void)
+{
+  enum
+  {
+    B    = 257,
+    CAP  = 8 * B,
+    RUNS = 60
+  };
+  const double    rates[] = { 0.3, 1.0, 1.711, 4.0 };
+  float _Complex *in      = malloc (B * sizeof *in);
+  float _Complex *out     = malloc (CAP * sizeof *out);
+  double         *ctrl    = malloc (B * sizeof *ctrl);
+  DP_REQUIRE (in != NULL && out != NULL && ctrl != NULL);
+  uint32_t rng = 2660u;
+  for (size_t r = 0; r < sizeof rates / sizeof rates[0]; r++)
+    for (int one = 0; one < 2; one++)
+      {
+        dp_resamp_state_t *s = dp_resamp_create (rates[r]);
+        DP_REQUIRE (s != NULL);
+        const double fixed = one ? 3.0 * dp_uni (&rng) - 0.29 : 0.0;
+        size_t       cut = 0, loose = 0;
+        DP_CHECK (dp_resamp_execute_ctrl_max_out (s, 0, ctrl) == 0);
+        DP_CHECK (dp_resamp_execute_ctrl_push_max_out (s, 0, 1.0) == 0);
+        const size_t once = dp_resamp_execute_ctrl_push_max_out (s, B, fixed);
+        for (int k = 0; k < RUNS; k++)
+          {
+            const size_t n = one ? B : 1u + dp_xs32 (&rng) % B;
+            for (size_t i = 0; i < n; i++)
+              {
+                in[i]   = (float)dp_uni (&rng);
+                ctrl[i] = one ? fixed
+                              : 3.0 * dp_uni (&rng)
+                                    - (i % 7 ? 0.2 : rates[r] + 0.1);
+              }
+            const int held = !one && k % 5 == 0;
+            if (held) /* no room at all: taken, and served later */
+              dp_resamp_execute_ctrl_push (s, 1.0f, 0.0, out, 0);
+            const size_t room
+                = one ? once : dp_resamp_execute_ctrl_max_out (s, n, ctrl);
+            DP_REQUIRE (room <= CAP);
+            const size_t wrote
+                = dp_resamp_execute_ctrl (s, in, ctrl, n, out, room);
+            cut += dp_resamp_consumed (s) != n;
+            loose += room > wrote + 1u + (size_t)one;
+          }
+        DP_CHECK (cut == 0);
+        DP_CHECK (loose == 0);
+        /* One control, a sample pushed ahead of it: one input more. */
+        dp_resamp_execute_ctrl_push (s, 1.0f, 0.0, out, 0);
+        for (size_t i = 0; i < B; i++)
+          ctrl[i] = 0.5;
+        dp_resamp_execute_ctrl (
+            s, in, ctrl, B, out,
+            dp_resamp_execute_ctrl_push_max_out (s, B, 0.5));
+        DP_CHECK (dp_resamp_consumed (s) == B);
+        dp_resamp_destroy (s);
+      }
+  free (in);
+  free (out);
+  free (ctrl);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -3055,6 +3131,7 @@ main (void)
   the_steered_steps_are_the_rules ();
   the_actual_rate_is_the_one_it_counts_by ();
   DP_CHECK (the_room_a_block_needs () == 0);
+  DP_CHECK (the_room_a_steered_block_needs () == 0);
 
   DP_TEST_END ("test_resamp_core");
 }

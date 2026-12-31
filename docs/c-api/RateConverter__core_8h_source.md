@@ -191,8 +191,11 @@ size_t dp_RateConverter_execute (dp_RateConverter_state_t *s,
 size_t dp_RateConverter_execute_max_out (dp_RateConverter_state_t *s,
                                       size_t x_len);
 
-size_t dp_RateConverter_execute_ctrl_max_out (dp_RateConverter_state_t *s);
-size_t dp_RateConverter_execute_ctrl_push_max_out (dp_RateConverter_state_t *s);
+size_t dp_RateConverter_execute_ctrl_max_out (dp_RateConverter_state_t *s,
+                                           size_t x_len, double ctrl);
+
+size_t dp_RateConverter_execute_ctrl_push_max_out (dp_RateConverter_state_t *s,
+                                                double ctrl);
 
 size_t dp_RateConverter_execute_ctrl (dp_RateConverter_state_t *s,
                                    const float _Complex *x, size_t n_in,

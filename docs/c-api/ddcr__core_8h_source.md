@@ -100,8 +100,10 @@ extern "C"
                        float _Complex *out, size_t max_out);
 
   size_t dp_ddcr_execute_max_out (dp_ddcr_state_t *s);
-  size_t dp_ddcr_execute_ctrl_max_out (dp_ddcr_state_t *s);
-  size_t dp_ddcr_execute_ctrl_push_max_out (dp_ddcr_state_t *s);
+  size_t dp_ddcr_execute_ctrl_max_out (dp_ddcr_state_t *s, size_t x_len,
+                                    double rate_ctrl);
+  size_t dp_ddcr_execute_ctrl_push_max_out (dp_ddcr_state_t *s,
+                                         double rate_ctrl);
 
   size_t dp_ddcr_execute_ctrl (dp_ddcr_state_t *s, const float *x, size_t n_in,
                             double rate_ctrl, double freq_ctrl,

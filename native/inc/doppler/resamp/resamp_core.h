@@ -289,6 +289,38 @@ extern "C"
                                  size_t num_in);
 
   /**
+   * @brief Room dp_resamp_execute_ctrl() needs to take the whole block next.
+   *
+   * Counted from the phase the calls before it left, so ask again for each
+   * block. The room of dp_resamp_execute_ctrl_pair() is the same.
+   *
+   * @param state   Must be non-NULL.
+   * @param num_in  Input samples of the block.
+   * @param ctrl    The block's @p num_in rate deviations.
+   * @return Capacity in samples: 0 for an empty block, SIZE_MAX where the
+   *         count does not fit a size_t.
+   */
+  size_t dp_resamp_execute_ctrl_max_out (const dp_resamp_state_t *state,
+                                      size_t num_in, const double *ctrl);
+
+  /**
+   * @brief Room the next @p num_in dp_resamp_execute_ctrl_push() calls need
+   *        together, all at the one @p ctrl.
+   *
+   * Counted from phase 0, where the count is largest, so it serves any
+   * @p num_in calls at this rate and control. A sample an earlier call took
+   * with its @p out full counts as one more, so ask again after one.
+   *
+   * @param state   Must be non-NULL.
+   * @param num_in  How many samples are pushed.
+   * @param ctrl    The rate deviation each of them gets.
+   * @return Capacity in samples: 0 for no sample, SIZE_MAX where the count
+   *         does not fit a size_t.
+   */
+  size_t dp_resamp_execute_ctrl_push_max_out (const dp_resamp_state_t *state,
+                                           size_t num_in, double ctrl);
+
+  /**
    * @brief Resample with per-sample additive rate deviation.
    *
    * rate_i = base_rate + `ctrl[i]`.    The control is real-valued and

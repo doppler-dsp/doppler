@@ -112,6 +112,8 @@ SymbolSyncObj_init (SymbolSyncObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_symsync_create (sps, bn, zeta, order, ted);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "SymbolSync: invalid parameter (need bn >= 0 and zeta "
                        "> 0, both finite, whose loop gains come out finite)");

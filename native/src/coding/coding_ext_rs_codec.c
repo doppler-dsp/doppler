@@ -102,6 +102,8 @@ ReedSolomonObj_init (ReedSolomonObject *self, PyObject *args, PyObject *kwds)
                                              first_root, root_stride);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "ReedSolomon: not a usable code — need an even nroots "
                        "in 2..64 leaving at least one information symbol, 2 "

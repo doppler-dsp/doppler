@@ -127,6 +127,8 @@ SpectrogramObj_init (SpectrogramObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_spectrogram_create (nfft, hop, window, beta, mode);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "Spectrogram: invalid parameter (need hop in 0..nfft, "
                        "0 meaning nfft; nfft within the largest transform, a "

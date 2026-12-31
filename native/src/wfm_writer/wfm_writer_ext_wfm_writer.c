@@ -166,6 +166,8 @@ WriterObj_init (WriterObject *self, PyObject *args, PyObject *kwds)
   Py_XDECREF (path);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_OSError,
                        "cannot open the capture for writing: check the path, "
                        "the directory, and permissions -- and note that "

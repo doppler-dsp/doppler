@@ -79,6 +79,8 @@ I16BufferObj_init (I16BufferObject *self, PyObject *args, PyObject *kwds)
   self->handle    = dp_i16_create (capacity);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "capacity must be at least 1, and small enough to map");
       return -1;

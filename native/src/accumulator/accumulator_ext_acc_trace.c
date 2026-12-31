@@ -92,6 +92,8 @@ AccTraceObj_init (AccTraceObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_acc_trace_create (n, mode, alpha);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "AccTrace: invalid parameter (need n >= 1 with n * 8 "
                        "bytes addressable, and in exp mode 0 < alpha <= 1)");

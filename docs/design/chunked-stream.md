@@ -131,6 +131,8 @@ nothing: the loop ends by itself, and `reader.ending` is `"interrupted"` as well
     been handed out, and what comes later is still in the file. The reader keeps its
     position. A Composer in real time has made its chunk before it waits, so a stop
     drops that one chunk.
+- **The stop stays set** until `Interrupt.resume()`, as for every wait in doppler.
+    A paced stream that starts before that ends at its first chunk.
 - **There is no second step.** The reader does not wait for the writer's end mark
     after a stop. Whoever wants the writer's last samples
     goes on reading.
@@ -169,6 +171,10 @@ most 65,536 samples**:
 
 0.1 s is a choice of the owner's, `DP_STREAM_LATENCY_S`: short enough to feel immediate. A given
 `block` always wins.
+
+`realtime` is samples a second, not a speed-up. With no `block` given, a rate below
+10 warns: one sample would take longer than 0.1 s, so `realtime=1.0` was most
+likely meant as a factor.
 
 ## Who gets it
 

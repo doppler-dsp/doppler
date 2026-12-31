@@ -115,6 +115,8 @@ InterleaverObj_init (InterleaverObject *self, PyObject *args, PyObject *kwds)
   self->handle     = dp_interleaver_create (rows, cols, unit_bits);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "Interleaver: rows, cols and unit_bits must all be "
                        "non-zero, and their product must fit a size_t");

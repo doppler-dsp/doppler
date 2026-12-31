@@ -78,6 +78,8 @@ TelemetryObj_init (TelemetryObject *self, PyObject *args, PyObject *kwds)
   self->handle        = dp_tlm_create (ring_records);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "ring_records must be at least 1, and small enough to "
                        "map");

@@ -49,6 +49,8 @@ I32ToF32Obj_init (I32ToF32Object *self, PyObject *args, PyObject *kwds)
   self->handle = dp_i32_to_f32_create (scale);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "I32ToF32: scale must be positive and finite");
       return -1;

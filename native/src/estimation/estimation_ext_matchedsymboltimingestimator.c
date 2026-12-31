@@ -94,6 +94,8 @@ MatchedSymbolTimingEstimatorObj_init (MatchedSymbolTimingEstimatorObject *self,
   self->handle = dp_timing_est_create_matched (sps, pulse, beta, span);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "MatchedSymbolTimingEstimator: invalid parameter "
                        "(need a finite sps of 4 or more, pulse iandd or rrc, "

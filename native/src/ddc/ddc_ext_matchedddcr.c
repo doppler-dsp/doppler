@@ -115,6 +115,8 @@ MatchedDdcrObj_init (MatchedDdcrObject *self, PyObject *args, PyObject *kwds)
                                          pulse_sps, num_phases);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "Ddcr: invalid parameter (need 0 < rate < 0.5, 0 <= "
                        "beta <= 1, span >= 1, pulse_sps > 0, num_phases a "

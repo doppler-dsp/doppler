@@ -53,6 +53,8 @@ CaptureObj_init(CaptureObject *self, PyObject *args, PyObject *kwds)
     self->handle = capture_create(PyBytes_AS_STRING(path));
     Py_XDECREF(path);
     if (!self->handle) {
+        if (PyErr_Occurred() || PyErr_CheckSignals())
+            return -1;
         PyErr_SetString(PyExc_ValueError,
                         "cannot open capture: no such file, or an "
                         "unrecognised file type");

@@ -62,6 +62,8 @@ LockCombineObj_init (LockCombineObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_lock_combine_create ();
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_MemoryError,
                        "dp_lock_combine_create returned NULL");
       return -1;

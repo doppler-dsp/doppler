@@ -351,6 +351,8 @@ AsyncDsssPoolObj_init (AsyncDsssPoolObject *self, PyObject *args,
   Py_DECREF (code_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       if (_why)
         PyErr_SetString (PyExc_ValueError, _why);
       else

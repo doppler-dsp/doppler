@@ -81,6 +81,8 @@ FIRObj_init (FIRObject *self, PyObject *args, PyObject *kwds)
   Py_DECREF (taps_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_MemoryError, "dp_fir_create returned NULL");
       return -1;
     }

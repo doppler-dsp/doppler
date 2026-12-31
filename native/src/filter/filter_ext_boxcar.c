@@ -73,6 +73,8 @@ MovingAverageObj_init (MovingAverageObject *self, PyObject *args,
   self->handle = dp_boxcar_create (len, gain);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "MovingAverage: len must be 1 to 64 samples");
       return -1;

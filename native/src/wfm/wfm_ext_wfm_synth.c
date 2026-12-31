@@ -153,6 +153,8 @@ _SynthEngine_init (_SynthEngineObject *self, PyObject *args, PyObject *kwds)
                                       pn_length, pn_poly, lfsr, f_end);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_MemoryError, "dp_wfm_synth_create returned NULL");
       return -1;
     }

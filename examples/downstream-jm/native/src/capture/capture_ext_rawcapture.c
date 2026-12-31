@@ -76,6 +76,8 @@ RawCaptureObj_init(RawCaptureObject *self, PyObject *args, PyObject *kwds)
     self->handle = capture_open_raw(PyBytes_AS_STRING(path), sample_type, endian, fs, fc);
     Py_XDECREF(path);
     if (!self->handle) {
+        if (PyErr_Occurred() || PyErr_CheckSignals())
+            return -1;
         PyErr_SetString(PyExc_ValueError,
                         "cannot open capture: no such file, or an "
                         "unrecognised file type");

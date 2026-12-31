@@ -168,6 +168,8 @@ CarrierAcquisitionObj_init (CarrierAcquisitionObject *self, PyObject *args,
   Py_XDECREF (psd_template_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "CarrierAcquisition: sample_rate_hz and "
                        "symbol_rate_hz must be above 0, pfa and pd between 0 "

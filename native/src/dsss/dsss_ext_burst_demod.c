@@ -153,6 +153,8 @@ BurstDemodObj_init (BurstDemodObject *self, PyObject *args, PyObject *kwds)
   Py_DECREF (data_code_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "BurstDemod: invalid parameter (need a non-empty "
                        "data_code, spc >= 1, chip_rate > 0, max_rate >= 0, "

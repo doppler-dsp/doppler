@@ -75,6 +75,8 @@ FFTObj_init (FFTObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_fft_create (n, sign, nthreads);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "FFT: n must be at least 1 and small enough to fit in "
                        "memory");

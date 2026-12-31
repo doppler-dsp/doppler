@@ -55,6 +55,8 @@ SymbolTimingEstimatorObj_init (SymbolTimingEstimatorObject *self,
   self->handle = dp_timing_est_create (sps);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "SymbolTimingEstimator: invalid parameter (need a "
                        "finite sps above 2)");

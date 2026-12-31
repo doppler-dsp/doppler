@@ -77,6 +77,8 @@ LockDetObj_init (LockDetObject *self, PyObject *args, PyObject *kwds)
   self->handle    = dp_lockdet_create (up_thresh, down_thresh, n_up, n_down);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_MemoryError, "dp_lockdet_create returned NULL");
       return -1;
     }

@@ -68,6 +68,8 @@ HalfbandDecimatorR2CObj_init (HalfbandDecimatorR2CObject *self, PyObject *args,
   Py_DECREF (h_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_MemoryError,
                        "dp_HalfbandDecimatorR2C_create returned NULL");
       return -1;

@@ -49,6 +49,8 @@ LOObj_init (LOObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_lo_create (norm_freq);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_MemoryError, "dp_lo_create returned NULL");
       return -1;
     }

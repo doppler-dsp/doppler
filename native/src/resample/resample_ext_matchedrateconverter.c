@@ -135,6 +135,8 @@ MatchedRateConverterObj_init (MatchedRateConverterObject *self, PyObject *args,
       rate, compensate, pulse, beta, span, pulse_sps, num_phases, arms);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "RateConverter: invalid parameter (need rate > 0, 0 "
                        "<= beta <= 1, span >= 1, pulse_sps > 0, num_phases a "

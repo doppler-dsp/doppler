@@ -204,6 +204,21 @@ typedef struct
   jm_inflight_t _jm_inflight;            /* gh-2272: GIL-free calls running */
 } SampleClockObject;
 
+/* An instance whose __init__ has not succeeded is closed: every method and
+   getter already refuses a closed handle, where a zeroed one passed a NULL
+   to C. `tp_init` opens it. */
+static PyObject *
+SampleClock_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
+{
+  (void)args;
+  (void)kwds;
+  SampleClockObject *self = (SampleClockObject *)type->tp_alloc (type, 0);
+  if (!self)
+    return NULL;
+  self->closed = 1;
+  return (PyObject *)self;
+}
+
 static int
 SampleClock_init (SampleClockObject *self, PyObject *args, PyObject *kwds)
 {
@@ -719,7 +734,7 @@ static PyTypeObject SampleClockType = {
   PyVarObject_HEAD_INIT (NULL, 0).tp_name = "doppler.wfm.SampleClock",
   .tp_basicsize                           = sizeof (SampleClockObject),
   .tp_flags                               = Py_TPFLAGS_DEFAULT,
-  .tp_new                                 = PyType_GenericNew,
+  .tp_new                                 = SampleClock_new,
   .tp_init                                = (initproc)SampleClock_init,
   .tp_dealloc                             = (destructor)SampleClock_dealloc,
   .tp_getset                              = SampleClock_getset,

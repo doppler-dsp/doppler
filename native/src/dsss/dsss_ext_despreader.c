@@ -128,6 +128,8 @@ DespreaderObj_init (DespreaderObject *self, PyObject *args, PyObject *kwds)
   Py_DECREF (code_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "Despreader: invalid parameter (need a non-empty "
                        "code; for the code loop a finite init_chip, bn_code "

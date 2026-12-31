@@ -90,6 +90,8 @@ BchObj_init (BchObject *self, PyObject *args, PyObject *kwds)
   self->handle     = dp_bch_codec_create (n, poly, invert, filler, correct);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "Bch: not a usable code — poly needs its x**0 term, n "
                        "must be more than the degree of poly and at most the "

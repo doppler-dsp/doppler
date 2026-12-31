@@ -149,6 +149,8 @@ MatrixDFTObj_init (MatrixDFTObject *self, PyObject *args, PyObject *kwds)
                                                  count_cols, sign, nthreads);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "MatrixDFT: ly, lx and both counts must be non-zero, "
                        "the centres and spacings finite, and sign +1 or -1");

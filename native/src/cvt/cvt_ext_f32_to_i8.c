@@ -49,6 +49,8 @@ F32ToI8Obj_init (F32ToI8Object *self, PyObject *args, PyObject *kwds)
   self->handle = dp_f32_to_i8_create (scale);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "F32ToI8: scale must be positive and finite");
       return -1;

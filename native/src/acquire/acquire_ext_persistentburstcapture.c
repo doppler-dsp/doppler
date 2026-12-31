@@ -179,6 +179,8 @@ PersistentBurstCaptureObj_init (PersistentBurstCaptureObject *self,
   Py_DECREF (preamble_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "BurstCapture: invalid parameter (need a non-empty "
                        "preamble with finite, non-zero energy, reps >= 1, fs "

@@ -60,6 +60,8 @@ KalmanStateFilterObj_init (KalmanStateFilterObject *self, PyObject *args,
                                                          sigma_f0, bn, &_why);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       if (_why)
         PyErr_SetString (PyExc_ValueError, _why);
       else

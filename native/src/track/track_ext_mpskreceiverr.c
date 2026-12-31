@@ -133,6 +133,8 @@ MpskReceiverRObj_init (MpskReceiverRObject *self, PyObject *args,
       bn_agc_ratio);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "MpskReceiverR: invalid parameter (need m in {2,4,8}, "
                        "sps > 2*m_out, m_out even in [2, 8], 0 <= rrc_beta "

@@ -62,6 +62,8 @@ HalfbandDecimatorQ15Obj_init (HalfbandDecimatorQ15Object *self, PyObject *args,
   Py_DECREF (h_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_MemoryError,
                        "dp_hbdecim_q15_create returned NULL");
       return -1;

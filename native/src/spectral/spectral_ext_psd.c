@@ -183,6 +183,8 @@ PSDObj_init (PSDObject *self, PyObject *args, PyObject *kwds)
                                     mode, alpha, hop);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "PSD: invalid parameter (need n >= 2, pad >= 1 with n "
                        "* pad within the largest FFT, finite fs > 0, bits <= "

@@ -146,6 +146,8 @@ ToneMeasureObj_init (ToneMeasureObject *self, PyObject *args, PyObject *kwds)
                                         dynamic_range_db, dc_guard);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "ToneMeasure: n must be at least 2 samples, fs above "
                        "0 (leave it at 1.0 to read frequencies in cycles a "

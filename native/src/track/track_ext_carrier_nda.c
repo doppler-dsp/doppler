@@ -87,6 +87,8 @@ CarrierNdaObj_init (CarrierNdaObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_carrier_nda_create (bn, zeta, init_norm_freq, sps, n, m);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "CarrierNda: invalid parameter (need m in {2,4,8}, "
                        "sps a whole multiple of n with sps / n <= 64, and bn "

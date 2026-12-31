@@ -199,6 +199,8 @@ DsssBurstReceiverObj_init (DsssBurstReceiverObject *self, PyObject *args,
   Py_DECREF (data_code_arr);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "DsssBurstReceiver: invalid parameter (need non-empty "
                        "acq_code/data_code, reps >= 1, spc >= 1, chip_rate > "

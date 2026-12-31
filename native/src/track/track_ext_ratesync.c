@@ -161,6 +161,8 @@ RateSyncObj_init (RateSyncObject *self, PyObject *args, PyObject *kwds)
                                      zeta, ted);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "RateSync: invalid parameter (need sps >= m, 0 <= "
                        "beta <= 1, span >= 1, m even in [2, 8], num_phases a "

@@ -54,6 +54,8 @@ DdcrObj_init (DdcrObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_ddcr_create (norm_freq, rate, compensate);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "Ddcr: invalid parameter (need 0 < rate < 0.5, 0 <= "
                        "beta <= 1, span >= 1, pulse_sps > 0, num_phases a "

@@ -122,6 +122,8 @@ WlanObj_init (WlanObject *self, PyObject *args, PyObject *kwds)
                                      oversample, &_why);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       if (_why)
         PyErr_SetString (PyExc_ValueError, _why);
       else

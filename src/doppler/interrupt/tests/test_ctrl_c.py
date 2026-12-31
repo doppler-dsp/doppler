@@ -174,6 +174,7 @@ CASES: dict[str, tuple[str, str]] = {
         " q.send(x); r.recv(timeout_ms=5000); relay.stall()",
         "r.send(x)",
     ),
+    "StreamSink": (_NO_ANSWER, "StreamSink(via)"),
     "StreamSink.send": (
         _SINK,
         "while True: s.send(x, 1.0, 0.0)",
@@ -197,7 +198,6 @@ NEVER_WAITS = {
     "clip_fraction": "reads counters",
     "peak_dbfs": "reads the peak",
     "clipped": "reads the peak",
-    "StreamSink": "ends at once, but as a RuntimeError: its __init__ is jm's",
 }
 
 #: Every file that sleeps, or waits for a socket, a file or a thread: a case

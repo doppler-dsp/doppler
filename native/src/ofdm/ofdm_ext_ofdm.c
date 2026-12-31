@@ -46,6 +46,8 @@ OfdmObj_init (OfdmObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_ofdm_create ();
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_MemoryError, "Ofdm: out of memory");
       return -1;
     }

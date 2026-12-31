@@ -97,6 +97,8 @@ FFT2DObj_init (FFT2DObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_fft2d_create (ny, nx, sign, nthreads);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "FFT2D: ny and nx must each be at least 1, and ny * "
                        "nx small enough to fit in memory");

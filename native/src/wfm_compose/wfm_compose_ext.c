@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "doppler/dp_interrupt.h"
 #include "doppler/timing/timing_core.h"
 #include "doppler/wfm/wfm_compose.h"
 #include "doppler/wfm_compose/wfm_compose_bridge.h"
@@ -4614,6 +4615,8 @@ Synth_ensure_gen (SynthObject *self)
       self->_gen = dp_wfm_source_to_synth (&self->src, self->fs);
       if (!self->_gen)
         {
+          if (PyErr_Occurred () || PyErr_CheckSignals ())
+            return -1;
           const char *why
               = dp_wfm_source_to_synth_error (&self->src, self->fs);
           if (why)
@@ -8934,6 +8937,8 @@ Composer_init (ComposerObject *self, PyObject *args, PyObject *kwds)
   Py_DECREF (seglist);
   if (!_jm_new)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       if (_why)
         PyErr_SetString (PyExc_ValueError, _why);
       else
@@ -9215,6 +9220,8 @@ Composer_from_json (PyObject *cls, PyObject *args)
   dp_wfm_compose_state_t *st   = dp_wfm_compose_from_json_why (json, &_why);
   if (!st)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return NULL;
       if (_why)
         PyErr_SetString (PyExc_ValueError, _why);
       else
@@ -9264,6 +9271,8 @@ Composer_from_file (PyObject *cls, PyObject *args)
   Py_DECREF (pathobj);
   if (!st)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return NULL;
       if (_why)
         PyErr_SetString (PyExc_ValueError, _why);
       else
@@ -9416,6 +9425,11 @@ ComposerStream_next (ComposerStreamObject *self)
           Py_DECREF (blk);
           return NULL;
         }
+      if (dp_interrupted ())
+        { /* stopped: the iteration ends */
+          Py_DECREF (blk);
+          return NULL;
+        }
     }
   return blk;
 }
@@ -9439,6 +9453,7 @@ Composer_stream (ComposerObject *self, PyObject *args, PyObject *kwds)
   if (!PyArg_ParseTupleAndKeywords (args, kwds, "|nd", kwlist, &block,
                                     &realtime))
     return NULL;
+  int _derived = 0; /* block is the latency, not a number given */
   if (block == PY_SSIZE_T_MIN)
     { /* left out */
       block = 65536;
@@ -9447,6 +9462,7 @@ Composer_stream (ComposerObject *self, PyObject *args, PyObject *kwds)
           block = (Py_ssize_t)(realtime * 0.1 + 0.5);
           if (block < 1)
             block = 1;
+          _derived = 1;
         }
     }
   if (block <= 0)
@@ -9462,7 +9478,19 @@ Composer_stream (ComposerObject *self, PyObject *args, PyObject *kwds)
           "against; 0 streams as fast as possible)");
       return NULL;
     }
-  if (realtime > 0.0 && (double)block / realtime > 60.0)
+  if (_derived && realtime * 0.1 < 1.0)
+    {
+      char _rtmsg[256];
+      snprintf (
+          _rtmsg, sizeof _rtmsg,
+          "stream(realtime=%g): one sample would take %.3g s. realtime is "
+          "the SAMPLE RATE in Hz -- pass your fs (e.g. realtime=10e6), not "
+          "a speed multiplier; 0 streams as fast as possible.",
+          realtime, 1.0 / realtime);
+      if (PyErr_WarnEx (PyExc_RuntimeWarning, _rtmsg, 1) < 0)
+        return NULL;
+    }
+  else if (realtime > 0.0 && (double)block / realtime > 60.0)
     {
       /* snprintf, not PyErr_WarnFormat: PyUnicode_FromFormat has no
          floating-point conversion, and these numbers are the message. */
@@ -9795,9 +9823,12 @@ static PyMethodDef Composer_methods[] = {
     "and\n"
     "the next `stream()` goes on from there.\n"
     "\n"
-    "With `realtime`, Ctrl-C ends the wait before the next chunk, and that "
+    "With `realtime`, a stop ends the wait before the next chunk, and that "
     "chunk\n"
-    "is lost.\n"
+    "is lost. Ctrl-C raises KeyboardInterrupt. After a stop from code,\n"
+    "`Interrupt.interrupt()`, the loop ends as at the end of the scene, and\n"
+    "`Interrupt.interrupted()` tells which it was. Call `Interrupt.resume()`\n"
+    "before the next stream with `realtime`, or it ends at its first chunk.\n"
     "\n"
     "Parameters\n"
     "----------\n"

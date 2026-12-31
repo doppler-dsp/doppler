@@ -154,6 +154,8 @@ MemoryCaptureObj_init (MemoryCaptureObject *self, PyObject *args,
   self->handle = dp_tlm_capture_open_memory (tlm, block_samples, clock);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "capture could not be opened: attach every probe "
                        "BEFORE opening (the ring is sized from the probe "

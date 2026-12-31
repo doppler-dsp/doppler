@@ -52,6 +52,8 @@ LoopFilterObj_init (LoopFilterObject *self, PyObject *args, PyObject *kwds)
   self->handle = dp_loop_filter_create (bn, zeta, t);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "bn must be >= 0, zeta > 0 and t > 0, and all three "
                        "finite, whose loop gains come out finite");

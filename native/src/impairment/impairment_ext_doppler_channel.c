@@ -61,6 +61,8 @@ DopplerChannelObj_init (DopplerChannelObject *self, PyObject *args,
                                             doppler_rate_ppm_s);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_ValueError,
                        "DopplerChannel: invalid parameter (need fs > 0, a "
                        "time scale 1 + doppler_ppm * 1e-6 > 0, and an "

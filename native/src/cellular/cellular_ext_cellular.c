@@ -134,6 +134,8 @@ DownlinkObj_init (DownlinkObject *self, PyObject *args, PyObject *kwds)
                                      n_fft, control_symbols, window, &_why);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       if (_why)
         PyErr_SetString (PyExc_ValueError, _why);
       else

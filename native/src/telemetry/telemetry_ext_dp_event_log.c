@@ -62,6 +62,8 @@ EventLogObj_init (EventLogObject *self, PyObject *args, PyObject *kwds)
   Py_XDECREF (path);
   if (!self->handle)
     {
+      if (PyErr_Occurred () || PyErr_CheckSignals ())
+        return -1;
       PyErr_SetString (PyExc_OSError,
                        "event log could not be opened: the path must be "
                        "non-empty and writable (the file is truncated if it "

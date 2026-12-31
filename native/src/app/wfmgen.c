@@ -1015,18 +1015,17 @@ typedef struct
   dp_sample_clock_t      *clk;     /* NULL unless the run is real-time */
 } emit_ctx_t;
 
-/* Open a writer on `fp`, or on the output's path without one, and apply the
+/* Open a writer on `fp`, or on `path` without one, and apply the
  * run's gain and clip tracking. */
 static dp_wfm_writer_state_t *
-open_writer (const emit_ctx_t *e, FILE *fp, int file_type)
+open_writer (const emit_ctx_t *e, FILE *fp, const char *path, int file_type)
 {
   const wfmgen_opts_t   *o = e->o;
   dp_wfm_writer_state_t *w
       = fp ? dp_wfm_writer_open (fp, file_type, o->sample_type, o->endian,
                                  e->fs, o->fc, 0, 0.0)
-           : dp_wfm_writer_create (o->out_path, e->fs, file_type,
-                                   o->sample_type, o->endian, o->fc, 0, 0.0,
-                                   0.0, false);
+           : dp_wfm_writer_create (path, e->fs, file_type, o->sample_type,
+                                   o->endian, o->fc, 0, 0.0, 0.0, false);
   if (!w)
     return NULL;
   dp_wfm_writer_set_gain (w, e->gain);
@@ -1246,7 +1245,7 @@ emit_detached_blue (const emit_ctx_t *e)
 
   int                    rc    = 0;
   size_t                 total = 0;
-  dp_wfm_writer_state_t *w     = open_writer (e, df, DP_WFM_FT_RAW);
+  dp_wfm_writer_state_t *w     = open_writer (e, df, NULL, DP_WFM_FT_RAW);
   if (w)
     {
       /* Unpaced, unlike the stream and file paths, and now unreachable with
@@ -1298,10 +1297,11 @@ write_sigmf_meta (const emit_ctx_t *e)
   free (meta);
 }
 
-/* Whether the output is a named pipe. Its waits, for a reader and for one
- * that has stopped reading, are the writer's own, which a stop can end. */
+/* Whether `path` is a pipe, by name or as stdout. Its waits, for a reader and
+ * for one that has stopped reading, are the writer's own, which a stop can
+ * end. */
 static int
-is_named_pipe (const char *path)
+is_pipe (const char *path)
 {
 #ifndef _WIN32
   struct stat sb;
@@ -1320,6 +1320,7 @@ emit_to_file (const emit_ctx_t *e)
   int                  sigmf = o->file_type == 3;
   int                  pipe  = 0;
   FILE                *fp    = NULL;
+  const char          *path  = NULL;
   char                 data_path[1024];
 
   if (sigmf)
@@ -1363,7 +1364,11 @@ emit_to_file (const emit_ctx_t *e)
           (void)fputs (USAGE, stderr);
           return 1;
         }
-      pipe = !to_stdout && is_named_pipe (o->out_path);
+      /* Stdout by its path is an open of our own where the system has one
+       * (Linux): a pipe that does not block us still blocks the programs that
+       * share it. */
+      path = to_stdout ? "/dev/stdout" : o->out_path;
+      pipe = is_pipe (path);
       if (!pipe)
         fp = to_stdout ? stdout : fopen (o->out_path, "wb");
     }
@@ -1375,9 +1380,11 @@ emit_to_file (const emit_ctx_t *e)
 
   int                    rc = 0;
   dp_wfm_writer_state_t *w
-      = open_writer (e, fp, sigmf ? DP_WFM_FT_RAW : o->file_type);
+      = open_writer (e, fp, path, sigmf ? DP_WFM_FT_RAW : o->file_type);
   if (!w && pipe && dp_interrupted ())
     return 0; /* no reader ever came: nothing was written or lost */
+  if (!w && pipe && path != o->out_path) /* another user's pipe, say */
+    w = open_writer (e, stdout, NULL, o->file_type);
   if (!w)
     {
       (void)fprintf (stderr, "error: cannot open writer\n");

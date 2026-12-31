@@ -402,6 +402,21 @@ dp_interrupt_on_signal (int sig)
   return DP_OK;
 }
 
+void
+dp_interrupt_ends_calls (void)
+{
+  for (int i = 0; i < DP_SIG_SLOTS; i++)
+    {
+      struct sigaction sa;
+      if (!dp_sig_slots[i].used
+          || sigaction (dp_sig_slots[i].sig, NULL, &sa) != 0
+          || !(sa.sa_flags & SA_SIGINFO) || sa.sa_sigaction != dp_sig_forward)
+        continue;
+      sa.sa_flags &= ~SA_RESTART;
+      (void)sigaction (dp_sig_slots[i].sig, &sa, NULL);
+    }
+}
+
 int
 dp_restore_signal (int sig)
 {

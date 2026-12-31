@@ -23,6 +23,7 @@
 #ifndef _WIN32
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <poll.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -485,7 +486,14 @@ open_path (const char *path, int *is_pipe)
     {
       const int fd = open (path, O_WRONLY | O_NONBLOCK);
       if (fd >= 0)
-        return fdopen (fd, "wb");
+        {
+          /* macOS opens /dev/stdout as the descriptor that other programs
+             share, so it has to go on blocking, and a stop has to end a write
+             that waits. */
+          if (!(fcntl (fd, F_GETFL) & O_NONBLOCK))
+            dp_interrupt_ends_calls ();
+          return fdopen (fd, "wb");
+        }
       if ((errno != ENXIO && errno != EINTR) || dp_interrupt_poll (0))
         return NULL;
       (void)poll (NULL, 0, 10); /* nobody reads it yet */
@@ -497,15 +505,28 @@ open_path (const char *path, int *is_pipe)
 static size_t
 pipe_write (dp_wfm_writer_state_t *w, const uint8_t *p, size_t n)
 {
-  const int fd    = fileno (w->fp);
-  const int slice = (int)dp_interrupt_latency_ms ();
+  const int fd      = fileno (w->fp);
+  const int slice   = (int)dp_interrupt_latency_ms ();
+  const int blocks  = !(fcntl (fd, F_GETFL) & O_NONBLOCK);
+  int       stopped = 0;
   int64_t   asked = 0, end = 0;
   size_t    done = 0;
   if (n && w->cut)
     w->cut = CUT_LOST; /* the caller went on after the stop: tell it */
   while (done < n && !w->cut)
     {
-      const ssize_t took = write (fd, p + done, n - done);
+      struct pollfd q    = { fd, POLLOUT, 0 };
+      size_t        most = n - done;
+      ssize_t       took = -1;
+      /* One that blocks (open_path()) is written as it is until the stop.
+         Then poll() goes first: ready means room for PIPE_BUF bytes. */
+      if (blocks && !stopped)
+        stopped = dp_interrupt_poll (0);
+      if (blocks && stopped && most > PIPE_BUF)
+        most = PIPE_BUF;
+      errno = EAGAIN;
+      if (!blocks || !stopped || poll (&q, 1, 0) > 0)
+        took = write (fd, p + done, most);
       if (took >= 0)
         {
           done += (size_t)took;
@@ -521,11 +542,11 @@ pipe_write (dp_wfm_writer_state_t *w, const uint8_t *p, size_t n)
         w->cut = dp_interrupt_raised () ? CUT_TOLD : CUT_LOST;
       else if (!end && now - asked >= slice)
         {
-          asked = now;
-          if (dp_interrupt_poll (0))
+          asked   = now;
+          stopped = stopped || dp_interrupt_poll (0);
+          if (stopped)
             end = now + PIPE_GRACE_MS;
         }
-      struct pollfd q = { fd, POLLOUT, 0 };
       if (!w->cut)
         (void)poll (&q, 1, slice);
     }

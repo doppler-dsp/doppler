@@ -50,7 +50,7 @@ machine ([run one](../install/broker.md)).
 
 ## What Ctrl+C does not cut short
 
-**A named pipe whose reader is only slow.** The reader has half a second to take
+**A pipe whose reader is only slow.** The reader has half a second to take
 the samples under way. What it has not taken by then is lost, and so is
 everything after it.
 

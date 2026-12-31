@@ -51,6 +51,18 @@ extern "C"
    */
   int dp_interrupt_raised (void);
 
+#ifndef _WIN32
+  /**
+   * @brief From now on a stop ends the system call it interrupts, with EINTR.
+   *
+   * Doppler's handlers let such a call go on (`SA_RESTART`). For a write that
+   * has to block that would be a wait without end. It holds until
+   * dp_restore_signal(), for the handlers that dp_interrupt_on_signal() has
+   * installed by now.
+   */
+  void dp_interrupt_ends_calls (void);
+#endif
+
 #ifdef __cplusplus
 }
 #endif

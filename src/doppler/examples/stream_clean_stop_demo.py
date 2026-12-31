@@ -11,12 +11,14 @@ for different reasons:
 - **the quiet one** listens where nobody sends, so no ending ever comes. The
   main thread closes its socket: ``RuntimeError``.
 
-One detail is easy to get wrong. The stop flag is the whole process's: while
-it is set, every ``recv()`` here raises ``KeyboardInterrupt`` at once, so a
-listener that quit on that would miss the frames still coming and the ending.
-The sender clears the flag before it sends the ending, and a listener that
-was interrupted goes back to listening. (A program that only receives quits
-on it instead: see ``receiver.py``.)
+Ctrl+C raises ``KeyboardInterrupt`` in the main thread, and the listeners go
+on. A stop from code sets a flag instead, and one detail of that is easy to
+get wrong: the flag is the whole process's. While it is set, every ``recv()``
+here raises ``KeyboardInterrupt`` at once, so a listener that quit on that
+would miss the frames still coming and the ending. The sender clears the flag
+before it sends the ending, and a listener that was interrupted goes back to
+listening. (A program that only receives quits on it instead: see
+``receiver.py``.)
 
 Run it (needs a NATS broker on 127.0.0.1:4222, ``make nats-up``)::
 
@@ -29,7 +31,6 @@ end. Its C twin is ``native/examples/stream_clean_stop_demo.c``.
 
 from __future__ import annotations
 
-import signal
 import sys
 import threading
 import time
@@ -65,12 +66,8 @@ class Listener(threading.Thread):
 
 def main(limit: int = 500) -> None:
     """Send ``limit`` frames, or until Ctrl+C when it is 0, then stop."""
-    # An empty list: this guard installs no handler, it only sets and reads
-    # the flag. A plain Python handler is enough here, because the main
-    # thread never blocks for long. One that blocks in recv() needs
-    # Interrupt([signal.SIGINT]) instead, as receiver.py does.
+    # No signals: it only sets and reads the flag, for the stop from code.
     stop = Interrupt([])
-    signal.signal(signal.SIGINT, lambda *_: stop.interrupt())
 
     # Subjects of this run's own, so two runs cannot hear each other.
     base = f"nats://127.0.0.1:4222/clean-stop-py-{time.time_ns()}"
@@ -86,12 +83,15 @@ def main(limit: int = 500) -> None:
             print(f"sending; {how}", flush=True)
 
             # 1. Send until somebody asks for a stop.
-            while not stop.interrupted():
-                pub.send(frame, sample_rate=1e6)
-                sent += 1
-                if sent == limit:
-                    stop.interrupt()  # exactly what the handler does
-                time.sleep(0.001)
+            try:
+                while not stop.interrupted():
+                    pub.send(frame, sample_rate=1e6)
+                    sent += 1
+                    if sent == limit:
+                        stop.interrupt()
+                    time.sleep(0.001)
+            except KeyboardInterrupt:
+                pass  # Ctrl+C
 
             # 2. The request has been taken. Clear it, or no recv() in this
             #    process can hear what comes next.
@@ -120,7 +120,10 @@ def main(limit: int = 500) -> None:
     assert isinstance(data.ending, EOFError)
     assert isinstance(quiet.ending, RuntimeError)
     assert data.sequence, "no frame arrived"
-    assert data.sequence == list(range(data.sequence[0], sent)), "frames lost"
+    first, end = data.sequence[0], data.sequence[-1] + 1
+    assert data.sequence == list(range(first, end)), "frames lost"
+    # Ctrl+C can come between a send and its count: one more than counted.
+    assert end in (sent, sent + 1), "the last frames were lost"
     print("OK")
 
 

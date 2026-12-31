@@ -129,7 +129,10 @@ void dp_interrupt (
 
 
 
-Sets a lock-free atomic and does nothing else, which is what keeps it safe to call from a signal handler  and being callable from a handler is the entire point of this API.
+For a stop from code: another thread, a timer, a button. For Ctrl+C and the other stop signals there is one handler, this library's, and [**dp\_interrupt\_on\_signal()**](dp__interrupt_8h.md#function-dp_interrupt_on_signal) installs it.
+
+
+Sets a lock-free atomic and does nothing else, so it is safe to call from any thread, and from a signal handler.
 
 
 The flag is **sticky**: one handler firing may have to release several parked loops, so it stays set until [**dp\_resume()**](dp__interrupt_8h.md#function-dp_resume) clears it. One request ends every wait at once; a second one adds nothing.
@@ -137,8 +140,13 @@ The flag is **sticky**: one handler firing may have to release several parked lo
 
 
 ```C++
-static void on_sigint (int sig) { (void)sig; dp_interrupt (); }
-signal (SIGINT, on_sigint);
+dp_interrupt_on_signal (SIGINT);  // Ctrl+C asks for the same stop
+dp_interrupt ();
+int stop = dp_interrupted ();     // 1: every wait ends now
+dp_resume ();
+dp_restore_signal (SIGINT);
+if (stop != 1)
+  return 1;
 ```
  
 
@@ -195,8 +203,8 @@ On **Windows** this registers a console control handler, and Ctrl+C asks the pro
 
 
 * A handler installed with `signal()` before this call still runs, an embedded interpreter's included.
-* One registered with `SetConsoleCtrlHandler()` before this call does **not** run, and nor does a `signal()` handler that belongs to a different C runtime (a program linked to the static one, using a `doppler.dll` linked to the shared one). Neither can be seen from here, and passing the event on unheard would end the process. Such a program registers its handler after this call and returns FALSE from it, or calls [**dp\_interrupt()**](dp__interrupt_8h.md#function-dp_interrupt) itself.
-* One installed with `signal()` after this call is asked first and answers alone: call [**dp\_interrupt()**](dp__interrupt_8h.md#function-dp_interrupt) from it.
+* One registered with `SetConsoleCtrlHandler()` before this call does **not** run, and nor does a `signal()` handler that belongs to a different C runtime (a program linked to the static one, using a `doppler.dll` linked to the shared one). Neither can be seen from here, and passing the event on unheard would end the process.
+* One installed with `signal()` after this call is asked first and answers alone, so nothing here is asked to stop: install none.
 
 
 

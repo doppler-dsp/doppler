@@ -32,3 +32,4 @@ stream_clean_stop_demo: broker: one sender and two blocked listeners in one proc
 receiver: runs until Ctrl+C -- a SUB dashboard with no exit condition, and needs a live transmitter peer as well as a broker
 transmitter: runs until Ctrl+C -- publishes until interrupted; the receiver half of the pair
 spectrum_analyzer: runs until Ctrl+C -- live spectrum display with no exit condition
+ctrl_c_demo: runs until Ctrl+C -- nine jobs flat out, none of which ends by itself; src/doppler/interrupt/tests/test_ctrl_c.py starts each and presses once

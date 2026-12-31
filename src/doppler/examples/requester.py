@@ -17,7 +17,6 @@ Run replier.py first.  Press Ctrl+C to stop.
 """
 
 import argparse
-import signal
 import sys
 import time
 
@@ -30,13 +29,6 @@ CENTER_FREQ = 2_400_000_000  # 2.4 GHz
 BUFFER_SIZE = 1_024
 SIGNAL_FREQ = 10_000  # 10 kHz tone
 N_REQUESTS = 10  # 0 → run forever
-
-keep_running = True
-
-
-def _sighandler(sig, frame) -> None:
-    global keep_running
-    keep_running = False
 
 
 def _make_tone(
@@ -67,9 +59,6 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    signal.signal(signal.SIGINT, _sighandler)
-    signal.signal(signal.SIGTERM, _sighandler)
-
     print("doppler Requester (Python)")
     print(f"  Endpoint    : {args.endpoint}")
     print(f"  Packet size : {BUFFER_SIZE} samples")
@@ -77,29 +66,32 @@ def main() -> None:
     print(f"  Requests    : {count}")
     sys.stdout.flush()
 
-    with Requester(args.endpoint, CF64) as req:
-        phase = 0.0
-        i = 0
-        while keep_running and (args.count == 0 or i < args.count):
-            x = _make_tone(BUFFER_SIZE, SIGNAL_FREQ, SAMPLE_RATE, phase)
-            phase = (
-                phase + 2 * np.pi * SIGNAL_FREQ * BUFFER_SIZE / SAMPLE_RATE
-            ) % (2 * np.pi)
+    try:
+        with Requester(args.endpoint, CF64) as req:
+            phase = 0.0
+            i = 0
+            while args.count == 0 or i < args.count:
+                x = _make_tone(BUFFER_SIZE, SIGNAL_FREQ, SAMPLE_RATE, phase)
+                phase = (
+                    phase + 2 * np.pi * SIGNAL_FREQ * BUFFER_SIZE / SAMPLE_RATE
+                ) % (2 * np.pi)
 
-            t0 = time.monotonic_ns()
-            req.send(x, sample_rate=SAMPLE_RATE, center_freq=CENTER_FREQ)
-            reply, hdr = req.recv(timeout_ms=5000)
-            rtt_us = (time.monotonic_ns() - t0) / 1_000
+                t0 = time.monotonic_ns()
+                req.send(x, sample_rate=SAMPLE_RATE, center_freq=CENTER_FREQ)
+                reply, hdr = req.recv(timeout_ms=5000)
+                rtt_us = (time.monotonic_ns() - t0) / 1_000
 
-            in_pwr = _power_db(x)
-            out_pwr = _power_db(reply)
-            print(
-                f"  [{i:4d}]  RTT {rtt_us:7.1f} µs  "
-                f"in {in_pwr:+.1f} dB  out {out_pwr:+.1f} dB  "
-                f"seq {hdr.get('sequence', '?')}"
-            )
-            sys.stdout.flush()
-            i += 1
+                in_pwr = _power_db(x)
+                out_pwr = _power_db(reply)
+                print(
+                    f"  [{i:4d}]  RTT {rtt_us:7.1f} µs  "
+                    f"in {in_pwr:+.1f} dB  out {out_pwr:+.1f} dB  "
+                    f"seq {hdr.get('sequence', '?')}"
+                )
+                sys.stdout.flush()
+                i += 1
+    except KeyboardInterrupt:
+        pass  # Ctrl+C
 
     print("\nDone.")
 

@@ -22,15 +22,48 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 if TYPE_CHECKING:
-    import types
+    from collections.abc import Callable
 
-RECV_TIMEOUT_MS = 500  # poll interval so SIGTERM is noticed promptly
+    from doppler.interrupt import Interrupt
+    from doppler.stream import Pull
+
 CONNECT_TIMEOUT_S = 30.0  # how long to wait for the upstream stage to exist
 
 
 def _log(msg: str) -> None:
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     print(f"[{ts}] {msg}", flush=True)
+
+
+def _connect(
+    open_pull: Callable[[str], Pull], endpoint: str, stop: Interrupt
+) -> Pull | None:
+    """Attach to the upstream stage, waiting for it to exist.
+
+    That stage's own Push() creates the JetStream work queue. Until it has,
+    because it is still starting, Pull() raises at once rather than wait, and
+    every chain of several blocks meets that race.
+
+    Returns
+    -------
+    Pull or None
+        None after a stop, or after CONNECT_TIMEOUT_S, which is logged.
+    """
+    deadline = time.monotonic() + CONNECT_TIMEOUT_S
+    last_err: Exception | None = None
+    while time.monotonic() < deadline:
+        if stop.interrupted():
+            return None
+        try:
+            return open_pull(endpoint)
+        except RuntimeError as e:
+            last_err = e
+            time.sleep(0.2)
+    _log(
+        f"doppler-fir: giving up connecting to {endpoint} after "
+        f"{CONNECT_TIMEOUT_S:.0f}s: {last_err}"
+    )
+    return None
 
 
 def main() -> None:
@@ -66,6 +99,7 @@ def main() -> None:
     args = parser.parse_args()
 
     from doppler.filter import FIR
+    from doppler.interrupt import Interrupt
     from doppler.stream import CF64, Pull, Push
 
     _log(
@@ -75,62 +109,35 @@ def main() -> None:
 
     fir = FIR(np.array(args.taps, dtype=np.complex64))
 
-    _running = True
-
-    def _stop(signum: int, frame: types.FrameType | None) -> None:
-        nonlocal _running
-        _running = False
-
-    signal.signal(signal.SIGTERM, _stop)
-
-    # Pull(--connect) attaches to the upstream stage's JetStream work-queue
-    # stream, which that stage's own Push() provisions at construction --
-    # if it hasn't started yet (still spinning up its own interpreter /
-    # imports), Pull() raises immediately rather than waiting. Retry
-    # rather than crashing on a startup race every multi-block chain hits.
-    pull = None
-    deadline = time.monotonic() + CONNECT_TIMEOUT_S
-    last_err: Exception | None = None
-    while _running and time.monotonic() < deadline:
-        try:
-            pull = Pull(args.connect)
-            break
-        except RuntimeError as e:
-            last_err = e
-            time.sleep(0.2)
-    if pull is None:
-        _log(
-            f"doppler-fir: giving up connecting to {args.connect} after "
-            f"{CONNECT_TIMEOUT_S:.0f}s: {last_err}"
-        )
-        return
-
+    # Ctrl+C, and the SIGTERM a container sends: each ends a recv() at once.
+    stop_on = np.array([signal.SIGINT, signal.SIGTERM], dtype=np.int32)
     try:
-        with pull, Push(args.bind, CF64) as push:
-            while _running:
-                try:
-                    samples, hdr = pull.recv(timeout_ms=RECV_TIMEOUT_MS)
-                except TimeoutError:
-                    continue
-                y = fir.execute(samples.astype(np.complex64))
-                # Forward the incoming frame's own origin timestamp instead
-                # of letting send() auto-stamp "now" -- otherwise every hop
-                # silently replaces the true sample-capture time with
-                # whenever THIS hop got around to sending it, and a
-                # multi-hop chain's final timestamp ends up reflecting
-                # cumulative queueing/processing latency rather than the
-                # original samples' true time. A straight passthrough is
-                # used here (FIR's own group delay would shift this by
-                # group_delay_samples/sample_rate for exact per-sample
-                # precision -- a follow-on refinement, not required for
-                # this hop to stop DESTROYING the timestamp outright).
-                push.send(
-                    y.astype("complex128"),
-                    sample_rate=hdr["sample_rate"],
-                    center_freq=hdr["center_freq"],
-                    timestamp_ns=hdr["timestamp_ns"],
-                )
-                pull.ack(samples)
+        with Interrupt(stop_on) as stop:
+            pull = _connect(Pull, args.connect, stop)
+            if pull is None:
+                return
+            with pull, Push(args.bind, CF64) as push:
+                while True:
+                    samples, hdr = pull.recv()
+                    y = fir.execute(samples.astype(np.complex64))
+                    # Forward the incoming frame's own origin timestamp instead
+                    # of letting send() auto-stamp "now" -- otherwise every hop
+                    # silently replaces the true sample-capture time with
+                    # whenever THIS hop got around to sending it, and a
+                    # multi-hop chain's final timestamp ends up reflecting
+                    # cumulative queueing/processing latency rather than the
+                    # original samples' true time. A straight passthrough is
+                    # used here (FIR's own group delay would shift this by
+                    # group_delay_samples/sample_rate for exact per-sample
+                    # precision -- a follow-on refinement, not required for
+                    # this hop to stop DESTROYING the timestamp outright).
+                    push.send(
+                        y.astype("complex128"),
+                        sample_rate=hdr["sample_rate"],
+                        center_freq=hdr["center_freq"],
+                        timestamp_ns=hdr["timestamp_ns"],
+                    )
+                    pull.ack(samples)
     except KeyboardInterrupt:
         pass
     finally:

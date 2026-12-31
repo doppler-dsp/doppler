@@ -1,5 +1,5 @@
 ---
-description: "Ctrl+C ends a doppler call that waits. Interrupt is for a stop from code, from another thread, or without an exception."
+description: "Ctrl+C ends a doppler call that waits. Interrupt is for a stop from code, from another thread, or on another signal."
 ---
 
 # Stopping a Run
@@ -14,12 +14,39 @@ receive, a send to a server that has stopped reading, a ring's `wait()`, a
 capture read, a `Writer` on a named pipe that nobody reads, a paced loop. The
 call raises `KeyboardInterrupt` within a second. You need nothing from this page for that.
 
+To see it, start the [demo](#try-it) on any of its nine jobs and press.
+
 Use [`doppler.interrupt`][doppler.interrupt] to stop
 
 - **from code**: another thread, a timer, a button;
-- **without an exception**, so that your loop finishes its block and closes its
-    file;
 - **on another signal**, such as the `SIGTERM` a container sends.
+
+A program has **one** handler for its stop signals, doppler's, and
+`Interrupt([...])` in Python or `dp_interrupt_on_signal()` in C and C++ is the
+call that installs it: never install one of your own.
+
+## Try it
+
+Nine jobs at full speed, and none ends by itself: ten receivers, samples into a
+pipe, captures to disk, a paced recording and its reader, and both halves of a
+send and of a request. Press Ctrl+C whenever you like. The last four need a NATS
+server on this machine ([run one](../install/broker.md)).
+
+=== "Python"
+
+    <!-- docs-snippet: skip=runs until Ctrl+C; src/doppler/interrupt/tests/test_ctrl_c.py starts each job and presses once -->
+
+    ```python
+    --8<-- "src/doppler/examples/ctrl_c_demo.py"
+    ```
+
+=== "C"
+
+    <!-- docs-snippet: no-run=runs until Ctrl+C; src/doppler/interrupt/tests/test_ctrl_c.py starts each job and presses once -->
+
+    ```c
+    --8<-- "native/examples/ctrl_c_demo.c"
+    ```
 
 ## What Ctrl+C does not cut short
 

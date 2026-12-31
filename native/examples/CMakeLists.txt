@@ -51,7 +51,7 @@ endforeach()
 if(DP_WITH_STREAM)
     foreach(_ex transmitter receiver pipeline_demo spectrum_analyzer
                 graceful_shutdown_demo spool_follow_demo
-                stream_clean_stop_demo)
+                stream_clean_stop_demo ctrl_c_demo)
         add_executable(${_ex} ${_ex}.c)
         target_include_directories(${_ex} PRIVATE
             ${CMAKE_SOURCE_DIR}/native/inc

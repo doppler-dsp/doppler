@@ -1108,7 +1108,7 @@ extern "C"
    *  @{
    *
    * A blocking `*_recv` waits inside the NATS client, and a flag your
-   * signal handler sets is read by your loop — which the blocking call is
+   * program sets is read by your loop — which the blocking call is
    * keeping you out of. With traffic arriving that is invisible, because
    * every frame returns control to you; the moment a sender stops, Ctrl+C
    * stops working. That is not hypothetical: it shipped, in doppler's own
@@ -1124,17 +1124,10 @@ extern "C"
   /**
    * @brief Ask every blocking receive in this process to return now.
    *
-   * Async-signal-safe by construction — it assigns to a
-   * `volatile sig_atomic_t` and does nothing else — so the intended caller
-   * is a signal handler:
-   *
-   * @code
-   * static void on_sigint (int sig)
-   * {
-   *   (void)sig;
-   *   dp_stream_interrupt ();
-   * }
-   * @endcode
+   * For a stop from code: another thread, a timer, a button. For Ctrl+C and
+   * the other stop signals, dp_interrupt_on_signal() installs the one
+   * handler. It sets a lock-free atomic and does nothing else, so any
+   * thread may call it, and a signal handler.
    *
    * Every receive already blocked returns @ref DP_ERR_INTERRUPTED within
    * one internal wait slice (100 ms), and so does every one STARTED while

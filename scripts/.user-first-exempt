@@ -14,7 +14,7 @@ call doppler.dsss.CoarseChannel: one channel of an Acquirer, which passes it eve
 call doppler.telemetry.MemoryCapture: its clock takes None, so it could default to it
 call doppler.telemetry.Capture: its clock takes None, so it could default to it; a context, a block size and a path are left
 length example-projects/burst-pipeline/main.c 362: older than the rule (2026-12-29)
-length example-projects/rpm-consumer/ccsds-415/tui.cpp 375: older than the rule (2026-12-29)
+length example-projects/rpm-consumer/ccsds-415/tui.cpp 374: older than the rule (2026-12-29)
 length example-projects/uno-q/main.c 611: older than the rule (2026-12-29)
 length native/examples/async_despread_demo.c 338: older than the rule (2026-12-29)
 length native/examples/async_dsss_pool_demo.c 381: older than the rule (2026-12-29)

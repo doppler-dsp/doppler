@@ -21,6 +21,7 @@
 #include "run.hpp"
 
 #include <doppler/awgn/awgn_core.h>
+#include <doppler/dp_interrupt.h>
 #include <doppler/timing/timing_core.h>
 
 #include <ftxui/component/component.hpp>
@@ -54,29 +55,25 @@ constexpr size_t   SYMBOLS_DRAWN = 400;
 constexpr double   CN0_MEAN_S    = 0.2;       // the C/N0 shown is a mean over
 constexpr uint64_t REDRAW_NS     = 200000000; // of wall time
 
-// q, Ctrl-C, Ctrl-\, a closed terminal window or a termination request.
-volatile std::sig_atomic_t quit = 0;
-
-void
-on_signal (int)
-{
-  quit = 1;
-}
-
-// FTXUI's own handlers for these end a program that waits in Loop::Run().
-// This one steps the Loop itself, and FTXUI 5 would leave it running.
-void
-handle_signals (void (*handler) (int))
-{
-  std::signal (SIGINT, handler);
-  std::signal (SIGTERM, handler);
-#ifdef SIGHUP
-  std::signal (SIGHUP, handler); // the terminal's window was closed
-  std::signal (SIGQUIT, handler);
+// What asks for an end: Ctrl-C, a termination request, a closed terminal
+// window, Ctrl-\ and Ctrl-Break. On Windows, SIGTERM is the closed window.
+#ifdef _WIN32
+constexpr int STOPS[] = { SIGINT, SIGTERM, SIGBREAK };
+#else
+constexpr int STOPS[] = { SIGINT, SIGTERM, SIGHUP, SIGQUIT };
 #endif
-#ifdef SIGBREAK
-  std::signal (SIGBREAK, handler); // Windows: Ctrl-Break, or that
-#endif
+
+// Each sets the library's stop flag, and so does q. Called again once FTXUI
+// has installed handlers of its own, this takes their place: those end a
+// program that waits in Loop::Run(), and this one steps the Loop itself.
+void
+take_signals ()
+{
+  for (const int sig : STOPS)
+    {
+      dp_restore_signal (sig);
+      dp_interrupt_on_signal (sig);
+    }
 }
 
 // A label at the left, its value at the right.
@@ -407,20 +404,24 @@ try
                           if (e == Event::Character ('q')
                               || e.input () == "\x03" || e.input () == "\x1c")
                             {
-                              quit = 1;
+                              dp_interrupt ();
                               return true;
                             }
                           return false;
                         });
     // Before the Loop, for what FTXUI puts back and raises again at its end,
     // and after it, in place of the handlers it installs.
-    handle_signals (on_signal);
+    take_signals ();
     {
+      const ccsds415::CtrlCKey key;
+#ifdef _WIN32
+      screen.ForceHandleCtrlC (false); // the q above is all it does
+#endif
       Loop loop (&screen, app);
-      handle_signals (on_signal);
+      take_signals ();
       for (const double fc : o.carriers)
         {
-          if (quit)
+          if (dp_interrupted ())
             break;
           cur                = nullptr;
           last               = std::make_unique<ccsds415::Run> (o, fc);
@@ -431,7 +432,7 @@ try
           dp_sample_clock_init (&pace, DP_CCSDS_415_FS, 0);
           uint64_t last_draw = 0;
           size_t   n = 1; // samples in the last chunk, 0 at the scene's end
-          while ((n = run.step ()) && !quit)
+          while ((n = run.step ()) && !dp_interrupted ())
             {
               cn0.add (run);
               // Pacing and drawing are outside the receiver's timed span.
@@ -449,11 +450,11 @@ try
         }
       // Every scene ended: keep the last screen up until q. Only on a
       // terminal: with stdin not one, nothing can send the q.
-      if (!quit && cur && ccsds415::is_terminal (stdin))
+      if (!dp_interrupted () && cur && ccsds415::is_terminal (stdin))
         {
           held = true;
           screen.PostEvent (Event::Custom);
-          while (!quit)
+          while (!dp_interrupted ())
             {
               loop.RunOnce ();
               std::this_thread::sleep_for (std::chrono::milliseconds (50));
@@ -461,7 +462,6 @@ try
         }
       cur = nullptr;
     } // the Loop restores the terminal here, before anything is printed
-    handle_signals (SIG_DFL);
 
     // Printed once the terminal is no longer in the display's mode.
     return results.empty () || ccsds415::report (results, o) ? 0 : 1;

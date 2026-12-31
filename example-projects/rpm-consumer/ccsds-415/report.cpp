@@ -68,6 +68,23 @@ print_row (const std::string &label, const std::vector<std::string> &values)
 
 } // namespace
 
+CtrlCKey::CtrlCKey ()
+{
+#ifdef _WIN32
+  const HANDLE in = GetStdHandle (STD_INPUT_HANDLE);
+  if (GetConsoleMode (in, &mode_))
+    SetConsoleMode (in, mode_ & ~DWORD (ENABLE_PROCESSED_INPUT));
+#endif
+}
+
+CtrlCKey::~CtrlCKey ()
+{
+#ifdef _WIN32
+  if (mode_)
+    SetConsoleMode (GetStdHandle (STD_INPUT_HANDLE), mode_);
+#endif
+}
+
 bool
 is_terminal (std::FILE *f)
 {

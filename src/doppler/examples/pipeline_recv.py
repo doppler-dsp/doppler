@@ -16,19 +16,11 @@ Press Ctrl+C to stop.
 """
 
 import argparse
-import signal
 import sys
 
 import numpy as np
 
 from doppler.stream import CF64, CI32, Pull
-
-keep_running = True
-
-
-def _sighandler(sig, frame) -> None:
-    global keep_running
-    keep_running = False
 
 
 def _power_db(samples: np.ndarray) -> float:
@@ -55,9 +47,6 @@ def main() -> None:
     parser.add_argument("worker_id", nargs="?", type=int, default=0)
     args = parser.parse_args()
 
-    signal.signal(signal.SIGINT, _sighandler)
-    signal.signal(signal.SIGTERM, _sighandler)
-
     print(
         f"doppler Pipeline Worker {args.worker_id} (Python)\n"
         f"  Endpoint: {args.endpoint}\n\nWaiting for packets..."
@@ -67,45 +56,45 @@ def main() -> None:
     total_samples = 0
     packet_count = 0
 
-    with Pull(args.endpoint) as pull:
-        while keep_running:
-            try:
-                samples, hdr = pull.recv(timeout_ms=500)
-            except TimeoutError:
-                continue
+    try:
+        with Pull(args.endpoint) as pull:
+            while True:
+                samples, hdr = pull.recv()
 
-            n = len(samples)
-            packet_count += 1
-            total_samples += n
+                n = len(samples)
+                packet_count += 1
+                total_samples += n
 
-            stype = hdr.get("sample_type", CF64)
-            bytes_per = 8 if stype == CI32 else 16
-            mb = total_samples * bytes_per / 1_048_576
-            pwr_db = _power_db(samples)
-            ts = _format_ts(hdr.get("timestamp_ns", 0))
-            rate = hdr.get("sample_rate", 0)
-            freq = hdr.get("center_freq", 0)
+                stype = hdr.get("sample_type", CF64)
+                bytes_per = 8 if stype == CI32 else 16
+                mb = total_samples * bytes_per / 1_048_576
+                pwr_db = _power_db(samples)
+                ts = _format_ts(hdr.get("timestamp_ns", 0))
+                rate = hdr.get("sample_rate", 0)
+                freq = hdr.get("center_freq", 0)
 
-            print(
-                f"\033[2J\033[H"
-                f"doppler Pipeline Worker {args.worker_id} (Python)\n"
-                f"{'=' * 40}\n"
-                f"  Endpoint:    {args.endpoint}\n"
-                f"  Sample Rate: {rate / 1e6:.2f} MHz\n"
-                f"  Center Freq: {freq / 1e9:.2f} GHz\n\n"
-                f"  Timestamp:   {ts}\n"
-                f"  Num Samples: {n}\n"
-                f"  Power:       {pwr_db:.2f} dB\n\n"
-                f"  Packets:     {packet_count}\n"
-                f"  Total:       {total_samples} samples ({mb:.2f} MB)\n\n"
-                f"Press Ctrl+C to stop."
-            )
-            sys.stdout.flush()
-            # Processed: ack the array recv returned. An unacked frame is
-            # redelivered after AckWait and stays in the work queue for the
-            # next worker, and after 1000 unacked frames the server sends
-            # only redeliveries (#2009).
-            pull.ack(samples)
+                print(
+                    f"\033[2J\033[H"
+                    f"doppler Pipeline Worker {args.worker_id} (Python)\n"
+                    f"{'=' * 40}\n"
+                    f"  Endpoint:    {args.endpoint}\n"
+                    f"  Sample Rate: {rate / 1e6:.2f} MHz\n"
+                    f"  Center Freq: {freq / 1e9:.2f} GHz\n\n"
+                    f"  Timestamp:   {ts}\n"
+                    f"  Num Samples: {n}\n"
+                    f"  Power:       {pwr_db:.2f} dB\n\n"
+                    f"  Packets:     {packet_count}\n"
+                    f"  Total:       {total_samples} samples ({mb:.2f} MB)\n\n"
+                    f"Press Ctrl+C to stop."
+                )
+                sys.stdout.flush()
+                # Processed: ack the array recv returned. An unacked frame is
+                # redelivered after AckWait and stays in the work queue for the
+                # next worker, and after 1000 unacked frames the server sends
+                # only redeliveries (#2009).
+                pull.ack(samples)
+    except KeyboardInterrupt:
+        pass  # Ctrl+C
 
 
 if __name__ == "__main__":

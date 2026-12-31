@@ -135,9 +135,10 @@ nats_connect (const char *url)
   (void)natsOptions_SetReconnectWait (opts, 100); /* ms        */
   (void)natsOptions_SetReconnectBufSize (opts, 8 * 1024 * 1024); /* 8 MiB */
 
-#ifdef _WIN32
-  /* The only way to a socket that never blocks a send here. nats.c gives up
-     a write after this long, which no run reaches: 24 days. */
+#ifndef __linux__
+  /* The only way to a socket that never blocks a send: Windows has no flag for
+     a single one, and macOS has MSG_DONTWAIT and waits all the same. nats.c
+     gives up a write after this long, which no run reaches: 24 days. */
   (void)natsOptions_SetWriteDeadline (opts, INT_MAX);
 #endif
 
@@ -939,7 +940,8 @@ nats_wait_writable (natsSock fd, int ms)
 /* With the connection locked: write out what the socket takes at once of the
    connection's buffer. What it does not take stays, in order, so the stream
    to the server is whole wherever a wait ends. 0 when the socket has to be
-   waited for. */
+   waited for: it does not block, by MSG_DONTWAIT on Linux and for good
+   elsewhere (nats_connect()). */
 static int
 nats_write_out (natsConnection *conn)
 {
@@ -950,7 +952,7 @@ nats_write_out (natsConnection *conn)
     return 1; /* TLS, which is not built in: only nats.c may write there */
   while (natsBuf_Len (bw) > 0)
     {
-#ifdef _WIN32 /* non-blocking for good: nats_connect() */
+#ifdef _WIN32
       const int n
           = send (conn->sockCtx.fd, natsBuf_Data (bw), natsBuf_Len (bw), 0);
       const int full = n < 0 && WSAGetLastError () == WSAEWOULDBLOCK;

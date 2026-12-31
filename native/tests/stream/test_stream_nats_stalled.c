@@ -157,8 +157,9 @@ relay_start (relay_t *r)
   at.sin_addr.s_addr    = htonl (INADDR_LOOPBACK);
   socklen_t len         = sizeof at;
   /* Small segments and a small window: the kernel sizes the client's send
-     buffer from the first, and over loopback it would hold megabytes. */
-  const int window = 4096, segment = 536;
+     buffer from the first, and over loopback it would hold megabytes. macOS
+     refuses a segment above 512. */
+  const int window = 4096, segment = 512;
   if (r->listener < 0
       || setsockopt (r->listener, SOL_SOCKET, SO_RCVBUF, &window,
                      sizeof window)
@@ -327,10 +328,15 @@ destroy_when_full (relay_t *r, work_t *w, dp_pub_t *ctx, int want_blocked)
   return done;
 }
 
-/* A Pull whose acks fill the socket. */
+/* A Pull whose acks fill the socket. Not on macOS: it takes 490 KB there, and
+   the acks a server waits for, 1000 at most, are about 100 KB. */
 static int
 pull_case (void)
 {
+#ifdef __APPLE__
+  printf ("   NOT RUN on macOS: 900 acks do not fill a socket there\n");
+  return 0;
+#endif
   relay_t r;
   DP_REQUIRE (relay_start (&r) == 0);
   const char *ep   = dp_nats_endpoint ("stalledpull");

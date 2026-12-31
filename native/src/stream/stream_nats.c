@@ -138,8 +138,10 @@ nats_connect (const char *url)
 #ifndef __linux__
   /* The only way to a socket that never blocks a send: Windows has no flag for
      a single one, and macOS has MSG_DONTWAIT and waits all the same. nats.c
-     gives up a write after this long, which no run reaches: 24 days. */
-  (void)natsOptions_SetWriteDeadline (opts, INT_MAX);
+     gives up a write after this long, which none lasts: 12 days. Half of what
+     an int holds, for nats.c counts down on the wall clock: set back during a
+     write, it would leave more than an int, and the connection be closed. */
+  (void)natsOptions_SetWriteDeadline (opts, INT_MAX / 2);
 #endif
 
   natsConnection *conn = NULL;

@@ -11,7 +11,13 @@
 # installed. Everything it keeps for itself is in PREFIX/.get-doppler:
 #   files     the list of what is installed
 #   backup/   the previous install, laid out like the prefix
-#   new/ old/ an install or a restore that is under way
+# and, while an install or a restore is under way:
+#   lock      a link to the number of the process that does it
+#   new/ old/ the new release, and the files it replaces
+#   moving    a link to where the new files come from, new or backup, from
+#             the first move to the last; then it is renamed to done
+#   landing   there once the old files are out and the new ones go in
+# So a run that was killed is undone, or finished, by the next one.
 #
 # Usage:
 #   jrx get-doppler [OPTIONS]
@@ -127,7 +133,7 @@ if [ -d "$PREFIX/.git" ] && ! _looks_like_install "$PREFIX"; then
 fi
 
 work="$(mktemp -d)"
-STEP=0 # 1: the old files are moving out; 2: the new ones are moving in
+LOCKED=0
 trap _finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
@@ -147,8 +153,9 @@ _move() {
 	done <"$1"
 }
 
-# Undoes a _move that stopped anywhere. A file still in $2 never left: what
-# is in $3 is at most half a copy of it.
+# Undoes a _move that stopped anywhere. Of a file in both folders the one in
+# $2 is whole: mv renames within a file system, and across two it deletes the
+# original only after the copy is complete. So $3 has at most half a copy.
 _unmove() {
 	local f rc=0
 	while IFS= read -r f; do
@@ -173,25 +180,87 @@ _prune() {
 	done <"$1"
 }
 
+# Puts back the install that a stopped _swap was replacing. Can itself be cut
+# off and run again: the old files only come back once every new one is out,
+# and landing is gone by then.
+_undo() {
+	if [ -e "$STATE/landing" ]; then
+		_unmove "$STATE/new.files" "$STATE/$(readlink "$STATE/moving")" "$PREFIX" &&
+			rm "$STATE/landing" || return 1
+	fi
+	_unmove "$STATE/old.files" "$PREFIX" "$STATE/old" || return 1
+	_prune "$STATE/new.files"
+	rm -rf "$STATE/old" && rm "$STATE/moving"
+}
+
+# Ends a _swap whose files are all in place. Can be cut off and run again.
+_commit() {
+	rm -f "$STATE/landing"
+	if [ -f "$STATE/new.files" ]; then mv -f "$STATE/new.files" "$STATE/files"; fi
+	if [ "$(readlink "$STATE/done")" = backup ]; then
+		rm -rf "$STATE/backup" "$STATE/old"
+	elif [ -d "$STATE/old" ] && ! rmdir "$STATE/old" 2>/dev/null; then
+		rm -rf "$STATE/backup"
+		mv "$STATE/old" "$STATE/backup"
+	fi
+	_prune "$STATE/old.files"
+	rm "$STATE/done"
+}
+
 # Runs at every exit: after a failure or Ctrl+C halfway, puts the previous
 # install back.
 _finish() {
 	local rc=$?
 	trap '' INT TERM HUP
-	if [ "$STEP" -gt 0 ]; then
-		# The old files only come back once every new one is out of the way.
-		if { [ "$STEP" -eq 1 ] || _unmove "$work/new" "$FROM" "$PREFIX"; } &&
-			_unmove "$work/old" "$PREFIX" "$STATE/old"; then
-			_prune "$work/new"
-			rm -rf "$STATE/old"
+	rm -rf "$work"
+	[ "$LOCKED" -eq 1 ] || exit "$rc"
+	if [ -L "$STATE/moving" ]; then
+		if _undo; then
 			echo "get-doppler: stopped halfway -- ${PREFIX} is as it was before" >&2
 		else
-			echo "get-doppler: stopped halfway and could not put everything back -- the rest of the previous install is in ${STATE}/old: copy it into ${PREFIX}, then delete that folder" >&2
+			echo "get-doppler: stopped halfway and could not put everything back -- the rest is safe in ${STATE}; run this again to finish that" >&2
 		fi
 	fi
-	rm -rf "$work" "$STATE/new" "$STATE/files.new"
+	if ! [ -L "$STATE/moving" ] && ! [ -L "$STATE/done" ]; then
+		rm -rf "$STATE/new" "$STATE/new.files" "$STATE/old.files"
+	fi
+	rm -f "$STATE/lock"
 	rmdir "$STATE" 2>/dev/null || true
 	exit "$rc"
+}
+
+# Makes this the only run on the prefix, and settles what one that was killed
+# left behind.
+_begin() {
+	local pid
+	mkdir -p "$STATE" 2>/dev/null || _cannot_write "$PREFIX"
+	if ! ln -s "$$" "$STATE/lock" 2>/dev/null; then
+		[ -w "$STATE" ] || _cannot_write "$STATE"
+		pid="$(readlink "$STATE/lock")" || _busy
+		# "Operation not permitted" is another user's process: it runs.
+		[[ "$(kill -0 "$pid" 2>&1)" == *"No such process"* ]] || _busy
+		# Its run is gone. Of several that see this, one gets the lock away;
+		# another may catch the new owner's instead, and gives it back.
+		mv "$STATE/lock" "$STATE/lock.$$" 2>/dev/null || _busy
+		if [ "$(readlink "$STATE/lock.$$")" != "$pid" ]; then
+			mv "$STATE/lock.$$" "$STATE/lock"
+			_busy
+		fi
+		rm "$STATE/lock.$$"
+		ln -s "$$" "$STATE/lock" 2>/dev/null || _busy
+	fi
+	LOCKED=1
+	if [ -L "$STATE/done" ]; then
+		_commit
+	elif [ -L "$STATE/moving" ]; then
+		_undo
+		echo "get-doppler: an earlier run was cut off halfway -- put back the install from before it" >&2
+	fi
+}
+
+_busy() {
+	echo "get-doppler: another get-doppler${pid:+, process ${pid},} is working on ${PREFIX} -- run this again when it is done; if that process is something else, delete ${STATE}/lock first" >&2
+	exit 1
 }
 
 # doppler's files in the prefix by name, for an install without a list: names
@@ -213,12 +282,11 @@ _is_ours() {
 }
 
 # Replaces the install in the prefix, if any, by the files in folder $1, and
-# leaves the replaced ones in $STATE/old. Refuses, before anything moves, when
+# makes the replaced ones the backup. Refuses, before anything moves, when
 # a file would land on one that is not doppler's.
 _swap() {
 	local f
-	FROM="$1"
-	(cd "$FROM" && find . ! -type d | sort) >"$work/new"
+	(cd "$1" && find . ! -type d | sort) >"$work/new"
 	_doppler_names >"$work/names" || true
 	# The list says what is doppler's. Without one the names do, and they
 	# also do for a file that is about to be replaced.
@@ -246,25 +314,23 @@ _swap() {
 	if [ -s "$work/taken" ]; then
 		echo "get-doppler: nothing was changed: these are in the way and not from doppler's C library -- move them, or pass another --prefix" >&2
 		cat "$work/taken" >&2
+		if grep -qxF "  $PREFIX/bin/wfmgen" "$work/taken"; then
+			echo "get-doppler: this wfmgen is a script, like the one pip installs with doppler-dsp" >&2
+		fi
 		exit 1
 	fi
 
-	cp "$work/new" "$STATE/files.new" 2>/dev/null || _cannot_write "$STATE"
-	STEP=1
-	mkdir "$STATE/old"
-	_move "$work/old" "$PREFIX" "$STATE/old"
-	STEP=2
-	_move "$work/new" "$FROM" "$PREFIX"
+	{ cp "$work/new" "$STATE/new.files" && cp "$work/old" "$STATE/old.files"; } 2>/dev/null ||
+		_cannot_write "$STATE"
+	mkdir -p "$STATE/old"
+	ln -s "${1##*/}" "$STATE/moving"
+	_move "$STATE/old.files" "$PREFIX" "$STATE/old"
+	: >"$STATE/landing"
+	_move "$STATE/new.files" "$1" "$PREFIX"
 	trap '' INT TERM HUP
-	mv -f "$STATE/files.new" "$STATE/files"
-	STEP=0
-	_prune "$work/old"
+	mv "$STATE/moving" "$STATE/done"
+	_commit
 }
-
-if [ -e "$STATE/old" ]; then
-	echo "get-doppler: an earlier run was cut off halfway -- files of the install before it are in ${STATE}/old: copy them into ${PREFIX}, delete that folder, and run this again" >&2
-	exit 1
-fi
 
 # Before #4290 the backup was all of include/, lib/ and bin/, so it may hold
 # the only copy of another program's files. It is never touched.
@@ -273,13 +339,13 @@ if [ -e "$PREFIX/.get-doppler-backup" ]; then
 fi
 
 if [ "$RESTORE" -eq 1 ]; then
+	if [ -d "$STATE" ]; then _begin; fi
 	if ! _looks_like_install "$STATE/backup"; then
 		echo "get-doppler: no backup found at ${STATE}/backup -- nothing to restore" >&2
 		exit 1
 	fi
 	echo ">> restoring previous install from ${STATE}/backup"
 	_swap "$STATE/backup"
-	rm -rf "$STATE/backup" "$STATE/old"
 	echo "Restored to ${PREFIX}"
 	exit 0
 fi
@@ -331,8 +397,9 @@ fi
 TARBALL="doppler-${VERSION}-${PLAT}.tar.gz"
 URL="${RELEASES}/download/v${VERSION}/${TARBALL}"
 
-rm -rf "$STATE/new" 2>/dev/null || true
-mkdir -p "$STATE/new" 2>/dev/null || _cannot_write "$PREFIX"
+_begin
+rm -rf "$STATE/new"
+mkdir "$STATE/new"
 
 echo ">> doppler v${VERSION} (${PLAT}) -> ${PREFIX}"
 if ! curl -fsSL -o "${work}/${TARBALL}" "$URL" 2>"$work/err"; then
@@ -357,18 +424,9 @@ if [ -f "$PREFIX/lib/pkgconfig/doppler.pc" ]; then
 	OLD_VERSION="$(sed -n 's/^Version: //p' "$PREFIX/lib/pkgconfig/doppler.pc")"
 fi
 _swap "$STATE/new"
-BACKED_UP=0
-if [ -s "$work/old" ]; then
-	rm -rf "$STATE/backup"
-	mv "$STATE/old" "$STATE/backup"
-	BACKED_UP=1
-else
-	rmdir "$STATE/old"
-fi
-
 echo ""
 echo "Installed to ${PREFIX}"
-if [ "$BACKED_UP" -eq 1 ]; then
+if [ -s "$work/old" ]; then
 	echo "Previous install${OLD_VERSION:+ (v${OLD_VERSION})} backed up to ${STATE}/backup -- restore it with:"
 	echo "  get-doppler.sh --prefix \"${PREFIX}\" --restore"
 fi

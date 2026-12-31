@@ -268,18 +268,11 @@ def _elapsed_enough(proc: subprocess.Popen[str]) -> bool:
 @pytest.mark.skipif(
     not os.path.exists("/dev/full"), reason="Linux's always-full device"
 )
-def test_a_full_disk_is_a_failure():
-    """Every write is refused, and the exit used to say 0."""
+@pytest.mark.parametrize("length", [["--count", "100000"], ["--continuous"]])
+def test_a_full_disk_is_a_failure(length):
+    """Every write is refused. The exit said 0, or never came."""
     run = subprocess.run(
-        [
-            str(WFMGEN),
-            "--type",
-            "tone",
-            "--count",
-            "100000",
-            "-o",
-            "/dev/full",
-        ],
+        [str(WFMGEN), "--type", "tone", *length, "-o", "/dev/full"],
         capture_output=True,
         text=True,
         timeout=STARTUP_DEADLINE_S,

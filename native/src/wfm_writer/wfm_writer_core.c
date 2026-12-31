@@ -501,6 +501,8 @@ pipe_write (dp_wfm_writer_state_t *w, const uint8_t *p, size_t n)
   const int slice = (int)dp_interrupt_latency_ms ();
   int64_t   asked = 0, end = 0;
   size_t    done = 0;
+  if (n && w->cut)
+    w->cut = CUT_LOST; /* the caller went on after the stop: tell it */
   while (done < n && !w->cut)
     {
       const ssize_t took = write (fd, p + done, n - done);

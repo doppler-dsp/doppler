@@ -213,17 +213,17 @@ _CLOSE_RACE = textwrap.dedent(
 def test_close_from_another_thread_cannot_free_a_running_write():
     """A stopper thread's `close()` must not break a recorder's `write()`.
 
-    With the GIL held across `write()` the stopper simply waits, so the block
+    `write()` runs without the GIL, and `close()` waits for it, so the block
     lands whole (or, if `close()` won the race, `write()` is refused with a
-    `RuntimeError` and nothing is written). With the GIL released, `close()`
-    frees the handle under the running kernel and the child crashes or
-    corrupts the heap.
+    `RuntimeError` and nothing is written). A `close()` that did not wait
+    would free the handle under the running kernel, and the child would crash
+    or corrupt the heap.
 
     A block of 2**24 samples takes about 120 ms to write, so the 20 ms head
-    start the stopper gets puts `close()` well inside it whenever the GIL is
-    released. That makes the overlap near-certain, not guaranteed: it is a
-    stress test of a race, not a proof, and it asserts that the child neither
-    crashes nor leaves a short or oversized capture, over several rounds.
+    start the stopper gets puts `close()` well inside it. That makes the
+    overlap near-certain, not guaranteed: it is a stress test of a race, not
+    a proof, and it asserts that the child neither crashes nor leaves a short
+    or oversized capture, over several rounds.
     """
     out = subprocess.run(
         [sys.executable, "-c", _CLOSE_RACE, str(1 << 24), "6"],

@@ -146,6 +146,11 @@ def press_ctrl_c(
         import termios
 
         master, slave = pty.openpty()
+        # No echo: nobody reads the terminal, and on macOS a program cannot
+        # finish exiting while its "^C" is still there to be read.
+        mode = termios.tcgetattr(slave)
+        mode[3] &= ~termios.ECHO
+        termios.tcsetattr(slave, termios.TCSANOW, mode)
 
         def take_the_terminal() -> None:
             os.setsid()

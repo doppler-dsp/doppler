@@ -1,19 +1,24 @@
 """ctrl_c_demo.py -- doppler at full speed, until you press Ctrl+C.
 
-    python ctrl_c_demo.py                  # ten 415 receivers
-    python ctrl_c_demo.py stdout | wc -c   # samples into a pipe
-    python ctrl_c_demo.py disk             # captures of 1 GB, over and over
-    python ctrl_c_demo.py record           # a paced signal into a file
-    python ctrl_c_demo.py follow           # reads that file as it grows
-    python ctrl_c_demo.py send             # over NATS, as fast as it goes
-    python ctrl_c_demo.py receive          # and takes them again
-    python ctrl_c_demo.py request          # asks, and waits for the reply
-    python ctrl_c_demo.py reply            # answers
+    python ctrl_c_demo.py            # ten 415 receivers
+    python ctrl_c_demo.py disk       # captures of 1 GB, over and over
+    python ctrl_c_demo.py record     # a paced signal into a file
+    python ctrl_c_demo.py follow     # reads that file as it grows
+    python ctrl_c_demo.py send       # over NATS, as fast as it goes
+    python ctrl_c_demo.py receive    # and takes them again
+    python ctrl_c_demo.py request    # asks, and waits for the reply
+    python ctrl_c_demo.py reply      # answers
+
+Samples into a pipe, on Linux and macOS, and in PowerShell:
+
+    python ctrl_c_demo.py stdout | cat > /dev/null
+    python ctrl_c_demo.py stdout | Out-Null
 
 Start a pair in two windows, or one without the other, and stop whichever you
 like. The last four need a NATS server on this machine: `nats-server -js`.
 """
 
+import errno
 import os
 import sys
 import time
@@ -66,9 +71,16 @@ def receivers():
 
 def stdout():
     tone = Synth(type="tone", fs=FS, freq=1e3)
-    while True:
-        sys.stdout.buffer.write(tone.steps(BLOCK))
-        yield BLOCK
+    try:
+        # Unbuffered: nothing is left to write when the program ends.
+        with open(sys.stdout.fileno(), "wb", 0, closefd=False) as pipe:
+            while True:
+                yield pipe.write(tone.steps(BLOCK)) // 8
+    except OSError as why:
+        if why.errno == errno.ENOSPC:
+            raise
+        # The reader has ended. A Ctrl+C that ended it arrives here too.
+        time.sleep(0.5)
 
 
 def save(capture, block):
@@ -155,18 +167,19 @@ if name not in work:
 
 # The status goes to stderr: stdout is for samples.
 start = time.monotonic()
-total = 0
+total = shown = 0
 try:
     print("Press Ctrl+C to exit.", file=sys.stderr)
     for n in work[name]():
         total += n
-        rate = total / (time.monotonic() - start) / 1e6
-        status = f"\r{total / 1e6:10.0f} MSa  {rate:7.1f} MSa/s"
-        print(status, end="", file=sys.stderr)
+        now = time.monotonic()
+        if now - shown > 0.25:  # seconds
+            shown = now
+            rate = total / (now - start) / 1e6
+            status = f"\r{total / 1e6:10.0f} MSa  {rate:7.1f} MSa/s"
+            print(status, end="", file=sys.stderr)
 except KeyboardInterrupt:
     print("\nStopped.", file=sys.stderr)
-except BrokenPipeError:  # the program that reads our stdout has ended
-    os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 except (OSError, RuntimeError) as why:  # no server, or a full disk
     # The first one: closing the file that is not complete adds its own.
     sys.exit(f"\n{why.__context__ or why}")

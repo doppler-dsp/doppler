@@ -32,6 +32,10 @@ to disk, a paced recording and its reader, and both halves of a send and of a
 request. Press Ctrl+C whenever you like. The last four need a NATS server on this
 machine ([run one](../install/broker.md)).
 
+The C program links doppler's stream library: the line that builds it on Linux
+and macOS is at its top, and on Windows it is `doppler::stream` in
+[CMake](../install/c.md#cmake-find_package).
+
 === "Python"
 
     <!-- docs-snippet: skip=runs until Ctrl+C; src/doppler/interrupt/tests/test_ctrl_c.py starts each job and presses once -->
@@ -53,6 +57,14 @@ machine ([run one](../install/broker.md)).
 **A pipe whose reader is only slow.** The reader has half a second to take
 the samples under way. What it has not taken by then is lost, and so is
 everything after it.
+
+**`wfmgen` into a program that neither reads nor ends**, in two cases. Closing
+that program ends `wfmgen` too.
+
+- On Linux, `wfmgen` runs as another user than the one whose pipe it writes to,
+    as under `sudo -u`: it goes on waiting.
+- On macOS, a press in the instant before a write that then blocks is lost:
+    press again.
 
 **Closing a socket.** `close()` gives a server that has stopped reading one
 second, then warns and returns. It ends by itself, and that second is what

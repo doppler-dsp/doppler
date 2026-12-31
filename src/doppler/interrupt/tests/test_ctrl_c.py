@@ -655,6 +655,67 @@ def test_one_press_ends_the_demo(face, mode, tmp_path):
         assert 0 <= path.stat().st_size - 512 - 8 * n < 512
 
 
+#: Runs a program and presses Ctrl+C on it at the first line that it runs
+#: while it handles an OSError: a pipe that has lost its reader gives EPIPE,
+#: and on Windows EINVAL too.
+_PRESS_IN_THE_HANDLER = """
+import runpy, signal, sys
+
+def trace(frame, event, arg):
+    if frame.f_code.co_filename != sys.argv[0]:
+        return None
+    if event == "line" and isinstance(sys.exc_info()[1], OSError):
+        sys.settrace(None)
+        signal.raise_signal(signal.SIGINT)
+    return trace
+
+del sys.argv[0]
+sys.settrace(trace)
+runpy.run_path(sys.argv[0], run_name="__main__")
+"""
+
+
+# One press reaches both ends of `stdout | cat`, and cat may go first.
+@pytest.mark.examples
+def test_the_demo_when_the_press_ends_its_reader_first(tmp_path):
+    demo = subprocess.Popen(
+        [sys.executable, "-c", _PRESS_IN_THE_HANDLER, str(_DEMO), "stdout"],
+        cwd=tmp_path,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        **(own_console() if sys.platform == "win32" else {}),
+    )
+    demo.stdout.close()
+    _, said = demo.communicate(timeout=60)
+    assert demo.returncode == 0, said
+    assert said.endswith("\nStopped.\n")
+    assert "Traceback" not in said
+
+
+@pytest.mark.examples
+@pytest.mark.parametrize("face", ["Python", "C"])
+def test_the_demo_when_its_reader_ends(face, tmp_path):
+    demo = subprocess.Popen(
+        _demo(face, "stdout"),
+        cwd=tmp_path,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    demo.stdout.buffer.read(1 << 20)
+    demo.stdout.close()
+    _, said = demo.communicate(timeout=60)
+    status = demo.returncode
+    # In C on POSIX, SIGPIPE ends it, as it ends any program in a pipe.
+    assert status == 0 or (face == "C" and status == -signal.SIGPIPE), said
+    assert re.fullmatch(
+        r"Press Ctrl\+C to exit\.\s+([\d.]+ MSa(/s)?\s*)*", said
+    )
+
+
 @pytest.mark.examples
 @pytest.mark.examples_wallclock
 @pytest.mark.parametrize("face", ["Python", "C"])

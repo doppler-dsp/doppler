@@ -6,6 +6,7 @@ That Ctrl+C ends its wait is in ``doppler/interrupt/tests/test_ctrl_c.py``.
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -66,6 +67,38 @@ def test_a_stop_that_raises_nothing_makes_close_say_so(tmp_path):
     finally:
         stop.resume()
         os.close(frozen)
+
+
+def test_going_on_after_ctrl_c_makes_close_say_so(tmp_path):
+    """The press is caught and the reader is back: the gap is still told."""
+    pipe = tmp_path / "pipe"
+    os.mkfifo(pipe)
+    code = """
+import os, signal, sys, threading
+import numpy as np
+from doppler.wfm import Writer
+fd = os.open(sys.argv[1], os.O_RDWR)
+x = np.zeros(100_000, np.complex64)
+w = Writer(sys.argv[1], 1e6)
+threading.Timer(0.2, os.kill, (os.getpid(), signal.SIGINT)).start()
+try:
+    w.write(x)
+except KeyboardInterrupt:
+    print("pressed")
+os.read(fd, 1 << 20)
+print(w.write(x[:8]))
+try:
+    w.close()
+except OSError:
+    print("told")
+"""
+    run = subprocess.run(
+        [sys.executable, "-c", code, pipe],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert run.stdout.split() == ["pressed", "0", "told"], run.stderr
 
 
 def test_a_stop_from_before_the_open_ends_it(tmp_path):

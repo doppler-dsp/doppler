@@ -654,16 +654,13 @@ is_hcb_keyword (const char *tag)
    only difference between mode 'C' and mode 'S' is how many of them there
    are -- a second switch for the scalar case would be the same five
    encodings written twice, and the two copies would drift. */
-static size_t
-write_binary (dp_wfm_writer_state_t *w, const float _Complex *iq, size_t n)
+/* The samples in the wire's type, into w->buf. `k` is a constant in each call:
+   a loop that chose the type at every sample ran up to 1.5 times slower or
+   faster by where the linker put it. */
+static JM_FORCEINLINE void
+convert (dp_wfm_writer_state_t *w, const float _Complex *iq, size_t n, int k,
+         unsigned comps, size_t be, float fs)
 {
-  const int      k     = KIND[w->stype];
-  const size_t   elem  = ELEM[k];
-  const size_t   be    = w->be;
-  const unsigned comps = stype_comps (w->stype);
-  const float    fs    = wire_scale (w);
-  if (grow (w, n * comps * elem))
-    return 0;
   uint8_t *p = w->buf;
   for (size_t i = 0; i < n; i++)
     {
@@ -704,6 +701,36 @@ write_binary (dp_wfm_writer_state_t *w, const float _Complex *iq, size_t n)
               break;
             }
           }
+    }
+}
+
+static size_t
+write_binary (dp_wfm_writer_state_t *w, const float _Complex *iq, size_t n)
+{
+  const int      k     = KIND[w->stype];
+  const size_t   elem  = ELEM[k];
+  const size_t   be    = w->be;
+  const unsigned comps = stype_comps (w->stype);
+  const float    fs    = wire_scale (w);
+  if (grow (w, n * comps * elem))
+    return 0;
+  switch (k)
+    {
+    case EK_F32:
+      convert (w, iq, n, EK_F32, comps, be, fs);
+      break;
+    case EK_F64:
+      convert (w, iq, n, EK_F64, comps, be, fs);
+      break;
+    case EK_I32:
+      convert (w, iq, n, EK_I32, comps, be, fs);
+      break;
+    case EK_I16:
+      convert (w, iq, n, EK_I16, comps, be, fs);
+      break;
+    default:
+      convert (w, iq, n, EK_I8, comps, be, fs);
+      break;
     }
   const size_t stride = comps * elem;
   size_t       bytes  = n * stride;

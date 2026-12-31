@@ -662,7 +662,7 @@ LINT_TOOLS   = conflict ruff ruff-format mdformat clang-format \
                pipefail-readers \
                header-example-arity \
                wfm-enum-tables fmod-fold lgamma-reentrant full-scale \
-               bench-timer bare-libm gnu-flags workflow-tag-triggers \
+               bench-timer bare-libm stop-handler gnu-flags workflow-tag-triggers \
                version-literals text-encoding cmake-script-policy \
                test-registration \
                complex-include \
@@ -899,6 +899,12 @@ LINT_tlm-name-join = $(UV) run python scripts/check_tlm_name_join.py
 # doppler's own CMake project by DERIVING the owning project(), because a
 # separate project in the tree never sees DP_MATH_LIBRARY.
 LINT_bare-libm = $(UV) run python scripts/check_bare_libm.py
+
+# One place installs a handler for Ctrl+C and the other stop signals,
+# native/src/dp_interrupt.c: a second one either swallows the signal, and a
+# blocked wait never ends, or is replaced and never runs. Read are the library,
+# the examples and the docs' code. No exceptions file.
+LINT_stop-handler = $(UV) run python scripts/check_stop_handler.py
 
 # A GCC-style flag in target_compile_options() is silently dropped by
 # clang-cl; dp_gnu_compile_options() spells it for either driver (#1360).

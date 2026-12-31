@@ -2372,7 +2372,10 @@ def characterise(
         "and 4 dB, from at most forty tried. One draw's return varies by "
         "tens of milliseconds, so read section 2.3's against the last two "
         "columns, whose times are from the signal's return. Printed, not "
-        "asserted (doppler#3157)."
+        "asserted (doppler#3157). These values, the loss of S3 and S4 in "
+        "section 2.7 and the errors in section 2.8 are taken again for "
+        "v0.96.0, for the first time since before v0.95.0. They differ from "
+        "the record before, and v0.95.0 gives the same as v0.96.0."
     )
     R.md()
     rows = []
@@ -3268,7 +3271,9 @@ def section_rate(hold: Rows, past: Rows, slope: Rows, third: Rows) -> None:
         "a refine and the start without one. A start has all five flags up "
         "within "
         f"{RATE_START_S:g} s; a slip is a half turn of the carrier after "
-        "that. Run on "
+        "that. `locked` includes that the timing's rate has settled closely "
+        "enough to carry over the frame's gap, as for a 415 user. Data from "
+        "before 5a95484cc were taken without a gap and lock earlier. Run on "
         + RATE_PROVENANCE.read_text(encoding="utf-8").strip()
         + "."
     )

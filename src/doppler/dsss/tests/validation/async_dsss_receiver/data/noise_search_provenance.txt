@@ -1,1 +1,1 @@
-Cortex-X925 at d42678729, with the harness as this file's commit has it
+Intel(R) Core(TM) Ultra X7 358H at 80c2e8f5c

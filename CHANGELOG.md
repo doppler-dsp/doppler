@@ -13,6 +13,635 @@ ______________________________________________________________________
 
 ## [Unreleased]
 
+## [0.96.0] - 2026-12-31
+
+### Breaking
+
+- **`AsyncDsssReceiver` and `AsyncDsssPool` default to the CCSDS 415 link, and
+    an old call can lock later without an error.** What a call leaves out was a
+    signal of 55 dB-Hz; it is now 4 dB of Es/N0. Name what your link has, or
+    take [the old defaults from the guide](docs/guide/dsss-receivers.md#from-a-window-to-a-frame).
+    `frame` replaces `code_only_s`; in C three arguments are new at the end. If
+    the frame has a gap, the timing must settle closely enough to carry over
+    it: `locked` rises 0.04 to 0.13 s later at 415's rates. The symbols can
+    turn over once, when the gap decides their sign: read `polarity_known`
+    ([#4191](https://github.com/doppler-dsp/doppler/issues/4191),
+    [#4214](https://github.com/doppler-dsp/doppler/issues/4214)).
+
+- **`Ccsds415Receiver` and `Ccsds415Pool` ask only for what varies on their
+    link.** `symbol_rate` is new, `fade_hold_s` and `refine` are filled in, and
+    arguments given by position have moved: name them. For other settings build
+    `AsyncDsssReceiver` or `AsyncDsssPool`. In C, `sample_rate, symbol_rate`
+    now follow `carrier_freq_hz`
+    ([before and after](docs/guide/dsss-receivers.md#from-a-window-to-a-frame),
+    [#4267](https://github.com/doppler-dsp/doppler/issues/4267)).
+
+- **One stop ends `read_follow()`; `Reader.follow_grace_ms` is gone.** It kept
+    waiting for the writer to close after the first Ctrl+C, and a second one
+    ended it. Delete the line that sets `follow_grace_ms`; to read a tail that
+    is written after the stop, call `resume()` and read again.
+    `Interrupt.interrupted()` is 0 or 1 now, and no longer counts to 2. In C the
+    same holds for `dp_wfm_reader_set_follow_grace_ms()`,
+    `dp_wfm_reader_get_follow_grace_ms()` and `dp_interrupted()`
+    ([#4269](https://github.com/doppler-dsp/doppler/issues/4269)).
+
+- **`execute_max_out()` of `RateConverter`, `MatchedRateConverter` and
+    `Resampler` takes the block's length** and returns the room that block
+    needs; before, it answered for 65,536 samples whatever the block. Python
+    changes the same way
+    ([#2660](https://github.com/doppler-dsp/doppler/issues/2660)):
+
+    ```c
+    cap = dp_RateConverter_execute_max_out (rc);        /* before */
+    cap = dp_RateConverter_execute_max_out (rc, x_len); /* after */
+    ```
+
+- **The size calls of `execute_ctrl()` take the block's length and the
+    control**, on `RateConverter`, `Resampler`, `DDC`, `Ddcr` and their
+    matched forms; those of `execute_ctrl_push()` take the control
+    ([#2660](https://github.com/doppler-dsp/doppler/issues/2660)):
+    `dp_RateConverter_execute_ctrl_max_out (rc)` is now
+    `dp_RateConverter_execute_ctrl_max_out (rc, x_len, ctrl)`. `Resampler`
+    takes one control a sample and answers with the room at the largest: one
+    high control in a block, and an `out=` has to hold the whole block at
+    that rate. `DP_RESAMPLER_MAX_OUT` is removed.
+
+- **`dp_frame_add_stage_over()` takes the rate of a convolutional stage.** Two
+    arguments came at the end, `emit_num` and `emit_den`: pass 2 and 1 for
+    rate 1/2, and 0 and 0 for any other stage. In Python they are optional, and
+    calls you have go on as they are
+    ([#4224](https://github.com/doppler-dsp/doppler/issues/4224)).
+
+- **A state saved by an earlier version is refused** by `AsyncDsssReceiver`,
+    `AsyncDsssPool`, `Ccsds415Receiver` and `Ccsds415Pool`. The saved state now
+    also holds where the last symbols sit on the input, the frames under way
+    and their counts
+    ([#4214](https://github.com/doppler-dsp/doppler/issues/4214)), and the
+    `fade_hold_s` in force. A state from a receiver built with another
+    `frame` is refused too.
+
+- **The rows of `DsssBurstReceiver.events()` have five more fields**:
+    `checked`, `units`, `ok`, `corrected` and `symbols`. Code that writes the
+    row type out, or reads each field's name from the receiver as well, has to
+    pick the fields it wants by name
+    ([#4226](https://github.com/doppler-dsp/doppler/issues/4226)).
+
+- **`DsssBurstReceiver`'s `frame_valid` is the frame's own `check()`.** It was
+    0 for a good frame whose CRC is under a randomizer, for one a
+    Reed-Solomon code had repaired, and for any frame with a code and no CRC,
+    and the receiver then searched inside that burst again. A frame that
+    nothing checks is still not valid
+    ([#4226](https://github.com/doppler-dsp/doppler/issues/4226)).
+
+- **The 415 symbol rate is an argument, and `DP_CCSDS_415_SYM` is now
+    `DP_CCSDS_415_SYM_TEST`.** 3,000 symbols a second is the rate the 415
+    receiver is tested at, not a number of the standard. In C,
+    `dp_ccsds_415_point()`, `dp_ccsds_415_cn0()`, `dp_ccsds415_point()` and
+    `dp_ccsds415_cn0()` take `symbol_rate` last, and the macro is
+    `DP_CCSDS_415_RX_FC_MIN (symbol_rate)`; give `DP_CCSDS_415_SYM_TEST` for
+    what you had. In Python the argument is optional
+    ([#4220](https://github.com/doppler-dsp/doppler/issues/4220)).
+
+- **`dp_ccsds_tm_asm_find()` is gone**, with `dp_ccsds_tm_asm_hit_t`. For a
+    stream of decoded bits take a frame reader (`dp_frame_reader_create()`): it
+    finds the marker in either polarity and gives out each good frame. For the
+    marker alone, `dp_syncword_search()` takes the bits
+    `dp_ccsds_tm_asm_bits()` gives. Python never had it
+    ([#4224](https://github.com/doppler-dsp/doppler/issues/4224)).
+
+- **`dp_ccsds_tm_frame_decode()` is gone**, with `dp_ccsds_tm_frame_rx_t`. Call
+    `dp_wfm_frame_check()` with `dp_ccsds_tm_frame_describe()` and
+    `dp_ccsds_tm_frame_ops()`. **It repairs your bits in place**: copy them
+    first if you need them as received. Read the field `"frame"` with
+    `dp_wfm_frame_desc_field_bits()`: bits, one a byte, not packed octets.
+    Without a Reed-Solomon code the check returns -1, "nothing verifies it",
+    which is no error; the old call returned the length. A frame reader only
+    counts a bad frame, where the old call returned it. Python never had it
+    ([#4224](https://github.com/doppler-dsp/doppler/issues/4224)).
+
+- **`dp_ccsds_tm_frame_encode()` is gone.** Call `dp_wfm_frame_assemble()` with
+    `dp_ccsds_tm_frame_describe()` and `dp_ccsds_tm_frame_ops()`. The frame goes
+    in as **bits, one a byte**, most significant first, not packed octets; the
+    description points at them, so keep them. For a stream, give your one
+    `dp_conv_enc_t` to `dp_ccsds_tm_frame_ops()`: with `NULL` every frame
+    restarts the convolutional code, which nothing reports. The symbols are the
+    same, and 0 still means refused with nothing written, but a coding the
+    standard has not is now refused by the describe call, with -1. A frame costs
+    about 1 % more, or 9 ns with no coding at all. Python never had it ([#4224](https://github.com/doppler-dsp/doppler/issues/4224)).
+
+- **`find_package(doppler 0.95)` refuses an installed 0.96.** CMake accepted
+    every later 0.x, and the build then failed on a function whose arguments
+    had changed. From 0.96 on it takes only the minor version you ask for, with
+    any later patch, and the refusal names both versions. Raise the number in
+    your `CMakeLists.txt` when you upgrade
+    ([#4242](https://github.com/doppler-dsp/doppler/issues/4242)).
+
+- **Thirteen constructors raise `ValueError` where they raised
+    `MemoryError`**, and say what to give: `ADC`, `CIC`, `ToneMeasure`,
+    `NPRMeasure`, `IMDMeasure`, `FFT`, `FFT2D`, `PN`, `Gold`, `Specan`,
+    `CarrierAcquisition`, `MovingAverage` and `PolynomialPhaseEstimator`. An
+    `except MemoryError` around a wrong argument has to become
+    `except ValueError`
+    ([#4255](https://github.com/doppler-dsp/doppler/issues/4255)).
+
+- **`dp_doppler_channel_execute_max_out()` takes the block's length** and
+    returns the room the next call needs; before, it answered for 65,536
+    samples whatever the block. `DopplerChannel.execute_max_out()` changes the
+    same way, and the macro `DP_DOPPLER_CHANNEL_MAX_BLOCK` is removed: give a
+    call as many samples as you have
+    ([#4271](https://github.com/doppler-dsp/doppler/issues/4271)):
+
+    ```c
+    cap = dp_doppler_channel_execute_max_out (ch);        /* before */
+    cap = dp_doppler_channel_execute_max_out (ch, x_len); /* after */
+    ```
+
+- **`MpskReceiverR.bits_max_out()` takes the block's length** and returns the
+    room `bits()` needs for it, as `MpskReceiver` does; before, it returned 0
+    ([#4272](https://github.com/doppler-dsp/doppler/issues/4272)):
+
+    ```c
+    dp_mpsk_receiver_bits_real_max_out (rx);        /* before */
+    dp_mpsk_receiver_bits_real_max_out (rx, x_len); /* after */
+    ```
+
+- **In C, `dp_req_recv()` returns `DP_ERR_NO_REPLIER` when nobody replies**,
+    where it returned `DP_ERR_RECV`; `dp_req_recv_signal()` as well. A program
+    that compares with `DP_ERR_RECV` to find that case has to compare with the
+    new code. In Python it stays a `RuntimeError`
+    ([#4269](https://github.com/doppler-dsp/doppler/issues/4269)).
+
+- **A frame with nothing to verify it no longer passes `check()`.** With a
+    randomizer or an interleaver and neither a CRC nor an outer code,
+    `FrameDesc.check()` passed any bits at all, noise included. Those two
+    stages are still undone, and now count no units: `passed` is 0, `units`
+    is 0, and `dp_wfm_frame_check()` returns -1. A CCSDS telemetry frame at
+    depth 5 with a randomizer reports 5 units, its codewords, where it
+    reported 6. `units == 0` says nothing verified the frame; `checked` counts
+    the stages undone
+    ([#4223](https://github.com/doppler-dsp/doppler/issues/4223)).
+
+- **`BerInterval` is now `RateInterval`**, in C `dp_ber_interval_t` is
+    `dp_rate_interval_t`. It is what every error rate comes back as, a frame's
+    as well as a bit's. The fields and the functions that return it are the
+    same, and there is no alias
+    ([#4236](https://github.com/doppler-dsp/doppler/issues/4236)).
+
+### Added
+
+- **BCH as a stage of a frame description, with the CCSDS 231.0-B-4 uplink
+    frame.** `STAGE_BCH` codes a span in place and corrects one wrong bit in
+    each codeword on the way back; `check()` reports the codewords and how many
+    had a bit corrected. In C, `dp_ccsds_tc_frame_describe()` writes a whole
+    transmission: start sequence, CRC, the uplink's randomizer, codewords and
+    tail. `FrameReader` finds and reads such frames. See
+    [the guide](docs/guide/channel-coding.md#bch-one-bit-error-or-only-the-news-of-it)
+    ([#4218](https://github.com/doppler-dsp/doppler/issues/4218)).
+
+- **BCH coding that corrects a single bit error.** `doppler.coding.Bch()` is the
+    code of CCSDS 231.0-B-4: 56 bits into 64, one wrong bit in a codeword
+    corrected, or errors only detected. Another code of this kind is its
+    polynomial and three more numbers. See
+    [the guide](docs/guide/channel-coding.md#bch-one-bit-error-or-only-the-news-of-it)
+    ([#4218](https://github.com/doppler-dsp/doppler/issues/4218)).
+
+- **Each row of `DsssBurstReceiver.events()` says how hard the frame's code
+    had to work:** `checked`, `units`, `ok`, `corrected` and `symbols`, as
+    `FrameDesc.check()` counts them. `symbols` climbs before frames are lost
+    ([DSSS Receivers](https://doppler-dsp.github.io/doppler/guide/dsss-receivers/),
+    [#4226](https://github.com/doppler-dsp/doppler/issues/4226)). In C,
+    `dp_wfm_frame_rx_total()` sums one frame's counts over its stages.
+
+- **The CCSDS 415 Gold code's numbers have names.** A C program gives
+    `dp_gold_create()` the point's generator as `DP_CCSDS_415_GOLD_*`, with the
+    test code's own start value in `DP_CCSDS_415_GOLD_SEED_A_TEST`
+    ([#4212](https://github.com/doppler-dsp/doppler/issues/4212)).
+
+- **`doppler.wfm.Ccsds415Frame` is one CCSDS 415.1-B-1 period from Python
+    (#3312).** It holds the description the C function builds, so `bits(data)`,
+    `crc_ok()`, `check()` and the field reads use one layout, and a source takes
+    it as `frame=`. In C: `dp_frame_create_ccsds415()` and
+    `dp_frame_bits_data()`.
+
+- **One shared CCSDS 415 frame description for receivers.**
+    `dp_ccsds_415_frame_default()` returns it: there is nothing to build, free
+    or check, and it reads frames of every length
+    ([#4214](https://github.com/doppler-dsp/doppler/issues/4214)).
+
+- **A guide to working through large data in chunks.** One loop for a
+    recording or a signal of any length, the proof that the split changes no
+    bit, and how large a chunk should be, which `make bench-chunk-size` prints.
+    See [the guide](docs/guide/chunking.md)
+    ([#4266](https://github.com/doppler-dsp/doppler/issues/4266)).
+
+- **A C++ program owns a library object in one line.** With
+    `<doppler/dp_own.hpp>`, `DP_OWN (pn, create_mls) (0, 1, 15, DP_PN_GALOIS)`
+    is a `std::unique_ptr` that frees the object, and a refusal is an
+    exception with the library's reason in it. See
+    [the install page](docs/install/c.md#from-c)
+    ([#4253](https://github.com/doppler-dsp/doppler/issues/4253)).
+
+- **A frame description can hold its own length.**
+    `FrameDesc.set_count("length", "version", "fecf", unit_bits=8, offset=-1)`
+    makes a field the count of others. It is filled when the frame is built,
+    ahead of a CRC that covers it. The CCSDS 415.1-B-1 description uses it, and
+    its bits are the same as before. A scene file says it with `count_first`,
+    `count_fields`, `count_unit` and `count_offset`
+    ([#4214](https://github.com/doppler-dsp/doppler/issues/4214)).
+
+- **A frame description's gap and its data field, asked in C.**
+    `dp_wfm_frame_desc_gap()` gives the bits of zeros a frame opens with when
+    no stage covers them, and `dp_wfm_frame_desc_data_field()` the field a
+    data source fills and how many bits one frame takes
+    ([#4214](https://github.com/doppler-dsp/doppler/issues/4214)).
+
+- **A frame description tells a receiver what to look for.**
+    `FrameDesc.set_marker()` names the field a frame is found by, where no
+    stage tells it, and `FrameDesc.set_fixed()` marks a field that has the
+    same bits in every frame (`dp_wfm_frame_set_marker()` and
+    `dp_wfm_frame_set_fixed()` in C). A scene file says them with `marker`
+    and `fixed`
+    ([#4214](https://github.com/doppler-dsp/doppler/issues/4214)).
+
+- **`FrameReader` takes a stream of bits and gives you the frames in it.**
+    Give it the frame's description and push bits as they come. Each frame
+    comes out with its last bit, whatever its length, in either sign, with its
+    codes undone and its check made. No search, no length and no block size
+    to pick. It counts good and bad frames on the way, for `fer()`
+    ([Reading Frames](https://doppler-dsp.github.io/doppler/guide/reading-frames/),
+    [#4214](https://github.com/doppler-dsp/doppler/issues/4214)).
+
+- **Hamming codes by their number of parity bits.** `doppler.coding.Hamming()`
+    is the (7,4) code and `Hamming(parity=4)` the (15,11); `n` shortens one. It
+    is `Bch` with the generator filled in. See
+    [the guide](docs/guide/channel-coding.md#hamming-bch-from-its-number-of-parity-bits)
+    ([#4238](https://github.com/doppler-dsp/doppler/issues/4238)).
+
+- **The DSSS guide says how long a receiver pool takes to hold a satellite.**
+    Several strong signals at one Doppler can hide a weak one for some seconds,
+    and the guide now has the measured share held within 1, 5 and 20 seconds, by
+    signal level. `make pool-wait-count` counts it again over drawn moments of
+    the Starlink scene, and `make pool-wait-table` writes the table.
+
+- **Random bytes and whole numbers for test data.** `random_bytes(n, seed)`
+    and `random_ints(n, low, high, seed)` in `doppler.util`, and
+    `dp_random_bytes()` and `dp_random_ints()` in C, give the same data for a
+    seed in either language on every machine
+    ([Random test data](docs/guide/test-data.md);
+    [#4240](https://github.com/doppler-dsp/doppler/issues/4240)).
+
+- **`Reader.stream()`: a recording in chunks, with one `for` loop.** Chunks of
+    65,536 samples, however long the file is; `follow=True` goes on with a file
+    that is still being written. In C, `DP_STREAM_BLOCK` is the same size
+    ([#4268](https://github.com/doppler-dsp/doppler/issues/4268),
+    [the guide](docs/guide/chunking.md)).
+
+- **`end()` on `AsyncDsssReceiver`, `AsyncDsssPool` and the `Ccsds415`
+    classes: the recording is over.** A frame that ends with the recording
+    comes out, instead of staying in the receiver, and one that failed its
+    check is counted. One the recording stops in is in no count. So
+    `good_frames`, `bad_frames` and `fer()` are final. Read `frames()` once more after it
+    ([Reading Frames](https://doppler-dsp.github.io/doppler/guide/reading-frames/#frames-straight-from-a-receiver),
+    [#4214](https://github.com/doppler-dsp/doppler/issues/4214)).
+
+- **`AsyncDsssReceiver`, `AsyncDsssPool` and the `Ccsds415` classes read
+    frames themselves.** `frames()` gives each good frame, `frame_data()` and
+    `frame_bits()` its data and its bits, `good_frames`, `bad_frames` and
+    `fer()` the count and the frame error rate with its interval, and `enough`
+    says when that is known well enough. Every argument given at the create
+    reads back as a property
+    ([Reading Frames](https://doppler-dsp.github.io/doppler/guide/reading-frames/#frames-straight-from-a-receiver),
+    [#4214](https://github.com/doppler-dsp/doppler/issues/4214)).
+
+- **`SampleClock` works in a `with` statement.** Leaving the block closes the
+    clock, after an error too, as `Reader`, `Writer` and `Composer` do.
+
+- **How many errors a marker may have when every offset is searched.**
+    `dp_syncword_stream_errors()` reads the marker itself, so one that repeats
+    gets less than its length allows, and a run is refused.
+    `dp_syncword_marker_errors()` picks the tolerance for you: the
+    fewest errors at which a marker is found as surely as the CCSDS one
+    ([#4214](https://github.com/doppler-dsp/doppler/issues/4214)).
+
+### Changed
+
+- **The gallery page of the general `AsyncDsssReceiver` shows a link of your
+    own.** [Its example](https://doppler-dsp.github.io/doppler/gallery/async-dsss-own-link/),
+    in Python and in C, sets up every number a link that is not CCSDS 415 has to
+    give, and says when to change it. It takes the place of
+    `async_dsss_receiver_415_demo`; for the CCSDS 415 link use
+    `Ccsds415Receiver`. The old page's addresses lead to the new one.
+
+- **Examples and guides decide BPSK bits with `mpsk_demap(x, m=2)`.** They
+    had `(x.real < 0).astype(np.uint8)`. Two guides take the CCSDS 415.1-B-1
+    frame's gap from `ccsds415_point()`. A new check, `make user-first-check`,
+    holds what a new user meets first: short calls, named numbers, example
+    projects that CI builds and short examples
+    ([#4255](https://github.com/doppler-dsp/doppler/issues/4255)).
+
+- **The small-board example's `make bench` prints every rate in MSa/s**, the
+    transforms included, which were in Mbin/s
+    ([#4274](https://github.com/doppler-dsp/doppler/issues/4274)).
+
+- **[Run a NATS broker](docs/install/broker.md) has a Windows tab**, and
+    `make nats-up` says there to open a new PowerShell when the server was
+    installed from the current one
+    ([#3907](https://github.com/doppler-dsp/doppler/issues/3907)).
+
+- **The C++ 415 example is short enough to copy from, and runs on Windows
+    too.** Its README goes from an empty folder to a plot in one block, and
+    `./install-deps.sh` gets what is missing. `run.cpp` holds the receiver, its
+    telemetry and its frames; `make run` prints one table, `make tui` draws the
+    signal live ([on Linux](docs/example-projects/rpm-consumer/ccsds-415.md),
+    [on Windows](docs/example-projects/windows-consumer/ccsds-415.md),
+    [#4212](https://github.com/doppler-dsp/doppler/issues/4212),
+    [#4245](https://github.com/doppler-dsp/doppler/issues/4245)).
+
+- **`Composer.stream()` gives chunks of 65,536 samples, not 4,096.** With
+    `realtime` and no `block`, a chunk is 0.1 s of signal, at most 65,536
+    samples. Pass `block=4096` for the old size
+    ([#4268](https://github.com/doppler-dsp/doppler/issues/4268)).
+
+- **`Costas` runs faster at 16 samples a symbol than in v0.95.0:** 40 to 52 % in
+    a native build on AMD Zen 5 and on an Intel Core Ultra 7, and 13 to 26 % on
+    two ARM64 processors. The x86-64 wheels do not change. At one or two
+    samples a symbol it is up to 9 % slower on ARM64. A symbol can differ from
+    v0.95.0's by a rounding, about 1e-4 of the signal's level
+    ([#4202](https://github.com/doppler-dsp/doppler/issues/4202)).
+
+- **The CCSDS 415 examples read frames from the receiver itself.** The pool demo
+    and the pool scene count each emitter's good frames with `frames()` and
+    `frame_data()` in place of lining symbols up by hand, and
+    `ccsds415_frames.py` no longer searches for a marker.
+
+- **For contributors.** `make bench-pool` times the pool on two real moments;
+    the FFT benchmark takes a fortieth of the time, and its 256-point rows are
+    not comparable with v0.95.0's
+    ([#4274](https://github.com/doppler-dsp/doppler/issues/4274)). `make lint`
+    refuses a frame found by hand and counts each benchmark group's rows. The
+    pinned `nats-server` is 2.10.25, and Windows CI runs the `nats://` tests
+    ([#3907](https://github.com/doppler-dsp/doppler/issues/3907)).
+    `make cxx-headers-check` works with clang 23
+    ([#4261](https://github.com/doppler-dsp/doppler/issues/4261)).
+
+- **Everything about frames is on one page**,
+    [Frames](docs/design/frames.md): which call does what, the model, sending,
+    receiving, what is counted, and what is refused and why. It takes the place
+    of four design pages, whose addresses forward to it
+    ([#4259](https://github.com/doppler-dsp/doppler/issues/4259)).
+
+- **just-makeit pin 0.145.0 → 0.150.0.** A row of a record array reads its
+    fields with a dot as well, `reader.frames()[0].at`; `["at"]` works as
+    before, and is the way to a field whose name NumPy uses itself, like
+    `flags`. `doppler.wfm.RateInterval` and `doppler.ber.RateInterval` are
+    one class. `set_state()` with a blob of the wrong length says both
+    lengths and what may be the cause. Most methods called
+    after `close()` or `destroy()` name the class now, "Reader is closed" or
+    "DelayCf64 is destroyed"; some of `FFT`, `Synth` and telemetry still say
+    "destroyed" alone.
+
+- **A frame's literal fields are written faster**: `dp_wfm_seq_bits()` copies
+    many bits at a time, and the bits are the same. A sync marker and 1,784
+    payload bits take 0.053 us instead of 0.45 on x86
+    ([#4224](https://github.com/doppler-dsp/doppler/issues/4224)).
+
+- **One handler for Ctrl+C and the other stop signals.** Every C and Python
+    example, `doppler-fir` and the CCSDS 415 terminal display use doppler's own,
+    and a `SIGTERM` ends `doppler-fir` at once. New: `ctrl_c_demo`, nine jobs to
+    press Ctrl+C on ([guide](docs/guide/interrupt.md#try-it)).
+
+- **A search builds a code's sidelobe row only when a pick turns on it.** To
+    tell a second satellite from a stronger one's sidelobe, a pick built a row
+    of transforms, about half a millisecond, for every stronger peak that had
+    moved, and those made the pool's slowest steps. A ceiling on the sidelobe
+    now settles most peaks without one, and the picks are the same. The pool
+    makes the ceiling's table at create. A lone receiver makes it in the first
+    push that weighs a second peak: 1.7 to 3.5 ms, once
+    ([#3359](https://github.com/doppler-dsp/doppler/issues/3359)).
+
+- **`PN(length=9)` is a whole call.** In Python the seed is 1 unless you give
+    one. It was 0, which is never allowed, so leaving it out always failed. C
+    does not change ([#4255](https://github.com/doppler-dsp/doppler/issues/4255)).
+
+- **A pool with a receiver free costs up to a quarter less.** On two or more
+    threads the search runs beside the receivers instead of before them, and
+    before them, on workers of its own, only in the step where a dwell ends.
+    Results are the same to the byte. `threads` may now run one worker more
+    than there are receivers: the search is one more task
+    ([#3359](https://github.com/doppler-dsp/doppler/issues/3359)).
+
+- **`AsyncDsssReceiver` and `AsyncDsssPool` say in one sentence what is wrong.**
+    A refusal names the argument, the value you gave and what is taken instead,
+    where it used to list every rule. For a `cn0_dbhz` or a
+    `refine_max_error_db` it names a value that builds, where one is found quickly
+    ([#3275](https://github.com/doppler-dsp/doppler/issues/3275),
+    [#3980](https://github.com/doppler-dsp/doppler/issues/3980)).
+
+- **The UNO Q page shows doppler's building blocks, all in MSa/s**, from
+    converters to `RateConverter`, `FFT` and `FFT2D`, beside a desktop. The
+    table is drawn from a measurement anyone can repeat with
+    `make bench-board`, and `make docs-check` holds the page to it
+    ([#4274](https://github.com/doppler-dsp/doppler/issues/4274)).
+
+- **`SymbolSync` has run about 8 % slower on ARM64 since v0.95.0, and stays so.**
+    It has one loop, watched or not, so that attaching telemetry never changes
+    its output, and that is what the one loop costs there
+    ([#4202](https://github.com/doppler-dsp/doppler/issues/4202)).
+
+- **`Writer.write()` lets other Python threads run**, and refuses a second call
+    made meanwhile on the same `Writer` with `RuntimeError`. To a named pipe it
+    keeps nothing back, so the reader has every sample when it returns.
+
+### Fixed
+
+- **Creating an `AsyncDsssReceiver` takes as long as in v0.94.0 again.**
+    `create()` worked out its lock settings twice. At 415.1-B-1's rates a
+    receiver is 45 ms shorter and a pool of ten about 0.65 s
+    ([#4200](https://github.com/doppler-dsp/doppler/issues/4200)).
+
+- **A receding emitter's bursts decode when `DsssBurstReceiver` is given
+    `carrier_hz`.** It found them and returned no bits, and lost most bursts
+    with no Doppler too. `BurstDemod` also lost the last symbol at some code
+    lengths and sample rates. A `carrier_hz` not above the Doppler range
+    searched is now refused, and `min_gap` and `retain_span` grow by a few
+    samples ([#4225](https://github.com/doppler-dsp/doppler/issues/4225)).
+
+- **`DsssBurstReceiver` refuses a negative `carrier_hz`.** It was taken as no
+    carrier given, without a word
+    ([#4225](https://github.com/doppler-dsp/doppler/issues/4225)).
+
+- **A receiver copied from the C++ 415 example lets go of a lost signal.** The
+    example passed 0 for the fade hold, which keeps a signal for ever. The 415
+    receiver now holds for 0.3 s by itself: if you copied the call from an
+    earlier release, drop that argument
+    ([The project](docs/example-projects/rpm-consumer/ccsds-415.md),
+    [#4212](https://github.com/doppler-dsp/doppler/issues/4212)).
+
+- **One Ctrl+C ends a constructor that waits**, `StreamSink(...)` for its server
+    or `Reader(...)` for a pipe's writer, with `KeyboardInterrupt`. A stop from
+    code ends `Composer.stream(realtime=...)`, which ran on, and `realtime=1.0`
+    warns again that it is a rate, not a factor
+    ([#4268](https://github.com/doppler-dsp/doppler/issues/4268)).
+
+- **One Ctrl+C ends every doppler call that waits**, with `KeyboardInterrupt`
+    within a second: a receive, a send to a server that stopped reading, opening
+    a connection, a ring's `wait()`, `read_follow()`, a paced loop, a `Writer`
+    whose named pipe nobody reads, and `wfmgen` waiting for its data, for a server
+    or for the reader of a pipe. It needs no `Interrupt`. Before, most went
+    on, some for ever. What it does not cut short:
+    [Stopping a Run](https://doppler-dsp.github.io/doppler/guide/interrupt/)
+    ([#4269](https://github.com/doppler-dsp/doppler/issues/4269)).
+
+- **`DDC` and `MatchedDDC` return all of a block above rate 1.**
+    `DDC(0, 1.711).execute(x)` with 300,001 samples returned 300,001 of the
+    513,302 it owed, with no error. `execute_max_out()` now answers for the
+    rate, so below 1 it asks for less room than the input's length
+    ([#4104](https://github.com/doppler-dsp/doppler/issues/4104)).
+
+- **`Ddcr` and `MatchedDdcr` give the same bits however the input is cut, on
+    ARM64 too.** With a carrier set, a call whose halfband output was not a
+    multiple of four rounded a sample or two differently in the last bit, and
+    so did the one-sample call
+    ([#1896](https://github.com/doppler-dsp/doppler/issues/1896)).
+
+- **`DopplerChannel.execute()` returns all of a long block when the Doppler is
+    negative.** At -1,000 ppm a call with 300,001 samples returned 300,001 of
+    the 300,302 it owed, with no error. A block can have any length now, and
+    `DP_DOPPLER_CHANNEL_MAX_BLOCK` is gone. On Windows on ARM64 the output no
+    longer depends in its last bit on how the stream was cut into blocks
+    ([#4271](https://github.com/doppler-dsp/doppler/issues/4271)).
+
+- **`FrameDesc.bits()` says why it has no bits.** For a frame with an open data
+    field, or before `build()`, it gave an empty array and no error. Now it
+    raises `ValueError`: give the data to the source, `data=`, or call
+    `build()` first
+    ([#4248](https://github.com/doppler-dsp/doppler/issues/4248)).
+
+- **A frame description with a stage after its convolutional code is refused.**
+    It was accepted, and the frame came out with some of its coded bits
+    overwritten and no error. A description that does this now fails to build:
+    put the convolutional code last. A stage that covers nothing may still
+    follow it ([#4217](https://github.com/doppler-dsp/doppler/issues/4217)).
+
+- **A frame description on a continuous DSSS source is sent, not dropped
+    (#3083).** `frame=` beside `symbol_rate` was ignored without a word in C,
+    Python and scenes, and refused by `wfmgen`. Every face now sends the frames
+    one after another, each over the next chunk of the data source. Beside
+    `code_only_symbols`/`frame_symbols` it is refused when the description has
+    a gap of its own.
+
+- **A rate on a stage that works in place is refused.** `add_stage()` with
+    `emit_num` and `emit_den` on a randomizer or an interleaver was accepted,
+    and `bits()` returned uninitialized memory for part of the frame. Building
+    such a description now fails
+    ([#4219](https://github.com/doppler-dsp/doppler/issues/4219)).
+
+- **`FrameDesc.read_field_bits()` works before `build()`.** It was refused
+    with a message about a buffer, though `read_field()` worked
+    ([#4235](https://github.com/doppler-dsp/doppler/issues/4235)).
+
+- **`make install-deps` works on AlmaLinux 8 and the rest of the RHEL
+    family.** `ccache` and `patchelf` are in EPEL there, which is added first
+    now, and never on Fedora. The NATS download no longer needs a newer `curl`
+    than EL8's, nor the uv pin a Python (#4250).
+
+- **`RateConverter`, `MatchedRateConverter` and `Resampler` return all of a
+    long block above rate 1.** `RateConverter(1.711).execute(x)` with 300,001
+    samples returned 300,001 of the 513,302 it owed, with no error, and
+    `Resampler` stopped it there too, leaving `consumed` to say
+    so. Python's `execute()` now allocates what the block needs instead of
+    at least 65,536 samples
+    ([#2660](https://github.com/doppler-dsp/doppler/issues/2660),
+    [#4104](https://github.com/doppler-dsp/doppler/issues/4104)).
+
+- **`make` works where `python3` is older than 3.11, or missing.** On Ubuntu
+    22.04 (3.10) every goal began with a `tomli` traceback and left uv to pick
+    a Python by itself. The script that names the Python now runs on a newer
+    one from uv, and one line says so where there is no uv (#4249).
+
+- **`MpskReceiverR.bits()` returns every bit of a short call.** At `m=4` and
+    `m=8` a call of a few samples lost bits with no error: fed one sample at
+    a time, `m=8` gave a third of them. The output had one place per input
+    sample, and a symbol has two or three bits
+    ([#4272](https://github.com/doppler-dsp/doppler/issues/4272)).
+
+- **A request that nobody replies to says so.** `Requester.recv()` raised
+    "Receive error"; it now names the address and what to do: start the
+    `Replier` first, then send again. In C that is a code of its own,
+    `DP_ERR_NO_REPLIER`. A send whose server is gone says that too, instead of
+    "Insufficient Buffer"
+    ([#4269](https://github.com/doppler-dsp/doppler/issues/4269)).
+
+- **A refused allocation in the float FFT setup crashed `dp_fft_create`; it
+    now falls back.** Vendored pffft used its setup's two allocations
+    unchecked, so at a pffft length (a 5-smooth multiple of 16) a refused
+    one wrote through NULL; the two checks are backported from the
+    maintained fork, and the plan now takes the lane path or pocketfft's
+    ([#4209](https://github.com/doppler-dsp/doppler/issues/4209)).
+
+- **`dp_async_dsss_receiver_reset()` drops the signals a search-only receiver
+    found and nobody took.** After `dp_async_dsss_receiver_set_search_only()`,
+    `dp_async_dsss_receiver_take_picks()` could give out one from before the
+    reset. C only; the receiver pools took each one in time.
+
+- **On Windows, processes started together could get each other's replies.** Two
+    that opened their first connection in the same millisecond listened at the
+    same reply address. A `Requester` could then return the answer meant for the
+    other, and a `Push` could report a message as stored that was not. Reply
+    addresses now come from the system's random source, one per connection
+    ([#4277](https://github.com/doppler-dsp/doppler/issues/4277)).
+
+- **On AMD Zen 5, a native build's one-thread search is 5 to 6 % faster.**
+    The search's power surface now starts on a 64-byte boundary, where
+    `malloc` put it 16 bytes past one. Intel Core Ultra 7, ARM64 and the
+    wheels, which are not native builds, keep their speed
+    ([#4202](https://github.com/doppler-dsp/doppler/issues/4202)).
+
+- **`dp_correlator_sidelobe_ratio()` is right on the row at the wrap of the
+    Doppler axis.** A signal reported there can be at either end of the axis,
+    and the ratio took it to be past one end. On a deep search several tiles
+    wide it read far too high: 0.27 over a ratio of 0.07 in the new test. On a
+    search one tile wide it was at most 0.01 off
+    ([#3359](https://github.com/doppler-dsp/doppler/issues/3359)).
+
+- **`execute_ctrl()` returns all of a block whose control lifts the rate
+    above 1.** `RateConverter`, `DDC`, `Ddcr` and their matched forms stopped
+    at the input's length and lost the rest with no error; `Resampler`
+    stopped at 65,536 samples or the input's length, if larger. An `out=`
+    shorter than `execute_ctrl_max_out()` raises `ValueError` before any
+    input is taken ([#2660](https://github.com/doppler-dsp/doppler/issues/2660)).
+
+- **A new `Subscriber` no longer misses the first frames, without a word.**
+    Creating one returned before the server knew of it, and what was sent in
+    that moment was lost: 47 of 100 first frames in a test that sends at once. A
+    new `Replier` missed first requests the same way. Both now return when the
+    server knows them, one round trip later; if it does not answer within 2 s
+    that is an error ([#4273](https://github.com/doppler-dsp/doppler/issues/4273)).
+
+- **A marker's tolerance no longer depends on a last digit.** Asked for the
+    rate of one tolerance as its limit, `dp_syncword_max_errors()` could give
+    one error less, on some platforms and not on others. A rate that is the
+    limit now meets it. No other answer changes
+    ([#4214](https://github.com/doppler-dsp/doppler/issues/4214)).
+
+- **`wfmgen` fails when its output could not all be written**: exit status 1 and
+    a message, on a full disk for one. It used to exit 0,
+    and with `--continuous` it ran on.
+
+- **A C++ program on Windows can include doppler and use `std::min` and
+    `std::max`.** `buffer.h` and `dp_thread.h` include `<windows.h>`, whose
+    macros of the same names broke them. Both headers define `NOMINMAX`
+    first. A program that defines `WIN32_LEAN_AND_MEAN` itself no longer gets
+    a warning from `dp_thread.h`.
+
+- **The async DSSS pool is about twice as fast on Windows x64.** The clang-cl
+    build never got `x86-64-v2` (SSE4.2), which the Linux builds have: 38 to 45
+    MSa/s on one machine, now 68 to 89
+    ([#4211](https://github.com/doppler-dsp/doppler/issues/4211)). The
+    resampler's output there moves by at most 7.8e-7 of its peak and is now
+    bit for bit that of a clang build on Linux. **A Windows x64 build needs a
+    processor with SSE4.2**, as a Linux x86_64 build does.
+
 ## [0.95.0] - 2026-12-28
 
 ### Breaking
@@ -22649,4 +23278,5 @@ ______________________________________________________________________
 [0.93.0]: https://github.com/doppler-dsp/doppler/compare/v0.92.0...v0.93.0
 [0.94.0]: https://github.com/doppler-dsp/doppler/compare/v0.93.0...v0.94.0
 [0.95.0]: https://github.com/doppler-dsp/doppler/compare/v0.94.0...v0.95.0
-[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.95.0...HEAD
+[0.96.0]: https://github.com/doppler-dsp/doppler/compare/v0.95.0...v0.96.0
+[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.96.0...HEAD

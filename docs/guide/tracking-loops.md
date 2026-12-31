@@ -17,7 +17,7 @@ the integrator holds the running frequency/rate estimate and `kp·e` is the
 instantaneous (phase) correction.
 
 Source:
-[`src/doppler/track/__init__.py`](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/track/__init__.py)
+[`src/doppler/track/__init__.py`](https://github.com/doppler-dsp/doppler/blob/v0.96.0/src/doppler/track/__init__.py)
 
 ## How it works
 
@@ -413,7 +413,7 @@ which follows the drift with no error and carries it through the dropout:
     sooner than order 2.
 - Order 3 needs a detector near its nominal gain: it is unstable under about
     a quarter of it. At `m` of 4 the arm sum has to be above 4.5 dB of SNR,
-    and at 8 above 10.6 dB ([the report](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/track/tests/validation/carrier_nda/results.md)
+    and at 8 above 10.6 dB ([the report](https://github.com/doppler-dsp/doppler/blob/v0.96.0/src/doppler/track/tests/validation/carrier_nda/results.md)
     has the table).
 
 The [fade gallery page](../gallery/carrier-nda-fade.md) shows both orders, and

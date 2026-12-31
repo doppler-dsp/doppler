@@ -14,8 +14,8 @@ On Fedora or EL8 (AlmaLinux, Rocky), x86_64 or aarch64, from any folder:
 <!-- docs-snippet: no-exec=downloads the release and installs packages; make rpm-walk runs these lines in clean Fedora and EL8 containers -->
 
 ```sh
-curl -fsSL https://github.com/doppler-dsp/doppler/archive/refs/tags/v0.95.0.tar.gz \
-  | tar -xz --strip-components=3 doppler-0.95.0/example-projects/rpm-consumer/ccsds-415
+curl -fsSL https://github.com/doppler-dsp/doppler/archive/refs/tags/v0.96.0.tar.gz \
+  | tar -xz --strip-components=3 doppler-0.96.0/example-projects/rpm-consumer/ccsds-415
 cd ccsds-415
 ./install-deps.sh
 make run
@@ -52,7 +52,7 @@ receiver is designed for, it locks, but frames of this length do not get
 through without coding, and some frames are not counted at all, because the
 start sequence or the header is damaged. For the error rate at each Es/N0 see
 the receiver's
-[certified report](https://github.com/doppler-dsp/doppler/blob/v0.95.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md).
+[certified report](https://github.com/doppler-dsp/doppler/blob/v0.96.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md).
 
 ## Use the receiver in your program
 

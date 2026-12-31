@@ -211,7 +211,7 @@ count the samples that go in; `LO` alone, which has no input, counts those
 that come out. The numbers are the library's own benchmarks; the desktop is
 an AMD Ryzen AI 9 465. Every row measured on the board is in
 `boards/cortex-a53` of
-[doppler's benchmarks](https://github.com/doppler-dsp/doppler/tree/v0.95.0/benchmarks).
+[doppler's benchmarks](https://github.com/doppler-dsp/doppler/tree/v0.96.0/benchmarks).
 
 <!-- board-table:start -->
 

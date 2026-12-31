@@ -40,10 +40,11 @@ if TYPE_CHECKING:
 LIMIT = 1.0
 
 _BEFORE = """
-import sys, time
+import os, sys, time
 import numpy as np
 from doppler.stream import *
-from doppler.wfm import Composer, Reader, SampleClock, Segment, StreamSink
+from doppler.wfm import Composer, Reader, SampleClock, Segment
+from doppler.wfm import StreamSink, Writer
 import doppler.buffer
 from doppler.tests._relay import Relay
 direct, path = sys.argv[1:]
@@ -74,11 +75,23 @@ s = StreamSink(direct.replace(":4222", ":" + q.stdout.readline().strip()))
 print("stall", file=q.stdin, flush=True); q.stdout.readline()
 """
 
+#: A named pipe whose reader has stopped reading.
+_FROZEN = "os.mkfifo(path); fd = os.open(path, os.O_RDWR); "
+
 #: The call that waits, by class and method: what comes before it, and it.
 CASES: dict[str, tuple[str, str]] = {
     "Reader.read_follow": (
         "open(path, 'wb').close(); r = Reader(path, 'cf32')",
         "r.read_follow(1024)",
+    ),
+    "Writer.write": (_FROZEN + "w = Writer(path, 1e6)", "w.write(big)"),
+    "Writer.write, loop": (
+        _FROZEN + "w = Writer(path, 1e6)",
+        "while True: w.write(x)",
+    ),
+    "Writer.write, with": (
+        _FROZEN + "w = Writer(path, 1e6, file_type='csv')",
+        "with w: w.write(big)",
     ),
     "SampleClock.pace": ("c = SampleClock(1.0)", "c.pace(30)"),
     "Composer.stream": (
@@ -198,6 +211,7 @@ SLEEPERS = {
     "native/src/interrupt/interrupt_host.c": "F32Buffer.wait",
     "native/src/dp_interrupt.c": "no case: a closing console's last wait",
     "native/src/dp_tlm_capture/dp_tlm_capture_core.c": "no case: its disk",
+    "native/src/wfm_writer/wfm_writer_core.c": "Writer.write",
     "native/src/wfm/wfm_data.c": (
         "no case: test_one_press_ends_wfmgen_waiting_for_data"
     ),
@@ -213,6 +227,8 @@ _SLEEP = re.compile(
 
 def _press(name: str, endpoint: str, path: Path) -> None:
     before, call = CASES[name]
+    if "mkfifo" in before and sys.platform == "win32":
+        pytest.skip("Windows has no mkfifo")
     code = _BEFORE + before + _WAIT.replace("CALL", call)
     said, pressed = press_ctrl_c(code, endpoint, str(path))
     match = re.search(r"^KeyboardInterrupt (\S+)$", said, re.M)
@@ -488,7 +504,9 @@ def test_every_file_that_sleeps_is_a_case_or_says_why():
         assert case in CASES or case.startswith("no case: ")
 
 
-@pytest.mark.parametrize("name", ["Reader.read_follow", "F32Buffer.wait"])
+@pytest.mark.parametrize(
+    "name", ["Reader.read_follow", "F32Buffer.wait", "Writer.write, with"]
+)
 def test_one_press_ends_it_inside_interrupt_too(name, tmp_path, monkeypatch):
     """``Interrupt`` hears the press first, and Python still raises."""
     before, call = CASES[name]

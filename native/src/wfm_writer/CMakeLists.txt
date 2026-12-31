@@ -13,6 +13,7 @@ target_include_directories(
   wfm_writer_core PUBLIC ${CMAKE_SOURCE_DIR}/native/inc
                          ${CMAKE_SOURCE_DIR}/native/inc/doppler/wfm_writer)
 target_link_libraries(wfm_writer_core PUBLIC
+    dp_interrupt_guard_core
     wfm_cjson_core
     wfm_keywords_core
     wfm_draw_core)
@@ -22,7 +23,8 @@ add_executable(test_wfm_writer_core
                ${CMAKE_SOURCE_DIR}/native/tests/wfm_writer/test_wfm_writer_core.c
                ${CMAKE_SOURCE_DIR}/native/tests/wfm_writer/test_wfm_writer_symbols.c)
 target_link_libraries(test_wfm_writer_core
-                      PRIVATE wfm_writer_core wfm_cjson_core
+                      PRIVATE wfm_writer_core dp_interrupt_guard_core
+    wfm_cjson_core
     wfm_keywords_core
     wfm_draw_core
     ${JM_MATH_LIBRARY})
@@ -36,7 +38,8 @@ add_executable(
   bench_wfm_writer_core
   ${CMAKE_SOURCE_DIR}/native/benchmarks/wfm_writer/bench_wfm_writer_core.c)
 target_link_libraries(bench_wfm_writer_core
-                      PRIVATE wfm_writer_core wfm_cjson_core
+                      PRIVATE wfm_writer_core dp_interrupt_guard_core
+    wfm_cjson_core
     wfm_keywords_core
     wfm_draw_core
     ${JM_MATH_LIBRARY})
@@ -56,6 +59,7 @@ if(BUILD_PYTHON)
 Python3_add_library(wfm_writer MODULE WITH_SOABI wfm_writer_ext.c)
 target_link_libraries(wfm_writer PRIVATE
     wfm_writer_core
+    dp_interrupt_guard_core
     wfm_cjson_core
     wfm_keywords_core
     wfm_draw_core

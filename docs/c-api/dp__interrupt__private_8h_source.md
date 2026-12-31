@@ -21,12 +21,15 @@ extern "C"
   {
     DP_INTERRUPT_WAITING,  
     DP_INTERRUPT_SPINNING, 
-    DP_INTERRUPT_SIGNALLED 
+    DP_INTERRUPT_SIGNALLED, 
+    DP_INTERRUPT_RAISED    
   } dp_interrupt_ask_t;
 
   typedef int (*dp_interrupt_host_fn) (dp_interrupt_ask_t ask);
 
   void dp_interrupt_set_host (dp_interrupt_host_fn fn);
+
+  int dp_interrupt_raised (void);
 
 #ifdef __cplusplus
 }

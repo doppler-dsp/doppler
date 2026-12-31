@@ -11,7 +11,7 @@ GitHub shows this page without the code it includes.
 
 **Ctrl+C works by itself.** One press ends any doppler call that waits: a
 receive, a send to a server that has stopped reading, a ring's `wait()`, a
-capture read, a paced loop. The call raises `KeyboardInterrupt` within a second.
+capture read, a `Writer` on a named pipe that nobody reads, a paced loop. The call raises `KeyboardInterrupt` within a second.
 You need nothing from this page for that.
 
 Use [`doppler.interrupt`][doppler.interrupt] to stop
@@ -22,6 +22,10 @@ Use [`doppler.interrupt`][doppler.interrupt] to stop
 - **on another signal**, such as the `SIGTERM` a container sends.
 
 ## What Ctrl+C does not cut short
+
+**A named pipe whose reader is only slow.** The reader has half a second to take
+the samples under way. What it has not taken by then is lost, and so is
+everything after it.
 
 **Closing a socket.** `close()` gives a server that has stopped reading one
 second, then warns and returns. It ends by itself, and that second is what

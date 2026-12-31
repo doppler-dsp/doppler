@@ -18,6 +18,7 @@ create_error_message = "cannot open the capture for writing: check the path, the
 # raise (which would silently degrade to a no-op if a regeneration dropped it).
 no_reset = "true"
 fragment = "generated"
+exclusive = "true"
 
 # close() is finalisation, not cleanup: the BLUE data_size patch and the
 # extended header are both written during close, so a failed write there means
@@ -32,6 +33,12 @@ aliases = ["destroy"]
 returns = "int"
 error = "OSError"
 error_message = "failed to finalise the capture: the trailing header patch or extended header was not written"
+
+# A write to a named pipe asks the interrupt flag while it waits. The flag is
+# `process_global`: declared, so that this module joins the one flag.
+[[wfm_writer.depends_on]]
+name = "dp_interrupt_guard"
+link = true
 
 [[wfm_writer.depends_on]]
 name = "wfm_cjson"
@@ -128,13 +135,11 @@ default = "true"
 name = "write"
 arg_type = "float _Complex[]"
 return_type = "size_t"
-# NOT nogil (#2294). jm 0.105.0 (gh-2259) made `nogil = true` really release
-# the GIL here, and close() / destroy() / __exit__ free the handle while
-# holding it, so a recorder thread inside write() and a stopper thread calling
-# close() raced into a use-after-free. Holding the GIL is what serialises the
-# two (v0.69.0 behaviour, and 12-16% faster for cf32). Do not turn it back on
-# without a lock or an in-flight count in the object that close() honours.
-nogil = false
+# A write to a named pipe may wait for its reader, so it lets other threads
+# run, and the binding raises what the wait left behind (Ctrl+C). close() waits
+# for a write under way (jm gh-2272), and two writes at once are refused
+# (`exclusive`): they would share one conversion buffer.
+nogil = true
 
 # `params` rather than `arg_type`, so `on` keeps the default the handle gave it
 # — w.track_clipping() with no argument is the documented spelling.
@@ -158,8 +163,7 @@ return_type = "int"
 # both -- they make opposite claims about the return value). Non-zero raises.
 status_return = true
 error = "OSError"
-# NOT nogil, for the same reason as write() (#2294): close() frees the handle
-# under the GIL, so a GIL-free flush() could run on freed memory.
+# Not nogil: it never waits. A named pipe has nothing buffered to flush.
 nogil = false
 doc = "Make every sample written so far durable and observable to a concurrent reader, without ending the capture. Leaves the file on a sample boundary, which is what lets a follower read it without meeting a partial sample. Raises OSError if this or any earlier write failed; a capture is not finished until close()."
 

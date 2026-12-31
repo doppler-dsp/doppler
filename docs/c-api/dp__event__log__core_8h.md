@@ -14,6 +14,7 @@ _A run's events as SigMF annotations: appended live, finalized at close._ [More.
 * `#include <stdint.h>`
 * `#include "doppler/clib_common.h"`
 * `#include "doppler/wfm_writer/wfm_writer_core.h"`
+* `#include "doppler/dp_interrupt_guard/dp_interrupt_guard_core.h"`
 
 
 

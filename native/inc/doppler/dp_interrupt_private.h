@@ -20,8 +20,10 @@ extern "C"
     DP_INTERRUPT_WAITING,  /**< whether the wait on this thread should end */
     DP_INTERRUPT_SPINNING, /**< the same, from a wait that asks on every turn:
                                 answer only once in an interrupt latency */
-    DP_INTERRUPT_SIGNALLED /**< a signal has ended it: run the host's own
-                                handler for that signal first */
+    DP_INTERRUPT_SIGNALLED, /**< a signal has ended it: run the host's own
+                                 handler for that signal first */
+    DP_INTERRUPT_RAISED    /**< whether this thread already has an exception
+                                to raise when the call returns */
   } dp_interrupt_ask_t;
 
   /**
@@ -38,6 +40,14 @@ extern "C"
    * @param fn  The question, or NULL for none.
    */
   void dp_interrupt_set_host (dp_interrupt_host_fn fn);
+
+  /**
+   * @brief Whether the host will raise for this stop when the call returns.
+   *
+   * For a wait that a stop ended with something lost: 1 means that the caller
+   * is told without its help. Always 0 in a C program.
+   */
+  int dp_interrupt_raised (void);
 
 #ifdef __cplusplus
 }

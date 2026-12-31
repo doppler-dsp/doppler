@@ -14,6 +14,7 @@ _Output file types for generated IQ: raw / csv / BLUE-1000 + SigMF meta._ [More.
 * `#include <stdio.h>`
 * `#include "doppler/clib_common.h"`
 * `#include "doppler/wfm/wfm_compose.h"`
+* `#include "doppler/dp_interrupt_guard/dp_interrupt_guard_core.h"`
 
 
 

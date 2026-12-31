@@ -49,6 +49,7 @@
 
 #include "doppler/clib_common.h"
 #include "doppler/wfm/wfm_compose.h" /* dp_wfm_segment_t for SigMF annotations */
+#include "doppler/dp_interrupt_guard/dp_interrupt_guard_core.h" /* jm:depends_on dp_interrupt_guard */
 
 #ifdef __cplusplus
 extern "C" {

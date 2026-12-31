@@ -32,6 +32,11 @@ fragment = "generated"
 name = "wfm_writer"
 link = true
 
+# The writer asks the interrupt flag while it waits for a named pipe.
+[[dp_event_log.depends_on]]
+name = "dp_interrupt_guard"
+link = true
+
 [[dp_event_log.init_params]]
 name = "path"
 type = "path"

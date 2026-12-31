@@ -27,10 +27,10 @@ call that installs it: never install one of your own.
 
 ## Try it
 
-Nine jobs at full speed, and none ends by itself: ten receivers, samples into a
-pipe, captures to disk, a paced recording and its reader, and both halves of a
-send and of a request. Press Ctrl+C whenever you like. The last four need a NATS
-server on this machine ([run one](../install/broker.md)).
+Nine jobs, and none ends by itself: ten receivers, samples into a pipe, captures
+to disk, a paced recording and its reader, and both halves of a send and of a
+request. Press Ctrl+C whenever you like. The last four need a NATS server on this
+machine ([run one](../install/broker.md)).
 
 === "Python"
 

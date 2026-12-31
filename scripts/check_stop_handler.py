@@ -9,27 +9,37 @@ never runs. And what an example does, a user copies.
 
 So this refuses, in what ships or is shown to a user:
 
-- ``signal()``, ``std::signal()`` and ``sigaction()`` for SIGINT, SIGTERM,
-  SIGHUP, SIGQUIT, SIGBREAK, or a signal held in a variable;
-- ``SetConsoleCtrlHandler()``;
-- Python's ``signal.signal()`` and ``loop.add_signal_handler()``, likewise.
+- in C and C++ every call of ``signal()``, ``sigaction()``, ``sigset()`` and
+  ``bsd_signal()``, unless its first argument is the name of a signal in
+  :data:`NO_STOP`; every call of ``sigwait()`` and its kind, ``signalfd()``
+  and ``SetConsoleCtrlHandler()``;
+- in Python every use of ``signal.signal``, ``add_signal_handler`` and
+  ``sigwait``, by the same rule and under any name it was imported as, and of
+  ``SetConsoleCtrlHandler``.
 
-Read are the C, C++ and Python under :data:`TREES`, with the ``@code`` and
-``>>>`` examples in their comments and docstrings, and the code fences of the
-pages. Any other comment does not count. The one file allowed is named here,
-and there is no list of exceptions.
+So a signal in a variable, a table or a macro is refused: only a name that
+asks for no stop passes.
+
+Read are the sources under :data:`TREES`, with the examples in their comments
+and docstrings, and the code fences of the pages. Any other comment does not
+count. The one file allowed is named here, and there is no list of exceptions.
+
+What it cannot see: in C, a call through a pointer or a macro. ``signal`` is
+also the name of many a sample buffer here, so only its call is refused.
 
 Out of scope: tests, which have to install handlers to test against, and
 ``scripts/`` and ``native/validation/``, which do not ship. ``docs/c-api/``
 is generated from the headers, which are read, and ``docs/dev/archive/`` is
 a record.
 
->>> [n for n, _ in c_hits("signal (SIGINT, f); /* signal (SIGTERM, f) */")]
+>>> [n for n, _ in c_hits("signal (S[i], f); /* signal (SIGTERM, f) */")]
 [1]
 >>> c_hits('signal (SIGPIPE, SIG_IGN); the_signal (SIGINT); p ("signal (s)");')
 []
->>> [n for n, _ in python_hits("import signal\nsignal.signal(s, f)\n")]
-[2]
+>>> python_hits("import signal as sg\nsg.signal(S[0], f)\n")
+[(2, 'sg.signal(S[0], f)')]
+>>> python_hits("import signal\nsignal.signal(signal.SIGCHLD, f)\n")
+[]
 
 Usage:  python3 scripts/check_stop_handler.py [--root DIR]
 Exit 0 when there is no other handler, 1 when there is.
@@ -38,8 +48,10 @@ Exit 0 when there is no other handler, 1 when there is.
 from __future__ import annotations
 
 import argparse
+import ast
 import re
 import sys
+import textwrap
 from pathlib import Path
 
 from _c_source import live_code
@@ -50,39 +62,44 @@ ROOT = Path(__file__).resolve().parent.parent
 OWNER = "native/src/dp_interrupt.c"
 
 TREES = (
-    "native/src",
-    "native/inc",
-    "native/examples",
-    "src/doppler",
+    "native",
+    "src",
+    "examples",
     "example-projects",
     "deploy",
     "docs",
-    "README.md",
+    "changelog.d",
 )
-SKIP_TREES = ("docs/c-api/", "docs/dev/archive/")
+SKIP_TREES = ("docs/c-api/", "docs/dev/archive/", "native/validation/")
 SKIP_DIRS = {"tests", "build", "vendor", ".venv", "__pycache__"}
 
-C_SUFFIXES = {".c", ".h", ".cc", ".cpp", ".hpp", ".cxx"}
+C_SUFFIXES = {".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx"}
+C_SUFFIXES |= {".inc", ".ipp"}
 PY_SUFFIXES = {".py", ".pyi"}
+C_FENCES = {"c", "cc", "cpp", "cxx", "c++", "h", "hpp"}
+PY_FENCES = {"python", "python3", "py", "py3", "pycon", "ipython"}
 
-STOP = r"SIG(?:INT|TERM|HUP|QUIT|BREAK)\b"
-#: A stop signal, or anything that is not another signal's own name.
-WHICH = rf"(?:[\w.]*\b{STOP}|(?!\s*(?:\w+\.)*SIG[A-Z0-9]+\b)[^\s,)])"
+#: The signals that ask for no stop. Any other first argument is refused.
+NO_STOP = {"SIGPIPE", "SIGCHLD", "SIGALRM"}
 
+# `(signal) (` calls it too, and the `(` may be on the next line.
 C_CALL = re.compile(
-    r"(?<![\w.>])(?:(?:signal|sigaction)[ \t]*\(\s*"
-    # `void signal (int` declares; it calls nothing.
-    rf"(?!(?:const\s+)?(?:int|void|struct|unsigned)\b){WHICH}"
-    r"|SetConsoleCtrlHandler[ \t]*\()"
+    r"(?<![\w.>])(?:"
+    r"(?:signal|sigaction|sigset|bsd_signal)\s*(?:\)\s*)?\(\s*(?P<which>[^,)]*)"
+    r"|(?:sigwait|sigwaitinfo|sigtimedwait|signalfd|SetConsoleCtrlHandler)"
+    r"\s*(?:\)\s*)?\()"
+)
+# `void signal (int sig` declares one; `signal (int (SIGINT)` does not.
+C_DECLARES = re.compile(
+    r"(?:const\s+)?(?:int|void|struct|unsigned)\b(?!\s*\()"
 )
 
+PY_BY_NUMBER = {"signal", "add_signal_handler"}
+PY_ANY = {"sigwait", "sigwaitinfo", "sigtimedwait", "SetConsoleCtrlHandler"}
+# For an example that is no whole program and does not parse.
 PY_CALL = re.compile(
-    rf"(?:\bsignal\.signal|\.add_signal_handler)\s*\(\s*{WHICH}"
-)
-PY_BARE = re.compile(rf"(?<![\w.])signal[ \t]*\(\s*{WHICH}")
-PY_IMPORTS_BARE = re.compile(
-    r"^[ \t>.]*from[ \t]+signal[ \t]+import\b[^\n#]*\bsignal\b",
-    re.MULTILINE,
+    r"\b(?:(?:signal|add_signal_handler)\s*\(\s*(?P<which>[^,)]*)"
+    r"|(?:sigwait|sigwaitinfo|sigtimedwait|SetConsoleCtrlHandler)\s*\()"
 )
 # Strings first, so a `#` inside one opens no comment.
 PY_LEXEME = re.compile(
@@ -90,11 +107,16 @@ PY_LEXEME = re.compile(
     r"|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'|#[^\n]*",
     re.DOTALL,
 )
-PROMPT = re.compile(r"^\s*(?:\*\s*)?(?:>>>|\.\.\.) ?(.*)$")
+PROMPT = re.compile(r"^\s*(?:>>>|\.\.\.) ?(.*)$")
 
-CODE = re.compile(r"[@\\]code\b[^\n]*\n(.*?)[@\\]endcode", re.DOTALL)
+#: What opens a line of a comment: ` * `, `/// `, `//! `, `/** `.
+GUTTER = re.compile(r"(?m)^[ \t]*(?:///?<?|//!<?|/\*[*!]|\*(?!/))[ \t]?")
+CODE = re.compile(
+    r"[@\\](code|verbatim)\b(?P<info>[^\n]*)\n(?P<body>.*?)[@\\]end\1",
+    re.DOTALL,
+)
 FENCE = re.compile(
-    r"^(?P<in>[ \t]*)(?P<tick>`{3,})[ \t]*(?P<lang>\w+)[^\n]*\n"
+    r"^(?P<in>[ \t]*)(?P<tick>`{3,}|~{3,})(?P<info>[^\n`]*)\n"
     r"(?P<body>.*?)^(?P=in)(?P=tick)[ \t]*$",
     re.MULTILINE | re.DOTALL,
 )
@@ -110,38 +132,109 @@ def _line(text: str, pos: int) -> int:
     return text.count("\n", 0, pos) + 1
 
 
-def _found(code: str, text: str, *calls: re.Pattern[str]) -> list[Hit]:
-    """Each call's line number, with the line as ``text`` has it."""
+def _asks_no_stop(which: str) -> bool:
+    return re.split(r"::|\.", which.strip())[-1] in NO_STOP
+
+
+def _found(call: re.Pattern[str], code: str, text: str) -> list[Hit]:
+    """Each refused call's line number, with the line as ``text`` has it."""
     lines = text.splitlines()
     out = []
-    for call in calls:
-        for m in call.finditer(code):
-            n = _line(code, m.start())
-            out.append((n, lines[n - 1].strip()))
+    for m in call.finditer(code):
+        which = m["which"]
+        if which is not None and (
+            _asks_no_stop(which) or C_DECLARES.match(which)
+        ):
+            continue
+        n = _line(code, m.start())
+        out.append((n, lines[n - 1].strip()))
     return out
 
 
 def c_hits(text: str) -> list[Hit]:
-    """The handlers C or C++ code installs, its ``@code`` blocks included."""
-    code = live_code(text)
-    hits = _found(code, text, C_CALL)
-    for block in CODE.finditer(text):
-        first = _line(text, block.start(1)) - 1
-        body = re.sub(r"(?m)^[ \t]*\*(?!/) ?", "", block.group(1))
-        read = python_hits if ">>>" in body else c_hits
-        hits += [(first + n, line) for n, line in read(body)]
+    """The handlers C or C++ code installs, its comments' examples included."""
+    hits = _found(C_CALL, live_code(text), text)
+    shown = GUTTER.sub("", text)
+    if shown != text:
+        hits += page_hits(shown)
+        for block in CODE.finditer(shown):
+            first = _line(shown, block.start("body")) - 1
+            py = "py" in block["info"] or ">>>" in block["body"]
+            read = python_hits if py else c_hits
+            hits += [(first + n, line) for n, line in read(block["body"])]
     return sorted(set(hits))
 
 
+class _Uses(ast.NodeVisitor):
+    """The lines that take a stop signal, whatever name it was given."""
+
+    def __init__(self) -> None:
+        self.modules = {"signal"}  # a part of a page may not import it
+        self.names: dict[str, str] = {}
+        self.lines: set[int] = set()
+
+    def visit_Import(self, node: ast.Import) -> None:
+        self.modules |= {
+            a.asname or a.name for a in node.names if a.name == "signal"
+        }
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        if node.module == "signal":
+            for a in node.names:
+                every = PY_ANY | PY_BY_NUMBER if a.name == "*" else {a.name}
+                self.names |= {a.asname or n: n for n in every}
+
+    def _takes(self, node: ast.expr) -> str:
+        if isinstance(node, ast.Name):
+            return self.names.get(node.id, "")
+        if not isinstance(node, ast.Attribute):
+            return ""
+        if node.attr == "signal" and not (
+            isinstance(node.value, ast.Name) and node.value.id in self.modules
+        ):
+            return ""  # an object's own `.signal`
+        return node.attr
+
+    def visit_Call(self, node: ast.Call) -> None:
+        by_number = self._takes(node.func) in PY_BY_NUMBER
+        if (
+            by_number
+            and node.args
+            and _asks_no_stop(ast.unparse(node.args[0]))
+        ):
+            for child in [*node.args, *node.keywords]:
+                self.visit(child)
+        else:
+            self.generic_visit(node)
+
+    def generic_visit(self, node: ast.AST) -> None:
+        if isinstance(node, ast.expr) and self._takes(node) in (
+            PY_ANY | PY_BY_NUMBER
+        ):
+            self.lines.add(node.end_lineno or node.lineno)
+        super().generic_visit(node)
+
+
+def _python(code: str) -> list[Hit]:
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return _found(PY_CALL, PY_LEXEME.sub(_blank, code), code)
+    uses = _Uses()
+    uses.visit(tree)
+    lines = code.splitlines()
+    return [(n, lines[n - 1].strip()) for n in uses.lines]
+
+
 def python_hits(text: str) -> list[Hit]:
-    """The handlers Python code installs, its ``>>>`` examples included."""
-    calls = [PY_CALL] + [PY_BARE] * bool(PY_IMPORTS_BARE.search(text))
-    hits = _found(PY_LEXEME.sub(_blank, text), text, *calls)
-    # The examples, on their own lines: every other line becomes empty.
+    """The handlers Python code installs, its docstrings' examples included."""
+    # The prompts, on their own lines: every other line becomes empty.
     shown = "\n".join(
         m[1] if (m := PROMPT.match(line)) else "" for line in text.split("\n")
     )
-    hits += _found(PY_LEXEME.sub(_blank, shown), shown, *calls)
+    hits = _python(shown) + page_hits(text)
+    if not text.lstrip().startswith(">>>"):
+        hits += _python(textwrap.dedent(text))
     return sorted(set(hits))
 
 
@@ -149,23 +242,25 @@ def page_hits(text: str) -> list[Hit]:
     """The handlers a page's C, C++ and Python fences install."""
     hits: list[Hit] = []
     for m in FENCE.finditer(text):
-        lang, body = m["lang"].lower(), m["body"]
-        if lang in {"c", "cpp", "c++", "cc"}:
-            found = c_hits(body)
-        elif lang in {"python", "py", "pycon"}:
-            found = python_hits(body)
-        else:
-            continue
+        lang = re.match(r"[\s{.]*([\w+]*)", m["info"])
+        name, body = (lang[1].lower() if lang else ""), m["body"]
+        found: list[Hit] = []
+        if name in C_FENCES or not name:
+            found += c_hits(body)
+        if name in PY_FENCES or not name:
+            found += python_hits(body)
         first = _line(text, m.start("body")) - 1
         hits += [(first + n, line) for n, line in found]
-    return hits
+    return sorted(set(hits))
 
 
 def files(root: Path) -> list[Path]:
     out = []
-    for tree in TREES:
-        top = root / tree
-        for p in [top] if top.is_file() else sorted(top.rglob("*")):
+    for found in [
+        sorted(root.glob("*.md")),
+        *(sorted((root / tree).rglob("*")) for tree in TREES),
+    ]:
+        for p in found:
             rel = p.relative_to(root)
             if (
                 p.is_file()

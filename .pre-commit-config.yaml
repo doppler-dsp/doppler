@@ -252,6 +252,14 @@ repos:
         pass_filenames: false
         files: (native/src/.*_core\.c|check_one_body\.py)$
 
+      # Ctrl+C has one handler, dp_interrupt_on_signal()'s (#4268).
+      - id: stop-handler
+        name: one place installs a stop handler
+        entry: make -s lint-stop-handler
+        language: system
+        pass_filenames: false
+        types_or: [c, c++, python, markdown]
+
       # libm is ${DP_MATH_LIBRARY} in a link line, never a bare `m`: on
       # Windows `m` means m.lib, which does not exist (#1364).
       - id: bare-libm

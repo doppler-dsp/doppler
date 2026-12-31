@@ -12,12 +12,22 @@
 #include "doppler/wfm/wfm_time.h" /* J1950 <-> UNIX, DP_WFM_TIMECODE_UNSET */
 
 #include "doppler/dp_complex.h"
+#include "doppler/dp_interrupt.h"
+#include "doppler/dp_interrupt_private.h"
 #include <inttypes.h> /* PRIx64: a data source's dp_hash64 */
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+#endif
 
 #include "cJSON.h"
 #include "doppler/dp_format.h" /* the BLUE codes, shared with the wire */
@@ -105,6 +115,8 @@ struct dp_wfm_writer_state
 {
   FILE    *fp;
   int      owns_fp; /* close fp in dp_wfm_writer_close (path-opened writers) */
+  int      pipe;    /* a named pipe, opened by path: pipe_write() */
+  int      cut;     /* CUT_*: the pipe did not get everything */
   int      ft;
   int      stype;
   int      be;
@@ -438,9 +450,107 @@ dp_wfm_writer_open (FILE *fp, dp_wfm_filetype_t ft, int sample_type,
   return w;
 }
 
+/* ── a named pipe ─────────────────────────────────────────────────────────
+   Its open waits for a reader and its writes for one that has stopped
+   reading, and Ctrl+C has to end both. So the descriptor does not block, the
+   waits are taken in slices that ask the stop, and nothing is kept back in
+   stdio's buffer, which close() would have to wait to get rid of. An
+   ordinary file comes to none of this. */
+enum
+{
+  CUT_LOST = 1, /* close() has to say so */
+  CUT_TOLD = 2  /* the host raises for the stop: close() says no more */
+};
+
+/* How long after a stop the reader may still take the write under way. */
+#define PIPE_GRACE_MS 500
+
+#ifndef _WIN32
+static int64_t
+now_ms (void)
+{
+  struct timespec t;
+  (void)clock_gettime (CLOCK_MONOTONIC, &t);
+  return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static FILE *
+open_path (const char *path, int *is_pipe)
+{
+  struct stat sb;
+  *is_pipe = stat (path, &sb) == 0 && S_ISFIFO (sb.st_mode);
+  if (!*is_pipe)
+    return fopen (path, "wb");
+  for (;;)
+    {
+      const int fd = open (path, O_WRONLY | O_NONBLOCK);
+      if (fd >= 0)
+        return fdopen (fd, "wb");
+      if ((errno != ENXIO && errno != EINTR) || dp_interrupt_poll (0))
+        return NULL;
+      (void)poll (NULL, 0, 10); /* nobody reads it yet */
+    }
+}
+
+/* Bytes the pipe took: all of them, unless it broke, or a stop came and the
+   reader did not take the rest in PIPE_GRACE_MS. */
+static size_t
+pipe_write (dp_wfm_writer_state_t *w, const uint8_t *p, size_t n)
+{
+  const int fd    = fileno (w->fp);
+  const int slice = (int)dp_interrupt_latency_ms ();
+  int64_t   asked = 0, end = 0;
+  size_t    done = 0;
+  while (done < n && !w->cut)
+    {
+      const ssize_t took = write (fd, p + done, n - done);
+      if (took >= 0)
+        {
+          done += (size_t)took;
+          continue;
+        }
+      if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
+        {
+          w->cut = CUT_LOST;
+          break;
+        }
+      const int64_t now = now_ms ();
+      if (end && now >= end)
+        w->cut = dp_interrupt_raised () ? CUT_TOLD : CUT_LOST;
+      else if (!end && now - asked >= slice)
+        {
+          asked = now;
+          if (dp_interrupt_poll (0))
+            end = now + PIPE_GRACE_MS;
+        }
+      struct pollfd q = { fd, POLLOUT, 0 };
+      if (!w->cut)
+        (void)poll (&q, 1, slice);
+    }
+  return done;
+}
+#else
+static FILE *
+open_path (const char *path, int *is_pipe)
+{
+  *is_pipe = 0;
+  return fopen (path, "wb");
+}
+
+static size_t
+pipe_write (dp_wfm_writer_state_t *w, const uint8_t *p, size_t n)
+{
+  (void)w;
+  (void)p;
+  (void)n;
+  return 0; /* open_path() finds no pipe here */
+}
+#endif
+
 /* CSV: one sample per line -- `I,Q` in complex mode, one value in scalar. */
 static size_t
-write_csv (dp_wfm_writer_state_t *w, const float _Complex *iq, size_t n)
+write_csv (dp_wfm_writer_state_t *w, FILE *to, const float _Complex *iq,
+           size_t n)
 {
   const int      k     = KIND[w->stype];
   const unsigned comps = stype_comps (w->stype);
@@ -452,13 +562,12 @@ write_csv (dp_wfm_writer_state_t *w, const float _Complex *iq, size_t n)
       track_peak (w, re, im);
       if (k == EK_F32)
         ok = (comps == 2u)
-                 ? fprintf (w->fp, "%0.9f,%0.9f\n", (double)re, (double)im) > 0
-                 : fprintf (w->fp, "%0.9f\n", (double)re) > 0;
+                 ? fprintf (to, "%0.9f,%0.9f\n", (double)re, (double)im) > 0
+                 : fprintf (to, "%0.9f\n", (double)re) > 0;
       else if (k == EK_F64)
         ok = (comps == 2u)
-                 ? fprintf (w->fp, "%0.17g,%0.17g\n", (double)re, (double)im)
-                       > 0
-                 : fprintf (w->fp, "%0.17g\n", (double)re) > 0;
+                 ? fprintf (to, "%0.17g,%0.17g\n", (double)re, (double)im) > 0
+                 : fprintf (to, "%0.17g\n", (double)re) > 0;
       else
         {
           /* CSV writes the same integer codes the binary path would, so it
@@ -466,13 +575,40 @@ write_csv (dp_wfm_writer_state_t *w, const float _Complex *iq, size_t n)
              raw one of the same samples must not disagree. */
           long qi = quantise (w, k, fs, re);
           long qq = (comps == 2u) ? quantise (w, k, fs, im) : 0;
-          ok      = (comps == 2u) ? fprintf (w->fp, "%ld,%ld\n", qi, qq) > 0
-                                  : fprintf (w->fp, "%ld\n", qi) > 0;
+          ok      = (comps == 2u) ? fprintf (to, "%ld,%ld\n", qi, qq) > 0
+                                  : fprintf (to, "%ld\n", qi) > 0;
         }
       if (!ok)
         return i;
     }
   return n;
+}
+
+/* The same lines, as whole as the pipe takes them. */
+static size_t
+write_csv_pipe (dp_wfm_writer_state_t *w, const float _Complex *iq, size_t n)
+{
+  size_t lines = 0;
+#ifndef _WIN32
+  char  *text = NULL;
+  size_t len  = 0;
+  FILE  *to   = open_memstream (&text, &len);
+  if (!to)
+    return 0;
+  (void)write_csv (w, to, iq, n);
+  if (fclose (to) == 0)
+    {
+      const size_t took = pipe_write (w, (const uint8_t *)text, len);
+      for (size_t i = 0; i < took; i++)
+        lines += text[i] == '\n';
+    }
+  free (text);
+#else
+  (void)w;
+  (void)iq;
+  (void)n;
+#endif
+  return lines;
 }
 
 /* The keywords BLUE 1.1 3.4.1 places in the HCB keyword area, so that a
@@ -548,6 +684,8 @@ write_binary (dp_wfm_writer_state_t *w, const float _Complex *iq, size_t n)
     }
   const size_t stride = comps * elem;
   size_t       bytes  = n * stride;
+  if (w->pipe)
+    return pipe_write (w, w->buf, bytes) / stride;
   return fwrite (w->buf, 1, bytes, w->fp) / stride;
 }
 
@@ -557,8 +695,9 @@ dp_wfm_writer_write (dp_wfm_writer_state_t *w, const float _Complex *iq,
 {
   if (!w || (n && !iq))
     return 0;
-  size_t done = (w->ft == DP_WFM_FT_CSV) ? write_csv (w, iq, n)
-                                         : write_binary (w, iq, n);
+  size_t done = w->ft != DP_WFM_FT_CSV ? write_binary (w, iq, n)
+                : w->pipe              ? write_csv_pipe (w, iq, n)
+                                       : write_csv (w, w->fp, iq, n);
   w->written += done;
   return done;
 }
@@ -758,7 +897,7 @@ dp_wfm_writer_flush (dp_wfm_writer_state_t *w)
 {
   if (!w || !w->fp)
     return -1;
-  if (ferror (w->fp))
+  if (w->cut || ferror (w->fp))
     return -1;
   return fflush (w->fp) == 0 ? 0 : -1;
 }
@@ -795,7 +934,7 @@ dp_wfm_writer_close (dp_wfm_writer_state_t *w)
          where a full filesystem surfaces. Only a path-opened writer owns its
          FILE; when the caller supplied it, closing is theirs, so we fflush to
          learn whether OUR writes made it out and leave the stream open. */
-      if (w->fp && ferror (w->fp))
+      if (w->cut == CUT_LOST || (w->fp && ferror (w->fp)))
         rc = -1;
       if (w->owns_fp && w->fp)
         {
@@ -811,7 +950,7 @@ dp_wfm_writer_close (dp_wfm_writer_state_t *w)
          a capture whose fs and fc exist nowhere is the very outcome this
          writes the file to prevent. Opt out with sidecar=false to make the
          data file the only thing that can fail. */
-      if (rc == 0 && w->path && write_sigmf_sidecar (w) != 0)
+      if (rc == 0 && !w->cut && w->path && write_sigmf_sidecar (w) != 0)
         rc = -1;
       free (w->path);
       free (w->kw);
@@ -866,7 +1005,8 @@ dp_wfm_writer_create (const char *path, double fs, int file_type,
       && !(strlen (path) >= 11
            && strcmp (path + strlen (path) - 11, ".sigmf-data") == 0))
     return NULL;
-  FILE *fp = fopen (path, "wb");
+  int   is_pipe;
+  FILE *fp = open_path (path, &is_pipe);
   if (!fp)
     return NULL;
   dp_wfm_writer_state_t *w
@@ -878,6 +1018,9 @@ dp_wfm_writer_create (const char *path, double fs, int file_type,
       return NULL;
     }
   w->owns_fp = 1;
+  w->pipe    = is_pipe;
+  if (is_pipe)
+    (void)fflush (fp); /* a BLUE header: an empty pipe has room for it */
   /* Remembering the path is what commits this writer to a sidecar at close.
      SigMF always: the sidecar is half the capture, so `sidecar=false` cannot
      turn it off -- a lone `.sigmf-data` is not a leaner capture, it is an

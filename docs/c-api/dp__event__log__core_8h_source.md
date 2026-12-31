@@ -17,6 +17,7 @@
 
 #include "doppler/clib_common.h" /* DP_OK, DP_ERR_INVALID, DP_ERR_SEND */
 #include "doppler/wfm_writer/wfm_writer_core.h"
+#include "doppler/dp_interrupt_guard/dp_interrupt_guard_core.h" /* jm:depends_on dp_interrupt_guard */
 
 #ifdef __cplusplus
 extern "C" {

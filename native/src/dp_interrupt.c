@@ -164,6 +164,13 @@ dp_interrupt_poll_spinning (void)
   return poll_stop (0, DP_INTERRUPT_SPINNING);
 }
 
+int
+dp_interrupt_raised (void)
+{
+  const dp_interrupt_host_fn host = dp_interrupt_shared->host;
+  return host ? host (DP_INTERRUPT_RAISED) : 0;
+}
+
 void
 dp_set_interrupt_latency_ms (unsigned ms)
 {

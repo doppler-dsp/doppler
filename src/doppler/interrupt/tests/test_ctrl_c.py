@@ -90,6 +90,7 @@ CASES: dict[str, tuple[str, str]] = {
         "open(path, 'wb').close(); r = Reader(path, 'cf32')",
         "r.read_follow(1024)",
     ),
+    "Writer": ("os.mkfifo(path)", "Writer(path, 1e6)"),
     "Writer.write": (_FROZEN + "w = Writer(path, 1e6)", "w.write(big)"),
     "Writer.write, loop": (
         _FROZEN + "w = Writer(path, 1e6)",

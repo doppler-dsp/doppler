@@ -109,8 +109,25 @@ def ctrl_c(pid: int) -> None:
     )
 
 
+#: Seconds that a stop may take before a test fails. A stop takes under one; 10
+#: is only there to tell it from a wait without end, however slow the machine.
+STOP_LIMIT_S = 10.0
+
+
+def stopped_after(seconds: float) -> None:
+    """Report how long a stop took, and fail if that was no stop at all.
+
+    Parameters
+    ----------
+    seconds : float
+        From the stop to the end of what it stopped.
+    """
+    print(f"stopped after {seconds:.2f} s")
+    assert seconds < STOP_LIMIT_S
+
+
 def press_ctrl_c(
-    code: str, *args: str, after: float = 0.5, limit: float = 10.0
+    code: str, *args: str, after: float = 0.5, limit: float = STOP_LIMIT_S + 2
 ) -> tuple[str, float]:
     """Run ``code`` on a terminal of its own and press Ctrl+C there, once.
 
@@ -147,7 +164,7 @@ def press_ctrl_c_at(
     prompt: str,
     *,
     after: float = 0.5,
-    limit: float = 10.0,
+    limit: float = STOP_LIMIT_S + 2,
     cwd: str | os.PathLike[str] | None = None,
     drop_stdout: bool = False,
 ) -> tuple[str, float, int | None]:

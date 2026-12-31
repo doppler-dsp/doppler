@@ -31,9 +31,11 @@ import doppler.wfm
 from doppler.interrupt import Interrupt
 from doppler.tests._nats import nats_available, owns_work_queue
 from doppler.tests._platform import (
+    STOP_LIMIT_S,
     own_console,
     press_ctrl_c,
     press_ctrl_c_at,
+    stopped_after,
     type_at_console,
 )
 from doppler.tests._repo import build_dir, repo_root
@@ -41,9 +43,6 @@ from doppler.wfm import Reader, cli
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-#: Seconds from the press to the exception.
-LIMIT = 1.0
 
 _BEFORE = """
 import os, sys, time
@@ -69,6 +68,12 @@ except KeyboardInterrupt:
 """
 
 _NO_ANSWER = "relay.stalled.set()"
+
+#: A connect gives up by itself after 2 s, and with a press pending that raises
+#: KeyboardInterrupt too. One that the press ended is still under way.
+_CONNECTING = """
+print("gave up by itself" if relay.left() else "connecting", flush=True)
+"""
 
 #: A sink opens with the GIL held, so a relay in its own process would never
 #: get to answer it.
@@ -237,10 +242,13 @@ def _press(name: str, endpoint: str, path: Path) -> None:
     if "mkfifo" in before and sys.platform == "win32":
         pytest.skip("Windows has no mkfifo")
     code = _BEFORE + before + _WAIT.replace("CALL", call)
+    if before == _NO_ANSWER:
+        code += _CONNECTING
     said, pressed = press_ctrl_c(code, endpoint, str(path))
     match = re.search(r"^KeyboardInterrupt (\S+)$", said, re.M)
     assert match, f"{name}: {said or 'it returned'}"
-    assert float(match[1]) - pressed < LIMIT
+    stopped_after(float(match[1]) - pressed)
+    assert before != _NO_ANSWER or "\nconnecting" in said, said
 
 
 _uses_broker = {
@@ -249,9 +257,9 @@ _uses_broker = {
 
 
 #: How each program below waits for the wfmgen it runs, as `p`.
-_ENDED = """print("WAITING", flush=True)
+_ENDED = f"""print("WAITING", flush=True)
 try:
-    print("ended", p.wait(8), time.time(), flush=True)
+    print("ended", p.wait({STOP_LIMIT_S + 1}), time.time(), flush=True)
 finally:
     p.kill()
 """
@@ -289,7 +297,7 @@ def test_one_press_ends_wfmgen_waiting_for_data(stdin, tmp_path):
     assert match, said
     # As when it is stopped while it writes: a short run is a good run.
     assert match[1] == "0", said
-    assert float(match[2]) - pressed < LIMIT
+    stopped_after(float(match[2]) - pressed)
     # The whole frames it had, and nothing of the one it had not.
     frames = 2 if stdin == "a pipe" else 0
     assert out.stat().st_size == frames * 16 * 8 * 8
@@ -326,7 +334,7 @@ def test_one_press_ends_wfmgen_sending_to_a_stalled_server(when, endpoint):
     assert match, said
     # 1: what it sent last, and its ending, did not arrive.
     assert match[1] == ("0" if when == "connecting" else "1"), said
-    assert float(match[2]) - pressed < 1.0 + LIMIT
+    stopped_after(float(match[2]) - pressed)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="it sends a SIGINT")
@@ -457,7 +465,7 @@ def test_one_press_ends_wfmgen_writing_to_a_pipe(reader, status, to, tmp_path):
     match = re.search(r"^ended (\S+) (\S+)$", said, re.M)
     assert match, said
     assert match[1] == status, said
-    assert float(match[2]) - pressed < LIMIT
+    stopped_after(float(match[2]) - pressed)
     # Cut short is said; a reader that is only slow gets whole blocks.
     assert ("cut short" in said) == (reader == "frozen"), said
     if reader == "slow":

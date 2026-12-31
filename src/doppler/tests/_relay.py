@@ -47,10 +47,13 @@ class Relay:
         self.port: int = self.listener.getsockname()[1]
         self.stalled = threading.Event()  # asked to stop reading ...
         self.parked = threading.Event()  # ... and it has
+        self.accepted = threading.Event()
         threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self) -> None:
         client, _ = self.listener.accept()
+        self.client = client
+        self.accepted.set()
         broker = socket.create_connection((HOST, PORT))
 
         def back() -> None:
@@ -72,6 +75,19 @@ class Relay:
                     break
                 broker.sendall(data)
         broker.close()
+
+    def left(self) -> bool:
+        """Whether the client has closed its connection. Only once stalled."""
+        self.accepted.wait(20)
+        self.client.settimeout(0.1)
+        try:
+            while self.client.recv(16384):
+                pass
+        except socket.timeout:  # all it sent is read, and it is still there
+            return False
+        except ConnectionResetError:
+            pass
+        return True
 
     def stall(self) -> None:
         """Stop reading, and return once no read is still under way."""

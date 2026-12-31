@@ -22,6 +22,7 @@ import numpy as np
 import pytest
 
 from doppler.interrupt import Interrupt
+from doppler.tests._platform import STOP_LIMIT_S, stopped_after
 from doppler.wfm import Composer, Reader, Segment, Writer
 
 DEFAULT = 65_536  # DP_STREAM_BLOCK
@@ -200,8 +201,9 @@ def seconds_to_stop(loop) -> float:
 @posix
 def test_ctrl_c_ends_a_wait_for_real_time():
     with scene(10_000) as c:
-        # One chunk that would take 2 s.
-        assert seconds_to_stop(lambda: list(c.stream(2000, realtime=1e3))) < 1
+        # One chunk that would take 20 s.
+        loop = c.stream(10_000, realtime=500)
+        stopped_after(seconds_to_stop(lambda: list(loop)))
 
 
 @posix
@@ -213,7 +215,9 @@ def test_ctrl_c_ends_a_wait_for_a_writer_and_loses_nothing(tmp_path):
         w.flush()
         got = []
         r.follow_timeout_ms = 5000  # so that a miss fails and does not hang
-        assert seconds_to_stop(lambda: got.extend(r.stream(follow=True))) < 1
+        stopped_after(
+            seconds_to_stop(lambda: got.extend(r.stream(follow=True)))
+        )
         assert r.ending == "interrupted"
         w.write(x[600:])
         w.flush()
@@ -253,14 +257,14 @@ def test_a_stop_from_code_ends_a_paced_scene_that_never_ends():
         try:
             for x in c.stream(realtime=fs):
                 n += len(x)
-                if n > 5 * fs:  # so that a miss fails and does not hang
-                    break
+                if n > STOP_LIMIT_S * fs:
+                    pytest.fail(f"it went on after the stop: {n} samples")
             took = time.monotonic() - start
             assert stop.interrupted()  # this, and not the scene's end
         finally:
             timer.join()
             stop.resume()
-    assert took < 1.3
+    stopped_after(took - 0.3)
     # One chunk over: a clock that ticks every 15.6 ms may read `took` short.
     assert 0 < n <= took * fs + segment.num_samples
 

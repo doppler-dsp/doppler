@@ -167,6 +167,9 @@ table in [`wfm/wfm_data.h`](../../c-api/wfm__data_8h.md), the one home of it.
     `--repeats`, `--continuous`) or written into a scene by hand. Under
     `--realtime`, a pause in the input sends **idle frames**, so the carrier
     and the frame timing never break.
+- **A named pipe is a stream too**, and ends when its last writer has gone. On
+    macOS, a writer that goes without having sent anything is not noticed: the
+    run waits for the next one, until Ctrl+C.
 - **Ctrl+C while stdin is silent** ends the run: the frames that were complete
     are in the output, and the bits of the next one are not
 

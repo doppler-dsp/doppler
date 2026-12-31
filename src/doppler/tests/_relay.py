@@ -38,9 +38,9 @@ class Relay:
     def __init__(self) -> None:
         self.listener = socket.socket()
         self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
-        if sys.platform == "linux":  # macOS refuses this, Windows ignores it
+        if sys.platform != "win32":  # it sizes segments by itself
             self.listener.setsockopt(
-                socket.IPPROTO_TCP, socket.TCP_MAXSEG, 536
+                socket.IPPROTO_TCP, socket.TCP_MAXSEG, 512
             )
         self.listener.bind((HOST, 0))
         self.listener.listen(1)

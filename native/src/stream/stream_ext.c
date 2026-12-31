@@ -431,11 +431,12 @@ do_recv (dp_pub_t *const *slot, set_timeout_fn fn_timeout,
   dp_msg_t   *msg = NULL;
   dp_header_t hdr;
   int         rc;
+  char        detail[CTX_DETAIL_MAX];
 
   Py_BEGIN_ALLOW_THREADS
     ;
     rc = fn_recv (ctx, &msg, &hdr);
-    ctx_let_go (ctx, NULL);
+    ctx_let_go (ctx, detail);
   Py_END_ALLOW_THREADS;
 
   if (raise_stopped (rc))
@@ -451,6 +452,11 @@ do_recv (dp_pub_t *const *slot, set_timeout_fn fn_timeout,
          and the ordinary end of a loop. Python already has a word for it,
          and `except EOFError` is what a reader expects to write. */
       PyErr_SetString (PyExc_EOFError, "end of stream: the sender finished");
+      return NULL;
+    }
+  if (rc == DP_ERR_NO_REPLIER)
+    {
+      PyErr_SetString (PyExc_RuntimeError, detail);
       return NULL;
     }
   if (rc != DP_OK)

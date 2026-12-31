@@ -70,6 +70,9 @@
              (docs/design/correlator.md section 4). The call       \
              changed nothing. Distinct from DP_ERR_INVALID, a bad          \
              argument to a call the object does serve. */
+#define DP_ERR_NO_REPLIER                                                     \
+  (-12) /**< A request was sent, and nobody replies on its subject. The    \
+             server says so at once. Start the Replier, then send again. */
 
 /**
  * @brief Marks a function whose status must not be dropped.

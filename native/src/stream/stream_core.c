@@ -625,6 +625,8 @@ dp_strerror (int err)
       return "Context is draining or closed";
     case DP_ERR_EOF:
       return "End of stream: the sender has finished";
+    case DP_ERR_NO_REPLIER:
+      return "Nobody replies on this subject: start the Replier first";
     default:
       return "Unknown error";
     }

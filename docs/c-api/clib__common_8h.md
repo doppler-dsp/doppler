@@ -122,6 +122,7 @@ _Common C99 types and performance macros for doppler._ [More...](#detailed-descr
 | define  | [**DP\_ERR\_INTERRUPTED**](clib__common_8h.md#define-dp_err_interrupted)  `(-8)`<br> |
 | define  | [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid)  `(-4)`<br> |
 | define  | [**DP\_ERR\_MEMORY**](clib__common_8h.md#define-dp_err_memory)  `(-6)`<br> |
+| define  | [**DP\_ERR\_NO\_REPLIER**](clib__common_8h.md#define-dp_err_no_replier)  `(-12)`<br> |
 | define  | [**DP\_ERR\_RECV**](clib__common_8h.md#define-dp_err_recv)  `(-3)`<br> |
 | define  | [**DP\_ERR\_SEND**](clib__common_8h.md#define-dp_err_send)  `(-2)`<br> |
 | define  | [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout)  `(-5)`<br> |
@@ -1386,6 +1387,23 @@ Invalid argument.
 
 
 Memory allocation failure. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_ERR\_NO\_REPLIER 
+
+```C++
+#define DP_ERR_NO_REPLIER `(-12)`
+```
+
+
+
+A request was sent, and nobody replies on its subject. The \ server says so at once. Start the Replier, then send again. 
 
 
         

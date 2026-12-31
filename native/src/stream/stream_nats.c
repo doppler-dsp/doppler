@@ -209,6 +209,16 @@ nats_note_error (struct dp_ctx *ctx, natsStatus s)
   natsStatus  last   = NATS_OK;
   const char *detail = nats_GetLastError (&last);
   char        text[sizeof ctx->last_error];
+  if (s == NATS_INSUFFICIENT_BUFFER
+      && natsConnection_IsReconnecting ((natsConnection *)ctx->nats.conn))
+    {
+      (void)snprintf (text, sizeof text,
+                      "the server at %s is gone, and nothing more fits the "
+                      "buffer: start it again, then send again",
+                      ctx->nats.url);
+      nats_set_error (ctx, text);
+      return;
+    }
   (void)snprintf (text, sizeof text, "%s%s%s", natsStatus_GetText (s),
                   (detail && *detail) ? " -- " : "",
                   (detail && *detail) ? detail : "");
@@ -1522,6 +1532,16 @@ nats_next (struct dp_ctx *ctx, natsMsg **out, nats_wait_t *w)
         return DP_ERR_TIMEOUT;
 
       natsStatus s = natsSubscription_NextMsg (out, sub, slice);
+      if (s == NATS_NO_RESPONDERS) /* the server's answer to a request */
+        {
+          char text[sizeof ctx->last_error];
+          (void)snprintf (text, sizeof text,
+                          "nobody replies on %s/%s: start the Replier first, "
+                          "then send again",
+                          ctx->nats.url, ctx->nats.base);
+          nats_set_error (ctx, text);
+          return DP_ERR_NO_REPLIER;
+        }
       if (s != NATS_TIMEOUT)
         return (s == NATS_OK) ? DP_OK : DP_ERR_RECV;
 

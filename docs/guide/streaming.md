@@ -154,6 +154,9 @@ with Requester("nats://127.0.0.1:4222/ctrl", CF64) as req:
     resp, header = req.recv()
 ```
 
+Start the `Replier` first. A request that nobody replies to makes `recv()` raise
+a `RuntimeError` at once that says so; send again once the `Replier` is up.
+
 ## Timestamps
 
 `get_timestamp_ns()` returns the same `CLOCK_REALTIME` nanosecond stamp the

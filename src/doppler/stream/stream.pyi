@@ -1310,6 +1310,9 @@ class Requester:
         TimeoutError
             If ``timeout_ms`` elapses before a reply arrives (including
             calling ``recv`` without a prior ``send``).
+        RuntimeError
+            If nobody replies on the endpoint: start the
+            :class:`Replier` first, then send again.
 
         Examples
         --------

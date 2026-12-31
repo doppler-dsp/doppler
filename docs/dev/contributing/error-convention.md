@@ -31,8 +31,9 @@ streaming layer (below):
 | `DP_ERR_CLOSED`      | `−9`  | Context draining or closed — a state, not a transport failure                                 |
 | `DP_ERR_EOF`         | `−10` | Producer finished, no more data ever — distinct from `DP_ERR_TIMEOUT` ("not yet")             |
 | `DP_ERR_UNSUPPORTED` | `−11` | This object's flavor does not serve the call — distinct from `DP_ERR_INVALID`, a bad argument |
+| `DP_ERR_NO_REPLIER`  | `−12` | A request was sent and nobody replies on its subject: start the Replier, send again           |
 
-All twelve are `#define`s in one place, `clib_common.h` — `stream.h` doesn't
+All thirteen are `#define`s in one place, `clib_common.h` — `stream.h` doesn't
 define its own codes, it just includes this header, so a value never means
 two things in one TU.
 

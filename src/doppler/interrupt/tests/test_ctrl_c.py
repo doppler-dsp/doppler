@@ -251,7 +251,8 @@ finally:
 
 #: wfmgen waiting for data bits. The press reaches it and this program, which
 #: only waits for it. It has two frames of its data by then.
-_WFMGEN = """
+_WFMGEN = (
+    """
 import signal, subprocess, sys, time
 from doppler.wfm import cli
 signal.signal(signal.SIGINT, lambda *_: None)
@@ -268,7 +269,9 @@ p = subprocess.Popen(
 if p.stdin:
     p.stdin.write(b"doppl")
     p.stdin.flush()
-""" + _ENDED
+"""
+    + _ENDED
+)
 
 
 @pytest.mark.parametrize("stdin", ["a pipe", "a terminal"])
@@ -287,7 +290,8 @@ def test_one_press_ends_wfmgen_waiting_for_data(stdin, tmp_path):
 
 #: wfmgen sending to a server that stops reading. It has no way to deliver its
 #: last frames, and gives them a second.
-_WFMGEN_STALLED = """
+_WFMGEN_STALLED = (
+    """
 import signal, subprocess, sys, time
 from doppler.tests._relay import Relay
 from doppler.wfm import cli
@@ -303,7 +307,9 @@ p = subprocess.Popen(command)
 if when != "connecting":
     time.sleep(1.0)
     relay.stall()
-""" + _ENDED
+"""
+    + _ENDED
+)
 
 
 @pytest.mark.parametrize("when", ["unpaced", "paced", "connecting"])
@@ -380,7 +386,8 @@ def test_one_press_ends_a_wait_in_a_forked_child():
 
 
 #: wfmgen writing to a named pipe, whose reader this program is, or is not.
-_WFMGEN_FIFO = """
+_WFMGEN_FIFO = (
+    """
 import os, signal, subprocess, sys, threading, time
 from doppler.wfm import cli
 signal.signal(signal.SIGINT, lambda *_: None)
@@ -407,12 +414,15 @@ def read_all():
 t = threading.Thread(target=read_all, daemon=True)
 if reader == "slow":
     t.start()
-""" + _ENDED + """
+"""
+    + _ENDED
+    + """
 if reader == "slow":
     t.join(5)
 print("got", got, flush=True)
 print("said", p.stderr.read().decode().strip(), flush=True)
 """
+)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no mkfifo")

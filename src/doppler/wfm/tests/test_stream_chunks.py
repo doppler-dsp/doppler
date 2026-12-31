@@ -261,7 +261,8 @@ def test_a_stop_from_code_ends_a_paced_scene_that_never_ends():
             timer.join()
             stop.resume()
     assert took < 1.3
-    assert 0 < n <= took * fs
+    # One chunk over: a clock that ticks every 15.6 ms may read `took` short.
+    assert 0 < n <= took * fs + segment.num_samples
 
 
 @pytest.mark.parametrize(

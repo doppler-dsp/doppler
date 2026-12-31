@@ -457,10 +457,11 @@ frame_size (int id)
 typedef struct
 {
   dp_pub_t  *pub;
-  int        n;       /* frames to send                     */
-  int        stopped; /* the one a stop left out, or -1     */
-  int        refused; /* sends that answered anything else  */
-  uint32_t   gap_us;  /* between two sends                  */
+  int        n;           /* frames to send                     */
+  int        stopped;     /* the one a stop left out, or -1     */
+  int        refused;     /* sends that answered anything else  */
+  char      *was_refused; /* and which they were */
+  uint32_t   gap_us;      /* between two sends                  */
   atomic_int ended;
 } sender_t;
 
@@ -480,7 +481,10 @@ DP_THREAD_FN (sender_main, arg)
           dp_resume ();
         }
       else if (rc != DP_OK)
-        f->refused++;
+        {
+          f->refused++;
+          f->was_refused[id] = 1;
+        }
       if (f->gap_us)
         dp_thread_sleep_us (f->gap_us);
     }
@@ -508,6 +512,32 @@ typedef enum
   HANG_UP /* close the connection, over and over      */
 } trouble_t;
 
+/* Send a frame of `id` until one arrives, for as long as a slow machine may
+   take to connect again. */
+static int
+arrives (dp_pub_t *pub, dp_sub_t *sub, int id)
+{
+  const float _Complex x[1] = { (float)id };
+  const uint64_t until      = dp_mono_ns () + 60000000000ull;
+  while (dp_mono_ns () < until)
+    {
+      dp_msg_t   *m = NULL;
+      dp_header_t h;
+      const int   rc = dp_pub_send_cf32 (pub, x, 1, 1.0, 0.0);
+      while (dp_sub_recv (sub, &m, &h) == DP_OK)
+        {
+          const float _Complex *y = dp_msg_data (m);
+          const int it = dp_msg_num_samples (m) == 1 && y[0] == x[0];
+          dp_msg_free (m);
+          if (it)
+            return 1;
+        }
+      if (rc != DP_OK)
+        dp_thread_sleep_us (1000);
+    }
+  return 0;
+}
+
 /* Send `n` frames through the relay while it makes `trouble`, and compare
    what arrives. */
 static int
@@ -522,10 +552,11 @@ frames_case (trouble_t trouble, int n)
   f.stopped       = -1;
   /* While it reconnects nats.c holds 8 MiB and refuses the rest: a frame a
      millisecond is 28 MB/s, and it is back in 0.1 to 0.2 s. */
-  f.gap_us   = trouble == HANG_UP ? 1000 : 0;
-  f.pub      = dp_pub_create (relay_endpoint (&r, ep), DP_CF32);
-  char *seen = calloc ((size_t)n, 1);
-  DP_REQUIRE (sub && f.pub && seen);
+  f.gap_us      = trouble == HANG_UP ? 1000 : 0;
+  f.pub         = dp_pub_create (relay_endpoint (&r, ep), DP_CF32);
+  char *seen    = calloc ((size_t)n, 1);
+  f.was_refused = calloc ((size_t)n, 1);
+  DP_REQUIRE (sub && f.pub && seen && f.was_refused);
   dp_nats_settle ();
   dp_sub_set_timeout (sub, 20);
 
@@ -581,15 +612,21 @@ frames_case (trouble_t trouble, int n)
     }
   dp_thread_join (sender);
   dp_thread_join (flusher);
-  int missing = 0;
+  int missing = 0, came = 0;
   for (int i = 0; i < n; i++)
-    missing += !seen[i] && i != f.stopped;
+    {
+      missing += !seen[i] && i != f.stopped;
+      came += seen[i] && f.was_refused[i];
+    }
   printf ("   %d frames, trouble %d times: %d torn, %d out of place, %d "
-          "missing, %d refused, stopped: %d\n",
-          n, troubles, torn, misplaced, missing, f.refused, f.stopped);
+          "missing, %d refused (%d of them arrived), stopped: %d\n",
+          n, troubles, torn, misplaced, missing, f.refused, came, f.stopped);
   DP_CHECK_MSG (torn == 0, "every frame is whole");
   DP_CHECK_MSG (misplaced == 0, "in order, and none twice");
-  DP_CHECK (f.refused == 0);
+  /* A send that meets the closed socket first is refused, and so is one that
+     a slow reconnect leaves no room for: how many is up to the machine. */
+  if (trouble != HANG_UP)
+    DP_CHECK (f.refused == 0);
   if (trouble != STOP)
     DP_CHECK (troubles > 3 && f.stopped < 0);
   else
@@ -598,11 +635,12 @@ frames_case (trouble_t trouble, int n)
   if (trouble != HANG_UP)
     DP_CHECK_MSG (missing == 0, "and all of them");
   else /* what the socket held when it closed is gone: no copy is kept */
-    DP_CHECK_MSG (seen[n - 1], "sending works again after it");
+    DP_CHECK_MSG (arrives (f.pub, sub, n), "sending works again after it");
   dp_pub_destroy (f.pub);
   dp_sub_destroy (sub);
   relay_stop (&r);
   free (seen);
+  free (f.was_refused);
   return 0;
 }
 

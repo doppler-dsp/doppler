@@ -674,7 +674,8 @@ its own issue.
     ([#3054](https://github.com/doppler-dsp/doppler/issues/3054)); that
     harness is not in the record. #2457's point is unmeasured on the A53. The UNO Q's own bench
     ([its README](../example-projects/uno-q.md)) shows the A53 cache-bound:
-    `fft` runs 34 Mbin/s at 4,096 points against 6.7 at 65,536. So §9.2's
+    its table has the FFT several times slower at 65,536 points than at
+    4,096. So §9.2's
     conclusion that bandwidth is not the limit is the x86 box's only. On
     that board the one-roll burst search has compute to spare and is short on
     acquisition Pd, 3 dB with the committed engine and 1 to 2 with overlapped dwells (§9), so

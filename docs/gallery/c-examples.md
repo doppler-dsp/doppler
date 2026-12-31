@@ -617,8 +617,8 @@ is the first stages of a receiver fed by an RTL-SDR, as a downstream project:
 and decimates, and a `PSD`. Run with no input, it synthesises an RTL-SDR
 capture and checks the chain; run on `-`, it reads a live `cu8` stream. It was
 measured on an Arduino UNO Q, a Cortex-A53-class board, and its README carries
-that board's setup and tuning, including why `-mcpu=cortex-a53` helps where
-`-march=native` does not. Two points it demonstrates:
+that board's setup, its tuning, and what doppler's building blocks run at on
+it. Two points it demonstrates:
 
 - **Offset tuning removes the DC terms.** `U8ToF32`'s fast mode reads 0.5/128
     low, and the dongle adds its own DC spike. Mixing the wanted channel to DC

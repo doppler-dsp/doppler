@@ -48,9 +48,13 @@ LINK_PIN = re.compile(
     r"https://github\.com/doppler-dsp/doppler/(?:blob|tree)/v\d+\.\d+\.\d+/"
 )
 
-# Delimiters of a generated version region -- see scripts/gen_doc_versions.py.
-DOC_VERSION_START = "<!-- doc-version:start -->"
-DOC_VERSION_END = "<!-- doc-version:end -->"
+# Delimiters of the generated regions a version may stand in, each held by its
+# own --check: scripts/gen_doc_versions.py's, and scripts/bench_board.py's
+# table, whose columns name the version they were measured at.
+# That table's check reads the example projects alone, so only there is the
+# region skipped.
+VERSION_REGION = "doc-version"
+BOARD_REGION = "board-table"
 
 
 def current_version() -> str:
@@ -136,20 +140,22 @@ def main() -> int:
 
     hits: list[str] = []
     for page in pages:
-        # Lines inside a `doc-version` region are GENERATED from
-        # pyproject.toml by scripts/gen_doc_versions.py and gated by its
-        # own --check, so they are the one place the current version is
-        # allowed to appear literally. Without this the two gates
-        # contradict each other: one requires the version, the other
-        # forbids it, and there is no tree that satisfies both.
+        # Lines inside one of these regions are GENERATED and gated by their
+        # generator's own --check, so they are the one place the current
+        # version is allowed to appear literally. Without this the two
+        # gates contradict each other: one requires the version, the
+        # other forbids it, and there is no tree that satisfies both.
+        regions = [VERSION_REGION]
+        if page.is_relative_to(ROOT / "example-projects"):
+            regions.append(BOARD_REGION)
         generated = False
         for lineno, line in enumerate(
             page.read_text(encoding="utf-8").splitlines(), start=1
         ):
-            if DOC_VERSION_START in line:
+            if any(f"<!-- {r}:start -->" in line for r in regions):
                 generated = True
                 continue
-            if DOC_VERSION_END in line:
+            if any(f"<!-- {r}:end -->" in line for r in regions):
                 generated = False
                 continue
             if generated:

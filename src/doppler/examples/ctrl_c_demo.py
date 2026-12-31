@@ -75,7 +75,10 @@ def stdout():
         # Unbuffered: nothing is left to write when the program ends.
         with open(sys.stdout.fileno(), "wb", 0, closefd=False) as pipe:
             while True:
-                yield pipe.write(tone.steps(BLOCK)) // 8
+                left = tone.steps(BLOCK).view(np.uint8)
+                while left.size:  # one write may take only a part
+                    left = left[pipe.write(left) :]
+                yield BLOCK
     except OSError as why:
         if why.errno == errno.ENOSPC:
             raise

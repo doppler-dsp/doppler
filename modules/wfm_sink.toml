@@ -50,6 +50,11 @@ error = "OSError"
 error_message = "the stream refused the block; it never left this process"
 nogil = true
 
+[[module.wfm_sink.methods.status_errors]]
+status = "DP_ERR_INTERRUPTED"
+error = "KeyboardInterrupt"
+message = "interrupted"
+
 [[module.wfm_sink.methods.args]]
 name = "iq"
 type = "float _Complex[]"
@@ -73,6 +78,12 @@ fn = "dp_wfm_stream_sink_send_eos"
 # and verified here -- the regenerated stub says `-> None`.
 returns = "int"
 error = "OSError"
+nogil = true
+
+[[module.wfm_sink.methods.status_errors]]
+status = "DP_ERR_INTERRUPTED"
+error = "KeyboardInterrupt"
+message = "interrupted"
 
 [[module.wfm_sink.methods]]
 name = "drain"
@@ -85,6 +96,12 @@ fn = "dp_wfm_stream_sink_drain"
 # neither method here declares one.
 returns = "int"
 error = "OSError"
+nogil = true
+
+[[module.wfm_sink.methods.status_errors]]
+status = "DP_ERR_INTERRUPTED"
+error = "KeyboardInterrupt"
+message = "interrupted"
 
 [[module.wfm_sink.methods.args]]
 name = "timeout_ms"

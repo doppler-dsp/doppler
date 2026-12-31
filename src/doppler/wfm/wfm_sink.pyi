@@ -57,10 +57,13 @@ class StreamSink:
 
         Raises
         ------
+        KeyboardInterrupt
+            If the C call returns ``DP_ERR_INTERRUPTED``. The exception message
+            is ``interrupted``.
         OSError
-            If the C call returns a non-zero status. The exception message is
-            ``the stream refused the block; it never left this process``, with
-            the return code appended (gh-869).
+            If the C call returns any other non-zero status. The exception
+            message is ``the stream refused the block; it never left this
+            process``, with the return code appended (gh-869).
         """
     def send_eos(self) -> None:
         """Tell subscribers this stream has ended.
@@ -72,10 +75,13 @@ class StreamSink:
 
         Raises
         ------
+        KeyboardInterrupt
+            If the C call returns ``DP_ERR_INTERRUPTED``. The exception message
+            is ``interrupted``.
         OSError
-            If the C call returns a non-zero status. The exception message is
-            ``dp_wfm_stream_sink_send_eos failed``, with the return code
-            appended (gh-869).
+            If the C call returns any other non-zero status. The exception
+            message is ``dp_wfm_stream_sink_send_eos failed``, with the return
+            code appended (gh-869).
         """
     def drain(self, timeout_ms: int = ...) -> None:
         """Let everything already sent reach the server, then stop.
@@ -97,10 +103,13 @@ class StreamSink:
 
         Raises
         ------
+        KeyboardInterrupt
+            If the C call returns ``DP_ERR_INTERRUPTED``. The exception message
+            is ``interrupted``.
         OSError
-            If the C call returns a non-zero status. The exception message is
-            ``dp_wfm_stream_sink_drain failed``, with the return code appended
-            (gh-869).
+            If the C call returns any other non-zero status. The exception
+            message is ``dp_wfm_stream_sink_drain failed``, with the return
+            code appended (gh-869).
         """
     def track_clipping(self, on: int = ...) -> None:
         """Enable or disable the per-component clip counter.

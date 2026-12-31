@@ -15,12 +15,15 @@
  * nothing else.
  */
 
+#include "doppler/dp_interrupt.h"
 #include "doppler/wfm/wfm_sink.h"
 #include "doppler/wfm/wfmgen.h"
 #include "dp_test.h"
 
 static int refuse;     /* refuse every block */
 static int refuse_eos; /* refuse the end-of-stream */
+static int stop;       /* a stop ends the first send, as Ctrl+C does */
+static int stop_open;  /* or the open, while it connects */
 static int sends;      /* blocks offered, refused or not */
 
 static struct dp_wfm_stream_sink *const SINK
@@ -37,6 +40,11 @@ dp_wfm_stream_sink_open (const char *endpoint, int sample_type)
 {
   (void)endpoint;
   (void)sample_type;
+  if (stop_open)
+    {
+      dp_interrupt ();
+      return NULL;
+    }
   return SINK; /* never dereferenced: every sink call is defined here */
 }
 
@@ -50,6 +58,11 @@ dp_wfm_stream_sink_send (dp_wfm_stream_sink_t *sink, const float _Complex *iq,
   (void)fs;
   (void)fc;
   sends++;
+  if (stop)
+    {
+      dp_interrupt ();
+      return DP_ERR_INTERRUPTED;
+    }
   return refuse ? DP_ERR_SEND : DP_OK;
 }
 
@@ -130,6 +143,20 @@ main (void)
   refuse_eos = 1;
   DP_CHECK_MSG (dp_doppler_wfmgen (7, av) == 1,
                 "a refused end-of-stream makes wfmgen exit 1, not 0");
+
+  refuse_eos = 0;
+  stop       = 1;
+  sends      = 0;
+  DP_CHECK_MSG (dp_doppler_wfmgen (7, av) == 0,
+                "a send that a stop ended is no refusal: wfmgen exits 0");
+  DP_CHECK (sends == 1);
+  dp_resume ();
+
+  stop      = 0;
+  stop_open = 1;
+  DP_CHECK_MSG (dp_doppler_wfmgen (7, av) == 0,
+                "nor is a connection that a stop ended");
+  dp_resume ();
 
   DP_TEST_END ("test_wfmgen_stream_refusal");
 }

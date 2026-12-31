@@ -305,6 +305,14 @@ StreamSink_send (StreamSinkObject *self, PyObject *args, PyObject *kwds)
   Py_DECREF (x_arr);
   if (_rc != 0)
     {
+      switch (_rc)
+        {
+        case DP_ERR_INTERRUPTED:
+          PyErr_SetString (PyExc_KeyboardInterrupt, "interrupted");
+          return NULL;
+        default:
+          break;
+        }
       PyErr_Format (PyExc_OSError, "%s (rc=%lld)",
                     "the stream refused the block; it never left this "
                     "process",
@@ -324,9 +332,25 @@ StreamSink_send_eos (StreamSinkObject *self, PyObject *args)
       return NULL;
     }
   int _rc;
-  _rc = dp_wfm_stream_sink_send_eos (self->h);
+  jm_inflight_enter (&self->_jm_inflight);
+  Py_BEGIN_ALLOW_THREADS
+    _rc = dp_wfm_stream_sink_send_eos (self->h);
+  Py_END_ALLOW_THREADS
+  jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      return NULL;
+    }
   if (_rc != 0)
     {
+      switch (_rc)
+        {
+        case DP_ERR_INTERRUPTED:
+          PyErr_SetString (PyExc_KeyboardInterrupt, "interrupted");
+          return NULL;
+        default:
+          break;
+        }
       PyErr_Format (PyExc_OSError, "%s (rc=%lld)",
                     "dp_wfm_stream_sink_send_eos failed", (long long)_rc);
       return NULL;
@@ -347,9 +371,25 @@ StreamSink_drain (StreamSinkObject *self, PyObject *args, PyObject *kwds)
       return NULL;
     }
   int _rc;
-  _rc = dp_wfm_stream_sink_drain (self->h, timeout_ms);
+  jm_inflight_enter (&self->_jm_inflight);
+  Py_BEGIN_ALLOW_THREADS
+    _rc = dp_wfm_stream_sink_drain (self->h, timeout_ms);
+  Py_END_ALLOW_THREADS
+  jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      return NULL;
+    }
   if (_rc != 0)
     {
+      switch (_rc)
+        {
+        case DP_ERR_INTERRUPTED:
+          PyErr_SetString (PyExc_KeyboardInterrupt, "interrupted");
+          return NULL;
+        default:
+          break;
+        }
       PyErr_Format (PyExc_OSError, "%s (rc=%lld)",
                     "dp_wfm_stream_sink_drain failed", (long long)_rc);
       return NULL;
@@ -488,10 +528,13 @@ static PyMethodDef StreamSink_methods[] = {
     "\n"
     "Raises\n"
     "------\n"
+    "KeyboardInterrupt\n"
+    "    If the C call returns ``DP_ERR_INTERRUPTED``. The exception message\n"
+    "    is ``interrupted``.\n"
     "OSError\n"
-    "    If the C call returns a non-zero status. The exception message is\n"
-    "    ``the stream refused the block; it never left this process``, with\n"
-    "    the return code appended (gh-869).\n" },
+    "    If the C call returns any other non-zero status. The exception\n"
+    "    message is ``the stream refused the block; it never left this\n"
+    "    process``, with the return code appended (gh-869).\n" },
   { "send_eos", (PyCFunction)StreamSink_send_eos, METH_VARARGS,
     "Tell subscribers this stream has ended.\n"
     "\n"
@@ -502,10 +545,13 @@ static PyMethodDef StreamSink_methods[] = {
     "\n"
     "Raises\n"
     "------\n"
+    "KeyboardInterrupt\n"
+    "    If the C call returns ``DP_ERR_INTERRUPTED``. The exception message\n"
+    "    is ``interrupted``.\n"
     "OSError\n"
-    "    If the C call returns a non-zero status. The exception message is\n"
-    "    ``dp_wfm_stream_sink_send_eos failed``, with the return code\n"
-    "    appended (gh-869).\n" },
+    "    If the C call returns any other non-zero status. The exception\n"
+    "    message is ``dp_wfm_stream_sink_send_eos failed``, with the return\n"
+    "    code appended (gh-869).\n" },
   { "drain", (PyCFunction)(void (*) (void))StreamSink_drain,
     METH_VARARGS | METH_KEYWORDS,
     "Let everything already sent reach the server, then stop.\n"
@@ -528,10 +574,13 @@ static PyMethodDef StreamSink_methods[] = {
     "\n"
     "Raises\n"
     "------\n"
+    "KeyboardInterrupt\n"
+    "    If the C call returns ``DP_ERR_INTERRUPTED``. The exception message\n"
+    "    is ``interrupted``.\n"
     "OSError\n"
-    "    If the C call returns a non-zero status. The exception message is\n"
-    "    ``dp_wfm_stream_sink_drain failed``, with the return code appended\n"
-    "    (gh-869).\n" },
+    "    If the C call returns any other non-zero status. The exception\n"
+    "    message is ``dp_wfm_stream_sink_drain failed``, with the return\n"
+    "    code appended (gh-869).\n" },
   { "track_clipping", (PyCFunction)(void (*) (void))StreamSink_track_clipping,
     METH_VARARGS | METH_KEYWORDS,
     "Enable or disable the per-component clip counter.\n"

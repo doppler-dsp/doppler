@@ -134,6 +134,8 @@ struct dp_nats_state
   int64_t    max_payload; /**< server max message size (bytes); chunk above */
   dp_reasm_t reasm;       /**< the chunked frame in progress, if any       */
   dp_msg_link_t *link;    /**< shared with every message this hands out    */
+  atomic_int     gave_up; /**< a call waited its time out with the stop that is
+                               pending: nats_grace()                       */
   void *aside; /**< nats_aside_t *: the thread that does what blocks       */
 };
 

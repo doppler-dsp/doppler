@@ -123,17 +123,16 @@ extern "C"
    * int go = dp_interrupt_poll (0);    // 0: keep waiting
    * dp_interrupt ();
    * int stop = dp_interrupt_poll (0);  // 1: give up
-   * int tail = dp_interrupt_poll (1);  // 0: this wait began after the stop
+   * int tail = dp_interrupt_poll (1);  // 0: it delivers what is left
    * dp_resume ();
    * if (go != 0 || stop != 1 || tail != 0)
    *   return 1;
    * @endcode
    *
-   * @param pending  0 for a wait that any stop ends. A wait that has work
-   *                 to finish after a stop, as dp_stream_drain() delivers
-   *                 what was sent, passes what dp_interrupted() said when
-   *                 it began: a stop that was already pending then does not
-   *                 end it, and a new one does.
+   * @param pending  0 for a wait that any stop ends. 1 overlooks the stop:
+   *                 for a wait that began with one pending and has work to
+   *                 finish, as dp_stream_drain() delivers what was sent. It
+   *                 keeps a time limit of its own, and then passes 0.
    * @return 1 when the wait should end, 0 to go on.
    */
   int dp_interrupt_poll (int pending);

@@ -205,7 +205,9 @@ nats_set_error (struct dp_ctx *ctx, const char *text)
 
 /* Whether `s` says that the connection to the server broke. The write that
    meets a dead socket first gets one of these; those after it are kept for the
-   server's return until the buffer is full. NATS_CONNECTION_CLOSED is not one:
+   server's return until the buffer is full, or until the wait for the server's
+   answer has run out. A server that is only slow or frozen lets both happen
+   too, so there the connection is asked. NATS_CONNECTION_CLOSED is not one:
    the caller has closed it. */
 static int
 nats_is_gone (struct dp_ctx *ctx, natsStatus s)
@@ -218,6 +220,7 @@ nats_is_gone (struct dp_ctx *ctx, natsStatus s)
     case NATS_NO_SERVER:
       return 1;
     case NATS_INSUFFICIENT_BUFFER:
+    case NATS_TIMEOUT:
       return natsConnection_IsReconnecting ((natsConnection *)ctx->nats.conn);
     default:
       return 0;

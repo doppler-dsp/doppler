@@ -666,6 +666,108 @@ gone_case (void)
   return 0;
 }
 
+typedef enum
+{
+  PUB,
+  PUSH,
+  REQ,
+  REP
+} sends_t;
+
+DP_THREAD_FN (kill_main, arg)
+{
+  dp_thread_sleep_us (20000);
+  relay_stop ((relay_t *)arg);
+  DP_THREAD_RETURN;
+}
+
+/* The server dies under each kind of sender, and the send that fails says so,
+   also when what ran out is the wait for the server's answer. Frozen, but with
+   the connection up, it is still a timeout.
+
+   Sabotage: nats_is_gone() without NATS_TIMEOUT -> PUSH red; answering 1 to it
+   without asking the connection -> the frozen one red. */
+static int
+dies_case (sends_t who, int frozen)
+{
+  static const char *const names[] = { "PUB", "PUSH", "REQ", "REP" };
+  static float _Complex x[SAMPLES];
+  char        b[64] = { 0 };
+  relay_t     r;
+  dp_thread_t killer;
+  dp_msg_t   *m = NULL;
+  size_t      n = 0;
+  DP_REQUIRE (relay_start (&r) == 0);
+  /* The other end, and what deletes the PUSH's stream: past the relay. */
+  const char *ep   = dp_nats_endpoint ("dies");
+  dp_pub_t   *peer = who == PUB    ? dp_pub_create (ep, DP_CF32)
+                     : who == PUSH ? dp_push_create (ep, DP_CF32)
+                     : who == REQ  ? dp_rep_create (ep)
+                                   : dp_req_create (ep);
+  const char *via  = relay_endpoint (&r, ep);
+  dp_pub_t   *ctx  = who == PUB    ? dp_pub_create (via, DP_CF32)
+                     : who == PUSH ? dp_push_create (via, DP_CF32)
+                     : who == REQ  ? dp_req_create (via)
+                                   : dp_rep_create (via);
+  DP_REQUIRE (peer != NULL && ctx != NULL);
+  if (who == REQ)
+    {
+      dp_rep_set_timeout (peer, 200);
+      dp_req_set_timeout (ctx, 200);
+    }
+  if (who == REP) /* it can only answer, so it has the request already */
+    {
+      dp_rep_set_timeout (ctx, 5000);
+      DP_REQUIRE (dp_req_send (peer, b, sizeof b) == DP_OK);
+      DP_REQUIRE (dp_rep_recv (ctx, &m, &n) == DP_OK);
+      dp_msg_free (m);
+    }
+  if (frozen)
+    relay_stall (&r);
+  else
+    DP_REQUIRE (dp_thread_create (&killer, kill_main, &r) == 0);
+  if (who == REP)
+    dp_thread_join (killer);
+
+  int            rc = DP_OK;
+  const uint64_t t0 = dp_mono_ns ();
+  while (rc == DP_OK && dp_mono_ns () - t0 < 30000000000ull)
+    {
+      if (who == PUB)
+        rc = dp_pub_send_cf32 (ctx, x, SAMPLES, 1.0, 0.0);
+      else if (who == PUSH)
+        rc = dp_push_send_cf32 (ctx, x, 64, 1.0, 0.0);
+      else if (who == REP)
+        rc = dp_rep_send (ctx, b, sizeof b);
+      else if ((rc = dp_req_send (ctx, b, sizeof b)) == DP_OK
+               && dp_rep_recv (peer, &m, &n) == DP_OK)
+        {
+          dp_msg_free (m);
+          if (dp_rep_send (peer, b, sizeof b) == DP_OK
+              && dp_req_recv (ctx, &m, &n) == DP_OK)
+            dp_msg_free (m);
+        }
+    }
+  const char *text = dp_ctx_last_error (ctx);
+  printf ("   %s, %d ms: %s: %s\n", names[who],
+          (int)((dp_mono_ns () - t0) / 1000000u), dp_strerror (rc), text);
+  DP_CHECK (rc != DP_OK);
+  DP_CHECK ((strstr (text, "is gone") != NULL) == !frozen);
+  DP_CHECK ((strstr (text, "Timeout") != NULL) == frozen);
+  if (frozen)
+    {
+      atomic_store (&r.stalled, 0);
+      relay_stop (&r);
+    }
+  else if (who != REP)
+    dp_thread_join (killer);
+  (void)dp_pub_destroy (ctx);
+  if (who == PUSH)
+    DP_CHECK (dp_ctx_delete_stream (peer) == DP_OK);
+  (void)dp_pub_destroy (peer);
+  return 0;
+}
+
 #ifdef DP_TEST_WRAPS
 /* The close's thread cannot be started: it is closed in the caller. */
 static atomic_int refuse_thread;
@@ -819,6 +921,10 @@ main (int argc, char **argv)
   (void)stop_pending_case ();
   printf ("-- the server is gone\n");
   (void)gone_case ();
+  printf ("-- the server dies under a sender, and freezes under one\n");
+  for (int who = PUB; who <= REP; who++)
+    (void)dies_case ((sends_t)who, 0);
+  (void)dies_case (PUSH, 1);
 #ifdef DP_TEST_WRAPS
   printf ("\n-- PUB: destroyed when no thread can be started --\n");
   (void)no_thread_case ();

@@ -18,13 +18,15 @@ else (doppler#3548). What is held here:
 The fake ``curl`` appends its arguments to ``$CALLS``. It refuses a request
 whose URL contains ``$REFUSE``, answers a lookup with ``$LATEST`` and a
 download with a copy of ``$SERVED``. A fake ``uname`` makes the platform one
-that has a tarball, whatever machine runs the test. A fake ``mv`` fails, or
-sends the script a Ctrl+C, at the ``$MV_STOP``-th call.
+that has a tarball, whatever machine runs the test. A fake ``mv`` does
+what ``$MV_HOW`` says at the ``$MV_STOP``-th call: it fails, sends the script
+a Ctrl+C or a ``kill -9``, or starts a second run and waits for it.
 """
 
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import tarfile
 import tempfile
@@ -73,9 +75,16 @@ if [ "$1" = -m ]; then echo x86_64; else echo Linux; fi
 _MV = """#!/usr/bin/env bash
 echo mv >> "$MV_CALLS"
 if [ "$(wc -l < "$MV_CALLS")" -eq "${MV_STOP:-0}" ]; then
-  if [ "$MV_HOW" = ctrl-c ]; then kill -INT "$PPID"; else
-    echo "mv: No space left on device" >&2; exit 1
-  fi
+  case "$MV_HOW" in
+    ctrl-c) kill -INT "$PPID" ;;
+    killed) kill -9 "$PPID"; exit 1 ;;
+    # Across two file systems mv copies: half a copy, and the original.
+    half) printf half > "${@: -1}"; kill -9 "$PPID"; exit 1 ;;
+    second)
+      MV_STOP=0 bash "$SCRIPT" $SECOND > "$MV_CALLS.out" 2> "$MV_CALLS.err"
+      echo "$?" > "$MV_CALLS.rc" ;;
+    *) echo "mv: No space left on device" >&2; exit 1 ;;
+  esac
 fi
 PATH="$REAL_PATH" exec mv "$@"
 """
@@ -177,6 +186,8 @@ class Machine:
             "MV_CALLS": str(self.mv_calls),
             "MV_STOP": str(mv_stop),
             "MV_HOW": mv_how,
+            "SCRIPT": str(SCRIPT),
+            "SECOND": " ".join(args),
             "PATH": f"{self.stubs}{os.pathsep}{os.environ['PATH']}",
             "CALLS": str(self.calls),
             "SERVED": str(self.tarball),
@@ -376,8 +387,27 @@ def test_a_file_that_is_not_dopplers_is_not_replaced(
         r.stderr.splitlines()[1].strip()
     )
     assert tree(machine.prefix) == before
+    assert ("pip installs" in r.stderr) == (name == "bin/wfmgen")
     if name == "include/doppler/fft.h":
         assert tree(machine.tmp / "source") == {"fft.h": "the source"}
+
+
+def _ready(
+    machine: Machine, restore: bool
+) -> tuple[tuple[str, ...], dict[str, str], dict[str, str]]:
+    """An upgrade or a restore to run: its arguments, the files of doppler
+    before it, and those after it."""
+    put(machine.prefix, OTHERS)
+    assert machine.run().returncode == 0
+    machine.serve(V2)
+    if not restore:
+        return (), V1, V2
+    assert machine.run().returncode == 0
+    return ("--restore",), V2, V1
+
+
+#: Every file leaves and every file arrives, each by one mv.
+MOVES = len(V1) + len(V2)
 
 
 @pytest.mark.parametrize("how", ["fails", "ctrl-c"])
@@ -386,15 +416,8 @@ def test_a_stop_halfway_puts_everything_back(
     machine: Machine, restore: bool, how: str
 ) -> None:
     """Stop at every single move, the first to the last."""
-    put(machine.prefix, OTHERS)
-    assert machine.run().returncode == 0
-    machine.serve(V2)
-    args = ()
-    here, there = V1, V2
-    if restore:
-        assert machine.run().returncode == 0
-        args, here, there = ("--restore",), V2, V1
-    for n in range(1, len(V1) + len(V2) + 1):
+    args, here, there = _ready(machine, restore)
+    for n in range(1, MOVES + 1):
         r = machine.run(*args, mv_stop=n, mv_how=how)
         assert r.returncode == (130 if how == "ctrl-c" else 1), r.stderr
         assert "is as it was before" in r.stderr
@@ -405,15 +428,75 @@ def test_a_stop_halfway_puts_everything_back(
     assert tree(machine.prefix) == OTHERS | there
 
 
-def test_a_run_that_was_killed_halfway_is_not_built_upon(
-    machine: Machine,
+@pytest.mark.parametrize("how", ["killed", "half"])
+@pytest.mark.parametrize("restore", [False, True])
+def test_a_killed_run_is_undone_by_the_next(
+    machine: Machine, restore: bool, how: str
 ) -> None:
-    old = machine.prefix / ".get-doppler" / "old"
-    put(old, V1)
+    """``kill -9`` at every single move, also with half a file copied."""
+    args, here, there = _ready(machine, restore)
+    for n in range(1, MOVES + 1):
+        r = machine.run(*args, mv_stop=n, mv_how=how)
+        assert r.returncode == -signal.SIGKILL
+        # The next run gets no further than the download.
+        r = machine.run(refuse="/releases/download/")
+        assert "put back the install from before it" in r.stderr
+        assert tree(machine.prefix) == OTHERS | here, f"killed at move {n}"
+    # The backup is whole as well, so a restore still gives all of it.
+    r = machine.run(*args)
+    assert r.returncode == 0, r.stderr
+    assert tree(machine.prefix) == OTHERS | there
+
+
+@pytest.mark.parametrize("restore", [False, True])
+def test_a_run_killed_after_its_last_move_is_finished_by_the_next(
+    machine: Machine, restore: bool
+) -> None:
+    args, here, there = _ready(machine, restore)
+    # The two after the last file: moving becomes done, then the list.
+    for n, now in ((MOVES + 1, here), (MOVES + 2, there)):
+        r = machine.run(*args, mv_stop=n, mv_how="killed")
+        assert r.returncode == -signal.SIGKILL
+        machine.run(refuse="/releases/download/")
+        assert tree(machine.prefix) == OTHERS | now
+    r = machine.run("--restore")
+    assert r.returncode == (1 if restore else 0), r.stderr
+    assert tree(machine.prefix) == OTHERS | V1
+
+
+@pytest.mark.parametrize("restore", [False, True])
+def test_a_second_run_at_the_same_time_refuses(
+    machine: Machine, restore: bool
+) -> None:
+    args, here, there = _ready(machine, restore)
+    for n in (1, len(here), len(here) + 1, MOVES):
+        r = machine.run(*args, mv_stop=n, mv_how="second")
+        assert r.returncode == 0, r.stderr
+        assert tree(machine.prefix) == OTHERS | there
+        second = Path(f"{machine.mv_calls}.err").read_text("utf-8")
+        assert "another get-doppler, process " in second
+        assert Path(f"{machine.mv_calls}.rc").read_text("utf-8") == "1\n"
+        # Back to where this began.
+        machine.serve(here)
+        assert machine.run().returncode == 0
+        machine.serve(V2)
+        if restore:
+            machine.serve(V1)
+            assert machine.run().returncode == 0
+            machine.serve(V2)
+            assert machine.run().returncode == 0
+
+
+def test_a_lock_of_a_process_that_runs_is_named(machine: Machine) -> None:
+    """Process 1 always runs, and is another user's for all but root."""
+    state = machine.prefix / ".get-doppler"
+    state.mkdir(parents=True)
+    (state / "lock").symlink_to("1")
     line = _one_sentence(machine.run())
-    assert str(old) in line
-    assert tree(old) == V1
-    assert tree(machine.prefix) == {}
+    assert "process 1," in line
+    assert f"delete {state}/lock" in line
+    (state / "lock").unlink()
+    assert machine.run().returncode == 0
 
 
 def test_a_prefix_that_cannot_be_written_is_said_at_once(

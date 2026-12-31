@@ -115,5 +115,104 @@ def test_what_installs_none_passes(tmp_path, rel, text):
     assert r.returncode == 0, r.stdout + r.stderr
 
 
+# The ordinary ways to write one, which a check by the letters missed: each
+# text, and the line it is on.
+C_FORMS = [
+    ("for (;;)\n  signal (SIGS[i], f);\n", 2),
+    ("signal (SIGNAL, f);\n", 1),
+    ("signal (SIGUSR1, f);\n", 1),
+    ("(signal) (SIGINT, f);\n", 1),
+    ("signal\n    (SIGINT, f);\n", 1),
+    ("std::signal (int (SIGINT), f);\n", 1),
+    ("::std::signal (SIGINT, f);\n", 1),
+    ("sigaction (SIGS[0], &sa, NULL);\n", 1),
+    ("sigset (SIGINT, f);\n", 1),
+    ("bsd_signal (SIGINT, f);\n", 1),
+    ("sigwait (&set, &sig);\n", 1),
+    ("fd = signalfd (-1, &set, 0);\n", 1),
+]
+PY_FORMS = [
+    ("import signal\nsignal.signal(SIGNALS[0], f)\n", 2),
+    (
+        "from signal import (\n    SIGINT,\n    signal,\n)\nsignal(2, f)\n",
+        5,
+    ),
+    ("import signal as sg\nsg.signal(sg.SIGINT, f)\n", 2),
+    ("from signal import signal as on\non(2, f)\n", 2),
+    ("from signal import *\nsignal(SIGINT, f)\n", 2),
+    ("import signal\nh = signal.signal\nh(2, f)\n", 2),
+    ("import signal\nsignal.signal(\n    signal.SIGINT, f)\n", 2),
+    ("import signal\nsignal.sigwait({2})\n", 2),
+    ("loop.add_signal_handler(s, f)\n", 1),
+    ("ctypes.windll.kernel32.SetConsoleCtrlHandler(f, 1)\n", 1),
+    ('"""x\n\n```python\nsignal.signal(2, f)\n```\n"""\n', 4),
+]
+HEADER_FORMS = [
+    ("/// @code\n/// signal (SIGINT, f);\n/// @endcode\n", 2),
+    ("//! \\code\n//! signal (SIGINT, f);\n//! \\endcode\n", 2),
+    ("/** @code{.py}\n * signal.signal(2, f)\n * @endcode */\n", 2),
+    ("/**\n * @verbatim\n * signal (2, f);\n * @endverbatim\n */\n", 3),
+    ("/**\n * ```c\n * signal (SIGINT, f);\n * ```\n */\n", 3),
+]
+PAGE_FORMS = [
+    (f"{tick}{lang}\n{code} (SIGINT, f)\n{tick}\n", 2)
+    for tick, lang, code in (
+        ("```", "cxx", "signal"),
+        ("```", "{.c}", "signal"),
+        ("```", "", "signal"),
+        ("~~~", "c", "signal"),
+        ("```", "python3", "signal.signal"),
+        ("```", 'py title="a"', "signal.signal"),
+        ("```", "", "signal.signal"),
+        ("```", "python", "if x: ...\n  no program\nsignal.signal"),
+    )
+]
+PAGE_FORMS[-1] = (PAGE_FORMS[-1][0], 4)
+
+
+@pytest.mark.parametrize(
+    ("rel", "text", "line"),
+    [("native/examples/a.c", *form) for form in C_FORMS]
+    + [("src/doppler/a.py", *form) for form in PY_FORMS]
+    + [("native/inc/doppler/a.h", *form) for form in HEADER_FORMS]
+    + [("docs/a.md", *form) for form in PAGE_FORMS]
+    + [
+        (rel, "signal (SIGINT, f);\n", 1)
+        for rel in (
+            "native/inc/a.hh",
+            "native/src/a.inc",
+            "example-projects/a.ipp",
+            "native/benchmarks/a.c",
+            "native/src/a/dp_interrupt.c",  # the owner's name, not its place
+        )
+    ]
+    + [
+        (rel, "```c\nsignal (SIGINT, f);\n```\n", 2)
+        for rel in ("CONTRIBUTING.md", "deploy/README.md")
+    ],
+)
+def test_no_ordinary_form_gets_past(tmp_path, rel, text, line):
+    r = gate(tmp_path, rel, text)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert f"{rel}:{line}: " in r.stdout, r.stdout
+
+
+@pytest.mark.parametrize(
+    ("rel", "text"),
+    [
+        # Here `signal` is what most programs call their samples.
+        ("native/src/a.c", "y = signal[n] * g (signal, n);\n"),
+        ("src/doppler/a.py", "y = scene.signal(3) + signal[0]\n"),
+        ("src/doppler/a.py", "signal = np.zeros(3)\nplot(signal)\n"),
+        ("src/doppler/a.py", "signal.signal(signal.SIGALRM, f)\n"),
+        ("docs/a.md", "```text\nsignal (SIGINT, f)\n```\n"),
+    ],
+)
+def test_a_signal_of_samples_passes(tmp_path, rel, text):
+    (tmp_path / "README.md").write_text("x\n", encoding="utf-8")
+    r = gate(tmp_path, rel, text)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
 def test_a_tree_with_nothing_to_read_is_not_a_pass(tmp_path):
     assert gate(tmp_path, "x/a.c", "").returncode == 1

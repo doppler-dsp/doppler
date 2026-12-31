@@ -245,8 +245,10 @@ extern "C"
    * @brief Output samples dp_Resampler_execute_ctrl() needs room for to take
    *        this block.
    *
-   * Counted from where the calls before it left the resampler, so ask again
-   * for each block.
+   * Enough, not the count: it is the room for @p x_len samples that all have
+   * the block's largest control. One high control in a block asks for room at
+   * that rate for the whole of it, and an output buffer has to be that long.
+   * Ask again for each block.
    *
    * @param state     Must be non-NULL.
    * @param x_len     Input samples of the block.
@@ -308,8 +310,10 @@ extern "C"
    * @brief Output samples dp_Resampler_execute_ctrl_pair() needs room for to take
    *        this block.
    *
-   * Counted from where the calls before it left the resampler, so ask again
-   * for each block.
+   * Enough, not the count: it is the room for @p x_len samples that all have
+   * the block's largest control. One high control in a block asks for room at
+   * that rate for the whole of it, and an output buffer has to be that long.
+   * Ask again for each block.
    *
    * @param state     Must be non-NULL.
    * @param x_len     Input samples of the block.

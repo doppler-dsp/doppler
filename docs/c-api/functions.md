@@ -2031,7 +2031,6 @@
 * **dp\_resamp\_destroy** ([**resamp\_core.h**](resamp__core_8h.md))
 * **dp\_resamp\_execute** ([**resamp\_core.h**](resamp__core_8h.md))
 * **dp\_resamp\_execute\_ctrl** ([**resamp\_core.h**](resamp__core_8h.md))
-* **dp\_resamp\_execute\_ctrl\_max\_out** ([**resamp\_core.h**](resamp__core_8h.md))
 * **dp\_resamp\_execute\_ctrl\_pair** ([**resamp\_core.h**](resamp__core_8h.md))
 * **dp\_resamp\_execute\_ctrl\_pos** ([**resamp\_core.h**](resamp__core_8h.md))
 * **dp\_resamp\_execute\_ctrl\_push** ([**resamp\_core.h**](resamp__core_8h.md))

@@ -264,7 +264,8 @@ y = r.execute_ctrl(x, ctrl)
 
 The call returns all the block's output, also where the control lifts the
 rate above 1. With `out=`, `r.execute_ctrl_max_out(len(x), ctrl)` says how
-long the array has to be; ask before each block.
+long the array has to be; ask before each block. It is the room for the whole
+block at its largest control, so one high value makes the array longer.
 
 ## `HalfbandDecimator` — fixed 2:1 decimation
 

@@ -68,6 +68,19 @@ def test_a_stop_that_raises_nothing_makes_close_say_so(tmp_path):
         os.close(frozen)
 
 
+def test_a_stop_from_before_the_open_ends_it(tmp_path):
+    """No reader will come: wfmgen, stopped while it reads its scene."""
+    pipe = tmp_path / "pipe"
+    os.mkfifo(pipe)
+    stop = Interrupt([])
+    stop.interrupt()
+    try:
+        with pytest.raises(OSError):
+            Writer(pipe, 1e6)
+    finally:
+        stop.resume()
+
+
 def test_a_write_lets_other_threads_run(tmp_path):
     pipe = tmp_path / "pipe"
     os.mkfifo(pipe)

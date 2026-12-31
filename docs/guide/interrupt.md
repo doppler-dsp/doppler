@@ -11,8 +11,8 @@ GitHub shows this page without the code it includes.
 
 **Ctrl+C works by itself.** One press ends any doppler call that waits: a
 receive, a send to a server that has stopped reading, a ring's `wait()`, a
-capture read, a `Writer` on a named pipe that nobody reads, a paced loop. The call raises `KeyboardInterrupt` within a second.
-You need nothing from this page for that.
+capture read, a `Writer` on a named pipe that nobody reads, a paced loop. The
+call raises `KeyboardInterrupt` within a second. You need nothing from this page for that.
 
 Use [`doppler.interrupt`][doppler.interrupt] to stop
 

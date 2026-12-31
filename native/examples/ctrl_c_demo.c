@@ -1,14 +1,20 @@
 /* ctrl_c_demo.c -- doppler at full speed, until you press Ctrl+C.
  *
- *   ./ctrl_c_demo                     ten 415 receivers
- *   ./ctrl_c_demo stdout | wc -c      samples into a pipe
- *   ./ctrl_c_demo disk                captures of 1 GB, over and over
- *   ./ctrl_c_demo record              a paced signal into a file
- *   ./ctrl_c_demo follow              reads that file as it grows
- *   ./ctrl_c_demo send                over NATS, as fast as it goes
- *   ./ctrl_c_demo receive             and takes them again
- *   ./ctrl_c_demo request             asks, and waits for the reply
- *   ./ctrl_c_demo reply               answers
+ * cc ctrl_c_demo.c -o ctrl_c_demo $(pkg-config --cflags --libs doppler_stream)
+ *
+ *   ./ctrl_c_demo            ten 415 receivers
+ *   ./ctrl_c_demo disk       captures of 1 GB, over and over
+ *   ./ctrl_c_demo record     a paced signal into a file
+ *   ./ctrl_c_demo follow     reads that file as it grows
+ *   ./ctrl_c_demo send       over NATS, as fast as it goes
+ *   ./ctrl_c_demo receive    and takes them again
+ *   ./ctrl_c_demo request    asks, and waits for the reply
+ *   ./ctrl_c_demo reply      answers
+ *
+ * Samples into a pipe, on Linux and macOS, and in PowerShell:
+ *
+ *   ./ctrl_c_demo stdout | cat > /dev/null
+ *   ./ctrl_c_demo stdout | Out-Null
  *
  * Start a pair in two windows, or one without the other, and stop whichever
  * you like. The last four need a NATS server on this machine:
@@ -39,15 +45,18 @@ static float _Complex block[BLOCK];
 static int
 go_on (size_t samples)
 {
-  static uint64_t start;
+  static uint64_t start, shown;
   static double   total;
+  const uint64_t  now = dp_get_timestamp_ns ();
   if (!start)
-    start = dp_get_timestamp_ns ();
+    start = shown = now;
   total += (double)samples;
-  const double s = (double)(dp_get_timestamp_ns () - start) / 1e9;
-  if (s > 0)
-    fprintf (stderr, "\r%10.0f MSa  %7.1f MSa/s", total / 1e6,
-             total / 1e6 / s);
+  if (now - shown > 250000000) /* ns */
+    {
+      shown = now;
+      fprintf (stderr, "\r%10.0f MSa  %7.1f MSa/s", total / 1e6,
+               total * 1e3 / (double)(now - start));
+    }
   return !dp_interrupted ();
 }
 

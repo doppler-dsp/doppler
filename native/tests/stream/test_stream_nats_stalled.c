@@ -666,7 +666,7 @@ gone_case (void)
   return 0;
 }
 
-#ifdef DP_TEST_REFUSE_THREAD
+#ifdef DP_TEST_WRAPS
 /* The close's thread cannot be started: it is closed in the caller. */
 static atomic_int refuse_thread;
 
@@ -696,6 +696,55 @@ no_thread_case (void)
   DP_CHECK_MSG (!atomic_load (&refuse_thread), "a thread was refused");
   DP_CHECK_MSG (relay_client_leaves (&r), "the connection closed");
   relay_stop (&r);
+  return 0;
+}
+
+/* How often the calling thread has written to a socket. */
+static _Thread_local int writes;
+
+ssize_t __real_send (int fd, const void *buf, size_t n, int flags);
+ssize_t __wrap_send (int fd, const void *buf, size_t n, int flags);
+ssize_t
+__wrap_send (int fd, const void *buf, size_t n, int flags)
+{
+  writes++;
+  return __real_send (fd, buf, n, flags);
+}
+
+/* A small request, and a small reply, leave with the PING that asks whether
+   they have arrived. A second write wakes the server a second time, which made
+   a round trip a fifth longer. */
+static int
+one_write_case (void)
+{
+  const char *ep    = dp_nats_endpoint ("onewrite");
+  dp_rep_t   *rep   = dp_rep_create (ep);
+  dp_req_t   *req   = dp_req_create (ep);
+  char        b[64] = { 0 };
+  int         most  = 0;
+  DP_REQUIRE (rep != NULL && req != NULL);
+  dp_rep_set_timeout (rep, 5000);
+  dp_req_set_timeout (req, 5000);
+  for (int i = 0; i < 100; i++)
+    {
+      dp_msg_t *m = NULL;
+      size_t    n = 0;
+      writes      = 0;
+      DP_REQUIRE (dp_req_send (req, b, sizeof b) == DP_OK);
+      most = writes > most ? writes : most;
+      DP_REQUIRE (dp_rep_recv (rep, &m, &n) == DP_OK);
+      dp_msg_free (m);
+      writes = 0;
+      DP_REQUIRE (dp_rep_send (rep, b, sizeof b) == DP_OK);
+      most = writes > most ? writes : most;
+      DP_REQUIRE (dp_req_recv (req, &m, &n) == DP_OK);
+      dp_msg_free (m);
+    }
+  printf ("   at most %d write(s) for a message of %zu bytes\n", most,
+          sizeof b);
+  DP_CHECK (most == 1);
+  dp_req_destroy (req);
+  dp_rep_destroy (rep);
   return 0;
 }
 #endif
@@ -740,9 +789,11 @@ main (int argc, char **argv)
   (void)stop_pending_case ();
   printf ("-- the server is gone\n");
   (void)gone_case ();
-#ifdef DP_TEST_REFUSE_THREAD
+#ifdef DP_TEST_WRAPS
   printf ("\n-- PUB: destroyed when no thread can be started --\n");
   (void)no_thread_case ();
+  printf ("\n-- REQ, REP: a small message and its PING in one write --\n");
+  (void)one_write_case ();
 #endif
   printf ("\n");
   DP_TEST_END ("test_stream_nats_stalled");

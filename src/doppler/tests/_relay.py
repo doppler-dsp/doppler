@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import select
+import signal
 import socket
 import sys
 import threading
@@ -76,3 +77,13 @@ class Relay:
         """Stop reading, and return once no read is still under way."""
         self.stalled.set()
         assert self.parked.wait(20)
+
+
+if __name__ == "__main__":  # for a client that holds the GIL: say the port,
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    relay = Relay()
+    print(relay.port, flush=True)
+    if sys.stdin.readline():  # stall when told to, and end with the client
+        relay.stall()
+        print("stalled", flush=True)
+        sys.stdin.read()

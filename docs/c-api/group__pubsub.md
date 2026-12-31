@@ -254,7 +254,7 @@ server" has nothing else to call. (PUSH does not need it — the JetStream publi
 
 **Returns:**
 
-DP\_OK when the server has it, [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) if the budget ran out with data still pending, DP\_ERR\_INTERRUPTED at a stop, DP\_ERR\_INVALID for a NULL context. A stop that was already pending does not end it: only a new one does. 
+DP\_OK when the server has it, [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) if the budget ran out with data still pending, DP\_ERR\_INTERRUPTED at a stop, DP\_ERR\_INVALID for a NULL context. With a stop already pending it still tries, for 1 s at most. 
 
 
 
@@ -607,7 +607,7 @@ Size `timeout_ms` to the slowest thing the drain has to wait for, with margin: c
 
 **Returns:**
 
-DP\_OK once closed, [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) if the budget ran out with the drain still in progress (the context is still safe to destroy), DP\_ERR\_INTERRUPTED at a stop, DP\_ERR\_INVALID for a NULL context. A stop that was already pending does not end it: only a new one does. 
+DP\_OK once closed, [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) if the budget ran out with the drain still in progress (the context is still safe to destroy), DP\_ERR\_INTERRUPTED at a stop, DP\_ERR\_INVALID for a NULL context. With a stop already pending it still tries, for 1 s at most. 
 
 
 

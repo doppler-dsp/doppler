@@ -5,14 +5,18 @@ while the call waits. It needs no ``Interrupt``: a program that never heard of
 it is the normal case.
 
 What waits is read from the library, not remembered: every method of the
-``doppler.stream`` classes is either a case here or named in `NEVER_WAITS`
-with the reason, and so is every source file that sleeps or blocks.
+``doppler.stream`` classes and of ``StreamSink`` is either a case here or named
+in `NEVER_WAITS` with the reason, and so is every source file that sleeps or
+blocks.
 """
 
 from __future__ import annotations
 
 import inspect
+import os
 import re
+import signal
+import subprocess
 import sys
 import time
 from typing import TYPE_CHECKING
@@ -22,6 +26,7 @@ import pytest
 
 import doppler.buffer
 import doppler.stream
+import doppler.wfm
 from doppler.interrupt import Interrupt
 from doppler.tests._nats import nats_available, owns_work_queue
 from doppler.tests._platform import press_ctrl_c, type_at_console
@@ -38,7 +43,7 @@ _BEFORE = """
 import sys, time
 import numpy as np
 from doppler.stream import *
-from doppler.wfm import Composer, Reader, SampleClock, Segment
+from doppler.wfm import Composer, Reader, SampleClock, Segment, StreamSink
 import doppler.buffer
 from doppler.tests._relay import Relay
 direct, path = sys.argv[1:]
@@ -57,6 +62,17 @@ except KeyboardInterrupt:
 """
 
 _NO_ANSWER = "relay.stalled.set()"
+
+#: A sink opens with the GIL held, so a relay in its own process would never
+#: get to answer it.
+_SINK = """
+import subprocess
+from doppler.tests import _relay
+q = subprocess.Popen([sys.executable, _relay.__file__], text=True,
+                     stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+s = StreamSink(direct.replace(":4222", ":" + q.stdout.readline().strip()))
+print("stall", file=q.stdin, flush=True); q.stdout.readline()
+"""
 
 #: The call that waits, by class and method: what comes before it, and it.
 CASES: dict[str, tuple[str, str]] = {
@@ -145,13 +161,30 @@ CASES: dict[str, tuple[str, str]] = {
         " q.send(x); r.recv(timeout_ms=5000); relay.stall()",
         "r.send(x)",
     ),
+    "StreamSink.send": (
+        _SINK,
+        "while True: s.send(x, 1.0, 0.0)",
+    ),
+    "StreamSink.send_eos": (
+        _SINK,
+        "while True: s.send_eos()",
+    ),
+    "StreamSink.drain": (
+        _SINK + "s.send(x, 1.0, 0.0)",
+        "s.drain(timeout_ms=30_000)",
+    ),
 }
 
-#: The methods of the stream classes that are not a case, and why not.
+#: What the stream classes have that is not a case, and why not.
 NEVER_WAITS = {
     "close": "gives a connection that hangs one second, and then warns",
     "ack": "at most 1,000 are out at once, and they fit in any socket",
     "reasm_stats": "reads counters",
+    "track_clipping": "sets a flag",
+    "clip_fraction": "reads counters",
+    "peak_dbfs": "reads the peak",
+    "clipped": "reads the peak",
+    "StreamSink": "ends at once, but as a RuntimeError: its __init__ is jm's",
 }
 
 #: Every file that sleeps, or waits for a socket, a file or a thread: a case
@@ -233,6 +266,105 @@ def test_one_press_ends_wfmgen_waiting_for_data(stdin, tmp_path):
     assert out.stat().st_size == frames * 16 * 8 * 8
 
 
+#: wfmgen sending to a server that stops reading. It has no way to deliver its
+#: last frames, and gives them a second.
+_WFMGEN_STALLED = """
+import signal, subprocess, sys, time
+from doppler.tests._relay import Relay
+from doppler.wfm import cli
+signal.signal(signal.SIGINT, lambda *_: None)
+relay = Relay()
+ep, when = sys.argv[1:]
+if when == "connecting":
+    relay.stalled.set()
+command = [cli._runnable(), "--type", "tone", "--continuous"]
+command += ["--realtime"] if when == "paced" else []
+command += ["-o", ep.replace(":4222", f":{relay.port}")]
+p = subprocess.Popen(command)
+if when != "connecting":
+    time.sleep(1.0)
+    relay.stall()
+print("WAITING", flush=True)
+try:
+    print("ended", p.wait(8), time.time(), flush=True)
+finally:
+    p.kill()
+"""
+
+
+@pytest.mark.parametrize("when", ["unpaced", "paced", "connecting"])
+def test_one_press_ends_wfmgen_sending_to_a_stalled_server(when, endpoint):
+    said, pressed = press_ctrl_c(_WFMGEN_STALLED, endpoint, when, after=1.0)
+    match = re.search(r"^ended (\S+) (\S+)$", said, re.M)
+    assert match, said
+    # 1: what it sent last, and its ending, did not arrive.
+    assert match[1] == ("0" if when == "connecting" else "1"), said
+    assert float(match[2]) - pressed < 1.0 + LIMIT
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="it sends a SIGINT")
+def test_a_press_at_any_moment_leaves_a_whole_stream(endpoint):
+    """wfmgen, unpaced, to a healthy server: status 0, and all of it arrives.
+
+    About one press in three meets a send that waits for the socket, so 30
+    of them do not miss it.
+    """
+    for i in range(30):
+        ep = f"{endpoint}x{i}"
+        command = [str(cli._runnable()), "--type", "tone", "--continuous"]
+        with doppler.stream.Subscriber(ep) as sub:
+            p = subprocess.Popen(
+                [*command, "-o", ep], stderr=subprocess.PIPE, text=True
+            )
+            try:
+                _, last = sub.recv(timeout_ms=10_000)
+                time.sleep(0.003 * i)
+                p.send_signal(signal.SIGINT)
+                said = p.communicate(timeout=5)[1]
+                assert (p.returncode, said) == (0, "")
+                with pytest.raises(EOFError):
+                    while True:
+                        _, header = sub.recv(timeout_ms=2000)
+                        assert header["sequence"] == last["sequence"] + 1
+                        last = header
+            finally:
+                p.kill()
+
+
+#: A child that a worker thread forked, as `multiprocessing` may: there that
+#: thread is the main one, which Python raises on.
+_FORKED = """
+import os, threading, time
+import doppler.buffer
+def fork():
+    child = os.fork()
+    if child:
+        os.waitpid(child, 0)
+        ended.append(child)
+        return
+    b = doppler.buffer.F32Buffer(4096)
+    print("WAITING", flush=True)
+    try:
+        b.wait(16)
+    except KeyboardInterrupt:
+        print("KeyboardInterrupt", flush=True)
+    os._exit(0)
+ended = []
+threading.Thread(target=fork).start()
+while not ended:  # the child loses its terminal if this ends first
+    try:
+        time.sleep(0.05)
+    except KeyboardInterrupt:
+        pass
+"""
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="it has no fork()")
+def test_one_press_ends_a_wait_in_a_forked_child():
+    said, _ = press_ctrl_c(_FORKED)
+    assert re.search("^KeyboardInterrupt$", said, re.M), said
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="a Windows console's read")
 def test_ctrl_c_after_typed_text_is_a_stop(tmp_path):
     """Its read ends as at the end of the data, before the stop is recorded.
@@ -271,12 +403,14 @@ def test_every_stream_call_is_a_case_or_says_why():
         if n in doppler.stream.__all__ and inspect.isclass(c)
     }
     assert len(classes) == 6
+    classes["StreamSink"] = doppler.wfm.StreamSink
     tested = {name.split(",")[0] for name in CASES}
     missing = [
         f"{n}.{m}" if m else n
         for n, c in classes.items()
         for m in ["", *(m for m in vars(c) if not m.startswith("_"))]
-        if (f"{n}.{m}" if m else n) not in tested and m not in NEVER_WAITS
+        if (f"{n}.{m}" if m else n) not in tested
+        and (m or n) not in NEVER_WAITS
     ]
     assert missing == []
 

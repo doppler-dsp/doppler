@@ -580,8 +580,9 @@ a thread of the context's own, and the caller stops waiting for it at a stop. A
 send is written by the caller itself, as the client does it, but without
 waiting inside the client for a full socket.
 
-**A stop that was already pending does not end a flush, a drain or a send**,
-because a program delivers its last frames after the stop. A new one does.
+**With a stop already pending, a send, a flush and a drain still try, for one
+second at most**, because a program delivers its last frames after the stop.
+That is as long as a close may take, and a connection gets it once.
 
 An unblocked `recv()` raises `KeyboardInterrupt` — the exception Ctrl+C
 raises anywhere else, so a caller's existing `try`/`finally` and `with`

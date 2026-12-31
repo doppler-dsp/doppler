@@ -1107,6 +1107,8 @@ emit_to_stream (const emit_ctx_t *e)
       = dp_wfm_stream_sink_open (o->out_path, o->sample_type);
   if (!sink)
     {
+      if (dp_interrupted ())
+        return 0; /* stopped while it connected: nothing was sent */
       (void)fprintf (stderr, "error: cannot open stream sink %s\n",
                      o->out_path);
       return 1;
@@ -1130,6 +1132,8 @@ emit_to_stream (const emit_ctx_t *e)
   while ((n = dp_wfm_compose_execute_rate (e->comp, buf, BLK, &rate)) > 0)
     {
       int src = dp_wfm_stream_sink_send (sink, buf, n, rate, o->fc);
+      if (src == DP_ERR_INTERRUPTED)
+        break; /* asked to stop: that block is not owed to anybody */
       if (src != DP_OK)
         {
           if (lost_blocks++ == 0)

@@ -600,6 +600,43 @@ frames_case (trouble_t trouble, int n)
   return 0;
 }
 
+/* With a stop pending, a program delivers its last frames to a server that
+   does not read. The first call to wait gives up after a close's second, and
+   what follows adds no second of its own.
+
+   Sabotage: nats_grace() without `gave_up`, or with no end. */
+static int
+stop_pending_case (void)
+{
+  static float _Complex x[SAMPLES];
+  relay_t r;
+  DP_REQUIRE (relay_start (&r) == 0);
+  dp_pub_t *pub = dp_pub_create (
+      relay_endpoint (&r, dp_nats_endpoint ("stoppending")), DP_CF32);
+  DP_REQUIRE (pub != NULL);
+  relay_stall (&r);
+  dp_interrupt ();
+  const uint64_t t0 = dp_mono_ns ();
+  int            rc = DP_OK;
+  while (rc == DP_OK && dp_mono_ns () - t0 < 5000000000ull)
+    rc = dp_pub_send_cf32 (pub, x, SAMPLES, 1.0, 0.0);
+  const uint64_t t1 = dp_mono_ns ();
+  DP_CHECK (rc == DP_ERR_INTERRUPTED);
+  DP_CHECK (dp_pub_send_eos (pub) == DP_ERR_INTERRUPTED);
+  DP_CHECK (dp_pub_flush (pub, 5000) == DP_ERR_INTERRUPTED);
+  DP_CHECK (dp_stream_drain (pub, 5000) == DP_ERR_INTERRUPTED);
+  (void)dp_pub_destroy (pub);
+  const int first = (int)((t1 - t0) / 1000000u);
+  const int rest  = (int)((dp_mono_ns () - t1) / 1000000u);
+  printf ("   the first call gave up after %d ms, the other four took %d ms\n",
+          first, rest);
+  DP_CHECK_MSG (first >= 1000, "the last frames get a second");
+  DP_CHECK_MSG (first + rest < 2500, "and the program ends");
+  dp_resume ();
+  relay_stop (&r);
+  return 0;
+}
+
 #ifdef DP_TEST_REFUSE_THREAD
 /* The close's thread cannot be started: it is closed in the caller. */
 static atomic_int refuse_thread;
@@ -670,6 +707,8 @@ main (int argc, char **argv)
   (void)frames_case (STOP, 1500);
   printf ("\n-- PUB: frames while the server hangs up --\n");
   (void)frames_case (HANG_UP, 3000);
+  printf ("-- a stop is pending, and the server does not read\n");
+  (void)stop_pending_case ();
 #ifdef DP_TEST_REFUSE_THREAD
   printf ("\n-- PUB: destroyed when no thread can be started --\n");
   (void)no_thread_case ();

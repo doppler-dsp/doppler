@@ -801,6 +801,17 @@ def test_requester_reply_timeout_raises():
     rep.__exit__(None, None, None)
 
 
+def test_a_request_nobody_replies_to_says_so():
+    ep = _unique_endpoint()
+    with Requester(ep, CF64) as req:
+        req.send(np.ones(4, dtype=np.complex128))
+        with pytest.raises(RuntimeError) as why:
+            req.recv(timeout_ms=5000)
+    assert str(why.value) == (
+        f"nobody replies on {ep}: start the Replier first, then send again"
+    )
+
+
 # ------------------------------------------------------------------ #
 # Context managers — remaining types                                  #
 # ------------------------------------------------------------------ #

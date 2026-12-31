@@ -204,6 +204,36 @@ test_eos_is_acked_on_the_work_queue (void)
   dp_sub_destroy (pull);
 }
 
+/* A request with nobody to reply: said at once, by a code of its own, and the
+   Requester works once a Replier is there. */
+static void
+test_a_request_nobody_replies_to (void)
+{
+  const char *ep  = dp_nats_endpoint ("noreplier");
+  dp_req_t   *req = dp_req_create (ep);
+  DP_CHECK (req != NULL);
+  if (!req)
+    return;
+  dp_msg_t *msg  = NULL;
+  size_t    size = 0;
+  dp_req_set_timeout (req, 5000);
+  DP_CHECK (dp_req_send (req, "ping", 5) == DP_OK);
+  DP_CHECK (dp_req_recv (req, &msg, &size) == DP_ERR_NO_REPLIER);
+  DP_CHECK (strstr (dp_ctx_last_error (req), ep) != NULL);
+  DP_CHECK (strstr (dp_strerror (DP_ERR_NO_REPLIER), "start the Replier"));
+
+  dp_rep_t *rep = dp_rep_create (ep);
+  DP_CHECK (dp_req_send (req, "ping", 5) == DP_OK);
+  dp_rep_set_timeout (rep, 3000);
+  DP_CHECK (dp_rep_recv (rep, &msg, &size) == DP_OK);
+  dp_msg_free (msg);
+  DP_CHECK (dp_rep_send (rep, "pong", 5) == DP_OK);
+  DP_CHECK (dp_req_recv (req, &msg, &size) == DP_OK);
+  dp_msg_free (msg);
+  dp_rep_destroy (rep);
+  dp_req_destroy (req);
+}
+
 /* ------------------------------------------------------------------
  * test_req_rep_roundtrip
  * ------------------------------------------------------------------ */
@@ -1452,6 +1482,7 @@ main (void)
   test_pull_first_provisions_the_work_queue ();
   test_unparseable_frame_does_not_wedge_the_queue ();
   test_req_rep_roundtrip ();
+  test_a_request_nobody_replies_to ();
   test_a_receiver_is_ready_when_create_returns ();
   if (test_reply_addresses_are_a_connections_own ())
     return 1;

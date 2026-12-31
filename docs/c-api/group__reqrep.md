@@ -637,7 +637,7 @@ int dp_req_recv (
 
 **Returns:**
 
-DP\_OK on success. 
+DP\_OK on success, DP\_ERR\_NO\_REPLIER if nobody replies on the subject, DP\_ERR\_TIMEOUT on timeout, negative on error. 
 
 
 
@@ -675,7 +675,7 @@ int dp_req_recv_signal (
 
 **Returns:**
 
-DP\_OK on success, DP\_ERR\_TIMEOUT on timeout, negative on error. 
+DP\_OK on success, DP\_ERR\_NO\_REPLIER if nobody replies on the subject, DP\_ERR\_TIMEOUT on timeout, negative on error. 
 
 
 

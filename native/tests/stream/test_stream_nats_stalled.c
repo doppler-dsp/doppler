@@ -637,6 +637,29 @@ stop_pending_case (void)
   return 0;
 }
 
+/* The server is gone, and the sends go on until the buffer is full: the
+   answer says so in words a user can act on. */
+static int
+gone_case (void)
+{
+  static float _Complex x[SAMPLES];
+  relay_t r;
+  DP_REQUIRE (relay_start (&r) == 0);
+  dp_pub_t *pub = dp_pub_create (
+      relay_endpoint (&r, dp_nats_endpoint ("gone")), DP_CF32);
+  DP_REQUIRE (pub != NULL);
+  relay_stop (&r);
+  int rc = DP_OK;
+  for (int i = 0; i < 100000 && rc == DP_OK; i++)
+    rc = dp_pub_send_cf32 (pub, x, SAMPLES, 1.0, 0.0);
+  printf ("   %s: %s\n", dp_strerror (rc), dp_ctx_last_error (pub));
+  DP_CHECK (rc == DP_ERR_SEND);
+  DP_CHECK (strstr (dp_ctx_last_error (pub), "is gone") != NULL);
+  DP_CHECK (strstr (dp_ctx_last_error (pub), "start it again") != NULL);
+  (void)dp_pub_destroy (pub);
+  return 0;
+}
+
 #ifdef DP_TEST_REFUSE_THREAD
 /* The close's thread cannot be started: it is closed in the caller. */
 static atomic_int refuse_thread;
@@ -709,6 +732,8 @@ main (int argc, char **argv)
   (void)frames_case (HANG_UP, 3000);
   printf ("-- a stop is pending, and the server does not read\n");
   (void)stop_pending_case ();
+  printf ("-- the server is gone\n");
+  (void)gone_case ();
 #ifdef DP_TEST_REFUSE_THREAD
   printf ("\n-- PUB: destroyed when no thread can be started --\n");
   (void)no_thread_case ();

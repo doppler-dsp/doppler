@@ -881,7 +881,8 @@ extern "C"
    * @param ctx       Requester context.
    * @param[out] msg  Set to a zero-copy message handle.
    * @param[out] size Set to the reply byte count.
-   * @return DP_OK on success.
+   * @return DP_OK on success, DP_ERR_NO_REPLIER if nobody replies on the
+   *         subject, DP_ERR_TIMEOUT on timeout, negative on error.
    */
   int dp_req_recv (dp_req_t *ctx, dp_msg_t **msg, size_t *size);
 
@@ -977,7 +978,8 @@ extern "C"
    * @param ctx         Requester context.
    * @param[out] msg    Set to a zero-copy message handle.
    * @param[out] header Set to the frame metadata.
-   * @return DP_OK on success, DP_ERR_TIMEOUT on timeout, negative on error.
+   * @return DP_OK on success, DP_ERR_NO_REPLIER if nobody replies on the
+   *         subject, DP_ERR_TIMEOUT on timeout, negative on error.
    */
   int dp_req_recv_signal (dp_req_t *ctx, dp_msg_t **msg, dp_header_t *header);
 

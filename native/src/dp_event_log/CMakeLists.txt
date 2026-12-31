@@ -14,6 +14,7 @@ target_include_directories(
                            ${CMAKE_SOURCE_DIR}/native/inc/doppler/dp_event_log)
 target_link_libraries(dp_event_log_core PUBLIC
     wfm_writer_core
+    dp_interrupt_guard_core
     wfm_cjson_core
     wfm_keywords_core
     wfm_draw_core)
@@ -24,6 +25,7 @@ add_executable(test_dp_event_log_core
                ${CMAKE_SOURCE_DIR}/native/tests/dp_event_log/test_dp_event_log_symbols.c)
 target_link_libraries(test_dp_event_log_core
                       PRIVATE dp_event_log_core wfm_writer_core
+    dp_interrupt_guard_core
     wfm_cjson_core
     wfm_keywords_core
     wfm_draw_core
@@ -39,6 +41,7 @@ add_executable(
   ${CMAKE_SOURCE_DIR}/native/benchmarks/dp_event_log/bench_dp_event_log_core.c)
 target_link_libraries(bench_dp_event_log_core
                       PRIVATE dp_event_log_core wfm_writer_core
+    dp_interrupt_guard_core
     wfm_cjson_core
     wfm_keywords_core
     wfm_draw_core

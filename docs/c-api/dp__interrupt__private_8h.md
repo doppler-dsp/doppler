@@ -57,6 +57,7 @@ _How a host language joins doppler's waits. INTERNAL._ [More...](#detailed-descr
 
 | Type | Name |
 | ---: | :--- |
+|  int | [**dp\_interrupt\_raised**](#function-dp_interrupt_raised) (void) <br>_Whether the host will raise for this stop when the call returns._  |
 |  void | [**dp\_interrupt\_set\_host**](#function-dp_interrupt_set_host) ([**dp\_interrupt\_host\_fn**](dp__interrupt__private_8h.md#typedef-dp_interrupt_host_fn) fn) <br>_Install the host's question. Call it at import, before any wait can run._  |
 
 
@@ -105,7 +106,8 @@ _Why the host is asked._
 enum dp_interrupt_ask_t {
     DP_INTERRUPT_WAITING,
     DP_INTERRUPT_SPINNING,
-    DP_INTERRUPT_SIGNALLED
+    DP_INTERRUPT_SIGNALLED,
+    DP_INTERRUPT_RAISED
 };
 ```
 
@@ -147,6 +149,26 @@ typedef int(* dp_interrupt_host_fn) (dp_interrupt_ask_t ask);
 <hr>
 ## Public Functions Documentation
 
+
+
+
+### function dp\_interrupt\_raised 
+
+_Whether the host will raise for this stop when the call returns._ 
+```C++
+int dp_interrupt_raised (
+    void
+) 
+```
+
+
+
+For a wait that a stop ended with something lost: 1 means that the caller is told without its help. Always 0 in a C program. 
+
+
+        
+
+<hr>
 
 
 

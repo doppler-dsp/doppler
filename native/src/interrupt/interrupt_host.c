@@ -59,6 +59,13 @@ ask_python (dp_interrupt_ask_t ask)
      nothing for it, and a worker must not queue behind the main thread. */
   if (PyThread_get_thread_ident () != main_ident)
     return 0;
+  if (ask == DP_INTERRUPT_RAISED)
+    {
+      const PyGILState_STATE g   = PyGILState_Ensure ();
+      const int              has = PyErr_Occurred () != NULL;
+      PyGILState_Release (g);
+      return has;
+    }
   if (ask == DP_INTERRUPT_SIGNALLED)
     {
       /* Interrupt heard the signal, and passes it on to Python's handler: on

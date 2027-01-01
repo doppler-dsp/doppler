@@ -24,7 +24,6 @@
 
 #include "doppler/hbdecim/hbdecim_r2c_core.h"
 
-#include "doppler/dp_one_body_private.h"
 #include "doppler/hbdecim/hbdecim_private.h"
 
 #include <stdlib.h>
@@ -52,10 +51,11 @@ struct dp_hbdecim_r2c_state
   size_t consumed; /* input the last execute took; per-call, not state */
 };
 
-/* One output from the newest even sample at e and the newest odd one at o. */
+/* Output i of a run, from the newest even sample at e and the newest odd one
+   at o. Every output turns the fs/4 sign over. */
 static inline float _Complex r2_output_at (
     const struct dp_hbdecim_r2c_state *r, const float *e, const float *o,
-    int parity)
+    size_t i)
 {
   const float *h    = r->h;
   size_t       N    = r->num_taps;
@@ -75,7 +75,7 @@ static inline float _Complex r2_output_at (
       ri = r->delay_sign * 0.5f * e[r->centre];
     }
 
-  if (parity)
+  if (((unsigned)r->parity ^ (unsigned)i) & 1u)
     {
       ri = -ri;
       rq = -rq;
@@ -90,19 +90,14 @@ static inline float _Complex r2_output_at (
   return CMPLXF (2.0f * ri, 2.0f * rq);
 }
 
-/* out_run() of hbdecim_core.c for real input, a function of its own for the
-   reasons given there. Every output turns the fs/4 sign over. */
-static DP_ONE_BODY void
-r2_out_run (dp_hbdecim_r2c_state_t *r, const float *e, const float *o,
-            size_t c, float _Complex *out)
+/* The sign after a run of n outputs. */
+static inline void
+r2_turn (struct dp_hbdecim_r2c_state *r, size_t n)
 {
-  int parity = r->parity;
-  for (size_t i = 0; i < c; i++, parity ^= 1)
-    out[i] = r2_output_at (r, e + c - 1 - i, o + c - 1 - i, parity);
-  r->parity = parity;
+  r->parity ^= (int)(n & 1u);
 }
 
-DP_HB_DELAY_LINES (r2, dp_hbdecim_r2c_state_t, float, r2_out_run)
+DP_HB_EXECUTE (r2, dp_hbdecim_r2c_state_t, float, r2_output_at, r2_turn)
 
 dp_hbdecim_r2c_state_t *
 dp_hbdecim_r2c_create (size_t num_taps, const float *h)
@@ -277,38 +272,5 @@ size_t
 dp_hbdecim_r2c_execute (dp_hbdecim_r2c_state_t *r, const float *in,
                         size_t num_in, float _Complex *out, size_t max_out)
 {
-  r->consumed = 0;
-  if (!num_in)
-    return 0;
-
-  size_t oi = 0, xi = 0;
-
-  if (r->has_pending && oi < max_out)
-    {
-      r2_pair (r, r->pending, in[xi++], &out[oi++]);
-      r->has_pending = 0;
-      r->pending     = 0; /* consumed: the blob carries no stale sample */
-    }
-
-  /* The complete (even, odd) pairs. */
-  size_t n = (num_in - xi) / 2;
-  n        = n < max_out - oi ? n : max_out - oi;
-  r2_pairs (r, in + xi, n, out + oi);
-  xi += 2 * n;
-  oi += n;
-
-  /* Hold a trailing even sample only when it is the LAST input: with the
-     output full and pairs still waiting, stop at the pair boundary instead,
-     so nothing is dropped and the caller resumes at in + consumed
-     (doppler#2643). A later pair would otherwise be skipped, and the held
-     sample paired with unrelated input. */
-  if (xi + 1 == num_in && !r->has_pending)
-    {
-      r->pending     = in[xi];
-      r->has_pending = 1;
-      xi++;
-    }
-
-  r->consumed = xi;
-  return oi;
+  return r2_execute (r, in, num_in, out, max_out);
 }

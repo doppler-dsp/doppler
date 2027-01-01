@@ -8,7 +8,6 @@
  */
 #include "doppler/hbdecim/hbdecim_core.h"
 
-#include "doppler/dp_one_body_private.h"
 #include "doppler/hbdecim/hbdecim_private.h"
 
 #include <string.h>
@@ -20,8 +19,9 @@
 /* One output from the newest even sample at e and the newest odd one at o. */
 static inline float _Complex output_at (const dp_hbdecim_state_t *r,
                                         const float _Complex     *e,
-                                        const float _Complex     *o)
+                                        const float _Complex *o, size_t i)
 {
+  (void)i;
   const float *h    = r->h;
   size_t       N    = r->num_taps;
   size_t       half = N / 2;
@@ -60,22 +60,15 @@ static inline float _Complex output_at (const dp_hbdecim_state_t *r,
   return CMPLXF (si, sq);
 }
 
-/* c outputs, the newest samples of output i at e + c - 1 - i and its like in
-   o. One compiled body, for long calls and short ones alike, and one that
-   calls nothing: inlined beside the copies of hb_run(), gcc 16 keeps
-   output_at()'s 0.5 on the stack across them, saves its 8 bytes and reads back
-   16. The spare lanes hold whatever was there, and when that is a denormal
-   every multiply takes a microcode assist (63 taps, x86-64-v2, Zen 5: 11.5 ns
-   an input sample against 3.6; doppler#4298). */
-static DP_ONE_BODY void
-out_run (const dp_hbdecim_state_t *r, const float _Complex *e,
-         const float _Complex *o, size_t c, float _Complex *out)
-{
-  for (size_t i = 0; i < c; i++)
-    out[i] = output_at (r, e + c - 1 - i, o + c - 1 - i);
-}
-
-DP_HB_DELAY_LINES (hb, dp_hbdecim_state_t, float _Complex, out_run)
+/* hb_execute(). Its loop stands in a function that calls nothing: inlined
+   beside the copies of a block, gcc 16 keeps output_at()'s 0.5 on the stack
+   across them, saves its 8 bytes and reads back 16. The spare lanes hold
+   whatever was there, and when that is a denormal every multiply takes a
+   microcode assist (63 taps, x86-64-v2, Zen 5: 11.5 ns an input sample against
+   3.6; doppler#4298). */
+#define NOTHING_AFTER(r, n) (void)0
+DP_HB_EXECUTE (hb, dp_hbdecim_state_t, float _Complex, output_at,
+               NOTHING_AFTER)
 
 /* ================================================================== */
 /* Lifecycle                                                           */
@@ -249,43 +242,7 @@ size_t
 dp_hbdecim_execute (dp_hbdecim_state_t *r, const float _Complex *in,
                     size_t num_in, float _Complex *out, size_t max_out)
 {
-  r->consumed = 0;
-  if (!num_in)
-    return 0;
-
-  size_t oi = 0;
-  size_t xi = 0;
-
-  /* Complete a pending even sample with the first odd sample of
-   * this block, then resume normal pair processing.               */
-  if (r->has_pending && oi < max_out)
-    {
-      hb_pair (r, r->pending, in[xi++], &out[oi++]);
-      r->has_pending = 0;
-      r->pending     = 0; /* consumed: the blob carries no stale sample */
-    }
-
-  /* The complete (even, odd) pairs. */
-  size_t n = (num_in - xi) / 2;
-  n        = n < max_out - oi ? n : max_out - oi;
-  hb_pairs (r, in + xi, n, out + oi);
-  xi += 2 * n;
-  oi += n;
-
-  /* Hold a trailing even sample only when it is the LAST input: with the
-     output full and pairs still waiting, stop at the pair boundary instead,
-     so nothing is dropped and the caller resumes at in + consumed
-     (doppler#2643). A later pair would otherwise be skipped, and the held
-     sample paired with unrelated input. */
-  if (xi + 1 == num_in && !r->has_pending)
-    {
-      r->pending     = in[xi];
-      r->has_pending = 1;
-      xi++;
-    }
-
-  r->consumed = xi;
-  return oi;
+  return hb_execute (r, in, num_in, out, max_out);
 }
 
 double

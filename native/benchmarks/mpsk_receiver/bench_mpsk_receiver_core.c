@@ -18,6 +18,11 @@
  * bits() has a loop of its own beside steps(), so it has its own rows, with
  * the AGC on.
  *
+ * Real input has a front end of its own, a real half-band ahead of the rest,
+ * so steps_real() has a row, with the AGC on. At 4.1 samples a symbol that
+ * half-band runs in its shortest calls, a pair or two up to each strobe, which
+ * the rows at 4 and 8 with complex input cannot show (#4302).
+ *
  * Compare the per-sample figure against carrier_mpsk's and ratesync's: the
  * receiver is those two plus a matched filter, so the difference is what
  * composition costs over its parts.
@@ -169,6 +174,44 @@ main (void)
           }
         dp_mpsk_receiver_destroy (rx);
       }
+
+  {
+    static double             t_real[ITERATIONS];
+    const double              sps = 4.1, fc = 0.2;
+    float *const              xr = malloc (BENCH_N * sizeof *xr);
+    dp_mpsk_receiver_state_t *rx = dp_mpsk_receiver_create_real (
+        2, sps, 0, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.0, 0.01, 0.0, fc,
+        0, 0, 1, 0.0);
+    if (!xr || !rx)
+      {
+        (void)fprintf (stderr, "bench_mpsk_receiver: no real receiver\n");
+        return 1;
+      }
+    for (int i = 0; i < BENCH_N; i++)
+      xr[i] = crealf (x[i] * (float _Complex)cexp (2.0 * M_PI * fc * i * I));
+    if (dp_mpsk_receiver_steps_real (rx, xr, BENCH_N, out, BENCH_N)
+        < (size_t)((double)BENCH_N / sps * 0.5))
+      {
+        (void)fprintf (stderr, "bench_mpsk_receiver: steps_real() came out "
+                               "short\n");
+        return 1;
+      }
+    for (int r = 0; r < ITERATIONS; r++)
+      {
+        t0 = jm_bench_now_ns ();
+        sink += dp_mpsk_receiver_steps_real (rx, xr, BENCH_N, out, BENCH_N);
+        t1        = jm_bench_now_ns ();
+        t_real[r] = jm_bench_elapsed_sec (t0, t1);
+      }
+    jm_bench_add_unit (&_bench, "steps_real[sps=4.1,agc=1]", t_real,
+                       ITERATIONS, BENCH_N, JM_BENCH_SAMPLE);
+    const double sec = min_sec (t_real, ITERATIONS);
+    printf ("  %-24s %7.2f ns/sample  %8.1f MSa/s  %7.2f Msym/s\n",
+            "steps_real[sps=4.1]", sec / (double)BENCH_N * 1e9,
+            (double)BENCH_N / sec / 1e6, (double)BENCH_N / sps / sec / 1e6);
+    dp_mpsk_receiver_destroy (rx);
+    free (xr);
+  }
 
   printf ("\n  AGC adds %.0f%% at sps=4 -- the single largest per-sample\n"
           "  cost a caller can switch off, and it is on in every real\n"

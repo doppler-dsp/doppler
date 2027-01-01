@@ -29,10 +29,11 @@ it after a change to `dp_tlm` or to an object's rows, and copy the table. It
 gives no verdict on a commit. Whether an object got slower, watched or not, is
 `make bench-ab`'s to say, on the object's own rows.
 
-`native/validation/resample_call_length.c` prints what the half-band decimators
-and the interpolator cost an input sample for calls of 1 to 4,096 samples. The
-rows of `make bench` are long calls only. Run it after a change to their delay
-lines.
+`native/validation/resample_call_length.c` prints what the half-band
+decimators, the interpolator and `MpskReceiver` cost an input sample for calls
+of 1 to 4,096 samples, the receiver in tenths of a sample a symbol from 4 to 8.
+The rows of `make bench` are long calls only. Run it after a change to their
+delay lines or to the receiver's front end, with more than one compiler.
 
 ______________________________________________________________________
 

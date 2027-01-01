@@ -225,7 +225,7 @@ SLEEPERS = {
     "native/src/dp_interrupt.c": "no case: a closing console's last wait",
     "native/src/dp_tlm_capture/dp_tlm_capture_core.c": "no case: its disk",
     "native/src/wfm_writer/wfm_writer_core.c": "Writer.write",
-    "native/src/wfm/wfm_data.c": (
+    "native/inc/doppler/wfm/wfm_fd_private.h": (
         "no case: test_one_press_ends_wfmgen_waiting_for_data"
     ),
 }

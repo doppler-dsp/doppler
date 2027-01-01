@@ -4934,18 +4934,20 @@ test_a_steered_block_comes_out_whole (void)
  * resampler, and with the stages' memory refused where the build can.
  *
  * Sabotage: what a CIC or a half-band ahead holds left out of the count, the
- * AGC left out of the block, or a block the stages refuse dropped -> red. */
+ * AGC left out of the block, a block the stages refuse dropped, or the count
+ * made with the control as given, not as held -> red. */
 static int
 test_a_block_of_pushes (void)
 {
   enum
   {
-    N = 20000,
-    M = 700
+    N    = 20000,
+    M    = 700,
+    ROOM = 16 * M /* a full one is a failure: it hides what was dropped */
   };
   static const double rates[]
       = { 0.9, 0.5, 0.4, 0.25, 0.23, 0.11, 0.05, 0.03, 0.013, 0.006 };
-  static float _Complex ya[4 * M], yb[4 * M];
+  static float _Complex ya[ROOM], yb[ROOM];
   float _Complex *x     = malloc (N * sizeof *x);
   uint32_t        rng   = 4302u;
   size_t          plans = 0;
@@ -4968,7 +4970,7 @@ test_a_block_of_pushes (void)
                         == DP_OK);
           }
         dp_RateConverter_state_t *const a = ab[0], *const b = ab[1];
-        for (size_t i = 0; i < a->n_stages; i++)
+        for (int i = 0; i < a->n_stages; i++)
           kinds |= 1u << a->stage_types[i];
         const int steers
             = a->stage_types[a->n_stages - 1] == DP_RC_STAGE_RESAMP;
@@ -4979,9 +4981,11 @@ test_a_block_of_pushes (void)
         plans += (size_t)steers;
         for (size_t at = 0, turn = 0; ok && steers && at < N; turn++)
           {
-            size_t       m     = 1 + (size_t)(dp_uni (&rng) * M);
-            const size_t k     = 1 + (size_t)(dp_uni (&rng) * 3);
-            const double ctrl  = 0.1 * rates[r] * (dp_uni (&rng) - 0.5);
+            size_t       m = 1 + (size_t)(dp_uni (&rng) * M);
+            const size_t k = 1 + (size_t)(dp_uni (&rng) * 3);
+            /* Now and then past what the plan can follow: it is held there. */
+            const double ctrl
+                = turn % 7 == 3 ? 4.0 : 0.1 * rates[r] * (dp_uni (&rng) - 0.5);
             m                  = m < N - at ? m : N - at;
             const size_t until = dp__RateConverter_inputs_until (a, k, ctrl);
             if (turn % 5 == 4)
@@ -4992,7 +4996,7 @@ test_a_block_of_pushes (void)
 #endif
               }
             const size_t ga
-                = dp__RateConverter_push_block (a, x + at, m, ctrl, ya, 4 * M);
+                = dp__RateConverter_push_block (a, x + at, m, ctrl, ya, ROOM);
 #ifdef DP_ALLOC_INJECT
             dp_alloc_fail_at = -1;
 #endif
@@ -5000,13 +5004,13 @@ test_a_block_of_pushes (void)
             for (size_t i = 0; i < m; i++)
               {
                 gb += dp_RateConverter_execute_ctrl_push (b, x[at + i], ctrl,
-                                                          yb + gb, 4 * M - gb);
+                                                          yb + gb, ROOM - gb);
                 if (gb >= k && !came)
                   came = i + 1;
               }
             dp_RateConverter_get_state (a, sa);
             dp_RateConverter_get_state (b, sb);
-            ok = ga == gb && memcmp (ya, yb, ga * sizeof *ya) == 0
+            ok = ga == gb && ga < ROOM && memcmp (ya, yb, ga * sizeof *ya) == 0
                  && memcmp (sa, sb, sz) == 0
                  && dp_RateConverter_consumed (a)
                         == dp_RateConverter_consumed (b)

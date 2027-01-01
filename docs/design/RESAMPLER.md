@@ -118,8 +118,8 @@ only when the store covers the load; here it does not, so the load waits until
 the store has reached the cache. On x86-64 that wait was up to three quarters
 of the filter's time.
 
-So a long call copies a block of inputs to the stack first, newest at the
-lowest address as in the ring, and lets the window walk down over it. At the
+So on x86-64 a long call copies a block of inputs to the stack first, newest at
+the lowest address as in the ring, and lets the window walk down over it. At the
 end the ring gets the samples that pushing one by one would have left. The
 half-band decimators do it with one block for the even samples and one for the
 odd: `native/inc/doppler/hbdecim/hbdecim_private.h` holds it once for both.
@@ -129,37 +129,24 @@ The interpolator does it in `execute()` and `dp_resamp_interp_fill()`.
     state are the same to the bit however a stream is cut into calls. The C
     tests of the three objects hold this, for lengths and room around every
     edge of a block.
-- **A half-band adds up every output in one function**, for a long call and
-    for a single sample. With a copy of the sum for each, gcc 15 on ARM64 added
-    the products in another order in one of them, and the last bits differed.
-    The price is a function call an output where samples come one at a time.
-- **A block starts where it pays.** In the half-bands that is 16 pairs on
-    x86-64 and 128 elsewhere; below that, pairs that fit the ring together are
-    filtered together. In the interpolator it is 8 inputs, on x86-64 only: on
-    ARM64 it gains next to nothing, and every call reads from the ring.
+- **A half-band adds up every output in one place**, for a long call and for a
+    single sample. Of two compiled copies of a sum, one may add the products in
+    another order, and the last bits then differ.
+- **A block starts where it pays.** In the half-bands that is 16 pairs; from 3
+    pairs on, those that fit the ring together are filtered together. In the
+    interpolator it is 8 inputs.
 - **A filter of more than 128 taps stays with the ring**, which bounds the
     stack a call uses.
 - **The half-bands filter in place**, `out` and `in` being one buffer: each
     block is read whole before its outputs are written.
 
+On other processors every call reads from the ring, a pair or an input at a
+time. On a Snapdragon X2 the interpolator gains next to nothing by blocks. The
+half-bands by themselves do gain with Clang, but the choice between the two ways
+costs a receiver more, whose half-band runs in calls of a pair or two.
+
 `validate_resample_call_length` prints the cost of an input sample by the
 length of the call, and its `--check` holds the first point.
-
-`make bench-ab` against the commit before gave these times, as a part of what
-they were: in the portable build and, after the slash, in one for the machine's
-own instruction set.
-
-| call                                  | x86-64 (Zen 5) | ARM64 (Snapdragon X2) |
-| ------------------------------------- | -------------- | --------------------- |
-| `RateSync`, 4 samples a symbol        | 0.73 / 0.66    | 0.88 / 0.85           |
-| `RateSync`, 8 samples a symbol        | 0.50 / 0.45    | 0.59 / 0.59           |
-| `HalfbandDecimator`, 1,024 samples up | 0.59 / 0.37    | 0.72 / 0.71           |
-| `HalfbandDecimatorR2C`, the same      | 0.42 / 0.47    | 0.74 / 0.75           |
-| `Resampler` at a rate of 2            | 0.49 / 0.38    | as before             |
-
-What got slower is pushing one sample a call through a half-band,
-`execute_ctrl_push()` on `DDC` and `Ddcr` at a rate of 0.25: 7 to 15% on
-x86-64 and 5 to 7% on ARM64.
 
 ## Decimator (r = Fout/Fin < 1, input-driven, transposed form)
 

@@ -18,10 +18,14 @@ CMAKE_C_FLAGS, the flag sits before /W4 and does nothing.
 The same include turns off the Clang pass that makes wrong code
 (`cmake/dp_clang_dfa_switch.cmake`, #4318): nats.c is configured as a
 project of its own, so the option doppler gives its own targets does not
-reach it. Every nats.c source compiled by a clang must have that switch.
-With ``--db`` so must every source of doppler's own build, whose database is
-one directory up: no CI job has a Clang that makes the wrong code, so losing
-the include there would turn no test red.
+reach it. With ``--db`` the sources of doppler's own build are checked too,
+whose database is one directory up: no CI job has a Clang that makes the
+wrong code, so losing the include there would turn no test red.
+
+Whether the compiler has the switch is what that include asked it, and the
+answer is in the build's CMakeCache.txt. Yes: every source must have it. No:
+none may, and the compiler must be a Clang older than 23, which does not run
+the pass. No answer: the include is lost, and a Clang's build fails.
 
 Two ways in, both checks:
 
@@ -82,9 +86,10 @@ OFF = "-Wno-unused-function"
 ON = re.compile(r"^(?:/W[34]|/Wall|-Wall|-Wextra|-W|-Wunused(?:-function)?)$")
 # Written by cmake/dp_clang_dfa_switch.cmake (#4318).
 SWITCH = "-mllvm=-enable-dfa-jump-thread=false"
-# A clang driver by name, past a directory: clang, clang-21, clang-cl.exe.
-# Apple's is called cc, and is not judged.
-CLANG = re.compile(r"(?:^|[/\\])clang(?:-cl)?(?:-\d+)?(?:\.exe)?\"?$")
+ANSWER = re.compile(r"^DP_HAVE_DFA_SWITCH:\w+=(.*)$", re.MULTILINE)
+# The first Clang that runs the pass without being asked to.
+CLANG_WITH_PASS = 23
+COMPILER = re.compile(r'^set\(CMAKE_C_COMPILER_(ID|VERSION) "(.*)"\)', re.M)
 # A -D whose value is the checkout, e.g. the include this gate is about.
 FROM_SOURCE = re.compile(
     r"-D(?P<name>\w+)=\$\{CMAKE_SOURCE_DIR\}(?P<rest>\S*)"
@@ -118,25 +123,60 @@ def quiet(words: list[str]) -> bool:
     return last_off > last_on
 
 
-def switched(words: list[str]) -> bool:
-    """False for a clang's command without the switch of #4318."""
-    return SWITCH in words or not any(CLANG.search(w) for w in words)
+def wants_switch(build: Path) -> bool:
+    """Whether the sources of the configured tree `build` need the switch.
+
+    Raises
+    ------
+    RefusedError
+        If the tree does not say, or says no where that gives wrong code.
+    """
+    made = list(build.glob("CMakeFiles/*/CMakeCCompiler.cmake"))
+    if not made:
+        raise RefusedError(f"no CMakeCCompiler.cmake in {build}")
+    # One per CMake version that configured the tree: the last one counts.
+    last = max(made, key=lambda p: p.stat().st_mtime)
+    cc = dict(COMPILER.findall(last.read_text(encoding="utf-8")))
+    if "Clang" not in cc["ID"]:
+        return False
+    answer = ANSWER.search(
+        (build / "CMakeCache.txt").read_text(encoding="utf-8")
+    )
+    if answer is None:
+        raise RefusedError(
+            f"{build} never asked its {cc['ID']} for {SWITCH}: "
+            "cmake/dp_clang_dfa_switch.cmake is not included"
+        )
+    if answer[1]:
+        return True
+    if int(cc["VERSION"].split(".")[0]) >= CLANG_WITH_PASS:
+        raise RefusedError(
+            f"{cc['ID']} {cc['VERSION']} in {build} did not take {SWITCH}, "
+            "and it runs the pass that makes wrong code"
+        )
+    return False
 
 
-def report_switch(db: list[dict[str, object]], where: str) -> int:
-    """Print the verdict on the switch for all of `db`; 0 when all have it."""
-    bad = [str(e["file"]) for e in db if not switched(tokens(e))]
+def report_switch(db: list[dict[str, object]], build: Path) -> int:
+    """Print the verdict on the switch for all of `db`, made in `build`."""
+    try:
+        wanted = wants_switch(build)
+    except RefusedError as e:
+        print(f"nats-vendor-flags: FAIL -- {e} (#4318)")
+        return 1
+    bad = [str(e["file"]) for e in db if (SWITCH in tokens(e)) != wanted]
+    have = "have" if wanted else "do without"
     if bad or not db:
         print(
             f"nats-vendor-flags: FAIL -- {len(bad)} of {len(db)} source(s)"
-            f" in {where} lack {SWITCH} (#4318):"
+            f" in {build} do not {have} {SWITCH} (#4318):"
         )
         for f in bad[:10]:
             print(f"  {f}")
         return 1
     print(
-        f"nats-vendor-flags: OK -- all {len(db)} source(s) in {where} have"
-        f" {SWITCH} where a clang compiled them"
+        f"nats-vendor-flags: OK -- all {len(db)} source(s) in {build} {have}"
+        f" {SWITCH}, as this compiler needs"
     )
     return 0
 
@@ -147,8 +187,8 @@ def check(db: list[dict[str, object]]) -> tuple[int, list[str]]:
     return len(mine), [str(e["file"]) for e in mine if not quiet(tokens(e))]
 
 
-def report(db: list[dict[str, object]], where: str) -> int:
-    """Print the verdict for `db`; 0 when every nats.c source is quiet."""
+def report(db: list[dict[str, object]], build: Path, where: str) -> int:
+    """Print the verdict for `db`, the nats.c tree `build`; 0 when good."""
     n, bad = check(db)
     if n == 0:
         print(f"nats-vendor-flags: FAIL -- no nats.c source in {where}")
@@ -165,7 +205,7 @@ def report(db: list[dict[str, object]], where: str) -> int:
         f"nats-vendor-flags: OK -- all {n} nats.c source(s) in {where} have"
         f" {OFF} after the last flag enabling it"
     )
-    return report_switch([e for e in db if nats_source(str(e["file"]))], where)
+    return report_switch([e for e in db if nats_source(str(e["file"]))], build)
 
 
 def cross_options(cmakelists: str, root: Path) -> list[str]:
@@ -237,7 +277,7 @@ def cross_windows(a: argparse.Namespace) -> int:
                 "in any command, so nats.c's WIN32 branch did not run"
             )
             return 1
-        return report(db, "a clang-cl configure for Windows")
+        return report(db, tree, "a clang-cl configure for Windows")
     finally:
         shutil.rmtree(build, ignore_errors=True)
 
@@ -261,9 +301,11 @@ def main() -> int:
             print(f"nats-vendor-flags: FAIL -- no compile database {own}")
             return 1
         return report(
-            json.loads(a.db.read_text(encoding="utf-8")), str(a.db)
+            json.loads(a.db.read_text(encoding="utf-8")),
+            a.db.resolve().parent,
+            str(a.db),
         ) or report_switch(
-            json.loads(own.read_text(encoding="utf-8")), str(own)
+            json.loads(own.read_text(encoding="utf-8")), own.parent
         )
     return cross_windows(a)
 

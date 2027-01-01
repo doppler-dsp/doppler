@@ -50,7 +50,9 @@ def characterise(d) -> None:
         "Every number comes from `native/validation/dp_live_cost.c`. The "
         "signals are CCSDS 415.1-B-1 links at 2.2 GHz and 10 dB Es/N0, with "
         "frames of 16 octets: one for a pool of one receiver, and ten, "
-        "290 Hz apart, for a pool of ten."
+        "290 Hz apart, for a pool of ten. This is its `--check` run; the "
+        "cost table of the design page is its full run, with frames of 256 "
+        "octets."
     )
     R.md()
     told, half = d["told"][0], d["half"][0]

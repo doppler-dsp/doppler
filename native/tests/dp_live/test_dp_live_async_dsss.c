@@ -294,6 +294,61 @@ frames_right (const dp_async_dsss_pool_state_t *p, const char *t,
   return ended;
 }
 
+/* Two frames and more in one push: the last one is shown. */
+static int
+many_frames (void)
+{
+  enum
+  {
+    SHORT = 65536
+  };
+  dp_live_sent_t s;
+  dp_air_t       air;
+  if (dp_live_sent_make (&s, N_FRAME, OCTETS, 12u))
+    return 1;
+  const size_t frame  = (size_t)((double)s.frame / DP_CCSDS_415_SYM_TEST * FS);
+  const size_t large  = 5u * frame / 2u;
+  dp_air_emitter_t em = dp_live_emitter (&s, code, FC, 300.0, 0.01, 8u);
+  DP_REQUIRE (dp_air_init (&air, &em, 1, FS, em.cn0_dbhz, 416u, large));
+  float _Complex *x   = (float _Complex *)malloc (large * sizeof *x);
+  float _Complex *out = (float _Complex *)malloc (large * sizeof *out);
+  dp_async_dsss_receiver_state_t *rx = dp_s415_rx_shipped (code, FC, FS, true);
+  dp_live_t *v = dp__live_create_why ("/no/such/place", NULL);
+  DP_REQUIRE (x && out && rx && v);
+  for (uint64_t at = 0; !dp_async_dsss_receiver_get_good_frames (rx);
+       at += SHORT)
+    {
+      DP_REQUIRE ((double)at < 2.0 * FS && dp_air_next (&air, x, SHORT));
+      (void)dp_async_dsss_receiver_steps (rx, x, SHORT, out, large);
+    }
+  DP_REQUIRE (dp_air_next (&air, x, large));
+  (void)dp_async_dsss_receiver_steps (rx, x, large, out, large);
+  const size_t n = dp_async_dsss_receiver_frames_max_out (rx);
+  DP_REQUIRE (n >= 2);
+  dp_async_dsss_receiver_live (rx, v);
+  const char *t       = shown (v);
+  size_t      sent[2] = { s.n, s.n };
+  for (size_t i = 0; i < 2; i++)
+    {
+      static uint8_t bits[65536];
+      const size_t   got = dp_async_dsss_receiver_frame_bits (
+          rx, i ? n - 1u : 0u, bits, sizeof bits, NULL);
+      for (size_t k = 0; got == s.frame && k < s.n; k++)
+        if (!memcmp (bits, s.bits + k * got, got))
+          sent[i] = k;
+      DP_REQUIRE (sent[i] < s.n);
+    }
+  DP_CHECK (dp_live_is (t, NULL, "data", dp_live_sent_data (&s, sent[1])));
+  DP_CHECK (!dp_live_is (t, NULL, "data", dp_live_sent_data (&s, sent[0])));
+  dp_async_dsss_receiver_destroy (rx);
+  dp_live_destroy (v);
+  dp_air_free (&air);
+  dp_live_sent_free (&s);
+  free (x);
+  free (out);
+  return 0;
+}
+
 /* A pool of two with three signals: one of the first two leaves, and its
    receiver takes the third. */
 static int
@@ -480,7 +535,7 @@ int
 main (void)
 {
   dp_dsss_gold_1023 (code);
-  if (one_receiver () || pool_of_two (1) || pool_of_two (3)
+  if (one_receiver () || many_frames () || pool_of_two (1) || pool_of_two (3)
       || without_a_frame ())
     return 1;
   DP_TEST_END ("test_dp_live_async_dsss");

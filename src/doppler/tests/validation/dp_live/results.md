@@ -57,7 +57,7 @@ Design and API, not restated here:
 
 ## 2. Characterisation
 
-Every number comes from `native/validation/dp_live_cost.c`. The signals are CCSDS 415.1-B-1 links at 2.2 GHz and 10 dB Es/N0, with frames of 16 octets: one for a pool of one receiver, and ten, 290 Hz apart, for a pool of ten.
+Every number comes from `native/validation/dp_live_cost.c`. The signals are CCSDS 415.1-B-1 links at 2.2 GHz and 10 dB Es/N0, with frames of 16 octets: one for a pool of one receiver, and ten, 290 Hz apart, for a pool of ten. This is its `--check` run; the cost table of the design page is its full run, with frames of 256 octets.
 
 ### 2.1 What a message says, against the scene
 
@@ -74,7 +74,7 @@ One thread writes messages of changing length to the file without a pause, and a
 
 | sent | read | torn | back | last |
 |---|---|---|---|---|
-| 1000000 | 2100 | 0 | 0 | 1 |
+| 1000000 | 1004 | 0 | 0 | 1 |
 
 
 ### 2.3 Times, for the machine that rendered this page
@@ -83,8 +83,8 @@ One thread writes messages of changing length to the file without a pause, and a
 
 | receivers | samples | pushes | differ | push (us) | live (us) | share | twin |
 |---|---|---|---|---|---|---|---|
-| 1 | 56000 | 78 | 0 | 123.6 | 0.75 | 0.61 % | -0.2 % |
-| 10 | 56000 | 78 | 0 | 550.5 | 5.17 | 1.01 % | +8.9 % |
+| 1 | 56000 | 78 | 0 | 123.7 | 0.67 | 0.55 % | -0.1 % |
+| 10 | 56000 | 78 | 0 | 538.8 | 4.50 | 1.01 % | +6.2 % |
 
 
 ## 3. Review

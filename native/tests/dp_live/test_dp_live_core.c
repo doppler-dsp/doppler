@@ -13,8 +13,20 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifndef _WIN32
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <signal.h>
+#include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <unistd.h>
+#endif
+#ifdef __linux__
+#include <linux/sched.h>
+#include <sys/mount.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
 #endif
 
 static char text[DP_LIVE_MAX_BYTES];
@@ -283,6 +295,24 @@ fields (void)
   DP_CHECK (has (v, "\"sync\":null") && has (v, "\"octets\":null"));
   dp_live_destroy (v);
 
+#ifndef _WIN32
+  /* A frame too short for its own length field, with nothing behind it that
+     can be read: looking there would end the test. */
+  const size_t page = (size_t)sysconf (_SC_PAGESIZE);
+  uint8_t     *two  = (uint8_t *)mmap (NULL, 2 * page, PROT_READ | PROT_WRITE,
+                                       MAP_PRIVATE | MAP_ANON, -1, 0);
+  DP_REQUIRE (two != MAP_FAILED
+              && mprotect (two + page, page, PROT_NONE) == 0);
+  dp_ccsds_415_frame_t cut;
+  DP_REQUIRE (!dp_ccsds_415_frame_desc (&cut, NULL, 256, NULL));
+  v = dp__live_create_why (path, NULL);
+  DP_REQUIRE (v);
+  DP_CHECK (dp__live_set_frame (v, &cut.desc, two + page - 8, 8)
+            == DP_ERR_INVALID);
+  dp_live_destroy (v);
+  munmap (two, 2 * page);
+#endif
+
   /* A length field: a receiver knows one description, and each frame has a
      length of its own. */
   dp_ccsds_415_frame_t g, known;
@@ -491,16 +521,17 @@ one_place (void)
   dp_live_destroy (r);
   remove (path);
 
-  /* A file that is something else is left as it is: a small one, and one of
-     the very size. */
-  for (int k = 0; k < 2; k++)
+  /* A file that is something else is left as it is: a small one, one of the
+     very size, and one of that size that starts with silence. */
+  for (int k = 0; k < 3; k++)
     {
       const char  *own  = path_of (k ? "own-large" : "own-small");
       const size_t size = k ? DP_LIVE_BLOCK_BYTES : 12u;
+      const size_t none = k == 2 ? 96u : 0u;
       FILE        *f    = fopen (own, "wb");
       DP_REQUIRE (f);
       for (size_t i = 0; i < size; i++)
-        fputc ("dear diary, "[i % 12], f);
+        fputc (i < none ? 0 : "dear diary, "[i % 12], f);
       fclose (f);
       why = NULL;
       DP_CHECK (!dp_live_open (own, &why) && why);
@@ -512,8 +543,9 @@ one_place (void)
       dp_live_send (a);
       DP_CHECK (has (a, "\"who\":4"));
       dp_live_destroy (a);
-      DP_CHECK (file_of (own, head, 12) == (long)size);
-      DP_CHECK (!memcmp (head, "dear diary, ", 12));
+      DP_CHECK (file_of (own, head, 32) == (long)size);
+      DP_CHECK (k == 2 ? !memcmp (head, (char[32]){ 0 }, 32)
+                       : !memcmp (head, "dear diary, ", 12));
       remove (own);
     }
 
@@ -533,6 +565,13 @@ one_place (void)
       r = dp_live_open (path, &why);
       DP_CHECK (k ? r == NULL : r != NULL);
       dp_live_destroy (r);
+      /* A program takes it, and it is of this release then. */
+      a = dp__live_create_why (path, &why);
+      DP_REQUIRE (a && !dp_live_problem (a));
+      r = dp_live_open (path, &why);
+      DP_CHECK (r != NULL);
+      dp_live_destroy (r);
+      dp_live_destroy (a);
     }
   free (block);
   remove (path);
@@ -542,6 +581,186 @@ one_place (void)
   DP_REQUIRE (a);
   DP_CHECK (dp_live_problem (a) && !dp_live_path (a));
   dp_live_destroy (a);
+  return 0;
+}
+
+/* Bytes that a file really has on its disk. */
+static uint64_t
+held (const char *path)
+{
+#ifdef _WIN32
+  FILE_STANDARD_INFO n;
+  HANDLE             f
+      = CreateFileA (path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                     NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+  const int ok
+      = f != INVALID_HANDLE_VALUE
+        && GetFileInformationByHandleEx (f, FileStandardInfo, &n, sizeof n);
+  CloseHandle (f);
+  return ok ? (uint64_t)n.AllocationSize.QuadPart : 0u;
+#else
+  struct stat st;
+  return stat (path, &st) == 0 ? (uint64_t)st.st_blocks * 512u : 0u;
+#endif
+}
+
+/* A file of ours that is as long as it should be and has next to nothing on
+   the disk, as a copy can be. */
+static int
+sparse (const char *path)
+{
+  const uint64_t head[2] = { DP_LIVE_MARK, DP_LIVE_LAYOUT };
+  FILE          *f       = fopen (path, "wb");
+  int ok = f && fwrite (head, sizeof head, 1, f) == 1 && fflush (f) == 0;
+#ifdef _WIN32
+  ok = ok && _chsize (_fileno (f), (long)DP_LIVE_BLOCK_BYTES) == 0;
+#else
+  ok = ok && ftruncate (fileno (f), (off_t)DP_LIVE_BLOCK_BYTES) == 0;
+#endif
+  if (f)
+    fclose (f);
+  return ok;
+}
+
+/* `v` has no file, says that there is no room, and runs on. */
+static void
+runs_on (dp_live_t *v)
+{
+  DP_CHECK (!dp_live_path (v) && dp_live_problem (v)
+            && strstr (dp_live_problem (v), "there is no room for"));
+  dp_live_set (v, "who", 5);
+  DP_CHECK (dp_live_send (v) == DP_OK);
+  DP_CHECK (has (v, "\"who\":5"));
+}
+
+#ifdef __linux__
+/* In a process of its own, as root of its own small world: a file system with
+   little or no room. Returns 77 where the system doesn't allow that. */
+static int
+small_disk (const char *dir)
+{
+  char  path[600], junk[600], map[2][64];
+  FILE *f;
+  snprintf (map[0], sizeof map[0], "0 %d 1", (int)getuid ());
+  snprintf (map[1], sizeof map[1], "0 %d 1", (int)getgid ());
+  if (syscall (SYS_unshare, CLONE_NEWUSER | CLONE_NEWNS) != 0)
+    return 77;
+  const char *const set[][2] = { { "/proc/self/uid_map", map[0] },
+                                 { "/proc/self/setgroups", "deny" },
+                                 { "/proc/self/gid_map", map[1] } };
+  for (int k = 0; k < 3; k++)
+    {
+      f = fopen (set[k][0], "w");
+      if (!f || fputs (set[k][1], f) < 0 || fclose (f) != 0)
+        return 77;
+    }
+  snprintf (path, sizeof path, "%s/a.live", dir);
+  snprintf (junk, sizeof junk, "%s/junk", dir);
+  for (int k = 0; k < 3; k++)
+    {
+      /* Too small for a new file, too small for the rest of one that is
+         there, and large enough, but filled up once the program runs. */
+      if (mount ("none", dir, "tmpfs", 0, k == 2 ? "size=2m" : "size=64k"))
+        return 77;
+      if (k == 1)
+        DP_REQUIRE (sparse (path));
+      dp_live_t *v = dp__live_create_why (path, NULL);
+      DP_REQUIRE (v);
+      if (k < 2)
+        runs_on (v);
+      else
+        {
+          DP_CHECK (dp_live_path (v) != NULL);
+          static char fill[4096];
+          f = fopen (junk, "w");
+          DP_REQUIRE (f);
+          setvbuf (f, NULL, _IONBF, 0);
+          while (fwrite (fill, sizeof fill, 1, f) == 1)
+            {
+            }
+          fclose (f);
+        }
+      /* Into pages that nothing has touched yet. */
+      char *large = (char *)malloc (700001);
+      DP_REQUIRE (large);
+      memset (large, 'x', 700000);
+      large[700000] = 0;
+      dp_live_set_text (v, "large", large);
+      DP_CHECK (dp__live_send_now (v) == DP_OK);
+      DP_CHECK (strlen (now (v)) > 700000);
+      free (large);
+      dp_live_destroy (v);
+      DP_REQUIRE (umount2 (dir, MNT_DETACH) == 0);
+    }
+  return dp_test_fails_ ? 1 : 0;
+}
+#endif
+
+/* The program never ends because its file finds no space: the space is there
+   from the start, or there is no file. */
+static int
+room (void)
+{
+  const char *path = path_of ("room");
+  dp_live_t  *v    = dp__live_create_why (path, NULL);
+  DP_REQUIRE (v && !dp_live_problem (v));
+  DP_CHECK (held (path) >= DP_LIVE_BLOCK_BYTES);
+  dp_live_destroy (v);
+  remove (path);
+  DP_REQUIRE (sparse (path));
+#ifndef _WIN32
+  /* The control. Windows gives a file that grows its space at once. */
+  DP_CHECK (held (path) < DP_LIVE_BLOCK_BYTES);
+#endif
+  v = dp__live_create_why (path, NULL);
+  DP_REQUIRE (v && !dp_live_problem (v));
+  DP_CHECK (held (path) >= DP_LIVE_BLOCK_BYTES);
+  dp_live_destroy (v);
+  remove (path);
+
+#ifndef _WIN32
+  /* The system refuses the space. */
+  struct rlimit was, half;
+  DP_REQUIRE (getrlimit (RLIMIT_FSIZE, &was) == 0);
+  half              = was;
+  half.rlim_cur     = DP_LIVE_BLOCK_BYTES / 2u;
+  void (*had) (int) = signal (SIGXFSZ, SIG_IGN);
+  DP_REQUIRE (setrlimit (RLIMIT_FSIZE, &half) == 0);
+  v = dp__live_create_why (path, NULL);
+  DP_REQUIRE (setrlimit (RLIMIT_FSIZE, &was) == 0);
+  signal (SIGXFSZ, had);
+  DP_REQUIRE (v);
+  runs_on (v);
+  dp_live_destroy (v);
+  DP_CHECK_MSG (access (path, F_OK) != 0, "and leaves nothing behind");
+#endif
+
+#ifdef __linux__
+  const char *dir = path_of ("disk");
+  DP_REQUIRE (mkdir (dir, 0700) == 0);
+  fflush (stdout);
+  const pid_t child = fork ();
+  DP_REQUIRE (child >= 0);
+  if (!child)
+    {
+      dp_test_fails_ = 0; /* it answers for its own */
+      const int rc   = small_disk (dir);
+      fflush (stdout);
+      _exit (rc);
+    }
+  int how = 0;
+  DP_REQUIRE (waitpid (child, &how, 0) == child);
+  rmdir (dir);
+  if (WIFEXITED (how) && WEXITSTATUS (how) == 77)
+    printf ("a full file system: not tried, this system allows no mount "
+            "here\n");
+  else
+    {
+      DP_CHECK_MSG (WIFEXITED (how) && WEXITSTATUS (how) == 0,
+                    "a full file system");
+      printf ("a full file system: tried\n");
+    }
+#endif
   return 0;
 }
 
@@ -671,8 +890,8 @@ int
 main (void)
 {
   if (values () || means () || items_and_input () || when_due ()
-      || any_order () || fields () || one_place () || named () || too_large ()
-      || no_half_message ())
+      || any_order () || fields () || one_place () || room () || named ()
+      || too_large () || no_half_message ())
     return 1;
   DP_TEST_END ("test_dp_live_core");
 }

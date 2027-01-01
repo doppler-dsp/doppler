@@ -254,7 +254,9 @@ ten:
 | 10        | 56,000               | 1.5 %         | 1.2 %        | 1.4 %        | 2.0 %          |
 | 10        | 65,536               | 1.4 %         | 1.2 %        | 1.3 %        | 2.0 %          |
 
-The worst of three runs each. `validate_dp_live_cost` prints it for your machine,
+The worst of three runs each, on one machine of each kind. Another x86-64 machine
+took more, up to 1.4 % for one receiver and 2.7 % for ten, in two runs; why is
+**not measured**. `validate_dp_live_cost` prints it for your machine,
 and `--control` the same with no live values. Two columns need a word:
 
 - **ARM64 under Linux, one receiver, a code period a push.** Such a push takes
@@ -343,7 +345,7 @@ read it.
 
 ### The file
 
-It holds the latest message only, and never grows.
+It holds the latest message only, and never grows: 1 MiB, from the start.
 
 - **No half-written state.** Both programs map it into memory. A counter is
     raised before a write and again after it. The viewer takes its copy only if
@@ -355,6 +357,29 @@ It holds the latest message only, and never grows.
     on all three systems already, with both programs having it open. It creates
     the file, so either side can start first. It also cuts a file of another size
     to nothing, so one that is not a live view's is refused first.
+- **Ours is told by its mark.** A new file is made under another name, with its
+    mark and its whole size, and then gets its own. So a file of that name
+    without the mark is somebody else's, and nothing is written to it. To give
+    the name only if it is free takes a hard link on Linux and macOS. A file
+    system without them, such as FAT, can't have the file, and the program says
+    so and runs on.
+- **A full disk.** A write through a mapping that finds no space ends the
+    program. So all of the file's space is reserved when it is made, and again
+    when a program takes one that is there, which may be a copy with holes. Where
+    a file system can't reserve, every byte is written once. Without room there
+    is no file, and the program says so and runs on. That leaves file systems
+    that write each change to a new place, such as btrfs and ZFS: one that fills
+    up while the program runs can still end it. This is **not measured**. The
+    default place on Linux is in memory and has no such trouble.
+- **An option for later: the message written with an ordinary write**, and only
+    read through the mapping. A full disk is then an error code on every file
+    system. It should work with the counter on Linux and macOS, where a write and
+    a mapping go through the same pages in memory: three writes, the counter, the
+    message and the counter again. Windows doesn't
+    promise that a mapping shows at once what was written to the file, so it
+    would keep the way of today. What is open: whether a reader can meet half
+    of the counter's eight bytes, and the cost of three calls a message.
+    **Not tried.**
 - **Where:** `$XDG_RUNTIME_DIR/doppler/` on Linux, or `/tmp/doppler-<user id>/`
     without it; `$TMPDIR/doppler/` on macOS; `%LOCALAPPDATA%\Temp\doppler\` on
     Windows. The same user can read it, and nobody else.

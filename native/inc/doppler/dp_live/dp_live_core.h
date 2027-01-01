@@ -76,9 +76,11 @@ extern "C"
    * `%LOCALAPPDATA%\Temp\doppler` on Windows.
    *
    * **It starts even where no file can be had**: another program writes to it,
-   * the place can't be written to, or the file there is something else, which
-   * is left as it is. The values are then only in this program's memory, where
-   * dp_live_read() finds them.
+   * the place can't be written to or has no room for it, or the file there is
+   * something else, which is left as it is. The values are then only in this
+   * program's memory, where dp_live_read() finds them. The file takes 1 MiB,
+   * and has all of it before the first message, so a disk that fills up later
+   * takes nothing from the program.
    *
    * What is wrong is printed on stderr: that there is no file and why, why
    * this returns NULL, and later a message that is too large, once until one

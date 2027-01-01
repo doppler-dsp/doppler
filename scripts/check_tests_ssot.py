@@ -37,6 +37,8 @@ What it forbids
    compiler's -- and gcc and clang really do disagree, which means such a
    line draws a different noise stream under `make test` (gcc) than under
    `make coverage` (clang).
+   Nor may `dp_bit()`, which is +-1, be used as a 0 or a 1: cast to a byte or
+   taken for a condition it is the same value every time (#4311).
 6. Drawing Gaussian noise with `dp_rng_test.h` in a file that is not on
    `scripts/.harness-noise`. The library ships white noise (`dp_awgn_*`),
    and a harness that makes its own never runs it (#937). The files that
@@ -422,10 +424,39 @@ RNG_RATCHET = ROOT / "scripts" / ".private-rng-ratchet"
 
 #: The draws `dp_rng_test.h` exports, as one alternation: the one list of
 #: them, which `DRAW` and `double_draws()` both read.
-DRAW_FAMILY = r"dp_(?:xs32|xs64|uni|uni64|bit|gauss|gauss64|cgauss)"
+DRAW_FAMILY = r"dp_(?:xs32|xs64|uni|uni64|bit|data_bit|gauss|gauss64|cgauss)"
 
 #: A draw call from `dp_rng_test.h`, with the state it advances.
 DRAW = re.compile(r"\b" + DRAW_FAMILY + r"\s*\(\s*&?(\w+)")
+
+
+#: `dp_bit()` used as a 0 or a 1. It is +-1, so as a byte both values read as
+#: a 1, and as a condition both are true.
+BIT_AS_FLAG = re.compile(
+    r"\(\s*(?:u?int8_t|(?:un)?signed\s+char|char|_Bool|bool)\s*\)\s*dp_bit\b"
+    r"|!\s*dp_bit\s*\("
+    r"|\bdp_bit\s*\([^()]*\)\s*(?:\?|&&|\|\|)"
+)
+
+
+def bits_as_flags() -> list[str]:
+    """Fail a `dp_bit()` that is cast to a byte or taken for a condition.
+
+    Four tests had it (#4311), and each sent all ones, or a carrier, where its
+    comment said random data. A comparison (`dp_bit (&st) < 0`) is the way to
+    a flag and `dp_data_bit()` the way to a 0/1 bit. Not seen: `if (dp_bit
+    (&st))`, and a bit kept in an `int` and used so later.
+    """
+    bad = []
+    for path in sources(*DRAW_DIRS):
+        code = strip_comments(_text(path))
+        bad += [
+            f"{_rel(path)}:{code.count(chr(10), 0, m.start()) + 1}: takes "
+            "dp_bit(), which is -1 or +1, for a 0 or a 1 — use dp_data_bit() "
+            "for a data bit, or compare with 0"
+            for m in BIT_AS_FLAG.finditer(code)
+        ]
+    return bad
 
 
 def double_draws() -> list[str]:
@@ -1573,6 +1604,7 @@ def main() -> int:
     bad += private_assertions()
     bad += generators()
     bad += double_draws()
+    bad += bits_as_flags()
     bad += harness_noise()
     bad += unreported_checks()
     bad += state_roundtrips()

@@ -2621,10 +2621,7 @@ _test_lock_interval_is_the_looks (void)
             for (size_t i = 0; i < n_te; i++, t++)
               {
                 if (sym > 0.0 && (double)t >= next)
-                  bit = sig == 2        ? -bit
-                        : dp_bit (&bst) ? 1.0
-                                        : -1.0,
-                  next += sym;
+                  bit = sig == 2 ? -bit : dp_bit (&bst), next += sym;
                 const double s
                     = (sig > 0) * bit * (code[i / SPS] ? -1.0 : 1.0);
                 x[i] = (float)s + dp_cgauss (&nst);

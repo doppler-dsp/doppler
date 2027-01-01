@@ -3427,7 +3427,7 @@ _test_the_ccsds415_pool_finds_the_sign (void)
       em[e] = dp_s415_emitter (code, fc, (double[]){ 400.0, -700.0, 900.0 }[e],
                                0.0, cn0, lag, 41u + (uint32_t)e);
       for (int i = 0; i < N_BIT; i++)
-        bits[e * N_BIT + i] = (uint8_t)dp_bit (&st);
+        bits[e * N_BIT + i] = dp_data_bit (&st);
       em[e].bits   = bits + e * N_BIT;
       em[e].n_bits = N_BIT;
     }
@@ -3705,7 +3705,7 @@ _test_a_pool_long_up_takes_a_signal_as_a_fresh_one (void)
   uint32_t st   = 982u;
   DP_REQUIRE (bits != NULL);
   for (int i = 0; i < N_BIT; i++)
-    bits[i] = (uint8_t)dp_bit (&st);
+    bits[i] = dp_data_bit (&st);
   dp_air_emitter_t em[2]
       = { dp_s415_emitter (code, fc, 500.0, 0.0, cn0, DP_S415_START_DRAWN,
                            21u),

@@ -135,8 +135,7 @@ nda_drive (dp_carrier_nda_state_t *c, double df, size_t T, size_t n_upd)
   uint32_t st = 17u;
   uint64_t n0 = 0;
   for (size_t u = 0; u < n_upd; u++)
-    dp_carrier_nda_update (
-        c, nda_window (c, df, dp_bit (&st) ? 1.0 : -1.0, &n0, T), 0.0);
+    dp_carrier_nda_update (c, nda_window (c, df, dp_bit (&st), &n0, T), 0.0);
   return dp_carrier_nda_get_norm_freq (c);
 }
 

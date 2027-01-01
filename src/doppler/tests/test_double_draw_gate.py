@@ -120,8 +120,10 @@ def _cp1252_default(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_the_tree_is_clean(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No statement in the real tree draws twice from one stream."""
+    """No statement in the real tree draws twice from one stream, or takes a
+    sign for a flag."""
     assert _load(monkeypatch).double_draws() == []
+    assert _load(monkeypatch).bits_as_flags() == []
 
 
 def test_the_copies_are_clean(
@@ -151,6 +153,32 @@ def test_sabotage_is_red(
     assert len(bad) == 1, bad
     assert bad[0].startswith(f"{path}:"), bad
     assert f"draws twice from {stream}" in bad[0], bad
+
+
+@pytest.mark.parametrize(
+    "use",
+    [
+        "bits[i] = (uint8_t)dp_bit (&st);",
+        "bits[i] = (unsigned char) dp_bit (&st);",
+        "d = nda_window (c, dp_bit (&st) ? 1.0 : -1.0);",
+        "d = sig == 2 ? -d\n      : dp_bit (&st) ? 1.0 : -1.0;",
+        "up = !dp_bit (&st);",
+    ],
+)
+def test_a_sign_taken_for_a_flag_is_red(
+    use: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The shapes of doppler#4311, where the data was the same every time."""
+    mod = _load(monkeypatch)
+    monkeypatch.setattr(mod, "ROOT", tmp_path)
+    monkeypatch.setattr(mod, "DRAW_DIRS", (tmp_path,))
+    good = "bits[i] = dp_bit (&st) < 0;\nx = dp_bit (&st) > 0 ? 1 : 0;\n"
+    (tmp_path / "t.c").write_text(good, encoding="utf-8")
+    assert mod.bits_as_flags() == []
+    (tmp_path / "t.c").write_text(good + use, encoding="utf-8")
+    bad = mod.bits_as_flags()
+    assert len(bad) == 1, bad
+    assert "t.c:3: " in bad[0] or "t.c:4: " in bad[0], bad
 
 
 def test_a_byte_cp1252_lacks_is_read(

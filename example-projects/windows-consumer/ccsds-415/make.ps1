@@ -94,8 +94,7 @@ function Invoke-Build([switch]$Quiet, [switch]$Tui) {
     if (-not $new) {
         # Or a source was edited since the last build that passed.
         $since = (Get-Item -LiteralPath $built).LastWriteTime
-        $sources = @('CMakeLists.txt') + @(Get-Content shared-files.txt | Where-Object { $_ -match '^\w+\.[ch]pp$' })
-        $new = [bool]($sources | Where-Object { (Get-Item -LiteralPath (Get-Shared $_)).LastWriteTime -gt $since })
+        $new = [bool](Get-ChildItem CMakeLists.txt, *.cpp, *.hpp | Where-Object LastWriteTime -gt $since)
     }
     if ($new) { [Console]::Out.WriteLine("Building$([char]0x2026)") }
     Remove-Item (Join-Path $build 'build-*.log'), $built -ErrorAction SilentlyContinue
@@ -152,7 +151,7 @@ try {
             if (-not $ok) { Stop-Make "plot needs Python 3.9 or newer with numpy and matplotlib. Run: $installDeps" }
             $env:PYTHONUTF8 = '1' # it prints the folder's name
             $plotArgs = @((Get-Setting PLOT_ARGS '') -split ' ' | Where-Object { $_ })
-            & $python (Get-Shared plot.py) $out @plotArgs
+            & $python plot.py $out @plotArgs
             exit $LASTEXITCODE
         }
         'clean' {

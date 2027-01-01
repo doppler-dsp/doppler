@@ -25,6 +25,18 @@ As they are on the development branch.
     --8<-- "example-projects/windows-consumer/ccsds-415/Makefile"
     ```
 
+=== "CMakePresets.json"
+
+    ```json
+    --8<-- "example-projects/windows-consumer/ccsds-415/CMakePresets.json"
+    ```
+
+=== "cli.cpp"
+
+    ```cpp
+    --8<-- "example-projects/windows-consumer/ccsds-415/cli.cpp"
+    ```
+
 === "find-tools.ps1"
 
     ```text
@@ -37,10 +49,56 @@ As they are on the development branch.
     --8<-- "example-projects/windows-consumer/ccsds-415/install-deps.ps1"
     ```
 
+=== "main.cpp"
+
+    ```cpp
+    --8<-- "example-projects/windows-consumer/ccsds-415/main.cpp"
+    ```
+
 === "make.ps1"
 
     ```text
     --8<-- "example-projects/windows-consumer/ccsds-415/make.ps1"
+    ```
+
+=== "plot.py"
+
+    <!-- docs-snippet: skip=this is the project's own source, built and run by its Makefile (make build, make run) -->
+
+    ```python
+    --8<-- "example-projects/windows-consumer/ccsds-415/plot.py"
+    ```
+
+=== "plot_needs.py"
+
+    <!-- docs-snippet: skip=this is the project's own source, built and run by its Makefile (make build, make run) -->
+
+    ```python
+    --8<-- "example-projects/windows-consumer/ccsds-415/plot_needs.py"
+    ```
+
+=== "report.cpp"
+
+    ```cpp
+    --8<-- "example-projects/windows-consumer/ccsds-415/report.cpp"
+    ```
+
+=== "run.cpp"
+
+    ```cpp
+    --8<-- "example-projects/windows-consumer/ccsds-415/run.cpp"
+    ```
+
+=== "run.hpp"
+
+    ```cpp
+    --8<-- "example-projects/windows-consumer/ccsds-415/run.hpp"
+    ```
+
+=== "scene.cpp"
+
+    ```cpp
+    --8<-- "example-projects/windows-consumer/ccsds-415/scene.cpp"
     ```
 
 === "shared-files.txt"
@@ -49,66 +107,14 @@ As they are on the development branch.
     --8<-- "example-projects/windows-consumer/ccsds-415/shared-files.txt"
     ```
 
+=== "tui.cpp"
+
+    ```cpp
+    --8<-- "example-projects/windows-consumer/ccsds-415/tui.cpp"
+    ```
+
 === "utf8.manifest"
 
     ```text
     --8<-- "example-projects/windows-consumer/ccsds-415/utf8.manifest"
-    ```
-
-=== "cli.cpp"
-
-    ```cpp
-    --8<-- "example-projects/rpm-consumer/ccsds-415/cli.cpp"
-    ```
-
-=== "main.cpp"
-
-    ```cpp
-    --8<-- "example-projects/rpm-consumer/ccsds-415/main.cpp"
-    ```
-
-=== "plot.py"
-
-    <!-- docs-snippet: skip=this is the project's own source, built and run by its Makefile (make build, make run) -->
-
-    ```python
-    --8<-- "example-projects/rpm-consumer/ccsds-415/plot.py"
-    ```
-
-=== "plot_needs.py"
-
-    <!-- docs-snippet: skip=this is the project's own source, built and run by its Makefile (make build, make run) -->
-
-    ```python
-    --8<-- "example-projects/rpm-consumer/ccsds-415/plot_needs.py"
-    ```
-
-=== "report.cpp"
-
-    ```cpp
-    --8<-- "example-projects/rpm-consumer/ccsds-415/report.cpp"
-    ```
-
-=== "run.cpp"
-
-    ```cpp
-    --8<-- "example-projects/rpm-consumer/ccsds-415/run.cpp"
-    ```
-
-=== "run.hpp"
-
-    ```cpp
-    --8<-- "example-projects/rpm-consumer/ccsds-415/run.hpp"
-    ```
-
-=== "scene.cpp"
-
-    ```cpp
-    --8<-- "example-projects/rpm-consumer/ccsds-415/scene.cpp"
-    ```
-
-=== "tui.cpp"
-
-    ```cpp
-    --8<-- "example-projects/rpm-consumer/ccsds-415/tui.cpp"
     ```

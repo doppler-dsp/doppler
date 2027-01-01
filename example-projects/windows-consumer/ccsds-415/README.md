@@ -16,7 +16,19 @@ general `async_dsss_receiver` (`AsyncDsssReceiver` in Python): the same
 receiver with every setting open. [The guide on receivers](https://doppler-dsp.github.io/doppler/guide/dsss-receivers/)
 covers both.
 
-## Build and run it
+## In Visual Studio
+
+1. *Clone a repository*: `https://github.com/doppler-dsp/doppler`.
+1. *File*, *Open*, *Folder*: `example-projects\windows-consumer\ccsds-415` in
+    that clone.
+1. Choose the startup item, `ccsds415.exe` for the table or `ccsds415-tui.exe`
+    for the same run drawn live, and start it.
+
+The first configure fetches doppler's released package for this machine, so
+there is nothing to install or build before. Visual Studio needs the workload
+*Desktop development with C++* and its component *C++ Clang tools for Windows*.
+
+## From PowerShell
 
 On Windows 10 or 11, x64 or ARM64, from an ordinary PowerShell in any folder:
 
@@ -25,16 +37,7 @@ On Windows 10 or 11, x64 or ARM64, from an ordinary PowerShell in any folder:
 ```powershell
 curl.exe -fsSL -o doppler.tar.gz https://github.com/doppler-dsp/doppler/archive/refs/tags/v0.96.0.tar.gz
 tar.exe -xzf doppler.tar.gz --strip-components=3 `
-  doppler-0.96.0/example-projects/windows-consumer/ccsds-415 `
-  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/cli.cpp `
-  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/main.cpp `
-  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/plot.py `
-  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/plot_needs.py `
-  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/report.cpp `
-  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/run.cpp `
-  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/run.hpp `
-  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/scene.cpp `
-  doppler-0.96.0/example-projects/rpm-consumer/ccsds-415/tui.cpp
+  doppler-0.96.0/example-projects/windows-consumer/ccsds-415
 Remove-Item doppler.tar.gz
 cd ccsds-415
 Set-ExecutionPolicy -Scope Process Bypass -Force
@@ -96,10 +99,9 @@ other install: `make run PREFIX=C:\doppler`.
 
 ## The files
 
-`cli.cpp`, `main.cpp`, `run.cpp`, `run.hpp`, `scene.cpp`,
-`report.cpp`, `tui.cpp` and the two `.py` files are the RPM project's own, listed in
-`shared-files.txt`: the block above unpacks them beside this project's other
-files, and a clone's build takes them from the RPM project's folder. CI runs
+The `.cpp`, `.hpp` and `.py` files are the same as the RPM project's. To change
+one in the doppler repository, edit it there and run `make docs-relink`, which
+copies the files `shared-files.txt` names. CI runs
 that block as written, on Windows, against the zip of the same commit, with
 no `make` on the machine when it starts.
 

@@ -39,23 +39,11 @@ function Get-DopplerNeeded {
         -Pattern '^set\(DOPPLER_NEEDED ([0-9.]+)\)').Matches[0].Groups[1].Value
 }
 
-# A shared file: beside this one, or in the RPM project of a clone.
-function Get-Shared([string]$Name) {
-    $from = (Select-String -LiteralPath (Join-Path $PSScriptRoot 'shared-files.txt') `
-        -Pattern '^from (.+)$').Matches[0].Groups[1].Value
-    foreach ($d in $PSScriptRoot, (Join-Path $PSScriptRoot $from)) {
-        $f = Join-Path $d $Name
-        if (Test-Path -LiteralPath $f) { return $f }
-    }
-    [Console]::Error.WriteLine("$Name is missing. Get the project again with the first commands of its README.")
-    exit 1
-}
-
 # Whether this Python runs plot.py: asked by `make plot`, and by
 # install-deps.ps1 before it leaves a .venv\ alone. cmd discards what a
 # Python that does not start prints.
 function Test-PlotPython([string]$Python) {
-    $needs = Get-Shared plot_needs.py
+    $needs = Join-Path $PSScriptRoot 'plot_needs.py'
     & cmd.exe /d /c "`"$Python`" `"$needs`" >nul 2>&1"
     $LASTEXITCODE -eq 0
 }

@@ -2,66 +2,65 @@ cmake_minimum_required(VERSION 3.16)
 project(doppler_ccsds_415 CXX)
 
 # The async DSSS receiver at the CCSDS 415.1-B-1 point, from C++, on Windows:
-# the RPM project's sources (shared-files.txt), linked statically against the
-# zip of a doppler release. `make build` configures this from an ordinary
-# PowerShell (make.ps1); by hand, use a Developer PowerShell, Ninja and
-#   -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_PREFIX_PATH=<the unpacked zip>
+# the same sources as the RPM project, linked statically against the zip of a
+# doppler release. Open this folder in Visual Studio, and its presets
+# do the rest. `make build` does it from an ordinary PowerShell (make.ps1).
 #
 # clang-cl, because doppler passes complex samples as C99 `float _Complex`,
 # which MSVC's own cl.exe has not.
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "This project needs clang-cl, and CMake found "
-                        "${CMAKE_CXX_COMPILER}. Run `make build`, which "
-                        "picks it.")
+                        "${CMAKE_CXX_COMPILER}. Pick one of the presets in "
+                        "Visual Studio, or run `make build`.")
 endif()
 
-# The version is the one install-deps.ps1 fetches; it reads the line here.
+# A doppler that is here already is used: install-deps.ps1's, or the one a
+# CMAKE_PREFIX_PATH names. With none, the release's zip for the architecture
+# being built is fetched. install-deps.ps1 reads the version here.
 # <!-- doc-version:start -->
 set(DOPPLER_NEEDED 0.96.0)
 find_package(doppler ${DOPPLER_NEEDED} QUIET)
 # <!-- doc-version:end -->
-if(NOT doppler_FOUND)
+if(NOT doppler_FOUND AND doppler_CONSIDERED_VERSIONS)
     set(seen "${doppler_CONSIDERED_VERSIONS}")
     list(REMOVE_DUPLICATES seen)
     list(JOIN seen ", " seen)
-    if(NOT seen)
-        message(FATAL_ERROR "There is no doppler here. Run "
-                            "`powershell -ExecutionPolicy Bypass -File "
-                            "install-deps.ps1`.")
-    endif()
     message(FATAL_ERROR "The doppler here is ${seen}, and this project needs "
                         "${DOPPLER_NEEDED}. Run "
                         "`powershell -ExecutionPolicy Bypass -File "
                         "install-deps.ps1`, or get the project of your "
                         "version.")
 endif()
-
-# Beside this file first, then in the RPM project of a clone.
-file(STRINGS shared-files.txt shared REGEX "^[^#]")
-list(FILTER shared INCLUDE REGEX "^from ")
-string(REPLACE "from " "" home "${shared}")
-function(source_file out name)
-    foreach(dir "${CMAKE_CURRENT_SOURCE_DIR}"
-                "${CMAKE_CURRENT_SOURCE_DIR}/${home}")
-        if(EXISTS "${dir}/${name}")
-            set(${out} "${dir}/${name}" PARENT_SCOPE)
-            return()
-        endif()
-    endforeach()
-    message(FATAL_ERROR "${name} is missing. Get the project again with the "
-                        "first commands of its README.")
-endfunction()
-foreach(name run scene cli report main tui)
-    source_file(${name}_cpp ${name}.cpp)
-endforeach()
-source_file(run_hpp run.hpp)
+include(FetchContent)
+# Newer CMakes warn unless told which time an unpacked file gets.
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+if(NOT doppler_FOUND)
+    if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64")
+        set(zip doppler-${DOPPLER_NEEDED}-windows-arm64.zip)
+    else()
+        set(zip doppler-${DOPPLER_NEEDED}-windows-x86_64.zip)
+    endif()
+    # -DDOPPLER_ZIP=<file> takes a zip of your own. Not stored otherwise, so
+    # that a newer DOPPLER_NEEDED fetches its own.
+    if(NOT DOPPLER_ZIP)
+        set(DOPPLER_ZIP https://github.com/doppler-dsp/doppler/releases/download/v${DOPPLER_NEEDED}/${zip})
+    endif()
+    message(STATUS "Fetching ${DOPPLER_ZIP}")
+    FetchContent_Declare(doppler_zip URL ${DOPPLER_ZIP})
+    FetchContent_MakeAvailable(doppler_zip)
+    # <!-- doc-version:start -->
+    find_package(doppler ${DOPPLER_NEEDED} REQUIRED
+                 PATHS "${doppler_zip_SOURCE_DIR}" NO_DEFAULT_PATH)
+    # <!-- doc-version:end -->
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(ccsds415_run STATIC ${run_cpp} ${scene_cpp} ${cli_cpp}
-                                ${report_cpp})
+add_library(ccsds415_run STATIC run.cpp run.hpp scene.cpp cli.cpp report.cpp)
 target_link_libraries(ccsds415_run PUBLIC doppler::doppler-static)
 # Windows warns of every getenv() without it.
 target_compile_definitions(ccsds415_run PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -73,18 +72,13 @@ if(doppler_VERSION VERSION_LESS_EQUAL 0.95.0)
 endif()
 
 # utf8.manifest: --out can name a folder with any letter in it.
-add_executable(ccsds415 ${main_cpp} utf8.manifest)
+add_executable(ccsds415 main.cpp utf8.manifest)
 target_link_libraries(ccsds415 PRIVATE ccsds415_run)
 
 # The TUI, with FTXUI fetched as a pinned, hashed release: Windows has no
 # package of it. `make tui` turns this on, so that `make run` needs no network.
 option(CCSDS415_FETCH_FTXUI "Fetch FTXUI 7.0.3 and build the TUI" OFF)
 if(CCSDS415_FETCH_FTXUI)
-    # Newer CMakes warn unless told which time an unpacked file gets.
-    if(POLICY CMP0135)
-        cmake_policy(SET CMP0135 NEW)
-    endif()
-    include(FetchContent)
     FetchContent_Declare(ftxui
         URL https://github.com/ArthurSonzogni/FTXUI/archive/refs/tags/v7.0.3.tar.gz
         URL_HASH SHA256=e7c62ffe19009759821b4f0f8df7f2a6fb83784c3a9f1477d81f56d3ee723c88)
@@ -92,7 +86,7 @@ if(CCSDS415_FETCH_FTXUI)
     set(FTXUI_BUILD_DOCS OFF CACHE BOOL "" FORCE)
     set(FTXUI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(ftxui)
-    add_executable(ccsds415-tui ${tui_cpp} utf8.manifest)
+    add_executable(ccsds415-tui tui.cpp utf8.manifest)
     target_link_libraries(ccsds415-tui PRIVATE ccsds415_run
         ftxui::component ftxui::dom ftxui::screen)
 endif()

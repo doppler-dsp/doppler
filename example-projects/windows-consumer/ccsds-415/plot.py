@@ -7,11 +7,13 @@ Usage::
 Reads every ``OUT_DIR/*.tlm`` with its ``*.tlm-meta`` sidecar and plots, per
 carrier:
 
-- how it locks: the receiver's steps, and the five locks it reports;
-- the Doppler it measures (``rx.car.freq``), and the one the signal really has
-  (a straight line, from ``app.doppler_start_hz`` and ``_rate_hz_s``);
-- the recovered symbols from the lock on (``rx.demod.sym.i``, ``.q``);
-- the signal's strength as the receiver measures it (``rx.cn0``).
+- how it locks: the receiver's steps, each loop's lock, and the moment all of
+  them hold, which ``make run`` prints as "Locked after";
+- the Doppler it measures against the true one, a straight line, and the
+  difference;
+- the recovered symbols from the lock on;
+- the signal's strength as the receiver measures it, against the true one and
+  the weakest it is designed for.
 
 The capture holds more readings than these: its sidecar lists them.
 
@@ -42,24 +44,27 @@ import numpy as np
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
-BLUE, ORANGE, GRAY = "#2a78d6", "#eb6834", "#6b6b6b"
+BLUE, PALE, ORANGE, GRAY = "#2a78d6", "#a9c8ee", "#d9541e", "#6b6b6b"
 STYLE = {
     "axes.spines.top": False,
     "axes.spines.right": False,
+    "axes.edgecolor": "#a0a0a0",
     "axes.titlelocation": "left",
     "axes.titleweight": "bold",
+    "axes.grid": True,
+    "axes.axisbelow": True,
+    "grid.color": "#ececec",
+    "legend.frameon": False,
 }
+THIN = 0.6  # line width of a trace with many points
+AVERAGE_S = 0.5  # the strength's bold line
 
-SYMBOL_RATE = 3000.0  # DP_CCSDS_415_SYM_TEST, which the example runs at
-WEAKEST_DB = 4.0  # DP_CCSDS_415_FLOOR_ESN0_DB, which it is designed for
-
-STEPS = ("Search", "Refine", "Track")  # rx.state is 0, 1 or 2
+STEPS = ("search", "refine", "track")  # rx.state is 0, 1 or 2
 LOCKS = {
-    "Code locked": "rx.code.locked",
-    "Carrier locked": "rx.car.locked",
-    "Symbol timing locked": "rx.demod.sync.locked",
-    "Symbol carrier locked": "rx.demod.car.locked",
-    "Symbols locked": "rx.sym.locked",
+    "code": "rx.code.locked",
+    "carrier": "rx.car.locked",
+    "symbol phase": "rx.sym.locked",
+    "symbol timing": "rx.demod.sync.locked",
 }
 
 
@@ -102,70 +107,99 @@ def figure(path: Path) -> Figure:
     p, meta = load(path)
     fs = float(meta["fs"])
 
+    def once(name: str) -> float:
+        """A reading the program records once; NaN when it never did."""
+        value = p[f"app.{name}"]["value"]
+        return float(value[0]) if value.size else float("nan")
+
     def t(name: str) -> np.ndarray:
-        return p[name]["n"] / fs
+        """A reading's times, in seconds since the signal arrived."""
+        return p[name]["n"] / fs - once("arrival_s")
 
     def v(name: str) -> np.ndarray:
         return p[name]["value"]
 
-    end = t("rx.state")[-1]
+    end, lock = t("rx.state")[-1], once("lock_s")
+    locked = not np.isnan(lock)
     plt.rcParams.update(STYLE)
-    fig, ax = plt.subplots(2, 2, figsize=(12, 8.5), constrained_layout=True)
-    fig.suptitle(f"CCSDS 415 receiver, {path.stem.split('-')[-1]}")
+    fig = plt.figure(figsize=(12, 8.5), constrained_layout=True)
+    grid = fig.add_gridspec(2, 1)
+    top = grid[0].subgridspec(2, 2, height_ratios=(3, 1))
+    low = grid[1].subgridspec(1, 2)
+    fig.suptitle(
+        f"CCSDS 415 receiver at {path.stem.split('-')[-1][:-3]} GHz:  "
+        + (f"locked after {lock:.2f} s" if locked else "never locked"),
+        fontsize=15,
+    )
+    since = "time since the signal arrived (s)"
 
-    a = ax[0, 0]
-    steps = {
+    a = fig.add_subplot(top[:, 0])
+    rows = {
         name: spans(t("rx.state"), v("rx.state") == k, end)
         for k, name in enumerate(STEPS)
     }
-    locks = {k: spans(t(q), v(q) > 0, end) for k, q in LOCKS.items()}
-    for y, (name, s) in enumerate({**steps, **locks}.items()):
-        a.broken_barh(s, (y - 0.3, 0.6), color=BLUE if name in locks else GRAY)
-    a.set_yticks(range(len(steps | locks)))
-    a.set_yticklabels([*steps, *locks])
+    rows |= {k: spans(t(q), v(q) > 0, end) for k, q in LOCKS.items()}
+    for y, (name, s) in enumerate(rows.items()):
+        a.broken_barh(s, (y - 0.3, 0.6), color=BLUE if name in LOCKS else GRAY)
+    a.set_yticks(range(len(rows)))
+    a.set_yticklabels([k + " locked" * (k in LOCKS) for k in rows])
     a.invert_yaxis()
-    # The first second or so, where it happens; all of it when one is missing.
-    last = max(s[0][0] if s else end for s in locks.values())
-    a.set_xlim(0, min(2 * last, end))
-    a.set_title("How does it lock?")
-    a.set_xlabel("time (s)")
+    a.set_xlim(0, min(1.5 * lock, end) if locked else end)
+    if locked:
+        a.axvline(lock, color=ORANGE, lw=2, label="all locked, and settled")
+        a.legend(loc="lower left")
+    a.grid(visible=False, axis="y")
+    a.set_title("How it locks")
+    a.set_xlabel(since)
 
-    a = ax[0, 1]
-    a.plot(
-        t("rx.car.freq"), v("rx.car.freq") * fs, BLUE, lw=3, label="measured"
+    # The true Doppler is y = m x + b, x from the scene's first sample on.
+    a, b = fig.add_subplot(top[0, 1]), fig.add_subplot(top[1, 1])
+    x = t("rx.car.freq")
+    true = once("doppler_start_hz") + once("doppler_rate_hz_s") * (
+        x + once("arrival_s")
     )
-    # The true one: y = m x + b.
-    m, b = v("app.doppler_rate_hz_s")[0], v("app.doppler_start_hz")[0]
-    x = np.array([0, end])
-    a.plot(x, m * x + b, ORANGE, ls="--", label="true")
-    a.set_title("Does it follow the Doppler?")
-    a.set_xlabel("time (s)")
-    a.set_ylabel("Doppler (Hz)")
-    a.legend(frameon=False)
+    measured = v("rx.car.freq") * fs
+    a.plot(x, measured, BLUE, lw=3, label="measured")
+    a.plot(x, true, ORANGE, lw=1.5, ls="--", label="true")
+    a.set_xlim(0, end)
+    a.tick_params(labelbottom=False)
+    a.set_title("Doppler")
+    a.set_ylabel("Hz")
+    a.legend()
+    b.plot(x, measured - true, BLUE, lw=THIN)
+    b.set_xlim(0, end)
+    b.set_ylim(-2, 2)
+    b.set_ylabel("error (Hz)")
+    b.set_xlabel(since)
 
-    a = ax[1, 0]
-    on = v("rx.sym.locked") > 0
+    a = fig.add_subplot(low[0])
+    on = t("rx.demod.sym.i") >= (lock if locked else end)
     i, q = v("rx.demod.sym.i")[on], v("rx.demod.sym.q")[on]
-    a.plot(i, q, ".", color=BLUE, ms=2, alpha=0.25)
-    a.axvline(0, color=GRAY, ls="--")
-    top = a.get_xaxis_transform()
-    a.text(0, 1, " bit decided here", color=GRAY, va="top", transform=top)
-    a.set_aspect("equal", adjustable="datalim")
-    a.set_title("Are the symbols clean?")
+    a.plot(i, q, ".", color=BLUE, ms=3, alpha=0.2, mew=0)
+    a.axvline(0, color=GRAY, lw=1)
+    a.set_aspect("equal")
+    a.set(xlim=(-2, 2), ylim=(-1.25, 1.25))
+    a.set_title("Symbols, once locked: the side is the bit")
     a.set_xlabel("I")
     a.set_ylabel("Q")
 
-    a = ax[1, 1]
-    esn0_db = v("rx.cn0") - 10 * np.log10(SYMBOL_RATE)
-    a.plot(t("rx.cn0"), esn0_db, BLUE, lw=1, label="measured")
-    a.axhline(
-        WEAKEST_DB, color=GRAY, ls="--", label="weakest it is designed for"
-    )
-    a.set_ylim(bottom=0)
-    a.set_title("How strong is the signal?")
-    a.set_xlabel("time (s)")
+    a = fig.add_subplot(low[1])
+    x = t("rx.cn0")
+    esn0 = v("rx.cn0") - 10 * np.log10(once("symbol_rate"))
+    a.plot(x, esn0, PALE, lw=THIN)
+    n = int(np.searchsorted(x, x[0] + AVERAGE_S)) if x.size else 0
+    if 0 < n < x.size:
+        mean = np.convolve(esn0, np.ones(n) / n, "valid")
+        a.plot(x[n - 1 :], mean, BLUE, lw=3, label=f"measured, {AVERAGE_S} s")
+    a.axhline(once("esn0_db"), color=ORANGE, lw=1.5, ls="--", label="true")
+    weakest = once("weakest_esn0_db")
+    a.axhline(weakest, color=GRAY, ls=":", label="weakest by design")
+    a.set_xlim(0, end)
+    a.set_ylim(min(0, once("esn0_db") - 3), max(once("esn0_db"), weakest) + 5)
+    a.set_title("Signal strength")
     a.set_ylabel("Es/N0 (dB)")
-    a.legend(frameon=False, loc="lower right")
+    a.set_xlabel(since)
+    a.legend(loc="upper center", ncol=3)
     return fig
 
 

@@ -97,7 +97,7 @@ package of FTXUI, 5 or newer, for your system, fetch it:
 Every reading of the receiver goes to `build/out/ccsds415-<carrier>.tlm`,
 and its format to the `.tlm-meta` beside it. `make plot` shows a figure for
 each carrier; `make plot PLOT_ARGS=--save` writes PNG files instead. Its four
-panels: how the receiver locks, the Doppler it measures beside the true one,
+panels: how the receiver locks, the Doppler it measures against the true one,
 the symbols it recovers, and how strong the signal is.
 
 ## Compilers

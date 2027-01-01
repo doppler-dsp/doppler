@@ -992,7 +992,7 @@ The message is one JSON object. Shortened, it looks like this:
 - **The receiver never waits for a reader.** For one receiver, setting and
     sending took 0.2 to 1.4 % of a push. The exception was 3.1 %, for pushes of
     one code period (3,501 samples) on a machine with a slow clock. For a pool of
-    ten it was 1.2 to 2.7 % on Linux and macOS, and up to 3.6 % on Windows.
+    ten it was 1.0 to 2.7 %, and up to 3.6 % on a Windows machine that was in use.
     [The measurements](../design/live-view.md#measured) have the details.
 - **Python has no such call yet.** For one number, the newest C/N0 is
     `cn0_dbhz_now` on `AsyncDsssReceiver` and `Ccsds415Receiver`.

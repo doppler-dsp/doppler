@@ -28,13 +28,13 @@ class Reader:
     """Open a capture, auto-detecting its file type from its content.
 
     This is the constructor the Python `Reader` calls: it opens exactly as
-    ::dp_wfm_reader_create does, then installs dp_interrupt_poll() as the stop
-    predicate (::dp_wfm_reader_set_stop_fn), so Ctrl-C ends a following read.
-    Without a predicate a follow read has no escape at all, because the wait
-    defaults to "forever" on purpose. A C consumer that wants a different
-    predicate, or none, keeps ::dp_wfm_reader_create. The link cost is nil:
-    this object already links `dp_interrupt_guard_core`, and only a caller of
-    this function pulls `dp_interrupted` out of an archive.
+    ::dp_wfm_reader_create does, with dp_interrupt_poll() as the stop predicate
+    (::dp_wfm_reader_set_stop_fn), so Ctrl-C ends a following read and every
+    wait for a pipe. Without a predicate a follow read has no escape at all,
+    because the wait defaults to "forever" on purpose. A C consumer that wants
+    a different predicate, or none, keeps ::dp_wfm_reader_create. The link cost
+    is nil: this object already links `dp_interrupt_guard_core`, and only a
+    caller of this function pulls `dp_interrupted` out of an archive.
 
     Detection order, first match wins: the BLUE magic at byte 0; a first line
     that scans as `I,Q`; otherwise headerless raw. Two suffixes are decided by
@@ -46,6 +46,20 @@ class Reader:
     raw at the caller's sample_type, because a truncated or partial recording
     is a real thing and a reader that rejects it is useless. What you get
     instead of a refusal is ::dp_wfm_reader_get_trailing_bytes.
+
+    **A pipe.** `-` is standard input, and the path of a named pipe or
+    `/dev/stdin` works as well (a file called `-` is `./-`). Raw, CSV and BLUE
+    are told apart as in a file; the open waits for the first 512 bytes, or the
+    end. ::dp_wfm_reader_read then waits for every sample it was asked for or
+    the end, and ::dp_wfm_reader_read_follow gives what has arrived. A BLUE
+    stream whose header gives no size is read to the end of the pipe. What
+    needs to go back or to know the length is refused: seeking, a reset once
+    samples have been read, and the sample count, which is known from a
+    finished BLUE file's header or once the end has been read. Two files can't
+    come through one pipe, so a detached BLUE header is refused, and no sidecar
+    is looked for. BLUE keywords that stand behind the samples are not read.
+    Opening from Python holds the interpreter: a sender that is a thread of the
+    same program has to have sent 512 bytes before.
 
     Parameters
     ----------
@@ -88,9 +102,10 @@ class Reader:
     Raises
     ------
     ValueError
-        If construction fails. The exception message is ``cannot open capture:
-        no such file, unrecognised file type, or an unsupported BLUE format
-        mode (only S and C are supported)``.
+        If construction fails. The exception message is the reason the
+        constructor gives, or ``cannot open capture: no such file, unrecognised
+        file type, or an unsupported BLUE format mode (only S and C are
+        supported)`` when it gives none.
 
     Examples
     --------
@@ -124,17 +139,6 @@ class Reader:
         sample_type: Literal["auto", "cf32", "cf64", "ci32", "ci16", "ci8", "f32", "f64", "i32", "i16", "i8"] = "auto",
         endian: Literal["le", "be"] = "le",
     ) -> None: ...
-    def reset(self) -> None:
-        """Rewind to the first sample of the capture.
-
-        `seek()` at index 0, and nothing else — one implementation of "put the
-        read position at sample k" rather than two that can drift. It lands
-        where the payload starts (512 bytes into an attached BLUE file, byte 0
-        of a `.det` or a raw/SigMF payload), so the capture reads again from
-        the top. The file's metadata and decoded keywords are unaffected: they
-        came from the header and do not change.
-        """
-
     def read(
         self,
         count: int = 1,
@@ -148,6 +152,11 @@ class Reader:
         so a `while` over the result terminates. Never returns more than the
         file's declared payload — trailing bytes past `data_size` (an extended
         header, X-Midas slack) are not samples.
+
+        From a pipe it waits until it has all n samples or the sender has
+        closed. A stop ends that wait with 0: nothing is lost, the next read
+        begins with what had come. `ending` then says why a read came back
+        empty.
 
         Parameters
         ----------
@@ -207,6 +216,24 @@ class Reader:
             n.
         """
 
+    def reset(self) -> None:
+        """Rewind to the first sample of the capture.
+
+        `seek()` at index 0, and nothing else — one implementation of "put the
+        read position at sample k" rather than two that can drift. It lands
+        where the payload starts (512 bytes into an attached BLUE file, byte 0
+        of a `.det` or a raw/SigMF payload), so the capture reads again from
+        the top. The file's metadata and decoded keywords are unaffected: they
+        came from the header and do not change.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            ``reset: the capture is a pipe, which can't go back to its first
+            sample``, with the return code appended (gh-869).
+        """
+
     def read_follow(
         self,
         count: int = 1,
@@ -242,6 +269,9 @@ class Reader:
         one the writer has not finished with a newline is left unread until it
         is, and a complete line that does not parse stops the read there, as it
         stops ::dp_wfm_reader_read, so the follow then waits.
+
+        A pipe does say when it ends: when the sender closes, this returns 0
+        with ending ::DP_WFM_FOLLOW_EOF, whatever the file type.
 
         Parameters
         ----------
@@ -328,6 +358,9 @@ class Reader:
         `read_follow()` is the read that works on such a capture, and seeking
         does not change that.
 
+        A pipe only goes forward: every index but the current position is
+        refused.
+
         Parameters
         ----------
         index : int
@@ -338,7 +371,8 @@ class Reader:
         ValueError
             If the C call returns a non-zero status. The exception message is
             ``seek: index is negative, or past the end of the capture (0 <=
-            index <= num_samples)``, with the return code appended (gh-869).
+            index <= num_samples), or the capture is a pipe, which only goes
+            forward``, with the return code appended (gh-869).
 
         Examples
         --------
@@ -401,8 +435,9 @@ class Reader:
         ValueError
             If the C call returns a non-zero status. The exception message is
             ``seek_time: the capture declares no sample rate (fs_source is
-            'none' -- raw and CSV always), or the time is negative, not finite,
-            or past the end``, with the return code appended (gh-869).
+            'none' -- raw and CSV always), or is a pipe, which only goes
+            forward, or the time is negative, not finite, or past the end``,
+            with the return code appended (gh-869).
 
         Examples
         --------
@@ -467,13 +502,13 @@ class Reader:
     def follow_timeout_ms(self, value: int) -> None: ...
     @property
     def ending(self) -> Literal["none", "eof", "timeout", "interrupted"]:
-        """Why the last `read_follow()` came back empty: `"none"` while the
-        capture is still live, `"eof"` once the writer closed and said so,
-        `"timeout"` when `follow_timeout_ms` ran out, `"interrupted"` after a
-        stop, whether Ctrl+C or `Interrupt.interrupt()`. The values are
-        doppler's own return codes (`DP_OK`, `DP_ERR_EOF`, `DP_ERR_TIMEOUT`,
-        `DP_ERR_INTERRUPTED`), so a C caller reads the same vocabulary every
-        other transport uses.
+        """Why the last `read_follow()`, or the last `read()` from a pipe, came
+        back empty: `"none"` while the capture is still live, `"eof"` once the
+        writer closed and said so, or the pipe ended, `"timeout"` when
+        `follow_timeout_ms` ran out, `"interrupted"` after a stop, whether
+        Ctrl+C or `Interrupt.interrupt()`. The values are doppler's own return
+        codes (`DP_OK`, `DP_ERR_EOF`, `DP_ERR_TIMEOUT`, `DP_ERR_INTERRUPTED`),
+        so a C caller reads the same vocabulary every other transport uses.
         """
 
     @property
@@ -576,7 +611,17 @@ class Reader:
         file length by the sample stride. A CSV has to be counted, so the first
         read of this property scans the file once (the scan is exact -- it
         parses rows the same way `read` does -- and leaves the read position
-        alone); every later read is free.
+        alone); every later read is free. A pipe says it only in a finished
+        BLUE file's header or once its end has been read; before that,
+        ValueError.
+
+        Raises
+        ------
+        ValueError
+            On read, if ``dp_wfm_reader_get_num_samples`` returns non-zero
+            instead of writing a value. The exception message is ``num_samples:
+            the capture is a pipe, and its length is known only once its end
+            has been read``, with the return code appended.
         """
 
     @property
@@ -598,7 +643,8 @@ class Reader:
         a headerless file type or the capture is truncated -- the reader cannot
         tell which, and stops at the last complete sample either way. This is
         the only signal available for a raw file: a wrong hint does not fail,
-        it returns plausible garbage at the wrong stride.
+        it returns plausible garbage at the wrong stride. For a pipe it is
+        known once the end has been read.
         """
 
     @property

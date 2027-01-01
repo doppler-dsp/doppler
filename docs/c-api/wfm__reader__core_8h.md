@@ -74,8 +74,9 @@ _Input file types for generated IQ — the dual of wfm\_writer._ [More...](#deta
 
 | Type | Name |
 | ---: | :--- |
-|  [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* | [**dp\_wfm\_reader\_create**](#function-dp_wfm_reader_create) (const char \* path, int sample\_type, int endian) <br>_Open a capture exactly as_ [_**dp\_wfm\_reader\_create\_interruptible**_](wfm__reader__core_8h.md#function-dp_wfm_reader_create_interruptible) _does, but install no stop predicate._ |
-|  [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* | [**dp\_wfm\_reader\_create\_interruptible**](#function-dp_wfm_reader_create_interruptible) (const char \* path, int sample\_type, int endian) <br>_Open a capture, auto-detecting its file type from its content._  |
+|  [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* | [**dp\_wfm\_reader\_create**](#function-dp_wfm_reader_create) (const char \* path, int sample\_type, int endian) <br>_Open a capture exactly as_ [_**dp\_wfm\_reader\_create\_why**_](wfm__reader__core_8h.md#function-dp_wfm_reader_create_why) _does, but install no stop predicate._ |
+|  [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* | [**dp\_wfm\_reader\_create\_interruptible**](#function-dp_wfm_reader_create_interruptible) (const char \* path, int sample\_type, int endian) <br>[_**dp\_wfm\_reader\_create\_why**_](wfm__reader__core_8h.md#function-dp_wfm_reader_create_why) _without the sentence._ |
+|  [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* | [**dp\_wfm\_reader\_create\_why**](#function-dp_wfm_reader_create_why) (const char \* path, int sample\_type, int endian, const char \*\* why) <br>_Open a capture, auto-detecting its file type from its content._  |
 |  void | [**dp\_wfm\_reader\_destroy**](#function-dp_wfm_reader_destroy) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Close the file, free the reader and its decoded keywords._  |
 |  const [**dp\_wfm\_keyword\_t**](structdp__wfm__keyword__t.md) \* | [**dp\_wfm\_reader\_find\_header\_field**](#function-dp_wfm_reader_find_header_field) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, const char \* name) <br>_Look up one HCB field by name, or NULL if absent._  |
 |  const [**dp\_wfm\_keyword\_t**](structdp__wfm__keyword__t.md) \* | [**dp\_wfm\_reader\_find\_keyword**](#function-dp_wfm_reader_find_keyword) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* r, const char \* tag) <br>_The first keyword whose tag equals_ `tag` _, or NULL if absent._ |
@@ -89,7 +90,7 @@ _Input file types for generated IQ — the dual of wfm\_writer._ [More...](#deta
 |  double | [**dp\_wfm\_reader\_get\_fs**](#function-dp_wfm_reader_get_fs) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Sample rate._  |
 |  int | [**dp\_wfm\_reader\_get\_fs\_source**](#function-dp_wfm_reader_get_fs_source) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Which metadata_ [_**dp\_wfm\_reader\_get\_fs**_](wfm__reader__core_8h.md#function-dp_wfm_reader_get_fs) _read the sample rate from._ |
 |  int | [**dp\_wfm\_reader\_get\_mode**](#function-dp_wfm_reader_get_mode) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Components per wire sample._  |
-|  size\_t | [**dp\_wfm\_reader\_get\_num\_samples**](#function-dp_wfm_reader_get_num_samples) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Total samples in the capture._  |
+|  int | [**dp\_wfm\_reader\_get\_num\_samples**](#function-dp_wfm_reader_get_num_samples) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t \* out) <br>_Total samples in the capture._  |
 |  size\_t | [**dp\_wfm\_reader\_get\_position**](#function-dp_wfm_reader_get_position) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_The read position, in samples from the first sample._  |
 |  int | [**dp\_wfm\_reader\_get\_sample\_type**](#function-dp_wfm_reader_get_sample_type) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_The wire sample type being decoded._  |
 |  double | [**dp\_wfm\_reader\_get\_t0**](#function-dp_wfm_reader_get_t0) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Capture start time in seconds since the UNIX epoch, or 0.0._  |
@@ -106,7 +107,7 @@ _Input file types for generated IQ — the dual of wfm\_writer._ [More...](#deta
 |  size\_t | [**dp\_wfm\_reader\_read\_follow**](#function-dp_wfm_reader_read_follow) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t n, float \_Complex \* out, size\_t max\_out) <br>_Read from a capture that is still being written._  |
 |  size\_t | [**dp\_wfm\_reader\_read\_follow\_max\_out**](#function-dp_wfm_reader_read_follow_max_out) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t n) <br>_Output capacity for one_ [_**dp\_wfm\_reader\_read\_follow**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_follow) _of_`n` _._ |
 |  size\_t | [**dp\_wfm\_reader\_read\_max\_out**](#function-dp_wfm_reader_read_max_out) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t n) <br>_Maximum samples one read(n) yields: n (fewer at EOF)._  |
-|  void | [**dp\_wfm\_reader\_reset**](#function-dp_wfm_reader_reset) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Rewind to the first sample of the capture._  |
+|  int | [**dp\_wfm\_reader\_reset**](#function-dp_wfm_reader_reset) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Rewind to the first sample of the capture._  |
 |  int | [**dp\_wfm\_reader\_seek**](#function-dp_wfm_reader_seek) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, int64\_t index) <br>_Move the read position to sample_ `index` _._ |
 |  int | [**dp\_wfm\_reader\_seek\_time**](#function-dp_wfm_reader_seek_time) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, double seconds) <br>_Move the read position to_ `seconds` _into the capture._ |
 |  void | [**dp\_wfm\_reader\_set\_follow\_timeout\_ms**](#function-dp_wfm_reader_set_follow_timeout_ms) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, uint32\_t val) <br>_Bound the wait for data in_ [_**dp\_wfm\_reader\_read\_follow**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_follow) _._ |
@@ -355,7 +356,7 @@ DP\_WFM\_T0\_NONE is the common case and has to stay visible: doppler's own BLUE
 
 ### function dp\_wfm\_reader\_create 
 
-_Open a capture exactly as_ [_**dp\_wfm\_reader\_create\_interruptible**_](wfm__reader__core_8h.md#function-dp_wfm_reader_create_interruptible) _does, but install no stop predicate._
+_Open a capture exactly as_ [_**dp\_wfm\_reader\_create\_why**_](wfm__reader__core_8h.md#function-dp_wfm_reader_create_why) _does, but install no stop predicate._
 ```C++
 dp_wfm_reader_state_t * dp_wfm_reader_create (
     const char * path,
@@ -366,7 +367,7 @@ dp_wfm_reader_state_t * dp_wfm_reader_create (
 
 
 
-The one difference: the stop predicate is left NULL, so a `read_follow()` ends only with the capture or a bounded budget until the caller installs one with [**dp\_wfm\_reader\_set\_stop\_fn**](wfm__reader__core_8h.md#function-dp_wfm_reader_set_stop_fn). Detection, the hints and the sidecar rules are described under [**dp\_wfm\_reader\_create\_interruptible**](wfm__reader__core_8h.md#function-dp_wfm_reader_create_interruptible).
+The one difference: the stop predicate is left NULL, so a `read_follow()` ends only with the capture or a bounded budget until the caller installs one with [**dp\_wfm\_reader\_set\_stop\_fn**](wfm__reader__core_8h.md#function-dp_wfm_reader_set_stop_fn). Detection, the hints, the sidecar rules and what a pipe can do are described under [**dp\_wfm\_reader\_create\_why**](wfm__reader__core_8h.md#function-dp_wfm_reader_create_why).
 
 
 
@@ -396,7 +397,7 @@ a reader the caller frees with [**dp\_wfm\_reader\_destroy**](wfm__reader__core_
 
 ### function dp\_wfm\_reader\_create\_interruptible 
 
-_Open a capture, auto-detecting its file type from its content._ 
+[_**dp\_wfm\_reader\_create\_why**_](wfm__reader__core_8h.md#function-dp_wfm_reader_create_why) _without the sentence._
 ```C++
 dp_wfm_reader_state_t * dp_wfm_reader_create_interruptible (
     const char * path,
@@ -407,13 +408,55 @@ dp_wfm_reader_state_t * dp_wfm_reader_create_interruptible (
 
 
 
-This is the constructor the Python `Reader` calls: it opens exactly as [**dp\_wfm\_reader\_create**](wfm__reader__core_8h.md#function-dp_wfm_reader_create) does, then installs [**dp\_interrupt\_poll()**](dp__interrupt_8h.md#function-dp_interrupt_poll) as the stop predicate ([**dp\_wfm\_reader\_set\_stop\_fn**](wfm__reader__core_8h.md#function-dp_wfm_reader_set_stop_fn)), so Ctrl-C ends a following read. Without a predicate a follow read has no escape at all, because the wait defaults to "forever" on purpose. A C consumer that wants a different predicate, or none, keeps [**dp\_wfm\_reader\_create**](wfm__reader__core_8h.md#function-dp_wfm_reader_create). The link cost is nil: this object already links `dp_interrupt_guard_core`, and only a caller of this function pulls `dp_interrupted` out of an archive.
+
+
+**Parameters:**
+
+
+* `path` as [**dp\_wfm\_reader\_create\_why**](wfm__reader__core_8h.md#function-dp_wfm_reader_create_why) has it. 
+* `sample_type` as [**dp\_wfm\_reader\_create\_why**](wfm__reader__core_8h.md#function-dp_wfm_reader_create_why) has it. 
+* `endian` as [**dp\_wfm\_reader\_create\_why**](wfm__reader__core_8h.md#function-dp_wfm_reader_create_why) has it. 
+
+
+
+**Returns:**
+
+a reader with the process's stop predicate, or NULL. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_wfm\_reader\_create\_why 
+
+_Open a capture, auto-detecting its file type from its content._ 
+```C++
+dp_wfm_reader_state_t * dp_wfm_reader_create_why (
+    const char * path,
+    int sample_type,
+    int endian,
+    const char ** why
+) 
+```
+
+
+
+This is the constructor the Python `Reader` calls: it opens exactly as [**dp\_wfm\_reader\_create**](wfm__reader__core_8h.md#function-dp_wfm_reader_create) does, with [**dp\_interrupt\_poll()**](dp__interrupt_8h.md#function-dp_interrupt_poll) as the stop predicate ([**dp\_wfm\_reader\_set\_stop\_fn**](wfm__reader__core_8h.md#function-dp_wfm_reader_set_stop_fn)), so Ctrl-C ends a following read and every wait for a pipe. Without a predicate a follow read has no escape at all, because the wait defaults to "forever" on purpose. A C consumer that wants a different predicate, or none, keeps [**dp\_wfm\_reader\_create**](wfm__reader__core_8h.md#function-dp_wfm_reader_create). The link cost is nil: this object already links `dp_interrupt_guard_core`, and only a caller of this function pulls `dp_interrupted` out of an archive.
 
 
 Detection order, first match wins: the BLUE magic at byte 0; a first line that scans as `I,Q`; otherwise headerless raw. Two suffixes are decided by name instead, because neither has content that identifies it — `.det`, a detached payload described by its header sibling, and `.sigmf-data`, half of a pair whose other half carries the datatype.
 
 
 Nothing is refused for looking unfamiliar: an unrecognised file opens as raw at the caller's `sample_type`, because a truncated or partial recording is a real thing and a reader that rejects it is useless. What you get instead of a refusal is [**dp\_wfm\_reader\_get\_trailing\_bytes**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_trailing_bytes).
+
+
+**A pipe.** `-` is standard input, and the path of a named pipe or `/dev/stdin` works as well (a file called `-` is `./-`). Raw, CSV and BLUE are told apart as in a file; the open waits for the first 512 bytes, or the end. [**dp\_wfm\_reader\_read**](wfm__reader__core_8h.md#function-dp_wfm_reader_read) then waits for every sample it was asked for or the end, and [**dp\_wfm\_reader\_read\_follow**](wfm__reader__core_8h.md#function-dp_wfm_reader_read_follow) gives what has arrived. A BLUE stream whose header gives no size is read to the end of the pipe. What needs to go back or to know the length is refused: seeking, a reset once samples have been read, and the sample count, which is known from a finished BLUE file's header or once the end has been read. Two files can't come through one pipe, so a detached BLUE header is refused, and no sidecar is looked for. BLUE keywords that stand behind the samples are not read. Opening from Python holds the interpreter: a sender that is a thread of the same program has to have sent 512 bytes before.
 
 
 
@@ -424,12 +467,13 @@ Nothing is refused for looking unfamiliar: an unrecognised file opens as raw at 
 * `path` file to read  a `str` or any `os.PathLike` from Python. For a DETACHED BLUE capture this is normally the HEADER file  `<base>.tmp` or `<base>.prm` per BLUE 3.1.1.4 (this library's own writer emits `<base>.hdr`)  whose HCB `detached` field points at the collocated `<base>.det` payload; the extension does not decide, `detached` does. Passing the `<base>.det` directly also works (its header sibling is resolved). A SigMF `.sigmf-data` file resolves its `.sigmf-meta` sidecar the same way. 
 * `sample_type` the wire sample type, used only as a HINT for the headerless file types (raw, CSV)  BLUE and SigMF carry their own and ignore it. The five complex names `"cf32"`, `"cf64"`, `"ci32"`, `"ci16"`, `"ci8"` or the five real ones `"f32"`, `"f64"`, `"i32"`, `"i16"`, `"i8"` from Python; the matching 0..9 from C. A real hint is the only way to say that a headerless file carries one component per sample rather than interleaved I/Q. `"auto"` (DP\_WFM\_READER\_STYPE\_AUTO from C) is the DEFAULT and says the caller has no opinion: a headerless capture takes its type, byte order and rate from the `<path>.sigmf-meta` sidecar this library's own writer leaves beside it, falling back to cf32/le when there is none. A NAMED type still wins over the sidecar, so a stale one can be overridden. A wrong hint does not fail, and [**dp\_wfm\_reader\_get\_trailing\_bytes**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_trailing_bytes) is NOT the way to notice  see what it says about itself. 
 * `endian` byte order, likewise a hint that only headerless raw uses; `"le"` or `"be"` from Python, 0 or 1 from C. 
+* `why` on a refusal, receives a static sentence; may be NULL. 
 
 
 
 **Returns:**
 
-a reader, or NULL on open/parse failure.
+a reader, or NULL on open/parse failure, or when a stop ended the wait for a pipe.
 
 
 
@@ -923,14 +967,15 @@ a [**dp\_wfm\_mode\_t**](wfm__reader__core_8h.md#enum-dp_wfm_mode_t): DP\_WFM\_M
 
 _Total samples in the capture._ 
 ```C++
-size_t dp_wfm_reader_get_num_samples (
-    const dp_wfm_reader_state_t * state
+int dp_wfm_reader_get_num_samples (
+    const dp_wfm_reader_state_t * state,
+    size_t * out
 ) 
 ```
 
 
 
-BLUE takes it from the header's `data_size`; raw and SigMF divide the payload length by the sample stride. A CSV is counted by a full scan on the first call (exact, and the read position is restored); later calls are free.
+BLUE takes it from the header's `data_size`; raw and SigMF divide the payload length by the sample stride. A CSV is counted by a full scan on the first call (exact, and the read position is restored); later calls are free. A pipe's is known from a finished BLUE file's header, and otherwise once a read has met the end.
 
 
 
@@ -939,12 +984,13 @@ BLUE takes it from the header's `data_size`; raw and SigMF divide the payload le
 
 
 * `state` the reader. 
+* `out` receives the sample count, 0 when it is refused. 
 
 
 
 **Returns:**
 
-the sample count, or 0 when the file type cannot say. 
+[**DP\_OK**](clib__common_8h.md#define-dp_ok), or [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid) for a pipe whose length is not known yet. 
 
 
 
@@ -1149,7 +1195,7 @@ Always 0 for CSV, which is delimited rather than strided.
 
 **Returns:**
 
-the leftover byte count, computed at open. 
+the leftover byte count, computed at open; for a pipe, once its end has been read. 
 
 
 
@@ -1434,6 +1480,9 @@ size_t dp_wfm_reader_read (
 Samples come out at unit scale whatever the wire type was: a float type is reinterpreted, an integer type is divided by its full scale. Returns fewer than asked at the end of the capture, and 0 once it is exhausted, so a `while` over the result terminates. Never returns more than the file's declared payload — trailing bytes past `data_size` (an extended header, X-Midas slack) are not samples.
 
 
+From a pipe it waits until it has all `n` samples or the sender has closed. A stop ends that wait with 0: nothing is lost, the next read begins with what had come. `ending` then says why a read came back empty.
+
+
 
 
 **Parameters:**
@@ -1504,6 +1553,9 @@ Polls the file once per interrupt slice. Data already on disk is returned before
 
 
 A CSV capture is followed as [**dp\_wfm\_reader\_read**](wfm__reader__core_8h.md#function-dp_wfm_reader_read) reads it, line by line, and gives the same samples (#2658). Its unit is a complete line: one the writer has not finished with a newline is left unread until it is, and a complete line that does not parse stops the read there, as it stops [**dp\_wfm\_reader\_read**](wfm__reader__core_8h.md#function-dp_wfm_reader_read), so the follow then waits.
+
+
+A pipe does say when it ends: when the sender closes, this returns 0 with ending DP\_WFM\_FOLLOW\_EOF, whatever the file type.
 
 
 
@@ -1633,7 +1685,7 @@ A reader streams, so a read of n produces at most n samples; the binding sizes i
 
 _Rewind to the first sample of the capture._ 
 ```C++
-void dp_wfm_reader_reset (
+int dp_wfm_reader_reset (
     dp_wfm_reader_state_t * state
 ) 
 ```
@@ -1649,6 +1701,13 @@ void dp_wfm_reader_reset (
 
 
 * `state` the reader; NULL is a no-op. 
+
+
+
+**Returns:**
+
+[**DP\_OK**](clib__common_8h.md#define-dp_ok), or [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid) on a pipe that samples have been read from: it can't go back. 
+
 
 
 
@@ -1683,6 +1742,9 @@ Seeking to `num_samples` exactly is legal and lands at the end, where `read()` r
 On a capture still being written, the bound is what is on disk right now, measured at the call. A BLUE capture whose writer has not closed yet still carries the placeholder `data_size` it opened with, so its declared length is not used until the writer patches it in; `read_follow()` is the read that works on such a capture, and seeking does not change that.
 
 
+A pipe only goes forward: every index but the current position is refused.
+
+
 
 
 **Parameters:**
@@ -1695,7 +1757,7 @@ On a capture still being written, the bound is what is on disk right now, measur
 
 **Returns:**
 
-[**DP\_OK**](clib__common_8h.md#define-dp_ok), or [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid) if `index` is negative or past the end of the capture.
+[**DP\_OK**](clib__common_8h.md#define-dp_ok), or [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid) if `index` is negative or past the end of the capture, or the capture is a pipe.
 
 
 
@@ -1767,7 +1829,7 @@ A capture that declares no sample rate reports `fs == 0.0`, and that is raw and 
 
 **Returns:**
 
-[**DP\_OK**](clib__common_8h.md#define-dp_ok), or [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid) if the capture declares no sample rate, or `seconds` is negative, not finite, or past the end.
+[**DP\_OK**](clib__common_8h.md#define-dp_ok), or [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid) if the capture declares no sample rate, or is a pipe, or `seconds` is negative, not finite, or past the end.
 
 
 

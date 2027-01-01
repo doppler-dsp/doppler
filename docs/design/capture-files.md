@@ -140,6 +140,12 @@ That it reports the symptom without diagnosing the cause is the honest
 shape. Guessing between the two would be a diagnosis the file cannot
 support.
 
+**A pipe** adds its length to what can't be known, and has no second file to
+look in: no sidecar, no detached payload. What a caller can't have is refused
+with a sentence instead of answered with a default, and the rest works as on a
+file. How a pipe ends is in
+[Ending a capture](end-of-capture.md#4d-a-pipe-ends-by-itself).
+
 ______________________________________________________________________
 
 ## 6. Random access is by sample index

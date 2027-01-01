@@ -205,6 +205,51 @@ its other captures `t0` is 0.0 and the subtraction would be meaningless.
 
 ______________________________________________________________________
 
+## Reading from a pipe
+
+`Reader("-")` reads standard input, and the path of a named pipe works the
+same way. Raw, CSV and BLUE are told apart by their content, as in a file:
+
+```python
+import subprocess
+import sys
+
+receiver = """
+from doppler.wfm import Reader
+with Reader("-") as r:
+    print(r.file_type, r.fs, sum(len(block) for block in r.stream()))
+"""
+out = subprocess.run([sys.executable, "-c", receiver],
+                     input=(tmp / "capture.blue").read_bytes(),
+                     stdout=subprocess.PIPE, check=True).stdout
+assert out.split() == [b"blue", b"2400000.0", b"8192"]
+```
+
+What differs is how long a read takes, and what a pipe can't do:
+
+- **`read(n)` waits** until it has all `n` samples, or the sender has closed.
+    **`read_follow(n)`** returns what has arrived, and ends with
+    `ending == "eof"` when the sender closes.
+- **A BLUE header without a size** (`data_size` 0, which a sender that can't go
+    back leaves there) means the samples run to the end of the pipe. In a file
+    it still means a capture that is being written.
+- **`seek()`, `seek_time()` and a `reset()`** after the first read raise
+    `ValueError`: a pipe only goes forward.
+- **`num_samples` raises `ValueError`** until the end has been read, unless a
+    finished BLUE header says it. `trailing_bytes` is known at the end too.
+- **A capture in two files** can't come through one pipe: a detached BLUE
+    header is refused, and a SigMF payload arrives as raw, without its sidecar.
+- **Keywords behind the samples** of a BLUE file are not read. `Writer` puts
+    its keywords there, so check `fc_source` before you use `fc`.
+- **The open waits** for the first 512 bytes, or the end. It doesn't let other
+    threads of the same program run, so a sender that is such a thread has to
+    send them first.
+
+Ctrl+C ends every one of these waits at once, with `KeyboardInterrupt`. To read
+a file whose name is `-`, write `./-`.
+
+______________________________________________________________________
+
 ## Wrong hints and truncation
 
 `trailing_bytes` is the payload bytes left over after the last whole sample.

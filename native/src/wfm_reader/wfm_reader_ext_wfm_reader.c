@@ -101,32 +101,24 @@ ReaderObj_init (ReaderObject *self, PyObject *args, PyObject *kwds)
       Py_XDECREF (path);
       return -1;
     }
-  self->handle = dp_wfm_reader_create_interruptible (PyBytes_AS_STRING (path),
-                                                     sample_type, endian);
+  const char *_why = NULL;
+  self->handle     = dp_wfm_reader_create_why (PyBytes_AS_STRING (path),
+                                               sample_type, endian, &_why);
   Py_XDECREF (path);
   if (!self->handle)
     {
       if (PyErr_Occurred () || PyErr_CheckSignals ())
         return -1;
-      PyErr_SetString (PyExc_ValueError,
-                       "cannot open capture: no such file, unrecognised file "
-                       "type, or an unsupported BLUE format mode (only S and "
-                       "C are supported)");
+      if (_why)
+        PyErr_SetString (PyExc_ValueError, _why);
+      else
+        PyErr_SetString (PyExc_ValueError,
+                         "cannot open capture: no such file, unrecognised "
+                         "file type, or an unsupported BLUE format mode "
+                         "(only S and C are supported)");
       return -1;
     }
   return 0;
-}
-
-static PyObject *
-ReaderObj_reset (ReaderObject *self, PyObject *Py_UNUSED (ignored))
-{
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
-      return NULL;
-    }
-  dp_wfm_reader_reset (self->handle);
-  Py_RETURN_NONE;
 }
 
 /* String-enum tables — order is the C int (the [[enum]] SSOT). */
@@ -249,9 +241,22 @@ ReaderObj_read (ReaderObject *self, PyObject *args, PyObject *kwds)
           PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
           return NULL;
         }
-      size_t n_out = dp_wfm_reader_read (
-          self->handle, (size_t)n, (float _Complex *)PyArray_DATA (out_arr),
-          _cap);
+      /* nogil: GIL released across the pure-C kernel. Two calls on
+       * one object may run at once only if its kernel allows it; a
+       * teardown waits for a running call (gh-2272). */
+      float _Complex *_ng0 = (float _Complex *)PyArray_DATA (out_arr);
+      size_t          n_out;
+      void           *_jm_h = self->handle;
+      jm_inflight_enter (&self->_jm_inflight);
+      Py_BEGIN_ALLOW_THREADS
+        n_out = dp_wfm_reader_read (_jm_h, (size_t)n, _ng0, _cap);
+      Py_END_ALLOW_THREADS
+      jm_inflight_leave (&self->_jm_inflight);
+      if (PyErr_Occurred ())
+        {
+          Py_DECREF (out_arr);
+          return NULL;
+        }
       if ((size_t)(n_out) > (size_t)(_cap))
         {
           Py_DECREF (out_arr);
@@ -306,7 +311,21 @@ ReaderObj_read (ReaderObject *self, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
-  size_t n_out = dp_wfm_reader_read (self->handle, (size_t)n, _d0, _cap);
+  /* nogil: GIL released across the pure-C kernel. Two calls on
+   * one object may run at once only if its kernel allows it; a
+   * teardown waits for a running call (gh-2272). */
+  size_t n_out;
+  void  *_jm_h = self->handle;
+  jm_inflight_enter (&self->_jm_inflight);
+  Py_BEGIN_ALLOW_THREADS
+    n_out = dp_wfm_reader_read (_jm_h, (size_t)n, _d0, _cap);
+  Py_END_ALLOW_THREADS
+  jm_inflight_leave (&self->_jm_inflight);
+  if (PyErr_Occurred ())
+    {
+      Py_DECREF (arr0);
+      return NULL;
+    }
   if ((size_t)(n_out) > (size_t)(_cap))
     {
       Py_DECREF (arr0);
@@ -329,6 +348,31 @@ ReaderObj_read (ReaderObject *self, PyObject *args, PyObject *kwds)
     }
   Py_DECREF (v0);
   return arr0;
+}
+
+static PyObject *
+ReaderObj_reset (ReaderObject *self, PyObject *Py_UNUSED (ignored))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
+      return NULL;
+    }
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
+      return NULL;
+    }
+  int _rc = dp_wfm_reader_reset (self->handle);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
+                    "reset: the capture is a pipe, which can't go back to "
+                    "its first sample",
+                    (long long)_rc);
+      return NULL;
+    }
+  Py_RETURN_NONE;
 }
 
 static PyObject *
@@ -542,7 +586,8 @@ ReaderObj_seek (ReaderObject *self, PyObject *args, PyObject *kwds)
     {
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
                     "seek: index is negative, or past the end of the capture "
-                    "(0 <= index <= num_samples)",
+                    "(0 <= index <= num_samples), or the capture is a pipe, "
+                    "which only goes forward",
                     (long long)_rc);
       return NULL;
     }
@@ -571,8 +616,9 @@ ReaderObj_seek_time (ReaderObject *self, PyObject *args, PyObject *kwds)
     {
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
                     "seek_time: the capture declares no sample rate "
-                    "(fs_source is 'none' -- raw and CSV always), or the "
-                    "time is negative, not finite, or past the end",
+                    "(fs_source is 'none' -- raw and CSV always), or is a "
+                    "pipe, which only goes forward, or the time is negative, "
+                    "not finite, or past the end",
                     (long long)_rc);
       return NULL;
     }
@@ -801,8 +847,17 @@ Reader_getprop_num_samples (ReaderObject *self, void *Py_UNUSED (closure))
       PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
-  return PyLong_FromUnsignedLongLong (
-      (unsigned long long)dp_wfm_reader_get_num_samples (self->handle));
+  size_t _got = 0;
+  int    _rc  = dp_wfm_reader_get_num_samples (self->handle, &_got);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
+                    "num_samples: the capture is a pipe, and its length is "
+                    "known only once its end has been read",
+                    (long long)_rc);
+      return NULL;
+    }
+  return PyLong_FromUnsignedLongLong ((unsigned long long)_got);
 }
 static PyObject *
 Reader_getprop_fc_source (ReaderObject *self, void *Py_UNUSED (closure))
@@ -1239,13 +1294,13 @@ static PyGetSetDef Reader_getset[] = {
     "`ending` at `\"timeout\"`.\n",
     NULL },
   { "ending", (getter)Reader_getprop_ending, NULL,
-    "Why the last `read_follow()` came back empty: `\"none\"` while the "
-    "capture is still live, `\"eof\"` once the writer closed and said so, "
-    "`\"timeout\"` when `follow_timeout_ms` ran out, `\"interrupted\"` after "
-    "a stop, whether Ctrl+C or `Interrupt.interrupt()`. The values are "
-    "doppler's own return codes (`DP_OK`, `DP_ERR_EOF`, `DP_ERR_TIMEOUT`, "
-    "`DP_ERR_INTERRUPTED`), so a C caller reads the same vocabulary every "
-    "other transport uses.\n",
+    "Why the last `read_follow()`, or the last `read()` from a pipe, came "
+    "back empty: `\"none\"` while the capture is still live, `\"eof\"` once "
+    "the writer closed and said so, or the pipe ended, `\"timeout\"` when "
+    "`follow_timeout_ms` ran out, `\"interrupted\"` after a stop, whether "
+    "Ctrl+C or `Interrupt.interrupt()`. The values are doppler's own return "
+    "codes (`DP_OK`, `DP_ERR_EOF`, `DP_ERR_TIMEOUT`, `DP_ERR_INTERRUPTED`), "
+    "so a C caller reads the same vocabulary every other transport uses.\n",
     NULL },
   { "file_type", (getter)Reader_getprop_file_type, NULL,
     "Which file type the capture turned out to be -- `\"raw\"`, `\"csv\"`, "
@@ -1330,7 +1385,16 @@ static PyGetSetDef Reader_getset[] = {
     "length by the sample stride. A CSV has to be counted, so the first read "
     "of this property scans the file once (the scan is exact -- it parses "
     "rows the same way `read` does -- and leaves the read position alone); "
-    "every later read is free.\n",
+    "every later read is free. A pipe says it only in a finished BLUE file's "
+    "header or once its end has been read; before that, ValueError.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    On read, if ``dp_wfm_reader_get_num_samples`` returns non-zero\n"
+    "    instead of writing a value. The exception message is ``num_samples:\n"
+    "    the capture is a pipe, and its length is known only once its end\n"
+    "    has been read``, with the return code appended.\n",
     NULL },
   { "fc_source", (getter)Reader_getprop_fc_source, NULL,
     "Which piece of metadata `fc` was read from -- the keyword's own tag "
@@ -1349,7 +1413,8 @@ static PyGetSetDef Reader_getset[] = {
     "a headerless file type or the capture is truncated -- the reader cannot "
     "tell which, and stops at the last complete sample either way. This is "
     "the only signal available for a raw file: a wrong hint does not fail, it "
-    "returns plausible garbage at the wrong stride.\n",
+    "returns plausible garbage at the wrong stride. For a pipe it is known "
+    "once the end has been read.\n",
     NULL },
   { "annotations", (getter)Reader_getprop_annotations, NULL,
     "The capture's SigMF annotations: the sidecar's `annotations` array, one "
@@ -1554,15 +1619,6 @@ ReaderObj_getiter (ReaderObject *self)
 }
 
 static PyMethodDef ReaderObj_methods[] = {
-  { "reset", (PyCFunction)ReaderObj_reset, METH_NOARGS,
-    "Rewind to the first sample of the capture.\n"
-    "\n"
-    "`seek()` at index 0, and nothing else — one implementation of \"put the\n"
-    "read position at sample k\" rather than two that can drift. It lands\n"
-    "where the payload starts (512 bytes into an attached BLUE file, byte 0\n"
-    "of a `.det` or a raw/SigMF payload), so the capture reads again from\n"
-    "the top. The file's metadata and decoded keywords are unaffected: they\n"
-    "came from the header and do not change.\n" },
 
   { "read", (PyCFunction)(void *)ReaderObj_read, METH_VARARGS | METH_KEYWORDS,
     "read(count=1, out=None) -> ndarray\n"
@@ -1575,6 +1631,11 @@ static PyMethodDef ReaderObj_methods[] = {
     "so a `while` over the result terminates. Never returns more than the\n"
     "file's declared payload — trailing bytes past `data_size` (an extended\n"
     "header, X-Midas slack) are not samples.\n"
+    "\n"
+    "From a pipe it waits until it has all n samples or the sender has\n"
+    "closed. A stop ends that wait with 0: nothing is lost, the next read\n"
+    "begins with what had come. `ending` then says why a read came back\n"
+    "empty.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -1632,6 +1693,30 @@ static PyMethodDef ReaderObj_methods[] = {
     "-------\n"
     "int\n"
     "    n.\n" },
+  { "reset", (PyCFunction)ReaderObj_reset, METH_NOARGS,
+    "reset() -> None\n"
+    "\n"
+    "Rewind to the first sample of the capture.\n"
+    "\n"
+    "`seek()` at index 0, and nothing else — one implementation of \"put the\n"
+    "read position at sample k\" rather than two that can drift. It lands\n"
+    "where the payload starts (512 bytes into an attached BLUE file, byte 0\n"
+    "of a `.det` or a raw/SigMF payload), so the capture reads again from\n"
+    "the top. The file's metadata and decoded keywords are unaffected: they\n"
+    "came from the header and do not change.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns a non-zero status. The exception message is\n"
+    "    ``reset: the capture is a pipe, which can't go back to its first\n"
+    "    sample``, with the return code appended (gh-869).\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    "    >>> from doppler.wfm import Reader\n"
+    "    >>> obj = Reader(path=...)\n"
+    "    >>> obj.reset()\n" },
   { "read_follow", (PyCFunction)(void *)ReaderObj_read_follow,
     METH_VARARGS | METH_KEYWORDS,
     "read_follow(count=1, out=None) -> ndarray\n"
@@ -1666,6 +1751,9 @@ static PyMethodDef ReaderObj_methods[] = {
     "one the writer has not finished with a newline is left unread until it\n"
     "is, and a complete line that does not parse stops the read there, as it\n"
     "stops ::dp_wfm_reader_read, so the follow then waits.\n"
+    "\n"
+    "A pipe does say when it ends: when the sender closes, this returns 0\n"
+    "with ending ::DP_WFM_FOLLOW_EOF, whatever the file type.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -1754,6 +1842,9 @@ static PyMethodDef ReaderObj_methods[] = {
     "`read_follow()` is the read that works on such a capture, and seeking\n"
     "does not change that.\n"
     "\n"
+    "A pipe only goes forward: every index but the current position is\n"
+    "refused.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "index : int\n"
@@ -1764,7 +1855,8 @@ static PyMethodDef ReaderObj_methods[] = {
     "ValueError\n"
     "    If the C call returns a non-zero status. The exception message is\n"
     "    ``seek: index is negative, or past the end of the capture (0 <=\n"
-    "    index <= num_samples)``, with the return code appended (gh-869).\n"
+    "    index <= num_samples), or the capture is a pipe, which only goes\n"
+    "    forward``, with the return code appended (gh-869).\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -1828,8 +1920,9 @@ static PyMethodDef ReaderObj_methods[] = {
     "ValueError\n"
     "    If the C call returns a non-zero status. The exception message is\n"
     "    ``seek_time: the capture declares no sample rate (fs_source is\n"
-    "    'none' -- raw and CSV always), or the time is negative, not finite,\n"
-    "    or past the end``, with the return code appended (gh-869).\n"
+    "    'none' -- raw and CSV always), or is a pipe, which only goes\n"
+    "    forward, or the time is negative, not finite, or past the end``,\n"
+    "    with the return code appended (gh-869).\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -1967,17 +2060,18 @@ static PyTypeObject ReaderObjType = {
   = "Open a capture, auto-detecting its file type from its content.\n"
     "\n"
     "This is the constructor the Python `Reader` calls: it opens exactly as\n"
-    "::dp_wfm_reader_create does, then installs dp_interrupt_poll() as the "
-    "stop\n"
-    "predicate (::dp_wfm_reader_set_stop_fn), so Ctrl-C ends a following "
-    "read.\n"
-    "Without a predicate a follow read has no escape at all, because the "
-    "wait\n"
-    "defaults to \"forever\" on purpose. A C consumer that wants a different\n"
-    "predicate, or none, keeps ::dp_wfm_reader_create. The link cost is nil:\n"
-    "this object already links `dp_interrupt_guard_core`, and only a caller "
-    "of\n"
-    "this function pulls `dp_interrupted` out of an archive.\n"
+    "::dp_wfm_reader_create does, with dp_interrupt_poll() as the stop "
+    "predicate\n"
+    "(::dp_wfm_reader_set_stop_fn), so Ctrl-C ends a following read and "
+    "every\n"
+    "wait for a pipe. Without a predicate a follow read has no escape at "
+    "all,\n"
+    "because the wait defaults to \"forever\" on purpose. A C consumer that "
+    "wants\n"
+    "a different predicate, or none, keeps ::dp_wfm_reader_create. The link "
+    "cost\n"
+    "is nil: this object already links `dp_interrupt_guard_core`, and only a\n"
+    "caller of this function pulls `dp_interrupted` out of an archive.\n"
     "\n"
     "Detection order, first match wins: the BLUE magic at byte 0; a first "
     "line\n"
@@ -1995,6 +2089,28 @@ static PyTypeObject ReaderObjType = {
     "recording\n"
     "is a real thing and a reader that rejects it is useless. What you get\n"
     "instead of a refusal is ::dp_wfm_reader_get_trailing_bytes.\n"
+    "\n"
+    "**A pipe.** `-` is standard input, and the path of a named pipe or\n"
+    "`/dev/stdin` works as well (a file called `-` is `./-`). Raw, CSV and "
+    "BLUE\n"
+    "are told apart as in a file; the open waits for the first 512 bytes, or "
+    "the\n"
+    "end. ::dp_wfm_reader_read then waits for every sample it was asked for "
+    "or\n"
+    "the end, and ::dp_wfm_reader_read_follow gives what has arrived. A BLUE\n"
+    "stream whose header gives no size is read to the end of the pipe. What\n"
+    "needs to go back or to know the length is refused: seeking, a reset "
+    "once\n"
+    "samples have been read, and the sample count, which is known from a\n"
+    "finished BLUE file's header or once the end has been read. Two files "
+    "can't\n"
+    "come through one pipe, so a detached BLUE header is refused, and no "
+    "sidecar\n"
+    "is looked for. BLUE keywords that stand behind the samples are not "
+    "read.\n"
+    "Opening from Python holds the interpreter: a sender that is a thread of "
+    "the\n"
+    "same program has to have sent 512 bytes before.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -2050,10 +2166,11 @@ static PyTypeObject ReaderObjType = {
     "Raises\n"
     "------\n"
     "ValueError\n"
-    "    If construction fails. The exception message is ``cannot open "
-    "capture:\n"
-    "    no such file, unrecognised file type, or an unsupported BLUE format\n"
-    "    mode (only S and C are supported)``.\n"
+    "    If construction fails. The exception message is the reason the\n"
+    "    constructor gives, or ``cannot open capture: no such file, "
+    "unrecognised\n"
+    "    file type, or an unsupported BLUE format mode (only S and C are\n"
+    "    supported)`` when it gives none.\n"
     "\n"
     "Examples\n"
     "--------\n"

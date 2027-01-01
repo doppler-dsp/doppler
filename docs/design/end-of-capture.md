@@ -281,6 +281,24 @@ of them:
 
 ______________________________________________________________________
 
+### 4d. A pipe ends by itself
+
+A pipe needs no
+[marker](#4a-the-marker-data_size-and-why-the-transition-rather-than-the-value):
+the sender closing it is the end, and the system reports it. So on a pipe
+`read_follow()` ends with `"eof"` for every file type, and `read()` waits for
+all it was asked for, because a short answer there could only mean the end. A
+BLUE `data_size` of 0 is read as "unknown" on a pipe only. In a file it stays
+the placeholder of a capture being written, since there the same 0 is what the
+marker replaces.
+
+Everything taken from a pipe passes through one queue in the reader. A read
+that is stopped leaves there what has come, and the next one begins with it, so
+requirement 3 holds without a file to go back to. The waits are those of
+wfmgen's `--data-from-file -`, in one private header (`wfm_fd_private.h`).
+
+______________________________________________________________________
+
 ## 5. The threading contract
 
 With both waits unbounded, threading stops being advice: an infinite wait

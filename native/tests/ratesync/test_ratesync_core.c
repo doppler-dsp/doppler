@@ -3075,6 +3075,133 @@ test_telemetry_is_placed_on_the_input (void)
       }
 }
 
+/* ── steps() runs the stages ahead of the last by blocks (doppler#4295) ─────
+ *
+ * However a stream is cut and however little room the output has, steps()
+ * leaves what one input a call does, which takes no block: the symbols, the
+ * inputs taken and the whole saved state, after every call. The reference is
+ * not step(): that is compiled here, without the library's -ffast-math, and
+ * with gcc on ARM64 the last digit of the lock statistic can then differ. Each
+ * plan of the cascade, and a signal that comes, goes and comes again under the
+ * built-in acquisition, whose state then changes inside a block. */
+static int
+_steps_as_step (double sps, size_t m, int ted, int acquires, int agc,
+                size_t piece, size_t room)
+{
+  size_t          n = 0;
+  float _Complex *x = acquires ? _tx_gap (sps, 1.001, 1500, 1200, 1500, 3, &n)
+                               : _tx_gap (sps, 1.001, 700, 1, 700, 3, &n);
+  float _Complex *y = malloc (n * sizeof *y);
+  dp_ratesync_state_t *s[2];
+  for (int j = 0; j < 2; j++)
+    {
+      s[j] = dp_ratesync_create (sps, DP_RATESYNC_PULSE_IANDD, _BETA, _SPAN, m,
+                                 1024, 0.01, 0.707, ted);
+      DP_REQUIRE_EXIT (x && y && s[j], "create");
+      if (acquires && s[j]->est)
+        DP_REQUIRE_EXIT (dp_ratesync_configure_acquisition (s[j], 64, 0.05)
+                             == DP_OK,
+                         "acquisition");
+      /* between the stages ahead and the last: one step a sample, in turn */
+      if (agc)
+        DP_REQUIRE_EXIT (
+            dp_RateConverter_enable_agc (s[j]->mf, 1e-2, 0.05) == 0, "agc");
+    }
+  /* Every telemetry record too: probe, value and input sample. A call that
+     the output cuts short still gives its whole length to the sample count,
+     so only calls that take it all compare. */
+  dp_tlm_t *t[2] = { NULL, NULL };
+  for (int j = 0; j < 2 && room >= n; j++)
+    {
+      t[j] = dp_tlm_create (1u << 16);
+      DP_REQUIRE_EXIT (t[j] && !dp_ratesync_set_telemetry (s[j], t[j], "s", 1),
+                       "telemetry");
+    }
+  size_t       rows = 0;
+  const size_t size = dp_ratesync_state_bytes (s[0]);
+  void        *b[2] = { malloc (size), malloc (size) };
+  DP_REQUIRE_EXIT (b[0] && b[1], "memory");
+  int      same = 1, state = s[1]->loop.state, changes = 0;
+  uint32_t st = 4295u;
+  for (size_t i = 0; i < n && same;)
+    {
+      /* piece 0: a length of its own for every call */
+      size_t k          = piece ? piece : 1u + (size_t)(2600.0 * dp_uni (&st));
+      k                 = k < n - i ? k : n - i;
+      const size_t got  = dp_ratesync_steps (s[0], x + i, k, y, room);
+      const size_t took = (size_t)(s[0]->in_count - i);
+      size_t       want = 0, j = 0;
+      for (; j < k && want < room && same; j++)
+        {
+          float _Complex v;
+          if (dp_ratesync_steps (s[1], x + i + j, 1, &v, 1))
+            {
+              same = want < got && memcmp (&v, &y[want], sizeof v) == 0;
+              want++;
+            }
+          changes += s[1]->loop.state != state;
+          state = s[1]->loop.state;
+        }
+      dp_ratesync_get_state (s[0], b[0]);
+      dp_ratesync_get_state (s[1], b[1]);
+      same
+          = same && got == want && took == j && memcmp (b[0], b[1], size) == 0;
+      for (size_t left = t[0] ? 1 : 0; left && same; rows += left)
+        {
+          static dp_tlm_rec_t r[2][512];
+          left = dp_tlm_read (t[0], 0, r[0], 512);
+          same = dp_tlm_read (t[1], 0, r[1], 512) == left;
+          for (size_t q = 0; q < left && same; q++)
+            same = r[0][q].n == r[1][q].n && r[0][q].probe == r[1][q].probe
+                   && memcmp (&r[0][q].value, &r[1][q].value,
+                              sizeof r[0][q].value)
+                          == 0;
+        }
+      i += j;
+    }
+  /* An acquisition that never ended, or never began again, tests nothing:
+     in, out at the gap, in. An AGC may hold the level up through the gap. */
+  if (acquires && !agc && s[1]->est && changes < 3)
+    printf ("  sps %g, m %zu, detector %d: %d changes\n", sps, m, ted,
+            changes);
+  DP_CHECK (!same || !acquires || agc || !s[1]->est || changes >= 3);
+  DP_CHECK (!same || !t[0] || rows > 8u * 1000u);
+  if (!same)
+    printf ("  sps %g, m %zu, detector %d, acquires %d, calls of %zu, room "
+            "%zu: one call is not many\n",
+            sps, m, ted, acquires, piece, room);
+  for (int j = 0; j < 2; j++)
+    {
+      dp_ratesync_destroy (s[j]);
+      dp_tlm_destroy (t[j]);
+      free (b[j]);
+    }
+  free (x);
+  free (y);
+  return same;
+}
+
+static void
+test_steps_by_blocks (void)
+{
+  static const struct
+  {
+    double sps;
+    size_t m;
+  } plan[] = { { 4.0, 2 },    { 8.0, 2 },  { 8.0, 4 }, { 16.0, 2 },
+               { 17.333, 2 }, { 64.0, 4 }, { 4.5, 2 }, { 2.0, 2 } };
+  static const size_t piece[] = { 0, 3, 64, 1023, 1024, 1025, 1u << 20 };
+  static const size_t room[]  = { 1, 2, 3, 17, 1u << 20 };
+  for (size_t p = 0; p < sizeof plan / sizeof *plan; p++)
+    for (int ted = DP_RATESYNC_TED_GARDNER; ted <= DP_RATESYNC_TED_DTTL; ted++)
+      for (int acq = 0; acq < 2; acq++)
+        for (size_t c = 0; c < sizeof piece / sizeof *piece; c++)
+          for (size_t r = 0; r < sizeof room / sizeof *room; r++)
+            /* the AGC on with every other length of a call */
+            DP_CHECK (_steps_as_step (plan[p].sps, plan[p].m, ted, acq,
+                                      (int)(c & 1u), piece[c], room[r]));
+}
+
 int
 main (int argc, char **argv)
 {
@@ -3088,6 +3215,7 @@ main (int argc, char **argv)
   test_locks_across_planned_cascades ();
   test_tracks_a_clock_offset ();
   test_step_equals_steps ();
+  test_steps_by_blocks ();
   test_step_in_a_plain_loop ();
   test_reset ();
   test_state_roundtrip ();

@@ -264,6 +264,39 @@ size_t dp__RateConverter_execute_ctrl_push_pos (dp_RateConverter_state_t *s,
                                                 double *pos, size_t max_out);
 
 /**
+ * @brief The stages ahead of the last one, on a block.
+ *
+ * With dp__RateConverter_last_push() on each sample this leaves, in order, it
+ * is dp_RateConverter_execute_ctrl_push() on each input, output and state, for
+ * a loop that steers the last stage by what came out of it: the control
+ * reaches no stage ahead. One sample is left on every D-th input since create
+ * or reset (D is dp__RateConverter_pre_decim()).
+ *
+ * @param s  State. Must be non-NULL, its last stage a resampler.
+ * @param x  In: the samples. Out: what was left of them, in place when no stage
+ *           is ahead, else in a buffer of the converter's, good until its next
+ *           call on a block.
+ * @param n  In: how many. Out: how many were left.
+ * @return 1, or 0 with nothing run when memory is refused.
+ */
+int dp__RateConverter_run_ahead (dp_RateConverter_state_t *s,
+                                 const float _Complex **x, size_t *n);
+
+/**
+ * @brief One sample of dp__RateConverter_run_ahead()'s through the AGC and the
+ *        last stage.
+ * @param s        State. Must be non-NULL, its last stage a resampler.
+ * @param v        The sample.
+ * @param ctrl     As dp_RateConverter_execute_ctrl_push_tap().
+ * @param out      Outputs.
+ * @param max_out  Capacity of @p out.
+ * @return Number of outputs written.
+ */
+size_t dp__RateConverter_last_push (dp_RateConverter_state_t *s,
+                                    float _Complex v, double ctrl,
+                                    float _Complex *out, size_t max_out);
+
+/**
  * @brief The converter inputs one terminal-stage input stands for: the
  *        decimation of the integer stages ahead of the terminal resampler,
  *        or of the whole plan when it has no fractional tail.

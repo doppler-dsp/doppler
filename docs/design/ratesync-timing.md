@@ -391,6 +391,27 @@ validation report sweeps `bn` across all three cascades above and finds them
 within a decibel of each other at the useful settings — which is the whole
 point of referencing the control to the terminal rate.
 
+### The stages ahead of it run by blocks
+
+Nothing the loop decides reaches the stages ahead of the terminal one, so
+they have no reason to wait for it. `dp_ratesync_steps()` runs them on a block
+of inputs, then hands what they leave to the terminal stage one sample at a
+time, each with the control of that moment. The symbols, the inputs taken, the
+saved state and every telemetry record are those of one input a call.
+
+- **The output can fill inside a block.** The inputs after the one that fills
+    it must not be taken. A sample of the terminal stage's makes one symbol at
+    most (section 8), so a block leaves fewer samples than there is room, and
+    the last of the room is filled one input at a time.
+- **An acquisition reads the input itself.** It still gets each one in turn,
+    after whatever that input made the loop do.
+- **The first long call allocates.** The converter sizes its two buffers on use,
+    for 1,024 samples at most. Where it is refused them, the inputs go through
+    one at a time: slower, and with nothing lost.
+
+`test_steps_by_blocks` in `test_ratesync_core.c` holds both, on every plan of
+the cascade and with a signal that goes and comes back.
+
 ______________________________________________________________________
 
 ## 5. The loop stays open until the cascade is primed

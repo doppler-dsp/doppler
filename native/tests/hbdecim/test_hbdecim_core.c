@@ -17,6 +17,7 @@
 
 #define DP_TEST_VERBOSE 1
 #include "doppler/hbdecim/hbdecim_core.h"
+#include "dp_long_call_test.h"
 #include "dp_state_test.h"
 #include "dp_test.h"
 #include <stddef.h>
@@ -407,6 +408,57 @@ test_group_delay_both_parities (void)
   return 0;
 }
 
+DP_LONG_CALL_TEST (dp_hbdecim, float _Complex)
+
+/* A long call lays a block of pairs out before it filters them, a short one
+   reads the rings (doppler#4295). Nothing may tell them apart: not the
+   outputs, not the counts, not the saved state. The 129-tap filter is longer
+   than the blocks take. */
+static void
+test_long_calls (void)
+{
+  static float _Complex x[2000];
+  float    h[129];
+  uint32_t rng = 4295u;
+  long_call_fill ((float *)x, 2u * LONG_CALL_COUNT (x), &rng);
+  long_call_fill (h, LONG_CALL_COUNT (h), &rng);
+  for (size_t t = 0; t < LONG_CALL_COUNT (LONG_CALL_TAPS); t++)
+    for (size_t l = 0; l < LONG_CALL_COUNT (LONG_CALL_N); l++)
+      for (size_t held = 0; held < 2; held++)
+        for (size_t r = 0; r < LONG_CALL_COUNT (LONG_CALL_ROOM); r++)
+          {
+            const size_t taps = LONG_CALL_TAPS[t], n = LONG_CALL_N[l];
+            DP_CHECK_MSG (
+                dp_hbdecim_long_call (dp_hbdecim_create (taps, h),
+                                      dp_hbdecim_create (taps, h), x, n, held,
+                                      LONG_CALL_ROOM[r]),
+                long_call_name (taps, 0.5, n, held, LONG_CALL_ROOM[r]));
+          }
+
+  /* Filtering in place: output m is written after inputs 2m and 2m + 1 are
+     read, so it has always worked. */
+  for (size_t t = 0; t < LONG_CALL_COUNT (LONG_CALL_TAPS); t++)
+    {
+      static float _Complex y[1000], buf[2000];
+      unsigned char       sa[16384], sb[16384];
+      dp_hbdecim_state_t *a = dp_hbdecim_create (LONG_CALL_TAPS[t], h);
+      dp_hbdecim_state_t *b = dp_hbdecim_create (LONG_CALL_TAPS[t], h);
+      DP_REQUIRE_EXIT (a && b && dp_hbdecim_state_bytes (a) <= sizeof sa,
+                       "two filters, and room for their state");
+      memcpy (buf, x, sizeof x);
+      const size_t g = dp_hbdecim_execute (a, x, 300, y, 1000);
+      DP_CHECK (
+          dp_hbdecim_execute (b, (const float _Complex *)buf, 300, buf, 1000)
+          == g);
+      DP_CHECK (memcmp (y, buf, g * sizeof *y) == 0);
+      dp_hbdecim_get_state (a, sa);
+      dp_hbdecim_get_state (b, sb);
+      DP_CHECK (memcmp (sa, sb, dp_hbdecim_state_bytes (a)) == 0);
+      dp_hbdecim_destroy (a);
+      dp_hbdecim_destroy (b);
+    }
+}
+
 /* ================================================================== */
 /* main                                                                */
 /* ================================================================== */
@@ -424,6 +476,7 @@ main (void)
   test_alias_rejection ();
   test_state_roundtrip ();
   test_blob_carries_no_stale_pending ();
+  test_long_calls ();
 
   /* A short out drops nothing (doppler#2643): every call stops at a pair
      boundary, consumed() says how much it took, and re-offering the rest

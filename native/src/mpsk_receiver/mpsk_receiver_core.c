@@ -20,6 +20,7 @@
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
 #include "doppler/RateConverter/RateConverter_private.h"
 #include "doppler/ddc/ddc_private.h"
+#include "doppler/ddcr/ddcr_private.h"
 #include "doppler/dp_one_body_private.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_private.h"
 #include "doppler/ratesync/ratesync_private.h"
@@ -405,6 +406,17 @@ mpsk_rx_fe_rc (const dp_mpsk_receiver_state_t *s)
   return s->real ? s->fe.r->rc : s->fe.c->rc;
 }
 
+/* Inputs a block takes at most, and room for the terminal outputs of one: a
+   symbol's, and those its last input can add. */
+#define MPSK_RX_BLOCK 512u
+#define MPSK_RX_OUTS 16u
+/* The fewest inputs worth asking how long the controls stand still: with
+   fewer, the asking costs what the block saves. validate_resample_call_length,
+   gcc and clang on Zen 5 and on a Snapdragon X2. */
+#ifndef MPSK_RX_BLOCK_MIN
+#define MPSK_RX_BLOCK_MIN 4u
+#endif
+
 /* One construction body. `real` decides three things and nothing else: which
    bound `sps` (and therefore a derived `m_out`) must clear, which front end is
    built and with what tuning law, and what the LO's own rate is. Every
@@ -517,6 +529,13 @@ mpsk_rx_create_impl (int real, int m, double sps, size_t m_out, int pulse,
                          bn_carrier, zeta, bn_timing, bn_agc_ratio, ted,
                          lock_thresh, differential);
   dp_ratesync_loop_bind_cascade (&rx->l.timing, mpsk_rx_fe_rc (rx));
+
+  /* The cascade sizes its buffers on use. One block of zeros does it here, so
+     that no push allocates (doppler#2504). */
+  float _Complex block[MPSK_RX_BLOCK] = { 0 }, out[MPSK_RX_BLOCK];
+  (void)dp_RateConverter_execute (mpsk_rx_fe_rc (rx), block, MPSK_RX_BLOCK,
+                                  out, MPSK_RX_BLOCK);
+  dp_RateConverter_reset (mpsk_rx_fe_rc (rx));
 
   /* The front end levels itself so the TED's construct-time slope means what
      it says. With both loops off there is nothing to be slower than, so the
@@ -653,35 +672,28 @@ dp_mpsk_receiver_reset (dp_mpsk_receiver_state_t *state)
 
 /* ── the block API: one body per verb, two input types ─────────────────────
  *
- * `real` arrives as a LITERAL from each entry point below, so both the dtype
- * branch here and the front-end call inside step_ted() fold away — the same
- * specialisation the `ted` parameter uses. Written once rather than copied
- * per face because two copies of this loop is exactly the drift the collapse
- * removes: the previous real-input twin's steps() had already grown its own
- * telemetry hoist, its own capacity guard and its own comment about both. */
+ * `real` arrives as a LITERAL from each entry point below, so the dtype and
+ * front-end branches fold away. Written once rather than copied per face
+ * because two copies of this loop is exactly the drift the collapse removes:
+ * the previous real-input twin's steps() had already grown its own telemetry
+ * hoist, its own capacity guard and its own comment about both. */
+
+/* dp_mpsk_receiver_step_ted() with each output's place kept (doppler#3177):
+   the same push (the tap form's, through the one ddc_push_impl) and the one
+   fold, so the symbol is the same bit for bit. The strobe's time is the
+   emitted output's place on this sample's input clock. The complex face
+   alone: the real one's R2C stage has no place to report yet (#3564). */
 JM_FORCEINLINE static int
-mpsk_rx_step_at (dp_mpsk_receiver_state_t *s, const void *x, size_t i,
-                 float _Complex *y, int real, double *t, double decim,
+mpsk_rx_step_at (dp_mpsk_receiver_state_t *s, const float _Complex *x,
+                 size_t i, float _Complex *y, double *t, double decim,
                  double gd)
 {
-  /* `t` is NULL on the real face: its R2C stage has no place to report
-     yet, and no entry asks it for one (#3564). */
-  if (real)
-    return dp_mpsk_receiver_step_real_ted (s, ((const float *)x)[i], y,
-                                           s->l.timing.ted);
-  if (!t)
-    return dp_mpsk_receiver_step_ted (s, ((const float _Complex *)x)[i], y,
-                                      s->l.timing.ted);
-  /* dp_mpsk_receiver_step_ted() with each output's place kept (doppler#3177):
-     the same push (the tap form's, through the one ddc_push_impl) and the
-     one fold, so the symbol is the same bit for bit. The strobe's time is
-     the emitted output's place on this sample's input clock. */
   float _Complex ys[DP_RATESYNC_FOLD_MAX];
   double       pos[DP_RATESYNC_FOLD_MAX];
   double       p = NAN;
   const size_t n = dp__ddc_execute_ctrl_push_pos (
-      s->fe.c, ((const float _Complex *)x)[i], s->l.timing.ctrl,
-      s->l.freq_ctrl, ys, pos, DP_RATESYNC_FOLD_MAX);
+      s->fe.c, x[i], s->l.timing.ctrl, s->l.freq_ctrl, ys, pos,
+      DP_RATESYNC_FOLD_MAX);
   const int took = dp_mpsk_rx_fold (&s->l, ys, n, y, s->l.timing.ted, pos, &p);
   *t             = (double)i + dp__RateConverter_pos_to_input (p, decim, gd);
   return took;
@@ -693,6 +705,56 @@ typedef struct
   size_t at;      /* inputs taken        */
   size_t emitted; /* and symbols written */
 } mpsk_rx_run_t;
+
+/* Both controls move on a strobe and stand still up to the next one, so the
+   front end takes the inputs up to it, of the *n there are, in a block.
+   Returns its terminal outputs, and in *n the inputs. A function of its own:
+   its scratch is then no cost to a call too short for it. */
+DP_ONE_BODY static size_t
+mpsk_rx_block (dp_mpsk_receiver_state_t *s, const void *x, size_t *n,
+               float _Complex *ys)
+{
+  float _Complex mix[MPSK_RX_BLOCK];
+  const size_t most = MPSK_RX_OUTS - DP_RATESYNC_FOLD_MAX + 1u;
+  size_t       k    = dp_ratesync_loop_outputs_to_strobe (&s->l.timing);
+  k                 = k < most ? k : most;
+  *n                = *n < MPSK_RX_BLOCK ? *n : MPSK_RX_BLOCK;
+  return s->real ? dp__ddcr_push_until (s->fe.r, x, n, k, s->l.timing.ctrl,
+                                        s->l.freq_ctrl, mix, ys, MPSK_RX_OUTS)
+                 : dp__ddc_push_until (s->fe.c, x, n, k, s->l.timing.ctrl,
+                                       s->l.freq_ctrl, mix, ys, MPSK_RX_OUTS);
+}
+
+/* The front end on the next inputs of x[*i, to): a block, or one where too
+   few are left for a block. Returns its terminal outputs, and moves *i. */
+JM_FORCEINLINE static size_t
+mpsk_rx_ahead (dp_mpsk_receiver_state_t *s, const void *x, size_t to,
+               size_t *i, float _Complex *ys, int real)
+{
+  const size_t at = *i;
+  /* Laid out of the way: it is a call in any case, and a short call is all
+     in what follows. */
+  if (JM_UNLIKELY (to - at >= MPSK_RX_BLOCK_MIN))
+    {
+      size_t       n   = to - at;
+      const size_t got = mpsk_rx_block (
+          s,
+          real ? (const void *)((const float *)x + at)
+               : (const void *)((const float _Complex *)x + at),
+          &n, ys);
+      *i = at + n;
+      return got;
+    }
+  *i = at + 1u;
+  return real ? dp_ddcr_execute_ctrl_push_tap2 (
+                    s->fe.r, ((const float *)x)[at], s->l.timing.ctrl,
+                    s->l.freq_ctrl, ys, DP_RATESYNC_FOLD_MAX, NULL, NULL, NULL,
+                    NULL)
+              : dp_ddc_execute_ctrl_push_tap2 (
+                    s->fe.c, ((const float _Complex *)x)[at], s->l.timing.ctrl,
+                    s->l.freq_ctrl, ys, DP_RATESYNC_FOLD_MAX, NULL, NULL, NULL,
+                    NULL);
+}
 
 /* The inputs from run->at on, until `to` or until the rows are full; returns
    the rows. No probe in it and nothing that asks for one: with telemetry
@@ -707,10 +769,21 @@ mpsk_rx_run (dp_mpsk_receiver_state_t *state, const void *x, size_t to,
   size_t i = run->at, emitted = run->emitted, r = 0;
   while (i < to)
     {
-      float _Complex y = 0.0f; /* written when the step returns 1 */
+      float _Complex y = 0.0f; /* written when a symbol comes out */
       double t         = 0.0;
-      if (!mpsk_rx_step_at (state, x, i++, &y, real, at ? &t : NULL, decim,
-                            gd))
+      int    took;
+      if (at)
+        took = mpsk_rx_step_at (state, (const float _Complex *)x, i++, &y, &t,
+                                decim, gd);
+      else
+        {
+          /* A block holds one strobe at most, and on its last input. */
+          float _Complex ys[MPSK_RX_OUTS];
+          const size_t n = mpsk_rx_ahead (state, x, to, &i, ys, real);
+          took = dp_mpsk_rx_fold (&state->l, ys, n, &y, state->l.timing.ted,
+                                  NULL, NULL);
+        }
+      if (!took)
         continue;
       if (emitted < max_out)
         {

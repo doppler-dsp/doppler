@@ -348,17 +348,22 @@ read from `pyproject.toml`'s
 the same job every just-buildit repo calls, so the rules below are the org's.
 It writes `src`, `docs` and `code` on every path; `src=false` implies
 `code=false`. `make ci-changes-wiring-check` refuses a `ci.yml` job that
-ignores it, except the three this repo runs on every tree by policy, declared
+ignores it, except the one this repo runs on every tree by policy, declared
 in the Makefile's `CI_ALWAYS_RUN_JOBS`: `pin` (a repin PR must resolve its
-image), `pre-commit` and `manifest-drift` (lint and drift check exactly what
-a version bump changes).
+image).
 
 **`src=false`: nothing here is untested.** `changes` answers it for two
 reasons. A diff that is a version bump alone (`make ci-changes`). Or, on a
 push to `main`, a tree that already passed as a PR whose head contained the
 previous tip (`make ci-tree-tested`). `protect-main` requires a PR to be up
-to date, so that is every merge: `main`'s push run checks the cheap gates
-and skips the matrix the PR just ran.
+to date, so that is every merge: `main`'s push run skips the matrix the PR
+just ran.
+
+**`tested=true`: not even lint.** `pre-commit` and `manifest-drift` check
+exactly what a version bump changes, so a bump's PR runs them. On that push to
+`main` they would read the same files again, so they skip too. They are the
+aggregator's `TREE_TESTED` list, which `make ci-aggregator-check` holds to the
+jobs gated on `tested`. What is left on `main` takes about a minute.
 
 **`code=false`: only docs changed.** `make ci-docs` reads `CI_DOCS_RE` in
 the Makefile, the one declaration of what the docs are (`docs/`,
@@ -405,7 +410,8 @@ branch's commit messages, so every `Closes` line lands in the squash body.
 A train of several reviewed PRs is usually rebased, so that each landed
 commit can be checked by patch-id against the commit that was reviewed.
 
-`windows.yml` is advisory.
+`windows.yml` is advisory. It runs on a pull request that touches the C code
+and nightly at 05:13 UTC, not on a push to `main`.
 
 ______________________________________________________________________
 

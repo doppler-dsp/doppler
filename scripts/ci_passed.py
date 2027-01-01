@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The verdict of ci.yml's ``CI passed``, the one required check.
 
-Every job in the aggregator's ``needs`` must have SUCCEEDED, with exactly two
-exceptions, and both need the ``changes`` job itself to have succeeded:
+Every job in the aggregator's ``needs`` must have SUCCEEDED, with exactly three
+exceptions, and all need the ``changes`` job itself to have succeeded:
 
 - **nothing untested.** A job in ``SKIPPABLE`` may be SKIPPED when
   ``changes`` said ``src=false``: a version bump alone (``make
@@ -11,6 +11,9 @@ exceptions, and both need the ``changes`` job itself to have succeeded:
 - **nothing but docs.** A job in ``CODE_ONLY`` -- one docs cannot break --
   may be SKIPPED when ``changes`` said ``code=false`` (``make ci-docs``; it
   is also false whenever ``src`` is). Only an explicit ``"false"`` counts.
+- **nothing new at all.** A job in ``TREE_TESTED`` -- lint and manifest
+  drift -- may be SKIPPED when ``changes`` said ``tested=true``: a push whose
+  exact tree passed as its PR. Not on a bump: they check the files it changes.
 
 Those are the ONLY ways a skip is green:
 
@@ -18,15 +21,15 @@ Those are the ONLY ways a skip is green:
   ``cancelled``, and treating that as a pass is how a gate stops gating.
 - a skip when ``src`` is anything but ``"false"`` (``true``, or empty because
   ``changes`` never ran): red, as it always was.
-- a skip of a job in neither list: red even on a bump. The cheap gates
+- a skip its own list does not cover: red even on a bump. The cheap gates
   that check the files a bump DOES change -- lint, manifest drift, the CI
-  image pin (its hash covers bootstrap.toml) -- are not in the list, so a
-  lint failure on a release PR still blocks it. just-makeit's aggregator
+  image pin (its hash covers bootstrap.toml) -- are not in ``SKIPPABLE``, so
+  a lint failure on a release PR still blocks it. just-makeit's aggregator
   exits 0 outright on ``src=false``; this one does not.
 
 Inputs are environment variables, so a test drives it with any results:
-``NEEDS`` is ``toJSON(needs)``; ``SKIPPABLE`` and ``CODE_ONLY`` are
-space-separated job ids.
+``NEEDS`` is ``toJSON(needs)``; ``SKIPPABLE``, ``CODE_ONLY`` and
+``TREE_TESTED`` are space-separated job ids.
 Standard library only: it runs on the bare runner.
 """
 
@@ -38,7 +41,10 @@ import sys
 
 
 def verdict(
-    needs: dict, skippable: set[str], code_only: frozenset[str] = frozenset()
+    needs: dict,
+    skippable: set[str],
+    code_only: frozenset[str] = frozenset(),
+    tree_tested: frozenset[str] = frozenset(),
 ) -> tuple[bool, list[str]]:
     """``(green, report lines)`` for one set of ``needs`` results."""
     changes = needs.get("changes", {})
@@ -47,6 +53,7 @@ def verdict(
     src = outputs.get("src", "")
     fast = ran and src == "false"
     docs_only = ran and outputs.get("code", "") == "false"
+    tested = ran and outputs.get("tested", "") == "true"
     lines: list[str] = []
     green = True
     for job, info in sorted(needs.items()):
@@ -58,6 +65,9 @@ def verdict(
             continue
         if result == "skipped" and docs_only and job in code_only:
             lines.append(f"  skipped (docs cannot break it): {job}")
+            continue
+        if result == "skipped" and tested and job in tree_tested:
+            lines.append(f"  skipped (its PR passed this tree): {job}")
             continue
         green = False
         if result == "skipped":
@@ -96,7 +106,8 @@ def main() -> int:
     needs = json.loads(os.environ["NEEDS"])
     skippable = set(os.environ.get("SKIPPABLE", "").split())
     code_only = frozenset(os.environ.get("CODE_ONLY", "").split())
-    green, lines = verdict(needs, skippable, code_only)
+    tree_tested = frozenset(os.environ.get("TREE_TESTED", "").split())
+    green, lines = verdict(needs, skippable, code_only, tree_tested)
     print("\n".join(lines))
     return 0 if green else 1
 

@@ -47,8 +47,12 @@ name: Windows (clang reference)
 # territory and `just-makeit.toml` declares `platforms = ["linux", "macos"]`.
 
 on:
-  push:
-    branches: [ main ]
+  # Not on a push to main: a tree that lands there was tested as its PR, and a
+  # merge, a release's included, is not tested twice (docs/dev/workflow.md).
+  # NIGHTLY instead, for the runner image moving under an unchanged tree, and
+  # for a PR the paths below let by. Off the hour, and clear of ci.yml's 03:43.
+  schedule:
+    - cron: '13 5 * * *'
   pull_request:
     # Only when something that could plausibly break it moves -- this is an
     # non-binding signal, not a reason to burn a runner on every docs PR.

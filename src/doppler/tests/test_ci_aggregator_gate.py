@@ -157,6 +157,33 @@ def test_a_gated_output_changes_does_not_declare_is_refused(
     assert "declares no `src` output" in r.stdout
 
 
+def test_the_tested_tree_skip_is_held_to_its_list(tmp_path: Path) -> None:
+    """TREE_TESTED == the jobs gated on `tested`, both directions."""
+    body = (
+        _FAST.format(needs="changes", skippable="matrix")
+        .replace("outputs.src == 'true'", "outputs.tested != 'true'")
+        .replace("          src: x", "          tested: x")
+        .replace("SKIPPABLE: matrix", "TREE_TESTED: {}")
+    )
+    r = _check(tmp_path, body.replace("{}", "matrix"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    r = _check(tmp_path, body.replace("{}", "other"))
+    assert r.returncode == 1
+    assert "not in `ci-passed`'s TREE_TESTED" in r.stdout
+    r = _check(tmp_path, body.replace("{}", "matrix lint"))
+    assert r.returncode == 1
+    assert "lists `lint`, which is not gated on `tested`" in r.stdout
+
+
+def test_windows_does_not_run_again_on_main() -> None:
+    """A merge is not tested twice: windows.yml has no push trigger."""
+    import yaml
+
+    f = REPO / ".github" / "workflows" / "windows.yml"
+    doc = yaml.safe_load(f.read_text(encoding="utf-8"))
+    assert set(doc[True]) == {"schedule", "pull_request", "workflow_dispatch"}
+
+
 # The docs-only permission, held the same way: CODE_ONLY == jobs on `code`.
 _CODE = """
     jobs:

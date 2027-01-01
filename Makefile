@@ -168,9 +168,7 @@ endif
 # ci.yml jobs that run on every tree by policy, so the vendored `changes`
 # job does not gate them (ci-changes-wiring-check, #1809):
 #   pin             a repin PR must resolve its image, version bump or not
-#   pre-commit      lint checks exactly the files a version bump changes
-#   manifest-drift  likewise for the generated-vs-manifest drift
-CI_ALWAYS_RUN_JOBS = pin pre-commit manifest-drift
+CI_ALWAYS_RUN_JOBS = pin
 
 # ── Feature flags ────────────────────────────────────────────────────────────
 # doppler is the demanding consumer: every group is on.

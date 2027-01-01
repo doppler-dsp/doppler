@@ -1378,7 +1378,7 @@ test_unchecked_and_refused (void)
 int
 main (void)
 {
-  if (test_known_frames () || test_clean_frames_any_cut ()
+  if (test_clean_frames_any_cut () || test_known_frames ()
       || test_bad_and_none () || test_inner_frame () || test_at ()
       || test_overlap () || test_good_end_only_grows () || test_symbol_slip ()
       || test_saved_before_the_last_bit () || test_end_in_a_frame ()

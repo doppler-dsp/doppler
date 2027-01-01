@@ -596,7 +596,7 @@ def test_a_program_that_never_says_it_is_ready_fails_its_test():
     """Not the whole run: a case stuck in its own setup once did."""
     stuck = "import time; print('stuck', flush=True); time.sleep(600)"
     with pytest.raises(AssertionError, match="it never waited: stuck"):
-        press_ctrl_c_at([sys.executable, "-c", stuck], "ready", start=5.0)
+        press_ctrl_c_at([sys.executable, "-c", stuck], "ready", start=20.0)
 
 
 @pytest.mark.parametrize("name", sorted(_uses_broker))

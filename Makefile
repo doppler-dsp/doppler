@@ -1637,7 +1637,8 @@ nats-vendor-fresh-check: ## Prove the vendored nats.c keeps its options after a 
 # 78 times a build (#3906). cmake/nats-vendor-quiet.cmake appends the flag
 # to nats_static, AFTER /W4; this reads the compile commands and requires
 # that order for every nats.c source, and of one a clang compiled the switch
-# of cmake/dp_clang_dfa_switch.cmake (#4318). Bare, it configures nats.c alone as a
+# of cmake/dp_clang_dfa_switch.cmake (#4318); with NATS_FLAGS_DB so must
+# doppler's own build, whose database is one directory up. Bare, it configures nats.c alone as a
 # Windows target under clang's cl driver (configure only, so no Windows SDK),
 # which takes nats.c's real WIN32 branch on Linux. NATS_FLAGS_DB=<file>
 # checks a compile database a real build wrote instead: the clang-cl CI job

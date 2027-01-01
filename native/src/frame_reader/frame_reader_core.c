@@ -196,7 +196,7 @@ dp_frame_reader_create (const dp_wfm_frame_desc_t *frame, int max_errors,
   s->store = dp_mallocn (s->longest, sizeof (uint8_t[2]));
   if (!s->work || !s->store)
     {
-      no = "no memory for the longest frame its length field can say";
+      no = "out of memory for the longest frame its length field can say";
       goto refuse;
     }
   dp_ccsds_tc_frame_ops (&s->ops, 1);
@@ -214,7 +214,8 @@ dp_frame_reader_create (const dp_wfm_frame_desc_t *frame, int max_errors,
   s->meter = dp_frame_meter_create (target_errors, conf);
   if (!s->meter)
     {
-      no = "conf has to lie in (0, 1)";
+      no = conf < 0.0 || conf >= 1.0 ? "conf has to lie in (0, 1)"
+                                     : "out of memory";
       goto refuse;
     }
   return s;

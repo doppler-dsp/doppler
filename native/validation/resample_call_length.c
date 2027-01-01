@@ -2,19 +2,23 @@
  * @file resample_call_length.c
  * @brief What an input sample costs by the length of the call that brings it.
  *
- * The half-band decimators, and on x86-64 the interpolator, read a long call
- * in blocks and a short one from their ring (hbdecim_private.h). The table
- * shows where the one begins and what it is worth, for an odd and an even
+ * On x86-64 the half-band decimators and the interpolator read a long call in
+ * blocks and a short one from their ring (hbdecim_private.h). The table shows
+ * where the one begins and what it is worth, for an odd and an even
  * filter length and the half-bands' usual 19 taps. MpskReceiver pushes a call
  * of 1 to 3 samples one at a time and takes a longer one in blocks
- * (MPSK_RX_BLOCK_MIN), so its rows show that step. The lengths take turns,
- * pass by pass, and a figure is the fastest pass.
+ * (MPSK_RX_BLOCK_MIN), so its rows show that step. Its samples a symbol go in
+ * tenths from 4 to 8: a block ends at each strobe, so there they decide how
+ * long the calls inside are, and whole numbers alone hide that. The lengths
+ * take turns, pass by pass, and a figure is the fastest pass.
  *
  * It uses no call that a release before the blocks lacks, so the same file
- * built against an older tree gives the figures to compare with. To find where
- * blocks begin to pay on a processor, build it with DP_HB_RUN_MIN,
- * INTERP_RUN_MIN and MPSK_RX_BLOCK_MIN at 1 and compare that table with the
- * tree's.
+ * built against an older tree gives the figures to compare with. Where the
+ * linker puts the code moves a row by 5% and more, so compare several links
+ * of each, the objects in another order every time. To find where
+ * blocks begin to pay on a processor, set DP_HB_RUN_MIN, INTERP_RUN_MIN and
+ * MPSK_RX_BLOCK_MIN to 1 in the source and compare that table with the tree's;
+ * DP_HB_STEP_MAX the same way, at 0 and at DP_HB_RUN_MIN - 1.
  *
  *   validate_resample_call_length            the table
  *   validate_resample_call_length --check    one short pass, and that a length
@@ -140,7 +144,7 @@ int
 main (int argc, char **argv)
 {
   const int check  = argc > 1 && strcmp (argv[1], "--check") == 0;
-  const int passes = check ? 1 : 60, reps = check ? 1 : 10;
+  const int passes = check ? 1 : 20, reps = check ? 1 : 3;
   uint32_t  rng = 4295u;
   long_call_fill ((float *)x, 2u * N, &rng);
   long_call_fill (xr, N, &rng);
@@ -167,15 +171,19 @@ main (int argc, char **argv)
       dp_resamp_destroy (up);
     }
   printf ("\nMpskReceiver, by its samples a symbol\n\n");
-  static const double SPS[] = { 4.1, 8.0, 16.0, 33.3, 64.0 };
-  for (size_t i = 0; i < COUNT (SPS); i++)
+  static const double ABOVE[] = { 10.0, 16.0, 33.3, 64.0 };
+  for (size_t i = 0; i < 41u + COUNT (ABOVE); i++)
     for (int real = 0; real < 2; real++)
       {
+        const double sps
+            = i < 41u ? (40.0 + (double)i) / 10.0 : ABOVE[i - 41u];
+        if (real && i == 0)
+          continue; /* real input takes more than 4 */
         dp_mpsk_receiver_state_t *rx
             = (real ? dp_mpsk_receiver_create_real : dp_mpsk_receiver_create) (
-                2, SPS[i], 0, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.0, 0.01,
+                2, sps, 0, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.0, 0.01,
                 0.0, real ? 0.2 : 0.0, 0, 0, 1, 0.0);
-        DP_REQUIRE (!table (real ? "receiver, real input" : "receiver", SPS[i],
+        DP_REQUIRE (!table (real ? "receiver, real input" : "receiver", sps,
                             rx, real ? on_rxr : on_rx, rx_reset, passes,
                             reps));
         dp_mpsk_receiver_destroy (rx);

@@ -101,9 +101,9 @@ The 0.5 cancels the halfband's embedded fs/4 shift.
 | Fine NCO at fs/2 | —                  | 1 MAC (effective)        |
 | **Total (N=19)** | **≈ 11.5 MACs**    | **≈ 5.75 MACs**          |
 
-That is the MAC count; measured, the front end gains far less (1.04–1.40×,
-see above), because multiplies are not what this path pays for. `Ddcr`
-implements Architecture D2.
+That is the MAC count. The time does not follow it, because multiplies are not
+what this path pays for: `make bench BENCH_ARGS="--c-only ddc ddcr"` prints
+both. `Ddcr` implements Architecture D2.
 
 ## Architecture E — Coarse/fine LO split (high decimation)
 

@@ -238,11 +238,10 @@ Signal chain: halfband R2C (2:1, embedded −fs/4 shift, zero extra
 multiplications) → LO mix at fs/2 → polyphase resample.
 
 Choose it because your input is real, not for speed. The halfband's embedded
-fs/4 mix costs no multiplications, but the front end alone measures 1.04–1.40×
-against `DDC` on the same stream promoted to complex (0.74–1.13× once the
-promote is charged to `DDC`); the half rate pays in a whole receiver, where it
-halves the rate ahead of the matched filter (1.13–1.69× for `MpskReceiverR`,
-see `ddcr_core.h`).
+fs/4 mix costs no multiplications, but multiplications are not what the front
+end pays for. The half rate pays in a whole receiver with many samples a
+symbol, where it halves the rate ahead of the matched filter
+([`MpskReceiverR`][doppler.track.MpskReceiverR]).
 
 `Ddcr` wraps `dp_ddcr_state_t`. `execute()` returns its own array, or fills a
 **caller-provided writable `complex64` buffer** and returns the trimmed view

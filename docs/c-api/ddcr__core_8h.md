@@ -161,10 +161,7 @@ norm\_freq: Fine NCO frequency at the INTERMEDIATE rate (fs\_in/2). To tune a re
 The halfband R2C step has an fs/4 frequency shift baked in at zero extra multiplications — the +/-1/0 coefficients multiply for free — and everything after it (the fine LO and the whole cascade) runs at fs\_in/2.
 
 
-What that is worth, measured rather than assumed: for the FRONT END alone, against Ddc fed the same stream promoted to complex, essentially nothing — 1.04x to 1.40x end to end at total rates 0.25/0.125/0.0625, and 0.74x to 1.13x once the real-&gt;complex promote is charged to Ddc, with the ratio wandering by block size the way a memory-bound measurement does. The free coefficients are real; multiplies are simply not what this path pays for.
-
-
-Where the half rate DOES pay is a whole receiver, because it halves the sample rate ahead of the polyphase matched filter: MpskReceiverR against MpskReceiver on the same stream measures 1.13x at sps=20/m\_out=8, 1.50x at sps=32/m\_out=8 and 1.69x at sps=64/m\_out=8. It rises toward 2x with sps (more of the total cost is then pre-MF) but cannot reach it, since both paths fire the same m\_out terminal dot products per symbol and those dominate at low sps. Choose DdcR because your input IS real, not for a factor of two.
+That is worth little for the front end alone: multiplies are not what this path pays for (`make bench BENCH_ARGS="--c-only ddc ddcr"` prints both). Where the half rate pays is a whole receiver, because it halves the sample rate ahead of the polyphase matched filter. The gain of MpskReceiverR over MpskReceiver rises with the samples a symbol, and stays below a factor of two, since both fire the same m\_out terminal dot products a symbol (`validate_resample_call_length` prints both). Choose DdcR because your input IS real, not for its speed.
 
 
 Like Ddc it has a matched _flavor_ (dp\_ddcr\_create\_matched, Python `MatchedDdcr`) that puts the pulse on the cascade's terminal stage, and the same two control ports — see [**ddc/ddc\_core.h**](ddc__core_8h.md)'s file header for what the ports are and why they are duals.

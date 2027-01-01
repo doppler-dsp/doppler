@@ -1495,6 +1495,10 @@ jobs:
   # native/inc headers, generated CMakeLists, re-export __init__.py, wavegen.py)
   # is excluded in .pre-commit-config.yaml and guarded instead by manifest-drift.
   pre-commit:
+    needs: changes
+    # Not on a push whose tree its PR already passed: same files, same answer.
+    # A version bump runs it, since this checks the files a bump changes.
+    if: needs.changes.outputs.tested != 'true'
     name: pre-commit (lint + format)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -1551,6 +1555,10 @@ jobs:
       run: make lint
 
   manifest-drift:
+    needs: changes
+    # Not on a push whose tree its PR already passed: same files, same answer.
+    # A version bump runs it, since this checks the files a bump changes.
+    if: needs.changes.outputs.tested != 'true'
     name: jm manifest drift gate
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -1868,13 +1876,14 @@ jobs:
       # scripts/ci_passed.py: every job must SUCCEED, except that a job in
       # SKIPPABLE may be skipped when `changes` said src=false (a bump, or a
       # push whose tree its PR tested), and a job in CODE_ONLY when it said
-      # code=false (that, or a docs-only diff). scripts/check_ci_aggregator.py
-      # holds SKIPPABLE to the jobs gated on `src` and CODE_ONLY to the jobs
-      # gated on `code`.
+      # code=false (that, or a docs-only diff), and a job in TREE_TESTED only
+      # when it said tested=true (the push alone). scripts/
+      # check_ci_aggregator.py holds each list to the jobs gated on its output.
       - name: Require all jobs to have succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
           SKIPPABLE: python docs
+          TREE_TESTED: pre-commit manifest-drift
           CODE_ONLY: >-
             build-and-test-linux build-and-test-linux-arm64
             build-and-test-windows python-windows wheel-smoke-windows

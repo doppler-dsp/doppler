@@ -130,3 +130,48 @@ def test_an_unset_code_is_not_docs_only() -> None:
 def test_a_code_job_failure_on_docs_only_is_still_red() -> None:
     r = _run_docs("false", {"python": "success", "macos": "failure"})
     assert r.returncode == 1
+
+
+# A push whose tree its PR passed: lint and drift may skip too, and only then.
+def _run_push(
+    tested: str | None, results: dict[str, str], src: str = "false"
+) -> subprocess.CompletedProcess[str]:
+    needs = {job: {"result": r, "outputs": {}} for job, r in results.items()}
+    outputs = {"src": src}
+    if tested is not None:
+        outputs["tested"] = tested
+    needs["changes"] = {"result": "success", "outputs": outputs}
+    env = {
+        **os.environ,
+        "NEEDS": json.dumps(needs),
+        "SKIPPABLE": SKIPPABLE,
+        "TREE_TESTED": "lint",
+    }
+    return subprocess.run(
+        [sys.executable, str(SCRIPT)], env=env, capture_output=True, text=True
+    )
+
+
+def test_a_tested_tree_may_skip_lint() -> None:
+    r = _run_push("true", {"python": "skipped", "lint": "skipped"})
+    assert r.returncode == 0, r.stdout
+    assert "its PR passed this tree" in r.stdout
+
+
+def test_a_bump_may_not_skip_lint() -> None:
+    """A release PR: src=false, but nothing has passed this tree yet."""
+    for tested in (None, "", "false"):
+        r = _run_push(tested, {"python": "skipped", "lint": "skipped"})
+        assert r.returncode == 1, r.stdout
+        assert "lint was skipped" in r.stdout
+
+
+def test_a_tested_tree_excuses_no_other_job() -> None:
+    r = _run_push("true", {"pin": "skipped", "lint": "skipped"})
+    assert r.returncode == 1
+    assert "pin was skipped" in r.stdout
+
+
+def test_a_lint_failure_on_a_tested_tree_is_red() -> None:
+    r = _run_push("true", {"python": "skipped", "lint": "failure"})
+    assert r.returncode == 1

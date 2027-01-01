@@ -130,6 +130,7 @@
 * **consumed** ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md), [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md), [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md), [**dp\_ddcr\_state**](structdp__ddcr__state.md), [**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md), [**dp\_dsss\_receiver\_state\_t**](structdp__dsss__receiver__state__t.md), [**dp\_hbdecim\_q15\_state\_t**](structdp__hbdecim__q15__state__t.md), [**dp\_hbdecim\_state\_t**](structdp__hbdecim__state__t.md), [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md), [**dp\_spectrogram\_state\_t**](structdp__spectrogram__state__t.md))
 * **ctrl\_rate\_max** ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md))
 * **ctx** ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md), [**dp\_agc\_tlm\_t**](structdp__agc__tlm__t.md), [**dp\_carrier\_acq\_tlm\_t**](structdp__carrier__acq__tlm__t.md), [**dp\_carrier\_nda\_tlm\_t**](structdp__carrier__nda__tlm__t.md), [**dp\_correlator\_fold\_t**](structdp__correlator__fold__t.md), [**dp\_correlator\_tlm\_t**](structdp__correlator__tlm__t.md), [**dp\_costas\_tlm\_t**](structdp__costas__tlm__t.md), [**dp\_dll\_tlm\_t**](structdp__dll__tlm__t.md), [**dp\_mpsk\_rx\_tlm\_t**](structdp__mpsk__rx__tlm__t.md), [**dp\_pf\_shared\_t**](structdp__pf__shared__t.md), [**dp\_ratesync\_tlm\_t**](structdp__ratesync__tlm__t.md), [**dp\_symsync\_tlm\_t**](structdp__symsync__tlm__t.md))
+* **came** ([**dp\_\_fd\_in\_t**](structdp____fd__in__t.md))
 * **count** ([**dp\_acc\_trace\_state\_t**](structdp__acc__trace__state__t.md), [**dp\_chunk\_t**](structdp__chunk__t.md), [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md), [**dp\_dft\_axis\_t**](structdp__dft__axis__t.md), [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md), [**dp\_ofdm\_run\_t**](structdp__ofdm__run__t.md), [**dp\_timing\_est\_state\_t**](structdp__timing__est__state__t.md), [**dp\_wfm\_keyword\_t**](structdp__wfm__keyword__t.md))
 * **clip\_max** ([**dp\_adc\_state\_t**](structdp__adc__state__t.md))
 * **clip\_min** ([**dp\_adc\_state\_t**](structdp__adc__state__t.md))
@@ -368,6 +369,7 @@
 
 ## e
 
+* **eof** ([**dp\_\_fd\_in\_t**](structdp____fd__in__t.md))
 * **excl** ([**dp\_async\_dsss\_receiver\_extra\_t**](structdp__async__dsss__receiver__extra__t.md), [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md), [**dp\_tonemeas\_state\_t**](structdp__tonemeas__state__t.md))
 * **excl\_at** ([**dp\_async\_dsss\_receiver\_extra\_t**](structdp__async__dsss__receiver__extra__t.md), [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md))
 * **ep\_free** ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md))
@@ -428,6 +430,7 @@
 
 ## f
 
+* **fd** ([**dp\_\_fd\_in\_t**](structdp____fd__in__t.md))
 * **feed\_n** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md))
 * **feed\_place** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md))
 * **feed\_x** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md))
@@ -1067,6 +1070,7 @@
 
 * **rate** ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md), [**dp\_ddc\_extra\_t**](structdp__ddc__extra__t.md), [**dp\_ddcr\_extra\_t**](structdp__ddcr__extra__t.md), [**dp\_ddcr\_state**](structdp__ddcr__state.md), [**dp\_lock\_flag\_t**](structdp__lock__flag__t.md), [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md), [**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md), [**dp\_timing\_estimate\_t**](structdp__timing__estimate__t.md), [**dp\_wlan\_signal\_rate\_t**](structdp__wlan__signal__rate__t.md))
 * **reader\_gen** ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md))
+* **rest** ([**dp\_\_fd\_in\_t**](structdp____fd__in__t.md))
 * **rng** ([**dp\_adc\_state\_t**](structdp__adc__state__t.md), [**dp\_dll\_state\_t**](structdp__dll__state__t.md))
 * **ref\_db** ([**dp\_agc\_state\_t**](structdp__agc__state__t.md))
 * **released\_duplicate** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md))
@@ -1209,6 +1213,8 @@
 * **span** ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md), [**dp\_lock\_budget\_t**](structdp__lock__budget__t.md), [**dp\_lock\_combine\_state\_t**](structdp__lock__combine__state__t.md), [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md), [**dp\_rc\_reader\_t**](structdp__rc__reader__t.md), [**dp\_specan\_state\_t**](structdp__specan__state__t.md), [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md))
 * **stage\_ptrs** ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md))
 * **stage\_types** ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md))
+* **stop** ([**dp\_\_fd\_in\_t**](structdp____fd__in__t.md), [**dp\_pool**](structdp__pool.md))
+* **stream** ([**dp\_\_fd\_in\_t**](structdp____fd__in__t.md), [**dp\_wfm\_data\_stats\_t**](structdp__wfm__data__stats__t.md))
 * **scale** ([**dp\_adc\_state\_t**](structdp__adc__state__t.md), [**dp\_boxcar\_state\_t**](structdp__boxcar__state__t.md), [**dp\_f32\_to\_i16\_state\_t**](structdp__f32__to__i16__state__t.md), [**dp\_f32\_to\_i16u32\_state\_t**](structdp__f32__to__i16u32__state__t.md), [**dp\_f32\_to\_i16u64\_state\_t**](structdp__f32__to__i16u64__state__t.md), [**dp\_f32\_to\_i32\_state\_t**](structdp__f32__to__i32__state__t.md), [**dp\_f32\_to\_i8\_state\_t**](structdp__f32__to__i8__state__t.md), [**dp\_f32\_to\_uq15\_state\_t**](structdp__f32__to__uq15__state__t.md), [**dp\_ofdm\_class\_t**](structdp__ofdm__class__t.md))
 * **samples** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md))
 * **search** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md), [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md))
@@ -1340,7 +1346,6 @@
 * **subcarrier\_map** ([**dp\_ofdm\_class\_t**](structdp__ofdm__class__t.md))
 * **sealed** ([**dp\_ofdm\_state\_t**](structdp__ofdm__state__t.md))
 * **sym\_in\_run** ([**dp\_ofdm\_state\_t**](structdp__ofdm__state__t.md))
-* **stop** ([**dp\_pool**](structdp__pool.md))
 * **spec** ([**dp\_ppe\_share\_t**](structdp__ppe__share__t.md), [**dp\_ppe\_state\_t**](structdp__ppe__state__t.md), [**dp\_psd\_kernel\_t**](structdp__psd__kernel__t.md))
 * **scr\_nfft** ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md))
 * **scr\_pk** ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md))
@@ -1364,7 +1369,6 @@
 * **sfdr\_dbfs** ([**dp\_tone\_meas\_t**](structdp__tone__meas__t.md))
 * **sinad** ([**dp\_tone\_meas\_t**](structdp__tone__meas__t.md))
 * **snr** ([**dp\_tone\_meas\_t**](structdp__tone__meas__t.md), [**dp\_wfm\_draw\_t**](structdp__wfm__draw__t.md), [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md))
-* **stream** ([**dp\_wfm\_data\_stats\_t**](structdp__wfm__data__stats__t.md))
 * **seg** ([**dp\_wfm\_draw\_t**](structdp__wfm__draw__t.md), [**dp\_wfm\_span\_t**](structdp__wfm__span__t.md))
 * **src** ([**dp\_wfm\_draw\_t**](structdp__wfm__draw__t.md))
 * **stage** ([**dp\_wfm\_frame\_desc\_layout\_t**](structdp__wfm__frame__desc__layout__t.md), [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md), [**dp\_wfm\_frame\_rx\_t**](structdp__wfm__frame__rx__t.md))

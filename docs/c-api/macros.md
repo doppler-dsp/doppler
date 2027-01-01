@@ -505,6 +505,7 @@
 * **DP\_WFM\_SEGMENT\_DEFAULTS** ([**wfm\_defaults.h**](wfm__defaults_8h.md))
 * **DP\_WFM\_SOURCE\_DEFAULTS** ([**wfm\_defaults.h**](wfm__defaults_8h.md))
 * **DP\_WFM\_ZADOFF\_CHU\_MAX** ([**wfm\_dsp.h**](wfm__dsp_8h.md))
+* **DP\_\_STDIN\_FD** ([**wfm\_fd\_private.h**](wfm__fd__private_8h.md))
 * **DP\_WFM\_FIELD\_MAX\_BITS** ([**wfm\_frame.h**](wfm__frame_8h.md))
 * **DP\_WFM\_FRAME\_CRC\_BITS** ([**wfm\_frame.h**](wfm__frame_8h.md))
 * **DP\_WFM\_FRAME\_MAX\_FIELDS** ([**wfm\_frame.h**](wfm__frame_8h.md))

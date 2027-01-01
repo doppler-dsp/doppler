@@ -97,6 +97,10 @@ doppler's headers do not have. If so, build one at the clone's root with
 `.\install-deps.ps1 -Zip <the zip in dist>`. `PREFIX` names any
 other install: `make run PREFIX=C:\doppler`.
 
+In Visual Studio, give the zip to the preset you use: *Project*, *Edit CMake
+Presets*, and add `"DOPPLER_ZIP": "C:/.../doppler-dev-windows-arm64.zip"` to its
+`cacheVariables`.
+
 ## The files
 
 The `.cpp`, `.hpp` and `.py` files are the same as the RPM project's. To change

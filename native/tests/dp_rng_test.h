@@ -210,6 +210,21 @@ dp_bit (uint32_t *st)
 }
 
 /**
+ * A data bit, 0 or 1, from the low bit of one word: 1 where dp_bit() gives -1.
+ *
+ * For an array of bits. dp_bit() cast to a byte is 1 or 255, which the
+ * library reads as a 1 every time (#4311), and `make lint` refuses that.
+ *
+ * @param st  the caller's state; advanced by one word.
+ * @return    0 or 1.
+ */
+static inline uint8_t
+dp_data_bit (uint32_t *st)
+{
+  return dp_bit (st) < 0;
+}
+
+/**
  * A standard normal, N(0, 1), by Box-Muller.
  *
  * Consumes two words and keeps the `cos` branch; the `sin` branch is

@@ -133,6 +133,9 @@ main (void)
     uint32_t         st     = SEED;
     for (size_t i = 0; i < sizeof want / sizeof *want; i++)
       DP_CHECK (dp_bit (&st) == want[i]);
+    st = SEED;
+    for (size_t i = 0; i < sizeof want / sizeof *want; i++)
+      DP_CHECK (dp_data_bit (&st) == (want[i] < 0));
   }
 
   /* ── Exact: the 64-bit generator ──────────────────────────────────── */

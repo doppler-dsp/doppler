@@ -13,6 +13,7 @@
 #include "doppler/dp_syncword.h"
 #include "doppler/frame_reader/frame_reader_core.h"
 #include "doppler/frame_reader/frame_reader_private.h"
+#include "dp_alloc_inject_test.h"
 #include "dp_chunk_inv.h"
 #include "dp_rng_test.h"
 #include "dp_state_test.h"
@@ -1338,6 +1339,41 @@ test_unchecked_and_refused (void)
   return 0;
 }
 
+/* A create that is refused memory says so, and names no argument. Its last
+   three allocations are refused, the two stores and the meter; the ones before
+   them abort, by the library's rule (dp_xmalloc).
+   Sabotage: the meter's refusal blamed on conf again -> red. */
+static int
+test_refused_memory (void)
+{
+#ifndef DP_ALLOC_INJECT
+  printf ("  SKIP refused memory: no allocation injection here\n");
+#else
+  dp_ccsds_415_frame_t f;
+  DP_REQUIRE (dp_ccsds_415_frame_desc (&f, NULL, 1, NULL) == 0);
+  dp_alloc_fail_at = 1000000L;
+  dp_frame_reader_destroy (dp_frame_reader_create (&f.desc, -1, 0, 0.0, NULL));
+  const long total = 1000000L - dp_alloc_fail_at;
+  dp_alloc_fail_at = -1;
+  DP_REQUIRE (total > 3);
+  for (long k = total - 3; k < total; k++)
+    {
+      const char *why    = NULL;
+      const long  before = dp_alloc_live;
+      dp_alloc_fail_at   = k;
+      dp_frame_reader_state_t *r
+          = dp_frame_reader_create (&f.desc, -1, 0, 0.0, &why);
+      const int hit    = dp_alloc_fail_at == -1;
+      dp_alloc_fail_at = -1;
+      DP_CHECK (hit && r == NULL && dp_alloc_live == before);
+      DP_CHECK_MSG (why && strncmp (why, "out of memory", 13) == 0,
+                    why ? why : "no cause");
+      dp_frame_reader_destroy (r);
+    }
+#endif
+  return 0;
+}
+
 int
 main (void)
 {
@@ -1348,7 +1384,8 @@ main (void)
       || test_end_is_a_break () || test_fixed_fields ()
       || test_against_oracle () || test_shared_properties ()
       || test_telemetry_frame () || test_uplink_frame ()
-      || test_uplink_randomizer () || test_unchecked_and_refused ())
+      || test_uplink_randomizer () || test_unchecked_and_refused ()
+      || test_refused_memory ())
     return 1;
   DP_TEST_END ("frame_reader");
 }

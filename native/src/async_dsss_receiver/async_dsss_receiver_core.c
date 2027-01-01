@@ -1951,7 +1951,9 @@ dp__async_dsss_receiver_set_frame (dp_async_dsss_receiver_state_t *state,
           /* The reader's sentence is on the setting it opens with, or on the
              frame. */
           const char *no = why && *why ? *why : "";
-          if (strncmp (no, "max_errors", 10) == 0)
+          if (strncmp (no, "out of memory", 13) == 0)
+            *why = adr_no_memory; /* no argument is at fault */
+          else if (strncmp (no, "max_errors", 10) == 0)
             (void)adr_refused (why, "max_errors is %d, and %s", max_errors,
                                no);
           else if (strncmp (no, "conf", 4) == 0)

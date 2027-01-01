@@ -443,7 +443,8 @@ do_recv (dp_pub_t *const *slot, set_timeout_fn fn_timeout,
     return NULL;
   if (rc == DP_ERR_TIMEOUT)
     {
-      PyErr_SetString (PyExc_TimeoutError, "recv timeout");
+      PyErr_Format (PyExc_TimeoutError, "recv timeout%s%s",
+                    *detail ? ": " : "", detail);
       return NULL;
     }
   if (rc == DP_ERR_EOF)
@@ -454,14 +455,10 @@ do_recv (dp_pub_t *const *slot, set_timeout_fn fn_timeout,
       PyErr_SetString (PyExc_EOFError, "end of stream: the sender finished");
       return NULL;
     }
-  if (rc == DP_ERR_NO_REPLIER)
-    {
-      PyErr_SetString (PyExc_RuntimeError, detail);
-      return NULL;
-    }
   if (rc != DP_OK)
     {
-      PyErr_Format (PyExc_RuntimeError, "recv failed: %s", dp_strerror (rc));
+      PyErr_Format (PyExc_RuntimeError, "recv failed: %s%s%s",
+                    dp_strerror (rc), *detail ? " -- " : "", detail);
       return NULL;
     }
 

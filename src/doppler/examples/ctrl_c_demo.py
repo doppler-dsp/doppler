@@ -14,8 +14,9 @@ Samples into a pipe, on Linux and macOS, and in PowerShell:
     python ctrl_c_demo.py stdout | cat > /dev/null
     python ctrl_c_demo.py stdout | Out-Null
 
-Start a pair in two windows, or one without the other, and stop whichever you
-like. The last four need a NATS server on this machine: `nats-server -js`.
+Start a pair in two windows and stop whichever you like: the other one waits.
+Only `follow` needs its `record` first. The last four need a NATS server on
+this machine: `nats-server -js`.
 """
 
 import errno
@@ -138,9 +139,10 @@ def request():
     while True:
         line.send(question)
         try:
-            answer, _ = line.recv()
-        except RuntimeError:
-            sys.exit("\nNobody replies: start `reply` first.")
+            answer, _ = line.recv(timeout_ms=1000)
+        except TimeoutError:  # not started yet, or ended before it answered
+            print("\rWaiting for `reply`.", end="", file=sys.stderr)
+            continue
         yield len(answer)
 
 

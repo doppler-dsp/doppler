@@ -248,10 +248,37 @@ nats_note_error (struct dp_ctx *ctx, natsStatus s)
       nats_set_error (ctx, text);
       return;
     }
+  if (s == NATS_TIMEOUT)
+    {
+      (void)snprintf (text, sizeof text,
+                      "%s: the server at %s does not answer",
+                      natsStatus_GetText (s), ctx->nats.url);
+      nats_set_error (ctx, text);
+      return;
+    }
   (void)snprintf (text, sizeof text, "%s%s%s", natsStatus_GetText (s),
                   (detail && *detail) ? " -- " : "",
                   (detail && *detail) ? detail : "");
   nats_set_error (ctx, text);
+}
+
+/* natsConnection_FlushTimeout(), and NATS_OK only if the server answered.
+   nats.c says NATS_OK as well when its PING could not be written, for a socket
+   that has just broken. It does not count such a PING: so the answers have to
+   pass the PINGs of before. */
+static natsStatus
+nats_ping (natsConnection *conn, int64_t ms)
+{
+  natsMutex_Lock (conn->mu);
+  const int64_t sent = conn->pongs.outgoingPings;
+  natsMutex_Unlock (conn->mu);
+  const natsStatus s = natsConnection_FlushTimeout (conn, ms);
+  if (s != NATS_OK)
+    return s;
+  natsMutex_Lock (conn->mu);
+  const int answered = conn->pongs.incoming > sent;
+  natsMutex_Unlock (conn->mu);
+  return answered ? NATS_OK : NATS_CONNECTION_DISCONNECTED;
 }
 
 typedef int (*nats_job_fn) (struct dp_ctx *ctx, int arg);
@@ -378,7 +405,10 @@ nats_wire_role (struct dp_ctx *ctx, natsConnection *conn)
         if (natsConn_newInbox (conn, &inbox) != NATS_OK)
           return -1;
         ctx->nats.inbox = inbox;
-        if (nats_subscribe (conn, inbox, &sub) != NATS_OK)
+        /* Each request names a reply address of its own: nats_ask(). */
+        char replies[NATS_REPLY_MAX];
+        (void)snprintf (replies, sizeof (replies), "%s.*", inbox);
+        if (nats_subscribe (conn, replies, &sub) != NATS_OK)
           return -1;
         break;
       }
@@ -712,26 +742,41 @@ nats_grace (struct dp_ctx *ctx)
          + (atomic_load (&ctx->nats.gave_up) ? 0 : NATS_CLOSE_MS * 1000000ull);
 }
 
-/* What such a wait asks between two slices: whether to give up. */
+/* Whether another thread has destroyed the context under this call. */
+static int
+nats_is_closed (struct dp_ctx *ctx)
+{
+  dp_mutex_lock (&ctx->life_mu);
+  const int closed = ctx->closed;
+  dp_mutex_unlock (&ctx->life_mu);
+  return closed;
+}
+
+/* What such a wait asks between two slices: DP_OK to go on, or why to give
+   up. */
 static int
 nats_wait_ends (struct dp_ctx *ctx, uint64_t grace)
 {
+  if (nats_is_closed (ctx))
+    return DP_ERR_CLOSED;
   if (!dp_interrupt_poll (dp_mono_ns () < grace))
-    return 0;
+    return DP_OK;
   if (grace)
     atomic_store (&ctx->nats.gave_up, 1);
-  return 1;
+  return DP_ERR_INTERRUPTED;
 }
 
-/* Do `fn (ctx, arg)` aside, and return what it returns, or
-   DP_ERR_INTERRUPTED at a stop. The caller has a hold on `ctx`. */
+/* Do `fn (ctx, ms)` aside, and return what it returns, or why the wait for it
+   ended first. `ms` is the job's own limit, or 0 for one that has none; the
+   wait for the thread counts against it. The caller has a hold on `ctx`. */
 static int
-nats_aside (struct dp_ctx *ctx, nats_job_fn fn, int arg)
+nats_aside (struct dp_ctx *ctx, nats_job_fn fn, int ms)
 {
   nats_aside_t *w = (nats_aside_t *)ctx->nats.aside;
   if (!w)
-    return fn (ctx, arg);
+    return fn (ctx, ms);
   const uint64_t grace = nats_grace (ctx);
+  const int64_t  by    = nats_Now () + ms;
   int            mine  = 0; /* the job is on the thread, and it is ours */
 
   dp_mutex_lock (&w->mu);
@@ -740,9 +785,10 @@ nats_aside (struct dp_ctx *ctx, nats_job_fn fn, int arg)
       if (!mine && !w->busy)
         {
           w->busy = mine = 1;
-          w->done = w->left = 0;
-          w->arg            = arg;
-          w->fn             = fn;
+          w->done = w->left  = 0;
+          const int64_t left = by - nats_Now ();
+          w->arg = ms && left < ms ? (left < 1 ? 1 : (int)left) : ms;
+          w->fn  = fn;
           dp_cond_signal (&w->wake);
         }
       if (mine && w->done)
@@ -753,14 +799,24 @@ nats_aside (struct dp_ctx *ctx, nats_job_fn fn, int arg)
           dp_mutex_unlock (&w->mu);
           return rc;
         }
-      if (!dp_cond_wait_for (&w->turn, &w->mu,
-                             dp_interrupt_latency_ms () * 1000u))
+      int64_t slice = dp_interrupt_latency_ms ();
+      if (!mine && ms)
+        {
+          const int64_t left = by - nats_Now ();
+          if (left <= 0)
+            {
+              dp_mutex_unlock (&w->mu);
+              return DP_ERR_TIMEOUT;
+            }
+          slice = left < slice ? left : slice;
+        }
+      if (!dp_cond_wait_for (&w->turn, &w->mu, (unsigned)slice * 1000u))
         continue;
       /* Unlocked, for what this asks may wait: for Python's lock, say. */
       dp_mutex_unlock (&w->mu);
       const int stop = nats_wait_ends (ctx, grace);
       dp_mutex_lock (&w->mu);
-      if (!stop)
+      if (stop == DP_OK)
         continue;
       if (mine)
         {
@@ -772,7 +828,7 @@ nats_aside (struct dp_ctx *ctx, nats_job_fn fn, int arg)
           dp_mutex_unlock (&ctx->life_mu);
         }
       dp_mutex_unlock (&w->mu);
-      return DP_ERR_INTERRUPTED;
+      return stop;
     }
 }
 
@@ -795,6 +851,7 @@ nats_ctx_free_from (struct dp_ctx *ctx, int by_aside)
   free (ctx->nats.url);
   free (ctx->nats.base);
   free (ctx->nats.last_reply);
+  free (ctx->nats.ask);
   dp_reasm_reset (&ctx->nats.reasm);
   link_release (ctx->nats.link);
   dp_mutex_destroy (&ctx->life_mu);
@@ -1013,10 +1070,13 @@ nats_write_out (natsConnection *conn)
 
    `at_once` is for a caller that waits for the answer: nats.c would hold the
    message up to a millisecond for others to join it. What the socket does
-   not take then is left to nats.c's thread. */
+   not take then is left to nats.c's thread.
+
+   Gives up with NATS_TIMEOUT at `by`, in nats_Now() milliseconds and -1 for
+   never, or with `*stopped` set to why: the message is then left out. */
 static natsStatus
 nats_put (struct dp_ctx *ctx, const char *subj, const char *reply,
-          const void *buf, int n, int at_once, int *stopped)
+          const void *buf, int n, int at_once, int64_t by, int *stopped)
 {
   natsConnection *conn = (natsConnection *)ctx->nats.conn;
   const int need = n + (int)strlen (subj) + (reply ? (int)strlen (reply) : 0)
@@ -1047,7 +1107,15 @@ nats_put (struct dp_ctx *ctx, const char *subj, const char *reply,
           natsMutex_Unlock (conn->mu);
           if (room)
             return s;
-          (void)nats_wait_writable (fd, (int)dp_wait_slice_ms ());
+          int64_t slice = dp_wait_slice_ms ();
+          if (by >= 0)
+            {
+              const int64_t left = by - nats_Now ();
+              if (left <= 0)
+                return NATS_TIMEOUT;
+              slice = left < slice ? left : slice;
+            }
+          (void)nats_wait_writable (fd, (int)slice);
         }
       else if (++tries < 1000) /* a write that the socket takes is short */
         {
@@ -1060,12 +1128,17 @@ nats_put (struct dp_ctx *ctx, const char *subj, const char *reply,
       if (now - asked < (uint64_t)dp_wait_slice_ms () * 1000000u)
         continue;
       asked = now;
-      if (nats_wait_ends (ctx, grace))
-        {
-          *stopped = 1;
-          return NATS_OK;
-        }
+      if ((*stopped = nats_wait_ends (ctx, grace)) != DP_OK)
+        return NATS_OK;
     }
+}
+
+/* An address of its own for the answer to the next message. */
+static void
+nats_reply_address (struct dp_ctx *ctx, char reply[NATS_REPLY_MAX])
+{
+  (void)snprintf (reply, NATS_REPLY_MAX, "%s.%llu", ctx->nats.inbox,
+                  (unsigned long long)++ctx->nats.asked);
 }
 
 /* Publish to the work queue and wait for the server to say it is stored,
@@ -1078,9 +1151,8 @@ nats_push (struct dp_ctx *ctx, const char *subj, const void *buf, int n,
 {
   const uint64_t grace = nats_grace (ctx);
   char           reply[NATS_REPLY_MAX];
-  (void)snprintf (reply, sizeof (reply), "%s.%llu", ctx->nats.inbox,
-                  (unsigned long long)++ctx->nats.asked);
-  natsStatus s = nats_put (ctx, subj, reply, buf, n, 1, stopped);
+  nats_reply_address (ctx, reply);
+  natsStatus s = nats_put (ctx, subj, reply, buf, n, 1, -1, stopped);
   if (*stopped)
     return s;
   const int64_t deadline = nats_Now () + NATS_ACK_MS;
@@ -1104,11 +1176,8 @@ nats_push (struct dp_ctx *ctx, const char *subj, const void *buf, int n,
       else if (s == NATS_TIMEOUT)
         {
           s = NATS_OK;
-          if (nats_wait_ends (ctx, grace))
-            {
-              *stopped = 1;
-              return s;
-            }
+          if ((*stopped = nats_wait_ends (ctx, grace)) != DP_OK)
+            return s;
         }
     }
   return s;
@@ -1128,8 +1197,8 @@ nats_flushed (struct dp_ctx *ctx, natsStatus s)
 static int
 nats_flush_job (struct dp_ctx *ctx, int timeout_ms)
 {
-  return nats_flushed (ctx, natsConnection_FlushTimeout (
-                                (natsConnection *)ctx->nats.conn, timeout_ms));
+  return nats_flushed (
+      ctx, nats_ping ((natsConnection *)ctx->nats.conn, timeout_ms));
 }
 
 /* What a socket takes at once when poll() says that it takes more. macOS says
@@ -1144,15 +1213,16 @@ nats_flush_job (struct dp_ctx *ctx, int timeout_ms)
    connection's buffer, which is written out first when it is more than
    NATS_SURE_ROOM. A small message leaves with its PING in one write, which
    wakes the server once: a round trip is a fifth longer with two. Only an
-   answer that is late is waited for aside. */
+   answer that is late is waited for aside. `ms` is the most it takes. */
 static int
-nats_confirm (struct dp_ctx *ctx)
+nats_confirm (struct dp_ctx *ctx, int ms)
 {
   natsConnection *conn  = (natsConnection *)ctx->nats.conn;
   const uint64_t  grace = nats_grace (ctx);
+  const int64_t   by    = nats_Now () + ms;
   const int       slice = (int)dp_wait_slice_ms ();
   int             clear = 0;
-  if (slice < NATS_FLUSH_MS && natsMutex_TryLock (conn->mu))
+  if (natsMutex_TryLock (conn->mu))
     {
       const int fits = conn->bw
                        && natsBuf_Len (conn->bw) + (int)sizeof "PING\r\n"
@@ -1163,14 +1233,85 @@ nats_confirm (struct dp_ctx *ctx)
     }
   if (clear)
     {
-      const natsStatus s = natsConnection_FlushTimeout (conn, slice);
-      if (s != NATS_TIMEOUT)
+      const natsStatus s    = nats_ping (conn, slice < ms ? slice : ms);
+      const int64_t    left = by - nats_Now ();
+      if (s != NATS_TIMEOUT || left <= 0)
         return nats_flushed (ctx, s);
-      if (nats_wait_ends (ctx, grace))
-        return DP_ERR_INTERRUPTED;
+      const int stop = nats_wait_ends (ctx, grace);
+      if (stop != DP_OK)
+        return stop;
+      ms = (int)left;
     }
-  const int rc = nats_aside (ctx, nats_flush_job, NATS_FLUSH_MS);
+  return nats_aside (ctx, nats_flush_job, ms);
+}
+
+/* The same for a send, where a server that does not answer is an error. */
+static int
+nats_confirm_send (struct dp_ctx *ctx)
+{
+  const int rc = nats_confirm (ctx, NATS_FLUSH_MS);
   return rc == DP_ERR_TIMEOUT ? DP_ERR_SEND : rc;
+}
+
+/* How long a receive waits before it asks again where nobody replies: a
+   Replier that starts has the request within a tenth of a second, which a
+   person takes for at once. */
+#define NATS_ASK_AGAIN_MS 100
+
+/* Publish the request that is kept, by nats_put()'s `by`. The answer comes to
+   an address of this attempt's own, so a refusal that is late, of an earlier
+   attempt or request, is never taken for this one's. */
+static natsStatus
+nats_ask (struct dp_ctx *ctx, int64_t by, int *stopped)
+{
+  char reply[NATS_REPLY_MAX];
+  nats_reply_address (ctx, reply);
+  const natsStatus s = nats_put (ctx, ctx->nats.base, reply, ctx->nats.ask,
+                                 (int)ctx->nats.ask_len, 0, by, stopped);
+  if (s == NATS_OK && *stopped == DP_OK)
+    {
+      ctx->nats.ask_open    = 1;
+      ctx->nats.ask_sure    = 0;
+      ctx->nats.ask_refused = 0;
+      ctx->nats.ask_by      = 0;
+    }
+  return s;
+}
+
+/* Keep the request a send was given, in place of the one before. */
+static int
+nats_keep (struct dp_ctx *ctx, const void *buf, size_t n)
+{
+  if (n > ctx->nats.ask_cap)
+    {
+      char *more = (char *)dp_reallocn (ctx->nats.ask, n, 1);
+      if (!more)
+        return DP_ERR_MEMORY;
+      ctx->nats.ask     = more;
+      ctx->nats.ask_cap = n;
+    }
+  if (n)
+    memcpy (ctx->nats.ask, buf, n);
+  ctx->nats.ask_len  = n;
+  ctx->nats.ask_open = ctx->nats.ask_refused = ctx->nats.ask_nobody = 0;
+  return DP_OK;
+}
+
+/* What a publish that nothing confirms returns. */
+static int
+nats_put_failed (struct dp_ctx *ctx, natsStatus s, int stopped)
+{
+  if (stopped != DP_OK)
+    return stopped;
+  if (s == NATS_DRAINING || s == NATS_CONNECTION_CLOSED
+      || s == NATS_INVALID_SUBSCRIPTION) /* a push that a drain overtook */
+    return DP_ERR_CLOSED; /* a state the caller chose, not a failure */
+  if (s == NATS_OK)
+    return DP_OK;
+  if (!atomic_load (
+          &ctx->failed)) /* else the server's own words: nats_is_ack() */
+    nats_note_error (ctx, s);
+  return DP_ERR_SEND;
 }
 
 /* Publish one prebuilt buffer to the role's subject.  typestr is the sample
@@ -1188,7 +1329,7 @@ nats_publish (struct dp_ctx *ctx, const char *typestr, const void *buf,
               size_t len)
 {
   natsStatus s;
-  int        stopped = 0;
+  int        stopped = DP_OK;
 
   if (atomic_load (&ctx->failed))
     nats_set_error (ctx, ""); /* a stale detail must not read as this one */
@@ -1203,21 +1344,26 @@ nats_publish (struct dp_ctx *ctx, const char *typestr, const void *buf,
         char subj[640];
         (void)snprintf (subj, sizeof (subj), "iq.%s.%s", ctx->nats.base,
                         typestr);
-        s = nats_put (ctx, subj, NULL, buf, n, 0, &stopped);
+        s = nats_put (ctx, subj, NULL, buf, n, 0, -1, &stopped);
         break;
       }
     case DP_ROLE_REQ:
-      s = nats_put (ctx, ctx->nats.base, (const char *)ctx->nats.inbox, buf, n,
-                    0, &stopped);
-      if (s == NATS_OK && !stopped) /* push the request out now */
-        return nats_confirm (ctx);
+      if (nats_keep (ctx, buf, len) != DP_OK)
+        return DP_ERR_MEMORY;
+      s = nats_ask (ctx, -1, &stopped);
+      if (s == NATS_OK && stopped == DP_OK) /* push the request out now */
+        {
+          const int rc       = nats_confirm_send (ctx);
+          ctx->nats.ask_sure = rc == DP_OK;
+          return rc;
+        }
       break;
     case DP_ROLE_REP:
       if (!ctx->nats.last_reply)
         return DP_ERR_SEND; /* no request to answer */
-      s = nats_put (ctx, ctx->nats.last_reply, NULL, buf, n, 0, &stopped);
-      if (s == NATS_OK && !stopped)
-        return nats_confirm (ctx);
+      s = nats_put (ctx, ctx->nats.last_reply, NULL, buf, n, 0, -1, &stopped);
+      if (s == NATS_OK && stopped == DP_OK)
+        return nats_confirm_send (ctx);
       break;
     case DP_ROLE_PUSH:
       {
@@ -1234,17 +1380,7 @@ nats_publish (struct dp_ctx *ctx, const char *typestr, const void *buf,
       return DP_ERR_INVALID; /* SUB/PULL cannot send */
     }
 
-  if (stopped)
-    return DP_ERR_INTERRUPTED;
-  if (s == NATS_DRAINING || s == NATS_CONNECTION_CLOSED
-      || s == NATS_INVALID_SUBSCRIPTION) /* a push that a drain overtook */
-    return DP_ERR_CLOSED; /* a state the caller chose, not a failure */
-  if (s == NATS_OK)
-    return DP_OK;
-  if (!atomic_load (
-          &ctx->failed)) /* else the server's own words: nats_is_ack() */
-    nats_note_error (ctx, s);
-  return DP_ERR_SEND;
+  return nats_put_failed (ctx, s, stopped);
 }
 
 /* The subject's trailing token: the frame's own format, so a consumer can
@@ -1484,12 +1620,28 @@ nats_wait_next (nats_wait_t *w)
 static int
 nats_stop (struct dp_ctx *ctx)
 {
-  dp_mutex_lock (&ctx->life_mu);
-  int closed = ctx->closed;
-  dp_mutex_unlock (&ctx->life_mu);
-  if (closed)
+  if (nats_is_closed (ctx))
     return DP_ERR_CLOSED;
   return dp_interrupted () ? DP_ERR_INTERRUPTED : DP_OK;
+}
+
+/* A receive's time is up: say so if it was for want of the server or of a
+   Replier, and leave no older detail behind if not. */
+static int
+nats_timed_out (struct dp_ctx *ctx)
+{
+  char text[sizeof ctx->last_error] = "";
+  if (ctx->nats.ask_open && nats_is_gone (ctx, NATS_TIMEOUT))
+    {
+      nats_note_error (ctx, NATS_TIMEOUT);
+      return DP_ERR_TIMEOUT;
+    }
+  if (ctx->nats.ask_nobody)
+    (void)snprintf (text, sizeof text, "nobody replies on %s/%s",
+                    ctx->nats.url, ctx->nats.base);
+  if (text[0] || atomic_load (&ctx->failed))
+    nats_set_error (ctx, text);
+  return DP_ERR_TIMEOUT;
 }
 
 /* Pull one message from the durable JetStream consumer (batch of 1).  The
@@ -1515,7 +1667,7 @@ nats_pull_fetch (struct dp_ctx *ctx, natsMsg **out, nats_wait_t *w)
     {
       int64_t slice = nats_wait_next (w);
       if (slice < 0)
-        return DP_ERR_TIMEOUT;
+        return nats_timed_out (ctx);
 
       s = natsSubscription_Fetch (&list, sub, 1, slice, NULL);
       if (s != NATS_TIMEOUT)
@@ -1537,6 +1689,96 @@ nats_pull_fetch (struct dp_ctx *ctx, natsMsg **out, nats_wait_t *w)
   list.Msgs[0] = NULL;         /* keep this message alive */
   natsMsgList_Destroy (&list); /* frees the array; NULL slot is a no-op */
   return DP_OK;
+}
+
+/* How long the server is waited for: what a send gives it, or what is left of
+   the receive's own time. `by` is the end of the first. */
+static int
+nats_left_ms (const nats_wait_t *w, int64_t by)
+{
+  const int64_t end  = w->deadline >= 0 && w->deadline < by ? w->deadline : by;
+  const int64_t left = end - nats_Now ();
+  return left < 1 ? 1 : (int)left;
+}
+
+/* Send the request again that the server said nobody has. Only its "no
+   responders" leads here, never a silence: a Replier that took the request may
+   have carried it out. */
+static int
+nats_ask_again (struct dp_ctx *ctx, const nats_wait_t *w)
+{
+  const int64_t by      = nats_Now () + NATS_FLUSH_MS;
+  int           stopped = DP_OK;
+  natsStatus s = nats_ask (ctx, nats_Now () + nats_left_ms (w, by), &stopped);
+  if (s == NATS_TIMEOUT && nats_Now () < by)
+    return DP_OK; /* the receive's time is up, and it says so itself */
+  const int rc = nats_put_failed (ctx, s, stopped);
+  return rc == DP_ERR_SEND ? DP_ERR_RECV : rc;
+}
+
+/* See to it that the server has read the request. With that, its answer is in
+   the inbox if nobody has the request. A connection that drops is no reason to
+   stop: it comes back, or the server is gone once its time is up. */
+static int
+nats_ask_sure (struct dp_ctx *ctx, nats_wait_t *w)
+{
+  if (!ctx->nats.ask_by)
+    ctx->nats.ask_by = nats_Now () + NATS_FLUSH_MS;
+  const int rc = nats_confirm (ctx, nats_left_ms (w, ctx->nats.ask_by));
+  w->polled    = 0; /* read the inbox, however late it is */
+  if (rc == DP_ERR_CLOSED || rc == DP_ERR_INTERRUPTED)
+    return rc;
+  ctx->nats.ask_sure = rc == DP_OK;
+  if (rc == DP_OK || nats_Now () < ctx->nats.ask_by)
+    return DP_OK;
+  ctx->nats.ask_by = 0; /* the next receive waits afresh */
+  return DP_ERR_RECV;
+}
+
+/* natsSubscription_NextMsg() for replies, which also tells which message it is
+   the answer to, 0 for none: nats.c takes a refusal apart and gives no address
+   with it. So this waits, and reads the address while it is queued; nothing
+   else takes messages from there. One that is queued just after the time is up
+   stays for the next look: taken here, it would have no address, and a refusal
+   would be lost, and the request with it. */
+static natsStatus
+nats_next_reply (natsSubscription *sub, natsMsg **out, int64_t ms,
+                 uint64_t *to)
+{
+  const int64_t by = nats_setTargetTime (ms);
+  natsStatus    s  = NATS_OK;
+  *to              = 0;
+  natsMutex_Lock (sub->mu);
+  while (!sub->ownDispatcher.queue.head && !sub->closed && !sub->draining
+         && s != NATS_TIMEOUT)
+    s = natsCondition_AbsoluteTimedWait (sub->ownDispatcher.cond, sub->mu, by);
+  if (sub->ownDispatcher.queue.head)
+    {
+      const char *dot = strrchr (sub->ownDispatcher.queue.head->subject, '.');
+      *to             = dot ? strtoull (dot + 1, NULL, 10) : 0;
+    }
+  const int none = s == NATS_TIMEOUT && !sub->ownDispatcher.queue.head;
+  natsMutex_Unlock (sub->mu);
+  return none ? NATS_TIMEOUT : natsSubscription_NextMsg (out, sub, 0);
+}
+
+/* What the answer `s` to message `to` means for the request that is kept. */
+static void
+nats_ask_heard (struct dp_ctx *ctx, natsStatus s, uint64_t to)
+{
+  if (!ctx->nats.ask_open)
+    return;
+  if (s == NATS_TIMEOUT && ctx->nats.ask_sure && !ctx->nats.ask_refused)
+    ctx->nats.ask_nobody = 0; /* not refused: a Replier has it */
+  if (to != ctx->nats.asked)
+    return;
+  if (s == NATS_OK)
+    ctx->nats.ask_open = ctx->nats.ask_refused = ctx->nats.ask_nobody = 0;
+  else if (s == NATS_NO_RESPONDERS)
+    {
+      ctx->nats.ask_refused = ctx->nats.ask_nobody = 1;
+      ctx->nats.ask_at = nats_Now () + NATS_ASK_AGAIN_MS;
+    }
 }
 
 /* Block for the next message until the receive's deadline (`w`, from
@@ -1569,19 +1811,41 @@ nats_next (struct dp_ctx *ctx, natsMsg **out, nats_wait_t *w)
     {
       int64_t slice = nats_wait_next (w);
       if (slice < 0)
-        return DP_ERR_TIMEOUT;
+        return nats_timed_out (ctx);
 
-      natsStatus s = natsSubscription_NextMsg (out, sub, slice);
-      if (s == NATS_NO_RESPONDERS) /* the server's answer to a request */
+      if (ctx->nats.ask_refused)
         {
-          char text[sizeof ctx->last_error];
-          (void)snprintf (text, sizeof text,
-                          "nobody replies on %s/%s: start the Replier first, "
-                          "then send again",
-                          ctx->nats.url, ctx->nats.base);
-          nats_set_error (ctx, text);
-          return DP_ERR_NO_REPLIER;
+          const int64_t pause = ctx->nats.ask_at - nats_Now ();
+          if (pause <= 0)
+            {
+              const int rc = nats_ask_again (ctx, w);
+              if (rc != DP_OK)
+                return rc;
+              continue;
+            }
+          slice = pause < slice ? pause : slice;
         }
+      else if (ctx->nats.ask_open && !ctx->nats.ask_sure)
+        {
+          const int rc = nats_ask_sure (ctx, w);
+          if (rc != DP_OK)
+            return rc;
+          slice = nats_wait_next (w);
+        }
+
+      natsStatus s;
+      if (ctx->nats.role == DP_ROLE_REQ)
+        {
+          uint64_t to;
+          s = nats_next_reply (sub, out, slice, &to);
+          nats_ask_heard (ctx, s, to);
+          if (s == NATS_NO_RESPONDERS)
+            continue;
+          if (s == NATS_OK && atomic_load (&ctx->failed))
+            nats_set_error (ctx, "");
+        }
+      else
+        s = natsSubscription_NextMsg (out, sub, slice);
       if (s != NATS_TIMEOUT)
         return (s == NATS_OK) ? DP_OK : DP_ERR_RECV;
 

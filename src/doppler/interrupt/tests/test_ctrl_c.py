@@ -184,6 +184,10 @@ CASES: dict[str, tuple[str, str]] = {
         "r = Replier(direct); s = Requester(direct, CF32); s.send(x)",
         "s.recv()",
     ),
+    "Requester.recv, nobody replies": (
+        "s = Requester(direct, CF32); s.send(x)",
+        "s.recv()",
+    ),
     "Publisher.send": (
         "p = Publisher(via, CF32); relay.stall()",
         "while True: p.send(x)",
@@ -857,9 +861,57 @@ def test_the_demo_when_its_reader_ends(face, tmp_path):
 def test_the_demo_says_what_is_missing(face, tmp_path):
     said = _refusal(_demo(face, "follow"), tmp_path)
     assert "There is no recording yet: start `record` first." in said
-    if nats_available():
-        said = _refusal(_demo(face, "request"), tmp_path)
-        assert "Nobody replies: start `reply` first." in said
+
+
+@pytest.mark.examples
+@pytest.mark.examples_wallclock
+@pytest.mark.parametrize("face", ["Python", "C"])
+def test_the_demo_request_waits_for_a_reply(face, tmp_path):
+    """It starts first, and it lives on when `reply` ends and comes back."""
+    if not nats_available():
+        pytest.skip("no nats-server on 127.0.0.1:4222 (run `nats-server -js`)")
+    log = tmp_path / "said"
+
+    def start(mode, err):
+        return subprocess.Popen(
+            _demo(face, mode),
+            cwd=tmp_path,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=err,
+        )
+
+    def says(text, since):
+        for _ in range(1200):  # 60 s, for a slow machine
+            said = log.read_bytes()[since:]
+            assert asking.poll() is None, said
+            if text in said:
+                return
+            time.sleep(0.05)
+        pytest.fail(f"no {text!r} in {said[-300:]!r}")
+
+    with log.open("wb") as err:
+        asking = start("request", err)
+        replying = None
+        try:
+            for _ in range(3):
+                says(b"Waiting for `reply`.", log.stat().st_size)
+                replying = start("reply", subprocess.DEVNULL)
+                says(b"MSa/s", log.stat().st_size)
+                replying.kill()
+                replying.wait()
+        finally:
+            for demo in filter(None, (asking, replying)):
+                demo.kill()
+                demo.wait()
+    said, _, status = press_ctrl_c_at(
+        _demo(face, "request"),
+        "Press Ctrl+C to exit.",
+        after=2.0,
+        cwd=tmp_path,
+    )
+    assert status == 0, said
+    assert said.endswith("Waiting for `reply`.\nStopped.\n"), said
 
 
 @pytest.mark.examples

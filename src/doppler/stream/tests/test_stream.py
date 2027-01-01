@@ -27,6 +27,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
@@ -804,12 +805,45 @@ def test_requester_reply_timeout_raises():
 def test_a_request_nobody_replies_to_says_so():
     ep = _unique_endpoint()
     with Requester(ep, CF64) as req:
+        with pytest.raises(TimeoutError) as why:
+            req.recv(timeout_ms=50)  # nothing was asked
+        assert str(why.value) == "recv timeout"
         req.send(np.ones(4, dtype=np.complex128))
-        with pytest.raises(RuntimeError) as why:
-            req.recv(timeout_ms=5000)
-    assert str(why.value) == (
-        f"nobody replies on {ep}: start the Replier first, then send again"
-    )
+        with pytest.raises(TimeoutError) as why:
+            req.recv(timeout_ms=300)
+    assert str(why.value) == f"recv timeout: nobody replies on {ep}"
+
+
+def test_a_request_waits_for_a_replier():
+    """It starts first, lives on when the Replier ends, and is heard once."""
+    ep = _unique_endpoint()
+    x = np.arange(4, dtype=np.complex128)
+    with Requester(ep, CF64) as req, ThreadPoolExecutor(1) as aside:
+        for k in range(1, 3):
+            req.send(k * x)
+            reply = aside.submit(req.recv)
+            time.sleep(0.3)
+            assert not reply.done(), reply.exception()
+            with Replier(ep, CF64) as rep:
+                asked, _ = rep.recv(timeout_ms=5000)
+                np.testing.assert_array_equal(asked, k * x)
+                with pytest.raises(TimeoutError):
+                    rep.recv(timeout_ms=300)
+                rep.send(-asked)
+                got, _ = reply.result(timeout=10)
+            np.testing.assert_array_equal(got, -k * x)
+
+
+def test_close_ends_a_request_nobody_replies_to():
+    with ThreadPoolExecutor(1) as aside:
+        req = Requester(_unique_endpoint(), CF64)
+        req.send(np.ones(4, dtype=np.complex128))
+        reply = aside.submit(req.recv)
+        time.sleep(0.3)
+        assert not reply.done(), reply.exception()
+        req.close()
+        with pytest.raises(RuntimeError):
+            reply.result(timeout=10)
 
 
 # ------------------------------------------------------------------ #

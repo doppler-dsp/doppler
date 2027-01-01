@@ -53,8 +53,6 @@
   (-10) 
 #define DP_ERR_UNSUPPORTED                                                    \
   (-11) 
-#define DP_ERR_NO_REPLIER                                                     \
-  (-12) 
 #if defined(__GNUC__) || defined(__clang__)
 #define DP_NODISCARD __attribute__ ((warn_unused_result))
 #else

@@ -154,8 +154,15 @@ with Requester("nats://127.0.0.1:4222/ctrl", CF64) as req:
     resp, header = req.recv()
 ```
 
-Start the `Replier` first. A request that nobody replies to makes `recv()` raise
-a `RuntimeError` at once that says so; send again once the `Replier` is up.
+Start them in any order. `recv()` waits until somebody replies, and a `Replier`
+that starts later still gets the request, never twice. With `timeout_ms` it
+raises `TimeoutError` instead, which says so if nobody replies. If the server is
+gone or does not answer, `recv()` waits 10 s for it, then raises `RuntimeError`.
+Ctrl+C ends each of these waits at once.
+
+**Without a limit, `recv()` can wait forever**: if the `Replier` took the request
+and ended before it answered, or if the connection broke just while the request
+was under way. Give `timeout_ms`, and send again after it.
 
 ## Timestamps
 
@@ -167,8 +174,9 @@ against `header["timestamp_ns"]`.
 
 `close()` may be called while another thread is blocked in `recv()`, or is
 in the middle of a `send()`. It does not wait for that call. The `recv()`
-raises `RuntimeError` within about 100 ms (the interrupt latency), a `send()`
-or an `ack()` runs to its own end, and every later call on the socket raises.
+raises `RuntimeError` within about 100 ms (the interrupt latency). So does a
+`send()` that is waiting for the server, and its frame may not have arrived. An
+`ack()` runs to its own end, and every later call on the socket raises.
 
 `close()` sends what is still buffered and usually returns in milliseconds. If
 the server has stopped reading, it gives up after a second and warns with a

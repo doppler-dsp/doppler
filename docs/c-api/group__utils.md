@@ -172,13 +172,13 @@ const char * dp_ctx_last_error (
 **Parameters:**
 
 
-* `ctx` Any send-capable context. 
+* `ctx` Any context. 
 
 
 
 **Returns:**
 
-A NUL-terminated detail string, or "" when the last call succeeded or the backend offered nothing. Owned by `ctx` and valid until the next send on it; copy to keep. 
+A NUL-terminated detail string, or "" when the last call succeeded or the backend offered nothing. Owned by `ctx` and valid until the next call on it; copy to keep. 
 
 
 
@@ -245,7 +245,7 @@ Two threads can share a context: one blocked in a receive or a send, another tha
 
 
 
-* **Inside a call: safe on its own.** Every send, receive, ack, end of stream, flush, drain and [**dp\_ctx\_delete\_stream()**](group__utils.md#function-dp_ctx_delete_stream) holds the context while it runs. The destroy closes the context and returns without waiting for the call. A receive returns [**DP\_ERR\_CLOSED**](clib__common_8h.md#define-dp_err_closed) within about one interrupt latency ([**dp\_interrupt\_latency\_ms()**](dp__interrupt_8h.md#function-dp_interrupt_latency_ms), 100 ms by default). A frame it was already being handed is still delivered; if that was a Pull's, its ack is refused and the broker redelivers it. A send, an ack, a flush or a drain runs to its own end. Whichever finishes last frees the context, and returns that much later: up to the second [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) can take.
+* **Inside a call: safe on its own.** Every send, receive, ack, end of stream, flush, drain and [**dp\_ctx\_delete\_stream()**](group__utils.md#function-dp_ctx_delete_stream) holds the context while it runs. The destroy closes the context and returns without waiting for the call. A receive returns [**DP\_ERR\_CLOSED**](clib__common_8h.md#define-dp_err_closed) within about one interrupt latency ([**dp\_interrupt\_latency\_ms()**](dp__interrupt_8h.md#function-dp_interrupt_latency_ms), 100 ms by default). A frame it was already being handed is still delivered; if that was a Pull's, its ack is refused and the broker redelivers it. A send, a flush or a drain that is waiting for the server returns [**DP\_ERR\_CLOSED**](clib__common_8h.md#define-dp_err_closed) as soon, and what it was sending may not have arrived. An ack runs to its own end. Whichever finishes last frees the context, and returns that much later: up to the second [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) can take.
 * **Between two calls: it needs a hold.** A thread that will call again has only a pointer, which the destroy may have freed. Give that thread a hold BEFORE it can race the destroy; its next call then returns [**DP\_ERR\_CLOSED**](clib__common_8h.md#define-dp_err_closed) instead of reading freed memory.
 
 

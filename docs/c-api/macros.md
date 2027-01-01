@@ -17,7 +17,6 @@
 * **DP\_ERR\_INTERRUPTED** ([**clib\_common.h**](clib__common_8h.md))
 * **DP\_ERR\_INVALID** ([**clib\_common.h**](clib__common_8h.md))
 * **DP\_ERR\_MEMORY** ([**clib\_common.h**](clib__common_8h.md))
-* **DP\_ERR\_NO\_REPLIER** ([**clib\_common.h**](clib__common_8h.md))
 * **DP\_ERR\_RECV** ([**clib\_common.h**](clib__common_8h.md))
 * **DP\_ERR\_SEND** ([**clib\_common.h**](clib__common_8h.md))
 * **DP\_ERR\_TIMEOUT** ([**clib\_common.h**](clib__common_8h.md))

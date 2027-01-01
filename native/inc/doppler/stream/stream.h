@@ -868,6 +868,10 @@ extern "C"
 
   /**
    * @brief Send raw bytes as a request.
+   *
+   * The Requester keeps a copy until the reply is there or the next send
+   * replaces it: see dp_req_recv().
+   *
    * @param ctx  Requester context.
    * @param data Pointer to payload bytes.
    * @param size Byte count.
@@ -882,11 +886,28 @@ extern "C"
 
   /**
    * @brief Receive the reply to a previously sent request (zero-copy).
+   *
+   * Either side may start first. While the server says that nobody replies
+   * on the subject, this sends the request again every 100 ms, so a Replier
+   * that starts has it at once. It never arrives twice: a Replier that took
+   * the request and is silent is waited for and not asked again, for it may
+   * have carried the request out.
+   *
+   * dp_stream_interrupt(), Ctrl+C and a destroy on another thread end the
+   * wait as they end every other, also while the server hangs or is gone. A
+   * server that is gone or does not answer is waited for too: for 10 s, or
+   * until the time limit, if that is shorter. If it comes back in time, the
+   * wait goes on. But if the connection broke just while the request was
+   * under way, nobody knows whether it arrived, and it is not sent again. A
+   * receive without a limit can then wait forever. A time limit is the cure:
+   * send again after it.
+   *
    * @param ctx       Requester context.
    * @param[out] msg  Set to a zero-copy message handle.
    * @param[out] size Set to the reply byte count.
-   * @return DP_OK on success, DP_ERR_NO_REPLIER if nobody replies on the
-   *         subject, DP_ERR_TIMEOUT on timeout, negative on error.
+   * @return DP_OK on success, DP_ERR_TIMEOUT on timeout, negative on error.
+   *         After a timeout dp_ctx_last_error() says so if nobody replies.
+   *         The request is kept then, and the next receive goes on with it.
    */
   int dp_req_recv (dp_req_t *ctx, dp_msg_t **msg, size_t *size);
 
@@ -979,11 +1000,13 @@ extern "C"
 
   /**
    * @brief Receive a signal frame reply (zero-copy).
+   *
+   * Waits for a Replier to start, as dp_req_recv() does.
+   *
    * @param ctx         Requester context.
    * @param[out] msg    Set to a zero-copy message handle.
    * @param[out] header Set to the frame metadata.
-   * @return DP_OK on success, DP_ERR_NO_REPLIER if nobody replies on the
-   *         subject, DP_ERR_TIMEOUT on timeout, negative on error.
+   * @return DP_OK on success, DP_ERR_TIMEOUT on timeout, negative on error.
    */
   int dp_req_recv_signal (dp_req_t *ctx, dp_msg_t **msg, dp_header_t *header);
 
@@ -1310,10 +1333,10 @@ extern "C"
    * DP_ERR_SEND, so without this a caller sees "Send error" and has
    * nothing to act on.
    *
-   * @param ctx  Any send-capable context.
+   * @param ctx  Any context.
    * @return A NUL-terminated detail string, or "" when the last call
    *         succeeded or the backend offered nothing. Owned by @p ctx and
-   *         valid until the next send on it; copy to keep.
+   *         valid until the next call on it; copy to keep.
    */
   const char *dp_ctx_last_error (const dp_pub_t *ctx);
 
@@ -1331,9 +1354,11 @@ extern "C"
    *   about one interrupt latency (dp_interrupt_latency_ms(), 100 ms by
    *   default). A frame it was already being handed is still delivered; if
    *   that was a Pull's, its ack is refused and the broker redelivers it. A
-   *   send, an ack, a flush or a drain runs to its own end. Whichever
-   *   finishes last frees the context, and returns that much later: up to
-   *   the second dp_ctx_release() can take.
+   *   send, a flush or a drain that is waiting for the server returns @ref
+   *   DP_ERR_CLOSED as soon, and what it was sending may not have arrived.
+   *   An ack runs to its own end. Whichever finishes last frees the
+   *   context, and returns that much later: up to the second
+   *   dp_ctx_release() can take.
    * - **Between two calls: it needs a hold.** A thread that will call
    *   again has only a pointer, which the destroy may have freed. Give that
    *   thread a hold BEFORE it can race the destroy; its next call then

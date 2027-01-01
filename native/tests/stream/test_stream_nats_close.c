@@ -18,6 +18,7 @@
 
 /* For the signatures the wrappers stand in for. */
 #include <nats.h>
+#include <natsp.h>
 
 #include "doppler/dp_complex.h"
 #include "doppler/dp_interrupt.h"
@@ -33,6 +34,8 @@ static atomic_int destroyed; /* the destroy has returned                  */
 static atomic_int entering;  /* the other thread is about to make its call */
 static atomic_int finished;  /* ... and its call has returned             */
 static atomic_int parked;    /* ... it is inside nats.c, in its first wait */
+/* Set in the thread that receives: nats.c has threads that wait too. */
+static _Thread_local int receiving;
 
 /* Wait up to 20 s for a flag another thread sets; 0 if it never came. */
 static int
@@ -85,6 +88,7 @@ DP_THREAD_FN (receiver, arg)
 {
   receiver_t *r = (receiver_t *)arg;
   dp_header_t hdr;
+  receiving = 1;
   atomic_store (&entering, 1);
   r->rc = r->recv (r->ctx, &r->msg, &hdr);
   atomic_store (&finished, 1);
@@ -324,7 +328,7 @@ __wrap_natsConnection_Drain (natsConnection *nc)
   return __real_natsConnection_Drain (nc);
 }
 
-/* The other receives wait here: say that one has begun to. */
+/* A Subscriber and a Replier wait here: say that one has begun to. */
 natsStatus __real_natsSubscription_NextMsg (natsMsg         **msg,
                                             natsSubscription *sub,
                                             int64_t           timeout);
@@ -339,7 +343,23 @@ __wrap_natsSubscription_NextMsg (natsMsg **msg, natsSubscription *sub,
   return __real_natsSubscription_NextMsg (msg, sub, timeout);
 }
 
-/* So does a Pull, here; and this one is held AFTER the call, with a message
+/* A Requester waits for the next message itself, here. */
+natsStatus __real_natsCondition_AbsoluteTimedWait (natsCondition *cond,
+                                                   natsMutex     *mutex,
+                                                   int64_t        by);
+natsStatus __wrap_natsCondition_AbsoluteTimedWait (natsCondition *cond,
+                                                   natsMutex     *mutex,
+                                                   int64_t        by);
+natsStatus
+__wrap_natsCondition_AbsoluteTimedWait (natsCondition *cond, natsMutex *mutex,
+                                        int64_t by)
+{
+  if (receiving)
+    atomic_store (&parked, 1);
+  return __real_natsCondition_AbsoluteTimedWait (cond, mutex, by);
+}
+
+/* A Pull waits here; and this one is held AFTER the call, with a message
    already in hand. */
 natsStatus __real_natsSubscription_Fetch (natsMsgList      *list,
                                           natsSubscription *sub, int batch,

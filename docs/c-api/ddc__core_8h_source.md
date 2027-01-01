@@ -36,7 +36,6 @@ extern "C"
     dp_lo_state_t            *lo; 
     dp_RateConverter_state_t *rc; 
     bool narrow_pulse;
-    size_t consumed; 
   } dp_ddc_state_t;
 
 dp_ddc_state_t *dp_ddc_create(double norm_freq, double rate, int compensate);

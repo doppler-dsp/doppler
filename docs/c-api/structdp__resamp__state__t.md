@@ -154,7 +154,7 @@ size_t dp_resamp_state_t::consumed;
 
 
 
-Inputs the last block call took: execute(), execute\_ctrl() or execute\_ctrl\_pos(); per-call, not in the blob. 
+Inputs the last block call took, or SIZE\_MAX after a push: read it with [**dp\_resamp\_consumed()**](resamp__core_8h.md#function-dp_resamp_consumed). Per-call, not in the blob. 
 
 
         

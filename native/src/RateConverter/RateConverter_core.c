@@ -23,6 +23,7 @@
 #include "doppler/hbdecim/hbdecim_core.h"
 #include "doppler/nco/nco_core.h" /* the phase word, as the resampler makes it */
 #include "doppler/resamp/resamp_core.h"
+#include "doppler/resamp/resamp_private.h"
 #include "doppler/resample/resample_core.h" /* ciccompmf */
 #include "doppler/wfm/wfm_dsp.h" /* dp_wfm_rrc_h — the RRC formula's one home */
 
@@ -2071,12 +2072,9 @@ rc_resamp_exec_ctrl (dp_RateConverter_state_t *s, dp_resamp_state_t *r,
       oi += dp_resamp_execute_ctrl_push (r, v, rc_bound_ctrl (s, r, ctrl),
                                          out + oi, max_out - oi);
     }
-  /* The push form always takes its sample, so the index is the count. One
-     whose outputs do not all fit is loaded ahead of them, and they then come
-     from a filter that has moved on: with more loaded ahead than the next
-     output still waits for, one is owed. */
-  const int owes = r->ctrl_ahead > r->ctrl_debt;
-  s->consumed    = i == n_in && !owes ? whole : 0;
+  /* The push form always takes its sample, so the index is the count. An
+     output that had no room is dp_RateConverter_consumed()'s to see. */
+  s->consumed = i == n_in ? whole : 0;
   return oi;
 }
 
@@ -2149,6 +2147,10 @@ rc_push_impl (dp_RateConverter_state_t *s, float _Complex x, double ctrl,
 {
   if (n_pre)
     *n_pre = 0;
+  /* With no room the sample is dropped here, before any stage has it. One is
+     room enough for an integer stage, which gives one output at most, and
+     dp_RateConverter_consumed() sees what a resampler still owes. */
+  s->consumed = max_out != 0;
   if (s->n_stages == 0 || max_out == 0)
     return 0;
   int last = s->n_stages - 1;
@@ -2804,6 +2806,10 @@ dp_RateConverter_execute_max_out (dp_RateConverter_state_t *s, size_t x_len)
 size_t
 dp_RateConverter_consumed (const dp_RateConverter_state_t *s)
 {
+  const int last = s->n_stages - 1;
+  if (last >= 0 && s->stage_types[last] == DP_RC_STAGE_RESAMP
+      && dp__resamp_owes ((const dp_resamp_state_t *)s->stage_ptrs[last]))
+    return 0;
   return s->consumed;
 }
 

@@ -1126,6 +1126,107 @@ DP_CONSUMED_TWIN_TEST (test_consumed_against_a_twin, dp_ddc, float _Complex,
                        dp_ddc_execute_max_out, dp_ddc_execute_ctrl_max_out,
                        0.0625, 1.4, 0.02, 2.7)
 
+/* `_consumed()` after any mix of calls. Sabotage: dp__resamp_owes() answers 0;
+   a push does not set the count; a push without room sets 1. */
+static void *
+mix_create (double rate, int matched)
+{
+  if (matched)
+    return dp_ddc_create_matched (0.1, rate, DP_RC_PULSE_RRC, 0.35, 8, 4.0,
+                                  256);
+  return dp_ddc_create (0.1, rate, 0);
+}
+static size_t
+mix_call (void *s, int kind, const void *in, size_t n, double c,
+          float _Complex *y, size_t room)
+{
+  const float _Complex *x = in;
+  float _Complex dy[16], tap[2];
+  uint32_t arm[16];
+  double   cu[16];
+  int      m[2];
+  (void)dy, (void)tap, (void)arm, (void)cu, (void)m;
+  switch (kind)
+    {
+    case 0:
+      return dp_ddc_execute (s, x, n, y, room);
+    case 1:
+      return dp_ddc_execute_ctrl (s, x, n, c, 0.0, y, room);
+    case 2:
+      return dp_ddc_execute_ctrl_push (s, *x, c, 0.0, y, room);
+    case 3:
+      return dp_ddc_execute_ctrl_push_tap (s, *x, c, 0.0, y, room, tap, m);
+    case 4:
+      return dp_ddc_execute_ctrl_push_tap2 (s, *x, c, 0.0, y, room, tap, m,
+                                            tap + 1, m + 1);
+    default:
+      return dp_ddc_execute_ctrl_push_pair (s, *x, c, 0.0, y, dy, arm, cu,
+                                            room, tap, m, tap + 1, m + 1);
+    }
+}
+static size_t
+mix_room (void *s, int kind, size_t n, double c)
+{
+  if (kind == 0)
+    return dp_ddc_execute_max_out (s, n);
+  if (kind == 1)
+    return dp_ddc_execute_ctrl_max_out (s, n, c);
+  return dp_ddc_execute_ctrl_push_max_out (s, c);
+}
+static void
+mix_destroy (void *s)
+{
+  dp_ddc_destroy (s);
+}
+static size_t
+mix_consumed (const void *s)
+{
+  return dp_ddc_consumed (s);
+}
+static void
+mix_reset (void *s)
+{
+  dp_ddc_reset (s);
+}
+static size_t
+mix_state_bytes (const void *s)
+{
+  return dp_ddc_state_bytes (s);
+}
+static void
+mix_get_state (const void *s, void *blob)
+{
+  dp_ddc_get_state (s, blob);
+}
+static int
+mix_set_state (void *s, const void *blob)
+{
+  return dp_ddc_set_state (s, blob);
+}
+static void
+test_consumed_after_any_call (void)
+{
+  static const dp_consumed_ops_t ops = { "dp_ddc",
+                                         mix_create,
+                                         mix_destroy,
+                                         mix_call,
+                                         mix_room,
+                                         mix_consumed,
+                                         mix_reset,
+                                         mix_state_bytes,
+                                         mix_get_state,
+                                         mix_set_state,
+                                         2,
+                                         6,
+                                         0,
+                                         0,
+                                         0.0625,
+                                         1.4,
+                                         0.02,
+                                         2.7 };
+  dp_consumed_mix_test (&ops);
+}
+
 int
 main (void)
 {
@@ -1141,6 +1242,7 @@ main (void)
   test_flavors_and_invalid_params ();
   test_consumed_says_what_was_lost ();
   test_consumed_against_a_twin ();
+  test_consumed_after_any_call ();
   test_freq_port_is_the_lo_axis ();
   test_push_equals_block ();
   test_matched_recovers_symbols ();

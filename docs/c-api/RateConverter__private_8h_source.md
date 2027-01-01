@@ -22,6 +22,12 @@ extern "C"
 {
 #endif
 
+static inline void
+dp__RateConverter_set_consumed (dp_RateConverter_state_t *s, size_t consumed)
+{
+  s->consumed = consumed;
+}
+
 double dp_RateConverter_get_lone_eye (const dp_RateConverter_state_t *s);
 
 int dp_RateConverter_output_model (const dp_RateConverter_state_t *s,

@@ -25,6 +25,23 @@ extern "C"
 #endif
 
 /**
+ * @brief Say what dp_RateConverter_consumed() answers, for an owner whose
+ *        call ended before the converter's.
+ *
+ * A down-converter answers with its cascade's count. A call that had no
+ * memory for its mix has lost the block (0), and one whose sample the
+ * halfband holds has lost nothing (1), and the cascade saw neither.
+ *
+ * @param s         Must be non-NULL.
+ * @param consumed  The answer.
+ */
+static inline void
+dp__RateConverter_set_consumed (dp_RateConverter_state_t *s, size_t consumed)
+{
+  s->consumed = consumed;
+}
+
+/**
  * @brief dp_RateConverter_get_data_eye() for a lone symbol: the same sum
  *        with no neighbor.
  *

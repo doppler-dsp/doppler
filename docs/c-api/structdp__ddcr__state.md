@@ -108,7 +108,7 @@ size_t dp_ddcr_state::consumed;
 
 
 
-The last block call's length when all of it was taken, else 0; [**dp\_ddcr\_consumed()**](ddcr__core_8h.md#function-dp_ddcr_consumed). Not in the blob: it describes a call, not the signal. 
+The last call's length, 1 for a push: what [**dp\_ddcr\_consumed()**](ddcr__core_8h.md#function-dp_ddcr_consumed) answers unless the cascade lost some of it. Not in the blob: it describes a call, not the signal. 
 
 
         

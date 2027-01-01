@@ -281,9 +281,9 @@ it again. Call `reset()` and go on with the next block, as at the start of a
 stream. If memory did not run out, please
 [report it](https://github.com/doppler-dsp/doppler/issues).
 
-A C program asks after each block: `dp_RateConverter_consumed()`,
-`dp_ddc_consumed()` and `dp_ddcr_consumed()` return the block's length, or 0
-when something of it was lost. Give `out` the room the size call says and it
+A C program asks after each call: `dp_RateConverter_consumed()`,
+`dp_ddc_consumed()` and `dp_ddcr_consumed()` return the block's length, 1 for
+a push of one sample, or 0 when something was lost. Give `out` the room the size call says and it
 has enough.
 
 ## `HalfbandDecimator` — fixed 2:1 decimation

@@ -74,7 +74,7 @@ _Optimal-speed rate conversion cascade._ [More...](#detailed-description)
 |  double | [**dp\_RateConverter\_agc\_gain\_db**](#function-dp_rateconverter_agc_gain_db) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Gain the pre-terminal AGC last applied, in dB; 0.0 when off._  |
 |  double | [**dp\_RateConverter\_agc\_ref\_db**](#function-dp_rateconverter_agc_ref_db) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The pre-terminal AGC's reference level, in dB._  |
 |  size\_t | [**dp\_RateConverter\_bank\_shape\_value**](#function-dp_rateconverter_bank_shape_value) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, size\_t i) <br>_Element_ `i` _of the bank shape: 0 -&gt; num\_phases, 1 -&gt; num\_taps._ |
-|  size\_t | [**dp\_RateConverter\_consumed**](#function-dp_rateconverter_consumed) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Whether the last block call took its whole block._  |
+|  size\_t | [**dp\_RateConverter\_consumed**](#function-dp_rateconverter_consumed) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_Whether the last call took all it was given._  |
 |  size\_t | [**dp\_RateConverter\_convert**](#function-dp_rateconverter_convert) (double rate, int compensate, const float \_Complex \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out) <br>_One-shot rate conversion — no persistent state required._  |
 |  [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* | [**dp\_RateConverter\_create**](#function-dp_rateconverter_create) (double rate, int compensate) <br>_Create a rate converter for the given output/input rate ratio. Selects the cheapest cascade of CIC, HalfbandDecimator, and/or polyphase Resampler stages at construction time (see file header for the selection table). Setting compensate=1 appends a closed-form Molnar-Vucic CIC droop-compensating FIR after any CIC stage, which improves passband flatness at the cost of one extra FIR stage. Threads: execute(), execute\_ctrl() and execute\_ctrl\_push() release the Python GIL, so independent instances run in parallel from Python threads. One instance is NOT safe to share between threads: two concurrent calls on it race on its filter state. Use one instance per thread (just-makeit#3073 tracks refusing a concurrent call instead)._  |
 |  [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* | [**dp\_RateConverter\_create\_matched**](#function-dp_rateconverter_create_matched) (double rate, int compensate, int pulse, double beta, size\_t span, double pulse\_sps, size\_t num\_phases) <br>_Create a rate converter whose terminal stage IS a matched filter, on the sampled arms._  |
@@ -351,7 +351,7 @@ The requested dimension of the terminal bank, or 0 when there is none.
 
 ### function dp\_RateConverter\_consumed 
 
-_Whether the last block call took its whole block._ 
+_Whether the last call took all it was given._ 
 ```C++
 size_t dp_RateConverter_consumed (
     const dp_RateConverter_state_t * s
@@ -360,7 +360,7 @@ size_t dp_RateConverter_consumed (
 
 
 
-Answers for the last [**dp\_RateConverter\_execute()**](RateConverter__core_8h.md#function-dp_rateconverter_execute) or [**dp\_RateConverter\_execute\_ctrl()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl). 0 means that input or outputs of the block were lost, because `out` was full or a buffer could not be allocated. The converter has taken part of the block by then, so the block cannot be offered again: call [**dp\_RateConverter\_reset()**](RateConverter__core_8h.md#function-dp_rateconverter_reset) before going on. Room from [**dp\_RateConverter\_execute\_max\_out()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_max_out), or [**dp\_RateConverter\_execute\_ctrl\_max\_out()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_max_out) for the steered call, avoids it.
+Answers for the last [**dp\_RateConverter\_execute()**](RateConverter__core_8h.md#function-dp_rateconverter_execute) or [**dp\_RateConverter\_execute\_ctrl()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl), and for the last push, in any form, whose length is 1. 0 means that input or outputs of the block were lost, because `out` was full or a buffer could not be allocated. The converter has taken part of the block by then, so the block cannot be offered again: call [**dp\_RateConverter\_reset()**](RateConverter__core_8h.md#function-dp_rateconverter_reset) before going on. Until then this can stay 0, also after a call that lost nothing itself. An empty block has nothing to lose and answers its length, 0. Room from [**dp\_RateConverter\_execute\_max\_out()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_max_out), [**dp\_RateConverter\_execute\_ctrl\_max\_out()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_max_out) for the steered call or [**dp\_RateConverter\_execute\_ctrl\_push\_max\_out()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_max_out) for a push avoids a loss.
 
 
 
@@ -374,7 +374,7 @@ Answers for the last [**dp\_RateConverter\_execute()**](RateConverter__core_8h.m
 
 **Returns:**
 
-The block's length when nothing of it was lost, else 0. 
+The block's length, 1 for a push, when nothing was lost, else 0. 
 
 
 

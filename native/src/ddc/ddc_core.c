@@ -68,7 +68,6 @@ ddc_ddc_new (double norm_freq, double rate, int compensate, int pulse,
      this feeds: lock statistic -0.34 at 2 against +0.95 at 4). The RRC
      spans many symbols and is unaffected. */
   s->narrow_pulse = (pulse == DP_RC_PULSE_IANDD && pulse_sps < 4.0);
-  s->consumed     = 0;
   return s;
 }
 
@@ -165,7 +164,7 @@ dp_ddc_execute_max_out (dp_ddc_state_t *s, size_t x_len)
 size_t
 dp_ddc_consumed (const dp_ddc_state_t *s)
 {
-  return s->consumed;
+  return dp_RateConverter_consumed (s->rc);
 }
 
 /* The carrier mix multiplies every sample by the same scalar code in every
@@ -177,7 +176,8 @@ size_t
 dp_ddc_execute (dp_ddc_state_t *s, const float _Complex *in, size_t n_in,
                 float _Complex *out, size_t max_out)
 {
-  s->consumed = 0; /* until it is converted: the whole block is lost */
+  /* Until it is converted: the whole block is lost. */
+  dp__RateConverter_set_consumed (s->rc, 0);
   if (n_in == 0)
     return 0;
 
@@ -192,7 +192,6 @@ dp_ddc_execute (dp_ddc_state_t *s, const float _Complex *in, size_t n_in,
     mix[i] = in[i] * mix[i];
 
   size_t nout = dp_RateConverter_execute (s->rc, mix, n_in, out, max_out);
-  s->consumed = dp_RateConverter_consumed (s->rc);
   free (mix);
   return nout;
 }
@@ -214,7 +213,8 @@ dp_ddc_execute_ctrl (dp_ddc_state_t *s, const float _Complex *in, size_t n_in,
                      double rate_ctrl, double freq_ctrl, float _Complex *out,
                      size_t max_out)
 {
-  s->consumed = 0; /* until it is converted: the whole block is lost */
+  /* Until it is converted: the whole block is lost. */
+  dp__RateConverter_set_consumed (s->rc, 0);
   if (n_in == 0)
     return 0;
 
@@ -232,7 +232,6 @@ dp_ddc_execute_ctrl (dp_ddc_state_t *s, const float _Complex *in, size_t n_in,
 
   size_t nout = dp_RateConverter_execute_ctrl (s->rc, mix, n_in, rate_ctrl,
                                                out, max_out);
-  s->consumed = dp_RateConverter_consumed (s->rc);
   free (mix);
   return nout;
 }

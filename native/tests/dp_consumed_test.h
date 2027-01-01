@@ -22,6 +22,7 @@
 #define DP_CONSUMED_TEST_H
 
 #include "doppler/dp_complex.h"
+#include "doppler/dp_state.h"
 #include "dp_alloc_inject_test.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
@@ -217,6 +218,161 @@ dp_consumed_refused (void)
     free (ya);                                                                \
     free (yb);                                                                \
   }
+
+/** One object under dp_consumed_mix_test(): its calls, through void pointers.
+ *  A kind below `blocks` is a block call, the others push one sample. */
+typedef struct
+{
+  const char *name;
+  void *(*create) (double rate, int matched);
+  void (*destroy) (void *s);
+  size_t (*call) (void *s, int kind, const void *in, size_t n, double ctrl,
+                  float _Complex *out, size_t max_out);
+  size_t (*room) (void *s, int kind, size_t n, double ctrl);
+  size_t (*consumed) (const void *s);
+  void (*reset) (void *s);
+  size_t (*state_bytes) (const void *s);
+  void (*get_state) (const void *s, void *blob);
+  int (*set_state) (void *s, const void *blob);
+  int    blocks;  /**< How many kinds take a block; they come first. */
+  int    kinds;   /**< How many there are. */
+  int    resumes; /**< 1 if a full block can go on from consumed(). */
+  int    real;    /**< 1 if the input is float, 0 if float _Complex. */
+  double cic;     /**< A rate whose cascade ends in a CIC, or 0. */
+  double two;     /**< A rate at which one sample can give two outputs. */
+  double lo, hi;  /**< The random rates. */
+} dp_consumed_ops_t;
+
+/**
+ * `_consumed()` after any mix of blocks and pushes on one object.
+ *
+ * Before each call a twin takes the object's state; it gets the same input
+ * with room to spare. Then a third object, with the state the call left, is
+ * given what `consumed()` says was not taken, and both go on over a long
+ * block of the same kind. The two streams are equal exactly when nothing was
+ * lost, and a push that gives fewer outputs than the twin's has lost one; so
+ * has a block that cannot go on from `consumed()`.
+ * Blocks are of 0 to 3 samples and long ones; the room is none, one short,
+ * exactly enough, or the size call's. After a loss the object is reset or,
+ * every second time, is not: then a call may still answer 0, but a loss of its
+ * own must.
+ */
+static inline void
+dp_consumed_mix_test (const dp_consumed_ops_t *o)
+{
+  enum
+  {
+    LONG  = 200,
+    AFTER = 900,
+    TRIES = 60,
+    CALLS = 120,
+    ROOM  = 8 * (LONG + AFTER)
+  };
+  const size_t    size = o->real ? sizeof (float) : sizeof (float _Complex);
+  float          *in   = malloc ((LONG + AFTER) * sizeof (float _Complex));
+  float _Complex *ya   = malloc (2 * ROOM * sizeof *ya);
+  float _Complex *yb   = malloc (2 * ROOM * sizeof *yb);
+  DP_REQUIRE_EXIT (in && ya && yb, "%s: no memory", o->name);
+  uint32_t st = 5;
+  for (size_t i = 0; i < 2 * (LONG + AFTER); i++)
+    in[i] = (float)(dp_uni (&st) - 0.5);
+  const char *at      = (const char *)in;
+  size_t      lost[2] = { 0, 0 }, kept[2] = { 0, 0 }; /* block, push */
+  size_t      none[2] = { 0, 0 }; /* ... with no room at all */
+  size_t      unsaid = 0, wrong = 0, refused = 0, stayed = 0;
+  for (int t = 0; t < TRIES; t++)
+    {
+      const double u    = dp_uni (&st);
+      const double rate = t % 4 == 0 && o->cic > 0.0 ? o->cic
+                          : t % 4 == 1 ? o->two
+                                       : o->lo * pow (o->hi / o->lo, u);
+      void        *s[3];
+      for (int j = 0; j < 3; j++)
+        {
+          s[j] = o->create (rate, t / 4 % 2);
+          DP_REQUIRE_EXIT (s[j] != NULL, "%s: rate %g", o->name, rate);
+        }
+      void *blob = malloc (o->state_bytes (s[0]));
+      DP_REQUIRE_EXIT (blob != NULL, "%s: no memory", o->name);
+      int dirty = 0;
+      for (int k = 0; k < CALLS; k++)
+        {
+          const int    kind = (int)(dp_uni (&st) * o->kinds);
+          const int    push = kind >= o->blocks;
+          const size_t w    = (size_t)(dp_uni (&st) * 6);
+          const size_t n = push    ? 1
+                           : w < 4 ? w
+                                   : 4 + (size_t)(dp_uni (&st) * (LONG - 4));
+          /* Every third push is steered hard: one sample then gives more
+             than one output, and can have some room and too little. */
+          const double v = dp_uni (&st);
+          const double c = push && dp_uni (&st) < 1.0 / 3
+                               ? 2.5 * v
+                               : 1.6 * rate * (v - 0.5);
+          o->get_state (s[0], blob);
+          DP_REQUIRE_EXIT (o->set_state (s[1], blob) == DP_OK, "state");
+          size_t       na   = o->call (s[1], kind, at, n, c, ya, ROOM);
+          const int    any  = (int)(dp_uni (&st) * 6);
+          const int    how  = push && na > 1 && dp_uni (&st) < 0.5 ? 1 : any;
+          const size_t ask  = o->room (s[0], kind, n, c);
+          const size_t room = how == 0   ? 0
+                              : how == 1 ? (na ? na - 1 : 0)
+                              : how == 2 ? na
+                                         : ask;
+          size_t       nb   = o->call (s[0], kind, at, n, c, yb, room);
+          const size_t took = o->consumed (s[0]);
+          /* Its value may chance to fit, and it still came too late. */
+          const int late = (push || !o->resumes) && nb < na;
+          DP_CHECK (nb <= room && took <= n);
+
+          o->get_state (s[0], blob);
+          DP_REQUIRE_EXIT (o->set_state (s[2], blob) == DP_OK, "state");
+          if (o->resumes && !push)
+            nb += o->call (s[2], kind, at + took * size, n - took, c, yb + nb,
+                           ROOM);
+          const int next = push ? 1 : kind;
+          na += o->call (s[1], next, at + LONG * size, AFTER, c, ya + na,
+                         ROOM);
+          nb += o->call (s[2], next, at + LONG * size, AFTER, c, yb + nb,
+                         ROOM);
+          const int same
+              = !late && na == nb && !memcmp (ya, yb, na * sizeof *ya);
+          /* A block that can go on from `took` loses nothing, also where an
+             earlier push did: a count of 0 would hold its caller there. */
+          const int said = o->resumes && !push ? 0 : took < n;
+          lost[push] += !same;
+          kept[push] += same && n > 0 && how < 3;
+          none[push] += !same && room == 0;
+          unsaid += !same && !said;
+          wrong += same && said && !dirty;
+          stayed += same && said && dirty;
+          refused += said && how > 2 && !dirty;
+          dirty = dirty || !same;
+          if (dirty && dp_uni (&st) < 0.5)
+            {
+              o->reset (s[0]);
+              dirty = 0;
+            }
+        }
+      free (blob);
+      for (int j = 0; j < 3; j++)
+        o->destroy (s[j]);
+    }
+  printf ("%s: lost %zu blocks and %zu pushes (%zu, %zu with no room), kept "
+          "%zu and %zu; not said %zu, wrongly said %zu, still 0 after a loss "
+          "%zu\n",
+          o->name, lost[0], lost[1], none[0], none[1], kept[0], kept[1],
+          unsaid, wrong, stayed);
+  DP_CHECK (unsaid == 0);
+  DP_CHECK (wrong == 0);
+  DP_CHECK (refused == 0); /* with the size call's room */
+  /* Or the draw says nothing. A resampler's own block loses nothing. */
+  DP_CHECK (o->resumes || (lost[0] > 100 && none[0] > 20));
+  DP_CHECK (lost[1] - none[1] > 20 && kept[0] > 100 && kept[1] > 100);
+  free (in);
+  free (ya);
+  free (yb);
+}
 
 #ifdef DP_ALLOC_INJECT
 #define DP_CONSUMED_INJECTS 1

@@ -45,14 +45,17 @@ Run::Run (const Options &o, double carrier)
   // The most symbols one call can return: sized to it, none is held back.
   out_.resize (dp_async_dsss_receiver_steps_max_out (rx_.get (), x_.size ()));
 
-  // Telemetry: every probe the receiver has, under "rx.", and one of this
-  // program's own, the chunk's processing time per sample. Probes first: the
-  // capture sizes its ring from them.
+  // Telemetry: every probe the receiver has, under "rx.", and this
+  // program's own: the chunk's processing time per sample, and once the true
+  // Doppler's start and rate. Probes first: the capture sizes its ring from
+  // them.
   tlm = DP_OWN (tlm, create) (1);
   check (dp_async_dsss_receiver_set_telemetry (rx_.get (), tlm.get (), "rx", 1)
              == DP_OK,
          "the receiver attaches its probes");
-  proc_id_ = dp_tlm_probe (tlm.get (), "app.proc_ns", 1);
+  proc_id_        = dp_tlm_probe (tlm.get (), "app.proc_ns", 1);
+  const int start = dp_tlm_probe (tlm.get (), "app.doppler_start_hz", 1);
+  const int rate  = dp_tlm_probe (tlm.get (), "app.doppler_rate_hz_s", 1);
   dp_sample_clock_init (&clock_, DP_CCSDS_415_FS, 0);
   const std::string path
       = o.out + "/ccsds415-" + fmt ("%.1fGHz", fc / 1e9) + ".tlm";
@@ -60,6 +63,8 @@ Run::Run (const Options &o, double carrier)
       dp_tlm_capture_open (tlm.get (), x_.size (), path.c_str (), &clock_));
   check (capture_ != nullptr,
          "the capture should open: does the folder of " + path + " exist?");
+  dp_tlm_emit_checked (tlm.get (), start, scene_.start_hz);
+  dp_tlm_emit_checked (tlm.get (), rate, Scene::rate_hz_s);
 }
 
 size_t

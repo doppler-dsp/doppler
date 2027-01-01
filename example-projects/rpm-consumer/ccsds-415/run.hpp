@@ -130,6 +130,9 @@ class Scene
 {
 public:
   static constexpr double LEAD_IN_S = 0.05; // noise alone before the signal
+  // The Doppler is start_hz + rate_hz_s * t, t from the scene's first sample.
+  static constexpr double rate_hz_s = DP_CCSDS_415_R_ENV_HZ_S;
+  const double            start_hz;
 
   Scene (const Options &o, double fc, std::vector<uint8_t> &code);
   // Fill x, which holds most () samples, with the next ones: how many.

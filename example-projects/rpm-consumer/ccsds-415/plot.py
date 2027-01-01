@@ -7,16 +7,13 @@ Usage::
 Reads every ``OUT_DIR/*.tlm`` with its ``*.tlm-meta`` sidecar and plots, per
 carrier:
 
-- the lifecycle and the lock flags (``rx.state``, ``rx.car.locked``,
-  ``rx.code.locked``, ``rx.sym.locked``);
-- the Doppler the tracking chain was built from (``rx.handover_hz``) and the
-  carrier loop's frequency memory (``rx.car.freq``, as the receiver reports
-  it);
-- the loop discriminators (``rx.car.e``, ``rx.code.e``, ``rx.demod.car.e``,
-  ``rx.demod.sync.e``);
-- the recovered symbols, I against Q (``rx.demod.sym.i``, ``.q``);
-- each chunk's processing time per sample (``app.proc_ns``) against the
-  sample period.
+- how it locks: the receiver's steps, and the five locks it reports;
+- the Doppler it measures (``rx.car.freq``), and the one the signal really has
+  (a straight line, from ``app.doppler_start_hz`` and ``_rate_hz_s``);
+- the recovered symbols from the lock on (``rx.demod.sym.i``, ``.q``);
+- the signal's strength as the receiver measures it (``rx.cn0``).
+
+The capture holds more readings than these: its sidecar lists them.
 
 It only plots. It needs numpy and matplotlib, not the doppler wheel, which
 an RPM consumer does not have. The format is read from the sidecar, never
@@ -45,8 +42,25 @@ import numpy as np
 if TYPE_CHECKING:
     from matplotlib.figure import Figure
 
-FLAG_STEP = 1.1  # a flag is 0 or 1: each is drawn clear of the one below
-THIN = 0.6  # line width of a trace with many points
+BLUE, ORANGE, GRAY = "#2a78d6", "#eb6834", "#6b6b6b"
+STYLE = {
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "axes.titlelocation": "left",
+    "axes.titleweight": "bold",
+}
+
+SYMBOL_RATE = 3000.0  # DP_CCSDS_415_SYM_TEST, which the example runs at
+WEAKEST_DB = 4.0  # DP_CCSDS_415_FLOOR_ESN0_DB, which it is designed for
+
+STEPS = ("Search", "Refine", "Track")  # rx.state is 0, 1 or 2
+LOCKS = {
+    "Code locked": "rx.code.locked",
+    "Carrier locked": "rx.car.locked",
+    "Symbol timing locked": "rx.demod.sync.locked",
+    "Symbol carrier locked": "rx.demod.car.locked",
+    "Symbols locked": "rx.sym.locked",
+}
 
 
 def complete(path: Path) -> bool:
@@ -74,6 +88,13 @@ def load(path: Path) -> tuple[dict[str, np.ndarray], dict]:
     return by_name, meta
 
 
+def spans(t: np.ndarray, on: np.ndarray, end: float) -> list:
+    """``(start, length)`` of every stretch of time in which ``on`` holds."""
+    edges = np.flatnonzero(np.diff(np.r_[0, on.astype(int), 0]))
+    t = np.r_[t, end]
+    return [(t[a], t[b] - t[a]) for a, b in edges.reshape(-1, 2)]
+
+
 def figure(path: Path) -> Figure:
     """One carrier's figure."""
     import matplotlib.pyplot as plt
@@ -87,67 +108,64 @@ def figure(path: Path) -> Figure:
     def v(name: str) -> np.ndarray:
         return p[name]["value"]
 
-    fig, ax = plt.subplots(3, 2, figsize=(12, 10))
-    fig.suptitle(path.stem)
+    end = t("rx.state")[-1]
+    plt.rcParams.update(STYLE)
+    fig, ax = plt.subplots(2, 2, figsize=(12, 8.5), constrained_layout=True)
+    fig.suptitle(f"CCSDS 415 receiver, {path.stem.split('-')[-1]}")
 
     a = ax[0, 0]
-    a.step(t("rx.state"), v("rx.state"), where="post", label="state")
-    for k, name in enumerate(
-        ("rx.car.locked", "rx.code.locked", "rx.sym.locked")
-    ):
-        a.step(
-            t(name),
-            v(name) + FLAG_STEP * (k + 1),
-            where="post",
-            label=name.removeprefix("rx."),
-        )
-    a.set_title("lifecycle and lock flags (offset for clarity)")
+    steps = {
+        name: spans(t("rx.state"), v("rx.state") == k, end)
+        for k, name in enumerate(STEPS)
+    }
+    locks = {k: spans(t(q), v(q) > 0, end) for k, q in LOCKS.items()}
+    for y, (name, s) in enumerate({**steps, **locks}.items()):
+        a.broken_barh(s, (y - 0.3, 0.6), color=BLUE if name in locks else GRAY)
+    a.set_yticks(range(len(steps | locks)))
+    a.set_yticklabels([*steps, *locks])
+    a.invert_yaxis()
+    # The first second or so, where it happens; all of it when one is missing.
+    last = max(s[0][0] if s else end for s in locks.values())
+    a.set_xlim(0, min(2 * last, end))
+    a.set_title("How does it lock?")
     a.set_xlabel("time (s)")
-    a.legend(loc="lower right", fontsize="small")
 
     a = ax[0, 1]
-    a.plot(t("rx.handover_hz"), v("rx.handover_hz"), ".", label="hand-over")
-    a.set_title("Doppler the chain was built from (Hz)")
+    a.plot(
+        t("rx.car.freq"), v("rx.car.freq") * fs, BLUE, lw=3, label="measured"
+    )
+    # The true one: y = m x + b.
+    m, b = v("app.doppler_rate_hz_s")[0], v("app.doppler_start_hz")[0]
+    x = np.array([0, end])
+    a.plot(x, m * x + b, ORANGE, ls="--", label="true")
+    a.set_title("Does it follow the Doppler?")
     a.set_xlabel("time (s)")
-    b = a.twinx()
-    b.plot(t("rx.car.freq"), v("rx.car.freq"), "C1", lw=THIN)
-    b.set_ylabel("rx.car.freq (as reported)", color="C1")
+    a.set_ylabel("Doppler (Hz)")
+    a.legend(frameon=False)
 
     a = ax[1, 0]
-    for name in ("rx.car.e", "rx.code.e"):
-        a.plot(t(name), v(name), lw=THIN, label=name)
-    a.set_title("chip-domain loop discriminators")
-    a.set_xlabel("time (s)")
-    a.legend(fontsize="small")
-
-    a = ax[1, 1]
-    for name in ("rx.demod.car.e", "rx.demod.sync.e"):
-        a.plot(t(name), v(name), lw=THIN, label=name)
-    a.set_title("symbol-domain loop discriminators")
-    a.set_xlabel("time (s)")
-    a.legend(fontsize="small")
-
-    a = ax[2, 0]
-    a.plot(v("rx.demod.sym.i"), v("rx.demod.sym.q"), ".", ms=1, alpha=0.3)
-    a.set_title("recovered symbols")
+    on = v("rx.sym.locked") > 0
+    i, q = v("rx.demod.sym.i")[on], v("rx.demod.sym.q")[on]
+    a.plot(i, q, ".", color=BLUE, ms=2, alpha=0.25)
+    a.axvline(0, color=GRAY, ls="--")
+    top = a.get_xaxis_transform()
+    a.text(0, 1, " bit decided here", color=GRAY, va="top", transform=top)
+    a.set_aspect("equal", adjustable="datalim")
+    a.set_title("Are the symbols clean?")
     a.set_xlabel("I")
     a.set_ylabel("Q")
-    a.set_aspect("equal", adjustable="datalim")
 
-    a = ax[2, 1]
-    a.plot(
-        t("app.proc_ns"),
-        v("app.proc_ns"),
-        lw=THIN,
-        label="processing time per sample",
+    a = ax[1, 1]
+    esn0_db = v("rx.cn0") - 10 * np.log10(SYMBOL_RATE)
+    a.plot(t("rx.cn0"), esn0_db, BLUE, lw=1, label="measured")
+    a.axhline(
+        WEAKEST_DB, color=GRAY, ls="--", label="weakest it is designed for"
     )
-    a.axhline(1e9 / fs, color="C3", ls="--", label="sample period")
-    a.set_yscale("log")
-    a.set_title("cost per chunk (ns)")
+    a.set_ylim(bottom=0)
+    a.set_title("How strong is the signal?")
     a.set_xlabel("time (s)")
-    a.legend(fontsize="small")
-
-    fig.tight_layout()
+    a.set_ylabel("Es/N0 (dB)")
+    a.legend(frameon=False, loc="lower right")
     return fig
 
 

@@ -18,10 +18,11 @@ constexpr size_t FRAME_OCTETS = 256;  // of data in each frame
 // One frame after another, the Doppler drifting through zero half-way; then
 // the converter to the capture's rate.
 Scene::Scene (const Options &o, double fc, std::vector<uint8_t> &code)
+    : start_hz (-rate_hz_s * o.seconds / 2.0)
 {
   const double               sym   = DP_CCSDS_415_SYM_TEST;
   const dp_ccsds_415_scene_t point = dp_ccsds_415_scene (
-      fc, SPC, -DP_CCSDS_415_R_ENV_HZ_S * o.seconds / 2.0, DP_CCSDS_415_FS);
+      fc, SPC, start_hz, DP_CCSDS_415_FS);
   const double         fs  = SPC * point.chip_rate;
   const char          *why = nullptr;
   dp_ccsds_415_frame_t frame;

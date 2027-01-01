@@ -310,29 +310,33 @@ def _borrower(root: Path) -> Path:
     return d
 
 
-def test_a_project_can_borrow_files_that_have_one_home(
-    tmp_path: Path,
-) -> None:
-    """The command names the shared files one by one, and never the lending
-    folder: its build file and README would overwrite the project's own."""
+def test_shared_files_are_written_into_the_project(tmp_path: Path) -> None:
+    """A project opened in an IDE has its source in its own folder, and the
+    command that fetches it names that folder alone."""
     g = _gen()
     root = _repo(tmp_path)
     _borrower(root)
     assert g.shared_problems(root) == []
-    pages = g.render(root)
-    page = pages["docs/example-projects/win/x.md"]
-    assert '=== "main.c"' in page
-    assert '--8<-- "example-projects/lin/x/main.c"' in page
+    copy = "example-projects/win/x/main.c"
+    made = g.render(root)
+    assert made[copy] == "int x;\n"
+    (root / copy).write_text(made[copy])
+    _git(root, "add", "-A")
+    assert g.shared_problems(root) == []
+    (root / "example-projects/lin/x/main.c").write_text("int y;\n")
+    made = g.render(root)
+    assert made[copy] == "int y;\n"
+    page = made["docs/example-projects/win/x.md"]
+    assert page.count('=== "main.c"') == 1
+    assert f'--8<-- "{copy}"' in page
     assert "Get the code" not in page
-    readme = pages["example-projects/win/x/README.md"]
+    readme = made["example-projects/win/x/README.md"]
     assert "archive/refs/tags/v1.2.3.tar.gz\n" in readme
     assert "--strip-components=3 `" in readme
-    assert "  doppler-1.2.3/example-projects/win/x `" in readme
-    assert "  doppler-1.2.3/example-projects/lin/x/main.c\n" in readme
+    assert "  doppler-1.2.3/example-projects/win/x\n" in readme
+    assert "example-projects/lin" not in readme
     assert readme.count("Remove-Item") == 1
     assert "\n.\\install-deps.ps1\n" in readme
-    assert "example-projects/lin/x/CMakeLists.txt" not in readme
-    assert "example-projects/lin/x `" not in readme
 
 
 def test_a_borrower_without_a_fetch_command_is_refused(
@@ -353,8 +357,6 @@ def test_a_borrower_without_a_fetch_command_is_refused(
     [
         ("new source", "does not list extra.c"),
         ("gone", "lists main.c, and example-projects/lin/x/ has none"),
-        ("both", "lists main.c, which the project has too"),
-        ("another name", "would not unpack into the project"),
     ],
 )
 def test_a_list_that_no_longer_fits_the_lender_is_named(
@@ -362,16 +364,12 @@ def test_a_list_that_no_longer_fits_the_lender_is_named(
 ) -> None:
     g = _gen()
     root = _repo(tmp_path)
-    q = _borrower(root)
+    _borrower(root)
     p = root / "example-projects/lin/x"
     if change == "new source":
         (p / "extra.c").write_text("int x;\n")
-    elif change == "gone":
-        _git(root, "rm", "-f", "-q", "example-projects/lin/x/main.c")
-    elif change == "another name":
-        (q / "shared-files.txt").write_text("from ../../lin/y\nmain.c\n")
     else:
-        (q / "main.c").write_text("int x;\n")
+        _git(root, "rm", "-f", "-q", "example-projects/lin/x/main.c")
     _git(root, "add", "-A")
     assert any(says in line for line in g.shared_problems(root))
 

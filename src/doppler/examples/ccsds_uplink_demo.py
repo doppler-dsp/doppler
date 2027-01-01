@@ -81,7 +81,7 @@ def main() -> None:
     got[hit] ^= 1
 
     r = d.check(got)
-    back = d.deframe(got)[16 : 16 + frame.size]
+    back = d.read_field_bits(d.deframe(got), "frame")
     # --8<-- [end:receive]
     assert r.passed and r.symbols == words
     assert (back == frame).all()

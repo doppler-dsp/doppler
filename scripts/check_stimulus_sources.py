@@ -597,6 +597,19 @@ def _py_call_finds(n: ast.Call, borrowed: set[str]) -> bool:
     )
 
 
+def _py_cuts(n: ast.AST) -> bool:
+    """Whether a field is cut out of a frame by its place: a slice at a
+    `field_off`, or any slice of what `deframe()` returns."""
+    if isinstance(n, ast.Slice):
+        return "field_off" in _identifiers(n)
+    return (
+        isinstance(n, ast.Subscript)
+        and isinstance(n.slice, ast.Slice)
+        and isinstance(n.value, ast.Call)
+        and getattr(n.value.func, "attr", "") == "deframe"
+    )
+
+
 def _py_frames(code: str) -> set[int]:
     """The lines of a piece of Python that find, check or cut a frame."""
     nodes = list(ast.walk(ast.parse(code)))
@@ -611,7 +624,7 @@ def _py_frames(code: str) -> set[int]:
     for n in nodes:
         if (
             (isinstance(n, ast.Call) and _py_call_finds(n, borrowed))
-            or (isinstance(n, ast.Slice) and "field_off" in _identifiers(n))
+            or _py_cuts(n)
             or (isinstance(n, ast.Call) and _HARD_BITS.search(ast.unparse(n)))
             or (
                 isinstance(n, ast.FunctionDef)
@@ -704,6 +717,9 @@ def hand_made_frames(root: Path) -> list[tuple[str, int, str]]:
 
     - a loop that compares slices with the marker, and `bytes.find()`;
     - an offset kept in a variable first, `a = d.field_off(2)`, then `rx[a:]`;
+    - the same of a frame, `f = d.deframe(rx)`, then `f[16:80]`;
+    - a frame sliced through another call,
+      `np.asarray(d.deframe(rx))[16:80]`;
     - in C, `memcpy` from `field_off[]`;
     - `dp_correlator_execute()` with a marker, or a correlation in which no
       argument is named for one;

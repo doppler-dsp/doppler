@@ -60,9 +60,9 @@
       "hidden": true,
       "inherits": "windows",
       "condition": {
-        "type": "equals",
-        "lhs": "$env{PROCESSOR_ARCHITECTURE}",
-        "rhs": "ARM64"
+        "type": "matches",
+        "string": "$env{PROCESSOR_IDENTIFIER}",
+        "regex": "^ARM"
       },
       "architecture": {
         "value": "arm64",

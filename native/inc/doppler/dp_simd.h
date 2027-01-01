@@ -74,8 +74,8 @@
  * @brief Finish one row's dot product: horizontal sum, then scalar tail.
  *
  * Both paths of dp_dot_rows_f32 end every row here, so the per-row operations
- * are one piece of code. That is what makes row independence hold by
- * construction rather than by two loops agreeing.
+ * are one piece of source. How the compiler orders the sum is its own choice
+ * in each place this is inlined, so two places agree within rounding.
  *
  * @param acc   the row's accumulator after the block loop.
  * @param x     the vector part this row multiplies (real or imaginary).
@@ -101,8 +101,8 @@ dp_dot_rows_finish_f32 (JM_VEC_F32 acc, const float *x, const float *k,
  * kernel blocks, with eight accumulators (real and imaginary per row), then
  * each row is finished by dp_dot_rows_finish_f32. A full group of four real
  * rows and a padded group (remainder two or three, the spare slots repeating
- * the last real row) both call this body, so the per-row operations and their
- * order are one piece of code.
+ * the last real row) both call this body, so the per-row operations are one
+ * piece of source.
  *
  * @param x_re  the vector's real parts, n elements.
  * @param x_im  the vector's imaginary parts, n elements.
@@ -176,14 +176,16 @@ dp_dot_rows_group4_f32 (const float *x_re, const float *x_im, const float *k0,
  * slots repeat the last real row and their outputs go to a local dump, so the
  * padded group runs the same body as a full one. A remainder of one row takes
  * the single-row loop, the one case where padding costs more (measured). The
- * grouping changes which rows share a loop over blocks, not the arithmetic a
- * row sees. Four is the measured choice: four measured against eight on
+ * grouping changes which rows share a loop over blocks, not which products a
+ * row sums. Four is the measured choice: four measured against eight on
  * aarch64 and AVX2, see the bench commit.
  *
- * **Row independence.** Every row runs the same operations in the same
- * order whatever group it lands in, so row r of a call is bit-identical to
- * row r computed alone with `nrows = 1`. A caller may batch or split rows
- * without changing any result.
+ * **Row independence.** No row reads another, so row r of a call and row r
+ * computed alone with `nrows = 1` are the same dot product and agree within
+ * rounding. Each is within the bound below of the exact sum, so the two are
+ * within twice that bound of each other. Equal bits are not promised: this is
+ * compiled by the caller's compiler with the caller's options, and under
+ * `-ffast-math` one may order a row's sum differently in a group and alone.
  *
  * This is the division from `jm_dot_f32`: a one-vector dot against one
  * vector is `jm_dot_f32`, one vector against many real rows is this. Neither

@@ -376,6 +376,11 @@ The shipped header is the SSOT; this page states the same contract:
                           float *out_re, float *out_im);
     ```
 
+    A row alone and the same row in a batch agree within rounding, each within
+    `n * eps * Σ|x·k|` of the exact sum. Equal bits are not promised, since the
+    caller's compiler orders the sum. The object does not rely on it: an axis
+    has the same number of rows at every call.
+
 ## Decision 8: no cf64
 
 Not needed for this use case. The refinement path is cf32 end to end. Not built

@@ -609,6 +609,10 @@ name = "cn0_dbhz_est"
 type = "double"
 
 [[async_dsss_receiver.properties]]
+name = "cn0_dbhz_now"
+type = "double"
+
+[[async_dsss_receiver.properties]]
 name = "segments"
 type = "size_t"
 

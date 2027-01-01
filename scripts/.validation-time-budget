@@ -110,6 +110,7 @@ validate_interleave_burst_gain           0.1
 validate_lockdet_verify                  0.1
 validate_lock_combine_verify             0.3  # CI's sweep job on #4052, two runs: 0.1 s (985e5948e) and 0.21 s (05558c1e0); room above both, because the timer reads tenths
 validate_syncword_verify                 1.5  # CI's sweep job on #4189 (run 52283519129, job 161689776063, a run at x0.80 of this table): 1.47 s. NEW (#3978)
+validate_dp_live_cost                   14.2  # NEW (#4303): 4.8 s on an x86-64 box, scaled as the _delay row is (x2.95). A pool of one and one of ten receivers beside their twins, with short frames, and a million messages between two threads
 validate_dp_tlm_clock                    0.1  # CI's sweep job on #4189 (run 52283519129, job 161689776063, a run at x0.80 of this table): 0.13 s. NEW (#4164)
 validate_dp_tlm_cost                     3.2  # CI's sweep job on #4189 (run 52283519129, job 161689776063, a run at x0.80 of this table): 3.18 s. NEW (#4164)
 validate_lo_mix_down                     0.1  # NEW (#3971): CI sweep job on 66461d6d5, 0.1 s, the floor

@@ -28,6 +28,8 @@ umbrella_include = [
   "dp_format.h",
   "dp_hash64.h",
   "dp_isotime.h",
+  "dp_live/dp_live_async_dsss.h",
+  "dp_live/dp_live_core.h",
   "stream/stream.h",
   "stream/tlm_sink.h",
   "wfm/wfm_defaults.h",
@@ -70,7 +72,7 @@ composer_field_keys = [
 ]
 c_deps = [
     "hbdecim", "resamp", "wfmcompose", "ccsds_tm", "ccsds_415", "conv", "rs",
-    "bch", "ccsds_tc",
+    "bch", "ccsds_tc", "dp_live",
 ]
 # `status_allow` matches PATHS, not findings, so an entry also accepts that
 # file's stale/missing classification -- broader than the reason it was

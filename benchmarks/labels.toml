@@ -4945,3 +4945,24 @@ name = "Arbitrary resampler with a moving control a sample, ratio 0.9, from Pyth
 unit = "sample"
 definition = "Resampler.execute_ctrl() at a ratio of 0.9 over a 65,536-sample complex block, the ratio moved by a slow sine of 0.0001 with a control for every sample, the output allocated by the call; throughput counts input samples."
 samples = 1
+
+["c:dp_live::set[k=10]"]
+name = "Live values, set ten receivers' values"
+unit = "call"
+definition = "Nine values set by name in each of ten items of a live view, in the same order every time; no message is made."
+domain = "call"
+count = 1
+
+["c:dp_live::send[k=10]"]
+name = "Live values, one message of ten receivers"
+unit = "call"
+definition = "One message made of the values of ten receivers, nine each, as JSON, and written to the live view's file."
+domain = "call"
+count = 1
+
+["c:dp_live::read[k=10]"]
+name = "Live values, read a message of ten receivers"
+unit = "call"
+definition = "The latest message of ten receivers read from the live view's file into the caller's buffer."
+domain = "call"
+count = 1

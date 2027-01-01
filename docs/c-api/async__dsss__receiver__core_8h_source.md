@@ -536,6 +536,9 @@ typedef struct
       const dp_async_dsss_receiver_state_t *state, size_t i, uint8_t *out,
       size_t max_out, const char **why);
 
+  const dp_wfm_frame_desc_t *dp_async_dsss_receiver_frame_desc (
+      const dp_async_dsss_receiver_state_t *state);
+
   dp_rate_interval_t dp_async_dsss_receiver_fer (
       const dp_async_dsss_receiver_state_t *state);
 
@@ -638,6 +641,8 @@ typedef struct
   double dp_async_dsss_receiver_get_doppler_hz (
       const dp_async_dsss_receiver_state_t *state);
   double dp_async_dsss_receiver_get_cn0_dbhz_est (
+      const dp_async_dsss_receiver_state_t *state);
+  double dp_async_dsss_receiver_get_cn0_dbhz_now (
       const dp_async_dsss_receiver_state_t *state);
   size_t dp_async_dsss_receiver_get_segments (
       const dp_async_dsss_receiver_state_t *state);

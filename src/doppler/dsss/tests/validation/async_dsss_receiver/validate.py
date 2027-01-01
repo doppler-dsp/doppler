@@ -85,6 +85,7 @@ from doppler.dsss import (
     DsssReceiver,
 )
 from doppler.dsss.tests._frames import CLAIMS as CLAIMS_FRAMES
+from doppler.dsss.tests._frames import cn0_now
 from doppler.dsss.tests._frames import face as frames_face
 from doppler.telemetry import read_capture
 from doppler.tests._repo import build_dir, exe, repo_root
@@ -2238,6 +2239,11 @@ def section_object() -> None:
                 "`_test_differential_does_not_change_the_symbols`",
             ],
             [
+                "`cn0_dbhz_now` is the C/N0 the code lock measures, with or "
+                "without telemetry, and 0 when it does not track",
+                "`test_dp_live_async_dsss.c`; through the binding, section 4",
+            ],
+            [
                 "telemetry's `.epoch.n` numbers each code period on the "
                 "sample that closed it: on the nominal period while it "
                 "searches, on the despreader's own code after",
@@ -2759,6 +2765,13 @@ def limits(
     for key, held in frames_face(pool=False).items():
         claim = CLAIMS_FRAMES[key].format("AsyncDsssReceiver")
         R.limit(held, f"[frames] {claim}")
+    before, apart, off = cn0_now()
+    R.limit(
+        before == 0.0 and apart < 1e-4 and abs(off) < 1.0,
+        "[C/N0 now, 13 dB] `cn0_dbhz_now` is 0 until the receiver tracks, "
+        "then the number the `cn0` probe reports, and its mean is within "
+        "1 dB of the signal's C/N0",
+    )
     # Noise alone: false seeds given one after another, so the gate has
     # hundreds of them in seconds where the search makes one a minute.
     refused = [r for r in noise if int(r["ho_src"]) == 0]

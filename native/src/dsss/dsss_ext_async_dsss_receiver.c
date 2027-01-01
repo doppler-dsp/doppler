@@ -2362,6 +2362,18 @@ AsyncDsssReceiver_getprop_cn0_dbhz_est (AsyncDsssReceiverObject *self,
       dp_async_dsss_receiver_get_cn0_dbhz_est (self->handle));
 }
 static PyObject *
+AsyncDsssReceiver_getprop_cn0_dbhz_now (AsyncDsssReceiverObject *self,
+                                        void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "AsyncDsssReceiver is destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble (
+      dp_async_dsss_receiver_get_cn0_dbhz_now (self->handle));
+}
+static PyObject *
 AsyncDsssReceiver_getprop_segments (AsyncDsssReceiverObject *self,
                                     void *Py_UNUSED (closure))
 {
@@ -2929,6 +2941,12 @@ static PyGetSetDef AsyncDsssReceiver_getset[] = {
     NULL },
   { "cn0_dbhz_est", (getter)AsyncDsssReceiver_getprop_cn0_dbhz_est, NULL,
     "The seed's C/N0 estimate, dB-Hz, unchanged until reset().\n", NULL },
+  { "cn0_dbhz_now", (getter)AsyncDsssReceiver_getprop_cn0_dbhz_now, NULL,
+    "The C/N0 now, dB-Hz, while tracking: the code lock's newest reading, the "
+    "number the \"<prefix>.cn0\" probe reports, with or without telemetry. "
+    "One reading is noisy, so show a mean of several. The seed's own "
+    "estimate, which stays as it was, is cn0_dbhz_est.\n",
+    NULL },
   { "segments", (getter)AsyncDsssReceiver_getprop_segments, NULL,
     "The live-tracking Dll's partial correlations per code period.\n", NULL },
   { "sps", (getter)AsyncDsssReceiver_getprop_sps, NULL,

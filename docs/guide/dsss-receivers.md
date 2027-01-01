@@ -4,6 +4,11 @@ description: "Despread, track and demodulate direct-sequence spread spectrum: th
 
 # DSSS Receivers
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/dsss-receivers/">Read it on the documentation site</a>.
+</p>
+
 The `doppler.dsss` module provides a full DSSS receiver: two despreaders
 that track and despread once a signal is acquired — **`Despreader`**, the
 continuous DLL+Costas receiver (GPS-like, always tracking), and
@@ -935,6 +940,61 @@ did, and 14 of those were never held while up. The scene is an example from publ
 orbits, not a model of a mission.
 `make pool-wait-check` holds a short form of this count. It runs nightly and by hand, not on a
 pull request.
+
+<a id="live-values"></a>
+
+## Show a running receiver to another program
+
+A C program can show what its receivers are doing while they run: lock, C/N0,
+Doppler, code phase, and the frames with their fields. Any other program on the
+machine reads that from a small file. After each push, one call keeps a
+receiver's values right and one sends them if it is time to, five times a
+second:
+
+<!-- docs-snippet: skip=a part of native/examples/live_view_demo.c, which make test-examples-c builds and runs whole -->
+
+```c
+--8<-- "native/examples/live_view_demo.c:publish"
+```
+
+For a pool, call `dp_async_dsss_pool_live()` in the same place. It sets the same
+values for each receiver, as `rx.0`, `rx.1` and so on. Values of your own go in
+with `dp_live_set()` and `dp_live_set_text()`.
+
+The other program asks for the latest message whenever it likes:
+
+<!-- docs-snippet: skip=a part of native/examples/live_view_demo.c, which make test-examples-c builds and runs whole -->
+
+```c
+--8<-- "native/examples/live_view_demo.c:read"
+```
+
+The message is one JSON object. Shortened, it looks like this:
+
+```json
+{"form": 1, "version": "…", "carrier": 2.2, "lock": "yes", "since": 1.73, "cn0": 50.1, "doppler": 399.9, "code_phase": 1022.99, "passed": 11, "failed": 0, "frame": {"start": 60304, "data": 45056, "octets": 9}, "elapsed": 2.0}
+```
+
+- **A value there is none of is `null`**, such as the Doppler of a receiver that
+    still searches.
+- **The file is made for you**, in your own runtime directory, and its name is
+    what you give to `dp_live_create()`. `NULL` is the default file. Two programs
+    that run at once need two names. The second to take one says so, and goes on
+    without a file.
+- **The end of the input.** The frame counts and the last frame are right in the
+    last message in any case. `dp_live_make_due()` makes the lock and the other
+    states right there too. Without it they can be 0.2 s old.
+- **The receiver never waits for a reader.** Setting and sending took up to
+    1.5 % of a push on the x86-64 Linux and the macOS machine measured, and up to
+    3.6 % on a Windows one. The most for one receiver was 3.1 %, for pushes of one
+    code period (3,501 samples) on a machine with a slow clock. Pushes of 56,000
+    samples and more took 0.8 % there.
+    [The measurements](../design/live-view.md#measured) have the details.
+- **Python has no such call yet.** For one number, the newest C/N0 is
+    `cn0_dbhz_now` on `AsyncDsssReceiver` and `Ccsds415Receiver`.
+
+The whole program is `native/examples/live_view_demo.c`, in the source tree. For every internal step of a loop, recorded without a gap,
+use [telemetry](telemetry.md).
 
 ## From a window to a frame
 

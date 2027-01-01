@@ -67,7 +67,7 @@ listed the moment its folder exists. There is no list here to update.
 
 <!-- validation-log:start -->
 
-**52 objects certified** — 38 of the 95 `objects/*.toml` jm fragments, plus 14 with no object manifest at all (`buffer`, `ccsds_tm`, `conv`, `detection`, `dp_parallel`, `ema`, `framer`, `mpsk`, `resamp`, `rs`, `wfm_compose`, `wfm_frame`, `wfm_plan`, `wfmgen`): a function primitive, or a core declared another way. Not every fragment is a DSP object with an envelope worth certifying, so read the denominator as a ceiling rather than a target — and note the two counts are different populations, not a percentage.
+**53 objects certified** — 38 of the 95 `objects/*.toml` jm fragments, plus 15 with no object manifest at all (`buffer`, `ccsds_tm`, `conv`, `detection`, `dp_live`, `dp_parallel`, `ema`, `framer`, `mpsk`, `resamp`, `rs`, `wfm_compose`, `wfm_frame`, `wfm_plan`, `wfmgen`): a function primitive, or a core declared another way. Not every fragment is a DSP object with an envelope worth certifying, so read the denominator as a ceiling rather than a target — and note the two counts are different populations, not a percentage.
 
 | object                                                                                                                                                      | module        | limits | findings | still open                 |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------ | -------- | -------------------------- |
@@ -84,7 +84,7 @@ listed the moment its folder exists. There is no list here to update.
 | [syncword](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/detection/tests/validation/syncword/results.md)                                     | `detection`   | 28/28  | 3        | none                       |
 | [dp_dft_matrix](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dft/tests/validation/dft_matrix/results.md)                                    | `dft`         | 15/15  | 5        | none                       |
 | [AsyncDsssPool](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/async_dsss_pool/results.md)                              | `dsss`        | 34/34  | 10       | 5 — F2, F4, F5, F6, F7     |
-| [AsyncDsssReceiver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)                      | `dsss`        | 75/75  | 6        | 2 — F2, F3                 |
+| [AsyncDsssReceiver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)                      | `dsss`        | 76/76  | 6        | 2 — F2, F3                 |
 | [BurstDemod](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/burst_demod/results.md)                                     | `dsss`        | 15/15  | 5        | none                       |
 | [BurstDespreader](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/burst_despreader/results.md)                           | `dsss`        | 15/15  | 5        | none                       |
 | [DsssBurstReceiver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/dsss_burst_receiver/results.md)                      | `dsss`        | 31/31  | 10       | none                       |
@@ -119,6 +119,7 @@ listed the moment its folder exists. There is no list here to update.
 | [Wlan](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/wlan/tests/validation/wlan/results.md)                                                  | `wlan`        | 8/8    | 7        | 1 — F7                     |
 | [ccsds_tm](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/tests/validation/ccsds_tm/results.md)                                               | `— (C only)`  | 12/12  | 5        | 1 — F2                     |
 | [conv](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/tests/validation/conv/results.md)                                                       | `— (C only)`  | 10/10  | 3        | none                       |
+| [The live values](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/tests/validation/dp_live/results.md)                                         | `— (C only)`  | 6/6    | 4        | none                       |
 | [The worker-thread primitives](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/tests/validation/dp_parallel/results.md)                        | `— (C only)`  | 9/9    | 5        | none                       |
 | [The ring's framer](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/tests/validation/framer/results.md)                                        | `— (C only)`  | 19/19  | 6        | none                       |
 | [rs](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/tests/validation/rs/results.md)                                                           | `— (C only)`  | 11/11  | 4        | none                       |

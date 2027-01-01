@@ -757,6 +757,35 @@ def test_telemetry_reports_every_loop_and_survives_a_reseed():
     assert all(len(got[name]) == 0 for name in outputs)
 
 
+def test_cn0_now_is_the_probe_and_the_signals():
+    """``cn0_dbhz_now`` is the code lock's newest reading.
+
+    It is 0 before there is a signal to measure, the number the ``cn0`` probe
+    reports while tracking, and on average the signal's own C/N0, which the
+    search's ``cn0_dbhz_est`` is not held to."""
+    rx = _new_receiver(50.0)
+    assert rx.cn0_dbhz_now == 0.0
+    tlm = Telemetry(1 << 17)
+    rx.set_telemetry(tlm, "rx")
+    x, _data = _make_ramp_signal(50.0, seed=21, n_sym=1200)
+    rx.seed(0.0, 0.0, 47.0)
+    read = []
+    for start in range(PRE_SILENCE, len(x), TE):
+        rx.steps(x[start : start + TE])
+        now = rx.cn0_dbhz_now
+        probe = tlm.read_dict()["rx.cn0"]
+        if not rx.tracking:
+            assert now == 0.0
+        elif len(probe):
+            assert now == pytest.approx(float(probe[-1]), abs=1e-4)
+            read.append(now)
+    assert len(read) > 50
+    assert rx.cn0_dbhz_est == 47.0
+    assert np.mean(read) == pytest.approx(50.0, abs=1.0)
+    rx.reset()
+    assert rx.cn0_dbhz_now == 0.0
+
+
 def test_an_event_is_on_its_sample_of_the_recording(tmp_path):
     """A SigMF recording of the receiver's input, pushed in uneven blocks: the
     annotation of a change of state is on the sample that brought it about. A

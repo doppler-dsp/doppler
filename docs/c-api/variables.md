@@ -47,6 +47,7 @@
 * **dp\_event\_log\_t** ([**dp\_event\_log\_core.h**](dp__event__log__core_8h.md))
 * **dp\_interrupt\_guard\_state\_t** ([**dp\_interrupt\_guard\_core.h**](dp__interrupt__guard__core_8h.md))
 * **dp\_interrupt\_guard\_t** ([**dp\_interrupt\_guard\_core.h**](dp__interrupt__guard__core_8h.md))
+* **dp\_live\_t** ([**dp\_live\_core.h**](dp__live__core_8h.md))
 * **dp\_\_tlm\_\_core\_8h\_1a99fb83031ce9923c84392b4e92f956b5** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **dp\_tlm\_capture\_t** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **dp\_tlm\_rec\_fits\_slot** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))

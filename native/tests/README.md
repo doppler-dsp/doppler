@@ -20,6 +20,7 @@ shared parts live in the `dp_*_test.h` family rather than in each file.
 | `dp_air_test.h`       | stimulus: emitters on the air at any input rate, and their truth    |
 | `dp_truth_test.h`     | a scene's truth, and the loops' errors, beside a receiver's records |
 | `dp_edge_test.h`      | the DSSS symbol clock's edges in integers, for its tests            |
+| `dp_live_test.h`      | live values: emitters with known frames, a look into a message      |
 | `dp_s415_test.h`      | the 415.1-B-1 point, once: geometry, receiver, pool, the draw       |
 | `dp_sym_test.h`       | truth-free symbol-quality verdicts for receiver tests               |
 | `dp_ber_test.h`       | error-rate measurement: settling, alignment, sampling, the CI       |
@@ -63,6 +64,7 @@ Every member has a self-test, registered in CTest and run by `make test`:
 | `dp_truth_test.h`     | none: the async receiver report's §2.12 reads its code     |
 | `dp_edge_test.h`      | `test_dp_edge.c`                                           |
 | `dp_pass_test.h`      | `test_dp_pass.c`                                           |
+| `dp_live_test.h`      | `test_dp_live_core.c`, `test_dp_live_async_dsss.c`         |
 | `dp_s415_test.h`      | `test_dp_air.c` §0, `test_dp_s415_draw.c`                  |
 | `dp_sym_test.h`       | `test_dp_sym.c`                                            |
 | `dp_ber_test.h`       | `test_dp_ber.c`                                            |

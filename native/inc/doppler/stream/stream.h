@@ -121,6 +121,10 @@ extern "C"
                         marker still needs a timeout. On PUSH/PULL it is
                         at-least-once, so it may arrive more than once and
                         handling it must be idempotent. */
+    DP_KIND_VALUES = 3 /**< Named values as one JSON object, a live view's
+                        message (dp_live/dp_live_core.h); `format` is 0 and
+                        `num_samples` is 1. In a file only so far: no
+                        function of this header sends or receives it. */
   } dp_frame_kind_t;
 
   /**

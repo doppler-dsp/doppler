@@ -104,6 +104,7 @@
 | dir | [**doppler\_channel**](dir_8380ecb58e2e244790f54835382515ec.md) <br> |
 | dir | [**dp\_event\_log**](dir_3dd394e4a68853f038b67a354736a79d.md) <br> |
 | dir | [**dp\_interrupt\_guard**](dir_069c076bf5cb5bab676dd02f8ef44735.md) <br> |
+| dir | [**dp\_live**](dir_a97bb27cfdedd14a0f8ccc2ee38f68fd.md) <br> |
 | dir | [**dp\_tlm**](dir_6b0129a28aff69bb09c5c8857f722994.md) <br> |
 | dir | [**dp\_tlm\_capture**](dir_d9291c2a213cf080735d669eb6078971.md) <br> |
 | dir | [**dsss**](dir_c33ba84b8db3f8ead33f9dfeadf377c6.md) <br> |

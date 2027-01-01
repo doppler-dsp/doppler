@@ -47,3 +47,5 @@ by name; browse both independently.
 | `hbdecim/hbdecim_core.h` | Halfband 2:1 decimator |
 | `delay/delay_core.h` | Delay line (circular buffer, double-copy) |
 | `agc/agc_core.h` | Log-domain automatic gain control |
+| `dp_live/dp_live_core.h` | Live values: a running program shows them to a screen, its own or another's |
+| `dp_live/dp_live_async_dsss.h` | The live values of `AsyncDsssReceiver` and `AsyncDsssPool` |

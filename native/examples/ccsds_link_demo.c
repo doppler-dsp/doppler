@@ -152,8 +152,8 @@ transmit (void)
     }
   for (unsigned f = 0; f < NFRAMES; f++)
     {
-      for (size_t i = 0; i < sizeof g_tx_bits; i++)
-        g_tx_bits[i] = (g_frame[f][i / 8u] >> (7u - i % 8u)) & 1u;
+      dp_bytes_to_bin (g_frame[f], FRAME_LEN, g_tx_bits, sizeof g_tx_bits,
+                       DP_BITORDER_BIG);
       dp_wfm_frame_assemble (&cadu, &ops, g_tx_cadu + (size_t)f * CADU_BITS,
                              CADU_BITS);
       dp_wfm_frame_assemble (
@@ -188,11 +188,7 @@ take_frame (const dp_frame_reader_state_t *reader,
   dp_wfm_frame_desc_field_bits (cadu, g_cadu, CADU_BITS, "frame", g_info,
                                 sizeof g_info, NULL);
   for (size_t k = 0; k < FRAME_LEN; k++)
-    {
-      octets[k] = 0;
-      for (unsigned b = 0; b < 8u; b++)
-        octets[k] = (uint8_t)((octets[k] << 1) | g_info[k * 8u + b]);
-    }
+    octets[k] = (uint8_t)dp_bin_to_int (g_info + 8 * k, 8, DP_BITORDER_BIG);
   const unsigned which = (unsigned)((row->at + SKIP_BITS) / CADU_BITS);
   const int      exact
       = which < NFRAMES && memcmp (octets, g_frame[which], FRAME_LEN) == 0;

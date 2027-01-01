@@ -44,14 +44,14 @@
  *   split across the wrong boundary and the Viterbi decodes noise. The demo
  *   sidesteps this by skipping an EVEN number of symbols on purpose.
  *
- * **doppler has no node-sync object yet** (`fec-receive.md` §3 is the design;
- * nothing implements it). This harness therefore decodes BOTH phase
- * hypotheses and keeps the one whose ASM correlation is better — which is a
- * hypothesis test on the marker rather than the re-encoding metric §3
- * specifies, and it is the harness doing the library's job. It is filed as
- * doppler#834 rather than explained away here, and the two phases' marker
- * distances are PRINTED, so the day the statistic is wrong it is visible
- * instead of silent.
+ * Which symbol starts a pair is `dp_node_sync_scan()`'s answer: it decodes and
+ * re-encodes at each phase and counts what disagrees with the symbols that
+ * arrived. The chosen phase's count and the next best are in the result, and
+ * the gate asks that they are far apart.
+ *
+ * The marker search is this file's own, and not a frame reader's: it counts
+ * the bit errors of the frames whose check FAILED too, and a reader gives out
+ * only the good ones.
  *
  * ## Why the gain is quoted as a LOWER BOUND
  *
@@ -78,6 +78,7 @@
 #include "doppler/ber/ber_core.h"
 #include "doppler/ccsds_tm/ccsds_tm_frame.h"
 #include "doppler/conv/conv_core.h"
+#include "doppler/cvt/cvt_core.h"
 #include "doppler/dp_syncword.h"
 #include "doppler/mpsk/mpsk_core.h"
 #include "doppler/pn/pn_core.h"
@@ -217,12 +218,7 @@ static void
 pack (const uint8_t *bits, size_t octets, uint8_t *out)
 {
   for (size_t i = 0; i < octets; i++)
-    {
-      uint8_t v = 0;
-      for (unsigned b = 0; b < 8u; b++)
-        v = (uint8_t)((v << 1) | (bits[i * 8u + b] & 1u));
-      out[i] = v;
-    }
+    out[i] = (uint8_t)dp_bin_to_int (bits + i * 8u, 8u, DP_BITORDER_BIG);
 }
 
 /* Transfer Frame payloads from the library's own MLS, as bits to be coded

@@ -4,12 +4,13 @@
  *        their file ever holds it up.
  *
  * A pool of one and of ten receivers, each holding a CCSDS 415.1-B-1 link of
- * its own at 2.2 GHz and 10 dB Es/N0 with frames of 256 octets, is pushed a
- * piece of signal at a time. After each push it sets its live values and sends
- * them if it is time to. Both are timed, each by itself, once every signal is
- * held: the share is the second over the first. The look at the clock that is
- * in each is measured too, and taken out. The pool has one thread for one
- * receiver, and its own choice for ten, so the push is as short as it gets.
+ * its own at 2.2 GHz and 10 dB Es/N0 with frames of 256 octets (16 in
+ * --check), is pushed a piece of signal at a time. After each push it sets
+ * its live values and sends them if it is time to. Both are timed, each by
+ * itself, once every signal is held: the share is the second over the first.
+ * The look at the clock that is in each is measured too, and taken out. The
+ * pool has one thread for one receiver, and its own choice for ten, so the
+ * push is as short as it gets.
  *
  * A second pool without live values takes the same pushes, in turn with the
  * first and before it every other time. `twin` is how much longer the first
@@ -24,9 +25,10 @@
  *   validate_dp_live_cost --control  the same table with no live values at all
  *   validate_dp_live_cost --stall    a message a call for a minute, and the
  *                                    longest calls of them
- *   validate_dp_live_cost --check    a short run with short frames, and what
- *                                    the live values must not change: the
- *                                    pool's output
+ *   validate_dp_live_cost --check    a short run with frames of 16 octets, and
+ *                                    what the live values must not change: the
+ *                                    pool's output. The report is made from
+ *                                    this one
  *   ... --emit                       as CSV blocks, for the report
  */
 #include "doppler/dp_live/dp_live_async_dsss.h"
@@ -129,7 +131,7 @@ look (const scene_t *s, const dp_live_t *live, uint64_t at, told_t *t)
   (void)dp_live_read_json (live, text, sizeof text);
   for (int r = 0; r < s->k; r++)
     {
-      char item[8];
+      char item[16];
       snprintf (item, sizeof item, "rx.%d", r);
       if (!dp_live_is (text, item, "lock", "yes"))
         continue;

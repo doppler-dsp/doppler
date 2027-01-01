@@ -6,9 +6,11 @@
  * The mapping is the ring buffer's (dp__buf_alloc_file()), which has worked on
  * all three systems for long. It cuts a file of another size to nothing, so
  * two things are settled before it is called: a file that is not a live view's
- * is refused, and a new one appears at its full size, in one step. Without the
- * second, a viewer that starts in the same moment could cut the file under a
- * program that has it mapped, and the program would crash.
+ * is refused, and a new one appears complete, in one step. Without the second,
+ * a viewer that starts in the same moment could cut the file under a program
+ * that has it mapped, and the program would crash. It would crash too where
+ * the disk has no space for a page that it writes, so the writer has all of it
+ * reserved before.
  */
 #include "dp_live_private.h"
 
@@ -63,23 +65,46 @@ file_size (file_t f, uint64_t *bytes)
   return 0;
 }
 
+/* One way of both, at a place in the file: `n` bytes, or -1. */
 static int
-file_grow (file_t f, uint64_t bytes)
+file_read (file_t f, uint64_t from, void *out, size_t n)
 {
-  LARGE_INTEGER n;
-  n.QuadPart = (LONGLONG)bytes;
-  return SetFilePointerEx (f, n, NULL, FILE_BEGIN) && SetEndOfFile (f) ? 0
-                                                                       : -1;
+  OVERLAPPED at;
+  DWORD      got = 0;
+  memset (&at, 0, sizeof at);
+  at.Offset = (DWORD)from;
+  return ReadFile (f, out, (DWORD)n, &got, &at) && got == n ? 0 : -1;
 }
 
 static int
-file_head (file_t f, uint64_t *out, size_t n)
+file_write (file_t f, uint64_t from, const void *in, size_t n)
 {
-  DWORD got = 0;
-  return ReadFile (f, out, (DWORD)(n * sizeof *out), &got, NULL)
-                 && got == n * sizeof *out
-             ? 0
-             : -1;
+  OVERLAPPED at;
+  DWORD      put = 0;
+  memset (&at, 0, sizeof at);
+  at.Offset = (DWORD)from;
+  return WriteFile (f, in, (DWORD)n, &put, &at) && put == n ? 0 : -1;
+}
+
+static int
+no_room (void)
+{
+  const DWORD e = GetLastError ();
+  return e == ERROR_DISK_FULL || e == ERROR_HANDLE_DISK_FULL
+         || e == ERROR_DISK_QUOTA_EXCEEDED;
+}
+
+/* A file that grows gets its clusters here. One that is there may be sparse,
+   and nothing says it in one call. */
+static int
+file_reserve (file_t f, int fresh)
+{
+  LARGE_INTEGER n;
+  n.QuadPart = (LONGLONG)DP_LIVE_BLOCK_BYTES;
+  if (!fresh)
+    return 0;
+  return SetFilePointerEx (f, n, NULL, FILE_BEGIN) && SetEndOfFile (f) ? 1
+                                                                       : -1;
 }
 
 /* A lock of one byte far past the end: on Windows a locked byte can't be read
@@ -182,16 +207,54 @@ file_size (file_t f, uint64_t *bytes)
 }
 
 static int
-file_grow (file_t f, uint64_t bytes)
+file_read (file_t f, uint64_t from, void *out, size_t n)
 {
-  return ftruncate (f, (off_t)bytes);
+  return pread (f, out, n, (off_t)from) == (ssize_t)n ? 0 : -1;
 }
 
 static int
-file_head (file_t f, uint64_t *out, size_t n)
+file_write (file_t f, uint64_t from, const void *in, size_t n)
 {
-  return pread (f, out, n * sizeof *out, 0) == (ssize_t)(n * sizeof *out) ? 0
-                                                                          : -1;
+  /* A file system that fills up takes a part first, and says why next. */
+  for (size_t done = 0; done < n;)
+    {
+      const ssize_t put = pwrite (f, (const char *)in + done, n - done,
+                                  (off_t)(from + done));
+      if (put <= 0)
+        return -1;
+      done += (size_t)put;
+    }
+  return 0;
+}
+
+static int
+no_room (void)
+{
+  return errno == ENOSPC || errno == EDQUOT || errno == EFBIG;
+}
+
+/* 1: every byte has its space. -1: there is none. 0: this file system, or
+   this system for a file that is there, can't say. */
+static int
+file_reserve (file_t f, int fresh)
+{
+#ifdef __APPLE__
+  fstore_t want = { .fst_flags   = F_ALLOCATEALL,
+                    .fst_posmode = F_PEOFPOSMODE,
+                    .fst_offset  = 0,
+                    .fst_length  = (off_t)DP_LIVE_BLOCK_BYTES };
+  if (!fresh)
+    return 0;
+  const int had = fcntl (f, F_PREALLOCATE, &want) == 0;
+  if (!had && no_room ())
+    return -1;
+  return ftruncate (f, (off_t)DP_LIVE_BLOCK_BYTES) != 0 ? -1 : had;
+#else
+  (void)fresh;
+  const int e = posix_fallocate (f, 0, (off_t)DP_LIVE_BLOCK_BYTES);
+  errno       = e;
+  return e == 0 ? 1 : no_room () ? -1 : 0;
+#endif
 }
 
 static int
@@ -288,15 +351,15 @@ look (const char *path, int writer, char *say, size_t n_say)
     }
   uint64_t  bytes = 0, head[2] = { 0, 0 };
   const int ours = file_size (f, &bytes) == 0 && bytes == DP_LIVE_BLOCK_BYTES
-                   && file_head (f, head, 2) == 0
-                   && (head[0] == DP_LIVE_MARK || head[0] == 0);
+                   && file_read (f, 0, head, sizeof head) == 0
+                   && head[0] == DP_LIVE_MARK;
   file_close (f);
   if (!ours)
     snprintf (say, n_say,
               "live view: %s is not a live view's file. Give another path.",
               path);
   /* A writer makes the file its own, so only a viewer minds. */
-  else if (!writer && head[0] && head[1] != DP_LIVE_LAYOUT)
+  else if (!writer && head[1] != DP_LIVE_LAYOUT)
     snprintf (say, n_say,
               "live view: %s was written by another release of doppler, and "
               "this one can't read it. Install the same version of both.",
@@ -306,26 +369,71 @@ look (const char *path, int writer, char *say, size_t n_say)
   return -1;
 }
 
-/* The file, empty and at its full size, made beside its place and then named.
-   0 also when another program was first. */
+/* Give every byte of the file its space on the disk, now. A file can be long
+   and have none, and a write through the mapping that finds none ends the
+   program. What can't be reserved is written, with what it holds already.
+   0, 1 when there is no room, or -1. */
+static int
+make_room (file_t f, int fresh)
+{
+  enum
+  {
+    PIECE = 65536
+  };
+  const int got = file_reserve (f, fresh);
+  if (got)
+    return got > 0 ? 0 : no_room () ? 1 : -1;
+  char *piece = (char *)dp_xmalloc (PIECE);
+  int   rc    = 0;
+  for (uint64_t at = 0; !rc && at < DP_LIVE_BLOCK_BYTES; at += PIECE)
+    {
+      if (file_read (f, at, piece, PIECE) != 0)
+        memset (piece, 0, PIECE); /* past the end of a new one */
+      if (file_write (f, at, piece, PIECE) != 0)
+        rc = no_room () ? 1 : -1;
+    }
+  free (piece);
+  return rc;
+}
+
+/* The file, complete: marked as ours, without a message, and with all of its
+   space. It is made beside its place and then named, so that what has the name
+   and no mark is somebody else's. 0 also when another program was first;
+   otherwise as make_room(). */
 static int
 make_file (const char *path)
 {
   static uint32_t made; /* two threads may make one at once */
+  const uint64_t  head[2] = { DP_LIVE_MARK, DP_LIVE_LAYOUT };
   char            tmp[PATH_MAX_LIVE + 64];
   snprintf (tmp, sizeof tmp, "%s.%lu.%u", path, process_id (),
             (unsigned)__atomic_add_fetch (&made, 1u, __ATOMIC_RELAXED));
   const file_t f = file_open (tmp, 1);
   if (f == NO_FILE)
-    return -1;
-  const int ok = file_grow (f, DP_LIVE_BLOCK_BYTES) == 0;
+    return no_room () ? 1 : -1;
+  int rc = make_room (f, 1);
+  if (!rc)
+    rc = file_write (f, 0, head, sizeof head);
   file_close (f);
-  if (!ok)
+  if (rc)
     {
       remove (tmp);
-      return -1;
+      return rc;
     }
   return file_name_once (tmp, path);
+}
+
+/* What make_room() or make_file() gave, as a sentence. */
+static void
+say_no_file (char *say, size_t n_say, const char *path, int rc)
+{
+  if (rc > 0)
+    snprintf (say, n_say,
+              "live view: there is no room for %s, which takes 1 MiB. Make "
+              "some, or give another path.",
+              path);
+  else
+    snprintf (say, n_say, "live view: %s can't be made.", path);
 }
 
 int
@@ -377,9 +485,10 @@ dp__live_place_open (dp_live_place_t *p, const char *where, int writer,
   int there = look (path, writer, say, n_say);
   if (there == 0)
     {
-      if (make_file (path) != 0)
+      const int rc = make_file (path);
+      if (rc != 0)
         {
-          snprintf (say, n_say, "live view: %s can't be made.", path);
+          say_no_file (say, n_say, path, rc);
           return -1;
         }
       there = look (path, writer, say, n_say);
@@ -402,7 +511,17 @@ dp__live_place_open (dp_live_place_t *p, const char *where, int writer,
           p->lock   = f;
           p->locked = 1;
         }
-      else if (f != NO_FILE)
+      /* Only now, when nobody else writes to it. */
+      const int rc = f != NO_FILE && !taken ? make_room (f, 0) : 0;
+      if (rc != 0)
+        {
+          say_no_file (say, n_say, path, rc);
+          if (!p->locked)
+            file_close (f);
+          dp__live_place_close (p);
+          return -1;
+        }
+      if (f != NO_FILE && !p->locked)
         file_close (f);
       if (taken)
         {

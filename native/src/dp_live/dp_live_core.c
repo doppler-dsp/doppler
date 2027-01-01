@@ -170,9 +170,9 @@ start (const char *where, int sends, const char **why)
   if (!sends)
     return live;
 
-  uint64_t *w = live->place.word;
-  __atomic_store_n (&w[DP_LIVE_W_LAYOUT], DP_LIVE_LAYOUT, __ATOMIC_RELEASE);
-  __atomic_store_n (&w[DP_LIVE_W_MARK], DP_LIVE_MARK, __ATOMIC_RELEASE);
+  /* The file may be one that another release made. */
+  __atomic_store_n (&live->place.word[DP_LIVE_W_LAYOUT], DP_LIVE_LAYOUT,
+                    __ATOMIC_RELEASE);
   live->node = cJSON_CreateObject ();
   if (!live->node
       || !cJSON_AddNumberToObject (live->node, "form", DP_LIVE_FORM)

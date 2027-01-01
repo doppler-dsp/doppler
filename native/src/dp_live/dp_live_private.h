@@ -24,7 +24,7 @@
  *  because another program, or another thread, looks at them meanwhile. */
 enum
 {
-  DP_LIVE_W_MARK   = 0, /* DP_LIVE_MARK, or 0 in a file nobody wrote to  */
+  DP_LIVE_W_MARK   = 0, /* DP_LIVE_MARK, from the file's making on      */
   DP_LIVE_W_LAYOUT = 1, /* DP_LIVE_LAYOUT                                */
   DP_LIVE_W_COUNT  = 2, /* odd while a message is being written          */
   DP_LIVE_W_BYTES  = 3, /* the message's length                          */

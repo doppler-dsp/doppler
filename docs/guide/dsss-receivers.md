@@ -984,17 +984,21 @@ The message is one JSON object. Shortened, it looks like this:
 - **The end of the input.** The frame counts and the last frame are right in the
     last message in any case. `dp_live_make_due()` makes the lock and the other
     states right there too. Without it they can be 0.2 s old.
-- **The receiver never waits for a reader.** Setting and sending took up to
-    1.5 % of a push on the x86-64 Linux and the macOS machine measured, and up to
-    3.6 % on a Windows one. The most for one receiver was 3.1 %, for pushes of one
-    code period (3,501 samples) on a machine with a slow clock. Pushes of 56,000
-    samples and more took 0.8 % there.
+- **The file takes 1 MiB**, all of it from the start. On a full disk the program
+    says so and goes on without a file. If you give a path of your own, don't
+    put it on btrfs or ZFS: if such a disk fills up while the program runs, the
+    next message can end the program. Keep the default there, which on Linux is
+    in memory.
+- **The receiver never waits for a reader.** For one receiver, setting and
+    sending took 0.2 to 1.4 % of a push. The exception was 3.1 %, for pushes of
+    one code period (3,501 samples) on a machine with a slow clock. For a pool of
+    ten it was 1.2 to 2.7 % on Linux and macOS, and up to 3.6 % on Windows.
     [The measurements](../design/live-view.md#measured) have the details.
 - **Python has no such call yet.** For one number, the newest C/N0 is
     `cn0_dbhz_now` on `AsyncDsssReceiver` and `Ccsds415Receiver`.
 
-The whole program is `native/examples/live_view_demo.c`, in the source tree. For every internal step of a loop, recorded without a gap,
-use [telemetry](telemetry.md).
+The whole program is `native/examples/live_view_demo.c`, in the source tree. For every internal
+step of a loop, recorded without a gap, use [telemetry](telemetry.md).
 
 ## From a window to a frame
 

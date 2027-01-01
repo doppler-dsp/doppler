@@ -12,6 +12,7 @@ runs in CI's Linux Build legs and the clang-cl job.
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from typing import TYPE_CHECKING
 
@@ -20,6 +21,7 @@ import pytest
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from types import ModuleType
 
 REPO = repo_root(__file__)
@@ -125,6 +127,25 @@ def test_a_clang_needs_the_switch(
     flags = "-Wno-unused-function -c /r/clang/conn.c"
     assert gate.report([entry(f"{compiler} {flags}")], "db") == int(judged)
     assert gate.report([entry(f"{compiler} {SWITCH} {flags}")], "db") == 0
+
+
+def test_dopplers_own_database_is_held_to_the_switch(
+    gate: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    vendor = tmp_path / "libnats-vendor" / "compile_commands.json"
+    vendor.parent.mkdir()
+    good = f"clang {SWITCH} -Wno-unused-function -c conn.c"
+    vendor.write_text(json.dumps([entry(good)]))
+    monkeypatch.setattr(sys, "argv", ["gate", "--db", str(vendor)])
+    assert gate.main() == 1  # no database of its own: nothing was checked
+    own = tmp_path / "compile_commands.json"
+    for command, exit_code in (
+        ("clang -c x.c", 1),
+        (f"clang {SWITCH} -c x.c", 0),
+        ("gcc -c x.c", 0),
+    ):
+        own.write_text(json.dumps([entry(command, "/r/native/src/x.c")]))
+        assert gate.main() == exit_code
 
 
 ARGS = """set(_NATS_CONFIGURE_ARGS

@@ -19,6 +19,9 @@ The same include turns off the Clang pass that makes wrong code
 (`cmake/dp_clang_dfa_switch.cmake`, #4318): nats.c is configured as a
 project of its own, so the option doppler gives its own targets does not
 reach it. Every nats.c source compiled by a clang must have that switch.
+With ``--db`` so must every source of doppler's own build, whose database is
+one directory up: no CI job has a Clang that makes the wrong code, so losing
+the include there would turn no test red.
 
 Two ways in, both checks:
 
@@ -120,6 +123,24 @@ def switched(words: list[str]) -> bool:
     return SWITCH in words or not any(CLANG.search(w) for w in words)
 
 
+def report_switch(db: list[dict[str, object]], where: str) -> int:
+    """Print the verdict on the switch for all of `db`; 0 when all have it."""
+    bad = [str(e["file"]) for e in db if not switched(tokens(e))]
+    if bad or not db:
+        print(
+            f"nats-vendor-flags: FAIL -- {len(bad)} of {len(db)} source(s)"
+            f" in {where} lack {SWITCH} (#4318):"
+        )
+        for f in bad[:10]:
+            print(f"  {f}")
+        return 1
+    print(
+        f"nats-vendor-flags: OK -- all {len(db)} source(s) in {where} have"
+        f" {SWITCH} where a clang compiled them"
+    )
+    return 0
+
+
 def check(db: list[dict[str, object]]) -> tuple[int, list[str]]:
     """(nats.c sources checked, those still warning) for a database."""
     mine = [e for e in db if nats_source(str(e["file"]))]
@@ -140,25 +161,11 @@ def report(db: list[dict[str, object]], where: str) -> int:
         for f in bad[:10]:
             print(f"  {f}")
         return 1
-    unswitched = [
-        str(e["file"])
-        for e in db
-        if nats_source(str(e["file"])) and not switched(tokens(e))
-    ]
-    if unswitched:
-        print(
-            f"nats-vendor-flags: FAIL -- {len(unswitched)} of {n} nats.c"
-            f" source(s) in {where} lack {SWITCH} (#4318):"
-        )
-        for f in unswitched[:10]:
-            print(f"  {f}")
-        return 1
     print(
         f"nats-vendor-flags: OK -- all {n} nats.c source(s) in {where} have"
-        f" {OFF} after the last flag enabling it, and {SWITCH} where a"
-        " clang compiled it"
+        f" {OFF} after the last flag enabling it"
     )
-    return 0
+    return report_switch([e for e in db if nats_source(str(e["file"]))], where)
 
 
 def cross_options(cmakelists: str, root: Path) -> list[str]:
@@ -248,7 +255,16 @@ def main() -> int:
         if not a.db.is_file():
             print(f"nats-vendor-flags: FAIL -- no compile database {a.db}")
             return 1
-        return report(json.loads(a.db.read_text(encoding="utf-8")), str(a.db))
+        # <build>/libnats-vendor/compile_commands.json -> doppler's own.
+        own = a.db.resolve().parent.parent / a.db.name
+        if not own.is_file():
+            print(f"nats-vendor-flags: FAIL -- no compile database {own}")
+            return 1
+        return report(
+            json.loads(a.db.read_text(encoding="utf-8")), str(a.db)
+        ) or report_switch(
+            json.loads(own.read_text(encoding="utf-8")), str(own)
+        )
     return cross_windows(a)
 
 

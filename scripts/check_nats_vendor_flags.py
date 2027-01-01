@@ -15,7 +15,12 @@ for every nats.c source and requires a `-Wno-unused-function` AFTER the
 last flag that enables the warning. Presence alone is not enough: put in
 CMAKE_C_FLAGS, the flag sits before /W4 and does nothing.
 
-Two ways in, one check:
+The same include turns off the Clang pass that makes wrong code
+(`cmake/dp_clang_dfa_switch.cmake`, #4318): nats.c is configured as a
+project of its own, so the option doppler gives its own targets does not
+reach it. Every nats.c source compiled by a clang must have that switch.
+
+Two ways in, both checks:
 
 ``--db FILE``
     Check an existing compile database, the one doppler's build writes to
@@ -72,6 +77,11 @@ OFF = "-Wno-unused-function"
 # /clang: prefix: the MSVC levels clang-cl maps to -Wall, GCC's -Wall,
 # -Wextra and bare -W, and the warning or its -Wunused group by name.
 ON = re.compile(r"^(?:/W[34]|/Wall|-Wall|-Wextra|-W|-Wunused(?:-function)?)$")
+# Written by cmake/dp_clang_dfa_switch.cmake (#4318).
+SWITCH = "-mllvm=-enable-dfa-jump-thread=false"
+# A clang driver by name, past a directory: clang, clang-21, clang-cl.exe.
+# Apple's is called cc, and is not judged.
+CLANG = re.compile(r"(?:^|[/\\])clang(?:-cl)?(?:-\d+)?(?:\.exe)?\"?$")
 # A -D whose value is the checkout, e.g. the include this gate is about.
 FROM_SOURCE = re.compile(
     r"-D(?P<name>\w+)=\$\{CMAKE_SOURCE_DIR\}(?P<rest>\S*)"
@@ -105,6 +115,11 @@ def quiet(words: list[str]) -> bool:
     return last_off > last_on
 
 
+def switched(words: list[str]) -> bool:
+    """False for a clang's command without the switch of #4318."""
+    return SWITCH in words or not any(CLANG.search(w) for w in words)
+
+
 def check(db: list[dict[str, object]]) -> tuple[int, list[str]]:
     """(nats.c sources checked, those still warning) for a database."""
     mine = [e for e in db if nats_source(str(e["file"]))]
@@ -125,9 +140,23 @@ def report(db: list[dict[str, object]], where: str) -> int:
         for f in bad[:10]:
             print(f"  {f}")
         return 1
+    unswitched = [
+        str(e["file"])
+        for e in db
+        if nats_source(str(e["file"])) and not switched(tokens(e))
+    ]
+    if unswitched:
+        print(
+            f"nats-vendor-flags: FAIL -- {len(unswitched)} of {n} nats.c"
+            f" source(s) in {where} lack {SWITCH} (#4318):"
+        )
+        for f in unswitched[:10]:
+            print(f"  {f}")
+        return 1
     print(
         f"nats-vendor-flags: OK -- all {n} nats.c source(s) in {where} have"
-        f" {OFF} after the last flag enabling it"
+        f" {OFF} after the last flag enabling it, and {SWITCH} where a"
+        " clang compiled it"
     )
     return 0
 

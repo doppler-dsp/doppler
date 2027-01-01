@@ -18,15 +18,17 @@ emitter from the first sample it searches to the moment the emitter leaves,
 and it acquires the emitter again when the emitter returns. The receiver is fed
 4,096 samples a push, with its telemetry attached. It reports its own state,
 its code and symbol lock decisions, its lock metric, every symbol it emits and the
-Doppler it handed over, and a lossless capture keeps every record. The checks and
+Doppler it handed over, and a lossless capture keeps every record. It also
+hands back every good frame. The checks and
 the figure read only those records.
 
 The setup is one emitter on that link at 2.2 GHz: a 1,023-chip Gold code at
-3.21 Mcps and asynchronous BPSK at 3,000 symbols a second, each 1,000-symbol
-frame opening with 275 symbols of code alone, captured at 11 MSa/s. It arrives
-at 10 dB Es/N0, 6 dB above the link's 4 dB floor. Its Doppler starts at 1,000 Hz
-and climbs at 11 Hz/s, the fastest the link specifies. The receiver searches
-±1,500 Hz. The link's numbers are read from
+3.21 Mcps and asynchronous BPSK at 3,000 symbols a second, captured at
+11 MSa/s. It sends one [`Ccsds415Frame`][doppler.wfm.Ccsds415Frame] after
+another: 275 symbols of code alone, then the transfer frame with 16 octets of
+data, 0.2 s in all. It arrives at 10 dB Es/N0, 6 dB above the link's 4 dB floor.
+Its Doppler starts at 1,000 Hz and climbs at 11 Hz/s, the fastest the link
+specifies. The receiver searches ±1,500 Hz. The link's numbers are read from
 [`ccsds415_point()`][doppler.ccsds.ccsds415_point], and the receiver has them
 already: it is given the code, the carrier and the hold time.
 
@@ -66,20 +68,18 @@ The timeline has six parts:
 
 The script prints one line a stage, with the intervals it measured: the arrival
 to tracking, the release after departure, and the re-acquisition after the
-return. Those are this run's numbers. The script asserts the order of these
+return. The last line counts the good frames. Those are this run's numbers. The script asserts the order of these
 events and the hold time, so a change that breaks one fails the example.
 
 ## How it works
 
-The emitter is [`wfm.Synth`][doppler.wfm.Synth] in continuous DSSS mode,
-spreading the framed payload on the Gold code at two samples a chip.
-[`resample.RateConverter`][doppler.resample.RateConverter] takes it to the
-capture's rate, and
-[`impairment.DopplerChannel`][doppler.impairment.DopplerChannel] applies the
-motion. The motion shifts the carrier and stretches the code together, which the
-receiver relies on: it aids its code loop from its carrier estimate. The emitter
-runs on unheard through each off span, so the noise floor is the same before,
-during and after every cut.
+The emitter is one [`wfm.Segment`][doppler.wfm.Segment]: the frames, spread on
+the Gold code at two samples a chip, and the motion, which shifts the carrier and
+stretches the code together. The receiver relies on that: it aids its code loop
+from its carrier estimate.
+[`resample.RateConverter`][doppler.resample.RateConverter] takes the signal to
+the capture's rate. The emitter runs on unheard through each off span, so the
+noise floor is the same before, during and after every cut.
 The noise is [`source.AWGN`][doppler.source.AWGN], with the per-component
 sigma that [`wfm_awgn_amplitude`][doppler.wfm.wfm_awgn_amplitude] gives for the Es/N0.
 
@@ -100,6 +100,11 @@ in.
 --8<-- "src/doppler/examples/async_dsss_receiver_lifecycle.py:receiver"
 ```
 
+The frames need no setting and no telemetry. `frames()` has the good ones that
+ended in the last push, and `frame_data(i)` the data of each.
+[Reading Frames](../guide/reading-frames.md#frames-straight-from-a-receiver)
+has the rest.
+
 The checks run on those rows. Where a bound is physical, the check asserts it: the
 receiver cannot release an emitter before its hold time has passed, and it
 cannot emit a symbol before it tracks. The other bounds are
@@ -107,9 +112,10 @@ windows around this run, and they hold the order of the events.
 
 How near the emitter a hand-over must be is the carrier loop's own pull-in bound,
 `DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ`: inside it, the loop pulls in within its normal
-lock time. It is 15.6 Hz here. In this run the search's own estimate is outside it
-the first time, 350 Hz off, and inside it the second, 6 Hz off; the refine hands
-over about 1 Hz off both times. The bound is in the C API only, so the C twin
+lock time. It is 15.6 Hz here. In this run the search's own estimate is inside it
+the first time, 1 Hz off, and outside it the second, 1,499 Hz off. That is half the
+symbol rate, where a search with data on the signal can find a false peak; the
+refine corrects it, and hands over about 1 Hz off both times. The bound is in the C API only, so the C twin
 makes that check, on both hand-overs. The script prints the same two hand-overs,
 and a test requires the twins to agree.
 
@@ -222,7 +228,7 @@ shows the attach, the stamping and the read-back.
     the metric dipped in each gap, which the binary flag does not.
 1. **The carrier** (bottom). The orange step is `rx.handover_hz`. While the
     receiver refines it reads the search's coarse seed, which can sit outside
-    this panel's range, as the first one does here, about 350 Hz high; from the
+    this panel's range, as the second one does here, 1,499 Hz low; from the
     hand-over on it reads the refined Doppler the tracker was built from. The
     purple trace is the carrier loop's command in Hz. It starts at the hand-over
     and follows the emitter's carrier, the dotted line, as that climbs.
@@ -241,7 +247,7 @@ python -m doppler.examples.async_dsss_receiver_lifecycle out.png
 The C twin is
 [`async_dsss_receiver_lifecycle.c`](https://github.com/doppler-dsp/doppler/blob/v0.96.0/native/examples/async_dsss_receiver_lifecycle.c).
 It runs the same draw, the same seeds into the same sources, and checks the same
-physics, so it prints the same five lines as the script; a test runs both and
+physics, so it prints the same six lines as the script; a test runs both and
 requires that. It also shows what the binding does for you: the caller-owned
 buffers, the telemetry context, and the teardown.
 

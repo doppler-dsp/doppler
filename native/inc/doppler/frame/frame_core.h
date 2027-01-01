@@ -968,9 +968,9 @@ dp_frame_check_t dp_frame_check(dp_frame_state_t *state, const uint8_t *rx_bits,
  *
  * Returns the frame with every reversible stage undone, in place order:
  * a randomiser XORed back, an outer code's repairs APPLIED, a CRC checked.
- * The payload is then a slice, at @ref dp_frame_field_off of the payload
- * field — which is the caller's arithmetic because a description does not
- * privilege one field over another.
+ * Take a field out of it by name with dp_frame_read_field_bits(): a
+ * description does not privilege one field over another, so this returns them
+ * all.
  *
  * The verdict comes back as read-backs (`ok`, `units`, `checked`,
  * `symbols`), not as a return value, since the return is the bits. Read
@@ -1000,10 +1000,9 @@ dp_frame_check_t dp_frame_check(dp_frame_state_t *state, const uint8_t *rx_bits,
  * >>> got = np.asarray(f.deframe(rx))
  * >>> f.rx_ok, f.rx_units, f.rx_checked  # one CRC, and it passed
  * (1, 1, 1)
- * >>> off = f.field_off(f.field_index("payload"))   # a SLICE
- * >>> bool(np.array_equal(got[off:off + 16], payload))
+ * >>> bool(np.array_equal(f.read_field_bits(got, "payload"), payload))
  * True
- * >>> rx[off] ^= 1                       # one bit flipped in flight
+ * >>> rx[f.field_off(f.field_index("payload"))] ^= 1  # one bit, in flight
  * >>> _ = f.deframe(rx)
  * >>> f.rx_ok, f.rx_units                # the check notices
  * (0, 1)

@@ -54,13 +54,14 @@ import numpy as np
 
 from doppler.ccsds import ccsds415_point, ccsds415_scene
 from doppler.examples._extra import require
-from doppler.impairment import DopplerChannel
 from doppler.resample import RateConverter
 from doppler.source import AWGN
 from doppler.wfm import (
     PN,
+    Ccsds415Frame,
+    Composer,
     Gold,
-    Synth,
+    Segment,
     wfm_awgn_amplitude,
 )
 
@@ -73,12 +74,14 @@ FS = POINT.sample_rate  # the capture's sample rate
 START_HZ = 1000.0  # the emitter's Doppler at the first sample
 ESN0_DB = 10.0  # Es/N0 at the receiver input: 6 dB above the floor
 FADE_HOLD_S = 0.1  # the symbol lock down this long, then let go
-SEED_PAYLOAD = 1  # the payload's PN
+SEED_DATA = 1  # the PN the frames carry
 SEED_NOISE = 2  # the noise draw
 PUSH = 4096  # samples a push into the receiver: any size will do
 PUSH_S = PUSH / FS  # seconds of signal per push
 TX_SPC = 2  # the emitter's samples per chip
 CHUNK = 8192  # emitter samples a pass through the rate converter
+OCTETS = 16  # data octets in each frame, which is then 0.2 s long
+FRAME = Ccsds415Frame(OCTETS)
 
 #: The scene: the converter's ratio, and the Doppler's start and rate in ppm
 #: of the carrier. The rate is the fastest the point's Doppler moves.
@@ -112,24 +115,15 @@ def emitter_hz(t_s):
     return START_HZ + POINT.doppler_rate * t_s
 
 
-def payload(n_sym: int) -> np.ndarray:
-    """``n_sym`` payload bits: a PN, framed as the link frames it, each frame
-    opening with its symbols of code alone, which the receiver's search
-    integrates across."""
-    bits = PN(seed=SEED_PAYLOAD, length=15).generate(n_sym)
-    code_only = np.arange(n_sym) % POINT.frame_sym < POINT.code_only_sym
-    return np.where(code_only, 0, bits)
-
-
 def capture(seed: int = SEED_NOISE):
     """The capture, a push at a time: an emitter switching on and off over
     :data:`TIMELINE`, with noise running throughout.
 
-    :class:`~doppler.wfm.Synth` in continuous DSSS mode spreads the payload,
-    clean, at two samples a chip. :class:`~doppler.resample.RateConverter`
-    takes it to the capture's rate, and
-    :class:`~doppler.impairment.DopplerChannel` applies the motion, which
-    shifts the carrier and stretches the code together. The emitter runs on
+    One :class:`~doppler.wfm.Segment` is the whole emitter: one
+    :class:`~doppler.wfm.Ccsds415Frame` after another, spread at two samples a
+    chip, and its motion, which shifts the carrier and stretches the code
+    together. :class:`~doppler.resample.RateConverter` takes it to the
+    capture's rate. The emitter runs on
     through every ``"off"`` span, unheard, so the noise floor and the
     emitter's clocks are the same either side of a cut. The noise is
     :class:`~doppler.source.AWGN`, with the per-component sigma that
@@ -147,39 +141,35 @@ def capture(seed: int = SEED_NOISE):
     x : NDArray[np.complex64]
         The next :data:`PUSH` samples.
     """
-    n_push = sum(n for _, n in TIMELINE)
-    # The payload outlasts the capture: the synth sends it once.
-    n_sym = int(n_push * PUSH_S * POINT.symbol_rate) + 64
-    synth = Synth(
-        type="dsss",
+    # More frames than fill the timeline: the segment ends with its data.
+    n_sym = int(spans()[-1][2] * PUSH_S * POINT.symbol_rate)
+    emitter = Segment(
+        "dsss",
         fs=TX_SPC * POINT.chip_rate,
         sps=TX_SPC,
-        data_code=GOLD.tobytes(),
+        data_code=GOLD,
         symbol_rate=POINT.symbol_rate,
-        data=payload(n_sym).tobytes(),
+        frame=FRAME,
+        data=PN(seed=SEED_DATA, length=15).generate(
+            n_sym // (8 * OCTETS) * (8 * OCTETS)
+        ),
+        carrier_hz=POINT.carrier_freq_hz,
+        doppler=SCENE.start_ppm,
+        doppler_rate=SCENE.rate_ppm_s,
     )
     converter = RateConverter(rate=SCENE.ratio)
-    channel = DopplerChannel(
-        fs=FS,
-        carrier_hz=POINT.carrier_freq_hz,
-        doppler_ppm=SCENE.start_ppm,
-        doppler_rate_ppm_s=SCENE.rate_ppm_s,
-    )
+    clean = Composer(emitter).stream(CHUNK)
     snr_db = ESN0_DB - 10.0 * np.log10(FS / POINT.symbol_rate)
     noise = AWGN(seed=seed, amplitude=float(wfm_awgn_amplitude(snr_db, 1.0)))
     ready = np.zeros(0, np.complex64)
     for kind, n in TIMELINE:
         for _ in range(n):
             while len(ready) < PUSH:
-                clean = synth.steps(CHUNK)
-                more = channel.execute(converter.execute(clean))
+                more = converter.execute(next(clean))
                 ready = np.concatenate((ready, more))
             signal, ready = ready[:PUSH], ready[PUSH:]
             x = noise.generate(PUSH)
             yield x + signal if kind == "on" else x
-    # The synth sends the payload once, then silence: had it run dry, the
-    # return would be no signal at all.
-    assert np.mean(np.abs(clean) ** 2) > 0.5, "the payload ran out"
 
 
 # --8<-- [end:signal]
@@ -197,7 +187,7 @@ SEARCHING, REFINING, TRACKING = STATES
 
 
 # --8<-- [start:receiver]
-def receive(pushes) -> dict:
+def receive(pushes) -> tuple[dict, np.ndarray]:
     """Feed the receiver a push at a time, with its telemetry attached, and
     return everything it reported.
 
@@ -212,25 +202,27 @@ def receive(pushes) -> dict:
     the input sample on which what it reports happened.
 
     The caller does nothing when the emitter goes: the receiver lets go and
-    searches again.
+    searches again. The frames need no setting either: ``frames()`` has those
+    that ended in the last push, each with its check passed, and
+    ``frame_data(i)`` the data of one.
 
     Returns
     -------
     series : dict
         Each probe's records by name, as ``(sample_index, value)`` arrays.
+    frames : ndarray
+        The input sample each good frame begins at.
     """
-    rx = Ccsds415Receiver(
-        GOLD,
-        carrier_freq_hz=POINT.carrier_freq_hz,
-    )
+    rx = Ccsds415Receiver(GOLD, carrier_freq_hz=POINT.carrier_freq_hz)
     rx.fade_hold_s = FADE_HOLD_S
     tlm = Telemetry()
     rx.set_telemetry(tlm, "rx")
-    emitted = 0
+    emitted, frames = 0, []
     with MemoryCapture(tlm, PUSH, SampleClock(FS)) as cap:
         for k, x in enumerate(pushes):
             tlm.set_now(k * PUSH)
             emitted += len(rx.steps(x))
+            frames.append(rx.frames()["at"])
             assert STATES[rx.status().state] == rx.lifecycle
     series = cap.read_dict(index=True)
     # A record for every symbol, in the order steps() gave them.
@@ -238,7 +230,7 @@ def receive(pushes) -> dict:
     # The state reports every code period, shorter than a push, to the end.
     at = series["rx.state"][0]
     assert np.diff(at).max() <= PUSH and at[-1] >= k * PUSH
-    return series
+    return series, np.concatenate(frames)
 
 
 def per_push(series: dict, name: str, n: int) -> np.ndarray:
@@ -255,13 +247,12 @@ def per_push(series: dict, name: str, n: int) -> np.ndarray:
 
 
 def rows_of(series: dict) -> dict[str, np.ndarray]:
-    """The receiver's records as one row per push: its state, its two lock
-    decisions, its lock metric, the symbols it emitted and the Doppler it
+    """The receiver's records as one row per push: its state, its symbol
+    lock, its lock metric, the symbols it emitted and the Doppler it
     handed over."""
     n = spans()[-1][2]
     return {
         "state": per_push(series, "rx.state", n).astype(int),
-        "code_locked": per_push(series, "rx.code.locked", n) > 0.5,
         "locked": per_push(series, "rx.sym.locked", n) > 0.5,
         "metric": per_push(series, "rx.sym.lock", n),
         # The metric reports once an emitted symbol, so its records count them.
@@ -384,10 +375,10 @@ def main(out_path: str = "async_dsss_receiver_lifecycle.png") -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    series = receive(capture())
+    series, frames = receive(capture())
     rows = rows_of(series)
     t = check(rows)
-    # The C twin prints these five lines from the same draw, and
+    # The C twin prints these six lines from the same draw, and
     # test_c_example_pairs.py requires that the two faces print them alike.
     print(f"§1  noise alone for {t['noise_ms']:.0f} ms: searching, no symbols")
     print(
@@ -407,6 +398,13 @@ def main(out_path: str = "async_dsss_receiver_lifecycle.png") -> None:
         f"began, handed over at {t['return_handover_hz']:.0f} Hz (the "
         f"emitter at {t['return_true_hz']:.0f} Hz); "
         f"{t['symbols_since']} symbols since"
+    )
+    after = int((frames >= spans()[5][1] * PUSH).sum())
+    before = len(frames) - after
+    assert before > 0 and after > 0, "a stretch on the air gave no frame"
+    print(
+        f"§6  good frames: {before} before the departure, {after} after the "
+        "return"
     )
 
     t_ms = np.arange(len(rows["state"])) * PUSH_S * 1e3

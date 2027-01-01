@@ -153,7 +153,8 @@ and decodes against itself perfectly, so a round trip can never catch either.
 
 For a whole CCSDS CADU — the dual basis, the interleaver and the coverage
 table — describe one with
-[`FrameDesc`](wfmgen/python.md#framedesc-the-same-frame-deferred) instead.
+[`FrameDesc`](wfmgen/python.md#framedesc-the-same-frame-deferred) instead,
+and [`FrameReader`](reading-frames.md#coded-frames) reads it back.
 
 ## `Bch` — one bit error, or only the news of it
 

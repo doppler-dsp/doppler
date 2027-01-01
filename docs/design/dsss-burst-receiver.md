@@ -985,10 +985,9 @@ checks its frame in C and calls `dp_burst_capture_release()` on every window
 that fails, so the span is owned exactly by the frames that decoded. See
 [`burst-capture.md` §11.2](burst-capture.md) and #1181.
 
-Callers slice their own payload: `push()`'s rows are frames, so a payload
-is `frame[field_off(i):][:field_bits(i)]` after `deframe()`. That is one
-line, and it is the line that makes the receiver reusable for a frame
-nobody has designed yet.
+Callers take their own payload out: `push()`'s rows are frames, so a payload
+is `read_field_bits(deframe(frame), "payload")`. That is one line, and it is
+the line that makes the receiver reusable for a frame nobody has designed yet.
 
 ### 10.4 The inner code, still
 

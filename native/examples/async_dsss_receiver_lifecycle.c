@@ -25,16 +25,14 @@
  *     receiver lets go and searches again.
  *   - destroy() frees the receiver's internals; the buffers are freed here.
  *
- * The waveform is not built here. The payload is doppler's PN, the emitter
- * the shipped `wfm_synth` continuous DSSS on the shipped Gold code, the rate
- * converter and the motion the shipped `RateConverter` and
- * `doppler_channel`, and the noise is the shipped awgn at the sigma
+ * The waveform is not built here. The composer spreads frame after frame of
+ * dp_ccsds_415_frame_desc() on the shipped Gold code, each with the next bits
+ * of a PN as its data, and moves the emitter. The rate converter is the
+ * shipped `RateConverter`, and the noise is the shipped awgn at the sigma
  * dp_wfm_awgn_amplitude() gives for the Es/N0. That is wfm's face of the awgn
  * primitive, dp_awgn_amplitude_for_snr(), and the function the Python twin
  * calls as wfm_awgn_amplitude. Nothing in this file spreads a chip, draws a
  * bit or computes a sigma.
- * It frames the payload as the link does: each 1,000 symbols open with 275 of
- * code alone.
  *
  * The checks are against the receiver's own telemetry, one row a push:
  *
@@ -49,12 +47,13 @@
  *       tracks, and emits them once it does. Both hand-overs are inside the
  *       carrier loop's own pull-in bound, which has no Python face: the
  *       twin prints the same two hand-overs, and the pair test compares.
+ *   §6  The frames: the receiver finds and checks them by itself.
  *
  * The bounds are physical where a bound exists (the hold time, and no
  * symbols before tracking). The rest are generous windows around one run.
  *
- * Both twins run one draw: the same seeds (SEED_PAYLOAD, SEED_NOISE), the
- * same sources and the same sigma, so they print the same five lines.
+ * Both twins run one draw: the same seeds (SEED_DATA, SEED_NOISE), the
+ * same sources and the same sigma, so they print the same six lines.
  * src/doppler/tests/test_c_example_pairs.py runs both and requires that.
  *
  * Build:
@@ -86,8 +85,9 @@
 #define TX_SPC 2    /* the emitter's samples per chip */
 #define CHUNK 8192u /* emitter samples a pass through the rate converter */
 #define STAGE_CAP (2u * CHUNK + 64u) /* a pass's output at FS, at most */
+#define OCTETS 16u /* data octets in each frame, which is then 0.2 s long */
 /* The Python twin's draw. */
-#define SEED_PAYLOAD 1u
+#define SEED_DATA 1u
 #define SEED_NOISE 2u
 
 /* The timeline, in pushes: `on` carries the signal, `off` is noise
@@ -110,10 +110,8 @@ static const struct segment TIMELINE[] = {
 /** @brief One push, as the receiver's records left it. */
 struct row
 {
-  int    state;       /* where the receiver is: "rx.state" */
-  int    locked;      /* the symbol-lock flag: "rx.sym.locked" */
-  int    code_locked; /* the code-lock flag: "rx.code.locked" */
-  double metric;      /* the lock metric: "rx.sym.lock" */
+  int    state;   /* where the receiver is: "rx.state" */
+  int    locked;  /* the symbol-lock flag: "rx.sym.locked" */
   size_t symbols; /* symbols that push emitted: its "rx.sym.lock" records */
   double handover_hz; /* the Doppler the chain was built from */
 };
@@ -122,8 +120,8 @@ struct row
  *
  *  Each record carries the input sample on which what it reports happened,
  *  so it belongs to the push that holds that sample. Each probe reports at its
- *  own rate: the state once a code period, the symbol lock once a symbol, the
- *  code lock once a discriminator update. One probe's records are in order,
+ *  own rate: the state once a code period, the symbol lock once a symbol. One
+ *  probe's records are in order,
  *  two probes' need not be, so a push first gets the last value of each in it,
  *  and then a push that a probe wrote nothing in takes the one before. Returns
  *  the last push that reported a state. */
@@ -133,13 +131,12 @@ rows_from (const dp_tlm_t *tlm, const dp_tlm_rec_t *rec, size_t n_rec,
 {
   const int id_state  = dp_tlm_probe_id (tlm, "rx.state");
   const int id_locked = dp_tlm_probe_id (tlm, "rx.sym.locked");
-  const int id_code   = dp_tlm_probe_id (tlm, "rx.code.locked");
   const int id_metric = dp_tlm_probe_id (tlm, "rx.sym.lock");
   const int id_ho     = dp_tlm_probe_id (tlm, "rx.handover_hz");
   size_t    last      = 0;
   /* -1 and NaN: nothing in this push. */
   for (size_t k = 0; k < n_pushes; k++)
-    rows[k] = (struct row){ -1, -1, -1, NAN, 0, NAN };
+    rows[k] = (struct row){ -1, -1, 0, NAN };
   for (size_t i = 0; i < n_rec; i++)
     {
       const size_t k = (size_t)(rec[i].n / PUSH);
@@ -154,27 +151,18 @@ rows_from (const dp_tlm_t *tlm, const dp_tlm_rec_t *rec, size_t n_rec,
         }
       else if (id == id_locked)
         rows[k].locked = v > 0.5f;
-      else if (id == id_code)
-        rows[k].code_locked = v > 0.5f;
       else if (id == id_metric)
-        {
-          rows[k].metric = v;
-          rows[k].symbols++; /* the metric reports once an emitted symbol */
-        }
+        rows[k].symbols++; /* the metric reports once an emitted symbol */
       else if (id == id_ho)
         rows[k].handover_hz = v;
     }
-  struct row was = { 0, 0, 0, 0.0, 0, 0.0 };
+  struct row was = { 0, 0, 0, 0.0 };
   for (size_t k = 0; k < n_pushes; k++)
     {
       if (rows[k].state < 0)
         rows[k].state = was.state;
       if (rows[k].locked < 0)
         rows[k].locked = was.locked;
-      if (rows[k].code_locked < 0)
-        rows[k].code_locked = was.code_locked;
-      if (isnan (rows[k].metric))
-        rows[k].metric = was.metric;
       if (isnan (rows[k].handover_hz))
         rows[k].handover_hz = was.handover_hz;
       was = rows[k];
@@ -220,19 +208,16 @@ emitter_hz (size_t k)
   return START_HZ + DP_CCSDS_415_R_ENV_HZ_S * ((double)(k * PUSH) / FS);
 }
 
-/** @brief The emitter as it arrives, streamed: the synth, clean, at two
- *  samples a chip; the converter to the capture's rate; and the motion,
- *  which shifts the carrier and stretches the code together. */
+/** @brief The emitter as it arrives, streamed: the composer's, clean, at two
+ *  samples a chip and in motion, which shifts the carrier and stretches the
+ *  code together; and the converter to the capture's rate. */
 struct emitter
 {
-  uint8_t                    *payload; /* lent to the synth, which borrows */
-  dp_wfm_synth_state_t       *syn;
-  dp_RateConverter_state_t   *rc;
-  dp_doppler_channel_state_t *ch;
-  float complex               clean[CHUNK];
-  float complex               conv[STAGE_CAP];
-  float complex               stage[STAGE_CAP]; /* output not yet used */
-  size_t                      stage_len, stage_pos;
+  dp_wfm_compose_state_t   *scene;
+  dp_RateConverter_state_t *rc;
+  float complex             clean[CHUNK];
+  float complex             stage[STAGE_CAP]; /* output not yet used */
+  size_t                    stage_len, stage_pos;
 };
 
 static void
@@ -240,68 +225,61 @@ emitter_close (struct emitter *e)
 {
   if (!e)
     return;
-  dp_wfm_synth_destroy (e->syn);
+  dp_wfm_compose_destroy (e->scene);
   dp_RateConverter_destroy (e->rc);
-  dp_doppler_channel_destroy (e->ch);
-  free (e->payload);
   free (e);
 }
 
-/** @brief Open the emitter with @p n_sym symbols of payload: a PN, each
- *  frame's first symbols zeroed, the code alone. NULL if a stage fails. */
+/** @brief Open the emitter with more frames than fill @p n_sym symbols, their
+ *  data a PN. NULL if a stage fails. */
 static struct emitter *
 emitter_open (const uint8_t *code, size_t n_sym)
 {
   const dp_ccsds_415_scene_t s
       = dp_ccsds_415_scene (CARRIER_HZ, TX_SPC, START_HZ, FS);
-  struct emitter *e = calloc (1, sizeof *e);
-  if (!e)
-    return NULL;
-  e->payload        = malloc (n_sym);
-  dp_pn_state_t *pn = dp_pn_create_mls (0, SEED_PAYLOAD, 15, DP_PN_GALOIS);
-  e->syn = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, TX_SPC * s.chip_rate, 0.0,
-                                DP_WFM_SYNTH_SNR_CLEAN, 0, 0, TX_SPC, 15, 0,
-                                DP_PN_GALOIS, 0.0);
-  e->rc  = dp_RateConverter_create (s.ratio, 0);
-  e->ch
-      = dp_doppler_channel_create (FS, CARRIER_HZ, s.start_ppm, s.rate_ppm_s);
-  int ok = e->payload && pn && e->syn && e->rc && e->ch;
-  if (ok)
-    {
-      dp_pn_generate (pn, n_sym, e->payload, n_sym);
-      for (size_t i = 0; i < n_sym; i++)
-        if (i % DP_CCSDS_415_FRAME_SYM < DP_CCSDS_415_CODE_ONLY_SYM)
-          e->payload[i] = 0;
-      ok = dp_wfm_synth_set_dsss_cont (
-               e->syn, code, SF, s.chip_rate / SYM_RATE, DP_WFM_DSSS_DATA_BITS,
-               e->payload, n_sym)
-           == 0;
-    }
-  dp_pn_destroy (pn);
-  if (!ok)
-    {
-      emitter_close (e);
-      return NULL;
-    }
+  dp_ccsds_415_frame_t frame;
+  struct emitter      *e = calloc (1, sizeof *e);
+  if (!e || dp_ccsds_415_frame_desc (&frame, NULL, OCTETS, NULL) != 0)
+    return e;
+  dp_wfm_source_t src = {
+    .type         = DP_WFM_SYNTH_DSSS,
+    .sps          = TX_SPC,
+    .symbol_rate  = SYM_RATE,
+    .data_code    = { .kind = DP_WFM_SEQ_LITERAL, .bits = code, .len = SF },
+    .frame        = &frame.desc,
+    .data         = { .kind     = DP_WFM_SEQ_PN,
+                      .seed     = SEED_DATA,
+                      .reg_bits = 15,
+                      .len      = n_sym / (8 * OCTETS) * (8 * OCTETS) },
+    .snr          = DP_WFM_SYNTH_SNR_CLEAN,
+    .carrier_hz   = CARRIER_HZ,
+    .doppler      = s.start_ppm,
+    .doppler_rate = s.rate_ppm_s,
+  };
+  const dp_wfm_segment_t seg
+      = { .sources = &src, .n_sources = 1, .fs = TX_SPC * s.chip_rate };
+  e->scene = dp_wfm_compose_create (&seg, 1, 0, 0);
+  e->rc    = dp_RateConverter_create (s.ratio, 0);
   return e;
 }
 
-/** @brief The emitter's next PUSH samples, into @p out. */
-static void
+/** @brief The emitter's next PUSH samples, into @p out. False once its frames
+ *  have run out. */
+static bool
 emitter_next (struct emitter *e, float complex *out)
 {
   for (size_t k = 0; k < PUSH;)
     {
       if (e->stage_pos == e->stage_len)
         {
-          /* Both output lengths vary by a sample from call to call: a
-             fractional rate, and the stretched clock slipping. */
-          dp_wfm_synth_steps (e->syn, e->clean, CHUNK);
-          const size_t m = dp_RateConverter_execute (e->rc, e->clean, CHUNK,
-                                                     e->conv, STAGE_CAP);
-          e->stage_len   = dp_doppler_channel_execute (e->ch, e->conv, m,
-                                                       e->stage, STAGE_CAP);
-          e->stage_pos   = 0;
+          const size_t m = dp_wfm_compose_execute (e->scene, e->clean, CHUNK);
+          if (m == 0)
+            return false;
+          /* Its length varies by a sample from call to call: the rate is
+             fractional. */
+          e->stage_len = dp_RateConverter_execute (e->rc, e->clean, m,
+                                                   e->stage, STAGE_CAP);
+          e->stage_pos = 0;
         }
       const size_t left = e->stage_len - e->stage_pos;
       const size_t take = left < PUSH - k ? left : PUSH - k;
@@ -309,6 +287,7 @@ emitter_next (struct emitter *e, float complex *out)
       e->stage_pos += take;
       k += take;
     }
+  return true;
 }
 
 int
@@ -328,15 +307,14 @@ main (void)
     n_pushes += TIMELINE[s].pushes;
 
   /* The sources. The emitter runs on through every cut, unheard, so its code
-     and data keep time with the receiver. Its payload outlasts the capture:
-     the synth sends it once. */
-  const size_t n_sym
-      = (size_t)((double)n_pushes * (PUSH / FS) * SYM_RATE) + 64;
-  struct emitter  *em  = emitter_open (code, n_sym);
-  dp_awgn_state_t *awg = dp_awgn_create (
+     and data keep time with the receiver. */
+  const size_t     n_sym = (size_t)((double)n_pushes * (PUSH / FS) * SYM_RATE);
+  struct emitter  *em    = emitter_open (code, n_sym);
+  dp_awgn_state_t *awg   = dp_awgn_create (
       SEED_NOISE, dp_wfm_awgn_amplitude (
                       (float)(ESN0_DB - 10.0 * log10 (FS / SYM_RATE)), 1.0f));
-  DP_REQUIRE_FMT (em && awg, "the emitter and the noise open");
+  DP_REQUIRE_FMT (em && em->scene && em->rc && awg,
+                  "the emitter and the noise open");
 
   /* The receiver. It lets go once its symbol lock has been down for the hold
      time, which this example makes shorter than the 0.3 s it comes with. */
@@ -373,10 +351,11 @@ main (void)
 
   /* ── stream the timeline ──────────────────────────────────────────────── */
   size_t k = 0, emitted = 0;
+  size_t frames[N_SEG] = { 0 }; /* read in each segment */
   for (size_t s = 0; s < N_SEG; s++)
     for (size_t e = 0; e < TIMELINE[s].pushes; e++, k++)
       {
-        emitter_next (em, sig);
+        DP_REQUIRE_FMT (emitter_next (em, sig), "the frames ran out");
         dp_awgn_generate (awg, PUSH, x, PUSH);
         if (TIMELINE[s].on)
           for (size_t i = 0; i < PUSH; i++)
@@ -384,11 +363,8 @@ main (void)
 
         dp_tlm_set_now (tlm, (uint64_t)k * PUSH);
         emitted += dp_async_dsss_receiver_steps (rx, x, PUSH, syms, syms_cap);
+        frames[s] += dp_async_dsss_receiver_frames_max_out (rx);
       }
-  /* The synth sends the payload once, then silence: had it run dry, the
-     return would be no signal at all. */
-  DP_REQUIRE_FMT (!dp_wfm_synth_data_ended (em->syn),
-                  "the payload ran out before the run ended");
   /* The last push's boundary. DP_OK means no record was dropped. */
   DP_REQUIRE_FMT (dp_tlm_capture_close (cap) == DP_OK,
                   "the capture lost records");
@@ -518,6 +494,16 @@ main (void)
   printf ("§5  the return: re-acquired %.0f ms after it began, handed over at "
           "%.0f Hz (the emitter at %.0f Hz); %zu symbols since\n",
           return_ms, rows[reacq].handover_hz, emitter_hz (reacq), syms_after);
+
+  /* §6: dp_async_dsss_receiver_frame_data() has each one's data, until the
+     next push. */
+  const size_t after  = frames[N_SEG - 1];
+  size_t       before = 0;
+  for (size_t s = 0; s + 1 < N_SEG; s++)
+    before += frames[s];
+  DP_REQUIRE_FMT (before > 0 && after > 0, "a stretch on the air, no frame");
+  printf ("§6  good frames: %zu before the departure, %zu after the return\n",
+          before, after);
 
   /* The receiver owns its internals; destroy() frees them. The buffers, the
      capture and the context are the caller's, and the caller frees them,

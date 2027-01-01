@@ -661,41 +661,38 @@ import numpy as np
 from doppler.ccsds import ccsds415_point
 from doppler.dsss import Ccsds415Receiver
 from doppler.mpsk import mpsk_demap
-from doppler.wfm import Gold
+from doppler.wfm import Ccsds415Frame, FrameReader, Gold, Synth
 
-code = Gold().generate(1023)
-fc, fs, sym = 2.8e9, 11e6, 3000.0
-point = ccsds415_point(fc, fs, sym)
-gap = point.code_only_sym  # 275 symbols of the code alone
-rng = np.random.default_rng(3)
+point = ccsds415_point()
+code, frame = Gold().generate(point.code_len), Ccsds415Frame(2)
+fs = 2 * point.chip_rate
 
-# Three frames: the gap, then 400 symbols of data.
-frame = np.concatenate([np.zeros(gap, np.uint8),
-                        rng.integers(0, 2, 400, np.uint8)])
-bits = np.tile(frame, 3)
-i = np.arange(int(len(bits) / sym * fs))
-chips = 1 - 2.0 * code[(i * point.chip_rate / fs).astype(int) % 1023]
-data = 1 - 2.0 * bits[(i * sym / fs).astype(int)]
-noise = (rng.normal(size=i.size) + 1j * rng.normal(size=i.size)) / 2**0.5
-amp = (10 ** (46 / 10) / fs) ** 0.5                 # C/N0 of 46 dB-Hz
-x = (-amp * chips * data + noise).astype(np.complex64)   # half a turn: -1
+# Five frames of 16 bits. The minus sign is the half turn.
+data = np.random.default_rng().integers(0, 2, 5 * 16, np.uint8)
+n = int(5 * frame.nbits / point.symbol_rate * fs)
+x = -Synth(type="dsss", fs=fs, sps=2, symbol_rate=point.symbol_rate,
+           data_code=code, frame=frame, data=data).steps(n)
 
-for window in (gap, 0):                             # on, then off
-    rx = Ccsds415Receiver(code, carrier_freq_hz=fc)
+for window in (point.code_only_sym, 0):             # on, then off
+    rx = Ccsds415Receiver(code, sample_rate=fs)
     rx.configure_reference(window_len=window)
-    y = np.concatenate([rx.steps(b).copy() for b in np.array_split(x, 60)])
-    got = mpsk_demap(y, m=2)[-500:]
-    # Where the last 500 decisions sit in the sent bits, either way up.
-    agree = [np.mean(got == bits[k:k + 500]) for k in range(len(bits) - 499)]
-    best = max(agree, key=lambda a: abs(a - 0.5))
-    print(window, rx.polarity_known, rx.polarity, f"{best:.0%} of bits right")
-    assert best == (1.0 if window else 0.0)
+    reader = FrameReader(frame)
+    reader.push(mpsk_demap(rx.steps(x), m=2))
+    last = reader.frames()[-1]
+    print(window, rx.polarity_known, rx.polarity, last["inverted"])
+    assert last["inverted"] == (window == 0)
 ```
 
 ```text
-275 1 -1 100% of bits right
-0 0 1 0% of bits right
+275 1 -1 0
+0 0 1 1
 ```
+
+With the reference on, the symbols come the right way up; without it, the reader
+finds the last frame complemented. `FrameReader` reads a frame either way up and
+turns its data round, and so does the reader inside the receiver, so `frames()`
+is right in both cases. The reference is for those who use the symbols
+themselves.
 
 The receiver knows only that a window is a long run of equal decisions. It
 searches the last 126 symbols, or the window if that is shorter, so a payload

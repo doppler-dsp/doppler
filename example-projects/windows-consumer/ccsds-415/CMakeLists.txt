@@ -14,46 +14,51 @@ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
                         "Visual Studio, or run `make build`.")
 endif()
 
-# A doppler that is here already is used: install-deps.ps1's, or the one a
-# CMAKE_PREFIX_PATH names. With none, the release's zip for the architecture
-# being built is fetched. install-deps.ps1 reads the version here.
+# doppler: the one CMAKE_PREFIX_PATH names, as make.ps1 does, and no other
+# than that; or else the release's zip for the architecture being built,
+# fetched here. A doppler somewhere on PATH is never taken, because it can be
+# another version or for another architecture. install-deps.ps1 reads the
+# version from this line.
 # <!-- doc-version:start -->
 set(DOPPLER_NEEDED 0.96.0)
-find_package(doppler ${DOPPLER_NEEDED} QUIET)
 # <!-- doc-version:end -->
-if(NOT doppler_FOUND AND doppler_CONSIDERED_VERSIONS)
-    set(seen "${doppler_CONSIDERED_VERSIONS}")
-    list(REMOVE_DUPLICATES seen)
-    list(JOIN seen ", " seen)
-    message(FATAL_ERROR "The doppler here is ${seen}, and this project needs "
-                        "${DOPPLER_NEEDED}. Run "
-                        "`powershell -ExecutionPolicy Bypass -File "
-                        "install-deps.ps1`, or get the project of your "
-                        "version.")
-endif()
 include(FetchContent)
 # Newer CMakes warn unless told which time an unpacked file gets.
 if(POLICY CMP0135)
     cmake_policy(SET CMP0135 NEW)
 endif()
-if(NOT doppler_FOUND)
+if(CMAKE_PREFIX_PATH)
+    set(where "${CMAKE_PREFIX_PATH}")
+else()
     if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID STREQUAL "ARM64")
         set(zip doppler-${DOPPLER_NEEDED}-windows-arm64.zip)
     else()
         set(zip doppler-${DOPPLER_NEEDED}-windows-x86_64.zip)
     endif()
-    # -DDOPPLER_ZIP=<file> takes a zip of your own. Not stored otherwise, so
-    # that a newer DOPPLER_NEEDED fetches its own.
+    # -DDOPPLER_ZIP=<file> takes a zip of your own.
     if(NOT DOPPLER_ZIP)
         set(DOPPLER_ZIP https://github.com/doppler-dsp/doppler/releases/download/v${DOPPLER_NEEDED}/${zip})
     endif()
-    message(STATUS "Fetching ${DOPPLER_ZIP}")
+    message(STATUS "doppler comes from ${DOPPLER_ZIP}")
     FetchContent_Declare(doppler_zip URL ${DOPPLER_ZIP})
     FetchContent_MakeAvailable(doppler_zip)
-    # <!-- doc-version:start -->
-    find_package(doppler ${DOPPLER_NEEDED} REQUIRED
-                 PATHS "${doppler_zip_SOURCE_DIR}" NO_DEFAULT_PATH)
-    # <!-- doc-version:end -->
+    set(where "${doppler_zip_SOURCE_DIR}")
+    # What an earlier configure found can be an older zip's.
+    unset(doppler_DIR CACHE)
+endif()
+# <!-- doc-version:start -->
+find_package(doppler ${DOPPLER_NEEDED} QUIET PATHS ${where} NO_DEFAULT_PATH)
+# <!-- doc-version:end -->
+if(NOT doppler_FOUND)
+    set(seen "${doppler_CONSIDERED_VERSIONS}")
+    list(REMOVE_DUPLICATES seen)
+    list(JOIN seen ", " seen)
+    if(NOT seen)
+        message(FATAL_ERROR "There is no doppler in ${where}.")
+    endif()
+    message(FATAL_ERROR "The doppler in ${where} is ${seen}, and this project "
+                        "needs ${DOPPLER_NEEDED}. Name one of that version, "
+                        "or get the project of your version.")
 endif()
 
 set(CMAKE_CXX_STANDARD 17)

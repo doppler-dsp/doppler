@@ -871,6 +871,26 @@ jobs:
           if (-not ($said -match $want)) { Write-Output "::error::MSVC_ARCH=x64 printed no line like '$want'"; exit 1 }
         }
 
+    # Visual Studio's cmake.exe is a 32-bit program, which sees another
+    # PROCESSOR_ARCHITECTURE than this shell, so its own list is asked for.
+    - name: Visual Studio's CMake offers the ARM64 presets first
+      shell: pwsh
+      run: |
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        $cmake = @(& $vswhere -all -products * -find '**\CMake\bin\cmake.exe')
+        if (-not $cmake) { Write-Output '::error::no Visual Studio here has a CMake'; exit 1 }
+        foreach ($c in $cmake) {
+          foreach ($d in @{ at = '.'; want = 'windows-arm64-release' },
+              @{ at = 'example-projects/windows-consumer/ccsds-415'; want = 'arm64-release' }) {
+            Push-Location $d.at
+            $names = @(& $c --list-presets=configure | Select-String '^\s*"([^"]+)"' |
+              ForEach-Object { $_.Matches[0].Groups[1].Value })
+            Pop-Location
+            Write-Output "$c, $($d.at): $($names -join ' ')"
+            if ($names[0] -ne $d.want) { Write-Output "::error::the first preset is not $($d.want)"; exit 1 }
+          }
+        }
+
     - name: make test from a plain PowerShell, with a broker
       shell: pwsh
       run: |

@@ -44,6 +44,22 @@ def entry(command: str, file: str = SRC) -> dict[str, object]:
     return {"file": file, "command": command}
 
 
+def configured(
+    build: Path, compiler: str = "Clang 21.1.8", answer: str | None = "1"
+) -> Path:
+    """What a configure leaves in `build`; `answer` None: never asked."""
+    name, version = compiler.split()
+    made = build / "CMakeFiles" / "4.2.1" / "CMakeCCompiler.cmake"
+    made.parent.mkdir(parents=True, exist_ok=True)
+    made.write_text(
+        f'set(CMAKE_C_COMPILER_ID "{name}")\n'
+        f'set(CMAKE_C_COMPILER_VERSION "{version}")\n'
+    )
+    line = "" if answer is None else f"DP_HAVE_DFA_SWITCH:INTERNAL={answer}\n"
+    (build / "CMakeCache.txt").write_text(f"CMAKE_AR:FILEPATH=ar\n{line}")
+    return build
+
+
 @pytest.mark.parametrize(
     "command",
     [
@@ -100,40 +116,59 @@ def test_only_nats_sources_are_judged(gate: ModuleType) -> None:
     assert gate.check([other]) == (0, [])
 
 
-def test_nothing_checked_fails(gate: ModuleType) -> None:
-    assert gate.report([], "an empty database") == 1
+def test_nothing_checked_fails(gate: ModuleType, tmp_path: Path) -> None:
+    assert gate.report([], configured(tmp_path), "an empty database") == 1
 
 
-def test_report_passes_and_fails(gate: ModuleType) -> None:
+def test_report_passes_and_fails(gate: ModuleType, tmp_path: Path) -> None:
     good = entry(f"clang-cl /W4 {SWITCH} -Wno-unused-function -c conn.c")
     bad = entry("clang-cl -Wno-unused-function /W4 -c conn.c")
-    assert gate.report([good], "db") == 0
-    assert gate.report([good, bad], "db") == 1
+    build = configured(tmp_path)
+    assert gate.report([good], build, "db") == 0
+    assert gate.report([good, bad], build, "db") == 1
 
 
 @pytest.mark.parametrize(
-    ("compiler", "judged"),
+    ("compiler", "answer", "without", "with_it"),
     [
-        ("/usr/bin/clang", True),
-        ("ccache clang-21", True),
-        ('"C:\\Program Files\\LLVM\\bin\\clang-cl.exe"', True),
-        ("/usr/bin/gcc", False),
-        ("/usr/bin/cc", False),
+        ("Clang 21.1.8", "1", 1, 0),
+        ("AppleClang 17.0.0", "1", 1, 0),
+        ("Clang 23.1.7", "1", 1, 0),
+        ("Clang 14.0.0", "", 0, 1),  # it has no such switch, and no pass
+        ("Clang 23.1.7", "", 1, 1),  # the pass is on: no excuse
+        ("Clang 14.0.0", None, 1, 1),  # never asked: the include is lost
+        ("Clang 23.1.7", None, 1, 1),
+        ("GNU 15.2.0", None, 0, 1),
     ],
 )
-def test_a_clang_needs_the_switch(
-    gate: ModuleType, compiler: str, judged: bool
+def test_the_switch_is_what_the_configure_found(
+    gate: ModuleType,
+    tmp_path: Path,
+    compiler: str,
+    answer: str | None,
+    without: int,
+    with_it: int,
 ) -> None:
-    flags = "-Wno-unused-function -c /r/clang/conn.c"
-    assert gate.report([entry(f"{compiler} {flags}")], "db") == int(judged)
-    assert gate.report([entry(f"{compiler} {SWITCH} {flags}")], "db") == 0
+    build = configured(tmp_path, compiler, answer)
+    flags = "-Wno-unused-function -c conn.c"
+    assert gate.report([entry(f"cc {flags}")], build, "db") == without
+    both = [entry(f"cc {SWITCH} {flags}")]
+    assert gate.report(both, build, "db") == with_it
+
+
+def test_a_tree_that_names_no_compiler_fails(
+    gate: ModuleType, tmp_path: Path
+) -> None:
+    command = entry(f"cc {SWITCH} -Wno-unused-function -c conn.c")
+    assert gate.report([command], tmp_path, "db") == 1
 
 
 def test_dopplers_own_database_is_held_to_the_switch(
     gate: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     vendor = tmp_path / "libnats-vendor" / "compile_commands.json"
-    vendor.parent.mkdir()
+    configured(vendor.parent)
+    configured(tmp_path)
     good = f"clang {SWITCH} -Wno-unused-function -c conn.c"
     vendor.write_text(json.dumps([entry(good)]))
     monkeypatch.setattr(sys, "argv", ["gate", "--db", str(vendor)])
@@ -142,7 +177,6 @@ def test_dopplers_own_database_is_held_to_the_switch(
     for command, exit_code in (
         ("clang -c x.c", 1),
         (f"clang {SWITCH} -c x.c", 0),
-        ("gcc -c x.c", 0),
     ):
         own.write_text(json.dumps([entry(command, "/r/native/src/x.c")]))
         assert gate.main() == exit_code

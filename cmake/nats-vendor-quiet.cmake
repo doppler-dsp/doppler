@@ -18,6 +18,9 @@
 # repeats the flag nats.c already passes. GCC and clang have spelled it
 # -Wno-unused-function for decades, so the floor's GCC 8.3 accepts it.
 
+# Ahead of the return below: this one works in every CMake.
+include("${CMAKE_CURRENT_LIST_DIR}/dp_clang_dfa_switch.cmake")
+
 if(CMAKE_VERSION VERSION_LESS 3.19)
   # cmake_language(DEFER) is 3.19. UNIX loses nothing (nats.c passes the
   # flag itself there); on Windows the warning comes back, so say so.

@@ -319,6 +319,43 @@ test_known_frames (void)
   return 0;
 }
 
+/* Good frames back to back, more of them than the longest one is long: every
+   one comes out in its place however the stream is cut. Most of the time the
+   reader holds several that have ended and one that has not, where a compiler
+   can take the one event for the other (doppler#4318). */
+static int
+test_clean_frames_any_cut (void)
+{
+  enum
+  {
+    FRAMES = 200
+  };
+  static size_t       at[FRAMES];
+  static result_t     got;
+  static const size_t piece[] = { 1, 156, 781, 3906, 0 };
+  n_s                         = 0;
+  for (size_t i = 0; i < FRAMES; i++)
+    {
+      put_random (i % 97u);
+      at[i] = put_415 (64, (unsigned)i & 255u, 0, 128, NULL, NULL);
+    }
+  for (size_t k = 0; k < sizeof piece / sizeof *piece; k++)
+    {
+      DP_REQUIRE (run (dp_ccsds_415_frame_default (), piece[k], 0, &got) == 0);
+      size_t in_place = 0;
+      for (size_t i = 0; i < FRAMES && i < got.n; i++)
+        in_place += got.row[i].at == at[i];
+      if (in_place != FRAMES || got.good != FRAMES)
+        printf ("  pieces of up to %zu bits (0: one call): %zu of %d frames "
+                "came out\n",
+                piece[k], got.good, FRAMES);
+      DP_CHECK_MSG (in_place == FRAMES && got.n == FRAMES
+                        && got.good == FRAMES,
+                    "every clean frame comes out, however the stream is cut");
+    }
+  return 0;
+}
+
 /* What is no frame, what is a bad one, and when a bad one counts. */
 static int
 test_bad_and_none (void)
@@ -1341,14 +1378,15 @@ test_unchecked_and_refused (void)
 int
 main (void)
 {
-  if (test_known_frames () || test_bad_and_none () || test_inner_frame ()
-      || test_at () || test_overlap () || test_good_end_only_grows ()
-      || test_symbol_slip () || test_saved_before_the_last_bit ()
-      || test_end_in_a_frame () || test_end_covers_its_data ()
-      || test_end_is_a_break () || test_fixed_fields ()
-      || test_against_oracle () || test_shared_properties ()
-      || test_telemetry_frame () || test_uplink_frame ()
-      || test_uplink_randomizer () || test_unchecked_and_refused ())
+  if (test_known_frames () || test_clean_frames_any_cut ()
+      || test_bad_and_none () || test_inner_frame () || test_at ()
+      || test_overlap () || test_good_end_only_grows () || test_symbol_slip ()
+      || test_saved_before_the_last_bit () || test_end_in_a_frame ()
+      || test_end_covers_its_data () || test_end_is_a_break ()
+      || test_fixed_fields () || test_against_oracle ()
+      || test_shared_properties () || test_telemetry_frame ()
+      || test_uplink_frame () || test_uplink_randomizer ()
+      || test_unchecked_and_refused ())
     return 1;
   DP_TEST_END ("frame_reader");
 }

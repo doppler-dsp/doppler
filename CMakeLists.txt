@@ -183,6 +183,10 @@ if(MSVC AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
     endif()
 endif()
 
+# Ahead of every target and of vendor/: a Clang pass that makes wrong code is
+# turned off (doppler#4318).
+include(cmake/dp_clang_dfa_switch.cmake)
+
 # The baseline is asked of the compiler, with the options set above, because
 # a build without it is correct and only slow: Windows x64 shipped so until
 # doppler#4211. Every configure asks, so a wheel and a C package are held to
@@ -1803,6 +1807,7 @@ add_custom_command(OUTPUT "${_NATS_LIB}"
     COMMAND ${CMAKE_COMMAND} --build "${_NATS_BLD}" --parallel
     DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/libnats-vendor.args"
             "${CMAKE_SOURCE_DIR}/cmake/nats-vendor-quiet.cmake"
+            "${CMAKE_SOURCE_DIR}/cmake/dp_clang_dfa_switch.cmake"
     COMMENT "Building vendored nats.c (static, PIC; TLS/STAN off)" VERBATIM)
 add_custom_target(libnats_vendor DEPENDS "${_NATS_LIB}")
 add_library(nats_vendor_static STATIC IMPORTED GLOBAL)

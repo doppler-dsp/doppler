@@ -32,6 +32,17 @@ git clone --branch v0.96.0 https://github.com/doppler-dsp/doppler && cd doppler
 > `make pyext` additionally requires Python 3.9+ with development
 > headers and NumPy.
 
+> [!WARNING]
+> **Your own program, with Clang 23.1.**
+>
+> Clang 23.1, up to 23.1.8 at least, compiles some loops into wrong code
+> from `-O2` on. doppler's build turns the optimizer pass at fault off for
+> doppler. It cannot do so for your program: add
+> `-mllvm=-enable-dfa-jump-thread=false` to your own compiler options. The
+> code in doppler's headers was not changed by that pass in any program we
+> tried; your own loops can be. What happened to doppler is in
+> [#4318](https://github.com/doppler-dsp/doppler/issues/4318).
+
 ### Ubuntu / Debian
 
 ```sh

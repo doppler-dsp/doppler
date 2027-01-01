@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
 REPO = repo_root(__file__)
 SCRIPT = REPO / "scripts" / "check_nats_vendor_flags.py"
+SWITCH = "-mllvm=-enable-dfa-jump-thread=false"
 SRC = "C:/a/doppler/vendor/nats.c/src/conn.c"
 
 
@@ -102,10 +103,28 @@ def test_nothing_checked_fails(gate: ModuleType) -> None:
 
 
 def test_report_passes_and_fails(gate: ModuleType) -> None:
-    good = entry("clang-cl /W4 -Wno-unused-function -c conn.c")
+    good = entry(f"clang-cl /W4 {SWITCH} -Wno-unused-function -c conn.c")
     bad = entry("clang-cl -Wno-unused-function /W4 -c conn.c")
     assert gate.report([good], "db") == 0
     assert gate.report([good, bad], "db") == 1
+
+
+@pytest.mark.parametrize(
+    ("compiler", "judged"),
+    [
+        ("/usr/bin/clang", True),
+        ("ccache clang-21", True),
+        ('"C:\\Program Files\\LLVM\\bin\\clang-cl.exe"', True),
+        ("/usr/bin/gcc", False),
+        ("/usr/bin/cc", False),
+    ],
+)
+def test_a_clang_needs_the_switch(
+    gate: ModuleType, compiler: str, judged: bool
+) -> None:
+    flags = "-Wno-unused-function -c /r/clang/conn.c"
+    assert gate.report([entry(f"{compiler} {flags}")], "db") == int(judged)
+    assert gate.report([entry(f"{compiler} {SWITCH} {flags}")], "db") == 0
 
 
 ARGS = """set(_NATS_CONFIGURE_ARGS

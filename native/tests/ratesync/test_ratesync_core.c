@@ -3202,6 +3202,60 @@ test_steps_by_blocks (void)
                                       (int)(c & 1u), piece[c], room[r]));
 }
 
+/* dp_ratesync_loop_outputs_to_strobe() against the loop (#4302): what an owner
+ * that runs its front end up to the next strobe relies on. The output it names
+ * is a strobe, and no output before it makes a symbol or moves the control:
+ * through the fill, in track, and with a seed put in at a random place.
+ *
+ * Sabotage: the fill, the place between two strobes, or the seed left out of
+ * the count -> red. */
+static void
+test_outputs_to_the_strobe (void)
+{
+  uint32_t rng = 4302u;
+  for (size_t m = 2; m <= 8; m *= 2)
+    {
+      dp_ratesync_loop_t l;
+      dp_ratesync_loop_init (&l, 8.0, m, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
+      dp_ratesync_loop_set_cascade (&l, (double)m / 8.0, 19);
+      size_t quiet = 1, strobes = 0, tracked = 0, seeded = 0;
+      for (int t = 0; t < 3000; t++)
+        {
+          const size_t n = dp_ratesync_loop_outputs_to_strobe (&l);
+          for (size_t i = 1; i <= n; i++)
+            {
+              const double   was  = l.ctrl;
+              const uint64_t at   = l.out_count;
+              const int      open = l.prime_left == 0;
+              const int      seed = l.seed_left != 0;
+              const float    re   = (float)(dp_uni (&rng) - 0.5);
+              const float    im   = (float)(dp_uni (&rng) - 0.5);
+              float _Complex sym;
+              const int got = dp_ratesync_loop_take_output (
+                  &l, CMPLXF (re, im), &sym, DP_RATESYNC_TED_GARDNER);
+              if (i < n)
+                quiet = quiet && !got && l.ctrl == was;
+              else if (seed)
+                seeded++;
+              else
+                {
+                  tracked++;
+                  strobes += open && at % m == 0;
+                }
+            }
+          if (dp_uni (&rng) < 0.01) /* as dp_ratesync_loop_seed() leaves it */
+            {
+              l.out_count = (uint64_t)(dp_uni (&rng) * (double)m);
+              l.seed_left = 2 * m;
+              l.ctrl += 1e-3;
+            }
+        }
+      DP_CHECK (quiet);
+      DP_CHECK (strobes == tracked);
+      DP_CHECK (seeded > 0 && tracked > 1000);
+    }
+}
+
 int
 main (int argc, char **argv)
 {
@@ -3247,6 +3301,7 @@ main (int argc, char **argv)
   test_seed_eye_direct ();
   test_acquisition_places_the_strobe ();
   test_lifecycle ();
+  test_outputs_to_the_strobe ();
 
   DP_TEST_END ("test_ratesync_core");
 }

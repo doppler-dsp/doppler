@@ -297,6 +297,40 @@ size_t dp__RateConverter_last_push (dp_RateConverter_state_t *s,
                                     float _Complex *out, size_t max_out);
 
 /**
+ * @brief The inputs until the @p k-th output from here, that one's included.
+ *
+ * With @p ctrl on every one of them, the k-th output comes on that input or
+ * later, and on no input before.
+ *
+ * @param s     State. Must be non-NULL, its last stage a resampler.
+ * @param k     Which output, 1 for the next.
+ * @param ctrl  As dp_RateConverter_execute_ctrl_push_tap().
+ * @return The count, 1 or more.
+ */
+size_t dp__RateConverter_inputs_until (const dp_RateConverter_state_t *s,
+                                       size_t k, double ctrl);
+
+/**
+ * @brief dp_RateConverter_execute_ctrl_push() on each of @p n samples, at one
+ *        control: the same outputs and the same state.
+ *
+ * No sample is lost: where the stages ahead have no memory for the block, the
+ * samples go through one by one.
+ *
+ * @param s        State. Must be non-NULL, its last stage a resampler.
+ * @param x        The samples.
+ * @param n        How many.
+ * @param ctrl     As dp_RateConverter_execute_ctrl_push_tap().
+ * @param out      Outputs.
+ * @param max_out  Capacity of @p out. Must be room for all of them.
+ * @return Number of outputs written.
+ */
+size_t dp__RateConverter_push_block (dp_RateConverter_state_t *s,
+                                     const float _Complex *x, size_t n,
+                                     double ctrl, float _Complex *out,
+                                     size_t max_out);
+
+/**
  * @brief The converter inputs one terminal-stage input stands for: the
  *        decimation of the integer stages ahead of the terminal resampler,
  *        or of the whole plan when it has no fractional tail.

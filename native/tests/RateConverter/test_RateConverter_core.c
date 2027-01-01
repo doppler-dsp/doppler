@@ -22,6 +22,7 @@
 #include "doppler/fir/fir_core.h"
 #include "doppler/hbdecim/hbdecim_core.h"
 #include "dp_chunk_inv.h"
+#include "dp_long_call_test.h"
 #include "dp_rc_phase_test.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
@@ -4926,6 +4927,110 @@ test_a_steered_block_comes_out_whole (void)
   return 0;
 }
 
+/* dp__RateConverter_push_block() and dp__RateConverter_inputs_until() against
+ * single pushes (#4302): a block gives their outputs, their state and what
+ * consumed() says of them, and the k-th output comes on the input named and on
+ * none before, whatever the stages ahead hold. On every plan that ends in a
+ * resampler, and with the stages' memory refused where the build can.
+ *
+ * Sabotage: what a CIC or a half-band ahead holds left out of the count, the
+ * AGC left out of the block, or a block the stages refuse dropped -> red. */
+static int
+test_a_block_of_pushes (void)
+{
+  enum
+  {
+    N = 20000,
+    M = 700
+  };
+  static const double rates[]
+      = { 0.9, 0.5, 0.4, 0.25, 0.23, 0.11, 0.05, 0.03, 0.013, 0.006 };
+  static float _Complex ya[4 * M], yb[4 * M];
+  float _Complex *x     = malloc (N * sizeof *x);
+  uint32_t        rng   = 4302u;
+  size_t          plans = 0;
+  unsigned        kinds = 0;
+  DP_REQUIRE (x != NULL);
+  long_call_fill ((float *)x, 2 * N, &rng);
+  for (size_t r = 0; r < sizeof rates / sizeof *rates; r++)
+    for (int form = 0; form < 3; form++) /* plain, matched, with the AGC */
+      {
+        dp_RateConverter_state_t *ab[2];
+        for (int i = 0; i < 2; i++)
+          {
+            ab[i] = form ? dp_RateConverter_create_matched (rates[r], 1,
+                                                            DP_RC_PULSE_IANDD,
+                                                            0.35, 8, 2.0, 64)
+                         : dp_RateConverter_create (rates[r], 1);
+            DP_REQUIRE (ab[i] != NULL);
+            if (form == 2)
+              DP_CHECK (dp_RateConverter_enable_agc (ab[i], 1e-2, 0.1)
+                        == DP_OK);
+          }
+        dp_RateConverter_state_t *const a = ab[0], *const b = ab[1];
+        for (size_t i = 0; i < a->n_stages; i++)
+          kinds |= 1u << a->stage_types[i];
+        const int steers
+            = a->stage_types[a->n_stages - 1] == DP_RC_STAGE_RESAMP;
+        const size_t   sz = dp_RateConverter_state_bytes (a);
+        unsigned char *sa = calloc (1, sz), *sb = calloc (1, sz);
+        DP_REQUIRE (sa && sb);
+        int ok = 1;
+        plans += (size_t)steers;
+        for (size_t at = 0, turn = 0; ok && steers && at < N; turn++)
+          {
+            size_t       m     = 1 + (size_t)(dp_uni (&rng) * M);
+            const size_t k     = 1 + (size_t)(dp_uni (&rng) * 3);
+            const double ctrl  = 0.1 * rates[r] * (dp_uni (&rng) - 0.5);
+            m                  = m < N - at ? m : N - at;
+            const size_t until = dp__RateConverter_inputs_until (a, k, ctrl);
+            if (turn % 5 == 4)
+              {
+                a->buf_cap = 0; /* it allocates again, and is refused */
+#ifdef DP_ALLOC_INJECT
+                dp_alloc_fail_at = 0;
+#endif
+              }
+            const size_t ga
+                = dp__RateConverter_push_block (a, x + at, m, ctrl, ya, 4 * M);
+#ifdef DP_ALLOC_INJECT
+            dp_alloc_fail_at = -1;
+#endif
+            size_t gb = 0, came = 0;
+            for (size_t i = 0; i < m; i++)
+              {
+                gb += dp_RateConverter_execute_ctrl_push (b, x[at + i], ctrl,
+                                                          yb + gb, 4 * M - gb);
+                if (gb >= k && !came)
+                  came = i + 1;
+              }
+            dp_RateConverter_get_state (a, sa);
+            dp_RateConverter_get_state (b, sb);
+            ok = ga == gb && memcmp (ya, yb, ga * sizeof *ya) == 0
+                 && memcmp (sa, sb, sz) == 0
+                 && dp_RateConverter_consumed (a)
+                        == dp_RateConverter_consumed (b)
+                 && (came ? came == until : until > m);
+            if (!ok)
+              printf ("  rate %g, form %d, at %zu: %zu of %zu outputs, the "
+                      "%zu-th at %zu, said %zu\n",
+                      rates[r], form, at, ga, gb, k, came, until);
+            at += m;
+          }
+        DP_CHECK (ok);
+        free (sa);
+        free (sb);
+        dp_RateConverter_destroy (a);
+        dp_RateConverter_destroy (b);
+      }
+  DP_CHECK (plans >= 2 * sizeof rates / sizeof *rates);
+  DP_CHECK (kinds
+            == (1u << DP_RC_STAGE_HB | 1u << DP_RC_STAGE_CIC
+                | 1u << DP_RC_STAGE_RESAMP)); /* each kind was ahead */
+  free (x);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -5000,6 +5105,7 @@ main (void)
                     == 0,
                 "8 RateConverters on 4 threads give the serial bytes");
   DP_CHECK (test_a_steered_block_comes_out_whole () == 0);
+  DP_CHECK (test_a_block_of_pushes () == 0);
 
   DP_TEST_END ("test_RateConverter_core");
 }

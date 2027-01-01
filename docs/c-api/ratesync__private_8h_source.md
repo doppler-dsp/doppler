@@ -36,6 +36,15 @@ dp_ratesync_loop_next_read (const dp_ratesync_loop_t *l, double decim,
          - delay;
 }
 
+static inline size_t
+dp_ratesync_loop_outputs_to_strobe (const dp_ratesync_loop_t *l)
+{
+  if (l->seed_left)
+    return 1u;
+  const size_t at = (size_t)(l->out_count % l->m);
+  return (size_t)l->prime_left + (at ? l->m - at : 0u) + 1u;
+}
+
 int dp_ratesync_loop_seed_eye (dp_ratesync_loop_t *l, double decim,
                                double t_next, double eye, double rate,
                                int set_rate);

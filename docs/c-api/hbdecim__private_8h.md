@@ -10,6 +10,7 @@
 
 _The delay lines of the two half-band decimators, written once._ [More...](#detailed-description)
 
+* `#include "doppler/hbdecim/hbdecim_r2c_core.h"`
 * `#include <stddef.h>`
 * `#include <string.h>`
 
@@ -49,6 +50,11 @@ _The delay lines of the two half-band decimators, written once._ [More...](#deta
 
 
 
+## Public Functions
+
+| Type | Name |
+| ---: | :--- |
+|  int | [**dp\_\_hbdecim\_r2c\_holds**](#function-dp__hbdecim_r2c_holds) (const [**dp\_hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-dp_hbdecim_r2c_state_t) \* r) <br>_1 when the real-input decimator holds an input sample that waits for its partner, else 0._  |
 
 
 
@@ -108,6 +114,24 @@ Input is read before the outputs it may share memory with are written, so `out` 
 
 
     
+## Public Functions Documentation
+
+
+
+
+### function dp\_\_hbdecim\_r2c\_holds 
+
+_1 when the real-input decimator holds an input sample that waits for its partner, else 0._ 
+```C++
+int dp__hbdecim_r2c_holds (
+    const dp_hbdecim_r2c_state_t * r
+) 
+```
+
+
+
+
+<hr>
 ## Macro Definition Documentation
 
 

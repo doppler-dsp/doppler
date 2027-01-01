@@ -246,6 +246,22 @@ dp_ddc_execute_ctrl_push_tap (dp_ddc_state_t *s, float _Complex x,
                                         max_out, lo_out, n_lo, NULL, NULL);
 }
 
+/* One sample mixed, as one value in one register. gcc on x86-64 otherwise
+   hands the two parts on through memory, written as two floats and read back
+   as one pair, and that read waits for both stores to reach the cache. */
+JM_FORCEINLINE static float _Complex ddc_mix (dp_lo_state_t *lo,
+                                              float _Complex x,
+                                              double freq_ctrl)
+{
+  float _Complex z = x * dp_lo_step_ctrl (lo, freq_ctrl);
+#if defined(__GNUC__) || defined(__clang__)
+  typedef float pair_t __attribute__ ((vector_size (8)));
+  const pair_t  both = { crealf (z), cimagf (z) };
+  memcpy (&z, &both, sizeof z);
+#endif
+  return z;
+}
+
 /* One body for the tap and the paired push: the mix, then the cascade's
    own call. A NULL @p dout is the tap form, so the pair cannot steer the
    LO or the cascade differently from the tap. */
@@ -256,7 +272,7 @@ ddc_push_impl (dp_ddc_state_t *s, float _Complex x, double rate_ctrl,
                float _Complex *lo_out, int *n_lo, float _Complex *pre_out,
                int *n_pre, double *pos)
 {
-  float _Complex z = x * dp_lo_step_ctrl (s->lo, freq_ctrl);
+  float _Complex z = ddc_mix (s->lo, x, freq_ctrl);
   if (lo_out)
     *lo_out = z;
   if (n_lo)
@@ -290,6 +306,36 @@ dp__ddc_execute_ctrl_push_pos (dp_ddc_state_t *s, float _Complex x,
 {
   return ddc_push_impl (s, x, rate_ctrl, freq_ctrl, out, NULL, NULL, NULL,
                         max_out, NULL, NULL, NULL, NULL, pos);
+}
+
+size_t
+dp__ddc_push_until (dp_ddc_state_t *s, const float _Complex *x, size_t *n,
+                    size_t k, double rate_ctrl, double freq_ctrl,
+                    float _Complex *mix, float _Complex *out, size_t max_out)
+{
+  /* On a copy: the phase then stays in a register through the loop. */
+  dp_lo_state_t lo = *s->lo;
+  size_t        m = 0, got = 0;
+  if (s->rc->n_stages == 1)
+    /* No stage ahead to gain from a block, and the outputs count themselves:
+       nothing to ask beforehand. */
+    while (m < *n && got < k)
+      got += dp__RateConverter_last_push (s->rc,
+                                          ddc_mix (&lo, x[m++], freq_ctrl),
+                                          rate_ctrl, out + got, max_out - got);
+  else
+    {
+      m = dp__RateConverter_inputs_until (s->rc, k, rate_ctrl);
+      m = m < *n ? m : *n;
+      DP_SCALAR_LOOP
+      for (size_t i = 0; i < m; i++)
+        mix[i] = ddc_mix (&lo, x[i], freq_ctrl);
+      got = dp__RateConverter_push_block (s->rc, mix, m, rate_ctrl, out,
+                                          max_out);
+    }
+  *s->lo = lo;
+  *n     = m;
+  return got;
 }
 
 size_t

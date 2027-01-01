@@ -204,34 +204,196 @@ test_eos_is_acked_on_the_work_queue (void)
   dp_sub_destroy (pull);
 }
 
-/* A request with nobody to reply: said at once, by a code of its own, and the
-   Requester works once a Replier is there. */
-static void
-test_a_request_nobody_replies_to (void)
+/* ------------------------------------------------------------------
+ * A receive of a request waits for a Replier (doppler#4320).
+ * ------------------------------------------------------------------ */
+typedef struct
 {
-  const char *ep  = dp_nats_endpoint ("noreplier");
-  dp_req_t   *req = dp_req_create (ep);
+  dp_req_t  *req;
+  int        frame; /* as a signal frame, and not as raw bytes */
+  int        rc;
+  atomic_int over;
+} asking_t;
+
+static int
+ask (dp_req_t *req, int frame, const char *text)
+{
+  float _Complex x = (float)text[0];
+  return frame ? dp_req_send_cf32 (req, &x, 1, 1.0, 0.0)
+               : dp_req_send (req, text, strlen (text) + 1);
+}
+
+/* What arrived, or "" when nothing did within `ms`. */
+static const char *
+asked_for (dp_rep_t *rep, int frame, int ms)
+{
+  static char got[8];
+  dp_msg_t   *msg  = NULL;
+  size_t      size = 0;
+  dp_header_t hdr;
+  got[0] = '\0';
+  dp_rep_set_timeout (rep, ms);
+  const int rc = frame ? dp_rep_recv_signal (rep, &msg, &hdr)
+                       : dp_rep_recv (rep, &msg, &size);
+  if (rc != DP_OK)
+    return got;
+  if (frame)
+    (void)snprintf (got, sizeof got, "%c",
+                    (int)crealf (*(float _Complex *)dp_msg_data (msg)));
+  else
+    (void)snprintf (got, sizeof got, "%s", (const char *)dp_msg_data (msg));
+  dp_msg_free (msg);
+  return got;
+}
+
+static int
+answer (dp_rep_t *rep, int frame)
+{
+  float _Complex x = 'y';
+  return frame ? dp_rep_send_cf32 (rep, &x, 1, 1.0, 0.0)
+               : dp_rep_send (rep, "yes", 4);
+}
+
+static int
+hear (dp_req_t *req, int frame)
+{
+  dp_msg_t   *msg  = NULL;
+  size_t      size = 0;
+  dp_header_t hdr;
+  const int   rc = frame ? dp_req_recv_signal (req, &msg, &hdr)
+                         : dp_req_recv (req, &msg, &size);
+  if (rc == DP_OK)
+    dp_msg_free (msg);
+  return rc;
+}
+
+DP_THREAD_FN (hearing, arg)
+{
+  asking_t *a = (asking_t *)arg;
+  a->rc       = hear (a->req, a->frame);
+  atomic_store (&a->over, 1);
+  DP_THREAD_RETURN;
+}
+
+/* Sabotage: a refusal returned as an error -> every wait red; the answer to
+   the older request taken for the newer one's -> "B" arrives twice; asking
+   again after a silence -> the request a Replier took arrives twice. */
+static void
+test_a_request_waits_for_a_replier (int frame)
+{
+  printf ("\n-- a request waits for a Replier, %s --\n",
+          frame ? "signal frames" : "raw bytes");
+  char ep[160], says[192];
+  (void)snprintf (ep, sizeof ep, "%s", dp_nats_endpoint ("waits"));
+  (void)snprintf (says, sizeof says, "nobody replies on %s", ep);
+  dp_req_t *req = dp_req_create (ep);
   DP_CHECK (req != NULL);
   if (!req)
     return;
-  dp_msg_t *msg  = NULL;
-  size_t    size = 0;
-  dp_req_set_timeout (req, 5000);
-  DP_CHECK (dp_req_send (req, "ping", 5) == DP_OK);
-  DP_CHECK (dp_req_recv (req, &msg, &size) == DP_ERR_NO_REPLIER);
-  DP_CHECK (strstr (dp_ctx_last_error (req), ep) != NULL);
-  DP_CHECK (strstr (dp_strerror (DP_ERR_NO_REPLIER), "start the Replier"));
 
-  dp_rep_t *rep = dp_rep_create (ep);
-  DP_CHECK (dp_req_send (req, "ping", 5) == DP_OK);
-  dp_rep_set_timeout (rep, 3000);
-  DP_CHECK (dp_rep_recv (rep, &msg, &size) == DP_OK);
-  dp_msg_free (msg);
-  DP_CHECK (dp_rep_send (rep, "pong", 5) == DP_OK);
-  DP_CHECK (dp_req_recv (req, &msg, &size) == DP_OK);
-  dp_msg_free (msg);
+  /* Nothing asked: silence, and no word of a Replier. */
+  dp_req_set_timeout (req, 50);
+  DP_CHECK (hear (req, frame) == DP_ERR_TIMEOUT);
+  DP_CHECK (strcmp (dp_ctx_last_error (req), "") == 0);
+
+  /* A limit is waited out, a poll is short, and both say why. */
+  DP_CHECK (ask (req, frame, "A") == DP_OK);
+  dp_req_set_timeout (req, 350);
+  uint64_t t0 = dp_mono_ns ();
+  DP_CHECK (hear (req, frame) == DP_ERR_TIMEOUT);
+  const double ms = (double)(dp_mono_ns () - t0) / 1e6;
+  printf ("   gave up after %.0f ms\n", ms);
+  DP_CHECK (ms > 340.0 && ms < 3000.0);
+  DP_CHECK (strcmp (dp_ctx_last_error (req), says) == 0);
+  dp_req_set_timeout (req, 0);
+  DP_CHECK (hear (req, frame) == DP_ERR_TIMEOUT);
+  DP_CHECK (strcmp (dp_ctx_last_error (req), says) == 0);
+
+  /* Two sent, and only the last one is asked for. Then the Replier starts
+     while the receive waits. */
+  DP_CHECK (ask (req, frame, "A") == DP_OK);
+  DP_CHECK (ask (req, frame, "B") == DP_OK);
+  dp_rep_t *rep = NULL;
+  for (int round = 0; round < 2; round++)
+    {
+      dp_req_set_timeout (req, -1);
+      asking_t    a = { .req = req, .frame = frame, .rc = 1 };
+      dp_thread_t th;
+      DP_CHECK (dp_thread_create (&th, hearing, &a) == 0);
+      dp_thread_sleep_us (350000);
+      DP_CHECK_MSG (!atomic_load (&a.over), "it waits");
+      rep = dp_rep_create (ep);
+      DP_CHECK (rep != NULL);
+      t0 = dp_mono_ns ();
+      DP_CHECK (strcmp (asked_for (rep, frame, 5000), round ? "C" : "B") == 0);
+      printf ("   a Replier that started had it after %.0f ms\n",
+              (double)(dp_mono_ns () - t0) / 1e6);
+      DP_CHECK_MSG (strcmp (asked_for (rep, frame, 400), "") == 0,
+                    "the request arrives once");
+      DP_CHECK_MSG (!atomic_load (&a.over), "and a silence is waited out");
+      DP_CHECK (answer (rep, frame) == DP_OK);
+      dp_thread_join (th);
+      DP_CHECK (a.rc == DP_OK);
+      dp_rep_destroy (rep);
+      /* It has ended, and comes back in the second round. */
+      if (!round)
+        DP_CHECK (ask (req, frame, "C") == DP_OK);
+    }
+
+  /* "A" was refused, and a Replier took "B". The refusal is still unread, and
+     it is no reason to ask for "B" again. */
+  DP_CHECK (ask (req, frame, "A") == DP_OK);
+  rep = dp_rep_create (ep);
+  DP_CHECK (ask (req, frame, "B") == DP_OK);
+  dp_req_set_timeout (req, 300);
+  DP_CHECK (hear (req, frame) == DP_ERR_TIMEOUT);
+  DP_CHECK (strcmp (dp_ctx_last_error (req), "") == 0);
+  DP_CHECK (strcmp (asked_for (rep, frame, 5000), "B") == 0);
+  DP_CHECK_MSG (strcmp (asked_for (rep, frame, 300), "") == 0,
+                "an older refusal does not send the newer request twice");
+
+  /* A Replier that took the request and is silent: a plain timeout. */
+  DP_CHECK (ask (req, frame, "D") == DP_OK);
+  DP_CHECK (strcmp (asked_for (rep, frame, 5000), "D") == 0);
+  dp_req_set_timeout (req, 300);
+  DP_CHECK (hear (req, frame) == DP_ERR_TIMEOUT);
+  DP_CHECK (strcmp (dp_ctx_last_error (req), "") == 0);
+  /* It ends. Whether it did what was asked, nobody knows: not asked again. */
   dp_rep_destroy (rep);
+  rep = dp_rep_create (ep);
+  DP_CHECK (hear (req, frame) == DP_ERR_TIMEOUT);
+  DP_CHECK (strcmp (asked_for (rep, frame, 300), "") == 0);
+  dp_rep_destroy (rep);
+
+  /* An interrupt ends the wait, and the request is still there after it. */
+  dp_req_set_timeout (req, -1);
+  DP_CHECK (ask (req, frame, "E") == DP_OK);
+  asking_t    a = { .req = req, .frame = frame, .rc = 1 };
+  dp_thread_t th;
+  DP_CHECK (dp_thread_create (&th, hearing, &a) == 0);
+  dp_thread_sleep_us (350000);
+  DP_CHECK (!atomic_load (&a.over));
+  dp_stream_interrupt ();
+  dp_thread_join (th);
+  DP_CHECK (a.rc == DP_ERR_INTERRUPTED);
+  dp_stream_resume ();
+  rep = dp_rep_create (ep);
+  DP_CHECK (dp_thread_create (&th, hearing, &a) == 0);
+  DP_CHECK (strcmp (asked_for (rep, frame, 5000), "E") == 0);
+  DP_CHECK (answer (rep, frame) == DP_OK);
+  dp_thread_join (th);
+  DP_CHECK (a.rc == DP_OK);
+  dp_rep_destroy (rep);
+
+  /* So does a close on another thread. */
+  DP_CHECK (ask (req, frame, "F") == DP_OK);
+  atomic_store (&a.over, 0);
+  DP_CHECK (dp_thread_create (&th, hearing, &a) == 0);
+  dp_thread_sleep_us (350000);
+  DP_CHECK (!atomic_load (&a.over));
   dp_req_destroy (req);
+  dp_thread_join (th);
+  DP_CHECK (a.rc == DP_ERR_CLOSED);
 }
 
 /* ------------------------------------------------------------------
@@ -1482,7 +1644,8 @@ main (void)
   test_pull_first_provisions_the_work_queue ();
   test_unparseable_frame_does_not_wedge_the_queue ();
   test_req_rep_roundtrip ();
-  test_a_request_nobody_replies_to ();
+  test_a_request_waits_for_a_replier (0);
+  test_a_request_waits_for_a_replier (1);
   test_a_receiver_is_ready_when_create_returns ();
   if (test_reply_addresses_are_a_connections_own ())
     return 1;

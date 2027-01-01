@@ -1286,6 +1286,13 @@ class Requester:
     ) -> Tuple[NDArray[Any], Dict[str, Any]]:
         """Receive the reply frame from the :class:`Replier`.
 
+        Either side may start first.  While nobody replies on the
+        endpoint, this sends the request again every 100 ms, so a
+        :class:`Replier` that starts has it at once.  The request never
+        arrives twice: a ``Replier`` that took it and is silent is
+        waited for and not asked again.  A server that is gone is waited
+        for for 10 s.
+
         Waits on this Requester's reply-to inbox.  Call after
         :meth:`send`; calling without a prior ``send`` just blocks (or
         times out) on an empty inbox rather than raising immediately.
@@ -1309,10 +1316,11 @@ class Requester:
         ------
         TimeoutError
             If ``timeout_ms`` elapses before a reply arrives (including
-            calling ``recv`` without a prior ``send``).
+            calling ``recv`` without a prior ``send``).  The message says
+            so if nobody replies on the endpoint.  The request is kept,
+            and the next ``recv`` goes on with it.
         RuntimeError
-            If nobody replies on the endpoint: start the
-            :class:`Replier` first, then send again.
+            If the server is gone, or the socket was closed.
 
         Examples
         --------

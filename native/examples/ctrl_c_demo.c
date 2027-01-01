@@ -16,9 +16,9 @@
  *   ./ctrl_c_demo stdout | cat > /dev/null
  *   ./ctrl_c_demo stdout | Out-Null
  *
- * Start a pair in two windows, or one without the other, and stop whichever
- * you like. The last four need a NATS server on this machine:
- * `nats-server -js`.
+ * Start a pair in two windows and stop whichever you like: the other one
+ * waits. Only `follow` needs its `record` first. The last four need a NATS
+ * server on this machine: `nats-server -js`.
  */
 #include <doppler/doppler.h>
 
@@ -251,18 +251,18 @@ request (void)
   int       rc;
   if (!line)
     return no_server ();
-  while ((rc = dp_req_send (line, block, 8192)) == DP_OK
-         && (rc = dp_req_recv (line, &msg, &size)) == DP_OK)
-    {
-      go_on (size / sizeof *block);
-      dp_msg_free (msg);
-    }
+  dp_req_set_timeout (line, 1000); /* ms */
+  while ((rc = dp_req_send (line, block, 8192)) == DP_OK)
+    if ((rc = dp_req_recv (line, &msg, &size)) == DP_OK)
+      {
+        go_on (size / sizeof *block);
+        dp_msg_free (msg);
+      }
+    else if (rc == DP_ERR_TIMEOUT) /* not started yet, or ended too early */
+      fprintf (stderr, "\rWaiting for `reply`.");
+    else
+      break;
   dp_req_destroy (line);
-  if (rc == DP_ERR_NO_REPLIER)
-    {
-      fprintf (stderr, "\nNobody replies: start `reply` first.\n");
-      return 1;
-    }
   return ended (rc);
 }
 

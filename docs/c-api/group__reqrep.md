@@ -624,6 +624,12 @@ int dp_req_recv (
 
 
 
+Either side may start first. While the server says that nobody replies on the subject, this sends the request again every 100 ms, so a Replier that starts has it at once. It never arrives twice: a Replier that took the request and is silent is waited for and not asked again, for it may have carried the request out.
+
+
+[**dp\_stream\_interrupt()**](group__interrupt.md#function-dp_stream_interrupt), Ctrl+C and a destroy on another thread end the wait as they end every other, also while the server hangs or is gone. A server that is gone or does not answer is waited for too: for 10 s, or until the time limit, if that is shorter. If it comes back in time, the wait goes on. But if the connection broke just while the request was under way, nobody knows whether it arrived, and it is not sent again. A receive without a limit can then wait forever. A time limit is the cure: send again after it.
+
+
 
 
 **Parameters:**
@@ -637,7 +643,7 @@ int dp_req_recv (
 
 **Returns:**
 
-DP\_OK on success, DP\_ERR\_NO\_REPLIER if nobody replies on the subject, DP\_ERR\_TIMEOUT on timeout, negative on error. 
+DP\_OK on success, DP\_ERR\_TIMEOUT on timeout, negative on error. After a timeout [**dp\_ctx\_last\_error()**](group__utils.md#function-dp_ctx_last_error) says so if nobody replies. The request is kept then, and the next receive goes on with it. 
 
 
 
@@ -662,6 +668,9 @@ int dp_req_recv_signal (
 
 
 
+Waits for a Replier to start, as [**dp\_req\_recv()**](group__reqrep.md#function-dp_req_recv) does.
+
+
 
 
 **Parameters:**
@@ -675,7 +684,7 @@ int dp_req_recv_signal (
 
 **Returns:**
 
-DP\_OK on success, DP\_ERR\_NO\_REPLIER if nobody replies on the subject, DP\_ERR\_TIMEOUT on timeout, negative on error. 
+DP\_OK on success, DP\_ERR\_TIMEOUT on timeout, negative on error. 
 
 
 
@@ -698,6 +707,9 @@ DP_NODISCARD int dp_req_send (
 ) 
 ```
 
+
+
+The Requester keeps a copy until the reply is there or the next send replaces it: see [**dp\_req\_recv()**](group__reqrep.md#function-dp_req_recv).
 
 
 

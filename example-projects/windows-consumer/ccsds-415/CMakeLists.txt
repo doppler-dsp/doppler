@@ -27,6 +27,8 @@ include(FetchContent)
 if(POLICY CMP0135)
     cmake_policy(SET CMP0135 NEW)
 endif()
+# What an earlier configure of this build folder found can be another one.
+unset(doppler_DIR CACHE)
 if(CMAKE_PREFIX_PATH)
     set(where "${CMAKE_PREFIX_PATH}")
 else()
@@ -43,8 +45,6 @@ else()
     FetchContent_Declare(doppler_zip URL ${DOPPLER_ZIP})
     FetchContent_MakeAvailable(doppler_zip)
     set(where "${doppler_zip_SOURCE_DIR}")
-    # What an earlier configure found can be an older zip's.
-    unset(doppler_DIR CACHE)
 endif()
 # <!-- doc-version:start -->
 find_package(doppler ${DOPPLER_NEEDED} QUIET PATHS ${where} NO_DEFAULT_PATH)
@@ -57,7 +57,8 @@ if(NOT doppler_FOUND)
         message(FATAL_ERROR "There is no doppler in ${where}.")
     endif()
     message(FATAL_ERROR "The doppler in ${where} is ${seen}, and this project "
-                        "needs ${DOPPLER_NEEDED}. Name one of that version, "
+                        "needs ${DOPPLER_NEEDED}. If install-deps.ps1 put it "
+                        "there, run that again; or name one of that version, "
                         "or get the project of your version.")
 endif()
 

@@ -4974,6 +4974,12 @@ test_a_block_of_pushes (void)
           kinds |= 1u << a->stage_types[i];
         const int steers
             = a->stage_types[a->n_stages - 1] == DP_RC_STAGE_RESAMP;
+        /* A bound as a timing loop sets one; without it nothing is held. */
+        if (steers)
+          a->ctrl_rate_max = b->ctrl_rate_max
+              = 1.5
+                * ((const dp_resamp_state_t *)a->stage_ptrs[a->n_stages - 1])
+                      ->rate;
         const size_t   sz = dp_RateConverter_state_bytes (a);
         unsigned char *sa = calloc (1, sz), *sb = calloc (1, sz);
         DP_REQUIRE (sa && sb);
@@ -4983,7 +4989,7 @@ test_a_block_of_pushes (void)
           {
             size_t       m = 1 + (size_t)(dp_uni (&rng) * M);
             const size_t k = 1 + (size_t)(dp_uni (&rng) * 3);
-            /* Now and then past what the plan can follow: it is held there. */
+            /* Now and then past the bound, where it is held. */
             const double ctrl
                 = turn % 7 == 3 ? 4.0 : 0.1 * rates[r] * (dp_uni (&rng) - 0.5);
             m                  = m < N - at ? m : N - at;

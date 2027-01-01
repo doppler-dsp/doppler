@@ -92,6 +92,9 @@ extern "C"
      *  allocates nothing (doppler#2650). Freed in dp_ddcr_destroy(). */
     float _Complex *scratch;
     size_t          scratch_cap; /**< Capacity of `scratch`, samples. */
+    size_t consumed; /**< The last block call's length when all of it was
+                          taken, else 0; dp_ddcr_consumed(). Not in the blob:
+                          it describes a call, not the signal. */
   } dp_ddcr_state_t;
 
   /**
@@ -454,11 +457,30 @@ extern "C"
   size_t dp_ddcr_execute (dp_ddcr_state_t *s, const float *in, size_t n_in,
                        float _Complex *out, size_t max_out);
 
-  /** @brief Upper bound on one execute call's output, or 0 to let the caller
-   *  size it from the input block (a decimator never exceeds its input).
-   *  @param s  Unused.
-   *  @return Always 0: size @p out from the input block length. */
-  size_t dp_ddcr_execute_max_out (dp_ddcr_state_t *s);
+  /** @brief Maximum output samples one execute() of x_len inputs can produce.
+   *
+   *  What the cascade answers for the halfband's half of the block,
+   *  dp_RateConverter_execute_max_out(). It can be more than the block: one
+   *  sample can complete a CIC's sum, and a resampler behind it then gives
+   *  two. A buffer sized once serves every block up to that length. On a
+   *  matched Ddcr, ask again after a steered call: it can leave a sample
+   *  whose output the next block gives.
+   *  @param s      Must be non-NULL.
+   *  @param x_len  Real input samples the matching execute() call sees.
+   *  @return Room for that call's output, in samples; 0 for 0. */
+  size_t dp_ddcr_execute_max_out (dp_ddcr_state_t *s, size_t x_len);
+  /**
+   * @brief Whether the last block call took its whole block.
+   *
+   * Answers for the last dp_ddcr_execute() or dp_ddcr_execute_ctrl(), as
+   * dp_RateConverter_consumed() does. A sample the halfband holds for its pair
+   * is taken. 0 means that input or outputs of the block were lost: call
+   * dp_ddcr_reset() before going on.
+   *
+   * @param s  Must be non-NULL.
+   * @return The block's length when nothing of it was lost, else 0.
+   */
+  size_t dp_ddcr_consumed (const dp_ddcr_state_t *s);
   /** @brief Output samples dp_ddcr_execute_ctrl() needs room for to take a
    *         whole block: more than it takes in, when the control asks for it.
    *  It serves every block up to that length at this control. On a matched

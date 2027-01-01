@@ -106,6 +106,9 @@ extern "C"
      *  narrow to be worth much — see dp_ddc_create_matched(). Read by the
      *  binding, which turns it into a UserWarning at construction. */
     bool narrow_pulse;
+    size_t consumed; /**< The last block call's length when all of it was
+                          taken, else 0; dp_ddc_consumed(). Not in the blob:
+                          it describes a call, not the signal. */
   } dp_ddc_state_t;
 
   /**
@@ -710,6 +713,18 @@ bool dp_ddc_get_clipped(const dp_ddc_state_t *state);
    * @return       Room for that call's output, in samples; 0 for 0.
    */
 size_t dp_ddc_execute_max_out(dp_ddc_state_t *state, size_t x_len);
+
+  /**
+   * @brief Whether the last block call took its whole block.
+   *
+   * Answers for the last dp_ddc_execute() or dp_ddc_execute_ctrl(), as
+   * dp_RateConverter_consumed() does. 0 means that input or outputs of the
+   * block were lost: call dp_ddc_reset() before going on.
+   *
+   * @param state  Must be non-NULL.
+   * @return The block's length when nothing of it was lost, else 0.
+   */
+size_t dp_ddc_consumed(const dp_ddc_state_t *state);
 
   /* ── Serializable state — complex DDC (LO + RateConverter) ─────────────────
    * Standard bytes interface (see dp_state.h):

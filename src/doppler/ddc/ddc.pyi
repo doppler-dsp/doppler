@@ -933,14 +933,25 @@ class Ddcr:
 
         """
 
-    def execute_max_out(self) -> int:
-        """Upper bound on one execute call's output, or 0 to let the caller
-        size it from the input block (a decimator never exceeds its input).
+    def execute_max_out(self, x_len: int, /) -> int:
+        """Maximum output samples one execute() of x_len inputs can produce.
+
+        What the cascade answers for the halfband's half of the block,
+        dp_RateConverter_execute_max_out(). It can be more than the block: one
+        sample can complete a CIC's sum, and a resampler behind it then gives
+        two. A buffer sized once serves every block up to that length. On a
+        matched Ddcr, ask again after a steered call: it can leave a sample
+        whose output the next block gives.
+
+        Parameters
+        ----------
+        x_len : int
+            Real input samples the matching execute() call sees.
 
         Returns
         -------
         int
-            Always 0: size out from the input block length.
+            Room for that call's output, in samples; 0 for 0.
         """
 
     def execute_ctrl(
@@ -1346,14 +1357,25 @@ class MatchedDdcr:
 
         """
 
-    def execute_max_out(self) -> int:
-        """Upper bound on one execute call's output, or 0 to let the caller
-        size it from the input block (a decimator never exceeds its input).
+    def execute_max_out(self, x_len: int, /) -> int:
+        """Maximum output samples one execute() of x_len inputs can produce.
+
+        What the cascade answers for the halfband's half of the block,
+        dp_RateConverter_execute_max_out(). It can be more than the block: one
+        sample can complete a CIC's sum, and a resampler behind it then gives
+        two. A buffer sized once serves every block up to that length. On a
+        matched Ddcr, ask again after a steered call: it can leave a sample
+        whose output the next block gives.
+
+        Parameters
+        ----------
+        x_len : int
+            Real input samples the matching execute() call sees.
 
         Returns
         -------
         int
-            Always 0: size out from the input block length.
+            Room for that call's output, in samples; 0 for 0.
         """
 
     def execute_ctrl(

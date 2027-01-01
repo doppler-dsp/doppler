@@ -72,6 +72,9 @@ warnings = [
 
 [[ddcr.methods]]
 name = "execute"
+# A block it could not take whole raises: what it left would be lost.
+consumed_fn = "dp_ddcr_consumed"
+consumed_exact = false
 doc = "Down-convert a block of real float32 samples to CF32 baseband."
 arg_type = "void"
 return_type = "float _Complex"
@@ -82,6 +85,9 @@ params = [{ name = "x", type = "float[]" }]
 
 [[ddcr.methods]]
 name = "execute_ctrl"
+# A block it could not take whole raises: what it left would be lost.
+consumed_fn = "dp_ddcr_consumed"
+consumed_exact = false
 max_out_args = ["rate_ctrl"]
 arg_type = "void"
 return_type = "float _Complex"

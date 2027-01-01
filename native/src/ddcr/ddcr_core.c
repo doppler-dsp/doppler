@@ -91,6 +91,7 @@ ddcr_ddcr_new (double norm_freq, double rate, int compensate, int pulse,
       return NULL;
     }
   s->rate        = rate;
+  s->consumed    = 0;
   s->scratch     = NULL; /* grown by the first execute */
   s->scratch_cap = 0;
   /* See ddc_core.c: a one-symbol-wide rectangle sampled fewer than four
@@ -228,19 +229,25 @@ dp_ddcr_stages_value (const dp_ddcr_state_t *s, size_t i)
   return dp_RateConverter_stages_value (s->rc, i - 1);
 }
 
-size_t
-dp_ddcr_execute_max_out (dp_ddcr_state_t *s)
+/* The most the halfband gives the cascade for x_len samples: one for two, and
+   it may hold one of a pair. */
+static size_t
+ddcr_hb_max_out (size_t x_len)
 {
-  (void)s;
-  return 0; /* 0 -> the binding sizes the buffer from the input block */
+  return x_len / 2 + x_len % 2;
+}
+
+size_t
+dp_ddcr_execute_max_out (dp_ddcr_state_t *s, size_t x_len)
+{
+  return dp_RateConverter_execute_max_out (s->rc, ddcr_hb_max_out (x_len));
 }
 
 size_t
 dp_ddcr_execute_ctrl_max_out (dp_ddcr_state_t *s, size_t x_len,
                               double rate_ctrl)
 {
-  /* The halfband gives one for two, and may hold one of a pair. */
-  return dp_RateConverter_execute_ctrl_max_out (s->rc, x_len / 2 + x_len % 2,
+  return dp_RateConverter_execute_ctrl_max_out (s->rc, ddcr_hb_max_out (x_len),
                                                 rate_ctrl);
 }
 
@@ -266,10 +273,26 @@ ddcr_scratch (dp_ddcr_state_t *s, size_t need)
   return s->scratch;
 }
 
+/* The cascade was handed the halfband's n_hb samples, not the block's n_in.
+   n_out passes through: the count is read after the cascade's call. */
+static size_t
+ddcr_took (dp_ddcr_state_t *s, size_t n_in, size_t n_hb, size_t n_out)
+{
+  s->consumed = dp_RateConverter_consumed (s->rc) == n_hb ? n_in : 0;
+  return n_out;
+}
+
+size_t
+dp_ddcr_consumed (const dp_ddcr_state_t *s)
+{
+  return s->consumed;
+}
+
 size_t
 dp_ddcr_execute (dp_ddcr_state_t *s, const float *in, size_t n_in,
                  float _Complex *out, size_t max_out)
 {
+  s->consumed = n_in; /* also where the halfband only holds a sample */
   if (n_in == 0)
     return 0;
 
@@ -292,7 +315,8 @@ dp_ddcr_execute (dp_ddcr_state_t *s, const float *in, size_t n_in,
     mix[i] = hb_buf[i] * mix[i];
 
   /* Step 3: rate-convert to target output rate. */
-  return dp_RateConverter_execute (s->rc, mix, n_hb, out, max_out);
+  return ddcr_took (s, n_in, n_hb,
+                    dp_RateConverter_execute (s->rc, mix, n_hb, out, max_out));
 }
 
 size_t
@@ -300,6 +324,7 @@ dp_ddcr_execute_ctrl (dp_ddcr_state_t *s, const float *x, size_t n_in,
                       double rate_ctrl, double freq_ctrl, float _Complex *out,
                       size_t max_out)
 {
+  s->consumed = n_in; /* also where the halfband only holds a sample */
   if (n_in == 0)
     return 0;
 
@@ -316,8 +341,9 @@ dp_ddcr_execute_ctrl (dp_ddcr_state_t *s, const float *x, size_t n_in,
   for (size_t i = 0; i < n_hb; i++)
     hb_buf[i] = hb_buf[i] * dp_lo_step_ctrl (s->lo, freq_ctrl);
 
-  return dp_RateConverter_execute_ctrl (s->rc, hb_buf, n_hb, rate_ctrl, out,
-                                        max_out);
+  return ddcr_took (s, n_in, n_hb,
+                    dp_RateConverter_execute_ctrl (s->rc, hb_buf, n_hb,
+                                                   rate_ctrl, out, max_out));
 }
 
 size_t

@@ -36,6 +36,7 @@ _Ddc state — an LO and the cascade it feeds._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
+|  size\_t | [**consumed**](#variable-consumed)  <br> |
 |  [**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* | [**lo**](#variable-lo)  <br> |
 |  bool | [**narrow\_pulse**](#variable-narrow_pulse)  <br> |
 |  [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* | [**rc**](#variable-rc)  <br> |
@@ -92,6 +93,23 @@ Do not initialise directly; use [**dp\_ddc\_create()**](ddc__core_8h.md#function
     
 ## Public Attributes Documentation
 
+
+
+
+### variable consumed 
+
+```C++
+size_t dp_ddc_state::consumed;
+```
+
+
+
+The last block call's length when all of it was taken, else 0; [**dp\_ddc\_consumed()**](ddc__core_8h.md#function-dp_ddc_consumed). Not in the blob: it describes a call, not the signal. 
+
+
+        
+
+<hr>
 
 
 

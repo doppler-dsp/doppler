@@ -56,6 +56,9 @@ z = away.execute(x, out=out)  # a view of out
 assert len(z) == 300_301
 ```
 
+A call that could not take its whole block raises `RuntimeError` instead of
+returning a short array: [what to do then](resampling.md#if-a-block-is-lost).
+
 ## See also
 
 - [The gallery page](../gallery/doppler-channel.md) shows the carrier, the

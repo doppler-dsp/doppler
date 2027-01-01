@@ -38,6 +38,7 @@ const jm_any_fn jm_bound_symbols_ddcr[] = {
     (jm_any_fn)dp_ddcr_stages_value,
     (jm_any_fn)dp_ddcr_execute,
     (jm_any_fn)dp_ddcr_execute_max_out,
+    (jm_any_fn)dp_ddcr_consumed,
     (jm_any_fn)dp_ddcr_execute_ctrl_max_out,
     (jm_any_fn)dp_ddcr_execute_ctrl_push_max_out,
     (jm_any_fn)dp_ddcr_execute_ctrl,

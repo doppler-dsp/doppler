@@ -174,7 +174,23 @@ RateConverterObj_execute (RateConverterObject *self, PyObject *args,
           Py_DECREF (x_arr);
           return NULL;
         }
+      size_t _given = (size_t)PyArray_SIZE (x_arr);
+      size_t _took  = dp_RateConverter_consumed (_jm_h);
       Py_DECREF (x_arr);
+      if (_took < _given)
+        {
+          Py_DECREF (out_arr);
+          PyErr_Format (
+              PyExc_RuntimeError,
+              "RateConverter.execute: some of the %zu input samples were not "
+              "processed, "
+              "because the output was full or memory ran out. This "
+              "block's output is lost. Call reset() before you go on. "
+              "Unless memory ran out, please report this: it is a fault "
+              "in the library, not in your program.",
+              _given);
+          return NULL;
+        }
       if ((size_t)(n_out) > (size_t)(_cap))
         {
           Py_DECREF (out_arr);
@@ -252,7 +268,22 @@ RateConverterObj_execute (RateConverterObject *self, PyObject *args,
       Py_DECREF (x_arr);
       return NULL;
     }
+  size_t _given = (size_t)PyArray_SIZE (x_arr);
+  size_t _took  = dp_RateConverter_consumed (_jm_h);
   Py_DECREF (x_arr);
+  if (_took < _given)
+    {
+      Py_DECREF (arr0);
+      PyErr_Format (PyExc_RuntimeError,
+                    "RateConverter.execute: some of the %zu input samples "
+                    "were not processed, "
+                    "because the output was full or memory ran out. This "
+                    "block's output is lost. Call reset() before you go on. "
+                    "Unless memory ran out, please report this: it is a fault "
+                    "in the library, not in your program.",
+                    _given);
+      return NULL;
+    }
   if ((size_t)(n_out) > (size_t)(_cap))
     {
       Py_DECREF (arr0);
@@ -369,7 +400,23 @@ RateConverterObj_execute_ctrl (RateConverterObject *self, PyObject *args,
           Py_DECREF (x_arr);
           return NULL;
         }
+      size_t _given = (size_t)PyArray_SIZE (x_arr);
+      size_t _took  = dp_RateConverter_consumed (_jm_h);
       Py_DECREF (x_arr);
+      if (_took < _given)
+        {
+          Py_DECREF (out_arr);
+          PyErr_Format (
+              PyExc_RuntimeError,
+              "RateConverter.execute_ctrl: some of the %zu input samples were "
+              "not processed, "
+              "because the output was full or memory ran out. This "
+              "block's output is lost. Call reset() before you go on. "
+              "Unless memory ran out, please report this: it is a fault "
+              "in the library, not in your program.",
+              _given);
+          return NULL;
+        }
       if ((size_t)(n_out) > (size_t)(_cap))
         {
           Py_DECREF (out_arr);
@@ -447,7 +494,22 @@ RateConverterObj_execute_ctrl (RateConverterObject *self, PyObject *args,
       Py_DECREF (x_arr);
       return NULL;
     }
+  size_t _given = (size_t)PyArray_SIZE (x_arr);
+  size_t _took  = dp_RateConverter_consumed (_jm_h);
   Py_DECREF (x_arr);
+  if (_took < _given)
+    {
+      Py_DECREF (arr0);
+      PyErr_Format (PyExc_RuntimeError,
+                    "RateConverter.execute_ctrl: some of the %zu input "
+                    "samples were not processed, "
+                    "because the output was full or memory ran out. This "
+                    "block's output is lost. Call reset() before you go on. "
+                    "Unless memory ran out, please report this: it is a fault "
+                    "in the library, not in your program.",
+                    _given);
+      return NULL;
+    }
   if ((size_t)(n_out) > (size_t)(_cap))
     {
       Py_DECREF (arr0);

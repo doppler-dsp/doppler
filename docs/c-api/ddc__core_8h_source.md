@@ -36,6 +36,7 @@ extern "C"
     dp_lo_state_t            *lo; 
     dp_RateConverter_state_t *rc; 
     bool narrow_pulse;
+    size_t consumed; 
   } dp_ddc_state_t;
 
 dp_ddc_state_t *dp_ddc_create(double norm_freq, double rate, int compensate);
@@ -103,6 +104,8 @@ bool dp_ddc_get_clipped(const dp_ddc_state_t *state);
                          uint32_t decim);
 
 size_t dp_ddc_execute_max_out(dp_ddc_state_t *state, size_t x_len);
+
+size_t dp_ddc_consumed(const dp_ddc_state_t *state);
 
   /* ── Serializable state — complex DDC (LO + RateConverter) ─────────────────
    * Standard bytes interface (see dp_state.h):

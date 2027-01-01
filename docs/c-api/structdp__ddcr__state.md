@@ -36,6 +36,7 @@ _DdcR state — the real-to-complex front end, an LO and a cascade._ [More...](#
 
 | Type | Name |
 | ---: | :--- |
+|  size\_t | [**consumed**](#variable-consumed)  <br> |
 |  [**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* | [**lo**](#variable-lo)  <br> |
 |  bool | [**narrow\_pulse**](#variable-narrow_pulse)  <br> |
 |  [**dp\_hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-dp_hbdecim_r2c_state_t) \* | [**r2c**](#variable-r2c)  <br> |
@@ -96,6 +97,23 @@ Do not initialise directly; use [**dp\_ddcr\_create()**](ddcr__core_8h.md#functi
     
 ## Public Attributes Documentation
 
+
+
+
+### variable consumed 
+
+```C++
+size_t dp_ddcr_state::consumed;
+```
+
+
+
+The last block call's length when all of it was taken, else 0; [**dp\_ddcr\_consumed()**](ddcr__core_8h.md#function-dp_ddcr_consumed). Not in the blob: it describes a call, not the signal. 
+
+
+        
+
+<hr>
 
 
 

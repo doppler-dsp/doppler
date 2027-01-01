@@ -47,6 +47,7 @@
  * The refusal is dp_alloc_inject_test.h's: where a sanitizer or another
  * libc rules it out, the test reports itself skipped. */
 #include "dp_alloc_inject_test.h"
+#include "dp_consumed_test.h"
 
 static inline int
 _near (double a, double b, double tol)
@@ -231,6 +232,74 @@ test_set_rate_rollback_on_a_failed_build (int pulse, int arms)
   free (ya);
   free (yb);
 #endif
+}
+
+static size_t
+consumed_ctrl (dp_RateConverter_state_t *s, const float _Complex *in, size_t n,
+               float _Complex *out, size_t max_out)
+{
+  return dp_RateConverter_execute_ctrl (s, in, n, 0.0, out, max_out);
+}
+/* `_consumed()` against room and memory. Sabotage: answer n_in always,
+   or leave out either `s->consumed = 0`. */
+#define CONSUMED_CREATE(rate) dp_RateConverter_create (rate, 0)
+#define CONSUMED_FORGET(s) ((s)->buf_cap = 0)
+DP_CONSUMED_TEST (test_consumed_says_what_was_lost, dp_RateConverter,
+                  float _Complex, CONSUMED_CREATE, dp_RateConverter_execute,
+                  consumed_ctrl, CONSUMED_FORGET, 1, 0.0625, 2.0, 0.3, 0.05,
+                  0.5)
+
+static dp_RateConverter_state_t *
+twin_create (double rate, int matched)
+{
+  if (matched)
+    return dp_RateConverter_create_matched (rate, 0, DP_RC_PULSE_RRC, 0.35, 8,
+                                            4.0, 256);
+  return dp_RateConverter_create (rate, 0);
+}
+static size_t
+twin_ctrl (dp_RateConverter_state_t *s, const float _Complex *in, size_t n,
+           double ctrl, float _Complex *out, size_t max_out)
+{
+  return dp_RateConverter_execute_ctrl (s, in, n, ctrl, out, max_out);
+}
+/* `_consumed()` against a twin. Sabotage, in RateConverter_core.c: 0 for
+   `owes`, or 1 for `fits`. */
+DP_CONSUMED_TWIN_TEST (test_consumed_against_a_twin, dp_RateConverter,
+                       float _Complex, twin_create, dp_RateConverter_execute,
+                       twin_ctrl, dp_RateConverter_execute_max_out,
+                       dp_RateConverter_execute_ctrl_max_out, 0.0625, 1.4,
+                       0.02, 2.7)
+
+/* One place short, where the last sample's output is the one without room:
+   the steered call at 1.4 keeps it for the next call, and the CIC that ends
+   1/16 drops it. With exactly enough room neither has lost anything.
+   Sabotage: as above. */
+static void
+test_one_place_short_is_said (void)
+{
+  static const double rates[] = { 1.4, 0.0625 };
+  static const size_t len[]   = { 1000, 1008 }; /* 1/16: to an output */
+  static const size_t gives[] = { 1401, 63 };
+  float _Complex     *in      = calloc (1008, sizeof *in);
+  float _Complex     *y       = calloc (2000, sizeof *y);
+  DP_REQUIRE_EXIT (in && y, "no memory");
+  for (int k = 0; k < 2; k++)
+    {
+      dp_RateConverter_state_t *s = dp_RateConverter_create (rates[k], 0);
+      DP_REQUIRE_EXIT (s != NULL, "rate %g", rates[k]);
+      const size_t n = len[k], full = gives[k];
+      DP_CHECK (consumed_ctrl (s, in, n, y, 2000) == full);
+      dp_RateConverter_reset (s);
+      DP_CHECK (consumed_ctrl (s, in, n, y, full - 1) == full - 1);
+      DP_CHECK (dp_RateConverter_consumed (s) == 0);
+      dp_RateConverter_reset (s);
+      DP_CHECK (consumed_ctrl (s, in, n, y, full) == full);
+      DP_CHECK (dp_RateConverter_consumed (s) == n);
+      dp_RateConverter_destroy (s);
+    }
+  free (in);
+  free (y);
 }
 
 /* bank_shape_value() read the last stage as a Resampler without asking
@@ -4776,6 +4845,9 @@ main (void)
   /* the root-raised cosine's tables allocate there too */
   test_set_rate_rollback_on_a_failed_build (DP_RC_PULSE_RRC, DP_RC_ARM_SYMBOL);
   test_bank_shape_value_without_a_bank ();
+  test_consumed_says_what_was_lost ();
+  test_consumed_against_a_twin ();
+  test_one_place_short_is_said ();
   test_capped_cic_still_delivers_the_requested_rate ();
   test_cic_ratio_is_capped_at_both_layers ();
   test_stage_labels ();

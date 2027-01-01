@@ -32,6 +32,7 @@ dp_HalfbandDecimator_state_bytes function
 dp_RateConverter_agc_gain_db function
 dp_RateConverter_agc_ref_db function
 dp_RateConverter_bank_shape_value function
+dp_RateConverter_consumed function
 dp_RateConverter_convert function
 dp_RateConverter_create function
 dp_RateConverter_create_matched function
@@ -815,6 +816,7 @@ dp_ctx_last_error function
 dp_ctx_release function
 dp_ctx_retain function
 dp_ctx_set_timestamp_ns function
+dp_ddc_consumed function
 dp_ddc_create function
 dp_ddc_create_matched function
 dp_ddc_create_matched_scaled function
@@ -844,6 +846,7 @@ dp_ddc_set_state function
 dp_ddc_set_telemetry function
 dp_ddc_stages_value function
 dp_ddc_state_bytes function
+dp_ddcr_consumed function
 dp_ddcr_create function
 dp_ddcr_create_matched function
 dp_ddcr_create_matched_scaled function

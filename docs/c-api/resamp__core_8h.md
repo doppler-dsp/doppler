@@ -58,7 +58,7 @@ _Continuously-variable polyphase resampler for CF32 IQ._ [More...](#detailed-des
 
 | Type | Name |
 | ---: | :--- |
-|  size\_t | [**dp\_resamp\_consumed**](#function-dp_resamp_consumed) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_Inputs the last block call took:_ [_**dp\_resamp\_execute()**_](resamp__core_8h.md#function-dp_resamp_execute) _,_[_**dp\_resamp\_execute\_ctrl()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl) _or_[_**dp\_resamp\_execute\_ctrl\_pos()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_pos) _._ |
+|  size\_t | [**dp\_resamp\_consumed**](#function-dp_resamp_consumed) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_Inputs the last call took, a block's or a push's._  |
 |  [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* | [**dp\_resamp\_create**](#function-dp_resamp_create) (double rate) <br>_Create a resampler with the built-in 4096x19 Kaiser bank (60 dB, 0.4/0.6 pass/stop)._  |
 |  [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* | [**dp\_resamp\_create\_custom**](#function-dp_resamp_create_custom) (size\_t num\_phases, size\_t num\_taps, const float \* bank, double rate) <br>_Create a resampler over a user-supplied polyphase bank._  |
 |  double | [**dp\_resamp\_dc\_gain**](#function-dp_resamp_dc_gain) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* state) <br>_The resampler's response to a constant input, from its own bank._  |
@@ -171,7 +171,7 @@ dp_resamp_destroy(r);
 
 ### function dp\_resamp\_consumed 
 
-_Inputs the last block call took:_ [_**dp\_resamp\_execute()**_](resamp__core_8h.md#function-dp_resamp_execute) _,_[_**dp\_resamp\_execute\_ctrl()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl) _or_[_**dp\_resamp\_execute\_ctrl\_pos()**_](resamp__core_8h.md#function-dp_resamp_execute_ctrl_pos) _._
+_Inputs the last call took, a block's or a push's._ 
 ```C++
 size_t dp_resamp_consumed (
     const dp_resamp_state_t * state
@@ -180,7 +180,10 @@ size_t dp_resamp_consumed (
 
 
 
-Every block form stops offering input once `out` is full, so this is its `num_in` unless the output filled first; the caller resumes at in + consumed and the output continues exactly as one whole call gives it (doppler#2643). 0 after create and reset.
+Every block form stops offering input once `out` is full, so this is its `num_in` unless the output filled first; the caller resumes at in + consumed and the output continues exactly as one whole call gives it (doppler#2643). 0 after create and reset, and after an empty block.
+
+
+A push, [**dp\_resamp\_execute\_ctrl\_push()**](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push) and its \_pos and \_pair forms, cannot stop: it always takes its sample. So 1 means that nothing was lost, and 0 that an output had no room. That output comes in a later call, and wrong: call [**dp\_resamp\_reset()**](resamp__core_8h.md#function-dp_resamp_reset) before going on. Until then this can stay 0 after a push that lost nothing itself; a block always gives its own count. Room from [**dp\_resamp\_execute\_ctrl\_push\_max\_out()**](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push_max_out) avoids the loss.
 
 
 
@@ -194,7 +197,7 @@ Every block form stops offering input once `out` is full, so this is its `num_in
 
 **Returns:**
 
-Input samples taken by the last block call. 
+Input samples taken by the last call; 0 after a push that lost an output. 
 
 
 

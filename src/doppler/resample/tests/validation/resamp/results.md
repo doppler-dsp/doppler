@@ -246,7 +246,7 @@ A block call that did not take its whole block raises, since what it left would 
 
 ### 2.13 Claims the binding cannot reach (C-ONLY)
 
-`Resampler` binds `execute`, `execute_ctrl`, `rate`, `actual_rate`, `ctrl_acc`, `consumed`, `num_phases`, `num_taps`, `reset` and the state triplet. Four public C entry points still have no binding, so their claims are certified by the C suite alone:
+`Resampler` binds `execute`, `execute_ctrl`, `rate`, `actual_rate`, `ctrl_acc`, `consumed`, `num_phases`, `num_taps`, `reset` and the state triplet. These claims are about C calls it does not have, or about room it never lets a caller get wrong, so the C suite alone certifies them:
 
 | C entry point | claim | C evidence |
 |---|---|---|
@@ -254,6 +254,7 @@ A block call that did not take its whole block raises, since what it left would 
 | `dp_resamp_set_rate` | a retune on the same side of 1 preserves the accumulator and the delay line; one that crosses 1 is a fresh create at the new rate | §15, §14c |
 | `dp_resamp_execute_ctrl_push` | single-input streaming form, `double` control | §8, §10-§12 |
 | `dp_resamp_interp_inputs_needed` | the streaming contract: exactly this many inputs, no over- or under-production | §7, §20 |
+| `dp_resamp_consumed`, `dp_RateConverter_consumed`, `dp_ddc_consumed`, `dp_ddcr_consumed` | 0 after a block or a push that lost input or an output for want of room, and never with the size call's room | `test_consumed_after_any_call` in each object's test: any mix of calls against a twin with room to spare |
 
 
 Section 2.11 is what the binding can see of the constructors' claims (`Resampler_core.h`). That the built-in bank is computed once, that a first create may be contested, and that destroying one resampler leaves the bank to the rest, only the C suite holds:

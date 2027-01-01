@@ -60,6 +60,7 @@
 #include "doppler/resamp/resamp_impl.h"
 #include "doppler/resample/resample_core.h"
 #include "dp_chunk_inv.h"
+#include "dp_consumed_test.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
 #include <float.h>
@@ -2437,6 +2438,142 @@ the_room_a_steered_block_needs (void)
   return 0;
 }
 
+/* dp_resamp_execute_ctrl() at one control for the whole block. */
+static size_t
+mix_ctrl (dp_resamp_state_t *s, const float _Complex *x, size_t n, double c,
+          float _Complex *y, size_t room)
+{
+  static double ctrl[2000];
+  DP_REQUIRE_EXIT (n <= 2000, "a block of %zu", n);
+  for (size_t i = 0; i < n; i++)
+    ctrl[i] = c;
+  return dp_resamp_execute_ctrl (s, x, ctrl, n, y, room);
+}
+
+/* `_consumed()` after any mix of calls. Sabotage: dp__resamp_owes() answers 0;
+   a push does not set the count; a push without room sets 1. */
+static void *
+mix_create (double rate, int matched)
+{
+  (void)matched;
+  return dp_resamp_create (rate);
+}
+static size_t
+mix_call (void *s, int kind, const void *in, size_t n, double c,
+          float _Complex *y, size_t room)
+{
+  const float _Complex *x = in;
+  float _Complex dy[16], tap[2];
+  uint32_t arm[16];
+  double   cu[16];
+  int      m[2];
+  (void)dy, (void)tap, (void)arm, (void)cu, (void)m;
+  switch (kind)
+    {
+    case 0:
+      return dp_resamp_execute (s, x, n, y, room);
+    case 1:
+      return mix_ctrl (s, x, n, c, y, room);
+    case 2:
+      return dp_resamp_execute_ctrl_push (s, *x, c, y, room);
+    case 3:
+      return dp_resamp_execute_ctrl_push_pos (s, *x, c, y, cu, room);
+    default:
+      return dp_resamp_execute_ctrl_push_pair (s, *x, c, y, dy, arm, room);
+    }
+}
+static size_t
+mix_room (void *s, int kind, size_t n, double c)
+{
+  return kind == 0 ? dp_resamp_execute_max_out (s, n)
+                   : dp_resamp_execute_ctrl_push_max_out (s, n, c);
+}
+static void
+mix_destroy (void *s)
+{
+  dp_resamp_destroy (s);
+}
+static size_t
+mix_consumed (const void *s)
+{
+  return dp_resamp_consumed (s);
+}
+static void
+mix_reset (void *s)
+{
+  dp_resamp_reset (s);
+}
+static size_t
+mix_state_bytes (const void *s)
+{
+  return dp_resamp_state_bytes (s);
+}
+static void
+mix_get_state (const void *s, void *blob)
+{
+  dp_resamp_get_state (s, blob);
+}
+static int
+mix_set_state (void *s, const void *blob)
+{
+  return dp_resamp_set_state (s, blob);
+}
+static void
+test_consumed_after_any_call (void)
+{
+  static const dp_consumed_ops_t ops = { "dp_resamp",
+                                         mix_create,
+                                         mix_destroy,
+                                         mix_call,
+                                         mix_room,
+                                         mix_consumed,
+                                         mix_reset,
+                                         mix_state_bytes,
+                                         mix_get_state,
+                                         mix_set_state,
+                                         2,
+                                         5,
+                                         1,
+                                         0,
+                                         0.0,
+                                         1.4,
+                                         0.05,
+                                         2.7 };
+  dp_consumed_mix_test (&ops);
+}
+
+/* A caller who ignored a push's loss and goes on with blocks, each from where
+   the last one stopped, gets to the end. Sabotage: dp_resamp_consumed()
+   answers 0 for a block too while an output is owed. */
+static void
+test_blocks_go_on_after_a_lost_output (void)
+{
+  enum
+  {
+    N = 1000
+  };
+  static const double rates[] = { 0.7, 2.7 };
+  float _Complex     *x       = calloc (N, sizeof *x);
+  float _Complex y[100];
+  DP_REQUIRE_EXIT (x != NULL, "no memory");
+  for (size_t k = 0; k < sizeof rates / sizeof *rates; k++)
+    {
+      dp_resamp_state_t *s = dp_resamp_create (rates[k]);
+      DP_REQUIRE_EXIT (s != NULL, "rate %g", rates[k]);
+      (void)dp_resamp_execute_ctrl_push (s, x[0], 0.0, y, 0);
+      DP_CHECK (dp_resamp_consumed (s) == 0);
+      size_t off = 0, calls = 0;
+      for (; off < N && calls < N; calls++)
+        {
+          (void)dp_resamp_execute (s, x + off, N - off, y, 100);
+          off += dp_resamp_consumed (s);
+        }
+      DP_CHECK (off == N);
+      dp_resamp_destroy (s);
+    }
+  free (x);
+}
+
 int
 main (void)
 {
@@ -3118,6 +3255,8 @@ main (void)
   the_actual_rate_is_the_one_it_counts_by ();
   DP_CHECK (the_room_a_block_needs () == 0);
   DP_CHECK (the_room_a_steered_block_needs () == 0);
+  test_consumed_after_any_call ();
+  test_blocks_go_on_after_a_lost_output ();
 
   DP_TEST_END ("test_resamp_core");
 }

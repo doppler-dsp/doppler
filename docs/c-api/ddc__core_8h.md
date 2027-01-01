@@ -75,7 +75,7 @@ _Digital Down-Converter — composes LO + RateConverter cascade._ [More...](#det
 
 | Type | Name |
 | ---: | :--- |
-|  size\_t | [**dp\_ddc\_consumed**](#function-dp_ddc_consumed) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Whether the last block call took its whole block._  |
+|  size\_t | [**dp\_ddc\_consumed**](#function-dp_ddc_consumed) (const [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* state) <br>_Whether the last call took all it was given._  |
 |  [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* | [**dp\_ddc\_create**](#function-dp_ddc_create) (double norm\_freq, double rate, int compensate) <br>_Create a complex-input Digital Down-Converter. Allocates internal state for the LO and RateConverter cascade. The RateConverter selects the cheapest multi-stage decimation chain (CIC + optional halfband + polyphase resampler) for the given rate._  |
 |  [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* | [**dp\_ddc\_create\_matched**](#function-dp_ddc_create_matched) (double norm\_freq, double rate, int pulse, double beta, size\_t span, double pulse\_sps, size\_t num\_phases) <br>_Create a DDC whose cascade's terminal stage IS a matched filter._  |
 |  [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* | [**dp\_ddc\_create\_matched\_scaled**](#function-dp_ddc_create_matched_scaled) (double norm\_freq, double rate, int pulse, double beta, size\_t span, double pulse\_sps, size\_t num\_phases, int arms) <br>[_**dp\_ddc\_create\_matched()**_](ddc__core_8h.md#function-dp_ddc_create_matched) _, with the terminal stage's arm kind chosen._ |
@@ -250,7 +250,7 @@ Do not initialise directly; use [**dp\_ddc\_create()**](ddc__core_8h.md#function
 
 ### function dp\_ddc\_consumed 
 
-_Whether the last block call took its whole block._ 
+_Whether the last call took all it was given._ 
 ```C++
 size_t dp_ddc_consumed (
     const dp_ddc_state_t * state
@@ -259,7 +259,7 @@ size_t dp_ddc_consumed (
 
 
 
-Answers for the last [**dp\_ddc\_execute()**](ddc__core_8h.md#function-dp_ddc_execute) or [**dp\_ddc\_execute\_ctrl()**](ddc__core_8h.md#function-dp_ddc_execute_ctrl), as [**dp\_RateConverter\_consumed()**](RateConverter__core_8h.md#function-dp_rateconverter_consumed) does. 0 means that input or outputs of the block were lost: call [**dp\_ddc\_reset()**](ddc__core_8h.md#function-dp_ddc_reset) before going on.
+Answers for the last [**dp\_ddc\_execute()**](ddc__core_8h.md#function-dp_ddc_execute) or [**dp\_ddc\_execute\_ctrl()**](ddc__core_8h.md#function-dp_ddc_execute_ctrl), and for the last push, in any form, whose length is 1, as [**dp\_RateConverter\_consumed()**](RateConverter__core_8h.md#function-dp_rateconverter_consumed) does. 0 means that input or outputs were lost: call [**dp\_ddc\_reset()**](ddc__core_8h.md#function-dp_ddc_reset) before going on. Until then this can stay 0. An empty block answers its length, 0.
 
 
 
@@ -273,7 +273,7 @@ Answers for the last [**dp\_ddc\_execute()**](ddc__core_8h.md#function-dp_ddc_ex
 
 **Returns:**
 
-The block's length when nothing of it was lost, else 0. 
+The block's length, 1 for a push, when nothing was lost, else 0. 
 
 
 

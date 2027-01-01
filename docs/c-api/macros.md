@@ -463,6 +463,7 @@
 * **DP\_RESAMP\_MAX\_PHASES** ([**resamp\_core.h**](resamp__core_8h.md))
 * **DP\_RESAMP\_STATE\_MAGIC** ([**resamp\_core.h**](resamp__core_8h.md))
 * **DP\_RESAMP\_STATE\_VERSION** ([**resamp\_core.h**](resamp__core_8h.md))
+* **DP\_\_RESAMP\_PUSHED** ([**resamp\_private.h**](resamp__private_8h.md))
 * **DP\_RS\_NROOTS\_MAX** ([**rs\_core.h**](rs__core_8h.md))
 * **DP\_RS\_N\_MAX** ([**rs\_core.h**](rs__core_8h.md))
 * **DP\_RS\_SYMBOL\_BITS\_MAX** ([**rs\_core.h**](rs__core_8h.md))

@@ -92,9 +92,10 @@ extern "C"
      *  allocates nothing (doppler#2650). Freed in dp_ddcr_destroy(). */
     float _Complex *scratch;
     size_t          scratch_cap; /**< Capacity of `scratch`, samples. */
-    size_t consumed; /**< The last block call's length when all of it was
-                          taken, else 0; dp_ddcr_consumed(). Not in the blob:
-                          it describes a call, not the signal. */
+    size_t consumed; /**< The last call's length, 1 for a push: what
+                          dp_ddcr_consumed() answers unless the cascade
+                          lost some of it. Not in the blob: it describes a
+                          call, not the signal. */
   } dp_ddcr_state_t;
 
   /**
@@ -470,15 +471,17 @@ extern "C"
    *  @return Room for that call's output, in samples; 0 for 0. */
   size_t dp_ddcr_execute_max_out (dp_ddcr_state_t *s, size_t x_len);
   /**
-   * @brief Whether the last block call took its whole block.
+   * @brief Whether the last call took all it was given.
    *
-   * Answers for the last dp_ddcr_execute() or dp_ddcr_execute_ctrl(), as
+   * Answers for the last dp_ddcr_execute() or dp_ddcr_execute_ctrl(), and for
+   * the last push, in any form, whose length is 1, as
    * dp_RateConverter_consumed() does. A sample the halfband holds for its pair
-   * is taken. 0 means that input or outputs of the block were lost: call
-   * dp_ddcr_reset() before going on.
+   * is taken, also with no room. 0 means that input or outputs were lost:
+   * call dp_ddcr_reset() before going on. Until then this can stay 0. An
+   * empty block answers its length, 0.
    *
    * @param s  Must be non-NULL.
-   * @return The block's length when nothing of it was lost, else 0.
+   * @return The block's length, 1 for a push, when nothing was lost, else 0.
    */
   size_t dp_ddcr_consumed (const dp_ddcr_state_t *s);
   /** @brief Output samples dp_ddcr_execute_ctrl() needs room for to take a

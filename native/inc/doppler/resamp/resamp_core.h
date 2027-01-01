@@ -128,9 +128,9 @@ extern "C"
        the next request is satisfied from it instead of from a new sample. */
     uint32_t ctrl_ahead; /**< execute_ctrl: inputs loaded ahead of any
                               request (see above). */
-    size_t consumed; /**< Inputs the last block call took: execute(),
-                          execute_ctrl() or execute_ctrl_pos(); per-call,
-                          not in the blob. */
+    size_t consumed; /**< Inputs the last block call took, or SIZE_MAX after
+                          a push: read it with dp_resamp_consumed().
+                          Per-call, not in the blob. */
 
     float *bank_own; /**< dp_resamp_create_custom()'s copy of the caller's
                           bank, freed by dp_resamp_destroy(); NULL when
@@ -368,16 +368,23 @@ extern "C"
                                      size_t max_out);
 
   /**
-   * @brief Inputs the last block call took: dp_resamp_execute(),
-   *        dp_resamp_execute_ctrl() or dp_resamp_execute_ctrl_pos().
+   * @brief Inputs the last call took, a block's or a push's.
    *
    * Every block form stops offering input once @p out is full, so this is
    * its @p num_in unless the output filled first; the caller resumes at
    * in + consumed and the output continues exactly as one whole call gives
-   * it (doppler#2643).  0 after create and reset.
+   * it (doppler#2643).  0 after create and reset, and after an empty block.
+   *
+   * A push, dp_resamp_execute_ctrl_push() and its _pos and _pair forms, cannot
+   * stop: it always takes its sample. So 1 means that nothing was lost, and 0
+   * that an output had no room. That output comes in a later call, and wrong:
+   * call dp_resamp_reset() before going on. Until then this can stay 0 after
+   * a push that lost nothing itself; a block always gives its own count. Room
+   * from dp_resamp_execute_ctrl_push_max_out() avoids the loss.
    *
    * @param state  Must be non-NULL.
-   * @return Input samples taken by the last block call.
+   * @return Input samples taken by the last call; 0 after a push that lost an
+   *         output.
    */
   size_t dp_resamp_consumed (const dp_resamp_state_t *state);
 

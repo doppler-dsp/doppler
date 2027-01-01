@@ -1077,18 +1077,22 @@ size_t dp_RateConverter_execute_ctrl_max_out (dp_RateConverter_state_t *s,
                                            size_t x_len, double ctrl);
 
 /**
- * @brief Whether the last block call took its whole block.
+ * @brief Whether the last call took all it was given.
  *
  * Answers for the last dp_RateConverter_execute() or
- * dp_RateConverter_execute_ctrl(). 0 means that input or outputs of the block
+ * dp_RateConverter_execute_ctrl(), and for the last push, in any form, whose
+ * length is 1. 0 means that input or outputs of the block
  * were lost, because @p out was full or a buffer could not be allocated. The
  * converter has taken part of the block by then, so the block cannot be
  * offered again: call dp_RateConverter_reset() before going on.
- * Room from dp_RateConverter_execute_max_out(), or
- * dp_RateConverter_execute_ctrl_max_out() for the steered call, avoids it.
+ * Until then this can stay 0, also after a call that lost nothing itself. An
+ * empty block has nothing to lose and answers its length, 0. Room from
+ * dp_RateConverter_execute_max_out(), dp_RateConverter_execute_ctrl_max_out()
+ * for the steered call or dp_RateConverter_execute_ctrl_push_max_out() for a
+ * push avoids a loss.
  *
  * @param s  Pointer to a valid dp_RateConverter_state_t.
- * @return The block's length when nothing of it was lost, else 0.
+ * @return The block's length, 1 for a push, when nothing was lost, else 0.
  */
 size_t dp_RateConverter_consumed (const dp_RateConverter_state_t *s);
 

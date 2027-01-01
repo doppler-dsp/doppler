@@ -10,6 +10,7 @@
  */
 #include "doppler/ddcr/ddcr_core.h"
 #include "doppler/RateConverter/RateConverter_core.h"
+#include "doppler/RateConverter/RateConverter_private.h"
 #include "doppler/hbdecim/hbdecim_r2c_core.h"
 #include "doppler/lo/lo_core.h"
 
@@ -273,26 +274,19 @@ ddcr_scratch (dp_ddcr_state_t *s, size_t need)
   return s->scratch;
 }
 
-/* The cascade was handed the halfband's n_hb samples, not the block's n_in.
-   n_out passes through: the count is read after the cascade's call. */
-static size_t
-ddcr_took (dp_ddcr_state_t *s, size_t n_in, size_t n_hb, size_t n_out)
-{
-  s->consumed = dp_RateConverter_consumed (s->rc) == n_hb ? n_in : 0;
-  return n_out;
-}
-
 size_t
 dp_ddcr_consumed (const dp_ddcr_state_t *s)
 {
-  return s->consumed;
+  /* The cascade was handed the halfband's samples, not the block's: only
+     whether it lost some is its answer. */
+  return dp_RateConverter_consumed (s->rc) ? s->consumed : 0;
 }
 
 size_t
 dp_ddcr_execute (dp_ddcr_state_t *s, const float *in, size_t n_in,
                  float _Complex *out, size_t max_out)
 {
-  s->consumed = n_in; /* also where the halfband only holds a sample */
+  s->consumed = n_in;
   if (n_in == 0)
     return 0;
 
@@ -304,7 +298,10 @@ dp_ddcr_execute (dp_ddcr_state_t *s, const float *in, size_t n_in,
   /* Step 1: halfband R2C decimation (2:1). */
   size_t n_hb = dp_hbdecim_r2c_execute (s->r2c, in, n_in, hb_buf, hb_max);
   if (n_hb == 0)
-    return 0;
+    {
+      dp__RateConverter_set_consumed (s->rc, 1); /* only held */
+      return 0;
+    }
 
   /* Step 2: LO mix at intermediate rate. Every sample is multiplied by the
      same scalar code, here, on the control port and in the push form, so the
@@ -315,8 +312,7 @@ dp_ddcr_execute (dp_ddcr_state_t *s, const float *in, size_t n_in,
     mix[i] = hb_buf[i] * mix[i];
 
   /* Step 3: rate-convert to target output rate. */
-  return ddcr_took (s, n_in, n_hb,
-                    dp_RateConverter_execute (s->rc, mix, n_hb, out, max_out));
+  return dp_RateConverter_execute (s->rc, mix, n_hb, out, max_out);
 }
 
 size_t
@@ -324,7 +320,7 @@ dp_ddcr_execute_ctrl (dp_ddcr_state_t *s, const float *x, size_t n_in,
                       double rate_ctrl, double freq_ctrl, float _Complex *out,
                       size_t max_out)
 {
-  s->consumed = n_in; /* also where the halfband only holds a sample */
+  s->consumed = n_in;
   if (n_in == 0)
     return 0;
 
@@ -333,7 +329,10 @@ dp_ddcr_execute_ctrl (dp_ddcr_state_t *s, const float *x, size_t n_in,
 
   size_t n_hb = dp_hbdecim_r2c_execute (s->r2c, x, n_in, hb_buf, hb_max);
   if (n_hb == 0)
-    return 0;
+    {
+      dp__RateConverter_set_consumed (s->rc, 1); /* only held */
+      return 0;
+    }
 
   /* The LO runs at the intermediate rate, so the frequency control is applied
      once per halfband output — not once per ADC sample. */
@@ -341,9 +340,8 @@ dp_ddcr_execute_ctrl (dp_ddcr_state_t *s, const float *x, size_t n_in,
   for (size_t i = 0; i < n_hb; i++)
     hb_buf[i] = hb_buf[i] * dp_lo_step_ctrl (s->lo, freq_ctrl);
 
-  return ddcr_took (s, n_in, n_hb,
-                    dp_RateConverter_execute_ctrl (s->rc, hb_buf, n_hb,
-                                                   rate_ctrl, out, max_out));
+  return dp_RateConverter_execute_ctrl (s->rc, hb_buf, n_hb, rate_ctrl, out,
+                                        max_out);
 }
 
 size_t
@@ -368,9 +366,11 @@ ddcr_push_impl (dp_ddcr_state_t *s, float x, double rate_ctrl,
   /* The 2:1 halfband is the block API's own state machine — one sample in,
      0 or 1 intermediate samples out.  Half the pushes end here, and on those
      the LO does not step at all, so there is no post-LO sample to tap. */
+  s->consumed = 1;
   float _Complex z;
   if (dp_hbdecim_r2c_execute (s->r2c, &x, 1, &z, 1) == 0)
     {
+      dp__RateConverter_set_consumed (s->rc, 1); /* only held */
       if (n_lo)
         *n_lo = 0;
       if (n_pre)

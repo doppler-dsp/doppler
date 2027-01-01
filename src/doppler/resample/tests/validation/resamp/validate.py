@@ -855,9 +855,9 @@ def characterise() -> Data:
         "`Resampler` binds `execute`, `execute_ctrl`, `rate`, "
         "`actual_rate`, `ctrl_acc`, "
         "`consumed`, "
-        "`num_phases`, `num_taps`, `reset` and the state triplet. Four "
-        "public C entry points still have no binding, so their claims are "
-        "certified by the C suite alone:"
+        "`num_phases`, `num_taps`, `reset` and the state triplet. These "
+        "claims are about C calls it does not have, or about room it never "
+        "lets a caller get wrong, so the C suite alone certifies them:"
     )
     R.md()
     R.table(
@@ -885,6 +885,14 @@ def characterise() -> Data:
                 "the streaming contract: exactly this many inputs, no over- "
                 "or under-production",
                 "§7, §20",
+            ],
+            [
+                "`dp_resamp_consumed`, `dp_RateConverter_consumed`, "
+                "`dp_ddc_consumed`, `dp_ddcr_consumed`",
+                "0 after a block or a push that lost input or an output "
+                "for want of room, and never with the size call's room",
+                "`test_consumed_after_any_call` in each object's test: any "
+                "mix of calls against a twin with room to spare",
             ],
         ],
     )

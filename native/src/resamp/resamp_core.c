@@ -1,6 +1,7 @@
 #include "doppler/resamp/resamp_core.h"
 #include "doppler/dp_once.h"
 #include "doppler/nco/nco_core.h"
+#include "doppler/resamp/resamp_private.h"
 #include "doppler/resample/resample_core.h"
 #include <math.h>
 #include <string.h>
@@ -1124,6 +1125,7 @@ size_t
 dp_resamp_execute_ctrl_push (dp_resamp_state_t *s, float _Complex x,
                              double ctrl, float _Complex *out, size_t max_out)
 {
+  s->consumed = DP__RESAMP_PUSHED;
   return ctrl_push_impl (s, x, ctrl, out, max_out, NULL, 0, NULL, NULL, NULL);
 }
 
@@ -1132,6 +1134,7 @@ dp_resamp_execute_ctrl_push_pos (dp_resamp_state_t *s, float _Complex x,
                                  double ctrl, float _Complex *out, double *pos,
                                  size_t max_out)
 {
+  s->consumed = DP__RESAMP_PUSHED;
   return ctrl_push_impl (s, x, ctrl, out, max_out, pos, 0, NULL, NULL, NULL);
 }
 
@@ -1141,6 +1144,7 @@ dp_resamp_execute_ctrl_push_pair (dp_resamp_state_t *s, float _Complex x,
                                   float _Complex *dout, uint32_t *arm,
                                   size_t max_out)
 {
+  s->consumed = DP__RESAMP_PUSHED;
   return ctrl_push_impl (s, x, ctrl, out, max_out, NULL, 0, NULL, dout, arm);
 }
 
@@ -1210,5 +1214,8 @@ dp_resamp_execute_ctrl_pair (dp_resamp_state_t *s, const float _Complex *in,
 size_t
 dp_resamp_consumed (const dp_resamp_state_t *s)
 {
-  return s->consumed;
+  /* Only a push can lose an output. A block's count stands also while one is
+     owed: a caller resumes there, and a 0 would never let it go on. */
+  return s->consumed != DP__RESAMP_PUSHED ? s->consumed
+                                          : (size_t)!dp__resamp_owes (s);
 }

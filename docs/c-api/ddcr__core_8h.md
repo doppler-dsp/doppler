@@ -76,7 +76,7 @@ _Real-input Digital Down-Converter — halfband R2C + LO + cascade._ [More...](#
 
 | Type | Name |
 | ---: | :--- |
-|  size\_t | [**dp\_ddcr\_consumed**](#function-dp_ddcr_consumed) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Whether the last block call took its whole block._  |
+|  size\_t | [**dp\_ddcr\_consumed**](#function-dp_ddcr_consumed) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Whether the last call took all it was given._  |
 |  [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* | [**dp\_ddcr\_create**](#function-dp_ddcr_create) (double norm\_freq, double rate, int compensate) <br>_Create a real-input Digital Down-Converter (Architecture D2). The signal chain is: halfband R2C (2:1, bakes in +fs/4 shift) -&gt; fine LO mix at the intermediate rate (fs\_in/2) -&gt; RateConverter -&gt; CF32 output. The halfband stage uses +-1/0 coefficients (no multiplications) and puts the fine LO and the cascade at fs\_in/2. That is worth ~1.1-1.7x in a whole receiver (it halves the rate ahead of the polyphase matched filter, so the gain grows with samples/symbol) and close to nothing for the front end alone_  _see the file header for the measurements. Use it because the input IS real._ |
 |  [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* | [**dp\_ddcr\_create\_matched**](#function-dp_ddcr_create_matched) (double norm\_freq, double rate, int pulse, double beta, size\_t span, double pulse\_sps, size\_t num\_phases) <br>_Create a real-input DDC whose terminal stage IS a matched filter._  |
 |  [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* | [**dp\_ddcr\_create\_matched\_scaled**](#function-dp_ddcr_create_matched_scaled) (double norm\_freq, double rate, int pulse, double beta, size\_t span, double pulse\_sps, size\_t num\_phases, int arms) <br>[_**dp\_ddcr\_create\_matched()**_](ddcr__core_8h.md#function-dp_ddcr_create_matched) _, with the terminal stage's arm kind chosen._ |
@@ -210,7 +210,7 @@ Do not initialise directly; use [**dp\_ddcr\_create()**](ddcr__core_8h.md#functi
 
 ### function dp\_ddcr\_consumed 
 
-_Whether the last block call took its whole block._ 
+_Whether the last call took all it was given._ 
 ```C++
 size_t dp_ddcr_consumed (
     const dp_ddcr_state_t * s
@@ -219,7 +219,7 @@ size_t dp_ddcr_consumed (
 
 
 
-Answers for the last [**dp\_ddcr\_execute()**](ddcr__core_8h.md#function-dp_ddcr_execute) or [**dp\_ddcr\_execute\_ctrl()**](ddcr__core_8h.md#function-dp_ddcr_execute_ctrl), as [**dp\_RateConverter\_consumed()**](RateConverter__core_8h.md#function-dp_rateconverter_consumed) does. A sample the halfband holds for its pair is taken. 0 means that input or outputs of the block were lost: call [**dp\_ddcr\_reset()**](ddcr__core_8h.md#function-dp_ddcr_reset) before going on.
+Answers for the last [**dp\_ddcr\_execute()**](ddcr__core_8h.md#function-dp_ddcr_execute) or [**dp\_ddcr\_execute\_ctrl()**](ddcr__core_8h.md#function-dp_ddcr_execute_ctrl), and for the last push, in any form, whose length is 1, as [**dp\_RateConverter\_consumed()**](RateConverter__core_8h.md#function-dp_rateconverter_consumed) does. A sample the halfband holds for its pair is taken, also with no room. 0 means that input or outputs were lost: call [**dp\_ddcr\_reset()**](ddcr__core_8h.md#function-dp_ddcr_reset) before going on. Until then this can stay 0. An empty block answers its length, 0.
 
 
 
@@ -233,7 +233,7 @@ Answers for the last [**dp\_ddcr\_execute()**](ddcr__core_8h.md#function-dp_ddcr
 
 **Returns:**
 
-The block's length when nothing of it was lost, else 0. 
+The block's length, 1 for a push, when nothing was lost, else 0. 
 
 
 

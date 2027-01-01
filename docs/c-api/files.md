@@ -261,6 +261,7 @@ Here is a list of all files with brief descriptions:
             * **dir** [**resamp**](dir_9d8524a806701f72e323943267d27190.md)     
                 * **file** [**resamp\_core.h**](resamp__core_8h.md) _Continuously-variable polyphase resampler for CF32 IQ._     
                 * **file** [**resamp\_impl.h**](resamp__impl_8h.md) _Resamp implementation header._ 
+                * **file** [**resamp\_private.h**](resamp__private_8h.md) _Whether a resampler's control port owes an output._     
             * **dir** [**resample**](dir_4efb1181c8663bd7a6953f73a4eb8dc9.md)     
                 * **file** [**resample\_core.h**](resample__core_8h.md) _Resample module — public C API._     
             * **dir** [**rs**](dir_947c1c4c0fb4d4a4d0adf0ec99900cc5.md)     

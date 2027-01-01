@@ -74,6 +74,7 @@ _A matched RateConverter's sizing internals: the lone-symbol eye and the outputs
 | Type | Name |
 | ---: | :--- |
 |  double | [**dp\_\_RateConverter\_pos\_to\_input**](#function-dp__rateconverter_pos_to_input) (double pos, double decim, double gd) <br>_A_ [_**dp\_\_RateConverter\_execute\_ctrl\_push\_pos()**_](RateConverter__private_8h.md#function-dp__rateconverter_execute_ctrl_push_pos) _place on the converter's own input clock, where the output's CONTENT sits._ |
+|  void | [**dp\_\_RateConverter\_set\_consumed**](#function-dp__rateconverter_set_consumed) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, size\_t consumed) <br>_Say what_ [_**dp\_RateConverter\_consumed()**_](RateConverter__core_8h.md#function-dp_rateconverter_consumed) _answers, for an owner whose call ended before the converter's._ |
 
 
 
@@ -448,6 +449,38 @@ static inline double dp__RateConverter_pos_to_input (
 
 The content's input-sample time, relative to the offered input. 
 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_RateConverter\_set\_consumed 
+
+_Say what_ [_**dp\_RateConverter\_consumed()**_](RateConverter__core_8h.md#function-dp_rateconverter_consumed) _answers, for an owner whose call ended before the converter's._
+```C++
+static inline void dp__RateConverter_set_consumed (
+    dp_RateConverter_state_t * s,
+    size_t consumed
+) 
+```
+
+
+
+A down-converter answers with its cascade's count. A call that had no memory for its mix has lost the block (0), and one whose sample the halfband holds has lost nothing (1), and the cascade saw neither.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+* `consumed` The answer. 
 
 
 

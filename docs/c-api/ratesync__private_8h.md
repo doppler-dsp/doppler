@@ -61,6 +61,7 @@ _Where the terminal stage's next output reads the input._ [More...](#detailed-de
 | Type | Name |
 | ---: | :--- |
 |  double | [**dp\_ratesync\_loop\_next\_read**](#function-dp_ratesync_loop_next_read) (const [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, double decim, uint64\_t term\_in, double delay) <br>_The input instant, on the owner's input timeline, that the terminal stage's next output reads._  |
+|  size\_t | [**dp\_ratesync\_loop\_outputs\_to\_strobe**](#function-dp_ratesync_loop_outputs_to_strobe) (const [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l) <br>_The outputs until the next one that can move the loop's control or make a symbol, that one included._  |
 |  double | [**dp\_ratesync\_next\_read**](#function-dp_ratesync_next_read) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* s) <br> |
 
 
@@ -243,6 +244,43 @@ The inputs the stage has been handed (`term_in`) and its accumulator's lead ([**
 **Returns:**
 
 The instant, in the owner's inputs since its create or reset. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ratesync\_loop\_outputs\_to\_strobe 
+
+_The outputs until the next one that can move the loop's control or make a symbol, that one included._ 
+```C++
+static inline size_t dp_ratesync_loop_outputs_to_strobe (
+    const dp_ratesync_loop_t * l
+) 
+```
+
+
+
+Both happen on a strobe, every m-th output once the cascade has filled; a seed ends on an output of its own.
+
+
+
+
+**Parameters:**
+
+
+* `l` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The count, 1 or more. 
 
 
 

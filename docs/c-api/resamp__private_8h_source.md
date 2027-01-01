@@ -24,6 +24,9 @@ dp__resamp_owes (const dp_resamp_state_t *s)
   return s->ctrl_ahead > s->ctrl_debt;
 }
 
+size_t dp__resamp_pushes_until (const dp_resamp_state_t *s, size_t k,
+                                double ctrl);
+
 #endif /* DP_RESAMP_PRIVATE_H */
 ```
 

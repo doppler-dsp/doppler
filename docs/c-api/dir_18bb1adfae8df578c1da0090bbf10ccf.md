@@ -22,6 +22,7 @@
 | Type | Name |
 | ---: | :--- |
 | file | [**ddcr\_core.h**](ddcr__core_8h.md) <br>_Real-input Digital Down-Converter — halfband R2C + LO + cascade._  |
+| file | [**ddcr\_private.h**](ddcr__private_8h.md) <br>_A Ddcr's pushes by blocks, at controls that stand still._  |
 
 
 

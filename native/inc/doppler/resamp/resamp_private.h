@@ -35,4 +35,19 @@ dp__resamp_owes (const dp_resamp_state_t *s)
   return s->ctrl_ahead > s->ctrl_debt;
 }
 
+/**
+ * @brief The pushes until the @p k-th output from here, that one's included.
+ *
+ * With @p ctrl on every one of them, the k-th output comes from that push and
+ * from none before. Where a push has no room for all its outputs, they come
+ * later than this says, never sooner.
+ *
+ * @param s     Must be non-NULL.
+ * @param k     Which output, 1 for the next.
+ * @param ctrl  As dp_resamp_execute_ctrl_push().
+ * @return The count, 1 or more.
+ */
+size_t dp__resamp_pushes_until (const dp_resamp_state_t *s, size_t k,
+                                double ctrl);
+
 #endif /* DP_RESAMP_PRIVATE_H */

@@ -267,6 +267,12 @@ dp_hbdecim_r2c_consumed (const dp_hbdecim_r2c_state_t *r)
   return r->consumed;
 }
 
+int
+dp__hbdecim_r2c_holds (const dp_hbdecim_r2c_state_t *r)
+{
+  return r->has_pending;
+}
+
 size_t
 dp_hbdecim_r2c_execute (dp_hbdecim_r2c_state_t *r, const float *in,
                         size_t num_in, float _Complex *out, size_t max_out)

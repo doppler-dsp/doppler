@@ -60,6 +60,7 @@
 #include "doppler/dp_complex.h"
 #include "doppler/nco/nco_core.h"
 #include "doppler/resamp/resamp_impl.h"
+#include "doppler/resamp/resamp_private.h"
 #include "doppler/resample/resample_core.h"
 #include "dp_chunk_inv.h"
 #include "dp_consumed_test.h"
@@ -2641,6 +2642,53 @@ test_long_calls (void)
         }
 }
 
+/* dp__resamp_pushes_until() against the pushes themselves (#4302): the k-th
+ * output comes from the push it names and from none before, for a decimator,
+ * an interpolator and every state a run of changing controls leaves, a push
+ * without room for what it makes included: outputs then come no sooner.
+ *
+ * Sabotage: the samples loaded ahead left out, the steps of the outputs before
+ * it left out, or the words of a step taken without the control -> red. */
+static int
+the_pushes_until_an_output (void)
+{
+  static const double rates[] = { 0.004, 0.11, 0.25, 0.5, 0.73, 1.0, 1.7 };
+  uint32_t            rng     = 4302u;
+  float _Complex y[8];
+  for (size_t r = 0; r < sizeof rates / sizeof *rates; r++)
+    {
+      dp_resamp_state_t *s = dp_resamp_create (rates[r]);
+      DP_REQUIRE (s != NULL);
+      size_t seen = 0;
+      for (int t = 0; t < 2000; t++)
+        {
+          const double ctrl  = 0.3 * rates[r] * (dp_uni (&rng) - 0.5);
+          const size_t k     = 1 + (size_t)(dp_uni (&rng) * 4);
+          const int    tight = t % 8 == 7; /* room for one output a push */
+          const size_t until = dp__resamp_pushes_until (s, k, ctrl);
+          size_t       got = 0, pushes = 0, before = 0;
+          while (got < k)
+            {
+              before = got;
+              got += dp_resamp_execute_ctrl_push (s, 1.0f, ctrl, y,
+                                                  tight ? 1 : 8);
+              pushes++;
+            }
+          const int as_said = tight ? pushes >= until : pushes == until;
+          if (!as_said || before >= k)
+            {
+              printf ("  rate %g, turn %d: output %zu at push %zu, said %zu\n",
+                      rates[r], t, k, pushes, until);
+              break;
+            }
+          seen++;
+        }
+      DP_CHECK (seen == 2000);
+      dp_resamp_destroy (s);
+    }
+  return 0;
+}
+
 int
 main (void)
 {
@@ -3326,6 +3374,7 @@ main (void)
   DP_CHECK (the_room_a_steered_block_needs () == 0);
   test_consumed_after_any_call ();
   test_blocks_go_on_after_a_lost_output ();
+  DP_CHECK (the_pushes_until_an_output () == 0);
 
   DP_TEST_END ("test_resamp_core");
 }

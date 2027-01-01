@@ -128,6 +128,7 @@ Here is a list of all files with brief descriptions:
                 * **file** [**ddc\_private.h**](ddc__private_8h.md) _A DDC's push with each output's place on the cascade's input._     
             * **dir** [**ddcr**](dir_18bb1adfae8df578c1da0090bbf10ccf.md)     
                 * **file** [**ddcr\_core.h**](ddcr__core_8h.md) _Real-input Digital Down-Converter — halfband R2C + LO + cascade._     
+                * **file** [**ddcr\_private.h**](ddcr__private_8h.md) _A Ddcr's pushes by blocks, at controls that stand still._     
             * **dir** [**delay**](dir_e9520af345bba2408e131802acc7e37b.md)     
                 * **file** [**delay\_core.h**](delay__core_8h.md) _Complex-double (cf64) delay line on a mirrored power-of-two ring._     
             * **dir** [**despreader**](dir_0568e7ebbbbb935946ff07943e2ec07c.md)     

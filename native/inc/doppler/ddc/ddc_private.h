@@ -44,6 +44,32 @@ size_t dp__ddc_execute_ctrl_push_pos (dp_ddc_state_t *s, float _Complex x,
                                       float _Complex *out, double *pos,
                                       size_t max_out);
 
+/**
+ * @brief dp_ddc_execute_ctrl_push() on one sample after another, at one pair
+ *        of controls, and no further than the @p k-th output: the same outputs
+ *        and the same state.
+ *
+ * For an owner whose controls stand still between two outputs.
+ *
+ * @param s          Must be non-NULL, its converter's last stage a resampler.
+ * @param x          The samples.
+ * @param n          How many there are, 1 or more; on return, how many were
+ *                   taken, 1 or more. Fewer than there were does not say that
+ *                   the k-th output has come: the count returned does.
+ * @param k          Which output to stop after, 1 for the next. What else the
+ *                   input it comes on gives is written too.
+ * @param rate_ctrl  As dp_ddc_execute_ctrl_push().
+ * @param freq_ctrl  As dp_ddc_execute_ctrl_push().
+ * @param mix        Scratch for @p n samples.
+ * @param out        Terminal outputs.
+ * @param max_out    Capacity of @p out. Must be room for all of them.
+ * @return Number of terminal outputs written.
+ */
+size_t dp__ddc_push_until (dp_ddc_state_t *s, const float _Complex *x,
+                           size_t *n, size_t k, double rate_ctrl,
+                           double freq_ctrl, float _Complex *mix,
+                           float _Complex *out, size_t max_out);
+
 #ifdef __cplusplus
 }
 #endif

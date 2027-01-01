@@ -10,12 +10,14 @@
 #include "doppler/RateConverter/RateConverter_core.h"
 #include "doppler/cic/cic_core.h"
 #include "doppler/ddcr/ddcr_core.h"
+#include "doppler/ddcr/ddcr_private.h"
 #include "doppler/dp_complex.h"
 #include "doppler/lo/lo_core.h"
 #include "doppler/resample/resample_core.h"
 #include "dp_chunk_inv.h"
 #include "dp_consumed_test.h"
 #include "dp_mf_test.h"
+#include "dp_push_until_test.h"
 #include "dp_rng_test.h"
 #include "dp_round_test.h"
 #include "dp_test.h"
@@ -1182,6 +1184,60 @@ test_consumed_after_any_call (void)
   dp_consumed_mix_test (&ops);
 }
 
+DP_PUSH_UNTIL_TEST (ddcr, float)
+
+/* dp__ddcr_push_until() against single pushes (#4302), on plans of every
+ * shape, plain and matched, with the AGC and without. A half-band that holds a
+ * sample is one input nearer.
+ *
+ * Sabotage: the sample the half-band holds not counted, the phase not written
+ * back, or consumed() left alone -> red. */
+static int
+test_push_until_an_output (void)
+{
+  enum
+  {
+    N = 20000
+  };
+  static const double rates[]
+      = { 0.45, 0.25, 0.13, 0.055, 0.025, 0.015, 0.008 };
+  float *x = malloc (N * sizeof *x);
+  DP_REQUIRE (x != NULL);
+  uint32_t rng = 4302u;
+  long_call_fill ((float *)x, sizeof *x / sizeof (float) * N, &rng);
+  for (size_t r = 0; r < sizeof rates / sizeof *rates; r++)
+    for (int matched = 0; matched < 2; matched++)
+      for (int agc = 0; agc <= matched; agc++) /* it needs a pulse */
+        {
+          dp_ddcr_state_t *s[2];
+          for (int i = 0; i < 2; i++)
+            {
+              s[i] = matched ? dp_ddcr_create_matched (0.07, rates[r],
+                                                       DP_RC_PULSE_IANDD, 0.35,
+                                                       8, 2.0, 64)
+                             : dp_ddcr_create (0.07, rates[r], 0);
+              DP_REQUIRE (s[i] != NULL);
+              if (agc)
+                DP_CHECK (dp_RateConverter_enable_agc (s[i]->rc, 1e-2, 0.1)
+                          == DP_OK);
+            }
+          const dp_RateConverter_state_t *rc = s[0]->rc;
+          if (rc->stage_types[rc->n_stages - 1] != DP_RC_STAGE_RESAMP)
+            {
+              dp_ddcr_destroy (s[0]); /* nothing to steer: not its caller */
+              dp_ddcr_destroy (s[1]);
+              continue;
+            }
+          char what[64];
+          snprintf (what, sizeof what, "rate %g, matched %d, AGC %d", rates[r],
+                    matched, agc);
+          DP_CHECK_MSG (
+              ddcr_push_until_test (s[0], s[1], x, N, 7u + (uint32_t)r), what);
+        }
+  free (x);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -1213,6 +1269,7 @@ main (void)
   DP_CHECK (test_compensate_off_is_its_stages () == 0);
   DP_CHECK (test_output_does_not_depend_on_the_cut () == 0);
   DP_CHECK (test_a_steered_block_comes_out_whole () == 0);
+  DP_CHECK (test_push_until_an_output () == 0);
 
   DP_TEST_END ("test_ddcr_core");
 }

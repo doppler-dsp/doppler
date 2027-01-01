@@ -66,6 +66,25 @@ dp_ratesync_loop_next_read (const dp_ratesync_loop_t *l, double decim,
 }
 
 /**
+ * @brief The outputs until the next one that can move the loop's control or
+ *        make a symbol, that one included.
+ *
+ * Both happen on a strobe, every m-th output once the cascade has filled; a
+ * seed ends on an output of its own.
+ *
+ * @param l  Must be non-NULL.
+ * @return The count, 1 or more.
+ */
+static inline size_t
+dp_ratesync_loop_outputs_to_strobe (const dp_ratesync_loop_t *l)
+{
+  if (l->seed_left)
+    return 1u;
+  const size_t at = (size_t)(l->out_count % l->m);
+  return (size_t)l->prime_left + (at ? l->m - at : 0u) + 1u;
+}
+
+/**
  * @brief Seed the loop from an eye center on the owner's input timeline.
  *
  * The one conversion from an eye (an instant where a symbol is to be

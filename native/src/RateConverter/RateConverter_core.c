@@ -2244,6 +2244,48 @@ dp__RateConverter_last_push (dp_RateConverter_state_t *s, float _Complex v,
                        v, ctrl, out, max_out);
 }
 
+size_t
+dp__RateConverter_inputs_until (const dp_RateConverter_state_t *s, size_t k,
+                                double ctrl)
+{
+  const int                last = s->n_stages - 1;
+  const dp_resamp_state_t *r = (const dp_resamp_state_t *)s->stage_ptrs[last];
+  size_t n = dp__resamp_pushes_until (r, k, rc_bound_ctrl (s, r, ctrl));
+  /* Back through the stages ahead: what each needs for n outputs, less what
+     it holds already. */
+  for (int i = last - 1; i >= 0; i--)
+    if (s->stage_types[i] == DP_RC_STAGE_HB)
+      n = 2u * n
+          - (size_t)((const dp_hbdecim_state_t *)s->stage_ptrs[i])
+                ->has_pending;
+    else
+      {
+        const dp_cic_state_t *cic
+            = ((const rc_cic_stage_t *)s->stage_ptrs[i])->cic;
+        n = n * cic->R - cic->phase;
+      }
+  return n;
+}
+
+size_t
+dp__RateConverter_push_block (dp_RateConverter_state_t *s,
+                              const float _Complex *x, size_t n, double ctrl,
+                              float _Complex *out, size_t max_out)
+{
+  const int          last = s->n_stages - 1;
+  dp_resamp_state_t *r    = (dp_resamp_state_t *)s->stage_ptrs[last];
+  size_t             oi   = 0;
+  if (!rc_run_ahead (s, last, &x, &n))
+    for (size_t i = 0; i < n; i++)
+      oi += rc_push_impl (s, x[i], ctrl, out + oi, NULL, NULL, NULL,
+                          max_out - oi, NULL, NULL, NULL);
+  else
+    for (size_t i = 0; i < n; i++)
+      oi += rc_last_push (s, r, x[i], ctrl, out + oi, max_out - oi);
+  s->consumed = 1; /* as the last push leaves it */
+  return oi;
+}
+
 double
 dp__RateConverter_pre_decim (const dp_RateConverter_state_t *s)
 {

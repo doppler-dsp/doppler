@@ -42,6 +42,9 @@
         "value": "x64",
         "strategy": "external"
       },
+      "environment": {
+        "PATH": "$env{VCINSTALLDIR}Tools/Llvm/x64/bin;$penv{PATH}"
+      },
       "cacheVariables": {
         "CMAKE_C_COMPILER": "clang-cl",
         "Python3_EXECUTABLE": "${sourceDir}/.venv/Scripts/python.exe"
@@ -67,6 +70,9 @@
       "architecture": {
         "value": "arm64",
         "strategy": "external"
+      },
+      "environment": {
+        "PATH": "$env{VCINSTALLDIR}Tools/Llvm/ARM64/bin;$penv{PATH}"
       },
       "vendor": {
         "microsoft.com/VisualStudioSettings/CMake/1.0": {

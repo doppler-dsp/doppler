@@ -8,12 +8,12 @@
     Runs the first block of the project's README as written, in an empty
     folder, in one Windows PowerShell 5.1, with two substitutions: the
     release's archive becomes one of HEAD, and install-deps.ps1 is given the
-    zip. Requires that it unpacked exactly the project's own files and the
-    shared ones. Then, as in a new window: install-deps.ps1 again, which must
+    zip. Requires that it unpacked exactly the project's files. Then, as in a new window: install-deps.ps1 again, which must
     do nothing, zips that are not doppler's, a PREFIX that is not there,
-    captures and a build in folders of their own, `make tui` as a snapshot
-    and in a terminal (windows-tui-terminal.py), a build that fails and the
-    good one after it, and a run whose check fails.
+    captures and a build in folders of their own, this machine's two CMake
+    presets, `make tui` as a snapshot and in a terminal
+    (windows-tui-terminal.py), a build that fails and the good one after it,
+    and a run whose check fails.
 
     Those folders, and a second copy of the project, have a letter in their
     path that the machine's old code pages have not. GNU make finds no
@@ -101,9 +101,8 @@ Set-Location (Join-Path $work 'ccsds-415')
 $n = @(Get-ChildItem build/out -Filter *.png).Count
 if ($n -ne 2) { Stop-Walk "make plot wrote $n plots, want 2" }
 
-$shared = Get-Content shared-files.txt | Where-Object { $_ -and $_ -notmatch '^(#|from )' }
 $own = & $git -C $repo ls-files $project | Split-Path -Leaf
-$want = @($own) + @($shared) | Sort-Object
+$want = @($own) | Sort-Object
 $have = Get-ChildItem -Recurse -File -Force -Name |
     Where-Object { $_ -notmatch '^(build|__pycache__|\.venv|\.doppler)\\' } | Sort-Object
 if (Compare-Object $want $have) {
@@ -175,6 +174,22 @@ if (@(Get-ChildItem $env:OUT -Filter *.png).Count -ne 2) { Stop-Walk 'OUT has no
 $env:V = '1'
 Invoke-Make build
 'BUILD_DIR', 'OUT', 'PREFIX', 'V' | ForEach-Object { Remove-Item "env:$_" }
+
+# What Visual Studio does with CMakePresets.json: the developer environment,
+# then the preset by name, which fetches doppler itself.
+. ./find-tools.ps1
+$arch = Get-MachineArch
+foreach ($preset in "$arch-release", "$arch-debug") {
+    @(
+        '@echo off'
+        "call `"$(Find-VisualStudio)\VC\Auxiliary\Build\vcvarsall.bat`" $arch >nul || exit /b 1"
+        "cmake --preset $preset `"-DDOPPLER_ZIP=$($Zip -replace '\\', '/')`" || exit /b 1"
+        "cmake --build --preset $preset || exit /b 1"
+        "out\build\$preset\ccsds415.exe --carrier hi --out out"
+    ) | Set-Content -Encoding ascii "$work\preset.cmd"
+    Invoke-Step "the preset $preset" { & cmd.exe /d /c "$work\preset.cmd" }
+    if ("$said" -notmatch 'all checks passed') { Stop-Walk "$preset did not say that its checks passed" }
+}
 
 Invoke-Step 'make tui, as a snapshot' { make tui ARGS='--snapshot --seconds 10' }
 $said | Set-Content -Encoding utf8NoBOM snapshot.txt

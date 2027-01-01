@@ -113,6 +113,24 @@ port reaches back across it to the LO.
 sample rate, fixed by the plan; it is its *frequency* that PLF steers. Drawing
 LO and MIX as one box hid that difference.
 
+**Between two strobes the front end runs by blocks.** Both controls move on a
+strobe and stand still until the next one, so nothing is lost by taking the
+inputs up to it together. The timing loop says how many of the MFR's outputs
+that is (`dp_ratesync_loop_outputs_to_strobe()`), the cascade how many inputs
+(`dp__RateConverter_inputs_until()`), and the front end takes those and stops.
+No control is predicted or interpolated.
+
+- The symbols, the saved state and the telemetry are those of one input a
+    call, to the bit: `_test_blocks_end_where_the_loops_steer` in
+    `test_mpsk_receiver_core.c`. The AGC's own two probes report once a call,
+    as before.
+- A call of 1 to 3 samples pushes them one at a time: asking costs as much as
+    the block saves. `validate_resample_call_length` prints the cost of a
+    sample by the length of the call.
+- The cascade sizes its buffers at create, so no call allocates.
+- `steps()` and `bits()` both work this way. The strobe times an
+    `AsyncDsssReceiver` asks for still take one push an input.
+
 ### Nomenclature
 
 One name per block, used in the code, the docs and every figure. Where a term

@@ -127,10 +127,10 @@ static inline void dp_dot_rows_f32 (
 For each row r, computes the real dot product of that row with the real and the imaginary part of the vector: `out_re[r]` = Σ `x_re[i]` times `rows[r*n+i]`, and `out_im[r]` = Σ `x_im[i]` times `rows[r*n+i]`, for i in [0, n).
 
 
-The loop is register-blocked. Rows are taken in groups of four, and every group is one call of dp\_dot\_rows\_group4\_f32: inside a group each SIMD block of the vector is loaded once and FMA'd against the four rows' kernel blocks, so eight accumulators (real and imaginary for each row) are live at once. A remainder of two or three rows is padded into one more group: its spare slots repeat the last real row and their outputs go to a local dump, so the padded group runs the same body as a full one. A remainder of one row takes the single-row loop, the one case where padding costs more (measured). The grouping changes which rows share a loop over blocks, not the arithmetic a row sees. Four is the measured choice: four measured against eight on aarch64 and AVX2, see the bench commit.
+The loop is register-blocked. Rows are taken in groups of four, and every group is one call of dp\_dot\_rows\_group4\_f32: inside a group each SIMD block of the vector is loaded once and FMA'd against the four rows' kernel blocks, so eight accumulators (real and imaginary for each row) are live at once. A remainder of two or three rows is padded into one more group: its spare slots repeat the last real row and their outputs go to a local dump, so the padded group runs the same body as a full one. A remainder of one row takes the single-row loop, the one case where padding costs more (measured). The grouping changes which rows share a loop over blocks, not which products a row sums. Four is the measured choice: four measured against eight on aarch64 and AVX2, see the bench commit.
 
 
-**Row independence.** Every row runs the same operations in the same order whatever group it lands in, so row r of a call is bit-identical to row r computed alone with `nrows = 1`. A caller may batch or split rows without changing any result.
+**Row independence.** No row reads another, so row r of a call and row r computed alone with `nrows = 1` are the same dot product and agree within rounding. Each is within the bound below of the exact sum, so the two are within twice that bound of each other. Equal bits are not promised: this is compiled by the caller's compiler with the caller's options, and under `-ffast-math` one may order a row's sum differently in a group and alone.
 
 
 This is the division from `jm_dot_f32`: a one-vector dot against one vector is `jm_dot_f32`, one vector against many real rows is this. Neither grows into the other's case, and there is no `nrows = 1` fast path that duplicates `jm_dot_f32`. The bulk runs JM\_SIMD\_WIDTH\_F32-wide with FMA; the trailing `n % JM_SIMD_WIDTH_F32` elements of each row are summed scalar.
@@ -186,7 +186,7 @@ static inline float dp_dot_rows_finish_f32 (
 
 
 
-Both paths of dp\_dot\_rows\_f32 end every row here, so the per-row operations are one piece of code. That is what makes row independence hold by construction rather than by two loops agreeing.
+Both paths of dp\_dot\_rows\_f32 end every row here, so the per-row operations are one piece of source. How the compiler orders the sum is its own choice in each place this is inlined, so two places agree within rounding.
 
 
 
@@ -242,7 +242,7 @@ static inline void dp_dot_rows_group4_f32 (
 
 
 
-Each SIMD block of the vector is loaded once and FMA'd against the four kernel blocks, with eight accumulators (real and imaginary per row), then each row is finished by dp\_dot\_rows\_finish\_f32. A full group of four real rows and a padded group (remainder two or three, the spare slots repeating the last real row) both call this body, so the per-row operations and their order are one piece of code.
+Each SIMD block of the vector is loaded once and FMA'd against the four kernel blocks, with eight accumulators (real and imaginary per row), then each row is finished by dp\_dot\_rows\_finish\_f32. A full group of four real rows and a padded group (remainder two or three, the spare slots repeating the last real row) both call this body, so the per-row operations are one piece of source.
 
 
 

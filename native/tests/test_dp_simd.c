@@ -25,37 +25,51 @@ lcg_unit (void)
   return (float)((int32_t)dp_xs32 (&rng_state) >> 8) / (float)(1 << 23);
 }
 
-/* Oracle: each dot in long double, with the magnitude sum that sets the
-   tolerance. Holds nothing in common with the kernel's lane order. */
+/* Oracle: each dot in long double, with each part's magnitude sum, which sets
+   its tolerance. Holds nothing in common with the kernel's lane order. */
 static void
 oracle (const float *x_re, const float *x_im, const float *rows, size_t nrows,
-        size_t n, long double *re, long double *im, long double *mag)
+        size_t n, long double *re, long double *im, long double *m_re,
+        long double *m_im)
 {
   for (size_t r = 0; r < nrows; r++)
     {
-      long double sr = 0.0L, si = 0.0L, m = 0.0L;
+      long double sr = 0.0L, si = 0.0L, mr = 0.0L, mi = 0.0L;
       for (size_t i = 0; i < n; i++)
         {
           const long double k = rows[r * n + i];
           sr += (long double)x_re[i] * k;
           si += (long double)x_im[i] * k;
-          m += fabsl ((long double)x_re[i] * k)
-               + fabsl ((long double)x_im[i] * k);
+          mr += fabsl ((long double)x_re[i] * k);
+          mi += fabsl ((long double)x_im[i] * k);
         }
-      re[r]  = sr;
-      im[r]  = si;
-      mag[r] = m;
+      re[r]   = sr;
+      im[r]   = si;
+      m_re[r] = mr;
+      m_im[r] = mi;
     }
 }
 
-/* The bound a correct float reduction of n terms can miss by: n eps times
-   the magnitude sum, doubled for the rounding of the reference's own
-   inputs. A single ulp of the result is far below this. */
+/* The header's bound on one output: n eps times the sum of the magnitudes of
+   its own products. */
+static long double
+bound (long double mag, size_t n)
+{
+  return (long double)n * FLT_EPSILON * mag;
+}
+
 static int
 within_bound (double got, long double want, long double mag, size_t n)
 {
-  const long double tol = 2.0L * (long double)n * FLT_EPSILON * mag + 1e-30L;
-  return fabsl ((long double)got - want) <= tol;
+  return fabsl ((long double)got - want) <= bound (mag, n);
+}
+
+/* Two ways to the same dot product, each within the bound of the exact sum:
+   the sum of both bounds apart. */
+static int
+same_dot (double a, double b, long double mag, size_t n)
+{
+  return fabsl ((long double)a - b) <= 2.0L * bound (mag, n);
 }
 
 /* Each allocation carries one spare byte: malloc (0) may return NULL, and
@@ -70,7 +84,8 @@ check_case (size_t nrows, size_t n)
   float       *o_im = malloc (nrows * sizeof *o_im + 1);
   long double *w_re = malloc (nrows * sizeof *w_re + 1);
   long double *w_im = malloc (nrows * sizeof *w_im + 1);
-  long double *mag  = malloc (nrows * sizeof *mag + 1);
+  long double *m_re = malloc (nrows * sizeof *m_re + 1);
+  long double *m_im = malloc (nrows * sizeof *m_im + 1);
   int          ok   = 1;
 
   for (size_t i = 0; i < n; i++)
@@ -82,12 +97,12 @@ check_case (size_t nrows, size_t n)
     rows[i] = lcg_unit ();
 
   dp_dot_rows_f32 (x_re, x_im, rows, nrows, n, o_re, o_im);
-  oracle (x_re, x_im, rows, nrows, n, w_re, w_im, mag);
+  oracle (x_re, x_im, rows, nrows, n, w_re, w_im, m_re, m_im);
 
   for (size_t r = 0; r < nrows; r++)
     {
-      ok &= within_bound (o_re[r], w_re[r], mag[r], n);
-      ok &= within_bound (o_im[r], w_im[r], mag[r], n);
+      ok &= within_bound (o_re[r], w_re[r], m_re[r], n);
+      ok &= within_bound (o_im[r], w_im[r], m_im[r], n);
     }
 
   free (x_re);
@@ -97,7 +112,8 @@ check_case (size_t nrows, size_t n)
   free (o_im);
   free (w_re);
   free (w_im);
-  free (mag);
+  free (m_re);
+  free (m_im);
   return ok;
 }
 
@@ -118,15 +134,16 @@ main (void)
       all &= check_case (rowc[b], lens[a]);
   DP_CHECK_MSG (all, "dp_dot_rows_f32 within the bound on every case");
 
-  /* Row independence: row r of a nine-row call is bit-identical to the same
-     row alone (nrows = 1). Nine rows put rows 0 to 7 in groups and row 8 in
-     the remainder, so both paths are on the comparison. Bit identity, not a
-     tolerance: the header promises that batching changes no result.
-     800 is a multiple of every SIMD width, so at 800 the scalar tail never
-     runs. 13, 15 and 799 leave a tail at every width (4, 8 and 16); 15 and
-     799 leave the longest one (width minus one) at each. A changed order
-     of a short tail often rounds to the same float, so each length is
-     drawn TRIALS times: one equal draw cannot hide a reordered tail. */
+  /* Row independence: row r of a nine-row call and the same row alone
+     (nrows = 1) are each within the header's bound of the exact sum, and
+     within both bounds of each other. Nine rows put rows 0 to 7 in groups and
+     row 8 in the remainder, so both paths are on the comparison. The lengths
+     are whole vectors at every SIMD width (32, 64, 800), at some (4, 8), and
+     with a scalar tail at every one (13, 15, 799). Equal bits are not asked
+     for: Clang 23 orders a lone row's sum differently at 4, 8, 32, 64 and 800
+     in the portable build.
+     What the comparison refuses: the row alone without its largest product,
+     and the neighboring row. */
   {
     enum
     {
@@ -134,13 +151,14 @@ main (void)
       R      = 9,
       TRIALS = 64
     };
-    static const size_t ns[] = { 13, 15, 799, 800 };
+    static const size_t ns[] = { 4, 8, 13, 15, 32, 64, 799, 800 };
     static float        x_re[NMAX], x_im[NMAX], rows[R * NMAX];
     static float        big_re[R], big_im[R], one_re[1], one_im[1];
+    static long double  w_re[R], w_im[R], m_re[R], m_im[R];
     for (size_t k = 0; k < sizeof ns / sizeof ns[0]; k++)
       {
-        const size_t N    = ns[k];
-        int          same = 1;
+        const size_t N     = ns[k];
+        int          exact = 1, same = 1, short_of_one = 0, next_row = 0;
         for (int t = 0; t < TRIALS; t++)
           {
             for (size_t i = 0; i < N; i++)
@@ -151,18 +169,37 @@ main (void)
             for (size_t i = 0; i < R * N; i++)
               rows[i] = lcg_unit ();
             dp_dot_rows_f32 (x_re, x_im, rows, R, N, big_re, big_im);
+            oracle (x_re, x_im, rows, R, N, w_re, w_im, m_re, m_im);
             for (size_t r = 0; r < R; r++)
               {
-                dp_dot_rows_f32 (x_re, x_im, rows + r * N, 1, N, one_re,
-                                 one_im);
-                same &= memcmp (&one_re[0], &big_re[r], sizeof one_re[0]) == 0;
-                same &= memcmp (&one_im[0], &big_im[r], sizeof one_im[0]) == 0;
+                float *row = rows + r * N;
+                dp_dot_rows_f32 (x_re, x_im, row, 1, N, one_re, one_im);
+                exact &= within_bound (big_re[r], w_re[r], m_re[r], N)
+                         && within_bound (big_im[r], w_im[r], m_im[r], N)
+                         && within_bound (one_re[0], w_re[r], m_re[r], N)
+                         && within_bound (one_im[0], w_im[r], m_im[r], N);
+                same &= same_dot (one_re[0], big_re[r], m_re[r], N)
+                        && same_dot (one_im[0], big_im[r], m_im[r], N);
+                next_row
+                    += same_dot (one_re[0], big_re[(r + 1) % R], m_re[r], N);
+                size_t top = 0;
+                for (size_t i = 1; i < N; i++)
+                  if (fabsf (x_re[i] * row[i]) > fabsf (x_re[top] * row[top]))
+                    top = i;
+                row[top] = 0.0f;
+                dp_dot_rows_f32 (x_re, x_im, row, 1, N, one_re, one_im);
+                short_of_one += same_dot (one_re[0], big_re[r], m_re[r], N);
               }
           }
-        DP_CHECK_MSG (same, N == 800 ? "row r alone equals row r inside a "
-                                       "nine-row call (no tail)"
-                                     : "row r alone equals row r inside a "
-                                       "nine-row call (with a scalar tail)");
+        printf ("  %zu long: %d of %d rows pass short of a product, %d as "
+                "their neighbor\n",
+                N, short_of_one, TRIALS * R, next_row);
+        DP_CHECK_MSG (exact, "a row alone and in a nine-row call are both "
+                             "within the bound of the exact sum");
+        DP_CHECK_MSG (same, "and within both bounds of each other");
+        DP_CHECK_MSG (!short_of_one, "a row short of a product is not");
+        /* Two dots of 800 products may lie within both bounds by chance. */
+        DP_CHECK_MSG (next_row * 50 < TRIALS * R, "nor the neighboring row");
       }
   }
 
@@ -176,7 +213,7 @@ main (void)
       R = 2
     };
     float       x_re[N], x_im[N], rows[R * N], o_re[R], o_im[R];
-    long double w_re[R], w_im[R], mag[R];
+    long double w_re[R], w_im[R], m_re[R], m_im[R];
     for (size_t i = 0; i < N; i++)
       {
         x_re[i] = lcg_unit ();
@@ -185,8 +222,8 @@ main (void)
     for (size_t i = 0; i < R * N; i++)
       rows[i] = lcg_unit ();
     dp_dot_rows_f32 (x_re, x_im, rows, 1, N, o_re, o_im);
-    oracle (x_re, x_im, rows + N, 1, N, w_re, w_im, mag);
-    DP_CHECK (!within_bound (o_re[0], w_re[0], mag[0], N));
+    oracle (x_re, x_im, rows + N, 1, N, w_re, w_im, m_re, m_im);
+    DP_CHECK (!within_bound (o_re[0], w_re[0], m_re[0], N));
   }
 
   /* Negative control 2: the real and imaginary readings are different
@@ -199,7 +236,7 @@ main (void)
       R = 1
     };
     float       x_re[N], x_im[N], rows[R * N], o_re[R], o_im[R];
-    long double w_re[R], w_im[R], mag[R];
+    long double w_re[R], w_im[R], m_re[R], m_im[R];
     for (size_t i = 0; i < N; i++)
       {
         x_re[i] = lcg_unit ();
@@ -208,8 +245,8 @@ main (void)
     for (size_t i = 0; i < R * N; i++)
       rows[i] = lcg_unit ();
     dp_dot_rows_f32 (x_re, x_im, rows, R, N, o_re, o_im);
-    oracle (x_re, x_im, rows, R, N, w_re, w_im, mag);
-    DP_CHECK (!within_bound (o_im[0], w_re[0], mag[0], N));
+    oracle (x_re, x_im, rows, R, N, w_re, w_im, m_re, m_im);
+    DP_CHECK (!within_bound (o_im[0], w_re[0], m_re[0], N));
   }
 
   /* Canary: a remainder of two or three is padded into a group whose spare

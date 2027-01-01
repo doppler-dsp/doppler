@@ -24,8 +24,8 @@ __attribute__((used))
 #endif
 const jm_any_fn jm_bound_symbols_wfm_reader[] = {
     (jm_any_fn)dp_wfm_reader_create_why,
-    (jm_any_fn)dp_wfm_reader_read,
-    (jm_any_fn)dp_wfm_reader_read_max_out,
+    (jm_any_fn)dp_wfm_reader_read_checked,
+    (jm_any_fn)dp_wfm_reader_read_checked_max_out,
     (jm_any_fn)dp_wfm_reader_num_keywords,
     (jm_any_fn)dp_wfm_reader_get_annotations,
     (jm_any_fn)dp_wfm_reader_keyword,
@@ -50,8 +50,8 @@ const jm_any_fn jm_bound_symbols_wfm_reader[] = {
     (jm_any_fn)dp_wfm_reader_get_fs,
     (jm_any_fn)dp_wfm_reader_get_fc,
     (jm_any_fn)dp_wfm_reader_get_num_samples,
-    (jm_any_fn)dp_wfm_reader_read_follow_max_out,
-    (jm_any_fn)dp_wfm_reader_read_follow,
+    (jm_any_fn)dp_wfm_reader_read_follow_checked_max_out,
+    (jm_any_fn)dp_wfm_reader_read_follow_checked,
     (jm_any_fn)dp_wfm_reader_get_follow_timeout_ms,
     (jm_any_fn)dp_wfm_reader_set_follow_timeout_ms,
     (jm_any_fn)dp_wfm_reader_get_ending,

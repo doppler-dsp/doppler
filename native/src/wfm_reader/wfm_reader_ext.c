@@ -217,8 +217,8 @@ PyInit_wfm_reader (void)
       return NULL;
     }
   { /* gh-2344: [[enum]] follow_end -> FOLLOW_END */
-    PyObject *_e = PyTuple_New (4);
-    for (Py_ssize_t _i = 0; _e && _i < 4; _i++)
+    PyObject *_e = PyTuple_New (6);
+    for (Py_ssize_t _i = 0; _e && _i < 6; _i++)
       {
         PyObject *_s = PyUnicode_FromString (_enum_6_Reader_follow_end[_i]);
         if (_s)

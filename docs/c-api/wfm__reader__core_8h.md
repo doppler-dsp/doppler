@@ -103,8 +103,12 @@ _Input file types for generated IQ — the dual of wfm\_writer._ [More...](#deta
 |  const char \* | [**dp\_wfm\_reader\_keyword\_tag**](#function-dp_wfm_reader_keyword_tag) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t i) <br>_The tag of the_ `i'th` _keyword (key\_fn for the_`.keywords` _dict)._ |
 |  size\_t | [**dp\_wfm\_reader\_num\_header\_fields**](#function-dp_wfm_reader_num_header_fields) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Number of decoded HCB fields (0 for a non-BLUE file type)._  |
 |  size\_t | [**dp\_wfm\_reader\_num\_keywords**](#function-dp_wfm_reader_num_keywords) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Number of extended-header keywords recovered from the capture._  |
-|  size\_t | [**dp\_wfm\_reader\_read**](#function-dp_wfm_reader_read) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t n, float \_Complex \* out, size\_t max\_out) <br>_Read up to_ `count` _samples, returning them as_`complex64` _._ |
-|  size\_t | [**dp\_wfm\_reader\_read\_follow**](#function-dp_wfm_reader_read_follow) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t n, float \_Complex \* out, size\_t max\_out) <br>_Read from a capture that is still being written._  |
+|  size\_t | [**dp\_wfm\_reader\_read**](#function-dp_wfm_reader_read) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t n, float \_Complex \* out, size\_t max\_out) <br>[_**dp\_wfm\_reader\_read\_checked**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_checked) _without the status and the sentence._ |
+|  size\_t | [**dp\_wfm\_reader\_read\_checked**](#function-dp_wfm_reader_read_checked) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t n, float \_Complex \* out, size\_t max\_out, int \* status, const char \*\* why) <br>_Read up to_ `count` _samples, returning them as_`complex64` _._ |
+|  size\_t | [**dp\_wfm\_reader\_read\_checked\_max\_out**](#function-dp_wfm_reader_read_checked_max_out) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t n) <br>[_**dp\_wfm\_reader\_read\_max\_out**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_max_out) _, of the checked form._ |
+|  size\_t | [**dp\_wfm\_reader\_read\_follow**](#function-dp_wfm_reader_read_follow) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t n, float \_Complex \* out, size\_t max\_out) <br>[_**dp\_wfm\_reader\_read\_follow\_checked**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_follow_checked) _without the status and the sentence._ |
+|  size\_t | [**dp\_wfm\_reader\_read\_follow\_checked**](#function-dp_wfm_reader_read_follow_checked) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t n, float \_Complex \* out, size\_t max\_out, int \* status, const char \*\* why) <br>_Read from a capture that is still being written._  |
+|  size\_t | [**dp\_wfm\_reader\_read\_follow\_checked\_max\_out**](#function-dp_wfm_reader_read_follow_checked_max_out) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t n) <br>[_**dp\_wfm\_reader\_read\_follow\_max\_out**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_follow_max_out) _, of the checked form._ |
 |  size\_t | [**dp\_wfm\_reader\_read\_follow\_max\_out**](#function-dp_wfm_reader_read_follow_max_out) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t n) <br>_Output capacity for one_ [_**dp\_wfm\_reader\_read\_follow**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_follow) _of_`n` _._ |
 |  size\_t | [**dp\_wfm\_reader\_read\_max\_out**](#function-dp_wfm_reader_read_max_out) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t n) <br>_Maximum samples one read(n) yields: n (fewer at EOF)._  |
 |  int | [**dp\_wfm\_reader\_reset**](#function-dp_wfm_reader_reset) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Rewind to the first sample of the capture._  |
@@ -214,7 +218,9 @@ enum dp_wfm_follow_end_t {
     DP_WFM_FOLLOW_NONE = 0,
     DP_WFM_FOLLOW_EOF,
     DP_WFM_FOLLOW_TIMEOUT,
-    DP_WFM_FOLLOW_INTERRUPTED
+    DP_WFM_FOLLOW_INTERRUPTED,
+    DP_WFM_FOLLOW_ERROR,
+    DP_WFM_FOLLOW_MALFORMED
 };
 ```
 
@@ -223,7 +229,7 @@ enum dp_wfm_follow_end_t {
 Why a following read came back empty.
 
 
-Indices, because that is what the `ending` property decodes to a string. Each corresponds 1:1 to the doppler return code a C caller would expect from any other transport  DP\_WFM\_FOLLOW\_EOF is [**DP\_ERR\_EOF**](clib__common_8h.md#define-dp_err_eof), and so on  so the two faces name the same four states even though the property carries the index. 
+Indices, because that is what the `ending` property decodes to a string. Each corresponds 1:1 to the doppler return code a C caller would expect from any other transport  DP\_WFM\_FOLLOW\_EOF is [**DP\_ERR\_EOF**](clib__common_8h.md#define-dp_err_eof), and so on  so the two faces name the same states even though the property carries the index. 
 
 
         
@@ -456,7 +462,7 @@ Detection order, first match wins: the BLUE magic at byte 0; a first line that s
 Nothing is refused for looking unfamiliar: an unrecognised file opens as raw at the caller's `sample_type`, because a truncated or partial recording is a real thing and a reader that rejects it is useless. What you get instead of a refusal is [**dp\_wfm\_reader\_get\_trailing\_bytes**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_trailing_bytes).
 
 
-**A pipe.** `-` is standard input, and the path of a named pipe or `/dev/stdin` works as well (a file called `-` is `./-`). Raw, CSV and BLUE are told apart as in a file; the open waits for the first 512 bytes, or the end. [**dp\_wfm\_reader\_read**](wfm__reader__core_8h.md#function-dp_wfm_reader_read) then waits for every sample it was asked for or the end, and [**dp\_wfm\_reader\_read\_follow**](wfm__reader__core_8h.md#function-dp_wfm_reader_read_follow) gives what has arrived. A BLUE stream whose header gives no size is read to the end of the pipe. What needs to go back or to know the length is refused: seeking, a reset once samples have been read, and the sample count, which is known from a finished BLUE file's header or once the end has been read. Two files can't come through one pipe, so a detached BLUE header is refused, and no sidecar is looked for. BLUE keywords that stand behind the samples are not read. Opening from Python holds the interpreter: a sender that is a thread of the same program has to have sent 512 bytes before.
+**A pipe.** `-` is standard input, and the path of a named pipe or `/dev/stdin` works as well (a file called `-` is `./-`). Raw, CSV and BLUE are told apart as in a file; the open waits for the first 512 bytes, or the end. [**dp\_wfm\_reader\_read**](wfm__reader__core_8h.md#function-dp_wfm_reader_read) then waits for every sample it was asked for or the end, and [**dp\_wfm\_reader\_read\_follow**](wfm__reader__core_8h.md#function-dp_wfm_reader_read_follow) gives what has arrived. A BLUE stream whose header gives no size is read to the end of the pipe. What needs to go back or to know the length is refused: seeking, a reset once samples have been read, and the sample count, which is known from a finished BLUE file's header or once the end has been read. Two files can't come through one pipe, so a detached BLUE header is refused, and no sidecar is looked for. BLUE keywords that stand behind the samples are not read, not at the end either. Opening from Python holds the interpreter: a sender that is a thread of the same program has to have written its first 512 bytes before, or closed; to have been started is not enough. One reader is for one thread at a time.
 
 
 
@@ -1181,7 +1187,7 @@ Either way the leftover bytes are dropped: [**dp\_wfm\_reader\_read**](wfm__read
 **This is not a check for a wrong hint, and cannot be made into one.** It only fires when the byte count fails to divide, so it is 0 for every EVEN sample count  which is most captures, and every power-of-two one. Worse, a `ci32` file read as `cf32` is 8 bytes per sample either way: the count divides at every length, `num_samples` is correct, this reads 0, and every sample is wrong. It is a truncation signal that a wrong hint sometimes also trips. Measured in doppler#1120; the answer to a wrong hint is not to detect it afterwards but to stop guessing  pass `"auto"` (the default) and let the capture's own sidecar name its type.
 
 
-Always 0 for CSV, which is delimited rather than strided.
+0 for a CSV file, which is delimited rather than strided; from a pipe, a last line that the end cut off.
 
 
 
@@ -1465,7 +1471,7 @@ the keyword count; valid indices for [**dp\_wfm\_reader\_keyword**](wfm__reader_
 
 ### function dp\_wfm\_reader\_read 
 
-_Read up to_ `count` _samples, returning them as_`complex64` _._
+[_**dp\_wfm\_reader\_read\_checked**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_checked) _without the status and the sentence._
 ```C++
 size_t dp_wfm_reader_read (
     dp_wfm_reader_state_t * state,
@@ -1477,10 +1483,58 @@ size_t dp_wfm_reader_read (
 
 
 
+A broken pipe gives 0 as its end does, so after a 0 from a pipe ask [**dp\_wfm\_reader\_get\_ending**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_ending): DP\_WFM\_FOLLOW\_ERROR or DP\_WFM\_FOLLOW\_MALFORMED is no end.
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+* `n` how many samples to read. 
+* `out` destination, at least `max_out` samples. 
+* `max_out` capacity of `out`; emission stops there. 
+
+
+
+**Returns:**
+
+samples written to `out`; 0 when there are no more. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_wfm\_reader\_read\_checked 
+
+_Read up to_ `count` _samples, returning them as_`complex64` _._
+```C++
+size_t dp_wfm_reader_read_checked (
+    dp_wfm_reader_state_t * state,
+    size_t n,
+    float _Complex * out,
+    size_t max_out,
+    int * status,
+    const char ** why
+) 
+```
+
+
+
 Samples come out at unit scale whatever the wire type was: a float type is reinterpreted, an integer type is divided by its full scale. Returns fewer than asked at the end of the capture, and 0 once it is exhausted, so a `while` over the result terminates. Never returns more than the file's declared payload — trailing bytes past `data_size` (an extended header, X-Midas slack) are not samples.
 
 
 From a pipe it waits until it has all `n` samples or the sender has closed. A stop ends that wait with 0: nothing is lost, the next read begins with what had come. `ending` then says why a read came back empty.
+
+
+A pipe that can't be read, and a line of CSV in it that is no sample, are not its end: the samples before them come first, and the next call refuses. A last line that the end cut off counts as [**dp\_wfm\_reader\_get\_trailing\_bytes**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_trailing_bytes).
 
 
 
@@ -1492,12 +1546,14 @@ From a pipe it waits until it has all `n` samples or the sender has closed. A st
 * `n` how many samples to read (`count` in the Python binding, which also accepts an optional pre-allocated `out=` array to avoid an allocation per block in a streaming loop). 
 * `out` destination, at least `max_out` samples. 
 * `max_out` capacity of `out`; emission stops there. 
+* `status` on a refusal, receives why: [**DP\_ERR\_RECV**](clib__common_8h.md#define-dp_err_recv) where the pipe could not be read, [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid) for the line. 
+* `why` on a refusal, receives a sentence that says after how many samples; it is the reader's, good until its next read. 
 
 
 
 **Returns:**
 
-samples written to `out`, at most min(`n`, `max_out`); 0 at the end of the capture (or when `n` or `max_out` is 0).
+samples written to `out`, at most min(`n`, `max_out`); 0 at the end of the capture (or when `n` or `max_out` is 0). In C `SIZE_MAX` on a refusal.
 
 
 
@@ -1532,9 +1588,45 @@ samples written to `out`, at most min(`n`, `max_out`); 0 at the end of the captu
 
 
 
+### function dp\_wfm\_reader\_read\_checked\_max\_out 
+
+[_**dp\_wfm\_reader\_read\_max\_out**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_max_out) _, of the checked form._
+```C++
+size_t dp_wfm_reader_read_checked_max_out (
+    dp_wfm_reader_state_t * state,
+    size_t n
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+* `n` the requested sample count. 
+
+
+
+**Returns:**
+
+the most samples one [**dp\_wfm\_reader\_read\_checked**](wfm__reader__core_8h.md#function-dp_wfm_reader_read_checked) of `n` gives. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_wfm\_reader\_read\_follow 
 
-_Read from a capture that is still being written._ 
+[_**dp\_wfm\_reader\_read\_follow\_checked**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_follow_checked) _without the status and the sentence._
 ```C++
 size_t dp_wfm_reader_read_follow (
     dp_wfm_reader_state_t * state,
@@ -1546,16 +1638,64 @@ size_t dp_wfm_reader_read_follow (
 
 
 
+A broken pipe gives 0 as its end does, and [**dp\_wfm\_reader\_get\_ending**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_ending) tells them apart.
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+* `n` the most samples to return. 
+* `out` destination, at least `max_out` samples. 
+* `max_out` capacity of `out`; caps `n`. 
+
+
+
+**Returns:**
+
+samples written, or 0: then ask [**dp\_wfm\_reader\_get\_ending**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_ending). 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_wfm\_reader\_read\_follow\_checked 
+
+_Read from a capture that is still being written._ 
+```C++
+size_t dp_wfm_reader_read_follow_checked (
+    dp_wfm_reader_state_t * state,
+    size_t n,
+    float _Complex * out,
+    size_t max_out,
+    int * status,
+    const char ** why
+) 
+```
+
+
+
 Blocks until whole samples arrive. A short result does not mean end-of-file the way [**dp\_wfm\_reader\_read**](wfm__reader__core_8h.md#function-dp_wfm_reader_read)'s does  the reader waits. **Zero means there is no more to wait for**: the call does not come back for "not yet". [**dp\_wfm\_reader\_get\_ending**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_ending) says why: the writer closed, a stop was requested, or a bounded wait ran out.
 
 
-Polls the file once per interrupt slice. Data already on disk is returned before any stop is honored. Only whole samples are consumed, so a writer flushing mid-sample cannot desynchronize the stream. For a BLUE capture the end is the writer patching `data_size` at close; raw, CSV and SigMF carry no end marker, so only a stop or a bounded budget ends their wait.
+Polls the file once per interrupt slice. Data already on disk is returned before any stop is honored; in a pipe it stays there for the next call. Only whole samples are consumed, so a writer flushing mid-sample cannot desynchronize the stream. For a BLUE capture the end is the writer patching `data_size` at close; raw, CSV and SigMF carry no end marker, so only a stop or a bounded budget ends their wait.
 
 
 A CSV capture is followed as [**dp\_wfm\_reader\_read**](wfm__reader__core_8h.md#function-dp_wfm_reader_read) reads it, line by line, and gives the same samples (#2658). Its unit is a complete line: one the writer has not finished with a newline is left unread until it is, and a complete line that does not parse stops the read there, as it stops [**dp\_wfm\_reader\_read**](wfm__reader__core_8h.md#function-dp_wfm_reader_read), so the follow then waits.
 
 
 A pipe does say when it ends: when the sender closes, this returns 0 with ending DP\_WFM\_FOLLOW\_EOF, whatever the file type.
+
+
+A pipe that can't be read, and a line of CSV in it that is no sample, are not its end: the samples before them come first, and the next call refuses. A last line that the end cut off counts as [**dp\_wfm\_reader\_get\_trailing\_bytes**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_trailing_bytes).
 
 
 
@@ -1567,12 +1707,14 @@ A pipe does say when it ends: when the sender closes, this returns 0 with ending
 * `n` the most samples to return (`count` in Python). 
 * `out` destination, at least `max_out` samples. 
 * `max_out` capacity of `out`; caps `n`. 
+* `status` on a refusal, receives why: [**DP\_ERR\_RECV**](clib__common_8h.md#define-dp_err_recv) where the pipe could not be read, [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid) for the line. 
+* `why` on a refusal, receives a sentence that says after how many samples; it is the reader's, good until its next read. 
 
 
 
 **Returns:**
 
-samples written (at most min(`n`, `max_out`)), or 0 when the capture ended  then [**dp\_wfm\_reader\_get\_ending**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_ending) says why. Also 0, with ending DP\_WFM\_FOLLOW\_NONE, if `n` or `max_out` is 0.
+samples written (at most min(`n`, `max_out`)), or 0 when the capture ended  then [**dp\_wfm\_reader\_get\_ending**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_ending) says why. Also 0, with ending DP\_WFM\_FOLLOW\_NONE, if `n` or `max_out` is 0. In C `SIZE_MAX` on a refusal.
 
 
 
@@ -1595,6 +1737,42 @@ samples written (at most min(`n`, `max_out`)), or 0 when the capture ended  then
 >>> tmp.cleanup()
 ```
  
+
+
+        
+
+<hr>
+
+
+
+### function dp\_wfm\_reader\_read\_follow\_checked\_max\_out 
+
+[_**dp\_wfm\_reader\_read\_follow\_max\_out**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_follow_max_out) _, of the checked form._
+```C++
+size_t dp_wfm_reader_read_follow_checked_max_out (
+    dp_wfm_reader_state_t * state,
+    size_t n
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader (unused). 
+* `n` the requested sample count. 
+
+
+
+**Returns:**
+
+`n`. 
+
+
+
 
 
         

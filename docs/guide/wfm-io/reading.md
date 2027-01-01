@@ -230,6 +230,12 @@ What differs is how long a read takes, and what a pipe can't do:
 - **`read(n)` waits** until it has all `n` samples, or the sender has closed.
     **`read_follow(n)`** returns what has arrived, and ends with
     `ending == "eof"` when the sender closes.
+- **A pipe that breaks is no end.** When it can't be read, the next call raises
+    `OSError`, and at a line of CSV that is no sample `ValueError`, both after
+    the samples that came before. A file stops at such a line without a word.
+- **A CSV with a heading line** (`I,Q`) is raw samples to the reader, because
+    its first line is no sample. A named pipe called `x.csv` is read as CSV, as a
+    file is, and then raises at the heading, so send the samples only.
 - **A BLUE header without a size** (`data_size` 0, which a sender that can't go
     back leaves there) means the samples run to the end of the pipe. In a file
     it still means a capture that is being written.
@@ -243,9 +249,12 @@ What differs is how long a read takes, and what a pipe can't do:
     its keywords there, so check `fc_source` before you use `fc`.
 - **The open waits** for the first 512 bytes, or the end. It doesn't let other
     threads of the same program run, so a sender that is such a thread has to
-    send them first.
+    have written them, not only been started.
+- **One thread reads.** `read()` lets other threads run while it waits, but two
+    of them must not read from one `Reader`.
 
-Ctrl+C ends every one of these waits at once, with `KeyboardInterrupt`. To read
+One Ctrl+C ends each of these calls at once, with `KeyboardInterrupt`, also
+while the sender keeps sending; what had arrived is the next read's. To read
 a file whose name is `-`, write `./-`.
 
 ______________________________________________________________________
@@ -326,7 +335,7 @@ report, in C enum order (a name's index is its C value). `STYPE` and
 >>> FTYPE
 ('raw', 'csv', 'blue', 'sigmf')
 >>> FOLLOW_END[-1], FC_SOURCE[-1]
-('interrupted', 'core:frequency')
+('malformed', 'core:frequency')
 
 ```
 

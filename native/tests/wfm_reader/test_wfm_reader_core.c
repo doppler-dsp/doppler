@@ -24,6 +24,7 @@
 #define scratch_rmdir_ _rmdir
 #define pipe_(p) _pipe ((p), 65536, _O_BINARY)
 #define dup2_ _dup2
+#define fileno_ _fileno
 #define close_ _close
 #define write_(f, b, n) _write ((f), (b), (unsigned)(n))
 #else
@@ -33,6 +34,7 @@
 #define scratch_rmdir_ rmdir
 #define pipe_ pipe
 #define dup2_ dup2
+#define fileno_ fileno
 #define close_ close
 #define write_ write
 #endif
@@ -2679,6 +2681,125 @@ test_pipe_read_waits_for_all_and_a_stop_loses_nothing (void)
   return 0;
 }
 
+/* A sender that keeps sending is no reason to go on: a stop ends a read whose
+   pipe has more, too. What it has is the next read's. Sabotage: ask for the
+   stop only after a wait that brought nothing: red. */
+static int
+test_pipe_stop_with_more_to_read (void)
+{
+  static float _Complex x[N], y[N];
+  make_signal (x, N);
+  const size_t len = sizeof x, half = N / 2;
+  for (int follow = 0; follow < 2; follow++)
+    {
+      const int w = stdin_pipe ();
+      DP_REQUIRE (w >= 0 && write_ (w, x, len / 2) == (long long)(len / 2));
+      dp_wfm_reader_state_t *r = dp_wfm_reader_create ("-", 0, 0);
+      DP_REQUIRE_MSG (r, "a pipe opens");
+      DP_REQUIRE (dp_wfm_reader_read (r, half, y, half) == half);
+      DP_REQUIRE (write_ (w, x + half, len / 2) == (long long)(len / 2));
+      dp_wfm_reader_set_stop_fn (r, test_stop_requested);
+      g_stop = 1;
+      DP_CHECK_MSG ((follow ? dp_wfm_reader_read_follow (r, N, y, N)
+                            : dp_wfm_reader_read (r, half, y, half))
+                        == 0,
+                    "a stop comes before what the pipe holds");
+      DP_CHECK (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_INTERRUPTED);
+      g_stop = 0;
+      DP_CHECK_MSG (dp_wfm_reader_read (r, half, y, half) == half
+                        && memcmp (y, x + half, len / 2) == 0,
+                    "which is the next read's");
+      dp_wfm_reader_destroy (r);
+      close_ (w);
+    }
+  return 0;
+}
+
+/* Read all there is, then what the end is called, in both faces. */
+static size_t
+drain (dp_wfm_reader_state_t *r, int follow, float _Complex *y, int *status,
+       const char **why)
+{
+  size_t n, total = 0;
+  *status = DP_OK;
+  *why    = "";
+  while ((n = follow
+                  ? dp_wfm_reader_read_follow_checked (r, N, y, N, status, why)
+                  : dp_wfm_reader_read_checked (r, N, y, N, status, why))
+             > 0
+         && n != SIZE_MAX)
+    total += n;
+  DP_CHECK_MSG ((n == SIZE_MAX) == (*status != DP_OK), "refused, or not");
+  return total;
+}
+
+/* "eof" is the sender's close and nothing else. A line that is no sample and
+   a read that fails have endings of their own, after every sample before
+   them. Sabotage: let either set DP_WFM_FOLLOW_EOF: red. */
+static int
+test_pipe_breaking_is_no_end (void)
+{
+  static float _Complex y[N];
+  static const struct
+  {
+    const char *tail;
+    int         ending, status;
+    size_t      trailing;
+  } CASE[] = {
+    { "", DP_WFM_FOLLOW_EOF, DP_OK, 0 },
+    { "0.5", DP_WFM_FOLLOW_EOF, DP_OK, 3 },
+    { "half\n0.5,0.5\n", DP_WFM_FOLLOW_MALFORMED, DP_ERR_INVALID, 0 },
+  };
+  int         status;
+  const char *why;
+  for (int follow = 0; follow < 2; follow++)
+    {
+      for (size_t c = 0; c < sizeof CASE / sizeof *CASE; c++)
+        {
+          const int w = stdin_pipe ();
+          DP_REQUIRE (w >= 0);
+          for (int i = 0; i < 100; i++)
+            DP_REQUIRE (write_ (w, "0.5,0.25\n", 9) == 9);
+          const size_t k = strlen (CASE[c].tail);
+          DP_REQUIRE (write_ (w, CASE[c].tail, k) == (long long)k);
+          close_ (w);
+          dp_wfm_reader_state_t *r = dp_wfm_reader_create ("-", 0, 0);
+          DP_REQUIRE_MSG (r, "a pipe opens");
+          DP_CHECK_MSG (drain (r, follow, y, &status, &why) == 100,
+                        "the samples before it come");
+          DP_CHECK (status == CASE[c].status);
+          DP_CHECK_MSG (!status || strstr (why, "after 100 samples"),
+                        "and the sentence counts them");
+          DP_CHECK (dp_wfm_reader_get_ending (r) == CASE[c].ending);
+          DP_CHECK (dp_wfm_reader_get_trailing_bytes (r) == CASE[c].trailing);
+          DP_CHECK_MSG (dp_wfm_reader_read (r, N, y, N) == 0
+                            && dp_wfm_reader_get_ending (r) == CASE[c].ending,
+                        "and again");
+          dp_wfm_reader_destroy (r);
+        }
+
+      /* A descriptor open for writing fails every read. */
+      const int w = stdin_pipe ();
+      DP_REQUIRE (w >= 0 && write_ (w, y, 800) == 800);
+      dp_wfm_reader_state_t *r = dp_wfm_reader_create ("-", 0, 0);
+      DP_REQUIRE_MSG (r, "a pipe opens");
+      FILE *fp = fopen ("dp_pipe.bin", "wb");
+      DP_REQUIRE (fp && dup2_ (fileno_ (fp), 0) >= 0);
+      DP_CHECK_MSG (drain (r, follow, y, &status, &why) == 100,
+                    "what had come is given first");
+      DP_CHECK (status == DP_ERR_RECV && strstr (why, "after 100 samples"));
+      DP_CHECK (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_ERROR);
+      dp_wfm_reader_destroy (r);
+      close_ (w);
+      DP_CHECK_MSG (dp_wfm_reader_create_why ("-", 0, 0, &why) == NULL
+                        && strstr (why, "can't be read"),
+                    "one that fails at once is not an empty capture");
+      fclose (fp);
+      remove ("dp_pipe.bin");
+    }
+  return 0;
+}
+
 /* A stop also ends the open, which waits for the first 512 octets. */
 static int
 test_pipe_open_is_stopped (void)
@@ -2691,6 +2812,10 @@ test_pipe_open_is_stopped (void)
   DP_CHECK_MSG (dp_wfm_reader_create_why ("-", 0, 0, &why) == NULL,
                 "a stop ends the open");
   DP_CHECK_MSG (why && strstr (why, "stopped"), "and the reason is the stop");
+  static const uint8_t more[600] = { 1 };
+  DP_REQUIRE (write_ (w, more, sizeof more) == (long long)sizeof more);
+  DP_CHECK_MSG (dp_wfm_reader_create_why ("-", 0, 0, &why) == NULL,
+                "with more in the pipe as well");
   dp_resume ();
   close_ (w);
   return 0;
@@ -2774,6 +2899,21 @@ test_pipe_blue_keywords_ahead (void)
   DP_CHECK_MSG (dp_wfm_reader_read (r, N + 1, y, N + 1) == N, "N samples");
   DP_CHECK_MSG (memcmp (x, y, sizeof x) == 0, "and the samples are these");
   dp_wfm_reader_destroy (r);
+
+  /* A header may name any place for the samples. Past every stream's end,
+     before its start, or none at all, it is refused, not converted. */
+  const double bad[] = { 1e300, -512.0, INFINITY, NAN };
+  for (size_t i = 0; i < sizeof bad / sizeof *bad; i++)
+    {
+      memcpy (h + 32, &bad[i], 8);
+      const int   b   = stdin_pipe ();
+      const char *why = NULL;
+      DP_REQUIRE (b >= 0 && write_ (b, h, sizeof h) == (long long)sizeof h);
+      close_ (b);
+      DP_CHECK_MSG (dp_wfm_reader_create_why ("-", 0, 0, &why) == NULL,
+                    "no such place");
+      DP_CHECK (why && strstr (why, "data_start"));
+    }
   return 0;
 }
 
@@ -2896,6 +3036,10 @@ main (void)
   if (test_pipe_gives_what_the_file_gives ())
     return 1;
   if (test_pipe_read_waits_for_all_and_a_stop_loses_nothing ())
+    return 1;
+  if (test_pipe_stop_with_more_to_read ())
+    return 1;
+  if (test_pipe_breaking_is_no_end ())
     return 1;
   if (test_pipe_open_is_stopped ())
     return 1;

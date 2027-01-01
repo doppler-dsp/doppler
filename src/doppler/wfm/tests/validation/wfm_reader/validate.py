@@ -137,6 +137,7 @@ class Data:
     pipe_rows: list[list[str]] = field(default_factory=list)
     pipe_same: bool = False
     pipe_refuses: bool = False
+    pipe_breaks: bool = False
     seek_time_refuses_no_rate: bool = False
     hint_rows: list[list[str]] = field(default_factory=list)
     hint_silent: int = 0
@@ -778,6 +779,60 @@ with Reader("-", sample_type="ci16") as r:
 """
 
 
+#: A reader of standard input that loses it for a write-only descriptor when
+#: told to: every read of that fails.
+_BREAKING = """
+import os, sys
+from doppler.wfm import Reader
+with Reader("-", sample_type="ci16") as r:
+    if sys.argv[1] == "unreadable":
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 0)
+    got, error = 0, "none"
+    try:
+        for block in r.stream(block=7, follow=sys.argv[2] == "read_follow()"):
+            got += len(block)
+    except (OSError, ValueError) as e:
+        error = type(e).__name__
+    print(got, error, r.ending, r.trailing_bytes)
+"""
+
+
+def measure_breaking(d: Data) -> None:
+    """A pipe that breaks, against one that ends."""
+    csv = b"0.5,0.25\n"
+    cases = [
+        ("100 lines of CSV", "ends", csv * 100),
+        ("the same, and half a line", "ends", csv * 100 + b"0.5"),
+        ("the same, a word, and more", "ends", csv * 100 + b"half\n" + csv),
+        # As many as the open reads: with fewer it has seen the end already.
+        ("128 samples of ci16", "unreadable", bytes(512)),
+    ]
+    rows = []
+    for name, then, sent in cases:
+        for how in ("read()", "read_follow()"):
+            said = subprocess.run(
+                [sys.executable, "-c", _BREAKING, then, how],
+                input=sent,
+                stdout=subprocess.PIPE,
+                check=True,
+            ).stdout.decode()
+            rows.append([name, then, how, *said.split()])
+    want = [
+        ["100", "none", "eof", "0"],
+        ["100", "none", "eof", "3"],
+        ["100", "ValueError", "malformed", "0"],
+        ["128", "OSError", "error", "0"],
+    ]
+    d.pipe_breaks = [r[3:] for r in rows] == [w for w in want for _ in "ab"]
+    R.md("A pipe that breaks is told from one that ends:")
+    R.md()
+    R.table(
+        ["sent", "then it", "by", "samples", "raises", "ending", "trailing"],
+        rows,
+    )
+    R.md()
+
+
 def measure_pipe(d: Data, tmp: Path) -> None:
     R.md("### 2.8 From a pipe")
     R.md()
@@ -884,6 +939,7 @@ def characterise(tmp: Path) -> Data:
     measure_seek(d, tmp)
     measure_hint(d, tmp)
     measure_pipe(d, tmp)
+    measure_breaking(d)
     measure_reach(d)
     return d
 
@@ -1063,6 +1119,12 @@ def limits(d: Data) -> None:
         d.pipe_refuses,
         "on a pipe num_samples raises until the end has been read, unless a "
         "BLUE header says it, and reset() raises once samples have been read",
+    )
+    R.limit(
+        d.pipe_breaks,
+        "a pipe that can't be read raises OSError, and one that brings a line "
+        "of CSV that is no sample ValueError, after every sample before it; "
+        "ending is eof only when the sender has closed",
     )
     R.limit(
         d.hint_silent >= 6,

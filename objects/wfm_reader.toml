@@ -135,6 +135,17 @@ variable_output = true
 pass_capacity = true
 # A read from a pipe waits, and the sender may be a thread of this program.
 nogil = true
+# A pipe that can't be read, and a line of CSV in it that is no sample, raise:
+# neither is the end. The C face gives 0 and names them in `ending`.
+fn = "dp_wfm_reader_read_checked"
+error_sentinel = "SIZE_MAX"
+status_out = true
+why = true
+error = "OSError"
+error_message = "the pipe could not be read"
+status_errors = [
+  { status = "DP_ERR_INVALID", error = "ValueError", message = "the pipe brought a line that is no sample" },
+]
 
 # A pipe can't go back, so reset() can be refused; jm's own returns nothing.
 [[wfm_reader.methods]]
@@ -149,21 +160,14 @@ error_message = "reset: the capture is a pipe, which can't go back to its first 
 # read: whole samples only, resumable past EOF, and a wait that ends on the
 # capture's marker rather than on the file going quiet.
 #
-# WHY THE RETURN IS A COUNT AND NOT A STATUS CODE. The design sketched an
-# int-returning sibling handing back DP_ERR_EOF / _TIMEOUT / _INTERRUPTED. A
-# variable_output method HAS no way to raise: `error` needs `status_return` or
-# `error_negative`, and the C return is already the size_t count the binding
-# sizes the result with. That is a known shape, not a discovery -- doppler#938
-# hit it on execute_profile, and skills://just-makeit records it with the
-# workarounds (a hand check in the sacred fragment is drift the next apply
-# discards). The ring's three-way mapping -- EOFError, PyErr_CheckSignals(),
-# KeyboardInterrupt (buffer_ext.c:140-146) -- is hand-written for that reason. It did not need to be: with the
-# waits unbounded (the default), a zero-length return can ONLY mean the capture
-# ended, because the call does not come back for "not yet". So the loop is the
-# one every reader doctest already uses -- `while len(b := r.read_follow(4096))`
-# -- and the ending is a property for the callers who opted into a bound and so
-# have two ways to get an empty result. The C face keeps the vocabulary:
-# `ending` IS DP_OK / DP_ERR_EOF / DP_ERR_TIMEOUT / DP_ERR_INTERRUPTED.
+# WHY THE RETURN IS A COUNT AND NOT A STATUS CODE. With the waits unbounded (the
+# default), a zero-length return can only mean the capture ended, because the
+# call does not come back for "not yet". So the loop is the one every reader
+# doctest already uses -- `while len(b := r.read_follow(4096))` -- and the
+# ending is a property for the callers who opted into a bound and so have two
+# ways to get an empty result. The C face keeps the vocabulary: `ending` IS
+# DP_OK / DP_ERR_EOF / DP_ERR_TIMEOUT / DP_ERR_INTERRUPTED. A pipe that breaks
+# is no end, and that loop would take it for one: it raises (`fn` below).
 #
 # nogil is a CORRECTNESS requirement here, not the throughput tweak it is
 # elsewhere: the spool topology has a Python writer thread, and a follow read
@@ -171,6 +175,17 @@ error_message = "reset: the capture is a pipe, which can't go back to its first 
 # it is waiting for. See section 5 of the design.
 [[wfm_reader.methods]]
 name = "read_follow"
+# A pipe that can't be read, and a line of CSV in it that is no sample, raise:
+# neither is the end. The C face gives 0 and names them in `ending`.
+fn = "dp_wfm_reader_read_follow_checked"
+error_sentinel = "SIZE_MAX"
+status_out = true
+why = true
+error = "OSError"
+error_message = "the pipe could not be read"
+status_errors = [
+  { status = "DP_ERR_INVALID", error = "ValueError", message = "the pipe brought a line that is no sample" },
+]
 arg_type = "void"
 return_type = "float _Complex"
 variable_output = true
@@ -243,7 +258,7 @@ doc = """How long `read_follow()` waits for samples to arrive, in milliseconds; 
 name = "ending"
 type = "int"
 enum = "follow_end"
-doc = """Why the last `read_follow()`, or the last `read()` from a pipe, came back empty: `"none"` while the capture is still live, `"eof"` once the writer closed and said so, or the pipe ended, `"timeout"` when `follow_timeout_ms` ran out, `"interrupted"` after a stop, whether Ctrl+C or `Interrupt.interrupt()`. The values are doppler's own return codes (`DP_OK`, `DP_ERR_EOF`, `DP_ERR_TIMEOUT`, `DP_ERR_INTERRUPTED`), so a C caller reads the same vocabulary every other transport uses."""
+doc = """Why the last `read_follow()`, or the last `read()` from a pipe, came back empty: `"none"` while the capture is still live, `"eof"` once the writer closed and said so, or the pipe ended, `"timeout"` when `follow_timeout_ms` ran out, `"interrupted"` after a stop, whether Ctrl+C or `Interrupt.interrupt()`. After a call that raised it is `"error"` where a pipe could not be read, and `"malformed"` where it brought a line of CSV that is no sample. The values are doppler's own return codes (`DP_OK`, `DP_ERR_EOF`, `DP_ERR_TIMEOUT`, `DP_ERR_INTERRUPTED`, `DP_ERR_RECV`, `DP_ERR_INVALID`), so a C caller reads the same vocabulary every other transport uses."""
 
 # Computed properties (no `field`): jm declares wfm_reader_get_<prop>() for the
 # core to implement and calls it from the binding, so the state struct stays
@@ -358,7 +373,7 @@ count_fn = "dp_wfm_reader_num_keywords"
 key_fn = "dp_wfm_reader_keyword_tag"
 entry_fn = "dp_wfm_reader_keyword"
 entry_type = "dp_wfm_keyword_t"
-doc = """The BLUE extended header as a {tag: value} dict, in file order; empty when the capture carries no extended header. Values follow the keyword type: a str for A, an int/float for a single-element numeric keyword, a list for a multi-element one. For a detached capture these come from the HEADER file."""
+doc = """The BLUE extended header as a {tag: value} dict, in file order; empty when the capture carries no extended header. Values follow the keyword type: a str for A, an int/float for a single-element numeric keyword, a list for a multi-element one. For a detached capture these come from the HEADER file. From a pipe they are only those ahead of the samples; what stands behind them, where `Writer` puts its own, is not read, not at the end either."""
 
 # The 512-byte header control block, decoded field-by-field. Same codec and
 # same cursor shape as `keywords` above: the C side carries each HCB field as a

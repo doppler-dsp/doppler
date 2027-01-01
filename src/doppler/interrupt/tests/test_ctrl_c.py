@@ -93,6 +93,27 @@ _FROZEN = "os.mkfifo(path); fd = os.open(path, os.O_RDWR); "
 #: Standard input is a pipe whose sender sent so many bytes, and is silent.
 _SILENT = "a, b = os.pipe(); os.dup2(a, 0); os.write(b, bytes({})); "
 
+#: Standard input is a pipe from another program, which writes so many bytes
+#: every so many seconds and does not hear the press. Nothing is ever missing
+#: for long, so a call that asks for a stop only then goes on.
+_SENDING = """
+import subprocess
+q = subprocess.Popen([sys.executable, "-c", '''
+import os, signal, sys, time
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+piece, pause = bytes(int(sys.argv[1])), float(sys.argv[2])
+while True:
+    try:
+        os.write(1, piece)
+    except OSError:
+        break
+    if pause:
+        time.sleep(pause)
+''', "{}", "{}"], stdout=subprocess.PIPE)
+os.dup2(q.stdout.fileno(), 0)
+q.stdout.close()
+"""
+
 #: The call that waits, by class and method: what comes before it, and it.
 CASES: dict[str, tuple[str, str]] = {
     "Reader.read_follow": (
@@ -107,6 +128,23 @@ CASES: dict[str, tuple[str, str]] = {
     "Reader.read_follow, a pipe": (
         _SILENT.format(8000) + "r = Reader('-'); r.read(1000)",
         "r.read_follow(1000)",
+    ),
+    "Reader, a pipe, steady": (_SENDING.format(1, 0.04), "Reader('-')"),
+    "Reader.read, a pipe, steady": (
+        _SENDING.format(8, 0.01) + "r = Reader('-')",
+        "r.read(10_000_000)",
+    ),
+    "Reader.read, a pipe, no pause": (
+        _SENDING.format(8, 0) + "r = Reader('-')",
+        "r.read(50_000_000)",
+    ),
+    "Reader.read_follow, a pipe, steady": (
+        _SENDING.format(8, 0.01) + "r = Reader('-')",
+        "while True: r.read_follow(1000)",
+    ),
+    "Reader.read_follow, a pipe, no pause": (
+        _SENDING.format(8, 0) + "r = Reader('-')",
+        "while True: r.read_follow(1000)",
     ),
     "Writer": ("os.mkfifo(path)", "Writer(path, 1e6)"),
     "Writer.write": (_FROZEN + "w = Writer(path, 1e6)", "w.write(big)"),
@@ -312,6 +350,48 @@ def test_one_press_ends_wfmgen_waiting_for_data(stdin, tmp_path):
     # The whole frames it had, and nothing of the one it had not.
     frames = 2 if stdin == "a pipe" else 0
     assert out.stat().st_size == frames * 16 * 8 * 8
+
+
+#: wfmgen whose data never stop coming: a byte now and then, which makes no
+#: frame in time, or more than it can use.
+_WFMGEN_FED = (
+    """
+import signal, subprocess, sys, threading, time
+from doppler.wfm import cli
+signal.signal(signal.SIGINT, lambda *_: None)
+out, pause = sys.argv[1], float(sys.argv[2])
+p = subprocess.Popen(
+    [cli._runnable(), "--type", "bits", "--modulation", "bpsk", "--sps", "8",
+     "--data-from-file", "-", "--data-len", "16384", "--fill", "01",
+     "-o", out],
+    stdin=subprocess.PIPE,
+)
+def feed():
+    try:
+        while True:
+            p.stdin.write(b"d")
+            p.stdin.flush()
+            if pause:
+                time.sleep(pause)
+    except OSError:
+        pass
+threading.Thread(target=feed, daemon=True).start()
+"""
+    + _ENDED
+)
+
+
+@pytest.mark.parametrize("pause", ["0.01", "0"])
+def test_one_press_ends_wfmgen_whose_data_keep_coming(pause, tmp_path):
+    slow = pause != "0"
+    out = tmp_path / "x.cf32" if slow else os.devnull
+    said, pressed = press_ctrl_c(_WFMGEN_FED, str(out), pause, after=1.0)
+    match = re.search(r"^ended (\S+) (\S+)$", said, re.M)
+    assert match, said
+    assert match[1] == "0", said
+    stopped_after(float(match[2]) - pressed)
+    if slow:
+        assert out.stat().st_size == 0
 
 
 #: wfmgen sending to a server that stops reading. It has no way to deliver its

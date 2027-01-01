@@ -190,6 +190,11 @@ dp__fd_stat (int fd, int *regular, unsigned long long *bytes)
   struct stat sb;
   if (fstat (fd, &sb) != 0)
     return -1;
+  if (S_ISDIR (sb.st_mode))
+    {
+      errno = EISDIR; /* it opens, and every read of it fails */
+      return -1;
+    }
   *regular = S_ISREG (sb.st_mode);
   *bytes   = (unsigned long long)sb.st_size;
   return 0;
@@ -255,19 +260,28 @@ typedef struct
   int rest;           /**< dp__fd_has_rest() of the last read */
   int eof;            /**< the end has been read */
   int stopped;        /**< a stop is why the last read has no answer */
-  int (*stop) (void); /**< asked between two slices of a wait; may be NULL */
+  int (*stop) (void); /**< asked before every read of a stream and between two
+                           slices of a wait; may be NULL */
 } dp__fd_in_t;
 
 /* Read at most @p n octets into @p b, once there is something to read:
    within @p timeout_ms, or for as long as it takes when that is negative,
-   and never past a stop. 1 when it read, with dp__fd_read()'s answer in @p
-   got, 0 when there was nothing, -1 on an error. */
+   and never past a stop. That is asked first, not only when nothing has come:
+   a caller reads again and again until it has enough, and with a sender that
+   keeps sending nothing is ever missing. What the pipe holds then stays there.
+   1 when it read, with dp__fd_read()'s answer in @p got, 0 when there was
+   nothing, -1 on an error. */
 static inline int
 dp__fd_wait_read (dp__fd_in_t *s, void *b, size_t n, int timeout_ms,
                   long long *got)
 {
   for (;;)
     {
+      if (s->stop && s->stop ())
+        {
+          s->stopped = 1;
+          return 0;
+        }
       int slice = DP_INTERRUPT_LATENCY_DEFAULT_MS;
       if (timeout_ms >= 0 && timeout_ms < slice)
         slice = timeout_ms;
@@ -280,11 +294,6 @@ dp__fd_wait_read (dp__fd_in_t *s, void *b, size_t n, int timeout_ms,
         return 1;
       if (timeout_ms == slice)
         return 0;
-      if (s->stop && s->stop ())
-        {
-          s->stopped = 1;
-          return 0;
-        }
       if (timeout_ms > 0)
         timeout_ms -= slice;
     }

@@ -662,8 +662,12 @@ test_a_stop_ends_the_wait (void)
   DP_CHECK_MSG (dp_wfm_data_frame (s, DP_WFM_DATA_UNPACED, 1, bits, 16)
                     == DP_WFM_DATA_NOT_YET,
                 "and is not an idle frame where nothing is paced");
-  dp_resume ();
+  /* A sender that keeps sending is no reason to go on (doppler#4308).
+     Sabotage: ask for the stop only after a wait that brought nothing: red. */
   DP_REQUIRE (write (p[1], "\x0F", 1) == 1);
+  DP_CHECK_MSG (dp_wfm_data_next (s, 1, bits, 16, -1) == DP_WFM_DATA_NOT_YET,
+                "a stop comes before what the pipe holds");
+  dp_resume ();
   DP_CHECK (dp_wfm_data_next (s, 1, bits, 16, -1) == DP_WFM_DATA_FRAME);
   DP_CHECK_MSG (bits[0] == 1 && bits[1] == 0 && bits[7] == 1 && bits[8] == 0
                     && bits[15] == 1,

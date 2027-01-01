@@ -7,8 +7,11 @@ sentence a refusal gives. Ctrl+C is in ``interrupt/tests/test_ctrl_c.py``.
 
 from __future__ import annotations
 
+import os
+import struct
 import subprocess
 import sys
+import threading
 
 import numpy as np
 import pytest
@@ -140,3 +143,69 @@ except ValueError as e:
     print(e)
 """
     assert "two files" in _run(code, file.read_bytes())
+
+
+_BROKEN = """
+import os, sys
+from doppler.wfm import Reader
+with Reader("-") as r:
+    if sys.argv[1] == "error":
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 0)
+    got = 0
+    try:
+        for block in r.stream(block=7, follow=sys.argv[2] == "follow"):
+            got += len(block)
+    except (OSError, ValueError) as e:
+        print(got, r.ending, type(e).__name__, e)
+"""
+
+
+@pytest.mark.parametrize("how", ["read", "follow"])
+def test_a_pipe_that_breaks_raises_after_the_samples(how):
+    """Not the end: a caller of ``stream()`` never looks at ``ending``."""
+    csv = b"0.5,0.25\n" * 100
+    said = _run(_BROKEN, csv + b"half\n" + csv, "malformed", how)
+    assert said.startswith("100 malformed ValueError after 100 samples")
+    said = _run(_BROKEN, bytes(512), "error", how)
+    assert said.startswith("64 error OSError after 64 samples")
+
+
+def test_a_header_may_put_its_samples_far_away(tmp_path):
+    """What lies between goes by, however much it is."""
+    file = tmp_path / "x.hdr"
+    write_blue_header(file, 1e6)
+    h = bytearray(file.read_bytes()[:512])
+    gap = 3_000_000
+    h[12:16] = bytes(4)  # its samples follow: not detached
+    h[32:40] = struct.pack("<d", 512 + gap)
+    x = np.arange(100).astype(np.complex64)
+    code = """
+from doppler.wfm import Reader
+with Reader("-", sample_type="cf32") as r:
+    x = r.read(1000)
+    print(r.file_type, len(x), int(x[0].real), int(x[-1].real))
+"""
+    sent = bytes(h) + bytes(gap) + x.tobytes()
+    assert _run(code, sent) == "blue 100 0 99"
+
+
+def test_a_directory_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="cannot open"):
+        Reader(tmp_path)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no mkfifo")
+def test_a_named_pipe_has_its_vote_for_csv(tmp_path):
+    """As a file called ``x.csv`` has, whose first line is a heading."""
+    fifo = tmp_path / "x.csv"
+    os.mkfifo(fifo)
+    t = threading.Thread(target=fifo.write_text, args=("I,Q\n0.5,0.5\n",))
+    t.start()
+    # The open keeps the interpreter, so the sender opens its end first.
+    fd = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK)
+    t.join()
+    with Reader(fifo) as r:
+        os.close(fd)
+        assert r.file_type == "csv"
+        with pytest.raises(ValueError, match="after 0 samples"):
+            r.read(10)

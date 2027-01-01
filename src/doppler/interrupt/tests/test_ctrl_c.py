@@ -90,7 +90,8 @@ print("stall", file=q.stdin, flush=True); q.stdout.readline()
 #: A named pipe whose reader has stopped reading.
 _FROZEN = "os.mkfifo(path); fd = os.open(path, os.O_RDWR); "
 
-#: Standard input is a pipe whose sender sent so many bytes, and is silent.
+#: Standard input is a pipe whose sender sent so many bytes, and is silent. A
+#: pipe of Windows holds 4,096, and nobody reads before they are all in it.
 _SILENT = "a, b = os.pipe(); os.dup2(a, 0); os.write(b, bytes({})); "
 
 #: Standard input is a pipe from another program, which writes so many bytes
@@ -122,11 +123,11 @@ CASES: dict[str, tuple[str, str]] = {
     ),
     "Reader, a pipe": (_SILENT.format(100), "Reader('-')"),
     "Reader.read, a pipe": (
-        _SILENT.format(8000) + "r = Reader('-'); r.read(10)",
+        _SILENT.format(2400) + "r = Reader('-'); r.read(10)",
         "r.read(1000)",
     ),
     "Reader.read_follow, a pipe": (
-        _SILENT.format(8000) + "r = Reader('-'); r.read(1000)",
+        _SILENT.format(2400) + "r = Reader('-'); r.read(300)",
         "r.read_follow(1000)",
     ),
     "Reader, a pipe, steady": (_SENDING.format(1, 0.04), "Reader('-')"),
@@ -589,6 +590,13 @@ def endpoint(request):
 @pytest.mark.parametrize("name", sorted(set(CASES) - _uses_broker))
 def test_one_press_ends_the_call(name, tmp_path):
     _press(name, "nats://127.0.0.1:4222/unused", tmp_path / "x.cf32")
+
+
+def test_a_program_that_never_says_it_is_ready_fails_its_test():
+    """Not the whole run: a case stuck in its own setup once did."""
+    stuck = "import time; print('stuck', flush=True); time.sleep(600)"
+    with pytest.raises(AssertionError, match="it never waited: stuck"):
+        press_ctrl_c_at([sys.executable, "-c", stuck], "ready", start=5.0)
 
 
 @pytest.mark.parametrize("name", sorted(_uses_broker))

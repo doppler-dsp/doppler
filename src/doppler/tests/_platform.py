@@ -113,6 +113,9 @@ def ctrl_c(pid: int) -> None:
 #: is only there to tell it from a wait without end, however slow the machine.
 STOP_LIMIT_S = 10.0
 
+#: Seconds a program gets to start and say that it can be pressed.
+START_LIMIT_S = 60.0
+
 
 def stopped_after(seconds: float) -> None:
     """Report how long a stop took, and fail if that was no stop at all.
@@ -165,6 +168,7 @@ def press_ctrl_c_at(
     *,
     after: float = 0.5,
     limit: float = STOP_LIMIT_S + 2,
+    start: float = START_LIMIT_S,
     cwd: str | os.PathLike[str] | None = None,
     drop_stdout: bool = False,
 ) -> tuple[str, float, int | None]:
@@ -183,6 +187,8 @@ def press_ctrl_c_at(
         Seconds from ``prompt`` to the press.
     limit : float, optional
         Seconds from the press after which the program is killed.
+    start : float, optional
+        Seconds to ``prompt``, after which it is killed and the test fails.
     cwd : path-like, optional
         The folder it runs in.
     drop_stdout : bool, optional
@@ -194,6 +200,12 @@ def press_ctrl_c_at(
         What it printed after ``prompt``, errors included; the ``time.time()``
         of the press; and its exit status. A program that was killed says
         ``still waiting``, and its status is None.
+
+    Raises
+    ------
+    AssertionError
+        It ended or ``start`` passed before ``prompt``, or it ended before
+        the press. The message has what it printed.
     """
     master = slave = -1
     how: dict[str, Any] = {}
@@ -242,8 +254,11 @@ def press_ctrl_c_at(
     reader = threading.Thread(target=read, daemon=True)
     reader.start()
     try:
+        give_up = time.monotonic() + start
         while not ready.wait(0.05):
-            if not reader.is_alive() and not ready.is_set():
+            if not ready.is_set() and (
+                not reader.is_alive() or time.monotonic() > give_up
+            ):
                 raise AssertionError("it never waited: " + "".join(said))
         time.sleep(after)
         if child.poll() is not None:

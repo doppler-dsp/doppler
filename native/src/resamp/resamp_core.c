@@ -1183,6 +1183,20 @@ ctrl_push_impl (dp_resamp_state_t *s, float _Complex x, double ctrl,
 }
 
 size_t
+dp__resamp_pushes_until (const dp_resamp_state_t *s, size_t k, double ctrl)
+{
+  /* The samples an output waits for are its debt, and each tick before it
+     adds its own: the words of the steps are those ctrl_push_impl() adds. A
+     push loads one sample, and the output comes on the push after the last
+     of them, unless samples loaded ahead have paid for some. */
+  uint64_t due = s->ctrl_debt;
+  if (k > 1u)
+    due += ((uint64_t)s->ctrl_phase + (k - 1u) * ctrl_step_words (s, ctrl))
+           >> 32;
+  return 1u + (size_t)(due > s->ctrl_ahead ? due - s->ctrl_ahead : 0u);
+}
+
+size_t
 dp_resamp_execute_ctrl_push (dp_resamp_state_t *s, float _Complex x,
                              double ctrl, float _Complex *out, size_t max_out)
 {

@@ -49,6 +49,11 @@ _Whether a resampler's control port owes an output._ [More...](#detailed-descrip
 
 
 
+## Public Functions
+
+| Type | Name |
+| ---: | :--- |
+|  size\_t | [**dp\_\_resamp\_pushes\_until**](#function-dp__resamp_pushes_until) (const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* s, size\_t k, double ctrl) <br>_The pushes until the_ `k-th` _output from here, that one's included._ |
 
 
 ## Public Static Functions
@@ -94,6 +99,49 @@ Kept out of [**resamp\_core.h**](resamp__core_8h.md) because its users are the r
 
 
     
+## Public Functions Documentation
+
+
+
+
+### function dp\_\_resamp\_pushes\_until 
+
+_The pushes until the_ `k-th` _output from here, that one's included._
+```C++
+size_t dp__resamp_pushes_until (
+    const dp_resamp_state_t * s,
+    size_t k,
+    double ctrl
+) 
+```
+
+
+
+With `ctrl` on every one of them, the k-th output comes from that push and from none before. Where a push has no room for all its outputs, they come later than this says, never sooner.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+* `k` Which output, 1 for the next. 
+* `ctrl` As [**dp\_resamp\_execute\_ctrl\_push()**](resamp__core_8h.md#function-dp_resamp_execute_ctrl_push). 
+
+
+
+**Returns:**
+
+The count, 1 or more. 
+
+
+
+
+
+        
+
+<hr>
 ## Public Static Functions Documentation
 
 

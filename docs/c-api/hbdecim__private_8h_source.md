@@ -12,8 +12,12 @@
 #ifndef DP_HBDECIM_PRIVATE_H
 #define DP_HBDECIM_PRIVATE_H
 
+#include "doppler/hbdecim/hbdecim_r2c_core.h"
+
 #include <stddef.h>
 #include <string.h>
+
+int dp__hbdecim_r2c_holds (const dp_hbdecim_r2c_state_t *r);
 
 #define DP_HB_BLOCK 128u
 #define DP_HB_TAPS_MAX 128u

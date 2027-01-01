@@ -26,6 +26,11 @@ size_t dp__ddc_execute_ctrl_push_pos (dp_ddc_state_t *s, float _Complex x,
                                       float _Complex *out, double *pos,
                                       size_t max_out);
 
+size_t dp__ddc_push_until (dp_ddc_state_t *s, const float _Complex *x,
+                           size_t *n, size_t k, double rate_ctrl,
+                           double freq_ctrl, float _Complex *mix,
+                           float _Complex *out, size_t max_out);
+
 #ifdef __cplusplus
 }
 #endif

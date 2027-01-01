@@ -11,6 +11,8 @@
 #include "doppler/ddcr/ddcr_core.h"
 #include "doppler/RateConverter/RateConverter_core.h"
 #include "doppler/RateConverter/RateConverter_private.h"
+#include "doppler/ddcr/ddcr_private.h"
+#include "doppler/hbdecim/hbdecim_private.h"
 #include "doppler/hbdecim/hbdecim_r2c_core.h"
 #include "doppler/lo/lo_core.h"
 
@@ -398,6 +400,33 @@ dp_ddcr_execute_ctrl_push_tap2 (dp_ddcr_state_t *s, float x, double rate_ctrl,
 {
   return ddcr_push_impl (s, x, rate_ctrl, freq_ctrl, out, NULL, NULL, NULL,
                          max_out, lo_out, n_lo, pre_out, n_pre);
+}
+
+size_t
+dp__ddcr_push_until (dp_ddcr_state_t *s, const float *x, size_t *n, size_t k,
+                     double rate_ctrl, double freq_ctrl, float _Complex *mix,
+                     float _Complex *out, size_t max_out)
+{
+  /* Two inputs an output of the half-band, less the one it may hold. */
+  size_t m          = 2u * dp__RateConverter_inputs_until (s->rc, k, rate_ctrl)
+                      - (size_t)dp__hbdecim_r2c_holds (s->r2c);
+  m                 = m < *n ? m : *n;
+  *n                = m;
+  s->consumed       = 1; /* as the last push leaves it */
+  const size_t n_hb = dp_hbdecim_r2c_execute (s->r2c, x, m, mix, m / 2u + 1u);
+  if (n_hb == 0)
+    {
+      dp__RateConverter_set_consumed (s->rc, 1); /* only held */
+      return 0;
+    }
+  /* On a copy: the phase then stays in a register through the loop. */
+  dp_lo_state_t lo = *s->lo;
+  DP_SCALAR_LOOP
+  for (size_t i = 0; i < n_hb; i++)
+    mix[i] = mix[i] * dp_lo_step_ctrl (&lo, freq_ctrl);
+  *s->lo = lo;
+  return dp__RateConverter_push_block (s->rc, mix, n_hb, rate_ctrl, out,
+                                       max_out);
 }
 
 size_t

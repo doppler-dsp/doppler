@@ -24,6 +24,9 @@
 
 #include "doppler/hbdecim/hbdecim_r2c_core.h"
 
+#include "doppler/dp_one_body_private.h"
+#include "doppler/hbdecim/hbdecim_private.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -49,24 +52,10 @@ struct dp_hbdecim_r2c_state
   size_t consumed; /* input the last execute took; per-call, not state */
 };
 
-static inline void
-r2_push_even (struct dp_hbdecim_r2c_state *r, float x)
-{
-  r->even_head                            = (r->even_head - 1) & r->even_mask;
-  r->even_buf[r->even_head]               = x;
-  r->even_buf[r->even_head + r->even_cap] = x;
-}
-
-static inline void
-r2_push_odd (struct dp_hbdecim_r2c_state *r, float x)
-{
-  r->odd_head                           = (r->odd_head - 1) & r->even_mask;
-  r->odd_buf[r->odd_head]               = x;
-  r->odd_buf[r->odd_head + r->even_cap] = x;
-}
-
-static inline float _Complex r2_compute_output (
-    const struct dp_hbdecim_r2c_state *r)
+/* One output from the newest even sample at e and the newest odd one at o. */
+static inline float _Complex r2_output_at (
+    const struct dp_hbdecim_r2c_state *r, const float *e, const float *o,
+    int parity)
 {
   const float *h    = r->h;
   size_t       N    = r->num_taps;
@@ -75,22 +64,18 @@ static inline float _Complex r2_compute_output (
 
   if (r->fir_on_even)
     {
-      const float *e = &r->even_buf[r->even_head];
       for (size_t k = 0; k < half; k++)
         ri += h[k] * (e[k] - e[N - 1 - k]);
-      const float *o = &r->odd_buf[r->odd_head];
-      rq             = r->delay_sign * 0.5f * o[r->centre];
+      rq = r->delay_sign * 0.5f * o[r->centre];
     }
   else
     {
-      const float *o = &r->odd_buf[r->odd_head];
       for (size_t k = 0; k < half; k++)
         rq += h[k] * (o[k + 1] - o[N - 1 - k]);
-      const float *e = &r->even_buf[r->even_head];
-      ri             = r->delay_sign * 0.5f * e[r->centre];
+      ri = r->delay_sign * 0.5f * e[r->centre];
     }
 
-  if (r->parity)
+  if (parity)
     {
       ri = -ri;
       rq = -rq;
@@ -104,6 +89,20 @@ static inline float _Complex r2_compute_output (
      (dp_hbdecim_dc_gain(): 2*sum(h) + 0.5) is unity; this now matches it. */
   return CMPLXF (2.0f * ri, 2.0f * rq);
 }
+
+/* out_run() of hbdecim_core.c for real input, a function of its own for the
+   reasons given there. Every output turns the fs/4 sign over. */
+static DP_ONE_BODY void
+r2_out_run (dp_hbdecim_r2c_state_t *r, const float *e, const float *o,
+            size_t c, float _Complex *out)
+{
+  int parity = r->parity;
+  for (size_t i = 0; i < c; i++, parity ^= 1)
+    out[i] = r2_output_at (r, e + c - 1 - i, o + c - 1 - i, parity);
+  r->parity = parity;
+}
+
+DP_HB_DELAY_LINES (r2, dp_hbdecim_r2c_state_t, float, r2_out_run)
 
 dp_hbdecim_r2c_state_t *
 dp_hbdecim_r2c_create (size_t num_taps, const float *h)
@@ -280,22 +279,17 @@ dp_hbdecim_r2c_execute (dp_hbdecim_r2c_state_t *r, const float *in,
 
   if (r->has_pending && oi < max_out)
     {
-      r2_push_even (r, r->pending);
-      r2_push_odd (r, in[xi++]);
-      out[oi++] = r2_compute_output (r);
-      r->parity ^= 1;
+      r2_pair (r, r->pending, in[xi++], &out[oi++]);
       r->has_pending = 0;
       r->pending     = 0; /* consumed: the blob carries no stale sample */
     }
 
-  while (xi + 1 < num_in && oi < max_out)
-    {
-      r2_push_even (r, in[xi]);
-      r2_push_odd (r, in[xi + 1]);
-      xi += 2;
-      out[oi++] = r2_compute_output (r);
-      r->parity ^= 1;
-    }
+  /* The complete (even, odd) pairs. */
+  size_t n = (num_in - xi) / 2;
+  n        = n < max_out - oi ? n : max_out - oi;
+  r2_pairs (r, in + xi, n, out + oi);
+  xi += 2 * n;
+  oi += n;
 
   /* Hold a trailing even sample only when it is the LAST input: with the
      output full and pairs still waiting, stop at the pair boundary instead,

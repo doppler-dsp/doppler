@@ -39,6 +39,8 @@
  *   §25 The actual rate is the one execute() counts by, over 2^20 inputs
  *   §26 dp_resamp_execute_max_out() is the room a block needs, after any
  *       blocks before it, up to lengths past 2^32
+ *   §27 Interpolating, a long call and a long fill leave the outputs, the
+ *       counts and the state that short ones do, whatever the filter length
  *
  * Sections numbered §10 onward were added by the validation campaign, which
  * enumerated resamp_core.h's prose claims and asked of each whether anything
@@ -61,6 +63,7 @@
 #include "doppler/resample/resample_core.h"
 #include "dp_chunk_inv.h"
 #include "dp_consumed_test.h"
+#include "dp_long_call_test.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
 #include <float.h>
@@ -2574,9 +2577,75 @@ test_blocks_go_on_after_a_lost_output (void)
   free (x);
 }
 
+/* ── §27 — long calls are short calls (doppler#4295) ────────────────────────
+ *
+ * From a few inputs up, execute() and interp_fill() lay a block of them out
+ * before they filter it; the 129-tap bank is longer than that path takes. */
+DP_LONG_CALL_TEST (dp_resamp, float _Complex)
+
+/* One fill of @p n outputs against fills of LONG_CALL_PIECE. */
+static int
+long_fill (dp_resamp_state_t *a, dp_resamp_state_t *b,
+           const float _Complex *in, size_t n)
+{
+  const size_t    sz = dp_resamp_state_bytes (a);
+  float _Complex *ya = calloc (n, sizeof *ya), *yb = calloc (n, sizeof *yb);
+  unsigned char  *sa = calloc (1, sz), *sb = calloc (1, sz);
+  DP_REQUIRE_EXIT (ya && yb && sa && sb, "memory");
+  const size_t ca = dp_resamp_interp_fill (a, in, ya, n);
+  size_t       cb = 0;
+  for (size_t at = 0; at < n; at += LONG_CALL_PIECE)
+    cb += dp_resamp_interp_fill (b, in + cb, yb + at,
+                                 n - at < LONG_CALL_PIECE ? n - at
+                                                          : LONG_CALL_PIECE);
+  dp_resamp_get_state (a, sa);
+  dp_resamp_get_state (b, sb);
+  const int ok = ca == cb && memcmp (ya, yb, n * sizeof *ya) == 0
+                 && memcmp (sa, sb, sz) == 0;
+  free (ya);
+  free (yb);
+  free (sa);
+  free (sb);
+  dp_resamp_destroy (a);
+  dp_resamp_destroy (b);
+  return ok;
+}
+
+static void
+test_long_calls (void)
+{
+  enum
+  {
+    ARMS = 8
+  };
+  static const double rates[] = { 1.0, 1.3, 2.0, 3.7 };
+  static float        bank[ARMS * 129];
+  static float _Complex x[2000];
+  uint32_t rng = 4295u;
+  long_call_fill (bank, LONG_CALL_COUNT (bank), &rng);
+  long_call_fill ((float *)x, 2u * LONG_CALL_COUNT (x), &rng);
+  for (size_t t = 0; t < LONG_CALL_COUNT (LONG_CALL_TAPS); t++)
+    for (size_t k = 0; k < LONG_CALL_COUNT (rates); k++)
+      for (size_t l = 0; l < LONG_CALL_COUNT (LONG_CALL_N); l++)
+        {
+          const size_t taps = LONG_CALL_TAPS[t], n = LONG_CALL_N[l];
+#define FRESH() dp_resamp_create_custom (ARMS, taps, bank, rates[k])
+          for (size_t r = 0; r < LONG_CALL_COUNT (LONG_CALL_ROOM); r++)
+            DP_CHECK_MSG (
+                dp_resamp_long_call (FRESH (), FRESH (), x, n, 1,
+                                     LONG_CALL_ROOM[r]),
+                long_call_name (taps, rates[k], n, 1, LONG_CALL_ROOM[r]));
+          DP_CHECK_MSG (long_fill (FRESH (), FRESH (), x, n),
+                        long_call_name (taps, rates[k], n, 0, 0));
+#undef FRESH
+        }
+}
+
 int
 main (void)
 {
+  test_long_calls ();
+
   /* ---- create / destroy ---- */
   dp_resamp_state_t *r = dp_resamp_create (1.0);
   DP_CHECK (r != NULL);

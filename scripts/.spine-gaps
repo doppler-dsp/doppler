@@ -17,7 +17,6 @@
 # Format:  <object> <phase>/<item>: <why>
 HalfbandDecimator explore/sweep: predates the gate (2026-11-17)
 HalfbandDecimator certify/report: predates the gate (2026-11-17)
-HalfbandDecimatorR2C why/design-page: predates the gate (2026-11-17)
 HalfbandDecimatorR2C explore/sweep: predates the gate (2026-11-17)
 HalfbandDecimatorR2C certify/report: predates the gate (2026-11-17)
 HalfbandDecimatorR2C user-story/c-example: predates the gate (2026-11-17)

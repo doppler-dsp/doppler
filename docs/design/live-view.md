@@ -247,12 +247,12 @@ ten:
 
 | receivers | samples a push       | Linux, x86-64 | Linux, ARM64 | macOS, ARM64 | Windows, ARM64 |
 | --------- | -------------------- | ------------- | ------------ | ------------ | -------------- |
-| 1         | 3,501: a code period | 0.6 %         | 3.1 %        | 0.6 %        | 1.3 %          |
-| 1         | 56,000               | 0.3 %         | 0.8 %        | 0.3 %        | 0.9 %          |
-| 1         | 65,536               | 0.3 %         | 0.7 %        | 0.2 %        | 0.8 %          |
-| 10        | 3,501                | 1.2 %         | 1.5 %        | 1.5 %        | 2.8 %          |
-| 10        | 56,000               | 1.5 %         | 1.2 %        | 1.4 %        | 2.0 %          |
-| 10        | 65,536               | 1.4 %         | 1.2 %        | 1.3 %        | 2.0 %          |
+| 1         | 3,501: a code period | 0.6 %         | 3.1 %        | 0.6 %        | 1.1 %          |
+| 1         | 56,000               | 0.3 %         | 0.8 %        | 0.3 %        | 0.7 %          |
+| 1         | 65,536               | 0.3 %         | 0.7 %        | 0.2 %        | 0.6 %          |
+| 10        | 3,501                | 1.2 %         | 1.5 %        | 1.5 %        | 1.0 %          |
+| 10        | 56,000               | 1.5 %         | 1.2 %        | 1.4 %        | 1.1 %          |
+| 10        | 65,536               | 1.4 %         | 1.2 %        | 1.3 %        | 1.1 %          |
 
 The worst of three runs each, on one machine of each kind. Another x86-64 machine
 took more, up to 1.4 % for one receiver and 2.7 % for ten, in two runs; why is
@@ -262,11 +262,11 @@ and `--control` the same with no live values. Two columns need a word:
 - **ARM64 under Linux, one receiver, a code period a push.** Such a push takes
     5 µs, and one look at the clock 0.12 µs of it: this Linux runs under Windows,
     where the clock is slow. On the x86-64 machine a look takes 0.017 µs.
-- **Windows, ten receivers.** A message takes about 115 µs there, with what has to
-    be worked out for it, and 40 to 90 µs on the others. The machine was in use, and
-    earlier runs gave up to 3.6 %. It makes larger differences by itself: of two
-    equal pools with no live values, one took up to 4 % longer than the other.
-    An idle Windows machine is **not measured**.
+- **Windows.** This machine was idle. A message of ten receivers takes 90 to 135 µs
+    there, with what has to be worked out for it, and 40 to 90 µs on the others.
+    Another Windows machine, in use meanwhile, gave up to 3.6 % for ten receivers
+    and 1.3 % for one. It makes larger differences by itself: of two equal pools
+    with no live values, one took up to 4 % longer than the other.
 
 The pool's output is the same with and
 without, to the bit.

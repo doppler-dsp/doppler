@@ -21,9 +21,10 @@ What is checked
 - every other job in the workflow is in its ``needs``;
 - every entry in its ``needs`` names a job that exists;
 - each skip permission agrees with itself (``SKIP_LISTS``): every job
-  gated on ``needs.changes.outputs.src`` (or ``.code``) needs ``changes``,
-  ``changes`` declares that output, and the aggregator's ``SKIPPABLE`` (or
-  ``CODE_ONLY``) is exactly the set of gated jobs (see scripts/ci_passed.py).
+  gated on ``needs.changes.outputs.src`` (or ``.code``, or ``.tested``) needs
+  ``changes``, ``changes`` declares that output, and the aggregator's
+  ``SKIPPABLE`` (or ``CODE_ONLY``, or ``TREE_TESTED``) is exactly the
+  set of gated jobs (see scripts/ci_passed.py).
   ``changes`` is the canonical workflow, vendored (#1809): a job that
   ``uses:`` a local workflow declares the outputs that FILE declares under
   ``on.workflow_call.outputs``, so that is where they are read;
@@ -219,12 +220,14 @@ def _needs(job: dict) -> set[str]:
 
 
 #: The ONE declaration of the skip permissions: a ``changes`` output, the
-#: aggregator env list whose jobs may skip when that output is ``false``, and
-#: what a gated job missing from the list does. scripts/ci_passed.py grants
-#: exactly these two; any other is refused (_check_retired).
+#: aggregator env list whose jobs may skip on that output (``false``, or for
+#: ``tested`` ``true``), and what a gated job missing from the list does.
+#: scripts/ci_passed.py grants exactly these three; any other is
+#: refused (_check_retired).
 SKIP_LISTS = (
     ("src", "SKIPPABLE", "every version bump goes red"),
     ("code", "CODE_ONLY", "every docs-only PR goes red"),
+    ("tested", "TREE_TESTED", "every merge to main goes red"),
 )
 
 

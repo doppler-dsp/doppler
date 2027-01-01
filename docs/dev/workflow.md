@@ -21,7 +21,7 @@ rather than assume:
 | lane                      | what it skips               | why it is safe                                                |
 | ------------------------- | --------------------------- | ------------------------------------------------------------- |
 | a docs-only PR (§1)       | every job docs cannot break | nothing compiled or imported changed (`make ci-docs`)         |
-| `main` after a merge (§4) | the matrix                  | the PR already passed this exact tree (`make ci-tree-tested`) |
+| `main` after a merge (§4) | the matrix, lint and drift  | the PR already passed this exact tree (`make ci-tree-tested`) |
 | a release PR (§6)         | the matrix                  | only the version string moved (`make ci-changes`)             |
 
 Each is earned by how a change is shaped and merged, which is what the
@@ -160,8 +160,10 @@ speed up your own.
     whose branch does not contain the current tip cannot merge. So the tree
     that lands is always the tree the PR's own run tested, and `main`'s
     `push` run sees that (`make ci-tree-tested`) and skips the matrix, the
-    same way it skips a version bump. Only the cheap gates run. Each tree
-    on `main` is tested exactly once, before it lands.
+    same way it skips a version bump, and lint and drift with it. Each tree
+    on `main` is tested exactly once, before it lands. So a release can be
+    tagged as soon as `CI passed` is green on its merge commit, about a
+    minute after the merge.
 
 - **Two or more ready PRs: land them as ONE train.** This is the preferred
     way to land PRs. Merged one at a time, N ready PRs cost N full runs in

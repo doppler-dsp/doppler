@@ -20,6 +20,9 @@
         "value": "x64",
         "strategy": "external"
       },
+      "environment": {
+        "PATH": "$env{VCINSTALLDIR}Tools/Llvm/x64/bin;$penv{PATH}"
+      },
       "cacheVariables": {
         "CMAKE_CXX_COMPILER": "clang-cl",
         "CCSDS415_FETCH_FTXUI": "ON"
@@ -45,6 +48,9 @@
       "architecture": {
         "value": "arm64",
         "strategy": "external"
+      },
+      "environment": {
+        "PATH": "$env{VCINSTALLDIR}Tools/Llvm/ARM64/bin;$penv{PATH}"
       },
       "vendor": {
         "microsoft.com/VisualStudioSettings/CMake/1.0": {

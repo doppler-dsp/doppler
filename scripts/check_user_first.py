@@ -56,6 +56,7 @@ from _docs_pages import page_text
 from _gitbase import BaseUnreadableError, in_git_repo, show_at_base
 from check_stimulus_sources import _python as shown_python
 from check_stimulus_sources import repo_files, shown_blocks
+from gen_example_projects import PROJECTS, SHARED, shared_files
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -170,11 +171,23 @@ def code_of(root: Path, rel: str) -> str:
 
 
 def examples(root: Path) -> list[str]:
-    """Every source file a user reads as an example."""
+    """Every source file a user reads as an example.
+
+    Not the copies an example project has of another's files: the original is
+    judged, and ``gen_example_projects.py --check`` keeps the copy equal.
+    """
+    copies = {
+        (lst.parent / Path(original).name).relative_to(root).as_posix()
+        for lst in (root / PROJECTS).rglob(SHARED)
+        for original in shared_files(
+            root, lst.parent.relative_to(root / PROJECTS).as_posix()
+        )
+    }
     return [
-        p.relative_to(root).as_posix()
+        rel
         for p in repo_files(root, EXAMPLES)
         if p.suffix in CODE
+        and (rel := p.relative_to(root).as_posix()) not in copies
     ]
 
 

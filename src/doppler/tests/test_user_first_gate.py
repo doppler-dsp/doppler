@@ -181,6 +181,23 @@ def test_a_length_counts_code_only(tmp_path: Path) -> None:
     assert _run(tmp_path).returncode == 0
 
 
+def test_a_copied_file_is_judged_once(tmp_path: Path) -> None:
+    """A file shared by two projects counts where it is edited, only there."""
+    a, b = "example-projects/a/run.cpp", "example-projects/b/run.cpp"
+    long = "int x;\n" * 271
+    _write(tmp_path, {**GOOD, a: long, b: long})
+    r = _run(tmp_path)
+    assert f"length {a}:" in r.stderr
+    assert f"length {b}:" in r.stderr
+    _write(
+        tmp_path,
+        {"example-projects/b/shared-files.txt": "from ../a\nrun.cpp\n"},
+    )
+    r = _run(tmp_path)
+    assert f"length {a}:" in r.stderr
+    assert f"length {b}:" not in r.stderr
+
+
 def test_the_list_only_shrinks(tmp_path: Path) -> None:
     """An exception is held, is stale once it is over, and is never added."""
     long = "src/doppler/examples/b_demo.py"

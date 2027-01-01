@@ -842,7 +842,7 @@ dev = [
     { name = "diff-cover", marker = "python_full_version >= '3.10'", specifier = "==10.6.0" },
     { name = "doppler-dsp", extras = ["specan-web"] },
     { name = "jsonschema", specifier = ">=4.18" },
-    { name = "just-makeit", specifier = "==0.150.0" },
+    { name = "just-makeit", specifier = "==0.150.1" },
     { name = "matplotlib", marker = "python_full_version == '3.9.*'", specifier = "<3.10" },
     { name = "matplotlib", marker = "python_full_version >= '3.10'", specifier = ">=3.10.9" },
     { name = "mdformat", marker = "python_full_version >= '3.10'", specifier = "==1.0.0" },
@@ -1404,7 +1404,7 @@ wheels = [
 
 [[package]]
 name = "just-makeit"
-version = "0.150.0"
+version = "0.150.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "just-buildit", marker = "sys_platform == 'win32'" },
@@ -1413,7 +1413,7 @@ dependencies = [
     { name = "tomlkit" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/66/85/dfc406bf63316056cb9c2ea29f6886e78b1dc1df01a5132654efb7960ba1/just_makeit-0.150.0-py3-none-any.whl", hash = "sha256:48fb3226b6ebbb274f789ac1794b76170385b2fd93a6bb87397511bb036ed10d", size = 2561738, upload-time = "2026-12-31T03:03:47.897Z" },
+    { url = "https://files.pythonhosted.org/packages/b8/1e/b0bcdb749ef1bc120e9bfc1de89d8751e2a6680f75d0599f463051e0f616/just_makeit-0.150.1-py3-none-any.whl", hash = "sha256:c4b46134dd22d64782134b5a4bfe30d2e3b15ad9899f69b1210746ff42c13d3e", size = 2562838, upload-time = "2026-12-31T23:53:56.6Z" },
 ]
 
 [[package]]

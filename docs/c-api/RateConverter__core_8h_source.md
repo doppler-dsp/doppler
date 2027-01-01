@@ -55,6 +55,7 @@ typedef struct
   void *stage_ptrs[DP_RC_MAX_STAGES]; 
   float _Complex *bufs[2];
   size_t          buf_cap; 
+  size_t consumed; 
   /* Matched-filter configuration (DP_RC_PULSE_NONE = plain Kaiser terminal
      bank, i.e. everything dp_RateConverter_create() builds).  Kept so
      dp_RateConverter_set_rate() can re-plan without losing the pulse. */
@@ -193,6 +194,8 @@ size_t dp_RateConverter_execute_max_out (dp_RateConverter_state_t *s,
 
 size_t dp_RateConverter_execute_ctrl_max_out (dp_RateConverter_state_t *s,
                                            size_t x_len, double ctrl);
+
+size_t dp_RateConverter_consumed (const dp_RateConverter_state_t *s);
 
 size_t dp_RateConverter_execute_ctrl_push_max_out (dp_RateConverter_state_t *s,
                                                 double ctrl);

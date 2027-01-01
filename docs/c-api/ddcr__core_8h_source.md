@@ -41,6 +41,7 @@ extern "C"
     bool narrow_pulse;
     float _Complex *scratch;
     size_t          scratch_cap; 
+    size_t consumed; 
   } dp_ddcr_state_t;
 
   dp_ddcr_state_t *dp_ddcr_create (double norm_freq, double rate,
@@ -99,7 +100,8 @@ extern "C"
   size_t dp_ddcr_execute (dp_ddcr_state_t *s, const float *in, size_t n_in,
                        float _Complex *out, size_t max_out);
 
-  size_t dp_ddcr_execute_max_out (dp_ddcr_state_t *s);
+  size_t dp_ddcr_execute_max_out (dp_ddcr_state_t *s, size_t x_len);
+  size_t dp_ddcr_consumed (const dp_ddcr_state_t *s);
   size_t dp_ddcr_execute_ctrl_max_out (dp_ddcr_state_t *s, size_t x_len,
                                     double rate_ctrl);
   size_t dp_ddcr_execute_ctrl_push_max_out (dp_ddcr_state_t *s,

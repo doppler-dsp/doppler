@@ -45,6 +45,8 @@ derived = ["dbank_phases", "dbank_taps"]
 
 [[Resampler.methods]]
 name = "execute"
+# A block it could not take whole raises: what it left would be lost.
+consumed_fn = "dp_Resampler_get_consumed"
 arg_type = "void"
 return_type = "float _Complex"
 variable_output = true
@@ -55,6 +57,8 @@ pass_capacity = true
 
 [[Resampler.methods]]
 name = "execute_ctrl"
+# A block it could not take whole raises: what it left would be lost.
+consumed_fn = "dp_Resampler_get_consumed"
 max_out_args = ["ctrl"]
 arg_type = "void"
 return_type = "float _Complex"
@@ -72,6 +76,8 @@ pass_capacity = true
 
 [[Resampler.methods]]
 name = "execute_ctrl_pair"
+# A block it could not take whole raises: what it left would be lost.
+consumed_fn = "dp_Resampler_get_consumed"
 max_out_args = ["ctrl"]
 arg_type = "void"
 return_type = "float _Complex"

@@ -32,6 +32,7 @@ shared parts live in the `dp_*_test.h` family rather than in each file.
 | `dp_wlan_ref_test.h`  | one 802.11 non-HT PPDU from its PSDU, and samples compared with it  |
 | `dp_tmpdir_test.h`    | the scratch directory, `dp_test_tmpdir()`; `dp_test.h` includes it  |
 | `dp_thread_test.h`    | separate instances on separate threads give the serial bytes        |
+| `dp_consumed_test.h`  | a converter's `_consumed()` against its room and its memory         |
 
 `dp_test.h` is the one every other member depends on. Include it first;
 include the others as the test needs them.
@@ -73,6 +74,7 @@ Every member has a self-test, registered in CTest and run by `make test`:
 | `dp_thread_test.h`    | `test_dp_thread.c`                                         |
 | `dp_tmpdir_test.h`    | none: a constant on POSIX, used by every scratch-file test |
 | `dp_rx_test.h`        | `test_dp_rx.c`: the per-frame scorer only                  |
+| `dp_consumed_test.h`  | none: each user's sabotages, named at its call             |
 
 This is not symmetry for its own sake. These headers decide what every other
 test in the directory *means*, so their failure mode is not a red suite but a

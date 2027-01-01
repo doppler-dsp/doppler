@@ -14,6 +14,7 @@
 #include "doppler/lo/lo_core.h"
 #include "doppler/resample/resample_core.h"
 #include "dp_chunk_inv.h"
+#include "dp_consumed_test.h"
 #include "dp_mf_test.h"
 #include "dp_rng_test.h"
 #include "dp_round_test.h"
@@ -987,6 +988,99 @@ test_a_steered_block_comes_out_whole (void)
   return 0;
 }
 
+/* One sample a call, in the room the size call asks for, is the long call. At
+ * these rates the cascade is a CIC and then a resampler above 1, so a call of
+ * one sample can owe two outputs (#4283). The two flavors run the stage by
+ * different paths.
+ *
+ * Sabotage: answer x_len in dp_ddcr_execute_max_out() -> red, as the room the
+ * binding made before. */
+static int
+test_one_sample_a_call_is_the_long_call (void)
+{
+  enum
+  {
+    N = 6000
+  };
+  static const double rates[] = { 0.00904, 0.0045 };
+  float              *x       = malloc (N * sizeof *x);
+  float _Complex     *whole   = calloc (N, sizeof *whole);
+  float _Complex     *parts   = calloc (N, sizeof *parts);
+  DP_REQUIRE (x && whole && parts);
+  uint32_t st = 1;
+  for (size_t i = 0; i < N; i++)
+    x[i] = (float)(dp_uni (&st) - 0.5);
+  for (int k = 0; k < 4; k++)
+    {
+      const double     rate = rates[k / 2];
+      dp_ddcr_state_t *o[2];
+      for (int j = 0; j < 2; j++)
+        {
+          o[j] = k % 2 ? dp_ddcr_create_matched (0.1, rate, DP_RC_PULSE_RRC,
+                                                 0.35, 8, 4.0, 1024)
+                       : dp_ddcr_create (0.1, rate, 0);
+          DP_REQUIRE (o[j] != NULL);
+        }
+      const size_t want  = dp_ddcr_execute (o[0], x, N, whole, N);
+      size_t       n     = 0;
+      size_t       twice = 0;
+      for (size_t i = 0; i < N; i++)
+        {
+          const size_t room = dp_ddcr_execute_max_out (o[1], 1);
+          const size_t got = dp_ddcr_execute (o[1], x + i, 1, parts + n, room);
+          DP_CHECK (got <= room && dp_ddcr_consumed (o[1]) == 1);
+          twice += got > 1;
+          n += got;
+        }
+      DP_CHECK (twice > 0); /* or the case says nothing */
+      DP_CHECK (n == want);
+      DP_CHECK (memcmp (whole, parts, want * sizeof *whole) == 0);
+      DP_CHECK (dp_ddcr_execute_max_out (o[1], 0) == 0);
+      dp_ddcr_destroy (o[0]);
+      dp_ddcr_destroy (o[1]);
+    }
+  free (x);
+  free (whole);
+  free (parts);
+  return 0;
+}
+
+static size_t
+consumed_ctrl (dp_ddcr_state_t *s, const float *in, size_t n,
+               float _Complex *out, size_t max_out)
+{
+  return dp_ddcr_execute_ctrl (s, in, n, 0.0, 0.0, out, max_out);
+}
+/* `_consumed()` against room and memory. Sabotage: in ddcr_took(), answer n_in
+   always; or leave out `s->consumed = n_in`, which answers for the blocks the
+   halfband holds. */
+#define CONSUMED_CREATE(rate) dp_ddcr_create (0.1, rate, 0)
+#define CONSUMED_FORGET(s) ((s)->rc->buf_cap = 0)
+DP_CONSUMED_TEST (test_consumed_says_what_was_lost, dp_ddcr, float,
+                  CONSUMED_CREATE, dp_ddcr_execute, consumed_ctrl,
+                  CONSUMED_FORGET, 1, 0.03125, 0.15, 0.025, 0.25)
+
+static dp_ddcr_state_t *
+twin_create (double rate, int matched)
+{
+  if (matched)
+    return dp_ddcr_create_matched (0.1, rate, DP_RC_PULSE_RRC, 0.35, 8, 4.0,
+                                   256);
+  return dp_ddcr_create (0.1, rate, 0);
+}
+static size_t
+twin_ctrl (dp_ddcr_state_t *s, const float *in, size_t n, double ctrl,
+           float _Complex *out, size_t max_out)
+{
+  return dp_ddcr_execute_ctrl (s, in, n, ctrl, 0.0, out, max_out);
+}
+/* `_consumed()` against a twin. Sabotage, in RateConverter_core.c: 0 for
+   `owes`, or 1 for `fits`. */
+DP_CONSUMED_TWIN_TEST (test_consumed_against_a_twin, dp_ddcr, float,
+                       twin_create, dp_ddcr_execute, twin_ctrl,
+                       dp_ddcr_execute_max_out, dp_ddcr_execute_ctrl_max_out,
+                       0.03125, 0.00904, 0.01, 0.45)
+
 int
 main (void)
 {
@@ -1002,6 +1096,9 @@ main (void)
   test_run_roundtrip (-0.1, 0.0625); /* RC 0.125 -> CIC(/8)   */
   test_run_roundtrip (0.2, 0.375);   /* RC 0.75  -> Resampler */
   test_flavors_and_invalid_params ();
+  test_consumed_says_what_was_lost ();
+  test_consumed_against_a_twin ();
+  DP_CHECK (test_one_sample_a_call_is_the_long_call () == 0);
   test_freq_port_is_the_lo_axis ();
   test_push_equals_block ();
   test_matched_recovers_symbols ();

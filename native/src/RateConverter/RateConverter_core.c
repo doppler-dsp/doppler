@@ -712,6 +712,31 @@ rc_stage_exec (dp_rc_stage_t type, void *ptr, const float _Complex *in,
     }
 }
 
+/* The outputs a CIC owes for the next n samples. It takes them all and drops
+   the outputs that do not fit, so its room is the only sign of a loss. */
+static size_t
+rc_cic_due (const void *ptr, size_t n)
+{
+  const dp_cic_state_t *cic = ((const rc_cic_stage_t *)ptr)->cic;
+  return (cic->phase + n) / cic->R;
+}
+
+/* What the last stage took of the n samples it was handed. A CIC has no such
+   count: see rc_cic_due(). */
+static size_t
+rc_stage_consumed (dp_rc_stage_t type, const void *ptr, size_t n)
+{
+  switch (type)
+    {
+    case DP_RC_STAGE_HB:
+      return dp_hbdecim_consumed ((const dp_hbdecim_state_t *)ptr);
+    case DP_RC_STAGE_RESAMP: /* it returns early on an empty block */
+      return n ? dp_resamp_consumed ((const dp_resamp_state_t *)ptr) : 0;
+    default:
+      return n;
+    }
+}
+
 /* ------------------------------------------------------------------ */
 /* Build / destroy all stages                                          */
 /* ------------------------------------------------------------------ */
@@ -1984,16 +2009,13 @@ dp_RateConverter_execute (dp_RateConverter_state_t *s,
           free (s->bufs[1]);
           s->bufs[0] = s->bufs[1] = NULL;
           s->buf_cap              = 0;
+          s->consumed             = 0; /* the whole block is lost */
           return 0;
         }
       s->buf_cap = n_in;
     }
 
-  if (s->n_stages == 1)
-    return rc_stage_exec (s->stage_types[0], s->stage_ptrs[0], in, n_in, out,
-                          max_out);
-
-  /* Multi-stage: route through ping-pong intermediate buffers. */
+  /* All stages but the last go through ping-pong intermediate buffers. */
   const float _Complex *src  = in;
   size_t                n    = n_in;
   int                   ping = 0;
@@ -2006,8 +2028,17 @@ dp_RateConverter_execute (dp_RateConverter_state_t *s,
       src = dst;
       ping ^= 1;
     }
-  return rc_stage_exec (s->stage_types[s->n_stages - 1],
-                        s->stage_ptrs[s->n_stages - 1], src, n, out, max_out);
+  const int           last = s->n_stages - 1;
+  const dp_rc_stage_t type = s->stage_types[last];
+  /* Before the call, which moves the phase. */
+  const int    fits = type != DP_RC_STAGE_CIC
+                      || rc_cic_due (s->stage_ptrs[last], n) <= max_out;
+  const size_t m
+      = rc_stage_exec (type, s->stage_ptrs[last], src, n, out, max_out);
+  s->consumed = fits && rc_stage_consumed (type, s->stage_ptrs[last], n) == n
+                    ? n_in
+                    : 0;
+  return m;
 }
 
 /* The control the terminal stage is handed: the caller's, held so the
@@ -2023,14 +2054,15 @@ rc_bound_ctrl (const dp_RateConverter_state_t *s, const dp_resamp_state_t *r,
 }
 
 /* Run a resamp stage with a constant rate deviation on every input — the
- * scalar control-port form, built on the per-input streaming push. */
+ * scalar control-port form, built on the per-input streaming push. `whole` is
+ * the length of the block the caller of the cascade passed. */
 static size_t
 rc_resamp_exec_ctrl (dp_RateConverter_state_t *s, dp_resamp_state_t *r,
                      const float _Complex *in, size_t n_in, double ctrl,
-                     float _Complex *out, size_t max_out)
+                     float _Complex *out, size_t max_out, size_t whole)
 {
-  size_t oi = 0;
-  for (size_t i = 0; i < n_in && oi < max_out; i++)
+  size_t oi = 0, i = 0;
+  for (; i < n_in && oi < max_out; i++)
     {
       /* The AGC tap sits here — between the last integer stage and the
          terminal one — and the input block is const, so gaining it in place
@@ -2039,6 +2071,12 @@ rc_resamp_exec_ctrl (dp_RateConverter_state_t *s, dp_resamp_state_t *r,
       oi += dp_resamp_execute_ctrl_push (r, v, rc_bound_ctrl (s, r, ctrl),
                                          out + oi, max_out - oi);
     }
+  /* The push form always takes its sample, so the index is the count. One
+     whose outputs do not all fit is loaded ahead of them, and they then come
+     from a filter that has moved on: with more loaded ahead than the next
+     output still waits for, one is owed. */
+  const int owes = r->ctrl_ahead > r->ctrl_debt;
+  s->consumed    = i == n_in && !owes ? whole : 0;
   return oi;
 }
 
@@ -2072,6 +2110,7 @@ dp_RateConverter_execute_ctrl (dp_RateConverter_state_t *s,
           free (s->bufs[1]);
           s->bufs[0] = s->bufs[1] = NULL;
           s->buf_cap              = 0;
+          s->consumed             = 0; /* the whole block is lost */
           return 0;
         }
       s->buf_cap = n_in;
@@ -2079,7 +2118,7 @@ dp_RateConverter_execute_ctrl (dp_RateConverter_state_t *s,
 
   if (s->n_stages == 1)
     return rc_resamp_exec_ctrl (s, (dp_resamp_state_t *)s->stage_ptrs[0], x,
-                                n_in, ctrl, out, max_out);
+                                n_in, ctrl, out, max_out, n_in);
 
   /* Upstream integer stages run plain; the terminal Resampler is steered. */
   const float _Complex *src  = x;
@@ -2094,7 +2133,7 @@ dp_RateConverter_execute_ctrl (dp_RateConverter_state_t *s,
       ping ^= 1;
     }
   return rc_resamp_exec_ctrl (s, (dp_resamp_state_t *)s->stage_ptrs[last], src,
-                              n, ctrl, out, max_out);
+                              n, ctrl, out, max_out, n_in);
 }
 
 /* The push body, the tap form and the paired form alike: dout, arm and cu
@@ -2760,6 +2799,12 @@ dp_RateConverter_execute_max_out (dp_RateConverter_state_t *s, size_t x_len)
   for (int i = 0; i < s->n_stages; i++)
     n = rc_stage_max_out (s, i, n);
   return n;
+}
+
+size_t
+dp_RateConverter_consumed (const dp_RateConverter_state_t *s)
+{
+  return s->consumed;
 }
 
 double

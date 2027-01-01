@@ -70,7 +70,7 @@ main (void)
   for (size_t i = 0; i < BLOCK; i++)
     in[i] = cosf (0.11f * (float)i);
 
-  cap = dp_ddcr_execute_max_out (ddcr);
+  cap = dp_ddcr_execute_max_out (ddcr, BLOCK);
   if (cap < BLOCK)
     cap = BLOCK;
   out = malloc (cap * sizeof *out);

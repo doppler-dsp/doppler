@@ -46,6 +46,7 @@ const jm_any_fn jm_bound_symbols_RateConverter[] = {
     (jm_any_fn)dp_RateConverter_execute,
     (jm_any_fn)dp_RateConverter_execute_max_out,
     (jm_any_fn)dp_RateConverter_execute_ctrl_max_out,
+    (jm_any_fn)dp_RateConverter_consumed,
     (jm_any_fn)dp_RateConverter_execute_ctrl_push_max_out,
     (jm_any_fn)dp_RateConverter_execute_ctrl,
     (jm_any_fn)dp_RateConverter_execute_ctrl_push,

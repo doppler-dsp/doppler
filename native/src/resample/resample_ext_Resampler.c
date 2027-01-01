@@ -229,7 +229,23 @@ ResamplerObj_execute (ResamplerObject *self, PyObject *args, PyObject *kwds)
       size_t n_out = dp_Resampler_execute (
           self->handle, x, x_len, (float _Complex *)PyArray_DATA (out_arr),
           _cap);
+      size_t _given = (size_t)PyArray_SIZE (x_arr);
+      size_t _took  = dp_Resampler_get_consumed (self->handle);
       Py_DECREF (x_arr);
+      if (_took < _given)
+        {
+          Py_DECREF (out_arr);
+          PyErr_Format (
+              PyExc_RuntimeError,
+              "Resampler.execute: %zu of %zu input samples were not "
+              "processed, "
+              "because the output was full or memory ran out. This "
+              "block's output is lost. Call reset() before you go on. "
+              "Unless memory ran out, please report this: it is a fault "
+              "in the library, not in your program.",
+              _given - _took, _given);
+          return NULL;
+        }
       if ((size_t)(n_out) > (size_t)(_cap))
         {
           Py_DECREF (out_arr);
@@ -290,8 +306,23 @@ ResamplerObj_execute (ResamplerObject *self, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "Resampler is destroyed");
       return NULL;
     }
-  size_t n_out = dp_Resampler_execute (self->handle, x, x_len, _d0, _cap);
+  size_t n_out  = dp_Resampler_execute (self->handle, x, x_len, _d0, _cap);
+  size_t _given = (size_t)PyArray_SIZE (x_arr);
+  size_t _took  = dp_Resampler_get_consumed (self->handle);
   Py_DECREF (x_arr);
+  if (_took < _given)
+    {
+      Py_DECREF (arr0);
+      PyErr_Format (
+          PyExc_RuntimeError,
+          "Resampler.execute: %zu of %zu input samples were not processed, "
+          "because the output was full or memory ran out. This "
+          "block's output is lost. Call reset() before you go on. "
+          "Unless memory ran out, please report this: it is a fault "
+          "in the library, not in your program.",
+          _given - _took, _given);
+      return NULL;
+    }
   if ((size_t)(n_out) > (size_t)(_cap))
     {
       Py_DECREF (arr0);
@@ -407,6 +438,8 @@ ResamplerObj_execute_ctrl (ResamplerObject *self, PyObject *args,
       int64_t _rc = dp_Resampler_execute_ctrl (
           self->handle, x, x_len, ctrl, ctrl_len,
           (float _Complex *)PyArray_DATA (out_arr), _cap);
+      size_t _given = (size_t)PyArray_SIZE (x_arr);
+      size_t _took  = dp_Resampler_get_consumed (self->handle);
       Py_DECREF (x_arr);
       Py_DECREF (ctrl_arr);
       if (_rc < 0)
@@ -417,6 +450,20 @@ ResamplerObj_execute_ctrl (ResamplerObject *self, PyObject *args,
           return NULL;
         }
       size_t n_out = (size_t)_rc;
+      if (_took < _given)
+        {
+          Py_DECREF (out_arr);
+          PyErr_Format (
+              PyExc_RuntimeError,
+              "Resampler.execute_ctrl: %zu of %zu input samples were not "
+              "processed, "
+              "because the output was full or memory ran out. This "
+              "block's output is lost. Call reset() before you go on. "
+              "Unless memory ran out, please report this: it is a fault "
+              "in the library, not in your program.",
+              _given - _took, _given);
+          return NULL;
+        }
       if ((size_t)(n_out) > (size_t)(_cap))
         {
           Py_DECREF (out_arr);
@@ -482,8 +529,10 @@ ResamplerObj_execute_ctrl (ResamplerObject *self, PyObject *args,
       PyErr_SetString (PyExc_RuntimeError, "Resampler is destroyed");
       return NULL;
     }
-  int64_t _rc = dp_Resampler_execute_ctrl (self->handle, x, x_len, ctrl,
-                                           ctrl_len, _d0, _cap);
+  int64_t _rc    = dp_Resampler_execute_ctrl (self->handle, x, x_len, ctrl,
+                                              ctrl_len, _d0, _cap);
+  size_t  _given = (size_t)PyArray_SIZE (x_arr);
+  size_t  _took  = dp_Resampler_get_consumed (self->handle);
   Py_DECREF (x_arr);
   Py_DECREF (ctrl_arr);
   if (_rc < 0)
@@ -494,6 +543,19 @@ ResamplerObj_execute_ctrl (ResamplerObject *self, PyObject *args,
       return NULL;
     }
   size_t n_out = (size_t)_rc;
+  if (_took < _given)
+    {
+      Py_DECREF (arr0);
+      PyErr_Format (PyExc_RuntimeError,
+                    "Resampler.execute_ctrl: %zu of %zu input samples were "
+                    "not processed, "
+                    "because the output was full or memory ran out. This "
+                    "block's output is lost. Call reset() before you go on. "
+                    "Unless memory ran out, please report this: it is a fault "
+                    "in the library, not in your program.",
+                    _given - _took, _given);
+      return NULL;
+    }
   if ((size_t)(n_out) > (size_t)(_cap))
     {
       Py_DECREF (arr0);
@@ -657,6 +719,8 @@ ResamplerObj_execute_ctrl_pair (ResamplerObject *self, PyObject *args,
     }
   int64_t _rc = dp_Resampler_execute_ctrl_pair (self->handle, x, x_len, ctrl,
                                                 ctrl_len, _d0, _d1, _d2, _cap);
+  size_t  _given = (size_t)PyArray_SIZE (x_arr);
+  size_t  _took  = dp_Resampler_get_consumed (self->handle);
   Py_DECREF (x_arr);
   Py_DECREF (ctrl_arr);
   if (_rc < 0)
@@ -669,6 +733,21 @@ ResamplerObj_execute_ctrl_pair (ResamplerObject *self, PyObject *args,
       return NULL;
     }
   size_t n_out = (size_t)_rc;
+  if (_took < _given)
+    {
+      Py_DECREF (arr0);
+      Py_DECREF (arr1);
+      Py_DECREF (arr2);
+      PyErr_Format (PyExc_RuntimeError,
+                    "Resampler.execute_ctrl_pair: %zu of %zu input samples "
+                    "were not processed, "
+                    "because the output was full or memory ran out. This "
+                    "block's output is lost. Call reset() before you go on. "
+                    "Unless memory ran out, please report this: it is a fault "
+                    "in the library, not in your program.",
+                    _given - _took, _given);
+      return NULL;
+    }
   if ((size_t)(n_out) > (size_t)(_cap))
     {
       Py_DECREF (arr0);

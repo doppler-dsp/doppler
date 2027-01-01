@@ -51,6 +51,7 @@ _Cascade state_  _owns all sub-stage C objects._[More...](#detailed-description)
 |  uint32\_t | [**cic\_headroom\_bits**](#variable-cic_headroom_bits)  <br> |
 |  uint32\_t | [**cic\_precision**](#variable-cic_precision)  <br> |
 |  int | [**compensate**](#variable-compensate)  <br> |
+|  size\_t | [**consumed**](#variable-consumed)  <br> |
 |  double | [**ctrl\_rate\_max**](#variable-ctrl_rate_max)  <br> |
 |  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**ctx**](#variable-ctx)  <br> |
 |  uint32\_t | [**decim**](#variable-decim)  <br> |
@@ -381,6 +382,23 @@ int dp_RateConverter_state_t::compensate;
 
 CIC droop-comp flag 
  
+
+
+        
+
+<hr>
+
+
+
+### variable consumed 
+
+```C++
+size_t dp_RateConverter_state_t::consumed;
+```
+
+
+
+the last block call's length when all of it was taken, else 0; [**dp\_RateConverter\_consumed()**](RateConverter__core_8h.md#function-dp_rateconverter_consumed). It describes a call, not the signal, so it is not in the blob 
 
 
         

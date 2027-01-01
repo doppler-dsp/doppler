@@ -33,6 +33,8 @@ default = "0.0"
 
 [[doppler_channel.methods]]
 name = "execute"
+# A block it could not take whole raises: what it left would be lost.
+consumed_fn = "dp_doppler_channel_consumed"
 arg_type = "void"
 return_type = "float _Complex"
 variable_output = true
@@ -47,6 +49,8 @@ params = [{name = "x", type = "float _Complex[]"}]
 # of trusting it.
 [[doppler_channel.methods]]
 name = "execute_profile"
+# A block it could not take whole raises: what it left would be lost.
+consumed_fn = "dp_doppler_channel_consumed"
 arg_type = "void"
 return_type = "float _Complex"
 variable_output = true

@@ -39,6 +39,7 @@ const jm_any_fn jm_bound_symbols_ddc[] = {
     (jm_any_fn)dp_ddc_get_narrow_pulse,
     (jm_any_fn)dp_ddc_get_clipped,
     (jm_any_fn)dp_ddc_execute_max_out,
+    (jm_any_fn)dp_ddc_consumed,
     (jm_any_fn)dp_ddc_state_bytes,
     (jm_any_fn)dp_ddc_get_state,
     (jm_any_fn)dp_ddc_set_state,

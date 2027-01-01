@@ -47,6 +47,9 @@ warnings = [
 
 [[RateConverter.methods]]
 name = "execute"
+# A block it could not take whole raises: what it left would be lost.
+consumed_fn = "dp_RateConverter_consumed"
+consumed_exact = false
 nogil = true
 arg_type = "void"
 return_type = "float _Complex"
@@ -56,6 +59,9 @@ params = [{ name = "x", type = "float _Complex[]" }]
 
 [[RateConverter.methods]]
 name = "execute_ctrl"
+# A block it could not take whole raises: what it left would be lost.
+consumed_fn = "dp_RateConverter_consumed"
+consumed_exact = false
 max_out_args = ["ctrl"]
 nogil = true
 arg_type = "void"

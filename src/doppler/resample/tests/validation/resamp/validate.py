@@ -170,6 +170,7 @@ class Data:
     motion: list[tuple[float, float, int, int, bool]] = field(
         default_factory=list
     )
+    lost: list[tuple[str, int, int, int]] = field(default_factory=list)
     bank_after: bool = False
     bank_before: bool = True
 
@@ -800,6 +801,53 @@ def characterise() -> Data:
     )
     R.md()
 
+    R.md(
+        "A block call that did not take its whole block raises, since what "
+        "it left would be lost. No call with the room above may: here at "
+        "rates whose cascades end in each kind of stage, with random blocks "
+        "of 0 to 2,000 samples, steered and not, in turn:"
+    )
+    R.md()
+    rng = np.random.default_rng(4283)
+    for name, make, more in (
+        ("Resampler", Resampler, None),
+        ("RateConverter", RateConverter, ()),
+        ("DDC", partial(DDC, 0.1), (0.0,)),
+        ("Ddcr", partial(Ddcr, 0.1), (0.0,)),
+    ):
+        calls = taken = raised = 0
+        # A Ddcr's cascade runs behind its 2:1 halfband, so at twice this.
+        # The last is a CIC and then a resampler above 1: one sample in can
+        # be two out.
+        for rate in (2.7, 0.7, 0.5, 0.3, 0.0625, 0.05, 0.01808):
+            if name == "Ddcr":
+                if rate >= 1.0:
+                    continue
+                rate /= 2
+            o = make(rate)
+            src = x.real.copy() if name == "Ddcr" else x
+            for k in range(200):
+                n = int(rng.choice([0, 1, 2, 3, rng.integers(4, 2001)]))
+                dev = rng.uniform(-0.2, 0.2, n) * rate
+                try:
+                    if k % 2 == 0:
+                        o.execute(src[:n])
+                    elif more is None:
+                        o.execute_ctrl(src[:n], dev)
+                    else:
+                        o.execute_ctrl(src[:n], dev[0] if n else 0.0, *more)
+                except RuntimeError:
+                    raised += 1
+                    o.reset()
+                calls += 1
+                taken += n
+        d.lost.append((name, calls, taken, raised))
+    R.table(
+        ["class", "calls", "samples", "raised"],
+        [[f"`{c}`", f"{n:,}", f"{t:,}", f"{e}"] for c, n, t, e in d.lost],
+    )
+    R.md()
+
     # ── C-ONLY ────────────────────────────────────────────────────
     R.md("### 2.13 Claims the binding cannot reach (C-ONLY)")
     R.md()
@@ -1209,6 +1257,12 @@ def limits(d: Data) -> None:
         "`DopplerChannel.execute_max_out(n)` is room for the next n samples, "
         "also when a ramp moves the Doppler through them",
     )
+    for name, _, _, raised in d.lost:
+        R.limit(
+            raised == 0,
+            f"`{name}` reports no lost input for a block of any length, "
+            "steered or not, that has the room its size call asks for",
+        )
     R.limit(
         d.bank_after and not d.bank_before,
         "A bank passed in is copied: changing the array after the create "

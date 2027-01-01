@@ -128,6 +128,10 @@ typedef struct
   size_t          buf_cap; /**< capacity of each bufs[] entry, samples;
                                 0 until the first execute, then grown to
                                 the largest n_in seen (never shrinks) */
+  size_t consumed; /**< the last block call's length when all of it was
+                        taken, else 0; dp_RateConverter_consumed(). It
+                        describes a call, not the signal, so it is not in
+                        the blob */
   /* Matched-filter configuration (DP_RC_PULSE_NONE = plain Kaiser terminal
      bank, i.e. everything dp_RateConverter_create() builds).  Kept so
      dp_RateConverter_set_rate() can re-plan without losing the pulse. */
@@ -1071,6 +1075,22 @@ size_t dp_RateConverter_execute_max_out (dp_RateConverter_state_t *s,
  */
 size_t dp_RateConverter_execute_ctrl_max_out (dp_RateConverter_state_t *s,
                                            size_t x_len, double ctrl);
+
+/**
+ * @brief Whether the last block call took its whole block.
+ *
+ * Answers for the last dp_RateConverter_execute() or
+ * dp_RateConverter_execute_ctrl(). 0 means that input or outputs of the block
+ * were lost, because @p out was full or a buffer could not be allocated. The
+ * converter has taken part of the block by then, so the block cannot be
+ * offered again: call dp_RateConverter_reset() before going on.
+ * Room from dp_RateConverter_execute_max_out(), or
+ * dp_RateConverter_execute_ctrl_max_out() for the steered call, avoids it.
+ *
+ * @param s  Pointer to a valid dp_RateConverter_state_t.
+ * @return The block's length when nothing of it was lost, else 0.
+ */
+size_t dp_RateConverter_consumed (const dp_RateConverter_state_t *s);
 
 /**
  * @brief Output bound for ONE pushed input.

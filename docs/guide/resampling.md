@@ -267,6 +267,25 @@ rate above 1. With `out=`, `r.execute_ctrl_max_out(len(x), ctrl)` says how
 long the array has to be; ask before each block. It is the room for the whole
 block at its largest control, so one high value makes the array longer.
 
+### If a block is lost
+
+A block call takes its whole block or raises `RuntimeError`; it does not
+return a short array in silence. That holds for `execute()` and the steered
+block calls of `Resampler`, `RateConverter` and `MatchedRateConverter`, of the
+[down-converters](down-conversion.md) and of
+[`DopplerChannel`](doppler-channel.md). The one known way to meet it is a
+machine with no memory left for the block.
+
+The stages of the chain have taken part of the block by then, so do not send
+it again. Call `reset()` and go on with the next block, as at the start of a
+stream. If memory did not run out, please
+[report it](https://github.com/doppler-dsp/doppler/issues).
+
+A C program asks after each block: `dp_RateConverter_consumed()`,
+`dp_ddc_consumed()` and `dp_ddcr_consumed()` return the block's length, or 0
+when something of it was lost. Give `out` the room the size call says and it
+has enough.
+
 ## `HalfbandDecimator` — fixed 2:1 decimation
 
 Symmetric FIR halfband filter; every other output sample is the identity

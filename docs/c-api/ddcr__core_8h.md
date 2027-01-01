@@ -76,6 +76,7 @@ _Real-input Digital Down-Converter — halfband R2C + LO + cascade._ [More...](#
 
 | Type | Name |
 | ---: | :--- |
+|  size\_t | [**dp\_ddcr\_consumed**](#function-dp_ddcr_consumed) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Whether the last block call took its whole block._  |
 |  [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* | [**dp\_ddcr\_create**](#function-dp_ddcr_create) (double norm\_freq, double rate, int compensate) <br>_Create a real-input Digital Down-Converter (Architecture D2). The signal chain is: halfband R2C (2:1, bakes in +fs/4 shift) -&gt; fine LO mix at the intermediate rate (fs\_in/2) -&gt; RateConverter -&gt; CF32 output. The halfband stage uses +-1/0 coefficients (no multiplications) and puts the fine LO and the cascade at fs\_in/2. That is worth ~1.1-1.7x in a whole receiver (it halves the rate ahead of the polyphase matched filter, so the gain grows with samples/symbol) and close to nothing for the front end alone_  _see the file header for the measurements. Use it because the input IS real._ |
 |  [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* | [**dp\_ddcr\_create\_matched**](#function-dp_ddcr_create_matched) (double norm\_freq, double rate, int pulse, double beta, size\_t span, double pulse\_sps, size\_t num\_phases) <br>_Create a real-input DDC whose terminal stage IS a matched filter._  |
 |  [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* | [**dp\_ddcr\_create\_matched\_scaled**](#function-dp_ddcr_create_matched_scaled) (double norm\_freq, double rate, int pulse, double beta, size\_t span, double pulse\_sps, size\_t num\_phases, int arms) <br>[_**dp\_ddcr\_create\_matched()**_](ddcr__core_8h.md#function-dp_ddcr_create_matched) _, with the terminal stage's arm kind chosen._ |
@@ -88,7 +89,7 @@ _Real-input Digital Down-Converter — halfband R2C + LO + cascade._ [More...](#
 |  size\_t | [**dp\_ddcr\_execute\_ctrl\_push\_pair**](#function-dp_ddcr_execute_ctrl_push_pair) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, float x, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, float \_Complex \* dout, uint32\_t \* arm, double \* cu, size\_t max\_out, float \_Complex \* lo\_out, int \* n\_lo, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_ddcr\_execute\_ctrl\_push\_tap2()**_](ddcr__core_8h.md#function-dp_ddcr_execute_ctrl_push_tap2) _, also returning each output's derivative-bank value, its arm and the factor to the unit-noise arm._ |
 |  size\_t | [**dp\_ddcr\_execute\_ctrl\_push\_tap**](#function-dp_ddcr_execute_ctrl_push_tap) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, float x, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, size\_t max\_out, float \_Complex \* lo\_out, int \* n\_lo) <br>[_**dp\_ddcr\_execute\_ctrl\_push()**_](ddcr__core_8h.md#function-dp_ddcr_execute_ctrl_push) _that also hands back the post-LO sample._ |
 |  size\_t | [**dp\_ddcr\_execute\_ctrl\_push\_tap2**](#function-dp_ddcr_execute_ctrl_push_tap2) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, float x, double rate\_ctrl, double freq\_ctrl, float \_Complex \* out, size\_t max\_out, float \_Complex \* lo\_out, int \* n\_lo, float \_Complex \* pre\_out, int \* n\_pre) <br>[_**dp\_ddcr\_execute\_ctrl\_push\_tap()**_](ddcr__core_8h.md#function-dp_ddcr_execute_ctrl_push_tap) _, plus the MFR-INPUT tap._ |
-|  size\_t | [**dp\_ddcr\_execute\_max\_out**](#function-dp_ddcr_execute_max_out) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Upper bound on one execute call's output, or 0 to let the caller size it from the input block (a decimator never exceeds its input)._  |
+|  size\_t | [**dp\_ddcr\_execute\_max\_out**](#function-dp_ddcr_execute_max_out) ([**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s, size\_t x\_len) <br>_Maximum output samples one execute() of x\_len inputs can produce._  |
 |  double | [**dp\_ddcr\_get\_bank\_sps**](#function-dp_ddcr_get_bank_sps) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Samples per symbol of the MFR-input tap; a planner outcome. Identical to the complex twin's at every rate ratio —_ `bank_sps` _is symbol-relative, so the halfband's 2:1 is absorbed by the plan._ |
 |  bool | [**dp\_ddcr\_get\_clipped**](#function-dp_ddcr_get_clipped) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_Has the cascade's CIC clipped its input since the last reset?_  |
 |  double | [**dp\_ddcr\_get\_group\_delay**](#function-dp_ddcr_get_group_delay) (const [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* s) <br>_The DDCR's group delay, in its INPUT samples._  |
@@ -204,6 +205,43 @@ Do not initialise directly; use [**dp\_ddcr\_create()**](ddcr__core_8h.md#functi
 <hr>
 ## Public Functions Documentation
 
+
+
+
+### function dp\_ddcr\_consumed 
+
+_Whether the last block call took its whole block._ 
+```C++
+size_t dp_ddcr_consumed (
+    const dp_ddcr_state_t * s
+) 
+```
+
+
+
+Answers for the last [**dp\_ddcr\_execute()**](ddcr__core_8h.md#function-dp_ddcr_execute) or [**dp\_ddcr\_execute\_ctrl()**](ddcr__core_8h.md#function-dp_ddcr_execute_ctrl), as [**dp\_RateConverter\_consumed()**](RateConverter__core_8h.md#function-dp_rateconverter_consumed) does. A sample the halfband holds for its pair is taken. 0 means that input or outputs of the block were lost: call [**dp\_ddcr\_reset()**](ddcr__core_8h.md#function-dp_ddcr_reset) before going on.
+
+
+
+
+**Parameters:**
+
+
+* `s` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The block's length when nothing of it was lost, else 0. 
+
+
+
+
+
+        
+
+<hr>
 
 
 
@@ -830,27 +868,29 @@ Number of terminal outputs written.
 
 ### function dp\_ddcr\_execute\_max\_out 
 
-_Upper bound on one execute call's output, or 0 to let the caller size it from the input block (a decimator never exceeds its input)._ 
+_Maximum output samples one execute() of x\_len inputs can produce._ 
 ```C++
 size_t dp_ddcr_execute_max_out (
-    dp_ddcr_state_t * s
+    dp_ddcr_state_t * s,
+    size_t x_len
 ) 
 ```
 
 
 
-
+What the cascade answers for the halfband's half of the block, [**dp\_RateConverter\_execute\_max\_out()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_max_out). It can be more than the block: one sample can complete a CIC's sum, and a resampler behind it then gives two. A buffer sized once serves every block up to that length. On a matched Ddcr, ask again after a steered call: it can leave a sample whose output the next block gives. 
 
 **Parameters:**
 
 
-* `s` Unused. 
+* `s` Must be non-NULL. 
+* `x_len` Real input samples the matching execute() call sees. 
 
 
 
 **Returns:**
 
-Always 0: size `out` from the input block length. 
+Room for that call's output, in samples; 0 for 0. 
 
 
 

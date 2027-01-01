@@ -66,14 +66,23 @@ DdcrObj_init (DdcrObject *self, PyObject *args, PyObject *kwds)
 }
 
 static PyObject *
-DdcrObj_execute_max_out (DdcrObject *self, PyObject *Py_UNUSED (ignored))
+DdcrObj_execute_max_out (DdcrObject *self, PyObject *args)
 {
   if (!self->handle)
     {
       PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
       return NULL;
     }
-  return PyLong_FromSize_t (dp_ddcr_execute_max_out (self->handle));
+  Py_ssize_t x_len = 0;
+  if (!PyArg_ParseTuple (args, "n", &x_len))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
+      return NULL;
+    }
+  return PyLong_FromSize_t (
+      dp_ddcr_execute_max_out (self->handle, (size_t)x_len));
 }
 
 static PyObject *
@@ -129,10 +138,9 @@ DdcrObj_execute (DdcrObject *self, PyObject *args, PyObject *kwds)
           PyErr_SetString (PyExc_RuntimeError, "Ddcr is closed");
           return NULL;
         }
-      size_t _omax    = dp_ddcr_execute_max_out (self->handle);
-      size_t _min_cap = _omax > (size_t)PyArray_SIZE (x_arr)
-                            ? _omax
-                            : ((size_t)PyArray_SIZE (x_arr));
+      size_t _omax    = dp_ddcr_execute_max_out (self->handle,
+                                                 (size_t)PyArray_SIZE (x_arr));
+      size_t _min_cap = _omax;
       if (_cap < _min_cap)
         {
           PyErr_Format (PyExc_ValueError, "out has %zu elements, need >= %zu",
@@ -165,7 +173,23 @@ DdcrObj_execute (DdcrObject *self, PyObject *args, PyObject *kwds)
           Py_DECREF (x_arr);
           return NULL;
         }
+      size_t _given = (size_t)PyArray_SIZE (x_arr);
+      size_t _took  = dp_ddcr_consumed (_jm_h);
       Py_DECREF (x_arr);
+      if (_took < _given)
+        {
+          Py_DECREF (out_arr);
+          PyErr_Format (
+              PyExc_RuntimeError,
+              "Ddcr.execute: some of the %zu input samples were not "
+              "processed, "
+              "because the output was full or memory ran out. This "
+              "block's output is lost. Call reset() before you go on. "
+              "Unless memory ran out, please report this: it is a fault "
+              "in the library, not in your program.",
+              _given);
+          return NULL;
+        }
       if ((size_t)(n_out) > (size_t)(_cap))
         {
           Py_DECREF (out_arr);
@@ -199,9 +223,9 @@ DdcrObj_execute (DdcrObject *self, PyObject *args, PyObject *kwds)
       return NULL;
     }
   size_t _need = (size_t)PyArray_SIZE (x_arr);
-  size_t _cap  = dp_ddcr_execute_max_out (self->handle);
-  if (!_cap || _cap < _need)
-    _cap = _need;
+  size_t _cap
+      = dp_ddcr_execute_max_out (self->handle, (size_t)PyArray_SIZE (x_arr));
+  (void)_need;
   size_t _adim_need = (size_t)(_cap);
   if (_adim_need > (size_t)NPY_MAX_INTP)
     {
@@ -242,7 +266,22 @@ DdcrObj_execute (DdcrObject *self, PyObject *args, PyObject *kwds)
       Py_DECREF (x_arr);
       return NULL;
     }
+  size_t _given = (size_t)PyArray_SIZE (x_arr);
+  size_t _took  = dp_ddcr_consumed (_jm_h);
   Py_DECREF (x_arr);
+  if (_took < _given)
+    {
+      Py_DECREF (arr0);
+      PyErr_Format (
+          PyExc_RuntimeError,
+          "Ddcr.execute: some of the %zu input samples were not processed, "
+          "because the output was full or memory ran out. This "
+          "block's output is lost. Call reset() before you go on. "
+          "Unless memory ran out, please report this: it is a fault "
+          "in the library, not in your program.",
+          _given);
+      return NULL;
+    }
   if ((size_t)(n_out) > (size_t)(_cap))
     {
       Py_DECREF (arr0);
@@ -358,7 +397,23 @@ DdcrObj_execute_ctrl (DdcrObject *self, PyObject *args, PyObject *kwds)
           Py_DECREF (x_arr);
           return NULL;
         }
+      size_t _given = (size_t)PyArray_SIZE (x_arr);
+      size_t _took  = dp_ddcr_consumed (_jm_h);
       Py_DECREF (x_arr);
+      if (_took < _given)
+        {
+          Py_DECREF (out_arr);
+          PyErr_Format (
+              PyExc_RuntimeError,
+              "Ddcr.execute_ctrl: some of the %zu input samples were not "
+              "processed, "
+              "because the output was full or memory ran out. This "
+              "block's output is lost. Call reset() before you go on. "
+              "Unless memory ran out, please report this: it is a fault "
+              "in the library, not in your program.",
+              _given);
+          return NULL;
+        }
       if ((size_t)(n_out) > (size_t)(_cap))
         {
           Py_DECREF (out_arr);
@@ -436,7 +491,22 @@ DdcrObj_execute_ctrl (DdcrObject *self, PyObject *args, PyObject *kwds)
       Py_DECREF (x_arr);
       return NULL;
     }
+  size_t _given = (size_t)PyArray_SIZE (x_arr);
+  size_t _took  = dp_ddcr_consumed (_jm_h);
   Py_DECREF (x_arr);
+  if (_took < _given)
+    {
+      Py_DECREF (arr0);
+      PyErr_Format (PyExc_RuntimeError,
+                    "Ddcr.execute_ctrl: some of the %zu input samples were "
+                    "not processed, "
+                    "because the output was full or memory ran out. This "
+                    "block's output is lost. Call reset() before you go on. "
+                    "Unless memory ran out, please report this: it is a fault "
+                    "in the library, not in your program.",
+                    _given);
+      return NULL;
+    }
   if ((size_t)(n_out) > (size_t)(_cap))
     {
       Py_DECREF (arr0);
@@ -963,16 +1033,27 @@ static PyMethodDef DdcrObj_methods[] = {
     "dtype('complex64')\n"
     ">>> round(float(abs(y[500])), 2)   # analytic signal of a unit cosine\n"
     "1.0\n" },
-  { "execute_max_out", (PyCFunction)DdcrObj_execute_max_out, METH_NOARGS,
-    "execute_max_out() -> int\n"
+  { "execute_max_out", (PyCFunction)DdcrObj_execute_max_out, METH_VARARGS,
+    "execute_max_out(x_len) -> int\n"
     "\n"
-    "Upper bound on one execute call's output, or 0 to let the caller\n"
-    "size it from the input block (a decimator never exceeds its input).\n"
+    "Maximum output samples one execute() of x_len inputs can produce.\n"
+    "\n"
+    "What the cascade answers for the halfband's half of the block,\n"
+    "dp_RateConverter_execute_max_out(). It can be more than the block: one\n"
+    "sample can complete a CIC's sum, and a resampler behind it then gives\n"
+    "two. A buffer sized once serves every block up to that length. On a\n"
+    "matched Ddcr, ask again after a steered call: it can leave a sample\n"
+    "whose output the next block gives.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "x_len : int\n"
+    "    Real input samples the matching execute() call sees.\n"
     "\n"
     "Returns\n"
     "-------\n"
     "int\n"
-    "    Always 0: size out from the input block length.\n" },
+    "    Room for that call's output, in samples; 0 for 0.\n" },
   { "execute_ctrl", (PyCFunction)(void *)DdcrObj_execute_ctrl,
     METH_VARARGS | METH_KEYWORDS,
     "execute_ctrl(x, rate_ctrl, freq_ctrl, out) -> ndarray\n"

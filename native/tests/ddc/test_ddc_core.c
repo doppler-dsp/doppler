@@ -12,6 +12,7 @@
 #include "doppler/lo/lo_core.h"
 #include "doppler/resample/resample_core.h"
 #include "dp_chunk_inv.h"
+#include "dp_consumed_test.h"
 #include "dp_mf_test.h"
 #include "dp_rng_test.h"
 #include "dp_round_test.h"
@@ -1090,6 +1091,41 @@ test_a_steered_block_comes_out_whole (void)
   return 0;
 }
 
+static size_t
+consumed_ctrl (dp_ddc_state_t *s, const float _Complex *in, size_t n,
+               float _Complex *out, size_t max_out)
+{
+  return dp_ddc_execute_ctrl (s, in, n, 0.0, 0.0, out, max_out);
+}
+/* `_consumed()` against room and memory. Sabotage: leave out either
+   `s->consumed = 0`, or do not take the cascade's answer. */
+#define CONSUMED_CREATE(rate) dp_ddc_create (0.1, rate, 0)
+#define CONSUMED_FORGET(s) ((s)->rc->buf_cap = 0)
+DP_CONSUMED_TEST (test_consumed_says_what_was_lost, dp_ddc, float _Complex,
+                  CONSUMED_CREATE, dp_ddc_execute, consumed_ctrl,
+                  CONSUMED_FORGET, 2, 0.0625, 2.0, 0.3, 0.05, 0.5)
+
+static dp_ddc_state_t *
+twin_create (double rate, int matched)
+{
+  if (matched)
+    return dp_ddc_create_matched (0.1, rate, DP_RC_PULSE_RRC, 0.35, 8, 4.0,
+                                  256);
+  return dp_ddc_create (0.1, rate, 0);
+}
+static size_t
+twin_ctrl (dp_ddc_state_t *s, const float _Complex *in, size_t n, double ctrl,
+           float _Complex *out, size_t max_out)
+{
+  return dp_ddc_execute_ctrl (s, in, n, ctrl, 0.0, out, max_out);
+}
+/* `_consumed()` against a twin. Sabotage, in RateConverter_core.c: 0 for
+   `owes`, or 1 for `fits`. */
+DP_CONSUMED_TWIN_TEST (test_consumed_against_a_twin, dp_ddc, float _Complex,
+                       twin_create, dp_ddc_execute, twin_ctrl,
+                       dp_ddc_execute_max_out, dp_ddc_execute_ctrl_max_out,
+                       0.0625, 1.4, 0.02, 2.7)
+
 int
 main (void)
 {
@@ -1103,6 +1139,8 @@ main (void)
   test_state_roundtrip ();
   DP_CHECK (test_telemetry_changes_nothing () == 0);
   test_flavors_and_invalid_params ();
+  test_consumed_says_what_was_lost ();
+  test_consumed_against_a_twin ();
   test_freq_port_is_the_lo_axis ();
   test_push_equals_block ();
   test_matched_recovers_symbols ();

@@ -487,7 +487,9 @@ element that is not a bit is refused, not masked.
 so it works on a real capture, and unlike a self-referenced EVM or a blind M2M4
 it still catches a false lock — a rotated constellation fails the check rather
 than looking clean. Paired with [`FrameMeter`][doppler.ber.FrameMeter], that is a frame
-error rate measured on a signal nobody knows the contents of:
+error rate measured on a signal nobody knows the contents of. This is for frames
+already cut out; in a stream of bits,
+[`FrameReader`](../reading-frames.md) finds, checks and counts them:
 
 ```python
 import numpy as np

@@ -14,7 +14,8 @@ a row of data and not another copy of a loop. It is a C header with no
 library to link, for C callers; there is no Python class. The frame builders
 use it (the 802.11 FCS in [`wlan`](wlan.md) is CRC-32/ISO-HDLC over the MPDU's
 octets), and a caller with a field that carries a CRC states the model and
-calls the same function.
+calls the same function. To check the frames a receiver gives you,
+[describe the frame and let `FrameReader` read it](reading-frames.md).
 
 A CRC model is six numbers in `dp_crc_t`: the register `width` in bits, the
 generator polynomial `poly` (normal form, without the top term), the initial

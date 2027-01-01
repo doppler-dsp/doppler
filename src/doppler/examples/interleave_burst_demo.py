@@ -40,6 +40,7 @@ from doppler.coding import Deinterleaver, Interleaver, ReedSolomon
 N_CW = 5  # codewords interleaved — one per row
 rs = ReedSolomon(nroots=32)  # RS(255,223), corrects E = 16 symbols
 E = rs.e
+TRIALS = 12  # bursts tried at each length
 
 # One codeword per row, so `cols` is the codeword length in octets.
 tx = Interleaver(rows=N_CW, cols=rs.n, unit_bits=8)
@@ -97,13 +98,13 @@ def frame_error(burst_octets, at, interleaved, seed=7):
     return False
 
 
-def fer(burst_octets, interleaved, trials=12):
+def failed(burst_octets, interleaved):
+    """How many of ``TRIALS`` bursts, each at its own place, break a frame."""
     total = rs.n * N_CW
-    bad = sum(
+    return sum(
         frame_error(burst_octets, (t * 37) % total, interleaved, seed=t + 1)
-        for t in range(trials)
+        for t in range(TRIALS)
     )
-    return bad / trials
 
 
 def main():
@@ -116,28 +117,29 @@ def main():
     print(
         f"  corrigible burst: E={E} octets bare, E*rows={bound} interleaved\n"
     )
-    print("  burst   FER(bare)   FER(interleaved)")
+    print(f"  frames that failed, of {TRIALS}")
+    print("  burst   bare   interleaved")
 
     rows = {}
     for b in (E, E + 1, bound, bound + 1):
-        rows[b] = (fer(b, False), fer(b, True))
-        print(f"  {b:5d}   {rows[b][0]:9.3f}   {rows[b][1]:16.3f}")
+        rows[b] = (failed(b, False), failed(b, True))
+        print(f"  {b:5d}   {rows[b][0]:4d}   {rows[b][1]:11d}")
 
     # 1. the control — within E, both correct, so a difference above E is
     #    the interleaver and not a code that was already failing
-    assert rows[E] == (0.0, 0.0), rows[E]
+    assert rows[E] == (0, 0), rows[E]
 
     # 2. past E the bare code breaks and the interleaver rescues it, at E+1
-    #    and all the way to the bound. Not 1.0 at E+1: a burst straddling a
-    #    codeword boundary splits into two runs of at most E, and both
-    #    correct — physical, not noise.
-    assert rows[E + 1][0] > 0.5, rows[E + 1]
-    assert rows[E + 1][1] == 0.0, rows[E + 1]
-    assert rows[bound][0] == 1.0, rows[bound]
-    assert rows[bound][1] == 0.0, rows[bound]
+    #    and all the way to the bound. Not all need fail at E+1: a burst
+    #    straddling a codeword boundary splits into two runs of at most E,
+    #    and both correct — physical, not noise.
+    assert rows[E + 1][0] > TRIALS / 2, rows[E + 1]
+    assert rows[E + 1][1] == 0, rows[E + 1]
+    assert rows[bound][0] == TRIALS, rows[bound]
+    assert rows[bound][1] == 0, rows[bound]
 
     # 3. and it stops exactly where the arithmetic says
-    assert rows[bound + 1][1] == 1.0, rows[bound + 1]
+    assert rows[bound + 1][1] == TRIALS, rows[bound + 1]
 
     # 4. and the geometry is a link parameter, not a local choice. Nothing
     #    on the wire carries it and nothing checks it: a receiver holding

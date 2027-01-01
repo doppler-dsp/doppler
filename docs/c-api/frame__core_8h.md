@@ -1147,7 +1147,7 @@ size_t dp_frame_deframe (
 The receive counterpart of building one, and the layer a receiver stops short of: `DsssBurstReceiver` and friends hand back hard and soft decisions for a frame's symbols and make no claim about what they mean, because knowing that needs a description — this one (doppler#1022).
 
 
-Returns the frame with every reversible stage undone, in place order: a randomiser XORed back, an outer code's repairs APPLIED, a CRC checked. The payload is then a slice, at [**dp\_frame\_field\_off**](frame__core_8h.md#function-dp_frame_field_off) of the payload field — which is the caller's arithmetic because a description does not privilege one field over another.
+Returns the frame with every reversible stage undone, in place order: a randomiser XORed back, an outer code's repairs APPLIED, a CRC checked. Take a field out of it by name with [**dp\_frame\_read\_field\_bits()**](frame__core_8h.md#function-dp_frame_read_field_bits): a description does not privilege one field over another, so this returns them all.
 
 
 The verdict comes back as read-backs (`ok`, `units`, `checked`, `symbols`), not as a return value, since the return is the bits. Read them exactly as [**dp\_frame\_check\_t**](structdp__frame__check__t.md)'s, including the distinction that matters most: `units == 0` says nothing in the description verifies the frame, which is a different fact from a check that failed.
@@ -1182,10 +1182,9 @@ Bits written — the frame's length — or 0 if the description is empty or eith
 >>> got = np.asarray(f.deframe(rx))
 >>> f.rx_ok, f.rx_units, f.rx_checked  # one CRC, and it passed
 (1, 1, 1)
->>> off = f.field_off(f.field_index("payload"))   # a SLICE
->>> bool(np.array_equal(got[off:off + 16], payload))
+>>> bool(np.array_equal(f.read_field_bits(got, "payload"), payload))
 True
->>> rx[off] ^= 1                       # one bit flipped in flight
+>>> rx[f.field_off(f.field_index("payload"))] ^= 1  # one bit, in flight
 >>> _ = f.deframe(rx)
 >>> f.rx_ok, f.rx_units                # the check notices
 (0, 1)

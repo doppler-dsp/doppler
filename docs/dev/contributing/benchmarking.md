@@ -20,6 +20,7 @@ Which target answers which question:
 | where did a pass's time go        | [the timing record](#where-the-time-in-a-pass-went)               |
 | does a row answer at two floors   | [`make bench-levels`](#levels-the-rows-that-answer-at-two-floors) |
 | what does watching an object cost | `validate_dp_tlm_cost`, below                                     |
+| what does a short call cost       | `validate_resample_call_length`, below                            |
 
 `native/validation/dp_tlm_cost.c` prints
 [the guide's table](../../guide/telemetry.md#cost): every object that reports,
@@ -27,6 +28,11 @@ unwatched and at each decimation and cadence, taking turns in one process. Run
 it after a change to `dp_tlm` or to an object's rows, and copy the table. It
 gives no verdict on a commit. Whether an object got slower, watched or not, is
 `make bench-ab`'s to say, on the object's own rows.
+
+`native/validation/resample_call_length.c` prints what the half-band decimators
+and the interpolator cost an input sample for calls of 1 to 4,096 samples. The
+rows of `make bench` are long calls only. Run it after a change to their delay
+lines.
 
 ______________________________________________________________________
 

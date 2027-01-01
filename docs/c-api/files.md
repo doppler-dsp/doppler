@@ -200,6 +200,7 @@ Here is a list of all files with brief descriptions:
                 * **file** [**gold\_core.h**](gold__core_8h.md) _Gold code component API._     
             * **dir** [**hbdecim**](dir_29792a392a590bbead7fbef545faea73.md)     
                 * **file** [**hbdecim\_core.h**](hbdecim__core_8h.md) _Halfband 2:1 decimator for CF32 IQ samples._     
+                * **file** [**hbdecim\_private.h**](hbdecim__private_8h.md) _The delay lines of the two half-band decimators, written once._     
                 * **file** [**hbdecim\_r2c\_core.h**](hbdecim__r2c__core_8h.md) _Real-to-complex halfband 2:1 decimator (Architecture D2)._     
             * **dir** [**hbdecim\_q15**](dir_0dbd0f8cb615d6b620ef5cfddeb71b4a.md)     
                 * **file** [**hbdecim\_q15\_core.h**](hbdecim__q15__core_8h.md) _Fixed-point halfband 2:1 decimator for interleaved IQ int16 samples._     

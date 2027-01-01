@@ -84,6 +84,13 @@ size_t dp__RateConverter_execute_ctrl_push_pos (dp_RateConverter_state_t *s,
                                                 float _Complex *out,
                                                 double *pos, size_t max_out);
 
+int dp__RateConverter_run_ahead (dp_RateConverter_state_t *s,
+                                 const float _Complex **x, size_t *n);
+
+size_t dp__RateConverter_last_push (dp_RateConverter_state_t *s,
+                                    float _Complex v, double ctrl,
+                                    float _Complex *out, size_t max_out);
+
 double dp__RateConverter_pre_decim (const dp_RateConverter_state_t *s);
 
 static inline double

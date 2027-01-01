@@ -8,33 +8,19 @@
  */
 #include "doppler/hbdecim/hbdecim_core.h"
 
+#include "doppler/dp_one_body_private.h"
+#include "doppler/hbdecim/hbdecim_private.h"
+
 #include <string.h>
-
-/* ================================================================== */
-/* Delay-line helpers (dual-write circular buffers)                   */
-/* ================================================================== */
-
-static inline void
-dl_push_even (dp_hbdecim_state_t *r, float _Complex x)
-{
-  r->even_head                            = (r->even_head - 1) & r->even_mask;
-  r->even_buf[r->even_head]               = x;
-  r->even_buf[r->even_head + r->even_cap] = x;
-}
-
-static inline void
-dl_push_odd (dp_hbdecim_state_t *r, float _Complex x)
-{
-  r->odd_head                           = (r->odd_head - 1) & r->even_mask;
-  r->odd_buf[r->odd_head]               = x;
-  r->odd_buf[r->odd_head + r->even_cap] = x;
-}
 
 /* ================================================================== */
 /* Per-output sample: symmetric FIR + pure-delay branch               */
 /* ================================================================== */
 
-static inline float _Complex compute_output (const dp_hbdecim_state_t *r)
+/* One output from the newest even sample at e and the newest odd one at o. */
+static inline float _Complex output_at (const dp_hbdecim_state_t *r,
+                                        const float _Complex     *e,
+                                        const float _Complex     *o)
 {
   const float *h    = r->h;
   size_t       N    = r->num_taps;
@@ -47,14 +33,12 @@ static inline float _Complex compute_output (const dp_hbdecim_state_t *r)
        * Delay: 0.5 × odd_dl[centre].  The 0.5 factor is baked into
        * h[] at create time for the FIR branch; the delay tap
        * carries the explicit 0.5 from the polyphase identity.      */
-      const float _Complex *e = &r->even_buf[r->even_head];
       for (size_t k = 0; k < half; k++)
         {
           float hk = h[k];
           si += hk * (crealf (e[k]) + crealf (e[N - 1 - k]));
           sq += hk * (cimagf (e[k]) + cimagf (e[N - 1 - k]));
         }
-      const float _Complex *o = &r->odd_buf[r->odd_head];
       si += 0.5f * crealf (o[r->centre]);
       sq += 0.5f * cimagf (o[r->centre]);
     }
@@ -63,20 +47,35 @@ static inline float _Complex compute_output (const dp_hbdecim_state_t *r)
       /* N odd: FIR on odd_dl at offset +1 (polyphase identity:
        * x[2m-2k-1] = odd_dl[k+1] after the push).  Delay from
        * even_dl[centre].  See hbdecim.c for the derivation.       */
-      const float _Complex *o = &r->odd_buf[r->odd_head];
       for (size_t k = 0; k < half; k++)
         {
           float hk = h[k];
           si += hk * (crealf (o[k + 1]) + crealf (o[N - 1 - k]));
           sq += hk * (cimagf (o[k + 1]) + cimagf (o[N - 1 - k]));
         }
-      const float _Complex *e = &r->even_buf[r->even_head];
       si += 0.5f * crealf (e[r->centre]);
       sq += 0.5f * cimagf (e[r->centre]);
     }
 
   return CMPLXF (si, sq);
 }
+
+/* c outputs, the newest samples of output i at e + c - 1 - i and its like in
+   o. One compiled body, for long calls and short ones alike, and one that
+   calls nothing: inlined beside the copies of hb_run(), gcc 16 keeps
+   output_at()'s 0.5 on the stack across them, saves its 8 bytes and reads back
+   16. The spare lanes hold whatever was there, and when that is a denormal
+   every multiply takes a microcode assist (63 taps, x86-64-v2, Zen 5: 11.5 ns
+   an input sample against 3.6; doppler#4298). */
+static DP_ONE_BODY void
+out_run (const dp_hbdecim_state_t *r, const float _Complex *e,
+         const float _Complex *o, size_t c, float _Complex *out)
+{
+  for (size_t i = 0; i < c; i++)
+    out[i] = output_at (r, e + c - 1 - i, o + c - 1 - i);
+}
+
+DP_HB_DELAY_LINES (hb, dp_hbdecim_state_t, float _Complex, out_run)
 
 /* ================================================================== */
 /* Lifecycle                                                           */
@@ -221,7 +220,7 @@ dp_hbdecim_get_rate (const dp_hbdecim_state_t *r)
 double
 dp_hbdecim_dc_gain (const dp_hbdecim_state_t *r)
 {
-  /* Mirrors compute_output() with every input sample equal to 1: each of the
+  /* Mirrors output_at() with every input sample equal to 1: each of the
      num_taps/2 stored coefficients is applied to a symmetric PAIR, and the
      delay branch contributes its explicit 0.5. */
   double sum = 0.0;
@@ -261,21 +260,17 @@ dp_hbdecim_execute (dp_hbdecim_state_t *r, const float _Complex *in,
    * this block, then resume normal pair processing.               */
   if (r->has_pending && oi < max_out)
     {
-      dl_push_even (r, r->pending);
-      dl_push_odd (r, in[xi++]);
-      out[oi++]      = compute_output (r);
+      hb_pair (r, r->pending, in[xi++], &out[oi++]);
       r->has_pending = 0;
       r->pending     = 0; /* consumed: the blob carries no stale sample */
     }
 
-  /* Process complete (even, odd) pairs */
-  while (xi + 1 < num_in && oi < max_out)
-    {
-      dl_push_even (r, in[xi]);
-      dl_push_odd (r, in[xi + 1]);
-      xi += 2;
-      out[oi++] = compute_output (r);
-    }
+  /* The complete (even, odd) pairs. */
+  size_t n = (num_in - xi) / 2;
+  n        = n < max_out - oi ? n : max_out - oi;
+  hb_pairs (r, in + xi, n, out + oi);
+  xi += 2 * n;
+  oi += n;
 
   /* Hold a trailing even sample only when it is the LAST input: with the
      output full and pairs still waiting, stop at the pair boundary instead,

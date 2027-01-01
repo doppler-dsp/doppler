@@ -116,3 +116,4 @@ validate_lo_mix_down                     0.1  # NEW (#3971): CI sweep job on 664
 validate_wfm_field_explore               0.1
 validate_wfmgen_certify                  0.1
 validate_frame_reader_rates              0.5  # NEW (#4214): an estimate, 0.5 s on an x86-64 development machine; 300 lost frames a point at 4 to 6 dB, and noise for 300 false starts of each marker
+validate_resample_call_length            0.1  # NEW (#4295): an estimate; one pass of 4,096 samples at ten call lengths, three filters, three objects

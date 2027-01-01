@@ -63,7 +63,9 @@ _A matched RateConverter's sizing internals: the lone-symbol eye and the outputs
 |  double | [**dp\_RateConverter\_get\_lone\_eye**](#function-dp_rateconverter_get_lone_eye) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>[_**dp\_RateConverter\_get\_data\_eye()**_](RateConverter__core_8h.md#function-dp_rateconverter_get_data_eye) _for a lone symbol: the same sum with no neighbor._ |
 |  int | [**dp\_RateConverter\_output\_model**](#function-dp_rateconverter_output_model) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, size\_t n\_out, const double \* at, const int \* deriv, double phase, int n0, size\_t n\_sym, double \* resp, double \* cov, uint32\_t \* arm, double \* es) <br>_The converter's outputs as a linear map of the symbols and the noise, from its tables: what a timing detector's statistics are computed from (docs/design/ratesync-timing.md, 9.4)._  |
 |  size\_t | [**dp\_\_RateConverter\_execute\_ctrl\_push\_pos**](#function-dp__rateconverter_execute_ctrl_push_pos) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, float \_Complex x, double ctrl, float \_Complex \* out, double \* pos, size\_t max\_out) <br>[_**dp\_RateConverter\_execute\_ctrl\_push\_tap()**_](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_tap) _with no taps, also returning where each output sits on the terminal stage's input._ |
+|  size\_t | [**dp\_\_RateConverter\_last\_push**](#function-dp__rateconverter_last_push) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, float \_Complex v, double ctrl, float \_Complex \* out, size\_t max\_out) <br>_One sample of_ [_**dp\_\_RateConverter\_run\_ahead()**_](RateConverter__private_8h.md#function-dp__rateconverter_run_ahead) _'s through the AGC and the last stage._ |
 |  double | [**dp\_\_RateConverter\_pre\_decim**](#function-dp__rateconverter_pre_decim) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s) <br>_The converter inputs one terminal-stage input stands for: the decimation of the integer stages ahead of the terminal resampler, or of the whole plan when it has no fractional tail._  |
+|  int | [**dp\_\_RateConverter\_run\_ahead**](#function-dp__rateconverter_run_ahead) ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, const float \_Complex \*\* x, size\_t \* n) <br>_The stages ahead of the last one, on a block._  |
 |  void | [**dp\_rc\_reader\_close**](#function-dp_rc_reader_close) ([**dp\_rc\_reader\_t**](structdp__rc__reader__t.md) \* r) <br>_Release what a reader holds and zero it. A NULL, zeroed or closed reader is a no-op; closing twice is safe._  |
 |  int | [**dp\_rc\_reader\_open**](#function-dp_rc_reader_open) (const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* s, int with\_noise, [**dp\_rc\_reader\_t**](structdp__rc__reader__t.md) \* r) <br>_Open a reader on a matched converter with derivative tables._  |
 |  int | [**dp\_rc\_reader\_output\_model**](#function-dp_rc_reader_output_model) (const [**dp\_rc\_reader\_t**](structdp__rc__reader__t.md) \* r, size\_t n\_out, const double \* at, const int \* deriv, double phase, int n0, size\_t n\_sym, double \* resp, double \* cov, uint32\_t \* arm, double \* es) <br>[_**dp\_RateConverter\_output\_model()**_](RateConverter__private_8h.md#function-dp_rateconverter_output_model) _from an open reader._ |
@@ -260,6 +262,48 @@ Number of outputs written.
 
 
 
+### function dp\_\_RateConverter\_last\_push 
+
+_One sample of_ [_**dp\_\_RateConverter\_run\_ahead()**_](RateConverter__private_8h.md#function-dp__rateconverter_run_ahead) _'s through the AGC and the last stage._
+```C++
+size_t dp__RateConverter_last_push (
+    dp_RateConverter_state_t * s,
+    float _Complex v,
+    double ctrl,
+    float _Complex * out,
+    size_t max_out
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` State. Must be non-NULL, its last stage a resampler. 
+* `v` The sample. 
+* `ctrl` As [**dp\_RateConverter\_execute\_ctrl\_push\_tap()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push_tap). 
+* `out` Outputs. 
+* `max_out` Capacity of `out`. 
+
+
+
+**Returns:**
+
+Number of outputs written. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_\_RateConverter\_pre\_decim 
 
 _The converter inputs one terminal-stage input stands for: the decimation of the integer stages ahead of the terminal resampler, or of the whole plan when it has no fractional tail._ 
@@ -283,6 +327,47 @@ double dp__RateConverter_pre_decim (
 **Returns:**
 
 The decimation, &gt;= 1. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_RateConverter\_run\_ahead 
+
+_The stages ahead of the last one, on a block._ 
+```C++
+int dp__RateConverter_run_ahead (
+    dp_RateConverter_state_t * s,
+    const float _Complex ** x,
+    size_t * n
+) 
+```
+
+
+
+With [**dp\_\_RateConverter\_last\_push()**](RateConverter__private_8h.md#function-dp__rateconverter_last_push) on each sample this leaves, in order, it is [**dp\_RateConverter\_execute\_ctrl\_push()**](RateConverter__core_8h.md#function-dp_rateconverter_execute_ctrl_push) on each input, output and state, for a loop that steers the last stage by what came out of it: the control reaches no stage ahead. One sample is left on every D-th input since create or reset (D is [**dp\_\_RateConverter\_pre\_decim()**](RateConverter__private_8h.md#function-dp__rateconverter_pre_decim)).
+
+
+
+
+**Parameters:**
+
+
+* `s` State. Must be non-NULL, its last stage a resampler. 
+* `x` In: the samples. Out: what was left of them, in place when no stage is ahead, else in a buffer of the converter's, good until its next call on a block. 
+* `n` In: how many. Out: how many were left. 
+
+
+
+**Returns:**
+
+1, or 0 with nothing run when memory is refused. 
 
 
 

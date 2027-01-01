@@ -57,9 +57,11 @@ class Reader:
     samples have been read, and the sample count, which is known from a
     finished BLUE file's header or once the end has been read. Two files can't
     come through one pipe, so a detached BLUE header is refused, and no sidecar
-    is looked for. BLUE keywords that stand behind the samples are not read.
-    Opening from Python holds the interpreter: a sender that is a thread of the
-    same program has to have sent 512 bytes before.
+    is looked for. BLUE keywords that stand behind the samples are not read,
+    not at the end either. Opening from Python holds the interpreter: a sender
+    that is a thread of the same program has to have written its first 512
+    bytes before, or closed; to have been started is not enough. One reader is
+    for one thread at a time.
 
     Parameters
     ----------
@@ -158,6 +160,11 @@ class Reader:
         begins with what had come. `ending` then says why a read came back
         empty.
 
+        A pipe that can't be read, and a line of CSV in it that is no sample,
+        are not its end: the samples before them come first, and the next call
+        refuses. A last line that the end cut off counts as
+        ::dp_wfm_reader_get_trailing_bytes.
+
         Parameters
         ----------
         count : int
@@ -171,7 +178,20 @@ class Reader:
         -------
         NDArray[np.complex64]
             samples written to out, at most min(n, max_out); 0 at the end of
-            the capture (or when n or max_out is 0).
+            the capture (or when n or max_out is 0). In C `SIZE_MAX` on a
+            refusal.
+
+        Raises
+        ------
+        ValueError
+            If the C call refuses and reports ``DP_ERR_INVALID`` in
+            ``*status``. The exception message is the reason the C call gives,
+            or ``the pipe brought a line that is no sample`` when it gives
+            none.
+        OSError
+            If the C call returns ``SIZE_MAX``, its refusal value, in place of
+            a count. The exception message is the reason the C call gives, or
+            ``the pipe could not be read`` when it gives none.
 
         Examples
         --------
@@ -199,11 +219,7 @@ class Reader:
         """
 
     def read_max_out(self, n: int, /) -> int:
-        """Maximum samples one read(n) yields: n (fewer at EOF).
-
-        A reader streams, so a read of n produces at most n samples; the
-        binding sizes its buffer to this per-call bound (gh-607) and resizes
-        down to the actual count, never pre-allocating the whole capture.
+        """::dp_wfm_reader_read_max_out, of the checked form.
 
         Parameters
         ----------
@@ -213,7 +229,7 @@ class Reader:
         Returns
         -------
         int
-            n.
+            the most samples one ::dp_wfm_reader_read_checked of n gives.
         """
 
     def reset(self) -> None:
@@ -258,11 +274,11 @@ class Reader:
         closed, a stop was requested, or a bounded wait ran out.
 
         Polls the file once per interrupt slice. Data already on disk is
-        returned before any stop is honored. Only whole samples are consumed,
-        so a writer flushing mid-sample cannot desynchronize the stream. For a
-        BLUE capture the end is the writer patching `data_size` at close; raw,
-        CSV and SigMF carry no end marker, so only a stop or a bounded budget
-        ends their wait.
+        returned before any stop is honored; in a pipe it stays there for the
+        next call. Only whole samples are consumed, so a writer flushing
+        mid-sample cannot desynchronize the stream. For a BLUE capture the end
+        is the writer patching `data_size` at close; raw, CSV and SigMF carry
+        no end marker, so only a stop or a bounded budget ends their wait.
 
         A CSV capture is followed as ::dp_wfm_reader_read reads it, line by
         line, and gives the same samples (#2658). Its unit is a complete line:
@@ -272,6 +288,11 @@ class Reader:
 
         A pipe does say when it ends: when the sender closes, this returns 0
         with ending ::DP_WFM_FOLLOW_EOF, whatever the file type.
+
+        A pipe that can't be read, and a line of CSV in it that is no sample,
+        are not its end: the samples before them come first, and the next call
+        refuses. A last line that the end cut off counts as
+        ::dp_wfm_reader_get_trailing_bytes.
 
         Parameters
         ----------
@@ -287,7 +308,20 @@ class Reader:
         NDArray[np.complex64]
             samples written (at most min(n, max_out)), or 0 when the capture
             ended -- then ::dp_wfm_reader_get_ending says why. Also 0, with
-            ending ::DP_WFM_FOLLOW_NONE, if n or max_out is 0.
+            ending ::DP_WFM_FOLLOW_NONE, if n or max_out is 0. In C `SIZE_MAX`
+            on a refusal.
+
+        Raises
+        ------
+        ValueError
+            If the C call refuses and reports ``DP_ERR_INVALID`` in
+            ``*status``. The exception message is the reason the C call gives,
+            or ``the pipe brought a line that is no sample`` when it gives
+            none.
+        OSError
+            If the C call returns ``SIZE_MAX``, its refusal value, in place of
+            a count. The exception message is the reason the C call gives, or
+            ``the pipe could not be read`` when it gives none.
 
         Examples
         --------
@@ -311,11 +345,7 @@ class Reader:
         """
 
     def read_follow_max_out(self, n: int, /) -> int:
-        """Output capacity for one ::dp_wfm_reader_read_follow of n.
-
-        Returns the caller's ask, NOT what is available now: the binding sizes
-        the output before the blocking read starts, so "available now" would
-        hand the wait a zero-length buffer.
+        """::dp_wfm_reader_read_follow_max_out, of the checked form.
 
         Parameters
         ----------
@@ -501,14 +531,17 @@ class Reader:
     @follow_timeout_ms.setter
     def follow_timeout_ms(self, value: int) -> None: ...
     @property
-    def ending(self) -> Literal["none", "eof", "timeout", "interrupted"]:
+    def ending(self) -> Literal["none", "eof", "timeout", "interrupted", "error", "malformed"]:
         """Why the last `read_follow()`, or the last `read()` from a pipe, came
         back empty: `"none"` while the capture is still live, `"eof"` once the
         writer closed and said so, or the pipe ended, `"timeout"` when
         `follow_timeout_ms` ran out, `"interrupted"` after a stop, whether
-        Ctrl+C or `Interrupt.interrupt()`. The values are doppler's own return
-        codes (`DP_OK`, `DP_ERR_EOF`, `DP_ERR_TIMEOUT`, `DP_ERR_INTERRUPTED`),
-        so a C caller reads the same vocabulary every other transport uses.
+        Ctrl+C or `Interrupt.interrupt()`. After a call that raised it is
+        `"error"` where a pipe could not be read, and `"malformed"` where it
+        brought a line of CSV that is no sample. The values are doppler's own
+        return codes (`DP_OK`, `DP_ERR_EOF`, `DP_ERR_TIMEOUT`,
+        `DP_ERR_INTERRUPTED`, `DP_ERR_RECV`, `DP_ERR_INVALID`), so a C caller
+        reads the same vocabulary every other transport uses.
         """
 
     @property
@@ -671,7 +704,9 @@ class Reader:
         empty when the capture carries no extended header. Values follow the
         keyword type: a str for A, an int/float for a single-element numeric
         keyword, a list for a multi-element one. For a detached capture these
-        come from the HEADER file.
+        come from the HEADER file. From a pipe they are only those ahead of the
+        samples; what stands behind them, where `Writer` puts its own, is not
+        read, not at the end either.
         """
 
     @property

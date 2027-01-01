@@ -69,7 +69,9 @@ extern "C"
     DP_WFM_FOLLOW_NONE = 0, 
     DP_WFM_FOLLOW_EOF,     
     DP_WFM_FOLLOW_TIMEOUT, 
-    DP_WFM_FOLLOW_INTERRUPTED 
+    DP_WFM_FOLLOW_INTERRUPTED, 
+    DP_WFM_FOLLOW_ERROR, 
+    DP_WFM_FOLLOW_MALFORMED 
   } dp_wfm_follow_end_t;
 
   /* SSOT: enum=reader_stype */
@@ -113,10 +115,16 @@ dp_wfm_reader_state_t *dp_wfm_reader_create_interruptible(const char *path, int 
 
   void dp_wfm_reader_info (const dp_wfm_reader_state_t *r, dp_wfm_reader_info_t *info);
 
+size_t dp_wfm_reader_read_checked(dp_wfm_reader_state_t *state, size_t n,
+                          float _Complex *out, size_t max_out, int *status,
+                          const char **why);
+
 size_t dp_wfm_reader_read(dp_wfm_reader_state_t *state, size_t n,
                        float _Complex *out, size_t max_out);
 
 size_t dp_wfm_reader_read_max_out(dp_wfm_reader_state_t *state, size_t n);
+
+size_t dp_wfm_reader_read_checked_max_out(dp_wfm_reader_state_t *state, size_t n);
 
 size_t dp_wfm_reader_num_keywords(const dp_wfm_reader_state_t *state);
 
@@ -171,6 +179,9 @@ double dp_wfm_reader_get_fs(const dp_wfm_reader_state_t *state);
 double dp_wfm_reader_get_fc(const dp_wfm_reader_state_t *state);
 int dp_wfm_reader_get_num_samples(const dp_wfm_reader_state_t *state, size_t *out);
 size_t dp_wfm_reader_read_follow_max_out(dp_wfm_reader_state_t *state, size_t n);
+size_t dp_wfm_reader_read_follow_checked_max_out(dp_wfm_reader_state_t *state, size_t n);
+size_t dp_wfm_reader_read_follow_checked(dp_wfm_reader_state_t *state, size_t n, float _Complex *out, size_t max_out, int *status, const char **why);
+
 size_t dp_wfm_reader_read_follow(dp_wfm_reader_state_t *state, size_t n, float _Complex *out, size_t max_out);
 uint32_t dp_wfm_reader_get_follow_timeout_ms(const dp_wfm_reader_state_t *state);
 void dp_wfm_reader_set_follow_timeout_ms(dp_wfm_reader_state_t *state, uint32_t val);

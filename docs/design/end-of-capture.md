@@ -156,6 +156,8 @@ disk reader alongside the ring, whose `wait()` has no timeout either.
 | `"eof"`         | the writer closed and said so | complete      |
 | `"interrupted"` | stop requested                | may be short  |
 | `"timeout"`     | a **bounded** wait expired    | more may come |
+| `"error"`       | a pipe could not be read      | lost          |
+| `"malformed"`   | a pipe's line is no sample    | not read      |
 
 A stop ends the read whether or not the writer has closed
 ([#4269](https://github.com/doppler-dsp/doppler/issues/4269)): one Ctrl+C is
@@ -292,9 +294,17 @@ BLUE `data_size` of 0 is read as "unknown" on a pipe only. In a file it stays
 the placeholder of a capture being written, since there the same 0 is what the
 marker replaces.
 
+A pipe can also break: a read of it fails, or a line of CSV is no sample. That
+is not the end, so the next call raises, after the samples that came before,
+and `ending` is `"error"` or `"malformed"`. In C the count is 0 and `ending`
+tells, or `dp_wfm_reader_read_checked()` refuses with the reason. A last line
+or sample that the end cut off is `"eof"` with `trailing_bytes`.
+
 Everything taken from a pipe passes through one queue in the reader. A read
 that is stopped leaves there what has come, and the next one begins with it, so
-requirement 3 holds without a file to go back to. The waits are those of
+requirement 3 holds without a file to go back to. A stop comes before what the
+pipe still holds, unlike a file's rest, which the reader gives first: a sender
+that keeps sending would otherwise keep the read going. The waits are those of
 wfmgen's `--data-from-file -`, in one private header (`wfm_fd_private.h`).
 
 ______________________________________________________________________

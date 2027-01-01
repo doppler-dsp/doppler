@@ -123,7 +123,7 @@ ReaderObj_init (ReaderObject *self, PyObject *args, PyObject *kwds)
 
 /* String-enum tables — order is the C int (the [[enum]] SSOT). */
 static const char *const _enum_6_Reader_follow_end[] = {
-  "none", "eof", "timeout", "interrupted", NULL,
+  "none", "eof", "timeout", "interrupted", "error", "malformed", NULL,
 };
 
 static const char *const _enum_6_Reader_ftype[] = {
@@ -182,7 +182,7 @@ ReaderObj_read_max_out (ReaderObject *self, PyObject *args)
       return NULL;
     }
   return PyLong_FromSize_t (
-      dp_wfm_reader_read_max_out (self->handle, (size_t)n));
+      dp_wfm_reader_read_checked_max_out (self->handle, (size_t)n));
 }
 
 static PyObject *
@@ -226,7 +226,8 @@ ReaderObj_read (ReaderObject *self, PyObject *args, PyObject *kwds)
           PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
           return NULL;
         }
-      size_t _omax    = dp_wfm_reader_read_max_out (self->handle, (size_t)n);
+      size_t _omax
+          = dp_wfm_reader_read_checked_max_out (self->handle, (size_t)n);
       size_t _min_cap = _omax;
       if (_cap < _min_cap)
         {
@@ -241,6 +242,8 @@ ReaderObj_read (ReaderObject *self, PyObject *args, PyObject *kwds)
           PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
           return NULL;
         }
+      int         _status = 0;
+      const char *_why    = NULL;
       /* nogil: GIL released across the pure-C kernel. Two calls on
        * one object may run at once only if its kernel allows it; a
        * teardown waits for a running call (gh-2272). */
@@ -249,12 +252,34 @@ ReaderObj_read (ReaderObject *self, PyObject *args, PyObject *kwds)
       void           *_jm_h = self->handle;
       jm_inflight_enter (&self->_jm_inflight);
       Py_BEGIN_ALLOW_THREADS
-        n_out = dp_wfm_reader_read (_jm_h, (size_t)n, _ng0, _cap);
+        n_out = dp_wfm_reader_read_checked (_jm_h, (size_t)n, _ng0, _cap,
+                                            &_status, &_why);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
       if (PyErr_Occurred ())
         {
           Py_DECREF (out_arr);
+          return NULL;
+        }
+      if (n_out == (SIZE_MAX))
+        {
+          Py_DECREF (out_arr);
+          switch (_status)
+            {
+            case DP_ERR_INVALID:
+              if (_why)
+                PyErr_SetString (PyExc_ValueError, _why);
+              else
+                PyErr_SetString (PyExc_ValueError,
+                                 "the pipe brought a line that is no sample");
+              return NULL;
+            default:
+              break;
+            }
+          if (_why)
+            PyErr_SetString (PyExc_OSError, _why);
+          else
+            PyErr_SetString (PyExc_OSError, "the pipe could not be read");
           return NULL;
         }
       if ((size_t)(n_out) > (size_t)(_cap))
@@ -288,7 +313,7 @@ ReaderObj_read (ReaderObject *self, PyObject *args, PyObject *kwds)
       return NULL;
     }
   size_t _need = (size_t)n;
-  size_t _cap  = dp_wfm_reader_read_max_out (self->handle, (size_t)n);
+  size_t _cap  = dp_wfm_reader_read_checked_max_out (self->handle, (size_t)n);
   (void)_need;
   size_t _adim_need = (size_t)(_cap);
   if (_adim_need > (size_t)NPY_MAX_INTP)
@@ -311,6 +336,8 @@ ReaderObj_read (ReaderObject *self, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
+  int         _status = 0;
+  const char *_why    = NULL;
   /* nogil: GIL released across the pure-C kernel. Two calls on
    * one object may run at once only if its kernel allows it; a
    * teardown waits for a running call (gh-2272). */
@@ -318,12 +345,34 @@ ReaderObj_read (ReaderObject *self, PyObject *args, PyObject *kwds)
   void  *_jm_h = self->handle;
   jm_inflight_enter (&self->_jm_inflight);
   Py_BEGIN_ALLOW_THREADS
-    n_out = dp_wfm_reader_read (_jm_h, (size_t)n, _d0, _cap);
+    n_out = dp_wfm_reader_read_checked (_jm_h, (size_t)n, _d0, _cap, &_status,
+                                        &_why);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
   if (PyErr_Occurred ())
     {
       Py_DECREF (arr0);
+      return NULL;
+    }
+  if (n_out == (SIZE_MAX))
+    {
+      Py_DECREF (arr0);
+      switch (_status)
+        {
+        case DP_ERR_INVALID:
+          if (_why)
+            PyErr_SetString (PyExc_ValueError, _why);
+          else
+            PyErr_SetString (PyExc_ValueError,
+                             "the pipe brought a line that is no sample");
+          return NULL;
+        default:
+          break;
+        }
+      if (_why)
+        PyErr_SetString (PyExc_OSError, _why);
+      else
+        PyErr_SetString (PyExc_OSError, "the pipe could not be read");
       return NULL;
     }
   if ((size_t)(n_out) > (size_t)(_cap))
@@ -392,7 +441,7 @@ ReaderObj_read_follow_max_out (ReaderObject *self, PyObject *args)
       return NULL;
     }
   return PyLong_FromSize_t (
-      dp_wfm_reader_read_follow_max_out (self->handle, (size_t)n));
+      dp_wfm_reader_read_follow_checked_max_out (self->handle, (size_t)n));
 }
 
 static PyObject *
@@ -436,8 +485,8 @@ ReaderObj_read_follow (ReaderObject *self, PyObject *args, PyObject *kwds)
           PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
           return NULL;
         }
-      size_t _omax
-          = dp_wfm_reader_read_follow_max_out (self->handle, (size_t)n);
+      size_t _omax = dp_wfm_reader_read_follow_checked_max_out (self->handle,
+                                                                (size_t)n);
       size_t _min_cap = _omax;
       if (_cap < _min_cap)
         {
@@ -452,6 +501,8 @@ ReaderObj_read_follow (ReaderObject *self, PyObject *args, PyObject *kwds)
           PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
           return NULL;
         }
+      int         _status = 0;
+      const char *_why    = NULL;
       /* nogil: GIL released across the pure-C kernel. Two calls on
        * one object may run at once only if its kernel allows it; a
        * teardown waits for a running call (gh-2272). */
@@ -460,12 +511,34 @@ ReaderObj_read_follow (ReaderObject *self, PyObject *args, PyObject *kwds)
       void           *_jm_h = self->handle;
       jm_inflight_enter (&self->_jm_inflight);
       Py_BEGIN_ALLOW_THREADS
-        n_out = dp_wfm_reader_read_follow (_jm_h, (size_t)n, _ng0, _cap);
+        n_out = dp_wfm_reader_read_follow_checked (_jm_h, (size_t)n, _ng0,
+                                                   _cap, &_status, &_why);
       Py_END_ALLOW_THREADS
       jm_inflight_leave (&self->_jm_inflight);
       if (PyErr_Occurred ())
         {
           Py_DECREF (out_arr);
+          return NULL;
+        }
+      if (n_out == (SIZE_MAX))
+        {
+          Py_DECREF (out_arr);
+          switch (_status)
+            {
+            case DP_ERR_INVALID:
+              if (_why)
+                PyErr_SetString (PyExc_ValueError, _why);
+              else
+                PyErr_SetString (PyExc_ValueError,
+                                 "the pipe brought a line that is no sample");
+              return NULL;
+            default:
+              break;
+            }
+          if (_why)
+            PyErr_SetString (PyExc_OSError, _why);
+          else
+            PyErr_SetString (PyExc_OSError, "the pipe could not be read");
           return NULL;
         }
       if ((size_t)(n_out) > (size_t)(_cap))
@@ -500,7 +573,8 @@ ReaderObj_read_follow (ReaderObject *self, PyObject *args, PyObject *kwds)
       return NULL;
     }
   size_t _need = (size_t)n;
-  size_t _cap  = dp_wfm_reader_read_follow_max_out (self->handle, (size_t)n);
+  size_t _cap
+      = dp_wfm_reader_read_follow_checked_max_out (self->handle, (size_t)n);
   (void)_need;
   size_t _adim_need = (size_t)(_cap);
   if (_adim_need > (size_t)NPY_MAX_INTP)
@@ -523,6 +597,8 @@ ReaderObj_read_follow (ReaderObject *self, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "Reader is closed");
       return NULL;
     }
+  int         _status = 0;
+  const char *_why    = NULL;
   /* nogil: GIL released across the pure-C kernel. Two calls on
    * one object may run at once only if its kernel allows it; a
    * teardown waits for a running call (gh-2272). */
@@ -530,12 +606,34 @@ ReaderObj_read_follow (ReaderObject *self, PyObject *args, PyObject *kwds)
   void  *_jm_h = self->handle;
   jm_inflight_enter (&self->_jm_inflight);
   Py_BEGIN_ALLOW_THREADS
-    n_out = dp_wfm_reader_read_follow (_jm_h, (size_t)n, _d0, _cap);
+    n_out = dp_wfm_reader_read_follow_checked (_jm_h, (size_t)n, _d0, _cap,
+                                               &_status, &_why);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
   if (PyErr_Occurred ())
     {
       Py_DECREF (arr0);
+      return NULL;
+    }
+  if (n_out == (SIZE_MAX))
+    {
+      Py_DECREF (arr0);
+      switch (_status)
+        {
+        case DP_ERR_INVALID:
+          if (_why)
+            PyErr_SetString (PyExc_ValueError, _why);
+          else
+            PyErr_SetString (PyExc_ValueError,
+                             "the pipe brought a line that is no sample");
+          return NULL;
+        default:
+          break;
+        }
+      if (_why)
+        PyErr_SetString (PyExc_OSError, _why);
+      else
+        PyErr_SetString (PyExc_OSError, "the pipe could not be read");
       return NULL;
     }
   if ((size_t)(n_out) > (size_t)(_cap))
@@ -685,11 +783,11 @@ Reader_getprop_ending (ReaderObject *self, void *Py_UNUSED (closure))
       return NULL;
     }
   long _v = (long)(dp_wfm_reader_get_ending (self->handle));
-  if (_v < 0 || _v >= 4)
+  if (_v < 0 || _v >= 6)
     {
       PyErr_Format (PyExc_ValueError,
                     "ending holds out-of-range follow_end value %ld"
-                    " (valid: 0..3)",
+                    " (valid: 0..5)",
                     _v);
       return NULL;
     }
@@ -1298,9 +1396,12 @@ static PyGetSetDef Reader_getset[] = {
     "back empty: `\"none\"` while the capture is still live, `\"eof\"` once "
     "the writer closed and said so, or the pipe ended, `\"timeout\"` when "
     "`follow_timeout_ms` ran out, `\"interrupted\"` after a stop, whether "
-    "Ctrl+C or `Interrupt.interrupt()`. The values are doppler's own return "
-    "codes (`DP_OK`, `DP_ERR_EOF`, `DP_ERR_TIMEOUT`, `DP_ERR_INTERRUPTED`), "
-    "so a C caller reads the same vocabulary every other transport uses.\n",
+    "Ctrl+C or `Interrupt.interrupt()`. After a call that raised it is "
+    "`\"error\"` where a pipe could not be read, and `\"malformed\"` where it "
+    "brought a line of CSV that is no sample. The values are doppler's own "
+    "return codes (`DP_OK`, `DP_ERR_EOF`, `DP_ERR_TIMEOUT`, "
+    "`DP_ERR_INTERRUPTED`, `DP_ERR_RECV`, `DP_ERR_INVALID`), so a C caller "
+    "reads the same vocabulary every other transport uses.\n",
     NULL },
   { "file_type", (getter)Reader_getprop_file_type, NULL,
     "Which file type the capture turned out to be -- `\"raw\"`, `\"csv\"`, "
@@ -1437,7 +1538,9 @@ static PyGetSetDef Reader_getset[] = {
     "when the capture carries no extended header. Values follow the keyword "
     "type: a str for A, an int/float for a single-element numeric keyword, a "
     "list for a multi-element one. For a detached capture these come from the "
-    "HEADER file.\n",
+    "HEADER file. From a pipe they are only those ahead of the samples; what "
+    "stands behind them, where `Writer` puts its own, is not read, not at the "
+    "end either.\n",
     NULL },
   { "header", (getter)Reader_getprop_header, NULL,
     "The BLUE header control block as a {field: value} dict, under the names "
@@ -1637,6 +1740,11 @@ static PyMethodDef ReaderObj_methods[] = {
     "begins with what had come. `ending` then says why a read came back\n"
     "empty.\n"
     "\n"
+    "A pipe that can't be read, and a line of CSV in it that is no sample,\n"
+    "are not its end: the samples before them come first, and the next call\n"
+    "refuses. A last line that the end cut off counts as\n"
+    "::dp_wfm_reader_get_trailing_bytes.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "count : int\n"
@@ -1650,7 +1758,20 @@ static PyMethodDef ReaderObj_methods[] = {
     "-------\n"
     "NDArray[np.complex64]\n"
     "    samples written to out, at most min(n, max_out); 0 at the end of\n"
-    "    the capture (or when n or max_out is 0).\n"
+    "    the capture (or when n or max_out is 0). In C `SIZE_MAX` on a\n"
+    "    refusal.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call refuses and reports ``DP_ERR_INVALID`` in\n"
+    "    ``*status``. The exception message is the reason the C call gives,\n"
+    "    or ``the pipe brought a line that is no sample`` when it gives\n"
+    "    none.\n"
+    "OSError\n"
+    "    If the C call returns ``SIZE_MAX``, its refusal value, in place of\n"
+    "    a count. The exception message is the reason the C call gives, or\n"
+    "    ``the pipe could not be read`` when it gives none.\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -1678,11 +1799,7 @@ static PyMethodDef ReaderObj_methods[] = {
   { "read_max_out", (PyCFunction)ReaderObj_read_max_out, METH_VARARGS,
     "read_max_out(n) -> int\n"
     "\n"
-    "Maximum samples one read(n) yields: n (fewer at EOF).\n"
-    "\n"
-    "A reader streams, so a read of n produces at most n samples; the\n"
-    "binding sizes its buffer to this per-call bound (gh-607) and resizes\n"
-    "down to the actual count, never pre-allocating the whole capture.\n"
+    "::dp_wfm_reader_read_max_out, of the checked form.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -1692,7 +1809,7 @@ static PyMethodDef ReaderObj_methods[] = {
     "Returns\n"
     "-------\n"
     "int\n"
-    "    n.\n" },
+    "    the most samples one ::dp_wfm_reader_read_checked of n gives.\n" },
   { "reset", (PyCFunction)ReaderObj_reset, METH_NOARGS,
     "reset() -> None\n"
     "\n"
@@ -1740,11 +1857,11 @@ static PyMethodDef ReaderObj_methods[] = {
     "closed, a stop was requested, or a bounded wait ran out.\n"
     "\n"
     "Polls the file once per interrupt slice. Data already on disk is\n"
-    "returned before any stop is honored. Only whole samples are consumed,\n"
-    "so a writer flushing mid-sample cannot desynchronize the stream. For a\n"
-    "BLUE capture the end is the writer patching `data_size` at close; raw,\n"
-    "CSV and SigMF carry no end marker, so only a stop or a bounded budget\n"
-    "ends their wait.\n"
+    "returned before any stop is honored; in a pipe it stays there for the\n"
+    "next call. Only whole samples are consumed, so a writer flushing\n"
+    "mid-sample cannot desynchronize the stream. For a BLUE capture the end\n"
+    "is the writer patching `data_size` at close; raw, CSV and SigMF carry\n"
+    "no end marker, so only a stop or a bounded budget ends their wait.\n"
     "\n"
     "A CSV capture is followed as ::dp_wfm_reader_read reads it, line by\n"
     "line, and gives the same samples (#2658). Its unit is a complete line:\n"
@@ -1754,6 +1871,11 @@ static PyMethodDef ReaderObj_methods[] = {
     "\n"
     "A pipe does say when it ends: when the sender closes, this returns 0\n"
     "with ending ::DP_WFM_FOLLOW_EOF, whatever the file type.\n"
+    "\n"
+    "A pipe that can't be read, and a line of CSV in it that is no sample,\n"
+    "are not its end: the samples before them come first, and the next call\n"
+    "refuses. A last line that the end cut off counts as\n"
+    "::dp_wfm_reader_get_trailing_bytes.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -1769,7 +1891,20 @@ static PyMethodDef ReaderObj_methods[] = {
     "NDArray[np.complex64]\n"
     "    samples written (at most min(n, max_out)), or 0 when the capture\n"
     "    ended -- then ::dp_wfm_reader_get_ending says why. Also 0, with\n"
-    "    ending ::DP_WFM_FOLLOW_NONE, if n or max_out is 0.\n"
+    "    ending ::DP_WFM_FOLLOW_NONE, if n or max_out is 0. In C `SIZE_MAX`\n"
+    "    on a refusal.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call refuses and reports ``DP_ERR_INVALID`` in\n"
+    "    ``*status``. The exception message is the reason the C call gives,\n"
+    "    or ``the pipe brought a line that is no sample`` when it gives\n"
+    "    none.\n"
+    "OSError\n"
+    "    If the C call returns ``SIZE_MAX``, its refusal value, in place of\n"
+    "    a count. The exception message is the reason the C call gives, or\n"
+    "    ``the pipe could not be read`` when it gives none.\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -1795,11 +1930,7 @@ static PyMethodDef ReaderObj_methods[] = {
     METH_VARARGS,
     "read_follow_max_out(n) -> int\n"
     "\n"
-    "Output capacity for one ::dp_wfm_reader_read_follow of n.\n"
-    "\n"
-    "Returns the caller's ask, NOT what is available now: the binding sizes\n"
-    "the output before the blocking read starts, so \"available now\" would\n"
-    "hand the wait a zero-length buffer.\n"
+    "::dp_wfm_reader_read_follow_max_out, of the checked form.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -2107,10 +2238,13 @@ static PyTypeObject ReaderObjType = {
     "come through one pipe, so a detached BLUE header is refused, and no "
     "sidecar\n"
     "is looked for. BLUE keywords that stand behind the samples are not "
-    "read.\n"
-    "Opening from Python holds the interpreter: a sender that is a thread of "
-    "the\n"
-    "same program has to have sent 512 bytes before.\n"
+    "read,\n"
+    "not at the end either. Opening from Python holds the interpreter: a "
+    "sender\n"
+    "that is a thread of the same program has to have written its first 512\n"
+    "bytes before, or closed; to have been started is not enough. One reader "
+    "is\n"
+    "for one thread at a time.\n"
     "\n"
     "Parameters\n"
     "----------\n"

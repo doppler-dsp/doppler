@@ -175,7 +175,7 @@ int(* dp__fd_in_t::stop) (void);
 
 
 
-asked between two slices of a wait; may be NULL 
+asked before every read of a stream and between two slices of a wait; may be NULL 
 
 
         

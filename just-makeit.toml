@@ -411,10 +411,11 @@ values = ["none", "timecode", "sigmf"]
 
 # How a following read ended (docs/design/end-of-capture.md). "none" is index
 # 0 and is the state while the capture is still live; the rest name the three
-# ways a wait can stop. Order matches dp_wfm_follow_end_t (wfm_reader_core.h).
+# ways a wait can stop and the two ways a pipe can break. Order matches
+# dp_wfm_follow_end_t (wfm_reader_core.h).
 [[enum]]
 name = "follow_end"
-values = ["none", "eof", "timeout", "interrupted"]
+values = ["none", "eof", "timeout", "interrupted", "error", "malformed"]
 
 [[enum]]
 name = "interp_method"
@@ -440,7 +441,7 @@ enumerators = [
 
 [project.applied_enums]
 interp_method = ["floor", "nearest", "linear"]
-follow_end = ["none", "eof", "timeout", "interrupted"]
+follow_end = ["none", "eof", "timeout", "interrupted", "error", "malformed"]
 t0_source = ["none", "timecode", "sigmf"]
 fs_source = ["none", "xdelta", "core:sample_rate"]
 fc_source = ["none", "FREQ", "RF_FREQ", "CENTER_FREQ", "F_C", "core:frequency"]

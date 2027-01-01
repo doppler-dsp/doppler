@@ -5,13 +5,16 @@
  * The half-band decimators, and on x86-64 the interpolator, read a long call
  * in blocks and a short one from their ring (hbdecim_private.h). The table
  * shows where the one begins and what it is worth, for an odd and an even
- * filter length and the half-bands' usual 19 taps. The lengths take turns,
+ * filter length and the half-bands' usual 19 taps. MpskReceiver pushes a call
+ * of 1 to 3 samples one at a time and takes a longer one in blocks
+ * (MPSK_RX_BLOCK_MIN), so its rows show that step. The lengths take turns,
  * pass by pass, and a figure is the fastest pass.
  *
  * It uses no call that a release before the blocks lacks, so the same file
  * built against an older tree gives the figures to compare with. To find where
- * blocks begin to pay on a processor, build it with DP_HB_RUN_MIN and
- * INTERP_RUN_MIN at 1 and compare that table with the tree's.
+ * blocks begin to pay on a processor, build it with DP_HB_RUN_MIN,
+ * INTERP_RUN_MIN and MPSK_RX_BLOCK_MIN at 1 and compare that table with the
+ * tree's.
  *
  *   validate_resample_call_length            the table
  *   validate_resample_call_length --check    one short pass, and that a length
@@ -19,6 +22,7 @@
  */
 #include "doppler/hbdecim/hbdecim_core.h"
 #include "doppler/hbdecim/hbdecim_r2c_core.h"
+#include "doppler/mpsk_receiver/mpsk_receiver_core.h"
 #include "doppler/resamp/resamp_core.h"
 #include "dp_long_call_test.h"
 #include "dp_test.h"
@@ -31,7 +35,7 @@
 #define ARMS 16u
 
 static const size_t TAPS[]   = { 19, 63, 64 };
-static const size_t LENGTH[] = { 1, 2, 8, 16, 32, 64, 128, 256, 512, N };
+static const size_t LENGTH[] = { 1, 2, 3, 4, 8, 16, 32, 64, 128, 256, 512, N };
 #define COUNT(a) (sizeof (a) / sizeof *(a))
 
 static float _Complex x[N], out[2 * N + 8], ref[2 * N + 8];
@@ -55,9 +59,21 @@ on_up (void *o, size_t at, size_t n, float _Complex *y)
   return dp_resamp_execute (o, x + at, n, y, 2 * n + 1);
 }
 
+static size_t
+on_rx (void *o, size_t at, size_t n, float _Complex *y)
+{
+  return dp_mpsk_receiver_steps (o, x + at, n, y, n);
+}
+
+static size_t
+on_rxr (void *o, size_t at, size_t n, float _Complex *y)
+{
+  return dp_mpsk_receiver_steps_real (o, xr + at, n, y, n);
+}
+
 /* N samples in calls of @p n, @p reps times; the outputs of the first. */
 static int
-table (const char *name, size_t taps, void *o,
+table (const char *name, double of, void *o,
        size_t (*run) (void *, size_t, size_t, float _Complex *),
        void (*reset) (void *), int passes, int reps)
 {
@@ -74,7 +90,11 @@ table (const char *name, size_t taps, void *o,
           {
             got = 0;
             for (size_t at = 0; at < N; at += LENGTH[k])
-              got += run (o, at, LENGTH[k], out + got);
+              {
+                const size_t left = N - at;
+                got += run (o, at, LENGTH[k] < left ? LENGTH[k] : left,
+                            out + got);
+              }
           }
         const double ns = 1e9 * jm_bench_elapsed_sec (t0, jm_bench_now_ns ())
                           / (N * (double)reps);
@@ -88,7 +108,7 @@ table (const char *name, size_t taps, void *o,
         DP_CHECK (got > 0 && got == nref
                   && memcmp (out, ref, got * sizeof *out) == 0);
       }
-  printf ("| %-22s | %4zu |", name, taps);
+  printf ("| %-22s | %4g |", name, of);
   for (size_t k = 0; k < COUNT (LENGTH); k++)
     printf (" %5.2f |", best[k]);
   puts ("");
@@ -109,6 +129,11 @@ static void
 up_reset (void *o)
 {
   dp_resamp_reset (o);
+}
+static void
+rx_reset (void *o)
+{
+  dp_mpsk_receiver_reset (o);
 }
 
 int
@@ -131,15 +156,29 @@ main (int argc, char **argv)
       dp_hbdecim_state_t     *hb = dp_hbdecim_create (TAPS[t], h);
       dp_hbdecim_r2c_state_t *r2 = dp_hbdecim_r2c_create (TAPS[t], h);
       dp_resamp_state_t *up = dp_resamp_create_custom (ARMS, TAPS[t], h, 2.0);
-      DP_REQUIRE (
-          !table ("half-band", TAPS[t], hb, on_hb, hb_reset, passes, reps));
-      DP_REQUIRE (!table ("half-band, real input", TAPS[t], r2, on_r2,
-                          r2_reset, passes, reps));
-      DP_REQUIRE (!table ("interpolator, rate 2", TAPS[t], up, on_up, up_reset,
+      DP_REQUIRE (!table ("half-band", (double)TAPS[t], hb, on_hb, hb_reset,
                           passes, reps));
+      DP_REQUIRE (!table ("half-band, real input", (double)TAPS[t], r2, on_r2,
+                          r2_reset, passes, reps));
+      DP_REQUIRE (!table ("interpolator, rate 2", (double)TAPS[t], up, on_up,
+                          up_reset, passes, reps));
       dp_hbdecim_destroy (hb);
       dp_hbdecim_r2c_destroy (r2);
       dp_resamp_destroy (up);
     }
+  printf ("\nMpskReceiver, by its samples a symbol\n\n");
+  static const double SPS[] = { 4.1, 8.0, 16.0, 33.3, 64.0 };
+  for (size_t i = 0; i < COUNT (SPS); i++)
+    for (int real = 0; real < 2; real++)
+      {
+        dp_mpsk_receiver_state_t *rx
+            = (real ? dp_mpsk_receiver_create_real : dp_mpsk_receiver_create) (
+                2, SPS[i], 0, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.0, 0.01,
+                0.0, real ? 0.2 : 0.0, 0, 0, 1, 0.0);
+        DP_REQUIRE (!table (real ? "receiver, real input" : "receiver", SPS[i],
+                            rx, real ? on_rxr : on_rx, rx_reset, passes,
+                            reps));
+        dp_mpsk_receiver_destroy (rx);
+      }
   DP_TEST_END ("validate_resample_call_length");
 }

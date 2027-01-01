@@ -109,8 +109,7 @@
       "displayName": "Debug (clang-cl)",
       "inherits": "windows",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreadedDLL"
+        "CMAKE_BUILD_TYPE": "Debug"
       }
     },
     {
@@ -134,8 +133,7 @@
       "displayName": "Debug (clang-cl, ARM64)",
       "inherits": "windows-arm64",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreadedDLL"
+        "CMAKE_BUILD_TYPE": "Debug"
       }
     },
     {

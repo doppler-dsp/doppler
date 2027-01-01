@@ -293,6 +293,14 @@ endif()
 
 option(BUILD_PYTHON "Build Python C extensions" OFF)
 
+# Python.h asks the linker for python3xx_d.lib as soon as _DEBUG is defined,
+# and CMake's Debug defines it by picking the debug C runtime. Only a debug
+# build of Python has that library, so every configuration takes the runtime
+# an ordinary Python uses.
+if(MSVC AND BUILD_PYTHON)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+endif()
+
 if(BUILD_PYTHON)
     find_package(Python3 REQUIRED COMPONENTS Interpreter Development.Module NumPy)
 endif()

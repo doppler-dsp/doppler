@@ -8,8 +8,10 @@
 #include "doppler/wfm_reader/wfm_reader_core.h"
 
 #include "doppler/dp_interrupt.h"
+#include "doppler/wfm/wfm_fd_private.h"
 #include "doppler/wfm/wfm_time.h"
 
+#include <limits.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -48,6 +50,13 @@ static const char   FMTCH[5]
    cvt converters (doppler#1117). */
 static const dp_sample_type_t STYPE_FMT[5]
     = { DP_CF32, DP_CF64, DP_CI32, DP_CI16, DP_CI8 };
+
+/* The longest CSV line read from a file that grows or from a pipe. This
+   library's writer stays well under it. */
+#define CSV_LINE_MAX 512
+
+/* The queue's first size, and so what one system call may bring. */
+#define PIPE_CHUNK 65536u
 
 struct dp_wfm_reader_state
 {
@@ -90,6 +99,7 @@ struct dp_wfm_reader_state
   int    fc_source;   /* dp_wfm_fc_source_t: which tag `fc` came from */
   size_t trailing;    /* payload bytes past the last whole sample */
   int    csv_counted; /* CSV num_samples has been scanned for (lazy) */
+  int    csv_stuck;   /* a pipe brought a line that is no sample */
   int    fs_source;   /* dp_wfm_fs_source_t: which metadata `fs` came from */
   /* Following a capture that is still being written. `ending` is why the
      last read_follow() came back empty -- a dp_wfm_follow_end_t index, which
@@ -110,6 +120,14 @@ struct dp_wfm_reader_state
   int (*stop_fn) (void);
   double t0_unix_sec; /* capture start, UNIX seconds; 0 if unknown */
   int    t0_source;   /* dp_wfm_t0_source_t: where `t0` came from */
+  /* Reading a pipe: `fp` is NULL then. It only goes forward, so what was
+     read to learn the file type, and what a stop left unread, waits in `q`,
+     from q_at to q_len. */
+  int         piped;
+  int         own_fd; /* not stdin: ours to close */
+  dp__fd_in_t in;
+  uint8_t    *q;
+  size_t      q_at, q_len, q_cap;
 };
 
 /* Copy sz bytes of *src into *dst, reversing on big-endian so the host (LE on
@@ -179,6 +197,24 @@ static size_t
 comps (int mode)
 {
   return (mode == DP_WFM_MODE_SCALAR) ? 1u : 2u;
+}
+
+/* @p n samples at @p p, in the wire type, as complex64. */
+static void
+convert_block (const dp_wfm_reader_state_t *r, const uint8_t *p, size_t n,
+               float _Complex *out)
+{
+  const size_t elem = ELEM[r->sample_type], nc = comps (r->mode);
+  for (size_t i = 0; i < n; i++)
+    {
+      /* scalar mode has no Q component on the wire -- it reads as exactly 0,
+         so an 'S' capture surfaces as a real signal on the real axis. */
+      float re = convert_elem (p, r->sample_type, r->endian);
+      float im = (nc == 2) ? convert_elem (p + elem, r->sample_type, r->endian)
+                           : 0.0f;
+      out[i]   = re + im * (float _Complex)I;
+      p += nc * elem;
+    }
 }
 
 /* Everything wfm_reader needs out of a 512-byte BLUE type-1000 HCB. */
@@ -412,6 +448,31 @@ load_hcb_keywords (dp_wfm_reader_state_t *r, const uint8_t h[512], int be)
     }
 }
 
+/* The keywords of an extended header's @p got octets, into r->kw. */
+static void
+decode_keywords (dp_wfm_reader_state_t *r, const uint8_t *blob, size_t got)
+{
+  size_t off = 0;
+  while (off + 8 <= got)
+    {
+      dp_wfm_keyword_t kw;
+      size_t           used = 0;
+      int rc = dp_wfm_kw_decode (blob + off, got - off, r->endian, &kw, &used);
+      if (rc < 0 || used == 0)
+        break; /* malformed: keep what we have, stop walking */
+      off += used;
+      if (rc > 0)
+        continue; /* unsupported type: skipped, not fatal */
+      /* Goes through the SAME append helper as the HCB keyword area. This
+         used to grow r->kw with its own doubling `cap`, which was correct
+         only while it was the sole writer: once load_hcb_keywords could
+         append first, `cap` started at 0 against a non-empty array and the
+         next write ran off the end. One array, one append path. */
+      kw_append (r, kw.tag, kw.type, kw.count, kw.value);
+      free (kw.value);
+    }
+}
+
 /* Decode the extended header at [ext_off, ext_off + ext_size) of @p hf into
    r->kw. Best-effort by design: a file whose keyword region is truncated or
    malformed still yields its samples (and any keywords decoded before the bad
@@ -432,26 +493,7 @@ load_keywords (dp_wfm_reader_state_t *r, FILE *hf, long ext_off,
   size_t got = fread (blob, 1, ext_size, hf);
   if (save >= 0)
     fseek (hf, save, SEEK_SET);
-
-  size_t off = 0;
-  while (off + 8 <= got)
-    {
-      dp_wfm_keyword_t kw;
-      size_t           used = 0;
-      int rc = dp_wfm_kw_decode (blob + off, got - off, r->endian, &kw, &used);
-      if (rc < 0 || used == 0)
-        break; /* malformed: keep what we have, stop walking */
-      off += used;
-      if (rc > 0)
-        continue; /* unsupported type: skipped, not fatal */
-      /* Goes through the SAME append helper as the HCB keyword area. This
-         used to grow r->kw with its own doubling `cap`, which was correct
-         only while it was the sole writer: once load_hcb_keywords could
-         append first, `cap` started at 0 against a non-empty array and the
-         next write ran off the end. One array, one append path. */
-      kw_append (r, kw.tag, kw.type, kw.count, kw.value);
-      free (kw.value);
-    }
+  decode_keywords (r, blob, got);
   free (blob);
 }
 
@@ -1029,9 +1071,137 @@ ready (dp_wfm_reader_state_t *r)
   return r;
 }
 
-dp_wfm_reader_state_t *
-dp_wfm_reader_create (const char *path, int hint_stype, int hint_endian)
+/* -- Reading a pipe ------------------------------------------------------
+ * No seek and no length: the octets come once, and the end is the sender
+ * closing. Everything taken from the pipe goes through `q`, so a read that is
+ * stopped leaves in it what has come, and the next one begins there. */
+
+/* Read until `q` holds @p need octets or the pipe has ended. 1 then; 0 when
+   @p timeout_ms ran out or a stop came first (in.stopped says which). A pipe
+   that can't be read has ended too. */
+static int
+pipe_fill (dp_wfm_reader_state_t *r, size_t need, int timeout_ms)
 {
+  while (r->q_len - r->q_at < need && !r->in.eof)
+    {
+      if (r->q_at)
+        {
+          memmove (r->q, r->q + r->q_at, r->q_len - r->q_at);
+          r->q_len -= r->q_at;
+          r->q_at = 0;
+        }
+      if (r->q_len == r->q_cap) /* grows with what comes, not with what was
+                                   asked for */
+        {
+          r->q_cap = r->q_cap ? 2u * r->q_cap : PIPE_CHUNK;
+          r->q     = (uint8_t *)dp_xrealloc (r->q, r->q_cap);
+        }
+      size_t    got;
+      const int rc = dp__fd_in_read (&r->in, r->q + r->q_len,
+                                     r->q_cap - r->q_len, timeout_ms, &got);
+      if (rc == 0)
+        return 0;
+      if (rc < 0)
+        r->in.eof = 1;
+      r->q_len += got;
+    }
+  return 1;
+}
+
+/* A pipe's first octets, read to learn what it carries. */
+#define SNIFF 512u
+
+/* Learn what the pipe @p r is reading carries, and stand at its first sample.
+   The rules are the file's, less what needs a second file: a sidecar, a
+   detached payload. 0, or -1 with the reason at @p why. */
+static int
+open_pipe (dp_wfm_reader_state_t *r, const char **why)
+{
+  r->piped = 1;
+  if (!pipe_fill (r, SNIFF, -1))
+    {
+      *why = "the open was stopped before the pipe had brought 512 bytes";
+      return -1;
+    }
+  const uint8_t *h   = r->q + r->q_at;
+  const size_t   got = r->q_len - r->q_at;
+  if (got >= 4 && memcmp (h, "BLUE", 4) == 0)
+    {
+      blue_hcb_t hcb;
+      if (got < SNIFF || parse_blue_hcb (h, &hcb) != 0)
+        return -1;
+      if (hcb.detached != 0)
+        {
+          *why = "a detached BLUE capture is two files and can't come from a "
+                 "pipe: open its header file by name";
+          return -1;
+        }
+      apply_hcb (r, &hcb);
+      r->file_type = DP_WFM_FT_BLUE;
+      /* A sender can't go back to fill in a size, so 0 is "unknown" here, and
+         the samples end where the pipe does. */
+      r->bounded = r->data_bytes != 0;
+      if (r->bounded)
+        r->trailing = r->data_bytes % (comps (r->mode) * ELEM[r->sample_type]);
+      load_header_fields (r, h, hcb.endian);
+      load_hcb_keywords (r, h, hcb.endian);
+      /* An extended header ahead of the samples is read on the way to them.
+         One behind them has not come yet. */
+      const size_t start = hcb.data_start > 0.0 ? (size_t)hcb.data_start : 0u;
+      if (!pipe_fill (r, start, -1))
+        {
+          *why = "the open was stopped before the pipe had brought the header";
+          return -1;
+        }
+      const size_t have = r->q_len - r->q_at;
+      const size_t skip = start < have ? start : have;
+      if (hcb.ext_off > 0 && (size_t)hcb.ext_off <= skip
+          && hcb.ext_size <= skip - (size_t)hcb.ext_off)
+        decode_keywords (r, r->q + r->q_at + hcb.ext_off, hcb.ext_size);
+      load_fc (r);
+      r->q_at += skip;
+      return 0;
+    }
+  r->file_type = looks_like_csv (h, got < SNIFF ? got : SNIFF, comps (r->mode))
+                     ? DP_WFM_FT_CSV
+                     : DP_WFM_FT_RAW;
+  return 0;
+}
+
+/* Is @p path a pipe, or `-`? 1 with it open in r->in, 0 for a file, -1 when
+   there is nothing to open. Standard input is read as a pipe also when it is
+   a file, so that one rule holds for it. */
+static int
+find_pipe (dp_wfm_reader_state_t *r, const char *path)
+{
+  int                regular = 0;
+  unsigned long long bytes;
+  const int          std = strcmp (path, "-") == 0;
+  const int          fd  = std ? DP__STDIN_FD : dp__fd_open (path);
+  if (fd < 0)
+    return -1;
+  r->in.fd     = fd;
+  r->own_fd    = !std;
+  const int ok = dp__fd_stat (fd, &regular, &bytes) == 0;
+  r->in.stream = !regular;
+  if (ok && (std || !regular))
+    return 1;
+  if (!std)
+    dp__fd_close (fd);
+  r->own_fd = 0;
+  return ok ? 0 : -1;
+}
+
+/* Every create. @p stop is asked while a pipe has nothing yet. */
+static dp_wfm_reader_state_t *
+reader_open (const char *path, int hint_stype, int hint_endian,
+             int (*stop) (void), const char **why)
+{
+  const char *unused;
+  if (!why)
+    why = &unused;
+  *why = "cannot open capture: no such file, unrecognised file type, or an "
+         "unsupported BLUE format mode (only S and C are supported)";
   /* The hint names one of the ten wavegen-order sample types. Indices 5..9
      are the SCALAR five, and they are the only way to say "this headerless
      file is real": raw and CSV carry no metadata, so without them a real
@@ -1057,9 +1227,10 @@ dp_wfm_reader_create (const char *path, int hint_stype, int hint_endian)
     return NULL;
   const int hint_is_auto = (hint_stype == DP_WFM_READER_STYPE_AUTO);
   r->sample_type         = hint_is_auto ? 0 : hint_stype % 5;
-  r->mode   = (!hint_is_auto && hint_stype >= 5) ? DP_WFM_MODE_SCALAR
-                                                 : DP_WFM_MODE_COMPLEX;
-  r->endian = hint_endian ? 1 : 0;
+  r->mode    = (!hint_is_auto && hint_stype >= 5) ? DP_WFM_MODE_SCALAR
+                                                  : DP_WFM_MODE_COMPLEX;
+  r->endian  = hint_endian ? 1 : 0;
+  r->stop_fn = r->in.stop = stop;
   char side[1024];
 
   /* SigMF named as such: <base>.sigmf-data REQUIRES its <base>.sigmf-meta
@@ -1119,6 +1290,11 @@ dp_wfm_reader_create (const char *path, int hint_stype, int hint_endian)
      that got renamed, or saved with whatever extension a tool felt like, is
      still the capture -- and the failure mode of guessing wrong here is not
      an error, it is plausible garbage at the wrong stride. */
+  const int pipe = find_pipe (r, path);
+  if (pipe < 0 || (pipe > 0 && open_pipe (r, why) != 0))
+    goto fail;
+  if (pipe)
+    return r;
   r->fp = fopen (path, "rb");
   if (!r->fp)
     goto fail;
@@ -1205,10 +1381,14 @@ dp_wfm_reader_create (const char *path, int hint_stype, int hint_endian)
   return ready (r);
 
 fail:
-  if (r->fp)
-    fclose (r->fp);
-  free (r);
+  dp_wfm_reader_destroy (r);
   return NULL;
+}
+
+dp_wfm_reader_state_t *
+dp_wfm_reader_create (const char *path, int hint_stype, int hint_endian)
+{
+  return reader_open (path, hint_stype, hint_endian, NULL, NULL);
 }
 
 void
@@ -1221,8 +1401,8 @@ dp_wfm_reader_info (const dp_wfm_reader_state_t *r, dp_wfm_reader_info_t *info)
   info->fs          = r->fs;
   info->fc          = r->fc;
   /* through the getter, so a CSV reports its length here too rather than the
-     0 that means "not counted yet" */
-  info->num_samples    = dp_wfm_reader_get_num_samples (r);
+     0 that means "not counted yet"; a pipe's unknown length is 0 */
+  (void)dp_wfm_reader_get_num_samples (r, &info->num_samples);
   info->fc_source      = r->fc_source;
   info->fs_source      = r->fs_source;
   info->t0_unix_sec    = r->t0_unix_sec;
@@ -1237,6 +1417,114 @@ static float _Complex csv_sample (const dp_wfm_reader_state_t *r, double a,
 {
   double scale = dp_format_full_scale (STYPE_FMT[r->sample_type]);
   return (float)(a / scale) + (float)(b / scale) * (float _Complex)I;
+}
+
+/* The CSV half of pipe_read(): samples from whole lines, and from the last
+   one without its newline once the pipe has ended. */
+static size_t
+pipe_csv (dp_wfm_reader_state_t *r, size_t max, float _Complex *out,
+          int follow, int timeout_ms)
+{
+  const unsigned nc = comps (r->mode);
+  size_t         i = 0, at = 0;
+  while (i < max)
+    {
+      const size_t   have = r->q_len - r->q_at - at;
+      const uint8_t *p    = have ? r->q + r->q_at + at : NULL;
+      const uint8_t *nl   = have ? memchr (p, '\n', have) : NULL;
+      if (!nl && !r->in.eof && have < CSV_LINE_MAX)
+        {
+          if (pipe_fill (r, at + have + 1u, follow && i ? 0 : timeout_ms))
+            continue;
+          if (!follow)
+            return 0; /* stopped: every sample waits for the next call */
+          break;
+        }
+      const size_t len = nl ? (size_t)(nl - p) + 1u : have;
+      char         line[CSV_LINE_MAX];
+      double       a, b = 0.0;
+      int          used = 0;
+      if (len == 0)
+        break; /* the end */
+      if (len >= sizeof line)
+        {
+          r->csv_stuck = 1;
+          break;
+        }
+      memcpy (line, p, len);
+      line[len]    = '\0';
+      const int ok = nc == 2u
+                         ? sscanf (line, CSV_FMT_IQ "%n", &a, &b, &used) == 2
+                         : sscanf (line, CSV_FMT_I "%n", &a, &used) == 1;
+      if (ok)
+        {
+          out[i++] = csv_sample (r, a, b);
+          at += (size_t)used; /* a line may hold more than one sample */
+        }
+      else if (strspn (line, " \t\r\n") == len)
+        at += len;
+      else
+        {
+          r->csv_stuck = 1; /* not a sample: as read() does on a file */
+          break;
+        }
+    }
+  r->q_at += at;
+  return i;
+}
+
+/* read() and, with @p follow, read_follow() from a pipe. The first waits for
+   @p max samples or the end, the second for one and takes what has come with
+   it. A stop or a timeout gives 0 and loses nothing. */
+static size_t
+pipe_read (dp_wfm_reader_state_t *r, size_t max, float _Complex *out,
+           int follow)
+{
+  const size_t stride = comps (r->mode) * ELEM[r->sample_type];
+  const int    wait   = follow && r->follow_timeout_ms
+                            ? (r->follow_timeout_ms < (uint32_t)INT_MAX
+                                   ? (int)r->follow_timeout_ms
+                                   : INT_MAX)
+                            : -1;
+  size_t       n      = 0;
+  r->in.stopped       = 0;
+  r->ending           = DP_WFM_FOLLOW_NONE;
+  if (r->file_type == DP_WFM_FT_CSV)
+    n = r->csv_stuck ? 0 : pipe_csv (r, max, out, follow, wait);
+  else
+    {
+      if (r->bounded && max > r->remaining)
+        max = r->remaining;
+      int full
+          = pipe_fill (r, dp_size_mul_sat (max, stride), follow ? 0 : wait);
+      if (follow && max && r->q_len - r->q_at < stride && !full)
+        full = pipe_fill (r, stride, wait);
+      if (full || follow)
+        n = (r->q_len - r->q_at) / stride;
+      if (n > max)
+        n = max;
+      if (n)
+        convert_block (r, r->q + r->q_at, n, out);
+      r->q_at += n * stride;
+      if (r->bounded)
+        r->remaining -= n;
+    }
+  r->pos += n;
+  if (n)
+    return n;
+  if (r->in.stopped)
+    r->ending = DP_WFM_FOLLOW_INTERRUPTED;
+  else if (!r->in.eof && !r->csv_stuck && !(r->bounded && !r->remaining))
+    r->ending = DP_WFM_FOLLOW_TIMEOUT;
+  else
+    {
+      r->ending = DP_WFM_FOLLOW_EOF;
+      if (!r->bounded)
+        r->num_samples = r->pos;
+      if (r->file_type != DP_WFM_FT_CSV && !(r->bounded && !r->remaining))
+        r->trailing = r->q_len - r->q_at; /* it ended inside a sample */
+    }
+  return 0;
 }
 
 /* CSV: one "I,Q" per line. */
@@ -1288,17 +1576,7 @@ read_block (dp_wfm_reader_state_t *r, size_t max, float _Complex *out)
   size_t rem   = got - nsamp * (nc * elem);
   if (rem)
     (void)fseek (r->fp, -(long)rem, SEEK_CUR);
-  const uint8_t *p = r->scratch;
-  for (size_t i = 0; i < nsamp; i++)
-    {
-      /* scalar mode has no Q component on the wire -- it reads as exactly 0,
-         so an 'S' capture surfaces as a real signal on the imaginary axis. */
-      float re = convert_elem (p, r->sample_type, r->endian);
-      float im = (nc == 2) ? convert_elem (p + elem, r->sample_type, r->endian)
-                           : 0.0f;
-      out[i]   = re + im * (float _Complex)I;
-      p += nc * elem;
-    }
+  convert_block (r, r->scratch, nsamp, out);
   return nsamp;
 }
 
@@ -1312,6 +1590,8 @@ dp_wfm_reader_read (dp_wfm_reader_state_t *r, size_t max, float _Complex *out,
     max = max_out;
   if (max == 0)
     return 0;
+  if (r->piped)
+    return pipe_read (r, max, out, 0);
   if (r->file_type == DP_WFM_FT_CSV)
     {
       size_t ncsv = read_csv (r, out, max);
@@ -1453,7 +1733,6 @@ follow_nap (uint32_t remaining_ms)
    the read where it is, as read() stops at one -- the follow then waits, as
    it waits on a file that has stopped growing. Lines are what this
    library's writer emits, well under CSV_LINE_MAX bytes. */
-#define CSV_LINE_MAX 512
 static size_t
 follow_csv (dp_wfm_reader_state_t *r, size_t n, float _Complex *out)
 {
@@ -1524,6 +1803,7 @@ void
 dp_wfm_reader_set_stop_fn (dp_wfm_reader_state_t *r, int (*fn) (void))
 {
   r->stop_fn = fn;
+  r->in.stop = fn;
 }
 
 static int
@@ -1536,8 +1816,13 @@ dp_wfm_reader_state_t *
 dp_wfm_reader_create_interruptible (const char *path, int hint_stype,
                                     int hint_endian)
 {
-  dp_wfm_reader_state_t *r
-      = dp_wfm_reader_create (path, hint_stype, hint_endian);
+  return dp_wfm_reader_create_why (path, hint_stype, hint_endian, NULL);
+}
+
+dp_wfm_reader_state_t *
+dp_wfm_reader_create_why (const char *path, int hint_stype, int hint_endian,
+                          const char **why)
+{
   /* Ctrl+C must be able to end a follow read. The wait defaults to
      "forever" on purpose (a stream with no rhythm we control turns any finite
      budget into a spurious ending), so with no predicate a stopped process
@@ -1546,9 +1831,7 @@ dp_wfm_reader_create_interruptible (const char *path, int hint_stype,
      Across modules this only works because dp_interrupt_guard is
      `process_global` (doppler#976): the flag Interrupt() sets in
      doppler.interrupt is the same object dp_interrupt_poll() reads here. */
-  if (r)
-    dp_wfm_reader_set_stop_fn (r, follow_stop);
-  return r;
+  return reader_open (path, hint_stype, hint_endian, follow_stop, why);
 }
 
 size_t
@@ -1560,6 +1843,8 @@ dp_wfm_reader_read_follow (dp_wfm_reader_state_t *r, size_t n,
   r->ending = DP_WFM_FOLLOW_NONE;
   if (n == 0)
     return 0;
+  if (r->piped)
+    return pipe_read (r, n, out, 1);
 
   /* 0 waits forever: the escape is the stop, not a clock. */
   uint32_t budget = r->follow_timeout_ms;
@@ -1692,9 +1977,12 @@ seek_csv (dp_wfm_reader_state_t *r, size_t n)
 int
 dp_wfm_reader_seek (dp_wfm_reader_state_t *r, int64_t index)
 {
-  if (!r || !r->fp || index < 0)
+  if (!r || index < 0)
     return DP_ERR_INVALID;
   size_t n = (size_t)index;
+  /* A pipe only goes forward. Where it stands is not a move. */
+  if (r->piped)
+    return n == r->pos ? DP_OK : DP_ERR_INVALID;
   if (r->file_type == DP_WFM_FT_CSV)
     return seek_csv (r, n);
 
@@ -1737,14 +2025,14 @@ dp_wfm_reader_seek_time (dp_wfm_reader_state_t *r, double seconds)
   return dp_wfm_reader_seek (r, (int64_t)idx);
 }
 
-void
+int
 dp_wfm_reader_reset (dp_wfm_reader_state_t *r)
 {
-  if (!r || !r->fp)
-    return;
+  if (!r)
+    return DP_OK;
   /* seek(0), not a second copy of it: one implementation of "put the read
      position at sample k" cannot drift from itself. */
-  (void)dp_wfm_reader_seek (r, 0);
+  return dp_wfm_reader_seek (r, 0);
 }
 
 /* Property accessors for the generated binding (the "computed" property kind).
@@ -1792,18 +2080,23 @@ dp_wfm_reader_get_fc (const dp_wfm_reader_state_t *r)
   return r->fc;
 }
 
-size_t
-dp_wfm_reader_get_num_samples (const dp_wfm_reader_state_t *r)
+int
+dp_wfm_reader_get_num_samples (const dp_wfm_reader_state_t *r, size_t *out)
 {
+  *out = 0;
+  /* A pipe says it in a finished BLUE file's header, or at its end. */
+  if (r->piped && !r->bounded && r->ending != DP_WFM_FOLLOW_EOF)
+    return DP_ERR_INVALID;
   /* Every other file type declares its length in a header; a CSV's has to be
      counted, so it is counted here, once, on the first caller who asks. The
      const cast is the price of that laziness behind jm's const getter --
      nothing observable changes, count_csv restores the file position, and the
      alternative is either a full scan of every CSV at open or the 0 this used
      to return, which reads as "empty capture". */
-  if (r->file_type == DP_WFM_FT_CSV && !r->csv_counted)
+  if (!r->piped && r->file_type == DP_WFM_FT_CSV && !r->csv_counted)
     count_csv ((dp_wfm_reader_state_t *)r);
-  return r->num_samples;
+  *out = r->num_samples;
+  return DP_OK;
 }
 
 int
@@ -1905,6 +2198,9 @@ dp_wfm_reader_destroy (dp_wfm_reader_state_t *r)
     return;
   if (r->fp)
     fclose (r->fp);
+  if (r->own_fd)
+    dp__fd_close (r->in.fd);
+  free (r->q);
   for (size_t i = 0; i < r->nkw; i++)
     free (r->kw[i].value);
   free (r->kw);

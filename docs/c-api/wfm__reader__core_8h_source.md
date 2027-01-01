@@ -106,6 +106,8 @@ extern "C"
 
 dp_wfm_reader_state_t *dp_wfm_reader_create(const char *path, int sample_type, int endian);
 
+dp_wfm_reader_state_t *dp_wfm_reader_create_why(const char *path, int sample_type, int endian, const char **why);
+
 dp_wfm_reader_state_t *dp_wfm_reader_create_interruptible(const char *path, int sample_type, int endian);
 
 
@@ -138,7 +140,7 @@ const char *dp_wfm_reader_keyword_tag(const dp_wfm_reader_state_t *state, size_t
   const dp_wfm_keyword_t *dp_wfm_reader_find_keyword (const dp_wfm_reader_state_t *r,
                                                 const char        *tag);
 
-void dp_wfm_reader_reset(dp_wfm_reader_state_t *state);
+int dp_wfm_reader_reset(dp_wfm_reader_state_t *state);
 
 int dp_wfm_reader_seek(dp_wfm_reader_state_t *state, int64_t index);
 
@@ -167,7 +169,7 @@ int dp_wfm_reader_get_mode(const dp_wfm_reader_state_t *state);
 int dp_wfm_reader_get_endian(const dp_wfm_reader_state_t *state);
 double dp_wfm_reader_get_fs(const dp_wfm_reader_state_t *state);
 double dp_wfm_reader_get_fc(const dp_wfm_reader_state_t *state);
-size_t dp_wfm_reader_get_num_samples(const dp_wfm_reader_state_t *state);
+int dp_wfm_reader_get_num_samples(const dp_wfm_reader_state_t *state, size_t *out);
 size_t dp_wfm_reader_read_follow_max_out(dp_wfm_reader_state_t *state, size_t n);
 size_t dp_wfm_reader_read_follow(dp_wfm_reader_state_t *state, size_t n, float _Complex *out, size_t max_out);
 uint32_t dp_wfm_reader_get_follow_timeout_ms(const dp_wfm_reader_state_t *state);

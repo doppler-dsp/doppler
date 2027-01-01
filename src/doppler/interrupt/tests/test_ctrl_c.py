@@ -90,11 +90,23 @@ print("stall", file=q.stdin, flush=True); q.stdout.readline()
 #: A named pipe whose reader has stopped reading.
 _FROZEN = "os.mkfifo(path); fd = os.open(path, os.O_RDWR); "
 
+#: Standard input is a pipe whose sender sent so many bytes, and is silent.
+_SILENT = "a, b = os.pipe(); os.dup2(a, 0); os.write(b, bytes({})); "
+
 #: The call that waits, by class and method: what comes before it, and it.
 CASES: dict[str, tuple[str, str]] = {
     "Reader.read_follow": (
         "open(path, 'wb').close(); r = Reader(path, 'cf32')",
         "r.read_follow(1024)",
+    ),
+    "Reader, a pipe": (_SILENT.format(100), "Reader('-')"),
+    "Reader.read, a pipe": (
+        _SILENT.format(8000) + "r = Reader('-'); r.read(10)",
+        "r.read(1000)",
+    ),
+    "Reader.read_follow, a pipe": (
+        _SILENT.format(8000) + "r = Reader('-'); r.read(1000)",
+        "r.read_follow(1000)",
     ),
     "Writer": ("os.mkfifo(path)", "Writer(path, 1e6)"),
     "Writer.write": (_FROZEN + "w = Writer(path, 1e6)", "w.write(big)"),
@@ -225,9 +237,7 @@ SLEEPERS = {
     "native/src/dp_interrupt.c": "no case: a closing console's last wait",
     "native/src/dp_tlm_capture/dp_tlm_capture_core.c": "no case: its disk",
     "native/src/wfm_writer/wfm_writer_core.c": "Writer.write",
-    "native/inc/doppler/wfm/wfm_fd_private.h": (
-        "no case: test_one_press_ends_wfmgen_waiting_for_data"
-    ),
+    "native/inc/doppler/wfm/wfm_fd_private.h": "Reader.read, a pipe",
 }
 
 #: What sleeps or blocks, in C.

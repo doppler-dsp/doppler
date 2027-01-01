@@ -200,14 +200,14 @@ extern "C"
   } dp_wfm_reader_info_t;
 
   /**
-   * @brief Open a capture exactly as ::dp_wfm_reader_create_interruptible
-   *        does, but install no stop predicate.
+   * @brief Open a capture exactly as ::dp_wfm_reader_create_why does, but
+   *        install no stop predicate.
    *
    * The one difference: the stop predicate is left NULL, so a
    * `read_follow()` ends only with the capture or a bounded budget until the
    * caller installs one with ::dp_wfm_reader_set_stop_fn. Detection, the
-   * hints and the sidecar rules are described under
-   * ::dp_wfm_reader_create_interruptible.
+   * hints, the sidecar rules and what a pipe can do are described under
+   * ::dp_wfm_reader_create_why.
    *
    * @param path         file to open (header file for a detached BLUE
    *                     capture, or its `.det`; `.sigmf-data` for SigMF).
@@ -227,8 +227,9 @@ dp_wfm_reader_state_t *dp_wfm_reader_create(const char *path, int sample_type, i
    * @brief Open a capture, auto-detecting its file type from its content.
    *
    * This is the constructor the Python `Reader` calls: it opens exactly as
-   * ::dp_wfm_reader_create does, then installs dp_interrupt_poll() as the stop
-   * predicate (::dp_wfm_reader_set_stop_fn), so Ctrl-C ends a following read.
+   * ::dp_wfm_reader_create does, with dp_interrupt_poll() as the stop
+   * predicate (::dp_wfm_reader_set_stop_fn), so Ctrl-C ends a following read
+   * and every wait for a pipe.
    * Without a predicate a follow read has no escape at all, because the
    * wait defaults to "forever" on purpose. A C consumer that wants a
    * different predicate, or none, keeps ::dp_wfm_reader_create. The link cost
@@ -245,6 +246,20 @@ dp_wfm_reader_state_t *dp_wfm_reader_create(const char *path, int sample_type, i
    * raw at the caller's @p sample_type, because a truncated or partial
    * recording is a real thing and a reader that rejects it is useless. What
    * you get instead of a refusal is ::dp_wfm_reader_get_trailing_bytes.
+   *
+   * **A pipe.** `-` is standard input, and the path of a named pipe or
+   * `/dev/stdin` works as well (a file called `-` is `./-`). Raw, CSV and BLUE
+   * are told apart as in a file; the open waits for the first 512 bytes, or
+   * the end. ::dp_wfm_reader_read then waits for every sample it was asked
+   * for or the end, and ::dp_wfm_reader_read_follow gives what has arrived. A
+   * BLUE stream whose header gives no size is read to the end of the pipe.
+   * What needs to go back or to know the length is refused: seeking, a reset
+   * once samples have been read, and the sample count, which is known from a
+   * finished BLUE file's header or once the end has been read. Two files
+   * can't come through one pipe, so a detached BLUE header is refused, and no
+   * sidecar is looked for. BLUE keywords that stand behind the samples are not
+   * read. Opening from Python holds the interpreter: a sender that is a thread
+   * of the same program has to have sent 512 bytes before.
    *
    * @param path           file to read -- a `str` or any `os.PathLike` from
    *                       Python. For a DETACHED BLUE capture this is
@@ -279,7 +294,10 @@ dp_wfm_reader_state_t *dp_wfm_reader_create(const char *path, int sample_type, i
    * @param endian         byte order, likewise a hint that only headerless
    *                       raw uses; `"le"` or `"be"` from Python, 0 or 1
    *                       from C.
-   * @return a reader, or NULL on open/parse failure.
+   * @param why            on a refusal, receives a static sentence; may be
+   *                       NULL.
+   * @return a reader, or NULL on open/parse failure, or when a stop ended the
+   *         wait for a pipe.
    *
    * @code
    * >>> import pathlib, tempfile
@@ -305,6 +323,16 @@ dp_wfm_reader_state_t *dp_wfm_reader_create(const char *path, int sample_type, i
    * >>> tmp.cleanup()
    * @endcode
    */
+dp_wfm_reader_state_t *dp_wfm_reader_create_why(const char *path, int sample_type, int endian, const char **why);
+
+  /**
+   * @brief ::dp_wfm_reader_create_why without the sentence.
+   *
+   * @param path         as ::dp_wfm_reader_create_why has it.
+   * @param sample_type  as ::dp_wfm_reader_create_why has it.
+   * @param endian       as ::dp_wfm_reader_create_why has it.
+   * @return a reader with the process's stop predicate, or NULL.
+   */
 dp_wfm_reader_state_t *dp_wfm_reader_create_interruptible(const char *path, int sample_type, int endian);
 
 
@@ -329,6 +357,10 @@ dp_wfm_reader_state_t *dp_wfm_reader_create_interruptible(const char *path, int 
    * so a `while` over the result terminates. Never returns more than the
    * file's declared payload — trailing bytes past `data_size` (an extended
    * header, X-Midas slack) are not samples.
+   *
+   * From a pipe it waits until it has all @p n samples or the sender has
+   * closed. A stop ends that wait with 0: nothing is lost, the next read
+   * begins with what had come. `ending` then says why a read came back empty.
    *
    * @param state   the reader.
    * @param n       how many samples to read (`count` in the Python binding,
@@ -514,8 +546,10 @@ const char *dp_wfm_reader_keyword_tag(const dp_wfm_reader_state_t *state, size_t
    * they came from the header and do not change.
    *
    * @param state  the reader; NULL is a no-op.
+   * @return ::DP_OK, or ::DP_ERR_INVALID on a pipe that samples have been read
+   *         from: it can't go back.
    */
-void dp_wfm_reader_reset(dp_wfm_reader_state_t *state);
+int dp_wfm_reader_reset(dp_wfm_reader_state_t *state);
 
   /**
    * @brief Move the read position to sample @p index.
@@ -547,10 +581,13 @@ void dp_wfm_reader_reset(dp_wfm_reader_state_t *state);
    * `read_follow()` is the read that works on such a capture, and seeking
    * does not change that.
    *
+   * A pipe only goes forward: every index but the current position is
+   * refused.
+   *
    * @param state  the reader.
    * @param index  sample to move to; 0 to `num_samples` inclusive.
    * @return ::DP_OK, or ::DP_ERR_INVALID if @p index is negative or past the
-   *         end of the capture.
+   *         end of the capture, or the capture is a pipe.
    *
    * @code
    * >>> import pathlib, tempfile
@@ -607,7 +644,8 @@ int dp_wfm_reader_seek(dp_wfm_reader_state_t *state, int64_t index);
    * @param seconds  offset from the first sample; 0 to
    *                 `num_samples / fs` inclusive.
    * @return ::DP_OK, or ::DP_ERR_INVALID if the capture declares no sample
-   *         rate, or @p seconds is negative, not finite, or past the end.
+   *         rate, or is a pipe, or @p seconds is negative, not finite, or past
+   *         the end.
    *
    * @code
    * >>> import pathlib, tempfile
@@ -770,7 +808,8 @@ int dp_wfm_reader_get_t0_source(const dp_wfm_reader_state_t *state);
    * Always 0 for CSV, which is delimited rather than strided.
    *
    * @param state  the reader.
-   * @return the leftover byte count, computed at open.
+   * @return the leftover byte count, computed at open; for a pipe, once its end
+   *         has been read.
    */
 size_t dp_wfm_reader_get_trailing_bytes(const dp_wfm_reader_state_t *state);
 
@@ -841,12 +880,15 @@ double dp_wfm_reader_get_fc(const dp_wfm_reader_state_t *state);
    * BLUE takes it from the header's `data_size`; raw and SigMF divide the
    * payload length by the sample stride. A CSV is counted by a full scan on
    * the first call (exact, and the read position is restored); later calls
-   * are free.
+   * are free. A pipe's is known from a finished BLUE file's header, and
+   * otherwise once a read has met the end.
    *
-   * @param state  the reader.
-   * @return the sample count, or 0 when the file type cannot say.
+   * @param state     the reader.
+   * @param[out] out  receives the sample count, 0 when it is refused.
+   * @return ::DP_OK, or ::DP_ERR_INVALID for a pipe whose length is not known
+   *         yet.
    */
-size_t dp_wfm_reader_get_num_samples(const dp_wfm_reader_state_t *state);
+int dp_wfm_reader_get_num_samples(const dp_wfm_reader_state_t *state, size_t *out);
   /**
    * @brief Output capacity for one ::dp_wfm_reader_read_follow of @p n.
    *
@@ -879,6 +921,9 @@ size_t dp_wfm_reader_read_follow_max_out(dp_wfm_reader_state_t *state, size_t n)
  * the writer has not finished with a newline is left unread until it is,
  * and a complete line that does not parse stops the read there, as it
  * stops ::dp_wfm_reader_read, so the follow then waits.
+ *
+ * A pipe does say when it ends: when the sender closes, this returns 0 with
+ * ending ::DP_WFM_FOLLOW_EOF, whatever the file type.
  *
  * @param state    the reader.
  * @param n        the most samples to return (`count` in Python).

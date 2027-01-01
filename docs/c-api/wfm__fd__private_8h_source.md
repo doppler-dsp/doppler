@@ -72,9 +72,8 @@ dp__fd_stat (int fd, int *regular, unsigned long long *bytes)
     return -1;
   *regular = (sb.st_mode & _S_IFMT) == _S_IFREG;
   *bytes   = (unsigned long long)sb.st_size;
-  if (!*regular)
-    (void)_setmode (fd, _O_BINARY); /* a pipe's bytes, not text: no CRLF,
-                                       no ^Z as end of file */
+  (void)_setmode (fd, _O_BINARY); /* bytes, not text: no CRLF, no ^Z as end
+                                     of file, and stdin may be a file */
   return 0;
 }
 /* Move a regular file's read position to @p off octets from its start, 0
@@ -249,11 +248,12 @@ dp__fd_ask_end (int fd, void *b, size_t n, long long *got)
 
 typedef struct
 {
-  int fd;
+  int fd;             
   int stream;         
   int came;           
   int rest;           
   int eof;            
+  int stopped;        
   int (*stop) (void); 
 } dp__fd_in_t;
 
@@ -277,8 +277,13 @@ dp__fd_wait_read (dp__fd_in_t *s, void *b, size_t n, int timeout_ms,
         return r;
       if (s->came && dp__fd_ask_end (s->fd, b, n, got))
         return 1;
-      if (timeout_ms == slice || (s->stop && s->stop ()))
+      if (timeout_ms == slice)
         return 0;
+      if (s->stop && s->stop ())
+        {
+          s->stopped = 1;
+          return 0;
+        }
       if (timeout_ms > 0)
         timeout_ms -= slice;
     }
@@ -292,7 +297,8 @@ static inline int
 dp__fd_in_read (dp__fd_in_t *s, void *b, size_t n, int timeout_ms, size_t *got)
 {
   long long k;
-  *got = 0;
+  *got       = 0;
+  s->stopped = 0;
   do
     {
       if (!s->stream || s->rest) /* a regular file is always ready */
@@ -305,7 +311,10 @@ dp__fd_in_read (dp__fd_in_t *s, void *b, size_t n, int timeout_ms, size_t *got)
         }
       s->rest = k > 0 && dp__fd_has_rest (s->fd, ((uint8_t *)b)[k - 1]);
       if (dp__fd_stopped (s->fd, k, s->stop))
-        return 0;
+        {
+          s->stopped = 1;
+          return 0;
+        }
     }
   while (k < 0 && errno == EINTR);
   if (k < 0)

@@ -41,6 +41,7 @@
 |  int | [**fd**](#variable-fd)  <br> |
 |  int | [**rest**](#variable-rest)  <br> |
 |  int(\* | [**stop**](#variable-stop)  <br> |
+|  int | [**stopped**](#variable-stopped)  <br> |
 |  int | [**stream**](#variable-stream)  <br> |
 
 
@@ -140,6 +141,10 @@ int dp__fd_in_t::fd;
 
 
 
+its descriptor 
+
+
+        
 
 <hr>
 
@@ -171,6 +176,23 @@ int(* dp__fd_in_t::stop) (void);
 
 
 asked between two slices of a wait; may be NULL 
+
+
+        
+
+<hr>
+
+
+
+### variable stopped 
+
+```C++
+int dp__fd_in_t::stopped;
+```
+
+
+
+a stop is why the last read has no answer 
 
 
         

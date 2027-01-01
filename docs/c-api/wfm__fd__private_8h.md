@@ -332,6 +332,10 @@ static inline int dp__fd_wait_read (
 
 
 
+The descriptor of standard input. 
+
+
+        
 
 <hr>
 

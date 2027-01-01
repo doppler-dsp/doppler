@@ -1214,6 +1214,7 @@
 * **stage\_ptrs** ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md))
 * **stage\_types** ([**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md))
 * **stop** ([**dp\_\_fd\_in\_t**](structdp____fd__in__t.md), [**dp\_pool**](structdp__pool.md))
+* **stopped** ([**dp\_\_fd\_in\_t**](structdp____fd__in__t.md))
 * **stream** ([**dp\_\_fd\_in\_t**](structdp____fd__in__t.md), [**dp\_wfm\_data\_stats\_t**](structdp__wfm__data__stats__t.md))
 * **scale** ([**dp\_adc\_state\_t**](structdp__adc__state__t.md), [**dp\_boxcar\_state\_t**](structdp__boxcar__state__t.md), [**dp\_f32\_to\_i16\_state\_t**](structdp__f32__to__i16__state__t.md), [**dp\_f32\_to\_i16u32\_state\_t**](structdp__f32__to__i16u32__state__t.md), [**dp\_f32\_to\_i16u64\_state\_t**](structdp__f32__to__i16u64__state__t.md), [**dp\_f32\_to\_i32\_state\_t**](structdp__f32__to__i32__state__t.md), [**dp\_f32\_to\_i8\_state\_t**](structdp__f32__to__i8__state__t.md), [**dp\_f32\_to\_uq15\_state\_t**](structdp__f32__to__uq15__state__t.md), [**dp\_ofdm\_class\_t**](structdp__ofdm__class__t.md))
 * **samples** ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md))

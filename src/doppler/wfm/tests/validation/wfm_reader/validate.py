@@ -30,6 +30,7 @@ requires of it.
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -133,6 +134,9 @@ class Data:
     seek_lands: bool = False
     seek_refusal_holds: bool = False
     seek_time_agrees: bool = False
+    pipe_rows: list[list[str]] = field(default_factory=list)
+    pipe_same: bool = False
+    pipe_refuses: bool = False
     seek_time_refuses_no_rate: bool = False
     hint_rows: list[list[str]] = field(default_factory=list)
     hint_silent: int = 0
@@ -753,8 +757,87 @@ def measure_hint(d: Data, tmp: Path) -> None:
     R.md()
 
 
+_FROM_PIPE = """
+import sys
+import numpy as np
+from doppler.wfm import Reader
+with Reader("-", sample_type="ci16") as r:
+    counts = []
+    try:
+        counts.append(r.num_samples)
+    except ValueError:
+        counts.append("refused")
+    x = np.concatenate([r.read(1000), *r.stream(block=777)])
+    try:
+        r.reset()
+        back = "went back"
+    except ValueError:
+        back = "refused"
+    print(r.file_type, *counts, r.num_samples, back, r.ending)
+    np.save(sys.argv[1], x)
+"""
+
+
+def measure_pipe(d: Data, tmp: Path) -> None:
+    R.md("### 2.8 From a pipe")
+    R.md()
+    R.md(
+        "The same bytes, read from the file and then from the standard input "
+        'of another program with `Reader("-")`. "No size" is a BLUE stream '
+        "whose sender could not go back to fill in `data_size`."
+    )
+    R.md()
+    x = signal()
+    rows = []
+    for name in ("raw", "csv", "blue", "blue, no size"):
+        ft = name.split(",")[0]
+        p, out = tmp / f"pipe.{ft}", tmp / "pipe.npy"
+        with Writer(p, FS, file_type=ft, sample_type="ci16") as w:
+            w.write(x)
+        sent = bytearray(p.read_bytes())
+        if name != ft:
+            sent[40:48] = bytes(8)
+        said = subprocess.run(
+            [sys.executable, "-c", _FROM_PIPE, str(out)],
+            input=bytes(sent),
+            stdout=subprocess.PIPE,
+            check=True,
+        ).stdout.decode()
+        kind, before, after, back, ending = said.split()
+        with Reader(p, sample_type="ci16") as r:
+            same = np.array_equal(np.load(out), r.read(len(x) + 1))
+        rows.append(
+            [name, kind, "yes" if same else "NO", before, after, back, ending]
+        )
+    d.pipe_rows = rows
+    d.pipe_same = all(
+        r[1] == r[0].split(",")[0] and r[2] == "yes" and r[6] == "eof"
+        for r in rows
+    )
+    d.pipe_refuses = all(r[4] == str(N) and r[5] == "refused" for r in rows)
+    d.pipe_refuses &= [r[3] for r in rows] == [
+        "refused",
+        "refused",
+        str(N),
+        "refused",
+    ]
+    R.table(
+        [
+            "sent",
+            "read as",
+            "samples as from the file",
+            "num_samples at the start",
+            "at the end",
+            "reset() after a read",
+            "ending",
+        ],
+        rows,
+    )
+    R.md()
+
+
 def measure_reach(d: Data) -> None:
-    R.md("### 2.8 What the Python face does not reach")
+    R.md("### 2.9 What the Python face does not reach")
     R.md()
     d.unreachable = [
         (
@@ -800,6 +883,7 @@ def characterise(tmp: Path) -> Data:
     measure_read(d, tmp)
     measure_seek(d, tmp)
     measure_hint(d, tmp)
+    measure_pipe(d, tmp)
     measure_reach(d)
     return d
 
@@ -969,6 +1053,16 @@ def limits(d: Data) -> None:
         "seek_time() refuses a capture whose fs_source is none -- raw and "
         "CSV -- rather than converting through a rate nothing declared and "
         "landing on sample 0",
+    )
+    R.limit(
+        d.pipe_same,
+        "a raw, CSV or BLUE capture read from a pipe gives the samples the "
+        "file gives, a BLUE one without a size too, and ends with eof",
+    )
+    R.limit(
+        d.pipe_refuses,
+        "on a pipe num_samples raises until the end has been read, unless a "
+        "BLUE header says it, and reset() raises once samples have been read",
     )
     R.limit(
         d.hint_silent >= 6,

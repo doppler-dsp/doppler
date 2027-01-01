@@ -21,6 +21,7 @@ import math
 import signal
 import sys
 import time
+from contextlib import suppress
 
 import numpy as np
 
@@ -179,12 +180,12 @@ def main() -> None:
     # named, where the retired interrupt_on_sigint() folded SIGINT in
     # silently.
     stop_on = np.array([signal.SIGINT, signal.SIGTERM], dtype=np.int32)
-    with Subscriber(args.endpoint) as sub, Interrupt(stop_on):
+    guard = Interrupt(stop_on)
+    # The whole loop inside it: a press can land anywhere in there.
+    with suppress(KeyboardInterrupt), guard, Subscriber(args.endpoint) as sub:
         while True:
             try:
                 samples, hdr = sub.recv()
-            except KeyboardInterrupt:
-                break
             except EOFError:
                 # The publisher sent end-of-stream before stopping (wfmgen,
                 # uno-q's pub.c): it is done or restarting, and a dashboard

@@ -56,6 +56,23 @@
       }
     },
     {
+      "name": "windows-arm64",
+      "hidden": true,
+      "inherits": "windows",
+      "architecture": {
+        "value": "arm64",
+        "strategy": "external"
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioSettings/CMake/1.0": {
+          "hostOS": [
+            "Windows"
+          ],
+          "intelliSenseMode": "windows-clangcl-arm64"
+        }
+      }
+    },
+    {
       "name": "release",
       "displayName": "Release",
       "inherits": "unix",
@@ -102,6 +119,30 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo"
       }
+    },
+    {
+      "name": "windows-arm64-release",
+      "displayName": "Release (clang-cl, ARM64)",
+      "inherits": "windows-arm64",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "windows-arm64-debug",
+      "displayName": "Debug (clang-cl, ARM64)",
+      "inherits": "windows-arm64",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "windows-arm64-relwithdebinfo",
+      "displayName": "RelWithDebInfo (clang-cl, ARM64)",
+      "inherits": "windows-arm64",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
     }
   ],
   "buildPresets": [
@@ -128,6 +169,18 @@
     {
       "name": "windows-relwithdebinfo",
       "configurePreset": "windows-relwithdebinfo"
+    },
+    {
+      "name": "windows-arm64-release",
+      "configurePreset": "windows-arm64-release"
+    },
+    {
+      "name": "windows-arm64-debug",
+      "configurePreset": "windows-arm64-debug"
+    },
+    {
+      "name": "windows-arm64-relwithdebinfo",
+      "configurePreset": "windows-arm64-relwithdebinfo"
     }
   ],
   "testPresets": [
@@ -169,6 +222,27 @@
     {
       "name": "windows-relwithdebinfo",
       "configurePreset": "windows-relwithdebinfo",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-arm64-release",
+      "configurePreset": "windows-arm64-release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-arm64-debug",
+      "configurePreset": "windows-arm64-debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-arm64-relwithdebinfo",
+      "configurePreset": "windows-arm64-relwithdebinfo",
       "output": {
         "outputOnFailure": true
       }

@@ -46,16 +46,26 @@ Run::Run (const Options &o, double carrier)
   out_.resize (dp_async_dsss_receiver_steps_max_out (rx_.get (), x_.size ()));
 
   // Telemetry: every probe the receiver has, under "rx.", and this
-  // program's own: the chunk's processing time per sample, and once the true
-  // Doppler's start and rate. Probes first: the capture sizes its ring from
-  // them.
+  // program's own: the chunk's processing time per sample, the time to lock,
+  // and once each what plot.py has to know of the run. Probes first: the
+  // capture sizes its ring from them.
   tlm = DP_OWN (tlm, create) (1);
   check (dp_async_dsss_receiver_set_telemetry (rx_.get (), tlm.get (), "rx", 1)
              == DP_OK,
          "the receiver attaches its probes");
-  proc_id_        = dp_tlm_probe (tlm.get (), "app.proc_ns", 1);
-  const int start = dp_tlm_probe (tlm.get (), "app.doppler_start_hz", 1);
-  const int rate  = dp_tlm_probe (tlm.get (), "app.doppler_rate_hz_s", 1);
+  proc_id_ = dp_tlm_probe (tlm.get (), "app.proc_ns", 1);
+  lock_id_ = dp_tlm_probe (tlm.get (), "app.lock_s", 1);
+  const std::pair<int, double> facts[] = {
+    { dp_tlm_probe (tlm.get (), "app.arrival_s", 1), Scene::LEAD_IN_S },
+    { dp_tlm_probe (tlm.get (), "app.symbol_rate", 1),
+      DP_CCSDS_415_SYM_TEST },
+    { dp_tlm_probe (tlm.get (), "app.esn0_db", 1), o.esn0_db },
+    { dp_tlm_probe (tlm.get (), "app.weakest_esn0_db", 1),
+      DP_CCSDS_415_FLOOR_ESN0_DB },
+    { dp_tlm_probe (tlm.get (), "app.doppler_start_hz", 1), scene_.start_hz },
+    { dp_tlm_probe (tlm.get (), "app.doppler_rate_hz_s", 1),
+      Scene::rate_hz_s },
+  };
   dp_sample_clock_init (&clock_, DP_CCSDS_415_FS, 0);
   const std::string path
       = o.out + "/ccsds415-" + fmt ("%.1fGHz", fc / 1e9) + ".tlm";
@@ -63,8 +73,8 @@ Run::Run (const Options &o, double carrier)
       dp_tlm_capture_open (tlm.get (), x_.size (), path.c_str (), &clock_));
   check (capture_ != nullptr,
          "the capture should open: does the folder of " + path + " exist?");
-  dp_tlm_emit_checked (tlm.get (), start, scene_.start_hz);
-  dp_tlm_emit_checked (tlm.get (), rate, Scene::rate_hz_s);
+  for (const auto &fact : facts)
+    dp_tlm_emit_checked (tlm.get (), fact.first, fact.second);
 }
 
 size_t
@@ -91,6 +101,7 @@ Run::step ()
     {
       lock_s      = elapsed_s ();
       locked_from = symbols.size () - got;
+      dp_tlm_emit_checked (tlm.get (), lock_id_, lock_s);
     }
   read_frames ();
   return n;

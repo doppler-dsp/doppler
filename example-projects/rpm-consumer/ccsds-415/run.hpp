@@ -206,7 +206,7 @@ private:
   DP_OWNED (async_dsss_receiver) rx_;
   DP_OWNED (tlm_capture) capture_;
   dp_sample_clock_t clock_{};
-  int               proc_id_ = -1;
+  int               proc_id_ = -1, lock_id_ = -1;
   std::vector<cf32> x_, out_;
   uint64_t          n_        = 0; // samples received
   double            total_ns_ = 0.0;

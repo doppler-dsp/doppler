@@ -11,6 +11,7 @@
  */
 
 #include "doppler/hbdecim/hbdecim_r2c_core.h"
+#include "dp_long_call_test.h"
 #include "dp_state_test.h"
 #include "dp_test.h"
 #include <stddef.h>
@@ -25,9 +26,61 @@
 /* 4-tap symmetric halfband FIR branch. */
 static const float H4[4] = { -0.2122f, 0.6366f, 0.6366f, -0.2122f };
 
+DP_LONG_CALL_TEST (dp_hbdecim_r2c, float)
+
+/* A long call lays a block of pairs out before it filters them, a short one
+   reads the rings (doppler#4295). Nothing may tell them apart: not the
+   outputs with their fs/4 sign, not the counts, not the saved state. The
+   129-tap filter is longer than the blocks take. */
+static void
+test_long_calls (void)
+{
+  static float x[2000];
+  float        h[129];
+  uint32_t     rng = 4295u;
+  long_call_fill (x, LONG_CALL_COUNT (x), &rng);
+  long_call_fill (h, LONG_CALL_COUNT (h), &rng);
+  for (size_t t = 0; t < LONG_CALL_COUNT (LONG_CALL_TAPS); t++)
+    for (size_t l = 0; l < LONG_CALL_COUNT (LONG_CALL_N); l++)
+      for (size_t held = 0; held < 2; held++)
+        for (size_t r = 0; r < LONG_CALL_COUNT (LONG_CALL_ROOM); r++)
+          {
+            const size_t taps = LONG_CALL_TAPS[t], n = LONG_CALL_N[l];
+            DP_CHECK_MSG (
+                dp_hbdecim_r2c_long_call (dp_hbdecim_r2c_create (taps, h),
+                                          dp_hbdecim_r2c_create (taps, h), x,
+                                          n, held, LONG_CALL_ROOM[r]),
+                long_call_name (taps, 0.5, n, held, LONG_CALL_ROOM[r]));
+          }
+
+  /* Filtering in place: output m is written after inputs 2m and 2m + 1 are
+     read, so it has always worked. */
+  for (size_t t = 0; t < LONG_CALL_COUNT (LONG_CALL_TAPS); t++)
+    {
+      static float _Complex y[1000], buf[2000];
+      unsigned char           sa[16384], sb[16384];
+      dp_hbdecim_r2c_state_t *a = dp_hbdecim_r2c_create (LONG_CALL_TAPS[t], h);
+      dp_hbdecim_r2c_state_t *b = dp_hbdecim_r2c_create (LONG_CALL_TAPS[t], h);
+      DP_REQUIRE_EXIT (a && b && dp_hbdecim_r2c_state_bytes (a) <= sizeof sa,
+                       "two filters, and room for their state");
+      memcpy (buf, x, sizeof x);
+      const size_t g = dp_hbdecim_r2c_execute (a, x, 300, y, 1000);
+      DP_CHECK (dp_hbdecim_r2c_execute (b, (const float *)buf, 300, buf, 1000)
+                == g);
+      DP_CHECK (memcmp (y, buf, g * sizeof *y) == 0);
+      dp_hbdecim_r2c_get_state (a, sa);
+      dp_hbdecim_r2c_get_state (b, sb);
+      DP_CHECK (memcmp (sa, sb, dp_hbdecim_r2c_state_bytes (a)) == 0);
+      dp_hbdecim_r2c_destroy (a);
+      dp_hbdecim_r2c_destroy (b);
+    }
+}
+
 int
 main (void)
 {
+  test_long_calls ();
+
   /* ── lifecycle ──────────────────────────────────────────────────────── */
   dp_hbdecim_r2c_state_t *obj = dp_hbdecim_r2c_create (4, H4);
   DP_CHECK (obj != NULL);

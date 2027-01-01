@@ -582,10 +582,65 @@ get_arm (const dp_resamp_state_t *s, uint32_t ph)
 /* One NCO tick per output sample; overflow pushes next input.        */
 /* ------------------------------------------------------------------ */
 
+#if defined(__x86_64__) || defined(_M_X64)
+/* Inputs laid out per block, the fewest worth laying out (about 8 on Zen 5,
+   by validate_resample_call_length), and the longest bank that goes this way.
+   x86-64 only, where it pays: see hbdecim_private.h. */
+#define INTERP_BLOCK 256u
+#define INTERP_RUN_MIN 8u
+#define INTERP_TAPS_MAX 128u
+
+/* interp_execute()'s outputs with no load behind its own store. It writes one
+   sample and reads it straight back inside a vector; a vector wider than that
+   store cannot be forwarded and waits for it (doppler#4295). Here a block of
+   inputs is laid out first, newest at the lowest address as in the ring, and
+   the window then walks down over it. The ring ends as dl_push() would have
+   left it. *took is the inputs loaded. */
+static size_t
+interp_blocks (dp_resamp_state_t *s, const float _Complex *in, size_t num_in,
+               float _Complex *out, size_t max_out, size_t *took)
+{
+  const size_t N = s->num_taps;
+  float _Complex w[INTERP_BLOCK + INTERP_TAPS_MAX];
+  size_t   xi = 0, oi = 0;
+  uint32_t ph = s->phase, inc = s->phase_inc;
+
+  memcpy (w, dl_ptr (s), N * sizeof *w);
+  while (xi < num_in && oi < max_out)
+    {
+      const size_t c = num_in - xi < INTERP_BLOCK ? num_in - xi : INTERP_BLOCK;
+      memmove (w + c, w, N * sizeof *w);
+      for (size_t i = 0; i < c; i++)
+        w[c - 1 - i] = in[xi + i];
+      const float _Complex *p = w + c;
+      while (p != w && oi < max_out)
+        {
+          out[oi++]             = dot_cf32 (p, get_branch (s, ph), N);
+          const uint32_t new_ph = ph + inc; /* load on u(k) <= u(k-1) */
+          p -= new_ph <= ph;
+          ph = new_ph;
+        }
+      xi += (size_t)(w + c - p);
+    }
+  /* The ring: only the last delay_cap inputs are still in it. */
+  const size_t keep = xi < s->delay_cap ? xi : s->delay_cap;
+  s->delay_head     = (s->delay_head - (xi - keep)) & s->delay_mask;
+  for (size_t i = xi - keep; i < xi; i++)
+    dl_push (s, in[i]);
+  s->phase = ph;
+  *took    = xi;
+  return oi;
+}
+#endif
+
 static size_t
 interp_execute (dp_resamp_state_t *s, const float _Complex *in, size_t num_in,
                 float _Complex *out, size_t max_out)
 {
+#ifdef INTERP_RUN_MIN
+  if (num_in >= INTERP_RUN_MIN && s->num_taps <= INTERP_TAPS_MAX)
+    return interp_blocks (s, in, num_in, out, max_out, &s->consumed);
+#endif
   size_t   xi = 0, oi = 0;
   uint32_t ph = s->phase, inc = s->phase_inc;
 
@@ -630,10 +685,16 @@ size_t
 dp_resamp_interp_fill (dp_resamp_state_t *s, const float _Complex *in,
                        float _Complex *out, size_t max_out)
 {
-  size_t   xi = 0;
+  size_t xi = 0, oi = 0;
+#ifdef INTERP_RUN_MIN
+  /* By blocks up to the last load; the loop below then loads nothing. */
+  const size_t needed = dp_resamp_interp_inputs_needed (s, max_out);
+  if (needed >= INTERP_RUN_MIN && s->num_taps <= INTERP_TAPS_MAX)
+    oi = interp_blocks (s, in, needed, out, max_out, &xi);
+#endif
   uint32_t ph = s->phase, inc = s->phase_inc;
 
-  for (size_t oi = 0; oi < max_out; oi++)
+  for (; oi < max_out; oi++)
     {
       out[oi]         = dot_cf32 (dl_ptr (s), get_branch (s, ph), s->num_taps);
       uint32_t new_ph = ph + inc; /* load on u(k) <= u(k-1) */

@@ -10,6 +10,7 @@
  * live there too.
  */
 #include "doppler/ratesync/ratesync_core.h"
+#include "doppler/RateConverter/RateConverter_private.h"
 #include "doppler/ratesync/ratesync_private.h"
 
 #include <assert.h>
@@ -835,12 +836,90 @@ dp_ratesync_steps_max_out (dp_ratesync_state_t *state)
   return 0; /* sps >= m >= 2, so symbols <= inputs; the caller's length wins */
 }
 
+/* Inputs the cascade's stages ahead of the last take at a time. */
+#define RS_BLOCK 1024u
+
 /* How far a call of steps() has got. */
 typedef struct
 {
   size_t at;      /* inputs taken        */
   size_t emitted; /* and symbols written */
+  /* The block of inputs the stages ahead of the last have had: up to x[end],
+     and what they left of it. Each input's turn comes when the loop gets to
+     it, so the block is no step of the loop's. `left` is NULL where there is
+     no block and an input goes through the whole cascade by itself. */
+  size_t                end;
+  const float _Complex *left;
+  size_t                n_left, taken; /* samples in it, and used so far */
+  size_t                next;          /* the input that made the next   */
+  size_t                decim;         /* inputs a sample                */
 } ratesync_run_t;
+
+/* The next block. The loop's control reaches the last stage alone, so the
+   stages ahead of it need not wait for it. Inputs after the one that fills
+   `out` are not taken, in the stages ahead either: a sample makes one symbol
+   at most, and the block leaves one sample fewer than the room. */
+static void
+ratesync_ahead (dp_ratesync_state_t *s, const float _Complex *x, size_t x_len,
+                size_t room, ratesync_run_t *run)
+{
+  const size_t D = run->decim, i = run->at;
+  size_t       n = x_len - i < RS_BLOCK ? x_len - i : RS_BLOCK;
+  if ((room - 1u) < n / D)
+    n = (room - 1u) * D;
+  run->left = NULL;
+  run->end  = x_len;
+  if (D < 2u || n < 2u * D || s->term_in != s->in_count / D)
+    return;
+  const float _Complex *left   = x + i;
+  size_t                n_left = n;
+  if (!dp__RateConverter_run_ahead (s->mf, &left, &n_left))
+    return;
+  run->left   = left;
+  run->n_left = n_left;
+  run->end    = i + n;
+  run->taken  = 0;
+  run->next   = i + (D - 1u - (size_t)(s->in_count % D));
+}
+
+/* The cascade on the inputs of a block up to the next one that left a sample,
+   and on that one; the last stage's outputs, in ys. Between two of them the
+   loop stands still, and only an acquisition looks at the input. The last
+   input is the caller's to show it, after the outputs. */
+JM_FORCEINLINE static size_t
+ratesync_take (dp_ratesync_state_t *s, const float _Complex *x,
+               ratesync_run_t *run, size_t *i, float _Complex *ys)
+{
+  const int    is_left = run->taken < run->n_left && run->next < run->end;
+  const size_t stop    = is_left ? run->next : run->end - 1u;
+  for (; JM_UNLIKELY (s->loop.state != DP_RATESYNC_TRACKING) && *i < stop;
+       (*i)++)
+    {
+      s->in_count++;
+      dp_ratesync_acquire_push (s, x[*i]);
+    }
+  s->in_count += stop - *i + 1u;
+  *i = stop + 1u;
+  if (!is_left)
+    return 0;
+  run->next += run->decim;
+  s->term_in++;
+  return dp__RateConverter_last_push (s->mf, run->left[run->taken++],
+                                      s->loop.ctrl, ys, DP_RATESYNC_FOLD_MAX);
+}
+
+/* The cascade on one input. */
+JM_FORCEINLINE static size_t
+ratesync_take_one (dp_ratesync_state_t *s, float _Complex x,
+                   float _Complex      *ys)
+{
+  int          n_pre = 0;
+  const size_t n     = dp_RateConverter_execute_ctrl_push_tap (
+      s->mf, x, s->loop.ctrl, ys, DP_RATESYNC_FOLD_MAX, NULL, &n_pre);
+  s->in_count++;
+  s->term_in += (uint64_t)n_pre;
+  return n;
+}
 
 /* The inputs from x[run->at] on, until the block ends, `out` is full or the
    rows are; returns the rows. No probe in it and nothing that asks for one:
@@ -853,7 +932,23 @@ ratesync_run (dp_ratesync_state_t *state, const float _Complex *x,
   size_t i = run->at, n = run->emitted, r = 0;
   while (i < x_len && n < max_out)
     {
-      if (!dp_ratesync_step_ted (state, x[i++], &out[n], ted))
+      if (i == run->end)
+        {
+          run->at = i;
+          ratesync_ahead (state, x, x_len, max_out - n, run);
+        }
+      /* What follows is dp_ratesync_step_ted()'s, for both ways at one place:
+         two copies of the loop's sums may round differently. */
+      float _Complex ys[DP_RATESYNC_FOLD_MAX];
+      const size_t k       = run->left ? ratesync_take (state, x, run, &i, ys)
+                                       : ratesync_take_one (state, x[i++], ys);
+      int          emitted = 0;
+      for (size_t o = 0; o < k; o++)
+        emitted |= dp_ratesync_loop_take_output (&state->loop, ys[o], &out[n],
+                                                 ted);
+      if (JM_UNLIKELY (state->loop.state != DP_RATESYNC_TRACKING))
+        dp_ratesync_acquire_push (state, x[i - 1u]);
+      if (!emitted)
         continue;
       n++;
       rows->at[r] = i - 1;
@@ -870,7 +965,8 @@ size_t
 dp_ratesync_steps (dp_ratesync_state_t *state, const float _Complex *x,
                    size_t x_len, float _Complex *out, size_t max_out)
 {
-  ratesync_run_t  run = { 0 };
+  ratesync_run_t run
+      = { .decim = (size_t)dp__RateConverter_pre_decim (state->mf) };
   ratesync_rows_t rows;
   size_t          r;
   /* The whole block, though a full `out` ends the call early. */

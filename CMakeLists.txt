@@ -608,6 +608,7 @@ add_subdirectory(native/src/conv)
 add_subdirectory(native/src/rs)
 add_subdirectory(native/src/bch)
 add_subdirectory(native/src/ccsds_tc)
+add_subdirectory(native/src/dp_live)
 add_subdirectory(native/src/frame_reader)
 add_subdirectory(native/src/frame)
 target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:frame_core>)
@@ -1055,6 +1056,13 @@ target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:rs_core>)
 # assembler in the archive runs its kernels.
 target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:ccsds_tc_core>)
 target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:ccsds_tc_core>)
+
+# dp_live and what the async receiver shows through it: hand-written C with an
+# installed header each, so a C consumer has to be able to link them.
+target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:dp_live_core>)
+target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:dp_live_core>)
+target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:dp_live_async_dsss_core>)
+target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:dp_live_async_dsss_core>)
 
 # The capture's block bound is claimed from a code audit of every emit site.
 # This drives a REAL object -- carrier_nda, the only unconditional per-input

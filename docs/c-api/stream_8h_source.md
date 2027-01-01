@@ -44,6 +44,7 @@ extern "C"
     DP_KIND_IQ  = 0, 
     DP_KIND_TLM = 1, 
     DP_KIND_EOS = 2, 
+    DP_KIND_VALUES = 3 
   } dp_frame_kind_t;
 
 

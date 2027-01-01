@@ -115,6 +115,7 @@ _Composed continuous DSSS receiver: Acquisition -&gt; hand-off -&gt; carrier ref
 |  size\_t | [**dp\_async\_dsss\_receiver\_frame\_bits\_max\_out**](#function-dp_async_dsss_receiver_frame_bits_max_out) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Room for any whole frame of the last steps(), in bits._  |
 |  size\_t | [**dp\_async\_dsss\_receiver\_frame\_data**](#function-dp_async_dsss_receiver_frame_data) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t i, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_A frame's payload: the bits of its data field, decoded._  |
 |  size\_t | [**dp\_async\_dsss\_receiver\_frame\_data\_max\_out**](#function-dp_async_dsss_receiver_frame_data_max_out) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Room for the data of any frame of the last steps(), in bits._  |
+|  const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* | [**dp\_async\_dsss\_receiver\_frame\_desc**](#function-dp_async_dsss_receiver_frame_desc) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The description that_ [_**dp\_async\_dsss\_receiver\_frame\_bits()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_frame_bits) _'s frames are laid out by:_[_**dp\_wfm\_frame\_desc\_field()**_](wfm__frame_8h.md#function-dp_wfm_frame_desc_field) _reads a field of one._ |
 |  size\_t | [**dp\_async\_dsss\_receiver\_frames**](#function-dp_async_dsss_receiver_frames) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t n, [**dp\_frame\_reader\_row\_t**](structdp__frame__reader__row__t.md) \* out, size\_t max\_out) <br>_The good frames that ended in the last steps() call, one row each._  |
 |  size\_t | [**dp\_async\_dsss\_receiver\_frames\_max\_out**](#function-dp_async_dsss_receiver_frames_max_out) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Rows_ [_**dp\_async\_dsss\_receiver\_frames()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_frames) _has ready._ |
 |  size\_t | [**dp\_async\_dsss\_receiver\_get\_bad\_frames**](#function-dp_async_dsss_receiver_get_bad_frames) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Frames found whose check failed. One is counted once no good frame can cover its start: at most one longest frame after it._  |
@@ -124,6 +125,7 @@ _Composed continuous DSSS receiver: Acquisition -&gt; hand-off -&gt; carrier ref
 |  size\_t | [**dp\_async\_dsss\_receiver\_get\_carrier\_lock\_n\_noncoh**](#function-dp_async_dsss_receiver_get_carrier_lock_n_noncoh) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The carrier lock's non-coherent count this receiver was built with,_ [_**dp\_async\_dsss\_receiver\_carrier\_lock\_n\_noncoh()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_carrier_lock_n_noncoh) _at its_`cn0_dbhz` _._ |
 |  double | [**dp\_async\_dsss\_receiver\_get\_chip\_phase**](#function-dp_async_dsss_receiver_get_chip_phase) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The code phase, chips, at the sample after the last one fed, in the Dll's instantaneous convention_  _the mirror of dp\_correlator\_hit\_t::code\_phase's correlation-lag convention (_[_**dp\_correlator\_build\_handoff()**_](correlator__core_8h.md#function-dp_correlator_build_handoff) _). Tracking, it is the live Dll's phase carried over the partial period the chain holds (it runs whole periods), so it names the same sample a search's picks are carried to at any sample rate (#3063). While refining there is no live Dll: it is the seed's phase advanced by the clock dilation since, the phase the hand-over starts the live chain from._ |
 |  double | [**dp\_async\_dsss\_receiver\_get\_cn0\_dbhz\_est**](#function-dp_async_dsss_receiver_get_cn0_dbhz_est) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The seed's C/N0 estimate, dB-Hz, unchanged until reset()._  |
+|  double | [**dp\_async\_dsss\_receiver\_get\_cn0\_dbhz\_now**](#function-dp_async_dsss_receiver_get_cn0_dbhz_now) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The C/N0 now, dB-Hz, while tracking: the code lock's newest reading, the number the "&lt;prefix&gt;.cn0" probe reports, with or without telemetry. One reading is noisy, so show a mean of several. The seed's own estimate, which stays as it was, is cn0\_dbhz\_est._  |
 |  [**dp\_lockdet\_rule\_t**](structdp__lockdet__rule__t.md) | [**dp\_async\_dsss\_receiver\_get\_code\_lock\_rule**](#function-dp_async_dsss_receiver_get_code_lock_rule) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The code loop's lock rule; see_ [_**dp\_async\_dsss\_receiver\_get\_sym\_lock\_rule()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_get_sym_lock_rule) _._ |
 |  int | [**dp\_async\_dsss\_receiver\_get\_code\_locked**](#function-dp_async_dsss_receiver_get_code_locked) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Binary code-lock flag from the live tracking Dll's own verify-counted (pfa-tuned) lock detector — the fundamental DSSS "am I
 despreading" lock, de-chattered by up/down hysteresis._  |
@@ -1421,6 +1423,43 @@ The length of the longest.
 
 
 
+### function dp\_async\_dsss\_receiver\_frame\_desc 
+
+_The description that_ [_**dp\_async\_dsss\_receiver\_frame\_bits()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_frame_bits) _'s frames are laid out by:_[_**dp\_wfm\_frame\_desc\_field()**_](wfm__frame_8h.md#function-dp_wfm_frame_desc_field) _reads a field of one._
+```C++
+const dp_wfm_frame_desc_t * dp_async_dsss_receiver_frame_desc (
+    const dp_async_dsss_receiver_state_t * state
+) 
+```
+
+
+
+It is the constructor's, without a convolutional stage, which is undone by then. With a length field, a frame of another length needs [**dp\_wfm\_frame\_desc\_resize()**](wfm__frame_8h.md#function-dp_wfm_frame_desc_resize) on a copy.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The description, owned by the receiver; NULL for one made without a frame. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_async\_dsss\_receiver\_frames 
 
 _The good frames that ended in the last steps() call, one row each._ 
@@ -1753,6 +1792,40 @@ double dp_async_dsss_receiver_get_cn0_dbhz_est (
 **Returns:**
 
 C/N0, dB-Hz; 0 after create and reset(). 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_receiver\_get\_cn0\_dbhz\_now 
+
+_The C/N0 now, dB-Hz, while tracking: the code lock's newest reading, the number the "&lt;prefix&gt;.cn0" probe reports, with or without telemetry. One reading is noisy, so show a mean of several. The seed's own estimate, which stays as it was, is cn0\_dbhz\_est._ 
+```C++
+double dp_async_dsss_receiver_get_cn0_dbhz_now (
+    const dp_async_dsss_receiver_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+C/N0, dB-Hz; 0 when not tracking, before the code lock's first decision, and for a reading of 1 Hz or less, which noise alone gives about half the time. 
 
 
 

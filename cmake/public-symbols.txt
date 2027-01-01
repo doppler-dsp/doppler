@@ -213,6 +213,7 @@ dp_async_dsss_pool_get_target_errors function
 dp_async_dsss_pool_get_threads function
 dp_async_dsss_pool_ghost_of function
 dp_async_dsss_pool_good_frames function
+dp_async_dsss_pool_live function
 dp_async_dsss_pool_push function
 dp_async_dsss_pool_receiver function
 dp_async_dsss_pool_reset function
@@ -242,6 +243,7 @@ dp_async_dsss_receiver_frame_bits function
 dp_async_dsss_receiver_frame_bits_max_out function
 dp_async_dsss_receiver_frame_data function
 dp_async_dsss_receiver_frame_data_max_out function
+dp_async_dsss_receiver_frame_desc function
 dp_async_dsss_receiver_frames function
 dp_async_dsss_receiver_frames_max_out function
 dp_async_dsss_receiver_get_bad_frames function
@@ -251,6 +253,7 @@ dp_async_dsss_receiver_get_car_nco_freq function
 dp_async_dsss_receiver_get_carrier_lock_n_noncoh function
 dp_async_dsss_receiver_get_chip_phase function
 dp_async_dsss_receiver_get_cn0_dbhz_est function
+dp_async_dsss_receiver_get_cn0_dbhz_now function
 dp_async_dsss_receiver_get_code_lock_rule function
 dp_async_dsss_receiver_get_code_locked function
 dp_async_dsss_receiver_get_code_rate function
@@ -287,6 +290,7 @@ dp_async_dsss_receiver_get_target_errors function
 dp_async_dsss_receiver_get_threads function
 dp_async_dsss_receiver_get_tracking function
 dp_async_dsss_receiver_get_window_len function
+dp_async_dsss_receiver_live function
 dp_async_dsss_receiver_max_doppler_rate function
 dp_async_dsss_receiver_reset function
 dp_async_dsss_receiver_seed function
@@ -1401,6 +1405,21 @@ dp_kaiser_enbw function
 dp_kaiser_num_taps function
 dp_kaiser_window function
 dp_lgamma function
+dp_live_behind function
+dp_live_create function
+dp_live_destroy function
+dp_live_item function
+dp_live_lost function
+dp_live_make_due function
+dp_live_open function
+dp_live_path function
+dp_live_problem function
+dp_live_read function
+dp_live_read_json function
+dp_live_send function
+dp_live_set function
+dp_live_set_speed function
+dp_live_set_text function
 dp_lo_create function
 dp_lo_destroy function
 dp_lo_get_norm_freq function

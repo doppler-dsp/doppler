@@ -129,6 +129,8 @@
 * `#include "doppler/dp_format.h"`
 * `#include "doppler/dp_hash64.h"`
 * `#include "doppler/dp_isotime.h"`
+* `#include "doppler/dp_live/dp_live_async_dsss.h"`
+* `#include "doppler/dp_live/dp_live_core.h"`
 * `#include "doppler/stream/stream.h"`
 * `#include "doppler/stream/tlm_sink.h"`
 * `#include "doppler/wfm/wfm_defaults.h"`

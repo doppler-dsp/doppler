@@ -2525,6 +2525,17 @@ adr_sym_records (dp_async_dsss_receiver_state_t *s, size_t k)
     }
 }
 
+/* The code lock's newest reading of the C/N0, dB-Hz: the probe's number and
+ * the getter's. */
+static double
+adr_cn0_now (const dp_async_dsss_receiver_state_t *s)
+{
+  const double fs = s->chip_rate * (double)s->spc;
+  /* No signal has no level in dB: 1 Hz stands for it. */
+  const double snr = fmax (dp_dll_get_sample_snr (s->dll), 1.0 / fs);
+  return dp_det_snr_to_cn0 (sqrt (snr), fs);
+}
+
 /* What the tracking Dll made of one period, its @p n_dll dumps in
  * track_dll_out_buf: the refine's sums, on the samples they closed on, and,
  * where the code lock has decided, the C/N0. */
@@ -2551,11 +2562,8 @@ adr_despread_records (dp_async_dsss_receiver_state_t *s, size_t n_dll,
   const uint64_t decided = dp_dll_get_lock_decisions (s->dll);
   if (n_dll == 0 || decided == s->cn0_seen)
     return;
-  s->cn0_seen     = decided;
-  const double fs = s->chip_rate * (double)s->spc;
-  /* No signal has no level in dB: 1 Hz stands for it. */
-  const double snr = fmax (dp_dll_get_sample_snr (s->dll), 1.0 / fs);
-  const double cn0 = dp_det_snr_to_cn0 (sqrt (snr), fs);
+  s->cn0_seen      = decided;
+  const double cn0 = adr_cn0_now (s);
   adr_tlm_record (s, &s->tlm_decided, t0 + (double)s->track_at[n_dll - 1],
                   &s->tlm_cn0, &cn0, 1);
 }
@@ -5086,6 +5094,12 @@ dp_async_dsss_receiver_frame_bits (const dp_async_dsss_receiver_state_t *state,
   return 0;
 }
 
+const dp_wfm_frame_desc_t *
+dp_async_dsss_receiver_frame_desc (const dp_async_dsss_receiver_state_t *state)
+{
+  return state->frames ? &state->frames->reader->d : NULL;
+}
+
 dp_rate_interval_t
 dp_async_dsss_receiver_fer (const dp_async_dsss_receiver_state_t *state)
 {
@@ -5412,6 +5426,12 @@ dp_async_dsss_receiver_get_cn0_dbhz_est (
     const dp_async_dsss_receiver_state_t *state)
 {
   return state->cn0_dbhz_est;
+}
+double
+dp_async_dsss_receiver_get_cn0_dbhz_now (
+    const dp_async_dsss_receiver_state_t *state)
+{
+  return state->state == DP_ASYNC_DSSS_RX_TRACKING ? adr_cn0_now (state) : 0.0;
 }
 size_t
 dp_async_dsss_receiver_get_segments (

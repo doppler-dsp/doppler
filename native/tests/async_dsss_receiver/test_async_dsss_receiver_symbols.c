@@ -70,6 +70,7 @@ const jm_any_fn jm_bound_symbols_async_dsss_receiver[] = {
     (jm_any_fn)dp_async_dsss_receiver_get_refining,
     (jm_any_fn)dp_async_dsss_receiver_get_doppler_hz,
     (jm_any_fn)dp_async_dsss_receiver_get_cn0_dbhz_est,
+    (jm_any_fn)dp_async_dsss_receiver_get_cn0_dbhz_now,
     (jm_any_fn)dp_async_dsss_receiver_get_segments,
     (jm_any_fn)dp_async_dsss_receiver_get_sps,
     (jm_any_fn)dp_async_dsss_receiver_get_n,

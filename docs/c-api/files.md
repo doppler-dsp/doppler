@@ -148,6 +148,9 @@ Here is a list of all files with brief descriptions:
             * **dir** [**dp\_interrupt\_guard**](dir_069c076bf5cb5bab676dd02f8ef44735.md)     
                 * **file** [**dp\_interrupt\_guard\_core.h**](dp__interrupt__guard__core_8h.md) _The object face of the interrupt facility._     
                 * **file** [**dp\_interrupt\_guard\_procglobal.h**](dp__interrupt__guard__procglobal_8h.md)     
+            * **dir** [**dp\_live**](dir_a97bb27cfdedd14a0f8ccc2ee38f68fd.md)     
+                * **file** [**dp\_live\_async\_dsss.h**](dp__live__async__dsss_8h.md) _The live values of AsyncDsssReceiver and of AsyncDsssPool._     
+                * **file** [**dp\_live\_core.h**](dp__live__core_8h.md) _Live values: a program publishes named values, and a screen in the same program or in another one shows them._     
             * **dir** [**dp\_tlm**](dir_6b0129a28aff69bb09c5c8857f722994.md)     
                 * **file** [**dp\_tlm\_core.h**](dp__tlm__core_8h.md) _Lightweight scalar telemetry taps for running DSP objects._     
             * **dir** [**dp\_tlm\_capture**](dir_d9291c2a213cf080735d669eb6078971.md)     

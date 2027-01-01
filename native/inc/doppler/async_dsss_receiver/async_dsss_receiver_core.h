@@ -2341,6 +2341,21 @@ typedef struct
       size_t max_out, const char **why);
 
   /**
+   * @brief The description that dp_async_dsss_receiver_frame_bits()'s frames
+   *        are laid out by: dp_wfm_frame_desc_field() reads a field of one.
+   *
+   * It is the constructor's, without a convolutional stage, which is undone by
+   * then. With a length field, a frame of another length needs
+   * dp_wfm_frame_desc_resize() on a copy.
+   *
+   * @param state  Must be non-NULL.
+   * @return The description, owned by the receiver; NULL for one made without
+   *         a frame.
+   */
+  const dp_wfm_frame_desc_t *dp_async_dsss_receiver_frame_desc (
+      const dp_async_dsss_receiver_state_t *state);
+
+  /**
    * @brief Frame error rate of the frames found, with its exact interval.
    *
    * dp_frame_reader_fer() over everything received since creation or the last
@@ -3220,6 +3235,16 @@ typedef struct
    *  @param state  Must be non-NULL.
    *  @return C/N0, dB-Hz; 0 after create and reset(). */
   double dp_async_dsss_receiver_get_cn0_dbhz_est (
+      const dp_async_dsss_receiver_state_t *state);
+  /** @brief The C/N0 now, dB-Hz, while tracking: the code lock's newest
+   *  reading, the number the "<prefix>.cn0" probe reports, with or without
+   *  telemetry. One reading is noisy, so show a mean of several. The seed's
+   *  own estimate, which stays as it was, is cn0_dbhz_est.
+   *  @param state  Must be non-NULL.
+   *  @return C/N0, dB-Hz; 0 when not tracking, before the code lock's first
+   *          decision, and for a reading of 1 Hz or less, which noise alone
+   *          gives about half the time. */
+  double dp_async_dsss_receiver_get_cn0_dbhz_now (
       const dp_async_dsss_receiver_state_t *state);
   /** @brief The live-tracking Dll's partial correlations per code period.
    *  @param state  Must be non-NULL.

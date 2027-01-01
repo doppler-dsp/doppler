@@ -4149,6 +4149,14 @@ class AsyncDsssReceiver:
         """The seed's C/N0 estimate, dB-Hz, unchanged until reset()."""
 
     @property
+    def cn0_dbhz_now(self) -> float:
+        """The C/N0 now, dB-Hz, while tracking: the code lock's newest reading,
+        the number the "<prefix>.cn0" probe reports, with or without telemetry.
+        One reading is noisy, so show a mean of several. The seed's own
+        estimate, which stays as it was, is cn0_dbhz_est.
+        """
+
+    @property
     def segments(self) -> int:
         """The live-tracking Dll's partial correlations per code period."""
 
@@ -5963,6 +5971,14 @@ class Ccsds415Receiver:
     @property
     def cn0_dbhz_est(self) -> float:
         """The seed's C/N0 estimate, dB-Hz, unchanged until reset()."""
+
+    @property
+    def cn0_dbhz_now(self) -> float:
+        """The C/N0 now, dB-Hz, while tracking: the code lock's newest reading,
+        the number the "<prefix>.cn0" probe reports, with or without telemetry.
+        One reading is noisy, so show a mean of several. The seed's own
+        estimate, which stays as it was, is cn0_dbhz_est.
+        """
 
     @property
     def segments(self) -> int:

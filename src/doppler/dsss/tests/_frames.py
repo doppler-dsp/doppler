@@ -21,6 +21,7 @@ from doppler.dsss import (
     Ccsds415Receiver,
 )
 from doppler.resample import RateConverter
+from doppler.telemetry import Telemetry
 from doppler.wfm import Ccsds415Frame, Composer, Gold, Segment, Synth
 
 if TYPE_CHECKING:
@@ -124,6 +125,30 @@ def _read(new, x, save_at: int = -1):
         (rx.push if pool else rx.steps)(x[i : i + 65536])
         got.take(rx, *([0] if pool else []))
     return rx, got
+
+
+def cn0_now() -> tuple[float, float, float]:
+    """`cn0_dbhz_now` over `sent()`, a code period a call.
+
+    Its value before the receiver tracks, its largest difference from the
+    `cn0` probe while it does, and its mean less the signal's C/N0, in dB.
+    """
+    rx, tlm = Ccsds415Receiver(CODE, carrier_freq_hz=FC), Telemetry(1 << 17)
+    rx.set_telemetry(tlm, "rx")
+    before, apart, read = 0.0, 0.0, []
+    n = int(np.ceil(1023 * POINT.sample_rate / POINT.chip_rate))
+    x = sent().x
+    for i in range(0, x.size, n):
+        rx.steps(x[i : i + n])
+        probe = tlm.read_dict()["rx.cn0"]
+        now = rx.cn0_dbhz_now
+        if not rx.tracking:
+            before = max(before, abs(now))
+        elif probe.size:
+            apart = max(apart, abs(now - float(probe[-1])))
+            read.append(now)
+    cn0 = ESN0_DB + 10 * np.log10(POINT.symbol_rate)
+    return before, apart, float(np.mean(read) - cn0) if read else np.inf
 
 
 def _refused(call, *args, **kw) -> bool:

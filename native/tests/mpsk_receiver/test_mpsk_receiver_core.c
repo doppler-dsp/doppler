@@ -701,6 +701,182 @@ _test_calls_of_any_length (void)
   return 0;
 }
 
+/* One call, calls of uneven length and one input a call: the same symbols, the
+ * same telemetry and the same state (#4302). A long call runs its front end by
+ * blocks up to each strobe, where both loops steer, so the stream crosses what
+ * steers or observes: pull-in, a gap the locks drop in, a retune, a restored
+ * state, a stretch without telemetry and a reset. Nothing is allocated after
+ * create (doppler#2504): the cascade keeps the buffers create sized.
+ *
+ * Sabotage: the front end asked for one output more than the strobe, a control
+ * kept from the block before, or the cascade not sized at create -> red. */
+enum
+{
+  CUT_N    = 24000,
+  CUT_PART = CUT_N / 6,
+  CUT_RING = 1 << 19
+};
+
+typedef struct
+{
+  float _Complex *y;
+  dp_tlm_rec_t   *rec;
+  unsigned char  *state; /* at the end of each part */
+  size_t          n_y, n_rec, state_bytes;
+} cut_out_t;
+
+static dp_mpsk_receiver_state_t *
+cut_create (int real, int m, double sps, int pulse)
+{
+  return (real ? dp_mpsk_receiver_create_real : dp_mpsk_receiver_create) (
+      m, sps, 0, pulse, 0.35, 8, 0.01, 0.0, 0.01, 0.0, real ? 0.2 : 0.003, 0,
+      0, 1, 0.0);
+}
+
+/* @p piece inputs a call, or uneven calls where it is 0. */
+static int
+cut_run (dp_mpsk_receiver_state_t *r, int real, const float *x, size_t piece,
+         cut_out_t *o)
+{
+  const dp_RateConverter_state_t *rc  = real ? r->fe.r->rc : r->fe.c->rc;
+  const void *const               buf = rc->bufs[0];
+  dp_tlm_t                       *t   = dp_tlm_create (CUT_RING);
+  uint32_t                        rng = 9u;
+  size_t                          at  = 0;
+  DP_REQUIRE (t != NULL);
+  DP_CHECK (buf != NULL);
+  DP_CHECK (dp_mpsk_receiver_set_telemetry (r, t, "rx", 1) == DP_OK);
+  o->n_y         = 0;
+  o->state_bytes = dp_mpsk_receiver_state_bytes (r);
+  o->state       = calloc (CUT_N / CUT_PART, o->state_bytes);
+  DP_REQUIRE (o->state != NULL);
+  for (int part = 0; part < CUT_N / CUT_PART; part++)
+    {
+      unsigned char *const state = o->state + (size_t)part * o->state_bytes;
+      const size_t         end   = at + CUT_PART;
+      while (at < end)
+        {
+          size_t n = piece ? piece : 1 + (size_t)(dp_uni (&rng) * 90);
+          n        = n < end - at ? n : end - at;
+          dp_tlm_set_now (t, at);
+          o->n_y += real ? dp_mpsk_receiver_steps_real (
+                               r, x + at, n, o->y + o->n_y, CUT_N - o->n_y)
+                         : dp_mpsk_receiver_steps (
+                               r, (const float _Complex *)x + at, n,
+                               o->y + o->n_y, CUT_N - o->n_y);
+          at += n;
+        }
+      dp_mpsk_receiver_get_state (r, state);
+      if (part == 0)
+        dp_mpsk_receiver_set_norm_freq (r, real ? 0.2001 : 0.0031);
+      if (part == 1)
+        {
+          dp_mpsk_receiver_reset (r);
+          DP_CHECK (dp_mpsk_receiver_set_state (r, state) == DP_OK);
+        }
+      if (part == 2)
+        DP_CHECK (dp_mpsk_receiver_set_telemetry (r, NULL, "rx", 1) == DP_OK);
+      if (part == 3)
+        {
+          dp_mpsk_receiver_reset (r);
+          DP_CHECK (dp_mpsk_receiver_set_telemetry (r, t, "rx", 1) == DP_OK);
+        }
+    }
+  DP_CHECK (rc->bufs[0] == buf);
+  DP_CHECK (dp_tlm_dropped (t) == 0);
+  /* The AGC places its records on the call, not on the input (see
+     _test_telemetry_is_placed_on_the_input()), so the calls would show. */
+  const size_t all = dp_tlm_read (t, 0, o->rec, CUT_RING);
+  o->n_rec         = 0;
+  for (size_t i = 0; i < all; i++)
+    if (!strstr (dp_tlm_probe_name (t, o->rec[i].probe), ".agc."))
+      o->rec[o->n_rec++] = o->rec[i];
+  dp_tlm_destroy (t);
+  return 0;
+}
+
+static int
+_test_blocks_end_where_the_loops_steer (void)
+{
+  static const double sps[]   = { 4.1, 8.0, 16.0, 33.3, 100.5 };
+  static const size_t piece[] = { 1, 0, CUT_N };
+  float              *x       = malloc (2 * CUT_N * sizeof *x);
+  cut_out_t           o[3];
+  DP_REQUIRE (x != NULL);
+  for (int c = 0; c < 3; c++)
+    {
+      o[c].y   = malloc (CUT_N * sizeof *o[c].y);
+      o[c].rec = malloc (CUT_RING * sizeof *o[c].rec);
+      DP_REQUIRE (o[c].y && o[c].rec);
+    }
+  for (int real = 0; real < 2; real++)
+    for (size_t p = 0; p < sizeof sps / sizeof *sps; p++)
+      {
+        const int    m   = 2 << (p % 3);
+        const double f   = (real ? 0.2 : 0.003) + 0.0004 / sps[p];
+        uint32_t     rng = 4302u;
+        double       ph = 0.0, left = 0.0;
+        for (size_t i = 0; i < CUT_N; i++)
+          {
+            if ((left -= 1.0) < 0.0)
+              {
+                ph = 2.0 * M_PI * floor (dp_uni (&rng) * m) / m;
+                left += sps[p] * 1.0003;
+              }
+            const double a   = ph + 2.0 * M_PI * f * (double)i;
+            const double amp = i / (CUT_N / 8) == 4 ? 0.0 : 1.0;
+            const double nr  = 0.4 * (dp_uni (&rng) - 0.5);
+            const double ni  = 0.4 * (dp_uni (&rng) - 0.5);
+            if (real)
+              x[i] = (float)(amp * cos (a) + nr);
+            else
+              {
+                x[2 * i]     = (float)(amp * cos (a) + nr);
+                x[2 * i + 1] = (float)(amp * sin (a) + ni);
+              }
+          }
+        for (int c = 0; c < 3; c++)
+          {
+            dp_mpsk_receiver_state_t *r = cut_create (
+                real, m, sps[p],
+                p % 2 ? DP_MPSK_RX_PULSE_RRC : DP_MPSK_RX_PULSE_IANDD);
+            DP_REQUIRE (r != NULL);
+            DP_REQUIRE (cut_run (r, real, x, piece[c], &o[c]) == 0);
+            dp_mpsk_receiver_destroy (r);
+          }
+        DP_CHECK (o[0].n_y > CUT_N / sps[p] / 2 && o[0].n_rec > o[0].n_y);
+        for (int c = 1; c < 3; c++)
+          {
+            char what[80];
+            snprintf (what, sizeof what, "%s input, %g samples a symbol, %s",
+                      real ? "real" : "complex", sps[p],
+                      c == 1 ? "uneven calls" : "long calls");
+            DP_CHECK_MSG (
+                o[c].n_y == o[0].n_y
+                    && memcmp (o[c].y, o[0].y, o[0].n_y * sizeof *o[0].y) == 0,
+                what);
+            DP_CHECK_MSG (o[c].n_rec == o[0].n_rec
+                              && memcmp (o[c].rec, o[0].rec,
+                                         o[0].n_rec * sizeof *o[0].rec)
+                                     == 0,
+                          what);
+            DP_CHECK_MSG (memcmp (o[c].state, o[0].state,
+                                  CUT_N / CUT_PART * o[0].state_bytes)
+                              == 0,
+                          what);
+          }
+        for (int c = 0; c < 3; c++)
+          free (o[c].state);
+      }
+  for (int c = 0; c < 3; c++)
+    {
+      free (o[c].y);
+      free (o[c].rec);
+    }
+  free (x);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -3243,5 +3419,7 @@ main (void)
   DP_REQUIRE (_test_telemetry_is_placed_on_the_input () == 0);
   DP_REQUIRE (_test_strobes_change_nothing () == 0);
   DP_REQUIRE (_test_calls_of_any_length () == 0);
+  DP_REQUIRE (_test_blocks_end_where_the_loops_steer () == 0);
+
   DP_TEST_END ("test_mpsk_receiver_core");
 }

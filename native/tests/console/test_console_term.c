@@ -53,7 +53,7 @@ static int
 paint (void)
 {
   static screen_t s;
-  dp_view_grid_t  a = { 0 }, b = { 0 }, tiny = { 1, 1, NULL };
+  dp_view_grid_t  a = { 0 }, b = { 0 }, tiny = { .rows = 1, .cols = 1 };
   dp_term_bytes_t out = { 0 };
   if (draw (44.9, &a) || draw (51.0, &b))
     return 1;

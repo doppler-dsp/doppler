@@ -95,6 +95,21 @@ program's own option for it is `--console`, and the screen is the library's:
 `make tui ARGS='--carrier lo --continuous'`. Its signal lasts an hour and then
 starts again, so the receiver loses it once an hour and finds it again.
 
+## Both carriers at once
+
+<!-- docs-snippet: no-exec=needs the RPM; package-linux-smoke runs it on Fedora and EL8 -->
+
+```sh
+make console
+```
+
+starts a receiver for each carrier and shows both on one screen, until `q`. The
+arrow keys choose one, and `s` stops it and starts it again. What runs is in
+`carriers.view`, a text file: another line there is another receiver. The screen
+is [doppler-console](https://doppler-dsp.github.io/doppler/guide/console/#run-several-programs),
+which works the same for a program of your own that takes a name for its values,
+as this one does with `--live`.
+
 ## Telemetry
 
 `make plot` runs the program with every reading of the receiver going to

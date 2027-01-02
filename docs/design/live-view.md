@@ -6,8 +6,8 @@ description: "The console: shows receivers in a terminal, as a program that also
 
 > [!NOTE]
 > Decided, and being built in the order of [section 9](#the-order-of-work). Steps 1
-> and 2 are there: `dp_live`, [measured](#measured), and the console
-> [inside a program](#6-inside-a-program). Sizes in lines are estimates. Issue
+> to 3 are there: `dp_live`, [measured](#measured), the console
+> [inside a program](#6-inside-a-program), and `doppler-console`. Sizes in lines are estimates. Issue
 > [#4303](https://github.com/doppler-dsp/doppler/issues/4303).
 
 One piece of code in two forms:
@@ -433,8 +433,8 @@ that runs both carriers side by side:
 
 ```text
 [programs]
-2.2GHz = ./ccsds415 --live=2.2GHz --carrier lo --continuous
-2.8GHz = ./ccsds415 --live=2.8GHz --carrier hi --continuous
+2.2GHz = ./ccsds415 --live 2.2GHz --carrier lo --continuous
+2.8GHz = ./ccsds415 --live 2.8GHz --carrier hi --continuous
 
 [screen]
 layout = preset:ccsds415
@@ -731,6 +731,9 @@ runs on. **Nothing is killed in silence:** the bottom line says
 - Each program is in a process group of its own, so the Ctrl+C pressed in the
     viewer doesn't reach it, and it is asked once. On Windows such a group gets
     no Ctrl+C at all, hence Ctrl+Break.
+- **The whole group is asked**, and not only the program that the file names: a
+    shell waits for what it runs and tells it nothing. When the viewer is killed,
+    Linux signals only its own child, so there a script has to use `exec`.
 - **The library's handler takes Ctrl+Break**
     ([dp_interrupt.c](https://github.com/doppler-dsp/doppler/blob/v0.96.0/native/src/dp_interrupt.c)),
     if the program asks for `SIGBREAK` as well as `SIGINT`. One that doesn't is
@@ -834,7 +837,7 @@ On an idle x86-64 Linux machine, in µs:
 | 10        | no     | 757    | 939  | 1,701 | 0              |
 | 10        | yes    | 757    | 922  | 1,721 | 9,005          |
 
-- **The screen costs at most 2 µs a push in the median**, of the 5.1 ms that a push
+- **The screen costs at most 2.4 µs a push in the median**, of the 5.1 ms that a push
     lasts. The worst pushes are about the same with it and without.
 - The median of one receiver differs from run to run on x86-64: 174 µs in another
     run, again the same with the screen and without.
@@ -842,7 +845,12 @@ On an idle x86-64 Linux machine, in µs:
     the longest took 0.22 ms. `dp_console_stop ()` then took 1.05 s. On x86-64 it was
     0.06 ms and 1.00 s.
 - It sends the terminal about 9 kB a second, which a slow ssh line takes too.
-- Windows is **not measured** yet.
+- **On a Windows 11 ARM64 machine** the medians were the same within 2.4 µs for one
+    receiver (104 to 111 µs) and within 1 µs for ten (654 to 683 µs), in three
+    runs. It had other work at the same time, 8 % of its processors. In one of the
+    three the worst push of ten receivers took 9.7 ms with the screen, and 3.1 and
+    1.9 ms in the others. Why is **not known**. With a stuck terminal the longest
+    send took 1.0 ms and the stop 1.0 s.
 
 ### Where it is installed
 
@@ -954,9 +962,9 @@ checked** in Visual Studio itself.
 
 **The project ships no screen of its own.** It uses the preset.
 
-Its target `console` comes with step 3: `doppler-console build/carriers.view`, with
-both carriers side by side, each started and stopped on its own. That one needs
-`doppler-dsp-tools` on Linux.
+Its target `console` is `doppler-console build/carriers.view`, with both carriers
+side by side, each started and stopped on its own. That one needs
+`doppler-dsp-tools` on Linux, which the project's `install-deps.sh` installs.
 
 - **It lost** `tui.cpp` (472 lines), FTXUI with its package from EPEL and its
     build on Windows, and three checks of FTXUI's terminal (410 lines).

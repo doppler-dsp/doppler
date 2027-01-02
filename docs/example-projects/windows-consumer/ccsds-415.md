@@ -31,6 +31,12 @@ As they are on the development branch.
     --8<-- "example-projects/windows-consumer/ccsds-415/CMakePresets.json"
     ```
 
+=== "carriers.view"
+
+    ```text
+    --8<-- "example-projects/windows-consumer/ccsds-415/carriers.view"
+    ```
+
 === "cli.cpp"
 
     ```cpp

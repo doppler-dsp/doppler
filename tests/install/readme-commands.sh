@@ -57,7 +57,7 @@ for c in "${cmds[@]}"; do
             echo "skip: $c -- installs with dnf; make rpm-walk and" \
                  "package-linux-smoke run it"
             continue ;;
-        "make tui"*)
+        "make tui"* | "make console"*)
             echo "skip: $c -- needs a terminal; console-terminal-check.sh has" \
                  "one, in package-linux-smoke"
             continue ;;

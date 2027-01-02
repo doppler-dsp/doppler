@@ -1,0 +1,8 @@
+# Both ends of the band side by side, for `make console`: what runs, and how
+# the screen looks. The build copies this file beside the program.
+[programs]
+2.2GHz = ./ccsds415 --live 2.2GHz --carrier lo --continuous
+2.8GHz = ./ccsds415 --live 2.8GHz --carrier hi --continuous
+
+[screen]
+layout = preset:ccsds415

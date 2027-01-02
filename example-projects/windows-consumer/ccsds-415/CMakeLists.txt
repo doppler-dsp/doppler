@@ -71,6 +71,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # utf8.manifest: --out can name a folder with any letter in it.
 add_executable(ccsds415 main.cpp run.cpp run.hpp scene.cpp cli.cpp report.cpp
                         utf8.manifest)
+# What `make console` runs, whose paths are from its own folder.
+configure_file(carriers.view carriers.view COPYONLY)
 # doppler::console-static is the screen of --console. It brings
 # doppler::doppler-static along, which is all a program without one needs.
 target_link_libraries(ccsds415 PRIVATE doppler::console-static)

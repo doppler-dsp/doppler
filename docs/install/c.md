@@ -224,11 +224,11 @@ sudo dnf install ./libdoppler-dsp-0.96.0-1.x86_64.rpm ./libdoppler-dsp-devel-0.9
 
 <!-- doc-version:end -->
 
-|                                         | Debian / Ubuntu       | Fedora / RHEL          |
-| --------------------------------------- | --------------------- | ---------------------- |
-| shared libraries                        | `libdoppler-dsp<X.Y>` | `libdoppler-dsp`       |
-| headers, `.a`, CMake + pkg-config files | `libdoppler-dsp-dev`  | `libdoppler-dsp-devel` |
-| the `wfmgen` CLI                        | `doppler-dsp-tools`   | `doppler-dsp-tools`    |
+|                                          | Debian / Ubuntu       | Fedora / RHEL          |
+| ---------------------------------------- | --------------------- | ---------------------- |
+| shared libraries                         | `libdoppler-dsp<X.Y>` | `libdoppler-dsp`       |
+| headers, `.a`, CMake + pkg-config files  | `libdoppler-dsp-dev`  | `libdoppler-dsp-devel` |
+| the programs `wfmgen`, `doppler-console` | `doppler-dsp-tools`   | `doppler-dsp-tools`    |
 
 After that `find_package(doppler)` and `pkg-config doppler` resolve with no
 path of yours on the command line. Three things to know:

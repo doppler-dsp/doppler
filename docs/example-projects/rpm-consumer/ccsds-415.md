@@ -25,6 +25,12 @@ As they are on the development branch.
     --8<-- "example-projects/rpm-consumer/ccsds-415/Makefile"
     ```
 
+=== "carriers.view"
+
+    ```text
+    --8<-- "example-projects/rpm-consumer/ccsds-415/carriers.view"
+    ```
+
 === "cli.cpp"
 
     ```cpp

@@ -7,10 +7,11 @@ usage() {
     cat <<'EOF'
 Usage: ./install-deps.sh [--no-plot] [--rpms <dir>]
 
-Installs, with dnf, what `make run`, `make tui` and `make plot` need:
+Installs, with dnf, what the commands of this project's Makefile need:
   - gcc-c++, cmake and make;
-  - doppler: the RPMs libdoppler-dsp and libdoppler-dsp-devel, from its
-    GitHub release, in the version CMakeLists.txt names;
+  - doppler: the RPMs libdoppler-dsp, libdoppler-dsp-devel and
+    doppler-dsp-tools, from its GitHub release, in the version CMakeLists.txt
+    names;
   - Python 3.9 or newer, if there is none (python39 on EL8), and numpy and
     matplotlib from PyPI in .venv/ in this folder, not in the system's Python.
 What is there already is left alone.
@@ -80,7 +81,7 @@ if [ -n "$rpms" ]; then
     # A build of your own can have the installed one's version and not its
     # contents, so the packages' own checksums are compared.
     same=yes files=()
-    for p in libdoppler-dsp libdoppler-dsp-devel; do
+    for p in libdoppler-dsp libdoppler-dsp-devel doppler-dsp-tools; do
         f="$rpms/$p-$need-1.$arch.rpm"
         [ -f "$f" ] || die "no $f"
         files+=("$f")
@@ -88,7 +89,8 @@ if [ -n "$rpms" ]; then
           = "$(rpm -q --qf '%{SHA256HEADER}' "$p" 2>/dev/null)" ] || same=no
     done
     if [ "$same" = no ]; then
-        if have libdoppler-dsp-devel && [ "$(version)" = "$need" ]; then
+        if have libdoppler-dsp-devel && have doppler-dsp-tools \
+            && [ "$(version)" = "$need" ]; then
             echo "install-deps: replacing doppler $need with $rpms's"
             as_root dnf reinstall -y "${files[@]}"
             changed=yes
@@ -96,10 +98,17 @@ if [ -n "$rpms" ]; then
             packages+=("${files[@]}")
         fi
     fi
-elif ! have libdoppler-dsp-devel || ! fits "$(version)"; then
-    base="https://github.com/doppler-dsp/doppler/releases/download/v$need"
-    packages+=("$base/libdoppler-dsp-$need-1.$arch.rpm"
-               "$base/libdoppler-dsp-devel-$need-1.$arch.rpm")
+else
+    from="https://github.com/doppler-dsp/doppler/releases/download"
+    if ! have libdoppler-dsp-devel || ! fits "$(version)"; then
+        packages+=("$from/v$need/libdoppler-dsp-$need-1.$arch.rpm"
+                   "$from/v$need/libdoppler-dsp-devel-$need-1.$arch.rpm"
+                   "$from/v$need/doppler-dsp-tools-$need-1.$arch.rpm")
+    elif ! have doppler-dsp-tools; then
+        # Beside a doppler that stays: the one of its version.
+        is="$(version)"
+        packages+=("$from/v$is/doppler-dsp-tools-$is-1.$arch.rpm")
+    fi
 fi
 
 # ── Python 3.9 or newer, for plot.py ────────────────────────────────────────

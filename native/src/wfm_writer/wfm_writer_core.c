@@ -505,6 +505,8 @@ fault (dp_wfm_writer_state_t *w, int err)
   if (w->err)
     return;
   w->err = err ? err : EIO;
+  if (!w->pipe)
+    dp__fd_forget (w->fp);
   if (w->pipe)
     (void)snprintf (w->why, sizeof w->why, "%s",
                     w->err == EINTR ? "stopped before the pipe's reader had "

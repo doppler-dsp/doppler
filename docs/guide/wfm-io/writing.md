@@ -240,9 +240,10 @@ OSError: [Errno 28] the file holds the first 4936 samples: No space left on devi
 - **`close()` raises for the same reason.** In a `with` block you see the error
     of the `write()`.
 
-In C, `dp_wfm_writer_write()` returns fewer samples than you gave it, and your
-program has to check that. `errno` says why, and `dp_wfm_writer_error()` what
-the file holds.
+In C, `dp_wfm_writer_write()` returns fewer samples than you gave it, and
+`dp_wfm_writer_close()` returns -1. Your program has to check both, because the
+last samples reach the disk only at the close. `errno` says why, and until the
+close `dp_wfm_writer_error()` says what the file holds.
 
 ## Sinks
 

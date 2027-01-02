@@ -18,7 +18,7 @@ rng = np.random.default_rng(1)
 data = [rng.integers(0, 2, 8 * octets, np.uint8) for octets in (3, 40, 7)]
 bits = np.concatenate([Ccsds415Frame(d.size // 8).bits(d) for d in data])
 
-reader = FrameReader(Ccsds415Frame(1))
+reader = FrameReader(Ccsds415Frame())
 for i in range(reader.push(bits)):
     assert np.array_equal(reader.frame_data(i), data[i])
 ```
@@ -27,8 +27,7 @@ There is no search to run first, no length to give and no block size to pick.
 A frame comes out with its last bit, however the stream was cut.
 
 - **Any length.** A 415 frame says its own length in its header, so one
-    description reads them all. The octets you give it (`1` above) do not
-    matter here.
+    description reads them all.
 - **Either sign.** A receiver that locks half a turn off gives every bit
     complemented. The reader sees it at the marker and turns the frame over.
 - **Only good frames.** One whose check fails is counted, not given out. A
@@ -58,7 +57,7 @@ assert not f["inverted"].any()
 its errors repaired:
 
 ```python
-assert Ccsds415Frame(1).read_field(reader.frame_bits(0), "scid") == 42
+assert Ccsds415Frame().read_field(reader.frame_bits(0), "scid") == 42
 ```
 
 **Watch the margin.** On a frame with a Reed-Solomon code, one with 0 symbols
@@ -125,13 +124,13 @@ length up to 255 octets:
 from doppler.wfm import STAGE_CRC16, FrameDesc, field_bits
 
 
-def describe(octets, data=None):
+def describe(data=None):
     d = FrameDesc()
     d.add_field("sync", field_bits("0x1ACFFC1D"))
     d.add_field("version", field_bits("0x5"))
     d.add_derived("length", 8)
     if data is None:
-        d.add_data("data", 8 * octets)
+        d.add_data("data", 8)  # the header says how many there are
     else:
         d.add_field("data", data)
     d.add_derived("crc", 16)
@@ -142,10 +141,10 @@ def describe(octets, data=None):
 
 
 payload = rng.integers(0, 2, 8 * 25, np.uint8)
-tx = describe(25, payload)
+tx = describe(payload)
 tx.build()
 
-reader = FrameReader(describe(1))
+reader = FrameReader(describe())
 assert reader.push(tx.bits()) == 1
 assert np.array_equal(reader.frame_data(0), payload)
 ```

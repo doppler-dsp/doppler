@@ -388,7 +388,7 @@ def test_close_warns_of_a_flush_that_the_press_ended(endpoint, tmp_path):
 _CAUGHT = (
     _BEFORE
     + """
-link = Relay(rate=250e3)
+link = Relay(rate=40e3 if sys.platform == "win32" else 250e3)
 p = Publisher(direct.replace(":4222", f":{link.port}"), CF32)
 s = Subscriber(direct)
 x = np.ones(4096, np.complex64)
@@ -422,14 +422,16 @@ def test_a_press_that_was_caught_leaves_close_its_time(endpoint, tmp_path):
     """The program has dealt with it, so this close waits while data moves:
     also while nats.c's own thread waits for room and holds the connection. On
     Linux that is until a third of the socket is free: seconds here, and the
-    press comes early in them."""
+    press comes early in them. Windows takes far less into a socket, so the
+    link is slower there."""
     said, _ = press_ctrl_c(
         _CAUGHT, endpoint, str(tmp_path), after=0.3, limit=60
     )
     match = re.fullmatch(r"closed (\S+) (\d+) (\d+)\s*", said)
     assert match, said  # a warning is more than that line
     assert float(match[1]) > 1.5, "the link was faster than the limit"
-    assert match[2] == match[3], "every frame arrived"
+    # The send that the press ended may have handed its frame over.
+    assert int(match[3]) - int(match[2]) in (0, 1), "every frame arrived"
 
 
 #: How each program below waits for the wfmgen it runs, as `p`.

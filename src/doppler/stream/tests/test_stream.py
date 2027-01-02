@@ -697,6 +697,40 @@ def test_pub_sub_header_fields():
     sub.__exit__(None, None, None)
 
 
+@pytest.mark.parametrize("who", ["sub", "pull", "req", "rep"])
+@pytest.mark.parametrize("bare", [(), (-1,)], ids=["no limit", "-1"])
+def test_a_limit_is_that_calls_alone(who, bare):
+    """After a receive with a limit, one without waits as long as it takes."""
+    ep = _unique_endpoint()
+    x = np.ones(4, dtype=np.complex128)
+    kinds = {
+        "sub": (Subscriber, Publisher),
+        "pull": (Pull, Push),
+        "req": (Requester, Replier),
+        "rep": (Replier, Requester),
+    }
+    mine, other = kinds[who]
+    with (
+        mine(ep) if who in ("sub", "pull") else mine(ep, CF64) as receiver,
+        other(ep, CF64) as sender,
+        ThreadPoolExecutor(1) as aside,
+    ):
+        if who == "req":
+            receiver.send(x)
+            sender.recv(timeout_ms=5000)
+        with pytest.raises(TimeoutError):
+            receiver.recv(timeout_ms=50)
+        came = aside.submit(receiver.recv, *bare)
+        time.sleep(0.4)
+        early = came.done()
+        sender.send(x)
+        if not early:
+            np.testing.assert_array_equal(came.result(timeout=10)[0], x)
+        if who == "pull":
+            _delete_stream_if_present(sender)
+        assert not early
+
+
 def test_sub_timeout_raises():
     ep = _unique_endpoint()
     with Subscriber(ep) as sub, pytest.raises((TimeoutError, Exception)):

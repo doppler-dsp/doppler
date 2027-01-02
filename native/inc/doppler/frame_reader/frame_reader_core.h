@@ -167,7 +167,7 @@ typedef struct
  * >>> rng = np.random.default_rng(1)
  * >>> data = [rng.integers(0, 2, 8 * k, np.uint8) for k in (3, 40, 7)]
  * >>> sent = [Ccsds415Frame(d.size // 8).bits(d) for d in data]
- * >>> reader = FrameReader(Ccsds415Frame(1))    # it reads every length
+ * >>> reader = FrameReader(Ccsds415Frame())    # it reads every length
  * >>> reader.push(np.concatenate(sent))
  * 3
  * >>> reader.frames()["data_bits"].tolist()
@@ -333,7 +333,7 @@ size_t dp_frame_reader_frame_bits_max_out (const dp_frame_reader_state_t *state)
  * >>> import numpy as np
  * >>> from doppler.wfm import Ccsds415Frame, FrameReader
  * >>> sent = Ccsds415Frame(2, scid=7)
- * >>> reader = FrameReader(Ccsds415Frame(2))
+ * >>> reader = FrameReader(Ccsds415Frame())
  * >>> reader.push(sent.bits(np.zeros(16, np.uint8)))
  * 1
  * >>> sent.read_field(reader.frame_bits(0), "scid")

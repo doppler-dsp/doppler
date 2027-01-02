@@ -266,17 +266,65 @@ nats_note_error (struct dp_ctx *ctx, natsStatus s)
   nats_set_error (ctx, text);
 }
 
-/* natsConnection_FlushTimeout(), and NATS_OK only if the server answered.
+/* Take the connection's lock, or give up at `by`, in nats_Now() milliseconds.
+   nats.c's own thread holds it while it writes, and a server that has stopped
+   reading leaves it in there for good. */
+static int
+nats_lock_by (natsConnection *conn, int64_t by)
+{
+  for (unsigned tries = 0; !natsMutex_TryLock (conn->mu);)
+    {
+      if (nats_Now () >= by)
+        return 0;
+      if (++tries < 1000) /* a write that the socket takes is short */
+        dp_thread_yield ();
+      else
+        dp_thread_sleep_us (1000);
+    }
+  return 1;
+}
+
+static int nats_wait_writable (natsSock fd, int ms);
+static int nats_write_out (natsConnection *conn);
+static int nats_takes (natsSock fd, int n);
+
+/* What a socket takes at once when poll() says that it takes more. macOS says
+   so from 2048 free bytes on; Linux waits until a third of the buffer is. */
+#define NATS_SURE_ROOM 2048
+
+/* natsConnection_FlushTimeout() with a limit that holds, and NATS_OK only if
+   the server answered.
+
+   nats.c writes its buffer and the PING out first, for as long as the socket
+   takes. So the room for both is waited for here. Where the socket takes both
+   at once they leave in one write, which wakes the server once: a round trip
+   is a fifth longer with two. Only what it may not take is written out first.
+
    nats.c says NATS_OK as well when its PING could not be written, for a socket
    that has just broken. It does not count such a PING: so the answers have to
    pass the PINGs of before. */
 static natsStatus
 nats_ping (natsConnection *conn, int64_t ms)
 {
-  natsMutex_Lock (conn->mu);
-  const int64_t sent = conn->pongs.outgoingPings;
-  natsMutex_Unlock (conn->mu);
-  const natsStatus s = natsConnection_FlushTimeout (conn, ms);
+  const int64_t by   = nats_Now () + ms;
+  int64_t       sent = 0;
+  for (int clear = 0; !clear;)
+    {
+      if (!nats_lock_by (conn, by))
+        return NATS_TIMEOUT;
+      const natsSock fd = conn->sockCtx.fd;
+      const int      n  = conn->bw ? natsBuf_Len (conn->bw) : 0;
+      sent              = conn->pongs.outgoingPings;
+      clear = conn->usePending || !conn->sockCtx.fdActive
+              || nats_takes (fd, n + (int)sizeof "PING\r\n")
+              || (nats_write_out (conn) && nats_wait_writable (fd, 0));
+      natsMutex_Unlock (conn->mu);
+      const int64_t left = by - nats_Now ();
+      if (!clear && (left <= 0 || !nats_wait_writable (fd, (int)left)))
+        return NATS_TIMEOUT;
+    }
+  const int64_t    left = by - nats_Now ();
+  const natsStatus s = natsConnection_FlushTimeout (conn, left > 0 ? left : 1);
   if (s != NATS_OK)
     return s;
   natsMutex_Lock (conn->mu);
@@ -682,7 +730,7 @@ nats_backlog_shrinks (nats_backlog_t *b, natsConnection *conn)
   return b->left < was;
 }
 
-static uint64_t nats_grace (struct dp_ctx *ctx);
+static uint64_t nats_grace (struct dp_ctx *ctx, int ask);
 
 /* Close what `ctx` has of nats.c's, and with `ask` see to it first that the
    server has everything that was sent. That takes as long as data is moving,
@@ -717,11 +765,7 @@ nats_close (struct dp_ctx *ctx, int ask)
   const uint64_t limit = NATS_CLOSE_MS * 1000000ull;
   const uint64_t slice = dp_interrupt_latency_ms () * 1000000ull;
   const uint64_t t0    = dp_mono_ns ();
-  /* A program that ends because of Ctrl+C is stopping, with or without the
-     flag. */
-  uint64_t grace = nats_grace (ctx);
-  if (!grace && ask && dp_interrupt_unwinding ())
-    grace = t0 + limit;
+  const uint64_t grace = nats_grace (ctx, ask);
   /* A send, a flush or a drain may have waited the grace out already. */
   const uint64_t end   = !grace                             ? UINT64_MAX
                          : atomic_load (&ctx->nats.gave_up) ? t0 + slice
@@ -885,18 +929,21 @@ nats_aside_destroy (nats_aside_t *w, int by_aside)
    with one pending goes on, for as long as a close may take: until the time
    this returns. 0 is a wait that any stop ends. A context gets that time once
    for each stop: an ending, a drain and a close one after the other are to
-   take one limit, not three. */
+   take one limit, not three.
+
+   After a Ctrl+C in Python code no flag is set, and Python has to be asked
+   whether this is its cleaning up. That takes its lock, so only with `ask`:
+   once a wait is a slice old, and not for every send. Such a wait may be
+   another thread's, so only a new one begins the count again. */
 static uint64_t
-nats_grace (struct dp_ctx *ctx)
+nats_grace (struct dp_ctx *ctx, int ask)
 {
-  if (!dp_interrupted ())
-    {
-      if (atomic_load (&ctx->nats.gave_up))
-        atomic_store (&ctx->nats.gave_up, 0);
-      return 0;
-    }
-  return dp_mono_ns ()
-         + (atomic_load (&ctx->nats.gave_up) ? 0 : NATS_CLOSE_MS * 1000000ull);
+  const int spent = atomic_load (&ctx->nats.gave_up);
+  if (dp_interrupted () || ((ask || spent) && dp_interrupt_unwinding ()))
+    return dp_mono_ns () + (spent ? 0 : NATS_CLOSE_MS * 1000000ull);
+  if (spent && !ask)
+    atomic_store (&ctx->nats.gave_up, 0);
+  return 0;
 }
 
 /* Whether another thread has destroyed the context under this call. */
@@ -910,15 +957,20 @@ nats_is_closed (struct dp_ctx *ctx)
 }
 
 /* What such a wait asks between two slices: DP_OK to go on, or why to give
-   up. */
+   up. `grace` is nats_grace()'s, from before the wait. */
 static int
-nats_wait_ends (struct dp_ctx *ctx, uint64_t grace)
+nats_wait_ends (struct dp_ctx *ctx, uint64_t *grace)
 {
   if (nats_is_closed (ctx))
     return DP_ERR_CLOSED;
-  if (!dp_interrupt_poll (dp_mono_ns () < grace))
-    return DP_OK;
-  if (grace)
+  const int over = *grace && dp_mono_ns () >= *grace;
+  if (!dp_interrupt_poll (*grace && !over) && !over)
+    {
+      if (!*grace)
+        *grace = nats_grace (ctx, 1);
+      return DP_OK;
+    }
+  if (*grace)
     atomic_store (&ctx->nats.gave_up, 1);
   return DP_ERR_INTERRUPTED;
 }
@@ -932,9 +984,9 @@ nats_aside (struct dp_ctx *ctx, nats_job_fn fn, int ms)
   nats_aside_t *w = (nats_aside_t *)ctx->nats.aside;
   if (!w)
     return fn (ctx, ms);
-  const uint64_t grace = nats_grace (ctx);
-  const int64_t  by    = nats_Now () + ms;
-  int            mine  = 0; /* the job is on the thread, and it is ours */
+  uint64_t      grace = nats_grace (ctx, 0);
+  const int64_t by    = nats_Now () + ms;
+  int           mine  = 0; /* the job is on the thread, and it is ours */
 
   dp_mutex_lock (&w->mu);
   for (;;)
@@ -971,7 +1023,11 @@ nats_aside (struct dp_ctx *ctx, nats_job_fn fn, int ms)
         continue;
       /* Unlocked, for what this asks may wait: for Python's lock, say. */
       dp_mutex_unlock (&w->mu);
-      const int stop = nats_wait_ends (ctx, grace);
+      int stop = nats_wait_ends (ctx, &grace);
+      /* A job keeps its limit itself, unless another thread's frames get in
+         front of it: nats.c then writes those out first. */
+      if (stop == DP_OK && ms && nats_Now () >= by + slice)
+        stop = DP_ERR_TIMEOUT;
       dp_mutex_lock (&w->mu);
       if (stop == DP_OK)
         continue;
@@ -1113,7 +1169,18 @@ dp__nats_ctx_destroy (struct dp_ctx *ctx)
   dp_mutex_lock (&ctx->nats.link->mu);
   ctx->nats.link->closed = 1;
   dp_mutex_unlock (&ctx->nats.link->mu);
-  return dp__nats_ctx_release (ctx);
+  /* A flush or a drain that was given up is still at it, and closes when it is
+     done. What came of it nobody will hear. */
+  nats_aside_t *w    = (nats_aside_t *)ctx->nats.aside;
+  int           left = 0;
+  if (w && (ctx->nats.role == DP_ROLE_PUB || ctx->nats.role == DP_ROLE_PULL))
+    {
+      dp_mutex_lock (&w->mu);
+      left = w->busy && w->left;
+      dp_mutex_unlock (&w->mu);
+    }
+  const int rc = dp__nats_ctx_release (ctx);
+  return rc == DP_OK && left ? DP_ERR_TIMEOUT : rc;
 }
 
 /* =========================================================================
@@ -1184,6 +1251,25 @@ nats_wait_writable (natsSock fd, int ms)
 #endif
 }
 
+/* Whether the socket is sure to take `n` bytes at once. More than
+   NATS_SURE_ROOM only if the kernel has nothing else for the server and room
+   for twice as much: Linux counts its own bookkeeping as part of the buffer.
+   Windows does not say what it has, so there a large one is not sure. */
+static int
+nats_takes (natsSock fd, int n)
+{
+  if (n <= NATS_SURE_ROOM)
+    return nats_wait_writable (fd, 0);
+#ifdef _WIN32
+  return 0;
+#else
+  int       size = 0;
+  socklen_t len  = sizeof size;
+  return getsockopt (fd, SOL_SOCKET, SO_SNDBUF, &size, &len) == 0
+         && n <= size / 2 && nats_in_kernel (fd) == 0;
+#endif
+}
+
 /* With the connection locked: write out what the socket takes at once of the
    connection's buffer. What it does not take stays, in order, so the stream
    to the server is whole wherever a wait ends. 0 when the socket has to be
@@ -1241,11 +1327,11 @@ nats_put (struct dp_ctx *ctx, const char *subj, const char *reply,
           const void *buf, int n, int at_once, int64_t by, int *stopped)
 {
   natsConnection *conn = (natsConnection *)ctx->nats.conn;
-  const int need = n + (int)strlen (subj) + (reply ? (int)strlen (reply) : 0)
-                   + NATS_FRAME_MAX;
-  const uint64_t grace = nats_grace (ctx);
-  unsigned       tries = 0;
-  uint64_t       asked = 0;
+  const int need  = n + (int)strlen (subj) + (reply ? (int)strlen (reply) : 0)
+                    + NATS_FRAME_MAX;
+  uint64_t  grace = nats_grace (ctx, 0);
+  unsigned  tries = 0;
+  uint64_t  asked = 0;
   for (;;)
     {
       if (natsMutex_TryLock (conn->mu))
@@ -1270,7 +1356,9 @@ nats_put (struct dp_ctx *ctx, const char *subj, const char *reply,
           natsMutex_Unlock (conn->mu);
           if (room)
             {
-              if (s == NATS_OK)
+              /* Looked at first, for a store is a full barrier. A flush that
+                 clears it after the look asks the server after the message. */
+              if (s == NATS_OK && !atomic_load (&ctx->nats.unsure))
                 atomic_store (&ctx->nats.unsure, 1);
               return s;
             }
@@ -1295,7 +1383,7 @@ nats_put (struct dp_ctx *ctx, const char *subj, const char *reply,
       if (now - asked < (uint64_t)dp_wait_slice_ms () * 1000000u)
         continue;
       asked = now;
-      if ((*stopped = nats_wait_ends (ctx, grace)) != DP_OK)
+      if ((*stopped = nats_wait_ends (ctx, &grace)) != DP_OK)
         return NATS_OK;
     }
 }
@@ -1316,8 +1404,8 @@ static natsStatus
 nats_push (struct dp_ctx *ctx, const char *subj, const void *buf, int n,
            int *stopped)
 {
-  const uint64_t grace = nats_grace (ctx);
-  char           reply[NATS_REPLY_MAX];
+  uint64_t grace = nats_grace (ctx, 0);
+  char     reply[NATS_REPLY_MAX];
   nats_reply_address (ctx, reply);
   natsStatus s = nats_put (ctx, subj, reply, buf, n, 1, -1, stopped);
   if (*stopped)
@@ -1343,7 +1431,7 @@ nats_push (struct dp_ctx *ctx, const char *subj, const void *buf, int n,
       else if (s == NATS_TIMEOUT)
         {
           s = NATS_OK;
-          if ((*stopped = nats_wait_ends (ctx, grace)) != DP_OK)
+          if ((*stopped = nats_wait_ends (ctx, &grace)) != DP_OK)
             return s;
         }
     }
@@ -1373,48 +1461,24 @@ nats_flush_job (struct dp_ctx *ctx, int timeout_ms)
   return rc;
 }
 
-/* What a socket takes at once when poll() says that it takes more. macOS says
-   so from 2048 free bytes on; Linux waits until a third of the buffer is. */
-#define NATS_SURE_ROOM 2048
-
 /* Wait until the server has the request or the reply just published.
 
    It answers in microseconds, less than handing the wait to the thread aside
-   and back costs. So the first slice is waited here, if nothing in it can wait
-   for the socket: that has room for the PING and for what is in the
-   connection's buffer, which is written out first when it is more than
-   NATS_SURE_ROOM. A small message leaves with its PING in one write, which
-   wakes the server once: a round trip is a fifth longer with two. Only an
-   answer that is late is waited for aside. `ms` is the most it takes. */
+   and back costs. So the first slice is waited here, and only an answer that
+   is late is waited for aside. `ms` is the most it takes. */
 static int
 nats_confirm (struct dp_ctx *ctx, int ms)
 {
-  natsConnection *conn  = (natsConnection *)ctx->nats.conn;
-  const uint64_t  grace = nats_grace (ctx);
-  const int64_t   by    = nats_Now () + ms;
-  const int       slice = (int)dp_wait_slice_ms ();
-  int             clear = 0;
-  if (natsMutex_TryLock (conn->mu))
-    {
-      const int fits = conn->bw
-                       && natsBuf_Len (conn->bw) + (int)sizeof "PING\r\n"
-                              <= NATS_SURE_ROOM;
-      clear          = (fits || nats_write_out (conn))
-                       && nats_wait_writable (conn->sockCtx.fd, 0);
-      natsMutex_Unlock (conn->mu);
-    }
-  if (clear)
-    {
-      const natsStatus s    = nats_ping (conn, slice < ms ? slice : ms);
-      const int64_t    left = by - nats_Now ();
-      if (s != NATS_TIMEOUT || left <= 0)
-        return nats_flushed (ctx, s);
-      const int stop = nats_wait_ends (ctx, grace);
-      if (stop != DP_OK)
-        return stop;
-      ms = (int)left;
-    }
-  return nats_aside (ctx, nats_flush_job, ms);
+  natsConnection  *conn  = (natsConnection *)ctx->nats.conn;
+  uint64_t         grace = nats_grace (ctx, 0);
+  const int64_t    by    = nats_Now () + ms;
+  const int        slice = (int)dp_wait_slice_ms ();
+  const natsStatus s     = nats_ping (conn, slice < ms ? slice : ms);
+  const int64_t    left  = by - nats_Now ();
+  if (s != NATS_TIMEOUT || left <= 0)
+    return nats_flushed (ctx, s);
+  const int stop = nats_wait_ends (ctx, &grace);
+  return stop ? stop : nats_aside (ctx, nats_flush_job, (int)left);
 }
 
 /* The same for a send, where a server that does not answer is an error. */
@@ -1697,6 +1761,10 @@ nats_drain_job (struct dp_ctx *ctx, int timeout_ms)
                            "that may be lost");
       rc = DP_ERR_SEND;
     }
+  /* Without the lock nats.c cannot be told to drain, and would wait for it. */
+  if (!nats_lock_by (conn, by))
+    return rc == DP_OK ? DP_ERR_TIMEOUT : rc;
+  natsMutex_Unlock (conn->mu);
   /* A drain waits until each subscription has been read to its end. Push has
      one that only a send reads: every acknowledgment is in by now, or its
      send has given up. */

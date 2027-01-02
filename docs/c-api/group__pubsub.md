@@ -254,7 +254,7 @@ server" has nothing else to call. (PUSH does not need it — the JetStream publi
 
 **Returns:**
 
-DP\_OK when the server has it, [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) if the budget ran out with data still pending, DP\_ERR\_INTERRUPTED at a stop, DP\_ERR\_INVALID for a NULL context. With a stop already pending it still tries, for 1 s at most. 
+DP\_OK when the server has it, [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) if the budget ran out with data still pending, DP\_ERR\_INTERRUPTED at a stop, DP\_ERR\_INVALID for a NULL context. With a stop already pending it still tries, for 1 s at most, and so it does in a Python program that Ctrl+C is ending. A send, a flush, a drain and the destroy have that second together. 
 
 
 
@@ -493,6 +493,9 @@ Publishes a zero-payload DP\_KIND\_EOS frame. A receiving `*_recv` reports [**DP
 **Send it before [**dp\_stream\_drain()**](group__pubsub.md#function-dp_stream_drain), not after.** A drain cannot be reversed and refuses sends once it reaches its publish-flushing phase, so an EOS issued after one may simply not go. The ordered shutdown is: stop producing, send EOS, drain, destroy.
 
 
+**With a server that has stopped reading it waits for room, as a send does.** A stop that is still set gives the whole ending 1 s: see [**dp\_pub\_flush()**](group__pubsub.md#function-dp_pub_flush). After [**dp\_resume()**](dp__interrupt_8h.md#function-dp_resume), a second stop is what ends a [**dp\_pub\_send\_eos()**](group__pubsub.md#function-dp_pub_send_eos) that cannot get out, and the drain ends at its limit.
+
+
 **What it does NOT promise.** PUB/SUB is at-most-once (§9), so this frame can be dropped like any other: it turns the common case from "wait forever" into "finish promptly", not from unreliable into guaranteed, and a subscriber that must not hang on a lost marker still needs a timeout. PUSH/PULL delivers it at-least-once, so it may arrive more than once and a handler must be idempotent.
 
 
@@ -607,7 +610,7 @@ Size `timeout_ms` to the slowest thing the drain has to wait for, with margin: c
 
 **Returns:**
 
-DP\_OK once closed, [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) if the budget ran out with the drain still in progress (the context is still safe to destroy), DP\_ERR\_INTERRUPTED at a stop, DP\_ERR\_INVALID for a NULL context. With a stop already pending it still tries, for 1 s at most. 
+DP\_OK once closed, [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) if the budget ran out with the drain still in progress, or not begun because the server has stopped reading (the context is still safe to destroy), DP\_ERR\_INTERRUPTED at a stop, DP\_ERR\_INVALID for a NULL context. With a stop already pending it still tries, for 1 s at most. 
 
 
 

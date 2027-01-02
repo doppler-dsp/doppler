@@ -550,7 +550,9 @@ extern "C"
    * @return DP_OK when the server has it, @ref DP_ERR_TIMEOUT if the
    *         budget ran out with data still pending, DP_ERR_INTERRUPTED at
    *         a stop, DP_ERR_INVALID for a NULL context. With a stop already
-   *         pending it still tries, for 1 s at most.
+   *         pending it still tries, for 1 s at most, and so it does in a
+   *         Python program that Ctrl+C is ending. A send, a flush, a drain and
+   *         the destroy have that second together.
    */
   DP_NODISCARD
   int dp_pub_flush (dp_pub_t *ctx, int timeout_ms);
@@ -568,6 +570,11 @@ extern "C"
    * reversed and refuses sends once it reaches its publish-flushing
    * phase, so an EOS issued after one may simply not go. The ordered
    * shutdown is: stop producing, send EOS, drain, destroy.
+   *
+   * **With a server that has stopped reading it waits for room, as a send
+   * does.** A stop that is still set gives the whole ending 1 s: see
+   * dp_pub_flush(). After dp_resume(), a second stop is what ends a
+   * dp_pub_send_eos() that cannot get out, and the drain ends at its limit.
    *
    * **What it does NOT promise.** PUB/SUB is at-most-once (§9), so this
    * frame can be dropped like any other: it turns the common case from
@@ -627,8 +634,9 @@ extern "C"
    * @param ctx        Any context.
    * @param timeout_ms How long to wait for CLOSED; <= 0 uses 5000 ms.
    * @return DP_OK once closed, @ref DP_ERR_TIMEOUT if the budget ran out
-   *         with the drain still in progress (the context is still safe
-   *         to destroy), DP_ERR_INTERRUPTED at a stop, DP_ERR_INVALID for a
+   *         with the drain still in progress, or not begun because the
+   *         server has stopped reading (the context is still safe to
+   *         destroy), DP_ERR_INTERRUPTED at a stop, DP_ERR_INVALID for a
    *         NULL context. With a stop already pending it still tries, for
    *         1 s at most.
    */
@@ -1404,8 +1412,9 @@ extern "C"
    * has broken since that answer, also when it is back, and with @ref
    * DP_ERR_INTERRUPTED at a stop. With a stop already pending it has 1 s in
    * all, and so it has in a Python program that Ctrl+C is ending, with no flag
-   * set: close inside the `with` or the `except`, and one press is enough. The
-   * context is freed all the same. Those two
+   * set: close inside the `with` or the `except`, and one press is enough. A
+   * flush or a drain that was given up is not waited for again: then this is
+   * @ref DP_ERR_TIMEOUT at once. The context is freed all the same. Those two
    * answers mean "not confirmed", not "lost": everything may have arrived, or
    * the end of it may be gone.
    *

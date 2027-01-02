@@ -1453,6 +1453,34 @@ def test_a_refused_send_leaves_no_timestamp_behind(refused, error):
         sub.close()
 
 
+@pytest.mark.parametrize("samples", [16, 256, 4096])
+def test_a_limit_holds_while_the_server_does_not_read(samples):
+    """nats.c's own thread is inside a write then, and holds its lock. And
+    another that sends puts its frames in front of what the limit is for."""
+    relay = Relay()
+    pub = Publisher(f"nats://127.0.0.1:{relay.port}/limit", CF64)
+    relay.stall()
+    x = np.ones(samples, dtype=np.complex128)
+
+    def fill():
+        while True:
+            pub.send(x)
+
+    sender = _Blocked(fill)
+    time.sleep(0.5)
+    for call in (pub.flush, pub.drain):
+        began = time.monotonic()
+        limited = _Blocked(lambda call=call: call(timeout_ms=500))
+        assert limited.done.wait(20), f"{call} did not keep its limit"
+        assert time.monotonic() - began > 0.4
+        assert isinstance(limited.error, TimeoutError), limited.error
+    with warnings.catch_warnings():  # the sender may be the last to let go
+        warnings.simplefilter("ignore")
+        pub.close()
+    assert sender.done.wait(20)
+    relay.stalled.clear()
+
+
 def test_close_waits_with_pythons_lock_released():
     """Another Python thread runs while a close waits for the server."""
     relay = Relay()

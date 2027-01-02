@@ -190,6 +190,9 @@ the `with` or the `except`, and one press is enough. If your program catches it,
 goes on and closes later, that `close()` is an ordinary one: press again to end
 it.
 
+A `send()`, `send_eos()`, `flush()` or `drain()` in that `finally` or `except` ends
+too. They and the `close()` after them have that one second together.
+
 The warning means "not confirmed", not "lost": all of it may still have arrived.
 For a `Pull` it is an `ack()` that may be missing, so the server may deliver the
 frame again and a worker must expect the same frame twice. A `Publisher`'s last

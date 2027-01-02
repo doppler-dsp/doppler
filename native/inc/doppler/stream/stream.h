@@ -1421,9 +1421,9 @@ extern "C"
    * on another thread. There the wait lasts as long as data is moving, and a
    * second press ends it, or a third where the main thread is in that other
    * one's `join()`. A flush or a drain that was given up is not waited for
-   * again: then this is @ref DP_ERR_TIMEOUT at once. The context is freed all the same. Those two
-   * answers mean "not confirmed", not "lost": everything may have arrived, or
-   * the end of it may be gone.
+   * again: then this is @ref DP_ERR_TIMEOUT at once. The context is freed all
+   * the same. Those two answers mean "not confirmed", not "lost": everything may
+   * have arrived, or the end of it may be gone.
    *
    * Whether data is moving is the operating system's answer: what the other
    * end of the connection has not confirmed shrinks. A system that does not

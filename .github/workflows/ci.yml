@@ -1497,8 +1497,10 @@ jobs:
   pre-commit:
     needs: changes
     # Not on a push whose tree its PR already passed: same files, same answer.
-    # A version bump runs it, since this checks the files a bump changes.
-    if: needs.changes.outputs.tested != 'true'
+    # A version bump runs it, since this checks the files a bump changes. The
+    # event is asked too: a PR that breaks `changes` itself must not skip the
+    # lint that would say so.
+    if: github.event_name != 'push' || needs.changes.outputs.tested != 'true'
     name: pre-commit (lint + format)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -1557,8 +1559,10 @@ jobs:
   manifest-drift:
     needs: changes
     # Not on a push whose tree its PR already passed: same files, same answer.
-    # A version bump runs it, since this checks the files a bump changes.
-    if: needs.changes.outputs.tested != 'true'
+    # A version bump runs it, since this checks the files a bump changes. The
+    # event is asked too: a PR that breaks `changes` itself must not skip the
+    # lint that would say so.
+    if: github.event_name != 'push' || needs.changes.outputs.tested != 'true'
     name: jm manifest drift gate
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -1882,6 +1886,7 @@ jobs:
       - name: Require all jobs to have succeeded
         env:
           NEEDS: ${{ toJSON(needs) }}
+          EVENT: ${{ github.event_name }}
           SKIPPABLE: python docs
           TREE_TESTED: pre-commit manifest-drift
           CODE_ONLY: >-

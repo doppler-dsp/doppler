@@ -16,6 +16,7 @@ def read_capture(
     blocks: list[tuple[int, int | None]] | None = None,
     seconds: bool = False,
     fs: float = 0.0,
+    at: str | None = None,
 ) -> dict[str, Any]:
     """Read a filed capture back: each probe's series by its name.
 
@@ -40,6 +41,13 @@ def read_capture(
         over the sample rate. ``round(t * fs)`` is the sample again.
     fs : float, optional
         The sample rate in Hz; 0 (the default) is the one in the sidecar.
+    at : str, optional
+        A probe's name. Each series then has one value for each record of
+        that probe, so a flag, which is written only when it changes, lies
+        over its metric. A probe on ``last``, ``next`` or ``change``, as
+        every state and flag is, has its latest value there; any other has
+        its record on that sample, or NaN. `index` and `seconds` then give
+        the one axis they all share.
 
     Returns
     -------
@@ -48,10 +56,35 @@ def read_capture(
         ``{name: (t, values)}`` with `blocks` or `seconds`. Every probe has a
         key, also one that recorded nothing.
 
+    Raises
+    ------
+    ValueError
+        `at` names no probe of the capture, or comes with `blocks`;
+        `seconds` has no sample rate; or `blocks` does not rise.
+
     Examples
     --------
+    A lock flag over its metric:
+
     >>> import os, tempfile
     >>> from doppler.telemetry import Capture, Telemetry, read_capture
+    >>> tlm = Telemetry(1 << 12)
+    >>> lock, locked = tlm.probe("rx.lock"), tlm.probe("rx.locked")
+    >>> tlm.set_cadence("rx.locked", 1, "change")
+    >>> path = os.path.join(tempfile.mkdtemp(), "lock.tlm")
+    >>> with Capture(tlm, 64, path, None):
+    ...     for k, metric in enumerate([0.25, 0.5, 1.0, 0.75]):
+    ...         tlm.set_now(64 * k)
+    ...         tlm.emit(lock, metric)
+    ...         tlm.emit(locked, float(metric > 0.5))
+    >>> rows = read_capture(path, at="rx.lock")
+    >>> rows["rx.lock"].tolist()
+    [0.25, 0.5, 1.0, 0.75]
+    >>> rows["rx.locked"].tolist()
+    [0.0, 0.0, 1.0, 1.0]
+
+    Each probe with its own records:
+
     >>> from doppler.wfm import SampleClock
     >>> tlm = Telemetry(1 << 12)
     >>> pid = tlm.probe("agc.gain_db")
@@ -78,5 +111,5 @@ def read_capture(
     """
     capture = MemoryCapture.load(path)
     return capture.read_dict(
-        index=index, blocks=blocks, seconds=seconds, fs=fs
+        index=index, blocks=blocks, seconds=seconds, fs=fs, at=at
     )

@@ -938,9 +938,12 @@ static PyMethodDef CostasObj_methods[] = {
     "A record's `n` is the input sample whose arrival completed the symbol,\n"
     "whatever blocks the input came in: the probes are on the enable\n"
     "\"<prefix>.symbol\", numbered from the attach, and from a reset or a\n"
-    "restored state on. Setup path, never hot: call before the producer\n"
-    "thread starts stepping; the context is borrowed and must outlive the\n"
-    "attachment (SPSC rules in dp_tlm/dp_tlm_core.h).\n"
+    "restored state on. \"<prefix>.locked\" is a flag and is recorded when "
+    "it\n"
+    "changes, not at every symbol (dp_tlm_probe_state()). Setup path, never\n"
+    "hot: call before the producer thread starts stepping; the context is\n"
+    "borrowed and must outlive the attachment (SPSC rules in\n"
+    "dp_tlm/dp_tlm_core.h).\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -972,9 +975,11 @@ static PyMethodDef CostasObj_methods[] = {
     "'car.nco', 'car.order']\n"
     ">>> x = np.ones(64 * 100, dtype=np.complex64)\n"
     ">>> _ = c.steps(x)\n"
-    ">>> recs = tlm.read()   # seven records per dumped symbol\n"
-    ">>> len(recs) == 7 * 100\n"
-    "True\n" },
+    ">>> recs = tlm.read_dict()   # of a value, one per dumped symbol\n"
+    ">>> len(recs[\"car.e\"]), len(recs[\"car.order\"])\n"
+    "(100, 100)\n"
+    ">>> len(recs[\"car.locked\"])   # of a flag, its first and each change\n"
+    "2\n" },
   { "configure", (PyCFunction)(void *)CostasObj_configure,
     METH_VARARGS | METH_KEYWORDS,
     "configure(bn, zeta) -> None\n"

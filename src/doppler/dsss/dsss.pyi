@@ -551,10 +551,11 @@ class Despreader:
         flushes both loops at its per-period update). A record's `n` is the
         input sample whose arrival completed the period, whatever blocks the
         input came in: both loops' probes are on the enable "<prefix>.epoch",
-        numbered from the attach, and from a reset or a restored state on.
-        Passing NULL detaches both loops. Setup path, never hot; the context is
-        borrowed and must outlive the attachment (SPSC rules in
-        dp_tlm/dp_tlm_core.h).
+        numbered from the attach, and from a reset or a restored state on. The
+        two ".locked" flags are recorded when they change, not at every period
+        (dp_tlm_probe_state()). Passing NULL detaches both loops. Setup path,
+        never hot; the context is borrowed and must outlive the attachment
+        (SPSC rules in dp_tlm/dp_tlm_core.h).
 
         Parameters
         ----------
@@ -588,9 +589,11 @@ class Despreader:
         >>> chips = 1.0 - 2.0 * (np.arange(31) % 2)
         >>> x = np.tile(np.repeat(chips, 4), 40).astype(np.complex64)
         >>> _ = ch.steps(x)
-        >>> recs = tlm.read()   # sixteen records per code period
-        >>> len(recs) > 0 and len(recs) % 16 == 0
-        True
+        >>> recs = tlm.read_dict()   # of a value, one per code period
+        >>> len(recs["ch0.car.e"]), len(recs["ch0.code.e"])
+        (39, 39)
+        >>> len(recs["ch0.code.locked"])   # of a flag, its first and each change
+        1
 
         """
 
@@ -3740,6 +3743,15 @@ class AsyncDsssReceiver:
           a flag is up and when there is no release rule. With the status, and
           on the last sample of the code period that released it.
 
+        The states and flags among these are looked at that often and recorded
+        when they change (dp_tlm_probe_state()): ".state", ".handover_hz",
+        ".refused", ".ho_src", ".had_lock", ".coast", ".hold", ".release",
+        ".polarity_known" and every ".locked". Between two records the value is
+        as it was. To have each at every event, set its decimation to 1 after
+        the attach (dp_tlm_set_decim()). While every other probe of the
+        receiver is on the sampler ``next`` (dp_tlm_set_cadence()) the values
+        between two rows are not worked out.
+
         The carrier and code loops report their filters two ways: ".car.freq"
         and ".code.rate" are the integrators, each loop's frequency memory,
         which a coast holds; ".car.nco" and ".code.nco" are the complete
@@ -5563,6 +5575,15 @@ class Ccsds415Receiver:
           the hold time, so the receiver is released once it passes 1; 0 while
           a flag is up and when there is no release rule. With the status, and
           on the last sample of the code period that released it.
+
+        The states and flags among these are looked at that often and recorded
+        when they change (dp_tlm_probe_state()): ".state", ".handover_hz",
+        ".refused", ".ho_src", ".had_lock", ".coast", ".hold", ".release",
+        ".polarity_known" and every ".locked". Between two records the value is
+        as it was. To have each at every event, set its decimation to 1 after
+        the attach (dp_tlm_set_decim()). While every other probe of the
+        receiver is on the sampler ``next`` (dp_tlm_set_cadence()) the values
+        between two rows are not worked out.
 
         The carrier and code loops report their filters two ways: ".car.freq"
         and ".code.rate" are the integrators, each loop's frequency memory,

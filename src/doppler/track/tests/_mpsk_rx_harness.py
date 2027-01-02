@@ -408,6 +408,8 @@ def demod(
         **kw,
     )
     rx.set_telemetry(tlm, "rx")
+    for flag in ("rx.sync.locked", "rx.car.locked"):
+        tlm.set_decim(flag, 1)  # every symbol, not only its changes
     y = rx.steps(x)
     rec = tlm.read()
     names = tlm.probe_names

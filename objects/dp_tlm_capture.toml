@@ -246,7 +246,7 @@ link = true
 name = "read_dict"
 fn = "MemoryCaptureObj_read_dict"
 flags = "METH_VARARGS | METH_KEYWORDS"
-args = "n: int = 0, index: bool = False, blocks: list[tuple[int, int | None]] | None = None, seconds: bool = False, fs: float = 0.0"
+args = "n: int = 0, index: bool = False, blocks: list[tuple[int, int | None]] | None = None, seconds: bool = False, fs: float = 0.0, at: str | None = None"
 returns = "dict[str, Any]"
 doc = """The captured records, grouped by probe name.
 
@@ -277,6 +277,13 @@ seconds : bool, optional
 fs : float, optional
     The sample rate in Hz; 0 (the default) is the capture's own, from its
     clock.
+at : str, optional
+    A probe's name. Each series then has one value for each record of that
+    probe, so that every probe is on its samples: a flag, which is written
+    only when it changes, beside its metric. A probe on ``last``, ``next`` or
+    ``change``, as every state and flag is, has its latest value there; any
+    other has its record on that sample, or NaN. A row is one of
+    write_csv()'s. With `index` or `seconds` all share that axis.
 
 Returns
 -------
@@ -290,10 +297,29 @@ Raises
 ValueError
     `blocks` is empty or does not rise; `seconds` or `blocks` has no sample
     rate; or more than one of `index`, `blocks` and `seconds` is asked for
-    with `seconds`.
+    with `seconds`; or `at` names no probe, or is given with `n` or `blocks`.
 
 Examples
 --------
+A lock flag over its metric:
+
+>>> from doppler.telemetry import MemoryCapture, Telemetry
+>>> tlm = Telemetry(1 << 12)
+>>> lock, locked = tlm.probe("rx.lock"), tlm.probe("rx.locked")
+>>> tlm.set_cadence("rx.locked", 1, "change")
+>>> with MemoryCapture(tlm, 64, None) as cap:
+...     for k, metric in enumerate([0.25, 0.5, 1.0, 0.75]):
+...         tlm.set_now(64 * k)
+...         tlm.emit(lock, metric)
+...         tlm.emit(locked, float(metric > 0.5))
+>>> rows = cap.read_dict(at="rx.lock")
+>>> rows["rx.lock"]
+array([0.25, 0.5 , 1.  , 0.75], dtype=float32)
+>>> rows["rx.locked"]
+array([0., 0., 1., 1.], dtype=float32)
+
+Each probe with its own records:
+
 >>> from doppler.telemetry import MemoryCapture, Telemetry
 >>> tlm = Telemetry(1 << 12)
 >>> eid = tlm.probe("sync.e")

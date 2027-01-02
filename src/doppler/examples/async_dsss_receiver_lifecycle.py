@@ -227,17 +227,17 @@ def receive(pushes) -> tuple[dict, np.ndarray]:
     series = cap.read_dict(index=True)
     # A record for every symbol, in the order steps() gave them.
     assert len(series["rx.sym.lock"][1]) == emitted
-    # The state reports every code period, shorter than a push, to the end.
-    at = series["rx.state"][0]
-    assert np.diff(at).max() <= PUSH and at[-1] >= k * PUSH
+    # The state reports when it changes, and once more at the end.
+    at, state = series["rx.state"]
+    assert np.all(np.diff(state[:-1]) != 0) and at[-1] >= k * PUSH
     return series, np.concatenate(frames)
 
 
 def per_push(series: dict, name: str, n: int) -> np.ndarray:
     """``name``'s value as each of ``n`` pushes left it.
 
-    Each probe reports at its own rate: the state once a code period, the
-    symbol lock once a symbol, the code lock once a discriminator update. So
+    Each probe reports at its own rate: a state or a flag when it changes, a
+    lock metric once a symbol or once a discriminator update. So
     the value a push left is the probe's last record before the next push's
     first sample, carried over pushes that wrote none, and 0 before its first.
     """

@@ -340,10 +340,6 @@ typedef struct
   dp_tlm_t *tlm;                         
   char      tlm_prefix[DP_TLM_NAME_MAX]; 
   uint32_t  tlm_decim;                   
-  int32_t   tlm_sym_lock;   
-  int32_t   tlm_sym_locked; 
-  int32_t   tlm_sym_num;    
-  int32_t   tlm_sym_den;    
   int32_t   tlm_state;      
   int32_t   tlm_handover;   
   int32_t   tlm_refused;    
@@ -410,6 +406,9 @@ typedef struct
   dp_tlm_event_t tlm_status;   
   uint64_t tlm_due;            
   int      tlm_state_was;      
+  int      tlm_parts;          
+  double   tlm_said[5];        
+  unsigned tlm_flags;          
   int32_t tlm_pol_known; 
   dp_tlm_event_t tlm_desp; 
   int32_t tlm_desp_i;    

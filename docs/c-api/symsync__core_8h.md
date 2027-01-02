@@ -898,7 +898,7 @@ int dp_symsync_set_telemetry (
 
 
 
-A record's `n` is the input sample whose arrival completed the symbol, whatever blocks the input came in: the probes are on the enable "&lt;prefix&gt;.symbol", numbered from the attach, and from a reset or a restored state on. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)). 
+A record's `n` is the input sample whose arrival completed the symbol, whatever blocks the input came in: the probes are on the enable "&lt;prefix&gt;.symbol", numbered from the attach, and from a reset or a restored state on. "&lt;prefix&gt;.locked" is a flag and is recorded when it changes, not at every symbol ([**dp\_tlm\_probe\_state()**](dp__tlm__core_8h.md#function-dp_tlm_probe_state)). Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)). 
 
 **Parameters:**
 
@@ -924,9 +924,11 @@ DP\_OK, or DP\_ERR\_INVALID when the probe table cannot take all five probes (th
 ['sync.e', 'sync.freq', 'sync.lock', 'sync.locked', 'sync.rate']
 >>> x = np.repeat([1 + 1j, -1 - 1j], 4 * 64).astype(np.complex64)
 >>> _ = ss.steps(x)
->>> recs = tlm.read()   # five records per recovered symbol
->>> len(recs) > 0 and len(recs) % 5 == 0
-True
+>>> recs = tlm.read_dict()   # of a value, one per recovered symbol
+>>> len(recs["sync.e"]), len(recs["sync.lock"])
+(127, 127)
+>>> len(recs["sync.locked"])   # of a flag, its first and each change
+1
 ```
  
 

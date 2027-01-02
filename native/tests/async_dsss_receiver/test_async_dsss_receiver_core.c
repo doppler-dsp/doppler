@@ -52,6 +52,7 @@
 #include "dp_state_test.h"
 #include "dp_sym_test.h"
 #include "dp_test.h"
+#include "dp_tlm_place_test.h"
 
 #include "doppler/dp_complex.h"
 #include "doppler/dp_thread.h" /* dp_cpu_count */
@@ -1309,6 +1310,7 @@ _test_telemetry_follows_the_loops (void)
   DP_CHECK (rx->tlm == NULL);
 
   DP_CHECK (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1) == DP_OK);
+  dp_tlm_every_event (t);
   const size_t n_probes = dp_tlm_probe_count (t);
   DP_CHECK (rx->car.tlm.ctx == t);
   /* The carrier, the code loop, the demodulator and the search, all
@@ -1521,6 +1523,7 @@ _test_telemetry_follows_the_loops (void)
           DP_CHECK (rx->tlm == full);
           DP_CHECK (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1)
                     == DP_OK);
+          dp_tlm_every_event (t);
         }
       dp_tlm_destroy (full);
     }
@@ -5038,6 +5041,7 @@ _test_symbol_lock_detector_symbol_by_symbol (void)
   dp_tlm_t *t = dp_tlm_create (1 << 18);
   DP_REQUIRE (rx != NULL && t != NULL);
   DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, t, NULL, 1) == 0);
+  dp_tlm_every_event (t);
   float _Complex *s1, *s2;
   size_t          n1 = _stream (rx, x, n, te, &s1);
   size_t          n2 = _stream (rx, off, tail_n, te, &s2);
@@ -6915,6 +6919,7 @@ _test_tlm_lifecycle_probes (void)
   dp_tlm_t *t = dp_tlm_create (1 << 16);
   DP_REQUIRE (rx != NULL && t != NULL);
   DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1) == DP_OK);
+  dp_tlm_every_event (t);
   const int id_state    = dp_tlm_probe_id (t, "rx.state");
   const int id_handover = dp_tlm_probe_id (t, "rx.handover_hz");
   const int id_refused  = dp_tlm_probe_id (t, "rx.refused");
@@ -7023,6 +7028,7 @@ _test_tlm_searching_and_refused (void)
   dp_tlm_t *t = dp_tlm_create (1 << 14);
   DP_REQUIRE (rx != NULL && t != NULL);
   DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1) == DP_OK);
+  dp_tlm_every_event (t);
   const int id_state    = dp_tlm_probe_id (t, "rx.state");
   const int id_handover = dp_tlm_probe_id (t, "rx.handover_hz");
   const int id_refused  = dp_tlm_probe_id (t, "rx.refused");
@@ -7167,6 +7173,7 @@ _test_tlm_in_situ_probes (void)
   dp_tlm_t *t = dp_tlm_create (1 << 20);
   DP_REQUIRE (rx != NULL && t != NULL);
   DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1) == DP_OK);
+  dp_tlm_every_event (t);
   /* The receiver counts its periods from its first sample, the chain from the
      seed: 11 samples of silence set the two apart, so a status is well inside
      a period of the chain's. */
@@ -7269,6 +7276,7 @@ _test_tlm_in_situ_probes (void)
     DP_REQUIRE (r4 != NULL && t4 != NULL);
     DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (r4, t4, "rx", 1)
                 == DP_OK);
+    dp_tlm_every_event (t4);
     DP_REQUIRE (dp_async_dsss_receiver_seed (r4, 0.0, hz, cn0) == DP_OK);
     for (size_t pos = pre_silence; pos + te <= n; pos += te)
       (void)dp_async_dsss_receiver_steps (r4, x + pos, te, syms, n);
@@ -10927,6 +10935,8 @@ _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
   if (attach)
     DP_REQUIRE (
         t && dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1) == DP_OK);
+  if (t)
+    dp_tlm_every_event (t);
   float _Complex *x   = malloc (push * sizeof *x);
   float _Complex *out = malloc (push * sizeof *out);
   dp_tlm_rec_t   *got = malloc ((1u << 16) * sizeof *got);
@@ -10972,6 +10982,7 @@ _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
           DP_REQUIRE (rx != NULL);
           DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1)
                       == DP_OK);
+          dp_tlm_every_event (t);
           if (attach == 3)
             {
               const double hours = _sym_t_age (rx, blob);
@@ -12541,11 +12552,15 @@ typedef struct
 /* The scene through @p rx, which it destroys, @p cut giving the k-th piece's
    length: seeded at sample @p first, or, with a phase of NAN, searching. Three
    quarters of the way through, its clocks and the context's are moved on by
-   @p jump samples, as if it had tracked that long in between. */
+   @p jump samples, as if it had tracked that long in between. With @p slow
+   it is watched on that cadence, and else at every event; with @p change too,
+   every second value is then on change, the odd probes for 1, the even for 2.
+ */
 static int
 _pl_run (dp_async_dsss_receiver_state_t *rx, const float _Complex *x, size_t n,
          size_t first, double chip_phase, double car_hz, double cn0,
-         size_t (*cut) (size_t k), uint64_t jump, dp_tlm_t *t, pl_recs_t *got)
+         size_t (*cut) (size_t k), uint64_t jump, uint64_t slow, int change,
+         dp_tlm_t *t, pl_recs_t *got)
 {
   float _Complex *out = malloc (65536 * sizeof *out);
   got->r              = malloc (PL_MAX * sizeof *got->r);
@@ -12553,6 +12568,14 @@ _pl_run (dp_async_dsss_receiver_state_t *rx, const float _Complex *x, size_t n,
   got->n = got->n_st = 0;
   DP_REQUIRE (rx && out && got->r && got->strobe && t);
   DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1) == DP_OK);
+  if (slow)
+    DP_REQUIRE (dp_tlm_set_cadence (t, "rx", slow, "next") == DP_OK);
+  else
+    dp_tlm_every_event (t);
+  for (uint32_t p = 0; change && p < t->n_probes; p++)
+    if (t->probes[p].kind == 0 && (int)p % 2 == change % 2)
+      DP_REQUIRE (dp_tlm_set_cadence (t, t->probes[p].name, 1, "change")
+                  == DP_OK);
   (void)dp_async_dsss_receiver_steps (rx, x, first, out, 65536);
   DP_REQUIRE (isnan (chip_phase)
               || dp_async_dsss_receiver_seed (rx, chip_phase, car_hz, cn0)
@@ -12581,6 +12604,10 @@ _pl_run (dp_async_dsss_receiver_state_t *rx, const float _Complex *x, size_t n,
                              PL_MAX - got->n);
       DP_REQUIRE (got->n < PL_MAX);
     }
+  if (slow)
+    dp_tlm_flush (t);
+  got->n += dp_tlm_read (t, PL_MAX - got->n, got->r + got->n, PL_MAX - got->n);
+  DP_CHECK (dp_tlm_dropped (t) == 0);
   free (out);
   dp_async_dsss_receiver_destroy (rx);
   return 0;
@@ -12591,6 +12618,13 @@ _pl_whole (size_t k)
 {
   (void)k;
   return 65536;
+}
+
+static size_t
+_pl_parts (size_t k)
+{
+  (void)k;
+  return 1000;
 }
 
 static size_t
@@ -12679,7 +12713,7 @@ _test_tlm_part_places (void)
   for (int k = 0; k < 2; k++)
     DP_REQUIRE (_pl_run (_ep_rx (code, fc, 0.0, false, &a), x, n, push,
                          fmod (on.code_chips - half + sf, sf), on.car_hz, 60.0,
-                         k ? _pl_uneven : _pl_whole, 0, t[k], &got[k])
+                         k ? _pl_uneven : _pl_whole, 0, 0, 0, t[k], &got[k])
                 == 0);
 
   size_t probes = 0, records = 0;
@@ -12775,7 +12809,7 @@ _test_tlm_places_do_not_drift (void)
   for (int k = 0; k < 2; k++)
     DP_REQUIRE (_pl_run (_ep_rx (code, fc, 0.0, false, &a), x, n, push,
                          fmod (on.code_chips - half + sf, sf), on.car_hz, 60.0,
-                         _pl_uneven, k ? jump : 0, t[k], &got[k])
+                         _pl_uneven, k ? jump : 0, 0, 0, t[k], &got[k])
                 == 0);
   size_t moved = 0, probes = 0, records = 0;
   for (size_t i = 0; i < got[1].n; i++)
@@ -12864,7 +12898,8 @@ _test_tlm_life_places (void)
   for (int k = 0; k < 2; k++)
     /* It lets go of a signal lost for a tenth of a second. */
     DP_REQUIRE (_pl_run (_ep_rx (code, fc, 0.1, true, &a), x, n, 0, NAN, 0.0,
-                         0.0, k ? _pl_uneven : _pl_whole, 0, t[k], &got[k])
+                         0.0, k ? _pl_uneven : _pl_whole, 0, 0, 0, t[k],
+                         &got[k])
                 == 0);
   /* Where each run's state changed, and to what. */
   int      path[2][8], n_path[2] = { 0, 0 };
@@ -12960,6 +12995,110 @@ _test_tlm_life_places (void)
   return 0;
 }
 
+/* The records of probe @p p at every event, in @p raw, put through the rule
+   its sampler on @p on states, where it is @p q, against what it wrote there,
+   in @p got. */
+static size_t
+_pl_sampled (const dp_tlm_t *t, const pl_recs_t *raw, int p,
+             const dp_tlm_t *on, const pl_recs_t *got, int q, uint64_t slow)
+{
+  const char *name    = t->probes[p].name;
+  uint32_t    sampler = 0;
+  size_t      m;
+  (void)dp_tlm_cadence (on, q, &sampler);
+  const size_t wrong
+      = dp_tlm_place_unlike_ (raw->r, raw->n, p, 0, got->r, got->n, q,
+                              sampler == DP_TLM_CHANGE, slow, 0.0f, &m);
+  DP_CHECK_MSG (!wrong, name);
+  if (wrong)
+    printf ("  %s: %zu of %zu wrong\n", name, wrong, m);
+  return m;
+}
+
+/* Watched slowly, the receiver works nothing out for the periods nobody asked
+ * about, and its records are those of a receiver that reports every event,
+ * sampled by hand: each value is the first at or after its multiple, each
+ * state and flag is there at every change, on the sample it changed on, and no
+ * symbol differs. Through a whole life, with a fade that both loops coast
+ * through. Sabotages, each -> red: a flag left out of the events nobody is due
+ * in; the phases, the search's fill or the coasted error not asked for as they
+ * begin to report; an event due one period late; due by one probe's cadence
+ * alone. */
+static int
+_pl_slow_is_sampled (double len, double back, size_t least, uint64_t slow,
+                     int change, size_t (*cut) (size_t k))
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  const double    fs = DP_CCSDS_415_FS, fc = DP_CCSDS_415_FC_LO;
+  const size_t    push = 4096, n = (size_t)(len * fs) / push * push;
+  float _Complex *x
+      = _pl_life (code, fc, n, (size_t)(0.9 * fs), (size_t)(back * fs), push);
+  DP_REQUIRE (x);
+  dp_tlm_t *t[2] = { dp_tlm_create (1 << 16), dp_tlm_create (1 << 16) };
+  pl_recs_t got[2];
+  dp_ccsds_415_rx_t a;
+  for (int k = 0; k < 2; k++)
+    DP_REQUIRE (_pl_run (_ep_rx (code, fc, 0.1, true, &a), x, n, 0, NAN, 0.0,
+                         0.0, k ? cut : _pl_uneven, 0, k ? slow : 0,
+                         k ? change : 0, t[k], &got[k])
+                == 0);
+  DP_REQUIRE (got[0].n_st == got[1].n_st && got[0].n_st > 500);
+  DP_CHECK (memcmp (got[0].strobe, got[1].strobe,
+                    got[0].n_st * sizeof *got[0].strobe)
+            == 0);
+  size_t states = 0, changes = 0, values = 0, rows = 0;
+  for (uint32_t p = 0; p < t[0]->n_probes; p++)
+    {
+      /* On the pushes' first samples, so the same only in the same pushes. */
+      if (cut != _pl_uneven && _pl_on_the_block (t[0]->probes[p].name))
+        continue;
+      const int    q = dp_tlm_probe_id (t[1], t[0]->probes[p].name);
+      const size_t m
+          = _pl_sampled (t[0], &got[0], (int)p, t[1], &got[1], q, slow);
+      if (t[0]->probes[p].kind == DP_TLM_KIND_STATE)
+        {
+          states += m > 0;
+          changes += m;
+        }
+      else
+        {
+          values += m > 0;
+          rows += m;
+        }
+    }
+  printf ("  watched slowly: %zu records for %zu; %zu changes of %zu states, "
+          "%zu rows of %zu values\n",
+          got[1].n, got[0].n, changes, states, rows, values);
+  DP_CHECK (states == 14 && changes >= least && values > 40);
+  for (int k = 0; k < 2; k++)
+    {
+      free (got[k].r);
+      free (got[k].strobe);
+      dp_tlm_destroy (t[k]);
+    }
+  free (x);
+  return 0;
+}
+
+static int
+_test_tlm_slow_is_the_full_one_sampled (void)
+{
+  /* Gone for 0.3 s, and let go; and for 0.05 s, which it holds through. At a
+     hundred rows a second, in uneven pushes; and at 1,100, a row in every
+     third code period and anywhere in it, in pushes of many periods and of a
+     part of one. */
+  DP_CHECK (_pl_slow_is_sampled (2.2, 1.2, 40, 110000, 0, _pl_uneven) == 0);
+  DP_CHECK (_pl_slow_is_sampled (1.4, 0.95, 20, 110000, 0, _pl_uneven) == 0);
+  DP_CHECK (_pl_slow_is_sampled (1.4, 0.95, 20, 10000, 0, _pl_whole) == 0);
+  DP_CHECK (_pl_slow_is_sampled (1.4, 0.95, 20, 10000, 0, _pl_parts) == 0);
+  /* A value put on change loses none to the others, which are on next. */
+  for (int odd = 1; odd < 3; odd++)
+    DP_CHECK (_pl_slow_is_sampled (1.4, 0.95, 20, 10000, odd, _pl_uneven)
+              == 0);
+  return 0;
+}
+
 /* The scene through a receiver in pushes of @p step, and of one sample from
    @p one[0] to @p one[1]. With @p moves it is replaced after every push by the
    other of @p rx, from its state: the two take turns, so what one still holds
@@ -12980,6 +13119,7 @@ _pl_restored (dp_async_dsss_receiver_state_t *rx[2], const float _Complex *x,
   DP_REQUIRE (blob && out && got->r);
   DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx[0], t, "rx", 1)
               == DP_OK);
+  dp_tlm_every_event (t);
   int on = 0;
   for (size_t at = 0; at < n;)
     {
@@ -13071,7 +13211,7 @@ _test_tlm_restored_places (void)
   pl_recs_t got[2];
   dp_ccsds_415_rx_t a;
   DP_REQUIRE (_pl_run (_ep_rx (code, fc, 0.1, true, &a), x, n, 0, NAN, 0.0,
-                       0.0, _pl_whole, 0, t[0], &got[0])
+                       0.0, _pl_whole, 0, 0, 0, t[0], &got[0])
               == 0);
   dp_async_dsss_receiver_state_t *rx[2]
       = { _ep_rx (code, fc, 0.1, true, &a), _ep_rx (code, fc, 0.1, true, &a) };
@@ -13242,7 +13382,7 @@ _test_tlm_refine_places (void)
   for (int k = 0; k < 2; k++)
     DP_REQUIRE (_pl_run (_searching_rx_est (0, cn0, sym, 0.0, false), x + from,
                          n - from, first, 0.0, 2000.0, cn0,
-                         k ? _pl_uneven : _pl_whole, 0, t[k], &got[k])
+                         k ? _pl_uneven : _pl_whole, 0, 0, 0, t[k], &got[k])
                 == 0);
   size_t probes = 0, records = 0;
   _pl_same (t, got, UINT64_MAX, 0, &probes, &records);
@@ -13294,6 +13434,7 @@ _test_tlm_two_symbols_in_a_period (void)
   DP_REQUIRE (rx && t && z && out && rec);
   DP_REQUIRE (dp_air_init (&air, &e, 1, fs, NAN, 4242u, push));
   DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1) == DP_OK);
+  dp_tlm_every_event (t);
   DP_REQUIRE (dp_air_next (&air, z, push));
   (void)dp_async_dsss_receiver_steps (rx, z, push, out, push);
   const dp_air_truth_t on = dp_air_truth (&air, 0, push);
@@ -13976,6 +14117,7 @@ main (void)
   DP_CHECK (_test_tlm_part_places () == 0);
   DP_CHECK (_test_tlm_places_do_not_drift () == 0);
   DP_CHECK (_test_tlm_life_places () == 0);
+  DP_CHECK (_test_tlm_slow_is_the_full_one_sampled () == 0);
   DP_CHECK (_test_tlm_restored_places () == 0);
   DP_CHECK (_test_tlm_restored_after_a_change () == 0);
   DP_CHECK (_test_tlm_refine_places () == 0);

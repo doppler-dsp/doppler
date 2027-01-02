@@ -14,9 +14,13 @@ import numpy as np
 import pytest
 
 from doppler.telemetry.tests._placed import (
+    FLAGGED,
     OBJECTS,
     START,
     N,
+    changes,
+    flags,
+    flags_wrong,
     lateness,
     run,
     same,
@@ -50,3 +54,15 @@ def test_without_an_index_the_object_counts(case):
     got, _ = run(make, x, 1_000, number=False)
     got["n"] += np.uint64(START)
     assert same(name, got, recs)
+
+
+@pytest.mark.parametrize("name", FLAGGED)
+def test_a_flag_is_recorded_when_it_changes(name):
+    signal, make = FLAGGED[name]
+    seen = flags(make, signal())
+    assert seen
+    for flag, (got, every) in seen.items():
+        assert flags_wrong(got, every) == 0, flag
+    assert max(changes(every).size for _, every in seen.values()) > 1
+    # The case it rejects: the flags at every event.
+    assert any(flags_wrong(every, every) for _, every in seen.values())

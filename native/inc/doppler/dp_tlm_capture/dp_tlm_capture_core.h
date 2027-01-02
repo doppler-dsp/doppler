@@ -454,8 +454,8 @@ dp_tlm_capture_t *dp_tlm_capture_load (const char *path);
  * column has gaps.  A value reads back to the same float.
  *
  * A cell is empty where its probe has no record at that @c n, with one
- * exception: a probe on a cadence with the sampler last is a register, and
- * its cell holds the value it still has, from its first record on.  That is
+ * exception: a probe on the sampler last, next or change, as every state and
+ * flag is, has the value it still has there, from its first record on.  That is
  * so after a signal is lost and its loops are released, too: the value stays
  * and describes nothing any more.  Write the object's state or lock probe
  * beside it, which is the column that tells.
@@ -510,6 +510,56 @@ dp_tlm_capture_t *dp_tlm_capture_load (const char *path);
  */
 int dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
                               const char *probes, bool seconds, double fs);
+
+/**
+ * @brief Every probe's value on the samples one of them has its records on.
+ *
+ * A flag is written only when it changes, and a metric at each of its events,
+ * so the two have no samples in common.  This puts the flag, and every other
+ * probe, beside each record of the metric: the rows of
+ * dp_tlm_capture_write_csv() in which probe @p id has a record, with NaN where
+ * a cell would be empty.
+ *
+ * @param c      A closed capture of memory, or a loaded one.
+ * @param id     The probe whose records make the rows.
+ * @param n      Receives each row's input sample, in rising order; NULL to
+ *               ignore.
+ * @param values Receives @p rows values for each probe of the capture, probe 0
+ *               first: probe p's are at `values + p * rows`.
+ * @param rows   Records probe @p id has, by dp_tlm_demux_counts().
+ * @return ::DP_OK; ::DP_ERR_INVALID on a NULL, a capture still open or kept in
+ *         a file, no such probe, or a @p rows that is another number; or
+ *         ::DP_ERR_MEMORY.
+ *
+ * @code
+ * #include <assert.h>
+ *
+ * dp_tlm_t *tlm    = dp_tlm_create (1 << 10);
+ * int       lock   = dp_tlm_probe (tlm, "rx.lock", 1);
+ * int       locked = dp_tlm_probe_state (tlm, "rx.locked", 0);
+ * dp_tlm_capture_t *cap = dp_tlm_capture_open_memory (tlm, 100, NULL);
+ * const float metric[4] = { 0.1f, 0.7f, 0.8f, 0.9f };
+ * for (int k = 0; k < 4; k++)
+ *   {
+ *     dp_tlm_set_now (tlm, 100u * (uint64_t) k);
+ *     dp_tlm_emit (tlm, lock, metric[k]);
+ *     dp_tlm_emit (tlm, locked, metric[k] > 0.5f);
+ *   }
+ * dp_tlm_capture_close (cap);
+ *
+ * float v[2 * 4];
+ * assert (dp_tlm_capture_at (cap, lock, NULL, v, 4) == 0);
+ * for (int k = 0; k < 4; k++)
+ *   {
+ *     assert (v[lock * 4 + k] == metric[k]);
+ *     assert (v[locked * 4 + k] == (k > 0));
+ *   }
+ * dp_tlm_capture_destroy (cap);
+ * dp_tlm_destroy (tlm);
+ * @endcode
+ */
+int dp_tlm_capture_at (const dp_tlm_capture_t *c, int id, uint64_t *n,
+                       float *values, size_t rows);
 
 /**
  * @brief Closes if still open, then frees.  NULL-safe.

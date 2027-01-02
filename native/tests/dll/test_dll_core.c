@@ -2859,6 +2859,7 @@ test_early_and_late (void)
               DP_REQUIRE (dp_dll_set_symbol_period (d, 4.0) == DP_OK);
             dp_dll_set_coast (d, held);
             DP_REQUIRE (dp_dll_set_telemetry (d, tlm, "code", 1) == DP_OK);
+            dp_tlm_every_event (tlm);
             (void)dp_dll_steps (d, x, L, out, 8 * NEP);
             const size_t n     = dp_tlm_read (tlm, 0, rec, 16 * NEP);
             const int    e     = dp_tlm_probe_id (tlm, "code.e"),
@@ -3859,6 +3860,7 @@ main (void)
     dp_dll_state_t *d = dp_dll_create (code, 31, 2, 0.0, 0.01, 0.707, 0.5, 1);
     DP_CHECK (tlm != NULL && d != NULL);
     DP_CHECK (dp_dll_set_telemetry (d, tlm, "code", 1) == DP_OK);
+    dp_tlm_every_event (tlm);
     DP_CHECK (dp_tlm_probe_id (tlm, "code.e") == d->tlm.id_e);
     DP_CHECK (dp_tlm_probe_id (tlm, "code.rate") == d->tlm.id_rate);
     DP_CHECK (dp_tlm_probe_id (tlm, "code.lock") == d->tlm.id_lock);
@@ -3898,6 +3900,7 @@ main (void)
     dp_dll_state_t *s2 = dp_dll_create (code, 31, 2, 0.0, 0.01, 0.707, 0.5, 2);
     DP_CHECK (s2 != NULL);
     DP_CHECK (dp_dll_set_telemetry (s2, tlm, "code2", 1) == DP_OK);
+    dp_tlm_every_event (tlm);
     size_t k2 = dp_dll_steps (s2, rx, L, out, 256);
     size_t n2 = dp_tlm_read (tlm, 512, recs, 512);
     DP_CHECK (k2 > 0 && n2 > 0 && n2 % 9 == 0);
@@ -3913,6 +3916,7 @@ main (void)
     dp_dll_state_t *d3 = dp_dll_create (code, 31, 2, 0.0, 0.01, 0.707, 0.5, 1);
     DP_CHECK (d3 != NULL);
     DP_CHECK (dp_dll_set_telemetry (d3, tlm, "code3", 2) == DP_OK);
+    dp_tlm_every_event (tlm);
     DP_CHECK (dp_dll_set_state (d3, b1) == DP_OK);
     DP_CHECK (d3->tlm.ctx == tlm);
     DP_CHECK (d3->tlm.id_e == dp_tlm_probe_id (tlm, "code3.e"));

@@ -61,6 +61,7 @@ main (void)
 
   /* decim = 1: every event on every probe, the densest the object can be. */
   DP_CHECK (dp_carrier_nda_set_telemetry (c, t, "car", 1) == DP_OK);
+  DP_CHECK (dp_tlm_set_decim (t, "car.locked", 1) == DP_OK); /* the flag too */
 
   size_t probes = dp_tlm_probe_count (t);
   /* 7, all its own: lock, e, freq, locked, the full NCO command, nco

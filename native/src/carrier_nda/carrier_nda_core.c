@@ -242,7 +242,7 @@ dp_carrier_nda_set_telemetry_on (dp_carrier_nda_state_t *state, dp_tlm_t *tlm,
   int id_lock   = dp_tlm_probe_on (tlm, name[0], decim, en);
   int id_e      = dp_tlm_probe_on (tlm, name[1], decim, en);
   int id_freq   = dp_tlm_probe_on (tlm, name[2], decim, en);
-  int id_locked = dp_tlm_probe_on (tlm, name[3], decim, en);
+  int id_locked = dp_tlm_probe_state (tlm, name[3], en);
   int id_nco    = dp_tlm_probe_on (tlm, name[4], decim, en);
   int id_rate   = dp_tlm_probe_on (tlm, name[5], decim, en);
   int id_held   = dp_tlm_probe_on (tlm, name[6], decim, en);
@@ -288,6 +288,13 @@ nda_row (const dp_carrier_nda_state_t *s, double *v)
   v[6] = s->sf.rate_avg;
 }
 
+/* dp_tlm_want()'s: the one flag. */
+static JM_FORCEINLINE unsigned
+nda_flags (const dp_carrier_nda_state_t *s)
+{
+  return s->lockdet.locked != 0;
+}
+
 static void
 nda_tlm (const dp_carrier_nda_state_t *s, nda_rows_t *r, size_t n)
 {
@@ -315,9 +322,15 @@ dp_carrier_nda_tlm_flush (const dp_carrier_nda_state_t *s)
   nda_rows_t r;
   if (!s->tlm.ctx)
     return;
-  r.at[0] = 0;
-  nda_row (s, r.v[0]);
-  nda_tlm (s, &r, 1);
+  dp_tlm_want_t want = dp_tlm_want (s->tlm.ctx, &s->tlm.update, 0, 1,
+                                    &s->tlm.id_locked, 1, nda_flags (s));
+  if (dp_tlm_wanted (&want, 0, nda_flags (s)))
+    {
+      r.at[0] = 0;
+      nda_row (s, r.v[0]);
+      nda_tlm (s, &r, 1);
+    }
+  dp_tlm_left (s->tlm.ctx, &s->tlm.update, &want);
 }
 
 /* A snapshot this object could hold: its embedded loop filter's gains are
@@ -459,16 +472,17 @@ dp_carrier_nda_steps_max_out (dp_carrier_nda_state_t *state)
   return 0; /* one symbol per sps inputs, so symbols <= inputs */
 }
 
-/* The samples x[from..to), with what does not change in a call as constants:
-   the order, and whether anyone watches. Watched, each update leaves its row,
-   so from..to is at most ::DP_TLM_ROWS then. Returns the samples written. */
+/* The samples from x[*at] on, with what does not change in a call as
+   constants: the order, and whether anyone watches. Watched, it ends where
+   the rows `want` asks for are full, *n_rows of them. Returns the samples
+   written. */
 static JM_FORCEINLINE JM_HOT size_t
-steps_loop (dp_carrier_nda_state_t *state, const float _Complex *x,
-            size_t from, size_t to, float _Complex *out, size_t max_out,
-            int order, nda_rows_t *rows)
+steps_loop (dp_carrier_nda_state_t *state, const float _Complex *x, size_t *at,
+            size_t to, float _Complex *out, size_t max_out, int order,
+            nda_rows_t *rows, dp_tlm_want_t *want, size_t *n_rows)
 {
-  size_t emitted = 0;
-  for (size_t i = from; i < to; i++)
+  size_t emitted = 0, i = *at, r = 0;
+  while (i < to)
     {
       float _Complex d = dp_carrier_nda_wipeoff (state, x[i]);
       /* The arm's moving average, then one update: at the defaults,
@@ -477,32 +491,42 @@ steps_loop (dp_carrier_nda_state_t *state, const float _Complex *x,
                                 order);
       if (emitted < max_out)
         out[emitted++] = d;
-      if (rows)
+      i++;
+      if (rows && dp_tlm_wanted (want, i - 1, nda_flags (state)))
         {
-          rows->at[i - from] = i;
-          nda_row (state, rows->v[i - from]);
+          rows->at[r] = i - 1;
+          nda_row (state, rows->v[r]);
+          if (++r == want->rows)
+            break;
         }
     }
+  *at = i;
+  if (rows)
+    *n_rows = r;
   return emitted;
 }
 
-/* A watched call: the same loop, ::DP_TLM_ROWS updates at a time. */
+/* A watched call: the same loop, a stretch of rows at a time. */
 static size_t
 steps_watched (dp_carrier_nda_state_t *state, const float _Complex *x,
                size_t x_len, float _Complex *out, size_t max_out)
 {
   nda_rows_t rows;
-  size_t     emitted = 0;
+  size_t     emitted = 0, i = 0, n = 0;
   dp_tlm_event_take (state->tlm.ctx, &state->tlm.update, x_len);
-  for (size_t i = 0, n; i < x_len; i += n)
+  while (i < x_len)
     {
-      n = x_len - i < DP_TLM_ROWS ? x_len - i : DP_TLM_ROWS;
+      dp_tlm_want_t want
+          = dp_tlm_want (state->tlm.ctx, &state->tlm.update, i, x_len,
+                         &state->tlm.id_locked, 1, nda_flags (state));
       emitted += state->order == 3
-                     ? steps_loop (state, x, i, i + n, out + emitted,
-                                   max_out - emitted, 3, &rows)
-                     : steps_loop (state, x, i, i + n, out + emitted,
-                                   max_out - emitted, 2, &rows);
-      nda_tlm (state, &rows, n);
+                     ? steps_loop (state, x, &i, x_len, out + emitted,
+                                   max_out - emitted, 3, &rows, &want, &n)
+                     : steps_loop (state, x, &i, x_len, out + emitted,
+                                   max_out - emitted, 2, &rows, &want, &n);
+      if (n)
+        nda_tlm (state, &rows, n);
+      dp_tlm_left (state->tlm.ctx, &state->tlm.update, &want);
     }
   return emitted;
 }
@@ -520,9 +544,11 @@ dp_carrier_nda_steps (dp_carrier_nda_state_t *state, const float _Complex *x,
    * one pays for no row. */
   if (state->tlm.ctx)
     return steps_watched (state, x, x_len, out, max_out);
-  return state->order == 3
-             ? steps_loop (state, x, 0, x_len, out, max_out, 3, NULL)
-             : steps_loop (state, x, 0, x_len, out, max_out, 2, NULL);
+  size_t at = 0;
+  return state->order == 3 ? steps_loop (state, x, &at, x_len, out, max_out, 3,
+                                         NULL, NULL, NULL)
+                           : steps_loop (state, x, &at, x_len, out, max_out, 2,
+                                         NULL, NULL, NULL);
 }
 
 double

@@ -217,6 +217,43 @@ def early(tmp: Path) -> dict:
     return out
 
 
+def flags(tmp: Path) -> dict:
+    """A flag written on its changes, back over its metric's samples."""
+    rng = np.random.default_rng(4309)
+    count = 20_000
+    at = np.cumsum(rng.integers(1, 3 * BLOCK, count))
+    # A walk, so that the flag stays for a while on either side.
+    metric = np.cumsum(rng.normal(size=count)).astype(np.float32)
+    flag = (metric > 0).astype(np.float32)
+    tlm = Telemetry(1 << 12)
+    a, b = tlm.probe("rx.lock"), tlm.probe("rx.locked")
+    tlm.set_cadence("rx.locked", 1, "change")
+    with MemoryCapture(tlm, 3 * BLOCK, None) as cap:
+        for n, m, f in zip(at.tolist(), metric.tolist(), flag.tolist()):
+            tlm.set_now(n)
+            tlm.emit(a, m)
+            tlm.emit(b, f)
+    alone = cap.read_dict()["rx.locked"]
+    rows = cap.read_dict(at="rx.lock", index=True)
+    path = tmp / "flags.csv"
+    cap.write_csv(path)
+    text = list(csv.DictReader(path.open(encoding="utf-8")))
+    cells = np.array([r["rx.locked"] or "nan" for r in text], np.float32)
+    want = [(at, metric), (at, flag)]
+    got = [rows["rx.lock"], rows["rx.locked"]]
+    return {
+        "events": count,
+        "changes": int((np.diff(flag) != 0).sum()),
+        "written": len(alone),
+        "wrong_at": sum(
+            int((g[0] != w[0]).sum() + (g[1] != w[1]).sum())
+            for g, w in zip(got, want)
+        ),
+        "wrong_cells": abs(len(cells) - count)
+        + int((cells[:count] != flag[: len(cells)]).sum()),
+    }
+
+
 def seconds(tmp: Path) -> dict:
     """Samples drawn over a day at 12 MSa/s, back from the seconds alone."""
     fs = 12e6
@@ -271,6 +308,7 @@ def build(write: bool = True) -> Report:
         dmg = damage(Path(d))
         soon = early(Path(d))
         day = seconds(Path(d))
+        flag = flags(Path(d))
     R.md("# Telemetry capture — certification evidence")
     R.md()
     R.md("## 1. The object")
@@ -336,6 +374,12 @@ def build(write: bool = True) -> Report:
                 "C12",
                 "a sample comes back from its `seconds`",
                 "§2.3, C test",
+            ],
+            [
+                "C13",
+                "with `at` every probe has one value for each record of that "
+                "probe, a flag its latest",
+                "§2.4, C test",
             ],
         ],
     )
@@ -421,6 +465,24 @@ def build(write: bool = True) -> Report:
             w = csv.DictWriter(fh, fieldnames=list(rows[0]))
             w.writeheader()
             w.writerows(rows)
+    R.md("### 2.4 A flag over its metric")
+    R.md()
+    R.table(
+        [
+            "events",
+            "changes of the flag",
+            "records of it",
+            "wrong, read `at` its metric",
+            "wrong cells in the table",
+        ],
+        [[f"{v:,}" for v in flag.values()]],
+    )
+    R.md(
+        "The metric has a record at every event, the flag one at its first "
+        "value, one for each change and one at the end. Values and samples "
+        "are held against the events."
+    )
+    R.md()
     R.md("## 3. Review")
     R.md()
     R.find(
@@ -468,6 +530,12 @@ def build(write: bool = True) -> Report:
         day["table"] == day["array"] == 0 and day["short"] > 0,
         "over a day at 12 MSa/s, `round(seconds * fs)` is the sample again, "
         "from the table and from the arrays",
+    )
+    R.limit(
+        flag["written"] == flag["changes"] + 2 < flag["events"] / 10
+        and flag["wrong_at"] == flag["wrong_cells"] == 0,
+        "a flag written on its changes alone is back over its metric, with "
+        "`at` and in the table",
     )
     R.executive(
         "Telemetry capture",

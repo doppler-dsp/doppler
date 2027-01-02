@@ -72,6 +72,80 @@ enum
   FLOOR = 256
 };
 
+/* ── a flag on another probe's samples ─────────────────────────────────────
+ * A metric at each event, its flag on change and begun before the capture
+ * opens, a value on next, one on decim, and a probe that never reports: from
+ * memory and from the file, the same rows. Sabotage: the sidecar without the
+ * sampler change, or holds() without it -> red from the file, and in both;
+ * the capture opening without dp_tlm_restate() -> NaN in the first rows, red;
+ * a cleared row's `now` -> red in the thinned probe. */
+static int
+flag_beside_metric (void)
+{
+  char path[256];
+  snprintf (path, sizeof path, "%s", scratch ("at"));
+  for (int file = 0; file < 2; file++)
+    {
+      dp_tlm_t *t = dp_tlm_create (256);
+      DP_REQUIRE (t != NULL);
+      const int m = dp_tlm_probe (t, "rx.lock", 1);
+      const int f = dp_tlm_probe_state (t, "rx.locked", 0);
+      const int x = dp_tlm_probe (t, "rx.next", 1);
+      const int d = dp_tlm_probe (t, "rx.third", 3);
+      const int z = dp_tlm_probe (t, "rx.silent", 1);
+      DP_REQUIRE (dp_tlm_set_cadence (t, "rx.next", 200, "next") == DP_OK);
+      dp_tlm_set_now (t, 0);
+      dp_tlm_emit (t, f, 0.0); /* told, and read away, before it opens */
+      dp_tlm_rec_t r[4];
+      DP_REQUIRE (dp_tlm_read (t, 0, r, 4) == 1);
+      dp_tlm_capture_t *cap
+          = dp_tlm_capture_open (t, 100, file ? path : NULL, NULL);
+      DP_REQUIRE (cap != NULL);
+      float v[5 * 6];
+      for (int k = 0; k < 6; k++)
+        {
+          dp_tlm_set_now (t, 100u * (uint64_t)k);
+          dp_tlm_emit (t, m, k);
+          dp_tlm_emit (t, f, k >= 2 && k < 5);
+          dp_tlm_emit (t, x, 10.0 * k);
+          dp_tlm_emit (t, d, k);
+        }
+      DP_CHECK (dp_tlm_capture_at (cap, m, NULL, v, 6) == DP_ERR_INVALID);
+      DP_REQUIRE (dp_tlm_capture_close (cap) == DP_OK);
+      if (file)
+        {
+          DP_CHECK (dp_tlm_capture_at (cap, m, NULL, v, 6) == DP_ERR_INVALID);
+          (void)dp_tlm_capture_destroy (cap);
+          cap = dp_tlm_capture_load (path);
+          DP_REQUIRE (cap != NULL);
+        }
+      uint64_t n[6];
+      DP_REQUIRE (dp_tlm_capture_at (cap, m, n, v, 6) == DP_OK);
+      for (int k = 0; k < 6; k++)
+        {
+          DP_CHECK (n[k] == 100u * (uint64_t)k && v[m * 6 + k] == (float)k);
+          DP_CHECK (v[f * 6 + k] == (float)(k >= 2 && k < 5));
+          DP_CHECK (v[x * 6 + k] == 20.0f * (float)(k / 2));
+          DP_CHECK (k % 3 ? isnan (v[d * 6 + k]) : v[d * 6 + k] == (float)k);
+          DP_CHECK (isnan (v[z * 6 + k]));
+        }
+      /* A probe without records has no rows; the count has to be right. */
+      DP_CHECK (dp_tlm_capture_at (cap, z, NULL, NULL, 0) == DP_OK);
+      DP_CHECK (dp_tlm_capture_at (cap, m, NULL, v, 5) == DP_ERR_INVALID);
+      DP_CHECK (dp_tlm_capture_at (cap, 5, NULL, v, 6) == DP_ERR_INVALID);
+      DP_CHECK (dp_tlm_capture_at (cap, -1, NULL, v, 6) == DP_ERR_INVALID);
+      DP_CHECK (dp_tlm_capture_at (cap, m, NULL, NULL, 6) == DP_ERR_INVALID);
+      DP_CHECK (dp_tlm_capture_at (NULL, m, NULL, v, 6) == DP_ERR_INVALID);
+      (void)dp_tlm_capture_destroy (cap);
+      dp_tlm_destroy (t);
+    }
+  /* One scratch file, and its sidecar. */
+  remove (path);
+  strcat (path, "-meta");
+  remove (path);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -829,6 +903,9 @@ main (void)
         (void)setlocale (LC_NUMERIC, "C");
       }
   }
+
+  if (flag_beside_metric ())
+    return 1;
 
   DP_TEST_END ("test_dp_tlm_capture_core");
 }

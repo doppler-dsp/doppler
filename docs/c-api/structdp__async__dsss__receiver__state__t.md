@@ -191,11 +191,13 @@ _Composed receiver state._ [More...](#detailed-description)
 |  int32\_t | [**tlm\_fine\_q**](#variable-tlm_fine_q)  <br> |
 |  int32\_t | [**tlm\_fine\_snr**](#variable-tlm_fine_snr)  <br> |
 |  int32\_t | [**tlm\_fine\_thr**](#variable-tlm_fine_thr)  <br> |
+|  unsigned | [**tlm\_flags**](#variable-tlm_flags)  <br> |
 |  int32\_t | [**tlm\_had\_lock**](#variable-tlm_had_lock)  <br> |
 |  int32\_t | [**tlm\_handover**](#variable-tlm_handover)  <br> |
 |  int32\_t | [**tlm\_ho\_src**](#variable-tlm_ho_src)  <br> |
 |  int32\_t | [**tlm\_hold**](#variable-tlm_hold)  <br> |
 |  int64\_t | [**tlm\_off**](#variable-tlm_off)  <br> |
+|  int | [**tlm\_parts**](#variable-tlm_parts)  <br> |
 |  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_period**](#variable-tlm_period)  <br> |
 |  int32\_t | [**tlm\_phase\_car**](#variable-tlm_phase_car)  <br> |
 |  int32\_t | [**tlm\_phase\_code**](#variable-tlm_phase_code)  <br> |
@@ -203,14 +205,11 @@ _Composed receiver state._ [More...](#detailed-description)
 |  char | [**tlm\_prefix**](#variable-tlm_prefix)  <br> |
 |  int32\_t | [**tlm\_refused**](#variable-tlm_refused)  <br> |
 |  int32\_t | [**tlm\_release**](#variable-tlm_release)  <br> |
+|  double | [**tlm\_said**](#variable-tlm_said)  <br> |
 |  int32\_t | [**tlm\_state**](#variable-tlm_state)  <br> |
 |  int | [**tlm\_state\_was**](#variable-tlm_state_was)  <br> |
 |  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_status**](#variable-tlm_status)  <br> |
 |  [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) | [**tlm\_sum**](#variable-tlm_sum)  <br> |
-|  int32\_t | [**tlm\_sym\_den**](#variable-tlm_sym_den)  <br> |
-|  int32\_t | [**tlm\_sym\_lock**](#variable-tlm_sym_lock)  <br> |
-|  int32\_t | [**tlm\_sym\_locked**](#variable-tlm_sym_locked)  <br> |
-|  int32\_t | [**tlm\_sym\_num**](#variable-tlm_sym_num)  <br> |
 |  int64\_t \* | [**track\_at**](#variable-track_at)  <br> |
 |  float \_Complex \* | [**track\_dll\_out\_buf**](#variable-track_dll_out_buf)  <br> |
 |  size\_t | [**track\_dll\_out\_cap**](#variable-track_dll_out_cap)  <br> |
@@ -3032,6 +3031,24 @@ int32_t dp_async_dsss_receiver_state_t::tlm_fine_thr;
 
 
 
+### variable tlm\_flags 
+
+```C++
+unsigned dp_async_dsss_receiver_state_t::tlm_flags;
+```
+
+
+
+The period's flags, as reported. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable tlm\_had\_lock 
 
 ```C++
@@ -3112,6 +3129,24 @@ int64_t dp_async_dsss_receiver_state_t::tlm_off;
 
 
 The context's index less the receiver's own count of input samples, for this call. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_parts 
+
+```C++
+int dp_async_dsss_receiver_state_t::tlm_parts;
+```
+
+
+
+1: with the phases, 2: the fill. 
  
 
 
@@ -3245,6 +3280,24 @@ int32_t dp_async_dsss_receiver_state_t::tlm_release;
 
 
 
+### variable tlm\_said 
+
+```C++
+double dp_async_dsss_receiver_state_t::tlm_said[5];
+```
+
+
+
+The status's states, as reported. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable tlm\_state 
 
 ```C++
@@ -3308,77 +3361,6 @@ dp_tlm_event_t dp_async_dsss_receiver_state_t::tlm_sum;
 
 
 The refine has one more sum. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable tlm\_sym\_den 
-
-```C++
-int32_t dp_async_dsss_receiver_state_t::tlm_sym_den;
-```
-
-
-
-"&lt;prefix&gt;.sym.den" id, -1 detached. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable tlm\_sym\_lock 
-
-```C++
-int32_t dp_async_dsss_receiver_state_t::tlm_sym_lock;
-```
-
-
-
-"&lt;prefix&gt;.sym.lock" id, -1 detached. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable tlm\_sym\_locked 
-
-```C++
-int32_t dp_async_dsss_receiver_state_t::tlm_sym_locked;
-```
-
-
-
-"&lt;prefix&gt;.sym.locked" id, -1 detached. 
-
-
-        
-
-<hr>
-
-
-
-### variable tlm\_sym\_num 
-
-```C++
-int32_t dp_async_dsss_receiver_state_t::tlm_sym_num;
-```
-
-
-
-"&lt;prefix&gt;.sym.num" id, -1 detached. 
  
 
 

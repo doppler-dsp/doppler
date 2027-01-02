@@ -180,6 +180,7 @@
 * [**dp\_tlm\_probe\_t**](structdp__tlm__probe__t.md)
 * [**dp\_tlm\_rec\_t**](structdp__tlm__rec__t.md)
 * [**dp\_tlm\_stats\_t**](structdp__tlm__stats__t.md)
+* [**dp\_tlm\_want\_t**](structdp__tlm__want__t.md)
 * [**dp\_tone\_meas\_t**](structdp__tone__meas__t.md)
 * [**dp\_tonemeas\_state\_t**](structdp__tonemeas__state__t.md)
 * [**dp\_u8\_to\_f32\_state\_t**](structdp__u8__to__f32__state__t.md)

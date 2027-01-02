@@ -1,5 +1,5 @@
 {
-  "records": 2176,
+  "records": 1926,
   "dropped": 0,
   "capacity": 1048576,
   "block_samples": 8192,
@@ -42,5 +42,8 @@
     "rx.agc.gain_db": "block",
     "rx.agc.level_db": "block"
   },
-  "cadences": {}
+  "cadences": {
+    "rx.sync.locked": {"samples": 0, "sampler": "change"},
+    "rx.car.locked": {"samples": 0, "sampler": "change"}
+  }
 }

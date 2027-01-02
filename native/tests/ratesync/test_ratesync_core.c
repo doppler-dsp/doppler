@@ -1235,6 +1235,7 @@ test_telemetry_attach_is_atomic (void)
   if (s && t)
     {
       DP_CHECK (dp_ratesync_set_telemetry (s, t, "ok", 1) == DP_OK);
+      dp_tlm_every_event (t);
       DP_CHECK (dp_tlm_probe_count (t) == 8);
       DP_CHECK (s->loop.tlm.ctx == t);
 
@@ -3035,6 +3036,7 @@ test_telemetry_is_placed_on_the_input (void)
         DP_TLM_PLACE_CHECK (dp_ratesync, s[0], x, n);
 
         DP_CHECK (dp_ratesync_set_telemetry (s[1], t, "s", 1) == DP_OK);
+        dp_tlm_every_event (t);
         size_t syms = 0, moved = 0;
         float  mu = -1.0f;
         for (size_t i = 0; i < n; i++)
@@ -3116,6 +3118,7 @@ _steps_as_step (double sps, size_t m, int ted, int acquires, int agc,
       t[j] = dp_tlm_create (1u << 16);
       DP_REQUIRE_EXIT (t[j] && !dp_ratesync_set_telemetry (s[j], t[j], "s", 1),
                        "telemetry");
+      dp_tlm_every_event (t[j]);
     }
   size_t       rows = 0;
   const size_t size = dp_ratesync_state_bytes (s[0]);

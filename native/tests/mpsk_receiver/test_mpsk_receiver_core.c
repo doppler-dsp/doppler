@@ -489,6 +489,7 @@ _test_telemetry_is_placed_on_the_input (void)
   dp_tlm_t *t = dp_tlm_create (1 << 14);
   DP_REQUIRE (rx && t);
   DP_CHECK (dp_mpsk_receiver_set_telemetry (rx, t, "rx", 1) == DP_OK);
+  dp_tlm_every_event (t);
   dp_tlm_set_now (t, 700);
   dp_mpsk_receiver_place.steps (rx, x, n);
   static dp_tlm_rec_t r[1 << 14];
@@ -555,6 +556,7 @@ _test_strobes_change_nothing (void)
       DP_REQUIRE (rx[i] && t[i] && y[i] && rec[i]);
       DP_REQUIRE (dp_mpsk_receiver_set_telemetry (rx[i], t[i], "rx", 1)
                   == DP_OK);
+      dp_tlm_every_event (t[i]);
       for (size_t p = 0, len = 1; p < N; p += len, len = 1 + (7 * p) % 611)
         {
           len = len < N - p ? len : N - p;
@@ -746,6 +748,7 @@ cut_run (dp_mpsk_receiver_state_t *r, int real, const float *x, size_t piece,
   DP_REQUIRE (t != NULL);
   DP_CHECK (buf != NULL);
   DP_CHECK (dp_mpsk_receiver_set_telemetry (r, t, "rx", 1) == DP_OK);
+  dp_tlm_every_event (t);
   o->n_y         = 0;
   o->state_bytes = dp_mpsk_receiver_state_bytes (r);
   o->state       = calloc (CUT_N / CUT_PART, o->state_bytes);
@@ -780,6 +783,7 @@ cut_run (dp_mpsk_receiver_state_t *r, int real, const float *x, size_t piece,
         {
           dp_mpsk_receiver_reset (r);
           DP_CHECK (dp_mpsk_receiver_set_telemetry (r, t, "rx", 1) == DP_OK);
+          dp_tlm_every_event (t);
         }
     }
   DP_CHECK (rc->bufs[0] == buf);
@@ -1472,6 +1476,7 @@ main (void)
         = RX (2, SPS, M_OUT, DP_MPSK_RX_PULSE_IANDD, 0.01, 0.5, 0.0);
     DP_CHECK (tlm != NULL && a != NULL);
     DP_CHECK (dp_mpsk_receiver_set_telemetry (a, tlm, "rx", 1) == DP_OK);
+    dp_tlm_every_event (tlm);
     DP_CHECK (dp_tlm_probe_id (tlm, "rx.lock") == a->l.tlm.id_lock);
     DP_CHECK (dp_tlm_probe_id (tlm, "rx.car.e") == a->l.tlm.id_e);
     DP_CHECK (dp_tlm_probe_id (tlm, "rx.car.freq") == a->l.tlm.id_freq);
@@ -1512,6 +1517,7 @@ main (void)
           = RX (2, SPS, M_OUT, DP_MPSK_RX_PULSE_IANDD, 0.0, 0.5, 0.0);
       DP_REQUIRE (t0 != NULL && off != NULL);
       DP_CHECK (dp_mpsk_receiver_set_telemetry (off, t0, "rx", 1) == DP_OK);
+      dp_tlm_every_event (t0);
       DP_CHECK (dp_tlm_probe_count (t0) == 15);
       DP_CHECK (dp_tlm_probe_id (t0, "rx.car.freq") < 0);
       DP_CHECK (dp_tlm_probe_id (t0, "rx.car.nco") < 0);
@@ -1574,6 +1580,7 @@ main (void)
 
     /* bits() flushes telemetry too (the guarded in-loop path). */
     DP_CHECK (dp_mpsk_receiver_set_telemetry (a, tlm, "rx2", 1) == DP_OK);
+    dp_tlm_every_event (tlm);
     uint8_t bit_out[128];
     size_t  n_bits = dp_mpsk_receiver_bits (a, tx, 512, bit_out, 128);
     DP_CHECK (n_bits > 0);
@@ -1641,6 +1648,7 @@ main (void)
       {
         DP_CHECK (dp_mpsk_receiver_set_telemetry (noagc, tlm4, "rx", 1)
                   == DP_OK);
+        dp_tlm_every_event (tlm4);
         /* 17 less the AGC pair. */
         DP_CHECK (dp_tlm_probe_count (tlm4) == 15);
         DP_CHECK (dp_tlm_probe_id (tlm4, "rx.agc.gain_db") < 0);
@@ -3010,6 +3018,7 @@ main (void)
           {
             DP_CHECK (dp_mpsk_receiver_set_telemetry (rx, tlm, "rr", 1)
                       == DP_OK);
+            dp_tlm_every_event (tlm);
             /* Fifteen: the receiver's lock, the carrier loop's four, the
                timing loop's six, the front end's AGC pair, and the recovered
                symbol as a real/imag pair. The REAL face publishes the same

@@ -1,0 +1,24 @@
+object,flag,events,records,wrong
+"Dll, aided",locked,322,2,0
+Costas,locked,2500,2,0
+CarrierNda,locked,20000,2,0
+SymbolSync,locked,2499,2,0
+RateSync,locked,2497,2,0
+MpskReceiver,sync.locked,2497,2,0
+MpskReceiver,car.locked,2497,2,0
+Despreader,car.locked,322,2,0
+Despreader,code.locked,322,1,0
+AsyncDsssReceiver,car.locked,1705,2,0
+AsyncDsssReceiver,code.locked,1710,3,0
+AsyncDsssReceiver,demod.sync.locked,853,1,0
+AsyncDsssReceiver,demod.car.locked,853,2,0
+AsyncDsssReceiver,sym.locked,853,2,0
+AsyncDsssReceiver,state,1937,2,0
+AsyncDsssReceiver,handover_hz,1937,2,0
+AsyncDsssReceiver,refused,1937,1,0
+AsyncDsssReceiver,ho_src,1937,2,0
+AsyncDsssReceiver,had_lock,1711,1,0
+AsyncDsssReceiver,coast,1711,1,0
+AsyncDsssReceiver,hold,1711,1,0
+AsyncDsssReceiver,release,1937,603,0
+AsyncDsssReceiver,polarity_known,1711,1,0

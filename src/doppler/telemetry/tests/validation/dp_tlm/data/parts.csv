@@ -1,12 +1,12 @@
 part,records,worst,differ,block_worst
-Dll,2898,0,0,19955
-"Dll, partials",2898,0,0,19955
-"Dll, aided",4513,0,0,19960
-Costas,17500,0,0,19999
-CarrierNda,140000,0,0,19999
-SymbolSync,12495,0,0,19997
-RateSync,19976,0,0,19995
-MpskReceiver,37455,0,0,19995
+Dll,2577,0,0,19955
+"Dll, partials",2577,0,0,19955
+"Dll, aided",4193,0,0,19960
+Costas,15002,0,0,19999
+CarrierNda,120002,0,0,19999
+SymbolSync,9998,0,0,19997
+RateSync,17481,0,0,19995
+MpskReceiver,32465,0,0,19995
 Correlator,1610,0,0,19963
 CarrierAcquisition,1250,0,0,19999
-Despreader,5152,0,0,19955
+Despreader,4511,0,0,19955

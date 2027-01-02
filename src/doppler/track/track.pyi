@@ -1744,9 +1744,11 @@ class Costas:
         A record's `n` is the input sample whose arrival completed the symbol,
         whatever blocks the input came in: the probes are on the enable
         "<prefix>.symbol", numbered from the attach, and from a reset or a
-        restored state on. Setup path, never hot: call before the producer
-        thread starts stepping; the context is borrowed and must outlive the
-        attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
+        restored state on. "<prefix>.locked" is a flag and is recorded when it
+        changes, not at every symbol (dp_tlm_probe_state()). Setup path, never
+        hot: call before the producer thread starts stepping; the context is
+        borrowed and must outlive the attachment (SPSC rules in
+        dp_tlm/dp_tlm_core.h).
 
         Parameters
         ----------
@@ -1776,9 +1778,11 @@ class Costas:
         ['car.e', 'car.freq', 'car.freq_rate', 'car.lock', 'car.locked', 'car.nco', 'car.order']
         >>> x = np.ones(64 * 100, dtype=np.complex64)
         >>> _ = c.steps(x)
-        >>> recs = tlm.read()   # seven records per dumped symbol
-        >>> len(recs) == 7 * 100
-        True
+        >>> recs = tlm.read_dict()   # of a value, one per dumped symbol
+        >>> len(recs["car.e"]), len(recs["car.order"])
+        (100, 100)
+        >>> len(recs["car.locked"])   # of a flag, its first and each change
+        2
 
         """
 
@@ -2436,9 +2440,10 @@ class Dll:
         period, whatever blocks the input came in: the probes are on the enable
         "<prefix>.epoch", numbered from the attach, and from a reset or a
         restored state on. `decim` keeps the periods whose number it divides.
-        Setup path, never hot: call before the producer thread starts stepping;
-        the context is borrowed and must outlive the attachment (SPSC rules in
-        dp_tlm/dp_tlm_core.h).
+        "<prefix>.locked" is a flag and is recorded when it changes, not at
+        every period (dp_tlm_probe_state()). Setup path, never hot: call before
+        the producer thread starts stepping; the context is borrowed and must
+        outlive the attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
 
         Parameters
         ----------
@@ -2468,9 +2473,11 @@ class Dll:
         ['code.e', 'code.early', 'code.late', 'code.lock', 'code.locked', 'code.nco', 'code.offset_pwr', 'code.prompt_amp', 'code.rate']
         >>> x = np.ones(31 * 2 * 50 + 31, dtype=np.complex64)  # 50.5 periods
         >>> _ = d.steps(x)
-        >>> recs = tlm.read()   # nine records per code epoch
-        >>> len(recs) > 0 and len(recs) % 9 == 0
-        True
+        >>> recs = tlm.read_dict()   # of a value, one per code epoch
+        >>> len(recs["code.e"]), len(recs["code.lock"])
+        (50, 50)
+        >>> len(recs["code.locked"])   # of a flag, its first and each change
+        1
 
         """
 
@@ -3334,9 +3341,11 @@ class SymbolSync:
         A record's `n` is the input sample whose arrival completed the symbol,
         whatever blocks the input came in: the probes are on the enable
         "<prefix>.symbol", numbered from the attach, and from a reset or a
-        restored state on. Setup path, never hot: call before the producer
-        thread starts stepping; the context is borrowed and must outlive the
-        attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
+        restored state on. "<prefix>.locked" is a flag and is recorded when it
+        changes, not at every symbol (dp_tlm_probe_state()). Setup path, never
+        hot: call before the producer thread starts stepping; the context is
+        borrowed and must outlive the attachment (SPSC rules in
+        dp_tlm/dp_tlm_core.h).
 
         Parameters
         ----------
@@ -3365,9 +3374,11 @@ class SymbolSync:
         ['sync.e', 'sync.freq', 'sync.lock', 'sync.locked', 'sync.rate']
         >>> x = np.repeat([1 + 1j, -1 - 1j], 4 * 64).astype(np.complex64)
         >>> _ = ss.steps(x)
-        >>> recs = tlm.read()   # five records per recovered symbol
-        >>> len(recs) > 0 and len(recs) % 5 == 0
-        True
+        >>> recs = tlm.read_dict()   # of a value, one per recovered symbol
+        >>> len(recs["sync.e"]), len(recs["sync.lock"])
+        (127, 127)
+        >>> len(recs["sync.locked"])   # of a flag, its first and each change
+        1
 
         """
 
@@ -3917,8 +3928,10 @@ class RateSync:
         strobed; the symbol's center is dp_RateConverter_get_group_delay()
         inputs before the strobe. The probes are on the enable
         "<prefix>.symbol", numbered from the attach, and from a reset or a
-        restored state on. Setup path, never hot: the context is borrowed and
-        must outlive the attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
+        restored state on. "<prefix>.locked" is a flag and is recorded when it
+        changes, not at every symbol (dp_tlm_probe_state()). Setup path, never
+        hot: the context is borrowed and must outlive the attachment (SPSC
+        rules in dp_tlm/dp_tlm_core.h).
 
         The three form one readable picture of the loop: `e` is what the
         detector saw, `ctrl` is what the filter did about it, and `mu` is where
@@ -4883,10 +4896,11 @@ class CarrierNda:
         0/1), "<prefix>.nco" (the full NCO command, cycles/sample),
         "<prefix>.freq_rate" (the rate in use, cycles/sample^2) and
         "<prefix>.freq_rate_held" (the averaged one a mark would take, the same
-        unit); the last two are 0 at order 2. Passing NULL detaches. Setup
-        path, never hot: call before the producer thread starts stepping; the
-        context is borrowed and must outlive the attachment (SPSC rules in
-        dp_tlm/dp_tlm_core.h).
+        unit); the last two are 0 at order 2. Passing NULL detaches.
+        "<prefix>.locked" is a flag and is recorded when it changes, not at
+        every update (dp_tlm_probe_state()). Setup path, never hot: call before
+        the producer thread starts stepping; the context is borrowed and must
+        outlive the attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
 
         Parameters
         ----------
@@ -5726,6 +5740,9 @@ class MpskReceiver:
         behind a decimation by D that is up to D - 1 inputs after the timing
         NCO strobed, and the front end's group delay after the symbol's center.
 
+        The two ".locked" flags are recorded when they change, not at every
+        symbol (dp_tlm_probe_state()).
+
         Setup path, never hot; the context is borrowed and must outlive the
         attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
 
@@ -6363,6 +6380,9 @@ class BpskReceiver:
         reset or a restored state on. It is when the symbol was observed:
         behind a decimation by D that is up to D - 1 inputs after the timing
         NCO strobed, and the front end's group delay after the symbol's center.
+
+        The two ".locked" flags are recorded when they change, not at every
+        symbol (dp_tlm_probe_state()).
 
         Setup path, never hot; the context is borrowed and must outlive the
         attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
@@ -7067,6 +7087,9 @@ class MpskReceiverR:
         reset or a restored state on. It is when the symbol was observed:
         behind a decimation by D that is up to D - 1 inputs after the timing
         NCO strobed, and the front end's group delay after the symbol's center.
+
+        The two ".locked" flags are recorded when they change, not at every
+        symbol (dp_tlm_probe_state()).
 
         Setup path, never hot; the context is borrowed and must outlive the
         attachment (SPSC rules in dp_tlm/dp_tlm_core.h).

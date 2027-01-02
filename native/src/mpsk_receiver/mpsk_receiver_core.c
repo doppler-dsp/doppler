@@ -163,6 +163,8 @@ dp_mpsk_rx_tlm_cols (const dp_mpsk_rx_loops_t *l, int32_t *id, double *v,
       = { l->tlm.id_lock,   l->tlm.id_e,     l->tlm.id_freq, l->tlm.id_nco,
           l->tlm.id_locked, l->tlm.id_sym_i, l->tlm.id_sym_q };
   memcpy (id, own, sizeof own);
+  memcpy (id + 7 + DP_RATESYNC_TLM_COLS, l->tlm.id_block,
+          sizeof l->tlm.id_block);
   dp_ratesync_loop_tlm_cols (&l->timing, id + 7, v + 7, stride, n);
   /* .car.freq as dp_mpsk_rx_freq_est() has it; .car.nco in the receiver's
      convention: the front end holds the conjugate. */
@@ -180,13 +182,21 @@ typedef struct
   double v[DP_TLM_ROWS][DP_MPSK_RX_TLM_COLS];
 } mpsk_rx_rows_t;
 
+/* dp_tlm_want()'s: both loops' flags. */
+JM_FORCEINLINE static unsigned
+mpsk_rx_flags (const dp_mpsk_rx_loops_t *l)
+{
+  return (l->car_lock.locked != 0) | (l->timing.lock.locked != 0) << 1;
+}
+
 static void
 mpsk_rx_tlm (const dp_mpsk_rx_loops_t *l, mpsk_rx_rows_t *r, size_t n)
 {
   int32_t id[DP_MPSK_RX_TLM_COLS];
-  if (!l->tlm.ctx)
+  if (!l->tlm.ctx || !n)
     return;
-  dp_mpsk_rx_tlm_cols (l, id, r->v[0], DP_MPSK_RX_TLM_COLS, n);
+  const int due = dp_tlm_rows_due (l->tlm.ctx, &l->tlm.symbol, r->at[n - 1]);
+  dp_mpsk_rx_tlm_cols (l, id, r->v[0], DP_MPSK_RX_TLM_COLS, due ? n : 0);
   dp_tlm_events (l->tlm.ctx, &l->tlm.symbol, id, DP_MPSK_RX_TLM_COLS, r->at,
                  r->v[0], n);
 }
@@ -255,7 +265,7 @@ dp_mpsk_rx_set_telemetry_on (dp_mpsk_rx_loops_t *l, dp_tlm_t *tlm,
      ramp the two differ by exactly the proportional term. Publishing only the
      integrator made a correctly-tracking loop look like it was lagging. */
   int id_nco    = loop_on ? dp_tlm_probe_on (tlm, name[3], decim, en) : -1;
-  int id_locked = dp_tlm_probe_on (tlm, name[4], decim, en);
+  int id_locked = dp_tlm_probe_state (tlm, name[4], en);
   int id_sym_i  = dp_tlm_probe_on (tlm, name[5], decim, en);
   int id_sym_q  = dp_tlm_probe_on (tlm, name[6], decim, en);
   if (id_lock < 0 || id_e < 0 || (loop_on && (id_freq < 0 || id_nco < 0))
@@ -265,6 +275,8 @@ dp_mpsk_rx_set_telemetry_on (dp_mpsk_rx_loops_t *l, dp_tlm_t *tlm,
       (void)dp_ratesync_loop_set_telemetry (&l->timing, NULL, sync, decim);
       return DP_ERR_INVALID;
     }
+  for (size_t i = 0; i < sizeof l->tlm.id_block / sizeof *l->tlm.id_block; i++)
+    l->tlm.id_block[i] = -1; /* a composer's, which names them itself */
   l->tlm.id_sym_i  = id_sym_i;
   l->tlm.id_sym_q  = id_sym_q;
   l->tlm.id_lock   = id_lock;
@@ -763,8 +775,8 @@ mpsk_rx_ahead (dp_mpsk_receiver_state_t *s, const void *x, size_t to,
 JM_FORCEINLINE static size_t
 mpsk_rx_run (dp_mpsk_receiver_state_t *state, const void *x, size_t to,
              float _Complex *out, size_t max_out, mpsk_rx_run_t *run,
-             mpsk_rx_rows_t *rows, int real, double *at, double decim,
-             double gd)
+             mpsk_rx_rows_t *rows, dp_tlm_want_t *want, int real, double *at,
+             double decim, double gd)
 {
   size_t i = run->at, emitted = run->emitted, r = 0;
   while (i < to)
@@ -791,9 +803,11 @@ mpsk_rx_run (dp_mpsk_receiver_state_t *state, const void *x, size_t to,
             at[emitted] = t;
           out[emitted++] = y;
         }
+      if (!dp_tlm_wanted (want, i - 1, mpsk_rx_flags (&state->l)))
+        continue;
       rows->at[r] = i - 1;
       dp_mpsk_rx_tlm_row (&state->l, y, rows->v[r]);
-      if (++r == DP_TLM_ROWS)
+      if (++r == want->rows)
         break;
     }
   run->at      = i;
@@ -806,30 +820,30 @@ mpsk_rx_run (dp_mpsk_receiver_state_t *state, const void *x, size_t to,
 DP_ONE_BODY static size_t
 mpsk_rx_run_complex (dp_mpsk_receiver_state_t *state, const void *x, size_t to,
                      float _Complex *out, size_t max_out, mpsk_rx_run_t *run,
-                     mpsk_rx_rows_t *rows)
+                     mpsk_rx_rows_t *rows, dp_tlm_want_t *want)
 {
-  return mpsk_rx_run (state, x, to, out, max_out, run, rows, 0, NULL, 0.0,
-                      0.0);
+  return mpsk_rx_run (state, x, to, out, max_out, run, rows, want, 0, NULL,
+                      0.0, 0.0);
 }
 
 DP_ONE_BODY static size_t
 mpsk_rx_run_real (dp_mpsk_receiver_state_t *state, const void *x, size_t to,
                   float _Complex *out, size_t max_out, mpsk_rx_run_t *run,
-                  mpsk_rx_rows_t *rows)
+                  mpsk_rx_rows_t *rows, dp_tlm_want_t *want)
 {
-  return mpsk_rx_run (state, x, to, out, max_out, run, rows, 1, NULL, 0.0,
-                      0.0);
+  return mpsk_rx_run (state, x, to, out, max_out, run, rows, want, 1, NULL,
+                      0.0, 0.0);
 }
 
 DP_ONE_BODY static size_t
 mpsk_rx_run_at (dp_mpsk_receiver_state_t *state, const void *x, size_t to,
                 float _Complex *out, size_t max_out, mpsk_rx_run_t *run,
-                mpsk_rx_rows_t *rows, double *at)
+                mpsk_rx_rows_t *rows, dp_tlm_want_t *want, double *at)
 {
   /* The conversion's two constants, read once a call: neither moves while the
      cascade's plan stands, and nothing in a call re-plans it. */
   const dp_RateConverter_state_t *rc = mpsk_rx_fe_rc (state);
-  return mpsk_rx_run (state, x, to, out, max_out, run, rows, 0, at,
+  return mpsk_rx_run (state, x, to, out, max_out, run, rows, want, 0, at,
                       dp__RateConverter_pre_decim (rc),
                       dp_RateConverter_get_group_delay (rc));
 }
@@ -842,15 +856,22 @@ mpsk_rx_symbols (dp_mpsk_receiver_state_t *state, const void *x, size_t from,
 {
   mpsk_rx_run_t  run = { .at = from };
   mpsk_rx_rows_t rows;
+  const int32_t  id[2]
+      = { state->l.tlm.id_locked, state->l.timing.tlm.id_locked };
   while (run.at < to)
     {
-      const size_t r
-          = state->real
-                ? mpsk_rx_run_real (state, x, to, out, max_out, &run, &rows)
-            : at ? mpsk_rx_run_at (state, x, to, out, max_out, &run, &rows, at)
-                 : mpsk_rx_run_complex (state, x, to, out, max_out, &run,
-                                        &rows);
+      dp_tlm_want_t want
+          = dp_tlm_want (state->l.tlm.ctx, &state->l.tlm.symbol, run.at, to,
+                         id, 2, mpsk_rx_flags (&state->l));
+      const size_t r = state->real
+                           ? mpsk_rx_run_real (state, x, to, out, max_out,
+                                               &run, &rows, &want)
+                       : at ? mpsk_rx_run_at (state, x, to, out, max_out, &run,
+                                              &rows, &want, at)
+                            : mpsk_rx_run_complex (state, x, to, out, max_out,
+                                                   &run, &rows, &want);
       mpsk_rx_tlm (&state->l, &rows, r);
+      dp_tlm_left (state->l.tlm.ctx, &state->l.tlm.symbol, &want);
     }
   return run.emitted;
 }

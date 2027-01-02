@@ -242,7 +242,10 @@ def main(out_path: str = "mpsk_telemetry_capture_demo.png") -> None:
                     label=member.rsplit(".", 1)[1].upper(),
                 )
             else:
-                ax.plot(n / FS * 1e3, v, lw=0.8, color=color)
+                # A flag is written when it changes, and holds in between.
+                flag = member.endswith(".locked")
+                style = "steps-post" if flag else "default"
+                ax.plot(n / FS * 1e3, v, lw=0.8, color=color, drawstyle=style)
         # Drawn after the traces so a reference sits ON the data, and
         # de-duplicated by VALUE: the timing loop's declare and drop levels
         # are equal (its hysteresis is in the verify counts, not the

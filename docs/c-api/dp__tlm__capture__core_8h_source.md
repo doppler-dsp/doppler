@@ -56,6 +56,9 @@ dp_tlm_capture_t *dp_tlm_capture_load (const char *path);
 int dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
                               const char *probes, bool seconds, double fs);
 
+int dp_tlm_capture_at (const dp_tlm_capture_t *c, int id, uint64_t *n,
+                       float *values, size_t rows);
+
 int dp_tlm_capture_destroy (dp_tlm_capture_t *c);
 
 typedef dp_tlm_capture_t dp_tlm_capture_state_t;

@@ -21,6 +21,7 @@
 #include "dp_s415_test.h"
 #include "dp_state_test.h"
 #include "dp_test.h"
+#include "dp_tlm_place_test.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1390,6 +1391,7 @@ _test_search_restarts_and_names_survive (void)
   dp_tlm_t                   *t     = dp_tlm_create (1 << 12);
   DP_REQUIRE (p && fresh && x && t);
   DP_REQUIRE (dp_async_dsss_pool_set_telemetry (p, t, "p", 1) == DP_OK);
+  dp_tlm_every_event (t);
   const uint32_t n_probes = t->n_probes;
   /* A fresh search after one group: where a restarted one must stand. */
   (void)dp_async_dsss_pool_push (fresh, x, POOL_GROUP);
@@ -1913,6 +1915,7 @@ _po_run (const uint8_t *code, const float _Complex *x, size_t n,
   got->dropped                  = 0;
   DP_REQUIRE (p && q && blob && got->t && got->r);
   DP_REQUIRE (dp_async_dsss_pool_set_telemetry (p, got->t, "p", 1) == DP_OK);
+  dp_tlm_every_event (got->t);
   for (size_t at = 0, k = 0; at < n; k++)
     {
       const size_t want = cut[k % n_cut], take = n - at < want ? n - at : want;
@@ -2101,6 +2104,7 @@ _test_telemetry_the_largest_pool_fits (void)
   DP_REQUIRE (p && t && full);
   DP_REQUIRE_MSG (dp_async_dsss_pool_set_telemetry (p, t, NULL, 1) == DP_OK,
                   "the largest pool fits on one context");
+  dp_tlm_every_event (t);
   const size_t n = dp_tlm_probe_count (t);
   printf ("  the largest pool: %zu receivers, %zu probes of %d, %u enables "
           "of %d\n",
@@ -2143,6 +2147,7 @@ _test_telemetry_one_producer (void)
   DP_CHECK (dp_async_dsss_pool_set_telemetry (p, t0, "p", 0)
             == DP_ERR_INVALID);
   DP_CHECK (dp_async_dsss_pool_set_telemetry (p, t0, "p", 1) == DP_OK);
+  dp_tlm_every_event (t0);
   DP_CHECK (p->rx[0]->tlm == t0 && p->rx[1]->tlm == t0);
   int found = 0;
   for (uint32_t k = 0; k < t0->n_probes; k++)

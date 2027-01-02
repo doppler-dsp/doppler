@@ -1065,9 +1065,11 @@ run_code_lock (const uint8_t *code, double fc, double esn0, int noisy, int pin,
   DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1)
               == DP_OK);
   const int id_lock = dp_tlm_probe_id (tlm, "rx.code.lock");
-  const int id_lkd  = dp_tlm_probe_id (tlm, "rx.code.locked");
-  const int id_p    = dp_tlm_probe_id (tlm, "rx.code.prompt_amp");
-  const int id_o    = dp_tlm_probe_id (tlm, "rx.code.offset_pwr");
+  /* The window opens late: the flag at every look, not only its changes. */
+  DP_REQUIRE (dp_tlm_set_decim (tlm, "rx.code.locked", 1) == DP_OK);
+  const int id_lkd = dp_tlm_probe_id (tlm, "rx.code.locked");
+  const int id_p   = dp_tlm_probe_id (tlm, "rx.code.prompt_amp");
+  const int id_o   = dp_tlm_probe_id (tlm, "rx.code.offset_pwr");
   DP_REQUIRE (id_lock >= 0 && id_lkd >= 0 && id_p >= 0 && id_o >= 0);
 
   size_t          cap     = dp_async_dsss_receiver_steps_max_out (rx, PUSH);

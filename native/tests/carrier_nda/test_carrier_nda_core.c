@@ -548,6 +548,7 @@ test_composer_options (void)
     DP_REQUIRE (c != NULL && tlm != NULL);
     DP_REQUIRE (dp_carrier_nda_set_update_period (c, 64.0) == DP_OK);
     DP_REQUIRE (dp_carrier_nda_set_telemetry (c, tlm, "car", 1) == DP_OK);
+    dp_tlm_every_event (tlm);
     /* init leaves integ alone: zeroed here, as a fresh object's is */
     dp_loop_filter_state_t ref = { 0 };
     dp_loop_filter_init (&ref, 0.02, 0.707, 1.0);
@@ -1284,6 +1285,7 @@ test_order_3_steps (void)
       DP_REQUIRE (dp_carrier_nda_set_order (b, 3, 0.02) == DP_OK);
       if (attached)
         DP_REQUIRE (dp_carrier_nda_set_telemetry (a, t, "car", 1) == DP_OK);
+      dp_tlm_every_event (t);
       DP_CHECK (dp_carrier_nda_steps (a, x, N, got, N) == N);
       for (int i = 0; i < N; i++)
         {
@@ -1723,6 +1725,7 @@ test_order_3_probes (void)
   DP_REQUIRE (dp_carrier_nda_set_order (c, 3, 0.02) == DP_OK);
   DP_REQUIRE (dp_carrier_nda_set_rate_average (c, 50.0) == DP_OK);
   DP_REQUIRE (dp_carrier_nda_set_telemetry (c, t, "car", 1) == DP_OK);
+  dp_tlm_every_event (t);
   for (int u = 0; u < 40; u++)
     dp_carrier_nda_update (c, cexpf (I * 0.02f * (float)(1 + u % 7)), 0.0);
   DP_REQUIRE (c->sf.rate != c->sf.rate_avg && c->sf.rate_avg != 0.0);
@@ -2196,6 +2199,7 @@ main (void)
         = dp_carrier_nda_create (0.01, 0.707, 0.0, 8, 4, 4);
     DP_CHECK (tlm != NULL && c != NULL);
     DP_CHECK (dp_carrier_nda_set_telemetry (c, tlm, "car", 1) == DP_OK);
+    dp_tlm_every_event (tlm);
     DP_CHECK (dp_tlm_probe_id (tlm, "car.lock") == c->tlm.id_lock);
     DP_CHECK (dp_tlm_probe_id (tlm, "car.e") == c->tlm.id_e);
     DP_CHECK (dp_tlm_probe_id (tlm, "car.freq") == c->tlm.id_freq);
@@ -2237,6 +2241,7 @@ main (void)
         = dp_carrier_nda_create (0.01, 0.707, 0.0, 8, 4, 4);
     DP_CHECK (d != NULL);
     DP_CHECK (dp_carrier_nda_set_telemetry (d, tlm, "car2", 4) == DP_OK);
+    dp_tlm_every_event (tlm);
     DP_CHECK (dp_carrier_nda_set_state (d, b1) == DP_OK);
     DP_CHECK (d->tlm.ctx == tlm);
     DP_CHECK (d->tlm.id_e == dp_tlm_probe_id (tlm, "car2.e"));

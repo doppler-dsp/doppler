@@ -337,6 +337,7 @@ main (void)
                                                DP_SYMSYNC_TED_GARDNER);
     DP_CHECK (tlm != NULL && a != NULL);
     DP_CHECK (dp_symsync_set_telemetry (a, tlm, "sync", 1) == DP_OK);
+    dp_tlm_every_event (tlm);
     DP_CHECK (dp_tlm_probe_id (tlm, "sync.e") == a->tlm.id_e);
     DP_CHECK (dp_tlm_probe_id (tlm, "sync.freq") == a->tlm.id_freq);
     DP_CHECK (dp_tlm_probe_id (tlm, "sync.rate") == a->tlm.id_rate);
@@ -370,6 +371,7 @@ main (void)
                                                DP_SYMSYNC_TED_GARDNER);
     DP_CHECK (tlm2 != NULL && b != NULL);
     DP_CHECK (dp_symsync_set_telemetry (b, tlm2, "rx.sync", 1) == DP_OK);
+    dp_tlm_every_event (tlm2);
     DP_CHECK (dp_symsync_set_state (b, blob_a) == DP_OK);
     DP_CHECK (b->rate_est == a->rate_est);
     DP_CHECK (b->tlm.ctx == tlm2);
@@ -398,6 +400,7 @@ main (void)
                                                DP_SYMSYNC_TED_DTTL);
     DP_CHECK (tlm != NULL && a != NULL);
     DP_CHECK (dp_symsync_set_telemetry (a, tlm, "s", 1) == DP_OK);
+    dp_tlm_every_event (tlm);
 
     /* Attached DTTL block loop. */
     size_t       n_sym = dp_symsync_steps (a, trx2, 64, tsym2, 32);
@@ -632,6 +635,7 @@ main (void)
       DP_REQUIRE (a && b && t);
       DP_TLM_PLACE_CHECK (dp_symsync, a, rx, n);
       DP_CHECK (dp_symsync_set_telemetry (b, t, "s", 1) == DP_OK);
+      dp_tlm_every_event (t);
       size_t syms = 0;
       for (size_t i = 0; i < n; i++)
         {

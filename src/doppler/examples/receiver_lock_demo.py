@@ -145,6 +145,7 @@ def main(out_path="receiver_lock_demo.png"):
     d, cos, ss = run_chain(code, rx, tlm)
     assert d.locked and cos.locked and ss.locked
 
+    tlm.flush()  # a flag reports its changes, and here how it ends
     recs = tlm.read()
     assert tlm.dropped == 0
 

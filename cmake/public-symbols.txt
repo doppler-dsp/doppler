@@ -2072,6 +2072,7 @@ dp_tlm_avail function
 dp_tlm_block_bound function
 dp_tlm_cadence function
 dp_tlm_capacity function
+dp_tlm_capture_at function
 dp_tlm_capture_block function
 dp_tlm_capture_close function
 dp_tlm_capture_context function
@@ -2096,8 +2097,11 @@ dp_tlm_emit function
 dp_tlm_emit_checked function
 dp_tlm_emitted function
 dp_tlm_enable function
+dp_tlm_event_ask function
 dp_tlm_event_attach function
 dp_tlm_event_block function
+dp_tlm_event_due function
+dp_tlm_event_pass function
 dp_tlm_event_restart function
 dp_tlm_event_take function
 dp_tlm_event_take_ function
@@ -2106,6 +2110,7 @@ dp_tlm_flush function
 dp_tlm_hold function
 dp_tlm_is_sampler_ function
 dp_tlm_latch function
+dp_tlm_left function
 dp_tlm_name_join function
 dp_tlm_name_under function
 dp_tlm_probe function
@@ -2114,9 +2119,12 @@ dp_tlm_probe_id function
 dp_tlm_probe_id_at function
 dp_tlm_probe_name function
 dp_tlm_probe_on function
+dp_tlm_probe_state function
 dp_tlm_read function
 dp_tlm_read_max_out function
 dp_tlm_resize function
+dp_tlm_restate function
+dp_tlm_rows_due function
 dp_tlm_sample_ function
 dp_tlm_set_cadence function
 dp_tlm_set_decim function
@@ -2127,6 +2135,9 @@ dp_tlm_sink_pump function
 dp_tlm_sink_sent function
 dp_tlm_stamps function
 dp_tlm_stats function
+dp_tlm_want function
+dp_tlm_want_ function
+dp_tlm_wanted function
 dp_tonemeas_analyze function
 dp_tonemeas_analyze_complex function
 dp_tonemeas_create function

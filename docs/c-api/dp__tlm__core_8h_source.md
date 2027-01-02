@@ -62,7 +62,13 @@ typedef struct
   char     name[DP_TLM_NAME_MAX]; 
   const uint64_t *place; 
   const uint64_t *map;   
+  uint64_t due;  
+  uint64_t step; 
+  int states;    
 } dp_tlm_enable_t;
+
+#define DP_TLM_KIND_SAMPLER 1
+#define DP_TLM_KIND_STATE 2
 
 typedef struct dp_tlm_window dp_tlm_window_t;
 
@@ -73,10 +79,12 @@ typedef struct
   uint32_t phase;                 
   uint32_t every;                 
   uint16_t enable;                
-  uint8_t  derived;               
+  uint8_t  kind;                  
   uint8_t  routed;                
   uint64_t emitted;               
   dp_tlm_window_t *window;        
+  uint64_t at;   
+  uint64_t want; 
 } dp_tlm_probe_t;
 
 typedef struct dp_tlm_capture dp_tlm_capture_t;
@@ -107,6 +115,8 @@ int dp_tlm_enable (dp_tlm_t *t, const char *name);
 int dp_tlm_probe_on (dp_tlm_t *t, const char *name, uint32_t decim,
                      int enable);
 
+int dp_tlm_probe_state (dp_tlm_t *t, const char *name, int enable);
+
 int dp_tlm_name_join (char name[DP_TLM_NAME_MAX], const char *prefix,
                       const char *suffix);
 
@@ -118,10 +128,12 @@ int dp_tlm_set_decim (dp_tlm_t *t, const char *name, uint32_t decim);
 
 enum
 {
-  DP_TLM_LAST = 1, 
-  DP_TLM_MIN  = 2, 
-  DP_TLM_MAX  = 4, 
-  DP_TLM_MEAN = 8  
+  DP_TLM_LAST   = 1,  
+  DP_TLM_MIN    = 2,  
+  DP_TLM_MAX    = 4,  
+  DP_TLM_MEAN   = 8,  
+  DP_TLM_NEXT   = 16, 
+  DP_TLM_CHANGE = 32 
 };
 
 int dp_tlm_set_cadence (dp_tlm_t *t, const char *name, uint64_t samples,
@@ -249,7 +261,11 @@ dp_tlm_due_ (dp_tlm_t *t, int32_t id, float v, dp_tlm_rec_t *r)
         n = e->n;
       if (p->window)
         {
-          dp_tlm_sample_ (t, p, n, v);
+          /* Most reports of a probe on next end here. */
+          if (n < p->want && n >= p->at)
+            p->at = n;
+          else
+            dp_tlm_sample_ (t, p, n, v);
           return 0;
         }
       if (p->decim > 1 && e->number % p->decim != 0)
@@ -324,7 +340,108 @@ dp_tlm_event_take (dp_tlm_t *t, const dp_tlm_event_t *ev, size_t n)
 #endif
 }
 
+JM_FORCEINLINE int
+dp_tlm_event_due (const dp_tlm_t *t, const dp_tlm_event_t *ev, uint64_t last)
+{
+  const dp_tlm_enable_t *e = &t->enables[ev->enable];
+  /* Before the latest event: the index went back, as in a recording that is
+     played again. */
+  return last >= e->due || last < e->n;
+}
+
+JM_FORCEINLINE int
+dp_tlm_rows_due (const dp_tlm_t *t, const dp_tlm_event_t *ev, size_t at)
+{
+  const dp_tlm_enable_t *e = &t->enables[ev->enable];
+  return !ev->own
+         || dp_tlm_event_due (t, ev, e->map ? e->map[at] : e->first + at);
+}
+
+JM_FORCEINLINE void
+dp_tlm_event_ask (dp_tlm_t *t, const dp_tlm_event_t *ev)
+{
+  if (t)
+    t->enables[ev->enable].due = 0;
+}
+
+JM_FORCEINLINE void
+dp_tlm_event_pass (dp_tlm_t *t, const dp_tlm_event_t *ev, size_t k, uint64_t n)
+{
+#ifndef DP_TLM_DISABLE
+  if (!t || !ev->own)
+    return;
+  dp_tlm_enable_t *e = &t->enables[ev->enable];
+  e->events += k;
+  e->number = e->events - 1;
+  e->n      = n > e->n ? n : e->n;
+  if (e->seen != t->stamps || n >= e->next)
+    e->next = n + 1;
+  e->seen = t->stamps;
+#else
+  (void) t;
+  (void) ev;
+  (void) k;
+  (void) n;
+#endif
+}
+
 #define DP_TLM_ROWS 64
+
+typedef struct
+{
+  size_t   from;  
+  size_t   rows;  
+  unsigned flags; 
+  size_t   left;  
+  size_t   last;  
+} dp_tlm_want_t;
+
+dp_tlm_want_t dp_tlm_want_ (const dp_tlm_t *t, const dp_tlm_event_t *ev,
+                            size_t at, size_t n, const int32_t *id,
+                            size_t n_id, unsigned now);
+
+JM_FORCEINLINE dp_tlm_want_t
+dp_tlm_want (const dp_tlm_t *t, const dp_tlm_event_t *ev, size_t at, size_t n,
+             const int32_t *id, size_t n_id, unsigned now)
+{
+#ifndef DP_TLM_DISABLE
+  if (t)
+    return dp_tlm_want_ (t, ev, at, n, id, n_id, now);
+#endif
+  (void) t;
+  (void) ev;
+  (void) at;
+  (void) id;
+  (void) n_id;
+  {
+    dp_tlm_want_t w = { n, DP_TLM_ROWS, now, 0, 0 };
+    return w;
+  }
+}
+
+JM_FORCEINLINE int
+dp_tlm_wanted (dp_tlm_want_t *w, size_t at, unsigned flags)
+{
+  if (at >= w->from || flags != w->flags)
+    return 1;
+  w->left++;
+  w->last = at;
+  return 0;
+}
+
+JM_FORCEINLINE void
+dp_tlm_left (dp_tlm_t *t, const dp_tlm_event_t *ev, dp_tlm_want_t *w)
+{
+  if (t && w->left)
+    {
+      const dp_tlm_enable_t *e = &t->enables[ev->enable];
+      dp_tlm_event_pass (t, ev, w->left,
+                         e->map ? e->map[w->last] : e->first + w->last);
+    }
+  w->left = 0;
+}
+
+void dp_tlm_restate (dp_tlm_t *t);
 
 void dp_tlm_events (dp_tlm_t *t, const dp_tlm_event_t *ev, const int32_t *id,
                     size_t n_id, const size_t *at, const double *row,

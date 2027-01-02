@@ -210,6 +210,7 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
        recomputable from the evidence (doppler#846). */
     int32_t id_sym_i; 
     int32_t id_sym_q; 
+    int32_t id_block[4];
     dp_tlm_event_t symbol; 
   } dp_mpsk_rx_tlm_t;
 
@@ -413,7 +414,7 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
    * Telemetry
    * ------------------------------------------------------------------ */
 
-#define DP_MPSK_RX_TLM_COLS (7 + DP_RATESYNC_TLM_COLS)
+#define DP_MPSK_RX_TLM_COLS (7 + DP_RATESYNC_TLM_COLS + 4)
 
 #ifndef __cplusplus
   JM_FORCEINLINE void
@@ -427,6 +428,11 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
     v[5] = crealf (y);
     v[6] = cimagf (y);
     dp_ratesync_loop_tlm_row (&l->timing, v + 7);
+    v += 7 + DP_RATESYNC_TLM_COLS;
+    v[0] = l->car_lock.locked;
+    v[1] = l->lock;
+    v[2] = l->blk_num;
+    v[3] = l->blk_den;
   }
 #endif /* !__cplusplus */
 

@@ -1279,20 +1279,19 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
   if (r == DP_OK && s->ca)
     r = dp_carrier_acq_set_telemetry_on (s->ca, t, ref, d, DP_TLM_OWN);
   /* The receiver's own decision, the one its users act on: the symbol-lock
-     metric and the lockdet's flag, once per emitted symbol. */
+     metric and the lockdet's flag, once per emitted symbol, which is the
+     demodulator's test and so a part of its row. */
   if (r == DP_OK)
     {
-      s->tlm_sym_lock
-          = dp_tlm_probe_on (t, sym_lock, d, s->rx->l.tlm.symbol.enable);
-      s->tlm_sym_locked
-          = dp_tlm_probe_on (t, sym_locked, d, s->rx->l.tlm.symbol.enable);
-      s->tlm_sym_num
-          = dp_tlm_probe_on (t, sym_num, d, s->rx->l.tlm.symbol.enable);
-      s->tlm_sym_den
-          = dp_tlm_probe_on (t, sym_den, d, s->rx->l.tlm.symbol.enable);
-      if (s->tlm_sym_lock < 0 || s->tlm_sym_locked < 0 || s->tlm_sym_num < 0
-          || s->tlm_sym_den < 0)
+      const int     sym   = s->rx->l.tlm.symbol.enable;
+      const int32_t id[4] = { dp_tlm_probe_state (t, sym_locked, sym),
+                              dp_tlm_probe_on (t, sym_lock, d, sym),
+                              dp_tlm_probe_on (t, sym_num, d, sym),
+                              dp_tlm_probe_on (t, sym_den, d, sym) };
+      if (id[0] < 0 || id[1] < 0 || id[2] < 0 || id[3] < 0)
         r = DP_ERR_INVALID;
+      else
+        memcpy (s->rx->l.tlm.id_block, id, sizeof id);
     }
   /* Where the receiver is in its lifecycle, the Doppler its chain was built
      from, and its refused hits: once per steps() call, after it
@@ -1300,9 +1299,9 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
      registered name returns its own id, so these stay one series each. */
   if (r == DP_OK)
     {
-      s->tlm_state    = dp_tlm_probe_on (t, st, d, s->tlm_status.enable);
-      s->tlm_handover = dp_tlm_probe_on (t, handover, d, s->tlm_status.enable);
-      s->tlm_refused  = dp_tlm_probe_on (t, refused, d, s->tlm_status.enable);
+      s->tlm_state    = dp_tlm_probe_state (t, st, s->tlm_status.enable);
+      s->tlm_handover = dp_tlm_probe_state (t, handover, s->tlm_status.enable);
+      s->tlm_refused  = dp_tlm_probe_state (t, refused, s->tlm_status.enable);
       if (s->tlm_state < 0 || s->tlm_handover < 0 || s->tlm_refused < 0)
         r = DP_ERR_INVALID;
     }
@@ -1320,7 +1319,7 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
   /* With the status: the hand-over's source and the loops' NCO phases. */
   if (r == DP_OK)
     {
-      s->tlm_ho_src    = dp_tlm_probe_on (t, ho_src, d, s->tlm_status.enable);
+      s->tlm_ho_src    = dp_tlm_probe_state (t, ho_src, s->tlm_status.enable);
       s->tlm_phase_car = dp_tlm_probe_on (t, ph_car, d, s->tlm_status.enable);
       s->tlm_phase_code
           = dp_tlm_probe_on (t, ph_code, d, s->tlm_status.enable);
@@ -1333,10 +1332,10 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
   if (r == DP_OK)
     {
       const int per   = s->tlm_period.enable;
-      s->tlm_had_lock = dp_tlm_probe_on (t, had_lock, d, per);
-      s->tlm_coast    = dp_tlm_probe_on (t, coast, d, per);
-      s->tlm_hold     = dp_tlm_probe_on (t, hold, d, per);
-      s->tlm_release  = dp_tlm_probe_on (t, release, d, s->tlm_status.enable);
+      s->tlm_had_lock = dp_tlm_probe_state (t, had_lock, per);
+      s->tlm_coast    = dp_tlm_probe_state (t, coast, per);
+      s->tlm_hold     = dp_tlm_probe_state (t, hold, per);
+      s->tlm_release  = dp_tlm_probe_state (t, release, s->tlm_status.enable);
       if (s->tlm_had_lock < 0 || s->tlm_coast < 0 || s->tlm_hold < 0
           || s->tlm_release < 0)
         r = DP_ERR_INVALID;
@@ -1376,7 +1375,7 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
   if (r == DP_OK)
     {
       s->tlm_pol_known
-          = dp_tlm_probe_on (t, pol_known, d, s->tlm_period.enable);
+          = dp_tlm_probe_state (t, pol_known, s->tlm_period.enable);
       if (s->tlm_pol_known < 0)
         r = DP_ERR_INVALID;
     }
@@ -1397,8 +1396,6 @@ adr_tlm_detach (dp_async_dsss_receiver_state_t *s)
     (void)dp_correlator_set_telemetry (s->acq, NULL, p, 1, NULL);
   if (s->ca)
     (void)dp_carrier_acq_set_telemetry (s->ca, NULL, p, 1);
-  s->tlm_sym_lock = s->tlm_sym_locked = -1;
-  s->tlm_sym_num = s->tlm_sym_den = -1;
   s->tlm_state = s->tlm_handover = s->tlm_refused = -1;
   s->tlm_ho_src = s->tlm_cn0 = s->tlm_phase_car = s->tlm_phase_code = -1;
   s->tlm_had_lock = s->tlm_coast = s->tlm_hold = s->tlm_release = -1;
@@ -1429,6 +1426,20 @@ adr_tlm_record (const dp_async_dsss_receiver_state_t *s,
   dp_tlm_event_block (s->tlm, ev, adr_tlm_place (s, at), NULL);
   dp_tlm_event_take (s->tlm, ev, 1);
   dp_tlm_events (s->tlm, ev, id, n, &first, v, 1);
+}
+
+/* Whether one of the receiver's own events on input sample @p at can make a
+   record, @p same being whether its states are as last reported. If not, it is
+   counted. */
+static int
+adr_tlm_wanted (const dp_async_dsss_receiver_state_t *s,
+                const dp_tlm_event_t *ev, double at, int same)
+{
+  const uint64_t n = adr_tlm_place (s, at);
+  if (!same || dp_tlm_event_due (s->tlm, ev, n))
+    return 1;
+  dp_tlm_event_pass (s->tlm, ev, 1, n);
+  return 0;
 }
 
 /* The search samples input before index @p i has made, adr_search_to_input()
@@ -1475,8 +1486,28 @@ adr_status (dp_async_dsss_receiver_state_t *s, double p, double next,
   /* Lost counts on by the call. */
   if (s->state == DP_ASYNC_DSSS_RX_LOST)
     down -= next - 1.0 - p;
-  double fill = NAN;
-  if (s->state == DP_ASYNC_DSSS_RX_SEARCHING && s->tlm_acq_fill >= 0)
+  const int searching
+      = s->state == DP_ASYNC_DSSS_RX_SEARCHING && s->tlm_acq_fill >= 0;
+  /* The phases, or the fill, begin to report: their first value is wanted. */
+  const int parts = tracking | searching << 1;
+  if (parts != s->tlm_parts)
+    dp_tlm_event_ask (s->tlm, &s->tlm_status);
+  s->tlm_parts = parts;
+  const double states[5]
+      = { (double)s->state, s->doppler_hz_est, (double)s->refused_hits,
+          (double)s->ho_src,
+          s->fade_hold_samples ? down / (double)adr_release_limit (s) : 0.0 };
+  s->tlm_state_was = s->state;
+  if (!adr_tlm_wanted (s, &s->tlm_status, p,
+                       memcmp (states, s->tlm_said, sizeof states) == 0))
+    return;
+  memcpy (s->tlm_said, states, sizeof states);
+  /* What takes working out is worked out for a row that is wanted. */
+  const int due
+      = dp_tlm_event_due (s->tlm, &s->tlm_status, adr_tlm_place (s, p));
+  const int phases = tracking && due;
+  double    fill   = NAN;
+  if (searching && due)
     {
       const double to   = adr_input_to_search (s, p + 1.0);
       const double back = (double)seen - to;
@@ -1487,21 +1518,20 @@ adr_status (dp_async_dsss_receiver_state_t *s, double p, double next,
                           s->tlm_refused,
                           s->tlm_ho_src,
                           s->tlm_release,
-                          tracking ? s->tlm_phase_car : -1,
-                          tracking ? s->tlm_phase_code : -1,
+                          phases ? s->tlm_phase_car : -1,
+                          phases ? s->tlm_phase_code : -1,
                           isnan (fill) ? -1 : s->tlm_acq_fill };
-  const size_t  ahead = tracking ? (size_t)(p - next) : 0;
+  const size_t  ahead = phases ? (size_t)(p - next) : 0;
   const double  v[]
-      = { (double)s->state,
-          s->doppler_hz_est,
-          (double)s->refused_hits,
-          (double)s->ho_src,
-          s->fade_hold_samples ? down / (double)adr_release_limit (s) : 0.0,
-          tracking ? dp_carrier_nda_get_nco_phase_ahead (&s->car, ahead) : 0.0,
-          tracking ? dp_dll_get_code_phase_ahead (s->dll, ahead) : 0.0,
+      = { states[0],
+          states[1],
+          states[2],
+          states[3],
+          states[4],
+          phases ? dp_carrier_nda_get_nco_phase_ahead (&s->car, ahead) : 0.0,
+          phases ? dp_dll_get_code_phase_ahead (s->dll, ahead) : 0.0,
           fill };
   adr_tlm_record (s, &s->tlm_status, p, id, v, sizeof id / sizeof id[0]);
-  s->tlm_state_was = s->state;
 }
 
 /* The status of each nominal code period, counted from the receiver's first
@@ -1613,6 +1643,8 @@ adr_epoch_close (dp_async_dsss_receiver_state_t *s, double t, double on)
     }
   else
     s->ep_last++;
+  if (!adr_tlm_wanted (s, &s->tlm_epoch, on, 1))
+    return;
   const double n = (double)s->ep_last;
   adr_tlm_record (s, &s->tlm_epoch, on, &s->tlm_epoch_n, &n, 1);
 }
@@ -2115,6 +2147,9 @@ adr_sum_record (const dp_async_dsss_receiver_state_t *s, float _Complex z,
   const int32_t id[3] = { s->tlm_fine_i, s->tlm_fine_q, s->tlm_fine_fill };
   const double  v[3]  = { (double)crealf (z) / (double)grp,
                           (double)cimagf (z) / (double)grp, fill };
+  /* The fill begins to report in mid-refine, and its first value is wanted.
+     A refine is a few sums, so each is. */
+  dp_tlm_event_ask (s->tlm, &s->tlm_sum);
   adr_tlm_record (s, &s->tlm_sum, at, id, v, isnan (fill) ? 2 : 3);
 }
 
@@ -2409,10 +2444,17 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
         dp_dll_hold_here (s->dll);
     }
   const int car_coast = s->had_lock && !code_up && !sym_up;
+  /* The error and the lock statistic begin to report again. */
+  if (s->car.coast && !car_coast)
+    dp_tlm_event_ask (s->car.tlm.ctx, &s->car.tlm.update);
   dp_carrier_nda_set_coast (&s->car, car_coast);
   dp_dll_set_coast (s->dll, car_coast);
-  if (s->tlm && s->tlm_coast >= 0)
+  const unsigned flags = (s->had_lock != 0) | car_coast << 1 | code_mark << 2
+                         | (s->ref_known != 0) << 3;
+  if (s->tlm && s->tlm_coast >= 0
+      && adr_tlm_wanted (s, &s->tlm_period, t0, flags == s->tlm_flags))
     {
+      s->tlm_flags = flags;
       const int32_t id[4]
           = { s->tlm_had_lock, s->tlm_coast, s->tlm_hold, s->tlm_pol_known };
       const double v[4] = { (double)s->had_lock, (double)car_coast,
@@ -2508,25 +2550,6 @@ adr_estimate_record (const dp_async_dsss_receiver_state_t *s, size_t n,
   adr_tlm_record (s, &s->tlm_estimate, (double)(first + taken - 1), id, v, 4);
 }
 
-/* The symbol lock's records, one an emitted symbol: the demodulator's carrier
- * lock, which is the same test. After each partial's run of it, so the @p k
- * just emitted, one at most, are what its state stands for: a period can close
- * two symbols, on two of its partials. */
-static void
-adr_sym_records (dp_async_dsss_receiver_state_t *s, size_t k)
-{
-  if (!s->tlm || s->tlm_sym_lock < 0)
-    return;
-  const dp_mpsk_rx_loops_t *l = &s->rx->l;
-  for (size_t i = 0; i < k; i++)
-    {
-      dp_tlm_emit (s->tlm, s->tlm_sym_lock, l->lock);
-      dp_tlm_emit (s->tlm, s->tlm_sym_locked, (double)l->car_lock.locked);
-      dp_tlm_emit (s->tlm, s->tlm_sym_num, l->blk_num);
-      dp_tlm_emit (s->tlm, s->tlm_sym_den, l->blk_den);
-    }
-}
-
 /* The code lock's newest reading of the C/N0, dB-Hz: the probe's number and
  * the getter's. */
 static double
@@ -2552,22 +2575,26 @@ adr_despread_records (dp_async_dsss_receiver_state_t *s, size_t n_dll,
   const size_t grp = s->segments / k;
   for (size_t i = 0; i + grp <= n_dll; i += grp)
     {
+      const double on = t0 + (double)s->track_at[i + grp - 1];
+      if (!adr_tlm_wanted (s, &s->tlm_desp, on, 1))
+        continue;
       float _Complex z = 0.0f;
       for (size_t j = 0; j < grp; j++)
         z += s->track_dll_out_buf[i + j];
       const int32_t id[2] = { s->tlm_desp_i, s->tlm_desp_q };
       const double  v[2]  = { (double)crealf (z) / (double)grp,
                               (double)cimagf (z) / (double)grp };
-      adr_tlm_record (s, &s->tlm_desp, t0 + (double)s->track_at[i + grp - 1],
-                      id, v, 2);
+      adr_tlm_record (s, &s->tlm_desp, on, id, v, 2);
     }
   const uint64_t decided = dp_dll_get_lock_decisions (s->dll);
   if (n_dll == 0 || decided == s->cn0_seen)
     return;
-  s->cn0_seen      = decided;
+  s->cn0_seen     = decided;
+  const double on = t0 + (double)s->track_at[n_dll - 1];
+  if (!adr_tlm_wanted (s, &s->tlm_decided, on, 1))
+    return;
   const double cn0 = adr_cn0_now (s);
-  adr_tlm_record (s, &s->tlm_decided, t0 + (double)s->track_at[n_dll - 1],
-                  &s->tlm_cn0, &cn0, 1);
+  adr_tlm_record (s, &s->tlm_decided, on, &s->tlm_cn0, &cn0, 1);
 }
 
 /* One carrier-wiped code period through the live chain: the Dll's
@@ -2606,28 +2633,15 @@ adr_track_period_chain (dp_async_dsss_receiver_state_t *s,
     }
   const uint64_t m0 = s->strobes->rc_out;
   s->strobes->rc_out += n_rc;
-  /* The whole period at once, or, watched, what each partial made of it: the
-     same calls on the same samples, so the same symbols, and the lock's
-     records are read where the symbol came out. Each one's place is on the
+  /* The whole period at once. What the demodulator reports is placed by the
+     partial each of its inputs came from. Each symbol's own place is on the
      demodulator's input (map 1), carried onto the receiver's below (maps 2
      and 3). */
-  size_t n = 0;
-  for (size_t k = 0, to; k < n_rc; k = to)
-    {
-      to = s->tlm ? k + 1 : n_rc;
-      while (to < n_rc && s->track_place[to] == s->track_place[k])
-        to++;
-      if (s->tlm)
-        dp_tlm_event_block (s->rx->l.tlm.ctx, &s->rx->l.tlm.symbol, 0,
-                            s->track_place + k);
-      const float _Complex *in  = s->track_rc_out_buf + k;
-      const size_t          got = dp__mpsk_receiver_steps_at (
-          s->rx, in, to - k, out + n, at + n, max_out - n);
-      for (size_t q = 0; q < got; q++)
-        at[n + q] += (double)k;
-      adr_sym_records (s, got);
-      n += got;
-    }
+  if (s->tlm && n_rc)
+    dp_tlm_event_block (s->rx->l.tlm.ctx, &s->rx->l.tlm.symbol, 0,
+                        s->track_place);
+  const size_t n = dp__mpsk_receiver_steps_at (s->rx, s->track_rc_out_buf,
+                                               n_rc, out, at, max_out);
   (void)dp_ratesync_loop_settle (&s->rx->l.timing, out, n, (int)s->car.coast);
   /* Last, so it closes the group of records the period's stages emitted. */
   if (s->tlm)
@@ -3328,9 +3342,7 @@ adr_build (const uint8_t *code, size_t code_len, double chip_rate,
     }
 
   dp_async_dsss_receiver_state_t *obj = dp_xcalloc (1, sizeof (*obj));
-  obj->tlm_sym_lock = obj->tlm_sym_locked = -1; /* detached */
-  obj->tlm_sym_num = obj->tlm_sym_den = -1;
-  obj->tlm_desp_i = obj->tlm_desp_q = -1;
+  obj->tlm_desp_i = obj->tlm_desp_q = -1; /* detached */
   obj->tlm_state = obj->tlm_handover = obj->tlm_refused = -1;
   obj->tlm_fine_hz = obj->tlm_fine_snr = obj->tlm_fine_n = -1;
   obj->tlm_fine_i = obj->tlm_fine_q = obj->tlm_fine_fill = -1;

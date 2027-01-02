@@ -426,8 +426,7 @@ do_recv (dp_pub_t *const *slot, set_timeout_fn fn_timeout,
                     dp_strerror (DP_ERR_CLOSED));
       return NULL;
     }
-  if (timeout_ms >= 0)
-    fn_timeout (ctx, timeout_ms);
+  fn_timeout (ctx, timeout_ms); /* each time: the context keeps it */
 
   dp_msg_t   *msg = NULL;
   dp_header_t hdr;

@@ -815,6 +815,34 @@ closing_case (closing_t how)
   return 0;
 }
 
+/* A flush that gets no answer changes nothing: what was sent before it is
+   still unconfirmed, and so lost by a break that follows, and where nothing
+   was sent nothing is. Sabotage: a flush that fails marks something as sent,
+   or one that forgets what it asked about. */
+static int
+unanswered_case (int sent)
+{
+  static float _Complex x[SAMPLES];
+  relay_t r;
+  DP_REQUIRE (relay_start (&r) == 0);
+  dp_pub_t *pub = dp_pub_create (
+      relay_endpoint (&r, dp_nats_endpoint ("unanswered")), DP_CF32);
+  DP_REQUIRE (pub != NULL);
+  relay_stall (&r);
+  if (sent)
+    DP_CHECK (dp_pub_send_cf32 (pub, x, SAMPLES, 1.0, 0.0) == DP_OK);
+  DP_CHECK (dp_pub_flush (pub, 300) == DP_ERR_TIMEOUT);
+  atomic_store (&r.stalled, 0);
+  atomic_store (&r.drop, 1);
+  dp_thread_sleep_us (1000000);
+  const int rc = dp_pub_flush (pub, 5000);
+  printf ("   after the break: %s\n", dp_strerror (rc));
+  DP_CHECK (rc == (sent ? DP_ERR_SEND : DP_OK));
+  DP_CHECK (dp_pub_destroy (pub) == DP_OK);
+  relay_stop (&r);
+  return 0;
+}
+
 /* Closed while another thread sends over a slow link, as fast as it can. The
    close returns at once, that thread's send ends, and it, the last to let go,
    waits for what had been sent: no more is added, and all of it arrives. */
@@ -1463,6 +1491,9 @@ main (int argc, char **argv)
   for (int k = ARRIVES; k <= CONFIRMED; k++)
     (void)closing_case ((closing_t)k);
   (void)busy_case ();
+  printf ("\n-- PUB: a flush with no answer, then a break --\n");
+  (void)unanswered_case (0);
+  (void)unanswered_case (1);
 #ifdef DP_TEST_WRAPS
   printf ("\n-- PUB: destroyed when no thread can be started --\n");
   (void)no_thread_case ();

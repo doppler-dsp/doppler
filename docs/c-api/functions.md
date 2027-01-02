@@ -1621,6 +1621,7 @@
 * **dp\_\_frame\_reader\_push\_on** ([**frame\_reader\_private.h**](frame__reader__private_8h.md))
 * **dp\_\_frame\_reader\_told** ([**frame\_reader\_private.h**](frame__reader__private_8h.md))
 * **dp\_\_frame\_reader\_told\_last** ([**frame\_reader\_private.h**](frame__reader__private_8h.md))
+* **dp\_\_frame\_reader\_told\_starts** ([**frame\_reader\_private.h**](frame__reader__private_8h.md))
 * **dp\_gold\_create** ([**gold\_core.h**](gold__core_8h.md))
 * **dp\_gold\_destroy** ([**gold\_core.h**](gold__core_8h.md))
 * **dp\_gold\_generate** ([**gold\_core.h**](gold__core_8h.md))

@@ -458,6 +458,19 @@ list_of_frames (void)
   starts (29, "└───");
   DP_CHECK (!grid.more);
 
+  /* A damaged message: a row that is an array has no names. */
+  cJSON *odd  = message (0);
+  cJSON *told = cJSON_GetObjectItemCaseSensitive (odd, "frames");
+  cJSON *rows = cJSON_Parse ("[[1,[2],{\"a\":3}]]");
+  DP_REQUIRE (told && rows
+              && cJSON_ReplaceItemInObjectCaseSensitive (told, "rows", rows));
+  s.message = odd;
+  dp__view_draw (ccsds, &s, 1, &hand, 30, 80, &grid);
+  DP_CHECK_MSG (strstr (reads (29), "there is no value \"seq\". The"), row);
+  starts (13, "│   –  –    –  ");
+  cJSON_Delete (odd);
+  s.message = m;
+
   /* A frame longer than a line of any other value is whole. */
   enum
   {

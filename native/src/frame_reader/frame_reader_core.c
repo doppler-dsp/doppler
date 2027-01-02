@@ -52,8 +52,9 @@ typedef struct
 
 struct dp__frame_reader_told
 {
-  uint64_t last; /* the number of the newest */
-  told_t  *one;  /* output: the last push's */
+  uint64_t last;   /* the number of the newest */
+  uint64_t starts; /* how often that went back to 0 */
+  told_t  *one;    /* output: the last push's */
   size_t   n, cap;
   uint8_t *bad;   /* the slots, made with the first failed frame */
   size_t   n_bad; /* failed ones in the last push */
@@ -267,6 +268,7 @@ dp_frame_reader_reset (dp_frame_reader_state_t *state)
   state->held = state->n_start = 0;
   dp__frame_reader_drop_rows (state);
   state->told->last = 0;
+  state->told->starts++;
 }
 
 /* ── one start, event by event ────────────────────────────────────────── */
@@ -578,6 +580,12 @@ uint64_t
 dp__frame_reader_told_last (const dp_frame_reader_state_t *state)
 {
   return state->told->last;
+}
+
+uint64_t
+dp__frame_reader_told_starts (const dp_frame_reader_state_t *state)
+{
+  return state->told->starts;
 }
 
 int
@@ -894,6 +902,7 @@ dp_frame_reader_set_state (dp_frame_reader_state_t *state, const void *blob)
   state->n_start  = 0;
   dp__frame_reader_drop_rows (state);
   state->told->last = 0;
+  state->told->starts++;
   /* The starts and what became of them are in the bits. */
   find_starts (state, state->held);
   take_events (state, state->at, 1);

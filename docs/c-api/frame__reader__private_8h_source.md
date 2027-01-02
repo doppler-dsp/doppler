@@ -40,6 +40,8 @@ typedef struct
 
 uint64_t dp__frame_reader_told_last (const dp_frame_reader_state_t *state);
 
+uint64_t dp__frame_reader_told_starts (const dp_frame_reader_state_t *state);
+
 int dp__frame_reader_told (const dp_frame_reader_state_t *state, size_t i,
                            dp__frame_told_t *out);
 

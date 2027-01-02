@@ -77,7 +77,7 @@ One thread writes messages of changing length to the file without a pause, and a
 
 | sent | read | torn | back | last |
 |---|---|---|---|---|
-| 1000000 | 1255 | 0 | 0 | 1 |
+| 1000000 | 949 | 0 | 0 | 1 |
 
 
 ### 2.3 Times, for the machine that rendered this page
@@ -86,8 +86,8 @@ One thread writes messages of changing length to the file without a pause, and a
 
 | receivers | samples | pushes | differ | push (us) | live (us) | share | twin |
 |---|---|---|---|---|---|---|---|
-| 1 | 56000 | 78 | 0 | 83.0 | 0.38 | 0.61 % | -0.1 % |
-| 10 | 56000 | 78 | 0 | 809.9 | 4.28 | 0.76 % | +4.5 % |
+| 1 | 56000 | 78 | 0 | 82.9 | 0.47 | 0.71 % | -0.7 % |
+| 10 | 56000 | 78 | 0 | 735.4 | 4.42 | 0.83 % | -3.7 % |
 
 
 ## 3. Review

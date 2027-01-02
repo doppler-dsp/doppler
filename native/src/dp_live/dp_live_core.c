@@ -33,6 +33,7 @@ typedef struct
 {
   cJSON   *total, *rows; /* NULL until there is a list    */
   uint64_t seen;         /* the reader's last number      */
+  uint64_t starts;       /* and how often it started again */
   uint64_t pos[DP_LIVE_FRAMES];
   size_t   n;
   size_t   bytes; /* the rows' text                */
@@ -573,7 +574,6 @@ clear_list (frames_t *f)
 {
   while (f->n)
     drop_oldest (f);
-  f->seen = 0;
   cJSON_SetNumberValue (f->total, 0.0);
 }
 
@@ -678,8 +678,9 @@ dp__live_list_frames (dp_live_t *at, const dp_frame_reader_state_t *reader)
   frames_t *f = &at->frames;
   if (!reader)
     return f->rows ? DP_OK : dp_live_set (at, "frames", NAN);
-  const uint64_t last = dp__frame_reader_told_last (reader);
-  if (f->rows && last == f->seen)
+  const uint64_t last   = dp__frame_reader_told_last (reader);
+  const uint64_t starts = dp__frame_reader_told_starts (reader);
+  if (f->rows && last == f->seen && starts == f->starts)
     return DP_OK;
   if (!at->root->sends)
     return DP_ERR_INVALID;
@@ -693,8 +694,9 @@ dp__live_list_frames (dp_live_t *at, const dp_frame_reader_state_t *reader)
       if (!f->rows)
         return DP_ERR_MEMORY;
     }
-  if (last < f->seen)
+  if (starts != f->starts)
     clear_list (f);
+  f->starts = starts;
 
   const int seq = dp_wfm_frame_field_index (&reader->d, "seq");
   dp_wfm_frame_desc_layout_t l;

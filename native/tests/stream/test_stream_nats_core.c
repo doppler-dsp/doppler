@@ -300,13 +300,19 @@ typedef struct
 {
   dp_rep_t *rep;
   int       frame, n, ms; /* so many answers, each after so long */
+  int       rc; /* the last error, to be checked once it is joined: the count
+                   of checks is the main thread's alone */
 } echoing_t;
 
 DP_THREAD_FN (echoing, arg)
 {
   echoing_t *e = (echoing_t *)arg;
   for (int k = 0; k < e->n; k++)
-    DP_CHECK (echo (e->rep, e->frame, e->ms) == DP_OK);
+    {
+      const int rc = echo (e->rep, e->frame, e->ms);
+      if (rc != DP_OK)
+        e->rc = rc;
+    }
   DP_THREAD_RETURN;
 }
 
@@ -335,7 +341,7 @@ play (int frame, const char *steps)
   dp_rep_t *rep = strchr (steps, '+') ? NULL : dp_rep_create (ep);
   dp_req_t *req = dp_req_create (ep);
   DP_CHECK (req != NULL);
-  echoing_t   one_answer = { NULL, frame, 1, 0 };
+  echoing_t   one_answer = { NULL, frame, 1, 0, DP_OK };
   dp_thread_t aside;
   int         begun = 0;
   for (const char *s = steps; req && *s; s++)
@@ -358,7 +364,10 @@ play (int frame, const char *steps)
         s++;
         DP_CHECK_MSG (told (req, frame, -1) == *s, steps);
         if (begun)
-          dp_thread_join (aside);
+          {
+            dp_thread_join (aside);
+            DP_CHECK_MSG (one_answer.rc == DP_OK, steps);
+          }
         begun = 0;
       }
     else if (*s == '!' || *s == '0')
@@ -452,11 +461,12 @@ test_a_late_answer_is_no_later_requests (int frame)
   DP_CHECK (ask (req, frame, "H") == DP_OK);
   DP_CHECK (told (req, frame, 50) == DP_ERR_TIMEOUT);
   DP_CHECK (ask (req, frame, "I") == DP_OK);
-  echoing_t   e = { rep, frame, 2, 200 };
+  echoing_t   e = { rep, frame, 2, 200, DP_OK };
   dp_thread_t th;
   DP_CHECK (dp_thread_create (&th, echoing, &e) == 0);
   DP_CHECK (told (req, frame, -1) == 'I');
   dp_thread_join (th);
+  DP_CHECK (e.rc == DP_OK);
 
   /* Late ones keep coming, one each 50 ms until long after the limit, and
      each ends a wait. The limit stays. */
@@ -464,7 +474,7 @@ test_a_late_answer_is_no_later_requests (int frame)
     DP_CHECK (ask (req, frame, "J") == DP_OK);
   DP_CHECK (told (req, frame, 1) == DP_ERR_TIMEOUT);
   DP_CHECK (ask (req, frame, "K") == DP_OK);
-  e = (echoing_t){ rep, frame, LATE + 1, 50 };
+  e = (echoing_t){ rep, frame, LATE + 1, 50, DP_OK };
   DP_CHECK (dp_thread_create (&th, echoing, &e) == 0);
   const uint64_t t0 = dp_mono_ns ();
   DP_CHECK (told (req, frame, 500) == DP_ERR_TIMEOUT);
@@ -474,6 +484,7 @@ test_a_late_answer_is_no_later_requests (int frame)
   DP_CHECK (ms > 490.0 && ms < 1500.0);
   DP_CHECK (told (req, frame, 10000) == 'K'); /* and the receive goes on */
   dp_thread_join (th);
+  DP_CHECK (e.rc == DP_OK);
 
   dp_req_destroy (req);
   dp_rep_destroy (rep);

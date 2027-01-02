@@ -1,18 +1,14 @@
-"""The threads record is fresh for THIS release: three conditions, each tested.
+"""The threads record describes THIS release: two conditions, each tested.
 
 ``threads_record_problems`` in ``scripts/check_release_freshness.py`` refuses a
 threads record whose measurement does not describe the release being tagged:
 
 (a) its stamp is not a commit in HEAD's history;
-(b) the last tag is not an ancestor of the stamp (the measurement is from an
-    earlier release's window: "measured every release" is what (b) enforces);
-(c) a threads path moved between the stamp and HEAD.
+(b) a threads path moved between the stamp and HEAD.
 
 Every case builds a tiny scratch repository with exactly the history it needs
 and calls the real predicate on it, so the test shows the predicate's answer
-on a git history rather than a model of one. The sabotage the architect asked
-for is the one in ``test_stamp_before_the_tag_fails_b``: remove condition (b)
-and that case turns green, which is why it is the case that proves (b).
+on a git history rather than a model of one.
 """
 
 from __future__ import annotations
@@ -101,41 +97,35 @@ def test_one_docs_commit_after_the_tag_passes(tmp_path: Path) -> None:
     mod = _load()
     repo, tag = _repo(tmp_path)
     _commit(repo, DOC, "docs, one more line\n", "release prep")
-    assert mod.threads_record_problems(tag, "v1.0.0", repo) == []
+    assert mod.threads_record_problems(tag, repo) == []
 
 
-def test_threads_header_change_after_the_stamp_fails_c(tmp_path: Path) -> None:
-    """A code edit to dp_parallel.h after the measurement: (c) only."""
+def test_threads_header_change_after_the_stamp_fails_b(tmp_path: Path) -> None:
+    """A code edit to dp_parallel.h after the measurement: (b) only."""
     mod = _load()
     repo, tag = _repo(tmp_path)
     _commit(repo, DP_PARALLEL, "int pf(int);\n", "change the pool")
-    problems = mod.threads_record_problems(tag, "v1.0.0", repo)
-    assert any(p.startswith("(c)") for p in problems), problems
-    assert not any(p.startswith(("(a)", "(b)")) for p in problems), problems
+    problems = mod.threads_record_problems(tag, repo)
+    assert any(p.startswith("(b)") for p in problems), problems
+    assert not any(p.startswith("(a)") for p in problems), problems
     assert any("make threads-record" in p for p in problems), problems
 
 
-def test_stamp_before_the_tag_fails_b(tmp_path: Path) -> None:
-    """The sabotage for "every release".
+def test_an_older_record_of_the_same_code_passes(tmp_path: Path) -> None:
+    """Measured before the last tag, and no threads path has moved since.
 
-    The stamp is an older commit than the tag, and nothing threads-shaped has
-    moved since it: (c) passes, so the only refusal is (b). Remove the (b)
-    branch from ``threads_record_problems`` and this case goes green, which is
-    the proof that (b) is what enforces measured-every-release.
+    The record still describes the code being released, so it is carried.
+    One edit to the pool and the same record is refused.
     """
     mod = _load()
-    repo = tmp_path
-    _git(repo, "init", "-q")
-    _commit(repo, DOC, "docs\n", "init")
-    _commit(repo, DP_PARALLEL, "int pf(void);\n", "parallel header")
-    old = _git(
-        repo, "rev-parse", "HEAD"
-    )  # the stamp: after the last threads edit
+    repo, old = _repo(tmp_path)
     _commit(repo, DOC, "docs, released\n", "release prep")
-    _git(repo, "tag", "v1.0.0")
-    problems = mod.threads_record_problems(old, "v1.0.0", repo)
+    _git(repo, "tag", "v1.1.0")
+    _commit(repo, DOC, "docs, the next one\n", "release prep")
+    assert mod.threads_record_problems(old, repo) == []
+    _commit(repo, DP_PARALLEL, "int pf(int);\n", "change the pool")
+    problems = mod.threads_record_problems(old, repo)
     assert any(p.startswith("(b)") for p in problems), problems
-    assert not any(p.startswith("(c)") for p in problems), problems
 
 
 def test_stamp_not_in_history_fails_a(tmp_path: Path) -> None:
@@ -145,15 +135,14 @@ def test_stamp_not_in_history_fails_a(tmp_path: Path) -> None:
     _git(repo, "checkout", "-q", "-b", "side")
     side = _commit(repo, DOC, "side work\n", "side")
     _git(repo, "checkout", "-q", "-")
-    problems = mod.threads_record_problems(side, "v1.0.0", repo)
+    problems = mod.threads_record_problems(side, repo)
     assert any(p.startswith("(a)") for p in problems), problems
 
 
 def test_comment_only_change_after_the_stamp_passes(tmp_path: Path) -> None:
     """A prose edit to dp_parallel.h after the measurement is not a change to
     what the rod runs, so it passes. This is the same filter stale_benchmarks
-    uses, and it is what keeps the every-release rule from demanding a rerun
-    for a typo."""
+    uses, and it is what keeps the rule from demanding a rerun for a typo."""
     mod = _load()
     repo, tag = _repo(tmp_path)
     _commit(
@@ -162,7 +151,7 @@ def test_comment_only_change_after_the_stamp_passes(tmp_path: Path) -> None:
         "/* the wake path, reworded */\nint pf(void);\n",
         "comment",
     )
-    assert mod.threads_record_problems(tag, "v1.0.0", repo) == []
+    assert mod.threads_record_problems(tag, repo) == []
 
 
 ROOT_CMAKE = (
@@ -174,8 +163,8 @@ def _measured_root(tmp_path: Path) -> tuple[Path, str]:
     """A repo whose root CMakeLists.txt is the real shape, measured after it.
 
     Returns ``(repo, stamp)``: the stamp is the commit that wrote the root
-    CMakeLists.txt at 1.0.0, after the tag, so (a) and (b) hold and only
-    (c) can speak.
+    CMakeLists.txt at 1.0.0, after the tag, so (a) holds and only (b)
+    can speak.
     """
     repo, _tag = _repo(tmp_path)
     stamp = _commit(
@@ -188,25 +177,25 @@ def test_the_release_commits_version_bump_passes(tmp_path: Path) -> None:
     """#3813: the release commit rewrites `project(doppler VERSION …)`, a
     line in a threads path, and nothing else there. That is not a change to
     what the rod is built with, so a record measured before it passes. Take
-    the version filter out of ``code_changed`` and this is (c)."""
+    the version filter out of ``code_changed`` and this is (b)."""
     mod = _load()
     repo, stamp = _measured_root(tmp_path)
     _commit(repo, "CMakeLists.txt", ROOT_CMAKE.format(v="1.1.0"), "bump")
-    assert mod.threads_record_problems(stamp, "v1.0.0", repo) == []
+    assert mod.threads_record_problems(stamp, repo) == []
 
 
-def test_a_flag_change_beside_the_bump_still_fails_c(tmp_path: Path) -> None:
+def test_a_flag_change_beside_the_bump_still_fails_b(tmp_path: Path) -> None:
     """The bump does not launder the rest of the file: a flag changed in the
-    same diff is still (c)."""
+    same diff is still (b)."""
     mod = _load()
     repo, stamp = _measured_root(tmp_path)
     text = ROOT_CMAKE.format(v="1.1.0").replace("99", "11")
     _commit(repo, "CMakeLists.txt", text, "bump and a flag")
-    problems = mod.threads_record_problems(stamp, "v1.0.0", repo)
-    assert any(p.startswith("(c)") for p in problems), problems
+    problems = mod.threads_record_problems(stamp, repo)
+    assert any(p.startswith("(b)") for p in problems), problems
 
 
-def test_a_change_on_the_version_line_itself_still_fails_c(
+def test_a_change_on_the_version_line_itself_still_fails_b(
     tmp_path: Path,
 ) -> None:
     """Only the version literal is masked: a language added to the same
@@ -217,8 +206,8 @@ def test_a_change_on_the_version_line_itself_still_fails_c(
         "LANGUAGES C", "LANGUAGES C CXX"
     )
     _commit(repo, "CMakeLists.txt", text, "bump and a language")
-    problems = mod.threads_record_problems(stamp, "v1.0.0", repo)
-    assert any(p.startswith("(c)") for p in problems), problems
+    problems = mod.threads_record_problems(stamp, repo)
+    assert any(p.startswith("(b)") for p in problems), problems
 
 
 def test_a_version_line_elsewhere_is_not_masked(tmp_path: Path) -> None:
@@ -230,8 +219,8 @@ def test_a_version_line_elsewhere_is_not_masked(tmp_path: Path) -> None:
     _commit(repo, path, ROOT_CMAKE.format(v="1.0.0"), "a project line")
     stamp = _git(repo, "rev-parse", "HEAD")
     _commit(repo, path, ROOT_CMAKE.format(v="1.1.0"), "its version moves")
-    problems = mod.threads_record_problems(stamp, "v1.0.0", repo)
-    assert any(p.startswith("(c)") for p in problems), problems
+    problems = mod.threads_record_problems(stamp, repo)
+    assert any(p.startswith("(b)") for p in problems), problems
 
 
 def _two_revisions(tmp_path: Path, path: str, a: str, b: str) -> str:
@@ -287,19 +276,6 @@ def test_the_gate_passes_a_release_measured_before_its_bump(
     assert _main(repo) == 0, capsys.readouterr().out
 
 
-def test_first_release_with_no_tag_has_no_b(tmp_path: Path) -> None:
-    """No tag yet: (b) cannot be evaluated, so it is vacuous, and the record is
-    judged on (a) and (c) alone. The same record with a threads change after
-    its stamp still fails (c), so the first release is not a free pass."""
-    mod = _load()
-    repo, tag = _repo(tmp_path)
-    _git(repo, "tag", "-d", "v1.0.0")
-    assert mod.threads_record_problems(tag, "", repo) == []
-    _commit(repo, DP_PARALLEL, "int pf(int);\n", "change the pool")
-    problems = mod.threads_record_problems(tag, "", repo)
-    assert any(p.startswith("(c)") for p in problems), problems
-
-
 def _record(repo: Path, commit: str) -> None:
     """Commit a threads record stamped at *commit*."""
     _commit(
@@ -317,8 +293,8 @@ def _main(repo: Path) -> int:
 def test_the_gate_reads_the_record(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The whole gate, not the predicate: a record of this window passes, and
-    the same release with one of the window before is refused by name. Unwire
+    """The whole gate, not the predicate: a record of the released code
+    passes, and one from before a threads path moved is refused by name. Unwire
     ``threads_record_problems`` from ``main`` and the second half is red."""
     repo, tag = _repo(tmp_path)
     before = _git(repo, "rev-parse", "HEAD~1")

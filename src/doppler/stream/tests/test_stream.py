@@ -837,6 +837,42 @@ def test_a_request_waits_for_a_replier():
             np.testing.assert_array_equal(got, -k * x)
 
 
+def test_a_late_answer_is_not_the_next_ones():
+    """Two answers later than their limit, and each later one is its own
+    question's. What is sent ahead is answered in order (#4342)."""
+    ep = _unique_endpoint()
+
+    def ask(k):
+        req.send(np.full(4, k, dtype=np.complex128))
+
+    def answer():
+        asked, _ = rep.recv(timeout_ms=10000)
+        rep.send(asked)
+
+    def told():
+        got, _ = req.recv(timeout_ms=10000)
+        return int(got[0].real)
+
+    with Replier(ep, CF64) as rep, Requester(ep, CF64) as req:
+        for k in range(2):
+            ask(k)
+            with pytest.raises(TimeoutError):
+                req.recv(timeout_ms=50)
+        answer()
+        answer()
+        for k in range(2, 5):
+            ask(k)
+            answer()
+            assert told() == k
+        for k in range(8):
+            ask(k)
+            with pytest.raises(TimeoutError):
+                req.recv(timeout_ms=0)  # a look gives nothing up
+        for _ in range(8):
+            answer()
+        assert [told() for _ in range(8)] == list(range(8))
+
+
 def test_close_ends_a_request_nobody_replies_to():
     with ThreadPoolExecutor(1) as aside:
         req = Requester(_unique_endpoint(), CF64)

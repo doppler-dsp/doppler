@@ -120,28 +120,30 @@ typedef struct dp_msg_link dp_msg_link_t;
  * this header stays nats.h-free; stream_nats.c casts them back. */
 struct dp_nats_state
 {
-  void *conn;          /**< natsConnection *                          */
-  void *sub;           /**< natsSubscription *
-                            (SUB/REP/REQ-inbox/PULL) */
-  void     *js;        /**< jsCtx * (JetStream ctx for PUSH/PULL)     */
-  dp_role_t role;      /**< drives subject choice in send/recv        */
-  char     *url;       /**< the server, without the base           */
-  char     *base;      /**< subject base from the endpoint path   */
-  char     *inbox;     /**< REQ: reply-to inbox subject; PUSH: the
-                            prefix its acknowledgments come to        */
-  uint64_t asked;      /**< PUSH, REQ: messages sent, names each reply */
-  char    *last_reply; /**< REP: reply subject of the last request    */
-  char    *ask;        /**< REQ: the request, until it is answered    */
-  size_t   ask_len;    /**< bytes in @c ask                           */
-  size_t   ask_cap;    /**< bytes @c ask can hold                     */
-  int      ask_open;   /**< @c ask is out as message @c asked, and not
-                            answered                                  */
-  int     ask_sure;    /**< ... and the server has read it            */
-  int     ask_refused; /**< nobody has it: ask again at @c ask_at     */
-  int     ask_nobody;  /**< the last answer to it was a refusal       */
-  int64_t ask_at;      /**< nats_Now() ms                             */
-  int64_t ask_by;      /**< the same: when a server that has not read
-                            it is given up; 0: not waited for yet     */
+  void *conn;            /**< natsConnection *                          */
+  void *sub;             /**< natsSubscription *
+                              (SUB/REP/REQ-inbox/PULL) */
+  void     *js;          /**< jsCtx * (JetStream ctx for PUSH/PULL)     */
+  dp_role_t role;        /**< drives subject choice in send/recv        */
+  char     *url;         /**< the server, without the base           */
+  char     *base;        /**< subject base from the endpoint path   */
+  char     *inbox;       /**< REQ: reply-to inbox subject; PUSH: the
+                              prefix its acknowledgments come to        */
+  uint64_t asked;        /**< PUSH, REQ: messages sent, names each reply */
+  uint64_t ask_from;     /**< REQ: the oldest message whose answer counts */
+  int      ask_given_up; /**< REQ: a receive waited and got no answer  */
+  char    *last_reply;   /**< REP: reply subject of the last request    */
+  char    *ask;          /**< REQ: the request, until it is answered    */
+  size_t   ask_len;      /**< bytes in @c ask                           */
+  size_t   ask_cap;      /**< bytes @c ask can hold                     */
+  int      ask_open;     /**< @c ask is out as message @c asked, and not
+                              answered                                  */
+  int     ask_sure;      /**< ... and the server has read it            */
+  int     ask_refused;   /**< nobody has it: ask again at @c ask_at     */
+  int     ask_nobody;    /**< the last answer to it was a refusal       */
+  int64_t ask_at;        /**< nats_Now() ms                             */
+  int64_t ask_by;        /**< the same: when a server that has not read
+                              it is given up; 0: not waited for yet     */
   int        recv_timeout_ms; /**< ms; <0 = block (the default)              */
   int64_t    max_payload; /**< server max message size (bytes); chunk above */
   dp_reasm_t reasm;       /**< the chunked frame in progress, if any       */

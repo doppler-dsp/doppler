@@ -290,6 +290,13 @@ Replies come to an address under `_INBOX.` followed by 22 random characters
 that are the connection's own, from the system's random source. A server that
 restricts subjects has to allow `_INBOX.>`.
 
+Each request names an address of its own, the connection's with the request's number
+behind it, and the replier publishes its answer there. So an answer always says which
+request it belongs to, whoever wrote the replier. Once a receive has waited and got none,
+and the caller has sent again, the answers to what was sent before are thrown away. Until
+then they come out in order, so several requests may be sent ahead
+([#4342](https://github.com/doppler-dsp/doppler/issues/4342)).
+
 The type token in the subject is what lets a subscriber take a wildcard
 and still decode per message: the authority on a frame's type is its
 header, and the subject merely allows broker-side filtering by type if a

@@ -161,6 +161,12 @@ Ctrl+C ends each of these waits at once.
 and ended before it answered, or if the connection broke just while the request
 was under way. Give `timeout_ms`, and send again after it.
 
+**After a `recv()` that waited and got no answer, a new `send()` throws away the answers
+to everything sent before it.** So a late answer is never taken for the next one's. If you
+send at a steady pace and look for answers in between, use `timeout_ms=0`, which gives
+nothing up, or a limit longer than an answer takes: a short one loses the answers
+that are still under way.
+
 ## Timestamps
 
 `get_timestamp_ns()` returns the same `CLOCK_REALTIME` nanosecond stamp the

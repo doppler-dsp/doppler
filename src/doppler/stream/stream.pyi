@@ -1293,6 +1293,10 @@ class Requester:
         waited for and not asked again.  A server that is gone is waited
         for for 10 s.
 
+        After a ``recv`` that waited and got no answer, a new
+        :meth:`send` throws away the answers to everything sent before
+        it.  Until then they come in the order of the requests.
+
         Waits on this Requester's reply-to inbox.  Call after
         :meth:`send`; calling without a prior ``send`` just blocks (or
         times out) on an empty inbox rather than raising immediately.
@@ -1301,7 +1305,8 @@ class Requester:
         ----------
         timeout_ms : int, optional
             Milliseconds to wait before raising :exc:`TimeoutError`.
-            ``-1`` (default) blocks indefinitely.
+            ``-1`` (default) blocks indefinitely.  ``0`` looks whether
+            an answer is there, and gives no request up.
 
         Returns
         -------

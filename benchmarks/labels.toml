@@ -131,6 +131,12 @@ definition = "The full M-PSK receive chain (timing, carrier, decisions) at 4 sam
 samples = 1
 headline = true
 
+["c:mpsk_receiver::steps_real[sps=4.1,agc=1]"]
+name = "M-PSK receiver, real input, 4.1 samples per symbol"
+unit = "sample"
+definition = "The full M-PSK receive chain on real samples at 4.1 samples per symbol with the AGC on, per input sample."
+samples = 1
+
 ["c:rs::decode[e=8]"]
 name = "Reed-Solomon decode, 8 errors"
 unit = "codeword"

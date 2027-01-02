@@ -62,6 +62,7 @@ _A frame reader inside a receiver: push a few bits at a time and gather the fram
 |  size\_t | [**dp\_\_frame\_reader\_push\_on**](#function-dp__frame_reader_push_on) ([**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state, const uint8\_t \* bits, size\_t n) <br>[_**dp\_frame\_reader\_push()**_](frame__reader__core_8h.md#function-dp_frame_reader_push) _, with the rows of earlier pushes kept: its own come after them._ |
 |  int | [**dp\_\_frame\_reader\_told**](#function-dp__frame_reader_told) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state, size\_t i, [**dp\_\_frame\_told\_t**](structdp____frame__told__t.md) \* out) <br>_A frame of the last push, a failed one too._  |
 |  uint64\_t | [**dp\_\_frame\_reader\_told\_last**](#function-dp__frame_reader_told_last) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_How many frames_ [_**dp\_\_frame\_reader\_told()**_](frame__reader__private_8h.md#function-dp__frame_reader_told) _has numbered so far._ |
+|  uint64\_t | [**dp\_\_frame\_reader\_told\_starts**](#function-dp__frame_reader_told_starts) (const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* state) <br>_How often that number has started again from 0._  |
 
 
 
@@ -266,6 +267,43 @@ uint64_t dp__frame_reader_told_last (
 **Returns:**
 
 the newest one's number, or 0. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_frame\_reader\_told\_starts 
+
+_How often that number has started again from 0._ 
+```C++
+uint64_t dp__frame_reader_told_starts (
+    const dp_frame_reader_state_t * state
+) 
+```
+
+
+
+It does with reset() and set\_state(). The number alone doesn't show it: by the next look it can be as large as before, or larger.
+
+
+
+
+**Parameters:**
+
+
+* `state` the reader. 
+
+
+
+**Returns:**
+
+0 from creation on, and one more each time. 
 
 
 

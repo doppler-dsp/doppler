@@ -186,6 +186,8 @@ names (const cJSON *at, const char *before, char *say)
   {
     static const char *const FORM[]
         = { "form", "version", "items", "name", "ended" };
+    if (!v->string)
+      continue; /* an array's, where an object belongs */
     char name[200];
     int  form = 0;
     for (size_t k = 0; !before[0] && k < sizeof FORM / sizeof *FORM; k++)

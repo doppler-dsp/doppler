@@ -939,6 +939,8 @@ add_frame (unsigned seq, size_t octets, int damage, char *hex)
   const size_t n
       = dp_ccsds_415_period (&c, in, octets, all, sizeof all, NULL, NULL);
   DP_CHECK (n > LEAD);
+  if (n <= LEAD)
+    return;
   all[LEAD + 70] ^= (uint8_t)damage;
   memcpy (stream + n_stream, all + LEAD, n - LEAD);
   n_stream += n - LEAD;
@@ -1041,6 +1043,34 @@ list_of_frames (void)
                 && dp__live_send_now (v) == DP_OK);
       DP_CHECK (times (v, "\"number\"") == 1 && has (v, "\"total\":1,")
                 && row_is (v, 1, "ok", 9, hex[0]));
+
+      /* Also when nobody looked in between, and as many frames came as
+         before, or more. A state that is set is another stream as well. */
+      void *state = malloc (dp_frame_reader_state_bytes (r));
+      DP_REQUIRE (state);
+      dp_frame_reader_reset (r);
+      dp_frame_reader_get_state (r, state);
+      for (unsigned k = 0; k < 4; k++)
+        {
+          if (k % 2)
+            DP_CHECK (dp_frame_reader_set_state (r, state) == DP_OK);
+          else
+            dp_frame_reader_reset (r);
+          const size_t n = k < 2 ? 1 : 3;
+          n_stream       = 0;
+          for (size_t i = 0; i < n; i++)
+            add_frame (10 * k + (unsigned)i, 17, 0, hex[i]);
+          (void)dp_frame_reader_push (r, stream, n_stream);
+          DP_CHECK (dp__live_list_frames (v, r) == DP_OK
+                    && dp__live_send_now (v) == DP_OK);
+          DP_CHECK_MSG (
+              times (v, "\"number\"") == n
+                  && has (v, n == 1 ? "\"total\":1," : "\"total\":3,")
+                  && row_is (v, (int)n, "ok", 10 * k + (unsigned)n - 1u,
+                             hex[n - 1]),
+              now (v));
+        }
+      free (state);
       dp_live_destroy (v);
     }
 

@@ -71,6 +71,17 @@ typedef struct
 uint64_t dp__frame_reader_told_last (const dp_frame_reader_state_t *state);
 
 /**
+ * @brief How often that number has started again from 0.
+ *
+ * It does with reset() and set_state(). The number alone doesn't show it: by
+ * the next look it can be as large as before, or larger.
+ *
+ * @param state  the reader.
+ * @return 0 from creation on, and one more each time.
+ */
+uint64_t dp__frame_reader_told_starts (const dp_frame_reader_state_t *state);
+
+/**
  * @brief A frame of the last push, a failed one too.
  *
  * dp_frame_reader_frames() has those that passed or have no check. Here are

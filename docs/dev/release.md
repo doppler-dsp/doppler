@@ -434,8 +434,11 @@ The data measured for a release and its version number go out in **one pull
 request**, so CI runs once and not once for each. `RELEASE_BASE` names the
 branch the release starts from. It is refused unless it contains `origin/main`,
 and it has to be the branch checked out, because the first questions are asked
-of the checkout. With nothing measured, leave it out and start from `main`. New
-certification data makes CI run in full. The published benchmarks alone do not.
+of the checkout. With nothing measured, leave it out and start from `main`.
+
+If the rebase brings in code that the benchmarks run, measure again: the checks
+ask only whether the set is there. New certification data or a new threads
+record makes CI run in full. The published benchmarks alone do not.
 
 It first asks the tag-time questions that only the tree can answer: whether
 benchmarks and the gallery are fresh for this version, and whether the notes

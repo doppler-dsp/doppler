@@ -321,23 +321,45 @@ DP_THREAD_FN (hearing, arg)
 /* Play `steps` on a Requester and a Replier of its own. A letter is asked; `*`
    answers the oldest request that has none; `<A` receives the answer to A,
    with no limit; `!` receives for 50 ms and gets none, `0` polls and gets
-   none, `^` receives with no limit until an interrupt. */
+   none, `^` receives with no limit until an interrupt. `r` is a request
+   that is not sent. The Replier runs from the start, or from `+` on, and then
+   it answers one while the next receive waits. */
 static void
 play (int frame, const char *steps)
 {
   printf ("   %s\n", steps);
   char ep[160];
   (void)snprintf (ep, sizeof ep, "%s", dp_nats_endpoint ("late"));
-  dp_rep_t *rep = dp_rep_create (ep);
+  char says[192];
+  (void)snprintf (says, sizeof says, "nobody replies on %s", ep);
+  dp_rep_t *rep = strchr (steps, '+') ? NULL : dp_rep_create (ep);
   dp_req_t *req = dp_req_create (ep);
-  DP_CHECK (rep && req);
-  for (const char *s = steps; rep && req && *s; s++)
-    if (*s == '*')
+  DP_CHECK (req != NULL);
+  echoing_t   one_answer = { NULL, frame, 1, 0 };
+  dp_thread_t aside;
+  int         begun = 0;
+  for (const char *s = steps; req && *s; s++)
+    if (*s == '+')
+      {
+        DP_CHECK ((rep = dp_rep_create (ep)) != NULL);
+        one_answer.rep = rep;
+        DP_CHECK (dp_thread_create (&aside, echoing, &one_answer) == 0);
+        begun = 1;
+      }
+    else if (*s == 'r')
+      {
+        DP_CHECK_MSG (ask (req, frame, "r") == DP_ERR_NO_REPLIER, steps);
+        DP_CHECK (strcmp (dp_ctx_last_error (req), says) == 0);
+      }
+    else if (*s == '*')
       DP_CHECK (echo (rep, frame, 0) == DP_OK);
     else if (*s == '<')
       {
         s++;
         DP_CHECK_MSG (told (req, frame, -1) == *s, steps);
+        if (begun)
+          dp_thread_join (aside);
+        begun = 0;
       }
     else if (*s == '!' || *s == '0')
       DP_CHECK_MSG (told (req, frame, *s == '0' ? 0 : 50) == DP_ERR_TIMEOUT,
@@ -367,9 +389,9 @@ play (int frame, const char *steps)
 /* An answer later than its receive waited is not taken for the next request's
    (#4342), and what is sent ahead is answered in order. Each script hangs or
    is red where a wrong answer counts. Sabotage: every answer handed out; only
-   the last request's counted; the giving up not ended by an answer; a poll
-   that gives up; an interrupt that does not; the wait begun anew behind a
-   late answer. */
+   the last request's counted; a request let out behind a refused one; the
+   giving up not ended by an answer; a poll that gives up; an interrupt that
+   does not; the wait begun anew behind a late answer. */
 static void
 test_a_late_answer_is_no_later_requests (int frame)
 {
@@ -393,6 +415,10 @@ test_a_late_answer_is_no_later_requests (int frame)
     "A0B**<A<B",                        /* and gives nothing up     */
     "A^B**<BC*<C",                      /* an interrupt gives up    */
     "A^*<A",                            /* and the request is kept  */
+    "Arr+<AB*<BCD**<C<D",               /* nobody there: one waits  */
+    "A0r0r+<AB*<B",                     /* the same, with polls     */
+    "Ar^B+<BC*<C",                      /* and given up             */
+    "A!Br+<BC*<C",
   };
   for (size_t k = 0; k < sizeof scripts / sizeof *scripts; k++)
     play (frame, scripts[k]);
@@ -487,9 +513,10 @@ test_a_request_waits_for_a_replier (int frame)
   DP_CHECK (hear (req, frame) == DP_ERR_TIMEOUT);
   DP_CHECK (strcmp (dp_ctx_last_error (req), says) == 0);
 
-  /* Two sent, and only the last one is asked for. Then the Replier starts
-     while the receive waits. */
-  DP_CHECK (ask (req, frame, "A") == DP_OK);
+  /* That gave it up, and only the next one is asked for. Then the Replier
+     starts while the receive waits. */
+  dp_req_set_timeout (req, 50);
+  DP_CHECK (hear (req, frame) == DP_ERR_TIMEOUT);
   DP_CHECK (ask (req, frame, "B") == DP_OK);
   dp_rep_t *rep = NULL;
   for (int round = 0; round < 2; round++)
@@ -518,9 +545,13 @@ test_a_request_waits_for_a_replier (int frame)
         DP_CHECK (ask (req, frame, "C") == DP_OK);
     }
 
-  /* "A" was refused, and a Replier took "B". The refusal is still unread, and
-     it is no reason to ask for "B" again. */
+  /* "A" was refused and given up, and a Replier took "B". The refusal is still
+     unread, and it is no reason to ask for "B" again. */
   DP_CHECK (ask (req, frame, "A") == DP_OK);
+  dp_req_set_timeout (req, 50);
+  dp_stream_interrupt ();
+  DP_CHECK (hear (req, frame) == DP_ERR_INTERRUPTED);
+  dp_stream_resume ();
   rep = dp_rep_create (ep);
   DP_CHECK (ask (req, frame, "B") == DP_OK);
   dp_req_set_timeout (req, 300);

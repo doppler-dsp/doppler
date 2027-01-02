@@ -165,7 +165,8 @@ was under way. Give `timeout_ms`, and send again after it.
 to everything sent before it.** So a late answer is never taken for the next one's. If you
 send at a steady pace and look for answers in between, use `timeout_ms=0`, which gives
 nothing up, or a limit longer than an answer takes: a short one loses the answers
-that are still under way.
+that are still under way. While nobody replies, one request can wait. A second `send()`
+sends nothing and raises `RuntimeError`, until the first is answered or given up.
 
 ## Timestamps
 

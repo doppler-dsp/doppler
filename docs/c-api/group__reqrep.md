@@ -630,7 +630,7 @@ Either side may start first. While the server says that nobody replies on the su
 [**dp\_stream\_interrupt()**](group__interrupt.md#function-dp_stream_interrupt), Ctrl+C and a destroy on another thread end the wait as they end every other, also while the server hangs or is gone. A server that is gone or does not answer is waited for too: for 10 s, or until the time limit, if that is shorter. If it comes back in time, the wait goes on. But if the connection broke just while the request was under way, nobody knows whether it arrived, and it is not sent again. A receive without a limit can then wait forever. A time limit is the cure: send again after it.
 
 
-After a receive that waited and got no answer, a new send throws away the answers to everything sent before it. Without that, each answer is handed out in the order of the requests, also when several were sent ahead. A program that sends at a steady pace polls with a limit of 0, which gives nothing up, or takes a limit longer than an answer takes: a short one loses the answers that are still under way.
+After a receive that waited and got no answer, a new send throws away the answers to everything sent before it. So it does after a send that failed once its request was out. Without that, each answer is handed out in the order of the requests, also when several were sent ahead. A program that sends at a steady pace polls with a limit of 0, which gives nothing up, or takes a limit longer than an answer takes: a short one loses the answers that are still under way.
 
 
 
@@ -712,7 +712,7 @@ DP_NODISCARD int dp_req_send (
 
 
 
-The Requester keeps a copy until the reply is there or the next send replaces it: see [**dp\_req\_recv()**](group__reqrep.md#function-dp_req_recv).
+The Requester keeps a copy until the reply is there or the next send replaces it: see [**dp\_req\_recv()**](group__reqrep.md#function-dp_req_recv). Requests may be sent ahead once a Replier runs. While nobody replies, only one can wait: the next send sends nothing and returns DP\_ERR\_NO\_REPLIER, until the first one's answer is there or a receive gave it up.
 
 
 
@@ -728,7 +728,7 @@ The Requester keeps a copy until the reply is there or the next send replaces it
 
 **Returns:**
 
-DP\_OK on success, negative error code on failure; DP\_ERR\_TOO\_LARGE, with nothing sent, when `size` is above INT\_MAX, the most one NATS message can carry. It is refused before narrowing to nats.c's int length, which sent a truncated or empty message with DP\_OK. 
+DP\_OK on success, negative error code on failure; DP\_ERR\_NO\_REPLIER, with nothing sent, as above; DP\_ERR\_TOO\_LARGE, with nothing sent, when `size` is above INT\_MAX, the most one NATS message can carry. It is refused before narrowing to nats.c's int length, which sent a truncated or empty message with DP\_OK. 
 
 
 

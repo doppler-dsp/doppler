@@ -3,5 +3,6 @@
     order, and the request never arrives twice. With `timeout_ms` it raises
     `TimeoutError`, no longer `RuntimeError`, and says if nobody replies. In C,
     `dp_req_recv()` and `dp_req_recv_signal()` do the same and return
-    `DP_ERR_TIMEOUT`; `DP_ERR_NO_REPLIER`, new in 0.96.0, is gone
+    `DP_ERR_TIMEOUT`. `DP_ERR_NO_REPLIER` is now what a send returns while nobody
+    replies and the request before it still waits; in Python it raises `RuntimeError`
     ([#4320](https://github.com/doppler-dsp/doppler/issues/4320)).

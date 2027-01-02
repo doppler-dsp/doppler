@@ -59,7 +59,9 @@ The server is up when it prints `Server is ready`.
 Take nats-server 2.15.3 or later if your programs open a `Push` or a `Pull`
 right after another one deleted its work queue. Before that, opening one can
 fail when the deleted queue was the last on the server; the server's log then
-says `could not create storage directory`. Opening it again works
+says `could not create storage directory`. The Debian and Ubuntu packages are older;
+a binary from [nats.io/download](https://nats.io/download/) is not. Opening it
+again works
 ([#4338](https://github.com/doppler-dsp/doppler/issues/4338)).
 
 ## Check it from Python

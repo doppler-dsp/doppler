@@ -1456,9 +1456,9 @@ nats-up: ## Start the NATS JetStream broker the nats:// stream tests need
 	    bash scripts/start-nats.sh
 	@$(NATS_STREAMS) --check
 
-# The remedy `nats-up` names. Deleting is prefix-guarded to DP_WORK_*, so a
-# shared broker's other streams are reported and left alone.
-nats-purge: ## Delete the leftover DP_WORK_* JetStream work queues
+# The remedy `nats-up` names. Deleting is guarded to DP_WORK_* and DP_KEEP, so
+# a shared broker's other streams are reported and left alone.
+nats-purge: ## Delete the JetStream streams that test runs left (DP_WORK_*, DP_KEEP)
 	@$(NATS_STREAMS) --delete --quiet-when-absent
 
 # Symmetric with start-nats.sh's two paths: kill the binary by its pidfile,

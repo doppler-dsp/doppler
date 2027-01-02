@@ -42,6 +42,7 @@ from check_installed_headers import ROOT, public_symbols
 LIBS = {
     "libdoppler.so": "libdoppler.a",
     "libdoppler_stream.so": "libdoppler_stream.a",
+    "libdoppler_console.so": "libdoppler_console.a",
 }
 #: Vendored code's names, so a leak says what it is.
 VENDORED = (

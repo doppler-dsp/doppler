@@ -4952,6 +4952,20 @@ unit = "sample"
 definition = "Resampler.execute_ctrl() at a ratio of 0.9 over a 65,536-sample complex block, the ratio moved by a slow sine of 0.0001 with a control for every sample, the output allocated by the call; throughput counts input samples."
 samples = 1
 
+["c:console::draw[k=1]"]
+name = "Console, draw one receiver's screen"
+unit = "call"
+definition = "One message of one receiver read, put into the CCSDS 415 screen on 40 rows of 100 columns, and turned into the bytes for the rows that changed."
+domain = "call"
+count = 1
+
+["c:console::draw[k=10]"]
+name = "Console, draw the screen of ten receivers"
+unit = "call"
+definition = "One message of ten receivers read, put into the CCSDS 415 screen with its list on 40 rows of 100 columns, and turned into the bytes for the rows that changed."
+domain = "call"
+count = 1
+
 ["c:dp_live::set[k=10]"]
 name = "Live values, set ten receivers' values"
 unit = "call"

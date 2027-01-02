@@ -30,7 +30,7 @@ set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
 set(CPACK_STRIP_FILES ON)
 set(CPACK_COMPONENTS_ALL runtime dev tools)
 set(CPACK_COMPONENT_RUNTIME_DESCRIPTION
-    "The doppler DSP shared libraries (libdoppler, libdoppler_stream).")
+    "The doppler DSP shared libraries (libdoppler, libdoppler_stream, libdoppler_console).")
 set(CPACK_COMPONENT_DEV_DESCRIPTION
     "Headers, static libraries, CMake package config and pkg-config files for building against doppler. Compile with the include path they hand out (find_package or pkg-config); the headers live under include/doppler.")
 set(CPACK_COMPONENT_TOOLS_DESCRIPTION

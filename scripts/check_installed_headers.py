@@ -23,7 +23,8 @@ installing that header, not to list it here.
 
 Where a symbol may live
 -----------------------
-`libdoppler.a` and the optional `libdoppler_stream.a`, which are exactly the
+`libdoppler.a` and the optional `libdoppler_stream.a` and
+`libdoppler_console.a`, which are exactly the
 two archives the package installs and exports. A symbol that resolves only
 inside a Python extension module is NOT a C API and does not count.
 
@@ -282,7 +283,11 @@ def archives() -> list[pathlib.Path]:
     build = pathlib.Path(os.environ.get("DOPPLER_BUILD_DIR", ROOT / "build"))
     return [
         p
-        for p in (build / "libdoppler.a", build / "libdoppler_stream.a")
+        for p in (
+            build / "libdoppler.a",
+            build / "libdoppler_stream.a",
+            build / "libdoppler_console.a",
+        )
         if p.is_file()
     ]
 

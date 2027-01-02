@@ -1,0 +1,13 @@
+/* Made by native/src/console/CMakeLists.txt from presets/. */
+#include <stddef.h>
+
+@_texts@typedef struct
+{
+  const char *name;
+  const char *text;
+} preset_t;
+
+extern const preset_t dp__view_presets[];
+const preset_t        dp__view_presets[] = {
+@_table@  { NULL, NULL }
+};

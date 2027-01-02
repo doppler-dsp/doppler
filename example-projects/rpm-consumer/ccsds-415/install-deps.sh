@@ -5,9 +5,9 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: ./install-deps.sh [--tui] [--no-plot] [--rpms <dir>]
+Usage: ./install-deps.sh [--no-plot] [--rpms <dir>]
 
-Installs, with dnf, what `make run` and `make plot` need:
+Installs, with dnf, what `make run`, `make tui` and `make plot` need:
   - gcc-c++, cmake and make;
   - doppler: the RPMs libdoppler-dsp and libdoppler-dsp-devel, from its
     GitHub release, in the version CMakeLists.txt names;
@@ -15,17 +15,15 @@ Installs, with dnf, what `make run` and `make plot` need:
     matplotlib from PyPI in .venv/ in this folder, not in the system's Python.
 What is there already is left alone.
 
-  --tui         also what `make tui` needs: ftxui-devel (on EL8 from EPEL)
   --no-plot     without Python, numpy and matplotlib
   --rpms <dir>  doppler's RPMs from this folder, not from the release
 EOF
 }
 die() { echo "install-deps: $*" >&2; exit 1; }
 
-tui=no plot=yes rpms=
+plot=yes rpms=
 while [ $# -gt 0 ]; do
     case "$1" in
-        --tui) tui=yes ;;
         --no-plot) plot=no ;;
         --rpms)
             [ -d "${2:-}" ] || die "--rpms needs the folder the RPMs are in"
@@ -133,13 +131,6 @@ if [ "$plot" = yes ]; then
 fi
 [ ${#packages[@]} -eq 0 ] || dnf_install "${packages[@]}"
 
-if [ "$tui" = yes ] && ! have ftxui-devel; then
-    # Fedora has it; the EL family has it in EPEL.
-    [ -z "$(rpm -E '%{?rhel}')" ] || have epel-release \
-        || dnf_install epel-release
-    dnf_install ftxui-devel
-fi
-
 if [ "$plot" = yes ]; then
     # The test `make plot` makes: a .venv/ of an older Python is made anew.
     if ! .venv/bin/python plot_needs.py 2>/dev/null; then
@@ -156,8 +147,7 @@ fi
 have libdoppler-dsp-devel && fits "$(version)" \
     || die "the installed doppler is $(version), and this project needs $need"
 if [ "$changed" = yes ]; then
-    if [ "$tui" = yes ]; then next=tui; else next=run; fi
-    echo "install-deps: done, with doppler $(version). Next: make $next"
+    echo "install-deps: done, with doppler $(version). Next: make run"
 else
     echo "install-deps: nothing to install, all of it is here" \
          "(doppler $(version))"

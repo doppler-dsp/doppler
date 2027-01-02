@@ -29,7 +29,7 @@ say() { echo "   $*"; }
 # The libdir is lib, lib64 or lib/<multiarch> by distro: find the file, do not
 # guess its directory.
 pc_of() { find "$1" -path '*/pkgconfig/doppler.pc' | sed -n 1p; }
-stream_of() { find "$1" -path '*/pkgconfig/doppler_stream.pc' | sed -n 1p; }
+part_of() { find "$1" -path "*/pkgconfig/$2.pc" | sed -n 1p; }
 
 echo "== flavour 1: relocatable prefix =="
 pc="$(pc_of "$REL")"
@@ -38,12 +38,15 @@ grep -q '^prefix=\${pcfiledir}/' "$pc" \
     || die "relocatable .pc must derive its prefix from its own location: $(grep '^prefix=' "$pc")"
 ! grep -E '^Libs' "$pc" | grep -- 'rpath' >/dev/null \
     || die "doppler.pc must carry no rpath in Libs: the consumer says where the library is"
-st="$(stream_of "$REL")"
-if [ -n "$st" ]; then
-    grep -q '^prefix=\${pcfiledir}/' "$st" || die "doppler_stream.pc is not relocatable"
-    ! grep -E '^Libs' "$st" | grep -- 'rpath' >/dev/null \
-        || die "doppler_stream.pc must carry no rpath in Libs"
-fi
+for part in doppler_stream doppler_console; do
+    st="$(part_of "$REL" "$part")"
+    if [ -n "$st" ]; then
+        grep -q '^prefix=\${pcfiledir}/' "$st" || die "$part.pc is not relocatable"
+        ! grep -E '^Libs' "$st" | grep -- 'rpath' >/dev/null \
+            || die "$part.pc must carry no rpath in Libs"
+    fi
+done
+[ -n "$(part_of "$REL" doppler_console)" ] || die "no doppler_console.pc under $REL"
 say "doppler.pc: prefix from pcfiledir, no rpath"
 
 echo "== flavour 2: system prefix (/usr, as CPack stages the packages) =="
@@ -59,12 +62,15 @@ grep -qx 'prefix=/usr' "$pc" \
 ! grep -q 'pcfiledir' "$pc" || die "system .pc still derives its prefix from its location"
 ! grep -E '^Libs' "$pc" | grep -- 'rpath' >/dev/null \
     || die "system .pc must carry no rpath in Libs: ldconfig finds the library"
-st="$(stream_of "$sys")"
-if [ -n "$st" ]; then
-    grep -qx 'prefix=/usr' "$st" || die "doppler_stream.pc must name the literal /usr"
-    ! grep -E '^Libs' "$st" | grep -- 'rpath' >/dev/null \
-        || die "doppler_stream.pc must carry no rpath in Libs"
-fi
+for part in doppler_stream doppler_console; do
+    st="$(part_of "$sys" "$part")"
+    if [ -n "$st" ]; then
+        grep -qx 'prefix=/usr' "$st" || die "$part.pc must name the literal /usr"
+        ! grep -E '^Libs' "$st" | grep -- 'rpath' >/dev/null \
+            || die "$part.pc must carry no rpath in Libs"
+    fi
+done
+[ -n "$(part_of "$sys" doppler_console)" ] || die "no doppler_console.pc under $sys"
 say "doppler.pc: prefix=/usr, no rpath"
 
 # The point of the literal prefix, asked of pkg-config itself: it must drop the

@@ -66,33 +66,13 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(ccsds415_run STATIC run.cpp run.hpp scene.cpp cli.cpp report.cpp)
-target_link_libraries(ccsds415_run PUBLIC doppler::doppler-static)
-# Windows warns of every getenv() without it.
-target_compile_definitions(ccsds415_run PRIVATE _CRT_SECURE_NO_WARNINGS)
-if(doppler_VERSION VERSION_LESS_EQUAL 0.95.0)
-    # doppler 0.95.0's headers bring in <windows.h> with its min and max
-    # macros, which break std::max. Later ones leave them out themselves, so
-    # this goes once DOPPLER_NEEDED is newer.
-    target_compile_definitions(ccsds415_run PUBLIC NOMINMAX)
-endif()
-
+# main.cpp is the program and run.cpp the receiver. scene.cpp makes the signal,
+# cli.cpp reads the options, and report.cpp prints the table.
 # utf8.manifest: --out can name a folder with any letter in it.
-add_executable(ccsds415 main.cpp utf8.manifest)
-target_link_libraries(ccsds415 PRIVATE ccsds415_run)
-
-# The TUI, with FTXUI fetched as a pinned, hashed release: Windows has no
-# package of it. `make tui` turns this on, so that `make run` needs no network.
-option(CCSDS415_FETCH_FTXUI "Fetch FTXUI 7.0.3 and build the TUI" OFF)
-if(CCSDS415_FETCH_FTXUI)
-    FetchContent_Declare(ftxui
-        URL https://github.com/ArthurSonzogni/FTXUI/archive/refs/tags/v7.0.3.tar.gz
-        URL_HASH SHA256=e7c62ffe19009759821b4f0f8df7f2a6fb83784c3a9f1477d81f56d3ee723c88)
-    set(FTXUI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-    set(FTXUI_BUILD_DOCS OFF CACHE BOOL "" FORCE)
-    set(FTXUI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(ftxui)
-    add_executable(ccsds415-tui tui.cpp utf8.manifest)
-    target_link_libraries(ccsds415-tui PRIVATE ccsds415_run
-        ftxui::component ftxui::dom ftxui::screen)
-endif()
+add_executable(ccsds415 main.cpp run.cpp run.hpp scene.cpp cli.cpp report.cpp
+                        utf8.manifest)
+# doppler::console-static is the screen of --console. It brings
+# doppler::doppler-static along, which is all a program without one needs.
+target_link_libraries(ccsds415 PRIVATE doppler::console-static)
+# Windows warns of every getenv() without it.
+target_compile_definitions(ccsds415 PRIVATE _CRT_SECURE_NO_WARNINGS)

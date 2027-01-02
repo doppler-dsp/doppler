@@ -33,7 +33,8 @@
  * | `carrier`          | the nominal carrier it was made for, GHz           |
  *
  * A value there is none of is sent as `null`. A receiver made without a frame
- * has `null` for `passed` and `failed`, and no `frame` names.
+ * has `null` for `passed`, `failed` and `frame` itself, so a reader can tell
+ * it from a program that knows no frames.
  */
 #ifndef DP_LIVE_ASYNC_DSSS_H
 #define DP_LIVE_ASYNC_DSSS_H

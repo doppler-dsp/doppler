@@ -17,3 +17,9 @@ target_link_libraries(app PRIVATE doppler::stream)
 # shared libraries resolve each other (see stream_only.c).
 add_executable(app_stream_only stream_only.c)
 target_link_libraries(app_stream_only PRIVATE doppler::stream)
+
+# The same for the console's two forms. Each brings the core along.
+add_executable(app_console console_only.c)
+target_link_libraries(app_console PRIVATE doppler::console)
+add_executable(app_console_static console_only.c)
+target_link_libraries(app_console_static PRIVATE doppler::console-static)

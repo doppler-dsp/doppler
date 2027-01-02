@@ -114,7 +114,7 @@ At every call it reads the C/N0, counts the frames and takes the last one, so th
 
 
 
-A value there is none of is sent as `null`. A receiver made without a frame has `null` for `passed` and `failed`, and no `frame` names. 
+A value there is none of is sent as `null`. A receiver made without a frame has `null` for `passed`, `failed` and `frame` itself, so a reader can tell it from a program that knows no frames. 
 
 
     

@@ -945,6 +945,9 @@ pull request.
 
 ## Show a running receiver to another program
 
+For a screen in the program's own terminal, see
+[A Screen for a Receiver Program](console.md). It uses the same calls.
+
 A C program can show what its receivers are doing while they run: lock, C/N0,
 Doppler, code phase, and the frames with their fields. Any other program on the
 machine reads that from a small file. After each push, one call keeps a

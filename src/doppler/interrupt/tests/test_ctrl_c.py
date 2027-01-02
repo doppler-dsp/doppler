@@ -273,6 +273,8 @@ SLEEPERS = {
     "native/src/wfm_reader/wfm_reader_core.c": "Reader.read_follow",
     "native/inc/doppler/dp_parallel.h": "no case: workers, which compute",
     "native/src/interrupt/interrupt_host.c": "F32Buffer.wait",
+    "native/src/console/console_core.c": "no case: test_console_core.c",
+    "native/src/console/console_term.c": "no case: test_console_core.c",
     "native/src/dp_interrupt.c": "no case: a closing console's last wait",
     "native/src/dp_tlm_capture/dp_tlm_capture_core.c": "no case: its disk",
     "native/src/wfm_writer/wfm_writer_core.c": "Writer.write",

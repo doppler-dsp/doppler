@@ -12,14 +12,20 @@ namespace
 constexpr int    SPC          = 2;    // samples a chip the scene is made at
 constexpr size_t CHUNK        = 2048; // samples a chunk, as made
 constexpr size_t FRAME_OCTETS = 256;  // of data in each frame
+constexpr double HOUR_S       = 3600.0;
 
 } // namespace
 
 // One frame after another, the Doppler drifting through zero half-way; then
-// the converter to the capture's rate.
+// the converter to the capture's rate. Without an end, the Doppler stays what
+// it is, for it would drift out of the link's range; and the signal is an hour
+// long and comes again, with the lead-in's noise between, because its data is
+// kept in memory.
 Scene::Scene (const Options &o, double fc, std::vector<uint8_t> &code)
-    : start_hz (-rate_hz_s * o.seconds / 2.0)
+    : rate_hz_s (o.continuous ? 0.0 : DP_CCSDS_415_R_ENV_HZ_S),
+      start_hz (-DP_CCSDS_415_R_ENV_HZ_S * o.seconds / 2.0)
 {
+  const double               length = o.continuous ? HOUR_S : o.seconds;
   const double               sym   = DP_CCSDS_415_SYM_TEST;
   const dp_ccsds_415_scene_t point = dp_ccsds_415_scene (
       fc, SPC, start_hz, DP_CCSDS_415_FS);
@@ -47,17 +53,17 @@ Scene::Scene (const Options &o, double fc, std::vector<uint8_t> &code)
   // For every frame that starts in the run, and one more: the scene never
   // ends before the run does.
   signal.data.len   = 8 * FRAME_OCTETS
-                      * (2 + static_cast<size_t> (o.seconds * sym) / period_);
+                      * (2 + static_cast<size_t> (length * sym) / period_);
   signal.carrier_hz = fc;
   signal.doppler    = point.start_ppm;
-  signal.doppler_rate = point.rate_ppm_s;
+  signal.doppler_rate = o.continuous ? 0.0 : point.rate_ppm_s;
 
   dp_wfm_segment_t segment = {};
   segment.sources          = &signal;
   segment.n_sources        = 1;
   segment.fs               = fs;
   segment.delay_samples    = static_cast<size_t> (LEAD_IN_S * fs);
-  scene_     = DP_OWN (wfm_compose, create_why) (&segment, 1, 0, 0);
+  scene_     = DP_OWN (wfm_compose, create_why) (&segment, 1, 0, o.continuous);
   converter_ = DP_OWN (RateConverter, create) (point.ratio, 0);
   raw_.resize (CHUNK);
   most_ = dp_RateConverter_execute_max_out (converter_.get (), CHUNK);

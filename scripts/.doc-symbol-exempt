@@ -31,8 +31,4 @@ docs/design/io-termination.md dp_source_t
 docs/design/async-dsss-receiver-measurements.md DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER
 # Steps 2 and 5 of the page's own order of work (#4303), not built yet. Each
 # line goes with the step that builds its name.
-docs/design/live-view.md dp_console_start
-docs/design/live-view.md dp_console_stop
-docs/design/live-view.md dp_console_t
-docs/design/live-view.md dp_console_wait
 docs/design/live-view.md dp_mpsk_receiver_live

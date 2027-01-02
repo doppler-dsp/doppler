@@ -48,6 +48,7 @@ foreach(_ex async_dsss_pool_demo async_dsss_receiver_lifecycle async_dsss_own_li
     set_target_properties(${_ex} PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 endforeach()
+target_link_libraries(async_dsss_pool_demo PRIVATE doppler_console_static)
 if(DP_WITH_STREAM)
     foreach(_ex transmitter receiver pipeline_demo spectrum_analyzer
                 graceful_shutdown_demo spool_follow_demo

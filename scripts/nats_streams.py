@@ -56,9 +56,10 @@ names, not counts, so a queue that was already there is not this run's.
   own finalizer deletes meanwhile is not counted; one the neighbor keeps
   longer is, and the failure says that another run can be the cause.
 
-`--delete` is prefix-guarded: anything not named `DP_WORK_*` is reported
-and left alone, so a stream belonging to something else on a shared
-broker cannot be removed by accident.
+`--delete` is guarded by name: anything but a `DP_WORK_*` stream and the
+`DP_KEEP` that `--around` leaves is reported and left alone, so a stream
+belonging to something else on a shared broker cannot be removed by
+accident.
 
 The guard is about WHAT, not WHERE. Against the broker a parallel test
 suite shares, `--delete` removes every other worker's work queue in the

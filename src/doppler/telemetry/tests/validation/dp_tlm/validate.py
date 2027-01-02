@@ -146,6 +146,40 @@ def characterise(d) -> None:
         "a probe beside it that keeps every event. The second event is "
         "silent for a quarter of the run, which leaves its windows empty."
     )
+    R.md()
+    R.md("### 2.5 The first value on or after a multiple, and a state")
+    R.md()
+    R.table(
+        [
+            "blocks",
+            "event",
+            "events",
+            "worked out",
+            "records on `next`",
+            "wrong",
+            "records of the state",
+            "wrong",
+        ],
+        [
+            [
+                _cut(r),
+                f"every {'2,750' if r['event'] == 'epoch' else '3,701'}",
+                f"{r['events']:,.0f}",
+                f"{r['worked_out']:,.0f}",
+                f"{r['next']:,.0f}",
+                f"{r['next_wrong']:.0f}",
+                f"{r['state']:.0f}",
+                f"{r['state_wrong']:.0f}",
+            ]
+            for r in d["asked"]
+        ],
+    )
+    R.md(
+        "The same two events, and an object that asks before each one whether "
+        "it is wanted (`dp_tlm_event_due()`) and passes NaN where it is not. "
+        "Both probes are held against a second context that has every event. "
+        "A state has a record for each change and one on the last sample."
+    )
 
 
 def measure_parts() -> list[dict]:
@@ -175,7 +209,7 @@ def measure_parts() -> list[dict]:
 
 def characterise_parts(rows) -> None:
     R.md()
-    R.md("### 2.5 The objects that place their events")
+    R.md("### 2.6 The objects that place their events")
     R.md()
     R.table(
         [
@@ -207,81 +241,143 @@ def characterise_parts(rows) -> None:
     )
 
 
+def measure_flags() -> list[dict]:
+    """What each object's flags wrote, against the same at every event."""
+    return [
+        {
+            "object": name,
+            "flag": flag.removeprefix("p."),
+            "events": int(every.size),
+            "records": int(got.size),
+            "wrong": _placed.flags_wrong(got, every),
+        }
+        for name, (signal, make) in _placed.FLAGGED.items()
+        for flag, (got, every) in _placed.flags(make, signal()).items()
+    ]
+
+
+def characterise_flags(rows) -> None:
+    R.md()
+    R.md(
+        "The flags and states of these objects, and of an "
+        "`AsyncDsssReceiver` over its parts, as attached and with their "
+        "decimation set to 1:"
+    )
+    R.md()
+    R.table(
+        ["object", "flag", "events", "records as attached", "wrong"],
+        [
+            [
+                r["object"],
+                f"`{r['flag']}`",
+                f"{r['events']:,}",
+                str(r["records"]),
+                str(r["wrong"]),
+            ]
+            for r in rows
+        ],
+    )
+    R.md(
+        "As attached a flag has its first value and each change, on the "
+        "sample it has at every event."
+    )
+
+
 def characterise_cost() -> None:
     R.md()
-    R.md("### 2.6 What watching costs")
+    R.md("### 2.7 What watching costs")
     R.md()
     R.table(
         [
             "object",
-            "samples a symbol",
-            "unwatched before",
-            "unwatched",
             "every event",
-            "every 10th",
-            "cadence of 10,000",
+            "`last`, 10,000",
+            "`next`, 10,000",
+            "`next`, 1.1 M",
         ],
         [
-            ["`SymbolSync`", "4", "177.5", "178.7", "138.7", "169.4", "174.9"],
-            ["`SymbolSync`", "8", "336.0", "332.6", "261.9", "315.1", "326.5"],
-            ["`RateSync`", "4", "66.8", "64.6", "55.6", "62.5", "62.4"],
-            ["`MpskReceiver`", "8", "41.7", "42.0", "37.7", "40.5", "40.6"],
+            [
+                "`SymbolSync`, 4 a symbol",
+                "18.4 to 21.6",
+                "3.8 to 8.4",
+                "0.0 to 0.1",
+                "0.0 to 0.1",
+            ],
+            [
+                "`SymbolSync`, 8 a symbol",
+                "12.8 to 21.6",
+                "3.2 to 5.8",
+                "0.1 to 0.2",
+                "0.0",
+            ],
+            [
+                "`RateSync`",
+                "19.1 to 22.5",
+                "3.8 to 5.2",
+                "0.0 to 0.5",
+                "0.0 to 0.1",
+            ],
+            [
+                "`MpskReceiver`",
+                "12.2 to 14.9",
+                "4.2 to 9.4",
+                "0.1 to 0.8",
+                "0.0 to 0.7",
+            ],
             [
                 "`MpskReceiverR`, real input",
-                "16",
-                "65.4",
-                "64.6",
-                "59.2",
-                "63.6",
-                "64.2",
+                "11.3 to 13.6",
+                "2.4 to 7.0",
+                "0.2 to 0.5",
+                "0.1 to 0.2",
             ],
             [
                 "`Costas`",
-                "124",
-                "773.8",
-                "1125.5",
-                "1040.3",
-                "1091.1",
-                "1108.2",
+                "5.5 to 10.2",
+                "2.2 to 5.0",
+                "0.5 to 0.9",
+                "0.0 to 0.1",
             ],
-            ["`Dll`", "124", "622.9", "620.7", "593.1", "609.5", "614.3"],
+            ["`Dll`", "6.0 to 7.2", "2.5 to 3.2", "0.6 to 0.7", "0.0 to 0.1"],
             [
                 "`Despreader`",
-                "124",
-                "184.6",
-                "184.6",
-                "180.2",
-                "184.0",
-                "184.9",
+                "3.2 to 4.2",
+                "1.3 to 2.1",
+                "0.5 to 0.8",
+                "0.0 to 0.1",
             ],
             [
                 "`AsyncDsssReceiver`, 415.1-B-1 at 2.2 GHz",
-                "3,667",
-                "—",
-                "576.7",
-                "522.8",
-                "547.4",
-                "537.0",
+                "8.1 to 11.4",
+                "7.0 to 10.9",
+                "5.2 to 7.1",
+                "1.8 to 2.6",
             ],
             [
                 "`AsyncDsssReceiver`, 415.1-B-1 at 2.8 GHz",
-                "3,667",
-                "—",
-                "565.3",
-                "506.3",
-                "532.3",
-                "520.1",
+                "9.2 to 12.6",
+                "8.0 to 12.1",
+                "5.4 to 7.3",
+                "2.0 to 3.0",
+            ],
+            [
+                "`AsyncDsssPool`, one receiver, 415.1-B-1 at 2.8 GHz",
+                "9.3 to 12.1",
+                "7.8 to 11.5",
+                "5.5 to 7.5",
+                "2.0 to 3.0",
             ],
         ],
     )
     R.md(
-        "Input MSa/s, quoted and not measured by this run: a time depends on "
-        "the machine. One x86-64 machine's, with every probe attached and the "
-        "records read after each block of 65,536, the better of two runs. "
-        "`validate_dp_tlm_cost` prints them, from "
-        "`native/validation/dp_tlm_cost.c`. *Before* is the same program "
-        "built against `ccd16e046`, which gave a record its block's index; "
-        "the receiver has none."
+        "Percent fewer input samples a second, quoted and not measured by "
+        "this run: a time depends on the machine. Every probe is attached "
+        "and the records are read after each block of 65,536. The ranges "
+        "are over GCC and Clang, portable and native, on one core of an AMD "
+        "Ryzen AI 9 465; each figure is the median of eight links with the "
+        "library's parts in another order. "
+        "`build/native/validation/validate_dp_tlm_cost` prints the figures "
+        "of a build, from `native/validation/dp_tlm_cost.c`."
     )
 
 
@@ -315,7 +411,7 @@ def review() -> None:
     R.find(
         "the_object_places_the_event",
         "BY DESIGN",
-        "Telemetry carries the place an object gives it. §2.5 measures the "
+        "Telemetry carries the place an object gives it. §2.6 measures the "
         "objects that give one; the others report on their block.",
     )
 
@@ -373,6 +469,20 @@ def limits(d) -> None:
             f"a cadence, {r['event']}s, {r['sampler']}: each window is what "
             "its events say, in any blocks, and one without events is empty",
         )
+    for r in d["asked"]:
+        R.limit(
+            r["next"] > 100
+            and r["next_wrong"] == 0
+            and r["worked_out"] == r["next"] < r["events"] / 2
+            and r["dropped"] == 0,
+            f"blocks {_cut(r)}, {r['event']}s: `next` is the first value on "
+            "or after each multiple, and no other event is worked out",
+        )
+        R.limit(
+            r["state"] > 10 and r["state_wrong"] == 0,
+            f"blocks {_cut(r)}, {r['event']}s: a state has a record for each "
+            "change, on its sample, and one at the end",
+        )
     for r in d["parts"]:
         R.limit(
             r["records"] > 100
@@ -382,11 +492,23 @@ def limits(d) -> None:
             f"{r['part']}: a record is on the sample that brought it, in any "
             "blocks",
         )
+    for name in _placed.FLAGGED:
+        rows = [r for r in d["flags"] if r["object"] == name]
+        R.limit(
+            len(rows) > 0
+            and all(r["wrong"] == 0 and r["records"] > 0 for r in rows)
+            and max(r["records"] for r in rows) > 1
+            and sum(r["records"] for r in rows)
+            < sum(r["events"] for r in rows) / 2,
+            f"{name}: a flag is recorded at its first value and at each "
+            "change, not at every event",
+        )
 
 
 def build(write: bool = True) -> Report:
     d = harness_blocks(HARNESS, "dp_tlm", ROOT, ("--check", "--emit"))
     d["parts"] = measure_parts()
+    d["flags"] = measure_flags()
     R.md("# Telemetry — certification evidence")
     R.md()
     R.md("## 1. The object")
@@ -436,7 +558,7 @@ def build(write: bool = True) -> Report:
             [
                 "C8",
                 "a part on its owner's enable reports at the owner's sample",
-                "§2.5's C tests",
+                "§2.6's C tests",
             ],
             ["C9", "`dp_tlm_hold()` enlarges a lossless ring", "C test"],
             [
@@ -469,7 +591,7 @@ def build(write: bool = True) -> Report:
                 "`SymbolSync`, `MpskReceiver`, `Correlator`, "
                 "`CarrierAcquisition` and `Despreader`: a record's `n` is "
                 "the input sample of its event, whatever the blocks",
-                "§2.5, each one's C test",
+                "§2.6, each one's C test",
             ],
             [
                 "C16",
@@ -484,10 +606,32 @@ def build(write: bool = True) -> Report:
                 "every probe (`DP_TLM_MAX_PROBES`, `DP_TLM_MAX_ENABLES`)",
                 "C test, `_test_telemetry_the_largest_pool_fits`",
             ],
+            [
+                "C18",
+                "`next` records the first value on or after each multiple, "
+                "and `dp_tlm_event_due()` says before an event that nobody "
+                "wants it",
+                "§2.5, C test",
+            ],
+            [
+                "C19",
+                "a probe registered by `dp_tlm_probe_state()` has a record "
+                "when it changes, whatever its decimation, and at a flush",
+                "§2.5, C test",
+            ],
+            [
+                "C20",
+                "in the headers of `Dll`, `Costas`, `CarrierNda`, "
+                "`RateSync`, `SymbolSync`, `MpskReceiver`, `Despreader` and "
+                "`AsyncDsssReceiver`: a flag is recorded when it changes, "
+                "not at every event",
+                "§2.6, Python test",
+            ],
         ],
     )
     characterise(d)
     characterise_parts(d["parts"])
+    characterise_flags(d["flags"])
     characterise_cost()
     if write:
         (HERE / "data").mkdir(exist_ok=True)
@@ -512,15 +656,18 @@ def build(write: bool = True) -> Report:
             "after the gap is enough.",
             "**Probes of different events share the rows of one cadence**, "
             "and each cell is what its sampler says of the window (§2.4).",
+            "**Telemetry on `next` has nothing worked out that nobody reads, "
+            "and a state's record says when it changed** (§2.5).",
             "**Nine objects place their own events**, on the sample and in "
-            "any blocks (§2.5).",
+            "any blocks (§2.6).",
             "**A probe on the block enable is only as fine as its block** "
             f"({R.ref('block_probes_are_coarse')}).",
         ],
     )
     R.summary(
         "\n- Measurements: `data/placing.csv`, `data/jumps.csv`, "
-        "`data/thinning.csv`, `data/cadence.csv`, `data/parts.csv`"
+        "`data/thinning.csv`, `data/cadence.csv`, "
+        "`data/asked.csv`, `data/parts.csv`, `data/flags.csv`"
     )
     if write:
         R.emit(HERE / "results.md")

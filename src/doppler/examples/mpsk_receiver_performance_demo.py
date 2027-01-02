@@ -389,19 +389,17 @@ def demod(x, g, real, telemetry=True):
     if telemetry:
         tlm = Telemetry(1 << 22)
         rx.set_telemetry(tlm, "rx")
+        for flag in ("rx.sync.locked", "rx.car.locked"):
+            tlm.set_decim(flag, 1)  # every symbol, not only its changes
     t0 = time.perf_counter()
     y = rx.steps(x)
     dt = time.perf_counter() - t0
     probes = {}
     if tlm is not None:
         rec = tlm.read()
-        names = tlm.probe_names
-        probes = {
-            k.removeprefix("rx."): rec[rec["probe"] == pid]["value"].astype(
-                float
-            )
-            for k, pid in names.items()
-        }
+        for k, pid in tlm.probe_names.items():
+            v = rec["value"][rec["probe"] == pid]
+            probes[k.removeprefix("rx.")] = v.astype(float)
         rx.set_telemetry(None, "rx")
     return y, probes, dt
 

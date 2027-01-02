@@ -305,6 +305,8 @@ def run(x, m: int, *, n: int = N_ARM, bn: float = BN, decim: int = 0):
         size = 1 << max(12, int(np.ceil(np.log2(max(want, 2)))) + 1)
         tlm = Telemetry(size)
         c.set_telemetry(tlm, "car", decim)
+        # The flag beside its statistic, not only its changes.
+        tlm.set_decim("car.locked", decim)
     y = np.asarray(c.steps(x))
     return c, y, (tlm.read_dict() if tlm is not None else {})
 
@@ -1715,7 +1717,8 @@ def characterise() -> Data:
         "300. Repeated here through the binding, 60 trials of 200 000 "
         "noise-only samples each, at four geometries — the two orders whose "
         "H0 spread §2.7 separates, each at the widest arm and at the "
-        "shipped one."
+        "shipped one. Every false lock counts, however short: `car.locked` "
+        "is recorded whenever it changes."
     )
     R.md()
     rows = []
@@ -1738,14 +1741,16 @@ def characterise() -> Data:
     )
     _worst = next(r for r in d.verify if r[0] == 2 and r[1] == 8)
     _dflt = [r for r in d.verify if r[1] == SPS // N_ARM]
+    _most = [max(r[2][i] for r in _dflt) for i in range(3)]
     R.md(
         f"**The failure reproduces, and it belongs to a geometry.** At "
         f"M = 2 with an 8-sample arm — the widest spread in §2.7 — "
         f"`n_up = 8` false-declares {_worst[2][0]}/60 and the count has to "
         f"reach 64 before the column is clean, exactly the shape "
         f"`carrier_nda_core.c` records. At the SHIPPED geometry "
-        f"({SPS // N_ARM}-sample arm) every count including 8 is clean at "
-        f"both orders. So the shipped `n_up = 64` is not over-provisioned: "
+        f"({SPS // N_ARM}-sample arm) the most at either order is "
+        f"{_most[0]}/60 at 8, {_most[1]}/60 at 16 and {_most[2]}/60 at 32. "
+        f"So the shipped `n_up = 64` is not over-provisioned: "
         f"it is what makes one verify count safe across the whole `n` axis "
         f"the constructor accepts, rather than only at the default. Raise "
         "it rather than lower it, as the header says "
@@ -1876,6 +1881,7 @@ def characterise() -> Data:
     rec = tlm.read_dict()
     d.life["probes"] = sorted(tlm.probe_names)
     d.life["records"] = {k: len(v) for k, v in rec.items()}
+    d.life["flag"] = rec["car.locked"].tolist()
 
     a = loop(4)
     a.steps(x[:4000])
@@ -2987,9 +2993,16 @@ def limits(d: Data) -> None:
         f"({', '.join(d.life['probes'])})",
     )
     R.limit(
-        set(d.life["records"].values()) == {4096 // 8},
-        f"emitted once per input sample and thinned by `decim` alone "
-        f"({4096 // 8} records per probe over 4096 samples at decim 8)",
+        {n for k, n in d.life["records"].items() if k != "car.locked"}
+        == {4096 // 8},
+        f"all but the flag emitted once per input sample and thinned by "
+        f"`decim` alone ({4096 // 8} records per probe over 4096 samples at "
+        f"decim 8)",
+    )
+    R.limit(
+        d.life["flag"] == [0.0, 1.0],
+        "and the flag, `car.locked`, written when it changes, whatever "
+        "`decim` is: twice on a tone, unlocked and then locked",
     )
     R.limit(
         d.life["resume"],

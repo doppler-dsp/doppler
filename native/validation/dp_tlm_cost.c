@@ -3,9 +3,13 @@
  * @brief What watching an object costs, in input samples a second.
  *
  * Every tracking object that reports, on a block of 65,536 samples, with all
- * its probes attached: unwatched, thinned by a count, and on a cadence. The
- * ring is read after each block and that is in the time. The settings take
- * turns, pass by pass, and a figure is the fastest pass.
+ * its probes attached: unwatched, with every event, and on a cadence. The ring
+ * is read after each block and that is in the time. The settings take turns,
+ * and each pass starts with the next of them, so that none always runs behind
+ * the same one. Every 50 passes the objects are made anew, elsewhere in
+ * memory. A cell is how much fewer samples a second the object takes
+ * than unwatched: by the median pass, and by the fastest. The control is a
+ * second unwatched object. What is not past it is no difference.
  *
  * It uses no call that a release before the block of events lacks, so the
  * same file built against an older tree gives the figures to compare with.
@@ -14,6 +18,7 @@
  *   validate_dp_tlm_cost --check    two passes, and what they must not change:
  *                                   the output of an object that is watched
  */
+#include "doppler/async_dsss_pool/async_dsss_pool_core.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/awgn/awgn_core.h"
 #include "doppler/ccsds/ccsds_415.h"
@@ -243,6 +248,71 @@ on_hi_make (void)
   return tuned_make (DP_CCSDS_415_FC_HI);
 }
 
+/* The same signal through a pool of one receiver on one worker, which finds it
+   by its own search. That is its dearest case: an idle receiver more, or a
+   search that runs, is work that telemetry adds nothing to. */
+typedef struct
+{
+  dp_async_dsss_pool_state_t *pool;
+  size_t                      at;
+} pooled_t;
+
+static int
+on_pool_attach (void *o, dp_tlm_t *t, uint32_t decim)
+{
+  return dp_async_dsss_pool_set_telemetry (((pooled_t *)o)->pool, t, "o",
+                                           decim);
+}
+/* A pool works in groups of code periods, so a pass is as many whole ones as a
+   block holds: with blocks of N some passes would have one group more. */
+static size_t
+pool_pass (void)
+{
+  const double group = DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN * DP_CCSDS_415_SF
+                       * DP_CCSDS_415_FS
+                       / dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_HI);
+  return (size_t)lround (floor (N / group) * group);
+}
+static size_t
+on_pool_steps (void *o)
+{
+  pooled_t    *u = o;
+  const size_t n = pool_pass ();
+  (void)dp_async_dsss_pool_push (u->pool, air + u->at, n);
+  u->at = (u->at + n) % air_n;
+  return dp_async_dsss_pool_symbols (u->pool, 0, out, N);
+}
+static void
+on_pool_destroy (void *o)
+{
+  dp_async_dsss_pool_destroy (((pooled_t *)o)->pool);
+  free (o);
+}
+static void *
+on_pool_make (void)
+{
+  if (!air_make (DP_CCSDS_415_FC_HI))
+    return NULL;
+  pooled_t *u = calloc (1, sizeof *u);
+  if (!u)
+    return NULL;
+  u->pool = dp_s415_build_pool (gold, 1, DP_CCSDS_415_FC_HI, 0.0, true,
+                                DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST, 1,
+                                dp_ccsds_415_frame_default (), NULL);
+  if (!u->pool)
+    return NULL;
+  /* 6 s of signal at most to find it, then as long as the receiver had. */
+  for (int k = 0; k < 1000; k++)
+    {
+      (void)on_pool_steps (u);
+      if (dp_async_dsss_pool_status (u->pool, 0).locked)
+        break;
+    }
+  for (int k = 0; k < 90; k++)
+    (void)on_pool_steps (u);
+  return dp_async_dsss_pool_status (u->pool, 0).locked ? u : NULL;
+}
+
 typedef struct
 {
   const char *name;
@@ -251,6 +321,7 @@ typedef struct
   int (*attach) (void *, dp_tlm_t *, uint32_t);
   size_t (*steps) (void *);
   void (*destroy) (void *);
+  size_t (*pass) (void); /* samples a pass; NULL: N */
 } object_t;
 
 #define ROW(name, text, sps)                                                  \
@@ -259,7 +330,8 @@ typedef struct
     on_##name##_make,                                                         \
     on_##name##_attach,                                                       \
     on_##name##_steps,                                                        \
-    on_##name##_destroy }
+    on_##name##_destroy,                                                      \
+    NULL }
 
 static const object_t objects[] = {
   ROW (sym4, "SymbolSync, 4 a symbol", 4),
@@ -267,14 +339,16 @@ static const object_t objects[] = {
   ROW (rate, "RateSync, 4 a symbol", 4),
   ROW (rx, "MpskReceiver, 8 a symbol", 8),
   { "MpskReceiverR, 16 a symbol", 16, on_real_make, on_rx_attach,
-    on_real_steps, on_rx_destroy },
+    on_real_steps, on_rx_destroy, NULL },
   ROW (cos, "Costas, 124 a symbol", SF *CHIP),
   ROW (dl, "Dll, 124 a period", SF *CHIP),
   ROW (desp, "Despreader, 124 a period", SF *CHIP),
   { "415.1 receiver, 2.2 GHz", SF * CHIP, on_lo_make, on_adr_attach,
-    on_adr_steps, on_adr_destroy },
+    on_adr_steps, on_adr_destroy, NULL },
   { "415.1 receiver, 2.8 GHz", SF * CHIP, on_hi_make, on_adr_attach,
-    on_adr_steps, on_adr_destroy },
+    on_adr_steps, on_adr_destroy, NULL },
+  { "415.1 pool of 1, 2.8 GHz", SF * CHIP, on_pool_make, on_pool_attach,
+    on_pool_steps, on_pool_destroy, pool_pass },
 };
 
 static const struct
@@ -284,15 +358,25 @@ static const struct
   uint64_t    cadence; /* 0: thinned by decim alone */
   const char *sampler;
 } settings[] = {
-  { "unwatched", 0, 0, NULL },       { "decim 1", 1, 0, NULL },
-  { "decim 10", 10, 0, NULL },       { "decim 100", 100, 0, NULL },
-  { "cad 1,000", 1, 1000, "last" },  { "cad 10,000", 1, 10000, "last" },
-  { "10,000 max", 1, 10000, "max" },
+  { "unwatched", 0, 0, NULL },           { "control", 0, 0, NULL },
+  { "every event", 1, 0, NULL },         { "last, 10,000", 1, 10000, "last" },
+  { "last, 1.1 M", 1, 1100000, "last" }, { "next, 10,000", 1, 10000, "next" },
+  { "next, 1.1 M", 1, 1100000, "next" },
 };
 enum
 {
-  SETTINGS = sizeof settings / sizeof settings[0]
+  SETTINGS = sizeof settings / sizeof settings[0],
+  PASSES   = 1200,
+  SET      = 50 /* passes of one set of objects */
 };
+static double took[SETTINGS][PASSES];
+
+static int
+by_time (const void *a, const void *b)
+{
+  const double d = *(const double *)a - *(const double *)b;
+  return (d > 0.0) - (d < 0.0);
+}
 
 /* BPSK at `sps`, spread by the code where a period is a symbol. */
 static void
@@ -310,52 +394,77 @@ make_input (unsigned sps)
     }
 }
 
-static int
-measure (const object_t *ob, int passes)
+/* One set of objects, a pass of each setting in turn from the one that
+ * `first` names on. Where an object lies in memory is worth several percent
+ * to some of them, so a set lies elsewhere: behind a hole of a random size.
+ * The contexts @p t stay, or each ring's first use would be in the time. */
+static void
+measure_set (const object_t *ob, dp_tlm_t **t, int first, int passes,
+             uint32_t *rng, size_t *records)
 {
-  void     *o[SETTINGS];
-  dp_tlm_t *t[SETTINGS];
-  double    best[SETTINGS];
-  size_t    records[SETTINGS] = { 0 };
-  make_input (ob->sps);
-  for (int s = 0; s < SETTINGS; s++)
+  void        *o[SETTINGS], *hole[SETTINGS];
+  const size_t length = ob->pass ? ob->pass () : N;
+  for (int k = 0; k < SETTINGS; k++)
     {
-      best[s] = INFINITY;
-      o[s]    = ob->make ();
-      t[s]    = dp_tlm_create (RING);
-      DP_REQUIRE (o[s] != NULL && t[s] != NULL);
+      const int s = (first + k) % SETTINGS;
+      hole[s]     = malloc (64 + dp_xs32 (rng) % 8192);
+      o[s]        = ob->make ();
+      DP_REQUIRE_EXIT (hole[s] && o[s], "%s", ob->name);
       if (settings[s].decim)
-        DP_REQUIRE (ob->attach (o[s], t[s], settings[s].decim) == DP_OK);
+        DP_CHECK (ob->attach (o[s], t[s], settings[s].decim) == DP_OK);
       if (settings[s].cadence)
-        DP_REQUIRE (dp_tlm_set_cadence (t[s], "o", settings[s].cadence,
-                                        settings[s].sampler)
-                    == DP_OK);
+        DP_CHECK (dp_tlm_set_cadence (t[s], "o", settings[s].cadence,
+                                      settings[s].sampler)
+                  == DP_OK);
     }
   for (int p = 0; p < passes; p++)
-    for (int s = 0; s < SETTINGS; s++)
+    for (int k = 0; k < SETTINGS; k++)
       {
+        const int      s   = (first + p + k) % SETTINGS;
         size_t         got = 0;
         const uint64_t t0  = jm_bench_now_ns ();
-        dp_tlm_set_now (t[s], (uint64_t)p * N);
+        dp_tlm_set_now (t[s], (uint64_t)(first + p) * length);
         const size_t n = ob->steps (o[s]);
         if (settings[s].decim)
           got = dp_tlm_read (t[s], 0, rec, RING);
-        const double took = jm_bench_elapsed_sec (t0, jm_bench_now_ns ());
-        best[s]           = took < best[s] ? took : best[s];
+        took[s][first + p] = jm_bench_elapsed_sec (t0, jm_bench_now_ns ());
         records[s] += got;
         /* Watching changes no bit of the output. */
-        if (s == 0)
+        if (k == 0)
           memcpy (ref, out, sizeof ref);
         DP_CHECK (n > 0 && memcmp (out, ref, n * sizeof *out) == 0);
       }
+  for (int s = 0; s < SETTINGS; s++)
+    {
+      ob->destroy (o[s]);
+      free (hole[s]);
+    }
+}
+
+static int
+measure (const object_t *ob, int passes)
+{
+  size_t    records[SETTINGS] = { 0 };
+  uint32_t  rng               = 4309u;
+  dp_tlm_t *t[SETTINGS];
+  for (int s = 0; s < SETTINGS; s++)
+    DP_REQUIRE ((t[s] = dp_tlm_create (RING)) != NULL);
+  make_input (ob->sps);
+  for (int p = 0; p < passes; p += SET)
+    measure_set (ob, t, p, passes - p < SET ? passes - p : SET, &rng, records);
   printf ("| %-26s |", ob->name);
   for (int s = 0; s < SETTINGS; s++)
     {
       DP_CHECK ((records[s] > 0) == (settings[s].decim != 0));
       DP_CHECK (dp_tlm_dropped (t[s]) == 0);
-      printf (" %10.1f |", N / best[s] / 1e6);
-      ob->destroy (o[s]);
       dp_tlm_destroy (t[s]);
+      qsort (took[s], (size_t)passes, sizeof took[s][0], by_time);
+      const double med = took[s][passes / 2], best = took[s][0];
+      if (s == 0)
+        printf (" %13.1f |", (double)(ob->pass ? ob->pass () : N) / med / 1e6);
+      else
+        printf (" %5.1f / %5.1f |", 100.0 * (1.0 - took[0][passes / 2] / med),
+                100.0 * (1.0 - took[0][0] / best));
     }
   puts ("");
   return 0;
@@ -368,13 +477,14 @@ main (int argc, char **argv)
   uint32_t  rng   = 7u;
   for (size_t i = 0; i < SF; i++)
     code[i] = dp_bit (&rng) > 0.0;
-  printf ("Input MSa/s, blocks of %u, every probe, ring read after each "
+  printf ("Input MSa/s unwatched, then percent fewer by the median / the "
+          "fastest pass;\nblocks of %u, every probe, ring read after each "
           "block\n\n| %-26s |",
           N, "object");
   for (int s = 0; s < SETTINGS; s++)
-    printf (" %10s |", settings[s].name);
+    printf (" %13s |", settings[s].name);
   puts ("");
   for (size_t i = 0; i < sizeof objects / sizeof objects[0]; i++)
-    DP_REQUIRE (measure (&objects[i], check ? 2 : 400) == 0);
+    DP_REQUIRE (measure (&objects[i], check ? 2 : PASSES) == 0);
   DP_TEST_END ("validate_dp_tlm_cost");
 }

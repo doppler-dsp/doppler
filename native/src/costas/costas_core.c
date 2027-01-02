@@ -134,7 +134,7 @@ dp_costas_set_telemetry_on (dp_costas_state_t *state, dp_tlm_t *tlm,
   int id_lock   = dp_tlm_probe_on (tlm, name[0], decim, en);
   int id_e      = dp_tlm_probe_on (tlm, name[1], decim, en);
   int id_freq   = dp_tlm_probe_on (tlm, name[2], decim, en);
-  int id_locked = dp_tlm_probe_on (tlm, name[3], decim, en);
+  int id_locked = dp_tlm_probe_state (tlm, name[3], en);
   int id_nco    = dp_tlm_probe_on (tlm, name[4], decim, en);
   int id_frate  = dp_tlm_probe_on (tlm, name[5], decim, en);
   int id_order  = dp_tlm_probe_on (tlm, name[6], decim, en);
@@ -186,7 +186,7 @@ static void
 costas_tlm (const dp_costas_state_t *s, costas_rows_t *r, size_t n)
 {
   int32_t id[DP_COSTAS_TLM_COLS];
-  if (!s->tlm.ctx)
+  if (!s->tlm.ctx || !n)
     return;
   dp_costas_tlm_cols (s, id, r->v[0], DP_COSTAS_TLM_COLS, n);
   dp_tlm_events (s->tlm.ctx, &s->tlm.symbol, id, DP_COSTAS_TLM_COLS, r->at,
@@ -276,6 +276,13 @@ dp_costas_steps_max_out (dp_costas_state_t *state)
   return 0; /* one symbol per tsamps >= 1 inputs, so symbols <= inputs */
 }
 
+/* dp_tlm_want()'s: the one flag. */
+JM_FORCEINLINE static unsigned
+costas_flags (const dp_costas_state_t *s)
+{
+  return s->lock.locked != 0;
+}
+
 /* The samples from x[*at] on, until the block ends or the rows are full;
    returns the rows. No probe in it and nothing that asks for one: with
    telemetry attached or not, the same machine code runs, and no call in the
@@ -289,7 +296,7 @@ dp_costas_steps_max_out (dp_costas_state_t *state)
 DP_ONE_BODY static size_t
 costas_run (dp_costas_state_t *state, const float _Complex *x, size_t x_len,
             size_t *at, float _Complex *out, size_t max_out, size_t *n_out,
-            costas_rows_t *rows)
+            costas_rows_t *rows, dp_tlm_want_t *want)
 {
   size_t n       = *at;
   size_t emitted = *n_out;
@@ -316,9 +323,11 @@ costas_run (dp_costas_state_t *state, const float _Complex *x, size_t x_len,
         out[emitted++] = sum / (float)state->tsamps;
       state->acc   = 0.0f;
       state->acc_n = 0;
-      rows->at[r]  = n - 1;
+      if (!dp_tlm_wanted (want, n - 1, costas_flags (state)))
+        continue;
+      rows->at[r] = n - 1;
       dp_costas_tlm_row (state, rows->v[r]);
-      if (++r == DP_TLM_ROWS)
+      if (++r == want->rows)
         break;
     }
   *at    = n;
@@ -334,9 +343,15 @@ dp_costas_steps (dp_costas_state_t *state, const float _Complex *x,
   size_t        at = 0, emitted = 0;
   dp_tlm_event_take (state->tlm.ctx, &state->tlm.symbol, x_len);
   while (at < x_len)
-    costas_tlm (
-        state, &rows,
-        costas_run (state, x, x_len, &at, out, max_out, &emitted, &rows));
+    {
+      dp_tlm_want_t want
+          = dp_tlm_want (state->tlm.ctx, &state->tlm.symbol, at, x_len,
+                         &state->tlm.id_locked, 1, costas_flags (state));
+      costas_tlm (state, &rows,
+                  costas_run (state, x, x_len, &at, out, max_out, &emitted,
+                              &rows, &want));
+      dp_tlm_left (state->tlm.ctx, &state->tlm.symbol, &want);
+    }
   return emitted;
 }
 

@@ -283,7 +283,10 @@ dp_symsync_set_telemetry_on (dp_symsync_state_t *state, dp_tlm_t *tlm,
     return DP_ERR_INVALID; /* no room for the enable, or not one of tlm's */
   int32_t id[5];
   for (size_t i = 0; i < 5; i++)
-    if ((id[i] = dp_tlm_probe_on (tlm, name[i], decim, en)) < 0)
+    if ((id[i] = i == 4 /* locked */
+                     ? dp_tlm_probe_state (tlm, name[i], en)
+                     : dp_tlm_probe_on (tlm, name[i], decim, en))
+        < 0)
       return DP_ERR_INVALID; /* table full: attach fails whole */
   state->tlm.id_e      = id[0];
   state->tlm.id_freq   = id[1];
@@ -362,12 +365,19 @@ symsync_row (const dp_symsync_state_t *s, symsync_rows_t *r, size_t i,
   r->v[i][4] = s->lock.locked;
 }
 
+/* dp_tlm_want()'s: the one flag. */
+JM_FORCEINLINE static unsigned
+symsync_flags (const dp_symsync_state_t *s)
+{
+  return s->lock.locked != 0;
+}
+
 /* The rows of a stretch, as records. The loop control is what it steered the
    NCO's increment by, over the nominal one. */
 static void
 symsync_tlm (const dp_symsync_state_t *s, symsync_rows_t *r, size_t n)
 {
-  if (!s->tlm.ctx)
+  if (!s->tlm.ctx || !n)
     return;
   const int32_t id[5] = { s->tlm.id_e, s->tlm.id_freq, s->tlm.id_rate,
                           s->tlm.id_lock, s->tlm.id_locked };
@@ -404,7 +414,7 @@ dp_symsync_tlm_step (dp_symsync_state_t *s, int symbol)
 JM_FORCEINLINE static size_t
 symsync_run (dp_symsync_state_t *state, const float _Complex *x, size_t x_len,
              size_t *at, float _Complex *out, size_t max_out, size_t *n_out,
-             symsync_rows_t *rows, int ted)
+             symsync_rows_t *rows, dp_tlm_want_t *want, int ted)
 {
   size_t n       = *at;
   size_t emitted = *n_out;
@@ -415,8 +425,10 @@ symsync_run (dp_symsync_state_t *state, const float _Complex *x, size_t x_len,
       {
         if (emitted < max_out)
           out[emitted++] = y;
+        if (!dp_tlm_wanted (want, n - 1, symsync_flags (state)))
+          continue;
         symsync_row (state, rows, r, n - 1);
-        if (++r == DP_TLM_ROWS)
+        if (++r == want->rows)
           break;
       }
   *at    = n;
@@ -433,13 +445,17 @@ dp_symsync_steps (dp_symsync_state_t *state, const float _Complex *x,
   dp_tlm_event_take (state->tlm.ctx, &state->tlm.symbol, x_len);
   while (at < x_len)
     {
+      dp_tlm_want_t want
+          = dp_tlm_want (state->tlm.ctx, &state->tlm.symbol, at, x_len,
+                         &state->tlm.id_locked, 1, symsync_flags (state));
       const size_t r
           = state->ted == DP_SYMSYNC_TED_DTTL
                 ? symsync_run (state, x, x_len, &at, out, max_out, &emitted,
-                               &rows, DP_SYMSYNC_TED_DTTL)
+                               &rows, &want, DP_SYMSYNC_TED_DTTL)
                 : symsync_run (state, x, x_len, &at, out, max_out, &emitted,
-                               &rows, DP_SYMSYNC_TED_GARDNER);
+                               &rows, &want, DP_SYMSYNC_TED_GARDNER);
       symsync_tlm (state, &rows, r);
+      dp_tlm_left (state->tlm.ctx, &state->tlm.symbol, &want);
     }
   return emitted;
 }

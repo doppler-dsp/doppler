@@ -24,6 +24,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+/** Every state and flag reported at every event, as the other probes are: what
+ *  a test of places or of counts needs. After the attach, and it lasts. */
+static inline void
+dp_tlm_every_event (dp_tlm_t *t)
+{
+  for (uint32_t i = 0; i < t->n_probes; i++)
+    if (t->probes[i].kind == DP_TLM_KIND_STATE)
+      DP_CHECK (dp_tlm_set_decim (t, t->probes[i].name, 1) == DP_OK);
+}
+
 /** An object's calls. `attach` registers on enable `enable`. */
 typedef struct
 {
@@ -121,6 +131,60 @@ dp_tlm_place_same_ (const dp_tlm_rec_t *got, size_t n, const dp_tlm_rec_t *one,
   return same;
 }
 
+/** What of probe @p q's records in @p got is not what its sampler makes of
+ *  @p raw, the records of probe @p p at every event, each @p off later: a
+ *  value's are the first at or after each multiple of @p slow, and there; a
+ *  state's (@p change) are its changes, and, after a flush, what it ended as.
+ *  Returns the records that differ, are missing or are extra, and in @p m how
+ *  many there are to be. */
+static inline size_t
+dp_tlm_place_unlike_ (const dp_tlm_rec_t *raw, size_t n_raw, int p,
+                      uint64_t off, const dp_tlm_rec_t *got, size_t n, int q,
+                      int change, uint64_t slow, float tol, size_t *m)
+{
+  size_t              j = 0, wrong = 0;
+  uint64_t            due = 0, end = 0;
+  const dp_tlm_rec_t *was = NULL;
+  *m                      = 0;
+  for (size_t i = 0; i < n_raw; i++)
+    {
+      const dp_tlm_rec_t *r = &raw[i];
+      if ((int)r->probe != p)
+        continue;
+      end = r->n + off;
+      if (was
+          && (change ? !memcmp (&was->value, &r->value, sizeof r->value)
+                     : end - due < slow))
+        continue;
+      was = r;
+      due = change ? end : end - end % slow;
+      while (j < n && (int)got[j].probe != q)
+        j++;
+      ++*m;
+      if (j == n)
+        {
+          wrong++;
+          continue;
+        }
+      wrong += got[j].n != due
+               || (tol > 0.0f
+                       ? fabsf (got[j].value - r->value)
+                             > tol * (1.0f + fabsf (r->value))
+                       : memcmp (&got[j].value, &r->value, sizeof r->value)
+                             != 0);
+      j++;
+    }
+  int closed = !change;
+  for (; j < n; j++)
+    if ((int)got[j].probe == q)
+      {
+        wrong
+            += closed || !was || got[j].n < end || got[j].value != was->value;
+        closed = 1;
+      }
+  return wrong;
+}
+
 /* How many of the context's enables have fired, summed over their events. */
 static inline uint64_t
 dp_tlm_place_events_ (const dp_tlm_t *t)
@@ -163,6 +227,7 @@ dp_tlm_place_broken (const dp_tlm_place_ops_t *ops, void *o,
     {
       ops->get_state (o, b0);
       DP_TLM_PLACE_ (ops->attach (o, t, "p", DP_TLM_OWN) == DP_OK, "attach");
+      dp_tlm_every_event (t);
       size_t n1 = 0, n;
       for (size_t i = 0; !why && i < len; i++)
         {
@@ -246,6 +311,40 @@ dp_tlm_place_broken (const dp_tlm_place_ops_t *ops, void *o,
           }
       DP_TLM_PLACE_ (twice, "the input makes events for two full stretches");
 
+      /* Watched slowly: what the rule picks of every event, in blocks of
+         several lengths, so a wanted event lies anywhere in one. */
+      for (int f = 0; !why && f < 6; f++)
+        {
+          const size_t   cut[3] = { len, 97, 1 + len / 5 };
+          const uint64_t slow   = 1 + len / (f < 3 ? 7 : 31);
+          for (uint32_t p = 0; p < t->n_probes; p++)
+            DP_TLM_PLACE_ (
+                dp_tlm_set_cadence (
+                    t, t->probes[p].name, slow,
+                    t->probes[p].kind == DP_TLM_KIND_STATE ? "change" : "next")
+                    == DP_OK,
+                "a slow cadence is taken");
+          ops->reset (o);
+          dp_tlm_restate (t);
+          for (size_t at = 0, k = cut[f % 3]; at < len; at += k)
+            {
+              k = k < len - at ? k : len - at;
+              dp_tlm_set_now (t, at);
+              ops->steps (o, x + at, k);
+            }
+          n            = dp_tlm_read (t, 0, got, DP_TLM_PLACE_MAX);
+          size_t wrong = 0, m;
+          for (uint32_t p = 0; p < t->n_probes; p++)
+            wrong += dp_tlm_place_unlike_ (
+                one, n1, (int)p, 0, got, n, (int)p,
+                t->probes[p].kind == DP_TLM_KIND_STATE, slow, ops->tol, &m);
+          DP_TLM_PLACE_ (!wrong, "a slow watch is every event, sampled");
+        }
+      for (uint32_t p = 0; p < t->n_probes; p++)
+        if (t->probes[p].kind != DP_TLM_KIND_STATE)
+          (void)dp_tlm_set_cadence (t, t->probes[p].name, 0, NULL);
+      dp_tlm_every_event (t);
+
       /* A blob that is refused starts nothing over. */
       ((unsigned char *)b0)[0] ^= 0xffu;
       DP_TLM_PLACE_ (ops->set_state (o, b0) != DP_OK, "a bad blob is refused");
@@ -260,6 +359,7 @@ dp_tlm_place_broken (const dp_tlm_place_ops_t *ops, void *o,
 
       /* On the block's enable: the block's index. */
       DP_TLM_PLACE_ (ops->attach (o, t, "p", 0) == DP_OK, "attach on 0");
+      dp_tlm_every_event (t);
       ops->reset (o);
       dp_tlm_set_now (t, 900);
       ops->steps (o, x, len);

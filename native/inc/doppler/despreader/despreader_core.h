@@ -509,6 +509,8 @@ extern "C"
    * completed the period, whatever blocks the input came in: both loops'
    * probes are on the enable "<prefix>.epoch", numbered from the attach, and
    * from a reset or a restored state on.
+   * The two ".locked" flags are recorded when they change, not at every
+   * period (dp_tlm_probe_state()).
    * Passing NULL detaches both loops.  Setup
    * path, never hot; the context is borrowed and must outlive the
    * attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
@@ -534,9 +536,11 @@ extern "C"
    * >>> chips = 1.0 - 2.0 * (np.arange(31) % 2)
    * >>> x = np.tile(np.repeat(chips, 4), 40).astype(np.complex64)
    * >>> _ = ch.steps(x)
-   * >>> recs = tlm.read()   # sixteen records per code period
-   * >>> len(recs) > 0 and len(recs) % 16 == 0
-   * True
+   * >>> recs = tlm.read_dict()   # of a value, one per code period
+   * >>> len(recs["ch0.car.e"]), len(recs["ch0.code.e"])
+   * (39, 39)
+   * >>> len(recs["ch0.code.locked"])   # of a flag, its first and each change
+   * 1
    *
    * @endcode
    */

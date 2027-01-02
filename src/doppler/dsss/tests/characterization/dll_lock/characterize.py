@@ -98,6 +98,8 @@ def run_trial(
     if size_looks:
         d.configure_lock(LOCK_PFA, n_looks)
     d.set_telemetry(tlm, "code")
+    # The flag beside its statistic, not only its changes.
+    tlm.set_decim("code.locked", 1)
     for i in range(0, x.size, block):
         tlm.set_now(i)
         d.steps(x[i : i + block])

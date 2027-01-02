@@ -1023,6 +1023,9 @@ extern "C"
    * by D that is up to D - 1 inputs after the timing NCO strobed, and the front
    * end's group delay after the symbol's center.
    *
+   * The two ".locked" flags are recorded when they change, not at every
+   * symbol (dp_tlm_probe_state()).
+   *
    * Setup path, never hot; the context is borrowed and must outlive the
    * attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
    * @param state  Must be non-NULL.

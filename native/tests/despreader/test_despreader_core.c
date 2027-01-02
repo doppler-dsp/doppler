@@ -685,6 +685,7 @@ main (void)
         code, 31, 2, 0.0, 0.0, 0.05, 0.005, 0.0, 0.707, 0.5, 1);
     DP_CHECK (tlm != NULL && ch != NULL);
     DP_CHECK (dp_despreader_set_telemetry (ch, tlm, "ch0", 1) == DP_OK);
+    dp_tlm_every_event (tlm);
     DP_CHECK (dp_tlm_probe_id (tlm, "ch0.car.lock") == ch->car.tlm.id_lock);
     DP_CHECK (dp_tlm_probe_id (tlm, "ch0.code.e") == ch->code.tlm.id_e);
     DP_CHECK (ch->tlm_ctx == tlm && ch->car.tlm.ctx == tlm

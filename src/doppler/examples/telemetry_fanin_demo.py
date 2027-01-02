@@ -162,6 +162,8 @@ def main(out_path="telemetry_fanin_demo.png"):
         ch.steps(sig_ch[i : i + BLK])
         agc.steps(sig_agc[i : i + BLK])
         chunks.append(tlm.read())  # ONE consumer, keeping up
+    tlm.flush()  # a flag reports its changes, and here how it ends
+    chunks.append(tlm.read())
     recs = np.concatenate(chunks)
     assert tlm.dropped == 0  # the drain cadence kept the ring ahead
     # Each emitter's records are in time order. Between emitters the order is
@@ -181,6 +183,9 @@ def main(out_path="telemetry_fanin_demo.png"):
     def series(name):
         return recs[recs["probe"] == tlm.probe_id(name)]["value"]
 
+    def at(name):
+        return recs[recs["probe"] == tlm.probe_id(name)]["n"]
+
     per_emitter = {
         p: int(
             np.sum(
@@ -194,8 +199,9 @@ def main(out_path="telemetry_fanin_demo.png"):
 
     # ── figure: three emitters on one shared sample axis ────────────
     # Each probe emits at a fixed event rate (per symbol / code period /
-    # gain update), so the event ordinal maps back to sample time. Every
-    # record's `n` is on that one clock too, from set_now().
+    # gain update), so the event ordinal maps back to sample time. A flag
+    # emits only when it changes, so it is drawn as steps on its records'
+    # `n`, which is on that one clock too, from set_now().
     lock = series("rx.lock")
     trk = series("rx.car.locked")
     clk = series("code0.lock")
@@ -208,8 +214,9 @@ def main(out_path="telemetry_fanin_demo.png"):
     fig, (ax0, ax1, ax2) = plt.subplots(3, 1, figsize=(9.6, 8.0), sharex=True)
     ax0.plot(t_rx, lock, lw=0.7, color="#607d8b", label="rx.lock")
     ax0.plot(
-        t_rx,
+        at("rx.car.locked"),
         trk * 0.9,
+        drawstyle="steps-post",
         lw=1.4,
         color="#1565c0",
         label="rx.car.locked (scaled)",
@@ -224,8 +231,9 @@ def main(out_path="telemetry_fanin_demo.png"):
     eta = det_threshold_noncoherent(1e-3, 20)  # the default CFAR eta
     ax1.plot(t_ch, clk, lw=0.9, color="#607d8b", label="code0.lock")
     ax1.plot(
-        t_ch,
+        at("code0.locked"),
         cld * clk.max(),
+        drawstyle="steps-post",
         lw=1.4,
         color="#2e7d32",
         label="code0.locked (scaled)",

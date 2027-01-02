@@ -15,6 +15,7 @@ enum
   SHORT_BLOCKS_ONLY,  /* wrong in blocks of some lengths and not all  */
   NEVER_ON_THE_BLOCK, /* makes its own enable when told the block's   */
   FULL_ROWS_LOSE_ONE, /* the 64th event, on a block's last input      */
+  ASKS_LATE,          /* what is due is made one event late           */
   FAULTS
 };
 
@@ -69,6 +70,9 @@ toy_steps (toy_t *o, const float _Complex *x, size_t n, float _Complex *out,
           || (fault == SHORT_BLOCKS_ONLY && n > 1 && n < 999))
         at = 0;
       if (fault == FULL_ROWS_LOSE_ONE && i == n - 1 && n == 5 * DP_TLM_ROWS)
+        continue;
+      if (fault == ASKS_LATE && i >= 5
+          && !dp_tlm_rows_due (o->t, &o->ev, i - 5))
         continue;
       const int32_t id = o->id;
       const double  v  = fault == VALUE_OF_THE_BLOCK ? (double)n : o->sum;
@@ -132,6 +136,7 @@ main (void)
     [SHORT_BLOCKS_ONLY]  = "uneven blocks after a reset",
     [NEVER_ON_THE_BLOCK] = "on the block's enable",
     [FULL_ROWS_LOSE_ONE] = "full rows",
+    [ASKS_LATE]          = "a slow watch",
   };
   float _Complex x[1000];
   for (int i = 0; i < 1000; i++)

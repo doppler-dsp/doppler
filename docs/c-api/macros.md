@@ -338,6 +338,8 @@
 * **DP\_LIVE\_MAX\_BYTES** ([**dp\_live\_core.h**](dp__live__core_8h.md))
 * **DP\_LIVE\_PERIOD\_S** ([**dp\_live\_core.h**](dp__live__core_8h.md))
 * **DP\_TLM** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
+* **DP\_TLM\_KIND\_SAMPLER** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
+* **DP\_TLM\_KIND\_STATE** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **DP\_TLM\_LATCH** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **DP\_TLM\_MAX\_COLUMNS** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **DP\_TLM\_MAX\_ENABLES** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))

@@ -25,25 +25,48 @@ whether or not a context is attached, so its output is the same to the bit. An
 unwatched one stores a few numbers an event and asks once a block whether
 anybody wants them.
 
-**Watching has a price**, paid only while a context is attached. With every probe
-on, in millions of input samples a second:
+**Watching has a price**, paid only while a context is attached. In percent
+fewer input samples a second, with every probe on and the records read:
 
-| object                                    | samples a symbol | unwatched | every event | every 10th | cadence of 10,000 samples |
-| ----------------------------------------- | ---------------- | --------- | ----------- | ---------- | ------------------------- |
-| `SymbolSync`                              | 4                | 178.7     | 138.7       | 169.4      | 174.9                     |
-| `SymbolSync`                              | 8                | 332.6     | 261.9       | 315.1      | 326.5                     |
-| `RateSync`                                | 4                | 64.6      | 55.6        | 62.5       | 62.4                      |
-| `MpskReceiver`                            | 8                | 42.0      | 37.7        | 40.5       | 40.6                      |
-| `MpskReceiverR`, real input               | 16               | 64.6      | 59.2        | 63.6       | 64.2                      |
-| `Costas`                                  | 124              | 1125.5    | 1040.3      | 1091.1     | 1108.2                    |
-| `Dll`                                     | 124              | 620.7     | 593.1       | 609.5      | 614.3                     |
-| `Despreader`                              | 124              | 184.6     | 180.2       | 184.0      | 184.9                     |
-| `AsyncDsssReceiver`, 415.1-B-1 at 2.2 GHz | 3,667            | 576.7     | 522.8       | 547.4      | 537.0                     |
-| `AsyncDsssReceiver`, 415.1-B-1 at 2.8 GHz | 3,667            | 565.3     | 506.3       | 532.3      | 520.1                     |
+| object                                              | every event  | `last`, 10,000 | `next`, 10,000 | `next`, 1.1 M |
+| --------------------------------------------------- | ------------ | -------------- | -------------- | ------------- |
+| `SymbolSync`, 4 a symbol                            | 18.4 to 21.6 | 3.8 to 8.4     | 0.0 to 0.1     | 0.0 to 0.1    |
+| `SymbolSync`, 8 a symbol                            | 12.8 to 21.6 | 3.2 to 5.8     | 0.1 to 0.2     | 0.0           |
+| `RateSync`                                          | 19.1 to 22.5 | 3.8 to 5.2     | 0.0 to 0.5     | 0.0 to 0.1    |
+| `MpskReceiver`                                      | 12.2 to 14.9 | 4.2 to 9.4     | 0.1 to 0.8     | 0.0 to 0.7    |
+| `MpskReceiverR`, real input                         | 11.3 to 13.6 | 2.4 to 7.0     | 0.2 to 0.5     | 0.1 to 0.2    |
+| `Costas`                                            | 5.5 to 10.2  | 2.2 to 5.0     | 0.5 to 0.9     | 0.0 to 0.1    |
+| `Dll`                                               | 6.0 to 7.2   | 2.5 to 3.2     | 0.6 to 0.7     | 0.0 to 0.1    |
+| `Despreader`                                        | 3.2 to 4.2   | 1.3 to 2.1     | 0.5 to 0.8     | 0.0 to 0.1    |
+| `AsyncDsssReceiver`, 415.1-B-1 at 2.2 GHz           | 8.1 to 11.4  | 7.0 to 10.9    | 5.2 to 7.1     | 1.8 to 2.6    |
+| `AsyncDsssReceiver`, 415.1-B-1 at 2.8 GHz           | 9.2 to 12.6  | 8.0 to 12.1    | 5.4 to 7.3     | 2.0 to 3.0    |
+| `AsyncDsssPool`, one receiver, 415.1-B-1 at 2.8 GHz | 9.3 to 12.1  | 7.8 to 11.5    | 5.5 to 7.5     | 2.0 to 3.0    |
 
-Reading the records is in it. A cadence is the cheap way to watch for long.
-The better of two runs on one x86-64 machine, in blocks of 65,536 samples; from
-a build tree of the library, this prints yours:
+**Leave `"next"` on at a slow [cadence](#cadence), for a display or a log.** The
+object then works out only the values it writes. At the 11 million samples a
+second of CCSDS 415.1-B-1, a row every 1.1 M samples is 10 rows a second, and
+one every 10,000 is 1,100. `last`, `min`, `max` and `mean` have to see
+each event, however slow their rows are, so most of their price stays.
+
+**That costs the 415 receiver up to 3.2 %**, the highest of four runs on two
+machines, and a pool of them no more. This is one run, by compiler and carrier
+(the median, and the 10th to the 90th percentile):
+
+| build           | receiver, 2.2 GHz  | receiver, 2.8 GHz  | pool of 1, 2.8 GHz |
+| --------------- | ------------------ | ------------------ | ------------------ |
+| GCC, portable   | 1.8 % (1.6 to 2.2) | 2.0 % (1.8 to 2.5) | 2.0 % (1.8 to 2.4) |
+| GCC, native     | 2.5 % (2.1 to 2.5) | 2.8 % (2.6 to 3.0) | 2.6 % (2.5 to 3.0) |
+| Clang, portable | 2.6 % (2.2 to 2.9) | 3.0 % (2.7 to 3.6) | 2.8 % (2.6 to 3.2) |
+| Clang, native   | 2.5 % (2.2 to 2.9) | 2.8 % (2.6 to 3.5) | 3.0 % (2.9 to 3.2) |
+
+This is the price of the slow cadence only. To record every event, take the first
+column above.
+
+Each figure is the median of eight links of one program, with the library's
+parts in another order each, for that alone moves a loop by a few percent. They
+ran on one core of an AMD Ryzen AI 9 465, in blocks of 65,536 samples; the
+ranges above are over four builds, GCC and Clang, portable and native. From a
+build tree of the library, this prints the figures of your build:
 
 ```text
 build/native/validation/validate_dp_tlm_cost
@@ -191,13 +214,29 @@ Each row says something about the events since the row before, up to and on it:
 | `"max"`    | the greatest                        | `<probe>.max`  |
 | `"mean"`   | the mean over the events            | `<probe>.mean` |
 
-Ask for several with commas, `"last,min"`. A lock flag that drops for one code
-period between two rows shows in its `min` and not in its `last`. A mean says
-nothing of a state, or of a phase that wraps.
+Ask for several with commas, `"last,min"`. A mean says nothing of a phase that
+wraps. Two more stand alone:
+
+| `sampler=` | The record                                                     |
+| ---------- | -------------------------------------------------------------- |
+| `"next"`   | the first value on the row's sample or after it, at the row    |
+| `"change"` | each value that differs from the one before, on its own sample |
+
+**`"next"` is the one to watch with for long.** An object knows before an event
+that nobody wants it, and works nothing out; the others need to see every event.
+
+<a id="states"></a>
+
+**A state or a flag is on `"change"` from the start**, whatever the `decim` or
+the cadence of its prefix: `.state`, each `.locked`, `.coast` and others. So no
+drop is missed between two rows, and a receiver that holds its lock for an hour
+writes the flag once. The first value is always written, and closing a capture
+writes the last once more. To have a flag at every event instead, name it:
+`set_decim("rx.sym.locked", 1)`.
 
 A row's record is written when the first event after it comes, and there is none
-where no event came. For `last` that means the value still holds; the others had
-nothing to report.
+where no event came. For `last`, `next` and `change` that means the value still
+holds; the others had nothing to report.
 
 Only a cadence puts probes on common rows. A `decim` counts events, and two
 probes on different events, as a code loop's periods and its steers, keep
@@ -240,6 +279,36 @@ assert n[:3] == [0, 1024, 2048]
 assert abs(gain[0] - 0.0022) < 1e-3
 ```
 
+<a id="at"></a>
+
+## A flag over its metric: `at=`
+
+Two probes that report at different times don't plot against each other as they
+come. `read_dict(at="rx.lock")` gives every probe one value for each record of
+`rx.lock`, and a flag's is the one it holds there. `read_capture()` takes `at=`
+too:
+
+```python
+from doppler.telemetry import Capture, Telemetry, read_capture
+
+tlm = Telemetry()
+lock, locked = tlm.probe("rx.lock"), tlm.probe("rx.locked")
+tlm.set_cadence("rx.locked", 1, "change")
+with Capture(tlm, 64, "lock.tlm", None):
+    for k, metric in enumerate([0.25, 0.5, 1.0, 0.75]):
+        tlm.set_now(64 * k)
+        tlm.emit(lock, metric)
+        tlm.emit(locked, float(metric > 0.5))
+
+assert read_capture("lock.tlm")["rx.locked"].tolist()[:2] == [0.0, 1.0]
+rows = read_capture("lock.tlm", at="rx.lock")
+assert rows["rx.lock"].tolist() == [0.25, 0.5, 1.0, 0.75]
+assert rows["rx.locked"].tolist() == [0.0, 0.0, 1.0, 1.0]
+```
+
+To draw a flag by itself, draw steps:
+`ax.step(n, locked, where="post")`.
+
 <a id="csv"></a>
 
 ## As a table: `write_csv()`
@@ -273,9 +342,9 @@ assert [r.split(",")[0] for r in rows[1:]] == ["0", "1024", "2048", "3072"]
 
 - There is a row where some probe has a record, so with a cadence shorter than
     the time between events the sample column has gaps.
-- A cell is empty where its probe has no record at that sample. A probe on a
-    cadence with `last` is the exception: it is a register, and its cell holds
-    the value it has, from its first record on.
+- A cell is empty where its probe has no record at that sample. A probe on
+    `last`, `next` or `change`, as every state and flag is, is the exception: it
+    is a register, and its cell holds the value it has, from its first record on.
 - **A register holds its value after a signal is gone, too**, when the loops it
     described are released. Write the receiver's state or lock probe beside it:
     that is the column that tells.
@@ -491,7 +560,8 @@ input comes. When the symbol was sent is another question, and the filters'
 delay is part of the answer. Give `set_now()` the index of each block's first
 sample, and `n` is on your index; without it the object counts from the attach.
 
-The last column says where that holds: `n` is the input sample of the **event**
+A state or a flag has a record [when it changes](#states), whatever the event
+rate beside it. The last column says where that holds: `n` is the input sample of the **event**
 itself, or the first sample of the **block** it was reported in. An `AGC` is on
 the block, alone or inside another object.
 
@@ -499,24 +569,24 @@ In C, a caller that steps an object by hand and calls its `_tlm_flush()` attache
 with `_set_telemetry_on(…, 0)`, for the block's index, or latches an enable of
 its own.
 
-| Object                       | Probes under `<prefix>`                                                                                                                                                                                                                                                                                                     | Event rate                                                                                                                                                                                                                                                                                  | `n` is of the                  |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `agc.AGC`                    | `.gain_db`, `.level_db`                                                                                                                                                                                                                                                                                                     | per gain update (amortized)                                                                                                                                                                                                                                                                 | block                          |
-| `track.Costas`               | `.lock`, `.e`, `.freq`, `.locked`, `.nco`, `.freq_rate`, `.order`                                                                                                                                                                                                                                                           | per dumped symbol                                                                                                                                                                                                                                                                           | event                          |
-| `track.Dll`                  | `.e`, `.rate`, `.lock`, `.locked`, `.nco`, `.prompt_amp`, `.offset_pwr`, `.early`, `.late`                                                                                                                                                                                                                                  | per code epoch                                                                                                                                                                                                                                                                              | event                          |
-| `track.CarrierNda`           | `.lock`, `.e`, `.freq`, `.locked`, `.nco`, `.freq_rate`, `.freq_rate_held`                                                                                                                                                                                                                                                  | per sample — use `decim`                                                                                                                                                                                                                                                                    | event                          |
-| `track.SymbolSync`           | `.e`, `.freq`, `.rate`, `.lock`, `.locked`                                                                                                                                                                                                                                                                                  | per recovered symbol                                                                                                                                                                                                                                                                        | event                          |
-| `track.RateSync`             | `.e`, `.ctrl`, `.rate`, `.lock`, `.locked`, `.mu`, `.prop`, `.integ`                                                                                                                                                                                                                                                        | per recovered symbol                                                                                                                                                                                                                                                                        | event                          |
-| `track.MpskReceiver`         | `.lock`; `.car.e`, `.car.freq`, `.car.locked`, `.car.nco`; `.sync.*` (`RateSync`'s eight); `.sym.i`, `.sym.q`; `.agc.gain_db`, `.agc.level_db`                                                                                                                                                                              | per recovered symbol; `.agc.*` per gain update                                                                                                                                                                                                                                              | event; `.agc.*` block          |
-| `track.MpskReceiverR`        | as `MpskReceiver`                                                                                                                                                                                                                                                                                                           | as `MpskReceiver`                                                                                                                                                                                                                                                                           | event; `.agc.*` block          |
-| `track.BpskReceiver`         | as `MpskReceiver`                                                                                                                                                                                                                                                                                                           | as `MpskReceiver`                                                                                                                                                                                                                                                                           | event; `.agc.*` block          |
-| `dsss.Despreader`            | `.car.*` (Costas) + `.code.*` (DLL)                                                                                                                                                                                                                                                                                         | per code period                                                                                                                                                                                                                                                                             | event                          |
-| `correlation.Correlator`     | `.stat`, `.gate`, `.noise`, `.peak`, `.row`, `.col`, `.n_peaks`, `.n_held`, `.conc`, `.hit`                                                                                                                                                                                                                                 | per decided dwell                                                                                                                                                                                                                                                                           | event                          |
-| `acquire.CarrierAcquisition` | `.stat`, `.thr`, `.hz`, `.n`, `.ready`                                                                                                                                                                                                                                                                                      | per tested block of its transform                                                                                                                                                                                                                                                           | event                          |
-| `dsss.AsyncDsssReceiver`     | `.state`, `.handover_hz`, `.refused`, `.release`, `.acq.fill`, `.phase.car`, `.phase.code`; `.sym.lock`, `.sym.locked`; `.despread.i`, `.despread.q`; `.cn0`; `.car.*` (`CarrierNda`), `.code.*` (DLL), `.demod.*` (`MpskReceiver`), `.acq.*` (`Correlator`); `.epoch.n`, `.had_lock`, `.coast`, `.hold`, `.polarity_known` | the first seven once a code period and at each change of state; `.sym.*` per emitted symbol, `.despread.*` one or more a code period, `.cn0` per decision of the code lock, each child at its own rate, `.epoch.n`, `.had_lock`, `.coast`, `.hold` and `.polarity_known` once a code period | event; `.demod.agc.*` block    |
-| `dsss.Ccsds415Receiver`      | as `AsyncDsssReceiver`                                                                                                                                                                                                                                                                                                      | as `AsyncDsssReceiver`                                                                                                                                                                                                                                                                      | event; `.demod.agc.*` block    |
-| `dsss.AsyncDsssPool`         | `.r0.*`, `.r1.*` and on, each as `AsyncDsssReceiver`                                                                                                                                                                                                                                                                        | as `AsyncDsssReceiver`                                                                                                                                                                                                                                                                      | event; `.r*.demod.agc.*` block |
-| `dsss.Ccsds415Pool`          | as `AsyncDsssPool`                                                                                                                                                                                                                                                                                                          | as `AsyncDsssReceiver`                                                                                                                                                                                                                                                                      | event; `.r*.demod.agc.*` block |
+| Object                       | Probes under `<prefix>`                                                                                                                                                                                                                                                                                                     | Event rate                                                                                                                                                                                                                  | `n` is of the                  |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `agc.AGC`                    | `.gain_db`, `.level_db`                                                                                                                                                                                                                                                                                                     | per gain update (amortized)                                                                                                                                                                                                 | block                          |
+| `track.Costas`               | `.lock`, `.e`, `.freq`, `.locked`, `.nco`, `.freq_rate`, `.order`                                                                                                                                                                                                                                                           | per dumped symbol                                                                                                                                                                                                           | event                          |
+| `track.Dll`                  | `.e`, `.rate`, `.lock`, `.locked`, `.nco`, `.prompt_amp`, `.offset_pwr`, `.early`, `.late`                                                                                                                                                                                                                                  | per code epoch                                                                                                                                                                                                              | event                          |
+| `track.CarrierNda`           | `.lock`, `.e`, `.freq`, `.locked`, `.nco`, `.freq_rate`, `.freq_rate_held`                                                                                                                                                                                                                                                  | per sample — use `decim`                                                                                                                                                                                                    | event                          |
+| `track.SymbolSync`           | `.e`, `.freq`, `.rate`, `.lock`, `.locked`                                                                                                                                                                                                                                                                                  | per recovered symbol                                                                                                                                                                                                        | event                          |
+| `track.RateSync`             | `.e`, `.ctrl`, `.rate`, `.lock`, `.locked`, `.mu`, `.prop`, `.integ`                                                                                                                                                                                                                                                        | per recovered symbol                                                                                                                                                                                                        | event                          |
+| `track.MpskReceiver`         | `.lock`; `.car.e`, `.car.freq`, `.car.locked`, `.car.nco`; `.sync.*` (`RateSync`'s eight); `.sym.i`, `.sym.q`; `.agc.gain_db`, `.agc.level_db`                                                                                                                                                                              | per recovered symbol; `.agc.*` per gain update                                                                                                                                                                              | event; `.agc.*` block          |
+| `track.MpskReceiverR`        | as `MpskReceiver`                                                                                                                                                                                                                                                                                                           | as `MpskReceiver`                                                                                                                                                                                                           | event; `.agc.*` block          |
+| `track.BpskReceiver`         | as `MpskReceiver`                                                                                                                                                                                                                                                                                                           | as `MpskReceiver`                                                                                                                                                                                                           | event; `.agc.*` block          |
+| `dsss.Despreader`            | `.car.*` (Costas) + `.code.*` (DLL)                                                                                                                                                                                                                                                                                         | per code period                                                                                                                                                                                                             | event                          |
+| `correlation.Correlator`     | `.stat`, `.gate`, `.noise`, `.peak`, `.row`, `.col`, `.n_peaks`, `.n_held`, `.conc`, `.hit`                                                                                                                                                                                                                                 | per decided dwell                                                                                                                                                                                                           | event                          |
+| `acquire.CarrierAcquisition` | `.stat`, `.thr`, `.hz`, `.n`, `.ready`                                                                                                                                                                                                                                                                                      | per tested block of its transform                                                                                                                                                                                           | event                          |
+| `dsss.AsyncDsssReceiver`     | `.state`, `.handover_hz`, `.refused`, `.release`, `.acq.fill`, `.phase.car`, `.phase.code`; `.sym.lock`, `.sym.locked`; `.despread.i`, `.despread.q`; `.cn0`; `.car.*` (`CarrierNda`), `.code.*` (DLL), `.demod.*` (`MpskReceiver`), `.acq.*` (`Correlator`); `.epoch.n`, `.had_lock`, `.coast`, `.hold`, `.polarity_known` | `.acq.fill`, `.phase.*` and `.epoch.n` once a code period; `.sym.lock` per emitted symbol, `.despread.*` one or more a code period, `.cn0` per decision of the code lock, each child at its own rate; the others are states | event; `.demod.agc.*` block    |
+| `dsss.Ccsds415Receiver`      | as `AsyncDsssReceiver`                                                                                                                                                                                                                                                                                                      | as `AsyncDsssReceiver`                                                                                                                                                                                                      | event; `.demod.agc.*` block    |
+| `dsss.AsyncDsssPool`         | `.r0.*`, `.r1.*` and on, each as `AsyncDsssReceiver`                                                                                                                                                                                                                                                                        | as `AsyncDsssReceiver`                                                                                                                                                                                                      | event; `.r*.demod.agc.*` block |
+| `dsss.Ccsds415Pool`          | as `AsyncDsssPool`                                                                                                                                                                                                                                                                                                          | as `AsyncDsssReceiver`                                                                                                                                                                                                      | event; `.r*.demod.agc.*` block |
 
 `resample.RateConverter` has no row because it has no `set_telemetry()` in
 Python: the only probes it carries are its AGC's, and the receiver that builds
@@ -546,7 +616,7 @@ The decision probes pair with their statistic probes by design:
 [lock-detector](../guide/detection.md#lock-verification) output next to
 the `.lock` CFAR statistic it is judging, and `MpskReceiver`'s
 `.car.locked` is the carrier loop's lock decision next to the `.lock` carrier
-metric — plot the pair and you see exactly where the declare/drop rule
+metric — plot the pair, [with `at=`](#at), and you see exactly where the declare/drop rule
 fired, without re-deriving thresholds consumer-side.
 
 `RateSync`'s `.mu` (also `MpskReceiver`'s `.sync.mu`) is the odd one out:

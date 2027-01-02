@@ -269,6 +269,26 @@ json_str (FILE *f, const char *s)
   fputc ('"', f);
 }
 
+/* The samplers by the names the sidecar gives them. */
+static const struct
+{
+  uint32_t    bit;
+  const char *name;
+} samplers[] = {
+  { DP_TLM_LAST, "last" },     { DP_TLM_NEXT, "next" },
+  { DP_TLM_CHANGE, "change" }, { DP_TLM_MIN, "min" },
+  { DP_TLM_MAX, "max" },       { DP_TLM_MEAN, "mean" },
+};
+
+/* Whether a probe on this sampler still has its last value where it has no
+   record. The one place that says so: of a capture just closed, and of one
+   loaded. */
+static int
+holds (uint32_t sampler)
+{
+  return (sampler & (DP_TLM_LAST | DP_TLM_NEXT | DP_TLM_CHANGE)) != 0;
+}
+
 /* Write "<path>-meta": everything the raw records cannot carry.  The dtype is
    in there deliberately — with it the file is self-describing, and reading a
    capture needs no doppler code at all. */
@@ -338,16 +358,15 @@ write_sidecar (const dp_tlm_capture_t *c)
     {
       uint32_t       sampler;
       const uint64_t cadence = dp_tlm_cadence (c->tlm, (int)i, &sampler);
-      if (cadence == 0)
+      if (sampler == 0)
         continue;
+      size_t k = 0;
+      while (samplers[k].bit != sampler)
+        k++;
       fprintf (f, "%s\n    ", sep);
       json_str (f, c->tlm->probes[i].name);
       fprintf (f, ": {\"samples\": %llu, \"sampler\": \"%s\"}",
-               (unsigned long long)cadence,
-               sampler == DP_TLM_LAST  ? "last"
-               : sampler == DP_TLM_MIN ? "min"
-               : sampler == DP_TLM_MAX ? "max"
-                                       : "mean");
+               (unsigned long long)cadence, samplers[k].name);
       sep = ",";
     }
   fprintf (f, "%s}\n}\n", *sep ? "\n  " : "");
@@ -398,6 +417,7 @@ dp_tlm_capture_open (dp_tlm_t *t, size_t block_samples, const char *path,
   t->capture         = c;
   /* Register the drain by pointer; see dp_tlm_t.capture_drain. */
   t->capture_drain = dp_tlm_capture_block;
+  dp_tlm_restate (t);
   return c;
 
 fail_threaded:
@@ -491,8 +511,8 @@ dp_tlm_capture_close (dp_tlm_capture_t *c)
   for (size_t i = 0; i < dp_tlm_probe_count (c->tlm); i++)
     {
       uint32_t sampler;
-      c->held[i] = dp_tlm_cadence (c->tlm, (int)i, &sampler) != 0
-                   && sampler == DP_TLM_LAST;
+      (void)dp_tlm_cadence (c->tlm, (int)i, &sampler);
+      c->held[i] = (uint8_t)holds (sampler);
     }
 
   if (c->fp)
@@ -708,8 +728,10 @@ load_meta (dp_tlm_capture_t *c, const cJSON *meta)
         return DP_ERR_INVALID;
       const cJSON *sampler = cJSON_GetObjectItemCaseSensitive (
           cJSON_GetObjectItemCaseSensitive (cads, p->string), "sampler");
-      c->held[id] = cJSON_IsString (sampler)
-                    && strcmp (sampler->valuestring, "last") == 0;
+      for (size_t k = 0; k < sizeof samplers / sizeof *samplers; k++)
+        if (cJSON_IsString (sampler)
+            && strcmp (sampler->valuestring, samplers[k].name) == 0)
+          c->held[id] = (uint8_t)holds (samplers[k].bit);
     }
   num              = cJSON_GetObjectItemCaseSensitive (meta, "fs");
   c->fs            = cJSON_IsNumber (num) ? num->valuedouble : 0.0;
@@ -867,8 +889,69 @@ csv_value (FILE *f, float v)
   put_real (f, (double)v, 9);
 }
 
+/* The records of the table's probes in the order of its rows, `*n` of them;
+   NULL with no memory. */
+static csv_key_t *
+table_sort (const dp_tlm_capture_t *c, csv_table_t *k, size_t *n)
+{
+  const size_t np = dp_tlm_probe_count (c->tlm);
+  csv_key_t *key  = (csv_key_t *)dp_reallocn (NULL, c->acc_n + 1, sizeof *key);
+  *n              = 0;
+  if (!key)
+    return NULL;
+  for (size_t i = 0; i < c->acc_n; i++)
+    {
+      const dp_tlm_rec_t *r = &c->acc[i];
+      if (r->probe >= np || k->col[r->probe] < 0)
+        continue;
+      key[(*n)++] = (csv_key_t){ r->n, 0, i };
+    }
+  qsort (key, *n, sizeof *key, csv_order);
+  /* A cadence's record is written after others of its sample, so the rows of
+     one sample are not the records' order: a probe's first record there goes
+     into the first row, its second into the second. */
+  for (size_t i = 0; i < *n; i++)
+    {
+      if (i == 0 || key[i].n != key[i - 1].n)
+        memset (k->reps, 0, np * sizeof *k->reps);
+      key[i].rep = k->reps[c->acc[key[i].i].probe]++;
+    }
+  qsort (key, *n, sizeof *key, csv_order);
+  return key;
+}
+
+/* Take the row that begins at key `*i`: its sample, and into the table what
+   each column has there. 0 when there is none left. */
+static int
+table_row (const dp_tlm_capture_t *c, csv_table_t *k, const csv_key_t *key,
+           size_t n, size_t *i, uint64_t *sample)
+{
+  if (*i >= n)
+    return 0;
+  const csv_key_t *first = &key[*i];
+  *sample                = first->n;
+  memset (k->now, 0, k->n * sizeof *k->now);
+  for (; *i < n && key[*i].n == first->n && key[*i].rep == first->rep; ++*i)
+    {
+      const dp_tlm_rec_t *r   = &c->acc[key[*i].i];
+      const int           col = k->col[r->probe];
+      k->v[col]               = r->value;
+      k->now[col] = k->ever[col] = 1;
+    }
+  return 1;
+}
+
+/* Whether column `col` has a value in the row taken: a record, or the value
+   its probe still has. */
+static int
+table_has (const dp_tlm_capture_t *c, const csv_table_t *k, size_t col)
+{
+  return k->now[col] || (k->ever[col] && c->held[k->id[col]]);
+}
+
 static void
-csv_row (FILE *f, uint64_t n, double fs, csv_table_t *k, const uint8_t *held)
+csv_row (FILE *f, uint64_t n, double fs, const dp_tlm_capture_t *t,
+         const csv_table_t *k)
 {
   fprintf (f, "%llu", (unsigned long long)n);
   if (fs > 0.0)
@@ -879,9 +962,8 @@ csv_row (FILE *f, uint64_t n, double fs, csv_table_t *k, const uint8_t *held)
   for (size_t c = 0; c < k->n; c++)
     {
       fputc (',', f);
-      if (k->now[c] || (k->ever[c] && held[k->id[c]]))
+      if (table_has (t, k, c))
         csv_value (f, k->v[c]);
-      k->now[c] = 0;
     }
   fputc ('\n', f);
 }
@@ -939,36 +1021,18 @@ dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
       return rc;
     }
 
-  const size_t np = dp_tlm_probe_count (c->tlm);
-  int          rc = DP_ERR_MEMORY;
-  size_t       n  = 0;
-  csv_table_t *k  = (csv_table_t *)dp_xcalloc (1, sizeof *k);
-  csv_key_t *key  = (csv_key_t *)dp_reallocn (NULL, c->acc_n + 1, sizeof *key);
-  FILE      *f    = NULL;
-  if (!key)
-    goto done;
-  rc = DP_ERR_INVALID;
+  int          rc  = DP_ERR_INVALID;
+  size_t       n   = 0;
+  csv_table_t *k   = (csv_table_t *)dp_xcalloc (1, sizeof *k);
+  csv_key_t   *key = NULL;
+  FILE        *f   = NULL;
   if (!csv_columns (k, c->tlm, probes))
     goto done;
+  rc  = DP_ERR_MEMORY;
+  key = table_sort (c, k, &n);
+  if (!key)
+    goto done;
   rc = DP_OK;
-  for (size_t i = 0; i < c->acc_n; i++)
-    {
-      const dp_tlm_rec_t *r = &c->acc[i];
-      if (r->probe >= np || k->col[r->probe] < 0)
-        continue;
-      key[n++] = (csv_key_t){ r->n, 0, i };
-    }
-  qsort (key, n, sizeof *key, csv_order);
-  /* A cadence's record is written after others of its sample, so the rows of
-     one sample are not the records' order: a probe's first record there goes
-     into the first row, its second into the second. */
-  for (size_t i = 0; i < n; i++)
-    {
-      if (i == 0 || key[i].n != key[i - 1].n)
-        memset (k->reps, 0, np * sizeof *k->reps);
-      key[i].rep = k->reps[c->acc[key[i].i].probe]++;
-    }
-  qsort (key, n, sizeof *key, csv_order);
 
   f = fopen (path, "wb");
   if (!f)
@@ -983,20 +1047,46 @@ dp_tlm_capture_write_csv (const dp_tlm_capture_t *c, const char *path,
       csv_name (f, c->tlm->probes[k->id[i]].name);
     }
   fputc ('\n', f);
-  for (size_t i = 0; i < n; i++)
-    {
-      const dp_tlm_rec_t *r   = &c->acc[key[i].i];
-      const int           col = k->col[r->probe];
-      k->v[col]               = r->value;
-      k->now[col] = k->ever[col] = 1;
-      if (i + 1 == n || key[i + 1].n != key[i].n
-          || key[i + 1].rep != key[i].rep)
-        csv_row (f, key[i].n, rate, k, c->held);
-    }
+  uint64_t sample;
+  for (size_t i = 0; table_row (c, k, key, n, &i, &sample);)
+    csv_row (f, sample, rate, c, k);
   const int bad = ferror (f);
   if (fclose (f) != 0 || bad)
     rc = DP_ERR_SEND;
 done:
+  free (key);
+  free (k);
+  return rc;
+}
+
+int
+dp_tlm_capture_at (const dp_tlm_capture_t *c, int id, uint64_t *n,
+                   float *values, size_t rows)
+{
+  if (!c || !c->closed || c->path || id < 0
+      || (size_t)id >= dp_tlm_probe_count (c->tlm) || (rows && !values))
+    return DP_ERR_INVALID;
+  csv_table_t *k = (csv_table_t *)dp_xcalloc (1, sizeof *k);
+  (void)csv_columns (k, c->tlm, NULL); /* a column for each probe id */
+  size_t     n_key = 0, got = 0;
+  uint64_t   sample;
+  csv_key_t *key = table_sort (c, k, &n_key);
+  int        rc  = key ? DP_OK : DP_ERR_MEMORY;
+  for (size_t i = 0; key && table_row (c, k, key, n_key, &i, &sample);)
+    {
+      if (!k->now[id])
+        continue;
+      if (got < rows)
+        {
+          if (n)
+            n[got] = sample;
+          for (size_t p = 0; p < k->n; p++)
+            values[p * rows + got] = table_has (c, k, p) ? k->v[p] : NAN;
+        }
+      got++;
+    }
+  if (key && got != rows)
+    rc = DP_ERR_INVALID;
   free (key);
   free (k);
   return rc;

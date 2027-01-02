@@ -484,6 +484,7 @@ main (void)
     dp_costas_state_t *c   = dp_costas_create (0.05, 0.707, 0.0, TS, 0.0);
     DP_CHECK (tlm != NULL && c != NULL);
     DP_CHECK (dp_costas_set_telemetry (c, tlm, "car", 1) == DP_OK);
+    dp_tlm_every_event (tlm);
     DP_CHECK (dp_tlm_probe_id (tlm, "car.lock") == c->tlm.id_lock);
     DP_CHECK (dp_tlm_probe_id (tlm, "car.e") == c->tlm.id_e);
     DP_CHECK (dp_tlm_probe_id (tlm, "car.freq") == c->tlm.id_freq);
@@ -560,6 +561,7 @@ main (void)
     dp_costas_state_t *d = dp_costas_create (0.05, 0.707, 0.0, TS, 0.0);
     DP_CHECK (d != NULL);
     DP_CHECK (dp_costas_set_telemetry (d, tlm, "car2", 2) == DP_OK);
+    dp_tlm_every_event (tlm);
     DP_CHECK (dp_costas_set_state (d, b1) == DP_OK);
     DP_CHECK (d->tlm.ctx == tlm);
     DP_CHECK (d->tlm.id_e == dp_tlm_probe_id (tlm, "car2.e"));
@@ -605,8 +607,10 @@ main (void)
         DP_CHECK (dp_costas_set_telemetry (c, tlm, over, 1) == DP_ERR_INVALID);
         DP_CHECK (c->tlm.ctx == NULL && dp_tlm_probe_count (tlm) == 0);
         DP_CHECK (dp_costas_set_telemetry (c, tlm, fit, 1) == DP_OK);
+        dp_tlm_every_event (tlm);
         DP_CHECK (dp_tlm_probe_count (tlm) == 7 && c->tlm.ctx == tlm);
         DP_CHECK (dp_costas_set_telemetry (c, tlm, "car", 1) == DP_OK);
+        dp_tlm_every_event (tlm);
       }
     dp_costas_destroy (c);
     dp_tlm_destroy (tlm);

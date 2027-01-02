@@ -223,17 +223,27 @@ aid_window_starts (const dp_dll_state_t *s, size_t h, uint64_t start)
    two events, so rows of their own. */
 typedef struct
 {
-  size_t n;               /* periods in it                          */
-  size_t n_steer;         /* and steers                             */
-  size_t at[DP_TLM_ROWS]; /* the sample of the block each closed on */
-  size_t at_steer[DP_TLM_ROWS];
-  double v[DP_TLM_ROWS][DP_DLL_TLM_COLS];
-  double steer[DP_TLM_ROWS][5]; /* .e, .prop, .integ, .ctrl, .aid */
+  size_t        n;               /* periods in it                          */
+  size_t        n_steer;         /* and steers                             */
+  size_t        at[DP_TLM_ROWS]; /* the sample of the block each closed on */
+  size_t        at_steer[DP_TLM_ROWS];
+  double        v[DP_TLM_ROWS][DP_DLL_TLM_COLS];
+  double        steer[DP_TLM_ROWS][5]; /* .e, .prop, .integ, .ctrl, .aid */
+  size_t        x_len;                 /* inputs of the block            */
+  dp_tlm_want_t want, want_steer;      /* which of them get a row        */
 } dll_rows_t;
 
-/* The steers in `r`, as records; and none are left in it. */
+/* dp_tlm_want()'s: the one flag. */
+JM_FORCEINLINE static unsigned
+dll_flags (const dp_dll_state_t *s)
+{
+  return s->lock.locked != 0;
+}
+
+/* The steers in `r`, as records; and none are left in it. `at`: the next
+   input. */
 static void
-dll_tlm_steers (const dp_dll_state_t *s, dll_rows_t *r)
+dll_tlm_steers (const dp_dll_state_t *s, dll_rows_t *r, size_t at)
 {
   const size_t n = r->n_steer;
   r->n_steer     = 0;
@@ -249,6 +259,9 @@ dll_tlm_steers (const dp_dll_state_t *s, dll_rows_t *r)
     }
   dp_tlm_events (s->tlm.steer_ctx, &s->tlm.steer, id, 5, r->at_steer,
                  r->steer[0], n);
+  dp_tlm_left (s->tlm.steer_ctx, &s->tlm.steer, &r->want_steer);
+  r->want_steer = dp_tlm_want (s->tlm.steer_ctx, &s->tlm.steer, at, r->x_len,
+                               NULL, 0, 0);
 }
 
 /* Symbol-timing-aided look (dp_dll_set_symbol_period()): one partial arrives;
@@ -314,13 +327,15 @@ aid_look (dp_dll_state_t *s, float _Complex part, float _Complex noise,
   lock_look (s, sp, so);
   float me = cabsf (se), ml = cabsf (sl), mp = cabsf (sp);
   dp_dll_steer (s, (double)me * me, (double)ml * ml, (double)mp * mp);
-  if (r->n_steer == DP_TLM_ROWS)
-    dll_tlm_steers (s, r);
+  if (!dp_tlm_wanted (&r->want_steer, at, 0))
+    return;
   double *v                 = r->steer[r->n_steer];
   v[0]                      = s->last_error;
   v[2]                      = s->lf.integ;
   v[4]                      = s->rate_aid;
   r->at_steer[r->n_steer++] = at;
+  if (r->n_steer == r->want_steer.rows)
+    dll_tlm_steers (s, r, at + 1);
 }
 
 /* Composition faces of the lock detector (dll_core.h): thin extern
@@ -693,7 +708,7 @@ dp_dll_set_telemetry_on (dp_dll_state_t *state, dp_tlm_t *tlm,
   int id_e      = dp_tlm_probe_on (tlm, name[0], decim, en);
   int id_rate   = dp_tlm_probe_on (tlm, name[1], decim, en);
   int id_lock   = dp_tlm_probe_on (tlm, name[2], decim, en);
-  int id_locked = dp_tlm_probe_on (tlm, name[3], decim, en);
+  int id_locked = dp_tlm_probe_state (tlm, name[3], en);
   int id_nco    = dp_tlm_probe_on (tlm, name[4], decim, en);
   int id_pamp   = dp_tlm_probe_on (tlm, name[5], decim, en);
   int id_opwr   = dp_tlm_probe_on (tlm, name[6], decim, en);
@@ -778,9 +793,11 @@ static void
 dll_tlm_epochs (const dp_dll_state_t *s, dll_rows_t *r)
 {
   int32_t id[DP_DLL_TLM_COLS];
-  if (s->tlm.ctx)
+  if (s->tlm.ctx && r->n)
     {
-      dp_dll_tlm_cols (s, id, r->v[0], DP_DLL_TLM_COLS, r->n);
+      const int due
+          = dp_tlm_rows_due (s->tlm.ctx, &s->tlm.epoch, r->at[r->n - 1]);
+      dp_dll_tlm_cols (s, id, r->v[0], DP_DLL_TLM_COLS, due ? r->n : 0);
       dp_tlm_events (s->tlm.ctx, &s->tlm.epoch, id, DP_DLL_TLM_COLS, r->at,
                      r->v[0], r->n);
     }
@@ -1420,9 +1437,11 @@ dll_run (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
           state->acc_l = 0.0f;
           state->acc_o = 0.0f;
           draw_offset (state); /* fresh noise phase for the next epoch */
+          if (!dp_tlm_wanted (&rows->want, n, dll_flags (state)))
+            continue;
           rows->at[rows->n] = n;
           dp_dll_tlm_row (state, rows->v[rows->n]);
-          if (++rows->n == DP_TLM_ROWS)
+          if (++rows->n == rows->want.rows)
             {
               run->at      = n + 1;
               run->emitted = emitted;
@@ -1699,11 +1718,14 @@ dll_run (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
               state->seg_idx      = 0;
               state->wrap_pending = 0;
               draw_offset (state); /* fresh noise phase for the next epoch */
-              rows->at[rows->n] = n;
-              dp_dll_tlm_row (state, rows->v[rows->n++]);
+              if (dp_tlm_wanted (&rows->want, n, dll_flags (state)))
+                {
+                  rows->at[rows->n] = n;
+                  dp_dll_tlm_row (state, rows->v[rows->n++]);
+                }
             }
         }
-      if (rows->n == DP_TLM_ROWS)
+      if (rows->n == rows->want.rows)
         {
           run->at      = n + 1;
           run->emitted = emitted;
@@ -1730,15 +1752,22 @@ dp__dll_steps_at (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
   dll_run_t  run = { 0, 0, 1, at };
   dll_rows_t rows;
   rows.n = rows.n_steer = 0;
+  rows.x_len            = x_len;
   state->call_ph0       = state->chip_pos;
   dp_tlm_event_take (state->tlm.ctx, &state->tlm.epoch, x_len);
   dp_tlm_event_take (state->tlm.steer_ctx, &state->tlm.steer, x_len);
+  rows.want_steer = dp_tlm_want (state->tlm.steer_ctx, &state->tlm.steer, 0,
+                                 x_len, NULL, 0, 0);
   while (run.at < x_len)
     {
+      rows.want
+          = dp_tlm_want (state->tlm.ctx, &state->tlm.epoch, run.at, x_len,
+                         &state->tlm.id_locked, 1, dll_flags (state));
       dll_run (state, x, x_len, out, max_out, &run, &rows);
       dll_tlm_epochs (state, &rows);
+      dp_tlm_left (state->tlm.ctx, &state->tlm.epoch, &rows.want);
     }
-  dll_tlm_steers (state, &rows);
+  dll_tlm_steers (state, &rows, x_len);
   if (state->segments > 1)
     for (size_t j = 0; j < state->seg_idx; j++)
       state->chunk_at[j] -= (int64_t)x_len;

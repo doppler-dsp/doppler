@@ -1636,6 +1636,8 @@ extern "C"
    * the symbol's center is dp_RateConverter_get_group_delay() inputs before the
    * strobe. The probes are on the enable "<prefix>.symbol", numbered from the
    * attach, and from a reset or a restored state on.
+   * "<prefix>.locked" is a flag and is recorded when it changes, not at every
+   * symbol (dp_tlm_probe_state()).
    * Setup path, never hot: the context is borrowed and must
    * outlive the attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
    *

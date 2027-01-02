@@ -27,5 +27,5 @@ length src/doppler/examples/async_dsss_receiver_lifecycle.py 277: older than the
 length src/doppler/examples/cic_demo.py 308: older than the rule (2026-12-29)
 length src/doppler/examples/dsss_burst_receiver_demo.py 391: older than the rule (2026-12-29)
 length src/doppler/examples/hbdecim_q15_demo.py 372: older than the rule (2026-12-29)
-length src/doppler/examples/mpsk_receiver_performance_demo.py 721: older than the rule (2026-12-29)
+length src/doppler/examples/mpsk_receiver_performance_demo.py 719: older than the rule (2026-12-29)
 length src/doppler/examples/wlan_presets_demo.py 747: older than the rule (2026-12-29)

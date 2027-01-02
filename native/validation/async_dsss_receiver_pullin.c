@@ -1182,6 +1182,8 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
       DP_REQUIRE (itlm != NULL);
       DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, itlm, "rx", 1)
                   == DP_OK);
+      /* A block is asked whether the receiver coasted in it: every period. */
+      DP_REQUIRE (dp_tlm_set_decim (itlm, "rx.coast", 1) == DP_OK);
       for (int q = 0; q < PQ_N; q++)
         {
           pid[q]  = PQ[q].probe ? dp_tlm_probe_id (itlm, PQ[q].probe) : -1;

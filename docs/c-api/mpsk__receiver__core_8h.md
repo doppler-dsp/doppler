@@ -1759,6 +1759,9 @@ With `agc` = 0 at construction there is no AGC to attach and the two probes are 
 The other records' `n` is the input sample whose push brought the symbol out, whatever blocks the input came in, on either face: they are on the enable "&lt;prefix&gt;.symbol", numbered from the attach, and from a reset or a restored state on. It is when the symbol was observed: behind a decimation by D that is up to D - 1 inputs after the timing NCO strobed, and the front end's group delay after the symbol's center.
 
 
+The two ".locked" flags are recorded when they change, not at every symbol ([**dp\_tlm\_probe\_state()**](dp__tlm__core_8h.md#function-dp_tlm_probe_state)).
+
+
 Setup path, never hot; the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)). 
 
 **Parameters:**

@@ -1549,7 +1549,12 @@ def characterise(R, write):
         rt.steps(x[:8192])
     counts = {k: len(v) for k, v in cap.probes.items()}
     nprobe = len(counts)
-    nrec = sorted(set(counts.values()))
+    flags = ("rx.car.locked", "rx.sync.locked")
+    nrec = sorted({n for k, n in counts.items() if k not in flags})
+    # Each record of a flag is a change, but for the one that closes the
+    # capture, which repeats the last.
+    nflag = {k: counts[k] for k in flags}
+    changes = all(np.all(np.diff(cap.probes[k][:-1]) != 0) for k in flags)
 
     # The probes a receiver registers with its carrier loop on, and off.
     names = {}
@@ -1567,6 +1572,8 @@ def characterise(R, write):
         "rejects": rejects,
         "nprobe": nprobe,
         "nrec": nrec[0] if len(nrec) == 1 else None,
+        "nflag": nflag,
+        "changes": bool(changes),
         "probes": sorted(counts),
     }
     R.table(
@@ -1584,6 +1591,10 @@ def characterise(R, write):
             [
                 "records per probe over 8192 samples at decim 8",
                 f"{nrec[0] if len(nrec) == 1 else nrec}",
+            ],
+            [
+                "and of the two flags, `car.locked` and `sync.locked`",
+                f"{nflag[flags[0]]} and {nflag[flags[1]]}",
             ],
         ],
     )
@@ -2977,9 +2988,14 @@ def limits(R, d):
     )
     R.limit(
         li["nrec"] is not None,
-        f"and the attach succeeds WHOLE: every probe carries the same "
-        f"record count ({li['nrec']}), emitted once per symbol and thinned "
-        f"by `decim` alone",
+        f"and the attach succeeds WHOLE: every probe but the two flags "
+        f"carries the same record count ({li['nrec']}), emitted once per "
+        f"symbol and thinned by `decim` alone",
+    )
+    R.limit(
+        li["changes"] and min(li["nflag"].values()) >= 2,
+        "a flag, `car.locked` or `sync.locked`, is written when it changes, "
+        "whatever `decim` is, and once more when the capture closes",
     )
     on, off = d["off_probes"]
     R.limit(

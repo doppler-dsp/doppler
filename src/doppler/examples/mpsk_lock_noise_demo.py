@@ -55,7 +55,7 @@ def lock_series(m: int, nsym: int, seed: int):
     x = x.astype(np.complex64)
     rx = MpskReceiver(m=m, sps=SPS)
     tlm = Telemetry()
-    rx.set_telemetry(tlm, "rx", 1)  # every probe, every symbol
+    rx.set_telemetry(tlm, "rx", 1)  # every symbol; the flag, its changes
     with MemoryCapture(tlm, BLOCK, SampleClock(1.0)) as cap:
         for i in range(0, n, BLOCK):
             tlm.set_now(i)

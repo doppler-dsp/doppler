@@ -13,6 +13,7 @@
 #include "doppler/dp_state.h"
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include "doppler/dp_tlm_capture/dp_tlm_capture_core.h"
+#include "dp_rng_test.h"
 #include "dp_test.h"
 
 #include "doppler/dp_thread.h"
@@ -187,6 +188,298 @@ cad_wrong (const cad_rec_t *c)
     w += cad_wrong_one (c, kind, 10, kind)
          + cad_wrong_one (c, 4 + kind, 11, kind);
   return w + cad_wrong_one (c, 8, 12, 0) + cad_wrong_one (c, 9, 12, 1);
+}
+
+/* ── next and change, against every event ─────────────────────────────────
+ * An object of 2000 blocks with up to three events each: two values, on next
+ * at 1000 and 1500 samples, and a state that changes now and then. In mode 0
+ * it reports every event. In mode 1 it asks dp_tlm_event_due() and reports
+ * nothing when the answer is no, or only the state if that has changed; in
+ * mode 2 it leaves every row and asks dp_tlm_rows_due(). Where the answer is
+ * no, the values it hands over are wrong on purpose. The index starts over
+ * half way. The reference is the events themselves. Sabotage: due one sample
+ * late -> red; the greatest cadence for the common divisor -> red; a quiet
+ * row's values read -> red. */
+enum
+{
+  NX_BLOCKS = 2000,
+  NX_LEN    = 200,
+  NX_RECS   = 4096
+};
+
+typedef struct
+{
+  dp_tlm_rec_t r[3][NX_RECS];
+  size_t       n[3];
+} nx_recs_t;
+
+static void
+nx_want (nx_recs_t *w, int p, uint64_t n, double v)
+{
+  if (w->n[p] < NX_RECS)
+    {
+      w->r[p][w->n[p]].n     = n;
+      w->r[p][w->n[p]].value = (float)v;
+      w->n[p]++;
+    }
+}
+
+static int
+nx_run (int mode, size_t *skipped)
+{
+  static const uint64_t cad[2] = { 1000, 1500 };
+  static nx_recs_t      want, got;
+  memset (&want, 0, sizeof want);
+  memset (&got, 0, sizeof got);
+  dp_tlm_t      *t  = dp_tlm_create (1 << 14);
+  dp_tlm_event_t ev = { 0 };
+  DP_REQUIRE (t != NULL);
+  const int     en = dp_tlm_event_attach (&ev, t, DP_TLM_OWN, "p", "up");
+  const int32_t id[3]
+      = { dp_tlm_probe_on (t, "p.a", 1, en), dp_tlm_probe_on (t, "p.b", 1, en),
+          dp_tlm_probe_state (t, "p.s", en) };
+  DP_REQUIRE (dp_tlm_set_cadence (t, "p.a", cad[0], "next") == DP_OK);
+  DP_REQUIRE (dp_tlm_set_cadence (t, "p.b", cad[1], "next") == DP_OK);
+  uint32_t rng = 4309;
+  uint64_t now = 0, prev = 0, row[2] = { 0, 0 };
+  int      begun = 0, state = 0, told = -1;
+  for (int b = 0; b < NX_BLOCKS; b++)
+    {
+      if (b == NX_BLOCKS / 2)
+        now = 0;
+      size_t at[3];
+      double v[3][3];
+      size_t k = 0;
+      int    s[3];
+      for (size_t i = 0; i < NX_LEN && k < 3; i++)
+        {
+          const uint32_t r = dp_xs32 (&rng);
+          if ((r >> 16) % 90 != 0)
+            continue;
+          state ^= (r >> 8) % 8 == 0;
+          at[k]   = i;
+          s[k]    = state;
+          v[k][0] = (double)(r >> 12);
+          v[k][1] = -v[k][0];
+          v[k][2] = state;
+          /* What has to come of it. */
+          const uint64_t n = now + i;
+          for (int p = 0; p < 2; p++)
+            {
+              const uint64_t m = n - n % cad[p];
+              if (!begun || n < prev || m > row[p])
+                nx_want (&want, p, row[p] = m, v[k][p]);
+            }
+          if (!begun || want.r[2][want.n[2] - 1].value != (float)state)
+            nx_want (&want, 2, n, state);
+          begun = 1;
+          prev  = n;
+          k++;
+        }
+      dp_tlm_set_now (t, now);
+      const int due = dp_tlm_event_due (t, &ev, now + NX_LEN - 1);
+      dp_tlm_event_take (t, &ev, NX_LEN);
+      int moved = 0;
+      for (size_t i = 0; i < k; i++)
+        {
+          moved |= s[i] != told;
+          told = s[i];
+        }
+      const int wanted
+          = mode == 0
+            || (mode == 1 ? due : k && dp_tlm_rows_due (t, &ev, at[k - 1]));
+      for (size_t i = 0; i < k && !wanted; i++)
+        v[i][0] = v[i][1] = 1e9;
+      *skipped += k && !wanted;
+      if (k && (wanted || mode == 2 || moved))
+        dp_tlm_events (t, &ev, id, 3, at, v[0], k);
+      now += NX_LEN;
+    }
+  nx_want (&want, 2, now - 1, state); /* where it ended */
+  dp_tlm_flush (t);
+  dp_tlm_flush (t); /* once */
+  DP_CHECK (dp_tlm_dropped (t) == 0);
+  dp_tlm_rec_t r;
+  while (dp_tlm_read (t, 1, &r, 1) == 1)
+    for (int p = 0; p < 3; p++)
+      if ((int32_t)r.probe == id[p])
+        nx_want (&got, p, r.n, r.value);
+  for (int p = 0; p < 3; p++)
+    {
+      size_t unlike = 0;
+      for (size_t i = 0; i < want.n[p] && i < got.n[p]; i++)
+        unlike += want.r[p][i].n != got.r[p][i].n
+                  || want.r[p][i].value != got.r[p][i].value;
+      DP_CHECK_MSG (got.n[p] == want.n[p] && unlike == 0,
+                    t->probes[id[p]].name);
+      if (got.n[p] != want.n[p] || unlike)
+        printf ("  mode %d: %zu records for %zu, %zu unlike\n", mode, got.n[p],
+                want.n[p], unlike);
+      DP_CHECK (want.n[p] > 100 && want.n[p] < NX_RECS);
+    }
+  dp_tlm_destroy (t);
+  return 0;
+}
+
+/* Who is on change, who may move it, and what a late probe has to ask. */
+static int
+state_rules (void)
+{
+  dp_tlm_rec_t r[16];
+  dp_tlm_t    *t = dp_tlm_create (256);
+  DP_REQUIRE (t != NULL);
+  const int f     = dp_tlm_probe_state (t, "p.f", 0);
+  const int a     = dp_tlm_probe (t, "p.a", 1);
+  uint32_t  which = 0;
+  DP_CHECK (f >= 0 && dp_tlm_cadence (t, f, &which) == 0
+            && which == DP_TLM_CHANGE);
+  /* By the prefix it stays on change; alone under one, it is found too. */
+  DP_CHECK (dp_tlm_set_cadence (t, "p", 100, "min") == DP_OK);
+  DP_CHECK (dp_tlm_cadence (t, f, &which) == 0 && which == DP_TLM_CHANGE);
+  DP_CHECK (dp_tlm_probe_id (t, "p.f.min") < 0);
+  DP_CHECK (dp_tlm_probe_state (t, "q.f", 0) >= 0);
+  DP_CHECK (dp_tlm_set_cadence (t, "q", 100, NULL) == DP_OK);
+  /* By its name it goes where it is sent, attached again too, and 0 puts it
+     back. Any probe may be put on change, and 0 ends that. */
+  DP_CHECK (dp_tlm_set_cadence (t, "p.f", 100, "next") == DP_OK);
+  DP_CHECK (dp_tlm_probe_state (t, "p.f", 0) == f);
+  DP_CHECK (dp_tlm_cadence (t, f, &which) == 100 && which == DP_TLM_NEXT);
+  DP_CHECK (dp_tlm_set_cadence (t, "p.f", 0, NULL) == DP_OK);
+  DP_CHECK (dp_tlm_cadence (t, f, &which) == 0 && which == DP_TLM_CHANGE);
+  DP_CHECK (dp_tlm_set_cadence (t, "p.a", 1, "change") == DP_OK);
+  DP_CHECK (dp_tlm_cadence (t, a, &which) == 0 && which == DP_TLM_CHANGE);
+  DP_CHECK (dp_tlm_set_cadence (t, "p.a", 0, NULL) == DP_OK);
+  DP_CHECK (dp_tlm_cadence (t, a, &which) == 0 && which == 0);
+  /* Each alone: with another it is refused. */
+  DP_CHECK (dp_tlm_set_cadence (t, "p.a", 9, "next,min") == DP_ERR_INVALID);
+  DP_CHECK (dp_tlm_set_cadence (t, "p.a", 9, "last,next") == DP_ERR_INVALID);
+  DP_CHECK (dp_tlm_set_cadence (t, "p.a", 9, "change,max") == DP_ERR_INVALID);
+  DP_CHECK (dp_tlm_cadence (t, a, &which) == 0 && which == 0);
+
+  /* A NaN that stays is no change; restate writes what stands once more. */
+  const double v[] = { 1, 1, (double)NAN, (double)NAN, 2, 2 };
+  for (int k = 0; k < 6; k++)
+    {
+      dp_tlm_set_now (t, (uint64_t)k * 10);
+      if (k == 5)
+        dp_tlm_restate (t);
+      dp_tlm_emit (t, f, v[k]);
+    }
+  DP_CHECK (dp_tlm_read (t, 0, r, 16) == 4);
+  DP_CHECK (r[0].n == 0 && r[1].n == 20 && isnan (r[1].value) && r[2].n == 40
+            && r[3].n == 50 && r[3].value == 2.0f);
+  /* Every event, by decim; and so it stays when attached again. */
+  DP_CHECK (dp_tlm_set_decim (t, "p.f", 1) == DP_OK);
+  DP_CHECK (dp_tlm_probe_state (t, "p.f", 0) == f);
+  for (int k = 0; k < 3; k++)
+    dp_tlm_emit (t, f, 2.0);
+  DP_CHECK (dp_tlm_read (t, 0, r, 16) == 3);
+  dp_tlm_restate (NULL);
+  dp_tlm_destroy (t);
+
+  /* By emit(), where a probe on next passes most values over without a call:
+     against the rule worked out here. The index goes back behind the last
+     record, to it, and over values passed over; a new cadence comes in
+     between. */
+  {
+    static const uint64_t at[]
+        = { 3,  5,   99,  100, 100, 180, 150, 160, 199, 250, 200, 201, 90,
+            91, 120, 130, 131, 140, 145, 500, 501, 530, 0,   1,   99,  100 };
+    dp_tlm_t *u = dp_tlm_create (256);
+    DP_REQUIRE (u != NULL);
+    const int q   = dp_tlm_probe (u, "q", 1);
+    uint64_t  due = 0, was = 0, cadence = 100, want[32];
+    size_t    n     = 0;
+    int       fresh = 1;
+    DP_REQUIRE (dp_tlm_set_cadence (u, "q", 100, "next") == DP_OK);
+    for (size_t i = 0; i < sizeof at / sizeof *at; i++)
+      {
+        if (i == 15)
+          {
+            cadence = 10;
+            fresh   = 1;
+            DP_REQUIRE (dp_tlm_set_cadence (u, "q", 10, "next") == DP_OK);
+          }
+        if (fresh || at[i] < was || at[i] >= due + cadence)
+          want[n++] = due = at[i] - at[i] % cadence;
+        fresh = 0;
+        was   = at[i];
+        dp_tlm_set_now (u, at[i]);
+        dp_tlm_emit (u, q, (double)i);
+      }
+    dp_tlm_rec_t g[32];
+    DP_CHECK (n > 10 && dp_tlm_read (u, 0, g, 32) == n);
+    for (size_t i = 0; i < n; i++)
+      DP_CHECK (g[i].n == want[i]);
+    dp_tlm_destroy (u);
+  }
+
+  /* The index goes back to a sample ahead of the last row, over events that
+     nobody wanted: a row of its own, as when it goes back behind it. So for
+     the probe in the events' rows, and for one that is emitted beside them. */
+  {
+    dp_tlm_t      *u  = dp_tlm_create (256);
+    dp_tlm_event_t ev = { 0 };
+    DP_REQUIRE (u != NULL);
+    const int     en = dp_tlm_event_attach (&ev, u, DP_TLM_OWN, "p", "up");
+    const int32_t a  = dp_tlm_probe_on (u, "p.a", 1, en);
+    const int     b  = dp_tlm_probe_on (u, "p.b", 1, en);
+    DP_REQUIRE (dp_tlm_set_cadence (u, "p", 1000, "next") == DP_OK);
+    const uint64_t n[3] = { 10, 900, 300 };
+    for (int k = 0; k < 3; k++)
+      {
+        const size_t at  = 0;
+        const double val = k;
+        dp_tlm_set_now (u, n[k]);
+        dp_tlm_event_take (u, &ev, 1);
+        dp_tlm_events (u, &ev, &a, 1, &at, &val, 1);
+        if (k != 1)
+          dp_tlm_emit (u, b, val);
+      }
+    DP_CHECK (dp_tlm_read (u, 0, r, 16) == 4);
+    DP_CHECK (r[2].probe == a && r[2].n == 0 && r[2].value == 2.0f);
+    DP_CHECK (r[3].probe == b && r[3].n == 0 && r[3].value == 2.0f);
+    dp_tlm_destroy (u);
+  }
+
+  /* A probe that begins to report after the row its event's others had: it
+     has none until the next row, unless the object asks. */
+  for (int ask = 0; ask < 2; ask++)
+    {
+      dp_tlm_t      *u  = dp_tlm_create (256);
+      dp_tlm_event_t ev = { 0 };
+      DP_REQUIRE (u != NULL);
+      const int     en = dp_tlm_event_attach (&ev, u, DP_TLM_OWN, "p", "up");
+      const int32_t id[2] = { dp_tlm_probe_on (u, "p.a", 1, en),
+                              dp_tlm_probe_on (u, "p.b", 1, en) };
+      DP_REQUIRE (dp_tlm_set_cadence (u, "p", 1000, "next") == DP_OK);
+      dp_tlm_set_now (u, 0);
+      dp_tlm_event_take (u, &ev, 1000);
+      const size_t at[3]  = { 10, 300, 600 };
+      const double val[2] = { 1, 2 };
+      dp_tlm_events (u, &ev, id, 1, &at[0], val, 1);
+      DP_CHECK (!dp_tlm_event_due (u, &ev, 999));
+      DP_CHECK (dp_tlm_event_due (u, &ev, 1000));
+      if (ask)
+        dp_tlm_event_ask (u, &ev);
+      DP_CHECK (dp_tlm_event_due (u, &ev, 300) == ask);
+      dp_tlm_events (u, &ev, id, 2, &at[1], val, 1);
+      dp_tlm_events (u, &ev, id, 2, &at[2], val, 1);
+      DP_CHECK (dp_tlm_read (u, 0, r, 16) == 1 + (size_t)ask);
+      if (ask)
+        DP_CHECK (r[1].probe == (uint32_t)id[1] && r[1].n == 0
+                  && r[1].value == 2.0f);
+      dp_tlm_event_ask (NULL, &ev);
+      /* Thinned by decim, or on last: every event is due. */
+      DP_CHECK (dp_tlm_set_decim (u, "p.b", 7) == DP_OK);
+      dp_tlm_events (u, &ev, id, 2, &at[2], val, 1);
+      DP_CHECK (dp_tlm_event_due (u, &ev, 601));
+      DP_CHECK (dp_tlm_set_cadence (u, "p.b", 1000, "last") == DP_OK);
+      dp_tlm_events (u, &ev, id, 2, &at[2], val, 1);
+      DP_CHECK (dp_tlm_event_due (u, &ev, 601));
+      dp_tlm_destroy (u);
+    }
+  return 0;
 }
 
 int
@@ -1417,6 +1710,14 @@ main (void)
     DP_CHECK (r[0].n == 200 && r[0].value == 2.0f);
     dp_tlm_destroy (t);
   }
+
+  size_t skipped[3] = { 0, 0, 0 };
+  for (int mode = 0; mode < 3; mode++)
+    if (nx_run (mode, &skipped[mode]))
+      return 1;
+  DP_CHECK (skipped[0] == 0 && skipped[1] > 500 && skipped[2] > 500);
+  if (state_rules ())
+    return 1;
 
   DP_TEST_END ("test_dp_tlm_core");
 }

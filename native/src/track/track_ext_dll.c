@@ -1234,9 +1234,10 @@ static PyMethodDef DllObj_methods[] = {
     "period, whatever blocks the input came in: the probes are on the enable\n"
     "\"<prefix>.epoch\", numbered from the attach, and from a reset or a\n"
     "restored state on. `decim` keeps the periods whose number it divides.\n"
-    "Setup path, never hot: call before the producer thread starts stepping;\n"
-    "the context is borrowed and must outlive the attachment (SPSC rules in\n"
-    "dp_tlm/dp_tlm_core.h).\n"
+    "\"<prefix>.locked\" is a flag and is recorded when it changes, not at\n"
+    "every period (dp_tlm_probe_state()). Setup path, never hot: call before\n"
+    "the producer thread starts stepping; the context is borrowed and must\n"
+    "outlive the attachment (SPSC rules in dp_tlm/dp_tlm_core.h).\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -1267,9 +1268,11 @@ static PyMethodDef DllObj_methods[] = {
     "'code.nco', 'code.offset_pwr', 'code.prompt_amp', 'code.rate']\n"
     ">>> x = np.ones(31 * 2 * 50 + 31, dtype=np.complex64)  # 50.5 periods\n"
     ">>> _ = d.steps(x)\n"
-    ">>> recs = tlm.read()   # nine records per code epoch\n"
-    ">>> len(recs) > 0 and len(recs) % 9 == 0\n"
-    "True\n" },
+    ">>> recs = tlm.read_dict()   # of a value, one per code epoch\n"
+    ">>> len(recs[\"code.e\"]), len(recs[\"code.lock\"])\n"
+    "(50, 50)\n"
+    ">>> len(recs[\"code.locked\"])   # of a flag, its first and each change\n"
+    "1\n" },
   { "set_steer_telemetry", (PyCFunction)(void *)DllObj_set_steer_telemetry,
     METH_VARARGS | METH_KEYWORDS,
     "set_steer_telemetry(tlm, prefix, decim) -> None\n"

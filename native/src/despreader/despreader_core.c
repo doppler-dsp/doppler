@@ -209,10 +209,28 @@ enum
 };
 typedef struct
 {
-  size_t n;               /* periods in it                          */
-  size_t at[DP_TLM_ROWS]; /* the sample of the block each closed on */
-  double v[DP_TLM_ROWS][DESPREAD_COLS];
+  size_t        n;               /* periods in it                          */
+  size_t        at[DP_TLM_ROWS]; /* the sample of the block each closed on */
+  double        v[DP_TLM_ROWS][DESPREAD_COLS];
+  size_t        x_len; /* inputs of the block                    */
+  dp_tlm_want_t want;  /* which periods get a row                */
 } despread_rows_t;
+
+/* dp_tlm_want()'s: both loops' flags. */
+static unsigned
+despreader_flags (const dp_despreader_state_t *ch)
+{
+  return (ch->car.lock.locked != 0) | (ch->code.lock.locked != 0) << 1;
+}
+
+/* What is wanted from input `at` of the block on. */
+static void
+despreader_ask (const dp_despreader_state_t *ch, despread_rows_t *r, size_t at)
+{
+  const int32_t id[2] = { ch->car.tlm.id_locked, ch->code.tlm.id_locked };
+  r->want = dp_tlm_want (ch->tlm_ctx, &ch->tlm_epoch, at, r->x_len, id, 2,
+                         despreader_flags (ch));
+}
 
 /* The periods in `r`, as records; and none are left in it. */
 static void
@@ -223,22 +241,31 @@ despreader_tlm (const dp_despreader_state_t *ch, despread_rows_t *r)
   r->n = 0;
   if (!ch->tlm_ctx)
     return;
-  dp_costas_tlm_cols (&ch->car, id, r->v[0], DESPREAD_COLS, n);
-  dp_dll_tlm_cols (&ch->code, id + DP_COSTAS_TLM_COLS,
-                   r->v[0] + DP_COSTAS_TLM_COLS, DESPREAD_COLS, n);
-  dp_tlm_events (ch->tlm_ctx, &ch->tlm_epoch, id, DESPREAD_COLS, r->at,
-                 r->v[0], n);
+  if (n)
+    {
+      dp_costas_tlm_cols (&ch->car, id, r->v[0], DESPREAD_COLS, n);
+      dp_dll_tlm_cols (&ch->code, id + DP_COSTAS_TLM_COLS,
+                       r->v[0] + DP_COSTAS_TLM_COLS, DESPREAD_COLS, n);
+      dp_tlm_events (ch->tlm_ctx, &ch->tlm_epoch, id, DESPREAD_COLS, r->at,
+                     r->v[0], n);
+    }
+  dp_tlm_left (ch->tlm_ctx, &ch->tlm_epoch, &r->want);
 }
 
-/* Sample `at` of the block closed a period: its row. */
+/* Sample `at` of the block closed a period: its row, if it is wanted. */
 static void
 despreader_row (const dp_despreader_state_t *ch, despread_rows_t *r, size_t at)
 {
+  if (!dp_tlm_wanted (&r->want, at, despreader_flags (ch)))
+    return;
   r->at[r->n] = at;
   dp_costas_tlm_row (&ch->car, r->v[r->n]);
   dp_dll_tlm_row (&ch->code, r->v[r->n] + DP_COSTAS_TLM_COLS);
-  if (++r->n == DP_TLM_ROWS)
-    despreader_tlm (ch, r);
+  if (++r->n == r->want.rows)
+    {
+      despreader_tlm (ch, r);
+      despreader_ask (ch, r, at + 1);
+    }
 }
 
 /* Serializable state — costas + dll children as nested sub-blobs, then the
@@ -354,8 +381,10 @@ dp_despreader_steps (dp_despreader_state_t *state, const float _Complex *x,
 {
   size_t          emitted = 0;
   despread_rows_t rows;
-  rows.n = 0;
+  rows.n     = 0;
+  rows.x_len = x_len;
   dp_tlm_event_take (state->tlm_ctx, &state->tlm_epoch, x_len);
+  despreader_ask (state, &rows, 0);
   for (size_t n = 0; n < x_len;)
     {
       float _Complex prompt;
@@ -429,8 +458,10 @@ dp_despreader_bits (dp_despreader_state_t *state, const float _Complex *x,
 {
   size_t          emitted = 0;
   despread_rows_t rows;
-  rows.n = 0;
+  rows.n     = 0;
+  rows.x_len = x_len;
   dp_tlm_event_take (state->tlm_ctx, &state->tlm_epoch, x_len);
+  despreader_ask (state, &rows, 0);
   for (size_t n = 0; n < x_len;)
     {
       float _Complex prompt;

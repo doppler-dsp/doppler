@@ -526,7 +526,9 @@ hb_draw (const hb_nda_t *n, double frac, uint32_t seed)
       || dp_carrier_nda_set_block_lock (k, n->blk, HB_NDA_PFA, HB_NDA_UP,
                                         HB_NDA_DOWN)
              != DP_OK
-      || dp_carrier_nda_set_telemetry (k, tl, "car", 1) != DP_OK)
+      || dp_carrier_nda_set_telemetry (k, tl, "car", 1) != DP_OK
+      /* Every update reads the flag, not only its changes. */
+      || dp_tlm_set_decim (tl, "car.locked", 1) != DP_OK)
     abort ();
   const int id_nco = dp_tlm_probe_id (tl, "car.nco"),
             id_frq = dp_tlm_probe_id (tl, "car.freq"),

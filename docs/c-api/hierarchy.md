@@ -180,6 +180,7 @@ This inheritance list is sorted roughly, but not completely, alphabetically:
 * **struct** [**dp\_tlm\_probe\_t**](structdp__tlm__probe__t.md) _Per-probe registry entry: name, enable, thinning and accounting._ 
 * **struct** [**dp\_tlm\_rec\_t**](structdp__tlm__rec__t.md) _One telemetry sample: a probe's scalar value at an input sample._ 
 * **struct** [**dp\_tlm\_stats\_t**](structdp__tlm__stats__t.md) _Context-wide counters, snapshotted together._ 
+* **struct** [**dp\_tlm\_want\_t**](structdp__tlm__want__t.md) _From which input of a block on an event is wanted: what a kernel asks before a stretch, to leave rows unmade._ 
 * **struct** [**dp\_tone\_meas\_t**](structdp__tone__meas__t.md) _Single-tone dynamic-measurement bag._ 
 * **struct** [**dp\_tonemeas\_state\_t**](structdp__tonemeas__state__t.md) _ToneMeasure state: owned window, FFT plan and analysis scratch._ 
 * **struct** [**dp\_u8\_to\_f32\_state\_t**](structdp__u8__to__f32__state__t.md) _U8ToF32 state._ 

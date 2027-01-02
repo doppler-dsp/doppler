@@ -418,9 +418,11 @@ static void
 ratesync_tlm (const dp_ratesync_loop_t *l, ratesync_rows_t *r, size_t n)
 {
   int32_t id[DP_RATESYNC_TLM_COLS];
-  if (!l->tlm.ctx)
+  if (!l->tlm.ctx || !n)
     return;
-  dp_ratesync_loop_tlm_cols (l, id, r->v[0], DP_RATESYNC_TLM_COLS, n);
+  const int due = dp_tlm_rows_due (l->tlm.ctx, &l->tlm.symbol, r->at[n - 1]);
+  dp_ratesync_loop_tlm_cols (l, id, r->v[0], DP_RATESYNC_TLM_COLS,
+                             due ? n : 0);
   dp_tlm_events (l->tlm.ctx, &l->tlm.symbol, id, DP_RATESYNC_TLM_COLS, r->at,
                  r->v[0], n);
 }
@@ -473,7 +475,10 @@ dp_ratesync_loop_set_telemetry_on (dp_ratesync_loop_t *l, dp_tlm_t *tlm,
     return DP_ERR_INVALID; /* no room for the enable, or not one of tlm's */
   int id[DP_RATESYNC_TLM_COLS];
   for (size_t i = 0; i < DP_RATESYNC_TLM_COLS; i++)
-    if ((id[i] = dp_tlm_probe_on (tlm, name[i], decim, en)) < 0)
+    if ((id[i] = i == 4 /* locked */
+                     ? dp_tlm_probe_state (tlm, name[i], en)
+                     : dp_tlm_probe_on (tlm, name[i], decim, en))
+        < 0)
       return DP_ERR_INVALID; /* table full: attach fails whole */
   l->tlm.id_e      = id[0];
   l->tlm.id_ctrl   = id[1];
@@ -927,7 +932,8 @@ ratesync_take_one (dp_ratesync_state_t *s, float _Complex x,
 JM_FORCEINLINE static size_t
 ratesync_run (dp_ratesync_state_t *state, const float _Complex *x,
               size_t x_len, float _Complex *out, size_t max_out,
-              ratesync_run_t *run, ratesync_rows_t *rows, int ted)
+              ratesync_run_t *run, ratesync_rows_t *rows, dp_tlm_want_t *want,
+              int ted)
 {
   size_t i = run->at, n = run->emitted, r = 0;
   while (i < x_len && n < max_out)
@@ -951,9 +957,11 @@ ratesync_run (dp_ratesync_state_t *state, const float _Complex *x,
       if (!emitted)
         continue;
       n++;
+      if (!dp_tlm_wanted (want, i - 1, state->loop.lock.locked != 0))
+        continue;
       rows->at[r] = i - 1;
       dp_ratesync_loop_tlm_row (&state->loop, rows->v[r]);
-      if (++r == DP_TLM_ROWS)
+      if (++r == want->rows)
         break;
     }
   run->at      = i;
@@ -968,26 +976,29 @@ dp_ratesync_steps (dp_ratesync_state_t *state, const float _Complex *x,
   ratesync_run_t run
       = { .decim = (size_t)dp__RateConverter_pre_decim (state->mf) };
   ratesync_rows_t rows;
-  size_t          r;
   /* The whole block, though a full `out` ends the call early. */
   dp_tlm_event_take (state->loop.tlm.ctx, &state->loop.tlm.symbol, x_len);
-  do
+  while (run.at < x_len && run.emitted < max_out)
     {
+      size_t        r;
+      dp_tlm_want_t want = dp_tlm_want (
+          state->loop.tlm.ctx, &state->loop.tlm.symbol, run.at, x_len,
+          &state->loop.tlm.id_locked, 1, state->loop.lock.locked != 0);
       /* A literal detector, so its branch folds away, as in
          dp_symsync_steps(). */
       const int ted = state->loop.ted;
       if (ted == DP_RATESYNC_TED_DTTL)
-        r = ratesync_run (state, x, x_len, out, max_out, &run, &rows,
+        r = ratesync_run (state, x, x_len, out, max_out, &run, &rows, &want,
                           DP_RATESYNC_TED_DTTL);
       else if (ted == DP_RATESYNC_TED_DTTL_INPHASE)
-        r = ratesync_run (state, x, x_len, out, max_out, &run, &rows,
+        r = ratesync_run (state, x, x_len, out, max_out, &run, &rows, &want,
                           DP_RATESYNC_TED_DTTL_INPHASE);
       else
-        r = ratesync_run (state, x, x_len, out, max_out, &run, &rows,
+        r = ratesync_run (state, x, x_len, out, max_out, &run, &rows, &want,
                           DP_RATESYNC_TED_GARDNER);
       ratesync_tlm (&state->loop, &rows, r);
+      dp_tlm_left (state->loop.tlm.ctx, &state->loop.tlm.symbol, &want);
     }
-  while (r == DP_TLM_ROWS);
   return run.emitted;
 }
 

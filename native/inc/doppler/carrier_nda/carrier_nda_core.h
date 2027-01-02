@@ -909,6 +909,8 @@ dp_carrier_nda_loop_error (double pe)
    * "<prefix>.freq_rate" (the rate in use, cycles/sample^2) and
    * "<prefix>.freq_rate_held" (the averaged one a mark would take, the same
    * unit); the last two are 0 at order 2.  Passing NULL detaches.
+   * "<prefix>.locked" is a flag and is recorded when it changes, not at every
+   * update (dp_tlm_probe_state()).
    * Setup path, never hot: call before the producer thread starts
    * stepping; the context is borrowed and must outlive the attachment
    * (SPSC rules in dp_tlm/dp_tlm_core.h).

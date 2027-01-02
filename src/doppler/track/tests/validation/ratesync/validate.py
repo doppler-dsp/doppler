@@ -319,6 +319,8 @@ def run_sync(
     if probes:
         tlm = Telemetry(1 << 20)
         rs.set_telemetry(tlm, "sync")
+        # The flag at every symbol, not only its changes.
+        tlm.set_decim("sync.locked", 1)
     y = np.asarray(rs.steps(x))
     rec = tlm.read_dict() if tlm is not None else {}
     return rs, y, rec

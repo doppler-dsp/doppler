@@ -276,6 +276,19 @@ class Telemetry:
           over samples; it says nothing of a state, or of a phase that wraps. A
           NaN makes the mean NaN; min and max pass over it.
 
+        Two more stand alone, and are not combined with any other:
+
+        - **next**: the first value at or after the multiple, recorded at the
+          multiple. This is the cheap one: an object knows before an event that
+          nobody wants it (dp_tlm_event_due()) and works nothing out, where the
+          others need every event. Rows are shared as with last. Of several
+          multiples with no event between them, the latest has the record.
+        - **change**: each value that differs from the one before, on its own
+          event's sample; samples is then not used, and need only be >= 1. The
+          first value is written, and dp_tlm_flush() writes the last. A state
+          or a flag is on it from the start (dp_tlm_probe_state()), and a
+          cadence set by prefix leaves it there.
+
         A row is exact for a probe on an event its object places
         (dp_tlm_probe_on()). A probe on the block (dp_tlm_probe()) reports all
         it has at the block's first sample, so its row holds the last value of
@@ -294,9 +307,9 @@ class Telemetry:
 
         Call it after the attach that registers the probes, from the thread
         that steps them: any object's probes take one, and the object does not
-        know. It lasts until dp_tlm_set_decim() or a samples of 0, also if the
-        object is attached again. Setting one again replaces it and drops an
-        open window.
+        know. It lasts until dp_tlm_set_decim() or a samples of 0, which puts a
+        state back on change, also if the object is attached again. Setting one
+        again replaces it and drops an open window.
 
         Parameters
         ----------
@@ -307,7 +320,7 @@ class Telemetry:
             Input samples, >= 1; or 0 to go back to the decimation.
         sampler : str, default "last"
             One or more of "last", "min", "max" and "mean", with commas
-            between: "min,max". NULL is "last".
+            between: "min,max"; or "next"; or "change". NULL is "last".
 
         Raises
         ------
@@ -329,6 +342,12 @@ class Telemetry:
         >>> tlm.set_cadence("agc.gain_db", 1000, "min,max")
         >>> list(tlm.probe_names)
         ['agc.gain_db', 'agc.gain_db.min', 'agc.gain_db.max']
+        >>> tlm.set_cadence("agc.gain_db", 1000, "next")
+        >>> for n in range(3000, 6000, 300):
+        ...     tlm.set_now(n)
+        ...     tlm.emit(pid, float(n))
+        >>> [(int(r["n"]), float(r["value"])) for r in tlm.read()]
+        [(3000, 3000.0), (4000, 4200.0), (5000, 5100.0)]
         >>> tlm.set_cadence("typo", 1000)
         Traceback (most recent call last):
         ValueError: set_cadence failed (rc=-4)
@@ -336,7 +355,8 @@ class Telemetry:
         """
 
     def flush(self) -> None:
-        """Writes the windows that are complete but still open.
+        """Writes the windows that are complete but still open, and the value
+        each state ends with.
 
         A probe on a cadence writes a window at the first event past it, so the
         last one of a run is still open when the run ends. This writes each
@@ -344,6 +364,10 @@ class Telemetry:
         named, or one taken since by the object that places the probe's event,
         or for a probe that none does, by any. A multiple still ahead stays
         open.
+
+        A probe on change gets its present value once more, at the last sample
+        any object is known to have taken, so that the records say how long it
+        lasted. Nothing is written if its last record is there already.
 
         Closing a capture does it for you. Call it yourself, between blocks and
         from the thread that steps, before the last read of a bare ring.
@@ -880,11 +904,11 @@ class MemoryCapture:
         sample column has gaps. A value reads back to the same float.
 
         A cell is empty where its probe has no record at that n, with one
-        exception: a probe on a cadence with the sampler last is a register,
-        and its cell holds the value it still has, from its first record on.
-        That is so after a signal is lost and its loops are released, too: the
-        value stays and describes nothing any more. Write the object's state or
-        lock probe beside it, which is the column that tells.
+        exception: a probe on the sampler last, next or change, as every state
+        and flag is, has the value it still has there, from its first record
+        on. That is so after a signal is lost and its loops are released, too:
+        the value stays and describes nothing any more. Write the object's
+        state or lock probe beside it, which is the column that tells.
 
         A probe that reports twice at one n gets a second row.
 
@@ -952,6 +976,7 @@ class MemoryCapture:
         blocks: list[tuple[int, int | None]] | None = None,
         seconds: bool = False,
         fs: float = 0.0,
+        at: str | None = None,
     ) -> dict[str, Any]:
         """The captured records, grouped by probe name.
 
@@ -982,6 +1007,13 @@ class MemoryCapture:
         fs : float, optional
             The sample rate in Hz; 0 (the default) is the capture's own, from its
             clock.
+        at : str, optional
+            A probe's name. Each series then has one value for each record of that
+            probe, so that every probe is on its samples: a flag, which is written
+            only when it changes, beside its metric. A probe on ``last``, ``next`` or
+            ``change``, as every state and flag is, has its latest value there; any
+            other has its record on that sample, or NaN. A row is one of
+            write_csv()'s. With `index` or `seconds` all share that axis.
 
         Returns
         -------
@@ -995,10 +1027,29 @@ class MemoryCapture:
         ValueError
             `blocks` is empty or does not rise; `seconds` or `blocks` has no sample
             rate; or more than one of `index`, `blocks` and `seconds` is asked for
-            with `seconds`.
+            with `seconds`; or `at` names no probe, or is given with `n` or `blocks`.
 
         Examples
         --------
+        A lock flag over its metric:
+
+        >>> from doppler.telemetry import MemoryCapture, Telemetry
+        >>> tlm = Telemetry(1 << 12)
+        >>> lock, locked = tlm.probe("rx.lock"), tlm.probe("rx.locked")
+        >>> tlm.set_cadence("rx.locked", 1, "change")
+        >>> with MemoryCapture(tlm, 64, None) as cap:
+        ...     for k, metric in enumerate([0.25, 0.5, 1.0, 0.75]):
+        ...         tlm.set_now(64 * k)
+        ...         tlm.emit(lock, metric)
+        ...         tlm.emit(locked, float(metric > 0.5))
+        >>> rows = cap.read_dict(at="rx.lock")
+        >>> rows["rx.lock"]
+        array([0.25, 0.5 , 1.  , 0.75], dtype=float32)
+        >>> rows["rx.locked"]
+        array([0., 0., 1., 1.], dtype=float32)
+
+        Each probe with its own records:
+
         >>> from doppler.telemetry import MemoryCapture, Telemetry
         >>> tlm = Telemetry(1 << 12)
         >>> eid = tlm.probe("sync.e")
@@ -1298,11 +1349,11 @@ class Capture:
         sample column has gaps. A value reads back to the same float.
 
         A cell is empty where its probe has no record at that n, with one
-        exception: a probe on a cadence with the sampler last is a register,
-        and its cell holds the value it still has, from its first record on.
-        That is so after a signal is lost and its loops are released, too: the
-        value stays and describes nothing any more. Write the object's state or
-        lock probe beside it, which is the column that tells.
+        exception: a probe on the sampler last, next or change, as every state
+        and flag is, has the value it still has there, from its first record
+        on. That is so after a signal is lost and its loops are released, too:
+        the value stays and describes nothing any more. Write the object's
+        state or lock probe beside it, which is the column that tells.
 
         A probe that reports twice at one n gets a second row.
 

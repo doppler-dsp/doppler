@@ -1917,6 +1917,8 @@ void dp_dll_tlm_flush(const dp_dll_state_t *s);
  * whatever blocks the input came in: the probes are on the enable
  * "<prefix>.epoch", numbered from the attach, and from a reset or a
  * restored state on. `decim` keeps the periods whose number it divides.
+ * "<prefix>.locked" is a flag and is recorded when it changes, not at every
+ * period (dp_tlm_probe_state()).
  * Setup path, never hot: call before the producer thread starts
  * stepping; the context is borrowed and must outlive the attachment
  * (SPSC rules in dp_tlm/dp_tlm_core.h).
@@ -1939,9 +1941,11 @@ void dp_dll_tlm_flush(const dp_dll_state_t *s);
  * ['code.e', 'code.early', 'code.late', 'code.lock', 'code.locked', 'code.nco', 'code.offset_pwr', 'code.prompt_amp', 'code.rate']
  * >>> x = np.ones(31 * 2 * 50 + 31, dtype=np.complex64)  # 50.5 periods
  * >>> _ = d.steps(x)
- * >>> recs = tlm.read()   # nine records per code epoch
- * >>> len(recs) > 0 and len(recs) % 9 == 0
- * True
+ * >>> recs = tlm.read_dict()   # of a value, one per code epoch
+ * >>> len(recs["code.e"]), len(recs["code.lock"])
+ * (50, 50)
+ * >>> len(recs["code.locked"])   # of a flag, its first and each change
+ * 1
  *
  * @endcode
  */

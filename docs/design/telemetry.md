@@ -64,7 +64,11 @@ Two properties keep the "next to nothing" claim honest:
     never backpressure the DSP thread.
 
 A cadence is the cheap way to watch: of a stretch of rows it reads those its
-windows need. [The figures](../guide/telemetry.md#cost) are in the guide.
+windows need. On `next` an object asks once a block where the next row is due,
+`dp_tlm_want()`, and makes no row before it; a flag that changes is a row of its
+own. `last` has to hold a value for each multiple, and `max`, `min` and `mean`
+read every event, so these make every row and keep its price.
+[The figures](../guide/telemetry.md#cost) are in the guide.
 
 There is deliberately **no callback mechanism**. The doppler C API is a handle
 model with readable state structs and explicit drains; a telemetry callback
@@ -309,6 +313,23 @@ silence, and the others do not: a window without an event has no least value, so
 it has no record. The mean is over events, not over samples. One probe can have
 several, each a column of its own: `rx.code.e.min`.
 
+Two samplers stand alone, since neither is a reading of a window:
+
+- **`next`** is the first value at or after the multiple, on the multiple. The
+    four above have to see every event to know which was the last before the
+    multiple, and an object that works its probes out an event at a time pays for
+    each. With `next` the event wanted is known before it comes.
+- **`change`** is each value that differs from the one before, on its own event's
+    sample. A state or a flag is on it from its registration,
+    `dp_tlm_probe_state()`, and a cadence or a `decim` given to its prefix leaves
+    it there. A flag sampled by rows misses a short drop, and one written at every
+    event is mostly repeats. The first value is written, and a flush writes the
+    last once more, so that the records say how long it lasted.
+
+A probe on `last`, `next` or `change` is a register to a reader: it has a value
+between its records. `read_dict(at=…)`, `read_capture(at=…)` and `write_csv()`
+fill it in by one function, `dp_tlm_capture_core.c`'s.
+
 ### A table: samples on the left, probes as columns
 
 A capture writes itself as CSV, `write_csv()`:
@@ -320,7 +341,8 @@ sample,rx.code.e,rx.car.freq,rx.sym.lock
 1020000,0.0121,1.3e-06,0.92
 ```
 
-- **On a cadence** a `last` probe has a value in every row, from its first record on
+- **On a cadence** a `last` or a `next` probe, and a state on `change` in any
+    table, has a value in every row, from its first record on
     and whatever its enable. While it is silent it repeats its last value, also
     after a signal is gone: `.state` is the column that tells. A `min`, `max` or
     `mean` has a value where its window had an event.
@@ -465,13 +487,21 @@ int id = dp_tlm_probe_on (tlm, name, decim, en);
 dp_tlm_event_take (state->tlm.ctx, &state->tlm.symbol, x_len);
 while (at < x_len)
   {
-    n = costas_run (state, x, x_len, &at, out, max_out, &emitted, &rows);
+    want = dp_tlm_want (state->tlm.ctx, &state->tlm.symbol, at, x_len,
+                        &state->tlm.id_locked, 1, costas_flags (state));
+    n = costas_run (state, x, x_len, &at, out, max_out, &emitted, &rows,
+                    &want);
     costas_tlm (state, &rows, n);
+    dp_tlm_left (state->tlm.ctx, &state->tlm.symbol, &want);
   }
 
-/* in costas_run(), at the symbol: stores, and no call */
+/* in costas_run(), at the symbol: a comparison, then stores, and no call */
+if (!dp_tlm_wanted (want, n - 1, costas_flags (state)))
+  continue;
 rows->at[r] = n - 1;
 dp_costas_tlm_row (state, rows->v[r]);
+if (++r == want->rows)
+  break;
 
 /* costas_tlm(): names and units, then the records */
 dp_costas_tlm_cols (s, id, r->v[0], DP_COSTAS_TLM_COLS, n);
@@ -481,6 +511,13 @@ dp_tlm_events (s->tlm.ctx, &s->tlm.symbol, id, DP_COSTAS_TLM_COLS, r->at,
 /* reset() and a set_state() that succeeded */
 dp_tlm_event_restart (state->tlm.ctx, &state->tlm.symbol);
 ```
+
+**What is due is the context's to know.** `dp_tlm_want()` answers for the block:
+the input from which a row is wanted, how many rows until it has to be asked
+again, and the flags as last reported. `dp_tlm_wanted()` compares with that, and
+`dp_tlm_left()` counts the events that made no row, so `decim` and the cadence
+stay right. What a capture holds is what the same rule picks from every event;
+`native/tests/dp_tlm_place_test.h` holds each object to that.
 
 A part that another object runs inside its own loop has the row and the columns
 in its header. `Despreader` puts `Costas` and `Dll` side by side in one row that
@@ -561,10 +598,10 @@ one dotted level a child, and adds the probes only the composition can publish.
     for the deepest child's name, or a table without room for every probe, is
     found there and refused before anything registers on the caller's context.
 - **Publish what only the composition knows.** Beyond its children, the
-    receiver reports its lifecycle (`.state`, `.handover_hz`, `.refused`) once
-    per `steps()` call and its symbol-lock decision once per symbol. Its
-    `steps()` hands a state change on to itself, so the lifecycle is emitted
-    from a wrapper around that recursive body, and a call reports once.
+    receiver reports its lifecycle (`.state`, `.handover_hz`, `.refused`) and its
+    symbol-lock decision when they change.
+- **Register a state as one.** `dp_tlm_probe_state()` in place of
+    `dp_tlm_probe_on()` puts a decision or a mode on `change`.
 - **Name every probe in the header, and pin the list.** The header's
     `set_telemetry()` doc lists each probe with its cadence and its units, and
     `_test_tlm_names_documented` in `native/tests/async_dsss_receiver/test_async_dsss_receiver_core.c`

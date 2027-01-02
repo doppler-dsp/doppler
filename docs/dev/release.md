@@ -251,8 +251,8 @@ comparison uses the interpreter `benchmarks/machines.toml` declares.
     Search for the cause only when the last release's note names the same row.
 - **MISSING, UNPAIRED or UNCHECKED:** the comparison failed. A row has no
     partner or was not measured again: mend that and repeat it.
-- **UNSETTLED with a median more than 5% slower:** one more run, and its
-    verdict counts.
+- **UNSETTLED with a median more than 5% slower:** one more run without
+    `CONFIRM=`. If the row reads SLOWER there, treat it as one that did twice.
 - **Anything else:** not slower. Do not run it again.
 
 The figure is always the second run's median: the first one picked the row for

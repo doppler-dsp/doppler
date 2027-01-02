@@ -15,6 +15,7 @@ main (void)
   while ((rc = dp_sub_recv (source, &msg, &header)) == DP_OK)
     {
       printf ("%zu\n", dp_msg_num_samples (msg));
+      fflush (stdout);
       dp_msg_free (msg);
     }
   dp_sub_destroy (source);

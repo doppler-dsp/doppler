@@ -16,7 +16,10 @@ main (void)
     }
   size_t n;
   while ((n = dp_wfm_reader_read_follow (capture, 65536, block, 65536)) > 0)
-    printf ("%zu\n", n);
+    {
+      printf ("%zu\n", n);
+      fflush (stdout);
+    }
   if (!dp_interrupted ())
     printf ("The recorder has closed the file.\n");
   dp_wfm_reader_destroy (capture);

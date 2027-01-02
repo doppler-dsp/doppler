@@ -6,6 +6,7 @@
  * dp_tlm/dp_tlm_core.h.
  */
 #include "doppler/dp_tlm/dp_tlm_core.h"
+#include "doppler/dp_tlm/dp_tlm_private.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -269,15 +270,39 @@ place_of (const places_t *p, size_t i)
   return !p->at ? p->first : p->map ? p->map[p->at[i]] : p->first + p->at[i];
 }
 
-/* Returns whether the ring had room. */
+/* A record's flags inside a lane, 0 again in the ring: the last of its event,
+   and the last of those written together, which a full ring stops at. */
+#define LANE_EVENT 1u
+#define LANE_BATCH 2u
+/* And one that was dropped before, tried again: not counted a second time. */
+#define LANE_AGAIN 4u
+
+/* Returns whether there was room. */
 static int
 put (dp_tlm_t *t, int32_t id, uint64_t n, float v)
 {
-  const dp_tlm_rec_t r = { n, v, (uint16_t)id, 0 };
-  if (!dp_tlmr_write (t->ring, (const uint64_t *)&r, 1))
+  dp_tlm_rec_t   r    = { n, v, (uint16_t)id, 0 };
+  dp_tlm_lane_t *lane = t->probes[id].lane;
+  if (lane)
+    {
+      if (lane->n == lane->cap)
+        {
+          lane->lost++;
+          return 0;
+        }
+      r.flags            = LANE_EVENT | LANE_BATCH;
+      lane->r[lane->n++] = r;
+    }
+  else if (!dp_tlmr_write (t->ring, (const uint64_t *)&r, 1))
     return 0;
   t->probes[id].emitted++;
   return 1;
+}
+
+int
+dp_tlm_put_ (dp_tlm_t *t, int32_t id, uint64_t n, float v)
+{
+  return put (t, id, n, v);
 }
 
 /* `n` reports of a probe on next. Its `due` is the multiple it last wrote. */
@@ -324,12 +349,18 @@ stands (const dp_tlm_probe_t *p, float v)
 
 /* Write what probe `p`, on change, is on sample `n`. Without room it is owed:
    a reader would hold the value before for as long as this one stays, so the
-   next event is asked for, and writes what it then is. */
+   next event is asked for, and writes what it then is. `again`: it was owed
+   already, and as long as there is no room it stays one drop. */
 static void
-put_change (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t n)
+put_change (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t n, int again)
 {
-  p->window->due  = n;
-  p->window->owed = !put (t, (int32_t)(p - t->probes), n, p->window->last);
+  p->window->due = n;
+  if (again && !p->lane && dp_tlm_avail (t) == t->ring->capacity)
+    p->window->owed = 1;
+  else
+    p->window->owed = !put (t, (int32_t)(p - t->probes), n, p->window->last);
+  if (again && p->lane && !p->window->owed)
+    p->lane->r[p->lane->n - 1].flags |= LANE_AGAIN;
   if (p->window->owed)
     t->enables[p->enable].due = 0;
 }
@@ -345,9 +376,10 @@ change_rows (dp_tlm_t *t, dp_tlm_probe_t *p, const places_t *on,
       const float a = (float)v[i * stride];
       if (stands (p, a))
         continue;
-      w->last   = a;
-      w->events = 1;
-      put_change (t, p, place_of (on, i));
+      const int again = w->events && memcmp (&a, &w->last, sizeof a) == 0;
+      w->last         = a;
+      w->events       = 1;
+      put_change (t, p, place_of (on, i), again);
     }
 }
 
@@ -450,18 +482,97 @@ static void
 write_events (dp_tlm_t *t, const dp_tlm_rec_t *r, const uint16_t *end,
               size_t n)
 {
-  const size_t all  = end[n - 1];
-  const size_t room = t->ring->capacity - dp_tlm_avail (t);
+  dp_tlm_lane_t *lane = t->probes[r[0].probe].lane;
+  const size_t   all  = end[n - 1];
+  const size_t   room
+      = lane ? lane->cap - lane->n : t->ring->capacity - dp_tlm_avail (t);
   while (n && end[n - 1] > room)
     n--;
   const size_t k = n ? end[n - 1] : 0;
-  if (k)
+  if (k && lane)
+    {
+      dp_tlm_rec_t *to = lane->r + lane->n;
+      memcpy (to, r, k * sizeof *r);
+      for (size_t i = 0; i < n; i++)
+        to[end[i] - 1].flags = LANE_EVENT;
+      to[k - 1].flags |= LANE_BATCH;
+      lane->n += k;
+    }
+  else if (k)
     (void)dp_tlmr_write (t->ring, (const uint64_t *)r, k);
   if (k == all)
     return;
-  __atomic_fetch_add (&t->ring->dropped, all - k, __ATOMIC_RELAXED);
+  if (lane)
+    lane->lost += all - k;
+  else
+    __atomic_fetch_add (&t->ring->dropped, all - k, __ATOMIC_RELAXED);
   for (size_t i = k; i < all; i++)
     t->probes[r[i].probe].emitted--;
+}
+
+/* `r` was brought over, or found no room there. Its probe counted it as
+   written; on change, it owes its last one until an event finds room. */
+static void
+brought (dp_tlm_t *t, const dp_tlm_rec_t *r, int room)
+{
+  dp_tlm_probe_t *p = &t->probes[r->probe];
+  if (!room)
+    p->emitted--;
+  if (p->window && p->window->samplers == DP_TLM_CHANGE)
+    {
+      p->window->owed = !room;
+      if (!room)
+        t->enables[p->enable].due = 0;
+    }
+}
+
+void
+dp__tlm_bring (dp_tlm_t *t, dp_tlm_lane_t *lane, size_t to)
+{
+  dp_tlm_rec_t *r = lane->r;
+  size_t        i = lane->from;
+  if (to - i <= t->ring->capacity - dp_tlm_avail (t))
+    {
+      for (size_t k = i; k < to; k++)
+        r[k].flags = 0;
+      if (to > i)
+        (void)dp_tlmr_write (t->ring, (const uint64_t *)(r + i), to - i);
+      i = to;
+    }
+  /* Too little room: event by event, as the object would have written them. */
+  while (i < to)
+    {
+      size_t end = i;
+      while (!(r[end].flags & LANE_EVENT))
+        end++;
+      end++;
+      const int room = end - i <= t->ring->capacity - dp_tlm_avail (t);
+      if (!room) /* nor for the rest of what was written with it */
+        while (!(r[end - 1].flags & LANE_BATCH))
+          end++;
+      uint64_t lost = 0;
+      for (size_t k = i; k < end; k++)
+        {
+          lost += !(r[k].flags & LANE_AGAIN);
+          r[k].flags = 0;
+          brought (t, &r[k], room);
+        }
+      if (room)
+        (void)dp_tlmr_write (t->ring, (const uint64_t *)(r + i), end - i);
+      else
+        __atomic_fetch_add (&t->ring->dropped, lost, __ATOMIC_RELAXED);
+      i = end;
+    }
+  lane->from = to;
+}
+
+void
+dp__tlm_empty (dp_tlm_t *t, dp_tlm_lane_t *lane)
+{
+  dp__tlm_bring (t, lane, lane->n);
+  if (lane->lost)
+    __atomic_fetch_add (&t->ring->dropped, lane->lost, __ATOMIC_RELAXED);
+  lane->n = lane->from = lane->lost = 0;
 }
 
 /* How often an event of enable `en` is wanted: at the multiples of the
@@ -706,9 +817,9 @@ dp_tlm_flush (dp_tlm_t *t)
           /* Any object's count: its own event may not have come for long. */
           const uint64_t end = reached (t, 0);
           if (end > p->window->due)
-            put_change (t, p, end);
+            put_change (t, p, end, p->window->owed);
           else if (p->window->owed)
-            put_change (t, p, p->window->due);
+            put_change (t, p, p->window->due, 1);
         }
       else if (p->window->due <= reached (t, p->enable))
         close_window (t, p);

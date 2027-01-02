@@ -15,6 +15,7 @@
  * same file built against an older tree gives the figures to compare with.
  *
  *   validate_dp_tlm_cost            the table
+ *   validate_dp_tlm_cost pool       its rows with "pool" in their name
  *   validate_dp_tlm_cost --check    two passes, and what they must not change:
  *                                   the output of an object that is watched
  */
@@ -134,18 +135,20 @@ on_real_make (void)
  * air_n samples, the whole count of code periods that comes nearest to a whole
  * count of symbols, so any run of it is one signal without a break; the two
  * rates are then within 2e-4 of the standard's, which the loops take up. It is
- * seeded and has settled before it is watched. */
+ * seeded and has settled before it is watched. A pool of four hears four such
+ * signals, each with its own data and a quarter of the code behind the one
+ * before. */
 #define AIR_PERIODS 88u
 #define AIR_MAX (3520u * AIR_PERIODS)
 static float _Complex air[AIR_MAX + N];
 static uint8_t gold[DP_CCSDS_415_SF];
 static double  air_fc;
-static size_t  air_n;
+static size_t  air_n, air_signals;
 
 static int
-air_make (double fc)
+air_make (double fc, size_t signals)
 {
-  if (air_fc == fc)
+  if (air_fc == fc && air_signals == signals)
     return 1;
   const double period
       = DP_CCSDS_415_SF * DP_CCSDS_415_FS / dp_ccsds_415_chip_rate (fc);
@@ -182,11 +185,17 @@ air_make (double fc)
   for (size_t i = 0; i < air_n; i++)
     {
       const size_t chip = i * periods * DP_CCSDS_415_SF / air_n;
-      air[i] += (float)(bits[i * symbols / air_n]
-                        * (gold[chip % DP_CCSDS_415_SF] ? -1 : 1));
+      for (size_t k = 0; k < signals; k++)
+        {
+          const size_t c
+              = (chip + k * (DP_CCSDS_415_SF / signals)) % DP_CCSDS_415_SF;
+          const size_t b = (i * symbols / air_n + k * (symbols / signals));
+          air[i] += (float)(bits[b % symbols] * (gold[c] ? -1 : 1));
+        }
     }
   memcpy (air + air_n, air, N * sizeof *air);
-  air_fc = fc;
+  air_fc      = fc;
+  air_signals = signals;
   return 1;
 }
 
@@ -220,7 +229,7 @@ on_adr_destroy (void *o)
 static void *
 tuned_make (double fc)
 {
-  if (!air_make (fc))
+  if (!air_make (fc, 1))
     return NULL;
   tuned_t *u = calloc (1, sizeof *u);
   if (!u)
@@ -248,13 +257,13 @@ on_hi_make (void)
   return tuned_make (DP_CCSDS_415_FC_HI);
 }
 
-/* The same signal through a pool of one receiver on one worker, which finds it
-   by its own search. That is its dearest case: an idle receiver more, or a
-   search that runs, is work that telemetry adds nothing to. */
+/* As many signals through a pool as it has receivers, which finds them by its
+   own search. That is its dearest case: an idle receiver more, or a search
+   that runs, is work that telemetry adds nothing to. */
 typedef struct
 {
   dp_async_dsss_pool_state_t *pool;
-  size_t                      at;
+  size_t                      at, n;
 } pooled_t;
 
 static int
@@ -279,8 +288,19 @@ on_pool_steps (void *o)
   pooled_t    *u = o;
   const size_t n = pool_pass ();
   (void)dp_async_dsss_pool_push (u->pool, air + u->at, n);
-  u->at = (u->at + n) % air_n;
-  return dp_async_dsss_pool_symbols (u->pool, 0, out, N);
+  u->at    = (u->at + n) % air_n;
+  size_t k = 0;
+  for (size_t i = 0; i < u->n; i++)
+    k += dp_async_dsss_pool_symbols (u->pool, i, out + k, N - k);
+  return k;
+}
+static int
+all_locked (const pooled_t *u)
+{
+  for (size_t i = 0; i < u->n; i++)
+    if (!dp_async_dsss_pool_status (u->pool, i).locked)
+      return 0;
+  return 1;
 }
 static void
 on_pool_destroy (void *o)
@@ -289,28 +309,40 @@ on_pool_destroy (void *o)
   free (o);
 }
 static void *
-on_pool_make (void)
+pool_make (size_t receivers, int threads)
 {
-  if (!air_make (DP_CCSDS_415_FC_HI))
+  if (!air_make (DP_CCSDS_415_FC_HI, receivers))
     return NULL;
   pooled_t *u = calloc (1, sizeof *u);
   if (!u)
     return NULL;
-  u->pool = dp_s415_build_pool (gold, 1, DP_CCSDS_415_FC_HI, 0.0, true,
-                                DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST, 1,
-                                dp_ccsds_415_frame_default (), NULL);
+  u->n    = receivers;
+  u->pool = dp_s415_build_pool (gold, receivers, DP_CCSDS_415_FC_HI, 0.0, true,
+                                DP_CCSDS_415_FS, DP_CCSDS_415_SYM_TEST,
+                                threads, dp_ccsds_415_frame_default (), NULL);
   if (!u->pool)
     return NULL;
   /* 6 s of signal at most to find it, then as long as the receiver had. */
-  for (int k = 0; k < 1000; k++)
-    {
-      (void)on_pool_steps (u);
-      if (dp_async_dsss_pool_status (u->pool, 0).locked)
-        break;
-    }
+  for (int k = 0; k < 1000 && !all_locked (u); k++)
+    (void)on_pool_steps (u);
   for (int k = 0; k < 90; k++)
     (void)on_pool_steps (u);
-  return dp_async_dsss_pool_status (u->pool, 0).locked ? u : NULL;
+  return all_locked (u) ? u : NULL;
+}
+static void *
+on_pool_1_make (void)
+{
+  return pool_make (1, 1);
+}
+static void *
+on_pool_4_make (void)
+{
+  return pool_make (4, 1);
+}
+static void *
+on_pool_4x4_make (void)
+{
+  return pool_make (4, 4);
 }
 
 typedef struct
@@ -347,7 +379,11 @@ static const object_t objects[] = {
     on_adr_steps, on_adr_destroy, NULL },
   { "415.1 receiver, 2.8 GHz", SF * CHIP, on_hi_make, on_adr_attach,
     on_adr_steps, on_adr_destroy, NULL },
-  { "415.1 pool of 1, 2.8 GHz", SF * CHIP, on_pool_make, on_pool_attach,
+  { "415.1 pool of 1, 2.8 GHz", SF * CHIP, on_pool_1_make, on_pool_attach,
+    on_pool_steps, on_pool_destroy, pool_pass },
+  { "pool of 4, one worker", SF * CHIP, on_pool_4_make, on_pool_attach,
+    on_pool_steps, on_pool_destroy, pool_pass },
+  { "pool of 4, four workers", SF * CHIP, on_pool_4x4_make, on_pool_attach,
     on_pool_steps, on_pool_destroy, pool_pass },
 };
 
@@ -473,8 +509,10 @@ measure (const object_t *ob, int passes)
 int
 main (int argc, char **argv)
 {
-  const int check = argc > 1 && strcmp (argv[1], "--check") == 0;
-  uint32_t  rng   = 7u;
+  const int   check = argc > 1 && strcmp (argv[1], "--check") == 0;
+  const char *part  = argc > 1 && !check ? argv[1] : "";
+  int         rows  = 0;
+  uint32_t    rng   = 7u;
   for (size_t i = 0; i < SF; i++)
     code[i] = dp_bit (&rng) > 0.0;
   printf ("Input MSa/s unwatched, then percent fewer by the median / the "
@@ -485,6 +523,11 @@ main (int argc, char **argv)
     printf (" %13s |", settings[s].name);
   puts ("");
   for (size_t i = 0; i < sizeof objects / sizeof objects[0]; i++)
-    DP_REQUIRE (measure (&objects[i], check ? 2 : PASSES) == 0);
+    if (strstr (objects[i].name, part))
+      {
+        DP_REQUIRE (measure (&objects[i], check ? 2 : PASSES) == 0);
+        rows++;
+      }
+  DP_CHECK (rows > 0);
   DP_TEST_END ("validate_dp_tlm_cost");
 }

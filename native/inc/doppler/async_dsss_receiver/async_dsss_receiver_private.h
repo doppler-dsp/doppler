@@ -267,6 +267,25 @@ int dp__async_dsss_receiver_refine_decided (
 const double *dp__async_dsss_receiver_get_strobes (
     const dp_async_dsss_receiver_state_t *state, size_t *n);
 
+/**
+ * @brief The most events any one enable of a pooled receiver can have in
+ *        @p x_len samples, however they are cut into calls.
+ *
+ * Nothing in the receiver runs faster than the partial sums its code loop
+ * closes, or the samples the rate converter makes of them where those are
+ * more. A hand-over adds what it reads again of the samples kept for it, and
+ * the closes and the output of the fresh loop; a pool seeds a receiver only
+ * between two groups, so there is one. Every call may add one event more, a
+ * change of state.
+ *
+ * @param state  Must be non-NULL.
+ * @param x_len  Samples.
+ * @param calls  Calls they come in.
+ * @return Events, or SIZE_MAX where that does not fit.
+ */
+size_t dp__async_dsss_receiver_events_max (
+    const dp_async_dsss_receiver_state_t *state, size_t x_len, size_t calls);
+
 #ifdef __cplusplus
 }
 #endif

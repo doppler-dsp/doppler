@@ -316,6 +316,44 @@ def characterise_values(rows) -> None:
     )
 
 
+def measure_drops() -> list[dict]:
+    """What a ring that nobody reads counts as dropped."""
+    rows = []
+    for name, (signal, make) in _placed.FLAGGED.items():
+        every, kept, dropped = _placed.drops(make, signal())
+        rows.append(
+            {
+                "object": name,
+                "changes": every,
+                "records": kept,
+                "dropped": dropped,
+            }
+        )
+    return rows
+
+
+def characterise_drops(rows) -> None:
+    R.md()
+    R.md(
+        "All of their values put on `change`, into a ring of 64 records that "
+        "nobody reads. A change that finds no room is tried again at each "
+        "event, and is one drop:"
+    )
+    R.md()
+    R.table(
+        ["object", "changes", "records in the ring", "dropped"],
+        [
+            [
+                r["object"],
+                f"{r['changes']:,}",
+                str(r["records"]),
+                f"{r['dropped']:,}",
+            ]
+            for r in rows
+        ],
+    )
+
+
 def characterise_cost() -> None:
     R.md()
     R.md("### 2.7 What watching costs")
@@ -395,10 +433,24 @@ def characterise_cost() -> None:
             ],
             [
                 "`AsyncDsssPool`, one receiver, 415.1-B-1 at 2.8 GHz",
-                "9.3 to 12.1",
-                "7.8 to 11.5",
-                "5.5 to 7.5",
-                "2.0 to 3.0",
+                "9.5 to 12.8",
+                "8.0 to 11.8",
+                "5.6 to 7.8",
+                "2.0 to 3.1",
+            ],
+            [
+                "the same, four receivers on one worker",
+                "8.9 to 12.2",
+                "7.4 to 11.2",
+                "5.0 to 6.8",
+                "2.1 to 3.3",
+            ],
+            [
+                "the same, four receivers on four workers",
+                "10.8 to 14.2",
+                "8.3 to 11.6",
+                "6.2 to 8.1",
+                "2.4 to 3.2",
             ],
         ],
     )
@@ -406,9 +458,12 @@ def characterise_cost() -> None:
         "Percent fewer input samples a second, quoted and not measured by "
         "this run: a time depends on the machine. Every probe is attached "
         "and the records are read after each block of 65,536. The ranges "
-        "are over GCC and Clang, portable and native, on one core of an AMD "
-        "Ryzen AI 9 465; each figure is the median of eight links with the "
-        "library's parts in another order. "
+        "are over GCC and Clang, portable and native, on an AMD Ryzen AI 9 "
+        "465, a core for each worker; those of the pools are also over three "
+        "machines. Each figure is the median of eight links with the "
+        "library's parts in another order. On `next` at 1.1 M samples the "
+        "limit is 3.2 for a receiver and 3.3 for a pool, whatever its size "
+        "and its number of workers. "
         "`build/native/validation/validate_dp_tlm_cost` prints the figures "
         "of a build, from `native/validation/dp_tlm_cost.c`."
     )
@@ -542,6 +597,12 @@ def limits(d) -> None:
             f"{r['object']}: a value put on `change` has a record for each "
             "change, also while the others are on `next`",
         )
+    for r in d["drops"]:
+        R.limit(
+            r["dropped"] > 100 and r["records"] + r["dropped"] == r["changes"],
+            f"{r['object']}: a change that finds no room is one drop, however "
+            "often it is tried again",
+        )
 
 
 def build(write: bool = True) -> Report:
@@ -549,6 +610,7 @@ def build(write: bool = True) -> Report:
     d["parts"] = measure_parts()
     d["flags"] = measure_flags()
     d["values"] = measure_values()
+    d["drops"] = measure_drops()
     R.md("# Telemetry — certification evidence")
     R.md()
     R.md("## 1. The object")
@@ -567,8 +629,9 @@ def build(write: bool = True) -> Report:
     )
     R.md()
     R.md(
-        "This report certifies where a record says its event was. The ring, "
-        "the registry and the drop counts are held by the C tests alone."
+        "This report certifies where a record says its event was, and "
+        "what a full ring drops. The rest of the ring and the registry are "
+        "held by the C tests alone."
     )
     R.md()
     R.table(
@@ -675,10 +738,10 @@ def build(write: bool = True) -> Report:
             ],
             [
                 "C22",
-                "a change that finds the ring full is counted as dropped, "
-                "and the probe is written at the next event that finds room, "
-                "or at a flush",
-                "C test, `full_ring()`",
+                "a change that finds the ring full is one drop, however "
+                "often it is tried again, and the probe is written at the "
+                "next event that finds room, or at a flush",
+                "§2.6, C test, `full_ring()`",
             ],
         ],
     )
@@ -686,6 +749,7 @@ def build(write: bool = True) -> Report:
     characterise_parts(d["parts"])
     characterise_flags(d["flags"])
     characterise_values(d["values"])
+    characterise_drops(d["drops"])
     characterise_cost()
     if write:
         (HERE / "data").mkdir(exist_ok=True)
@@ -722,7 +786,7 @@ def build(write: bool = True) -> Report:
         "\n- Measurements: `data/placing.csv`, `data/jumps.csv`, "
         "`data/thinning.csv`, `data/cadence.csv`, "
         "`data/asked.csv`, `data/parts.csv`, `data/flags.csv`, "
-        "`data/values.csv`"
+        "`data/values.csv`, `data/drops.csv`"
     )
     if write:
         R.emit(HERE / "results.md")

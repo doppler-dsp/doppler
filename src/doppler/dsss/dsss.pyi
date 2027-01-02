@@ -6947,9 +6947,9 @@ class AsyncDsssPool:
         ------
         ValueError
             If the C call returns a non-zero status. The exception message is
-            ``threads refused: it must be >= 0 (0 = the online cores), and 1
-            while a telemetry context is attached``, with the return code
-            appended (gh-869).
+            ``threads refused: it must be >= 0 (0 = the online cores), and with
+            telemetry attached there must be memory for the records``, with the
+            return code appended (gh-869).
 
         Examples
         --------
@@ -6975,11 +6975,22 @@ class AsyncDsssPool:
         """Attach (or detach) a telemetry context across every receiver.
 
         Receiver i reports under "<prefix>.r<i>" exactly as
-        dp_async_dsss_receiver_set_telemetry() describes, on the one context. A
-        context is single-producer, so this needs one producer: it is refused
-        unless push() runs on one worker (get_threads() 1), and while a context
-        is attached set_threads() refuses more. Parallel telemetry, one context
-        per receiver, is doppler#2547.
+        dp_async_dsss_receiver_set_telemetry() describes, on the one context,
+        on any number of workers: the records, their order and what a full ring
+        drops are those of one worker. One sample number may differ: a change
+        that a full ring dropped, and that dp_tlm_flush() writes straight after
+        a set_state(), is on the sample it came on, and with one worker on the
+        one it was last tried on. The thread that calls push() is the one that
+        writes the context's ring, so the reader may be on another thread as
+        with any object. Each worker writes into a store of its receiver's, and
+        push() moves them on after each group of code periods.
+
+        The stores are made here, in set_threads() or in set_state(), never in
+        a push: for the ten receivers of a 415.1-B-1 pool 12 MiB of address
+        space, of which a group touches what it writes. One worker needs none.
+        A receiver whose chain was changed since
+        (dp_async_dsss_pool_receiver()) may need more than its store holds:
+        push() then runs on one worker until telemetry is attached again.
 
         A record is on the pushed sample its event closed on, however the input
         is cut into pushes; dp_tlm_set_now() before a push names its first
@@ -7006,10 +7017,10 @@ class AsyncDsssPool:
         ------
         ValueError
             If the C call returns a non-zero status. The exception message is
-            ``set_telemetry failed: the pool must run on one worker (threads
-            1), decim must be >= 1, and every receiver's names must fit the
-            prefix and the context's table``, with the return code appended
-            (gh-869).
+            ``set_telemetry failed: decim must be >= 1, every receiver's names
+            must fit the prefix and the context's table, and on more than one
+            worker there must be memory for the records``, with the return code
+            appended (gh-869).
 
         Examples
         --------
@@ -7020,7 +7031,7 @@ class AsyncDsssPool:
         >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
         >>> pool = AsyncDsssPool(code, n_receivers=2, chip_rate=3.069e6,
         ...                      symbol_rate=2700.0, sample_rate=6.138e6,
-        ...                      doppler_uncertainty=500.0, threads=1, frame=None)
+        ...                      doppler_uncertainty=500.0, frame=None)
         >>> tlm = Telemetry(1 << 16)
         >>> pool.set_telemetry(tlm, "pool")
         >>> sorted(p for p in tlm.probe_names if p.endswith(".state"))
@@ -7900,9 +7911,9 @@ class Ccsds415Pool:
         ------
         ValueError
             If the C call returns a non-zero status. The exception message is
-            ``threads refused: it must be >= 0 (0 = the online cores), and 1
-            while a telemetry context is attached``, with the return code
-            appended (gh-869).
+            ``threads refused: it must be >= 0 (0 = the online cores), and with
+            telemetry attached there must be memory for the records``, with the
+            return code appended (gh-869).
 
         Examples
         --------
@@ -7928,11 +7939,22 @@ class Ccsds415Pool:
         """Attach (or detach) a telemetry context across every receiver.
 
         Receiver i reports under "<prefix>.r<i>" exactly as
-        dp_async_dsss_receiver_set_telemetry() describes, on the one context. A
-        context is single-producer, so this needs one producer: it is refused
-        unless push() runs on one worker (get_threads() 1), and while a context
-        is attached set_threads() refuses more. Parallel telemetry, one context
-        per receiver, is doppler#2547.
+        dp_async_dsss_receiver_set_telemetry() describes, on the one context,
+        on any number of workers: the records, their order and what a full ring
+        drops are those of one worker. One sample number may differ: a change
+        that a full ring dropped, and that dp_tlm_flush() writes straight after
+        a set_state(), is on the sample it came on, and with one worker on the
+        one it was last tried on. The thread that calls push() is the one that
+        writes the context's ring, so the reader may be on another thread as
+        with any object. Each worker writes into a store of its receiver's, and
+        push() moves them on after each group of code periods.
+
+        The stores are made here, in set_threads() or in set_state(), never in
+        a push: for the ten receivers of a 415.1-B-1 pool 12 MiB of address
+        space, of which a group touches what it writes. One worker needs none.
+        A receiver whose chain was changed since
+        (dp_async_dsss_pool_receiver()) may need more than its store holds:
+        push() then runs on one worker until telemetry is attached again.
 
         A record is on the pushed sample its event closed on, however the input
         is cut into pushes; dp_tlm_set_now() before a push names its first
@@ -7959,10 +7981,10 @@ class Ccsds415Pool:
         ------
         ValueError
             If the C call returns a non-zero status. The exception message is
-            ``set_telemetry failed: the pool must run on one worker (threads
-            1), decim must be >= 1, and every receiver's names must fit the
-            prefix and the context's table``, with the return code appended
-            (gh-869).
+            ``set_telemetry failed: decim must be >= 1, every receiver's names
+            must fit the prefix and the context's table, and on more than one
+            worker there must be memory for the records``, with the return code
+            appended (gh-869).
 
         Examples
         --------
@@ -7973,7 +7995,7 @@ class Ccsds415Pool:
         >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
         >>> pool = AsyncDsssPool(code, n_receivers=2, chip_rate=3.069e6,
         ...                      symbol_rate=2700.0, sample_rate=6.138e6,
-        ...                      doppler_uncertainty=500.0, threads=1, frame=None)
+        ...                      doppler_uncertainty=500.0, frame=None)
         >>> tlm = Telemetry(1 << 16)
         >>> pool.set_telemetry(tlm, "pool")
         >>> sorted(p for p in tlm.probe_names if p.endswith(".state"))

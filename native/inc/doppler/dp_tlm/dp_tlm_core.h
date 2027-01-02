@@ -140,6 +140,10 @@ typedef char dp_tlm_rec_fits_slot[sizeof (dp_tlm_rec_t)
 /** Maximum enables per context, the block's included. */
 #define DP_TLM_MAX_ENABLES 512
 
+/** Where a probe's records go while its object runs beside others; internal,
+ *  dp_tlm_private.h. */
+typedef struct dp_tlm_lane dp_tlm_lane_t;
+
 /**
  * @brief One enable: its latest event, and the count of its object's input.
  *
@@ -201,6 +205,7 @@ typedef struct
   uint64_t at;   /**< On next: the sample of the latest event.          */
   uint64_t want; /**< And the first sample that it wants a value at; 0: at
                   *   any.                                              */
+  dp_tlm_lane_t *lane; /**< NULL: its records go into the ring.         */
 } dp_tlm_probe_t;
 
 /** Opaque lossless capture (dp_tlm_capture_core.h); see dp_tlm_set_now. */
@@ -1073,7 +1078,8 @@ int dp_tlm_stamps (const dp_tlm_rec_t *recs, size_t n, const uint64_t *index,
  * @brief Total records dropped on ring overrun.
  *
  * Monotonic for the life of the context: dp_tlm_resize() carries the count
- * into the ring it swaps in.
+ * into the ring it swaps in. A change that finds no room is one drop, though
+ * it is tried again at each event until there is some.
  *
  * @param t  Context; NULL returns 0.
  * @return Records refused by a full ring since the context was created.
@@ -1192,6 +1198,18 @@ dp_tlm_latch (dp_tlm_t *t, int32_t enable, uint64_t n)
 void dp_tlm_sample_ (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t n, float v);
 
 /**
+ * @brief One record of probe @p id where its records go; internal to
+ *        dp_tlm_emit(), for a probe with a lane.
+ *
+ * @param t  Context.
+ * @param id Probe id.
+ * @param n  Input sample of its event.
+ * @param v  Its value.
+ * @return Non-zero if there was room.
+ */
+int dp_tlm_put_ (dp_tlm_t *t, int32_t id, uint64_t n, float v);
+
+/**
  * @brief One report of probe @p id: the record it makes, if any; internal to
  *        dp_tlm_emit().
  *
@@ -1228,6 +1246,11 @@ dp_tlm_due_ (dp_tlm_t *t, int32_t id, float v, dp_tlm_rec_t *r)
         }
       if (p->decim > 1 && e->number % p->decim != 0)
         return 0;
+    }
+  if (JM_UNLIKELY (p->lane != NULL))
+    {
+      (void) dp_tlm_put_ (t, id, n, v);
+      return 0;
     }
   *r = (dp_tlm_rec_t){ n, v, (uint16_t) id, 0 };
   return 1;

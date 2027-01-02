@@ -177,6 +177,7 @@
 * [**dp\_tlm**](structdp__tlm.md)
 * [**dp\_tlm\_enable\_t**](structdp__tlm__enable__t.md)
 * [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md)
+* [**dp\_tlm\_lane**](structdp__tlm__lane.md)
 * [**dp\_tlm\_probe\_t**](structdp__tlm__probe__t.md)
 * [**dp\_tlm\_rec\_t**](structdp__tlm__rec__t.md)
 * [**dp\_tlm\_stats\_t**](structdp__tlm__stats__t.md)

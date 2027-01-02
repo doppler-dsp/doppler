@@ -102,6 +102,7 @@ extern "C"
     uint32_t  tlm_decim;                   
     dp_tlm_event_t tlm_push; 
     uint64_t feed_place;     
+    struct dp_async_dsss_pool_lanes *lanes; 
   } dp_async_dsss_pool_state_t;
 
   dp_async_dsss_pool_state_t *dp_async_dsss_pool_create_why (

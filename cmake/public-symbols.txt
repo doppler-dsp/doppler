@@ -2120,6 +2120,7 @@ dp_tlm_probe_id_at function
 dp_tlm_probe_name function
 dp_tlm_probe_on function
 dp_tlm_probe_state function
+dp_tlm_put_ function
 dp_tlm_read function
 dp_tlm_read_max_out function
 dp_tlm_resize function

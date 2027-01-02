@@ -110,3 +110,4 @@ native/src/wfm_reader/wfm_reader_core.c 4
 native/src/wfm_synth/wfm_synth_core.c 5
 native/src/wfm_writer/wfm_writer_core.c 4
 native/src/dft_matrix/dft_matrix_core.c 2  # create returns NULL on OOM and its sizes are checked products (dp_size_mul); the calloc of the state and the checked_alloc of its buffers
+native/src/async_dsss_pool/async_dsss_pool_core.c 2  # the telemetry stores: sized by the caller (receivers, probes, threads), and without them set_telemetry(), set_threads() and set_state() are refused with the pool as it was; _test_telemetry_out_of_memory fails each one

@@ -201,10 +201,10 @@ work queue. The count is a lower bound when the sender starts again.
 
 `status().cn0_dbhz_est` is the search's estimate from before the hand-over. It
 does not change while the receiver tracks, so it must not be shown as live. What
-today's display shows is the `rx.cn0` probe, and **that way is closed to the
-pool: with telemetry attached it refuses more than one worker.**
+today's display shows is the `rx.cn0` probe, which needs telemetry attached and its
+ring read.
 
-The probe's number is no secret of the telemetry, though. The code loop has it
+The probe's number is no secret of the telemetry. The code loop has it
 anyway ([`dp_dll_get_sample_snr()`](https://github.com/doppler-dsp/doppler/blob/v0.96.0/native/inc/doppler/dll/dll_core.h)),
 for every decision of its lock. So the receiver has a getter for its C/N0
 now, `cn0_dbhz_now`, and the probe reports the same number from the same

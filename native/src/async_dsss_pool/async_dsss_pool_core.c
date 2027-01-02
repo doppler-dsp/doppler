@@ -9,6 +9,7 @@
 #include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
 #include "doppler/correlation/correlation_core.h"
 #include "doppler/correlator/correlator_private.h"
+#include "doppler/dp_tlm/dp_tlm_private.h"
 #include "doppler/dsss_receiver/bpsk_only_private.h"
 #include <assert.h>
 #include <limits.h>
@@ -36,6 +37,131 @@ effective_threads (int threads, size_t n_receivers)
   return (int)t;
 }
 
+/* The receivers' telemetry while the workers run: a lane each, and which
+   probes of the context are whose. */
+struct dp_async_dsss_pool_lanes
+{
+  size_t        events; /* a lane's room, in events an enable              */
+  int           fit;    /* the lanes hold what this push can write         */
+  uint32_t      known;  /* the context's probes when on[] was made          */
+  size_t        n_on;   /* probes of the receivers, on[]; on[i] is of[i]'s */
+  uint16_t      on[DP_TLM_MAX_PROBES];
+  uint8_t       of[DP_TLM_MAX_PROBES];
+  dp_tlm_lane_t lane[DP_ASYNC_DSSS_POOL_MAX_RECEIVERS];
+  /* Where each period of the group ended in the lane. */
+  size_t mark[DP_ASYNC_DSSS_POOL_MAX_RECEIVERS]
+             [DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN];
+};
+
+static void
+lanes_destroy (dp_async_dsss_pool_state_t *s)
+{
+  if (s->lanes)
+    for (size_t i = 0; i < s->n_receivers; i++)
+      free (s->lanes->lane[i].r);
+  free (s->lanes);
+  s->lanes = NULL;
+}
+
+/* The most events an enable of any receiver can have in a group. */
+static size_t
+group_events (const dp_async_dsss_pool_state_t *s)
+{
+  size_t most = 0;
+  for (size_t i = 0; i < s->n_receivers; i++)
+    {
+      const size_t e = dp__async_dsss_receiver_events_max (
+          s->rx[i], s->group, DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN);
+      most = e > most ? e : most;
+    }
+  return most;
+}
+
+/* Lanes for receivers registered on `t` under `p`, where `threads` needs them
+   and there are none. Returns 0 only when memory ran out. */
+static int
+lanes_ready (dp_async_dsss_pool_state_t *s, const dp_tlm_t *t, const char *p,
+             int threads)
+{
+  if (s->lanes || effective_threads (threads, s->n_receivers) == 1)
+    return 1;
+  char first[DP_TLM_NAME_MAX];
+  if (dp_tlm_name_join (first, p, "r0") != DP_OK)
+    return 1; /* the attach says so */
+  size_t probes = 0;
+  for (uint32_t k = 0; k < t->n_probes; k++)
+    probes += t->probes[k].kind != DP_TLM_KIND_SAMPLER
+              && dp_tlm_name_under (t->probes[k].name, first);
+  s->lanes = calloc (1, sizeof *s->lanes);
+  if (!s->lanes)
+    return 0;
+  s->lanes->events = group_events (s);
+  /* An event gives a probe one record, or one for each of its samplers:
+     last, min, max and mean. */
+  const size_t cap = dp_size_mul_sat (4 * probes, s->lanes->events);
+  for (size_t i = 0; i < s->n_receivers; i++)
+    {
+      dp_tlm_lane_t *l = &s->lanes->lane[i];
+      size_t         bytes;
+      if (dp_size_mul (cap, sizeof *l->r, &bytes))
+        l->r = malloc (bytes);
+      if (!l->r)
+        {
+          lanes_destroy (s);
+          return 0;
+        }
+      l->cap = cap;
+    }
+  return 1;
+}
+
+/* Which probes of the attached context are whose. */
+static void
+lanes_map (dp_async_dsss_pool_state_t *s)
+{
+  if (!s->lanes || !s->tlm)
+    return;
+  s->lanes->n_on  = 0;
+  s->lanes->known = s->tlm->n_probes;
+  for (size_t i = 0; i < s->n_receivers; i++)
+    {
+      char sfx[24], name[DP_TLM_NAME_MAX];
+      (void)snprintf (sfx, sizeof sfx, "r%zu", i);
+      (void)dp_tlm_name_join (name, s->tlm_prefix, sfx); /* it registered */
+      for (uint32_t k = 0; k < s->tlm->n_probes; k++)
+        if (dp_tlm_name_under (s->tlm->probes[k].name, name))
+          {
+            s->lanes->on[s->lanes->n_on]   = (uint16_t)k;
+            s->lanes->of[s->lanes->n_on++] = (uint8_t)i;
+          }
+    }
+}
+
+/* The receivers' records into their lanes, or into the context's ring. */
+static void
+lanes_use (dp_async_dsss_pool_state_t *s, int use)
+{
+  for (size_t k = 0; k < s->lanes->n_on; k++)
+    s->tlm->probes[s->lanes->on[k]].lane
+        = use ? &s->lanes->lane[s->lanes->of[k]] : NULL;
+}
+
+/* After the join: the group's records into the ring in the order one worker
+   writes them, period by period and receiver by receiver. */
+static void
+lanes_bring (dp_async_dsss_pool_state_t *s)
+{
+  for (size_t k = 0; k < DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN; k++)
+    for (size_t i = 0; i < s->n_receivers; i++)
+      {
+        assert (s->lanes->lane[i].lost == 0
+                && "a receiver wrote more records than its bound");
+        dp__tlm_bring (s->tlm, &s->lanes->lane[i], s->lanes->mark[i][k]);
+      }
+  for (size_t i = 0; i < s->n_receivers; i++)
+    dp__tlm_empty (s->tlm, &s->lanes->lane[i]);
+}
+
 /* Rebuild the workers for `threads`. One worker is serial: no helpers,
    and dp_pool_run() runs every task inline on the caller. The workers step
    the receivers, and the search beside them; where the search runs before
@@ -52,6 +178,8 @@ build_workers (dp_async_dsss_pool_state_t *s, int threads)
   s->threads    = threads;
   const int eff = effective_threads (threads, s->n_receivers);
   s->workers    = eff > 1 ? dp_pool_create (eff) : NULL;
+  if (eff == 1)
+    lanes_destroy (s);
   if (s->search)
     (void)dp_async_dsss_receiver_set_threads (s->search, threads);
 }
@@ -231,6 +359,7 @@ dp_async_dsss_pool_destroy (dp_async_dsss_pool_state_t *s)
   if (!s)
     return;
   dp_pool_destroy (s->workers);
+  lanes_destroy (s);
   if (s->rx)
     for (size_t i = 0; i < s->n_receivers; i++)
       dp_async_dsss_receiver_destroy (s->rx[i]);
@@ -522,6 +651,8 @@ feed_period (dp_async_dsss_pool_state_t *s, size_t i, size_t k)
   const dp_async_dsss_receiver_status_t st
       = dp_async_dsss_receiver_status (s->rx[i]);
   hist_record (s, i, &st, (s->hist_pos + k) % s->ghost_window);
+  if (s->lanes)
+    s->lanes->mark[i][k] = s->lanes->lane[i].n;
 }
 
 static void
@@ -593,8 +724,9 @@ feed_group (dp_async_dsss_pool_state_t *s, const float _Complex *x,
      search goes first, as it does with no receiver to run beside. The two
      share nothing until control(), so either way gives the same bytes. */
   const size_t busy = s->n_receivers - idle;
+  const int    fan  = s->workers && (!s->tlm || (s->lanes && s->lanes->fit));
   const int    beside
-      = idle && busy && s->workers
+      = idle && busy && fan
         && !dp__async_dsss_receiver_dwell_ends_in (s->search, s->group);
   if (idle && !beside)
     feed_search (s);
@@ -602,6 +734,9 @@ feed_group (dp_async_dsss_pool_state_t *s, const float _Complex *x,
      so every receiver reads a period while it is still in cache. The
      receivers are independent inside a group, so the order changes no
      byte. */
+  const int apart = s->tlm && fan && (beside || busy >= 2);
+  if (apart)
+    lanes_use (s, 1);
   if (beside)
     {
       int              planned;
@@ -610,12 +745,17 @@ feed_group (dp_async_dsss_pool_state_t *s, const float _Complex *x,
       dp_pool_run (s->workers, s->n_receivers + 1, feed_beside, s);
       dp__search_give_workers (s->search->acq, own, planned);
     }
-  else if (busy >= 2 && s->workers)
+  else if (busy >= 2 && fan)
     dp_pool_run (s->workers, s->n_receivers, feed_one, s);
   else
     for (size_t k = 0; k < DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN; k++)
       for (size_t i = 0; i < s->n_receivers; i++)
         feed_period (s, i, k);
+  if (apart)
+    {
+      lanes_use (s, 0);
+      lanes_bring (s);
+    }
   s->feed_x = NULL;
   s->hist_pos
       = (s->hist_pos + DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN) % s->ghost_window;
@@ -666,6 +806,13 @@ dp_async_dsss_pool_push (dp_async_dsss_pool_state_t *s,
     {
       dp_tlm_event_take (s->tlm, &s->tlm_push, x_len);
       place = s->tlm->enables[s->tlm_push.enable].first;
+      if (s->lanes)
+        {
+          s->lanes->fit = group_events (s) <= s->lanes->events;
+          /* A cadence set since may have added its samplers' probes. */
+          if (s->lanes->known != s->tlm->n_probes)
+            lanes_map (s);
+        }
     }
   /* Every receiver call is exactly one period on the shared grid, so where
      each call starts and ends -- and where a receiver reads its release
@@ -907,10 +1054,12 @@ dp_async_dsss_pool_symbols (const dp_async_dsss_pool_state_t *s,
 int
 dp_async_dsss_pool_set_threads (dp_async_dsss_pool_state_t *s, int n)
 {
-  /* An attached context has one producer only while one worker runs. */
-  if (n < 0 || (s->tlm && effective_threads (n, s->n_receivers) != 1))
+  if (n < 0)
     return DP_ERR_INVALID;
+  if (s->tlm && !lanes_ready (s, s->tlm, s->tlm_prefix, n))
+    return DP_ERR_MEMORY;
   build_workers (s, n);
+  lanes_map (s);
   return DP_OK;
 }
 
@@ -955,6 +1104,7 @@ tlm_attach (dp_async_dsss_pool_state_t *s, dp_tlm_t *tlm, const char *p,
   (void)snprintf (s->tlm_prefix, sizeof s->tlm_prefix, "%s", p);
   s->tlm_decim = decim;
   s->tlm       = tlm;
+  lanes_map (s);
   return DP_OK;
 }
 
@@ -965,11 +1115,11 @@ dp_async_dsss_pool_set_telemetry (dp_async_dsss_pool_state_t *s, dp_tlm_t *tlm,
   if (!tlm)
     {
       tlm_detach (s);
+      lanes_destroy (s);
       return DP_OK;
     }
   const char *p = prefix ? prefix : "pool";
-  if (decim == 0 || strlen (p) >= DP_TLM_NAME_MAX
-      || effective_threads (s->threads, s->n_receivers) != 1)
+  if (decim == 0 || strlen (p) >= DP_TLM_NAME_MAX)
     return DP_ERR_INVALID;
   /* Keep the request this replaces, to put back on any refusal: the dry
      run below moves every receiver off whatever context it was on. */
@@ -982,10 +1132,18 @@ dp_async_dsss_pool_set_telemetry (dp_async_dsss_pool_state_t *s, dp_tlm_t *tlm,
      caller's table has room for the names it lacks. */
   dp_tlm_t *scratch = dp_tlm_create (1);
   int       fits    = 0;
+  int       rc      = DP_ERR_INVALID;
   if (scratch)
     {
       fits = tlm_attach (s, scratch, p, decim) == DP_OK
              && dp_tlm_has_room_for (tlm, scratch);
+      if (fits && old_tlm && s->lanes && group_events (s) > s->lanes->events)
+        lanes_destroy (s); /* a chain changed: made anew below */
+      if (fits && !lanes_ready (s, scratch, p, s->threads))
+        {
+          fits = 0;
+          rc   = DP_ERR_MEMORY;
+        }
       tlm_detach (s);
       dp_tlm_destroy (scratch);
     }
@@ -999,7 +1157,9 @@ dp_async_dsss_pool_set_telemetry (dp_async_dsss_pool_state_t *s, dp_tlm_t *tlm,
      context, so re-registering them takes no slot and cannot fail. */
   if (old_tlm)
     (void)tlm_attach (s, old_tlm, old_prefix, old_decim);
-  return DP_ERR_INVALID;
+  else
+    lanes_destroy (s);
+  return rc;
 }
 
 dp_async_dsss_receiver_state_t *
@@ -1103,9 +1263,7 @@ decode_state (dp_async_dsss_pool_state_t *s, const void *blob)
   dp_r_bytes (&_r, &extra, sizeof extra);
   if (extra.n_receivers != (uint64_t)s->n_receivers || extra.threads < 0
       || extra.threads > INT_MAX || extra.carry_len >= (uint64_t)s->group
-      || extra.searching > 1
-      || (s->tlm
-          && effective_threads ((int)extra.threads, s->n_receivers) != 1))
+      || extra.searching > 1)
     return DP_ERR_INVALID;
   const float _Complex *carry
       = dp_r_reserve (&_r, s->group * sizeof *s->carry);
@@ -1161,7 +1319,10 @@ decode_state (dp_async_dsss_pool_state_t *s, const void *blob)
   /* Always, not only when the count moved: the search's child blob carries
      the count its writer RESOLVED (its cores, its tiles), and the rule has
      to be applied on this machine (#2776). */
+  if (s->tlm && !lanes_ready (s, s->tlm, s->tlm_prefix, (int)extra.threads))
+    return DP_ERR_MEMORY;
   build_workers (s, (int)extra.threads);
+  lanes_map (s);
   memcpy (s->carry, carry, s->group * sizeof *s->carry);
   s->carry_len          = (size_t)extra.carry_len;
   s->samples            = extra.samples;

@@ -244,6 +244,27 @@ def values_on_change(make, x):
     return values, due, wrong
 
 
+def drops(make, x, room=64):
+    """Every probe on change, into a ring that nobody reads.
+
+    Returns the changes, from a run with room for all, and then the records
+    the small ring holds and those it counts as dropped. A change is tried
+    again at each event while there is no room, and is still one of them.
+    """
+    count = []
+    for records in (1 << 21, room):
+        tlm = Telemetry(records)
+        obj = make()
+        attach(obj, tlm)
+        tlm.set_cadence("p", 1, "change")
+        tlm.set_now(START)
+        (obj.push if hasattr(obj, "push") else obj.steps)(x)
+        count.append((tlm.read().size, tlm.dropped))
+    (every, none), (kept, dropped) = count
+    assert none == 0
+    return every, kept, dropped
+
+
 # The Despreader's carrier mix moves its last bits with where a stream is cut.
 NEAR = {"Despreader": 1e-3}
 

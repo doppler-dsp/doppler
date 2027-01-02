@@ -279,6 +279,10 @@ extern "C"
     dp_tlm_event_t tlm_push; /**< "<prefix>.push": numbers push()'s input. */
     uint64_t feed_place;     /**< Where feed_x lies on the context's index;
                                   read only while attached.                */
+    struct dp_async_dsss_pool_lanes *lanes; /**< Owned: each receiver's
+                                  records of one group, kept apart while
+                                  the workers run. NULL: detached, or one
+                                  worker.                                  */
   } dp_async_dsss_pool_state_t;
 
   /**
@@ -1009,9 +1013,9 @@ extern "C"
    *               most n_receivers + 1 run (1 for one receiver); where a
    *               dwell of the search ends, the search uses the requested
    *               count.
-   * @return `DP_OK`; `DP_ERR_INVALID` (unchanged) on a negative @p n, or
-   *         on one that would run more than one worker while a telemetry
-   *         context is attached (dp_async_dsss_pool_set_telemetry()).
+   * @return `DP_OK`; `DP_ERR_INVALID` (unchanged) on a negative @p n;
+   *         `DP_ERR_MEMORY` (unchanged) where a telemetry context is attached
+   *         and its receivers' stores cannot be allocated.
    * @code
    * >>> import numpy as np
    * >>> from doppler.dsss import AsyncDsssPool
@@ -1033,11 +1037,22 @@ extern "C"
    * @brief Attach (or detach) a telemetry context across every receiver.
    *
    * Receiver i reports under "<prefix>.r<i>" exactly as
-   * dp_async_dsss_receiver_set_telemetry() describes, on the one context.
-   * A context is single-producer, so this needs one producer: it is
-   * refused unless push() runs on one worker (get_threads() 1), and while
-   * a context is attached set_threads() refuses more. Parallel telemetry,
-   * one context per receiver, is doppler#2547.
+   * dp_async_dsss_receiver_set_telemetry() describes, on the one context,
+   * on any number of workers: the records, their order and what a full ring
+   * drops are those of one worker. One sample number may differ: a change
+   * that a full ring dropped, and that dp_tlm_flush() writes straight after a
+   * set_state(), is on the sample it came on, and with one worker on the one
+   * it was last tried on. The thread that calls push() is the one that writes
+   * the context's ring, so the reader may be on another thread as with any
+   * object. Each worker writes into a store of its receiver's, and push()
+   * moves them on after each group of code periods.
+   *
+   * The stores are made here, in set_threads() or in set_state(), never in a
+   * push: for the ten receivers of a 415.1-B-1 pool 12 MiB of address
+   * space, of which a group touches what it writes. One worker needs none.
+   * A receiver whose chain was changed since
+   * (dp_async_dsss_pool_receiver()) may need more than its store holds:
+   * push() then runs on one worker until telemetry is attached again.
    *
    * A record is on the pushed sample its event closed on, however the input
    * is cut into pushes; dp_tlm_set_now() before a push names its first
@@ -1055,8 +1070,9 @@ extern "C"
    * @param tlm     Context to attach, or NULL to detach every receiver.
    * @param prefix  Probe-name prefix; NULL means "pool".
    * @param decim   Emit every decim-th event on each probe; >= 1.
-   * @return `DP_OK`; `DP_ERR_INVALID` on more than one worker, decim 0, a
-   *         prefix too long for a receiver's names, or no room for them.
+   * @return `DP_OK`; `DP_ERR_INVALID` on decim 0, a prefix too long for a
+   *         receiver's names, or no room for them; `DP_ERR_MEMORY` where the
+   *         receivers' stores cannot be allocated.
    * @code
    * >>> import numpy as np
    * >>> from doppler.dsss import AsyncDsssPool
@@ -1065,7 +1081,7 @@ extern "C"
    * >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
    * >>> pool = AsyncDsssPool(code, n_receivers=2, chip_rate=3.069e6,
    * ...                      symbol_rate=2700.0, sample_rate=6.138e6,
-   * ...                      doppler_uncertainty=500.0, threads=1, frame=None)
+   * ...                      doppler_uncertainty=500.0, frame=None)
    * >>> tlm = Telemetry(1 << 16)
    * >>> pool.set_telemetry(tlm, "pool")
    * >>> sorted(p for p in tlm.probe_names if p.endswith(".state"))

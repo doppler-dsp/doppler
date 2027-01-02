@@ -40,7 +40,9 @@ fewer input samples a second, with every probe on and the records read:
 | `Despreader`                                        | 3.2 to 4.2   | 1.3 to 2.1     | 0.5 to 0.8     | 0.0 to 0.1    |
 | `AsyncDsssReceiver`, 415.1-B-1 at 2.2 GHz           | 8.1 to 11.4  | 7.0 to 10.9    | 5.2 to 7.1     | 1.8 to 2.6    |
 | `AsyncDsssReceiver`, 415.1-B-1 at 2.8 GHz           | 9.2 to 12.6  | 8.0 to 12.1    | 5.4 to 7.3     | 2.0 to 3.0    |
-| `AsyncDsssPool`, one receiver, 415.1-B-1 at 2.8 GHz | 9.3 to 12.1  | 7.8 to 11.5    | 5.5 to 7.5     | 2.0 to 3.0    |
+| `AsyncDsssPool`, one receiver, 415.1-B-1 at 2.8 GHz | 9.5 to 12.8  | 8.0 to 11.8    | 5.6 to 7.8     | 2.0 to 3.1    |
+| the same, four receivers on one worker              | 8.9 to 12.2  | 7.4 to 11.2    | 5.0 to 6.8     | 2.1 to 3.3    |
+| the same, four receivers on four workers            | 10.8 to 14.2 | 8.3 to 11.6    | 6.2 to 8.1     | 2.4 to 3.2    |
 
 **Leave `"next"` on at a slow [cadence](#cadence), for a display or a log.** The
 object then works out only the values it writes. At the 11 million samples a
@@ -49,7 +51,8 @@ one every 10,000 is 1,100. `last`, `min`, `max` and `mean` have to see
 each event, however slow their rows are, so most of their price stays.
 
 **That costs the 415 receiver up to 3.2 %**, the highest of four runs on two
-machines, and a pool of them no more. This is one run, by compiler and carrier
+machines, and a pool of them up to 3.3 %, whatever its size and its number of
+workers. This is one run, by compiler and carrier
 (the median, and the 10th to the 90th percentile):
 
 | build           | receiver, 2.2 GHz  | receiver, 2.8 GHz  | pool of 1, 2.8 GHz |
@@ -60,12 +63,14 @@ machines, and a pool of them no more. This is one run, by compiler and carrier
 | Clang, native   | 2.5 % (2.2 to 2.9) | 2.8 % (2.6 to 3.5) | 3.0 % (2.9 to 3.2) |
 
 This is the price of the slow cadence only. To record every event, take the first
-column above.
+column above. There a pool on four workers costs about 2 points more than on one:
+each record is copied once more, into the one ring.
 
 Each figure is the median of eight links of one program, with the library's
 parts in another order each, for that alone moves a loop by a few percent. They
-ran on one core of an AMD Ryzen AI 9 465, in blocks of 65,536 samples; the
-ranges above are over four builds, GCC and Clang, portable and native. From a
+ran on an AMD Ryzen AI 9 465, a core for each worker, in blocks of 65,536
+samples; the ranges above are over four builds, GCC and Clang, portable and
+native, and those of the pools over three machines too. From a
 build tree of the library, this prints the figures of your build:
 
 ```text
@@ -644,6 +649,10 @@ The ring is single-producer / single-consumer: everything that emits
 (attached objects stepping, `emit`/`set_now`) stays on one producer
 thread; `read()`/`dropped` may run on one other thread. Register all
 probes before the producer starts.
+
+`AsyncDsssPool` and `Ccsds415Pool` run their receivers on several threads and still take
+one context: the thread that calls `push()` is the producer. The number of workers changes
+no record, no order and nothing a full ring drops.
 
 ## Example — watching the AGC gain converge
 

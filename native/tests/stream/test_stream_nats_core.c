@@ -267,12 +267,190 @@ hear (dp_req_t *req, int frame)
   return rc;
 }
 
+/* What the answer says, its first letter; the negative error if none came. */
+static int
+told (dp_req_t *req, int frame, int ms)
+{
+  dp_msg_t   *msg  = NULL;
+  size_t      size = 0;
+  dp_header_t hdr;
+  dp_req_set_timeout (req, ms);
+  const int rc = frame ? dp_req_recv_signal (req, &msg, &hdr)
+                       : dp_req_recv (req, &msg, &size);
+  if (rc != DP_OK)
+    return rc;
+  const int letter = frame ? (int)crealf (*(float _Complex *)dp_msg_data (msg))
+                           : *(const char *)dp_msg_data (msg);
+  dp_msg_free (msg);
+  return letter;
+}
+
+/* Take a request, and answer it with its own letter after `ms`. */
+static int
+echo (dp_rep_t *rep, int frame, int ms)
+{
+  const char letter = asked_for (rep, frame, 5000)[0];
+  float _Complex x  = (float)letter;
+  dp_thread_sleep_us ((unsigned)ms * 1000u);
+  return frame ? dp_rep_send_cf32 (rep, &x, 1, 1.0, 0.0)
+               : dp_rep_send (rep, &letter, 1);
+}
+
+typedef struct
+{
+  dp_rep_t *rep;
+  int       frame, n, ms; /* so many answers, each after so long */
+} echoing_t;
+
+DP_THREAD_FN (echoing, arg)
+{
+  echoing_t *e = (echoing_t *)arg;
+  for (int k = 0; k < e->n; k++)
+    DP_CHECK (echo (e->rep, e->frame, e->ms) == DP_OK);
+  DP_THREAD_RETURN;
+}
+
 DP_THREAD_FN (hearing, arg)
 {
   asking_t *a = (asking_t *)arg;
   a->rc       = hear (a->req, a->frame);
   atomic_store (&a->over, 1);
   DP_THREAD_RETURN;
+}
+
+/* Play `steps` on a Requester and a Replier of its own. A letter is asked; `*`
+   answers the oldest request that has none; `<A` receives the answer to A,
+   with no limit; `!` receives for 50 ms and gets none, `0` polls and gets
+   none, `^` receives with no limit until an interrupt. */
+static void
+play (int frame, const char *steps)
+{
+  printf ("   %s\n", steps);
+  char ep[160];
+  (void)snprintf (ep, sizeof ep, "%s", dp_nats_endpoint ("late"));
+  dp_rep_t *rep = dp_rep_create (ep);
+  dp_req_t *req = dp_req_create (ep);
+  DP_CHECK (rep && req);
+  for (const char *s = steps; rep && req && *s; s++)
+    if (*s == '*')
+      DP_CHECK (echo (rep, frame, 0) == DP_OK);
+    else if (*s == '<')
+      {
+        s++;
+        DP_CHECK_MSG (told (req, frame, -1) == *s, steps);
+      }
+    else if (*s == '!' || *s == '0')
+      DP_CHECK_MSG (told (req, frame, *s == '0' ? 0 : 50) == DP_ERR_TIMEOUT,
+                    steps);
+    else if (*s == '^')
+      {
+        asking_t    a = { .req = req, .frame = frame, .rc = 1 };
+        dp_thread_t th;
+        dp_req_set_timeout (req, -1);
+        DP_CHECK (dp_thread_create (&th, hearing, &a) == 0);
+        dp_thread_sleep_us (150000);
+        DP_CHECK_MSG (!atomic_load (&a.over), steps);
+        dp_stream_interrupt ();
+        dp_thread_join (th);
+        DP_CHECK_MSG (a.rc == DP_ERR_INTERRUPTED, steps);
+        dp_stream_resume ();
+      }
+    else
+      {
+        const char one[2] = { *s, '\0' };
+        DP_CHECK (ask (req, frame, one) == DP_OK);
+      }
+  dp_req_destroy (req);
+  dp_rep_destroy (rep);
+}
+
+/* An answer later than its receive waited is not taken for the next request's
+   (#4342), and what is sent ahead is answered in order. Each script hangs or
+   is red where a wrong answer counts. Sabotage: every answer handed out; only
+   the last request's counted; the giving up not ended by an answer; a poll
+   that gives up; an interrupt that does not; the wait begun anew behind a
+   late answer. */
+static void
+test_a_late_answer_is_no_later_requests (int frame)
+{
+  enum
+  {
+    LATE   = 40,
+    ROUNDS = 12,
+    BEHIND = 3
+  };
+  printf ("\n-- a late answer is no later request's, %s --\n",
+          frame ? "signal frames" : "raw bytes");
+  static const char *const scripts[] = {
+    "AB**<A<B",                         /* sent ahead               */
+    "ABCDEFGH********<A<B<C<D<E<F<G<H", /* the same                 */
+    "A!*B*<BC*<CD*<D",                  /* one late answer          */
+    "A!B!*C**<CD*<D",                   /* two in a row             */
+    "AB!C***<C!",                       /* only the third's answer  */
+    "A!*<AB*<B",                        /* late, and nothing sent   */
+    "AB!*<AC**<B<C",                    /* the first after all      */
+    "A!0B**<B",                         /* a poll undoes nothing    */
+    "A0B**<A<B",                        /* and gives nothing up     */
+    "A^B**<BC*<C",                      /* an interrupt gives up    */
+    "A^*<A",                            /* and the request is kept  */
+  };
+  for (size_t k = 0; k < sizeof scripts / sizeof *scripts; k++)
+    play (frame, scripts[k]);
+
+  char ep[160];
+  (void)snprintf (ep, sizeof ep, "%s", dp_nats_endpoint ("late"));
+  dp_rep_t *rep = dp_rep_create (ep);
+  dp_req_t *req = dp_req_create (ep);
+  DP_CHECK (rep && req);
+  if (!rep || !req)
+    return;
+
+  /* A steady pace with polls, and answers some rounds late: all are there. */
+  int heard = 0;
+  for (int k = 0; k < ROUNDS + BEHIND; k++)
+    {
+      const char one[2] = { (char)('A' + k), '\0' };
+      if (k < ROUNDS)
+        DP_CHECK (ask (req, frame, one) == DP_OK);
+      if (k >= BEHIND)
+        DP_CHECK (echo (rep, frame, 0) == DP_OK);
+      const int got = told (req, frame, 0);
+      DP_CHECK (got == DP_ERR_TIMEOUT || got == 'A' + heard);
+      heard += got > 0;
+    }
+  while (heard < ROUNDS && told (req, frame, 1000) == 'A' + heard)
+    heard++;
+  DP_CHECK (heard == ROUNDS);
+
+  /* Late ones while the receive waits: with no limit it waits on. */
+  DP_CHECK (ask (req, frame, "H") == DP_OK);
+  DP_CHECK (told (req, frame, 50) == DP_ERR_TIMEOUT);
+  DP_CHECK (ask (req, frame, "I") == DP_OK);
+  echoing_t   e = { rep, frame, 2, 200 };
+  dp_thread_t th;
+  DP_CHECK (dp_thread_create (&th, echoing, &e) == 0);
+  DP_CHECK (told (req, frame, -1) == 'I');
+  dp_thread_join (th);
+
+  /* Late ones keep coming, one each 50 ms until long after the limit, and
+     each ends a wait. The limit stays. */
+  for (int k = 0; k < LATE; k++)
+    DP_CHECK (ask (req, frame, "J") == DP_OK);
+  DP_CHECK (told (req, frame, 1) == DP_ERR_TIMEOUT);
+  DP_CHECK (ask (req, frame, "K") == DP_OK);
+  e = (echoing_t){ rep, frame, LATE + 1, 50 };
+  DP_CHECK (dp_thread_create (&th, echoing, &e) == 0);
+  const uint64_t t0 = dp_mono_ns ();
+  DP_CHECK (told (req, frame, 500) == DP_ERR_TIMEOUT);
+  const double ms = (double)(dp_mono_ns () - t0) / 1e6;
+  printf ("   a limit of 500 ms, late answers for %d: %.0f ms\n", 50 * LATE,
+          ms);
+  DP_CHECK (ms > 490.0 && ms < 1500.0);
+  DP_CHECK (told (req, frame, 10000) == 'K'); /* and the receive goes on */
+  dp_thread_join (th);
+
+  dp_req_destroy (req);
+  dp_rep_destroy (rep);
 }
 
 /* Sabotage: a refusal returned as an error -> every wait red; the answer to
@@ -1646,6 +1824,8 @@ main (void)
   test_req_rep_roundtrip ();
   test_a_request_waits_for_a_replier (0);
   test_a_request_waits_for_a_replier (1);
+  test_a_late_answer_is_no_later_requests (0);
+  test_a_late_answer_is_no_later_requests (1);
   test_a_receiver_is_ready_when_create_returns ();
   if (test_reply_addresses_are_a_connections_own ())
     return 1;

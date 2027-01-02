@@ -908,6 +908,13 @@ extern "C"
    * receive without a limit can then wait forever. A time limit is the cure:
    * send again after it.
    *
+   * After a receive that waited and got no answer, a new send throws away
+   * the answers to everything sent before it. Without that, each answer is
+   * handed out in the order of the requests, also when several were sent
+   * ahead. A program that sends at a steady pace polls with a limit of 0,
+   * which gives nothing up, or takes a limit longer than an answer takes: a
+   * short one loses the answers that are still under way.
+   *
    * @param ctx       Requester context.
    * @param[out] msg  Set to a zero-copy message handle.
    * @param[out] size Set to the reply byte count.
@@ -1007,7 +1014,8 @@ extern "C"
   /**
    * @brief Receive a signal frame reply (zero-copy).
    *
-   * Waits for a Replier to start, as dp_req_recv() does.
+   * Waits for a Replier to start, and throws late answers away, as
+   * dp_req_recv() does.
    *
    * @param ctx         Requester context.
    * @param[out] msg    Set to a zero-copy message handle.
@@ -1028,7 +1036,8 @@ extern "C"
   /**
    * @brief Set receive timeout for a Requester socket.
    * @param ctx        Requester context.
-   * @param timeout_ms Timeout in milliseconds (-1 = infinite).
+   * @param timeout_ms Timeout in milliseconds (-1 = infinite, 0 = a look,
+   * which waits for nothing).
    */
   void dp_req_set_timeout (dp_req_t *ctx, int timeout_ms);
 

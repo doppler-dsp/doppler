@@ -1570,7 +1570,8 @@ nats_ask (struct dp_ctx *ctx, int64_t by, int *stopped)
   return s;
 }
 
-/* Keep the request a send was given, in place of the one before. */
+/* Keep the request a send was given, in place of the one before. After a
+   receive that gave up, no answer to an earlier one counts any more. */
 static int
 nats_keep (struct dp_ctx *ctx, const void *buf, size_t n)
 {
@@ -1586,6 +1587,9 @@ nats_keep (struct dp_ctx *ctx, const void *buf, size_t n)
     memcpy (ctx->nats.ask, buf, n);
   ctx->nats.ask_len  = n;
   ctx->nats.ask_open = ctx->nats.ask_refused = ctx->nats.ask_nobody = 0;
+  if (ctx->nats.ask_given_up)
+    ctx->nats.ask_from = ctx->nats.asked + 1;
+  ctx->nats.ask_given_up = 0;
   return DP_OK;
 }
 
@@ -2091,11 +2095,34 @@ nats_ask_heard (struct dp_ctx *ctx, natsStatus s, uint64_t to)
     }
 }
 
+/* The next answer that counts. Once a receive has waited and got none, and
+   the caller has asked again, an answer to what was asked before is thrown
+   away: handed out, it would be taken for the new request's, and every later
+   one would be one request back (#4342). The server brings an answer to the
+   address the request named, so a replier cannot leave it out. What lies
+   behind one that is thrown away is looked at without a wait, and the
+   caller's time limit stays what it was. */
+static natsStatus
+nats_next_answer (struct dp_ctx *ctx, natsSubscription *sub, natsMsg **out,
+                  int64_t ms)
+{
+  for (;; ms = 0)
+    {
+      uint64_t         to;
+      const natsStatus s = nats_next_reply (sub, out, ms, &to);
+      nats_ask_heard (ctx, s, to);
+      if (s != NATS_OK || to >= ctx->nats.ask_from)
+        return s;
+      natsMsg_Destroy (*out);
+      *out = NULL;
+    }
+}
+
 /* Block for the next message until the receive's deadline (`w`, from
  * nats_wait_begin()); no deadline blocks indefinitely, emulated by
  * re-polling on NATS_TIMEOUT. */
 static int
-nats_next (struct dp_ctx *ctx, natsMsg **out, nats_wait_t *w)
+nats_wait_msg (struct dp_ctx *ctx, natsMsg **out, nats_wait_t *w)
 {
   if (ctx->nats.role == DP_ROLE_PULL)
     return nats_pull_fetch (ctx, out, w);
@@ -2146,9 +2173,7 @@ nats_next (struct dp_ctx *ctx, natsMsg **out, nats_wait_t *w)
       natsStatus s;
       if (ctx->nats.role == DP_ROLE_REQ)
         {
-          uint64_t to;
-          s = nats_next_reply (sub, out, slice, &to);
-          nats_ask_heard (ctx, s, to);
+          s = nats_next_answer (ctx, sub, out, slice);
           if (s == NATS_NO_RESPONDERS)
             continue;
           if (s == NATS_OK && atomic_load (&ctx->failed))
@@ -2164,6 +2189,20 @@ nats_next (struct dp_ctx *ctx, natsMsg **out, nats_wait_t *w)
       if (dp_interrupt_poll (0))
         return DP_ERR_INTERRUPTED;
     }
+}
+
+/* The same, and what it says about the requests that are out: a receive that
+   waited and got no answer has given them up, whatever ended it, until an
+   answer comes after all. A limit of 0 asks whether one is there. */
+static int
+nats_next (struct dp_ctx *ctx, natsMsg **out, nats_wait_t *w)
+{
+  const int rc = nats_wait_msg (ctx, out, w);
+  if (rc == DP_OK)
+    ctx->nats.ask_given_up = 0;
+  else if (ctx->nats.recv_timeout_ms != 0)
+    ctx->nats.ask_given_up = 1;
+  return rc;
 }
 
 /* A REP must answer the request it just received; remember its reply subject.

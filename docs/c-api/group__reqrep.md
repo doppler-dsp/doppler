@@ -630,6 +630,9 @@ Either side may start first. While the server says that nobody replies on the su
 [**dp\_stream\_interrupt()**](group__interrupt.md#function-dp_stream_interrupt), Ctrl+C and a destroy on another thread end the wait as they end every other, also while the server hangs or is gone. A server that is gone or does not answer is waited for too: for 10 s, or until the time limit, if that is shorter. If it comes back in time, the wait goes on. But if the connection broke just while the request was under way, nobody knows whether it arrived, and it is not sent again. A receive without a limit can then wait forever. A time limit is the cure: send again after it.
 
 
+After a receive that waited and got no answer, a new send throws away the answers to everything sent before it. Without that, each answer is handed out in the order of the requests, also when several were sent ahead. A program that sends at a steady pace polls with a limit of 0, which gives nothing up, or takes a limit longer than an answer takes: a short one loses the answers that are still under way.
+
+
 
 
 **Parameters:**
@@ -668,7 +671,7 @@ int dp_req_recv_signal (
 
 
 
-Waits for a Replier to start, as [**dp\_req\_recv()**](group__reqrep.md#function-dp_req_recv) does.
+Waits for a Replier to start, and throws late answers away, as [**dp\_req\_recv()**](group__reqrep.md#function-dp_req_recv) does.
 
 
 
@@ -965,7 +968,7 @@ void dp_req_set_timeout (
 
 
 * `ctx` Requester context. 
-* `timeout_ms` Timeout in milliseconds (-1 = infinite). 
+* `timeout_ms` Timeout in milliseconds (-1 = infinite, 0 = a look, which waits for nothing). 
 
 
 

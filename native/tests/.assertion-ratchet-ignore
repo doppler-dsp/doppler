@@ -118,3 +118,6 @@ test_dp_tlm_disabled.c  -1: that DP_TLM_TAKE() gave 0 when compiled out; the mac
   gone, and dp_tlm_event_take() returns nothing.
 test_dp_tlm_capture_core.c  -3: an enable's delay in the sidecar and the count
   of events without a place, both gone with the design above.
+
+test_console_core.c -> term_run.h  The terminal whose other end is a test, which
+  test_console_app.c uses too: its checks went with it.

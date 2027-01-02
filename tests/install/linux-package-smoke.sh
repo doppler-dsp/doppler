@@ -171,7 +171,8 @@ install "${dev[0]}" "${tools[0]}"
 [ -f /usr/include/doppler/lo/lo_core.h ] || die "-dev did not install headers"
 [ -f /usr/include/doppler/dp_own.hpp ] || die "-dev did not install the C++ header"
 wfmgen --help >/dev/null || die "wfmgen does not run"
-say "dev + tools installed; wfmgen runs"
+doppler-console --presets >/dev/null || die "doppler-console does not run"
+say "dev + tools installed; wfmgen and doppler-console run"
 
 # ── 5: the namespace ─────────────────────────────────────────────────────────
 # What OUR package owns directly under /usr/include, asked of the package
@@ -331,7 +332,8 @@ OLD
     [ ! -f /etc/fedora-release ] || install util-linux-script
     bash "$SRC/tests/install/console-terminal-check.sh" "$work/rc/ccsds415" \
         || die "the console"
-    say "its console shows its values, and gives the terminal back"
+    say "its console shows its values, and gives the terminal back;" \
+        "doppler-console runs both carriers, and ends them"
     # Without the RPM, or with another series than the project's, configuring
     # stops with one message that says which, not find_package's list of paths
     # nor, later, a compile error.

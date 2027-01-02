@@ -35,6 +35,7 @@ parse (int argc, char **argv, Options &o)
               "                hour of signal, then the same again, which the\n"
               "                receiver loses once and finds anew\n"
               "  --console     show it on a screen, at real time; q quits\n"
+              "  --live NAME   let doppler-console show it, under that name\n"
               "  --telemetry   write what the receiver measures to a file,\n"
               "                ten rows a second\n"
               "  --telemetry-rate R\n"
@@ -61,6 +62,8 @@ parse (int argc, char **argv, Options &o)
         o.out = value ();
       else if (a == "--continuous")
         o.continuous = true;
+      else if (a == "--live")
+        o.live = value ();
       else if (a == "--console")
         o.console = true;
       else if (a == "--telemetry")

@@ -44,6 +44,9 @@ if(NOT VCPKG_TARGET_IS_WINDOWS)
     vcpkg_copy_tools(TOOL_NAMES wfmgen AUTO_CLEAN)
 endif()
 
+# It starts programs, and shows what they measure: on every system.
+vcpkg_copy_tools(TOOL_NAMES doppler-console AUTO_CLEAN)
+
 file(REMOVE_RECURSE
     "${CURRENT_PACKAGES_DIR}/debug/include"
     "${CURRENT_PACKAGES_DIR}/debug/share")

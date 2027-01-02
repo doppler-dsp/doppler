@@ -6,7 +6,7 @@
 export BUILD_DIR CMAKE_BUILD_TYPE PREFIX CMAKE_ARGS ARGS OUT PYTHON
 export DEPS_ARGS PLOT_ARGS V
 
-GOALS = build run tui plot clean help install-deps
+GOALS = build run tui console plot clean help install-deps
 .PHONY: all $(GOALS)
 .DEFAULT_GOAL := build
 

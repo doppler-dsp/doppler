@@ -7,7 +7,9 @@
 #define CONSOLE_PRIVATE_H
 
 #include "cJSON.h"
+#include "doppler/dp_live/dp_live_core.h"
 #include <stddef.h>
+#include <stdint.h>
 
 /** What stands for a value there is none of. */
 #define DP_VIEW_NONE "\xe2\x80\x93"
@@ -67,11 +69,16 @@ typedef struct
   dp_view_color_t color; /**< Its color then. */
 } dp_view_rule_t;
 
-/** A line of `[programs]`, for the console that starts them. */
+/** A line of `[programs]`, or a `[program <name>]`, for the console that
+ *  starts them. */
 typedef struct
 {
-  char *name; /**< Its name on the screen. */
-  char *run;  /**< The command, "" to watch only. */
+  char *name;   /**< Its name on the screen, for its file and its log. */
+  char *run;    /**< The command, or NULL to watch only. */
+  char *source; /**< Where its values are, or NULL: at its name. */
+  char *layout; /**< Its own screen, or NULL: the file's. */
+  int   line;   /**< Where in the file it is, from 1. */
+  int   listed; /**< Whether `[programs]` has it. */
 } dp_view_program_t;
 
 /** A screen file, read. */
@@ -230,6 +237,7 @@ typedef struct
   size_t          rows; /**< Its height. */
   size_t          cols; /**< Its width. */
   dp_view_cell_t *cell; /**< rows * cols of them. */
+  int             more; /**< Whether a taller one would show more. */
 } dp_view_grid_t;
 
 /** Where values come from: this program, or one of several. */
@@ -240,6 +248,11 @@ typedef struct
   const cJSON     *message; /**< The latest, or NULL before the first. */
   double           age_s;   /**< How long ago that came. */
   const char      *place;   /**< Where it is awaited, or NULL. */
+  const char      *state;   /**< In place of how old the values are, or
+                                 NULL. */
+  const char *log;          /**< The heading of `tail`. */
+  const char *tail;         /**< Lines in place of the panels: why it failed;
+                                 or NULL. */
 } dp_view_source_t;
 
 /** What the user has done to the screen. */
@@ -249,7 +262,57 @@ typedef struct
   size_t      first;  /**< The first row shown; drawing keeps it right. */
   int         alone;  /**< Whether the chosen one has the screen. */
   const char *keys;   /**< What the last line says of the keys. */
+  const char *say;    /**< In place of the whole last line, or NULL. */
 } dp_view_hand_t;
+
+/**
+ * How many rows the list has, and whose the chosen one is.
+ *
+ * @param from    The sources.
+ * @param n       How many, from 1.
+ * @param chosen  A row from 0; past the last it is the last.
+ * @param whose   Receives the source's number; may be NULL.
+ * @return The rows, from 1.
+ */
+size_t dp__view_rows (const dp_view_source_t *from, size_t n, size_t chosen,
+                      size_t *whose);
+
+/**
+ * How long ago something was: "12 s ago", "3 h ago".
+ *
+ * @param s    Seconds.
+ * @param out  Receives it.
+ * @param n    Its room, bytes.
+ */
+void dp__view_ago (double s, char *out, size_t n);
+
+/**
+ * What an arrow or Enter does to the list.
+ *
+ * @param hand  What the user has done so far.
+ * @param key   From dp__term_key().
+ * @return 1 when it was one of those: draw before the next key, because
+ *         drawing keeps the choice in the list.
+ */
+int dp__view_key (dp_view_hand_t *hand, int key);
+
+/** The latest message of one live view. All zero before the first. */
+typedef struct
+{
+  cJSON   *message;  /**< It, or NULL. */
+  double   made_s;   /**< When it was made, by the system's clock. */
+  uint64_t sequence; /**< Its number. */
+} dp_view_news_t;
+
+/**
+ * Take the latest message, if it is another than the one in hand.
+ *
+ * @param live  The view.
+ * @param text  Room for a message, DP_LIVE_MAX_BYTES.
+ * @param news  The message in hand; free with cJSON_Delete().
+ * @return 1 when it is a new one.
+ */
+int dp__view_news (const dp_live_t *live, char *text, dp_view_news_t *news);
 
 /**
  * Draw.

@@ -268,7 +268,7 @@ _busy() {
 # folders such as include/fft; those stay, they could be another program's.
 _doppler_names() (
 	cd "$PREFIX"
-	find ./bin/wfmgen ./include/doppler ./lib/cmake/doppler \
+	find ./bin/wfmgen ./bin/doppler-console ./include/doppler ./lib/cmake/doppler \
 		./share/doc/doppler ./lib/libdoppler.* ./lib/libdoppler_stream.* \
 		./lib/libdoppler_console.* ./lib/pkgconfig/doppler_console.pc \
 		./lib/pkgconfig/doppler.pc ./lib/pkgconfig/doppler_stream.pc \

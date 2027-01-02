@@ -198,6 +198,9 @@ see the first one there, and goes on for as long as data is moving:
 - one that closes on another thread, where a `join()` of that thread can take one
     press more: newer Pythons wait for it again as they end.
 
+A `send()`, `send_eos()`, `flush()` or `drain()` in that `finally` or `except` ends
+too. They and the `close()` after them have that one second together.
+
 The warning means "not confirmed", not "lost": all of it may still have arrived.
 For a `Pull` it is an `ack()` that may be missing, so the server may deliver the
 frame again and a worker must expect the same frame twice. A `Publisher`'s last

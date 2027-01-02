@@ -269,6 +269,20 @@ dp__fd_ask_end (int fd, void *b, size_t n, long long *got)
 }
 #endif
 
+/* Drop what @p fp still holds after a write of it failed. macOS keeps it and
+   tries again at every seek, flush and close: on a full disk they all fail
+   then, and with room again the data lands behind what has been counted. glibc
+   and musl have dropped it already, and Windows all but one byte. */
+static inline void
+dp__fd_forget (FILE *fp)
+{
+#ifdef __APPLE__
+  (void)fpurge (fp);
+#else
+  (void)fp;
+#endif
+}
+
 typedef struct
 {
   int fd;             

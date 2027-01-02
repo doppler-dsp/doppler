@@ -2472,6 +2472,7 @@
 * **dp\_\_fd\_ask\_end** ([**wfm\_fd\_private.h**](wfm__fd__private_8h.md))
 * **dp\_\_fd\_close** ([**wfm\_fd\_private.h**](wfm__fd__private_8h.md))
 * **dp\_\_fd\_cut** ([**wfm\_fd\_private.h**](wfm__fd__private_8h.md))
+* **dp\_\_fd\_forget** ([**wfm\_fd\_private.h**](wfm__fd__private_8h.md))
 * **dp\_\_fd\_has\_rest** ([**wfm\_fd\_private.h**](wfm__fd__private_8h.md))
 * **dp\_\_fd\_in\_read** ([**wfm\_fd\_private.h**](wfm__fd__private_8h.md))
 * **dp\_\_fd\_open** ([**wfm\_fd\_private.h**](wfm__fd__private_8h.md))

@@ -672,7 +672,8 @@ if (dp_wfm_writer_write (w, x, 256) < 256)
     perror ("cap.blue");            // why: No space left on device
     puts (dp_wfm_writer_error (w)); // what the file holds
   }
-dp_wfm_writer_close (w);
+if (dp_wfm_writer_close (w) != 0)
+  perror ("cap.blue"); // a small write fails only here
 fclose (fp);
 ```
  

@@ -77,13 +77,14 @@ Run::open_capture ()
     { dp_tlm_probe (tlm_.get (), "app.doppler_rate_hz_s", 1),
       scene_.rate_hz_s },
   };
-  // So many rows a second, or every value there is.
+  // So many rows a second, the cheap way; or every value there is.
+  // A state or a flag is written when it changes, either way.
   if (o_.rows_s > 0.0)
     {
       const auto every
           = static_cast<uint64_t> (std::ceil (DP_CCSDS_415_FS / o_.rows_s));
       for (const char *probes : { "rx", "app.proc_ns" })
-        check (dp_tlm_set_cadence (tlm_.get (), probes, every, nullptr)
+        check (dp_tlm_set_cadence (tlm_.get (), probes, every, "next")
                    == DP_OK,
                "the probes take the rate");
     }

@@ -147,6 +147,74 @@ test_ratio_sizing (void)
   return 0;
 }
 
+/* det_ratio_pd() against values from elsewhere. Without jitter R is a ratio of
+ * a noncentral and a central chi-square, so these are scipy.stats.ncf.sf (f,
+ * n, n, 2 n gamma) at f = scipy.stats.f.isf (pfa, n, n), which an integral
+ * over the two densities gives to 12 digits too. With jitter they are this
+ * function's own on 75 times the steps, 4 times the angles and 3 times the
+ * axis. Sabotages, each -> red: DET_RATIO_PD_TAIL at 10; the axis cut at 30;
+ * 60 panel pairs. And the worst of a short block, whose integrand the axis
+ * cuts off: what the header says it is off by, and no less than half. */
+static int
+test_ratio_pd_accuracy (void)
+{
+  static const struct
+  {
+    int    n;
+    double pfa, gamma, phase_var, pd;
+  } at[] = {
+    { 5, 1e-3, 10.0, 0.0, 0.378502458050089 },
+    { 13, 1e-3, 2.4, 0.0, 0.445197287727304 },
+    { 34, 1e-3, 2.397, 0.0, 0.994418938472370 },
+    { 43, 1e-5, 1.884, 0.0, 0.806465298145307 },
+    { 128, 1e-3, 0.5, 0.0, 0.807849345255873 },
+    { 400, 1e-8, 0.3, 0.0, 0.162729280794340 },
+    { 2000, 1e-3, 0.1, 0.0, 0.839411142399270 },
+    { 5, 1e-3, 10.0, 0.03, 0.177900633142489 },
+    { 13, 0.03, 2.069, 5.224e-3, 0.893438030342169 },
+    { 34, 1e-3, 2.398, 5.224e-3, 0.992342008714368 },
+    { 37, 0.03, 2.069, 5.224e-3, 0.999943071034209 },
+    { 43, 1e-5, 1.884, 0.02, 0.696250386367465 },
+    { 64, 1e-3, 100.0, 0.2, 0.999999783445057 },
+    { 400, 1e-3, 0.3, 0.1, 0.773901893816628 },
+  };
+  double worst = 0.0;
+  for (size_t i = 0; i < sizeof at / sizeof *at; i++)
+    {
+      const double pd
+          = dp_det_ratio_pd (at[i].n, at[i].pfa, at[i].gamma, at[i].phase_var);
+      const double off = fabs (pd - at[i].pd);
+      DP_CHECK (off < 1e-9);
+      worst = off > worst ? off : worst;
+    }
+  printf ("  ratio Pd against values from elsewhere: within %.1e\n", worst);
+  /* Each where the error is largest over pfa 0.03 to 1e-5 and gamma 1e-3 to
+     1e3: scipy.stats.ncf.sf's again, and with jitter the integral over 75
+     times the axis. */
+  static const struct
+  {
+    int    n;
+    double pfa, gamma, phase_var, pd, says;
+  } cut[] = {
+    { 1, 1e-5, 1e-3, 0.0, 1.000999833e-05, 0.06 },
+    { 3, 1e-5, 7.498942093, 0.0, 5.340730811e-04, 1e-3 },
+    { 5, 1e-5, 1.77827941, 0.0, 3.039444276e-04, 2.3e-5 },
+    { 8, 1e-5, 1e-3, 0.0, 1.007717897e-05, 2e-7 },
+    { 8, 0.0127, 500.0, 0.37, 0.1262448, 4.3e-4 },
+    { 13, 0.0044, 939.0, 0.19, 0.651206046, 2.5e-5 },
+    { 13, 1e-5, 1e-3, 0.0, 1.011641591e-05, 1e-10 },
+  };
+  for (size_t i = 0; i < sizeof cut / sizeof *cut; i++)
+    {
+      const double off = fabs (dp_det_ratio_pd (cut[i].n, cut[i].pfa,
+                                                cut[i].gamma, cut[i].phase_var)
+                               - cut[i].pd);
+      DP_CHECK (off < cut[i].says);
+      DP_CHECK (i == 6 || off > 0.5 * cut[i].says);
+    }
+  return 0;
+}
+
 /* ── The two-sample lock sizer and the transition hold (D9 §12 row 1) ──────
  * Pins: the rectangle at 3.37 dB (H1 mean 0.462, H0 S(0) 0.914, pd 0.99)
  * gives B = 126, threshold 0.2636, n_up 2, n_down 3. Symsync's convention
@@ -1184,6 +1252,7 @@ main (void)
   }
 
   DP_CHECK (test_ratio_sizing () == 0);
+  DP_CHECK (test_ratio_pd_accuracy () == 0);
   DP_CHECK (test_onmid_sizer () == 0);
   DP_CHECK (test_transition_enumeration () == 0);
   DP_CHECK (test_transition_hold () == 0);

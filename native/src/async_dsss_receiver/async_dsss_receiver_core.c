@@ -392,8 +392,9 @@ adr_size_sym_lock (double cn0_dbhz, double symbol_rate, double spc, double var,
   /* Two misses in a row: the run DP_ASYNC_DSSS_RX_SYM_LOCK_RUNS was counted
      for. The looks in the span depend on the length; it settles at once. */
   int len = 64;
-  for (int it = 0; it < 3; it++)
+  for (int it = 0, was = 0; it < 3 && len != was; it++)
     {
+      was                = len;
       const double looks = DP_ASYNC_DSSS_RX_LOCK_SPAN_S * symbol_rate / len;
       const double miss
           = sqrt (DP_ASYNC_DSSS_RX_LOCK_DROP / DP_ASYNC_DSSS_RX_LOCK_TESTS

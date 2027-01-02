@@ -2017,11 +2017,13 @@ ci-check-name: ## Print CI_CHECK_NAME, the aggregate check's name
 #   - declared always-run, in CI_ALWAYS_RUN_JOBS.
 #
 # Always-run is a POLICY, so it is the repo's to declare, not the gate's to
-# forbid: doppler runs its image pin, pre-commit and manifest drift on every
-# tree, version bumps included, on purpose (2026-10-03, when this gate first
-# shipped without the exemption and turned every doppler PR red). A declared
-# name that is not a job in GATES_CI_FILE is refused, so the list cannot
-# outlive the jobs it excuses. Set it with the reason beside it.
+# forbid: doppler runs its image pin on every tree, version bumps included,
+# on purpose. A job that must also run on a version bump, but not again on a
+# push whose tree its PR tested, needs no entry here: it is wired to the call
+# and its `if:` reads
+#   github.event_name != 'push' || needs.changes.outputs.tested != 'true'
+# A declared name that is not a job in GATES_CI_FILE is refused, so the list
+# cannot outlive the jobs it excuses. Set it with the reason beside it.
 #
 # Anything else re-runs on a tree CI already tested, which is the waste this
 # exists to stop, and is named. No call, no aggregator, or a file that parses

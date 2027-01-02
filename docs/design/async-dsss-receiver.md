@@ -3132,10 +3132,16 @@ periods (§5). It:
     the thread count;
 - **reports**.
 
-Telemetry is single-producer, so each receiver attaches its own context,
-and one context must not be shared across the workers. The controller
-refuses a context shared across its receivers
-(`dp_async_dsss_pool_set_telemetry()`).
+Telemetry is one context for the pool, on any number of workers
+(`dp_async_dsss_pool_set_telemetry()`), and the records are those of one worker,
+byte for byte. A context's ring has one producer, so while the workers run each
+receiver writes its records into a store of its own. After the join, the thread that
+called `push()` moves them into the ring, code period by code period and receiver by
+receiver, which is the order one worker writes them in. What a full ring drops is decided
+there, and so is what a probe on change then still owes. One context a receiver was the
+other way: it needs as many rings to read, and a reader would have to put the
+receivers' records in order again.
+([#2547](https://github.com/doppler-dsp/doppler/issues/2547))
 
 **Ghosts.** The code-phase key does not catch every duplicate. A receiver
 seeded on a strong emitter's Doppler-offset sidelobe holds a phase hundreds

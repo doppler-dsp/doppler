@@ -386,7 +386,10 @@ that:
 
 - **One context per producer thread.** All objects attached to one `dp_tlm_t`
     must step on the same thread (true of any doppler pipeline). Multiple
-    pipelines → multiple contexts.
+    pipelines → multiple contexts. `AsyncDsssPool` is no exception: its workers
+    write into a store for each receiver, and the thread that calls `push()`
+    writes the ring after they have stopped
+    ([async-dsss-receiver](async-dsss-receiver.md) §8).
 - `dp_tlm_read` may run concurrently on **one** consumer thread; that
     cross-thread hand-off is what the ring's acquire/release discipline
     provides. It is non-blocking — it returns whatever is available and never

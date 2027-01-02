@@ -59,6 +59,7 @@ _A receiver's roles inside an AsyncDsssPool: pooled (idle until seeded) and sear
 |  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_\_async\_dsss\_receiver\_create\_cold**](#function-dp__async_dsss_receiver_create_cold) (const uint8\_t \* code, size\_t code\_len, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double fade\_hold\_s, bool reacquire, const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, double doppler\_rate, bool refine, int max\_errors, size\_t target\_errors, double conf, const char \*\* why) <br>[_**dp\_async\_dsss\_receiver\_create()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create) _without its last step, the one use of the search's memory: for a receiver that will not search._ |
 |  int | [**dp\_\_async\_dsss\_receiver\_dwell\_ends\_in**](#function-dp__async_dsss_receiver_dwell_ends_in) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t x\_len) <br>_Would a call of_ `x_len` _samples end a dwell of the receiver's search? The pool runs its search before the receivers in that call, and beside them in every other._ |
 |  void | [**dp\_\_async\_dsss\_receiver\_end\_after**](#function-dp__async_dsss_receiver_end_after) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len) <br>[_**dp\_async\_dsss\_receiver\_end()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_end) _, with the last samples of the input still to come and the frame rows kept._ |
+|  size\_t | [**dp\_\_async\_dsss\_receiver\_events\_max**](#function-dp__async_dsss_receiver_events_max) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t x\_len, size\_t calls) <br>_The most events any one enable of a pooled receiver can have in_ `x_len` _samples, however they are cut into calls._ |
 |  void | [**dp\_\_async\_dsss\_receiver\_gather\_frames**](#function-dp__async_dsss_receiver_gather_frames) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Drop the frame rows gathered so far, and from now on keep those of every steps() until the next call of this one._  |
 |  const double \* | [**dp\_\_async\_dsss\_receiver\_get\_strobes**](#function-dp__async_dsss_receiver_get_strobes) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t \* n) <br>_Where the symbols of the last steps() call sit on the input, one for each symbol it demodulated, in order._  |
 |  bool | [**dp\_\_async\_dsss\_receiver\_is\_sidelobe**](#function-dp__async_dsss_receiver_is_sidelobe) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, const [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md) \* cand, const [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md) \*const \* em, const double \* stat, size\_t n, double gate) <br>_Is a peak no more than the sidelobes of the stronger ones: the pick's second rule (doppler#2554), exported for its test._  |
@@ -253,6 +254,47 @@ For the pool, which holds back samples until it has a group of them. Their symbo
 * `state` Must be non-NULL. 
 * `x` The last input samples; may be NULL when `x_len` is 0. 
 * `x_len` How many. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_async\_dsss\_receiver\_events\_max 
+
+_The most events any one enable of a pooled receiver can have in_ `x_len` _samples, however they are cut into calls._
+```C++
+size_t dp__async_dsss_receiver_events_max (
+    const dp_async_dsss_receiver_state_t * state,
+    size_t x_len,
+    size_t calls
+) 
+```
+
+
+
+Nothing in the receiver runs faster than the partial sums its code loop closes, or the samples the rate converter makes of them where those are more. A hand-over adds what it reads again of the samples kept for it, and the closes and the output of the fresh loop; a pool seeds a receiver only between two groups, so there is one. Every call may add one event more, a change of state.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `x_len` Samples. 
+* `calls` Calls they come in. 
+
+
+
+**Returns:**
+
+Events, or SIZE\_MAX where that does not fit. 
+
 
 
 

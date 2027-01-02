@@ -2126,46 +2126,45 @@ _test_telemetry_the_largest_pool_fits (void)
   return 0;
 }
 
-/* Telemetry is one context across every receiver, "<prefix>.r<i>", and
-   one producer: refused unless push() runs on one worker, and set_threads()
-   and set_state() then refuse more. A refusal leaves the previous
-   attachment. A receiver past the pool reads as no receiver. Sabotage:
-   drop the worker check -> a 2-worker pool attaches; drop set_threads'
-   check -> an attached pool goes parallel. */
+/* Telemetry is one context across every receiver, "<prefix>.r<i>", on any
+   number of workers, and the workers may change while it is attached. A
+   refusal leaves the previous attachment. A receiver past the pool reads as
+   no receiver. Sabotage: a refusal that does not attach the old context
+   again -> red. */
 static int
-_test_telemetry_one_producer (void)
+_test_telemetry_one_context (void)
 {
   uint8_t code[1023];
   dp_dsss_gold_1023 (code);
   dp_async_dsss_pool_state_t *p = _pool (code, 2, 0.0, 2);
   dp_tlm_t *t0 = dp_tlm_create (1 << 12), *t1 = dp_tlm_create (1 << 12);
   DP_REQUIRE (p && t0 && t1);
-  DP_CHECK (dp_async_dsss_pool_set_telemetry (p, t0, "p", 1)
-            == DP_ERR_INVALID);
-  DP_CHECK (p->tlm == NULL && p->rx[0]->tlm == NULL);
-  DP_REQUIRE (dp_async_dsss_pool_set_threads (p, 1) == DP_OK);
   DP_CHECK (dp_async_dsss_pool_set_telemetry (p, t0, "p", 0)
             == DP_ERR_INVALID);
+  DP_CHECK (p->tlm == NULL && p->rx[0]->tlm == NULL && p->lanes == NULL);
   DP_CHECK (dp_async_dsss_pool_set_telemetry (p, t0, "p", 1) == DP_OK);
-  dp_tlm_every_event (t0);
   DP_CHECK (p->rx[0]->tlm == t0 && p->rx[1]->tlm == t0);
   int found = 0;
   for (uint32_t k = 0; k < t0->n_probes; k++)
     found += strcmp (t0->probes[k].name, "p.r0.state") == 0
              || strcmp (t0->probes[k].name, "p.r1.state") == 0;
   DP_CHECK (found == 2);
-  /* Parallel while attached: refused, unchanged. */
-  DP_CHECK (dp_async_dsss_pool_set_threads (p, 2) == DP_ERR_INVALID);
-  DP_CHECK (dp_async_dsss_pool_get_threads (p) == 1);
+  DP_CHECK (dp_async_dsss_pool_get_threads (p) == 2 && p->lanes != NULL);
+  DP_CHECK (dp_async_dsss_pool_set_threads (p, -1) == DP_ERR_INVALID);
+  DP_CHECK (dp_async_dsss_pool_get_threads (p) == 2);
+  /* One worker needs no stores, and two have them again. */
+  DP_CHECK (dp_async_dsss_pool_set_threads (p, 1) == DP_OK);
+  DP_CHECK (p->lanes == NULL);
+  DP_CHECK (dp_async_dsss_pool_set_threads (p, 2) == DP_OK);
+  DP_CHECK (p->lanes != NULL);
   /* A prefix too long for "<p>.r<i>" is refused and keeps t0. */
   DP_CHECK (dp_async_dsss_pool_set_telemetry (
                 p, t1, "abcdefghijklmnopqrstuvwxyz0123", 1)
             == DP_ERR_INVALID);
-  DP_CHECK (p->tlm == t0 && p->rx[1]->tlm == t0);
-  /* Detach frees the pool to go parallel. */
+  DP_CHECK (p->tlm == t0 && p->rx[1]->tlm == t0 && p->lanes != NULL);
   DP_CHECK (dp_async_dsss_pool_set_telemetry (p, NULL, NULL, 1) == DP_OK);
   DP_CHECK (p->rx[0]->tlm == NULL && p->rx[1]->tlm == NULL);
-  DP_CHECK (dp_async_dsss_pool_set_threads (p, 2) == DP_OK);
+  DP_CHECK (p->lanes == NULL);
   DP_CHECK (dp_async_dsss_pool_status (p, 2).state
             == DP_ASYNC_DSSS_POOL_NO_RECEIVER);
   float _Complex buf[4];
@@ -2173,6 +2172,244 @@ _test_telemetry_one_producer (void)
   dp_async_dsss_pool_destroy (p);
   dp_tlm_destroy (t0);
   dp_tlm_destroy (t1);
+  return 0;
+}
+
+/* How a parallel run is watched and run. */
+typedef struct
+{
+  const char *what;
+  const char *on;       /* the sampler every value is put on; NULL: none   */
+  uint64_t    every;    /* its cadence                                      */
+  size_t      room;     /* records the context's ring holds                 */
+  int         threads;  /* workers                                          */
+  int         turns;    /* the workers change after every push: 1, 2, 3, .. */
+  int         restored; /* it goes on in another pool from the middle on    */
+} par_run_t;
+
+/* The records of the stream on `how->threads` workers, in the order read: once
+   after each push. */
+static int
+_par_run (const uint8_t *code, const float _Complex *x, size_t n,
+          const par_run_t *how, int threads, po_recs_t *got)
+{
+  dp_async_dsss_pool_state_t *p = _pool (code, 3, CI_CONFIRM_S, threads);
+  dp_async_dsss_pool_state_t *q = _pool (code, 3, CI_CONFIRM_S, threads);
+  void *blob                    = malloc (dp_async_dsss_pool_state_bytes (p));
+  got->t                        = dp_tlm_create (how->room);
+  got->r                        = malloc (PO_MAX * sizeof *got->r);
+  got->n                        = 0;
+  DP_REQUIRE (p && q && blob && got->t && got->r);
+  DP_REQUIRE (dp_async_dsss_pool_set_telemetry (p, got->t, "p", 1) == DP_OK);
+  if (!how->on)
+    dp_tlm_every_event (got->t);
+  else
+    DP_REQUIRE (dp_tlm_set_cadence (got->t, "p", how->every, how->on)
+                == DP_OK);
+  const size_t push = 2 * POOL_GROUP + 777;
+  int          turn = 0;
+  for (size_t at = 0; at < n; at += push)
+    {
+      const size_t take = n - at < push ? n - at : push;
+      dp_tlm_set_now (got->t, at);
+      (void)dp_async_dsss_pool_push (p, x + at, take);
+      if (threads > 1)
+        DP_REQUIRE (p->lanes != NULL || how->turns);
+      got->n += dp_tlm_read (got->t, PO_MAX - got->n, got->r + got->n,
+                             PO_MAX - got->n);
+      DP_REQUIRE (got->n < PO_MAX);
+      if (how->turns && threads > 1)
+        DP_REQUIRE (dp_async_dsss_pool_set_threads (p, 1 + turn++ % 4)
+                    == DP_OK);
+      if (how->restored && at > n / 2 && q)
+        {
+          dp_async_dsss_pool_get_state (p, blob);
+          DP_REQUIRE (
+              dp_async_dsss_pool_set_telemetry (p, NULL, "p", 1) == DP_OK
+              && dp_async_dsss_pool_set_telemetry (q, got->t, "p", 1) == DP_OK
+              && dp_async_dsss_pool_set_state (q, blob) == DP_OK);
+          dp_async_dsss_pool_destroy (p);
+          p = q;
+          q = NULL;
+        }
+    }
+  dp_tlm_flush (got->t);
+  got->n += dp_tlm_read (got->t, PO_MAX - got->n, got->r + got->n,
+                         PO_MAX - got->n);
+  free (blob);
+  dp_async_dsss_pool_destroy (q);
+  dp_async_dsss_pool_destroy (p);
+  return 0;
+}
+
+/* The records do not depend on the workers: the same bytes in the same order
+   as from one, on every event and on each sampler, across a change of the
+   worker count and a restore, and where the ring is too small: what it drops
+   is the same, and a change that found room in a worker's store but none in
+   the ring is told after the next event that finds some. Two emitters come and
+   one leaves, so a receiver is seeded, tracks and is released; the third
+   searches beside them. Sabotage, each -> red: the stores brought over
+   receiver by receiver, not period by period; a dropped change not owed; an
+   event cut in two where the room ends. Two receivers on one store: the
+   thread sanitizer says so, and the order is red. */
+static int
+_test_telemetry_workers_change_nothing (void)
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  size_t                 n;
+  float _Complex        *x     = _two_emitters_off (code, CI_B_OFF, &n);
+  static const par_run_t how[] = {
+    { "every event", NULL, 0, 1 << 18, 4, 0, 0 },
+    { "every event, two workers", NULL, 0, 1 << 18, 2, 0, 0 },
+    { "every event, workers changed", NULL, 0, 1 << 18, 3, 1, 0 },
+    { "every event, restored", NULL, 0, 1 << 18, 4, 0, 1 },
+    { "every event, a small ring", NULL, 0, 1000, 4, 0, 0 },
+    { "next", "next", 5000, 1 << 18, 4, 0, 0 },
+    { "next, a small ring", "next", 5000, 200, 4, 0, 0 },
+    { "change", "change", 1, 1 << 18, 4, 0, 0 },
+    { "change, a small ring", "change", 1, 1000, 4, 0, 0 },
+    { "change, a small ring, restored", "change", 1, 1000, 4, 0, 1 },
+    { "last, min, max, mean", "last,min,max,mean", 5000, 1 << 18, 4, 0, 0 },
+    { "min, max, mean, a small ring", "min,max,mean", 5000, 500, 4, 0, 0 },
+  };
+  DP_REQUIRE (x);
+  for (size_t h = 0; h < sizeof how / sizeof *how; h++)
+    {
+      po_recs_t one, many;
+      DP_REQUIRE (_par_run (code, x, n, &how[h], 1, &one) == 0);
+      DP_REQUIRE (_par_run (code, x, n, &how[h], how[h].threads, &many) == 0);
+      const uint64_t lost = dp_tlm_dropped (many.t);
+      size_t         same = 0;
+      while (same < one.n && same < many.n
+             && memcmp (&one.r[same], &many.r[same], sizeof *one.r) == 0)
+        same++;
+      printf ("  a pool's records, %s: %zu, %zu before the first that one "
+              "worker does not write, %llu dropped\n",
+              how[h].what, many.n, same, (unsigned long long)lost);
+      DP_CHECK_MSG (same == one.n && one.n == many.n, how[h].what);
+      DP_CHECK (one.n > 1000);
+      DP_CHECK ((lost > 0) == (how[h].room < 1 << 18));
+      DP_CHECK_MSG (lost == dp_tlm_dropped (one.t), "as many dropped");
+      int counted = 1;
+      for (uint32_t k = 0; k < one.t->n_probes; k++)
+        counted &= one.t->probes[k].emitted == many.t->probes[k].emitted;
+      DP_CHECK_MSG (counted, "each probe's count of its records");
+      dp_tlm_destroy (one.t);
+      dp_tlm_destroy (many.t);
+      free (one.r);
+      free (many.r);
+    }
+  free (x);
+  return 0;
+}
+
+#ifdef DP_ALLOC_INJECT
+/* What a pool is asked while memory runs out. */
+typedef struct
+{
+  dp_async_dsss_pool_state_t *p;
+  dp_tlm_t                   *t;
+  const void                 *blob; /* of a pool on two workers */
+  size_t                      bytes;
+} oom_arg_t;
+
+static int
+_oom_attach (const oom_arg_t *a)
+{
+  return dp_async_dsss_pool_set_telemetry (a->p, a->t, "p", 1);
+}
+
+static int
+_oom_threads (const oom_arg_t *a)
+{
+  return dp_async_dsss_pool_set_threads (a->p, 2);
+}
+
+static int
+_oom_restore (const oom_arg_t *a)
+{
+  return dp_async_dsss_pool_set_state (a->p, a->blob);
+}
+
+/* `call` with each of its allocations refused in turn, in a child, for some
+   end the program: how often it returned DP_ERR_MEMORY. Every time, the pool
+   has to be as it was. */
+static int
+_oom_refusals (const oom_arg_t *a, int (*call) (const oom_arg_t *))
+{
+  dp_tlm_t *const        tlm     = a->p->tlm;
+  const dp_pool_t *const workers = a->p->workers;
+  char                  *was = malloc (a->bytes), *is = malloc (a->bytes);
+  DP_CHECK (was && is);
+  dp_async_dsss_pool_get_state (a->p, was);
+  int refused = 0, done = 0;
+  for (long k = 0; !done; k++)
+    {
+      (void)fflush (stdout);
+      const pid_t pid = fork ();
+      if (pid == 0)
+        {
+          const struct rlimit none = { 0, 0 };
+          (void)setrlimit (RLIMIT_CORE, &none);
+          dp_alloc_fail_at = k;
+          const int rc     = call (a);
+          const int spare  = dp_alloc_fail_at >= 0; /* it asked for fewer */
+          dp_alloc_fail_at = -1;
+          dp_async_dsss_pool_get_state (a->p, is);
+          const int same = a->p->tlm == tlm && a->p->rx[1]->tlm == tlm
+                           && !a->p->lanes && a->p->workers == workers
+                           && memcmp (was, is, a->bytes) == 0;
+          _exit (spare ? 3 : rc != DP_ERR_MEMORY ? 2 : same ? 0 : 1);
+        }
+      int st = 0;
+      DP_CHECK (pid > 0 && waitpid (pid, &st, 0) == pid);
+      DP_CHECK_MSG (!WIFEXITED (st) || WEXITSTATUS (st) != 1,
+                    "a refusal leaves the pool as it was");
+      refused += WIFEXITED (st) && WEXITSTATUS (st) == 0;
+      done = pid <= 0 || (WIFEXITED (st) && WEXITSTATUS (st) == 3);
+    }
+  free (was);
+  free (is);
+  return refused;
+}
+#endif
+
+/* Without memory for the stores an attach, a change of the workers and a
+   restore are refused, and the pool is as it was: the stores of two receivers
+   are three blocks. Sabotage: the workers changed before the stores are there
+   -> red. */
+static int
+_test_telemetry_out_of_memory (void)
+{
+#ifndef DP_ALLOC_INJECT
+  printf ("  SKIP a pool's telemetry out of memory: no allocation injection "
+          "on this toolchain\n");
+#else
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  oom_arg_t a = { _pool (code, 2, 0.0, 2), dp_tlm_create (1 << 12), NULL, 0 };
+  dp_async_dsss_pool_state_t *q = _pool (code, 2, 0.0, 2);
+  DP_REQUIRE (a.p && a.t && q);
+  a.bytes    = dp_async_dsss_pool_state_bytes (q);
+  void *blob = malloc (a.bytes);
+  DP_REQUIRE (blob);
+  dp_async_dsss_pool_get_state (q, blob);
+  a.blob           = blob;
+  const int attach = _oom_refusals (&a, _oom_attach);
+  DP_REQUIRE (_oom_attach (&a) == DP_OK);
+  DP_REQUIRE (dp_async_dsss_pool_set_threads (a.p, 1) == DP_OK);
+  const int threads = _oom_refusals (&a, _oom_threads);
+  const int restore = _oom_refusals (&a, _oom_restore);
+  printf ("  no memory for a pool's telemetry: an attach refused %d times, "
+          "a change of the workers %d, a restore %d\n",
+          attach, threads, restore);
+  DP_CHECK (attach >= 3 && threads == 3 && restore == 3);
+  dp_async_dsss_pool_destroy (a.p);
+  dp_async_dsss_pool_destroy (q);
+  dp_tlm_destroy (a.t);
+  free (blob);
+#endif
   return 0;
 }
 
@@ -4201,7 +4438,9 @@ main (int argc, char **argv)
   DP_CHECK (_test_reset_and_threads () == 0);
   DP_CHECK (_test_reset_and_restore_edges () == 0);
   DP_CHECK (_test_reset_clears_the_carry () == 0);
-  DP_CHECK (_test_telemetry_one_producer () == 0);
+  DP_CHECK (_test_telemetry_one_context () == 0);
+  DP_CHECK (_test_telemetry_workers_change_nothing () == 0);
+  DP_CHECK (_test_telemetry_out_of_memory () == 0);
   DP_CHECK (_test_telemetry_a_record_keeps_its_sample () == 0);
   DP_CHECK (_test_telemetry_the_largest_pool_fits () == 0);
   DP_CHECK (_test_lost_is_released () == 0);

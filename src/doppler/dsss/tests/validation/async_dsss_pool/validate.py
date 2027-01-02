@@ -50,6 +50,7 @@ from doppler.ccsds import ccsds415_chip_rate, ccsds415_point
 from doppler.dsss import AsyncDsssPool, Ccsds415Pool
 from doppler.dsss.tests._frames import CLAIMS as CLAIMS_FRAMES
 from doppler.dsss.tests._frames import face as frames_face
+from doppler.telemetry import Telemetry
 from doppler.tests._repo import build_dir, exe, repo_root
 from doppler.tests._validation_common import (
     Report,
@@ -420,10 +421,19 @@ CLAIMS = [
     ),
     (
         "set_threads(): results unchanged, refuses negative; telemetry one "
-        "producer, whole or nothing, names survive a controller reset",
-        "`_test_reset_and_threads`, `_test_telemetry_one_producer`, "
+        "context, whole or nothing, names survive a controller reset",
+        "`_test_reset_and_threads`, `_test_telemetry_one_context`, "
         "`_test_search_restarts_and_names_survive`",
         "—",
+    ),
+    (
+        "set_telemetry(): the records, their order and what a full ring "
+        "drops are one worker's on any number; without memory for the "
+        "stores it, set_threads() and set_state() are refused and the pool "
+        "is as it was",
+        "`_test_telemetry_workers_change_nothing`, "
+        "`_test_telemetry_out_of_memory`",
+        "2.4",
     ),
     (
         "a telemetry record is on the pushed sample its event closed on, "
@@ -780,6 +790,30 @@ def _opening_then_noise(code: np.ndarray, sign: int) -> tuple[bool, bool]:
     return upright, let_go
 
 
+def _records_on(threads: int, room: int, code: np.ndarray) -> tuple:
+    """What a pool of three with every event watched leaves in a context of
+    `room` records, read after each push: the bytes, how many were dropped,
+    and the receivers that locked. Two emitters, code alone at 50 dB-Hz half
+    a code apart, for 0.4 s."""
+    pool = Ccsds415Pool(code, n_receivers=3, threads=threads)
+    tlm = Telemetry(room)
+    pool.set_telemetry(tlm, "p")
+    point = ccsds415_point(2.2e9)
+    fs = point.sample_rate
+    push = 16 * round(fs * 1023 / point.chip_rate) + 777
+    rng = np.random.default_rng(2547)
+    got = []
+    for at in range(0, int(0.4 * fs), push):
+        x = rng.normal(size=(push, 2)) @ np.array([1, 1j]) / 2**0.5
+        chip = (np.arange(at, at + push) * point.chip_rate / fs).astype(int)
+        for phase in (0, 511):
+            x += (1e5 / fs) ** 0.5 * (1 - 2.0 * code[(chip + phase) % 1023])
+        pool.push(x.astype(np.complex64))
+        got.append(tlm.read().tobytes())
+    held = sum(pool.status(i).symbol_locked for i in range(3))
+    return b"".join(got), tlm.dropped, held
+
+
 def _python_face() -> dict[str, bool]:
     """The binding's reach, one claim a key: each driven and its control."""
     code = np.asarray(Gold().generate(1023), np.uint8)
@@ -893,6 +927,16 @@ def _python_face() -> dict[str, bool]:
     runs = [_opening_then_noise(code, sign) for sign in (1, -1)]
     got["sign_found"] = all(upright for upright, _ in runs)
     got["lets_go"] = all(let_go for _, let_go in runs)
+    one, many = (_records_on(n, 1 << 18, code) for n in (1, 4))
+    few, fewer = (_records_on(n, 1 << 8, code) for n in (1, 4))
+    got["records"] = (
+        one == many
+        and few == fewer
+        and one[1] == 0
+        and 0 < len(few[0]) < len(one[0])
+        and few[1] > 0
+        and one[2] == 2
+    )
     return got
 
 
@@ -909,7 +953,9 @@ def section_python(face: dict[str, bool]) -> None:
         "threads instead of one, ends on the same bytes; a blob with its "
         "magic clobbered is refused and leaves the pool as it was; a frame's "
         "opening sent either way up comes out upright once `polarity_known` "
-        "is 1, and its receiver is freed 0.3 s after its symbol lock falls. "
+        "is 1, and its receiver is freed 0.3 s after its symbol lock falls; "
+        "telemetry from two held signals is the same bytes on one worker and "
+        "on four, in a ring with room for all and in one that drops some. "
         "The frames are nine of 415.1-B-1, 40 octets each at 13 dB of Es/N0, "
         "one behind the other. The first ones pass while the receiver finds "
         "the signal; every later one but the last, whose end is still inside "
@@ -1257,6 +1303,11 @@ def limits(
             "lets_go",
             "`Ccsds415Pool` frees a receiver 0.3 s after its symbol lock "
             "falls, to a group, and counts it once in released_lost",
+        ),
+        (
+            "records",
+            "a pool's telemetry on 4 workers is that of 1, byte for byte and "
+            "in order, and a ring too small drops the same records",
         ),
     ):
         R.limit(face[key], f"[python] {claim}", by="section 2.4")

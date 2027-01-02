@@ -108,14 +108,14 @@ FACES: dict[str, Callable[[], Any]] = {
         psd_template=np.array([], dtype=np.float32),
     ),
     "doppler.dsss.AsyncDsssPool": lambda: AsyncDsssPool(
-        _CODE, n_receivers=2, threads=1, doppler_rate=0.0, frame=None
+        _CODE, n_receivers=2, doppler_rate=0.0, frame=None
     ),
     "doppler.dsss.AsyncDsssReceiver": lambda: AsyncDsssReceiver(
         _CODE, frame=None
     ),
     # the views at the 415.1-B-1 point, which take its 1,023-chip code
     "doppler.dsss.Ccsds415Pool": lambda: Ccsds415Pool(
-        _GOLD1023, n_receivers=2, threads=1
+        _GOLD1023, n_receivers=2
     ),
     "doppler.dsss.Ccsds415Receiver": lambda: Ccsds415Receiver(_GOLD1023),
     "doppler.dsss.Despreader": lambda: Despreader(code=_CODE, sps=4),
@@ -256,15 +256,15 @@ REFUSALS: dict[str, str] = {
         "name must fit DP_TLM_NAME_MAX bytes"
     ),
     "doppler.dsss.AsyncDsssPool": (
-        "set_telemetry failed: the pool must run on one worker (threads 1), "
-        "decim must be >= 1, and every receiver's names must fit the prefix "
-        "and the context's table"
+        "set_telemetry failed: decim must be >= 1, every receiver's names "
+        "must fit the prefix and the context's table, and on more than one "
+        "worker there must be memory for the records"
     ),
     # the pool's view shares its methods, so its sentence too
     "doppler.dsss.Ccsds415Pool": (
-        "set_telemetry failed: the pool must run on one worker (threads 1), "
-        "decim must be >= 1, and every receiver's names must fit the prefix "
-        "and the context's table"
+        "set_telemetry failed: decim must be >= 1, every receiver's names "
+        "must fit the prefix and the context's table, and on more than one "
+        "worker there must be memory for the records"
     ),
 }
 _GENERIC = "set_telemetry failed"

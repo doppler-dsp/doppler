@@ -72,6 +72,9 @@ int dp__async_dsss_receiver_refine_decided (
 const double *dp__async_dsss_receiver_get_strobes (
     const dp_async_dsss_receiver_state_t *state, size_t *n);
 
+size_t dp__async_dsss_receiver_events_max (
+    const dp_async_dsss_receiver_state_t *state, size_t x_len, size_t calls);
+
 #ifdef __cplusplus
 }
 #endif

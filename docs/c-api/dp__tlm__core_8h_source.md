@@ -51,6 +51,8 @@ typedef char dp_tlm_rec_fits_slot[sizeof (dp_tlm_rec_t)
 #define DP_TLM_NAME_MAX 32
 #define DP_TLM_MAX_ENABLES 512
 
+typedef struct dp_tlm_lane dp_tlm_lane_t;
+
 typedef struct
 {
   uint64_t n;      
@@ -85,6 +87,7 @@ typedef struct
   dp_tlm_window_t *window;        
   uint64_t at;   
   uint64_t want; 
+  dp_tlm_lane_t *lane; 
 } dp_tlm_probe_t;
 
 typedef struct dp_tlm_capture dp_tlm_capture_t;
@@ -244,6 +247,8 @@ dp_tlm_latch (dp_tlm_t *t, int32_t enable, uint64_t n)
 
 void dp_tlm_sample_ (dp_tlm_t *t, dp_tlm_probe_t *p, uint64_t n, float v);
 
+int dp_tlm_put_ (dp_tlm_t *t, int32_t id, uint64_t n, float v);
+
 JM_FORCEINLINE int
 dp_tlm_due_ (dp_tlm_t *t, int32_t id, float v, dp_tlm_rec_t *r)
 {
@@ -270,6 +275,11 @@ dp_tlm_due_ (dp_tlm_t *t, int32_t id, float v, dp_tlm_rec_t *r)
         }
       if (p->decim > 1 && e->number % p->decim != 0)
         return 0;
+    }
+  if (JM_UNLIKELY (p->lane != NULL))
+    {
+      (void) dp_tlm_put_ (t, id, n, v);
+      return 0;
     }
   *r = (dp_tlm_rec_t){ n, v, (uint16_t) id, 0 };
   return 1;

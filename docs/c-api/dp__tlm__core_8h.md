@@ -48,6 +48,7 @@ _Lightweight scalar telemetry taps for running DSP objects._ [More...](#detailed
 | ---: | :--- |
 | enum  | [**dp\_\_tlm\_\_core\_8h\_1a99fb83031ce9923c84392b4e92f956b5**](#enum-dp__tlm__core_8h_1a99fb83031ce9923c84392b4e92f956b5)  <br> |
 | typedef struct dp\_tlm\_capture | [**dp\_tlm\_capture\_t**](#typedef-dp_tlm_capture_t)  <br> |
+| typedef struct [**dp\_tlm\_lane**](structdp__tlm__lane.md) | [**dp\_tlm\_lane\_t**](#typedef-dp_tlm_lane_t)  <br> |
 | typedef char | [**dp\_tlm\_rec\_fits\_slot**](#typedef-dp_tlm_rec_fits_slot)  <br> |
 | typedef [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) | [**dp\_tlm\_state\_t**](#typedef-dp_tlm_state_t)  <br>_jm's spelling of_ [_**dp\_tlm\_t**_](dp__tlm__core_8h.md#typedef-dp_tlm_t) _._ |
 | typedef struct [**dp\_tlm**](structdp__tlm.md) | [**dp\_tlm\_t**](#typedef-dp_tlm_t)  <br>_Telemetry context: probe registry + SPSC record ring._  |
@@ -113,6 +114,7 @@ _Lightweight scalar telemetry taps for running DSP objects._ [More...](#detailed
 |  const char \* | [**dp\_tlm\_probe\_name**](#function-dp_tlm_probe_name) (const [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, int id) <br>_Probe name for_ `id` _, or NULL if out of range._ |
 |  int | [**dp\_tlm\_probe\_on**](#function-dp_tlm_probe_on) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const char \* name, uint32\_t decim, int enable) <br>_Registers a probe on an enable._ [_**dp\_tlm\_probe()**_](dp__tlm__core_8h.md#function-dp_tlm_probe) _in all else._ |
 |  int | [**dp\_tlm\_probe\_state**](#function-dp_tlm_probe_state) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const char \* name, int enable) <br>_Registers a probe for a state or a flag: written when it changes._  |
+|  int | [**dp\_tlm\_put\_**](#function-dp_tlm_put_) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, int32\_t id, uint64\_t n, float v) <br>_One record of probe_ `id` _where its records go; internal to_[_**dp\_tlm\_emit()**_](dp__tlm__core_8h.md#function-dp_tlm_emit) _, for a probe with a lane._ |
 |  size\_t | [**dp\_tlm\_read**](#function-dp_tlm_read) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, size\_t n, [**dp\_tlm\_rec\_t**](structdp__tlm__rec__t.md) \* out, size\_t max\_out) <br>_Drains records into_ `out` _. Non-blocking._ |
 |  size\_t | [**dp\_tlm\_read\_max\_out**](#function-dp_tlm_read_max_out) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t) <br>_Upper bound on what_ [_**dp\_tlm\_read()**_](dp__tlm__core_8h.md#function-dp_tlm_read) _can return right now._ |
 |  int | [**dp\_tlm\_resize**](#function-dp_tlm_resize) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, size\_t records) <br>_Replaces the ring with one holding at least_ `records` _._ |
@@ -277,6 +279,23 @@ typedef struct dp_tlm_capture dp_tlm_capture_t;
 
 
 Opaque lossless capture ([**dp\_tlm\_capture\_core.h**](dp__tlm__capture__core_8h.md)); see dp\_tlm\_set\_now. 
+
+
+        
+
+<hr>
+
+
+
+### typedef dp\_tlm\_lane\_t 
+
+```C++
+typedef struct dp_tlm_lane dp_tlm_lane_t;
+```
+
+
+
+Where a probe's records go while its object runs beside others; internal, [**dp\_tlm\_private.h**](dp__tlm__private_8h.md). 
 
 
         
@@ -690,7 +709,7 @@ uint64_t dp_tlm_dropped (
 
 
 
-Monotonic for the life of the context: [**dp\_tlm\_resize()**](dp__tlm__core_8h.md#function-dp_tlm_resize) carries the count into the ring it swaps in.
+Monotonic for the life of the context: [**dp\_tlm\_resize()**](dp__tlm__core_8h.md#function-dp_tlm_resize) carries the count into the ring it swaps in. A change that finds no room is one drop, though it is tried again at each event until there is some.
 
 
 
@@ -2022,6 +2041,46 @@ assert (r[2].n == 400 && r[2].value == 1.0f); // where it ended
 dp_tlm_destroy (tlm);
 ```
  
+
+
+        
+
+<hr>
+
+
+
+### function dp\_tlm\_put\_ 
+
+_One record of probe_ `id` _where its records go; internal to_[_**dp\_tlm\_emit()**_](dp__tlm__core_8h.md#function-dp_tlm_emit) _, for a probe with a lane._
+```C++
+int dp_tlm_put_ (
+    dp_tlm_t * t,
+    int32_t id,
+    uint64_t n,
+    float v
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `t` Context. 
+* `id` Probe id. 
+* `n` Input sample of its event. 
+* `v` Its value. 
+
+
+
+**Returns:**
+
+Non-zero if there was room. 
+
+
+
 
 
         

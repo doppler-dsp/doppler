@@ -88,18 +88,20 @@ def test_threads_and_reset():
     assert p.samples == 0
 
 
-def test_telemetry_one_worker():
+def test_telemetry_on_several_workers():
+    """One context takes every receiver's probes on two workers, before and
+    after the number changes. That the records are one worker's is the C
+    test's (_test_telemetry_workers_change_nothing)."""
     from doppler.telemetry import Telemetry
 
     p = _pool(n_receivers=2, threads=2)
     tlm = Telemetry(1 << 12)
     with pytest.raises(ValueError, match="set_telemetry failed"):
-        p.set_telemetry(tlm, "p")
-    p.set_threads(1)
+        p.set_telemetry(tlm, "p", 0)
     p.set_telemetry(tlm, "p")
     assert {"p.r0.state", "p.r1.state"} <= set(tlm.probe_names)
-    with pytest.raises(ValueError, match="threads refused"):
-        p.set_threads(2)
+    p.set_threads(1)
+    p.set_threads(2)
     # The pool keeps the context alive: drop ours and keep pushing.
     del tlm
     p.push(np.zeros(4092, dtype=np.complex64))

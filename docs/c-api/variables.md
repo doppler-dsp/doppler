@@ -51,6 +51,7 @@
 * **dp\_live\_t** ([**dp\_live\_core.h**](dp__live__core_8h.md))
 * **dp\_\_tlm\_\_core\_8h\_1a99fb83031ce9923c84392b4e92f956b5** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **dp\_tlm\_capture\_t** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
+* **dp\_tlm\_lane\_t** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **dp\_tlm\_rec\_fits\_slot** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **dp\_tlm\_state\_t** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))
 * **dp\_tlm\_t** ([**dp\_tlm\_core.h**](dp__tlm__core_8h.md))

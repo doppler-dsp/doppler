@@ -1582,7 +1582,10 @@ int dp_async_dsss_pool_set_telemetry (
 
 
 
-Receiver i reports under "&lt;prefix&gt;.r&lt;i&gt;" exactly as [**dp\_async\_dsss\_receiver\_set\_telemetry()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_set_telemetry) describes, on the one context. A context is single-producer, so this needs one producer: it is refused unless push() runs on one worker (get\_threads() 1), and while a context is attached set\_threads() refuses more. Parallel telemetry, one context per receiver, is doppler#2547.
+Receiver i reports under "&lt;prefix&gt;.r&lt;i&gt;" exactly as [**dp\_async\_dsss\_receiver\_set\_telemetry()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_set_telemetry) describes, on the one context, on any number of workers: the records, their order and what a full ring drops are those of one worker. One sample number may differ: a change that a full ring dropped, and that [**dp\_tlm\_flush()**](dp__tlm__core_8h.md#function-dp_tlm_flush) writes straight after a set\_state(), is on the sample it came on, and with one worker on the one it was last tried on. The thread that calls push() is the one that writes the context's ring, so the reader may be on another thread as with any object. Each worker writes into a store of its receiver's, and push() moves them on after each group of code periods.
+
+
+The stores are made here, in set\_threads() or in set\_state(), never in a push: for the ten receivers of a 415.1-B-1 pool 12 MiB of address space, of which a group touches what it writes. One worker needs none. A receiver whose chain was changed since ([**dp\_async\_dsss\_pool\_receiver()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_receiver)) may need more than its store holds: push() then runs on one worker until telemetry is attached again.
 
 
 A record is on the pushed sample its event closed on, however the input is cut into pushes; dp\_tlm\_set\_now() before a push names its first sample. What a push leaves over, less than a group of code periods, runs with the next push and keeps its samples: where a caller's numbers jump between the two, it counts as lying directly before the new push.
@@ -1605,7 +1608,7 @@ Whole or nothing: every receiver's names must fit before any registers on `tlm` 
 
 **Returns:**
 
-`DP_OK`; `DP_ERR_INVALID` on more than one worker, decim 0, a prefix too long for a receiver's names, or no room for them. 
+`DP_OK`; `DP_ERR_INVALID` on decim 0, a prefix too long for a receiver's names, or no room for them; `DP_ERR_MEMORY` where the receivers' stores cannot be allocated. 
 ```C++
 >>> import numpy as np
 >>> from doppler.dsss import AsyncDsssPool
@@ -1614,7 +1617,7 @@ Whole or nothing: every receiver's names must fit before any registers on `tlm` 
 >>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
 >>> pool = AsyncDsssPool(code, n_receivers=2, chip_rate=3.069e6,
 ...                      symbol_rate=2700.0, sample_rate=6.138e6,
-...                      doppler_uncertainty=500.0, threads=1, frame=None)
+...                      doppler_uncertainty=500.0, frame=None)
 >>> tlm = Telemetry(1 << 16)
 >>> pool.set_telemetry(tlm, "pool")
 >>> sorted(p for p in tlm.probe_names if p.endswith(".state"))
@@ -1659,7 +1662,7 @@ The receivers' results do not change with it (header step 2); only the time a pu
 
 **Returns:**
 
-`DP_OK`; `DP_ERR_INVALID` (unchanged) on a negative `n`, or on one that would run more than one worker while a telemetry context is attached ([**dp\_async\_dsss\_pool\_set\_telemetry()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_set_telemetry)). 
+`DP_OK`; `DP_ERR_INVALID` (unchanged) on a negative `n`; `DP_ERR_MEMORY` (unchanged) where a telemetry context is attached and its receivers' stores cannot be allocated. 
 ```C++
 >>> import numpy as np
 >>> from doppler.dsss import AsyncDsssPool

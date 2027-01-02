@@ -4182,6 +4182,27 @@ adr_chain_bound (const dp_async_dsss_receiver_state_t *s, size_t x_len)
   return dp_size_from_double (p, &bound) ? bound : SIZE_MAX;
 }
 
+size_t
+dp__async_dsss_receiver_events_max (const dp_async_dsss_receiver_state_t *s,
+                                    size_t x_len, size_t calls)
+{
+  size_t run;
+  if (!dp_size_add (s->tsamps - 1, x_len, &run)
+      || !dp_size_add (s->refine_hist_cap, run, &run)
+      || !dp_size_add (s->srch_hist_cap, run, &run))
+    return SIZE_MAX;
+  const size_t parts = dp_dll_steps_max_out (s->dll, run);
+  if (parts == SIZE_MAX)
+    return SIZE_MAX;
+  const double ratio = fmax (s->rc->rate, 1.0);
+  size_t       bound;
+  return dp_size_from_double (ceil (ratio * (double)(parts + s->segments))
+                                  + 2.0 + (double)calls,
+                              &bound)
+             ? bound
+             : SIZE_MAX;
+}
+
 /* P(x_len): the chain's bound, or 0 in a state that cannot reach the chain
  * within a call: a search-only receiver reports its hits and never seeds,
  * a pooled one waits idle for a seed between calls, and lost (without

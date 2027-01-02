@@ -203,7 +203,7 @@ def test_the_blocks_change_nothing(name):
 # Classes with probes that have no row here, and what runs them.
 NO_ROW = {
     "Ccsds415Receiver": "AsyncDsssReceiver, with one standard's arguments",
-    "AsyncDsssPool": "AsyncDsssReceiver's, each on the pool's one worker",
+    "AsyncDsssPool": "AsyncDsssReceiver's, on any number of workers",
     "Ccsds415Pool": "AsyncDsssPool, with one standard's arguments",
 }
 

@@ -12,6 +12,7 @@
 #include "doppler/agc/agc_core.h"
 #include "doppler/dp_state.h"
 #include "doppler/dp_tlm/dp_tlm_core.h"
+#include "doppler/dp_tlm/dp_tlm_private.h"
 #include "doppler/dp_tlm_capture/dp_tlm_capture_core.h"
 #include "dp_rng_test.h"
 #include "dp_test.h"
@@ -321,6 +322,72 @@ nx_run (int mode, size_t *skipped)
   return 0;
 }
 
+/* Records that went through a lane are those an object writes straight into
+   the ring, whatever room there is: the events of one call stop at the first
+   that does not fit, though a smaller one behind it would. Sabotage: the rest
+   of a call tried on its own -> red. */
+static int
+test_a_lane_is_the_ring (void)
+{
+  enum
+  {
+    RING = 64,
+    ROWS = 6
+  };
+  int cut = 0;
+  for (size_t left = 0; left <= 12; left++)
+    {
+      dp_tlm_rec_t got[2][RING];
+      size_t       n[2];
+      uint64_t     lost[2], told[2][2];
+      for (int laned = 0; laned < 2; laned++)
+        {
+          dp_tlm_rec_t       store[RING];
+          struct dp_tlm_lane lane = { store, RING, 0, 0, 0 };
+          dp_tlm_event_t     ev   = { 0 };
+          dp_tlm_t          *t    = dp_tlm_create (RING);
+          DP_REQUIRE (t != NULL && t->ring->capacity == RING);
+          const int en = dp_tlm_event_attach (&ev, t, DP_TLM_OWN, "p", "up");
+          const int32_t id[2] = { dp_tlm_probe_on (t, "p.a", 1, en),
+                                  dp_tlm_probe_on (t, "p.b", 3, en) };
+          const int32_t other = dp_tlm_probe (t, "q", 1);
+          DP_REQUIRE (en > 0 && id[0] >= 0 && id[1] >= 0 && other >= 0);
+          while (dp_tlm_avail (t) < RING - left)
+            dp_tlm_emit (t, other, 0.0);
+          if (laned)
+            t->probes[id[0]].lane = t->probes[id[1]].lane = &lane;
+          /* Two calls of six events: 2, 1, 1, 2, 1 and 1 records. */
+          for (int call = 0; call < 2; call++)
+            {
+              size_t at[ROWS];
+              double row[ROWS][2];
+              for (size_t i = 0; i < ROWS; i++)
+                {
+                  at[i]     = i;
+                  row[i][0] = row[i][1] = (double)(10 * call + (int)i);
+                }
+              dp_tlm_set_now (t, (uint64_t)call * ROWS);
+              dp_tlm_event_take (t, &ev, ROWS);
+              dp_tlm_events (t, &ev, id, 2, at, row[0], ROWS);
+            }
+          if (laned)
+            dp__tlm_empty (t, &lane);
+          DP_CHECK (lane.n == 0 && lane.from == 0);
+          lost[laned] = dp_tlm_dropped (t);
+          for (int p = 0; p < 2; p++)
+            told[laned][p] = t->probes[id[p]].emitted;
+          n[laned] = dp_tlm_read (t, RING, got[laned], RING);
+          dp_tlm_destroy (t);
+        }
+      DP_CHECK (n[0] == n[1] && lost[0] == lost[1]
+                && memcmp (got[0], got[1], n[0] * sizeof got[0][0]) == 0
+                && memcmp (told[0], told[1], sizeof told[0]) == 0);
+      cut += n[0] < RING && lost[0] > 0;
+    }
+  DP_CHECK (cut > 0); /* room was left that a smaller event had fitted in */
+  return 0;
+}
+
 /* Who is on change, who may move it, and what a late probe has to ask. */
 static int
 state_rules (void)
@@ -518,7 +585,9 @@ full_ring (void)
           if (k == 3)
             {
               n = dp_tlm_read (t, 0, r, 16);
-              DP_CHECK (n == 8 && dp_tlm_dropped (t) > 0);
+              /* Two fills and the change, which is one however often it is
+                 tried. */
+              DP_CHECK (n == 8 && dp_tlm_dropped (t) == 3);
               for (size_t i = 0; i < n; i++)
                 DP_CHECK (r[i].probe != (uint32_t)id[1] || r[i].value == 1.0f);
               if (by_flush)
@@ -548,6 +617,7 @@ full_ring (void)
 int
 main (void)
 {
+  DP_REQUIRE (test_a_lane_is_the_ring () == 0);
 
   /* ── create/destroy: invalid sizes rejected, NULL-safe destroy ───── */
   {

@@ -177,6 +177,7 @@ Here are the classes, structs, unions and interfaces with brief descriptions:
 * **struct** [**dp\_tlm**](structdp__tlm.md) _Telemetry context: probe registry + SPSC record ring._     
 * **struct** [**dp\_tlm\_enable\_t**](structdp__tlm__enable__t.md) _One enable: its latest event, and the count of its object's input._     
 * **struct** [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) _One of an object's events: the enable its probes are on._     
+* **struct** [**dp\_tlm\_lane**](structdp__tlm__lane.md)     
 * **struct** [**dp\_tlm\_probe\_t**](structdp__tlm__probe__t.md) _Per-probe registry entry: name, enable, thinning and accounting._     
 * **struct** [**dp\_tlm\_rec\_t**](structdp__tlm__rec__t.md) _One telemetry sample: a probe's scalar value at an input sample._     
 * **struct** [**dp\_tlm\_stats\_t**](structdp__tlm__stats__t.md) _Context-wide counters, snapshotted together._     

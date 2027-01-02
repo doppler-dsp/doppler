@@ -42,6 +42,7 @@ _Per-probe registry entry: name, enable, thinning and accounting._ [More...](#de
 |  uint16\_t | [**enable**](#variable-enable)  <br> |
 |  [**uint32\_t**](structdp__tlm__probe__t.md#variable-enable) | [**every**](#variable-every)  <br> |
 |  [**uint8\_t**](structdp__tlm__probe__t.md#variable-enable) | [**kind**](#variable-kind)  <br> |
+|  [**dp\_tlm\_lane\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_lane_t) \* | [**lane**](#variable-lane)  <br> |
 |  [**char**](structdp__tlm__probe__t.md#variable-enable) | [**name**](#variable-name)  <br> |
 |  [**uint32\_t**](structdp__tlm__probe__t.md#variable-enable) | [**phase**](#variable-phase)  <br> |
 |  [**uint8\_t**](structdp__tlm__probe__t.md#variable-enable) | [**routed**](#variable-routed)  <br> |
@@ -201,6 +202,24 @@ uint8_t dp_tlm_probe_t::kind;
 
 
 0: a value; or one of the two below. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable lane 
+
+```C++
+dp_tlm_lane_t* dp_tlm_probe_t::lane;
+```
+
+
+
+NULL: its records go into the ring. 
  
 
 

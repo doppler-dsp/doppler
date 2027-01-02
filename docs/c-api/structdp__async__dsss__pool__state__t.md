@@ -47,6 +47,7 @@ _AsyncDsssPool state._ [More...](#detailed-description)
 |  size\_t | [**group**](#variable-group)  <br> |
 |  size\_t \* | [**hist\_len**](#variable-hist_len)  <br> |
 |  size\_t | [**hist\_pos**](#variable-hist_pos)  <br> |
+|  struct dp\_async\_dsss\_pool\_lanes \* | [**lanes**](#variable-lanes)  <br> |
 |  double | [**lattice\_hz**](#variable-lattice_hz)  <br> |
 |  size\_t | [**n\_receivers**](#variable-n_receivers)  <br> |
 |  size\_t \* | [**n\_sym**](#variable-n_sym)  <br> |
@@ -310,6 +311,24 @@ size_t dp_async_dsss_pool_state_t::hist_pos;
 
 
 The ring slot the next step writes; one clock for every ring. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable lanes 
+
+```C++
+struct dp_async_dsss_pool_lanes* dp_async_dsss_pool_state_t::lanes;
+```
+
+
+
+Owned: each receiver's records of one group, kept apart while the workers run. NULL: detached, or one worker. 
  
 
 

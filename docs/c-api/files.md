@@ -156,6 +156,7 @@ Here is a list of all files with brief descriptions:
                 * **file** [**dp\_live\_core.h**](dp__live__core_8h.md) _Live values: a program publishes named values, and a screen in the same program or in another one shows them._     
             * **dir** [**dp\_tlm**](dir_6b0129a28aff69bb09c5c8857f722994.md)     
                 * **file** [**dp\_tlm\_core.h**](dp__tlm__core_8h.md) _Lightweight scalar telemetry taps for running DSP objects._     
+                * **file** [**dp\_tlm\_private.h**](dp__tlm__private_8h.md) _One context written by several threads: a lane for each, brought together by the thread that owns the context's ring._     
             * **dir** [**dp\_tlm\_capture**](dir_d9291c2a213cf080735d669eb6078971.md)     
                 * **file** [**dp\_tlm\_capture\_core.h**](dp__tlm__capture__core_8h.md) _Lossless telemetry capture: sized by arithmetic, not by guesswork._     
             * **dir** [**dsss**](dir_c33ba84b8db3f8ead33f9dfeadf377c6.md)     

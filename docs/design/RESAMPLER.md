@@ -164,13 +164,21 @@ random order, since the order alone moves some rows by several percent.
 | `RateConverter` at a rate of 0.5 | 0.56 / 0.37         | 0.58 / 0.60   | 0.97                       | level        |
 | `RateConverter` at a rate of 2   | 0.49 / 0.38         | 0.50 / 0.45   | 1.00                       | level        |
 
-**What got slower is a half-band on very short calls, on x86-64 only.** By
+**What got slower is a half-band on short calls, on x86-64 only.** By
 itself, called with 1 to 4 samples at a time, it takes 2 to 28% longer, most at
 one sample. `execute_ctrl_push()`, which is one sample a call, took up to 15.9%
 longer at a rate of 0.25. That was `Ddcr` in the portable build with Clang;
 `DDC` took 10.2%, and with gcc it was 4.2% and 4.7%. Built for the machine, it
 was 6.6% and 9.1% with Clang, and with gcc level and 3.2%. On ARM64 the
 half-bands are level and that call took up to 3.4% longer.
+
+A half-band of 31 to 127 taps needs longer calls before blocks pay, and is
+slower until then, by itself and on x86-64 only. In the portable build with
+Clang, complex input took 8 to 26% longer in calls of 32 samples from 33 taps
+on, and up to 13% in calls of 256. At 4,096 samples it gained with 33 and 47
+taps (23 and 8% less), and from 63 taps on took 0 to 3% longer. With gcc it was
+up to 9% at 32 samples; at 8 and 16 it was 12 and 4% with 31 taps, and 15 to 16%
+with 64. Real input took up to 10% longer at 8 to 16.
 
 One longer call got slower as well: `AsyncDsssReceiver`'s slowest push, the one
 that ends a search dwell. In the benchmark's row for 415.1 at 2.8 GHz it took

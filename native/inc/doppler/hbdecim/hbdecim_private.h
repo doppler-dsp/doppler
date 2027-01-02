@@ -72,8 +72,10 @@ int dp__hbdecim_r2c_holds (const dp_hbdecim_r2c_state_t *r);
 /** @brief The longest filter that goes by blocks: a block copies as much. */
 #define DP_HB_TAPS_MAX 128u
 /** @brief The fewest pairs worth a block: where its copies cost less than the
- *  waits they save. validate_resample_call_length, 19 to 128 taps, gcc and
- *  clang: about 8 pairs on Zen 5. */
+ *  waits they save. validate_resample_call_length on Zen 5: about 8 pairs for
+ *  19 taps. Longer filters need more, and lose in between: RESAMPLER.md, "What
+ *  got slower". For 63 taps with Clang, complex input, portable build, it is
+ *  about 2,000 pairs, or never. */
 #define DP_HB_RUN_MIN 16u
 /** @brief The most pairs that go through the rings one at a time: pushing
  *  several first pays from 3 pairs on, on the same table. */

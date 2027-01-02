@@ -145,9 +145,17 @@ size_t dp_wfm_writer_write(dp_wfm_writer_state_t *state, const float _Complex *x
  *         the writer and is valid until close().
  *
  * @code
- * if (dp_wfm_writer_write (w, x, n) < n)
- *   fprintf (stderr, "cap.blue: %s: %s\n", strerror (errno),
- *            dp_wfm_writer_error (w));
+ * FILE *fp = tmpfile (); // or fopen ("cap.blue", "wb")
+ * dp_wfm_writer_state_t *w
+ *     = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 3, 0, 1e6, 2.4e9, 0, 0.0);
+ * float _Complex x[256] = { 0 };
+ * if (dp_wfm_writer_write (w, x, 256) < 256)
+ *   {
+ *     perror ("cap.blue");            // why: No space left on device
+ *     puts (dp_wfm_writer_error (w)); // what the file holds
+ *   }
+ * dp_wfm_writer_close (w);
+ * fclose (fp);
  * @endcode
  */
 const char *dp_wfm_writer_error(const dp_wfm_writer_state_t *state);

@@ -208,7 +208,7 @@ make ci-bench-interleaved VERSION=X.Y.Z  # in the bench image: builds
                                        # portable + native, runs the suite,
                                        # re-runs what moved, keeps the
                                        # per-bench best
-make threads-record                    # ONLY when the worker pool changed: 90 min, box idle
+make threads-record                    # ONLY when due (below): 90 min, box idle
 make bench-labels-fix                  # delete label lines the new set retired
 make bench-docs                        # render docs/benchmarks.md (two columns)
 git switch -c bench/vX.Y.Z
@@ -227,22 +227,36 @@ in turn from the start, on each box right after its group of the set:
 last=vX.Y.Z                            # the last release's tag
 new=$(git rev-parse origin/main)
 group=box-a                            # this box's group of the set
-for b in portable native; do           # K=5: the rule's error rates are for 5
+for b in portable native; do           # builds both commits, then K=5 passes
   make bench-ab A=$last B=$new BUILD=$b GROUP=$group JSON=$b.json K=5
 done
-# a build with SLOWER rows once more, on those rows' components and files only
+# a build with SLOWER rows once more, on those rows' benchmarks only
 b=portable
-rows="--c-only resamp"                 # for example
-make bench-ab A=$last B=$new BUILD=$b CONFIRM=$b.json K=5 BENCH_ARGS="$rows"
+rows="--c-only resamp"                 # for example; see below
+make bench-ab A=$last B=$new BUILD=$b GROUP=$group CONFIRM=$b.json K=5 \
+  BENCH_ARGS="$rows"
 ```
+
+`rows` names every benchmark with a SLOWER row: `--c-only` and the components
+for C rows, the `bench_*.py` paths for Python rows, and components and paths
+without `--c-only` for both. One that is left out reads UNCHECKED, which fails.
+`K` stays 5 because the verdict's error rates were measured at 5. The
+comparison uses the interpreter `benchmarks/machines.toml` declares.
 
 - **SLOWER in both runs, and over 3% by the median:** find the cause before the
     release. First run the new library with the last release's benchmark
     program: a changed program can slow its own rows
     ([#4287](https://github.com/doppler-dsp/doppler/issues/4287)).
 - **SLOWER in both runs, 3% or less:** name the row and the figure in the note.
-    Do not search for the cause.
+    Search for the cause only when the last release's note names the same row.
+- **MISSING, UNPAIRED or UNCHECKED:** the comparison failed. A row has no
+    partner or was not measured again: mend that and repeat it.
+- **UNSETTLED with a median more than 5% slower:** one more run, and its
+    verdict counts.
 - **Anything else:** not slower. Do not run it again.
+
+The figure is always the second run's median: the first one picked the row for
+being slow, so it overstates.
 
 On 2026-12-31 the sets were compared instead, and each row that differed was
 run in turn afterwards, one after the other. That took four and a half hours
@@ -282,12 +296,13 @@ them against the new table.
 `make threads-record` re-measures what a worker thread costs, for the tables
 of [Threads](../guide/threads.md), at the same checked-out commit. It is
 refused from a tree with edits to tracked files, which is why it runs before
-`make bench-labels-fix` and `make bench-docs`. It is measured **only when that code
-changed**: `make release-freshness-check` refuses a tag whose record was
-measured before a later change to the pool, its rod or the flags they are
-built with, and carries any other record. It cannot tell a flag for another
-platform from one the run uses, so such a change is waived in writing:
-`- threads: record -- <reason>`.
+`make bench-labels-fix` and `make bench-docs`. It is due **when something it is built from changed**:
+`make release-freshness-check` refuses a tag whose record is older than a
+change to the pool, to a header or script the run uses, or to a CMake file that
+sets its flags, and carries any other record. It compares whole files, so a
+line for another platform or another program counts too: waive such a change in
+writing, `- threads: record -- <reason>`. A new compiler or kernel does not
+make it due. The record names those it was measured with.
 
 `make bench-docs` refuses until every row the new set publishes has a
 label in `benchmarks/labels.toml` or a line in `benchmarks/.labels-exempt`

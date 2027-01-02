@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -382,3 +383,33 @@ def test_release_pr_asks_freshness_of_the_commit_it_pushes() -> None:
     asks = [i for i, ln in enumerate(rec) if "release-freshness-check" in ln]
     assert asks and asks[0] < commit, rec
     assert any(commit < i < push for i in asks), rec
+
+
+def test_every_file_the_rod_is_compiled_from_is_watched() -> None:
+    """The rod's own includes, followed to the end, are all in the list.
+
+    Nine headers were not, dp_once.h and clib_common.h among them, so a
+    change to one left an old record standing as the release's.
+    """
+    dirs = ("native/inc", "native/benchmarks", "native/tests")
+    todo = ["native/validation/dp_parallel_rod.c"]
+    built: set[str] = set()
+    while todo:
+        path = todo.pop()
+        if path in built:
+            continue
+        built.add(path)
+        text = (REPO / path).read_text(encoding="utf-8")
+        for name in re.findall(r'^\s*#\s*include "([^"]+)"', text, re.M):
+            found = [d for d in dirs if (REPO / d / name).is_file()]
+            assert found, f"{path} includes {name}, found in none of {dirs}"
+            todo.append(f"{found[0]}/{name}")
+    assert len(built) > 5, built
+    missing = built - set(_load().THREADS_PATHS)
+    assert not missing, missing
+
+
+def test_every_watched_path_exists() -> None:
+    """A renamed file would otherwise be watched under its old name only."""
+    gone = [p for p in _load().THREADS_PATHS if not (REPO / p).is_file()]
+    assert not gone, gone

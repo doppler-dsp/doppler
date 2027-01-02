@@ -56,17 +56,30 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 #: measure, so they are what invalidates them.
 PERF_PATHS = ("native/src", "native/inc")
 
-#: The files whose movement makes a threads measurement stale: the surface the
-#: rod exercises (the pool and its public wait-and-wake helpers) and whatever
-#: sets the flags it is built with. The root CMakeLists.txt is named because it
+#: The files whose movement makes a threads measurement stale: everything of
+#: ours the rod is compiled from (a test walks its includes and holds this
+#: list to them), the Python half of the record, and whatever sets the flags
+#: it is built with. The root CMakeLists.txt is named because it
 #: sets the global flags the validation build inherits; ``code_changed`` keeps
 #: a prose edit to it, and the release commit's own version bump, from
 #: counting.
 THREADS_PATHS = (
     "native/inc/doppler/dp_parallel.h",
     "native/inc/doppler/dp_thread.h",
+    "native/inc/doppler/dp_once.h",
+    "native/inc/doppler/clib_common.h",
+    "native/inc/doppler/dp_complex.h",
+    "native/inc/doppler/jm_perf.h",
+    "native/inc/doppler/jm_simd.h",
+    "native/benchmarks/dp_host.h",
+    "native/benchmarks/jm_bench.h",
+    "native/tests/dp_test.h",
+    "native/tests/dp_tmpdir_test.h",
     "native/validation/dp_parallel_rod.c",
+    "scripts/pool_rod_python.py",
     "native/validation/CMakeLists.txt",
+    "cmake/dp_gnu_flags.cmake",
+    "cmake/dp_clang_dfa_switch.cmake",
     "CMakeLists.txt",
 )
 

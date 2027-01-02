@@ -118,7 +118,7 @@ def _run_own_session(cmd, cwd, env=None):
 
 
 def bench_args_set(environ=None) -> str:
-    """The BENCH_ARGS a release measurement would inherit, or "" if none.
+    r"""The BENCH_ARGS a release measurement would inherit, or "" if none.
 
     Every inner ``make bench`` this script runs reads MAKEFLAGS, and
     ``make bench-interleaved VERSION=X BENCH_ARGS="--c-only conv"`` puts
@@ -127,20 +127,29 @@ def bench_args_set(environ=None) -> str:
     exported BENCH_ARGS reaches it through the environment the same way.
     An empty value is harmless and reads as unset.
 
+    The command line is asked first, as make does: ``make bench-ab GROUP=g
+    BENCH_ARGS=x`` exports the group's own list, and the inner make still
+    runs ``x``. Make writes a space inside a value as backslash-space there.
+
     >>> bench_args_set({"MAKEFLAGS": " -- VERSION=1 BENCH_ARGS=--c-only"})
     '--c-only'
     >>> bench_args_set({"MAKEFLAGS": " -- VERSION=1 BENCH_ARGS="})
     ''
+    >>> bench_args_set({"MAKEFLAGS": " -- BENCH_ARGS=--c-only\\ conv K=5"})
+    '--c-only conv'
+    >>> bench_args_set({"MAKEFLAGS": " -- BENCH_ARGS=x", "BENCH_ARGS": "g"})
+    'x'
     >>> bench_args_set({"BENCH_ARGS": "rs"})
     'rs'
     >>> bench_args_set({})
     ''
     """
     env = os.environ if environ is None else environ
-    if env.get("BENCH_ARGS", "").strip():
-        return env["BENCH_ARGS"].strip()
-    m = re.search(r"(?:^|\s)BENCH_ARGS=(\S*)", env.get("MAKEFLAGS", ""))
-    return m.group(1) if m else ""
+    flags = env.get("MAKEFLAGS", "")
+    m = re.search(r"(?:^|\s)BENCH_ARGS=((?:\\.|\S)*)", flags)
+    if m:
+        return re.sub(r"\\(.)", r"\1", m.group(1)).strip()
+    return env.get("BENCH_ARGS", "").strip()
 
 
 #: What a release's bench run leaves in the clone it ran from: the snapshot

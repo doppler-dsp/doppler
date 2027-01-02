@@ -46,6 +46,11 @@ names, not counts, so a queue that was already there is not this run's.
   judged, as `check_test_leaks.py` does for files. The gate's own trouble
   never replaces the command's result. A command killed by a signal reads
   as a shell reports it, 128 + the signal.
+- **One stream stays**, `DP_KEEP`, empty and made before the run: nats-server
+  before 2.15.3 can refuse a create that comes right after the delete of its
+  last stream (#4338), and the suites delete and create all the time. It is
+  left there, for another run on the broker may rely on it. `--delete` takes
+  it along.
 - **Two runs on one broker** cannot be told apart. Before failing, the gate
   reads the names again for a few seconds, so a neighbor's queue that its
   own finalizer deletes meanwhile is not counted; one the neighbor keeps
@@ -85,6 +90,9 @@ PORT = 4222
 #: Every stream doppler creates is named for its endpoint under this
 #: prefix (`nats_ensure_stream` in native/src/stream/stream_nats.c).
 PREFIX = "DP_WORK_"
+
+#: The stream `--around` makes and leaves, so that no test deletes the last.
+KEEP = "DP_KEEP"
 
 #: What `--check` tolerates by default. It was derived when one full
 #: `make test-python` left **20** streams behind (counted 2026-08-30); since
@@ -126,7 +134,9 @@ class Nats:
         self._buf = b""
         self._readline()  # the server's INFO greeting
         self._sock.sendall(b'CONNECT {"verbose":false,"pedantic":false}\r\n')
-        self._sock.sendall(b"SUB _INBOX.dpstreams 1\r\n")
+        # Its own, or two runs at once read each other's replies.
+        self._inbox = f"_INBOX.dpstreams.{os.urandom(8).hex()}"
+        self._sock.sendall(f"SUB {self._inbox} 1\r\n".encode())
 
     def close(self) -> None:
         with contextlib.suppress(OSError):
@@ -160,7 +170,7 @@ class Nats:
         """One JetStream API request; None if no reply arrives in time."""
         body = payload.encode()
         self._sock.sendall(
-            f"PUB {subject} _INBOX.dpstreams {len(body)}\r\n".encode()
+            f"PUB {subject} {self._inbox} {len(body)}\r\n".encode()
             + body
             + b"\r\n"
         )
@@ -257,6 +267,31 @@ def _ours_now(port: int, prefix: str) -> tuple[set[str] | None, str]:
         return None, str(e) or type(e).__name__
 
 
+def _keep_one(port: int) -> None:
+    """See that the broker has a stream that no test deletes (#4338).
+
+    Asked for again when it fails: the run before this one can have deleted
+    the last stream a moment ago, and that is the very fault. A broker that
+    still refuses is said and not judged, for the tests will say more.
+    """
+    config = {"name": KEEP, "subjects": ["dp.keep"], "max_msgs": 1}
+    why = ""
+    for _ in range(3):
+        try:
+            with Nats(port=port, timeout=ASK_S, io_timeout=ASK_S) as nc:
+                got = nc.request(
+                    f"$JS.API.STREAM.CREATE.{KEEP}", json.dumps(config)
+                )
+        except (NatsError, OSError, ValueError) as e:
+            why = str(e) or type(e).__name__
+            break
+        if got and "error" not in got:
+            return
+        why = str((got or {}).get("error", "no reply"))
+        time.sleep(0.1)
+    print(f"nats-streams: no {KEEP} stream ({why}); a create can fail, #4338")
+
+
 def around(
     cmd: list[str], port: int, prefix: str = PREFIX, settle: float = SETTLE_S
 ) -> int:
@@ -269,6 +304,8 @@ def around(
     """
     required = os.environ.get(REQUIRE_ENV) == "1"
     before, why = _ours_now(port, prefix)
+    if before is not None:
+        _keep_one(port)
     try:
         rc = subprocess.run(cmd).returncode
     except OSError as e:
@@ -432,6 +469,9 @@ def main() -> int:
                 return 1
             return 0
 
+        if prefix == PREFIX and KEEP in theirs:
+            theirs.remove(KEEP)
+            ours.append(KEEP)
         if theirs:
             print(
                 f"nats-streams: leaving {len(theirs)} non-{prefix} "

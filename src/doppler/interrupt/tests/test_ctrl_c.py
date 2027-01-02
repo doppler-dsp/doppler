@@ -621,6 +621,38 @@ def test_one_press_ends_a_wait_in_a_forked_child():
     assert re.search("^KeyboardInterrupt$", said, re.M), said
 
 
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="it has no fork()")
+def test_the_press_is_heard_where_this_run_ignores_it():
+    """As ``nohup make test-python &`` in a script does, for all it starts."""
+    before = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        said, _ = press_ctrl_c(_FORKED)
+    finally:
+        signal.signal(signal.SIGINT, before)
+    assert re.search("^KeyboardInterrupt$", said, re.M), said
+
+
+#: A program and its forked child that hear neither the press nor the end of
+#: their terminal.
+_DEAF = """
+import os, signal, time
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+signal.signal(signal.SIGHUP, signal.SIG_IGN)
+if not os.fork():
+    print("WAITING", flush=True)
+time.sleep(60)
+"""
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="it has no fork()")
+def test_a_program_that_is_ended_leaves_no_child():
+    """One that stays keeps the pipe open, and the run waits for it."""
+    began = time.monotonic()
+    said, _ = press_ctrl_c(_DEAF, limit=0.5)
+    assert said == "still waiting"
+    assert time.monotonic() - began < 30
+
+
 #: wfmgen writing to a named pipe or to a pipe on stdout, whose reader this
 #: program is, or is not.
 _WFMGEN_FIFO = (

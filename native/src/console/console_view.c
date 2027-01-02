@@ -176,6 +176,7 @@ free_panel (dp_view_panel_t *p)
     free_line (&p->line[k]);
   free (p->line);
   free (p->name);
+  free (p->each);
 }
 
 /* ── the sections ─────────────────────────────────────────────────────── */
@@ -231,7 +232,8 @@ program_of (reader_t *r, const char *name)
   return 0;
 }
 
-/* `[name]` or `[name; full width, 512 characters]`. */
+/* `[name]`, `[name; full width, 512 characters]` or
+   `[name; full width, list of frames]`. */
 static int
 section (reader_t *r, const char *in, size_t n)
 {
@@ -272,6 +274,7 @@ section (reader_t *r, const char *in, size_t n)
       = (dp_view_panel_t *)one_more (v->panel, &v->n_panel, sizeof *v->panel);
   dp_view_panel_t *p = &v->panel[v->n_panel - 1];
   p->name            = name;
+  p->line_of         = r->line;
   r->section         = PANEL;
   for (const char *at = semi; at;)
     {
@@ -283,6 +286,12 @@ section (reader_t *r, const char *in, size_t n)
       int   ok = 1;
       if (!strcmp (word, "full width"))
         p->full = 1;
+      else if (!strncmp (word, "list of ", 8) && !p->each
+               && !strpbrk (word + 8, " \t{}"))
+        {
+          p->each = copy (word + 8, strlen (word + 8));
+          p->full = 1;
+        }
       else
         {
           unsigned long most = 0;
@@ -292,8 +301,8 @@ section (reader_t *r, const char *in, size_t n)
         }
       if (!ok)
         (void)wrong (r->say, r->name, r->line,
-                     "\"%.60s\": after the panel's name come \"full width\" "
-                     "and \"512 characters\".",
+                     "\"%.60s\": after the panel's name come \"full width\", "
+                     "\"512 characters\" and \"list of frames\".",
                      word);
       free (word);
       if (!ok)
@@ -433,6 +442,11 @@ entry (reader_t *r, char mark, const char *label, const char *text)
       l = new_line (&v->list, r->line);
       break;
     case PANEL:
+      if (v->panel[v->n_panel - 1].each && (!label || mark))
+        return wrong (r->say, r->name, r->line,
+                      "in a \"list of %.60s\" every line is a column: "
+                      "\"Heading = {value}\".",
+                      v->panel[v->n_panel - 1].each);
       l = new_line (&v->panel[v->n_panel - 1], r->line);
       break;
     case SCREEN:
@@ -574,6 +588,16 @@ dp__view_parse (const char *text, const char *name, char *say)
       dp__view_free (v);
       return NULL;
     }
+  for (size_t k = 0; k < v->n_panel; k++)
+    if (v->panel[k].each && !v->panel[k].n)
+      {
+        (void)wrong (say, name, v->panel[k].line_of,
+                     "a \"list of %.60s\" needs its columns: "
+                     "\"Heading = {value}\".",
+                     v->panel[k].each);
+        dp__view_free (v);
+        return NULL;
+      }
   for (size_t k = 0; k < v->n_program; k++)
     {
       const dp_view_program_t *p = &v->program[k];

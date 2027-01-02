@@ -238,6 +238,8 @@ dp__term_key (dp_term_t *t)
       const wchar_t c   = r.Event.KeyEvent.uChar.UnicodeChar;
       if (key == VK_UP || key == VK_DOWN)
         return key == VK_UP ? DP_TERM_UP : DP_TERM_DOWN;
+      if (key == VK_LEFT || key == VK_RIGHT)
+        return key == VK_LEFT ? DP_TERM_LEFT : DP_TERM_RIGHT;
       if (c == L'\r' || c == L'\n')
         return DP_TERM_ENTER;
       if (c > 0 && c < 0x80)
@@ -349,6 +351,8 @@ dp__term_key (dp_term_t *t)
         t->escape = 2;
       else if (was == 2 && (c == 'A' || c == 'B'))
         return c == 'A' ? DP_TERM_UP : DP_TERM_DOWN;
+      else if (was == 2 && (c == 'C' || c == 'D'))
+        return c == 'D' ? DP_TERM_LEFT : DP_TERM_RIGHT;
       else if (was == 2 && c < 0x40)
         t->escape = 2; /* the number in some other key's code */
       else if (was == 2)

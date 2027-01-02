@@ -7,6 +7,7 @@
  * program is right about them. The rest is set when a message is due.
  */
 #include "doppler/dp_live/dp_live_async_dsss.h"
+#include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
 #include "dp_live_private.h"
 
 #include <math.h>
@@ -58,6 +59,17 @@ frames (const dp_async_dsss_receiver_state_t *rx, int due, int tracking,
       dp__live_set_frame (at, d, bits, got);
       free (bits);
     }
+  (void)dp__live_list_frames (at, dp__async_dsss_receiver_reader (rx));
+}
+
+/* Did the last call end a frame? A signal that is lost ends one with no symbol
+   beside it. */
+static int
+has_frames (const dp_async_dsss_receiver_state_t *rx)
+{
+  const dp_frame_reader_state_t *r = dp__async_dsss_receiver_reader (rx);
+  dp__frame_told_t               t;
+  return r && dp__frame_reader_told (r, 0, &t);
 }
 
 /* One reading for both, each a mean at the message. */
@@ -130,7 +142,8 @@ dp_async_dsss_pool_live (const dp_async_dsss_pool_state_t *pool,
       /* No symbol, so no reading and no frame that is new: most of the short
          pushes, which only fill the pool's group. With nothing in the group
          it may be end() that was called, which brings frames and no symbol. */
-      if (!due && !pool->n_sym[i] && pool->carry_len)
+      if (!due && !pool->n_sym[i] && pool->carry_len
+          && !has_frames (pool->rx[i]))
         continue;
       dp_live_t *at = dp_live_item (live, "rx", i);
       if (at)

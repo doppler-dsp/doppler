@@ -136,6 +136,15 @@ static void
 panel_shows (const dp_view_t *v, const dp_view_panel_t *p, const cJSON *m,
              const cJSON *item)
 {
+  if (p->each)
+    {
+      /* Its lines are of a row, and no longer of the receiver. */
+      const cJSON *l = dp__view_list (m, item, p->each);
+      item           = cJSON_GetArrayItem (cJSON_GetObjectItem (l, "rows"), 0);
+      DP_CHECK_MSG (item, p->each);
+      if (!item)
+        return;
+    }
   for (size_t i = 0; i < p->n; i++)
     line_shows (v, &p->line[i], m, item);
 }
@@ -167,8 +176,21 @@ every_preset (cJSON *const *message)
           if (item)
             panel_shows (v, &v->list, m, item);
           for (size_t r = 0; r < v->n_rule; r++)
-            DP_CHECK_MSG (dp__view_value (m, item, v->rule[r].name),
-                          v->rule[r].name);
+            {
+              /* A receiver's value, or one of a list's rows. */
+              const cJSON *is = dp__view_value (m, item, v->rule[r].name);
+              for (size_t p = 0; !is && p < v->n_panel; p++)
+                if (v->panel[p].each)
+                  is = dp__view_value (
+                      NULL,
+                      cJSON_GetArrayItem (
+                          cJSON_GetObjectItem (
+                              dp__view_list (m, item, v->panel[p].each),
+                              "rows"),
+                          0),
+                      v->rule[r].name);
+              DP_CHECK_MSG (is, v->rule[r].name);
+            }
         }
       DP_CHECK_MSG (met, name); /* its receivers are in the table above */
       dp__view_free (v);
@@ -206,9 +228,10 @@ source (const char *name)
 static size_t
 no_name (const cJSON *o, const char *code, const char *file)
 {
-  /* What every message has: dp_live's own (dp_live_set()). */
+  /* What every message has: dp_live's own (dp_live_set()), and what every
+     list in one has (dp__view_list()). */
   static const char *const OWN[]
-      = { "form", "version", "items", "name", "ended" };
+      = { "form", "version", "items", "name", "ended", "total", "rows" };
   size_t       n = 0;
   const cJSON *c;
   cJSON_ArrayForEach (c, o)

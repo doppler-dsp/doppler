@@ -67,14 +67,15 @@ screen file and no change to the console.
 A receiver publishes two kinds. **Shared names** mean the same for every
 receiver, and it sends those it has:
 
-| name               | what it is                                                                 | when there is none              |
-| ------------------ | -------------------------------------------------------------------------- | ------------------------------- |
-| `lock`             | `yes` when its symbols can be relied on, else a word for where it is       | always there                    |
-| `cn0`, `esn0`      | C/N0 in dB-Hz and Es/N0 in dB, measured while it tracks                    | –, when not tracking            |
-| `doppler`          | in Hz: the carrier loop's while it tracks, the search's while it refines   | –, when idle, searching or lost |
-| `passed`, `failed` | frames by their CRC                                                        | –, with no frame to look for    |
-| `frame.<field>`    | the last good frame's fields, by the names in its [description](frames.md) | –, and after a release          |
-| `frame.octets`     | its length                                                                 | the same                        |
+| name               | what it is                                                                 | when there is none               |
+| ------------------ | -------------------------------------------------------------------------- | -------------------------------- |
+| `lock`             | `yes` when its symbols can be relied on, else a word for where it is       | always there                     |
+| `cn0`, `esn0`      | C/N0 in dB-Hz and Es/N0 in dB, measured while it tracks                    | –, when not tracking             |
+| `doppler`          | in Hz: the carrier loop's while it tracks, the search's while it refines   | –, when idle, searching or lost  |
+| `passed`, `failed` | frames by their CRC                                                        | –, with no frame to look for     |
+| `frame.<field>`    | the last good frame's fields, by the names in its [description](frames.md) | –, and after a release           |
+| `frame.octets`     | its length                                                                 | the same                         |
+| `frames`           | the newest 16 frames, good and bad ([below](#the-list-of-frames))          | `null`, and kept after a release |
 
 **Its own** stand beside them. `AsyncDsssReceiver` and its pool send:
 
@@ -102,7 +103,7 @@ What the other receivers send is with their [presets](#the-presets).
 **A name is always sent, if only as `null`.** So an idle receiver shows "–", and
 only a name that nobody sends is a mistake in the screen file
 ([section 8](#8-when-something-is-wrong)). A receiver without a frame sends
-`"frame": null`, and a screen with `{frame.*}` then has no panel for it.
+`"frame": null` and `"frames": null`, and a screen then has no panel for them.
 
 Only the program times its push and knows its length.
 `dp_live_set_speed (live, ns, fs)` gives `speed` and `sample_rate`, from the time
@@ -232,10 +233,10 @@ right there.
 
 - **Every push:** a clock read, and for each receiver that gave out symbols a look
     at its frame counts and its C/N0. A frame is copied when one has ended, since
-    the next push would replace it.
+    the next push would replace it, and its row of the list is written then, once.
 - **Five times a second**, as often as today's display draws: the status of each
     receiver, and one message. With ten receivers and frames of 256 octets that
-    is 8 kB.
+    is 100 kB, 92 of them the lists of frames.
 
 No thread and no lock. So the last message of a program has its frames right in
 any case. Its states, `lock` and `doppler` for example, can be 0.2 s old there,
@@ -249,23 +250,27 @@ ten:
 
 | receivers | samples a push       | Linux, x86-64 | Linux, ARM64 | macOS, ARM64 | Windows, ARM64 |
 | --------- | -------------------- | ------------- | ------------ | ------------ | -------------- |
-| 1         | 3,501: a code period | 0.6 %         | 3.1 %        | 0.6 %        | 1.1 %          |
-| 1         | 56,000               | 0.3 %         | 0.8 %        | 0.3 %        | 0.7 %          |
-| 1         | 65,536               | 0.3 %         | 0.7 %        | 0.2 %        | 0.6 %          |
-| 10        | 3,501                | 1.2 %         | 1.5 %        | 1.5 %        | 1.0 %          |
-| 10        | 56,000               | 1.5 %         | 1.2 %        | 1.4 %        | 1.1 %          |
-| 10        | 65,536               | 1.4 %         | 1.2 %        | 1.3 %        | 1.1 %          |
+| 1         | 3,501: a code period | 0.8 %         | 3.4 %        | 0.5 %        | 1.1 %          |
+| 1         | 56,000               | 0.4 %         | 1.1 %        | 0.2 %        | 0.7 %          |
+| 1         | 65,536               | 0.4 %         | 0.9 %        | 0.2 %        | 0.6 %          |
+| 10        | 3,501                | 1.4 %         | 1.7 %        | 1.7 %        | 1.0 %          |
+| 10        | 56,000               | 1.7 %         | 1.2 %        | 1.6 %        | 1.1 %          |
+| 10        | 65,536               | 1.6 %         | 1.2 %        | 1.5 %        | 1.1 %          |
 
-The worst of three runs each, on one machine of each kind. Another x86-64 machine
-took more, up to 1.4 % for one receiver and 2.7 % for ten, in two runs; why is
+The worst of three runs each, on one machine of each kind. The list of frames
+took at most 0.5 % of these, most in the second column's first row. On Windows it
+is **not measured**: that column is from before it. Another x86-64 machine, before
+it too, took more, up to 1.4 % for one receiver and 2.7 % for ten, in two runs; why is
 **not measured**. `validate_dp_live_cost` prints it for your machine,
 and `--control` the same with no live values. Two columns need a word:
 
-- **ARM64 under Linux, one receiver, a code period a push.** Such a push takes
-    5 µs, and one look at the clock 0.12 µs of it: this Linux runs under Windows,
-    where the clock is slow. On the x86-64 machine a look takes 0.017 µs.
+- **ARM64 under Linux, one receiver, a code period a push: 3.4 %, over the
+    limit of 3 %.** Such a push takes 5 µs, and one look at the clock 0.12 µs of
+    it: this Linux runs under Windows, where the clock is slow. On the x86-64
+    machine a look takes 0.017 µs. A push is rarely so short: at 56,000 samples it
+    is 1.1 %.
 - **Windows.** This machine was idle. A message of ten receivers takes 90 to 135 µs
-    there, with what has to be worked out for it, and 40 to 90 µs on the others.
+    there, with what has to be worked out for it, and 45 to 100 µs on the others.
     Another Windows machine, in use meanwhile, gave up to 3.6 % for ten receivers
     and 1.3 % for one. It makes larger differences by itself: of two equal pools
     with no live values, one took up to 4 % longer than the other.
@@ -306,6 +311,9 @@ which holds the time, and one JSON object.
 
 - A field is a number up to 32 bits, and a text in hex above that. A value that
     is not finite is `null`, and shows as "–".
+- **A list** is an object with its `rows`, newest first, and with `total`, how many
+    there were of them. `frames` is the only one
+    ([below](#the-list-of-frames)).
 - **Five words belong to the message's form**: `form`, `version`, `items`, `name`
     in an item, and `ended`. `dp_live_set ()` refuses them as names of values.
 - **The last message has `"ended": true`**, from `dp_live_destroy ()`. So a viewer
@@ -316,11 +324,32 @@ which holds the time, and one JSON object.
     [telemetry sink](telemetry.md#egress-nats-tlm_sink) can't carry it: its
     records are one `float` with a probe's number and no name.
 
-**Its size:** 0.9 kB for one receiver with frames of 256 octets. Ten with the
-largest frame, 1,017 octets, make 24 kB. **The limit is 1 MiB less 64 bytes, both ways:** a
-NATS server's own default, and the size of the file with its counter. That is over 400 receivers
-with the largest frame. A larger message is refused with a sentence, and never
-cut.
+**Its size:** 10 kB for one receiver with frames of 256 octets. Ten with the
+largest frame, 1,017 octets, make 360 kB. **The limit is 1 MiB less 64 bytes, both ways:** a
+NATS server's own default, and the size of the file with its counter. The lists take half of it at
+most: with more than 15 receivers of the largest frame each list is shorter, and has at least its
+newest frame. That way there is room for about 200 such receivers. A larger message is refused with
+a sentence, and never cut.
+
+<a id="the-list-of-frames"></a>
+
+**The list of frames** is for reading whole frames, one below the other:
+
+```json
+{"frames": {"total": 412, "rows": [{"number": 412, "check": "ok", "seq": 7, "bits": "eb90…a1f3"}, {"number": 411, "check": "bad", "seq": 6, "bits": "eb90…"}]}}
+```
+
+- **Good and bad, in the order they were sent.** A frame that failed is known
+    only when the longest one would have ended, because it may lie inside a good
+    one. So it goes in behind a good one that was sent after it, and the numbers
+    from there on go up by one. At the end of a signal it has the bits that came.
+- **The [frame reader](../guide/reading-frames.md) gives its bits to the live
+    view alone.** `dp_frame_reader_frames ()` has the good ones, as before. The bits
+    are still in the reader when a frame has failed, and it copies them: of one
+    push the newest 16.
+- **Each message has the newest 16**, and no viewer has to collect them: one that
+    starts late has them all. With one receiver a window of 24 rows shows 9 of
+    them, and one of 31 rows all.
 
 ### Different releases
 
@@ -480,8 +509,10 @@ Length                   = {frame.length} = {frame.octets} octets
 Sequence                 = {frame.seq}
 CRC                      = {frame.fecf:04x}
 
-[Data; full width, 512 characters]
-{frame.data}
+[Frames; full width, list of frames]
+Seq   = {seq:,}
+CRC   = {check}
+Frame = {bits}
 
 [colors]
 lock   = yes green, lost red, idle plain, other yellow
@@ -492,6 +523,10 @@ failed = 0 plain, other red
     its file: letters, digits, `.`, `-` and `_`. A line with nothing after the
     `=`, or with a `nats://` address, is only watched. With no `[programs]` the
     default file is watched.
+- **`list of frames` behind a panel's name** makes its lines the columns of a
+    table, with a row for each frame. It takes the window's whole width and the
+    rows that are free. The last column has the rest of the width, and `←` `→` move
+    it.
 - **The rows come from the messages**, and not from the config: a pool that
     sends ten items gives ten rows. A name that an item doesn't have is looked up
     in its program.
@@ -521,7 +556,7 @@ share it, because they are one receiver in C with several constructors:
 | preset     | for                                             | what its receiver sends                                                                                                                                                                      | the screen                                                                 |
 | ---------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `ccsds415` | `Ccsds415Receiver`, `Ccsds415Pool`              | the shared names, and `since`, `code_phase`, `carrier`                                                                                                                                       | as above                                                                   |
-| `async`    | `AsyncDsssReceiver`, `AsyncDsssPool`            | the same. Its frame is the user's, or there is none                                                                                                                                          | the same list and Signal panel, and one panel with all the frame's fields  |
+| `async`    | `AsyncDsssReceiver`, `AsyncDsssPool`            | the same. Its frame is the user's, or there is none                                                                                                                                          | the same lists and Signal panel, and one panel with all the frame's fields |
 | `dsss`     | `DsssReceiver`                                  | `lock` (`searching`, `tracking`, `yes`), `cn0`, `doppler`, `code_rate`, `lock_metric`. No frames                                                                                             | one panel                                                                  |
 | `burst`    | `DsssBurstReceiver`                             | `bursts`, `passed`, `failed`, and of the last burst `start` in seconds, `cn0`, `doppler`, `timing` in chips, `checks_ok`, `checks`, `repaired`                                               | bursts so far, and the last one. No lock: a burst is over when it is known |
 | `mpsk`     | `MpskReceiver`, `MpskReceiverR`, `BpskReceiver` | `lock` (`yes`, `no`), `carrier_freq` in cycles per sample, `lock_metric`, `agc_gain` in dB. No frames and no C/N0. It doesn't know its sample rate, so a program that does can add `doppler` | one panel                                                                  |
@@ -615,8 +650,8 @@ crash the program. The viewer never passes text from the file to `printf`.
 
 ## 4. The screen
 
-**With one receiver there is no list**, and it is the screen as agreed, 22 rows
-of 78 columns. With more, the list stands on top and the selected one's panels
+**With one receiver there is no list of them**, and it is the screen as agreed,
+78 columns wide. Only the list of frames takes the whole window. With more, the list stands on top and the selected one's panels
 below. Ten receivers of a pool in 24 rows:
 
 ```text
@@ -645,17 +680,20 @@ below. Ten receivers of a pool in 24 rows:
  ━━━━━━━━━━━━──────────── 12.3 / 20.0 s   ↑↓ select  ⏎ alone  s stop  q quit
 ```
 
-Enter shows the selected one alone, with the frame's data:
+Enter shows the selected one alone, with its frames:
 
 ```text
  pool rx.0 · CCSDS 415 receiver · 2.2 GHz                  Updated 0 s ago
  ┌ Signal ───────────────────────────┐┌ Last frame ─────────────────────────┐
  │ as above                          ││ as above                            │
  └───────────────────────────────────┘└─────────────────────────────────────┘
- ┌ Data ────────────────────────────────────────────────────────────────────┐
- │ 0f3a91c4…                                                                │
+ ┌ Frames · the newest 3 of 130 ────────────────────────────────────────────┐
+ │ Seq  CRC  Frame                                                          │
+ │   7  ok   eb9014282a0105070f3a91c4…                                      │
+ │   6  bad  eb9014282a010506b81c22e7…                                      │
+ │   5  ok   eb9014282a0105057d0c5a13…                                      │
  └──────────────────────────────────────────────────────────────────────────┘
- ━━━━━━━━━━━━──────────── 12.3 / 20.0 s   ⏎ list  s stop  q quit
+ ━━━━━━━━━━━━──────────── 12.3 / 20.0 s   ←→ move  ⏎ list  s stop  q quit
 ```
 
 ### The warning

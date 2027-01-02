@@ -216,9 +216,10 @@ a_real_one (void)
   /* Keys: none, a letter, arrows of both kinds, one that comes in halves,
      and another key, of which nothing is left over. */
   DP_CHECK (dp__term_key (t) == 0);
-  DP_REQUIRE (write (end, "q\x1b[A\x1bOB\r\x1b[15~s\x1b[", 16) == 16);
-  static const int WANT[]
-      = { 'q', DP_TERM_UP, DP_TERM_DOWN, DP_TERM_ENTER, 's' };
+  DP_REQUIRE (write (end, "q\x1b[A\x1bOB\r\x1b[15~s\x1b[D\x1bOC\x1b[", 22)
+              == 22);
+  static const int WANT[] = { 'q', DP_TERM_UP,   DP_TERM_DOWN, DP_TERM_ENTER,
+                              's', DP_TERM_LEFT, DP_TERM_RIGHT };
   for (size_t k = 0; k < sizeof WANT / sizeof *WANT; k++)
     DP_CHECK (key (t) == WANT[k]);
   DP_CHECK (dp__term_key (t) == 0);

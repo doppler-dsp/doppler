@@ -7,21 +7,42 @@ description: "A screen for receiver programs: lock, C/N0, Doppler and the last f
 A C or C++ program can show its receivers in its own terminal while it runs:
 
 ```text
- CCSDS 415 receiver · 2.2 GHz                                  Updated 0 s ago
+ CCSDS 415 receiver · 2.8 GHz                                  Updated 0 s ago
 ┌ Signal ─────────────────────────────┐┌ Last frame ─────────────────────────┐
 │ Locked                        ● yes ││ Sync word                      eb90 │
-│ C/N0                     45.5 dB-Hz ││ Version / spare               0 / 0 │
-│ Es/N0                       10.7 dB ││ Bypass / control command      1 / 0 │
-│ Doppler                    +33.3 Hz ││ Spacecraft / channel         42 / 1 │
-│ Speed                   397.4 MSa/s ││ Length             262 = 263 octets │
+│ C/N0                     45.1 dB-Hz ││ Version / spare               0 / 0 │
+│ Es/N0                       10.3 dB ││ Bypass / control command      1 / 0 │
+│ Doppler                    -55.0 Hz ││ Spacecraft / channel         42 / 1 │
+│ Speed                   223.8 MSa/s ││ Length             262 = 263 octets │
 │ Sample rate              11.0 MSa/s ││ Sequence                          0 │
-│ Frames passed CRC                 6 ││ CRC                            2048 │
-│ Frames failed CRC                 0 ││                                     │
+│ Frames passed CRC                14 ││ CRC                            6c7c │
+│ Frames failed CRC                 3 ││                                     │
 └─────────────────────────────────────┘└─────────────────────────────────────┘
+┌ Frames · the newest 6 of 17 ─────────────────────────────────────────────────┐
+│ Seq  CRC  Frame                                                              │
+│   0  ok   eb90202a0506002dca4133a3ef07fc3dc2cdbd0e6122baf25ce0774f528155f5a… │
+│   0  ok   eb90202a050600e2dca4133a3ef07fc3dc2cdbd0e6122baf25ce0774f528155f5… │
+│   0  ok   eb90202a0506009e2dca4133a3ef07fc3dc2cdbd0e6122baf25ce0774f528155f… │
+│   0  ok   eb90202a050600f9e2dca4133a3ef07fc3dc2cdbd0e6122baf25ce0774f528155… │
+│   0  bad  eb90202a050600cf9e2dca4133a3ef07fc3dc2cdbd0e6122baf25ce0774f52815… │
+│   0  ok   eb90202a0506006cf9e2dca4133a3ef07fc3dc2cdbd0e6122baf25ce0774f5281… │
+└──────────────────────────────────────────────────────────────────────────────┘
 ```
 
 To see one first, run the [CCSDS 415 project](../example-projects/rpm-consumer/ccsds-415.md)
 with its `tui` target.
+
+**Every frame is a line, the newest on top:** its sequence number, its CRC, and
+the whole frame in hexadecimal, from the sync word to the CRC. `→` and `←` move
+all lines together as far as the CRC at their end, and a wider window shows more
+of them. The newest 16 are listed, as many as the window has lines for.
+
+- **A frame that failed its CRC stays in the list, as `bad`.** Any of its bits
+    may be wrong, so its sequence number may be too.
+- **A bad frame can appear a line or two down, and not on top:** it is known to be
+    bad only when the longest frame would have ended, up to about 3 s after its
+    start. It takes the place where it was sent.
+- **"Last frame"** is the last one that passed.
 
 There are two ways to have it. A program can
 [show its own](#what-a-program-adds). Or `doppler-console`
@@ -135,6 +156,7 @@ one:
 | key            | it does                                          |
 | -------------- | ------------------------------------------------ |
 | `↑` `↓`, Enter | choose a receiver; show it alone                 |
+| `←` `→`        | move the list of frames                          |
 | `s`            | stop the chosen program, or start it again       |
 | `x`, `a`       | stop all, start all                              |
 | `q` or Ctrl+C  | stop all that it started, wait for them, and end |
@@ -286,6 +308,8 @@ lock = yes green, other yellow
 ```
 
 `{antenna}` is a value of the program's own: `dp_live_set (live, "antenna", 2)`.
+A frame's row has `{number}`, its place among all frames from 1; `{check}`, `ok`
+or `bad`; `{bits}`; and `{seq}` if the frame has a field of that name.
 
 | in the file                          | it does                                                        |
 | ------------------------------------ | -------------------------------------------------------------- |
@@ -296,6 +320,7 @@ lock = yes green, other yellow
 | `?` in front of a line               | leave it out when nobody sends the value                       |
 | `!` in front of a line in `[screen]` | show it in the title, white on red, when the value is not 0    |
 | `[list]`                             | the columns, for a program with several receivers              |
+| `[Frames; list of frames]`           | a panel with a row for each frame: each line under it a column |
 | `[colors]`                           | plain, green, yellow, red, blue, cyan or magenta, by the value |
 
 Start from a preset: `doppler-console --print-preset ccsds415 > my.view` writes

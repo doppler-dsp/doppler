@@ -65,6 +65,7 @@ _Frame reader. Allocate with_ [_**dp\_frame\_reader\_create()**_](frame__reader_
 |  size\_t | [**shortest**](#variable-shortest)  <br> |
 |  struct dp\_frame\_reader\_start \* | [**start**](#variable-start)  <br> |
 |  uint8\_t \* | [**store**](#variable-store)  <br> |
+|  struct [**dp\_\_frame\_reader\_told**](frame__reader__private_8h.md#function-dp__frame_reader_told) \* | [**told**](#variable-told)  <br> |
 |  size\_t \* | [**where**](#variable-where)  <br> |
 |  uint8\_t \* | [**work**](#variable-work)  <br> |
 
@@ -628,6 +629,24 @@ uint8_t* dp_frame_reader_state_t::store;
 
 
 running: the last bits, 2 x longest 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable told 
+
+```C++
+struct dp__frame_reader_told* dp_frame_reader_state_t::told;
+```
+
+
+
+owned: internal 
  
 
 

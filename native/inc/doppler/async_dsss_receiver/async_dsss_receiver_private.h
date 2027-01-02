@@ -107,6 +107,14 @@ void dp__async_dsss_receiver_gather_frames (
     dp_async_dsss_receiver_state_t *state);
 
 /**
+ * @brief The receiver's own frame reader, for a live view to list its frames.
+ * @param state  Must be non-NULL.
+ * @return It, or NULL when the receiver was built with no frame.
+ */
+const dp_frame_reader_state_t *
+dp__async_dsss_receiver_reader (const dp_async_dsss_receiver_state_t *state);
+
+/**
  * @brief dp_async_dsss_receiver_reset(), with the frames kept: the rows not
  *        yet dropped and the counts. A frame under way counts as bad.
  *

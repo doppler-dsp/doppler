@@ -45,7 +45,7 @@ static int control; /* the live values are left out */
 /* What the message says of each held signal, against the scene. */
 typedef struct
 {
-  size_t n, frames, wrong;
+  size_t n, frames, wrong, rows, wrong_rows;
   double chips, hz;
 } told_t;
 
@@ -79,6 +79,22 @@ look (const scene_t *s, const dp_live_t *live, uint64_t at, told_t *t)
         k++;
       t->frames++;
       t->wrong += k == s->sent[e].n;
+      /* And each good frame of its list: behind the start sequence and the
+         header stands the data of one that was sent. */
+      const char  *row  = dp_live_at (text, item, "rows");
+      const char  *end  = row ? strchr (row, ']') : NULL;
+      const size_t skip = strlen ("\"bits\":\"") + (16u + 40u) / 4u;
+      for (; end && (row = strstr (row, "\"check\":\"ok\"")) && row < end;
+           row++)
+        {
+          const char *bits = strstr (row, "\"bits\":\"");
+          for (k = 0; bits && k < s->sent[e].n; k++)
+            if (!strncmp (bits + skip, dp_live_sent_data (&s->sent[e], k),
+                          2u * s->sent[e].octets))
+              break;
+          t->rows++;
+          t->wrong_rows += !bits || k == s->sent[e].n;
+        }
     }
 }
 
@@ -333,9 +349,12 @@ main (int argc, char **argv)
     {
       /* A half-chip is where a look at the code phase would mislead. */
       DP_CHECK (told.n > 0 && told.frames > 0 && !told.wrong);
+      DP_CHECK (told.rows >= told.frames && !told.wrong_rows);
       DP_CHECK (told.chips < 0.5 && told.hz < 15.0);
-      printf ("#told\nlooks,chips,hz,frames,wrong\n%zu,%.3f,%.2f,%zu,%zu\n",
-              told.n, told.chips, told.hz, told.frames, told.wrong);
+      printf ("#told\nlooks,chips,hz,frames,wrong,rows,wrong_rows\n"
+              "%zu,%.3f,%.2f,%zu,%zu,%zu,%zu\n",
+              told.n, told.chips, told.hz, told.frames, told.wrong, told.rows,
+              told.wrong_rows);
       if (half ())
         return 1;
     }

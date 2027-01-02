@@ -151,6 +151,7 @@ typedef struct
   size_t          wide;             /* of the screen in the window */
   char            say[DP_VIEW_SAY]; /* the first mistake met */
   int             cut;              /* something had no room */
+  int             moves;            /* Left and Right show more */
   dp_view_shown_t shown;            /* the line in hand */
 } pen_t;
 
@@ -389,7 +390,7 @@ each (pen_t *p, const row_t *r, const dp_view_t *v, const cJSON *at,
       form |= !strcmp (one->string, FORM[k]);
     const int k = snprintf (name, sizeof name, "%s%s%s", before,
                             before[0] ? "." : "", one->string);
-    if (form || k < 0 || (size_t)k >= sizeof name)
+    if (form || k < 0 || (size_t)k >= sizeof name || cJSON_IsArray (one))
       continue;
     if (cJSON_IsObject (one))
       {
@@ -547,9 +548,147 @@ one_box (pen_t *p, size_t top, size_t end, const char *name, inside_t *in)
   free_inside (in);
 }
 
+/* A line of a list's row, whole: a long value without spaces as it stands,
+   since a line in hand has less room than a frame may need. */
+static const char *
+whole (pen_t *p, const row_t *r, const dp_view_t *v, const dp_view_line_t *l)
+{
+  if (!show (p, r, v, l))
+    return "";
+  const cJSON *one
+      = l->n == 1 && l->part[0].value && !l->part[0].form
+            ? dp__view_value (r->from->message, r->item, l->part[0].text)
+            : NULL;
+  if (!cJSON_IsString (one))
+    return p->shown.text;
+  for (const char *c = one->valuestring; *c; c++)
+    if (*c <= ' ' || *c >= 0x7f)
+      return p->shown.text;
+  return one->valuestring;
+}
+
+/* `text` from its character `n` on. */
+static const char *
+from_character (const char *text, size_t n)
+{
+  while (n-- && *text)
+    text += bytes_of (text);
+  return text;
+}
+
+/* A panel with a row for each of a list's, newest first, over the window's
+   whole width. Its last column has what the others leave, and moves with
+   `hand->right`. As many rows as there is room for, and one at least.
+   Returns its height, or 0 with none. */
+static size_t
+rows_of (pen_t *p, const row_t *r, const dp_view_t *v,
+         const dp_view_panel_t *q, dp_view_hand_t *hand, size_t top,
+         size_t end)
+{
+  const cJSON *list = dp__view_list (r->from->message, r->item, q->each);
+  if (!list && r->from->message && !p->say[0])
+    dp__view_missing (v, &(dp_view_line_t){ .line = q->line_of }, q->each,
+                      r->from->message, r->item, p->say);
+  if (r->from->message && !cJSON_IsObject (list))
+    return 0; /* such as the frames of a receiver without one */
+  const cJSON *rows = cJSON_GetObjectItemCaseSensitive (list, "rows");
+  const size_t n    = (size_t)cJSON_GetArraySize (rows);
+  if (end < top + 4u)
+    {
+      p->cut     = 1;
+      p->g->more = 1;
+      return 0;
+    }
+  const size_t room  = end - top - 3u;
+  const size_t shown = n < room ? n : room;
+  if (shown < n)
+    p->g->more = 1;
+
+  /* Every row counts, so that no column moves when another one comes. */
+  const size_t wide = p->g->cols;
+  const size_t last = q->n - 1u;
+  size_t      *col  = (size_t *)dp_xcalloc (q->n, sizeof *col);
+  size_t       most = 0;
+  const cJSON *one;
+  for (size_t c = 0; c < q->n; c++)
+    {
+      const dp_view_line_t *l = &q->line[c];
+      col[c]                  = dp__view_columns (l->label);
+      cJSON_ArrayForEach (one, rows)
+      {
+        const row_t  at = { r->from, one };
+        const size_t m  = dp__view_columns (whole (p, &at, v, l));
+        if (c == last)
+          most = m > most ? m : most;
+        else
+          col[c] = m > col[c] ? m : col[c];
+      }
+    }
+  size_t taken = 2;
+  for (size_t c = 0; c < last; c++)
+    taken += col[c] + 2u;
+  const size_t left = taken + 2u < wide ? wide - 2u - taken : 0;
+  const size_t step = left > 1 ? left / 2u : 1u;
+  const size_t over = most > left ? most - left : 0;
+  p->moves          = over > 0;
+  if (hand->right > (over + step - 1u) / step)
+    hand->right = (over + step - 1u) / step;
+  const size_t skip = hand->right * step < over ? hand->right * step : over;
+
+  /* The list says itself what it leaves out. */
+  const cJSON *total = cJSON_GetObjectItemCaseSensitive (list, "total");
+  char         name[256];
+  if (cJSON_IsNumber (total) && total->valuedouble > (double)shown)
+    snprintf (name, sizeof name, "%.180s \xc2\xb7 the newest %zu of %.0f",
+              q->name, shown, total->valuedouble);
+  else
+    snprintf (name, sizeof name, "%.180s", q->name);
+  const inside_t none = { NULL, 0 };
+  box (p, top, 0, wide, (shown ? shown : 1u) + 3u, name, &none);
+
+  one = rows ? rows->child : NULL;
+  for (size_t k = 0; k <= (shown ? shown : 1u); k++)
+    {
+      const size_t y  = top + 1u + k;
+      const row_t  at = { r->from, k ? one : NULL };
+      size_t       x  = 2;
+      for (size_t c = 0; c < q->n && x + 2u < wide; x += col[c++] + 2u)
+        {
+          const dp_view_line_t *l     = &q->line[c];
+          const char           *text  = k ? DP_VIEW_NONE : l->label;
+          dp_view_color_t       color = DP_VIEW_PLAIN;
+          const int             look  = k ? 0 : DP_VIEW_DIM;
+          if (k && at.item)
+            {
+              text  = whole (p, &at, v, l);
+              color = p->shown.color;
+            }
+          const size_t has = wide - 2u - x;
+          if (c < last)
+            {
+              const size_t w = col[c] < has ? col[c] : has;
+              if (of_numbers (l))
+                put_right (p->g, y, x, x + w, text, color, look);
+              else
+                put (p->g, y, x, w, text, color, look);
+              continue;
+            }
+          const int moved = k && at.item && skip && left;
+          put (p->g, y, x, has, moved ? from_character (text, skip) : text,
+               color, look);
+          if (moved)
+            put (p->g, y, x, 1, "\xe2\x80\xa6", color, look);
+        }
+      if (k && one)
+        one = one->next;
+    }
+  free (col);
+  return (shown ? shown : 1u) + 3u;
+}
+
 /* All panels of one row of the list, from `top` to before `end`. */
 static void
-panels (pen_t *p, const row_t *r, size_t top, size_t end)
+panels (pen_t *p, const row_t *r, dp_view_hand_t *hand, size_t top, size_t end)
 {
   if (r->from->tail)
     {
@@ -583,6 +722,13 @@ panels (pen_t *p, const row_t *r, size_t top, size_t end)
     {
       const dp_view_panel_t *q[2]  = { &v->panel[k++], NULL };
       inside_t               in[2] = { { NULL, 0 }, { NULL, 0 } };
+      if (q[0]->each)
+        {
+          top += rows_of (p, r, v, q[0], hand, top, end);
+          if (p->cut)
+            end = top;
+          continue;
+        }
       fill (p, r, v, q[0], q[0]->full ? p->wide : half, &in[0]);
       if (!in[0].n)
         continue; /* such as the frame of a receiver without one */
@@ -637,7 +783,7 @@ static void
 last_line (pen_t *p, const row_t *r, const dp_view_hand_t *hand)
 {
   /* The bar gives way to the word that something is not shown. */
-  const size_t     bar = p->cut ? 12u : 24u;
+  size_t           bar = p->cut ? 12u : 24u;
   const dp_view_t *v   = r->from->view;
   const size_t     y   = p->g->rows - 1u;
   size_t           x = 1, end = p->wide;
@@ -649,12 +795,17 @@ last_line (pen_t *p, const row_t *r, const dp_view_hand_t *hand)
     }
   if (hand->keys)
     end -= put_right (p->g, y, x, end, hand->keys, DP_VIEW_PLAIN, DP_VIEW_DIM);
+  if (hand->keys && p->moves && end > 12)
+    end -= put_right (p->g, y, x, end, "\xe2\x86\x90\xe2\x86\x92 move  ",
+                      DP_VIEW_PLAIN, DP_VIEW_DIM);
   for (size_t k = 0; k < v->bottom.n; k++)
     {
       const dp_view_line_t *l = &v->bottom.line[k];
       if (!show (p, r, v, l))
         continue;
       const double done = part_done (r, l);
+      if (x + bar + dp__view_columns (p->shown.text) + 3u > end)
+        bar = 12;
       if (isfinite (done) && x + bar + 1u < end)
         {
           const size_t full = (size_t)lround (done * (double)bar);
@@ -717,7 +868,7 @@ dp__view_draw (const dp_view_t *v, const dp_view_source_t *from, size_t n,
       top += tall;
     }
   if (rows > 2 && p->wide >= NARROW)
-    panels (p, r, top, rows - 1u);
+    panels (p, r, hand, top, rows - 1u);
   if (rows > 1)
     last_line (p, r, hand);
   free (row);

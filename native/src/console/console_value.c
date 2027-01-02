@@ -102,6 +102,17 @@ dp__view_value (const cJSON *message, const cJSON *item, const char *name)
   return v ? v : value_in (message, name);
 }
 
+const cJSON *
+dp__view_list (const cJSON *message, const cJSON *item, const char *name)
+{
+  const cJSON *at[] = { in_group (item, name), in_group (message, name) };
+  for (int k = 0; k < 2; k++)
+    if (cJSON_IsNull (at[k])
+        || cJSON_IsArray (cJSON_GetObjectItemCaseSensitive (at[k], "rows")))
+      return at[k];
+  return NULL;
+}
+
 /* 1,234,567 */
 static void
 grouped (double x, char *out, size_t n)
@@ -179,7 +190,7 @@ names (const cJSON *at, const char *before, char *say)
     int  form = 0;
     for (size_t k = 0; !before[0] && k < sizeof FORM / sizeof *FORM; k++)
       form |= !strcmp (v->string, FORM[k]);
-    if (form)
+    if (form || cJSON_IsArray (v))
       continue;
     snprintf (name, sizeof name, "%s%s%s", before, before[0] ? "." : "",
               v->string);
@@ -208,7 +219,11 @@ dp__view_missing (const dp_view_t *v, const dp_view_line_t *l,
   dp_view_shown_t clean = { .text = "" };
   snprintf (say, DP_VIEW_SAY,
             "%.100s, line %d: there is no %s \"%.60s\". The program sends:",
-            v->name, l->line, l->all ? "group" : "value", name);
+            v->name, l->line,
+            l->all ? "group"
+            : l->n ? "value"
+                   : "list",
+            name);
   names (item, "", say);
   names (message, "", say);
   /* The names are a message's, so they are cleaned like a value. */

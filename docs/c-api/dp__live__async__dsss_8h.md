@@ -107,6 +107,11 @@ At every call it reads the C/N0, counts the frames and takes the last one, so th
 ||tracks: a field of up to 32 bits is a number, a    |
 ||longer one a text in hexadecimal    |
 |`frame.octets`   |what its length field counts, or its whole length    |
+|`frames.total`   |how many frames there were, good and bad    |
+|`frames.rows`   |the newest 16 of them, newest first, each with its    |
+||`number`, its `check` (`ok`, `bad`, or `null` with    |
+||none to make), its `seq` if it has such a field,    |
+||and its `bits` in hexadecimal from the marker on    |
 |`carrier`   |the nominal carrier it was made for, GHz   |
 
 
@@ -114,7 +119,10 @@ At every call it reads the C/N0, counts the frames and takes the last one, so th
 
 
 
-A value there is none of is sent as `null`. A receiver made without a frame has `null` for `passed`, `failed` and `frame` itself, so a reader can tell it from a program that knows no frames. 
+A value there is none of is sent as `null`. A receiver made without a frame has `null` for `passed`, `failed`, `frame` and `frames`, so a reader can tell it from a program that knows no frames.
+
+
+A frame that failed is known only when the longest frame would have ended, because it may lie inside a good one. So it can join the list after a frame that was sent later, and takes its place behind that one. Its `seq` is as it came, and may be damaged too. All lists together take half of a message at most: with very many receivers each is shorter. 
 
 
     

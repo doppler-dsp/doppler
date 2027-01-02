@@ -221,7 +221,11 @@ dp__view_key (dp_view_hand_t *hand, int key)
     hand->chosen++;
   else if (key == DP_TERM_ENTER)
     hand->alone = !hand->alone;
-  return key == DP_TERM_UP || key == DP_TERM_DOWN || key == DP_TERM_ENTER;
+  else if (key == DP_TERM_LEFT && hand->right)
+    hand->right--;
+  else if (key == DP_TERM_RIGHT)
+    hand->right++;
+  return key >= DP_TERM_UP && key <= DP_TERM_RIGHT;
 }
 
 /* 1 when a key changed something. */

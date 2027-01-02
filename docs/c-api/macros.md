@@ -384,6 +384,7 @@
 * **DP\_FRAME\_METER\_STATE\_VERSION** ([**frame\_meter\_core.h**](frame__meter__core_8h.md))
 * **DP\_FRAME\_READER\_STATE\_MAGIC** ([**frame\_reader\_core.h**](frame__reader__core_8h.md))
 * **DP\_FRAME\_READER\_STATE\_VERSION** ([**frame\_reader\_core.h**](frame__reader__core_8h.md))
+* **DP\_\_FRAME\_READER\_BAD** ([**frame\_reader\_private.h**](frame__reader__private_8h.md))
 * **DP\_GOLD\_STATE\_MAGIC** ([**gold\_core.h**](gold__core_8h.md))
 * **DP\_GOLD\_STATE\_VERSION** ([**gold\_core.h**](gold__core_8h.md))
 * **DP\_HBDECIM\_STATE\_MAGIC** ([**hbdecim\_core.h**](hbdecim__core_8h.md))

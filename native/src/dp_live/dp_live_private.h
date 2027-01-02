@@ -8,6 +8,7 @@
 #define DP_LIVE_PRIVATE_H
 
 #include "doppler/dp_live/dp_live_core.h"
+#include "doppler/frame_reader/frame_reader_private.h"
 #include "doppler/wfm/wfm_frame.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -127,6 +128,39 @@ int dp__live_set_mean (dp_live_t *at, const char *name, double reading);
  */
 int dp__live_set_frame (dp_live_t *at, const dp_wfm_frame_desc_t *frame,
                         const uint8_t *bits, size_t n_bits);
+
+/** How many frames of a receiver are listed: its newest. */
+#define DP_LIVE_FRAMES 16u
+
+/** What the lists of all items together may take of a message. With more
+ *  receivers, or longer frames, than that holds, each list is shorter, and
+ *  has at least its newest frame. */
+#define DP_LIVE_FRAMES_BYTES (DP_LIVE_MAX_BYTES / 2u)
+
+/**
+ * @brief List the frames of a reader's last push: `frames`.
+ *
+ * `frames.total` counts them all, and `frames.rows` is the newest
+ * @ref DP_LIVE_FRAMES, newest first, in the order they were on the air. A row
+ * has `number`, its place among them all from 1; `check`, "ok", "bad" or
+ * `null` without one; `seq`, when the frame has a field of that name with up
+ * to 32 bits; and `bits`, in hexadecimal from the marker to the frame's end.
+ *
+ * A failed frame is known later than the good one behind it. It goes in at
+ * its own place, and the numbers of those after it go up by one.
+ *
+ * Calling it again after the same push adds nothing. A reader that was reset
+ * starts a new list. A message is no larger for a frame than its row, which
+ * is made here, once.
+ *
+ * @param at      The live view, or an item. Must be non-NULL.
+ * @param reader  The receiver's; NULL for one that reads no frames, whose
+ *                `frames` is `null`.
+ * @return DP_OK; DP_ERR_INVALID when the program has a value named `frames`;
+ *         DP_ERR_MEMORY.
+ */
+int dp__live_list_frames (dp_live_t                     *at,
+                          const dp_frame_reader_state_t *reader);
 
 /**
  * dp_live_send() without waiting for its time.

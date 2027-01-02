@@ -32,11 +32,15 @@ import sys
 import threading
 import time
 import uuid
+from typing import TYPE_CHECKING
 
 import pytest
 
 from doppler.tests._nats import nats_available
 from doppler.tests._repo import repo_root
+
+if TYPE_CHECKING:
+    from types import ModuleType
 
 REPO = repo_root(__file__)
 SCRIPT = REPO / "scripts" / "nats_streams.py"
@@ -75,13 +79,17 @@ def _env(extra: dict[str, str]) -> dict[str, str]:
 # --------------------------------------------------------------------------
 
 
-def _partition(names: list[str]) -> tuple[list[str], list[str]]:
+def _module() -> ModuleType:
     sys.path.insert(0, str(REPO / "scripts"))
     try:
         import nats_streams
     finally:
         sys.path.pop(0)
-    return nats_streams.partition(names)
+    return nats_streams
+
+
+def _partition(names: list[str]) -> tuple[list[str], list[str]]:
+    return _module().partition(names)
 
 
 def test_only_dp_work_streams_are_ours() -> None:
@@ -160,6 +168,17 @@ def test_seed_then_check_red_then_delete_then_green() -> None:
         assert green.returncode == 0, green.stdout + green.stderr
     finally:
         _run("--delete", "--prefix", scope)
+
+
+@requires_nats
+def test_two_at_once_do_not_read_each_others_replies() -> None:
+    """They shared one inbox: a `--check` beside another run took its list of
+    streams for the account's figures, and fell over (#4338)."""
+    nats = _module().Nats
+    with nats() as one, nats() as other:
+        other.account()  # both are subscribed by now
+        one.stream_names()
+        assert "storage" in other.account()
 
 
 def test_a_prefix_may_narrow_the_guard_but_never_widen_it() -> None:
@@ -470,3 +489,86 @@ def test_a_failure_says_another_run_can_be_the_cause() -> None:
         assert "Another run against this broker" in r.stdout
     finally:
         delete_work_queue(f"nats://127.0.0.1:4222/{tag}")
+
+
+# --------------------------------------------------------------------------
+# The stream that stays (#4338). Against a stand-in, for a shared broker may
+# have it from the run this test is part of.
+# --------------------------------------------------------------------------
+
+
+class _ScriptedBroker:
+    """Answers the JetStream API as told, and notes what it was asked."""
+
+    def __init__(self, refusals: int = 0, names: tuple[str, ...] = ()) -> None:
+        self.refusals = refusals
+        self.names = list(names)
+        self.asked: list[str] = []
+        self.sock = socket.create_server(("127.0.0.1", 0))
+        self.port = self.sock.getsockname()[1]
+        threading.Thread(target=self._serve, daemon=True).start()
+
+    def _serve(self) -> None:
+        with contextlib.suppress(OSError):
+            while True:
+                conn, _ = self.sock.accept()
+                with conn, conn.makefile("rwb") as f:
+                    f.write(b"INFO {}\r\n")
+                    f.flush()
+                    for line in f:
+                        if line.startswith(b"PUB "):
+                            _, subject, _, size = line.split()
+                            f.read(int(size) + 2)
+                            body = json.dumps(self._reply(subject.decode()))
+                            f.write(f"MSG i 1 {len(body)}\r\n".encode())
+                            f.write(f"{body}\r\n".encode())
+                            f.flush()
+
+    def _reply(self, subject: str) -> dict[str, object]:
+        self.asked.append(subject)
+        if subject.startswith("$JS.API.STREAM.NAMES"):
+            return {"streams": self.names, "total": len(self.names)}
+        if ".CREATE." in subject and self.refusals:
+            self.refusals -= 1
+            return {"error": {"description": "error creating store"}}
+        return {"success": True}
+
+    def close(self) -> None:
+        self.sock.close()
+
+
+@pytest.mark.parametrize("refusals, creates", [(0, 1), (1, 2), (99, 3)])
+def test_around_has_a_stream_that_no_test_deletes(
+    refusals: int, creates: int
+) -> None:
+    """Made before the command, asked for again if refused, never deleted;
+    a broker that goes on refusing does not decide the run."""
+    broker = _ScriptedBroker(refusals)
+    try:
+        port = str(broker.port)
+        r = _run("--around", "--port", port, "--", sys.executable, "-c", "")
+    finally:
+        broker.close()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert broker.asked == [
+        "$JS.API.STREAM.NAMES",
+        *["$JS.API.STREAM.CREATE.DP_KEEP"] * creates,
+        "$JS.API.STREAM.NAMES",
+    ]
+    assert ("no DP_KEEP stream" in r.stdout) == (refusals == 99)
+
+
+@pytest.mark.parametrize("scope, taken", [((), True), (("x",), False)])
+def test_a_purge_takes_that_stream_along(
+    scope: tuple[str, ...], taken: bool
+) -> None:
+    """The whole purge does; one scoped to a test's own streams does not."""
+    broker = _ScriptedBroker(names=("DP_KEEP", "ORDERS"))
+    args = [a for s in scope for a in ("--prefix", f"DP_WORK_{s}")]
+    try:
+        r = _run("--delete", "--port", str(broker.port), *args)
+    finally:
+        broker.close()
+    assert r.returncode == 0, r.stdout + r.stderr
+    deleted = [a for a in broker.asked if ".DELETE." in a]
+    assert deleted == ["$JS.API.STREAM.DELETE.DP_KEEP"] * taken

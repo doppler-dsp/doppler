@@ -68,6 +68,7 @@ _Reading a file descriptor that may be a pipe, once per platform._ [More...](#de
 | ---: | :--- |
 |  int | [**dp\_\_fd\_ask\_end**](#function-dp__fd_ask_end) (int fd, void \* b, size\_t n, long long \* got) <br> |
 |  void | [**dp\_\_fd\_close**](#function-dp__fd_close) (int fd) <br> |
+|  int | [**dp\_\_fd\_cut**](#function-dp__fd_cut) (int fd, long long bytes) <br> |
 |  int | [**dp\_\_fd\_has\_rest**](#function-dp__fd_has_rest) (int fd, uint8\_t last) <br> |
 |  int | [**dp\_\_fd\_in\_read**](#function-dp__fd_in_read) ([**dp\_\_fd\_in\_t**](structdp____fd__in__t.md) \* s, void \* b, size\_t n, int timeout\_ms, size\_t \* got) <br> |
 |  int | [**dp\_\_fd\_open**](#function-dp__fd_open) (const char \* path) <br> |
@@ -144,6 +145,22 @@ static inline int dp__fd_ask_end (
 ```C++
 static inline void dp__fd_close (
     int fd
+) 
+```
+
+
+
+
+<hr>
+
+
+
+### function dp\_\_fd\_cut 
+
+```C++
+static inline int dp__fd_cut (
+    int fd,
+    long long bytes
 ) 
 ```
 

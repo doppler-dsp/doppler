@@ -7,6 +7,7 @@
 #include "doppler/wfm_writer/wfm_writer_core.h"
 
 #include "doppler/dp_isotime.h" /* SigMF core:datetime is extended ISO 8601 */
+#include "doppler/wfm/wfm_fd_private.h"
 #include "doppler/wfm/wfm_keywords.h"
 #include "doppler/wfm/wfm_path.h"
 #include "doppler/wfm/wfm_time.h" /* J1950 <-> UNIX, DP_WFM_TIMECODE_UNSET */
@@ -14,6 +15,7 @@
 #include "doppler/dp_complex.h"
 #include "doppler/dp_interrupt.h"
 #include "doppler/dp_interrupt_private.h"
+#include <errno.h>
 #include <inttypes.h> /* PRIx64: a data source's dp_hash64 */
 #include <math.h>
 #include <stdint.h>
@@ -21,7 +23,6 @@
 #include <stdlib.h>
 #include <string.h>
 #ifndef _WIN32
-#include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <poll.h>
@@ -121,7 +122,9 @@ struct dp_wfm_writer_state
   int      ft;
   int      stype;
   int      be;
-  size_t   written; /* complex samples emitted */
+  int      err;     /* errno of the first failure, 0 before it: fault() */
+  char     why[96]; /* and what to say of it: dp_wfm_writer_error() */
+  size_t   written; /* samples taken; after a failure those in the file */
   uint8_t *buf;     /* convert scratch */
   size_t   cap;
   float    peak;  /* running max |I|/|Q| (pre-clip); always tracked */
@@ -153,6 +156,10 @@ struct dp_wfm_writer_state
      leaves the metadata to its caller -- which is why the sidecar is a
      create()-only guarantee. */
   char *path;
+  /* The name of a CSV file opened by path, with a sidecar or without: a
+     failed close cuts the file's last line by it (drop_half_a_line). */
+  char *csv;
+  int   from0; /* the output was empty at open: its length is this capture's */
   /* The scene this capture renders, if the caller named one
      (dp_wfm_writer_annotate): borrowed, and read at close -- not at the call
      -- because a data source's annotation is final only once it has been
@@ -427,23 +434,32 @@ dp_wfm_writer_open (FILE *fp, dp_wfm_filetype_t ft, int sample_type,
 {
   if (!fp || sample_type < 0 || sample_type >= (int)DP_N_STYPES || ft < 0
       || ft > 3)
-    return NULL;
+    {
+      errno = EINVAL;
+      return NULL;
+    }
   dp_wfm_writer_state_t *w = calloc (1, sizeof (*w));
   if (!w)
     return NULL;
-  w->fp    = fp;
-  w->ft    = ft;
-  w->stype = sample_type;
-  w->be    = endian ? 1 : 0;
-  w->gain  = 1.0f;
-  w->fs    = fs;
-  w->fc    = fc;
-  w->t0    = t0_unix_sec;
+  w->fp                      = fp;
+  w->ft                      = ft;
+  w->stype                   = sample_type;
+  w->be                      = endian ? 1 : 0;
+  w->gain                    = 1.0f;
+  w->fs                      = fs;
+  w->fc                      = fc;
+  w->t0                      = t0_unix_sec;
+  int                regular = 0;
+  unsigned long long bytes   = 0;
+  w->from0 = dp__fd_stat (fileno (fp), &regular, &bytes) == 0 && regular
+             && bytes == 0 && ftell (fp) == 0;
   if (ft == DP_WFM_FT_BLUE
       && dp_wfm_blue_write_hcb (fp, sample_type, w->be, fs, fc, 512.0,
                                 total_samples, 0, t0_unix_sec))
     {
+      const int err = errno;
       free (w);
+      errno = err;
       return NULL;
     }
   if (ft == DP_WFM_FT_BLUE && fc != 0.0)
@@ -462,6 +478,85 @@ enum
   CUT_LOST = 1, /* close() has to say so */
   CUT_TOLD = 2  /* the host raises for the stop: close() says no more */
 };
+
+/* How many whole samples the file holds, in `*n`. 0 where that can't be told:
+   no regular file, one that held something before, or lines of text, whose
+   length varies. */
+static int
+samples_in_file (const dp_wfm_writer_state_t *w, size_t *n)
+{
+  const size_t       head    = w->ft == DP_WFM_FT_BLUE ? 512u : 0u;
+  int                regular = 0;
+  unsigned long long bytes   = 0;
+  if (w->ft == DP_WFM_FT_CSV || !w->from0
+      || dp__fd_stat (fileno (w->fp), &regular, &bytes) || !regular)
+    return 0;
+  *n = bytes > head ? (size_t)((bytes - head) / stype_bytes (w->stype)) : 0u;
+  return 1;
+}
+
+/* The first failure of a write. It is final: what comes after a hole would be
+   read as the samples that are missing. What stdio had taken and could not get
+   rid of is lost, so the file is asked how much it holds. */
+static void
+fault (dp_wfm_writer_state_t *w, int err)
+{
+  size_t n;
+  if (w->err)
+    return;
+  w->err = err ? err : EIO;
+  if (w->pipe)
+    (void)snprintf (w->why, sizeof w->why, "%s",
+                    w->err == EINTR ? "stopped before the pipe's reader had "
+                                      "taken all of it"
+                                    : "the pipe's reader takes no more");
+  else if (samples_in_file (w, &n))
+    {
+      w->written = n < w->written ? n : w->written;
+      (void)snprintf (w->why, sizeof w->why,
+                      "the file holds the first %zu samples", w->written);
+    }
+  else
+    (void)snprintf (w->why, sizeof w->why, "the output is not complete");
+}
+
+const char *
+dp_wfm_writer_error (const dp_wfm_writer_state_t *state)
+{
+  return state && state->err ? state->why : NULL;
+}
+
+/* Cut a CSV file back to the end of its last whole line. A full disk cuts a
+   line anywhere, and what is left of "0.483" can read as 0.4: a sample nobody
+   wrote, which no reader can tell from a real one, for a last line without its
+   newline is legal. Done by name, when the file is closed: stdio may still
+   hold bytes, and close is where the last of them can arrive. */
+static void
+drop_half_a_line (const char *path)
+{
+  char               tail[256]; /* longer than any line of write_csv() */
+  int                regular = 0;
+  unsigned long long bytes   = 0;
+  FILE              *fp      = fopen (path, "r+b");
+  if (!fp)
+    return;
+  const int fd = fileno (fp);
+  if (dp__fd_stat (fd, &regular, &bytes) == 0 && regular)
+    {
+      const size_t    n    = bytes < sizeof tail ? (size_t)bytes : sizeof tail;
+      const long long at   = (long long)(bytes - n);
+      size_t          keep = n;
+      if (dp__fd_seek (fd, at) == 0
+          && dp__fd_read (fd, tail, n) == (long long)n)
+        {
+          while (keep && tail[keep - 1u] != '\n')
+            keep--;
+          if (keep < n)
+            (void)dp__fd_cut (fd, at + (long long)keep);
+        }
+    }
+  (void)fclose (fp);
+}
 
 /* How long after a stop the reader may still take the write under way. */
 #define PIPE_GRACE_MS 500
@@ -534,6 +629,7 @@ pipe_write (dp_wfm_writer_state_t *w, const uint8_t *p, size_t n)
         }
       if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)
         {
+          fault (w, errno);
           w->cut = CUT_LOST;
           break;
         }
@@ -550,6 +646,8 @@ pipe_write (dp_wfm_writer_state_t *w, const uint8_t *p, size_t n)
       if (!w->cut)
         (void)poll (&q, 1, slice);
     }
+  if (w->cut)
+    fault (w, EINTR); /* unless it broke first */
   return done;
 }
 #else
@@ -745,10 +843,22 @@ dp_wfm_writer_write (dp_wfm_writer_state_t *w, const float _Complex *iq,
 {
   if (!w || (n && !iq))
     return 0;
+  if (n && w->err && !w->pipe) /* a pipe says more: pipe_write() */
+    {
+      errno = w->err;
+      return 0;
+    }
   size_t done = w->ft != DP_WFM_FT_CSV ? write_binary (w, iq, n)
                 : w->pipe              ? write_csv_pipe (w, iq, n)
                                        : write_csv (w, w->fp, iq, n);
   w->written += done;
+  if (done < n)
+    {
+      if (!w->pipe && ferror (w->fp))
+        fault (w, errno);
+      if (w->err)
+        errno = w->err;
+    }
   return done;
 }
 
@@ -907,7 +1017,9 @@ dp_wfm_writer_get_clipped (const dp_wfm_writer_state_t *w)
    resolved segments here and gets one row per source per instance, through
    the builder wfmgen and Composer.to_sigmf use, with THIS writer's sample
    type, rate, centre frequency and start: one source for every field
-   (doppler#2564). Returns 0 on success. */
+   (doppler#2564). They describe the scene whole, so a capture that a full
+   disk cut short goes without. Returns 0 on success, and leaves no half a
+   sidecar. */
 static int
 write_sigmf_sidecar (dp_wfm_writer_state_t *w)
 {
@@ -915,20 +1027,28 @@ write_sigmf_sidecar (dp_wfm_writer_state_t *w)
   dp_wfm_meta_path (w->path, meta_path, sizeof meta_path);
   size_t                  n_segs = 0;
   const dp_wfm_segment_t *segs
-      = w->scene ? dp_wfm_scene_segments (w->scene, &n_segs) : NULL;
+      = w->scene && !w->err ? dp_wfm_scene_segments (w->scene, &n_segs) : NULL;
   char *json = dp_wfm_sigmf_meta_json (w->stype, w->be, w->fs, w->fc, w->t0,
                                        segs, segs ? n_segs : 0);
   if (!json)
     return -1;
-  FILE *mf = fopen (meta_path, "w");
-  int   rc = -1;
+  FILE *mf  = fopen (meta_path, "w");
+  int   rc  = -1;
+  int   err = errno;
   if (mf)
     {
-      rc = (fputs (json, mf) >= 0) ? 0 : -1;
+      rc  = (fputs (json, mf) >= 0) ? 0 : -1;
+      err = errno;
       if (fclose (mf) != 0)
-        rc = -1;
+        {
+          err = rc ? err : errno;
+          rc  = -1;
+        }
+      if (rc)
+        (void)remove (meta_path);
     }
   free (json);
+  errno = err;
   return rc;
 }
 
@@ -947,65 +1067,85 @@ dp_wfm_writer_flush (dp_wfm_writer_state_t *w)
 {
   if (!w || !w->fp)
     return -1;
-  if (w->cut || ferror (w->fp))
-    return -1;
-  return fflush (w->fp) == 0 ? 0 : -1;
+  if (!w->err && (w->cut || ferror (w->fp)))
+    fault (w, EIO); /* not by a write of ours: nobody knows why */
+  if (!w->err && fflush (w->fp) != 0)
+    fault (w, errno);
+  if (!w->err)
+    return 0;
+  errno = w->err;
+  return -1;
 }
 
 int
 dp_wfm_writer_close (dp_wfm_writer_state_t *w)
 {
-  int rc = 0;
+  int rc = 0, err = 0;
   if (w)
     {
+      /* Did the capture actually land? Asked first, because the header and the
+         sidecar say what the file holds. ferror() is the durable record that
+         an earlier write failed: a rejected write leaves nothing buffered, so
+         fflush() alone would cheerfully report success afterwards. And
+         fflush() is where buffered data finally reaches the disk. */
+      if (!w->pipe && (ferror (w->fp) || fflush (w->fp) != 0))
+        fault (w, errno);
+      if (w->cut == CUT_LOST || (w->err && !w->pipe))
+        {
+          rc  = -1;
+          err = w->err;
+        }
       /* patch BLUE data_size from the actual count when the stream seeks */
-      if (w->ft == DP_WFM_FT_BLUE && fseek (w->fp, 40, SEEK_SET) == 0)
+      if (w->ft == DP_WFM_FT_BLUE && fseek (w->fp, 0, SEEK_CUR) == 0)
         {
           double   data_size = (double)(w->written * stype_bytes (w->stype));
           uint8_t  b[8];
           uint8_t *p = b;
           put (&p, &data_size, 8, w->be);
-          if (fwrite (b, 1, 8, w->fp) != 8)
-            rc = -1;
-          fseek (w->fp, 0, SEEK_END);
-          if (w->hcbkwlen && write_hcb_keywords (w) != 0)
-            rc = -1;
-          if (w->kwlen && write_ext_header (w) != 0)
-            rc = -1;
+          if (fseek (w->fp, 40, SEEK_SET) != 0 || fwrite (b, 1, 8, w->fp) != 8
+              || fseek (w->fp, 0, SEEK_END) != 0
+              || (w->hcbkwlen && write_hcb_keywords (w) != 0)
+              || (w->kwlen && !w->err && write_ext_header (w) != 0))
+            {
+              err = rc ? err : errno;
+              rc  = -1;
+            }
         }
-      /* Did the capture actually land? Two independent things can say no, and
-         both were previously discarded:
-
-         ferror() is the durable record that some earlier write failed. It is
-         checked first because a rejected write leaves nothing buffered, so
-         fflush/fclose alone would cheerfully report success afterwards.
-
-         fclose() is where buffered data finally reaches the disk, which is
-         where a full filesystem surfaces. Only a path-opened writer owns its
-         FILE; when the caller supplied it, closing is theirs, so we fflush to
-         learn whether OUR writes made it out and leave the stream open. */
-      if (w->cut == CUT_LOST || (w->fp && ferror (w->fp)))
-        rc = -1;
-      if (w->owns_fp && w->fp)
+      int                regular = 0;
+      unsigned long long bytes   = 0;
+      const int          in_file
+          = dp__fd_stat (fileno (w->fp), &regular, &bytes) == 0 && regular;
+      /* Only a path-opened writer owns its FILE; when the caller supplied it,
+         closing is theirs, so we fflush to learn whether OUR writes made it
+         out and leave the stream open. */
+      if ((w->owns_fp ? fclose (w->fp) : fflush (w->fp)) != 0)
         {
-          if (fclose (w->fp) != 0)
-            rc = -1;
+          err = rc ? err : errno;
+          rc  = -1;
         }
-      else if (w->fp && fflush (w->fp) != 0)
-        rc = -1;
-      /* After the data half is safely down: a sidecar advertising a capture
-         that failed to write would be worse than no sidecar at all. A failed
-         sidecar fails the close for raw and CSV too, and deliberately: the
-         caller asked for their metadata to be preserved, and silently landing
-         a capture whose fs and fc exist nowhere is the very outcome this
-         writes the file to prevent. Opt out with sidecar=false to make the
-         data file the only thing that can fail. */
-      if (rc == 0 && !w->cut && w->path && write_sigmf_sidecar (w) != 0)
-        rc = -1;
+      if (rc && w->csv && in_file)
+        drop_half_a_line (w->csv);
+      /* After the data half is safely down, and for a capture that a full
+         disk cut short too: what is in the file is right, and without its
+         sidecar nobody can read it. A failed sidecar fails the close for raw
+         and CSV too, and deliberately: the caller asked for their metadata to
+         be preserved, and silently landing a capture whose fs and fc exist
+         nowhere is the very outcome this writes the file to prevent. Opt out
+         with sidecar=false to make the data file the only thing that can
+         fail. */
+      if (!w->cut && w->path && (!w->err || in_file)
+          && write_sigmf_sidecar (w) != 0)
+        {
+          err = rc ? err : errno;
+          rc  = -1;
+        }
       free (w->path);
+      free (w->csv);
       free (w->kw);
       free (w->buf);
       free (w);
+      if (rc)
+        errno = err; /* the first failure's, whatever came after it */
     }
   return rc;
 }
@@ -1034,6 +1174,14 @@ dp_wfm_writer_destroy (dp_wfm_writer_state_t *w)
   return dp_wfm_writer_close (w);
 }
 
+static char *
+copy_of (const char *text)
+{
+  const size_t n   = strlen (text) + 1u;
+  char        *out = malloc (n);
+  return out ? memcpy (out, text, n) : NULL;
+}
+
 /* Path-opening + FILE-owning variant for the generated `Writer` handle (jm
  * kind="handle"): the handle wants create(path,…) -> writer*, and close must
  * release the FILE (the old CPython capsule owned it). Opens the file,
@@ -1054,7 +1202,10 @@ dp_wfm_writer_create (const char *path, double fs, int file_type,
   if (file_type == DP_WFM_FT_SIGMF
       && !(strlen (path) >= 11
            && strcmp (path + strlen (path) - 11, ".sigmf-data") == 0))
-    return NULL;
+    {
+      errno = EINVAL;
+      return NULL;
+    }
   int   is_pipe;
   FILE *fp = open_path (path, &is_pipe);
   if (!fp)
@@ -1064,7 +1215,9 @@ dp_wfm_writer_create (const char *path, double fs, int file_type,
                             endian, fs, fc, total, t0);
   if (!w)
     {
+      const int err = errno;
       fclose (fp);
+      errno = err;
       return NULL;
     }
   w->owns_fp = 1;
@@ -1080,12 +1233,9 @@ dp_wfm_writer_create (const char *path, double fs, int file_type,
      three already. */
   if (w->ft == DP_WFM_FT_SIGMF
       || (sidecar && (w->ft == DP_WFM_FT_RAW || w->ft == DP_WFM_FT_CSV)))
-    {
-      size_t n = strlen (path) + 1u;
-      w->path  = (char *)malloc (n);
-      if (w->path)
-        memcpy (w->path, path, n);
-    }
+    w->path = copy_of (path);
+  if (w->ft == DP_WFM_FT_CSV && !is_pipe)
+    w->csv = copy_of (path);
   /* headroom dB → a single output gain (10^(-H/20)); 0 dB is a no-op. Folded
    * in here so headroom is a plain ctor arg, not a create_post over a non-ctor
    * param the generated create-call would mis-pass. */

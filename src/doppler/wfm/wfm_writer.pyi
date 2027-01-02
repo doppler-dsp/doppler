@@ -85,7 +85,9 @@ class Writer:
         capture for writing: check the path, the directory, and permissions --
         and note that file_type="sigmf" requires a path ending in .sigmf-data,
         since a SigMF capture is a <base>.sigmf-data + <base>.sigmf-meta pair
-        found by name``.
+        found by name``. When the C call set ``errno``, the exception carries
+        it and the file's name, its text ends with the system's reason, and its
+        class is the ``OSError`` subclass for that number (gh-3208).
 
     Examples
     --------
@@ -149,10 +151,23 @@ class Writer:
         Returns
         -------
         int
-            the number of samples that actually landed — equal to what you
-            passed on success, fewer if the write was short (a full disk, a
-            quota). A short return is the per-block signal; close() reports the
-            same failure for the capture as a whole.
+            the number of samples the call took: x_len on success. Python
+            raises `OSError` when a write failed (a full disk, a quota), with
+            the system's reason, the file's name and how many samples the file
+            holds; that can be less than the calls took, by what was still in a
+            buffer. In C a failed write returns fewer, so the caller has to
+            check it: `errno` says why, dp_wfm_writer_error() what there is of
+            the capture. The failure is final: no later call takes a sample.
+
+        Raises
+        ------
+        OSError
+            If the C call takes fewer elements than `x` holds. The exception
+            message is the reason the C call gives, or ``write failed: took N
+            of M`` when it gives none. When the C call set ``errno``, the
+            exception carries it and the file's name, its text ends with the
+            system's reason, and its class is the ``OSError`` subclass for that
+            number (gh-3208).
 
         Examples
         --------
@@ -189,7 +204,10 @@ class Writer:
         ------
         OSError
             If the C call returns a non-zero status. The exception message is
-            ``flush failed``, with the return code appended (gh-869).
+            ``flush failed``, with the return code appended (gh-869). When the
+            C call set ``errno``, the exception carries it and the file's name,
+            its text ends with the system's reason, and its class is the
+            ``OSError`` subclass for that number (gh-3208).
 
         Examples
         --------
@@ -310,7 +328,10 @@ class Writer:
         OSError
             If the C destructor reports failure. Raised from an explicit call
             and from ``__exit__`` alike, so a failing teardown propagates out
-            of a ``with`` block (gh-541).
+            of a ``with`` block (gh-541). When the C call set ``errno``, the
+            exception carries it and the file's name, its text ends with the
+            system's reason, and its class is the ``OSError`` subclass for that
+            number (gh-3208).
         """
 
     def destroy(self) -> None:
@@ -329,7 +350,10 @@ class Writer:
         OSError
             If the C destructor reports failure. Raised from an explicit call
             and from ``__exit__`` alike, so a failing teardown propagates out
-            of a ``with`` block (gh-541).
+            of a ``with`` block (gh-541). When the C call set ``errno``, the
+            exception carries it and the file's name, its text ends with the
+            system's reason, and its class is the ``OSError`` subclass for that
+            number (gh-3208).
         """
 
     def __enter__(self) -> "Writer":
@@ -357,12 +381,16 @@ class Writer:
         raised inside the `with` body propagates normally; this never
         suppresses one.
 
+        If the body raised and closing fails too, the body's exception is the
+        one that propagates; the failed close is added to it as a note on
+        Python 3.11 and later (gh-3206).
+
         Parameters
         ----------
         exc_type : object | None
             Exception class, or None. Ignored.
         exc : object | None
-            Exception instance, or None. Ignored.
+            Exception instance, or None. Given a note if closing fails.
         tb : object | None
             Traceback object, or None. Ignored.
 
@@ -371,7 +399,10 @@ class Writer:
         OSError
             If the C destructor reports failure. Raised from an explicit call
             and from ``__exit__`` alike, so a failing teardown propagates out
-            of a ``with`` block (gh-541).
+            of a ``with`` block (gh-541). When the C call set ``errno``, the
+            exception carries it and the file's name, its text ends with the
+            system's reason, and its class is the ``OSError`` subclass for that
+            number (gh-3208).
         """
 
 def write_blue_header(

@@ -48,7 +48,7 @@ def test_a_slow_reader_gets_the_bytes_a_file_gets(file_type, tmp_path):
 
 
 def test_a_stop_that_raises_nothing_makes_close_say_so(tmp_path):
-    """From code, or on SIGTERM: no exception tells the caller."""
+    """From code, or on SIGTERM: the write raises, and close() again."""
     pipe = tmp_path / "pipe"
     os.mkfifo(pipe)
     frozen = os.open(pipe, os.O_RDWR)
@@ -58,11 +58,12 @@ def test_a_stop_that_raises_nothing_makes_close_say_so(tmp_path):
         stop.interrupt()
         start = time.monotonic()
         x = np.zeros(100_000, np.complex64)
-        assert w.write(x) < len(x)
-        assert w.write(x) == 0  # nothing goes behind a gap
-        with pytest.raises(OSError, match="flush failed"):
+        for _ in range(2):  # the second goes nowhere: nothing behind a gap
+            with pytest.raises(OSError, match="stopped before"):
+                w.write(x)
+        with pytest.raises(InterruptedError):
             w.flush()
-        with pytest.raises(OSError, match="finalise"):
+        with pytest.raises(OSError, match="not complete"):
             w.close()
         stopped_after(time.monotonic() - start)
     finally:
@@ -87,7 +88,10 @@ try:
 except KeyboardInterrupt:
     print("pressed")
 os.read(fd, 1 << 20)
-print(w.write(x[:8]))
+try:
+    w.write(x[:8])
+except OSError as e:
+    print("short", type(e).__name__)
 try:
     w.close()
 except OSError:
@@ -99,7 +103,12 @@ except OSError:
         text=True,
         timeout=30,
     )
-    assert run.stdout.split() == ["pressed", "0", "told"], run.stderr
+    assert run.stdout.split() == [
+        "pressed",
+        "short",
+        "InterruptedError",
+        "told",
+    ], run.stderr
 
 
 def test_a_stop_from_before_the_open_ends_it(tmp_path):

@@ -1168,12 +1168,16 @@ class MemoryCapture:
         Returns ``None``, so an exception raised inside the `with` body
         propagates normally; this never suppresses one.
 
+        If the body raised and closing fails too, the body's exception is the
+        one that propagates; the failed close is added to it as a note on
+        Python 3.11 and later (gh-3206).
+
         Parameters
         ----------
         exc_type : object | None
             Exception class, or None. Ignored.
         exc : object | None
-            Exception instance, or None. Ignored.
+            Exception instance, or None. Given a note if closing fails.
         tb : object | None
             Traceback object, or None. Ignored.
 
@@ -1476,12 +1480,16 @@ class Capture:
         Returns ``None``, so an exception raised inside the `with` body
         propagates normally; this never suppresses one.
 
+        If the body raised and closing fails too, the body's exception is the
+        one that propagates; the failed close is added to it as a note on
+        Python 3.11 and later (gh-3206).
+
         Parameters
         ----------
         exc_type : object | None
             Exception class, or None. Ignored.
         exc : object | None
-            Exception instance, or None. Ignored.
+            Exception instance, or None. Given a note if closing fails.
         tb : object | None
             Traceback object, or None. Ignored.
 
@@ -1881,12 +1889,16 @@ class EventLog:
         Returns ``None``, so an exception raised inside the `with` body
         propagates normally; this never suppresses one.
 
+        If the body raised and closing fails too, the body's exception is the
+        one that propagates; the failed close is added to it as a note on
+        Python 3.11 and later (gh-3206).
+
         Parameters
         ----------
         exc_type : object | None
             Exception class, or None. Ignored.
         exc : object | None
-            Exception instance, or None. Ignored.
+            Exception instance, or None. Given a note if closing fails.
         tb : object | None
             Traceback object, or None. Ignored.
 

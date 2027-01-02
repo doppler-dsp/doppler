@@ -379,9 +379,33 @@ CaptureObj_exit (CaptureObject *self, PyObject *args)
                     "than block_samples or no boundary was reached at all — "
                     "see Capture.dropped",
                     (long long)_rc);
-      return NULL;
+      goto _jm_close_failed;
     }
   Py_RETURN_NONE;
+_jm_close_failed:
+  /* gh-3206: the close failed and its exception is set. If the body
+     of the `with` raised first, that exception goes on and carries
+     this one as a note (Python 3.11 and later). */
+  {
+    PyObject *_exc
+        = PyTuple_GET_SIZE (args) > 1 ? PyTuple_GET_ITEM (args, 1) : Py_None;
+    if (_exc == Py_None)
+      return NULL;
+    PyObject *_t, *_e, *_tb;
+    PyErr_Fetch (&_t, &_e, &_tb);
+    PyErr_NormalizeException (&_t, &_e, &_tb);
+    PyObject *_note = PyUnicode_FromFormat ("closing it also failed: %s: %S",
+                                            ((PyTypeObject *)_t)->tp_name, _e);
+    PyObject *_r
+        = _note ? PyObject_CallMethod (_exc, "add_note", "O", _note) : NULL;
+    Py_XDECREF (_r);
+    Py_XDECREF (_note);
+    Py_XDECREF (_t);
+    Py_XDECREF (_e);
+    Py_XDECREF (_tb);
+    PyErr_Clear ();
+    Py_RETURN_NONE;
+  }
 }
 
 static PyMethodDef CaptureObj_methods[] = {
@@ -580,12 +604,16 @@ static PyMethodDef CaptureObj_methods[] = {
     "Returns ``None``, so an exception raised inside the `with` body\n"
     "propagates normally; this never suppresses one.\n"
     "\n"
+    "If the body raised and closing fails too, the body's exception is the\n"
+    "one that propagates; the failed close is added to it as a note on\n"
+    "Python 3.11 and later (gh-3206).\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "exc_type : object | None\n"
     "    Exception class, or None. Ignored.\n"
     "exc : object | None\n"
-    "    Exception instance, or None. Ignored.\n"
+    "    Exception instance, or None. Given a note if closing fails.\n"
     "tb : object | None\n"
     "    Traceback object, or None. Ignored.\n"
     "\n"

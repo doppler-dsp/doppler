@@ -73,11 +73,6 @@ EventLogObj_init (EventLogObject *self, PyObject *args, PyObject *kwds)
   return 0;
 }
 
-/* gh-519: strcmp for the enum lookup below. Python.h already
- * pulls in <string.h>, but the include is explicit so the block
- * stands on its own wherever it is spliced. */
-#include <string.h>
-
 /* String-enum tables — order is the C int (the [[enum]] SSOT). */
 static int
 _enumfind_EventLog (const char *const *tab, const char *s)
@@ -442,9 +437,33 @@ EventLogObj_exit (EventLogObject *self, PyObject *args)
                     "run (the error is sticky — an earlier append reports "
                     "here)",
                     (long long)_rc);
-      return NULL;
+      goto _jm_close_failed;
     }
   Py_RETURN_NONE;
+_jm_close_failed:
+  /* gh-3206: the close failed and its exception is set. If the body
+     of the `with` raised first, that exception goes on and carries
+     this one as a note (Python 3.11 and later). */
+  {
+    PyObject *_exc
+        = PyTuple_GET_SIZE (args) > 1 ? PyTuple_GET_ITEM (args, 1) : Py_None;
+    if (_exc == Py_None)
+      return NULL;
+    PyObject *_t, *_e, *_tb;
+    PyErr_Fetch (&_t, &_e, &_tb);
+    PyErr_NormalizeException (&_t, &_e, &_tb);
+    PyObject *_note = PyUnicode_FromFormat ("closing it also failed: %s: %S",
+                                            ((PyTypeObject *)_t)->tp_name, _e);
+    PyObject *_r
+        = _note ? PyObject_CallMethod (_exc, "add_note", "O", _note) : NULL;
+    Py_XDECREF (_r);
+    Py_XDECREF (_note);
+    Py_XDECREF (_t);
+    Py_XDECREF (_e);
+    Py_XDECREF (_tb);
+    PyErr_Clear ();
+    Py_RETURN_NONE;
+  }
 }
 
 static PyMethodDef EventLogObj_methods[] = {
@@ -766,12 +785,16 @@ static PyMethodDef EventLogObj_methods[] = {
     "Returns ``None``, so an exception raised inside the `with` body\n"
     "propagates normally; this never suppresses one.\n"
     "\n"
+    "If the body raised and closing fails too, the body's exception is the\n"
+    "one that propagates; the failed close is added to it as a note on\n"
+    "Python 3.11 and later (gh-3206).\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "exc_type : object | None\n"
     "    Exception class, or None. Ignored.\n"
     "exc : object | None\n"
-    "    Exception instance, or None. Ignored.\n"
+    "    Exception instance, or None. Given a note if closing fails.\n"
     "tb : object | None\n"
     "    Traceback object, or None. Ignored.\n"
     "\n"

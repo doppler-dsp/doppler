@@ -18,6 +18,7 @@ typedef struct
   PyObject_HEAD dp_wfm_writer_state_t *handle;
   jm_inflight_t _jm_inflight; /* gh-2272: GIL-free calls running */
   PyObject     *_jm_retain_annotate_scene; /* keeps scene's owner alive */
+  PyObject     *_jm_filename;              /* gh-3208: e.filename */
 } WriterObject;
 
 static void
@@ -34,6 +35,7 @@ WriterObj_dealloc (WriterObject *self)
     }
   jm_inflight_free (&self->_jm_inflight);
   Py_XDECREF (self->_jm_retain_annotate_scene);
+  Py_XDECREF (self->_jm_filename);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -160,14 +162,35 @@ WriterObj_init (WriterObject *self, PyObject *args, PyObject *kwds)
     }
   size_t total   = (size_t)total_raw;
   bool   sidecar = (int)sidecar_raw;
+  Py_XSETREF (self->_jm_filename,
+              PyUnicode_DecodeFSDefaultAndSize (PyBytes_AS_STRING (path),
+                                                PyBytes_GET_SIZE (path)));
+  if (!self->_jm_filename)
+    PyErr_Clear ();
+  int _jm_errno = 0;
+  errno         = 0;
   self->handle = dp_wfm_writer_create (PyBytes_AS_STRING (path), fs, file_type,
                                        sample_type, endian, fc, total,
                                        headroom, t0, sidecar);
+  _jm_errno    = errno;
   Py_XDECREF (path);
   if (!self->handle)
     {
       if (PyErr_Occurred () || PyErr_CheckSignals ())
         return -1;
+      if (_jm_errno)
+        {
+          jm_oserror (_jm_errno,
+                      PyUnicode_FromString (
+                          "cannot open the capture for writing: check the "
+                          "path, the directory, and permissions -- and note "
+                          "that file_type=\"sigmf\" requires a path ending "
+                          "in .sigmf-data, since a SigMF capture is a "
+                          "<base>.sigmf-data + <base>.sigmf-meta pair found "
+                          "by name"),
+                      self->_jm_filename);
+          return -1;
+        }
       PyErr_SetString (PyExc_OSError,
                        "cannot open the capture for writing: check the path, "
                        "the directory, and permissions -- and note that "
@@ -210,6 +233,7 @@ WriterObj_write (WriterObject *self, PyObject *args, PyObject *kwds)
    * one object may run at once only if its kernel allows it; a
    * teardown waits for a running call (gh-2272). */
   size_t y;
+  int    _jm_errno;
   void  *_jm_h = self->handle;
   if (self->_jm_inflight.n > 0)
     {
@@ -221,7 +245,9 @@ WriterObj_write (WriterObject *self, PyObject *args, PyObject *kwds)
     }
   jm_inflight_enter (&self->_jm_inflight);
   Py_BEGIN_ALLOW_THREADS
-    y = dp_wfm_writer_write (_jm_h, x, x_len);
+    errno     = 0;
+    y         = dp_wfm_writer_write (_jm_h, x, x_len);
+    _jm_errno = errno;
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
   if (PyErr_Occurred ())
@@ -230,6 +256,27 @@ WriterObj_write (WriterObject *self, PyObject *args, PyObject *kwds)
       return NULL;
     }
   Py_DECREF (x_arr);
+  if (y < x_len)
+    {
+      if (PyErr_Occurred ())
+        return NULL;
+      const char *_why = dp_wfm_writer_error (_jm_h);
+      if (_jm_errno)
+        {
+          jm_oserror (_jm_errno,
+                      _why ? PyUnicode_FromFormat ("%s", _why)
+                           : PyUnicode_FromFormat ("%s: took %zu of %zu",
+                                                   "write failed", y, x_len),
+                      self->_jm_filename);
+          return NULL;
+        }
+      if (_why)
+        PyErr_SetString (PyExc_OSError, _why);
+      else
+        PyErr_Format (PyExc_OSError, "%s: took %zu of %zu", "write failed", y,
+                      x_len);
+      return NULL;
+    }
   return PyLong_FromUnsignedLongLong ((unsigned long long)y);
 }
 
@@ -246,9 +293,17 @@ WriterObj_flush (WriterObject *self, PyObject *Py_UNUSED (ignored))
       PyErr_SetString (PyExc_RuntimeError, "Writer is closed");
       return NULL;
     }
-  int _rc = dp_wfm_writer_flush (self->handle);
+  int _jm_errno;
+  errno     = 0;
+  int _rc   = dp_wfm_writer_flush (self->handle);
+  _jm_errno = errno;
   if (_rc != 0)
     {
+      if (_jm_errno)
+        {
+          jm_oserror (_jm_errno, NULL, self->_jm_filename);
+          return NULL;
+        }
       PyErr_Format (PyExc_OSError, "%s (rc=%lld)", "flush failed",
                     (long long)_rc);
       return NULL;
@@ -603,14 +658,22 @@ WriterObj_destroy (WriterObject *self, PyObject *Py_UNUSED (ignored))
           self->handle = _jm_st;
           return NULL;
         }
-      int rc = dp_wfm_writer_destroy (_jm_st);
+      int _jm_errno;
+      errno     = 0;
+      int rc    = dp_wfm_writer_destroy (_jm_st);
+      _jm_errno = errno;
       /* gh-541: the handle is already clear, so a second
          call is a no-op rather than a double free. */
       if (rc != 0)
         {
-          PyErr_SetString (PyExc_OSError,
-                           "failed to finalise the capture: the trailing "
-                           "header patch or extended header was not written");
+          if (_jm_errno)
+            {
+              jm_oserror (_jm_errno,
+                          PyUnicode_FromString ("the capture is not complete"),
+                          self->_jm_filename);
+              return NULL;
+            }
+          PyErr_SetString (PyExc_OSError, "the capture is not complete");
           return NULL;
         }
     }
@@ -639,18 +702,50 @@ WriterObj_exit (WriterObject *self, PyObject *args)
           self->handle = _jm_st;
           return NULL;
         }
-      int rc = dp_wfm_writer_destroy (_jm_st);
+      int _jm_errno;
+      errno     = 0;
+      int rc    = dp_wfm_writer_destroy (_jm_st);
+      _jm_errno = errno;
       /* gh-541: the handle is already clear, so a second
          call is a no-op rather than a double free. */
       if (rc != 0)
         {
-          PyErr_SetString (PyExc_OSError,
-                           "failed to finalise the capture: the trailing "
-                           "header patch or extended header was not written");
-          return NULL;
+          if (_jm_errno)
+            {
+              jm_oserror (_jm_errno,
+                          PyUnicode_FromString ("the capture is not complete"),
+                          self->_jm_filename);
+              goto _jm_close_failed;
+            }
+          PyErr_SetString (PyExc_OSError, "the capture is not complete");
+          goto _jm_close_failed;
         }
     }
   Py_RETURN_NONE;
+_jm_close_failed:
+  /* gh-3206: the close failed and its exception is set. If the body
+     of the `with` raised first, that exception goes on and carries
+     this one as a note (Python 3.11 and later). */
+  {
+    PyObject *_exc
+        = PyTuple_GET_SIZE (args) > 1 ? PyTuple_GET_ITEM (args, 1) : Py_None;
+    if (_exc == Py_None)
+      return NULL;
+    PyObject *_t, *_e, *_tb;
+    PyErr_Fetch (&_t, &_e, &_tb);
+    PyErr_NormalizeException (&_t, &_e, &_tb);
+    PyObject *_note = PyUnicode_FromFormat ("closing it also failed: %s: %S",
+                                            ((PyTypeObject *)_t)->tp_name, _e);
+    PyObject *_r
+        = _note ? PyObject_CallMethod (_exc, "add_note", "O", _note) : NULL;
+    Py_XDECREF (_r);
+    Py_XDECREF (_note);
+    Py_XDECREF (_t);
+    Py_XDECREF (_e);
+    Py_XDECREF (_tb);
+    PyErr_Clear ();
+    Py_RETURN_NONE;
+  }
 }
 
 static PyMethodDef WriterObj_methods[] = {
@@ -673,10 +768,23 @@ static PyMethodDef WriterObj_methods[] = {
     "Returns\n"
     "-------\n"
     "int\n"
-    "    the number of samples that actually landed — equal to what you\n"
-    "    passed on success, fewer if the write was short (a full disk, a\n"
-    "    quota). A short return is the per-block signal; close() reports the\n"
-    "    same failure for the capture as a whole.\n"
+    "    the number of samples the call took: x_len on success. Python\n"
+    "    raises `OSError` when a write failed (a full disk, a quota), with\n"
+    "    the system's reason, the file's name and how many samples the file\n"
+    "    holds; that can be less than the calls took, by what was still in a\n"
+    "    buffer. In C a failed write returns fewer, so the caller has to\n"
+    "    check it: `errno` says why, dp_wfm_writer_error() what there is of\n"
+    "    the capture. The failure is final: no later call takes a sample.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "OSError\n"
+    "    If the C call takes fewer elements than `x` holds. The exception\n"
+    "    message is the reason the C call gives, or ``write failed: took N\n"
+    "    of M`` when it gives none. When the C call set ``errno``, the\n"
+    "    exception carries it and the file's name, its text ends with the\n"
+    "    system's reason, and its class is the ``OSError`` subclass for that\n"
+    "    number (gh-3208).\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -713,7 +821,10 @@ static PyMethodDef WriterObj_methods[] = {
     "------\n"
     "OSError\n"
     "    If the C call returns a non-zero status. The exception message is\n"
-    "    ``flush failed``, with the return code appended (gh-869).\n"
+    "    ``flush failed``, with the return code appended (gh-869). When the\n"
+    "    C call set ``errno``, the exception carries it and the file's name,\n"
+    "    its text ends with the system's reason, and its class is the\n"
+    "    ``OSError`` subclass for that number (gh-3208).\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -814,7 +925,10 @@ static PyMethodDef WriterObj_methods[] = {
     "OSError\n"
     "    If the C destructor reports failure. Raised from an explicit call\n"
     "    and from ``__exit__`` alike, so a failing teardown propagates out\n"
-    "    of a ``with`` block (gh-541).\n" },
+    "    of a ``with`` block (gh-541). When the C call set ``errno``, the\n"
+    "    exception carries it and the file's name, its text ends with the\n"
+    "    system's reason, and its class is the ``OSError`` subclass for that\n"
+    "    number (gh-3208).\n" },
   { "destroy", (PyCFunction)WriterObj_destroy, METH_NOARGS,
     "Release the underlying C resources immediately.\n"
     "\n"
@@ -831,7 +945,10 @@ static PyMethodDef WriterObj_methods[] = {
     "OSError\n"
     "    If the C destructor reports failure. Raised from an explicit call\n"
     "    and from ``__exit__`` alike, so a failing teardown propagates out\n"
-    "    of a ``with`` block (gh-541).\n" },
+    "    of a ``with`` block (gh-541). When the C call set ``errno``, the\n"
+    "    exception carries it and the file's name, its text ends with the\n"
+    "    system's reason, and its class is the ``OSError`` subclass for that\n"
+    "    number (gh-3208).\n" },
   { "__enter__", (PyCFunction)WriterObj_enter, METH_NOARGS,
     "Enter a context manager, returning this object.\n"
     "\n"
@@ -849,12 +966,16 @@ static PyMethodDef WriterObj_methods[] = {
     "raised inside the `with` body propagates normally; this never\n"
     "suppresses one.\n"
     "\n"
+    "If the body raised and closing fails too, the body's exception is the\n"
+    "one that propagates; the failed close is added to it as a note on\n"
+    "Python 3.11 and later (gh-3206).\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "exc_type : object | None\n"
     "    Exception class, or None. Ignored.\n"
     "exc : object | None\n"
-    "    Exception instance, or None. Ignored.\n"
+    "    Exception instance, or None. Given a note if closing fails.\n"
     "tb : object | None\n"
     "    Traceback object, or None. Ignored.\n"
     "\n"
@@ -863,7 +984,10 @@ static PyMethodDef WriterObj_methods[] = {
     "OSError\n"
     "    If the C destructor reports failure. Raised from an explicit call\n"
     "    and from ``__exit__`` alike, so a failing teardown propagates out\n"
-    "    of a ``with`` block (gh-541).\n" },
+    "    of a ``with`` block (gh-541). When the C call set ``errno``, the\n"
+    "    exception carries it and the file's name, its text ends with the\n"
+    "    system's reason, and its class is the ``OSError`` subclass for that\n"
+    "    number (gh-3208).\n" },
   { NULL, NULL, 0, NULL }
 };
 
@@ -982,7 +1106,11 @@ static PyTypeObject WriterObjType = {
     ".sigmf-data,\n"
     "    since a SigMF capture is a <base>.sigmf-data + <base>.sigmf-meta "
     "pair\n"
-    "    found by name``.\n"
+    "    found by name``. When the C call set ``errno``, the exception "
+    "carries\n"
+    "    it and the file's name, its text ends with the system's reason, and "
+    "its\n"
+    "    class is the ``OSError`` subclass for that number (gh-3208).\n"
     "\n"
     "Examples\n"
     "--------\n"

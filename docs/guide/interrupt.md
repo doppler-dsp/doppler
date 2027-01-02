@@ -117,8 +117,8 @@ The other side waits for the next question, for as long as it takes:
 
 ### Record to a file
 
-`with` completes the header at every end, and so does `dp_wfm_writer_close ()`. In
-C, compare what `write` returns: on a full disk it is less.
+`with` completes the header at every end, and so does `dp_wfm_writer_close ()`. On
+a full disk `write` raises `OSError`; in C, compare what it returns: it is less.
 
 === "Python"
 

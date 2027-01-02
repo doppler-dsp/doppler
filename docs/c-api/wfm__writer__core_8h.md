@@ -71,6 +71,7 @@ _Output file types for generated IQ: raw / csv / BLUE-1000 + SigMF meta._ [More.
 |  int | [**dp\_wfm\_writer\_close**](#function-dp_wfm_writer_close) ([**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* w) <br>_Flush, patch the BLUE data\_size from the actual count (if seekable), write any attached extended-header keywords, and free the writer (does not close the FILE\*)._  |
 |  [**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* | [**dp\_wfm\_writer\_create**](#function-dp_wfm_writer_create) (const char \* path, double fs, int file\_type, int sample\_type, int endian, double fc, size\_t total, double headroom, double t0, bool sidecar) <br>_Open a capture for writing._  |
 |  int | [**dp\_wfm\_writer\_destroy**](#function-dp_wfm_writer_destroy) ([**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* state) <br>_Finalise and free — the object binding's fallible destructor._  |
+|  const char \* | [**dp\_wfm\_writer\_error**](#function-dp_wfm_writer_error) (const [**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* state) <br>_What a failed write has left of the capture, as a sentence._  |
 |  int | [**dp\_wfm\_writer\_flush**](#function-dp_wfm_writer_flush) ([**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* state) <br>_Make written samples durable and observable, without finishing._  |
 |  double | [**dp\_wfm\_writer\_get\_clip\_fraction**](#function-dp_wfm_writer_get_clip_fraction) (const [**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* state) <br>_Fraction (0..1) of I/Q components that saturated: the_ `clip_fraction` _property, identical to_[_**dp\_wfm\_writer\_clip\_fraction()**_](wfm__writer__core_8h.md#function-dp_wfm_writer_clip_fraction) _._ |
 |  bool | [**dp\_wfm\_writer\_get\_clipped**](#function-dp_wfm_writer_get_clipped) (const [**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* state) <br>_Whether the integer quantizer saturated any component: the_ `clipped` _property._ |
@@ -481,6 +482,9 @@ int dp_wfm_writer_close (
 A writer from [**dp\_wfm\_writer\_create()**](wfm__writer__core_8h.md#function-dp_wfm_writer_create) owns its FILE and closes it here, then writes its SigMF / SigMF-shaped sidecar if it has one. The writer is freed whatever the status.
 
 
+After a failed write the capture is finished all the same, as far as the disk allows: the samples in the file can be read, the BLUE header has their number, and the sidecar is written without annotations, or not at all if there is no room for it. Keywords of the extended header are left out. A CSV file opened by path is cut back to its last whole line; on a stream given to [**dp\_wfm\_writer\_open()**](wfm__writer__core_8h.md#function-dp_wfm_writer_open) the last line may be half a one.
+
+
 
 
 **Parameters:**
@@ -492,7 +496,7 @@ A writer from [**dp\_wfm\_writer\_create()**](wfm__writer__core_8h.md#function-d
 
 **Returns:**
 
-0 on success, non-zero on a write/seek error (including any earlier failed write, or a failed sidecar). 
+0 on success, non-zero on a write/seek error (including any earlier failed write, or a failed sidecar), with `errno` from the first failure. 
 
 
 
@@ -629,6 +633,49 @@ Identical to [**dp\_wfm\_writer\_close()**](wfm__writer__core_8h.md#function-dp_
 
 
 
+### function dp\_wfm\_writer\_error 
+
+_What a failed write has left of the capture, as a sentence._ 
+```C++
+const char * dp_wfm_writer_error (
+    const dp_wfm_writer_state_t * state
+) 
+```
+
+
+
+`errno` says why the write failed. This says what is in the file: the number of whole samples, which close() also puts into a BLUE header. CSV, an output that is no file, and a stream that was not empty at open() get no number.
+
+
+
+
+**Parameters:**
+
+
+* `state` The writer. 
+
+
+
+**Returns:**
+
+the sentence, or NULL as long as no write has failed. It belongs to the writer and is valid until close().
+
+
+
+```C++
+if (dp_wfm_writer_write (w, x, n) < n)
+  fprintf (stderr, "cap.blue: %s: %s\n", strerror (errno),
+           dp_wfm_writer_error (w));
+```
+ 
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_wfm\_writer\_flush 
 
 _Make written samples durable and observable, without finishing._ 
@@ -654,7 +701,7 @@ Leaves the file on a sample boundary  write() emits whole samples, so a flush BE
 
 **Returns:**
 
-0 on success, -1 for a NULL writer, an earlier write error on the stream, or a failed fflush().
+0 on success, -1 for a NULL writer, an earlier write error on the stream, or a failed fflush(), with `errno` from the first failure.
 
 
 
@@ -958,7 +1005,7 @@ Takes `complex64` at unit scale and emits it in the writer's wire type. Call as 
 
 **Returns:**
 
-the number of samples that actually landed — equal to what you passed on success, fewer if the write was short (a full disk, a quota). A short return is the per-block signal; close() reports the same failure for the capture as a whole.
+the number of samples the call took: `x_len` on success. Python raises `OSError` when a write failed (a full disk, a quota), with the system's reason, the file's name and how many samples the file holds; that can be less than the calls took, by what was still in a buffer. In C a failed write returns fewer, so the caller has to check it: `errno` says why, [**dp\_wfm\_writer\_error()**](wfm__writer__core_8h.md#function-dp_wfm_writer_error) what there is of the capture. The failure is final: no later call takes a sample.
 
 
 

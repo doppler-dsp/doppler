@@ -4,6 +4,12 @@
  * Uses tmpfile() (seekable) so the BLUE data_size patch-on-close is exercised.
  * Host is little-endian (x86), matching the writer's assumption.
  */
+#include <errno.h>
+#ifndef _WIN32
+#include <signal.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
+#endif
 #include "doppler/wfm_writer/wfm_writer_core.h"
 #include "dp_test.h"
 
@@ -45,7 +51,14 @@ test_close_reports_a_failed_flush (void)
       float _Complex x[16];
       for (size_t i = 0; i < 16; i++)
         x[i] = 0.5f + 0.25f * (float _Complex)I;
+      DP_CHECK (dp_wfm_writer_error (w) == NULL);
       dp_wfm_writer_write (w, x, 16);
+      DP_CHECK_MSG (dp_wfm_writer_flush (w) != 0 && errno != 0,
+                    "flush says why");
+      errno = 0;
+      DP_CHECK_MSG (dp_wfm_writer_write (w, x, 16) == 0 && errno != 0,
+                    "nothing is taken after a failure, and it says why");
+      DP_CHECK (dp_wfm_writer_error (w) != NULL);
       /* The caller owns `ro`, so close() fflush()es rather than fclose()ing --
          either way a stream that cannot be written must not report success. */
       DP_REQUIRE_MSG (dp_wfm_writer_close (w) != 0,
@@ -496,10 +509,180 @@ test_untested_accessors_and_headroom (void)
   return 0;
 }
 
+#ifndef _WIN32
+/* ── a full disk ──────────────────────────────────────────────────────────
+   A limit on a file's size stands in for it: the write that meets it lands in
+   part and then fails, as on a full disk, and lifting it is room again. */
+static void
+room_for (rlim_t bytes)
+{
+  struct rlimit r;
+  (void)getrlimit (RLIMIT_FSIZE, &r);
+  r.rlim_cur = bytes;
+  (void)setrlimit (RLIMIT_FSIZE, &r);
+}
+
+static long
+size_of (const char *path)
+{
+  struct stat sb;
+  return stat (path, &sb) == 0 ? (long)sb.st_size : -1;
+}
+
+/* A stream that held something before the writer came: the file's length is
+   not this capture's, so no number is given.
+
+   Sabotage: samples_in_file() without `from0` -> red. */
+static int
+behind_old_bytes_case (void)
+{
+  static const char old[50000];
+  static float _Complex x[1000];
+  FILE *fp = fopen ("behind.bin", "wb");
+  DP_REQUIRE (fp != NULL);
+  DP_CHECK (fwrite (old, 1, sizeof old, fp) == sizeof old);
+  fclose (fp);
+  fp = fopen ("behind.bin", "ab");
+  DP_REQUIRE (fp != NULL);
+  dp_wfm_writer_state_t *w
+      = dp_wfm_writer_open (fp, DP_WFM_FT_RAW, 0, 0, 1e6, 0, 0, 0.0);
+  DP_REQUIRE (w != NULL);
+  room_for (60003);
+  size_t n = 1000;
+  for (int i = 0; i < 100 && n == 1000; i++)
+    n = dp_wfm_writer_write (w, x, 1000);
+  const char *said = dp_wfm_writer_error (w);
+  DP_CHECK (n < 1000 && said != NULL);
+  DP_CHECK_MSG (said && !strpbrk (said, "0123456789"), said ? said : "");
+  (void)dp_wfm_writer_close (w);
+  (void)fclose (fp);
+  room_for (RLIM_INFINITY);
+  (void)remove ("behind.bin");
+  return 0;
+}
+
+/* Nothing of a capture that ran into a full disk says more than the file
+   holds: not the header, not the reader. It stays readable, close() fails for
+   the first reason, and no later write is taken, with room or without.
+
+   Sabotage: no fault() -> the counts red; write() going on after it -> the
+   calls after the first short one red; no drop_half_a_line() -> the CSV's last
+   line red. */
+static int
+full_disk_case (dp_wfm_filetype_t ft, size_t block, int room_again)
+{
+  static const char *const name[]
+      = { "full.bin", "full.csv", "full.blue", "full.sigmf-data" };
+  static const char *const meta[]
+      = { "full.bin.sigmf-meta", "full.csv.sigmf-meta", "full.blue.sigmf-meta",
+          "full.sigmf-meta" };
+  enum
+  {
+    LIMIT = 100003, /* ends inside a sample */
+    HEAD  = 512
+  };
+  static float _Complex x[1000];
+  printf ("-- %s, blocks of %zu%s\n", name[ft], block,
+          room_again ? ", room again" : "");
+  for (size_t i = 0; i < 1000; i++)
+    x[i] = 0.5f;
+  (void)remove (meta[ft]);
+  dp_wfm_writer_state_t *w
+      = dp_wfm_writer_create (name[ft], 1e6, ft, 0, 0, 0.0, 0, 0.0, 0.0, true);
+  DP_REQUIRE (w != NULL);
+  room_for (LIMIT);
+  size_t took = 0, n = block;
+  for (int i = 0; i < 2000 && n == block; i++)
+    took += n = dp_wfm_writer_write (w, x, block);
+  DP_CHECK_MSG (n < block && errno == EFBIG, "the write that fails says why");
+  char said[96] = "";
+  DP_CHECK (dp_wfm_writer_error (w) != NULL);
+  (void)snprintf (said, sizeof said, "%s",
+                  dp_wfm_writer_error (w) ? dp_wfm_writer_error (w) : "");
+  if (room_again)
+    room_for (RLIM_INFINITY);
+  errno = 0;
+  DP_CHECK_MSG (dp_wfm_writer_write (w, x, block) == 0 && errno == EFBIG,
+                "nothing is taken after it");
+  errno = 0;
+  DP_CHECK (dp_wfm_writer_flush (w) != 0 && errno == EFBIG);
+  errno = 0;
+  DP_CHECK (dp_wfm_writer_close (w) != 0 && errno == EFBIG);
+  room_for (RLIM_INFINITY);
+
+  const long   size = size_of (name[ft]);
+  const size_t head = ft == DP_WFM_FT_BLUE ? HEAD : 0;
+  DP_CHECK_MSG (size > LIMIT - 8192 && (room_again || size <= LIMIT),
+                "the file is as full as it gets");
+  DP_CHECK_MSG ((size_of (meta[ft]) > 0) == (ft != DP_WFM_FT_BLUE),
+                "the sidecar is there");
+  const size_t held = ((size_t)size - head) / sizeof *x;
+  size_t       told = 0;
+  const char  *num  = strpbrk (said, "0123456789");
+  printf ("   %s\n", said);
+  if (ft == DP_WFM_FT_CSV)
+    {
+      /* Every line is this one, so a cut one shows in the length. */
+      const long line = (long)strlen ("0.500000000,0.500000000\n");
+      DP_CHECK_MSG (num == NULL, "lines are not counted");
+      DP_CHECK_MSG (LIMIT % line != 0, "the limit cuts a line");
+      DP_CHECK_MSG (size % line == 0, "the file ends with a whole line");
+    }
+  else
+    DP_CHECK_MSG (num && sscanf (num, "%zu", &told) == 1 && told == held
+                      && took >= held,
+                  "the sentence has the number in the file");
+  if (ft == DP_WFM_FT_BLUE)
+    {
+      double data_size = -1.0;
+      FILE  *f         = fopen (name[ft], "rb");
+      DP_REQUIRE (f != NULL);
+      DP_CHECK (fseek (f, 40, SEEK_SET) == 0
+                && fread (&data_size, 8, 1, f) == 1);
+      fclose (f);
+      printf ("   took %zu, in the file %zu, in the header %.1f\n", took, held,
+              data_size / 8.0);
+      DP_CHECK (data_size == (double)(held * sizeof *x));
+    }
+  (void)remove (name[ft]);
+  (void)remove (meta[ft]);
+  return 0;
+}
+#endif
+
 int
 main (void)
 {
   uint8_t bytes[1024];
+
+  /* A create that refuses says why, and not with an older call's reason. */
+  errno = ENOENT;
+  DP_CHECK (dp_wfm_writer_create ("dp_wr_bad.raw", 1e6, DP_WFM_FT_SIGMF, 0, 0,
+                                  0.0, 0, 0.0, 0.0, true)
+                == NULL
+            && errno == EINVAL);
+  errno = ENOENT;
+  DP_CHECK (dp_wfm_writer_create ("dp_wr_bad.raw", 1e6, DP_WFM_FT_RAW, 99, 0,
+                                  0.0, 0, 0.0, 0.0, true)
+                == NULL
+            && errno == EINVAL);
+  errno = 0;
+  DP_CHECK (dp_wfm_writer_create ("dp_wr_none/x.raw", 1e6, DP_WFM_FT_RAW, 0, 0,
+                                  0.0, 0, 0.0, 0.0, true)
+                == NULL
+            && errno == ENOENT);
+  remove ("dp_wr_bad.raw");
+
+#ifndef _WIN32
+  (void)signal (SIGXFSZ, SIG_IGN);
+  for (int ft = DP_WFM_FT_RAW; ft <= DP_WFM_FT_SIGMF; ft++)
+    for (int again = 0; again < 2; again++)
+      {
+        (void)full_disk_case ((dp_wfm_filetype_t)ft, 100, again);
+        (void)full_disk_case ((dp_wfm_filetype_t)ft, 1000, again);
+      }
+  (void)behind_old_bytes_case ();
+#endif
 
   /* ── raw cf32 LE: interleaved float I/Q, host order ── */
   {
@@ -1036,8 +1219,5 @@ main (void)
     return 1;
   if (test_untested_accessors_and_headroom ())
     return 1;
-  printf (
-      "test_wfm_writer: OK (raw/endian/csv/blue + sigmf + sidecar + clip + "
-      "headroom)\n");
-  return 0;
+  DP_TEST_END ("test_wfm_writer_core");
 }

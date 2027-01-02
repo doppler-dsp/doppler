@@ -310,6 +310,78 @@ _uses_broker = {
 }
 
 
+#: A publisher whose server has stopped reading, and what it still does in a
+#: `finally` after the press. Another thread has filled the socket by then.
+_FINALLY = (
+    _BEFORE
+    + """
+import threading
+p = Publisher(via, CF32)
+x = np.ones(4096, np.complex64)
+def fill():
+    try:
+        while True: p.send(x)
+    except RuntimeError: pass
+relay.stall()
+try:
+    with p:
+        try:
+            FILLED
+            print("WAITING", flush=True)
+            while True: PRESSED
+        finally:
+            for call in CALLS:
+                try: call()
+                except KeyboardInterrupt: pass
+except KeyboardInterrupt:
+    print("KeyboardInterrupt", time.time(), flush=True)
+"""
+)
+
+
+@pytest.mark.parametrize(
+    "calls",
+    [
+        # The buffer takes some, where the frame before them did not fit.
+        "lambda: [p.send_eos() for _ in range(999)]",
+        "lambda: p.flush(timeout_ms=30_000)",
+        "lambda: p.drain(timeout_ms=30_000)",
+        "lambda: [p.send_eos() for _ in range(999)], p.flush, p.drain",
+    ],
+    ids=["send_eos", "flush", "drain", "all three"],
+)
+@pytest.mark.parametrize("pressed_in", ["send", "python"])
+def test_one_press_ends_the_finally_too(calls, pressed_in, endpoint, tmp_path):
+    """The press is over when the `finally` begins: no flag, no signal. What
+    it calls gets one second for the whole connection."""
+    filled, pressed_at = {
+        "send": ("", "p.send(x)"),
+        "python": (
+            "threading.Thread(target=fill).start()",
+            "time.sleep(0.01)",
+        ),
+    }[pressed_in]
+    code = _FINALLY.replace("CALLS", f"[{calls}]")
+    code = code.replace("FILLED", filled).replace("PRESSED", pressed_at)
+    said, pressed = press_ctrl_c(code, endpoint, str(tmp_path), after=1.0)
+    match = re.search(r"^KeyboardInterrupt (\S+)$", said, re.M)
+    assert match, said or "it returned"
+    took = float(match[1]) - pressed
+    stopped_after(took)
+    if "," in calls:
+        assert took < 3, "a second for each, not one for all"
+
+
+def test_close_warns_of_a_flush_that_the_press_ended(endpoint, tmp_path):
+    """nats.c is still at it, so this close is not the last and cannot tell."""
+    code = _BEFORE + "p = Publisher(via, CF32); relay.stall(); p.send(x)"
+    code += _WAIT.replace("CALL", "p.flush(timeout_ms=30_000)")
+    code += "p.close()\n"
+    said, _ = press_ctrl_c(code, endpoint, str(tmp_path))
+    assert said.startswith("KeyboardInterrupt"), said
+    assert "has not confirmed everything" in said, said
+
+
 #: The press ends a send on a slow link, and the program goes on.
 _CAUGHT = (
     _BEFORE

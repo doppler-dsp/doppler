@@ -552,7 +552,9 @@ extern "C"
    *         connection has broken since the server's last answer with
    *         something on its way, which may be lost, DP_ERR_INTERRUPTED at
    *         a stop, DP_ERR_INVALID for a NULL context. With a stop already
-   *         pending it still tries, for 1 s at most.
+   *         pending it still tries, for 1 s at most, and so it does in a
+   *         Python program that Ctrl+C is ending. A send, a flush, a drain and
+   *         the destroy have that second together.
    */
   DP_NODISCARD
   int dp_pub_flush (dp_pub_t *ctx, int timeout_ms);
@@ -570,6 +572,11 @@ extern "C"
    * reversed and refuses sends once it reaches its publish-flushing
    * phase, so an EOS issued after one may simply not go. The ordered
    * shutdown is: stop producing, send EOS, drain, destroy.
+   *
+   * **With a server that has stopped reading it waits for room, as a send
+   * does.** A stop that is still set gives the whole ending 1 s: see
+   * dp_pub_flush(). After dp_resume(), a second stop is what ends a
+   * dp_pub_send_eos() that cannot get out, and the drain ends at its limit.
    *
    * **What it does NOT promise.** PUB/SUB is at-most-once (§9), so this
    * frame can be dropped like any other: it turns the common case from
@@ -1413,9 +1420,10 @@ extern "C"
    * Python 3.11 on, after a handler of your own that calls `sys.exit()`, and
    * on another thread. There the wait lasts as long as data is moving, and a
    * second press ends it, or a third where the main thread is in that other
-   * one's `join()`. The context is freed all the same. Those two answers mean
-   * "not confirmed", not "lost": everything may have arrived, or the end of it
-   * may be gone.
+   * one's `join()`. A flush or a drain that was given up is not waited for
+   * again: then this is @ref DP_ERR_TIMEOUT at once. The context is freed all the same. Those two
+   * answers mean "not confirmed", not "lost": everything may have arrived, or
+   * the end of it may be gone.
    *
    * Whether data is moving is the operating system's answer: what the other
    * end of the connection has not confirmed shrinks. A system that does not

@@ -1407,13 +1407,19 @@ nats_put (struct dp_ctx *ctx, const char *subj, const char *reply,
             }
           (void)nats_wait_writable (fd, (int)slice);
         }
-      else if (++tries < 1000) /* a write that the socket takes is short */
-        {
-          dp_thread_yield ();
-          continue;
-        }
       else
-        dp_thread_sleep_us (1000);
+        {
+          /* A write that the socket takes is over in a few turns, and a send
+             that meets one is not to ask Python: its first slice begins here.
+             But a turn lasts as long as the other work on this CPU, so no
+             number of them goes by before the stop is asked about. */
+          if (!asked && !grace)
+            asked = dp_mono_ns ();
+          if (++tries < 1000)
+            dp_thread_yield ();
+          else
+            dp_thread_sleep_us (1000);
+        }
       const uint64_t now = dp_mono_ns ();
       if (now - asked < (uint64_t)dp_wait_slice_ms () * 1000000u)
         continue;

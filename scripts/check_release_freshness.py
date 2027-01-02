@@ -70,7 +70,7 @@ THREADS_PATHS = (
     "CMakeLists.txt",
 )
 
-#: The run the threads guide publishes for every release: the first machine of
+#: The run the threads guide publishes for a release: the first machine of
 #: docs/guide/threads-measurements/record.py. Its stamp names the commit.
 THREADS_RECORD = "docs/guide/threads-measurements/native-x86.json"
 
@@ -237,34 +237,25 @@ def _ok(*args: str, cwd: pathlib.Path) -> bool:
     )
 
 
-def threads_record_problems(
-    stamp: str, last: str, cwd: pathlib.Path
-) -> list[str]:
+def threads_record_problems(stamp: str, cwd: pathlib.Path) -> list[str]:
     """Why a threads record measured at *stamp* does not describe this release.
 
     Returns one line per failed condition, each naming it by letter, and an
-    empty list when the record is fresh. The check fires on EVERY tag, unlike
-    ``stale_benchmarks``, on purpose: the requirement is that the threads
-    numbers are measured every release, so a record can never be carried
-    forward by the absence of a diff. The three conditions, all required:
+    empty list when the record is fresh. A record is carried from release to
+    release for as long as the code it measured is the code being released:
+    the run takes over an hour of an idle machine, and unchanged code gives it
+    nothing to say. The two conditions, both required:
 
     (a) *stamp* is a commit in HEAD's history. ``run_stamp`` stamps the commit
         it ran at, so a stamp elsewhere means the record came from another
         branch.
-    (b) *last* is an ancestor of *stamp*, or equal to it. This is the
-        measured-every-release condition: a record stamped two releases ago
-        passes (c) whenever nothing moved, and only (b) refuses it. With no
-        tag yet (*last* is empty) (b) is vacuous.
-    (c) No path in ``THREADS_PATHS`` changed between *stamp* and HEAD, by
+    (b) No path in ``THREADS_PATHS`` changed between *stamp* and HEAD, by
         ``code_changed``'s comment-only filter. The record files themselves
         are not in that list, so re-recording cannot trip it.
 
-    Ancestry alone would be wrong here: ``run_stamp`` stamps HEAD before the
-    record is committed, so on a release one commit past the tag the stamp can
-    equal the tag. That case passes, because the release commit moved no
-    threads path. A threads path that did move fails (c), which is the case
-    the gate exists for.
-
+    A change the rod never runs, such as a flag for another platform in the
+    root CMakeLists.txt, still fails (b): the gate cannot tell. It is waived
+    in writing, with that reason.
     """
     problems: list[str] = []
     if not stamp or not _ok(
@@ -274,24 +265,19 @@ def threads_record_problems(
             "(a) the record's stamp is not a commit in HEAD's history"
         )
         return problems
-    if last and not _ok("merge-base", "--is-ancestor", last, stamp, cwd=cwd):
-        problems.append(
-            f"(b) the record was measured before the last tag {last}, so it "
-            "is not from this release's window"
-        )
     out = _git(
         "diff", "--name-only", f"{stamp}..HEAD", "--", *THREADS_PATHS, cwd=cwd
     )
     moved = [p for p in out.splitlines() if p and code_changed(p, stamp, cwd)]
     if moved:
         problems.append(
-            "(c) code the threads rod exercises moved after it was measured: "
+            "(b) code the threads rod exercises moved after it was measured: "
             + ", ".join(moved)
         )
     if problems:
         problems.append(
-            "  fix: run `make threads-record` on the bench machine, commit "
-            "the record, then tag"
+            "  fix: run `make threads-record` on the bench machine and commit "
+            "the record, or waive it if the rod runs none of that change"
         )
     return problems
 
@@ -469,7 +455,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     stamp = threads_stamp(cwd)
-    old = [] if stamp is None else threads_record_problems(stamp, ref, cwd)
+    old = [] if stamp is None else threads_record_problems(stamp, cwd)
     if old and ("threads", "record") in declared:
         used.add(("threads", "record"))
         reason = declared["threads", "record"]

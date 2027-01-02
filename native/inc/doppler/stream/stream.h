@@ -876,12 +876,16 @@ extern "C"
    * @brief Send raw bytes as a request.
    *
    * The Requester keeps a copy until the reply is there or the next send
-   * replaces it: see dp_req_recv().
+   * replaces it: see dp_req_recv(). Requests may be sent ahead once a Replier
+   * runs. While nobody replies, only one can wait: the next send sends
+   * nothing and returns DP_ERR_NO_REPLIER, until the first one's answer is
+   * there or a receive gave it up.
    *
    * @param ctx  Requester context.
    * @param data Pointer to payload bytes.
    * @param size Byte count.
    * @return DP_OK on success, negative error code on failure;
+   *         DP_ERR_NO_REPLIER, with nothing sent, as above;
    *         DP_ERR_TOO_LARGE, with nothing sent, when @p size is
    *         above INT_MAX, the most one NATS message can carry. It
    *         is refused before narrowing to nats.c's int length,
@@ -909,7 +913,8 @@ extern "C"
    * send again after it.
    *
    * After a receive that waited and got no answer, a new send throws away
-   * the answers to everything sent before it. Without that, each answer is
+   * the answers to everything sent before it. So it does after a send that
+   * failed once its request was out. Without that, each answer is
    * handed out in the order of the requests, also when several were sent
    * ahead. A program that sends at a steady pace polls with a limit of 0,
    * which gives nothing up, or takes a limit longer than an answer takes: a

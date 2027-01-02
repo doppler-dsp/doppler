@@ -1186,6 +1186,46 @@ late_refusal_case (int interrupt)
   return 0;
 }
 
+/* A send that is interrupted after its request went out has failed: the next
+   one is no request behind it, though nobody replies.
+
+   Sabotage: a send that failed gives nothing up -> red. */
+static int
+failed_send_case (void)
+{
+  relay_t r;
+  char    ep[160], via[200];
+  DP_REQUIRE (relay_start (&r) == 0);
+  (void)snprintf (ep, sizeof ep, "%s", dp_nats_endpoint ("failed"));
+  (void)snprintf (via, sizeof via, "%s", relay_endpoint (&r, ep));
+  dp_req_t *req = dp_req_create (via);
+  DP_REQUIRE (req != NULL);
+  atomic_store (&r.hold, 1);
+  call_t c;
+  DP_REQUIRE (call_start (&c, req, "first") == 0);
+  dp_thread_sleep_us (300000);
+  dp_stream_interrupt ();
+  dp_thread_join (c.thread);
+  dp_stream_resume ();
+  DP_CHECK (c.rc == DP_ERR_INTERRUPTED);
+  atomic_store (&r.hold, 0);
+
+  DP_CHECK (dp_req_send (req, "second", 7) == DP_OK);
+  DP_CHECK (dp_req_send (req, "third", 6) == DP_ERR_NO_REPLIER);
+  dp_rep_t *rep = dp_rep_create (ep);
+  DP_REQUIRE (rep != NULL);
+  dp_req_set_timeout (req, 5000);
+  DP_REQUIRE (call_start (&c, req, NULL) == 0);
+  DP_CHECK (times_asked (rep, "second") == 1);
+  DP_CHECK (dp_rep_send (rep, "yes", 4) == DP_OK);
+  dp_thread_join (c.thread);
+  DP_CHECK (c.rc == DP_OK);
+  (void)dp_rep_destroy (rep);
+  (void)dp_req_destroy (req);
+  relay_stop (&r);
+  return 0;
+}
+
 /* The limit is the limit, also when the server is late to answer, and the
    reason is still that nobody replies. The best of a few tries, for a busy
    machine adds to any of them.
@@ -1272,6 +1312,13 @@ closed_under_case (int gone, int sends)
       = dp_req_create (relay_endpoint (&r, dp_nats_endpoint ("under")));
   DP_REQUIRE (req != NULL);
   DP_REQUIRE (dp_req_send (req, "ping", 5) == DP_OK);
+  if (sends) /* a second one goes out only if the first is given up */
+    {
+      dp_msg_t *m = NULL;
+      size_t    n = 0;
+      dp_req_set_timeout (req, 50);
+      DP_CHECK (dp_req_recv (req, &m, &n) == DP_ERR_TIMEOUT);
+    }
   if (gone)
     relay_stop (&r);
   else
@@ -1480,6 +1527,8 @@ main (int argc, char **argv)
   printf ("-- a refusal that comes after the next request\n");
   (void)late_refusal_case (0);
   (void)late_refusal_case (1);
+  printf ("-- a request after one whose send failed\n");
+  (void)failed_send_case ();
   printf ("-- a limit, and the server is late to answer\n");
   (void)limit_holds_case ();
   printf ("-- the connection drops under a receive that nobody replies to\n");

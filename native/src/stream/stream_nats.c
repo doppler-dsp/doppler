@@ -1545,6 +1545,14 @@ nats_confirm_send (struct dp_ctx *ctx)
   return rc == DP_ERR_TIMEOUT ? DP_ERR_SEND : rc;
 }
 
+/* The number of the request that `m` answers, from its address; 0: none. */
+static uint64_t
+nats_answers (const natsMsg *m)
+{
+  const char *dot = strrchr (m->subject, '.');
+  return dot ? strtoull (dot + 1, NULL, 10) : 0;
+}
+
 /* How long a receive waits before it asks again where nobody replies: a
    Replier that starts has the request within a tenth of a second, which a
    person takes for at once. */
@@ -1591,6 +1599,48 @@ nats_keep (struct dp_ctx *ctx, const void *buf, size_t n)
     ctx->nats.ask_from = ctx->nats.asked + 1;
   ctx->nats.ask_given_up = 0;
   return DP_OK;
+}
+
+/* Whether the server has said that nobody took the last request: the receive
+   has read that, or it is still in the inbox. Nothing is taken from there. */
+static int
+nats_ask_is_refused (struct dp_ctx *ctx)
+{
+  if (ctx->nats.ask_refused)
+    return 1;
+  natsSubscription *sub  = (natsSubscription *)ctx->nats.sub;
+  int               none = 0;
+  natsMutex_Lock (sub->mu);
+  for (natsMsg *m = sub->ownDispatcher.queue.head; m && !none; m = m->next)
+    none = nats_answers (m) == ctx->nats.asked && natsMsg_IsNoResponders (m);
+  natsMutex_Unlock (sub->mu);
+  return none;
+}
+
+/* Whether the next request may go out. Not behind one that nobody has and that
+   no receive gave up: a Replier that starts would have this one first, and the
+   answers would come in that order. Once the server has read a request, its
+   refusal is in the inbox, and a send waits for that before it returns. So
+   it is waited for here only if a receive asked again and then ended. */
+static int
+nats_may_ask (struct dp_ctx *ctx)
+{
+  if (!ctx->nats.ask_open || ctx->nats.ask_given_up)
+    return DP_OK;
+  if (!ctx->nats.ask_refused && !ctx->nats.ask_sure)
+    {
+      const int rc       = nats_confirm_send (ctx);
+      ctx->nats.ask_sure = rc == DP_OK;
+      if (rc != DP_OK)
+        return rc;
+    }
+  if (!nats_ask_is_refused (ctx))
+    return DP_OK;
+  char text[sizeof ctx->last_error];
+  (void)snprintf (text, sizeof text, "nobody replies on %s/%s", ctx->nats.url,
+                  ctx->nats.base);
+  nats_set_error (ctx, text);
+  return DP_ERR_NO_REPLIER;
 }
 
 /* What a publish that nothing confirms returns. */
@@ -1644,6 +1694,8 @@ nats_publish (struct dp_ctx *ctx, const char *typestr, const void *buf,
         break;
       }
     case DP_ROLE_REQ:
+      if ((stopped = nats_may_ask (ctx)) != DP_OK)
+        return stopped;
       if (nats_keep (ctx, buf, len) != DP_OK)
         return DP_ERR_MEMORY;
       s = nats_ask (ctx, -1, &stopped);
@@ -1651,6 +1703,8 @@ nats_publish (struct dp_ctx *ctx, const char *typestr, const void *buf,
         {
           const int rc       = nats_confirm_send (ctx);
           ctx->nats.ask_sure = rc == DP_OK;
+          if (rc != DP_OK) /* the caller has an error: nothing to wait for */
+            ctx->nats.ask_given_up = 1;
           return rc;
         }
       break;
@@ -2067,10 +2121,7 @@ nats_next_reply (natsSubscription *sub, natsMsg **out, int64_t ms,
          && s != NATS_TIMEOUT)
     s = natsCondition_AbsoluteTimedWait (sub->ownDispatcher.cond, sub->mu, by);
   if (sub->ownDispatcher.queue.head)
-    {
-      const char *dot = strrchr (sub->ownDispatcher.queue.head->subject, '.');
-      *to             = dot ? strtoull (dot + 1, NULL, 10) : 0;
-    }
+    *to = nats_answers (sub->ownDispatcher.queue.head);
   const int none = s == NATS_TIMEOUT && !sub->ownDispatcher.queue.head;
   natsMutex_Unlock (sub->mu);
   return none ? NATS_TIMEOUT : natsSubscription_NextMsg (out, sub, 0);

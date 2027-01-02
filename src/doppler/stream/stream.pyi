@@ -1239,11 +1239,11 @@ class Requester:
     ) -> None:
         """Publish a request frame with this Requester's reply-to inbox.
 
-        Use strictly alternating with :meth:`recv` (send, recv, send,
-        recv, ...) — sending again before consuming the previous reply
-        works mechanically but leaves an unread message in the inbox
-        for the next :meth:`recv` to pick up, which will desync the
-        request/reply pairing.
+        Requests may be sent ahead once a :class:`Replier` runs, and
+        :meth:`recv` gives their answers in the order they were sent.
+        While nobody replies, one request can wait: the next ``send()``
+        sends nothing and raises, until the first one's answer is there
+        or a :meth:`recv` gave it up.
 
         Parameters
         ----------
@@ -1270,6 +1270,7 @@ class Requester:
             If ``samples`` is not C-contiguous.
         RuntimeError
             If the publish fails (e.g. the broker connection dropped).
+            If nobody replies and the request before still waits.
 
         Examples
         --------

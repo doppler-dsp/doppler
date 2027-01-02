@@ -873,6 +873,24 @@ def test_a_late_answer_is_not_the_next_ones():
         assert [told() for _ in range(8)] == list(range(8))
 
 
+def test_one_request_waits_for_a_replier():
+    """Nobody replies: the next one is refused, and the first is answered."""
+    ep = _unique_endpoint()
+    x = np.arange(4, dtype=np.complex128)
+    with Requester(ep, CF64) as req, ThreadPoolExecutor(1) as aside:
+        req.send(x)
+        for _ in range(2):
+            with pytest.raises(RuntimeError, match="receive its answer first"):
+                req.send(-x)
+        with Replier(ep, CF64) as rep:
+            reply = aside.submit(req.recv, 10000)
+            rep.send(rep.recv(timeout_ms=5000)[0])
+            np.testing.assert_array_equal(reply.result(timeout=10)[0], x)
+            req.send(-x)
+            rep.send(rep.recv(timeout_ms=5000)[0])
+            np.testing.assert_array_equal(req.recv(timeout_ms=5000)[0], -x)
+
+
 def test_close_ends_a_request_nobody_replies_to():
     with ThreadPoolExecutor(1) as aside:
         req = Requester(_unique_endpoint(), CF64)

@@ -623,6 +623,9 @@ dp_strerror (int err)
       return "Interrupted by dp_stream_interrupt";
     case DP_ERR_CLOSED:
       return "Context is draining or closed";
+    case DP_ERR_NO_REPLIER:
+      return "Not sent: the request before still waits, receive its answer "
+             "first";
     case DP_ERR_EOF:
       return "End of stream: the sender has finished";
     default:

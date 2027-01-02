@@ -31,8 +31,9 @@ streaming layer (below):
 | `DP_ERR_CLOSED`      | `−9`  | Context draining or closed — a state, not a transport failure                                 |
 | `DP_ERR_EOF`         | `−10` | Producer finished, no more data ever — distinct from `DP_ERR_TIMEOUT` ("not yet")             |
 | `DP_ERR_UNSUPPORTED` | `−11` | This object's flavor does not serve the call — distinct from `DP_ERR_INVALID`, a bad argument |
+| `DP_ERR_NO_REPLIER`  | `−12` | A request was not sent: nobody replies yet, and the one before it still waits                 |
 
-All twelve are `#define`s in one place, `clib_common.h` — `stream.h` doesn't
+All thirteen are `#define`s in one place, `clib_common.h` — `stream.h` doesn't
 define its own codes, it just includes this header, so a value never means
 two things in one TU.
 
@@ -183,7 +184,7 @@ ______________________________________________________________________
 
 ## Where the constants live
 
-All twelve codes are defined once in `native/inc/doppler/clib_common.h`, which every
+All thirteen codes are defined once in `native/inc/doppler/clib_common.h`, which every
 `_core.c`/`_core.h` includes transitively. `native/inc/doppler/stream/stream.h`
 includes `clib_common.h` for the same codes rather than defining its own —
 one scheme everywhere. The DSP algorithm layer only ever returns

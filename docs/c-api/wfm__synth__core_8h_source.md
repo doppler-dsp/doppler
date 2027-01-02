@@ -118,6 +118,7 @@ typedef struct {
     size_t n_bits;  
     size_t bit_idx; 
     int bit_mod;    
+    int noise_bps;  
     float _Complex * symbols; 
     size_t n_symbols;         
     size_t sym_read_idx;      
@@ -625,7 +626,7 @@ void dp_wfm_synth_set_cur_im(dp_wfm_synth_state_t *state, float val);
  * bits are config restored by create, but a PULLED frame is state: with a
  * refill the blob carries it and nests the refill's own sub-blob. */
 #define DP_WFM_SYNTH_STATE_MAGIC DP_FOURCC ('W','F','M','S')
-#define DP_WFM_SYNTH_STATE_VERSION 8u
+#define DP_WFM_SYNTH_STATE_VERSION 9u
 size_t dp_wfm_synth_state_bytes (const dp_wfm_synth_state_t *state);
 void dp_wfm_synth_get_state (const dp_wfm_synth_state_t *state, void *blob);
 int dp_wfm_synth_set_state (dp_wfm_synth_state_t *state, const void *blob);

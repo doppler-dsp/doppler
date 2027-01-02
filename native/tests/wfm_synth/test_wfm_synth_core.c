@@ -1254,6 +1254,66 @@ main (void)
       DP_CHECK (dp_wfm_synth_bps (t) == (t == DP_WFM_SYNTH_QPSK ? 2 : 1));
   }
 
+  /* ── Eb/N0 on a bits synth follows the modulation set_bits names (#4326)
+   *
+   * create() cannot know it, so the noise it places is for one bit a symbol.
+   * At 10 dB and 8 samples a symbol the noise power is 8 / (10 * bits a
+   * symbol): 0.8, 0.4 for QPSK and 0.266667 for 8PSK. Es/N0 stays at 0.8
+   * for every modulation. Literals, as above. */
+  {
+    static const uint8_t pat[6]  = { 1, 0, 1, 1, 0, 0 };
+    static const double  want[4] = { 0.8, 0.8, 0.4, 0.8 / 3.0 };
+    for (int mode = 2; mode <= 3; mode++)
+      {
+        dp_wfm_synth_state_t *s = dp_wfm_synth_create (
+            DP_WFM_SYNTH_BITS, 1.0, 0.0, 10.0, mode, 1, 8, 7, 0, 0, 0.0);
+        DP_CHECK (s != NULL);
+        /* Down as well as up: each pattern replaces the one before it. */
+        static const int order[6] = { 2, 3, 1, 2, 0, 2 };
+        for (size_t k = 0; s && k < 6; k++)
+          {
+            const int m = order[k];
+            DP_CHECK (dp_wfm_synth_set_bits (s, pat, 6, m) == 0);
+            const double a = dp_awgn_get_amplitude (s->awgn);
+            DP_CHECK_NEAR (2.0 * a * a, mode == 2 ? want[m] : 0.8, 1e-6);
+          }
+        dp_wfm_synth_destroy (s);
+      }
+    /* A synth made as QPSK already has the noise of two bits a symbol;
+       turned into a bits synth, its first pattern must not count them
+       again. */
+    dp_wfm_synth_state_t *q = dp_wfm_synth_create (
+        DP_WFM_SYNTH_QPSK, 1.0, 0.0, 10.0, 2, 1, 8, 7, 0, 0, 0.0);
+    DP_CHECK (q && dp_wfm_synth_set_wtype (q, DP_WFM_SYNTH_BITS) == DP_OK);
+    if (q)
+      for (int m = 2; m >= 1; m--)
+        {
+          DP_CHECK (dp_wfm_synth_set_bits (q, pat, 6, m) == 0);
+          const double a = dp_awgn_get_amplitude (q->awgn);
+          DP_CHECK_NEAR (2.0 * a * a, want[m], 1e-6);
+        }
+    dp_wfm_synth_destroy (q);
+    /* The blob carries the noise level, so it goes only into a synth with
+       the modulation the level was placed for. */
+    dp_wfm_synth_state_t *w[2];
+    for (int k = 0; k < 2; k++)
+      {
+        w[k] = dp_wfm_synth_create (DP_WFM_SYNTH_BITS, 1.0, 0.0, 10.0, 2, 1, 8,
+                                    7, 0, 0, 0.0);
+        DP_CHECK (w[k] && dp_wfm_synth_set_bits (w[k], pat, 6, k + 1) == 0);
+      }
+    void *blob = malloc (dp_wfm_synth_state_bytes (w[0]));
+    DP_CHECK (blob != NULL);
+    dp_wfm_synth_get_state (w[0], blob);
+    DP_CHECK (dp_wfm_synth_set_state (w[0], blob) == DP_OK);
+    DP_CHECK (dp_wfm_synth_set_state (w[1], blob) == DP_ERR_INVALID);
+    DP_CHECK_NEAR (2.0 * pow (dp_awgn_get_amplitude (w[1]->awgn), 2), 0.4,
+                   1e-6);
+    free (blob);
+    dp_wfm_synth_destroy (w[0]);
+    dp_wfm_synth_destroy (w[1]);
+  }
+
   /* ── §B  create()'s `auto` resolves DSSS to fs, and that is DELIBERATE ────
    *
    * The generator and the composer resolve `auto` DIFFERENTLY for dsss: the

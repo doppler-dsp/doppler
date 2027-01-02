@@ -163,7 +163,7 @@ _Synth component API._ [More...](#detailed-description)
 | define  | [**DP\_WFM\_SYNTH\_FS\_DEFAULT**](wfm__synth__core_8h.md#define-dp_wfm_synth_fs_default)  `1.0`<br> |
 | define  | [**DP\_WFM\_SYNTH\_SNR\_CLEAN**](wfm__synth__core_8h.md#define-dp_wfm_synth_snr_clean)  `100.0`<br> |
 | define  | [**DP\_WFM\_SYNTH\_STATE\_MAGIC**](wfm__synth__core_8h.md#define-dp_wfm_synth_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('W','F','M','S')`<br> |
-| define  | [**DP\_WFM\_SYNTH\_STATE\_VERSION**](wfm__synth__core_8h.md#define-dp_wfm_synth_state_version)  `8u`<br> |
+| define  | [**DP\_WFM\_SYNTH\_STATE\_VERSION**](wfm__synth__core_8h.md#define-dp_wfm_synth_state_version)  `9u`<br> |
 
 ## Detailed Description
 
@@ -616,7 +616,7 @@ JM_FORCEINLINE int dp_wfm_synth_bps (
 
 
 
-QPSK carries two, everything else one. DSSS is one because its payload is BPSK, which is what makes `ebno == esno` for a DSSS source.
+QPSK carries two, everything else one. DSSS is one because its payload is BPSK, which is what makes `ebno == esno` for a DSSS source. For DP\_WFM\_SYNTH\_BITS the type alone cannot say: the modulation arrives with the pattern, and [**dp\_wfm\_synth\_set\_bits()**](wfm__synth__core_8h.md#function-dp_wfm_synth_set_bits) applies it.
 
 
 
@@ -1385,6 +1385,9 @@ int dp_wfm_synth_set_bits (
 
 
 Copies `n` bits (each 0/1) into the synth; `modulation` is the bits per symbol, mapping them to symbols (0=none → 0/1 amplitude, 1=bpsk → ±1, 2=qpsk, 3=8psk: each symbol's bits read MSB-first as a Gray label into `dp_mpsk_constellation()`, see `dp_wfm_synth_bit_symbol`). The pattern is oversampled by the create-time `sps` and sent ONCE: one pass is `n * sps` samples (`n / modulation * sps` for a PSK), and the output is silent after it (doppler#1718 deleted the cycle; a payload that goes on is a data source, dp\_wfm\_synth\_set\_refill). Replaces any previous pattern; resets the read position. Safe to call repeatedly.
+
+
+On a synth created with `snr_mode` 2 (Eb/N0) the noise follows `modulation:` at one Eb/N0, QPSK has twice the Es/N0 of BPSK, and 8PSK three times.
 
 
 
@@ -2464,7 +2467,7 @@ Magic of a synth state blob's envelope ("WFMS").
 ### define DP\_WFM\_SYNTH\_STATE\_VERSION 
 
 ```C++
-#define DP_WFM_SYNTH_STATE_VERSION `8u`
+#define DP_WFM_SYNTH_STATE_VERSION `9u`
 ```
 
 
@@ -2472,7 +2475,7 @@ Magic of a synth state blob's envelope ("WFMS").
 Layout version of the synth state blob; any other version is refused.
 
 
-v2: + continuous-DSSS chip/symbol clocks; v3: + data\_ended, the pulled frame and the refill's sub-blob (doppler#1681); v4: the embedded AWGN blob is v2, which carries its seed and amplitude, so the synth blob grew (#2084). A v3 blob is refused by its version (a clean one has the same length, so the version alone refuses it; a noisy one is also refused by its length). v5: + the DSSS window (code\_only\_symbols, frame\_symbols), dp\_wfm\_synth\_set\_dsss\_window's value (#2022); a v4 blob is shorter, so its length refuses it as well as its version. v6: + wtype, the first payload word, set\_wtype's value (#2095); a v5 blob is shorter, so its length refuses it as well as its version. v7: + frames\_done, refused and n\_out (the frame length), and a presence byte for the frame renderer's triplet with its sub-blob (a v6 blob is shorter, so its length refuses it as well as its version). v8: + the tail carried into the frame in play, n\_overlap samples (dp\_wfm\_synth\_attach\_frames\_overlap): a blob from another overlap has another length, which refuses it (a v7 blob refuses by its version, and by its length when it had an overlap, which v7 could not). 
+v2: + continuous-DSSS chip/symbol clocks; v3: + data\_ended, the pulled frame and the refill's sub-blob (doppler#1681); v4: the embedded AWGN blob is v2, which carries its seed and amplitude, so the synth blob grew (#2084). A v3 blob is refused by its version (a clean one has the same length, so the version alone refuses it; a noisy one is also refused by its length). v5: + the DSSS window (code\_only\_symbols, frame\_symbols), dp\_wfm\_synth\_set\_dsss\_window's value (#2022); a v4 blob is shorter, so its length refuses it as well as its version. v6: + wtype, the first payload word, set\_wtype's value (#2095); a v5 blob is shorter, so its length refuses it as well as its version. v7: + frames\_done, refused and n\_out (the frame length), and a presence byte for the frame renderer's triplet with its sub-blob (a v6 blob is shorter, so its length refuses it as well as its version). v8: + the tail carried into the frame in play, n\_overlap samples (dp\_wfm\_synth\_attach\_frames\_overlap): a blob from another overlap has another length, which refuses it (a v7 blob refuses by its version, and by its length when it had an overlap, which v7 could not). v9: + the modulation of a bits synth, a reject key: the noise level in the blob was placed for it (#4326). A v8 blob is shorter, so its length refuses it as well as its version. 
 
 
         

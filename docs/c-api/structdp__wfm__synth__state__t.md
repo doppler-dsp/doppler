@@ -69,6 +69,7 @@ _Synth state: one streaming waveform source._ [More...](#detailed-description)
 |  size\_t | [**n\_overlap**](#variable-n_overlap)  <br> |
 |  size\_t | [**n\_symbols**](#variable-n_symbols)  <br> |
 |  uint64\_t | [**next\_edge**](#variable-next_edge)  <br> |
+|  int | [**noise\_bps**](#variable-noise_bps)  <br> |
 |  int | [**nsps**](#variable-nsps)  <br> |
 |  [**dp\_pn\_state\_t**](structdp__pn__state__t.md) \* | [**pn**](#variable-pn)  <br> |
 |  uint8\_t | [**primed**](#variable-primed)  <br> |
@@ -692,6 +693,23 @@ uint64_t dp_wfm_synth_state_t::next_edge;
 
 
 derived: first chip of symbol sym\_idx + 1 (dp\_wfm\_dsss\_cont\_edge); not serialized  set\_state recomputes it from sym\_idx 
+
+
+        
+
+<hr>
+
+
+
+### variable noise\_bps 
+
+```C++
+int dp_wfm_synth_state_t::noise_bps;
+```
+
+
+
+config: the SNR was given as Eb/N0, and the noise is placed for this many bits per symbol (set\_bits moves it with the modulation); 0 = given any other way 
 
 
         

@@ -21,6 +21,7 @@ from doppler.wfm import (
     PlanFromBlob,
     PlanFromFile,
     Segment,
+    Synth,
     prepare,
     qpsk,
     tone,
@@ -1080,4 +1081,64 @@ def test_a_code_only_window_plans_like_compose() -> None:
     np.testing.assert_array_equal(plan.at(6.0, plan.anchor_seed), ref)
     np.testing.assert_array_equal(
         PlanFromBlob(plan.save()).render(), plan.render()
+    )
+
+
+@pytest.mark.parametrize(
+    ("modulation", "mode", "noise"),
+    [
+        ("bpsk", "esno", 0.8),
+        ("bpsk", "ebno", 0.8),
+        ("qpsk", "esno", 0.8),
+        ("qpsk", "ebno", 0.4),
+    ],
+)
+def test_ebno_counts_the_bits_of_a_bits_source(
+    modulation: str, mode: str, noise: float
+) -> None:
+    """Eb/N0 of user bits means the same alone, mixed and in a Plan (#4326).
+
+    At 10 dB and 8 samples a symbol the noise power is 8 / 10 for one bit a
+    symbol and half that for QPSK's two. The noise is the difference from
+    the same scene without any, so no receiver is involved.
+    """
+    n = 160_000
+    n_bits = n // 8 * (2 if modulation == "qpsk" else 1)
+    data = np.random.default_rng(1).integers(0, 2, n_bits, dtype=np.uint8)
+
+    def source(snr: float) -> Synth:
+        return Synth(
+            type="bits",
+            data=data,
+            modulation=modulation,
+            snr=snr,
+            snr_mode=mode,
+            sps=8,
+            seed=7,
+        )
+
+    def single(snr: float) -> Composer:
+        return Composer(Segment.sum(source(snr)))
+
+    def mixed(snr: float) -> Composer:
+        other = tone(freq=0.3, seed=3, level=-20.0)
+        return Composer(Segment.sum(source(snr), other, num_samples=n))
+
+    def power(x: np.ndarray) -> float:
+        return float(np.mean(np.abs(x) ** 2))
+
+    # The estimate's own spread is 1 / sqrt(n), 0.25 %; a missing bit is 100 %.
+    clean = mixed(100.0).compose()
+    got = {
+        "alone": power(source(10.0).steps(n) - source(100.0).steps(n)),
+        "mixed": power(mixed(10.0).compose() - clean),
+        "mixed plan": power(prepare(mixed(3.0)).at(10.0, 7) - clean),
+        "single plan": power(
+            prepare(single(3.0)).at(10.0, 7) - source(100.0).steps(n)
+        ),
+    }
+    for where, value in got.items():
+        assert value == pytest.approx(noise, rel=0.02), where
+    np.testing.assert_array_equal(
+        prepare(single(10.0)).render(), single(10.0).compose()
     )

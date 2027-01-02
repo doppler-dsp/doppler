@@ -118,7 +118,12 @@ def _csv(path: Path, header: str, rows: list[list[float]]) -> None:
 
 
 def synth(
-    wtype: str, span: int = 4096, once: bool = False, **kw
+    wtype: str,
+    span: int = 4096,
+    once: bool = False,
+    modulation: int = 1,
+    symbols: int = RUN_SYMBOLS,
+    **kw,
 ) -> _SynthEngine:
     """One engine, with the attachments its type needs.
 
@@ -133,6 +138,10 @@ def synth(
         Give `bits` the bare `BIT_PATTERN`, sent once and then silent,
         instead of the pattern tiled to `RUN_SYMBOLS`. Ignored by the other
         types.
+    modulation : int, default 1
+        Bits per symbol of the `bits` pattern. Ignored by the other types.
+    symbols : int, default `RUN_SYMBOLS`
+        Symbols the `bits` pattern is tiled to. Ignored by the other types.
     **kw
         Overrides for the create arguments.
 
@@ -158,7 +167,10 @@ def synth(
         s.set_chirp_span(span)
     elif wtype == "bits":
         s.set_bits(
-            BIT_PATTERN if once else np.resize(BIT_PATTERN, RUN_SYMBOLS), 1
+            BIT_PATTERN
+            if once
+            else np.resize(BIT_PATTERN, symbols * modulation),
+            modulation,
         )
     elif wtype == "symbols":
         s.set_symbols(SYMBOL_STREAM)
@@ -429,12 +441,22 @@ def measure_snr(d: Data) -> None:
         ("qpsk", "esno", 4, 2),
         ("qpsk", "ebno", 4, 2),
         ("qpsk", "esno", 8, 2),
+        ("bits", "esno", 8, 2),
+        ("bits", "ebno", 8, 1),
+        ("bits", "ebno", 8, 2),
+        ("bits", "ebno", 8, 3),
     ]
     for t, mode, sps, bps in cases:
         for snr in SNR_SWEEP:
-            y = synth(t, snr=snr, snr_mode=mode, sps=sps, pn_length=11).steps(
-                SNR_N
-            )
+            y = synth(
+                t,
+                modulation=bps,
+                symbols=SNR_N // sps,
+                snr=snr,
+                snr_mode=mode,
+                sps=sps,
+                pn_length=11,
+            ).steps(SNR_N)
             got = power(y)
             fsdb = snr - 10 * np.log10(sps)
             if mode == "ebno":
@@ -444,7 +466,8 @@ def measure_snr(d: Data) -> None:
             want = 1.0 + 10 ** (-fsdb / 10.0)
             rel = abs(got - want) / want
             worst = max(worst, rel)
-            rows.append([t, mode, sps, snr, got, want, rel])
+            name = f"bits, {bps} a symbol" if t == "bits" else t
+            rows.append([name, mode, sps, snr, got, want, rel])
             d.snr_rows.append([float(sps), snr, got, want, rel])
     d.snr_worst_rel = float(worst)
     R.table(

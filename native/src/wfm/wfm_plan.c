@@ -833,7 +833,7 @@ resolve_segment_noise (wfm_plan_segment_t *ps, const dp_wfm_segment_t *g)
           {
             ps->explicit_floor = 0;
             ps->anchor_level   = g->sources[j].level;
-            ps->anchor_type    = g->sources[j].type;
+            ps->anchor_type    = dp__wfm_source_snr_type (&g->sources[j]);
             ps->anchor_mode    = g->sources[j].snr_mode;
             ps->anchor_sps     = g->sources[j].sps;
             ps->anchor_sf      = g->sources[j].data_code.len;

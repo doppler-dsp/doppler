@@ -135,4 +135,16 @@ void dp_wfm_draw_source (const dp_wfm_source_t *src, unsigned epoch,
                          size_t inst, size_t seg, size_t k,
                          wfm_src_draw_t *out);
 
+/** The type whose symbol a source's SNR refers to: its own, except that a
+ * `bits` source carrying QPSK, with its SNR given as Eb/N0, answers
+ * DP_WFM_SYNTH_QPSK. dp_wfm_snr_over_fs() takes the bits per symbol from the
+ * type, and BITS alone does not say them.
+ *
+ * Asked wherever noise is placed from a source: for its own synth, for a
+ * segment's shared floor, and for the Plan's.
+ *
+ * @param src  The source.
+ * @return A DP_WFM_SYNTH_* type for dp_wfm_snr_over_fs(). */
+int dp__wfm_source_snr_type (const dp_wfm_source_t *src);
+
 #endif /* WFM_DRAW_H */

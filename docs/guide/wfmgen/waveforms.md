@@ -614,7 +614,7 @@ all**, so a clean waveform pays no noise cost. Lower `--snr` to add noise; the
 signal stays at unit average power, so the per-axis noise σ is
 `σ = sqrt(1 / (2·10^(snr_fs/10)))`, where Es/No and Eb/No are first converted to
 an over-`fs` SNR using `10·log10(sps)` (and, for Eb/No, the bits/symbol: 1 for
-BPSK/PN, 2 for QPSK). (`--type noise` always generates AWGN.) Likewise
+BPSK/PN, 2 for QPSK, and for `--type bits` what `--modulation` says). (`--type noise` always generates AWGN.) Likewise
 **`--freq 0` skips the LO** — the carrier is a constant 1 — so a clean baseband
 waveform is pure signal generation.
 

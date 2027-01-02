@@ -89,7 +89,9 @@ enum
  * @brief Bits carried by one symbol of @p type — the `bps` an Eb/No needs.
  *
  * QPSK carries two, everything else one. DSSS is one because its payload is
- * BPSK, which is what makes `ebno == esno` for a DSSS source.
+ * BPSK, which is what makes `ebno == esno` for a DSSS source. For
+ * DP_WFM_SYNTH_BITS the type alone cannot say: the modulation arrives with the
+ * pattern, and dp_wfm_synth_set_bits() applies it.
  *
  * @param type  Waveform type, one of the DP_WFM_SYNTH_* values.
  * @return 2 for DP_WFM_SYNTH_QPSK, 1 for every other type (including an
@@ -296,6 +298,9 @@ typedef struct {
                          n_bits (never wraps) */
     int bit_mod;    /**< config: bits per symbol for the pattern: 0 = 0/1
                          amplitude line, 1 = BPSK, 2 = QPSK, 3 = 8PSK */
+    int noise_bps;  /**< config: the SNR was given as Eb/N0, and the noise is
+                         placed for this many bits per symbol (set_bits moves
+                         it with the modulation); 0 = given any other way */
     float _Complex * symbols; /**< config: type=symbols stream, owned */
     size_t n_symbols;         /**< config: length of `symbols` */
     size_t sym_read_idx;      /**< running: read cursor into `symbols`;
@@ -862,6 +867,10 @@ void dp_wfm_synth_set_chirp_span(dp_wfm_synth_state_t *state, size_t span);
  * it (doppler#1718 deleted the cycle; a payload that goes on is a data
  * source, dp_wfm_synth_set_refill). Replaces any previous pattern; resets
  * the read position. Safe to call repeatedly.
+ *
+ * On a synth created with `snr_mode` 2 (Eb/N0) the noise follows
+ * @p modulation: at one Eb/N0, QPSK has twice the Es/N0 of BPSK, and 8PSK
+ * three times.
  *
  * @param state  Must be non-NULL.
  * @param bits   Array of @p n bytes, each 0 or 1.
@@ -1828,8 +1837,11 @@ void dp_wfm_synth_set_cur_im(dp_wfm_synth_state_t *state, float val);
    the tail carried into the frame in play, n_overlap samples
    (dp_wfm_synth_attach_frames_overlap): a blob from another overlap has
    another length, which refuses it (a v7 blob refuses by its version, and
-   by its length when it had an overlap, which v7 could not). */
-#define DP_WFM_SYNTH_STATE_VERSION 8u
+   by its length when it had an overlap, which v7 could not). v9: + the
+   modulation of a bits synth, a reject key: the noise level in the blob was
+   placed for it (#4326). A v8 blob is shorter, so its length refuses it as
+   well as its version. */
+#define DP_WFM_SYNTH_STATE_VERSION 9u
 /**
  * @brief Size of this synth's serialized state blob.
  *

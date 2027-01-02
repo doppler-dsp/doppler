@@ -59,6 +59,7 @@ on:
     paths:
       - 'native/**'
       - 'CMakeLists.txt'
+      - 'cmake/**'
       - '.github/workflows/windows.yml'
   workflow_dispatch:
 

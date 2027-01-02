@@ -134,10 +134,10 @@ def test_a_code_job_failure_on_docs_only_is_still_red() -> None:
 
 # A push whose tree its PR passed: lint and drift may skip too, and only then.
 def _run_push(
-    tested: str | None, results: dict[str, str], src: str = "false"
+    tested: str | None, results: dict[str, str], event: str = "push"
 ) -> subprocess.CompletedProcess[str]:
     needs = {job: {"result": r, "outputs": {}} for job, r in results.items()}
-    outputs = {"src": src}
+    outputs = {"src": "false"}
     if tested is not None:
         outputs["tested"] = tested
     needs["changes"] = {"result": "success", "outputs": outputs}
@@ -146,6 +146,7 @@ def _run_push(
         "NEEDS": json.dumps(needs),
         "SKIPPABLE": SKIPPABLE,
         "TREE_TESTED": "lint",
+        "EVENT": event,
     }
     return subprocess.run(
         [sys.executable, str(SCRIPT)], env=env, capture_output=True, text=True
@@ -162,6 +163,14 @@ def test_a_bump_may_not_skip_lint() -> None:
     """A release PR: src=false, but nothing has passed this tree yet."""
     for tested in (None, "", "false"):
         r = _run_push(tested, {"python": "skipped", "lint": "skipped"})
+        assert r.returncode == 1, r.stdout
+        assert "lint was skipped" in r.stdout
+
+
+def test_only_a_push_may_skip_lint() -> None:
+    """A PR that breaks `changes` must not skip the lint that says so."""
+    for event in ("pull_request", "schedule", "workflow_dispatch", ""):
+        r = _run_push("true", {"python": "skipped", "lint": "skipped"}, event)
         assert r.returncode == 1, r.stdout
         assert "lint was skipped" in r.stdout
 

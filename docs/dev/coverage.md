@@ -84,9 +84,18 @@ environment-gated (`stream_nats.c` needs the broker).
 
 ## CI
 
-The `coverage (C + Python + Rust)` job (`.github/workflows/ci.yml`) runs
-`make coverage` on every PR (with a NATS broker so the `nats://` path counts),
-uploads the HTML + `lcov` as the `coverage-report` artifact (+ a `TOTAL` line in
+Every PR runs the same target in three parts
+(`.github/workflows/ci.yml`), because one machine took 58 to 90 minutes for
+it:
+
+| Part                            | Job                              | Does                                                |
+| ------------------------------- | -------------------------------- | --------------------------------------------------- |
+| `make coverage COV_PART=c`      | `coverage suite (C)`             | the CTest suite, with a NATS broker                 |
+| `make coverage COV_PART=python` | `coverage suite (Python + Rust)` | pytest and the Rust tests, with a NATS broker       |
+| `make coverage COV_PART=report` | `coverage (C + Python + Rust)`   | merges both profiles into the one report, and gates |
+
+Each part builds the whole instrumented tree, since `llvm-cov` reads the
+binaries as well as the profiles. The report job uploads the HTML + `lcov` as the `coverage-report` artifact (+ a `TOTAL` line in
 the job summary), and then **gates** the PR:
 
 ```sh

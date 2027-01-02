@@ -1754,14 +1754,76 @@ jobs:
   # added/changed C lines must be >= 90% covered (it's in ci-passed needs). Pure
   # .py/.rs diffs carry no C coverage data and aren't counted.
   # ------------------------------------------------------------------
-  coverage:
-    # Docs cannot break this: skipped when code=false; see `changes`.
+  # The suites on a machine each, and the report after both: in one job they
+  # took 58 to 90 minutes, which every PR waited for. COV_PARTS in the
+  # Makefile names the parts; test_coverage_parts.py holds these legs to it.
+  coverage-suites:
     # Docs cannot break this: skipped when code=false; see `changes`.
     if: needs.changes.outputs.code == 'true'
     needs: [pin, changes]
+    name: coverage suite (${{ matrix.part.label }})
+    runs-on: ubuntu-latest
+    # A cut for a hang, not a target: hosted machines differ by half.
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: c, label: C }
+          - { name: python, label: Python + Rust }
+    container:
+      image: ${{ needs.pin.outputs.image_2404 }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+    - uses: ./.github/actions/ccache
+      with:
+        key: coverage
+
+    - name: Install uv + Python + package deps
+      uses: ./.github/actions/setup-uv
+      with:
+        python-version: '3.13'
+        sync: --group dev
+
+    - name: Start NATS JetStream broker (covers the nats:// stream path)
+      # The stream suite's nats:// tests self-skip when 127.0.0.1:4222 is
+      # unreachable; start a JetStream broker so stream_nats.c is exercised.
+      run: make nats-up
+
+    - name: Coverage suite (clang source-based)
+      run: make coverage COV_PART=${{ matrix.part.name }}
+
+    - name: Compiler-cache statistics
+      # In the log on purpose: a cache that stops hitting has no symptom
+      # other than builds slowly getting longer.
+      run: make ccache-stats
+    - name: Stop NATS broker
+      if: always()
+      run: make nats-down
+
+    - name: Hand the profile to the report
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      with:
+        name: coverage-part-${{ matrix.part.name }}
+        # The junit and the list are the C leg's: which tests skipped there.
+        path: |
+          build-cov/${{ matrix.part.name }}.profdata
+          build-cov/ctest-junit.xml
+          build-cov/ctest-tests.json
+        if-no-files-found: error
+
+  coverage:
+    # Docs cannot break this: skipped when code=false; see `changes`.
+    if: needs.changes.outputs.code == 'true'
+    needs: [pin, changes, coverage-suites]
     name: coverage (C + Python + Rust)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     # clang, llvm-profdata/llvm-cov, cargo and the profile runtime all come
     # from the image -- libclang-rt from bootstrap.toml's clang-rt group,
     # whose apt cmd derives the per-release package name.
@@ -1787,12 +1849,14 @@ jobs:
         python-version: '3.13'
         sync: --group dev
 
-    - name: Start NATS JetStream broker (covers the nats:// stream path)
-      # The stream suite's nats:// tests self-skip when 127.0.0.1:4222 is
-      # unreachable; start a JetStream broker so stream_nats.c is exercised.
-      run: make nats-up
+    - name: Take both suites' profiles
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      with:
+        pattern: coverage-part-*
+        path: build-cov
+        merge-multiple: true
 
-    - name: Coverage (clang source-based; C ∪ Python ∪ Rust)
+    - name: Coverage report (C ∪ Python ∪ Rust)
       # `shell: bash` for the `-o pipefail` it carries. The default shell is
       # `bash -e`, where a pipeline's status is the LAST command's -- so `make
       # coverage | tee` reported tee's 0 and this step went green over a recipe
@@ -1802,15 +1866,12 @@ jobs:
       # did not exist. Same shape as the leading `-` this branch removed from
       # pytest, one layer out: the exit code was produced and then discarded.
       shell: bash
-      run: make coverage | tee coverage.txt
+      run: make coverage COV_PART=report | tee coverage.txt
 
     - name: Compiler-cache statistics
       # In the log on purpose: a cache that stops hitting has no symptom
       # other than builds slowly getting longer.
       run: make ccache-stats
-    - name: Stop NATS broker
-      if: always()
-      run: make nats-down
 
     - name: Patch-coverage gate (changed C lines must be >= 90%)
       # diff-cover fails the job (→ blocks ci-passed) when a PR's added/changed
@@ -1869,6 +1930,7 @@ jobs:
       - linux-packages
       - pre-commit
       - manifest-drift
+      - coverage-suites
       - coverage
       - sanitizers
       - warnings
@@ -1895,5 +1957,5 @@ jobs:
             bootstrap-winget
             build-and-test-windows-arm64 build-and-test-macos
             glibc-228 doxygen sweep-validators docker linux-packages
-            sanitizers coverage warnings
+            sanitizers coverage-suites coverage warnings
         run: python3 scripts/ci_passed.py

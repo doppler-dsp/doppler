@@ -234,6 +234,9 @@ def press_ctrl_c_at(
         def take_the_terminal() -> None:
             os.setsid()
             fcntl.ioctl(slave, termios.TIOCSCTTY, 0)
+            # A run in the background of a script ignores it, and so would
+            # everything that it starts.
+            signal.signal(signal.SIGINT, signal.SIG_DFL)
 
         how = {"stdin": slave, "preexec_fn": take_the_terminal}
     child = subprocess.Popen(
@@ -288,6 +291,11 @@ def press_ctrl_c_at(
         reader.join(limit)
         return "".join(said), pressed, status
     finally:
+        # With all that it started: one that stayed would hold the pipe, and
+        # close() would wait for it.
+        if sys.platform != "win32":
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(child.pid, signal.SIGKILL)
         child.kill()
         child.wait()
         reader.join(limit)

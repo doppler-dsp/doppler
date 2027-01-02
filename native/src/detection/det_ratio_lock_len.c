@@ -1,3 +1,4 @@
+#include "det_ratio_private.h"
 #include "doppler/clib_common.h"
 #include "doppler/detection/detection_core.h"
 
@@ -7,20 +8,18 @@ dp_det_ratio_lock_len (double gamma, double phase_var, double pfa, double pd,
 {
   if (!(max_threshold > 0.0))
     return 0;
-  /* 0 here is an argument out of range, or no block that detects. */
-  int hi = dp_det_ratio_block_len (gamma, phase_var, pfa, pd, max_n);
-  if (hi == 0 || dp_det_ratio_threshold (pfa, hi) <= max_threshold)
-    return hi;
-  /* The threshold falls as the block grows: double, then bisect. */
-  int lo = hi; /* its threshold is too high */
-  do
+  /* The least block whose threshold is allowed comes first: the threshold is
+     far cheaper than the probability, and rules the shorter blocks out. It
+     falls as the block grows: double, then bisect. A NaN, from a pfa out of
+     range, is never allowed. */
+  int lo = 1, hi = 2;
+  while (!(dp_det_ratio_threshold (pfa, hi) <= max_threshold))
     {
       if (hi >= max_n)
         return 0;
       lo = hi;
       hi = hi > max_n / 2 ? max_n : 2 * hi;
     }
-  while (dp_det_ratio_threshold (pfa, hi) > max_threshold);
   while (hi - lo > 1)
     {
       const int mid = lo + (hi - lo) / 2;
@@ -29,5 +28,5 @@ dp_det_ratio_lock_len (double gamma, double phase_var, double pfa, double pd,
       else
         lo = mid;
     }
-  return hi;
+  return dp__det_ratio_len_from (hi, gamma, phase_var, pfa, pd, max_n);
 }

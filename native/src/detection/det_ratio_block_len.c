@@ -1,28 +1,32 @@
+#include "det_ratio_private.h"
 #include "doppler/clib_common.h"
 #include "doppler/detection/detection_core.h"
 #include <math.h>
 
 int
-dp_det_ratio_block_len (double gamma, double phase_var, double pfa, double pd,
-                        int max_n)
+dp__det_ratio_len_from (int n0, double gamma, double phase_var, double pfa,
+                        double pd, int max_n)
 {
   if (!(isfinite (gamma) && gamma > 0.0)
       || !(isfinite (phase_var) && phase_var >= 0.0)
-      || !(pfa > 0.0 && pfa < 1.0) || !(pd > 0.0 && pd < 1.0) || max_n < 2)
+      || !(pfa > 0.0 && pfa < 1.0) || !(pd > 0.0 && pd < 1.0) || n0 < 1
+      || max_n < n0)
     return 0;
   /* The probability rises with n (the threshold falls toward 0 and the
-     block's spread with it): double to a length that reaches pd, then
-     bisect for the least. */
+     block's spread with it): go up in steps that double to a length that
+     reaches pd, then bisect for the least. n0 is often the answer or near
+     it, and each probability is a quadrature. */
   /* A NaN (outside dp_det_ratio_pd()'s domain) reaches nothing: written
      as !(>=) so it never reads as reached. */
-  int hi = 2;
-  while (!(dp_det_ratio_pd (hi, pfa, gamma, phase_var) >= pd))
+  int lo = n0 - 1, hi = n0;
+  for (int step = 1; !(dp_det_ratio_pd (hi, pfa, gamma, phase_var) >= pd);)
     {
       if (hi >= max_n)
         return 0;
-      hi = hi > max_n / 2 ? max_n : 2 * hi;
+      lo = hi;
+      hi = step > max_n - hi ? max_n : hi + step;
+      step *= step > max_n / 2 ? 1 : 2;
     }
-  int lo = hi / 2 < 2 ? 1 : hi / 2; /* lo fails (or is below 2) */
   while (hi - lo > 1)
     {
       const int mid = lo + (hi - lo) / 2;
@@ -32,4 +36,11 @@ dp_det_ratio_block_len (double gamma, double phase_var, double pfa, double pd,
         lo = mid;
     }
   return hi;
+}
+
+int
+dp_det_ratio_block_len (double gamma, double phase_var, double pfa, double pd,
+                        int max_n)
+{
+  return dp__det_ratio_len_from (2, gamma, phase_var, pfa, pd, max_n);
 }

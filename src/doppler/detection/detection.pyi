@@ -1658,11 +1658,18 @@ def det_ratio_pd(n: int, pfa: float, gamma: float, phase_var: float) -> float:
 
     The frequency step is scaled to the integrand's oscillation, `w = |E W|
     / sd(W)` a unit of the scaled axis (about `sqrt(n gamma / 2)`), at 32
-    points a period and never under 1,500 panel pairs. Two regions:
+    points a period and never under 400 panel pairs. The axis ends at 40,
+    or where a bound on what is left is under 1e-16. Two regions:
 
     - **w up to about 9.8e3** (at most 10^6 panel pairs; at n 2, gamma up
-      to about 10^7.95): the quadrature's value, exact to its rounding.
-      Near the top of this region one call takes about 0.13 s, so
+      to about 10^7.95): the quadrature's value, within 5e-9 from n 34 on,
+      at a jitter up to 0.5 rad^2. A shorter block's integrand has not died
+      away at 40, and jitter makes it longer. Without jitter the value is
+      off by up to 1e-10 at n 13, 2e-7 at n 8, 2.3e-5 at n 5, 1e-3 at n 3
+      and 0.06 at n 1 (worst at a small pfa); with it, by up to 2.5e-5 at n
+      13 and 4.3e-4 at n 8
+      ([#4341](https://github.com/doppler-dsp/doppler/issues/4341)). Near
+      the top of this region one call takes about 0.13 s, so
       det_ratio_block_len()'s few dozen calls take seconds there, against
       microseconds at a lock's design point.
     - **Past it**: the limit, 1 when `E W > 0` and 0 when it is below, not

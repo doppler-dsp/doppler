@@ -249,16 +249,17 @@ DP_THREAD_FN (work_main, arg)
   DP_THREAD_RETURN;
 }
 
-/* Until the work has ended (0), or has stood still for BLOCKED_MS (1). */
+/* Until the work has ended (0), or has begun and then stood still for
+   BLOCKED_MS (1). `done` counts its calls that have returned. */
 static int
-work_blocked (work_t *w)
+work_blocked (const atomic_int *done, const atomic_int *ended)
 {
-  int      last  = -1;
+  int      last  = 0;
   uint64_t since = dp_mono_ns ();
-  while (!atomic_load (&w->ended))
+  while (!atomic_load (ended))
     {
-      const int now = atomic_load (&w->done);
-      if (now != last)
+      const int now = atomic_load (done);
+      if (now != last || now == 0)
         {
           last  = now;
           since = dp_mono_ns ();
@@ -305,7 +306,7 @@ destroy_when_full (relay_t *r, work_t *w, dp_pub_t *ctx, int want_blocked)
     return -1;
   if (dp_thread_create (&worker, work_main, w) != 0)
     return -1;
-  const int blocked = work_blocked (w);
+  const int blocked = work_blocked (&w->done, &w->ended);
   const int done    = atomic_load (&w->done);
   printf ("   %d of %d calls returned, %s\n", done, w->n,
           blocked ? "the next is blocked" : "none is in flight");
@@ -470,6 +471,7 @@ typedef struct
   int        refused;     /* sends that answered anything else  */
   char      *was_refused; /* and which they were */
   uint32_t   gap_us;      /* between two sends                  */
+  atomic_int done;        /* sends that have returned           */
   atomic_int ended;
 } sender_t;
 
@@ -493,6 +495,7 @@ DP_THREAD_FN (sender_main, arg)
           f->refused++;
           f->was_refused[id] = 1;
         }
+      atomic_store (&f->done, id + 1);
       if (f->gap_us)
         dp_thread_sleep_us (f->gap_us);
     }
@@ -575,8 +578,13 @@ frames_case (trouble_t trouble, int n)
   DP_REQUIRE (dp_thread_create (&flusher, flush_main, &f) == 0);
   if (trouble == STOP)
     {
-      dp_thread_sleep_us (BLOCKED_MS * 1000);
+      /* Pressed before a send is blocked, the stop would be nobody's, and end
+         every receive of this program. */
+      DP_CHECK_MSG (work_blocked (&f.done, &f.ended), "a send is blocked");
+      const int sent = atomic_load (&f.done);
       dp_interrupt ();
+      while (atomic_load (&f.done) == sent)
+        dp_thread_sleep_us (1000);
       dp_thread_sleep_us (BLOCKED_MS * 1000);
       atomic_store (&r.stalled, 0);
     }
@@ -1299,6 +1307,24 @@ drop_case (void)
   return 0;
 }
 
+/* Give up what `req` has sent, and if the server is `gone`, wait until the
+   client knows. A send on a connection that breaks under it is an error, and
+   does not wait: under load the client is often that late. */
+static void
+give_up (dp_req_t *req, int gone)
+{
+  dp_msg_t *m     = NULL;
+  size_t    n     = 0;
+  int       knows = 0;
+  dp_req_set_timeout (req, 50);
+  for (int i = 0; i < 200 && !knows; i++)
+    {
+      DP_CHECK (dp_req_recv (req, &m, &n) == DP_ERR_TIMEOUT);
+      knows = !gone || strstr (dp_ctx_last_error (req), "is gone") != NULL;
+    }
+  DP_CHECK_MSG (knows, "the client knows that the server is gone");
+}
+
 /* A destroy on another thread ends a receive that waits for a Replier, and a
    send, while the server hangs or is gone.
 
@@ -1312,16 +1338,11 @@ closed_under_case (int gone, int sends)
       = dp_req_create (relay_endpoint (&r, dp_nats_endpoint ("under")));
   DP_REQUIRE (req != NULL);
   DP_REQUIRE (dp_req_send (req, "ping", 5) == DP_OK);
-  if (sends) /* a second one goes out only if the first is given up */
-    {
-      dp_msg_t *m = NULL;
-      size_t    n = 0;
-      dp_req_set_timeout (req, 50);
-      DP_CHECK (dp_req_recv (req, &m, &n) == DP_ERR_TIMEOUT);
-    }
   if (gone)
     relay_stop (&r);
-  else
+  if (sends) /* a second one goes out only if the first is given up */
+    give_up (req, gone);
+  if (!gone)
     relay_stall (&r);
   call_t c;
   DP_REQUIRE (call_start (&c, req, sends ? "pong" : NULL) == 0);

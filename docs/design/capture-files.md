@@ -264,6 +264,14 @@ Two consequences, and both land at `close()`:
 - **`data_size` is patched from the actual count**, which is why
     `total_samples` at open is a *hint* and `0` is fine.
 
+**A write that fails is the end of the capture.** What comes behind a gap would
+be read as the samples that are missing, so nothing is taken after it. stdio may
+still hold bytes that earlier calls reported as written, so the count for the
+header is read from the file's length, not from what the calls took. The writer
+then reads back as a shorter capture, and the first `errno` is the one that
+every later call reports. A CSV file is cut back to its last whole line at the
+close, for the rest of a cut line reads as a number that nobody wrote.
+
 So **a capture that is never closed is incomplete**, and for an attached
 BLUE capture, incomplete in a way that reads as empty rather than as
 short: a killed writer leaves the placeholder `data_size`, and the reader

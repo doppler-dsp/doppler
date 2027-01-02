@@ -41,6 +41,8 @@ dp_wfm_writer_state_t *dp_wfm_writer_open(FILE *fp, dp_wfm_filetype_t ft, int sa
 
 size_t dp_wfm_writer_write(dp_wfm_writer_state_t *state, const float _Complex *x, size_t x_len);
 
+const char *dp_wfm_writer_error(const dp_wfm_writer_state_t *state);
+
 int dp_wfm_writer_add_keyword(dp_wfm_writer_state_t *w, const char *tag, char type,
                           const void *value, size_t count);
 

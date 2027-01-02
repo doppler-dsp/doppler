@@ -11,6 +11,8 @@ no_state = "true"
 no_step = "true"
 class_name = "Writer"
 create_error = "OSError"
+create_errno = true
+create_filename = "path"
 create_error_message = "cannot open the capture for writing: check the path, the directory, and permissions -- and note that file_type=\"sigmf\" requires a path ending in .sigmf-data, since a SigMF capture is a <base>.sigmf-data + <base>.sigmf-meta pair found by name"
 # A writer has nothing coherent to reset -- the samples are on disk and the
 # written count drives the BLUE data_size patch that close() applies. gh-542
@@ -28,11 +30,13 @@ exclusive = "true"
 # swallowing a corrupt capture. `destroy()` stays as an alias for the handle-era
 # spelling.
 [wfm_writer.destroy]
+error_errno = true
+error_filename = "path"
 name = "close"
 aliases = ["destroy"]
 returns = "int"
 error = "OSError"
-error_message = "failed to finalise the capture: the trailing header patch or extended header was not written"
+error_message = "the capture is not complete"
 
 # A write to a named pipe asks the interrupt flag while it waits. The flag is
 # `process_global`: declared, so that this module joins the one flag.
@@ -133,6 +137,12 @@ default = "true"
 
 [[wfm_writer.methods]]
 name = "write"
+# A short write raises: an ignored count lost everything behind a full disk.
+short_count = true
+error = "OSError"
+error_errno = true
+error_filename = "path"
+why_fn = "dp_wfm_writer_error"
 arg_type = "float _Complex[]"
 return_type = "size_t"
 # A write to a named pipe may wait for its reader, so it lets other threads
@@ -163,6 +173,8 @@ return_type = "int"
 # both -- they make opposite claims about the return value). Non-zero raises.
 status_return = true
 error = "OSError"
+error_errno = true
+error_filename = "path"
 # Not nogil: it never waits. A named pipe has nothing buffered to flush.
 nogil = false
 doc = "Make every sample written so far durable and observable to a concurrent reader, without ending the capture. Leaves the file on a sample boundary, which is what lets a follower read it without meeting a partial sample. Raises OSError if this or any earlier write failed; a capture is not finished until close()."

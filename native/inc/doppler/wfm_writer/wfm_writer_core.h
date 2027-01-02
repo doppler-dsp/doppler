@@ -106,10 +106,13 @@ dp_wfm_writer_state_t *dp_wfm_writer_open(FILE *fp, dp_wfm_filetype_t ft, int sa
  * @param x      Samples at unit full scale (±1.0 per axis), times the gain
  *               set by dp_wfm_writer_set_gain() / `headroom`.
  * @param x_len  Number of complex samples in @p x.
- * @return the number of samples that actually landed — equal to what you
- *         passed on success, fewer if the write was short (a full disk, a
- *         quota). A short return is the per-block signal; close() reports the
- *         same failure for the capture as a whole.
+ * @return the number of samples the call took: @p x_len on success. Python
+ *         raises `OSError` when a write failed (a full disk, a quota), with
+ *         the system's reason, the file's name and how many samples the file
+ *         holds; that can be less than the calls took, by what was still in a
+ *         buffer. In C a failed write returns fewer, so the caller has to
+ *         check it: `errno` says why, dp_wfm_writer_error() what there is of
+ *         the capture. The failure is final: no later call takes a sample.
  *
  * @code
  * >>> import pathlib, tempfile
@@ -129,6 +132,25 @@ dp_wfm_writer_state_t *dp_wfm_writer_open(FILE *fp, dp_wfm_filetype_t ft, int sa
  * @endcode
  */
 size_t dp_wfm_writer_write(dp_wfm_writer_state_t *state, const float _Complex *x, size_t x_len);
+
+/**
+ * @brief What a failed write has left of the capture, as a sentence.
+ *
+ * `errno` says why the write failed. This says what is in the file: the number
+ * of whole samples, which close() also puts into a BLUE header. CSV, an output
+ * that is no file, and a stream that was not empty at open() get no number.
+ *
+ * @param state  The writer.
+ * @return the sentence, or NULL as long as no write has failed. It belongs to
+ *         the writer and is valid until close().
+ *
+ * @code
+ * if (dp_wfm_writer_write (w, x, n) < n)
+ *   fprintf (stderr, "cap.blue: %s: %s\n", strerror (errno),
+ *            dp_wfm_writer_error (w));
+ * @endcode
+ */
+const char *dp_wfm_writer_error(const dp_wfm_writer_state_t *state);
 
 /**
  * @brief Attach a BLUE extended-header keyword (a tag/value pair).
@@ -198,9 +220,17 @@ int dp_wfm_writer_annotate(dp_wfm_writer_state_t *state, const dp_wfm_compose_st
  * then writes its SigMF / SigMF-shaped sidecar if it has one.  The writer
  * is freed whatever the status.
  *
+ * After a failed write the capture is finished all the same, as far as the
+ * disk allows: the samples in the file can be read, the BLUE header has their
+ * number, and the sidecar is written without annotations, or not at all if
+ * there is no room for it. Keywords of the extended header are left out. A CSV
+ * file opened by path is cut back to its last whole line; on a stream given to
+ * dp_wfm_writer_open() the last line may be half a one.
+ *
  * @param w  The writer; NULL is a no-op returning 0.
  * @return 0 on success, non-zero on a write/seek error (including any
- *         earlier failed write, or a failed sidecar).
+ *         earlier failed write, or a failed sidecar), with `errno` from the
+ *         first failure.
  */
 int dp_wfm_writer_close(dp_wfm_writer_state_t *w);
 
@@ -546,7 +576,7 @@ int dp_write_blue_header(const char *path, double fs, int sample_type, int endia
  *
  * @param state  The writer.
  * @return 0 on success, -1 for a NULL writer, an earlier write error on the
- *         stream, or a failed fflush().
+ *         stream, or a failed fflush(), with `errno` from the first failure.
  *
  * @code
  * >>> import pathlib, tempfile

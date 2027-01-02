@@ -43,7 +43,13 @@ from typing import TYPE_CHECKING
 import pytest
 
 from doppler.stream import Subscriber
-from doppler.tests._platform import WINDOWS, close_window, ctrl_c, own_console
+from doppler.tests._platform import (
+    WINDOWS,
+    close_window,
+    ctrl_c,
+    own_console,
+    posix_only,
+)
 from doppler.tests._relay import Relay
 from doppler.tests._repo import repo_root
 
@@ -309,6 +315,45 @@ def test_a_full_disk_is_a_failure(length):
     )
     assert run.returncode == 1
     assert "cut short" in run.stderr
+
+
+@posix_only("a full disk is made with RLIMIT_FSIZE")
+def test_a_full_disk_leaves_whole_lines(tmp_path):
+    """Half a line of a CSV file reads as a sample that nobody wrote."""
+    _require_binary()
+    import resource
+
+    def little_room() -> None:
+        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (20_001, 20_001))
+
+    def make(name: str, **how: object) -> tuple[int, bytes]:
+        run = subprocess.run(
+            [
+                str(WFMGEN),
+                "--type",
+                "qpsk",
+                "--count",
+                "5000",
+                "--file-type",
+                "csv",
+                "-o",
+                str(tmp_path / name),
+            ],
+            capture_output=True,
+            timeout=STARTUP_DEADLINE_S,
+            **how,
+        )
+        return run.returncode, (tmp_path / name).read_bytes()
+
+    code, whole = make("whole.csv")
+    assert code == 0
+    assert whole[20_000:20_001] != b"\n", "the limit has to cut a line"
+    code, short = make("short.csv", preexec_fn=little_room)
+    assert code == 1
+    assert len(short) > 15_000
+    assert short.endswith(b"\n")
+    assert whole.startswith(short)
 
 
 @pytest.mark.skipif(WINDOWS, reason="its stdout is not waited for in slices")

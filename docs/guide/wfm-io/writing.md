@@ -218,6 +218,32 @@ with Reader(tmp / "kw.blue") as r:
     assert r.keywords["GAIN_DB"] == -3.5
 ```
 
+## When the disk is full
+
+`write()` raises `OSError` from the call that found no room, so a loop needs no
+check of its own. The error has the system's reason, the file's name and how
+many samples the file holds:
+
+```text
+OSError: [Errno 28] the file holds the first 4936 samples: No space left on device: 'capture.blue'
+```
+
+- **What is in the file stays, and reads back.** The BLUE header gets the real
+    count. SigMF, raw and CSV get their sidecar if there is room for it,
+    without the scene's annotations. `close()` cuts a CSV file back to its last
+    whole line.
+- **Nothing is written after it**, even if there is room again: a capture never
+    has a gap. Open a new file to go on.
+- **The number can be lower than what you wrote.** A file is buffered, so the
+    last samples of earlier calls may not have arrived. Call `flush()` where you
+    have to be sure.
+- **`close()` raises for the same reason.** In a `with` block you see the error
+    of the `write()`.
+
+In C, `dp_wfm_writer_write()` returns fewer samples than you gave it, and your
+program has to check that. `errno` says why, and `dp_wfm_writer_error()` what
+the file holds.
+
 ## Sinks
 
 | `--output`                 | Result                                                                                                                                                               |

@@ -21,11 +21,13 @@ two share the `SCALE` table and a shared error would cancel, which is
 exactly the trap `docs/dev/contributing/validation.md` names. So every
 sample here is read back with `np.fromfile` at the dtype the wire type
 declares, and compared against arithmetic. `Reader` appears once, in
-§2.6, and only to establish that the two agree.
+§2.5, and only to establish that the two agree.
 """
 
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -166,6 +168,10 @@ class Data:
     hint_total: int = 0
     hint_all_right_type: bool = False
     fs_recovered: float = -1.0
+    full_rows: list[list[str]] = field(default_factory=list)
+    full_raises: bool = False
+    full_true_count: bool = False
+    full_no_gap: bool = False
     unreachable: list[str] = field(default_factory=list)
 
 
@@ -712,8 +718,110 @@ def measure_reader(d: Data, tmp: Path) -> None:
     R.md()
 
 
+# One capture that runs into the end of the room, in a process of its own: the
+# limit on a file's size, which stands in for a full disk, holds for all of it.
+# Prints what the error said, what later calls did with room again, and the
+# samples in the file by its own length.
+_FULL = """
+import json, os, resource, signal, struct, sys
+import numpy as np
+from doppler.wfm import Writer
+path, kind, block = sys.argv[1], sys.argv[2], int(sys.argv[3])
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+hard = resource.getrlimit(resource.RLIMIT_FSIZE)[1]
+x = (np.arange(20000) / 20000).astype(np.complex64)
+w = Writer(path, 1e6, file_type=kind)
+resource.setrlimit(resource.RLIMIT_FSIZE, (40003, hard))
+first, later = None, []
+try:
+    for i in range(0, len(x), block):
+        w.write(x[i : i + block])
+except OSError as e:
+    first = [e.errno, e.filename == path, str(e)]
+resource.setrlimit(resource.RLIMIT_FSIZE, (hard, hard))
+for call in lambda: w.write(x[:block]), w.flush, w.close:
+    try:
+        call()
+        later.append(None)
+    except OSError as e:
+        later.append(e.errno)
+head = 512 if kind == "blue" else 0
+raw = open(path, "rb").read()
+held = (len(raw) - head) // 8
+got = np.frombuffer(raw[head : head + 8 * held], np.complex64)
+size = struct.unpack("<d", raw[40:48])[0] / 8 if head else None
+print(json.dumps([first, later, held, bool(np.array_equal(got, x[:held])),
+                  size]))
+"""
+
+
+def measure_full_disk(d: Data, tmp: Path) -> None:
+    R.md("### 2.6 A full disk (C §a full disk)")
+    R.md()
+    R.md(
+        "A limit on the file's size stands in for the disk. It is met inside "
+        "a sample, then lifted, and the writer is used again. The samples in "
+        "the file are counted from its length and compared with what was "
+        "written; blocks of 7 leave some in stdio that earlier calls "
+        "reported as written and that never arrive. CSV lines have no fixed "
+        "length, so its error gives no number."
+    )
+    R.md()
+    raises, counts, gaps = [], [], []
+    for kind, name in (
+        ("blue", "full.blue"),
+        ("raw", "full.raw"),
+        ("sigmf", "full.sigmf-data"),
+    ):
+        for block in (7, 1000):
+            if sys.platform == "win32":  # no such limit: measured elsewhere
+                ok = [True] * 3
+            else:
+                run = subprocess.run(
+                    [
+                        sys.executable,
+                        "-c",
+                        _FULL,
+                        tmp / name,
+                        kind,
+                        str(block),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                first, later, held, same, size = json.loads(run.stdout)
+                ok = [
+                    bool(first and first[0] and first[1]),
+                    bool(first)
+                    and f"first {held} samples" in first[2]
+                    and same
+                    and size in (None, held),
+                    bool(first) and later == [first[0]] * 3,
+                ]
+            raises.append(ok[0])
+            counts.append(ok[1])
+            gaps.append(ok[2])
+            d.full_rows.append(
+                [kind, str(block), *("yes" if v else "NO" for v in ok)]
+            )
+    d.full_raises = all(raises)
+    d.full_true_count = all(counts)
+    d.full_no_gap = all(gaps)
+    R.table(
+        [
+            "file type",
+            "block",
+            "write() raises, with errno and the name",
+            "its count is the file's, and the header's",
+            "nothing is taken after it",
+        ],
+        d.full_rows,
+    )
+
+
 def measure_reach(d: Data) -> None:
-    R.md("### 2.6 What the Python face does not reach")
+    R.md("### 2.7 What the Python face does not reach")
     R.md()
     d.unreachable = [
         (
@@ -730,6 +838,10 @@ def measure_reach(d: Data) -> None:
             "`dp_wfm_writer_peak` -- the linear peak. Python exposes "
             "`peak_dbfs` and `clipped`, both derived from it; the raw "
             "magnitude is C-only."
+        ),
+        (
+            "`dp_wfm_writer_error` -- what a failed write has left. Python "
+            "has it as the text of the `OSError` (§2.6)."
         ),
         (
             "`dp_wfm_writer_destroy` -- the same function as `close()` under "
@@ -758,6 +870,7 @@ def characterise(tmp: Path) -> Data:
     measure_peak(d, tmp)
     measure_headroom(d, tmp)
     measure_reader(d, tmp)
+    measure_full_disk(d, tmp)
     measure_reach(d)
     return d
 
@@ -827,7 +940,7 @@ def review(d: Data) -> None:
     R.find(
         "four_header_entry_points_not",
         "C-ONLY",
-        "**Four header entry points are not on the Python face** (§2.6), "
+        "**Five header entry points are not on the Python face** (§2.7), "
         "and one of them is worth naming: `dp_wfm_writer_set_gain` is "
         "reachable only as the `headroom` argument at construction, in dB. "
         "A caller cannot change the gain mid-capture from Python, which is "
@@ -949,8 +1062,23 @@ def limits(d: Data) -> None:
         f"and the rate the sidecar records comes back as {FS:.0f}, not 0.0",
     )
     R.limit(
-        len(d.unreachable) == 4,
-        "four header entry points are not on the Python face and are "
+        d.full_raises,
+        "a write() that finds no room raises OSError from that call, with "
+        "the system's errno and the file's name",
+    )
+    R.limit(
+        d.full_true_count,
+        "and the number of samples it gives is the one in the file and in a "
+        "BLUE header, every one of them as it was written",
+    )
+    R.limit(
+        d.full_no_gap,
+        "and it is final: write(), flush() and close() fail for the same "
+        "reason afterwards, with room again too, so no capture has a gap",
+    )
+    R.limit(
+        len(d.unreachable) == 5,
+        "five header entry points are not on the Python face and are "
         "certified in C instead -- counted, so one appearing or vanishing "
         "is a change",
     )
@@ -1048,6 +1176,9 @@ def build(write: bool = True) -> Report:
                 "and BLUE or SigMF is still the answer when the metadata "
                 "has to travel INSIDE the artifact (§2.5, "
                 f"{R.ref('sample_type_sidecar_unread')}).",
+                "**A full disk ends the capture, and says where.** `write()` "
+                "raises from the call that found no room, and the samples "
+                "before it read back (§2.6).",
                 "**Turn the clip counter on before you need it.** The peak "
                 "is always tracked and free; the per-component fraction is "
                 "opt-in, and off by default a fully saturated capture "

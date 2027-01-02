@@ -303,28 +303,74 @@ def test_a_failed_capture_propagates_out_of_a_with_block():
 @posix_only(
     "forces a short write with resource.setrlimit(RLIMIT_FSIZE) and SIGXFSZ"
 )
-def test_short_write_is_reported():
-    """`write()` returns the count that landed, independently of close().
+@pytest.mark.parametrize("block", [7, 1 << 16])
+@pytest.mark.parametrize(
+    "file_type, name, holds",
+    [
+        ("blue", "big.blue", (4096 - 512) // 8),
+        ("raw", "big.raw", 4096 // 8),
+        ("sigmf", "big.sigmf-data", 4096 // 8),
+        ("csv", "big.csv", None),
+    ],
+)
+def test_a_full_disk_raises_from_write(file_type, name, holds, block):
+    """The call that finds no room raises, and says what the file holds.
 
-    Two separate signals for a failed capture -- the short count here, and the
-    OSError from close() above -- because a caller streaming blocks wants to
-    know at the block that failed, not only at the end.
+    A loop that ignores the returned count is how everybody writes, and it
+    lost all that came after the full disk (#4322). Blocks of 7 leave samples
+    in stdio that were reported as written and never arrive, so the number in
+    the message is the file's own, and it has to read back.
     """
     out = _run_under_fsize_limit(
-        """
-        w = Writer(p, file_type="blue", sample_type="cf32", fs=1e6)
-        n = w.write(x)
+        f"""
+        import errno
+        import numpy as np
+        from doppler.wfm import Reader
+        p = p.with_name("{name}")
+        w = Writer(p, 1e6, file_type="{file_type}")
         try:
-            w.close()
-        except OSError:
-            pass
-        print(n, len(x))
+            for i in range(0, len(x), {block}):
+                w.write(x[i : i + {block}])
+        except OSError as e:
+            assert e.errno == errno.EFBIG, e
+            assert e.filename == str(p), e.filename
+            print(e)
+        for again in lambda: w.write(x[:7]), w.flush, w.close:
+            try:
+                again()
+            except OSError as e:
+                assert e.errno == errno.EFBIG, e
+            else:
+                print("SWALLOWED")
+        y = Reader(p).read(len(x))
+        assert len(y) == {holds} if {holds} else len(y) > 100, len(y)
+        # Nine decimals in a CSV: a cut number would be far off.
+        assert np.allclose(y, x[: len(y)], rtol=0, atol=1e-8)
         """
     )
     assert out.returncode == 0, out.stderr
-    wrote, asked = (int(v) for v in out.stdout.split())
-    assert wrote < asked, "a refused write must be reported, not swallowed"
-    assert wrote > 0, "the header and the first block should still land"
+    assert "SWALLOWED" not in out.stdout
+    said = f"first {holds} samples" if holds else "output is not complete"
+    assert said in out.stdout
+
+
+@posix_only(
+    "forces a short write with resource.setrlimit(RLIMIT_FSIZE) and SIGXFSZ"
+)
+def test_a_with_block_keeps_the_error_of_the_write():
+    """Closing fails too, and does not hide what the write said."""
+    out = _run_under_fsize_limit(
+        """
+        try:
+            with Writer(p, 1e6, file_type="blue") as w:
+                while True:
+                    w.write(x)
+        except OSError as e:
+            print(e)
+        """
+    )
+    assert out.returncode == 0, out.stderr
+    assert "the file holds the first 448 samples" in out.stdout
 
 
 # ── SigMF is a pair ──────────────────────────────────────────────────────────

@@ -1368,10 +1368,12 @@ emit_to_file (const emit_ctx_t *e)
        * share it. */
       path = to_stdout ? "/dev/stdout" : o->out_path;
       pipe = is_pipe (path);
-      if (!pipe)
-        fp = to_stdout ? stdout : fopen (o->out_path, "wb");
+      /* A file is opened by the writer, which puts its end right when the
+       * disk is full. */
+      if (!pipe && to_stdout)
+        fp = stdout;
     }
-  if (!fp && !pipe)
+  if (sigmf && !fp)
     {
       (void)fprintf (stderr, "error: cannot open output\n");
       return 1;
@@ -1386,7 +1388,8 @@ emit_to_file (const emit_ctx_t *e)
     w = open_writer (e, stdout, NULL, o->file_type);
   if (!w)
     {
-      (void)fprintf (stderr, "error: cannot open writer\n");
+      (void)fprintf (stderr, "error: cannot open %s\n",
+                     fp ? "writer" : "output");
       rc = 1;
     }
   else

@@ -240,6 +240,8 @@ side of §2, and it is available precisely because the writer is ours.
 `close()`'s error discipline without the finalisation — `ferror()` first,
 because a rejected write leaves nothing buffered and `fflush` alone
 reports success afterwards.
+A failure here ends the capture, as one in `write()` does
+([Capture files](capture-files.md#9-the-writer-streams-and-that-decides-everything-about-endings)).
 
 ### 4c. `read_follow()` — the wait
 

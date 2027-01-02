@@ -2452,6 +2452,7 @@ dp_wfm_writer_clip_fraction function
 dp_wfm_writer_close function
 dp_wfm_writer_create function
 dp_wfm_writer_destroy function
+dp_wfm_writer_error function
 dp_wfm_writer_flush function
 dp_wfm_writer_get_clip_fraction function
 dp_wfm_writer_get_clipped function

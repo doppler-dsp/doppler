@@ -95,6 +95,12 @@ dp__fd_tell (int fd)
 {
   return _lseeki64 (fd, 0, SEEK_CUR);
 }
+/* End a regular file, open for writing, at @p bytes: 0 or -1. */
+static inline int
+dp__fd_cut (int fd, long long bytes)
+{
+  return _chsize_s (fd, bytes) == 0 ? 0 : -1;
+}
 /* dp__fd_wait() for a console: whether a character has been typed. Shift, Ctrl,
    a key let go and the mouse are input too, and a read they started would
    last until Enter, so they are taken out. */
@@ -215,6 +221,11 @@ static inline long long
 dp__fd_tell (int fd)
 {
   return (long long)lseek (fd, 0, SEEK_CUR);
+}
+static inline int
+dp__fd_cut (int fd, long long bytes)
+{
+  return ftruncate (fd, (off_t)bytes) == 0 ? 0 : -1;
 }
 static inline int
 dp__fd_wait (int fd, int timeout_ms)

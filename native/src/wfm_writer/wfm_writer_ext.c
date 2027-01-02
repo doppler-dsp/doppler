@@ -9,6 +9,7 @@
 #include <Python.h>
 #define NPY_NO_DEPRECATED_API NPY_1_7_API_VERSION
 #include "doppler/clib_common.h"
+#include <errno.h>
 #include <numpy/arrayobject.h>
 #include <string.h>
 
@@ -189,6 +190,43 @@ jm_capsule_lend (void *ptr, const char *name, PyObject *owner)
   return cap;
 }
 #endif /* JM_CAPSULE_LEND_DEFINED */
+
+#ifndef JM_OSERROR_DEFINED
+#define JM_OSERROR_DEFINED
+/* gh-3208: raise OSError(err, "<text>: <the system's reason>", filename).
+ * Steals `text`, which may be NULL for the reason alone; `filename` is
+ * borrowed and may be NULL. OSError picks its subclass from `err`. */
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__ ((unused))
+#endif
+static void
+jm_oserror (int err, PyObject *text, PyObject *filename)
+{
+  if (!text && PyErr_Occurred ())
+    return; /* the text could not be made */
+#ifdef _MSC_VER
+#pragma warning(suppress : 4996) /* strerror: read at once, GIL held */
+#endif
+  const char *reason = strerror (err);
+  PyObject   *msg    = PyUnicode_DecodeLocale (reason, "surrogateescape");
+  if (msg && text)
+    {
+      PyObject *why = msg;
+      msg           = PyUnicode_FromFormat ("%U: %U", text, why);
+      Py_DECREF (why);
+    }
+  Py_XDECREF (text);
+  if (!msg)
+    return;
+  PyObject *exc = PyObject_CallFunction (PyExc_OSError, "iOO", err, msg,
+                                         filename ? filename : Py_None);
+  Py_DECREF (msg);
+  if (!exc)
+    return;
+  PyErr_SetObject ((PyObject *)Py_TYPE (exc), exc);
+  Py_DECREF (exc);
+}
+#endif /* JM_OSERROR_DEFINED */
 
 #include "wfm_writer_ext_wfm_writer.c"
 

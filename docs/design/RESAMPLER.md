@@ -120,9 +120,10 @@ of the filter's time.
 
 So on x86-64 a long call copies a block of inputs to the stack first, newest at
 the lowest address as in the ring, and lets the window walk down over it. At the
-end the ring gets the samples that pushing one by one would have left. The
-half-band decimators do it with one block for the even samples and one for the
-odd: `native/inc/doppler/hbdecim/hbdecim_private.h` holds it once for both.
+end the ring gets the samples that pushing one by one would have left. The two
+half-band decimators, `HalfbandDecimator` and the real-input
+`HalfbandDecimatorR2C`, do it with one block for the even samples and one for
+the odd: `native/inc/doppler/hbdecim/hbdecim_private.h` holds it once for both.
 The interpolator does it in `execute()` and `dp_resamp_interp_fill()`.
 
 - **The result does not depend on the call.** An output, a count and a saved
@@ -147,6 +148,34 @@ costs a receiver more, whose half-band runs in calls of a pair or two.
 
 `validate_resample_call_length` prints the cost of an input sample by the
 length of the call, and its `--check` holds the first point.
+
+What the repository's benchmarks took, as a part of their time before, in the
+portable build and, after the slash, in one for the machine's own instruction
+set. Each is the median over 16 links of the same build with its objects in
+random order, since the order alone moves some rows by several percent.
+`make bench-ab` prints the same rows for one order.
+
+| call                             | x86-64 (Zen 5), gcc | x86-64, Clang | ARM64 (Snapdragon X2), gcc | ARM64, Clang |
+| -------------------------------- | ------------------- | ------------- | -------------------------- | ------------ |
+| `RateSync`, 4 samples a symbol   | 0.69 / 0.59         | 0.71 / 0.69   | 0.90                       | 0.94         |
+| `RateSync`, 8 samples a symbol   | 0.49 / 0.42         | 0.51 / 0.48   | 0.62                       | 0.70         |
+| `DDC` at a rate of 0.25          | 0.61 / 0.42         | 0.65 / 0.65   | 0.99                       | 0.95         |
+| `Ddcr` at a rate of 0.25         | 0.49 / 0.40         | 0.50 / 0.50   | 1.01                       | 0.98         |
+| `RateConverter` at a rate of 0.5 | 0.56 / 0.37         | 0.58 / 0.60   | 0.97                       | level        |
+| `RateConverter` at a rate of 2   | 0.49 / 0.38         | 0.50 / 0.45   | 1.00                       | level        |
+
+**What got slower is a half-band on very short calls, on x86-64 only.** By
+itself, called with 1 to 4 samples at a time, it takes 2 to 28% longer, most at
+one sample. `execute_ctrl_push()`, which is one sample a call, took up to 15.9%
+longer at a rate of 0.25. That was `Ddcr` in the portable build with Clang;
+`DDC` took 10.2%, and with gcc it was 4.2% and 4.7%. Built for the machine, it
+was 6.6% and 9.1% with Clang, and with gcc level and 3.2%. On ARM64 the
+half-bands are level and that call took up to 3.4% longer.
+
+One longer call got slower as well: `AsyncDsssReceiver`'s slowest push, the one
+that ends a search dwell. In the benchmark's row for 415.1 at 2.8 GHz it took
+4.1% longer in the portable build with Clang on x86-64, and 3.0% at 2.2 GHz. In
+the build for the machine it was level, 1.7% less to 0.5% more.
 
 ## Decimator (r = Fout/Fin < 1, input-driven, transposed form)
 

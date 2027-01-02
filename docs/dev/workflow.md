@@ -239,8 +239,9 @@ That only holds if everything else has already landed:
 - **Release from a green `main` that has not moved.** Every change since
     the last tag is merged, each through its own full-matrix PR, and
     `main`'s `push` run after the last one is green.
-- **The release PR holds the bump, the assembled changelog, and inert
-    renders. Nothing else.** A fix found while releasing is its own PR,
+- **The release PR holds the bump, the assembled changelog, and the data
+    and renders made for the release. Nothing else.** With new certification
+    data CI runs in full, once; without, it takes the fast path. A fix found while releasing is its own PR,
     merged first. Folding it in would make the release PR full-matrix and
     would ship code no PR tested on its own.
 - **Nothing merges between the release commit and the tag.** If something

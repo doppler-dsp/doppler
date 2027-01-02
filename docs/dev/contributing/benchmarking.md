@@ -863,8 +863,8 @@ flowchart TD
         K --> A --> S --> L --> G
     end
 
-    PR["pull request, merged:<br/>the published set + docs/benchmarks.md"]
-    REL["make release-pr VERSION=X.Y.Z<br/>refuses while perf-relevant code moved<br/>and the set is missing; opens the release PR"]
+    PR["commit on bench/vX.Y.Z:<br/>the published set + docs/benchmarks.md"]
+    REL["make release-pr VERSION=X.Y.Z RELEASE_BASE=bench/vX.Y.Z<br/>refuses while perf-relevant code moved<br/>and the set is missing; opens the one pull request"]
     TAG["release PR merged, then<br/>make ship VERSION=X.Y.Z"]
 
     C -- "the commit every box measures" --> boxes

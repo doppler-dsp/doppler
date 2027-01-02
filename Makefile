@@ -5587,8 +5587,9 @@ tag-release: release-freshness-check
 # of step with this one. It runs here rather than at tag time because
 # `github-release` needs `publish-python`: at tag time the version is already
 # on PyPI and PyPI refuses a re-upload.
-# The bump PR in ONE command. `release-branch` (vendored) branches off
-# origin/main and bumps the five version sites; everything after it used to be
+# The release PR in ONE command. `release-branch` (vendored) branches off
+# RELEASE_BASE, origin/main unless the data measured for the release is on a
+# branch of its own, and bumps the five version sites; everything after it used to be
 # six hand steps in the runbook, and the hand steps are the ones that rot --
 # the comparison links were hand-written until 0.43.0, 0.43.1 and 0.43.2 all
 # shipped without them and nothing checked (#996).
@@ -5615,7 +5616,7 @@ tag-release: release-freshness-check
 #   as it used to be, it measured nothing ("0 entries" for v0.52.0, #1400);
 # - after assembly, the RENDERED body, produced by the script release.yml
 #   publishes with, plus the assembled and version checks tag-release runs.
-release-pr: ## VERSION=x.y.z — branch, bump, assemble, open the release PR
+release-pr: ## VERSION=x.y.z [RELEASE_BASE=bench/vx.y.z] — branch, bump, assemble, open the release PR
 ifndef VERSION
 	@echo "usage: make release-pr VERSION=<x.y.z>"; exit 1
 endif
@@ -5630,7 +5631,7 @@ endif
 	git commit -a -m "chore: release v$(VERSION)" -m "No-issue:"
 	@$(MAKE) release-freshness-check VERSION=$(VERSION)
 	git push -u origin HEAD
-	gh pr create --fill
+	gh pr create --fill --title "chore: release v$(VERSION)"
 	@echo ""
 	@echo "Merge once \`CI passed\` is green, then:"
 	@echo "  git checkout main && git pull && make ship VERSION=$(VERSION)"

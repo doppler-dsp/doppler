@@ -407,26 +407,33 @@ def _takes_a_write(obj: Any, name: str, declared: bool) -> bool:
     return True
 
 
-def _writable(cls: str, props: list[str]) -> list[str]:
+@functools.cache
+def _writable(cls: str, props: tuple[str, ...]) -> tuple[str, ...]:
     """The properties that take a write: asked of an instance when the
     matrix can build one, else of the stub's setters. Asked of EVERY row's
     instance: one class can build several flavors (the Correlator's seven),
     and a flavor that does not serve a property refuses its setter with the
     same AttributeError an unbound one raises, so the first row alone would
-    call a setter the class binds absent."""
+    call a setter the class binds absent.
+
+    One instance per row answers for every property, and each class is asked
+    once: this runs while pytest collects, in every worker, and an instance
+    per property made that 44 s (7 minutes under coverage)."""
     setters = _stubs()[cls].setters
     recipes = _RECIPES.get(cls)
     if not recipes:
-        return [p for p in props if p in setters]
+        return tuple(p for p in props if p in setters)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return [
-            p
-            for p in props
-            if any(
-                _takes_a_write(make(), p, p in setters) for make, _ in recipes
-            )
-        ]
+        taken: set[str] = set()
+        for make, _ in recipes:
+            obj = make()
+            taken |= {
+                p
+                for p in props
+                if p not in taken and _takes_a_write(obj, p, p in setters)
+            }
+    return tuple(p for p in props if p in taken)
 
 
 def _is_stream(d: Declared, name: str) -> bool:
@@ -580,12 +587,12 @@ def discover() -> list[Mutator]:
     for d in _serializable():
         props, methods = _members(python_type(d.cls))
         bound_by.setdefault(d.comp, set()).update(
-            set(methods) | {f"set_{p}" for p in _writable(d.cls, props)}
+            set(methods) | {f"set_{p}" for p in _writable(d.cls, tuple(props))}
         )
     for d in _serializable():
         stub = _stubs()[d.cls]
         props, methods = _members(python_type(d.cls))
-        writable = _writable(d.cls, props)
+        writable = _writable(d.cls, tuple(props))
         for p in writable:
             found.append(
                 Mutator(

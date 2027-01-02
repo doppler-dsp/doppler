@@ -40,6 +40,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # main.cpp is the program and run.cpp the receiver. scene.cpp makes the signal,
 # cli.cpp reads the options, and report.cpp prints the table.
 add_executable(ccsds415 main.cpp run.cpp scene.cpp cli.cpp report.cpp)
+# What `make console` runs, whose paths are from its own folder.
+configure_file(carriers.view carriers.view COPYONLY)
 # doppler::console-static is the screen of --console. It brings
 # doppler::doppler-static along, which is all a program without one needs.
 target_link_libraries(ccsds415 PRIVATE doppler::console-static)

@@ -30,14 +30,23 @@ try
     // Ctrl-C and SIGTERM end the loops below, and the files are closed.
     dp_interrupt_on_signal (SIGINT);
     dp_interrupt_on_signal (SIGTERM);
+#ifdef SIGBREAK
+    dp_interrupt_on_signal (SIGBREAK); // doppler-console asks with it
+#endif
 
-    // The screen: the library's own for this receiver, on its live values.
+    // The values for a screen, in this program or in doppler-console.
     DP_OWNED (live) live;
+    if (o.console || !o.live.empty ())
+      {
+        live = DP_OWN (live, create) (o.live.empty () ? nullptr
+                                                      : o.live.c_str ());
+        ccsds415::check (live != nullptr, "--live takes a name or a path");
+      }
+    // The screen: the library's own for this receiver.
     std::unique_ptr<dp_console_t, StopConsole> console;
     if (o.console)
       {
         const char *why = nullptr;
-        live            = DP_OWN (live, create) (nullptr);
         console.reset (
             dp_console_start (live.get (), "preset:ccsds415", &why));
         ccsds415::check (console != nullptr, "--console", why);

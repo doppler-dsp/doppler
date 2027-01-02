@@ -187,6 +187,7 @@ typedef struct
   char       *say;
   int         line;
   int         section; /* one of these */
+  size_t      program; /* in PROGRAM: which */
 } reader_t;
 
 enum
@@ -201,9 +202,34 @@ enum
   PANEL
 };
 
+static const char NAME_CHARS[] = "abcdefghijklmnopqrstuvwxyz"
+                                 "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-_";
+
 static const char EXPECTED[]
     = "expected \"label = text {value}\", a \"[panel]\" or a comment that "
       "starts with #.";
+
+/* The program of that name, made if it is new. -1 for a name that can't be
+   a file's. */
+static int
+program_of (reader_t *r, const char *name)
+{
+  dp_view_t *v = r->v;
+  for (const char *c = name; *c || c == name; c++)
+    if (!*c || !strchr (NAME_CHARS, *c))
+      return wrong (r->say, r->name, r->line,
+                    "\"%.60s\" is no program's name: use letters, digits, "
+                    "\".\", \"-\" and \"_\".",
+                    name);
+  for (r->program = 0; r->program < v->n_program; r->program++)
+    if (!strcmp (v->program[r->program].name, name))
+      return 0;
+  v->program = (dp_view_program_t *)one_more (v->program, &v->n_program,
+                                              sizeof *v->program);
+  v->program[r->program].name = copy (name, strlen (name));
+  v->program[r->program].line = r->line;
+  return 0;
+}
 
 /* `[name]` or `[name; full width, 512 characters]`. */
 static int
@@ -229,9 +255,12 @@ section (reader_t *r, const char *in, size_t n)
       }
   if (!semi && !strncmp (name, "program ", 8))
     {
-      r->section = PROGRAM;
+      r->section   = PROGRAM;
+      char     *is = trimmed (name + 8, strlen (name + 8));
+      const int rc = program_of (r, is);
+      free (is);
       free (name);
-      return 0;
+      return rc;
     }
   if (!name[0])
     {
@@ -334,6 +363,21 @@ put (char **where, const char *text)
   *where = copy (text, strlen (text));
 }
 
+/* A program's command, which has to close its quotes. */
+static int
+command (reader_t *r, const char *text)
+{
+  int open = 0;
+  for (const char *c = text; *c; c++)
+    open ^= *c == '"';
+  if (open)
+    return wrong (r->say, r->name, r->line,
+                  "a \" without the one that closes it.");
+  put (&r->v->program[r->program].run, text);
+  r->v->program[r->program].line = r->line;
+  return 0;
+}
+
 /* `label = text` in the section the reader is in. */
 static int
 entry (reader_t *r, char mark, const char *label, const char *text)
@@ -352,12 +396,30 @@ entry (reader_t *r, char mark, const char *label, const char *text)
       if (!label || !label[0])
         return wrong (r->say, r->name, r->line,
                       "expected \"name = command\".");
-      v->program = (dp_view_program_t *)one_more (v->program, &v->n_program,
-                                                  sizeof *v->program);
-      v->program[v->n_program - 1].name = copy (label, strlen (label));
-      v->program[v->n_program - 1].run  = copy (text, strlen (text));
+      if (program_of (r, label))
+        return -1;
+      dp_view_program_t *p = &v->program[r->program];
+      if (p->listed)
+        return wrong (r->say, r->name, r->line,
+                      "there are two programs of the name \"%.60s\".", label);
+      p->listed = 1;
+      p->line   = r->line;
+      if (!strncmp (text, "nats://", 7))
+        put (&p->source, text);
+      else if (text[0])
+        return command (r, text);
       return 0;
     case PROGRAM:
+      if (label && !strcmp (label, "run"))
+        return command (r, text);
+      else if (label && !strcmp (label, "source"))
+        put (&v->program[r->program].source, text);
+      else if (label && !strcmp (label, "layout"))
+        put (&v->program[r->program].layout, text);
+      else
+        return wrong (r->say, r->name, r->line,
+                      "[program <name>] has \"run\", \"source\" and "
+                      "\"layout\".");
       return 0;
     case COLORS:
       if (!label || !label[0])
@@ -473,6 +535,8 @@ dp__view_free (dp_view_t *v)
     {
       free (v->program[k].name);
       free (v->program[k].run);
+      free (v->program[k].source);
+      free (v->program[k].layout);
     }
   free (v->program);
   free (v);
@@ -507,6 +571,18 @@ dp__view_parse (const char *text, const char *name, char *say)
       (void)wrong (say, name, layout_line,
                    "a file with \"layout\" has no panels of its own. Print "
                    "the preset and change it.");
+      dp__view_free (v);
+      return NULL;
+    }
+  for (size_t k = 0; k < v->n_program; k++)
+    {
+      const dp_view_program_t *p = &v->program[k];
+      if (p->listed || p->run || p->source)
+        continue;
+      (void)wrong (say, name, p->line,
+                   "there is no program \"%.60s\" in [programs]. Correct the "
+                   "name, or give it a \"run\" or a \"source\" here.",
+                   p->name);
       dp__view_free (v);
       return NULL;
     }
@@ -613,12 +689,37 @@ beside (const char *from, const char *to)
   return path;
 }
 
+/* Whether a `source` is a path, and not a name or a server. */
+static int
+is_path (const char *source)
+{
+  return strncmp (source, "nats://", 7)
+         && strpbrk (source,
+#ifdef _WIN32
+                     "\\:"
+#endif
+                     "/");
+}
+
 dp_view_t *
 dp__view_load (const char *where, char *say)
 {
   if (!where || !*where)
     return dp__view_parse ("", "", say);
   dp_view_t *v = load_one (where, say);
+  /* A program's paths are as the file means them, too. */
+  for (size_t k = 0; v && k < v->n_program; k++)
+    {
+      dp_view_program_t *p    = &v->program[k];
+      char             **at[] = { &p->layout, &p->source };
+      for (int i = 0; i < 2; i++)
+        if (*at[i] && (i == 0 || is_path (*at[i])))
+          {
+            char *path = beside (where, *at[i]);
+            free (*at[i]);
+            *at[i] = path;
+          }
+    }
   if (!v || !v->layout)
     return v;
   char      *path  = beside (where, v->layout);

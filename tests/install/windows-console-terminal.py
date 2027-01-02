@@ -1,6 +1,7 @@
 """`ccsds415 --console` in a Windows pseudo-terminal: its values and ends.
+Then doppler-console, with both carriers.
 
-Usage: windows-console-terminal.py <ccsds415.exe>
+Usage: windows-console-terminal.py <ccsds415.exe> <doppler-console.exe>
 
 The console itself is tested in native/tests/console, a closed window
 included. This asks whether a project built on the release's zip gets one that
@@ -15,11 +16,13 @@ import queue
 import sys
 import threading
 import time
+from pathlib import Path
 
 import pyte
 from winpty import PtyProcess
 
-EXE = sys.argv[1]
+EXE, CONSOLE = sys.argv[1:3]
+VIEW = Path(EXE).parent / "carriers.view"
 
 # A parent can have switched Ctrl+C off, as some CI runners do, and every
 # program started from there has it off too.
@@ -35,15 +38,17 @@ def reader(p, q):
 
 
 bad = 0
-for how, args, key, at, says in (
-    ("the end", "--seconds 6", "q", 9.0, "all checks passed"),
-    ("q", "--seconds 30", "q", 5.0, "Stopped after"),
-    ("Ctrl+C", "--seconds 30", "\x03", 5.0, "Stopped after"),
+ONE = [EXE, "--console", "--carrier", "lo", "--seconds"]
+for how, command, key, at, says in (
+    ("the end", [*ONE, "6"], "q", 9.0, "all checks passed"),
+    ("q", [*ONE, "30"], "q", 5.0, "Stopped after"),
+    ("Ctrl+C", [*ONE, "30"], "\x03", 5.0, "Stopped after"),
+    ("both", [CONSOLE, str(VIEW)], "q", 9.0, "2.8GHz has ended."),
 ):
     screen = pyte.Screen(80, 24)
     stream = pyte.Stream(screen)
     p = PtyProcess.spawn(
-        [EXE, "--console", "--carrier", "lo", *args.split()],
+        command,
         dimensions=(24, 80),
     )
     got = queue.Queue()
@@ -71,7 +76,12 @@ for how, args, key, at, says in (
     shown = pyte.modes.DECTCEM in screen.mode
     values = ("● yes", "dB-Hz", "MSa/s", "eb90", " octets")
     missing = [v for v in values if not any(v in row for row in up)]
-    if how != "the end":  # a whole frame needs the longer run
+    if how == "both":
+        for name in ("2.2GHz", "2.8GHz"):
+            log = (VIEW.parent / f"{name}.log").read_text("utf-8")
+            row = any(name in r and "● yes" in r for r in up)
+            missing += [] if row and "Stopped after" in log else [name]
+    elif how != "the end":  # a whole frame needs the longer run
         missing = [] if any("Signal" in row for row in up) else ["Signal"]
     ok = not alive and p.exitstatus == 0 and shown and says in text
     ok = ok and not missing
@@ -83,6 +93,6 @@ for how, args, key, at, says in (
         f"missing on its screen: {missing or 'nothing'}",
         flush=True,
     )
-    if how == "the end" or not ok:
+    if how in ("the end", "both") or not ok:
         print("\n".join(up), repr(text[-600:]), flush=True)
 os._exit(bool(bad))

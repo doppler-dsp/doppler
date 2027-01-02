@@ -58,6 +58,37 @@ target_compile_definitions(test_console_presets PRIVATE
 target_link_libraries(test_console_presets PRIVATE
     Threads::Threads ${DP_MATH_LIBRARY})
 
+# ── doppler-console: starts and stops programs, and shows their values ──────
+# Its own two files are in no library: nobody else starts programs. It is
+# static, like wfmgen: a tool that runs wherever it is copied to.
+set(_app
+    ${CMAKE_SOURCE_DIR}/native/src/app/console.c
+    ${CMAKE_SOURCE_DIR}/native/src/app/console_child.c)
+add_executable(console_app
+    ${CMAKE_SOURCE_DIR}/native/src/app/console_main.c
+    ${_app}
+    $<TARGET_OBJECTS:console_core>
+    $<TARGET_OBJECTS:wfm_cjson_core>)
+target_include_directories(console_app PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    $<TARGET_PROPERTY:wfm_cjson_core,INTERFACE_INCLUDE_DIRECTORIES>)
+set_target_properties(console_app PROPERTIES OUTPUT_NAME doppler-console)
+target_link_libraries(console_app PRIVATE doppler_lib_static)
+install(TARGETS console_app DESTINATION bin COMPONENT tools)
+
+add_executable(test_console_app
+    ${CMAKE_SOURCE_DIR}/native/tests/console/test_console_app.c
+    ${_app}
+    $<TARGET_OBJECTS:console_core>
+    $<TARGET_OBJECTS:wfm_cjson_core>)
+target_link_libraries(test_console_app PRIVATE doppler_lib_static)
+target_include_directories(test_console_app PRIVATE
+    ${CMAKE_SOURCE_DIR}/native/src/app
+    ${CMAKE_SOURCE_DIR}/native/tests
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    $<TARGET_PROPERTY:wfm_cjson_core,INTERFACE_INCLUDE_DIRECTORIES>)
+add_test(NAME test_console_app COMMAND test_console_app)
+
 # The calls once more with the shared libraries: as a DLL the console's own end
 # at exit() comes after Windows has ended the thread that draws.
 add_executable(test_console_shared

@@ -1,5 +1,5 @@
 ---
-description: "A screen for a C or C++ receiver program: lock, C/N0, Doppler and the last frame in its own terminal, in three calls"
+description: "A screen for receiver programs: lock, C/N0, Doppler and the last frame, in a program's own terminal or for several programs at once"
 ---
 
 # A Screen for a Receiver Program
@@ -22,6 +22,11 @@ A C or C++ program can show its receivers in its own terminal while it runs:
 
 To see one first, run the [CCSDS 415 project](../example-projects/rpm-consumer/ccsds-415.md)
 with its `tui` target.
+
+There are two ways to have it. A program can
+[show its own](#what-a-program-adds). Or `doppler-console`
+[starts several programs](#run-several-programs), shows them together and stops
+them.
 
 ## What a program adds
 
@@ -94,6 +99,122 @@ of it:
 
 Take doppler itself in the same form, shared or static. With one of each, `q`
 would stop the wrong copy.
+
+## Run several programs
+
+`doppler-console` is a program of its own, for Linux, macOS and Windows. It reads
+a text file that says what to run:
+
+```text
+[programs]
+2.2GHz = ./ccsds415 --live 2.2GHz --carrier lo --continuous
+2.8GHz = ./ccsds415 --live 2.8GHz --carrier hi --continuous
+
+[screen]
+layout = preset:ccsds415
+```
+
+<!-- docs-snippet: no-exec=starts two receivers and needs a terminal; package-linux-smoke runs this file in one -->
+
+```sh
+doppler-console carriers.view
+```
+
+It starts both, and shows a row for each receiver and the panels of the chosen
+one:
+
+```text
+ CCSDS 415 receiver · 2.2 GHz                                  Updated 0 s ago
+   Receiver  Locked  C/N0 dB-Hz  Doppler Hz  Code phase  Passed  Failed
+ > 2.2GHz    ● yes         45.5       +33.3       412.7       6       0
+   2.8GHz    ● yes         45.4       -12.0        88.0       6       0
+┌ Signal ─────────────────────────────┐┌ Last frame ─────────────────────────┐
+│ Locked                        ● yes ││ Sync word                      eb90 │
+```
+
+| key            | it does                                          |
+| -------------- | ------------------------------------------------ |
+| `↑` `↓`, Enter | choose a receiver; show it alone                 |
+| `s`            | stop the chosen program, or start it again       |
+| `x`, `a`       | stop all, start all                              |
+| `q` or Ctrl+C  | stop all that it started, wait for them, and end |
+| `k`            | while it waits for a program: end that one hard  |
+
+**The program needs two things:**
+
+- **A name for its values**, from its command line, so that two of them don't
+    write to one place: `dp_live_create (name)`. In the file above the name is the
+    one on the left. If it is another, say so in a section of the program's own.
+- **A loop that looks at the stop flag**, with the library's handler for the
+    signal that asks it to:
+
+```c
+#include <doppler/doppler.h>
+#include <signal.h>
+
+int
+main (int argc, char **argv)
+{
+  dp_interrupt_on_signal (SIGINT); /* how it is asked on Linux and macOS */
+#ifdef SIGBREAK
+  dp_interrupt_on_signal (SIGBREAK); /* and on Windows */
+#endif
+  dp_live_t *live = dp_live_create (argc > 1 ? argv[1] : NULL);
+  if (!live)
+    return 1; /* it has said why */
+  for (int k = 0; k < 10 && !dp_interrupted (); k++)
+    {
+      dp_live_set (live, "blocks", k); /* after each push of your receiver */
+      dp_live_send (live);
+    }
+  dp_live_destroy (live);
+  return 0;
+}
+```
+
+**In the file:**
+
+- A line in `[programs]` is a name and a command. The name is made of letters,
+    digits, `.`, `-` and `_`. Paths are relative to the file, and its folder is where
+    the programs run. An argument with a space goes in double quotes. No shell is
+    involved, so there is no `|`, `>` or `$NAME`.
+- A line with nothing behind the `=` starts nothing: the values of a program that
+    runs already are shown.
+- A program that differs from the rest has a section:
+
+```text
+[program 2.8GHz]
+source = carrier-hi
+layout = other.view
+```
+
+- The rest of the file is [the screen](#which-screen).
+
+**What you can rely on:**
+
+- **Nothing starts before all is right.** A mistake in the file, or a program that
+    isn't there, is a sentence with its line number.
+- **A program is asked to stop once**, and has all the time it needs. After a
+    second the last line names the one that is waited for, and only `k` ends it
+    hard. One behind a shell script is asked as well. A wrapper that passes
+    signals on, such as `timeout`, asks it again, as at a Ctrl+C in a terminal.
+- **One that fails leaves the others running**, and the last lines it printed
+    stand in place of its panels.
+- **What a program prints** is in `<name>.log` beside the file, anew for each run.
+- **The exit status is 1** if a program failed or was ended with `k`.
+- **When `doppler-console` itself is killed**, Linux asks its programs to stop, as
+    `q` does. That reaches only what the file names: a script has to start its
+    receiver with `exec`, or the receiver runs on. Windows ends them at once, so their files are not closed. **macOS has
+    nothing for that, and they run on.**
+
+**To look without starting anything:** `doppler-console --preset ccsds415 --live 2.2GHz`
+shows a program that runs, and `--once` prints the screen one time, which needs no
+terminal. Without a file and without options it shows every value of the program
+that named no place. `doppler-console --help` lists the rest.
+
+It comes with [the packages](../install/c.md): in `doppler-dsp-tools` for Linux
+distributions, and in the `bin` folder of the tarballs and the Windows zip. It is
+not in the Python wheel.
 
 ## What you can rely on
 
@@ -177,8 +298,8 @@ lock = yes green, other yellow
 | `[list]`                             | the columns, for a program with several receivers              |
 | `[colors]`                           | plain, green, yellow, red, blue, cyan or magenta, by the value |
 
-Start from a preset: `ccsds415.view` and `async.view` are in
-`native/src/console/presets`, in the source tree.
+Start from a preset: `doppler-console --print-preset ccsds415 > my.view` writes
+one to a file, and `--presets` lists them.
 A mistake in the file is a sentence with its line number, before the screen
 starts. A name that the program doesn't send is named on the last line, with
 those that it does send.

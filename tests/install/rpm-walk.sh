@@ -28,7 +28,8 @@ export WALK_REPO="$SRC" WALK_MODE="$MODE"
 if [ "$MODE" = candidate ]; then
     export WALK_ART="$work/art"
     mkdir "$WALK_ART"
-    cp "${3:?candidate needs the rpm dir}"/libdoppler-dsp-*.rpm "$WALK_ART"/
+    cp "${3:?candidate needs the rpm dir}"/libdoppler-dsp-*.rpm \
+        "$3"/doppler-dsp-tools-*.rpm "$WALK_ART"/
     v="$(sed -n 's/^version *= *"\(.*\)"/\1/p' "$SRC/pyproject.toml" | sed -n 1p)"
     # A tarball shaped as the release's: everything under doppler-<version>/.
     tar -czf "$WALK_ART/src.tar.gz" --transform "s#^#doppler-$v/#" \
@@ -40,7 +41,7 @@ bash "$SRC/tests/install/docs-walk.sh" plan rpm | grep -v '^#####' > steps.sh
 cat steps.sh
 bash -euo pipefail steps.sh > run.log 2>&1 \
     || { tail -n 25 run.log; die "the page's commands failed"; }
-rpm -q libdoppler-dsp libdoppler-dsp-devel
+rpm -q libdoppler-dsp libdoppler-dsp-devel doppler-dsp-tools
 grep '^install-deps: ' run.log
 sed -n '/^CCSDS 415/,$p' run.log
 grep -q 'all checks passed' run.log || die "the project did not say so"

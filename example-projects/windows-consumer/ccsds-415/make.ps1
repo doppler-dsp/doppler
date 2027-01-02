@@ -92,7 +92,7 @@ function Invoke-Build([switch]$Quiet) {
     if (-not $new) {
         # Or a source was edited since the last build that passed.
         $since = (Get-Item -LiteralPath $built).LastWriteTime
-        $new = [bool](Get-ChildItem CMakeLists.txt, *.cpp, *.hpp | Where-Object LastWriteTime -gt $since)
+        $new = [bool](Get-ChildItem CMakeLists.txt, *.cpp, *.hpp, *.view | Where-Object LastWriteTime -gt $since)
     }
     if ($new) { [Console]::Out.WriteLine("Building$([char]0x2026)") }
     Remove-Item (Join-Path $build 'build-*.log'), $built -ErrorAction SilentlyContinue
@@ -140,6 +140,12 @@ try {
             Invoke-Build -Quiet:$quiet
             Invoke-Program "$where --console --seconds 30 $own"
         }
+        'console' {
+            Invoke-Build -Quiet:$quiet
+            $console = Join-Path (Get-Setting PREFIX (Find-Doppler)) 'bin\doppler-console.exe'
+            & $console (Join-Path $build 'carriers.view')
+            exit $LASTEXITCODE
+        }
         'plot' {
             $python = Get-Setting PYTHON '.venv\Scripts\python.exe'
             $ok = $false
@@ -165,6 +171,7 @@ windows-consumer/ccsds-415 -- the 415.1-B-1 receiver from C++, on Windows
   make build              configure and compile
   make run                build, then run and self-check
   make tui                the same on a screen, at real time
+  make console            both carriers side by side, until q
   make plot               run with telemetry, and plot it
   make clean              remove build\
 

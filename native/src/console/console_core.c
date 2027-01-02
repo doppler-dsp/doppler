@@ -186,35 +186,42 @@ free_console (dp_console_t *c)
 /** What the drawing thread has to itself. */
 typedef struct
 {
-  cJSON         *message;
-  double         made_s; /* when it was made, by the system's clock */
-  uint64_t       sequence;
+  dp_view_news_t news;
   dp_view_hand_t hand;
   char           keys[200];
   char          *text; /* room for a message */
   dp_view_grid_t grid;
 } drawn_t;
 
-/* Take the latest message. With `lock` held: dp_console_stop() may have to
-   leave this thread behind, and `live` ends soon after. */
-static void
-look (const dp_console_t *c, drawn_t *d)
+int
+dp__view_news (const dp_live_t *live, char *text, dp_view_news_t *news)
 {
   dp_header_t  h;
-  const size_t n = dp_live_read (c->live, d->text, DP_LIVE_MAX_BYTES);
+  const size_t n = dp_live_read (live, text, DP_LIVE_MAX_BYTES);
   if (n <= sizeof h)
-    return;
-  memcpy (&h, d->text, sizeof h);
-  if (d->message && h.sequence == d->sequence
-      && (double)h.timestamp_ns * 1e-9 == d->made_s)
-    return;
-  cJSON *m = cJSON_ParseWithLength (d->text + sizeof h, n - sizeof h);
+    return 0;
+  memcpy (&h, text, sizeof h);
+  const double made_s = (double)h.timestamp_ns * 1e-9;
+  if (news->message && h.sequence == news->sequence && made_s == news->made_s)
+    return 0;
+  cJSON *m = cJSON_ParseWithLength (text + sizeof h, n - sizeof h);
   if (!m)
-    return;
-  cJSON_Delete (d->message);
-  d->message  = m;
-  d->sequence = h.sequence;
-  d->made_s   = (double)h.timestamp_ns * 1e-9;
+    return 0;
+  cJSON_Delete (news->message);
+  *news = (dp_view_news_t){ m, made_s, h.sequence };
+  return 1;
+}
+
+int
+dp__view_key (dp_view_hand_t *hand, int key)
+{
+  if (key == DP_TERM_UP && hand->chosen)
+    hand->chosen--;
+  else if (key == DP_TERM_DOWN)
+    hand->chosen++;
+  else if (key == DP_TERM_ENTER)
+    hand->alone = !hand->alone;
+  return key == DP_TERM_UP || key == DP_TERM_DOWN || key == DP_TERM_ENTER;
 }
 
 /* 1 when a key changed something. */
@@ -227,14 +234,7 @@ keys (dp_term_t *t, drawn_t *d)
       any = 1;
       if (k == 'q' || k == 'Q')
         dp_interrupt ();
-      else if (k == DP_TERM_UP && d->hand.chosen)
-        d->hand.chosen--;
-      else if (k == DP_TERM_DOWN)
-        d->hand.chosen++;
-      else if (k == DP_TERM_ENTER)
-        d->hand.alone = !d->hand.alone;
-      /* Drawing keeps the choice in the list, and so has to be next. */
-      if (k == DP_TERM_DOWN)
+      if (dp__view_key (&d->hand, k))
         break;
     }
   return any;
@@ -243,9 +243,12 @@ keys (dp_term_t *t, drawn_t *d)
 static void
 draw (const dp_console_t *c, drawn_t *d, size_t rows, size_t cols)
 {
-  const cJSON *items = cJSON_GetObjectItemCaseSensitive (d->message, "items");
-  const int    many  = cJSON_GetArraySize (items) > 1;
-  const int    some  = kept_some (&c->kept);
+  const dp_view_source_t from
+      = { .view    = c->view,
+          .message = d->news.message,
+          .age_s   = (double)dp_real_ns () * 1e-9 - d->news.made_s };
+  const int many = dp__view_rows (&from, 1, 0, NULL) > 1;
+  const int some = kept_some (&c->kept);
   snprintf (d->keys, sizeof d->keys, "%s%.150s%s%s%s", some ? "printed: " : "",
             some ? c->file : "", some ? "  " : "",
             !many           ? ""
@@ -254,10 +257,6 @@ draw (const dp_console_t *c, drawn_t *d, size_t rows, size_t cols)
                               "\xe2\x8f\x8e alone  ",
             dp_interrupted () ? "stopping" : "q quit");
   d->hand.keys = d->keys;
-  const dp_view_source_t from
-      = { .view    = c->view,
-          .message = d->message,
-          .age_s   = (double)dp_real_ns () * 1e-9 - d->made_s };
   dp__view_draw (c->view, &from, 1, &d->hand, rows, cols, &d->grid);
 }
 
@@ -295,7 +294,9 @@ DP_THREAD_FN (show, arg)
     {
       const int due = dp_mono_ns () >= next;
       if (due)
-        look (c, &d);
+        /* With `lock` held: dp_console_stop() may have to leave this thread
+           behind, and `live` ends soon after. */
+        (void)dp__view_news (c->live, d.text, &d.news);
       dp_mutex_unlock (&c->lock);
       size_t rows, cols;
       dp__term_size (c->term, &rows, &cols);
@@ -312,7 +313,7 @@ DP_THREAD_FN (show, arg)
       if (!c->stop)
         (void)dp_cond_wait_for (&c->wake, &c->lock, TICK_US);
     }
-  cJSON_Delete (d.message);
+  cJSON_Delete (d.news.message);
   free (d.text);
   free (d.grid.cell);
   c->done        = 1;

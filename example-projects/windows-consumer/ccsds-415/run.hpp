@@ -42,6 +42,7 @@ struct Options
   double              seconds  = 10.0;  // of signal, after the lead-in
   bool                continuous = false; // one carrier, until stopped
   bool                console    = false; // a screen while it runs
+  std::string         live; // the name its values have for doppler-console
   std::string         out        = ".";   // directory the captures go to
   bool                telemetry  = false; // write a capture
   double              rows_s     = 10.0;  // its rows a second, 0 for all

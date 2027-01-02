@@ -200,7 +200,7 @@ Invoke-Step 'the console in a terminal' {
     & "$work\pty\Scripts\python.exe" -m pip install -q --disable-pip-version-check `
         pywinpty==3.1.2 pyte==0.8.2 wcwidth==0.9.6
     $env:PYTHONIOENCODING = 'utf-8'
-    & "$work\pty\Scripts\python.exe" "$repo/tests/install/windows-console-terminal.py" (Resolve-Path build/ccsds415.exe)
+    & "$work\pty\Scripts\python.exe" "$repo/tests/install/windows-console-terminal.py" (Resolve-Path build/ccsds415.exe) (Get-ChildItem .doppler -Recurse -Filter doppler-console.exe)[0].FullName
 }
 # A build that fails, twice, the last run's log held open by this process: the
 # compiler's message each time and no error of PowerShell's. Then one that

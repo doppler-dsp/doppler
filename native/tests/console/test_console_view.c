@@ -55,6 +55,13 @@ mistakes (void)
   FORM (" ");
   FORM ("a b");
   refused ("[A]\nx = {cn0\n", "my.view, line 2: a \"{\" without its \"}\".");
+  refused ("[programs]\nq = ./x \"a b\n",
+           "my.view, line 2: a \" without the one that closes it.");
+  refused ("[program q]\nrun = \"./x\" \"\n",
+           "my.view, line 2: a \" without the one that closes it.");
+  refused ("[programs]\nrx2.8 = ./x\n[program Rx2.8]\nlayout = o.view\n",
+           "my.view, line 3: there is no program \"Rx2.8\" in [programs]. "
+           "Correct the name, or give it a \"run\" or a \"source\" here.");
   refused ("[A]\nx = {frame.*}\n",
            "my.view, line 2: \"{frame.*}\" gives lines of its own, so it "
            "stands alone.");
@@ -124,7 +131,8 @@ what_it_says (void)
   DP_REQUIRE_MSG (v, say);
   DP_CHECK (v->n_program == 2 && !strcmp (v->program[0].name, "2.2GHz")
             && !strcmp (v->program[0].run, "./ccsds415 --carrier lo")
-            && !strcmp (v->program[1].name, "far") && !v->program[1].run[0]);
+            && !strcmp (v->program[1].name, "far") && !v->program[1].run
+            && !strcmp (v->program[1].source, "nats://h:4222/far"));
   DP_REQUIRE (v->list.n == 1 && v->list.line[0].n == 1);
   DP_CHECK (!strcmp (v->list.line[0].label, "C/N0 dB-Hz"));
   const dp_view_part_t *p = v->list.line[0].part;

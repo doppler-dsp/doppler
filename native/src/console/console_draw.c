@@ -117,6 +117,19 @@ all_rows (const dp_view_source_t *from, size_t n, size_t *n_rows)
   return r;
 }
 
+size_t
+dp__view_rows (const dp_view_source_t *from, size_t n, size_t chosen,
+               size_t *whose)
+{
+  size_t       all;
+  row_t       *row = all_rows (from, n, &all);
+  const size_t at  = chosen < all ? chosen : all - 1u;
+  if (whose)
+    *whose = (size_t)(row[at].from - from);
+  free (row);
+  return all;
+}
+
 /* "pool rx.0", "rx.0", "2.2GHz", or "" for the only one. */
 static void
 name_of (const row_t *r, dp_view_shown_t *out)
@@ -151,8 +164,8 @@ show (pen_t *p, const row_t *r, const dp_view_t *v, const dp_view_line_t *l)
 
 /* ── the title ────────────────────────────────────────────────────────── */
 
-static void
-for_how_long (double s, char *out, size_t n)
+void
+dp__view_ago (double s, char *out, size_t n)
 {
   if (!(s > 0.0))
     s = 0.0;
@@ -187,9 +200,11 @@ title (pen_t *p, const row_t *r, int alone)
         dp__view_add (&left, " \xc2\xb7 ");
       dp__view_add (&left, p->shown.text);
     }
-  if (r->from->message)
+  if (r->from->state)
+    snprintf (right, sizeof right, "%.500s", r->from->state);
+  else if (r->from->message)
     {
-      for_how_long (r->from->age_s, when, sizeof when);
+      dp__view_ago (r->from->age_s, when, sizeof when);
       snprintf (right, sizeof right, "%s %s",
                 ended (r->from) ? "Ended" : "Updated", when);
     }
@@ -226,6 +241,8 @@ static int
 warns (pen_t *p, const row_t *r)
 {
   const dp_view_t *v = r->from->view;
+  if (r->from->tail)
+    return 1;
   for (size_t k = 0; k < v->warning.n; k++)
     if (show (p, r, v, &v->warning.line[k]))
       return 1;
@@ -294,11 +311,15 @@ list (pen_t *p, const dp_view_t *v, const row_t *row, size_t n_rows,
               text  = show (p, &row[at], v, l) ? p->shown.text : "";
               color = p->shown.color;
             }
+          /* What has ended was so, and isn't any more: no color says so. */
+          const int over = k && (row[at].from->state || ended (row[at].from));
+          const int look = !k || over ? DP_VIEW_DIM : 0;
+          if (over)
+            color = DP_VIEW_PLAIN;
           if (of_numbers (l))
-            put_right (p->g, top + k, x, x + wide[c], text, color,
-                       k ? 0 : DP_VIEW_DIM);
+            put_right (p->g, top + k, x, x + wide[c], text, color, look);
           else
-            put (p->g, top + k, x, wide[c], text, color, k ? 0 : DP_VIEW_DIM);
+            put (p->g, top + k, x, wide[c], text, color, look);
           x += wide[c] + 2u;
         }
     }
@@ -509,10 +530,43 @@ box (pen_t *p, size_t top, size_t left, size_t wide, size_t tall,
     }
 }
 
+/* One box over the whole width, with as much of it as has room. */
+static void
+one_box (pen_t *p, size_t top, size_t end, const char *name, inside_t *in)
+{
+  const size_t room = end > top ? end - top : 0;
+  size_t       tall = in->n + 2u;
+  if (tall > room)
+    {
+      tall       = room;
+      p->cut     = 1;
+      p->g->more = 1;
+    }
+  if (tall >= 3)
+    box (p, top, 0, p->wide, tall, name, in);
+  free_inside (in);
+}
+
 /* All panels of one row of the list, from `top` to before `end`. */
 static void
 panels (pen_t *p, const row_t *r, size_t top, size_t end)
 {
+  if (r->from->tail)
+    {
+      inside_t in = { NULL, 0 };
+      for (const char *at = r->from->tail; *at;)
+        {
+          const size_t n   = strcspn (at, "\n");
+          char        *one = copy (at, n);
+          p->shown         = (dp_view_shown_t){ .text = "" };
+          dp__view_add (&p->shown, one);
+          free (one);
+          wrapped (p, p->wide - 4u, 0, &in);
+          at += n + (at[n] == '\n');
+        }
+      one_box (p, top, end, r->from->log, &in);
+      return;
+    }
   const dp_view_t *v    = r->from->view;
   const int        two  = p->wide >= TWO;
   const size_t     half = two ? p->wide / 2u : p->wide;
@@ -522,16 +576,7 @@ panels (pen_t *p, const row_t *r, size_t top, size_t end)
       inside_t in = { NULL, 0 };
       each (p, r, v, r->item, "", &in);
       each (p, r, v, r->from->message, "", &in);
-      const size_t room = end > top ? end - top : 0;
-      size_t       tall = in.n + 2u;
-      if (tall > room)
-        {
-          tall   = room;
-          p->cut = 1;
-        }
-      if (tall >= 3)
-        box (p, top, 0, p->wide, tall, "Values", &in);
-      free_inside (&in);
+      one_box (p, top, end, "Values", &in);
       return;
     }
   for (size_t k = 0; k < v->n_panel;)
@@ -559,8 +604,9 @@ panels (pen_t *p, const row_t *r, size_t top, size_t end)
         }
       else
         {
-          p->cut = 1;
-          end    = top; /* and what comes after it has no room either */
+          p->cut     = 1;
+          p->g->more = 1;
+          end        = top; /* and what comes after it has no room either */
         }
       free_inside (&in[0]);
       free_inside (&in[1]);
@@ -595,9 +641,10 @@ last_line (pen_t *p, const row_t *r, const dp_view_hand_t *hand)
   const dp_view_t *v   = r->from->view;
   const size_t     y   = p->g->rows - 1u;
   size_t           x = 1, end = p->wide;
-  if (p->say[0])
+  if (hand->say || p->say[0])
     {
-      put (p->g, y, x, p->g->cols - 1u, p->say, DP_VIEW_YELLOW, 0);
+      put (p->g, y, x, p->g->cols - 1u, hand->say ? hand->say : p->say,
+           DP_VIEW_YELLOW, 0);
       return;
     }
   if (hand->keys)
@@ -646,6 +693,7 @@ dp__view_draw (const dp_view_t *v, const dp_view_source_t *from, size_t n,
       out->rows = rows;
       out->cols = cols;
     }
+  out->more = 0;
   for (size_t k = 0; k < rows * cols; k++)
     out->cell[k] = (dp_view_cell_t){ .c = " " };
 

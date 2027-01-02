@@ -78,7 +78,8 @@ In the window that ran it, `make` works at once. One that was already open
 before `make` was installed has to be opened anew.
 
 `make run` prints the table, `make tui` shows the same on a screen at real
-time, and `make plot` runs it with its telemetry and draws that. No *Developer
+time, `make console` runs both carriers side by side on one, and `make plot`
+runs it with its telemetry and draws that. No *Developer
 PowerShell* is needed: `make.ps1` finds Visual Studio and calls its
 `vcvarsall.bat` itself.
 

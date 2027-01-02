@@ -424,13 +424,23 @@ ______________________________________________________________________
 **One command does steps 3, 4 and 5's mechanics:**
 
 ```sh
-make release-pr VERSION=X.Y.Z
+git fetch origin
+git switch bench/vX.Y.Z               # the branch with this release's data
+git rebase origin/main
+make release-pr VERSION=X.Y.Z RELEASE_BASE=bench/vX.Y.Z
 ```
+
+The data measured for a release and its version number go out in **one pull
+request**, so CI runs once and not once for each. `RELEASE_BASE` names the
+branch the release starts from. It is refused unless it contains `origin/main`,
+and it has to be the branch checked out, because the first questions are asked
+of the checkout. With nothing measured, leave it out and start from `main`. New
+certification data makes CI run in full. The published benchmarks alone do not.
 
 It first asks the tag-time questions that only the tree can answer: whether
 benchmarks and the gallery are fresh for this version, and whether the notes
 fit (sizes and entry lengths read from the fragments, BEFORE assembly empties
-them). Then it branches off `origin/main`, bumps the five version sites,
+them). Then it branches off `RELEASE_BASE` (`origin/main` by default), bumps the five version sites,
 promotes the changelog fragments and cuts the section, regenerates the
 comparison links, checks the versions and that nothing is left unassembled,
 sizes the body `release-notes.sh` will actually publish, commits, asks the

@@ -148,8 +148,8 @@ struct dp_nats_state
   dp_msg_link_t *link;    /**< shared with every message this hands out    */
   atomic_int     gave_up; /**< a call waited its time out with the stop that is
                                pending: nats_grace()                       */
-  atomic_int unsure;      /**< something was sent that the server has not
-                               confirmed: a close asks first              */
+  atomic_int unsure;      /**< not 0: something was sent that the server has
+                               not confirmed: a close asks first          */
   atomic_uint_least64_t breaks; /**< how often the connection had broken
                                    when the first of that was sent    */
   intptr_t sock; /**< the connection's socket at the last send, under its

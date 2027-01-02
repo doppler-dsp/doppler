@@ -611,20 +611,37 @@ nats_breaks (natsConnection *conn)
   return n;
 }
 
+/* What `unsure` is: a flush asks about all that was sent before it, and what
+   is sent after its question is not in the answer. */
+enum
+{
+  NATS_SURE = 0, /* the server has everything         */
+  NATS_ASKED,    /* a flush has asked about all of it */
+  NATS_SENT      /* something was sent since          */
+};
+
+/* With the connection locked: how often it has broken, for what is sent now.
+   While it is broken nats.c keeps that and delivers it when it is back, so
+   that time is no break to it. */
+static uint64_t
+nats_breaks_now (const natsConnection *conn)
+{
+  return conn->stats.reconnects + (conn->usePending ? 1 : 0);
+}
+
 /* With the connection locked: something is sent that the server has to
-   confirm. The first of it notes how often the connection has broken: a break
-   before it lost nothing of it. While it is broken nats.c keeps what is sent
-   and delivers it when it is back, so that time is not one either. */
+   confirm. The first of it notes the breaks: one before it lost none of it. */
 static void
 nats_owes (struct dp_ctx *ctx)
 {
-  const natsConnection *conn = (const natsConnection *)ctx->nats.conn;
   /* Looked at first, for a store is a full barrier. */
-  if (atomic_load (&ctx->nats.unsure))
+  const int was = atomic_load (&ctx->nats.unsure);
+  if (was == NATS_SENT)
     return;
-  atomic_store (&ctx->nats.breaks,
-                conn->stats.reconnects + (conn->usePending ? 1 : 0));
-  atomic_store (&ctx->nats.unsure, 1);
+  if (was == NATS_SURE)
+    atomic_store (&ctx->nats.breaks,
+                  nats_breaks_now ((natsConnection *)ctx->nats.conn));
+  atomic_store (&ctx->nats.unsure, NATS_SENT);
 }
 
 /* Whether only a flush, a drain or a close can see to what was sent: a PUB's
@@ -633,7 +650,7 @@ nats_owes (struct dp_ctx *ctx)
 static int
 nats_unconfirmed (const struct dp_ctx *ctx)
 {
-  return atomic_load (&ctx->nats.unsure)
+  return atomic_load (&ctx->nats.unsure) != NATS_SURE
          && (ctx->nats.role == DP_ROLE_PUB || ctx->nats.role == DP_ROLE_PULL);
 }
 
@@ -1461,7 +1478,6 @@ nats_flushed (struct dp_ctx *ctx, natsStatus s)
 {
   if (s == NATS_OK)
     return DP_OK;
-  atomic_store (&ctx->nats.unsure, 1);
   nats_note_error (ctx, s);
   if (s == NATS_DRAINING || s == NATS_CONNECTION_CLOSED)
     return DP_ERR_CLOSED;
@@ -1470,7 +1486,8 @@ nats_flushed (struct dp_ctx *ctx, natsStatus s)
 
 /* The server's answer says that it has what reached it. What the connection
    had taken when it broke did not, and nothing else says so: after a break the
-   answer is to an empty connection. */
+   answer is to an empty connection. With no answer all stays as it was: what
+   was unconfirmed still is, and nothing else. */
 static int
 nats_flush_job (struct dp_ctx *ctx, int timeout_ms)
 {
@@ -1478,15 +1495,22 @@ nats_flush_job (struct dp_ctx *ctx, int timeout_ms)
   const int64_t   by   = nats_Now () + timeout_ms;
   if (!nats_lock_by (conn, by))
     return nats_flushed (ctx, NATS_TIMEOUT);
-  /* Cleared before the question, for a send may come between, and locked, for
-     that send's count of the breaks is not this one's. */
   const int      owed   = nats_unconfirmed (ctx);
   const uint64_t breaks = atomic_load (&ctx->nats.breaks);
-  atomic_store (&ctx->nats.unsure, 0);
+  const uint64_t asked  = nats_breaks_now (conn);
+  if (atomic_load (&ctx->nats.unsure) != NATS_SURE)
+    atomic_store (&ctx->nats.unsure, NATS_ASKED);
   natsMutex_Unlock (conn->mu);
   const int64_t left = by - nats_Now ();
   const int     rc = nats_flushed (ctx, nats_ping (conn, left > 0 ? left : 1));
-  if (rc != DP_OK || !owed || nats_breaks (conn) == breaks)
+  if (rc != DP_OK)
+    return rc;
+  /* What was sent since the question is later than every break up to it. */
+  int is = NATS_ASKED;
+  if (!atomic_compare_exchange_strong (&ctx->nats.unsure, &is, NATS_SURE)
+      && is == NATS_SENT && owed)
+    atomic_store (&ctx->nats.breaks, asked);
+  if (!owed || nats_breaks (conn) == breaks)
     return rc;
   nats_set_error (ctx, "the connection broke, and what was sent before that "
                        "may be lost");

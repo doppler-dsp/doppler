@@ -6887,7 +6887,8 @@ test-examples-python: ## Run the Python example gate (requires pyext)
 	@# Never empty while the C-twin pairs exist, so exit 5 here is a failure.
 	@$(LEAK_CHECK) -- $(UV) run pytest -m "examples and examples_wallclock" \
 	     -q $(PYTEST_ARGS) src/doppler/tests/test_c_example_pairs.py \
-	     src/doppler/interrupt/tests/test_ctrl_c.py
+	     src/doppler/interrupt/tests/test_ctrl_c.py \
+	     src/doppler/interrupt/tests/test_stop_patterns.py
 	@$(MAKE) --no-print-directory test-example-downstream-python
 
 # The Python half of the downstream example: build its extension against the

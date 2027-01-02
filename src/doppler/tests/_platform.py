@@ -28,9 +28,12 @@ import subprocess
 import sys
 import threading
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 __all__ = [
     "HARMLESS_SIGNAL",
@@ -171,6 +174,7 @@ def press_ctrl_c_at(
     start: float = START_LIMIT_S,
     cwd: str | os.PathLike[str] | None = None,
     drop_stdout: bool = False,
+    once: Path | None = None,
 ) -> tuple[str, float, int | None]:
     """Run a command on a terminal of its own and press Ctrl+C there, once.
 
@@ -193,6 +197,10 @@ def press_ctrl_c_at(
         The folder it runs in.
     drop_stdout : bool, optional
         Its output is not text: only what it writes to stderr is read.
+    once : Path, optional
+        A file it writes, or writes again and again: the press waits until
+        that holds more than a megabyte, and less than 128: one that is
+        nearly full is over before the press arrives.
 
     Returns
     -------
@@ -261,6 +269,10 @@ def press_ctrl_c_at(
             ):
                 raise AssertionError("it never waited: " + "".join(said))
         time.sleep(after)
+        while once and child.poll() is None and time.monotonic() < give_up:
+            if once.exists() and 1 << 20 < once.stat().st_size < 1 << 27:
+                break
+            time.sleep(0.001)
         if child.poll() is not None:
             reader.join(limit)
             raise AssertionError("it did not wait: " + "".join(said))

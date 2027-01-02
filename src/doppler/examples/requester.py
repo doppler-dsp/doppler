@@ -91,7 +91,7 @@ def main() -> None:
                 sys.stdout.flush()
                 i += 1
     except KeyboardInterrupt:
-        pass  # Ctrl+C
+        pass  # Ctrl+C: end without a traceback
 
     print("\nDone.")
 

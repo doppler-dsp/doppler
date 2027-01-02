@@ -1,22 +1,7 @@
-"""ctrl_c_demo.py -- doppler at full speed, until you press Ctrl+C.
+"""Nine jobs at full speed, each until Ctrl+C: what ``test_ctrl_c.py`` stops.
 
-    python ctrl_c_demo.py            # ten 415 receivers
-    python ctrl_c_demo.py disk       # captures of 1 GB, over and over
-    python ctrl_c_demo.py record     # a paced signal into a file
-    python ctrl_c_demo.py follow     # reads that file as it grows
-    python ctrl_c_demo.py send       # over NATS, as fast as it goes
-    python ctrl_c_demo.py receive    # and takes them again
-    python ctrl_c_demo.py request    # asks, and waits for the reply
-    python ctrl_c_demo.py reply      # answers
-
-Samples into a pipe, on Linux and macOS, and in PowerShell:
-
-    python ctrl_c_demo.py stdout | cat > /dev/null
-    python ctrl_c_demo.py stdout | Out-Null
-
-Start a pair in two windows and stop whichever you like: the other one waits.
-Only `follow` needs its `record` first. The last four need a NATS server on
-this machine: `nats-server -js`.
+``native/tests/stream/full_speed.c`` has the same jobs in C. ``follow`` reads
+what ``record`` writes; the last four need a NATS server on this machine.
 """
 
 import errno
@@ -40,9 +25,9 @@ from doppler.wfm import (
     Writer,
 )
 
-ENDPOINT = "nats://127.0.0.1:4222/ctrl_c_demo"
-DISK = "ctrl_c_demo.blue"
-RECORD = "ctrl_c_demo.cf32"
+ENDPOINT = "nats://127.0.0.1:4222/full_speed"
+DISK = "full_speed.blue"
+RECORD = "full_speed.cf32"
 FS = 1e6  # of the file's signal, samples a second
 BLOCK = 1 << 17  # samples
 
@@ -168,7 +153,7 @@ MODES = [
 work = {mode.__name__: mode for mode in MODES}
 name = sys.argv[1] if len(sys.argv) > 1 else "receivers"
 if name not in work:
-    sys.exit(f"usage: ctrl_c_demo.py [{' | '.join(work)}]")
+    sys.exit(f"usage: full_speed.py [{' | '.join(work)}]")
 
 # The status goes to stderr: stdout is for samples.
 start = time.monotonic()

@@ -212,6 +212,7 @@ def test_a_recording_is_whole_and_ends_its_follower(face, tmp_path) -> None:
     with Program(face, "record", tmp_path) as recorder:
         until((tmp_path / "recording.blue").exists)
         with Program(face, "follow", tmp_path) as follower:
+            until(lambda: follower.counts)
             recorder.press()
             assert follower.ends() == 0
             assert follower.said.rstrip().endswith("has closed the file.")
@@ -225,18 +226,18 @@ def test_a_follower_of_a_dead_recorder_waits_and_stops(face, tmp_path) -> None:
     with Program(face, "record", tmp_path) as recorder:
         until((tmp_path / "recording.blue").exists)
         with Program(face, "follow", tmp_path) as follower:
+            until(lambda: follower.counts)
             recorder.process.kill()
             recorder.process.wait()
             time.sleep(1.0)
             follower.press()
-            assert follower.counts
 
 
 @pytest.mark.parametrize("face", FACES)
 def test_receivers_stop_after_their_block(face, tmp_path) -> None:
     with Program(face, "receivers", tmp_path) as receivers:
+        until(lambda: re.search(r"^\d+ signals", receivers.said, re.M))
         receivers.press()
-        assert re.search(r"^\d+ signals", receivers.said, re.M)
 
 
 #: The page's own lines for it, without the timer.

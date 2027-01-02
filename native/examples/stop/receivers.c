@@ -27,6 +27,7 @@ main (void)
     {
       size_t held = dp_async_dsss_pool_push (pool, samples, 1u << 20);
       printf ("%zu signals\n", held);
+      fflush (stdout);
     }
   dp_async_dsss_pool_destroy (pool);
   return 0;

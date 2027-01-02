@@ -18,6 +18,7 @@ main (void)
     if ((rc = dp_req_recv (line, &msg, &size)) == DP_OK)
       {
         printf ("%zu\n", size / sizeof *question);
+        fflush (stdout);
         dp_msg_free (msg);
       }
     else if (rc != DP_ERR_TIMEOUT) /* nobody there yet, or it died: again */

@@ -2150,6 +2150,26 @@ LLVM_PROFDATA ?= llvm-profdata
 LLVM_COV      ?= llvm-cov
 COV_BASE      ?= origin/main
 COV_PATCH_MIN ?= 90
+# The suites in parts, so that CI can run them on a machine each:
+#
+#   COV_PART=c        build, the C suite, its profile in $(COV_DIR)/c.profdata
+#   COV_PART=python   build, pytest and the Rust tests, in python.profdata
+#   COV_PART=report   build, then one report from those two files
+#
+# Unset, `make coverage` does all of it in one go. Every part builds the whole
+# tree: llvm-cov reads the binaries as well as the profiles, and the same
+# source and compiler give the same function hashes on every machine.
+# COV_PARTS has one home; test_coverage_parts.py holds CI to it.
+COV_PARTS      = c python report
+COV_PART      ?=
+COV_RUN        = $(or $(COV_PART),$(COV_PARTS))
+# First in a recipe line: leaves the line undone when its part is not run.
+COV_IF_C       = $(if $(filter c,$(COV_RUN)),,exit 0;)
+COV_IF_PYTHON  = $(if $(filter python,$(COV_RUN)),,exit 0;)
+COV_IF_REPORT  = $(if $(filter report,$(COV_RUN)),,exit 0;)
+COV_IF_SUITE   = $(if $(filter c python,$(COV_RUN)),,exit 0;)
+# What the report merges: the parts' files, or this run's own profiles.
+COV_PROFILES   = $(if $(COV_PART),$(COV_DIR)/c.profdata $(COV_DIR)/python.profdata,$(COV_DIR)/prof/*.profraw)
 # The build and the three suites run under a memory ceiling where the host
 # can hold one (scripts/mem-guard.sh: a systemd user scope with MemoryMax,
 # proved enforced before it is trusted, else unguarded and said so). A
@@ -2212,6 +2232,16 @@ COV_IGNORE    ?= (^|/)(vendor|build|build-cov|native/src/app)/|(^|/)jm_[a-z]+\.h
 # libclang-rt-21-dev that `clang` does not depend on. This probe stays the
 # assertion, and names the package for the distro at hand when it fails.
 define COVERAGE_CMD
+@case " $(COV_PARTS) " in *" $(or $(COV_PART),c) "*) ;; *) \
+    echo "coverage: COV_PART=$(COV_PART) is not one of: $(COV_PARTS)"; \
+    exit 1;; esac
+# The report's inputs are looked for before the build, not after it.
+@[ "$(COV_PART)" = report ] || exit 0; \
+for f in c.profdata python.profdata ctest-junit.xml ctest-tests.json; do \
+    [ -s $(COV_DIR)/$$f ] || { \
+        echo "coverage: $(COV_DIR)/$$f is missing: run COV_PART=c and COV_PART=python first"; \
+        exit 1; }; \
+done
 @printf 'int main(void){return 0;}\n' > $(COV_DIR)-probe.c 2>/dev/null \
     || { mkdir -p $(dir $(COV_DIR)) ; \
          printf 'int main(void){return 0;}\n' > $(COV_DIR)-probe.c ; }
@@ -2283,8 +2313,8 @@ find $(COV_DIR)/pkg/doppler -type d -empty -delete 2>/dev/null || true
 mkdir -p $(COV_DIR)/pkg/doppler/wfm/_bin
 install -m 755 $(COV_DIR)/native/src/wfmcompose/wfmgen \
     $(COV_DIR)/pkg/doppler/wfm/_bin/wfmgen
-rm -rf $(COV_DIR)/prof && mkdir -p $(COV_DIR)/prof
-rm -f $(COV_DIR)/ctest-junit.xml $(COV_DIR)/ctest-tests.json
+@$(COV_IF_SUITE) rm -rf $(COV_DIR)/prof && mkdir -p $(COV_DIR)/prof
+@$(COV_IF_C) rm -f $(COV_DIR)/ctest-junit.xml $(COV_DIR)/ctest-tests.json
 # -j, because this suite is the single biggest block of the coverage job:
 # 682s serial in CI against 135 tests. Source-based coverage is per-PROCESS
 # (LLVM_PROFILE_FILE's %p), so concurrent tests each write their own .profraw
@@ -2316,11 +2346,11 @@ rm -f $(COV_DIR)/ctest-junit.xml $(COV_DIR)/ctest-tests.json
 # SKIPPED and which executable each one is: scripts/cov_skipped_objects.py
 # reads both to leave a skipped binary out of the report below. The listing
 # takes $(COV_EXCLUDE_SWEEP) too, so it names exactly the set that ran.
-cd $(COV_DIR) && LLVM_PROFILE_FILE="$(CURDIR)/$(COV_DIR)/prof/c-%p-%m.profraw" \
-    $(CURDIR)/$(COV_GUARD) $(CTEST) --output-on-failure -j $(NPROC) \
-        --output-junit $(CURDIR)/$(COV_DIR)/ctest-junit.xml \
+$(COV_IF_C) cd $(COV_DIR) && LLVM_PROFILE_FILE="$(CURDIR)/$(COV_DIR)/prof/c-%p-%m.profraw" \
+    $(CURDIR)/$(COV_GUARD) $(CTEST) --output-on-failure --no-tests=error \
+        -j $(NPROC) --output-junit $(CURDIR)/$(COV_DIR)/ctest-junit.xml \
         $(COV_EXCLUDE_SWEEP)
-cd $(COV_DIR) && $(CTEST) --show-only=json-v1 $(COV_EXCLUDE_SWEEP) \
+$(COV_IF_C) cd $(COV_DIR) && $(CTEST) --show-only=json-v1 $(COV_EXCLUDE_SWEEP) \
     > ctest-tests.json
 # -n auto for the same reason as ctest above: 486s serial in CI, 102s here.
 #
@@ -2357,14 +2387,17 @@ cd $(COV_DIR) && $(CTEST) --show-only=json-v1 $(COV_EXCLUDE_SWEEP) \
 # report. The variable is jm's own name for this, already used by the cargo
 # leg below and by ffi/rust/build.rs; `build_dir()` in doppler.tests._repo is
 # the single reader on the Python side.
-LLVM_PROFILE_FILE="$(CURDIR)/$(COV_DIR)/prof/py-%p-%m.profraw" \
+#
+# --durations: the last tenth of the tests took half of this leg's time in CI
+# (2027-01-02), so the log names the tests the whole job waits for.
+$(COV_IF_PYTHON) LLVM_PROFILE_FILE="$(CURDIR)/$(COV_DIR)/prof/py-%p-%m.profraw" \
     PYTHONPATH="$(CURDIR)/$(COV_DIR)/pkg" \
     DOPPLER_BUILD_DIR="$(CURDIR)/$(COV_DIR)" \
     PATH="$(CURDIR)/$(COV_DIR)/pkg/doppler/wfm/_bin:$(dir $(PYTHON_EXECUTABLE)):$$PATH" \
     $(COV_GUARD) $(PYTHON_EXECUTABLE) -m pytest $(COV_DIR)/pkg/doppler \
     -q -p no:cacheprovider --ignore-glob='*/benchmarks/*' \
     -m "not examples_serial and not examples_wallclock and not validation_limits" \
-    -n auto
+    --durations=25 -n auto
 # The SERIAL pass, and the reason this job needs one at all: `-n auto` is 4
 # workers on CI's runner and 20 on a dev box, and `.examples-serial` exists
 # precisely because some examples cannot share the machine -- ddc_fn_scaling
@@ -2379,7 +2412,7 @@ LLVM_PROFILE_FILE="$(CURDIR)/$(COV_DIR)/prof/py-%p-%m.profraw" \
 # Same shape as test-examples-python, exit code and all: 5 is pytest's "no
 # tests collected", which an emptied registry produces, and a gate must not
 # go red for the correction that emptied it.
-set +e; \
+$(COV_IF_PYTHON) set +e; \
     LLVM_PROFILE_FILE="$(CURDIR)/$(COV_DIR)/prof/py-%p-%m.profraw" \
     PYTHONPATH="$(CURDIR)/$(COV_DIR)/pkg" \
     DOPPLER_BUILD_DIR="$(CURDIR)/$(COV_DIR)" \
@@ -2391,9 +2424,13 @@ set +e; \
     if [ $$rc -eq 5 ]; then \
         echo "coverage: no examples_serial/examples_wallclock items — nothing needs a serial pass"; \
     elif [ $$rc -ne 0 ]; then exit $$rc; fi
--DOPPLER_BUILD_DIR="$(CURDIR)/$(COV_DIR)" \
+-$(COV_IF_PYTHON) DOPPLER_BUILD_DIR="$(CURDIR)/$(COV_DIR)" \
     LLVM_PROFILE_FILE="$(CURDIR)/$(COV_DIR)/prof/rs-%p-%m.profraw" \
     $(COV_GUARD) cargo test --manifest-path $(RUST_DIR)/Cargo.toml
+# A part hands on one merged file. -failure-mode=all: see the report's merge.
+@[ -n "$(COV_PART)" ] || exit 0; $(COV_IF_SUITE) \
+$(COV_ENV) $(LLVM_PROFDATA) merge -sparse -failure-mode=all \
+    $(COV_DIR)/prof/*.profraw -o $(COV_DIR)/$(COV_PART).profdata
 # -failure-mode=all, because a partial .profraw here is EXPECTED, not damage.
 # Two tests spawn a child that imports the instrumented extension and is then
 # terminated rather than allowed to exit -- test_server_ws.py kills the server
@@ -2441,7 +2478,7 @@ set +e; \
 # The filter runs in its own statement, not inside the `$$(...)` below: a
 # substitution's exit status is discarded, and a filter that failed there
 # would hand llvm-cov an empty test list instead of stopping the recipe.
-@tests=$$(find $(COV_DIR) -path $(COV_DIR)/pkg -prune -o -type f -perm -u+x \
+@$(COV_IF_REPORT) tests=$$(find $(COV_DIR) -path $(COV_DIR)/pkg -prune -o -type f -perm -u+x \
          \( -name 'test_*' -o -name 'validate_*' \) -print \
        | $(PYTHON_EXECUTABLE) scripts/cov_skipped_objects.py \
            --junit $(COV_DIR)/ctest-junit.xml \
@@ -2449,7 +2486,7 @@ set +e; \
 objs="$(COV_DIR)/libdoppler.so $$(ls $(COV_DIR)/pkg/doppler/*/*.so \
     2>/dev/null | sed 's/^/-object /' | tr '\n' ' ') \
     $$(printf '%s\n' $$tests | sed 's/^/-object /' | tr '\n' ' ')"; \
-$(COV_ENV) $(LLVM_PROFDATA) merge -sparse -failure-mode=all $(COV_DIR)/prof/*.profraw \
+$(COV_ENV) $(LLVM_PROFDATA) merge -sparse -failure-mode=all $(COV_PROFILES) \
     -o $(COV_DIR)/doppler.profdata; \
 $(COV_ENV) $(LLVM_COV) report $$objs -instr-profile=$(COV_DIR)/doppler.profdata \
     -ignore-filename-regex='$(COV_IGNORE)'; \
@@ -2459,8 +2496,8 @@ $(COV_ENV) $(LLVM_COV) show $$objs -instr-profile=$(COV_DIR)/doppler.profdata \
 $(COV_ENV) $(LLVM_COV) export $$objs -instr-profile=$(COV_DIR)/doppler.profdata \
     -ignore-filename-regex='$(COV_IGNORE)' -format=lcov \
     > $(COV_DIR)/coverage.lcov
-sed -i 's|SF:$(CURDIR)/|SF:|' $(COV_DIR)/coverage.lcov
-@echo "coverage: HTML -> $(COV_DIR)/html/index.html  lcov -> $(COV_DIR)/coverage.lcov"
+@$(COV_IF_REPORT) sed -i 's|SF:$(CURDIR)/|SF:|' $(COV_DIR)/coverage.lcov
+@$(COV_IF_REPORT) echo "coverage: HTML -> $(COV_DIR)/html/index.html  lcov -> $(COV_DIR)/coverage.lcov"
 endef
 
 define COVERAGE_GATE_CMD

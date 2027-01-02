@@ -546,7 +546,8 @@ and a short frame can be slower on threads than on one: see
 
 <!-- threads:stamp:end -->
 
-The first machine is measured again for every release. The cells left out are
+The first machine is measured again for a release whenever the worker pool, or
+the flags it is built with, changed. The cells left out are
 those whose work did not hold still while it was timed. To measure your own
 machine, build doppler and run
 `build/native/validation/validate_dp_parallel_rod`; the design and the method

@@ -117,6 +117,12 @@ or each box measures its own group of rows and the fragments are assembled;
 request's `make bench-labels-pr-check` holds its row counts, so a release
 run finds them current (`make bench-groups-rows` rewrites them).
 
+**Use every box with that CPU at the same time**, one group each. The one with
+the threaded group has the shortest list, so `make threads-record`, when it is
+due, goes there after it. Certification and other long runs go to machines
+outside that set. On 2026-12-31 one box measured the whole set and then the
+threads record, 1 h 08 and about 1 h 10, while the certification ran elsewhere.
+
 **The set is measured in the bench image**, with `make ci-bench-preflight`
 and `make ci-bench-interleaved`: the toolchain is then the image's, pinned by
 digest, the same on every box. They run the host targets `bench-preflight`
@@ -202,7 +208,7 @@ make ci-bench-interleaved VERSION=X.Y.Z  # in the bench image: builds
                                        # portable + native, runs the suite,
                                        # re-runs what moved, keeps the
                                        # per-bench best
-make threads-record                    # the threads guide's run, 90 min, box idle
+make threads-record                    # ONLY when the worker pool changed: 90 min, box idle
 make bench-labels-fix                  # delete label lines the new set retired
 make bench-docs                        # render docs/benchmarks.md (two columns)
 git switch -c bench/vX.Y.Z
@@ -210,10 +216,38 @@ git add benchmarks/ docs/benchmarks.md docs/guide/ example-projects/
 git commit -m "docs: publish benchmarks for vX.Y.Z (<cpu>)"
 ```
 
-When a row moved and the library is not the reason (a new kernel, a changed
-benchmark program), show it with `make bench-ab` against the last release, and
-say it in `benchmarks/published/vX.Y.Z/notes.md`. `make bench-docs` puts that
-file at the top of the page for as long as the set is the newest.
+**Ask whether the release is slower with `make bench-ab`, not by comparing two
+sets.** Two sets were taken on different days, often on another kernel, and
+rows move for that reason alone. So the last tag and this commit are measured
+in turn from the start, on each box right after its group of the set:
+
+<!-- docs-snippet: no-exec=measures two commits for a release on a bench box -->
+
+```sh
+for b in portable native; do           # K=5: the rule's error rates are for 5
+  make bench-ab A=v<last> B=<commit> BUILD=$b GROUP=<group> JSON=$b.json K=5
+done
+# a build with SLOWER rows once more, on those rows' components and files only
+make bench-ab A=v<last> B=<commit> BUILD=<b> CONFIRM=<b>.json K=5 \
+    BENCH_ARGS="<components and files>"
+```
+
+- **SLOWER in both runs, and over 3% by the median:** find the cause before the
+    release. First run the new library with the last release's benchmark
+    program: a changed program can slow its own rows
+    ([#4287](https://github.com/doppler-dsp/doppler/issues/4287)).
+- **SLOWER in both runs, 3% or less:** name the row and the figure in the note.
+    Do not search for the cause.
+- **Anything else:** not slower. Do not run it again.
+
+On 2026-12-31 the sets were compared instead, and each row that differed was
+run in turn afterwards, one after the other. That took four and a half hours
+and found four rows slower by 1 to 2%.
+
+The note is `benchmarks/published/vX.Y.Z/notes.md`. It also says which rows of
+the page cannot be compared with the last set's, and why (a new kernel, a
+changed benchmark program). `make bench-docs` puts it at the top of the page
+for as long as the set is the newest.
 
 On a host, `make bench-preflight` and `make bench-publish` run on the declared
 bench interpreter (`[bench] python` in `benchmarks/machines.toml`), not the
@@ -244,10 +278,11 @@ them against the new table.
 `make threads-record` re-measures what a worker thread costs, for the tables
 of [Threads](../guide/threads.md), at the same checked-out commit. It is
 refused from a tree with edits to tracked files, which is why it runs before
-`make bench-labels-fix` and `make bench-docs`. It is measured **every** release, whether
-or not the pool's code moved: `make release-freshness-check` refuses a tag
-whose record was measured before the last tag, or before a later change to
-the pool, its rod or the flags they are built with. The waiver line is
+`make bench-labels-fix` and `make bench-docs`. It is measured **only when that code
+changed**: `make release-freshness-check` refuses a tag whose record was
+measured before a later change to the pool, its rod or the flags they are
+built with, and carries any other record. It cannot tell a flag for another
+platform from one the run uses, so such a change is waived in writing:
 `- threads: record -- <reason>`.
 
 `make bench-docs` refuses until every row the new set publishes has a

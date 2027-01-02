@@ -2052,6 +2052,7 @@ add_test(NAME find_package_version COMMAND ${CMAKE_COMMAND}
     -DVERSION=${PROJECT_VERSION}
     -DGENERATOR=${CMAKE_GENERATOR}
     -DC_COMPILER=${CMAKE_C_COMPILER}
+    -DC_COMPILER_TARGET=${CMAKE_C_COMPILER_TARGET}
     -DCONFIG=$<CONFIG>
     -P ${CMAKE_SOURCE_DIR}/native/tests/find_package_version_test.cmake)
 

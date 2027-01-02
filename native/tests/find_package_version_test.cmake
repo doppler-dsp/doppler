@@ -6,7 +6,8 @@
 # the version asked for and the one installed. WORK is kept when a check fails.
 #
 #   cmake -DBUILD_DIR=<build> -DWORK=<folder> -DVERSION=<x.y.z> \
-#         -DGENERATOR=<name> -DC_COMPILER=<path> [-DCONFIG=<name>] -P this
+#         -DGENERATOR=<name> -DC_COMPILER=<path> \
+#         [-DC_COMPILER_TARGET=<triple>] [-DCONFIG=<name>] -P this
 cmake_minimum_required(VERSION 3.16)
 
 file(REMOVE_RECURSE "${WORK}")
@@ -39,6 +40,13 @@ if(NOT rc EQUAL 0)
     message(FATAL_ERROR "the install failed:\n${out}")
 endif()
 
+# The compiler alone does not say what it builds for: in a cross-build it
+# would take its own architecture, and fail before find_package (#4332).
+set(target_arg)
+if(C_COMPILER_TARGET)
+    set(target_arg "-DCMAKE_C_COMPILER_TARGET=${C_COMPILER_TARGET}")
+endif()
+
 file(WRITE "${WORK}/project/CMakeLists.txt"
      "cmake_minimum_required(VERSION 3.16)\n"
      "project(t C)\n"
@@ -58,7 +66,7 @@ function(check ask installed accepted)
     execute_process(
         COMMAND
             "${CMAKE_COMMAND}" -S "${WORK}/project" -B "${WORK}/build" -G
-            "${GENERATOR}" "-DCMAKE_C_COMPILER=${C_COMPILER}"
+            "${GENERATOR}" "-DCMAKE_C_COMPILER=${C_COMPILER}" ${target_arg}
             "-DCMAKE_PREFIX_PATH=${WORK}/prefix"
             -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF "-DASK=${ask}"
         RESULT_VARIABLE rc

@@ -372,16 +372,3 @@ def test_a_list_that_no_longer_fits_the_lender_is_named(
         _git(root, "rm", "-f", "-q", "example-projects/lin/x/main.c")
     _git(root, "add", "-A")
     assert any(says in line for line in g.shared_problems(root))
-
-
-def test_the_415_projects_fetch_the_same_ftxui() -> None:
-    """Two build files name FTXUI's release and its hash."""
-    pins = {
-        p.parent.parent.name: re.findall(
-            r"^\s*URL(?:_HASH)? (\S+?)\)?$", p.read_text("utf-8"), re.MULTILINE
-        )
-        for p in (REPO / "example-projects").glob("*/ccsds-415/CMakeLists.txt")
-    }
-    assert set(pins) == {"rpm-consumer", "windows-consumer"}
-    assert len(pins["rpm-consumer"]) == 2
-    assert pins["rpm-consumer"] == pins["windows-consumer"]

@@ -250,6 +250,40 @@ extern "C"
   int dp_interrupt_on_signal (int sig);
 
   /**
+   * @brief How often a signal has come since dp_interrupt_on_signal().
+   *
+   * The stop flag says that somebody asked, and one request is as good as
+   * ten. This is for a program that lets the second one do more, such as end
+   * at once. Nothing in doppler's own waits reads it: they end on the first.
+   *
+   * It counts the arrivals of this one signal, from the moment its handler
+   * was installed; installing it again changes nothing, and
+   * dp_restore_signal() ends the count. dp_interrupt() is no signal and
+   * doesn't count, and dp_resume() clears the flag but not the count.
+   *
+   * @code
+   * #include "doppler/dp_interrupt.h"
+   * #include <signal.h>
+   *
+   * int
+   * main (void)
+   * {
+   *   dp_interrupt_on_signal (SIGINT);
+   *   unsigned before = dp_interrupt_signals (SIGINT); // 0
+   *   dp_restore_signal (SIGINT);
+   *   return before != 0;
+   * }
+   * @endcode
+   *
+   * @param sig  Signal number, as for dp_interrupt_on_signal(). On Windows
+   *             the console events that stand for it are counted: Ctrl+C for
+   *             `SIGINT`, Ctrl+Break for `SIGBREAK`, and closing the window,
+   *             logging off and shutting down for `SIGTERM`.
+   * @return The count; 0 when no handler is installed for it.
+   */
+  unsigned dp_interrupt_signals (int sig);
+
+  /**
    * @brief Put back whatever handler dp_interrupt_on_signal() displaced.
    *
    * @param sig Signal number previously passed to

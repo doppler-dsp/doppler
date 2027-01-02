@@ -37,14 +37,14 @@ CCSDS 415 receiver · 3,000 symbols/s · Es/N0 10 dB · 10 s
   Frames read            10 of 10        10 of 10
     passed CRC                 10              10
     failed CRC                  0               0
+  Data received      2,560 octets    2,560 octets
   Speed            48 × real time  46 × real time
 
   ✓ all checks passed
-  Captures in build/out · make plot draws them
 ```
 
 It exits with an error, and says why, when the receiver does not lock, when
-no frame passes its CRC, or when the capture lost a record.
+no frame passes its CRC, or when the telemetry lost a record.
 
 Options go through `ARGS`: `make run ARGS='--carrier hi --seconds 20'`, and
 `make run ARGS=--help` lists them. At `--esn0 4`, the weakest signal the
@@ -58,11 +58,11 @@ the receiver's
 
 Copy it from `run.cpp`:
 
-- `Run::Run()` creates the receiver, attaches its telemetry and opens the
-    capture;
-- `Run::step()` hands it a chunk of samples, of any size, and takes the
-    symbols;
-- `Run::read_frames()` reads the frames that ended in that chunk.
+- `Run::Run()` creates the receiver;
+- `Run::step()` hands it a chunk of samples, of any size;
+- `Run::read_frames()` takes the data of the frames that ended in that chunk;
+- `Run::show()` is what a screen needs, and `Run::open_capture()` the telemetry.
+    Leave out what you don't want.
 
 `scene.cpp` makes the signal: leave it out when you have your own. Your
 samples are complex floats at the rate the receiver was created with, here
@@ -77,28 +77,35 @@ covers both.
 `CMakeLists.txt` finds doppler and links it. For an install that is not the
 RPM, name its folder: `make PREFIX=<prefix> run`.
 
-## The TUI
+## On a screen
 
-The same run, drawn as it goes, at real time:
-
-<!-- docs-snippet: no-exec=needs the RPM and FTXUI; package-linux-smoke runs the TUI's snapshot on Fedora -->
+<!-- docs-snippet: no-exec=needs the RPM; package-linux-smoke runs the screen on Fedora and EL8 -->
 
 ```sh
-./install-deps.sh --tui
 make tui
 ```
 
-`q` quits, and prints the table for what was received so far. Without a
-package of FTXUI, 5 or newer, for your system, fetch it:
-`make tui CMAKE_ARGS=-DCCSDS415_FETCH_FTXUI=ON`.
+runs the same at real time, 30 s for each carrier, and shows what the receiver
+is doing: its lock, C/N0, Doppler, the frames and the last one's fields. `q` or
+Ctrl+C ends it, and the table follows for what was received so far. The
+program's own option for it is `--console`, and the screen is the library's:
+`main.cpp` starts it in a few lines.
 
-## The capture
+`--continuous` runs without an end, on one carrier:
+`make tui ARGS='--carrier lo --continuous'`. Its signal lasts an hour and then
+starts again, so the receiver loses it once an hour and finds it again.
 
-Every reading of the receiver goes to `build/out/ccsds415-<carrier>.tlm`,
-and its format to the `.tlm-meta` beside it. `make plot` shows a figure for
-each carrier; `make plot PLOT_ARGS=--save` writes PNG files instead. Its four
-panels: how the receiver locks, the Doppler it measures against the true one,
-the symbols it recovers, and how strong the signal is.
+## Telemetry
+
+`make plot` runs the program with every reading of the receiver going to
+`build/out/ccsds415-<carrier>.tlm`, and its format to the `.tlm-meta` beside it.
+Then it shows a figure for each carrier; `make plot PLOT_ARGS=--save` writes PNG
+files instead. Its four panels: how the receiver locks, the Doppler it measures
+against the true one, the symbols it recovers, and how strong the signal is.
+
+`make run` writes none. `--telemetry` writes ten rows a second,
+`--telemetry-rate R` another number of them, and `--telemetry-rate full` every
+reading, which is what the plots need.
 
 ## Compilers
 

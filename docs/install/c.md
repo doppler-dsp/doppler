@@ -130,7 +130,9 @@ or copy `doppler.dll` beside your executable — and
 `doppler::doppler-static` links `doppler_static.lib` with no DLL at all. The
 NATS stream layer is `doppler::stream` (`doppler_stream.dll`) and
 `doppler::stream-static` (`doppler_stream_static.lib`); a static consumer
-also links `ws2_32`, which the static target carries for you.
+also links `ws2_32`, which the static target carries for you. The screen for a
+receiver program is `doppler::console` (`doppler_console.dll`) and
+`doppler::console-static` (`doppler_console_static.lib`).
 
 #### With vcpkg
 
@@ -347,6 +349,9 @@ target_link_libraries(my_app PRIVATE doppler::doppler-static)
 # optional: the NATS stream layer (dp_pub_*/dp_sub_*, wfmgen --output nats://).
 # Pure C (vendored nats.c, folded in). Link only if needed.
 target_link_libraries(my_app PRIVATE doppler::stream-static)
+
+# optional: a screen in the program's own terminal (dp_console_*).
+target_link_libraries(my_app PRIVATE doppler::console-static)
 ```
 
 A complete, buildable consumer that exercises both targets lives in

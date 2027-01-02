@@ -454,6 +454,22 @@ dp_gnu_compile_options(validate_resample_call_length PRIVATE -O3)
 add_test(NAME validate_resample_call_length
          COMMAND validate_resample_call_length --check)
 
+# What a screen inside a program takes of a push, and what the program notices
+# of a terminal that is stuck (live-view.md). It makes its own terminal.
+add_executable(validate_console_cost
+               ${CMAKE_CURRENT_SOURCE_DIR}/console_cost.c)
+target_include_directories(validate_console_cost
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/src/dp_live
+                                   ${CMAKE_SOURCE_DIR}/native/tests
+                                   ${CMAKE_SOURCE_DIR}/native/benchmarks)
+target_link_libraries(validate_console_cost PRIVATE doppler_console_static
+                                                    doppler_lib_static
+                                                    ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_console_cost PRIVATE -O3)
+add_test(NAME validate_console_cost
+         COMMAND validate_console_cost --check)
+
 # The sync word search's false alarms and its place, against the closed form
 # and against the search without a span.
 add_executable(validate_syncword_verify

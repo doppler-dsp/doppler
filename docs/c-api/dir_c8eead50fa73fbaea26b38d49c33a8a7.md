@@ -87,6 +87,7 @@
 | dir | [**cellular**](dir_feb6daa47ccb71b2314a3b4965a71c8d.md) <br> |
 | dir | [**cic**](dir_b18ea702eaae2e8004fd6583c8b1e641.md) <br> |
 | dir | [**coding**](dir_69d8a89cba5242a3dfe9624bc2e7c6f6.md) <br> |
+| dir | [**console**](dir_dc604832490d5e3e2ba516695480fc51.md) <br> |
 | dir | [**conv**](dir_dadcb1d47e07452fac6fef665f736671.md) <br> |
 | dir | [**conv\_enc**](dir_c22965c7b72380eff65e84661867f314.md) <br> |
 | dir | [**correlation**](dir_9360b0d8b0ed26b6dcce04fb43b6327f.md) <br> |

@@ -11,8 +11,8 @@
     zip. Requires that it unpacked exactly the project's files. Then, as in a new window: install-deps.ps1 again, which must
     do nothing, zips that are not doppler's, a PREFIX that is not there,
     captures and a build in folders of their own, this machine's two CMake
-    presets, `make tui` as a snapshot and in a terminal
-    (windows-tui-terminal.py), a build that fails and the good one after it,
+    presets, the console in a terminal
+    (windows-console-terminal.py), a build that fails and the good one after it,
     and a run whose check fails.
 
     Those folders, and a second copy of the project, have a letter in their
@@ -168,7 +168,11 @@ function Invoke-Make([string]$Goal) {
         powershell -NoProfile -ExecutionPolicy Bypass -File make.ps1 $Goal }
 }
 Invoke-Make run
+if (@(Get-ChildItem -Recurse -File $env:OUT).Count) { Stop-Walk 'a run without --telemetry left a file in OUT' }
+$env:ARGS = '--telemetry'
+Invoke-Make run
 if (@(Get-ChildItem $env:OUT -Filter *.tlm).Count -ne 2) { Stop-Walk 'OUT has not two captures' }
+Remove-Item env:ARGS
 Invoke-Make plot
 if (@(Get-ChildItem $env:OUT -Filter *.png).Count -ne 2) { Stop-Walk 'OUT has not two plots' }
 $env:V = '1'
@@ -191,16 +195,12 @@ foreach ($preset in "$arch-release", "$arch-debug") {
     if ("$said" -notmatch 'all checks passed') { Stop-Walk "$preset did not say that its checks passed" }
 }
 
-Invoke-Step 'make tui, as a snapshot' { make tui ARGS='--snapshot --seconds 10' }
-$said | Set-Content -Encoding utf8NoBOM snapshot.txt
-& "$env:ProgramFiles\Git\bin\bash.exe" "$repo/tests/install/tui-snapshot-check.sh" snapshot.txt 2
-if ($LASTEXITCODE -ne 0) { Stop-Walk 'a TUI panel is missing a value' }
-Invoke-Step 'the TUI in a terminal' {
+Invoke-Step 'the console in a terminal' {
     & .venv\Scripts\python.exe -m venv "$work\pty"
     & "$work\pty\Scripts\python.exe" -m pip install -q --disable-pip-version-check `
         pywinpty==3.1.2 pyte==0.8.2 wcwidth==0.9.6
     $env:PYTHONIOENCODING = 'utf-8'
-    & "$work\pty\Scripts\python.exe" "$repo/tests/install/windows-tui-terminal.py" (Resolve-Path build/ccsds415-tui.exe)
+    & "$work\pty\Scripts\python.exe" "$repo/tests/install/windows-console-terminal.py" (Resolve-Path build/ccsds415.exe)
 }
 # A build that fails, twice, the last run's log held open by this process: the
 # compiler's message each time and no error of PowerShell's. Then one that

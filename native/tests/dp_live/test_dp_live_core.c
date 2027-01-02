@@ -576,6 +576,20 @@ one_place (void)
   free (block);
   remove (path);
 
+#ifndef _WIN32
+  /* A name that is taken, though no file opens there: it is not replaced. So
+     a file that another program makes in that very moment is not either. */
+  path = path_of ("nowhere");
+  struct stat st;
+  DP_REQUIRE (symlink ("/no/such/file", path) == 0);
+  a = dp__live_create_why (path, &why);
+  DP_REQUIRE (a);
+  DP_CHECK (dp_live_problem (a) && !dp_live_path (a));
+  dp_live_destroy (a);
+  DP_CHECK (lstat (path, &st) == 0 && S_ISLNK (st.st_mode));
+  remove (path);
+#endif
+
   /* A place that can't be written to. */
   a = dp__live_create_why ("/no/such/directory/a", &why);
   DP_REQUIRE (a);
@@ -634,26 +648,60 @@ runs_on (dp_live_t *v)
 }
 
 #ifdef __linux__
-/* In a process of its own, as root of its own small world: a file system with
-   little or no room. Returns 77 where the system doesn't allow that. */
+/* This process becomes root of a small world of its own, where it may mount.
+   0 where the system doesn't allow that. */
 static int
-small_disk (const char *dir)
+own_world (void)
 {
-  char  path[600], junk[600], map[2][64];
-  FILE *f;
+  char map[2][64];
   snprintf (map[0], sizeof map[0], "0 %d 1", (int)getuid ());
   snprintf (map[1], sizeof map[1], "0 %d 1", (int)getgid ());
   if (syscall (SYS_unshare, CLONE_NEWUSER | CLONE_NEWNS) != 0)
-    return 77;
+    return 0;
   const char *const set[][2] = { { "/proc/self/uid_map", map[0] },
                                  { "/proc/self/setgroups", "deny" },
                                  { "/proc/self/gid_map", map[1] } };
   for (int k = 0; k < 3; k++)
     {
-      f = fopen (set[k][0], "w");
+      FILE *f = fopen (set[k][0], "w");
       if (!f || fputs (set[k][1], f) < 0 || fclose (f) != 0)
-        return 77;
+        return 0;
     }
+  return 1;
+}
+
+/* Run `part` on the directory in a process of its own, for its mounts end
+   with it. It returns 77 where the system doesn't allow what it needs. */
+static int
+apart (int (*part) (const char *), const char *dir, const char *what)
+{
+  fflush (stdout);
+  const pid_t child = fork ();
+  DP_REQUIRE (child >= 0);
+  if (!child)
+    {
+      dp_test_fails_ = 0; /* it answers for its own */
+      const int rc   = part (dir);
+      fflush (stdout);
+      _exit (rc ? rc : dp_test_fails_ != 0);
+    }
+  int how = 0;
+  DP_REQUIRE (waitpid (child, &how, 0) == child);
+  const int not_here = WIFEXITED (how) && WEXITSTATUS (how) == 77;
+  DP_CHECK_MSG (not_here || (WIFEXITED (how) && WEXITSTATUS (how) == 0), what);
+  printf ("%s: %s\n", what,
+          not_here ? "not tried, this system allows no mount here" : "tried");
+  return 0;
+}
+
+/* A file system with little or no room. */
+static int
+small_disk (const char *dir)
+{
+  char  path[600], junk[600];
+  FILE *f;
+  if (!own_world ())
+    return 77;
   snprintf (path, sizeof path, "%s/a.live", dir);
   snprintf (junk, sizeof junk, "%s/junk", dir);
   for (int k = 0; k < 3; k++)
@@ -692,7 +740,35 @@ small_disk (const char *dir)
       dp_live_destroy (v);
       DP_REQUIRE (umount2 (dir, MNT_DETACH) == 0);
     }
-  return dp_test_fails_ ? 1 : 0;
+  return 0;
+}
+
+/* The directory for names is there already, and is another user's. */
+static int
+not_ours (const char *dir)
+{
+  char sub[600];
+  snprintf (sub, sizeof sub, "%s/doppler", dir);
+  DP_REQUIRE (mkdir (sub, 0755) == 0);
+  /* Root gives it away. Anybody else has one of root's there. */
+  if (getuid () == 0)
+    {
+      if (chown (sub, 12345, 12345) != 0)
+        return 77;
+    }
+  else if (!own_world () || mount ("/usr", sub, NULL, MS_BIND | MS_REC, NULL))
+    return 77;
+  struct stat st;
+  DP_REQUIRE (stat (sub, &st) == 0 && st.st_uid != geteuid ()
+              && !(st.st_mode & 022));
+  DP_REQUIRE (setenv ("XDG_RUNTIME_DIR", dir, 1) == 0);
+  dp_live_t *v = dp__live_create_why ("mine", NULL);
+  DP_REQUIRE (v);
+  DP_CHECK (
+      !dp_live_path (v) && dp_live_problem (v)
+      && strstr (dp_live_problem (v), "no directory of this user's own"));
+  dp_live_destroy (v);
+  return 0;
 }
 #endif
 
@@ -724,42 +800,34 @@ room (void)
   DP_REQUIRE (getrlimit (RLIMIT_FSIZE, &was) == 0);
   half              = was;
   half.rlim_cur     = DP_LIVE_BLOCK_BYTES / 2u;
+  const char *alone = path_of ("alone");
+  char        in[600];
+  snprintf (in, sizeof in, "%s/a.live", alone);
+  DP_REQUIRE (mkdir (alone, 0700) == 0);
   void (*had) (int) = signal (SIGXFSZ, SIG_IGN);
   DP_REQUIRE (setrlimit (RLIMIT_FSIZE, &half) == 0);
-  v = dp__live_create_why (path, NULL);
+  v = dp__live_create_why (in, NULL);
   DP_REQUIRE (setrlimit (RLIMIT_FSIZE, &was) == 0);
   signal (SIGXFSZ, had);
   DP_REQUIRE (v);
   runs_on (v);
   dp_live_destroy (v);
-  DP_CHECK_MSG (access (path, F_OK) != 0, "and leaves nothing behind");
+  DP_CHECK_MSG (rmdir (alone) == 0, "and leaves nothing behind");
 #endif
 
 #ifdef __linux__
   const char *dir = path_of ("disk");
   DP_REQUIRE (mkdir (dir, 0700) == 0);
-  fflush (stdout);
-  const pid_t child = fork ();
-  DP_REQUIRE (child >= 0);
-  if (!child)
-    {
-      dp_test_fails_ = 0; /* it answers for its own */
-      const int rc   = small_disk (dir);
-      fflush (stdout);
-      _exit (rc);
-    }
-  int how = 0;
-  DP_REQUIRE (waitpid (child, &how, 0) == child);
+  if (apart (small_disk, dir, "a full file system"))
+    return 1;
   rmdir (dir);
-  if (WIFEXITED (how) && WEXITSTATUS (how) == 77)
-    printf ("a full file system: not tried, this system allows no mount "
-            "here\n");
-  else
-    {
-      DP_CHECK_MSG (WIFEXITED (how) && WEXITSTATUS (how) == 0,
-                    "a full file system");
-      printf ("a full file system: tried\n");
-    }
+  DP_REQUIRE (mkdir (dir, 0755) == 0);
+  if (apart (not_ours, dir, "another user's directory"))
+    return 1;
+  char sub[600];
+  snprintf (sub, sizeof sub, "%s/doppler", dir);
+  rmdir (sub);
+  rmdir (dir);
 #endif
   return 0;
 }

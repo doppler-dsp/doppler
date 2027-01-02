@@ -58,8 +58,8 @@ for c in "${cmds[@]}"; do
                  "package-linux-smoke run it"
             continue ;;
         "make tui"*)
-            echo "skip: $c -- needs a terminal; its --snapshot and q run in" \
-                 "package-linux-smoke's Fedora leg"
+            echo "skip: $c -- needs a terminal; console-terminal-check.sh has" \
+                 "one, in package-linux-smoke"
             continue ;;
     esac
     # The page's placeholder is the prefix this run installed to.

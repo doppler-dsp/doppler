@@ -1936,6 +1936,58 @@ if(TARGET stream_core_obj)
     endif()
 endif()
 
+# ── Optional console component (libdoppler_console) ──────────────────────────
+# A screen in the terminal for a program's live values. Out of the core, like
+# the stream layer above: a program that never draws gets no terminal code.
+# Each choice here is the stream library's, for the reason given there.
+# The full path, because jm removes a directory it doesn't declare when it is
+# spelled the way its own are.
+add_subdirectory(${CMAKE_SOURCE_DIR}/native/src/console)
+add_library(doppler_console        SHARED
+    $<TARGET_OBJECTS:console_core> $<TARGET_OBJECTS:wfm_cjson_core>)
+add_library(doppler_console_static STATIC
+    $<TARGET_OBJECTS:console_core> $<TARGET_OBJECTS:wfm_cjson_core>)
+foreach(_s doppler_console doppler_console_static)
+    set_target_properties(${_s} PROPERTIES OUTPUT_NAME doppler_console)
+    target_include_directories(${_s} PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_SOURCE_DIR}/native/inc>
+        $<INSTALL_INTERFACE:include>)
+endforeach()
+if(WIN32)
+    set_target_properties(doppler_console_static PROPERTIES
+                          OUTPUT_NAME doppler_console_static)
+endif()
+set_target_properties(doppler_console PROPERTIES
+    EXPORT_NAME console
+    VERSION   ${PROJECT_VERSION}
+    SOVERSION ${DOPPLER_SOVERSION})
+set_target_properties(doppler_console_static PROPERTIES
+                      EXPORT_NAME console-static)
+if(APPLE)
+    set_target_properties(doppler_console PROPERTIES
+                          INSTALL_RPATH "@loader_path")
+elseif(NOT WIN32)
+    set_target_properties(doppler_console PROPERTIES INSTALL_RPATH "$ORIGIN")
+endif()
+# PUBLIC, unlike the stream library's: a program that shows a live view makes
+# one, and dp_live is the core's.
+target_link_libraries(doppler_console
+    PUBLIC doppler_lib Threads::Threads ${DP_MATH_LIBRARY})
+target_link_libraries(doppler_console_static
+    PUBLIC doppler_lib_static Threads::Threads ${DP_MATH_LIBRARY})
+dp_export_public(doppler_console doppler_console_static)
+if(NOT WIN32)
+    add_custom_command(TARGET doppler_console_static POST_BUILD
+        COMMAND ${CMAKE_COMMAND}
+            -DARCHIVE=$<TARGET_FILE:doppler_console_static>
+            -DCOMPILE_DB=${CMAKE_BINARY_DIR}/compile_commands.json
+            -DNM=${CMAKE_NM} -DAR=${CMAKE_AR} -DRANLIB=${CMAKE_RANLIB}
+            -DOBJCOPY=${DP_SYMBOL_OBJCOPY}
+            -P ${CMAKE_SOURCE_DIR}/cmake/prefix_vendored.cmake
+        COMMENT "Respelling vendored symbols dp__v_* in libdoppler_console.a"
+        VERBATIM)
+endif()
+
 add_subdirectory(native/examples)
 
 # ── Install ──────────────────────────────────────────────────────────────────
@@ -1981,6 +2033,14 @@ if(TARGET doppler_stream)
                 NAMELINK_COMPONENT dev
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 endif()
+
+# The console component → `doppler::console` / `doppler::console-static`.
+install(TARGETS doppler_console doppler_console_static
+    EXPORT doppler-targets
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT runtime
+            NAMELINK_COMPONENT dev
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
 # Under include/doppler/, not include/ itself (doppler#1408), and since
 # jm's schema 8 (doppler#1546) that is where the SOURCE tree keeps them too:
@@ -2101,6 +2161,7 @@ if(TARGET doppler_stream)
     # `pkg-config --cflags --libs doppler_stream` (Requires: doppler).
     doppler_install_pc(doppler_stream)
 endif()
+doppler_install_pc(doppler_console)
 
 # ── App ───────────────────────────────────────────────────────────
 # The single-shot `wavegen` is gone: a 1-segment `wfmgen` run is byte-for-byte

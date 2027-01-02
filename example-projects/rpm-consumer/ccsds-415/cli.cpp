@@ -1,5 +1,4 @@
-// cli.cpp -- the command line of both front ends: the options, and what an
-// error prints.
+// cli.cpp -- the command line: the options, and what an error prints.
 #include "run.hpp"
 
 #include <cstdlib>
@@ -9,7 +8,7 @@ namespace ccsds415
 {
 
 void
-parse (int argc, char **argv, Options &o, bool tui)
+parse (int argc, char **argv, Options &o)
 {
   for (int i = 1; i < argc; i++)
     {
@@ -18,27 +17,31 @@ parse (int argc, char **argv, Options &o, bool tui)
         check (i + 1 < argc, a + " needs a value");
         return std::string (argv[++i]);
       };
-      const auto number = [&] { // the value as a number, all of it
-        const std::string v = value ();
+      const auto number = [] (const std::string &name, const std::string &v) {
         char *end = nullptr;
         const double x = std::strtod (v.c_str (), &end);
         check (!v.empty () && !*end && std::isfinite (x),
-               a + " takes a number, not '" + v + "'");
+               name + " takes a number, not '" + v + "'");
         return x;
       };
       if (a == "-h" || a == "--help")
         {
           std::printf (
-              "usage: %s [options]\n"
+              "usage: ccsds415 [options]\n"
               "  --carrier C   lo (2.2 GHz), hi (2.8 GHz) or both (default)\n"
               "  --esn0 DB     Es/N0 at the receiver input (default %g)\n"
               "  --seconds S   how long the signal lasts (default %g)\n"
-              "  --out DIR     where the captures go (default .)\n%s",
-              tui ? "ccsds415-tui" : "ccsds415", o.esn0_db, o.seconds,
-              tui ? "  --unpaced     as fast as it goes, not at real time\n"
-                    "  --snapshot    no terminal: print the last screen\n"
-                    "  q             quit early\n"
-                  : "");
+              "  --continuous  one carrier, at real time, until Ctrl-C: an\n"
+              "                hour of signal, then the same again, which the\n"
+              "                receiver loses once and finds anew\n"
+              "  --console     show it on a screen, at real time; q quits\n"
+              "  --telemetry   write what the receiver measures to a file,\n"
+              "                ten rows a second\n"
+              "  --telemetry-rate R\n"
+              "                the same, R rows a second, or full for every\n"
+              "                value, which make plot draws\n"
+              "  --out DIR     where those files go (default .)\n",
+              o.esn0_db, o.seconds);
           std::exit (0);
         }
       else if (a == "--carrier")
@@ -51,19 +54,31 @@ parse (int argc, char **argv, Options &o, bool tui)
                 = { v == "lo" ? DP_CCSDS_415_FC_LO : DP_CCSDS_415_FC_HI };
         }
       else if (a == "--esn0")
-        o.esn0_db = number ();
+        o.esn0_db = number (a, value ());
       else if (a == "--seconds")
-        o.seconds = number ();
+        o.seconds = number (a, value ());
       else if (a == "--out")
         o.out = value ();
-      else if (tui && a == "--unpaced")
-        o.paced = false;
-      else if (tui && a == "--snapshot")
-        o.snapshot = true;
+      else if (a == "--continuous")
+        o.continuous = true;
+      else if (a == "--console")
+        o.console = true;
+      else if (a == "--telemetry")
+        o.telemetry = true;
+      else if (a == "--telemetry-rate")
+        {
+          o.telemetry = true;
+          const std::string v = value ();
+          o.rows_s            = v == "full" ? 0.0 : number (a, v);
+          check (v == "full" || o.rows_s > 0.0,
+                 a + " is rows a second, or full");
+        }
       else
         check (false, "unknown option " + a);
     }
   check (o.seconds > 0.0, "--seconds is positive");
+  check (!o.continuous || o.carriers.size () == 1,
+         "--continuous is for one carrier: give --carrier lo or hi");
 }
 
 void

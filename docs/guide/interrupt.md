@@ -124,6 +124,14 @@ Leaving the block restores every handler the guard displaced. It does
 **not** clear the flag: a caller that was interrupted still needs to see
 that it was, after the block that noticed has exited.
 
+`SIGTERM`, which a plain `kill <pid>` sends, asks the program to stop, as Ctrl+C
+does, when it is one of the guarded signals. `SIGKILL` (`kill -9`) can't be
+caught: the program ends at once, and a terminal that was showing a screen stays
+as it is until you type `reset`.
+
+A second signal does no more than the first. A C program that wants to end at
+once on the second asks `dp_interrupt_signals ()` how often one has come.
+
 On Windows, stop a run with Ctrl+C or Ctrl+Break. Closing the console window
 asks it to stop too, when `SIGTERM` is one of the guarded signals, but Windows
 then ends the process after about 5 s, finished or not.

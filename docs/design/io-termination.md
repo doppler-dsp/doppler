@@ -96,6 +96,17 @@ has the two-spellings state this paragraph argues against, reached by
 default rather than by decision. Tracked as
 [#974](https://github.com/doppler-dsp/doppler/issues/974).
 
+#### The flag says that somebody asked, and the count says how often
+
+The flag is one bit, so a second Ctrl+C is the same as the first. With the
+handler in place a second `SIGTERM` no longer ends a program that doesn't look
+at the flag. So the handler also counts each
+signal, and `dp_interrupt_signals ()` gives the count. **Only a program that asks
+reads it**: no waiting call in the library does, and all of them end on the
+first. Its first user is the console, which ends a program on the second
+`SIGTERM` ([inside a program](live-view.md#6-inside-a-program)). `SIGHUP` can't be
+read that way: one closed terminal may send it twice.
+
 #### The primitive is an OBJECT, and the guard moves into C
 
 Renaming it was half the problem. The other half was that it was never

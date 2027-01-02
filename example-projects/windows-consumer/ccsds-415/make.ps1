@@ -12,7 +12,7 @@
     `make run ARGS='--carrier hi'` on:
 
       ARGS              the program's options (--help lists them)
-      OUT               captures and plots (default build\out)
+      OUT               telemetry and plots (default build\out)
       PLOT_ARGS         --save writes PNGs rather than showing them
       DEPS_ARGS         install-deps.ps1's options
       V                 1 shows the build
@@ -46,7 +46,7 @@ $installDeps = 'powershell -ExecutionPolicy Bypass -File install-deps.ps1'
 
 . (Join-Path $PSScriptRoot 'find-tools.ps1')
 
-function Invoke-Build([switch]$Quiet, [switch]$Tui) {
+function Invoke-Build([switch]$Quiet) {
     $vs = Find-VisualStudio
     if (-not $vs) { Stop-Make "there is no Visual Studio with clang-cl for this machine. Run: $installDeps" }
     $prefix = Get-Setting PREFIX (Find-Doppler)
@@ -54,7 +54,6 @@ function Invoke-Build([switch]$Quiet, [switch]$Tui) {
     if (-not (Test-Path -LiteralPath $prefix -PathType Container)) { Stop-Make "PREFIX: there is no folder $prefix" }
     $null = New-Item -ItemType Directory -Force $build
     $flags = Get-Setting CMAKE_ARGS ''
-    if ($Tui) { $flags += ' -DCCSDS415_FETCH_FTXUI=ON' }
     $type = Get-Setting CMAKE_BUILD_TYPE 'Release'
     # A log for each run: a helper of Visual Studio's can outlive a build with
     # its log open, which then can be neither deleted nor written again.
@@ -89,8 +88,7 @@ function Invoke-Build([switch]$Quiet, [switch]$Tui) {
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         return
     }
-    $new = -not (Test-Path (Join-Path $build 'ccsds415.exe')) -or -not (Test-Path $built) -or
-        ($Tui -and -not (Test-Path (Join-Path $build 'ccsds415-tui.exe')))
+    $new = -not (Test-Path (Join-Path $build 'ccsds415.exe')) -or -not (Test-Path $built)
     if (-not $new) {
         # Or a source was edited since the last build that passed.
         $since = (Get-Item -LiteralPath $built).LastWriteTime
@@ -109,18 +107,20 @@ function Invoke-Build([switch]$Quiet, [switch]$Tui) {
     $null = New-Item -ItemType File -Force $built
 }
 
-# Runs one of the programs, its options split as cmd splits them.
-function Invoke-Program([string]$Name, [string]$Options) {
-    $env:CCSDS415_EXE = Join-Path $build "$Name.exe"
+# Runs the program, its options split as cmd splits them.
+function Invoke-Program([string]$Options) {
+    $null = New-Item -ItemType Directory -Force $out
+    $env:CCSDS415_EXE = Join-Path $build 'ccsds415.exe'
     $env:CCSDS415_OPTIONS = $Options
     $cmd = Join-Path $build 'run.cmd'
     '@"%CCSDS415_EXE%" %CCSDS415_OPTIONS%' | Out-File -LiteralPath $cmd -Encoding ascii
     & cmd.exe /d /c $cmd
-    exit $LASTEXITCODE
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
 $quiet = -not (Get-Setting V '')
-$options = "--out `"$out`" $(Get-Setting ARGS '')"
+$where = "--out `"$out`""
+$own = Get-Setting ARGS ''
 # The table and the display have characters no old code page has.
 $before = [Console]::OutputEncoding
 try {
@@ -134,13 +134,11 @@ try {
         'build' { Invoke-Build }
         'run' {
             Invoke-Build -Quiet:$quiet
-            $null = New-Item -ItemType Directory -Force $out
-            Invoke-Program ccsds415 $options
+            Invoke-Program "$where $own"
         }
         'tui' {
-            Invoke-Build -Quiet:$quiet -Tui
-            $null = New-Item -ItemType Directory -Force $out
-            Invoke-Program ccsds415-tui $options
+            Invoke-Build -Quiet:$quiet
+            Invoke-Program "$where --console --seconds 30 $own"
         }
         'plot' {
             $python = Get-Setting PYTHON '.venv\Scripts\python.exe'
@@ -149,6 +147,8 @@ try {
                 $ok = Test-PlotPython $python
             }
             if (-not $ok) { Stop-Make "plot needs Python 3.9 or newer with numpy and matplotlib. Run: $installDeps" }
+            Invoke-Build -Quiet:$quiet
+            Invoke-Program "$where --telemetry-rate full $own"
             $env:PYTHONUTF8 = '1' # it prints the folder's name
             $plotArgs = @((Get-Setting PLOT_ARGS '') -split ' ' | Where-Object { $_ })
             & $python plot.py $out @plotArgs
@@ -164,15 +164,15 @@ windows-consumer/ccsds-415 -- the 415.1-B-1 receiver from C++, on Windows
   make install-deps       install what the project needs
   make build              configure and compile
   make run                build, then run and self-check
-  make tui                the same run drawn live
-  make plot               plot the captures
+  make tui                the same on a screen, at real time
+  make plot               run with telemetry, and plot it
   make clean              remove build\
 
   DEPS_ARGS='<options>'   install-deps.ps1's options (-Help lists them)
   PREFIX=<dir>            where doppler is, if not from install-deps
   CMAKE_ARGS='<flags>'    more CMake options
   ARGS='<options>'        the program's options (--help lists them)
-  OUT=<dir>               captures and plots (default build\out)
+  OUT=<dir>               telemetry and plots (default build\out)
   PLOT_ARGS=--save        write PNGs rather than showing them
   V=1                     show the build
 '@

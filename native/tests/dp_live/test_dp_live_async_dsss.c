@@ -510,8 +510,8 @@ pool_of_two (int threads)
   return 0;
 }
 
-/* A receiver with no frame and no carrier: it says so, and has no frame
-   names. */
+/* A receiver with no frame and no carrier: it says so, and its frame is
+   null. */
 static int
 without_a_frame (void)
 {
@@ -525,7 +525,7 @@ without_a_frame (void)
   const char *t = shown (v);
   DP_CHECK (isnan (dp_live_num (t, NULL, "passed"))
             && isnan (dp_live_num (t, NULL, "failed")));
-  DP_CHECK (dp_live_at (t, NULL, "frame") == NULL);
+  DP_CHECK_MSG (strstr (t, "\"frame\":null"), t);
   dp_live_destroy (v);
   dp_async_dsss_receiver_destroy (rx);
   return 0;

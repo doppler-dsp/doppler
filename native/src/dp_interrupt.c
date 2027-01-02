@@ -224,6 +224,9 @@ static const struct
                  | (1u << CTRL_SHUTDOWN_EVENT) },
 };
 
+/* How often each of them has come, in the map's order. */
+static atomic_uint dp_win_came[sizeof dp_win_sig_map / sizeof *dp_win_sig_map];
+
 static DWORD dp_win_armed;     /* CTRL_* events we currently answer to */
 static int   dp_win_installed; /* our handler is in the chain */
 
@@ -278,6 +281,9 @@ dp_win_ctrl_handler (DWORD type)
   if (ends)
     atomic_store (&dp_win_ending, 1);
 
+  for (size_t i = 0; i < sizeof dp_win_sig_map / sizeof *dp_win_sig_map; i++)
+    if (dp_win_sig_map[i].events & (1u << type))
+      atomic_fetch_add (&dp_win_came[i], 1u);
   atomic_store (dp_interrupt_flag, STOP_BY_SIGNAL);
 
   while (ends)
@@ -298,8 +304,22 @@ dp_interrupt_on_signal (int sig)
         return DP_ERR_INVALID;
       dp_win_installed = 1;
     }
+  if (!(dp_win_armed & ev))
+    for (size_t i = 0; i < sizeof dp_win_sig_map / sizeof *dp_win_sig_map; i++)
+      if (dp_win_sig_map[i].sig == sig)
+        atomic_store (&dp_win_came[i], 0u);
   dp_win_armed |= ev;
   return DP_OK;
+}
+
+unsigned
+dp_interrupt_signals (int sig)
+{
+  for (size_t i = 0; i < sizeof dp_win_sig_map / sizeof *dp_win_sig_map; i++)
+    if (dp_win_sig_map[i].sig == sig
+        && (dp_win_armed & dp_win_sig_map[i].events))
+      return atomic_load (&dp_win_came[i]);
+  return 0;
 }
 
 int
@@ -329,6 +349,7 @@ static struct
   int              sig;
   struct sigaction prev;
   int              used;
+  atomic_uint      came; /* how often, since it was installed */
 } dp_sig_slots[DP_SIG_SLOTS];
 
 static void
@@ -345,6 +366,7 @@ dp_sig_forward (int sig, siginfo_t *info, void *uctx)
     {
       if (!dp_sig_slots[i].used || dp_sig_slots[i].sig != sig)
         continue;
+      atomic_fetch_add (&dp_sig_slots[i].came, 1u);
       struct sigaction *p = &dp_sig_slots[i].prev;
       if ((p->sa_flags & SA_SIGINFO) && p->sa_sigaction)
         p->sa_sigaction (sig, info, uctx);
@@ -369,6 +391,7 @@ dp_interrupt_on_signal (int sig)
   if (slot < 0)
     return DP_ERR_INVALID;
 
+  atomic_store (&dp_sig_slots[slot].came, 0u);
   struct sigaction sa;
   memset (&sa, 0, sizeof sa);
   sa.sa_sigaction = dp_sig_forward;
@@ -381,6 +404,15 @@ dp_interrupt_on_signal (int sig)
   dp_sig_slots[slot].sig  = sig;
   dp_sig_slots[slot].used = 1;
   return DP_OK;
+}
+
+unsigned
+dp_interrupt_signals (int sig)
+{
+  for (int i = 0; i < DP_SIG_SLOTS; i++)
+    if (dp_sig_slots[i].used && dp_sig_slots[i].sig == sig)
+      return atomic_load (&dp_sig_slots[i].came);
+  return 0;
 }
 
 void

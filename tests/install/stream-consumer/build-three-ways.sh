@@ -24,7 +24,8 @@ CC="${CC:-cc}"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-cp "$HERE/app.c" "$HERE/stream_only.c" "$HERE/CMakeLists.txt" "$work/"
+cp "$HERE/app.c" "$HERE/stream_only.c" "$HERE/console_only.c" \
+   "$HERE/CMakeLists.txt" "$work/"
 cd "$work"
 
 echo "== face 1: bare cc (static) =="
@@ -67,6 +68,16 @@ cc stream_only.c $asneeded $(pkg-config --cflags --libs doppler_stream) \
    -Wl,-rpath,"$(pkg-config --variable=libdir doppler_stream)" -lm -o app-stream-pc
 cp build/app_stream_only app-stream-cmake
 
+echo "== console only: cc, pkg-config, and CMake's two targets =="
+cc console_only.c -I "$PREFIX/include" "$PREFIX/lib/libdoppler_console.a" \
+   "$PREFIX/lib/libdoppler.a" -lm -lpthread -o app-console-cc
+# shellcheck disable=SC2046
+cc console_only.c $asneeded $(pkg-config --cflags --libs doppler_console) \
+   -Wl,-rpath,"$(pkg-config --variable=libdir doppler_console)" -lm \
+   -o app-console-pc
+cp build/app_console app-console-cmake
+cp build/app_console_static app-console-static
+
 # The binaries run AS BUILT. The CMake and pkg-config faces link the shared
 # libraries, and an inherited loader path would let a recipe that forgot to say
 # where they live pass here and fail for the user: the pkg-config command had no
@@ -80,8 +91,14 @@ unset LD_LIBRARY_PATH DYLD_LIBRARY_PATH
 ./app-stream-pc    > out-stream-pc.txt
 ./app-stream-cmake > out-stream-cmake.txt
 
+for how in cc pc cmake static; do
+    "./app-console-$how" < /dev/null > "out-console-$how.txt" 2>&1
+    grep -q '^console: this is not a terminal' "out-console-$how.txt" \
+        || { cat "out-console-$how.txt"; exit 1; }
+done
+
 diff out-cc.txt out-cmake.txt
 diff out-cc.txt out-pc.txt
 diff out-stream-pc.txt out-stream-cmake.txt
-echo "three faces OK, and the stream-only builds run — identical output:"
+echo "three faces OK, and the stream-only and console-only builds run — identical output:"
 sed 's/^/  /' out-cc.txt

@@ -1,0 +1,34 @@
+[preset]
+about = asynchronous DSSS receiver, one or a pool
+for   = AsyncDsssReceiver, AsyncDsssPool
+
+[list]
+Locked     = ● {lock}
+C/N0 dB-Hz = {cn0:.1f}
+Doppler Hz = {doppler:+.1f}
+Code phase = {code_phase:.1f}
+Passed     = {passed:,}
+Failed     = {failed:,}
+
+[screen]
+title      = Async DSSS receiver · {carrier:.1f} GHz
+? progress = {elapsed:.1f} / {length:.1f} s
+! lost     = {input.lost:,} samples lost, {input.lost_ago:.0f} s ago
+? behind   = {input.behind:.1f} s behind
+
+[Signal]
+Locked            = ● {lock}
+C/N0              = {cn0:.1f} dB-Hz
+Es/N0             = {esn0:.1f} dB
+Doppler           = {doppler:+.1f} Hz
+? Speed           = {speed:.1f} MSa/s
+? Sample rate     = {sample_rate:.1f} MSa/s
+Frames passed CRC = {passed:,}
+Frames failed CRC = {failed:,}
+
+[Last frame]
+{frame.*}
+
+[colors]
+lock   = yes green, lost red, idle plain, other yellow
+failed = 0 plain, other red

@@ -31,91 +31,16 @@
  *                                    this one
  *   ... --emit                       as CSV blocks, for the report
  */
-#include "doppler/dp_live/dp_live_async_dsss.h"
 #include "doppler/stream/stream.h"
 #include "doppler/timing/timing_core.h"
-#include "dp_live_test.h"
-#include "jm_bench.h"
+#include "dp_live_scene.h"
 
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define FC DP_CCSDS_415_FC_LO
-#define FS DP_CCSDS_415_FS
-#define OCTETS 256u
-#define MOST 10
-
-static uint8_t code[DP_CCSDS_415_SF];
-static size_t  octets = OCTETS; /* of data in a frame        */
-static int     control;         /* the live values are left out */
-
-typedef struct
-{
-  int             k;
-  dp_live_sent_t  sent[MOST];
-  dp_air_t        air;
-  float _Complex *x;
-} scene_t;
-
-/* Emitter e's Doppler: 290 Hz apart inside the span. */
-static double
-doppler (int e)
-{
-  return -1300.0 + 290.0 * e;
-}
-
-static int
-scene_make (scene_t *s, int k, double end_s, size_t push)
-{
-  dp_air_emitter_t           em[MOST];
-  dp_ccsds_415_frame_t       f;
-  dp_wfm_frame_desc_layout_t l;
-  memset (s, 0, sizeof *s);
-  s->k = k;
-  DP_REQUIRE (!dp_ccsds_415_frame_desc (&f, NULL, octets, NULL));
-  DP_REQUIRE (!dp_wfm_frame_desc_layout (&f.desc, &l));
-  const size_t n
-      = 1u + (size_t)(end_s * DP_CCSDS_415_SYM_TEST / (double)l.frame_bits);
-  for (int e = 0; e < k; e++)
-    {
-      if (dp_live_sent_make (&s->sent[e], n, octets, 77u + (uint32_t)e))
-        return 1;
-      /* And 31 us apart in time. */
-      em[e] = dp_live_emitter (&s->sent[e], code, FC, doppler (e),
-                               0.0101 + 31e-6 * e, 5u + (uint32_t)e);
-    }
-  s->x = (float _Complex *)malloc (push * sizeof *s->x);
-  DP_REQUIRE (s->x);
-  DP_REQUIRE (dp_air_init (&s->air, em, k, FS, em[0].cn0_dbhz, 99u, push));
-  return 0;
-}
-
-static void
-scene_free (scene_t *s)
-{
-  for (int e = 0; e < s->k; e++)
-    dp_live_sent_free (&s->sent[e]);
-  dp_air_free (&s->air);
-  free (s->x);
-}
-
-static int
-ascending (const void *a, const void *b)
-{
-  const double d = *(const double *)a - *(const double *)b;
-  return (d > 0) - (d < 0);
-}
-
-static int
-all_locked (const dp_async_dsss_pool_state_t *p)
-{
-  for (size_t i = 0; i < p->n_receivers; i++)
-    if (!dp_async_dsss_pool_status (p, i).locked)
-      return 0;
-  return 1;
-}
+static int control; /* the live values are left out */
 
 /* What the message says of each held signal, against the scene. */
 typedef struct
@@ -155,20 +80,6 @@ look (const scene_t *s, const dp_live_t *live, uint64_t at, told_t *t)
       t->frames++;
       t->wrong += k == s->sent[e].n;
     }
-}
-
-/* What one look at the clock takes: each timed span has one in it. */
-static double
-clock_read (void)
-{
-  enum
-  {
-    N = 100000
-  };
-  const uint64_t t0 = jm_bench_now_ns ();
-  for (int i = 1; i < N; i++)
-    (void)jm_bench_now_ns ();
-  return jm_bench_elapsed_sec (t0, jm_bench_now_ns ()) / N;
 }
 
 static double

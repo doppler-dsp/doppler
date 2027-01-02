@@ -42,6 +42,8 @@ extern "C"
 
   int dp_interrupt_on_signal (int sig);
 
+  unsigned dp_interrupt_signals (int sig);
+
   int dp_restore_signal (int sig);
 
 #ifdef __cplusplus

@@ -244,6 +244,8 @@
 
 #include "doppler/ccsds_tm/ccsds_tm_rs.h"
 
+#include "doppler/console/console_core.h"
+
 #include "doppler/dp_crc16.h"
 
 #include "doppler/dp_format.h"

@@ -286,7 +286,23 @@ close_terminal (void)
 static int
 alive (long pid)
 {
+#ifdef __linux__
+  /* One that has ended stays as a zombie until somebody collects it, and in a
+     container without an init nobody does once its parent is gone. kill()
+     still finds it. Its state stands behind the name, which may have brackets.
+   */
+  char path[64], text[512] = "";
+  snprintf (path, sizeof path, "/proc/%ld/stat", pid);
+  FILE *f = fopen (path, "r");
+  if (!f)
+    return 0;
+  text[fread (text, 1, sizeof text - 1u, f)] = 0;
+  fclose (f);
+  const char *after = strrchr (text, ')');
+  return after && after[1] == ' ' && after[2] != 'Z' && after[2] != 'X';
+#else
   return !kill ((pid_t)pid, 0);
+#endif
 }
 
 #endif

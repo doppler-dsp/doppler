@@ -1947,6 +1947,12 @@ dp__async_dsss_receiver_gather_frames (dp_async_dsss_receiver_state_t *state)
   dp__frame_reader_drop_rows (state->frames->reader);
 }
 
+const dp_frame_reader_state_t *
+dp__async_dsss_receiver_reader (const dp_async_dsss_receiver_state_t *state)
+{
+  return state->frames ? state->frames->reader : NULL;
+}
+
 static void
 adr_frames_destroy (struct dp__adr_frames *f)
 {

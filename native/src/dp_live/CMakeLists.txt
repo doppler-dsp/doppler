@@ -8,7 +8,7 @@ target_include_directories(dp_live_core PUBLIC
     ${CMAKE_SOURCE_DIR}/native/inc
     ${CMAKE_BINARY_DIR}/native/inc)
 target_link_libraries(dp_live_core PUBLIC
-    wfm_cjson_core wfm_frame_core timing_core)
+    wfm_cjson_core wfm_frame_core frame_reader_core timing_core)
 
 # What a receiver shows of itself is a file of its own for each, so that the
 # receiver doesn't know dp_live and dp_live knows no receiver.

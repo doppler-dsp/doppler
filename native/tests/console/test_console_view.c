@@ -70,7 +70,16 @@ mistakes (void)
            "group, as in {frame.*}.");
   refused ("[A; wide]\n",
            "my.view, line 1: \"wide\": after the panel's name come \"full "
-           "width\" and \"512 characters\".");
+           "width\", \"512 characters\" and \"list of frames\".");
+  refused ("[A; list of a b]\nx = {y}\n",
+           "my.view, line 1: \"list of a b\": after the panel's name come "
+           "\"full width\", \"512 characters\" and \"list of frames\".");
+  refused ("[A; list of frames]\n{bits}\n",
+           "my.view, line 2: in a \"list of frames\" every line is a column: "
+           "\"Heading = {value}\".");
+  refused ("[B]\nx = {y}\n[A; list of frames]\n",
+           "my.view, line 3: a \"list of frames\" needs its columns: "
+           "\"Heading = {value}\".");
   refused ("[screen]\nheight = 3\n",
            "my.view, line 2: [screen] has \"title\", \"progress\", "
            "\"behind\", \"layout\" and warnings, which start with a !.");

@@ -40,6 +40,25 @@ struct dp_frame_reader_start
   int      what;
 };
 
+/* A frame of this push. A good one's bits are its row's; a failed one's are
+   in a slot of their own, and the newest DP__FRAME_READER_BAD have one. */
+typedef struct
+{
+  uint64_t at;
+  size_t   from; /* in `out`, or the count of failed ones before it */
+  size_t   n_bits;
+  int      check;
+} told_t;
+
+struct dp__frame_reader_told
+{
+  uint64_t last; /* the number of the newest */
+  told_t  *one;  /* output: the last push's */
+  size_t   n, cap;
+  uint8_t *bad;   /* the slots, made with the first failed frame */
+  size_t   n_bad; /* failed ones in the last push */
+};
+
 /* ── what the description says, worked out once ───────────────────────── */
 
 static int
@@ -86,6 +105,12 @@ free_all (dp_frame_reader_state_t *s)
   free (s->row);
   free (s->where);
   free (s->out);
+  if (s->told)
+    {
+      free (s->told->one);
+      free (s->told->bad);
+      free (s->told);
+    }
   free (s);
 }
 
@@ -98,6 +123,7 @@ dp_frame_reader_create (const dp_wfm_frame_desc_t *frame, int max_errors,
   size_t                     n = 0, off = 0, gap = 0;
 
   dp_frame_reader_state_t *s = dp_xcalloc (1, sizeof *s);
+  s->told                    = dp_xcalloc (1, sizeof *s->told);
   if (!frame)
     {
       no = "a frame reader needs a frame description";
@@ -239,7 +265,8 @@ dp_frame_reader_reset (dp_frame_reader_state_t *state)
   dp_frame_meter_reset (state->meter);
   state->at = state->good_end = state->bad_end = 0;
   state->held = state->n_start = 0;
-  state->n_row = state->n_out = 0;
+  dp__frame_reader_drop_rows (state);
+  state->told->last = 0;
 }
 
 /* ── one start, event by event ────────────────────────────────────────── */
@@ -334,6 +361,17 @@ grow (void **p, size_t *cap, size_t need, size_t size)
   *cap = c;
 }
 
+/* One more frame for dp__frame_reader_told(). */
+static void
+tell (dp_frame_reader_state_t *s, uint64_t at, size_t from, size_t n_bits,
+      int check)
+{
+  struct dp__frame_reader_told *t = s->told;
+  grow ((void **)&t->one, &t->cap, t->n + 1u, sizeof *t->one);
+  t->one[t->n++] = (told_t){ at, from, n_bits, check };
+  t->last++;
+}
+
 /* The frame's last bit is in: decode it, and give it out unless its check
    failed. `quiet` works the outcome out again after a restore: the frame was
    given out, and counted, before the state was saved. */
@@ -409,7 +447,37 @@ end_frame (dp_frame_reader_state_t *s, struct dp_frame_reader_start *p,
   r->n_bits                       = l.frame_bits;
   r->data_bits                    = s->data >= 0 ? l.field_bits[s->data] : 0u;
   memcpy (s->out + s->n_out, s->work, l.frame_bits);
+  tell (s, p->at, s->n_out, l.frame_bits, verdict);
   s->n_out += l.frame_bits;
+}
+
+/* A frame that counts as bad, with what came of it. Its bits are all still
+   stored: it is settled when the longest frame from its start on is in. */
+static void
+tell_bad (dp_frame_reader_state_t *s, const struct dp_frame_reader_start *p)
+{
+  struct dp__frame_reader_told *t    = s->told;
+  const size_t                  slot = s->lead + s->longest;
+  if (!t->bad)
+    t->bad = (uint8_t *)dp_xmallocn (DP__FRAME_READER_BAD, slot);
+  const size_t   came = (size_t)(s->at - p->at);
+  const size_t   have = p->len < came ? p->len : came;
+  const uint8_t *b    = bits_at (s, p->at);
+  uint8_t       *to   = t->bad + t->n_bad % DP__FRAME_READER_BAD * slot;
+  memcpy (to, s->given, s->lead);
+  for (size_t k = 0; k < have; k++)
+    to[s->lead + k] = (uint8_t)((b[k] ^ (unsigned)p->inverted) & 1u);
+  if (have == p->len)
+    {
+      /* Its stages are undone as far as they go. Of a part none is. */
+      dp_wfm_frame_desc_t d;
+      dp_wfm_frame_rx_t   rx;
+      size_t              len = 0;
+      memset (&rx, 0, sizeof rx);
+      if (sized (s, p, &d, &len))
+        (void)dp_wfm_frame_check (&d, &s->ops, to, &rx);
+    }
+  tell (s, p->at, t->n_bad++, s->lead + have, 0);
 }
 
 /* The oldest start leaves: nothing that could still turn out good covers it,
@@ -426,7 +494,10 @@ settle_first (dp_frame_reader_state_t *s)
     {
       s->bad_end = end;
       if (p.what == FR_BAD)
-        dp_frame_meter_add (s->meter, 1, 0);
+        {
+          dp_frame_meter_add (s->meter, 1, 0);
+          tell_bad (s, &p);
+        }
     }
   s->n_start--;
   memmove (s->start, s->start + 1, s->n_start * sizeof *s->start);
@@ -500,6 +571,36 @@ void
 dp__frame_reader_drop_rows (dp_frame_reader_state_t *state)
 {
   state->n_row = state->n_out = 0;
+  state->told->n = state->told->n_bad = 0;
+}
+
+uint64_t
+dp__frame_reader_told_last (const dp_frame_reader_state_t *state)
+{
+  return state->told->last;
+}
+
+int
+dp__frame_reader_told (const dp_frame_reader_state_t *state, size_t i,
+                       dp__frame_told_t *out)
+{
+  const struct dp__frame_reader_told *t = state->told;
+  if (i >= t->n)
+    return 0;
+  const told_t  *one  = &t->one[i];
+  const uint8_t *bits = NULL;
+  if (one->check)
+    bits = state->out + one->from;
+  else if (t->n_bad - one->from <= DP__FRAME_READER_BAD)
+    bits = t->bad
+           + one->from % DP__FRAME_READER_BAD * (state->lead + state->longest);
+  *out = (dp__frame_told_t){ t->last - (t->n - 1u - i),
+                             one->at,
+                             bits,
+                             one->n_bits,
+                             state->lead,
+                             one->check };
+  return 1;
 }
 
 size_t
@@ -790,7 +891,9 @@ dp_frame_reader_set_state (dp_frame_reader_state_t *state, const void *blob)
   state->at       = at;
   state->good_end = good;
   state->bad_end  = bad;
-  state->n_start = state->n_row = state->n_out = 0;
+  state->n_start  = 0;
+  dp__frame_reader_drop_rows (state);
+  state->told->last = 0;
   /* The starts and what became of them are in the bits. */
   find_starts (state, state->held);
   take_events (state, state->at, 1);

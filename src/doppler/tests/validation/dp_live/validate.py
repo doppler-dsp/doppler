@@ -63,11 +63,13 @@ def characterise(d) -> None:
         "A message is made after every push. *Looks* counts the receivers it "
         "showed as locked, each compared with the signal it holds. *Chips* "
         "and *Hz* are the largest errors of `code_phase` and `doppler`, and "
-        "*wrong* counts frames that signal never sent."
+        "*wrong* counts frames that signal never sent. *Listed* and *wrong* "
+        "behind it are the same for every good frame in the lists of frames, "
+        "at each look again."
     )
     R.md()
     R.table(
-        ["looks", "chips", "Hz", "frames", "wrong"],
+        ["looks", "chips", "Hz", "frames", "wrong", "listed", "wrong "],
         [
             [
                 f"{_int(told, 'looks')}",
@@ -75,6 +77,8 @@ def characterise(d) -> None:
                 f"{told['hz']:.2f}",
                 f"{_int(told, 'frames')}",
                 f"{_int(told, 'wrong')}",
+                f"{_int(told, 'rows')}",
+                f"{_int(told, 'wrong_rows')}",
             ]
         ],
     )
@@ -207,6 +211,12 @@ def limits(d) -> None:
         red="it is looked for among the next signal's",
     )
     R.limit(
+        _int(told, "rows") > 0 and _int(told, "wrong_rows") == 0,
+        "a good frame in the list is one that receiver's signal sent",
+        by=CORE,
+        red="its bits are taken from one octet further on",
+    )
+    R.limit(
         _int(half, "read") > 0 and _int(half, "torn") == 0,
         "a reader never gets a half-written message",
         by=CORE,
@@ -337,6 +347,27 @@ def build(write: bool = True) -> Report:
                         RX,
                         "the counts are set only when a message is due; a "
                         "frame that ends with the signal is not shown",
+                        "—",
+                    ],
+                    [
+                        "the newest 16 frames, good and bad, are listed in "
+                        "the order they were sent, and all are counted",
+                        CORE,
+                        "a late bad frame goes on top; the numbers after it "
+                        "stay",
+                        "§2.1",
+                    ],
+                    [
+                        "the lists of all receivers together take half of a "
+                        "message at most, and each keeps its newest frame",
+                        CORE,
+                        "the common limit is not held",
+                        "—",
+                    ],
+                    [
+                        "a frame that ends with no symbol beside it is listed",
+                        RX,
+                        "a receiver without a symbol is passed over",
                         "—",
                     ],
                     [

@@ -54,11 +54,14 @@ typedef struct
 /** Lines under one heading. */
 typedef struct
 {
-  char           *name; /**< The heading. */
-  int             full; /**< Whether it takes the whole width. */
-  size_t          most; /**< The most characters of a line, 0 for all. */
-  dp_view_line_t *line; /**< Its lines. */
-  size_t          n;    /**< How many. */
+  char  *name;             /**< The heading. */
+  int    full;             /**< Whether it takes the whole width. */
+  size_t most;             /**< The most characters of a line, 0 for all. */
+  char  *each;             /**< The list it has a row for each of, its lines
+                                being the columns; or NULL. */
+  int             line_of; /**< Where its heading is, from 1. */
+  dp_view_line_t *line;    /**< Its lines. */
+  size_t          n;       /**< How many. */
 } dp_view_panel_t;
 
 /** The color of one value of one name. */
@@ -183,6 +186,18 @@ const cJSON *dp__view_value (const cJSON *message, const cJSON *item,
                              const char *name);
 
 /**
+ * A list by its name, in an item and then in its program: an object with its
+ * `rows`, newest first, and with `total`, how many there were of them.
+ *
+ * @param message  The message.
+ * @param item     An item of it, or NULL.
+ * @param name     The name.
+ * @return The object, a `null`, or NULL when nobody sends such a list.
+ */
+const cJSON *dp__view_list (const cJSON *message, const cJSON *item,
+                            const char *name);
+
+/**
  * Columns that a UTF-8 text takes, one for each character.
  *
  * @param text  The text.
@@ -258,11 +273,13 @@ typedef struct
 /** What the user has done to the screen. */
 typedef struct
 {
-  size_t      chosen; /**< The list's row, from 0; drawing keeps it in it. */
-  size_t      first;  /**< The first row shown; drawing keeps it right. */
-  int         alone;  /**< Whether the chosen one has the screen. */
-  const char *keys;   /**< What the last line says of the keys. */
-  const char *say;    /**< In place of the whole last line, or NULL. */
+  size_t chosen;    /**< The list's row, from 0; drawing keeps it in it. */
+  size_t first;     /**< The first row shown; drawing keeps it right. */
+  int    alone;     /**< Whether the chosen one has the screen. */
+  size_t right;     /**< How many steps a list's last column is moved;
+                         drawing stops it at the longest text's end. */
+  const char *keys; /**< What the last line says of the keys. */
+  const char *say;  /**< In place of the whole last line, or NULL. */
 } dp_view_hand_t;
 
 /**
@@ -287,7 +304,7 @@ size_t dp__view_rows (const dp_view_source_t *from, size_t n, size_t chosen,
 void dp__view_ago (double s, char *out, size_t n);
 
 /**
- * What an arrow or Enter does to the list.
+ * What an arrow or Enter does to the lists.
  *
  * @param hand  What the user has done so far.
  * @param key   From dp__term_key().
@@ -367,7 +384,9 @@ enum
 {
   DP_TERM_UP    = 256,
   DP_TERM_DOWN  = 257,
-  DP_TERM_ENTER = 258
+  DP_TERM_ENTER = 258,
+  DP_TERM_LEFT  = 259,
+  DP_TERM_RIGHT = 260
 };
 
 /** A terminal that shows the console. */

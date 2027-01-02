@@ -5,6 +5,7 @@
 ## d
 
 * [**dp\_\_fd\_in\_t**](structdp____fd__in__t.md)
+* [**dp\_\_frame\_told\_t**](structdp____frame__told__t.md)
 * [**dp\_acc\_cf64\_state\_t**](structdp__acc__cf64__state__t.md)
 * [**dp\_acc\_f32\_state\_t**](structdp__acc__f32__state__t.md)
 * [**dp\_acc\_q15\_state\_t**](structdp__acc__q15__state__t.md)

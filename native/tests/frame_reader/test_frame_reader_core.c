@@ -1411,6 +1411,122 @@ test_refused_memory (void)
   return 0;
 }
 
+/* Is `t` the frame that stands at S + at, `n` bits of it from the marker on?
+ */
+static int
+is_sent (const dp__frame_told_t *t, size_t at, size_t n)
+{
+  return t->bits && t->at == at && t->n_bits - t->lead == n
+         && !memcmp (t->bits + t->lead, S + at, n);
+}
+
+/* dp__frame_reader_told() has the frames of a push, the failed ones with the
+   bits that came, and the public rows stay those of the good ones. */
+static int
+test_told (void)
+{
+  dp_frame_reader_state_t *r = reader_415 ();
+  DP_REQUIRE (r != NULL);
+  dp__frame_told_t t;
+  DP_CHECK (!dp__frame_reader_told (r, 0, &t)
+            && dp__frame_reader_told_last (r) == 0);
+
+  /* a bad frame between two good ones, for three ways to cut the stream */
+  static const size_t CUT[] = { CAP, 1000, 1 };
+  for (size_t c = 0; c < 3; c++)
+    {
+      dp_frame_reader_reset (r);
+      n_s                 = 0;
+      const size_t at[3]  = { put_415 (17, 0, 0, 0, NULL, NULL),
+                              put_415 (19, 1, 0, 0, NULL, NULL),
+                              put_415 (23, 2, 0, 0, NULL, NULL) };
+      const size_t len[3] = { 16 + 40 + 17 * 8 + 16, 16 + 40 + 19 * 8 + 16,
+                              16 + 40 + 23 * 8 + 16 };
+      S[at[1] + 60] ^= 1u; /* in its data */
+      memset (S + n_s, 0, MAX415);
+      n_s += MAX415;
+      size_t   seen = 0, rows = 0, order[3] = { 9, 9, 9 };
+      uint64_t number = 0;
+      for (size_t k = 0; k < n_s; k += CUT[c])
+        {
+          const size_t n = n_s - k < CUT[c] ? n_s - k : CUT[c];
+          rows += dp_frame_reader_push (r, S + k, n);
+          for (size_t i = 0; dp__frame_reader_told (r, i, &t); i++)
+            {
+              DP_CHECK (t.number == ++number);
+              for (size_t f = 0; f < 3 && seen < 3; f++)
+                if (t.at == at[f])
+                  {
+                    DP_CHECK_MSG (is_sent (&t, at[f], len[f]),
+                                  "the bits are those that came");
+                    DP_CHECK (t.check == (f != 1));
+                    order[seen] = f;
+                  }
+              seen++;
+            }
+        }
+      DP_CHECK (seen == 3 && dp__frame_reader_told_last (r) == 3);
+      DP_CHECK_MSG (order[0] == 0 && order[1] == 2 && order[2] == 1,
+                    "the bad one is known after the good one behind it");
+      DP_CHECK_MSG (rows == 2, "dp_frame_reader_frames() has the good ones");
+    }
+
+  /* its bits are right side up in an inverted stream too */
+  dp_frame_reader_reset (r);
+  n_s            = 0;
+  const size_t u = put_415 (17, 0, 0, 0, NULL, NULL);
+  S[u + 60] ^= 1u;
+  memset (S + n_s, 0, MAX415);
+  static uint8_t flipped[CAP];
+  for (size_t k = 0; k < n_s + MAX415; k++)
+    flipped[k] = S[k] ^ 1u;
+  (void)dp_frame_reader_push (r, flipped, n_s + MAX415);
+  DP_REQUIRE (dp__frame_reader_told (r, 0, &t));
+  DP_CHECK (!t.check && is_sent (&t, u, n_s - u));
+
+  /* the signal lost in a frame: as much of it as came */
+  dp_frame_reader_reset (r);
+  n_s            = 0;
+  const size_t e = put_415 (64, 0, 0, 0, NULL, NULL);
+  (void)dp_frame_reader_push (r, S, e + 200);
+  dp__frame_reader_lost (r);
+  DP_REQUIRE (dp__frame_reader_told (r, 0, &t));
+  DP_CHECK (!t.check && is_sent (&t, e, 200));
+  DP_CHECK (!dp__frame_reader_told (r, 1, &t));
+  (void)dp_frame_reader_push (r, S, 1);
+  DP_CHECK_MSG (!dp__frame_reader_told (r, 0, &t), "until the next push");
+
+  /* more failed ones in a push than are kept: the newest have their bits */
+  enum
+  {
+    MANY = DP__FRAME_READER_BAD + 4
+  };
+  size_t where[MANY];
+  dp_frame_reader_reset (r);
+  n_s = 0;
+  for (int f = 0; f < MANY; f++)
+    {
+      where[f] = put_415 (17, f, 0, 0, NULL, NULL);
+      S[where[f] + 60] ^= 1u;
+    }
+  const size_t end = n_s;
+  DP_REQUIRE (end + MAX415 <= CAP);
+  memset (S + end, 0, MAX415);
+  DP_CHECK (dp_frame_reader_push (r, S, end + MAX415) == 0);
+  for (size_t f = 0; f < MANY; f++)
+    {
+      DP_REQUIRE (dp__frame_reader_told (r, f, &t));
+      DP_CHECK (t.at == where[f] && t.number == f + 1);
+      if (f < MANY - DP__FRAME_READER_BAD)
+        DP_CHECK (t.bits == NULL);
+      else
+        DP_CHECK (is_sent (&t, where[f], 16 + 40 + 17 * 8 + 16));
+    }
+  DP_CHECK (!dp__frame_reader_told (r, MANY, &t));
+  dp_frame_reader_destroy (r);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -1422,7 +1538,8 @@ main (void)
       || test_fixed_fields () || test_against_oracle ()
       || test_shared_properties () || test_telemetry_frame ()
       || test_uplink_frame () || test_uplink_randomizer ()
-      || test_unchecked_and_refused () || test_refused_memory ())
+      || test_unchecked_and_refused () || test_told ()
+      || test_refused_memory ())
     return 1;
   DP_TEST_END ("frame_reader");
 }

@@ -26,6 +26,23 @@ void dp__frame_reader_drop_rows (dp_frame_reader_state_t *state);
 
 void dp__frame_reader_lost (dp_frame_reader_state_t *state);
 
+#define DP__FRAME_READER_BAD 16u
+
+typedef struct
+{
+  uint64_t number; 
+  uint64_t at;     
+  const uint8_t *bits; 
+  size_t n_bits;       
+  size_t lead;         
+  int    check;        
+} dp__frame_told_t;
+
+uint64_t dp__frame_reader_told_last (const dp_frame_reader_state_t *state);
+
+int dp__frame_reader_told (const dp_frame_reader_state_t *state, size_t i,
+                           dp__frame_told_t *out);
+
 #ifdef __cplusplus
 }
 #endif

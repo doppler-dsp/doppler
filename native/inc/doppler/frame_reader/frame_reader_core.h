@@ -81,6 +81,9 @@ typedef struct
 
 /** @brief Internal: one marker found, and what became of it. */
 struct dp_frame_reader_start;
+/** @brief Internal: every frame of a push, a failed one too
+ *  (frame_reader_private.h). */
+struct dp__frame_reader_told;
 
 /** @brief Frame reader. Allocate with dp_frame_reader_create(). */
 typedef struct
@@ -120,6 +123,7 @@ typedef struct
   uint8_t                      *out;       /**< output: their bits         */
   size_t                        n_out;     /**< output: how many           */
   size_t                        cap_out;   /**< allocated                  */
+  struct dp__frame_reader_told *told;      /**< owned: internal            */
 } dp_frame_reader_state_t;
 
 /**

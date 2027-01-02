@@ -27,6 +27,17 @@ typedef struct
   size_t n;
 } mean_t;
 
+/* The frames listed for one item. The rows are `rows`'s, newest first, and
+   `pos` has where each was in the stream. */
+typedef struct
+{
+  cJSON   *total, *rows; /* NULL until there is a list    */
+  uint64_t seen;         /* the reader's last number      */
+  uint64_t pos[DP_LIVE_FRAMES];
+  size_t   n;
+  size_t   bytes; /* the rows' text                */
+} frames_t;
+
 struct dp_live
 {
   struct dp_live *root;   /* the live view; itself when this is no item */
@@ -35,6 +46,7 @@ struct dp_live
   size_t          i;      /* an item's number                         */
   cJSON          *first;  /* the first value set here                 */
   cJSON          *next;   /* the one that is likely set next          */
+  frames_t        frames; /* this one's last frames                   */
 
   /* The rest is the live view's alone. */
   dp_live_place_t  place;
@@ -325,7 +337,7 @@ value (dp_live_t *at, const char *name, cJSON **out)
       const size_t n    = strcspn (name, ".");
       const int    last = !name[n];
       c                 = member (o, name, n);
-      if (c && cJSON_IsObject (c) == last)
+      if (c && (cJSON_IsArray (c) || cJSON_IsObject (c) == last))
         return DP_ERR_INVALID; /* a group's name, or a name in a value */
       if (!c)
         {
@@ -541,6 +553,164 @@ dp__live_set_frame (dp_live_t *at, const dp_wfm_frame_desc_t *frame,
     }
   const int one = dp_live_set (at, "frame.octets", octets);
   return rc != DP_OK ? rc : one;
+}
+
+/* ── the list of frames ───────────────────────────────────────────────── */
+
+static const char NUMBER[] = "{\"number\":";
+
+/* The oldest row goes. */
+static void
+drop_oldest (frames_t *f)
+{
+  f->n--;
+  f->bytes -= strlen (cJSON_GetArrayItem (f->rows, (int)f->n)->valuestring);
+  cJSON_DeleteItemFromArray (f->rows, (int)f->n);
+}
+
+static void
+clear_list (frames_t *f)
+{
+  while (f->n)
+    drop_oldest (f);
+  f->seen = 0;
+  cJSON_SetNumberValue (f->total, 0.0);
+}
+
+/* Every list as short as it has to be for all of them to have room. */
+static void
+make_room (dp_live_t *live)
+{
+  const size_t each = DP_LIVE_FRAMES_BYTES / (live->n_item + 1u);
+  size_t       all  = live->frames.bytes;
+  for (size_t k = 0; k < live->n_item; k++)
+    all += live->item[k]->frames.bytes;
+  for (size_t k = 0; all > DP_LIVE_FRAMES_BYTES && k <= live->n_item; k++)
+    {
+      frames_t *f = k ? &live->item[k - 1u]->frames : &live->frames;
+      while (f->n > 1 && f->bytes > each)
+        {
+          all -= f->bytes;
+          drop_oldest (f);
+          all += f->bytes;
+        }
+    }
+}
+
+/* Row `k` says another number. */
+static int
+renumber (frames_t *f, size_t k, double number)
+{
+  cJSON       *row  = cJSON_GetArrayItem (f->rows, (int)k);
+  const char  *rest = strchr (row->valuestring, ',');
+  const size_t room = strlen (rest) + sizeof NUMBER + 24u;
+  char        *text = (char *)cJSON_malloc (room);
+  if (!text)
+    return DP_ERR_MEMORY;
+  f->bytes -= strlen (row->valuestring);
+  f->bytes += (size_t)snprintf (text, room, "%s%.0f%s", NUMBER, number, rest);
+  cJSON_free (row->valuestring);
+  row->valuestring = text;
+  return DP_OK;
+}
+
+/* One frame. Its sequence number is the `seq_bits` bits from `seq_at` on. */
+static int
+list_one (frames_t *f, const dp__frame_told_t *t, size_t seq_at,
+          size_t seq_bits)
+{
+  const double total = f->total->valuedouble + 1.0;
+  size_t       k     = 0;
+  while (k < f->n && f->pos[k] > t->at)
+    k++;
+  cJSON_SetNumberValue (f->total, total);
+  for (size_t i = 0; i < k; i++)
+    if (renumber (f, i, total - (double)i) != DP_OK)
+      return DP_ERR_MEMORY;
+  if (k == DP_LIVE_FRAMES || !t->bits)
+    return DP_OK; /* older than all that are listed: counted */
+
+  const size_t n    = t->n_bits - t->lead;
+  const size_t room = n / 4u + 128u;
+  char        *text = (char *)dp_xmalloc (room);
+  int          at
+      = snprintf (text, room, "%s%.0f,\"check\":%s", NUMBER, total - (double)k,
+                  t->check > 0   ? "\"ok\""
+                  : t->check < 0 ? "null"
+                                 : "\"bad\"");
+  if (seq_bits && seq_at + seq_bits <= t->n_bits)
+    {
+      uint32_t v = 0;
+      for (size_t b = 0; b < seq_bits; b++)
+        v = v << 1 | (t->bits[seq_at + b] & 1u);
+      at += snprintf (text + at, room - (size_t)at, ",\"seq\":%lu",
+                      (unsigned long)v);
+    }
+  else if (seq_bits)
+    at += snprintf (text + at, room - (size_t)at, ",\"seq\":null");
+  at += snprintf (text + at, room - (size_t)at, ",\"bits\":\"");
+  hex (t->bits + t->lead, n, text + at);
+  strcat (text + at, "\"}");
+  cJSON *row = cJSON_CreateRaw (text);
+  free (text);
+  if (!row || !cJSON_InsertItemInArray (f->rows, (int)k, row))
+    {
+      cJSON_Delete (row);
+      return DP_ERR_MEMORY;
+    }
+  if (f->n == DP_LIVE_FRAMES)
+    {
+      f->bytes -= strlen (
+          cJSON_GetArrayItem (f->rows, (int)DP_LIVE_FRAMES)->valuestring);
+      cJSON_DeleteItemFromArray (f->rows, (int)DP_LIVE_FRAMES);
+      f->n--;
+    }
+  memmove (f->pos + k + 1, f->pos + k, (f->n - k) * sizeof *f->pos);
+  f->pos[k] = t->at;
+  f->n++;
+  f->bytes += strlen (row->valuestring);
+  return DP_OK;
+}
+
+int
+dp__live_list_frames (dp_live_t *at, const dp_frame_reader_state_t *reader)
+{
+  frames_t *f = &at->frames;
+  if (!reader)
+    return f->rows ? DP_OK : dp_live_set (at, "frames", NAN);
+  const uint64_t last = dp__frame_reader_told_last (reader);
+  if (f->rows && last == f->seen)
+    return DP_OK;
+  if (!at->root->sends)
+    return DP_ERR_INVALID;
+  if (!f->rows)
+    {
+      if (member (at->node, "frames", 6))
+        return DP_ERR_INVALID;
+      cJSON *o = cJSON_AddObjectToObject (at->node, "frames");
+      f->total = o ? cJSON_AddNumberToObject (o, "total", 0.0) : NULL;
+      f->rows  = f->total ? cJSON_AddArrayToObject (o, "rows") : NULL;
+      if (!f->rows)
+        return DP_ERR_MEMORY;
+    }
+  if (last < f->seen)
+    clear_list (f);
+
+  const int seq = dp_wfm_frame_field_index (&reader->d, "seq");
+  dp_wfm_frame_desc_layout_t l;
+  /* Ahead of the data its place is the same in a frame of any length. */
+  const int has
+      = seq >= 0 && dp_wfm_frame_desc_layout (&reader->d, &l) == 0
+        && l.field_bits[seq] <= 32u
+        && (reader->count < 0 || reader->data < 0 || seq < reader->data);
+  dp__frame_told_t t;
+  int              rc = DP_OK;
+  for (size_t i = 0; rc == DP_OK && dp__frame_reader_told (reader, i, &t); i++)
+    rc = list_one (f, &t, has ? l.field_off[seq] : 0u,
+                   has ? l.field_bits[seq] : 0u);
+  f->seen = last;
+  make_room (at->root);
+  return rc;
 }
 
 /* ── the message ──────────────────────────────────────────────────────── */

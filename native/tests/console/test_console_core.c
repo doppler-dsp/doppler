@@ -84,7 +84,7 @@ values (dp_live_t *live, const char *how, int k)
               "failed",       "frame.start",    "frame.version", "frame.spare",
               "frame.bypass", "frame.ctrl_cmd", "frame.scid",    "frame.vcid",
               "frame.length", "frame.octets",   "frame.seq",     "frame.fecf",
-              "frame.data" };
+              "frame.data",   "frames" };
       for (size_t v = 0; v < sizeof NONE / sizeof *NONE; v++)
         dp_live_set (at, NONE[v], NAN);
     }

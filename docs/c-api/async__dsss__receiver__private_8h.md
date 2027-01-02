@@ -63,6 +63,7 @@ _A receiver's roles inside an AsyncDsssPool: pooled (idle until seeded) and sear
 |  void | [**dp\_\_async\_dsss\_receiver\_gather\_frames**](#function-dp__async_dsss_receiver_gather_frames) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Drop the frame rows gathered so far, and from now on keep those of every steps() until the next call of this one._  |
 |  const double \* | [**dp\_\_async\_dsss\_receiver\_get\_strobes**](#function-dp__async_dsss_receiver_get_strobes) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t \* n) <br>_Where the symbols of the last steps() call sit on the input, one for each symbol it demodulated, in order._  |
 |  bool | [**dp\_\_async\_dsss\_receiver\_is\_sidelobe**](#function-dp__async_dsss_receiver_is_sidelobe) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, const [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md) \* cand, const [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md) \*const \* em, const double \* stat, size\_t n, double gate) <br>_Is a peak no more than the sidelobes of the stronger ones: the pick's second rule (doppler#2554), exported for its test._  |
+|  const [**dp\_frame\_reader\_state\_t**](structdp__frame__reader__state__t.md) \* | [**dp\_\_async\_dsss\_receiver\_reader**](#function-dp__async_dsss_receiver_reader) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The receiver's own frame reader, for a live view to list its frames._  |
 |  int | [**dp\_\_async\_dsss\_receiver\_refine\_decided**](#function-dp__async_dsss_receiver_refine_decided) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Whether the refine has decided: its carrier estimator is ready (and, with the fine hand-over on, the fine dwell is in), or it has given up at its block cap. The one predicate the receiver's own steps() and its period loop ask, exported for a test that stops a stream at that point (a checkpoint taken there) rather than keep a copy that drifts. No caller is promised it._  |
 |  void | [**dp\_\_async\_dsss\_receiver\_release**](#function-dp__async_dsss_receiver_release) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>[_**dp\_async\_dsss\_receiver\_reset()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_reset) _, with the frames kept: the rows not yet dropped and the counts. A frame under way counts as bad._ |
 |  int | [**dp\_\_async\_dsss\_receiver\_set\_frame**](#function-dp__async_dsss_receiver_set_frame) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, int max\_errors, size\_t target\_errors, double conf, const char \*\* why) <br>_Say which frame the signal carries, for the receiver to read._  |
@@ -413,6 +414,40 @@ True when the statistic of `cand` exceeds what the emitters' sidelobes can read 
 **Returns:**
 
 true when the peak is to be dropped as a sidelobe. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_async\_dsss\_receiver\_reader 
+
+_The receiver's own frame reader, for a live view to list its frames._ 
+```C++
+const dp_frame_reader_state_t * dp__async_dsss_receiver_reader (
+    const dp_async_dsss_receiver_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+It, or NULL when the receiver was built with no frame. 
 
 
 

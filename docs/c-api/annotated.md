@@ -6,6 +6,7 @@ Here are the classes, structs, unions and interfaces with brief descriptions:
 
 * **struct** [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) _Cascade state_  _owns all sub-stage C objects._    
 * **struct** [**dp\_\_fd\_in\_t**](structdp____fd__in__t.md)     
+* **struct** [**dp\_\_frame\_told\_t**](structdp____frame__told__t.md)     
 * **struct** [**dp\_acc\_cf64\_state\_t**](structdp__acc__cf64__state__t.md) _AccCf64 state: the single running complex sum._     
 * **struct** [**dp\_acc\_f32\_state\_t**](structdp__acc__f32__state__t.md) _AccF32 state: one float running sum._     
 * **struct** [**dp\_acc\_q15\_state\_t**](structdp__acc__q15__state__t.md) _AccQ15 state: one 64-bit integer running sum._     

@@ -913,6 +913,205 @@ too_large (void)
   return 0;
 }
 
+/* ── the list of frames ───────────────────────────────────────────────── */
+
+enum
+{
+  LEAD    = DP_CCSDS_415_CODE_ONLY_SYM + DP_CCSDS_415_ACQ_BITS,
+  LONGEST = 16 + 8 * 1024, /* from the start sequence on */
+  MANY    = 20
+};
+
+static uint8_t stream[2 * MANY * 8 * 1100];
+static size_t  n_stream;
+
+/* One frame more in `stream`, from its start sequence on, and its bits in
+   hexadecimal. `damage` turns one bit of its data. */
+static void
+add_frame (unsigned seq, size_t octets, int damage, char *hex)
+{
+  static uint8_t           in[8 * DP_CCSDS_415_DATA_MAX];
+  static uint8_t           all[LEAD + LONGEST];
+  dp_ccsds_415_frame_cfg_t c = DP_CCSDS_415_FRAME_CFG_DEFAULTS;
+  c.seq                      = seq;
+  for (size_t k = 0; k < 8 * octets; k++)
+    in[k] = (uint8_t)((k * 7 + seq) % 3 == 0);
+  const size_t n
+      = dp_ccsds_415_period (&c, in, octets, all, sizeof all, NULL, NULL);
+  DP_CHECK (n > LEAD);
+  all[LEAD + 70] ^= (uint8_t)damage;
+  memcpy (stream + n_stream, all + LEAD, n - LEAD);
+  n_stream += n - LEAD;
+  for (size_t k = LEAD; hex && k < n; k += 4)
+    *hex++ = "0123456789abcdef"[all[k] << 3 | all[k + 1] << 2 | all[k + 2] << 1
+                                | all[k + 3]];
+  if (hex)
+    *hex = 0;
+}
+
+static void
+add_silence (void)
+{
+  memset (stream + n_stream, 0, LONGEST);
+  n_stream += LONGEST;
+}
+
+/* Does the message have this row, with the frame's bits behind it? */
+static int
+row_is (const dp_live_t *v, int number, const char *check, unsigned seq,
+        const char *hex)
+{
+  static char want[4096];
+  snprintf (want, sizeof want,
+            "{\"number\":%d,\"check\":\"%s\",\"seq\":%u,\"bits\":\"%s\"}",
+            number, check, seq, hex);
+  return has (v, want);
+}
+
+/* How often `what` is in the message. */
+static size_t
+times (const dp_live_t *v, const char *what)
+{
+  size_t n = 0;
+  for (const char *t = now (v); (t = strstr (t, what)); t++)
+    n++;
+  return n;
+}
+
+static int
+list_of_frames (void)
+{
+  const char *path = path_of ("frames");
+  dp_live_t  *v    = dp__live_create_why (path, NULL);
+  DP_REQUIRE (v);
+  dp_ccsds_415_frame_t f;
+  DP_REQUIRE (!dp_ccsds_415_frame_desc (&f, NULL, 17, NULL));
+  dp_frame_reader_state_t *r
+      = dp_frame_reader_create (&f.desc, -1, 0, 0.0, NULL);
+  DP_REQUIRE (r);
+  DP_CHECK (dp__live_list_frames (v, NULL) == DP_OK
+            && dp__live_send_now (v) == DP_OK && has (v, "\"frames\":null"));
+  dp_live_destroy (v);
+
+  /* A bad frame between two good ones, in one push and a bit at a time. It is
+     known last, and stands between them. */
+  static char hex[3][128];
+  for (int slow = 0; slow < 2; slow++)
+    {
+      DP_REQUIRE ((v = dp__live_create_why (path, NULL)));
+      dp_frame_reader_reset (r);
+      DP_CHECK (dp__live_list_frames (v, r) == DP_OK
+                && dp__live_send_now (v) == DP_OK);
+      DP_CHECK (has (v, "\"frames\":{\"total\":0,\"rows\":[]}"));
+      n_stream = 0;
+      add_frame (5, 17, 0, hex[0]);
+      add_frame (6, 19, 1, hex[1]);
+      add_frame (7, 23, 0, hex[2]);
+      const size_t sent = n_stream;
+      add_silence ();
+      for (size_t k = 0; k < n_stream; k += slow ? 1u : n_stream)
+        {
+          (void)dp_frame_reader_push (r, stream + k, slow ? 1u : n_stream);
+          DP_CHECK (dp__live_list_frames (v, r) == DP_OK);
+          if (k + 1 != sent)
+            continue;
+          DP_CHECK (dp__live_send_now (v) == DP_OK);
+          DP_CHECK (has (v, "\"total\":2,") && row_is (v, 2, "ok", 7, hex[2])
+                    && row_is (v, 1, "ok", 5, hex[0]));
+        }
+      /* Once more after the same push, as a program does before it ends. */
+      DP_CHECK (dp__live_list_frames (v, r) == DP_OK
+                && dp__live_send_now (v) == DP_OK);
+      DP_CHECK (has (v, "\"total\":3,") && times (v, "\"number\"") == 3);
+      DP_CHECK (row_is (v, 3, "ok", 7, hex[2])
+                && row_is (v, 2, "bad", 6, hex[1])
+                && row_is (v, 1, "ok", 5, hex[0]));
+      const char *at[3];
+      for (int k = 0; k < 3; k++)
+        at[k] = strstr (now (v), hex[k]);
+      DP_CHECK_MSG (at[2] < at[1] && at[1] < at[0], "the newest is first");
+
+      /* Another stream starts another list, as its counts do. */
+      dp_frame_reader_reset (r);
+      n_stream = 0;
+      add_frame (9, 17, 0, hex[0]);
+      DP_CHECK (dp__live_list_frames (v, r) == DP_OK);
+      (void)dp_frame_reader_push (r, stream, n_stream);
+      DP_CHECK (dp__live_list_frames (v, r) == DP_OK
+                && dp__live_send_now (v) == DP_OK);
+      DP_CHECK (times (v, "\"number\"") == 1 && has (v, "\"total\":1,")
+                && row_is (v, 1, "ok", 9, hex[0]));
+      dp_live_destroy (v);
+    }
+
+  /* More in one push than are listed: all are counted. Good and bad in turn,
+     so that the bad ones have to find places among the good ones. */
+  DP_REQUIRE ((v = dp__live_create_why (path, NULL)));
+  dp_frame_reader_reset (r);
+  static char many[MANY][128];
+  n_stream = 0;
+  for (unsigned k = 0; k < MANY; k++)
+    add_frame (k, 17, k % 2, many[k]);
+  add_silence ();
+  (void)dp_frame_reader_push (r, stream, n_stream);
+  DP_CHECK (dp__live_list_frames (v, r) == DP_OK
+            && dp__live_send_now (v) == DP_OK);
+  DP_CHECK (has (v, "\"total\":20,")
+            && times (v, "\"number\"") == DP_LIVE_FRAMES);
+  for (unsigned k = 0; k < MANY; k++)
+    DP_CHECK (row_is (v, (int)k + 1, k % 2 ? "bad" : "ok", k, many[k])
+              == (k >= MANY - DP_LIVE_FRAMES));
+
+  /* A frame cut off by the end of its signal has what came of it. */
+  n_stream = 0;
+  add_frame (3, 64, 0, NULL);
+  (void)dp_frame_reader_push (r, stream, 80); /* its length is read by then */
+  dp__frame_reader_lost (r);
+  DP_CHECK (dp__live_list_frames (v, r) == DP_OK
+            && dp__live_send_now (v) == DP_OK);
+  DP_CHECK (has (v, "\"rows\":[{\"number\":21,\"check\":\"bad\",\"seq\":3,"
+                    "\"bits\":\"eb90"));
+  DP_CHECK (strcspn (strstr (now (v), "eb90"), "\"") == 80 / 4);
+
+  /* The list's names are no values to set. */
+  DP_CHECK (dp_live_set (v, "frames", 1.0) == DP_ERR_INVALID
+            && dp_live_set (v, "frames.rows", 1.0) == DP_ERR_INVALID
+            && dp_live_set (v, "frames.rows.a", 1.0) == DP_ERR_INVALID);
+  dp_live_destroy (v);
+  DP_REQUIRE ((v = dp__live_create_why (path, NULL)));
+  dp_live_set (v, "frames", 1.0);
+  DP_CHECK_MSG (dp__live_list_frames (v, r) == DP_ERR_INVALID,
+                "the program's own value of that name stays");
+  dp_live_destroy (v);
+
+  /* The largest frames of so many receivers that not all have room: a list
+     gets shorter, and the message is sent. */
+  DP_REQUIRE ((v = dp__live_create_why (path, NULL)));
+  dp_frame_reader_reset (r);
+  n_stream = 0;
+  for (unsigned k = 0; k < MANY; k++)
+    add_frame (k, DP_CCSDS_415_DATA_MAX, 0, NULL);
+  (void)dp_frame_reader_push (r, stream, n_stream);
+  enum
+  {
+    ITEMS = 100
+  };
+  for (size_t i = 0; i < ITEMS; i++)
+    DP_CHECK (dp__live_list_frames (dp_live_item (v, "rx", i), r) == DP_OK);
+  DP_CHECK (dp__live_send_now (v) == DP_OK && !dp_live_problem (v));
+  const size_t bytes = dp_live_read (v, text, sizeof text);
+  const size_t rows  = times (v, "\"number\"");
+  DP_CHECK_MSG (times (v, "\"number\":20,") == ITEMS,
+                "every list has its newest");
+  DP_CHECK (times (v, "\"total\":20,") == ITEMS);
+  DP_CHECK (rows >= 2 * ITEMS && rows < ITEMS * DP_LIVE_FRAMES);
+  DP_CHECK (bytes < DP_LIVE_FRAMES_BYTES + 200u * ITEMS);
+  dp_live_destroy (v);
+  dp_frame_reader_destroy (r);
+  remove (path);
+  return 0;
+}
+
 /* ── a writer and a reader at full speed ──────────────────────────────── */
 
 static int
@@ -959,7 +1158,7 @@ main (void)
 {
   if (values () || means () || items_and_input () || when_due ()
       || any_order () || fields () || one_place () || room () || named ()
-      || too_large () || no_half_message ())
+      || too_large () || list_of_frames () || no_half_message ())
     return 1;
   DP_TEST_END ("test_dp_live_core");
 }

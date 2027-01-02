@@ -5,6 +5,7 @@
  * The signals are CCSDS 415.1-B-1 links with frames of sixteen octets, at the
  * rate where a code period is no whole number of samples.
  */
+#include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
 #include "doppler/dp_live/dp_live_async_dsss.h"
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include "doppler/timing/timing_core.h"
@@ -40,6 +41,44 @@ in_sent (const dp_live_sent_t *s, const char *t, const char *item)
     if (dp_live_is (t, item, "data", dp_live_sent_data (s, k)))
       return 1;
   return 0;
+}
+
+/* The list has every frame that was counted, and its newest good one is the
+   last frame: its data is in that one's bits. */
+static void
+list_right (const char *t, const char *item)
+{
+  const double good  = dp_live_num (t, item, "passed");
+  const double total = dp_live_num (t, item, "total");
+  DP_CHECK (total == good + dp_live_num (t, item, "failed"));
+  const char *rows = dp_live_at (t, item, "rows");
+  const char *data = dp_live_at (t, item, "data");
+  DP_CHECK_MSG (rows && data, "a receiver with a frame lists its frames");
+  if (!rows || !data)
+    return;
+  size_t       n   = 0;
+  const char  *ok  = NULL;
+  const size_t end = strcspn (rows, "]");
+  for (const char *r = rows;
+       (r = strstr (r, "\"number\":")) != NULL && (size_t)(r - rows) < end;
+       r++, n++)
+    {
+      DP_CHECK_MSG (atof (r + 9) == total - (double)n,
+                    "numbered from the newest down, with none left out");
+      const char *check = strstr (r, "\"check\":");
+      if (!ok && !strncmp (check + 8, "\"ok\"", 4))
+        ok = strstr (r, "\"bits\":\"") + 8;
+    }
+  DP_CHECK (n == (total < DP_LIVE_FRAMES ? (size_t)total : DP_LIVE_FRAMES));
+  if (!ok || *data != '"')
+    return;
+  char want[2 * OCTETS + 1];
+  memcpy (want, data + 1, 2 * OCTETS);
+  want[2 * OCTETS]  = 0;
+  const char *found = strstr (ok, want);
+  DP_CHECK_MSG (found && found < ok + strcspn (ok, "\""),
+                "the last good frame is the list's");
+  DP_CHECK (!strncmp (ok, "eb90", 4));
 }
 
 /* One receiver, in two pushes of very different length, each from a receiver
@@ -147,7 +186,7 @@ one_receiver (void)
       at += LONG;
       DP_CHECK (rx[0]->samples_in == at && rx[1]->samples_in == at);
 
-      char a[4096];
+      static char a[sizeof text];
       DP_REQUIRE (strlen (shown (v[0])) < sizeof a);
       strcpy (a, text);
       const char *b  = shown (v[1]);
@@ -170,6 +209,7 @@ one_receiver (void)
                     < 1e-9);
           DP_CHECK (isnan (dp_live_num (m, NULL, "code_phase")) == !have);
           DP_CHECK (isnan (dp_live_num (m, NULL, "doppler")) == !have);
+          list_right (m, NULL);
           DP_CHECK (dp_live_num (m, NULL, "passed")
                     == (double)dp_async_dsss_receiver_get_good_frames (rx[k]));
           DP_CHECK (dp_live_num (m, NULL, "failed")
@@ -276,6 +316,7 @@ frames_right (const dp_async_dsss_pool_state_t *p, const char *t,
                 == (double)dp_async_dsss_pool_good_frames (p, r));
       DP_CHECK (dp_live_num (t, item, "failed")
                 == (double)dp_async_dsss_pool_bad_frames (p, r));
+      list_right (t, item);
       if (!dp_async_dsss_receiver_frames_max_out (p->rx[r]))
         continue;
       /* Which of the sent ones it is, by its bits, and then by its text. */
@@ -396,7 +437,7 @@ pool_of_two (int threads)
   DP_CHECK (strstr (t, "rx.2") == NULL);
 
   size_t met[N_EM] = { 0 }, data[N_EM] = { 0 }, freed = 0, waits = 0;
-  size_t ended = 0;
+  size_t ended = 0, both = 0;
   double worst = 0.0;
   /* The end of the first signal's frame that is over by end_s, and half a
      symbol for the receiver to have the whole of its last one. */
@@ -415,6 +456,8 @@ pool_of_two (int threads)
       if (++pushes % 4 == 0)
         dp_live_make_due (w);
       dp_async_dsss_pool_live (p, w);
+      both += dp_async_dsss_receiver_frames_max_out (p->rx[0])
+              && dp_async_dsss_receiver_frames_max_out (p->rx[1]);
       if (pushes % 4 == 0)
         {
           static char now[sizeof text];
@@ -495,7 +538,20 @@ pool_of_two (int threads)
   DP_CHECK (frames_right (p, t, s, N_EM) > 0);
   DP_CHECK (dp_live_is (t, "rx.0", "lock", "idle")
             && dp_live_is (t, "rx.1", "lock", "idle"));
+  /* A frame can end with no symbol beside it, as when its signal is lost, and
+     with no message due. The next push would take it, so it is listed now. */
+  const double             listed = dp_live_num (t, "rx.0", "total");
+  dp_frame_reader_state_t *reader
+      = (dp_frame_reader_state_t *)dp__async_dsss_receiver_reader (p->rx[0]);
+  (void)dp_frame_reader_push (reader, s[0].bits, s[0].frame);
+  DP_REQUIRE (dp_frame_reader_frames_max_out (reader) == 1);
+  p->n_sym[0]  = 0;
+  p->carry_len = 1;
+  dp_async_dsss_pool_live (p, w);
+  DP_CHECK (dp_live_num (shown (w), "rx.0", "total") == listed + 1.0);
+  p->carry_len = 0;
   DP_CHECK (freed > 0 && waits > 0 && same > 0);
+  DP_CHECK_MSG (both > 0, "two receivers got a frame in one push");
   DP_CHECK_NEAR (worst, 0.0, 0.25);
   printf ("a pool of two, %d thread(s): code phases within %.3f chip\n",
           threads, worst);
@@ -526,6 +582,7 @@ without_a_frame (void)
   DP_CHECK (isnan (dp_live_num (t, NULL, "passed"))
             && isnan (dp_live_num (t, NULL, "failed")));
   DP_CHECK_MSG (strstr (t, "\"frame\":null"), t);
+  DP_CHECK_MSG (strstr (t, "\"frames\":null"), t);
   dp_live_destroy (v);
   dp_async_dsss_receiver_destroy (rx);
   return 0;

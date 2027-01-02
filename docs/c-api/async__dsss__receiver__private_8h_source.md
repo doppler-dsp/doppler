@@ -43,6 +43,9 @@ int dp__async_dsss_receiver_set_frame (dp_async_dsss_receiver_state_t *state,
 void dp__async_dsss_receiver_gather_frames (
     dp_async_dsss_receiver_state_t *state);
 
+const dp_frame_reader_state_t *
+dp__async_dsss_receiver_reader (const dp_async_dsss_receiver_state_t *state);
+
 void dp__async_dsss_receiver_release (dp_async_dsss_receiver_state_t *state);
 
 void dp__async_dsss_receiver_end_after (dp_async_dsss_receiver_state_t *state,

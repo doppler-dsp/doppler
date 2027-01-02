@@ -35,9 +35,12 @@ Length                   = {frame.length} = {frame.octets} octets
 Sequence                 = {frame.seq}
 CRC                      = {frame.fecf:04x}
 
-[Data; full width, 512 characters]
-{frame.data}
+[Frames; full width, list of frames]
+Seq   = {seq:,}
+CRC   = {check}
+Frame = {bits}
 
 [colors]
 lock   = yes green, lost red, idle plain, other yellow
 failed = 0 plain, other red
+check  = ok green, bad red

@@ -29,6 +29,12 @@ Frames failed CRC = {failed:,}
 [Last frame]
 {frame.*}
 
+[Frames; full width, list of frames]
+Number = {number:,}
+Check  = {check}
+Frame  = {bits}
+
 [colors]
 lock   = yes green, lost red, idle plain, other yellow
 failed = 0 plain, other red
+check  = ok green, bad red

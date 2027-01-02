@@ -43,6 +43,7 @@ typedef struct
 } dp_frame_reader_row_t;
 
 struct dp_frame_reader_start;
+struct dp__frame_reader_told;
 
 typedef struct
 {
@@ -77,6 +78,7 @@ typedef struct
   uint8_t                      *out;       
   size_t                        n_out;     
   size_t                        cap_out;   
+  struct dp__frame_reader_told *told;      
 } dp_frame_reader_state_t;
 
 dp_frame_reader_state_t *

@@ -172,6 +172,32 @@ test_installing_twice_is_not_an_error (void)
   DP_CHECK (dp_restore_signal (SIGUSR1) == DP_OK);
 }
 
+/* Each arrival counts, for its own signal only, and from the install on. */
+static void
+test_arrivals_are_counted (void)
+{
+  DP_CHECK (dp_interrupt_signals (SIGUSR1) == 0);
+  DP_CHECK (dp_interrupt_on_signal (SIGUSR1) == DP_OK);
+  DP_CHECK (dp_interrupt_on_signal (SIGUSR2) == DP_OK);
+  DP_CHECK (dp_interrupt_signals (SIGUSR1) == 0);
+  raise (SIGUSR1);
+  raise (SIGUSR1);
+  raise (SIGUSR2);
+  dp_interrupt (); /* no signal */
+  DP_CHECK (dp_interrupt_on_signal (SIGUSR1) == DP_OK);
+  DP_CHECK (dp_interrupt_signals (SIGUSR1) == 2);
+  DP_CHECK (dp_interrupt_signals (SIGUSR2) == 1);
+  dp_resume (); /* clears the flag, not the count */
+  DP_CHECK (dp_interrupt_signals (SIGUSR1) == 2);
+  dp_restore_signal (SIGUSR1);
+  DP_CHECK (dp_interrupt_signals (SIGUSR1) == 0);
+  DP_CHECK (dp_interrupt_on_signal (SIGUSR1) == DP_OK);
+  DP_CHECK (dp_interrupt_signals (SIGUSR1) == 0);
+  dp_restore_signal (SIGUSR1);
+  dp_restore_signal (SIGUSR2);
+  dp_resume ();
+}
+
 static void
 test_chaining_calls_the_previous_handler (void)
 {
@@ -483,6 +509,10 @@ win_child (const struct win_case *c)
         Sleep (10);
       Sleep (100);
     }
+  /* Who set the flag has counted, each press once. */
+  if (dp_interrupted ()
+      && dp_interrupt_signals (c->sig) != (unsigned)c->presses)
+    return 5;
   return (int)WIN_LIVED ((unsigned long)dp_interrupted (),
                          (unsigned long)win_heard);
 }
@@ -609,6 +639,7 @@ main (int argc, char **argv)
   test_signal_sets_the_flag ();
   test_a_signal_lets_the_host_run_its_handler ();
   test_installing_twice_is_not_an_error ();
+  test_arrivals_are_counted ();
   test_chaining_calls_the_previous_handler ();
   test_restoring_what_was_never_installed_fails ();
   test_restore_puts_the_old_handler_back ();

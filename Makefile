@@ -6059,11 +6059,14 @@ abi-check: ## Verify the built libraries are portable and C++-free (Linux)
 	 bad="$$bad$$(nm -C $(BUILD_DIR)/libdoppler.a 2>/dev/null | grep -E "$$pat" || true)"; \
 	 bad="$$bad$$(nm -CD $(BUILD_DIR)/libdoppler_stream.so 2>/dev/null | grep -E "$$pat" || true)"; \
 	 bad="$$bad$$(nm -C $(BUILD_DIR)/libdoppler_stream.a 2>/dev/null | grep -E "$$pat" || true)"; \
+	 bad="$$bad$$(nm -CD $(BUILD_DIR)/libdoppler_console.so 2>/dev/null | grep -E "$$pat" || true)"; \
+	 bad="$$bad$$(nm -C $(BUILD_DIR)/libdoppler_console.a 2>/dev/null | grep -E "$$pat" || true)"; \
 	 if [ -n "$$bad" ]; then \
 	     echo "  FAIL: doppler references the C++ runtime — the build must be pure C:"; \
 	     echo "$$bad" | head -20; fail=1; \
 	 elif ldd $(BUILD_DIR)/libdoppler.so 2>/dev/null | grep -qi 'libstdc++' \
-	   || ldd $(BUILD_DIR)/libdoppler_stream.so 2>/dev/null | grep -qi 'libstdc++'; then \
+	   || ldd $(BUILD_DIR)/libdoppler_stream.so 2>/dev/null | grep -qi 'libstdc++' \
+	   || ldd $(BUILD_DIR)/libdoppler_console.so 2>/dev/null | grep -qi 'libstdc++'; then \
 	     echo "  FAIL: a dynamic libstdc++ dependency"; fail=1; \
 	 else echo "  OK — C++-free everywhere; links -lm only."; fi; \
 	 echo "=== per-sample bodies inlined (doppler#3544) ==="; \
@@ -6085,7 +6088,7 @@ abi-check: ## Verify the built libraries are portable and C++-free (Linux)
 	 fi; \
 	 echo "=== versioned SONAME (libdoppler.so.MAJOR.MINOR, doppler#1407) ==="; \
 	 want=$$($(VERSION_SITES_CMD) --read CMakeLists.txt | cut -d. -f1,2); \
-	 for lib in libdoppler libdoppler_stream; do \
+	 for lib in libdoppler libdoppler_stream libdoppler_console; do \
 	     got=$$(readelf -d $(BUILD_DIR)/$$lib.so 2>/dev/null \
 	            | sed -n 's/.*(SONAME).*\[\(.*\)\]/\1/p'); \
 	     if [ "$$got" = "$$lib.so.$$want" ]; then echo "  OK — $$got"; \
@@ -6120,10 +6123,12 @@ vendored-collision-check: build ## A consumer with its own cJSON/nats.c still li
 	@t=$$(mktemp -d); b=$$(cd $(BUILD_DIR) && pwd); \
 	 if cc tests/install/vendored-collision/app.c -Inative/inc \
 	       -I$(BUILD_DIR)/native/inc $(BUILD_DIR)/libdoppler_stream.a \
+	       $(BUILD_DIR)/libdoppler_console.a \
 	       $(BUILD_DIR)/libdoppler.a -lm -lpthread -o "$$t/vc" \
 	    && "$$t/vc" \
 	    && cc tests/install/vendored-collision/app.c -Inative/inc \
-	       -I$(BUILD_DIR)/native/inc -L"$$b" -ldoppler_stream -ldoppler \
+	       -I$(BUILD_DIR)/native/inc -L"$$b" -ldoppler_stream -ldoppler_console \
+	       -ldoppler \
 	       -Wl,-rpath,"$$b" -lm -lpthread -o "$$t/vc-shared" \
 	    && "$$t/vc-shared"; then \
 	     rm -rf "$$t"; \

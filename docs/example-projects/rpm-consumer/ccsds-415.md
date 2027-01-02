@@ -84,9 +84,3 @@ As they are on the development branch.
     ```cpp
     --8<-- "example-projects/rpm-consumer/ccsds-415/scene.cpp"
     ```
-
-=== "tui.cpp"
-
-    ```cpp
-    --8<-- "example-projects/rpm-consumer/ccsds-415/tui.cpp"
-    ```

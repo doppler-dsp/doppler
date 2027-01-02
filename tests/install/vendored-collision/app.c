@@ -3,7 +3,8 @@
  * statically or shared, and doppler must keep using its own copies (#1565,
  * #1164).
  *
- * libdoppler.a embeds cJSON and libdoppler_stream.a embeds nats.c. Their
+ * libdoppler.a and libdoppler_console.a embed cJSON and libdoppler_stream.a
+ * embeds nats.c. Their
  * symbols used to be exported under their own names, so defining
  * cJSON_Parse here was a duplicate definition at this program's link -- or,
  * worse, doppler silently called this stub instead of its own parser. The
@@ -17,6 +18,7 @@
  *   exit 1  doppler could not parse a scene it documents as valid
  *   exit 2  doppler called OUR cJSON_Parse -- its vendored copy leaked
  */
+#include <doppler/console/console_core.h>
 #include <doppler/stream/stream.h>
 #include <doppler/wfm/wfm_compose.h>
 #include <stdio.h>
@@ -57,6 +59,10 @@ main (void)
      leaked nats symbol would collide here even though nothing connects. */
   volatile void *pull_in = (void *)dp_pub_destroy;
   (void)pull_in;
+  /* And this the console's cJSON: a screen file that isn't there. */
+  const char *why = "";
+  if (dp_console_start (NULL, "no/such.view", &why) || !why[0])
+    return 1;
 
   dp_wfm_compose_state_t *c = dp_wfm_compose_from_json (scene);
   if (ours_called)

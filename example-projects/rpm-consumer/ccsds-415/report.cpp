@@ -1,4 +1,4 @@
-// report.cpp -- what the programs print: the results as one table with a
+// report.cpp -- what the program prints: the results as one table with a
 // column per carrier, the checks, and the progress line. Every number comes
 // from run.cpp; this only lays it out.
 #include "run.hpp"
@@ -67,23 +67,6 @@ print_row (const std::string &label, const std::vector<std::string> &values)
 }
 
 } // namespace
-
-CtrlCKey::CtrlCKey ()
-{
-#ifdef _WIN32
-  const HANDLE in = GetStdHandle (STD_INPUT_HANDLE);
-  if (GetConsoleMode (in, &mode_))
-    SetConsoleMode (in, mode_ & ~DWORD (ENABLE_PROCESSED_INPUT));
-#endif
-}
-
-CtrlCKey::~CtrlCKey ()
-{
-#ifdef _WIN32
-  if (mode_)
-    SetConsoleMode (GetStdHandle (STD_INPUT_HANDLE), mode_);
-#endif
-}
 
 bool
 is_terminal (std::FILE *f)
@@ -165,6 +148,12 @@ Progress::show (const std::string &what, double done_s, double of_s)
 {
   if (!tty_)
     return;
+  if (!(of_s > 0.0))
+    {
+      std::printf ("\r  %s  %.1f s\x1b[K", what.c_str (), done_s);
+      std::fflush (stdout);
+      return;
+    }
   const size_t WIDTH = 40;
   const size_t k     = std::min (
       WIDTH, static_cast<size_t> (std::max (0.0, done_s / of_s) * WIDTH));
@@ -185,15 +174,16 @@ Progress::clear ()
   std::fflush (stdout);
 }
 
-Progress::Progress () : tty_ (is_terminal (stdout)) {}
+Progress::Progress (bool on) : tty_ (on && is_terminal (stdout)) {}
 
 bool
 report (const std::vector<Result> &results, const Options &o)
 {
-  std::printf ("%s · %s symbols/s · Es/N0 %g dB · %g s\n\n",
+  std::printf ("%s · %s symbols/s · Es/N0 %g dB · %s\n\n",
                colored (BOLD, "CCSDS 415 receiver").c_str (),
                grouped (static_cast<size_t> (DP_CCSDS_415_SYM_TEST)).c_str (),
-               o.esn0_db, o.seconds);
+               o.esn0_db,
+               o.continuous ? "until stopped" : fmt ("%g s", o.seconds).c_str ());
   const double ts = 1e9 / DP_CCSDS_415_FS; // the sample period, ns
 
   // One row: the label, and each carrier's value; "–" where the receiver
@@ -231,6 +221,8 @@ report (const std::vector<Result> &results, const Options &o)
   row ("  passed CRC", [] (const Result &r) { return grouped (r.frames_ok); });
   row ("  failed CRC",
        [] (const Result &r) { return grouped (r.frames_failed); });
+  row ("Data received", [] (const Result &r)
+         { return grouped (r.data_octets) + " octets"; });
   every ("Speed", [&] (const Result &r)
            { return fmt ("%.0f × real time", ts / r.proc_ns); });
 
@@ -239,7 +231,8 @@ report (const std::vector<Result> &results, const Options &o)
     for (const std::string &why : r.failed)
       failed.push_back (ghz (r.fc) + ": " + why);
   print_verdict (failed, "all checks passed");
-  std::printf ("  Captures in %s · make plot draws them\n", o.out.c_str ());
+  if (o.telemetry)
+    std::printf ("  Telemetry in %s\n", o.out.c_str ());
   return failed.empty () && !results.empty ();
 }
 

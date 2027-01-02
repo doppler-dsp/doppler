@@ -125,6 +125,7 @@
 * `#include "doppler/ccsds_tm/ccsds_tm.h"`
 * `#include "doppler/ccsds_tm/ccsds_tm_frame.h"`
 * `#include "doppler/ccsds_tm/ccsds_tm_rs.h"`
+* `#include "doppler/console/console_core.h"`
 * `#include "doppler/dp_crc16.h"`
 * `#include "doppler/dp_format.h"`
 * `#include "doppler/dp_hash64.h"`

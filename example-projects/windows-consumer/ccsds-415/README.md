@@ -5,8 +5,7 @@
 The async DSSS receiver at the CCSDS 415.1-B-1 specification point, driven
 from a C++17 program that links doppler statically from the zip of a doppler
 release. It streams the point's scene through the receiver one chunk at a
-time, captures every telemetry probe the receiver has to a file, checks
-itself, and prints one table. It is the program of
+time, takes the frames' data, checks itself, and prints one table. It is the program of
 [the RPM project](https://doppler-dsp.github.io/doppler/example-projects/rpm-consumer/ccsds-415/),
 whose page says what it runs, what it checks and what it measures; this one
 builds it on Windows, x64 or ARM64, with clang-cl.
@@ -21,8 +20,11 @@ covers both.
 1. *Clone a repository*: `https://github.com/doppler-dsp/doppler`.
 1. *File*, *Open*, *Folder*: `example-projects\windows-consumer\ccsds-415` in
     that clone.
-1. Choose the startup item, `ccsds415.exe` for the table or `ccsds415-tui.exe`
-    for the same run drawn live, and start it.
+1. Choose the startup item `ccsds415.exe` and start it.
+
+For the same on a screen it needs the option `--console`. *Debug*, *Debug and
+Launch Settings for ccsds415.exe* opens `launch.vs.json`: add
+`"args": ["--console"]` to the program's entry.
 
 The first configure fetches doppler's released package for this machine, so
 there is nothing to install or build before. Visual Studio needs the workload
@@ -75,10 +77,10 @@ installs it:
 In the window that ran it, `make` works at once. One that was already open
 before `make` was installed has to be opened anew.
 
-`make run` prints the table, `make tui` draws the same run live, and
-`make plot` draws what was captured. No *Developer PowerShell* is needed:
-`make.ps1` finds Visual Studio and calls its `vcvarsall.bat` itself. The first
-`make tui` also fetches and builds FTXUI 7.0.3, a pinned and hashed release.
+`make run` prints the table, `make tui` shows the same on a screen at real
+time, and `make plot` runs it with its telemetry and draws that. No *Developer
+PowerShell* is needed: `make.ps1` finds Visual Studio and calls its
+`vcvarsall.bat` itself.
 
 `make help` lists the settings. The program's own options go through `ARGS`,
 for example `make run ARGS="--carrier hi --esn0 6"`; `--help` lists them.

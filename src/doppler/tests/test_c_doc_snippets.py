@@ -186,9 +186,15 @@ def _compile_and_run(blockid, code, tmp_path, run=True, extra_cflags=()):
     # non-streaming snippets -- a static archive only pulls in members
     # actually referenced.
     stream_lib = BUILD_DIR / "libdoppler_stream.a"
+    # libdoppler_console.a is the same kind of component: `doppler::console`.
+    optional = [
+        str(p)
+        for p in (stream_lib, BUILD_DIR / "libdoppler_console.a")
+        if p.exists()
+    ]
     archives = (
-        ["-Wl,--start-group", str(lib), str(stream_lib), "-Wl,--end-group"]
-        if stream_lib.exists()
+        ["-Wl,--start-group", str(lib), *optional, "-Wl,--end-group"]
+        if optional
         else [str(lib)]
     )
     # `-lm -lpthread` always: the documented static link line, the one

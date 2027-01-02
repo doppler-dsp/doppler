@@ -640,6 +640,9 @@ dp_cmul_cf32 function
 dp_cmul_cf64 function
 dp_coherent_freq function
 dp_complement_power function
+dp_console_start function
+dp_console_stop function
+dp_console_wait function
 dp_conv_code_valid function
 dp_conv_coded_len function
 dp_conv_enc_code function
@@ -1398,6 +1401,7 @@ dp_interrupt_latency_ms function
 dp_interrupt_on_signal function
 dp_interrupt_poll function
 dp_interrupt_poll_spinning function
+dp_interrupt_signals function
 dp_interrupted function
 dp_kaiser_beta function
 dp_kaiser_beta_for_sidelobe function

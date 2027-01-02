@@ -110,6 +110,8 @@ Here is a list of all files with brief descriptions:
                 * **file** [**cic\_core.h**](cic__core_8h.md) _CIC decimation filter — DP\_CIC\_N stages, one-sample combs, an integer pipeline in DP\_CIC\_REG\_BITS-bit registers._     
             * **dir** [**coding**](dir_69d8a89cba5242a3dfe9624bc2e7c6f6.md)     
                 * **file** [**coding\_core.h**](coding__core_8h.md) _Coding module — public C API._ 
+            * **dir** [**console**](dir_dc604832490d5e3e2ba516695480fc51.md)     
+                * **file** [**console\_core.h**](console__core_8h.md) _A screen in the terminal for a program's live values._     
             * **dir** [**conv**](dir_dadcb1d47e07452fac6fef665f736671.md)     
                 * **file** [**conv\_core.h**](conv__core_8h.md) _Convolutional codes: the code description, the encoder, and the maximum-likelihood decoder that reads the same description._     
             * **dir** [**conv\_enc**](dir_c22965c7b72380eff65e84661867f314.md)     

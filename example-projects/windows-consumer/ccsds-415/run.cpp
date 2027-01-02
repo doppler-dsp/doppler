@@ -1,5 +1,5 @@
 // run.cpp -- what a user of the 415 link writes: the mission's code, the
-// receiver with its telemetry, one chunk at a time, and what came of it.
+// receiver, one chunk at a time, its frames, and what came of it.
 // The signal, in place of a radio's, is made in scene.cpp.
 #include "run.hpp"
 
@@ -33,8 +33,9 @@ gold_code ()
 
 // ── The receiver ─────────────────────────────────────────────────────────
 
-Run::Run (const Options &o, double carrier)
-    : fc (carrier), o_ (o), code_ (gold_code ()), scene_ (o, fc, code_)
+Run::Run (const Options &o, double carrier, dp_live_t *live)
+    : fc (carrier), o_ (o), code_ (gold_code ()), scene_ (o, fc, code_),
+      live_ (live)
 {
   // The receiver set up for the CCSDS 415 link. For another link, use the
   // general async_dsss_receiver: the same one with every setting open.
@@ -44,90 +45,125 @@ Run::Run (const Options &o, double carrier)
   x_.resize (scene_.most ());
   // The most symbols one call can return: sized to it, none is held back.
   out_.resize (dp_async_dsss_receiver_steps_max_out (rx_.get (), x_.size ()));
+  if (o.telemetry)
+    open_capture ();
+  if (live_ && !o.continuous)
+    dp_live_set (live_, "length", o.seconds);
+}
 
-  // Telemetry: every probe the receiver has, under "rx.", and this
-  // program's own: the chunk's processing time per sample, the time to lock,
-  // and once each what plot.py has to know of the run. Probes first: the
-  // capture sizes its ring from them.
-  tlm = DP_OWN (tlm, create) (1);
-  check (dp_async_dsss_receiver_set_telemetry (rx_.get (), tlm.get (), "rx", 1)
+// Telemetry: every probe the receiver has, under "rx.", and this program's
+// own: the chunk's processing time per sample, the time to lock, and once each
+// what plot.py has to know of the run. Probes first: the capture sizes its
+// ring from them.
+void
+Run::open_capture ()
+{
+  tlm_ = DP_OWN (tlm, create) (1);
+  check (dp_async_dsss_receiver_set_telemetry (rx_.get (), tlm_.get (), "rx",
+                                               1)
              == DP_OK,
          "the receiver attaches its probes");
-  proc_id_ = dp_tlm_probe (tlm.get (), "app.proc_ns", 1);
-  lock_id_ = dp_tlm_probe (tlm.get (), "app.lock_s", 1);
+  proc_id_ = dp_tlm_probe (tlm_.get (), "app.proc_ns", 1);
+  lock_id_ = dp_tlm_probe (tlm_.get (), "app.lock_s", 1);
   const std::pair<int, double> facts[] = {
-    { dp_tlm_probe (tlm.get (), "app.arrival_s", 1), Scene::LEAD_IN_S },
-    { dp_tlm_probe (tlm.get (), "app.symbol_rate", 1),
+    { dp_tlm_probe (tlm_.get (), "app.arrival_s", 1), Scene::LEAD_IN_S },
+    { dp_tlm_probe (tlm_.get (), "app.symbol_rate", 1),
       DP_CCSDS_415_SYM_TEST },
-    { dp_tlm_probe (tlm.get (), "app.esn0_db", 1), o.esn0_db },
-    { dp_tlm_probe (tlm.get (), "app.weakest_esn0_db", 1),
+    { dp_tlm_probe (tlm_.get (), "app.esn0_db", 1), o_.esn0_db },
+    { dp_tlm_probe (tlm_.get (), "app.weakest_esn0_db", 1),
       DP_CCSDS_415_FLOOR_ESN0_DB },
-    { dp_tlm_probe (tlm.get (), "app.doppler_start_hz", 1), scene_.start_hz },
-    { dp_tlm_probe (tlm.get (), "app.doppler_rate_hz_s", 1),
-      Scene::rate_hz_s },
+    { dp_tlm_probe (tlm_.get (), "app.doppler_start_hz", 1),
+      scene_.start_hz },
+    { dp_tlm_probe (tlm_.get (), "app.doppler_rate_hz_s", 1),
+      scene_.rate_hz_s },
   };
+  // So many rows a second, or every value there is.
+  if (o_.rows_s > 0.0)
+    {
+      const auto every
+          = static_cast<uint64_t> (std::ceil (DP_CCSDS_415_FS / o_.rows_s));
+      for (const char *probes : { "rx", "app.proc_ns" })
+        check (dp_tlm_set_cadence (tlm_.get (), probes, every, nullptr)
+                   == DP_OK,
+               "the probes take the rate");
+    }
   dp_sample_clock_init (&clock_, DP_CCSDS_415_FS, 0);
   const std::string path
-      = o.out + "/ccsds415-" + fmt ("%.1fGHz", fc / 1e9) + ".tlm";
+      = o_.out + "/ccsds415-" + fmt ("%.1fGHz", fc / 1e9) + ".tlm";
   capture_.reset (
-      dp_tlm_capture_open (tlm.get (), x_.size (), path.c_str (), &clock_));
+      dp_tlm_capture_open (tlm_.get (), x_.size (), path.c_str (), &clock_));
   check (capture_ != nullptr,
          "the capture should open: does the folder of " + path + " exist?");
   for (const auto &fact : facts)
-    dp_tlm_emit_checked (tlm.get (), fact.first, fact.second);
+    dp_tlm_emit_checked (tlm_.get (), fact.first, fact.second);
 }
 
 size_t
 Run::step ()
 {
-  if (elapsed_s () >= o_.seconds)
+  if (!o_.continuous && elapsed_s () >= o_.seconds)
     return 0;
   const size_t n = scene_.next (x_);
   // The capture takes the last chunk's records here.
-  dp_tlm_set_now (tlm.get (), n_);
+  if (tlm_)
+    dp_tlm_set_now (tlm_.get (), n_);
+  // The symbols are in out_ afterwards. This program wants only the frames.
   const uint64_t t0 = dp_mono_ns ();
-  const size_t got = dp_async_dsss_receiver_steps (rx_.get (), c_ptr (x_), n,
-                                                   c_ptr (out_), out_.size ());
-  const auto   ns  = static_cast<double> (dp_mono_ns () - t0);
-  dp_tlm_emit_checked (tlm.get (), proc_id_, ns / static_cast<double> (n));
+  dp_async_dsss_receiver_steps (rx_.get (), c_ptr (x_), n, c_ptr (out_),
+                                out_.size ());
+  const auto ns = static_cast<double> (dp_mono_ns () - t0);
   total_ns_ += ns;
   n_ += n;
 
-  status = dp_async_dsss_receiver_status (rx_.get ());
-  symbols.insert (symbols.end (), out_.begin (),
-                  out_.begin () + static_cast<std::ptrdiff_t> (got));
   // The first lock: a weak signal's can drop and come back.
-  if (status.locked && std::isnan (lock_s))
+  const bool first = std::isnan (lock_s_)
+                     && dp_async_dsss_receiver_status (rx_.get ()).locked;
+  if (first)
+    lock_s_ = elapsed_s ();
+  if (tlm_)
     {
-      lock_s      = elapsed_s ();
-      locked_from = symbols.size () - got;
-      dp_tlm_emit_checked (tlm.get (), lock_id_, lock_s);
+      dp_tlm_emit_checked (tlm_.get (), proc_id_,
+                           ns / static_cast<double> (n));
+      if (first)
+        dp_tlm_emit_checked (tlm_.get (), lock_id_, lock_s_);
     }
   read_frames ();
+  show ();
   return n;
 }
 
-// The last good frame that ended in this chunk, for the display.
+// The good frames that ended in this chunk. Your program does something with
+// the data; this one counts it.
 void
 Run::read_frames ()
 {
   std::vector<dp_frame_reader_row_t> rows (
       dp_async_dsss_receiver_frames_max_out (rx_.get ()));
   dp_async_dsss_receiver_frames (rx_.get (), 0, rows.data (), rows.size ());
-  if (rows.empty ())
-    return;
-  std::vector<uint8_t> all (rows.back ().n_bits);
-  dp_async_dsss_receiver_frame_bits (rx_.get (), rows.size () - 1, all.data (),
-                                     all.size (), nullptr);
-  const auto header = [&all] (const char *field)
+  for (size_t i = 0; i < rows.size (); i++)
     {
-      uint64_t v = 0;
-      dp_wfm_frame_desc_field (dp_ccsds_415_frame_default (), all.data (),
-                               all.size (), field, &v, nullptr);
-      return v;
-    };
-  last_frame
-      = { rows.back ().data_bits / 8, header ("scid"), header ("vcid") };
+      const char *why = nullptr;
+      data_.resize (rows[i].data_bits); // a bit in each
+      const size_t n = dp_async_dsss_receiver_frame_data (
+          rx_.get (), i, data_.data (), data_.size (), &why);
+      check (n > 0, "a frame's data", why);
+      data_octets_ += n / 8;
+    }
+}
+
+// What the screen shows: the receiver's values, and this program's own. It
+// takes a message five times a second, and never waits.
+void
+Run::show ()
+{
+  if (!live_)
+    return;
+  if (!o_.continuous && elapsed_s () >= o_.seconds)
+    dp_live_make_due (live_); // the last chunk: its state stays on the screen
+  dp_async_dsss_receiver_live (rx_.get (), live_);
+  dp_live_set_speed (live_, mean_proc_ns (), DP_CCSDS_415_FS);
+  dp_live_set (live_, "elapsed", elapsed_s ());
+  dp_live_send (live_);
 }
 
 double
@@ -147,7 +183,7 @@ Run::finish (bool stopped)
   r.proc_ns = mean_proc_ns ();
   if (stopped)
     r.stopped_s = elapsed_s ();
-  r.lock_s          = lock_s;
+  r.lock_s          = lock_s_;
   const auto expect = [&r] (bool ok, const std::string &why)
     {
       if (!ok)
@@ -157,22 +193,34 @@ Run::finish (bool stopped)
   expect (
       stopped || r.locked (),
       fmt ("the receiver should lock, and never did in %g s.", o_.seconds));
-  dp_tlm_set_now (tlm.get (), n_);
-  expect (dp_tlm_capture_close (capture_.get ()) == DP_OK,
-          "the capture should hold every record, and lost some.");
+  if (tlm_)
+    {
+      dp_tlm_set_now (tlm_.get (), n_);
+      expect (dp_tlm_capture_close (capture_.get ()) == DP_OK,
+              "the capture should hold every record, and lost some.");
+    }
+  // Brings out the last frame, and makes the counts final.
+  dp_async_dsss_receiver_end (rx_.get ());
+  read_frames ();
   if (!r.locked ())
     return r;
 
   // The frames sent whole after the first lock.
   const double rate = scene_.frames_a_second ();
   const double end  = stopped ? r.stopped_s : o_.seconds;
-  const double sent = std::floor (end * rate) - std::ceil (lock_s * rate);
+  const double sent = std::floor (end * rate) - std::ceil (lock_s_ * rate);
   r.frames_sent     = static_cast<size_t> (std::max (0.0, sent));
-  // Brings out the last frame, and makes the counts final.
-  dp_async_dsss_receiver_end (rx_.get ());
-  read_frames ();
-  r.frames_ok     = good_frames ();
-  r.frames_failed = bad_frames ();
+  r.frames_ok       = dp_async_dsss_receiver_get_good_frames (rx_.get ());
+  r.frames_failed   = dp_async_dsss_receiver_get_bad_frames (rx_.get ());
+  r.data_octets     = data_octets_;
+  if (live_)
+    {
+      // The rest of the screen stays as the signal's end left it.
+      dp_live_set (live_, "passed", static_cast<double> (r.frames_ok));
+      dp_live_set (live_, "failed", static_cast<double> (r.frames_failed));
+      dp_live_make_due (live_);
+      dp_live_send (live_);
+    }
   // At another --esn0 the counts are shown and not judged.
   if (!stopped && o_.esn0_db == Options{}.esn0_db)
     expect (r.frames_ok > 0,

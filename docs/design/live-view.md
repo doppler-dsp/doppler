@@ -5,8 +5,9 @@ description: "The console: shows receivers in a terminal, as a program that also
 # The console: run receivers and watch them in a terminal
 
 > [!NOTE]
-> Decided, and being built in the order of [section 9](#the-order-of-work). Step 1,
-> `dp_live`, is there and [measured](#measured). Sizes in lines are estimates. Issue
+> Decided, and being built in the order of [section 9](#the-order-of-work). Steps 1
+> and 2 are there: `dp_live`, [measured](#measured), and the console
+> [inside a program](#6-inside-a-program). Sizes in lines are estimates. Issue
 > [#4303](https://github.com/doppler-dsp/doppler/issues/4303).
 
 One piece of code in two forms:
@@ -26,7 +27,7 @@ Decided:
     [`doppler compose`](../cli/index.md), which is Python, is not used for it;
 - **the values go through a shared file by default.** Nothing to install or set.
     A NATS server is an option, and does what the file does;
-- `ccsds415-tui` goes. The 415 C++ example and the
+- `ccsds415-tui` is gone. The 415 C++ example and the
     [pool example](../gallery/async-dsss-pool-demo.md) are the first users.
 
 What was open and is decided is in [section 10](#10-decided).
@@ -100,7 +101,8 @@ What the other receivers send is with their [presets](#the-presets).
 
 **A name is always sent, if only as `null`.** So an idle receiver shows "–", and
 only a name that nobody sends is a mistake in the screen file
-([section 8](#8-when-something-is-wrong)).
+([section 8](#8-when-something-is-wrong)). A receiver without a frame sends
+`"frame": null`, and a screen with `{frame.*}` then has no panel for it.
 
 Only the program times its push and knows its length.
 `dp_live_set_speed (live, ns, fs)` gives `speed` and `sample_rate`, from the time
@@ -759,30 +761,41 @@ dp_console_stop (con);     the terminal is given back; then dp_live_destroy ()
 [section 8](#8-when-something-is-wrong). It then draws in a thread of its own.
 The receiver's thread meets that thread nowhere: no lock, no wait.
 
-- **`q` and one Ctrl+C ask the program to stop**, by the library's stop flag
-    ([Ending a wait](io-termination.md)). The program's loop has to look at it and
-    end cleanly by itself. `start` asks for the library's handler for that, and
-    leaves it in place at the end. It must not use the library's stop guard:
+- **`q`, one Ctrl+C, `SIGTERM` and a closed terminal ask the program to stop**,
+    by the library's stop flag ([Ending a wait](io-termination.md)). The
+    program's loop has to look at it and end cleanly by itself. `start` asks for
+    the library's handler for that, and leaves it in place at the end. It must not use the library's stop guard:
     that would take away a handler that the program had asked for itself, and
     clear a stop that has already come.
-- **`s`, `x` and `a` are off**, and the bottom line doesn't show them, unless the
-    program gives a callback for start and stop. `doppler-console` itself is the
-    first to give one: starting programs is its own, and not in the shared part.
+- **A program that doesn't look at the flag** ends on the second `SIGTERM`, as it
+    would have without a screen on the first. The drawing thread sees that by the
+    handler's count since `start`, `dp_interrupt_signals ()`, gives the terminal
+    back and lets the signal do what it always does.
+- **A closed terminal is one request, however often its signal comes.** An
+    interactive bash passes its `SIGHUP` on to its programs and then ends, and
+    another comes for that. So it is not counted, and it never ends the program:
+    one that is closing its files would lose them. A program that doesn't look at
+    the flag runs on, until `SIGTERM` has come twice.
+- **Ctrl+Z does nothing.** It would stop the receiver, and leave the screen behind.
+- **`s`, `x` and `a` are not there**, and the bottom line doesn't show them. They
+    come with `doppler-console` in step 3, whose callback starts and stops
+    programs: that is its own, and not in the shared part.
 - **The `[programs]` in the file are ignored here**, so one file serves both
     forms.
 - **What the program prints meanwhile is not lost.** Printed over the screen, it
     would be gone at the next drawing, an error message too. So from `start` to
     `stop`, output that would go to the terminal goes to a file,
-    named after the preset or the screen file (`ccsds415.log`), and the bottom line says so when
-    something has come. `stop` prints it. After a crash the file is still
-    there. Output that already goes to a file or a pipe is left alone.
+    in the folder the program started in, named after the preset or the screen
+    file and the process (`ccsds415-4711.log`), so two of them don't share one. The
+    bottom line says so when something has come. `stop` prints it and deletes the
+    file. After a crash, or when the terminal was closed, it is still there. Output that already goes to a file or a pipe is left alone.
 - **A call to `exit ()`** gives the terminal back and prints what was kept. A
-    crash doesn't, and the user types `reset`.
+    crash or `SIGKILL` doesn't, and the user types `reset`.
 
 ### A terminal that takes no output
 
 The drawing thread is now in the receiver's process, so its end must have a
-limit. **`dp_console_stop ()` waits 1 s at most**, which is what closing a
+limit. **`dp_console_stop ()` waits about 1 s at most**, which is what closing a
 connection to a frozen server takes already.
 
 - **Linux and macOS:** the console opens the terminal anew for itself, in a mode
@@ -795,7 +808,41 @@ connection to a frozen server takes already.
 
 `stop` says by its return value that it gave up. The receiver runs at its speed
 all the while. But what the program prints afterwards goes to the same terminal,
-and waits there as in any program. This is **not tried yet** on any system.
+and waits there as in any program. On Windows a DLL has one more case: when
+`exit ()` runs its last part, the system has already ended the drawing thread,
+which may have held the console's lock. So there `stop` only tries the lock.
+
+### What a screen costs
+
+`validate_console_cost` pushes a group of 56,000 samples, 5.1 ms of signal, at
+real time. The screen is up for one second and down for the next, 20 times each.
+A push is timed with its live values. On an idle Apple Silicon Mac, in µs:
+
+| receivers | screen | median | 99 % | worst | bytes a second |
+| --------- | ------ | ------ | ---- | ----- | -------------- |
+| 1         | no     | 148    | 402  | 738   | 0              |
+| 1         | yes    | 149    | 384  | 808   | 6,982          |
+| 10        | no     | 247    | 313  | 575   | 0              |
+| 10        | yes    | 247    | 301  | 514   | 8,971          |
+
+On an idle x86-64 Linux machine, in µs:
+
+| receivers | screen | median | 99 % | worst | bytes a second |
+| --------- | ------ | ------ | ---- | ----- | -------------- |
+| 1         | no     | 119    | 230  | 366   | 0              |
+| 1         | yes    | 120    | 231  | 368   | 3,441          |
+| 10        | no     | 757    | 939  | 1,701 | 0              |
+| 10        | yes    | 757    | 922  | 1,721 | 9,005          |
+
+- **The screen costs at most 2 µs a push in the median**, of the 5.1 ms that a push
+    lasts. The worst pushes are about the same with it and without.
+- The median of one receiver differs from run to run on x86-64: 174 µs in another
+    run, again the same with the screen and without.
+- **With a stuck terminal** on the Mac, 424 messages were set and sent in three seconds, and
+    the longest took 0.22 ms. `dp_console_stop ()` then took 1.05 s. On x86-64 it was
+    0.06 ms and 1.00 s.
+- It sends the terminal about 9 kB a second, which a slow ssh line takes too.
+- Windows is **not measured** yet.
 
 ### Where it is installed
 
@@ -880,13 +927,14 @@ screen, and the program exits with 1:
 | no terminal                | `error: this is not a terminal. Use --once to print the screen one time.`                                                        |
 | another release            | `error: this receiver is from doppler 1.4.0, and doppler-console 1.2.0 can't read its values. Install the same version of both.` |
 
-Two can only be known once values arrive. They stand on the last line, and the
+Three can only be known once values arrive. They stand on the last line, and the
 value shows "–":
 
-| what                      | the sentence                                                                     |
-| ------------------------- | -------------------------------------------------------------------------------- |
-| a value nobody sends      | `my.view, line 5: there is no value "cno". The program sends: carrier, cn0, ...` |
-| a format for another type | `my.view, line 5: "lock" is a text, and .1f is for numbers.`                     |
+| what                      | the sentence                                                                      |
+| ------------------------- | --------------------------------------------------------------------------------- |
+| a value nobody sends      | `my.view, line 5: there is no value "cno". The program sends: carrier, cn0, ...`  |
+| a group nobody sends      | `my.view, line 5: there is no group "fram". The program sends: carrier, cn0, ...` |
+| a format for another type | `my.view, line 5: "lock" is a text, and .1f is for numbers.`                      |
 
 The publishing program never stops because of its display. It counts the
 messages that found no room, and says so at its end. Control characters in a
@@ -895,42 +943,35 @@ text are taken out, so a message can't drive the terminal.
 ## 9. The first users, and the tests
 
 **The 415 C++ project shows the form inside first**, because it is the shorter
-for a user: one program, and nothing to start it with. The steps stay
+for a user: one program, and nothing to start it with. The steps are
 `install-deps` and then its target `tui`, which is `ccsds415 --console`. That does
 what `ccsds415-tui` did: one carrier after the other, at real time. It links
 `doppler::console-static`, and `install-deps` installs nothing more than today.
 
-In Visual Studio it is then a program that the project builds, and can be a
-startup item as now. How it gets its `--console` there is **not checked**.
+In Visual Studio it is a program that the project builds, and can be a startup
+item. Its README names the setting that adds `--console`, which is **not
+checked** in Visual Studio itself.
 
 **The project ships no screen of its own.** It uses the preset.
 
-Its target `console` is the second step: `doppler-console build/carriers.view`, with
+Its target `console` comes with step 3: `doppler-console build/carriers.view`, with
 both carriers side by side, each started and stopped on its own. That one needs
 `doppler-dsp-tools` on Linux.
 
-- **It loses** `tui.cpp` (472 lines), what only its constellation used, FTXUI
-    with its package from EPEL and its build on Windows, and three checks of
-    FTXUI's terminal (410 lines).
-- **It gains a clean stop**, which it doesn't have today: Ctrl+C ends it at once,
-    with the capture not closed.
-- **Its capture goes behind `--telemetry`, off by
-    default**, with the same two rates. Its target `plot` runs the program with the full
-    one and then draws, because the plot shows every symbol. So `run` and
-    `console` write no capture. The README's steps stay as they are. Its
-    sections on the run and the capture change. `plot.py` changes only once
-    states are written at a change
-    ([#4309](https://github.com/doppler-dsp/doppler/issues/4309)).
-- **It gains `--continuous`**, wfmgen's name: one endless run with one receiver,
-    until stopped. The capture no longer stands in its way. The scene does: its
-    Doppler is a ramp through zero over the run's length, and would leave the
-    receiver's range. With `--continuous` the Doppler is constant. The data has to
-    be endless too, which is **not checked** for a scene with frames. If that
-    fails, it is the run of `--seconds` again and again, each with a new receiver.
-- All of that is about 30 lines, and `--console` about 10.
+- **It lost** `tui.cpp` (472 lines), FTXUI with its package from EPEL and its
+    build on Windows, and three checks of FTXUI's terminal (410 lines).
+- **It has a clean stop**: Ctrl+C ends the run, and the table says when.
+- **Its capture is behind `--telemetry`, off by default**, with the same two
+    rates. Its target `plot` runs the program with the full one and then draws,
+    because the plot shows every symbol. So `run` and `tui` write no capture.
+- **It has `--continuous`**, wfmgen's name: one run with one receiver, until
+    stopped. The Doppler is constant there, because a ramp would leave the
+    receiver's range. The generator keeps a source's data in memory, 2.4 kB for
+    a second of signal, so the signal is an hour, repeated: where it starts
+    again the receiver loses it and finds it again.
 
-**The pool example**, `async_dsss_pool_demo.c`, gets `--console` in the same way,
-which also holds it to real time. Without it, it stays as it is, and so do its
+**The pool example**, `async_dsss_pool_demo.c`, has `--console` in the same way,
+which also holds it to real time. Without it, it is as it was, and so are its
 printed lines, which are compared with its Python twin's.
 
 **Tests.** One set runs over all three ways, inside, file and server, on Linux,
@@ -991,7 +1032,7 @@ together. Lines are estimates, without tests:
 | 6    | `dsss`, with two getters                                                     | 40, and a preset of 25  |
 | 7    | `burst`, with two counts                                                     | 60, and a preset of 30  |
 
-`ccsds415-tui` goes with step 2.
+`ccsds415-tui` went with step 2.
 
 ## 10. Decided
 

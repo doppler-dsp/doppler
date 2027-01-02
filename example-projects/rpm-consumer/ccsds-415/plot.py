@@ -219,13 +219,13 @@ def main(argv: list[str]) -> int:
     shown = not save and plt.get_backend().lower() != "agg"
     captures = sorted(Path(args[0]).glob("*.tlm"))
     if not captures:
-        print(f"no captures in {args[0]}: run `make run` first")
+        print(f"no captures in {args[0]}: run `make plot`")
         return 1
     for path in captures:
         if not complete(path):
             print(
                 f"{path} is incomplete, the run was stopped before its end: "
-                "run `make run` again"
+                "run `make plot`"
             )
             return 1
     for path in captures:

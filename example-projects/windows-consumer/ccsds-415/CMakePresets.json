@@ -24,8 +24,7 @@
         "PATH": "$env{VCINSTALLDIR}Tools/Llvm/x64/bin;$penv{PATH}"
       },
       "cacheVariables": {
-        "CMAKE_CXX_COMPILER": "clang-cl",
-        "CCSDS415_FETCH_FTXUI": "ON"
+        "CMAKE_CXX_COMPILER": "clang-cl"
       },
       "vendor": {
         "microsoft.com/VisualStudioSettings/CMake/1.0": {

@@ -59,6 +59,7 @@ _Asking a blocking wait to stop, whatever it is waiting on._ [More...](#detailed
 |  int | [**dp\_interrupt\_on\_signal**](#function-dp_interrupt_on_signal) (int sig) <br>_Install a handler for_ `sig` _that calls_[_**dp\_interrupt()**_](dp__interrupt_8h.md#function-dp_interrupt) _._ |
 |  int | [**dp\_interrupt\_poll**](#function-dp_interrupt_poll) (int pending) <br>_Whether a wait should end: what it asks between two slices._  |
 |  int | [**dp\_interrupt\_poll\_spinning**](#function-dp_interrupt_poll_spinning) (void) <br>[_**dp\_interrupt\_poll()**_](dp__interrupt_8h.md#function-dp_interrupt_poll) _for a wait that spins instead of sleeping._ |
+|  unsigned | [**dp\_interrupt\_signals**](#function-dp_interrupt_signals) (int sig) <br>_How often a signal has come since_ [_**dp\_interrupt\_on\_signal()**_](dp__interrupt_8h.md#function-dp_interrupt_on_signal) _._ |
 |  int | [**dp\_interrupted**](#function-dp_interrupted) (void) <br>_Whether a stop is pending._  |
 |  int | [**dp\_restore\_signal**](#function-dp_restore_signal) (int sig) <br>_Put back whatever handler_ [_**dp\_interrupt\_on\_signal()**_](dp__interrupt_8h.md#function-dp_interrupt_on_signal) _displaced._ |
 |  void | [**dp\_resume**](#function-dp_resume) (void) <br>_Clear the interrupt, so blocking waits block again._  |
@@ -338,6 +339,63 @@ May be asked on every turn: the flag is read each time, and Python is asked once
 **Returns:**
 
 1 when the wait should end, 0 to go on. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_interrupt\_signals 
+
+_How often a signal has come since_ [_**dp\_interrupt\_on\_signal()**_](dp__interrupt_8h.md#function-dp_interrupt_on_signal) _._
+```C++
+unsigned dp_interrupt_signals (
+    int sig
+) 
+```
+
+
+
+The stop flag says that somebody asked, and one request is as good as ten. This is for a program that lets the second one do more, such as end at once. Nothing in doppler's own waits reads it: they end on the first.
+
+
+It counts the arrivals of this one signal, from the moment its handler was installed; installing it again changes nothing, and [**dp\_restore\_signal()**](dp__interrupt_8h.md#function-dp_restore_signal) ends the count. [**dp\_interrupt()**](dp__interrupt_8h.md#function-dp_interrupt) is no signal and doesn't count, and [**dp\_resume()**](dp__interrupt_8h.md#function-dp_resume) clears the flag but not the count.
+
+
+
+```C++
+#include "doppler/dp_interrupt.h"
+#include <signal.h>
+
+int
+main (void)
+{
+  dp_interrupt_on_signal (SIGINT);
+  unsigned before = dp_interrupt_signals (SIGINT); // 0
+  dp_restore_signal (SIGINT);
+  return before != 0;
+}
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `sig` Signal number, as for [**dp\_interrupt\_on\_signal()**](dp__interrupt_8h.md#function-dp_interrupt_on_signal). On Windows the console events that stand for it are counted: Ctrl+C for `SIGINT`, Ctrl+Break for `SIGBREAK`, and closing the window, logging off and shutting down for `SIGTERM`. 
+
+
+
+**Returns:**
+
+The count; 0 when no handler is installed for it. 
 
 
 

@@ -24,6 +24,7 @@ umbrella_include = [
   "ccsds_tm/ccsds_tm.h",
   "ccsds_tm/ccsds_tm_frame.h",
   "ccsds_tm/ccsds_tm_rs.h",
+  "console/console_core.h",
   "dp_crc16.h",
   "dp_format.h",
   "dp_hash64.h",

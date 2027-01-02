@@ -45,7 +45,9 @@ frames (const dp_async_dsss_receiver_state_t *rx, int due, int tracking,
 {
   const dp_wfm_frame_desc_t *d = dp_async_dsss_receiver_frame_desc (rx);
   const size_t n = d ? dp_async_dsss_receiver_frames_max_out (rx) : 0u;
-  if (d && due && !tracking && !n)
+  if (!d && due)
+    dp_live_set (at, "frame", NAN);
+  else if (d && due && !tracking && !n)
     dp__live_set_frame (at, d, NULL, 0);
   else if (n)
     {

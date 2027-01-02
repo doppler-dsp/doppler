@@ -107,12 +107,6 @@ As they are on the development branch.
     --8<-- "example-projects/windows-consumer/ccsds-415/shared-files.txt"
     ```
 
-=== "tui.cpp"
-
-    ```cpp
-    --8<-- "example-projects/windows-consumer/ccsds-415/tui.cpp"
-    ```
-
 === "utf8.manifest"
 
     ```text

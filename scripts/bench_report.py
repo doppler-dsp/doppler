@@ -1699,6 +1699,7 @@ COMPONENT_MODULE = {
     "dp_parallel": "buffer",
     # A running program's state for a screen: observability, as telemetry is.
     "dp_live": "telemetry",
+    "console": "telemetry",
     # Its rows are the matrix DFT's dot-rows kernel.
     "dp_simd": "dft",
     "resamp": "resample",

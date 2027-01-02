@@ -16,4 +16,3 @@ work_queue_shutdown_demo.py: broker: SPMC end-of-stream over a JetStream work qu
 graceful_shutdown_demo.py: broker: drives the real wfmgen against a live broker -- interrupt, end-of-stream, drain; needs no peer process, just the broker
 wfm_realtime_stream.py: broker: single-process realtime stream; TX asserts run against a live broker
 stream_clean_stop_demo.py: broker: one sender and two blocked listeners in one process, over a live broker; needs no peer process, just the broker
-ctrl_c_demo.py: runs until Ctrl+C -- nine jobs flat out, none of which ends by itself; src/doppler/interrupt/tests/test_ctrl_c.py starts each and presses once

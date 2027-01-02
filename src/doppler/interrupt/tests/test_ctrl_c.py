@@ -800,27 +800,27 @@ def test_a_stop_from_before_does_not_end_a_send(endpoint):
         stop.resume()
 
 
-#: The demo in both languages: nine jobs at full speed, which only Ctrl+C
-#: ends. The jobs that need a server, and the one whose other half has to run.
-_DEMO = repo_root() / "src/doppler/examples/ctrl_c_demo.py"
+#: Nine jobs at full speed, in both languages, which only Ctrl+C ends; those
+#: that need a server; and those whose other half has to run.
+_JOBS = repo_root() / "src/doppler/interrupt/tests/full_speed.py"
 _OFFLINE = ("receivers", "stdout", "disk", "record", "follow")
 _ONLINE = ("send", "receive", "request", "reply")
 _PARTNER = {"follow": "record", "request": "reply"}
 
 
-def _demo(face: str, mode: str) -> list[str]:
+def _job(face: str, mode: str) -> list[str]:
     if face == "Python":
-        return [sys.executable, str(_DEMO), mode]
-    exe = build_dir() / "native/examples/ctrl_c_demo"
+        return [sys.executable, str(_JOBS), mode]
+    exe = build_dir() / "native/tests/full_speed"
     if sys.platform == "win32":
         exe = exe.with_suffix(".exe")
     if not exe.exists():
-        pytest.skip("ctrl_c_demo not built (run `make build`)")
+        pytest.skip("full_speed not built (run `make build`)")
     return [str(exe), mode]
 
 
 def _refusal(command: list[str], cwd: Path) -> str:
-    """What the demo says when it ends by itself, which is with status 1."""
+    """What a job says when it ends by itself, which is with status 1."""
     r = subprocess.run(
         command,
         cwd=cwd,
@@ -835,19 +835,19 @@ def _refusal(command: list[str], cwd: Path) -> str:
     return r.stderr
 
 
-# The endpoint and the files' names are the demo's own, and it takes the whole
-# machine: one at a time, in the examples' serial pass.
+# The endpoint and the files' names are the programs' own, and each takes the
+# whole machine: one at a time, in the examples' serial pass.
 @pytest.mark.examples
 @pytest.mark.examples_wallclock
 @pytest.mark.parametrize("mode", [*_OFFLINE, *_ONLINE])
 @pytest.mark.parametrize("face", ["Python", "C"])
-def test_one_press_ends_the_demo(face, mode, tmp_path):
+def test_one_press_ends_the_job(face, mode, tmp_path):
     if mode in _ONLINE and not nats_available():
         pytest.skip("no nats-server on 127.0.0.1:4222 (run `nats-server -js`)")
     partner = None
     if mode in _PARTNER:
         partner = subprocess.Popen(
-            _demo(face, _PARTNER[mode]),
+            _job(face, _PARTNER[mode]),
             cwd=tmp_path,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
@@ -856,7 +856,7 @@ def test_one_press_ends_the_demo(face, mode, tmp_path):
         )
     try:
         if mode == "follow":
-            recording = tmp_path / "ctrl_c_demo.cf32"
+            recording = tmp_path / "full_speed.cf32"
             for _ in range(200):
                 if recording.exists() and recording.stat().st_size:
                     break
@@ -864,11 +864,13 @@ def test_one_press_ends_the_demo(face, mode, tmp_path):
         elif partner:
             time.sleep(2.0)
         said, _, status = press_ctrl_c_at(
-            _demo(face, mode),
+            _job(face, mode),
             "Press Ctrl+C to exit.",
             after=1.0,
             cwd=tmp_path,
             drop_stdout=True,
+            # It begins a new file each second or so, which is empty at first.
+            once=(tmp_path / "full_speed.blue") if mode == "disk" else None,
         )
     finally:
         if partner:
@@ -880,10 +882,11 @@ def test_one_press_ends_the_demo(face, mode, tmp_path):
     if mode not in ("receivers", "receive", "reply"):
         assert "MSa/s" in said, "it had not begun"
     if mode == "disk":
-        path = tmp_path / "ctrl_c_demo.blue"
+        path = tmp_path / "full_speed.blue"
         with Reader(path) as r:
             n = sum(len(x) for x in r.stream())
-            assert r.num_samples == n > 0
+            # None at all if the press came just as a new file began.
+            assert r.num_samples == n
         assert n % (1 << 17) == 0, "not whole blocks"
         # The samples are all of the file but its 512 byte header, and what
         # rounds the end up.
@@ -912,9 +915,9 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
 # One press reaches both ends of `stdout | cat`, and cat may go first.
 @pytest.mark.examples
-def test_the_demo_when_the_press_ends_its_reader_first(tmp_path):
-    demo = subprocess.Popen(
-        [sys.executable, "-c", _PRESS_IN_THE_HANDLER, str(_DEMO), "stdout"],
+def test_the_job_when_the_press_ends_its_reader_first(tmp_path):
+    job = subprocess.Popen(
+        [sys.executable, "-c", _PRESS_IN_THE_HANDLER, str(_JOBS), "stdout"],
         cwd=tmp_path,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
@@ -922,9 +925,9 @@ def test_the_demo_when_the_press_ends_its_reader_first(tmp_path):
         text=True,
         **(own_console() if sys.platform == "win32" else {}),
     )
-    demo.stdout.close()
-    _, said = demo.communicate(timeout=60)
-    assert demo.returncode == 0, said
+    job.stdout.close()
+    _, said = job.communicate(timeout=60)
+    assert job.returncode == 0, said
     assert said.endswith("\nStopped.\n")
     assert "Traceback" not in said
 
@@ -932,25 +935,25 @@ def test_the_demo_when_the_press_ends_its_reader_first(tmp_path):
 # A write that a stop interrupts may have taken only a part of the block.
 @pytest.mark.examples
 @posix_only("Ctrl+Z, and then `fg`")
-def test_the_demo_loses_no_samples_when_it_is_suspended(tmp_path):
-    demo = subprocess.Popen(
-        _demo("Python", "stdout"),
+def test_the_job_loses_no_samples_when_it_is_suspended(tmp_path):
+    job = subprocess.Popen(
+        _job("Python", "stdout"),
         cwd=tmp_path,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     )
     try:
-        got = demo.stdout.read(1 << 20)
+        got = job.stdout.read(1 << 20)
         for _ in range(5):
             time.sleep(0.1)  # the pipe is full again, in the middle of a block
-            demo.send_signal(signal.SIGSTOP)
-            demo.send_signal(signal.SIGCONT)
-            got += demo.stdout.read(1 << 22)
+            job.send_signal(signal.SIGSTOP)
+            job.send_signal(signal.SIGCONT)
+            got += job.stdout.read(1 << 22)
     finally:
-        demo.kill()
-        demo.wait()
-        demo.stdout.close()
+        job.kill()
+        job.wait()
+        job.stdout.close()
     x = np.frombuffer(got, np.complex64)
     # A tone of 1000 samples a cycle: each sample is one step from the last.
     step = np.angle(x[1:] * np.conj(x[:-1])) * 1000 / (2 * np.pi)
@@ -959,19 +962,19 @@ def test_the_demo_loses_no_samples_when_it_is_suspended(tmp_path):
 
 @pytest.mark.examples
 @pytest.mark.parametrize("face", ["Python", "C"])
-def test_the_demo_when_its_reader_ends(face, tmp_path):
-    demo = subprocess.Popen(
-        _demo(face, "stdout"),
+def test_the_job_when_its_reader_ends(face, tmp_path):
+    job = subprocess.Popen(
+        _job(face, "stdout"),
         cwd=tmp_path,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
     )
-    demo.stdout.buffer.read(1 << 20)
-    demo.stdout.close()
-    _, said = demo.communicate(timeout=60)
-    status = demo.returncode
+    job.stdout.buffer.read(1 << 20)
+    job.stdout.close()
+    _, said = job.communicate(timeout=60)
+    status = job.returncode
     # In C on POSIX, SIGPIPE ends it, as it ends any program in a pipe.
     assert status == 0 or (face == "C" and status == -signal.SIGPIPE), said
     assert re.fullmatch(
@@ -982,15 +985,15 @@ def test_the_demo_when_its_reader_ends(face, tmp_path):
 @pytest.mark.examples
 @pytest.mark.examples_wallclock
 @pytest.mark.parametrize("face", ["Python", "C"])
-def test_the_demo_says_what_is_missing(face, tmp_path):
-    said = _refusal(_demo(face, "follow"), tmp_path)
+def test_the_job_says_what_is_missing(face, tmp_path):
+    said = _refusal(_job(face, "follow"), tmp_path)
     assert "There is no recording yet: start `record` first." in said
 
 
 @pytest.mark.examples
 @pytest.mark.examples_wallclock
 @pytest.mark.parametrize("face", ["Python", "C"])
-def test_the_demo_request_waits_for_a_reply(face, tmp_path):
+def test_the_job_request_waits_for_a_reply(face, tmp_path):
     """It starts first, and it lives on when `reply` ends and comes back."""
     if not nats_available():
         pytest.skip("no nats-server on 127.0.0.1:4222 (run `nats-server -js`)")
@@ -998,7 +1001,7 @@ def test_the_demo_request_waits_for_a_reply(face, tmp_path):
 
     def start(mode, err):
         return subprocess.Popen(
-            _demo(face, mode),
+            _job(face, mode),
             cwd=tmp_path,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
@@ -1025,11 +1028,11 @@ def test_the_demo_request_waits_for_a_reply(face, tmp_path):
                 replying.kill()
                 replying.wait()
         finally:
-            for demo in filter(None, (asking, replying)):
-                demo.kill()
-                demo.wait()
+            for job in filter(None, (asking, replying)):
+                job.kill()
+                job.wait()
     said, _, status = press_ctrl_c_at(
-        _demo(face, "request"),
+        _job(face, "request"),
         "Press Ctrl+C to exit.",
         after=2.0,
         cwd=tmp_path,
@@ -1039,12 +1042,12 @@ def test_the_demo_request_waits_for_a_reply(face, tmp_path):
 
 
 @pytest.mark.examples
-def test_the_demo_without_a_server(tmp_path):
+def test_the_job_without_a_server(tmp_path):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    copy = tmp_path / "demo.py"
-    text = _DEMO.read_text("utf-8")
+    copy = tmp_path / "job.py"
+    text = _JOBS.read_text("utf-8")
     assert ":4222" in text
     copy.write_text(text.replace(":4222", f":{port}"), "utf-8")
     for mode in _ONLINE:
@@ -1056,12 +1059,12 @@ def test_the_demo_without_a_server(tmp_path):
 @pytest.mark.skipif(not os.path.exists("/dev/full"), reason="no /dev/full")
 @pytest.mark.parametrize("mode", ["disk", "record", "stdout"])
 @pytest.mark.parametrize("face", ["Python", "C"])
-def test_the_demo_on_a_full_disk(face, mode, tmp_path):
-    for name in ("ctrl_c_demo.blue", "ctrl_c_demo.cf32"):
+def test_the_job_on_a_full_disk(face, mode, tmp_path):
+    for name in ("full_speed.blue", "full_speed.cf32"):
         (tmp_path / name).symlink_to("/dev/full")
     with open("/dev/full", "wb") as full:
         r = subprocess.run(
-            _demo(face, mode),
+            _job(face, mode),
             cwd=tmp_path,
             stdin=subprocess.DEVNULL,
             stdout=full,

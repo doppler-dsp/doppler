@@ -65,6 +65,23 @@ add_test(NAME test_stream_wire COMMAND test_stream_wire)
   set_tests_properties(test_stream_nats_core PROPERTIES
       SKIP_RETURN_CODE 77)
 
+  # Nine jobs at full speed, which only Ctrl+C ends: no ctest, because
+  # src/doppler/interrupt/tests/test_ctrl_c.py starts each and presses once.
+  add_executable(full_speed
+      ${CMAKE_SOURCE_DIR}/native/tests/stream/full_speed.c)
+  target_link_libraries(full_speed PRIVATE
+      doppler_lib_static
+      $<TARGET_OBJECTS:stream_core_obj>
+      telemetry_core
+      nats_vendor_static
+      Threads::Threads ${DP_MATH_LIBRARY})
+  target_include_directories(full_speed PRIVATE
+      ${CMAKE_SOURCE_DIR}/native/inc
+      ${CMAKE_SOURCE_DIR}/native/tests
+      ${CMAKE_BINARY_DIR}/native/inc)
+  set_target_properties(full_speed PROPERTIES
+      RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/native/tests")
+
   # An ack racing its Pull's destroy (#2016). GNU ld and lld route
   # doppler's call to natsMsg_Ack through the test's __wrap_natsMsg_Ack,
   # which holds one ack in flight so the test can see a teardown that waits

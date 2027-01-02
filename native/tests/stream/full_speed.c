@@ -1,26 +1,14 @@
-/* ctrl_c_demo.c -- doppler at full speed, until you press Ctrl+C.
+/* Nine jobs at full speed, each until Ctrl+C: what test_ctrl_c.py presses on.
  *
- * cc ctrl_c_demo.c -o ctrl_c_demo $(pkg-config --cflags --libs doppler_stream)
+ *   ./full_speed [receivers|stdout|disk|record|follow|
+ *                 send|receive|request|reply]
  *
- *   ./ctrl_c_demo            ten 415 receivers
- *   ./ctrl_c_demo disk       captures of 1 GB, over and over
- *   ./ctrl_c_demo record     a paced signal into a file
- *   ./ctrl_c_demo follow     reads that file as it grows
- *   ./ctrl_c_demo send       over NATS, as fast as it goes
- *   ./ctrl_c_demo receive    and takes them again
- *   ./ctrl_c_demo request    asks, and waits for the reply
- *   ./ctrl_c_demo reply      answers
- *
- * Samples into a pipe, on Linux and macOS, and in PowerShell:
- *
- *   ./ctrl_c_demo stdout | cat > /dev/null
- *   ./ctrl_c_demo stdout | Out-Null
- *
- * Start a pair in two windows and stop whichever you like: the other one
- * waits. Only `follow` needs its `record` first. The last four need a NATS
- * server on this machine: `nats-server -js`.
+ * full_speed.py, beside that test, has the same jobs in Python. `follow` reads
+ * what `record` writes; the last four need a NATS server on this machine.
  */
 #include <doppler/doppler.h>
+
+#include "dp_test.h"
 
 #include <errno.h>
 #include <signal.h>
@@ -28,10 +16,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define ENDPOINT "nats://127.0.0.1:4222/ctrl_c_demo"
+#define ENDPOINT "nats://127.0.0.1:4222/full_speed"
 #define ASK ENDPOINT "_ask"
-#define DISK "ctrl_c_demo.blue"
-#define RECORD "ctrl_c_demo.cf32"
+#define DISK "full_speed.blue"
+#define RECORD "full_speed.cf32"
 #define FS 1e6           /* of the file's signal, samples a second */
 #define BLOCK (1u << 17) /* samples */
 #define GB (1u << 30)    /* bytes */
@@ -54,8 +42,8 @@ go_on (size_t samples)
   if (now - shown > 250000000) /* ns */
     {
       shown = now;
-      fprintf (stderr, "\r%10.0f MSa  %7.1f MSa/s", total / 1e6,
-               total * 1e3 / (double)(now - start));
+      DP_TEST_ERR ("\r%10.0f MSa  %7.1f MSa/s", total / 1e6,
+                   total * 1e3 / (double)(now - start));
     }
   return !dp_interrupted ();
 }
@@ -66,7 +54,7 @@ ended (int rc)
 {
   if (rc == DP_OK || dp_interrupted ())
     return 0;
-  fprintf (stderr, "\n%s\n", dp_strerror (rc));
+  DP_TEST_ERR ("\n%s\n", dp_strerror (rc));
   return 1;
 }
 
@@ -75,8 +63,8 @@ no_server (void)
 {
   if (dp_interrupted ())
     return 0;
-  fprintf (stderr, "No NATS server answers on port 4222: start "
-                   "`nats-server -js` first.\n");
+  DP_TEST_ERR ("No NATS server answers on port 4222: start "
+               "`nats-server -js` first.\n");
   return 1;
 }
 
@@ -121,13 +109,13 @@ receivers (void)
                                           chips / DP_CCSDS_415_SYM_TEST,
                                           DP_WFM_DSSS_DATA_BITS, bits, len);
   if (rc)
-    fprintf (stderr, "%s\n", why);
+    DP_TEST_ERR ("%s\n", why);
   else
     {
       dp_wfm_synth_steps (tx, signal, n);
       rc = dp_wfm_synth_data_ended (tx);
       if (rc)
-        fprintf (stderr, "The frames ended before the second did.\n");
+        DP_TEST_ERR ("The frames ended before the second did.\n");
       else
         do
           dp_async_dsss_pool_push (pool, signal, n);
@@ -202,7 +190,7 @@ follow (void)
   dp_wfm_reader_state_t *r = dp_wfm_reader_create_interruptible (RECORD, 0, 0);
   if (!r)
     {
-      fprintf (stderr, "There is no recording yet: start `record` first.\n");
+      DP_TEST_ERR ("There is no recording yet: start `record` first.\n");
       return 1;
     }
   while (go_on (dp_wfm_reader_read_follow (r, BLOCK, block, BLOCK)))
@@ -259,7 +247,7 @@ request (void)
         dp_msg_free (msg);
       }
     else if (rc == DP_ERR_TIMEOUT) /* not started yet, or ended too early */
-      fprintf (stderr, "\rWaiting for `reply`.");
+      DP_TEST_ERR ("\rWaiting for `reply`.");
     else
       break;
   dp_req_destroy (line);
@@ -305,12 +293,12 @@ main (int argc, char **argv)
   for (size_t i = 0; i < sizeof modes / sizeof modes[0]; i++)
     if (strcmp (name, modes[i].name) == 0)
       {
-        fprintf (stderr, "Press Ctrl+C to exit.\n");
+        DP_TEST_ERR ("Press Ctrl+C to exit.\n");
         const int rc = modes[i].run ();
         if (dp_interrupted ())
-          fprintf (stderr, "\nStopped.\n");
+          DP_TEST_ERR ("\nStopped.\n");
         return rc;
       }
-  fprintf (stderr, "%s: no such mode\n", name);
-  return 1;
+  DP_REQUIRE_FMT (0, "%s: no such mode", name);
+  return 0;
 }

@@ -95,7 +95,7 @@ def main() -> None:
 
                 time.sleep(0.008)
     except KeyboardInterrupt:
-        pass  # Ctrl+C
+        pass  # Ctrl+C: end without a traceback
 
 
 if __name__ == "__main__":

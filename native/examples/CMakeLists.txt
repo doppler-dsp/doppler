@@ -52,7 +52,7 @@ target_link_libraries(async_dsss_pool_demo PRIVATE doppler_console_static)
 if(DP_WITH_STREAM)
     foreach(_ex transmitter receiver pipeline_demo spectrum_analyzer
                 graceful_shutdown_demo spool_follow_demo
-                stream_clean_stop_demo ctrl_c_demo)
+                stream_clean_stop_demo)
         add_executable(${_ex} ${_ex}.c)
         target_include_directories(${_ex} PRIVATE
             ${CMAKE_SOURCE_DIR}/native/inc
@@ -67,6 +67,24 @@ if(DP_WITH_STREAM)
             Threads::Threads ${DP_MATH_LIBRARY})
         set_target_properties(${_ex} PROPERTIES
             RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    endforeach()
+    # The programs of docs/guide/interrupt.md: none ends by itself, so
+    # test_stop_patterns.py runs them and stops each.
+    file(GLOB _stops CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/stop/*.c)
+    foreach(_stop ${_stops})
+        get_filename_component(_ex ${_stop} NAME_WE)
+        add_executable(stop_${_ex} ${_stop})
+        target_include_directories(stop_${_ex} PRIVATE
+            ${CMAKE_SOURCE_DIR}/native/inc
+            ${CMAKE_BINARY_DIR}/native/inc)
+        target_link_libraries(stop_${_ex} PRIVATE
+            doppler_lib_static
+            $<TARGET_OBJECTS:stream_core_obj>
+            telemetry_core
+            nats_vendor_static
+            Threads::Threads ${DP_MATH_LIBRARY})
+        set_target_properties(stop_${_ex} PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/stop)
     endforeach()
     # deploy/docker/stream_tool.c, the KEDA producer/consumer deploy/README.md
     # documents. Its only recipe was deploy/docker/Dockerfile, which no

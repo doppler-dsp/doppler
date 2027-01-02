@@ -1,5 +1,5 @@
 ---
-description: "Ctrl+C ends a doppler call that waits. Interrupt is for a stop from code, from another thread, or on another signal."
+description: "Programs that stop on Ctrl+C and lose nothing: receive, send, request, record, follow a file, run receivers. What doppler guarantees, and what to know"
 ---
 
 # Stopping a Run
@@ -9,177 +9,281 @@ GitHub shows this page without the code it includes.
 <a href="https://doppler-dsp.github.io/doppler/guide/interrupt/">Read it on the documentation site</a>.
 </p>
 
-**Ctrl+C works by itself.** One press ends any doppler call that waits: a
-receive, a send to a server that has stopped reading, a ring's `wait()`, a
-capture read, a `Writer` on a named pipe that nobody reads, a paced loop. The
-call raises `KeyboardInterrupt` within a second. You need nothing from this page for that.
+One Ctrl+C ends a doppler program, whatever it is waiting for. Its files are
+whole, and its receivers know that it has ended, if the program has the form
+below.
 
-To see it, start the [demo](#try-it) on any of its nine jobs and press.
+- **In Python, Ctrl+C needs nothing from you.** It raises `KeyboardInterrupt` as
+    always, also in a call that waits. Use `with` for everything that has to be
+    closed. Close inside the `with` or the `except`, and one press is enough.
+- **To end without a traceback**, put `try:` and `except KeyboardInterrupt: pass`
+    around the whole `with`, not inside it. It changes only what is printed: the
+    press ends the call, and the `with` closes the stream, either way.
+- **In C, call `dp_interrupt_on_signal (SIGINT)` once, at the start.** From then
+    on a call that waits returns `DP_ERR_INTERRUPTED`, and a loop that waits for
+    nothing asks `dp_interrupted ()`. Then clean up as at any other end.
 
-Use [`doppler.interrupt`][doppler.interrupt] to stop
+## The patterns
 
-- **from code**: another thread, a timer, a button;
-- **on another signal**, such as the `SIGTERM` a container sends.
+Each is a whole program. Those with a stream need a NATS server on this machine
+([run one](../install/broker.md)), and in C they link
+[`doppler::stream`](../install/c.md#cmake-find_package) too.
 
-A program has **one** handler for its stop signals, doppler's, and
-`Interrupt([...])` in Python or `dp_interrupt_on_signal()` in C and C++ is the
-call that installs it: never install one of your own.
+### Receive
 
-## Try it
-
-Nine jobs, and none ends by itself: ten receivers, samples into a pipe, captures
-to disk, a paced recording and its reader, and both halves of a send and of a
-request. Press Ctrl+C whenever you like. The last four need a NATS server on this
-machine ([run one](../install/broker.md)).
-
-The C program links doppler's stream library: the line that builds it on Linux
-and macOS is at its top, and on Windows it is `doppler::stream` in
-[CMake](../install/c.md#cmake-find_package).
+It ends in two ways: with its sender, or with Ctrl+C.
 
 === "Python"
 
-    <!-- docs-snippet: skip=runs until Ctrl+C; src/doppler/interrupt/tests/test_ctrl_c.py starts each job and presses once -->
+    <!-- docs-snippet: skip=runs until Ctrl+C; test_stop_patterns.py starts it and presses once -->
 
     ```python
-    --8<-- "src/doppler/examples/ctrl_c_demo.py"
+    --8<-- "src/doppler/examples/stop/receive.py"
     ```
 
 === "C"
 
-    <!-- docs-snippet: no-run=runs until Ctrl+C; src/doppler/interrupt/tests/test_ctrl_c.py starts each job and presses once -->
+    <!-- docs-snippet: no-run=runs until Ctrl+C; test_stop_patterns.py starts it and presses once -->
 
     ```c
-    --8<-- "native/examples/ctrl_c_demo.c"
+    --8<-- "native/examples/stop/receive.c"
     ```
 
-## What Ctrl+C does not cut short
+### Send
 
-**A pipe whose reader is only slow.** The reader has half a second to take
-the samples under way. What it has not taken by then is lost, and so is
-everything after it.
+Nothing tells the receivers that a sender has ended unless the program does:
+others may still be sending on the same subject. So it sends the end, after Ctrl+C
+as well. Closing then waits until the server has everything.
 
-**`wfmgen` into a program that neither reads nor ends**, in two cases. Closing
-that program ends `wfmgen` too.
+=== "Python"
 
-- On Linux, `wfmgen` runs as another user than the one whose pipe it writes to,
-    as under `sudo -u`: it goes on waiting.
-- On macOS, a press in the instant before a write that then blocks is lost:
-    press again.
+    <!-- docs-snippet: skip=runs until Ctrl+C; test_stop_patterns.py starts it and presses once -->
 
-**Closing a socket.** `close()` gives a server that has stopped reading one
-second, then warns and returns. That second is what delivers the last frames. On
-a slow link the press [leaves it a second as
-well](streaming.md#what-close-waits-for).
+    ```python
+    --8<-- "src/doppler/examples/stop/send.py"
+    ```
 
-**A telemetry capture's disk.** A `Capture` writes its records before the call
-returns. A stop there would leave a hole in a file that promises to have none.
+=== "C"
 
-**A calculation.** A call that computes, on one thread or several, finishes its
-block, and Python raises `KeyboardInterrupt` when it returns. Give it shorter
-blocks if that takes too long.
+    <!-- docs-snippet: no-run=runs until Ctrl+C; test_stop_patterns.py starts it and presses once -->
 
-## The interrupt flag
+    ```c
+    --8<-- "native/examples/stop/send.c"
+    ```
 
-The flag is **process-wide**, so `Interrupt` is a handle to a facility
-rather than an instance of one: two guards observe the same flag. What a
-guard scopes is the *arming* — which signals it installed and the latency
-it overrode — so both can be undone exactly, by the code that did them.
+After a stop, all of the ending together has one second. So one press is enough,
+also when the server has stopped reading. A tunnel such as `ssh -L` needs
+[one call more](streaming.md#what-close-waits-for).
 
-```python
-import numpy as np
-from doppler.interrupt import Interrupt
+### Request and reply
 
-it = Interrupt(np.array([], dtype=np.int32))   # a handle, arms nothing
-it.interrupt()
-assert it.interrupted()
-it.resume()
-```
+Start either side first: a question waits for its replier. After two seconds
+without an answer the program asks again, because a replier that took the question
+and then died never answers it.
 
-Construction is what arms, and it clears the flag as it does — a stale one
-would refuse the first wait inside the very block that just armed:
+=== "Python"
+
+    <!-- docs-snippet: skip=runs until Ctrl+C; test_stop_patterns.py starts it and presses once -->
+
+    ```python
+    --8<-- "src/doppler/examples/stop/request.py"
+    ```
+
+=== "C"
+
+    <!-- docs-snippet: no-run=runs until Ctrl+C; test_stop_patterns.py starts it and presses once -->
+
+    ```c
+    --8<-- "native/examples/stop/request.c"
+    ```
+
+The other side waits for the next question, for as long as it takes:
+
+=== "Python"
+
+    <!-- docs-snippet: skip=runs until Ctrl+C; test_stop_patterns.py starts it and presses once -->
+
+    ```python
+    --8<-- "src/doppler/examples/stop/reply.py"
+    ```
+
+=== "C"
+
+    <!-- docs-snippet: no-run=runs until Ctrl+C; test_stop_patterns.py starts it and presses once -->
+
+    ```c
+    --8<-- "native/examples/stop/reply.c"
+    ```
+
+### Record to a file
+
+`with` completes the header at every end, and so does `dp_wfm_writer_close ()`. In
+C, compare what `write` returns: on a full disk it is less.
+
+=== "Python"
+
+    <!-- docs-snippet: skip=runs until Ctrl+C; test_stop_patterns.py starts it and presses once -->
+
+    ```python
+    --8<-- "src/doppler/examples/stop/record.py"
+    ```
+
+=== "C"
+
+    <!-- docs-snippet: no-run=runs until Ctrl+C; test_stop_patterns.py starts it and presses once -->
+
+    ```c
+    --8<-- "native/examples/stop/record.c"
+    ```
+
+### Follow a file that is growing
+
+It reads what has arrived and waits for more. When the recorder above closes its
+file, the loop ends by itself.
+
+=== "Python"
+
+    <!-- docs-snippet: skip=runs until Ctrl+C; test_stop_patterns.py starts it and presses once -->
+
+    ```python
+    --8<-- "src/doppler/examples/stop/follow.py"
+    ```
+
+=== "C"
+
+    <!-- docs-snippet: no-run=runs until Ctrl+C; test_stop_patterns.py starts it and presses once -->
+
+    ```c
+    --8<-- "native/examples/stop/follow.c"
+    ```
+
+**Only a BLUE file says that it has ended.** With a raw or CSV file, or when the
+recorder was killed, the loop waits on. Set `follow_timeout_ms` if a pause should
+end it. A SigMF recording can't be opened before its recorder has closed it.
+
+### Run receivers
+
+A call that computes finishes its block. Then the program stops, so give it
+blocks as short as you want to wait.
+
+=== "Python"
+
+    <!-- docs-snippet: skip=runs until Ctrl+C; test_stop_patterns.py starts it and presses once -->
+
+    ```python
+    --8<-- "src/doppler/examples/stop/receivers.py"
+    ```
+
+=== "C"
+
+    <!-- docs-snippet: no-run=runs until Ctrl+C; test_stop_patterns.py starts it and presses once -->
+
+    ```c
+    --8<-- "native/examples/stop/receivers.c"
+    ```
+
+### Stop from code, or on another signal
+
+[`Interrupt`][doppler.interrupt.Interrupt] stops a run from another thread, a
+timer or a button. It is also the way to let `SIGTERM` stop a Python program, which
+a plain `kill <pid>` and a container send:
 
 ```python
 import signal
-
-import numpy as np
+import threading
 
 from doppler.interrupt import Interrupt
+from doppler.wfm import SampleClock
 
-with Interrupt(np.array([signal.SIGINT], dtype=np.int32)) as it:
-    while not it.interrupted():
-        ...  # a receive, a ring wait, a generate loop
-        # Ctrl+C ends this loop in a real run. The guard also calls the
-        # handler that was there before it, Python's own, so a real press
-        # raises KeyboardInterrupt as well.
-        it.interrupt()
-    assert it.interrupted()
-
-# The flag is process-wide and outlives the guard, so a page that sets it
-# puts it back. Inside your own program that is exactly what you do NOT
-# want -- see below.
-Interrupt(np.array([], dtype=np.int32)).resume()
+clock = SampleClock(1e6)
+with Interrupt([signal.SIGTERM]) as stop:
+    threading.Timer(0.2, stop.interrupt).start()  # or a button
+    while not stop.interrupted():
+        clock.pace(10_000)
+Interrupt([]).resume()  # the flag stays set until you clear it
 ```
 
-Leaving the block restores every handler the guard displaced. It does
-**not** clear the flag: a caller that was interrupted still needs to see
-that it was, after the block that noticed has exited.
+In C it is `dp_interrupt_on_signal (SIGTERM)` and, from any thread,
+`dp_interrupt ()`. A C program that wants to end at once on a second signal asks
+`dp_interrupt_signals ()` how often one has come.
 
-`SIGTERM`, which a plain `kill <pid>` sends, asks the program to stop, as Ctrl+C
-does, when it is one of the guarded signals. `SIGKILL` (`kill -9`) can't be
-caught: the program ends at once, and a terminal that was showing a screen stays
-as it is until you type `reset`.
+### Stop a sender and its receivers in one program
 
-A second signal does no more than the first. A C program that wants to end at
-once on the second asks `dp_interrupt_signals ()` how often one has come.
-
-On Windows, stop a run with Ctrl+C or Ctrl+Break. Closing the console window
-asks it to stop too, when `SIGTERM` is one of the guarded signals, but Windows
-then ends the process after about 5 s, finished or not.
-
-See [Ending a wait](../design/io-termination.md) for the contract this
-serves on all three transports, and why the primitive is an object rather
-than the free functions it used to be.
-
-## Stopping a sender and its receivers
-
-A stream needs more than the flag: the receivers have to learn that it is
-over, and the last frames have to arrive. The order is
+The order matters, because the flag is the same for all of them:
 
 1. **stop sending** when the flag is set;
-1. **clear the flag** (`resume()`, `dp_resume()`). It belongs to the whole
-    process, so while it is set no receive in it can hear the ending;
-1. **send end-of-stream**, then **drain**. A receiver gets the ending after the
-    last frame, as `EOFError` or `DP_ERR_EOF`;
+1. **clear the flag**, or no receiver in this program can hear the ending (a
+    program that only sends leaves it alone);
+1. **send the end**, then **drain**;
 1. **close** the receivers' sockets. That ends one that has no ending to hear.
-    In C, a thread that uses a socket another thread may destroy needs a
-    [`dp_ctx_retain()`](../c-api/group__utils.md) before it starts.
 
-Both examples do this with one sender and two blocked receivers, on Ctrl+C or
-by themselves, and fail if a frame is missing from the end. They need a NATS
-broker on port 4222 ([run one](../install/broker.md)).
+Once the flag is cleared, the ending waits as at any other time: a second stop ends
+a `send_eos()` that can't get out, and the drain ends at its limit.
 
-=== "Python"
+Whole programs:
+[`stream_clean_stop_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.96.0/src/doppler/examples/stream_clean_stop_demo.py),
+[`stream_clean_stop_demo.c`](https://github.com/doppler-dsp/doppler/blob/v0.96.0/native/examples/stream_clean_stop_demo.c).
+In C, a thread whose socket another thread may destroy needs a
+[`dp_ctx_retain()`](../c-api/group__utils.md) before it starts.
 
-    ```python
-    --8<-- "src/doppler/examples/stream_clean_stop_demo.py"
-    ```
+## What you can rely on
 
-=== "C"
+- **One press ends any call that waits, in about a second**: a receive, a send to
+    a server that has stopped reading, a ring's `wait()`, a read from a file or a
+    pipe, a paced loop.
+- **A file written in a `with` is whole**, and its header says how many samples
+    are in it.
+- **The end of a stream arrives**: no last frame is missing when it was ended as
+    above.
+- **`Interrupt` leaves nothing behind but the flag**: at the end of its block your
+    program's own signal handlers are back.
 
-    <!-- docs-snippet: broker=sends and receives over a live broker on :4222 -->
+## What to know
 
-    ```c
-    --8<-- "native/examples/stream_clean_stop_demo.c"
-    ```
+- **Start the receiver first.** One that starts after the sender has ended gets
+    no frame and no ending, and waits. Give `recv()` a limit if that can happen. A
+    work queue (PUSH/PULL) keeps both for one that comes late.
+- **On a slow link, where you catch Ctrl+C decides what happens to the frames
+    still under way.** Caught around the `with`, or not at all, the program ends
+    within about a second; what hasn't arrived by then is lost, with a warning.
+    Caught inside the `with`, or before a later `close()`, the close waits until
+    everything has arrived, and a second press ends that
+    ([what it waits for](streaming.md#what-close-waits-for)).
+- **The flag stays set after the block**, so that code after it can see that the
+    run was stopped. `Interrupt([]).resume()` clears it, and so does the next
+    `Interrupt` that is given a signal.
+- **One handler.** Don't install one of your own for a signal that doppler
+    handles: `Interrupt([...])` and `dp_interrupt_on_signal ()` are the way.
+- **A receiver outlives a restart of the server, and a fast sender doesn't.** The
+    receiver waits and goes on. A sender keeps 8 MiB for the server, which at
+    30 MB/s is a third of a second, and then fails. Start it again. To notice a
+    lost server in a receiver, give `recv()` a limit.
+- **`kill -9` can't be caught.** A file is then left without its end, and its
+    receivers hear nothing. A terminal that was showing a screen stays as it is
+    until you type `reset`.
+- **Windows gives 5 s** when the console window is closed, and then ends the
+    process, finished or not. That counts as `SIGTERM`. Ctrl+C and Ctrl+Break have
+    no such limit.
 
-Other cases:
+Some things end by themselves, and Ctrl+C doesn't cut them short:
 
-- **A program that only receives** quits when it is interrupted:
-    [`receiver.py`](https://github.com/doppler-dsp/doppler/blob/v0.96.0/src/doppler/examples/receiver.py),
-    [`receiver.c`](https://github.com/doppler-dsp/doppler/blob/v0.96.0/native/examples/receiver.c).
+- **Closing a socket** takes up to a second when the server has stopped reading.
+    That second is what delivers the last frames.
+- **A telemetry `Capture`** writes its records before the call returns, because
+    its file promises to have no hole.
+- **A pipe whose reader is only slow** gets half a second to take the samples under
+    way. What it hasn't taken by then is lost.
+- **`wfmgen` into a program that neither reads nor ends** goes on waiting in two
+    cases. On Linux, when it runs as another user than the owner of the pipe, as
+    under `sudo -u`. On macOS, when the press comes in the instant before the
+    write: press again.
+
+## See also
+
 - **A work queue** (PUSH/PULL) gives the ending to one worker, not to all:
     [`work_queue_shutdown_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.96.0/src/doppler/examples/work_queue_shutdown_demo.py).
 - **A running `wfmgen`** stops on Ctrl+C and drains by itself:
     [`graceful_shutdown_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.96.0/src/doppler/examples/graceful_shutdown_demo.py).
-- **Closing one socket** from another thread, and nothing else:
+- **Closing one socket** from another thread:
     [Closing a socket from another thread](streaming.md#closing-a-socket-from-another-thread).
+- [Ending a wait](../design/io-termination.md): why it works this way.

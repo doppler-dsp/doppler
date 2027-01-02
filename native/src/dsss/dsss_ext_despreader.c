@@ -1259,10 +1259,12 @@ static PyMethodDef DespreaderObj_methods[] = {
     "flushes both loops at its per-period update). A record's `n` is the\n"
     "input sample whose arrival completed the period, whatever blocks the\n"
     "input came in: both loops' probes are on the enable \"<prefix>.epoch\",\n"
-    "numbered from the attach, and from a reset or a restored state on.\n"
-    "Passing NULL detaches both loops. Setup path, never hot; the context is\n"
-    "borrowed and must outlive the attachment (SPSC rules in\n"
-    "dp_tlm/dp_tlm_core.h).\n"
+    "numbered from the attach, and from a reset or a restored state on. The\n"
+    "two \".locked\" flags are recorded when they change, not at every "
+    "period\n"
+    "(dp_tlm_probe_state()). Passing NULL detaches both loops. Setup path,\n"
+    "never hot; the context is borrowed and must outlive the attachment\n"
+    "(SPSC rules in dp_tlm/dp_tlm_core.h).\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -1299,9 +1301,12 @@ static PyMethodDef DespreaderObj_methods[] = {
     ">>> chips = 1.0 - 2.0 * (np.arange(31) % 2)\n"
     ">>> x = np.tile(np.repeat(chips, 4), 40).astype(np.complex64)\n"
     ">>> _ = ch.steps(x)\n"
-    ">>> recs = tlm.read()   # sixteen records per code period\n"
-    ">>> len(recs) > 0 and len(recs) % 16 == 0\n"
-    "True\n" },
+    ">>> recs = tlm.read_dict()   # of a value, one per code period\n"
+    ">>> len(recs[\"ch0.car.e\"]), len(recs[\"ch0.code.e\"])\n"
+    "(39, 39)\n"
+    ">>> len(recs[\"ch0.code.locked\"])   # of a flag, its first and each "
+    "change\n"
+    "1\n" },
   { "configure_carrier_lock",
     (PyCFunction)(void *)DespreaderObj_configure_carrier_lock,
     METH_VARARGS | METH_KEYWORDS,

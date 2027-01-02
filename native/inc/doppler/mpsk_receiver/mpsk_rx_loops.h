@@ -407,6 +407,10 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
        recomputable from the evidence (doppler#846). */
     int32_t id_sym_i; /**< "<prefix>.sym.i" — recovered symbol, real  */
     int32_t id_sym_q; /**< "<prefix>.sym.q" — recovered symbol, imag  */
+    /** A composer's own probes on the symbol, -1 without one: the carrier
+     *  lock's flag, its ratio, and that ratio's two sums. It registers them
+     *  after the attach. */
+    int32_t id_block[4];
     dp_tlm_event_t symbol; /**< A symbol came out: both loops' enable. */
   } dp_mpsk_rx_tlm_t;
 
@@ -770,8 +774,8 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
    * ------------------------------------------------------------------ */
 
   /** Probes of both loops: the columns of a symbol's row, this loop set's
-   *  seven and then the timing loop's. */
-#define DP_MPSK_RX_TLM_COLS (7 + DP_RATESYNC_TLM_COLS)
+   *  seven, then the timing loop's, then a composer's four. */
+#define DP_MPSK_RX_TLM_COLS (7 + DP_RATESYNC_TLM_COLS + 4)
 
   /** @brief The telemetry row of the symbol just recovered, both loops'.
    *
@@ -796,6 +800,11 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
     v[5] = crealf (y);
     v[6] = cimagf (y);
     dp_ratesync_loop_tlm_row (&l->timing, v + 7);
+    v += 7 + DP_RATESYNC_TLM_COLS;
+    v[0] = l->car_lock.locked;
+    v[1] = l->lock;
+    v[2] = l->blk_num;
+    v[3] = l->blk_den;
   }
 #endif /* !__cplusplus */
 

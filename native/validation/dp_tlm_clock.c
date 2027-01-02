@@ -12,7 +12,8 @@
  * partial's own sample, and from the end of its code period.
  *
  * And a cadence: what each sampler wrote, against the same figure worked out
- * from the records of every event, over a fade.
+ * from the records of every event, over a fade. On "next" the object asks
+ * first and has no value for an event nobody wants.
  *
  * Beside each figure stands the one a block's own index would give, so that
  * the reader sees the measurement can tell the two apart.
@@ -474,6 +475,142 @@ cadence (uint64_t total)
   return 0;
 }
 
+/* The two samplers that leave events out, and a state beside them: an object
+   that asks dp_tlm_event_due() and passes NaN where nobody wants a value, on
+   the same two events. A second context has every event of both. */
+static int
+asked (uint64_t total)
+{
+  static const char *const EVENT[2] = { "epoch", "symbol" };
+  const uint64_t           base     = ((uint64_t)1 << 37) + 12345u;
+  if (g_emit)
+    printf ("# asked\ncut,event,events,worked_out,next,next_wrong,state,"
+            "state_wrong,dropped\n");
+  for (size_t c = 0; c < NCUTS; c++)
+    {
+      const cut_t *cut  = &CUTS[c];
+      const size_t most = cut->size ? (size_t)cut->size : (size_t)total;
+      for (int e = 0; e < 2; e++)
+        {
+          dp_tlm_t         *t[2];
+          dp_tlm_event_t    ev[2];
+          dp_tlm_capture_t *cap[2];
+          int32_t           id[2][2];
+          for (int k = 0; k < 2; k++)
+            {
+              DP_REQUIRE ((t[k] = dp_tlm_create (1)) != NULL);
+              const int en = dp_tlm_event_attach (&ev[k], t[k], DP_TLM_OWN,
+                                                  "at", EVENT[e]);
+              id[k][0]     = dp_tlm_probe_on (t[k], "o.v", 1, en);
+              id[k][1]     = k ? dp_tlm_probe_on (t[k], "o.s", 1, en)
+                               : dp_tlm_probe_state (t[k], "o.s", en);
+              DP_REQUIRE (id[k][0] >= 0 && id[k][1] >= 0);
+              if (!k)
+                DP_REQUIRE (dp_tlm_set_cadence (t[k], "o", STEP, "next")
+                            == DP_OK);
+              cap[k] = dp_tlm_capture_open (t[k], most, NULL, NULL);
+              DP_REQUIRE (cap[k] != NULL);
+            }
+          uint32_t rng    = 4164u;
+          uint64_t next   = 0;
+          size_t   worked = 0;
+          for (uint64_t at = 0; at < total;)
+            {
+              uint64_t len = cut->size ? cut->size : total;
+              if (cut->random)
+                len = 1 + dp_xs32 (&rng) % cut->size;
+              if (len > total - at)
+                len = total - at;
+              for (int k = 0; k < 2; k++)
+                {
+                  dp_tlm_set_now (t[k], base + at);
+                  dp_tlm_event_take (t[k], &ev[k], len);
+                }
+              for (; next < at + len; next += e ? 3701 : 2750)
+                {
+                  const uint64_t n = next;
+                  if (e && n > total / 4 && n < total / 2)
+                    continue;
+                  const double v
+                      = (double)(uint32_t)(n * 2654435761u) / 1e9 - 2.0;
+                  const int    due = dp_tlm_event_due (t[0], &ev[0], base + n);
+                  const double st  = (double)(n / 61000u % 5u);
+                  const double row[2][2]
+                      = { { due ? v : NAN, st }, { v, st } };
+                  const size_t i = (size_t)(n - at);
+                  worked += due;
+                  for (int k = 0; k < 2; k++)
+                    dp_tlm_events (t[k], &ev[k], id[k], 2, &i, row[k], 1);
+                }
+              at += len;
+            }
+          size_t        n[2][2], wrong[2] = { 0, 0 };
+          dp_tlm_rec_t *r[2][2];
+          for (int k = 0; k < 2; k++)
+            {
+              DP_CHECK (dp_tlm_capture_close (cap[k]) == DP_OK);
+              for (int j = 0; j < 2; j++)
+                {
+                  r[k][j] = pick (dp_tlm_capture_records (cap[k]),
+                                  dp_tlm_capture_count (cap[k]), id[k][j],
+                                  &n[k][j]);
+                  DP_REQUIRE (r[k][j] != NULL);
+                }
+            }
+          /* What each has to hold, from every event. */
+          for (int j = 0; j < 2; j++)
+            {
+              const dp_tlm_rec_t *raw = r[1][j], *got = r[0][j];
+              size_t              m = 0;
+              for (size_t i = 0; i < n[1][j]; i++)
+                {
+                  const uint64_t on
+                      = j ? raw[i].n : raw[i].n - raw[i].n % STEP;
+                  const int want
+                      = !i
+                        || (j ? raw[i].value != raw[i - 1].value
+                              : on != raw[i - 1].n - raw[i - 1].n % STEP);
+                  if (!want)
+                    continue;
+                  wrong[j] += m >= n[0][j] || got[m].n != on
+                              || got[m].value != raw[i].value;
+                  m++;
+                }
+              if (j) /* and the close says how long the last state held */
+                {
+                  wrong[j] += m >= n[0][j] || got[m].n != base + total - 1
+                              || got[m].value != raw[n[1][j] - 1].value;
+                  m++;
+                }
+              wrong[j] += m != n[0][j];
+            }
+          const uint64_t drop = dp_tlm_capture_dropped (cap[0]);
+          if (g_emit)
+            printf ("%s,%s,%zu,%zu,%zu,%zu,%zu,%zu,%llu\n", cut->name,
+                    EVENT[e], n[1][0], worked, n[0][0], wrong[0], n[0][1],
+                    wrong[1], (unsigned long long)drop);
+          else
+            printf ("asked    %-10s %-6s: %zu events, %zu worked out, %zu on "
+                    "next, %zu wrong, %zu of the state, %zu wrong\n",
+                    cut->name, EVENT[e], n[1][0], worked, n[0][0], wrong[0],
+                    n[0][1], wrong[1]);
+          DP_CHECK_MSG (n[0][0] > 100 && wrong[0] == 0 && drop == 0,
+                        "next is the first event from each multiple on");
+          DP_CHECK_MSG (worked == n[0][0], "no other event is worked out");
+          DP_CHECK_MSG (n[0][1] > 10 && wrong[1] == 0,
+                        "a state has its changes and its end");
+          for (int k = 0; k < 2; k++)
+            {
+              free (r[k][0]);
+              free (r[k][1]);
+              dp_tlm_capture_destroy (cap[k]);
+              dp_tlm_destroy (t[k]);
+            }
+        }
+    }
+  return 0;
+}
+
 /* ── a symbol made of partial sums ──────────────────────────────────────── */
 
 /* A counter of slips reads a symbol's time, takes off the symbols before it,
@@ -539,6 +676,7 @@ main (int argc, char **argv)
   DP_REQUIRE (jumps (total) == 0);
   DP_REQUIRE (thinning (check ? 20000u : 5000000u) == 0);
   DP_REQUIRE (cadence (total) == 0);
+  DP_REQUIRE (asked (total) == 0);
   DP_REQUIRE (partials (60000) == 0);
   if (g_emit)
     return dp_test_fails_ ? 1 : 0;

@@ -1119,10 +1119,6 @@ typedef struct
   dp_tlm_t *tlm;                         /**< NULL = detached.          */
   char      tlm_prefix[DP_TLM_NAME_MAX]; /**< The attach's prefix.      */
   uint32_t  tlm_decim;                   /**< The attach's decimation.  */
-  int32_t   tlm_sym_lock;   /**< "<prefix>.sym.lock" id, -1 detached.   */
-  int32_t   tlm_sym_locked; /**< "<prefix>.sym.locked" id, -1 detached. */
-  int32_t   tlm_sym_num;    /**< "<prefix>.sym.num" id, -1 detached.    */
-  int32_t   tlm_sym_den;    /**< "<prefix>.sym.den" id, -1 detached.    */
   int32_t   tlm_state;      /**< "<prefix>.state" id, -1 detached.      */
   int32_t   tlm_handover;   /**< "<prefix>.handover_hz" id, -1 detached.*/
   int32_t   tlm_refused;    /**< "<prefix>.refused" id, -1 detached.    */
@@ -1198,6 +1194,9 @@ typedef struct
                                     state changes.                      */
   uint64_t tlm_due;            /**< The next period's first sample.     */
   int      tlm_state_was;      /**< The state last reported.            */
+  int      tlm_parts;          /**< 1: with the phases, 2: the fill.    */
+  double   tlm_said[5];        /**< The status's states, as reported.   */
+  unsigned tlm_flags;          /**< The period's flags, as reported.    */
   int32_t tlm_pol_known; /**< "<prefix>.polarity_known" id, -1 detached. */
   dp_tlm_event_t tlm_desp; /**< A sum of the period's despread signal. */
   int32_t tlm_desp_i;    /**< "<prefix>.despread.i" id, -1 detached.   */
@@ -1938,6 +1937,15 @@ typedef struct
    *   the hold time, so the receiver is released once it passes 1; 0 while a
    *   flag is up and when there is no release rule. With the status, and
    *   on the last sample of the code period that released it.
+   *
+   * The states and flags among these are looked at that often and recorded
+   * when they change (dp_tlm_probe_state()): ".state", ".handover_hz",
+   * ".refused", ".ho_src", ".had_lock", ".coast", ".hold", ".release",
+   * ".polarity_known" and every ".locked". Between two records the value is as
+   * it was. To have each at every event, set its decimation to 1 after the
+   * attach (dp_tlm_set_decim()). While every other probe of the receiver is on
+   * the sampler ``next`` (dp_tlm_set_cadence()) the values between two rows
+   * are not worked out.
    *
    * The carrier and code loops report their filters two ways: ".car.freq"
    * and ".code.rate" are the integrators, each loop's frequency memory,

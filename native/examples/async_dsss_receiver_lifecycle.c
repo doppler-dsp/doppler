@@ -120,9 +120,9 @@ struct row
  *
  *  Each record carries the input sample on which what it reports happened,
  *  so it belongs to the push that holds that sample. Each probe reports at its
- *  own rate: the state once a code period, the symbol lock once a symbol. One
- *  probe's records are in order,
- *  two probes' need not be, so a push first gets the last value of each in it,
+ *  own rate: a state or a flag when it changes and at the end of the capture,
+ *  the lock metric once a symbol. One probe's records are in order, two
+ *  probes' need not be, so a push first gets the last value of each in it,
  *  and then a push that a probe wrote nothing in takes the one before. Returns
  *  the last push that reported a state. */
 static size_t

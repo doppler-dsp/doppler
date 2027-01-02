@@ -39,6 +39,7 @@ _Lightweight scalar telemetry taps for running DSP objects._ [More...](#detailed
 | struct | [**dp\_tlm\_probe\_t**](structdp__tlm__probe__t.md) <br>_Per-probe registry entry: name, enable, thinning and accounting._  |
 | struct | [**dp\_tlm\_rec\_t**](structdp__tlm__rec__t.md) <br>_One telemetry sample: a probe's scalar value at an input sample._  |
 | struct | [**dp\_tlm\_stats\_t**](structdp__tlm__stats__t.md) <br>_Context-wide counters, snapshotted together._  |
+| struct | [**dp\_tlm\_want\_t**](structdp__tlm__want__t.md) <br>_From which input of a block on an event is wanted: what a kernel asks before a stretch, to leave rows unmade._  |
 
 
 ## Public Types
@@ -89,16 +90,20 @@ _Lightweight scalar telemetry taps for running DSP objects._ [More...](#detailed
 |  int | [**dp\_tlm\_emit\_checked**](#function-dp_tlm_emit_checked) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, int32\_t id, double v) <br>_Validating_ [_**dp\_tlm\_emit()**_](dp__tlm__core_8h.md#function-dp_tlm_emit) _: refuses an id the registry never issued._ |
 |  uint64\_t | [**dp\_tlm\_emitted**](#function-dp_tlm_emitted) (const [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, int id) <br>_Records written for probe_ `id` _(post-decimation, post-drop)._ |
 |  int | [**dp\_tlm\_enable**](#function-dp_tlm_enable) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const char \* name) <br>_Registers an enable: an event that probes can report on. Setup._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_tlm\_event\_ask**](#function-dp_tlm_event_ask) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev) <br>_Makes the next event due, whatever the cadence says._  |
 |  int | [**dp\_tlm\_event\_attach**](#function-dp_tlm_event_attach) ([**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, int enable, const char \* prefix, const char \* event) <br>_Makes the enable an object's probes go on. Setup._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_tlm\_event\_block**](#function-dp_tlm_event_block) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, uint64\_t first, const uint64\_t \* place) <br>_Says where a part's next block lies on the context's input._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_tlm\_event\_due**](#function-dp_tlm_event_due) (const [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, uint64\_t last) <br>_Whether an event is wanted: the one question before a stretch of work._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_tlm\_event\_pass**](#function-dp_tlm_event_pass) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, size\_t k, uint64\_t n) <br>_Counts events nobody wants, for an object that made no row of them._  |
 |  void | [**dp\_tlm\_event\_restart**](#function-dp_tlm_event_restart) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev) <br>_Starts an object's event over: for its reset and a restored state._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_tlm\_event\_take**](#function-dp_tlm_event_take) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, size\_t n) <br>_Takes a block: numbers it, and counts its samples._  |
 |  void | [**dp\_tlm\_event\_take\_**](#function-dp_tlm_event_take_) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, size\_t n) <br>_Out-of-line half of_ [_**dp\_tlm\_event\_take()**_](dp__tlm__core_8h.md#function-dp_tlm_event_take) _: a call an object with nobody watching never makes._ |
 |  void | [**dp\_tlm\_events**](#function-dp_tlm_events) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, const int32\_t \* id, size\_t n\_id, const size\_t \* at, const double \* row, size\_t n) <br>_A block of events: each one's sample, and a row of its values._  |
-|  void | [**dp\_tlm\_flush**](#function-dp_tlm_flush) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t) <br>_Writes the windows that are complete but still open._  |
+|  void | [**dp\_tlm\_flush**](#function-dp_tlm_flush) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t) <br>_Writes the windows that are complete but still open, and the value each state ends with._  |
 |  void | [**dp\_tlm\_hold**](#function-dp_tlm_hold) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, size\_t samples) <br>_An object states the most input samples it holds, as it attaches._  |
 |  int | [**dp\_tlm\_is\_sampler\_**](#function-dp_tlm_is_sampler_) (const [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, int id) <br>_Whether a probe is a cadence's sampler's own. Internal._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_tlm\_latch**](#function-dp_tlm_latch) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, int32\_t enable, uint64\_t n) <br>_An enable fired: counts the event and notes its input sample._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_tlm\_left**](#function-dp_tlm_left) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, [**dp\_tlm\_want\_t**](structdp__tlm__want__t.md) \* w) <br>_Counts what a stretch left out (_ [_**dp\_tlm\_event\_pass()**_](dp__tlm__core_8h.md#function-dp_tlm_event_pass) _), after its rows are handed over._ |
 |  int | [**dp\_tlm\_name\_join**](#function-dp_tlm_name_join) (char name, const char \* prefix, const char \* suffix) <br>_Builds a probe name_ `"<prefix>.<suffix>"` _into a fixed buffer, or refuses if it would not fit._ |
 |  int | [**dp\_tlm\_name\_under**](#function-dp_tlm_name_under) (const char \* name, const char \* prefix) <br>_Whether_ `name` _is_`prefix` _, or stands under it._ |
 |  int | [**dp\_tlm\_probe**](#function-dp_tlm_probe) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const char \* name, uint32\_t decim) <br>_Registers (or re-registers) a named probe. Setup path, not hot._  |
@@ -107,14 +112,20 @@ _Lightweight scalar telemetry taps for running DSP objects._ [More...](#detailed
 |  int | [**dp\_tlm\_probe\_id\_at**](#function-dp_tlm_probe_id_at) (const [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, size\_t i) <br>_Probe id at registry slot_ `i` _. Always_`i` _— ids ARE slots._ |
 |  const char \* | [**dp\_tlm\_probe\_name**](#function-dp_tlm_probe_name) (const [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, int id) <br>_Probe name for_ `id` _, or NULL if out of range._ |
 |  int | [**dp\_tlm\_probe\_on**](#function-dp_tlm_probe_on) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const char \* name, uint32\_t decim, int enable) <br>_Registers a probe on an enable._ [_**dp\_tlm\_probe()**_](dp__tlm__core_8h.md#function-dp_tlm_probe) _in all else._ |
+|  int | [**dp\_tlm\_probe\_state**](#function-dp_tlm_probe_state) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const char \* name, int enable) <br>_Registers a probe for a state or a flag: written when it changes._  |
 |  size\_t | [**dp\_tlm\_read**](#function-dp_tlm_read) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, size\_t n, [**dp\_tlm\_rec\_t**](structdp__tlm__rec__t.md) \* out, size\_t max\_out) <br>_Drains records into_ `out` _. Non-blocking._ |
 |  size\_t | [**dp\_tlm\_read\_max\_out**](#function-dp_tlm_read_max_out) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t) <br>_Upper bound on what_ [_**dp\_tlm\_read()**_](dp__tlm__core_8h.md#function-dp_tlm_read) _can return right now._ |
 |  int | [**dp\_tlm\_resize**](#function-dp_tlm_resize) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, size\_t records) <br>_Replaces the ring with one holding at least_ `records` _._ |
+|  void | [**dp\_tlm\_restate**](#function-dp_tlm_restate) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t) <br>_Has every state written again and every event due. A capture does it as it opens, so that it holds each state from its own start._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_tlm\_rows\_due**](#function-dp_tlm_rows_due) (const [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, size\_t at) <br>[_**dp\_tlm\_event\_due()**_](dp__tlm__core_8h.md#function-dp_tlm_event_due) _for the rows a kernel has left: whether anything but a state can come of them._ |
 |  void | [**dp\_tlm\_sample\_**](#function-dp_tlm_sample_) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, [**dp\_tlm\_probe\_t**](structdp__tlm__probe__t.md) \* p, uint64\_t n, float v) <br>_One report of a probe on a cadence; internal to_ [_**dp\_tlm\_emit()**_](dp__tlm__core_8h.md#function-dp_tlm_emit) _._ |
 |  int | [**dp\_tlm\_set\_cadence**](#function-dp_tlm_set_cadence) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const char \* name, uint64\_t samples, const char \* sampler) <br>_Puts probes on a cadence in input samples, by name or prefix._  |
 |  int | [**dp\_tlm\_set\_decim**](#function-dp_tlm_set_decim) ([**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const char \* name, uint32\_t decim) <br>_Retunes an EXISTING probe's decimation, by name._  |
 |  int | [**dp\_tlm\_stamps**](#function-dp_tlm_stamps) (const [**dp\_tlm\_rec\_t**](structdp__tlm__rec__t.md) \* recs, size\_t n, const uint64\_t \* index, const int64\_t \* ns, size\_t n\_blocks, double fs, int64\_t \* out) <br>_Each record's timestamp, on the clock that stamped the blocks._  |
 |  [**dp\_tlm\_stats\_t**](structdp__tlm__stats__t.md) | [**dp\_tlm\_stats**](#function-dp_tlm_stats) (const [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t) <br>_Snapshots the context's counters. Zeroed for a NULL context._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**dp\_tlm\_want\_t**](structdp__tlm__want__t.md) | [**dp\_tlm\_want**](#function-dp_tlm_want) (const [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, size\_t at, size\_t n, const int32\_t \* id, size\_t n\_id, unsigned now) <br>[_**dp\_tlm\_event\_due()**_](dp__tlm__core_8h.md#function-dp_tlm_event_due) _for the rest of a block, as a place in it._ |
+|  [**dp\_tlm\_want\_t**](structdp__tlm__want__t.md) | [**dp\_tlm\_want\_**](#function-dp_tlm_want_) (const [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* t, const [**dp\_tlm\_event\_t**](structdp__tlm__event__t.md) \* ev, size\_t at, size\_t n, const int32\_t \* id, size\_t n\_id, unsigned now) <br>_Out-of-line body of_ [_**dp\_tlm\_want()**_](dp__tlm__core_8h.md#function-dp_tlm_want) _. Internal._ |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_tlm\_wanted**](#function-dp_tlm_wanted) ([**dp\_tlm\_want\_t**](structdp__tlm__want__t.md) \* w, size\_t at, unsigned flags) <br>_Whether the event on input_ `at` _of the block needs its row; if not it is counted._ |
 
 
 ## Public Static Functions
@@ -153,6 +164,8 @@ _Lightweight scalar telemetry taps for running DSP objects._ [More...](#detailed
 | Type | Name |
 | ---: | :--- |
 | define  | [**DP\_TLM**](dp__tlm__core_8h.md#define-dp_tlm) (ctx, id, v) `[**dp\_tlm\_emit**](dp__tlm__core_8h.md#function-dp_tlm_emit) ((ctx), (id), (v))`<br>_Probe-site wrapper around_ [_**dp\_tlm\_emit()**_](dp__tlm__core_8h.md#function-dp_tlm_emit) _._ |
+| define  | [**DP\_TLM\_KIND\_SAMPLER**](dp__tlm__core_8h.md#define-dp_tlm_kind_sampler)  `1`<br> |
+| define  | [**DP\_TLM\_KIND\_STATE**](dp__tlm__core_8h.md#define-dp_tlm_kind_state)  `2`<br> |
 | define  | [**DP\_TLM\_LATCH**](dp__tlm__core_8h.md#define-dp_tlm_latch) (ctx, enable, n) `[**dp\_tlm\_latch**](dp__tlm__core_8h.md#function-dp_tlm_latch) ((ctx), (enable), (n))`<br>_Probe-site wrapper around_ [_**dp\_tlm\_latch()**_](dp__tlm__core_8h.md#function-dp_tlm_latch) _; see_[_**DP\_TLM()**_](dp__tlm__core_8h.md#define-dp_tlm) _._ |
 | define  | [**DP\_TLM\_MAX\_COLUMNS**](dp__tlm__core_8h.md#define-dp_tlm_max_columns)  `512`<br> |
 | define  | [**DP\_TLM\_MAX\_ENABLES**](dp__tlm__core_8h.md#define-dp_tlm_max_enables)  `512`<br> |
@@ -238,7 +251,9 @@ enum dp__tlm__core_8h_1a99fb83031ce9923c84392b4e92f956b5 {
     DP_TLM_LAST = 1,
     DP_TLM_MIN = 2,
     DP_TLM_MAX = 4,
-    DP_TLM_MEAN = 8
+    DP_TLM_MEAN = 8,
+    DP_TLM_NEXT = 16,
+    DP_TLM_CHANGE = 32
 };
 ```
 
@@ -337,7 +352,7 @@ typedef struct dp_tlm_window dp_tlm_window_t;
 
 
 
-What a probe on a cadence keeps between multiples; owned by the context. 
+What a probe keeps between records on a cadence, or on a change; owned by the context. 
 
 
         
@@ -447,13 +462,13 @@ uint64_t dp_tlm_cadence (
 
 * `t` Context; NULL returns 0. 
 * `id` Probe id. 
-* `sampler` Receives one of DP\_TLM\_LAST, DP\_TLM\_MIN, DP\_TLM\_MAX and DP\_TLM\_MEAN, or 0; NULL to ignore. 
+* `sampler` Receives one of DP\_TLM\_LAST, DP\_TLM\_NEXT, DP\_TLM\_MIN, DP\_TLM\_MAX and DP\_TLM\_MEAN, or DP\_TLM\_CHANGE, or 0; NULL to ignore. 
 
 
 
 **Returns:**
 
-Input samples; 0 for a probe that is not on a cadence, or that is on one without last and so writes nothing itself. 
+Input samples; 0 for a probe that is not on a cadence, as one on change is not, or that is on one without last and so writes nothing itself. 
 
 
 
@@ -970,6 +985,38 @@ dp_tlm_destroy (tlm);
 
 
 
+### function dp\_tlm\_event\_ask 
+
+_Makes the next event due, whatever the cadence says._ 
+```C++
+JM_FORCEINLINE void dp_tlm_event_ask (
+    dp_tlm_t * t,
+    const dp_tlm_event_t * ev
+) 
+```
+
+
+
+For an object whose event does not always carry the same probes, as one that has some only while it tracks: a probe that reports again has its first value to give, and nobody asked for it while it was silent.
+
+
+
+
+**Parameters:**
+
+
+* `t` Context; NULL is a no-op. 
+* `ev` The event. 
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_tlm\_event\_attach 
 
 _Makes the enable an object's probes go on. Setup._ 
@@ -1085,6 +1132,111 @@ assert (dp_tlm_read (tlm, 1, &r, 1) == 1 && r.n == 5350);
 dp_tlm_destroy (tlm);
 ```
  
+
+
+        
+
+<hr>
+
+
+
+### function dp\_tlm\_event\_due 
+
+_Whether an event is wanted: the one question before a stretch of work._ 
+```C++
+JM_FORCEINLINE int dp_tlm_event_due (
+    const dp_tlm_t * t,
+    const dp_tlm_event_t * ev,
+    uint64_t last
+) 
+```
+
+
+
+An object asks before it works anything out for its probes. While the answer is no it may leave the event's values unmade and its [**dp\_tlm\_events()**](dp__tlm__core_8h.md#function-dp_tlm_events) uncalled, and while the index runs forward no record changes by it. With one exception, which is the object's to keep: a state on change ([**dp\_tlm\_probe\_state()**](dp__tlm__core_8h.md#function-dp_tlm_probe_state)) is never due by itself. It reports such a value when it has changed, also when nothing is due.
+
+
+The answer is no only where every probe on the event is on `next`, or is a state on `change`, and `next`'s multiple lies past `last`. So a probe thinned by decim or on any other sampler, and a value on `change`, makes every event due, as it needs each one.
+
+
+
+
+**Parameters:**
+
+
+* `t` Context, not NULL. 
+* `ev` The event, attached to it. 
+* `last` The furthest input sample the event can fall on in the stretch. 
+
+
+
+**Returns:**
+
+Non-zero if a record could come of it.
+
+
+
+```C++
+#include <assert.h>
+
+dp_tlm_t      *tlm = dp_tlm_create (1 << 10);
+dp_tlm_event_t up  = { 0 };
+int en = dp_tlm_event_attach (&up, tlm, DP_TLM_OWN, "agc", "update");
+int32_t g = dp_tlm_probe_on (tlm, "agc.gain_db", 1, en);
+dp_tlm_set_cadence (tlm, "agc", 1000, "next");
+
+int worked_out = 0;
+for (uint64_t n = 0; n < 3000; n += 100) // an update each 100 samples
+  {
+    dp_tlm_set_now (tlm, n);
+    if (!dp_tlm_event_due (tlm, &up, n + 99))
+      continue;
+    const size_t at  = 99;
+    const double v   = -3.0;
+    worked_out++;
+    dp_tlm_event_take (tlm, &up, 100);
+    dp_tlm_events (tlm, &up, &g, 1, &at, &v, 1);
+  }
+assert (worked_out == 3 && dp_tlm_avail (tlm) == 3);
+dp_tlm_destroy (tlm);
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_tlm\_event\_pass 
+
+_Counts events nobody wants, for an object that made no row of them._ 
+```C++
+JM_FORCEINLINE void dp_tlm_event_pass (
+    dp_tlm_t * t,
+    const dp_tlm_event_t * ev,
+    size_t k,
+    uint64_t n
+) 
+```
+
+
+
+They are numbered as if they had been handed over, and the latest of them is where the event now stands, so [**dp\_tlm\_event\_due()**](dp__tlm__core_8h.md#function-dp_tlm_event_due) still sees an index that goes back.
+
+
+
+
+**Parameters:**
+
+
+* `t` Context; NULL is a no-op. 
+* `ev` The event; only one of the object's own is counted. 
+* `k` Events, at least 1. 
+* `n` The input sample of the last of them. 
+
+
 
 
         
@@ -1265,7 +1417,7 @@ dp_tlm_destroy (tlm);
 
 ### function dp\_tlm\_flush 
 
-_Writes the windows that are complete but still open._ 
+_Writes the windows that are complete but still open, and the value each state ends with._ 
 ```C++
 void dp_tlm_flush (
     dp_tlm_t * t
@@ -1275,6 +1427,9 @@ void dp_tlm_flush (
 
 
 A probe on a cadence writes a window at the first event past it, so the last one of a run is still open when the run ends. This writes each whose multiple the input has reached: a sample dp\_tlm\_set\_now() has named, or one taken since by the object that places the probe's event, or for a probe that none does, by any. A multiple still ahead stays open.
+
+
+A probe on change gets its present value once more, at the last sample any object is known to have taken, so that the records say how long it lasted. Nothing is written if its last record is there already.
 
 
 Closing a capture does it for you. Call it yourself, between blocks and from the thread that steps, before the last read of a bare ring.
@@ -1409,6 +1564,37 @@ Detached (`t` NULL) this is one branch, as [**dp\_tlm\_emit()**](dp__tlm__core_8
 * `t` Context; NULL is a no-op. 
 * `enable` Enable from [**dp\_tlm\_enable()**](dp__tlm__core_8h.md#function-dp_tlm_enable) on THIS context. Out of range, and the block's, are no-ops. 
 * `n` The input sample being taken when the event was observed. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_tlm\_left 
+
+_Counts what a stretch left out (_ [_**dp\_tlm\_event\_pass()**_](dp__tlm__core_8h.md#function-dp_tlm_event_pass) _), after its rows are handed over._
+```C++
+JM_FORCEINLINE void dp_tlm_left (
+    dp_tlm_t * t,
+    const dp_tlm_event_t * ev,
+    dp_tlm_want_t * w
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `t` Context; NULL is a no-op. 
+* `ev` The event. 
+* `w` [**dp\_tlm\_want()**](dp__tlm__core_8h.md#function-dp_tlm_want)'s, for that stretch; nothing is left in it. 
 
 
 
@@ -1779,6 +1965,71 @@ Probe id (&gt;= 0), or [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_i
 
 
 
+### function dp\_tlm\_probe\_state 
+
+_Registers a probe for a state or a flag: written when it changes._ 
+```C++
+int dp_tlm_probe_state (
+    dp_tlm_t * t,
+    const char * name,
+    int enable
+) 
+```
+
+
+
+A lock flag reported once a code period is the same value for hours. Such a probe is on the sampler `change` from the start: its first value is written, then each value that differs from the one before, on the sample of the event that changed it, and by [**dp\_tlm\_flush()**](dp__tlm__core_8h.md#function-dp_tlm_flush) the value it ends with. No record therefore means "as before".
+
+
+It stays so at every rate: [**dp\_tlm\_set\_cadence()**](dp__tlm__core_8h.md#function-dp_tlm_set_cadence) for a prefix passes over it. Asked for by its full name it takes another sampler, or with [**dp\_tlm\_set\_decim()**](dp__tlm__core_8h.md#function-dp_tlm_set_decim) every event; a cadence of 0 samples brings `change` back.
+
+
+
+
+**Parameters:**
+
+
+* `t` Context. 
+* `name` Probe name; shorter than [**DP\_TLM\_NAME\_MAX**](dp__tlm__core_8h.md#define-dp_tlm_name_max). 
+* `enable` Enable from [**dp\_tlm\_enable()**](dp__tlm__core_8h.md#function-dp_tlm_enable), or 0 for the block's. 
+
+
+
+**Returns:**
+
+As [**dp\_tlm\_probe\_on()**](dp__tlm__core_8h.md#function-dp_tlm_probe_on).
+
+
+
+```C++
+#include <assert.h>
+
+dp_tlm_t *tlm = dp_tlm_create (1 << 10);
+int       id  = dp_tlm_probe_state (tlm, "rx.locked", 0);
+const int locked[] = { 0, 0, 1, 1, 1 };
+for (int k = 0; k < 5; k++)
+  {
+    dp_tlm_set_now (tlm, 100u * (uint64_t) k);
+    dp_tlm_emit (tlm, id, locked[k]);
+  }
+dp_tlm_flush (tlm);
+
+dp_tlm_rec_t r[5];
+assert (dp_tlm_read (tlm, 0, r, 5) == 3);
+assert (r[0].n == 0 && r[0].value == 0.0f);   // the first
+assert (r[1].n == 200 && r[1].value == 1.0f); // the change
+assert (r[2].n == 400 && r[2].value == 1.0f); // where it ended
+dp_tlm_destroy (tlm);
+```
+ 
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_tlm\_read 
 
 _Drains records into_ `out` _. Non-blocking._
@@ -1926,6 +2177,74 @@ The overrun counter is carried into the new ring, so [**dp\_tlm\_dropped()**](dp
 
 
 
+### function dp\_tlm\_restate 
+
+_Has every state written again and every event due. A capture does it as it opens, so that it holds each state from its own start._ 
+```C++
+void dp_tlm_restate (
+    dp_tlm_t * t
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `t` Context; NULL is a no-op. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_tlm\_rows\_due 
+
+[_**dp\_tlm\_event\_due()**_](dp__tlm__core_8h.md#function-dp_tlm_event_due) _for the rows a kernel has left: whether anything but a state can come of them._
+```C++
+JM_FORCEINLINE int dp_tlm_rows_due (
+    const dp_tlm_t * t,
+    const dp_tlm_event_t * ev,
+    size_t at
+) 
+```
+
+
+
+While the answer is no the rows need no conversion to what the probes report, and [**dp\_tlm\_events()**](dp__tlm__core_8h.md#function-dp_tlm_events) reads none of their columns but those on change, so such a column has to be one that needs none.
+
+
+
+
+**Parameters:**
+
+
+* `t` Context, not NULL. 
+* `ev` The event, attached to it; its block is taken. 
+* `at` The last row's sample of the block, as for [**dp\_tlm\_events()**](dp__tlm__core_8h.md#function-dp_tlm_events). 
+
+
+
+**Returns:**
+
+Non-zero if so; always, for an enable another object latches. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_tlm\_sample\_ 
 
 _One report of a probe on a cadence; internal to_ [_**dp\_tlm\_emit()**_](dp__tlm__core_8h.md#function-dp_tlm_emit) _._
@@ -1989,6 +2308,16 @@ What is recorded is the sampler's choice, over the window of the events after th
 
 
 
+Two more stand alone, and are not combined with any other:
+
+
+
+* **next**: the first value at or after the multiple, recorded at the multiple. This is the cheap one: an object knows before an event that nobody wants it ([**dp\_tlm\_event\_due()**](dp__tlm__core_8h.md#function-dp_tlm_event_due)) and works nothing out, where the others need every event. Rows are shared as with last. Of several multiples with no event between them, the latest has the record.
+* **change**: each value that differs from the one before, on its own event's sample; `samples` is then not used, and need only be &gt;= 1. The first value is written, and [**dp\_tlm\_flush()**](dp__tlm__core_8h.md#function-dp_tlm_flush) writes the last. A state or a flag is on it from the start ([**dp\_tlm\_probe\_state()**](dp__tlm__core_8h.md#function-dp_tlm_probe_state)), and a cadence set by prefix leaves it there. An object looks at its states for next to nothing; any other probe on change needs every event, as last does. A change that finds the ring full is counted as dropped, and the probe writes what it is at the next event that finds room, or at a flush.
+
+
+
+
 A row is exact for a probe on an event its object places ([**dp\_tlm\_probe\_on()**](dp__tlm__core_8h.md#function-dp_tlm_probe_on)). A probe on the block ([**dp\_tlm\_probe()**](dp__tlm__core_8h.md#function-dp_tlm_probe)) reports all it has at the block's first sample, so its row holds the last value of a whole block, up to a block later than `n`, and there are no more rows than blocks. Shorter blocks give finer rows.
 
 
@@ -1998,7 +2327,7 @@ last keeps the probe's name. Each other sampler asked for gets a probe of its ow
 A window is written at the first event past it, one record for each sampler however many multiples went by, and by [**dp\_tlm\_flush()**](dp__tlm__core_8h.md#function-dp_tlm_flush). An event without a place is left out and moves nothing. An index that goes back, as when a recording is played again, drops the window that was open.
 
 
-Call it after the attach that registers the probes, from the thread that steps them: any object's probes take one, and the object does not know. It lasts until [**dp\_tlm\_set\_decim()**](dp__tlm__core_8h.md#function-dp_tlm_set_decim) or a `samples` of 0, also if the object is attached again. Setting one again replaces it and drops an open window.
+Call it after the attach that registers the probes, from the thread that steps them: any object's probes take one, and the object does not know. It lasts until [**dp\_tlm\_set\_decim()**](dp__tlm__core_8h.md#function-dp_tlm_set_decim) or a `samples` of 0, which puts a state back on change, also if the object is attached again. Setting one again replaces it and drops an open window.
 
 
 
@@ -2009,7 +2338,7 @@ Call it after the attach that registers the probes, from the thread that steps t
 * `t` Context. 
 * `name` A probe ("rx.code.e"), or a prefix ("rx.code", "rx") for every probe registered under it so far. 
 * `samples` Input samples, &gt;= 1; or 0 to go back to the decimation. 
-* `sampler` One or more of "last", "min", "max" and "mean", with commas between: "min,max". NULL is "last". 
+* `sampler` One or more of "last", "min", "max" and "mean", with commas between: "min,max"; or "next"; or "change". NULL is "last". 
 
 
 
@@ -2032,6 +2361,12 @@ Call it after the attach that registers the probes, from the thread that steps t
 >>> tlm.set_cadence("agc.gain_db", 1000, "min,max")
 >>> list(tlm.probe_names)
 ['agc.gain_db', 'agc.gain_db.min', 'agc.gain_db.max']
+>>> tlm.set_cadence("agc.gain_db", 1000, "next")
+>>> for n in range(3000, 6000, 300):
+...     tlm.set_now(n)
+...     tlm.emit(pid, float(n))
+>>> [(int(r["n"]), float(r["value"])) for r in tlm.read()]
+[(3000, 3000.0), (4000, 4200.0), (5000, 5100.0)]
 >>> tlm.set_cadence("typo", 1000)
 Traceback (most recent call last):
 ValueError: set_cadence failed (rc=-4)
@@ -2195,6 +2530,170 @@ doppler.telemetry.TelemetryStats(dropped=0, emitted=1, capacity=4096, probes=1)
         
 
 <hr>
+
+
+
+### function dp\_tlm\_want 
+
+[_**dp\_tlm\_event\_due()**_](dp__tlm__core_8h.md#function-dp_tlm_event_due) _for the rest of a block, as a place in it._
+```C++
+JM_FORCEINLINE  dp_tlm_want_t dp_tlm_want (
+    const dp_tlm_t * t,
+    const dp_tlm_event_t * ev,
+    size_t at,
+    size_t n,
+    const int32_t * id,
+    size_t n_id,
+    unsigned now
+) 
+```
+
+
+
+A loop makes a row of an event only where [**dp\_tlm\_wanted()**](dp__tlm__core_8h.md#function-dp_tlm_wanted) says so: from input `from` of the block on, or where one of its flags is not what was last reported. The rows it makes go to [**dp\_tlm\_events()**](dp__tlm__core_8h.md#function-dp_tlm_events) as before, and the records are those of a loop that made every row.
+
+
+
+
+**Parameters:**
+
+
+* `t` Context; NULL wants nothing. 
+* `ev` The event, attached to it; its block is taken. 
+* `at` The next input of the block. 
+* `n` Inputs of the block. 
+* `id` The event's flags: states on change whose value is 0 or 1. 
+* `n_id` Of them, at most 32. 
+* `now` Their present values, bit i for the i-th of them. 
+
+
+
+**Returns:**
+
+Where the next row is wanted, for [**dp\_tlm\_wanted()**](dp__tlm__core_8h.md#function-dp_tlm_wanted). Its `from` is `n` when no value is due in the block.
+
+
+
+```C++
+#include <assert.h>
+
+dp_tlm_t      *tlm = dp_tlm_create (1 << 10);
+dp_tlm_event_t up  = { 0 };
+int en = dp_tlm_event_attach (&up, tlm, DP_TLM_OWN, "pll", "update");
+const int32_t id[] = { dp_tlm_probe_on (tlm, "pll.e", 1, en),
+                       dp_tlm_probe_state (tlm, "pll.locked", en) };
+dp_tlm_set_cadence (tlm, "pll.e", 1000, "next");
+
+size_t made = 0; // an update each 10 inputs; it locks on input 499
+dp_tlm_set_now (tlm, 0);
+dp_tlm_event_take (tlm, &up, 3000);
+dp_tlm_want_t w = dp_tlm_want (tlm, &up, 0, 3000, id + 1, 1, 0);
+for (size_t at = 9; at < 3000; at += 10)
+  {
+    const unsigned locked = at >= 499;
+    if (!dp_tlm_wanted (&w, at, locked))
+      continue;
+    const double row[] = { 0.5, locked };
+    made++;
+    dp_tlm_events (tlm, &up, id, 2, &at, row, 1);
+    dp_tlm_left (tlm, &up, &w);
+    w = dp_tlm_want (tlm, &up, at + 1, 3000, id + 1, 1, locked);
+  }
+dp_tlm_left (tlm, &up, &w);
+// pll.e on 9, 1009 and 2009; pll.locked on 9 and 499
+assert (made == 4 && dp_tlm_avail (tlm) == 5);
+dp_tlm_destroy (tlm);
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_tlm\_want\_ 
+
+_Out-of-line body of_ [_**dp\_tlm\_want()**_](dp__tlm__core_8h.md#function-dp_tlm_want) _. Internal._
+```C++
+dp_tlm_want_t dp_tlm_want_ (
+    const dp_tlm_t * t,
+    const dp_tlm_event_t * ev,
+    size_t at,
+    size_t n,
+    const int32_t * id,
+    size_t n_id,
+    unsigned now
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `t` Context. 
+* `ev` The event, attached to it; its block is taken. 
+* `at` The next input of the block. 
+* `n` Inputs of the block. 
+* `id` The event's flags. 
+* `n_id` Of them, at most 32. 
+* `now` Their present values, bit i for the i-th of them. 
+
+
+
+**Returns:**
+
+Where the next row is wanted. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_tlm\_wanted 
+
+_Whether the event on input_ `at` _of the block needs its row; if not it is counted._
+```C++
+JM_FORCEINLINE int dp_tlm_wanted (
+    dp_tlm_want_t * w,
+    size_t at,
+    unsigned flags
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `w` [**dp\_tlm\_want()**](dp__tlm__core_8h.md#function-dp_tlm_want)'s, for this stretch. 
+* `at` The event's input. 
+* `flags` The object's flags after it, in [**dp\_tlm\_want()**](dp__tlm__core_8h.md#function-dp_tlm_want)'s order. 
+
+
+
+**Returns:**
+
+1 when the row is wanted, 0 when it was counted as left out. 
+
+
+
+
+
+        
+
+<hr>
 ## Public Static Functions Documentation
 
 
@@ -2305,6 +2804,40 @@ _Probe-site wrapper around_ [_**dp\_tlm\_emit()**_](dp__tlm__core_8h.md#function
 
 
 Instrumented hot loops use these two forms, so that a consumer building with `-DDP_TLM_DISABLE` compiles every probe site out entirely: none of the arguments is evaluated and nothing of this library is called. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_TLM\_KIND\_SAMPLER 
+
+```C++
+#define DP_TLM_KIND_SAMPLER `1`
+```
+
+
+
+[**dp\_tlm\_probe\_t.kind:**](structdp__tlm__probe__t.md#variable-enable) a sampler's own probe, not an object's. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_TLM\_KIND\_STATE 
+
+```C++
+#define DP_TLM_KIND_STATE `2`
+```
+
+
+
+[**dp\_tlm\_probe\_t.kind:**](structdp__tlm__probe__t.md#variable-enable) a state or a flag, [**dp\_tlm\_probe\_state()**](dp__tlm__core_8h.md#function-dp_tlm_probe_state). 
 
 
         

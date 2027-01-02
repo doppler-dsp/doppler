@@ -36,6 +36,7 @@ _One enable: its latest event, and the count of its object's input._ [More...](#
 
 | Type | Name |
 | ---: | :--- |
+|  uint64\_t | [**due**](#variable-due)  <br> |
 |  uint64\_t | [**events**](#variable-events)  <br> |
 |  uint64\_t | [**first**](#variable-first)  <br> |
 |  const uint64\_t \* | [**map**](#variable-map)  <br> |
@@ -45,6 +46,8 @@ _One enable: its latest event, and the count of its object's input._ [More...](#
 |  uint64\_t | [**number**](#variable-number)  <br> |
 |  const uint64\_t \* | [**place**](#variable-place)  <br> |
 |  uint64\_t | [**seen**](#variable-seen)  <br> |
+|  int | [**states**](#variable-states)  <br> |
+|  uint64\_t | [**step**](#variable-step)  <br> |
 
 
 
@@ -98,6 +101,24 @@ All but the name is producer-owned (hot path).
     
 ## Public Attributes Documentation
 
+
+
+
+### variable due 
+
+```C++
+uint64_t dp_tlm_enable_t::due;
+```
+
+
+
+[**dp\_tlm\_event\_due()**](dp__tlm__core_8h.md#function-dp_tlm_event_due)'s: no probe wants an event before this sample. 
+ 
+
+
+        
+
+<hr>
 
 
 
@@ -254,6 +275,40 @@ uint64_t dp_tlm_enable_t::seen;
 
 [**dp\_tlm\_t.stamps**](structdp__tlm.md#variable-stamps) as of that block. 
  
+
+
+        
+
+<hr>
+
+
+
+### variable states 
+
+```C++
+int dp_tlm_enable_t::states;
+```
+
+
+
+A probe on change reports on it: known with `step`. 
+
+
+        
+
+<hr>
+
+
+
+### variable step 
+
+```C++
+uint64_t dp_tlm_enable_t::step;
+```
+
+
+
+Input samples a multiple of which makes one due: 1, every event; UINT64\_MAX, none; 0, to be worked out. 
 
 
         

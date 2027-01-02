@@ -3657,6 +3657,9 @@ Each loop reports under the prefix, at its own update rate:
 
 
 
+The states and flags among these are looked at that often and recorded when they change ([**dp\_tlm\_probe\_state()**](dp__tlm__core_8h.md#function-dp_tlm_probe_state)): ".state", ".handover\_hz", ".refused", ".ho\_src", ".had\_lock", ".coast", ".hold", ".release", ".polarity\_known" and every ".locked". Between two records the value is as it was. To have each at every event, set its decimation to 1 after the attach ([**dp\_tlm\_set\_decim()**](dp__tlm__core_8h.md#function-dp_tlm_set_decim)). While every other probe of the receiver is on the sampler `next` ([**dp\_tlm\_set\_cadence()**](dp__tlm__core_8h.md#function-dp_tlm_set_cadence)) the values between two rows are not worked out.
+
+
 The carrier and code loops report their filters two ways: ".car.freq" and ".code.rate" are the integrators, each loop's frequency memory, which a coast holds; ".car.nco" and ".code.nco" are the complete commands the NCOs run at, the proportional term (and the code loop's carrier aid) included. ".demod.sync.rate" is the timing loop's output, and ".e" is each discriminator's input to its filter.
 
 

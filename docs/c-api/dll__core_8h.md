@@ -2082,7 +2082,7 @@ int dp_dll_set_telemetry (
 
 
 
-A record's `n` is the input sample whose arrival closed the code period, whatever blocks the input came in: the probes are on the enable "&lt;prefix&gt;.epoch", numbered from the attach, and from a reset or a restored state on. `decim` keeps the periods whose number it divides. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)). 
+A record's `n` is the input sample whose arrival closed the code period, whatever blocks the input came in: the probes are on the enable "&lt;prefix&gt;.epoch", numbered from the attach, and from a reset or a restored state on. `decim` keeps the periods whose number it divides. "&lt;prefix&gt;.locked" is a flag and is recorded when it changes, not at every period ([**dp\_tlm\_probe\_state()**](dp__tlm__core_8h.md#function-dp_tlm_probe_state)). Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)). 
 
 **Parameters:**
 
@@ -2109,9 +2109,11 @@ DP\_OK, or DP\_ERR\_INVALID when the probe table cannot take all nine probes (th
 ['code.e', 'code.early', 'code.late', 'code.lock', 'code.locked', 'code.nco', 'code.offset_pwr', 'code.prompt_amp', 'code.rate']
 >>> x = np.ones(31 * 2 * 50 + 31, dtype=np.complex64)  # 50.5 periods
 >>> _ = d.steps(x)
->>> recs = tlm.read()   # nine records per code epoch
->>> len(recs) > 0 and len(recs) % 9 == 0
-True
+>>> recs = tlm.read_dict()   # of a value, one per code epoch
+>>> len(recs["code.e"]), len(recs["code.lock"])
+(50, 50)
+>>> len(recs["code.locked"])   # of a flag, its first and each change
+1
 ```
  
 

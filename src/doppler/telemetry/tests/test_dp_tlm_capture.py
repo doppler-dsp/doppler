@@ -13,10 +13,17 @@ everything the binding adds on top of it, because none of it exists in C:
   ``close()`` reports a verdict rather than returning quietly.
 """
 
+import functools
+
 import numpy as np
 import pytest
 
-from doppler.telemetry import Capture, MemoryCapture, Telemetry
+from doppler.telemetry import (
+    Capture,
+    MemoryCapture,
+    Telemetry,
+    read_capture,
+)
 from doppler.wfm import SampleClock
 
 BLOCK = 64
@@ -432,3 +439,53 @@ def test_file_capture_refuses_a_negative_block_samples(tmp_path):
     # Positive control: a valid block_samples opens the same path.
     with Capture(tlm, BLOCK, path, SampleClock(1e6)) as cap:
         cap.close()
+
+
+def _flagged(path=None):
+    """A metric at four events, and its flag on a change."""
+    tlm = Telemetry(1 << 10)
+    lock, locked = tlm.probe("rx.lock"), tlm.probe("rx.locked")
+    tlm.set_cadence("rx.locked", 1, "change")
+    cap = (
+        Capture(tlm, 64, path, None) if path else MemoryCapture(tlm, 64, None)
+    )
+    with cap:
+        for k, metric in enumerate([0.25, 0.5, 1.0, 0.75]):
+            tlm.set_now(64 * k)
+            tlm.emit(lock, metric)
+            tlm.emit(locked, float(metric > 0.5))
+    return cap
+
+
+def test_at_puts_a_flag_on_its_metrics_samples(tmp_path):
+    """From memory and from a file, and on either axis."""
+    path = tmp_path / "x.tlm"
+    _flagged(path)
+    cap = _flagged()
+    assert cap.read_dict()["rx.locked"].size == 3  # first, change, end
+    for read in (cap.read_dict, functools.partial(read_capture, path)):
+        rows = read(at="rx.lock")
+        assert rows["rx.lock"].tolist() == [0.25, 0.5, 1.0, 0.75]
+        assert rows["rx.locked"].tolist() == [0, 0, 1, 1]
+        n, v = read(at="rx.lock", index=True)["rx.locked"]
+        assert n.dtype == np.uint64 and n.tolist() == [0, 64, 128, 192]
+        assert v.tolist() == [0, 0, 1, 1]
+        t, _ = read(at="rx.lock", seconds=True, fs=64.0)["rx.locked"]
+        assert t.tolist() == [0.0, 1.0, 2.0, 3.0]
+        # The other way round the metric has a record there too.
+        assert read(at="rx.locked")["rx.lock"].tolist() == [0.25, 1.0, 0.75]
+
+
+def test_at_refuses_what_it_cannot_do():
+    """A name that is not there, with those near it; and n and blocks."""
+    cap = _flagged()
+    with pytest.raises(ValueError, match=r"no probe 'rx.lokc'.*'rx.lock'"):
+        cap.read_dict(at="rx.lokc")
+    with pytest.raises(ValueError, match=r"'zzz'.*the names it has"):
+        cap.read_dict(at="zzz")
+    with pytest.raises(ValueError, match="not with n or blocks"):
+        cap.read_dict(n=1, at="rx.lock")
+    with pytest.raises(ValueError, match="not with n or blocks"):
+        cap.read_dict(blocks=[(0, 0)], at="rx.lock")
+    with pytest.raises(ValueError, match="one of index"):
+        cap.read_dict(index=True, seconds=True, fs=1.0, at="rx.lock")

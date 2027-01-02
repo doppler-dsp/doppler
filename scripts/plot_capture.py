@@ -150,6 +150,21 @@ def _changes(xs, values):
     return [xs[k] for k in range(1, len(xs)) if values[k] != values[k - 1]]
 
 
+def _held(path):
+    """The probes written only when they change: states and flags.
+
+    The value holds from one record to the next, so each is drawn as steps.
+    """
+    import json
+
+    meta = json.loads(Path(f"{path}-meta").read_text(encoding="utf-8"))
+    return {
+        name
+        for name, c in meta.get("cadences", {}).items()
+        if c["sampler"] == "change"
+    }
+
+
 def _off_spans(xs, values, end):
     """The spans `[x0, x1)` over which a step-held probe reads 0.
 
@@ -419,6 +434,7 @@ def main(argv=None):
             print(f"{name:<24} {len(series[name]):>8} records")
         return 0
 
+    held = _held(args.capture)
     names = _match(series, args.probes)
     flags = _match(series, args.flags.split(",")) if args.flags else []
     if args.flags and not args.probes:
@@ -561,7 +577,10 @@ def main(argv=None):
         else:
             # A line through one record draws nothing: mark it.
             alone = "o" if len(series[name]) == 1 else None
-            ax.plot(xs[name], series[name], lw=0.9, marker=alone)
+            style = "steps-post" if name in held else "default"
+            ax.plot(
+                xs[name], series[name], lw=0.9, marker=alone, drawstyle=style
+            )
         for k, (value, label) in enumerate(lines.get(name, ())):
             ax.axhline(value, color="C3", lw=0.8, ls="--", zorder=1)
             if label:

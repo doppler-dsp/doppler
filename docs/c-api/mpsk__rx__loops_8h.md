@@ -141,7 +141,7 @@ _The two loops an M-PSK receiver closes, independent of its front end._ [More...
 | define  | [**DP\_MPSK\_RX\_M\_OUT\_DEFAULT**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_m_out_default)  `8`<br> |
 | define  | [**DP\_MPSK\_RX\_NUM\_PHASES**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_num_phases)  `1024u`<br> |
 | define  | [**DP\_MPSK\_RX\_NUM\_PHASES\_DEFAULT**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_num_phases_default)  `64u`<br>_Matched-filter bank arms, derived: the measured saturation point._  |
-| define  | [**DP\_MPSK\_RX\_TLM\_COLS**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_tlm_cols)  `(7 + [**DP\_RATESYNC\_TLM\_COLS**](ratesync__core_8h.md#define-dp_ratesync_tlm_cols))`<br> |
+| define  | [**DP\_MPSK\_RX\_TLM\_COLS**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_tlm_cols)  `(7 + [**DP\_RATESYNC\_TLM\_COLS**](ratesync__core_8h.md#define-dp_ratesync_tlm_cols) + 4)`<br> |
 | define  | [**DP\_MPSK\_RX\_ZETA\_DEFAULT**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_zeta_default)  `0.70710678118654752`<br>_Loop damping, derived:_ `1/sqrt(2)` _, underdamped (1.0 is critical)._ |
 
 ## Detailed Description
@@ -1289,12 +1289,12 @@ _Matched-filter bank arms, derived: the measured saturation point._
 ### define DP\_MPSK\_RX\_TLM\_COLS 
 
 ```C++
-#define DP_MPSK_RX_TLM_COLS `(7 + DP_RATESYNC_TLM_COLS )`
+#define DP_MPSK_RX_TLM_COLS `(7 + DP_RATESYNC_TLM_COLS + 4)`
 ```
 
 
 
-Probes of both loops: the columns of a symbol's row, this loop set's seven and then the timing loop's. 
+Probes of both loops: the columns of a symbol's row, this loop set's seven, then the timing loop's, then a composer's four. 
 
 
         

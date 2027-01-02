@@ -371,3 +371,36 @@ def test_a_single_record_is_a_dot(
         == 0
     )
     assert marks == {"car.e": "o", "code.e": "None"}
+
+
+def test_what_is_written_on_a_change_is_steps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A state or a flag has a record when it changes, and holds in between:
+    a slanted line would show values it never had. A metric keeps its line."""
+    import matplotlib.pyplot as plt
+
+    styles = {}
+
+    def keep(fig: Any, *args: Any, **kwargs: Any) -> None:
+        styles.update(
+            {ax.get_ylabel(): ax.lines[-1].get_drawstyle() for ax in fig.axes}
+        )
+
+    monkeypatch.setattr(plt.Figure, "savefig", keep)
+    cap = _capture(tmp_path)
+    side = Path(f"{cap}-meta")
+    meta = json.loads(side.read_text(encoding="utf-8"))
+    meta["cadences"] = {
+        "rx.sym.locked": {"samples": 1, "sampler": "change"},
+        "stim.on": {"samples": 100, "sampler": "last"},
+    }
+    side.write_text(json.dumps(meta))
+    names = ["sym.locked", "stim.on", "rx.car.nco"]
+    out = str(tmp_path / "s.png")
+    assert plot_capture.main([str(cap), "--time", "-o", out, *names]) == 0
+    assert styles == {
+        "sym.locked": "steps-post",
+        "on": "default",
+        "car.nco": "default",
+    }

@@ -36,14 +36,16 @@ _Per-probe registry entry: name, enable, thinning and accounting._ [More...](#de
 
 | Type | Name |
 | ---: | :--- |
+|  [**uint64\_t**](structdp__tlm__probe__t.md#variable-enable) | [**at**](#variable-at)  <br> |
 |  [**uint32\_t**](structdp__tlm__probe__t.md#variable-enable) | [**decim**](#variable-decim)  <br> |
-|  [**uint8\_t**](structdp__tlm__probe__t.md#variable-enable) | [**derived**](#variable-derived)  <br> |
 |  [**uint64\_t**](structdp__tlm__probe__t.md#variable-enable) | [**emitted**](#variable-emitted)  <br> |
 |  uint16\_t | [**enable**](#variable-enable)  <br> |
 |  [**uint32\_t**](structdp__tlm__probe__t.md#variable-enable) | [**every**](#variable-every)  <br> |
+|  [**uint8\_t**](structdp__tlm__probe__t.md#variable-enable) | [**kind**](#variable-kind)  <br> |
 |  [**char**](structdp__tlm__probe__t.md#variable-enable) | [**name**](#variable-name)  <br> |
 |  [**uint32\_t**](structdp__tlm__probe__t.md#variable-enable) | [**phase**](#variable-phase)  <br> |
 |  [**uint8\_t**](structdp__tlm__probe__t.md#variable-enable) | [**routed**](#variable-routed)  <br> |
+|  [**uint64\_t**](structdp__tlm__probe__t.md#variable-enable) | [**want**](#variable-want)  <br> |
 |  [**dp\_tlm\_window\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_window_t) \* | [**window**](#variable-window)  <br> |
 
 
@@ -101,6 +103,24 @@ _Per-probe registry entry: name, enable, thinning and accounting._ [More...](#de
 
 
 
+### variable at 
+
+```C++
+uint64_t dp_tlm_probe_t::at;
+```
+
+
+
+On next: the sample of the latest event. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable decim 
 
 ```C++
@@ -110,24 +130,6 @@ uint32_t dp_tlm_probe_t::decim;
 
 
 Emit every decim-th event, &gt;= 1. 
-
-
-        
-
-<hr>
-
-
-
-### variable derived 
-
-```C++
-uint8_t dp_tlm_probe_t::derived;
-```
-
-
-
-A sampler's, not an object's. 
- 
 
 
         
@@ -181,6 +183,24 @@ uint32_t dp_tlm_probe_t::every;
 
 
 What `phase` counts to: `decim`, or 1 if `routed`. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable kind 
+
+```C++
+uint8_t dp_tlm_probe_t::kind;
+```
+
+
+
+0: a value; or one of the two below. 
  
 
 
@@ -244,6 +264,24 @@ Not a plain probe of the block: on an enable of its own, or on a cadence.
 
 
 
+### variable want 
+
+```C++
+uint64_t dp_tlm_probe_t::want;
+```
+
+
+
+And the first sample that it wants a value at; 0: at any. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable window 
 
 ```C++
@@ -252,7 +290,7 @@ dp_tlm_window_t* dp_tlm_probe_t::window;
 
 
 
-Its cadence; NULL: by `decim`. 
+Its sampler's; NULL: by `decim`. 
  
 
 

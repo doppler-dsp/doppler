@@ -60,6 +60,7 @@ _Lossless telemetry capture: sized by arithmetic, not by guesswork._ [More...](#
 
 | Type | Name |
 | ---: | :--- |
+|  int | [**dp\_tlm\_capture\_at**](#function-dp_tlm_capture_at) (const [**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* c, int id, uint64\_t \* n, float \* values, size\_t rows) <br>_Every probe's value on the samples one of them has its records on._  |
 |  int | [**dp\_tlm\_capture\_block**](#function-dp_tlm_capture_block) ([**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* c) <br>_Block boundary: drains the ring to empty._  |
 |  int | [**dp\_tlm\_capture\_close**](#function-dp_tlm_capture_close) ([**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* c) <br>_Final boundary, then flush, join, and write the sidecar._  |
 |  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**dp\_tlm\_capture\_context**](#function-dp_tlm_capture_context) (const [**dp\_tlm\_capture\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_capture_t) \* c) <br>_The context this capture drains, borrowed._  |
@@ -190,6 +191,78 @@ Same bridge [**dp\_tlm\_core.h**](dp__tlm__core_8h.md) carries, for the same rea
 <hr>
 ## Public Functions Documentation
 
+
+
+
+### function dp\_tlm\_capture\_at 
+
+_Every probe's value on the samples one of them has its records on._ 
+```C++
+int dp_tlm_capture_at (
+    const dp_tlm_capture_t * c,
+    int id,
+    uint64_t * n,
+    float * values,
+    size_t rows
+) 
+```
+
+
+
+A flag is written only when it changes, and a metric at each of its events, so the two have no samples in common. This puts the flag, and every other probe, beside each record of the metric: the rows of [**dp\_tlm\_capture\_write\_csv()**](dp__tlm__capture__core_8h.md#function-dp_tlm_capture_write_csv) in which probe `id` has a record, with NaN where a cell would be empty.
+
+
+
+
+**Parameters:**
+
+
+* `c` A closed capture of memory, or a loaded one. 
+* `id` The probe whose records make the rows. 
+* `n` Receives each row's input sample, in rising order; NULL to ignore. 
+* `values` Receives `rows` values for each probe of the capture, probe 0 first: probe p's are at `values + p * rows`. 
+* `rows` Records probe `id` has, by [**dp\_tlm\_demux\_counts()**](dp__tlm__core_8h.md#function-dp_tlm_demux_counts). 
+
+
+
+**Returns:**
+
+[**DP\_OK**](clib__common_8h.md#define-dp_ok); [**DP\_ERR\_INVALID**](clib__common_8h.md#define-dp_err_invalid) on a NULL, a capture still open or kept in a file, no such probe, or a `rows` that is another number; or [**DP\_ERR\_MEMORY**](clib__common_8h.md#define-dp_err_memory).
+
+
+
+```C++
+#include <assert.h>
+
+dp_tlm_t *tlm    = dp_tlm_create (1 << 10);
+int       lock   = dp_tlm_probe (tlm, "rx.lock", 1);
+int       locked = dp_tlm_probe_state (tlm, "rx.locked", 0);
+dp_tlm_capture_t *cap = dp_tlm_capture_open_memory (tlm, 100, NULL);
+const float metric[4] = { 0.1f, 0.7f, 0.8f, 0.9f };
+for (int k = 0; k < 4; k++)
+  {
+    dp_tlm_set_now (tlm, 100u * (uint64_t) k);
+    dp_tlm_emit (tlm, lock, metric[k]);
+    dp_tlm_emit (tlm, locked, metric[k] > 0.5f);
+  }
+dp_tlm_capture_close (cap);
+
+float v[2 * 4];
+assert (dp_tlm_capture_at (cap, lock, NULL, v, 4) == 0);
+for (int k = 0; k < 4; k++)
+  {
+    assert (v[lock * 4 + k] == metric[k]);
+    assert (v[locked * 4 + k] == (k > 0));
+  }
+dp_tlm_capture_destroy (cap);
+dp_tlm_destroy (tlm);
+```
+ 
+
+
+        
+
+<hr>
 
 
 
@@ -862,7 +935,7 @@ int dp_tlm_capture_write_csv (
 The first column is `sample`, the others are the probes by name. There is a row for each `n` at which some probe written has a record, in rising order; so with a cadence shorter than the time between events the sample column has gaps. A value reads back to the same float.
 
 
-A cell is empty where its probe has no record at that `n`, with one exception: a probe on a cadence with the sampler last is a register, and its cell holds the value it still has, from its first record on. That is so after a signal is lost and its loops are released, too: the value stays and describes nothing any more. Write the object's state or lock probe beside it, which is the column that tells.
+A cell is empty where its probe has no record at that `n`, with one exception: a probe on the sampler last, next or change, as every state and flag is, has the value it still has there, from its first record on. That is so after a signal is lost and its loops are released, too: the value stays and describes nothing any more. Write the object's state or lock probe beside it, which is the column that tells.
 
 
 A probe that reports twice at one `n` gets a second row.

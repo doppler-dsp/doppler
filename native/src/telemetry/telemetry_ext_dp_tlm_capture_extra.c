@@ -92,6 +92,102 @@ MemoryCaptureObj_load (PyObject *cls, PyObject *arg)
   return (PyObject *)self;
 }
 
+/* Refuse a name for read_dict(at=...), with those that look like it. */
+static void
+tlm_no_such_probe (const dp_tlm_t *tlm, const char *name)
+{
+  const size_t np    = dp_tlm_probe_count (tlm);
+  PyObject    *names = PyList_New ((Py_ssize_t)np), *hint = NULL, *said = NULL;
+  PyObject    *sep = PyUnicode_FromString ("', '"), *mod = NULL;
+  for (size_t i = 0; names && i < np; i++)
+    PyList_SET_ITEM (names, (Py_ssize_t)i,
+                     PyUnicode_FromString (dp_tlm_probe_name (tlm, i)));
+  if (names && sep && !PyErr_Occurred ())
+    mod = PyImport_ImportModule ("difflib");
+  if (mod)
+    hint = PyObject_CallMethod (mod, "get_close_matches", "sO", name, names);
+  if (hint && PyList_GET_SIZE (hint) > 0)
+    said = PyUnicode_Join (sep, hint);
+  if (said)
+    PyErr_Format (PyExc_ValueError,
+                  "at: the capture has no probe '%s'. Near it: '%U'", name,
+                  said);
+  else if (hint && !PyErr_Occurred ())
+    PyErr_Format (PyExc_ValueError,
+                  "at: the capture has no probe '%s'. The keys of "
+                  "read_dict() are the names it has",
+                  name);
+  Py_XDECREF (said);
+  Py_XDECREF (hint);
+  Py_XDECREF (mod);
+  Py_XDECREF (sep);
+  Py_XDECREF (names);
+}
+
+/* read_dict (at=name): a row for each record of that probe. */
+static PyObject *
+tlm_read_dict_at (const dp_tlm_capture_t *c, const char *at, int with_idx,
+                  double rate)
+{
+  dp_tlm_t    *tlm = dp_tlm_capture_context (c);
+  const int    id  = dp_tlm_probe_id (tlm, at);
+  const size_t np  = dp_tlm_probe_count (tlm);
+  if (id < 0)
+    {
+      tlm_no_such_probe (tlm, at);
+      return NULL;
+    }
+  size_t counts[DP_TLM_MAX_PROBES];
+  dp_tlm_demux_counts (dp_tlm_capture_records (c),
+                       dp_tlm_capture_read_max_out (c), counts, np);
+  const npy_intp dims[2] = { (npy_intp)np, (npy_intp)counts[id] };
+  PyObject      *all     = PyArray_SimpleNew (2, dims, NPY_FLOAT);
+  PyObject      *n       = PyArray_SimpleNew (1, &dims[1], NPY_UINT64);
+  PyObject      *axis    = NULL;
+  PyObject      *out     = NULL;
+  if (!all || !n)
+    goto done;
+  uint64_t *row = (uint64_t *)PyArray_DATA ((PyArrayObject *)n);
+  const int rc  = dp_tlm_capture_at (
+      c, id, row, (float *)PyArray_DATA ((PyArrayObject *)all), counts[id]);
+  if (rc == DP_ERR_MEMORY)
+    PyErr_NoMemory ();
+  else if (rc != DP_OK)
+    PyErr_SetString (PyExc_ValueError, "at: the capture is not closed yet");
+  if (rc != DP_OK)
+    goto done;
+  if (rate > 0.0)
+    {
+      axis = PyArray_SimpleNew (1, &dims[1], NPY_DOUBLE);
+      if (!axis)
+        goto done;
+      double *t = (double *)PyArray_DATA ((PyArrayObject *)axis);
+      for (npy_intp i = 0; i < dims[1]; i++)
+        t[i] = (double)row[i] / rate;
+    }
+  else if (with_idx)
+    {
+      axis = n;
+      Py_INCREF (axis);
+    }
+  out = PyDict_New ();
+  for (size_t p = 0; out && p < np; p++)
+    {
+      PyObject *v = PySequence_GetItem (all, (Py_ssize_t)p);
+      PyObject *e = v && axis ? PyTuple_Pack (2, axis, v) : v;
+      if (v && axis)
+        Py_DECREF (v);
+      if (!e || PyDict_SetItemString (out, dp_tlm_probe_name (tlm, p), e) < 0)
+        Py_CLEAR (out);
+      Py_XDECREF (e);
+    }
+done:
+  Py_XDECREF (axis);
+  Py_XDECREF (n);
+  Py_XDECREF (all);
+  return out;
+}
+
 static PyObject *
 MemoryCaptureObj_read_dict (PyObject *obj, PyObject *args, PyObject *kwds)
 {
@@ -101,14 +197,16 @@ MemoryCaptureObj_read_dict (PyObject *obj, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  static char *_kwlist[]   = { "n", "index", "blocks", "seconds", "fs", NULL };
-  PyObject    *n_obj       = NULL;
-  unsigned long long n_raw = 0;
+  static char *_kwlist[]
+      = { "n", "index", "blocks", "seconds", "fs", "at", NULL };
+  PyObject          *n_obj    = NULL;
+  unsigned long long n_raw    = 0;
   int                with_idx = 0, seconds = 0;
   double             fs = 0.0, rate = 0.0;
   PyObject          *blocks = Py_None;
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|OpOpd", _kwlist, &n_obj,
-                                    &with_idx, &blocks, &seconds, &fs))
+  const char        *at     = NULL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|OpOpdz", _kwlist, &n_obj,
+                                    &with_idx, &blocks, &seconds, &fs, &at))
     return NULL;
   const double own = dp_tlm_capture_fs (self->handle);
   if (seconds
@@ -144,6 +242,18 @@ MemoryCaptureObj_read_dict (PyObject *obj, PyObject *args, PyObject *kwds)
     {
       PyErr_SetString (PyExc_RuntimeError, "read_dict: no context");
       return NULL;
+    }
+
+  if (at)
+    {
+      if (n_raw != 0 || blocks != Py_None)
+        {
+          PyErr_SetString (PyExc_ValueError,
+                           "at: not with n or blocks: it takes the whole "
+                           "capture, with index or seconds for its axis");
+          return NULL;
+        }
+      return tlm_read_dict_at (self->handle, at, with_idx, rate);
     }
 
   const dp_tlm_rec_t *recs  = dp_tlm_capture_records (self->handle);

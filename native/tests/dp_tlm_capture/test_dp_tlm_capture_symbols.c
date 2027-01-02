@@ -36,5 +36,6 @@ const jm_any_fn jm_bound_symbols_dp_tlm_capture[] = {
     (jm_any_fn)dp_tlm_capture_fs,
     (jm_any_fn)dp_tlm_capture_load,
     (jm_any_fn)dp_tlm_capture_write_csv,
+    (jm_any_fn)dp_tlm_capture_at,
     (jm_any_fn)dp_tlm_capture_destroy,
 };

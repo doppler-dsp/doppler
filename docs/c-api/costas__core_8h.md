@@ -1107,7 +1107,7 @@ int dp_costas_set_telemetry (
 
 
 
-A record's `n` is the input sample whose arrival completed the symbol, whatever blocks the input came in: the probes are on the enable "&lt;prefix&gt;.symbol", numbered from the attach, and from a reset or a restored state on. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)). 
+A record's `n` is the input sample whose arrival completed the symbol, whatever blocks the input came in: the probes are on the enable "&lt;prefix&gt;.symbol", numbered from the attach, and from a reset or a restored state on. "&lt;prefix&gt;.locked" is a flag and is recorded when it changes, not at every symbol ([**dp\_tlm\_probe\_state()**](dp__tlm__core_8h.md#function-dp_tlm_probe_state)). Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)). 
 
 **Parameters:**
 
@@ -1133,9 +1133,11 @@ DP\_OK, or DP\_ERR\_INVALID when the prefix is longer than that or the probe tab
 ['car.e', 'car.freq', 'car.freq_rate', 'car.lock', 'car.locked', 'car.nco', 'car.order']
 >>> x = np.ones(64 * 100, dtype=np.complex64)
 >>> _ = c.steps(x)
->>> recs = tlm.read()   # seven records per dumped symbol
->>> len(recs) == 7 * 100
-True
+>>> recs = tlm.read_dict()   # of a value, one per dumped symbol
+>>> len(recs["car.e"]), len(recs["car.order"])
+(100, 100)
+>>> len(recs["car.locked"])   # of a flag, its first and each change
+2
 ```
  
 

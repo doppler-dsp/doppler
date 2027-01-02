@@ -159,9 +159,20 @@ typedef struct
   const uint64_t *place; /**< dp_tlm_event_block()'s, for the next block. */
   const uint64_t *map;   /**< The block's: each input's sample, in order;
                               NULL: at first + i.                         */
+  uint64_t due;  /**< dp_tlm_event_due()'s: no probe wants an event
+                      before this sample.                                 */
+  uint64_t step; /**< Input samples a multiple of which makes one due: 1,
+                      every event; UINT64_MAX, none; 0, to be worked out. */
+  int states;    /**< A probe on change reports on it: known with @c step. */
 } dp_tlm_enable_t;
 
-/** What a probe on a cadence keeps between multiples; owned by the context. */
+/** dp_tlm_probe_t.kind: a sampler's own probe, not an object's. */
+#define DP_TLM_KIND_SAMPLER 1
+/** dp_tlm_probe_t.kind: a state or a flag, dp_tlm_probe_state(). */
+#define DP_TLM_KIND_STATE 2
+
+/** What a probe keeps between records on a cadence, or on a change; owned by
+ *  the context. */
 typedef struct dp_tlm_window dp_tlm_window_t;
 
 /**
@@ -179,12 +190,17 @@ typedef struct
   uint32_t every;                 /**< What @c phase counts to: @c decim,
                                    *   or 1 if @c routed.               */
   uint16_t enable;                /**< Enable it reports on.            */
-  uint8_t  derived;               /**< A sampler's, not an object's.    */
+  uint8_t  kind;                  /**< 0: a value; or one of the two
+                                   *   below.                           */
   uint8_t  routed;                /**< Not a plain probe of the block: on
                                    *   an enable of its own, or on a
                                    *   cadence.                         */
   uint64_t emitted;               /**< Records written into the ring.   */
-  dp_tlm_window_t *window;        /**< Its cadence; NULL: by @c decim.  */
+  dp_tlm_window_t *window;        /**< Its sampler's; NULL: by
+                                   *   @c decim.                        */
+  uint64_t at;   /**< On next: the sample of the latest event.          */
+  uint64_t want; /**< And the first sample that it wants a value at; 0: at
+                  *   any.                                              */
 } dp_tlm_probe_t;
 
 /** Opaque lossless capture (dp_tlm_capture_core.h); see dp_tlm_set_now. */
@@ -352,6 +368,48 @@ int dp_tlm_probe_on (dp_tlm_t *t, const char *name, uint32_t decim,
                      int enable);
 
 /**
+ * @brief Registers a probe for a state or a flag: written when it changes.
+ *
+ * A lock flag reported once a code period is the same value for hours.  Such a
+ * probe is on the sampler `change` from the start: its first value is
+ * written, then each value that differs from the one before, on the sample of
+ * the event that changed it, and by dp_tlm_flush() the value it ends with.  No
+ * record therefore means "as before".
+ *
+ * It stays so at every rate: dp_tlm_set_cadence() for a prefix passes over it.
+ * Asked for by its full name it takes another sampler, or with
+ * dp_tlm_set_decim() every event; a cadence of 0 samples brings `change`
+ * back.
+ *
+ * @param t      Context.
+ * @param name   Probe name; shorter than ::DP_TLM_NAME_MAX.
+ * @param enable Enable from dp_tlm_enable(), or 0 for the block's.
+ * @return As dp_tlm_probe_on().
+ *
+ * @code
+ * #include <assert.h>
+ *
+ * dp_tlm_t *tlm = dp_tlm_create (1 << 10);
+ * int       id  = dp_tlm_probe_state (tlm, "rx.locked", 0);
+ * const int locked[] = { 0, 0, 1, 1, 1 };
+ * for (int k = 0; k < 5; k++)
+ *   {
+ *     dp_tlm_set_now (tlm, 100u * (uint64_t) k);
+ *     dp_tlm_emit (tlm, id, locked[k]);
+ *   }
+ * dp_tlm_flush (tlm);
+ *
+ * dp_tlm_rec_t r[5];
+ * assert (dp_tlm_read (tlm, 0, r, 5) == 3);
+ * assert (r[0].n == 0 && r[0].value == 0.0f);   // the first
+ * assert (r[1].n == 200 && r[1].value == 1.0f); // the change
+ * assert (r[2].n == 400 && r[2].value == 1.0f); // where it ended
+ * dp_tlm_destroy (tlm);
+ * @endcode
+ */
+int dp_tlm_probe_state (dp_tlm_t *t, const char *name, int enable);
+
+/**
  * @brief Builds a probe name `"<prefix>.<suffix>"` into a fixed buffer, or
  *        refuses if it would not fit.
  *
@@ -487,10 +545,13 @@ int dp_tlm_set_decim (dp_tlm_t *t, const char *name, uint32_t decim);
 /** Samplers of a cadence, one bit each; see dp_tlm_set_cadence(). */
 enum
 {
-  DP_TLM_LAST = 1, /**< The latest value: the probe is a register. */
-  DP_TLM_MIN  = 2, /**< The least value of the window.             */
-  DP_TLM_MAX  = 4, /**< The greatest value of the window.          */
-  DP_TLM_MEAN = 8  /**< The mean of the window's events.           */
+  DP_TLM_LAST   = 1,  /**< The latest value: the probe is a register.  */
+  DP_TLM_MIN    = 2,  /**< The least value of the window.              */
+  DP_TLM_MAX    = 4,  /**< The greatest value of the window.           */
+  DP_TLM_MEAN   = 8,  /**< The mean of the window's events.            */
+  DP_TLM_NEXT   = 16, /**< The first value at or after the multiple.   */
+  DP_TLM_CHANGE = 32 /**< Each value that differs from the one before, bit
+                         for bit. */
 };
 
 /**
@@ -511,6 +572,22 @@ enum
  *     over samples; it says nothing of a state, or of a phase that wraps.  A
  *     NaN makes the mean NaN; min and max pass over it.
  *
+ * Two more stand alone, and are not combined with any other:
+ *
+ *   - **next**: the first value at or after the multiple, recorded at the
+ *     multiple.  This is the cheap one: an object knows before an event that
+ *     nobody wants it (dp_tlm_event_due()) and works nothing out, where the
+ *     others need every event.  Rows are shared as with last.  Of several
+ *     multiples with no event between them, the latest has the record.
+ *   - **change**: each value that differs from the one before, on its own
+ *     event's sample; @p samples is then not used, and need only be >= 1.  The
+ *     first value is written, and dp_tlm_flush() writes the last.  A state or a
+ *     flag is on it from the start (dp_tlm_probe_state()), and a cadence set
+ *     by prefix leaves it there.  An object looks at its states for next to
+ *     nothing; any other probe on change needs every event, as last does.  A
+ *     change that finds the ring full is counted as dropped, and the probe
+ *     writes what it is at the next event that finds room, or at a flush.
+ *
  * A row is exact for a probe on an event its object places
  * (dp_tlm_probe_on()).  A probe on the block (dp_tlm_probe()) reports all it
  * has at the block's first sample, so its row holds the last value of a whole
@@ -528,15 +605,16 @@ enum
  *
  * Call it after the attach that registers the probes, from the thread that
  * steps them: any object's probes take one, and the object does not know.  It
- * lasts until dp_tlm_set_decim() or a @p samples of 0, also if the object is
- * attached again.  Setting one again replaces it and drops an open window.
+ * lasts until dp_tlm_set_decim() or a @p samples of 0, which puts a state back
+ * on change, also if the object is attached again.  Setting one again replaces
+ * it and drops an open window.
  *
  * @param t       Context.
  * @param name    A probe ("rx.code.e"), or a prefix ("rx.code", "rx") for
  *                every probe registered under it so far.
  * @param samples Input samples, >= 1; or 0 to go back to the decimation.
  * @param sampler One or more of "last", "min", "max" and "mean", with commas
- *                between: "min,max".  NULL is "last".
+ *                between: "min,max"; or "next"; or "change".  NULL is "last".
  * @return ::DP_OK, or ::DP_ERR_INVALID with nothing changed on NULL, a
  *         @p name no probe has or a sampler's own, an unknown @p sampler, or
  *         a sampler's name that does not fit or that an object's probe has.
@@ -554,6 +632,12 @@ enum
  * >>> tlm.set_cadence("agc.gain_db", 1000, "min,max")
  * >>> list(tlm.probe_names)
  * ['agc.gain_db', 'agc.gain_db.min', 'agc.gain_db.max']
+ * >>> tlm.set_cadence("agc.gain_db", 1000, "next")
+ * >>> for n in range(3000, 6000, 300):
+ * ...     tlm.set_now(n)
+ * ...     tlm.emit(pid, float(n))
+ * >>> [(int(r["n"]), float(r["value"])) for r in tlm.read()]
+ * [(3000, 3000.0), (4000, 4200.0), (5000, 5100.0)]
  * >>> tlm.set_cadence("typo", 1000)
  * Traceback (most recent call last):
  * ValueError: set_cadence failed (rc=-4)
@@ -568,10 +652,12 @@ int dp_tlm_set_cadence (dp_tlm_t *t, const char *name, uint64_t samples,
  *
  * @param t       Context; NULL returns 0.
  * @param id      Probe id.
- * @param sampler Receives one of ::DP_TLM_LAST, ::DP_TLM_MIN, ::DP_TLM_MAX
- *                and ::DP_TLM_MEAN, or 0; NULL to ignore.
- * @return Input samples; 0 for a probe that is not on a cadence, or that is
- *         on one without last and so writes nothing itself.
+ * @param sampler Receives one of ::DP_TLM_LAST, ::DP_TLM_NEXT, ::DP_TLM_MIN,
+ *                ::DP_TLM_MAX and ::DP_TLM_MEAN, or ::DP_TLM_CHANGE, or 0;
+ *                NULL to ignore.
+ * @return Input samples; 0 for a probe that is not on a cadence, as one on
+ *         change is not, or that is on one without last and so writes nothing
+ *         itself.
  */
 uint64_t dp_tlm_cadence (const dp_tlm_t *t, int id, uint32_t *sampler);
 
@@ -587,13 +673,18 @@ uint64_t dp_tlm_cadence (const dp_tlm_t *t, int id, uint32_t *sampler);
 int dp_tlm_name_under (const char *name, const char *prefix);
 
 /**
- * @brief Writes the windows that are complete but still open.
+ * @brief Writes the windows that are complete but still open, and the value
+ *        each state ends with.
  *
  * A probe on a cadence writes a window at the first event past it, so the
  * last one of a run is still open when the run ends.  This writes each whose
  * multiple the input has reached: a sample dp_tlm_set_now() has named, or one
  * taken since by the object that places the probe's event, or for a probe that
  * none does, by any.  A multiple still ahead stays open.
+ *
+ * A probe on change gets its present value once more, at the last sample any
+ * object is known to have taken, so that the records say how long it lasted.
+ * Nothing is written if its last record is there already.
  *
  * Closing a capture does it for you.  Call it yourself, between blocks and
  * from the thread that steps, before the last read of a bare ring.
@@ -1128,7 +1219,11 @@ dp_tlm_due_ (dp_tlm_t *t, int32_t id, float v, dp_tlm_rec_t *r)
         n = e->n;
       if (p->window)
         {
-          dp_tlm_sample_ (t, p, n, v);
+          /* Most reports of a probe on next end here. */
+          if (n < p->want && n >= p->at)
+            p->at = n;
+          else
+            dp_tlm_sample_ (t, p, n, v);
           return 0;
         }
       if (p->decim > 1 && e->number % p->decim != 0)
@@ -1383,8 +1478,282 @@ dp_tlm_event_take (dp_tlm_t *t, const dp_tlm_event_t *ev, size_t n)
 #endif
 }
 
+/**
+ * @brief Whether an event is wanted: the one question before a stretch of
+ *        work.
+ *
+ * An object asks before it works anything out for its probes.  While the
+ * answer is no it may leave the event's values unmade and its dp_tlm_events()
+ * uncalled, and while the index runs forward no record changes by it.  With
+ * one exception, which is the object's to keep: a state on change
+ * (dp_tlm_probe_state()) is never due by itself.  It reports such a value when
+ * it has changed, also when nothing is due.
+ *
+ * The answer is no only where every probe on the event is on `next`, or is a
+ * state on `change`, and `next`'s multiple lies past @p last.  So a probe
+ * thinned by decim or on any other sampler, and a value on `change`, makes
+ * every event due, as it needs each one.
+ *
+ * @param t    Context, not NULL.
+ * @param ev   The event, attached to it.
+ * @param last The furthest input sample the event can fall on in the stretch.
+ * @return Non-zero if a record could come of it.
+ *
+ * @code
+ * #include <assert.h>
+ *
+ * dp_tlm_t      *tlm = dp_tlm_create (1 << 10);
+ * dp_tlm_event_t up  = { 0 };
+ * int en = dp_tlm_event_attach (&up, tlm, DP_TLM_OWN, "agc", "update");
+ * int32_t g = dp_tlm_probe_on (tlm, "agc.gain_db", 1, en);
+ * dp_tlm_set_cadence (tlm, "agc", 1000, "next");
+ *
+ * int worked_out = 0;
+ * for (uint64_t n = 0; n < 3000; n += 100) // an update each 100 samples
+ *   {
+ *     dp_tlm_set_now (tlm, n);
+ *     if (!dp_tlm_event_due (tlm, &up, n + 99))
+ *       continue;
+ *     const size_t at  = 99;
+ *     const double v   = -3.0;
+ *     worked_out++;
+ *     dp_tlm_event_take (tlm, &up, 100);
+ *     dp_tlm_events (tlm, &up, &g, 1, &at, &v, 1);
+ *   }
+ * assert (worked_out == 3 && dp_tlm_avail (tlm) == 3);
+ * dp_tlm_destroy (tlm);
+ * @endcode
+ */
+JM_FORCEINLINE int
+dp_tlm_event_due (const dp_tlm_t *t, const dp_tlm_event_t *ev, uint64_t last)
+{
+  const dp_tlm_enable_t *e = &t->enables[ev->enable];
+  /* Before the latest event: the index went back, as in a recording that is
+     played again. */
+  return last >= e->due || last < e->n;
+}
+
+/**
+ * @brief dp_tlm_event_due() for the rows a kernel has left: whether anything
+ *        but a state can come of them.
+ *
+ * While the answer is no the rows need no conversion to what the probes
+ * report, and dp_tlm_events() reads none of their columns but those on change,
+ * so such a column has to be one that needs none.
+ *
+ * @param t  Context, not NULL.
+ * @param ev The event, attached to it; its block is taken.
+ * @param at The last row's sample of the block, as for dp_tlm_events().
+ * @return Non-zero if so; always, for an enable another object latches.
+ */
+JM_FORCEINLINE int
+dp_tlm_rows_due (const dp_tlm_t *t, const dp_tlm_event_t *ev, size_t at)
+{
+  const dp_tlm_enable_t *e = &t->enables[ev->enable];
+  return !ev->own
+         || dp_tlm_event_due (t, ev, e->map ? e->map[at] : e->first + at);
+}
+
+/**
+ * @brief Makes the next event due, whatever the cadence says.
+ *
+ * For an object whose event does not always carry the same probes, as one that
+ * has some only while it tracks: a probe that reports again has its first
+ * value to give, and nobody asked for it while it was silent.
+ *
+ * @param t  Context; NULL is a no-op.
+ * @param ev The event.
+ */
+JM_FORCEINLINE void
+dp_tlm_event_ask (dp_tlm_t *t, const dp_tlm_event_t *ev)
+{
+  if (t)
+    t->enables[ev->enable].due = 0;
+}
+
+/**
+ * @brief Counts events nobody wants, for an object that made no row of them.
+ *
+ * They are numbered as if they had been handed over, and the latest of them is
+ * where the event now stands, so dp_tlm_event_due() still sees an index that
+ * goes back.
+ *
+ * @param t  Context; NULL is a no-op.
+ * @param ev The event; only one of the object's own is counted.
+ * @param k  Events, at least 1.
+ * @param n  The input sample of the last of them.
+ */
+JM_FORCEINLINE void
+dp_tlm_event_pass (dp_tlm_t *t, const dp_tlm_event_t *ev, size_t k, uint64_t n)
+{
+#ifndef DP_TLM_DISABLE
+  if (!t || !ev->own)
+    return;
+  dp_tlm_enable_t *e = &t->enables[ev->enable];
+  e->events += k;
+  e->number = e->events - 1;
+  e->n      = n > e->n ? n : e->n;
+  if (e->seen != t->stamps || n >= e->next)
+    e->next = n + 1;
+  e->seen = t->stamps;
+#else
+  (void) t;
+  (void) ev;
+  (void) k;
+  (void) n;
+#endif
+}
+
 /** Events an object's kernel leaves rows for before it hands them over. */
 #define DP_TLM_ROWS 64
+
+/**
+ * @brief From which input of a block on an event is wanted: what a kernel
+ *        asks before a stretch, to leave rows unmade.
+ *
+ * dp_tlm_want() fills it and dp_tlm_wanted() reads it, once an event; what was
+ * left out is counted by dp_tlm_left() after the stretch.
+ */
+typedef struct
+{
+  size_t   from;  /**< The first input of the block whose event is wanted. */
+  size_t   rows;  /**< Rows to hand over at once. 1 where one settles what is
+                       wanted next: then ask again.                        */
+  unsigned flags; /**< The flags as last reported, bit i being probe i's.  */
+  size_t   left;  /**< Events left out.                                    */
+  size_t   last;  /**< The input of the last of them.                      */
+} dp_tlm_want_t;
+
+/**
+ * @brief Out-of-line body of dp_tlm_want().  Internal.
+ *
+ * @param t    Context.
+ * @param ev   The event, attached to it; its block is taken.
+ * @param at   The next input of the block.
+ * @param n    Inputs of the block.
+ * @param id   The event's flags.
+ * @param n_id Of them, at most 32.
+ * @param now  Their present values, bit i for the i-th of them.
+ * @return Where the next row is wanted.
+ */
+dp_tlm_want_t dp_tlm_want_ (const dp_tlm_t *t, const dp_tlm_event_t *ev,
+                            size_t at, size_t n, const int32_t *id,
+                            size_t n_id, unsigned now);
+
+/**
+ * @brief dp_tlm_event_due() for the rest of a block, as a place in it.
+ *
+ * A loop makes a row of an event only where dp_tlm_wanted() says so: from
+ * input @c from of the block on, or where one of its flags is not what was
+ * last reported.  The rows it makes go to dp_tlm_events() as before, and the
+ * records are those of a loop that made every row.
+ *
+ * @param t    Context; NULL wants nothing.
+ * @param ev   The event, attached to it; its block is taken.
+ * @param at   The next input of the block.
+ * @param n    Inputs of the block.
+ * @param id   The event's flags: states on change whose value is 0 or 1.
+ * @param n_id Of them, at most 32.
+ * @param now  Their present values, bit i for the i-th of them.
+ * @return Where the next row is wanted, for dp_tlm_wanted(). Its @c from is
+ *         @p n when no value is due in the block.
+ *
+ * @code
+ * #include <assert.h>
+ *
+ * dp_tlm_t      *tlm = dp_tlm_create (1 << 10);
+ * dp_tlm_event_t up  = { 0 };
+ * int en = dp_tlm_event_attach (&up, tlm, DP_TLM_OWN, "pll", "update");
+ * const int32_t id[] = { dp_tlm_probe_on (tlm, "pll.e", 1, en),
+ *                        dp_tlm_probe_state (tlm, "pll.locked", en) };
+ * dp_tlm_set_cadence (tlm, "pll.e", 1000, "next");
+ *
+ * size_t made = 0; // an update each 10 inputs; it locks on input 499
+ * dp_tlm_set_now (tlm, 0);
+ * dp_tlm_event_take (tlm, &up, 3000);
+ * dp_tlm_want_t w = dp_tlm_want (tlm, &up, 0, 3000, id + 1, 1, 0);
+ * for (size_t at = 9; at < 3000; at += 10)
+ *   {
+ *     const unsigned locked = at >= 499;
+ *     if (!dp_tlm_wanted (&w, at, locked))
+ *       continue;
+ *     const double row[] = { 0.5, locked };
+ *     made++;
+ *     dp_tlm_events (tlm, &up, id, 2, &at, row, 1);
+ *     dp_tlm_left (tlm, &up, &w);
+ *     w = dp_tlm_want (tlm, &up, at + 1, 3000, id + 1, 1, locked);
+ *   }
+ * dp_tlm_left (tlm, &up, &w);
+ * // pll.e on 9, 1009 and 2009; pll.locked on 9 and 499
+ * assert (made == 4 && dp_tlm_avail (tlm) == 5);
+ * dp_tlm_destroy (tlm);
+ * @endcode
+ */
+JM_FORCEINLINE dp_tlm_want_t
+dp_tlm_want (const dp_tlm_t *t, const dp_tlm_event_t *ev, size_t at, size_t n,
+             const int32_t *id, size_t n_id, unsigned now)
+{
+#ifndef DP_TLM_DISABLE
+  if (t)
+    return dp_tlm_want_ (t, ev, at, n, id, n_id, now);
+#endif
+  (void) t;
+  (void) ev;
+  (void) at;
+  (void) id;
+  (void) n_id;
+  {
+    dp_tlm_want_t w = { n, DP_TLM_ROWS, now, 0, 0 };
+    return w;
+  }
+}
+
+/**
+ * @brief Whether the event on input @p at of the block needs its row; if not
+ *        it is counted.
+ *
+ * @param w     dp_tlm_want()'s, for this stretch.
+ * @param at    The event's input.
+ * @param flags The object's flags after it, in dp_tlm_want()'s order.
+ * @return 1 when the row is wanted, 0 when it was counted as left out.
+ */
+JM_FORCEINLINE int
+dp_tlm_wanted (dp_tlm_want_t *w, size_t at, unsigned flags)
+{
+  if (at >= w->from || flags != w->flags)
+    return 1;
+  w->left++;
+  w->last = at;
+  return 0;
+}
+
+/**
+ * @brief Counts what a stretch left out (dp_tlm_event_pass()), after its rows
+ *        are handed over.
+ *
+ * @param t  Context; NULL is a no-op.
+ * @param ev The event.
+ * @param w  dp_tlm_want()'s, for that stretch; nothing is left in it.
+ */
+JM_FORCEINLINE void
+dp_tlm_left (dp_tlm_t *t, const dp_tlm_event_t *ev, dp_tlm_want_t *w)
+{
+  if (t && w->left)
+    {
+      const dp_tlm_enable_t *e = &t->enables[ev->enable];
+      dp_tlm_event_pass (t, ev, w->left,
+                         e->map ? e->map[w->last] : e->first + w->last);
+    }
+  w->left = 0;
+}
+
+/**
+ * @brief Has every state written again and every event due.  A capture does it
+ *        as it opens, so that it holds each state from its own start.
+ *
+ * @param t Context; NULL is a no-op.
+ */
+void dp_tlm_restate (dp_tlm_t *t);
 
 /**
  * @brief A block of events: each one's sample, and a row of its values.

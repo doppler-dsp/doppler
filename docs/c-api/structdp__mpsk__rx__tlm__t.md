@@ -37,6 +37,7 @@ _Telemetry attachment for the receiver's own seven probes._ [More...](#detailed-
 | Type | Name |
 | ---: | :--- |
 |  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**ctx**](#variable-ctx)  <br> |
+|  int32\_t | [**id\_block**](#variable-id_block)  <br> |
 |  int32\_t | [**id\_e**](#variable-id_e)  <br> |
 |  int32\_t | [**id\_freq**](#variable-id_freq)  <br> |
 |  int32\_t | [**id\_lock**](#variable-id_lock)  <br> |
@@ -111,6 +112,23 @@ dp_tlm_t* dp_mpsk_rx_tlm_t::ctx;
 
 NULL = detached 
  
+
+
+        
+
+<hr>
+
+
+
+### variable id\_block 
+
+```C++
+int32_t dp_mpsk_rx_tlm_t::id_block[4];
+```
+
+
+
+A composer's own probes on the symbol, -1 without one: the carrier lock's flag, its ratio, and that ratio's two sums. It registers them after the attach. 
 
 
         

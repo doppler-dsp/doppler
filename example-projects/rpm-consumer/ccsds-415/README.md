@@ -105,7 +105,8 @@ against the true one, the symbols it recovers, and how strong the signal is.
 
 `make run` writes none. `--telemetry` writes ten rows a second,
 `--telemetry-rate R` another number of them, and `--telemetry-rate full` every
-reading, which is what the plots need.
+reading, which is what the plots need. A state or a flag is written when it
+changes, at any rate.
 
 ## Compilers
 

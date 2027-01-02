@@ -22,11 +22,13 @@ from __future__ import annotations
 
 import gc
 import random
+import re
 import socket
 import subprocess
 import sys
 import threading
 import time
+import warnings
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -34,6 +36,7 @@ import pytest
 
 import doppler.stream
 from doppler.stream import (
+    CF32,
     CF64,
     CI32,
     TLM16,
@@ -1390,7 +1393,7 @@ def test_a_close_that_gives_up_warns_and_lets_python_end(how):
         if said:
             break
     assert said.startswith("RuntimeWarning"), "no close gave up"
-    assert "did not close in 1 s" in said
+    assert "has not confirmed everything" in said
 
 
 def test_a_closed_socket_refuses_every_call():
@@ -1449,6 +1452,247 @@ def test_a_refused_send_leaves_no_timestamp_behind(refused, error):
     finally:
         pub.close()
         sub.close()
+
+
+def test_close_waits_with_pythons_lock_released():
+    """Another Python thread runs while a close waits for the server."""
+    relay = Relay()
+    pub = Publisher(f"nats://127.0.0.1:{relay.port}/waits", CF64)
+    relay.stall()
+    pub.send(np.ones(4, dtype=np.complex128))
+    ticks, over = [], threading.Event()
+
+    def tick():
+        while not over.wait(0.01):
+            ticks.append(time.monotonic())
+
+    other = threading.Thread(target=tick)
+    other.start()
+    began = time.monotonic()
+    with pytest.warns(RuntimeWarning, match="has not confirmed everything"):
+        pub.close()
+    ended = time.monotonic()
+    over.set()
+    other.join()
+    relay.stalled.clear()
+    assert ended - began > 0.5
+    # 100 at most; a lock that is held leaves the ones at the two ends.
+    assert sum(began < t < ended for t in ticks) > 10
+
+
+def _slow_server() -> int:
+    """The port of a server that reads 125 kB a second and answers in turn,
+    as one at the far end of a slow link does. One connection."""
+    server = socket.create_server(("127.0.0.1", 0))
+    server.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8192)
+
+    def serve():
+        conn, _ = server.accept()
+        info = '{"server_id":"x","version":"2.10.0","proto":1,"headers":true,'
+        conn.sendall(f'INFO {info}"max_payload":1048576}}\r\n'.encode())
+        tail = b""
+        try:
+            while data := conn.recv(4096):
+                # The frames here are zeros: a PING is only ever a question.
+                seen = tail + data
+                conn.sendall(b"PONG\r\n" * seen.count(b"PING\r\n"))
+                tail = seen[seen.rfind(b"\n") + 1 :][-5:]
+                time.sleep(len(data) / 125e3)
+        except OSError:
+            pass
+        server.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    return server.getsockname()[1]
+
+
+def _ends_with(error, on_top=None) -> float:
+    """Seconds that leaving a `with` takes, 500 kB behind on a slow link, when
+    `error` ends its body, or `on_top` raised while handling that."""
+    x = np.zeros(4096, dtype=np.complex64)
+    with (
+        pytest.raises(on_top or error),
+        Publisher(f"nats://127.0.0.1:{_slow_server()}/slow", CF32) as pub,
+    ):
+        for _ in range(16):
+            pub.send(x)
+        began = time.monotonic()
+        try:
+            raise error
+        except error:
+            if on_top:
+                raise on_top from None
+            raise
+    return time.monotonic() - began
+
+
+@pytest.mark.parametrize("on_top", [None, SystemExit])
+def test_ctrl_c_in_python_code_gives_close_one_second(on_top):
+    """The press is an exception there, and no flag says that there was one."""
+    with pytest.warns(RuntimeWarning, match="has not confirmed everything"):
+        assert _ends_with(KeyboardInterrupt, on_top) < 2.0
+
+
+@pytest.mark.skipif(
+    sys.platform == "darwin",
+    reason="a socket takes 340 kB at once there, whatever its buffer is set "
+    "to, and close() cannot see them move",
+)
+def test_another_exception_leaves_close_its_time():
+    """The control of the test above: this close goes on while data moves."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert _ends_with(ZeroDivisionError) > 2.0
+
+
+@pytest.mark.parametrize(
+    "closed_by",
+    [
+        "pass",
+        "atexit.register(pub.close)",
+        "f = weakref.finalize(held := type('Held', (), {})(), pub.close)",
+    ],
+    ids=["python", "atexit", "weakref.finalize"],
+)
+def test_ctrl_c_that_nobody_catches_gives_close_one_second(closed_by):
+    """With no `with`, the socket closes as the interpreter ends: by itself,
+    or before that by what the program has registered for it."""
+    script = f"""
+import atexit, weakref
+import numpy as np
+from doppler.stream import CF32, Publisher
+pub = Publisher("nats://127.0.0.1:{_slow_server()}/slow", CF32)
+for _ in range(16):
+    pub.send(np.zeros(4096, dtype=np.complex64))
+{closed_by}
+print("sent", flush=True)
+raise KeyboardInterrupt
+"""
+    with subprocess.Popen(
+        [sys.executable, "-c", script],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    ) as child:
+        assert child.stdout.readline() == "sent\n"
+        began = time.monotonic()
+        errors = child.communicate(timeout=30)[1]
+    assert time.monotonic() - began < 2.5
+    assert "has not confirmed everything" in errors
+    assert "KeyboardInterrupt" in errors
+
+
+@pytest.mark.skipif(
+    sys.platform == "darwin",
+    reason="a socket takes 340 kB at once there, whatever its buffer is set "
+    "to, and close() cannot see them move",
+)
+@pytest.mark.parametrize("how", ["absent", "refuses"])
+def test_python_without_its_private_exit_list(how):
+    """`threading._register_atexit` may go. Then the import says nothing, and
+    a close through `atexit` cannot see the press: it waits while data moves,
+    and all of it arrives."""
+    script = f"""
+import atexit, threading
+import numpy as np
+kept = threading._register_atexit
+def refuse(*_):
+    raise RuntimeError("no more of these")
+if {how == "absent"}:
+    del threading._register_atexit
+else:
+    threading._register_atexit = refuse
+from doppler.stream import CF32, Publisher
+threading._register_atexit = kept
+pub = Publisher("nats://127.0.0.1:{_slow_server()}/slow", CF32)
+for _ in range(16):
+    pub.send(np.zeros(4096, dtype=np.complex64))
+atexit.register(pub.close)
+print("sent", flush=True)
+raise KeyboardInterrupt
+"""
+    done = subprocess.run(
+        [sys.executable, "-W", "always", "-c", script],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert done.stdout == "sent\n", done.stderr
+    assert done.stderr.rstrip().endswith("KeyboardInterrupt"), done.stderr
+    assert "has not confirmed everything" not in done.stderr
+
+
+_PRESSED_AGAIN = """
+import asyncio, os, signal, sys, threading, time
+import numpy as np
+from doppler.stream import CF32, Publisher
+port, how = sys.argv[1:]
+pub = Publisher(f"nats://127.0.0.1:{port}/slow", CF32)
+def press(after):
+    time.sleep(after)
+    print("pressed", time.time(), flush=True)
+    os.kill(os.getpid(), signal.SIGINT)
+def presses():
+    press(0.3)
+    press(1.5)
+    if how == "a joined worker":
+        press(0.5)
+for _ in range(16):  # 500 kB, at 125 kB a second
+    pub.send(np.zeros(4096, dtype=np.complex64))
+threading.Thread(target=presses, daemon=True).start()
+if how == "asyncio":
+    async def main():
+        with pub:
+            await asyncio.sleep(60)
+    asyncio.run(main())
+elif how == "sys.exit":
+    signal.signal(signal.SIGINT, lambda *_: sys.exit(3))
+    with pub:
+        time.sleep(60)
+else:
+    gone = threading.Event()
+    def work():
+        gone.wait()
+        pub.close()
+    worker = threading.Thread(target=work)
+    worker.start()
+    try:
+        time.sleep(60)
+    finally:
+        gone.set()
+        if how == "a joined worker":
+            worker.join()
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="it sends a SIGINT")
+@pytest.mark.parametrize(
+    ("how", "presses"),
+    [
+        # Before 3.11 it is a KeyboardInterrupt there as well.
+        ("asyncio", [2 if sys.version_info >= (3, 11) else 1]),
+        ("sys.exit", [2]),
+        ("a worker", [2]),
+        ("a joined worker", [2, 3]),  # 3.9 and 3.14
+    ],
+)
+def test_another_press_ends_a_close_that_cannot_see_the_first(how, presses):
+    """What the guide says of these. The first press leads to the close, which
+    goes on while data moves; where it is seen after all, the program ends
+    before the second, and the guide is out of date. A `join()` can take one
+    of its own: a newer Python waits for the thread again as it ends."""
+    child = subprocess.run(
+        [sys.executable, "-c", _PRESSED_AGAIN, str(_slow_server()), how],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    ended = time.time()
+    pressed = re.findall(r"^pressed (\S+)$", child.stdout, re.M)
+    assert len(pressed) in presses, child.stdout + child.stderr
+    # One press leaves the close its second.
+    limit = 1.0 if len(pressed) > 1 else 2.0
+    assert ended - float(pressed[-1]) < limit, child.stderr
 
 
 def test_close_during_sends_on_another_thread():

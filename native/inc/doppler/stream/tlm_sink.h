@@ -95,14 +95,15 @@ extern "C"
   /**
    * @brief Close the sink and destroy the publisher.
    *
-   * If the server has stopped reading, this gives up after 1 s, as
-   * dp_pub_destroy() does, and does not report it: records the stream had
-   * taken and not yet sent may be lost, and dp_tlm_sink_lost() does not
-   * count them.
+   * Waits until the server has every record sent, for as long as data is
+   * moving, as dp_ctx_release() does.
    *
    * @param sink May be NULL.
+   * @return DP_OK, or @ref DP_ERR_TIMEOUT or @ref DP_ERR_INTERRUPTED when
+   *         the last records may be lost: dp_tlm_sink_lost() does not count
+   *         those. The sink is freed either way.
    */
-  void dp_tlm_sink_close (dp_tlm_sink_t *sink);
+  int dp_tlm_sink_close (dp_tlm_sink_t *sink);
 
 #ifdef __cplusplus
 }

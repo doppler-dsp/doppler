@@ -71,12 +71,13 @@ typedef struct
   atomic_int  gone;    /* the client's connection has ended */
   atomic_int  drop;    /* close both connections, once */
   atomic_int  hold;    /* keep back what the server says */
+  atomic_int  slow;    /* microseconds a KiB from the client takes */
   atomic_int  stop;
   dp_thread_t thread;
 } relay_t;
 
 static int
-relay_pass (int from, int to)
+relay_pass (int from, int to, int us_per_kib)
 {
   char    buf[16384];
   ssize_t n = recv (from, buf, sizeof buf, 0);
@@ -89,6 +90,8 @@ relay_pass (int from, int to)
         return 0;
       at += w;
     }
+  if (us_per_kib)
+    dp_thread_sleep_us ((unsigned)(n * us_per_kib / 1024));
   return 1;
 }
 
@@ -121,9 +124,9 @@ DP_THREAD_FN (relay_main, arg)
           atomic_store (&r->parked, stalled);
           const int n = poll (p, 2, 20);
           if (n > 0 && p[0].revents)
-            open = relay_pass (broker, client);
+            open = relay_pass (broker, client, 0);
           if (n > 0 && open && p[1].revents)
-            open = relay_pass (client, broker);
+            open = relay_pass (client, broker, atomic_load (&r->slow));
         }
       if (open && atomic_exchange (&r->drop, 0))
         open = 0;
@@ -152,6 +155,7 @@ relay_start (relay_t *r)
   atomic_init (&r->gone, 0);
   atomic_init (&r->drop, 0);
   atomic_init (&r->hold, 0);
+  atomic_init (&r->slow, 0);
   atomic_init (&r->stop, 0);
   r->listener           = socket (AF_INET, SOCK_STREAM, 0);
   struct sockaddr_in at = { 0 };
@@ -271,12 +275,14 @@ typedef struct
   dp_pub_t  *ctx;
   int        rc;
   atomic_int ended;
+  int        drains; /* a drain it is, not the destroy */
 } destroy_t;
 
 DP_THREAD_FN (destroy_main, arg)
 {
   destroy_t *d = (destroy_t *)arg;
-  d->rc        = dp_pub_destroy (d->ctx);
+  d->rc
+      = d->drains ? dp_stream_drain (d->ctx, 10000) : dp_pub_destroy (d->ctx);
   atomic_store (&d->ended, 1);
   DP_THREAD_RETURN;
 }
@@ -289,7 +295,7 @@ static int
 destroy_when_full (relay_t *r, work_t *w, dp_pub_t *ctx, int want_blocked)
 {
   dp_thread_t worker, closer;
-  destroy_t   d = { ctx, DP_ERR_INVALID, 0 };
+  destroy_t   d = { ctx, DP_ERR_INVALID, 0, 0 };
   atomic_init (&w->done, 0);
   atomic_init (&w->ended, 0);
   relay_stall (r);
@@ -679,6 +685,178 @@ stop_pending_case (void)
   DP_CHECK_MSG (first >= 1000, "the last frames get a second");
   DP_CHECK_MSG (first + rest < 2500, "and the program ends");
   dp_resume ();
+  relay_stop (&r);
+  return 0;
+}
+
+typedef enum
+{
+  ARRIVES,  /* the link is slow: the close waits for all of it */
+  STOPPED,  /* ... and a stop ends that wait                   */
+  PENDING,  /* ... and a stop was there before it              */
+  BROKEN,   /* ... and breaks while it waits                   */
+  BEFORE,   /* ... or has broken and come back before it       */
+  FLUSHED,  /* ... and a flush after that is the first to ask  */
+  IDLE,     /* it broke with nothing on its way, then a send   */
+  DRAINED,  /* ... and breaks while a drain waits              */
+  SILENT,   /* the server stops reading                        */
+  CONFIRMED /* ... after a flush: nothing is left to ask for   */
+} closing_t;
+
+/* A Pub that sends and closes, with no flush or drain in between: what it sent
+   arrives, for as long as that takes, or the close says that it may not have.
+
+   Sabotage: nats_close() that does not ask, that counts from its beginning,
+   that takes a growing backlog for a moving one, that does not look at the
+   stop, asks with nothing sent, or overlooks a break; a drain that only waits
+   for the connection to close; a flush that takes the answer after a break for
+   one to what was sent before it, or that counts a break with nothing sent. */
+static int
+closing_case (closing_t how)
+{
+  static float _Complex x[SAMPLES];
+  relay_t r;
+  DP_REQUIRE (relay_start (&r) == 0);
+  const char *ep  = dp_nats_endpoint ("closing");
+  dp_sub_t   *sub = dp_sub_create (ep);
+  dp_pub_t   *pub = dp_pub_create (relay_endpoint (&r, ep), DP_CF32);
+  DP_REQUIRE (sub != NULL && pub != NULL);
+  dp_nats_settle ();
+  const int n    = 6; /* 96 KiB: 2.9 s at 30 ms a KiB */
+  const int fast = how == SILENT || how == CONFIRMED || how == IDLE;
+  atomic_store (&r.slow, fast ? 0 : 30000);
+  if (how == SILENT)
+    relay_stall (&r);
+  if (how == IDLE)
+    {
+      DP_CHECK (dp_pub_send_cf32 (pub, x, SAMPLES, 1.0, 0.0) == DP_OK);
+      DP_CHECK (dp_pub_flush (pub, 5000) == DP_OK);
+      atomic_store (&r.drop, 1);
+      dp_thread_sleep_us (1000000);
+    }
+  int sent = 0;
+  /* Two fit the socket, so that nats.c itself has nothing left to write. */
+  for (int i = 0; i < (how == SILENT || how == DRAINED ? 2 : n); i++)
+    sent += dp_pub_send_cf32 (pub, x, SAMPLES, 1.0, 0.0) == DP_OK;
+  if (how == CONFIRMED)
+    {
+      DP_CHECK (dp_pub_flush (pub, 5000) == DP_OK);
+      relay_stall (&r);
+    }
+  if (how == BEFORE || how == FLUSHED)
+    {
+      atomic_store (&r.drop, 1);
+      dp_thread_sleep_us (1000000); /* it is back in 0.1 to 0.2 s */
+    }
+  if (how == FLUSHED)
+    DP_CHECK (dp_pub_flush (pub, 5000) == DP_ERR_SEND);
+  if (how == IDLE)
+    DP_CHECK (dp_pub_flush (pub, 5000) == DP_OK);
+  if (how == PENDING)
+    dp_interrupt ();
+  destroy_t      d  = { pub, DP_ERR_INVALID, 0, how == DRAINED };
+  const uint64_t t0 = dp_mono_ns ();
+  dp_thread_t    closer;
+  DP_REQUIRE (dp_thread_create (&closer, destroy_main, &d) == 0);
+  dp_thread_sleep_us (300000);
+  if (how == STOPPED)
+    dp_interrupt ();
+  if (how == BROKEN || how == DRAINED)
+    atomic_store (&r.drop, 1);
+  dp_thread_join (closer);
+  const int ms = (int)((dp_mono_ns () - t0) / 1000000u);
+  dp_resume ();
+  atomic_store (&r.stalled, 0);
+
+  int         came = 0;
+  dp_msg_t   *m    = NULL;
+  dp_header_t h;
+  dp_sub_set_timeout (sub, 500);
+  while (dp_sub_recv (sub, &m, &h) == DP_OK)
+    {
+      came++;
+      dp_msg_free (m);
+    }
+  printf ("   %d sent, closed after %d ms: %s; %d arrived\n", sent, ms,
+          dp_strerror (d.rc), came);
+  switch (how)
+    {
+    case ARRIVES:
+      DP_CHECK_MSG (ms > 1000, "the link was slower than the limit");
+      DP_CHECK (d.rc == DP_OK && came == n);
+      break;
+    case STOPPED:
+      DP_CHECK (d.rc == DP_ERR_INTERRUPTED && ms < 1000);
+      break;
+    case PENDING: /* one second for the whole connection */
+      DP_CHECK (d.rc == DP_ERR_TIMEOUT && ms < 1500);
+      break;
+    case BROKEN:
+    case BEFORE:
+    case SILENT:
+      DP_CHECK (d.rc == DP_ERR_TIMEOUT && ms < DESTROY_LIMIT_MS);
+      break;
+    case DRAINED:
+      DP_CHECK (d.rc != DP_OK);
+      (void)dp_pub_destroy (pub);
+      break;
+    case FLUSHED: /* it has been said, and nothing was sent since */
+      DP_CHECK (d.rc == DP_OK && came < n);
+      break;
+    case IDLE:
+      DP_CHECK (d.rc == DP_OK && came == n + 1);
+      break;
+    case CONFIRMED:
+      DP_CHECK (d.rc == DP_OK && came == n);
+      break;
+    }
+  dp_sub_destroy (sub);
+  relay_stop (&r);
+  return 0;
+}
+
+/* Closed while another thread sends over a slow link, as fast as it can. The
+   close returns at once, that thread's send ends, and it, the last to let go,
+   waits for what had been sent: no more is added, and all of it arrives. */
+static int
+busy_case (void)
+{
+  relay_t r;
+  DP_REQUIRE (relay_start (&r) == 0);
+  const char *ep  = dp_nats_endpoint ("busy");
+  dp_sub_t   *sub = dp_sub_create (ep);
+  dp_pub_t   *pub = dp_pub_create (relay_endpoint (&r, ep), DP_CF32);
+  DP_REQUIRE (sub != NULL && pub != NULL);
+  dp_nats_settle ();
+  atomic_store (&r.slow, 1000); /* 16 ms a frame, which it sends in 2 */
+  work_t w = { .pub = pub, .n = 1000000 };
+  DP_REQUIRE (dp_ctx_retain (pub) == DP_OK);
+  dp_thread_t worker;
+  DP_REQUIRE (dp_thread_create (&worker, work_main, &w) == 0);
+  dp_thread_sleep_us (300000);
+  const int      sent = atomic_load (&w.done);
+  const uint64_t t0   = dp_mono_ns ();
+  const int      rc   = dp_pub_destroy (pub);
+  const int      ms   = (int)((dp_mono_ns () - t0) / 1000000u);
+  dp_thread_join (worker);
+  const int   all  = (int)((dp_mono_ns () - t0) / 1000000u);
+  int         came = 0;
+  dp_msg_t   *m    = NULL;
+  dp_header_t h;
+  dp_sub_set_timeout (sub, 500);
+  while (dp_sub_recv (sub, &m, &h) == DP_OK)
+    {
+      came++;
+      dp_msg_free (m);
+    }
+  const int done = atomic_load (&w.done);
+  printf ("   %d sent, closed in %d ms: %s; %d sent in all, the sender ended "
+          "after %d ms: %s; %d arrived\n",
+          sent, ms, dp_strerror (rc), done, all, dp_strerror (w.rc), came);
+  DP_CHECK (rc == DP_OK && ms < 1000);
+  DP_CHECK (w.rc == DP_ERR_CLOSED && done <= sent + 2);
+  DP_CHECK_MSG (came >= done, "what was sent arrived");
+  dp_sub_destroy (sub);
   relay_stop (&r);
   return 0;
 }
@@ -1279,6 +1457,10 @@ main (int argc, char **argv)
   printf ("-- a destroy under a receive and a send, without the server\n");
   for (int k = 0; k < 4; k++)
     (void)closed_under_case (k & 1, k >> 1);
+  printf ("\n-- PUB: a close sees to what was sent --\n");
+  for (int k = ARRIVES; k <= CONFIRMED; k++)
+    (void)closing_case ((closing_t)k);
+  (void)busy_case ();
 #ifdef DP_TEST_WRAPS
   printf ("\n-- PUB: destroyed when no thread can be started --\n");
   (void)no_thread_case ();

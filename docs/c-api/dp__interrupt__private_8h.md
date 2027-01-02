@@ -10,6 +10,8 @@
 
 _How a host language joins doppler's waits. INTERNAL._ [More...](#detailed-description)
 
+* `#include "doppler/dp_interrupt_guard/dp_interrupt_guard_procglobal.h"`
+* `#include <stdatomic.h>`
 
 
 
@@ -25,6 +27,11 @@ _How a host language joins doppler's waits. INTERNAL._ [More...](#detailed-descr
 
 
 
+## Classes
+
+| Type | Name |
+| ---: | :--- |
+| struct | [**dp\_interrupt\_shared\_t**](structdp__interrupt__shared__t.md) <br>_The state one process shares: the flag, the wait slice, the host._  |
 
 
 ## Public Types
@@ -62,6 +69,11 @@ _How a host language joins doppler's waits. INTERNAL._ [More...](#detailed-descr
 |  void | [**dp\_interrupt\_set\_host**](#function-dp_interrupt_set_host) ([**dp\_interrupt\_host\_fn**](dp__interrupt__private_8h.md#typedef-dp_interrupt_host_fn) fn) <br>_Install the host's question. Call it at import, before any wait can run._  |
 
 
+## Public Static Functions
+
+| Type | Name |
+| ---: | :--- |
+|  int | [**dp\_interrupt\_unwinding**](#function-dp_interrupt_unwinding) (void) <br>_Whether the host is on its way out because of a stop._  |
 
 
 
@@ -108,7 +120,8 @@ enum dp_interrupt_ask_t {
     DP_INTERRUPT_WAITING,
     DP_INTERRUPT_SPINNING,
     DP_INTERRUPT_SIGNALLED,
-    DP_INTERRUPT_RAISED
+    DP_INTERRUPT_RAISED,
+    DP_INTERRUPT_UNWINDING
 };
 ```
 
@@ -220,6 +233,41 @@ void dp_interrupt_set_host (
 
 
 * `fn` The question, or NULL for none. 
+
+
+
+
+        
+
+<hr>
+## Public Static Functions Documentation
+
+
+
+
+### function dp\_interrupt\_unwinding 
+
+_Whether the host is on its way out because of a stop._ 
+```C++
+static inline int dp_interrupt_unwinding (
+    void
+) 
+```
+
+
+
+For a close. Ctrl+C in Python code sets no flag here: it is an exception, and this call is part of the cleaning up that follows.
+
+
+Inline, and it asks through [**dp\_interrupt\_guard\_state\_ptr()**](dp__interrupt__guard__procglobal_8h.md#function-dp_interrupt_guard_state_ptr): the stream library is a library of its own, and libdoppler exports public names only.
+
+
+
+
+**Returns:**
+
+1 if so; 0 if not, which is always so in a C program. 
+
 
 
 

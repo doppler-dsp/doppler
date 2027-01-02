@@ -319,13 +319,15 @@ __wrap_natsConnection_FlushTimeout (natsConnection *nc, int64_t timeout)
   return __real_natsConnection_FlushTimeout (nc, timeout);
 }
 
-natsStatus __real_natsConnection_Drain (natsConnection *nc);
-natsStatus __wrap_natsConnection_Drain (natsConnection *nc);
+natsStatus __real_natsConnection_DrainTimeout (natsConnection *nc,
+                                               int64_t         timeout);
+natsStatus __wrap_natsConnection_DrainTimeout (natsConnection *nc,
+                                               int64_t         timeout);
 natsStatus
-__wrap_natsConnection_Drain (natsConnection *nc)
+__wrap_natsConnection_DrainTimeout (natsConnection *nc, int64_t timeout)
 {
   hold_here ();
-  return __real_natsConnection_Drain (nc);
+  return __real_natsConnection_DrainTimeout (nc, timeout);
 }
 
 /* A Subscriber and a Replier wait here: say that one has begun to. */

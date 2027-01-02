@@ -26,6 +26,16 @@ class Relay:
 
     Its segments and window are small, so a few frames fill the socket.
 
+    Parameters
+    ----------
+    rate : float, optional
+        Bytes a second it reads from its client, as a slow link does. Its
+        segments are of the usual size then, and the client's socket holds a
+        megabyte or more. As fast as it can by default.
+    rest : tuple of (int, float), optional
+        After so many bytes, read nothing for so many seconds, once: a link
+        that loses packets is as quiet, for TCP doubles its wait each time.
+
     Attributes
     ----------
     port : int
@@ -35,10 +45,17 @@ class Relay:
         client connects and the client's greeting is never answered.
     """
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        rate: float | None = None,
+        rest: tuple[int, float] | None = None,
+    ) -> None:
+        self.rate = rate
+        self.rest = rest
         self.listener = socket.socket()
         self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
-        if sys.platform != "win32":  # it sizes segments by itself
+        # Windows sizes segments by itself.
+        if rate is None and sys.platform != "win32":
             self.listener.setsockopt(
                 socket.IPPROTO_TCP, socket.TCP_MAXSEG, 512
             )
@@ -62,6 +79,7 @@ class Relay:
                     client.sendall(data)
 
         threading.Thread(target=back, daemon=True).start()
+        passed = 0
         while True:
             if self.stalled.is_set():
                 self.parked.set()
@@ -74,6 +92,12 @@ class Relay:
                 if not data:
                     break
                 broker.sendall(data)
+                passed += len(data)
+                if self.rate:
+                    time.sleep(len(data) / self.rate)
+                if self.rest and passed > self.rest[0]:
+                    time.sleep(self.rest[1])
+                    self.rest = None
         broker.close()
 
     def left(self) -> bool:

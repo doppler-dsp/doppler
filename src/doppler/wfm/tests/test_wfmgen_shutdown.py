@@ -42,7 +42,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from doppler.stream import Subscriber
 from doppler.tests._platform import WINDOWS, close_window, ctrl_c, own_console
+from doppler.tests._relay import Relay
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
@@ -248,6 +250,33 @@ def test_continuous_nats_run_stops_cleanly() -> None:
     finally:
         if proc.poll() is None:
             _kill(proc)
+
+
+@pytest.mark.parametrize("quiet", [0.5, 2.0])
+def test_a_link_that_is_quiet_near_the_end_gets_it_all(quiet) -> None:
+    """Shorter than the 5 s a drain has, longer than the 1 s of a close."""
+    _require_binary()
+    if not _broker_reachable():
+        pytest.skip("no NATS broker on 127.0.0.1:4222")
+    where = f"/quiet{time.time_ns()}"
+    relay = Relay(rest=(80_000, quiet))
+    with Subscriber(f"nats://127.0.0.1:4222{where}") as sub:
+        command = [str(WFMGEN), "--count", "20000", "--output"]
+        began = time.monotonic()
+        done = subprocess.run(
+            [*command, f"nats://127.0.0.1:{relay.port}{where}"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        took = time.monotonic() - began
+        came = 0
+        with pytest.raises(EOFError):
+            while True:
+                came += len(sub.recv(timeout_ms=2000)[0])
+    assert (done.returncode, done.stderr) == (0, "")
+    assert came == 20_000
+    assert took > quiet, "the link was never quiet"
 
 
 _STARTED_AT: dict[int, float] = {}

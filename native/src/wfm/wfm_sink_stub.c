@@ -72,10 +72,11 @@ dp_wfm_stream_sink_drain (dp_wfm_stream_sink_t *sink, int timeout_ms)
   return DP_OK;
 }
 
-WFM_STUB void
+WFM_STUB int
 dp_wfm_stream_sink_close (dp_wfm_stream_sink_t *sink)
 {
   (void)sink;
+  return DP_OK;
 }
 
 WFM_STUB void

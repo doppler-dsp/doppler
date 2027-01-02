@@ -1174,12 +1174,10 @@ emit_to_stream (const emit_ctx_t *e)
       rc = 1;
     }
 
-  /* Say the stream has ended BEFORE draining. The order matters: a drain
-     cannot be reversed and refuses sends once it reaches its
-     publish-flushing phase, so an EOS issued after one may simply not go.
-     Without this a subscriber has only silence to go on, and silence is
-     exactly what it cannot interpret -- so a refused end is reported and
-     fails the exit like a refused block (#2011). */
+  /* Say the stream has ended before closing it. Without this a subscriber has
+     only silence to go on, and silence is exactly what it cannot interpret --
+     so a refused end is reported and fails the exit like a refused block
+     (#2011). */
   int erc = dp_wfm_stream_sink_send_eos (sink);
   if (erc != DP_OK)
     {
@@ -1190,22 +1188,23 @@ emit_to_stream (const emit_ctx_t *e)
       rc = 1;
     }
 
-  /* Drain BEFORE close, on every exit -- interrupted or finished. A send
-     returns once the client has the block, not once the server does, so
-     closing without this leaves the tail to the client's own best-effort
-     flush: 500 ms, no failure report, silently dropped beyond that. The
-     budget is reported rather than swallowed, because "wfmgen exited 0" has
-     to mean the samples arrived. */
-  int drc = dp_wfm_stream_sink_drain (sink, 0);
-  if (drc != DP_OK)
+  /* A send returns once the client has the block, not once the server does.
+     The drain waits for that, on every exit -- interrupted or finished -- and
+     lets the link be quiet for 5 s. A link that is only slow may need longer:
+     the close goes on for as long as data is moving. The answer is reported,
+     because "wfmgen exited 0" has to mean the samples arrived. */
+  const int drc = dp_wfm_stream_sink_drain (sink, 0);
+  int       crc = dp_wfm_stream_sink_close (sink);
+  if (drc != DP_OK && drc != DP_ERR_TIMEOUT)
+    crc = drc;
+  if (crc != DP_OK)
     {
       (void)fprintf (stderr,
-                     "wfmgen: stream did not drain (error %d) -- the tail "
-                     "may not have reached the server\n",
-                     drc);
+                     "wfmgen: the server has not confirmed the whole stream "
+                     "(error %d) -- its tail may be lost\n",
+                     crc);
       rc = 1;
     }
-  dp_wfm_stream_sink_close (sink);
   return rc ? 1 : 0;
 }
 

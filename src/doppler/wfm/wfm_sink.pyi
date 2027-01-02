@@ -87,14 +87,12 @@ class StreamSink:
         """Let everything already sent reach the server, then stop.
 
         A send hands a block to the NATS client and returns; the client writes
-        it in the background. So "send returned" is not "the server has it",
-        and closing without asking relies on the client's own best-effort flush
-        -- capped at 500 ms, with no way to report failure, so a backlog that
-        cannot clear in half a second is dropped silently.
+        it in the background. So "send returned" is not "the server has it".
+        The close waits for that as well, for as long as data is moving. Call
+        this first for a time limit of your own.
 
-        Call this before closing the sink on any run whose tail matters. After
-        it returns the sink is finished: close it next, which is then just the
-        free.
+        After it returns the sink is finished: close it next, which is then
+        just the free.
 
         Parameters
         ----------

@@ -29,31 +29,12 @@ _Static_assert (ATOMIC_INT_LOCK_FREE == 2,
                 "dp_interrupt: the flag must be lock-free to be "
                 "async-signal-safe");
 
-/* The state one process shares: the flag, and the wait slice.
-
-   An atomic, because the flag is written by a signal handler or by
-   dp_interrupt() on any thread, and read by waits on other threads. A
-   `volatile sig_atomic_t` keeps a handler's write from tearing, but says
-   nothing about a read in one thread racing a write in another, which is a
-   data race (#1027). A lock-free atomic gives both properties.
-
-   INTERNAL -- it is not in dp_interrupt.h, because nothing outside this
-   file has ever needed its shape. The rendezvous below hands it across as
-   an opaque `void *`, which is jm's whole contract. */
+/* What the flag holds while a stop is pending. */
 enum
 {
   STOP_BY_CALL   = 1,
   STOP_BY_SIGNAL = 2 /* the host may still have a handler to run for it */
 };
-
-typedef struct
-{
-  atomic_int flag;       /* STOP_* while a stop is pending, else 0 */
-  unsigned   latency_ms; /* wait slice, milliseconds */
-  /* The host language's question, or NULL. Written once, at import, before
-     any wait can run; it is here so that one module installs it for all. */
-  dp_interrupt_host_fn host;
-} dp_interrupt_shared_t;
 
 /* The state a C build uses: one archive, one copy, nothing to adopt.
    `dp_interrupt_own_state` is the storage; `dp_interrupt_shared` is what

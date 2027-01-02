@@ -103,19 +103,17 @@ int dp_wfm_stream_sink_send_eos(dp_wfm_stream_sink_t *sink);
  *
  * A send hands a block to the NATS client and returns; the
  * client writes it in the background. So "send returned" is not "the server
- * has it", and closing without asking relies on the client's own
- * best-effort flush -- capped at 500 ms, with no way to report failure, so
- * a backlog that cannot clear in half a second is dropped silently.
+ * has it". The close waits for that as well, for as long as data is moving.
+ * Call this first for a time limit of your own.
  *
- * Call this before closing the sink on any run whose tail matters.
  * After it returns the sink is finished: close it next, which is then just
  * the free.
  *
  * @param sink       Sink; NULL is DP_OK (nothing was buffered).
  * @param timeout_ms Budget; <= 0 uses the stream layer's 5 s default.
  * @return DP_OK once drained, or the stream layer's error -- DP_ERR_TIMEOUT
- *         if the budget ran out with the drain still in progress, in which
- *         case the sink is still safe to close.
+ *         if the budget ran out before the server had everything: the close
+ *         then waits for the rest, as long as data is moving.
  */
 DP_NODISCARD
 int dp_wfm_stream_sink_drain(dp_wfm_stream_sink_t *sink, int timeout_ms);
@@ -123,16 +121,14 @@ int dp_wfm_stream_sink_drain(dp_wfm_stream_sink_t *sink, int timeout_ms);
 /**
  * @brief Close the sink and destroy the publisher.
  *
- * Best-effort on its own: the client flushes what is still buffered for at
- * most 500 ms, and if the server has stopped reading, the close gives up
- * after 1 s, as dp_pub_destroy() does. This call reports neither, so a tail
- * that did not get out in time is dropped silently. Call
- * dp_wfm_stream_sink_drain() first on any run whose tail matters; close is
- * then just the free.
+ * Waits until the server has everything that was sent, for as long as data
+ * is moving, as dp_ctx_release() does.
  *
  * @param sink May be NULL.
+ * @return DP_OK, or @ref DP_ERR_TIMEOUT or @ref DP_ERR_INTERRUPTED when the
+ *         last blocks may be lost. The sink is freed either way.
  */
-void dp_wfm_stream_sink_close(dp_wfm_stream_sink_t *sink);
+int dp_wfm_stream_sink_close(dp_wfm_stream_sink_t *sink);
 
 /* Clip detection, mirroring wfm_writer (peak always tracked on the integer
  * paths, where saturation can occur; the per-component fraction is opt-in). The

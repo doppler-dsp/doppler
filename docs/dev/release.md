@@ -224,12 +224,16 @@ in turn from the start, on each box right after its group of the set:
 <!-- docs-snippet: no-exec=measures two commits for a release on a bench box -->
 
 ```sh
+last=vX.Y.Z                            # the last release's tag
+new=$(git rev-parse origin/main)
+group=box-a                            # this box's group of the set
 for b in portable native; do           # K=5: the rule's error rates are for 5
-  make bench-ab A=v<last> B=<commit> BUILD=$b GROUP=<group> JSON=$b.json K=5
+  make bench-ab A=$last B=$new BUILD=$b GROUP=$group JSON=$b.json K=5
 done
 # a build with SLOWER rows once more, on those rows' components and files only
-make bench-ab A=v<last> B=<commit> BUILD=<b> CONFIRM=<b>.json K=5 \
-    BENCH_ARGS="<components and files>"
+b=portable
+rows="--c-only resamp"                 # for example
+make bench-ab A=$last B=$new BUILD=$b CONFIRM=$b.json K=5 BENCH_ARGS="$rows"
 ```
 
 - **SLOWER in both runs, and over 3% by the median:** find the cause before the
